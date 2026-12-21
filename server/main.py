@@ -34,7 +34,6 @@ import ipaddress
 import sys
 import uuid
 from pathlib import Path
-import binascii
 import re
 import urllib.parse
 import secrets
@@ -105,7 +104,6 @@ import cli_updates   # Models page: installed vs newest on npm for both, update 
 import sdk_update      # same daily tick: the claude-agent-sdk package moves to newer releases of its series
 import agy_update      # daily `agy update` for the Antigravity CLI
 import winproc         # child processes on Windows without a flashing console window
-import windows_watchdog  # the Windows watchdog follows the autostart switch
 import md_repair       # repairs .md files damaged by an old WYSIWYG save loop
 import terminal        # the Code tab's real terminal (pty on POSIX, pipes on Windows)
 import coding_store    # Coding page: which repo, branch, worktree and permission level a session uses
@@ -21360,309 +21358,79 @@ self_upgrade.wire(
 # (which stops an older copy and runs Naota hidden). Per user, no admin rights needed. The
 # registry is the only source of truth; nothing is mirrored into settings.json.
 # ============================================================
-_AUTOSTART_NAME = "Naota"
-_AUTOSTART_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-# Disabling an entry on Task Manager's Startup tab does not delete it from the Run key: Windows
-# stores a 12-byte flag under the key below and Explorer skips the entry at sign-in. That is the
-# worst failure of this feature: the Run key is intact, so /autostart says "on" and the dashboard
-# looks right, yet nothing starts and no error appears anywhere. "PC cleanup / faster boot"
-# tools switch entries off with the same flag.
-_AUTOSTART_APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
-# First byte 2 or 6 means enabled, 3 disabled. Bit 0 is what counts (not equality): the other
-# bytes are a timestamp and Windows uses several values for "enabled".
-_AUTOSTART_APPROVED_ON = bytes([2] + [0] * 11)
+import routes.autostart as autostart_routes  # noqa: E402
 
-
-def _autostart_command() -> str:
-    """Command run at Windows sign-in: wscript runs start-naota.vbs hidden (stops an older copy,
-    runs in the background), and /open opens the dashboard in the browser once the server is
-    up. The older command without /open still works, so it is not treated as a stale path (see
-    _autostart_legacy_command)."""
-    return f"{_autostart_legacy_command()} /open"
-
-
-def _autostart_legacy_command() -> str:
-    """The earlier command (background only, no browser). Still valid; switching autostart on
-    again upgrades it to the /open form."""
-    script = PROJECT_ROOT / "start-naota.vbs"
-    return f'wscript.exe //nologo "{script}"'
-
-
-def _autostart_bi_chan(raw) -> bool:
-    """Whether the StartupApproved flag says the entry was disabled in Task Manager."""
-    if not raw:
-        return False
-    try:
-        return (raw[0] & 1) == 1
-    except (TypeError, IndexError):
-        return False
-
-
-def _autostart_thieu_gi(root=None) -> list:
-    """Pieces of the startup chain missing from disk.
-
-    Without either one nothing runs at sign-in and no error shows: `wscript` says nothing when
-    the .vbs is gone and `cmd` writes to naota.log, which nobody reads. Checking while reading
-    the status is far cheaper."""
-    base = Path(root) if root else PROJECT_ROOT
-    required = (
-        ("start-naota.vbs", base / "start-naota.vbs"),
-        (r".venv\Scripts\python.exe", base / ".venv" / "Scripts" / "python.exe"),
-    )
-    return [label for label, path in required if not path.is_file()]
-
-
-def _autostart_ly_do(st: dict) -> str:
-    """A plain sentence on why autostart will NOT happen; "" when nothing is wrong.
-
-    The server words it rather than the dashboard because the same status appears on two pages
-    (Overview and Settings), and a rule kept in two places soon says two different things."""
-    if not st.get("enabled"):
-        return ""
-    if st.get("blocked"):
-        return localefmt.chu(
-            "Windows đang chặn mục khởi động này (ai đó tắt nó trong Task Manager, thẻ Startup, "
-            "hoặc một phần mềm dọn máy đã tắt hộ). Bấm bật lại để gỡ chặn.",
-            "Windows is blocking this startup entry (someone disabled it in Task Manager's Startup "
-            "tab, or a cleanup tool turned it off). Turn it on again to unblock it.",
-        )
-    if st.get("stale"):
-        return localefmt.chu(
-            "Thư mục cài đặt đã đổi chỗ nên lệnh khởi động đang trỏ vào đường dẫn cũ. Bấm bật "
-            "lại để cập nhật.",
-            "The install folder has moved, so the startup command points to the old path. Turn "
-            "it on again to update it.",
-        )
-    absent = st.get("missing")
-    if not absent:
-        return ""
-    return localefmt.chu(
-        "Thiếu {ds} trong thư mục cài đặt nên lúc đăng nhập sẽ không có gì chạy. Chạy lại "
-        "setup.bat để dựng lại phần thiếu.",
-        "{ds} is missing from the install folder, so nothing will run at sign-in. Run setup.bat "
-        "again to restore the missing parts.",
-        ds=", ".join(st["missing"]),
-    )
-
-
-def _read_registry_value(winreg, key_path: str):
-    """Value of the Naota entry under an HKCU key; FileNotFoundError when key or value is absent."""
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
-        value, _ = winreg.QueryValueEx(key, _AUTOSTART_NAME)
-    return value
-
-
-def _autostart_status() -> dict:
-    """Full autostart status, enough to say WHY it will not run.
-
-    `enabled` alone cannot answer the real question ("why is Naota not there after boot?"): with
-    the Run entry intact there are still three silent ways to fail, all checked here: Windows
-    blocking it, a stale path, or missing files."""
-    if os.name != "nt":
-        return {"supported": False, "enabled": False}
-    expected = _autostart_command()
-    status = {"supported": True, "enabled": False, "expected": expected,
-              "log": str(PROJECT_ROOT / "server" / "naota.log")}
-    try:
-        import winreg
-
-        try:
-            command = _read_registry_value(winreg, _AUTOSTART_RUN_KEY)
-            registered = True
-        except FileNotFoundError:
-            registered = False
-        if registered:
-            present = bool(command)
-            status["enabled"] = present
-            status["command"] = command
-            known = (expected, _autostart_legacy_command())
-            status["stale"] = present and command.strip() not in known
-            status["opens_browser"] = present and command.strip() == expected
-        if status["enabled"]:
-            try:
-                status["blocked"] = _autostart_bi_chan(_read_registry_value(winreg, _AUTOSTART_APPROVED_KEY))
-            except FileNotFoundError:
-                status["blocked"] = False  # no flag at all: nobody has disabled it
-            status["missing"] = _autostart_thieu_gi()
-    except Exception as exc:
-        status["error"] = str(exc)
-    status["ly_do"] = _autostart_ly_do(status)
-    status["healthy"] = bool(status["enabled"]) and not status["ly_do"]
-    return status
-
-
-def _autostart_unblock(winreg) -> None:
-    """Rewriting the Run entry does not clear Task Manager's block, so switching on would still
-    not run. Only an existing flag of THIS entry is flipped; none is created, since a missing
-    flag already means enabled."""
-    access = winreg.KEY_READ | winreg.KEY_SET_VALUE
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _AUTOSTART_APPROVED_KEY, 0, access) as key:
-            try:
-                flag, _ = winreg.QueryValueEx(key, _AUTOSTART_NAME)
-            except FileNotFoundError:
-                flag = None
-            if _autostart_bi_chan(flag):
-                winreg.SetValueEx(key, _AUTOSTART_NAME, 0, winreg.REG_BINARY, _AUTOSTART_APPROVED_ON)
-    except FileNotFoundError:
-        pass
-
-
-def _autostart_set(enabled: bool) -> dict:
-    if os.name != "nt":
-        return {"ok": False, "error": localefmt.chu("Chỉ hỗ trợ trên Windows", "Only supported on Windows")}
-    try:
-        import threading
-        import winreg
-
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _AUTOSTART_RUN_KEY) as run_key:
-            if not enabled:
-                try:
-                    winreg.DeleteValue(run_key, _AUTOSTART_NAME)
-                except FileNotFoundError:
-                    pass
-            else:
-                winreg.SetValueEx(run_key, _AUTOSTART_NAME, 0, winreg.REG_SZ, _autostart_command())
-        if enabled:
-            _autostart_unblock(winreg)
-        # The watchdog task (naota-watchdog.ps1) follows the switch: on keeps Naota alive, off
-        # must not bring it back.
-        threading.Thread(target=windows_watchdog.sync, args=(enabled,), daemon=True, name="naota-watchdog").start()
-        return {"ok": True, "enabled": enabled, **_autostart_status()}
-    except Exception as exc:
-        return {"ok": False, "error": str(exc)}
-
-
-@app.on_event("startup")
-async def _windows_watchdog_catch_up():
-    """Windows machines installed before the watchdog existed get it after updating, when
-    autostart is on and the owner has not removed it by hand. Runs a minute after start so it
-    never slows the start itself."""
-    if os.name != "nt":
-        return
-
-    async def after_a_minute():
-        await asyncio.sleep(60)
-        try:
-            if not _autostart_status().get("enabled"):
-                return
-            outcome = await asyncio.to_thread(windows_watchdog.sync, True)
-            if outcome == "installed":
-                print("[watchdog] registered: Naota restarts itself if it dies or hangs", file=sys.stderr)
-            elif outcome == "repaired":
-                print("[watchdog] task pointed at an old runner, registered again", file=sys.stderr)
-        except Exception as exc:  # noqa: BLE001 - best effort, see windows_watchdog.py
-            print(f"[watchdog] catch-up: {type(exc).__name__}: {exc}", file=sys.stderr)
-
-    asyncio.get_running_loop().create_task(after_a_minute())
-
-
-@app.get("/autostart")
-async def autostart_get():
-    return _autostart_status()
-
-
-@app.post("/autostart")
-async def autostart_post(enabled: str = Form(...)):
-    return _autostart_set(str(enabled).strip().lower() in ("1", "true", "on", "yes"))
+autostart_routes.register(app, autostart_routes.AutostartDeps(project_root=PROJECT_ROOT))
+# Old names of the autostart helpers, read by tests as main.<name>.
+_autostart_command = autostart_routes.launch_command
+_autostart_legacy_command = autostart_routes.legacy_command
+_autostart_bi_chan = autostart_routes.switched_off_in_windows
+_autostart_thieu_gi = autostart_routes.missing_parts
+_autostart_ly_do = autostart_routes.failure_reason
 
 
 # ---- Changelog --------------------------------------------------------------
-_CL_VER_RE = re.compile(r"^##\s+\[?(\d+\.\d+\.\d+)\]?\s*[-:]?\s*(.*)$")
-_CL_SEC_RE = re.compile(r"^###\s+(.+?)\s*$")
-_CL_ITEM_RE = re.compile(r"^[-*]\s+(.+?)\s*$")
+# The update log, News, the bell, push and the branding files live in routes/changelog.py. The
+# functions below stay here because tests replace them as main.<name>; the module reaches them
+# through the lambdas of ChangelogDeps.
+import routes.changelog as changelog_routes  # noqa: E402
+
+changelog_routes.register(app, changelog_routes.ChangelogDeps(
+    project_root=PROJECT_ROOT,
+    dashboard_path=DASHBOARD_PATH,
+    github_repo=GITHUB_REPO,
+    web_chat_prefix=WEB_CHAT_PREFIX,
+    push_tasks=_PUSH_TASKS,
+    installed_version=lambda: _read_version(),
+    version_key=lambda version: _ver_tuple(version),
+    is_newer=lambda a, b: _ver_newer(a, b),
+    local_releases=lambda: _cl_local_releases(),
+    remote_translation=lambda code, refresh=False: _cl_dich_remote(code, refresh),
+    changelog_index=lambda **query: changelog_index(**query),
+    news_feed=lambda: _notifications_data(),
+    brain_root=lambda brain: _brain_root(brain),
+    brain_key=lambda brain: _brain_key(brain),
+    same_brain=lambda a, b: _cung_brain(a, b),
+    news_read_state=lambda: notifications_read_get(),
+    bell_items=lambda limit: inbox_list(limit),
+    get_store=lambda: get_store(),
+    send_to_channel=lambda owner_chat, text: _gui_qua_kenh(owner_chat, text),
+    session_hash=lambda token: _phien_bam(token),
+    live_session_hashes=lambda: _phien_con_hieu_luc(),
+    custom_logo=lambda: _current_logo_file(),
+    default_logo=lambda: _DEFAULT_LOGO,
+))
+# Names that tests and the rest of main.py use under their old spelling.
+changelog_full = changelog_routes.changelog_full
+notifications_info = changelog_routes.notifications_info
+brand_theme_css = changelog_routes.brand_theme_css
+pet_icon = changelog_routes.pet_icon
+favicon_ico = changelog_routes.favicon_ico
+avatar_upload_post = changelog_routes.avatar_upload_post
+avatar_full_get = changelog_routes.avatar_full_get
+avatar_get = changelog_routes.avatar_get
+_parse_changelog = changelog_routes.parse_changelog
+_parse_announcements = changelog_routes.parse_announcements
+_file_signature = changelog_routes.file_signature
+_release_notice = changelog_routes.release_notice
+_cl_remote_releases = changelog_routes.remote_releases
+_cl_theo_ngon_ngu = changelog_routes.localize_releases
+_cite_text = changelog_routes.cite_text
+_core_say = changelog_routes.core_say
+_inject_brand_theme = changelog_routes.inject_brand_theme
+_logo_stamp = changelog_routes.logo_stamp
+_pet_icon_file = changelog_routes.pet_icon_file
+_CL_LOCAL = changelog_routes.LOCAL_LOG
+_CL_REMOTE = changelog_routes.REMOTE_LOG
+_CL_MERGED = changelog_routes.MERGED_LOG
+_CL_REMOTE_TTL = changelog_routes.REMOTE_TTL
+_CL_DICH_REMOTE = changelog_routes.TRANSLATED_REMOTE
+_NOTIFICATION_CACHE = changelog_routes.NEWS_CACHE
+_BRAND_THEME_MAX_BYTES = changelog_routes.BRAND_THEME_MAX_BYTES
 
 
-def _parse_changelog(md: str):
-    """CHANGELOG.md -> [{version, date, sections: [{title, items: [...]}]}], from blocks
-    '## [x.y.z] - date', groups '### Group' and lines '- change'."""
-    releases = []
-    section = None
-    for line in (md or "").splitlines():
-        heading = _CL_VER_RE.match(line)
-        if heading:
-            releases.append({"version": heading.group(1), "date": (heading.group(2) or "").strip(), "sections": []})
-            section = None
-            continue
-        if not releases:
-            continue
-        group = _CL_SEC_RE.match(line)
-        if group:
-            section = {"title": group.group(1).strip(), "items": []}
-            releases[-1]["sections"].append(section)
-            continue
-        bullet = _CL_ITEM_RE.match(line)
-        if bullet and section is not None:
-            section["items"].append(bullet.group(1).strip())
-    return releases
-
-
-_ANNOUNCE_KINDS = ("community", "marketing", "security")
-_ANNOUNCE_PRIORITIES = ("high", "normal", "low")
-
-
-def _parse_announcements(raw: str):
-    """Read ANNOUNCEMENTS.json defensively.
-
-    It comes from GitHub, so it is untrusted: only plain text, http(s) URLs and a small set of
-    kinds and actions survive. The dashboard still escapes everything before rendering."""
-    try:
-        payload = json.loads(raw or "{}")
-    except Exception:
-        return []
-    entries = payload.get("announcements", []) if isinstance(payload, dict) else payload
-    if not isinstance(entries, list):
-        return []
-
-    def clip(value, limit):
-        return str(value or "").strip()[:limit]
-
-    today = time.strftime("%Y-%m-%d")
-    accepted = []
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        ident, title = clip(entry.get("id"), 120), clip(entry.get("title"), 180)
-        if not (ident and title and re.fullmatch(r"[\w.:-]+", ident, flags=re.UNICODE)):
-            continue
-        expires = clip(entry.get("expires_at"), 32)
-        if expires and expires[:10] < today:
-            continue
-        kind = clip(entry.get("kind"), 24).lower()
-        priority = clip(entry.get("priority"), 16).lower()
-        button_in = entry.get("cta")
-        if not isinstance(button_in, dict):
-            button_in = {}
-        button = {}
-        label = clip(button_in.get("label"), 80)
-        if label:
-            button["label"] = label
-        action = clip(button_in.get("action"), 32).lower()
-        if action == "changelog":
-            button["action"] = action
-        link = clip(button_in.get("url"), 500)
-        if re.match(r"^https?://", link, flags=re.I):
-            button["url"] = link
-        accepted.append({
-            "id": ident,
-            "kind": kind if kind in _ANNOUNCE_KINDS else "community",
-            "title": title,
-            "summary": clip(entry.get("summary"), 500),
-            "body": clip(entry.get("body"), 3000),
-            "published_at": clip(entry.get("published_at"), 32),
-            "expires_at": expires,
-            "priority": priority if priority in _ANNOUNCE_PRIORITIES else "normal",
-            "cta": button,
-        })
-    return accepted
-
-
-def _release_plain(value: str) -> str:
-    """One Markdown bullet of the changelog as plain text: links keep their label, emphasis marks go."""
-    unlinked = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", str(value or ""))
-    return re.sub(r"[*_`#]", "", unlinked).strip()
-
-
+# Kept in main.py (tests replace these as main.<name>): the bundled and GitHub announcements,
+# the installed update log, the GitHub translation, the paged index and the News feed.
 async def _load_community_announcements():
     """Announcements merged from the bundled ANNOUNCEMENTS.json and the copy on GitHub main.
 
@@ -21691,26 +21459,6 @@ async def _load_community_announcements():
     return list(merged.values()), problem
 
 
-# Update log caches. CHANGELOG.md is large (hundreds of releases), and parsing it plus fetching the
-# GitHub copy on every call made the Updates page slow enough to look broken. Three layers:
-#   _CL_LOCAL   the bundled file, parsed again only when its mtime or size changes
-#   _CL_REMOTE  the GitHub copy, reused for _CL_REMOTE_TTL seconds
-#   _CL_MERGED  the merged, sorted, installed-flagged result, reused while its inputs are unchanged
-_CL_LOCAL = {"sig": None, "releases": []}
-_CL_REMOTE = {"at": 0.0, "releases": [], "err": None}
-_CL_MERGED = {"key": None, "data": None}
-_CL_REMOTE_TTL = 600
-
-
-def _file_signature(path):
-    """(mtime_ns, size) of a file, or None when it cannot be read."""
-    try:
-        info = path.stat()
-    except OSError:
-        return None
-    return (info.st_mtime_ns, info.st_size)
-
-
 def _cl_local_releases():
     """Releases listed in the installed CHANGELOG.md. CPU bound, so callers run it in a thread."""
     path = PROJECT_ROOT / "CHANGELOG.md"
@@ -21726,93 +21474,6 @@ def _cl_local_releases():
     parsed = _parse_changelog(text)
     _CL_LOCAL["sig"], _CL_LOCAL["releases"] = signature, parsed
     return parsed
-
-
-async def _cl_remote_releases(refresh: bool = False):
-    """Releases on GitHub main, so versions not installed yet can be listed. Returns (releases, error).
-
-    A failed fetch keeps the last good list (a short outage should not hide new versions) and
-    schedules a retry in about 30 seconds."""
-    clock = time.monotonic()
-    fresh = clock - _CL_REMOTE["at"] < _CL_REMOTE_TTL
-    if _CL_REMOTE["releases"] and fresh and not refresh:
-        return _CL_REMOTE["releases"], _CL_REMOTE["err"]
-    try:
-        import httpx
-
-        log_url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/CHANGELOG.md"
-        async with httpx.AsyncClient(timeout=8) as http:
-            reply = await http.get(log_url)
-        if reply.status_code == 200:
-            parsed = await asyncio.to_thread(_parse_changelog, reply.text)
-            _CL_REMOTE.update(at=clock, releases=parsed, err=None)
-            return parsed, None
-        problem = f"HTTP {reply.status_code}"
-    except Exception as exc:
-        problem = type(exc).__name__
-    _CL_REMOTE.update(err=problem, at=clock - _CL_REMOTE_TTL + 30)
-    return _CL_REMOTE["releases"], problem
-
-
-async def changelog_full(refresh: bool = False):
-    """The whole update log, installed and GitHub releases merged, newest first.
-
-    Offline it still returns the installed part."""
-    installed_version = _read_version()
-    local = await asyncio.to_thread(_cl_local_releases)
-    remote, problem = await _cl_remote_releases(refresh)
-    cache_key = (installed_version, _CL_LOCAL["sig"], len(local), _CL_REMOTE["at"], len(remote))
-    if not refresh and _CL_MERGED["data"] is not None and _CL_MERGED["key"] == cache_key:
-        return _CL_MERGED["data"]
-
-    def rank(release):
-        return _ver_tuple(release["version"]) or (0, 0, 0)
-
-    combined = {release["version"]: release for release in local}
-    for release in remote:
-        # The installed text wins; a version only GitHub knows is one not installed yet.
-        combined.setdefault(release["version"], release)
-    ordered = sorted(combined.values(), key=rank, reverse=True)
-    installed_rank = _ver_tuple(installed_version) or (0, 0, 0)
-    for release in ordered:
-        position = rank(release)
-        release["installed"] = position <= installed_rank
-        release["is_current"] = position == installed_rank
-    newest = ordered[0]["version"] if ordered else None
-    result = {
-        "current": installed_version,
-        "latest": newest,
-        "update_available": bool(_ver_newer(newest, installed_version)),
-        "releases": ordered,
-        "total": len(ordered),
-        "error": problem,
-    }
-    _CL_MERGED["key"], _CL_MERGED["data"] = cache_key, result
-    return result
-
-
-# Translated update logs. CHANGELOG.md (Vietnamese) stays the source; CHANGELOG.<code>.md holds the
-# translated releases only. They are laid over a page AFTER merging and slicing, so the caches above
-# keep one copy, and a release with no translation shows the original.
-_CL_DICH_LOCAL: dict = {}  # code -> {"sig": ..., "map": {version: release}}
-_CL_DICH_REMOTE: dict = {}  # code -> {"at": ..., "map": {version: release}}
-
-
-def _cl_dich_local(ma: str) -> dict:
-    """{version: release} from the bundled translation for language `ma`, cached by file signature."""
-    path = PROJECT_ROOT / f"CHANGELOG.{ma}.md"
-    signature = _file_signature(path)
-    if signature is None:
-        return {}
-    cached = _CL_DICH_LOCAL.get(ma)
-    if cached and cached["sig"] == signature:
-        return cached["map"]
-    try:
-        by_version = {r["version"]: r for r in _parse_changelog(path.read_text(encoding="utf-8"))}
-    except Exception:
-        return cached["map"] if cached else {}
-    _CL_DICH_LOCAL[ma] = {"sig": signature, "map": by_version}
-    return by_version
 
 
 async def _cl_dich_remote(ma: str, refresh: bool = False) -> dict:
@@ -21842,30 +21503,6 @@ async def _cl_dich_remote(ma: str, refresh: bool = False) -> dict:
     return entry["map"]
 
 
-async def _cl_theo_ngon_ngu(rels: list, refresh: bool = False) -> list:
-    """`rels` with each release's text swapped for its translation in the interface language, when one exists.
-
-    A language with no CHANGELOG of its own uses DU_PHONG_GIAO_DIEN's."""
-    code = localefmt.ngon_ngu_giao_dien()
-    if not rels or code == lang_registry.MAC_DINH:
-        return rels
-    if not (PROJECT_ROOT / f"CHANGELOG.{code}.md").exists():
-        code = lang_registry.DU_PHONG_GIAO_DIEN
-        if code == lang_registry.MAC_DINH:
-            return rels
-    translated = dict(await asyncio.to_thread(_cl_dich_local, code))
-    # GitHub is newer than the bundled file, so it overrides.
-    translated.update(await _cl_dich_remote(code, refresh))
-
-    def localize(release):
-        match = translated.get(release.get("version"))
-        if not match or not match.get("sections"):
-            return release
-        return dict(release, sections=match["sections"], date=match.get("date") or release.get("date"), lang=code)
-
-    return [localize(release) for release in rels]
-
-
 async def changelog_index(limit: int = 0, offset: int = 0, refresh: bool = False):
     """Body of GET /changelog, also used by /notifications.
 
@@ -21879,57 +21516,6 @@ async def changelog_index(limit: int = 0, offset: int = 0, refresh: bool = False
     else:
         offset = 0
     return dict(full, releases=await _cl_theo_ngon_ngu(page, refresh), offset=offset)
-
-
-@app.get("/changelog")
-async def changelog_info(limit: int = 20, offset: int = 0, refresh: int = 0):
-    """The update log, one page at a time (20 by default, at most 200, `limit=0` for all)."""
-    page_size = min(int(limit or 0), 200)
-    return await changelog_index(limit=max(page_size, 0), offset=int(offset or 0), refresh=bool(refresh))
-
-
-_NOTIFICATION_CACHE = {"at": 0.0, "data": None}
-
-
-@app.get("/notifications")
-async def notifications_info():
-    """The News feed: releases plus community announcements from GitHub main."""
-    return await _notifications_data()
-
-
-def _release_notice(release: dict, newest) -> dict:
-    """One release of the update log as a News item."""
-    lines = []
-    for section in release.get("sections") or []:
-        for raw in section.get("items") or []:
-            plain = _release_plain(raw)
-            if plain:
-                lines.append(plain)
-    version = release.get("version")
-    pending = not release.get("installed")
-    current = bool(release.get("is_current"))
-    newest_one = str(version or "") == str(newest or "")
-    if lines:
-        summary = lines[0]
-    else:
-        summary = localefmt.chu("Bản cập nhật NAOTA mới.", "A new NAOTA update.")
-    return {
-        "id": f"release:{version}",
-        "kind": "update",
-        "title": f"NAOTA v{version}",
-        "summary": summary,
-        "body": "\n".join("• " + line for line in lines[1:5]),
-        "published_at": release.get("date") or "",
-        "priority": "high" if current or (pending and newest_one) else "normal",
-        "installed": bool(release.get("installed")),
-        "is_current": current,
-        "update_available": pending,
-        "action": "changelog",
-        "cta": {
-            "label": localefmt.chu("Xem chi tiết bản cập nhật →", "See update details →"),
-            "action": "changelog",
-        },
-    }
 
 
 async def _notifications_data():
@@ -21974,99 +21560,14 @@ async def _notifications_data():
     return feed
 
 
-@app.get("/notifications/read")
+# Bodies of GET /notifications/read and GET /inbox. They read files and SQLite, so they stay plain
+# `def`s that FastAPI runs on a worker thread; test_static_bundle looks for them in main.py. The
+# routes in routes/changelog.py call them through ChangelogDeps.
 def notifications_read_get():
     """Which News items this account has read. Stored server side, so every device agrees."""
     return inbox.news_state()
 
 
-@app.post("/notifications/read")
-async def notifications_read_post(payload: dict = Body(None)):
-    """Mark News items read: `ids`, or `all` for everything the tab shows now. `initialized` ends the first run."""
-    body = payload or {}
-    marked = [str(i) for i in body.get("ids") or [] if i]
-    if body.get("all"):
-        try:
-            feed = await _notifications_data()
-            marked.extend(str(e.get("id")) for e in feed.get("items") or [] if e.get("id"))
-        except Exception as exc:  # noqa: BLE001 - still mark what the client sent
-            print(f"[news read] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return inbox.news_mark(marked, initialized=bool(body.get("initialized")))
-
-
-def _cite_text(src: str, item: dict, brain: str) -> str:
-    """The text posted into Naota Core when the person opens a notice or report there to ask about it.
-
-    It is marked as a snapshot with its source and time (Naota must check live state with tools before
-    speaking about "now"), and ends with a hidden marker so a second click reuses the first copy."""
-    stamp = item.get("ts") or 0
-    when = item.get("published_at") or (localefmt.format_ts(stamp, "%d/%m/%Y %H:%M") if stamp else "")
-    title = str(item.get("title") or "").strip()
-    if src == "news" and item.get("summary") and item.get("body"):
-        body = f"{item['summary']}\n{item['body']}"
-    else:
-        body = str(item.get("body") or item.get("summary") or "").strip()
-    if title and body.startswith(title):
-        # An inbox title repeats the body's first line.
-        body = body[len(title) :].strip()
-    label = str(item.get("label") or "").strip()  # human labels only, never a code such as "system"
-    try:
-        brain_name = brain_label.display(_brain_root(item.get("brain") or brain))
-    except Exception:
-        brain_name = ""
-    is_notice = src == "news" or item.get("kind") == "system"
-    if is_notice:
-        heading = localefmt.chu("Thông báo hệ thống", "System notice")
-    else:
-        heading = localefmt.chu("Báo cáo", "Report")
-    details = " · ".join(part for part in (label, brain_name, when) if part)
-    caveat = localefmt.chu(
-        "Nội dung tại thời điểm thông báo, không phải trạng thái hiện tại. Hỏi gì tiếp cứ nhắn ở đây.",
-        "Content as of the notice, not the current state. Ask anything about it here.",
-    )
-    first_line = f"📌 **{heading}**" + (f" · {details}" if details else "")
-    marker = f"<!-- naota-cite:{src}:{item.get('id', '')} -->"
-    return f"{first_line}\n\n**{title}**\n{body}\n\n_{caveat}_\n{marker}"
-
-
-@app.post("/naota-core/cite")
-async def naota_core_cite(payload: dict = Body(None)):
-    """Put a notice ("news") or a bell item ("inbox") into this brain's Naota Core chat to ask about it.
-
-    `brain` (the brain open now) is used for news and for an inbox item without a source brain.
-    The copy goes into the person's own chat, never into the shared notice; asking again reuses it."""
-    body = payload or {}
-    src = "news" if body.get("source") == "news" else "inbox"
-    wanted = str(body.get("id") or "")
-    if src == "news":
-        feed = await _notifications_data()
-        item = next((e for e in feed.get("items") or [] if str(e.get("id")) == wanted), None)
-    else:
-        item = inbox.get(wanted)
-    if not item:
-        missing = localefmt.chu("Không tìm thấy thông báo này", "Notice not found")
-        return JSONResponse({"ok": False, "error": missing}, status_code=404)
-    owner_brain = item.get("brain") if src == "inbox" else ""
-    brain = owner_brain or str(body.get("brain") or "brain")
-    store = get_store()
-    session_id = naota_core.default_session(store, _brain_key(brain), same_brain=_cung_brain)
-    marker = f"<!-- naota-cite:{src}:{wanted} -->"
-    try:
-        recent = (store.get_messages(session_id) or [])[-80:]
-        already = any(marker in str(m.get("content") or "") for m in recent)
-    except Exception:
-        already = False
-    if not already:
-        store.append_message(session_id, "assistant", _cite_text(src, item, brain))
-    return {"ok": True, "id": session_id, "channel": naota_core.CHANNEL, "reused": already}
-
-
-# Inbox and push notifications.
-# The inbox (inbox.py) is the durable record of every background result; a push (webpush.py) only
-# rings the bell and points at an item. A lost push (browser closed, permission denied, iOS without
-# the installed app) therefore never loses content. Read state lives on the server so the phone and
-# the computer count the same unread items.
-@app.get("/inbox")
 def inbox_list(limit: int = 50):
     entries = inbox.danh_sach(limit)
     for entry in entries:
@@ -22077,131 +21578,7 @@ def inbox_list(limit: int = 50):
     return {"items": entries, "unread": inbox.so_chua_doc(), "push": push_info}
 
 
-@app.post("/inbox/read")
-async def inbox_read(payload: dict = Body(None)):
-    """Mark read: one `id`, a list of `ids`, a whole `session_id`, or `all`."""
-    body = payload or {}
-    if body.get("all"):
-        changed = inbox.doc_het()
-    elif body.get("session_id"):
-        changed = inbox.doc_theo_phien(str(body["session_id"]))
-    elif isinstance(body.get("ids"), list):
-        # The bell filter's "read all" for one kind (at most the 40 items it holds).
-        changed = inbox.mark_read_many(body["ids"])
-    else:
-        done = inbox.danh_dau_doc(str(body.get("id") or ""))
-        return {"ok": done, "unread": inbox.so_chua_doc()}
-    return {"ok": True, "changed": changed, "unread": inbox.so_chua_doc()}
-
-
-@app.post("/inbox/delete")
-async def inbox_delete(payload: dict = Body(None)):
-    removed = inbox.xoa(str((payload or {}).get("id") or ""))
-    return {"ok": removed, "unread": inbox.so_chua_doc()}
-
-
-async def _core_say(brain: str, text: str) -> None:
-    """Post one short line in Naota Core's chat (what its notification judge just changed). Never raises."""
-    try:
-        store = get_store()
-        session_id = naota_core.default_session(store, _brain_key(brain or "brain"), same_brain=_cung_brain)
-        if session_id:
-            await _gui_qua_kenh(WEB_CHAT_PREFIX + session_id, text)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[notify policy] Naota Core could not say it: {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-def _bad_request(vi: str, en: str, status: int = 400):
-    return JSONResponse({"ok": False, "error": localefmt.chu(vi, en)}, status_code=status)
-
-
-@app.post("/inbox/react")
-async def inbox_react(payload: dict = Body(None)):
-    """Owner feedback on a bell item: a Resonance emoji (`value`) and/or "needed"/"not_needed" (`axis`).
-
-    Naota Core's judge learns from it (notify_policy.react) and reports any change in its chat."""
-    body = payload or {}
-    value = str(body.get("value") or "").strip()
-    axis = str(body.get("axis") or "").strip()
-    if value and value not in notify_policy.EMOJI_SCORE:
-        return _bad_request("Cảm xúc không hợp lệ", "Invalid reaction")
-    if axis and axis not in notify_policy.AXES:
-        return _bad_request("Lựa chọn không hợp lệ", "Invalid choice")
-    item = inbox.phan_hoi(str(body.get("id") or ""), value, axis)
-    if not item:
-        return _bad_request("Không còn thông báo này", "This notice is gone", 404)
-    changes = notify_policy.react(item, value, axis) if value or axis else []
-    if changes:
-        await _core_say(item.get("brain") or "", "\n".join(map(notify_policy.describe, changes)))
-    return {
-        "ok": True,
-        "reaction": item.get("reaction"),
-        "changes": changes,
-        "messages": [notify_policy.describe(change, hint=False) for change in changes],
-    }
-
-
-@app.get("/notify/policy")
-async def notify_policy_get():
-    return {"ok": True, **notify_policy.status()}
-
-
-@app.post("/notify/policy/group")
-async def notify_policy_group(payload: dict = Body(None)):
-    body = payload or {}
-    group = str(body.get("group") or "")
-    mode = str(body.get("mode") or "")
-    if mode not in notify_policy.MODES or group not in notify_policy.GROUPS:
-        return _bad_request("Nhóm hoặc chế độ không hợp lệ", "Invalid group or mode")
-    change = notify_policy.set_mode(group, mode, set_by="owner", reason=localefmt.chu("Bạn chọn.", "Your choice."))
-    return {"ok": True, "change": change, **notify_policy.status()}
-
-
-@app.post("/notify/policy/rule")
-async def notify_policy_rule(payload: dict = Body(None)):
-    """Set ("mute"/"always") or clear (empty) the owner's rule for one kind of notice; `key` is group|signature."""
-    body = payload or {}
-    group, _, signature = str(body.get("key") or "").partition("|")
-    rule = str(body.get("rule") or "") or None
-    change = notify_policy.set_rule(
-        group,
-        signature,
-        rule,
-        set_by="owner",
-        label=str(body.get("label") or ""),
-        reason=localefmt.chu("Bạn chọn.", "Your choice."),
-    )
-    if change is None and rule not in (None, "mute", "always"):
-        return _bad_request("Luật không hợp lệ", "Invalid rule")
-    return {"ok": True, "change": change, **notify_policy.status()}
-
-
-@app.post("/notify/policy/undo")
-async def notify_policy_undo(payload: dict = Body(None)):
-    change = notify_policy.undo(str((payload or {}).get("id") or ""))
-    if change is None:
-        return _bad_request("Không hoàn tác được thay đổi này", "This change cannot be undone", 404)
-    return {"ok": True, "change": change, **notify_policy.status()}
-
-
-@app.get("/push/key")
-async def push_key():
-    """The VAPID public key plus every registered device.
-
-    "Is push on?" is asked per device, but "who receives it?" concerns the whole household; listing
-    the devices shows whether the server recorded a phone, and one device's send error stays visible."""
-    devices = []
-    for sub in webpush.danh_sach_sub():
-        devices.append({
-            "dich_vu": webpush.ten_dich_vu(sub.get("endpoint", "")),
-            "nhan": sub.get("nhan", ""),
-            "lan_cuoi": sub.get("lan_cuoi", 0),
-            "ok_lan_cuoi": bool(sub.get("ok_lan_cuoi")),
-            "loi_lan_cuoi": sub.get("loi_lan_cuoi", ""),
-        })
-    return {"key": webpush.khoa_cong_khai(), "subs": len(devices), "devices": devices}
-
-
+# Login hashes for push subscriptions; the rest of main.py uses them too.
 _PUSH_SESSION_HASH_LEN = 24
 
 
@@ -22226,164 +21603,9 @@ def _phien_con_hieu_luc():
         return None
 
 
-@app.post("/push/subscribe")
-async def push_subscribe(request: Request, payload: dict = Body(None)):
-    body = payload or {}
-    login_hash = _phien_bam(request.cookies.get("naota_session", ""))
-    ok, problem = webpush.dang_ky(body.get("subscription") or body, str(body.get("nhan") or ""), phien=login_hash)
-    return {"ok": ok, "error": problem, "subs": webpush.so_sub()}
-
-
-@app.post("/push/engage")
-async def push_engage(payload: dict = Body(None)):
-    """From sw.js: the owner opened ("open") or dismissed ("close") a push; push_policy learns from it."""
-    body = payload or {}
-    event = body.get("ev")
-    recorded = push_policy.engage(str(body.get("nid") or ""), str(event or ""))
-    if recorded and event == "close":
-        await _push_learn()
-    return {"ok": bool(recorded)}
-
-
-@app.get("/push/stats")
-async def push_stats():
-    """Pushes of the last 7 days for the bell filter: sent, opened, and the kinds opened least."""
-    return {"ok": True, **push_policy.stats(settings=cfgmod.read_settings())}
-
-
-def _push_seen_elsewhere(s: dict) -> bool:
-    """True for a chat-answer push whose chat was read afterwards on some device (read, not ignored)."""
-    if s.get("kind") != "answer" or not s.get("sid"):
-        return False
-    return bool(push_presence.seen_after(s["sid"], s.get("ts") or 0))
-
-
-async def _push_learn() -> list:
-    """Mute the kinds of push the owner keeps ignoring (push_policy.learn).
-
-    Each becomes a rule set by Naota Core, undoable from the bell filter, and Core says so in its chat.
-    Returns the changes made; never raises."""
-    made = []
-    try:
-        for candidate in push_policy.learn(seen=_push_seen_elsewhere):
-            group, _, signature = candidate["key"].partition("|")
-            change = notify_policy.set_rule(
-                group,
-                signature,
-                "mute",
-                set_by="core",
-                label=candidate.get("label") or signature,
-                reason=candidate.get("reason") or "",
-            )
-            push_policy.mark_learned(candidate["key"])
-            if change:
-                made.append(change)
-        if made:
-            await _core_say("", "\n".join(map(notify_policy.describe, made)))
-    except Exception as exc:  # noqa: BLE001
-        print(f"[push policy] learn: {type(exc).__name__}: {exc}", file=sys.stderr)
-    return made
-
-
-async def _push_digest_tick() -> bool:
-    """Send the digest if one of push_policy.DIGEST_TIMES has come and items wait. True when sent."""
-    slot = push_policy.digest_due()
-    if not slot:
-        return False
-    settings = cfgmod.read_settings()
-    waiting = push_policy.take_digest(slot)
-    if not (waiting and push_policy.digest_on(settings) and webpush.so_sub()):
-        return False
-    title, text = push_policy.digest_text(waiting)
-    if (settings.get("push") or {}).get("preview") == "hidden":
-        # Lock-screen privacy: say only that something arrived.
-        title = "Naota"
-        text = localefmt.chu("Bạn có tin mới trong Naota.", "You have a new message in Naota.")
-    push_id = push_policy.record_push(push_policy.DIGEST_KEY, "digest", label=title)
-    await webpush.gui_het(
-        title, text, "/?mo_thu=digest", tag="naota-digest", phien_hop_le=_phien_con_hieu_luc(), nid=push_id
-    )
-    return True
-
-
-@app.on_event("startup")
-async def _push_policy_loop_start():
-    """Background tick: the digest check every minute, learning from ignored pushes every hour."""
-
-    async def tick_forever():
-        minutes = 0
-        while True:
-            try:
-                await asyncio.sleep(60)
-                await _push_digest_tick()
-                minutes += 1
-                if not minutes % 60:
-                    await _push_learn()
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:  # noqa: BLE001
-                print(f"[push policy] loop: {type(exc).__name__}: {exc}", file=sys.stderr)
-
-    _PUSH_TASKS.add(asyncio.create_task(tick_forever()))
-
-
-@app.post("/push/presence")
-async def push_presence_report(payload: dict = Body(None)):
-    """A dashboard tab reports the chat it shows and whether the owner is looking (push.js).
-
-    An answer in a chat being read on one device then rings no other device (push_presence.py)."""
-    body = payload or {}
-    tab = str(body.get("tab") or "")
-    session_id = str(body.get("session_id") or "")
-    return {"ok": push_presence.report(tab, session_id, bool(body.get("active")))}
-
-
-@app.post("/push/unsubscribe")
-async def push_unsubscribe(payload: dict = Body(None)):
-    endpoint = str((payload or {}).get("endpoint") or "")
-    return {"ok": webpush.huy_dang_ky(endpoint), "subs": webpush.so_sub()}
-
-
-@app.post("/push/test")
-async def push_test():
-    """Send a test push, so turning push on can be checked now instead of at the first real result.
-
-    The answer is per device: an earlier version said ok when ANY device got it, which hid a broken
-    phone behind a working computer."""
-    message = localefmt.chu(
-        "Thông báo đẩy đã chạy. Từ giờ có kết quả là Naota báo ngay cả khi bạn không mở dashboard.",
-        "Push notifications work. From now on Naota tells you as soon as there "
-        "is a result, even when the dashboard is closed.",
-    )
-    delivered, cleaned, per_device = await webpush.gui_het("Naota", message, "/?mo_thu=test", tag="naota-test")
-    return {
-        "ok": delivered > 0,
-        "sent": delivered,
-        "cleaned": cleaned,
-        "subs": webpush.so_sub(),
-        "all_ok": delivered > 0 and delivered == len(per_device),
-        "devices": per_device,
-    }
-
-
-@app.get("/sw.js")
-async def service_worker():
-    """The service worker, served from the site root.
-
-    A worker's default scope is its own folder; under /static it would control only /static/* and miss
-    pushes and focus for the main page. Serving it at the root avoids that."""
-    worker = DASHBOARD_PATH / "sw.js"
-    if not worker.exists():
-        return Response("// no sw", media_type="application/javascript")
-    headers = {"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"}
-    return FileResponse(worker, media_type="application/javascript", headers=headers)
-
-
 # Branding: logo and avatars changed from the UI live in STATE_DIR/branding so they survive updates
 # (the code tree is read-only in Docker, so dashboard/logo.png is never overwritten).
-_LOGO_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 _DEFAULT_LOGO = DASHBOARD_PATH / "logo.png"
-_MAX_LOGO_BYTES = 5 * 1024 * 1024
 
 
 def _current_logo_file():
@@ -22394,233 +21616,6 @@ def _current_logo_file():
         return None
     candidate = cfgmod.BRANDING_DIR / f"logo{suffix}"
     return candidate if candidate.exists() else None
-
-
-_BRAND_THEME_MAX_BYTES = 512 * 1024
-_BRAND_THEME_MODE_RE = re.compile(r"/\*\s*naota-default-mode:\s*(light|dark|auto)\s*\*/")
-
-
-def _brand_theme_file():
-    """STATE_DIR/branding/theme.css when present, non-empty and not oversized, else None.
-
-    Kept beside the custom logo so a white-label theme survives updates without touching the code tree."""
-    sheet = cfgmod.BRANDING_DIR / "theme.css"
-    try:
-        usable = sheet.is_file() and 0 < sheet.stat().st_size <= _BRAND_THEME_MAX_BYTES
-    except OSError:
-        usable = False
-    return sheet if usable else None
-
-
-def _inject_brand_theme(html: str) -> str:
-    """Link the operator theme after the bundled stylesheets, so its rules win.
-
-    A `/* naota-default-mode: light */` comment in the theme picks the light/dark mode for a device
-    that never chose one; a choice already stored in localStorage still wins."""
-    sheet = _brand_theme_file()
-    if sheet is None:
-        return html
-    try:
-        raw = sheet.read_bytes()
-    except OSError:
-        return html
-    found = _BRAND_THEME_MODE_RE.search(raw[:4096].decode("utf-8", "ignore"))
-    if found:
-        # Placed first in <head>: the inline theme script there reads this key.
-        default_mode = (
-            "<script>try{if(!localStorage.getItem('naota.theme'))"
-            f"localStorage.setItem('naota.theme','{found.group(1)}')}}catch(e){{}}</script>"
-        )
-        html = html.replace("<head>", f"<head>\n  {default_mode}", 1)
-    version = format(binascii.crc32(raw), "08x")
-    return html.replace("</head>", f'<link rel="stylesheet" href="/brand-theme.css?v={version}">\n</head>', 1)
-
-
-@app.get("/brand-theme.css")
-async def brand_theme_css():
-    sheet = _brand_theme_file()
-    if sheet is not None:
-        # The page links it with a content hash, so it can be cached until the file changes.
-        forever = {"Cache-Control": "public, max-age=31536000, immutable"}
-        return FileResponse(str(sheet), media_type="text/css", headers=forever)
-    return Response("/* no brand theme */", media_type="text/css", headers={"Cache-Control": "no-cache"})
-
-
-def _active_logo():
-    return _current_logo_file() or _DEFAULT_LOGO
-
-
-def _logo_stamp(ver):
-    """Cache-busting token for /brand-logo: app version plus the logo's modification time."""
-    try:
-        modified = int(_active_logo().stat().st_mtime)
-    except OSError:
-        return str(ver)
-    return f"{ver}.{modified}"
-
-
-@app.get("/brand-logo")
-async def brand_logo(v: str = ""):
-    logo = _active_logo()
-    if not logo.exists():
-        return JSONResponse({"error": "no logo"}, status_code=404)
-    # A versioned URL (?v=) changes with the logo, so it is safe to keep for 30 days, which keeps the
-    # logo from breaking on a flaky reload. The bare URL is cached briefly.
-    max_age = 2592000 if v else 60
-    return FileResponse(str(logo), headers={"Cache-Control": f"public, max-age={max_age}"})
-
-
-_ICON_MEDIA = {
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webp": "image/webp",
-    ".gif": "image/gif",
-}
-
-
-def _pet_icon_file():
-    """The mascot's uploaded picture when it serves as the tab icon, else None.
-
-    Helps someone with several Naota tabs open tell them apart. On once a picture exists unless
-    `favicon` is false. The name is resolved by avatar_upload, so settings cannot point at other files."""
-    dashboard = cfgmod.read_settings().get("dashboard") or {}
-    pet = dashboard.get("pet") or {}
-    if isinstance(pet, dict) and pet.get("favicon") is not False:
-        return avatar_upload.duong_dan(pet.get("image"))
-    return None
-
-
-def _tab_icon():
-    return _pet_icon_file() or _active_logo()
-
-
-def _icon_type(path) -> str:
-    return _ICON_MEDIA.get(path.suffix.lower(), "image/png")
-
-
-@app.get("/pet-icon")
-async def pet_icon():
-    """Tab icon from the mascot picture, falling back to the logo. Public, like /brand-logo, since the
-    login screen needs it before any session exists."""
-    icon = _tab_icon()
-    if not icon.exists():
-        return JSONResponse({"error": "no icon"}, status_code=404)
-    headers = {"Cache-Control": "public, max-age=60", "X-Content-Type-Options": "nosniff"}
-    return FileResponse(str(icon), media_type=_icon_type(icon), headers=headers)
-
-
-@app.get("/robots.txt", include_in_schema=False)
-async def robots_txt():
-    """Asks AI crawlers and unknown robots to fetch nothing (see bot_shield.robots_txt). Public."""
-    return PlainTextResponse(bot_shield.robots_txt(), headers={"Cache-Control": "public, max-age=3600"})
-
-
-@app.get("/favicon.ico")
-async def favicon_ico():
-    """The current tab icon (mascot picture or logo). Browsers request /favicon.ico on their own and
-    cache it hard, so answering with the real logo keeps the tab in step with the app."""
-    icon = _tab_icon()
-    if not icon.exists():
-        return JSONResponse({"error": "no favicon"}, status_code=404)
-    return FileResponse(str(icon), media_type=_icon_type(icon), headers={"Cache-Control": "public, max-age=300"})
-
-
-# Avatars uploaded for assistants and teams (server/avatar_upload.py). An upload returns only the
-# picture's name; it is attached through POST /agents or PATCH /teams/{id} (avatar_image).
-@app.post("/avatars/upload")
-async def avatar_upload_post(file: UploadFile = File(...), full: _Optional[UploadFile] = File(None)):
-    content = await file.read(avatar_upload.MAX_BYTES + 1)
-    try:
-        stored = await asyncio.to_thread(avatar_upload.luu, content)
-    except ValueError as exc:
-        code = str(exc)
-        if code == "avatar_too_big":
-            reason = localefmt.chu("Ảnh quá lớn (tối đa 2MB).", "Image too large (max 2MB).")
-        elif code == "avatar_empty":
-            reason = localefmt.chu("File rỗng.", "The file is empty.")
-        else:
-            reason = localefmt.chu(
-                "Chỉ nhận ảnh PNG, JPG, WEBP hoặc GIF.", "Only PNG, JPG, WEBP or GIF images are accepted."
-            )
-        return JSONResponse({"ok": False, "code": code, "error": reason}, status_code=400)
-    has_full = False
-    if full is not None:
-        # The uncropped picture for the zoom view (agent-avatar.js); optional, never fails the upload.
-        original = await full.read(avatar_upload.FULL_MAX_BYTES + 1)
-        has_full = await asyncio.to_thread(avatar_upload.save_full, stored, original)
-    return {"ok": True, "image": stored, "url": f"/avatars/{stored}", "full": has_full}
-
-
-# Avatar names are content hashes (a new picture gets a new name), so browsers may keep them forever.
-_AVATAR_HEADERS = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
-
-
-@app.get("/avatars/full/{name}")
-async def avatar_full_get(name: str):
-    """The large copy for the zoom view; 404 for avatars uploaded before large copies were kept."""
-    found = avatar_upload.full_path(name)
-    if found is None:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return FileResponse(str(found), headers=dict(_AVATAR_HEADERS))
-
-
-@app.get("/avatars/{name}")
-async def avatar_get(name: str):
-    found = avatar_upload.duong_dan(name)
-    if found is None:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return FileResponse(str(found), headers=dict(_AVATAR_HEADERS))
-
-
-def _drop_custom_logos():
-    """Delete every stored logo.* (any extension); a file that will not go is left."""
-    for stale in cfgmod.BRANDING_DIR.glob("logo.*"):
-        try:
-            stale.unlink()
-        except Exception:
-            pass
-
-
-def _bump_logo_setting(suffix: str) -> int:
-    """Record the logo extension and raise logo_v so clients reload it. Returns the new logo_v."""
-    settings = cfgmod.read_settings()
-    branding = settings.setdefault("branding", {})
-    branding["logo_ext"] = suffix
-    branding["logo_v"] = int(branding.get("logo_v", 0) or 0) + 1
-    cfgmod.write_settings(settings)
-    return branding["logo_v"]
-
-
-@app.post("/branding/logo")
-async def branding_logo_set(file: UploadFile = File(...)):
-    suffix = os.path.splitext(file.filename or "")[1].lower()
-    suffix = ".jpg" if suffix == ".jpe" else suffix
-    if suffix not in _LOGO_EXTS:
-        return _bad_request("Chỉ nhận ảnh PNG / JPG / WEBP / GIF", "Only PNG / JPG / WEBP / GIF images are accepted")
-    content = await file.read()
-    if not content:
-        return _bad_request("File rỗng", "File is empty")
-    if len(content) > _MAX_LOGO_BYTES:
-        return _bad_request("Ảnh quá lớn (tối đa 5MB)", "Image too large (max 5MB)")
-    try:
-        cfgmod.BRANDING_DIR.mkdir(parents=True, exist_ok=True)
-        _drop_custom_logos()
-        (cfgmod.BRANDING_DIR / f"logo{suffix}").write_bytes(content)
-    except Exception as exc:
-        return _bad_request(f"Lưu ảnh thất bại: {exc}", f"Failed to save image: {exc}", 500)
-    return {"ok": True, "logo_v": _bump_logo_setting(suffix)}
-
-
-@app.post("/branding/logo/reset")
-async def branding_logo_reset():
-    try:
-        if cfgmod.BRANDING_DIR.exists():
-            _drop_custom_logos()
-    except Exception:
-        pass
-    _bump_logo_setting("")
-    return {"ok": True}
 
 
 # Custom domain + HTTPS (Caddy on-demand TLS) live in routes/domain.py. Where register() is called
