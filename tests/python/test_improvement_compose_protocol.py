@@ -418,6 +418,17 @@ class ComposeProtocolTests(unittest.TestCase):
         self.assertIn('# DOMAIN AND TASK FOCUS\n\nTax rules.\n\n', focused)
         self.assertIn('THE FINAL harness', focused)
 
+        # The whole method text is pinned: any change to what the composer reads must be made on
+        # purpose and land here with the new digest.
+        digests = {
+            'first_and_last': '9c1ed10eb83d17cb6dba853ed451bfda8fefdb8c4a16d181ee984de44a91f967',
+            'middle': '48151b8cb2282306e25c5bd60db494e16ff74d7e6f350e9f616d9909f3dc8ffa',
+            'focused': '16682e815c0212466fa907a38613f02bccf824a15030822a349d760e6890e743',
+        }
+        rendered = {'first_and_last': first_and_last, 'middle': middle, 'focused': focused}
+        for name, text in rendered.items():
+            self.assertEqual(sha256_hex(text.encode('utf-8')), digests[name], name)
+
         for unknown in ('other', SimpleNamespace(name='codex')):
             with self.assertRaisesRegex(ValueError, 'no prompt surface'):
                 vendor.compose_round(brief, unknown, t=1, k=1)
