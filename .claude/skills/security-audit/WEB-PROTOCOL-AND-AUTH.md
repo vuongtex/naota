@@ -19,6 +19,9 @@ lần (OTP), passkey, khoá API, hoặc chứng chỉ máy khách (mTLS).
   trùng tên, đường dẫn có `%2f`, `;`, `//`, chữ hoa. Tầng trước cho qua, tầng sau hiểu thành route khác.
 - Bộ đệm lưu trang riêng tư: phản hồi có dữ liệu người dùng mà thiếu `Cache-Control: private` hay
   `no-store`; khoá bộ đệm bỏ qua header hay cookie quyết định nội dung; đuôi `.css` giả để lừa bộ đệm.
+- Dữ liệu người dùng lọt vào header phản hồi mà không lọc xuống dòng (`\r\n`), thêm được header
+  hay tách phản hồi. Đầu vào không nằm trong khoá bộ đệm (header lạ, tham số bị bỏ qua) mà vẫn đổi
+  nội dung trả về: một người làm bẩn được bản lưu mà mọi người khác nhận (cache poisoning).
 - Tin header do máy khách đặt: `X-Forwarded-For`, `X-Forwarded-Host`, `Host` dùng để dựng link đặt
   lại mật khẩu, quyết định IP tin cậy, hay chọn tenant.
 
@@ -37,7 +40,10 @@ lần (OTP), passkey, khoá API, hoặc chứng chỉ máy khách (mTLS).
   khoản theo email giữa các nhà cấp khác nhau khiến chiếm được tài khoản.
 - SAML: kiểm chữ ký một phần tài liệu nhưng đọc dữ liệu từ phần khác (bọc chữ ký); chấp nhận phản hồi
   không ký; XML cho phép thực thể ngoài.
-- Thiếu PKCE ở ứng dụng công khai; mã uỷ quyền dùng lại được.
+- Thiếu PKCE (bắt buộc ở ứng dụng công khai, nên có cả ở ứng dụng có bí mật); mã uỷ quyền dùng
+  lại được.
+- JWT nói chung (không riêng token ID): xem `authn-bypass` trong
+  [ATTACK-CLASSES.md](ATTACK-CLASSES.md), nhất là `kid`/`jku`/`x5u` và `aud`.
 
 ### Xác thực nhiều bước và đổi trạng thái tài khoản
 - Bước hai (OTP, passkey) kiểm ở giao diện nhưng API sau bước một đã cấp phiên đầy đủ.
@@ -45,6 +51,11 @@ lần (OTP), passkey, khoá API, hoặc chứng chỉ máy khách (mTLS).
 - Luồng quên mật khẩu: token đoán được, không hết hạn, không gắn với tài khoản, link dựng từ `Host`.
 - Đổi email, đổi số điện thoại, thêm passkey mà không đòi xác minh lại; khôi phục tài khoản bỏ qua
   bước hai.
+
+### Passkey, WebAuthn
+- Không kiểm `challenge` dùng một lần, `rpId`, `origin`, cờ xác minh người dùng (UV) khi luật đòi;
+  không gắn khoá với đúng tài khoản (`userHandle`, id khoá) nên khoá của người này đăng nhập được
+  vào người kia.
 
 ### Khoá API và mTLS
 - Khoá lưu dạng thô, so sánh bằng `==`, không giới hạn phạm vi, không thu hồi được, lộ trong log.
