@@ -15,7 +15,6 @@ import vault_tree_prefs   # pinned folders and folders open by default in the Va
 import default_brain   # which brain is the default: a choice since 2026-11-09, `Brain Default` until one is made
 import kept            # values the event loop reads from memory instead of waiting for the disk (2026-11-13)
 import localefmt   # configured time zone and per-device language for messages
-import html as html_mod   # escapes OAuth error text on callback pages (a local `html` variable hides the module name)
 import os
 import json
 import math
@@ -44,8 +43,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query, UploadFile, 
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import (HTMLResponse, StreamingResponse, JSONResponse, FileResponse, Response,
-                               RedirectResponse, PlainTextResponse)
+from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse, FileResponse, Response
 # edge_tts is NOT imported here: _tts_edge and /tts/voices load it lazily. It took 944 ms of the 2,263 ms main
 # needed to import (41%) and dragged aiohttp (212 ms) into startup, for an optional feature most sessions never
 # use. A slow start also eats into the deploy health-check window on a VPS.
@@ -92,7 +90,6 @@ import signin_loss   # a plan card that lost its sign-in moves the turn on, like
 import glitch_tokens   # junk Chinese spam tokens a model can emit are removed from bot answers
 import turn_lead_in   # a customer bot's reply leaves out the line written before a tool call
 import claude_update   # daily `claude update`, so new models show up
-import codex_update   # the same for Codex CLI, the ChatGPT plan's model list
 import winproc         # child processes on Windows without a flashing console window
 import md_repair       # repairs .md files damaged by an old WYSIWYG save loop
 import terminal        # the Code tab's real terminal (pty on POSIX, pipes on Windows)
@@ -112,12 +109,11 @@ import adv_keys   # gateway lists: Advanced API key (OpenAI route) and Claude Co
 import muse       # Muse (Meta, muse.ai) through Muse Gateway, tools through text
 import mcp_store
 import mcp_client
-import mcp_catalog
+import mcp_catalog  # noqa: F401  (test_cred_exchange patches main.mcp_catalog)
 import mcp_hub
 from improvement_task_skill_turn import TaskSkillTurn
 import connect_health   # connection health: background checks and plain-language error classes
 import purge          # clean removal of a connection: the one owner of cleanup
-import core_off       # removable default capabilities, state kept in STATE_DIR, code tree untouched
 import pack_vault     # An assistant a pack installs gets a model (AGENT_MODEL_HOOK below)
 import ops_index_watch   # keeps every brain's Naota/index.md current, cheaply
 import plugins_host   # plugins: Python folders adding tools and hooks for every engine through the hub
@@ -206,7 +202,6 @@ import chatbot_log       # customer conversation log and stats on questions the 
 import bot_need_human    # the bot model asks for a person
 import chatbot_runtime   # supervisor of dedicated bots (one Telegram poller per bot)
 import agent_avatar
-import avatar_upload   # uploaded profile pictures of assistants and teams
 import chat_delete_files  # noqa: F401 - the files sent in a chat are deleted with it
 import agent_tags   # assistant tags: several per assistant, the old group becomes one tag
 import cli_autoinstall   # agy/grok install state when the Docker container installs them itself
@@ -9433,7 +9428,6 @@ _json_safe_fm = notes_share_routes.json_safe_value
 _frontmatter_tags = notes_share_routes.frontmatter_tags
 _get_workflow_canary = notes_share_routes.workflow_canary
 _openrouter_credits = notes_share_routes.openrouter_credits
-from typing import Optional as _Optional  # noqa: E402  (signatures further down)
 
 
 # ---- Token dashboard (indexes raw Claude and Codex logs plus the API path) ----
