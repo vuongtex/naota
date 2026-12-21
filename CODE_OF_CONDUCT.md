@@ -1,37 +1,35 @@
-# Code of Conduct
+# How we treat each other in the NAOTA community
 
-## Our pledge
+## What we promise
 
-We want the NAOTA community to be a welcoming place for everyone, whatever their age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, religion, sexual identity or orientation, and whatever language they write in.
+Everyone should feel welcome here. That holds whatever your age, body size, disability (seen or unseen), ethnicity, sex characteristics, gender identity or expression, experience, schooling, money situation, nationality, looks, race, religion, sexual identity or orientation. It also holds whatever language you write in.
 
-## Our standards
+## What good behaviour looks like
 
-Examples of behaviour that helps:
+- Be kind and patient. This matters most with newcomers and with people writing in a second language.
+- Respect opinions, points of view and experiences that differ from yours.
+- Give helpful feedback, and take it well when it comes your way.
+- Own your mistakes. Say sorry to the people they affected, and learn from them.
+- Keep in mind what is best for the people who use Naota.
 
-- Being kind and patient, especially with people who are new or writing in their second language.
-- Respecting different opinions, viewpoints and experiences.
-- Giving and gracefully accepting constructive feedback.
-- Taking responsibility for our mistakes, apologising to those affected and learning from them.
-- Focusing on what is best for the people who use Naota.
+## What we do not accept
 
-Examples of unacceptable behaviour:
+- Sexual words or pictures, or sexual attention or advances of any kind.
+- Trolling, insults, put-downs, and attacks on someone's person or politics.
+- Harassment, in public or in private.
+- Sharing someone's private details, such as a home or email address, unless they clearly said yes.
+- Anything else a reasonable person would find out of place in a professional setting.
 
-- Sexualised language or imagery, and sexual attention or advances of any kind.
-- Trolling, insulting or derogatory comments, and personal or political attacks.
-- Public or private harassment.
-- Publishing other people's private information, such as a physical or email address, without their explicit permission.
-- Other conduct that could reasonably be considered inappropriate in a professional setting.
+## Where these rules apply
 
-## Scope
+These rules cover every space the project runs: issues, pull requests, discussions and any community channel. They also cover anyone acting as an official voice of the project in public.
 
-This Code of Conduct applies in all project spaces (issues, pull requests, discussions, and any community channel run by the project) and when someone officially represents the project in public.
+## Reporting and what happens next
 
-## Enforcement
+To report a problem, contact the maintainer privately through the contact page on [vuong.ai](https://vuong.ai). You can also file a private report the way [SECURITY.md](SECURITY.md) explains. Every report is looked at quickly and fairly, and we keep the reporter's identity private.
 
-Report unacceptable behaviour privately to the maintainer through the contact page at [vuong.ai](https://vuong.ai), or by opening a private report as described in [SECURITY.md](SECURITY.md). All reports are reviewed promptly and fairly, and the privacy of the person reporting is respected.
+The maintainer may remove, edit or turn down comments, commits, code, issues and other contributions that break these rules. Someone whose behaviour causes harm may be banned for a while or for good. The response fits the case, from a private warning, to a public warning, to a temporary ban, to a permanent ban.
 
-The maintainer may remove, edit or reject comments, commits, code, issues and other contributions that break this Code of Conduct, and may temporarily or permanently ban anyone whose behaviour is harmful. Consequences scale with the situation: a private warning, a public warning, a temporary ban, or a permanent ban.
+## Credit
 
-## Attribution
-
-This Code of Conduct is adapted from the [Contributor Covenant](https://www.contributor-covenant.org), version 2.1.
+These rules are based on the [Contributor Covenant](https://www.contributor-covenant.org), version 2.1.
