@@ -1,8 +1,13 @@
-// Trang "Việc định kỳ", tab "Theo dõi trang": canh một trang web giùm chủ, không tốn token.
+// Theo dõi trang web: canh một trang giùm chủ, không tốn token.
 //
 // Phần nặng nằm ở server/web_watch.py: máy chủ tải trang theo lịch, so chữ với lần trước và chỉ báo khi có
-// chuyện đáng báo (trang đổi, hiện ra một cụm chữ, giá xuống dưới mức đặt). File này chỉ lo phần nhìn:
-// form thêm mục, danh sách mục, các nút tạm dừng / chạy lại / canh ngay / xoá.
+// chuyện đáng báo (trang đổi, hiện ra một cụm chữ, giá xuống dưới mức đặt). File này chỉ lo phần nhìn.
+//
+// Hai cách gắn:
+// - mountForm: chỉ có biểu mẫu thêm mục (kèm ô chọn Đăng nhập). Trang Việc cần làm mở nó trong một hộp
+//   từ nút "Theo dõi trang web" ở mục Lặp lại; danh sách và các nút canh ngay / tạm dừng / xoá đã có sẵn
+//   ở chính mục Lặp lại nên không vẽ lại lần nữa.
+// - mount: biểu mẫu cộng danh sách mục kèm nút, cho chỗ nào cần đủ cả hai trong một khung.
 //
 // watchHtml và formHtml là hàm thuần, chạy được trong node để test; mount mới gọi API.
 // Quy ước chung của dự án: không dùng gạch ngang dài trong chữ.
@@ -112,23 +117,28 @@
     }
   }
 
-  function mount(box, brainFn) {
+  // opts.formOnly: không vẽ danh sách. opts.onSaved(watch): gọi sau khi tạo xong, thay cho việc tự tải lại.
+  function mount(box, brainFn, opts) {
     if (!box) return;
+    const o = opts || {};
     const q = (sel) => box.querySelector(sel);
     const brain = () => {
       try { return (brainFn && brainFn()) || 'brain'; } catch (e) { return 'brain'; }
     };
     let cond = 'change';
 
-    box.innerHTML = [
-      '<div class="lp-group">',
-      `<div class="ww-head"><span>${ic('eye')} ${say('ww.head')}${infoBtn()}</span></div>`,
-      infoBody(say('ww.intro')),
+    // Trong hộp thoại, tên hộp đã là "Theo dõi trang web" nên phần giới thiệu là một đoạn chữ thường.
+    box.innerHTML = (o.formOnly
+      ? ['<div class="ww-sheet">', `<p class="ww-intro">${say('ww.intro')}</p>`]
+      : ['<div class="lp-group">',
+        `<div class="ww-head"><span>${ic('eye')} ${say('ww.head')}${infoBtn()}</span></div>`,
+        infoBody(say('ww.intro'))]
+    ).concat([
       '<div class="ww-warn" id="wwWarn" hidden></div>',
       formHtml(),
-      '<div id="wwList"></div>',
+      o.formOnly ? '' : '<div id="wwList"></div>',
       '</div>',
-    ].join('');
+    ]).join('');
 
     // Chọn điều kiện: "trang đổi" không cần ô giá trị, hai loại kia cần chữ hoặc giá.
     const pickCond = (btn) => {
@@ -202,14 +212,20 @@
         return;
       }
       for (const sel of ['#wwUrl', '#wwVal', '#wwTitle']) q(sel).value = '';
+      if (o.onSaved) {
+        o.onSaved(res.watch);
+        return;
+      }
       msg.textContent = tw('ww.saved');
       load();
     };
     q('#wwSave').onclick = save;
-    load();
+    load(); // ở chế độ chỉ biểu mẫu, lượt này chỉ để hiện dòng cảnh báo thiếu kênh báo
   }
 
-  const exported = { mount, watchHtml, formHtml };
+  const mountForm = (box, brainFn, onSaved) => mount(box, brainFn, { formOnly: true, onSaved });
+
+  const exported = { mount, mountForm, watchHtml, formHtml };
   if (win()) window.NaotaWebWatch = exported;
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
 })();

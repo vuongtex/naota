@@ -20,7 +20,7 @@ Cứ nói bình thường, kèm link trang. Ví dụ: "canh giúp anh trang này
 
 ## Xem và quản lý trên trang Việc cần làm
 
-Trang Việc định kỳ riêng đã bỏ, cùng với biểu mẫu tạo mục theo dõi trên đó. Giờ cách tạo là nhờ Naota trong chat như trên. Bạn nói rõ bao lâu canh một lần (từ 5 phút tới 7 ngày, mặc định 60 phút). Chưa tới 30 giây sau khi tạo là lượt canh đầu tiên chạy.
+Ngoài cách nhờ trong chat, bạn tạo được mục theo dõi ngay trên trang này. Ở mục **Lặp lại** của tab **Việc của Naota**, bấm nút **Theo dõi trang web**. Một hộp hiện ra: dán địa chỉ trang, chọn kiểu báo, đặt tên và số phút giữa hai lượt canh (từ 5 phút tới 7 ngày, mặc định 60 phút). Trang cần đăng nhập thì chọn tài khoản ở ô **Đăng nhập (khi trang cần)**; ô này chỉ hiện khi [Kho đăng nhập](33-kho-dang-nhap.md) có tài khoản cho Naota dùng. Bấm **Bắt đầu theo dõi** là xong. Chưa tới 30 giây sau khi tạo là lượt canh đầu tiên chạy.
 
 1. Mở nhóm **Công việc** → **Việc cần làm**, tab **Việc của Naota**, mục **Lặp lại**.
 2. Mỗi mục theo dõi là một dòng, bấm vào tên sẽ thấy **Loại** là **Theo dõi trang**.

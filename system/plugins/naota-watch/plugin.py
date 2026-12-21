@@ -64,6 +64,12 @@ def _recipient(a, ctx):
     return chat_id, bool(chat_id)
 
 
+def _login_of(a) -> str:
+    """The sign-in to open the page with: `login` (a name or an id from the Cookies page), or `login_id`,
+    the field name `POST /watch` uses, for a model that copies it from there."""
+    return str(a.get("login") or a.get("login_id") or "").strip()
+
+
 def _tao(args, ctx) -> str:
     if not ctx.vault_root:
         return "ERROR: chưa biết đang làm việc trên brain nào nên không tạo được mục theo dõi."
@@ -81,7 +87,7 @@ def _tao(args, ctx) -> str:
         a.get("interval_minutes") or web_watch.DEFAULT_INTERVAL,
         chat_id,
         bool(a.get("summarize")),
-        str(a.get("login") or "").strip(),
+        _login_of(a),
     )
     if err:
         return f"ERROR: {err}"
@@ -107,7 +113,9 @@ def _tao(args, ctx) -> str:
             f"LƯU Ý: chưa có kênh ngoài ({missing}), nên báo chỉ nằm trong khung chat web và "
             "hòm thư, không tới điện thoại. Nói rõ điều này với người dùng."
         )
-    lines.append("Quản lý (tạm dừng, canh ngay, xoá) ở tab Theo dõi trang của trang Việc định kỳ.")
+    lines.append(
+        "Quản lý (canh ngay, tạm dừng, xoá) ở trang Việc cần làm, tab Việc của Naota, mục Lặp lại."
+    )
     return "\n".join(lines)
 
 
@@ -191,7 +199,7 @@ def register(ctx):
                 "summarize": {"type": "boolean"},
                 "login": {
                     "type": "string",
-                    "description": "Tên đăng nhập ở trang Cookies, khi trang đòi đăng nhập",
+                    "description": "Tên hoặc mã một đăng nhập ở trang Cookies, khi trang đòi đăng nhập",
                 },
                 "id": {
                     "type": "string",

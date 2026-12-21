@@ -249,6 +249,22 @@ check(
   'watch form lists only sign-ins Naota may use',
   /filter\(function \(x\) \{ return x\.allow_ai; \}\)/.test(ww),
 );
+// 2026-12-21: the form had no page since the old Recurring work page went away. The Recurring view of the
+// Tasks page now opens it in a sheet, so a watch with a sign-in can be made without the chat again.
+const WW = require('../../dashboard/web-watch.js');
+check('web-watch.js offers a form-only mount', typeof WW.mountForm === 'function');
+const tasks = D('tasks.js');
+check(
+  'the Recurring view has the page watch button',
+  /data-act="watchadd"/.test(tasks) && /currentRowHtml\(\) \+ watchAddHtml\(\)/.test(tasks),
+);
+check(
+  'the button opens a sheet that mounts the form',
+  /act_ === 'watchadd'[\s\S]{0,80}kind: 'watch'/.test(tasks) &&
+    /sheet\.kind === 'watch'\)\s*return sheetShell\(phrase\('ww\.head'\)/.test(tasks) &&
+    /NaotaWebWatch\.mountForm\(box, activeBrain,/.test(tasks),
+);
+check('index.html still loads the watch form', /\/static\/web-watch\.js\?v=\d+/.test(D('index.html')));
 
 const keys = Object.keys(VI).filter((k) => k.startsWith('lv.') || k.startsWith('page.logins.'));
 check('every lv key exists in English', keys.length > 30 && keys.every((k) => EN[k]));

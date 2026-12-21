@@ -20,7 +20,7 @@ Send the link and say what you want, for instance "watch this page and tell me w
 
 ## Seeing and managing watches on the Tasks page
 
-The separate Recurring work page is gone, and so is the form for adding a watch that lived on it. You now set a watch up by asking Naota in the chat, as above. Say how often to check: anything from 5 minutes to 7 days, 60 minutes if you leave it out. The first check happens within 30 seconds of the watch being made.
+Besides asking in the chat, you can add a watch on this page. In the **Recurring** view of **Naota's tasks**, press **Web page watch**. A box opens: paste the page address, pick a trigger, give it a name and the minutes between checks (anything from 5 minutes to 7 days, 60 if you leave it). For a page behind a login, pick an account in the **Sign-in (when the page needs one)** box; it only shows when the [login vault](33-login-vault.md) holds a sign-in Naota may use. Press **Start watching** and you are done. The first check happens within 30 seconds of the watch being made.
 
 1. Open the **Work** group → **Tasks**, the **Recurring** view on **Naota's tasks**.
 2. Each watch is one row. Click its name and the **Kind** reads **Page watch**.
