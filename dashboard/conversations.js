@@ -2398,6 +2398,26 @@
 			);
 	}
 
+	// "Delete this customer for good" (Info panel): every chat with the person, the profile the
+	// machine wrote (name, phone, address, email, notes) and their files. It cannot be undone, so
+	// the question says so and asks once more.
+	async function menuErase(convId) {
+		var conv = menuConv(convId);
+		if (!conv) return;
+		var name = displayNameOf(conv);
+		if (!confirm(window.t('ht.erase_q', { ten: name }))) return;
+		try {
+			var result = await api('/conversations/' + convId + '/erase-customer', {
+				method: 'POST',
+				body: fd({ confirm: '1' }),
+			});
+		} catch (err) {
+			return alert(window.t('ht.rm_err', { err: err.message }));
+		}
+		dropConv(convId);
+		toast(window.t('ht.erased', { ten: name, n: (result && result.chats) || 0 }));
+	}
+
 	// Drop a chat for good (delete, or leaving its group) from the list, the open view and the
 	// cache. _gone filters a list answer that was already in flight when the delete landed.
 	var _gone = {};
@@ -4013,6 +4033,7 @@
 				else if (action === 'unblock') menuUnblock(conv.id);
 				else if (action === 'leave') menuLeave(conv.id);
 				else if (action === 'delete') menuDelete(conv.id);
+				else if (action === 'erase') menuErase(conv.id);
 			};
 		});
 	}

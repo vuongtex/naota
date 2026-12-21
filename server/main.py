@@ -22118,6 +22118,7 @@ async def _scheduler_loop() -> None:
             await _scheduler_step("naota index tick", _tick_ops_index)
             await _scheduler_step("media gc", _tick_media_gc)
             await _scheduler_step("purge gc", _tick_purge_trash)
+            await _scheduler_step("compliance tick", compliance_routes.tick)  # routes/compliance.py
         except Exception as exc:
             print(f"[scheduler] {type(exc).__name__}: {exc}", file=sys.stderr)
 
@@ -43663,6 +43664,11 @@ browser_routes.register(app, browser_routes.BrowserDeps(
     has_session=_request_has_owner_session,
     brain_root=_brain_root, kept_files=_kept_files, state_dir=lambda: cfgmod.STATE_DIR,
     naota_port=lambda: int(os.getenv("NAOTA_PORT", "7777") or 7777)))
+
+
+# Customer data rights and advertising limits under Vietnamese law (routes/compliance.py).
+import routes.compliance as compliance_routes  # noqa: E402
+compliance_routes.register(app)
 
 
 # Batched reads (performance stage 2): many dashboard GETs in one round trip, each streamed back as it finishes

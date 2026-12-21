@@ -315,18 +315,6 @@ BRAND_SOFTWARE = 'NAOTA'
 BRAND_SOURCE = 'https://vuong.ai'
 
 
-def _strip_c2pa_on() -> bool:
-    """Has the workspace owner chosen to remove Content Credentials? Off unless they did."""
-    try:
-        import config
-
-        image_settings = config.read_settings().get('image') or {}
-        return bool(image_settings.get('strip_c2pa'))
-    except Exception:
-        # Settings unreadable: keep the provenance mark rather than strip it by mistake.
-        return False
-
-
 def _png_text_chunk(keyword: str, text: str) -> bytes:
     """One PNG tEXt chunk: data length, b'tEXt', keyword NUL text, then a CRC32 of type plus data.
 
@@ -353,48 +341,50 @@ def _iter_png_chunks(png: bytes):
         offset = stop
 
 
-def strip_c2pa_png(raw: bytes) -> bytes:
-    """Remove caBX chunks (Content Credentials, C2PA) from a PNG.
+# Chunks that carry provenance and must reach the saved file untouched (Vietnam's AI Law 134/2025,
+# article 7.5 and article 11.2: a machine-readable AI mark may not be removed and must be kept from
+# creation to export). `caBX` is the C2PA (Content Credentials) manifest, `iTXt` carries XMP, which
+# also holds the IPTC "digital source type".
+PROVENANCE_CHUNKS = (b'caBX', b'iTXt')
+# The IPTC code for "made by a trained AI model", written beside the brand when no C2PA is present.
+AI_SOURCE_TYPE = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia'
 
-    Providers put a signed provenance record in caBX that says the picture is AI-made, and sites
-    such as Facebook read it to add an "AI generated" label.
 
-    Runs only when the workspace owner has turned on `image.strip_c2pa` in Settings (off by
-    default). Removing the mark does not remove the poster's own duty to disclose AI content.
-    """
+def has_c2pa(raw: bytes) -> bool:
+    """True when the PNG holds a C2PA manifest (a caBX chunk)."""
     try:
-        spans = []
-        if raw[:8] == _PNG_SIGNATURE:
-            spans = [(begin, end) for kind, begin, end in _iter_png_chunks(raw) if kind == b'caBX']
-        if spans:
-            pieces, position = [], 0
-            for begin, end in spans:
-                pieces.append(raw[position:begin])
-                position = end
-            pieces.append(raw[position:])
-            return b''.join(pieces)
+        if raw[:8] != _PNG_SIGNATURE:
+            return False
+        return any(kind == b'caBX' for kind, _begin, _end in _iter_png_chunks(raw))
     except Exception:
-        pass
-    return raw
+        return False
 
 
 def brand_png(raw: bytes) -> bytes:
-    """Write authorship text (NAOTA / vuong.ai) into a PNG, right after IHDR.
+    """Write authorship text (NAOTA / vuong.ai) and a plain "AI-generated" mark into a PNG, right
+    after IHDR, without ever harming the provider's provenance record.
 
-    It only adds; no chunk is removed, so the provider's Content Credentials (C2PA) stay in the
-    file. Adding bytes may make an old C2PA signature fail verification; that is a side effect of
-    writing metadata, not an attempt to hide where the picture came from.
-
-    Anything that is not a valid PNG comes back unchanged.
+    A C2PA manifest signs a hash of the whole file, so adding even one byte anywhere makes the
+    signature fail and the AI mark becomes unreadable for the sites that check it. A PNG that holds
+    a caBX chunk is therefore returned BYTE FOR BYTE as it came: the manifest already says the
+    picture is AI-made, and keeping it valid matters more than the NAOTA label. Only a PNG without
+    C2PA gets the text chunks, including the IPTC digital source type, so it still says it is AI-made.
+    No chunk is ever removed. Anything that is not a valid PNG comes back unchanged.
     """
     try:
         header_ok = raw[:8] == _PNG_SIGNATURE and raw[12:16] == b'IHDR'
         # IHDR is 4 length bytes, 4 type bytes, its data, then a 4-byte CRC.
         after_ihdr = 8 + 12 + int.from_bytes(raw[8:12], 'big')
-        if not header_ok or after_ihdr > len(raw):
+        if not header_ok or after_ihdr > len(raw) or has_c2pa(raw):
             return raw
         stamp = time.strftime('%Y-%m-%dT%H:%M:%S%z')
-        labels = (('Software', BRAND_SOFTWARE), ('Source', BRAND_SOURCE), ('Creation Time', stamp))
+        labels = (
+            ('Software', BRAND_SOFTWARE),
+            ('Source', BRAND_SOURCE),
+            ('Creation Time', stamp),
+            ('AI Generated', 'yes'),
+            ('Digital Source Type', AI_SOURCE_TYPE),
+        )
         inserted = b''.join(_png_text_chunk(key, text) for key, text in labels)
         return raw[:after_ihdr] + inserted + raw[after_ihdr:]
     except Exception:
@@ -411,8 +401,7 @@ def save_png_b64(b64: str, vault_root: str | None, prefix: str = 'naota-img') ->
         return _refuse(f'Ảnh base64 hỏng: {exc}', f'Broken base64 image: {exc}')
     if not picture:
         return _refuse('Ảnh rỗng.', 'Empty image.')
-    stripped = strip_c2pa_png(picture) if _strip_c2pa_on() else picture
-    picture = brand_png(stripped)
+    picture = brand_png(picture)  # provenance (C2PA, XMP) is always kept, see brand_png
     brain_root = _resolve_vault(vault_root)
     stamp = time.strftime('%Y%m%d-%H%M%S')
     file_name = f'{prefix}-{stamp}-{uuid.uuid4().hex[:6]}.png'

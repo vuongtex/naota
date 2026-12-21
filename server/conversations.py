@@ -4041,3 +4041,127 @@ def thong_ke_khach(days: int = 7, channel: str = '') -> dict:
         'theo_tag': dict(sorted(per_tag.items(), key=lambda item: -item[1])),
         'cho_tra_loi': len(cho_tra_loi(0, MAX_DANH_SACH)),
     }
+
+
+# ---- a customer's right to be forgotten (Law 91/2025 on personal data, art. 14) ----
+# "Delete this customer for good" on the inbox: every private chat with them, their messages in
+# groups and comment threads, the customer row (name, phone, email, the profile note the background
+# model wrote, the avatar look). Shared chats stay for the other people in them.
+
+
+def erase_customer(conversation_id: int) -> dict[str, Any] | None:
+    """Remove the customer of chat `conversation_id` and everything kept about them. Returns what
+    went, for the caller to clear files and side stores, or None when the chat does not exist:
+
+        {'customer_id', 'account_key', 'external_user_id', 'deleted_chats': [{id, external_chat_id,
+         channel_account_id, bot_id, chat_type}], 'trimmed_chats': [ids], 'messages': [{text,
+         metadata}], 'deleted_messages': n}
+
+    `messages` holds the removed rows' text and metadata only so the caller can find downloaded
+    files they name; nothing of it is stored anywhere."""
+    chat = int(conversation_id)
+    with _session() as db:
+        db.execute('BEGIN IMMEDIATE')
+        try:
+            row = db.execute(
+                'SELECT c.id, c.channel_account_id, c.external_chat_id, c.customer_id, c.bot_id,'
+                ' c.chat_type, k.external_user_id FROM conversations c'
+                ' LEFT JOIN customers k ON k.id=c.customer_id WHERE c.id=?',
+                (chat,),
+            ).fetchone()
+            if not row:
+                db.rollback()
+                return None
+            account = row['channel_account_id']
+            customer = row['customer_id']
+            sender = str(row['external_user_id'] or '')
+            if customer:
+                linked = db.execute(
+                    'SELECT id, channel_account_id, external_chat_id, bot_id, chat_type'
+                    ' FROM conversations WHERE customer_id=?',
+                    (customer,),
+                ).fetchall()
+            else:
+                linked = [row]
+            whole, shared = [], []
+            for item in linked:
+                (whole if is_profile_chat(dict(item)) else shared).append(dict(item))
+            if not customer and not whole:
+                whole.append(dict(row))  # a chat with no customer row: the chat itself is all there is
+            removed_rows: list = []
+            gone = 0
+            now = _now()
+            for item in whole:
+                found = db.execute(
+                    'SELECT text, metadata_json FROM messages WHERE conversation_id=?', (item['id'],)
+                ).fetchall()
+                removed_rows.extend(found)
+                for table in ('messages', 'conversation_tags'):
+                    db.execute(f'DELETE FROM {table} WHERE conversation_id=?', (item['id'],))
+                db.execute('DELETE FROM conversations WHERE id=?', (item['id'],))
+                # A replayed old message must not bring the chat back (see `delete_conversation`).
+                db.execute(
+                    'INSERT OR REPLACE INTO deleted_chats'
+                    '(channel_account_id, external_chat_id, deleted_at) VALUES(?, ?, ?)',
+                    (item['channel_account_id'], item['external_chat_id'], now),
+                )
+                gone += len(found)
+            # Groups and comment threads: only this person's own messages go.
+            trimmed = []
+            if sender:
+                shared_ids = {item['id'] for item in shared}
+                in_groups = db.execute(
+                    "SELECT m.id, m.conversation_id, m.text, m.metadata_json FROM messages m"
+                    ' JOIN conversations c ON c.id=m.conversation_id'
+                    " WHERE c.channel_account_id=? AND m.sender_type='customer' AND m.sender_id=?",
+                    (account, sender),
+                ).fetchall()
+                for message in in_groups:
+                    removed_rows.append(message)
+                    shared_ids.add(message['conversation_id'])
+                    db.execute('DELETE FROM messages WHERE id=?', (message['id'],))
+                    gone += 1
+                trimmed = sorted(shared_ids)
+            for shared_id in trimmed:
+                db.execute(
+                    'UPDATE conversations SET customer_id=NULL WHERE id=? AND customer_id=?',
+                    (shared_id, customer),
+                )
+                db.execute(
+                    'UPDATE conversations SET message_count=(SELECT COUNT(*) FROM messages'
+                    ' WHERE conversation_id=?) WHERE id=?',
+                    (shared_id, shared_id),
+                )
+            if customer:
+                db.execute('DELETE FROM customers WHERE id=?', (customer,))
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+    _insights_cache.clear()
+    return {
+        'customer_id': customer,
+        'account_key': account,
+        'external_user_id': sender,
+        'deleted_chats': whole,
+        'trimmed_chats': trimmed,
+        'messages': [
+            {'text': str(item['text'] or ''), 'metadata': _loads(item['metadata_json'], {})}
+            for item in removed_rows
+        ],
+        'deleted_messages': gone,
+    }
+
+
+def chats_quiet_since(cutoff: float, limit: int = 100) -> list[dict[str, Any]]:
+    """Chats whose newest message is older than `cutoff`, oldest first, at most `limit`: what
+    "delete old conversations after N days" removes. Pinned chats are kept (the owner pinned them to
+    keep them). Uses the `last_message_at` index, so a sweep reads only the rows it returns."""
+    with _session() as db:
+        found = db.execute(
+            'SELECT id, channel_account_id, external_chat_id, bot_id FROM conversations'
+            ' WHERE last_message_at IS NOT NULL AND last_message_at < ? AND pinned=0'
+            ' ORDER BY last_message_at LIMIT ?',
+            (float(cutoff), max(1, int(limit))),
+        ).fetchall()
+    return [dict(row) for row in found]

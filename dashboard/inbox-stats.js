@@ -507,6 +507,69 @@
 		};
 	}
 
+	// "Delete old conversations after N days" (Law 91/2025: keep personal data no longer than needed). Off by default;
+	// the owner picks 30, 90, 180 or 365 days. `st` is GET /privacy/settings: {retention_days, choices}.
+	function keepHtml(st) {
+		st = st || {};
+		var tip = window.NaotaInfo;
+		var chosen = Number(st.retention_days) || 0;
+		var choices = st.choices && st.choices.length ? st.choices : [0, 30, 90, 180, 365];
+		var options = choices
+			.map(function (days) {
+				var label = days ? t('ib.keep_days', { n: days }) : t('ib.keep_never');
+				return (
+					'<option value="' + days + '"' + (days === chosen ? ' selected' : '') + '>' + esc(label) + '</option>'
+				);
+			})
+			.join('');
+		var about = tip
+			? tip.btn(t('info.more')) + window.NaotaInfo.body(esc(t('ib.keep_info')))
+			: '<span class="info-body">' + esc(t('ib.keep_info')) + '</span>';
+		return (
+			'<span class="st-keep"><label>' +
+			esc(t('ib.keep_label')) +
+			' <select class="st-keep-sel">' +
+			options +
+			'</select></label>' +
+			about +
+			'</span>'
+		);
+	}
+
+	var KEEP_URL = '/privacy/settings';
+
+	async function loadKeep() {
+		var box = tabBody && tabBody.querySelector('.st-keep-box');
+		if (!box) return;
+		var st;
+		try {
+			st = await inbox.api(KEEP_URL);
+		} catch (e) {
+			box.innerHTML = '';
+			return;
+		}
+		box.innerHTML = keepHtml(st);
+		var sel = box.querySelector('.st-keep-sel');
+		sel.onchange = async function () {
+			var days = Number(sel.value) || 0;
+			if (days && !confirm(t('ib.keep_confirm', { n: days }))) {
+				sel.value = String(Number(st.retention_days) || 0);
+				return;
+			}
+			try {
+				var r = await inbox.api(KEEP_URL, {
+					method: 'POST',
+					body: inbox.fd({ retention_days: String(days) }),
+				});
+				st.retention_days = r.retention_days;
+				inbox.toast(r.retention_days ? t('ib.keep_saved', { n: r.retention_days }) : t('ib.keep_saved_off'));
+			} catch (e) {
+				sel.value = String(Number(st.retention_days) || 0);
+				inbox.toast(e.message);
+			}
+		};
+	}
+
 	function goTarget(e) {
 		return e.target.closest && e.target.closest('[data-go]');
 	}
@@ -522,7 +585,7 @@
 			'<select class="st-accsel" aria-label="' +
 			esc(t('ib.st_acc_pick')) +
 			'" hidden></select>' +
-			'<span class="st-dates"></span><span class="st-mr-box"></span></div>' +
+			'<span class="st-dates"></span><span class="st-mr-box"></span><span class="st-keep-box"></span></div>' +
 			'<div class="st-body"><div class="ht-empty">' +
 			esc(t('common.loading')) +
 			'</div></div></div>';
@@ -554,6 +617,7 @@
 		});
 		load();
 		loadMorning();
+		loadKeep();
 	}
 
 	function insightsUrl(days) {
@@ -681,5 +745,6 @@
 		shareOf: shareOf,
 		vsText: vsText,
 		morningHtml: morningHtml,
+		keepHtml: keepHtml,
 	};
 })();

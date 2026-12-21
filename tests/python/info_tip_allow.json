@@ -15,7 +15,6 @@
  "cb2.rw_tg": "status: required Telegram privacy fix, shown only while it applies",
  "chat.att_gone_hint": "status: hover tooltip on a cleaned-up attachment",
  "cs.bk_warn": "status: data-safety risk (private repo only), one line kept open by the rule",
- "cs.c2pa_confirm": "confirm: strip AI provenance",
  "cs.cn_amb_desc_a": "content: inside a details the user opens",
  "cs.cn_deny_prompt": "confirm: prompt() dialog",
  "cs.cn_full_risk": "confirm: full-permission ack dialog",
@@ -88,5 +87,6 @@
  "bpick.import_lead": "content: the upload view the user opened from the brain picker",
  "lv.act_q": "confirm: asked before letting Naota click and fill forms with a stored sign-in",
  "msc.waiting_scopes": "status: shown under the login button only after the person clicked Log in with Facebook with an extra permission ticked",
- "sess.del_ask": "confirm: asked before deleting a chat for good, says its sent files go too and points to Archive"
+ "sess.del_ask": "confirm: asked before deleting a chat for good, says its sent files go too and points to Archive",
+ "ht.erase_q": "confirm: confirm() before deleting a customer for good (says it cannot be undone)"
 }

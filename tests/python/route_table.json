@@ -9266,6 +9266,44 @@
  },
  {
   "order": 930,
+  "type": "_IncludedRouter",
+  "path": null,
+  "name": null,
+  "methods": [],
+  "trong": null
+ },
+ {
+  "order": 931,
+  "type": "APIRoute",
+  "path": "/conversations/{conv_id}/erase-customer",
+  "name": "conversations_erase_customer",
+  "methods": [
+   "POST"
+  ],
+  "trong": 930
+ },
+ {
+  "order": 932,
+  "type": "APIRoute",
+  "path": "/privacy/settings",
+  "name": "privacy_settings_read",
+  "methods": [
+   "GET"
+  ],
+  "trong": 930
+ },
+ {
+  "order": 933,
+  "type": "APIRoute",
+  "path": "/privacy/settings",
+  "name": "privacy_settings_save",
+  "methods": [
+   "POST"
+  ],
+  "trong": 930
+ },
+ {
+  "order": 934,
   "type": "APIRoute",
   "path": "/batch",
   "name": "batch_reads",

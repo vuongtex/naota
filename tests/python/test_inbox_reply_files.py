@@ -49,6 +49,11 @@ import messenger_bot  # noqa: E402
 import routes.conversations as conversation_routes  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
+import promo_gate  # noqa: E402
+
+# These cases are about files, sent as the owner asked in chat. With no chat turn the tool would
+# treat each send as advertising (Decree 91/2020 limits, test_promo_gate covers that).
+promo_gate.from_background = lambda turn: False
 
 failures = []
 

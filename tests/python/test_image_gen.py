@@ -30,12 +30,6 @@ def check(label, passed):
         failed_labels.append(label)
 
 
-def shipped_strip_default():
-    """image.strip_c2pa as shipped in config._DEFAULT. settings.json is ignored on purpose: the
-    machine running the test may have switched it on by hand."""
-    return (config._DEFAULT.get('image') or {}).get('strip_c2pa')
-
-
 def read_bytes(path):
     with open(path, 'rb') as handle:
         return handle.read()
@@ -127,57 +121,40 @@ check(
     saved_bytes[IHDR_END + 4 : IHDR_END + 8] == b'tEXt',
 )
 
-# Step 4b: brand_png adds the author label and never removes chunks that are already there.
-# Provider images arrive with Content Credentials (C2PA) in a caBX chunk. Naota only adds its own
-# label next to it; this pins that down so nobody quietly turns it into "erase the origin and
-# stamp our name instead".
+# Step 4b: brand_png never removes or breaks the provider's provenance record (AI Law 134/2025,
+# article 7.5). Provider images arrive with Content Credentials (C2PA) in a caBX chunk whose
+# signature covers the whole file, so a PNG with caBX must come back byte for byte as it came.
 fake_c2pa_chunk = (
     len(b'FAKE').to_bytes(4, 'big') + b'caBX' + b'FAKE' + zlib.crc32(b'caBXFAKE').to_bytes(4, 'big')
 )
 png_with_c2pa = TINY_PNG[:IHDR_END] + fake_c2pa_chunk + PNG_BODY
 branded = image_gen.brand_png(png_with_c2pa)
+check('brand_png leaves a PNG with Content Credentials (caBX) byte for byte', branded == png_with_c2pa)
+check('has_c2pa sees the caBX chunk', image_gen.has_c2pa(png_with_c2pa) is True)
+check('has_c2pa is False on a plain PNG', image_gen.has_c2pa(TINY_PNG) is False)
+plain_branded = image_gen.brand_png(TINY_PNG)
 check(
-    'brand_png keeps an existing Content Credentials (caBX) chunk',
-    b'caBX' in branded and b'FAKE' in branded,
+    'a PNG without C2PA gets a readable "AI-generated" mark',
+    b'AI Generated' in plain_branded and b'trainedAlgorithmicMedia' in plain_branded,
 )
-check('brand_png still adds the label when caBX is present', b'vuong.ai' in branded)
 check(
     'brand_png returns non-PNG bytes untouched',
     image_gen.brand_png(b'khong-phai-png') == b'khong-phai-png',
 )
 check('brand_png copes with empty input', image_gen.brand_png(b'') == b'')
 
-# Step 4c: strip_c2pa_png, which only runs when the workspace owner opts in.
-stripped = image_gen.strip_c2pa_png(png_with_c2pa)
-check('strip_c2pa_png removes the caBX chunk', b'caBX' not in stripped and b'FAKE' not in stripped)
-check('strip_c2pa_png leaves the rest of the image as it was', stripped == TINY_PNG)
-check(
-    'strip_c2pa_png returns an image without caBX unchanged',
-    image_gen.strip_c2pa_png(TINY_PNG) == TINY_PNG,
-)
-check('strip_c2pa_png returns non-PNG bytes unchanged', image_gen.strip_c2pa_png(b'xyz') == b'xyz')
-
-# Keeping the credentials is the safe behaviour and what every fresh install starts with, so the
-# shipped default is pinned here against an accidental flip.
-check('by default image.strip_c2pa is False', shipped_strip_default() is False)
-
-# Flipping the setting must really change what gets written to disk.
-real_strip_switch = image_gen._strip_c2pa_on
+# Step 4c: there is no way left to strip the mark, and an old switch saved on a machine is ignored.
+check('the strip function is gone', not hasattr(image_gen, 'strip_c2pa_png'))
+check('the strip switch is gone', not hasattr(image_gen, '_strip_c2pa_on'))
+check('the shipped image settings have no strip switch', 'strip_c2pa' not in (config._DEFAULT.get('image') or {}))
+real_read = config.read_settings
 c2pa_b64 = base64.b64encode(png_with_c2pa).decode()
 try:
-    image_gen._strip_c2pa_on = lambda: False
+    config.read_settings = lambda: {'image': {'strip_c2pa': True}}  # an old machine that had it on
     kept = read_bytes(image_gen.save_png_b64(c2pa_b64, vault)['abs_path'])
-    check('switched off (default): the caBX origin mark stays in the image', b'caBX' in kept)
-
-    image_gen._strip_c2pa_on = lambda: True
-    removed = read_bytes(image_gen.save_png_b64(c2pa_b64, vault)['abs_path'])
-    check('switched on: the caBX origin mark is removed', b'caBX' not in removed)
-    check(
-        'switched on: the vuong.ai author label is still there (no swapped attribution)',
-        b'vuong.ai' in removed,
-    )
+    check('an old "strip" setting no longer removes the caBX mark', kept == png_with_c2pa)
 finally:
-    image_gen._strip_c2pa_on = real_strip_switch
+    config.read_settings = real_read
 
 
 # A configurable stand-in for httpx.AsyncClient. `status_for` and `body_for` receive the model

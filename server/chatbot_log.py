@@ -209,6 +209,37 @@ def xoa(bot_id: str) -> None:
         print(f'[chatbot log xoá] {exc}', file=sys.stderr)
 
 
+def forget_chat(bot_id: str, chat_id: str) -> int:
+    """Drop every logged turn of one chat (the owner erased that customer); returns how many went.
+    The log is capped in size, so rewriting it is cheap."""
+    wanted = str(chat_id or '')
+    if not wanted:
+        return 0
+    try:
+        with _append_guard:
+            log_file = _path(bot_id)
+            if not log_file.exists():
+                return 0
+            rows = log_file.read_text(encoding='utf-8', errors='replace').splitlines()
+            kept = []
+            for row in rows:
+                try:
+                    same = str(json.loads(row).get('chat_id') or '') == wanted
+                except Exception:  # noqa: BLE001 - an unreadable line is kept as it was
+                    same = False
+                if not same:
+                    kept.append(row)
+            if len(kept) == len(rows):
+                return 0
+            staging = log_file.with_suffix('.jsonl.tmp')
+            staging.write_text('\n'.join(kept) + ('\n' if kept else ''), encoding='utf-8')
+            staging.replace(log_file)
+            return len(rows) - len(kept)
+    except Exception as exc:
+        print(f'[chatbot log forget] {exc}', file=sys.stderr)
+        return 0
+
+
 def _last_value(bot_id: str, key: str) -> str:
     turns = _nap(bot_id)
     return str(turns[-1].get(key) or '') if turns else ''

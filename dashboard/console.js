@@ -14324,7 +14324,6 @@
 		const tgCfg = settings.telegram || {};
 		const dashCfg = settings.dashboard || {};
 		const showGraph = dashCfg.graph_enabled !== false;
-		const dropC2pa = !!(settings.image || {}).strip_c2pa;
 		const primaryProvId =
 			modelCfg.main?.provider ||
 			(modelCfg.engine === 'openrouter' ? 'openrouter' : 'anthropic-cli');
@@ -14402,13 +14401,9 @@
             <button class="gcard-btn ghost" id="setBrainMigrate">${esc(t('settings.migrate_btn'))}</button>
             <div class="gcard-meta" id="setBrainMigrateResult"></div>
           </div> <div class="settings-card">
-            <div class="settings-card-head"><b>${esc(t('settings.c2pa'))}${infoBtn()}</b><span class="gcard-tag">${esc(dropC2pa ? t('settings.c2pa_stripping') : t('settings.c2pa_keeping'))}</span></div>
+            <div class="settings-card-head"><b>${esc(t('settings.c2pa'))}${infoBtn()}</b><span class="gcard-tag">${esc(t('settings.c2pa_keeping'))}</span></div>
             ${infoBody(esc(t('settings.c2pa_desc')))}
-            <div class="js-actions"> <button class="gcard-btn ${dropC2pa ? 'ghost' : ''}" id="setC2paKeep">${esc(t('settings.c2pa_keep'))}</button>
-              <button class="gcard-btn ${dropC2pa ? '' : 'ghost'}" id="setC2paStrip">${esc(t('settings.c2pa_strip'))}</button>
-            </div> <div class="gcard-meta" id="setC2paMeta">${esc(
-							dropC2pa ? t('settings.c2pa_meta_strip') : t('settings.c2pa_meta_keep'),
-						)}</div>
+            <div class="gcard-meta" id="setC2paMeta">${esc(t('settings.c2pa_meta_keep'))}</div>
           </div> </div> </details>
 
       <div class="cs-host"></div>
@@ -14525,17 +14520,6 @@
 				recomputeGraph();
 				reloadSettings();
 			};
-		// Gỡ dấu nguồn gốc AI: hỏi lại một lần khi BẬT (tắt thì cho về thẳng, vì về mặc định
-		// an toàn thì không cần cản). Chỉ đổi ảnh tạo MỚI, ảnh cũ giữ nguyên.
-		const setC2pa = async (strip) => {
-			if (strip && !confirm(window.t('cs.c2pa_confirm'))) return;
-			await saveSetting('image', { strip_c2pa: !!strip });
-			reloadSettings();
-		};
-		const c2paKeep = document.getElementById('setC2paKeep');
-		const c2paStrip = document.getElementById('setC2paStrip');
-		if (c2paKeep) c2paKeep.onclick = () => setC2pa(false);
-		if (c2paStrip) c2paStrip.onclick = () => setC2pa(true);
 
 		const migrateBtn = document.getElementById('setBrainMigrate');
 		if (migrateBtn)

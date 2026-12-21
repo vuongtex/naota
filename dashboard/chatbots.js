@@ -1524,6 +1524,41 @@
 		);
 	}
 
+	// Telling customers they talk to an AI (Vietnam AI Law 134/2025) and the shop's data policy link.
+	// The sentence is on by default; switching it off shows, in plain words, that the law asks for it.
+	function formHonestySection(bot) {
+		const on = !bot || bot.ai_disclosure !== false;
+		const own = (bot && bot.ai_disclosure_text) || '';
+		const shop = (bot && bot.name) || window.t('cb.ai_shop_word');
+		const sample = window.t('cb.ai_text_default', { shop: shop });
+		return (
+			'<div class="cb-sec">' +
+			withTrailing(sectionHeader('bot', 'cb.s_ai_honest')) +
+			infoPanel(escHtml(window.t('cb.hint_ai_honest'))) +
+			`<label class="cb-gio-truc" for="cbAiDisclose"><input type="checkbox" id="cbAiDisclose"${on ? ' checked' : ''}> ${escHtml(window.t('cb.ai_disclose'))}</label>` +
+			`<div class="cb-hint cb-warn" id="cbAiOffWarn"${on ? ' hidden' : ''}>${escHtml(window.t('cb.ai_off_warn'))}</div>` +
+			'<div class="cb-gio-truc">' +
+			`<label for="cbAiText">${escHtml(window.t('cb.ai_text'))}</label>` +
+			`<textarea id="cbAiText" rows="2" maxlength="300" placeholder="${escHtml(sample)}">${escHtml(own)}</textarea>` +
+			'</div>' +
+			'<div class="cb-gio-truc">' +
+			`<label for="cbPrivacyLink">${escHtml(window.t('cb.privacy_link'))}${infoToggle()}</label>` +
+			`<input type="url" id="cbPrivacyLink" maxlength="300" placeholder="${escHtml(window.t('cb.privacy_link_ph'))}" value="${escHtml((bot && bot.privacy_link) || '')}">` +
+			'</div>' +
+			infoPanel(escHtml(window.t('cb.hint_privacy_link'))) +
+			'</div>'
+		);
+	}
+
+	function wireHonestySection(box) {
+		const tick = box.querySelector('#cbAiDisclose');
+		const warn = box.querySelector('#cbAiOffWarn');
+		if (!tick || !warn) return;
+		tick.addEventListener('change', () => {
+			warn.hidden = tick.checked;
+		});
+	}
+
 	// The whole dialog. The bot answers each customer in the language they write, so there is no
 	// language picker (and no "Advanced" fold, which only held that picker).
 	function botFormHtml(bot, choices, preTicked, brainPath) {
@@ -1549,6 +1584,7 @@
 			formTimingSection(bot, choices) +
 			formExceptionsSection() +
 			formStaffSection() +
+			formHonestySection(bot) +
 			'</div>' +
 			'<div class="cb-form-acts">' +
 			'<button class="s-btn-ghost" id="cbLui" type="button"></button>' +
@@ -2309,6 +2345,7 @@
 		const agentPicker = createAgentPicker(form, agents);
 		agentPicker.draw();
 		wireLevelPicker(form);
+		wireHonestySection(form.box);
 		const labels = createLabelFilter(form);
 		const chatPicker = createChatPicker(form);
 		const exceptions = createExceptionEditor(form);
@@ -2660,8 +2697,21 @@
 			staff_contact: staff.serialize(),
 		};
 		if (raised.length) payload.xac_nhan_ngoai_le = '1';
+		const link = field('#cbPrivacyLink');
+		if (link && !/^https?:\/\/\S+$/i.test(link)) return alert(window.t('cb.privacy_link_sai'));
+		const honesty = {
+			ai_disclosure: flag(tickOf('#cbAiDisclose')),
+			ai_disclosure_text: field('#cbAiText'),
+			privacy_link: link,
+		};
 		try {
-			await postForm(editing ? botUrl(bot, '/update') : '/chatbots', payload);
+			if (editing) {
+				await postForm(botUrl(bot, '/update'), Object.assign(payload, honesty));
+			} else {
+				// Creating takes the classic fields; the honesty settings follow on the new bot.
+				const made = await postForm('/chatbots', payload);
+				if (made && made.id) await postForm(botUrl({ id: made.id }, '/update'), honesty);
+			}
 		} catch (err) {
 			return alert(window.t('cb.loi_luu') + ' ' + err.message);
 		}
