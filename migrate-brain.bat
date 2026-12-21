@@ -2,41 +2,45 @@
 chcp 65001 >nul
 title Chuan hoa cau truc Brain Default
 cd /d "%~dp0"
+
+REM Dua bo nao kieu cu ve cach xep moi: thu muc "brain" doi ten thanh "Brain Default", cac thu muc
+REM con nam sat goc (agents, workflows, memory, skills). Moi buoc chi lam khi cho dich con trong,
+REM nen chay lai bao nhieu lan cung khong de mat gi.
+
 echo.
-echo  ==========================================
-echo   Chuan hoa cau truc project brain
-echo   brain  ->  Brain Default  (phang: agents/ workflows/ memory/ skills/)
-echo  ==========================================
+echo  ------------------------------------------
+echo   Sap xep lai thu muc bo nao
+echo   brain  -^>  Brain Default  (agents/ workflows/ memory/ skills/ nam o goc)
+echo  ------------------------------------------
 echo.
-echo  [!] Hay chac chan da TAT server (stop-naota.bat) truoc khi chay.
+echo  [!] Tat server truoc khi chay (stop-naota.bat).
 echo.
 pause
 
-REM 1. Doi ten brain -> Brain Default (chi khi chua co Brain Default)
 if exist "brain" if not exist "Brain Default" (
-  echo   - Doi ten: brain  ->  Brain Default
+  echo   - Doi ten: brain  -^>  Brain Default
   ren "brain" "Brain Default"
 )
 
-REM 2. Lam phang cau truc ben trong (chi move khi dich chua ton tai)
-if exist "Brain Default\Naota\agents" if not exist "Brain Default\agents" (
-  echo   - Move: Naota\agents  ->  agents
-  move "Brain Default\Naota\agents" "Brain Default\agents" >nul
-)
-if exist "Brain Default\Naota\workflows" if not exist "Brain Default\workflows" (
-  echo   - Move: Naota\workflows  ->  workflows
-  move "Brain Default\Naota\workflows" "Brain Default\workflows" >nul
-)
-if exist "Brain Default\Memory" if not exist "Brain Default\memory" (
-  echo   - Move: Memory  ->  memory
-  move "Brain Default\Memory" "Brain Default\memory" >nul
-)
+call :chuyen "Naota\agents" "agents"
+call :chuyen "Naota\workflows" "workflows"
+call :chuyen "Memory" "memory"
+
 if not exist "Brain Default\skills" (
-  echo   - Tao: skills\  ^(noi dat skill chia nhom^)
+  echo   - Tao thu muc skills\  ^(cho de skill theo nhom^)
   mkdir "Brain Default\skills"
 )
 
 echo.
-echo  Xong. Bay gio chay setup.bat de bat lai server.
+echo  Xong. Gio chay setup.bat de bat lai server.
 echo.
 pause
+exit /b 0
+
+REM :chuyen  tu  den   (ca hai tinh tu trong "Brain Default")
+:chuyen
+if exist "Brain Default\%~1" if not exist "Brain Default\%~2" (
+  echo   - Chuyen: %~1  -^>  %~2
+  move "Brain Default\%~1" "Brain Default\%~2" >nul
+)
+goto :eof
