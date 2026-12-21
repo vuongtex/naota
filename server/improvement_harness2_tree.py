@@ -16,28 +16,23 @@ Tree = dict[str, str]
 
 # One lowercase folder or file stem: starts with a letter or digit, then letters, digits, _ or -.
 _STEM = r'[a-z0-9][a-z0-9_\-]*'
+_LEADING_DOT_STEPS = re.compile(r'^(?:\./)+')
 
 
 @dataclass(frozen=True)
 class SurfaceSpec:
-    """What an improver may edit inside one agent framework's folder, plus the rules around it."""
+    """Where the editable files of one procedure folder live.
+
+    `always_on` files are always present (written empty when the tree lacks them). Skills sit
+    under `skill_dir`; plugins and a hooks file only count when their place is named. `stubs`
+    are (path, text) README files that a write may add but a read never returns.
+    """
 
     name: str
     always_on: tuple[str, ...]
-    always_on_max: int
-    always_on_cap_reason: str
     skill_dir: str
-    skill_name_rule: str
-    trigger_hint: str
-    autotrigger_file: str
-    trigger_line: str
-    subagent_requires_mode: bool
-    plugin_dir: str | None
-    hooks_file: str | None
-    hook_events: frozenset[str] = frozenset()
-    compile_skill_scripts: bool = False
-    reject_empty_always_on: bool = False
-
+    plugin_dir: str | None = None
+    hooks_file: str | None = None
     stubs: tuple[tuple[str, str], ...] = ()
 
 
@@ -61,9 +56,8 @@ def normalize_rel(rel: str) -> str:
     cleaned = str(rel).strip().replace('\\', '/')
     if cleaned.startswith('/') or '..' in cleaned.split('/'):
         raise ValueError(f'path escapes the harness: {rel!r}')
-    while cleaned.startswith('./'):
-        cleaned = cleaned[2:]
-    return cleaned.strip('/')
+    # Leading `./` steps say nothing, then outer slashes go.
+    return _LEADING_DOT_STEPS.sub('', cleaned).strip('/')
 
 
 def is_allowed(surface: SurfaceSpec, rel: str) -> bool:

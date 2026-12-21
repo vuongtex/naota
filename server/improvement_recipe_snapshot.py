@@ -38,19 +38,9 @@ _MAX_PROJECTION_BYTES = 98304
 _MAX_FILE_BYTES = 131072
 _MAX_TOTAL_BYTES = 393216
 _MAX_NODES = 32
+# Generated procedures only: no always-on file, no plugins, no hooks.
 _SURFACE = harness_tree.SurfaceSpec(
-    name='derived_recipe_snapshot',
-    always_on=(),
-    always_on_max=0,
-    always_on_cap_reason='No always-on surface',
-    skill_dir='procedures',
-    skill_name_rule='opaque generated digest',
-    trigger_hint='',
-    autotrigger_file='',
-    trigger_line='',
-    subagent_requires_mode=False,
-    plugin_dir=None,
-    hooks_file=None,
+    name='derived_recipe_snapshot', always_on=(), skill_dir='procedures'
 )
 
 
