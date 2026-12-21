@@ -9,6 +9,7 @@ Có hai cách chạy, và dòng stdout CUỐI là kết quả JSON (khi cài th�
   <audio>     chép lời một file âm thanh bằng model đã có sẵn"""
 
 import argparse
+import contextlib
 import json
 import os
 import subprocess
@@ -43,34 +44,31 @@ def _open_model(lib, model, model_dir, threads=0):
     return WhisperModel(model, **options)
 
 
-def _run_install(lib, model, model_dir) -> int:
-    """Cài thư viện rồi tải model; mã thoát 0 khi xong cả hai."""
-    os.makedirs(lib, exist_ok=True)
-    os.makedirs(model_dir, exist_ok=True)
+def _run_install(lib, model, model_dir) -> bool:
+    """Cài thư viện rồi tải model; True khi xong cả hai."""
+    for folder in (lib, model_dir):
+        os.makedirs(folder, exist_ok=True)
     _note(f'Installing {PACKAGE} ...')
     pip = [sys.executable, '-m', 'pip', 'install', *_PIP_FLAGS, '--target', lib, PACKAGE]
     status = subprocess.call(pip)
     if status:
         _emit(ok=False, error=f'pip exited with code {status}')
-        return 1
+        return False
     _note(f'Downloading the Whisper model {model} ...')
     _open_model(lib, model, model_dir)
     _emit(ok=True)
-    return 0
+    return True
 
 
 def _yield_cpu() -> None:
     """Hạ độ ưu tiên để bản ghi dài không làm dashboard hay /health của server phải chờ."""
-    nice = getattr(os, 'nice', None)
-    if nice is None:
-        return
-    try:
-        os.nice(10)
-    except OSError:
-        return
+    # Windows không có os.nice; máy không cho hạ ưu tiên thì cứ chạy bình thường.
+    if getattr(os, 'nice', None) is not None:
+        with contextlib.suppress(OSError):
+            os.nice(10)
 
 
-def _run_transcribe(lib, model, model_dir, path, lang, threads) -> int:
+def _run_transcribe(lib, model, model_dir, path, lang, threads) -> bool:
     """Chép lời `path` và in kết quả gồm chữ và ngôn ngữ nhận ra."""
     _yield_cpu()
     engine = _open_model(lib, model, model_dir, threads)
@@ -81,7 +79,7 @@ def _run_transcribe(lib, model, model_dir, path, lang, threads) -> int:
         if cleaned:
             words.append(cleaned)
     _emit(ok=True, text=' '.join(words), language=getattr(info, 'language', '') or '')
-    return 0
+    return True
 
 
 def _arguments(argv):
@@ -98,17 +96,20 @@ def _arguments(argv):
 
 
 def main(argv=None):
+    """Chạy một việc theo dòng lệnh; mã thoát 0 là thành công, 1 là có lỗi (đã in dòng JSON)."""
     args = _arguments(argv)
     try:
-        if not args.install:
-            return _run_transcribe(
+        if args.install:
+            done = _run_install(args.lib, args.model, args.model_dir)
+        else:
+            done = _run_transcribe(
                 args.lib, args.model, args.model_dir, args.audio, args.lang, args.threads
             )
-        return _run_install(args.lib, args.model, args.model_dir)
     except Exception as exc:  # noqa: BLE001 - nơi gọi chỉ đọc dòng JSON, không đọc traceback
         message = f'{type(exc).__name__}: {exc}'
         _emit(ok=False, error=message[:300])
-        return 1
+        done = False
+    return 0 if done else 1
 
 
 if __name__ == '__main__':

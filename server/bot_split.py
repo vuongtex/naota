@@ -11,8 +11,7 @@ thấy nó dưới dạng chữ. Gợi ý trong prompt (`chatbot_runtime.build_b
 lời (`chatbot_runtime._make_answer_fn`) cùng đọc bảng này, nên hai bên luôn khớp nhau."""
 
 import re
-from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 SPLIT_MARK = '[TACH_TIN]'
 # Quá số tin này thì đọc như tin rác: các phần dư được dồn vào tin cuối.
@@ -26,8 +25,7 @@ _BLANK_LINE = '\n\n'
 _NO_PART_LIMIT = 10**6
 
 
-@dataclass(frozen=True)
-class ChannelCaps:
+class ChannelCaps(NamedTuple):
     """Đường gửi của một kênh xử lý câu trả lời của bot ra sao.
 
     `split`: mỗi phần đi thành một tin riêng. `max_len`: số ký tự tối đa một tin chứa được; phần dài
@@ -40,16 +38,18 @@ class ChannelCaps:
     markup: str
 
 
-CHANNELS: dict[str, ChannelCaps] = {
+# Mỗi dòng: (kênh, có tách tin không, số ký tự tối đa một tin, cách hiện định dạng).
+_CHANNEL_ROWS = (
     # Zalo từ chối chữ gần 2000 ký tự; chừa thêm chỗ cho "@Tên" khi tag trong nhóm.
-    'zalo_personal': ChannelCaps(split=True, max_len=1500, markup='zalo'),
+    ('zalo_personal', True, 1500, 'zalo'),
     # Zalo OA nhận 2000 ký tự một tin.
-    'zalo_oa': ChannelCaps(split=True, max_len=1900, markup='plain'),
+    ('zalo_oa', True, 1900, 'plain'),
     # Messenger nhận 2000; chừa phần cho ký tự nhiều byte.
-    'messenger': ChannelCaps(split=True, max_len=1900, markup='plain'),
+    ('messenger', True, 1900, 'plain'),
     # Telegram nhận 4096; trừ đi phần ký tự thoát của MarkdownV2.
-    'telegram': ChannelCaps(split=True, max_len=3500, markup='markdown'),
-}
+    ('telegram', True, 3500, 'markdown'),
+)
+CHANNELS: dict[str, ChannelCaps] = {name: ChannelCaps(*caps) for name, *caps in _CHANNEL_ROWS}
 # Chat id của chuỗi bình luận công khai (Facebook `cmt:`, Instagram `igc:`, xem messenger_bot).
 # Ở đó một câu trả lời là đúng một lời đáp dưới bình luận, không bao giờ là một loạt.
 COMMENT_PREFIXES = ('cmt:', 'igc:')

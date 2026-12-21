@@ -25,11 +25,9 @@ _HEAD_CHARS = 800
 
 def _front_matter(path: Path) -> str:
     """Phần giữa hai dòng `---` ở đầu file; chuỗi rỗng khi không có hoặc không đọc được."""
-    try:
-        with open(path, encoding='utf-8', errors='replace') as stream:
-            head = stream.read(_HEAD_CHARS)
-    except OSError:
-        head = ''
+    head = ''
+    with contextlib.suppress(OSError), open(path, encoding='utf-8', errors='replace') as stream:
+        head = stream.read(_HEAD_CHARS)
     if head[:3] != '---':
         return ''
     end = head.find('\n---', 3)
@@ -38,21 +36,21 @@ def _front_matter(path: Path) -> str:
 
 def _is_secondary(path: Path) -> bool:
     """File này có phải mục lục phụ không (MEMORY.md thì không bao giờ)."""
-    if path.name == CORE:
-        return False
-    if path.stem.casefold().startswith(_NAME_PREFIXES):
-        return True
-    return bool(_TYPE_INDEX.search(_front_matter(path)))
+    # xét tên trước, chỉ mở file đọc frontmatter khi tên chưa nói được gì
+    return path.name != CORE and (
+        path.stem.casefold().startswith(_NAME_PREFIXES)
+        or bool(_TYPE_INDEX.search(_front_matter(path)))
+    )
 
 
 def secondary_indexes(mem_dir) -> list[Path]:
     """Danh sách mục lục phụ theo thứ tự tên; lỗi đọc thư mục thì trả danh sách rỗng."""
     root = Path(mem_dir)
-    try:
-        markdown = sorted(root.glob('*.md')) if root.is_dir() else []
-    except OSError:
-        markdown = []
-    return list(filter(_is_secondary, markdown))
+    candidates: list[Path] = []
+    with contextlib.suppress(OSError):
+        if root.is_dir():
+            candidates = sorted(root.glob('*.md'))
+    return [path for path in candidates if _is_secondary(path)]
 
 
 def index_files(mem_dir) -> list[Path]:

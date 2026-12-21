@@ -1,16 +1,17 @@
-"""Pasting a file into chat while a Live call runs gives ONE brain turn and ONE voice. Offline.
+"""A file pasted into the chat during a Live call is answered by ONE brain turn in ONE voice.
 
-    python tests/run.py voice_live_paste
+    python tests/run.py voice_live_paste     (no network)
 
-The bug: with Live on, a pasted image started a normal chat turn (spoken by the Edge voice in
-Vietnamese), and at the same time the Live model, hearing "look at this picture", passed that
-picture to ask_naota for a second brain turn that answered in English. Two voices talked over
-each other. What must hold now:
-  - the dashboard sends the message as an "ask" frame over /ws/voice-live and starts no chat turn;
-  - the route saves the whole message (a reload rebuilds the image bubble from it), runs the
-    brain once, and lets the Live model read the answer out;
-  - during that run and shortly after, an ask_naota about the image is acknowledged, not rerun;
-  - when the spoken line gives no language, the reply uses the configured one.
+What used to go wrong: with Live switched on, a pasted image opened an ordinary chat turn, read
+out in Vietnamese by the Edge voice, while the Live model heard "look at this picture" and sent
+the same picture to ask_naota, which produced a second brain turn spoken in English. The owner
+heard two answers at once. The behaviour pinned here:
+  - the dashboard forwards the message as an "ask" frame on /ws/voice-live, no chat turn;
+  - the route stores the full message (a reload draws the image bubble from it), asks the brain
+    once and has the Live model speak the answer;
+  - while that runs, and for a short while after, ask_naota about the image is acknowledged and
+    not run a second time;
+  - a spoken line with no detectable language gets the configured reply language.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -46,8 +47,8 @@ def read_repo(*parts):
     return ROOT.joinpath(*parts).read_text(encoding='utf-8')
 
 
-class AttachmentWordsTests(unittest.TestCase):
-    def test_is_about_attachment(self):
+class AttachmentIntentTests(unittest.TestCase):
+    def test_requests_about_the_file_are_recognised(self):
         about_file = (
             'Look at the image the user pasted',
             'xem giúp anh ảnh này',
@@ -56,14 +57,15 @@ class AttachmentWordsTests(unittest.TestCase):
             'what is in this picture',
         )
         unrelated = ('', 'doanh thu hôm nay bao nhiêu', 'xem lịch tuần này')
+        about = voice_live.is_about_attachment
         for text in about_file:
-            self.assertTrue(voice_live.is_about_attachment(text), text)
+            self.assertTrue(about(text), text)
         for text in unrelated:
-            self.assertFalse(voice_live.is_about_attachment(text), text)
-        by_name = voice_live.is_about_attachment('open mi-sot.png', ['mi-sot.png'])
+            self.assertFalse(about(text), text)
+        by_name = about('open mi-sot.png', ['mi-sot.png'])
         self.assertTrue(by_name, 'a file name counts')
 
-    def test_readback_text(self):
+    def test_readback_is_tagged_and_plain_text(self):
         spoken = voice_live.readback_text('Ảnh là **mì** và sốt.')
         self.assertTrue(spoken.startswith(voice_live.LATE_RESULT_TAG))
         self.assertIn('không gọi ask_naota', spoken)
@@ -71,8 +73,8 @@ class AttachmentWordsTests(unittest.TestCase):
         self.assertNotIn('**', spoken, 'markdown is stripped before speech')
         self.assertNotIn('\u2014', voice_live.ATTACHMENT_ACK + spoken)
 
-    def test_providers_have_a_readback(self):
-        # Each provider can read out an answer nobody asked it for; webrtc ones do it their own way.
+    def test_every_provider_can_speak_an_unrequested_answer(self):
+        # The webrtc providers override read_result because they speak through their own channel.
         base = voice_live.LiveProvider.read_result
         self.assertIsNot(voice_live.GPTLive.read_result, base)
         self.assertIsNot(voice_live.ChatGPTLive.read_result, base)
@@ -106,7 +108,7 @@ class LivePasteRouteTests(LiveRouteMixin, unittest.IsolatedAsyncioTestCase):
 
         provider, frames, asks, saved = await self.run_route(script, [IMAGE_ANSWER, '10 triệu'])
         self.assertEqual(asks[0], FULL, 'the brain gets the whole message, file block included')
-        self.assertEqual(len(asks), 2)
+        self.assertEqual(len(asks), 2, 'the pasted file plus the one new request')
         self.assertEqual(provider.readbacks, [IMAGE_ANSWER])
         self.assertTrue(all(text == voice_live.ATTACHMENT_ACK for _, text in provider.acks))
         user_messages = [item['content'] for item in saved if item['role'] == 'user']
@@ -160,8 +162,8 @@ class LivePasteRouteTests(LiveRouteMixin, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(provider.late, [], 'not sent as a late tool result: nobody called a tool')
 
 
-class SourceCanaries(unittest.TestCase):
-    def test_route_and_dashboard(self):
+class WiringProbes(unittest.TestCase):
+    def test_main_and_dashboard_route_pastes_through_ask(self):
         main = (SERVER / 'main.py').read_text(encoding='utf-8')
         self.assertIn('kind == "ask" and frame.get("text")', main)
         self.assertIn(

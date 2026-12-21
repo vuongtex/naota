@@ -5,9 +5,8 @@ import contextlib
 import json
 import re
 
-import config as cfgmod
+from config import STATE_DIR
 
-STATE_DIR = cfgmod.STATE_DIR
 STATE_FILE = STATE_DIR / 'update_state.json'
 _PART_SPLIT = re.compile(r'[.\-]')
 
@@ -31,10 +30,10 @@ def ver_newer(latest, cur) -> bool:
 
 def read_state() -> dict:
     """Nội dung update_state.json; file chưa có hoặc hỏng thì trả dict rỗng."""
+    # file chưa có thì read_text báo lỗi, cũng rơi vào nhánh trả dict rỗng như file hỏng
     loaded = {}
     with contextlib.suppress(Exception):
-        if STATE_FILE.exists():
-            loaded = json.loads(STATE_FILE.read_text(encoding='utf-8'))
+        loaded = json.loads(STATE_FILE.read_text(encoding='utf-8'))
     return loaded
 
 

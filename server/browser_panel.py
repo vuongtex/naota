@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import collections
 import contextlib
 import json
 import os
@@ -38,7 +39,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable
 from urllib.parse import quote_plus, urlparse
 
 import browser_downloads
@@ -63,6 +64,8 @@ _QUALITY_TOP = 60
 _QUALITY_FLOOR = 40
 PHONE_DESKTOP_WIDTH = 1280
 _INPUT_KINDS = frozenset(('mouse', 'wheel', 'touch', 'key', 'text', 'backspace'))
+# What a malformed input packet can raise; the drain loop drops the packet and carries on.
+_BAD_INPUT = (CdpError, ValueError, TypeError, KeyError, OverflowError)
 _EDIT_COMMANDS = frozenset(('selectAll', 'undo', 'redo', 'cut'))
 _BUTTON_MASK = {'left': 1, 'right': 2, 'middle': 4, 'none': 0}
 _DENIED = ('geolocation', 'notifications', 'camera', 'microphone', 'clipboard-read', 'midi')
@@ -293,10 +296,11 @@ def _rmtree_patiently(path: Path) -> None:
     Chrome's crash handler inherits the browser's stderr and lives on for a moment after it, holding
     stderr.txt open so the profile cannot go yet. Elsewhere one attempt is enough; whatever is left
     is swept later by cleanup_leftovers()."""
-    attempts = 30 if _windows() else 1
-    for _ in range(attempts):
+    tries_left = 30 if _windows() else 1
+    while tries_left > 0:
+        tries_left -= 1
         shutil.rmtree(path, ignore_errors=True)
-        if not os.path.exists(path):
+        if not Path(path).exists():
             return
         time.sleep(0.1)
 
@@ -314,59 +318,77 @@ def accept_language(lang: str) -> str:
     return ','.join(weighted)
 
 
-def mem_available_mb() -> Optional[int]:
-    """MemAvailable from /proc/meminfo in MB; None where that cannot be read (not Linux)."""
+def _proc_text(relative: str, lenient: bool = False) -> str | None:
+    """The text of /proc/<relative>; None when it is missing, unreadable or (strict) not ASCII."""
+    options = {'encoding': 'utf-8', 'errors': 'replace'} if lenient else {'encoding': 'ascii'}
     try:
-        with open('/proc/meminfo', 'r', encoding='ascii') as meminfo:
-            for row in meminfo:
-                if row.startswith('MemAvailable:'):
-                    return int(row.split()[1]) // 1024
-    except (OSError, ValueError, IndexError):
-        pass
-    return None  # not Linux, or no MemAvailable line
+        with open(f'/proc/{relative}', **options) as handle:
+            return handle.read()
+    except (OSError, ValueError):
+        return None
 
 
-def _process_group(pid_dir: str) -> Optional[int]:
-    """The process group of /proc/<pid>; None when it cannot be read."""
+def _labelled_number(text: str, label: str) -> int | None:
+    """The number after `label` on the first line starting with it; None when no line does."""
+    for row in text.splitlines():
+        if row.startswith(label):
+            return int(row.split()[1])
+    return None
+
+
+def mem_available_mb() -> int | None:
+    """Free memory as the kernel estimates it (MemAvailable), in MB; None off Linux."""
+    meminfo = _proc_text('meminfo')
+    if meminfo is None:
+        return None
     try:
-        with open(f'/proc/{pid_dir}/stat', 'r', encoding='utf-8', errors='replace') as stat:
-            line = stat.read()
-        # Fields after the command name, which sits in parentheses and may contain spaces.
-        return int(line.rsplit(')', 1)[1].split()[2])
-    except (OSError, ValueError, IndexError):
+        kilobytes = _labelled_number(meminfo, 'MemAvailable:')
+    except (ValueError, IndexError):
+        return None
+    return None if kilobytes is None else kilobytes // 1024
+
+
+def _process_group(pid_dir: str) -> int | None:
+    """Process group id of one /proc entry; None when the stat line cannot be parsed."""
+    stat = _proc_text(f'{pid_dir}/stat', lenient=True)
+    if stat is None:
+        return None
+    # The command name is in parentheses and may hold spaces: count fields after the last ")".
+    _head, bracket, rest = stat.rpartition(')')
+    if not bracket:
+        return None
+    try:
+        return int(rest.split()[2])
+    except (ValueError, IndexError):
         return None
 
 
 def _process_kb(pid_dir: str) -> int:
-    """Memory of one process in kB: PSS from smaps_rollup, else resident pages from statm."""
-    try:
-        with open(f'/proc/{pid_dir}/smaps_rollup', 'r', encoding='ascii') as rollup:
-            for row in rollup:
-                if row.startswith('Pss:'):
-                    return int(row.split()[1])
+    """kB used by one process: Pss from smaps_rollup when readable, resident pages otherwise."""
+    rollup = _proc_text(f'{pid_dir}/smaps_rollup')
+    if rollup is not None:
+        with contextlib.suppress(ValueError):
+            pss = _labelled_number(rollup, 'Pss:')
+            return 0 if pss is None else pss
+    statm = _proc_text(f'{pid_dir}/statm')
+    if statm is None:
         return 0
-    except (OSError, ValueError):
-        pass
     try:
-        with open(f'/proc/{pid_dir}/statm', 'r', encoding='ascii') as statm:
-            pages = int(statm.read().split()[1])
-        return pages * (os.sysconf('SC_PAGE_SIZE') // 1024)
+        return int(statm.split()[1]) * (os.sysconf('SC_PAGE_SIZE') // 1024)
     except (OSError, ValueError, IndexError):
         return 0
 
 
-def tree_memory_mb(pid: int) -> Optional[int]:
-    """PSS of the browser's whole process group (it and its helpers) in MB; Linux only."""
+def tree_memory_mb(pid: int) -> int | None:
+    """MB used by the browser and every helper in its process group (Linux only)."""
     if not pid or not os.path.isdir('/proc'):
         return None
     try:
-        entries = os.listdir('/proc')
+        names = os.listdir('/proc')
     except OSError:
         return None
-    kilobytes = sum(
-        _process_kb(entry) for entry in entries if entry.isdigit() and _process_group(entry) == pid
-    )
-    return kilobytes // 1024
+    members = [name for name in names if name.isdigit() and _process_group(name) == pid]
+    return sum(_process_kb(name) for name in members) // 1024
 
 
 def find_executable() -> tuple:
@@ -447,41 +469,43 @@ class Tab:
         return {name: getattr(self, name) for name in names}
 
 
+_VIEWER_BACKLOG = 300  # queued packets past which a viewer counts as dead
+_INPUT_BACKLOG = 500  # input packets a viewer may have waiting
+
+
+@dataclass(eq=False)
 class Viewer:
-    """One dashboard connection. The route copies `outbox` into the WebSocket; None closes it."""
+    """One dashboard connection. The route forwards `outbox` to the WebSocket; None ends it."""
 
-    _BACKLOG_MAX = 300
-
-    def __init__(self, brain_root: str = ''):
-        self.id = secrets.token_hex(4)
-        self.brain_root = brain_root
-        self.outbox: asyncio.Queue = asyncio.Queue()
-        self.inputs: asyncio.Queue = asyncio.Queue()
-        self.paused = False
-        self.gone = False
-        self.input_task: Optional[asyncio.Task] = None
+    brain_root: str = ''
+    id: str = field(init=False, default_factory=lambda: secrets.token_hex(4))
+    outbox: asyncio.Queue = field(init=False, default_factory=asyncio.Queue)
+    inputs: asyncio.Queue = field(init=False, default_factory=asyncio.Queue)
+    paused: bool = field(init=False, default=False)
+    gone: bool = field(init=False, default=False)
+    input_task: asyncio.Task | None = field(init=False, default=None)
 
     def send(self, obj) -> None:
+        """Queue one packet. A backlog past the cap means nobody drains the socket any more, so
+        the viewer is closed rather than left to grow without end."""
         if self.gone:
             return
-        if self.outbox.qsize() <= self._BACKLOG_MAX:
+        if self.outbox.qsize() > _VIEWER_BACKLOG:
+            self.close()
+        else:
             self.outbox.put_nowait(obj)
-            return
-        # Nothing is draining the socket: the viewer is dead. Drop it instead of growing forever.
-        self.close()
 
     def close(self) -> None:
-        if self.gone:
-            return
-        self.gone = True
-        self.outbox.put_nowait(None)
+        if not self.gone:
+            self.gone = True
+            self.outbox.put_nowait(None)
 
 
 @dataclass
 class PanelDeps:
     state_dir: Callable[[], Path]
     naota_port: Callable[[], int]
-    vault: Callable[[], Optional[object]] = lambda: login_vault.current()
+    vault: Callable[[], object | None] = lambda: login_vault.current()
     ui_lang: Callable[[], str] = lambda: localefmt.ngon_ngu_giao_dien()
 
 
@@ -491,9 +515,9 @@ class _Cast:
 
     seq: int = 0
     # (seq, cdp session, frame session id, sent at): the frame on its way, not acknowledged yet
-    pending: Optional[tuple] = None
+    pending: tuple | None = None
     # (header, jpeg, cdp session, frame session id): the newest frame, waiting for its turn
-    held: Optional[tuple] = None
+    held: tuple | None = None
     quality: int = _QUALITY_TOP
     latency: float = 0.0
     changed_at: float = 0.0
@@ -577,13 +601,13 @@ class BrowserPanel:
     def __init__(self, deps: PanelDeps):
         self.deps = deps
         self._start_lock = asyncio.Lock()
-        self._run: Optional[_Run] = None
+        self._run: _Run | None = None  # the live browser, None while it is stopped
         self._shutting_down = False
         self._tabs: dict = {}  # tab id -> Tab, in strip order
         self._page_sessions: dict = {}  # page session id -> tab id
         self._worker_sessions: set = set()
         self._active = ''
-        self._viewer: Optional[Viewer] = None
+        self._viewer: Viewer | None = None
         self._recent_brain = ''
         self._parked: list = []  # [(url, title)] that survive an idle stop
         self._parked_focus = 0
@@ -591,8 +615,8 @@ class BrowserPanel:
         self._screen = {'w': 1280, 'h': 800, 'dpr': 1, 'phone': False}
         self._color_scheme = 'dark'
         self._cast = _Cast()
-        self._unwatched_since: Optional[float] = time.time()
-        self._idle_watchdog: Optional[asyncio.Task] = None
+        self._unwatched_since: float | None = time.time()
+        self._idle_watchdog: asyncio.Task | None = None
         self._open_dialogs: dict = {}  # dialog id -> (tab id, session, payload)
         self._transfers: dict = {}  # guid -> {name, brain_root, cancelled?}
         # site -> {"id", "name"} of the vault sign-in it is linked to
@@ -643,39 +667,36 @@ class BrowserPanel:
     async def connect(self, viewer: Viewer) -> None:
         """A dashboard opened the page: start the browser when needed and take over from an earlier
         viewer."""
-        previous = self._viewer
-        if previous is not None and previous is not viewer:
-            previous.send({'type': 'taken_over'})
-            previous.close()
-            self._cancel_input_reader(previous)
-        self._viewer = viewer
-        self._unwatched_since = None
-        if viewer.brain_root:
-            self._recent_brain = viewer.brain_root
+        earlier = self._viewer
+        if earlier is not None and earlier is not viewer:
+            earlier.send({'type': 'taken_over'})
+            earlier.close()
+            self._cancel_input_reader(earlier)
+        self._viewer, self._unwatched_since = viewer, None
+        self._recent_brain = viewer.brain_root or self._recent_brain
         viewer.input_task = asyncio.create_task(self._drain_inputs(viewer))
         await self.ensure_started()
-        if self._viewer is viewer:
+        if viewer is self._viewer:  # a newer viewer may have taken over during the start
             self._welcome(viewer)
 
     async def disconnect(self, viewer: Viewer) -> None:
         self._cancel_input_reader(viewer)
-        if self._viewer is not viewer:
-            return
-        self._viewer = None
-        self._unwatched_since = time.time()
+        if viewer is not self._viewer:
+            return  # an older viewer that was already replaced
+        self._viewer, self._unwatched_since = None, time.time()
         shown = self._tabs.get(self._active)
         if shown is not None and shown.casting and self._run:
             await self._end_stream(shown)
 
     def _cancel_input_reader(self, viewer: Viewer) -> None:
-        reader = viewer.input_task
+        reader, viewer.input_task = viewer.input_task, None
         if reader is not None:
             reader.cancel()
-            viewer.input_task = None
 
     def _emit(self, obj) -> None:
-        if self._viewer is not None:
-            self._viewer.send(obj)
+        watcher = self._viewer
+        if watcher is not None:
+            watcher.send(obj)
 
     def _welcome(self, viewer: Viewer) -> None:
         """Hello for a (re)started viewer, then the idle watchdog."""
@@ -683,25 +704,25 @@ class BrowserPanel:
         self._arm_idle_watchdog()
 
     def _emit_hello(self, viewer: Viewer) -> None:
-        run = self._run
-        viewer.send(
-            {
-                'type': 'hello',
-                'tabs': [tab.public() for tab in self._tabs.values()],
-                'active': self._active,
-                'mode': self._ua_mode,
-                'executable_kind': run.kind if run else '',
-                'mem_mb': tree_memory_mb(run.proc.pid) if run else None,
-                'max_tabs': max_tabs(),
-                'idle_min': idle_minutes(),
-            }
-        )
+        browser = self._run
+        hello = {
+            'type': 'hello',
+            'tabs': [tab.public() for tab in self._tabs.values()],
+            'active': self._active,
+            'mode': self._ua_mode,
+            'executable_kind': browser.kind if browser else '',
+            'mem_mb': tree_memory_mb(browser.proc.pid) if browser else None,
+            'max_tabs': max_tabs(),
+            'idle_min': idle_minutes(),
+        }
+        viewer.send(hello)
         shown = self._tabs.get(self._active)
         if shown:
             viewer.send(self._nav_packet(shown))
             viewer.send(self._login_packet(shown))
-        for _tab_id, _session, payload in self._open_dialogs.values():
-            viewer.send(payload)
+        # Dialogs still waiting for an answer are shown again to the new viewer.
+        for pending_dialog in self._open_dialogs.values():
+            viewer.send(pending_dialog[2])
 
     # ---- starting and stopping the browser ----
 
@@ -728,12 +749,12 @@ class BrowserPanel:
 
     async def ensure_started(self) -> None:
         async with self._start_lock:
-            if self._run is not None:
+            if self.running:
                 return
             binary, kind = self._preflight()
-            self._run = await self._launch(binary, kind)
-            print(f'{_TAG} started ({kind}, pid {self._run.proc.pid})', file=sys.stderr)
-            asyncio.create_task(self._watch_exit(self._run))
+            browser = self._run = await self._launch(binary, kind)
+            print(f'{_TAG} started ({kind}, pid {browser.proc.pid})', file=sys.stderr)
+            asyncio.create_task(self._watch_exit(browser))
             try:
                 await self._preload_logins()
             except Exception as exc:  # noqa: BLE001 - browsing works without preloaded sign-ins
@@ -741,36 +762,34 @@ class BrowserPanel:
             await self._reopen_parked()
 
     async def _launch(self, path: str, kind: str) -> _Run:
-        proc, profile, downloads, fds, job = await asyncio.to_thread(self._spawn, path)
+        proc, profile, downloads, pipe_ends, job = await asyncio.to_thread(self._spawn, path)
 
-        async def give_up(cause):
+        async def abandon(cause):
             return await self._failed_start(cause, proc, profile, downloads, job)
 
         try:
-            if fds is not None:
-                transport = cdp_client.PipeTransport(*fds)
-                extra_ports = ()
+            if pipe_ends is None:
+                ws_url, port = await self._wait_devtools(profile, proc)
+                link, extra_ports = cdp_client.WebSocketTransport(ws_url), (port,)
             else:
-                url, port = await self._wait_devtools(profile, proc)
-                transport = cdp_client.WebSocketTransport(url)
-                extra_ports = (port,)
+                link, extra_ports = cdp_client.PipeTransport(*pipe_ends), ()
         except Exception as exc:
-            raise await give_up(exc) from exc
-        conn = cdp_client.CdpConnection(transport, self._on_event)
+            raise await abandon(exc) from exc
+        channel = cdp_client.CdpConnection(link, self._on_event)
         try:
-            await conn.start()
-            version = await conn.call('Browser.getVersion', timeout=15)
-            created = await conn.call('Target.createBrowserContext', {'disposeOnDetach': True})
+            await channel.start()
+            version = await channel.call('Browser.getVersion', timeout=15)
+            created = await channel.call('Target.createBrowserContext', {'disposeOnDetach': True})
             context = created['browserContextId']
         except Exception as exc:
-            await conn.close()
-            raise await give_up(exc) from exc
+            await channel.close()
+            raise await abandon(exc) from exc
         agents = user_agents(
             version.get('userAgent', ''), version.get('product', ''), platform.system().lower()
         )
-        run = _Run(
+        browser = self._run = _Run(
             proc=proc,
-            conn=conn,
+            conn=channel,
             context=context,
             profile=profile,
             download_dir=downloads,
@@ -779,8 +798,7 @@ class BrowserPanel:
             extra_ports=extra_ports,
             job=job,
         )
-        self._run = run
-        quiet = conn.call_quiet
+        quiet = channel.call_quiet
         await quiet('Target.setDiscoverTargets', {'discover': True})
         await quiet('Target.setAutoAttach', dict(_AUTO_ATTACH))
         await quiet(
@@ -806,7 +824,7 @@ class BrowserPanel:
         for target in listing.get('targetInfos', []):
             if target.get('type') == 'page' and target.get('browserContextId') != context:
                 await quiet(_CLOSE_TARGET, {'targetId': target['targetId']})
-        return run
+        return browser
 
     def _browser_flags(self, path: str, profile: Path) -> list:
         language = accept_language(self.deps.ui_lang()).split(',')[0]
@@ -844,19 +862,18 @@ class BrowserPanel:
         for folder in (profile, downloads):
             folder.mkdir(mode=0o700)
         flags = self._browser_flags(path, profile)
+        pipe_ends = job = None
         try:
             with open(profile / 'stderr.txt', 'wb') as log:
-                if _windows():
-                    proc, job = self._start_on_windows(path, flags, log)
-                    fds = None
+                if not _windows():
+                    proc, pipe_ends = self._start_with_pipe(path, flags, log)
                 else:
-                    proc, fds = self._start_with_pipe(path, flags, log)
-                    job = None
+                    proc, job = self._start_on_windows(path, flags, log)
         except BaseException:
             for folder in (profile, downloads):
                 shutil.rmtree(folder, ignore_errors=True)
             raise
-        return proc, profile, downloads, fds, job
+        return proc, profile, downloads, pipe_ends, job
 
     @staticmethod
     def _start_on_windows(path: str, flags: list, log) -> tuple:
@@ -873,13 +890,13 @@ class BrowserPanel:
         # with every preloaded sign-in. The job ends it as soon as Naota's handle closes; its
         # helpers stay outside the job and exit once the browser is gone
         # (winproc.job_kill_on_close).
-        job = winproc.job_kill_on_close(proc)
-        if job is None:
+        holder = winproc.job_kill_on_close(proc)
+        if holder is None:
             print(
                 f'{_TAG} no Windows job object: the browser may outlive a crash of Naota',
                 file=sys.stderr,
             )
-        return proc, job
+        return proc, holder
 
     @staticmethod
     def _start_with_pipe(path: str, flags: list, log) -> tuple:
@@ -900,8 +917,8 @@ class BrowserPanel:
                     **winproc.kwargs_no_window(),
                 )
             finally:
-                os.close(child_r)
-                os.close(child_w)
+                for child_end in (child_r, child_w):
+                    os.close(child_end)
         except BaseException:
             for end in (ours_r, ours_w):
                 with contextlib.suppress(OSError):
@@ -914,11 +931,11 @@ class BrowserPanel:
     ) -> PanelError:
         """Clean up after a failed start and word it for the owner, ending with the browser's
         stderr."""
-        tail = await asyncio.to_thread(self._discard, proc, profile, downloads, job)
+        stderr_end = await asyncio.to_thread(self._discard, proc, profile, downloads, job)
         cause = f'{type(e).__name__}: {e}'
         message = localefmt.chu(
-            f'Không bật được trình duyệt ({cause}). {tail}',
-            f'The browser did not start ({cause}). {tail}',
+            f'Không bật được trình duyệt ({cause}). {stderr_end}',
+            f'The browser did not start ({cause}). {stderr_end}',
         )
         return PanelError('start_failed', message.strip())
 
@@ -928,14 +945,14 @@ class BrowserPanel:
         """After a failed start: kill the browser, delete its folders and return the end of its
         stderr for the error message. Blocking; run it in a thread."""
         try:
-            tail = (profile / 'stderr.txt').read_text('utf-8', 'replace')[-400:].strip()
+            log_text = (profile / 'stderr.txt').read_text('utf-8', 'replace')
         except OSError:
-            tail = ''
+            log_text = ''
         self._kill(proc)
         winproc.close_job(job)
         for folder in (profile, downloads):
             _rmtree_patiently(folder)
-        return tail
+        return log_text[-400:].strip()
 
     async def _wait_devtools(self, profile: Path, proc: subprocess.Popen) -> tuple:
         """Windows: wait for the browser to write its DevTools port and path to DevToolsActivePort.
@@ -943,22 +960,24 @@ class BrowserPanel:
         A first start on a fresh profile with an antivirus scanning each new file can take more
         than ten seconds (seen on a CI runner), so the wait runs on the clock, not a count of
         tries."""
-        marker = profile / 'DevToolsActivePort'
-        deadline = time.monotonic() + DEVTOOLS_WAIT_S
-        while time.monotonic() < deadline:
-            code = proc.poll()
-            if code is not None:
+        port_file = profile / 'DevToolsActivePort'
+        give_up_at = time.monotonic() + DEVTOOLS_WAIT_S
+        while time.monotonic() < give_up_at:
+            exit_code = proc.poll()
+            if exit_code is not None:
                 raise CdpError(
                     localefmt.chu(
-                        f'trình duyệt tự tắt khi đang bật, mã {code}',
-                        f'the browser exited while starting, code {code}',
+                        f'trình duyệt tự tắt khi đang bật, mã {exit_code}',
+                        f'the browser exited while starting, code {exit_code}',
                     )
                 )
             with contextlib.suppress(OSError, ValueError):
-                words = (await asyncio.to_thread(marker.read_text, 'ascii')).split()
-                if len(words) >= 2:
-                    port = int(words[0])
-                    return f'ws://127.0.0.1:{port}{words[1]}', port
+                # First line: the port; second line: the browser endpoint's path.
+                port_line, path_line, *_rest = (
+                    await asyncio.to_thread(port_file.read_text, 'ascii')
+                ).split()
+                port = int(port_line)
+                return f'ws://127.0.0.1:{port}{path_line}', port
             await asyncio.sleep(0.1)
         raise CdpError(
             localefmt.chu(
@@ -974,31 +993,31 @@ class BrowserPanel:
         """Kill the browser with every helper it started. On POSIX the whole process group goes,
         even after the main process exited, since its zygote and renderers can outlive it
         briefly."""
-        if os.name != 'nt':
-            with contextlib.suppress(OSError, ProcessLookupError):
-                os.killpg(proc.pid, signal.SIGKILL)
+        if os.name == 'nt':
+            if proc.poll() is None:  # taskkill on an exited pid could hit a reused one
+                try:
+                    subprocess.run(
+                        ['taskkill', '/F', '/T', '/PID', str(proc.pid)],
+                        capture_output=True,
+                        timeout=10,
+                        **winproc.kwargs_no_window(),
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    with contextlib.suppress(OSError):
+                        proc.kill()
             return
-        if proc.poll() is not None:
-            return
-        try:
-            subprocess.run(
-                ['taskkill', '/F', '/T', '/PID', str(proc.pid)],
-                capture_output=True,
-                timeout=10,
-                **winproc.kwargs_no_window(),
-            )
-        except (OSError, subprocess.SubprocessError):
-            with contextlib.suppress(OSError):
-                proc.kill()
+        with contextlib.suppress(OSError, ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
 
-    async def _watch_exit(self, run: _Run) -> None:
-        """The browser went away without stop(): tell the viewer and keep the tabs as sleepers."""
-        await run.conn.closed.wait()
-        if self._shutting_down or self._run is not run:
+    async def _watch_exit(self, browser: _Run) -> None:
+        """Waits for the DevTools link to drop. When that happens outside stop(), the browser
+        crashed: its tabs are kept as sleepers and the viewer is told."""
+        await browser.conn.closed.wait()
+        if self._shutting_down or browser is not self._run:
             return
         print(f'{_TAG} the browser exited unexpectedly', file=sys.stderr)
         self._park_tabs()
-        await self._teardown(run)
+        await self._teardown(browser)
         self._emit({'type': 'closed', 'reason': 'crashed'})
 
     def _park_tabs(self) -> None:
@@ -1009,16 +1028,16 @@ class BrowserPanel:
 
     async def stop(self, reason: str = 'manual', save_back: bool = True) -> None:
         async with self._start_lock:
-            run = self._run
-            if run is None:
+            browser = self._run
+            if browser is None:
                 return
             self._shutting_down = True
             try:
                 if save_back:
                     await self._save_back_logged()
                 self._park_tabs()
-                await self._close_browser(run)
-                await self._teardown(run)
+                await self._close_browser(browser)
+                await self._teardown(browser)
             finally:
                 self._shutting_down = False
             print(f'{_TAG} stopped ({reason})', file=sys.stderr)
@@ -1031,27 +1050,28 @@ class BrowserPanel:
         except Exception as exc:  # noqa: BLE001
             print(f'{_TAG} save back failed: {type(exc).__name__}: {exc}', file=sys.stderr)
 
-    async def _close_browser(self, run: _Run) -> None:
-        """Ask the browser to close; kill it when it has not exited three seconds later."""
-        await run.conn.call_quiet('Browser.close', timeout=3)
+    async def _close_browser(self, browser: _Run) -> None:
+        """A polite Browser.close first; three seconds later a browser still running is killed."""
+        await browser.conn.call_quiet('Browser.close', timeout=3)
+        exited = asyncio.to_thread(browser.proc.wait)
         try:
-            await asyncio.wait_for(asyncio.to_thread(run.proc.wait), 3)
+            await asyncio.wait_for(exited, 3)
         except asyncio.TimeoutError:
-            self._kill(run.proc)
+            self._kill(browser.proc)
 
-    async def _teardown(self, run: _Run) -> None:
-        await run.conn.close()
-        self._kill(run.proc)
+    async def _teardown(self, browser: _Run) -> None:
+        """Drop the link, end the process tree, delete the run's folders and forget its tabs."""
+        await browser.conn.close()
+        self._kill(browser.proc)
         with contextlib.suppress(subprocess.TimeoutExpired):
-            await asyncio.to_thread(run.proc.wait, 5)
-        # Taken off the run before closing: a crash seen by _watch_exit and a stop may both tear
-        # the same run down, and closing a handle number twice could close one Windows has reused
-        # in between.
-        job, run.job = run.job, None
-        winproc.close_job(job)
-        for folder in (run.profile, run.download_dir):
+            await asyncio.to_thread(browser.proc.wait, 5)
+        # A crash noticed by _watch_exit and a stop can both tear one run down. The handle leaves
+        # the run before it is closed, so the second pass cannot close a number Windows reused.
+        handle, browser.job = browser.job, None
+        winproc.close_job(handle)
+        for folder in (browser.profile, browser.download_dir):
             await asyncio.to_thread(_rmtree_patiently, folder)
-        if self._run is run:
+        if browser is self._run:
             self._run = None
         for registry in (
             self._tabs,
@@ -1084,7 +1104,7 @@ class BrowserPanel:
     async def _idle_watch(self) -> None:
         while True:
             await asyncio.sleep(20)
-            if self._run is None:
+            if not self.running:
                 return
             if self._viewer is not None and not self._viewer.paused:
                 self._unwatched_since = None
@@ -1127,62 +1147,61 @@ class BrowserPanel:
 
     async def _new_target_counted(self, url: str, counter: str) -> str:
         """Target.createTarget in our context, counted in `counter` while it is on its way."""
-        run = self._run
+        browser = self._run
         setattr(self, counter, getattr(self, counter) + 1)
         try:
-            created = await run.conn.call(
-                'Target.createTarget', {'url': url, 'browserContextId': run.context}
+            created = await browser.conn.call(
+                'Target.createTarget', {'url': url, 'browserContextId': browser.context}
             )
         finally:
             setattr(self, counter, getattr(self, counter) - 1)
         return created['targetId']
 
-    async def _open_tab(self, url: str, activate: bool = True) -> Optional[Tab]:
-        if self._run is None:
+    async def _open_tab(self, url: str, activate: bool = True) -> Tab | None:
+        if not self.running:
             return None
         target_id = await self._new_target_counted(url, '_opening_now')
-        tab = self._tabs.get(target_id)
-        if tab is None:
-            tab = self._tabs[target_id] = Tab(id=target_id, url=url)
-        tab.own = True  # the attach event may have built the Tab already, as for a popup
+        # The attach event may have registered the tab first (as for a popup); it is ours anyway.
+        tab = self._tabs.setdefault(target_id, Tab(id=target_id, url=url))
+        tab.own = True
         if activate:
             await self._show_tab(target_id)
         self._emit_tabs()
         return tab
 
     async def _revive(self, sleeper: Tab) -> None:
-        """Load a sleeping tab: a real target takes its place in the strip."""
-        if self._run is None:
+        """Wake a sleeping tab: open its address in a real target that takes the sleeper's spot."""
+        if not self.running:
             return
         target_id = await self._new_target_counted(sleeper.url or _BLANK, '_waking_now')
         live = self._tabs.pop(target_id, None) or Tab(id=target_id, url=sleeper.url)
-        live.title = live.title or sleeper.title
+        if not live.title:
+            live.title = sleeper.title
         live.own = True
         self._replace_in_strip(sleeper.id, target_id, live)
-        if target_id not in self._tabs:
-            self._tabs[target_id] = live  # the sleeper was closed meanwhile: the live tab goes last
+        # Closed while it was waking: the sleeper's slot is gone, so the live tab goes last.
+        self._tabs.setdefault(target_id, live)
         if self._active == sleeper.id:
             self._active = ''
         await self._show_tab(target_id)
         self._emit_tabs()
 
     async def _show_tab(self, tab_id: str) -> None:
-        tab = self._tabs.get(tab_id)
-        if tab is None:
+        chosen = self._tabs.get(tab_id)
+        if chosen is None:
             return
-        if tab.sleeping:
+        if chosen.sleeping:
             self._active = tab_id
-            await self._revive(tab)
+            await self._revive(chosen)
             return
-        previous = self._tabs.get(self._active)
-        if previous is not None and previous is not tab and previous.casting:
-            await self._end_stream(previous)
+        earlier = self._tabs.get(self._active)
+        if earlier is not None and earlier is not chosen and earlier.casting:
+            await self._end_stream(earlier)
         self._active = tab_id
-        if tab.session:
-            await self._emulate(tab)
-            await self._begin_stream(tab)
-        self._emit(self._nav_packet(tab))
-        self._emit(self._login_packet(tab))
+        if chosen.session:
+            await self._emulate(chosen)
+            await self._begin_stream(chosen)
+        self._emit_shown_state(chosen)
 
     def _emit_tabs(self) -> None:
         listing = [tab.public() for tab in self._tabs.values()]
@@ -1196,13 +1215,12 @@ class BrowserPanel:
         message['own'] = tab.own
         return message
 
-    def _site_of_tab(self, tab: Optional[Tab]) -> str:
-        if tab is None:
+    def _site_of_tab(self, tab: Tab | None) -> str:
+        """The vault site of a tab's address; '' for no tab or a non-web address."""
+        address = urlparse(tab.url or '') if tab is not None else None
+        if address is None or address.scheme not in ('http', 'https'):
             return ''
-        parsed = urlparse(tab.url or '')
-        if parsed.scheme not in ('http', 'https'):
-            return ''
-        return login_vault.site_of(parsed.hostname or '')
+        return login_vault.site_of(address.hostname or '')
 
     def _login_packet(self, tab: Tab) -> dict:
         site = self._site_of_tab(tab)
@@ -1213,13 +1231,15 @@ class BrowserPanel:
         self._emit(self._login_packet(tab))
 
     async def _request_close(self, tab_id: str) -> None:
-        tab = self._tabs.get(tab_id)
-        if tab is None:
+        doomed = self._tabs.get(tab_id)
+        if doomed is None:
             return
-        if not self._run or tab.sleeping:
+        browser = self._run
+        if browser and not doomed.sleeping:
+            # The tab leaves the strip when Target.targetDestroyed comes back.
+            await browser.conn.call_quiet(_CLOSE_TARGET, {'targetId': tab_id})
+        else:
             self._forget_tab(tab_id)
-            return
-        await self._run.conn.call_quiet(_CLOSE_TARGET, {'targetId': tab_id})
 
     def _drop_dialogs_of(self, tab_id: str) -> None:
         for dialog_id in [d for d, entry in self._open_dialogs.items() if entry[0] == tab_id]:
@@ -1230,17 +1250,18 @@ class BrowserPanel:
         if tab_id not in order:
             return
         position = order.index(tab_id)
-        tab = self._tabs.pop(tab_id)
-        if tab.session:
-            self._page_sessions.pop(tab.session, None)
+        session = self._tabs.pop(tab_id).session
+        if session:
+            self._page_sessions.pop(session, None)
         self._drop_dialogs_of(tab_id)
-        if self._active == tab_id:
+        if tab_id == self._active:
+            # Focus moves to the tab that slid into the closed one's place, else a fresh blank tab.
             self._active = ''
             remaining = list(self._tabs)
             if remaining:
                 neighbour = remaining[min(position, len(remaining) - 1)]
                 asyncio.ensure_future(self._show_tab(neighbour))
-            elif self._run is not None and not self._shutting_down:
+            elif self.running and not self._shutting_down:
                 asyncio.ensure_future(self._open_tab(_BLANK))
         self._emit_tabs()
 
@@ -1258,13 +1279,13 @@ class BrowserPanel:
             if method == 'Fetch.requestPaused':
                 return self._refuse_request(params, session)
             return None
-        tab = self._tabs.get(tab_id)
-        if tab is None:
+        owner = self._tabs.get(tab_id)
+        if owner is None:
             return None
         if method == 'Fetch.requestPaused':
             return self._refuse_request(params, session)
         handler = self._PAGE_EVENTS.get(method)
-        return getattr(self, handler)(tab, params) if handler else None
+        return getattr(self, handler)(owner, params) if handler else None
 
     def _on_detached(self, params: dict, _session: str):
         detached = params.get('sessionId', '')
@@ -1275,17 +1296,20 @@ class BrowserPanel:
 
     def _on_info_changed(self, params: dict, _session: str):
         info = params.get('targetInfo') or {}
-        tab = self._tabs.get(info.get('targetId', ''))
-        if tab is None:
+        changed = self._tabs.get(info.get('targetId', ''))
+        if changed is None:
             return None
-        before = (tab.url, tab.title)
-        after = (info.get('url', tab.url), info.get('title', tab.title))
-        tab.url = info.get('url') or tab.url
-        tab.title = info.get('title') or ''
+        before = (changed.url, changed.title)
+        after = (info.get('url', changed.url), info.get('title', changed.title))
+        changed.url = info.get('url') or changed.url
+        changed.title = info.get('title') or ''
         if before != after:
             self._emit_tabs()
-            if tab.id == self._active:
-                self._emit_shown_state(tab)
+            if self._is_shown(changed):
+                self._emit_shown_state(changed)
+
+    def _is_shown(self, tab: Tab) -> bool:
+        return tab.id == self._active
 
     def _on_destroyed(self, params: dict, _session: str):
         if params.get('targetId') in self._tabs:
@@ -1299,9 +1323,9 @@ class BrowserPanel:
 
     def _set_loading(self, tab: Tab, params: dict, loading: bool):
         if params.get('frameId') != tab.id:
-            return None
+            return None  # a subframe; only the main frame decides the spinner
         tab.loading = loading
-        shown = tab.id == self._active
+        shown = self._is_shown(tab)
         if shown:
             self._emit(self._nav_packet(tab))
         if not loading:
@@ -1323,43 +1347,45 @@ class BrowserPanel:
 
     def _on_navigated(self, tab: Tab, params: dict):
         frame = params.get('frame') or {}
-        if not frame.get('parentId'):
-            tab.url = frame.get('url') or tab.url
-            tab.crashed = False
+        if frame.get('parentId'):
+            return  # a subframe moved, the tab's address did not
+        tab.url = frame.get('url') or tab.url
+        tab.crashed = False
 
     def _on_dialog_closed(self, tab: Tab, _params: dict):
         self._drop_dialogs_of(tab.id)
         self._emit({'type': 'dialog_closed', 'tab': tab.id})
 
     def _mark_crashed(self, target_id: str):
-        tab = self._tabs.get(target_id)
-        if tab is None:
+        broken = self._tabs.get(target_id)
+        if broken is None:
             return None
-        tab.crashed = True
-        tab.loading = tab.casting = False
+        broken.crashed, broken.loading, broken.casting = True, False, False
         self._emit_tabs()
-        if tab.id == self._active:
-            self._emit(self._nav_packet(tab))
+        if self._is_shown(broken):
+            self._emit(self._nav_packet(broken))
 
     async def _on_attached(self, params: dict, parent: str) -> None:
         """A new target waits for us before running a line (waitForDebuggerOnStart). The block list
         goes in first and is awaited; the rest is sent together with the go-ahead and awaited as one
         batch, because some commands (Page.enable on a popup) answer only once the page runs, so
         awaiting them one at a time would deadlock."""
-        run = self._run
+        browser = self._run
         session = params.get('sessionId', '')
         info = params.get('targetInfo') or {}
-        if run is None or not session:
+        if browser is None or not session:
             return
-        if info.get('type', '') == 'page' and not parent:
-            await self._attach_page(run, session, info)
+        kind = info.get('type', '')
+        if kind == 'page' and not parent:
+            await self._attach_page(browser, session, info)
         else:
-            await self._attach_child(run, session, info.get('type', ''))
+            await self._attach_child(browser, session, kind)
 
-    async def _attach_page(self, run: _Run, session: str, info: dict) -> None:
-        quiet = run.conn.call_quiet
+    async def _attach_page(self, browser: _Run, session: str, info: dict) -> None:
+        quiet = browser.conn.call_quiet
         target_id = info.get('targetId', '')
-        if info.get('browserContextId') != run.context:
+        if info.get('browserContextId') != browser.context:
+            # Outside our private context (cookies on disk): let it run, then close it.
             await quiet(_RUN_WAITING, session=session)
             await quiet(_CLOSE_TARGET, {'targetId': target_id})
             return
@@ -1370,19 +1396,17 @@ class BrowserPanel:
                 {'type': 'notice', 'code': 'tab_limit', 'message': self._too_many_tabs_text()}
             )
             return
-        tab = self._tabs.get(target_id)
-        if tab is None:
-            # Naota's own new tab attaches before Target.createTarget answers, and its first nav
-            # must already carry `own`, or the start page flickers. A page's window.open names its
-            # opener.
+        if target_id not in self._tabs:
+            # Naota's own new tab attaches before Target.createTarget answers, so `own` must be
+            # right from its first nav or the start page flickers. window.open names an opener.
             ours = bool(self._opening_now or self._waking_now) and not info.get('openerId')
-            tab = Tab(
+            self._tabs[target_id] = Tab(
                 id=target_id,
                 url=info.get('url') or _BLANK,
                 title=info.get('title') or '',
                 own=ours,
             )
-            self._tabs[target_id] = tab
+        tab = self._tabs[target_id]
         tab.session = session
         self._page_sessions[session] = target_id
         await quiet('Fetch.enable', {'patterns': self._block_list()}, session=session)
@@ -1402,14 +1426,14 @@ class BrowserPanel:
             await self._show_tab(target_id)
         self._emit_tabs()
 
-    async def _attach_child(self, run: _Run, session: str, kind: str) -> None:
-        """Frames from another process, workers, service workers: same block list, then run."""
-        quiet = run.conn.call_quiet
+    async def _attach_child(self, browser: _Run, session: str, kind: str) -> None:
+        """Out-of-process frames and workers get the same block list before they may run."""
+        quiet = browser.conn.call_quiet
         self._worker_sessions.add(session)
         await quiet('Fetch.enable', {'patterns': self._block_list()}, session=session)
         pending = [quiet('Target.setAutoAttach', dict(_AUTO_ATTACH), session=session)]
         if kind not in ('iframe', 'page'):
-            agent = run.agents['mobile' if self._ua_mode == 'mobile' else 'desktop'][0]
+            agent = browser.agents['mobile' if self._ua_mode == 'mobile' else 'desktop'][0]
             override = {'userAgent': agent, 'acceptLanguage': accept_language(self.deps.ui_lang())}
             pending.append(quiet('Network.setUserAgentOverride', override, session=session))
         pending.append(quiet(_RUN_WAITING, session=session))
@@ -1420,10 +1444,10 @@ class BrowserPanel:
         return block_patterns(self.deps.naota_port(), extra)
 
     async def _refuse_request(self, params: dict, session: str) -> None:
-        if self._run is None:
-            return
-        refusal = {'requestId': params.get('requestId', ''), 'errorReason': 'BlockedByClient'}
-        await self._run.conn.call_quiet('Fetch.failRequest', refusal, session=session)
+        browser = self._run
+        if browser is not None:
+            refusal = {'requestId': params.get('requestId', ''), 'errorReason': 'BlockedByClient'}
+            await browser.conn.call_quiet('Fetch.failRequest', refusal, session=session)
 
     async def _page_loaded(self, tab: Tab) -> None:
         await self._sync_history(tab)
@@ -1432,19 +1456,19 @@ class BrowserPanel:
         asyncio.get_running_loop().call_later(1.5, later)
         site = self._site_of_tab(tab)
         if site:
-            # Spec 4.6: did this load show the site signed in? That decides whether the vault gets
-            # this session back.
-            if login_vault.looks_signed_out(tab.url, tab.title):
-                self._site_state[site] = 'out'
-            elif self._site_state.get(site) != 'out':
-                self._site_state[site] = 'in'
-        if tab.id == self._active:
+            # Spec 4.6: one load that looked signed out marks the site "out" for the rest of the
+            # run, and only an "in" site hands its session back to the vault.
+            signed_out = login_vault.looks_signed_out(tab.url, tab.title)
+            if signed_out or self._site_state.get(site) != 'out':
+                self._site_state[site] = 'out' if signed_out else 'in'
+        if self._is_shown(tab):
             self._emit(self._login_packet(tab))
 
     async def _sync_history(self, tab: Tab) -> None:
-        if self._run is None or not tab.session:
+        browser = self._run
+        if browser is None or not tab.session:
             return
-        history = await self._run.conn.call_quiet('Page.getNavigationHistory', session=tab.session)
+        history = await browser.conn.call_quiet('Page.getNavigationHistory', session=tab.session)
         if history:
             current = history.get('currentIndex', 0)
             entries = history.get('entries') or []
@@ -1458,24 +1482,22 @@ class BrowserPanel:
                 if fresh_title and fresh_title != tab.title:
                     tab.title = fresh_title
                     self._emit_tabs()
-        if tab.id == self._active:
+        if self._is_shown(tab):
             self._emit(self._nav_packet(tab))
 
-    def _on_dialog(self, tab: Tab, params: dict):
+    def _on_dialog(self, tab: Tab, event: dict):
         dialog_id = secrets.token_hex(4)
-        kind = params.get('type') or 'alert'
-        if kind not in ('alert', 'confirm', 'prompt', 'beforeunload'):
-            kind = 'alert'
-        payload = {
+        kind = event.get('type') or 'alert'
+        packet = {
             'type': 'dialog',
             'tab': tab.id,
             'id': dialog_id,
-            'kind': kind,
-            'message': str(params.get('message') or '')[:2000],
-            'default_text': str(params.get('defaultPrompt') or '')[:2000],
+            'kind': kind if kind in ('alert', 'confirm', 'prompt', 'beforeunload') else 'alert',
+            'message': str(event.get('message') or '')[:2000],
+            'default_text': str(event.get('defaultPrompt') or '')[:2000],
         }
-        self._open_dialogs[dialog_id] = (tab.id, tab.session, payload)
-        self._emit(payload)
+        self._open_dialogs[dialog_id] = (tab.id, tab.session, packet)
+        self._emit(packet)
 
     # ---- screencast ----
 
@@ -1483,15 +1505,22 @@ class BrowserPanel:
         size = self._screen
         return viewport_for(size['w'], size['h'], size['dpr'], self._ua_mode, size['phone'])
 
+    def _forget_frames(self) -> None:
+        """No frame in flight and none waiting: the next one is shipped as soon as it comes."""
+        flow = self._cast
+        flow.pending = None
+        flow.held = None
+
     async def _begin_stream(self, tab: Tab) -> None:
-        viewer = self._viewer
-        if self._run is None or not tab.session or viewer is None or viewer.paused:
+        browser, watcher = self._run, self._viewer
+        if browser is None or not tab.session or watcher is None or watcher.paused:
             return
         page = self._current_viewport()
         scale = page['deviceScaleFactor']
         if tab.casting:
-            await self._run.conn.call_quiet('Page.stopScreencast', session=tab.session)
-        self._cast.pending = self._cast.held = None
+            # Restarted below with the new settings.
+            await browser.conn.call_quiet('Page.stopScreencast', session=tab.session)
+        self._forget_frames()
         tab.casting = True
         settings = {
             'format': 'jpeg',
@@ -1500,13 +1529,15 @@ class BrowserPanel:
             'maxHeight': int(page['height'] * scale),
             'everyNthFrame': 1,
         }
+        # Read again: the run may have ended while the old stream was being stopped.
         await self._run.conn.call_quiet('Page.startScreencast', settings, session=tab.session)
 
     async def _end_stream(self, tab: Tab) -> None:
         tab.casting = False
-        self._cast.pending = self._cast.held = None
-        if self._run is not None and tab.session:
-            await self._run.conn.call_quiet('Page.stopScreencast', session=tab.session)
+        self._forget_frames()
+        browser = self._run
+        if browser is not None and tab.session:
+            await browser.conn.call_quiet('Page.stopScreencast', session=tab.session)
 
     def _ack_frame(self, frame_session, session: str):
         """The ack coroutine for one frame (Chromium waits for it before sending more)."""
@@ -1514,16 +1545,17 @@ class BrowserPanel:
 
     def _on_frame(self, tab: Tab, params: dict):
         frame_session = params.get('sessionId')
-        viewer = self._viewer
-        if viewer is None or viewer.paused or tab.id != self._active:
-            # Unwanted: ack it so Chromium is not left waiting, then end the stream.
-            async def discard():
-                if self._run is not None:
+        watcher = self._viewer
+        if watcher is None or watcher.paused or not self._is_shown(tab):
+            # Nobody wants this frame. It is still acked, or Chromium would wait forever, and the
+            # stream ends unless the viewer is only paused on this very tab.
+            async def drop_frame():
+                if self.running:
                     await self._ack_frame(frame_session, tab.session)
-                if tab.casting and (viewer is None or tab.id != self._active):
+                if tab.casting and (watcher is None or not self._is_shown(tab)):
                     await self._end_stream(tab)
 
-            return discard()
+            return drop_frame()
         try:
             jpeg = base64.b64decode(params.get('data') or '')
         except ValueError:
@@ -1538,14 +1570,14 @@ class BrowserPanel:
         }
         flow = self._cast
         if flow.pending is None:
-            self._ship_frame(viewer, header, jpeg, tab.session, frame_session)
+            self._ship_frame(watcher, header, jpeg, tab.session, frame_session)
             return None
         # One frame travels at a time; the newest waits here, replacing an older waiting one.
         # Chromium counts every frame until it is acked (two at most), so the replaced frame is
         # acked right away or the stream would stall for good.
         replaced = flow.held
         flow.held = (header, jpeg, tab.session, frame_session)
-        if replaced is None or self._run is None:
+        if replaced is None or not self.running:
             return None
         return self._ack_frame(replaced[3], replaced[2])
 
@@ -1597,11 +1629,11 @@ class BrowserPanel:
 
     def _emulation_calls(self, tab: Tab) -> list:
         """Commands giving a tab the viewer's size, mode and theme; only what changed since last."""
-        run = self._run
-        if run is None or not tab.session:
+        browser = self._run
+        if browser is None or not tab.session:
             return []
         page = self._current_viewport()
-        quiet, session = run.conn.call_quiet, tab.session
+        quiet, session = browser.conn.call_quiet, tab.session
         pending = []
         signature = (
             page['width'],
@@ -1622,7 +1654,7 @@ class BrowserPanel:
         if tab.mode != self._ua_mode:
             tab.mode = self._ua_mode
             phone = self._ua_mode == 'mobile'
-            agent, hints = run.agents['mobile' if phone else 'desktop']
+            agent, hints = browser.agents['mobile' if phone else 'desktop']
             override = {
                 'userAgent': agent,
                 'acceptLanguage': accept_language(self.deps.ui_lang()),
@@ -1633,48 +1665,50 @@ class BrowserPanel:
         return pending
 
     async def _emulate(self, tab: Tab) -> None:
-        if self._run is None or not tab.session:
+        browser = self._run
+        if browser is None or not tab.session:
             return
-        switched = bool(tab.mode) and tab.mode != self._ua_mode
+        mode_changed = bool(tab.mode) and tab.mode != self._ua_mode
         await asyncio.gather(*self._emulation_calls(tab))
-        if switched and tab.url not in ('', _BLANK):
-            # Sites choose their mobile or desktop layout from the user agent when serving the page.
+        if mode_changed and tab.url not in ('', _BLANK):
+            # The server picks the phone or desktop layout from the user agent, so load it again.
             await self._run.conn.call_quiet('Page.reload', session=tab.session)
 
     # ---- sign-ins (spec 5.8) ----
 
     async def _preload_logins(self) -> None:
-        vault = self.deps.vault()
-        run = self._run
-        if vault is None or run is None:
+        """Load the vault's sign-ins into the fresh context, one sign-in per site."""
+        keeper, browser = self.deps.vault(), self._run
+        if keeper is None or browser is None:
             return
-        chosen = await asyncio.to_thread(vault.pick_per_site)
-        jar = []
-        for site, (row, cookies) in chosen.items():
+        per_site = await asyncio.to_thread(keeper.pick_per_site)
+        batch = []
+        for site, (row, cookies) in per_site.items():
             self._site_login[site] = {'id': row['id'], 'name': row['name']}
-            # Only this site's cookies: the same sign-in may hold a site another sign-in was picked
-            # for, and loading both would leave the later one in the browser under the wrong name.
-            own_cookies = [c for c in cookies if login_vault.site_of(c.get('domain', '')) == site]
-            jar.extend(login_vault.to_browser(own_cookies))
-        if not jar:
+            # A sign-in may also hold cookies of a site picked from another sign-in; loading those
+            # too would leave that site signed in under the wrong name.
+            for_site = [c for c in cookies if login_vault.site_of(c.get('domain', '')) == site]
+            batch += login_vault.to_browser(for_site)
+        if not batch:
             return
+        context = browser.context
         try:
-            await run.conn.call(
-                'Storage.setCookies', {'cookies': jar, 'browserContextId': run.context}
+            await browser.conn.call(
+                'Storage.setCookies', {'cookies': batch, 'browserContextId': context}
             )
         except CdpError:
-            # One malformed cookie fails the batch: load the others one at a time.
-            for cookie in jar:
-                await run.conn.call_quiet(
-                    'Storage.setCookies', {'cookies': [cookie], 'browserContextId': run.context}
+            # A single malformed cookie sinks the whole call, so retry them one by one.
+            for cookie in batch:
+                await browser.conn.call_quiet(
+                    'Storage.setCookies', {'cookies': [cookie], 'browserContextId': context}
                 )
 
     async def _context_cookies(self) -> list:
-        run = self._run
-        if run is None:
+        browser = self._run
+        if browser is None:
             return []
-        answer = await run.conn.call('Storage.getCookies', {'browserContextId': run.context})
-        return answer.get('cookies') or []
+        reply = await browser.conn.call('Storage.getCookies', {'browserContextId': browser.context})
+        return reply.get('cookies') or []
 
     async def _browser_cookies(self) -> list:
         """The context's cookies in the vault's shape."""
@@ -1689,44 +1723,45 @@ class BrowserPanel:
         owner used signed in. A site not opened in this run, or last seen on its sign-in page, is
         left alone: the owner signed out or the session ended, and writing that over the vault
         would throw away a session the AI still relies on."""
-        vault = self.deps.vault()
-        if vault is None or self._run is None or not self._site_login:
+        keeper = self.deps.vault()
+        if keeper is None or not self.running or not self._site_login:
             return 0
         sites_by_login: dict = {}
         for site, link in self._site_login.items():
             sites_by_login.setdefault(link['id'], set()).add(site)
-        jar = None
-        saved = 0
+        jar = None  # read from the browser once, and only when some sign-in needs it
+        written = 0
         for login_id, sites in sorted(sites_by_login.items()):
-            # Every site of this sign-in loaded signed in, and none signed out.
-            seen = {self._site_state.get(site) for site in sites}
-            if 'out' in seen or 'in' not in seen:
+            states = {self._site_state.get(site) for site in sites}
+            # Written back only when some site of it loaded signed in and none signed out.
+            if 'in' not in states or 'out' in states:
                 continue
             if jar is None:
                 jar = await self._browser_cookies()
-            # Only this sign-in's sites: another site in the jar may belong to a different account.
+            # The jar may hold other accounts' sites too: keep this sign-in's own.
             relevant = [c for c in jar if login_vault.site_of(c['domain']) in sites]
-            if not relevant or not await asyncio.to_thread(vault.store.get, login_id):
+            if not relevant or not await asyncio.to_thread(keeper.store.get, login_id):
                 continue
-            if await asyncio.to_thread(vault.save_browser_cookies, login_id, relevant, sites):
-                saved += 1
-            else:
+            stored = await asyncio.to_thread(keeper.save_browser_cookies, login_id, relevant, sites)
+            if not stored:
                 print(
                     f'{_TAG} kept the stored copy of {login_id}: with its other sites it would '
                     'pass the cookie limit',
                     file=sys.stderr,
                 )
-        return saved
+                continue
+            written += 1
+        return written
 
-    def _target_tab(self, tab_id: str) -> Optional[Tab]:
+    def _target_tab(self, tab_id: str) -> Tab | None:
         return self._tabs.get(tab_id) or self._tabs.get(self._active)
 
     async def save_preview(self, tab_id: str = '') -> dict:
         tab = self._target_tab(tab_id)
         site = self._site_of_tab(tab)
-        if tab is None or self._run is None:
+        if tab is None or not self.running:
             raise _not_running()
-        if not site:
+        if site == '':
             raise PanelError(
                 'no_site',
                 localefmt.chu(
@@ -1734,18 +1769,10 @@ class BrowserPanel:
                     'Open a website first, then save the sign-in.',
                 ),
             )
-        per_site: dict = {}
-        for cookie in await self._browser_cookies():
-            owner = login_vault.site_of(cookie['domain'])
-            per_site[owner] = per_site.get(owner, 0) + 1
-        vault = self.deps.vault()
-        matches = []
-        if vault is not None:
-            for row in await asyncio.to_thread(vault.store.list):
-                domains = json.loads(row.get('domains') or '[]')
-                row_sites = sorted({login_vault.site_of(domain) for domain in domains})
-                if site in row_sites:
-                    matches.append({'id': row['id'], 'name': row['name'], 'sites': row_sites})
+        per_site = collections.Counter(
+            login_vault.site_of(cookie['domain']) for cookie in await self._browser_cookies()
+        )
+        matches = await self._logins_covering(site)
         linked = self._resign_ins.get(site) or (self._site_login.get(site) or {}).get('id', '')
         ordered = sorted(per_site.items(), key=lambda pair: (pair[0] != site, pair[0]))
         sites = [{'site': name, 'count': n, 'checked': name == site} for name, n in ordered]
@@ -1762,29 +1789,44 @@ class BrowserPanel:
             'encryption': _can_encrypt(),
         }
 
+    async def _logins_covering(self, site: str) -> list:
+        """Vault sign-ins that hold `site`, each with its sorted list of sites."""
+        keeper = self.deps.vault()
+        found = []
+        rows = await asyncio.to_thread(keeper.store.list) if keeper is not None else []
+        for row in rows:
+            covered = sorted(
+                {login_vault.site_of(d) for d in json.loads(row.get('domains') or '[]')}
+            )
+            if site in covered:
+                found.append({'id': row['id'], 'name': row['name'], 'sites': covered})
+        return found
+
     async def save_login(
         self, tab_id: str, sites: list, login_id: str = '', name: str = ''
     ) -> dict:
         tab = self._target_tab(tab_id)
         site = self._site_of_tab(tab)
-        vault = self.deps.vault()
-        if vault is None or self._run is None or tab is None or not site:
+        keeper = self.deps.vault()
+        if keeper is None or not self.running or tab is None or not site:
             raise _not_running()
         picked = {str(s).strip().lower() for s in sites or [] if str(s).strip()}
         picked.add(site)
         cookies = [
             c for c in await self._browser_cookies() if login_vault.site_of(c['domain']) in picked
         ]
-        if login_id:
-            view = await asyncio.to_thread(vault.replace_from_cookies, login_id, cookies, picked)
-        else:
-            check_url = tab.url
-            signed_out = login_vault.looks_signed_out(tab.url, tab.title)
-            if signed_out or not tab.url.startswith(('https://', 'http://')):
+        if not login_id:
+            # The vault tests a new sign-in on this page, unless it is the sign-in page itself.
+            usable = tab.url.startswith(('https://', 'http://'))
+            if usable and not login_vault.looks_signed_out(tab.url, tab.title):
+                check_url = tab.url
+            else:
                 check_url = f'https://{site}/'
             view = await asyncio.to_thread(
-                vault.create_from_cookies, name or site, cookies, check_url
+                keeper.create_from_cookies, name or site, cookies, check_url
             )
+        else:
+            view = await asyncio.to_thread(keeper.replace_from_cookies, login_id, cookies, picked)
         for chosen_site in picked:
             self._site_login[chosen_site] = {'id': view['id'], 'name': view['name']}
             self._site_state[chosen_site] = 'in'
@@ -1792,50 +1834,54 @@ class BrowserPanel:
         print(
             f'{_TAG} saved a sign-in ({len(cookies)} cookies, {len(picked)} sites)', file=sys.stderr
         )
-        if self._active in self._tabs:
-            self._emit(self._login_packet(self._tabs[self._active]))
+        shown = self._tabs.get(self._active)
+        if shown is not None:
+            self._emit(self._login_packet(shown))
         return view
 
     async def open_for_login(self, url: str, login_id: str, fresh: bool) -> None:
         """The Cookies page's "Sign in again in the Browser": drop that sign-in's cookies here and
         open its page."""
-        vault = self.deps.vault()
+        keeper = self.deps.vault()
         row = None
-        if vault and login_id:
-            row = await asyncio.to_thread(vault.store.get, login_id)
-        domains = json.loads((row or {}).get('domains') or '[]')
-        # Without an address or a test page, the sign-in's first site, so the button always opens
-        # something.
+        if keeper and login_id:
+            row = await asyncio.to_thread(keeper.store.get, login_id)
+        details = row or {}
+        domains = json.loads(details.get('domains') or '[]')
+        # Fallbacks after the address: the sign-in's test page, then its first site, so the button
+        # always opens something.
         first_site = str(domains[0]).lstrip('.') if domains else ''
-        wanted = url or (row or {}).get('test_url', '') or first_site
-        target = normalize_address(wanted, search_template())
-        if row and fresh and self._run is not None:
+        address = normalize_address(
+            url or details.get('test_url', '') or first_site, search_template()
+        )
+        if row and fresh and self.running:
             await self._forget_sign_in(row, domains)
-        if not target:
+        if not address:
             return
-        tab = self._tabs.get(self._active)
-        if tab is not None and not tab.sleeping and tab.url in ('', _BLANK):
-            await self._go_to(tab, target)
-        elif len(self._tabs) < max_tabs():
-            await self._open_tab(target)
-        elif tab is not None:
-            await self._go_to(tab, target)
+        shown = self._tabs.get(self._active)
+        blank_shown = shown is not None and not shown.sleeping and shown.url in ('', _BLANK)
+        if not blank_shown and len(self._tabs) < max_tabs():
+            await self._open_tab(address)
+        elif shown is not None:
+            await self._go_to(shown, address)
 
     async def _forget_sign_in(self, row: dict, domains: list) -> None:
         """Clear one sign-in's cookies from the browser, keeping everything else."""
-        run = self._run
+        browser = self._run
         sites = {login_vault.site_of(domain) for domain in domains}
-        others = [
+        kept = [
             c
             for c in await self._browser_cookies()
             if login_vault.site_of(c['domain']) not in sites
         ]
-        await run.conn.call('Storage.clearCookies', {'browserContextId': run.context})
-        if others:
-            await run.conn.call(
-                'Storage.setCookies',
-                {'cookies': login_vault.to_browser(others), 'browserContextId': run.context},
+        # The context has no "delete these" call: clear it all, then put the others back.
+        context = {'browserContextId': browser.context}
+        await browser.conn.call('Storage.clearCookies', context)
+        if kept:
+            await browser.conn.call(
+                'Storage.setCookies', {'cookies': login_vault.to_browser(kept), **context}
             )
+
         for site in sites:
             self._site_login.pop(site, None)
             self._site_state.pop(site, None)
@@ -1868,10 +1914,11 @@ class BrowserPanel:
                     'limit_mb': max_download_bytes() // (1024 * 1024),
                 }
             )
-            if self._run is None:
+            browser = self._run
+            if browser is None:
                 return None
-            cancel = {'guid': guid, 'browserContextId': self._run.context}
-            return self._run.conn.call_quiet('Browser.cancelDownload', cancel)
+            cancel = {'guid': guid, 'browserContextId': browser.context}
+            return browser.conn.call_quiet('Browser.cancelDownload', cancel)
         if state == 'canceled':
             self._transfers.pop(guid, None)
             if not entry.get('cancelled'):
@@ -1884,24 +1931,24 @@ class BrowserPanel:
             return self._file_download(guid, entry)
 
     async def _file_download(self, guid: str, d: dict) -> None:
-        run = self._run
-        if run is None:
-            return
-        source = run.download_dir / guid
+        """Move a finished download into the brain's downloads folder, under today's date."""
+        browser = self._run
         brain_root = d.get('brain_root') or ''
-        if not brain_root:
+        if browser is None or not brain_root:
             return
+        source = browser.download_dir / guid
 
-        def file_it():
-            day = browser_downloads.downloads_dir(brain_root) / localefmt.today_str()
-            day.mkdir(parents=True, exist_ok=True)
-            safe = browser_downloads.safe_name(d['name'])
-            destination = browser_downloads.unique_path(day, safe)
+        def move_into_brain():
+            day_folder = browser_downloads.downloads_dir(brain_root) / localefmt.today_str()
+            day_folder.mkdir(parents=True, exist_ok=True)
+            destination = browser_downloads.unique_path(
+                day_folder, browser_downloads.safe_name(d['name'])
+            )
             shutil.move(str(source), str(destination))
             return destination, destination.stat().st_size
 
         try:
-            destination, size = await asyncio.to_thread(file_it)
+            destination, size = await asyncio.to_thread(move_into_brain)
         except OSError as exc:
             message = localefmt.chu(
                 f'Không lưu được file tải về: {exc}', f'Could not save the download: {exc}'
@@ -1928,8 +1975,9 @@ class BrowserPanel:
             return
         kind = msg.get('type')
         if kind in _INPUT_KINDS:
-            if viewer.inputs.qsize() < 500:
-                viewer.inputs.put_nowait(msg)
+            backlog = viewer.inputs
+            if backlog.qsize() < _INPUT_BACKLOG:  # past that, input is dropped
+                backlog.put_nowait(msg)
             return
         try:
             await self._dispatch_control(viewer, kind, msg)
@@ -1948,22 +1996,22 @@ class BrowserPanel:
                     msg = queue.get_nowait()
             try:
                 await self._dispatch_input(msg)
-            except (CdpError, ValueError, TypeError, KeyError, OverflowError):
+            except _BAD_INPUT:
                 continue  # a bad packet is dropped; the next one still goes through
 
-    def _shown_live_tab(self) -> Optional[Tab]:
-        tab = self._tabs.get(self._active)
-        if tab is None or not tab.session or tab.sleeping:
-            return None
-        return tab
+    def _shown_live_tab(self) -> Tab | None:
+        """The shown tab when it has a page to send input to; None otherwise."""
+        shown = self._tabs.get(self._active)
+        live = shown is not None and bool(shown.session) and not shown.sleeping
+        return shown if live else None
 
     async def _dispatch_input(self, msg: dict) -> None:
-        tab = self._shown_live_tab()
-        if tab is None or self._run is None:
+        target, browser = self._shown_live_tab(), self._run
+        if target is None or browser is None:
             return
         handler = getattr(self, self._INPUTS[msg['type']])
         modifiers = _clamp_int(msg.get('mods'), 0, 15)
-        await handler(self._run.conn, tab.session, tab, msg, modifiers)
+        await handler(browser.conn, target.session, target, msg, modifiers)
 
     async def _in_mouse(self, conn, session, tab, msg, modifiers) -> None:
         x, y = _pointer(msg.get('x')), _pointer(msg.get('y'))
@@ -2057,9 +2105,9 @@ class BrowserPanel:
     async def _tell_focus(self, tab: Tab) -> None:
         """Phones: after a tap, tell the dashboard whether a text field has focus, so it can bring
         up the keyboard."""
-        if self._run is None:
+        if not self.running:
             return
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.05)  # let the tap's focus change land first
         answer = await self._run.conn.call_quiet(
             'Runtime.evaluate',
             {'expression': _FOCUS_JS, 'returnByValue': True},
@@ -2084,22 +2132,22 @@ class BrowserPanel:
         await self._ack(msg.get('seq'))
 
     async def _do_pause(self, viewer: Viewer, msg: dict) -> None:
-        viewer.paused = True
-        self._unwatched_since = time.time()
+        """The dashboard went to the background: no frames, and the idle clock starts."""
+        viewer.paused, self._unwatched_since = True, time.time()
         shown = self._tabs.get(self._active)
         if shown is not None and shown.casting:
             await self._end_stream(shown)
 
     async def _do_resume(self, viewer: Viewer, msg: dict) -> None:
-        viewer.paused = False
-        self._unwatched_since = None
-        if self._run is None:
+        viewer.paused, self._unwatched_since = False, None
+        if not self.running:
+            # Stopped for idleness while hidden: start again and greet the viewer afresh.
             await self.ensure_started()
             self._welcome(viewer)
             return
-        tab = self._shown_live_tab()
-        if tab is not None:
-            await self._begin_stream(tab)
+        live = self._shown_live_tab()
+        if live is not None:
+            await self._begin_stream(live)
 
     async def _do_resize(self, viewer: Viewer, msg: dict) -> None:
         self._screen = {
@@ -2110,16 +2158,16 @@ class BrowserPanel:
         }
         self._ua_mode = 'mobile' if msg.get('mode') == 'mobile' else 'desktop'
         self._color_scheme = 'light' if msg.get('theme') == 'light' else 'dark'
-        tab = self._shown_live_tab()
-        if tab is not None:
-            await self._emulate(tab)
-            await self._begin_stream(tab)
+        live = self._shown_live_tab()
+        if live is not None:
+            await self._emulate(live)
+            await self._begin_stream(live)
 
     async def _do_start(self, viewer: Viewer, msg: dict) -> None:
         await self.ensure_started()
         self._welcome(viewer)
 
-    async def _do_navigate(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_navigate(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         url = normalize_address(msg.get('url'), search_template())
         if not url:
             raise PanelError(
@@ -2134,7 +2182,7 @@ class BrowserPanel:
         else:
             await self._go_to(tab, url)
 
-    async def _do_history(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_history(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         if tab is None or not tab.session:
             return
         conn = self._run.conn
@@ -2148,7 +2196,7 @@ class BrowserPanel:
                 'Page.navigateToHistoryEntry', {'entryId': entry_id}, session=tab.session
             )
 
-    async def _do_reload(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_reload(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         if tab is None:
             return
         if tab.session and not tab.crashed:
@@ -2156,35 +2204,35 @@ class BrowserPanel:
         else:
             await self._reopen_crashed(tab)
 
-    async def _do_stop_loading(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_stop_loading(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         if tab is not None and tab.session:
             await self._run.conn.call_quiet('Page.stopLoading', session=tab.session)
 
-    async def _do_tab_new(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_tab_new(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         if len(self._tabs) >= max_tabs():
             raise PanelError('tab_limit', self._too_many_tabs_text())
-        free = mem_available_mb()
-        if _low_memory(free):
+        free_mb = mem_available_mb()
+        if _low_memory(free_mb):
             raise PanelError(
                 'low_memory',
                 localefmt.chu(
-                    f'Máy chỉ còn khoảng {free} MB RAM trống, không mở thêm tab.',
-                    f'Only about {free} MB of RAM is free; no new tab.',
+                    f'Máy chỉ còn khoảng {free_mb} MB RAM trống, không mở thêm tab.',
+                    f'Only about {free_mb} MB of RAM is free; no new tab.',
                 ),
             )
         address = normalize_address(msg.get('url') or _BLANK, search_template())
         await self._open_tab(address or _BLANK)
 
-    async def _do_tab_close(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_tab_close(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         await self._request_close(str(msg.get('tab') or ''))
 
-    async def _do_tab_switch(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_tab_switch(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         wanted = str(msg.get('tab') or '')
         if wanted != self._active and wanted in self._tabs:
             await self._show_tab(wanted)
             self._emit_tabs()
 
-    async def _do_dialog_answer(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_dialog_answer(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         entry = self._open_dialogs.pop(str(msg.get('id') or ''), None)
         if entry is None:
             return
@@ -2194,7 +2242,7 @@ class BrowserPanel:
         }
         await self._run.conn.call_quiet('Page.handleJavaScriptDialog', answer, session=entry[1])
 
-    async def _do_copy(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_copy(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         if tab is None or not tab.session:
             return
         answer = await self._run.conn.call_quiet(
@@ -2205,34 +2253,34 @@ class BrowserPanel:
         picked = ((answer or {}).get('result') or {}).get('value') or ''
         viewer.send({'type': 'copy', 'text': str(picked)[:_COPY_MAX]})
 
-    async def _do_open(self, viewer: Viewer, msg: dict, tab: Optional[Tab]) -> None:
+    async def _do_open(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         await self.open_for_login(
             str(msg.get('url') or '')[:MAX_URL],
             str(msg.get('login_id') or ''),
             bool(msg.get('fresh')),
         )
 
-    async def _go_to(self, tab: Tab, url: str) -> None:
-        if tab.sleeping:
-            tab.url = url
-            await self._revive(tab)
+    async def _go_to(self, page: Tab, url: str) -> None:
+        if page.sleeping:
+            # A sleeper has no target yet: waking it opens the new address directly.
+            page.url = url
+            await self._revive(page)
             return
-        if not tab.session:
+        if not page.session:
             return
-        tab.crashed = False
-        # Page.navigate answers only when the site responds. Awaited here it would hold the viewer's
-        # packets (frame acks, Stop, tab switches, dialog answers) behind a slow site, so it runs
-        # on its own.
-        call = asyncio.create_task(self._page_navigate(tab.session, url))
-        self._nav_tasks.add(call)
-        call.add_done_callback(self._nav_tasks.discard)
+        page.crashed = False
+        # Page.navigate answers only once the site responds. Awaiting it here would queue the
+        # viewer's packets (frame acks, Stop, tab switches, dialog answers) behind a slow site.
+        navigation = asyncio.create_task(self._page_navigate(page.session, url))
+        self._nav_tasks.add(navigation)
+        navigation.add_done_callback(self._nav_tasks.discard)
 
     async def _page_navigate(self, session: str, url: str) -> None:
-        run = self._run
-        if run is None:
+        browser = self._run
+        if browser is None:
             return
         try:
-            answer = await run.conn.call('Page.navigate', {'url': url}, session=session)
+            answer = await browser.conn.call('Page.navigate', {'url': url}, session=session)
         except CdpError:
             # The tab closed or the site never answered; the page's loading state says enough.
             return
@@ -2250,8 +2298,8 @@ class BrowserPanel:
         )
         # Swap first, close afterwards, so the close event finds nothing left to drop.
         self._replace_in_strip(tab.id, sleeper.id, sleeper)
-        if tab.session:
-            self._page_sessions.pop(tab.session, None)
+        self._page_sessions.pop(tab.session, None)  # '' is never a key: no check needed
+
         self._active = sleeper.id
         await self._run.conn.call_quiet(_CLOSE_TARGET, {'targetId': tab.id})
         await self._revive(sleeper)
@@ -2349,8 +2397,8 @@ _SELECTION_JS = (
 )
 
 
-PANEL: Optional[BrowserPanel] = None
+PANEL: BrowserPanel | None = None
 
 
-def current() -> Optional[BrowserPanel]:
+def current() -> BrowserPanel | None:
     return PANEL

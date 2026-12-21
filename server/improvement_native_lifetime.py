@@ -7,8 +7,6 @@ blocked instead of assuming everything has stopped. The supervisor never receive
 account settings or credentials.
 """
 
-from __future__ import annotations
-
 import asyncio
 import base64
 import contextlib
@@ -22,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import uuid
 from pathlib import Path
 
@@ -30,15 +29,18 @@ def fence_directory(lock_path):
     return Path(f'{lock_path}.native')
 
 
+def _vet_ancestry(folder):
+    """Refuse a fence folder whose parents are not what the host authenticated; returns it."""
+    import improvement_blobs
+
+    improvement_blobs.check_ancestry(folder)
+    return folder
+
+
 def fence_busy(lock_path):
     """Whether a supervisor still keeps a fence file beside `lock_path`."""
-    from improvement_blobs import check_ancestry
-
-    folder = fence_directory(lock_path)
-    check_ancestry(folder)
-    if not folder.exists():
-        return False
-    return next(folder.iterdir(), None) is not None
+    folder = _vet_ancestry(fence_directory(lock_path))
+    return folder.exists() and any(True for _ in folder.iterdir())
 
 
 # ---- Legacy supervisor (v1): one worker, line protocol over stdio ------------------------------
@@ -66,66 +68,64 @@ class NativeLifetime:
         from improvement_sandbox import worker_environment
         import winproc
 
-        self._lock = threading.Lock()
-        self._closed = False
         locks = [str(Path(item).absolute()) for item in fences]
         _valid(len(set(locks)) == len(locks) == 2, 'native_lifetime_fences_invalid')
-        script = Path(__file__).resolve()
+        # One request/answer exchange at a time over the supervisor's pipes.
+        self._lock = threading.Lock()
+        here = Path(__file__).resolve()
         self.process = subprocess.Popen(
-            [sys.executable, '-I', '-X', 'utf8', str(script)],
+            [sys.executable, '-I', '-X', 'utf8', str(here)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            cwd=script.parent,
+            cwd=here.parent,
             env=worker_environment(Path(locks[0]).parent),
             creationflags=winproc.no_window(),
         )
-        startup = {'pid': pid, 'locks': locks, 'suspended': suspended}
+        request = json.dumps({'pid': pid, 'locks': locks, 'suspended': suspended})
         try:
-            self._send_line(json.dumps(startup).encode())
+            self._send_line(request.encode())
             self.guardian_pid = _ready_pid(self.process.stdout.readline(1024))
         except BaseException:
-            # No "ready" line means no proof the supervisor took the job over: shut it down.
-            self._abandon_start()
+            # Without the "ready" line nothing proves the job changed hands: stop the child.
+            child = self.process
+            child.stdin.close()
+            child.wait()
+            child.stdout.close()
             raise OSError('native_lifetime_start_unproven') from None
 
     def _send_line(self, data):
-        pipe = self.process.stdin
-        pipe.write(data + b'\n')
-        pipe.flush()
-
-    def _abandon_start(self):
-        child = self.process
-        child.stdin.close()
-        child.wait()
-        child.stdout.close()
+        sink = self.process.stdin
+        sink.write(data + b'\n')
+        sink.flush()
 
     def inventory(self):
         """The PIDs the supervisor currently sees in the worker's job."""
         with self._lock:
             self._send_line(b'inventory')
-            reply = json.loads(self.process.stdout.readline(128 * 1024))
-            pids_only = type(reply) is list and all(type(p) is int and p > 0 for p in reply)
-            if not pids_only:
+            pids = json.loads(self.process.stdout.readline(128 * 1024))
+            if type(pids) is not list or not all(type(p) is int and p > 0 for p in pids):
                 raise OSError('native_lifetime_inventory_unproven')
-            return reply
+            return pids
 
     def close(self):
-        """Close the supervisor's input (it then ends the job) and wait for its confirmation."""
+        """Close the supervisor's input (it then ends the job) and wait for its confirmation.
+
+        The supervisor's output is closed only after a confirmed close, so an output pipe that is
+        already closed means an earlier call finished the job.
+        """
         from improvement_worker import WorkerGroupCleanupError
 
         with self._lock:
-            if self._closed:
+            child = self.process
+            if child.stdout.closed:
                 return
-            pipe = self.process.stdin
-            if not pipe.closed:
-                pipe.close()
-            confirmation = self.process.stdout.readline(1024)
-            exit_status = self.process.wait()
-            if confirmation != b'closed\n' or exit_status != 0:
+            if not child.stdin.closed:
+                child.stdin.close()
+            answer = child.stdout.readline(1024), child.wait()
+            if answer != (b'closed\n', 0):
                 raise WorkerGroupCleanupError('native_lifetime_cleanup_unproven')
-            self.process.stdout.close()
-            self._closed = True
+            child.stdout.close()
 
 
 def _legacy_request_ok(packet):
@@ -164,35 +164,32 @@ def _close_until_proven(group, cleanup_error):
 def supervise(packet=None):
     """Main loop of the legacy supervisor child (started through `guardian_main`)."""
     from improvement_worker import WorkerGroup, WorkerGroupCleanupError
-    from improvement_blobs import check_ancestry
     from improvement_sandbox import _private_directory
 
-    if packet is None:
-        packet = json.loads(sys.stdin.buffer.readline(32768))
-    _valid(_legacy_request_ok(packet), 'native_lifetime_request_invalid')
-    locks = [Path(item) for item in packet['locks']]
+    request = json.loads(sys.stdin.buffer.readline(32768)) if packet is None else packet
+    _valid(_legacy_request_ok(request), 'native_lifetime_request_invalid')
+    locks = [Path(item) for item in request['locks']]
     lock_files = all(lock.is_absolute() and lock.suffix == '.lock' for lock in locks)
     _valid(len(set(locks)) == 2 and lock_files, 'native_lifetime_fences_invalid')
-    fence_name = f'{uuid.uuid4().hex}.fence'
-    fences = []
-    group = WorkerGroup(packet['pid'])
+    shared_name = f'{uuid.uuid4().hex}.fence'
+    written = []
+    group = WorkerGroup(request['pid'])
     try:
         for lock in locks:
-            folder = fence_directory(lock)
-            check_ancestry(folder)
+            folder = _vet_ancestry(fence_directory(lock))
             _private_directory(folder)
-            fences.append(_write_fence(folder, fence_name))
-        if packet['suspended']:
+            written.append(_write_fence(folder, shared_name))
+        if request['suspended']:
             group._resume_initial_thread()
-        # Until this line arrives the host keeps the worker's input closed.
+        # The host keeps the worker's input closed until it reads this line.
         emit(json.dumps({'type': 'ready', 'pid': os.getpid()}))
         for command in sys.stdin.buffer:
             _valid(command == b'inventory\n', 'native_lifetime_control_invalid')
             emit(json.dumps(group.inventory()))
     finally:
         _close_until_proven(group, WorkerGroupCleanupError)
-        for fence in fences:
-            fence.unlink()  # if this fails the fence stays, and recovery stays blocked
+        for fence in written:
+            fence.unlink()  # a failure here leaves the fence, so recovery stays blocked
     emit('closed')
 
 
@@ -324,40 +321,33 @@ class _GuardianControl:
     """
 
     def __init__(self, sock, timeout):
-        _valid(type(sock) is socket.socket, 'guardian_v2_control_invalid')
-        usable = sock.fileno() >= 0 and not sock.get_inheritable()
-        usable = usable and sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) == socket.SOCK_STREAM
+        usable = (
+            type(sock) is socket.socket
+            and sock.fileno() >= 0
+            and not sock.get_inheritable()
+            and sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) == socket.SOCK_STREAM
+        )
         _valid(usable, 'guardian_v2_control_invalid')
         sock.getpeername()  # a socket with no peer raises here
         self.loop = asyncio.get_running_loop()
         sock.setblocking(False)
         self.socket, self.timeout = sock, timeout
+        # Every I/O task ever started and every buffer handed to the kernel.
         self.tasks, self.buffers = [], []
         self.socket_closed = self.closed = self.lost = self.poisoned = False
         self.io_completion_unknown = False
-
-    @property
-    def _open_for_io(self):
-        return not (self.poisoned or self.closed)
-
-    def _poison(self, code):
-        """Mark the channel unusable for good and build the refusal to raise."""
-        self.poisoned = True
-        return GuardianV2Error(code)
 
     async def _run_io(self, awaitable, timeout=None):
         """One I/O as a retained task. Missing the deadline or failing poisons the channel."""
         job = asyncio.create_task(awaitable)
         self.tasks.append(job)
-        _done, late = await asyncio.wait(
-            (job,), timeout=self.timeout if timeout is None else timeout
-        )
-        if late:
-            raise self._poison('guardian_v2_control_deadline')
-        try:
+        limit = self.timeout if timeout is None else timeout
+        finished, _late = await asyncio.wait((job,), timeout=limit)
+        if finished and not job.cancelled() and job.exception() is None:
             return job.result()
-        except BaseException:
-            raise self._poison('guardian_v2_control_failed') from None
+        self.poisoned = True
+        code = 'guardian_v2_control_failed' if finished else 'guardian_v2_control_deadline'
+        raise GuardianV2Error(code)
 
     async def _read_exactly(self, count):
         collected = bytearray()
@@ -379,41 +369,39 @@ class _GuardianControl:
         return _strict_loads(body, allow_floats=False)
 
     async def receive(self, timeout=None):
-        _must(self._open_for_io, 'guardian_v2_control_poisoned')
+        _must(not (self.poisoned or self.closed), 'guardian_v2_control_poisoned')
         return await self._run_io(self._read_frame(), timeout)
 
     async def send(self, value):
         body = _canonical(value)
-        _must(self._open_for_io and 0 < len(body) <= 65536, 'guardian_v2_control_unavailable')
+        sendable = not (self.poisoned or self.closed) and 0 < len(body) <= 65536
+        _must(sendable, 'guardian_v2_control_unavailable')
         frame = len(body).to_bytes(4, 'big') + body
         self.buffers.append(frame)
         await self._run_io(self.loop.sock_sendall(self.socket, frame))
 
-    def _number_released(self):
-        """Whether the socket no longer holds its handle number; remembered as `lost`."""
-        released = self.socket.fileno() < 0
-        if released:
+    def _shut_socket(self):
+        """Close the socket once. A socket whose number is already gone can never be ours again."""
+        sock = self.socket
+        if sock.fileno() < 0:
             self.lost = True
-        return released
-
-    def _close_socket_now(self):
-        if self._number_released():
             raise GuardianV2Error('guardian_v2_control_close_authority_lost')
-        if any(not task.done() for task in self.tasks):
+        if not all(task.done() for task in self.tasks):
             # Shutdown only wakes I/O that is still blocked; the close is what counts.
             with contextlib.suppress(OSError):
-                self.socket.shutdown(socket.SHUT_RDWR)
+                sock.shutdown(socket.SHUT_RDWR)
         try:
-            self.socket.close()
+            sock.close()
         except BaseException:
-            self._number_released()
+            self.lost = self.lost or sock.fileno() < 0
             raise
-        _must(self.socket.fileno() < 0, 'guardian_v2_control_close_unproven')
+        _must(sock.fileno() < 0, 'guardian_v2_control_close_unproven')
         self.socket_closed = True
 
     def _note_cancelled_io(self):
-        if any(task.cancelled() for task in self.tasks):
-            self.io_completion_unknown = True
+        self.io_completion_unknown = self.io_completion_unknown or any(
+            task.cancelled() for task in self.tasks
+        )
 
     async def close(self, timeout):
         if self.closed:
@@ -421,14 +409,9 @@ class _GuardianControl:
         self._note_cancelled_io()
         _must(not self.lost, 'guardian_v2_control_close_authority_lost')
         if not self.socket_closed:
-            self._close_socket_now()
-        unfinished = [task for task in self.tasks if not task.done()]
-        if unfinished:
-            _done, unfinished = await asyncio.wait(unfinished, timeout=timeout)
-            _must(not unfinished, 'guardian_v2_control_io_unsettled')
-        for task in self.tasks:
-            if not task.cancelled():
-                task.exception()  # mark a failure as seen so asyncio does not report it
+            self._shut_socket()
+        await _settle_all(self.tasks, timeout, 'guardian_v2_control_io_unsettled')
+        _retrieve_outcomes(self.tasks)
         self._note_cancelled_io()
         # A cancelled sock_recv or sock_sendall, or the socket's close, proves nothing about the
         # overlapped I/O having finished, so tasks and buffers stay kept until the process exits.
@@ -436,6 +419,28 @@ class _GuardianControl:
         _must(not self.io_completion_unknown, 'guardian_v2_control_io_completion_unknown')
         self.closed = True
         self.buffers.clear()
+
+
+async def _settle_all(tasks, timeout, code):
+    """Wait up to `timeout` for every unfinished task; refuse with `code` if one still runs."""
+    running = [task for task in tasks if not task.done()]
+    if running:
+        _, running = await asyncio.wait(running, timeout=timeout)
+    _must(not running, code)
+
+
+def _unwind(stack, finish):
+    """Finish items newest first; each one leaves the list only after its own step succeeded."""
+    while stack:
+        finish(stack[-1])
+        stack.pop()
+
+
+def _retrieve_outcomes(tasks):
+    """Mark each finished task's failure as seen, so asyncio never reports it as unretrieved."""
+    for task in tasks:
+        if task.done() and not task.cancelled():
+            task.exception()
 
 
 def _guardian_windows():
@@ -540,84 +545,96 @@ def _guardian_windows():
         ok(kernel32.QueryInformationJobObject(job, kind, ctypes.byref(block), size, None))
         return block
 
-    class Api:
-        def close(self, value):
-            if not kernel32.CloseHandle(value):
-                raise _GuardianCloseRejected('guardian_v2_close_rejected')
+    # Each call below wraps one kernel32 function; the guardian only ever sees this namespace.
+    def close(value):
+        if not kernel32.CloseHandle(value):
+            raise _GuardianCloseRejected('guardian_v2_close_rejected')
 
-        def pipe(self, slots):
-            ok(kernel32.CreatePipe(ctypes.byref(slots[0]), ctypes.byref(slots[1]), None, 0))
+    def pipe(slots):
+        ok(kernel32.CreatePipe(ctypes.byref(slots[0]), ctypes.byref(slots[1]), None, 0))
 
-        def slots(self):
-            return [HANDLE(), HANDLE()]
+    def slots():
+        return [HANDLE(), HANDLE()]
 
-        def job(self):
-            return ok(kernel32.CreateJobObjectW(None, None))
+    def job():
+        return ok(kernel32.CreateJobObjectW(None, None))
 
-        def limits(self, job):
-            block = ExtendedLimitInformation()
-            block.BasicLimitInformation.LimitFlags = _KILL_ON_JOB_CLOSE
-            set_job_info(job, _INFO_EXTENDED_LIMITS, block)
+    def limits(job):
+        block = ExtendedLimitInformation()
+        block.BasicLimitInformation.LimitFlags = _KILL_ON_JOB_CLOSE
+        set_job_info(job, _INFO_EXTENDED_LIMITS, block)
 
-        def port(self):
-            return ok(kernel32.CreateIoCompletionPort(HANDLE(-1), None, 0, 1))
+    def port():
+        return ok(kernel32.CreateIoCompletionPort(HANDLE(-1), None, 0, 1))
 
-        def associate(self, job, port):
-            set_job_info(job, _INFO_COMPLETION_PORT, CompletionPortAssociation(1, port))
+    def associate(job, port):
+        set_job_info(job, _INFO_COMPLETION_PORT, CompletionPortAssociation(1, port))
 
-        def message(self, port):
-            """(message, key, pid) from the job's port, or None after a 25 ms wait."""
-            code, key, value = DWORD(), SIZE_T(), LPVOID()
-            got = kernel32.GetQueuedCompletionStatus(
-                port, ctypes.byref(code), ctypes.byref(key), ctypes.byref(value), 25
-            )
-            if got:
-                return code.value, key.value, value.value
-            if ctypes.get_last_error() != _WAIT_TIMEOUT:
-                raise ctypes.WinError(ctypes.get_last_error())
+    def message(port):
+        """(message, key, pid) from the job's port, or None after a 25 ms wait."""
+        code, key, value = DWORD(), SIZE_T(), LPVOID()
+        refs = (ctypes.byref(code), ctypes.byref(key), ctypes.byref(value))
+        if kernel32.GetQueuedCompletionStatus(port, *refs, 25):
+            return code.value, key.value, value.value
+        if ctypes.get_last_error() == _WAIT_TIMEOUT:
             return None
+        raise ctypes.WinError(ctypes.get_last_error())
 
-        def open_observer(self, pid):
-            handle = kernel32.OpenProcess(_QUERY_LIMITED_AND_SYNCHRONIZE, False, pid)
-            if not handle and ctypes.get_last_error() != _ERROR_INVALID_PARAMETER:
-                raise ctypes.WinError(ctypes.get_last_error())
+    def open_observer(pid):
+        handle = kernel32.OpenProcess(_QUERY_LIMITED_AND_SYNCHRONIZE, False, pid)
+        if handle or ctypes.get_last_error() == _ERROR_INVALID_PARAMETER:
             return handle
+        raise ctypes.WinError(ctypes.get_last_error())
 
-        def members(self, job):
-            listing = query_job_info(job, _INFO_PROCESS_ID_LIST, ProcessIdList())
-            assigned = listing.NumberOfAssignedProcesses
-            listed = listing.NumberOfProcessIdsInList
-            complete = assigned <= _MAX_JOB_PROCESSES and listed == assigned
-            _must(complete, 'guardian_v2_inventory_incomplete')
-            return list(listing.ProcessIdList[:listed])
+    def members(job):
+        listing = query_job_info(job, _INFO_PROCESS_ID_LIST, ProcessIdList())
+        assigned = listing.NumberOfAssignedProcesses
+        listed = listing.NumberOfProcessIdsInList
+        complete = assigned <= _MAX_JOB_PROCESSES and listed == assigned
+        _must(complete, 'guardian_v2_inventory_incomplete')
+        return list(listing.ProcessIdList[:listed])
 
-        def accounting(self, job):
-            totals = query_job_info(job, _INFO_BASIC_ACCOUNTING, BasicAccountingInformation())
-            return totals.TotalProcesses, totals.ActiveProcesses
+    def accounting(job):
+        totals = query_job_info(job, _INFO_BASIC_ACCOUNTING, BasicAccountingInformation())
+        return totals.TotalProcesses, totals.ActiveProcesses
 
-        def terminate_job(self, job):
-            ok(kernel32.TerminateJobObject(job, _JOB_EXIT_CODE))
+    def terminate_job(job):
+        ok(kernel32.TerminateJobObject(job, _JOB_EXIT_CODE))
 
-        def in_job(self, process, job):
-            member = BOOL()
-            ok(kernel32.IsProcessInJob(process, job, ctypes.byref(member)))
-            return bool(member.value)
+    def in_job(process, job):
+        member = BOOL()
+        ok(kernel32.IsProcessInJob(process, job, ctypes.byref(member)))
+        return bool(member.value)
 
-        def duplicate(self, source, handle, slots, access=None):
-            same_access = access is None
-            ok(
-                kernel32.DuplicateHandle(
-                    source,
-                    handle,
-                    kernel32.GetCurrentProcess(),
-                    ctypes.byref(slots[0]),
-                    0 if same_access else access,
-                    False,
-                    _DUPLICATE_SAME_ACCESS if same_access else 0,
-                )
+    def duplicate(source, handle, slots, access=None):
+        if access is None:
+            access, options = 0, _DUPLICATE_SAME_ACCESS
+        else:
+            options = 0
+        target = kernel32.GetCurrentProcess()
+        ok(
+            kernel32.DuplicateHandle(
+                source, handle, target, ctypes.byref(slots[0]), access, False, options
             )
+        )
 
-    return Api(), debug
+    calls = (
+        close,
+        pipe,
+        slots,
+        job,
+        limits,
+        port,
+        associate,
+        message,
+        open_observer,
+        members,
+        accounting,
+        terminate_job,
+        in_job,
+        duplicate,
+    )
+    return types.SimpleNamespace(**{call.__name__: call for call in calls}), debug
 
 
 class GuardianV2:
@@ -821,17 +838,14 @@ class GuardianV2:
         record['state'] = 'closed'
 
     def _write_fences(self):
-        from improvement_blobs import check_ancestry
-
         for lock in self._fences:
-            target = fence_directory(lock)
             # The host already authenticated the lock's private parent folder, and the fence
             # folder inherits its ACL. Nothing here reads business config or runs an ACL tool,
             # and none of it adds protection against a hostile filesystem.
-            check_ancestry(target)
+            target = _vet_ancestry(fence_directory(lock))
             _must(target.parent.is_dir(), 'guardian_v2_fence_parent_unavailable')
             target.mkdir(mode=0o700, exist_ok=True)
-            check_ancestry(target)
+            _vet_ancestry(target)
             marker = target / f'{self._nonce}.v2.fence'
             stream = marker.open('xb')
             self._markers.append(marker)  # owned before the first write can fail
@@ -863,40 +877,43 @@ class GuardianV2:
     def _note_new_process(self, key, pid):
         """Called with the observer lock held, for each NEW_PROCESS message of the job."""
         self._births += 1
-        if key != 1 or not _is_uint(pid, 32) or self._births > _MAX_JOB_PROCESSES:
+        if not (key == 1 and _is_uint(pid, 32) and self._births <= _MAX_JOB_PROCESSES):
             self._inventory_error = True
             return
         # The pid comes only from this job's own kernel message. An observer handle is never
         # used to launch or duplicate anything for the worker.
-        handle = self._api.open_observer(pid)
+        api, debug = self._api, self._debug
+        handle = api.open_observer(pid)
         if not handle:
             return  # already gone (ERROR_INVALID_PARAMETER)
         watched = {'handle': handle, 'pid': pid, 'birth': None}
         self._observers.append(watched)  # owned before any call that can fail
-        watched['birth'] = self._debug.birth(handle)
-        if self._debug.process_id(handle) != pid or not self._api.in_job(handle, self._job):
+        watched['birth'] = debug.birth(handle)
+        if not (debug.process_id(handle) == pid and api.in_job(handle, self._job)):
             self._inventory_error = True
+
+    def _follow_births(self, port):
+        """Inventory thread body: note every NEW_PROCESS message of the job until told to stop."""
+        stop, api = self._inventory_stop, self._api
+        try:
+            while not stop.is_set():
+                note = api.message(port)
+                if note is None or note[0] != _MSG_NEW_PROCESS:
+                    continue
+                with self._observer_lock:
+                    self._note_new_process(note[1], note[2])
+        except BaseException:
+            self._inventory_error = True  # a dead observer must fail the inventory
 
     def _watch_job(self):
         """Tie the job to a completion port and follow its NEW_PROCESS messages on a thread."""
-        api = self._api
-        self._port = api.port()
-        api.associate(self._job, self._port)
-
-        def follow_births():
-            try:
-                while not self._inventory_stop.is_set():
-                    note = api.message(self._port)
-                    if note is not None and note[0] == _MSG_NEW_PROCESS:
-                        with self._observer_lock:
-                            self._note_new_process(note[1], note[2])
-            except BaseException:
-                self._inventory_error = True  # a dead observer must fail the inventory
-
-        self._inventory_thread = threading.Thread(
-            target=follow_births, name='guardian-v2-inventory', daemon=True
+        port = self._port = self._api.port()
+        self._api.associate(self._job, port)
+        follower = threading.Thread(
+            target=self._follow_births, args=(port,), name='guardian-v2-inventory', daemon=True
         )
-        self._inventory_thread.start()
+        self._inventory_thread = follower
+        follower.start()
 
     # -- the root (worker) process under the debugger -------------------------------------------
 
@@ -966,14 +983,22 @@ class GuardianV2:
             self._root_termination_requested = True
         if self._pending:
             self._resume_pending()
-        give_up_at = self._loop.time() + self._close_timeout
-        while not (self._seen_exit and self._debug.wait(process)):
-            if not self._seen_exit and self._poll_debug_event() is not None:
-                self._resume_pending()  # keep events flowing until the exit shows up
-                continue
-            _must(self._loop.time() < give_up_at, 'guardian_v2_root_exit_unproven')
-            await asyncio.sleep(_POLL)
+
+        def exited():
+            # Keep debug events flowing until the exit event itself has been seen.
+            while not self._seen_exit and self._poll_debug_event() is not None:
+                self._resume_pending()
+            return self._seen_exit and self._debug.wait(process)
+
+        await self._wait_for(exited, 'guardian_v2_root_exit_unproven')
         self._root_terminal = True
+
+    async def _wait_for(self, finished, code, pause=_POLL):
+        """Poll `finished()` until it holds; refuse with `code` once close_timeout has passed."""
+        give_up_at = self._loop.time() + self._close_timeout
+        while not finished():
+            _must(self._loop.time() < give_up_at, code)
+            await asyncio.sleep(pause)
 
     def _check_root_create(self, created):
         """The CREATE event must be the very process and thread the factory launched, from the
@@ -1022,19 +1047,18 @@ class GuardianV2:
                 arrived = self._poll_debug_event()
                 if arrived is None:
                     await asyncio.sleep(_POLL)
-                    continue
-                if arrived.code != _EV_CREATE_PROCESS:
+                elif arrived.code != _EV_CREATE_PROCESS:
                     self._resume_pending()
-                    continue
-                _must(self._root_image is None, 'guardian_v2_duplicate_root_create')
-                created = arrived.data.create
-                self._root_image = self._check_root_create(created)
-                if await self._hold_root_until_released(created.thread):
-                    return
-            give_up_at = self._loop.time() + self._close_timeout
-            while not self._debug.wait(self._caps['process_handle']):
-                _must(self._loop.time() < give_up_at, 'guardian_v2_root_terminal_unproven')
-                await asyncio.sleep(_POLL)
+                else:
+                    _must(self._root_image is None, 'guardian_v2_duplicate_root_create')
+                    created = arrived.data.create
+                    self._root_image = self._check_root_create(created)
+                    if await self._hold_root_until_released(created.thread):
+                        return
+            await self._wait_for(
+                lambda: self._debug.wait(self._caps['process_handle']),
+                'guardian_v2_root_terminal_unproven',
+            )
             self._root_terminal = True
         except BaseException as failure:
             self._root_failure = failure
@@ -1122,27 +1146,29 @@ class GuardianV2:
     async def _launch(self):
         from improvement_fixed_worker_launch import FixedWorkerLaunch
 
-        self._api, self._debug = _guardian_windows()
-        self._creator = self._debug.current_thread()
+        api, debug = _guardian_windows()
+        self._api, self._debug = api, debug
+        self._creator = debug.current_thread()
         # A new debugger thread starts with kill-on-exit TRUE. DebugSetProcessKillOnExit needs an
         # existing debug connection, so it is asserted right after creation and before any resume.
         self._write_fences()
-        self._job = self._api.job()
-        self._api.limits(self._job)
+        self._job = api.job()
+        api.limits(self._job)
         self._watch_job()  # the port is attached before the first process joins the job
-        self._image_guard = self._open_guard(
-            self._image_policy['path'], self._image_policy['sha256']
-        )
+        image = self._image_policy
+        self._image_guard = self._open_guard(image['path'], image['sha256'])
         runtime = self._policy['bootstrap']['runtime']['executable']
         self._root_guard = self._open_guard(runtime['path'], runtime['sha256'])
         worker_stdio = self._make_pipes()
-        self._factory = FixedWorkerLaunch(self._policy, job_handle=self._job, stdio=worker_stdio)
+        factory = FixedWorkerLaunch(self._policy, job_handle=self._job, stdio=worker_stdio)
+        self._factory = factory
         try:
-            self._caps = self._factory.launch()
+            self._caps = factory.launch()
         finally:
+            # A refused launch may still have created the process: keep what it got that far.
             if self._caps is None:
-                self._caps = self._factory.capabilities
-        self._debug.enable_kill()
+                self._caps = factory.capabilities
+        debug.enable_kill()
         self._root_task = self._spawn(self._pump_root())
         gate = self._spawn(self._held.wait())
         remaining = max(0, self._lifetime_deadline - self._loop.time())
@@ -1185,7 +1211,8 @@ class GuardianV2:
             'durable_evidence_hash',
             'decision',
         }
-        _require_fields(value, envelope | authorization if kind == 'image_authorize' else envelope)
+        authorizing = kind == 'image_authorize'
+        _require_fields(value, envelope | authorization if authorizing else envelope)
         caps = self._caps
         bound = (
             type(value['version']) is int
@@ -1200,7 +1227,7 @@ class GuardianV2:
             and value['worker_birth'] == caps['birth']
         )
         _valid(bound, 'binding')
-        if kind == 'image_authorize':
+        if authorizing:
             purpose = value['purpose']
             _valid(type(purpose) is str and purpose in self._images, 'purpose')
             for digest_key in (
@@ -1228,10 +1255,13 @@ class GuardianV2:
     def _close_pipes(self):
         for stream, pair in self._pipe_slots.items():
             for position, slot in enumerate(pair):
-                if not slot.value:
-                    continue
-                self._release_handle(('pipe', stream, position), slot.value)
-                slot.value = None
+                self._release_slot(('pipe', stream, position), slot)
+
+    def _release_slot(self, key, slot):
+        """Close the handle a slot holds, if any, and empty the slot once that worked."""
+        if slot.value:
+            self._release_handle(key, slot.value)
+            slot.value = None
 
     # -- image (native child) checks ------------------------------------------------------------
 
@@ -1288,7 +1318,8 @@ class GuardianV2:
         await self._publish('image_observed', **observation, observation_hash=observation_hash)
 
     async def _authorize(self, value):
-        image = self._images[value['purpose']]
+        purpose = value['purpose']
+        image = self._images[purpose]
         _must(image['state'] == 'held', 'guardian_v2_authorization_replayed')
         record = image['record']
         frame = record['frame']
@@ -1307,9 +1338,8 @@ class GuardianV2:
         allowed = value['decision'] == 'allow' and record['comparison']['matches'] is True
         decision = 'allow' if allowed else 'deny'
         # Spent before the send is awaited, so even a half-sent ack can never be reused.
-        image['state'] = 'spent'
-        image['authorization'] = dict(value)
-        await self._channels[value['purpose']].send_ack(decision)
+        image.update(state='spent', authorization=dict(value))
+        await self._channels[purpose].send_ack(decision)
         if not allowed:
             self._reason = 'image_denied'
             self._stop.set()
@@ -1331,17 +1361,25 @@ class GuardianV2:
             self._stop.set()
             return True
         if kind == 'adopted':
-            _must(not self._adopted and self.state == 'offered', 'guardian_v2_adoption_replayed')
-            self._check_worker_alive()
-            self._adopted = True
-            self._seal_stdio()
-            await self._publish('stdio_sealed', all_data_pipes_closed=True)
-            self.state = 'running'
-            self._release.set()
-        elif kind == 'image_authorize':
+            await self._adopt()
+        else:  # 'image_authorize', the only other command _parse_command lets through
             _must(self._adopted, 'guardian_v2_authorization_before_adoption')
             await self._authorize(value)
         return self._stop.is_set()
+
+    async def _adopt(self):
+        """The host holds its duplicates now: seal the worker's stdio, then let the root run."""
+        _must(not self._adopted and self.state == 'offered', 'guardian_v2_adoption_replayed')
+        self._check_worker_alive()
+        self._adopted = True
+        self._seal_stdio()
+        await self._publish('stdio_sealed', all_data_pipes_closed=True)
+        self.state = 'running'
+        self._release.set()
+
+    def _short_deadline(self):
+        """One `timeout` from now, but never past the end of the guardian's whole lifetime."""
+        return min(self._lifetime_deadline, self._loop.time() + self._timeout)
 
     async def _poll_image_channels(self):
         import select
@@ -1352,14 +1390,14 @@ class GuardianV2:
                 # Readiness reads no bytes and starts no I/O; the channel stays the only reader
                 # and closer. Its short deadline starts now, at the first CREATE bytes or EOF,
                 # not at some earlier unrelated moment.
-                image['deadline'] = min(self._lifetime_deadline, self._loop.time() + self._timeout)
+                image['deadline'] = self._short_deadline()
                 image['task'] = self._spawn(self._channels[purpose].receive_create())
             reader = image['task']
             if reader is not None and image['state'] == 'fresh' and reader.done():
                 await self._observe_image(purpose, reader.result())
 
     async def _serve_commands(self):
-        adoption_deadline = min(self._lifetime_deadline, self._loop.time() + self._timeout)
+        adoption_deadline = self._short_deadline()
 
         def next_command():
             until = self._lifetime_deadline if self._adopted else adoption_deadline
@@ -1367,23 +1405,26 @@ class GuardianV2:
 
         self._command_task = next_command()
         while not self._stop.is_set():
-            if self._root_task.done():
-                self._root_task.result()
+            root = self._root_task
+            if root.done():
+                root.result()  # a failed pump surfaces here
                 self._stop.set()
-                break
-            now = self._loop.time()
-            adoption_late = now >= adoption_deadline and not self._adopted
-            _must(
-                now < self._lifetime_deadline and not adoption_late, 'guardian_v2_session_deadline'
-            )
-            _must(not self._image_deadline_passed(now), 'guardian_v2_image_deadline')
-            if self._command_task.done():
-                value = self._command_task.result()
+                return
+            self._check_session_deadlines(adoption_deadline)
+            command = self._command_task
+            if command.done():
+                value = command.result()
                 if await self._handle_command(self._parse_command(value), value):
-                    break
+                    return
                 self._command_task = next_command()
             await self._poll_image_channels()
             await asyncio.sleep(_POLL)
+
+    def _check_session_deadlines(self, adoption_deadline):
+        now = self._loop.time()
+        late = now >= self._lifetime_deadline or (not self._adopted and now >= adoption_deadline)
+        _must(not late, 'guardian_v2_session_deadline')
+        _must(not self._image_deadline_passed(now), 'guardian_v2_image_deadline')
 
     # -- teardown -------------------------------------------------------------------------------
 
@@ -1404,18 +1445,26 @@ class GuardianV2:
         )
         return active == 0 and every_birth_seen and observers_done and natives_done
 
-    async def _settle(self, task, failure_code):
-        if not task.done():
-            _, waiting = await asyncio.wait((task,), timeout=self._close_timeout)
-            if waiting:
-                raise GuardianV2Error(failure_code)
-
     async def _native_cleanup(self):
         if self.native_drained:
             return
         self._stop.set()
-        if self._factory and not self._caps:
-            self._caps = self._factory.capabilities
+        await self._end_root_and_job()
+        for channel in self._channels.values():
+            await channel.aclose()
+        self._close_loose_shares()
+        for image in self._images.values():
+            reader = image['task']
+            if reader is not None:
+                await _settle_all([reader], self._close_timeout, 'guardian_v2_image_task_unsettled')
+                _retrieve_outcomes([reader])
+        self._release_native_handles()
+        self.native_drained = True
+
+    async def _end_root_and_job(self):
+        factory = self._factory
+        if factory and not self._caps:
+            self._caps = factory.capabilities
         if self._caps and self._bootstrap is None:
             # The factory can refuse after CreateProcess, before the pump started. Open the debug
             # event gate before ending the job: resuming an initial thread that was already
@@ -1424,85 +1473,70 @@ class GuardianV2:
             self._require_raw_root()
             self._debug.enable_kill()
             self._resume_bootstrap()
-        if self._job and not self._job_termination_requested:
-            self._api.terminate_job(self._job)
+        job = self._job
+        if job and not self._job_termination_requested:
+            self._api.terminate_job(job)
             self._job_termination_requested = True
-        if self._root_task and not self._root_task.done():
-            await self._settle(self._root_task, 'guardian_v2_root_pump_unsettled')
-            self._root_task.result()
+        root = self._root_task
+        if root and not root.done():
+            await _settle_all([root], self._close_timeout, 'guardian_v2_root_pump_unsettled')
+            root.result()
         if self._caps:
             await self._drain_root()
-        lost_creation = self._factory and self._factory.created and not self._caps
+        lost_creation = factory and factory.created and not self._caps
         _must(not lost_creation, 'guardian_v2_raw_creation_unknown')
         # Debug events of the worker's own children are never continued from here; the worker's
         # death and the outer job ending settle that tree.
-        if self._job:
-            deadline = self._loop.time() + self._close_timeout
-            while not self._job_is_empty():
-                _must(self._loop.time() < deadline, 'guardian_v2_job_drain_unproven')
-                await asyncio.sleep(0.005)
-        for channel in self._channels.values():
-            await channel.aclose()
+        if job:
+            await self._wait_for(self._job_is_empty, 'guardian_v2_job_drain_unproven', 0.005)
+
+    def _close_loose_shares(self):
+        """Close every shared socket that no image channel took over."""
         for record in self._shares:
             if record['state'] != 'channel_owned':
                 self._close_share(record)
-        for image in self._images.values():
-            reader = image['task']
-            if reader is None:
-                continue
-            await self._settle(reader, 'guardian_v2_image_task_unsettled')
-            try:
-                reader.result()
-            except BaseException:
-                pass
+
+    def _release_native_handles(self):
+        """Every async image operation has settled; only now may the handles and guards go."""
         for record in self._records:
             for name, pair in record['slots'].items():
-                if pair[0].value:
-                    self._release_handle(('native', id(record), name), pair[0].value)
-                    pair[0].value = None
-        while self._files:
-            key = ('event_file', id(self._files), len(self._files))
-            self._release_handle(key, self._files[-1])
-            self._files.pop()
-        # Every async image operation has settled; only now may the source guards go.
+                self._release_slot(('native', id(record), name), pair[0])
+        files = self._files
+        _unwind(
+            files, lambda kept: self._release_handle(('event_file', id(files), len(files)), kept)
+        )
         self._close_pipes()
         if self._factory:
             self._factory.close()
-        if self._inventory_thread:
+        follower = self._inventory_thread
+        if follower:
             self._inventory_stop.set()
-            self._inventory_thread.join(0.2)
-            _must(not self._inventory_thread.is_alive(), 'guardian_v2_inventory_thread_unsettled')
+            follower.join(0.2)
+            _must(not follower.is_alive(), 'guardian_v2_inventory_thread_unsettled')
         for position, watched in enumerate(self._observers):
             if watched['handle']:
                 self._release_handle(('observer', position), watched['handle'])
                 watched['handle'] = None
-        if self._port:
-            self._release_handle(('port',), self._port)
-            self._port = None
-        if self._job:
-            self._release_handle(('job',), self._job)
-            self._job = None
-        while self._guards:
-            self._guards[-1].close()
-            self._guards.pop()
+        for name in ('port', 'job'):
+            attribute = f'_{name}'
+            handle = getattr(self, attribute)
+            if handle:
+                self._release_handle((name,), handle)
+                setattr(self, attribute, None)
+        _unwind(self._guards, lambda guard: guard.close())
         for entry in self._marker_files:
             self._close_marker(entry)
-        while self._markers:
-            self._markers[-1].unlink(missing_ok=True)
-            self._markers.pop()
-        self.native_drained = True
+        _unwind(self._markers, lambda marker: marker.unlink(missing_ok=True))
 
     async def _cleanup(self):
         await self._native_cleanup()
         # Also a fromshare socket the entry point kept when building the control object failed.
-        for record in self._shares:
-            if record['state'] != 'channel_owned':
-                self._close_share(record)
+        self._close_loose_shares()
         # `drained` speaks of native ownership only. It is sent while the control socket is still
         # ours; then the socket closes and its real, uncancelled I/O is awaited.
         control = self._control
         if control and self._launch_offer_sent and not control.poisoned and not self._drained_sent:
-            try:
+            with contextlib.suppress(BaseException):
                 await self._publish(
                     'drained',
                     root_terminal=self._root_terminal,
@@ -1512,20 +1546,11 @@ class GuardianV2:
                     reason=self._reason,
                 )
                 self._drained_sent = True
-            except BaseException:
-                pass
         if control:
             await control.close(self._close_timeout)
         # Every task this owner started, not only the ones doing socket I/O.
-        unfinished = [task for task in self._tasks if not task.done()]
-        if unfinished:
-            _, unfinished = await asyncio.wait(unfinished, timeout=self._close_timeout)
-            _must(not unfinished, 'guardian_v2_tasks_unsettled')
-        for task in self._tasks:
-            try:
-                task.result()
-            except BaseException:
-                pass
+        await _settle_all(self._tasks, self._close_timeout, 'guardian_v2_tasks_unsettled')
+        _retrieve_outcomes(self._tasks)
         self.closed = True
         self.state = 'closed'
         _V2_RETAINED.discard(self)
@@ -1551,7 +1576,8 @@ class GuardianV2:
             self._cleanup_task = asyncio.create_task(self._cleanup())
         cleanup = self._cleanup_task
         interrupted = False
-        # A cancellation of the caller must not abandon the cleanup halfway.
+        # A cancellation of the caller must not abandon the cleanup halfway: shield it and keep
+        # waiting until it has really finished.
         while True:
             try:
                 await asyncio.shield(cleanup)
@@ -1559,15 +1585,16 @@ class GuardianV2:
                 interrupted = True
                 if not cleanup.done():
                     continue
-                try:
-                    cleanup.result()
-                except BaseException:
-                    raise self._keep_after_failure() from None
             except BaseException as error:
                 self._cleanup_error = error
                 raise self._keep_after_failure() from None
             break
         if interrupted:
+            # The caller was cancelled: report that, unless the cleanup itself failed.
+            try:
+                cleanup.result()
+            except BaseException:
+                raise self._keep_after_failure() from None
             raise asyncio.CancelledError
 
     async def run(self, owned_control_socket):
@@ -1579,20 +1606,21 @@ class GuardianV2:
         self._stop = asyncio.Event()
         self._held = asyncio.Event()
         self._release = asyncio.Event()
-        interrupted = False
         try:
             self._control = _GuardianControl(owned_control_socket, self._timeout)
             await self._launch()
             await self._serve_commands()
-        except asyncio.CancelledError:
-            interrupted = True
+            stopped_by = None
+        except BaseException as error:  # every way out still goes through aclose() below
+            stopped_by = error
+        cancelled = isinstance(stopped_by, asyncio.CancelledError)
+        if cancelled:
             self._reason = 'cancelled'
-        except BaseException as error:
-            self._failure = error  # kept privately; never echoed to the peer
+        elif stopped_by is not None:
+            self._failure = stopped_by  # kept privately; never echoed to the peer
             self._reason = 'refused'
-        finally:
-            await self.aclose()
-        if interrupted:
+        await self.aclose()
+        if cancelled:
             raise asyncio.CancelledError
 
 
@@ -1670,13 +1698,9 @@ def _shallow_ascii_json(raw):
                 in_string = False
         elif byte == _QUOTE:
             in_string = True
-        elif byte in _OPENERS:
-            depth += 1
-            if depth > 12:
-                return False
-        elif byte in _CLOSERS:
-            depth -= 1
-            if depth < 0:
+        elif byte in _OPENERS or byte in _CLOSERS:
+            depth += 1 if byte in _OPENERS else -1
+            if not 0 <= depth <= 12:
                 return False
     return not in_string and depth == 0
 
@@ -1723,15 +1747,13 @@ async def serve_guardian_startup2(packet):
 
 def _run_legacy(line):
     """A startup line that is not v2: the v1 request, parsed as v1 always parsed it."""
-    if len(line) > 32768:
-        raise ValueError('native_lifetime_request_invalid') from None
+    _valid(len(line) <= 32768, 'native_lifetime_request_invalid')
     request = json.loads(line)  # plain json.loads on purpose, duplicate keys included
     is_object = type(request) is dict
-    if is_object and type(request.get('version')) is int and request['version'] == 2:
-        # A broken v2 packet must never be read as a v1 request.
-        raise ValueError('guardian_v2_startup_invalid') from None
-    if not is_object or set(request) != _LEGACY_FIELDS:
-        raise ValueError('native_lifetime_request_invalid') from None
+    # A broken v2 packet must never be read as a v1 request.
+    claims_v2 = is_object and type(request.get('version')) is int and request['version'] == 2
+    _valid(not claims_v2, 'guardian_v2_startup_invalid')
+    _valid(is_object and set(request) == _LEGACY_FIELDS, 'native_lifetime_request_invalid')
     supervise(request)
 
 
