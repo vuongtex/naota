@@ -8,6 +8,7 @@ NAOTA release history. Newest first.
 ### Security
 - **Connection (MCP) errors no longer leak keys.** When a connection such as a POS, ads or GitHub reports an error, the error text can carry an API key, token or password. That text used to reach the AI, the Connections page and the server log as is. Keys are now masked before the error goes anywhere, and masked before it is shortened, so half a key at the cut cannot slip through either.
 - Errors still keep the status and the reason (for example "HTTP 401: Invalid API key") so you know what to fix.
+
 ## [1.164.0] - 2026-12-22
 ### Added
 - **Add a page watch right from the Tasks page, with a sign-in.** On the **Tasks** page, in **Recurring**, press **Web page watch**. Paste the page, pick when to be told, and press **Start watching**. Before, this needed the chat.
