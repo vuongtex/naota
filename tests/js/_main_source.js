@@ -52,6 +52,8 @@ const MAIN_PARTS = [
   'routes/media_plugins.py',
   'routes/app_update.py',
   'routes/voice.py',
+  'chat_turn.py',
+  'routes/web_chat.py',
   'chat_socket.py',
   'model_gates.py',
   'routes/home_ollama.py',
