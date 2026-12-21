@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.162.0] - 2026-12-22
+### Improved
+- In progress: porting trích đúng đoạn tài liệu khớp câu khách hỏi.
+
 ## [1.161.0] - 2026-12-21
 ### Security
 - **Bots say plainly that they are an AI assistant.** The first message of a new chat gets one short line, for example "I am the AI assistant of the shop, just tell me if you would like to talk to the owner". When a customer asks "are you a real person or a machine", the bot always tells the truth. This covers every channel: Zalo, Telegram, Facebook, Instagram, web. Why: Vietnam's AI Law 134/2025 (article 11) and Decree 356/2025 require people to know they are talking to an AI.

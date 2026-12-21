@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.162.0] - 2026-12-22
+### Cải thiện
+- Đang làm: lấy trích đúng đoạn tài liệu khớp câu khách hỏi.
+
 ## [1.161.0] - 2026-12-21
 ### Bảo mật
 - **Bot nói thật mình là trợ lý AI.** Tin đầu tiên của một cuộc chat mới có thêm một câu ngắn, ví dụ "Dạ em là trợ lý AI của shop, cần gặp trực tiếp chủ shop thì cứ nhắn em nhé". Khách hỏi "bạn là người thật hay máy" thì bot luôn nói thật. Đúng cho mọi kênh: Zalo, Telegram, Facebook, Instagram, web. Vì Luật Trí tuệ nhân tạo 134/2025 (điều 11) và Nghị định 356/2025 bắt người dùng phải biết mình đang nói chuyện với AI.
