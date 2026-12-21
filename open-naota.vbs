@@ -1,24 +1,21 @@
 ' ----------------------------------------------------------------------------
-' open-naota.vbs: what the NAOTA icons on the Desktop and in the Start menu run.
+' open-naota.vbs: the target of the NAOTA icons on the Desktop and in the Start menu.
 '
-' If the server already answers /health, this only opens the app window. If it does not,
-' start-naota.vbs /open starts it hidden, waits for it and opens the window itself.
+' A server that already answers /health only gets its app window opened. Otherwise
+' start-naota.vbs /open is run hidden: it starts the server, waits and opens the window.
 '
-' The icons must not point at start-naota.vbs directly: that script stops the running
-' server before starting a new one, so a second click on the icon would throw away every
-' background job. NAOTA.bat follows the same rule, but shows a console window; this does not.
+' Why the icons never run start-naota.vbs themselves: that script stops the running
+' server first, so clicking the icon a second time would kill every background job.
+' NAOTA.bat keeps to the same rule with a console window; this script shows none.
 '
-' Plain ASCII: wscript reads the file in the ANSI code page.
+' ASCII only: wscript reads this file in the ANSI code page.
 ' ----------------------------------------------------------------------------
 Option Explicit
-Dim fso, sh, root, port, url
-Set fso = CreateObject("Scripting.FileSystemObject")
-Set sh = CreateObject("WScript.Shell")
-root = fso.GetParentFolderName(WScript.ScriptFullName)
-
-port = sh.ExpandEnvironmentStrings("%NAOTA_PORT%")
-If port = "" Or port = "%NAOTA_PORT%" Then port = "7777"
-url = "http://127.0.0.1:" & port
+Dim fso, sh, root, url, http
+Set fso = WScript.CreateObject("Scripting.FileSystemObject")
+Set sh = WScript.CreateObject("WScript.Shell")
+root = fso.GetFile(WScript.ScriptFullName).ParentFolder.Path
+url = "http://127.0.0.1:" & ChosenPort()
 
 If ServerUp() Then
   OpenWindow
@@ -26,33 +23,57 @@ Else
   sh.Run "wscript.exe //nologo """ & root & "\start-naota.vbs"" /open", 0, False
 End If
 
-' True only for a 200 from /health; any error (refused, timeout) means not up.
-Function ServerUp()
-  Dim http
-  ServerUp = False
-  On Error Resume Next
-  Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
-  http.setTimeouts 2000, 2000, 2000, 2000
-  http.Open "GET", url & "/health", False
-  http.Send
-  If Err.Number = 0 Then ServerUp = (http.Status = 200)
-  Err.Clear
-  On Error GoTo 0
+' NAOTA_PORT when it is set and not empty, 7777 otherwise.
+Function ChosenPort()
+  ChosenPort = sh.Environment("PROCESS").Item("NAOTA_PORT")
+  If Len(ChosenPort) = 0 Then ChosenPort = "7777"
 End Function
 
-' An app window has no address bar and its own taskbar button. Edge comes with every
-' Windows 10 and 11, Chrome is the second choice, the default browser the last.
-Sub OpenWindow()
-  Dim exe
-  For Each exe In Array( _
-      sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\Microsoft\Edge\Application\msedge.exe", _
-      sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\Microsoft\Edge\Application\msedge.exe", _
-      sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\Google\Chrome\Application\chrome.exe", _
-      sh.ExpandEnvironmentStrings("%LocalAppData%") & "\Google\Chrome\Application\chrome.exe")
-    If fso.FileExists(exe) Then
-      sh.Run """" & exe & """ --app=" & url, 1, False
-      Exit Sub
+' Up means a 200 from /health. Refused, timed out or anything else means down.
+Function ServerUp()
+  Dim answered
+  Set http = Reply(url & "/health")
+  answered = Not (http Is Nothing)
+  If answered Then answered = (http.Status = 200)
+  ServerUp = answered
+End Function
+
+' The finished request, or Nothing when it could not be sent at all. The error trap is
+' local to this function and ends with it.
+Function Reply(target)
+  Dim req
+  Set Reply = Nothing
+  On Error Resume Next
+  Set req = CreateObject("WinHttp.WinHttpRequest.5.1")
+  req.SetTimeouts 2000, 2000, 2000, 2000
+  req.Open "GET", target, False
+  req.Send
+  If Err.Number = 0 Then Set Reply = req
+End Function
+
+' Where Edge and Chrome install themselves; the first one present wins, "" for none.
+Function FirstBrowser()
+  Dim spot
+  FirstBrowser = ""
+  For Each spot In Array("%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", _
+                         "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe", _
+                         "%ProgramFiles%\Google\Chrome\Application\chrome.exe", _
+                         "%LocalAppData%\Google\Chrome\Application\chrome.exe")
+    If fso.FileExists(sh.ExpandEnvironmentStrings(spot)) Then
+      FirstBrowser = sh.ExpandEnvironmentStrings(spot)
+      Exit Function
     End If
   Next
-  sh.Run url, 1, False
+End Function
+
+' An app window has no address bar and a taskbar button of its own. Every Windows 10 and
+' 11 ships Edge, Chrome comes second, and the default browser is the last resort.
+Sub OpenWindow()
+  Dim exe
+  exe = FirstBrowser()
+  If Len(exe) > 0 Then
+    sh.Run Chr(34) & exe & Chr(34) & " --app=" & url, 1, False
+  Else
+    sh.Run url, 1, False
+  End If
 End Sub
