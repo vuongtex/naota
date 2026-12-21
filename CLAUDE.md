@@ -104,7 +104,7 @@ Do NOT just answer. **Read the brain first**: MEMORY.md is already loaded, then 
 The Loop file template is in the `naota-builder` skill. Load that skill when you really create one; do not write the template from memory.
 
 ### Results go back to whoever asked
-Every finished loop round and every completed Kanban task **reports to WHOEVER ASKED**, on the channel they used. Naota does this by default. Name the recipient with `owner_chat` on a loop, or `chat_id` in `naota_task`:
+Every finished loop round and every completed Kanban task **reports to WHOEVER ASKED**, on the channel they used. This is MANDATORY in Naota and happens by default. Name the recipient with `owner_chat` on a loop, or `chat_id` in `naota_task`:
 - asked on the **web dashboard**: `"web:<chat session id>"`. The session id is in the "KÊNH HỘI THOẠI HIỆN TẠI" block. The result lands in that same chat box and is still there after a refresh;
 - asked on **Telegram**: the chat_id of the person speaking;
 - left empty: the Naota Core chat of the work's brain.
