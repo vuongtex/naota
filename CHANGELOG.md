@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.166.0] - 2026-12-22
+### Sửa lỗi
+- **Không tốn thêm lượt model khi lỗi là do câu trả lời quá lớn.** Khi nhà cung cấp hay cổng trung gian báo câu TRẢ LỜI quá lớn (ví dụ "response payload too large"), Naota từng hiểu nhầm là ảnh gửi đi quá nặng, nên thu nhỏ ảnh rồi gửi lại, tốn một lượt mà vẫn lỗi y như cũ. Giờ lỗi về câu trả lời không còn làm thu nhỏ ảnh. Lỗi về yêu cầu gửi đi quá lớn vẫn được thu nhỏ ảnh và thử lại như trước.
+
 ## [1.165.0] - 2026-12-22
 ### Bảo mật
 - **Lỗi của kết nối (MCP) không còn làm lộ khoá.** Khi một kết nối như POS, quảng cáo hay GitHub báo lỗi, chữ lỗi có thể chứa API key, token hay mật khẩu. Trước đây chữ đó đi nguyên vẹn tới AI, trang Kết nối và nhật ký máy chủ. Giờ khoá được che trước khi chữ lỗi đi đâu, và che trước khi cắt ngắn nên nửa khoá ở chỗ cắt cũng không lọt.

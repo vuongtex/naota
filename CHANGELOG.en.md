@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.166.0] - 2026-12-22
+### Fixed
+- **No extra model call when the error is about the reply being too large.** When a provider or gateway said the RESPONSE was too large (for example "response payload too large"), Naota took it as a photo that was too heavy, shrank the photos and sent again, spending one more call for the same error. A response-size error no longer shrinks photos. A request that is too large still gets smaller photos and one retry as before.
+
 ## [1.165.0] - 2026-12-22
 ### Security
 - **Connection (MCP) errors no longer leak keys.** When a connection such as a POS, ads or GitHub reports an error, the error text can carry an API key, token or password. That text used to reach the AI, the Connections page and the server log as is. Keys are now masked before the error goes anywhere, and masked before it is shortened, so half a key at the cut cannot slip through either.
