@@ -1,45 +1,50 @@
 # ============================================================================
-# NAOTA - watchdog for Windows (the Windows twin of watchdog.sh on the Mac).
-# Run it through naota-watchdog.bat; Task Scheduler runs it through naota-watchdog.vbs (hidden window).
+# naota-watchdog.ps1: restarts NAOTA on Windows when it stops answering.
+# The Windows counterpart of watchdog.sh. People run it through naota-watchdog.bat; the
+# scheduled task runs it through naota-watchdog.vbs, so no window shows.
 #
-# Why: once the server died with no traceback and no crash event, and on Windows
-# nothing brought it back: the Run key "Naota" only starts Naota at logon. This watchdog asks
-# /health every 60 seconds; after NAOTA_WATCHDOG_FAILS (3) misses in a row it runs start-naota.vbs,
-# which kills whatever is left (dead or hung) and starts a fresh server.
+#   naota-watchdog.bat install     create the per-user task "Naota Watchdog" (no admin rights)
+#   naota-watchdog.bat uninstall   delete the task and keep it deleted (the server stops re-adding it)
+#   naota-watchdog.bat check       a single health check; this is what the task runs every minute
+#   naota-watchdog.bat status      task state, the current miss count and the newest log lines
+#   (remove)                       delete the task without opting out; the dashboard uses this
+#                                  when autostart is switched off
 #
-#   naota-watchdog.bat install     register the per-user task "Naota Watchdog" (no admin needed)
-#   naota-watchdog.bat uninstall   remove the task for good (the server will not register it again)
-#   naota-watchdog.bat check       one check (the task calls this; running it by hand is fine)
-#   naota-watchdog.bat status      installed or not + current miss count + last log lines
+# Background: the server once died without a traceback or a crash event, and nothing on
+# Windows started it again, because the "Naota" Run key only fires at logon. Now /health is
+# asked once a minute. After NAOTA_WATCHDOG_FAILS misses in a row (3 by default) the watchdog
+# runs start-naota.vbs, which clears away whatever is left of the old server and starts a new one.
 #
-# It stays out of the way when:
-#   - stop-naota.bat was run on purpose (it leaves server\stopped-on-purpose; start-naota.vbs
-#     removes it, and so does this script once /health is green again);
-#   - an update is in progress (server\update_state.json in an active phase, younger than 15 min).
+# The watchdog does nothing while:
+#   - Naota was stopped on purpose: stop-naota.bat leaves server\stopped-on-purpose behind.
+#     start-naota.vbs deletes it, and so does a check that finds /health green again;
+#   - an update runs: server\update_state.json shows an active phase and is under 15 minutes old.
 #
-# Settings from the environment or .env next to this file: NAOTA_PORT (7777),
-# NAOTA_STATE_DIR (.\server), NAOTA_WATCHDOG_FAILS (3). Plain ASCII on purpose: Windows
-# PowerShell 5.1 reads a BOM-less script in the ANSI code page.
+# Settings come from the environment, else from .env beside this file: NAOTA_PORT (7777),
+# NAOTA_STATE_DIR (.\server), NAOTA_WATCHDOG_FAILS (3).
+# ASCII only: Windows PowerShell 5.1 reads a script that has no BOM in the ANSI code page.
 # ============================================================================
 param([string]$Action = "status")
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $TaskName = "Naota Watchdog"
 
+# Last "KEY=value" line for $Key in .env, quotes stripped; "" when there is none.
 function Read-DotEnv([string]$Key) {
-  $envFile = Join-Path $Root ".env"
-  if (-not (Test-Path $envFile)) { return "" }
-  $line = Get-Content $envFile -ErrorAction SilentlyContinue |
+  $path = Join-Path $Root ".env"
+  if (-not (Test-Path $path)) { return "" }
+  $hit = Get-Content $path -ErrorAction SilentlyContinue |
     Where-Object { $_ -match "^\s*$Key\s*=" } | Select-Object -Last 1
-  if (-not $line) { return "" }
-  return (($line -split "=", 2)[1]).Trim().Trim('"').Trim("'")
+  if (-not $hit) { return "" }
+  return (($hit -split "=", 2)[1]).Trim().Trim('"').Trim("'")
 }
 
+# Environment first, then .env, then the built-in default.
 function Get-Setting([string]$Key, [string]$Default) {
-  $v = [Environment]::GetEnvironmentVariable($Key)
-  if (-not $v) { $v = Read-DotEnv $Key }
-  if (-not $v) { $v = $Default }
-  return $v
+  foreach ($value in @([Environment]::GetEnvironmentVariable($Key), (Read-DotEnv $Key))) {
+    if ($value) { return $value }
+  }
+  return $Default
 }
 
 $Port = Get-Setting "NAOTA_PORT" "7777"
@@ -47,18 +52,30 @@ $StateDir = Get-Setting "NAOTA_STATE_DIR" (Join-Path $Root "server")
 $Threshold = [int](Get-Setting "NAOTA_WATCHDOG_FAILS" "3")
 $FailFile = Join-Path $StateDir "watchdog-fails"
 $StopMarker = Join-Path $StateDir "stopped-on-purpose"
-$LogFile = Join-Path $StateDir "watchdog.log"
 $OffMarker = Join-Path $StateDir "watchdog-off"
+$LogFile = Join-Path $StateDir "watchdog.log"
 $StartVbs = Join-Path $Root "start-naota.vbs"
 $RunnerVbs = Join-Path $Root "naota-watchdog.vbs"
-# The restart command lives in a variable so the test can swap it for a harmless one.
+# Tests put a harmless command here instead of a real restart.
 $KickCmd = [Environment]::GetEnvironmentVariable("NAOTA_WATCHDOG_KICK_CMD")
 
-function Write-Log([string]$Msg) {
+function Initialize-StateDir {
   if (-not (Test-Path $StateDir)) { New-Item -ItemType Directory -Force -Path $StateDir | Out-Null }
-  $line = "[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Msg
-  Add-Content -Path $LogFile -Value $line -Encoding UTF8
-  Write-Host $line
+}
+
+function Write-Log([string]$Msg) {
+  Initialize-StateDir
+  $stamped = "[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Msg
+  Add-Content -Path $LogFile -Value $stamped -Encoding UTF8
+  Write-Host $stamped
+}
+
+# The task appends to the log forever: past about 1 MB keep only the newest 1000 lines.
+function Limit-Log {
+  if (-not (Test-Path $LogFile)) { return }
+  if ((Get-Item $LogFile).Length -le 1000000) { return }
+  $newest = Get-Content $LogFile -Tail 1000
+  Set-Content -Path $LogFile -Value $newest -Encoding UTF8
 }
 
 function Get-FailCount {
@@ -66,118 +83,119 @@ function Get-FailCount {
 }
 
 function Set-FailCount([int]$N) {
-  if (-not (Test-Path $StateDir)) { New-Item -ItemType Directory -Force -Path $StateDir | Out-Null }
+  Initialize-StateDir
   Set-Content -Path $FailFile -Value $N -Encoding ASCII
 }
 
+# A red /health during an update is normal (the updater rolls back by itself), and a restart
+# would only spoil the update. A state file older than 15 minutes is ignored, so a phase that
+# got stuck long ago cannot keep the watchdog quiet for ever.
 function Test-Updating {
-  # /health being red DURING an update is expected (the updater handles its own rollback), so a
-  # restart here would only break the update. Trust update_state.json only while it is fresh
-  # (< 15 minutes): a phase stuck since long ago must not silence the watchdog forever.
-  $us = Join-Path $StateDir "update_state.json"
-  if (-not (Test-Path $us)) { return $false }
-  $item = Get-Item $us
-  if ($item.LastWriteTime -lt (Get-Date).AddMinutes(-15)) { return $false }
-  $raw = Get-Content $us -Raw -ErrorAction SilentlyContinue
-  return [bool]($raw -match '"phase"\s*:\s*"(preparing|pulling|installing|restarting|health_check|rolling_back)"')
+  $stateFile = Join-Path $StateDir "update_state.json"
+  if (-not (Test-Path $stateFile)) { return $false }
+  if ((Get-Item $stateFile).LastWriteTime -lt (Get-Date).AddMinutes(-15)) { return $false }
+  $text = Get-Content $stateFile -Raw -ErrorAction SilentlyContinue
+  return [bool]($text -match '"phase"\s*:\s*"(preparing|pulling|installing|restarting|health_check|rolling_back)"')
 }
 
 function Test-Health {
   try {
-    $r = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 10
-    return ($r.StatusCode -eq 200)
+    $reply = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 10
+    return ($reply.StatusCode -eq 200)
   } catch { return $false }
 }
 
-function Invoke-Check {
-  # The log is appended forever by the task, so trim it.
-  if ((Test-Path $LogFile) -and ((Get-Item $LogFile).Length -gt 1000000)) {
-    $tail = Get-Content $LogFile -Tail 1000
-    Set-Content -Path $LogFile -Value $tail -Encoding UTF8
+function Restart-Naota {
+  if ($KickCmd) {
+    Write-Log "limit reached, running: $KickCmd"
+    & cmd.exe /c $KickCmd
+    return
   }
+  Write-Log "limit reached, starting Naota again through start-naota.vbs"
+  Start-Process -FilePath "wscript.exe" -ArgumentList @("//nologo", "`"$StartVbs`"") -WindowStyle Hidden
+}
+
+function Invoke-Check {
+  Limit-Log
   if (Test-Health) {
-    if ((Get-FailCount) -ne 0) { Write-Log "/health is green again" }
+    if ((Get-FailCount) -ne 0) { Write-Log "/health answers again" }
     Set-FailCount 0
-    # The server is up, so whoever stopped it has started it again (maybe not via start-naota.vbs).
+    # Up again, so whoever stopped it has started it (maybe not through start-naota.vbs).
     if (Test-Path $StopMarker) { Remove-Item $StopMarker -Force -ErrorAction SilentlyContinue }
     return
   }
-  if (Test-Path $StopMarker) {
-    # Stopped on purpose with stop-naota.bat: stay quiet until someone starts Naota again.
-    Set-FailCount 0
-    return
-  }
+  # Stopped with stop-naota.bat: wait quietly until someone starts Naota.
+  if (Test-Path $StopMarker) { Set-FailCount 0; return }
   if (Test-Updating) {
-    Write-Log "an update is in progress (update_state.json), skipping this check"
+    Write-Log "update in progress (update_state.json), this check is skipped"
     Set-FailCount 0
     return
   }
-  $n = (Get-FailCount) + 1
-  Set-FailCount $n
-  Write-Log "/health on port $Port did not answer ($n/$Threshold in a row)"
-  if ($n -ge $Threshold) {
-    Set-FailCount 0
-    if ($KickCmd) {
-      Write-Log "over the threshold, running: $KickCmd"
-      & cmd.exe /c $KickCmd
-    } else {
-      Write-Log "over the threshold, restarting through start-naota.vbs"
-      Start-Process -FilePath "wscript.exe" -ArgumentList @("//nologo", "`"$StartVbs`"") -WindowStyle Hidden
-    }
+  $misses = (Get-FailCount) + 1
+  Set-FailCount $misses
+  Write-Log "no answer from /health on port $Port ($misses/$Threshold in a row)"
+  if ($misses -lt $Threshold) { return }
+  Set-FailCount 0
+  Restart-Naota
+}
+
+function Install-Watchdog {
+  if (-not (Test-Path $RunnerVbs) -or -not (Test-Path $StartVbs)) {
+    Write-Host "Cannot install: naota-watchdog.vbs or start-naota.vbs is not next to this script."
+    exit 1
+  }
+  # //B (batch mode) keeps wscript silent if the runner disappears one day (folder deleted,
+  # quarantined by an antivirus); otherwise "Can not find script file" pops up every minute.
+  # server\windows_watchdog.py registers the task again whenever its arguments differ from
+  # these, so the two places must stay identical.
+  $act = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "//B //nologo `"$RunnerVbs`""
+  # One trigger repeats every minute from now on; the logon trigger brings it back after a reboot.
+  $every = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+  $logon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+  $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+  $about = "Restarts Naota when http://127.0.0.1:$Port/health stops answering."
+  try {
+    Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger @($every, $logon) -Settings $set `
+      -Description $about -Force -ErrorAction Stop | Out-Null
+  } catch {
+    Write-Host "Task Scheduler refused the task: $($_.Exception.Message)"
+    exit 1
+  }
+  Set-FailCount 0
+  if (Test-Path $OffMarker) { Remove-Item $OffMarker -Force -ErrorAction SilentlyContinue }
+  Write-Log "installed: /health on port $Port checked every 60 seconds, $Threshold misses in a row -> start-naota.vbs"
+  Write-Host "Log file: $LogFile"
+}
+
+function Show-Watchdog {
+  $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  if ($task) {
+    Write-Host "Watchdog INSTALLED ($($task.State)): /health on port $Port every 60 seconds, limit $Threshold misses."
+  } else {
+    Write-Host "Watchdog NOT installed. To install: naota-watchdog.bat install"
+  }
+  if (Test-Path $StopMarker) { Write-Host "Naota was stopped on purpose (stop-naota.bat), so the watchdog is waiting." }
+  Write-Host "Misses in a row so far: $(Get-FailCount)"
+  if (Test-Path $LogFile) {
+    Write-Host "--- newest log lines ---"
+    Get-Content $LogFile -Tail 5
   }
 }
 
 switch ($Action.ToLower()) {
-  "install" {
-    if (-not (Test-Path $RunnerVbs) -or -not (Test-Path $StartVbs)) {
-      Write-Host "naota-watchdog.vbs or start-naota.vbs is missing next to this script."
-      exit 1
-    }
-    # //B (batch mode): if the runner ever goes missing (folder deleted, antivirus quarantine), wscript fails
-    # quietly instead of popping "Can not find script file" every minute. server\windows_watchdog.py re-registers
-    # a task whose arguments differ from these (older task, moved folder), so keep the two in step.
-    $act = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "//B //nologo `"$RunnerVbs`""
-    # Repeat every minute forever, starting now; plus once at logon so it resumes after a reboot.
-    $every = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
-    $logon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-    $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-      -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
-    try {
-      Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger @($every, $logon) -Settings $set `
-        -Description "Restarts Naota when http://127.0.0.1:$Port/health stops answering." -Force -ErrorAction Stop | Out-Null
-    } catch {
-      Write-Host "Could not register the task: $($_.Exception.Message)"
-      exit 1
-    }
-    Set-FailCount 0
-    if (Test-Path $OffMarker) { Remove-Item $OffMarker -Force -ErrorAction SilentlyContinue }
-    Write-Log "installed: checks /health on port $Port every 60 seconds, $Threshold misses in a row -> start-naota.vbs"
-    Write-Host "Log: $LogFile"
-  }
+  "install" { Install-Watchdog }
   "uninstall" {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
-    # Removed by hand: the server must not register it again on its next start (server\windows_watchdog.py).
-    if (-not (Test-Path $StateDir)) { New-Item -ItemType Directory -Force -Path $StateDir | Out-Null }
+    # Removed by hand: the opt-out file tells server\windows_watchdog.py not to add it back.
+    Initialize-StateDir
     Set-Content -Path $OffMarker -Value (Get-Date -Format s) -Encoding ASCII
-    Write-Host "Watchdog removed ($TaskName). Install it again with: naota-watchdog.bat install"
+    Write-Host "Watchdog deleted ($TaskName). To bring it back: naota-watchdog.bat install"
   }
   "remove" {
-    # Autostart was turned off in the dashboard: take the task away without opting out for good.
+    # Autostart switched off in the dashboard: delete the task, but this is not an opt-out.
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
   }
   "check" { Invoke-Check }
-  default {
-    $t = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if ($t) {
-      Write-Host "Watchdog is INSTALLED ($($t.State)): checks /health on port $Port every 60 seconds, threshold $Threshold."
-    } else {
-      Write-Host "Watchdog is NOT installed. Install with: naota-watchdog.bat install"
-    }
-    if (Test-Path $StopMarker) { Write-Host "Naota was stopped on purpose (stop-naota.bat): the watchdog waits." }
-    Write-Host "Misses in a row right now: $(Get-FailCount)"
-    if (Test-Path $LogFile) {
-      Write-Host "--- last log lines ---"
-      Get-Content $LogFile -Tail 5
-    }
-  }
+  default { Show-Watchdog }
 }
