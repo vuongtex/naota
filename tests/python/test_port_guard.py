@@ -60,8 +60,9 @@ def uvicorn_on(port):
 def guard_line_precedes_imports():
     """main.py must call the guard right before importing anything else of its own."""
     source = main_family_source()
-    head = source.split('import brain_seed_i18n')[0]
-    return head.rstrip().endswith('port_guard.claim_port()')
+    head, found, _ = source.partition('port_guard.claim_port()')
+    imports = [ln.strip() for ln in head.splitlines() if ln.startswith(('import ', 'from '))]
+    return bool(found) and imports == ['import port_guard']
 
 
 # Which command lines count as starting the server.
