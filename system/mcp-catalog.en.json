@@ -254,88 +254,88 @@
    }
   },
   "google-keep": {
-   "description": "Read and edit Google Keep notes: find notes, create notes and checklists, add labels, pin and archive. NOTE: Keep has no official API, so it needs a master token with FULL ACCESS to the Google account, not scoped OAuth like Gmail or Calendar. Naota only works on notes, but the token opens the whole account if it leaks.",
-   "group_line": "Keep notes: find, create, pin. Uses a FULL ACCESS account token, think it over.",
-   "risk": "This connection uses a Google MASTER TOKEN, a token with FULL ACCESS to the Google account (Gmail, Drive, Photos), not scoped OAuth like Gmail or Calendar.\n\nDraft lets Naota create and edit notes, pin, archive and label for real in Keep.\n\nFull access adds permission to TRASH and DELETE notes and SHARE notes with other people.\n\nIf you typed true in the UNSAFE_MODE box, Naota can touch the notes you wrote by hand too, not only the ones it created.",
-   "guide": "Google Keep has no official API for regular Gmail accounts, so Naota signs in with an App Password and exchanges it for a token.\n\nWARNING: the resulting token has FULL ACCESS to your Google account (Gmail, Drive, Photos...), the same as your password.\n\nOne-time setup:\n1. Turn on 2-Step Verification for the Google account.\n2. Press the button below, create an App Password and copy the 16-character string.\n3. Paste the email and that string below, then press Connect.\n\nNaota exchanges it for a token, stores the token, and does NOT keep the App Password. Copying the spaces too is fine.\n\nIf Google refuses (common when Naota runs on a VPS), get a master token on your own computer and paste it into the Master token box.\n\nLeave unsafe_mode empty and Naota can only edit notes it created itself. Type true and Naota can edit every note, including the ones you wrote by hand.\n\nIf it says 'Google refused the sign-in' even though the string is right: Google is gradually tightening the App Password route. Fallback with oauth_token:\n1. Press 'Open the oauth_token page' below in a PRIVATE WINDOW, sign in to the right account and press I agree.\n2. In that same tab press F12 > Application > Cookies > accounts.google.com and find the cookie named oauth_token (its value starts with oauth2_4/).\n3. Copy that value into the oauth_token box and press Connect RIGHT AWAY (the cookie works once and expires fast). Naota exchanges it for a master token and does not keep the cookie.",
+   "description": "Read and edit Google Keep notes: find notes, create notes and checklists, add labels, pin and archive. NOTE: Keep has no official API, so it needs a master token with FULL ACCESS to the Google account, not scoped OAuth like Gmail or Calendar. Naota only works with notes, but a leaked token opens the whole account.",
+   "group_line": "Keep notes: find, create, pin. Needs a FULL ACCESS account token, so think it through.",
+   "risk": "This connection uses a Google MASTER TOKEN. That token has FULL ACCESS to the Google account (Gmail, Drive, Photos), not scoped OAuth like Gmail or Calendar.\n\nDraft lets Naota create and edit notes, pin, archive and label them for real in Keep.\n\nFull access adds MOVING TO TRASH, DELETING notes and SHARING notes with other people.\n\nIf you typed true in the UNSAFE_MODE box, Naota can edit the notes you wrote yourself too, not only the ones it made.",
+   "guide": "For a regular gmail account, Google Keep has no official API. So Naota signs in with an App Password and turns it into a token itself.\n\nWARNING: the token it gets has FULL ACCESS to your Google account (Gmail, Drive, Photos...), as strong as your password.\n\nSet up once:\n1. Turn on 2-Step Verification for the Google account.\n2. Press the button below, create an App Password and copy the 16-character string.\n3. Paste the email and that string below, then press Connect.\n\nNaota trades the string for a token, saves the token, and does NOT keep the App Password. Copying the spaces along with it is fine.\n\nIf Google refuses (common when Naota runs on a VPS), get a master token on your own computer and paste it into the Master token box.\n\nLeave unsafe_mode empty and Naota can only edit notes it made itself. Type true and Naota can edit every note, including the ones you wrote yourself.\n\nIf it says 'Google refused the sign-in' though the string is right, Google is slowly closing the App Password route. Then use the oauth_token fallback:\n1. Open the 'Open the oauth_token page' button below in a PRIVATE WINDOW, sign in to the right account and press I agree.\n2. In that same tab press F12 > Application > Cookies > accounts.google.com and find the cookie named oauth_token (its value starts with oauth2_4/).\n3. Copy that value into the oauth_token box and press Connect RIGHT AWAY, because the cookie works only once and expires fast. Naota trades it for a master token and does not save the cookie.",
    "fields": {
-    "google_email": {"label": "Google email", "placeholder": "e.g. name@gmail.com"},
-    "app_password": {"label": "16-character App Password (Naota exchanges it for a token and does NOT keep this string)", "placeholder": "e.g. abcd efgh ijkl mnop"},
-    "oauth_token": {"label": "Or paste an oauth_token taken from the browser (fallback when Google refuses the App Password, see the end of the guide)", "placeholder": "e.g. oauth2_4/..."},
-    "master_token": {"label": "Or paste a master token if you already have one (leave empty if you use the App Password above)", "placeholder": "e.g. aas_et/..."},
-    "unsafe_mode": {"label": "Allow editing EVERY note: type true to allow (empty = only notes Naota created)", "placeholder": "Leave empty to stay safe"}
+    "google_email": {"label": "Google account email", "placeholder": "Like name@gmail.com"},
+    "app_password": {"label": "16-character App Password (Naota turns it into a token and does NOT keep this string)", "placeholder": "e.g. abcd efgh ijkl mnop"},
+    "oauth_token": {"label": "Or paste an oauth_token from the browser (for when Google refuses the App Password, see the end of the guide)", "placeholder": "Like oauth2_4/..."},
+    "master_token": {"label": "Or paste a master token you got yourself (leave empty if you use the App Password above)", "placeholder": "Like aas_et/..."},
+    "unsafe_mode": {"label": "Allow editing EVERY note: type true if you want it (empty means only notes Naota made)", "placeholder": "Empty is the safe choice"}
    },
    "steps": [
-    {"text": "WARNING: Keep has no official API, so it needs a FULL ACCESS Google account token (the same as your password). Think it over before connecting."},
-    {"text": "Turn on 2-Step Verification for the Google account (required to create an App Password).", "link_label": "Open Security"},
-    {"text": "Create an App Password and copy the 16-character string (copying the spaces is fine).", "link_label": "Create App Password"},
-    {"text": "Paste the email and App Password below, then press Connect. Naota exchanges it for a token and does NOT keep the App Password."},
-    {"text": "If Google refuses the App Password: open the EmbeddedSetup page in a private window, sign in, press I agree, then take the oauth_token cookie (F12 > Application > Cookies, value starting with oauth2_4/), paste it into the oauth_token box and press Connect RIGHT AWAY; the cookie works only once.", "link_label": "Open EmbeddedSetup"}
+    {"text": "WARNING: Keep has no official API, so it needs a FULL ACCESS Google account token (as strong as your password). Think it through before connecting."},
+    {"text": "Turn on 2-Step Verification for the Google account. You need it to create an App Password.", "link_label": "Open the Security page"},
+    {"text": "Create an App Password and copy the 16-character string (copying the spaces too is fine).", "link_label": "Create App Password"},
+    {"text": "Paste the email and App Password below, then press Connect. Naota turns it into a token and does NOT keep the App Password."},
+    {"text": "If Google refuses the App Password: open the EmbeddedSetup page in a private window, sign in, press I agree, then take the oauth_token cookie (F12 > Application > Cookies, value starting with oauth2_4/). Paste it into the oauth_token box and press Connect RIGHT AWAY, because the cookie works only once.", "link_label": "Open EmbeddedSetup"}
    ],
    "setup": {
     "links": [
-     {"label": "Create App Password"},
-     {"label": "Open the oauth_token page"}
+     {"label": "Create an App Password now"},
+     {"label": "The oauth_token page"}
     ]
    }
   },
   "notebooklm": {
-   "description": "Read and work with notebooks in Google NotebookLM: list notebooks, read sources, ask questions inside a notebook, add sources, save notes, create summaries and audio in Studio. NOTE: NotebookLM has no official API, so it borrows your BROWSER SIGN-IN SESSION (Google cookies), not scoped OAuth like Gmail or Calendar.",
-   "risk": "This connection uses Google SESSION COOKIES, a credential equal to being signed in to your Google account, not scoped OAuth like Gmail or Calendar.\n\nRead-only: list notebooks, read sources, check status. Changes nothing.\n\nDraft: adds creating notebooks, adding sources, saving notes, asking questions in a notebook and creating summaries and audio in Studio; these use up your NotebookLM quota.\n\nFull access: adds DELETING notebooks and sources, and SHARING notebooks with other people. A wrong share can be undone, but people may already have read it, so it sits at the highest level.\n\nnotebooklm-py is an UNOFFICIAL library built on NotebookLM's internal protocol. Google can break this connection any time it changes that protocol.",
-   "guide": "NotebookLM has no official API yet, so Naota has to borrow your browser's SIGN-IN SESSION.\n\nWARNING: what you paste here is a Google session cookie, equal to being signed in to your Google account, NOT scoped OAuth. Only do this on a machine you trust.\n\nOne-time setup, ON A PERSONAL COMPUTER with a browser (it cannot be done on a VPS):\n1. Install uv if you don't have it.\n2. Run: uvx --from \"notebooklm-py[browser]\" notebooklm login\n   A browser opens; sign in to Google and visit notebooklm.google.com once.\n3. Open the file it just created: ~/.notebooklm/profiles/default/storage_state.json (Windows: %USERPROFILE%\\.notebooklm\\profiles\\default\\storage_state.json). Copy ALL of its content.\n4. Paste it into the box above and press Connect.\n\nWhen the Google session expires, run step 2 again and paste the new string. To connect several accounts, add another connection and paste that account's session; each connection keeps its own session.",
+   "description": "Read and work with notebooks in Google NotebookLM: list notebooks, read sources, ask questions inside a notebook, add sources, save notes, make summaries and audio in Studio. NOTE: NotebookLM has no official API yet, so it borrows your BROWSER SIGN-IN SESSION (Google cookies), not scoped OAuth like Gmail or Calendar.",
+   "risk": "This connection uses Google SESSION COOKIES. They are as strong as being signed in to your Google account, not scoped OAuth like Gmail or Calendar.\n\nRead-only: list notebooks, read sources, check status. Changes nothing.\n\nDraft: adds creating notebooks, adding sources, saving notes, asking questions in a notebook and making summaries and audio in Studio. These use up your NotebookLM quota.\n\nFull access: adds DELETING notebooks and sources and SHARING notebooks with other people. A wrong share can be removed, but the other person may have read it already. That is why it sits at the top level.\n\nnotebooklm-py is an UNOFFICIAL library built on NotebookLM's internal protocol. When Google changes that protocol, this connection may break.",
+   "guide": "NotebookLM has no official API yet, so Naota has to borrow the SIGN-IN SESSION in your browser.\n\nWARNING: the string you paste here is a Google session cookie, as strong as being signed in to your Google account, NOT scoped OAuth. Only do this on a machine you trust.\n\nSet up once, ON A PERSONAL COMPUTER with a browser (a VPS cannot do it):\n1. Install uv if the machine does not have it.\n2. Run: uvx --from \"notebooklm-py[browser]\" notebooklm login\n   A browser opens. Sign in to Google, then visit notebooklm.google.com once.\n3. Open the file it just made: ~/.notebooklm/profiles/default/storage_state.json (Windows: %USERPROFILE%\\.notebooklm\\profiles\\default\\storage_state.json). Copy ALL of its content.\n4. Paste it into the box above, then press Connect.\n\nWhen the Google session expires, run step 2 again and paste the new string. To connect more accounts, add another connection and paste that account's session. Each connection keeps its session in its own place.",
    "fields": {
-    "auth_json": {"label": "Sign-in session (paste the whole content of storage_state.json)", "placeholder": "e.g. {\"cookies\":[{\"name\":\"SID\",\"value\":\"...\"}],\"origins\":[]}"}
+    "auth_json": {"label": "Sign-in session (paste everything in storage_state.json)", "placeholder": "e.g. {\"cookies\":[{\"name\":\"SID\",\"value\":\"...\"}],\"origins\":[]}"}
    },
    "steps": [
-    {"text": "WARNING: this is a Google session cookie (equal to being signed in), not scoped OAuth. Think it over before connecting."},
-    {"text": "Install uv on the machine running Naota; Naota uses uvx to run the notebooklm-py MCP server.", "link_label": "Install uv"},
-    {"text": "On a PERSONAL COMPUTER with a browser, run: uvx --from \"notebooklm-py[browser]\" notebooklm login, then sign in to Google and open NotebookLM once.", "link_label": "Open NotebookLM"},
-    {"text": "Open ~/.notebooklm/profiles/default/storage_state.json, copy all of its content into the box below, then press Connect."}
+    {"text": "WARNING: this is a Google session cookie (as strong as being signed in), not scoped OAuth. Think it through before connecting."},
+    {"text": "Install uv on the machine that runs Naota. Naota uses uvx to start the notebooklm-py MCP server.", "link_label": "Set up uv"},
+    {"text": "On a PERSONAL COMPUTER with a browser, run uvx --from \"notebooklm-py[browser]\" notebooklm login, then sign in to Google and open NotebookLM once.", "link_label": "Go to NotebookLM"},
+    {"text": "Open ~/.notebooklm/profiles/default/storage_state.json, copy everything into the box below, then press Connect."}
    ],
    "setup": {
     "links": [
-     {"label": "Open NotebookLM"},
-     {"label": "Install uv"}
+     {"label": "Go to NotebookLM"},
+     {"label": "Set up uv"}
     ]
    }
   },
  "asana": {
-  "description": "Tasks and projects in Asana through the official MCP (V2): find tasks, view projects, progress, assignees and due dates, create and update tasks, add comments. Sign in to Asana from the dashboard; works on a VPS too. Needs a one-time Asana MCP app (~5 minutes).",
-  "risk": "The Asana MCP works with the permissions of the Asana account you sign in with.\n\nRead-only: find and read tasks, projects, assignees, progress and comments. Nothing changes.\n\nDraft: also create tasks, edit tasks (name, due date, assignee, done state) and add comments. Teammates see it at once and may get notified.\n\nFull access: also DELETE tasks or projects and remove people from tasks. Asana moves deletions to the trash, but Naota cannot restore them for you.\n\nIn a busy workspace, start at Read-only and raise it step by step.",
-  "guide": "Asana only lets pre-created apps sign in to MCP V2, so you create your own MCP app once, about 5 minutes:\n1. Open Asana's Developer console (button below), press Create new app and choose the MCP app type.\n2. In the app's OAuth section, add exactly this redirect URL:\nhttp://localhost:7777/connect/oauth/callback\nOn a VPS, also add https://<your-domain>/connect/oauth/callback\nThe address must match character for character, port and trailing / included.\n3. Copy the app's Client ID and Client secret into the two boxes below, then press Connect.\n4. Asana's page opens: pick the workspace and press Allow.\n\nNaota sees and does exactly what your Asana account can, nothing more.\nTo let Naota only look, keep it at Read-only.\n\nIf you get 'redirect_uri does not match', check step 2 again: a missing https, a wrong port or an extra / makes Asana refuse.",
+  "description": "Tasks and projects in Asana through the official MCP (V2): find tasks, view projects, progress, assignees and due dates, create and update tasks, write comments. Sign in to Asana right in the dashboard; works on a VPS too. Needs an Asana MCP app, made once in about 5 minutes.",
+  "risk": "Asana MCP runs with exactly the rights of the Asana account you sign in with.\n\nRead-only: find and read tasks, projects, assignees, progress and comments. Changes nothing.\n\nDraft: adds creating tasks, editing tasks (name, due date, assignee, marking done) and writing comments. Teammates see it right away and may get a notification.\n\nFull access: adds DELETING tasks or projects and removing people from tasks. Asana puts deleted items in the trash, but Naota cannot bring them back for you.\n\nIn a workspace with many people, start at Read-only and raise it bit by bit.",
+  "guide": "Asana only lets apps made in advance sign in to MCP V2. So you make your own MCP app, just once, in about 5 minutes:\n1. Open Asana's Developer console (button below), press Create new app and choose the MCP app type.\n2. In the app's OAuth section, add exactly this redirect URL:\nhttp://localhost:7777/connect/oauth/callback\nOn a VPS, also add https://<your-domain>/connect/oauth/callback\nThe address must be identical down to each character, port number and trailing / included.\n3. Copy the app's Client ID and Client secret into the two boxes below, then press Connect.\n4. Asana's page appears: pick the workspace and press Allow.\n\nWhatever your Asana account can see and do, Naota can see and do, and no more.\nIf you only want Naota to look, keep it at Read-only.\n\nIf you get 'redirect_uri does not match', check step 2 again: a missing https, a wrong port or an extra / makes Asana refuse.",
   "fields": {
    "client_id": {
-    "label": "Client ID (Asana MCP app)",
-    "placeholder": "For example: 1209876543210987"
+    "label": "Client ID (of your Asana MCP app)",
+    "placeholder": "Like 1209876543210987"
    },
    "client_secret": {
     "label": "Client secret",
-    "placeholder": "Paste the MCP app's client secret"
+    "placeholder": "Paste the MCP app's client secret here"
    }
   },
   "steps": [
    {
-    "text": "Open Asana's Developer console, press Create new app and choose the MCP app type.",
-    "link_label": "Open Developer console"
+    "text": "Open Asana's Developer console, press Create new app, then choose the MCP app type.",
+    "link_label": "Go to Developer console"
    },
    {
-    "text": "In the app's OAuth section, add the address below as a Redirect URL. It must match character for character, port and trailing / included."
+    "text": "In the app's OAuth section, add the address below as a Redirect URL. It must be identical down to each character, port number and trailing / included."
    },
    {
     "text": "Copy the app's Client ID and Client secret into the two boxes below, then press Connect."
    },
    {
-    "text": "Asana's page opens: pick the workspace and press Allow. If it says 'redirect_uri does not match', check step 2 again. For more detail, see Asana's MCP guide.",
-    "link_label": "Asana's MCP guide"
+    "text": "Asana's page appears: pick the workspace and press Allow. If it says 'redirect_uri does not match', check step 2 again. For more, read Asana's MCP guide.",
+    "link_label": "Asana's MCP docs"
    }
   ],
   "setup": {
    "links": [
     {
-     "label": "Open Asana's Developer console"
+     "label": "Go to Asana's Developer console"
     },
     {
-     "label": "Asana's MCP guide"
+     "label": "Asana's MCP docs"
     }
    ]
   }

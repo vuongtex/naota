@@ -896,13 +896,13 @@
       "name": "Google Keep",
       "icon": "notebook",
       "group": "google",
-      "group_line": "Ghi chú Keep: tìm, tạo, ghim. Dùng token TOÀN QUYỀN tài khoản - cân nhắc kỹ.",
+      "group_line": "Ghi chú Keep: tìm, tạo, ghim. Cần token TOÀN QUYỀN tài khoản, hãy cân nhắc kỹ.",
       "category": "Văn phòng",
-      "description": "Đọc và sửa ghi chú Google Keep: tìm note, tạo note và danh sách việc, gắn nhãn, ghim, lưu trữ. LƯU Ý: Keep không có API chính chủ nên phải dùng master token có TOÀN QUYỀN tài khoản Google, không phải OAuth giới hạn phạm vi như Gmail hay Lịch. Naota chỉ thao tác được ghi chú, nhưng token thì mở cả tài khoản nếu bị lộ.",
+      "description": "Đọc và sửa ghi chú Google Keep: tìm note, tạo note và danh sách việc, gắn nhãn, ghim, lưu trữ. LƯU Ý: Keep không có API chính thức, nên phải dùng master token có TOÀN QUYỀN tài khoản Google, không phải OAuth giới hạn phạm vi như Gmail hay Lịch. Naota chỉ làm việc với ghi chú, nhưng token mà lộ ra thì mở được cả tài khoản.",
       "status": "beta",
       "transport": "stdio",
       "command": "uvx",
-      "_args_doc": "KHÔNG dùng `uvx keep-mcp`: package keep-mcp khai console script tên `mcp` (server.cli:main), trùng tên với CLI của MCP SDK (mcp.cli:app) vốn là dependency của nó, nên chạy nhầm sang CLI của SDK. Module `server/__main__.py` là đường duy nhất không mơ hồ.",
+      "_args_doc": "ĐỪNG chạy `uvx keep-mcp`: gói keep-mcp khai một console script tên `mcp` (server.cli:main), đúng bằng tên CLI của MCP SDK (mcp.cli:app), mà SDK lại là phụ thuộc của chính gói đó, nên lệnh chạy nhầm sang CLI của SDK. Gọi module `server/__main__.py` là cách duy nhất không bị lẫn.",
       "args": ["--from", "keep-mcp@latest", "python", "-m", "server"],
       "lenh_cu": [
         { "command": "uvx", "args": ["--from", "keep-mcp", "python", "-m", "server"] }
@@ -913,47 +913,47 @@
         "fields": [
           {
             "key": "google_email",
-            "label": "Email Google",
-            "placeholder": "Ví dụ: ten@gmail.com",
+            "label": "Email tài khoản Google",
+            "placeholder": "Dạng ten@gmail.com",
             "env": "GOOGLE_EMAIL"
           },
           {
             "key": "app_password",
-            "label": "App Password 16 ký tự (Naota tự đổi thành token, KHÔNG lưu lại chuỗi này)",
+            "label": "App Password 16 ký tự (Naota tự đổi sang token, KHÔNG giữ lại chuỗi này)",
             "placeholder": "Ví dụ: abcd efgh ijkl mnop",
             "optional": true
           },
           {
             "key": "oauth_token",
-            "label": "Hoặc dán oauth_token lấy từ trình duyệt (đường lui khi Google từ chối App Password - xem cuối hướng dẫn)",
-            "placeholder": "Ví dụ: oauth2_4/...",
+            "label": "Hoặc dán oauth_token lấy trong trình duyệt (dùng khi Google từ chối App Password, xem cuối hướng dẫn)",
+            "placeholder": "Dạng oauth2_4/...",
             "optional": true
           },
           {
             "key": "master_token",
-            "label": "Hoặc dán sẵn master token nếu bạn đã tự lấy (bỏ trống nếu dùng App Password ở trên)",
-            "placeholder": "Ví dụ: aas_et/...",
+            "label": "Hoặc dán master token bạn đã tự lấy (để trống nếu dùng App Password ở trên)",
+            "placeholder": "Dạng aas_et/...",
             "optional": true,
             "env": "GOOGLE_MASTER_TOKEN"
           },
           {
             "key": "unsafe_mode",
-            "label": "Cho sửa MỌI note - gõ true nếu muốn (để trống = chỉ sửa note do Naota tạo)",
-            "placeholder": "Để trống cho an toàn",
+            "label": "Cho sửa MỌI note: gõ true nếu muốn (để trống thì chỉ sửa note do Naota tạo)",
+            "placeholder": "Để trống là an toàn",
             "optional": true,
             "env": "UNSAFE_MODE"
           }
         ],
-        "guide": "Google Keep không có API chính chủ cho gmail thường, nên Naota phải đăng nhập bằng App Password rồi tự đổi thành token.\n\nCẢNH BÁO: token đổi ra có TOÀN QUYỀN tài khoản Google của bạn (Gmail, Drive, Photos...), tương đương mật khẩu.\n\nLàm 1 lần:\n1. Bật xác minh 2 bước cho tài khoản Google.\n2. Bấm nút bên dưới, tạo App Password rồi copy chuỗi 16 ký tự.\n3. Dán email + chuỗi đó vào ô dưới, bấm Kết nối.\n\nNaota đổi lấy token, lưu token, và KHÔNG lưu lại App Password. Copy cả dấu cách cũng được.\n\nNếu Google từ chối (hay gặp khi Naota chạy trên VPS), hãy tự lấy master token ở máy cá nhân rồi dán vào ô Master token.\n\nÔ unsafe_mode để trống thì Naota chỉ sửa được note do chính nó tạo. Gõ true thì Naota sửa được mọi note, kể cả note bạn viết tay.\n\nNếu báo 'Google từ chối đăng nhập' dù chuỗi đúng: Google đang siết dần đường App Password. Đường lui oauth_token:\n1. Bấm nút 'Mở trang lấy oauth_token' bên dưới trong TAB ẨN DANH, đăng nhập đúng tài khoản, bấm Tôi đồng ý.\n2. Ngay tab đó bấm F12 > Application > Cookies > accounts.google.com, tìm cookie tên oauth_token (giá trị bắt đầu oauth2_4/).\n3. Copy giá trị đó dán vào ô oauth_token rồi bấm Kết nối NGAY (cookie dùng một lần, hết hạn nhanh). Naota đổi lấy master token và không lưu cookie.",
+        "guide": "Với tài khoản gmail thường, Google Keep không có API chính thức. Vì vậy Naota đăng nhập bằng App Password rồi tự đổi nó thành token.\n\nCẢNH BÁO: token đổi ra có TOÀN QUYỀN tài khoản Google của bạn (Gmail, Drive, Photos...), mạnh ngang mật khẩu.\n\nCài một lần:\n1. Bật xác minh 2 bước cho tài khoản Google.\n2. Bấm nút bên dưới, tạo App Password rồi chép chuỗi 16 ký tự.\n3. Dán email và chuỗi đó vào ô dưới, rồi bấm Kết nối.\n\nNaota đổi chuỗi đó lấy token, lưu token lại, và KHÔNG giữ App Password. Chép luôn cả dấu cách cũng không sao.\n\nNếu Google từ chối (hay gặp khi Naota chạy trên VPS), hãy tự lấy master token trên máy cá nhân rồi dán vào ô Master token.\n\nĐể trống ô unsafe_mode thì Naota chỉ sửa được note do chính nó tạo. Gõ true thì Naota sửa được mọi note, kể cả note bạn tự viết.\n\nNếu báo 'Google từ chối đăng nhập' dù chuỗi đã đúng: Google đang siết dần đường App Password. Khi đó dùng đường lui oauth_token:\n1. Mở nút 'Mở trang lấy oauth_token' bên dưới trong TAB ẨN DANH, đăng nhập đúng tài khoản, bấm Tôi đồng ý.\n2. Ngay tại tab đó bấm F12 > Application > Cookies > accounts.google.com, tìm cookie tên oauth_token (giá trị bắt đầu bằng oauth2_4/).\n3. Chép giá trị đó vào ô oauth_token rồi bấm Kết nối NGAY, vì cookie chỉ dùng được một lần và mau hết hạn. Naota đổi nó lấy master token và không lưu cookie.",
         "exchange": { "handler": "google_master_token", "inputs": ["google_email", "app_password", "oauth_token"], "output": "master_token", "drop": ["app_password", "oauth_token"] },
-        "setup": { "links": [{ "label": "Tạo App Password", "url": "https://myaccount.google.com/apppasswords" }, { "label": "Mở trang lấy oauth_token", "url": "https://accounts.google.com/EmbeddedSetup" }] },
+        "setup": { "links": [{ "label": "Tạo App Password ngay", "url": "https://myaccount.google.com/apppasswords" }, { "label": "Trang lấy oauth_token", "url": "https://accounts.google.com/EmbeddedSetup" }] },
         "guide_url": "https://github.com/feuerdev/keep-mcp",
         "steps": [
-          { "text": "CẢNH BÁO: Keep không có API chính chủ, phải dùng token TOÀN QUYỀN tài khoản Google (tương đương mật khẩu). Cân nhắc trước khi đấu." },
-          { "text": "Bật xác minh 2 bước cho tài khoản Google (điều kiện để tạo App Password).", "link": "https://myaccount.google.com/security", "link_label": "Mở phần Bảo mật" },
-          { "text": "Tạo App Password, copy chuỗi 16 ký tự (copy cả dấu cách cũng được).", "link": "https://myaccount.google.com/apppasswords", "link_label": "Tạo App Password" },
-          { "text": "Dán Email + App Password vào ô bên dưới rồi bấm Kết nối. Naota tự đổi thành token và KHÔNG lưu lại App Password." },
-          { "text": "Nếu Google từ chối App Password: mở trang EmbeddedSetup trong tab ẩn danh, đăng nhập, bấm Tôi đồng ý, rồi lấy cookie oauth_token (F12 > Application > Cookies, giá trị bắt đầu oauth2_4/) dán vào ô oauth_token và bấm Kết nối NGAY - cookie chỉ dùng một lần.", "link": "https://accounts.google.com/EmbeddedSetup", "link_label": "Mở EmbeddedSetup" }
+          { "text": "CẢNH BÁO: Keep không có API chính thức, nên phải dùng token TOÀN QUYỀN tài khoản Google (mạnh ngang mật khẩu). Hãy cân nhắc trước khi nối." },
+          { "text": "Bật xác minh 2 bước cho tài khoản Google. Có bước này mới tạo được App Password.", "link": "https://myaccount.google.com/security", "link_label": "Mở trang Bảo mật" },
+          { "text": "Tạo App Password, chép chuỗi 16 ký tự (chép luôn cả dấu cách cũng được).", "link": "https://myaccount.google.com/apppasswords", "link_label": "Tạo App Password" },
+          { "text": "Dán Email và App Password vào ô bên dưới rồi bấm Kết nối. Naota tự đổi sang token và KHÔNG giữ App Password." },
+          { "text": "Nếu Google từ chối App Password: mở trang EmbeddedSetup trong tab ẩn danh, đăng nhập, bấm Tôi đồng ý, rồi lấy cookie oauth_token (F12 > Application > Cookies, giá trị bắt đầu bằng oauth2_4/). Dán vào ô oauth_token và bấm Kết nối NGAY, vì cookie chỉ dùng được một lần.", "link": "https://accounts.google.com/EmbeddedSetup", "link_label": "Mở EmbeddedSetup" }
         ]
       },
       "validate": {
@@ -969,19 +969,19 @@
                    "add_note_collaborator", "remove_note_collaborator"]
       },
       "default_perm": "readonly",
-      "risk": "Kết nối này dùng Google MASTER TOKEN, loại token có TOÀN QUYỀN tài khoản Google (Gmail, Drive, Photos), không phải OAuth giới hạn phạm vi như Gmail hay Lịch.\n\nMức Ghi nháp cho Naota tạo và sửa note, ghim, lưu trữ, gắn nhãn thật trong Keep.\n\nMức Toàn quyền thêm quyền VỨT, XOÁ note và CHIA SẺ note cho người khác.\n\nNếu đã gõ true vào ô UNSAFE_MODE thì Naota đụng được cả note bạn viết tay, không riêng note nó tạo."
+      "risk": "Kết nối này dùng Google MASTER TOKEN. Token này có TOÀN QUYỀN với tài khoản Google (Gmail, Drive, Photos), không phải OAuth giới hạn phạm vi như Gmail hay Lịch.\n\nMức Ghi nháp cho Naota tạo và sửa note, ghim, lưu trữ, gắn nhãn thật trong Keep.\n\nMức Toàn quyền thêm quyền BỎ VÀO THÙNG RÁC, XOÁ note và CHIA SẺ note cho người khác.\n\nNếu bạn đã gõ true vào ô UNSAFE_MODE, Naota sửa được cả note bạn tự viết, không chỉ note do nó tạo."
     },
     {
       "id": "notebooklm",
       "name": "Google NotebookLM",
       "icon": "notebook",
-      "_group_doc": "CỐ Ý không nằm trong nhóm \"google\": nhóm đó là các connector đi chung MỘT key OAuth client (Naota dựng sẵn màn đăng nhập Google, chọn phạm vi từng dịch vụ). NotebookLM không có OAuth - nó mượn cookie phiên trình duyệt, cách đăng nhập khác hẳn và rủi ro khác hẳn. Xếp chung là hứa một trải nghiệm một-cửa mà nó không làm được.",
+      "_group_doc": "CỐ Ý để ngoài nhóm \"google\". Nhóm đó gồm các connector dùng chung MỘT key OAuth client: Naota dựng sẵn màn đăng nhập Google và chọn phạm vi cho từng dịch vụ. NotebookLM không có OAuth, nó mượn cookie phiên của trình duyệt, nên cách đăng nhập và rủi ro đều khác hẳn. Xếp chung là hứa một kiểu cài một chỗ mà nó không làm được.",
       "category": "Văn phòng",
-      "description": "Đọc và thao tác notebook trên Google NotebookLM: liệt kê notebook, đọc nguồn, hỏi đáp ngay trong notebook, thêm nguồn, lưu ghi chú, tạo tóm tắt/audio ở Studio. LƯU Ý: NotebookLM chưa có API chính chủ nên phải mượn PHIÊN ĐĂNG NHẬP trình duyệt (cookie Google), không phải OAuth giới hạn phạm vi như Gmail hay Lịch.",
+      "description": "Đọc và làm việc với notebook trên Google NotebookLM: xem danh sách notebook, đọc nguồn, hỏi đáp ngay trong notebook, thêm nguồn, lưu ghi chú, tạo tóm tắt và audio ở Studio. LƯU Ý: NotebookLM chưa có API chính thức, nên phải mượn PHIÊN ĐĂNG NHẬP của trình duyệt (cookie Google), không phải OAuth giới hạn phạm vi như Gmail hay Lịch.",
       "status": "beta",
       "transport": "stdio",
       "command": "uvx",
-      "_args_doc": "Tên package (notebooklm-py) KHÁC tên lệnh (notebooklm-mcp) nên bắt buộc `--from`, và phải kèm extra [mcp] vì fastmcp không nằm trong dependency lõi - thiếu nó thì lệnh chạy được nhưng chết ngay ở import. Đúng loại bẫy đã ghi ở connector google-keep. Server MCP là của CHÍNH thư viện (console script notebooklm-mcp, transport stdio), Naota không viết wrapper.",
+      "_args_doc": "Tên gói (notebooklm-py) khác tên lệnh (notebooklm-mcp), nên bắt buộc có `--from`. Phải kèm extra [mcp] vì fastmcp không thuộc phụ thuộc lõi: thiếu nó thì lệnh vẫn khởi động nhưng chết ngay lúc import. Đây là cùng loại bẫy đã ghi ở connector google-keep. Server MCP do CHÍNH thư viện cung cấp (console script notebooklm-mcp, transport stdio), Naota không viết lớp bọc nào.",
       "args": ["--from", "notebooklm-py[mcp]@latest", "notebooklm-mcp"],
       "lenh_cu": [
         { "command": "uvx", "args": ["--from", "notebooklm-py[mcp]", "notebooklm-mcp"] }
@@ -990,27 +990,27 @@
       "isolate_home": true,
       "auth": {
         "type": "apikey",
-        "_fields_doc": "KHÔNG có ô hồ sơ (NOTEBOOKLM_PROFILE) và ĐỪNG thêm lại: thư viện hễ thấy biến đó là BỎ QUA NOTEBOOKLM_AUTH_JSON, đi tìm file storage_state.json của hồ sơ trong HOME cô lập (trống trơn vì isolate_home) rồi chết FileNotFoundError, user chỉ thấy 'process đóng stdout'. Tái hiện cả hai chiều 14/08/2026. Đa tài khoản đã phân biệt sẵn bằng isolate_home: mỗi kết nối một HOME riêng theo slug.",
+        "_fields_doc": "KHÔNG có ô hồ sơ (NOTEBOOKLM_PROFILE), và ĐỪNG thêm lại. Hễ thấy biến đó, thư viện BỎ QUA NOTEBOOKLM_AUTH_JSON và đi tìm file storage_state.json của hồ sơ trong HOME cô lập (trống vì isolate_home), rồi chết với FileNotFoundError. Người dùng chỉ thấy 'process đóng stdout'. Đã tái hiện cả hai chiều ngày 14/08/2026. Nhiều tài khoản đã được tách sẵn nhờ isolate_home: mỗi kết nối một HOME riêng theo slug.",
         "fields": [
-          { "key": "auth_json", "label": "Phiên đăng nhập (dán toàn bộ nội dung storage_state.json)",
+          { "key": "auth_json", "label": "Phiên đăng nhập (dán hết nội dung file storage_state.json)",
             "placeholder": "Ví dụ: {\"cookies\":[{\"name\":\"SID\",\"value\":\"...\"}],\"origins\":[]}",
             "env": "NOTEBOOKLM_AUTH_JSON" }
         ],
-        "guide": "NotebookLM chưa có API chính thức, nên Naota phải mượn PHIÊN ĐĂNG NHẬP trình duyệt của bạn.\n\nCẢNH BÁO: chuỗi dán vào đây là cookie phiên Google, tương đương đang đăng nhập tài khoản Google, KHÔNG phải OAuth giới hạn phạm vi. Chỉ làm trên máy bạn tin tưởng.\n\nLàm 1 lần, TRÊN MÁY CÁ NHÂN có trình duyệt (không làm được trên VPS):\n1. Cài uv nếu chưa có.\n2. Chạy: uvx --from \"notebooklm-py[browser]\" notebooklm login\n   Trình duyệt mở ra, đăng nhập Google rồi vào notebooklm.google.com một lần.\n3. Mở file vừa sinh ra: ~/.notebooklm/profiles/default/storage_state.json (Windows: %USERPROFILE%\\.notebooklm\\profiles\\default\\storage_state.json). Copy TOÀN BỘ nội dung.\n4. Dán vào ô trên rồi bấm Kết nối.\n\nPhiên Google hết hạn thì chạy lại bước 2 và dán chuỗi mới. Muốn đấu nhiều tài khoản thì thêm kết nối nữa rồi dán phiên của tài khoản đó - mỗi kết nối tự có chỗ chứa phiên riêng.",
+        "guide": "NotebookLM chưa có API chính thức, nên Naota phải mượn PHIÊN ĐĂNG NHẬP trong trình duyệt của bạn.\n\nCẢNH BÁO: chuỗi bạn dán vào đây là cookie phiên Google, mạnh ngang việc đang đăng nhập tài khoản Google, KHÔNG phải OAuth giới hạn phạm vi. Chỉ làm trên máy bạn tin.\n\nCài một lần, TRÊN MÁY CÁ NHÂN có trình duyệt (VPS không làm được):\n1. Cài uv nếu máy chưa có.\n2. Chạy: uvx --from \"notebooklm-py[browser]\" notebooklm login\n   Trình duyệt sẽ mở ra. Đăng nhập Google rồi vào notebooklm.google.com một lần.\n3. Mở file vừa được tạo: ~/.notebooklm/profiles/default/storage_state.json (Windows: %USERPROFILE%\\.notebooklm\\profiles\\default\\storage_state.json). Chép TOÀN BỘ nội dung.\n4. Dán vào ô phía trên rồi bấm Kết nối.\n\nKhi phiên Google hết hạn, chạy lại bước 2 rồi dán chuỗi mới. Muốn nối nhiều tài khoản thì thêm một kết nối nữa và dán phiên của tài khoản đó. Mỗi kết nối có chỗ cất phiên riêng.",
         "guide_url": "https://github.com/teng-lin/notebooklm-py#readme",
         "setup": {
           "links": [
-            { "label": "Mở NotebookLM", "url": "https://notebooklm.google.com/" },
-            { "label": "Cài uv", "url": "https://docs.astral.sh/uv/getting-started/installation/" }
+            { "label": "Vào NotebookLM", "url": "https://notebooklm.google.com/" },
+            { "label": "Cài đặt uv", "url": "https://docs.astral.sh/uv/getting-started/installation/" }
           ]
         },
         "steps": [
-          { "text": "CẢNH BÁO: đây là cookie phiên Google (tương đương đang đăng nhập), không phải OAuth giới hạn phạm vi. Cân nhắc trước khi đấu." },
-          { "text": "Cài uv trên máy chạy Naota - Naota dùng uvx để chạy server MCP của notebooklm-py.",
-            "link": "https://docs.astral.sh/uv/getting-started/installation/", "link_label": "Cài uv" },
-          { "text": "Trên MÁY CÁ NHÂN có trình duyệt, chạy: uvx --from \"notebooklm-py[browser]\" notebooklm login rồi đăng nhập Google và mở NotebookLM một lần.",
-            "link": "https://notebooklm.google.com/", "link_label": "Mở NotebookLM" },
-          { "text": "Mở ~/.notebooklm/profiles/default/storage_state.json, copy toàn bộ nội dung dán vào ô bên dưới rồi bấm Kết nối." }
+          { "text": "CẢNH BÁO: đây là cookie phiên Google (mạnh ngang việc đang đăng nhập), không phải OAuth giới hạn phạm vi. Hãy cân nhắc trước khi nối." },
+          { "text": "Cài uv trên máy đang chạy Naota. Naota dùng uvx để chạy server MCP của notebooklm-py.",
+            "link": "https://docs.astral.sh/uv/getting-started/installation/", "link_label": "Cài đặt uv" },
+          { "text": "Trên MÁY CÁ NHÂN có trình duyệt, chạy lệnh uvx --from \"notebooklm-py[browser]\" notebooklm login, rồi đăng nhập Google và mở NotebookLM một lần.",
+            "link": "https://notebooklm.google.com/", "link_label": "Vào NotebookLM" },
+          { "text": "Mở file ~/.notebooklm/profiles/default/storage_state.json, chép hết nội dung vào ô bên dưới rồi bấm Kết nối." }
         ]
       },
       "validate": { "tool": "notebook_list", "args": {} },
@@ -1026,8 +1026,8 @@
                    "share_set_access", "share_set_user", "share_remove_user"]
       },
       "default_perm": "readonly",
-      "purge_warning": "Xoá kết nối này là mất phiên Google đã dán. Muốn dùng lại phải lấy lại cookie từ trình duyệt một lần nữa.",
-      "risk": "Kết nối này dùng COOKIE PHIÊN Google, credential tương đương đang đăng nhập tài khoản Google của bạn, không phải OAuth giới hạn phạm vi như Gmail hay Lịch.\n\nMức Chỉ đọc: liệt kê notebook, đọc nguồn, xem trạng thái. Không đụng gì.\n\nMức Ghi nháp: thêm quyền tạo notebook, thêm nguồn, lưu ghi chú, hỏi đáp trong notebook và tạo tóm tắt/audio ở Studio - những thứ này tiêu quota NotebookLM của bạn.\n\nMức Toàn quyền: thêm quyền XOÁ notebook, xoá nguồn, và CHIA SẺ notebook cho người khác. Chia sẻ nhầm thì gỡ lại được nhưng người ta đã đọc rồi, nên nó nằm ở mức cao nhất.\n\nnotebooklm-py là thư viện KHÔNG chính thức, chạy trên giao thức nội bộ của NotebookLM. Google đổi giao thức lúc nào cũng có thể làm kết nối này gãy.",
+      "purge_warning": "Xoá kết nối này là mất luôn phiên Google đã dán. Muốn dùng lại thì phải lấy lại cookie trong trình duyệt thêm một lần.",
+      "risk": "Kết nối này dùng COOKIE PHIÊN Google. Thứ này mạnh ngang việc đang đăng nhập tài khoản Google của bạn, không phải OAuth giới hạn phạm vi như Gmail hay Lịch.\n\nMức Chỉ đọc: xem danh sách notebook, đọc nguồn, xem trạng thái. Không thay đổi gì.\n\nMức Ghi nháp: thêm quyền tạo notebook, thêm nguồn, lưu ghi chú, hỏi đáp trong notebook và tạo tóm tắt, audio ở Studio. Các việc này tốn hạn mức NotebookLM của bạn.\n\nMức Toàn quyền: thêm quyền XOÁ notebook, xoá nguồn và CHIA SẺ notebook cho người khác. Lỡ chia sẻ nhầm thì gỡ được, nhưng người kia có thể đã đọc rồi. Vì vậy việc này nằm ở mức cao nhất.\n\nnotebooklm-py là thư viện KHÔNG chính thức, dựa trên giao thức nội bộ của NotebookLM. Google đổi giao thức lúc nào thì kết nối này có thể hỏng lúc đó.",
       "rate_limit": { "calls_per_min": 20 }
     },
     {
@@ -1035,7 +1035,7 @@
       "name": "Asana",
       "icon": "/static/logos/asana.svg",
       "category": "Văn phòng",
-      "description": "Việc và dự án trong Asana qua MCP chính chủ (V2): tìm việc, xem dự án, tiến độ, người phụ trách, hạn chót, tạo và cập nhật việc, bình luận. Đăng nhập Asana trong dashboard, chạy được cả trên VPS. Cần tạo một MCP app trong Asana 1 lần (~5 phút).",
+      "description": "Việc và dự án trong Asana qua MCP chính thức (V2): tìm việc, xem dự án, tiến độ, người phụ trách, hạn chót, tạo và cập nhật việc, viết bình luận. Đăng nhập Asana ngay trong dashboard, chạy được cả trên VPS. Cần tạo một MCP app trong Asana một lần, mất chừng 5 phút.",
       "status": "beta",
       "transport": "http",
       "url": "https://mcp.asana.com/v2/mcp",
@@ -1043,55 +1043,55 @@
         "type": "oauth",
         "authorize_url": "https://app.asana.com/-/oauth_authorize",
         "token_url": "https://app.asana.com/-/oauth_token",
-        "_resource_doc": "Asana V2 (developers.asana.com, Connecting MCP clients to Asana's V2 server): server MCP nằm ở /v2/mcp nhưng token gắn với resource https://mcp.asana.com/v2 (KHÔNG có /mcp). Asana không cho tự đăng ký app (DCR), nên phải đi nhánh EXPLICIT với Client ID/Secret của MCP app người dùng tự tạo, và nhánh đó không tự dò được resource: khai cứng ở đây. Asana khuyên KHÔNG gửi scope (quyền đi theo quyền của người đăng nhập), nên không khai scopes. Bản V1 (https://mcp.asana.com/sse) đã tắt, đừng dùng.",
+        "_resource_doc": "Asana V2 (developers.asana.com, Connecting MCP clients to Asana's V2 server): server MCP ở /v2/mcp, nhưng token gắn với resource https://mcp.asana.com/v2 (KHÔNG có /mcp). Asana không cho app tự đăng ký (DCR), nên phải đi đường EXPLICIT bằng Client ID/Secret của MCP app do người dùng tự tạo. Đường này không tự dò ra resource, nên khai cứng ở đây. Asana khuyên KHÔNG gửi scope (quyền đi theo người đăng nhập), nên không khai scopes. Bản V1 (https://mcp.asana.com/sse) đã tắt, đừng dùng.",
         "resource": "https://mcp.asana.com/v2",
         "fields": [
           {
             "key": "client_id",
-            "label": "Client ID (MCP app của Asana)",
-            "placeholder": "Ví dụ: 1209876543210987"
+            "label": "Client ID (của MCP app trong Asana)",
+            "placeholder": "Dạng 1209876543210987"
           },
           {
             "key": "client_secret",
             "label": "Client secret",
-            "placeholder": "Dán client secret của MCP app"
+            "placeholder": "Dán client secret của MCP app vào đây"
           }
         ],
-        "guide": "Asana chỉ cho các app được tạo sẵn đăng nhập vào MCP V2, nên bạn tạo một MCP app của riêng mình 1 lần, khoảng 5 phút:\n1. Mở trang Developer console của Asana (nút bên dưới), bấm Create new app, chọn loại MCP app.\n2. Vào mục OAuth của app, thêm đúng địa chỉ chuyển hướng (redirect URL) này:\nhttp://localhost:7777/connect/oauth/callback\nNếu chạy trên VPS thì thêm cả https://<tên-miền>/connect/oauth/callback\nĐịa chỉ phải khớp từng ký tự, kể cả cổng và dấu / cuối.\n3. Copy Client ID và Client secret của app, dán vào hai ô bên dưới rồi bấm Kết nối.\n4. Trang Asana mở ra, chọn workspace rồi bấm Allow.\n\nNaota thấy và làm được đúng những gì tài khoản Asana của bạn thấy và làm được, không hơn.\nMuốn Naota chỉ xem thì giữ mức Chỉ đọc.\n\nBáo lỗi 'redirect_uri does not match' thì soát lại bước 2: thiếu https, sai cổng hoặc thừa dấu / là Asana từ chối.",
+        "guide": "Asana chỉ cho app đã tạo sẵn đăng nhập vào MCP V2. Vì vậy bạn tạo một MCP app của riêng mình, chỉ một lần, mất chừng 5 phút:\n1. Mở Developer console của Asana (nút bên dưới), bấm Create new app, chọn loại MCP app.\n2. Vào mục OAuth của app, thêm đúng địa chỉ chuyển hướng (redirect URL) này:\nhttp://localhost:7777/connect/oauth/callback\nChạy trên VPS thì thêm cả https://<tên-miền>/connect/oauth/callback\nĐịa chỉ phải giống từng ký tự, kể cả số cổng và dấu / ở cuối.\n3. Chép Client ID và Client secret của app, dán vào hai ô bên dưới, rồi bấm Kết nối.\n4. Trang Asana hiện ra: chọn workspace rồi bấm Allow.\n\nTài khoản Asana của bạn thấy và làm được gì thì Naota thấy và làm được đúng chừng đó, không hơn.\nNếu chỉ muốn Naota xem, cứ để mức Chỉ đọc.\n\nNếu báo lỗi 'redirect_uri does not match', soát lại bước 2: thiếu https, sai cổng hay dư dấu / là Asana từ chối.",
         "guide_url": "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
         "steps": [
           {
-            "text": "Mở Developer console của Asana, bấm Create new app và chọn loại MCP app.",
+            "text": "Mở Developer console của Asana, bấm Create new app rồi chọn loại MCP app.",
             "link": "https://app.asana.com/0/my-apps",
-            "link_label": "Mở Developer console"
+            "link_label": "Vào Developer console"
           },
           {
-            "text": "Vào mục OAuth của app, thêm địa chỉ dưới đây vào ô Redirect URL. Phải khớp từng ký tự, kể cả cổng và dấu / cuối.",
+            "text": "Vào mục OAuth của app, thêm địa chỉ dưới đây vào ô Redirect URL. Địa chỉ phải giống từng ký tự, kể cả số cổng và dấu / ở cuối.",
             "copy": "redirect"
           },
           {
-            "text": "Copy Client ID và Client secret của app, dán vào hai ô bên dưới rồi bấm Kết nối."
+            "text": "Chép Client ID và Client secret của app, dán vào hai ô bên dưới rồi bấm Kết nối."
           },
           {
-            "text": "Trang Asana mở ra, chọn workspace rồi bấm Allow. Báo lỗi 'redirect_uri does not match' thì soát lại bước 2. Cần thêm chi tiết thì xem hướng dẫn MCP của Asana.",
+            "text": "Trang Asana hiện ra: chọn workspace rồi bấm Allow. Nếu báo 'redirect_uri does not match', soát lại bước 2. Muốn biết thêm thì đọc hướng dẫn MCP của Asana.",
             "link": "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
-            "link_label": "Hướng dẫn MCP của Asana"
+            "link_label": "Tài liệu MCP của Asana"
           }
         ],
         "setup": {
           "links": [
             {
-              "label": "Mở Developer console của Asana",
+              "label": "Vào Developer console của Asana",
               "url": "https://app.asana.com/0/my-apps"
             },
             {
-              "label": "Hướng dẫn MCP của Asana",
+              "label": "Tài liệu MCP của Asana",
               "url": "https://developers.asana.com/docs/integrating-with-asanas-mcp-server"
             }
           ]
         }
       },
-      "_tool_meta_doc": "Phân loại theo tiền tố động từ thay vì danh sách tên cứng: bộ tool của Asana V2 còn đổi, glob giữ đúng hàng rào cho tool mới. Xoá nằm ở nhóm nguy hiểm vì không hoàn tác được từ chat.",
+      "_tool_meta_doc": "Xếp nhóm theo tiền tố động từ, không theo danh sách tên cố định: bộ tool Asana V2 còn thay đổi, còn glob vẫn giữ đúng hàng rào cho tool mới thêm. Lệnh xoá nằm nhóm nguy hiểm vì từ chat không hoàn tác được.",
       "tool_meta": {
         "read": [
           "get_*",
@@ -1112,7 +1112,7 @@
         ]
       },
       "default_perm": "readonly",
-      "risk": "Asana MCP làm việc bằng chính quyền của tài khoản Asana bạn đăng nhập.\n\nMức Chỉ đọc: tìm và đọc việc, dự án, người phụ trách, tiến độ, bình luận. Không đổi gì.\n\nMức Ghi nháp: thêm quyền tạo việc, sửa việc (tên, hạn, người phụ trách, trạng thái xong), thêm bình luận. Đồng đội thấy ngay và có thể nhận thông báo.\n\nMức Toàn quyền: thêm quyền XOÁ việc, dự án hoặc gỡ người khỏi việc. Xoá trong Asana vào thùng rác, nhưng Naota không khôi phục giúp được.\n\nWorkspace đông người thì nên bắt đầu ở Chỉ đọc rồi nâng dần."
+      "risk": "Asana MCP chạy bằng đúng quyền của tài khoản Asana mà bạn đăng nhập.\n\nMức Chỉ đọc: tìm và đọc việc, dự án, người phụ trách, tiến độ, bình luận. Không thay đổi gì.\n\nMức Ghi nháp: thêm quyền tạo việc, sửa việc (tên, hạn, người phụ trách, đánh dấu xong) và viết bình luận. Đồng đội thấy ngay và có thể nhận thông báo.\n\nMức Toàn quyền: thêm quyền XOÁ việc, xoá dự án hoặc gỡ người khỏi việc. Asana đưa mục đã xoá vào thùng rác, nhưng Naota không lấy lại giúp bạn được.\n\nWorkspace có nhiều người thì nên bắt đầu ở mức Chỉ đọc, rồi nâng dần."
     }
   ]
 }
