@@ -10,7 +10,6 @@ is `naota_body`, the body region of one skill.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from types import MappingProxyType
 
 NO_ANSWER_KEY = """\
@@ -37,16 +36,6 @@ Choosing KEEP_BASE is a proper outcome, not a failure. A change the evidence doe
 makes things worse: it spends context and gains nothing."""
 
 
-@dataclass(frozen=True)
-class _SurfaceText:
-    """Prompt pieces that depend on the surface being edited."""
-
-    surface_md: str
-    inv: str
-    dom: str
-    tts_surface: str
-
-
 _NAOTA_BODY_SURFACE = (
     '# WHAT YOU MAY CHANGE\n\n'
     'Only the skill body region you were given. Keep the frontmatter, routing, owner meanings,'
@@ -54,13 +43,12 @@ _NAOTA_BODY_SURFACE = (
     ' no commands, file access, system/guardrail/plugin edits, memory, jobs or activation.'
 )
 
-# Read-only, so no caller can register a broader surface at run time.
-_SURFACE_TEXTS = MappingProxyType(
-    {'naota_body': _SurfaceText(surface_md=_NAOTA_BODY_SURFACE, inv='', dom='', tts_surface='')}
-)
+# Surface name -> the closing section that says what may be edited. Read-only, so no caller
+# can register a broader surface at run time.
+_SURFACE_TEXTS = MappingProxyType({'naota_body': _NAOTA_BODY_SURFACE})
 
 
-def _surface_text(surface) -> _SurfaceText:
+def _surface_text(surface) -> str:
     name = surface if isinstance(surface, str) else surface.name
     found = _SURFACE_TEXTS.get(name)
     if found is None:
@@ -121,7 +109,7 @@ def compose_round(bp, surface, *, t: int, k: int) -> str:
     a `name`. Round t >= k composes the final harness; round 1 notes that only base rollouts
     and this round's candidates exist yet.
     """
-    surface_text = _surface_text(surface)
+    closing = _surface_text(surface)
     work = bp.work.strip()
     lens = bp.domain_guidance.strip()
     sections = (
@@ -132,6 +120,6 @@ def compose_round(bp, surface, *, t: int, k: int) -> str:
         _task_section(t, t >= k),
         NO_ANSWER_KEY,
         EVIDENCE_IS_DATA,
-        surface_text.surface_md,
+        closing,
     )
     return _squeeze('\n\n'.join(sections))
