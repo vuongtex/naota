@@ -37,7 +37,9 @@ function Undo-TaskManagerOff {
 
 $Steps = @{
   install = {
-    $vbs = "$PSScriptRoot\start-naota.vbs"
+    # Join-Path chu khong ghep "$PSScriptRoot\...": cai o goc o dia thi thu muc da co "\" o cuoi,
+    # ghep tay ra "\\" va lenh khong con trung tung ky tu voi lenh dashboard ghi.
+    $vbs = Join-Path $PSScriptRoot "start-naota.vbs"
     if (-not (Test-Path $vbs)) { Write-Host "Khong thay start-naota.vbs ben canh file nay. Dat naota-autostart.ps1 o thu muc goc cua Naota."; exit 1 }
     # Dashboard so tung ky tu voi chuoi nay; lech la no bao "duong dan cu".
     $cmd = "wscript.exe //nologo `"$vbs`" /open"
