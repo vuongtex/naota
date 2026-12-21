@@ -17,6 +17,10 @@ thuế lên lượt chat nào cả.
   có bản cập nhật. Trước khi merge, kiểm tra số này lớn hơn phiên bản hiện tại trên
   `origin/main`; sau khi merge, xác nhận luồng build/phát hành bản cập nhật thành công.
   Không coi việc merge code là đã phát hành xong nếu bản mới chưa được xuất bản.
+- **Máy khách chỉ lên bản mới khi chính khách bấm Cập nhật** (anh Vương chốt 21/12/2026). Không
+  thêm đường nào đẩy mã mới tới máy khách mà khách không bấm: không bật tự cập nhật mặc định,
+  không ghi đè ảnh Docker hay tag số bản đã phát hành. Luồng `docker-publish.yml` bỏ qua build
+  khi tag số bản đã có trên GHCR, nên merge không tăng `VERSION` không tới tay khách.
 
 ## Đặt xí chỗ số phiên bản TRƯỚC khi code
 
