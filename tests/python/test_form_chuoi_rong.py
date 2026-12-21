@@ -117,11 +117,12 @@ EMPTY_FIELD_ROUTES = [
 
 
 def form_declaration(route, field):
-    """The `Form(...)` text declaring `field` in the handler right under @app.post(route), or None."""
+    """The `Form(...)` text declaring `field` in the handler right under @app.post(route) or
+    @router.post(route) (a route moved out of main.py), or None."""
     handler = re.search(
-        r'@(?:app|router)\.post\("'
+        r'@(?:app|router)\.post\(["\']'
         + re.escape(route)
-        + r'"\)\s*\n(?:async )?def [^(]+\((.*?)\)\s*(?:->[^:]+)?:',
+        + r'["\']\)\s*\n(?:async )?def [^(]+\((.*?)\)\s*(?:->[^:]+)?:',
         MAIN_SOURCE,
         re.S,
     )
@@ -138,7 +139,7 @@ for route, field in EMPTY_FIELD_ROUTES:
         continue
     check(
         f"{route}: field '{field}' is Form(\"\") so an empty value stays '' (it is {declared})",
-        declared == 'Form("")',
+        declared in ('Form("")', "Form('')"),
     )
 
 if failed_checks:
