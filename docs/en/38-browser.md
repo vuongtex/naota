@@ -2,103 +2,103 @@
 
 *[Tiếng Việt](../38-trinh-duyet.md) · **English***
 
-The **Browser** page (Capabilities group in the sidebar) runs a real Chromium on the machine where Naota is installed and shows it inside the dashboard. You type addresses, click, type and open several tabs as in any browser, from a computer or a phone.
+The **Browser** page, in the Capabilities group of the sidebar, runs a real Chromium on the machine where Naota is installed and shows it inside the dashboard. You can enter addresses, click, type and keep several tabs open, just like a normal browser, from a computer or from a phone.
 
-The main job of this page is **signing in to an account and saving the session for Naota to use**. When Naota runs on a VPS you sign in from that very machine, so the site sees the same IP that Naota will use later and asks for verification less often. No Cookie-Editor extension, no exporting cookies by hand.
+What the page is really for is **signing in to an account and keeping that session for Naota**. If Naota lives on a VPS, you sign in from the VPS itself. The site therefore sees the same IP that Naota will use afterwards and asks for verification less often. You do not need the Cookie-Editor extension or any manual cookie export.
 
-## The picture is a stream, not a Chrome tab on your device
+## You are watching a stream, not a tab on your device
 
-The browser runs on the Naota machine. The dashboard only receives a continuous stream of screenshots (a page that does not move sends almost none) and sends your actions back: clicks, scrolling, keys. So:
+The browser runs on the Naota machine. Your dashboard only receives a steady stream of screenshots (a page that is not changing sends almost nothing) and sends back what you do: clicks, scrolling, key presses. That means:
 
-- The picture is a little softer than the real page and small text can blur. The page is for signing in and basic use, not for watching video or long reading.
-- Pages load from the IP of the machine that runs Naota, not yours.
-- The passwords you type travel over your dashboard connection to that machine. Open the dashboard over HTTPS when Naota is on a VPS.
+- The picture is slightly less sharp than the real page, and small text may look fuzzy. Use the page for signing in and simple tasks, not for video or long reading.
+- Pages are loaded from the IP of the Naota machine, not from yours.
+- Passwords you type travel over your dashboard connection to that machine. When Naota runs on a VPS, open the dashboard over HTTPS.
 
-## Toolbar
+## The toolbar
 
-- **Back, Forward, Reload** as in Chrome.
-- **Address bar:** a site name (`shopee.vn`) opens the site, anything else searches Google. Only `http` and `https` addresses open: `file://`, `javascript:` and `chrome://` are refused.
-- **Save sign-in chip:** stores the session of the page you are on in the Cookies page. When the vault already has a sign-in for the site, the chip shows its name.
+- **Back, Forward, Reload** behave as they do in Chrome.
+- **Address bar:** a site name (`shopee.vn`) opens that site; anything else becomes a Google search. Only `http` and `https` addresses are allowed. `file://`, `javascript:` and `chrome://` are refused.
+- **Save sign-in chip:** saves the session of the current page to the Cookies page. If the vault already holds a sign-in for that site, the chip shows its name.
 - **Download button:** opens the Downloads panel.
-- **Three dots:** switch the page layout between Computer and Phone, copy the selected text, open the Cookies page, see the RAM in use, and Turn off the browser.
-- **Tab strip** under the toolbar, at most 6 tabs. A page that opens a new window (a `target=_blank` link, a "Sign in with Google" button) gets a new tab.
+- **Three dots:** switch the page layout between Computer and Phone, copy selected text, go to the Cookies page, see how much RAM is used, and Turn off the browser.
+- **Tab row** under the toolbar, 6 tabs at most. When a page opens a new window (a `target=_blank` link, a "Sign in with Google" button), it gets a tab of its own.
 
-The page has no page header like the other pages: the rail already says Browser, so that height goes to the web page.
+Unlike other pages, this one has no page header. The rail already says Browser, so that space is given to the web page.
 
-**Start page.** A blank tab (right after the browser starts, or after New tab) shows a large address box in the middle; type and press the arrow or the Go key on a phone keyboard. On a computer the box takes the keyboard at once; on a phone the keyboard comes up when you tap the box, or right after New tab. When an address is refused, the start page comes back with what you typed. Each tab keeps its own text, so a new tab always starts with an empty box. A blank window a web page opens itself (a receipt, a print preview) gets no start page over it, since the page may have written into it.
+**Start page.** An empty tab (just after the browser starts, or after New tab) shows a big address box in the middle. Type, then press the arrow, or Go on a phone keyboard. On a computer the box is ready for typing straight away. On a phone the keyboard appears when you tap the box, or right after New tab. If an address is refused, the start page comes back with your text still in it. Every tab remembers its own text, so a new tab always begins with an empty box. When a web page opens a blank window by itself (a receipt, a print preview), no start page is laid over it, since the page may have put content there.
 
-Page dialogs (alerts, confirmations, text prompts, "leave this page?") show as a Naota popup with the same text and buttons.
+Dialogs from a page (alerts, confirmations, text prompts, "leave this page?") appear as a Naota popup with the same wording and buttons.
 
-## Sign in, then save to Cookies
+## Signing in and saving to Cookies
 
-1. Open the Browser page, type the address of the site, and sign in as you would in Chrome, OTP codes and captchas included.
-2. Press the **Save sign-in** chip. The popup names the site. When the vault already has a sign-in for it, you choose **Update** that sign-in or **Save as a new sign-in**. Update replaces only the cookies of the sites you chose; the sign-in keeps its other sites.
-3. If the sign-in spans several domains (you sign in at `accounts.abc.com` and land on `abc.vn`), open **Other sites to save too** and add the other domain.
-4. Press **Save**. The sign-in goes to the Cookies page, encrypted like every other one. From then on Naota reads pages with it (tool `naota_login`) and can watch pages that need it.
+1. On the Browser page, type the site's address and sign in as you would in Chrome, including OTP codes and captchas.
+2. Press the **Save sign-in** chip. The popup shows the site name. If the vault already has a sign-in for this site, choose **Update** that one or **Save as a new sign-in**. Update replaces only the cookies of the sites you picked; the sign-in keeps its other sites.
+3. When signing in involves more than one domain (you sign in at `accounts.abc.com` and end up on `abc.vn`), open **Other sites to save too** and add the second domain.
+4. Press **Save**. The sign-in is stored on the Cookies page, encrypted like all the others. From now on Naota can read pages with it (tool `naota_login`) and watch pages that require it.
 
-A new sign-in starts with **Let Naota use it** and **Let Naota click and fill forms** on, as the Add cookies form does. The risk is stated right above the Save button, with the details behind the (i).
+New sign-ins start with **Let Naota use it** and **Let Naota click and fill forms** both on, the same as the Add cookies form. The risk is written just above the Save button, with more behind the (i).
 
-## Signing in again when a session expires
+## When a session expires
 
-On the Cookies page every card has a **Sign in again in the Browser** button. It takes you to the Browser page, removes that site's old cookies from the browser and opens the sign-in's test page (or its first domain when no test page is set). After signing in, press the chip: the popup already has **Update** selected for that sign-in.
+Each card on the Cookies page has a **Sign in again in the Browser** button. It brings you to the Browser page, clears that site's old cookies from the browser, and opens the sign-in's test page (or its first domain if no test page is set). Sign in, press the chip, and the popup has **Update** already chosen for that sign-in.
 
-The **Add cookies** form also starts with a **Sign in in the Browser** option. Pasting cookies from Cookie-Editor works as before.
+The **Add cookies** form also offers **Sign in in the Browser** as its first option. Pasting cookies from Cookie-Editor still works the old way.
 
-## Where the session lives
+## Where the session is kept
 
-- Each run of the browser uses a private profile, like an incognito window: **cookies live in RAM only** and are never written to disk.
-- On start, Naota loads every sign-in from the Cookies page (one per site), including those with Let Naota use it switched off, because that switch is about the AI. Typing an address takes you straight to the signed-in page.
-- Turning the browser off loses any session you **did not save**. A session linked to a vault sign-in is saved back to the vault before the browser stops, but only when the last page load of that site was still signed in.
+- Every time the browser starts, it uses a private profile, like an incognito window. **Cookies stay in RAM** and are never written to disk.
+- At start-up, Naota loads every sign-in from the Cookies page, one per site. That includes sign-ins with Let Naota use it turned off, because that switch only concerns the AI. Typing an address takes you directly to the signed-in page.
+- When the browser is turned off, any session you **did not save** is gone. A session tied to a vault sign-in is written back to the vault before the browser stops, but only if the last page loaded for that site was still signed in.
 
-## Stops by itself when idle
+## It switches itself off when unused
 
-When nobody watches the Browser page, or the dashboard tab is hidden, for more than **10 minutes**, Naota turns the browser off to give the RAM back. Opening the page starts it again in about a second, with the old tabs back in a "sleeping" state (they load when you click them). One device watches at a time: opening the page on another device shows a **Use it here** button on the first one to take it back.
+If nobody looks at the Browser page, or the dashboard tab stays hidden, for more than **10 minutes**, Naota shuts the browser down to free the RAM. Opening the page brings it back in about a second, with your old tabs "asleep" until you click them. Only one device can watch at a time. Opening the page on a second device shows a **Use it here** button on the first one, so you can take it back.
 
-Left idle the browser uses about 150 MB of RAM. Real sites such as Shopee or Facebook are much heavier, an estimated 100 to 250 MB per tab, hence the default limit of 6 tabs. The RAM in use shows in the three-dots menu. With less than 300 MB of RAM free, Naota does not start the browser and says why.
+An idle browser takes about 150 MB of RAM. Real sites such as Shopee or Facebook are much heavier, an estimated 100 to 250 MB per tab, which is why the default cap is 6 tabs. The three-dots menu shows the current RAM use. If less than 300 MB of RAM is free, Naota will not start the browser and tells you why.
 
 ## On a phone
 
-- The page opens in the **Phone** layout: the site sees a phone and fits the screen. Switch to **Computer** in the three-dots menu when the mobile site lacks a feature; the whole desktop page is then scaled down to fit.
-- Tap to click, swipe to scroll, pinch with two fingers to zoom the picture (tap the % label to go back to 100%).
-- The keyboard does not open by itself as in a native app. Tap a field on the page and the **keyboard** button on the toolbar lights up: press it to type. Vietnamese input (Telex, VNI, phone keyboards) comes out right.
-- The tab list and the menu open as sheets that slide up from the bottom.
+- Pages open in the **Phone** layout, so the site thinks it is on a phone and fits the screen. If the mobile site is missing a feature, pick **Computer** in the three-dots menu; the full desktop page is then shrunk to fit.
+- Tap to click, swipe to scroll, and pinch with two fingers to zoom the picture. Tap the % label to return to 100%.
+- The keyboard does not pop up by itself as in a native app. Tap a field on the page and the **keyboard** button in the toolbar lights up; press it to type. Vietnamese input (Telex, VNI, phone keyboards) comes out correctly.
+- The tab list and the menu slide up from the bottom of the screen.
 
 ## Downloads
 
-Files downloaded from a page are saved in the brain, under `attachments/browser/<date>/`, so they open right away in Naota's file viewer and can be attached to notes. Each file can be up to 200 MB.
+Files you download from a page are stored in the brain under `attachments/browser/<date>/`. You can open them at once in Naota's file viewer and attach them to notes. Each file may be up to 200 MB.
 
-The **Downloads** panel (download button on the toolbar) lists files by day, with an **In use** tag when a note, a project or a chat still points to the file. There you can:
+The **Downloads** panel (the download button on the toolbar) groups files by day and marks a file **In use** while a note, a project or a chat still points at it. From the panel you can:
 
-- **Open** a file or **Delete** it. For a file in use, Naota asks again before deleting.
-- Press **Clean up**: delete files older than 7, 30 or 90 days, or all of them. Naota first counts the files and the space it will free, then asks you to confirm. Files in use are always kept, even with All: delete those one by one. The real run deletes only the files shown in the preview, so a file downloaded meanwhile stays.
-- Turn on **Auto delete files older than 30 days** to have Naota clean up every day (off by default).
+- **Open** or **Delete** a file. If the file is in use, Naota asks a second time before deleting.
+- Press **Clean up** to delete files older than 7, 30 or 90 days, or everything. Naota first counts the files and the space that will be freed, then asks you to confirm. Files in use are always kept, even with All; remove those one at a time. The real clean-up only deletes the files that were in the preview, so anything downloaded in the meantime stays.
+- Turn on **Auto delete files older than 30 days** if you want Naota to clean up every day. It starts off.
 
-Naota's automatic media sweeper never touches this folder: downloads go away only when you delete them or turn on auto delete.
+Naota's automatic media sweeper never goes into this folder. Downloads disappear only when you delete them or switch on auto delete.
 
 ## Safety
 
-- The Browser page needs a **real dashboard sign-in**, like the Cookies and Terminal pages. An API token, even a full one, cannot open it, see its picture or save a sign-in from it.
-- **The AI does not drive this browser.** It is yours. The AI keeps its own Playwright browser (Connections page) and gets sign-ins only through the Cookies page.
-- Pages opened in it cannot call Naota itself (Naota's port on the machine) or the cloud metadata service (`169.254.169.254` and the like). Other ports on your local network stay reachable.
-- No extensions, no saved passwords, no Google account sync.
+- Like the Cookies and Terminal pages, the Browser page needs a **real dashboard sign-in**. An API token, even one with full scope, cannot open it, see the picture, or save a sign-in from it.
+- **The AI does not control this browser.** It belongs to you. The AI has its own Playwright browser (Connections page) and receives sign-ins only through the Cookies page.
+- Pages inside it cannot reach Naota itself (Naota's port on that machine) or the cloud metadata service (`169.254.169.254` and similar). Other ports on your local network can still be reached.
+- There are no extensions, no saved passwords and no Google account sync.
 
-## Getting a browser
+## Which browser it uses
 
-Naota uses, in this order: the path in `NAOTA_BROWSER_PATH`, the Chromium downloaded on the Tools page (the lighter headless shell first), then a Chrome or Edge already installed on the machine. With none of these the page shows a button to the Tools page to download Chromium.
+Naota looks, in this order, for: the path in `NAOTA_BROWSER_PATH`, the Chromium downloaded from the Tools page (preferring the lighter headless shell), and finally a Chrome or Edge already on the machine. If none is found, the page shows a button that takes you to the Tools page to download Chromium.
 
 ## Settings
 
-| Variable | Meaning | Default |
+| Variable | Effect | Default |
 |---|---|---|
-| `NAOTA_BROWSER` | `0` turns the Browser page off on this machine | On |
-| `NAOTA_BROWSER_PATH` | Path to the Chromium, Chrome or Edge to use | Found automatically |
-| `NAOTA_BROWSER_IDLE_MIN` | Minutes without a viewer before it stops | `10` |
-| `NAOTA_BROWSER_MAX_TABS` | Maximum number of tabs | `6` |
-| `NAOTA_BROWSER_MAX_DOWNLOAD_MB` | Largest single download | `200` |
-| `NAOTA_BROWSER_SEARCH` | Search address, `%s` is where the words go | Google |
+| `NAOTA_BROWSER` | `0` disables the Browser page on this machine | On |
+| `NAOTA_BROWSER_PATH` | Path of the Chromium, Chrome or Edge to run | Found automatically |
+| `NAOTA_BROWSER_IDLE_MIN` | Minutes with no viewer before it stops | `10` |
+| `NAOTA_BROWSER_MAX_TABS` | Highest number of tabs | `6` |
+| `NAOTA_BROWSER_MAX_DOWNLOAD_MB` | Size cap for one download | `200` |
+| `NAOTA_BROWSER_SEARCH` | Search address, with `%s` where the words go | Google |
 
-## Technical details
+## For developers
 
-Naota runs Chromium without a window and drives it over the Chrome DevTools Protocol through a pipe (`--remote-debugging-pipe`): on Linux and macOS no network port is opened. On Windows it uses a port on `127.0.0.1` instead, which pages in the browser cannot reach, and the browser sits in a Windows Job object: however Naota ends, a crash or Task Manager included, the browser ends with it. The picture comes from `Page.startScreencast` (JPEG, quality lowered automatically on a slow link); one frame travels to the dashboard at a time and the newest one waits its turn. Typing goes through a hidden text box: on every change the dashboard works out how many characters to erase and what to insert, so Vietnamese input methods and phone keyboards that rewrite a word mid-way still come out right.
+Chromium runs without a window and is controlled through the Chrome DevTools Protocol over a pipe (`--remote-debugging-pipe`), so on Linux and macOS no network port is opened at all. On Windows a port on `127.0.0.1` is used instead, which pages in the browser cannot reach, and the browser is placed in a Windows Job object: whatever way Naota ends, even a crash or Task Manager, the browser ends too. The picture comes from `Page.startScreencast` (JPEG, with quality dropped automatically on a slow link). Only one frame is in flight to the dashboard at a time, and the latest frame waits for its turn. Typing goes through a hidden text box. On every change the dashboard works out how many characters to delete and what to insert, so Vietnamese input methods and phone keyboards that rewrite a word halfway still produce the right text.
 
-Code: `server/browser_panel.py` (browser lifecycle, tabs, picture, input, loading and saving sign-ins), `server/cdp_client.py` (DevTools connection), `server/browser_downloads.py` (downloads, clean up), `server/routes/browser.py` (WebSocket `/ws/browser` and the `/browser/...` routes), page `dashboard/browser-panel.js` and `dashboard/browser-panel.css`. Spec: `docs/dev/2026-12-trinh-duyet-tren-naota-spec.txt`.
+Code: `server/browser_panel.py` (browser lifecycle, tabs, picture, input, loading and saving sign-ins), `server/cdp_client.py` (DevTools connection), `server/browser_downloads.py` (downloads and clean-up), `server/routes/browser.py` (WebSocket `/ws/browser` and the `/browser/...` routes), page `dashboard/browser-panel.js` and `dashboard/browser-panel.css`. Spec: `docs/dev/2026-12-trinh-duyet-tren-naota-spec.txt`.
