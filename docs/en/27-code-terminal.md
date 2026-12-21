@@ -1,104 +1,104 @@
-# A Terminal right in the dashboard
+# The Terminal page
 
 *[Tiếng Việt](../27-tab-code-terminal.md) · **English***
 
-**Terminal** sits in the **Capabilities** group on the navigation rail: a real command line, running on the very machine running Naota, opened right in the browser. No more opening SSH in another window. (there is no separate Code group: every chat can attach a folder and write code.)
+The **Terminal** page gives you a real command line on the machine that runs Naota, inside the browser. You no longer need a separate SSH window. It sits in the **Advanced** group of the left rail. There is no Code group any more: any chat can be given a folder and write code in it.
 
-## What this feature is
+## What it is
 
-The terminal here is **a real operating-system pseudo-terminal**, not a simulated text box. Which means:
+This is a **genuine pseudo-terminal from the operating system**, not a text box pretending to be one. In practice:
 
-- Every command you would type over SSH works: `git pull`, `ls`, `tail -f`, `pip install`, `agy`, `claude auth login`...
-- Full-screen programs work too: `htop`, `vim`, `nano`, `less`.
-- There are colours, Tab completion, command history (up and down arrows), and `Ctrl+C` kills the running command rather than the whole session.
-- Resizing the window is noticed by the shell immediately, so text does not wrap oddly.
+- Anything you would type over SSH runs here: `git pull`, `ls`, `tail -f`, `pip install`, `agy`, `claude auth login`...
+- Programs that take over the whole screen work too: `htop`, `vim`, `nano`, `less`.
+- You get colours, Tab completion and command history on the up and down arrows. `Ctrl+C` stops the current command, not the whole session.
+- When you resize the window, the shell learns the new size at once, so lines do not wrap in strange places.
 
-To write code you need no separate page: attach a folder to any chat and Naota reads, edits and runs things in it.
+Writing code does not need its own page. Give any chat a folder and Naota reads, changes and runs what is inside it.
 
-## Where to open it in Naota
+## Opening it
 
-1. Open the Naota dashboard (default port 7777).
-2. On the left navigation rail, open the **Code** group and click **Terminal**.
-3. The terminal opens and connects itself. Click the black panel and type as in any terminal.
+1. Open the Naota dashboard (port 7777 unless you changed it).
+2. In the left rail, open the **Advanced** group and click **Terminal**.
+3. The terminal connects by itself. Click inside the black area and type as you would in any terminal.
 
-The shell opens in the **HOME folder of the user running Naota**, exactly like an ordinary terminal on the machine, which suits this tab's main job: installing and signing into CLIs (`agy`, `codex login`...). To get into the brain, type `cd "$NAOTA_BRAIN"`, a variable always pointing at the root of the selected brain.
+The shell starts in the **HOME folder of the user that runs Naota**, the same place an ordinary terminal on that machine would start. That fits what this page is mostly for: installing CLIs and signing in to them (`agy`, `codex login`...). To reach the brain, type `cd "$NAOTA_BRAIN"`. That variable always holds the root folder of the brain you have selected.
 
-## Several tabs, each its own shell
+## Tabs: one shell each
 
-Right above the terminal panel is a tab strip, like a browser's:
+Above the black area is a row of tabs, much like in a browser:
 
-- Click **+** to open another tab; each is a completely separate shell, and work in one does not touch the other. Handy for `tail -f` on a log in one tab while typing commands in another.
-- Click a tab name to switch. A hidden tab keeps running normally: commands do not stop and output is not lost.
-- Clicking the **x** on a tab closes that session for good (killing the shell). Closing the last tab makes Naota open a clean one in its place.
-- At most **4 tabs** (exactly the server's session ceiling, counted across every browser window). At the ceiling the **+** button locks itself.
-- After F5 or navigating away and back: the whole set of tabs reopens, with the tab you were viewing still in view.
+- **+** opens a new tab. Every tab is its own shell, fully separate from the others. You can follow a log with `tail -f` in one tab and type commands in another.
+- Click a tab's name to show it. Tabs you are not looking at keep running: commands carry on and their output is kept.
+- The **x** on a tab ends that session for good and kills its shell. If you close the last tab, Naota opens a fresh one in its place.
+- You can have **4 tabs** at most. That is the server's session limit, counted over all browser windows together. When you reach it, the **+** button is disabled.
+- After pressing F5, or leaving and coming back, all your tabs return, and the one you were looking at is still in front.
 
-## The top bar
+## The bar above the terminal
 
-| Item | Meaning |
+| Element | What it tells you or does |
 |---|---|
-| The dot plus status text | For the tab in view. Green = running. Red = disconnected (Naota reconnects itself). Grey = the shell exited. |
-| The path | The folder the shell started in. On a narrow screen it is hidden to make room for the buttons. |
-| **Clear** | Clears the screen of the tab in view, like the `clear` command. |
-| **Restart** | Closes the session of the tab in view entirely (killing the shell) then opens a clean session in the same tab. Use it when the shell hangs or you want a fresh start. |
+| Dot and status text | Status of the tab you are looking at. Green: running. Red: connection lost, Naota is reconnecting. Grey: the shell has exited. |
+| Path | The folder where the shell started. Hidden on narrow screens so the buttons fit. |
+| **Clear** | Wipes the screen of the current tab, like the `clear` command. |
+| **Restart** | Ends the current tab's session completely, killing the shell, and opens a new one in the same tab. Handy when the shell is stuck or you want a clean slate. |
 
-## Sessions keep running while you are away
+## Leaving the page does not stop anything
 
-This is the most important thing in daily use: **navigating away or reloading the page does NOT kill the shell.**
+This matters most in everyday use: **moving to another page or reloading does NOT end the shell.**
 
-- Mid `npm install` and you click over to the Chat page: the command keeps running, in EVERY tab, not only the one in view. Coming back to the Code page shows the whole set of tabs, each as far along as it has got.
-- Losing the network, closing the laptop, F5: Naota reconnects to those very sessions.
-- Only when nobody comes back for **30 minutes** does Naota close the sessions, so forgotten processes do not run forever.
-- To close one now, click the **x** on the tab, click **Restart**, or type `exit`.
+- Say `npm install` is halfway done and you go to the Chat page. It keeps going, and so does everything in ALL your tabs, not only the visible one. When you return to Terminal, every tab is there, each as far along as it got.
+- If the network drops, the laptop lid closes or you press F5, Naota reconnects to the same sessions.
+- Sessions are closed only after **30 minutes** with nobody coming back, so a forgotten process cannot run forever.
+- To end a session right away, press the tab's **x**, press **Restart**, or type `exit`.
 
-At most **4 sessions** can be open at once (counted across every browser window). At the ceiling, Naota says so plainly rather than silently opening more.
+Up to **4 sessions** may be open at the same time, over all browser windows. At that limit Naota tells you clearly instead of quietly opening another.
 
 ## Simple mode on Windows
 
-Python on Windows has no pseudo-terminal, so there the Code tab runs in **simple mode** and shows a warning line right above the panel:
+On Windows, Python has no pseudo-terminal. The Terminal page therefore runs in **simple mode** there, and a warning line above the black area says so:
 
-- Type a whole line then Enter, and the command runs with output flowing back. Backspace edits, `Ctrl+C` interrupts a running command.
-- There is **no** Tab completion, **no** arrow-key command history, and full-screen programs (`vim`, `htop`) do **not** work.
+- Type a full line and press Enter. The command runs and its output streams back. Backspace works for editing, and `Ctrl+C` stops a running command.
+- Tab completion and arrow-key history are **not** available, and full-screen programs (`vim`, `htop`) do **not** work.
 
-Linux, macOS and every Docker build run the full mode.
+Linux, macOS and all Docker builds get the full mode.
 
-## Who can get in
+## Who is allowed in
 
-The terminal is where arbitrary commands run on the server, which is the highest privilege the dashboard can grant. So:
+The terminal can run any command on the server. Nothing in the dashboard carries more power. For that reason:
 
-- Only a **signed-in browser** can reach it. API tokens (the `nts_...` kind used by scripts and the CLI) **cannot** open the terminal, not even a `full`-scope token.
-- When Naota runs public (VPS, Docker) login is mandatory, so the terminal sits behind that same fence. See [Security and accounts](14-security-and-accounts.md).
-- The shell inherits the server's environment variables, including the keys in `.env`. Exactly like the machine owner's terminal, but worth knowing when you show your screen to someone.
-- To remove the feature entirely: set `NAOTA_TERMINAL=0` and restart Naota. The Code tab then shows a notice that it is off rather than an empty panel.
+- It opens only in a **browser that is signed in**. API tokens (the `nts_...` ones that scripts and the CLI use) **cannot** open it, even with `full` scope.
+- When Naota is public (VPS, Docker), signing in is required, so the terminal is behind that same lock. See [Security and accounts](14-security-and-accounts.md).
+- The shell gets the server's environment variables, the keys from `.env` among them. It is the same as the machine owner's own terminal, but keep it in mind before sharing your screen.
+- To take the feature away completely, set `NAOTA_TERMINAL=0` and restart Naota. The page then says the terminal is off rather than showing an empty box.
 
 ## Environment variables
 
-| Variable | Meaning | Default |
+| Variable | Effect | Default |
 |---|---|---|
-| `NAOTA_TERMINAL` | `0`/`off`/`false`/`no` = remove the terminal entirely | On |
-| `NAOTA_TERMINAL_SHELL` | The path of the shell to run | `$SHELL`, falling back to `bash`/`sh`. Windows: `powershell.exe` then `cmd.exe` |
-| `NAOTA_TERMINAL_CWD` | The folder the shell opens in | The HOME of the user running Naota |
-| `NAOTA_TERMINAL_REMOTE` | Tell CLIs the user is sitting at another machine (`SSH_CONNECTION`), so a Google/Anthropic sign-in asks where to paste the code instead of waiting for a browser on this machine | Auto: on for a server with no screen (VPS, Docker), off on native Windows/macOS and on Linux with a display |
+| `NAOTA_TERMINAL` | `0`/`off`/`false`/`no` removes the terminal completely | On |
+| `NAOTA_TERMINAL_SHELL` | Path of the shell program to start | `$SHELL`, then `bash`/`sh`. On Windows: `powershell.exe`, then `cmd.exe` |
+| `NAOTA_TERMINAL_CWD` | Folder the shell starts in | HOME of the user running Naota |
+| `NAOTA_TERMINAL_REMOTE` | Tells CLIs that the user sits at a different machine (`SSH_CONNECTION`). A Google or Anthropic sign-in then asks where to paste the code, instead of waiting for a browser on this machine | Automatic: on for servers with no screen (VPS, Docker), off on native Windows/macOS and on Linux with a display |
 
-How to set variables: [.env configuration](16-env-configuration.md).
+Setting variables is explained in [.env configuration](16-env-configuration.md).
 
-## Common problems
+## Problems and fixes
 
-**Opening Terminal shows "The terminal is off on this machine".** The server has `NAOTA_TERMINAL=0`. Remove that variable from `.env` then restart Naota.
+**The page says "The terminal is off on this machine".** The server runs with `NAOTA_TERMINAL=0`. Take that line out of `.env` and restart Naota.
 
-**It reports "4 terminal sessions are already open".** The ceiling of 4 counts across every browser window. Close a tab (the **x**) in the window holding it, or wait 30 minutes for Naota to clear the unwatched sessions.
+**You get "4 terminal sessions are already open".** The limit of 4 covers every browser window. Close a tab with its **x** in the window that has it, or wait 30 minutes and Naota closes sessions nobody is watching.
 
-**Text wraps oddly and table borders are misaligned.** Click the terminal panel then resize the browser window once so it re-measures. If it is still off, type `clear`.
+**Lines wrap badly and table borders do not line up.** Click inside the terminal and resize the browser window once so it measures again. If it still looks wrong, type `clear`.
 
-**Tab produces no completion.** You are in simple mode (Windows). That is an operating-system limit, not a configuration error.
+**Tab does not complete anything.** This is simple mode on Windows. The operating system is the limit; nothing is misconfigured.
 
-**The shell exits the moment it opens.** Check that `NAOTA_TERMINAL_SHELL` points at a real executable and that the folder in `NAOTA_TERMINAL_CWD` exists.
+**The shell closes as soon as it opens.** Make sure `NAOTA_TERMINAL_SHELL` points at a program that exists, and that the folder named in `NAOTA_TERMINAL_CWD` is real.
 
-**Typing `agy` (Antigravity) prints a link then sits there with nowhere to paste the code.** `agy` collects the code through a loopback port on the machine it runs on, and your browser is on a different machine, so it never reaches that port. The terminal declares itself a remote session, so `agy` asks where to paste: after signing into Google, copy the whole `http://localhost:...` address your browser fails to open and paste it into the terminal. On an older `agy` that does not ask, open a second terminal session and run `curl "<the address you copied>"`.
+**`agy` (Antigravity) prints a link and then waits with no place to paste the code.** `agy` expects the code on a loopback port of the machine it runs on. Your browser is on another machine, so it can never reach that port. Because the terminal reports itself as a remote session, `agy` asks where to paste. Sign in to Google, then copy the whole `http://localhost:...` address that your browser could not open and paste it into the terminal. With an older `agy` that never asks, open a second terminal tab and run `curl "<the address you copied>"`.
 
-## Related
+## See also
 
-- [05 - File manager](05-file-manager.md) - browsing and editing those same folders through the interface.
-- [24 - The Naota CLI (terminal)](24-cli.md) - the opposite direction: typing `naota "..."` from your own machine's terminal.
-- [14 - Security and accounts](14-security-and-accounts.md) - the login fence covering the Terminal.
-- [16 - .env configuration](16-env-configuration.md) - every environment variable.
+- [05 - File manager](05-file-manager.md) - the same folders, browsed and edited with buttons instead of commands.
+- [24 - The Naota CLI (terminal)](24-cli.md) - the other way round: typing `naota "..."` in the terminal of your own computer.
+- [14 - Security and accounts](14-security-and-accounts.md) - the sign-in lock that also guards the Terminal.
+- [16 - .env configuration](16-env-configuration.md) - the full list of environment variables.
