@@ -1,169 +1,215 @@
-/* Tab "Theo dõi trang" của trang Việc định kỳ: canh một trang web mà không tốn token.
- *
- * Máy chủ (server/web_watch.py) tải trang theo lịch và so chữ, chỉ báo khi có chuyện mới: trang đổi, xuất hiện một
- * cụm chữ, hoặc có giá dưới ngưỡng. Tab này tạo mục theo dõi, liệt kê, tạm dừng, canh ngay và xoá.
- *
- * Hàm vẽ là hàm thuần (test bằng node); `mount` nối API. Không dùng ký tự gạch ngang dài ở bất kỳ đâu. */
-(function () {
-  "use strict";
+// Trang "Việc định kỳ", tab "Theo dõi trang": canh một trang web giùm chủ, không tốn token.
+//
+// Phần nặng nằm ở server/web_watch.py: máy chủ tải trang theo lịch, so chữ với lần trước và chỉ báo khi có
+// chuyện đáng báo (trang đổi, hiện ra một cụm chữ, giá xuống dưới mức đặt). File này chỉ lo phần nhìn:
+// form thêm mục, danh sách mục, các nút tạm dừng / chạy lại / canh ngay / xoá.
+//
+// watchHtml và formHtml là hàm thuần, chạy được trong node để test; mount mới gọi API.
+// Quy ước chung của dự án: không dùng gạch ngang dài trong chữ.
+(() => {
+  'use strict';
 
-  function tw(key, vars) {
-    var s = (typeof window !== "undefined" && window.t) ? window.t(key, vars) : key;
-    if (vars) {
-      s = String(s).replace(/\{(\w+)\}/g, function (m, name) {
-        return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m;
-      });
-    }
-    return s;
-  }
-  function esc(t) {
-    return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-  var ic = function (n) { return (typeof window !== "undefined" && window.ic) ? window.ic(n) : ""; };
-  function infoBtn() { var J = typeof window !== "undefined" && window.NaotaInfo; return J ? J.btn(tw("info.more")) : ""; }
-  function infoBody(html) {
-    var J = typeof window !== "undefined" && window.NaotaInfo;
-    return J ? J.body(html) : '<div class="info-body">' + html + "</div>";
-  }
+  const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const COND_LABEL = { change: 'ww.cond_change', contains: 'ww.cond_contains', price_below: 'ww.cond_price' };
+  const STATE_LABEL = { active: 'ww.st_active', paused: 'ww.st_paused', stopped: 'ww.st_stopped' };
 
-  var COND_KEY = { change: "ww.cond_change", contains: "ww.cond_contains", price_below: "ww.cond_price" };
-  var STATUS_KEY = { active: "ww.st_active", paused: "ww.st_paused", stopped: "ww.st_stopped" };
+  // window có thể chưa có (test chạy trong node), nên hỏi lại mỗi lần dùng.
+  const win = () => (typeof window !== 'undefined' ? window : null);
 
-  function fmtTime(ts) {
-    if (!ts) return "-";
-    var d = new Date(ts * 1000);
-    var p = function (n) { return String(n).padStart(2, "0"); };
-    return p(d.getHours()) + ":" + p(d.getMinutes()) + " " + p(d.getDate()) + "/" + p(d.getMonth() + 1);
-  }
+  // Dịch một khoá; chưa có window.t thì trả về chính khoá. {tên} trong chuỗi được thay bằng vars.
+  const tw = (key, vars) => {
+    const w = win();
+    const text = w && w.t ? w.t(key, vars) : key;
+    if (!vars) return text;
+    return String(text).replace(/\{(\w+)\}/g, (whole, name) =>
+      (Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole));
+  };
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+  const say = (key, vars) => esc(tw(key, vars));
+  const ic = (name) => { const w = win(); return w && w.ic ? w.ic(name) : ''; };
 
-  /* Một thẻ mục theo dõi. Trả chuỗi HTML đã escape. */
+  // Nút "i" và khung giải thích dùng chung (NaotaInfo); chưa nạp thì vẫn có khung chữ thường.
+  const info = () => { const w = win(); return w && w.NaotaInfo; };
+  const infoBtn = () => (info() ? info().btn(tw('info.more')) : '');
+  const infoBody = (html) => (info() ? info().body(html) : `<div class="info-body">${html}</div>`);
+
+  // Giờ:phút ngày/tháng theo giờ máy; chưa canh lần nào thì "-".
+  const two = (n) => String(n).padStart(2, '0');
+  const fmtTime = (ts) => {
+    if (!ts) return '-';
+    const d = new Date(ts * 1000);
+    return `${two(d.getHours())}:${two(d.getMinutes())} ${two(d.getDate())}/${two(d.getMonth() + 1)}`;
+  };
+
+  const ghost = (act, label, extra) =>
+    `<button class="s-btn-ghost${extra || ''}" data-act="${act}">${label}</button>`;
+
+  /* Thẻ của một mục theo dõi, trả về HTML đã escape. Mục không ở trạng thái active coi như đang dừng. */
   function watchHtml(w) {
-    var dk = tw(COND_KEY[w.cond] || "ww.cond_change") + (w.value ? ': "' + w.value + '"' : "");
-    var paused = w.status !== "active";
-    return '<div class="wf-card ww-card" data-id="' + esc(w.id) + '">'
-      + "<b>" + ic(paused ? "circle-stop" : "eye") + " " + esc(w.title) + "</b>"
-      + '<div class="ww-url"><a href="' + esc(w.url) + '" target="_blank" rel="noopener noreferrer">' + esc(w.url) + "</a></div>"
-      + '<div class="ww-meta">' + esc(dk) + " · " + esc(tw("ww.every", { n: w.interval_min })) + " · "
-      + esc(tw(STATUS_KEY[w.status] || "ww.st_active")) + " · " + esc(tw("ww.checked", { n: w.checks || 0, t: fmtTime(w.last_at) }))
-      + (w.summarize ? " · " + esc(tw("ww.ai_on")) : "")
-      + (w.login_id ? " · " + ic("key") + " " + esc(tw("ww.login")) : "") + "</div>"
-      + (w.last_alert ? '<div class="ww-alert">' + esc(String(w.last_alert).slice(0, 300)) + "</div>" : "")
-      + (w.last_error ? '<div class="ww-err">' + esc(tw("ww.last_error")) + " " + esc(String(w.last_error).slice(0, 200)) + "</div>" : "")
-      + '<div class="wf-actions ww-actions">'
-      + '<button class="s-btn-ghost" data-act="check_now">' + esc(tw("ww.check_now")) + "</button>"
-      + '<button class="s-btn-ghost" data-act="' + (paused ? "resume" : "pause") + '">' + esc(tw(paused ? "ww.resume" : "ww.pause")) + "</button>"
-      + '<button class="s-btn-ghost ww-del" data-act="delete">' + esc(tw("ww.delete")) + "</button>"
-      + "</div></div>";
+    const paused = w.status !== 'active';
+    const cond = tw(COND_LABEL[w.cond] || 'ww.cond_change') + (w.value ? `: "${w.value}"` : '');
+    const meta = [
+      esc(cond),
+      say('ww.every', { n: w.interval_min }),
+      say(STATE_LABEL[w.status] || 'ww.st_active'),
+      say('ww.checked', { n: w.checks || 0, t: fmtTime(w.last_at) }),
+    ];
+    if (w.summarize) meta.push(say('ww.ai_on'));
+    if (w.login_id) meta.push(`${ic('key')} ${say('ww.login')}`);
+    const url = esc(w.url);
+    const parts = [
+      `<div class="wf-card ww-card" data-id="${esc(w.id)}">`,
+      `<b>${ic(paused ? 'circle-stop' : 'eye')} ${esc(w.title)}</b>`,
+      `<div class="ww-url"><a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a></div>`,
+      `<div class="ww-meta">${meta.join(' · ')}</div>`,
+    ];
+    if (w.last_alert) parts.push(`<div class="ww-alert">${esc(String(w.last_alert).slice(0, 300))}</div>`);
+    if (w.last_error) parts.push(`<div class="ww-err">${say('ww.last_error')} ${esc(String(w.last_error).slice(0, 200))}</div>`);
+    parts.push(
+      '<div class="wf-actions ww-actions">',
+      ghost('check_now', say('ww.check_now')),
+      ghost(paused ? 'resume' : 'pause', say(paused ? 'ww.resume' : 'ww.pause')),
+      ghost('delete', say('ww.delete'), ' ww-del'),
+      '</div></div>',
+    );
+    return parts.join('');
   }
+
+  const field = (label, inner) => `<div class="si-field"><label>${label}</label>${inner}</div>`;
+  const chip = (c, key, on) => `<button class="si-chip${on ? ' sel' : ''}" data-c="${c}">${say(key)}</button>`;
+  const noLogin = () => `<option value="">${say('ww.login_none')}</option>`;
 
   function formHtml() {
-    return '<div class="ww-form">'
-      + '<div class="si-field"><label>' + esc(tw("ww.url")) + '</label><input id="wwUrl" type="url" placeholder="' + esc(tw("ww.url_ph")) + '"></div>'
-      // a page behind a sign-in uses one from the Login vault. Shown only when the vault has one.
-      + '<div class="si-field" id="wwLoginWrap" hidden><label>' + esc(tw("ww.login")) + '</label>'
-      + '<select id="wwLogin" class="ww-login"><option value="">' + esc(tw("ww.login_none")) + "</option></select></div>"
-      + '<div class="si-field"><label>' + esc(tw("ww.cond")) + '</label><div class="si-row" id="wwCond">'
-      + '<button class="si-chip sel" data-c="change">' + esc(tw("ww.cond_change")) + "</button>"
-      + '<button class="si-chip" data-c="contains">' + esc(tw("ww.cond_contains")) + "</button>"
-      + '<button class="si-chip" data-c="price_below">' + esc(tw("ww.cond_price")) + "</button></div></div>"
-      + '<div class="si-field" id="wwValWrap" hidden><label id="wwValLabel">' + esc(tw("ww.value_text")) + "</label>"
-      + '<input id="wwVal"></div>'
-      + '<div class="si-row ww-row">'
-      + '<div class="si-field"><label>' + esc(tw("ww.title")) + '</label><input id="wwTitle" placeholder="' + esc(tw("ww.title_ph")) + '"></div>'
-      + '<div class="si-field"><label>' + esc(tw("ww.interval")) + '</label><input id="wwEvery" type="number" min="5" max="10080" value="60"></div>'
-      + "</div>"
-      + '<label class="ww-check"><input type="checkbox" id="wwAi"> ' + esc(tw("ww.ai")) + "</label>"
-      + '<div class="si-actions"><button class="s-btn" id="wwSave">' + esc(tw("ww.save")) + '</button><span class="ww-msg" id="wwMsg"></span></div>'
-      + "</div>";
+    return [
+      '<div class="ww-form">',
+      field(say('ww.url'), `<input id="wwUrl" type="url" placeholder="${say('ww.url_ph')}">`),
+      // Trang cần đăng nhập thì chọn một tài khoản trong Kho đăng nhập. Ô này chỉ hiện khi kho có tài khoản.
+      `<div class="si-field" id="wwLoginWrap" hidden><label>${say('ww.login')}</label>`,
+      `<select id="wwLogin" class="ww-login">${noLogin()}</select></div>`,
+      field(say('ww.cond'), '<div class="si-row" id="wwCond">' + chip('change', 'ww.cond_change', true)
+        + chip('contains', 'ww.cond_contains') + chip('price_below', 'ww.cond_price') + '</div>'),
+      `<div class="si-field" id="wwValWrap" hidden><label id="wwValLabel">${say('ww.value_text')}</label>`,
+      '<input id="wwVal"></div>',
+      '<div class="si-row ww-row">',
+      field(say('ww.title'), `<input id="wwTitle" placeholder="${say('ww.title_ph')}">`),
+      field(say('ww.interval'), '<input id="wwEvery" type="number" min="5" max="10080" value="60">'),
+      '</div>',
+      `<label class="ww-check"><input type="checkbox" id="wwAi"> ${say('ww.ai')}</label>`,
+      `<div class="si-actions"><button class="s-btn" id="wwSave">${say('ww.save')}</button>`,
+      '<span class="ww-msg" id="wwMsg"></span></div>',
+      '</div>',
+    ].join('');
   }
 
+  // GET khi không có body, POST JSON khi có. Lỗi mạng trả về một kết quả lỗi thay vì ném ra ngoài.
   async function api(url, body) {
+    const opts = body === undefined ? undefined
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
     try {
-      var r = await fetch(url, body === undefined ? undefined : {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      return await r.json();
-    } catch (e) { return { ok: false, error: tw("ww.err_net") }; }
+      return await (await fetch(url, opts)).json();
+    } catch (e) {
+      return { ok: false, error: tw('ww.err_net') };
+    }
   }
 
   function mount(box, brainFn) {
     if (!box) return;
-    var brain = function () { try { return (brainFn && brainFn()) || "brain"; } catch (e) { return "brain"; } };
-    var cond = "change";
-    box.innerHTML = '<div class="lp-group">'
-      + '<div class="ww-head"><span>' + ic("eye") + " " + esc(tw("ww.head")) + infoBtn() + "</span></div>"
-      + infoBody(esc(tw("ww.intro")))
-      + '<div class="ww-warn" id="wwWarn" hidden></div>'
-      + formHtml()
-      + '<div id="wwList"></div></div>';
-    var q = function (s) { return box.querySelector(s); };
+    const q = (sel) => box.querySelector(sel);
+    const brain = () => {
+      try { return (brainFn && brainFn()) || 'brain'; } catch (e) { return 'brain'; }
+    };
+    let cond = 'change';
 
-    box.querySelectorAll("#wwCond .si-chip").forEach(function (b) {
-      b.onclick = function () {
-        cond = b.dataset.c;
-        box.querySelectorAll("#wwCond .si-chip").forEach(function (x) { x.classList.toggle("sel", x === b); });
-        q("#wwValWrap").hidden = cond === "change";
-        q("#wwValLabel").textContent = tw(cond === "price_below" ? "ww.value_price" : "ww.value_text");
-        q("#wwVal").placeholder = cond === "price_below" ? tw("ww.value_price_ph") : tw("ww.value_text_ph");
-      };
-    });
+    box.innerHTML = [
+      '<div class="lp-group">',
+      `<div class="ww-head"><span>${ic('eye')} ${say('ww.head')}${infoBtn()}</span></div>`,
+      infoBody(say('ww.intro')),
+      '<div class="ww-warn" id="wwWarn" hidden></div>',
+      formHtml(),
+      '<div id="wwList"></div>',
+      '</div>',
+    ].join('');
+
+    // Chọn điều kiện: "trang đổi" không cần ô giá trị, hai loại kia cần chữ hoặc giá.
+    const pickCond = (btn) => {
+      cond = btn.dataset.c;
+      box.querySelectorAll('#wwCond .si-chip').forEach((other) => other.classList.toggle('sel', other === btn));
+      const price = cond === 'price_below';
+      q('#wwValWrap').hidden = cond === 'change';
+      q('#wwValLabel').textContent = tw(price ? 'ww.value_price' : 'ww.value_text');
+      q('#wwVal').placeholder = price ? tw('ww.value_price_ph') : tw('ww.value_text_ph');
+    };
+    box.querySelectorAll('#wwCond .si-chip').forEach((btn) => { btn.onclick = () => pickCond(btn); });
+
+    const runAction = async (btn) => {
+      const act = btn.dataset.act;
+      if (act === 'delete' && !confirm(tw('ww.confirm_delete'))) return;
+      btn.disabled = true; // chặn bấm hai lần trong lúc chờ máy chủ
+      const res = await api('/watch/action', { id: btn.closest('[data-id]').dataset.id, action: act });
+      btn.disabled = false;
+      if (res.ok) load();
+      else alert(res.error || tw('ww.err_net'));
+    };
 
     async function load() {
-      var d = await api("/watch?brain=" + encodeURIComponent(brain()));
-      var warn = q("#wwWarn");
+      const data = await api('/watch?brain=' + encodeURIComponent(brain()));
+      const warn = q('#wwWarn');
+      // Chưa có kênh nào để báo kết quả thì nói rõ ngay trên đầu tab.
       if (warn) {
-        warn.hidden = !d.channels_missing;
-        warn.textContent = d.channels_missing ? tw("ww.no_channel", { why: d.channels_missing }) : "";
+        warn.hidden = !data.channels_missing;
+        warn.textContent = data.channels_missing ? tw('ww.no_channel', { why: data.channels_missing }) : '';
       }
-      var host = q("#wwList");
-      if (!host) return;
-      var list = d.watches || [];
-      host.innerHTML = list.length ? list.map(watchHtml).join("") : '<div class="empty">' + esc(tw("ww.empty")) + "</div>";
-      host.querySelectorAll(".ww-actions button[data-act]").forEach(function (b) {
-        b.onclick = async function () {
-          var act = b.dataset.act;
-          if (act === "delete" && !confirm(tw("ww.confirm_delete"))) return;
-          b.disabled = true;
-          var r = await api("/watch/action", { id: b.closest("[data-id]").dataset.id, action: act });
-          b.disabled = false;
-          if (!r.ok) { alert(r.error || tw("ww.err_net")); return; }
-          load();
-        };
-      });
+      const list = q('#wwList');
+      if (!list) return;
+      const watches = data.watches || [];
+      list.innerHTML = watches.length ? watches.map(watchHtml).join('') : `<div class="empty">${say('ww.empty')}</div>`;
+      list.querySelectorAll('.ww-actions button[data-act]').forEach((btn) => { btn.onclick = () => runAction(btn); });
     }
 
-    // Sign-ins Naota may use (Login vault). /logins needs a dashboard session; any error just hides the field.
-    (async function () {
-      var d = await api("/logins");
-      var list = (d && d.ok && d.logins || []).filter(function (x) { return x.allow_ai; });
-      var sel = q("#wwLogin");
-      if (!sel || !list.length) return;
-      sel.innerHTML = '<option value="">' + esc(tw("ww.login_none")) + "</option>" + list.map(function (x) {
-        return '<option value="' + esc(x.id) + '">' + esc(x.name) + " (" + esc((x.domains || []).slice(0, 2).join(", ")) + ")</option>";
-      }).join("");
-      q("#wwLoginWrap").hidden = false;
-    })();
+    // Tài khoản trong Kho đăng nhập mà chủ cho AI dùng. /logins cần phiên đăng nhập dashboard;
+    // gặp lỗi gì thì cứ để ô chọn ẩn.
+    const fillLogins = async () => {
+      const data = await api('/logins');
+      const usable = (data && data.ok && data.logins || []).filter(function (x) { return x.allow_ai; });
+      const select = q('#wwLogin');
+      if (!select || !usable.length) return;
+      const opts = usable.map((x) =>
+        `<option value="${esc(x.id)}">${esc(x.name)} (${esc((x.domains || []).slice(0, 2).join(', '))})</option>`);
+      select.innerHTML = noLogin() + opts.join('');
+      q('#wwLoginWrap').hidden = false;
+    };
+    fillLogins();
 
-    q("#wwSave").onclick = async function () {
-      var msg = q("#wwMsg");
-      var btn = q("#wwSave");
+    const save = async () => {
+      const msg = q('#wwMsg');
+      const btn = q('#wwSave');
       btn.disabled = true;
-      msg.textContent = "";
-      var r = await api("/watch", {
-        brain: brain(), url: q("#wwUrl").value.trim(), cond: cond, value: q("#wwVal").value.trim(),
-        title: q("#wwTitle").value.trim(), interval_min: Number(q("#wwEvery").value || 60), summarize: q("#wwAi").checked,
-        login_id: (q("#wwLogin") && q("#wwLogin").value) || "" });
+      msg.textContent = '';
+      const loginBox = q('#wwLogin');
+      const res = await api('/watch', {
+        brain: brain(),
+        url: q('#wwUrl').value.trim(),
+        cond,
+        value: q('#wwVal').value.trim(),
+        title: q('#wwTitle').value.trim(),
+        interval_min: Number(q('#wwEvery').value || 60),
+        summarize: q('#wwAi').checked,
+        login_id: (loginBox && loginBox.value) || '',
+      });
       btn.disabled = false;
-      if (!r.ok) { msg.textContent = r.error || tw("ww.err_net"); return; }
-      q("#wwUrl").value = ""; q("#wwVal").value = ""; q("#wwTitle").value = "";
-      msg.textContent = tw("ww.saved");
+      if (!res.ok) {
+        msg.textContent = res.error || tw('ww.err_net');
+        return;
+      }
+      for (const sel of ['#wwUrl', '#wwVal', '#wwTitle']) q(sel).value = '';
+      msg.textContent = tw('ww.saved');
       load();
     };
+    q('#wwSave').onclick = save;
     load();
   }
 
-  var api_ = { mount: mount, watchHtml: watchHtml, formHtml: formHtml };
-  if (typeof window !== "undefined") window.NaotaWebWatch = api_;
-  if (typeof module !== "undefined" && module.exports) module.exports = api_;
+  const exported = { mount, watchHtml, formHtml };
+  if (win()) window.NaotaWebWatch = exported;
+  if (typeof module !== 'undefined' && module.exports) module.exports = exported;
 })();
