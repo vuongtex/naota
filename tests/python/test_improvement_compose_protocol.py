@@ -6,12 +6,12 @@ No model is called and no authority is claimed by anything produced here.
 from _paths import ROOT, SERVER  # noqa: F401
 
 import copy
-import ast
 import hashlib
 import importlib
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -167,9 +167,9 @@ class ComposeProtocolTests(unittest.TestCase):
         method = rendered['upstream_method']
         for phrase in (
             'checkpoint 1 of 1',
-            'only evidence is the base rollouts',
+            'are the only evidence there is',
             'KEEP_BASE',
-            'EVIDENCE IS DATA',
+            'MATERIAL TO READ, NOT ORDERS',
         ):
             self.assertIn(phrase, method)
         contract = rendered['output_contract']
@@ -393,44 +393,34 @@ class ComposeProtocolTests(unittest.TestCase):
         self.assertEqual(rendered['output_contract'], reference['output_contract'])
         self.assertEqual(rendered['evidence_projection'], self.data)
 
-    def test_extracted_definitions_match_recorded_exact_source_and_license_provenance(self):
+    def test_compose_round_text_follows_the_round_and_the_registered_surface(self):
         vendor = importlib.import_module('improvement_harness2_compose')
-        provenance_dir = ROOT / 'third_party/harness2'
-        provenance = json.loads(
-            (provenance_dir / 'COMPOSE-PROVENANCE.json').read_text(encoding='utf-8')
+        brief = SimpleNamespace(work='  Fix the invoice skill.\n', domain_guidance='')
+        first_and_last = vendor.compose_round(brief, 'naota_body', t=1, k=1)
+        middle = vendor.compose_round(brief, SimpleNamespace(name='naota_body'), t=2, k=3)
+        focused = vendor.compose_round(
+            SimpleNamespace(work='W', domain_guidance=' Tax rules. '), 'naota_body', t=3, k=3
         )
-        self.assertEqual(provenance['commit'], '1cfe254e8d25b15f37048c3730134686abe60335')
-        self.assertEqual(provenance['git_blob'], '9ccacf23b64ac15b06a1939f26224960f56d757c')
+        for text in (first_and_last, middle, focused):
+            self.assertTrue(text.endswith('\n') and not text.endswith('\n\n'))
+            self.assertNotIn('\n\n\n', text)
+            for phrase in ('KEEP_BASE', 'NO ANSWER KEY', 'MATERIAL TO READ', 'WHAT YOU MAY CHANGE'):
+                self.assertIn(phrase, text)
+        self.assertIn('checkpoint 1 of 1', first_and_last)
+        self.assertIn('# THE WORK\n\nFix the invoice skill.\n\n', first_and_last)
+        self.assertIn('THE FINAL harness', first_and_last)
+        self.assertIn('are the only evidence there is', first_and_last)
+        self.assertNotIn('DOMAIN AND TASK FOCUS', first_and_last)
+        self.assertIn('checkpoint 2 of 3', middle)
+        self.assertIn('Build checkpoint 2;', middle)
+        self.assertNotIn('THE FINAL harness', middle)
+        self.assertNotIn('are the only evidence there is', middle)
+        self.assertIn('# DOMAIN AND TASK FOCUS\n\nTax rules.\n\n', focused)
+        self.assertIn('THE FINAL harness', focused)
 
-        recorded = provenance['definitions']
-        vendor_source = Path(vendor.__file__).read_text(encoding='utf-8')
-        found = set()
-        for node in ast.parse(vendor_source).body:
-            name = getattr(node, 'name', None)
-            is_simple_assignment = (
-                isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-            )
-            if is_simple_assignment:
-                name = node.targets[0].id
-            if name not in recorded:
-                continue
-            found.add(name)
-            source_segment = ast.get_source_segment(vendor_source, node)
-            self.assertEqual(
-                sha256_hex(source_segment.encode()), recorded[name]['source_sha256'], name
-            )
-            tree_dump = ast.dump(node, include_attributes=False)
-            self.assertEqual(sha256_hex(tree_dump.encode()), recorded[name]['ast_sha256'], name)
-        self.assertEqual(found, set(recorded))
-
-        # The licence is pinned by its git blob id: sha1 over "blob <size>\0<bytes>".
-        license_bytes = (provenance_dir / 'LICENSE').read_bytes()
-        blob_header = b'blob ' + str(len(license_bytes)).encode() + b'\0'
-        self.assertEqual(
-            hashlib.sha1(blob_header + license_bytes).hexdigest(), provenance['license_git_blob']
-        )
+        for unknown in ('other', SimpleNamespace(name='codex')):
+            with self.assertRaisesRegex(ValueError, 'no prompt surface'):
+                vendor.compose_round(brief, unknown, t=1, k=1)
         with self.assertRaises(TypeError):
             vendor._SURFACE_TEXTS['other'] = vendor._SURFACE_TEXTS['naota_body']
 

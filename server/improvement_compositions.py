@@ -1,6 +1,6 @@
 """The compose workflow: one owned run of the native composer role over the candidate store.
 
-The pinned Harness² renderer itself lives in OperationProfile. This service brings no executor,
+The compose method renderer itself lives in OperationProfile. This service brings no executor,
 account, ledger or qualification power of its own. Whatever it composes is only a draft: the
 semantic, owner, bundle, tuning and final checks still have to pass independently before use.
 """

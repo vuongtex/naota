@@ -1,7 +1,7 @@
 """Renders the proposer's input and checks its closed body-patch output; it can execute nothing."""
 
-# The proposal method is adapted from Google Harness² (Copyright 2026 Google LLC), Apache-2.0.
-# Which upstream source and functions, and what changed: third_party/harness2/PROVENANCE.md.
+# The proposal method is written for Naota in its own words: diagnose the earliest observed
+# failure, make the smallest edit, and tie every claimed effect to evidence the run really showed.
 from json import loads
 
 import evidence_store

@@ -7,7 +7,6 @@ is made to misbehave on purpose.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import ast
 import copy
 import hashlib
 import importlib.util
@@ -113,35 +112,6 @@ def refused_inputs():
         yield [{**make_recipe(), field: value}]
     for recipe_id in UNSAFE_RECIPE_IDS:
         yield [{**make_recipe(), 'recipe_id': recipe_id}]
-
-
-def module_bindings(tree):
-    """Map each top-level name to the node that binds it.
-
-    A plain assignment beats a def or class of the same name, and an annotated assignment beats
-    both, so the nodes are applied lowest rank first (stable within a rank).
-    """
-
-    def ranked(node):
-        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-            return 0, node.name
-        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
-            return 1, node.targets[0].id
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            return 2, node.target.id
-        return None
-
-    tagged = [(ranked(node), node) for node in tree.body]
-    bindings = {}
-    for (_rank, name), node in sorted((pair for pair in tagged if pair[0]), key=lambda p: p[0][0]):
-        bindings[name] = node
-    return bindings
-
-
-def raw_definition(lines, node):
-    """Bytes of one definition from its first decorator through its last line."""
-    start = min(item.lineno for item in [node, *getattr(node, 'decorator_list', [])])
-    return b''.join(lines[start - 1 : node.end_lineno])
 
 
 class RecipeSnapshotBehaviour(unittest.TestCase):
@@ -590,30 +560,94 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     def test_posix_symlink_out_of_the_root_is_refused(self):
         self.assert_link_is_not_followed(junction=False)
 
-    # provenance of the extracted Library code
+    # the Library itself, on a fixed sample (expected text was produced by the earlier code)
 
-    def test_extracted_code_matches_its_recorded_hashes(self):
-        manifest_path = ROOT / 'third_party/harness2/LIBRARY-PROVENANCE.json'
-        modules = json.loads(manifest_path.read_text(encoding='utf-8'))['modules']
-        for module_entry in modules:
-            code = (ROOT / module_entry['target']).read_bytes()
-            self.assertEqual(hashlib.sha256(code).hexdigest(), module_entry['target_sha256'])
-            bindings = module_bindings(ast.parse(code.decode('utf-8')))
-            code_lines = code.splitlines(keepends=True)
-            for item in module_entry['definitions']:
-                node = bindings[item['name']]
-                raw_hash = hashlib.sha256(raw_definition(code_lines, node)).hexdigest()
-                self.assertEqual(raw_hash, item['adapted_raw_sha256'])
-                tree_hash = digest(ast.dump(node, include_attributes=False))
-                self.assertEqual(tree_hash, item['adapted_ast_sha256'])
-                # Untouched definitions must still be byte- and tree-equal to upstream.
-                if not item['boundary_diffs']:
-                    self.assertEqual(item['source_raw_sha256'], item['adapted_raw_sha256'])
-                    self.assertEqual(item['source_ast_sha256'], tree_hash)
-        diff_total = sum(
-            len(item['boundary_diffs']) for entry in modules for item in entry['definitions']
+    def test_library_writes_the_same_files_for_the_sample_dataset(self):
+        import improvement_harness2_library as library
+        import improvement_harness2_tree as harness_tree
+
+        dash = '\u2014'
+        surface = harness_tree.SurfaceSpec(
+            name='sample',
+            always_on=('AGENTS.md',),
+            always_on_max=100,
+            always_on_cap_reason='',
+            skill_dir='skills',
+            skill_name_rule='',
+            trigger_hint='',
+            autotrigger_file='',
+            trigger_line='',
+            subagent_requires_mode=False,
+            plugin_dir='plugins',
+            hooks_file='hooks.json',
         )
-        self.assertEqual(diff_total, 3)
+        holder = tempfile.TemporaryDirectory(prefix='library-sample-')
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name)
+        shelf = library.Library(root, 'Kế toán / Thuế', surface)
+        tree = {
+            'AGENTS.md': 'Always\n',
+            'skills/check/SKILL.md': 'Step one.\r\nStep two.\n',
+            'scripts/run.py': 'print(1)\n',
+            'hooks.json': '{}',
+            'plugins/p.ts': 'x',
+            'notes.txt': 'off surface',
+        }
+        lesson = {
+            'cue': ' When totals differ ',
+            'lesson': 'Recount first.\nThen sum.',
+            'evidence': 'Two runs.',
+            'confidence': 'medium',
+            'edits': ' Added a recount step. ',
+        }
+        first = shelf.add(
+            'alpha/one', tree, why=' Fewer misses. ', label='cand-2', run_id='r7', experience=lesson
+        )
+        short = dict(cue='c', lesson='l', evidence='e')
+        second = shelf.add('beta', {'skills/a/SKILL.md': 'A'}, experience=short)
+        blank_cue = dict(cue=' ', lesson='l', evidence='e')
+        self.assertIsNone(shelf.add('gamma', {'skills/a/SKILL.md': 'A'}, experience=blank_cue))
+        self.assertEqual(first.relative_to(root).as_posix(), 'Kế toán__Thuế/harnesses/alpha__one')
+        self.assertEqual(second.relative_to(root).as_posix(), 'Kế toán__Thuế/harnesses/beta')
+        self.assertEqual(shelf.entries(), ['alpha__one', 'beta'])
+        kept_tree = {key: value for key, value in tree.items() if key != 'notes.txt'}
+        self.assertEqual(shelf.tree_of('alpha/one'), kept_tree)
+
+        census = '1 skills, 1 scripts, 1 hooks, 1 plugins; 7 always-on chars'
+        self.assertEqual(
+            (first / 'EXPERIENCE.md').read_text(encoding='utf-8'),
+            '# alpha/one\n\n- adopted: `cand-2`  (run `r7`)\n'
+            f'- components: {census}\n\n'
+            '## Why this was chosen\nFewer misses.\n\n'
+            '## What each edit did\nAdded a recount step.\n\n'
+            '## Transferable lesson\n- **cue**: When totals differ\n'
+            '- **lesson**: Recount first.\nThen sum.\n- **evidence**: Two runs.\n'
+            '- **confidence**: medium\n',
+        )
+        self.assertEqual(
+            (second / 'EXPERIENCE.md').read_text(encoding='utf-8'),
+            '# beta\n\n- adopted: ``\n- components: 1 skills; 0 always-on chars\n\n'
+            '## Transferable lesson\n- **cue**: c\n- **lesson**: l\n- **evidence**: e\n',
+        )
+
+        head = f'# Library {dash} Kế toán / Thuế\n\n{library._INDEX_INTRO}\n\n'
+        alpha = (
+            '## `harnesses/alpha__one/`\n'
+            f'- harness: `harnesses/alpha__one/harness/` {dash} {census}\n'
+            '- why:     `harnesses/alpha__one/EXPERIENCE.md`\n- cue:     When totals differ\n\n'
+        )
+        beta = (
+            '## `harnesses/beta/`\n'
+            f'- harness: `harnesses/beta/harness/` {dash} 1 skills; 0 always-on chars\n'
+            '- why:     `harnesses/beta/EXPERIENCE.md`\n- cue:     c\n'
+        )
+        self.assertEqual(shelf.index.read_text(encoding='utf-8'), head + alpha + beta)
+        shelf.retain(['beta'])
+        self.assertEqual(shelf.index.read_text(encoding='utf-8'), head + beta)
+        shelf.forget(['beta', 'missing'])
+        empty = f'_(empty {dash} this is the first task in this domain)_'
+        self.assertEqual(shelf.index.read_text(encoding='utf-8'), head + empty)
+        self.assertIsNone(shelf.context_dir())
 
 
 if __name__ == '__main__':

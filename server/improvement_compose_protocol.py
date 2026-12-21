@@ -1,4 +1,4 @@
-"""Compose one skill body at a single checkpoint, using the Harness² code extracted upstream.
+"""Compose one skill body at one checkpoint, with the method from improvement_harness2_compose.
 
 Everything here is pure: projections, JSON and bytes are checked and nothing else. A projection
 handed in by a caller, or a decision parsed from model output, never grants source authority,
