@@ -37,7 +37,7 @@ Có ba thứ tên na ná nhau, đừng nhầm:
 
 ## Mở trang ở đâu
 
-Ở thanh bên trái, mở nhóm **Việc** rồi bấm mục **Việc**. Trang có tiêu đề **Việc (Kanban)**, dòng phụ là "AI tự đặc tả, điều phối và chạy task nền".
+Ở thanh bên trái, mở nhóm **Công việc** rồi bấm mục **Việc**. Trang có tiêu đề **Việc (Kanban)**, dòng phụ là "AI tự đặc tả, điều phối và chạy task nền".
 
 Bảng thuộc về **brain đang chọn** ở đầu dashboard. Mỗi brain có hàng đợi riêng, đổi brain là đổi bảng.
 

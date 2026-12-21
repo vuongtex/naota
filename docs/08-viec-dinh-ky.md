@@ -22,7 +22,7 @@ Muốn sửa một việc lặp, bạn mở file `.md` của nó trong Obsidian 
 ## Mở ở đâu
 
 1. Mở dashboard Naota (mặc định là `http://localhost:7777`).
-2. Ở thanh bên trái, mở nhóm **Việc** rồi bấm **Việc cần làm**.
+2. Ở thanh bên trái, mở nhóm **Công việc** rồi bấm **Việc cần làm**.
 3. Ở tab **Việc của Naota**, chọn mục **Lặp lại** trong danh sách các mục.
 
 Trang Việc định kỳ riêng đã bỏ. Giờ nó nằm trong **Việc cần làm**. Link cũ tới trang đó sẽ mở thẳng mục này.
@@ -200,7 +200,7 @@ Naota dùng công cụ `naota_schedule` (một plugin đi kèm app) để tự c
 
 Nhắc hẹn chạy theo giờ. Webhook chạy theo **sự kiện**: khách vừa điền form trên landing page, vừa thanh toán, hay một app khác vừa có dữ liệu mới, thì Naota vào việc ngay, không phải đợi tới lịch kế tiếp.
 
-**Tạo webhook.** Webhook có trang riêng: mở nhóm **Việc** ở thanh bên, chọn **Webhook**, bấm **+ Thêm webhook**. Đặt tên, chọn brain, rồi chọn cho nó chạy gì:
+**Tạo webhook.** Webhook có trang riêng: ở thanh bên trái, mở nhóm **Nâng cao**, bấm **Tích hợp**, rồi bấm **+ Thêm webhook**. Đặt tên, chọn brain, rồi chọn cho nó chạy gì:
 
 - **Một quy trình**: chọn một quy trình có sẵn trong brain. Dữ liệu của sự kiện thành đầu vào của quy trình.
 - **Một việc viết tay**: viết ra việc cần làm, ví dụ "Gọi lại cho khách trong 5 phút, ghi vào sổ khách hàng".

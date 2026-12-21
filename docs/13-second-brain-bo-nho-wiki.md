@@ -254,7 +254,7 @@ Kết quả không sửa gì, chỉ ghi xuống khối **Nhật ký học** dư�
 - **Hoàn tác lần học gần nhất**: nhóm Bộ não → Tự học, bấm **↶ Hoàn tác lần học gần nhất**.
 - **Sao lưu brain lên GitHub**: nhóm Bộ não → Tự học, khối **⇅ Đồng bộ brain với GitHub (2 chiều)**.
 - **Duyệt, sửa file trong brain**: nhóm Bộ não → Tệp tin, cây thư mục bên trái.
-- **Giao việc lặp tiêu hoá nguồn**: nhóm Việc → Việc định kỳ, bấm **+ Thêm việc**.
+- **Giao việc lặp tiêu hoá nguồn**: nói với Naota trong chat, rồi bật việc ở nhóm Công việc → Việc cần làm, mục **Lặp lại**.
 - **Sắp lại thư mục brain**: nhóm Hệ thống → Cài đặt, bấm **Chuẩn hóa brain đang chọn**.
 
 ## Mẹo
