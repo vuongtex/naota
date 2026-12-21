@@ -31,6 +31,7 @@ import httpx
 
 import child_env
 import mcp_orphans
+import secret_redact
 import tool_images
 import winproc
 
@@ -194,6 +195,22 @@ def _json_or(text, fallback):
     return _attempt(lambda: json.loads(text), fallback, json.JSONDecodeError)
 
 
+# Adapted from Hermes Agent (MIT, Nous Research): tools/mcp/errors.py (the recorded HTTP rejection
+# body is redacted at record time, and before it is truncated).
+def _shown_error(text, limit=300, keep_end=False) -> str:
+    """Error text with credentials masked, then cut to `limit` characters.
+
+    MCP failures quote what the server or the child process said: a 401 body that echoes the key,
+    a stack trace printing `GITHUB_TOKEN=...`, a URL carrying `?api_key=`. That text reaches the
+    model, the Connections page and the log. Masking comes before the cut: a cut through the
+    middle of a key leaves a stub too short for any pattern, which would then go out unmasked.
+    `keep_end` keeps the tail instead (a traceback names its cause on the last line)."""
+    clean = secret_redact.redact_secrets(str(text or ''))
+    if len(clean) <= limit:
+        return clean
+    return '...' + clean[-limit:] if keep_end else clean[:limit]
+
+
 def _initialize_params():
     return {
         'protocolVersion': PROTOCOL,
@@ -315,7 +332,7 @@ def _read_http_reply(response, wanted_id):
         return _match_sse(response.text, wanted_id)
     parsed = _attempt(response.json, _NOISE)
     if parsed is _NOISE:
-        return {'error': {'code': response.status_code, 'message': (response.text or '')[:300]}}
+        return {'error': {'code': response.status_code, 'message': _shown_error(response.text)}}
     return parsed
 
 
@@ -366,7 +383,7 @@ class McpHttpSession:
     def _tom_tat_loi(response) -> str:
         """A short reason for a person: the JSON-RPC message if there is one, else the raw body."""
         reason = _attempt(lambda: _error_sentence(response.json()), '')
-        return (reason or (response.text or '').strip())[:300]
+        return _shown_error(reason or (response.text or '').strip())
 
     async def _handshake(self):
         """`initialize` then `notifications/initialized`. Takes no lock and never reopens.
@@ -376,7 +393,7 @@ class McpHttpSession:
         ready for good, and every later request was sent into a session that never existed."""
         reply = await self._rpc('initialize', _initialize_params(), allow_reopen=False)
         if isinstance(reply, dict) and reply.get('error'):
-            detail = json.dumps(reply['error'], ensure_ascii=False)[:300]
+            detail = _shown_error(json.dumps(reply['error'], ensure_ascii=False))
             raise McpHttpError('initialize lỗi: ' + detail)
         await self._rpc('notifications/initialized', notify=True, allow_reopen=False)
         self._init_done = True
@@ -628,10 +645,9 @@ class McpStdioSession:
 
     def _err_tail(self, lines=8, limit=900):
         useful = [line for line in self._stderr if line.strip()]
-        joined = ' | '.join(useful[-lines:])
         # A Python traceback names the cause on its LAST line ("ModuleNotFoundError: ..."), so
         # the end is what must survive the cut; the start is mostly long uv cache paths.
-        return joined if len(joined) <= limit else '...' + joined[-limit:]
+        return _shown_error(' | '.join(useful[-lines:]), limit, keep_end=True)
 
     async def _await_stderr_drain(self):
         # The process just died, but `_pump_stderr` runs on its own and may not have read the
@@ -724,7 +740,7 @@ class McpStdioSession:
             # same pid kept a server that hangs at start-up alive forever, showing as "starting"
             # in every discovery round. It is killed now, and the next ensure_init spawns a fresh
             # one through start(), checking the npx folder again.
-            self.last_init_error = f'{type(err).__name__}: {err}'[:300]
+            self.last_init_error = _shown_error(f'{type(err).__name__}: {err}')
             await self._discard_process()
             if npx_cache.stale_metadata(' '.join(self._stderr) + ' ' + str(err)):
                 npx_cache.want_online(self._npx_memory_key())
@@ -1283,9 +1299,9 @@ class SessionPool:
             )
         except Exception as err:
             if not progress['started']:
-                detail = f'{type(err).__name__}: {str(err)[-300:]}'
+                detail = f'{type(err).__name__}: {_shown_error(err, keep_end=True)}'
                 self._failed_starts[key] = (time.time(), fingerprint, detail)
-            return f'ERROR: gọi tool lỗi: {type(err).__name__}: {err}'
+            return f'ERROR: gọi tool lỗi: {type(err).__name__}: {_shown_error(err, 2000)}'
         self._failed_starts.pop(key, None)
         return answer
 
@@ -1499,7 +1515,7 @@ async def _warm_one(conn, conn_spec, cap) -> bool:
     except _TIMEOUT_ERRORS:
         note = _WARM_TIMEOUT_NOTES[_after_timeout(conn_spec)].format(label=label)
     except Exception as err:
-        note = f'[mcp warm] {label}: {type(err).__name__}: {err}'
+        note = f'[mcp warm] {label}: {type(err).__name__}: {_shown_error(err, 2000)}'
     if note:
         print(note, file=sys.stderr)
     return not note
@@ -1554,7 +1570,10 @@ async def _discover_one(conn, conn_spec, cap):
         if known:
             return known
     except Exception as err:
-        print(f'[mcp discover] {label}: {type(err).__name__}: {err}', file=sys.stderr)
+        print(
+            f'[mcp discover] {label}: {type(err).__name__}: {_shown_error(err, 2000)}',
+            file=sys.stderr,
+        )
     return _MISSED
 
 
@@ -1650,7 +1669,7 @@ async def call_route(route, fn, arguments):
     try:
         return await _dispatch(entry, fn, payload)
     except Exception as err:
-        return f'ERROR: gọi tool lỗi: {type(err).__name__}: {err}'
+        return f'ERROR: gọi tool lỗi: {type(err).__name__}: {_shown_error(err, 2000)}'
 
 
 async def _dispatch(entry, fn, payload):
