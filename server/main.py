@@ -2335,11 +2335,10 @@ _watch_send = _old_style_sender("watch_send")
 # brain lives, how a file is written in one piece, and which brains this machine schedules.
 _PER_BRAIN_STORE_DEPS = {"brain_root": _brain_root, "atomic_write_text": _atomic_write_text,
                          "scheduler_brains": _background_brains}
-# How Kanban jobs and task-mode reminders run a background engine: the background prompt (the
-# Settings language pin, or the job's own language), the background model and its swap, the MCP
-# servers Naota manages with their allow list, and the file tools any job may use.
-_BACKGROUND_ENGINE_DEPS = {"build_system_prompt": _background_system_prompt, "aux_model": _aux_model,
-                           "aux_swap": _aux_swap, "apply_mcp": _apply_mcp,
+# How Kanban jobs and task-mode reminders run a background engine: the background model, the MCP
+# servers Naota manages with their allow list, and the file tools any job may use. The prompt and the
+# model swap are named at each feature (tests count that every background feature gets them).
+_BACKGROUND_ENGINE_DEPS = {"aux_model": _aux_model, "apply_mcp": _apply_mcp,
                            "mcp_allow_patterns": _loop_mcp_allow, "safe_tools": SAFE_FILE_TOOLS}
 
 # Kanban: SQLite holds the lifecycle and a dedicated dispatcher sweeps every brain, apart from the
@@ -2347,6 +2346,8 @@ _BACKGROUND_ENGINE_DEPS = {"build_system_prompt": _background_system_prompt, "au
 # policy. Orchestration is off by default and switched on per brain.
 tasks_feature = tasks_mod.register(app, tasks_mod.TasksDeps(
     **_PER_BRAIN_STORE_DEPS, **_BACKGROUND_ENGINE_DEPS, workflows_dir=_workflows_dir, state_dir=cfgmod.STATE_DIR,
+    # the language-aware background prompt and the model swap
+    build_system_prompt=_background_system_prompt, aux_swap=_aux_swap,
     # running a workflow, and resuming one once an approval is answered on the Tasks page
     execute_workflow=execute_workflow, execute_workflow_resume=execute_workflow_resume,
     # Finished tasks report to whoever asked; nobody recorded means the brain's Naota Core chat
@@ -2434,6 +2435,7 @@ _scout_mod.configure(_scout_run)
 
 reminders_feature = reminders_mod.register(app, reminders_mod.RemindersDeps(
     **_PER_BRAIN_STORE_DEPS, **_BACKGROUND_ENGINE_DEPS,
+    build_system_prompt=_background_system_prompt, aux_swap=_aux_swap,
     register_brain=scheduler_glue.register_outside_brain,
     send_telegram=_bao_nhac_hen, notify_ready=_notify_ready,
     aux_swap_spec=_aux_swap_spec, readonly_tools=READONLY_TOOLS,
