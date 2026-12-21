@@ -1,22 +1,39 @@
-"""Vẽ ra terminal.
+"""Terminal output for the CLI.
 
-Luật Unix bắt buộc của cả CLI này, và là lý do file được tách riêng:
+This module exists for one rule the whole CLI obeys, the Unix one:
 
-    CÂU TRẢ LỜI ra stdout. MỌI THỨ KHÁC ra stderr.
+    the ANSWER goes to stdout, EVERYTHING ELSE goes to stderr.
 
-Thiếu luật đó thì `naota "..." > ghi-chu.md` sẽ dính spinner, dòng trạng thái và tên tool vào
-giữa nội dung, và cả CLI thành vô dụng cho việc kịch bản hoá - tức là mất đúng cái lý do
-người ta muốn có CLI.
+Break it and `naota "..." > ghi-chu.md` ends up with spinners, status lines and tool names mixed
+into the note, which makes the CLI useless in scripts, the very reason anyone wants a CLI.
 """
+
 import os
 import sys
 
-_MAU = {"tat": "\033[0m", "mo": "\033[2m", "xanh": "\033[36m",
-        "vang": "\033[33m", "do": "\033[31m", "dam": "\033[1m"}
+_RESET = "\033[0m"
+_STYLE = {
+    "dim": "\033[2m",
+    "cyan": "\033[36m",
+    "yellow": "\033[33m",
+    "red": "\033[31m",
+    "bold": "\033[1m",
+}
+
+# The label for each context path, the same words the dashboard shows, so both say one thing.
+_PATH_LABEL = {
+    "legacy": "Đầy đủ",
+    "sources": "Tối ưu",
+    "fast": "Tức thì",
+    "readonly": "Tra cứu",
+    "orchestrator": "Tra cứu sâu",
+    "write": "Thực thi",
+    "workflow": "Quy trình",
+}
 
 
 def co_mau() -> bool:
-    """Chỉ tô màu khi ĐANG nói với người. Đổ vào file hay pipe thì mã màu là rác."""
+    """Colour only when a person is reading. Into a file or a pipe, escape codes are noise."""
     if os.getenv("NO_COLOR"):
         return False
     try:
@@ -25,44 +42,42 @@ def co_mau() -> bool:
         return False
 
 
-def _m(ten: str, chu: str) -> str:
-    return f"{_MAU[ten]}{chu}{_MAU['tat']}" if co_mau() else chu
+def _paint(style: str, text: str) -> str:
+    if not co_mau():
+        return text
+    return _STYLE[style] + text + _RESET
 
 
-def tra_loi(chu: str):
-    """Câu trả lời. Đây là thứ DUY NHẤT được ra stdout."""
-    sys.stdout.write((chu or "").rstrip() + "\n")
+def _to_stderr(line: str):
+    sys.stderr.write(line + "\n")
+    sys.stderr.flush()
+
+
+def tra_loi(text: str):
+    """The answer itself, the ONLY thing ever written to stdout."""
+    sys.stdout.write((text or "").rstrip() + "\n")
     sys.stdout.flush()
 
 
-def trang_thai(chu: str):
-    if not chu:
-        return
-    sys.stderr.write(_m("mo", "  " + chu) + "\n")
-    sys.stderr.flush()
+def trang_thai(text: str):
+    if text:
+        _to_stderr(_paint("dim", "  " + text))
 
 
-def loi(chu: str):
-    sys.stderr.write(_m("do", "Lỗi: ") + (chu or "") + "\n")
-    sys.stderr.flush()
+def loi(text: str):
+    _to_stderr(_paint("red", "Lỗi: ") + (text or ""))
 
 
-def nhac(chu: str):
-    sys.stderr.write(_m("vang", chu) + "\n")
-    sys.stderr.flush()
+def nhac(text: str):
+    _to_stderr(_paint("yellow", text))
 
 
 def duong_chay(ctx_path: str):
-    """Dòng nhỏ cuối lượt: lượt này đi đường nào. Cùng bộ nhãn với dashboard để hai nơi nói
-    cùng một thứ tiếng."""
-    ten = {"legacy": "Đầy đủ", "sources": "Tối ưu", "fast": "Tức thì",
-           "readonly": "Tra cứu", "orchestrator": "Tra cứu sâu", "write": "Thực thi",
-           "workflow": "Quy trình"}.get(ctx_path or "", "")
-    if ten:
-        sys.stderr.write(_m("mo", "  · " + ten) + "\n")
-        sys.stderr.flush()
+    """The small line at the end of a turn naming the path this turn took."""
+    label = _PATH_LABEL.get(ctx_path or "", "")
+    if label:
+        _to_stderr(_paint("dim", "  · " + label))
 
 
-def tieu_de(chu: str):
-    sys.stderr.write(_m("dam", chu) + "\n")
-    sys.stderr.flush()
+def tieu_de(text: str):
+    _to_stderr(_paint("bold", text))
