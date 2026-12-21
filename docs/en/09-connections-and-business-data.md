@@ -1,266 +1,266 @@
-# Connections & business data
+# Connections and business data
 
 *[Tiếng Việt](../09-mcp-va-so-lieu.md) · **English***
 
-The **Connections** page is where you wire Naota into the tools you already use: Pancake POS, Zalo, Webcake Landing, Botcake, Meta/Google/TikTok ads, calendars, CRMs and more. Once connected, Naota reads REAL numbers and, if you grant permission, takes real actions in those tools. This page covers connecting a service from the Store, wiring several accounts, permissions, the call log, and how to read the numbers.
+The **Connections** page is where you hook Naota up to the tools you already work with: Pancake POS, Zalo, Webcake Landing, Botcake, Meta/Google/TikTok ads, calendars, CRMs and others. After that, Naota reads REAL figures from them and, when you allow it, takes real actions in them. This page explains how to connect a service from the Store, add several accounts, set permissions, read the call log, and read the figures.
 
-> **Most services live in the Naota Store rather than shipping with the app.**
+> **Most services come from the Naota Store, not with the app itself.**
 >
-> The app now bundles only **Composio**, the **Google set** (Calendar, Gmail, Drive/Docs, Sheets, Tasks, Keep,
+> The app itself now only includes **Composio**, the **Google set** (Calendar, Gmail, Drive/Docs, Sheets, Tasks, Keep,
 > Ads, Search Console, Maps, NotebookLM), **Zalo**, **Botcake**, **Substack**, and the **Add your own (advanced)** card.
 >
-> Every other service in this document (Pancake POS, Shopify, Meta Ads, Facebook Pages, TikTok
-> Ads, Slack, Lark, n8n, Hostinger, Webcake...) works exactly the same, with ONE extra first step: open the
-> **Naota Store** tab on the Connections page, find the service and click **Install**. It then appears under
-> **Available connections** and every instruction below applies verbatim.
+> All the other services on this page (Pancake POS, Shopify, Meta Ads, Facebook Pages, TikTok
+> Ads, Slack, Lark, n8n, Hostinger, Webcake...) work in just the same way, with ONE extra step at the start: open the
+> **Naota Store** tab on the Connections page, find the service and press **Install**. It then shows up under
+> **Available connections**, and everything below applies word for word.
 >
-> In exchange, a service update reaches you through the store rather than waiting for a new Naota release. If you
-> already connected an account, the Connections page shows a button to reinstall exactly that service, and once installed
-> the old connection continues with the old login.
+> The upside is that an update to a service reaches you through the store, without waiting for a new Naota release. If you
+> had already connected an account, the Connections page offers a button to reinstall that exact service, and once it is installed
+> the old connection carries on with its old sign-in.
 
-## What this feature is
+## How connections work
 
-Underneath, each connection is an MCP (Model Context Protocol) pipe joining Naota to an external service, but you do not need to know that detail. What changed in version 0.9:
+Behind the scenes, each connection is an MCP (Model Context Protocol) link between Naota and an outside service, but you do not need to know that. What version 0.9 changed:
 
-- **A built-in connection store**: pick a service, paste an API key (or scan a QR code for Zalo) and you are done. Naota checks the key and names the account itself (taking the shop name straight from Pancake POS, for example). No more typing URLs or headers.
-- **One service, many accounts**: 3 Pancake shops = 3 accounts inside one Pancake POS card. 2 Zalo numbers = 2 Zalo accounts running side by side. Each account is enabled, permissioned and defaulted separately.
-- **Every brain shares them**: Claude Code, ChatGPT (Codex), OpenRouter, OpenAI API, Anthropic API and Google Gemini (API) all use this same Connections store through Naota's hub, so you wire once and change model freely. Gemini has one discrepancy: the runtime already calls tools through the hub, but the Connections page still shows a yellow warning saying the main model is Google Gemini (API) and does not support tool calling, because the interface list has not been updated. Use it normally.
-- **Hard permissions**: each account has a permission level. Naota genuinely BLOCKS over-permission actions (rather than merely discouraging them in words), for example creating an order while set to Read only.
+- **A connection store inside the app**: choose a service, paste an API key (or scan a QR code for Zalo) and that is it. Naota checks the key and names the account by itself (for example, it takes the shop name straight from Pancake POS). No more typing URLs or headers.
+- **One service, several accounts**: 3 Pancake shops are 3 accounts in one Pancake POS card. 2 Zalo numbers are 2 Zalo accounts running side by side. Each account is switched on, given permissions and made default on its own.
+- **Shared by every brain**: Claude Code, ChatGPT (Codex), OpenRouter, OpenAI API, Anthropic API and Google Gemini (API) all use this same Connections store through Naota's hub, so you connect once and can change model whenever you like. Gemini has one mismatch: in practice it already calls tools through the hub, but the Connections page still shows a yellow warning that the main model is Google Gemini (API) and does not support tool calling, because that list in the interface has not been updated. You can use it normally.
+- **Permissions that are enforced**: each account has a permission level. Naota really BLOCKS actions beyond that level (it does not just ask the model nicely), for example creating an order while the account is on Read only.
 
-## Where to find it in Naota
+## Where to find it
 
-1. Open the dashboard (port `7777` by default).
-2. In the left sidebar, open the **Connections** group and click **Connections** (the plug icon, subtitled "Data sources & tools").
-3. The page has 3 areas:
-   - **◆ Connected** - the accounts you have wired, with a "Only use Naota connections (ignore the machine's own)" checkbox.
-   - **◆ Available connections** - services present on the machine, ready to take an account, with a "Find a service…" box and filter buttons: **All**, App store, Sales, Messaging, Marketing, Office, Ads, Social, Creative. The six Google services collapse into ONE **Google** card reading "6 services"; click **Pick a service** on that card to see the sub-list.
-   - **◆ Claude Code and Codex built-in connections** - a COLLAPSED block at the bottom of the page, subtitled "display only, click to view". These are sources already signed into your Claude account (synced from claude.ai) and in the Codex CLI. The list only loads when you open it, and it takes a moment because Naota checks each source's state. It is read-only here.
+1. Open the dashboard (port `7777` unless you changed it).
+2. In the left sidebar, open the **Connections** group and click **Connections** (the plug icon, with the subtitle "Data sources & tools").
+3. The page has 3 parts:
+   - **◆ Connected** - the accounts you have connected, plus an "Only use Naota connections (ignore the machine's own)" box.
+   - **◆ Available connections** - services on this machine that are ready for an account, with a "Find a service…" box and filter buttons: **All**, App store, Sales, Messaging, Marketing, Office, Ads, Social, Creative. The six Google services are folded into ONE **Google** card that says "6 services"; press **Pick a service** on it to see the list.
+   - **◆ Claude Code and Codex built-in connections** - a FOLDED block at the bottom of the page, with the subtitle "display only, click to view". These are sources already signed in through your Claude account (synced from claude.ai) and in the Codex CLI. The list only loads when you open it, and it takes a moment because Naota checks each one. You can only look at it here.
 
-## How to use it (step by step)
+## Step by step
 
 ### 1. Connecting Pancake POS (paste an API key)
 
-1. In the **connection store**, find the **Pancake POS** card and click **Connect**.
-2. Follow the instructions in the dialog: open Pancake POS > Shop configuration > Apps & API > create an API key, then paste it in.
-3. Click **Connect**. Naota verifies the key: on success it reads "✓ Connected: <shop name>" and the account appears under Connected. A wrong key reports the error on the spot.
-4. Several shops? Click **+ Add account** on the Pancake POS card and paste the next shop's key. Each shop gets its own chip.
+1. In the **connection store**, find the **Pancake POS** card and press **Connect**.
+2. Follow the box: in Pancake POS go to Shop configuration > Apps & API > create an API key, then paste it.
+3. Press **Connect**. Naota checks the key: if it is good you see "✓ Connected: <shop name>" and the account appears under Connected. A wrong key shows the error straight away.
+4. More than one shop? Press **+ Add account** on the Pancake POS card and paste the next shop's key. Each shop gets its own chip.
 
-Pancake POS defaults to **Read only**, so Naota can see revenue, orders and customers but cannot create orders or touch money. To let Naota act, see Permissions below.
+Pancake POS starts on **Read only**: Naota can see revenue, orders and customers, but cannot create orders or touch money. To let Naota act, see Permissions below.
 
-### 1b. Connecting TTS Dropship (token copied from the browser)
+### 1b. Connecting TTS Dropship (a token copied from the browser)
 
-The dropship.thitruongsi.com marketplace **issues no API keys**, so this card signs in with your own browser session token. Install **TTS Dropship** from the Naota Store tab first, then:
+The dropship.thitruongsi.com marketplace **does not hand out API keys**, so this card signs in with the token from your own browser session. First install **TTS Dropship** from the Naota Store tab, then:
 
-1. Open [dropship.thitruongsi.com](https://dropship.thitruongsi.com) and log in as usual.
+1. Open [dropship.thitruongsi.com](https://dropship.thitruongsi.com) and sign in as usual.
 2. Press **F12** (Mac: Cmd + Option + I) > the **Application** tab (Chrome/Edge) or **Storage** (Firefox) > **Local Storage** > the row for the TTS site.
-3. Copy the whole value of the **@publicToken** key (a very long string starting with `eyJ`) into the first field. Copy **@refreshToken** into the second one.
-4. Click **Connect**, then ask Naota to "check the TTS connection" so it runs `tts_health_check`.
+3. Copy the full value of the **@publicToken** key (a very long string that starts with `eyJ`) into the first box. Copy **@refreshToken** into the second.
+4. Press **Connect**, then ask Naota to "check the TTS connection" so it runs `tts_health_check`.
 
-Three things worth knowing up front:
+Three things to know before you start:
 
-- **The token lives about 3 days.** Naota reads the expiry stamped inside the token, so it warns you before it runs out and says plainly what to do once it has, rather than quietly returning wrong numbers. Leave the third field, "Token refresh URL", empty: the marketplace has not published that address, and Naota only auto-refreshes once you can fill it in.
-- **The marketplace does not allow editing an order once created.** So the order, cancel and rating tools all require **two-step confirmation**: the first call returns a preview only (customer, items, price, shipping, estimated profit), and Naota creates the real order only after you confirm. That gate is in the code, not just a reminder.
-- **There is no withdrawal tool.** The pack can read the withdrawal fee schedule and nothing more; to withdraw, use the wallet on the marketplace's own site.
+- **The token lasts about 3 days.** Naota reads the expiry written inside the token, so it warns you before it runs out and tells you clearly what to do afterwards, instead of quietly giving wrong figures. Leave the third box, "Token refresh URL", empty: the marketplace has not published that address, and Naota only refreshes by itself once you can fill it in.
+- **The marketplace does not let you change an order after it is created.** So the order, cancel and rating tools all need **confirming twice**: the first call only shows a preview (customer, items, price, shipping, expected profit), and Naota only places the real order after you confirm. This step is built into the code, not just a reminder.
+- **There is no tool for withdrawing money.** The pack can read the table of withdrawal fees and nothing else; to withdraw, use the wallet on the marketplace's own website.
 
-It defaults to **Read only**: finding products, reading orders, tracking shipments, checking incoming money. To let Naota place orders for you, raise the account chip to **Full access** and read the risk warning shown there.
+It starts on **Read only**: finding products, reading orders, tracking deliveries, checking money coming in. To let Naota place orders for you, raise the account chip to **Full access** and read the risk warning that appears.
 
-### 2. Connecting Zalo (QR scan)
+### 2. Connecting Zalo (scan a QR code)
 
-Requires Node.js 20+ on the machine running Naota (download from nodejs.org, install once).
+The machine running Naota needs Node.js 20+ (download it from nodejs.org and install it once).
 
-1. In the store, click **Connect** on the **Zalo Agent MCP** card.
-2. Read the risk warning: this is an UNOFFICIAL tool, and the Zalo account can be limited or locked, so a secondary account is recommended. Click "I understand the risk, show the QR code".
-3. Open Zalo on your phone > the QR icon in the top corner > scan the code on the Naota screen.
-4. Once scanned, the account appears. Add another Zalo number with **+ Add account**; accounts run isolated and do not interfere.
+1. In the store, press **Connect** on the **Zalo Agent MCP** card.
+2. Read the risk warning: this is NOT an official tool, and the Zalo account may be limited or locked, so a spare account is a good idea. Press "I understand the risk, show the QR code".
+3. On your phone, open Zalo > the QR icon in the top corner > scan the code on the Naota screen.
+4. After scanning, the account appears. Add another Zalo number with **+ Add account**; the accounts run separately and do not get in each other's way.
 
-Zalo defaults to Full power so the send-message tool is usable. You can lower it to Draft or
-Read only on the account chip. The current integration uses the eleven `naota-zalo` tools directly,
-with no separate listener, webhook or Telegram forwarding. See
+Zalo starts on Full power so that the send-message tool works. You can lower it to Draft or
+Read only on the account chip. The current setup uses the eleven `naota-zalo` tools directly,
+with no separate listener, webhook or forwarding to Telegram. See
 [the Zalo Agent MCP guide](12-zalo-agent-mcp.md).
 
 ### 3b. Connecting Slack / Systeme.io
 
-- **Slack** (first-party MCP, sign in from the dashboard): Slack requires the MCP to go through an app of your own, so it takes a few one-time steps: go to api.slack.com/apps, create an app in your workspace, under "OAuth & Permissions" add the Redirect URL `http://localhost:7777/connect/oauth/callback` (on a VPS add your domain address too) and add the "User Token Scopes" (search, channels, users, chat:write, canvases...), then copy the Client ID and Secret into the connection dialog. If your workspace requires app approval, an admin must approve it. Defaults to Read only; sending messages needs Full power.
-- **Systeme.io** (first-party MCP, paste a key and you are done): go to systeme.io > Profile settings > "MCP & API keys" > create an MCP key (90 days maximum) and paste it in. Naota can manage contacts, tags, newsletters and funnels. Defaults to Read only.
-- **Lark** (first-party MCP, runs locally, needs Node.js 18+): messaging, documents, Base tables, wiki and contacts in Lark. Create a Lark app at open.larksuite.com/app, grant scopes (im, docx, bitable, contact...), and paste the App ID and App Secret. Naota can only do what the scopes you granted allow. Defaults to Read only; sending messages and granting file access need Full power.
+- **Slack** (Slack's own MCP, signed in from the dashboard): Slack requires the MCP to go through an app of your own, so there are a few one-time steps. Go to api.slack.com/apps and create an app in your workspace; under "OAuth & Permissions", add the Redirect URL `http://localhost:7777/connect/oauth/callback` (on a VPS, add your domain's address as well) and add the "User Token Scopes" (search, channels, users, chat:write, canvases...); then copy the Client ID and Secret into the connection box. If your workspace needs apps to be approved, an admin has to approve it. It starts on Read only; sending messages needs Full power.
+- **Systeme.io** (its own MCP, just paste a key): go to systeme.io > Profile settings > "MCP & API keys" > create an MCP key (90 days at most) and paste it. Naota can manage contacts, tags, newsletters and funnels. It starts on Read only.
+- **Lark** (its own MCP, runs on your machine, needs Node.js 18+): messages, documents, Base tables, wiki and contacts in Lark. Create a Lark app at open.larksuite.com/app, grant the scopes (im, docx, bitable, contact...), and paste the App ID and App Secret. Naota can only do what those scopes allow. It starts on Read only; sending messages and sharing files need Full power.
 
-### 3c. Connecting Shopify (store lookup)
+### 3c. Connecting Shopify (looking up a store)
 
-Every Shopify store exposes a public MCP following the UCP standard, making this the easiest connection in the store: **no API key, no app to install, and you do not have to own the shop**.
+Every Shopify store has a public MCP that follows the UCP standard, which makes this the simplest connection in the store: **no API key, no app to install, and the shop does not have to be yours**.
 
-1. In the **store**, find the **Shopify** card and click **Connect**.
-2. Paste the store address (a custom domain or a `...myshopify.com` address both work). Missing `https://`, a trailing slash or pasting a whole product URL is fine; Naota trims it to the right domain.
-3. The **UCP agent profile** field is prefilled; leave it as is and click Connect.
+1. In the **store**, find the **Shopify** card and press **Connect**.
+2. Paste the store's address (its own domain or a `...myshopify.com` address both work). It does not matter if you leave out `https://`, add a slash at the end, or paste a whole product link; Naota cuts it down to the right domain.
+3. The **UCP agent profile** box is already filled in; leave it alone and press Connect.
 
-Naota can look up products, prices and stock, and build a cart for you to check out. It defaults to **Read only** (lookups only); to let Naota build a real cart, raise it to **Draft**.
+Naota can look up products, prices and stock, and fill a cart for you to check out. It starts on **Read only** (look-ups only); to let Naota fill a real cart, raise it to **Draft**.
 
 Two things to know:
 
-- A cart is **not an order** and charges nothing. Shopify returns a link for a real person to click and pay; Naota does not declare payment capability so it cannot pay by itself.
-- This is the store's **public channel**, not an admin portal: it cannot show the shop's revenue, orders or customers.
+- A cart is **not an order** and costs nothing. Shopify gives back a link that a real person clicks to pay; Naota does not claim to be able to pay, so it cannot pay by itself.
+- This is the store's **public side**, not its admin: it cannot show the shop's revenue, orders or customers.
 
-What the UCP agent profile field is: Shopify requires each call to carry a link to a declaration of "what this agent can do", which the store downloads and agrees to. Naota attaches it on every call and you do nothing. Only change that field if you want to use your own declaration.
+About the UCP agent profile box: Shopify wants each call to include a link to a statement of "what this agent can do", which the store downloads and accepts. Naota adds it to every call and you do nothing. Only change that box if you want to use a statement of your own.
 
 ### 3. Connecting Webcake Landing / Botcake
 
-- **Webcake Landing**: get a JWT at webcake.io > Settings > Access tokens > Create API keys, and paste it in. Naota then designs and edits landing pages by voice or text. Needs Node.js 18+.
-- **Botcake**: open Botcake > Configuration > Integrations > Public API > Create API Key; paste the Page ID and key. Naota can read customers, tags and flows, and (with Full power) send flows to customers.
+- **Webcake Landing**: get a JWT at webcake.io > Settings > Access tokens > Create API keys, and paste it. Naota can then design and change landing pages from what you say or type. Needs Node.js 18+.
+- **Botcake**: in Botcake, go to Configuration > Integrations > Public API > Create API Key; paste the Page ID and the key. Naota can read customers, tags and flows, and (on Full power) send flows to customers.
 
 ### 4. Connecting the Google set (Sheets, Search Console, Maps, Calendar, Gmail, Workspace, Tasks, Keep)
 
-Apart from Search Console and Google Maps (each has its own card), the Google services share one **Google** card in the store (reading "6 services"). Click **Pick a service** to open the list and choose. Once you have created an OAuth client for one service, later services just need **Reuse key**, with no second trip to Google Cloud.
+Except for Search Console and Google Maps (which each have a card), the Google services share one **Google** card in the store (it says "6 services"). Press **Pick a service** to open the list and choose. After you have made an OAuth client for one service, the others only need **Reuse key**, with no second visit to Google Cloud.
 
-- **Google Sheets**: push revenue, stock and receivables reports into spreadsheets. Create a service account in Google Cloud (instructions are in the connection dialog), share a Drive folder with the service account email, and paste the JSON key contents plus the folder ID. Nothing else to sign into.
-- **Google Search Console**: website SEO data (which keywords people search, click counts). Also a service account JSON, with that email added as a user in Search Console.
-- **Google Maps** (its own card, Google's official MCP called Maps Grounding Lite, remote so it works on a VPS too): find shops, stores and competitors around an area with Maps links, work out routes and travel times, check the weather and air quality. It takes ONE API key and no sign-in screen: in Google Cloud pick a project **with billing turned on**, enable **Maps Grounding Lite API**, create an API key under Credentials (best restricted to that API), paste it and press Connect. On Connect, **Test the connection**, or **Save and check** after a key change, Naota looks up one real address, so a wrong key or a missing API turns red at once, and the status light stays red until the key is fixed. Every tool only reads, so the default **Read only** is enough. Google counts quota and charges per project, and still lists the service as Experimental, so tool names may change.
-- **Google Calendar** and **Gmail** (2 separate connections, Google's first-party MCPs, running remotely so they work on a VPS too): Calendar reads the schedule, finds free slots, and creates, edits and deletes events and reminders; Gmail reads and searches mail, writes DRAFTS and applies labels. The safety point: the first-party Gmail server has NO direct send tool, so Naota always stops at a draft for you to send. You create an OAuth client once (console.cloud.google.com > Credentials > OAuth client ID of type "Web application", add the redirect URI exactly as the connection dialog states, and add your own email to Test users). Paste the Client ID and Secret, click Connect, and the browser opens for you to sign into Google. Use the SAME OAuth client for both Calendar and Gmail (just enable the matching API). Both default to Read only; raise to Draft to create events and write drafts, and Full power to delete events. **You must declare the full scope list** on the Data Access page of the Google Auth Platform: Google's MCP server does not accept the umbrella `calendar` scope alone, and free/busy lookups specifically require `calendar.events.freebusy`; without it sign-in still turns green but any availability check reports a missing scope, and deleting and reinstalling does not fix it (the connection dialog lists the full set for you to paste).
-- **Google Workspace** (Gmail + Calendar + Drive + Docs + Sheets in one connection, running locally): create an OAuth client in Google Cloud once (about 10 minutes, step by step in the connection dialog), of type "Desktop app", so unlike the two cards above you do NOT declare a redirect URI. **Only usable on a machine with a screen**: the first time Naota calls a tool, the browser on the machine running Naota opens for you to approve, so on a VPS use the Calendar and Gmail connections above. Enable the API for each service you intend to use (Gmail, Calendar, Drive and Docs are the four basics; add Sheets, Slides, Forms, People, Tasks if needed); forgetting one makes that tool group fail while the rest keeps working. Fill in the Google email field too, since leaving it empty makes the server ask which account on every tool call. It defaults to Draft: Naota writes mail drafts, creates events and creates documents but does NOT send mail or delete anything; Full power requires acknowledging the risk. Choose this if you want Drive/Docs/Sheets all in one; if you only need Calendar + Gmail, the two separate connections above are leaner (fewer tools, remote, VPS-friendly).
-- **Google Tasks** (to-do lists, running locally through `uvx`): view lists, add tasks, set due dates and mark them done. It only requests the Tasks scope and cannot read Gmail or Drive. It shares the OAuth client with Google Workspace; just enable the Google Tasks API for the project and create a "Desktop app" client. Defaults to **Draft**, at which level Naota can already create, edit, complete and delete individual tasks; Full power adds creating, renaming and DELETING whole lists (deleting a list loses every task inside, with no undo). It runs on the same server as Google Workspace, so it is also **only usable on a machine with a screen**: the first tool call opens the browser on the Naota machine for approval.
-- **Google Workspace and Google Tasks with Naota in Docker on a computer** (Docker Desktop on Windows/macOS): after you click Allow, Google sends the browser back to `localhost:8000` on your computer, so the container must publish port 8000. Do it once in the Naota folder: download `docker-compose.google.yml`, then run `docker compose -f docker-compose.yml -f docker-compose.google.yml up -d`. The port opens to that computer only, not the network. Naota handles the inside of the container itself. The first Connect shows this reminder; if you already did it, click Connect again.
-- **Google Keep** (notes, running locally through `uvx`): search notes, create notes and to-do lists, label, pin and archive. **Read this before connecting**: Keep has no first-party API, so this connection must use a **master token with FULL Google account access** (Gmail, Drive, Photos), not a scoped OAuth token like Gmail or Calendar. Naota only touches notes, but if that token leaks it opens the whole account. To connect: enable 2-step verification, create a 16-character App Password, and paste your email plus that string; Naota exchanges it for a token and does NOT store the App Password. Leaving `unsafe_mode` empty means Naota can only edit notes it created itself; typing `true` lets it edit every note, including ones you wrote by hand. Defaults to **Read only**.
+- **Google Sheets**: sends revenue, stock and money-owed reports into spreadsheets. Create a service account in Google Cloud (the connection box explains how), share a Drive folder with the service account's email, and paste the JSON key and the folder ID. There is nothing else to sign in to.
+- **Google Search Console**: your website's SEO data (which words people search, how many clicks). Also a service account JSON, with that email added as a user in Search Console.
+- **Google Maps** (its own card; Google's official MCP called Maps Grounding Lite, which runs remotely and so also works on a VPS): find shops, stores and competitors in an area with Maps links, work out routes and travel times, check the weather and air quality. It needs ONE API key and no sign-in page: in Google Cloud, choose a project **with billing switched on**, turn on **Maps Grounding Lite API**, create an API key under Credentials (preferably limited to that API), paste it and press Connect. On Connect, **Test the connection**, or **Save and check** after changing the key, Naota looks up one real address, so a wrong key or a missing API shows red at once, and the light stays red until the key is fixed. All its tools only read, so the default **Read only** is enough. Google counts usage and charges per project, and still calls the service Experimental, so tool names may change.
+- **Google Calendar** and **Gmail** (2 separate connections, Google's own MCPs, running remotely so they also work on a VPS): Calendar reads your schedule, finds free times, and creates, changes and deletes events and reminders; Gmail reads and searches mail, writes DRAFTS and adds labels. The safety point: Google's Gmail server has NO tool to send directly, so Naota always stops at a draft for you to send. You create an OAuth client once (console.cloud.google.com > Credentials > an OAuth client ID of type "Web application", add the redirect URI exactly as the connection box shows, and add your own email under Test users). Paste the Client ID and Secret, press Connect, and the browser opens so you can sign in to Google. Use the SAME OAuth client for Calendar and Gmail (just turn on the matching API). Both start on Read only; raise them to Draft to create events and write drafts, and to Full power to delete events. **You have to list all the scopes** on the Data Access page of the Google Auth Platform: Google's MCP server does not accept the broad `calendar` scope on its own, and looking up free/busy times needs `calendar.events.freebusy` in particular. Without it, sign-in still goes green but every availability check reports a missing scope, and deleting and reinstalling does not help (the connection box lists the whole set for you to paste).
+- **Google Workspace** (Gmail + Calendar + Drive + Docs + Sheets in one connection, running on your machine): create an OAuth client in Google Cloud once (about 10 minutes, explained step by step in the connection box), of type "Desktop app", so unlike the two cards above you do NOT enter a redirect URI. **It only works on a machine with a screen**: the first time Naota uses a tool, the browser on the machine running Naota opens for you to approve, so on a VPS use the Calendar and Gmail connections above instead. Turn on the API for each service you want to use (Gmail, Calendar, Drive and Docs are the four basics; add Sheets, Slides, Forms, People, Tasks if you need them); if you forget one, that group of tools fails while the rest still works. Fill in the Google email box too, because if it is empty the server asks which account on every tool call. It starts on Draft: Naota writes mail drafts, creates events and creates documents but does NOT send mail or delete anything; Full power needs you to accept the risk. Pick this one if you want Drive/Docs/Sheets together; if you only need Calendar and Gmail, the two separate connections above are lighter (fewer tools, remote, fine on a VPS).
+- **Google Tasks** (to-do lists, running on your machine through `uvx`): see lists, add tasks, set due dates and tick them off. It only asks for the Tasks scope and cannot read Gmail or Drive. It shares the OAuth client with Google Workspace; just turn on the Google Tasks API for the project and create a "Desktop app" client. It starts on **Draft**, where Naota can already create, change, finish and delete single tasks; Full power adds creating, renaming and DELETING whole lists (deleting a list loses every task in it, with no undo). It runs on the same server as Google Workspace, so it also **only works on a machine with a screen**: the first tool call opens the browser on the Naota machine for approval.
+- **Google Workspace and Google Tasks with Naota in Docker on a computer** (Docker Desktop on Windows/macOS): after you press Allow, Google sends the browser back to `localhost:8000` on your computer, so the container has to publish port 8000. Do this once in the Naota folder: download `docker-compose.google.yml`, then run `docker compose -f docker-compose.yml -f docker-compose.google.yml up -d`. The port is only open to that computer, not the network. Naota handles the inside of the container. The first Connect shows this reminder; if you have already done it, press Connect again.
+- **Google Keep** (notes, running on your machine through `uvx`): search notes, make notes and to-do lists, add labels, pin and archive. **Read this before connecting**: Keep has no official API, so this connection has to use a **master token with FULL access to your Google account** (Gmail, Drive, Photos), not a limited OAuth token like Gmail or Calendar. Naota only touches notes, but if that token leaked it would open the whole account. To connect: turn on 2-step verification, create a 16-character App Password, and paste your email and that password; Naota swaps it for a token and does NOT keep the App Password. If you leave `unsafe_mode` empty, Naota can only change notes it made itself; typing `true` lets it change every note, including ones you wrote by hand. It starts on **Read only**.
 
-- **Google NotebookLM** (running locally through `uvx`): list notebooks, read the sources inside, ask questions inside a notebook, add sources, save notes, and create summaries or audio in Studio. **Read this before connecting**: NotebookLM has no first-party API, so this connection borrows your **browser session cookie**, a credential equivalent to being signed into your Google account, not a scoped OAuth token like Gmail or Calendar. To connect: on a **personal machine with a browser** (not possible on a VPS) run `uvx --from "notebooklm-py[browser]" notebooklm login`, sign into Google and open NotebookLM once; then open the generated `~/.notebooklm/profiles/default/storage_state.json`, copy its whole contents and paste them into the field in the connection dialog. When the session expires, rerun that command and paste the new string. Defaults to **Read only**: Draft allows asking questions and creating summaries (spending NotebookLM quota), and Full power allows deleting notebooks and sharing them externally. The underlying library (`notebooklm-py`) is unofficial, so a Google protocol change can break this connection at any time.
+- **Google NotebookLM** (running on your machine through `uvx`): list notebooks, read the sources in them, ask questions inside a notebook, add sources, save notes, and make summaries or audio in Studio. **Read this before connecting**: NotebookLM has no official API, so this connection borrows your **browser session cookie**, which is as good as being signed in to your Google account, not a limited OAuth token like Gmail or Calendar. To connect: on a **personal computer with a browser** (it cannot be done on a VPS) run `uvx --from "notebooklm-py[browser]" notebooklm login`, sign in to Google and open NotebookLM once; then open the `~/.notebooklm/profiles/default/storage_state.json` file it creates, copy everything in it and paste it into the box in the connection window. When the session runs out, run that command again and paste the new text. It starts on **Read only**: Draft allows asking questions and making summaries (which uses NotebookLM quota), and Full power allows deleting notebooks and sharing them outside. The library underneath (`notebooklm-py`) is not official, so a change on Google's side could break this connection at any time.
 
-Tip: if you only need Gmail/Calendar/Drive and you use the Claude Code engine, the faster route is clicking Connect inside the Claude app itself (claude.ai > Settings > Connectors); Naota sees them in the collapsed **◆ Claude Code and Codex built-in connections** block at the bottom of the page.
+Tip: if you only need Gmail/Calendar/Drive and you use the Claude Code engine, it is quicker to press Connect inside the Claude app itself (claude.ai > Settings > Connectors); Naota then sees them in the folded **◆ Claude Code and Codex built-in connections** block at the bottom of the page.
 
-The same holds for the ChatGPT (Codex) engine: MCPs you registered directly in the Codex CLI (`codex mcp add <name> --url https://...` for an HTTP server, or `codex mcp add <name> -- <command>` for a stdio server) are loaded by the ChatGPT engine at runtime and appear in that same collapsed block (the Codex list sits under the Claude Code list). For an OAuth server, run `codex mcp login <name>` once in the terminal. OAuth servers added through Naota's "Add your own (advanced)" form are registered into both CLIs (Claude Code and Codex) so switching engines does not lose tools.
+The same goes for the ChatGPT (Codex) engine: MCPs you added directly in the Codex CLI (`codex mcp add <name> --url https://...` for an HTTP server, or `codex mcp add <name> -- <command>` for a stdio server) are loaded by the ChatGPT engine when it runs and show up in that same folded block (the Codex list comes under the Claude Code list). For an OAuth server, run `codex mcp login <name>` once in the terminal. OAuth servers added through Naota's "Add your own (advanced)" form are added to both CLIs (Claude Code and Codex), so changing engine does not lose any tools.
 
 ### 5. Connecting ads (Meta Ads, Google Ads, TikTok Ads)
 
-All 3 default to **Read only**, so Naota reads reports and analyses cost and performance but cannot touch campaigns.
+All 3 start on **Read only**, so Naota reads reports and looks at cost and results but cannot change campaigns.
 
-- **Meta Ads (Facebook & Instagram)**: Naota calls Meta's Marketing API directly using a Meta app YOU create. READ ONLY for data, spending nothing. Instructions for creating the app are below. (the store no longer lists Meta's first-party MCP card: it is a limited beta that does not accept self-serve connections. Machines that installed it keep using it.)
-- **Google Ads**: Google's first-party MCP, purely read-only (GAQL queries: campaigns, cost, conversions, keywords). It is the most technical setup in the store and needs four things: a developer token (from the Google Ads API Center of your MCC manager account, Explorer level is enough for reading), a Google Cloud project with the Google Ads API enabled, an OAuth client ID of type **"Web application"**, and inside that client the redirect URI `http://localhost:7777/connect/oauth/callback` (on a VPS add `https://<your-domain>/connect/oauth/callback` too). Fill it in and click the sign-in button, and the browser opens for you to grant access: **Naota builds the credentials file itself, with NO Google Cloud CLI and no commands to run**. If you already ran `gcloud` yourself, paste the contents of `application_default_credentials.json` into the last field for speed. If you run ads through an agency/MCC, add the manager account ID as well. If you see "this app is not verified", click Advanced > Continue, because it is your own app.
-- **TikTok Ads**: TikTok has not opened a first-party MCP (only announced at TikTok World in May 2026), so Naota uses a community server on the official Marketing API, purely read-only (accounts, campaigns, reports). Create a Marketing API app at business-api.tiktok.com and paste the App ID, Secret and Access Token. It will be swapped for the first-party version when TikTok ships one.
+- **Meta Ads (Facebook & Instagram)**: Naota calls Meta's Marketing API directly through a Meta app that YOU create. It only READS data and spends nothing. How to make the app is explained below. (The store no longer lists Meta's own MCP card: it is a limited beta that does not accept connections people set up themselves. Machines that already installed it keep using it.)
+- **Google Ads**: Google's own MCP, read-only (GAQL queries: campaigns, cost, conversions, keywords). It is the most technical setup in the store and needs four things: a developer token (from the Google Ads API Center of your MCC manager account; Explorer level is enough for reading), a Google Cloud project with the Google Ads API turned on, an OAuth client ID of type **"Web application"**, and in that client the redirect URI `http://localhost:7777/connect/oauth/callback` (on a VPS also add `https://<your-domain>/connect/oauth/callback`). Fill it in and press the sign-in button, and the browser opens for you to allow access: **Naota builds the credentials file itself, with NO Google Cloud CLI and no commands to type**. If you have already run `gcloud` yourself, you can paste the contents of `application_default_credentials.json` into the last box to save time. If you run ads through an agency or MCC, add the manager account ID too. If you see "this app is not verified", press Advanced > Continue, because the app is your own.
+- **TikTok Ads**: TikTok has not released its own MCP yet (it was only announced at TikTok World in May 2026), so Naota uses a community server built on the official Marketing API, read-only (accounts, campaigns, reports). Create a Marketing API app at business-api.tiktok.com and paste the App ID, Secret and Access Token. It will be replaced with TikTok's own version once there is one.
 
-Google Ads and TikTok Ads run locally through the `uv` tool, which the Naota machine needs once: `winget install astral-sh.uv` (Windows) or see docs.astral.sh/uv. **Google Ads also needs Git** on the Naota machine, because `uvx` pulls the server straight from GitHub. Without Git the connection dies immediately even with `uv` installed.
+Google Ads and TikTok Ads run on your machine through the `uv` tool, which the Naota machine needs once: `winget install astral-sh.uv` (Windows) or see docs.astral.sh/uv. **Google Ads also needs Git** on the Naota machine, because `uvx` fetches the server straight from GitHub. Without Git, the connection fails at once even with `uv` installed.
 
-#### Connecting Meta Ads through the Graph API (your own Facebook App), one-time, about 10 minutes
+#### Connecting Meta Ads through the Graph API (your own Facebook App), once, about 10 minutes
 
-This is the self-serve route that works today, independent of Meta's MCP beta. You create your own Facebook App and Naota uses it to read your ad account data. Because the app is yours and stays in development mode, you can grant yourself read scopes WITHOUT Meta's App Review.
+This is the do-it-yourself route that works today and does not depend on Meta's MCP beta. You make your own Facebook App and Naota uses it to read your ad account data. Since the app is yours and stays in development mode, you can give yourself read permissions WITHOUT Meta's App Review.
 
-**Before you start: check which interface you have.** Meta is migrating the app management pages, so two people opening it at the same time can see two different menus. Look at the **left column** in the app:
+**First, see which version of the screens you have.** Meta is changing its app management pages, so two people can open it at the same moment and see different menus. Look at the **left column** of the app:
 
-- Seeing **"Products"** means the **OLD** interface.
-- Seeing **"Use cases"** and NO "Products" means the **NEW** interface.
+- If you see **"Products"**, you have the **OLD** screens.
+- If you see **"Use cases"** and NO "Products", you have the **NEW** screens.
 
-Both are identical except for where you open Facebook Login (step 2). If you cannot find "Products" or "Facebook Login for Business", you are almost certainly on the new interface, and it is not a permission problem or an unverified Business Manager.
+The two are the same except for where Facebook Login is (step 2). If you cannot find "Products" or "Facebook Login for Business", you almost certainly have the new screens; it is not a permissions problem or an unverified Business Manager.
 
-1. Go to [developers.facebook.com/apps](https://developers.facebook.com/apps) > **Create App**. Pick the **Business** type (or "Other") and name it anything (for example "Naota reads ads").
-2. Open the **Facebook Login** section, depending on the interface:
-   - **OLD**: **Products > Add product** > add **Facebook Login** (the REGULAR one, NOT "for Business"), then click **Settings**.
-   - **NEW**: left column **Use cases** > open **"Authenticate and request data from users with Facebook Login"** > **Customise** > **Settings**. That use case usually exists as soon as you create the app, so there is nothing to add.
-3. The **Valid OAuth Redirect URIs** field behaves **differently depending on where Naota is installed**:
-   - **On a personal machine** (a `localhost` address): **skip this field, nothing to fill in.** While the app is in Development mode, Meta **automatically allows** redirects to localhost, so the field deliberately rejects localhost. Meta says so right there: in development mode, http://localhost redirects are automatically allowed and need not be added. Being unable to fill it in is **correct**, not a fault, so move on. Just make sure Naota runs at **localhost** rather than 127.0.0.1.
-   - **On a VPS / custom domain**: **it is required**. Paste your exact https address and Save, for example `https://naota.yourdomain.com/connect/oauth/callback`. Outside localhost, Meta does not auto-allow and requires **https**; skipping this makes sign-in fail.
-   - **Do not type it by hand**: the Naota connection dialog has an address field with a **Copy** button that generates the EXACT address for your machine's domain; click Copy and paste it verbatim. Facebook matches **character by character** (including a trailing `/`), and one wrong character produces **"URL blocked"**.
-   - **Also for VPS / custom domains**: go to **App settings > Basic**, and in **App Domains** enter the bare domain, for example `naota.yourdomain.com` (NO `https://`, NO `/`), then scroll to the bottom and click **Save changes**. The Naota connection dialog has a Copy button for this domain too. Without it, Facebook reports **"Cannot load URL: the domain of this URL is not included in the app's domains"**.
-   - Do not go into "App settings > Advanced"; that is somewhere else entirely.
-4. Keep the app in **Development** mode (the toggle at the top stays on "In development"). Make sure you are an **Admin** of the app and of the ad account you want to read; that is what lets `ads_read` be granted without App Review.
-5. **Skip "Business verification" and "App review"** even though the app's "To do" panel suggests them. Those only matter when your app serves OTHER businesses accessing their data; using it for your own account needs neither, and doing it only adds days of waiting.
+1. Go to [developers.facebook.com/apps](https://developers.facebook.com/apps) > **Create App**. Choose the **Business** type (or "Other") and give it any name (for example "Naota reads ads").
+2. Open the **Facebook Login** section; where it is depends on the screens you have:
+   - **OLD**: **Products > Add product** > add **Facebook Login** (the NORMAL one, NOT "for Business"), then press **Settings**.
+   - **NEW**: left column **Use cases** > open **"Authenticate and request data from users with Facebook Login"** > **Customise** > **Settings**. That use case is normally already there when the app is created, so there is nothing to add.
+3. The **Valid OAuth Redirect URIs** box works **differently depending on where Naota is installed**:
+   - **On your own computer** (a `localhost` address): **skip this box; there is nothing to fill in.** While the app is in Development mode, Meta **allows** redirects to localhost **automatically**, so the box refuses localhost on purpose. Meta says so right there: in development mode, http://localhost redirects are automatically allowed and do not need to be added. Not being able to fill it in is **right**, not a mistake, so carry on. Just make sure you open Naota at **localhost**, not 127.0.0.1.
+   - **On a VPS or your own domain**: **this is required**. Paste your exact https address and Save, for example `https://naota.yourdomain.com/connect/oauth/callback`. Away from localhost, Meta does not allow it automatically and insists on **https**; if you skip it, sign-in fails.
+   - **Do not type it yourself**: the Naota connection box has an address field with a **Copy** button that produces the EXACT address for your machine's domain; press Copy and paste it as it is. Facebook compares it **character by character** (a `/` at the end included), and a single wrong character gives **"URL blocked"**.
+   - **Also for a VPS or your own domain**: go to **App settings > Basic**, type the bare domain in **App Domains**, for example `naota.yourdomain.com` (NO `https://`, NO `/`), then scroll to the bottom and press **Save changes**. The Naota connection box has a Copy button for this domain too. Without it, Facebook says **"Cannot load URL: the domain of this URL is not included in the app's domains"**.
+   - Do not go into "App settings > Advanced"; that is something else.
+4. Keep the app in **Development** mode (the switch at the top stays on "In development"). Make sure you are an **Admin** of the app and of the ad account you want to read; that is what lets `ads_read` be granted without App Review.
+5. **Skip "Business verification" and "App review"**, even though the app's "To do" panel suggests them. They only matter when your app serves OTHER businesses and their data; for your own account you need neither, and doing them only adds days of waiting.
 6. Go to **App settings > Basic** and copy the **App ID** and **App Secret**.
-7. Back in Naota, on the **Connections** page > the **Meta Ads (Facebook & Instagram)** card > paste the App ID and App Secret > **Connect**. The browser opens Facebook for you to approve; afterwards return to Naota and refresh.
+7. Back in Naota, on the **Connections** page > the **Meta Ads (Facebook & Instagram)** card > paste the App ID and App Secret > **Connect**. The browser opens Facebook for you to approve; then come back to Naota and refresh.
 
-Once connected, ask Naota in words: "how much did my Facebook ad account spend this week, and how did it perform?". Naota has read tools for the ad account list, performance (spend, impressions, clicks, CTR, CPC, reach, conversions) over a period, and the campaign list. All READ ONLY: Naota does not create or edit campaigns and does not spend your money.
+Once it is connected, just ask Naota: "how much did my Facebook ad account spend this week, and how did it perform?". Naota has reading tools for the list of ad accounts, results (spend, impressions, clicks, CTR, CPC, reach, conversions) over a period, and the list of campaigns. It ONLY READS: Naota does not create or change campaigns and does not spend your money.
 
-On expiry: Facebook tokens live about 60 days and Naota refreshes them while in use. If it goes unused long enough to expire, just click Connect again to sign into Facebook once more.
+When it expires: Facebook tokens last about 60 days and Naota renews them while they are being used. If it is left unused long enough to expire, just press Connect again and sign in to Facebook once more.
 
 ### 5b. Connecting Facebook Pages and Facebook Monitoring
 
-These two live in the **Social** group in the store and serve very different purposes:
+Both are in the **Social** group of the store and do very different jobs:
 
-- **Facebook Pages (posts, comments)**: manage YOUR OWN Pages when you ask. **the store no longer lists this card**: connecting the Page on the Facebook Messenger card on the Connections page covers messages, comments and posting ([31 - Messenger](31-messenger.md)). Machines that installed it keep using it; the rest of this entry is for that case. Read only shows the Page list, posts and comments; Full power posts text, photos, multi-photo albums and video, edits published posts, and replies to and deletes comments. The setup is identical to Meta Ads (Graph API) above and **reuses the same Facebook App**, with Page scopes added. When Facebook asks for permissions, remember to TICK the Pages. Defaults to **Read only**; deleting a post cannot be undone (Pages have no recycle bin), so only raise to Full power when you genuinely want Naota publishing.
-- **Facebook Monitoring (Apify)**: monitor other people's **public** Pages and Groups to find viral posts, returning share/reaction/comment counts so you can filter the hot ones. The important part: it scrapes through the Apify service and does NOT use your personal Facebook account, so there is no lock-out risk and it runs fine on a VPS 24/7. To connect: sign up at apify.com, go to Console > Settings > API & Integrations, copy the "Personal API token" and paste it in. Cost is per scrape, roughly 2.6 USD per 1000 posts. This connection is **read only** with no write path. Private groups are not supported yet (they would need a cookie).
+- **Facebook Pages (posts, comments)**: manages YOUR OWN Pages when you ask. **The store no longer lists this card**: connecting the Page on the Facebook Messenger card on the Connections page covers messages, comments and posting ([31 - Messenger](31-messenger.md)). Machines that already installed it keep using it, and the rest of this entry is for them. Read only shows the list of Pages, posts and comments; Full power posts text, photos, albums of several photos and video, edits posts already published, and replies to and deletes comments. The setup is the same as for Meta Ads (Graph API) above and **uses the same Facebook App**, with Page permissions added. When Facebook asks for permissions, remember to TICK the Pages. It starts on **Read only**; a deleted post cannot be brought back (Pages have no recycle bin), so only raise it to Full power when you really want Naota to publish.
+- **Facebook Monitoring (Apify)**: watches other people's **public** Pages and Groups to spot posts that are spreading fast, returning share, reaction and comment counts so you can pick out the popular ones. The key point: it collects data through the Apify service and does NOT use your own Facebook account, so there is no risk of being locked out and it runs fine on a VPS all day and night. To connect: sign up at apify.com, go to Console > Settings > API & Integrations, copy the "Personal API token" and paste it. You pay per collection, roughly 2.6 USD per 1000 posts. This connection only **reads** and has no way to write. Private groups are not supported yet (they would need a cookie).
 
-### 5c. The remaining connections in the store
+### 5c. The other connections in the store
 
-- **Composio** (App store group): one connection opens many apps (Gmail, Notion, Sheets, GitHub, Linear, Slack...). In Composio **For You → Connect my agent**, copy the `ck_*` consumer key for an MCP client and enter it in Naota. Naota uses `https://connect.composio.dev/mcp` with the `x-consumer-api-key` header; a Platform Project key (`ak_*`) or a Platform MCP server belongs to a different flow. Connect apps under **For You → Connect Apps**. If the consumer key changes, use **Reconnect** on the Naota Composio card to update it, then **Test**; reconnecting Calendar alone does not update Naota's stored key. **Permission note**: every action of every app runs through ONE shared Composio tool, so Naota checks each inner action by its Composio name (LIST, GET, FETCH, SEARCH... count as reads). Read only (the default) can read data from the apps you connected and list connected accounts; anything not clearly a read is blocked. To let Naota edit, send or delete, raise it to **Full power**, and at that point Naota can take ANY action on the apps you connected.
-- **Higgsfield** (Creative group): create and edit images and video with AI: generate images, generate video, upscale, outpaint, remove backgrounds, cut out subjects. One-tap sign-in with no app to create and no key to paste: click **Connect**, sign into your Higgsfield account and approve. Each generation or edit **spends prepaid credits** in your Higgsfield account. Defaults to Draft (generation works, deletion and payment blocked); to let Naota only browse history and save credits, lower it to Read only.
-- **X (Twitter)** (Social group): search and read posts, view public profiles and metrics through X's first-party MCP. Go to developer.x.com > Developer Portal > Projects & Apps > the "Keys and tokens" tab > generate a **Bearer Token** and paste it in. This is an App-only token, so it is **read only** and cannot post.
-- **Substack** (Marketing group): write and publish posts and newsletters in words. Naota calls the Substack API directly from internal Python, so NO Node install is needed. It needs three things: your Substack address, a session token (the `substack.sid` cookie from DevTools) and your User ID; the **Instructions** button in the connection dialog opens a page with a helper for fetching the User ID and address quickly. Defaults to **Draft**: it only creates drafts, publishing nothing and emailing nobody. To let Naota publish for REAL you must raise it to Full power; even then, publishing defaults to web only, and only when you explicitly say "email the subscribers" does Naota set the mail flag, and a sent email cannot be recalled. The session token has full account access, so guard it like a password.
+- **Composio** (App store group): one connection opens many apps (Gmail, Notion, Sheets, GitHub, Linear, Slack...). In Composio, go to **For You → Connect my agent**, copy the `ck_*` consumer key for an MCP client and enter it in Naota. Naota uses `https://connect.composio.dev/mcp` with the `x-consumer-api-key` header; a Platform Project key (`ak_*`) or a Platform MCP server is for a different setup. Connect apps under **For You → Connect Apps**. If the consumer key changes, use **Reconnect** on Naota's Composio card to update it, then **Test**; reconnecting only Calendar does not update the key Naota has saved. **About permissions**: every action of every app goes through ONE shared Composio tool, so Naota checks each action inside it by its Composio name (LIST, GET, FETCH, SEARCH... count as reading). Read only (the default) can read data from the apps you connected and list the connected accounts; anything that is not clearly a read is blocked. To let Naota change, send or delete, raise it to **Full power**, and from then on Naota can take ANY action in the apps you connected.
+- **Higgsfield** (Creative group): makes and edits images and video with AI: create images, create video, upscale, outpaint, remove backgrounds, cut out the subject. Signing in takes one tap, with no app to create and no key to paste: press **Connect**, sign in to your Higgsfield account and approve. Every image or video made or edited **uses prepaid credits** in your Higgsfield account. It starts on Draft (making things works, deleting and paying are blocked); to let Naota only look through the history and save credits, lower it to Read only.
+- **X (Twitter)** (Social group): search and read posts, see public profiles and figures through X's own MCP. Go to developer.x.com > Developer Portal > Projects & Apps > the "Keys and tokens" tab > generate a **Bearer Token** and paste it. It is an App-only token, so it **only reads** and cannot post.
+- **Substack** (Marketing group): write and publish posts and newsletters just by asking. Naota calls the Substack API directly from its own Python code, so you do NOT need to install Node. It needs three things: your Substack address, a session token (the `substack.sid` cookie from DevTools) and your User ID; the **Instructions** button in the connection box opens a page with a helper for getting the User ID and address quickly. It starts on **Draft**: it only creates drafts, publishes nothing and emails nobody. To let Naota publish for REAL you have to raise it to Full power; even then, it publishes to the web only unless you clearly say "email the subscribers", and only then does Naota switch on emailing. An email that has been sent cannot be called back. The session token has full access to the account, so keep it as safe as a password.
 
 ### 6. Managing one account (a chip)
 
 Click an account chip under Connected to open its menu:
 
-- **Test connection**: makes a trial call and reports how many tools are available.
-- **Set as default**: with several accounts of the same service, Naota prefers the default when you do not name a shop.
+- **Test connection**: makes a test call and says how many tools are available.
+- **Set as default**: when you have several accounts of one service, Naota uses the default one when you do not name a shop.
 - **Rename** / **Disable temporarily** / **Delete**.
 - **Change permission**: see Permissions.
-- **Block a specific tool**: for advanced users, type the name of a tool to forbid outright.
+- **Block a specific tool**: for advanced users, type the name of a tool that must never be used.
 - **Tool call log**: see what Naota called, when, and what was blocked.
 
 ### 7. The 3 permission levels (important)
 
-Each account has a permission level, and Naota blocks HARD at the call site:
+Each account has a permission level, and Naota blocks FIRMLY at the moment of the call:
 
-- **Read only**: view data only. Creating orders, editing data, sending messages are all blocked. The safest level, and the default for POS.
-- **Draft**: may write and edit ordinary data (notes, products...), while still BLOCKING money, order and messaging actions.
-- **Full power**: REAL actions: creating orders, sending messages, publishing pages. Enabling it requires ticking "I understand the risk"; Zalo carries its own additional warning.
+- **Read only**: only looks at data. Creating orders, changing data and sending messages are all blocked. The safest level, and where POS accounts start.
+- **Draft**: can write and change ordinary data (notes, products...), but money, orders and messages are still BLOCKED.
+- **Full power**: REAL actions: creating orders, sending messages, publishing pages. To switch it on you must tick "I understand the risk"; Zalo has its own extra warning on top.
 
-Smarter than the old build: Naota understands Pancake's "2 in 1" tools, where the same order tool passes for `list orders` but is blocked for `create order` when the permission is insufficient.
+Better than the old version: Naota understands Pancake's "2 in 1" tools, where the same order tool is allowed for `list orders` but blocked for `create order` when the permission is too low.
 
-Background loops are restricted further by their own mode: a `suggest` loop is read-only, and an `auto` loop never touches money, orders or messaging, regardless of what the account permission says.
+Background loops are limited further by their own mode: a `suggest` loop only reads, and an `auto` loop never touches money, orders or messages, whatever the account's permission says.
 
 ### 8. Adding a service that is not in the store (advanced)
 
-Service not in the store? Click the **Add your own (advanced)** card for the technical form from the old build (URL/command + headers/env, supporting HTTP, SSE and stdio). For services using standard MCP OAuth, Naota opens the sign-in page itself and keeps the token, working on a VPS too.
+Is the service not in the store? Press the **Add your own (advanced)** card for the technical form from the old version (URL or command + headers or env, with HTTP, SSE and stdio). For services that use standard MCP OAuth, Naota opens the sign-in page itself and keeps the token, and this works on a VPS too.
 
 ### 9. Removing a service from the store to keep it tidy
 
-The store has 29 services and you normally use a handful. Hover a store card and an **×** appears in the top right: clicking it removes that service from the store, from every brain's tool list, and from the context of every chat turn.
+The store has 29 services and most people use only a few. Move the mouse over a store card and an **×** appears at the top right: pressing it takes that service out of the store, out of every brain's tool list, and out of what each chat turn is given.
 
-Three things to know before clicking:
+Three things to know first:
 
-- **Removing is not deleting.** The service's files stay in the installation; Naota just remembers that you removed it. That is why updating Naota does **not** bring it back, while reinstalling is one click.
-- **Reinstall in the "Removed" area**, below the store and collapsed by default. Each removed service is a row with a **Reinstall** button.
-- **Your connections are NOT deleted.** If you have accounts wired to that service, Naota asks before removing. Once removed, those connections **stop running** (Naota no longer calls them) but remain under Connected, and a reminder strip appears at the top of the page. Reinstalling the service resumes them with no rewiring.
+- **Removing is not deleting.** The service's files stay in the install; Naota simply remembers that you removed it. That is why updating Naota does **not** bring it back, while putting it back takes one click.
+- **Put it back in the "Removed" area**, below the store and folded unless you open it. Every removed service is a row with a **Reinstall** button.
+- **Your connections are NOT deleted.** If you have accounts on that service, Naota asks before removing it. After removal those connections **stop working** (Naota no longer calls them) but they stay under Connected, and a reminder strip appears at the top of the page. Reinstalling the service brings them back with nothing to set up again.
 
 ### 10. "Only use Naota connections" (strict) mode
 
-Tick this box under Connected if you want Naota to use ONLY the connections declared here, ignoring MCPs installed in Claude Code on the machine: tighter control, avoiding accidental calls to your Claude account's tools. Note: this applies to the Claude Code engine (the Claude CLI strict flag); Codex's own MCP registry is managed by the codex command, so to make the ChatGPT engine drop a native server, remove it with `codex mcp remove <name>`.
+Tick this box under Connected if you want Naota to use ONLY the connections listed here and ignore MCPs installed in Claude Code on the machine. This gives you tighter control and avoids calling your Claude account's tools by accident. Note: it applies to the Claude Code engine (the Claude CLI's strict flag); Codex keeps its own list of MCPs, managed by the codex command, so to make the ChatGPT engine drop one of its own servers, remove it with `codex mcp remove <name>`.
 
-## Reading the numbers
+## Reading the figures
 
-Unchanged from before: ask directly in chat ("how much did we sell today, compared with yesterday?"), Naota calls the right source and answers with the formula of numbers + comparison with the previous period + cause + recommendation, and pushes 3 to 6 metrics into the metrics panel in the left column of the Naota screen. Closed periods are cached in the brain's `05 - Data Cache/`. With several shops, name the shop; without a name Naota uses the default account.
+Nothing has changed here: ask in chat ("how much did we sell today, compared with yesterday?"). Naota calls the right source and answers with the figures, a comparison with the previous period, the reason and a recommendation, and puts 3 to 6 figures into the metrics panel in the left column of the Naota screen. Periods that are over are saved in the brain's `05 - Data Cache/`. If you have several shops, say which one; if you do not, Naota uses the default account.
 
-## Tips
+## Useful habits
 
-- Name accounts after the shop so they are easy to reference in chat ("Kim Khi shop" versus "shop 2").
-- Leave POS on Read only if you only want reports; then Naota cannot create an order by accident.
-- The first message after a restart can be slow for locally running connections (Zalo, Webcake) because the tool has to boot; later turns are fast because Naota keeps the connection alive.
-- The tool call log is the first place to look when you suspect Naota "did something odd".
+- Name accounts after the shop so it is easy to refer to them in chat ("Kim Khi shop" rather than "shop 2").
+- Keep POS on Read only if you only want reports; then Naota can never create an order by mistake.
+- The first message after a restart can be slow for connections that run on your machine (Zalo, Webcake), because the tool has to start up; after that it is quick, because Naota keeps the connection open.
+- When you think Naota "did something strange", the tool call log is the first place to look.
 
-## Common problems
+## When something goes wrong
 
-- **Facebook says "URL blocked" during sign-in**: the redirect URI in the Facebook app does not match. Open the Naota connection dialog, click **Copy** on the redirect address and paste it VERBATIM into "Valid OAuth Redirect URIs" (Facebook Login > Settings), then Save. Do not type it; Facebook matches character by character.
-- **Facebook says "Cannot load URL: the domain of this URL is not included in the app's domains"**: App Domains is missing. Go to App settings > Basic > "App Domains", paste the bare domain (no https, no slash), using the Copy button in the connection dialog, and click "Save changes" at the bottom.
-- **Pasting a key reports that it is wrong or lacks permission**: recreate the API key in the service and paste again. For Pancake, check the key belongs to the right shop.
-- **Zalo reports that Node.js 20+ is required**: install Node.js from nodejs.org and try again.
-- **Google Ads / TikTok Ads will not connect**: check whether the machine has `uv` (`winget install astral-sh.uv`). **Google Ads also requires Git**, because `uvx` pulls the server from GitHub; without Git, `uv` alone is not enough. The first connection downloads packages so it can be slow; click Test again after a minute or two.
-- **The old Meta Ads card (first-party MCP, installed earlier) reports that self-serve / DCR connection is not allowed**: that is accurate rather than a fault on your machine. Meta's hosted MCP is in beta and only accepts a few pre-approved applications. Remove that card and use **Meta Ads (Facebook & Instagram)** above.
-- **Meta Ads (Graph API) reports that Facebook refused / redirect_uri**: check by install type. On a **personal machine**: (1) the app is in Development mode, which is what makes localhost acceptable, and leaving Development breaks it immediately; (2) Naota is opened at `localhost` rather than 127.0.0.1; (3) the App ID and App Secret were pasted correctly. On a **VPS/domain**: check that Valid OAuth Redirect URIs holds your exact **https** address, matching character by character including the `/connect/oauth/callback` path.
-- **You cannot enter localhost into "Valid OAuth Redirect URIs"**: correct, and not a fault. In Development mode Meta allows localhost automatically and blocks manual entry, with a note next to the field. Skip it and continue; only VPS/domain installs need to fill it in.
-- **A panel appears reading "Invalid Scopes: pages_show_list, pages_read_engagement, ..." (or ads_read, business_management)**: **click OK and continue.** This warning is only shown to the app's creator and **does not block sign-in**; the message itself says "This message is only shown to developers". While the app is in Development mode and you are an app Admin, Facebook still grants the scopes, so in most cases the connection works right away. A quick check: after connecting, ask Naota to "list my Pages"; seeing them all means everything is fine.
+- **Facebook says "URL blocked" while signing in**: the redirect URI in the Facebook app does not match. Open the Naota connection box, press **Copy** next to the redirect address and paste it AS IT IS into "Valid OAuth Redirect URIs" (Facebook Login > Settings), then Save. Do not type it; Facebook compares character by character.
+- **Facebook says "Cannot load URL: the domain of this URL is not included in the app's domains"**: App Domains is empty. Go to App settings > Basic > "App Domains", paste the bare domain (no https, no slash) using the Copy button in the connection box, and press "Save changes" at the bottom.
+- **A pasted key is reported as wrong or lacking permission**: create the API key again in the service and paste it again. For Pancake, check that the key belongs to the right shop.
+- **Zalo says it needs Node.js 20+**: install Node.js from nodejs.org and try again.
+- **Google Ads or TikTok Ads will not connect**: check that the machine has `uv` (`winget install astral-sh.uv`). **Google Ads also needs Git**, because `uvx` fetches the server from GitHub; `uv` alone is not enough without Git. The first connection downloads packages, so it can be slow; press Test again after a minute or two.
+- **The old Meta Ads card (Meta's own MCP, installed earlier) says self-serve / DCR connection is not allowed**: that is true and not a fault on your machine. Meta's hosted MCP is in beta and only accepts a few apps approved in advance. Remove that card and use **Meta Ads (Facebook & Instagram)** above.
+- **Meta Ads (Graph API) says Facebook refused / redirect_uri**: check according to where Naota is installed. On **your own computer**: (1) the app is in Development mode, which is what makes localhost acceptable, and leaving Development breaks it at once; (2) Naota is opened at `localhost`, not 127.0.0.1; (3) the App ID and App Secret were pasted correctly. On a **VPS or domain**: check that Valid OAuth Redirect URIs contains your exact **https** address, matching character by character, including the `/connect/oauth/callback` path.
+- **You cannot type localhost into "Valid OAuth Redirect URIs"**: that is right and not a fault. In Development mode Meta allows localhost by itself and blocks typing it, with a note next to the box. Skip it and carry on; only VPS or domain installs need to fill it in.
+- **A box says "Invalid Scopes: pages_show_list, pages_read_engagement, ..." (or ads_read, business_management)**: **press OK and carry on.** Only the person who made the app sees this warning, and it **does not stop the sign-in**; the message itself says "This message is only shown to developers". While the app is in Development mode and you are its Admin, Facebook still grants the permissions, so in most cases the connection works straight away. To check quickly: after connecting, ask Naota to "list my Pages"; if you see all of them, everything is fine.
 
-  **Only if** the connection completes and Naota sees no Pages (or no ad accounts) do you need to add scopes. In the **new interface**, scopes are gated per use case: an app created with the "Authenticate and request data from users" use case only has `email` and `public_profile`. To add them:
-  - **Page scopes**: **Add use case** > pick **"Manage everything on your Page"** > **Customise** > the **Permissions** tab > click Add for `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`. `pages_show_list` and `business_management` usually come with that use case already.
-  - **Ads scopes**: **Add use case** > pick the ads-related use case (Marketing API) > **Customise** > the **Permissions** tab > add `ads_read` and `business_management`.
-  - **Old interface**: go to **Products > Add product** and add **Marketing API** (for ads) or regular **Facebook Login** (for Pages); in Development mode you can grant these to yourself without App Review.
-  Once added, return to Naota and click Connect again.
-- **You want Naota to manage ONE MORE Page**: click **Reconnect** on the Facebook Pages card. Facebook shows the **"Choose what you allow"** screen again: tick the new Page while **keeping the old ones ticked** (unticking a Page revokes Naota's access to it), then click Continue. There is no need to delete the account and start over. If Facebook skips straight past with "Continue as <your name>" without letting you choose, check that Naota is up to date; older builds lacked the parameter forcing Facebook to ask again, so the Page selection screen was skipped.
-- **Meta Ads (Graph API) reports no ad accounts found**: the token lacks `ads_read`, or the signed-in Facebook account is not an admin of any ad account; check your role in Business/Ads Manager.
-- **The app has no "Products" item, or no "Facebook Login for Business"**: you are on Meta's **NEW** interface, where the Products menu was replaced by **Use cases**. Go to the left column **Use cases > Customise > Settings** to find the redirect URI field. This is NOT caused by an unverified Business Manager or missing permissions; see step 2 in the guide above.
-- **You cannot find "Facebook Login for Business" even in the right place**: the "for Business" version only appears for apps created with the **Business** type, and an app's type cannot be changed. But Naota's setup uses **regular Facebook Login**, so you do not need the business version.
-- **The QR code expired**: click retry for a new one (Zalo QR codes live about 3 minutes).
-- **A tool was blocked with a note about a restricted permission level**: that is by design. Raise the account's permission in the chip menu if you genuinely want Naota doing that.
-- **A source that flickers, such as "the first order goes through, the second drops the connection"** (common with Pancake POS): fixed. Each source has one session, and every chat turn re-asks that session for its tool list. That re-ask queues behind the order in flight, and after 20 seconds the old build **killed the whole session**, killing the half-created order with it, after which the source vanished from the toolbox and Naota reported that no POS was connected. Now a source that is running a tool is left alone, and the previous tool list is kept. The Connections page also stops flagging a busy source as broken.
-- **After updating from an older build**: old MCP servers migrate into accounts on the Connections page automatically (the original is backed up in `mcp_servers.v1.bak.json`), so nothing needs redeclaring.
-- **You want the old mechanism back** (one entry per server, no hub): set `"mcp": {"hub": false}` in `server/settings.json` and restart.
+  **Only if** the connection finishes and Naota sees no Pages (or no ad accounts) do you need to add permissions. In the **new screens**, permissions are tied to use cases: an app created with the "Authenticate and request data from users" use case only has `email` and `public_profile`. To add more:
+  - **Page permissions**: **Add use case** > choose **"Manage everything on your Page"** > **Customise** > the **Permissions** tab > press Add for `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`. `pages_show_list` and `business_management` usually come with that use case already.
+  - **Ads permissions**: **Add use case** > choose the use case for ads (Marketing API) > **Customise** > the **Permissions** tab > add `ads_read` and `business_management`.
+  - **Old screens**: go to **Products > Add product** and add **Marketing API** (for ads) or normal **Facebook Login** (for Pages); in Development mode you can give these to yourself without App Review.
+  When you have added them, go back to Naota and press Connect again.
+- **You want Naota to manage ONE MORE Page**: press **Reconnect** on the Facebook Pages card. Facebook shows the **"Choose what you allow"** screen again: tick the new Page and **leave the old ones ticked** (unticking a Page takes away Naota's access to it), then press Continue. You do not need to delete the account and start again. If Facebook jumps straight past with "Continue as <your name>" without letting you choose, make sure Naota is up to date; older versions did not send the setting that makes Facebook ask again, so the Page choice was skipped.
+- **Meta Ads (Graph API) says no ad accounts were found**: the token does not have `ads_read`, or the Facebook account you signed in with is not an admin of any ad account; check your role in Business Manager or Ads Manager.
+- **The app has no "Products" item, or no "Facebook Login for Business"**: you have Meta's **NEW** screens, where the Products menu became **Use cases**. Go to the left column **Use cases > Customise > Settings** to find the redirect URI box. This is NOT because of an unverified Business Manager or missing permissions; see step 2 of the guide above.
+- **You cannot find "Facebook Login for Business" even in the right place**: the "for Business" version only appears for apps created as the **Business** type, and an app's type cannot be changed. But Naota uses **normal Facebook Login**, so you do not need the business version.
+- **The QR code has expired**: press retry to get a new one (Zalo QR codes last about 3 minutes).
+- **A tool was blocked with a note about a limited permission level**: that is intended. Raise the account's permission in the chip menu if you really want Naota to do that.
+- **A source that keeps dropping out, like "the first order goes through, the second loses the connection"** (often seen with Pancake POS): this is fixed. Each source has one session, and every chat turn asks that session again for its list of tools. That request waited behind the order being placed, and after 20 seconds the old version **killed the whole session**, taking the half-made order with it; then the source disappeared from the toolbox and Naota said no POS was connected. Now a source that is in the middle of a tool call is left alone, and the previous tool list is kept. The Connections page has also stopped marking a busy source as broken.
+- **After updating from an older version**: old MCP servers are moved into accounts on the Connections page automatically (the original is backed up as `mcp_servers.v1.bak.json`), so there is nothing to set up again.
+- **You want the old way back** (one entry per server, no hub): set `"mcp": {"hub": false}` in `server/settings.json` and restart.
 
-## Related
+## See also
 
-- [Models & engines](10-models-and-engines.md) - which brain can use what, and where to switch model.
-- [Zalo Agent MCP](12-zalo-agent-mcp.md) - QR sign-in, the eleven tools and permissions.
-- [Chat & voice](02-chat-and-voice.md) - asking for numbers in words.
-- [Usage: tokens & cost](23-usage-and-cost.md) - seeing how much tool calling is burning.
+- [Models and engines](10-models-and-engines.md) - which brain can use what, and where to change the model.
+- [Zalo Agent MCP](12-zalo-agent-mcp.md) - signing in with a QR code, the eleven tools and permissions.
+- [Chat and voice](02-chat-and-voice.md) - asking for figures in words.
+- [Usage: tokens and cost](23-usage-and-cost.md) - how much tool calling is costing.
