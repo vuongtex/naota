@@ -4204,14 +4204,17 @@ class _ChannelTurnScope:
         return self
 
     def __exit__(self, kind, exc, _tb):
-        if kind is not None and issubclass(kind, asyncio.CancelledError):
-            _CONTEXT_RUNTIME.finish(self.runtime_trace, "CANCELLED", "cancelled")
-        elif isinstance(exc, Exception):
-            _CONTEXT_RUNTIME.note_error(self.runtime_trace, type(exc).__name__)
-            _CONTEXT_RUNTIME.finish(self.runtime_trace, "FAILED", type(exc).__name__)
-        trace_token, turn_token = self.tokens
-        turn_context.reset(turn_token)
-        context_runtime.reset_trace(trace_token)
+        try:
+            if kind is not None and issubclass(kind, asyncio.CancelledError):
+                _CONTEXT_RUNTIME.finish(self.runtime_trace, "CANCELLED", "cancelled")
+            elif isinstance(exc, Exception):
+                _CONTEXT_RUNTIME.note_error(self.runtime_trace, type(exc).__name__)
+                _CONTEXT_RUNTIME.finish(self.runtime_trace, "FAILED", type(exc).__name__)
+        finally:
+            # Undone even when closing the trace fails, as the old `finally` of `_tg_answer` did.
+            trace_token, turn_token = self.tokens
+            turn_context.reset(turn_token)
+            context_runtime.reset_trace(trace_token)
 
 
 async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=None,
