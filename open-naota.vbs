@@ -45,6 +45,10 @@ Function Reply(target)
   Set Reply = Nothing
   On Error Resume Next
   Set req = CreateObject("WinHttp.WinHttpRequest.5.1")
+  ' 1 = HTTPREQUEST_PROXYSETTING_DIRECT: 127.0.0.1 never goes through a proxy. Without it a
+  ' machine-wide WinHTTP proxy (netsh winhttp set proxy) would get this request and the
+  ' local server would never count as up.
+  req.SetProxy 1
   req.SetTimeouts 2000, 2000, 2000, 2000
   req.Open "GET", target, False
   req.Send
