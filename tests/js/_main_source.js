@@ -23,6 +23,7 @@ const MAIN_PARTS = [
   'routes/brains.py',
   'routes/autostart.py',
   'routes/changelog.py',
+  'routes/runtime_page.py',
 ];
 
 function mainFamilySource() {
