@@ -103,7 +103,7 @@ function Finish($code) {
   if ($LogFile) { try { Stop-Transcript | Out-Null } catch { } }
   Line ""
   if ($code -eq 0) {
-    Ok "Xong. Tu nay mo Naota bang bieu tuong NAOTA tren Desktop hoac trong Start menu."
+    Ok "Xong. Lan sau mo Naota bang bieu tuong NAOTA tren Desktop hoac trong Start menu."
     if (-not $NoPause) { Start-Sleep -Seconds 3 }
   } else {
     Err "Cai dat chua xong. Xem cac dong mau do phia tren de biet con thieu gi."
