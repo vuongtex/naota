@@ -1,27 +1,25 @@
-# ============================================================================
-# NAOTA - override cho kết nối Google Workspace / Google Tasks khi chạy Docker TRÊN MÁY TÍNH
-# (Docker Desktop Windows/macOS, hoặc Linux có màn hình).
+# Extra file for the Google Workspace and Google Tasks connections when Naota runs in Docker ON A
+# DESKTOP (Docker Desktop on Windows or macOS, or Linux with a screen).
 #
-# Vì sao cần: hai kết nối này đăng nhập Google bằng OAuth "ứng dụng máy tính". Bấm đồng ý xong,
-# Google chuyển trình duyệt về http://localhost:8000/oauth2callback trên CHÍNH MÁY bạn. Naota nằm
-# trong container nên cổng 8000 đó phải được mở từ máy bạn vào container. Naota tự lo phần trong
-# container (cho chỗ nhận kết quả nghe trên mọi địa chỉ của container); file này mở cổng ở máy bạn.
+# Both connections sign in to Google as a "desktop app". After you press Allow, Google sends the
+# browser to http://localhost:8000/oauth2callback on YOUR machine. Naota is inside the container,
+# so that port has to lead from your machine into it. Naota already listens on every address
+# inside the container; this file opens the port on your side.
 #
-# Cổng chỉ mở cho CHÍNH MÁY này (127.0.0.1), không ra mạng LAN hay Internet.
+# The port is open to this machine only (127.0.0.1), never to the LAN or the Internet.
 #
-# CÁCH DÙNG (một lần, trong thư mục chứa docker-compose.yml):
+# How to use it (once, in the folder that has docker-compose.yml):
 #   curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.google.yml
 #   docker compose -f docker-compose.yml -f docker-compose.google.yml up -d
 #
-# Cập nhật về sau: update.sh tự giữ file này khi container đang mở cổng 8000. Tự chạy lệnh thì
-# nhớ kèm `-f docker-compose.google.yml`, không thì lần up đó gỡ mất cổng.
+# Later updates: update.sh keeps this file by itself while the container has port 8000 open. When
+# you run compose by hand, add `-f docker-compose.google.yml`, or that run closes the port again.
 #
-# Máy đã có chương trình khác dùng cổng 8000: tắt chương trình đó khi đăng nhập Google, vì Google
-# chỉ trả về đúng localhost:8000.
+# If another program already uses port 8000, close it while you sign in: Google only ever returns
+# to localhost:8000.
 #
-# Trên VPS (truy cập qua tên miền) KHÔNG dùng file này: dùng hai thẻ Lịch và Gmail riêng, hai thẻ
-# đó đăng nhập ngay trong dashboard.
-# ============================================================================
+# On a VPS reached through a domain, do NOT use this file. Use the separate Calendar and Gmail
+# cards instead; they sign in right in the dashboard.
 services:
   naota:
     ports:

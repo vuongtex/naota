@@ -1,131 +1,146 @@
 #!/bin/sh
-# Entrypoint container: DỜI các thư mục HOME mà CLI ngoài ghi vào sang volume /data
-# rồi mới chạy lệnh chính (uvicorn).
+# Container start script. Before the server command runs, it moves the HOME folders that outside
+# CLIs write to onto the /data volume, then hands over to that command (uvicorn).
 #
-# Vì sao tồn tại : Antigravity CLI (`agy`) do người dùng tự cài vào
-# ~/.local/bin và giữ đăng nhập trong ~/.antigravity / ~/.config / ~/.gemini - tất cả nằm trong
-# HOME của container, mà HOME KHÔNG nằm trên volume nào (chỉ /data, /brains, ~/.claude,
-# ~/.codex được persist). Mỗi lần cập nhật image là container mới, HOME mới tinh: bay
-# cả binary lẫn đăng nhập, người dùng phải cài + đăng nhập lại từ đầu, mãi mãi.
+# The problem it solves: only /data, /brains, ~/.claude and ~/.codex live on volumes. The rest of
+# HOME belongs to the container, and every image update makes a new container with an empty HOME.
+# Anything a CLI keeps there (the binary the user installed, the sign-in, its settings) would be
+# gone after each update, and the user would install and sign in again, every time.
 #
-# Cách chữa: mỗi lần boot, link ~/.local, ~/.antigravity, ~/.config, ~/.gemini, ~/.grok vào /data/home/
-# (volume /data sẵn có nên KHÔNG cần người dùng sửa docker-compose - chỉ cần image mới).
-# Lần đầu sau khi có bản này, nội dung đang có trong HOME được dọn sang volume trước
-# khi link, nên ai đã lỡ cài agy trong container hiện tại cũng không mất gì.
+# The fix: on every start, each folder in KEEP below becomes a link into $PERSIST_ROOT on the /data
+# volume. /data already exists in every compose file, so a new image is all it takes. The first
+# start with this script moves whatever is already in HOME onto the volume before linking, so a
+# CLI installed in the running container is not lost.
 #
-# An toàn: mọi bước đều nhịn lỗi (|| true / continue) - /data hỏng quyền thì bỏ qua
-# việc link và server VẪN LÊN, chỉ mất tính năng giữ-qua-update chứ không chết app.
+# Nothing here may stop the server. Every step swallows its own error: if /data cannot be written,
+# the links are skipped and the server still starts, only without keeping these folders.
 set -u
 
 PERSIST_ROOT="${NAOTA_HOME_PERSIST:-/data/home}"
 
-# ~/.gemini: `agy` để cấu hình MCP (~/.gemini/config/mcp_config.json - chỗ Naota đấu hub
-# vào) và token OAuth của MCP ở đó. Thiếu nó thì mỗi lần cập nhật là mất hết kết nối MCP
-# người dùng tự thêm, dù đăng nhập Google vẫn còn.
-#
-# ~/.grok: đăng nhập xAI của Grok Build (`~/.grok/auth.json`) cộng cấu hình cá nhân. Bỏ sót
-# Trước đây, nó hỏng đúng kiểu đã hỏng với `agy` - chỉ khó thấy hơn
-# một bậc: binary `grok` nằm ở ~/.local/bin nên ĐƯỢC giữ, thẻ Models vẫn báo "Đã cài CLI",
-# chỉ mỗi phiên đăng nhập là bay. Lỗi đã gặp: mỗi lần nâng cấp bản mới là grok
-# lại bị logout. Thêm một chữ vào danh sách này là xong, không phải sửa docker-compose.
-#
-# ~/.google_workspace_mcp: phiên đăng nhập Google Workspace của MCP cùng tên. Thiếu thì mỗi lần
-# dựng lại container là phải đăng nhập Google lại.
-#
-# ~/.npm and ~/.cache (2026-11-13): where `npx` and `uvx` keep the packages of the MCP sources they
-# run (~/.npm/_npx, ~/.cache/uv). Outside a volume they were lost with every update, so right after
-# an update EVERY such source downloaded and installed its packages again, all at the same moment.
-# On a small VPS that filled the disk queue and the memory exactly while the server was starting:
-# pages froze, the health check failed and the container was taken out of service (owner report
-# 2026-11-13: "it happens right after an update"). Kept on the volume, a source starts after an
-# update the way it starts after a plain restart.
+# What each kept folder holds:
+#   .local                ~/.local/bin, where `agy` and `grok` are installed.
+#   .antigravity, .config the Antigravity CLI sign-in.
+#   .gemini               `agy` MCP settings (~/.gemini/config/mcp_config.json, where Naota plugs in
+#                         its hub) and the MCP OAuth tokens. Without it every update drops the MCP
+#                         connections the user added, even though the Google sign-in survives.
+#   .grok                 the Grok Build sign-in (~/.grok/auth.json) and its settings. It was missing
+#                         once: the `grok` binary sat in ~/.local/bin and survived, the Models card
+#                         still said the CLI was installed, and only the sign-in vanished after each
+#                         update. Adding a name here is the whole fix; compose needs no change.
+#   .google_workspace_mcp the Google Workspace MCP sign-in.
+#   .npm, .cache          the packages `npx` and `uvx` fetch for MCP sources (~/.npm/_npx,
+#                         ~/.cache/uv). Lost on each update, every source re-installed its packages
+#                         at once while the server was starting; on a small VPS that filled the disk
+#                         and the memory, pages froze, the health check failed and the container was
+#                         taken down (owner report 2026-11-13). On the volume, a source starts after
+#                         an update the way it starts after a plain restart.
+# tests/python/test_docker_giu_home_va_cli.py reads the `for d in` line below, so keep it on one line.
 for d in .local .antigravity .config .gemini .grok .google_workspace_mcp .npm .cache; do
-    src="$HOME/$d"
-    dst="$PERSIST_ROOT/$d"
-    # Đã là symlink (boot thứ hai trở đi) → xong từ lâu.
-    [ -L "$src" ] && continue
-    mkdir -p "$dst" 2>/dev/null || continue
-    # Container hiện tại đã có sẵn nội dung (agy cài trước bản này) → dọn sang volume,
-    # KHÔNG ghi đè file đã có bên volume (bản bên volume là bản sống qua update).
-    if [ -d "$src" ]; then
-        cp -an "$src/." "$dst/" 2>/dev/null || true
-        rm -rf "$src" 2>/dev/null || continue
+    home_dir="$HOME/$d"
+    kept_dir="$PERSIST_ROOT/$d"
+    # A link means an earlier start already did the work.
+    if [ -L "$home_dir" ]; then
+        continue
     fi
-    ln -sfn "$dst" "$src" 2>/dev/null || true
+    mkdir -p "$kept_dir" 2>/dev/null || continue
+    if [ -d "$home_dir" ]; then
+        # Move what this container already has, but never overwrite the volume copy: that one is
+        # the copy that has lived through updates.
+        cp -an "$home_dir/." "$kept_dir/" 2>/dev/null || true
+        rm -rf "$home_dir" 2>/dev/null || continue
+    fi
+    ln -sfn "$kept_dir" "$home_dir" 2>/dev/null || true
 done
 
-# Packages npx installed (~/.npm/_npx) may hold code built for ONE Node major version. When an update
-# brings another major, drop them so npx installs them again instead of failing to load them. The
-# download cache next to them stays, so that reinstall needs little or no network.
-NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || true)"
-NODE_STAMP="$PERSIST_ROOT/.npm/.naota-node-major"
-if [ -n "$NODE_MAJOR" ] && [ -d "$PERSIST_ROOT/.npm" ]; then
-    if [ -f "$NODE_STAMP" ] && [ "$(cat "$NODE_STAMP" 2>/dev/null)" != "$NODE_MAJOR" ]; then
+# Packages under ~/.npm/_npx can contain code built for one Node major version. When the image
+# brings a different major, remove them so npx installs them afresh instead of failing to load
+# them. The download cache beside them is kept, so the reinstall needs little or no network.
+node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || true)"
+node_mark="$PERSIST_ROOT/.npm/.naota-node-major"
+if [ -n "$node_major" ] && [ -d "$PERSIST_ROOT/.npm" ]; then
+    last_major=""
+    [ -f "$node_mark" ] && last_major="$(cat "$node_mark" 2>/dev/null)"
+    if [ -f "$node_mark" ] && [ "$last_major" != "$node_major" ]; then
         rm -rf "$PERSIST_ROOT/.npm/_npx" 2>/dev/null || true
     fi
-    echo "$NODE_MAJOR" > "$NODE_STAMP" 2>/dev/null || true
+    echo "$node_major" > "$node_mark" 2>/dev/null || true
 fi
 
-# ~/.claude.json: cấu hình toàn cục của Claude Code (MCP cấp người dùng, trạng thái đã giới thiệu,
-# lựa chọn đã chốt). Là một FILE nằm cạnh volume ~/.claude chứ không ở trong nó, nên trước bản
-# này nó bay theo mỗi lần dựng lại container. Link file sang /data/home.
-# Claude Code ghi xuyên qua symlink; nếu có lần nó thay link bằng file thật thì boot sau dọn
-# file đó sang volume rồi link lại, nên mất nhiều nhất phần đổi giữa hai lần boot.
-f="$HOME/.claude.json"
-pf="$PERSIST_ROOT/.claude.json"
-if [ ! -L "$f" ] && mkdir -p "$PERSIST_ROOT" 2>/dev/null; then
-    if [ -f "$f" ]; then
-        # Bản trên volume là bản sống qua update, nên nó THẮNG; chỉ khi file trong HOME mới hơn
-        # (Claude Code vừa ghi thay link trong chính container này) mới chép đè sang volume.
-        if [ ! -f "$pf" ] || [ "$f" -nt "$pf" ]; then
-            cp -p "$f" "$pf" 2>/dev/null || true
+# ~/.claude.json holds Claude Code's global settings (user-level MCP servers, onboarding state,
+# saved choices). It is a FILE beside the ~/.claude volume, not inside it, so it used to vanish on
+# every rebuild. It is linked to a copy on the volume. Claude Code writes through the link; if it
+# ever replaces the link with a real file, the next start moves that file to the volume and links
+# again, so at most the changes made between two starts are at stake.
+claude_cfg="$HOME/.claude.json"
+kept_cfg="$PERSIST_ROOT/.claude.json"
+if [ ! -L "$claude_cfg" ] && mkdir -p "$PERSIST_ROOT" 2>/dev/null; then
+    if [ -f "$claude_cfg" ]; then
+        # The volume copy wins. It is only overwritten when the file in HOME is newer, which means
+        # Claude Code has just written a real file in place of the link in this container.
+        if [ ! -f "$kept_cfg" ] || [ "$claude_cfg" -nt "$kept_cfg" ]; then
+            cp -p "$claude_cfg" "$kept_cfg" 2>/dev/null || true
         fi
-        [ -f "$pf" ] && rm -f "$f" 2>/dev/null
+        if [ -f "$kept_cfg" ]; then
+            rm -f "$claude_cfg" 2>/dev/null
+        fi
     fi
-    # Máy mới tinh: tạo sẵn một cấu hình rỗng hợp lệ trên volume để link ngay từ boot đầu.
-    [ -e "$f" ] || [ -f "$pf" ] || printf '{}\n' > "$pf" 2>/dev/null || true
-    if [ ! -e "$f" ] && [ -f "$pf" ]; then
-        ln -sfn "$pf" "$f" 2>/dev/null || cp -p "$pf" "$f" 2>/dev/null || true
+    # A brand-new machine: put an empty but valid config on the volume so the link works at once.
+    if [ ! -e "$claude_cfg" ] && [ ! -f "$kept_cfg" ]; then
+        printf '{}\n' > "$kept_cfg" 2>/dev/null || true
+    fi
+    if [ ! -e "$claude_cfg" ] && [ -f "$kept_cfg" ]; then
+        ln -sfn "$kept_cfg" "$claude_cfg" 2>/dev/null || cp -p "$kept_cfg" "$claude_cfg" 2>/dev/null || true
     fi
 fi
 
-# Tự cài Antigravity CLI (`agy`) và Grok Build (`grok`) nếu máy chưa có.
+# Antigravity CLI (`agy`) and Grok Build (`grok`) are installed here when missing.
 #
-# Vì sao không có sẵn trong image như claude/codex: hai CLI này không phát hành qua npm mà qua
-# script tải về của chính Google và xAI, và nhúng binary của họ vào image công khai trên GHCR là
-# phân phối lại phần mềm của người khác. Nên image để trống, còn container tự tải về lúc chạy,
-# đúng như `install.sh` và `install.ps1` đã làm cho bản cài trên máy.
+# Unlike claude and codex they are not on npm: Google and xAI publish them through their own
+# install scripts, and baking their binaries into a public GHCR image would mean redistributing
+# their software. So the image ships without them and the container fetches them at run time,
+# the same way install.sh and install.ps1 do on a plain machine. Before this, Docker users saw
+# "CLI not installed" on the Models page with a command to type, and a Hostinger user has almost
+# nowhere to type it.
 #
-# Trước bản này, người dùng Docker thấy thẻ "CLI chưa cài" ở trang Models kèm một lệnh phải tự gõ,
-# mà khách cài qua Hostinger gần như không có chỗ để gõ. Giờ container tự làm hộ.
-#
-# - CHẠY NỀN: server lên ngay, không chờ hai lượt tải. Thẻ Models đọc file trạng thái bên dưới
-#   để nói "đang tự cài" thay vì đưa lệnh bắt người ta gõ.
-# - CÀI MỘT LẦN: agy vào ~/.local/bin, grok vào ~/.grok/bin, cả hai đã được link sang /data ở
-#   vòng lặp trên nên SỐNG QUA mọi lần cập nhật image. Boot sau thấy có rồi thì không làm gì.
-# - HỎNG THÌ THÔI: mạng chặn, nhà cung cấp đổi URL... chỉ ghi lại để thẻ Models nói thật, lần
-#   khởi động sau thử lại. Không bao giờ cản server lên.
-# - Tắt hẳn: đặt NAOTA_AUTO_INSTALL_CLIS=0 (máy không ra Internet, hoặc không muốn có hai CLI này).
-CLI_STATE="$PERSIST_ROOT/.cli-auto-install"
-co_cli() {   # <tên binary> <đường dẫn cài mặc định>
+#   - It runs in the background: the server starts at once, without waiting for two downloads.
+#     The Models card reads the state files (server/cli_autoinstall.py) and says "installing".
+#   - It runs once: agy goes to ~/.local/bin and grok to ~/.grok/bin, both linked onto /data by the
+#     loop above, so they survive every update. A later start finds them and does nothing.
+#   - A failure is only written down (blocked network, a moved URL...) so the card can tell the
+#     truth; the next start tries again. It never holds the server back.
+#   - NAOTA_AUTO_INSTALL_CLIS=0 turns it off (no Internet, or the owner does not want these CLIs).
+cli_state="$PERSIST_ROOT/.cli-auto-install"
+
+has_cli() {   # <binary> <default install path>
     command -v "$1" >/dev/null 2>&1 || [ -x "$2" ] || [ -x "$HOME/.local/bin/$1" ]
 }
-tu_cai_cli() {   # <tên binary> <đường dẫn cài mặc định> <URL script cài>
-    co_cli "$1" "$2" && { echo "ok $(date +%s)" > "$CLI_STATE/$1" 2>/dev/null; return 0; }
-    echo "installing $(date +%s)" > "$CLI_STATE/$1" 2>/dev/null
-    echo "[$(date -u +%FT%TZ)] cài $1 từ $3" >> "$CLI_STATE/install.log" 2>/dev/null
-    if curl -fsSL --max-time 300 "$3" | bash >> "$CLI_STATE/install.log" 2>&1 && co_cli "$1" "$2"; then
-        echo "ok $(date +%s)" > "$CLI_STATE/$1" 2>/dev/null
+
+mark_cli() {   # <binary> <word>: one line "<word> <unix time>" that the Models card reads
+    echo "$2 $(date +%s)" > "$cli_state/$1" 2>/dev/null
+}
+
+install_cli() {   # <binary> <default install path> <install script URL>
+    if has_cli "$1" "$2"; then
+        mark_cli "$1" ok
+        return 0
+    fi
+    mark_cli "$1" installing
+    echo "[$(date -u +%FT%TZ)] cài $1 từ $3" >> "$cli_state/install.log" 2>/dev/null
+    if curl -fsSL --max-time 300 "$3" | bash >> "$cli_state/install.log" 2>&1 && has_cli "$1" "$2"; then
+        mark_cli "$1" ok
     else
-        echo "failed $(date +%s)" > "$CLI_STATE/$1" 2>/dev/null
+        mark_cli "$1" failed
     fi
 }
-# Tách hai lớp: lớp ngoài thoát ngay nên lớp trong mồ côi và về tay tini (PID 1), tini dọn nó khi
-# xong. Chỉ một lớp thì sau `exec` nó là con của uvicorn, Python không dọn con lạ, để lại zombie.
-if [ "${NAOTA_AUTO_INSTALL_CLIS:-1}" != "0" ] && mkdir -p "$CLI_STATE" 2>/dev/null; then
+
+# Two nested subshells on purpose. The outer one exits at once, so the inner one is orphaned and
+# adopted by tini (PID 1), which reaps it when it ends. With a single level it would become a child
+# of uvicorn after `exec`, and Python does not reap children it did not start: a zombie is left.
+if [ "${NAOTA_AUTO_INSTALL_CLIS:-1}" != "0" ] && mkdir -p "$cli_state" 2>/dev/null; then
     ( (
-        tu_cai_cli agy "$HOME/.local/bin/agy" https://antigravity.google/cli/install.sh
-        tu_cai_cli grok "$HOME/.grok/bin/grok" https://x.ai/cli/install.sh
+        install_cli agy "$HOME/.local/bin/agy" https://antigravity.google/cli/install.sh
+        install_cli grok "$HOME/.grok/bin/grok" https://x.ai/cli/install.sh
     ) </dev/null >/dev/null 2>&1 & )
 fi
 

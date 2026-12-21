@@ -1,89 +1,91 @@
-<!-- translated-from: QUICKSTART.en.md sha256:9f8b8e3a6d68 -->
+<!-- translated-from: QUICKSTART.en.md sha256:b8c936522aba -->
 # NAOTA - क्विक स्टार्ट
 
 *[English](../../../QUICKSTART.en.md) · [Tiếng Việt](../../../QUICKSTART.md) · [简体中文](../zh/QUICKSTART.md) · [Español](../es/QUICKSTART.md) · [日本語](../ja/QUICKSTART.md) · **हिन्दी** · [Português](../pt-BR/QUICKSTART.md) · [한국어](../ko/QUICKSTART.md) · [Русский](../ru/QUICKSTART.md) · [Deutsch](../de/QUICKSTART.md) · [Français](../fr/QUICKSTART.md) · [Bahasa Indonesia](../id/QUICKSTART.md)*
 
-> यह अंग्रेज़ी quick start का स्वचालित (automatic) अनुवाद है।
+> यह पेज अंग्रेज़ी quick start का अपने-आप तैयार किया गया (automatic) अनुवाद है।
 
-कुछ ही मिनटों में NAOTA चालू कीजिए। पूरी guides: [docs/en/](../../../docs/en/README.md)।
+यह पेज आपको कुछ ही मिनटों में शून्य से एक चालू NAOTA तक ले जाता है। हर फ़ीचर की अपनी guide [docs/en/](../../en/README.md) में है।
 
-## निजी कंप्यूटर (Windows, macOS) - इंस्टॉलर डाउनलोड करें
+## निजी कंप्यूटर (Windows, macOS) - installer डाउनलोड कीजिए
 
-Naota को किसी भी सामान्य ऐप की तरह इंस्टॉल करें: एक फ़ाइल डाउनलोड करें, उसे खोलें, और रोज़ क्लिक करने के लिए NAOTA आइकन मिल जाएगा। इंस्टॉलर देखता है कि कंप्यूटर में क्या कमी है (Git, Python, Node, AI ब्रेन) और सिर्फ़ वही इंस्टॉल करता है।
+रोज़ इस्तेमाल होने वाले कंप्यूटर पर NAOTA किसी आम app की तरह इंस्टॉल होता है। आप एक फ़ाइल चलाते हैं, और उसके बाद NAOTA का icon ही उसे खोलता है। Installer देखता है कि मशीन में पहले से क्या है (Git, Python, Node, AI ब्रेन) और सिर्फ़ वही जोड़ता है जो कम है।
 
-- **Windows 10/11:** [Naota-Setup.exe](https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe) डाउनलोड करें, डबल-क्लिक करें और अंत तक Next दबाएँ। इंस्टॉल की प्रगति Setup विंडो के अंदर ही, एक-एक चरण करके दिखती है (कुछ मिनट), अलग काली विंडो नहीं खुलती। पूरा होने पर Desktop और Start menu में NAOTA आइकन आ जाता है।
-- **macOS 11 या नया:** **Terminal** खोलें (Launchpad में Terminal टाइप करें), यह लाइन पेस्ट करें और Enter दबाएँ। इस तरह इंस्टॉल करने पर macOS कोई चेतावनी नहीं दिखाता:
+- **Windows 10/11:** [Naota-Setup.exe](https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe) लीजिए, उस पर double-click कीजिए और Next दबाते जाइए। इंस्टॉल का हर चरण Setup window के अंदर ही दिखता है, कोई अलग काली window नहीं खुलती, और पूरा काम कुछ मिनटों में हो जाता है। आख़िर में Desktop और Start menu में NAOTA का icon आ जाता है।
+- **macOS 11 या नया:** **Terminal** खोलिए (Launchpad में Terminal टाइप कीजिए), नीचे की लाइन paste कीजिए और Enter दबाइए। इस तरह इंस्टॉल किए गए app पर macOS कोई चेतावनी नहीं दिखाता:
   ```
   curl -fsSL https://raw.githubusercontent.com/vuongtex/naota/main/packaging/macos/get-naota.sh | bash
   ```
-  यह कमांड Naota डाउनलोड करता है, **NAOTA** को **Applications** में कॉपी करता है और उसी Terminal विंडो में इंस्टॉल कर देता है (यह एक बार Naota एडमिन खाता बनाने और Mac का पासवर्ड पूछ सकता है)। इसके बाद NAOTA को Launchpad से खोलें।
+  यह script NAOTA डाउनलोड करता है, **NAOTA** को **Applications** में रखता है और उसी Terminal window में इंस्टॉल पूरा कर देता है। यह एक बार NAOTA admin account और आपके Mac का password पूछ सकता है। फिर NAOTA को Launchpad से शुरू कीजिए।
 
-  फ़ाइल से इंस्टॉल करना चाहते हैं? [Naota-macOS.dmg](https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg) डाउनलोड करें, खोलें, **NAOTA** को **Applications** में खींचें, फिर Launchpad से खोलें। यह अभी Apple Developer ID से साइन नहीं है, इसलिए macOS पहली बार खोलने से रोकता है: इसे अनुमति देने का तरीका नीचे "ब्लॉक होने पर" वाले हिस्से में है।
+  आप फ़ाइल से भी इंस्टॉल कर सकते हैं: [Naota-macOS.dmg](https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg) लीजिए, उसे खोलिए, **NAOTA** को **Applications** में खींचकर डालिए और Launchpad से शुरू कीजिए। App पर अभी Apple Developer ID का signature नहीं है, इसलिए macOS पहली बार खोलने से मना करता है; उसे आगे जाने देने के लिए नीचे "blocked" वाले notes देखिए।
 
-आइकन पर क्लिक करने से Naota अपनी अलग विंडो में खुलता है (बिना एड्रेस बार), कंप्यूटर के साथ अपने आप चालू होता है, और ऐप का **Update** बटन सामान्य रूप से काम करता है। आपका डेटा यूज़र फ़ोल्डर के `Naota` फ़ोल्डर में रहता है; ऐप हटाने पर भी यह फ़ोल्डर बना रहता है।
+Icon NAOTA को उसकी अपनी window में खोलता है, बिना address bar के। कंप्यूटर शुरू होने पर NAOTA भी अपने-आप शुरू हो जाता है, और app के अंदर का **Update** बटन बाकी किसी भी install की तरह काम करता है। आपका data आपके user फ़ोल्डर के अंदर `Naota` फ़ोल्डर में रहता है, और app हटाने पर भी वह फ़ोल्डर बना रहता है।
 
-**Windows: चेतावनी स्क्रीन के बिना इंस्टॉल करें (सुझाया गया तरीका)।** Windows इंस्टॉलर अभी कोड-साइन नहीं है, इसलिए ब्राउज़र से डाउनलोड करने पर पहली बार ब्लॉक हो जाता है। इसकी जगह एक लाइन पेस्ट करें और आपको Naota लोगो वाला वही इंस्टॉलर बिना ब्लॉक हुए मिल जाएगा: Start दबाएँ, `PowerShell` टाइप करें, उसे खोलें, यह लाइन पेस्ट करें और Enter दबाएँ:
+**Windows: बिना चेतावनी screen वाला तरीका (सुझाया गया)।** Windows installer पर अभी code signature नहीं है, इसलिए पहली बार डाउनलोड करने पर browser उसे रोक देता है। एक लाइन की command वही installer, NAOTA logo समेत, बिना रुकावट ले आती है। Start दबाइए, `PowerShell` टाइप कीजिए, उसे खोलिए, यह लाइन paste कीजिए और Enter दबाइए:
 ```
 irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-naota.ps1 | iex
 ```
 
-अगर आपने फ़ाइल पहले ही ब्राउज़र से डाउनलोड कर ली है और वह ब्लॉक हो गई है:
-- Edge या Chrome "Naota-Setup.exe isn't commonly downloaded" दिखाता है और फ़ाइल सेव नहीं करता: Downloads बॉक्स में उस लाइन पर माउस ले जाएँ, तीन बिंदुओं पर क्लिक करें, **Keep** चुनें, फिर **Show more** और **Keep anyway** दबाएँ।
-- Windows में "Windows protected your PC" दिखे तो **More info** और फिर **Run anyway** दबाएँ।
-- एंटीवायरस फ़ाइल हटा देता है, या Windows उसे **Run anyway** बटन के बिना ब्लॉक करता है (Smart App Control चालू है): .exe के बिना इंस्टॉल करें। [Git](https://git-scm.com/download/win) इंस्टॉल करें, PowerShell खोलें, यह लाइन पेस्ट करें और Enter दबाएँ। पूरा होने पर Naota http://localhost:7777 पर खुलता है और कंप्यूटर के साथ अपने आप चालू होता है:
+अगर browser से डाउनलोड रुक गया हो:
+- Edge या Chrome कहता है "Naota-Setup.exe isn't commonly downloaded" और कुछ नहीं रखता: Downloads सूची में उस लाइन पर pointer ले जाइए, तीन बिंदुओं वाला बटन दबाइए, **Keep** चुनिए, फिर **Show more** और **Keep anyway**।
+- Windows कहता है "Windows protected your PC": **More info** दबाइए, फिर **Run anyway**।
+- Antivirus फ़ाइल हटा देता है, या Windows उसे रोक देता है और **Run anyway** का विकल्प नहीं देता (Smart App Control चालू है): .exe को छोड़ दीजिए। [Git](https://git-scm.com/download/win) इंस्टॉल कीजिए, PowerShell खोलिए, यह लाइन paste कीजिए और Enter दबाइए। पूरा होने पर NAOTA http://localhost:7777 पर मिलेगा और कंप्यूटर के साथ शुरू होगा:
   ```
   git clone https://github.com/vuongtex/naota.git "$env:USERPROFILE\Naota"; cd "$env:USERPROFILE\Naota"; powershell -ExecutionPolicy Bypass -File install.ps1
   ```
-- macOS कहे कि ऐप नहीं खुल सकता तो **System Settings → Privacy & Security** में जाएँ, नीचे स्क्रॉल करके **Open Anyway** दबाएँ, फिर NAOTA दोबारा खोलें।
+- macOS app खोलने से मना करता है: **System Settings → Privacy & Security** खोलिए, सबसे नीचे तक scroll कीजिए, **Open Anyway** दबाइए, और NAOTA को फिर से शुरू कीजिए।
 
-## विकल्प 1 - Hostinger VPS (Docker Manager, एक click में)
+## विकल्प 1 - Docker Manager वाला Hostinger VPS (एक click में)
 
-> 🛒 **अभी VPS नहीं है?** [Hostinger VPS यहाँ से लीजिए](https://www.hostinger.com?REFERRALCODE=VUONGTEX)। इसमें Docker Manager पहले से है, इसलिए Naota एक click में install होता है। तैयार होने पर नीचे के steps पर लौट आइए।
+> 🛒 **अभी VPS नहीं है?** [Hostinger VPS यहाँ मिलता है](https://www.hostinger.com?REFERRALCODE=VUONGTEX)। उसके साथ Docker Manager आता है, जो NAOTA को एक click में इंस्टॉल कर देता है। VPS तैयार हो जाए तो नीचे के चरण अपनाइए।
 
-1. hPanel → VPS → **Docker Manager** → **Compose** → **Compose from URL**।
-2. यह URL paste कीजिए:
+1. hPanel में VPS → **Docker Manager** → **Compose** → **Compose from URL** पर जाइए।
+2. यह address paste कीजिए:
    ```
    https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
    ```
-3. (वैकल्पिक, HTTPS + domain के लिए) **Environment** box में यह सेट कीजिए:
+3. (वैकल्पिक, HTTPS वाले domain के लिए) **Environment** box में यह डालिए:
    ```
    DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud
    ```
-   (Hostname hPanel → VPS में मिलेगा, जैसे `naota.srv1234567.hstgr.cloud`।)
-4. **Deploy** कीजिए। 1-3 मिनट इंतज़ार कीजिए। App को **Open** button से खोलिए (या `https://<DOMAIN_NAME>` पर)।
-5. पहली बार चलाने पर screen आपसे एक admin account बनाने को कहती है। उसके बाद container के terminal में एक बार Claude Code में sign in कीजिए: `claude auth login --claudeai`।
+   (Hostname hPanel → VPS में दिखता है, जैसे `naota.srv1234567.hstgr.cloud`।)
+4. **Deploy** दबाइए और 1 से 3 मिनट दीजिए। फिर **Open** बटन (या `https://<DOMAIN_NAME>`) app खोल देता है।
+5. पहली screen आपसे एक admin account बनाने को कहती है। उसके बाद container के terminal से Claude Code में एक बार sign in कीजिए: `claude auth login --claudeai`।
 
-Update करने के लिए: Docker Manager में **Redeploy** दबाइए (image `:latest`, `pull_policy: always`)। Brain का डेटा volume में सुरक्षित रहता है।
+**Ubuntu 26** वाले VPS पर, या Hostinger के Traefik के बिना किसी सादे system पर, वही address paste कीजिए और चाहें तो `DOMAIN_NAME` खाली छोड़ दीजिए। तब **Open** आपको `https://naota.srvXXXX.hstgr.cloud` या `https://srvXXXX.hstgr.cloud` पर भेजता है, और **Settings → Domain** बताता है कि वह address कब चालू हुआ। Stack का `naota-gateway` container `DOMAIN_NAME` के लिए HTTPS certificate तब तक ले लेता है जब तक ports 80 और 443 खाली हों, इसलिए firewall में दोनों खोल दीजिए।
 
-## विकल्प 2 - किसी भी मशीन या VPS पर Docker
+Update करना: app के Updates पेज पर **⬆ Update now** दबाइए, या Docker Manager में **Redeploy** (image `:latest` है, `pull_policy: always` के साथ)। दोनों ही तरीकों में ब्रेन का data उसके volume में बना रहता है।
 
-> 🛒 **VPS चाहिए?** यह विकल्प भी [Hostinger VPS](https://www.hostinger.com?REFERRALCODE=VUONGTEX) पर चलता है।
+## विकल्प 2 - किसी भी कंप्यूटर या VPS पर Docker
+
+> 🛒 **VPS ढूँढ रहे हैं?** यह विकल्प [Hostinger VPS](https://www.hostinger.com?REFERRALCODE=VUONGTEX) पर भी चलता है।
 
 ```
 docker compose -f docker-compose.yml up -d
 ```
-http://localhost:7777 खोलिए। Caddy के ज़रिए HTTPS के लिए `-f docker-compose.https.yml` जोड़िए।
+फिर http://localhost:7777 खोलिए। Caddy के ज़रिए HTTPS के लिए command में `-f docker-compose.https.yml` जोड़िए।
 
-## विकल्प 3 - सीधे चलाइए (Windows, बिना Docker)
+## विकल्प 3 - सीधे Windows पर, बिना Docker
 
-1. Python 3.12 + Node 22 इंस्टॉल कीजिए।
-2. Project folder में एक बार `setup.bat` चलाइए: यह .venv बनाता है, dependencies इंस्टॉल करता है, और आपके लिए दोनों CLI engines (Claude Code, Codex) भी इंस्टॉल कर देता है।
-3. Background में चलाने के लिए `start-naota.bat` (रोकने के लिए `stop-naota.bat`)।
-4. http://localhost:7777 खोलिए।
+1. Python 3.12 और Node 22 इंस्टॉल कीजिए।
+2. Project फ़ोल्डर में एक बार `setup.bat` चलाइए। यह .venv बनाता है, dependencies इंस्टॉल करता है और दो CLI engines, Claude Code और Codex, भी इंस्टॉल कर देता है।
+3. NAOTA को background में शुरू करने के लिए `start-naota.bat` चलाइए, और रोकने के लिए `stop-naota.bat`।
+4. Browser में http://localhost:7777 पर जाइए।
 
-## चालू होने के बाद
+## शुरू होने के बाद
 
-- **एक engine/model चुनिए**: **Models** page (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, Ollama)।
-- **Connections जोड़िए** (POS, ads, calendar, Zalo...) ताकि reports असली आंकड़ों पर चलें: **Connections** page, देखें [docs/09](../../../docs/en/09-connections-and-business-data.md)।
-- **Brain का GitHub पर backup लीजिए** ताकि डेटा न खोए: **Self-learning** page, देखें [docs/18](../../../docs/en/18-github-backup.md)।
-- **Token खर्च पर नज़र रखिए**: **Usage** page, देखें [docs/23](../../../docs/en/23-usage-and-cost.md)।
+- **Models** पेज पर **engine और model चुनिए** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama)।
+- **Connections** पेज पर **अपना data जोड़िए** (POS, ads, calendar, Zalo...), ताकि reports असली आँकड़ों पर बनें। देखें [docs/09](../../en/09-connections-and-business-data.md)।
+- **Self-learning** पेज पर **ब्रेन का GitHub पर backup लीजिए**, ताकि कोई data न खोए। देखें [docs/18](../../en/18-github-backup.md)।
+- **Usage** पेज पर **tokens के इस्तेमाल पर नज़र रखिए**। देखें [docs/23](../../en/23-usage-and-cost.md)।
 
-## पूरा documentation
+## सारी guides
 
-देखें [docs/en/README.md](../../../docs/en/README.md): हर फ़ीचर के लिए एक guide (chat/आवाज़, knowledge graph, skills, agents, workflows, recurring jobs, Kanban, self-learning, connections, Telegram, Zalo, plugins, security, backup...)। यही guides वियतनामी में: [docs/README.md](../../../docs/README.md)।
+[docs/en/README.md](../../en/README.md) में हर फ़ीचर की एक guide है: chat और आवाज़, knowledge graph, skills, agents, workflows, बार-बार चलने वाले jobs, Kanban, खुद सीखना, connections, Telegram, Zalo, plugins, सुरक्षा, backup और भी बहुत कुछ। वियतनामी guides [docs/README.md](../../README.md) में हैं।
 
 ## आम समस्याएँ
 
-- **Hostinger पर app का update button कुछ नहीं करता**: ऐसा जानबूझकर है; Hostinger पर Docker Manager में **Redeploy** इस्तेमाल कीजिए। App वाले button को Watchtower चाहिए, और Hostinger आमतौर पर Docker socket को block कर देता है।
-- **ChatGPT/Codex कहता है "model not supported"**: Models page पर कोई मान्य Codex model चुनिए (जैसे `gpt-5.5`)। `gpt-5-mini` या `gpt-4o` इस्तेमाल न कीजिए: ये API models हैं और Codex account इन्हें नहीं चला सकता।
-- और जानकारी: [docs/17 - Troubleshooting](../../../docs/en/17-troubleshooting.md)।
+- **Hostinger पर Update बटन कुछ नहीं करता।** यह `naota-watchtower` container पर निर्भर है, जो stack के साथ आता है। अगर stack "Partially running" दिखाए, तो उस container का log पढ़िए। ठीक न हो सके तो Docker Manager में **Redeploy** से update कीजिए।
+- **ChatGPT/Codex जवाब देता है "model not supported"।** Models पेज पर कोई Codex model चुनिए, जैसे `gpt-5.5`। `gpt-5-mini` और `gpt-4o` API models हैं, और Codex account उन्हें नहीं चला सकता।
+- बाकी सब के लिए: [docs/17 - Troubleshooting](../../en/17-troubleshooting.md)।

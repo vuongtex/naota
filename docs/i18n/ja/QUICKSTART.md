@@ -1,89 +1,91 @@
-<!-- translated-from: QUICKSTART.en.md sha256:9f8b8e3a6d68 -->
+<!-- translated-from: QUICKSTART.en.md sha256:b8c936522aba -->
 # NAOTA - クイックスタート
 
 *[English](../../../QUICKSTART.en.md) · [Tiếng Việt](../../../QUICKSTART.md) · [简体中文](../zh/QUICKSTART.md) · [Español](../es/QUICKSTART.md) · **日本語** · [हिन्दी](../hi/QUICKSTART.md) · [Português](../pt-BR/QUICKSTART.md) · [한국어](../ko/QUICKSTART.md) · [Русский](../ru/QUICKSTART.md) · [Deutsch](../de/QUICKSTART.md) · [Français](../fr/QUICKSTART.md) · [Bahasa Indonesia](../id/QUICKSTART.md)*
 
-> このページは英語版クイックスタートの自動翻訳です。
+> このページは英語版クイックスタートを機械翻訳したものです。
 
-数分で NAOTA を動かせます。詳しいガイド：[docs/en/](../../../docs/en/README.md)。
+このページに沿えば、何もない状態から数分で NAOTA が動くようになります。機能ごとの詳しいガイドは [docs/en/](../../en/README.md) にあります。
 
-## パソコン（Windows、macOS）- インストーラーをダウンロード
+## 自分のパソコン（Windows、macOS）- インストーラーを使う
 
-Naota を普通のアプリのようにインストールできます。ファイルを 1 つダウンロードして開けば、毎日クリックする NAOTA アイコンができます。インストーラーはパソコンに足りないもの（Git、Python、Node、AI ブレイン）を確認し、足りない分だけをインストールします。
+毎日使うパソコンなら、NAOTA は普通のアプリと同じようにインストールできます。ファイルを 1 つ実行すれば、あとは NAOTA のアイコンから開けます。インストーラーはそのマシンにすでにあるもの（Git、Python、Node、AI の頭脳）を調べ、足りないものだけを追加します。
 
-- **Windows 10/11:** [Naota-Setup.exe](https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe) をダウンロードし、ダブルクリックして最後まで Next を押します。インストールの進行状況は Setup ウィンドウの中に手順ごとに表示され（数分）、別の黒いウィンドウは開きません。完了するとデスクトップとスタートメニューに NAOTA アイコンができます。
-- **macOS 11 以降:** **ターミナル**を開き（Launchpad で Terminal と入力）、次の 1 行を貼り付けて Enter を押します。この方法でインストールすると macOS の警告は表示されません:
+- **Windows 10/11：** [Naota-Setup.exe](https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe) を入手してダブルクリックし、Next を押し続けます。インストールの各段階は Setup ウィンドウの中に表示され、黒いウィンドウが別に開くことはありません。全体で数分です。終わるとデスクトップとスタートメニューに NAOTA のアイコンができます。
+- **macOS 11 以降：** **ターミナル** を開き（Launchpad で Terminal と入力）、下の 1 行を貼り付けて Enter を押します。この方法で入れたアプリには、macOS は警告を出しません。
   ```
   curl -fsSL https://raw.githubusercontent.com/vuongtex/naota/main/packaging/macos/get-naota.sh | bash
   ```
-  このコマンドは Naota をダウンロードし、**NAOTA** を **Applications** にコピーして、そのターミナルウィンドウ内でそのままインストールします（Naota の管理者アカウントの設定と、Mac のパスワードを一度求められることがあります）。終わったら Launchpad から NAOTA を開きます。
+  スクリプトが NAOTA をダウンロードし、**NAOTA** を **Applications** に置いて、そのターミナルウィンドウの中でインストールを最後まで進めます。途中で一度、NAOTA の管理者アカウントと Mac のパスワードを聞かれることがあります。終わったら Launchpad から NAOTA を起動します。
 
-  ファイルで入れたい場合は、[Naota-macOS.dmg](https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg) をダウンロードして開き、**NAOTA** を **Applications** にドラッグしてから Launchpad で開きます。まだ Apple Developer ID で署名されていないため、初回は macOS にブロックされます。許可する方法は下の「ブロックされた場合」にあります。
+  ファイルから入れることもできます。[Naota-macOS.dmg](https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg) を入手して開き、**NAOTA** を **Applications** にドラッグして、Launchpad から起動します。このアプリにはまだ Apple Developer ID の署名がないため、最初の起動は macOS に拒否されます。通す方法は下の「ブロックされたとき」を見てください。
 
-アイコンをクリックすると Naota は専用ウィンドウ（アドレスバーなし）で開き、パソコンの起動時に自動で動き、アプリ内の **Update** ボタンも通常どおり使えます。データはユーザーフォルダ内の `Naota` フォルダにあり、アプリをアンインストールしてもこのフォルダは残ります。
+アイコンから開くと、NAOTA はアドレスバーのない専用ウィンドウで表示されます。パソコンを起動すると NAOTA も自動で立ち上がり、アプリ内の **Update** ボタンもほかの入れ方と同じように使えます。データはユーザーフォルダの中の `Naota` フォルダに保存され、アプリを削除してもこのフォルダは残ります。
 
-**Windows: 警告画面なしでインストールする方法（おすすめ）。** Windows 用インストーラーはまだコード署名されていないため、ブラウザーでダウンロードすると初回はブロックされます。代わりに 1 行を貼り付ければ、Naota ロゴ付きの同じインストーラーがブロックされずに開きます。スタートを押して `PowerShell` と入力して開き、次の 1 行を貼り付けて Enter を押します:
+**Windows：警告画面を出さずに入れる方法（おすすめ）。** Windows 用インストーラーにはまだコード署名がないため、ブラウザでダウンロードすると最初はブロックされます。代わりに 1 行のコマンドを使えば、NAOTA のロゴ入りの同じインストーラーをブロックされずに取得できます。スタートを押して `PowerShell` と入力して開き、次の 1 行を貼り付けて Enter を押します。
 ```
 irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-naota.ps1 | iex
 ```
 
-すでにブラウザーでファイルをダウンロードしてブロックされた場合:
-- Edge や Chrome で「Naota-Setup.exe isn't commonly downloaded」と表示されファイルが保存されないとき: ダウンロード欄でその行にマウスを合わせ、3 点メニューをクリックして **Keep** を選び、続けて **Show more**、**Keep anyway** を押します。
-- Windows で「Windows protected your PC」と出たら、**More info** を押してから **Run anyway** を押します。
-- ウイルス対策ソフトがファイルを削除する、または Windows が **Run anyway** ボタンなしでブロックするとき（Smart App Control が有効）: .exe を使わずにインストールします。[Git](https://git-scm.com/download/win) をインストールし、PowerShell を開いて次の 1 行を貼り付け、Enter を押します。完了すると Naota が http://localhost:7777 で開き、パソコンの起動時に自動で動きます:
+ブラウザでのダウンロードがブロックされたとき：
+- Edge や Chrome に「Naota-Setup.exe isn't commonly downloaded」と出てファイルが残らない場合：ダウンロード一覧でその行にマウスを合わせ、3 つの点を押して **Keep** を選び、続けて **Show more**、**Keep anyway** を押します。
+- Windows に「Windows protected your PC」と出た場合：**More info** を押し、次に **Run anyway** を押します。
+- ウイルス対策ソフトがファイルを消してしまう、または Windows がブロックして **Run anyway** が出ない場合（Smart App Control がオン）：.exe は使いません。[Git](https://git-scm.com/download/win) を入れてから PowerShell を開き、次の 1 行を貼り付けて Enter を押します。完了すると NAOTA が http://localhost:7777 で使えるようになり、パソコンの起動と一緒に立ち上がります。
   ```
   git clone https://github.com/vuongtex/naota.git "$env:USERPROFILE\Naota"; cd "$env:USERPROFILE\Naota"; powershell -ExecutionPolicy Bypass -File install.ps1
   ```
-- macOS で開けないと表示されたら、**System Settings → Privacy & Security** を開き、下にスクロールして **Open Anyway** を押し、もう一度 NAOTA を開きます。
+- macOS がアプリを開かせてくれない場合：**System Settings → Privacy & Security** を開いて一番下までスクロールし、**Open Anyway** を押してから、もう一度 NAOTA を起動します。
 
-## 方法 1 - Hostinger VPS（Docker Manager、ワンクリック）
+## 方法 1 - Docker Manager 付きの Hostinger VPS（ワンクリック）
 
-> 🛒 **VPS をまだお持ちでない方へ：** [Hostinger VPS はこちら](https://www.hostinger.com?REFERRALCODE=VUONGTEX)。Docker Manager が標準搭載なので、Naota はワンクリックで入ります。準備ができたら下の手順に戻ってください。
+> 🛒 **まだ VPS がない場合は** [こちらから Hostinger VPS を用意できます](https://www.hostinger.com?REFERRALCODE=VUONGTEX)。Docker Manager が付いていて、NAOTA をワンクリックで入れられます。VPS の準備ができたら、下の手順に進んでください。
 
-1. hPanel → VPS → **Docker Manager** → **Compose** → **Compose from URL**。
-2. 次の URL を貼り付けます。
+1. hPanel で VPS → **Docker Manager** → **Compose** → **Compose from URL** と進みます。
+2. 次のアドレスを貼り付けます。
    ```
    https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
    ```
-3. （任意。HTTPS + ドメインを使う場合）**Environment** 欄に次を設定します。
+3. （任意。HTTPS 付きのドメインを使う場合）**Environment** 欄に次を書きます。
    ```
    DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud
    ```
-   （ホスト名は hPanel → VPS で確認できます。例：`naota.srv1234567.hstgr.cloud`。）
-4. **Deploy** を押します。1-3 分待ちます。**Open** ボタン（または `https://<DOMAIN_NAME>`）でアプリを開きます。
-5. 初回起動時に、管理者アカウントの作成を求める画面が表示されます。そのあと、コンテナのターミナルで Claude Code に一度だけサインインします：`claude auth login --claudeai`。
+   （ホスト名は hPanel → VPS に載っています。例：`naota.srv1234567.hstgr.cloud`。）
+4. **Deploy** を押して 1 分から 3 分ほど待ちます。その後 **Open** ボタン（または `https://<DOMAIN_NAME>`）でアプリが開きます。
+5. 最初の画面で管理者アカウントの作成を求められます。そのあと、コンテナのターミナルから Claude Code に一度だけサインインします：`claude auth login --claudeai`。
 
-アップデートするには：Docker Manager で **Redeploy** を押します（イメージは `:latest`、`pull_policy: always`）。Brain のデータはボリュームに残ります。
+**Ubuntu 26** の VPS や、Hostinger の Traefik がない素のシステムでも、同じアドレスを貼り付ければ大丈夫です。`DOMAIN_NAME` は空のままでもかまいません。その場合 **Open** を押すと `https://naota.srvXXXX.hstgr.cloud` か `https://srvXXXX.hstgr.cloud` に移動し、そのアドレスが使えるようになったかは **Settings → Domain** で確認できます。スタックに含まれる `naota-gateway` コンテナは、ポート 80 と 443 が空いていれば `DOMAIN_NAME` 用の HTTPS 証明書を取得します。ファイアウォールで両方を開けておいてください。
 
-## 方法 2 - 任意のマシンや VPS で Docker
+アップデート：アプリの Updates ページで **⬆ Update now** を押すか、Docker Manager で **Redeploy** を押します（イメージは `:latest` で、`pull_policy: always` です）。どちらの方法でも、頭脳のデータはボリュームに残ります。
 
-> 🛒 **VPS が必要ですか？** この方法も [Hostinger VPS](https://www.hostinger.com?REFERRALCODE=VUONGTEX) で動きます。
+## 方法 2 - どのパソコンや VPS でも使える Docker
+
+> 🛒 **VPS をお探しなら** この方法も [Hostinger VPS](https://www.hostinger.com?REFERRALCODE=VUONGTEX) で動きます。
 
 ```
 docker compose -f docker-compose.yml up -d
 ```
-http://localhost:7777 を開きます。Caddy 経由で HTTPS を使う場合は `-f docker-compose.https.yml` を追加してください。
+そのあと http://localhost:7777 を開きます。Caddy を通して HTTPS にしたい場合は、コマンドに `-f docker-compose.https.yml` を加えます。
 
-## 方法 3 - 直接実行（Windows、Docker なし）
+## 方法 3 - Docker を使わず Windows で直接動かす
 
-1. Python 3.12 + Node 22 をインストールします。
-2. プロジェクトのフォルダで `setup.bat` を一度実行します。.venv を作成し、依存関係をインストールし、2 つの CLI エンジン（Claude Code、Codex）もインストールしてくれます。
-3. `start-naota.bat` でバックグラウンド実行します（停止は `stop-naota.bat`）。
-4. http://localhost:7777 を開きます。
+1. Python 3.12 と Node 22 をインストールします。
+2. プロジェクトのフォルダで `setup.bat` を一度実行します。.venv を作り、必要なライブラリを入れ、2 つの CLI エンジン（Claude Code と Codex）もインストールします。
+3. `start-naota.bat` で NAOTA を裏で起動し、`stop-naota.bat` で止めます。
+4. ブラウザで http://localhost:7777 にアクセスします。
 
-## 起動したら
+## 起動したあとは
 
-- **エンジン／モデルを選ぶ**：**Models** ページ（Claude Code、ChatGPT/Codex、Antigravity CLI、OpenRouter、OpenAI、Google Gemini、Anthropic API、Groq、Ollama）。
-- **接続をつなぐ**（POS、広告、カレンダー、Zalo など）と、実際の数値にもとづいたレポートが出せます：**Connections** ページ。[docs/09](../../../docs/en/09-connections-and-business-data.md) を参照。
-- **Brain を GitHub にバックアップ** して、データを失わないようにします：**Self-learning** ページ。[docs/18](../../../docs/en/18-github-backup.md) を参照。
-- **トークンの消費を確認する**：**Usage** ページ。[docs/23](../../../docs/en/23-usage-and-cost.md) を参照。
+- **Models** ページで **エンジンとモデルを選びます**（Claude Code、ChatGPT/Codex、Antigravity CLI、OpenRouter、OpenAI、Google Gemini、Anthropic API、Groq、DeepSeek、Ollama）。
+- **Connections** ページで **データをつなぎます**（POS、広告、カレンダー、Zalo など）。レポートが本物の数字で作られるようになります。[docs/09](../../en/09-connections-and-business-data.md) を参照してください。
+- **Self-learning** ページで **頭脳を GitHub にバックアップします**。これでデータを失いません。[docs/18](../../en/18-github-backup.md) を参照してください。
+- **Usage** ページで **トークンの使用量を見守ります**。[docs/23](../../en/23-usage-and-cost.md) を参照してください。
 
-## 完全なドキュメント
+## ガイドの一覧
 
-[docs/en/README.md](../../../docs/en/README.md) をご覧ください。機能ごとのガイドがあります（チャット／音声、ナレッジグラフ、Skill、Agent、Workflow、定期ジョブ、Kanban、自己学習、接続、Telegram、Zalo、Plugin、セキュリティ、バックアップなど）。同じガイドのベトナム語版は [docs/README.md](../../../docs/README.md) にあります。
+[docs/en/README.md](../../en/README.md) に、機能ごとのガイドが並んでいます。チャットと音声、ナレッジグラフ、Skill、Agent、Workflow、定期ジョブ、Kanban、自己学習、接続、Telegram、Zalo、Plugin、セキュリティ、バックアップなどです。ベトナム語のガイドは [docs/README.md](../../README.md) にあります。
 
-## よくある問題
+## よくあるトラブル
 
-- **Hostinger でアプリ内のアップデートボタンが何もしない**：これは仕様です。Hostinger では Docker Manager の **Redeploy** を使ってください。アプリ内のボタンには Watchtower が必要ですが、Hostinger は通常 Docker ソケットをブロックしています。
-- **ChatGPT/Codex が「model not supported」と言う**：Models ページで有効な Codex モデル（例：`gpt-5.5`）を選んでください。`gpt-5-mini` や `gpt-4o` は使わないでください。これらは API 用のモデルで、Codex アカウントでは動かせません。
-- その他：[docs/17 - トラブルシューティング](../../../docs/en/17-troubleshooting.md)。
+- **Hostinger で Update ボタンを押しても何も起きない。** このボタンは、スタックに含まれる `naota-watchtower` コンテナに頼っています。スタックが「Partially running」と表示されている場合は、そのコンテナのログを見てください。直せないときは、Docker Manager の **Redeploy** でアップデートします。
+- **ChatGPT/Codex が「model not supported」と答える。** Models ページで `gpt-5.5` などの Codex モデルを選んでください。`gpt-5-mini` や `gpt-4o` は API 用のモデルで、Codex アカウントでは動かせません。
+- そのほか：[docs/17 - トラブル対処](../../en/17-troubleshooting.md)。

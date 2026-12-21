@@ -1,89 +1,91 @@
-<!-- translated-from: QUICKSTART.en.md sha256:9f8b8e3a6d68 -->
+<!-- translated-from: QUICKSTART.en.md sha256:b8c936522aba -->
 # NAOTA - Démarrage rapide
 
 *[English](../../../QUICKSTART.en.md) · [Tiếng Việt](../../../QUICKSTART.md) · [简体中文](../zh/QUICKSTART.md) · [Español](../es/QUICKSTART.md) · [日本語](../ja/QUICKSTART.md) · [हिन्दी](../hi/QUICKSTART.md) · [Português](../pt-BR/QUICKSTART.md) · [한국어](../ko/QUICKSTART.md) · [Русский](../ru/QUICKSTART.md) · [Deutsch](../de/QUICKSTART.md) · **Français** · [Bahasa Indonesia](../id/QUICKSTART.md)*
 
-> Ceci est une traduction automatique du guide de démarrage rapide anglais.
+> Ce guide de démarrage rapide a été traduit automatiquement depuis la version anglaise.
 
-Faites tourner NAOTA en quelques minutes. Guides complets : [docs/en/](../../../docs/en/README.md).
+Cette page vous mène de zéro à un NAOTA opérationnel en quelques minutes. Chaque fonctionnalité a son propre guide dans [docs/en/](../../../docs/en/README.md).
 
 ## Ordinateur personnel (Windows, macOS) - télécharger l'installeur
 
-Installez Naota comme n'importe quelle application : téléchargez un fichier, ouvrez-le, et vous avez une icône NAOTA à cliquer chaque jour. L'installeur vérifie ce qui manque à l'ordinateur (Git, Python, Node, les cerveaux IA) et n'installe que cela.
+Sur un ordinateur que vous utilisez tous les jours, NAOTA s'installe comme une application ordinaire. Vous lancez un seul fichier, et ensuite une icône NAOTA suffit pour l'ouvrir. L'installeur regarde ce que la machine possède déjà (Git, Python, Node, les cerveaux IA) et n'ajoute que ce qui manque.
 
-- **Windows 10/11 :** téléchargez [Naota-Setup.exe](https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe), double-cliquez et appuyez sur Next jusqu'au bout. La progression s'affiche dans la fenêtre Setup elle-même, étape par étape (quelques minutes), sans fenêtre noire séparée. À la fin, une icône NAOTA apparaît sur le Bureau et dans le menu Démarrer.
-- **macOS 11 ou plus récent :** ouvrez le **Terminal** (Launchpad, tapez Terminal), collez cette ligne et appuyez sur Entrée. Installé ainsi, macOS n'affiche aucun avertissement :
+- **Windows 10/11 :** téléchargez [Naota-Setup.exe](https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe), double-cliquez dessus et appuyez sur Suivant jusqu'au bout. Chaque étape de l'installation s'affiche dans la fenêtre d'installation, sans fenêtre noire supplémentaire, et l'ensemble prend quelques minutes. À la fin, une icône NAOTA vous attend sur le Bureau et dans le menu Démarrer.
+- **macOS 11 ou plus récent :** ouvrez **Terminal** (depuis le Launchpad, tapez Terminal), collez la ligne ci-dessous et appuyez sur Entrée. macOS n'affiche aucun avertissement pour une application installée de cette façon :
   ```
   curl -fsSL https://raw.githubusercontent.com/vuongtex/naota/main/packaging/macos/get-naota.sh | bash
   ```
-  La commande télécharge Naota, copie **NAOTA** dans **Applications** et l'installe directement dans cette fenêtre du Terminal (elle peut demander une fois de créer un compte administrateur Naota et le mot de passe du Mac). Ensuite, ouvrez NAOTA depuis le Launchpad.
+  Le script télécharge NAOTA, place **NAOTA** dans **Applications** et termine l'installation dans cette même fenêtre Terminal. Il peut vous demander une fois un compte administrateur NAOTA et le mot de passe de votre Mac. Lancez ensuite NAOTA depuis le Launchpad.
 
-  Vous préférez un fichier ? Téléchargez [Naota-macOS.dmg](https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg), ouvrez-le, glissez **NAOTA** dans **Applications**, puis ouvrez-le depuis le Launchpad. Il n'est pas encore signé avec un Apple Developer ID, macOS bloque donc la première ouverture : la marche à suivre se trouve plus bas, dans la partie sur les téléchargements bloqués.
+  Vous pouvez aussi passer par un fichier : téléchargez [Naota-macOS.dmg](https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg), ouvrez-le, faites glisser **NAOTA** dans **Applications** et lancez-le depuis le Launchpad. L'application n'a pas encore de signature Apple Developer ID, donc macOS refuse le premier lancement ; consultez les indications "bloqué" plus bas pour l'autoriser.
 
-Un clic sur l'icône ouvre Naota dans sa propre fenêtre (sans barre d'adresse), Naota démarre avec l'ordinateur et le bouton **Update** de l'application fonctionne comme d'habitude. Vos données sont dans le dossier `Naota` de votre dossier utilisateur ; désinstaller l'application conserve ce dossier.
+L'icône ouvre NAOTA dans une fenêtre dédiée, sans barre d'adresse. NAOTA démarre aussi tout seul en même temps que l'ordinateur, et le bouton **Mettre à jour** de l'application fonctionne comme sur toute autre installation. Vos données sont conservées dans le dossier `Naota` de votre dossier utilisateur, et désinstaller l'application laisse ce dossier en place.
 
-**Windows : installer sans l'écran d'avertissement (recommandé).** L'installeur Windows n'est pas encore signé, un téléchargement par le navigateur est donc bloqué la première fois. Collez plutôt une ligne et vous obtenez le même installeur avec le logo Naota, sans blocage : appuyez sur Démarrer, tapez `PowerShell`, ouvrez-le, collez cette ligne et appuyez sur Entrée :
+**Windows : la méthode sans écran d'avertissement (recommandée).** L'installeur Windows n'a pas encore de signature de code, si bien qu'un navigateur le bloque la première fois que vous le téléchargez. Une commande d'une ligne récupère le même installeur, logo NAOTA compris, sans ce blocage. Appuyez sur Démarrer, tapez `PowerShell`, ouvrez-le, collez cette ligne et appuyez sur Entrée :
 ```
 irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-naota.ps1 | iex
 ```
 
-Si vous avez déjà téléchargé le fichier avec le navigateur et qu'il a été bloqué :
-- Edge ou Chrome indique "Naota-Setup.exe isn't commonly downloaded" et n'enregistre pas le fichier : dans la zone Téléchargements, survolez cette ligne, cliquez sur les trois points, choisissez **Keep**, puis **Show more** et **Keep anyway**.
-- Windows affiche "Windows protected your PC" : cliquez sur **More info**, puis sur **Run anyway**.
-- Votre antivirus supprime le fichier, ou Windows le bloque sans bouton **Run anyway** (Smart App Control est activé) : installez sans le .exe. Installez [Git](https://git-scm.com/download/win), ouvrez PowerShell, collez cette ligne et appuyez sur Entrée. À la fin, Naota s'ouvre sur http://localhost:7777 et démarre avec l'ordinateur :
+Si le téléchargement par le navigateur a été bloqué :
+- Edge ou Chrome indique que "Naota-Setup.exe n'est pas couramment téléchargé" et ne garde rien : dans la liste des téléchargements, survolez cette ligne, cliquez sur les trois points, choisissez **Conserver**, puis **Afficher plus** et **Conserver quand même**.
+- Windows affiche "Windows a protégé votre ordinateur" : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
+- L'antivirus supprime le fichier, ou Windows le bloque sans proposer **Exécuter quand même** (Smart App Control est activé) : laissez tomber le .exe. Installez [Git](https://git-scm.com/download/win), ouvrez PowerShell, collez cette ligne et appuyez sur Entrée. Une fois terminé, NAOTA est accessible sur http://localhost:7777 et démarre avec l'ordinateur :
   ```
   git clone https://github.com/vuongtex/naota.git "$env:USERPROFILE\Naota"; cd "$env:USERPROFILE\Naota"; powershell -ExecutionPolicy Bypass -File install.ps1
   ```
-- macOS indique qu'il ne peut pas ouvrir l'application : allez dans **System Settings → Privacy & Security**, faites défiler, cliquez sur **Open Anyway**, puis rouvrez NAOTA.
+- macOS refuse d'ouvrir l'application : ouvrez **Réglages Système → Confidentialité et sécurité**, faites défiler jusqu'en bas, cliquez sur **Ouvrir quand même**, puis relancez NAOTA.
 
-## Option 1 - VPS Hostinger (Docker Manager, en un clic)
+## Option 1 - Un VPS Hostinger avec Docker Manager (en un clic)
 
-> 🛒 **Pas encore de VPS ?** [Prenez un VPS Hostinger ici](https://www.hostinger.com?REFERRALCODE=VUONGTEX). Docker Manager est intégré, donc Naota s'installe en un clic. Une fois prêt, revenez aux étapes ci-dessous.
+> 🛒 **Pas encore de VPS ?** [Un VPS Hostinger est disponible ici](https://www.hostinger.com?REFERRALCODE=VUONGTEX). Il est livré avec Docker Manager, qui installe NAOTA en un clic. Quand le VPS est prêt, suivez les étapes ci-dessous.
 
-1. hPanel → VPS → **Docker Manager** → **Compose** → **Compose from URL**.
-2. Collez cette URL :
+1. Dans hPanel, allez dans VPS → **Docker Manager** → **Compose** → **Compose from URL**.
+2. Collez cette adresse :
    ```
    https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.hostinger.yml
    ```
-3. (Facultatif, pour le HTTPS + un domaine) définissez ceci dans le champ **Environment** :
+3. (Facultatif, pour un domaine en HTTPS) mettez ceci dans le champ **Environment** :
    ```
    DOMAIN_NAME=naota.<vps-hostname>.hstgr.cloud
    ```
-   (Le hostname se trouve dans hPanel → VPS, par ex. `naota.srv1234567.hstgr.cloud`.)
-4. **Deploy**. Attendez 1-3 minutes. Ouvrez l'application avec le bouton **Open** (ou via `https://<DOMAIN_NAME>`).
-5. Au premier lancement, l'écran vous demande de créer un compte administrateur. Ensuite, connectez-vous une fois à Claude Code depuis le terminal du conteneur : `claude auth login --claudeai`.
+   (Le nom d'hôte figure dans hPanel → VPS, par exemple `naota.srv1234567.hstgr.cloud`.)
+4. Appuyez sur **Deploy** et patientez 1 à 3 minutes. Le bouton **Open** (ou `https://<DOMAIN_NAME>`) ouvre ensuite l'application.
+5. Le premier écran vous demande de créer un compte administrateur. Ensuite, connectez Claude Code une fois depuis le terminal du conteneur : `claude auth login --claudeai`.
 
-Pour mettre à jour : cliquez sur **Redeploy** dans Docker Manager (image `:latest`, `pull_policy: always`). Les données du Brain restent dans le volume.
+Sur un VPS sous **Ubuntu 26**, ou sur un système de base sans le Traefik d'Hostinger, collez la même adresse et laissez `DOMAIN_NAME` vide si vous le souhaitez. **Open** vous envoie alors vers `https://naota.srvXXXX.hstgr.cloud` ou `https://srvXXXX.hstgr.cloud`, et **Paramètres → Domaine** vous indique quand cette adresse est en ligne. Le conteneur `naota-gateway` de la stack obtient un certificat HTTPS pour `DOMAIN_NAME` tant que les ports 80 et 443 sont libres : ouvrez-les donc tous les deux dans le pare-feu.
 
-## Option 2 - Docker sur n'importe quelle machine ou VPS
+Mise à jour : appuyez sur **⬆ Mettre à jour maintenant** dans la page Mises à jour de l'application, ou sur **Redeploy** dans Docker Manager (l'image est `:latest` avec `pull_policy: always`). Dans les deux cas, les données du cerveau restent dans leur volume.
 
-> 🛒 **Besoin d'un VPS ?** Un [VPS Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX) convient aussi à cette option.
+## Option 2 - Docker sur n'importe quel ordinateur ou VPS
+
+> 🛒 **Vous cherchez un VPS ?** Cette option fonctionne aussi sur un [VPS Hostinger](https://www.hostinger.com?REFERRALCODE=VUONGTEX).
 
 ```
 docker compose -f docker-compose.yml up -d
 ```
-Ouvrez http://localhost:7777. Pour le HTTPS via Caddy, ajoutez `-f docker-compose.https.yml`.
+Ouvrez ensuite http://localhost:7777. Ajoutez `-f docker-compose.https.yml` à la commande pour passer en HTTPS via Caddy.
 
-## Option 3 - Lancement direct (Windows, sans Docker)
+## Option 3 - Directement sous Windows, sans Docker
 
-1. Installez Python 3.12 + Node 22.
-2. Dans le dossier du projet, lancez `setup.bat` une fois : il crée .venv, installe les dépendances et installe pour vous les deux moteurs CLI (Claude Code, Codex).
-3. `start-naota.bat` pour le lancer en arrière-plan (`stop-naota.bat` pour l'arrêter).
-4. Ouvrez http://localhost:7777.
+1. Installez Python 3.12 et Node 22.
+2. Lancez une fois `setup.bat` dans le dossier du projet. Il crée le .venv, installe les dépendances ainsi que les deux moteurs CLI, Claude Code et Codex.
+3. Lancez `start-naota.bat` pour démarrer NAOTA en arrière-plan, et `stop-naota.bat` pour l'arrêter.
+4. Rendez-vous sur http://localhost:7777 dans un navigateur.
 
-## Une fois lancé
+## Une fois démarré
 
-- **Choisir un moteur/modèle** : la page **Models** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, Ollama).
-- **Brancher des connexions** (caisse, publicité, agenda, Zalo...) pour que les rapports reposent sur de vrais chiffres : la page **Connections** (voir [docs/09](../../../docs/en/09-connections-and-business-data.md)).
-- **Sauvegarder le Brain sur GitHub** pour ne pas perdre de données : la page **Self-learning** (voir [docs/18](../../../docs/en/18-github-backup.md)).
-- **Surveiller la consommation de tokens** : la page **Usage** (voir [docs/23](../../../docs/en/23-usage-and-cost.md)).
+- **Choisissez un moteur et un modèle** sur la page **Modèles** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
+- **Connectez vos données** (caisse, publicité, agenda, Zalo...) sur la page **Connexions**, pour que les comptes rendus reposent sur de vrais chiffres. Voir [docs/09](../../../docs/en/09-connections-and-business-data.md).
+- **Sauvegardez le cerveau sur GitHub** depuis la page **Auto-apprentissage**, pour ne perdre aucune donnée. Voir [docs/18](../../../docs/en/18-github-backup.md).
+- **Surveillez votre consommation de jetons** sur la page **Consommation**. Voir [docs/23](../../../docs/en/23-usage-and-cost.md).
 
-## Documentation complète
+## Tous les guides
 
-Voir [docs/en/README.md](../../../docs/en/README.md) : un guide par fonctionnalité (chat/voix, graphe de connaissances, skills, agents, workflows, tâches récurrentes, Kanban, auto-apprentissage, connexions, Telegram, Zalo, plugins, sécurité, sauvegarde...). Les mêmes guides en vietnamien : [docs/README.md](../../../docs/README.md).
+[docs/en/README.md](../../../docs/en/README.md) recense un guide par fonctionnalité : chat et voix, graphe de connaissances, skills, agents, workflows, travaux récurrents, Kanban, auto-apprentissage, connexions, Telegram, Zalo, plugins, sécurité, sauvegarde et bien plus. Les guides en vietnamien se trouvent dans [docs/README.md](../../../docs/README.md).
 
-## Problèmes courants
+## Problèmes fréquents
 
-- **Le bouton de mise à jour de l'application ne fait rien sur Hostinger** : c'est voulu. Sur Hostinger, utilisez **Redeploy** dans Docker Manager. Le bouton de l'application a besoin de Watchtower, et Hostinger bloque généralement le socket Docker.
-- **ChatGPT/Codex indique "model not supported"** : choisissez un modèle Codex valide sur la page Models (par ex. `gpt-5.5`). N'utilisez pas `gpt-5-mini` ni `gpt-4o` : ce sont des modèles d'API, et un compte Codex ne peut pas les exécuter.
-- Plus d'informations : [docs/17 - Dépannage](../../../docs/en/17-troubleshooting.md).
+- **Le bouton Mettre à jour ne fait rien sur Hostinger.** Il s'appuie sur le conteneur `naota-watchtower`, fourni dans la stack. Si la stack affiche "Partially running", lisez le journal de ce conteneur. Si rien n'y fait, mettez à jour avec **Redeploy** dans Docker Manager.
+- **ChatGPT/Codex répond "model not supported".** Choisissez un modèle Codex sur la page Modèles, par exemple `gpt-5.5`. `gpt-5-mini` et `gpt-4o` sont des modèles d'API, qu'un compte Codex ne peut pas faire tourner.
+- Pour tout le reste : [docs/17 - Dépannage](../../../docs/en/17-troubleshooting.md).

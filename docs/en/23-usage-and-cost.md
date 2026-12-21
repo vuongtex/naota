@@ -154,7 +154,7 @@ This is where you find out **what is using up your allowance**, which is exactly
 | **Subagent** | Turns from a helper agent the engine started for a side task |
 | **Manual** | Turns from sessions you typed yourself outside Naota |
 
-A growing **Background (loop/schedule)** bar is the clearest sign that loops run too often. Check them on the **Recurring jobs** page ([Recurring jobs and reminders](08-recurring-jobs.md)) or on the **Work** page ([Work / Kanban](21-kanban-work.md)).
+A growing **Background (loop/schedule)** bar is the clearest sign that loops run too often. Check them in the **Recurring** view of the **Tasks** page ([Recurring jobs and reminders](08-recurring-jobs.md)) or on the **Work** page ([Work / Kanban](21-kanban-work.md)).
 
 One limit to know about: **this split is only exact for Claude Code.** For ChatGPT/Codex, Naota cannot yet tell background apart from chat, so every turn is counted as "Naota (running itself)" + "Chat". The API side works the same way.
 

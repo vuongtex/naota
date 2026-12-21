@@ -462,8 +462,9 @@ Vài điều cần biết:
   kèm hướng dẫn vào trang **Models** để đăng nhập ChatGPT. Xem [Models & engine](10-models-va-engine.md).
 - Tạo ảnh là thao tác ở mức `safe` (ghi file và tiêu hạn mức), nên việc nền đang chạy ở chế độ chỉ đọc
   sẽ không tự tạo ảnh được.
-- Ảnh do AI tạo có sẵn dấu nguồn gốc (Content Credentials). Trong **Cài đặt → Giao diện & Brain → Dấu
-  nguồn gốc ảnh AI** có hai nút **Giữ dấu** / **Gỡ dấu**; mặc định là giữ.
+- Ảnh do AI tạo luôn mang dấu nguồn gốc (Content Credentials). Thẻ **Cài đặt → Giao diện & Brain → Dấu
+  nguồn gốc ảnh AI** ghi "Luôn giữ" và không có nút gỡ dấu, vì Luật 134/2025 (Điều 7 và Điều 11) cấm gỡ
+  dấu này. Xem thêm ở [Bắt đầu](01-bat-dau-thiet-lap.md).
 - Ngoài chat, còn gọi thẳng được qua `POST /image/generate` với các trường `prompt`, `aspect_ratio`,
   `quality`, `brain`.
 

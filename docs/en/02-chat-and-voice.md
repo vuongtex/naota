@@ -290,7 +290,7 @@ Things to know:
 
 - **You have to connect ChatGPT first.** Without it, the tool says plainly that ChatGPT (OAuth) is not connected and sends you to the **Models** page to sign in. See [Models and engines](10-models-and-engines.md).
 - Making an image is a `safe`-level action (it writes a file and uses quota), so background work running read-only will not make images by itself.
-- AI-made images carry marks showing where they came from (Content Credentials). **Settings → Interface & Brain → AI image provenance** has **Keep marks** / **Strip marks**; they are kept unless you change it.
+- AI-made images always carry a mark showing where they came from (Content Credentials). The **Settings → Interface & Brain → AI image provenance** card reads "Always kept" and has no button to strip the mark, because Vietnam's Law 134/2025 (articles 7 and 11) forbids removing it. See [Getting started](01-getting-started.md).
 - Outside the chat you can call it directly with `POST /image/generate` and the fields `prompt`, `aspect_ratio`, `quality`, `brain`.
 
 ## Summarising YouTube videos

@@ -148,7 +148,7 @@ Thử đủ ba lần vẫn hỏng thì Naota báo nguyên văn lỗi của nhà 
 
 Tuỳ loại thông tin mà xem nhật ký ở các chỗ khác nhau:
 
-1. **Nhật ký việc Naota tự chạy nền**: mở nhóm **Việc** ở thanh điều hướng bên trái, chọn **Việc định kỳ**, kéo xuống phần **Nhật ký gần đây**. Đây là nơi ghi lại những lượt Naota tự thức dậy làm nhiệm vụ, lọc được theo từng loop. Xem [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md).
+1. **Nhật ký việc Naota tự chạy nền**: mở nhóm **Công việc** ở thanh bên trái, bấm **Việc cần làm**, ở tab **Việc của Naota** chọn mục **Nhật ký**. Đây là nơi ghi lại những lượt Naota tự thức dậy làm nhiệm vụ, mới nhất ở trên; gõ tên việc vào ô tìm để lọc. Xem [Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md).
 2. **Nhật ký tự học**: trang **Tự học** (nhóm **Bộ não**) có hai khung riêng là **Naota đã tự học gì (commit gần nhất)** và **Nhật ký học**. Xem [Tự học](22-tu-hoc.md).
 3. **Trang Cập nhật** (nhóm **Hệ thống**, tiêu đề trang là **Nhật ký cập nhật**): nơi xem phiên bản đang chạy và lịch sử tính năng mới theo từng bản. Không còn trang "Logs" hay "Nhật ký hoạt động" riêng nào nữa; mục `logs` trên thanh bên chính là trang này.
 4. **Log kỹ thuật của máy chủ** (khi cần soi lỗi kỹ):

@@ -24,7 +24,7 @@ Three things with similar names are easy to mix up:
 | Thing | What it is | Where it is explained |
 | --- | --- | --- |
 | **Work** (this page) | The queue of ONE-OFF jobs the AI runs in the background | here |
-| **Recurring jobs** | Loops that repeat on a cycle, and reminders at a set time | [Recurring jobs and reminders](08-recurring-jobs.md) |
+| **Recurring** (a view on the **Tasks** page) | Loops that repeat on a cycle, and reminders at a set time | [Recurring jobs and reminders](08-recurring-jobs.md) |
 | `- [ ]` tick boxes in notes | Tasks you tick yourself in a markdown file | [Tasks and Dataview in notes](19-tasks-and-dataview.md) |
 
 ## How to get there
