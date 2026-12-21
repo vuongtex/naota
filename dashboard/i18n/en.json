@@ -193,7 +193,7 @@
   "common.retry": "Retry",
   "common.none": "Nothing yet",
   "err.auth.bad_credentials": "Wrong username or password",
-  "err.auth.exists": "This account already exists, please sign in.",
+  "err.auth.exists": "An account already exists - please sign in.",
   "err.auth.password_short": "The password needs at least 8 characters",
   "err.auth.too_many": "Too many failed attempts - try again in a few minutes.",
   "common.account": "Username",

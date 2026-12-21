@@ -193,7 +193,7 @@
   "common.retry": "Thử lại",
   "common.none": "Chưa có gì",
   "err.auth.bad_credentials": "Sai tài khoản hoặc mật khẩu",
-  "err.auth.exists": "Tài khoản đã có rồi, bạn hãy đăng nhập.",
+  "err.auth.exists": "Đã có tài khoản - hãy đăng nhập.",
   "err.auth.password_short": "Mật khẩu cần ít nhất 8 ký tự",
   "err.auth.too_many": "Quá nhiều lần sai - thử lại sau ít phút.",
   "common.account": "Tài khoản",
