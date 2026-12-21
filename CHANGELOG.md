@@ -7,8 +7,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.162.0] - 2026-12-22
-### Cải thiện
-- Đang làm: lấy trích đúng đoạn tài liệu khớp câu khách hỏi.
+### Sửa lỗi
+- **Bot tìm đúng sản phẩm trong bảng giá dài.** Trước đây tài liệu dán thành một đoạn dài (danh mục sản phẩm, bảng giá chép từ nơi khác) chỉ có phần đầu tới được bot, nên khách hỏi món ở cuối danh sách thì bot nói chưa có thông tin. Giờ bot đọc đúng chỗ có món khách hỏi, kèm giá và điều kiện ngay bên cạnh.
+- **Mã sản phẩm không bị chữ "giá" lấn át.** Bảng giá lặp chữ "giá" ở mọi dòng từng đẩy dòng có đúng mã khách hỏi ra ngoài, rồi bot trả lời là không có. Giờ đoạn khớp thật luôn được xét trước.
+- Khi bot tự tra tài liệu, kết quả cũng hiện đúng dòng khớp thay vì phần đầu tài liệu.
 
 ## [1.161.0] - 2026-12-21
 ### Bảo mật

@@ -239,10 +239,10 @@ def _no_hit_text(query: str) -> str:
     )
 
 
-def _chunk_text(hit: dict) -> str:
-    body = str(hit.get('text') or '')
-    if len(body) > _CHUNK_LIMIT:
-        body = body[:_CHUNK_LIMIT] + '…'
+def _chunk_text(hit: dict, query: str) -> str:
+    # Around the words searched for, not the head: the matching row of a long price list is
+    # often past the first 1,200 characters.
+    body = chatbot_grounding.focus_excerpt(str(hit.get('text') or ''), query, _CHUNK_LIMIT)
     source = str(hit.get('path')).replace('\\', '/')
     return f'### {hit.get("ten")}\n(nguồn: {source})\n\n{body}'
 
@@ -296,7 +296,7 @@ def build(vault_root: Any) -> tuple[list[dict], dict[str, dict]]:
         )
         hits = [hit for hit in candidates if _posix(hit.get('path')) in readable][:_SEARCH_HITS]
         if hits:
-            return '\n\n'.join(_chunk_text(hit) for hit in hits)
+            return '\n\n'.join(_chunk_text(hit, query) for hit in hits)
         return _no_hit_text(query)
 
     def _read_sync(path, chat_key):

@@ -5,8 +5,10 @@
 NAOTA release history. Newest first.
 
 ## [1.162.0] - 2026-12-22
-### Improved
-- In progress: porting trích đúng đoạn tài liệu khớp câu khách hỏi.
+### Fixed
+- **Bots find the right product in a long price list.** A document pasted as one long block (a product catalog, a price list copied from elsewhere) used to reach the bot only from its start, so a customer asking about an item near the end heard that there was no information. The bot now reads the part holding that item, with its price and conditions next to it.
+- **A product code is no longer buried by the word "price".** A price list repeating "price" on every row used to push out the one row with the code the customer asked about, and the bot said it had nothing. A real match is now always weighed first.
+- When a bot searches its documents itself, results also show the matching row instead of the start of the document.
 
 ## [1.161.0] - 2026-12-21
 ### Security
