@@ -157,7 +157,7 @@ check(
     'the card asks again when the tab gets focus', "'focus'" in card and 'visibilitychange' in card
 )
 server_src = main_family_source()
-check('the server has /claude/login-poll', '@app.get("/claude/login-poll")' in server_src)
+check('the server has /claude/login-poll', '@router.get("/claude/login-poll"' in server_src)
 
 if failures:
     print(f'\n{len(failures)} FAIL')

@@ -195,7 +195,7 @@ check(
     0 < route_at < turn_frames.find('"type": "status"'),
 )
 check('a rerouted turn says so in its frame', '"rerouted": bool(t.route)' in turn_frames)
-check('the endpoint for a chat with no turns exists', '@app.get("/chat/route")' in main_source)
+check('the endpoint for a chat with no turns exists', '@router.get("/chat/route")' in main_source)
 
 print()
 if fails:

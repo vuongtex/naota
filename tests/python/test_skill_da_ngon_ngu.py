@@ -232,7 +232,7 @@ check(
 # skills would quietly fall back to Vietnamese for English users.
 main_source = main_family_source()
 save_handler = main_source[main_source.find('async def save_skill(') :]
-save_handler = save_handler[: save_handler.find('@app.post("/skills/delete")')]
+save_handler = save_handler[: save_handler.find("@router.post('/skills/delete')")]
 check(
     'CANARY: POST /skills đọc frontmatter cũ trước khi ghi đè',
     '_read_md(skill_md)' in save_handler,

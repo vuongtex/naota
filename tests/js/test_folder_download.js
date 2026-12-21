@@ -206,7 +206,7 @@ async function partNormalRun() {
   check(
     'the token fits the pattern the server checks',
     /^[a-z0-9]{4,16}$/.test(token) &&
-      /_ZIP_TOKEN_RE = re\.compile\(r"\[a-z0-9\]\{4,16\}"\)/.test(mainFamilySource()),
+      /_TOKEN_SHAPE = re\.compile\(r'\[a-z0-9\]\{4,16\}'\)/.test(mainFamilySource()),
     token,
   );
   check(
@@ -600,7 +600,7 @@ async function partProgress(consoleCss) {
   check(
     'the same server route answers the progress question',
     /progress: int = Query\(0\)/.test(mainPy) &&
-      /done = _ZIP_DONE\.get\(t\)[^\n]*\n\s*return \{"done": done\}/.test(mainPy),
+      /return \{'done': ZIP_PROGRESS\.get\(t\) if isinstance\(t, str\) else None\}/.test(mainPy),
   );
 }
 

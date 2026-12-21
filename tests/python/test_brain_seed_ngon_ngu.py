@@ -118,7 +118,11 @@ for constant in ('MEMORY_SEED', 'NAOTA_README', 'DASHBOARD_SEED'):
         f'main.py ghi {constant} qua brain_seed_i18n.chon()',
         f'brain_seed_i18n.chon({constant})' in main_code,
     )
-SAVE_THEN_SWITCH = r'locale\["ui_lang"\] = [^\n]*\n(?:[^\n]*\n){0,6}?\s*_doi_ngon_ngu_hat_giong\(locale\["ui_lang"\]\)'
+# routes/settings_page.py reaches main's _doi_ngon_ngu_hat_giong through its deps (reseed_language).
+SAVE_THEN_SWITCH = (
+    r'locale\[["\']ui_lang["\']\] = [^\n]*\n(?:[^\n]*\n){0,6}?\s*'
+    r'(?:_doi_ngon_ngu_hat_giong|_DEPS\.reseed_language)\(locale\[["\']ui_lang["\']\]\)'
+)
 check(
     'lưu ui_lang thì đổi ngôn ngữ file hạt giống của mọi brain',
     re.search(SAVE_THEN_SWITCH, main_code),

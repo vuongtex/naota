@@ -49,7 +49,7 @@ def found(pattern, text, flags=0):
 # Phía trình duyệt không tự ghép được: `path` đi theo trần duyệt, còn engine cần đường dẫn của hệ
 # thống, và hai thứ này lệch nhau khi trần cao hơn gốc brain.
 files_read = between(MAIN, 'def files_read(', '\n@app.')
-check("/files/read có thêm khoá 'abs' trong câu trả", '"abs": str(target)' in files_read)
+check("/files/read có thêm khoá 'abs' trong câu trả", found(r'''["']abs["']: str\(target\)''', files_read))
 
 
 # === app.js: giữ trạng thái ghim ===

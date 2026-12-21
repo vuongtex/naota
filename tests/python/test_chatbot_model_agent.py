@@ -155,7 +155,8 @@ check(
 # bot followed the Agent's model, the kind of silent failure this repo guards.
 check(
     'CANARY: /chatbots also returns agent_model for the card',
-    'card["agent_model"] = _model_cua_agent(' in main_src,
+    "card['agent_model'] = _DEPS.agent_model(" in main_src
+    and 'agent_model=lambda brain, slug: _model_cua_agent(brain, slug)' in main_src,
 )
 
 print()

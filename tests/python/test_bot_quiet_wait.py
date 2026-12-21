@@ -215,7 +215,7 @@ check(
 main_src = main_family_source()
 check(
     'create route takes the field',
-    'quiet_wait_s: str = Form("")' in main_src and '"quiet_wait_s": quiet_wait_s' in main_src,
+    "quiet_wait_s: str = Form('')" in main_src and "'quiet_wait_s': quiet_wait_s" in main_src,
 )
 form_js = (ROOT / 'dashboard' / 'chatbots.js').read_text(encoding='utf-8')
 form_needles = (

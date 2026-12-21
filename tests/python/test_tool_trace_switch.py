@@ -12,7 +12,7 @@ What is covered:
   4. the Channels page draws and saves the checkbox, and both dictionaries carry its words.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import json
 import sys
 
@@ -64,7 +64,7 @@ bot_gateway.set_trace_source(None)
 expect('no source: off', bot_gateway.trace_wanted() is False)
 
 # Part 2: main.py connects the setting to the gateway.
-main_py = server_source('main')
+main_py = main_family_source()
 expect('main.py wires the switch', 'bot_gateway.set_trace_source(tool_trace_on)' in main_py)
 expect(
     'default off, only an explicit true turns it on',

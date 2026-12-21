@@ -9,7 +9,7 @@ GIL. What is pinned here: which script tags get bundled; a bundle keeps file ord
 a broken file (through the inline fallback); the line table that error reports depend on; the
 naota-fresh swap; and the disk cache that lets a restart skip the minifier."""
 
-from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
+from _paths import MAIN_PARTS, ROOT, SERVER, main_family_source  # noqa: E402,F401
 import ast
 import gzip
 import json
@@ -231,6 +231,18 @@ def function_node(path: Path, name: str):
     return matches[0]
 
 
+def main_family_function(name: str):
+    """The def or async def called `name` in main.py or a route module split out of it."""
+    for part in MAIN_PARTS:
+        path = SERVER / part
+        if path.exists():
+            try:
+                return function_node(path, name)
+            except AssertionError:
+                continue
+    raise AssertionError(name)
+
+
 THREADED_MAIN_ROUTES = (
     'background_active',
     'inbox_list',
@@ -251,7 +263,7 @@ def test_partners_page_reads_run_off_the_event_loop():
     resonance_route = function_node(SERVER / 'resonance_api.py', 'resonance_agents')
     assert isinstance(resonance_route, ast.FunctionDef)
     for name in THREADED_MAIN_ROUTES:
-        assert isinstance(function_node(SERVER / 'main.py', name), ast.FunctionDef), name
+        assert isinstance(main_family_function(name), ast.FunctionDef), name
     compression = (SERVER / 'nen_phan_hoi.py').read_text(encoding='utf-8')
     assert 'await asyncio.to_thread(gzip.compress' in compression
     graph = (SERVER / 'routes' / 'graph.py').read_text(encoding='utf-8')

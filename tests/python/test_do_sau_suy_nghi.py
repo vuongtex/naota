@@ -135,7 +135,7 @@ check(
 
 # 5. Đường lưu và đường đọc cài đặt phải cùng tra một danh sách nấc.
 MAIN_SRC = main_family_source()
-save_rule = r'mcfg\["reasoning"\]\s*=\s*level if level in engine\.REASONING_LEVELS'
+save_rule = r'mcfg\[["\']reasoning["\']\]\s*=\s*level if level in engine\.REASONING_LEVELS'
 read_rule = r'if (?:picked|chosen) (?:not )?in engine\.REASONING_LEVELS'
 check('CANARY: đường lưu dùng engine.REASONING_LEVELS', bool(re.search(save_rule, MAIN_SRC)))
 check('CANARY: đường đọc dùng engine.REASONING_LEVELS', bool(re.search(read_rule, MAIN_SRC)))

@@ -10,7 +10,7 @@ different way: the gha cache kept the `npm install -g @anthropic-ai/claude-code@
 because the command text never changed.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, moi_route  # noqa: E402,F401
 import asyncio
 import os
 import subprocess
@@ -305,7 +305,7 @@ check(
     any(
         getattr(route, 'path', '') == '/claude/update'
         and 'POST' in getattr(route, 'methods', set())
-        for route in main.app.routes
+        for route in moi_route(main.app)
     ),
 )
 

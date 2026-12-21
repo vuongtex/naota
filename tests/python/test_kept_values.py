@@ -422,11 +422,11 @@ def test_resolved_brain_paths_answer_from_memory(tmp_path, hang_reads):
 # These share and connect endpoints must stay plain `def` so FastAPI runs them on a worker
 # thread instead of the event loop.
 PLAIN_DEF_ENDPOINTS = (
-    'share_xem',
+    'share_view',
     'share_raw',
     'share_asset',
     'share_sibling',
-    'share_xem_html',
+    'share_view_html',
     'connect_catalog',
 )
 

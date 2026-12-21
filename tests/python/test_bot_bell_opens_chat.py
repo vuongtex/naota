@@ -168,8 +168,8 @@ check('update: blank goes back to the old rule', saved_flag() is None)
 main_source = main_family_source()
 check(
     'the create route accepts the field',
-    'escalate_private: str = Form("")' in main_source
-    and '"escalate_private": escalate_private' in main_source,
+    "escalate_private: str = Form('')" in main_source
+    and "'escalate_private': escalate_private" in main_source,
 )
 check(
     "the bell's channel reaches the inbox",

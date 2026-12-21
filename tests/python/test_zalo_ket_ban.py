@@ -710,7 +710,7 @@ def dashboard_and_sources():
         "nhan_ket_ban: flag(personalZalo && tickOf('#cbNhanKetBan'))" in form_js,
     )
     main_src = main_family_source()
-    assert_that('POST /chatbots accepts nhan_ket_ban', 'nhan_ket_ban: str = Form("")' in main_src)
+    assert_that('POST /chatbots accepts nhan_ket_ban', "Form('', alias='nhan_ket_ban')" in main_src)
     channel_src = (SERVER / 'zalo_personal_channel.py').read_text(encoding='utf-8')
     assert_that(
         'the read loop does not await the intake',

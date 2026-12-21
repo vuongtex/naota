@@ -259,8 +259,8 @@ check('an edit keeps it', "'auto_order_draft': _switch('auto_order_draft')" in s
 mainsrc = main_family_source()
 check(
     'creating a bot accepts it',
-    'auto_order_draft: str = Form("")' in mainsrc
-    and '"auto_order_draft": auto_order_draft' in mainsrc,
+    "auto_order_draft: str = Form('')" in mainsrc
+    and "'auto_order_draft': auto_order_draft" in mainsrc,
 )
 check(
     'the server starts the sweep',

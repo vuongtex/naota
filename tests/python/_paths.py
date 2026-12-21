@@ -254,7 +254,29 @@ def moi_duong_dan(app):
 # creates it; tests/js/_main_source.js keeps the same list in the same order. Paths are relative to
 # server/, and a file that does not exist yet is skipped, so with only main.py present the result
 # is exactly the text of main.py.
-MAIN_PARTS = ('main.py',)
+MAIN_PARTS = (
+    'main.py',
+    'routes/model_signin.py',
+    'routes/connect.py',
+    'routes/settings_page.py',
+    'routes/backup.py',
+    'routes/provider_models.py',
+    'routes/memory_page.py',
+    'routes/brains.py',
+    'routes/studio.py',
+    'routes/notes_share.py',
+    'routes/usage_page.py',
+    'workflow_runner.py',
+    'routes/autostart.py',
+    'routes/changelog.py',
+    'routes/terminal_socket.py',
+    'routes/chat_sessions.py',
+    'routes/projects.py',
+    'routes/runtime_page.py',
+    'routes/owner_chat_channels.py',
+    'routes/bot_webhooks.py',
+    'team_host.py',
+)
 
 
 def main_family_source() -> str:

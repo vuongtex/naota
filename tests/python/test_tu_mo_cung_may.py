@@ -97,8 +97,8 @@ expect(
 main_py = main_family_source()
 expect(
     'lệnh cũ không bị báo đường dẫn cũ (vẫn chạy được, chỉ chưa mở trình duyệt)',
-    'known = (expected, _autostart_legacy_command())' in main_py
-    and 'command.strip() not in known' in main_py,
+    'current_forms = (wanted, legacy_command())' in main_py
+    and 'command.strip() not in current_forms' in main_py,
 )
 autostart_ps1 = repo_text('naota-autostart.ps1')
 expect(

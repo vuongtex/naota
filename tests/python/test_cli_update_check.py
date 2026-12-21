@@ -323,8 +323,8 @@ I18N_KEYS = (
 
 def check_page_wiring():
     main_source = main_family_source()
-    check('GET /cli/updates exists', '@app.get("/cli/updates")' in main_source)
-    check('POST /codex/update exists', '@app.post("/codex/update")' in main_source)
+    check('GET /cli/updates exists', '@router.get("/cli/updates"' in main_source)
+    check('POST /codex/update exists', '@router.post("/codex/update"' in main_source)
     saved_keys = '("fast", claude_update.SETTING_KEY, codex_update.SETTING_KEY)'
     check('the Codex switch is saved by POST /settings', saved_keys in main_source)
     dashboard = ROOT / 'dashboard'

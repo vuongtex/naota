@@ -242,7 +242,8 @@ check(
 )
 
 main_src = main_family_source()
-add_file_route = section_of(main_src, 'def projects_add_file', '\n@app.')
+# Up to the next route of either kind: the handler now lives in routes/projects.py (@router.).
+add_file_route = section_of(main_src, 'def projects_add_file', '\n@')
 check(
     'GUARD: adding a file reads the brain from the project, never from the request',
     'project.get("brain")' in add_file_route and 'brain: str = Form' not in add_file_route,
@@ -275,15 +276,18 @@ check(
     'uploaded.path' in upload_one_fn and 'homeCuaBrain' not in ui_src,
     upload_one_fn[:300],
 )
-upload_route = section_of(main_src, 'async def files_upload', '\n@app.')
+# The upload route lives in server/routes/notes_share.py: its folder table and helpers sit just
+# above the handler, so the section runs from the table to the next route.
+notes_share_src = (ROOT / 'server' / 'routes' / 'notes_share.py').read_text(encoding='utf-8')
+upload_route = section_of(notes_share_src, 'LOGICAL_FOLDERS = {', "@router.get('/files/download')")
 check(
     'the upload route maps a logical folder name to the real folder on disk',
-    '_THU_MUC_LOGIC' in upload_route and '_resolve_subfolder' in upload_route,
+    'LOGICAL_FOLDERS.get(' in upload_route and 'resolve_subfolder(' in upload_route,
     upload_route[:300],
 )
 check(
     'it answers with the exact path used, so the caller does not rebuild it',
-    '"path":' in upload_route and '"dir":' in upload_route,
+    "'path': where" in upload_route and "'dir': rel_dir" in upload_route,
     upload_route[:300],
 )
 check(

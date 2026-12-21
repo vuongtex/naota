@@ -423,11 +423,11 @@ check(
 )
 check(
     'there is a route to allow or remove ONE person and a route that lists chats',
-    '"/chatbots/{bot_id}/people"' in main_source and '"/chatbots/chats"' in main_source,
+    "'/chatbots/{bot_id}/people'" in main_source and "'/chatbots/chats'" in main_source,
 )
 check(
     "the chat-list route is registered BEFORE the {bot_id} routes (or 'chats' would be read as a bot id)",
-    main_source.index('"/chatbots/chats"') < main_source.index('"/chatbots/{bot_id}/log"'),
+    main_source.index("'/chatbots/chats'") < main_source.index("'/chatbots/{bot_id}/log'"),
 )
 
 # ---- 6. end to end on personal Zalo (fake MCP): outsiders get silence, listed people an answer ----

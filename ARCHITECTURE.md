@@ -191,6 +191,32 @@ that first. Below, one line per module, grouped by topic.
 - `routes/`: groups of routes moved out of `main.py` (`channels`, `coding`, `conversations`,
   `domain`, `graph`, `packs`, `tools`). Each exposes `register(app, deps)` and never imports
   `main`.
+  The December 2026 split moved twelve more blocks out, each registered at the spot of its old
+  block so the route order holds:
+  - `model_signin`: provider sign-ins (OpenAI, Claude, Grok, Antigravity), CLI update buttons,
+    extra plan accounts, MCP servers, connector catalog, hub endpoint, the first nine startup hooks.
+  - `connect`, `settings_page`: `/connect/*` with OAuth and plugin pass-through; GET/POST `/settings`.
+  - `backup`, `provider_models`, `memory_page`: GitHub brain backup, live model lists of the
+    providers, memory/profile/`/reflect`.
+  - `brains`: staging, vault layout, `/brains*`, saved interface order.
+  - `studio`: Partners page, Naota Core card, an assistant's documents, `/skills*`, recall.
+  - `notes_share`: note repair, file sharing (`/share/*`, `/s/{token}`), dataview tasks,
+    `/workflows*`, tags, capability packs, export/import.
+  - `usage_page`: the Usage page, budget and weekly report.
+  - `autostart`, `changelog`: start with Windows; changelog, notices, logo, avatars, pet icon.
+  - `terminal_socket`, `chat_sessions`, `projects`: `/ws/terminal`, `/sessions*`, `/projects*`.
+  - `runtime_page`: Muse, the Anthropic-compatible gateway, local Ollama, `/runtime/*`.
+  - `owner_chat_channels`, `bot_webhooks`: owner Zalo Bot, Slack/WhatsApp control; public bot
+    webhooks (WhatsApp, Messenger, Facebook login, Threads, Zalo OA, WeChat) and `/chatbots*`.
+  - `compliance`: customer data rights and advertising limits (Vietnamese law).
+- `workflow_runner.py`: the workflow plumbing split out of `main.py` (steps, model routing,
+  checkpoints); the runners themselves stay in `main.py`, which tests patch.
+- `team_host.py`: team engine host code split out of `main.py` (plan-account rotation for team
+  steps, gated steps, leader admin commands, the per-assistant judge, learned mirror, team
+  documents). It reads `main.py` names at call time, so a test patching `main.<name>` still works.
+- Text tests that used to read `main.py` read the whole "main family" through
+  `main_family_source()` (`tests/python/_paths.py`, `tests/js/_main_source.js`): `main.py` plus
+  every split module in `MAIN_PARTS`. A new split adds its file there.
 - `share_store.py`, `share_render.py`: public share links (`/s/<token>/`), rendered on the
   server.
 - `updater.py`, `update_state.py`, `deploy_info.py`, `claude_update.py`: self-update with
@@ -323,7 +349,8 @@ with `ui_targets.py` (so a tool can drive the dashboard). Spec: voice-call-spec.
 
 ## Finding your way in `server/main.py`
 
-`main.py` runs to about 20,000 lines, so do not read it from start to end. Banner comments
+`main.py` runs to about 28,000 lines (many route groups now live in `routes/`, see above),
+so do not read it from start to end. Banner comments
 (`# ====...` and then a title line) divide it into sections; search for `# ===` to hop between
 them. From top to bottom:
 
