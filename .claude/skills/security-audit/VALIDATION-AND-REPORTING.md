@@ -28,11 +28,13 @@ Trả về đúng một bản ghi theo khuôn findings.json của trạng thái 
 
 ### 3.2 Chọn trạng thái
 
-- `confirmed`: tự lần lại được cả đường đi, không tìm thấy chỗ chặn, và kết quả **đã thấy** (test
-  cục bộ) hoặc **chắc chắn từ mã** (không còn giả định nào ngoài repo). Ghi `proof`, `severity`,
-  `confidence`, `fix`.
+- `confirmed`: tự lần lại được cả đường đi, không tìm thấy chỗ chặn, và kết quả **đã thấy khi chạy
+  thử** trên bản sao cục bộ, trong hộp cát, với dữ liệu giả. Chỉ đọc mã thì chưa đủ, dù lập luận chắc
+  đến đâu. Ghi `proof` (cách dựng, dữ liệu vào, từng bước, điều đã thấy), `severity`, `confidence`,
+  `fix`.
 - `unproven`: đường đi có trong mã, nhưng sự thật quyết định nằm ngoài chỗ được phép kiểm (cấu hình
-  thật, proxy, IAM, không dựng được hộp cát). Ghi đúng điều còn thiếu trong `missing` và ít nhất một
+  thật, proxy, IAM), hoặc chưa chạy thử được trên máy cục bộ (không dựng được hộp cát, thiếu phụ
+  thuộc, lần chạy không ra kết quả rõ). Ghi đúng điều còn thiếu trong `missing` và ít nhất một
   kế hoạch trong `plan`: `local` (cách kiểm khi có hộp cát) hoặc `owner` (việc chủ hệ thống tự xem,
   ví dụ "mở trang cấu hình X xem giá trị Y"), không phải cách tấn công hệ thống thật.
 - `refuted`: tìm thấy chỗ chặn, hoặc kết quả không xảy ra, hoặc không ai vượt rào nào. Ghi `reason`.
@@ -45,8 +47,9 @@ Không rõ giữa `confirmed` và `unproven` thì chọn `unproven`. Không đư
 - `severity.impact`: tác hại **đã chứng minh**, theo thang trong SKILL.md, kèm lý do.
 - `severity.likelihood`: dễ hay khó xảy ra với điều kiện đã ghi trong `conditions`, kèm lý do.
 - `severity.level`: mức chung, không cao hơn `impact.level`.
-- `confidence`: `high` khi đã chạy thấy; `medium` khi chắc từ mã nhưng chưa chạy; `low` hiếm khi
-  hợp lý cho `confirmed`, nếu thấy thấp vậy thì nên là `unproven`.
+- `confidence`: `high` khi lần chạy thử cho thấy đúng kết quả đã mô tả và điều kiện giống thật;
+  `medium` khi chạy thử thấy kết quả nhưng phải giả lập một phần môi trường (ghi phần nào trong
+  `conditions`); `low` hiếm khi hợp lý cho `confirmed`, thấy thấp vậy thì nên là `unproven`.
 
 ## Bước 4: Ghi `findings.json` và kiểm lại cuối
 

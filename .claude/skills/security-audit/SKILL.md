@@ -69,8 +69,9 @@ thiếu và cách để chủ hệ thống tự kiểm.
 
 ## Ba trạng thái của một kết quả
 
-- `confirmed`: đã thấy đường đi trong mã và đã tái hiện được (bằng test cục bộ hoặc lập luận chắc
-  chắn từ mã), một tác tử khác đã kiểm lại. Chỉ trạng thái này có mức nặng nhẹ.
+- `confirmed`: đã thấy đường đi trong mã, **đã chạy thử trên bản sao cục bộ với dữ liệu giả và
+  thấy tận mắt kết quả** (ghi trong `proof.observed`), và một tác tử khác đã kiểm lại. Lập luận từ
+  mã dù chắc đến đâu mà chưa chạy thử được thì vẫn là `unproven`. Chỉ trạng thái này có mức nặng nhẹ.
 - `unproven`: nghi ngờ có cơ sở trong mã nhưng sự thật quyết định nằm ngoài chỗ được phép kiểm.
   Đây **không phải** "lỗi nhẹ", nên không có mức nặng nhẹ.
 - `refuted`: đã kiểm và bác bỏ. Giữ lại để lần sau không đuổi theo lại.
