@@ -91,7 +91,7 @@ const indexHtml = readRepo('dashboard/index.html');
 const consoleJs = readRepo('dashboard/console.js');
 assert.match(
   indexHtml,
-  /<div class="call-bar" id="callBar" hidden><\/div>\s*(<!--[\s\S]*?-->\s*)*<div class="transcript" id="chatArea"[^>]*>/,
+  /<div class="goi-thanh" id="callBar" hidden><\/div>\s*(<!--[\s\S]*?-->\s*)*<div class="transcript" id="chatArea"[^>]*>/,
   'call bar sits right above the chat',
 );
 assert.match(

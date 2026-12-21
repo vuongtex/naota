@@ -113,7 +113,7 @@ function checkSingleUrlRoot() {
 }
 
 // Detected rows have their own builder. Look only inside that function: scanning the whole of
-// assetRowHtml lets the regex slide into the ordinary row, which always has pd-ghim, so the check
+// assetRowHtml lets the regex slide into the ordinary row, which always has ngan-ghim, so the check
 // would pass even when wrong.
 const detectedBranch = firstMatch(SU, /function autoRowHtml\(spec\) \{[\s\S]*?\n\t\}\n/);
 
@@ -124,7 +124,7 @@ function checkDetectedRows() {
   );
   check(
     'hàng tự dò có nhánh riêng, không mang nút hành động',
-    !!detectedBranch && !/pd-ghim/.test(detectedBranch) && !/pd-go/.test(detectedBranch),
+    !!detectedBranch && !/ngan-ghim/.test(detectedBranch) && !/ngan-di/.test(detectedBranch),
   );
   check(
     'và vẫn mở ra đọc được - việc chính của nó',
@@ -292,7 +292,7 @@ function checkLabelsAndRows() {
   check(
     'chú thích ghim chỉ hiện khi đã có hàng ghim được',
     /function hasPinnableRows\(data\)/.test(SU) &&
-      /hasPinnableRows\(data\)\s*\? `<div class="pd-note">/.test(SU),
+      /hasPinnableRows\(data\)\s*\? `<div class="ngan-ghi">/.test(SU),
   );
 }
 

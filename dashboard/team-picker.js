@@ -287,7 +287,7 @@
 		return listOf(state.repos)
 			.map(
 				(name, i) =>
-					`<span class="tmp-doc tmp-repo">${repoLogo()}` +
+					`<span class="chondoi-doc chondoi-kho">${repoLogo()}` +
 					docName(name, String(name).split('/').pop()) +
 					removeButton('data-repo-del', i, name) +
 					'</span>',
@@ -302,7 +302,7 @@
 		let glyph = 'upload-cloud';
 		if (doc.dir) glyph = 'folder';
 		else if (doc.brain_path) glyph = 'file-text';
-		const classes = 'tmp-doc' + (doc.err ? ' is-err' : '') + (doc.busy ? ' is-busy' : '');
+		const classes = 'chondoi-doc' + (doc.err ? ' is-err' : '') + (doc.busy ? ' is-busy' : '');
 		return (
 			`<span class="${classes}">${ic(glyph)}` +
 			docName(doc.brain_path || doc.name, doc.name) +
@@ -312,7 +312,7 @@
 		);
 	}
 	const linkChipHtml = (url, i) =>
-		`<span class="tmp-doc">${ic('link')}` +
+		`<span class="chondoi-doc">${ic('link')}` +
 		docName(url, url.replace(/^https?:\/\//i, '')) +
 		removeButton('data-link-del', i, url) +
 		'</span>';
@@ -340,8 +340,8 @@
 				const label = tw(added ? 'teams.pick.doc_added' : 'teams.pick.doc_add');
 				return (
 					`<div class="tmp-doc-res">${ic(result.dir ? 'folder' : 'file-text')}` +
-					`<span class="tmp-doc-res-text"><b>${esc(result.name)}</b><i>${esc(result.path)}</i></span>` +
-					`<button type="button" class="ws-btn tmp-doc-pick" data-doc-add="${i}"${added || full ? ' disabled' : ''}>` +
+					`<span class="chondoi-doc-kq-chu"><b>${esc(result.name)}</b><i>${esc(result.path)}</i></span>` +
+					`<button type="button" class="kgian-nut tmp-doc-pick" data-doc-add="${i}"${added || full ? ' disabled' : ''}>` +
 					esc(label) +
 					'</button></div>'
 				);
@@ -370,28 +370,28 @@
 			state.repoOpen
 		);
 		const searchRow =
-			'<div class="tmp-docs-row">' +
+			'<div class="chondoi-tlieu-hang">' +
 			docInput('tmp-doc-search', 'search', state.docQuery, 'teams.pick.doc_search_ph') +
-			`<button type="button" class="ws-btn tmp-doc-upload">${ic('upload-cloud')} ${esc(tw('teams.pick.doc_upload'))}</button>` +
+			`<button type="button" class="kgian-nut tmp-doc-upload">${ic('upload-cloud')} ${esc(tw('teams.pick.doc_upload'))}</button>` +
 			'</div>';
 		const linkRow =
-			'<div class="tmp-docs-row">' +
+			'<div class="chondoi-tlieu-hang">' +
 			docInput('tmp-link-input', 'url', state.linkDraft, 'teams.pick.link_ph') +
-			`<button type="button" class="ws-btn tmp-link-add">${esc(tw('teams.pick.link_add'))}</button>` +
+			`<button type="button" class="kgian-nut tmp-link-add">${esc(tw('teams.pick.link_add'))}</button>` +
 			'</div>';
 		const linkWarning = state.linkBad
 			? `<div class="tmp-doc-note tmp-doc-warn" role="alert">${esc(tw('teams.pick.link_bad'))}</div>`
 			: '';
 		const repoRow =
-			'<div class="tmp-docs-row">' +
-			`<button type="button" class="ws-btn tmp-repo-open" aria-expanded="${state.repoOpen ? 'true' : 'false'}">` +
+			'<div class="chondoi-tlieu-hang">' +
+			`<button type="button" class="kgian-nut chondoi-kho-mo" aria-expanded="${state.repoOpen ? 'true' : 'false'}">` +
 			`${repoLogo()} ${esc(tw('teams.gh_attach'))}</button></div>` +
-			`<div class="tmp-repo-box"${state.repoOpen ? '' : ' hidden'}></div>`;
+			`<div class="chondoi-kho-hop"${state.repoOpen ? '' : ' hidden'}></div>`;
 		return (
-			`<details class="tmp-desc tmp-docs"${open ? ' open' : ''}>` +
+			`<details class="chondoi-mta tmp-docs"${open ? ' open' : ''}>` +
 			`<summary class="tmp-docs-sum">${docsSummaryHtml(state)}</summary>` +
-			`<p class="tmp-docs-help">${esc(tw('teams.pick.docs_help'))}</p>` +
-			`<div class="tmp-docs-chips">${docChipsHtml(state)}</div>` +
+			`<p class="chondoi-tlieu-giup">${esc(tw('teams.pick.docs_help'))}</p>` +
+			`<div class="chondoi-tlieu-cacthe2">${docChipsHtml(state)}</div>` +
 			searchRow +
 			`<div class="tmp-doc-results">${docResultsHtml(state)}</div>` +
 			linkRow +
@@ -406,10 +406,10 @@
 		const avatar = hasWindow && window.NaotaAvatar;
 		if (avatar && avatar.html && agent && agent.slug) {
 			const picture = avatar.html({ slug: agent.slug, avatar: agent.avatar || undefined }, size);
-			return `<span class="tmp-face" aria-hidden="true">${picture}</span>`;
+			return `<span class="chondoi-mat2" aria-hidden="true">${picture}</span>`;
 		}
 		const name = String((agent && (agent.name || agent.slug)) || '?').trim();
-		return `<span class="tmp-face tmp-initial" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</span>`;
+		return `<span class="chondoi-mat2 chondoi-initial" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</span>`;
 	}
 
 	// A preview of the team picture: up to four chosen assistants, the way team pictures look in the list. An empty
@@ -417,14 +417,14 @@
 	function previewHtml(roster, state) {
 		const shown = chosen(state).slice(0, 4);
 		if (!shown.length) {
-			return `<span class="tmp-preview tmp-preview-empty" aria-hidden="true">${ic('users')}</span>`;
+			return `<span class="chondoi-xem tmp-preview-empty" aria-hidden="true">${ic('users')}</span>`;
 		}
 		const size = shown.length === 1 ? 48 : 24;
 		const faces = shown.map((slug) =>
 			face(bySlug(roster, slug) || { slug: slug, name: slug }, size),
 		);
 		const label = esc(tw('teams.pick.preview', { n: chosen(state).length }));
-		return `<span class="tmp-preview tmp-preview-${shown.length}" role="img" aria-label="${label}">${faces.join('')}</span>`;
+		return `<span class="chondoi-xem tmp-preview-${shown.length}" role="img" aria-label="${label}">${faces.join('')}</span>`;
 	}
 
 	function tagsHtml(roster, state) {
@@ -436,7 +436,7 @@
 			const on = current === key;
 			const badge = count != null ? ` <span class="tmp-chip-n">${count}</span>` : '';
 			return (
-				`<button type="button" class="tmp-chip${on ? ' is-on' : ''}" data-pick-tag="${esc(key)}" aria-pressed="${on ? 'true' : 'false'}">` +
+				`<button type="button" class="chondoi-the${on ? ' is-on' : ''}" data-pick-tag="${esc(key)}" aria-pressed="${on ? 'true' : 'false'}">` +
 				esc(label) +
 				badge +
 				'</button>'
@@ -446,7 +446,7 @@
 			tags.map((tag) => chip(tag.key, tag.label, tag.count)),
 		);
 		if (untagged) chips.push(chip(NO_TAG, tw('teams.pick.untagged'), untagged));
-		return `<div class="tmp-tags" role="group" aria-label="${esc(tw('teams.pick.tags'))}">${chips.join('')}</div>`;
+		return `<div class="chondoi-nhan3" role="group" aria-label="${esc(tw('teams.pick.tags'))}">${chips.join('')}</div>`;
 	}
 
 	// The Coordinator control on a chosen chip: a button on each chip when several are chosen, a fixed label on the
@@ -457,26 +457,26 @@
 		const short = esc(tw('teams.pick.leader_short'));
 		if (chosen(state).length > 1) {
 			return (
-				`<button type="button" class="tmp-lead${isLeader ? ' is-on' : ''}" data-pick-leader="${esc(slug)}" ` +
+				`<button type="button" class="chondoi-lead${isLeader ? ' is-on' : ''}" data-pick-leader="${esc(slug)}" ` +
 				`aria-pressed="${isLeader ? 'true' : 'false'}" title="${esc(tw('teams.pick.make_leader', { name: name }))}">` +
 				short +
 				'</button>'
 			);
 		}
-		return isLeader ? `<span class="tmp-lead is-on">${short}</span>` : '';
+		return isLeader ? `<span class="chondoi-lead is-on">${short}</span>` : '';
 	}
 
 	function selectedHtml(roster, state) {
 		const picked = chosen(state);
 		if (!picked.length) {
-			return `<div class="tmp-selected tmp-selected-empty">${esc(tw('teams.pick.none_selected'))}</div>`;
+			return `<div class="chondoi-selected chondoi-selected-trong">${esc(tw('teams.pick.none_selected'))}</div>`;
 		}
 		const chips = picked.map((slug) => {
 			const agent = bySlug(roster, slug) || { slug: slug, name: slug };
 			const name = displayName(agent);
 			const isLeader = state.mode === 'create' && state.leader === slug;
 			return (
-				`<span class="tmp-sel${isLeader ? ' is-lead' : ''}">${face(agent, 24)}` +
+				`<span class="chondoi-chon2${isLeader ? ' is-lead' : ''}">${face(agent, 24)}` +
 				`<span class="tmp-sel-name">${esc(name)}</span>` +
 				leaderControl(state, slug, name) +
 				`<button type="button" class="tmp-sel-x" data-pick-toggle="${esc(slug)}" aria-label="${esc(tw('teams.pick.unselect', { name: name }))}">` +
@@ -485,7 +485,7 @@
 			);
 		});
 		return (
-			`<div class="tmp-selected" aria-label="${esc(tw('teams.pick.selected_label'))}">${chips.join('')}</div>` +
+			`<div class="chondoi-selected" aria-label="${esc(tw('teams.pick.selected_label'))}">${chips.join('')}</div>` +
 			leaderHtml(roster, state)
 		);
 	}
@@ -494,11 +494,11 @@
 	function ownerRowHtml() {
 		const you = tw('teams.pick.you');
 		return (
-			'<div class="tmp-row tmp-owner">' +
-			`<span class="tmp-face tmp-initial tmp-you" aria-hidden="true">${esc(you.charAt(0))}</span>` +
-			`<span class="tmp-text"><span class="tmp-name">${esc(you)}</span>` +
-			`<span class="tmp-role">${esc(tw('teams.pick.you_role'))}</span></span>` +
-			`<span class="tmp-badge">${esc(tw('teams.pick.owner_badge'))}</span></div>`
+			'<div class="chondoi-hang chondoi-chu2">' +
+			`<span class="chondoi-mat2 chondoi-initial chondoi-you" aria-hidden="true">${esc(you.charAt(0))}</span>` +
+			`<span class="tmp-text"><span class="chondoi-ten">${esc(you)}</span>` +
+			`<span class="chondoi-vaitro">${esc(tw('teams.pick.you_role'))}</span></span>` +
+			`<span class="chondoi-huy">${esc(tw('teams.pick.owner_badge'))}</span></div>`
 		);
 	}
 
@@ -508,15 +508,15 @@
 		const subtitle = agent.role || listOf(agent.tags).join(' · ');
 		let roleHtml = '';
 		if (joinedAlready)
-			roleHtml = `<span class="tmp-role tmp-joined">${esc(tw('teams.pick.joined'))}</span>`;
-		else if (subtitle) roleHtml = `<span class="tmp-role">${esc(subtitle)}</span>`;
-		const rowClass = 'tmp-row' + (on ? ' is-on' : '') + (joinedAlready ? ' is-joined' : '');
+			roleHtml = `<span class="chondoi-vaitro chondoi-joined">${esc(tw('teams.pick.joined'))}</span>`;
+		else if (subtitle) roleHtml = `<span class="chondoi-vaitro">${esc(subtitle)}</span>`;
+		const rowClass = 'chondoi-hang' + (on ? ' is-on' : '') + (joinedAlready ? ' is-joined' : '');
 		return (
 			`<label class="${rowClass}">` +
-			`<input type="checkbox" class="tmp-check" data-pick-slug="${esc(agent.slug)}"${on ? ' checked' : ''}${joinedAlready ? ' disabled' : ''}>` +
+			`<input type="checkbox" class="chondoi-kiem" data-pick-slug="${esc(agent.slug)}"${on ? ' checked' : ''}${joinedAlready ? ' disabled' : ''}>` +
 			face(agent, 40) +
-			`<span class="tmp-text"><span class="tmp-name">${esc(displayName(agent))}</span>${roleHtml}</span>` +
-			`<span class="tmp-tick" aria-hidden="true">${on ? ic('check') : ''}</span></label>`
+			`<span class="tmp-text"><span class="chondoi-ten">${esc(displayName(agent))}</span>${roleHtml}</span>` +
+			`<span class="chondoi-tick" aria-hidden="true">${on ? ic('check') : ''}</span></label>`
 		);
 	}
 
@@ -526,20 +526,20 @@
 		if (state.rosterState === 'loading' && !anyone) {
 			return (
 				owner +
-				`<div class="tmp-empty tmp-loading" role="status">${esc(tw('teams.pick.loading'))}</div>`
+				`<div class="chondoi-trong tmp-loading" role="status">${esc(tw('teams.pick.loading'))}</div>`
 			);
 		}
 		if (state.rosterState === 'error' && !anyone) {
 			return (
 				owner +
-				`<div class="tmp-empty tmp-load-error" role="alert">${esc(tw('teams.pick.load_error'))} ` +
-				`<button type="button" class="ws-btn tmp-reload">${esc(tw('teams.pick.reload'))}</button></div>`
+				`<div class="chondoi-trong chondoi-load-loi2" role="alert">${esc(tw('teams.pick.load_error'))} ` +
+				`<button type="button" class="kgian-nut tmp-reload">${esc(tw('teams.pick.reload'))}</button></div>`
 			);
 		}
 		const rows = visible(roster, state);
 		if (!rows.length) {
 			const key = anyone ? 'teams.pick.no_match' : 'teams.pick.no_agents';
-			return owner + `<div class="tmp-empty">${esc(tw(key))}</div>`;
+			return owner + `<div class="chondoi-trong">${esc(tw(key))}</div>`;
 		}
 		return owner + rows.map((agent) => agentRowHtml(state, agent)).join('');
 	}
@@ -550,7 +550,7 @@
 		const picked = chosen(state);
 		if (state.mode !== 'create' || !picked.length) return '';
 		const warn = (key) =>
-			`<div class="tmp-leader tmp-leader-warn" role="status">${esc(tw(key))}</div>`;
+			`<div class="tmp-leader chondoi-leader-canh" role="status">${esc(tw(key))}</div>`;
 		if (state.leaderDropped && !state.leader) return warn('teams.pick.leader_dropped');
 		if (!state.leader) return warn('teams.pick.leader_empty');
 		const agent = bySlug(roster, state.leader) || { name: state.leader };
@@ -567,9 +567,9 @@
 		else mainLabel = tw(state.saving ? 'teams.pick.adding' : 'teams.pick.add', { n: count });
 		const countLabel = tw(creating ? 'teams.pick.count' : 'teams.pick.count_new', { n: count });
 		return (
-			`<div class="tmp-foot"><span class="tmp-count">${esc(countLabel)}</span>` +
-			`<button type="button" class="ws-btn tmp-cancel">${esc(tw('teams.pick.cancel'))}</button>` +
-			`<button type="button" class="ws-btn tm-primary tmp-submit"${canSubmit(state) ? '' : ' disabled'}>${esc(mainLabel)}</button>` +
+			`<div class="chondoi-chan"><span class="chondoi-dem">${esc(countLabel)}</span>` +
+			`<button type="button" class="kgian-nut tmp-cancel">${esc(tw('teams.pick.cancel'))}</button>` +
+			`<button type="button" class="kgian-nut tm-primary chondoi-gui2"${canSubmit(state) ? '' : ' disabled'}>${esc(mainLabel)}</button>` +
 			'</div>'
 		);
 	}
@@ -579,17 +579,17 @@
 	function createFieldsHtml(roster, state) {
 		const descOpen = !!(state.desc || state.descOpen);
 		const nameField =
-			`<label class="tmp-field"><span>${esc(tw('teams.name'))}</span>` +
+			`<label class="chondoi-truong"><span>${esc(tw('teams.name'))}</span>` +
 			`<input class="tmp-name-input" maxlength="120" value="${esc(state.name || '')}" placeholder="${esc(tw('teams.pick.name_ph'))}"></label>`;
 		const descField =
-			`<details class="tmp-desc"${descOpen ? ' open' : ''}>` +
+			`<details class="chondoi-mta"${descOpen ? ' open' : ''}>` +
 			`<summary class="tmp-desc-sum">${esc(tw('teams.pick.desc_add'))}</summary>` +
 			`<input class="tmp-desc-input" maxlength="2000" value="${esc(state.desc || '')}" placeholder="${esc(tw('teams.pick.desc_ph'))}" aria-label="${esc(tw('teams.description'))}">` +
 			'</details>';
 		return (
-			'<div class="tmp-namebox">' +
+			'<div class="chondoi-namebox">' +
 			`<span class="tmp-preview-box">${previewHtml(roster, state)}</span>` +
-			`<div class="tmp-namecol">${nameField}${descField}</div></div>` +
+			`<div class="chondoi-namecol">${nameField}${descField}</div></div>` +
 			`<div class="tmp-docs-box">${docsHtml(state)}</div>`
 		);
 	}
@@ -598,17 +598,17 @@
 		const creating = state.mode === 'create';
 		const title = tw(creating ? 'teams.pick.title_create' : 'teams.pick.title_add');
 		const head =
-			`<div class="tmp-head"><h2 class="tmp-title" id="tmp-title">${esc(title)}</h2>` +
-			`<button type="button" class="tmp-close tmp-cancel" aria-label="${esc(tw('teams.pick.close'))}">${ic('x')}</button></div>`;
+			`<div class="chondoi-dau"><h2 class="chondoi-tde" id="chondoi-tde">${esc(title)}</h2>` +
+			`<button type="button" class="chondoi-dong tmp-cancel" aria-label="${esc(tw('teams.pick.close'))}">${ic('x')}</button></div>`;
 		const searchPh = esc(tw('teams.pick.search_ph'));
 		const search =
-			`<div class="tmp-search"><span class="tmp-search-ico" aria-hidden="true">${ic('search')}</span>` +
-			`<input class="tmp-search-input" type="search" value="${esc(state.query || '')}" placeholder="${searchPh}" aria-label="${searchPh}"></div>`;
+			`<div class="chondoi-tim"><span class="chondoi-tim-hinh" aria-hidden="true">${ic('search')}</span>` +
+			`<input class="chondoi-tim-o" type="search" value="${esc(state.query || '')}" placeholder="${searchPh}" aria-label="${searchPh}"></div>`;
 		const error = state.error
-			? `<div class="tmp-error" role="alert">${esc(state.error)}</div>`
+			? `<div class="chondoi-loi2" role="alert">${esc(state.error)}</div>`
 			: '';
 		const body =
-			'<div class="tmp-body">' +
+			'<div class="chondoi-than">' +
 			(creating ? createFieldsHtml(roster, state) : '') +
 			search +
 			`<div class="tmp-tags-box">${tagsHtml(roster, state)}</div>` +
@@ -617,8 +617,8 @@
 			error +
 			'</div>';
 		return (
-			'<div class="tmp-layer"><div class="tmp-scrim tmp-cancel"></div>' +
-			'<div class="tmp-dialog" role="dialog" aria-modal="true" aria-labelledby="tmp-title">' +
+			'<div class="chondoi-lop"><div class="chondoi-man tmp-cancel"></div>' +
+			'<div class="chondoi-dialog" role="dialog" aria-modal="true" aria-labelledby="chondoi-tde">' +
 			head +
 			body +
 			`<div class="tmp-foot-box">${footerHtml(state)}</div></div></div>`

@@ -59,7 +59,7 @@
 	// A hand-drawn mouse pointer: the app's Lucide set has no pointer icon, and emoji are banned in
 	// the interface (tests/python/test_icons.py) because they ignore the light and dark themes.
 	const POINTER =
-		'<svg class="sn-gh-tro" viewBox="0 0 24 24" aria-hidden="true">' +
+		'<svg class="sao-gh-tro" viewBox="0 0 24 24" aria-hidden="true">' +
 		'<path d="M5 3l14 7.5-6.2 1.7L9.6 18z"/></svg>';
 
 	const post = (url, body) =>
@@ -94,52 +94,52 @@
 	const MASCOT_PATH =
 		'M111 85 H209 Q235 85 235 111 V209 Q235 235 209 235 H111 Q85 235 85 209 V111 Q85 85 111 85 Z';
 	const heartAt = (x, y) =>
-		`<path class="sn-tim" transform="translate(${x} ${y}) scale(1.25)" ` +
+		`<path class="sao-tim" transform="translate(${x} ${y}) scale(1.25)" ` +
 		'd="M0 9C-3-1-15-1-13 -7C-11.5-12-4-12 0-5C4-12 11.5-12 13-7C15-1 3-1 0 9Z"/>';
 	const FACES = {
 		love: () => heartAt(134.5, 163) + heartAt(185.2, 163),
 		hope: () =>
-			'<g class="sn-mat"><ellipse cx="141" cy="152" rx="7.2" ry="15"/>' +
+			'<g class="sao-mat3"><ellipse cx="141" cy="152" rx="7.2" ry="15"/>' +
 			'<ellipse cx="179" cy="152" rx="7.2" ry="15"/></g>',
 		happy: () =>
-			'<path class="sn-cuoi" ' +
+			'<path class="sao-cuoi" ' +
 			'd="M119.5 168.7 Q134.5 147.1 149.6 168.7 M170.2 168.7 Q185.2 147.1 200.1 168.7"/>',
 	};
 	const SPARKLES =
-		'<g class="sn-lap"><path d="M60 70l5 12 12 5-12 5-5 12-5-12-12-5 12-5z"/>' +
+		'<g class="sao-lap"><path d="M60 70l5 12 12 5-12 5-5 12-5-12-12-5 12-5z"/>' +
 		'<path d="M262 56l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"/>' +
 		'<path d="M268 214l3.5 8 8 3.5-8 3.5-3.5 8-3.5-8-8-3.5 8-3.5z"/></g>';
 	const mascot = (face) =>
-		'<svg class="sn-sao" viewBox="36 30 248 248" aria-hidden="true">' +
+		'<svg class="sao-sao" viewBox="36 30 248 248" aria-hidden="true">' +
 		SPARKLES +
-		'<g class="sn-than">' +
-		`<path class="sn-vien" d="${MASCOT_PATH}" ` +
+		'<g class="sao-than">' +
+		`<path class="sao-vien" d="${MASCOT_PATH}" ` +
 		'transform="translate(160 160) scale(1.12) translate(-160 -160)"/>' +
-		`<path class="sn-hinh" d="${MASCOT_PATH}"/>` +
+		`<path class="sao-hinh" d="${MASCOT_PATH}"/>` +
 		(FACES[face] || FACES.happy)() +
 		'</g></svg>';
 
 	// The sketch: exactly where the Star button sits on the GitHub page.
 	const githubSketch = (stars) => {
 		const phone = isPhone();
-		const count = stars != null ? `<span class="sn-gh-so">${esc(pretty(stars))}</span>` : '';
-		const tap = phone ? '<span class="sn-gh-cham" aria-hidden="true"></span>' : POINTER;
-		const star = `<span class="sn-gh-star">${icon('star')} Star${count}${tap}</span>`;
-		const fork = `<span class="sn-gh-nut">${icon('git-branch')} Fork</span>`;
-		const owner = '<span class="sn-gh-ava"></span>vuongtex / <b>naota</b>';
+		const count = stars != null ? `<span class="sao-gh-so3">${esc(pretty(stars))}</span>` : '';
+		const tap = phone ? '<span class="sao-gh-cham" aria-hidden="true"></span>' : POINTER;
+		const star = `<span class="sao-gh-sao">${icon('star')} Star${count}${tap}</span>`;
+		const fork = `<span class="sao-gh-nut2">${icon('git-branch')} Fork</span>`;
+		const owner = '<span class="sao-gh-anhdd2"></span>vuongtex / <b>naota</b>';
 		if (phone) {
 			return (
-				'<div class="sn-gh sn-gh-dt" aria-hidden="true">' +
-				`<div class="sn-gh-ten">${owner}</div>` +
-				'<div class="sn-gh-mota">NAOTA</div>' +
-				`<div class="sn-gh-hang">${star}${fork}</div></div>`
+				'<div class="sao-gh sao-gh-dt" aria-hidden="true">' +
+				`<div class="sao-gh-ten2">${owner}</div>` +
+				'<div class="sao-gh-mota">NAOTA</div>' +
+				`<div class="sao-gh-hang">${star}${fork}</div></div>`
 			);
 		}
-		const watch = `<span class="sn-gh-nut">${icon('eye')} Watch</span>`;
+		const watch = `<span class="sao-gh-nut2">${icon('eye')} Watch</span>`;
 		return (
-			'<div class="sn-gh" aria-hidden="true">' +
-			`<div class="sn-gh-ten">${owner} <span class="sn-gh-pub">Public</span></div>` +
-			`<div class="sn-gh-hang">${watch}${fork}${star}</div></div>`
+			'<div class="sao-gh" aria-hidden="true">' +
+			`<div class="sao-gh-ten2">${owner} <span class="sao-gh-pub">Public</span></div>` +
+			`<div class="sao-gh-hang">${watch}${fork}${star}</div></div>`
 		);
 	};
 
@@ -186,8 +186,8 @@
 			moc: strong(count.milestone),
 		});
 		return (
-			`<div class="sn-so"><div class="sn-so-chu">${words}</div>` +
-			'<div class="sn-thanh" role="progressbar" aria-valuemin="0" aria-valuemax="100" ' +
+			`<div class="sao-so3"><div class="sao-so3-chu2">${words}</div>` +
+			'<div class="sao-thanh" role="progressbar" aria-valuemin="0" aria-valuemax="100" ' +
 			`aria-valuenow="${pct}"><span style="width:${pct}%"></span></div></div>`
 		);
 	};
@@ -204,8 +204,8 @@
 	const button = (cls, body) => `<button type="button" class="${cls}">${body}</button>`;
 	const starButton = (cls, key) => button(cls, icon('star') + ' ' + esc(t(key)));
 	const head = (face, inner) =>
-		`<div class="sn-dau"><div class="sn-lv">${mascot(face)}</div><div>${inner}</div></div>`;
-	const para = (body, extra) => `<p class="sn-p${extra || ''}">${body}</p>`;
+		`<div class="sao-dau6"><div class="sao-lv">${mascot(face)}</div><div>${inner}</div></div>`;
+	const para = (body, extra) => `<p class="sao-p${extra || ''}">${body}</p>`;
 
 	// Screen 1: the invitation.
 	const invitePage = (offer) => {
@@ -217,20 +217,20 @@
 			'<div class="sn-trang sn-moi">' +
 			head(
 				'happy',
-				`<div class="sn-chao">${esc(greeting(offer))}</div>` +
-					`<h3 class="sn-tieude" id="snTitle">${esc(t('star.title'))}</h3>`,
+				`<div class="sao-chao">${esc(greeting(offer))}</div>` +
+					`<h3 class="sao-tieude" id="snTitle">${esc(t('star.title'))}</h3>`,
 			) +
 			para(rich('star.body1')) +
 			para(rich('star.body2')) +
 			countBlock(offer.count) +
-			starButton('sn-go', 'star.go') +
-			`<details class="sn-cach"${phone ? '' : ' open'}><summary>${esc(t('star.how'))}</summary>` +
+			starButton('sao-di', 'star.go') +
+			`<details class="sao-cach"${phone ? '' : ' open'}><summary>${esc(t('star.how'))}</summary>` +
 			githubSketch(offer.count && offer.count.stars) +
-			`<ol class="sn-buoc">${steps.join('')}</ol></details>` +
-			`<p class="sn-cuoi">${esc(t('star.thanks_line'))}</p>` +
-			'<div class="sn-chan">' +
+			`<ol class="sao-buoc2">${steps.join('')}</ol></details>` +
+			`<p class="sao-cuoi">${esc(t('star.thanks_line'))}</p>` +
+			'<div class="sao-chan2">' +
 			button('sn-sau', esc(t('star.later'))) +
-			button('sn-thoi', esc(t('star.never'))) +
+			button('sao-thoi', esc(t('star.never'))) +
 			'</div></div>'
 		);
 	};
@@ -238,21 +238,21 @@
 	// Screen 2: GitHub is open in another tab; did it work?
 	const waitPage = () =>
 		'<div class="sn-trang sn-cho" hidden>' +
-		head('hope', `<h3 class="sn-tieude">${esc(t('star.wait_title'))}</h3>`) +
+		head('hope', `<h3 class="sao-tieude">${esc(t('star.wait_title'))}</h3>`) +
 		para(rich('star.wait_body')) +
-		starButton('sn-xong', 'star.done') +
-		'<div class="sn-chan">' +
+		starButton('sao-xong2', 'star.done') +
+		'<div class="sao-chan2">' +
 		button('sn-molai', esc(t('star.reopen'))) +
 		button('sn-sau', esc(t('star.later'))) +
 		'</div></div>';
 
 	// Screen 3: thank you, with a little burst of stars.
 	const thanksPage = () =>
-		'<div class="sn-trang sn-cam" hidden>' +
-		`<div class="sn-phao" aria-hidden="true">${`<i>${icon('star')}</i>`.repeat(12)}</div>` +
-		`<div class="sn-lv sn-lv-to">${mascot('love')}</div>` +
-		`<h3 class="sn-tieude sn-giua">${esc(t('star.thanks_title'))}</h3>` +
-		para(esc(t('star.thanks_body')), ' sn-giua') +
+		'<div class="sn-trang sao-cam2" hidden>' +
+		`<div class="sao-phao" aria-hidden="true">${`<i>${icon('star')}</i>`.repeat(12)}</div>` +
+		`<div class="sao-lv sao-lv-to2">${mascot('love')}</div>` +
+		`<h3 class="sao-tieude sao-giua">${esc(t('star.thanks_title'))}</h3>` +
+		para(esc(t('star.thanks_body')), ' sao-giua') +
 		'</div>';
 
 	const openRepo = (offer) => {
@@ -266,12 +266,12 @@
 	const showCard = (offer) => {
 		if (card) return;
 		const box = document.createElement('div');
-		box.className = 'sn-wrap';
+		box.className = 'sao-bao';
 		box.setAttribute('role', 'dialog');
 		box.setAttribute('aria-labelledby', 'snTitle');
 		box.innerHTML =
-			'<div class="sn-the">' +
-			`<button type="button" class="sn-x" aria-label="${esc(t('star.close'))}">${icon('x')}</button>` +
+			'<div class="sao-the">' +
+			`<button type="button" class="sao-x" aria-label="${esc(t('star.close'))}">${icon('x')}</button>` +
 			invitePage(offer) +
 			waitPage() +
 			thanksPage() +
@@ -284,27 +284,27 @@
 			part(to).hidden = false;
 		};
 
-		part('.sn-go').onclick = () => {
+		part('.sao-di').onclick = () => {
 			openRepo(offer);
 			sendAction('opened');
 			swap('.sn-moi', '.sn-cho');
 		};
 		part('.sn-molai').onclick = () => openRepo(offer);
-		part('.sn-xong').onclick = () => {
+		part('.sao-xong2').onclick = () => {
 			sendAction('done');
-			swap('.sn-cho', '.sn-cam');
-			box.classList.add('sn-vui');
+			swap('.sn-cho', '.sao-cam2');
+			box.classList.add('sao-vui');
 			const shown = card;
 			setTimeout(() => card === shown && close(null), THANKS_CLOSE_MS);
 		};
 		box.querySelectorAll('.sn-sau').forEach((later) => {
 			later.onclick = () => close('later');
 		});
-		part('.sn-thoi').onclick = () => close('never');
-		part('.sn-x').onclick = () => {
+		part('.sao-thoi').onclick = () => close('never');
+		part('.sao-x').onclick = () => {
 			// Closing on the thank-you screen means the job is done. On the other two it means "not
 			// now", and the server asks again in 3 days; a card the user opened by hand just closes.
-			const thanked = !part('.sn-cam').hidden;
+			const thanked = !part('.sao-cam2').hidden;
 			close(thanked || offer.kind === 'manual' ? null : 'dismiss');
 		};
 		requestAnimationFrame(() => box.classList.add('sn-hien'));
@@ -341,7 +341,7 @@
 
 	window.addEventListener('naota:react-positive', () => moment('heart'));
 	document.addEventListener('keydown', (event) => {
-		const closer = card && card.querySelector('.sn-x');
+		const closer = card && card.querySelector('.sao-x');
 		if (event.key === 'Escape' && closer) closer.click();
 	});
 
@@ -350,16 +350,16 @@
 	// number and the collapse button (squeezed into the version column, "Give a star" broke onto
 	// two lines). The collapsed rail shows only the star.
 	const paintRailButton = (btn) => {
-		btn.innerHTML = icon('star') + `<span class="rf-star-chu">${esc(t('star.rail'))}</span>`;
+		btn.innerHTML = icon('star') + `<span class="nutsao-sao-chu2">${esc(t('star.rail'))}</span>`;
 		btn.title = t('star.go');
 		btn.setAttribute('aria-label', t('star.go'));
 	};
 	const mountRailButton = () => {
-		const foot = document.querySelector('.rail-foot');
-		if (!foot || foot.querySelector('.rf-star')) return;
+		const foot = document.querySelector('.cot-chan');
+		if (!foot || foot.querySelector('.nutsao-sao')) return;
 		const btn = document.createElement('button');
 		btn.type = 'button';
-		btn.className = 'rf-star';
+		btn.className = 'nutsao-sao';
 		paintRailButton(btn);
 		btn.onclick = () => moment('manual');
 		foot.appendChild(btn);
@@ -371,16 +371,16 @@
 	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
 	else start();
 	window.addEventListener('naota:i18n', () => {
-		const btn = document.querySelector('.rf-star');
+		const btn = document.querySelector('.nutsao-sao');
 		if (btn) paintRailButton(btn);
 	});
 
 	// The fixed "Support Naota" card on the Updates page (console.js wires up its button).
 	const supportCard = () =>
-		`<div class="sn-ho"><div class="sn-lv">${mascot('happy')}</div>` +
-		`<div class="sn-ho-chu"><b>${esc(t('star.support_title'))}</b>` +
+		`<div class="sao-ho"><div class="sao-lv">${mascot('happy')}</div>` +
+		`<div class="sao-ho-chu2"><b>${esc(t('star.support_title'))}</b>` +
 		`<span>${esc(t('star.support_body'))}</span></div>` +
-		starButton('sn-go', 'star.go') +
+		starButton('sao-di', 'star.go') +
 		'</div>';
 
 	window.NaotaStar = { moment, open: () => moment('manual'), theUngHo: supportCard };

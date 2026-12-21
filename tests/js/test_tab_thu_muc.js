@@ -125,18 +125,18 @@ runTable([
   ],
   [
     'khung chat bị ẩn khi trình sửa đang chiếm chỗ',
-    has('console.js', /\.chatpage-main\.edit-on > \.chatpage-slot\{ display:none/),
+    has('console.js', /\.trangtro-chinh\.edit-on > \.chatpage-slot\{ display:none/),
   ],
   // Hidden with display:none, never wiped: closing the editor must bring back the chat as it was.
   [
     'CANARY: khung chat chỉ bị ẩn chứ không bị dựng lại',
     lacks('console.js', /edit-on[\s\S]{0,200}innerHTML\s*=\s*(""|'')/),
   ],
-  // The editor's maximise button (.ne-full) has to keep working. Both selectors weigh the same,
+  // The editor's maximise button (.sua-day2) has to keep working. Both selectors weigh the same,
   // and the chat page CSS loads later, so without :not() it would win and kill that button.
   [
     'CANARY: không vô hiệu hoá nút phóng to trình sửa',
-    has('console.js', /\.chatpage-edit > \.note-editor:not\(\.ne-full\)/),
+    has('console.js', /\.chatpage-edit > \.ghi-trinhsua:not\(\.sua-day2\)/),
   ],
 ]);
 
@@ -175,21 +175,21 @@ runTable([
   // it would leave both halves too narrow.
   [
     'khung sửa của trang Cộng sự chỉ hiện khi có file mở',
-    has('console.css', /\.ws-main\.edit-on > \.ws-edit \{ display: flex; \}/),
+    has('console.css', /\.kgian-chinh\.edit-on > \.kgian-sua \{ display: flex; \}/),
   ],
   [
     'CANARY: không vô hiệu hoá nút phóng to trình sửa ở trang Cộng sự',
-    has('console.css', /\.ws-edit > \.note-editor:not\(\.ne-full\)/),
+    has('console.css', /\.kgian-sua > \.ghi-trinhsua:not\(\.sua-day2\)/),
   ],
   [
     'mở file là trình sửa chiếm chỗ khung chat, ở MỌI khổ màn',
-    has('console.css', /\.ws-main\.edit-on > \.ws-slot \{ display: none; \}/),
+    has('console.css', /\.kgian-chinh\.edit-on > \.kgian-slot \{ display: none; \}/),
   ],
   // display:none keeps the chat node alive: the conversation, a half-typed message and the open
   // session all survive, and closing the file shows everything exactly as it was left.
   [
     'CANARY: ẩn bằng display:none chứ không gỡ node chat khỏi khung',
-    has('console.css', /\.ws-main\.edit-on > \.ws-slot \{ display: none; \}/),
+    has('console.css', /\.kgian-chinh\.edit-on > \.kgian-slot \{ display: none; \}/),
     has('workspace.js', /id="wsSlot"/),
   ],
   [
@@ -222,14 +222,14 @@ runTable([
 // ---- 3. The "Location" button on search results -------------------------------------------
 
 runTable([
-  ['kết quả tìm kiếm có nút Vị trí', has('console.js', /class="vr-loc"/)],
+  ['kết quả tìm kiếm có nút Vị trí', has('console.js', /class="ketq-loc"/)],
   // stopPropagation is required: without it the click also fires the whole row's onclick and
   // opens the note, the opposite of what someone asking "where is this file" wants.
   [
     'CANARY: bấm Vị trí không mở luôn note',
     has(
       'console.js',
-      /vr-loc['"]\)\.onclick = \((\w+)\) => \{\s*\1\.stopPropagation\(\);\s*_vtRevealInTree/,
+      /ketq-loc['"]\)\.onclick = \((\w+)\) => \{\s*\1\.stopPropagation\(\);\s*_vtRevealInTree/,
     ),
   ],
   [
@@ -250,13 +250,13 @@ runTable([
     'xổ xong thì tắt khung kết quả để thấy cây',
     has(
       'console.js',
-      /_vtRevealInTree[\s\S]{0,600}(\w+) = document\.getElementById\(['"]vaultResults['"]\);\s*if \(\1\) \1\.hidden = true/,
+      /_vtRevealInTree[\s\S]{0,600}(\w+) = document\.getElementById\(['"]kho2Results['"]\);\s*if \(\1\) \1\.hidden = true/,
     ),
   ],
-  ['có style cho nút Vị trí', has('style.css', /\.vr-loc \{/)],
+  ['có style cho nút Vị trí', has('style.css', /\.ketq-loc \{/)],
   [
     'panel Vault được gỡ bề rộng cột khi nằm trong cột chat',
-    has('style.css', /\.cside-pane > \.hud-left \{[^}]*width: auto/),
+    has('style.css', /\.benphien-o2 > \.man-trai \{[^}]*width: auto/),
   ],
 ]);
 
@@ -464,7 +464,7 @@ check('module phơi được hàm đổi tab', typeof chatSide().tab === 'functi
 const column = makeElement('aside');
 chatSide().mount(column);
 
-check('cột trái có đủ hai tab', column.querySelectorAll('cside-tab').length === 2);
+check('cột trái có đủ hai tab', column.querySelectorAll('benphien-the2').length === 2);
 check('mặc định đứng ở tab Hội thoại', isOn(pane(column, 'chat')));
 // No borrowing before the user switches: borrowing early strips the main screen of its panel
 // while nobody even asked for it.

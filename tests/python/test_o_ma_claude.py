@@ -32,16 +32,16 @@ field_at = console_js.find('id="cliTokCode"')
 row_markup = console_js[console_js.rfind('<div', 0, field_at) : field_at]
 after_field = console_js[field_at : field_at + 400]
 check(
-    'the code row is a .prov-action row (button sized to its text)',
-    'class="prov-action prov-code"' in row_markup,
+    'the code row is a .nguon-action row (button sized to its text)',
+    'class="nguon-action nguon-ma"' in row_markup,
     row_markup,
 )
 check('no inline flex:1 that lets the button win', 'style="flex:1"' not in after_field[:300])
 check(
-    '.prov-action keeps buttons narrow',
-    '.prov-action .gcard-btn { width: auto; flex: 0 0 auto;' in console_css,
+    '.nguon-action keeps buttons narrow',
+    '.nguon-action .gcard-btn { width: auto; flex: 0 0 auto;' in console_css,
 )
-input_rule_match = re.search(r'\.prov-code \.js-input \{([^}]*)\}', console_css)
+input_rule_match = re.search(r'\.nguon-ma \.nhap-o \{([^}]*)\}', console_css)
 input_rule = input_rule_match.group(1) if input_rule_match else ''
 check(
     'the box grows, never shrinks below its text, wraps the button under on a phone',

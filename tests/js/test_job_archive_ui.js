@@ -101,7 +101,7 @@ const opened = T.queueHtml(q, {
 });
 check(
   'Open shows the report: who did what and the result',
-  opened.includes('tm-report') &&
+  opened.includes('doi-bc') &&
     opened.includes('Lan') &&
     opened.includes('x.test') &&
     opened.includes('data-view-task="9"'),
@@ -157,7 +157,7 @@ check(
 );
 check(
   "an assistant's chat with its own model can go back to following the main chat's model",
-  mp.includes('class="mb-follow"') && mp.includes("await postChatModel(chatId, '', '')"),
+  mp.includes('class="mauchon-follow"') && mp.includes("await postChatModel(chatId, '', '')"),
 );
 const css = read('console.css');
 check(
@@ -166,9 +166,9 @@ check(
     '.aj-job.aj-needs_you { border-left-color: var(--red); }',
     '.aj-job.aj-running { border-left-color: #3b82f6; }',
     '.aj-state-done {',
-    '.tm-report {',
-    '.tm-arch-toggle {',
-    '.agent-editor .ag-head {',
+    '.doi-bc {',
+    '.doi-arch-bat {',
+    '.agent-editor .trolyc-dau {',
   ].every((x) => css.includes(x)),
 );
 const keys = [

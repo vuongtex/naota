@@ -18,7 +18,7 @@
 	}
 	function infoPanel(html) {
 		var infoTip = typeof window !== 'undefined' && window.NaotaInfo;
-		return infoTip ? infoTip.body(html) : '<div class="info-body">' + html + '</div>';
+		return infoTip ? infoTip.body(html) : '<div class="chuthich-than">' + html + '</div>';
 	}
 	var iconHtml = function (name, opts) {
 		return window.ic ? window.ic(name, opts) : '';
@@ -97,7 +97,7 @@
 			if (window.NaotaSyncActiveUI) window.NaotaSyncActiveUI();
 			else btn.disabled = !value;
 		});
-		var filesBtn = view.el && view.el.querySelector('#wsFiles');
+		var filesBtn = view.el && view.el.querySelector('#kgianFiles');
 		if (filesBtn) filesBtn.disabled = !value;
 		var run = view.el && view.el.querySelector('#wsRun');
 		if (run) run.disabled = !value;
@@ -106,7 +106,7 @@
 		if (!pageShown || !view.el || view.loai !== 'agent') return;
 		view.el
 			.querySelectorAll(
-				'.ws-id .agent-avatar, .aa-preview .agent-avatar, .ws-item.on .agent-avatar',
+				'.kgian-id .agent-avatar, .anhdd-xem .agent-avatar, .kgian-muc.on .agent-avatar',
 			)
 			.forEach(function (root) {
 				root.dataset.state = state || 'idle';
@@ -641,7 +641,7 @@
 	function tabDotMarkup() {
 		var label = escapeHtml(t('sess.unread'));
 		return (
-			'<span class="cs-proj-unread ws-tab-unread" role="img" title="' +
+			'<span class="phien-duan-chuadoc kgian-the2-chuadoc" role="img" title="' +
 			label +
 			'" aria-label="' +
 			label +
@@ -651,7 +651,7 @@
 	function paintTabDots(root) {
 		if (!root) return;
 		root.querySelectorAll('[data-loai]').forEach(function (btn) {
-			var dotEl = btn.querySelector('.ws-tab-unread');
+			var dotEl = btn.querySelector('.kgian-the2-chuadoc');
 			if (dotEl) dotEl.hidden = !kindHasUnread(btn.dataset.loai);
 		});
 	}
@@ -659,7 +659,7 @@
 	function rightTabDotMarkup(tab) {
 		var label = escapeHtml(t(tab === 'viec' ? 'ws.rtab_jobs_need' : 'sess.unread'));
 		return (
-			'<span class="cs-proj-unread ws-rtab-dot" data-rtab-dot="' +
+			'<span class="phien-duan-chuadoc kgian-rtab-cham" data-rtab-dot="' +
 			tab +
 			'" role="img" title="' +
 			label +
@@ -701,7 +701,7 @@
 	}
 	// A dot on the filter button when the filter or search hides an unread row.
 	function paintFilterDot(root) {
-		var current = root && root.querySelector('#wsGroup .cs-proj-cur');
+		var current = root && root.querySelector('#wsGroup .phien-duan-cur');
 		if (!current) return;
 		var dotEl = current.querySelector('.ws-filter-unread'),
 			hiddenDot = unreadFilteredOut();
@@ -709,7 +709,7 @@
 			var label = escapeHtml(t('ws.unread_hidden'));
 			current.insertAdjacentHTML(
 				'beforeend',
-				'<span class="cs-proj-unread ws-filter-unread" role="img" title="' +
+				'<span class="phien-duan-chuadoc ws-filter-unread" role="img" title="' +
 					label +
 					'" aria-label="' +
 					label +
@@ -736,7 +736,7 @@
 	}
 	function muteMarkHtml(member) {
 		return mutedUntil(view.un[member.slug])
-			? '<span class="tm-muted" title="' +
+			? '<span class="doi-nhat" title="' +
 					escapeHtml(t('ws.muted')) +
 					'" aria-label="' +
 					escapeHtml(t('ws.muted')) +
@@ -750,7 +750,7 @@
 		var unread = unreadCount(member.slug, kind);
 		var muted = (kind || view.loai) === 'workflow' ? 0 : mutedUntil(view.un[member.slug]);
 		return unread
-			? '<span class="notification-badge tm-unread ws-av-unread' +
+			? '<span class="thongbao-huy doi-chuadoc kgian-av-chuadoc' +
 					(muted ? ' is-muted' : '') +
 					'" title="' +
 					escapeHtml(t('ws.unread_n', { n: unread })) +
@@ -895,7 +895,7 @@
 	// Drag handle on the inner edge of a side column.
 	function resizerHtml(side, labelKey) {
 		return (
-			`<div class="ws-resize ws-resize-${side}" data-resize="${side}" role="separator" ` +
+			`<div class="kgian-keo kgianKeo-${side}" data-resize="${side}" role="separator" ` +
 			`aria-orientation="vertical" tabindex="0" aria-label="${escapeHtml(t(labelKey))}" ` +
 			`title="${escapeHtml(t('ws.resize_hint'))}"></div>`
 		);
@@ -913,23 +913,23 @@
 		};
 		var searchText = t('ws.search_ph');
 		var searchBtn =
-			'<button type="button" class="ws-ico ws-search-btn" id="wsSearchBtn" aria-controls="wsSearch" ' +
+			'<button type="button" class="kgian-hinh kgian-tim-nut" id="wsSearchBtn" aria-controls="wsSearch" ' +
 			`aria-expanded="${view.q ? 'true' : 'false'}" ${tipAttrs(searchText)}>${iconHtml('search')}</button>`;
 		var searchBox =
-			`<input class="ws-search" id="wsSearch" data-esc${view.q ? '' : ' hidden'} ` +
+			`<input class="kgian-tim" id="wsSearch" data-esc${view.q ? '' : ' hidden'} ` +
 			`value="${escapeHtml(view.q)}" placeholder="${escapeHtml(searchText)}">`;
 		var foot = [
-			iconLabelButton('class="ws-btn" id="wsNew"', 'plus', 'ws.new_item'),
-			iconLabelButton('class="ws-btn" id="wsImport"', 'upload-cloud', 'ws.upload_agent'),
-			iconLabelButton('class="ws-btn" id="wsStore"', 'package', 'page.packs.label'),
+			iconLabelButton('class="kgian-nut" id="wsNew"', 'plus', 'ws.new_item'),
+			iconLabelButton('class="kgian-nut" id="wsImport"', 'upload-cloud', 'ws.upload_agent'),
+			iconLabelButton('class="kgian-nut" id="wsStore"', 'package', 'page.packs.label'),
 		];
 		return [
-			'<aside class="ws-left" id="wsLeft">',
-			`<div class="ws-seg">${kindTab('agent', 'bot', 'ws.tab_agent')}${kindTab('workflow', 'workflow', 'ws.tab_workflow')}</div>`,
-			`<div class="ws-filters" id="wsFilters"><div class="cside-proj ws-nhom-bar" id="wsGroup"></div>${searchBtn}${searchBox}</div>`,
+			'<aside class="kgian-trai" id="wsLeft">',
+			`<div class="kgian-khuc">${kindTab('agent', 'bot', 'ws.tab_agent')}${kindTab('workflow', 'workflow', 'ws.tab_workflow')}</div>`,
+			`<div class="kgian-filters" id="wsFilters"><div class="benphien-duan kgian-nhom-thanh" id="wsGroup"></div>${searchBtn}${searchBox}</div>`,
 			`<div class="ws-list" id="wsList">${loadingHtml('ws.loading_list')}</div>`,
 			resizerHtml('left', 'ws.resize_list'),
-			`<div class="ws-left-foot">${foot.join('')}</div>`,
+			`<div class="kgian-trai-chan">${foot.join('')}</div>`,
 			'</aside>',
 		].join('');
 	}
@@ -938,18 +938,18 @@
 	function middleColumnHtml() {
 		var docs = docsButtonLabel();
 		var bar = [
-			`<button type="button" class="ws-ico" id="wsLeftBtn" title="${escapeHtml(t('ws.toggle_list'))}">${iconHtml('panel-left')}</button>`,
-			`<button type="button" class="ws-btn" id="wsFiles" ${tipAttrs(docs)}>${iconHtml('paperclip')} <span class="ws-files-lbl">${escapeHtml(docs)}</span></button>`,
-			`<button type="button" class="ws-btn" id="wsNewChat">${escapeHtml(t('sess.new_chat'))}</button>`,
-			'<span class="proj-chip-host ws-proj-host" data-proj-only></span>',
-			`<button type="button" class="ws-ico lat" id="wsRightBtn" title="${escapeHtml(t('ws.toggle_panel'))}">${iconHtml('panel-left')}</button>`,
+			`<button type="button" class="kgian-hinh" id="wsLeftBtn" title="${escapeHtml(t('ws.toggle_list'))}">${iconHtml('panel-left')}</button>`,
+			`<button type="button" class="kgian-nut" id="kgianFiles" ${tipAttrs(docs)}>${iconHtml('paperclip')} <span class="kgian-files-nhan2">${escapeHtml(docs)}</span></button>`,
+			`<button type="button" class="kgian-nut" id="kgianMoiTro">${escapeHtml(t('sess.new_chat'))}</button>`,
+			'<span class="proj-chip-host kgian-duan-chua" data-proj-only></span>',
+			`<button type="button" class="kgian-hinh lat" id="kgianPhaiNut" title="${escapeHtml(t('ws.toggle_panel'))}">${iconHtml('panel-left')}</button>`,
 		];
 		return [
-			`<div class="ws-main"><div class="ws-bar">${bar.join('')}</div>`,
-			`<div class="ws-idrow"><div class="ws-id" id="wsIdentity">${loadingHtml('ws.loading_chat')}</div><span class="ws-marks-host"></span></div>`,
-			'<div class="ws-onboard" id="wsOnboard" hidden></div>',
-			'<div class="ws-slot" id="wsSlot"></div>',
-			'<div class="ws-edit" id="wsEdit" data-ne-host></div></div>',
+			`<div class="kgian-chinh"><div class="kgian-thanh">${bar.join('')}</div>`,
+			`<div class="kgian-idrow"><div class="kgian-id" id="wsIdentity">${loadingHtml('ws.loading_chat')}</div><span class="kgian-marks-chua"></span></div>`,
+			'<div class="kgian-onboard" id="wsOnboard" hidden></div>',
+			'<div class="kgian-slot" id="wsSlot"></div>',
+			'<div class="kgian-sua" id="wsEdit" data-ne-host></div></div>',
 		].join('');
 	}
 	// Right column: close button, resizer, the three tabs and their panes.
@@ -957,7 +957,7 @@
 		var tab = function (name, icon, labelKey, withDot) {
 			var text = t(labelKey);
 			return (
-				`<button type="button" class="cside-tab" data-rtab="${name}" ${tipAttrs(text)}>${iconHtml(icon)} ` +
+				`<button type="button" class="benphien-the2" data-rtab="${name}" ${tipAttrs(text)}>${iconHtml(icon)} ` +
 				`<span class="ws-rtab-lbl">${escapeHtml(text)}</span>${withDot ? rightTabDotMarkup(name) : ''}</button>`
 			);
 		};
@@ -966,13 +966,13 @@
 			['lichsu', 'wsRightHistory'],
 			['viec', 'wsRightJobs'],
 		].map(function (pane) {
-			return `<div class="cside-pane ws-rpane" data-rpane="${pane[0]}" id="${pane[1]}"></div>`;
+			return `<div class="benphien-o2 kgian-rpane" data-rpane="${pane[0]}" id="${pane[1]}"></div>`;
 		});
 		return [
-			'<aside class="ws-right" id="wsRight">',
-			`<button type="button" class="ws-ico ws-panel-close" aria-label="${escapeHtml(t('common.close'))}">${iconHtml('x')}</button>`,
+			'<aside class="kgian-phai" id="wsRight">',
+			`<button type="button" class="kgian-hinh kgian-khung-dong" aria-label="${escapeHtml(t('common.close'))}">${iconHtml('x')}</button>`,
 			resizerHtml('right', 'ws.resize_panel'),
-			'<div class="cside-tabs ws-rtabs">',
+			'<div class="benphien-cacthe kgian-rtabs">',
 			tab('lichsu', 'history', 'ws.tab_history', true),
 			tab('viec', 'list-todo', 'ws.tab_jobs', true),
 			tab('cai', 'settings', 'ws.tab_settings', false),
@@ -999,7 +999,7 @@
 			};
 		});
 		var clicks = {
-			'.ws-panel-close': function () {
+			'.kgian-khung-dong': function () {
 				setRight(false);
 			},
 			'#wsNew': function () {
@@ -1013,7 +1013,7 @@
 					reloadView();
 				});
 			},
-			'#wsFiles': function () {
+			'#kgianFiles': function () {
 				var side = window.NaotaChatSide;
 				if (!chatUsable || !side) return;
 				var member = selectedItem();
@@ -1022,7 +1022,7 @@
 				else side.moKhungCuoc();
 			},
 			'#wsStore': openStore,
-			'#wsNewChat': function () {
+			'#kgianMoiTro': function () {
 				var member = selectedItem();
 				if (member) openChat(member, true);
 			},
@@ -1067,18 +1067,18 @@
 		view.el = root;
 		pageShown = true;
 		resetForMount();
-		root.innerHTML = `<div class="wspage" id="wsPage">${leftColumnHtml()}${middleColumnHtml()}${rightColumnHtml()}</div>`;
+		root.innerHTML = `<div class="na-wspage" id="wsPage">${leftColumnHtml()}${middleColumnHtml()}${rightColumnHtml()}</div>`;
 		if (options && options.borrow) options.borrow(root.querySelector('#wsSlot'));
 		wireShell(root);
 		var pageEl = root.querySelector('#wsPage');
 		root.querySelector('#wsLeftBtn').onclick = function () {
 			pageEl.classList.toggle('left-open');
 		};
-		root.querySelector('#wsRightBtn').onclick = function () {
+		root.querySelector('#kgianPhaiNut').onclick = function () {
 			setRight(!rightVisible());
 		};
 		root.querySelector('#wsRightHistory').addEventListener('click', function (evt) {
-			if (!isWide() && evt.target.closest && evt.target.closest('.cside-item')) setRight(false);
+			if (!isWide() && evt.target.closest && evt.target.closest('.benphien-muc')) setRight(false);
 		});
 		if (isWide() && !rightRemembered()) pageEl.classList.add('right-open');
 		followWidth();
@@ -1493,21 +1493,21 @@
 		}
 		var barIcon = !view.nhom ? 'layers' : view.nhom === DEFAULT_GROUP ? 'circle' : 'folder';
 		var clearBtn = view.nhom
-			? `<button type="button" class="cs-proj-x" title="${escapeHtml(t('ws.group_clear_title'))}">${iconHtml('x')}</button>`
+			? `<button type="button" class="phien-duan-x" title="${escapeHtml(t('ws.group_clear_title'))}">${iconHtml('x')}</button>`
 			: '';
 		barEl.innerHTML =
-			`<button type="button" class="cs-proj-cur" title="${escapeHtml(t('ws.group_pick_title'))}">` +
-			`<span class="cs-proj-name">${iconHtml(barIcon)} ${escapeHtml(groupLabel(view.nhom))}</span>` +
-			`<span class="cs-proj-caret">${iconHtml('chevron-down')}</span></button>${clearBtn}` +
-			`<button type="button" class="cs-proj-add" title="${escapeHtml(t('ws.group_add_title'))}">${iconHtml('folder-plus')}</button>`;
+			`<button type="button" class="phien-duan-cur" title="${escapeHtml(t('ws.group_pick_title'))}">` +
+			`<span class="phien-duan-ten">${iconHtml(barIcon)} ${escapeHtml(groupLabel(view.nhom))}</span>` +
+			`<span class="phien-duan-mui2">${iconHtml('chevron-down')}</span></button>${clearBtn}` +
+			`<button type="button" class="phien-duan-them2" title="${escapeHtml(t('ws.group_add_title'))}">${iconHtml('folder-plus')}</button>`;
 		bindBarButtons(barEl, {
-			'.cs-proj-cur': function (evt) {
+			'.phien-duan-cur': function (evt) {
 				openGroupPicker(evt.currentTarget);
 			},
-			'.cs-proj-x': function () {
+			'.phien-duan-x': function () {
 				setFilter('');
 			},
-			'.cs-proj-add': function () {
+			'.phien-duan-them2': function () {
 				askNewGroup();
 			},
 		});
@@ -1542,7 +1542,7 @@
 		else if (view.nhom === AUTO_ON) barIcon = 'zap';
 		var note = view.tagNote;
 		var noteHtml = note
-			? `<div class="ws-tag-note${note.loi ? ' loi' : ''}" role="status">${escapeHtml(note.msg)}` +
+			? `<div class="kgian-nhan-ghi${note.loi ? ' loi' : ''}" role="status">${escapeHtml(note.msg)}` +
 				`<button type="button" class="ws-tag-note-x" title="${escapeHtml(t('common.close'))}">${iconHtml('x')}</button></div>`
 			: '';
 		var bar = window.NaotaTagPicker.barHtml({
@@ -1554,10 +1554,10 @@
 		});
 		barEl.innerHTML = bar + noteHtml + packConfirmMarkup();
 		bindBarButtons(barEl, {
-			'.cs-proj-cur': function (evt) {
+			'.phien-duan-cur': function (evt) {
 				openTagPicker(evt.currentTarget);
 			},
-			'.cs-proj-x': function () {
+			'.phien-duan-x': function () {
 				setFilter('');
 			},
 			'.ws-tag-note-x': function () {
@@ -1791,7 +1791,7 @@
 				if (!pageShown || !view.el || !view.el.isConnected) return;
 				var plusBtn = evt.target && evt.target.closest ? evt.target.closest('#newChatBtn') : null;
 				if (!plusBtn) return;
-				var ownBtn = view.el.querySelector('#wsNewChat');
+				var ownBtn = view.el.querySelector('#kgianMoiTro');
 				if (!ownBtn) return;
 				evt.preventDefault();
 				evt.stopPropagation();
@@ -1813,9 +1813,9 @@
 			btn.classList.toggle('on', btn.dataset.loai === view.loai);
 		});
 		paintTabDots(root);
-		var labelEl = root.querySelector('.ws-files-lbl');
+		var labelEl = root.querySelector('.kgian-files-nhan2');
 		if (labelEl) labelEl.textContent = docsButtonLabel();
-		var filesBtn = root.querySelector('#wsFiles');
+		var filesBtn = root.querySelector('#kgianFiles');
 		if (filesBtn) {
 			filesBtn.title = docsButtonLabel();
 			filesBtn.setAttribute('aria-label', docsButtonLabel());
@@ -1883,7 +1883,7 @@
 			hideTip();
 			box.__wsHtml = null;
 			box.innerHTML =
-				'<div class="ws-empty">' +
+				'<div class="kgian-trong">' +
 				escapeHtml(t(emptyPicked ? 'ws.group_empty_hint' : 'ws.empty')) +
 				'</div>';
 			return;
@@ -1922,7 +1922,7 @@
 		});
 		if (total > view.hien) {
 			var nextPage = Math.min(PAGE_SIZE, total - view.hien);
-			html += `<button type="button" class="ws-more" id="wsMore">${escapeHtml(t('sess.more', { so: nextPage }))}</button>`;
+			html += `<button type="button" class="kgian-them" id="wsMore">${escapeHtml(t('sess.more', { so: nextPage }))}</button>`;
 		}
 		if (box.__wsHtml === html) return;
 		hideTip();
@@ -1946,11 +1946,11 @@
 			return `<div class="${cls}">${escapeHtml(t(key))}</div>`;
 		};
 		if (block.he) return '';
-		if (block.can) return plain('ws-glabel ws-glabel-need', 'ws.grp_needs');
-		if (block.ghim) return plain('ws-glabel', 'ws.grp_pinned');
-		if (block.unread) return plain('ws-glabel', 'sess.unread');
+		if (block.can) return plain('kgian-glabel ws-glabel-need', 'ws.grp_needs');
+		if (block.ghim) return plain('kgian-glabel', 'ws.grp_pinned');
+		if (block.unread) return plain('kgian-glabel', 'sess.unread');
 		if (block.theoNhom) return groupHeadHtml(block.nhom, block.items.length, folded);
-		return block.tieuDe ? plain('ws-glabel', 'ws.grp_rest') : '';
+		return block.tieuDe ? plain('kgian-glabel', 'ws.grp_rest') : '';
 	}
 	// Heading row of one group: a fold toggle (name and size) and a separate "..." button.
 	function groupHeadHtml(name, count, folded) {
@@ -1962,7 +1962,7 @@
 		var manage =
 			`<button type="button" class="ws-grp-more" data-gmore="${safe}" ` +
 			`${tipAttrs(t('ws.group_manage'))}>${iconHtml('ellipsis-vertical')}</button>`;
-		return `<div class="ws-glabel ws-grp${folded ? ' thu' : ''}" data-nhom="${safe}">${toggle}${manage}</div>`;
+		return `<div class="kgian-glabel kgian-grp${folded ? ' thu' : ''}" data-nhom="${safe}">${toggle}${manage}</div>`;
 	}
 	var MAX_CHIPS = 3;
 	// Tag chips of a row: at most `max` (default MAX_CHIPS), the rest folded into "+n".
@@ -1972,22 +1972,22 @@
 		var limit = max > 0 ? max : MAX_CHIPS;
 		var chips = tags.slice(0, limit).map(function (name) {
 			var safe = escapeHtml(name);
-			return `<span class="ws-tag" title="${safe}">${safe}</span>`;
+			return `<span class="kgian-nhan" title="${safe}">${safe}</span>`;
 		});
 		var extra = tags.length - chips.length;
 		if (extra > 0) {
 			var hiddenNames = escapeHtml(tags.slice(limit).join(', '));
 			chips.push(
-				`<span class="ws-tag ws-tag-more" title="${hiddenNames}">${escapeHtml(t('ws.tag_more', { n: extra }))}</span>`,
+				`<span class="kgian-nhan kgian-nhan-them" title="${hiddenNames}">${escapeHtml(t('ws.tag_more', { n: extra }))}</span>`,
 			);
 		}
-		return `<span class="ws-tags" aria-label="${escapeHtml(t('ws.tags_aria'))}">${chips.join('')}</span>`;
+		return `<span class="kgian-nhan3" aria-label="${escapeHtml(t('ws.tags_aria'))}">${chips.join('')}</span>`;
 	}
 	var CARD_CHIPS = 2;
 	var BADGE_MIN_PX = 44;
 	function cardLineInner(member, isCore, max) {
 		return (
-			(isCore ? '<span class="ws-sys">' + escapeHtml(t('ws.system_badge')) + '</span>' : '') +
+			(isCore ? '<span class="kgian-sys">' + escapeHtml(t('ws.system_badge')) + '</span>' : '') +
 			tagChipsHtml(member, max)
 		);
 	}
@@ -2024,7 +2024,7 @@
 			line.classList.add('measure');
 			for (var chips = Math.min(tags.length, MAX_CHIPS); chips >= 1; chips--) {
 				line.innerHTML = cardLineInner(member, isCore, chips);
-				var chipsEl = line.querySelector('.ws-tags');
+				var chipsEl = line.querySelector('.kgian-nhan3');
 				if (chips === 1 || !chipsEl || chipsEl.scrollWidth <= chipsEl.clientWidth + 1) break;
 			}
 			line.classList.remove('measure');
@@ -2143,7 +2143,7 @@
 			(subLine ? `<small>${escapeHtml(subLine)}</small>` : '') +
 			(info.badge ? `<span class="ws-item-tt">${info.badge}</span>` : '');
 		return (
-			`<button type="button" class="ws-item${chosen ? ' on' : ''}" aria-pressed="${chosen}" ` +
+			`<button type="button" class="kgian-muc${chosen ? ' on' : ''}" aria-pressed="${chosen}" ` +
 			`data-slug="${escapeHtml(member.slug)}"${tooltip ? ` title="${escapeHtml(tooltip)}"` : ''}>` +
 			`<span class="ws-item-ic">${picture}</span><span class="ws-item-text">${texts}</span></button>`
 		);
@@ -2172,10 +2172,10 @@
 		var role = String(member.role || '').trim();
 		if (!infoTip || (!role && !tags.length)) return '';
 		var title = member.name || member.slug;
-		var body = `<p class="ws-info-name"><strong>${escapeHtml(title)}</strong></p>`;
-		if (role) body += `<p class="ws-info-role">${escapeHtml(role)}</p>`;
+		var body = `<p class="kgian-tin2-ten"><strong>${escapeHtml(title)}</strong></p>`;
+		if (role) body += `<p class="kgian-tin2-vaitro">${escapeHtml(role)}</p>`;
 		if (tags.length)
-			body += `<p class="ws-info-tags">${escapeHtml(t('ws.tags_aria'))}: ${escapeHtml(tags.join(', '))}</p>`;
+			body += `<p class="kgian-tin2-nhan3">${escapeHtml(t('ws.tags_aria'))}: ${escapeHtml(tags.join(', '))}</p>`;
 		return `<span class="ws-item-info">${infoTip.btn(t('ws.about_agent', { ten: title }))}${infoTip.body(body)}</span>`;
 	}
 	// Wire the freshly drawn rows (handlers die with the old nodes).
@@ -2239,7 +2239,7 @@
 				flipAuto(toggleBox.dataset.rs, wantOn);
 			};
 		});
-		box.querySelectorAll('.ws-rs-confirm').forEach(function (btn) {
+		box.querySelectorAll('.kgian-rs-chot').forEach(function (btn) {
 			btn.onclick = function (evt) {
 				evt.stopPropagation();
 				view.chon[view.loai] = btn.dataset.rsOpen;
@@ -2285,7 +2285,7 @@
 				return groupOf(member) === name;
 			}).length;
 			menuEl.innerHTML =
-				`<div class="ws-menu-head">${escapeHtml(name)} · ${size}</div>` +
+				`<div class="kgian-bang-dau">${escapeHtml(name)} · ${size}</div>` +
 				menuButton('folder-open', t('ws.group_only'), 'chi') +
 				menuButton('pencil', t('ws.group_rename'), 'ten') +
 				menuButton('trash-2', t('ws.group_delete'), 'xoa');
@@ -2360,7 +2360,7 @@
 	function openMenuShell(anchor, fill) {
 		closeMenu();
 		var menuEl = document.createElement('div');
-		menuEl.className = 'ws-menu';
+		menuEl.className = 'kgian-bang';
 		menuEl.setAttribute('role', 'menu');
 		view.menu = menuEl;
 		document.body.appendChild(menuEl);
@@ -2388,7 +2388,7 @@
 	function menuButton(icon, text, action) {
 		var cls = action ? ' ' + action : '';
 		return (
-			`<button type="button" role="menuitem" class="ws-menu-it${cls}" data-act="${action}">` +
+			`<button type="button" role="menuitem" class="kgian-bang-it${cls}" data-act="${action}">` +
 			`${iconHtml(icon)}<span>${escapeHtml(text)}</span></button>`
 		);
 	}
@@ -2400,7 +2400,7 @@
 		var canAuto = !!(autoRow && autoRow.status !== 'missing' && autoRow.status !== 'retired');
 		var isOn = !!(autoRow && autoRow.enabled && autoRow.status === 'active');
 		var mutedTill = mutedUntil(view.un[entry.slug]);
-		var items = [`<div class="ws-menu-head">${escapeHtml(entry.name)}</div>`];
+		var items = [`<div class="kgian-bang-dau">${escapeHtml(entry.name)}</div>`];
 		if (canAuto) {
 			var autoText = t(isOn ? 'resonance.auto_menu_on' : 'resonance.auto_menu_off');
 			if (view.rsSaving[entry.slug]) autoText += ' · ' + t('resonance.t0_saving');
@@ -2456,7 +2456,7 @@
 	// "Back" row at the top of a second-level menu.
 	function backRow(labelKey) {
 		return (
-			'<button type="button" class="ws-menu-it quay" data-act="quay">' +
+			'<button type="button" class="kgian-bang-it quay" data-act="quay">' +
 			`${iconHtml('chevron-left')}<span>${escapeHtml(t(labelKey))}</span></button>`
 		);
 	}
@@ -2479,7 +2479,7 @@
 			['forever', 'ws.mute_forever'],
 		];
 		var options = SPANS.map(function (pair) {
-			return `<button type="button" role="menuitem" class="ws-menu-it" data-tat="${pair[0]}"><span>${escapeHtml(t(pair[1]))}</span></button>`;
+			return `<button type="button" role="menuitem" class="kgian-bang-it" data-tat="${pair[0]}"><span>${escapeHtml(t(pair[1]))}</span></button>`;
 		});
 		menuEl.innerHTML = backRow('ws.mute') + options.join('');
 		menuEl.querySelector('[data-act="quay"]').onclick = function () {
@@ -2509,12 +2509,12 @@
 		var rows = groups.map(function (name) {
 			var here = name === currentGroup;
 			return (
-				`<button type="button" role="menuitem" class="ws-menu-it${here ? ' on' : ''}" data-nhom="${escapeHtml(name)}">` +
+				`<button type="button" role="menuitem" class="kgian-bang-it${here ? ' on' : ''}" data-nhom="${escapeHtml(name)}">` +
 				`${iconHtml(here ? 'folder-open' : 'folder')}<span>${escapeHtml(name)}</span></button>`
 			);
 		});
 		var addRow =
-			'<button type="button" role="menuitem" class="ws-menu-it" data-act="moi">' +
+			'<button type="button" role="menuitem" class="kgian-bang-it" data-act="moi">' +
 			`${iconHtml('folder-plus')}<span>${escapeHtml(t('ws.group_new'))}</span></button>`;
 		menuEl.innerHTML = backRow('ws.move_group') + rows.join('') + addRow;
 		menuEl.querySelector('[data-act="quay"]').onclick = function () {
@@ -2854,7 +2854,7 @@
 	function clearError() {
 		var root = view.el && view.el.querySelector('#wsIdentity');
 		if (!root) return;
-		root.querySelectorAll('.ws-err, #wsRetry').forEach(function (node) {
+		root.querySelectorAll('.kgian-loi, #kgianLai').forEach(function (node) {
 			node.remove();
 		});
 	}
@@ -2872,9 +2872,9 @@
 		var root = view.el && view.el.querySelector('#wsIdentity');
 		if (!root) return;
 		root.innerHTML +=
-			`<small class="ws-err">${escapeHtml(text)}</small>` +
-			`<button type="button" class="ws-btn" id="wsRetry">${escapeHtml(t('ws.retry_session'))}</button>`;
-		root.querySelector('#wsRetry').onclick = retryAll;
+			`<small class="kgian-loi">${escapeHtml(text)}</small>` +
+			`<button type="button" class="kgian-nut" id="kgianLai">${escapeHtml(t('ws.retry_session'))}</button>`;
+		root.querySelector('#kgianLai').onclick = retryAll;
 	}
 	// Retry reloads the list first; a failed list leaves nothing to reopen.
 	async function retryAll() {
@@ -2915,7 +2915,7 @@
 	function drawOnboard(visible) {
 		var root = view.el;
 		if (!root) return;
-		var middle = root.querySelector('.ws-main'),
+		var middle = root.querySelector('.kgian-chinh'),
 			box = root.querySelector('#wsOnboard');
 		if (middle && middle.classList) middle.classList.toggle('onboard-on', !!visible);
 		if (!box) return;
@@ -2932,12 +2932,12 @@
 			return `<button type="button" class="${cls}" id="${id}">${iconHtml(icon)} ${escapeHtml(t(labelKey))}</button>`;
 		};
 		box.innerHTML =
-			iconHtml('bot', { cls: 'ws-ob-ic', size: '34px' }) +
+			iconHtml('bot', { cls: 'kgian-ob-hinh', size: '34px' }) +
 			`<h3>${escapeHtml(heading)}${infoButton()}</h3>${infoPanel(escapeHtml(t('ws.start_desc')))}` +
-			'<div class="ws-ob-acts">' +
-			button('ws-btn primary', 'wsObAgent', 'plus', 'ws.new_agent') +
-			button('ws-btn primary', 'wsObWf', 'plus', 'ws.new_workflow') +
-			button('ws-btn', 'wsObStore', 'package', 'page.packs.label') +
+			'<div class="kgian-ob-lam">' +
+			button('kgian-nut primary', 'wsObAgent', 'plus', 'ws.new_agent') +
+			button('kgian-nut primary', 'wsObWf', 'plus', 'ws.new_workflow') +
+			button('kgian-nut', 'wsObStore', 'package', 'page.packs.label') +
 			'</div>';
 		var actions = {
 			'#wsObAgent': function () {
@@ -3117,14 +3117,14 @@
 				rawWidth = dragStart.w + (side === 'left' ? delta : -delta);
 				applyWidth(pageEl, side, clampWidth(side, rawWidth, pageEl));
 				if (side === 'right' && column.classList)
-					column.classList.toggle('col-resize-folding', rawWidth < FOLD_RIGHT_AT);
+					column.classList.toggle('keo-folding', rawWidth < FOLD_RIGHT_AT);
 			});
 			var done = function () {
 				if (!dragStart) return;
 				var startWidth = dragStart.w;
 				dragStart = null;
 				pageEl.classList.remove('ws-resizing');
-				if (column.classList) column.classList.remove('col-resize-folding');
+				if (column.classList) column.classList.remove('keo-folding');
 				if (side === 'right' && rawWidth && rawWidth < FOLD_RIGHT_AT) {
 					storeWidth(side, clampWidth(side, startWidth, pageEl), pageEl);
 					rawWidth = 0;
@@ -3239,8 +3239,8 @@
 	// Export and Delete buttons under a partner's settings.
 	function exportDeleteHtml() {
 		return (
-			`<button type="button" class="ws-btn" id="wsExport">${escapeHtml(t('studio.export'))}</button>` +
-			`<button type="button" class="ws-btn danger" id="wsDel">${escapeHtml(t('common.delete'))}</button>`
+			`<button type="button" class="kgian-nut" id="wsExport">${escapeHtml(t('studio.export'))}</button>` +
+			`<button type="button" class="kgian-nut danger" id="wsDel">${escapeHtml(t('common.delete'))}</button>`
 		);
 	}
 	function wireExportDelete(box, entry, kind) {
@@ -3262,13 +3262,13 @@
 	// The Studio agent editor is borrowed in place (no second copy of the form), with the Auto
 	// block below. Naota Core gets the same form without Export and Delete.
 	function drawAgentSettings(box, entry) {
-		var acts = entry.system ? '' : `<div class="ws-acts">${exportDeleteHtml()}</div>`;
+		var acts = entry.system ? '' : `<div class="kgian-lam">${exportDeleteHtml()}</div>`;
 		box.innerHTML =
-			'<div class="ws-form" id="wsAgentForm"></div><div class="ws-auto-block" id="wsAuto"></div>' +
+			'<div class="kgian-phieu" id="kgianTrolyPhieu"></div><div class="ws-auto-block" id="wsAuto"></div>' +
 			acts;
 		if (window.NaotaStudio && window.NaotaStudio.editAgent) {
 			window.NaotaStudio.editAgent(entry, {
-				host: box.querySelector('#wsAgentForm'),
+				host: box.querySelector('#kgianTrolyPhieu'),
 				onSaved: async function () {
 					await afterSave(entry, 'agent');
 				},
@@ -3284,15 +3284,15 @@
 		var isLong = about.length > 100;
 		var head =
 			`${iconHtml('workflow')}<h3>${escapeHtml(entry.name)}${isLong ? infoButton() : ''}</h3>` +
-			`<p${isLong ? ' class="j-clamp2"' : ''}>${escapeHtml(about)}</p>${isLong ? infoPanel(escapeHtml(about)) : ''}` +
-			`<button type="button" class="ws-btn primary ws-run-button" id="wsRun">${iconHtml('play')} ${escapeHtml(t('ws.run'))}</button>`;
+			`<p${isLong ? ' class="ke-clamp2"' : ''}>${escapeHtml(about)}</p>${isLong ? infoPanel(escapeHtml(about)) : ''}` +
+			`<button type="button" class="kgian-nut primary kgian-chay-button" id="wsRun">${iconHtml('play')} ${escapeHtml(t('ws.run'))}</button>`;
 		box.innerHTML = [
-			`<div class="ws-workflow-head">${head}</div>`,
-			`<div class="ws-rtitle">${escapeHtml(t('ws.wf_progress'))}</div>`,
-			`<div class="ws-prog"><div style="width:${percentDone(progress)}%"></div></div>`,
-			`<div class="ws-status" id="wsWfStatus">${escapeHtml(progressLabel(progress))}</div>`,
-			'<div class="ws-steps" id="wsSteps"></div>',
-			`<div class="ws-acts"><button type="button" class="ws-btn" id="wsEditWf">${escapeHtml(t('ws.edit_steps'))}</button>${exportDeleteHtml()}</div>`,
+			`<div class="kgian-qtrinh-dau">${head}</div>`,
+			`<div class="kgian-rtitle">${escapeHtml(t('ws.wf_progress'))}</div>`,
+			`<div class="kgian-tien"><div style="width:${percentDone(progress)}%"></div></div>`,
+			`<div class="kgian-tthai" id="wsWfStatus">${escapeHtml(progressLabel(progress))}</div>`,
+			'<div class="kgian-cacbuoc" id="wsSteps"></div>',
+			`<div class="kgian-lam"><button type="button" class="kgian-nut" id="wsEditWf">${escapeHtml(t('ws.edit_steps'))}</button>${exportDeleteHtml()}</div>`,
 		].join('');
 		box.querySelector('#wsRun').onclick = runWorkflow;
 		drawSteps(entry, progress);
@@ -3319,7 +3319,7 @@
 		}
 		if (autoBox.querySelector('#wsResonance')) return;
 		autoBox.innerHTML =
-			'<div class="rsa-panel" id="wsResonance"></div><div class="rsa-panel pulse-panel" id="wsPulse"></div>';
+			'<div class="cong-khung" id="wsResonance"></div><div class="cong-khung nhip-khung" id="wsPulse"></div>';
 		mountAuto(entry);
 	}
 	function mountAuto(entry, sessionId) {
@@ -3385,17 +3385,17 @@
 		var errorTail = step.loi ? ': ' + escapeHtml(step.loi) : '';
 		var mood = step.trang_thai === 'dang' ? 'thinking' : 'idle';
 		return (
-			`<div class="ws-step ${step.trang_thai}"><span class="ws-num">${badge}</span>` +
+			`<div class="kgian-buoc ${step.trang_thai}"><span class="kgian-so2">${badge}</span>` +
 			`<strong>${escapeHtml(title)}</strong><small>${escapeHtml(statusText)}${errorTail}</small>` +
-			`<div class="ws-who">${avatarHtml(worker, 26, mood)} ${escapeHtml(worker.name || step.agent || def.agent)}</div></div>`
+			`<div class="kgian-ai">${avatarHtml(worker, 26, mood)} ${escapeHtml(worker.name || step.agent || def.agent)}</div></div>`
 		);
 	}
 	// The run is paused at an approval node: say which, and offer the approve button with its code.
 	function approvalHtml(wait) {
 		var note = wait.prompt ? ': ' + escapeHtml(wait.prompt) : '';
 		return (
-			`<div class="ws-wait">${escapeHtml(t('studio.wait1'))} "${escapeHtml(wait.node)}"${note}` +
-			`<div><button type="button" class="ws-btn primary" id="wsApprove">${escapeHtml(t('studio.approve'))} ${escapeHtml(wait.code)}</button>` +
+			`<div class="kgian-cho">${escapeHtml(t('studio.wait1'))} "${escapeHtml(wait.node)}"${note}` +
+			`<div><button type="button" class="kgian-nut primary" id="wsApprove">${escapeHtml(t('studio.approve'))} ${escapeHtml(wait.code)}</button>` +
 			`<small>${escapeHtml(t('studio.wait_warn'))}</small></div></div>`
 		);
 	}
@@ -3433,7 +3433,7 @@
 		}
 		var statusEl = view.el.querySelector('#wsWfStatus');
 		if (statusEl) statusEl.textContent = progressLabel(progress);
-		var fillEl = view.el.querySelector('.ws-prog > div');
+		var fillEl = view.el.querySelector('.kgian-tien > div');
 		if (fillEl) fillEl.style.width = percentDone(progress) + '%';
 	}
 	// History tab: the Chat page's history list, filtered to this partner's channel.
@@ -3442,10 +3442,10 @@
 		if (!box) return;
 		view.lanChay = {};
 		if (!entry) {
-			box.innerHTML = `<div class="ws-empty">${escapeHtml(t('ws.pick_one'))}</div>`;
+			box.innerHTML = `<div class="kgian-trong">${escapeHtml(t('ws.pick_one'))}</div>`;
 			return;
 		}
-		box.innerHTML = '<div class="ws-chatside" id="wsSess"></div>';
+		box.innerHTML = '<div class="kgian-chatside" id="wsSess"></div>';
 		if (window.NaotaChatSide && window.NaotaChatSide.mount) {
 			window.NaotaChatSide.mount(box.querySelector('#wsSess'), {
 				kenh: channelOf(entry),
@@ -3476,9 +3476,9 @@
 		var faces = helpers.map(function (slugName) {
 			return avatarHtml(agentBySlug(slugName), 18);
 		});
-		var lead = helpers.length ? `<span class="ws-run-avatars">${faces.join('')}</span>` : '';
+		var lead = helpers.length ? `<span class="kgian-chay-avatars">${faces.join('')}</span>` : '';
 		var badge = statusText
-			? `<span class="ci-badge ws-run-badge ${escapeHtml(run.status || '')}">${escapeHtml(statusText)}</span>`
+			? `<span class="muc-huy kgian-chay-huy ${escapeHtml(run.status || '')}">${escapeHtml(statusText)}</span>`
 			: '';
 		return { dau: lead, meta: badge };
 	}
@@ -3621,12 +3621,12 @@
 			: '';
 		var warning =
 			mem.overflow > 0
-				? `<div class="pd-mem-row pd-mem-warn">${iconHtml('triangle-alert')}<span>${escapeHtml(t('ags.mem_overflow', { x: num(mem.overflow) }))}</span></div>`
+				? `<div class="ngan-nho3-hang ngan-nho3-canh">${iconHtml('triangle-alert')}<span>${escapeHtml(t('ags.mem_overflow', { x: num(mem.overflow) }))}</span></div>`
 				: '';
 		var head =
-			`<div class="pd-mem-row">${iconHtml('search')}<span class="pd-mem-txt">${escapeHtml(summary)}</span>` +
+			`<div class="ngan-nho3-hang">${iconHtml('search')}<span class="ngan-nho3-chu">${escapeHtml(summary)}</span>` +
 			`${infoTip ? infoTip.btn(t('info.more')) : ''}</div>`;
-		return `<div class="pd-mem">${head}${infoParts}${warning}</div>`;
+		return `<div class="ngan-nho3">${head}${infoParts}${warning}</div>`;
 	};
 
 	window.NaotaWorkspace = {

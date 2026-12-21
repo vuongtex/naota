@@ -7,7 +7,7 @@
    - every visit to the Chat page leaked its whole DOM (1,461 nodes and 167 listeners after a forced garbage
      collection): the drawer helper added a listener on a MediaQueryList on each render, and the browser keeps such a
      list for as long as the document lives. After a hundred page changes about 200,000 dead nodes were still held;
-   - two loops asked for a frame on every frame for good (the voice level pump and the starfield), only to return at
+   - two loops asked for a frame on every frame for good (the voice level pump and the na-starfield), only to return at
      once, and each of those frames made the browser tick every CSS animation on the page;
    - opening the app on Chat or Partners still downloaded the brain graph and ran its physics for a screen out of view.
    Reading the source is the right tool here: the three loops are closures inside app.js and console.js with no seam to
@@ -87,7 +87,7 @@ const star = app.slice(
   app.indexOf('// == Long-term memory / self-learning =='),
 );
 check(
-  'the starfield asks for a frame directly only with a voice or thinking',
+  'the na-starfield asks for a frame directly only with a voice or thinking',
   /if \(busyNow\) requestAnimationFrame\(drawFn\);\n\s*else if \(isAway\) wakeFn\(\);\n\s*else setTimeout\(wakeFn, /.test(
     star,
   ) &&
@@ -97,10 +97,10 @@ check(
       star,
     ),
 );
-// A parked starfield (a management page in front, or a hidden tab) used to look again every 400 ms for as
+// A parked na-starfield (a management page in front, or a hidden tab) used to look again every 400 ms for as
 // long as it stayed parked. It now schedules nothing and is woken by the two things that can end a park.
 check(
-  'a parked starfield schedules nothing where it can be woken; the look-again timer is only the fallback',
+  'a parked na-starfield schedules nothing where it can be woken; the look-again timer is only the fallback',
   /if \(parkWatch\) sleeping = true;\n\s*else setTimeout\(wakeFn, STARS_PARKED_MS\);/.test(
     star,
   ) && (star.match(/setTimeout\(wakeFn, STARS_PARKED_MS\)/g) || []).length === 1,

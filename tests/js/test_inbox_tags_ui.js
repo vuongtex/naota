@@ -97,7 +97,7 @@ const F = win.NaotaConvFilters;
   check(
     "Filter menu status holds 'waiting longest' (need-reply count) and not 'has phone/email'",
     so.indexOf('data-v="waiting"> <span>ht.f_st_wait#4') > 0 &&
-      so.slice(so.indexOf('ib-fm-opts')).indexOf('contact') < 0,
+      so.slice(so.indexOf('hthu-fm-opts')).indexOf('contact') < 0,
     so,
   );
   check(
@@ -118,7 +118,7 @@ const F = win.NaotaConvFilters;
   );
   check(
     'Filter menu tags: every tag as a ticked or unticked chip, names escaped',
-    /data-tag="1"> <span class="ht-tag"/.test(to) &&
+    /data-tag="1"> <span class="hthoai-nhan"/.test(to) &&
       /data-tag="2" checked>/.test(to) &&
       to.indexOf('<i>') < 0,
     to,
@@ -138,7 +138,7 @@ const F = win.NaotaConvFilters;
   const chips = F.tagChips(four, 2);
   check(
     "row chips: two tags then '+N' naming the rest in its tooltip",
-    (chips.match(/class="ht-tag"/g) || []).length === 2 &&
+    (chips.match(/class="hthoai-nhan"/g) || []).length === 2 &&
       chips.indexOf('>+2</span>') > 0 &&
       chips.indexOf('title="T3, T4"') > 0,
     chips,
@@ -170,7 +170,7 @@ const F = win.NaotaConvFilters;
   // ---- 2b. wiring in conversations.js ----
   check(
     "list rows draw the owner's tags (max 2 + N) and a phone/mail mark when the customer left one",
-    /filters\.tagChips\(conv\.tags, 2\)/.test(CV) && /ht-has-contact/.test(CV),
+    /filters\.tagChips\(conv\.tags, 2\)/.test(CV) && /hthoai-has-contact/.test(CV),
   );
   check(
     'a deleted tag drops out of the saved tag filters',
@@ -180,11 +180,11 @@ const F = win.NaotaConvFilters;
   );
   check(
     'Info panel: tag row with chips that come off, and the Tag picker (the contact has its own line there)',
-    /class="ht-tagrow"/.test(CV) &&
-      /ht-tag-x/.test(CV) &&
-      /ht-tag-add/.test(CV) &&
+    /class="hthoai-tagrow"/.test(CV) &&
+      /hthoai-nhan-x/.test(CV) &&
+      /hthoai-nhan-them2/.test(CV) &&
       /function tagPopHtml/.test(CV) &&
-      /_host\.querySelector\('\.ht-info \.ht-tagrow'\)/.test(CV),
+      /_host\.querySelector\('\.hthoai-tin2 \.hthoai-tagrow'\)/.test(CV),
   );
   check(
     'picker calls the tag routes',
@@ -209,14 +209,14 @@ const F = win.NaotaConvFilters;
     /resizer\.attach\(listCol, options\)/.test(CV) &&
       /key: 'naota_ht_list_w'/.test(CV) &&
       /snap: \{\s*below: resizer\.FOLD_AT\(LIST_MIN_W\),\s*to: LIST_MINI_W/.test(CV) &&
-      /wrapEl\.classList\.toggle\('ht-mini', !!snapped\)/.test(CV),
+      /wrapEl\.classList\.toggle\('hthoai-nho', !!snapped\)/.test(CV),
   );
   check(
     'CSS: width var and handle on wide screens only; the strip shows initials',
-    /\.ht-listcol \{ width: var\(--ht-list-w, 320px\)/.test(CSS) &&
-      /\.ht-listcol > \.col-resize \{ display: block;/.test(CSS) &&
-      /\.ht-mini \.ht-item-ava \{/.test(CSS) &&
-      CSS.indexOf('@media (min-width: 901px) {\n  .ht-listcol { width: var(--ht-list-w') > 0,
+    /\.hthoai-listcol \{ width: var\(--ht-list-w, 320px\)/.test(CSS) &&
+      /\.hthoai-listcol > \.col-resize \{ display: block;/.test(CSS) &&
+      /\.hthoai-nho \.hthoai-muc-anhdd2 \{/.test(CSS) &&
+      CSS.indexOf('@media (min-width: 901px) {\n  .hthoai-listcol { width: var(--ht-list-w') > 0,
   );
   check(
     'index.html loads col-resize.js before conversations.js',
@@ -240,7 +240,7 @@ const F = win.NaotaConvFilters;
   );
   const newCss = CSS.slice(
     CSS.indexOf("/* Pancake-style chips: the owner's tags"),
-    CSS.indexOf('.ht-sw.on {'),
+    CSS.indexOf('.hthoai-cong.on {'),
   );
   const small = [...newCss.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)]
     .map((m) => +m[1])

@@ -61,7 +61,7 @@ def test_required_connectors_have_steps():
 
 
 # Length cap for ONE wizard step. It guards against a single step swelling into a whole guide;
-# it is NOT a layout limit: .conn-steps is a plain <li> that wraps freely with no truncation or
+# it is NOT a layout limit: .noi-cacbuoc is a plain <li> that wraps freely with no truncation or
 # line-clamp (checked in console.css). The old cap of 260 dates from when steps were short. Since
 # then nine Facebook/Google steps grew, each added sentence answering a real user incident
 # ('URL bị chặn', 'Invalid Scopes', 'Miền ứng dụng'). This test NEVER ran in CI (no __main__

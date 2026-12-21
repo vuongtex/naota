@@ -33,44 +33,44 @@ const consoleHas = (text) => consoleSource.indexOf(text) !== -1;
 // ---- Desktop layout: editor left, conversation right, input spanning the bottom
 check(
   'edit-on on desktop becomes a two-column grid (editor + conversation column)',
-  /\.chatpage-main\.edit-on\{ display:grid;[\s\S]{0,160}grid-template-columns:minmax\(0,1fr\) 340px/.test(
+  /\.trangtro-chinh\.edit-on\{ display:grid;[\s\S]{0,160}grid-template-columns:minmax\(0,1fr\) 340px/.test(
     chatCss,
   ),
 );
 check(
   'editor sits in the LEFT column',
-  cssHas('.chatpage-main.edit-on > .chatpage-edit{ grid-row:2; grid-column:1'),
+  cssHas('.trangtro-chinh.edit-on > .chatpage-edit{ grid-row:2; grid-column:1'),
 );
 check(
   'the slot dissolves into the grid (display:contents) so each child gets its own cell',
-  cssHas('.chatpage-main.edit-on > .chatpage-slot{ display:contents; }'),
+  cssHas('.trangtro-chinh.edit-on > .chatpage-slot{ display:contents; }'),
 );
 check(
   'conversation sits in the right column',
-  cssHas('.chatpage-main.edit-on > .chatpage-slot > .transcript{ grid-row:2; grid-column:2'),
+  cssHas('.trangtro-chinh.edit-on > .chatpage-slot > .transcript{ grid-row:2; grid-column:2'),
 );
 check(
   'input spans the FULL width at the bottom (not squeezed into 340px)',
-  cssHas('.chatpage-main.edit-on > .chatpage-slot > .hud-voice{ grid-row:6; grid-column:1 / -1; }'),
+  cssHas('.trangtro-chinh.edit-on > .chatpage-slot > .man-giong{ grid-row:6; grid-column:1 / -1; }'),
 );
 // The background-work pill now lives in the header status line, so it has no row here.
 check(
   'model bar and file chips also span the bottom like the Naota screen',
   cssHas(
-    '.chatpage-main.edit-on > .chatpage-slot > .model-bar{ grid-row:5; grid-column:1 / -1; }',
+    '.trangtro-chinh.edit-on > .chatpage-slot > .mohinh-thanh{ grid-row:5; grid-column:1 / -1; }',
   ) &&
     cssHas(
-      '.chatpage-main.edit-on > .chatpage-slot > .attach-bar{ grid-row:4; grid-column:1 / -1; }',
+      '.trangtro-chinh.edit-on > .chatpage-slot > .dinh-thanh{ grid-row:4; grid-column:1 / -1; }',
     ) &&
     cssLacks('.chatpage-slot > .bg-strip'),
 );
 check(
   "the slot's 900px cap is lifted in this mode",
-  cssHas('.chatpage-main.edit-on > .chatpage-slot > *{ max-width:none; }'),
+  cssHas('.trangtro-chinh.edit-on > .chatpage-slot > *{ max-width:none; }'),
 );
 check(
   'title bar spans both columns',
-  cssHas('.chatpage-main.edit-on > .chatpage-bar{ grid-row:1; grid-column:1 / -1; }'),
+  cssHas('.trangtro-chinh.edit-on > .trangtro-thanh{ grid-row:1; grid-column:1 / -1; }'),
 );
 
 // ---- Fold button for the right column (folds to the right, remembered)
@@ -80,11 +80,11 @@ check(
 );
 check(
   'folded: the conversation column shrinks to a 44px strip',
-  cssHas('.chatpage-main.edit-on.echat-thu{ grid-template-columns:minmax(0,1fr) 44px; }'),
+  cssHas('.trangtro-chinh.edit-on.echat-thu{ grid-template-columns:minmax(0,1fr) 44px; }'),
 );
 check(
   'folding hides only the conversation; the input still spans (the slot is not display:none)',
-  /\.chatpage-main\.edit-on\.echat-thu > \.chatpage-slot > \.transcript,\s*\.chatpage-main\.edit-on\.echat-thu > \.chatpage-slot > \.cedit-thu-btn\{ display:none; \}/.test(
+  /\.trangtro-chinh\.edit-on\.echat-thu > \.chatpage-slot > \.transcript,\s*\.trangtro-chinh\.edit-on\.echat-thu > \.chatpage-slot > \.cedit-thu-btn\{ display:none; \}/.test(
     chatCss,
   ),
 );
@@ -103,13 +103,13 @@ check(
 // ---- Narrow screens keep the old way, and the Files page is unaffected
 check(
   'narrow screens still hide the chat (no room)',
-  /@media \(max-width:860px\)\{[\s\S]{0,200}\.chatpage-main\.edit-on > \.chatpage-slot\{ display:none; \}/.test(
+  /@media \(max-width:860px\)\{[\s\S]{0,200}\.trangtro-chinh\.edit-on > \.chatpage-slot\{ display:none; \}/.test(
     chatCss,
   ),
 );
 check(
   'editor is shown while edit-on',
-  cssHas('.chatpage-main.edit-on > .chatpage-edit{ display:flex; }'),
+  cssHas('.trangtro-chinh.edit-on > .chatpage-edit{ display:flex; }'),
 );
 check(
   'Files page unaffected (fm-page still hides its browser pane)',

@@ -49,7 +49,7 @@ const fn = (head) => {
 const chip = V.modeChipHtml({ mode: 'human' }, I);
 check(
   "chip: the current mode's icon, short name and a chevron, saying what it does when tapped",
-  /class="ib-mchip m-human" aria-haspopup="dialog" aria-label="ib\.mchip_aria#ib\.m_human_s">\[hand\]<span>ib\.m_human_s<\/span>\[chevron-down\]/.test(
+  /class="hthu-mchip m-human" aria-haspopup="dialog" aria-label="ib\.mchip_aria#ib\.m_human_s">\[hand\]<span>ib\.m_human_s<\/span>\[chevron-down\]/.test(
     chip,
   ),
 );
@@ -60,7 +60,7 @@ check(
 const sheet = V.modeSheetHtml({ mode: 'draft' }, I);
 check(
   'sheet: a modal dialog with its title, over a backdrop that closes it',
-  /class="ib-msheet-bg" data-close="1"/.test(sheet) &&
+  /class="hthu-msheet-nen" data-close="1"/.test(sheet) &&
     /role="dialog" aria-modal="true" aria-labelledby="ibMsheetH"/.test(sheet) &&
     /<h3 id="ibMsheetH">ib\.msheet_h<\/h3>/.test(sheet),
 );
@@ -68,29 +68,29 @@ check(
   'sheet: the three modes in order, each with a line on what it does, the current one checked',
   /data-m="ai"[\s\S]*data-m="draft"[\s\S]*data-m="human"/.test(sheet) &&
     ['ai', 'draft', 'human'].every((m) => sheet.indexOf('ib.m_' + m + '_d') > 0) &&
-    /class="ib-mso m-draft on" role="menuitemradio" aria-checked="true" data-m="draft"/.test(
+    /class="hthu-mso m-draft on" role="menuitemradio" aria-checked="true" data-m="draft"/.test(
       sheet,
     ) &&
     (sheet.match(/aria-checked="false"/g) || []).length === 2,
 );
 check(
   'sheet: ends with Customer info (a phone has no other Info button)',
-  /class="ib-mso-info">\[info\]<span>ib\.info_t<\/span>/.test(sheet),
+  /class="hthu-mso-tin2">\[info\]<span>ib\.info_t<\/span>/.test(sheet),
 );
 
 // ---- 2. conversations.js: the list head ----
 check(
   'the who button opens its menu; a choice closes it, saves, reloads and gives the focus back',
-  /\.ib-whobtn'\)\.onclick = function \(\) \{\s*setPop\(_wm \? '' : 'who'\);\s*\};/.test(CV) &&
-    /_who = option\.dataset\.who \|\| '';\s*setPop\(''\);\s*onFilterChange\(\);\s*focusOpener\('\.ib-whobtn'\);/.test(
+  /\.hthu-whobtn'\)\.onclick = function \(\) \{\s*setPop\(_wm \? '' : 'who'\);\s*\};/.test(CV) &&
+    /_who = option\.dataset\.who \|\| '';\s*setPop\(''\);\s*onFilterChange\(\);\s*focusOpener\('\.hthu-whobtn'\);/.test(
       CV,
     ),
 );
 check(
   'one popover at a time; a click outside or Escape closes the who menu too',
   /_pick = name === 'pick';\s*_fm = name === 'fm';\s*_wm = name === 'who';/.test(CV) &&
-    /target\.closest\('\.ib-whobtn'\)/.test(CV) &&
-    /var openerSel = _pick \? '\.ib-picker' : _wm \? '\.ib-whobtn' : '\.ib-fbtn';/.test(CV),
+    /target\.closest\('\.hthu-whobtn'\)/.test(CV) &&
+    /var openerSel = _pick \? '\.hthu-picker' : _wm \? '\.hthu-whobtn' : '\.hthu-fbtn';/.test(CV),
 );
 check(
   "the menu is drawn on the owner's action only, never by the 5-second refresh",
@@ -111,7 +111,7 @@ check(
 );
 check(
   'Filter sits inside the search box, with a spoken label',
-  /<input class="ht-search"[\s\S]{0,200}'<button type="button" class="ib-fbtn"[^']*aria-label="' \+\s*esc\(window\.t\('ib\.f_aria'\)\)/.test(
+  /<input class="hthoai-tim"[\s\S]{0,200}'<button type="button" class="hthu-fbtn"[^']*aria-label="' \+\s*esc\(window\.t\('ib\.f_aria'\)\)/.test(
     CV,
   ),
 );
@@ -119,13 +119,13 @@ check(
 // ---- 3. rows ----
 check(
   'rows keep the message count and the unread number',
-  /'<span class="ht-count" title="'/.test(CV) && /'<span class="ht-badge" title="'/.test(CV),
+  /'<span class="hthoai-dem" title="'/.test(CV) && /'<span class="hthoai-huy" title="'/.test(CV),
 );
 check(
   'rows: tags on a third line only when there are some; the nick in the tooltip, no line of its own',
-  /\(tagChips \? '<span class="ht-item-utags">' \+ tagChips \+ '<\/span>' : ''\)/.test(CV) &&
+  /\(tagChips \? '<span class="hthoai-muc-utags">' \+ tagChips \+ '<\/span>' : ''\)/.test(CV) &&
     /esc\(accountName \? accountName \+ ' · ' \+ sentence : sentence\)/.test(CV) &&
-    !/ib-acc/.test(CV),
+    !/hthu-tk/.test(CV),
 );
 
 // ---- 4. the chat head, the bar, the sheet ----
@@ -133,8 +133,8 @@ const vt = CV.slice(CV.indexOf('\tfunction drawThread() {'), CV.indexOf('\tfunct
 check(
   'head: the name with its tags (three, then +N) and a Tag button that opens Info with the tag picker',
   /filters\.tagChips\(conv\.tags, 3\)/.test(vt) &&
-    /class="ib-htag-add"/.test(vt) &&
-    /var tagAddBtn = threadEl\.querySelector\('\.ib-htag-add'\);\s*if \(tagAddBtn\)\s*tagAddBtn\.onclick = function \(\) \{\s*_tagPop = true;\s*_tagEdit = 0;\s*_tagErr = '';\s*_infoTab = 'info';\s*setInfo\(true\);\s*\};/.test(
+    /class="hthu-htag-them2"/.test(vt) &&
+    /var tagAddBtn = threadEl\.querySelector\('\.hthu-htag-them2'\);\s*if \(tagAddBtn\)\s*tagAddBtn\.onclick = function \(\) \{\s*_tagPop = true;\s*_tagEdit = 0;\s*_tagErr = '';\s*_infoTab = 'info';\s*setInfo\(true\);\s*\};/.test(
       vt,
     ),
 );
@@ -145,8 +145,8 @@ check(
 );
 check(
   'head: the modes and the chip only when the A.I. may answer here; Info is an icon button with a spoken label',
-  /\(hasThreeModes\s*\? '<span class="ib-hmode"/.test(vt) &&
-    /class="s-btn-ghost ib-info-btn" aria-expanded="' \+\s*\(infoOpen\(\) && _infoTab !== 'agent'\) \+\s*'" aria-label="'/.test(
+  /\(hasThreeModes\s*\? '<span class="hthu-hmode"/.test(vt) &&
+    /class="s-btn-ghost hthu-tin2-nut" aria-expanded="' \+\s*\(infoOpen\(\) && _infoTab !== 'agent'\) \+\s*'" aria-label="'/.test(
       vt,
     ),
 );
@@ -158,15 +158,15 @@ check(
 check(
   'sheet: the chip opens it; a mode goes through setWho, Customer info opens Info; Escape closes it',
   /modeChip\.onclick = function \(\) \{\s*setSheet\(true\);\s*\};/.test(vt) &&
-    /if \(hit\.classList\.contains\('ib-mso'\)\) setWho\(conv, hit\.dataset\.m\);/.test(vt) &&
-    /else if \(hit\.classList\.contains\('ib-mso-info'\)\) \{\s*_infoTab = 'info';\s*setInfo\(true\);\s*\}/.test(
+    /if \(hit\.classList\.contains\('hthu-mso'\)\) setWho\(conv, hit\.dataset\.m\);/.test(vt) &&
+    /else if \(hit\.classList\.contains\('hthu-mso-tin2'\)\) \{\s*_infoTab = 'info';\s*setInfo\(true\);\s*\}/.test(
       vt,
     ) &&
     /if \(_msheet\) \{\s*setSheet\(false\);\s*return;\s*\}/.test(CV),
 );
 check(
   'sheet: survives the 5-second redraw, drawn again from _msheet',
-  /'<div class="ib-msheet"' \+\s*\(_msheet && hasThreeModes \? '' : ' hidden'\)/.test(vt),
+  /'<div class="hthu-msheet"' \+\s*\(_msheet && hasThreeModes \? '' : ' hidden'\)/.test(vt),
 );
 check(
   'closing the chat on a phone also closes Info and the sheet',
@@ -177,7 +177,7 @@ check(
 const tin = fn('function renderMessage(msg) {');
 check(
   "who and when go under the bubble; a private chat's customer is not named again",
-  tin.indexOf('class="ht-bubble"') < tin.indexOf('class="ht-msg-h"') &&
+  tin.indexOf('class="hthoai-bubble"') < tin.indexOf('class="ht-msg-h"') &&
     /if \(align === 'khach' && _conv && _conv\.chat_type !== 'group' && !commentThread\)\s*senderLabel = '';/.test(
       tin,
     ),
@@ -185,13 +185,13 @@ check(
 const comp = fn('function composeHtml(conv) {');
 check(
   "composer: one card; the draft (or the 'A.I. is writing' box in its place) sits on top of the box inside it",
-  /'<div class="ib-cbox">' \+\s*\(aiWriting && view\s*\? view\.workingHtml\(aiWorkView\(\), ic\)\s*: draftObj && view\s*\? view\.draftHtml/.test(
+  /'<div class="hthu-cbox">' \+\s*\(aiWriting && view\s*\? view\.workingHtml\(aiWorkView\(\), ic\)\s*: draftObj && view\s*\? view\.draftHtml/.test(
     comp,
   ) && /has-draft/.test(comp),
 );
 check(
   'composer buttons keep a spoken label when a phone shows only their icons',
-  /class="s-btn ht-send ib-icon-btn" title="' \+\s*esc\(t\('ht\.gui'\)\) \+\s*'" aria-label="'/.test(
+  /class="s-btn hthoai-gui hthu-hinh-nut" title="' \+\s*esc\(t\('ht\.gui'\)\) \+\s*'" aria-label="'/.test(
     comp,
   ) &&
     /'" aria-label="' \+\s*esc\(t\(_aiBusy === 'ask' \? 'ib\.ai_busy' : 'ib\.ai_reply'\)\)/.test(
@@ -203,8 +203,8 @@ check(
   'composer: Naota draft and Send are icons only, named by their tooltip',
   !/<span>' \+\s*esc\(t\(["']ht\.gui["']\)\)/.test(comp) &&
     !/["']ib\.ai_busy["'] : ["']ib\.ai_reply["']\)\) \+\s*'<\/span>/.test(comp) &&
-    /class="s-btn-ghost ib-ask ib-icon-btn"/.test(comp) &&
-    /\.ib-v5 \.ib-cin \.ib-icon-btn \{ width: 38px; padding: 0;/.test(
+    /class="s-btn-ghost hthu-hoi hthu-hinh-nut"/.test(comp) &&
+    /\.hthu-v5 \.hthu-cin \.hthu-hinh-nut \{ width: 38px; padding: 0;/.test(
       fs.readFileSync(path.join(ROOT, 'dashboard/inbox-compact.css'), 'utf8'),
     ),
 );
@@ -229,7 +229,7 @@ check(
 );
 check(
   'computer: 14px lists, 15px messages',
-  /\.ib-v5 \{ font-size: 14px; \}/.test(CSS) && /\.ib-v5 \.ht-bubble \{ font-size: 15px;/.test(CSS),
+  /\.hthu-v5 \{ font-size: 14px; \}/.test(CSS) && /\.hthu-v5 \.hthoai-bubble \{ font-size: 15px;/.test(CSS),
 );
 check(
   'messages and composer in a centred column',
@@ -237,32 +237,32 @@ check(
 );
 check(
   "a narrow chat column swaps the modes for the chip, hides the Info button behind it and the head's tags",
-  /@container \(max-width: 540px\) \{\s*\.ib-hmode \{ display: none; \}\s*\.ib-mchip \{ display: inline-flex; \}\s*\.ht-head:has\(\.ib-mchip\) \.ib-info-btn \{ display: none; \}\s*\.ib-htags \{ display: none; \}/.test(
+  /@container \(max-width: 540px\) \{\s*\.hthu-hmode \{ display: none; \}\s*\.hthu-mchip \{ display: inline-flex; \}\s*\.hthoai-dau:has\(\.hthu-mchip\) \.hthu-tin2-nut \{ display: none; \}\s*\.hthu-htags \{ display: none; \}/.test(
     CSS,
   ),
 );
 check(
   'phones: no page title, icon-only tabs with the name kept for screen readers',
-  /\.ht-page \.ht-title \{ display: none; \}/.test(CSS) &&
-    /\.ht-page \.ht-tab-t \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect\(0 0 0 0\);/.test(
+  /\.hthoai-trang \.hthoai-tde \{ display: none; \}/.test(CSS) &&
+    /\.hthoai-trang \.ht-tab-t \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect\(0 0 0 0\);/.test(
       CSS,
     ),
 );
 check(
   'phones: an open chat takes the whole page',
-  /\.ht-page:has\(\.ht-wrap\.thread-on\) \.ht-top \{ display: none; \}/.test(CSS) &&
-    /\.cview\.cview-hoi-thoai:has\(\.ht-wrap\.thread-on\) \.cview-body \{ padding: 0; \}/.test(CSS),
+  /\.hthoai-trang:has\(\.hthoai-bao\.thread-on\) \.hthoai-tren \{ display: none; \}/.test(CSS) &&
+    /\.cview\.cview-hoi-thoai:has\(\.hthoai-bao\.thread-on\) \.khungtrang-than \{ padding: 0; \}/.test(CSS),
 );
 // two rows on a phone, as in the main chat: the box alone on top, the round icons on the right below.
 check(
   'phones: two-row composer (box on top, round icon buttons on the right below), 16px text in the box and the bubbles',
-  /\.ib-v5 \.ib-cin \{ flex-wrap: wrap; align-items: center; \}/.test(CSS) &&
-    /\.ib-v5 \.ib-cin textarea \{ flex-basis: 100%; font-size: 16px; \}/.test(CSS) &&
-    /\.ib-v5 \.ib-cin \.ib-mic \{ margin-left: auto; \}/.test(CSS) &&
-    /\.ib-v5 \.ib-cin \.s-btn span, \.ib-v5 \.ib-cin \.s-btn-ghost span \{ display: none; \}/.test(
+  /\.hthu-v5 \.hthu-cin \{ flex-wrap: wrap; align-items: center; \}/.test(CSS) &&
+    /\.hthu-v5 \.hthu-cin textarea \{ flex-basis: 100%; font-size: 16px; \}/.test(CSS) &&
+    /\.hthu-v5 \.hthu-cin \.hthu-mic \{ margin-left: auto; \}/.test(CSS) &&
+    /\.hthu-v5 \.hthu-cin \.s-btn span, \.hthu-v5 \.hthu-cin \.s-btn-ghost span \{ display: none; \}/.test(
       CSS,
     ) &&
-    /\.ib-v5 \.ht-bubble \{ font-size: 16px; \}/.test(CSS),
+    /\.hthu-v5 \.hthoai-bubble \{ font-size: 16px; \}/.test(CSS),
 );
 const sizes = [...CSS.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => +m[1]);
 check(

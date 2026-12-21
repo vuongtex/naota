@@ -142,9 +142,9 @@ check(
 );
 
 // ===== 5. CSS đi kèm =====
-check('khối token mới có kiểu riêng cho khỏi bị lướt qua', /\.tk-new \{/.test(consoleCss));
+check('khối token mới có kiểu riêng cho khỏi bị lướt qua', /\.thongke-moi \{/.test(consoleCss));
 check('bản thô bôi đen được cả cụm', /user-select: all/.test(consoleCss));
-check('hàng token có kiểu', /\.tk-row \{/.test(consoleCss));
+check('hàng token có kiểu', /\.thongke-hang \{/.test(consoleCss));
 
 // ===== 6. Tài liệu và CLI phải chỉ đúng trang =====
 // Lỗi thật, phát hiện ngay ngày ra bản: tài liệu và lời nhắc của `naota login` đều ghi
@@ -218,7 +218,7 @@ check(
   /24-cli-terminal\.md" target="_blank" rel="noopener"/.test(consoleSrc),
 );
 check('token vừa hiện là chỉ luôn cách cài CLI', /pip install naota-cli/.test(createBlock));
-check('khối link có kiểu riêng', /\.tk-docs \{/.test(consoleCss));
+check('khối link có kiểu riêng', /\.thongke-tlieu \{/.test(consoleCss));
 
 console.log('');
 if (failures.length) {

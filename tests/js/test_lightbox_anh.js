@@ -6,7 +6,7 @@
    opening a zoomed view the way ChatGPT does; asked for a view action (the default) plus a download.
 
    Cause: imgHtml wrapped vault images in <a download href=...&dl=1>, so one click dropped the file on
-   disk and the user had to open it to see it properly. Ironically .chat-img had carried
+   disk and the user had to open it to see it properly. Ironically .tro-anh had carried
    cursor:zoom-in for a long time: the cursor promised zoom while the click downloaded.
 
    The behaviour was measured in the REAL app under Chromium (16 cases: click opens the lightbox and does
@@ -136,7 +136,7 @@ check(
 // While composing a note, clicking an image means editing it, not viewing it.
 check(
   'no lightbox while editing in the editor',
-  /contenteditable="true"\], \.jvfe-modal, \.note-editor/.test(renderJs),
+  /contenteditable="true"\], \.jvfe-modal, \.ghi-trinhsua/.test(renderJs),
 );
 // The module must still load under node, so anything touching `window` sits inside the DOM guard.
 check(
@@ -165,7 +165,7 @@ check('page scroll is locked while viewing', /overflow:\s*hidden/.test(cssRule('
 check('image frame scrolls in actual-size mode', /overflow:\s*auto/.test(cssRule('.nt-lb-khung')));
 check(
   'zoom-in cursor on chat images is now truthful',
-  /cursor:\s*zoom-in/.test(cssRule('.chat-img')),
+  /cursor:\s*zoom-in/.test(cssRule('.tro-anh')),
 );
 
 // ---------- 7. on a phone there must be a WAY OUT (a bug seen in a screenshot) ----------

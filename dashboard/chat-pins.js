@@ -14,14 +14,14 @@
    (chat-marks.js decision 2). Partners and Chat pass that one node between them, so the bar travels
    along and is never put back by hand. It is only added while the chat has a pin: the empty-chat
    prompt is `.transcript:empty::after`, and a child that is always there would hide it (the same
-   catch as #newMsgBtn). What only app.js knows arrives through window.NaotaChatPinHost. */
+   catch as #moiTinNut). What only app.js knows arrives through window.NaotaChatPinHost. */
 (() => {
 	'use strict';
 
 	const NEAR_BOTTOM_PX = 80; // nearer than this to the end means the reader follows the newest
 	const PAGE_LIMIT = 60;
 	const GLOW_MS = 2000;
-	const TARGETS = '[data-pin-go],.pb-more,.pb-less,[data-pin-menu],[data-pin-act]';
+	const TARGETS = '[data-pin-go],.ghim-them,.ghim-less,[data-pin-menu],[data-pin-act]';
 	const state = { sid: null, pins: [], open: false, menu: '', seq: 0, sig: null };
 	let started = false;
 	let mutateTimer = null;
@@ -32,7 +32,7 @@
 	const chatArea = () => document.getElementById('chatArea');
 	const pinBar = () => {
 		const area = chatArea();
-		return area && area.querySelector(':scope > .chat-pinbar');
+		return area && area.querySelector(':scope > .tro-pinbar');
 	};
 	const hostSid = () => (pinHost() ? pinHost().sid() : null);
 	const nearest = (target, selector) => (target.closest ? target.closest(selector) : null);
@@ -63,7 +63,7 @@
 
 	const makeBar = (area) => {
 		const bar = document.createElement('div');
-		bar.className = 'chat-pinbar';
+		bar.className = 'tro-pinbar';
 		bar.addEventListener('click', onClick);
 		bar.addEventListener('keydown', onKey);
 		area.insertBefore(bar, area.firstChild);
@@ -194,7 +194,7 @@
 		const id = target.dataset.pinMenu;
 		state.menu = state.menu === id ? '' : id;
 		redraw();
-		const entry = state.menu && firstIn('.pb-menu .pb-mi');
+		const entry = state.menu && firstIn('.ghim-bang .ghim-mi');
 		// Opened from the keyboard (detail 0): focus goes into the menu.
 		if (entry && e.detail === 0) entry.focus();
 	};
@@ -206,15 +206,15 @@
 		if (target.hasAttribute('data-pin-act')) return act(target.dataset.mid, target.dataset.pinAct);
 		if (target.hasAttribute('data-pin-menu')) return toggleMenu(target, e);
 		const list = target.classList;
-		if (list.contains('pb-more')) {
+		if (list.contains('ghim-them')) {
 			state.open = !state.open;
 			state.menu = '';
 			return redraw();
 		}
-		if (list.contains('pb-less')) {
+		if (list.contains('ghim-less')) {
 			collapse();
 			redraw();
-			const more = firstIn('.pb-more');
+			const more = firstIn('.ghim-them');
 			if (more) more.focus();
 			return;
 		}
@@ -244,7 +244,7 @@
 		if (!bar || !bar.contains(ev.target)) {
 			collapse();
 			redraw();
-		} else if (state.menu && !nearest(ev.target, '.pb-menu, [data-pin-menu]')) {
+		} else if (state.menu && !nearest(ev.target, '.ghim-bang, [data-pin-menu]')) {
 			state.menu = '';
 			redraw();
 		}

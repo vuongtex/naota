@@ -13,11 +13,11 @@
    1. Key and token boxes are masked text: type="text" with data-secret, masked by style.css,
       never type="password".
    2. type="password" appears only on Naota's own sign-in boxes (SIGN_IN_IDS below), each inside
-      <form class="cred-form" onsubmit="return false">, so a password manager keeps them separate
+      <form class="matkhau-phieu" onsubmit="return false">, so a password manager keeps them separate
       from the rest of the page.
    3. Every autocomplete="username" box also sits in such a form, leaving the page-wide group
       without any username hint.
-   4. .cred-form uses display: contents, so the wrapper does not affect layout. */
+   4. .matkhau-phieu uses display: contents, so the wrapper does not affect layout. */
 const fs = require('fs');
 const path = require('path');
 
@@ -37,9 +37,9 @@ const SIGN_IN_IDS = [
   'authPass',
   'wzPass',
   'wzPass2',
-  'setAuthCur',
-  'setAuthPass',
-  'setAuthPass2',
+  'datDnhapCur',
+  'datDnhapPass',
+  'datDnhapPass2',
   'acCur',
   'acPass',
   'acPass2',
@@ -87,9 +87,9 @@ check(
   SIGN_IN_IDS.filter((id) => !seenSignInIds.has(id)).join(', '),
 );
 
-// True when position `at` falls between a <form class="cred-form" ...> and its </form>.
+// True when position `at` falls between a <form class="matkhau-phieu" ...> and its </form>.
 function insideCredForm(text, at) {
-  const formStart = text.lastIndexOf('<form class="cred-form"', at);
+  const formStart = text.lastIndexOf('<form class="matkhau-phieu"', at);
   if (formStart < 0) return false;
   return text.indexOf('</form>', formStart) > at;
 }
@@ -103,7 +103,7 @@ for (const id of SIGN_IN_IDS) {
   const marker = 'id="' + id + '"';
   const owner = Object.keys(markupSources).find((name) => markupSources[name].includes(marker));
   check(
-    `#${id} is wrapped in a cred-form`,
+    `#${id} is wrapped in a matkhau-phieu`,
     !!owner && insideCredForm(markupSources[owner], markupSources[owner].indexOf(marker)),
   );
 }
@@ -114,22 +114,22 @@ for (const [fileName, text] of Object.entries(markupSources)) {
   let hit;
   while ((hit = usernameHint.exec(text))) if (!insideCredForm(text, hit.index)) outside++;
   check(
-    `${fileName}: each autocomplete="username" box is wrapped in a cred-form`,
+    `${fileName}: each autocomplete="username" box is wrapped in a matkhau-phieu`,
     outside === 0,
     outside,
   );
 
-  const credForms = text.match(/<form class="cred-form"[^>]*>/g) || [];
+  const credForms = text.match(/<form class="matkhau-phieu"[^>]*>/g) || [];
   check(
-    `${fileName}: each cred-form blocks its own submit`,
+    `${fileName}: each matkhau-phieu blocks its own submit`,
     credForms.length > 0 && credForms.every((tag) => /onsubmit="return false"/.test(tag)),
   );
 }
 
 const styleSheet = readDashboard('style.css');
 check(
-  'style.css: .cred-form uses display: contents',
-  /\.cred-form\s*\{\s*display:\s*contents;\s*\}/.test(styleSheet),
+  'style.css: .matkhau-phieu uses display: contents',
+  /\.matkhau-phieu\s*\{\s*display:\s*contents;\s*\}/.test(styleSheet),
 );
 check(
   'style.css: data-secret boxes stay masked until revealed',

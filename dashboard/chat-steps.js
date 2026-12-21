@@ -379,18 +379,18 @@
 	var toggleArrow = () => (typeof ic === 'function' ? ic('chevron-down') : '›');
 
 	var BLOCK_HTML_TAIL = [
-		'<span class="steps-sum-text"></span>',
-		'<span class="steps-sum-now"></span>',
+		'<span class="cacbuoc-tong-chu"></span>',
+		'<span class="cacbuoc-tong-nay"></span>',
 		'</button>',
-		'<div class="steps-plan" hidden></div>',
+		'<div class="cacbuoc-kehoach" hidden></div>',
 		'<div class="steps-list"></div>',
 	].join('');
 
 	function createBlock() {
 		var block = document.createElement('div');
-		block.className = 'msg msg-steps steps-fold';
-		block.innerHTML = '<button class="steps-sum" type="button">' + toggleArrow() + BLOCK_HTML_TAIL;
-		var toggle = block.querySelector('.steps-sum');
+		block.className = 'msg tin-cacbuoc steps-fold';
+		block.innerHTML = '<button class="cacbuoc-tong" type="button">' + toggleArrow() + BLOCK_HTML_TAIL;
+		var toggle = block.querySelector('.cacbuoc-tong');
 		if (!toggle) return block;
 		toggle.setAttribute('aria-label', translate('app.steps_toggle'));
 		toggle.addEventListener('click', function () {
@@ -422,9 +422,9 @@
 
 	function stepRowHtml(step, isLive) {
 		var classes = 'step';
-		if (isLive) classes += ' step-live';
+		if (isLive) classes += ' buoc-song';
 		if (step.xong) classes += ' step-done';
-		if (step.thought) classes += ' step-think';
+		if (step.thought) classes += ' buoc-think';
 		var label = escapeHtml(step.label);
 		return '<div class="' + classes + '" title="' + label + '">' + label + '</div>';
 	}
@@ -440,11 +440,11 @@
 		var current = normalize(state);
 		var steps = current.ds;
 		var last = steps.length ? steps[steps.length - 1] : null;
-		var headline = node.querySelector('.steps-sum-text');
+		var headline = node.querySelector('.cacbuoc-tong-chu');
 		if (headline) headline.textContent = headlineText(current, running, last);
-		var nowLine = node.querySelector('.steps-sum-now');
+		var nowLine = node.querySelector('.cacbuoc-tong-nay');
 		if (nowLine) nowLine.textContent = currentLine(current, running, last);
-		var planBox = node.querySelector('.steps-plan');
+		var planBox = node.querySelector('.cacbuoc-kehoach');
 		if (planBox) {
 			planBox.innerHTML = current.plan ? renderPlanCard(current.plan, !!running) : '';
 			planBox.hidden = !current.plan;
@@ -482,7 +482,7 @@
 	// dictionary arrives, every block on the page is drawn again.
 	if (hasWindow && window.addEventListener) {
 		window.addEventListener('naota:i18n', function () {
-			var blocks = document.querySelectorAll('.msg-steps');
+			var blocks = document.querySelectorAll('.tin-cacbuoc');
 			for (var i = 0; i < blocks.length; i++) {
 				var block = blocks[i];
 				if (!block._st) continue;

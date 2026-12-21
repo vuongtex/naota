@@ -322,7 +322,7 @@ function fakeBubble() {
     dataset: {},
     children: [],
     querySelector: function (sel) {
-      if (sel === '.jr-chat') return this.children.find((c) => c.isJr) || null;
+      if (sel === '.camxuc-tro') return this.children.find((c) => c.isJr) || null;
       return null;
     },
     appendChild: function (n) {
@@ -500,7 +500,7 @@ check(
       dataset: data,
       closest: function (sel) {
         if (sel.indexOf('[data-rx-toggle]') === 0) return btn;
-        if (sel === '.jr-chat')
+        if (sel === '.camxuc-tro')
           return {
             closest: function () {
               return el;
@@ -530,7 +530,7 @@ check(
   );
   check(
     'lỗi mạng: dòng lỗi kèm nút Thử lại',
-    live.row().includes('jr-react-err') &&
+    live.row().includes('camxuc-camxuc-loi') &&
       live.row().includes('data-react-retry="123"') &&
       live.row().includes(vi['react.err_network']),
   );
@@ -543,7 +543,7 @@ check(
   check(
     'thành công: emoji vào góc, hết dòng lỗi',
     live.row().includes('<span class="jr-rx-emoji">\u{2764}') &&
-      !live.row().includes('jr-react-err'),
+      !live.row().includes('camxuc-camxuc-loi'),
   );
   await listeners.click(target({ react: 'love' }, live));
   check(
@@ -758,7 +758,7 @@ check(
   });
   check(
     'P3 gói chat_reaction xác nhận thì xoá dòng lỗi cũ',
-    !live.row().includes('jr-react-err') && live._jr.error === null,
+    !live.row().includes('camxuc-camxuc-loi') && live._jr.error === null,
   );
   check(
     'P3 đổi ngôn ngữ vẽ lại hàng reaction',
@@ -812,7 +812,7 @@ check(
   );
   check(
     'app.js: F5 dựng lại hàng reaction từ convo và hỏi lại server',
-    /run\.mid != null && window\.NaotaChatReactions(?: && !elm\.classList\.contains\('msg-nho'\))?\)\s*window\.NaotaChatReactions\.attach\(elm, \{\s*sid: activeSid,\s*mid: run\.mid/.test(
+    /run\.mid != null && window\.NaotaChatReactions(?: && !elm\.classList\.contains\('tin-nho'\))?\)\s*window\.NaotaChatReactions\.attach\(elm, \{\s*sid: activeSid,\s*mid: run\.mid/.test(
       appJs,
     ) && /NaotaChatReactions\.refresh\(activeSid\)/.test(appJs),
   );
@@ -824,7 +824,7 @@ check(
   );
   check(
     'app.js: chạm hàng reaction trên điện thoại không bật/tắt hàng nút của tin',
-    appJs.includes("if (ev.target.closest('.jr-chat')) return;"),
+    appJs.includes("if (ev.target.closest('.camxuc-tro')) return;"),
   );
   check(
     'app.js: bong bóng lỗi và tin push không gắn reaction (không có mã tin)',
@@ -843,7 +843,7 @@ check(
   );
   check(
     '0.179 chat-reactions.js: long press goes through msg-press.js (survives iOS), answers and own messages',
-    /pressKit\.bind\(paneRoot, \{\s*selector: '\.msg-naota, \.msg-user'/.test(chatJs) &&
+    /pressKit\.bind\(paneRoot, \{\s*selector: '\.msg-naota, \.tin-nguoi2'/.test(chatJs) &&
       !chatJs.includes('JR.bindLongPress'),
   );
   const pos = (f) => indexHtml.indexOf('/static/' + f);
@@ -856,10 +856,10 @@ check(
   );
   check(
     "0.177 CSS: corner sits on the bubble's bottom-right edge, anchor as wide as the bubble",
-    /\.msg-naota > \.jr-chat \{ display: block; max-width: min\(100ch, 100%\); font-size: 16px; font-family: var\(--font-chat\);/.test(
+    /\.msg-naota > \.camxuc-tro \{ display: block; max-width: min\(100ch, 100%\); font-size: 16px; font-family: var\(--font-chat\);/.test(
       css,
     ) &&
-      /\.jr-anchor \{ position: relative; height: 0; \}/.test(css) &&
+      /\.camxuc-anchor \{ position: relative; height: 0; \}/.test(css) &&
       /\.jr-rx \{ position: absolute; right: -6px; top: -16px;/.test(css),
   );
   // keyboard focus (:focus-visible) shows the pill; the focus a tap gives the button no longer does.
@@ -881,8 +881,8 @@ check(
     !css.includes('.jr-react-panel') &&
       !css.includes('.jr-react-btn') &&
       !css.includes('.jr-react-chip') &&
-      css.includes('.jr-chat[hidden] { display: none; }') &&
-      css.includes('.jr-react-err[hidden] { display: none; }'),
+      css.includes('.camxuc-tro[hidden] { display: none; }') &&
+      css.includes('.camxuc-camxuc-loi[hidden] { display: none; }'),
   );
   check(
     '0.177 corner placed right after the bubble',

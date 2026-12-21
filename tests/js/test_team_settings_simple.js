@@ -74,7 +74,7 @@ const count = (h, re) => (h.match(re) || []).length;
 
 check(
   'no Advanced section any more',
-  !html.includes('tm-adv') && !html.includes(T('teams.advanced')),
+  !html.includes('doi-nangcao') && !html.includes(T('teams.advanced')),
 );
 check(
   'in view: members, the goal, how far the deputy decides, outside actions, the team',
@@ -93,9 +93,9 @@ check(
 );
 check(
   'no usage line, no limit numbers, no acceptance form, no detailed rights, no reply log',
-  !html.includes('class="tm-usage"') &&
+  !html.includes('class="doi-usage"') &&
     !html.includes('tm-cap-') &&
-    !html.includes('tm-quality-form') &&
+    !html.includes('doi-quality-phieu') &&
     !html.includes(T('teams.auth.title')) &&
     !html.includes(T('teams.caps')),
 );
@@ -109,7 +109,7 @@ check(
 );
 check(
   'no Save button: name and description save themselves',
-  !html.includes('tm-save') &&
+  !html.includes('doi-luu') &&
     /name="tm-set-name" data-team-field="name"/.test(html) &&
     /name="tm-set-desc" data-team-field="description"/.test(html),
 );
@@ -121,7 +121,7 @@ check(
     ) &&
     !html.includes('name="tm-status"'),
 );
-const zone = html.indexOf('tm-danger-zone');
+const zone = html.indexOf('doi-nguy-zone');
 check(
   'Archive and Delete stand apart at the very end, in the danger zone',
   zone > html.indexOf(T('teams.tab_team')) &&
@@ -149,7 +149,7 @@ const capped = TM.replyStatusHtml(
 );
 check(
   'a blocked reply no longer offers to open limit numbers that are gone, Try again stays',
-  capped.includes('tm-replies') && !/data-reply-act="limits"/.test(capped),
+  capped.includes('doi-replies') && !/data-reply-act="limits"/.test(capped),
   capped.slice(0, 400),
 );
 

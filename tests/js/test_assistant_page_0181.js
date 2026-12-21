@@ -104,14 +104,14 @@ check(
 );
 check(
   'assistant Settings column: Auto block, goal card and pulse use 13.5px text and 14.5px headings, like the team panel',
-  /\.ws-right \.rsa-panel, \.ws-right \.rsa-state,[\s\S]*?\.ws-right \.rs-card, \.tm-side \.rs-card[^{]*\{ font-size: 13\.5px; \}/.test(
+  /\.kgian-phai \.cong-khung, \.kgian-phai \.cong-trthai,[\s\S]*?\.kgian-phai \.rs-card, \.doi-ben \.rs-card[^{]*\{ font-size: 13\.5px; \}/.test(
     ccss,
   ) &&
-    /\.ws-right \.rsa-title, \.ws-right \.pulse-title[\s\S]*?\{ font-size: 14\.5px; \}/.test(ccss),
+    /\.kgian-phai \.cong-tde, \.kgian-phai \.nhip-tde[\s\S]*?\{ font-size: 14\.5px; \}/.test(ccss),
 );
 check(
   'touch screens keep 16px selects in the side panels (iOS zooms in on smaller ones)',
-  /@media \(pointer: coarse\) \{\s*\.ws-right select, \.tm-side select \{ font-size: 16px; \}/.test(
+  /@media \(pointer: coarse\) \{\s*\.kgian-phai select, \.doi-ben select \{ font-size: 16px; \}/.test(
     ccss,
   ),
 );

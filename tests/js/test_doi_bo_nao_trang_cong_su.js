@@ -162,7 +162,7 @@ function checkWorkspaceStartsClean() {
 // Phần 4: chọn folder ngoài cũng tính là đổi brain. Gán .value không phát sự kiện change, nên
 // trước đây chỉ đồ thị vẽ lại, còn khung chat, trang Cộng sự và cây thư mục vẫn ở não cũ.
 function checkExternalFolder() {
-  const useFolder = sliceAfter(appJs, "document.getElementById('fmUse')", '\n});').body;
+  const useFolder = sliceAfter(appJs, "document.getElementById('tepUse')", '\n});').body;
   check(
     'nút Dùng folder này phát sự kiện đổi brain',
     /graphSource\.dispatchEvent\(new Event\('change'\)\)/.test(useFolder),

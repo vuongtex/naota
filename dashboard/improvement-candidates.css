@@ -1,30 +1,30 @@
 /* Bảng chủ duyệt một lần sửa kỹ năng (improvement-candidates.js), kèm khu thử nghiệm bên dưới
    (improvement-experiments.js). Bảng nổi giữa màn hình, rộng tối đa 1040px, phần phía sau tối đi. */
 
-.improvement-candidate-panel { position: fixed; inset: 3vh max(12px, calc((100vw - 1040px) / 2)); z-index: 1500;
+.caitien-candidate-khung { position: fixed; inset: 3vh max(12px, calc((100vw - 1040px) / 2)); z-index: 1500;
   padding: 24px; overflow: auto; overscroll-behavior: contain;
   border: 1px solid var(--border, #777); border-radius: 12px; background: var(--bg, #16191f);
   box-shadow: 0 0 0 100vmax #0009; color: var(--text, #eef0f4); }
 
 /* Ô nhập nằm dưới nhãn, chiếm hết bề ngang; chữ dài trong đoạn văn và khối mã tự xuống dòng. */
-.improvement-candidate-panel label { display: block; margin: 12px 0; }
-.improvement-candidate-panel :is(textarea, input, select) {
+.caitien-candidate-khung label { display: block; margin: 12px 0; }
+.caitien-candidate-khung :is(textarea, input, select) {
   display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-top: 6px; }
-.improvement-candidate-panel textarea { min-height: 88px; }
-.improvement-candidate-panel p { overflow-wrap: anywhere; }
-.improvement-candidate-panel pre { padding: 12px; border: 1px solid var(--border, #777);
+.caitien-candidate-khung textarea { min-height: 88px; }
+.caitien-candidate-khung p { overflow-wrap: anywhere; }
+.caitien-candidate-khung pre { padding: 12px; border: 1px solid var(--border, #777);
   font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.improvement-candidate-panel button { min-height: 38px; margin: 6px 8px 6px 0; }
-.improvement-candidate-panel details { margin-top: 20px; }
+.caitien-candidate-khung button { min-height: 38px; margin: 6px 8px 6px 0; }
+.caitien-candidate-khung details { margin-top: 20px; }
 
 /* Khu thử nghiệm: kẻ một đường ngăn phía trên, mỗi phương án thử là một thẻ viền mảnh. */
-.improvement-experiment-controls { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border, #777); }
-.experiment-candidate { margin: 12px 0; padding: 12px; border: 1px solid var(--border, #777); border-radius: 8px; }
+.caitien-experiment-dieukhien { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border, #777); }
+.thunghiem-candidate { margin: 12px 0; padding: 12px; border: 1px solid var(--border, #777); border-radius: 8px; }
 /* Viền sáng khi đi bằng phím Tab, để biết đang đứng ở nút nào. */
-.improvement-experiment-controls :is(button, input, select):focus-visible { outline: 2px solid var(--accent, #90b9ff); outline-offset: 3px; }
+.caitien-experiment-dieukhien :is(button, input, select):focus-visible { outline: 2px solid var(--accent, #90b9ff); outline-offset: 3px; }
 
 /* Điện thoại: bảng gần tràn màn hình, nút dài thì xuống dòng thay vì tràn ra ngoài. */
 @media (max-width: 600px) {
-  .improvement-candidate-panel { inset: 8px; padding: 14px; border-radius: 8px; }
-  .improvement-candidate-panel button { max-width: 100%; white-space: normal; }
+  .caitien-candidate-khung { inset: 8px; padding: 14px; border-radius: 8px; }
+  .caitien-candidate-khung button { max-width: 100%; white-space: normal; }
 }

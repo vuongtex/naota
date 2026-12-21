@@ -132,8 +132,8 @@ check(
 );
 check(
   'CSS: chữ 16px, ô chọn 44px',
-  /\.lessons-part \{ font-size: 16px/.test(read('console.css')) &&
-    /\.lessons-budget select \{ min-height: 44px; font-size: 16px/.test(read('console.css')),
+  /\.baihoc-part \{ font-size: 16px/.test(read('console.css')) &&
+    /\.baihoc-budget select \{ min-height: 44px; font-size: 16px/.test(read('console.css')),
 );
 check(
   'bảng giới hạn của teams.js có nhãn agent_daily_calls, chỉ đúng chỗ chỉnh mới',
@@ -162,13 +162,13 @@ check(
     cap.includes(vi['lessons.cap_after']) &&
     cap.includes('<option value="6" selected>') &&
     cap.includes(vi['lessons.cap_today'].replace('{used}', '2')) &&
-    !cap.includes('info-body') &&
+    !cap.includes('chuthich-than') &&
     !cap.includes(vi['lessons.budget_line'].split('{')[0]),
   cap,
 );
 check(
   'bản gọn dùng chung ô chọn và đường lưu, vẽ lại đúng bản gọn sau khi lưu',
-  cap.includes('class="lessons-part lessons-cap" data-compact="1" data-slug="viet"') &&
+  cap.includes('class="baihoc-part lessons-cap" data-compact="1" data-slug="viet"') &&
     cap.includes('lessons-budget-sel') &&
     /getAttribute\(["']data-compact["']\) === ["']1["'][\s\S]{0,60}box\.outerHTML = capHtml\(view, \w+\);\s*return;/.test(
       lsrc,

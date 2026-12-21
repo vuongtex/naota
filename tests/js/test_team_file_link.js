@@ -43,13 +43,13 @@ const shellSrc = excerpt(teamsJs, 'function shellEl()', 2600);
 check('teams.js shell found', shellSrc.length > 0);
 check(
   'CANARY: the team chat column has a slot for the editor',
-  /<div class="tm-edit" data-ne-host><\/div><\/section>/.test(shellSrc),
+  /<div class="doi-sua" data-ne-host><\/div><\/section>/.test(shellSrc),
 );
-const slotAt = shellSrc.indexOf('class="tm-edit"');
+const slotAt = shellSrc.indexOf('class="doi-sua"');
 check(
-  'the slot lives in .tm-chat after the composer, so it replaces the chat column',
-  shellSrc.indexOf('class="tm-composer"') < slotAt &&
-    shellSrc.indexOf('<section class="tm-chat">') < slotAt,
+  'the slot lives in .doi-tro after the composer, so it replaces the chat column',
+  shellSrc.indexOf('class="doi-composer"') < slotAt &&
+    shellSrc.indexOf('<section class="doi-tro">') < slotAt,
 );
 
 const openNoteSrc = excerpt(consoleJs, 'async function openNote(rel, entry, options)', 4000);
@@ -68,16 +68,16 @@ check(
 const cssRules = [
   [
     'CSS: an open file shows its slot in the chat column',
-    /\.tm-chat\.edit-on > \.tm-edit \{ display: flex; \}/,
+    /\.doi-tro\.edit-on > \.doi-sua \{ display: flex; \}/,
   ],
   [
     'CSS: the rest of the column is hidden meanwhile',
-    /\.tm-chat\.edit-on > :not\(\.tm-edit\) \{ display: none; \}/,
+    /\.doi-tro\.edit-on > :not\(\.doi-sua\) \{ display: none; \}/,
   ],
-  ['CSS: the slot stays hidden while no file is open', /\.tm-edit \{ display: none;/],
+  ['CSS: the slot stays hidden while no file is open', /\.doi-sua \{ display: none;/],
   [
     'CSS: a docked editor is not floating, unless maximized',
-    /\.tm-edit > \.note-editor:not\(\.ne-full\) \{ position: static;/,
+    /\.doi-sua > \.ghi-trinhsua:not\(\.sua-day2\) \{ position: static;/,
   ],
 ];
 for (const [label, rule] of cssRules) check(label, rule.test(consoleCss));

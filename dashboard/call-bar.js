@@ -1,4 +1,4 @@
-/* call-bar.js: the CALL BAR sitting right above the chat box (voice-call-spec section 4).
+/* goi-thanh.js: the CALL BAR sitting right above the chat box (voice-call-spec section 4).
 
    Pressing the mic calls Naota. This bar shows where the call stands (listening, Naota speaking,
    working, waiting for its name, reconnecting), counts the time and carries two buttons: mute the
@@ -58,12 +58,12 @@
 			node.className = className;
 			return node;
 		};
-		const dot = make('span', 'call-dot');
-		const engineLabel = make('span', 'call-engine');
-		const stateLabel = make('span', 'call-state');
-		const timeLabel = make('span', 'call-clock');
-		const muteButton = make('button', 'call-btn call-mute');
-		const hangupButton = make('button', 'call-btn call-hangup');
+		const dot = make('span', 'goi-cham');
+		const engineLabel = make('span', 'goi-may');
+		const stateLabel = make('span', 'goi-trthai');
+		const timeLabel = make('span', 'goi-clock');
+		const muteButton = make('button', 'goi-nut goi-mute');
+		const hangupButton = make('button', 'goi-nut goi-hangup');
 		muteButton.type = 'button';
 		hangupButton.type = 'button';
 		muteButton.onclick = () => {

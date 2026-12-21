@@ -220,7 +220,7 @@
 	}
 
 	function hint(text) {
-		return '<p class="ib-hint">' + esc(text) + '</p>';
+		return '<p class="hthu-nhac">' + esc(text) + '</p>';
 	}
 
 	// The owner's rest hours, drawn in the A.I.'s colour: 21:00 to 07:00.
@@ -375,7 +375,7 @@
 			esc(t('ib.mr_zalo_info'));
 		var about = tip
 			? tip.btn(t('info.more')) + tip.body(explanation)
-			: '<span class="info-body">' + explanation + '</span>';
+			: '<span class="chuthich-than">' + explanation + '</span>';
 		return (
 			'<span class="st-mr"><label class="st-mr-on"' +
 			(blocked ? ' title="' + esc(t('ib.st_mr_blocked')) + '"' : '') +
@@ -524,7 +524,7 @@
 			.join('');
 		var about = tip
 			? tip.btn(t('info.more')) + window.NaotaInfo.body(esc(t('ib.keep_info')))
-			: '<span class="info-body">' + esc(t('ib.keep_info')) + '</span>';
+			: '<span class="chuthich-than">' + esc(t('ib.keep_info')) + '</span>';
 		return (
 			'<span class="st-keep"><label>' +
 			esc(t('ib.keep_label')) +
@@ -578,7 +578,7 @@
 		inbox = ctx;
 		tabBody = body;
 		body.innerHTML =
-			'<div class="ib-v5 st-wrap"><div class="st-bar"><button type="button" class="st-range" ' +
+			'<div class="hthu-v5 st-wrap"><div class="st-bar"><button type="button" class="st-range" ' +
 			'aria-haspopup="dialog" aria-label="' +
 			esc(t('ib.st_period')) +
 			'"></button>' +
@@ -586,7 +586,7 @@
 			esc(t('ib.st_acc_pick')) +
 			'" hidden></select>' +
 			'<span class="st-dates"></span><span class="st-mr-box"></span><span class="st-keep-box"></span></div>' +
-			'<div class="st-body"><div class="ht-empty">' +
+			'<div class="st-body"><div class="hthoai-trong">' +
 			esc(t('common.loading')) +
 			'</div></div></div>';
 		var rangeBtn = body.querySelector('.st-range');
@@ -712,7 +712,7 @@
 		if (!box) return;
 		if (loadError) {
 			box.innerHTML =
-				'<div class="ht-empty">' + esc(t('ht.loi_tai')) + ' ' + esc(loadError) + '</div>';
+				'<div class="hthoai-trong">' + esc(t('ht.loi_tai')) + ' ' + esc(loadError) + '</div>';
 			return;
 		}
 		var d = insights || {};

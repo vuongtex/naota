@@ -1404,28 +1404,28 @@
 	// Toast with undo.
 	let toastTimer = null;
 	function notify(msg, undo) {
-		let todo = document.querySelector('.nv-toast');
+		let todo = document.querySelector('.viecl-bao2');
 		if (!todo) {
 			todo = document.createElement('div');
-			todo.className = 'nv-toast';
+			todo.className = 'viecl-bao2';
 			todo.setAttribute('role', 'status');
 			document.body.appendChild(todo);
 		}
 		// Text on the left; Undo and a close button on the right, spaced evenly.
 		todo.innerHTML = [
-			`<span class="nv-toastt">${escapeHtml(msg)}</span>`,
-			`${undo ? `<button type="button" class="nv-undo">${escapeHtml(phrase('nv.undo'))}</button>` : ''}`,
-			`<button type="button" class="nv-toastx" aria-label="`,
+			`<span class="viecl-toastt">${escapeHtml(msg)}</span>`,
+			`${undo ? `<button type="button" class="viecl-hoan">${escapeHtml(phrase('nv.undo'))}</button>` : ''}`,
+			`<button type="button" class="viecl-toastx" aria-label="`,
 			`${escapeHtml(phrase('nv.close'))}">${iconSvg('x')}</button>`,
 		].join('');
 		todo.hidden = false;
-		const b = todo.querySelector('.nv-undo');
+		const b = todo.querySelector('.viecl-hoan');
 		if (b)
 			b.onclick = () => {
 				todo.hidden = true;
 				undo();
 			};
-		todo.querySelector('.nv-toastx').onclick = () => {
+		todo.querySelector('.viecl-toastx').onclick = () => {
 			todo.hidden = true;
 			clearTimeout(toastTimer);
 		};
@@ -1513,7 +1513,7 @@
 			px = size || 18;
 		if (bt)
 			return [
-				`<span class="nv-av nv-botav" style="width:${px}px;height:${px}px">`,
+				`<span class="nv-av viecl-botav" style="width:${px}px;height:${px}px">`,
 				`${iconSvg(bt.icon || 'headset')}</span>`,
 			].join('');
 		const a = (state.agents || []).find((x) => x.slug === slug) || { slug: slug };
@@ -1533,7 +1533,7 @@
 	function tagChipHtml(id) {
 		const pr = projectById(id);
 		return pr
-			? `<span class="nv-tagc" style="--tc:${escapeHtml(pr.color)}">${escapeHtml(pr.name)}</span>`
+			? `<span class="viecl-tagc" style="--tc:${escapeHtml(pr.color)}">${escapeHtml(pr.name)}</span>`
 			: '';
 	}
 	function tagChipsHtml(tags) {
@@ -1543,7 +1543,7 @@
 			.join('');
 	}
 	function tagIconHtml(color) {
-		return `<span class="nv-tagic" style="color:${escapeHtml(color)}">${iconSvg('tag')}</span>`;
+		return `<span class="viecl-tagic" style="color:${escapeHtml(color)}">${iconSvg('tag')}</span>`;
 	}
 	function dayTitle(dayIso) {
 		const todo = todayIso();
@@ -1576,17 +1576,17 @@
 		if (entry.st === 'calm') return iconSvg('hourglass', 'c-calm');
 		if (entry.st === 'done') return iconSvg('circle-check', 'c-ok');
 		if (entry.st === 'cancel') return iconSvg('circle-x', 'c-mute');
-		return '<span class="nv-ring"></span>';
+		return '<span class="viecl-vong2"></span>';
 	}
 	function checkHtml(entry) {
 		if (entry.st === 'done')
 			return [
-				`<span class="nv-ck on" data-act="uncheck" data-id="${escapeHtml(entry.id)}`,
+				`<span class="viecl-ck on" data-act="uncheck" data-id="${escapeHtml(entry.id)}`,
 				`" role="checkbox" aria-checked="true" tabindex="0" aria-label="`,
 				`${escapeHtml(phrase('nv.a.uncheck'))}">${iconSvg('check')}</span>`,
 			].join('');
 		return [
-			`<span class="nv-ck${entry.src === 'mine' && isStarred(entry) ? ' star' : ''}`,
+			`<span class="viecl-ck${entry.src === 'mine' && isStarred(entry) ? ' star' : ''}`,
 			`" data-act="check" data-id="${escapeHtml(entry.id)}`,
 			`" role="checkbox" aria-checked="false" tabindex="0" aria-label="`,
 			`${escapeHtml(phrase('nv.a.check', { t: entry.title }))}"></span>`,
@@ -1595,11 +1595,11 @@
 	function chipHtml(entry) {
 		if (entry.over)
 			return [
-				`<span class="nv-chip c-over">`,
+				`<span class="viecl-the c-over">`,
 				`${escapeHtml(phrase('nv.st.over', { d: compactDate(entry.date) }))}</span>`,
 			].join('');
 		if (entry.unverified && entry.st === 'done')
-			return `<span class="nv-chip s-ask">${escapeHtml(phrase('nv.st.unverified'))}</span>`;
+			return `<span class="viecl-the s-ask">${escapeHtml(phrase('nv.st.unverified'))}</span>`;
 		const prop = {
 			run: 'nv.st.run',
 			ask: 'nv.st.ask',
@@ -1607,7 +1607,7 @@
 			queue: 'nv.st.queue',
 			cancel: 'nv.st.cancel',
 		}[entry.st];
-		return prop ? `<span class="nv-chip s-${entry.st}">${escapeHtml(phrase(prop))}</span>` : '';
+		return prop ? `<span class="viecl-the s-${entry.st}">${escapeHtml(phrase(prop))}</span>` : '';
 	}
 	function metaLine(entry) {
 		const parts = [];
@@ -1623,7 +1623,7 @@
 		// "Moved n times" shares the tag line, so the chips stay in one compact row.
 		const mv =
 			entry.src === 'mine' && !CLOSED[entry.st] && entry.raw && (entry.raw.moves || 0) >= 2
-				? `<span class="nv-tagc nv-movc">${escapeHtml(phrase('nv.pu.moved_n', { n: entry.raw.moves }))}</span>`
+				? `<span class="viecl-tagc nv-movc">${escapeHtml(phrase('nv.pu.moved_n', { n: entry.raw.moves }))}</span>`
 				: '';
 		let extra = entry.src === 'mine' ? subtaskBadge(entry) + tagChipsHtml(entry.tags) + mv : '';
 		// On a phone everything lines up on the left edge: the time or due date moves out of its own column and
@@ -1638,32 +1638,32 @@
 			const habitKey = habitDay(entry.raw, todayIso());
 			if (habitKey.cur)
 				extra = [
-					`<span class="nv-hmeta${habitKey.frozen ? ' ice' : ''}" title="`,
+					`<span class="viecl-hmeta${habitKey.frozen ? ' ice' : ''}" title="`,
 					`${escapeHtml(phrase(habitKey.frozen ? 'nv.pu.h_meta_ice' : 'nv.pu.h_meta', { n: habitKey.cur }))}`,
 					`">${habitKey.frozen ? iconSvg('snowflake') : FLAME_SVG}${habitKey.cur}</span>${extra}`,
 				].join('');
 		}
 		return parts.length || extra || tm
-			? `<div class="nv-meta">${tm}${parts.map((pr) => `<span>${pr}</span>`).join('')}${extra}</div>`
+			? `<div class="viecl-phu">${tm}${parts.map((pr) => `<span>${pr}</span>`).join('')}${extra}</div>`
 			: '';
 	}
 	function phoneWhenLabel(entry) {
 		if (entry.over && entry.date)
 			return [
-				`<span class="nv-mtm c-over">${iconSvg('clock-alert')}`,
+				`<span class="viecl-mtm c-over">${iconSvg('clock-alert')}`,
 				`${escapeHtml(phrase('nv.pu.due', { d: compactDate(entry.date) }))}`,
 				`${entry.time ? ` ${escapeHtml(entry.time)}` : ''}</span>`,
 			].join('');
 		return entry.time
 			? [
-					`<span class="nv-mtm">${iconSvg('clock')}${escapeHtml(entry.time)}`,
+					`<span class="viecl-mtm">${iconSvg('clock')}${escapeHtml(entry.time)}`,
 					`${entry.end ? `-${escapeHtml(entry.end)}` : ''}</span>`,
 				].join('')
 			: '';
 	}
 	function runButtonHtml(entry, phone) {
 		if (entry.src === 'mine' || entry.src === 'gcal') return '';
-		const className = phone ? 'nv-go' : 'nv-rgo';
+		const className = phone ? 'viecl-di' : 'viecl-rgo';
 		if (entry.st === 'run')
 			return [
 				`<button type="button" class="${className} busy" data-act="stop" data-id="`,
@@ -1697,11 +1697,11 @@
 		);
 	}
 	function appointmentChip(entry) {
-		if (entry.live) return `<span class="nv-chip s-run">${escapeHtml(phrase('nv.ap.live'))}</span>`;
+		if (entry.live) return `<span class="viecl-the s-run">${escapeHtml(phrase('nv.ap.live'))}</span>`;
 		if (entry.st === 'done')
-			return `<span class="nv-chip">${escapeHtml(phrase('nv.ap.past'))}</span>`;
+			return `<span class="viecl-the">${escapeHtml(phrase('nv.ap.past'))}</span>`;
 		if (clashes(entry))
-			return `<span class="nv-chip s-ask">${escapeHtml(phrase('nv.ap.clash'))}</span>`;
+			return `<span class="viecl-the s-ask">${escapeHtml(phrase('nv.ap.clash'))}</span>`;
 		return '';
 	}
 	// Subtasks of the owner's task. The badge on the row shows done/total and unfolds the list under the row.
@@ -1731,18 +1731,18 @@
 	function subtaskRow(todo, one, edit) {
 		const x = todo.subs[one];
 		const box = [
-			`<span class="nv-ck sm${x.done ? ' on' : ''}" data-act="subck" data-id="`,
+			`<span class="viecl-ck sm${x.done ? ' on' : ''}" data-act="subck" data-id="`,
 			`${escapeHtml(todo.id)}" data-v="${one}" role="checkbox" aria-checked="${!!x.done}`,
 			`" tabindex="0" aria-label="${escapeHtml(phrase('nv.sub.ck', { t: x.t }))}">`,
 			`${x.done ? iconSvg('check') : ''}</span>`,
 		].join('');
 		if (!edit)
 			return [
-				`<div class="nv-sub${x.done ? ' done' : ''}">${box}<span class="nv-subt">`,
+				`<div class="viecl-duoi${x.done ? ' done' : ''}">${box}<span class="nv-subt">`,
 				`${escapeHtml(x.t)}</span></div>`,
 			].join('');
 		return [
-			`<div class="nv-sub${x.done ? ' done' : ''}">${box}<input class="nv-subt" data-subt="`,
+			`<div class="viecl-duoi${x.done ? ' done' : ''}">${box}<input class="nv-subt" data-subt="`,
 			`${escapeHtml(todo.id)}" data-v="${one}" value="${escapeHtml(x.t)}" aria-label="`,
 			`${escapeHtml(phrase('nv.sub.name'))}" enterkeyhint="done">`,
 			`<button type="button" class="nv-subx" data-act="subdel" data-id="`,
@@ -1764,7 +1764,7 @@
 	function subtasksHtml(todo) {
 		let bucket = todo.subs || [],
 			count = bucket.filter((x) => x.done).length,
-			markup = '<div class="nv-sec2 nv-subs">';
+			markup = '<div class="viecl-sec2 nv-subs">';
 		if (bucket.length)
 			markup += [
 				`<div class="nv-subh">${iconSvg('list-checks')}<span>`,
@@ -1783,24 +1783,24 @@
 	// Under the title: tag chips with "+ Tags", then any links found in the notes.
 	function tagLine(todo, target) {
 		return [
-			`<div class="nv-tagrow">${tagList(todo).map(tagChipHtml).join('')}`,
-			`<button type="button" class="nv-tagadd" data-act="tagpick" data-id="`,
+			`<div class="viecl-tagrow">${tagList(todo).map(tagChipHtml).join('')}`,
+			`<button type="button" class="viecl-tagadd" data-act="tagpick" data-id="`,
 			`${escapeHtml(target)}">${iconSvg('plus')}${escapeHtml(phrase('nv.t.add'))}</button></div>`,
 		].join('');
 	}
 	function noteLinksHtml(todo) {
 		return [
-			`<div class="nv-links">`,
+			`<div class="viecl-links">`,
 			`${linksInText(todo.notes)
 				.map((l) => {
 					if (l.wiki)
-						return `<a href="#open=${escapeHtml(encodeURIComponent(l.target))}" class="nt-wikilink nv-lnk" data-vault-path="${escapeHtml(l.target)}" title="${escapeHtml(phrase('nv.ln.open', { t: l.target }))}">${iconSvg(linkIconName(l.target))}${escapeHtml(l.label)}</a>`;
-					return `<a class="nv-lnk" href="${escapeHtml(l.url)}" target="_blank" rel="noopener" title="${escapeHtml(l.url)}">${iconSvg('link')}${escapeHtml(l.label)}</a>`;
+						return `<a href="#open=${escapeHtml(encodeURIComponent(l.target))}" class="nt-wikilink viecl-lnk" data-vault-path="${escapeHtml(l.target)}" title="${escapeHtml(phrase('nv.ln.open', { t: l.target }))}">${iconSvg(linkIconName(l.target))}${escapeHtml(l.label)}</a>`;
+					return `<a class="viecl-lnk" href="${escapeHtml(l.url)}" target="_blank" rel="noopener" title="${escapeHtml(l.url)}">${iconSvg('link')}${escapeHtml(l.label)}</a>`;
 				})
 				.join('')}`,
-			`<button type="button" class="nv-lnkadd" data-act="notelink" data-id="`,
+			`<button type="button" class="viecl-lnkadd" data-act="notelink" data-id="`,
 			`${escapeHtml(todo.id)}">${iconSvg('plus')}${escapeHtml(phrase('nv.ln.add'))}`,
-			`</button><label class="nv-lnkadd${state.upBusy === todo.id ? ' busy' : ''}">`,
+			`</button><label class="viecl-lnkadd${state.upBusy === todo.id ? ' busy' : ''}">`,
 			`${iconSvg(state.upBusy === todo.id ? 'loader-circle' : 'paperclip', state.upBusy === todo.id ? 'nv-spin' : '')}`,
 			`${escapeHtml(phrase(state.upBusy === todo.id ? 'nv.ln.uploading' : 'nv.ln.upload'))}`,
 			`<input type="file" multiple hidden data-nfile="${escapeHtml(todo.id)}"`,
@@ -1880,25 +1880,25 @@
 				ai = appointmentIcons(entry),
 				an = (ai.match(/nv-tri1/g) || []).length;
 			return [
-				`<div class="nv-item"><div class="nv-rw`,
+				`<div class="viecl-muc"><div class="viecl-rw`,
 				`${entry.src === 'mine' || entry.gcal ? ` mine" style="--n:${an}` : ''}">`,
-				`<button type="button" class="nv-row appt${entry.st === 'done' ? ' done' : ''}`,
+				`<button type="button" class="viecl-hang appt${entry.st === 'done' ? ' done' : ''}`,
 				`${entry.live ? ' live' : ''}${state.sel === entry.id ? ' sel' : ''}" data-open="`,
-				`${escapeHtml(entry.id)}"><span class="nv-tm">`,
+				`${escapeHtml(entry.id)}"><span class="viecl-tm">`,
 				`${escapeHtml(entry.time || (entry.gcal ? phrase('nv.g.allday') : ''))}`,
 				`${entry.end ? `<small>${escapeHtml(entry.end)}</small>` : ''}</span>`,
-				`<span class="nv-st"><i class="nv-abar" style="background:`,
-				`${escapeHtml(appointmentColor(entry))}"></i></span><span class="nv-body">`,
-				`<span class="nv-ti">${escapeHtml(entry.title)}</span><div class="nv-meta">`,
+				`<span class="viecl-st"><i class="viecl-abar" style="background:`,
+				`${escapeHtml(appointmentColor(entry))}"></i></span><span class="viecl-than">`,
+				`<span class="viecl-ti">${escapeHtml(entry.title)}</span><div class="viecl-phu">`,
 				`${phoneWhenLabel(entry)}`,
 				`${entry.gcal ? `<span>${iconSvg('calendar')}${escapeHtml(phrase('nv.g.src'))}</span>` : ''}`,
 				`${todo.location ? `<span>${iconSvg('map-pin')}${escapeHtml(todo.location)}</span>` : ''}`,
 				`${entry.rep ? `<span>${iconSvg('repeat')}${escapeHtml(entry.rep)}</span>` : ''}`,
 				`${todo.remind && todo.remind !== '0' ? `<span>${iconSvg('bell')}${escapeHtml(phrase('nv.ap.before', { n: todo.remind }))}</span>` : ''}`,
 				`${todo.prep ? `<span>${avatarHtml(CORE_SLUG, 14)}${escapeHtml(phrase('nv.ap.prep_short'))}</span>` : ''}`,
-				`${tagChipsHtml(entry.tags)}</div></span><span class="nv-chipcol">`,
+				`${tagChipsHtml(entry.tags)}</div></span><span class="viecl-chipcol">`,
 				`${appointmentChip(entry)}</span></button>`,
-				`${entry.src === 'mine' || entry.gcal ? `<span class="nv-ra">${ai}</span>` : `<button type="button" class="nv-dots" data-act="menu" data-id="${escapeHtml(entry.id)}" aria-label="${escapeHtml(phrase('nv.a.more'))}">${iconSvg('ellipsis')}</button>`}</div></div>`,
+				`${entry.src === 'mine' || entry.gcal ? `<span class="viecl-ra">${ai}</span>` : `<button type="button" class="viecl-chams" data-act="menu" data-id="${escapeHtml(entry.id)}" aria-label="${escapeHtml(phrase('nv.a.more'))}">${iconSvg('ellipsis')}</button>`}</div></div>`,
 			].join('');
 		}
 		const time = entry.over
@@ -1923,22 +1923,22 @@
 		// Every row keeps its icons against the right edge, with no gap where a row has no star.
 		const sb = task ? starButtonHtml(entry) : '';
 		return [
-			`<div class="nv-item${imp ? ' imp' : ''}${CLOSED[entry.st] ? ' done' : ''}">`,
-			`<div class="nv-rw`,
+			`<div class="viecl-muc${imp ? ' imp' : ''}${CLOSED[entry.st] ? ' done' : ''}">`,
+			`<div class="viecl-rw`,
 			`${entry.src === 'mine' ? ` mine" style="--n:${(task ? tripleCount(entry) : hOver ? 2 : 0) + (sb ? 1 : 0)}` : ''}`,
-			`"><button type="button" class="nv-row${CLOSED[entry.st] ? ' done' : ''}`,
+			`"><button type="button" class="viecl-hang${CLOSED[entry.st] ? ' done' : ''}`,
 			`${imp ? ' imp' : ''}${state.sel === entry.id ? ' sel' : ''}" data-open="`,
-			`${escapeHtml(entry.id)}"><span class="nv-tm">${time}</span><span class="nv-st">`,
-			`${lead}</span><span class="nv-body"><span class="nv-ti">${escapeHtml(entry.title)}`,
+			`${escapeHtml(entry.id)}"><span class="viecl-tm">${time}</span><span class="viecl-st">`,
+			`${lead}</span><span class="viecl-than"><span class="viecl-ti">${escapeHtml(entry.title)}`,
 			`</span>${metaLine(entry)}`,
-			`${entry.st === 'ask' && entry.reason ? `<span class="nv-note c-ask">${escapeHtml(entry.reason)}</span>` : ''}`,
-			`${entry.unverified && entry.st !== 'calm' && !entry.reason ? `<span class="nv-note c-ask">${escapeHtml(phrase('nv.acc.unverified'))}</span>` : ''}`,
-			`${entry.st === 'calm' && entry.reason ? `<span class="nv-note">${escapeHtml(entry.reason)}</span>` : ''}`,
-			`</span>${chips ? `<span class="nv-chipcol">${chips}</span>` : ''}</button>`,
+			`${entry.st === 'ask' && entry.reason ? `<span class="viecl-ghi c-ask">${escapeHtml(entry.reason)}</span>` : ''}`,
+			`${entry.unverified && entry.st !== 'calm' && !entry.reason ? `<span class="viecl-ghi c-ask">${escapeHtml(phrase('nv.acc.unverified'))}</span>` : ''}`,
+			`${entry.st === 'calm' && entry.reason ? `<span class="viecl-ghi">${escapeHtml(entry.reason)}</span>` : ''}`,
+			`</span>${chips ? `<span class="viecl-chipcol">${chips}</span>` : ''}</button>`,
 			`${
 				entry.src === 'mine'
-					? `<span class="nv-ra">${task ? tripleIcons(entry) : hOver ? habitOverdueIcons(entry) : ''}${sb}</span>`
-					: `${runButtonHtml(entry)}<button type="button" class="nv-dots" data-act="menu" data-id="${escapeHtml(entry.id)}" aria-label="${escapeHtml(phrase('nv.a.more'))}">${iconSvg('ellipsis')}</button>`
+					? `<span class="viecl-ra">${task ? tripleIcons(entry) : hOver ? habitOverdueIcons(entry) : ''}${sb}</span>`
+					: `${runButtonHtml(entry)}<button type="button" class="viecl-chams" data-act="menu" data-id="${escapeHtml(entry.id)}" aria-label="${escapeHtml(phrase('nv.a.more'))}">${iconSvg('ellipsis')}</button>`
 			}`,
 			`</div>${subtaskToggle(entry)}</div>`,
 		].join('');
@@ -1956,7 +1956,7 @@
 			return '';
 		const on = isStarred(entry);
 		return [
-			`<button type="button" class="nv-starb${on ? ' on' : ''}" data-act="star" data-id="`,
+			`<button type="button" class="viecl-starb${on ? ' on' : ''}" data-act="star" data-id="`,
 			`${escapeHtml(entry.id)}" aria-pressed="${on}" aria-label="`,
 			`${escapeHtml(phrase(on ? 'nv.pu.unstar' : 'nv.pu.star', { t: entry.title }))}`,
 			`" title="${escapeHtml(phrase(on ? 'nv.pu.unstar_t' : 'nv.pu.star_t'))}">`,
@@ -1972,7 +1972,7 @@
 	function appointmentIcons(entry) {
 		const b = (act_, icon, key, className) =>
 			[
-				`<button type="button" class="nv-starb nv-tri1${className ? ` ${className}` : ''}`,
+				`<button type="button" class="viecl-starb nv-tri1${className ? ` ${className}` : ''}`,
 				`" data-act="${act_}" data-id="${escapeHtml(entry.id)}" aria-label="`,
 				`${escapeHtml(`${phrase(key)}: ${entry.title}`)}" title="${escapeHtml(phrase(key))}">`,
 				`${iconSvg(icon)}</button>`,
@@ -2008,7 +2008,7 @@
 	function habitOverdueIcons(entry) {
 		const b = (act_, icon, key, className) =>
 			[
-				`<button type="button" class="nv-starb nv-tri1${className ? ` ${className}` : ''}`,
+				`<button type="button" class="viecl-starb nv-tri1${className ? ` ${className}` : ''}`,
 				`" data-act="${act_}" data-id="${escapeHtml(entry.id)}" aria-label="`,
 				`${escapeHtml(`${phrase(key)}: ${entry.title}`)}" title="${escapeHtml(phrase(key))}">`,
 				`${iconSvg(icon)}</button>`,
@@ -2021,7 +2021,7 @@
 	function tripleIcons(entry) {
 		const b = (act_, icon, key, className) =>
 			[
-				`<button type="button" class="nv-starb nv-tri1${className ? ` ${className}` : ''}`,
+				`<button type="button" class="viecl-starb nv-tri1${className ? ` ${className}` : ''}`,
 				`" data-act="${act_}" data-id="${escapeHtml(entry.id)}" aria-label="`,
 				`${escapeHtml(`${phrase(key)}: ${entry.title}`)}" title="${escapeHtml(phrase(key))}">`,
 				`${iconSvg(icon)}</button>`,
@@ -2039,19 +2039,19 @@
 			nextItem,
 			sw = '';
 		if (rec.src === 'mine' && rec.appt) {
-			lead = `<i class="nv-abar" style="background:${escapeHtml(appointmentColor(rec))}"></i>`;
+			lead = `<i class="viecl-abar" style="background:${escapeHtml(appointmentColor(rec))}"></i>`;
 			nextItem = rec.nextDate
 				? phrase('nv.rep.next', { t: whenLabelFor(rec.nextDate, rec.time) })
 				: '';
 		} else if (rec.src === 'mine') {
 			lead = rec.doneToday
 				? [
-						`<span class="nv-ck on" data-act="uncheck" data-id="${escapeHtml(rec.id)}`,
+						`<span class="viecl-ck on" data-act="uncheck" data-id="${escapeHtml(rec.id)}`,
 						`" role="checkbox" aria-checked="true" tabindex="0" aria-label="`,
 						`${escapeHtml(phrase('nv.a.uncheck'))}">${iconSvg('check')}</span>`,
 					].join('')
 				: [
-						`<span class="nv-ck" data-act="check" data-id="${escapeHtml(rec.id)}`,
+						`<span class="viecl-ck" data-act="check" data-id="${escapeHtml(rec.id)}`,
 						`" role="checkbox" aria-checked="false" tabindex="0" aria-label="`,
 						`${escapeHtml(phrase('nv.a.check', { t: rec.title }))}"></span>`,
 					].join('');
@@ -2066,13 +2066,13 @@
 		} else {
 			lead = rec.running
 				? [
-						`<button type="button" class="${phone ? 'nv-go' : 'nv-rgo'}`,
+						`<button type="button" class="${phone ? 'viecl-di' : 'viecl-rgo'}`,
 						` busy" data-act="rstop" data-id="${escapeHtml(rec.id)}" aria-label="`,
 						`${escapeHtml(phrase('nv.a.stop'))}" title="${escapeHtml(phrase('nv.a.stop_t'))}">`,
 						`${iconSvg('square')}</button>`,
 					].join('')
 				: [
-						`<button type="button" class="${phone ? 'nv-go' : 'nv-rgo'}`,
+						`<button type="button" class="${phone ? 'viecl-di' : 'viecl-rgo'}`,
 						`" data-act="rrun" data-id="${escapeHtml(rec.id)}" aria-label="`,
 						`${escapeHtml(phrase('nv.a.run'))}" title="`,
 						`${escapeHtml(rec.on ? phrase('nv.a.run_t') : phrase('nv.a.off'))}"`,
@@ -2086,18 +2086,18 @@
 						? phrase('nv.rep.next', { t: whenLabel(rec.next) })
 						: '';
 			sw = [
-				`<button type="button" class="nv-sw" role="switch" aria-checked="${rec.on}`,
+				`<button type="button" class="viecl-cong" role="switch" aria-checked="${rec.on}`,
 				`" aria-label="${escapeHtml(rec.on ? phrase('nv.a.pause') : phrase('nv.a.resume'))}`,
 				`" data-act="rtog" data-id="${escapeHtml(rec.id)}"><span></span></button>`,
 			].join('');
 		}
 		return [
-			`<div class="nv-rrow${rec.on ? '' : ' off'}">${lead}`,
-			`<button type="button" class="nv-grow" data-open="${escapeHtml(rec.id)}">`,
-			`<span class="nv-ti">${escapeHtml(rec.title)}</span><span class="nv-sc">`,
-			`${escapeHtml(rec.sc)}</span><span class="nv-nx">${escapeHtml(nextItem)}</span>`,
+			`<div class="viecl-rrow${rec.on ? '' : ' off'}">${lead}`,
+			`<button type="button" class="viecl-gian" data-open="${escapeHtml(rec.id)}">`,
+			`<span class="viecl-ti">${escapeHtml(rec.title)}</span><span class="viecl-sc">`,
+			`${escapeHtml(rec.sc)}</span><span class="viecl-nx">${escapeHtml(nextItem)}</span>`,
 			`</button>${sw}`,
-			`${rec.src === 'mine' ? '' : `<button type="button" class="nv-dots" data-act="menu" data-id="${escapeHtml(rec.id)}" aria-label="${escapeHtml(phrase('nv.a.more'))}">${iconSvg('ellipsis')}</button>`}</div>`,
+			`${rec.src === 'mine' ? '' : `<button type="button" class="viecl-chams" data-act="menu" data-id="${escapeHtml(rec.id)}" aria-label="${escapeHtml(phrase('nv.a.more'))}">${iconSvg('ellipsis')}</button>`}</div>`,
 		].join('');
 	}
 	function nextAfterNow(rec) {
@@ -2123,7 +2123,7 @@
 	}
 	function dayHeadHtml(prop, extra) {
 		return [
-			`<div class="nv-day">`,
+			`<div class="viecl-ngay">`,
 			`${prop === '~' ? escapeHtml(phrase('nv.d.none')) : `${escapeHtml(dayTitle(prop))} <span>${escapeHtml(compactDate(prop))}</span>`}`,
 			`${extra || ''}</div>`,
 		].join('');
@@ -2162,13 +2162,13 @@
 			const rows = bucket.sort(compareByTime).map(itemRowHtml).join('');
 			state.inOver = false;
 			return [
-				`<div class="nv-overbox"><div class="nv-day over-h">${iconSvg('clock-alert')}`,
+				`<div class="viecl-overbox"><div class="viecl-ngay over-h">${iconSvg('clock-alert')}`,
 				`${escapeHtml(phrase('nv.l.over'))} <span>${bucket.length}</span></div>`,
-				`<div class="nv-oversub">${escapeHtml(phrase('nv.pu.over_sub'))}</div>${rows}</div>`,
+				`<div class="viecl-oversub">${escapeHtml(phrase('nv.pu.over_sub'))}</div>${rows}</div>`,
 			].join('');
 		}
 		return [
-			`<div class="nv-day over-h">${escapeHtml(phrase('nv.l.over'))} <span>${bucket.length}`,
+			`<div class="viecl-ngay over-h">${escapeHtml(phrase('nv.l.over'))} <span>${bucket.length}`,
 			`</span></div>${bucket.sort(compareByTime).map(itemRowHtml).join('')}`,
 		].join('');
 	}
@@ -2217,9 +2217,9 @@
 	function currentRowHtml() {
 		const on = state.runsHere !== false;
 		return [
-			`<div class="nv-ask" role="status">${iconSvg(on ? 'play' : 'pause', 'c-ask')}`,
-			`<span class="nv-ask-t">${escapeHtml(phrase(on ? 'nv.here.on' : 'nv.here.off'))}`,
-			`</span><button type="button" class="nv-btn sm" data-act="here" data-v="`,
+			`<div class="viecl-hoi" role="status">${iconSvg(on ? 'play' : 'pause', 'c-ask')}`,
+			`<span class="viecl-hoi-chu">${escapeHtml(phrase(on ? 'nv.here.on' : 'nv.here.off'))}`,
+			`</span><button type="button" class="viecl-nut sm" data-act="here" data-v="`,
 			`${on ? '0' : '1'}">${escapeHtml(phrase(on ? 'nv.here.stop' : 'nv.here.start'))}</button></div>`,
 		].join('');
 	}
@@ -2228,7 +2228,7 @@
 	function watchAddHtml() {
 		if (typeof window === 'undefined' || !window.NaotaWebWatch) return '';
 		return [
-			`<div class="nv-wwadd"><button type="button" class="nv-btn sm" data-act="watchadd">`,
+			`<div class="nv-wwadd"><button type="button" class="viecl-nut sm" data-act="watchadd">`,
 			`${iconSvg('eye')}${escapeHtml(phrase('ww.head'))}</button></div>`,
 		].join('');
 	}
@@ -2251,7 +2251,7 @@
 		const empty =
 			me && v !== 'done' && v !== 'rep'
 				? emptyOwnerHtml(v)
-				: `<div class="nv-empty">${escapeHtml(phrase(emptyTextKey(v)))}</div>`;
+				: `<div class="viecl-trong">${escapeHtml(phrase(emptyTextKey(v)))}</div>`;
 		if (v === 'rep') {
 			const R = compareRepeats(
 				activeModel().recurring.filter(
@@ -2277,21 +2277,21 @@
 			open = open.filter((one) => stars.indexOf(one) < 0);
 			if (stars.length)
 				markup += [
-					`<div class="nv-day nv-gstar">${iconSvg('star')}${escapeHtml(phrase('nv.pu.g_star'))}`,
+					`<div class="viecl-ngay nv-gstar">${iconSvg('star')}${escapeHtml(phrase('nv.pu.g_star'))}`,
 					` <span>${stars.length}</span></div>${stars.map(itemRowHtml).join('')}`,
 				].join('');
 			const plan = open.filter((one) => !one.time),
 				timed = open.filter((one) => one.time);
 			if (plan.length && timed.length)
 				markup += [
-					`<div class="nv-day">${escapeHtml(phrase('nv.d.in_day'))}</div>`,
-					`${plan.map(itemRowHtml).join('')}<div class="nv-day">`,
+					`<div class="viecl-ngay">${escapeHtml(phrase('nv.d.in_day'))}</div>`,
+					`${plan.map(itemRowHtml).join('')}<div class="viecl-ngay">`,
 					`${escapeHtml(phrase('nv.d.timed'))}</div>`,
 					`${timed.sort(compareByTime).map(itemRowHtml).join('')}`,
 				].join('');
 			else if (open.length)
 				markup +=
-					(stars.length ? `<div class="nv-day">${escapeHtml(phrase('nv.pu.g_rest'))}</div>` : '') +
+					(stars.length ? `<div class="viecl-ngay">${escapeHtml(phrase('nv.pu.g_rest'))}</div>` : '') +
 					open.sort(compareByTime).map(itemRowHtml).join('');
 			else if (!stars.length && !(me && visibleItems('over').length)) markup += empty;
 			// Today holds only habits and no task: still offer something to do.
@@ -2307,7 +2307,7 @@
 				markup += cleanDayCard();
 			if (done.length)
 				markup += [
-					`<button type="button" class="nv-fold" data-act="fold" aria-expanded="`,
+					`<button type="button" class="viecl-gap" data-act="fold" aria-expanded="`,
 					`${!!state.showDone}">${iconSvg('chevron-right')}`,
 					`${escapeHtml(phrase('nv.done_n', { n: done.length }))}</button>`,
 					`${state.showDone ? done.sort(compareByTime).map(itemRowHtml).join('') : ''}`,
@@ -2365,28 +2365,28 @@
 	function failuresHtml() {
 		const open = state.ai.fails.filter((file) => file.open),
 			past = state.ai.fails.filter((file) => !file.open && file.at > state.ai.now - 7 * 86400);
-		let markup = `<div class="nv-day">${escapeHtml(phrase('nv.err.open'))} <span>${open.length}</span></div>`;
+		let markup = `<div class="viecl-ngay">${escapeHtml(phrase('nv.err.open'))} <span>${open.length}</span></div>`;
 		markup += open.length
 			? open.map(failureRowHtml).join('')
-			: `<div class="nv-empty">${escapeHtml(phrase('nv.err.none'))}</div>`;
-		markup += `<div class="nv-day">${escapeHtml(phrase('nv.err.past'))}</div>`;
+			: `<div class="viecl-trong">${escapeHtml(phrase('nv.err.none'))}</div>`;
+		markup += `<div class="viecl-ngay">${escapeHtml(phrase('nv.err.past'))}</div>`;
 		markup += past.length
 			? past.map(failureRowHtml).join('')
-			: `<div class="nv-empty">${escapeHtml(phrase('nv.err.none_past'))}</div>`;
+			: `<div class="viecl-trong">${escapeHtml(phrase('nv.err.none_past'))}</div>`;
 		return markup;
 	}
 	function failureRowHtml(file) {
 		const when = new Date(file.at * 1000);
 		return [
-			`<div class="nv-frow"`,
+			`<div class="viecl-frow"`,
 			`${file.ref ? ` data-open="${escapeHtml(file.ref)}" role="button" tabindex="0"` : ''}`,
 			`>${file.open ? iconSvg('circle-alert', 'c-ask') : iconSvg('circle-check', 'c-ok')}`,
-			`<span class="nv-body"><span class="nv-ti">${escapeHtml(file.title)}</span>`,
-			`<span class="nv-note">${escapeHtml(file.why)}</span>`,
-			`${file.self ? `<span class="nv-note">${escapeHtml(phrase('nv.err.self'))}</span>` : ''}`,
-			`</span><span class="nv-when">`,
+			`<span class="viecl-than"><span class="viecl-ti">${escapeHtml(file.title)}</span>`,
+			`<span class="viecl-ghi">${escapeHtml(file.why)}</span>`,
+			`${file.self ? `<span class="viecl-ghi">${escapeHtml(phrase('nv.err.self'))}</span>` : ''}`,
+			`</span><span class="viecl-when">`,
 			`${escapeHtml(`${dayTitle(isoDate(when))} ${clockOf(when)}`)}</span>`,
-			`${file.inc && file.open ? `<button type="button" class="nv-btn sm" data-act="resolve" data-id="${escapeHtml(file.inc)}">${escapeHtml(phrase('nv.a.resolve'))}</button>` : ''}</div>`,
+			`${file.inc && file.open ? `<button type="button" class="viecl-nut sm" data-act="resolve" data-id="${escapeHtml(file.inc)}">${escapeHtml(phrase('nv.a.resolve'))}</button>` : ''}</div>`,
 		].join('');
 	}
 	function logListHtml() {
@@ -2396,7 +2396,7 @@
 				(evt) =>
 					!searchText() || `${evt.title} ${evt.text}`.toLowerCase().indexOf(searchText()) >= 0,
 			);
-		if (!bucket.length) return `<div class="nv-empty">${escapeHtml(phrase('nv.empty.log'))}</div>`;
+		if (!bucket.length) return `<div class="viecl-trong">${escapeHtml(phrase('nv.empty.log'))}</div>`;
 		return bucket
 			.map((evt) => {
 				const when = evt.at
@@ -2406,10 +2406,10 @@
 						})()
 					: evt.when || '';
 				return [
-					`<details class="nv-log"><summary>`,
+					`<details class="viecl-nhatky"><summary>`,
 					`${evt.ok ? iconSvg('circle-check', 'c-ok') : iconSvg('circle-alert', 'c-ask')}`,
-					`<span class="nv-ti">${escapeHtml(evt.title)}</span><span class="nv-when">`,
-					`${escapeHtml(when)}</span></summary><div class="nv-logtx">`,
+					`<span class="viecl-ti">${escapeHtml(evt.title)}</span><span class="viecl-when">`,
+					`${escapeHtml(when)}</span></summary><div class="viecl-logtx">`,
 					`${escapeHtml(evt.text || phrase('nv.log.empty'))}</div></details>`,
 				].join('');
 			})
@@ -2422,10 +2422,10 @@
 		if (A.length) {
 			const a = A[0];
 			markup += [
-				`<div class="nv-ask" role="status">${iconSvg('circle-alert', 'c-ask')}`,
-				`<button type="button" class="nv-ask-t" data-open="${escapeHtml(a.id)}"><b>`,
+				`<div class="viecl-hoi" role="status">${iconSvg('circle-alert', 'c-ask')}`,
+				`<button type="button" class="viecl-hoi-chu" data-open="${escapeHtml(a.id)}"><b>`,
 				`${escapeHtml(a.title)}:</b> ${escapeHtml(a.reason || phrase('nv.st.ask'))}</button>`,
-				`${A.length > 1 ? `<span class="nv-ask-n">+${A.length - 1}</span>` : ''}</div>`,
+				`${A.length > 1 ? `<span class="viecl-hoi-so">+${A.length - 1}</span>` : ''}</div>`,
 			].join('');
 		}
 		// Without a report channel, reminders and loops still run on time but nobody sees their results, so warn
@@ -2435,20 +2435,20 @@
 			warn = !bad && nt.warn;
 		if ((bad || warn) && state.ai.recurring.length) {
 			markup += [
-				`<div class="nv-ask" role="alert">${iconSvg('triangle-alert', 'c-ask')}`,
-				`<span class="nv-ask-t"><b>`,
+				`<div class="viecl-hoi" role="alert">${iconSvg('triangle-alert', 'c-ask')}`,
+				`<span class="viecl-hoi-chu"><b>`,
 				`${escapeHtml(phrase(bad ? 'nv.nochan.head' : 'nv.chanerr.head'))}:</b> `,
 				`${escapeHtml(bad ? nt.error || phrase('nv.nochan.body') : nt.warn)}</span>`,
-				`<button type="button" class="nv-btn sm" data-act="gochan">`,
+				`<button type="button" class="viecl-nut sm" data-act="gochan">`,
 				`${escapeHtml(phrase('nv.nochan.go'))}</button></div>`,
 			].join('');
 		}
 		if (state.ai.orch === 'off' && state.ai.waiting) {
 			markup += [
-				`<div class="nv-ask" role="status">${iconSvg('pause', 'c-ask')}`,
-				`<span class="nv-ask-t">`,
+				`<div class="viecl-hoi" role="status">${iconSvg('pause', 'c-ask')}`,
+				`<span class="viecl-hoi-chu">`,
 				`${escapeHtml(phrase('nv.orch.waiting', { n: state.ai.waiting }))}</span>`,
-				`<button type="button" class="nv-btn sm pri" data-act="orch" data-v="auto">`,
+				`<button type="button" class="viecl-nut sm pri" data-act="orch" data-v="auto">`,
 				`${escapeHtml(phrase('nv.orch.on'))}</button></div>`,
 			].join('');
 		}
@@ -2541,50 +2541,50 @@
 			more = me ? state.moreProj : state.moreWho,
 			shown = more ? G.list : G.list.slice(0, LIST_STEP);
 		let markup = [
-			`<div class="nv-sec"><span>`,
+			`<div class="viecl-sec"><span>`,
 			`${escapeHtml(me ? phrase('nv.projects') : phrase('nv.agents'))}</span>`,
-			`${me ? `<button type="button" class="nv-secb" data-act="pnew" aria-label="${escapeHtml(phrase('nv.p.new'))}" title="${escapeHtml(phrase('nv.p.new'))}">${iconSvg('plus')}</button>` : ''}</div>`,
+			`${me ? `<button type="button" class="viecl-secb" data-act="pnew" aria-label="${escapeHtml(phrase('nv.p.new'))}" title="${escapeHtml(phrase('nv.p.new'))}">${iconSvg('plus')}</button>` : ''}</div>`,
 		].join('');
-		if (phone) markup += '<div class="nv-pcards">';
+		if (phone) markup += '<div class="viecl-pcards">';
 		markup += shown
 			.map((x) => {
 				if (phone)
 					return [
-						`<button type="button" class="nv-pl" data-pl="${escapeHtml(x.view)}">${x.mark}`,
-						`<span class="nv-lbl">${escapeHtml(x.name)}</span><span class="nv-n">${x.n || ''}`,
-						`</span>${iconSvg('chevron-right', 'nv-chev')}</button>`,
+						`<button type="button" class="viecl-pl" data-pl="${escapeHtml(x.view)}">${x.mark}`,
+						`<span class="viecl-nhan2">${escapeHtml(x.name)}</span><span class="viecl-so">${x.n || ''}`,
+						`</span>${iconSvg('chevron-right', 'viecl-mui')}</button>`,
 					].join('');
 				return [
 					`<div class="nv-lirow"`,
 					`${x.proj ? ` draggable="true" data-tagdrag="${escapeHtml(x.id)}"` : ''}>`,
-					`<button type="button" class="nv-li${state.view === x.view ? ' on' : ''}" data-view="`,
-					`${escapeHtml(x.view)}">${x.mark}<span class="nv-lbl">${escapeHtml(x.name)}</span>`,
-					`<span class="nv-n">${x.n || ''}</span></button><button type="button" class="nv-pin`,
+					`<button type="button" class="viecl-li${state.view === x.view ? ' on' : ''}" data-view="`,
+					`${escapeHtml(x.view)}">${x.mark}<span class="viecl-nhan2">${escapeHtml(x.name)}</span>`,
+					`<span class="viecl-so">${x.n || ''}</span></button><button type="button" class="viecl-ghim`,
 					`${x.pin ? ' on' : ''}" data-act="pin" data-id="${escapeHtml(x.id)}" data-v="`,
 					`${x.proj ? 'proj' : 'who'}" aria-pressed="${x.pin}" aria-label="`,
 					`${escapeHtml(x.pin ? phrase('nv.a.unpin') : phrase('nv.a.pin'))}">${iconSvg('pin')}`,
 					`</button>`,
-					`${x.proj ? `<button type="button" class="nv-pin" data-act="pmenu" data-id="${escapeHtml(x.id)}" aria-label="${escapeHtml(phrase('nv.a.more'))}">${iconSvg('ellipsis')}</button>` : ''}</div>`,
+					`${x.proj ? `<button type="button" class="viecl-ghim" data-act="pmenu" data-id="${escapeHtml(x.id)}" aria-label="${escapeHtml(phrase('nv.a.more'))}">${iconSvg('ellipsis')}</button>` : ''}</div>`,
 				].join('');
 			})
 			.join('');
 		if (phone) markup += '</div>';
 		if (me && !G.list.length)
 			markup += [
-				`<button type="button" class="nv-more" data-act="pnew">${iconSvg('plus')}<span>`,
+				`<button type="button" class="viecl-them" data-act="pnew">${iconSvg('plus')}<span>`,
 				`${escapeHtml(phrase('nv.p.new'))}</span></button>`,
 			].join('');
 		if (G.list.length > LIST_STEP)
 			markup += [
-				`<button type="button" class="nv-more" data-act="${me ? 'moreproj' : 'morewho'}">`,
+				`<button type="button" class="viecl-them" data-act="${me ? 'moreproj' : 'morewho'}">`,
 				`${iconSvg(more ? 'chevron-up' : 'chevron-down')}<span>`,
 				`${escapeHtml(more ? phrase('nv.less') : phrase('nv.more_n', { n: G.list.length - LIST_STEP }))}`,
 				`</span></button>`,
 			].join('');
 		if (!me)
 			markup += [
-				`<div class="nv-orch"><span>${iconSvg('bot')}${escapeHtml(phrase('nv.orch.label'))}`,
-				`</span><button type="button" class="nv-sw" role="switch" aria-checked="`,
+				`<div class="viecl-orch"><span>${iconSvg('bot')}${escapeHtml(phrase('nv.orch.label'))}`,
+				`</span><button type="button" class="viecl-cong" role="switch" aria-checked="`,
 				`${state.ai.orch !== 'off'}" aria-label="${escapeHtml(phrase('nv.orch.label'))}`,
 				`" data-act="orch" data-v="${state.ai.orch === 'off' ? 'auto' : 'off'}"><span></span></button></div>`,
 			].join('');
@@ -2592,14 +2592,14 @@
 	}
 	function sideColumnHtml() {
 		const ch = listCounts();
-		let markup = `<div class="nv-title">${escapeHtml(phrase('nv.title'))}</div>`;
+		let markup = `<div class="viecl-tde">${escapeHtml(phrase('nv.title'))}</div>`;
 		markup += activeLists()
 			.map((bucket) => {
 				const count = ch[bucket[0]];
 				return [
-					`<button type="button" class="nv-li${state.view === bucket[0] ? ' on' : ''}`,
-					`" data-view="${bucket[0]}">${iconSvg(bucket[1], bucket[3])}<span class="nv-lbl">`,
-					`${escapeHtml(phrase(bucket[2]))}</span><span class="nv-n`,
+					`<button type="button" class="viecl-li${state.view === bucket[0] ? ' on' : ''}`,
+					`" data-view="${bucket[0]}">${iconSvg(bucket[1], bucket[3])}<span class="viecl-nhan2">`,
+					`${escapeHtml(phrase(bucket[2]))}</span><span class="viecl-so`,
 					`${(bucket[0] === 'over' || bucket[0] === 'err') && count ? ' warn' : ''}">`,
 					`${count || ''}</span></button>`,
 				].join('');
@@ -2607,10 +2607,10 @@
 			.join('');
 		// Stats sits below the lists of both tabs.
 		markup += [
-			`<div class="nv-sep"></div><button type="button" class="nv-li`,
+			`<div class="viecl-ngan"></div><button type="button" class="viecl-li`,
 			`${state.view === 'stats' ? ' on' : ''}" data-view="stats">`,
 			`${iconSvg('chart-column', state.tab === 'me' ? 'c-stme' : 'c-stai')}`,
-			`<span class="nv-lbl">${escapeHtml(phrase('nv.sta.menu'))}</span></button>`,
+			`<span class="viecl-nhan2">${escapeHtml(phrase('nv.sta.menu'))}</span></button>`,
 		].join('');
 		return markup + sideGroupHtml(false);
 	}
@@ -2620,7 +2620,7 @@
 		).length;
 		const nAi = state.ai.items.filter((one) => !CLOSED[one.st]).length;
 		return (
-			'<div class="nv-tabs" role="tablist">' +
+			'<div class="viecl-cacthe" role="tablist">' +
 			// Naota's tab comes first so the page opens on what Naota is doing, then the owner's.
 			'<button type="button" role="tab" data-act="tab" data-v="ai" aria-selected="' +
 			(state.tab === 'ai') +
@@ -2630,7 +2630,7 @@
 			avatarHtml(CORE_SLUG, 18) +
 			'<span>' +
 			escapeHtml(phrase('nv.tab.ai')) +
-			'</span><span class="nv-n">' +
+			'</span><span class="viecl-so">' +
 			nAi +
 			'</span></button>' +
 			'<button type="button" role="tab" data-act="tab" data-v="me" aria-selected="' +
@@ -2641,7 +2641,7 @@
 			iconSvg('circle-user') +
 			'<span>' +
 			escapeHtml(phrase('nv.tab.me')) +
-			'</span><span class="nv-n">' +
+			'</span><span class="viecl-so">' +
 			nMe +
 			'</span></button></div>'
 		);
@@ -2714,30 +2714,30 @@
 		}
 	}
 	const SEARCH_DELAY_MS = 110;
-	// Width where tasks.css switches between .nv-desk and .nv-phone.
+	// Width where tasks.css switches between .viecl-desk and .viecl-dthoai.
 	function phoneLayout() {
 		return window.innerWidth <= 760;
 	}
 	function drawDesktop() {
-		const D = state.root.querySelector('.nv-desk');
-		patchHtml(D.querySelector('.nv-side'), sideColumnHtml());
-		patchHtml(D.querySelector('.nv-top'), tabRowHtml());
+		const D = state.root.querySelector('.viecl-desk');
+		patchHtml(D.querySelector('.viecl-ben'), sideColumnHtml());
+		patchHtml(D.querySelector('.viecl-tren'), tabRowHtml());
 		patchHtml(D.querySelector('.nv-askbox'), questionBarHtml());
-		D.querySelector('.nv-search').hidden = state.view === 'stats'; // Stats has nothing to search
+		D.querySelector('.viecl-tim').hidden = state.view === 'stats'; // Stats has nothing to search
 		patchHtml(D.querySelector('.nv-view'), listViewHtml(state.view), true);
 		fitSideColumn();
 	}
 	// The hidden layout stays empty, so there is no second copy of the list to build, parse and hold in memory.
 	function resetDesktop() {
-		const D = state.root.querySelector('.nv-desk');
-		patchHtml(D.querySelector('.nv-side'), '');
+		const D = state.root.querySelector('.viecl-desk');
+		patchHtml(D.querySelector('.viecl-ben'), '');
 		patchHtml(D.querySelector('.nv-view'), '');
 	}
 	function resetPhone() {
-		patchHtml(state.root.querySelector('.nv-phone .nv-pbody'), '');
+		patchHtml(state.root.querySelector('.viecl-dthoai .viecl-pbody'), '');
 	}
 	function fitSideColumn() {
-		const str = state && state.root.querySelector('.nv-side');
+		const str = state && state.root.querySelector('.viecl-ben');
 		if (!str || window.innerWidth <= 760) return;
 		const top = str.getBoundingClientRect().top;
 		str.style.maxHeight = `${window.innerHeight - Math.max(12, top) - 12}px`;
@@ -2748,56 +2748,56 @@
 		const P = state.phone;
 		const bar = (title, more) =>
 			[
-				`<div class="nv-pbar">`,
-				`<button type="button" class="nv-back" data-pback="1" aria-label="`,
+				`<div class="viecl-pbar">`,
+				`<button type="button" class="viecl-lui" data-pback="1" aria-label="`,
 				`${escapeHtml(phrase('nv.back'))}">${iconSvg('chevron-left')}</button>`,
-				`<span class="nv-ptitle">${escapeHtml(title)}</span>${more || '<span></span>'}</div>`,
+				`<span class="viecl-ptitle">${escapeHtml(title)}</span>${more || '<span></span>'}</div>`,
 			].join('');
 		if (P.screen === 'detail') {
 			const entry = findItem(P.id);
 			const more = entry
 				? [
-						`<button type="button" class="nv-back" data-act="menu" data-id="`,
+						`<button type="button" class="viecl-lui" data-act="menu" data-id="`,
 						`${escapeHtml(entry.id)}" aria-label="${escapeHtml(phrase('nv.a.more'))}">`,
 						`${iconSvg('ellipsis')}</button>`,
 					].join('')
 				: '';
 			return [
 				`${bar(entry ? (entry.src === 'gcal' ? phrase('nv.g.src') : entry.src === 'mine' ? (projectById(entry.proj) || {}).name || phrase('nv.tab.me') : assistantName(entry.who)) : '', more)}`,
-				`<div class="nv-ppad">${entry ? detailPaneHtml(entry, true) : ''}</div>`,
+				`<div class="viecl-ppad">${entry ? detailPaneHtml(entry, true) : ''}</div>`,
 			].join('');
 		}
 		if (P.screen === 'list') {
 			const body = listViewHtml(P.list).replace(/^<div class="nv-vh">[\s\S]*?<\/div>/, '');
 			return [
-				`${bar(viewHeading(P.list))}<div class="nv-ppad">`,
+				`${bar(viewHeading(P.list))}<div class="viecl-ppad">`,
 				`${P.list === 'over' ? overdueButton() : ''}${body}</div>`,
 			].join('');
 		}
 		const ch = listCounts();
 		let markup = [
-			`<div class="nv-ppad">${questionBarHtml()}`,
-			`${state.tab === 'me' ? pulseCardHtml('home') : ''}<div class="nv-pcards">`,
+			`<div class="viecl-ppad">${questionBarHtml()}`,
+			`${state.tab === 'me' ? pulseCardHtml('home') : ''}<div class="viecl-pcards">`,
 		].join('');
 		markup += [
 			`${activeLists()
 				.map(
 					(bucket) =>
-						`<button type="button" class="nv-pl" data-pl="${bucket[0]}">${iconSvg(bucket[1], bucket[3])}<span class="nv-lbl">${escapeHtml(phrase(bucket[2]))}</span><span class="nv-n">${ch[bucket[0]] || ''}</span>${iconSvg('chevron-right', 'nv-chev')}</button>`,
+						`<button type="button" class="viecl-pl" data-pl="${bucket[0]}">${iconSvg(bucket[1], bucket[3])}<span class="viecl-nhan2">${escapeHtml(phrase(bucket[2]))}</span><span class="viecl-so">${ch[bucket[0]] || ''}</span>${iconSvg('chevron-right', 'viecl-mui')}</button>`,
 				)
 				.join('')}`,
-			`<button type="button" class="nv-pl" data-pl="stats">`,
+			`<button type="button" class="viecl-pl" data-pl="stats">`,
 			`${iconSvg('chart-column', state.tab === 'me' ? 'c-stme' : 'c-stai')}`,
-			`<span class="nv-lbl">${escapeHtml(phrase('nv.sta.menu'))}</span><span class="nv-n">`,
-			`</span>${iconSvg('chevron-right', 'nv-chev')}</button>`,
+			`<span class="viecl-nhan2">${escapeHtml(phrase('nv.sta.menu'))}</span><span class="viecl-so">`,
+			`</span>${iconSvg('chevron-right', 'viecl-mui')}</button>`,
 		].join('');
 		return `${markup}</div>${sideGroupHtml(true)}</div>`;
 	}
 	function drawPhone() {
-		const node = state.root.querySelector('.nv-phone');
-		patchHtml(node.querySelector('.nv-ptabs'), tabRowHtml());
-		patchHtml(node.querySelector('.nv-pbody'), phoneScreenHtml(), true);
-		const te = node.querySelector('.nv-titleed');
+		const node = state.root.querySelector('.viecl-dthoai');
+		patchHtml(node.querySelector('.viecl-ptabs'), tabRowHtml());
+		patchHtml(node.querySelector('.viecl-pbody'), phoneScreenHtml(), true);
+		const te = node.querySelector('.viecl-titleed');
 		if (te) fitTextarea(te);
 	}
 
@@ -2816,13 +2816,13 @@
 		return null;
 	}
 	function pairHtml(label, value) {
-		return `<div class="nv-kv"><span>${escapeHtml(label)}</span><span>${value}</span></div>`;
+		return `<div class="viecl-kv"><span>${escapeHtml(label)}</span><span>${value}</span></div>`;
 	}
 	// Tags in the add form: chips for the chosen ones plus "+ Tags", which opens the same picker as the details
 	// pane.
 	function formTagList(file) {
 		return [
-			`<div class="nv-fld"><span>${escapeHtml(phrase('nv.k.project'))}</span>`,
+			`<div class="viecl-fld"><span>${escapeHtml(phrase('nv.k.project'))}</span>`,
 			`${tagLine({ tags: file.tags || [] }, 'new')}</div>`,
 		].join('');
 	}
@@ -2854,13 +2854,13 @@
 				? DURATION_CHOICES
 				: DURATION_CHOICES.concat([current]).sort((a, b) => a - b);
 		return [
-			`<select class="nv-psel" ${attr} aria-label="${escapeHtml(phrase('nv.ap.dur'))}">`,
+			`<select class="viecl-psel" ${attr} aria-label="${escapeHtml(phrase('nv.ap.dur'))}">`,
 			`${bucket.map((match) => `<option value="${match}"${match === current ? ' selected' : ''}>${escapeHtml(durationText(match))}</option>`).join('')}</select>`,
 		].join('');
 	}
 	function reminderSelect(current, attr) {
 		return [
-			`<select class="nv-psel" ${attr} aria-label="${escapeHtml(phrase('nv.ap.remind'))}">`,
+			`<select class="viecl-psel" ${attr} aria-label="${escapeHtml(phrase('nv.ap.remind'))}">`,
 			`${REMINDER_CHOICES.map((v) => `<option value="${v}"${String(current || '15') === v ? ' selected' : ''}>${escapeHtml(v === '0' ? phrase('nv.ap.no_remind') : phrase('nv.ap.before', { n: v }))}</option>`).join('')}</select>`,
 		].join('');
 	}
@@ -2868,30 +2868,30 @@
 		const todo = entry.raw,
 			dur = Math.max(5, toMinutes(todo.end) - toMinutes(todo.time));
 		let markup = [
-			`<div class="nv-dhead nv-mhead"><i class="nv-abar big" style="background:`,
+			`<div class="viecl-dhead viecl-mhead"><i class="viecl-abar big" style="background:`,
 			`${escapeHtml(appointmentColor(entry))}"></i>`,
-			`<textarea class="nv-titleed" data-mtitle="${escapeHtml(todo.id)}`,
+			`<textarea class="viecl-titleed" data-mtitle="${escapeHtml(todo.id)}`,
 			`" rows="1" aria-label="${escapeHtml(phrase('nv.ap.what'))}">`,
 			`${escapeHtml(todo.title)}</textarea></div>`,
 			`${appointmentChip(entry) ? `<div>${appointmentChip(entry)}</div>` : ''}`,
 			`${tagLine(todo, todo.id)}`,
 		].join('');
 		markup += [
-			`<div class="nv-sec2">`,
-			`<button type="button" class="nv-kv nv-kvb" data-act="pick-date" data-id="`,
+			`<div class="viecl-sec2">`,
+			`<button type="button" class="viecl-kv viecl-kvb" data-act="pick-date" data-id="`,
 			`${escapeHtml(entry.id)}"><span>${iconSvg('clock')}`,
 			`${escapeHtml(phrase('nv.ap.start'))}</span><span>`,
 			`${escapeHtml(whenLabelFor(entry.date, todo.time))}</span></button>`,
-			`<label class="nv-kv"><span>${iconSvg('hourglass')}${escapeHtml(phrase('nv.ap.dur'))}`,
+			`<label class="viecl-kv"><span>${iconSvg('hourglass')}${escapeHtml(phrase('nv.ap.dur'))}`,
 			`</span>${durationSelect(dur, `data-adur="${escapeHtml(todo.id)}"`)}</label>`,
-			`${pairHtml(phrase('nv.ap.end'), escapeHtml(todo.end || ''))}<label class="nv-kv">`,
+			`${pairHtml(phrase('nv.ap.end'), escapeHtml(todo.end || ''))}<label class="viecl-kv">`,
 			`<span>${iconSvg('bell')}${escapeHtml(phrase('nv.ap.remind'))}</span>`,
 			`${reminderSelect(todo.remind, `data-arem="${escapeHtml(todo.id)}"`)}</label>`,
-			`<label class="nv-kv"><span>${iconSvg('map-pin')}${escapeHtml(phrase('nv.ap.where'))}`,
-			`</span><input class="nv-psel" data-aloc="${escapeHtml(todo.id)}" value="`,
+			`<label class="viecl-kv"><span>${iconSvg('map-pin')}${escapeHtml(phrase('nv.ap.where'))}`,
+			`</span><input class="viecl-psel" data-aloc="${escapeHtml(todo.id)}" value="`,
 			`${escapeHtml(todo.location || '')}" placeholder="`,
 			`${escapeHtml(phrase('nv.ap.where_ph'))}"></label>`,
-			`<button type="button" class="nv-kv nv-kvb" data-act="pick-rep" data-id="`,
+			`<button type="button" class="viecl-kv viecl-kvb" data-act="pick-rep" data-id="`,
 			`${escapeHtml(entry.id)}"><span>${iconSvg('repeat')}`,
 			`${escapeHtml(phrase('nv.k.repeat'))}</span><span>`,
 			`${escapeHtml(todo.repeat ? describeRepeat(todo.repeat) : phrase('nv.f.rep_none'))}`,
@@ -2899,18 +2899,18 @@
 		].join('');
 		if (todo.prep)
 			markup += [
-				`<div class="nv-sec2"><div class="nv-from">${avatarHtml(CORE_SLUG, 16)}`,
-				`${escapeHtml(phrase('nv.ap.prep_set'))}</div><div class="nv-res">`,
+				`<div class="viecl-sec2"><div class="viecl-tu">${avatarHtml(CORE_SLUG, 16)}`,
+				`${escapeHtml(phrase('nv.ap.prep_set'))}</div><div class="viecl-kq">`,
 				`${escapeHtml(todo.prep)}</div></div>`,
 			].join('');
 		markup += [
-			`<div class="nv-sec2"><textarea class="nv-ta" data-mnotes="${escapeHtml(todo.id)}`,
+			`<div class="viecl-sec2"><textarea class="viecl-ta" data-mnotes="${escapeHtml(todo.id)}`,
 			`" placeholder="${escapeHtml(phrase('nv.notes_ph'))}" aria-label="`,
 			`${escapeHtml(phrase('nv.notes_ph'))}">${escapeHtml(todo.notes || '')}</textarea>`,
 			`${noteLinksHtml(todo)}</div>`,
 		].join('');
 		if (!phone)
-			markup += `<div class="nv-sec2"><div class="nv-acts">${menuButtonsHtml(entry)}</div></div>`;
+			markup += `<div class="viecl-sec2"><div class="viecl-lam">${menuButtonsHtml(entry)}</div></div>`;
 		return markup;
 	}
 	function ownerTaskDetail(entry, phone) {
@@ -2920,63 +2920,63 @@
 			occ = entry.occ || null,
 			done = entry.sc ? entry.doneToday : entry.st === 'done';
 		let markup = [
-			`<div class="nv-dhead nv-mhead">`,
-			`${isHabit(todo) ? habitCheck(todo, 'big') : entry.sc ? (done ? `<span class="nv-ck on big" data-act="uncheck" data-id="${escapeHtml(entry.id)}" role="checkbox" aria-checked="true" tabindex="0" aria-label="${escapeHtml(phrase('nv.a.uncheck'))}">${iconSvg('check')}</span>` : `<span class="nv-ck big" data-act="check" data-id="${escapeHtml(entry.id)}" role="checkbox" aria-checked="false" tabindex="0" aria-label="${escapeHtml(phrase('nv.a.check', { t: entry.title }))}"></span>`) : checkHtml(entry).replace('class="nv-ck', 'class="nv-ck big')}`,
-			`<textarea class="nv-titleed" data-mtitle="${escapeHtml(todo.id)}`,
+			`<div class="viecl-dhead viecl-mhead">`,
+			`${isHabit(todo) ? habitCheck(todo, 'big') : entry.sc ? (done ? `<span class="viecl-ck on big" data-act="uncheck" data-id="${escapeHtml(entry.id)}" role="checkbox" aria-checked="true" tabindex="0" aria-label="${escapeHtml(phrase('nv.a.uncheck'))}">${iconSvg('check')}</span>` : `<span class="viecl-ck big" data-act="check" data-id="${escapeHtml(entry.id)}" role="checkbox" aria-checked="false" tabindex="0" aria-label="${escapeHtml(phrase('nv.a.check', { t: entry.title }))}"></span>`) : checkHtml(entry).replace('class="viecl-ck', 'class="viecl-ck big')}`,
+			`<textarea class="viecl-titleed" data-mtitle="${escapeHtml(todo.id)}`,
 			`" rows="1" aria-label="${escapeHtml(phrase('nv.f.what'))}">${escapeHtml(todo.title)}`,
 			`</textarea></div>${tagLine(todo, todo.id)}`,
 		].join('');
 		if (todo.from_naota)
-			markup += `<div class="nv-from">${avatarHtml(CORE_SLUG, 16)}${escapeHtml(phrase('nv.from_naota_long'))}</div>`;
+			markup += `<div class="viecl-tu">${avatarHtml(CORE_SLUG, 16)}${escapeHtml(phrase('nv.from_naota_long'))}</div>`;
 		markup += [
-			`<div class="nv-sec2">`,
-			`<button type="button" class="nv-kv nv-kvb" data-act="pick-date" data-id="`,
+			`<div class="viecl-sec2">`,
+			`<button type="button" class="viecl-kv viecl-kvb" data-act="pick-date" data-id="`,
 			`${escapeHtml(entry.id)}"><span>${iconSvg('clock')}${escapeHtml(phrase('nv.k.when'))}`,
 			`</span><span>${escapeHtml(whenLabelFor(occ && rep ? occ : todo.date, todo.time))}`,
 			`</span></button>`,
-			`<button type="button" class="nv-kv nv-kvb" data-act="pick-rep" data-id="`,
+			`<button type="button" class="viecl-kv viecl-kvb" data-act="pick-rep" data-id="`,
 			`${escapeHtml(entry.id)}"><span>${iconSvg('repeat')}`,
 			`${escapeHtml(phrase('nv.k.repeat'))}</span><span>`,
 			`${escapeHtml(rep ? describeRepeat(todo.repeat) : phrase('nv.f.rep_none'))}</span>`,
 			`</button>`,
-			`${rep && todo.kind !== 'appt' ? `<div class="nv-kv"><span>${iconSvg('flame', 'c-habit')}${escapeHtml(phrase('nv.h.is_habit'))}</span><button type="button" class="nv-sw" role="switch" aria-checked="${isHabit(todo)}" aria-label="${escapeHtml(phrase('nv.h.is_habit'))}" data-act="htog" data-id="m:${escapeHtml(todo.id)}"><span></span></button></div>` : ''}</div>`,
+			`${rep && todo.kind !== 'appt' ? `<div class="viecl-kv"><span>${iconSvg('flame', 'c-habit')}${escapeHtml(phrase('nv.h.is_habit'))}</span><button type="button" class="viecl-cong" role="switch" aria-checked="${isHabit(todo)}" aria-label="${escapeHtml(phrase('nv.h.is_habit'))}" data-act="htog" data-id="m:${escapeHtml(todo.id)}"><span></span></button></div>` : ''}</div>`,
 		].join('');
 		const acts = [
-			`${done ? '' : `<button type="button" class="nv-btn pri" data-act="check" data-id="${escapeHtml(entry.id)}">${iconSvg('check')}${escapeHtml(phrase('nv.a.done'))}</button>`}`,
-			`<button type="button" class="nv-btn" data-act="tonaota" data-id="`,
+			`${done ? '' : `<button type="button" class="viecl-nut pri" data-act="check" data-id="${escapeHtml(entry.id)}">${iconSvg('check')}${escapeHtml(phrase('nv.a.done'))}</button>`}`,
+			`<button type="button" class="viecl-nut" data-act="tonaota" data-id="`,
 			`${escapeHtml(entry.id)}">${avatarHtml(CORE_SLUG, 16)}`,
 			`${escapeHtml(phrase('nv.a.tonaota'))}</button>`,
 		].join('');
 		markup += subtasksHtml(todo);
-		markup += `<div class="nv-sec2"><div class="nv-acts">${acts}</div></div>`;
+		markup += `<div class="viecl-sec2"><div class="viecl-lam">${acts}</div></div>`;
 		markup += [
-			`<div class="nv-sec2"><textarea class="nv-ta" data-mnotes="${escapeHtml(todo.id)}`,
+			`<div class="viecl-sec2"><textarea class="viecl-ta" data-mnotes="${escapeHtml(todo.id)}`,
 			`" placeholder="${escapeHtml(phrase('nv.notes_ph'))}" aria-label="`,
 			`${escapeHtml(phrase('nv.notes_ph'))}">${escapeHtml(todo.notes || '')}</textarea>`,
 			`${noteLinksHtml(todo)}</div>`,
 		].join('');
-		if (isHabit(todo)) markup += `<div class="nv-sec2">${streakPanel(todo)}</div>`;
+		if (isHabit(todo)) markup += `<div class="viecl-sec2">${streakPanel(todo)}</div>`;
 		if (!phone)
-			markup += `<div class="nv-sec2"><div class="nv-acts">${menuButtonsHtml(entry)}</div></div>`;
+			markup += `<div class="viecl-sec2"><div class="viecl-lam">${menuButtonsHtml(entry)}</div></div>`;
 		return markup;
 	}
 	// A Google Calendar event, shown read only; it is edited in Google.
 	function calendarDetail(entry, phone) {
 		const todo = entry.raw;
 		let markup = [
-			`<div class="nv-dhead nv-mhead"><i class="nv-abar big" style="background:`,
+			`<div class="viecl-dhead viecl-mhead"><i class="viecl-abar big" style="background:`,
 			`${escapeHtml(appointmentColor(entry))}"></i><h3>${escapeHtml(entry.title)}</h3>`,
 			`</div>${appointmentChip(entry) ? `<div>${appointmentChip(entry)}</div>` : ''}`,
-			`<div class="nv-sec2">`,
+			`<div class="viecl-sec2">`,
 			`${pairHtml(phrase('nv.ap.start'), escapeHtml(todo.all_day ? `${dayTitle(entry.date)}, ${phrase('nv.g.allday')}` : whenLabelFor(entry.date, entry.time)))}`,
 			`${entry.end ? pairHtml(phrase('nv.ap.end'), escapeHtml(entry.end)) : ''}`,
 			`${todo.location ? pairHtml(phrase('nv.ap.where'), escapeHtml(todo.location)) : ''}`,
 			`${pairHtml(phrase('nv.g.from'), escapeHtml(todo.source || phrase('nv.g.src')))}`,
-			`</div><div class="nv-sec2"><div class="nv-from">${iconSvg('lock')}`,
+			`</div><div class="viecl-sec2"><div class="viecl-tu">${iconSvg('lock')}`,
 			`${escapeHtml(phrase('nv.g.readonly'))}</div></div>`,
 		].join('');
 		if (!phone && todo.link)
-			markup += `<div class="nv-sec2"><div class="nv-acts">${menuButtonsHtml(entry)}</div></div>`;
+			markup += `<div class="viecl-sec2"><div class="viecl-lam">${menuButtonsHtml(entry)}</div></div>`;
 		return markup;
 	}
 	function detailPaneHtml(entry, phone) {
@@ -2988,32 +2988,32 @@
 			? ''
 			: chipHtml(entry) +
 				(entry.unverified && entry.st !== 'done'
-					? `<span class="nv-chip s-ask">${escapeHtml(phrase('nv.st.unverified'))}</span>`
+					? `<span class="viecl-the s-ask">${escapeHtml(phrase('nv.st.unverified'))}</span>`
 					: '');
 		let markup = [
-			`<div class="nv-dhead">${dchip}<h3>${escapeHtml(entry.title)}</h3>`,
-			`${entry.desc && entry.desc !== entry.title ? `<div class="nv-desc">${escapeHtml(entry.desc)}</div>` : ''}</div>`,
+			`<div class="viecl-dhead">${dchip}<h3>${escapeHtml(entry.title)}</h3>`,
+			`${entry.desc && entry.desc !== entry.title ? `<div class="viecl-mta">${escapeHtml(entry.desc)}</div>` : ''}</div>`,
 		].join('');
 		let acts = '';
 		if (isRep) {
 			acts = entry.running
 				? [
-						`<button type="button" class="nv-btn" data-act="rstop" data-id="`,
+						`<button type="button" class="viecl-nut" data-act="rstop" data-id="`,
 						`${escapeHtml(entry.id)}">${iconSvg('square')}${escapeHtml(phrase('nv.a.stop'))}</button>`,
 					].join('')
 				: [
-						`<button type="button" class="nv-btn pri" data-act="rrun" data-id="`,
+						`<button type="button" class="viecl-nut pri" data-act="rrun" data-id="`,
 						`${escapeHtml(entry.id)}"${entry.on ? '' : ' disabled'}>${iconSvg('play')}`,
 						`${escapeHtml(phrase('nv.a.run'))}</button>`,
 					].join('');
 		} else if (entry.st === 'run')
 			acts = [
-				`<button type="button" class="nv-btn" data-act="stop" data-id="`,
+				`<button type="button" class="viecl-nut" data-act="stop" data-id="`,
 				`${escapeHtml(entry.id)}">${iconSvg('square')}${escapeHtml(phrase('nv.a.stop'))}</button>`,
 			].join('');
 		else if (entry.src === 'kanban' && entry.st === 'ask' && entry.blockKind === 'capability')
 			acts = [
-				`<button type="button" class="nv-btn pri" data-act="grant" data-id="`,
+				`<button type="button" class="viecl-nut pri" data-act="grant" data-id="`,
 				`${escapeHtml(entry.id)}">${iconSvg('key-round')}${escapeHtml(phrase('nv.a.grant'))}</button>`,
 			].join('');
 		// The acceptance check rejected the result. There is nothing to reply to, so offer two choices instead of a
@@ -3024,19 +3024,19 @@
 			entry.blockKind === 'acceptance_failed'
 		)
 			acts = [
-				`<button type="button" class="nv-btn pri" data-act="accfix" data-id="`,
+				`<button type="button" class="viecl-nut pri" data-act="accfix" data-id="`,
 				`${escapeHtml(entry.id)}">${iconSvg('rotate-cw')}${escapeHtml(phrase('nv.a.accfix'))}`,
-				`</button><button type="button" class="nv-btn" data-act="accok" data-id="`,
+				`</button><button type="button" class="viecl-nut" data-act="accok" data-id="`,
 				`${escapeHtml(entry.id)}">${iconSvg('check')}${escapeHtml(phrase('nv.a.accok'))}</button>`,
 			].join('');
 		else if (entry.src === 'kanban' && entry.st === 'ask' && entry.status === 'review')
 			acts = [
-				`<button type="button" class="nv-btn pri" data-act="approve" data-id="`,
+				`<button type="button" class="viecl-nut pri" data-act="approve" data-id="`,
 				`${escapeHtml(entry.id)}">${iconSvg('check')}${escapeHtml(phrase('nv.a.approve'))}</button>`,
 			].join('');
 		else if (!CLOSED[entry.st] && entry.st !== 'ask')
 			acts = [
-				`<button type="button" class="nv-btn pri" data-act="run" data-id="`,
+				`<button type="button" class="viecl-nut pri" data-act="run" data-id="`,
 				`${escapeHtml(entry.id)}">${iconSvg('play')}`,
 				`${escapeHtml(entry.st === 'calm' ? phrase('nv.a.retry') : phrase('nv.a.run'))}</button>`,
 			].join('');
@@ -3058,13 +3058,13 @@
 									? phrase('nv.prog.queue')
 									: phrase('nv.prog.sched');
 		const warn = entry.unverified
-			? `<div class="nv-note c-ask">${escapeHtml(phrase('nv.acc.unverified'))}</div>`
+			? `<div class="viecl-ghi c-ask">${escapeHtml(phrase('nv.acc.unverified'))}</div>`
 			: '';
 		markup += [
-			`<div class="nv-sec2"><div class="nv-cap">`,
+			`<div class="viecl-sec2"><div class="viecl-cap">`,
 			`${escapeHtml(entry.st === 'done' ? phrase('nv.cap.result') : entry.blockKind === 'acceptance_failed' && entry.st === 'ask' ? phrase('nv.acc.cap') : phrase('nv.cap.progress'))}`,
-			`</div>${warn}<div class="nv-res">${escapeHtml(prog)}</div>`,
-			`${acts ? `<div class="nv-acts">${acts}</div>` : ''}</div>`,
+			`</div>${warn}<div class="viecl-kq">${escapeHtml(prog)}</div>`,
+			`${acts ? `<div class="viecl-lam">${acts}</div>` : ''}</div>`,
 		].join('');
 		// Steps only the owner can take (listen, approve, upload a file larger than a tool allows), which the
 		// specifier or checker set aside instead of failing the whole job.
@@ -3072,8 +3072,8 @@
 			!isRep && entry.src === 'kanban' ? ((entry.raw && entry.raw.metadata) || {}).handoff : null;
 		if (left && left.length) {
 			markup += [
-				`<div class="nv-sec2"><div class="nv-cap">${escapeHtml(phrase('nv.handoff.cap'))}`,
-				`</div><ul class="nv-left">${left.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`,
+				`<div class="viecl-sec2"><div class="viecl-cap">${escapeHtml(phrase('nv.handoff.cap'))}`,
+				`</div><ul class="viecl-trai">${left.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`,
 			].join('');
 		}
 		if (
@@ -3083,10 +3083,10 @@
 			entry.blockKind === 'needs_input'
 		) {
 			markup += [
-				`<form class="nv-sec2 nv-answer" data-answer="${escapeHtml(entry.id)}">`,
-				`<label class="nv-cap" for="nvAns">${escapeHtml(phrase('nv.answer'))}</label>`,
-				`<textarea id="nvAns" class="nv-ta" required></textarea><div class="nv-acts">`,
-				`<button type="submit" class="nv-btn pri">${escapeHtml(phrase('nv.send'))}</button></div></form>`,
+				`<form class="viecl-sec2 nv-answer" data-answer="${escapeHtml(entry.id)}">`,
+				`<label class="viecl-cap" for="nvAns">${escapeHtml(phrase('nv.answer'))}</label>`,
+				`<textarea id="nvAns" class="viecl-ta" required></textarea><div class="viecl-lam">`,
+				`<button type="submit" class="viecl-nut pri">${escapeHtml(phrase('nv.send'))}</button></div></form>`,
 			].join('');
 		}
 		let info = '';
@@ -3098,7 +3098,7 @@
 		if (rec) info += pairHtml(phrase('nv.k.repeat'), escapeHtml(rec.sc));
 		info += pairHtml(
 			phrase('nv.k.who'),
-			`<span class="nv-who">${avatarHtml(entry.who, 16)}${escapeHtml(assistantName(entry.who))}</span>`,
+			`<span class="viecl-ai">${avatarHtml(entry.who, 16)}${escapeHtml(assistantName(entry.who))}</span>`,
 		);
 		info += pairHtml(
 			phrase('nv.k.how'),
@@ -3115,7 +3115,7 @@
 			info += pairHtml(
 				phrase('nv.lp.mode'),
 				[
-					`<span class="nv-lvl${lvl === 'full' ? ' full' : ''}">`,
+					`<span class="viecl-lvl${lvl === 'full' ? ' full' : ''}">`,
 					`${escapeHtml(phrase(LEVEL_LABELS[lvl] || LEVEL_LABELS.full))}</span>`,
 				].join(''),
 			);
@@ -3134,32 +3134,32 @@
 		);
 		if (rec)
 			info += [
-				`<div class="nv-kv"><span>${escapeHtml(phrase('nv.k.on'))}</span>`,
-				`<button type="button" class="nv-sw" role="switch" aria-checked="${rec.on}`,
+				`<div class="viecl-kv"><span>${escapeHtml(phrase('nv.k.on'))}</span>`,
+				`<button type="button" class="viecl-cong" role="switch" aria-checked="${rec.on}`,
 				`" aria-label="${escapeHtml(phrase('nv.k.on'))}" data-act="rtog" data-id="`,
 				`${escapeHtml(rec.id)}"><span></span></button></div>`,
 			].join('');
-		markup += `<div class="nv-sec2">${info}</div>`;
+		markup += `<div class="viecl-sec2">${info}</div>`;
 		if (entry.st === 'done' && entry.src === 'kanban') {
 			markup += [
-				`<form class="nv-sec2 nv-answer" data-follow="${escapeHtml(entry.id)}">`,
-				`<label class="nv-cap" for="nvFu">${escapeHtml(phrase('nv.follow'))}</label>`,
-				`<textarea id="nvFu" class="nv-ta" placeholder="${escapeHtml(phrase('nv.follow_ph'))}`,
-				`" required></textarea><div class="nv-acts"><button type="submit" class="nv-btn pri">`,
+				`<form class="viecl-sec2 nv-answer" data-follow="${escapeHtml(entry.id)}">`,
+				`<label class="viecl-cap" for="nvFu">${escapeHtml(phrase('nv.follow'))}</label>`,
+				`<textarea id="nvFu" class="viecl-ta" placeholder="${escapeHtml(phrase('nv.follow_ph'))}`,
+				`" required></textarea><div class="viecl-lam"><button type="submit" class="viecl-nut pri">`,
 				`${escapeHtml(phrase('nv.send'))}</button></div></form>`,
 			].join('');
 		}
 		if (!phone)
-			markup += `<div class="nv-sec2"><div class="nv-acts">${menuButtonsHtml(entry)}</div></div>`;
+			markup += `<div class="viecl-sec2"><div class="viecl-lam">${menuButtonsHtml(entry)}</div></div>`;
 		return markup;
 	}
 	function drawerPaneHtml(entry) {
 		return [
-			`<div class="nv-scrim" data-act="close"></div>`,
-			`<aside class="nv-drawer" role="dialog" aria-modal="true" aria-label="`,
-			`${escapeHtml(phrase('nv.detail'))}"><div class="nv-dh"><span>`,
+			`<div class="viecl-man" data-act="close"></div>`,
+			`<aside class="viecl-drawer" role="dialog" aria-modal="true" aria-label="`,
+			`${escapeHtml(phrase('nv.detail'))}"><div class="viecl-dh"><span>`,
 			`${entry.src === 'mine' || entry.src === 'gcal' ? iconSvg('circle-user') + escapeHtml(phrase('nv.tab.me')) : escapeHtml(phrase('nv.detail'))}`,
-			`</span><button type="button" class="nv-x" data-act="close" aria-label="`,
+			`</span><button type="button" class="viecl-x" data-act="close" aria-label="`,
 			`${escapeHtml(phrase('nv.close'))}">${iconSvg('x')}</button></div>`,
 			`${detailPaneHtml(entry)}</aside>`,
 		].join('');
@@ -3208,7 +3208,7 @@
 			.filter((match) => !(entry.src === 'mine' && match[0] === 'tonaota'))
 			.map((match) =>
 				[
-					`<button type="button" class="nv-btn sm${match[0] === 'del' ? ' ghost danger' : ''}`,
+					`<button type="button" class="viecl-nut sm${match[0] === 'del' ? ' ghost danger' : ''}`,
 					`" data-act="m-${match[0]}" data-id="${escapeHtml(entry.id)}">${iconSvg(match[1])}`,
 					`${escapeHtml(phrase(match[2]))}</button>`,
 				].join(''),
@@ -3219,10 +3219,10 @@
 	// Sheets: menu, brains, project, date picker, repeat picker.
 	function sheetShell(title, body) {
 		return [
-			`<div class="nv-sheet-scrim" data-act="sheetclose"></div>`,
-			`<div class="nv-sheet" role="dialog" aria-modal="true" aria-label="`,
-			`${escapeHtml(title)}"><div class="nv-sheet-h"><b>${escapeHtml(title)}</b>`,
-			`<button type="button" class="nv-x" data-act="sheetclose" aria-label="`,
+			`<div class="viecl-tam-man" data-act="sheetclose"></div>`,
+			`<div class="viecl-tam" role="dialog" aria-modal="true" aria-label="`,
+			`${escapeHtml(title)}"><div class="viecl-tam-dauh"><b>${escapeHtml(title)}</b>`,
+			`<button type="button" class="viecl-x" data-act="sheetclose" aria-label="`,
 			`${escapeHtml(phrase('nv.close'))}">${iconSvg('x')}</button></div>${body}</div>`,
 		].join('');
 	}
@@ -3232,7 +3232,7 @@
 		if (sheet.kind === 'date') return sheetShell(phrase('nv.k.when'), datePanelHtml(sheet));
 		if (sheet.kind === 'rep') return sheetShell(phrase('nv.k.repeat'), repeatPanelHtml(sheet));
 		if (sheet.kind === 'watch')
-			return sheetShell(phrase('ww.head'), '<div class="nv-sheet-b nv-wwbox"></div>');
+			return sheetShell(phrase('ww.head'), '<div class="viecl-tam-b nv-wwbox"></div>');
 		if (sheet.kind === 'project')
 			return sheetShell(
 				sheet.id ? phrase('nv.p.edit') : phrase('nv.p.new'),
@@ -3245,12 +3245,12 @@
 			return sheetShell(
 				pr.name,
 				[
-					`<div class="nv-sheet-b">`,
-					`<button type="button" class="nv-mi" data-act="pedit" data-id="${escapeHtml(pr.id)}">`,
+					`<div class="viecl-tam-b">`,
+					`<button type="button" class="viecl-mi" data-act="pedit" data-id="${escapeHtml(pr.id)}">`,
 					`${iconSvg('pencil')}${escapeHtml(phrase('nv.p.edit'))}</button>`,
-					`${nb.up ? `<button type="button" class="nv-mi" data-act="pmove" data-id="${escapeHtml(pr.id)}" data-v="-1">${iconSvg('arrow-up')}${escapeHtml(phrase('nv.t.up'))}</button>` : ''}`,
-					`${nb.down ? `<button type="button" class="nv-mi" data-act="pmove" data-id="${escapeHtml(pr.id)}" data-v="1">${iconSvg('arrow-down')}${escapeHtml(phrase('nv.t.down'))}</button>` : ''}`,
-					`<button type="button" class="nv-mi danger" data-act="pdel" data-id="`,
+					`${nb.up ? `<button type="button" class="viecl-mi" data-act="pmove" data-id="${escapeHtml(pr.id)}" data-v="-1">${iconSvg('arrow-up')}${escapeHtml(phrase('nv.t.up'))}</button>` : ''}`,
+					`${nb.down ? `<button type="button" class="viecl-mi" data-act="pmove" data-id="${escapeHtml(pr.id)}" data-v="1">${iconSvg('arrow-down')}${escapeHtml(phrase('nv.t.down'))}</button>` : ''}`,
+					`<button type="button" class="viecl-mi danger" data-act="pdel" data-id="`,
 					`${escapeHtml(pr.id)}">${iconSvg('trash-2')}${escapeHtml(phrase('nv.p.del'))}</button></div>`,
 				].join(''),
 			);
@@ -3262,14 +3262,14 @@
 			return sheetShell(
 				phrase('nv.t.pick'),
 				[
-					`<div class="nv-sheet-b">`,
+					`<div class="viecl-tam-b">`,
 					`${
 						P.length
 							? P.map((x) => {
 									const on = current.indexOf(x.id) >= 0;
-									return `<button type="button" class="nv-mi nv-tagmi" data-act="tagtog" data-id="${escapeHtml(sheet.id)}" data-v="${escapeHtml(x.id)}" role="checkbox" aria-checked="${on}">${x.mark}<span class="nv-lbl">${escapeHtml(x.name)}</span>${on ? iconSvg('check', 'c-ok') : ''}</button>`;
+									return `<button type="button" class="viecl-mi viecl-tagmi" data-act="tagtog" data-id="${escapeHtml(sheet.id)}" data-v="${escapeHtml(x.id)}" role="checkbox" aria-checked="${on}">${x.mark}<span class="viecl-nhan2">${escapeHtml(x.name)}</span>${on ? iconSvg('check', 'c-ok') : ''}</button>`;
 								}).join('')
-							: `<div class="nv-empty">${escapeHtml(phrase('nv.t.none'))}</div>`
+							: `<div class="viecl-trong">${escapeHtml(phrase('nv.t.none'))}</div>`
 					}`,
 					`<form class="nv-subadd nv-tagnew" data-tagnew="${escapeHtml(sheet.id)}">`,
 					`${iconSvg('plus')}<input placeholder="${escapeHtml(phrase('nv.t.new_ph'))}`,
@@ -3285,11 +3285,11 @@
 			return sheetShell(
 				phrase('nv.ln.title'),
 				[
-					`<div class="nv-sheet-b"><div class="nv-search nv-nlq">${iconSvg('search')}`,
+					`<div class="viecl-tam-b"><div class="viecl-tim viecl-nlq">${iconSvg('search')}`,
 					`<input type="search" data-nlq="${escapeHtml(sheet.id)}`,
 					`" autocomplete="off" placeholder="${escapeHtml(phrase('nv.ln.ph'))}" aria-label="`,
 					`${escapeHtml(phrase('nv.ln.ph'))}" value="${escapeHtml(sheet.q || '')}"></div>`,
-					`<div class="nv-nlres">${noteHits(sheet)}</div></div>`,
+					`<div class="viecl-nlres">${noteHits(sheet)}</div></div>`,
 				].join(''),
 			);
 		}
@@ -3302,19 +3302,19 @@
 			return sheetShell(
 				entry.title,
 				[
-					`<div class="nv-sheet-b">`,
-					`${others.map((b) => `<button type="button" class="nv-mi" data-act="${sheet.kind}-to" data-id="${escapeHtml(entry.id)}" data-v="${escapeHtml(b.path)}">${iconSvg('brain')}${escapeHtml(b.name)}</button>`).join('')}</div>`,
+					`<div class="viecl-tam-b">`,
+					`${others.map((b) => `<button type="button" class="viecl-mi" data-act="${sheet.kind}-to" data-id="${escapeHtml(entry.id)}" data-v="${escapeHtml(b.path)}">${iconSvg('brain')}${escapeHtml(b.name)}</button>`).join('')}</div>`,
 				].join(''),
 			);
 		}
 		return sheetShell(
 			entry.title,
 			[
-				`<div class="nv-sheet-b">`,
+				`<div class="viecl-tam-b">`,
 				`${menuEntries(entry)
 					.map(
 						(match) =>
-							`<button type="button" class="nv-mi${match[0] === 'del' ? ' danger' : ''}" data-act="m-${match[0]}" data-id="${escapeHtml(entry.id)}">${iconSvg(match[1])}${escapeHtml(phrase(match[2]))}</button>`,
+							`<button type="button" class="viecl-mi${match[0] === 'del' ? ' danger' : ''}" data-act="m-${match[0]}" data-id="${escapeHtml(entry.id)}">${iconSvg(match[1])}${escapeHtml(phrase(match[2]))}</button>`,
 					)
 					.join('')}</div>`,
 			].join(''),
@@ -3351,14 +3351,14 @@
 	function noteHits(sheet) {
 		if (!sheet.q) return '';
 		if (!sheet.res)
-			return `<div class="nv-empty pg-loading">${escapeHtml(phrase('common.loading'))}</div>`;
-		if (!sheet.res.length) return `<div class="nv-empty">${escapeHtml(phrase('nv.ln.none'))}</div>`;
+			return `<div class="viecl-trong pg-loading">${escapeHtml(phrase('common.loading'))}</div>`;
+		if (!sheet.res.length) return `<div class="viecl-trong">${escapeHtml(phrase('nv.ln.none'))}</div>`;
 		return sheet.res
 			.map((rec) =>
 				[
-					`<button type="button" class="nv-mi" data-act="nlpick" data-id="`,
+					`<button type="button" class="viecl-mi" data-act="nlpick" data-id="`,
 					`${escapeHtml(sheet.id)}" data-v="${escapeHtml(rec.target)}">${iconSvg('file-text')}`,
-					`<span class="nv-lbl">${escapeHtml(rec.name)}<small class="nv-nlp">`,
+					`<span class="viecl-nhan2">${escapeHtml(rec.name)}<small class="viecl-nlp">`,
 					`${escapeHtml(rec.path)}</small></span></button>`,
 				].join(''),
 			)
@@ -3391,21 +3391,21 @@
 				};
 			})
 			.slice(0, 20);
-		const box = state.root.querySelector('.nv-nlres');
+		const box = state.root.querySelector('.viecl-nlres');
 		if (box) box.innerHTML = noteHits(state.sheet);
 	}
 	function projectPickerHtml(sheet) {
 		return [
-			`<form class="nv-pform" data-pform="1">`,
-			`<input class="nv-inp" id="nvPName" required placeholder="`,
+			`<form class="viecl-pform" data-pform="1">`,
+			`<input class="viecl-inp" id="nvPName" required placeholder="`,
 			`${escapeHtml(phrase('nv.p.name_ph'))}" value="${escapeHtml(sheet.name || '')}`,
 			`" aria-label="${escapeHtml(phrase('nv.p.name_ph'))}">`,
 			`<div class="nv-colors" role="radiogroup" aria-label="`,
 			`${escapeHtml(phrase('nv.p.color'))}">`,
-			`${PALETTE.map((ch) => `<button type="button" role="radio" class="nv-color${sheet.color === ch ? ' on' : ''}" style="background:${ch}" data-act="pcol" data-v="${ch}" aria-checked="${sheet.color === ch}" aria-label="${ch}"></button>`).join('')}`,
-			`</div><div class="nv-acts end">`,
-			`<button type="button" class="nv-btn ghost" data-act="sheetclose">`,
-			`${escapeHtml(phrase('nv.cancel'))}</button><button type="submit" class="nv-btn pri">`,
+			`${PALETTE.map((ch) => `<button type="button" role="radio" class="viecl-mau2${sheet.color === ch ? ' on' : ''}" style="background:${ch}" data-act="pcol" data-v="${ch}" aria-checked="${sheet.color === ch}" aria-label="${ch}"></button>`).join('')}`,
+			`</div><div class="viecl-lam end">`,
+			`<button type="button" class="viecl-nut ghost" data-act="sheetclose">`,
+			`${escapeHtml(phrase('nv.cancel'))}</button><button type="submit" class="viecl-nut pri">`,
 			`${escapeHtml(phrase('nv.save'))}</button></div></form>`,
 		].join('');
 	}
@@ -3426,30 +3426,30 @@
 			[mon, 'calendar', 'nv.dp.monday'],
 		];
 		let markup = [
-			`<div class="nv-dpq">`,
-			`${quick.map((x) => `<button type="button" class="nv-dpb${(dayVal.date || '') === x[0] ? ' on' : ''}" data-act="dp-set" data-v="${x[0]}" aria-label="${escapeHtml(phrase(x[2]))}" title="${escapeHtml(phrase(x[2]))}">${iconSvg(x[1])}</button>`).join('')}</div>`,
+			`<div class="viecl-dpq">`,
+			`${quick.map((x) => `<button type="button" class="viecl-dpb${(dayVal.date || '') === x[0] ? ' on' : ''}" data-act="dp-set" data-v="${x[0]}" aria-label="${escapeHtml(phrase(x[2]))}" title="${escapeHtml(phrase(x[2]))}">${iconSvg(x[1])}</button>`).join('')}</div>`,
 		].join('');
 		const vm = dayVal.vm,
 			first = new Date(`${vm}-01T12:00:00`),
 			lead = (first.getDay() + 6) % 7,
 			nd = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
 		markup += [
-			`<div class="nv-dpm">`,
-			`<button type="button" class="nv-x" data-act="dp-mon" data-v="-1" aria-label="`,
+			`<div class="viecl-dpm">`,
+			`<button type="button" class="viecl-x" data-act="dp-mon" data-v="-1" aria-label="`,
 			`${escapeHtml(phrase('nv.dp.prev'))}">${iconSvg('chevron-left')}</button><b>`,
 			`${escapeHtml(first.toLocaleDateString(uiLocale(), { month: 'long', year: 'numeric' }))}`,
-			`</b><button type="button" class="nv-x" data-act="dp-mon" data-v="1" aria-label="`,
+			`</b><button type="button" class="viecl-x" data-act="dp-mon" data-v="1" aria-label="`,
 			`${escapeHtml(phrase('nv.dp.next'))}">${iconSvg('chevron-right')}</button></div>`,
 		].join('');
 		markup += [
-			`<div class="nv-dpg">`,
-			`${[1, 2, 3, 4, 5, 6, 0].map((prop) => `<span class="nv-dpw">${escapeHtml(phrase(WEEKDAY_KEYS[prop]))}</span>`).join('')}`,
+			`<div class="viecl-dpg">`,
+			`${[1, 2, 3, 4, 5, 6, 0].map((prop) => `<span class="viecl-dpw">${escapeHtml(phrase(WEEKDAY_KEYS[prop]))}</span>`).join('')}`,
 		].join('');
 		for (let one = 0; one < lead; one++) markup += '<span></span>';
 		for (let count = 1; count <= nd; count++) {
 			const dayIso = `${vm}-${twoDigits(count)}`;
 			markup += [
-				`<button type="button" class="nv-dpd${dayIso === dayVal.date ? ' on' : ''}`,
+				`<button type="button" class="viecl-dpd${dayIso === dayVal.date ? ' on' : ''}`,
 				`${dayIso === todo ? ' tdy' : ''}${dayIso < todo ? ' past' : ''}`,
 				`" data-act="dp-set" data-v="${dayIso}">${count}</button>`,
 			].join('');
@@ -3463,17 +3463,17 @@
 		if (dayVal.time && !/:(00|30)$/.test(dayVal.time))
 			times += `<option selected>${escapeHtml(dayVal.time)}</option>`;
 		markup += [
-			`<div class="nv-dpt"><label>${iconSvg('clock')}<select class="nv-inp" data-dp="time"`,
+			`<div class="viecl-dpt"><label>${iconSvg('clock')}<select class="viecl-inp" data-dp="time"`,
 			`${dayVal.date ? '' : ' disabled'}>${times}</select></label>`,
-			`<input type="time" class="nv-inp" data-dp="other" aria-label="`,
+			`<input type="time" class="viecl-inp" data-dp="other" aria-label="`,
 			`${escapeHtml(phrase('nv.dp.other'))}" title="${escapeHtml(phrase('nv.dp.other'))}"`,
 			`${dayVal.date ? '' : ' disabled'}></div>`,
 		].join('');
 		return [
-			`${markup}<div class="nv-acts two">`,
-			`<button type="button" class="nv-btn ghost" data-act="dp-clear">`,
+			`${markup}<div class="viecl-lam two">`,
+			`<button type="button" class="viecl-nut ghost" data-act="dp-clear">`,
 			`${escapeHtml(phrase('nv.dp.clear'))}</button>`,
-			`<button type="button" class="nv-btn pri" data-act="dp-ok">`,
+			`<button type="button" class="viecl-nut pri" data-act="dp-ok">`,
 			`${escapeHtml(phrase('nv.dp.ok'))}</button></div>`,
 		].join('');
 	}
@@ -3485,10 +3485,10 @@
 				? ['min', 'hour', 'day', 'week', 'month', 'year']
 				: ['day', 'week', 'month', 'year'];
 		let markup = [
-			`<div class="nv-rp"><span>${escapeHtml(phrase('nv.rp.every'))}</span>`,
-			`<input type="number" class="nv-inp nv-rpn" min="1" max="365" value="${rec.n || 1}`,
+			`<div class="viecl-rp"><span>${escapeHtml(phrase('nv.rp.every'))}</span>`,
+			`<input type="number" class="viecl-inp viecl-rpn" min="1" max="365" value="${rec.n || 1}`,
 			`" data-rp="n" aria-label="${escapeHtml(phrase('nv.rp.n'))}">`,
-			`<select class="nv-inp" data-rp="unit" aria-label="`,
+			`<select class="viecl-inp" data-rp="unit" aria-label="`,
 			`${escapeHtml(phrase('nv.rp.unit'))}">`,
 			`${units.map((u) => `<option value="${u}"${rec.unit === u ? ' selected' : ''}>${escapeHtml(phrase(REPEAT_KEYS[u]))}</option>`).join('')}</select></div>`,
 		].join('');
@@ -3498,16 +3498,16 @@
 				`${[1, 2, 3, 4, 5, 6, 0]
 					.map((dayVal) => {
 						const on = (rec.days || []).indexOf(dayVal) >= 0;
-						return `<button type="button" class="nv-wd${on ? ' on' : ''}" data-act="rp-day" data-v="${dayVal}" aria-pressed="${on}">${escapeHtml(phrase(WEEKDAY_KEYS[dayVal]))}</button>`;
+						return `<button type="button" class="viecl-wd${on ? ' on' : ''}" data-act="rp-day" data-v="${dayVal}" aria-pressed="${on}">${escapeHtml(phrase(WEEKDAY_KEYS[dayVal]))}</button>`;
 					})
 					.join('')}</div>`,
 			].join('');
 		}
 		return [
-			`${markup}<div class="nv-acts two">`,
-			`<button type="button" class="nv-btn ghost" data-act="rp-clear">`,
+			`${markup}<div class="viecl-lam two">`,
+			`<button type="button" class="viecl-nut ghost" data-act="rp-clear">`,
 			`${escapeHtml(phrase('nv.rp.clear'))}</button>`,
-			`<button type="button" class="nv-btn pri" data-act="rp-ok">`,
+			`<button type="button" class="viecl-nut pri" data-act="rp-ok">`,
 			`${escapeHtml(phrase('nv.dp.ok'))}</button></div>`,
 		].join('');
 	}
@@ -3534,7 +3534,7 @@
 	// avatar).
 	function mascotMini() {
 		return [
-			`<svg class="nv-jmini" viewBox="56 50 208 200" aria-hidden="true"><path d="`,
+			`<svg class="viecl-jmini" viewBox="56 50 208 200" aria-hidden="true"><path d="`,
 			`${MASCOT_BODY}" fill="${MASCOT_FILL}"/><g fill="#201e1e">`,
 			`<ellipse cx="145" cy="156" rx="9" ry="20"/>`,
 			`<ellipse cx="175" cy="156" rx="9" ry="20"/></g></svg>`,
@@ -3549,7 +3549,7 @@
 			dx = flat || mood === 'suspicious' ? 0 : 4,
 			dy = flat ? 6 : mood === 'suspicious' ? 1 : -4;
 		return (
-			'<svg class="nv-star m-' +
+			'<svg class="viecl-sao m-' +
 			mood +
 			'" viewBox="56 50 208 200" aria-hidden="true"><path d="' +
 			MASCOT_BODY +
@@ -3585,24 +3585,24 @@
 			ice = !on && prop.frozen;
 		if (prop.rest && !on)
 			return [
-				`<span class="nv-hck rest${className ? ` ${className}` : ''}${ice ? ' ice' : ''}`,
+				`<span class="viecl-hck rest${className ? ` ${className}` : ''}${ice ? ' ice' : ''}`,
 				`" data-act="hrest" data-id="m:${escapeHtml(todo.id)}" role="img" aria-label="`,
 				`${escapeHtml(phrase('nv.h.rest_aria', { t: todo.title }))}" title="`,
-				`${escapeHtml(phrase('nv.h.rest_t'))}"><i class="hx-ring${ice ? ' icy' : ''}"></i></span>`,
+				`${escapeHtml(phrase('nv.h.rest_t'))}"><i class="soi-vong2${ice ? ' icy' : ''}"></i></span>`,
 			].join('');
 		const lit = on && state.lit && state.lit.id === todo.id ? state.lit : null;
 		const fx = lit
-			? `${lit.ice ? '<i class="hx-ring icy hx-melt"></i>' : ''}<i class="hx-wave"></i>`
+			? `${lit.ice ? '<i class="soi-vong2 icy soi-melt"></i>' : ''}<i class="soi-song2"></i>`
 			: '';
 		return [
-			`<span class="nv-hck${className ? ` ${className}` : ''}`,
+			`<span class="viecl-hck${className ? ` ${className}` : ''}`,
 			`${on ? ' on' : ice ? ' ice' : ''}${lit ? ` lit${lit.ice ? ' thaw' : ''}` : ''}`,
 			`" data-act="${on ? 'uncheck' : 'check'}" data-id="m:${escapeHtml(todo.id)}`,
 			`" role="checkbox" aria-checked="${on}" tabindex="0" aria-label="`,
 			`${escapeHtml(on ? phrase('nv.a.uncheck') : phrase('nv.h.tick', { t: todo.title }))}`,
 			`" title="`,
 			`${escapeHtml(on ? phrase('nv.h.lit_t') : ice ? phrase('nv.h.ice_t') : phrase('nv.h.tick_t'))}`,
-			`">${on ? FLAME_SVG : `<i class="hx-ring${ice ? ' icy' : ''}"></i>`}${fx}</span>`,
+			`">${on ? FLAME_SVG : `<i class="soi-vong2${ice ? ' icy' : ''}"></i>`}${fx}</span>`,
 		].join('');
 	}
 	function streakBadge(todo) {
@@ -3621,9 +3621,9 @@
 			one = (state.hmsg || 0) % activeModel.length;
 		const wkc = status.wk >= 80 ? 'ok' : status.wk >= 50 ? 'mid' : status.wk > 0 ? 'low' : 'off';
 		const tile = (icon, className, v, lb) =>
-			`<div class="nv-hs-t ${className}">${icon}<b>${escapeHtml(v)}</b><span>${escapeHtml(lb)}</span></div>`;
+			`<div class="viecl-hs-chu ${className}">${icon}<b>${escapeHtml(v)}</b><span>${escapeHtml(lb)}</span></div>`;
 		let markup = [
-			`<div class="nv-hs">`,
+			`<div class="viecl-hs">`,
 			`${tile(FLAME_SVG, status.due && status.done === status.due ? 'f' : 'f off', status.due ? `${status.done}/${status.due}` : phrase('nv.h.rest_short'), phrase('nv.d.today'))}`,
 			`${tile(iconSvg('snowflake'), status.ice ? 'i' : 'i off', status.ice, phrase('nv.h.frozen'))}`,
 			`${tile(iconSvg('trophy'), status.top && status.top.k.cur ? 'tr' : 'tr off', status.top ? status.top.k.cur : 0, phrase('nv.h.longest'))}`,
@@ -3631,12 +3631,12 @@
 		].join('');
 		if (!state.hmsgHide) {
 			markup += [
-				`<div class="nv-talk">${mascotStar(activeModel[one].mood)}`,
-				`<div class="nv-bub" aria-live="polite"><span class="nv-bubs">`,
-				`${activeModel.map((match, count) => `<span class="nv-bubt${count === one ? ' on' : ''}"${count === one ? '' : ' aria-hidden="true"'}>${escapeHtml(match.tx)}</span>`).join('')}`,
+				`<div class="viecl-talk">${mascotStar(activeModel[one].mood)}`,
+				`<div class="viecl-bub" aria-live="polite"><span class="viecl-bubs">`,
+				`${activeModel.map((match, count) => `<span class="viecl-bubt${count === one ? ' on' : ''}"${count === one ? '' : ' aria-hidden="true"'}>${escapeHtml(match.tx)}</span>`).join('')}`,
 				`</span>`,
-				`${activeModel.length > 1 ? `<button type="button" class="nv-bubn" data-act="hmsg" aria-label="${escapeHtml(phrase('nv.h.next_line'))}">${activeModel.map((_, count) => `<i${count === one ? ' class="on"' : ''}></i>`).join('')}${iconSvg('chevron-right')}</button>` : ''}`,
-				`</div><button type="button" class="nv-x nv-bubx" data-act="hmsgx" aria-label="`,
+				`${activeModel.length > 1 ? `<button type="button" class="viecl-bubn" data-act="hmsg" aria-label="${escapeHtml(phrase('nv.h.next_line'))}">${activeModel.map((_, count) => `<i${count === one ? ' class="on"' : ''}></i>`).join('')}${iconSvg('chevron-right')}</button>` : ''}`,
+				`</div><button type="button" class="viecl-x viecl-bubx" data-act="hmsgx" aria-label="`,
 				`${escapeHtml(phrase('nv.h.hide_line'))}">${iconSvg('x')}</button></div>`,
 			].join('');
 		}
@@ -3658,10 +3658,10 @@
 							: '')
 					: phrase('nv.rep.next', { t: whenLabelFor(todayIso(), todo.time) });
 		return [
-			`<div class="nv-rrow habit">${habitCheck(todo, 'big')}`,
-			`<button type="button" class="nv-grow" data-open="${escapeHtml(rec.id)}">`,
-			`<span class="nv-ti">${escapeHtml(rec.title)}${streakBadge(todo)}</span>`,
-			`<span class="nv-sc">${escapeHtml(rec.sc)}</span><span class="nv-nx">`,
+			`<div class="viecl-rrow habit">${habitCheck(todo, 'big')}`,
+			`<button type="button" class="viecl-gian" data-open="${escapeHtml(rec.id)}">`,
+			`<span class="viecl-ti">${escapeHtml(rec.title)}${streakBadge(todo)}</span>`,
+			`<span class="viecl-sc">${escapeHtml(rec.sc)}</span><span class="viecl-nx">`,
 			`${escapeHtml(nextItem)}</span></button></div>`,
 		].join('');
 	}
@@ -3681,7 +3681,7 @@
 			habitHeader() +
 			(H.length
 				? H.map(habitRowHtml).join('')
-				: `<div class="nv-empty">${escapeHtml(phrase('nv.h.empty'))}</div>`)
+				: `<div class="viecl-trong">${escapeHtml(phrase('nv.h.empty'))}</div>`)
 		);
 	}
 	// Streak card under a habit's details: the big number, three tiles, a month calendar (rest days keep the
@@ -3783,8 +3783,8 @@
 		const habitBox = todo.habit,
 			ut = habitualTime(todo);
 		let remind = [
-			`<label class="nv-kv"><span>${iconSvg('bell')}${escapeHtml(phrase('nv.h.remind'))}`,
-			`</span><select class="nv-psel" data-hrem="${escapeHtml(todo.id)}" aria-label="`,
+			`<label class="viecl-kv"><span>${iconSvg('bell')}${escapeHtml(phrase('nv.h.remind'))}`,
+			`</span><select class="viecl-psel" data-hrem="${escapeHtml(todo.id)}" aria-label="`,
 			`${escapeHtml(phrase('nv.h.remind'))}">`,
 			`${[
 				['auto', 'nv.h.r_auto'],
@@ -3805,8 +3805,8 @@
 				opts += `<option${heading === habitBox.at ? ' selected' : ''}>${heading}</option>`;
 			}
 			remind += [
-				`<label class="nv-kv"><span>${iconSvg('clock')}${escapeHtml(phrase('nv.h.at'))}`,
-				`</span><select class="nv-psel" data-hat="${escapeHtml(todo.id)}" aria-label="`,
+				`<label class="viecl-kv"><span>${iconSvg('clock')}${escapeHtml(phrase('nv.h.at'))}`,
+				`</span><select class="viecl-psel" data-hat="${escapeHtml(todo.id)}" aria-label="`,
 				`${escapeHtml(phrase('nv.h.at'))}">${opts}</select></label>`,
 			].join('');
 		}
@@ -3819,12 +3819,12 @@
 						? phrase('nv.h.ai_rest')
 						: phrase('nv.h.ai_plan', { t: nudgeTime(todo, prop) });
 			remind += [
-				`<div class="nv-ai">${avatarHtml(CORE_SLUG, 20)}<span>`,
+				`<div class="viecl-ai2">${avatarHtml(CORE_SLUG, 20)}<span>`,
 				`${escapeHtml((ut ? `${phrase('nv.h.ai_usual', { t: ut })} ` : '') + plan)}</span></div>`,
 			].join('');
 		}
 		return [
-			`<div class="nv-stk${prop.frozen ? ' frozen' : ''}`,
+			`<div class="viecl-stk${prop.frozen ? ' frozen' : ''}`,
 			`${prop.doneToday || (prop.rest && !prop.frozen) ? ' lit' : ''}">`,
 			`<div class="nv-stk-top"><div><div class="nv-stk-n">${prop.cur}</div>`,
 			`<div class="nv-stk-l">${escapeHtml(phrase('nv.h.days_lit'))}</div></div>`,
@@ -3835,10 +3835,10 @@
 			`${escapeHtml(phrase('nv.h.longest'))}</span></div></div><div class="nv-stk-mh"><b>`,
 			`${escapeHtml(base.toLocaleDateString(uiLocale(), { month: 'long', year: 'numeric' }))}`,
 			`</b><span>`,
-			`<button type="button" class="nv-x" data-act="hmon" data-v="-1" aria-label="`,
+			`<button type="button" class="viecl-x" data-act="hmon" data-v="-1" aria-label="`,
 			`${escapeHtml(phrase('nv.dp.prev'))}"${canPrev ? '' : ' disabled'}>`,
 			`${iconSvg('chevron-left')}</button>`,
-			`<button type="button" class="nv-x" data-act="hmon" data-v="1" aria-label="`,
+			`<button type="button" class="viecl-x" data-act="hmon" data-v="1" aria-label="`,
 			`${escapeHtml(phrase('nv.dp.next'))}"${canNext ? '' : ' disabled'}>`,
 			`${iconSvg('chevron-right')}</button></span></div><div class="nv-stk-cal">`,
 			`${[1, 2, 3, 4, 5, 6, 0].map((w) => `<span class="wh">${escapeHtml(phrase(WEEKDAY_KEYS[w]))}</span>`).join('')}`,
@@ -3864,7 +3864,7 @@
 			return ''; // a script job keeps its own kind
 		const box = (prop, label) =>
 			[
-				`<label class="nv-prep"><input type="checkbox" data-act="fset" data-k="${prop}`,
+				`<label class="viecl-prep"><input type="checkbox" data-act="fset" data-k="${prop}`,
 				`" data-v="${file[prop] ? '' : '1'}"${file[prop] ? ' checked' : ''}><span>`,
 				`${escapeHtml(phrase(label))}</span></label>`,
 			].join('');
@@ -3872,7 +3872,7 @@
 		return [
 			`${
 				file.mode === 'do'
-					? `<div class="nv-fld"><span>${escapeHtml(phrase('nv.lp.mode'))}</span><div class="nv-seg" role="group">${[
+					? `<div class="viecl-fld"><span>${escapeHtml(phrase('nv.lp.mode'))}</span><div class="viecl-khuc" role="group">${[
 							['suggest', 'nv.lp.m_suggest'],
 							['auto', 'nv.lp.m_auto'],
 							['full', 'nv.lp.m_full'],
@@ -3883,10 +3883,10 @@
 							)
 							.join(
 								'',
-							)}</div><small class="nv-hint${lv === 'full' ? ' full' : ''}" role="status">${escapeHtml(phrase(LEVEL_NOTES[lv]))}</small></div>`
+							)}</div><small class="viecl-nhac${lv === 'full' ? ' full' : ''}" role="status">${escapeHtml(phrase(LEVEL_NOTES[lv]))}</small></div>`
 					: ''
 			}`,
-			`<div class="nv-fld nv-opts">${box('call', 'nv.f.call')}${box('speak', 'nv.f.speak')}`,
+			`<div class="viecl-fld viecl-opts">${box('call', 'nv.f.call')}${box('speak', 'nv.f.speak')}`,
 			`${file.mode === 'do' ? box('last', 'nv.f.last') : ''}</div>`,
 		].join('');
 	}
@@ -3898,7 +3898,7 @@
 		const J = window.NaotaInfo,
 			more = phrase('info.more');
 		return [
-			`<div class="nv-fld nv-opts"><div class="nv-apr"><label class="nv-prep">`,
+			`<div class="viecl-fld viecl-opts"><div class="viecl-apr"><label class="viecl-prep">`,
 			`<input type="checkbox" data-act="fset" data-k="appr" data-v="${file.appr ? '' : '1'}`,
 			`"${file.appr ? ' checked' : ''}><span>${escapeHtml(phrase('kanban.need_approve'))}`,
 			`</span></label>${J ? J.btn(more) : ''}</div>`,
@@ -3912,7 +3912,7 @@
 			me = file.who === 'me';
 		const seg = (key, opts) =>
 			[
-				`<div class="nv-seg" role="group">`,
+				`<div class="viecl-khuc" role="group">`,
 				`${opts.map((opt) => `<button type="button" data-act="fset" data-k="${key}" data-v="${opt[0]}" aria-pressed="${file[key] === opt[0]}">${opt[2] || ''}${escapeHtml(phrase(opt[1]))}</button>`).join('')}</div>`,
 			].join('');
 		const repTxt = file.rule
@@ -3923,16 +3923,16 @@
 				: describeRepeat(file.rule)
 			: phrase('nv.f.rep_none');
 		const head = [
-			`<div class="nv-scrim" data-act="close"></div>`,
-			`<div class="nv-modal" role="dialog" aria-modal="true" aria-labelledby="nvFormT">`,
-			`<form data-form="1"><div class="nv-mh"><h3 id="nvFormT">`,
+			`<div class="viecl-man" data-act="close"></div>`,
+			`<div class="viecl-hop2" role="dialog" aria-modal="true" aria-labelledby="nvFormT">`,
+			`<form data-form="1"><div class="viecl-mh"><h3 id="nvFormT">`,
 			`${escapeHtml(file.loop ? phrase('nv.lp.edit') : file.edit ? phrase('nv.f.edit') : file.kind === 'appt' ? phrase('nv.ap.new') : me ? phrase('nv.f.new_me') : phrase('nv.f.new'))}`,
-			`</h3><button type="button" class="nv-x" data-act="close" aria-label="`,
+			`</h3><button type="button" class="viecl-x" data-act="close" aria-label="`,
 			`${escapeHtml(phrase('nv.close'))}">${iconSvg('x')}</button></div>`,
 			`${
 				file.edit || file.loop
 					? ''
-					: `<div class="nv-seg nv-kindseg" role="group">${[
+					: `<div class="viecl-khuc viecl-kindseg" role="group">${[
 							['task', 'circle-check', 'nv.ap.k_task'],
 							['appt', 'calendar', 'nv.ap.k_appt'],
 						]
@@ -3946,74 +3946,74 @@
 		if (file.loop) {
 			// Fields of a loop that the old Scheduled page let the owner edit directly.
 			return [
-				`${head}<label class="nv-fld"><span>${escapeHtml(phrase('nv.lp.name'))}</span>`,
-				`<input class="nv-inp" id="nvLn" required value="${escapeHtml(file.name || '')}">`,
-				`</label><label class="nv-fld"><span>${escapeHtml(phrase('nv.lp.body'))}</span>`,
-				`<textarea class="nv-ta" id="nvW" required>${escapeHtml(file.text || '')}</textarea>`,
-				`</label><div class="nv-fld"><span>${escapeHtml(phrase('nv.lp.mode'))}</span>`,
+				`${head}<label class="viecl-fld"><span>${escapeHtml(phrase('nv.lp.name'))}</span>`,
+				`<input class="viecl-inp" id="nvLn" required value="${escapeHtml(file.name || '')}">`,
+				`</label><label class="viecl-fld"><span>${escapeHtml(phrase('nv.lp.body'))}</span>`,
+				`<textarea class="viecl-ta" id="nvW" required>${escapeHtml(file.text || '')}</textarea>`,
+				`</label><div class="viecl-fld"><span>${escapeHtml(phrase('nv.lp.mode'))}</span>`,
 				`${seg('lmode', [
 					['suggest', 'nv.lp.m_suggest'],
 					['auto', 'nv.lp.m_auto'],
 					['full', 'nv.lp.m_full'],
 				])}`,
-				`<small class="nv-hint${(file.lmode || 'full') === 'full' ? ' full' : ''}`,
+				`<small class="viecl-nhac${(file.lmode || 'full') === 'full' ? ' full' : ''}`,
 				`" role="status">${escapeHtml(phrase(LEVEL_NOTES[file.lmode] || LEVEL_NOTES.full))}`,
-				`</small></div><label class="nv-fld"><span>${escapeHtml(phrase('nv.lp.every'))}`,
+				`</small></div><label class="viecl-fld"><span>${escapeHtml(phrase('nv.lp.every'))}`,
 				`</span>`,
-				`<input class="nv-inp" id="nvIv" type="number" min="5" step="5" inputmode="numeric" value="`,
+				`<input class="viecl-inp" id="nvIv" type="number" min="5" step="5" inputmode="numeric" value="`,
 				`${escapeHtml(file.iv || '60')}"></label>`,
-				`${file.err ? `<div class="nv-ferr" role="alert">${escapeHtml(file.err)}</div>` : ''}`,
-				`<div class="nv-acts end">`,
-				`<button type="button" class="nv-btn ghost" data-act="close">`,
-				`${escapeHtml(phrase('nv.cancel'))}</button><button type="submit" class="nv-btn pri">`,
+				`${file.err ? `<div class="viecl-ferr" role="alert">${escapeHtml(file.err)}</div>` : ''}`,
+				`<div class="viecl-lam end">`,
+				`<button type="button" class="viecl-nut ghost" data-act="close">`,
+				`${escapeHtml(phrase('nv.cancel'))}</button><button type="submit" class="viecl-nut pri">`,
 				`${escapeHtml(phrase('nv.save'))}</button></div></form></div>`,
 			].join('');
 		}
 		if (file.kind === 'appt') {
 			const dur = Number(file.dur || 60);
 			return [
-				`${head}<label class="nv-fld"><span>${escapeHtml(phrase('nv.ap.what'))}</span>`,
-				`<input class="nv-inp" id="nvW" required placeholder="`,
+				`${head}<label class="viecl-fld"><span>${escapeHtml(phrase('nv.ap.what'))}</span>`,
+				`<input class="viecl-inp" id="nvW" required placeholder="`,
 				`${escapeHtml(phrase('nv.ap.what_ph'))}" value="${escapeHtml(file.text || '')}">`,
-				`</label><div class="nv-fld"><span>${escapeHtml(phrase('nv.ap.start'))}</span>`,
-				`<button type="button" class="nv-pick" data-act="pick-date" data-id="new">`,
-				`${iconSvg('clock')}<span class="nv-lbl">`,
+				`</label><div class="viecl-fld"><span>${escapeHtml(phrase('nv.ap.start'))}</span>`,
+				`<button type="button" class="viecl-chon" data-act="pick-date" data-id="new">`,
+				`${iconSvg('clock')}<span class="viecl-nhan2">`,
 				`${escapeHtml(whenLabelFor(file.date, file.time))}</span>${iconSvg('chevron-right')}`,
-				`</button></div><div class="nv-row2"><label class="nv-fld"><span>`,
+				`</button></div><div class="nv-row2"><label class="viecl-fld"><span>`,
 				`${escapeHtml(phrase('nv.ap.dur'))}</span>`,
-				`${durationSelect(dur, 'id="nvDur"').replace('class="nv-psel"', 'class="nv-inp"')}`,
-				`</label><label class="nv-fld"><span>${escapeHtml(phrase('nv.ap.remind'))}</span>`,
-				`${reminderSelect(file.remind || '15', 'id="nvRem"').replace('class="nv-psel"', 'class="nv-inp"')}`,
-				`</label></div><div class="nv-row2"><div class="nv-fld"><span>`,
+				`${durationSelect(dur, 'id="nvDur"').replace('class="viecl-psel"', 'class="viecl-inp"')}`,
+				`</label><label class="viecl-fld"><span>${escapeHtml(phrase('nv.ap.remind'))}</span>`,
+				`${reminderSelect(file.remind || '15', 'id="nvRem"').replace('class="viecl-psel"', 'class="viecl-inp"')}`,
+				`</label></div><div class="nv-row2"><div class="viecl-fld"><span>`,
 				`${escapeHtml(phrase('nv.k.repeat'))}</span>`,
-				`<button type="button" class="nv-pick" data-act="pick-rep" data-id="new">`,
-				`${iconSvg('repeat')}<span class="nv-lbl">${escapeHtml(repTxt)}</span>`,
+				`<button type="button" class="viecl-chon" data-act="pick-rep" data-id="new">`,
+				`${iconSvg('repeat')}<span class="viecl-nhan2">${escapeHtml(repTxt)}</span>`,
 				`${iconSvg('chevron-right')}</button></div></div>${formTagList(file)}`,
-				`<details class="nv-more2"${file.loc ? ' open' : ''}><summary>${iconSvg('map-pin')}`,
+				`<details class="viecl-more2"${file.loc ? ' open' : ''}><summary>${iconSvg('map-pin')}`,
 				`${escapeHtml(phrase('nv.ap.where'))}</summary>`,
-				`<input class="nv-inp" id="nvLoc" placeholder="`,
+				`<input class="viecl-inp" id="nvLoc" placeholder="`,
 				`${escapeHtml(phrase('nv.ap.where_ph'))}" value="${escapeHtml(file.loc || '')}">`,
-				`</details><label class="nv-prep"><input type="checkbox" id="nvPrep"`,
+				`</details><label class="viecl-prep"><input type="checkbox" id="nvPrep"`,
 				`${file.prep ? ' checked' : ''} data-act="fset" data-k="prep" data-v="`,
 				`${file.prep ? '' : '1'}">${avatarHtml(CORE_SLUG, 18)}<span>`,
 				`${escapeHtml(phrase('nv.ap.prep'))}</span></label>`,
-				`${file.prep ? `<input class="nv-inp" id="nvPrepT" placeholder="${escapeHtml(phrase('nv.ap.prep_ph'))}" value="${escapeHtml(file.prepT || '')}">` : ''}`,
-				`${file.err ? `<div class="nv-ferr" role="alert">${escapeHtml(file.err)}</div>` : ''}`,
-				`<div class="nv-acts end">`,
-				`<button type="button" class="nv-btn ghost" data-act="close">`,
-				`${escapeHtml(phrase('nv.cancel'))}</button><button type="submit" class="nv-btn pri">`,
+				`${file.prep ? `<input class="viecl-inp" id="nvPrepT" placeholder="${escapeHtml(phrase('nv.ap.prep_ph'))}" value="${escapeHtml(file.prepT || '')}">` : ''}`,
+				`${file.err ? `<div class="viecl-ferr" role="alert">${escapeHtml(file.err)}</div>` : ''}`,
+				`<div class="viecl-lam end">`,
+				`<button type="button" class="viecl-nut ghost" data-act="close">`,
+				`${escapeHtml(phrase('nv.cancel'))}</button><button type="submit" class="viecl-nut pri">`,
 				`${escapeHtml(phrase('nv.ap.add'))}</button></div></form></div>`,
 			].join('');
 		}
 		return [
-			`${head}<label class="nv-fld"><span>${escapeHtml(phrase('nv.f.what'))}</span>`,
-			`<textarea class="nv-ta" id="nvW" required placeholder="`,
+			`${head}<label class="viecl-fld"><span>${escapeHtml(phrase('nv.f.what'))}</span>`,
+			`<textarea class="viecl-ta" id="nvW" required placeholder="`,
 			`${escapeHtml(me ? phrase('nv.f.what_ph_me') : phrase('nv.f.what_ph'))}">`,
 			`${escapeHtml(file.text || '')}</textarea></label>`,
 			`${
 				file.edit
 					? ''
-					: `<div class="nv-fld"><span>${escapeHtml(phrase('nv.f.who'))}</span>${seg('who', [
+					: `<div class="viecl-fld"><span>${escapeHtml(phrase('nv.f.who'))}</span>${seg('who', [
 							['me', 'nv.me', iconSvg('circle-user')],
 							['ai', 'nv.naota', mascotMini()],
 						])}</div>`
@@ -4021,34 +4021,34 @@
 			`${
 				me || file.script
 					? ''
-					: `<div class="nv-fld"><span>${escapeHtml(phrase('nv.k.how'))}</span>${seg('mode', [
+					: `<div class="viecl-fld"><span>${escapeHtml(phrase('nv.k.how'))}</span>${seg('mode', [
 							['do', 'nv.mode.do'],
 							['remind', 'nv.mode.remind'],
 						])}</div>`
 			}`,
-			`<div class="nv-row2"><div class="nv-fld"><span>${escapeHtml(phrase('nv.k.when'))}`,
-			`</span><button type="button" class="nv-pick" data-act="pick-date" data-id="new">`,
-			`${iconSvg('clock')}<span class="nv-lbl">`,
+			`<div class="nv-row2"><div class="viecl-fld"><span>${escapeHtml(phrase('nv.k.when'))}`,
+			`</span><button type="button" class="viecl-chon" data-act="pick-date" data-id="new">`,
+			`${iconSvg('clock')}<span class="viecl-nhan2">`,
 			`${escapeHtml(file.date ? whenLabelFor(file.date, file.time) : me ? phrase('nv.d.none') : phrase('nv.f.asap'))}`,
-			`</span>${iconSvg('chevron-right')}</button></div><div class="nv-fld"><span>`,
+			`</span>${iconSvg('chevron-right')}</button></div><div class="viecl-fld"><span>`,
 			`${escapeHtml(phrase('nv.k.repeat'))}</span>`,
-			`<button type="button" class="nv-pick" data-act="pick-rep" data-id="new"`,
+			`<button type="button" class="viecl-chon" data-act="pick-rep" data-id="new"`,
 			`${file.edit && file.cronLocked ? ' disabled' : ''}>${iconSvg('repeat')}`,
-			`<span class="nv-lbl">${escapeHtml(repTxt)}</span>${iconSvg('chevron-right')}`,
+			`<span class="viecl-nhan2">${escapeHtml(repTxt)}</span>${iconSvg('chevron-right')}`,
 			`</button></div></div>`,
 			`${
 				me && file.rule && file.rule.unit !== 'min' && file.rule.unit !== 'hour'
-					? `<div class="nv-fld"><span>${escapeHtml(phrase('nv.h.kind'))}</span>${seg('habit', [
+					? `<div class="viecl-fld"><span>${escapeHtml(phrase('nv.h.kind'))}</span>${seg('habit', [
 							['', 'nv.l.rep', iconSvg('repeat')],
 							['1', 'nv.l.habit', iconSvg('flame', 'c-habit')],
 						])}</div>`
 					: ''
 			}`,
 			`${me ? formTagList(file) : reminderOptions(file) + jobOptions(file)}`,
-			`${file.err ? `<div class="nv-ferr" role="alert">${escapeHtml(file.err)}</div>` : ''}`,
-			`<div class="nv-acts end">`,
-			`<button type="button" class="nv-btn ghost" data-act="close">`,
-			`${escapeHtml(phrase('nv.cancel'))}</button><button type="submit" class="nv-btn pri">`,
+			`${file.err ? `<div class="viecl-ferr" role="alert">${escapeHtml(file.err)}</div>` : ''}`,
+			`<div class="viecl-lam end">`,
+			`<button type="button" class="viecl-nut ghost" data-act="close">`,
+			`${escapeHtml(phrase('nv.cancel'))}</button><button type="submit" class="viecl-nut pri">`,
 			`${escapeHtml(file.edit ? phrase('nv.save') : me ? phrase('nv.f.add') : phrase('nv.f.give'))}`,
 			`</button></div></form></div>`,
 		].join('');
@@ -4636,7 +4636,7 @@
 						window.innerWidth > 760 ? entry.id.replace(/^m[odn]:([^:]+):.*$/, 'm:$1') : state.sel;
 					drawLayer();
 					if (window.innerWidth <= 760) showDetail(entry.id);
-					const te = state.root.querySelector('.nv-titleed');
+					const te = state.root.querySelector('.viecl-titleed');
 					if (te) te.focus();
 					return;
 				}
@@ -5256,7 +5256,7 @@
 				? sendForm('/kanban/task/cancel', { brain: b, id: entry.ref })
 				: sendForm('/reminders/cancel', { brain: b, id: entry.ref }),
 		);
-		const todo = document.querySelector('.nv-toast .nv-undo');
+		const todo = document.querySelector('.viecl-bao2 .viecl-hoan');
 		if (todo) {
 			const prevUndo = todo.onclick;
 			todo.onclick = () => {
@@ -5277,8 +5277,8 @@
 	}
 	function shownRoot() {
 		return window.innerWidth <= 760
-			? state.root.querySelector('.nv-phone')
-			: state.root.querySelector('.nv-desk');
+			? state.root.querySelector('.viecl-dthoai')
+			: state.root.querySelector('.viecl-desk');
 	}
 	function openList(v) {
 		if (window.innerWidth <= 760) {
@@ -5298,7 +5298,7 @@
 		const C = 2 * Math.PI * 9,
 			from = state.ringAt == null ? pct : state.ringAt;
 		return [
-			`<svg class="nv-pring" viewBox="0 0 24 24" aria-hidden="true">`,
+			`<svg class="viecl-pring" viewBox="0 0 24 24" aria-hidden="true">`,
 			`<circle cx="12" cy="12" r="9" class="rb"/>`,
 			`<circle cx="12" cy="12" r="9" class="rf" transform="rotate(-90 12 12)" stroke-dasharray="`,
 			`${C.toFixed(2)}" stroke-dashoffset="${(C * (1 - from)).toFixed(2)}" data-to="`,
@@ -5312,12 +5312,12 @@
 			pct = count ? pr.todayDone / count : 0;
 		const tile = (prop, className, icon, val, label, aria) =>
 			[
-				`<button type="button" class="nv-hs-t nv-put ${className}" data-act="pu-${prop}`,
+				`<button type="button" class="viecl-hs-chu nv-put ${className}" data-act="pu-${prop}`,
 				`" data-pk="${prop}" aria-label="${escapeHtml(aria)}">${icon}<b>${escapeHtml(val)}`,
 				`</b><span>${escapeHtml(label)}</span></button>`,
 			].join('');
 		let markup = [
-			`<div class="nv-pu"><div class="nv-hs nv-pus">`,
+			`<div class="viecl-pu"><div class="viecl-hs viecl-pus">`,
 			`${tile('clean', pr.frozen ? 'i' : pr.clean ? 'f glow' : pr.cur ? 'f' : 'f off', pr.frozen ? iconSvg('snowflake') : FLAME_SVG, pr.cur, phrase(pr.frozen ? 'nv.pu.k_frozen' : 'nv.pu.k_clean'), phrase('nv.pu.k_clean_aria', { n: pr.cur }))}`,
 			`${tile('star', pr.star.length ? `st${pr.starDone === pr.star.length ? ' full' : ''}` : 'st off', iconSvg('star'), pr.star.length ? `${pr.starDone}/${pr.star.length}` : '0', phrase(pr.star.length ? 'nv.pu.k_star' : 'nv.pu.k_star0'), phrase('nv.pu.k_star_aria', { a: pr.starDone, b: pr.star.length }))}`,
 			`${tile('today', !count ? 'rg off' : pct === 1 ? 'rg ok' : 'rg', progressRing(pct), count ? `${pr.todayDone}/${count}` : '0', phrase('nv.d.today'), phrase('nv.pu.k_today_aria', { a: pr.todayDone, b: count }))}`,
@@ -5327,12 +5327,12 @@
 			const bucket = pulseText(v, pr),
 				one = (state.pmsg || 0) % bucket.length;
 			markup += [
-				`<div class="nv-talk">${mascotStar(bucket[one].mood)}`,
-				`<div class="nv-bub" aria-live="polite"><span class="nv-bubs">`,
-				`${bucket.map((match, prop) => `<span class="nv-bubt${prop === one ? ' on' : ''}"${prop === one ? '' : ' aria-hidden="true"'}>${escapeHtml(match.tx)}</span>`).join('')}`,
+				`<div class="viecl-talk">${mascotStar(bucket[one].mood)}`,
+				`<div class="viecl-bub" aria-live="polite"><span class="viecl-bubs">`,
+				`${bucket.map((match, prop) => `<span class="viecl-bubt${prop === one ? ' on' : ''}"${prop === one ? '' : ' aria-hidden="true"'}>${escapeHtml(match.tx)}</span>`).join('')}`,
 				`</span>`,
-				`${bucket.length > 1 ? `<button type="button" class="nv-bubn" data-act="pmsg" aria-label="${escapeHtml(phrase('nv.h.next_line'))}">${bucket.map((_, prop) => `<i${prop === one ? ' class="on"' : ''}></i>`).join('')}${iconSvg('chevron-right')}</button>` : ''}`,
-				`</div><button type="button" class="nv-x nv-bubx" data-act="pmsgx" aria-label="`,
+				`${bucket.length > 1 ? `<button type="button" class="viecl-bubn" data-act="pmsg" aria-label="${escapeHtml(phrase('nv.h.next_line'))}">${bucket.map((_, prop) => `<i${prop === one ? ' class="on"' : ''}></i>`).join('')}${iconSvg('chevron-right')}</button>` : ''}`,
+				`</div><button type="button" class="viecl-x viecl-bubx" data-act="pmsgx" aria-label="`,
 				`${escapeHtml(phrase('nv.h.hide_line'))}">${iconSvg('x')}</button></div>`,
 			].join('');
 		}
@@ -5465,21 +5465,21 @@
 			G = nodate ? [] : nextSteps(v);
 		state.sugs = G;
 		let markup = [
-			`<div class="nv-pue">${mascotStar(nodate ? 'happy' : 'curious')}<b>`,
+			`<div class="viecl-pue">${mascotStar(nodate ? 'happy' : 'curious')}<b>`,
 			`${escapeHtml(phrase({ today: 'nv.pu.e_today', week: 'nv.pu.e_week', nodate: 'nv.pu.e_nodate', over: 'nv.pu.e_over' }[v] || 'nv.pu.e_all'))}`,
 			`</b><span>${escapeHtml(phrase(nodate ? 'nv.pu.e_nodate_sub' : 'nv.pu.e_sub'))}</span>`,
 		].join('');
 		if (!nodate) {
 			if (G.length)
 				markup += [
-					`<div class="nv-sugs"><div class="nv-cap">${escapeHtml(phrase('nv.pu.sug_cap'))}`,
+					`<div class="viecl-sugs"><div class="viecl-cap">${escapeHtml(phrase('nv.pu.sug_cap'))}`,
 					`</div>`,
-					`${G.map((str, one) => `<button type="button" class="nv-sug" data-act="sug" data-v="${one}"><span class="nv-sugp">${iconSvg('plus')}</span><span class="nv-sugt"><b>${escapeHtml(str.t)}</b><small>${escapeHtml(str.why)}</small></span><span class="nv-sugg">${escapeHtml(phrase('nv.pu.sug_add'))}</span></button>`).join('')}</div>`,
+					`${G.map((str, one) => `<button type="button" class="viecl-sug" data-act="sug" data-v="${one}"><span class="viecl-sugp">${iconSvg('plus')}</span><span class="viecl-sugt"><b>${escapeHtml(str.t)}</b><small>${escapeHtml(str.why)}</small></span><span class="viecl-sugg">${escapeHtml(phrase('nv.pu.sug_add'))}</span></button>`).join('')}</div>`,
 				].join('');
 			markup += [
-				`<form class="nv-puq" data-puq="${escapeHtml(v)}"><input class="nv-inp" placeholder="`,
+				`<form class="viecl-puq" data-puq="${escapeHtml(v)}"><input class="viecl-inp" placeholder="`,
 				`${escapeHtml(phrase('nv.pu.q_ph'))}" aria-label="${escapeHtml(phrase('nv.pu.q_ph'))}`,
-				`" enterkeyhint="done"><button type="submit" class="nv-btn pri" aria-label="`,
+				`" enterkeyhint="done"><button type="submit" class="viecl-nut pri" aria-label="`,
 				`${escapeHtml(phrase('nv.f.add_any'))}">${iconSvg('plus')}</button></form>`,
 			].join('');
 		}
@@ -5488,13 +5488,13 @@
 	function cleanDayCard() {
 		const pr = pulseNow();
 		return [
-			`<div class="nv-pok">${FLAME_SVG}<div><b>${escapeHtml(phrase('nv.pu.c_clean'))}</b>`,
+			`<div class="viecl-pok">${FLAME_SVG}<div><b>${escapeHtml(phrase('nv.pu.c_clean'))}</b>`,
 			`<span>${escapeHtml(phrase('nv.pu.ok_today', { n: pr.cur }))}</span></div></div>`,
 		].join('');
 	}
 	function overdueClearedCard() {
 		return [
-			`<div class="nv-pok">${iconSvg('trophy')}<div><b>`,
+			`<div class="viecl-pok">${iconSvg('trophy')}<div><b>`,
 			`${escapeHtml(phrase('nv.pu.c_over'))}</b><span>`,
 			`${escapeHtml(phrase('nv.pu.ok_over', { n: overdueCleared() }))}</span></div></div>`,
 		].join('');
@@ -5505,7 +5505,7 @@
 		let pr = pulseNow(),
 			todays = todayIso(),
 			markup = [
-				`<div class="nv-sheet-b nv-cs"><div class="nv-stk `,
+				`<div class="viecl-tam-b viecl-cs"><div class="viecl-stk `,
 				`${pr.frozen ? 'frozen' : pr.cur ? 'lit' : ''}"><div class="nv-stk-top"><div>`,
 				`<div class="nv-stk-n">${pr.cur}</div><div class="nv-stk-l">`,
 				`${escapeHtml(phrase('nv.pu.cs_label'))}</div></div><span class="nv-stk-big">`,
@@ -5518,15 +5518,15 @@
 				: pr.left
 					? phrase(pr.doneToday ? 'nv.pu.cs_left' : 'nv.pu.cs_left1', { n: pr.left })
 					: phrase('nv.pu.cs_empty');
-		markup += `<div class="nv-cst ${pr.frozen ? 'i' : pr.clean ? 'f' : ''}">${escapeHtml(stt)}</div>`;
+		markup += `<div class="viecl-cst ${pr.frozen ? 'i' : pr.clean ? 'f' : ''}">${escapeHtml(stt)}</div>`;
 		markup += [
-			`<ul class="nv-csr"><li>${escapeHtml(phrase('nv.pu.r1'))}</li><li>`,
+			`<ul class="viecl-csr"><li>${escapeHtml(phrase('nv.pu.r1'))}</li><li>`,
 			`${escapeHtml(phrase('nv.pu.r2'))}</li><li>${escapeHtml(phrase('nv.pu.r3'))}</li><li>`,
 			`${escapeHtml(phrase('nv.pu.r4'))}</li></ul>`,
 		].join('');
 		const mon = shiftDays(todays, -((new Date(`${todays}T12:00:00`).getDay() + 6) % 7) - 21);
 		markup += [
-			`<div class="nv-csg">`,
+			`<div class="viecl-csg">`,
 			`${[1, 2, 3, 4, 5, 6, 0].map((prop) => `<span class="w">${escapeHtml(phrase(WEEKDAY_KEYS[prop]))}</span>`).join('')}`,
 		].join('');
 		for (let one = 0; one < 28; one++) {
@@ -5557,7 +5557,7 @@
 			].join('');
 		}
 		markup += [
-			`</div><div class="nv-csl"><span><i class="c"></i>${escapeHtml(phrase('nv.pu.d_c'))}`,
+			`</div><div class="viecl-csl"><span><i class="c"></i>${escapeHtml(phrase('nv.pu.d_c'))}`,
 			`</span><span><i class="i"></i>${escapeHtml(phrase('nv.pu.d_i'))}</span><span>`,
 			`<i class="e"></i>${escapeHtml(phrase('nv.pu.d_e'))}</span><span><i class="x"></i>`,
 			`${escapeHtml(phrase('nv.pu.d_x'))}</span></div>`,
@@ -5578,7 +5578,7 @@
 				[pr.best >= 30, 'nv.pu.b30', phrase('nv.pu.b_best', { n: pr.best })],
 			];
 		markup += [
-			`<div class="nv-cap">${escapeHtml(phrase('nv.pu.badges'))}</div><div class="nv-csb">`,
+			`<div class="viecl-cap">${escapeHtml(phrase('nv.pu.badges'))}</div><div class="viecl-csb">`,
 			`${B.map((b) => `<div class="bd${b[0] ? '' : ' lock'}">${iconSvg('trophy')}<span><b>${escapeHtml(phrase(b[1]))}</b><small>${escapeHtml(b[2])}</small></span></div>`).join('')}</div>`,
 		].join('');
 		return `${markup}</div>`;
@@ -5606,9 +5606,9 @@
 				.concat(visibleItems('nodate').filter(isPlainTask).slice(0, 2))
 				.filter((one) => !one.raw.repeat);
 		return [
-			`<div class="nv-sheet-b nv-morn"><div class="nv-talk">${mascotStar('excited')}`,
-			`<div class="nv-bub">${escapeHtml(phrase('nv.pu.m_ask', { n: STARS_PER_DAY }))}</div>`,
-			`</div><div class="nv-mcount">${iconSvg('star')}`,
+			`<div class="viecl-tam-b viecl-morn"><div class="viecl-talk">${mascotStar('excited')}`,
+			`<div class="viecl-bub">${escapeHtml(phrase('nv.pu.m_ask', { n: STARS_PER_DAY }))}</div>`,
+			`</div><div class="viecl-mcount">${iconSvg('star')}`,
 			`${escapeHtml(phrase('nv.pu.m_count', { a: pr.star.length, b: STARS_PER_DAY }))}`,
 			`</div>`,
 			`${C.map((one) => {
@@ -5618,10 +5618,10 @@
 						: one.over
 							? phrase('nv.st.over', { d: compactDate(one.date) })
 							: phrase('nv.d.today') + (one.time ? `, ${one.time}` : '');
-				return `<div class="nv-mrow${on ? ' on' : ''}"><span class="nv-grow"><span class="nv-ti">${escapeHtml(one.title)}</span><span class="nv-nx">${escapeHtml(when)}</span></span>${starButtonHtml(one)}</div>`;
+				return `<div class="viecl-mrow${on ? ' on' : ''}"><span class="viecl-gian"><span class="viecl-ti">${escapeHtml(one.title)}</span><span class="viecl-nx">${escapeHtml(when)}</span></span>${starButtonHtml(one)}</div>`;
 			}).join('')}`,
-			`<div class="nv-acts end">`,
-			`<button type="button" class="nv-btn pri" data-act="sheetclose">${iconSvg('sunrise')}`,
+			`<div class="viecl-lam end">`,
+			`<button type="button" class="viecl-nut pri" data-act="sheetclose">${iconSvg('sunrise')}`,
 			`${escapeHtml(phrase('nv.pu.m_go'))}</button></div></div>`,
 		].join('');
 	}
@@ -5631,14 +5631,14 @@
 		if (!entry) return '';
 		const b = (a, icon, key, className) =>
 			[
-				`<button type="button" class="nv-mi${className ? ` ${className}` : ''}" data-act="`,
+				`<button type="button" class="viecl-mi${className ? ` ${className}` : ''}" data-act="`,
 				`${a}" data-id="${escapeHtml(entry.id)}">${iconSvg(icon)}${escapeHtml(phrase(key))}</button>`,
 			].join('');
 		return sheetShell(
 			entry.title,
 			[
-				`<div class="nv-sheet-b"><div class="nv-talk nv-stuck">${mascotStar('suspicious')}`,
-				`<div class="nv-bub">`,
+				`<div class="viecl-tam-b"><div class="viecl-talk viecl-stuck">${mascotStar('suspicious')}`,
+				`<div class="viecl-bub">`,
 				`${escapeHtml(phrase('nv.pu.stuck_q', { n: entry.raw.moves, k: entry.raw.moves + 1 }))}`,
 				`</div></div>${b('stk-today', 'zap', 'nv.pu.stk_today')}`,
 				`${b('stk-split', 'list-checks', 'nv.pu.stk_split')}`,
@@ -5673,8 +5673,8 @@
 		state.sheet = state.celQ.shift();
 		drawLayer();
 		// While a celebration is up it owns the screen: no star pop or toast covering its buttons.
-		const pp = document.querySelector('.nv-pop'),
-			heading = document.querySelector('.nv-toast');
+		const pp = document.querySelector('.viecl-noi'),
+			heading = document.querySelector('.viecl-bao2');
 		if (pp) pp.hidden = true;
 		if (heading) {
 			heading.hidden = true;
@@ -5689,48 +5689,48 @@
 			body = '',
 			btn = (a, key, className) =>
 				[
-					`<button type="button" class="nv-btn${className ? ` ${className}` : ''}" data-act="`,
+					`<button type="button" class="viecl-nut${className ? ` ${className}` : ''}" data-act="`,
 					`${a}">${escapeHtml(phrase(key))}</button>`,
 				].join('');
 		if (sheet.type === 'clean')
 			body = [
-				`<span class="nv-celi f">${FLAME_SVG}</span><div class="nv-celn">${pr.cur}</div>`,
-				`<div class="nv-cell">${escapeHtml(phrase('nv.pu.cs_label'))}</div><h3>`,
+				`<span class="viecl-celi f">${FLAME_SVG}</span><div class="viecl-celn">${pr.cur}</div>`,
+				`<div class="viecl-o4">${escapeHtml(phrase('nv.pu.cs_label'))}</div><h3>`,
 				`${escapeHtml(phrase('nv.pu.c_clean'))}</h3><p>`,
 				`${escapeHtml(phrase(sheet.thaw ? 'nv.pu.c_clean_thaw' : 'nv.pu.c_clean_sub'))}</p>`,
-				`${sheet.badge ? `<div class="nv-celb">${iconSvg('trophy')}${escapeHtml(phrase('nv.pu.c_badge', { n: overdueCleared() }))}</div>` : ''}`,
-				`<div class="nv-acts col">${btn('plan-tom', 'nv.pu.c_plan', 'pri')}`,
+				`${sheet.badge ? `<div class="viecl-celb">${iconSvg('trophy')}${escapeHtml(phrase('nv.pu.c_badge', { n: overdueCleared() }))}</div>` : ''}`,
+				`<div class="viecl-lam col">${btn('plan-tom', 'nv.pu.c_plan', 'pri')}`,
 				`${btn('sheetclose', 'nv.pu.c_later', 'ghost')}</div>`,
 			].join('');
 		else if (sheet.type === 'over')
 			body = [
-				`<span class="nv-celi tr">${iconSvg('trophy')}</span><h3>`,
+				`<span class="viecl-celi tr">${iconSvg('trophy')}</span><h3>`,
 				`${escapeHtml(phrase('nv.pu.c_over'))}</h3><p>`,
 				`${escapeHtml(phrase('nv.pu.ok_over', { n: overdueCleared() }))}</p>`,
-				`${sheet.thaw ? `<div class="nv-celb i">${iconSvg('snowflake')}${escapeHtml(phrase('nv.pu.c_thaw', { n: pr.cur }))}</div>` : ''}`,
+				`${sheet.thaw ? `<div class="viecl-celb i">${iconSvg('snowflake')}${escapeHtml(phrase('nv.pu.c_thaw', { n: pr.cur }))}</div>` : ''}`,
 				`${pr.todayOpen.length ? `<p>${escapeHtml(phrase('nv.pu.c_over_left', { n: pr.todayOpen.length }))}</p>` : ''}`,
-				`<div class="nv-acts col">${btn('sheetclose', 'nv.pu.c_go', 'pri')}</div>`,
+				`<div class="viecl-lam col">${btn('sheetclose', 'nv.pu.c_go', 'pri')}</div>`,
 			].join('');
 		else
 			body = [
 				`${mascotStar('love')}<h3>${escapeHtml(phrase('nv.pu.c_mile', { n: sheet.n }))}</h3>`,
 				`<p>`,
 				`${escapeHtml(phrase('nv.pu.c_mile_sub', { n: sheet.n, m: TASK_MILESTONES.find((x) => x > sheet.n) || sheet.n * 2 }))}`,
-				`</p><div class="nv-celb">${iconSvg('trophy')}`,
+				`</p><div class="viecl-celb">${iconSvg('trophy')}`,
 				`${escapeHtml(phrase('nv.pu.c_mile_badge', { n: sheet.n }))}</div>`,
-				`<div class="nv-acts col">${btn('sheetclose', 'nv.pu.c_yay', 'pri')}</div>`,
+				`<div class="viecl-lam col">${btn('sheetclose', 'nv.pu.c_yay', 'pri')}</div>`,
 			].join('');
 		return [
-			`<div class="nv-sheet-scrim" data-act="sheetclose"></div>`,
-			`<div class="nv-sheet nv-cel" role="dialog" aria-modal="true" aria-label="`,
+			`<div class="viecl-tam-man" data-act="sheetclose"></div>`,
+			`<div class="viecl-tam viecl-cel" role="dialog" aria-modal="true" aria-label="`,
 			`${escapeHtml(phrase('nv.pu.c_aria'))}">${body}</div>`,
 		].join('');
 	}
 	// Ticking one of the owner's tasks: the reward shows at once (sparks, short vibration, gold stars for a
 	// priority), then the server is told.
 	async function tickWithReward(entry, id, match, date, node) {
-		let scope = (node && node.closest('.nv-desk, .nv-phone, .nv-layer')) || shownRoot(),
-			cks = scope.querySelectorAll('.nv-ck'),
+		let scope = (node && node.closest('.viecl-desk, .viecl-dthoai, .nv-layer')) || shownRoot(),
+			cks = scope.querySelectorAll('.viecl-ck'),
 			box = null,
 			star = isStarred(entry);
 		for (let one = 0; one < cks.length; one++)
@@ -5741,9 +5741,9 @@
 		if (box) {
 			box.classList.add('on', 'pop');
 			box.innerHTML = iconSvg('check');
-			const rw = box.closest('.nv-rw');
+			const rw = box.closest('.viecl-rw');
 			if (rw) {
-				const rr = rw.querySelector('.nv-row');
+				const rr = rw.querySelector('.viecl-hang');
 				if (rr) rr.classList.add('done');
 			}
 			const bx = box.getBoundingClientRect();
@@ -5821,7 +5821,7 @@
 			const str = document.createElement('span'),
 				a = (Math.PI * 2 * one) / count + Math.random() * 0.5,
 				rec = (star ? 40 : className === 'ice' ? 36 : 26) + Math.random() * 16;
-			str.className = `nv-spark${star ? ' st' : ''}${className ? ` ${className}` : ''}`;
+			str.className = `viecl-spark${star ? ' st' : ''}${className ? ` ${className}` : ''}`;
 			str.style.left = `${x}px`;
 			str.style.top = `${y}px`;
 			str.style.setProperty('--dx', `${(Math.cos(a) * rec).toFixed(1)}px`);
@@ -5835,7 +5835,7 @@
 		if (reducedMotion()) return;
 		const ch = document.createElement('canvas'),
 			dpr = window.devicePixelRatio || 1;
-		ch.className = 'nv-confetti';
+		ch.className = 'viecl-confetti';
 		document.body.appendChild(ch);
 		const W = (ch.width = innerWidth * dpr),
 			H = (ch.height = innerHeight * dpr),
@@ -5875,14 +5875,14 @@
 	}
 	let popTimer = null;
 	function popStarAt(text, mood) {
-		let node = document.querySelector('.nv-pop');
+		let node = document.querySelector('.viecl-noi');
 		if (!node) {
 			node = document.createElement('div');
-			node.className = 'nv-pop nv-root';
+			node.className = 'viecl-noi viecl-root';
 			node.setAttribute('aria-live', 'polite');
 			document.body.appendChild(node);
 		}
-		node.innerHTML = `${mascotStar(mood || 'excited')}<div class="nv-popb">${escapeHtml(text)}</div>`;
+		node.innerHTML = `${mascotStar(mood || 'excited')}<div class="viecl-popb">${escapeHtml(text)}</div>`;
 		node.hidden = false;
 		node.classList.remove('in');
 		void node.offsetWidth;
@@ -5902,7 +5902,7 @@
 	// After each draw the today ring fills from its previous value and any tile whose number changed bumps
 	// briefly.
 	function animatePulse() {
-		const rf = state.root.querySelectorAll('.nv-pring .rf');
+		const rf = state.root.querySelectorAll('.viecl-pring .rf');
 		if (rf.length) {
 			requestAnimationFrame(() => {
 				requestAnimationFrame(() => {
@@ -5931,7 +5931,7 @@
 		bucket.innerHTML =
 			(state.layer === 'form' ? addFormHtml() : entry ? drawerPaneHtml(entry) : '') +
 			sheetBodyHtml();
-		const te = bucket.querySelector('.nv-titleed');
+		const te = bucket.querySelector('.viecl-titleed');
 		if (te) fitTextarea(te);
 		if (state.sheet && state.sheet.kind === 'watch') mountWatchForm(bucket);
 	}
@@ -6349,7 +6349,7 @@
 			return;
 		}
 		const ch =
-			evt.target.closest && evt.target.closest('.nv-root [role=checkbox], .nv-root .nv-subb');
+			evt.target.closest && evt.target.closest('.viecl-root [role=checkbox], .viecl-root .nv-subb');
 		if (ch && (evt.key === 'Enter' || evt.key === ' ')) {
 			evt.preventDefault();
 			ch.click();
@@ -6360,7 +6360,7 @@
 		}
 	}
 	function handleInput(evt) {
-		if (evt.target.classList && evt.target.classList.contains('nv-titleed'))
+		if (evt.target.classList && evt.target.classList.contains('viecl-titleed'))
 			fitTextarea(evt.target);
 		if (
 			evt.target.dataset &&
@@ -6371,7 +6371,7 @@
 			const q2 = evt.target.value.trim();
 			state.sheet.q = q2;
 			state.sheet.res = null;
-			const box = state.root.querySelector('.nv-nlres');
+			const box = state.root.querySelector('.viecl-nlres');
 			if (box) box.innerHTML = noteHits(state.sheet);
 			clearTimeout(state.nlT);
 			if (q2) state.nlT = setTimeout(() => findNotes(state.sheet.id, q2), 250);
@@ -6461,18 +6461,18 @@
 				state.view = 'rep';
 			}
 		}
-		node.classList.add('nv-root');
+		node.classList.add('viecl-root');
 		node.innerHTML = [
-			`<div class="nv-desk"><nav class="nv-side" aria-label="`,
-			`${escapeHtml(phrase('nv.title'))}"></nav><section class="nv-main">`,
-			`<div class="nv-top"></div><div class="nv-search">${iconSvg('search')}`,
+			`<div class="viecl-desk"><nav class="viecl-ben" aria-label="`,
+			`${escapeHtml(phrase('nv.title'))}"></nav><section class="viecl-chinh">`,
+			`<div class="viecl-tren"></div><div class="viecl-tim">${iconSvg('search')}`,
 			`<input type="search" id="nvQ" autocomplete="off" placeholder="`,
 			`${escapeHtml(phrase('nv.search_ph'))}" aria-label="`,
 			`${escapeHtml(phrase('nv.search_ph'))}"></div><div class="nv-askbox"></div>`,
-			`<div class="nv-view"><div class="nv-empty">${escapeHtml(phrase('common.loading'))}`,
-			`</div></div></section></div><div class="nv-phone"><div class="nv-ptabs"></div>`,
-			`<div class="nv-pbody"></div></div>`,
-			`<button type="button" class="nv-fab" data-act="new" aria-label="`,
+			`<div class="nv-view"><div class="viecl-trong">${escapeHtml(phrase('common.loading'))}`,
+			`</div></div></section></div><div class="viecl-dthoai"><div class="viecl-ptabs"></div>`,
+			`<div class="viecl-pbody"></div></div>`,
+			`<button type="button" class="viecl-fab" data-act="new" aria-label="`,
 			`${escapeHtml(phrase('nv.f.add_any'))}" title="${escapeHtml(phrase('nv.f.add_any'))}`,
 			`">${iconSvg('plus')}</button><div class="nv-layer"></div>`,
 		].join('');
@@ -6500,7 +6500,7 @@
 		}
 		document.addEventListener('keydown', handleKey);
 		window.addEventListener('resize', handleResize);
-		document.addEventListener('scroll', fitSideColumn, { passive: true, capture: true }); // the page scrolls inside #cviewBody
+		document.addEventListener('scroll', fitSideColumn, { passive: true, capture: true }); // the page scrolls inside #khungtrangThan
 		// The list follows the search box a short moment after the last key rather than on each key (2026-11-13):
 		// redrawing a long list per key made the next letter show up late. The delay is short enough to feel
 		// instant.

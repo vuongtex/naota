@@ -71,7 +71,7 @@
 	}
 
 	const actionButton = (act, titleKey, face) =>
-		`<button class="msg-act" type="button" data-act="${act}" title="${escapeHtml(tw(titleKey))}">${face}</button>`;
+		`<button class="tin-lam1" type="button" data-act="${act}" title="${escapeHtml(tw(titleKey))}">${face}</button>`;
 
 	// role is "user" or "naota".
 	// Of the basic buttons, only time and copy are left under a NAOTA message. The old "answer the
@@ -87,7 +87,7 @@
 		const fromNaota = role === 'naota';
 		const time = fmtTime(ts);
 		const timeChip = time
-			? `<span class="msg-time" title="${escapeHtml(fmtTimeFull(ts))}">${escapeHtml(time)}</span>`
+			? `<span class="tin-gio" title="${escapeHtml(fmtTimeFull(ts))}">${escapeHtml(time)}</span>`
 			: '';
 		// A false entry is a button this message does not get.
 		const buttons = [
@@ -106,10 +106,10 @@
 			fromNaota && actionButton('pin', 'cact.pin', ic('pin')),
 			fromNaota && actionButton('speak', 'cact.speak', ic('volume-2')),
 		];
-		return `<div class="msg-acts">${timeChip}${buttons.filter(Boolean).join('')}</div>`;
+		return `<div class="tin-lam">${timeChip}${buttons.filter(Boolean).join('')}</div>`;
 	}
 
-	const isUserMsg = (el) => Boolean(el && el.classList) && el.classList.contains('msg-user');
+	const isUserMsg = (el) => Boolean(el && el.classList) && el.classList.contains('tin-nguoi2');
 
 	// Where each environment object comes from when a test did not pass its own.
 	const REAL_ENV = {
@@ -211,7 +211,7 @@
 
 	// Long user messages fold to ten lines behind "Show more" in both chats: past CLAMP_LINES lines
 	// or CLAMP_CHARS characters. The text sits in `.utext` (class `clamped` while folded) and the
-	// toggle is a `button.clamp-more` in the same bubble; the one delegated listener below serves
+	// toggle is a `button.gon2-them` in the same bubble; the one delegated listener below serves
 	// every chat on the page.
 	const CLAMP_LINES = 10;
 	const CLAMP_CHARS = 900;
@@ -224,11 +224,11 @@
 	const clampLabel = (open) => tw(open ? 'app.show_less' : 'app.show_more');
 
 	const clampButtonHtml = (open) =>
-		`<button class="clamp-more" type="button">${escapeHtml(clampLabel(open))}</button>`;
+		`<button class="gon2-them" type="button">${escapeHtml(clampLabel(open))}</button>`;
 
 	// Fold or unfold the long message holding this button; true when it ends up unfolded.
 	function toggleClamp(btn) {
-		const bubble = (btn.closest && btn.closest('.bubble, .tm-bubble')) || btn.parentNode;
+		const bubble = (btn.closest && btn.closest('.bubble, .doi-bubble')) || btn.parentNode;
 		const body = bubble && bubble.querySelector('.utext');
 		if (!body) return false;
 		body.classList.toggle('clamped');
@@ -239,7 +239,7 @@
 
 	function onPageClick(e) {
 		const clicked = e.target;
-		if (clicked && clicked.classList && clicked.classList.contains('clamp-more')) toggleClamp(clicked);
+		if (clicked && clicked.classList && clicked.classList.contains('gon2-them')) toggleClamp(clicked);
 	}
 
 	if (typeof document !== 'undefined' && document.addEventListener) {

@@ -477,7 +477,7 @@
 		var disabled = ui.busy && ui.busy[job.id] ? ' disabled' : '';
 		function decision(cls, attr, iconName, key) {
 			return button(
-				'ws-btn ' + cls,
+				'kgian-nut ' + cls,
 				dataAttr(attr, safeId) + disabled,
 				(iconName ? icon(iconName) : '') + escapeHtml(say(key)),
 			);
@@ -491,7 +491,7 @@
 			// Only a button that clears the block is the main one; Priority never is. With none (a
 			// blocked team job) Open is the way forward and stays in the row, Priority beside it.
 			var clears = parts.fix + parts.resume;
-			if (clears) actions = clears.replace('class="ws-btn ', 'class="ws-btn primary ') + parts.prio;
+			if (clears) actions = clears.replace('class="kgian-nut ', 'class="kgian-nut primary ') + parts.prio;
 			else besideOpen = parts.prio;
 		} else if (kind === 'check' && box !== 'fix') {
 			actions =
@@ -566,7 +566,7 @@
 			box === 'answer'
 				? ''
 				: button(
-						'ws-btn aj-ask-close',
+						'kgian-nut aj-ask-close',
 						dataAttr('data-aj-ask-close', safeId),
 						escapeHtml(say('ajobs.ask.close')),
 					);
@@ -640,13 +640,13 @@
 		var actions = '';
 		if (boardOff) {
 			actions += button(
-				'ws-btn primary aj-orch-on',
+				'kgian-nut primary aj-orch-on',
 				dataAttr('data-aj-orch-on', safeId) + disabled,
 				icon('power') + escapeHtml(say('ajobs.wait.turn_on')),
 			);
 			if (job.start) {
 				actions += button(
-					'ws-btn aj-start',
+					'kgian-nut aj-start',
 					dataAttr('data-aj-start', safeId) + disabled,
 					icon('play') + escapeHtml(say('ajobs.wait.run_one')),
 				);
@@ -655,7 +655,7 @@
 		// A paused Auto goal keeps Resume (as the main button) and Change engine; a team queue keeps Priority.
 		var sourceButtons = parts.fix + parts.resume + parts.prio;
 		if (sourceButtons && !actions)
-			sourceButtons = sourceButtons.replace('class="ws-btn ', 'class="ws-btn primary ');
+			sourceButtons = sourceButtons.replace('class="kgian-nut ', 'class="kgian-nut primary ');
 		actions += sourceButtons;
 		// A Kanban or team job sits in a queue ("queued 5 min ago"); anything else says when it last changed.
 		var inQueue = job.source === 'chat' || job.source === 'team';
@@ -725,7 +725,7 @@
 		var linked = job.link.title || (job.link.missing ? say('ajobs.link_missing') : job.link.id);
 		var opener = job.link.open
 			? button(
-					'ws-btn aj-link-open',
+					'kgian-nut aj-link-open',
 					dataAttr('data-aj-link', escapeHtml(job.id)),
 					escapeHtml(say('ajobs.open')),
 				)
@@ -764,7 +764,7 @@
 		var found = { fix: '', resume: '', open: '', prio: '', cancel: '', verify: '' };
 		if (job.fix === 'models') {
 			found.fix = button(
-				'ws-btn aj-fix',
+				'kgian-nut aj-fix',
 				dataAttr('data-aj-fix', 'models'),
 				icon('cpu') + escapeHtml(say('ajobs.fix_models')),
 			);
@@ -772,28 +772,28 @@
 		if (job.resume) {
 			var again = job.resume.label === 'retry';
 			found.resume = button(
-				'ws-btn aj-resume',
+				'kgian-nut aj-resume',
 				dataAttr('data-aj-resume', safeId) + off(working),
 				escapeHtml(say(again ? 'ajobs.retry' : 'ajobs.resume')),
 			);
 		}
 		if (canOpen(job)) {
 			found.open = button(
-				'ws-btn aj-open',
+				'kgian-nut aj-open',
 				dataAttr('data-aj-open', safeId),
 				icon('external-link') + escapeHtml(say('ajobs.open')),
 			);
 		}
 		if (job.priority) {
 			found.prio = button(
-				'ws-btn aj-prio',
+				'kgian-nut aj-prio',
 				dataAttr('data-aj-prio', safeId) + off(working),
 				escapeHtml(say(job.priority.on ? 'ajobs.prio_on' : 'ajobs.prio_off')),
 			);
 		}
 		if (job.cancel) {
 			found.cancel = button(
-				'ws-btn aj-cancel',
+				'kgian-nut aj-cancel',
 				dataAttr('data-aj-cancel', safeId) + off(cancelling),
 				escapeHtml(say(cancelling ? 'ajobs.cancelling' : 'ajobs.cancel')),
 			);
@@ -808,7 +808,7 @@
 			job.source !== 'schedule';
 		if (ui.canVerify && verifiable) {
 			found.verify = button(
-				'ws-btn aj-verify',
+				'kgian-nut aj-verify',
 				dataAttr('data-aj-verify', safeId),
 				escapeHtml(say('ajobs.verify_this')),
 			);
@@ -877,7 +877,7 @@
 		var doneButton = '';
 		if (job.bucket === 'done' && !job.archived_at) {
 			doneButton = button(
-				'ws-btn aj-done-btn',
+				'kgian-nut aj-done-btn',
 				dataAttr('data-aj-archive', safeId),
 				icon('check') + escapeHtml(say('ajobs.mark_done')),
 			);
@@ -940,7 +940,7 @@
 		if (!list.length) return '';
 		var open = !!ui.archOpen;
 		var clear = open
-			? button('ws-btn aj-arch-clear', '', icon('trash-2') + escapeHtml(say('ajobs.archive_clear')))
+			? button('kgian-nut aj-arch-clear', '', icon('trash-2') + escapeHtml(say('ajobs.archive_clear')))
 			: '';
 		var head = wrap(
 			'div',
@@ -955,12 +955,12 @@
 				var result = resultText(job);
 				var buttons =
 					button(
-						'ws-btn',
+						'kgian-nut',
 						dataAttr('data-aj-unarchive', safeId),
 						escapeHtml(say('ajobs.archive_back')),
 					) +
 					button(
-						'ws-btn aj-cancel',
+						'kgian-nut aj-cancel',
 						dataAttr('data-aj-delete', safeId),
 						icon('trash-2') + escapeHtml(say('ajobs.archive_delete')),
 					);
@@ -1241,7 +1241,7 @@
 		if (ui.noAssign) return '';
 		if (!ui.assignOpen) {
 			return button(
-				'ws-btn primary aj-assign-open',
+				'kgian-nut primary aj-assign-open',
 				'',
 				icon('plus') + escapeHtml(say('ajobs.assign')),
 			);
@@ -1277,8 +1277,8 @@
 			escapeHtml(ui.criteria || '') +
 			'</textarea>';
 		var buttons =
-			button('ws-btn aj-assign-cancel', '', escapeHtml(say('ajobs.cancel_form'))) +
-			button('ws-btn primary aj-assign-next', '', escapeHtml(say('ajobs.next_step')));
+			button('kgian-nut aj-assign-cancel', '', escapeHtml(say('ajobs.cancel_form'))) +
+			button('kgian-nut primary aj-assign-next', '', escapeHtml(say('ajobs.next_step')));
 		return wrap(
 			'div',
 			'aj-assign',
@@ -1318,9 +1318,9 @@
 			})
 			.join('');
 		var buttons =
-			button('ws-btn aj-assign-edit', lock, escapeHtml(say('ajobs.edit'))) +
+			button('kgian-nut aj-assign-edit', lock, escapeHtml(say('ajobs.edit'))) +
 			button(
-				'ws-btn primary aj-assign-send',
+				'kgian-nut primary aj-assign-send',
 				lock,
 				escapeHtml(say(ui.sending ? 'ajobs.sending' : 'ajobs.confirm')),
 			);
@@ -1350,7 +1350,7 @@
 			: say('ajobs.live_thinking');
 		var planHtml =
 			plan && steps && steps.planHtml
-				? wrap('div', 'steps-plan aj-live-plan', steps.planHtml(plan, true))
+				? wrap('div', 'cacbuoc-kehoach aj-live-plan', steps.planHtml(plan, true))
 				: '';
 		var card =
 			wrap(
@@ -1396,7 +1396,7 @@
 		if (ui.note) head += '<div class="aj-note" role="status">' + escapeHtml(ui.note) + '</div>';
 		if (!data) {
 			var reload = ui.error
-				? ' ' + button('ws-btn aj-reload', '', escapeHtml(say('ajobs.reload')))
+				? ' ' + button('kgian-nut aj-reload', '', escapeHtml(say('ajobs.reload')))
 				: '';
 			var waiting = wrap(
 				'div',
@@ -1435,7 +1435,7 @@
 		var more = '';
 		if (data.next && !doneFolded) {
 			more = button(
-				'ws-btn aj-more',
+				'kgian-nut aj-more',
 				ui.loadingMore ? ' disabled' : '',
 				escapeHtml(say(ui.loadingMore ? 'ajobs.loading' : 'ajobs.more')),
 			);
@@ -1454,13 +1454,13 @@
 		// Said in WORDS ("Needs you 1", "Doing 2"). The old hand icon sat next to the pin and was read
 		// as "pinned hand", which meant nothing to anyone.
 		var needs = counts.needs_you
-			? wrap('span', 'ws-jb-need', escapeHtml(say('ajobs.chip_needs', { n: counts.needs_you })))
+			? wrap('span', 'kgian-cv4-need', escapeHtml(say('ajobs.chip_needs', { n: counts.needs_you })))
 			: '';
 		var running = counts.running
-			? wrap('span', 'ws-jb-run', escapeHtml(say('ajobs.chip_running', { n: counts.running })))
+			? wrap('span', 'kgian-cv4-chay', escapeHtml(say('ajobs.chip_running', { n: counts.running })))
 			: '';
 		return (
-			'<span class="ws-jb" role="img" aria-label="' +
+			'<span class="kgian-cv4" role="img" aria-label="' +
 			label +
 			'" title="' +
 			label +

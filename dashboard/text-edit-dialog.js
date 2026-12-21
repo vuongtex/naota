@@ -69,7 +69,7 @@
 		const chips = kinds.map((entry) => {
 			const on = entry.value === selected;
 			return (
-				'<button type="button" class="ted-kind' +
+				'<button type="button" class="hopchu-kieu' +
 				(on ? ' on' : '') +
 				'" role="radio" aria-checked="' +
 				on +
@@ -98,28 +98,28 @@
 		const limit = max ? ' maxlength="' + max + '"' : '';
 		const shortcut = oneLine
 			? ''
-			: '<span class="ted-keys">' +
+			: '<span class="hopchu-keys">' +
 				escapeHtml(tr('ted.keys', { key: onApple() ? 'Cmd' : 'Ctrl' })) +
 				'</span>';
 		return [
-			'<div class="ted-scrim"></div>',
-			'<div class="ted-box" role="dialog" aria-modal="true" aria-label="' + title + '">',
-			'<div class="ted-grip"></div>',
-			'<div class="ted-head"><span class="ted-title">' + title + '</span>',
-			'<button type="button" class="ted-x" aria-label="' +
+			'<div class="hopchu-man"></div>',
+			'<div class="hopchu-hop" role="dialog" aria-modal="true" aria-label="' + title + '">',
+			'<div class="hopchu-cam"></div>',
+			'<div class="hopchu-dau"><span class="hopchu-tde">' + title + '</span>',
+			'<button type="button" class="hopchu-x" aria-label="' +
 				closeText +
 				'" title="' +
 				closeText +
 				'">',
 			icon('x') + '</button></div>',
-			options.hint ? '<div class="ted-hint">' + escapeHtml(options.hint) + '</div>' : '',
-			'<textarea class="ted-in" rows="' + lines + '"' + limit,
+			options.hint ? '<div class="hopchu-nhac">' + escapeHtml(options.hint) + '</div>' : '',
+			'<textarea class="hopchu-vao" rows="' + lines + '"' + limit,
 			' placeholder="' + escapeHtml(options.placeholder || '') + '"></textarea>',
 			kindChips(options, kinds, selected),
-			'<div class="ted-err" role="status" hidden></div>',
-			'<div class="ted-foot"><span class="ted-count" aria-live="polite"></span>' + shortcut,
-			'<button type="button" class="ted-cancel">' + escapeHtml(tr('ted.cancel')) + '</button>',
-			'<button type="button" class="ted-save">' +
+			'<div class="hopchu-loi" role="status" hidden></div>',
+			'<div class="hopchu-chan"><span class="hopchu-dem" aria-live="polite"></span>' + shortcut,
+			'<button type="button" class="hopchu-huy2">' + escapeHtml(tr('ted.cancel')) + '</button>',
+			'<button type="button" class="hopchu-luu">' +
 				escapeHtml(options.saveLabel || tr('ted.save')) +
 				'</button>',
 			'</div></div>',
@@ -139,14 +139,14 @@
 			let saving = false;
 
 			const wrap = document.createElement('div');
-			wrap.className = options.singleLine ? 'ted-wrap ted-one' : 'ted-wrap';
+			wrap.className = options.singleLine ? 'hopchu-bao hopchu-one' : 'hopchu-bao';
 			wrap.innerHTML = boxHtml(options, kinds, kind, max);
 			document.body.append(wrap);
 			const find = (selector) => wrap.querySelector(selector);
-			const field = find('.ted-in');
-			const counter = find('.ted-count');
-			const errorLine = find('.ted-err');
-			const saveButton = find('.ted-save');
+			const field = find('.hopchu-vao');
+			const counter = find('.hopchu-dem');
+			const errorLine = find('.hopchu-loi');
+			const saveButton = find('.hopchu-luu');
 			field.value = original;
 
 			const change = (canBeEmpty) => pending(original, field.value, originalKind, kind, canBeEmpty);
@@ -158,7 +158,7 @@
 				const used = field.value.length;
 				const level = counterState(used, max);
 				counter.textContent = counterText(used, max);
-				counter.className = level ? 'ted-count ' + level : 'ted-count';
+				counter.className = level ? 'hopchu-dem ' + level : 'hopchu-dem';
 				saveButton.disabled = saving || !change(options.allowEmpty);
 				fitHeight();
 			}
@@ -211,7 +211,7 @@
 			}
 			function pickKind(chip) {
 				kind = chip.dataset.kind;
-				for (const other of wrap.querySelectorAll('.ted-kind')) {
+				for (const other of wrap.querySelectorAll('.hopchu-kieu')) {
 					other.classList.toggle('on', other === chip);
 					other.setAttribute('aria-checked', String(other === chip));
 				}
@@ -219,16 +219,16 @@
 			}
 
 			const dismiss = () => finish(false);
-			find('.ted-x').onclick = dismiss;
-			find('.ted-cancel').onclick = dismiss;
+			find('.hopchu-x').onclick = dismiss;
+			find('.hopchu-huy2').onclick = dismiss;
 			// A tap on the dimmed page closes only when nothing would be lost.
-			find('.ted-scrim').onclick = () => (change(true) ? field.focus() : finish(false));
+			find('.hopchu-man').onclick = () => (change(true) ? field.focus() : finish(false));
 			saveButton.onclick = save;
 			field.addEventListener('input', () => {
 				setError('');
 				update();
 			});
-			for (const chip of wrap.querySelectorAll('.ted-kind')) chip.onclick = () => pickKind(chip);
+			for (const chip of wrap.querySelectorAll('.hopchu-kieu')) chip.onclick = () => pickKind(chip);
 			document.addEventListener('keydown', onKey, true);
 
 			shown = { wrap, finish };

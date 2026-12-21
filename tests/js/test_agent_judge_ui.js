@@ -261,7 +261,7 @@ function fakeFetch(status, body, seen) {
   const css = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8');
   check(
     'CSS phán xử: chữ 16px, nút 44px',
-    /\.agj \{[^}]*font-size: 16px/.test(css) && /\.agj-btn \{[^}]*min-height: 44px/.test(css),
+    /\.cham3 \{[^}]*font-size: 16px/.test(css) && /\.cham-nut \{[^}]*min-height: 44px/.test(css),
   );
   const idx = fs.readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8');
   check(
@@ -279,10 +279,10 @@ function fakeFetch(status, body, seen) {
   const mh = TM.membersHtml(team, [], 'ag_2');
   check(
     'hàng thành viên đang mở có ô phán xử theo đúng nhóm',
-    mh.includes('class="agj-host" data-judge-slug="minh" data-judge-ctx="team:t1"'),
+    mh.includes('class="cham-chua" data-judge-slug="minh" data-judge-ctx="team:t1"'),
     mh,
   );
-  check('hàng thành viên đóng thì không tải', !TM.membersHtml(team, [], null).includes('agj-host'));
+  check('hàng thành viên đóng thì không tải', !TM.membersHtml(team, [], null).includes('cham-chua'));
   const lim = TM.limitsHtml({
     authority: {
       limits: [

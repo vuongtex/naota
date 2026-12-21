@@ -68,7 +68,7 @@ async function scroll(target) {
 function openPageLayout() {
   const chat = box({ height: 3000, viewport: 500 });
   const pageBody = box({ height: 4000, viewport: 600 });
-  elementsById = { cview: box({ children: [pageBody] }), cviewBody: pageBody, chatArea: chat };
+  elementsById = { cview: box({ children: [pageBody] }), khungtrangThan: pageBody, chatArea: chat };
   return { chat, pageBody };
 }
 
@@ -84,7 +84,7 @@ async function cockpitScrollsChat() {
   const chat = box({ height: 3000, viewport: 500 });
   elementsById = {
     cview: hiddenBox(),
-    cviewBody: box({ height: 4000, viewport: 600 }),
+    khungtrangThan: box({ height: 4000, viewport: 600 }),
     chatArea: chat,
   };
   const reply = await scroll('bottom');
@@ -116,7 +116,7 @@ async function flushPagePicksTallestChild() {
   });
   elementsById = {
     cview: box({ children: [pageBody] }),
-    cviewBody: pageBody,
+    khungtrangThan: pageBody,
     chatArea: box({ height: 3000, viewport: 500 }),
   };
   await scroll('page_bottom');
@@ -130,7 +130,7 @@ async function flushPagePicksTallestChild() {
 async function pageTargetWithoutPage() {
   elementsById = {
     cview: hiddenBox(),
-    cviewBody: box(),
+    khungtrangThan: box(),
     chatArea: box({ height: 3000, viewport: 500 }),
   };
   const reply = await scroll('page_bottom');
@@ -144,7 +144,7 @@ async function pageTargetWithoutPage() {
 async function nothingScrollableUsesWindow() {
   elementsById = {
     cview: hiddenBox(),
-    cviewBody: box(),
+    khungtrangThan: box(),
     chatArea: box({ height: 100, viewport: 500 }),
   };
   const reply = await scroll('bottom');
@@ -162,7 +162,7 @@ async function chatPageNamesChat() {
   const chat = box({ height: 3000, viewport: 500 });
   elementsById = {
     cview: box({ children: [chat] }),
-    cviewBody: box({ overflowY: 'hidden', children: [chat] }),
+    khungtrangThan: box({ overflowY: 'hidden', children: [chat] }),
     chatArea: chat,
   };
   const reply = await scroll('bottom');

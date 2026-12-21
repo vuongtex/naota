@@ -46,7 +46,7 @@ function makeStubElement() {
   return element;
 }
 
-const partSelectors = ['.pet-body', '.pet-menu', '.pet-rig', '.pet-ring', '.pet-face', '.pet-eyes'];
+const partSelectors = ['.thucung-than', '.pet-menu', '.thucung-rig', '.thucung-vong2', '.thucung-mat2', '.thucung-eyes'];
 const parts = Object.fromEntries(partSelectors.map((selector) => [selector, makeStubElement()]));
 parts.svg = makeStubElement();
 const petRoot = makeStubElement();

@@ -2,8 +2,8 @@
 
 The real bug: the domain input shrank to a thin line and the user had nowhere to type.
 
-How it happened (worth remembering, it can return in any horizontal row of quick-set):
-  style.css used to give EVERY button inside `.quick-set-body` `width:100%`, which is right when
+How it happened (worth remembering, it can return in any horizontal row of nhanh2-dat):
+  style.css used to give EVERY button inside `.nhanh2-dat-than` `width:100%`, which is right when
   buttons stack vertically. In a flex row, though, an item with `width:100%` keeps
   `flex-basis:auto`, so it asks for the WHOLE row. The input next to it declared `flex:1`
   (basis 0), so it asked for nothing. The total overflowed, the browser shrank items in
@@ -91,44 +91,44 @@ check(
 )
 check(
     'the SSL row gives its buttons a flex size (one selector for solid and ghost buttons)',
-    css_has(r'\.dom-ssl \.gcard-btn\{[^}]*flex:1 1 0'),
+    css_has(r'\.tenmien-ssl \.gcard-btn\{[^}]*flex:1 1 0'),
 )
 
-# The rule behind the old bug must not return: no quick-set button is forced full width blindly.
+# The rule behind the old bug must not return: no nhanh2-dat button is forced full width blindly.
 # (.gcard-btn is already width:auto by itself, see console.css.)
 check(
-    'style.css no longer forces every quick-set button to full width',
-    re.search(r'\.quick-set-body \.s-btn[^{]*\{[^}]*width: 100%', STYLE) is None,
+    'style.css no longer forces every nhanh2-dat button to full width',
+    re.search(r'\.nhanh2-dat-than \.s-btn[^{]*\{[^}]*width: 100%', STYLE) is None,
 )
 
 # Narrow screens still stack vertically.
 check(
     'narrow screens turn both rows into columns',
-    '@media(max-width:600px){.dom-field,.dom-ssl{flex-direction:column}' in DOM_CSS,
+    '@media(max-width:600px){.dom-field,.tenmien-ssl{flex-direction:column}' in DOM_CSS,
 )
 
 # The markup has to match, or the checks above would test nothing.
 domain_row = between(INDEX, '<div class="dom-field">', '</div>')
 check(
     'markup: the domain row is still an input plus a .gcard-btn button',
-    'id="setDomain"' in domain_row and 'class="gcard-btn" id="saveDomain"' in domain_row,
+    'id="datDomain"' in domain_row and 'class="gcard-btn" id="luuDomain"' in domain_row,
 )
 
 # One button family for the WHOLE block. Seen before: one page mixed a full-width purple button
 # (.s-btn), a full-width outline button (.s-btn-ghost), an accent outline button (.test-btn) and
 # a plain one (.gcard-btn), a different style on every card.
-first_card = between(INDEX, '<div class="quick-set-body">', '</details>')
+first_card = between(INDEX, '<div class="nhanh2-dat-than">', '</details>')
 check(
-    'no stray .s-btn/.test-btn buttons inside quick-set',
+    'no stray .s-btn/.test-btn buttons inside nhanh2-dat',
     not re.search(r'class="[^"]*\b(s-btn|s-btn-ghost|test-btn)\b', first_card),
 )
 # The Voice card saves each field on its own, so it has no Save button; it also holds an
-# Advanced <details>, so the slice must reach the end of quick-set, not the first </details>.
-whole_quick_set = between(INDEX, '<div class="quick-set-body">', '\n        </details>')
+# Advanced <details>, so the slice must reach the end of nhanh2-dat, not the first </details>.
+whole_quick_set = between(INDEX, '<div class="nhanh2-dat-than">', '\n        </details>')
 check(
     "each card's Save button sits in a right-aligned action row",
-    whole_quick_set.count('class="js-actions qs-foot"') >= 1
-    and '.quick-set-body .js-actions.qs-foot { justify-content: flex-end;' in STYLE,
+    whole_quick_set.count('class="nhap-lam nhanh-chan"') >= 1
+    and '.nhanh2-dat-than .nhap-lam.nhanh-chan { justify-content: flex-end;' in STYLE,
 )
 
 if failures:

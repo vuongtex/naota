@@ -209,7 +209,7 @@ check('the centre editor has an Open in new tab button', /function openLink\(/.t
 
 const stylesheet = readRepoFile('dashboard/style.css');
 const countOf = (pattern) => (stylesheet.match(pattern) || []).length;
-check('style.css has the .jvhl overlay', contains(stylesheet, '.jvhl-view, .jvhl .jvhl-ta'));
+check('style.css has the .tomau overlay', contains(stylesheet, '.tomau-xem2, .tomau .tomau-ta'));
 check(
   'style.css reserves scrollbar room on both layers',
   /scrollbar-gutter:\s*stable/.test(stylesheet),
@@ -220,7 +220,7 @@ check(
 );
 check(
   'the textarea text is TRANSPARENT so the colour layer shows through',
-  /\.jvhl-ta \{[^}]*color: transparent/.test(stylesheet),
+  /\.tomau-ta \{[^}]*color: transparent/.test(stylesheet),
 );
 
 console.log();

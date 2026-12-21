@@ -227,7 +227,7 @@
 
 	// Real turn state (sent by app.js) -> eyes and orbit ring. `spin` is degrees per second,
 	// `dashes` the dash pattern on pathLength 360, `opacity` the ring opacity. Stroke and
-	// colour are CSS's job (.pet-ring by data-state). Resting states are deliberately faint and
+	// colour are CSS's job (.thucung-vong2 by data-state). Resting states are deliberately faint and
 	// every working state fully opaque: at 0.6-0.95 with a thin pale stroke nobody could tell
 	// whether the mascot was busy.
 	// FEW LONG STREAKS: "44 46" is a 90 cycle, 4 streaks around the body. 16-24 small dots
@@ -548,26 +548,26 @@
 		root.dataset.menu = '0';
 		// The owner's picture is clipped to the chosen shape and hidden while there is none.
 		root.innerHTML = [
-			'<button type="button" class="pet-body" aria-label="Naota">',
+			'<button type="button" class="thucung-than" aria-label="Naota">',
 			'<svg viewBox="0 0 320 320" aria-hidden="true">',
 			'<defs><clipPath id="naotaPetClip"><path class="pet-clip"></path></clipPath></defs>',
-			'<g class="pet-rig">',
-			'<path class="pet-ring" pathLength="360"></path>',
-			'<path class="pet-face"></path>',
+			'<g class="thucung-rig">',
+			'<path class="thucung-vong2" pathLength="360"></path>',
+			'<path class="thucung-mat2"></path>',
 			'<image class="pet-photo" x="54" y="54" width="212" height="212" preserveAspectRatio="xMidYMid slice" ',
 			'clip-path="url(#naotaPetClip)" display="none"></image>',
-			'<g class="pet-eyes"></g>',
+			'<g class="thucung-eyes"></g>',
 			'</g></svg></button>',
 			'<div class="pet-menu" hidden></div>',
 		].join('');
 		document.body.appendChild(root);
 		const part = (selector) => root.querySelector(selector);
-		bodyButton = part('.pet-body');
+		bodyButton = part('.thucung-than');
 		menuBox = part('.pet-menu');
-		rigGroup = part('.pet-rig');
-		ringPath = part('.pet-ring');
-		facePath = part('.pet-face');
-		eyesGroup = part('.pet-eyes');
+		rigGroup = part('.thucung-rig');
+		ringPath = part('.thucung-vong2');
+		facePath = part('.thucung-mat2');
+		eyesGroup = part('.thucung-eyes');
 		clipShape = part('.pet-clip');
 		photoImage = part('.pet-photo');
 		bindInteractions();
@@ -578,7 +578,7 @@
 	// of them removes this class, so it is the one place that never lies.
 	function micIsOn() {
 		const button = document.getElementById('voiceBtn');
-		return !!(button && button.classList.contains('handsfree'));
+		return !!(button && button.classList.contains('na-handsfree'));
 	}
 
 	// Icons come from the shared icon layer (window.ic), never emoji: emoji look different on
@@ -1445,7 +1445,7 @@
 	// 274, past the old 58..262 box. Widening every portrait would shrink the avatars and marks
 	// already in use, a change nobody asked for, so only ringed ones widen.
 	const portraitBox = (ringed) => (ringed ? '42 42 236 236' : '58 58 204 204');
-	// The ring reuses the body path scaled 1.14x about the centre, like the live .pet-ring.
+	// The ring reuses the body path scaled 1.14x about the centre, like the live .thucung-vong2.
 	function portraitRing(d, rim, ringed) {
 		if (!ringed) return '';
 		return (
@@ -1541,7 +1541,7 @@
 			.map((name) => {
 				const face = portrait(name, look.palette, Object.assign({}, extra, portraitOpts(look)));
 				return (
-					`<button type="button" class="pet-pick" data-pet-shape="${esc(name)}" aria-pressed="${name === look.shape}">` +
+					`<button type="button" class="thucung-chon" data-pet-shape="${esc(name)}" aria-pressed="${name === look.shape}">` +
 					`${face}<span>${esc(tr(SHAPES[name].key))}</span></button>`
 				);
 			})
@@ -1555,7 +1555,7 @@
 	function customSwatch(kind, active, fill, value, text) {
 		const dot = active ? 'background:' + esc(fill) : '';
 		return (
-			`<label class="pet-swatch pet-swatch-custom" data-pet-custom="${kind}" aria-pressed="${active}" title="${esc(text)}">` +
+			`<label class="thucung-swatch thucung-swatch-custom" data-pet-custom="${kind}" aria-pressed="${active}" title="${esc(text)}">` +
 			`<i style="${dot}"></i>` +
 			`<input type="color" data-pet-${colorAttr(kind)} value="${esc(value)}" aria-label="${esc(text)}"></label>`
 		);
@@ -1568,19 +1568,19 @@
 		);
 	}
 	function sectionHead(title, tag, tagText) {
-		const badge = tag ? `<span class="gcard-tag" data-pet-tag="${tag}">${esc(tagText)}</span>` : '';
-		return `<div class="settings-card-head pet-ed-head"><b>${esc(title)}</b>${badge}</div>`;
+		const badge = tag ? `<span class="theg-nhan" data-pet-tag="${tag}">${esc(tagText)}</span>` : '';
+		return `<div class="caidat-the3-dau thucung-ed-dau"><b>${esc(title)}</b>${badge}</div>`;
 	}
 	function slider(attr, min, max, step, value, startText, endText, aria) {
 		return (
-			`<div class="pet-range-row"><span>${esc(startText)}</span>` +
-			`<input type="range" class="pet-range" ${attr} min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${esc(aria)}">` +
+			`<div class="thucung-range-hang"><span>${esc(startText)}</span>` +
+			`<input type="range" class="thucung-range" ${attr} min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${esc(aria)}">` +
 			`<span>${esc(endText)}</span></div>`
 		);
 	}
 	function swatchButton(attr, name, active, fill, text) {
 		return (
-			`<button type="button" class="pet-swatch" ${attr}="${esc(name)}" aria-pressed="${active}" title="${esc(text)}" aria-label="${esc(text)}">` +
+			`<button type="button" class="thucung-swatch" ${attr}="${esc(name)}" aria-pressed="${active}" title="${esc(text)}" aria-label="${esc(text)}">` +
 			`<i style="background:${esc(fill)}"></i></button>`
 		);
 	}
@@ -1592,7 +1592,7 @@
 		if (o.image) parts.push(pictureHtml(look));
 		parts.push(
 			sectionHead(tr('settings.pet_shape', 'Shape')),
-			`<div class="pet-picker" role="group" data-pet-part="shapes">${shapePickerHtml(look, o)}</div>`,
+			`<div class="thucung-picker" role="group" data-pet-part="shapes">${shapePickerHtml(look, o)}</div>`,
 		);
 		if (o.size) {
 			const sizeText = tr('settings.pet_size', 'Size');
@@ -1617,7 +1617,7 @@
 		const paletteCustom = look.palette === 'custom';
 		parts.push(
 			sectionHead(tr('settings.pet_color', 'Palette'), 'palette', paletteLabel(look)),
-			'<div class="pet-picker" role="group">' +
+			'<div class="thucung-picker" role="group">' +
 				paletteSwatches.join('') +
 				customSwatch(
 					'palette',
@@ -1635,7 +1635,7 @@
 		});
 		parts.push(
 			sectionHead(tr('settings.pet_eye', 'Eye colour'), 'eye', eyeLabel(look)),
-			'<div class="pet-picker" role="group">' +
+			'<div class="thucung-picker" role="group">' +
 				eyeSwatches.join('') +
 				customSwatch(
 					'eye',
@@ -1675,13 +1675,13 @@
 			'Upload a picture',
 		);
 		let html =
-			'<div class="settings-card-head pet-ed-head">' +
+			'<div class="caidat-the3-dau thucung-ed-dau">' +
 			`<b>${esc(tr('settings.pet_image', 'Own picture'))}</b>` +
 			(inUse
-				? `<span class="gcard-tag">${esc(tr('settings.pet_image_on', 'In use'))}</span>`
+				? `<span class="theg-nhan">${esc(tr('settings.pet_image_on', 'In use'))}</span>`
 				: '') +
 			'</div>' +
-			'<div class="aa-upload pet-upload">' +
+			'<div class="anhdd-tailen thucung-tailen">' +
 			`<button type="button" class="gcard-btn ghost" data-pet-upload>${icon} ${esc(uploadText)}</button>` +
 			(inUse
 				? '<button type="button" class="gcard-btn ghost" data-pet-unimg>' +
@@ -1689,10 +1689,10 @@
 					'</button>'
 				: '') +
 			'<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-pet-file hidden></div>' +
-			'<div class="aa-upload-msg pet-upload-msg" role="status" aria-live="polite"></div>';
+			'<div class="anhdd-tailen-tin pet-upload-msg" role="status" aria-live="polite"></div>';
 		if (inUse) {
 			html +=
-				`<label class="pet-favicon"><input type="checkbox" data-pet-favicon${look.favicon ? ' checked' : ''}> ` +
+				`<label class="thucung-favicon"><input type="checkbox" data-pet-favicon${look.favicon ? ' checked' : ''}> ` +
 				`<span>${esc(tr('settings.pet_favicon', 'Use as the browser tab icon'))}</span></label>`;
 		}
 		return html;
@@ -1888,7 +1888,7 @@
 	// comes back: an owner's logo is theirs and no creature covers it. Only the INSIDE of the
 	// mark slot is replaced; the "NAOTA" text sits next to it in the same block and replacing
 	// the block would wipe it on every shape or palette change.
-	const MARK_SLOTS = '.rail-brand .brand-mark, .brand .brand-icon';
+	const MARK_SLOTS = '.cot-brand .hieu-dau2, .brand .hieu-hinh';
 	let ownLogo = false; // the owner uploaded their own logo
 	// Portrait options matching the live pet: custom body, eye colour, eye size, picture.
 	const liveOpts = () => ({
@@ -1907,12 +1907,12 @@
 		document.querySelectorAll(MARK_SLOTS).forEach((slot) => {
 			if (slot.dataset.brandGoc === undefined) slot.dataset.brandGoc = slot.innerHTML;
 			if (useMark) {
-				slot.classList.add('brand-pet');
+				slot.classList.add('hieu-pet');
 				slot.innerHTML = portrait(cfg.shape, cfg.palette, liveOpts());
 				return;
 			}
-			if (!slot.classList.contains('brand-pet')) return;
-			slot.classList.remove('brand-pet');
+			if (!slot.classList.contains('hieu-pet')) return;
+			slot.classList.remove('hieu-pet');
 			slot.innerHTML = slot.dataset.brandGoc;
 		});
 	}

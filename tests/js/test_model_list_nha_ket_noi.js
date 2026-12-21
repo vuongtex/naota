@@ -49,7 +49,7 @@ function check(label, passed) {
 
 // Pull the visible provider headings and model ids out of the rendered markup.
 const providerHeadings = (html) =>
-  [...html.matchAll(/class="mb-prov[^"]*" data-prov="([^"]*)"><span>([^<]*)/g)].map((m) => m[2]);
+  [...html.matchAll(/class="mauchon-prov[^"]*" data-prov="([^"]*)"><span>([^<]*)/g)].map((m) => m[2]);
 const modelIds = (html) => [...html.matchAll(/data-model="([^"]*)"/g)].map((m) => m[1]);
 const sameList = (actual, expected) => JSON.stringify(actual) === JSON.stringify(expected);
 const renderWith = (extra) => modelList.render({ providers: PROVIDERS, ...extra });

@@ -41,10 +41,10 @@ function check(label, passed) {
 }
 
 // ---- 1. The entry point exists, inside the account block of #quickSet ----
-check('index.html có điểm neo #setTfaRow', /id="setTfaRow"/.test(indexHtml));
+check('index.html có điểm neo #datTfaHang', /id="datTfaHang"/.test(indexHtml));
 const quickSettings = indexHtml.slice(indexHtml.indexOf('id="quickSet"'));
 const accountBlock = quickSettings.slice(quickSettings.indexOf('Tài khoản đăng nhập'));
-const anchorAt = accountBlock.indexOf('id="setTfaRow"');
+const anchorAt = accountBlock.indexOf('id="datTfaHang"');
 check(
   "điểm neo nằm trong khối 'Tài khoản đăng nhập', không lạc sang khối khác",
   anchorAt >= 0 && anchorAt < accountBlock.indexOf('</div>\n      </div>') + 4000,
@@ -106,7 +106,7 @@ check(
 check('luồng quét QR vẫn ở trang Tài khoản', consoleJs.includes('/auth/2fa/start'));
 
 // ---- 3. Styling and cache busting ----
-check('console.css có kiểu cho dòng trạng thái', /\.set-tfa\s*\{/.test(consoleCss));
+check('console.css có kiểu cho dòng trạng thái', /\.dat-tfa\s*\{/.test(consoleCss));
 function versionParam(pattern) {
   const found = indexHtml.match(pattern);
   return found ? Number(found[1]) : -1;

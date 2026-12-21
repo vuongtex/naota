@@ -97,7 +97,7 @@ check(
 );
 check(
   'details show the level a reminder or loop runs at',
-  /pairHtml\(\s*phrase\('nv\.lp\.mode'\),\s*\[\s*`<span class="nv-lvl/.test(js),
+  /pairHtml\(\s*phrase\('nv\.lp\.mode'\),\s*\[\s*`<span class="viecl-lvl/.test(js),
 );
 check(
   'editing a script job sends no type or options',
@@ -120,7 +120,7 @@ check(
 // ---- the form's buttons stay in reach
 check(
   'Cancel and Save stick to the bottom of the form',
-  /\.nv-modal \.nv-acts\.end \{ position: sticky; bottom: -18px;/.test(css),
+  /\.viecl-hop2 \.viecl-lam\.end \{ position: sticky; bottom: -18px;/.test(css),
 );
 
 // ---- old renderers are gone

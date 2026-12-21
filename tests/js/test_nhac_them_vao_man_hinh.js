@@ -125,8 +125,8 @@ check(
     usageGate.test(nudge),
 );
 check(
-  'CANARY: màn đăng nhập, bộ cài đặt lần đầu (.modal-overlay.open) hay ngăn kéo menu đang mở thì không đếm, không nhắc',
-  /\.modal-overlay\.open/.test(nudge) && /nav-open/.test(nudge),
+  'CANARY: màn đăng nhập, bộ cài đặt lần đầu (.hop-phu2.open) hay ngăn kéo menu đang mở thì không đếm, không nhắc',
+  /\.hop-phu2\.open/.test(nudge) && /nav-open/.test(nudge),
 );
 check(
   'chỉ đếm khi trang đang hiện và người dùng vừa chạm hay gõ trong 1 phút',
@@ -178,14 +178,14 @@ check(
 );
 
 // ---- 6. Loading and styles ----
-const sheetFromPanel = css.slice(css.indexOf('.inud-hop'));
+const sheetFromPanel = css.slice(css.indexOf('.caiapp-hop3'));
 check(
   'install-nudge.js được nạp trong index.html',
   html.indexOf('/static/install-nudge.js?v=') !== -1,
 );
 check(
   'có style cho bảng trượt',
-  css.indexOf('.inud-hop') !== -1 && css.indexOf('.inud-wrap') !== -1,
+  css.indexOf('.caiapp-hop3') !== -1 && css.indexOf('.caiapp-bao') !== -1,
 );
 check('chừa chỗ cho thanh cảm ứng dưới đáy iPhone', /safe-area-inset-bottom/.test(sheetFromPanel));
 const versionFloors = [
@@ -204,7 +204,7 @@ const attachButton = functionBody(/function addMenuButton\(\)[\s\S]*?\n(?:\t| {2
 const openGuide = functionBody(/function openGuide\(\)[\s\S]*?\n(?:\t| {2})\}/);
 check(
   'có hàm gắn nút vào chân menu',
-  /\.rail-foot/.test(attachButton) && /rf-install/.test(attachButton),
+  /\.cot-chan/.test(attachButton) && /nutsao-cai/.test(attachButton),
 );
 check(
   'nút chỉ gắn trên ĐIỆN THOẠI và khi CHƯA chạy dạng app',
@@ -236,10 +236,10 @@ check(
   codeUsesKey('instl.rail') && keySays('instl.rail', 'Cài lên điện thoại'),
 );
 const hideOnDesktop =
-  /@media \(min-width: 861px\) and \(pointer: fine\) \{ \.rail-foot \.rf-install \{ display: none; \} \}/;
+  /@media \(min-width: 861px\) and \(pointer: fine\) \{ \.cot-chan \.nutsao-cai \{ display: none; \} \}/;
 check(
   'có style cho nút, ẩn trên máy tính',
-  css.indexOf('.rail-foot .rf-install') !== -1 && hideOnDesktop.test(css),
+  css.indexOf('.cot-chan .nutsao-cai') !== -1 && hideOnDesktop.test(css),
 );
 check(
   'install-nudge.js đã bump ?v= (>= 2)',
@@ -251,20 +251,20 @@ check(
 // phone" overflowed. There it shows a short label shaped like "Give a star", only the icon when
 // the rail is folded; the phone drawer keeps the long label.
 const desktopRailBlock = (css.match(
-  /@media \(min-width: 861px\) \{\n  \.rail-foot \.rf-install \{[\s\S]*?\n\}/,
+  /@media \(min-width: 861px\) \{\n  \.cot-chan \.nutsao-cai \{[\s\S]*?\n\}/,
 ) || [''])[0];
 const desktopRailRules = [
-  /\.rail-foot \.rf-install \{ min-width: 0; min-height: 32px; gap: 6px; font-size: 13px; \}/,
-  /\.rail-foot \.rf-install \.rf-install-chu \{ display: none; \}/,
-  /\.rail-foot \.rf-install \.rf-install-short \{ display: inline; \}/,
-  /\.rail\.collapsed \.rail-foot \.rf-install \{ flex: 0 0 auto; width: 32px; padding: 0; \}/,
+  /\.cot-chan \.nutsao-cai \{ min-width: 0; min-height: 32px; gap: 6px; font-size: 13px; \}/,
+  /\.cot-chan \.nutsao-cai \.nutsao-cai-chu2 \{ display: none; \}/,
+  /\.cot-chan \.nutsao-cai \.nutsao-cai-short \{ display: inline; \}/,
+  /\.rail\.collapsed \.cot-chan \.nutsao-cai \{ flex: 0 0 auto; width: 32px; padding: 0; \}/,
 ];
 check(
   'computer-width rail: short label, star-sized, icon only when folded',
-  /rf-install-short">' \+\s*tr\(['"]instl\.rail_short['"]\)/.test(nudge) &&
+  /nutsao-cai-short">' \+\s*tr\(['"]instl\.rail_short['"]\)/.test(nudge) &&
     codeUsesKey('instl.rail_short') &&
     keySays('instl.rail_short', 'Cài app') &&
-    css.includes('.rail-foot .rf-install .rf-install-short { display: none; }') &&
+    css.includes('.cot-chan .nutsao-cai .nutsao-cai-short { display: none; }') &&
     desktopRailRules.every((rule) => rule.test(desktopRailBlock)),
 );
 

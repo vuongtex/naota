@@ -22,7 +22,7 @@
 	const HIGHLIGHT_MS = 2600;
 	// Elements whose text is never part of what a message says.
 	const IGNORED_SELECTOR =
-		'button, script, style, svg, input, textarea, select, .code-head, [aria-hidden="true"]';
+		'button, script, style, svg, input, textarea, select, .ma-dau, [aria-hidden="true"]';
 
 	const translate = (key) => {
 		if (typeof window !== 'undefined' && window.t) return window.t(key);
@@ -263,7 +263,7 @@
 	const toast = (message) => {
 		if (!message || typeof document === 'undefined') return;
 		const box = document.createElement('div');
-		box.className = 'mp-toast qj-note'; // reuses the floating note style from msg-press.js
+		box.className = 'mdon-bao2 qj-note'; // reuses the floating note style from msg-press.js
 		box.setAttribute('role', 'status');
 		box.textContent = message;
 		document.body.appendChild(box);
@@ -275,7 +275,7 @@
 		const anchor = found.range.startContainer;
 		const elementAt = anchor && (anchor.nodeType === 1 ? anchor : anchor.parentElement);
 		if (elementAt && elementAt.closest && elementAt.closest('.utext.clamped')) {
-			const expander = found.el.querySelector('.clamp-more');
+			const expander = found.el.querySelector('.gon2-them');
 			if (expander) expander.click();
 		}
 		if (opts.beforeScroll) {

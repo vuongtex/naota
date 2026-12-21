@@ -1,11 +1,11 @@
 /* Thu gọn hai panel như sidebar (theo yêu cầu):
-   1. Panel VAULT (cột trái màn chính) - nút thu trong vault-tools, thu xong còn một nút
+   1. Panel VAULT (cột trái màn chính) - nút thu trong kho2-congcu, thu xong còn một nút
       mở lại; trạng thái nhớ qua localStorage và áp lại ngay lúc boot.
    2. Cột lịch sử HỘI THOẠI của trang Trò chuyện - nút lịch sử trên thanh tiêu đề giờ
       hiện cả desktop: màn hẹp vẫn là drawer, desktop thu tại chỗ (.side-thu, có nhớ).
 
-   Bẫy phải canh: tab "Thư mục" của trang Trò chuyện MƯỢN đúng node .hud-left, nên CSS
-   thu gọn phải khoá vào con trực tiếp của .hud-body, không được đi lạc theo node.
+   Bẫy phải canh: tab "Thư mục" của trang Trò chuyện MƯỢN đúng node .man-trai, nên CSS
+   thu gọn phải khoá vào con trực tiếp của .man-than, không được đi lạc theo node.
 
        node tests/js/test_thu_gon_panel.js
 */
@@ -26,29 +26,29 @@ function check(name, cond) {
 
 // ---- 1. Panel Vault ----
 check(
-  'index.html có nút thu #vtCollapse trong vault-tools',
-  html.indexOf('id="vtCollapse"') !== -1,
+  'index.html có nút thu #caythuThu trong kho2-congcu',
+  html.indexOf('id="caythuThu"') !== -1,
 );
-check('index.html có nút mở lại #vtExpand', html.indexOf('id="vtExpand"') !== -1);
+check('index.html có nút mở lại #caythuMora', html.indexOf('id="caythuMora"') !== -1);
 check(
-  'CSS thu gọn khoá vào con trực tiếp của .hud-body (không đi lạc khi node bị mượn)',
-  css.indexOf('body.vault-thu .hud-body > .hud-left') !== -1,
+  'CSS thu gọn khoá vào con trực tiếp của .man-than (không đi lạc khi node bị mượn)',
+  css.indexOf('body.vault-thu .man-than > .man-trai') !== -1,
 );
 check(
   'thu xong cột trái còn dải hẹp (đổi grid-template-columns)',
-  /body\.vault-thu \.hud-body \{[^}]*grid-template-columns/.test(css),
+  /body\.vault-thu \.man-than \{[^}]*grid-template-columns/.test(css),
 );
-check('nút mở lại ẩn mặc định', /\.vault-expand \{ display: none; \}/.test(css));
+check('nút mở lại ẩn mặc định', /\.kho2-mora \{ display: none; \}/.test(css));
 check(
   'mượn sang tab Thư mục thì giấu cả nút thu lẫn nút mở lại',
-  css.indexOf('.cside-pane .vault-tools #vtCollapse') !== -1 &&
-    css.indexOf('.cside-pane > .hud-left > .vault-expand') !== -1,
+  css.indexOf('.benphien-o2 .kho2-congcu #caythuThu') !== -1 &&
+    css.indexOf('.benphien-o2 > .man-trai > .kho2-mora') !== -1,
 );
 check(
   'console.js gắn handler thu/mở và lưu localStorage',
   /['"]naota_vault_thu['"]/.test(cjs) &&
-    cjs.indexOf('vtCollapse') !== -1 &&
-    cjs.indexOf('vtExpand') !== -1,
+    cjs.indexOf('caythuThu') !== -1 &&
+    cjs.indexOf('caythuMora') !== -1,
 );
 check(
   'boot() áp lại trạng thái đã lưu (không nháy to rồi mới thu)',
@@ -76,8 +76,8 @@ check(
 );
 check(
   'thu xong còn dải hẹp có nút mở lại (không ẩn hẳn mất đường về)',
-  /\.chatpage\.side-thu \.chatpage-side\{ width:46px/.test(cjs) &&
-    cjs.indexOf('.chatpage.side-thu .chatpage-side > .cside-expand{ display:flex') !== -1,
+  /\.trangtro\.side-thu \.trangtro-ben\{ width:46px/.test(cjs) &&
+    cjs.indexOf('.trangtro.side-thu .trangtro-ben > .cside-expand{ display:flex') !== -1,
 );
 check(
   'có nút thu ngay trên panel (cside-thu-btn), gắn SAU NaotaChatSide.mount',
@@ -87,7 +87,7 @@ check(
 );
 check(
   'luật thu khoá trong media min-width (không đụng drawer mobile)',
-  /@media \(min-width:861px\)\{[\s\S]*?\.chatpage\.side-thu \.chatpage-side\{ width:46px/.test(cjs),
+  /@media \(min-width:861px\)\{[\s\S]*?\.trangtro\.side-thu \.trangtro-ben\{ width:46px/.test(cjs),
 );
 check(
   'màn hẹp vẫn là drawer (side-open giữ nguyên)',
@@ -97,43 +97,43 @@ check('trạng thái thu cột lịch sử có nhớ qua localStorage', /['"]nao
 
 // ---- 3. Khung HỘI THOẠI (cột phải màn chính) - thu co VÀO BÊN PHẢI ----
 check(
-  'index.html có nút thu #chatColThu và nút mở lại #chatColMo',
-  html.indexOf('id="chatColThu"') !== -1 && html.indexOf('id="chatColMo"') !== -1,
+  'index.html có nút thu #troCotThu5 và nút mở lại #troCotMo4',
+  html.indexOf('id="troCotThu5"') !== -1 && html.indexOf('id="troCotMo4"') !== -1,
 );
 check(
-  'CSS thu cột phải khoá vào con trực tiếp .hud-body (node chat hay bị mượn đi)',
-  css.indexOf('body.chatcol-thu .hud-body > .hud-right') !== -1,
+  'CSS thu cột phải khoá vào con trực tiếp .man-than (node chat hay bị mượn đi)',
+  css.indexOf('body.chatcol-thu .man-than > .man-phai') !== -1,
 );
 check(
   'thu xong cột phải còn dải 44px',
   // cột trái kéo được (biến --hud-left-w, mặc định 260px); thu cột phải vẫn còn dải 44px.
-  /body\.chatcol-thu \.hud-body \{ grid-template-columns: var\(--hud-left-w, 260px\) minmax\(0, 1fr\) 44px; \}/.test(
+  /body\.chatcol-thu \.man-than \{ grid-template-columns: var\(--hud-left-w, 260px\) minmax\(0, 1fr\) 44px; \}/.test(
     css,
   ),
 );
 check(
   'thu CẢ HAI panel cùng lúc vẫn đúng lưới (44px hai bên)',
-  /body\.vault-thu\.chatcol-thu \.hud-body \{ grid-template-columns: 44px minmax\(0, 1fr\) 44px; \}/.test(
+  /body\.vault-thu\.chatcol-thu \.man-than \{ grid-template-columns: 44px minmax\(0, 1fr\) 44px; \}/.test(
     css,
   ),
 );
 check(
   'mọi luật chatcol-thu nằm trong media min-width (mobile cột này chính là khung chat)',
-  /@media \(min-width: 861px\) \{[\s\S]*?body\.chatcol-thu \.hud-body \{/.test(css),
+  /@media \(min-width: 861px\) \{[\s\S]*?body\.chatcol-thu \.man-than \{/.test(css),
 );
 check(
   'nút thu ẩn ở màn hẹp',
-  /@media \(max-width: 860px\) \{ \.chatcol-thu-btn \{ display: none; \} \}/.test(css),
+  /@media \(max-width: 860px\) \{ \.cottro-thu5-nut \{ display: none; \} \}/.test(css),
 );
 check(
   'icon lật gương thành panel-right',
-  css.indexOf('.chatcol-thu-btn svg, .chatcol-expand svg { transform: scaleX(-1); }') !== -1,
+  css.indexOf('.cottro-thu5-nut svg, .cottro-mora svg { transform: scaleX(-1); }') !== -1,
 );
 check(
   'console.js gắn handler + nhớ localStorage naota_chatcol_thu',
   /['"]naota_chatcol_thu['"]/.test(cjs) &&
-    cjs.indexOf('chatColThu') !== -1 &&
-    cjs.indexOf('chatColMo') !== -1,
+    cjs.indexOf('troCotThu5') !== -1 &&
+    cjs.indexOf('troCotMo4') !== -1,
 );
 
 // ---- cache-bust ----

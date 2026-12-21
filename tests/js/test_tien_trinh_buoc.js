@@ -160,20 +160,20 @@ let el = S.ve(null, st, true);
 check('đang chạy: khối GẤP sẵn', el.classList.contains('steps-fold') === true);
 check(
   'đang chạy: tóm tắt nói số bước',
-  String(el.querySelector('.steps-sum-text').textContent).indexOf('3') !== -1,
-  el.querySelector('.steps-sum-text').textContent,
+  String(el.querySelector('.cacbuoc-tong-chu').textContent).indexOf('3') !== -1,
+  el.querySelector('.cacbuoc-tong-chu').textContent,
 );
 check(
   'đang chạy: tóm tắt hiện bước MỚI NHẤT',
-  el.querySelector('.steps-sum-now').textContent === st.ds[2].label,
-  el.querySelector('.steps-sum-now').textContent,
+  el.querySelector('.cacbuoc-tong-nay').textContent === st.ds[2].label,
+  el.querySelector('.cacbuoc-tong-nay').textContent,
 );
 S.ve(el, st, false);
-check('xong lượt: bỏ dòng bước mới nhất', el.querySelector('.steps-sum-now').textContent === '');
+check('xong lượt: bỏ dòng bước mới nhất', el.querySelector('.cacbuoc-tong-nay').textContent === '');
 check('xong lượt: khối tự gấp lại', el.classList.contains('steps-fold') === true);
 check(
   'xong lượt: dòng tóm tắt hiện số bước',
-  String(el.querySelector('.steps-sum-text').textContent).indexOf('3') !== -1,
+  String(el.querySelector('.cacbuoc-tong-chu').textContent).indexOf('3') !== -1,
 );
 
 // ---- 10. Vẽ: đủ số dòng, đúng nội dung ---------------------------------------------------
@@ -198,7 +198,7 @@ check('escape: vẫn hiện chữ đã escape', rac.indexOf('&lt;script&gt;') !=
 // ---- 12. Bấm dòng tóm tắt thì lật gấp / bung ---------------------------------------------
 let el2 = S.ve(null, st, false);
 check('trước khi bấm: đang gấp', el2.classList.contains('steps-fold') === true);
-const nut = el2.querySelector('.steps-sum');
+const nut = el2.querySelector('.cacbuoc-tong');
 check('dòng tóm tắt có bắt sự kiện bấm', typeof nut.onclick === 'function');
 if (typeof nut.onclick === 'function') {
   nut.onclick();
@@ -209,7 +209,7 @@ if (typeof nut.onclick === 'function') {
 
 // ---- 13. Người dùng đã bấm bung thì bước mới KHÔNG được gấp ngược lại ---------------------
 let el3 = S.ve(null, st, true);
-el3.querySelector('.steps-sum').onclick();
+el3.querySelector('.cacbuoc-tong').onclick();
 check('bấm bung lúc đang chạy: bung', el3.classList.contains('steps-fold') === false);
 S.ve(el3, S.nhan(st, goi('x')), true);
 check(
@@ -373,7 +373,7 @@ const pel = S.ve(
   ),
   true,
 );
-const pbox = pel.querySelector('.steps-plan');
+const pbox = pel.querySelector('.cacbuoc-kehoach');
 check('plan card: shown', pbox.hidden === false);
 check(
   'plan card: escapes text',
@@ -391,7 +391,7 @@ check(
 );
 S.ve(pel, S.nhan(null, todo([{ text: 'y', status: 'active' }])), false);
 check('plan card: no pulse once the turn ended', pbox.innerHTML.indexOf('plan-live') === -1);
-const nop = S.ve(null, S.nhan(null, goi('Bash', 'x')), false).querySelector('.steps-plan');
+const nop = S.ve(null, S.nhan(null, goi('Bash', 'x')), false).querySelector('.cacbuoc-kehoach');
 check('plan card: hidden without a plan', nop.hidden === true);
 
 // ---- Antigravity tool names (agy 1.5.15 init.tools) --------------------------
@@ -485,10 +485,10 @@ check(
 const nel = S.ve(null, nghi1, true);
 check(
   'thinking: running line says thinking',
-  nel.querySelector('.steps-sum-text').textContent === 'Đang suy nghĩ',
-  nel.querySelector('.steps-sum-text').textContent,
+  nel.querySelector('.cacbuoc-tong-chu').textContent === 'Đang suy nghĩ',
+  nel.querySelector('.cacbuoc-tong-chu').textContent,
 );
-const nowTxt = nel.querySelector('.steps-sum-now').textContent;
+const nowTxt = nel.querySelector('.cacbuoc-tong-nay').textContent;
 check(
   'thinking: folded line shows the gist without the prefix',
   nowTxt === 'Weighing weekly tracking',
@@ -496,14 +496,14 @@ check(
 );
 check(
   'thinking: step drawn with its own class',
-  nel.querySelector('.steps-list').innerHTML.indexOf('step-think') !== -1,
+  nel.querySelector('.steps-list').innerHTML.indexOf('buoc-think') !== -1,
 );
 const mel = S.ve(null, S.nhan(mix, { type: 'thinking', content: 'Now reading the file.' }), true);
 check(
   'thinking after a tool: line counts the tool and names the thought',
-  mel.querySelector('.steps-sum-text').textContent.indexOf('1') !== -1 &&
-    mel.querySelector('.steps-sum-now').textContent === 'Suy nghĩ: Now reading the file.',
-  mel.querySelector('.steps-sum-now').textContent,
+  mel.querySelector('.cacbuoc-tong-chu').textContent.indexOf('1') !== -1 &&
+    mel.querySelector('.cacbuoc-tong-nay').textContent === 'Suy nghĩ: Now reading the file.',
+  mel.querySelector('.cacbuoc-tong-nay').textContent,
 );
 check(
   'thinking: escaped in the list',

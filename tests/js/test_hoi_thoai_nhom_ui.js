@@ -4,7 +4,7 @@
 
    Three things are guarded here, all of the kind that only shows up when someone clicks:
 
-   1. NEW BUTTONS MUST NOT OPEN THE WRONG CHAT. The whole .cside-item row has an onclick that
+   1. NEW BUTTONS MUST NOT OPEN THE WRONG CHAT. The whole .benphien-muc row has an onclick that
       opens the conversation, and the buttons sit inside it. That is the bug seen before
       (clicking Delete opened the chat) which test_chat_side_actions.js watches: the new buttons
       have to stop the click from bubbling, or pressing Pin jumps to another conversation.
@@ -44,7 +44,7 @@ function runRows(rows) {
 
 // ---- 1. Project bar and its buttons --------------------------------------------------
 runRows([
-  ['cột trái có thanh Project', () => has(SESS, 'class="cside-proj"')],
+  ['cột trái có thanh Project', () => has(SESS, 'class="benphien-duan"')],
   ['gọi API danh sách project', () => /fetch\(\s*`\/projects\?brain=/.test(SESS)],
   ['tạo project qua POST /projects', () => has(SESS, "postForm('/projects', { name, brain: activeBrain() })")],
   [
@@ -52,9 +52,9 @@ runRows([
     () => has(SESS, '"/delete"') || /projects\/.*\/delete/.test(SESS),
   ],
   ['lọc danh sách theo project', () => has(SESS, 'if (projectId) params.push(`project=${encodeURIComponent(projectId)}`);')],
-  ['CSS có thanh project', () => /\.cside-proj \{/.test(CSS)],
-  ['CSS có popover menu', () => /\.cs-menu \{/.test(CSS)],
-  ['CSS có bộ chọn icon', () => /\.cs-ico-grid \{/.test(CSS)],
+  ['CSS có thanh project', () => /\.benphien-duan \{/.test(CSS)],
+  ['CSS có popover menu', () => /\.phien-bang \{/.test(CSS)],
+  ['CSS có bộ chọn icon', () => /\.phien-hinh-luoi \{/.test(CSS)],
 ]);
 
 // The icon picker uses the vendored Lucide set, never emoji: Lucide icons follow the light or
@@ -84,8 +84,8 @@ runRows([
         SESS,
       ),
   ],
-  ['lưới icon có ô lọc theo tên', () => has(SESS, 'class="cs-ico-in"')],
-  ['có nút gỡ icon', () => has(SESS, 'class="cs-ico-clear"')],
+  ['lưới icon có ô lọc theo tên', () => has(SESS, 'class="phien-hinh-vao"')],
+  ['có nút gỡ icon', () => has(SESS, 'class="phien-hinh-xoa3"')],
   ['CANARY: không còn bảng emoji trong nguồn', () => !has(SESS, 'var EMOJI')],
   [
     'nhãn project trả HTML và tự escape phần chữ',
@@ -159,7 +159,7 @@ if (onclickBlock) {
       !has(body, forbidden),
     );
   }
-  check('onRowClick chỉ dò nút ...', has(body, "closest('.ci-more')"));
+  check('onRowClick chỉ dò nút ...', has(body, "closest('.muc-them')"));
 }
 
 // ---- 5. Pinned items: their own group on top, sorted first by the server ---------------
@@ -189,7 +189,7 @@ runRows([
       has(SESS, "tab('chat', 'message-circle', 'sess.tab_chat')"),
   ],
   ['tab Thư mục có icon', () => has(SESS, "tab('files', 'folder-tree', 'sess.tab_files')")],
-  ['CSS xếp icon cạnh chữ trong tab', () => /\.cside-tab \{[^}]*display: inline-flex/.test(CSS)],
+  ['CSS xếp icon cạnh chữ trong tab', () => /\.benphien-the2 \{[^}]*display: inline-flex/.test(CSS)],
 ]);
 
 // Projects are where icons really sort things, so every row gets one; without a chosen icon it

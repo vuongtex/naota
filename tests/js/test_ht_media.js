@@ -164,7 +164,7 @@ check('CANARY: link ảnh được escape, không chèn được thuộc tính',
 const src = fs.readFileSync(path.join(__dirname, '../../dashboard/ht-media.js'), 'utf8');
 check(
   'bấm ảnh mở lightbox trong Naota, Ctrl/Cmd/chuột giữa vẫn mở thẻ mới',
-  /closest\(["']a\.ht-anh["']\)/.test(src) &&
+  /closest\(["']a\.hthoai-anh["']\)/.test(src) &&
     /window\.NaotaLightbox\.open\(href, tenAnh\(href\)\)/.test(src) &&
     /e\.ctrlKey \|\| e\.metaKey/.test(src) &&
     /addEventListener\(\s*["']click["'],\s*function \(e\) \{[\s\S]*?\},\s*true,?\s*\);/.test(src),

@@ -667,7 +667,7 @@
 	};
 
 	function badge(cls, inner) {
-		return ' <span class="dv-badge' + cls + '">' + inner + '</span>';
+		return ' <span class="bangdl-huy' + cls + '">' + inner + '</span>';
 	}
 
 	function taskBadges(task) {
@@ -680,7 +680,7 @@
 		}
 		if (task.scheduled) out += badge('', ic('hourglass') + ' ' + esc(task.scheduled));
 		if (task.done) {
-			out += badge(' dv-donedate', ic('circle-check', { cls: 'ic-ok' }) + ' ' + esc(task.done));
+			out += badge(' dv-donedate', ic('circle-check', { cls: 'hinh-on' }) + ' ' + esc(task.done));
 		}
 		return out;
 	}
@@ -697,12 +697,12 @@
 			'"' +
 			(task.checked ? ' checked' : '') +
 			'>';
-		var label = '<span class="dv-ttext">' + esc(task.text || '') + taskBadges(task) + '</span>';
+		var label = '<span class="bangdl-ttext">' + esc(task.text || '') + taskBadges(task) + '</span>';
 		return '<li class="dv-task' + (task.checked ? ' task-done' : '') + '">' + box + label + '</li>';
 	}
 
 	function emptyHtml() {
-		return '<div class="dv-empty">' + esc(tw('dview.rong_khong_khop')) + '</div>';
+		return '<div class="bangdl-trong">' + esc(tw('dview.rong_khong_khop')) + '</div>';
 	}
 
 	function sortRows(rows, query, sortFn) {
@@ -729,13 +729,13 @@
 		});
 		var ticked = rows.filter((row) => row.t.checked).length;
 		var html =
-			'<div class="dv-count">' +
+			'<div class="bangdl-dem">' +
 			tw('dview.count_tasks', { so: rows.length, xong: ticked }) +
 			'</div>';
 		groups.forEach((group) => {
 			var items = group.rows.map((row) => taskItemHtml(row.t, row.f)).join('');
 			html +=
-				'<div class="dv-group"><div class="dv-ghead">' +
+				'<div class="bangdl-nhom"><div class="bangdl-ghead">' +
 				fileLinkHtml(group.f.path) +
 				'</div><ul class="dv-tasks">' +
 				items +
@@ -760,10 +760,10 @@
 			})
 			.join('');
 		return (
-			'<div class="dv-count">' +
+			'<div class="bangdl-dem">' +
 			rows.length +
 			' note</div>' +
-			'<div class="dv-tablewrap md-tablewrap"><table class="md-table dv-table"><thead><tr>' +
+			'<div class="bangdl-baobang vban-baobang"><table class="vban-bang3 dv-table"><thead><tr>' +
 			headCells +
 			'</tr></thead><tbody>' +
 			bodyRows +
@@ -788,7 +788,7 @@
 		if (query.type !== 'LIST') return tableHtml(query, rows);
 		var items = rows.map((row) => '<li>' + fileLinkHtml(row.f.path) + '</li>').join('');
 		return (
-			'<div class="dv-count">' + rows.length + ' note</div><ul class="dv-list">' + items + '</ul>'
+			'<div class="bangdl-dem">' + rows.length + ' note</div><ul class="bangdl-ds">' + items + '</ul>'
 		);
 	}
 
@@ -796,11 +796,11 @@
 
 	function errHtml(message, source) {
 		return (
-			'<div class="dv-err">' +
+			'<div class="bangdl-loi">' +
 			ic('triangle-alert', { cls: 'ic-warn' }) +
 			' ' +
 			esc(message) +
-			'</div><pre class="dv-src">' +
+			'</div><pre class="bangdl-nguon">' +
 			esc(source) +
 			'</pre>'
 		);
@@ -809,10 +809,10 @@
 	// A task block gets a "+ Task" button in its head (quick add to the Task Inbox).
 	function addTaskButton(block) {
 		var head = block.querySelector('.nt-dv-head');
-		if (!head || head.querySelector('.dv-add')) return;
+		if (!head || head.querySelector('.bangdl-them2')) return;
 		var button = document.createElement('button');
 		button.type = 'button';
-		button.className = 'dv-add';
+		button.className = 'bangdl-them2';
 		button.textContent = tw('dview.add_task_btn');
 		button.title = tw('dview.add_task_title');
 		head.appendChild(button);
@@ -841,7 +841,7 @@
 			try {
 				var html = execQuery(query, (index && index.files) || []);
 				if (query.warn && query.warn.length) {
-					html = '<div class="dv-warn">' + esc(query.warn.join(' · ')) + '</div>' + html;
+					html = '<div class="bangdl-canh">' + esc(query.warn.join(' · ')) + '</div>' + html;
 				}
 				body.innerHTML = html;
 			} catch (err) {
@@ -862,11 +862,11 @@
 	// "<Dashboard folder>/Task Inbox.md" and every block on the page is drawn again.
 	function submitAdd(block) {
 		if (!block) return;
-		var form = block.querySelector('.dv-addform');
+		var form = block.querySelector('.bangdl-addform');
 		if (!form) return;
-		var textInput = form.querySelector('.dv-add-text');
-		var dateInput = form.querySelector('.dv-add-date');
-		var goButton = form.querySelector('.dv-add-go');
+		var textInput = form.querySelector('.bangdl-them2-chu');
+		var dateInput = form.querySelector('.bangdl-them2-date');
+		var goButton = form.querySelector('.bangdl-them2-di');
 		var text = (textInput.value || '').trim();
 		if (!text) {
 			textInput.focus();
@@ -977,13 +977,13 @@
 
 	function addFormHtml() {
 		return (
-			'<input type="text" class="dv-add-text" placeholder="' +
+			'<input type="text" class="bangdl-them2-chu" placeholder="' +
 			esc(tw('dview.new_task_ph')) +
 			'">' +
-			'<input type="date" class="dv-add-date" title="' +
+			'<input type="date" class="bangdl-them2-date" title="' +
 			esc(tw('dview.due_title')) +
 			'">' +
-			'<button type="button" class="dv-add-go">' +
+			'<button type="button" class="bangdl-them2-di">' +
 			esc(tw('proj.add')) +
 			'</button>'
 		);
@@ -995,13 +995,13 @@
 
 	// The "+ Task" button opens or closes the mini form; its Add button sends it.
 	function onAddClick(event) {
-		var addButton = closestTo(event.target, '.nt-dataview .dv-add');
+		var addButton = closestTo(event.target, '.nt-dataview .bangdl-them2');
 		if (addButton) {
 			var block = addButton.closest('.nt-dataview');
-			var form = block.querySelector('.dv-addform');
+			var form = block.querySelector('.bangdl-addform');
 			if (!form) {
 				form = document.createElement('div');
-				form.className = 'dv-addform';
+				form.className = 'bangdl-addform';
 				form.setAttribute('contenteditable', 'false');
 				form.innerHTML = addFormHtml();
 				var head = block.querySelector('.nt-dv-head');
@@ -1010,19 +1010,19 @@
 			form.classList.toggle('open');
 			if (form.classList.contains('open')) {
 				try {
-					form.querySelector('.dv-add-text').focus();
+					form.querySelector('.bangdl-them2-chu').focus();
 				} catch (err) {}
 			}
 			return;
 		}
-		var goButton = closestTo(event.target, '.nt-dataview .dv-add-go');
+		var goButton = closestTo(event.target, '.nt-dataview .bangdl-them2-di');
 		if (goButton) submitAdd(goButton.closest('.nt-dataview'));
 	}
 
 	function onAddEnter(event) {
 		var input = event.target;
 		if (event.key !== 'Enter' || !input || !input.classList) return;
-		if (!input.classList.contains('dv-add-text')) return;
+		if (!input.classList.contains('bangdl-them2-chu')) return;
 		event.preventDefault();
 		event.stopPropagation();
 		submitAdd(input.closest('.nt-dataview'));

@@ -6,7 +6,7 @@
  *   - amber triangle: work was handed over but waits in the queue because self-driving is off
  *     (the case that is easy to mistake for running);
  *   - nothing: no work, or only reminders waiting for their time (they are noise here).
- * One line in the top status line (shared with status-line.js); pressing it drops a list below.
+ * One line in the top status line (shared with tthai-dong.js); pressing it drops a list below.
  */
 (function () {
 	'use strict';
@@ -131,7 +131,7 @@
 	// The last answer drawn, drawn again once the dictionary arrives.
 	let lastData = null;
 
-	const host = () => document.getElementById('bgStrip');
+	const host = () => document.getElementById('nenStrip');
 
 	function currentSession() {
 		try {
@@ -271,7 +271,7 @@
 	}
 
 	/* The pill: mark, the lead job, its age on the right, "+N", a caret. `.bg-pill-short` is the chip form
-	   used when an appointment countdown takes the line (status-line.js). */
+	   used when an appointment countdown takes the line (tthai-dong.js). */
 	function pillHtml(plan, stalled, mark) {
 		const lead = plan.chinh || {};
 		const count = stalled ? plan.chips.length + plan.them : plan.con + 1;

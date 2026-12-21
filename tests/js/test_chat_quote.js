@@ -67,14 +67,14 @@ check(
 // 4. Bubble HTML: a quote block, and everything escaped.
 const bubble = quote.utextHtml('> <b>trích</b>\n\ncâu <i>hỏi</i>', escapeHtml);
 check(
-  'the bubble opens with a uquote block',
-  bubble.indexOf('<span class="uquote" role="button" tabindex="0"') === 0,
+  'the bubble opens with a na-uquote block',
+  bubble.indexOf('<span class="na-uquote" role="button" tabindex="0"') === 0,
   bubble,
 );
 check(
   'the block is clickable: a translatable tooltip, and the quoted text inside it',
   bubble.indexOf('data-i18n-title="cact.quote_jump"') > 0 &&
-    /<span class="uquote"[^>]*>&lt;b&gt;trích&lt;\/b&gt;<\/span>/.test(bubble),
+    /<span class="na-uquote"[^>]*>&lt;b&gt;trích&lt;\/b&gt;<\/span>/.test(bubble),
   bubble,
 );
 check('CANARY: the quoted text is escaped', bubble.indexOf('&lt;b&gt;trích&lt;/b&gt;') > 0, bubble);

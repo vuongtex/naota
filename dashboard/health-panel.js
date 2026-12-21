@@ -30,7 +30,7 @@
 	const infoTip = () => (inBrowser() && window.NaotaInfo) || null;
 	const infoBtn = () => (infoTip() ? infoTip().btn(tw('info.more')) : '');
 	const infoBody = (html) =>
-		infoTip() ? infoTip().body(html) : '<div class="info-body">' + html + '</div>';
+		infoTip() ? infoTip().body(html) : '<div class="chuthich-than">' + html + '</div>';
 
 	const STATUS_KEY = {
 		open: 'hp.st_open',
@@ -67,7 +67,7 @@
 		];
 		if (incident.count > 1) facts.push(esc(tw('hp.times', { n: incident.count })));
 		const parts = [
-			'<div class="wf-card" data-id="' + esc(incident.id) + '">',
+			'<div class="quytrinh-the3" data-id="' + esc(incident.id) + '">',
 			'<b>' + icon + ' ' + esc(incident.title || incident.source) + '</b>',
 			dimLine(facts.join(' · ')),
 		];
@@ -84,7 +84,7 @@
 		}
 		if (incident.status !== 'resolved') {
 			parts.push(
-				'<div class="wf-actions" style="margin-top:8px"><button class="s-btn-ghost hpDone">' +
+				'<div class="quytrinh-lam" style="margin-top:8px"><button class="s-btn-ghost hpDone">' +
 					esc(tw('hp.done')) +
 					'</button></div>',
 			);

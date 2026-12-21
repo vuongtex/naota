@@ -11,7 +11,7 @@
    still cope when that element is missing.
 
    The trap in removing an element: app.js kept it in a module-level `const` and called
-   `ttsToggle.addEventListener(...)` with NO null guard. Drop the button but keep that line and
+   `ttsBat.addEventListener(...)` with NO null guard. Drop the button but keep that line and
    getElementById returns null, a TypeError fires during load and app.js dies halfway through.
    That takes chat, voice and the model badge with it, not just one button. So this test looks
    at all three files that used to hold that id: app.js, quick-settings.js and mobile-chat.js. */
@@ -36,7 +36,7 @@ function check(label, passed, detail) {
 
 // --- 1. None of the three voice controls is left in the page markup ---
 const removedIds = [
-  ['the header has no speaker button', 'id="ttsToggle"'],
+  ['the header has no speaker button', 'id="ttsBat"'],
   ['the INPUT BAR speaker is gone too (voice follows the mic)', 'id="ttsToggleBar"'],
   ['the Quick settings voice toggle is gone (it duplicated the mic)', 'id="qsTts"'],
 ];
@@ -45,24 +45,24 @@ for (const [label, attribute] of removedIds) {
 }
 
 // --- 2. CANARY: no script still looks up the removed id ---
-// This is the real guard. `ttsToggle.addEventListener` on null throws a TypeError, and with no
+// This is the real guard. `ttsBat.addEventListener` on null throws a TypeError, and with no
 // try/catch around it the second half of app.js would never run.
 const countLookups = (source) =>
-  (source.match(/getElementById\(\s*["']ttsToggle["']\s*\)/g) || []).length;
+  (source.match(/getElementById\(\s*["']ttsBat["']\s*\)/g) || []).length;
 const lookupSites = [
-  ['app.js no longer looks up #ttsToggle', appJs],
-  ['quick-settings.js no longer looks up #ttsToggle', quickSettingsJs],
-  ['mobile-chat.js no longer carries #ttsToggle into the narrow rail', mobileChatJs],
+  ['app.js no longer looks up #ttsBat', appJs],
+  ['quick-settings.js no longer looks up #ttsBat', quickSettingsJs],
+  ['mobile-chat.js no longer carries #ttsBat into the narrow rail', mobileChatJs],
 ];
 for (const [label, source] of lookupSites) {
   const found = countLookups(source);
   check(label, found === 0, found);
 }
 check(
-  'CANARY: app.js never touches ttsToggle.<anything> (null would kill the whole file)',
-  !/(^|[^.\w])ttsToggle\s*\./m.test(appJs),
+  'CANARY: app.js never touches ttsBat.<anything> (null would kill the whole file)',
+  !/(^|[^.\w])ttsBat\s*\./m.test(appJs),
 );
-check('app.js declares no const ttsToggle', !/const\s+ttsToggle\s*=/.test(appJs));
+check('app.js declares no const ttsBat', !/const\s+ttsBat\s*=/.test(appJs));
 
 // --- 3. The one control left works fully: driven by the mic, Quick settings in sync ---
 check(

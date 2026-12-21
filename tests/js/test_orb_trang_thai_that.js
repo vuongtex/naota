@@ -145,10 +145,10 @@ check(
 });
 check(
   'css: lớp orb waiting/paused/reconnecting/error',
-  /\.orb-state\.waiting/.test(css) &&
-    /\.orb-state\.paused/.test(css) &&
-    /\.orb-state\.reconnecting/.test(css) &&
-    /\.orb-state\.error/.test(css),
+  /\.cau-trthai\.waiting/.test(css) &&
+    /\.cau-trthai\.paused/.test(css) &&
+    /\.cau-trthai\.reconnecting/.test(css) &&
+    /\.cau-trthai\.error/.test(css),
 );
 
 if (fails.length) {

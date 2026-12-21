@@ -29,7 +29,7 @@ check(
 );
 check(
   'a provider click still redraws the list (the reason the path is needed)',
-  /const providerRow = click\.target\.closest\('\.mb-prov'\);[\s\S]{0,300}drawPop\(\)/.test(SRC),
+  /const providerRow = click\.target\.closest\('\.mauchon-prov'\);[\s\S]{0,300}drawPop\(\)/.test(SRC),
 );
 
 if (fails) {

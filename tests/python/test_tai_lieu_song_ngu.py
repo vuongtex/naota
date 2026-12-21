@@ -9,7 +9,7 @@ re-read, and the Vietnamese author never learns the other copy just went wrong.
 This test guards the breakages a human reviewer misses:
   - internal links pointing at nothing (relative paths change depth inside docs/en/);
   - a missing language-switch line, so both copies exist but neither leads to the other;
-  - provider / rail-group counts that disagree between the two languages.
+  - provider / cot-nhom counts that disagree between the two languages.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
@@ -130,7 +130,7 @@ if _hong:
 
 
 # ---- 3. The copies must agree on every COUNTABLE number ----
-# Provider and rail-group counts come straight from the source code, never copied into the
+# Provider and cot-nhom counts come straight from the source code, never copied into the
 # test: a copy here would be a third place to drift.
 def block(src, opener, closer):
     tail = src[src.find(opener) :]

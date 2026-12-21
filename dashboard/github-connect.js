@@ -175,7 +175,7 @@
 		return window.NaotaInfo ? window.NaotaInfo.btn(tw('info.more')) : '';
 	}
 	function infoPanel(html) {
-		return window.NaotaInfo ? window.NaotaInfo.body(html) : `<div class="info-body">${html}</div>`;
+		return window.NaotaInfo ? window.NaotaInfo.body(html) : `<div class="chuthich-than">${html}</div>`;
 	}
 	// Calls `read`; an empty result or a throw falls back to `fallback()`.
 	function readOr(read, fallback) {
@@ -224,7 +224,7 @@
 	function fieldButton(kind, field, label) {
 		return `<button class="${kind}" type="button" data-f="${field}">${esc(label)}</button>`;
 	}
-	const STATUS_LINE = '<span class="lv-msg" role="status"></span>';
+	const STATUS_LINE = '<span class="khoa-tin" role="status"></span>';
 
 	function svgMarkup(cls, paint, body) {
 		const classAttr = cls ? `class="${cls}" ` : '';
@@ -234,21 +234,21 @@
 		return `fill="none" stroke="currentColor" stroke-width="${width}"${extra || ''}`;
 	}
 	const GITHUB_MARK = svgMarkup(
-		'cp-ic',
+		'hopc-hinh',
 		'fill="currentColor"',
 		'<path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/>',
 	);
-	const TICK_SVG = svgMarkup('cp-ic', outline('2.4'), '<path d="M5 12l5 5 9-10"/>');
+	const TICK_SVG = svgMarkup('hopc-hinh', outline('2.4'), '<path d="M5 12l5 5 9-10"/>');
 	const BRANCH_SVG = svgMarkup(
-		'cp-ic',
+		'hopc-hinh',
 		outline('2'),
 		'<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 5-6 4-11 7.6"/>',
 	);
-	const CHEVRON_SVG = svgMarkup('cp-chev', outline('2'), '<path d="M9 6l6 6-6 6"/>');
-	const BACK_SVG = svgMarkup('cp-ic', outline('2'), '<path d="M15 6l-6 6 6 6"/>');
-	const PLUS_SVG = svgMarkup('cp-ic', outline('2'), '<path d="M12 5v14M5 12h14"/>');
+	const CHEVRON_SVG = svgMarkup('hopc-mui', outline('2'), '<path d="M9 6l6 6-6 6"/>');
+	const BACK_SVG = svgMarkup('hopc-hinh', outline('2'), '<path d="M15 6l-6 6 6 6"/>');
+	const PLUS_SVG = svgMarkup('hopc-hinh', outline('2'), '<path d="M12 5v14M5 12h14"/>');
 	const CLOSE_SVG = svgMarkup(
-		'cp-ic',
+		'hopc-hinh',
 		outline('2.2', ' stroke-linecap="round"'),
 		'<path d="M6 6l12 12M18 6L6 18"/>',
 	);
@@ -263,13 +263,13 @@
 		if (on && status.source === 'backup') line += ' · ' + esc(tw('gh.uses_backup'));
 		if (on && status.source === 'app') line += ' · ' + esc(tw('gh.uses_app'));
 		return (
-			`<div class="prov-head"><span class="conn-ico gh-logo">${GITHUB_MARK}</span>` +
-			`<div class="prov-info"><div class="prov-name">GitHub${infoButton()}</div>` +
-			`<div class="prov-status j-clamp2">${line}</div>${infoPanel(esc(tw('gh.intro')))}</div></div>`
+			`<div class="nguon-dau"><span class="noi-hinh gh-logo">${GITHUB_MARK}</span>` +
+			`<div class="nguon-tin2"><div class="nguon-ten">GitHub${infoButton()}</div>` +
+			`<div class="nguon-tthai ke-clamp2">${line}</div>${infoPanel(esc(tw('gh.intro')))}</div></div>`
 		);
 	}
 	function cardNotesMarkup(status) {
-		const note = (text) => `<div class="lv-note">${esc(text)}</div>`;
+		const note = (text) => `<div class="khoa-ghi">${esc(text)}</div>`;
 		const on = status.connected;
 		let notes = '';
 		if (on && status.missing && status.missing.length) {
@@ -286,12 +286,12 @@
 	function cardReposMarkup(status, clones) {
 		if (!status.connected || clones.length === 0) return '';
 		const chats = clones.reduce((sum, repo) => sum + (repo.chats || 0), 0);
-		const count = (text) => `<span class="cb-st-chip">${esc(text)}</span>`;
+		const count = (text) => `<span class="bot-st-the">${esc(text)}</span>`;
 		const chatCount = chats ? count(tw('gh.local_chats', { n: chats })) : '';
 		return (
-			'<button type="button" class="cb-st gh-more" data-gh-repos aria-haspopup="dialog">' +
-			`<span class="cb-st-chips">${count(tw('gh.repos_n', { n: clones.length }))}${chatCount}</span>` +
-			`<span class="cb-st-more">${esc(tw('gh.view'))} ${lucide('chevron-right')}</span></button>`
+			'<button type="button" class="bot-st gh-more" data-gh-repos aria-haspopup="dialog">' +
+			`<span class="bot-st-cacthe2">${count(tw('gh.repos_n', { n: clones.length }))}${chatCount}</span>` +
+			`<span class="bot-st-them">${esc(tw('gh.view'))} ${lucide('chevron-right')}</span></button>`
 		);
 	}
 	// Like the other connection cards, the account is a chip with a green dot. Repos are picked in
@@ -299,43 +299,43 @@
 	// when the chat's list would come up empty.
 	function cardAccountsMarkup(status) {
 		if (!status.connected) {
-			return `<button class="conn-chip add" type="button" data-gh-open>＋ ${esc(tw('gh.connect'))}</button>`;
+			return `<button class="noi-the add" type="button" data-gh-open>＋ ${esc(tw('gh.connect'))}</button>`;
 		}
 		const who = status.login ? '@' + status.login : 'GitHub';
 		const chips = [
-			`<span class="conn-chip gh-acc"><span class="cdot hok">●</span> ${esc(who)}</span>`,
+			`<span class="noi-the gh-acc"><span class="na-cdot hok">●</span> ${esc(who)}</span>`,
 		];
 		const viaApp = status.source === 'app';
 		if (viaApp && status.install_url && status.installs === 0) {
 			chips.push(
-				`<a class="conn-chip add" target="_blank" rel="noopener" href="${esc(status.install_url)}">${esc(tw('gh.pick_repos'))}</a>`,
+				`<a class="noi-the add" target="_blank" rel="noopener" href="${esc(status.install_url)}">${esc(tw('gh.pick_repos'))}</a>`,
 			);
 		}
 		if (status.has_git === false) {
 			chips.push(
-				`<button class="conn-chip add" type="button" data-gh-git>${esc(tw('gh.git_install'))}</button>`,
+				`<button class="noi-the add" type="button" data-gh-git>${esc(tw('gh.git_install'))}</button>`,
 			);
 		}
 		const change = viaApp ? tw('gh.change_account') : tw('gh.change_token');
-		chips.push(`<button class="conn-chip" type="button" data-gh-open>${esc(change)}</button>`);
+		chips.push(`<button class="noi-the" type="button" data-gh-open>${esc(change)}</button>`);
 		chips.push(
-			`<button class="conn-chip" type="button" data-gh-off>${esc(tw('gh.disconnect'))}</button>`,
+			`<button class="noi-the" type="button" data-gh-off>${esc(tw('gh.disconnect'))}</button>`,
 		);
 		return chips.join('');
 	}
 	function cardMarkup(status, clones) {
-		const accounts = `<div class="conn-accounts">${cardAccountsMarkup(status)}</div>`;
+		const accounts = `<div class="noi-accounts">${cardAccountsMarkup(status)}</div>`;
 		const body = cardHeadMarkup(status) + cardNotesMarkup(status) + cardReposMarkup(status, clones);
-		return `<div class="prov-card conn-card gh-card">${body}${accounts}</div>`;
+		return `<div class="nguon-the3 noi-the3 gh-card">${body}${accounts}</div>`;
 	}
 	// The card when the check failed: "Could not check", the reason and a retry. The connection count
 	// stays as it was, since nobody knows whether GitHub should count.
 	function uncheckedCardMarkup(status) {
 		const head =
-			`<div class="prov-head"><span class="conn-ico gh-logo">${GITHUB_MARK}</span>` +
-			`<div class="prov-info"><div class="prov-name">GitHub</div><div class="prov-status j-clamp2">${esc(tw('gh.status_unknown'))}</div></div></div>`;
-		const retry = `<div class="conn-accounts"><button class="conn-chip" type="button" data-gh-retry>${esc(tw('common.retry'))}</button></div>`;
-		return `<div class="prov-card conn-card gh-card gh-unknown">${head}<div class="lv-note">${esc(whyText(status))}</div>${retry}</div>`;
+			`<div class="nguon-dau"><span class="noi-hinh gh-logo">${GITHUB_MARK}</span>` +
+			`<div class="nguon-tin2"><div class="nguon-ten">GitHub</div><div class="nguon-tthai ke-clamp2">${esc(tw('gh.status_unknown'))}</div></div></div>`;
+		const retry = `<div class="noi-accounts"><button class="noi-the" type="button" data-gh-retry>${esc(tw('common.retry'))}</button></div>`;
+		return `<div class="nguon-the3 noi-the3 gh-card gh-unknown">${head}<div class="khoa-ghi">${esc(whyText(status))}</div>${retry}</div>`;
 	}
 
 	async function refreshCard(fresh) {
@@ -362,7 +362,7 @@
 		// A connected GitHub counts as a connection: in the heading, and the "nothing connected yet"
 		// line must not stay under it.
 		const total = addToConnCount('gh', status.connected ? 1 : 0);
-		const emptyLine = document.querySelector('#connList > .mp-empty');
+		const emptyLine = document.querySelector('#connList > .mdon-trong');
 		if (emptyLine) emptyLine.hidden = total > 0;
 		wireCard(status, clones);
 	}
@@ -450,8 +450,8 @@
 		const rows = clones.map((repo) => cloneRowMarkup(repo)).join('');
 		const dialog = modal.open(
 			modal.head(esc(tw('gh.local_head', { n: clones.length })) + infoButton()) +
-				`<div class="conn-form gh-local">${infoPanel(esc(tw('gh.local_how')))}<div class="gh-rlist">${rows}</div>` +
-				'<div class="lv-msg" role="status" data-gh-msg></div></div>',
+				`<div class="noi-phieu gh-local">${infoPanel(esc(tw('gh.local_how')))}<div class="gh-rlist">${rows}</div>` +
+				'<div class="khoa-tin" role="status" data-gh-msg></div></div>',
 			720,
 		);
 		dialog.querySelectorAll('[data-gh-auto]').forEach((toggle) => {
@@ -550,12 +550,12 @@
 		const switchName = esc(tw('gh.review_switch'));
 		const dialog = modal.open(
 			modal.head(esc(tw('gh.review_head', { name: name }))) +
-				'<div class="conn-form gh-form">' +
+				'<div class="noi-phieu gh-form">' +
 				`<div class="gh-rv-line"><span>${switchName}</span>${infoButton()}` +
 				`<button type="button" class="gh-sw" role="switch" aria-checked="${Boolean(current.on)}" aria-label="${switchName}" data-f="on"><span></span></button></div>` +
 				infoPanel(esc(tw('gh.review_how'))) +
-				`<div class="si-field"><label>${esc(tw('gh.review_by'))}</label><select class="js-input" data-f="prov"><option value="">${esc(tw('gh.loading'))}</option></select></div>` +
-				'<div class="lv-form-act">' +
+				`<div class="dong-truong"><label>${esc(tw('gh.review_by'))}</label><select class="nhap-o" data-f="prov"><option value="">${esc(tw('gh.loading'))}</option></select></div>` +
+				'<div class="khoa-phieu-lam1">' +
 				fieldButton('s-btn', 'save', tw('gh.save')) +
 				fieldButton('s-btn-ghost', 'cancel', tw('gh.cancel')) +
 				STATUS_LINE +
@@ -565,7 +565,7 @@
 		const form = dialog.querySelector('.gh-form');
 		const toggle = form.querySelector('[data-f="on"]');
 		const picker = form.querySelector('[data-f="prov"]');
-		const notice = form.querySelector('.lv-msg');
+		const notice = form.querySelector('.khoa-tin');
 		toggle.onclick = () => {
 			toggle.setAttribute('aria-checked', String(toggle.getAttribute('aria-checked') !== 'true'));
 		};
@@ -609,11 +609,11 @@
 		const origin = saved.custom ? tw('gh.checks_custom') : tw('gh.checks_suggested');
 		const dialog = modal.open(
 			modal.head(esc(tw('gh.checks_head', { name: name }))) +
-				'<div class="conn-form gh-form">' +
-				`<div class="si-field"><label>${esc(tw('gh.checks_label'))}${infoButton()}</label>${infoPanel(esc(tw('gh.checks_how')))}` +
-				'<textarea class="js-input gh-checks-box" data-f="cmds" rows="8" spellcheck="false"></textarea></div>' +
-				`<div class="lv-meta">${esc(origin)}</div>` +
-				'<div class="lv-form-act">' +
+				'<div class="noi-phieu gh-form">' +
+				`<div class="dong-truong"><label>${esc(tw('gh.checks_label'))}${infoButton()}</label>${infoPanel(esc(tw('gh.checks_how')))}` +
+				'<textarea class="nhap-o gh-checks-box" data-f="cmds" rows="8" spellcheck="false"></textarea></div>' +
+				`<div class="khoa-phu">${esc(origin)}</div>` +
+				'<div class="khoa-phieu-lam1">' +
 				fieldButton('s-btn', 'save', tw('gh.save')) +
 				fieldButton('s-btn-ghost', 'reset', tw('gh.checks_reset')) +
 				fieldButton('s-btn-ghost', 'cancel', tw('gh.cancel')) +
@@ -623,7 +623,7 @@
 		);
 		const form = dialog.querySelector('.gh-form');
 		const editor = form.querySelector('[data-f="cmds"]');
-		const notice = form.querySelector('.lv-msg');
+		const notice = form.querySelector('.khoa-tin');
 		editor.value = commands.join('\n');
 		const leave = () => (back ? back() : modal.close());
 		async function store(fields) {
@@ -654,7 +654,7 @@
 		if (!modal) return;
 		const answer = await api('/github/local/metrics?full_name=' + encodeURIComponent(name));
 		const stats = (answer && answer.rows) || [];
-		let table = `<div class="mp-empty">${esc(tw('gh.m_none'))}</div>`;
+		let table = `<div class="mdon-trong">${esc(tw('gh.m_none'))}</div>`;
 		if (stats.length) {
 			const headings = [
 				tw('gh.m_model'),
@@ -681,11 +681,11 @@
 			table = `<div class="gh-table-wrap"><table class="gh-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 		}
 		const backRow = back
-			? `<div class="lv-form-act">${fieldButton('s-btn-ghost', 'back', tw('gh.back'))}</div>`
+			? `<div class="khoa-phieu-lam1">${fieldButton('s-btn-ghost', 'back', tw('gh.back'))}</div>`
 			: '';
 		const dialog = modal.open(
 			modal.head(esc(tw('gh.metrics_head', { name: name }))) +
-				`<div class="conn-form">${infoPanel(esc(tw('gh.metrics_how')))}${table}${backRow}</div>`,
+				`<div class="noi-phieu">${infoPanel(esc(tw('gh.metrics_how')))}${table}${backRow}</div>`,
 			680,
 		);
 		const backButton = dialog.querySelector('[data-f="back"]');
@@ -711,7 +711,7 @@
 		if (!modal) return;
 		const dialog = modal.open(
 			modal.head(esc(tw('gh.git_head'))) +
-				`<div class="conn-form gh-form gh-git"><div class="pg-loading" role="status">${esc(tw('gh.git_checking'))}</div></div>`,
+				`<div class="noi-phieu gh-form gh-git"><div class="pg-loading" role="status">${esc(tw('gh.git_checking'))}</div></div>`,
 			560,
 		);
 		const step = dialog.querySelector('.gh-git');
@@ -723,7 +723,7 @@
 			const waiting = phase === 'wait_user' ? tw('gh.git_wait_apple') : tw('gh.git_installing');
 			step.innerHTML =
 				`<div class="pg-loading" role="status" aria-live="polite">${esc(waiting)}</div>` +
-				`<div class="lv-meta">${esc(tw('gh.git_bg'))}</div>`;
+				`<div class="khoa-phu">${esc(tw('gh.git_bg'))}</div>`;
 			await pause(2500);
 			if (!stillOpen()) return;
 			answer = await api('/github/git');
@@ -745,14 +745,14 @@
 		const retryLabel = phase === 'manual' ? tw('gh.git_recheck') : tw('gh.git_retry');
 		const manual =
 			answer && answer.manual
-				? `<div class="lv-meta">${esc(tw('gh.git_cmd', { btn: retryLabel }))}</div><pre class="gh-git-cmd">${esc(answer.manual)}</pre>`
+				? `<div class="khoa-phu">${esc(tw('gh.git_cmd', { btn: retryLabel }))}</div><pre class="gh-git-cmd">${esc(answer.manual)}</pre>`
 				: '';
 		const guide =
 			answer && answer.manual_url
 				? `<a class="s-btn-ghost" target="_blank" rel="noopener" href="${esc(answer.manual_url)}">${esc(tw('gh.git_page'))}</a>`
 				: '';
 		step.innerHTML =
-			`<div class="lv-note">${esc(reason)}</div>${manual}<div class="lv-form-act">` +
+			`<div class="khoa-ghi">${esc(reason)}</div>${manual}<div class="khoa-phieu-lam1">` +
 			fieldButton('s-btn', 'retry', retryLabel) +
 			guide +
 			fieldButton('s-btn-ghost', 'skip', tw('gh.git_skip')) +
@@ -776,12 +776,12 @@
 		const justInstalled = gitAnswer && gitAnswer.install === 'ok' && gitAnswer.has_git;
 		const version = justInstalled && gitAnswer.version ? ' ' + gitAnswer.version : '';
 		const gitLine = justInstalled
-			? `<div class="lv-meta gh-git-ok">${TICK_SVG}<span>${esc(tw('gh.git_ok', { v: version }))}</span></div>`
+			? `<div class="khoa-phu gh-git-ok">${TICK_SVG}<span>${esc(tw('gh.git_ok', { v: version }))}</span></div>`
 			: '';
 		const signInPart = appSignIn
 			? `<div class="gh-signin"><button class="s-btn gh-signin-btn" type="button" data-f="signin">${GITHUB_MARK}<span>${esc(tw('gh.signin'))}</span></button>${infoButton()}</div>` +
 				infoPanel(esc(tw('gh.signin_how'))) +
-				`<div class="lv-meta">${esc(tw('gh.signin_sub'))}</div>` +
+				`<div class="khoa-phu">${esc(tw('gh.signin_sub'))}</div>` +
 				`<div class="gh-or"><span>${esc(tw('gh.or_token'))}</span></div>`
 			: '';
 		const backupButton =
@@ -790,10 +790,10 @@
 				: '';
 		const dialog = modal.open(
 			modal.head(esc(tw('gh.dialog_head'))) +
-				`<div class="conn-form gh-form">${gitLine}${signInPart}` +
-				`<div class="si-field"><label>${esc(tw('gh.token'))}${infoButton()}</label>${infoPanel(esc(tw('gh.token_how')))}` +
-				`<input class="js-input" data-f="token" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(tw('gh.token_ph'))}"></div>` +
-				'<div class="lv-form-act">' +
+				`<div class="noi-phieu gh-form">${gitLine}${signInPart}` +
+				`<div class="dong-truong"><label>${esc(tw('gh.token'))}${infoButton()}</label>${infoPanel(esc(tw('gh.token_how')))}` +
+				`<input class="nhap-o" data-f="token" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(tw('gh.token_ph'))}"></div>` +
+				'<div class="khoa-phieu-lam1">' +
 				fieldButton('s-btn-ghost', 'go', tw('gh.connect')) +
 				backupButton +
 				fieldButton('s-btn-ghost', 'cancel', tw('gh.cancel')) +
@@ -802,7 +802,7 @@
 			560,
 		);
 		const form = dialog.querySelector('.gh-form');
-		const notice = form.querySelector('.lv-msg');
+		const notice = form.querySelector('.khoa-tin');
 		const tokenBox = () => form.querySelector('[data-f="token"]');
 		const setBusy = (busy) => {
 			form.querySelectorAll('button').forEach((button) => {
@@ -851,14 +851,14 @@
 		if (!modal) return;
 		let dialog = modal.open(
 			modal.head(esc(tw('gh.dialog_head'))) +
-				`<div class="conn-form gh-form"><div class="lv-meta">${esc(tw('gh.loading'))}</div></div>`,
+				`<div class="noi-phieu gh-form"><div class="khoa-phu">${esc(tw('gh.loading'))}</div></div>`,
 			560,
 		);
 		const grant = await api('/github/oauth/start', {});
 		if (failed(grant)) {
 			dialog.querySelector('.gh-form').innerHTML =
-				`<div class="lv-note">${esc(errorText(grant))}</div>` +
-				`<div class="lv-form-act">${fieldButton('s-btn', 'retry', tw('gh.signin'))}</div>`;
+				`<div class="khoa-ghi">${esc(errorText(grant))}</div>` +
+				`<div class="khoa-phieu-lam1">${fieldButton('s-btn', 'retry', tw('gh.signin'))}</div>`;
 			dialog.querySelector('[data-f="retry"]').onclick = () => {
 				deviceSignIn();
 			};
@@ -867,14 +867,14 @@
 		const verifyUrl = grant.verification_uri || 'https://github.com/login/device';
 		dialog = modal.open(
 			modal.head(esc(tw('gh.dialog_head'))) +
-				'<div class="conn-form gh-form gh-device">' +
-				`<div class="lv-meta">${esc(tw('gh.code_how'))}</div>` +
+				'<div class="noi-phieu gh-form gh-device">' +
+				`<div class="khoa-phu">${esc(tw('gh.code_how'))}</div>` +
 				`<div class="gh-code" data-f="code" aria-label="${esc(tw('gh.code_label'))}">${esc(grant.user_code)}</div>` +
-				`<div class="lv-form-act"><a class="s-btn" data-f="open" target="_blank" rel="noopener" href="${esc(verifyUrl)}">${esc(tw('gh.open_github'))}</a>` +
+				`<div class="khoa-phieu-lam1"><a class="s-btn" data-f="open" target="_blank" rel="noopener" href="${esc(verifyUrl)}">${esc(tw('gh.open_github'))}</a>` +
 				fieldButton('s-btn-ghost', 'copy', tw('gh.copy')) +
 				fieldButton('s-btn-ghost', 'cancel', tw('gh.cancel')) +
 				'</div>' +
-				`<div class="lv-msg" role="status" data-f="msg">${esc(tw('gh.waiting'))}</div></div>`,
+				`<div class="khoa-tin" role="status" data-f="msg">${esc(tw('gh.waiting'))}</div></div>`,
 			560,
 		);
 		const form = dialog.querySelector('.gh-form');
@@ -895,7 +895,7 @@
 		form.querySelector('[data-f="open"]').addEventListener('click', copyCode);
 		form.querySelector('[data-f="copy"]').onclick = copyCode;
 		let waiting = true;
-		const stillOpen = () => waiting && form.isConnected && dialog.closest('.mp-overlay.open');
+		const stillOpen = () => waiting && form.isConnected && dialog.closest('.mdon-phu2.open');
 		form.querySelector('[data-f="cancel"]').onclick = () => {
 			waiting = false;
 			api('/github/oauth/cancel', {});
@@ -934,9 +934,9 @@
 		if (!modal) return;
 		const dialog = modal.open(
 			modal.head(esc(tw('gh.signed_in', { login: status.login || '?' }))) +
-				'<div class="conn-form gh-form">' +
-				`<div class="lv-meta">${esc(tw('gh.pick_repos_how'))}</div>` +
-				`<div class="lv-form-act"><a class="s-btn" target="_blank" rel="noopener" href="${esc(status.install_url || '')}">${esc(tw('gh.pick_repos'))}</a>` +
+				'<div class="noi-phieu gh-form">' +
+				`<div class="khoa-phu">${esc(tw('gh.pick_repos_how'))}</div>` +
+				`<div class="khoa-phieu-lam1"><a class="s-btn" target="_blank" rel="noopener" href="${esc(status.install_url || '')}">${esc(tw('gh.pick_repos'))}</a>` +
 				fieldButton('s-btn-ghost', 'done', tw('gh.done')) +
 				'</div></div>',
 			560,
@@ -987,11 +987,11 @@
 		} catch (error) {}
 	}
 
-	// The chip sits in the tray over the composer card (#cpCtx), after the pinned folder; it used to
+	// The chip sits in the tray over the composer card (#hopcCanh2), after the pinned folder; it used to
 	// crowd the model and Effort chips in the card's button row. It is a group: the name opens the
 	// panel, the status icon opens the work panel, and the X at the end takes the repos off the chat.
 	function drawChip() {
-		const tray = document.getElementById('cpCtx');
+		const tray = document.getElementById('hopcCanh2');
 		if (!tray) return;
 		let chip = document.getElementById('ghChip');
 		const shown = pendingNames ? pendingNames : attachedNames();
@@ -1012,15 +1012,15 @@
 			tw('gh.chip_label', { names: shown.join(', ') }) + (base ? ', ' + branchNote : '');
 		const branchTag = base ? `<span class="gh-chip-br">${BRANCH_SVG}${esc(base)}</span>` : '';
 		chip.innerHTML =
-			`<button type="button" class="cp-pin-open" aria-label="${esc(openLabel)}">${GITHUB_MARK}` +
+			`<button type="button" class="hopc-ghim-mo" aria-label="${esc(openLabel)}">${GITHUB_MARK}` +
 			`<span>${esc(chipText(shown, isNarrow() ? 28 : 44))}</span>${branchTag}</button>` +
 			(chatIcon ? stateIconMarkup(chatIcon) : '') +
-			`<button type="button" class="cp-pin-x" title="${removeText}" aria-label="${removeText}">${CLOSE_SVG}</button>`;
+			`<button type="button" class="hopc-ghim-x" title="${removeText}" aria-label="${removeText}">${CLOSE_SVG}</button>`;
 	}
 	function createChip() {
 		const chip = document.createElement('span');
 		chip.id = 'ghChip';
-		chip.className = 'cp-pin gh-chip';
+		chip.className = 'hopc-ghim gh-chip';
 		chip.addEventListener('click', onChipClick);
 		chip.addEventListener('keydown', (event) => {
 			const activates = event.key === 'Enter' || event.key === ' ';
@@ -1034,7 +1034,7 @@
 	function onChipClick(event) {
 		event.stopPropagation();
 		const target = event.target && event.target.closest ? event.target : null;
-		if (target && target.closest('.cp-pin-x')) {
+		if (target && target.closest('.hopc-ghim-x')) {
 			removeChipRepos();
 			return;
 		}
@@ -1200,34 +1200,34 @@
 	// "Selected" and "Repos", and a branch list per repo. All views share one box, each with a row
 	// back to the menu.
 	function drawGithubPanel(box, menuApi) {
-		box.innerHTML = `<div class="cp-empty pg-loading">${esc(tw('gh.loading'))}</div>`;
+		box.innerHTML = `<div class="hopc-trong pg-loading">${esc(tw('gh.loading'))}</div>`;
 		// The + menu stops clicks from reaching the page, so the shared (i) handler of info-tip.js
 		// never sees them; this box toggles its own info panels.
 		box.addEventListener('click', (event) => {
-			const toggle = event.target.closest ? event.target.closest('button.info-i') : null;
+			const toggle = event.target.closest ? event.target.closest('button.chuthich-i') : null;
 			const details = toggle && toggle.parentElement && toggle.parentElement.nextElementSibling;
-			if (!details || !details.classList.contains('info-body')) return;
+			if (!details || !details.classList.contains('chuthich-than')) return;
 			details.hidden = !details.hidden;
 			toggle.setAttribute('aria-expanded', details.hidden ? 'false' : 'true');
 			toggle.classList.toggle('on', !details.hidden);
 		});
 		// A retry reads the status again into the same box; the click handler above stays single.
 		function readStatus(fresh) {
-			if (fresh) box.innerHTML = `<div class="cp-empty pg-loading">${esc(tw('gh.loading'))}</div>`;
+			if (fresh) box.innerHTML = `<div class="hopc-trong pg-loading">${esc(tw('gh.loading'))}</div>`;
 			api(fresh ? '/github/status?refresh=1' : '/github/status').then((status) => {
 				const state = statusState(status);
 				panelStatus = state === 'unknown' ? null : status;
 				if (state === 'unknown') {
 					box.innerHTML =
-						`<div class="cp-empty">${esc(tw('gh.panel_unknown'))}<br>${esc(whyText(status))}</div>` +
-						`<button type="button" class="cp-mi" data-gh-retry="1">${lucide('refresh-cw')}<span class="cp-mi-lbl">${esc(tw('common.retry'))}</span></button>`;
+						`<div class="hopc-trong">${esc(tw('gh.panel_unknown'))}<br>${esc(whyText(status))}</div>` +
+						`<button type="button" class="hopc-mi" data-gh-retry="1">${lucide('refresh-cw')}<span class="hopc-mi-nhan2">${esc(tw('common.retry'))}</span></button>`;
 					box.querySelector('[data-gh-retry]').onclick = () => readStatus(true);
 					return;
 				}
 				if (state === 'off') {
 					box.innerHTML =
-						`<div class="cp-empty">${esc(tw('gh.panel_not_connected'))}</div>` +
-						`<button type="button" class="cp-mi" data-go-connect="1">${GITHUB_MARK}<span class="cp-mi-lbl">${esc(tw('gh.open_connections'))}</span></button>`;
+						`<div class="hopc-trong">${esc(tw('gh.panel_not_connected'))}</div>` +
+						`<button type="button" class="hopc-mi" data-go-connect="1">${GITHUB_MARK}<span class="hopc-mi-nhan2">${esc(tw('gh.open_connections'))}</span></button>`;
 					box.querySelector('[data-go-connect]').onclick = () => {
 						menuApi.close();
 						openConnectionsPage();
@@ -1268,10 +1268,10 @@
 		const back = holder.querySelector(':scope > [data-back]');
 		const divider = back && back.nextElementSibling;
 		if (back) back.hidden = !show;
-		if (divider && divider.classList.contains('cp-sep')) divider.hidden = !show;
+		if (divider && divider.classList.contains('hopc-ngan')) divider.hidden = !show;
 	}
 	function backRowMarkup(label) {
-		return `<button type="button" class="cp-mi cp-back gh-back" data-gh-back="1">${BACK_SVG}<span>${esc(label)}</span></button>`;
+		return `<button type="button" class="hopc-mi hopc-lui gh-back" data-gh-back="1">${BACK_SVG}<span>${esc(label)}</span></button>`;
 	}
 	// The chat's repos with their base branch: attached ones from the server, or those kept on an
 	// empty chat.
@@ -1288,8 +1288,8 @@
 		}));
 	}
 	function menuRow(target, iconMarkup, label, hint) {
-		const hintPart = hint === null ? '' : `<span class="cp-mi-hint">${esc(hint)}</span>`;
-		return `<button type="button" class="cp-mi" data-gh-go="${target}">${iconMarkup}<span class="cp-mi-lbl">${esc(label)}</span>${hintPart}${CHEVRON_SVG}</button>`;
+		const hintPart = hint === null ? '' : `<span class="hopc-mi-nhac">${esc(hint)}</span>`;
+		return `<button type="button" class="hopc-mi" data-gh-go="${target}">${iconMarkup}<span class="hopc-mi-nhan2">${esc(label)}</span>${hintPart}${CHEVRON_SVG}</button>`;
 	}
 	function showGithubMenu(box, menuApi) {
 		toggleMenuBack(box, true);
@@ -1324,15 +1324,15 @@
 				openWorkPanel(currentSid());
 			};
 		}
-		const firstRow = box.querySelector('.cp-mi');
+		const firstRow = box.querySelector('.hopc-mi');
 		if (firstRow) firstRow.focus();
 	}
 	// The row at the foot of the list: add repos on GitHub (app sign-in), or connect more (token).
 	function listFootMarkup(addUrl) {
 		if (addUrl) {
-			return `<a class="cp-mi gh-more-conn" data-gh-add="1" target="_blank" rel="noopener" href="${esc(addUrl)}">${PLUS_SVG}<span class="cp-mi-lbl">${esc(tw('gh.add_on_github'))}</span></a>`;
+			return `<a class="hopc-mi gh-more-conn" data-gh-add="1" target="_blank" rel="noopener" href="${esc(addUrl)}">${PLUS_SVG}<span class="hopc-mi-nhan2">${esc(tw('gh.add_on_github'))}</span></a>`;
 		}
-		return `<button type="button" class="cp-mi gh-more-conn" data-gh-conn="1">${PLUS_SVG}<span class="cp-mi-lbl">${esc(tw('gh.connect_more'))}</span></button>`;
+		return `<button type="button" class="hopc-mi gh-more-conn" data-gh-conn="1">${PLUS_SVG}<span class="hopc-mi-nhan2">${esc(tw('gh.connect_more'))}</span></button>`;
 	}
 
 	// THE repo list, shared by every picker: the main chat (showChatRepoList below), a team chat, a
@@ -1363,12 +1363,12 @@
 		const searchLabel = esc(tw('gh.search_ph'));
 		box.innerHTML =
 			(options.head || '') +
-			`<input type="search" class="cp-search" placeholder="${searchLabel}" aria-label="${searchLabel}">` +
+			`<input type="search" class="hopc-tim" placeholder="${searchLabel}" aria-label="${searchLabel}">` +
 			'<div class="cp-results gh-results"></div>' +
-			`<div class="gh-foot"><div class="cp-pin-err" role="status"></div>${listFootMarkup(addUrl)}</div>`;
-		const search = box.querySelector('.cp-search');
+			`<div class="gh-foot"><div class="hopc-ghim-loi" role="status"></div>${listFootMarkup(addUrl)}</div>`;
+		const search = box.querySelector('.hopc-tim');
 		const results = box.querySelector('.cp-results');
-		const errorLine = box.querySelector('.cp-pin-err');
+		const errorLine = box.querySelector('.hopc-ghim-loi');
 		const connectMore = box.querySelector('[data-gh-conn]');
 		if (connectMore) {
 			connectMore.onclick = () => {
@@ -1432,11 +1432,11 @@
 				: `<button type="button" class="gh-row-x" data-gh-x="${index}" title="${label}" aria-label="${label}">${CLOSE_SVG}</button>`;
 			const classes = 'gh-sel' + (busy ? ' is-busy' : '') + (asking ? ' is-asking' : '');
 			const ask = asking ? questionMarkup(question, index) : '';
-			return `<div class="${classes}"><div class="cp-mi gh-repo gh-on">${nameLines(repo)}${tail}</div>${ask}</div>`;
+			return `<div class="${classes}"><div class="hopc-mi gh-repo gh-on">${nameLines(repo)}${tail}</div>${ask}</div>`;
 		}
 		function addableRow(repo, index) {
 			const label = esc(tw('gh.add_one', { name: repo.full_name }));
-			return `<button type="button" class="cp-mi gh-repo" data-gh-i="${index}" aria-label="${label}">${nameLines(repo)}<span class="gh-add">${PLUS_SVG}</span></button>`;
+			return `<button type="button" class="hopc-mi gh-repo" data-gh-i="${index}" aria-label="${label}">${nameLines(repo)}<span class="gh-add">${PLUS_SVG}</span></button>`;
 		}
 		const section = (title, rows) =>
 			rows ? `<div class="gh-sec">${esc(title)}</div><div class="gh-group">${rows}</div>` : '';
@@ -1451,7 +1451,7 @@
 				const link = addUrl
 					? ` <a data-gh-add="1" target="_blank" rel="noopener" href="${esc(addUrl)}">${esc(tw('gh.add_on_github'))}</a>`
 					: '';
-				empty = `<div class="cp-empty">${esc(tw('gh.none_found'))}${link}</div>`;
+				empty = `<div class="hopc-trong">${esc(tw('gh.none_found'))}${link}</div>`;
 			}
 			results.innerHTML =
 				section(tw('gh.sec_selected'), chosenRows) + section(tw('gh.sec_repos'), otherRows) + empty;
@@ -1534,7 +1534,7 @@
 		const asked = questionOnOpen;
 		questionOnOpen = null;
 		mountRepoList(box, {
-			head: canBack ? backRowMarkup(tw('gh.menu')) + '<div class="cp-sep"></div>' : '',
+			head: canBack ? backRowMarkup(tw('gh.menu')) + '<div class="hopc-ngan"></div>' : '',
 			addUrl: installMoreUrl(),
 			brain: chatBrainPath,
 			ask: asked,
@@ -1565,14 +1565,14 @@
 			const segments = String(repo.full_name).split('/');
 			const branch = repo.base_branch || tw('gh.branch_default');
 			return (
-				`<button type="button" class="cp-mi gh-repo" data-gh-r="${index}"><span class="gh-two"><span class="gh-owner">${esc(segments[0])}</span>` +
+				`<button type="button" class="hopc-mi gh-repo" data-gh-r="${index}"><span class="gh-two"><span class="gh-owner">${esc(segments[0])}</span>` +
 				`<span class="gh-name">${esc(segments[1] || repo.full_name)}</span></span>` +
-				`<span class="cp-mi-hint">${BRANCH_SVG} ${esc(branch)}</span>${CHEVRON_SVG}</button>`
+				`<span class="hopc-mi-nhac">${BRANCH_SVG} ${esc(branch)}</span>${CHEVRON_SVG}</button>`
 			);
 		});
 		box.innerHTML =
 			backRowMarkup(tw('gh.menu')) +
-			`<div class="cp-sep"></div><div class="gh-sec">${esc(tw('gh.branch_which'))}</div><div class="gh-group">${rows.join('')}</div>`;
+			`<div class="hopc-ngan"></div><div class="gh-sec">${esc(tw('gh.branch_which'))}</div><div class="gh-group">${rows.join('')}</div>`;
 		box.querySelector('[data-gh-back]').onclick = () => showGithubMenu(box, menuApi);
 		box.querySelectorAll('[data-gh-r]').forEach((button) => {
 			button.onclick = () => {
@@ -1588,14 +1588,14 @@
 		const searchLabel = esc(tw('gh.branch_search_ph'));
 		box.innerHTML =
 			backRowMarkup(fromRepos ? tw('gh.change_branch') : tw('gh.menu')) +
-			'<div class="cp-sep"></div>' +
+			'<div class="hopc-ngan"></div>' +
 			`<div class="gh-sec">${esc(tw('gh.branch_of', { name: repo.full_name }))}${infoButton()}</div>${infoPanel(esc(tw('gh.branch_how')))}` +
-			`<input type="search" class="cp-search" placeholder="${searchLabel}" aria-label="${searchLabel}">` +
-			`<div class="cp-results gh-results"><div class="cp-empty">${esc(tw('gh.loading'))}</div></div>` +
-			'<div class="cp-pin-err" role="status"></div>';
-		const search = box.querySelector('.cp-search');
+			`<input type="search" class="hopc-tim" placeholder="${searchLabel}" aria-label="${searchLabel}">` +
+			`<div class="cp-results gh-results"><div class="hopc-trong">${esc(tw('gh.loading'))}</div></div>` +
+			'<div class="hopc-ghim-loi" role="status"></div>';
+		const search = box.querySelector('.hopc-tim');
 		const results = box.querySelector('.cp-results');
-		const errorLine = box.querySelector('.cp-pin-err');
+		const errorLine = box.querySelector('.hopc-ghim-loi');
 		box.querySelector('[data-gh-back]').onclick = () => {
 			if (fromRepos) showBranchRepoChoice(box, menuApi);
 			else showGithubMenu(box, menuApi);
@@ -1605,10 +1605,10 @@
 			const on = branch === active();
 			const hint =
 				branch === defaultBranch
-					? `<span class="cp-mi-hint">${esc(tw('gh.branch_default'))}</span>`
+					? `<span class="hopc-mi-nhac">${esc(tw('gh.branch_default'))}</span>`
 					: '';
 			const tick = on ? `<span class="gh-tick">${TICK_SVG}</span>` : '';
-			return `<button type="button" class="cp-mi gh-branch" role="option" aria-selected="${on}" data-gh-b="${esc(branch)}">${BRANCH_SVG}<span class="cp-mi-lbl">${esc(branch)}</span>${hint}${tick}</button>`;
+			return `<button type="button" class="hopc-mi gh-branch" role="option" aria-selected="${on}" data-gh-b="${esc(branch)}">${BRANCH_SVG}<span class="hopc-mi-nhan2">${esc(branch)}</span>${hint}${tick}</button>`;
 		}
 		function paint() {
 			const typed = search.value.trim().toLowerCase();
@@ -1617,7 +1617,7 @@
 			);
 			results.innerHTML = matching.length
 				? `<div class="gh-group">${matching.map(branchRow).join('')}</div>`
-				: `<div class="cp-empty">${esc(tw('gh.branch_none'))}</div>`;
+				: `<div class="hopc-trong">${esc(tw('gh.branch_none'))}</div>`;
 		}
 		results.addEventListener('click', (event) => {
 			const button = event.target.closest ? event.target.closest('[data-gh-b]') : null;
@@ -1704,7 +1704,7 @@
 	function decorateChatList(listEl) {
 		chatListEl = listEl || chatListEl;
 		if (!chatListEl) return;
-		const rows = Array.from(chatListEl.querySelectorAll('.cside-item[data-sid]'));
+		const rows = Array.from(chatListEl.querySelectorAll('.benphien-muc[data-sid]'));
 		if (!rows.length) return;
 		const round = ++iconRound;
 		const sids = rows.map((row) => row.getAttribute('data-sid'));
@@ -1772,7 +1772,7 @@
 			return joined ? `<ul class="gh-checks">${joined}</ul>` : '';
 		}
 		function findingsBlock(row, findings) {
-			if (row.reviewing) return `<div class="lv-meta">${esc(tw('gh.reviewing'))}</div>`;
+			if (row.reviewing) return `<div class="khoa-phu">${esc(tw('gh.reviewing'))}</div>`;
 			if (!findings.length) return '';
 			const lines = findings.map((finding) => {
 				const scenario = finding.scenario ? ' (' + esc(finding.scenario) + ')' : '';
@@ -1812,22 +1812,22 @@
 			}
 			if (canReview) {
 				buttons +=
-					`<span class="gh-rv-now"><select class="js-input" data-rv-prov aria-label="${esc(tw('gh.review_by'))}"></select>` +
+					`<span class="gh-rv-now"><select class="nhap-o" data-rv-prov aria-label="${esc(tw('gh.review_by'))}"></select>` +
 					`<button class="s-btn-ghost" type="button" data-rv-now="${repo}">${esc(tw('gh.review_now'))}</button></span>`;
 			}
 			if (canPush) {
 				buttons += `<button class="s-btn" type="button" data-push="${repo}">${esc(tw('gh.push_again'))}</button>`;
 			}
 			const busy = row.merging ? esc(tw('gh.merging')) : '';
-			return `<div class="lv-form-act">${buttons}<span class="lv-msg" role="status">${busy}</span></div>`;
+			return `<div class="khoa-phieu-lam1">${buttons}<span class="khoa-tin" role="status">${busy}</span></div>`;
 		}
 		function repoBlock(row) {
 			const findings = row.review_open || [];
 			const branch = row.branch ? ` <code>${esc(row.branch)}</code>` : '';
-			const stuck = row.stuck_reason ? `<div class="lv-note">${esc(row.stuck_reason)}</div>` : '';
+			const stuck = row.stuck_reason ? `<div class="khoa-ghi">${esc(row.stuck_reason)}</div>` : '';
 			const blocked = row.merge_block || [];
 			const needsPerson = blocked.length
-				? `<div class="lv-note">${esc(tw('gh.needs_person'))} ${blocked.map((item) => esc(item.path + ' (' + item.kind + ')')).join(', ')}</div>`
+				? `<div class="khoa-ghi">${esc(tw('gh.needs_person'))} ${blocked.map((item) => esc(item.path + ' (' + item.kind + ')')).join(', ')}</div>`
 				: '';
 			return (
 				`<div class="gh-row" data-repo="${esc(row.full_name)}"><div class="gh-row-head"><b>${esc(row.full_name)}</b>${branch}</div>` +
@@ -1843,7 +1843,7 @@
 		const work = view.work || [];
 		const blocks = work.length
 			? work.map(repoBlock).join('')
-			: `<div class="mp-empty">${esc(tw('gh.no_work'))}</div>`;
+			: `<div class="mdon-trong">${esc(tw('gh.no_work'))}</div>`;
 		const waiting = view.queue || [];
 		if (!waiting.length) return blocks;
 		const entries = waiting.map(
@@ -1857,11 +1857,11 @@
 		closeWorkPanel();
 		const overlay = document.createElement('div');
 		overlay.id = 'ghDetail';
-		overlay.className = 'mp-overlay open';
+		overlay.className = 'mdon-phu2 open';
 		overlay.innerHTML =
-			'<div class="mp-box gh-detail" style="max-width:640px" role="dialog" aria-modal="true">' +
-			`<div class="mp-head"><div class="mp-title">${esc(tw('gh.detail_head'))}</div><button class="mp-x" type="button" data-x="1" aria-label="${esc(tw('gh.cancel'))}">×</button></div>` +
-			`<div class="gh-detail-body"><div class="mp-empty">${esc(tw('gh.loading'))}</div></div></div>`;
+			'<div class="mdon-hop gh-detail" style="max-width:640px" role="dialog" aria-modal="true">' +
+			`<div class="mdon-dau"><div class="mdon-tde">${esc(tw('gh.detail_head'))}</div><button class="mdon-x" type="button" data-x="1" aria-label="${esc(tw('gh.cancel'))}">×</button></div>` +
+			`<div class="gh-detail-body"><div class="mdon-trong">${esc(tw('gh.loading'))}</div></div></div>`;
 		document.body.appendChild(overlay);
 		overlay.addEventListener('click', (event) => {
 			const onClose = event.target.closest && event.target.closest('[data-x]');
@@ -1871,7 +1871,7 @@
 		const showing = () => document.getElementById('ghDetail') === overlay;
 		// Posts one action of a repo, shows `busyKey` meanwhile, and reloads the panel when it worked.
 		function act(button, path, fields, busyKey, notice) {
-			const line = notice || button.closest('.lv-form-act').querySelector('.lv-msg');
+			const line = notice || button.closest('.khoa-phieu-lam1').querySelector('.khoa-tin');
 			button.disabled = true;
 			line.textContent = tw(busyKey);
 			api(sessionPath(sid) + path, fields).then((answer) => {
@@ -1898,7 +1898,7 @@
 			api(url).then((view) => {
 				if (!showing()) return;
 				if (failed(view)) {
-					body.innerHTML = `<div class="lv-note">${esc(errorText(view))}</div>`;
+					body.innerHTML = `<div class="khoa-ghi">${esc(errorText(view))}</div>`;
 					return;
 				}
 				body.innerHTML = workPanelMarkup(view);
@@ -1931,11 +1931,11 @@
 				});
 				// The server merges in the background: closing this panel or the tab does not stop it.
 				wire('data-merge', (button, name) => {
-					const line = button.parentElement.querySelector('.lv-msg');
+					const line = button.parentElement.querySelector('.khoa-tin');
 					act(button, '/merge', { full_name: name }, 'gh.merging', line);
 				});
 				wire('data-push', (button, name) => {
-					const line = button.parentElement.querySelector('.lv-msg');
+					const line = button.parentElement.querySelector('.khoa-tin');
 					act(button, '/push', { full_name: name }, 'gh.pushing', line);
 				});
 				wire('data-unqueue', (button, id) => {

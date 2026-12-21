@@ -150,7 +150,7 @@ function runCommonButtons(withShareHelper) {
   const fakeDocument = {
     createElement: makeElement,
     getElementById: (id) => {
-      if (id === 'neShare') return shareSlot;
+      if (id === 'suaChia') return shareSlot;
       return id === 'noteEditor' ? makeElement('div') : null;
     },
   };
@@ -205,7 +205,7 @@ check(
   firstCall && firstCall.p,
 );
 check(
-  'passes #neShare as the place to draw the link bar',
+  'passes #suaChia as the place to draw the link bar',
   firstCall && firstCall.host === withHelper.shareSlot,
 );
 // Opening file B right after file A: A's link bar must not linger.
@@ -309,7 +309,7 @@ async function runShareButton() {
     injectCss: noop,
     elShareModal: null,
     infoBtn: () => '',
-    infoBody: (inner) => '<div class="info-body">' + inner + '</div>',
+    infoBody: (inner) => '<div class="chuthich-than">' + inner + '</div>',
   };
   const names = Object.keys(globals);
   const build = new Function(
@@ -360,21 +360,21 @@ async function runShareButton() {
 }
 
 // ============================================================
-// Part 3 - the page must already contain #neShare, or the click shows nothing
+// Part 3 - the page must already contain #suaChia, or the click shows nothing
 // ============================================================
 const indexHtml = readDashboardFile('index.html');
-check('index.html has id="neShare" inside #noteEditor', /id="neShare"/.test(indexHtml));
-check('#neShare is hidden by default', /id="neShare"[^>]*hidden/.test(indexHtml));
+check('index.html has id="suaChia" inside #noteEditor', /id="suaChia"/.test(indexHtml));
+check('#suaChia is hidden by default', /id="suaChia"[^>]*hidden/.test(indexHtml));
 check(
-  '#neShare shares the .jvfe-share class (for its CSS)',
-  /id="neShare"[^>]*class="[^"]*jvfe-share|class="[^"]*jvfe-share[^"]*"[^>]*id="neShare"/.test(
+  '#suaChia shares the .sotep-chia class (for its CSS)',
+  /id="suaChia"[^>]*class="[^"]*sotep-chia|class="[^"]*sotep-chia[^"]*"[^>]*id="suaChia"/.test(
     indexHtml,
   ),
 );
 const styleCss = readDashboardFile('style.css');
 check(
-  '.ne-share does not flex (does not eat the body height)',
-  /\.ne-share\s*\{[^}]*flex:\s*none/.test(styleCss),
+  '.sua-chia does not flex (does not eat the body height)',
+  /\.sua-chia\s*\{[^}]*flex:\s*none/.test(styleCss),
 );
 
 runShareButton().then(() => {

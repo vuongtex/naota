@@ -62,7 +62,7 @@ function node(cls) {
       this.kids.splice(this.kids.indexOf(o), 1);
     },
     querySelector: function (sel) {
-      if (sel === '.jr-user-agents') return this.kids.find((k) => k.isRow) || null;
+      if (sel === '.camxuc-nguoi-troly2') return this.kids.find((k) => k.isRow) || null;
       return null;
     },
     get nextSibling() {
@@ -98,18 +98,18 @@ function bubbleOf(el) {
 const fakeRoot = {
   addEventListener: function () {},
   querySelector: function (sel) {
-    const m = /^\.msg-user\[data-mid="([^"]*)"\]\[data-sid="([^"]*)"\]$/.exec(sel);
+    const m = /^\.tin-nguoi2\[data-mid="([^"]*)"\]\[data-sid="([^"]*)"\]$/.exec(sel);
     if (m)
       return (
         chat.find(
           (e) =>
-            e.classList.contains('msg-user') && e.dataset.mid === m[1] && e.dataset.sid === m[2],
+            e.classList.contains('tin-nguoi2') && e.dataset.mid === m[1] && e.dataset.sid === m[2],
         ) || null
       );
     return null;
   },
   querySelectorAll: function (sel) {
-    if (sel === '.msg-user') return chat.filter((e) => e.classList.contains('msg-user'));
+    if (sel === '.tin-nguoi2') return chat.filter((e) => e.classList.contains('tin-nguoi2'));
     const m = /^\.msg-naota\[data-mid="([^"]*)"\]$/.exec(sel);
     if (m) return chat.filter((e) => e.classList.contains('msg-naota') && e.dataset.mid === m[1]);
     return [];
@@ -140,7 +140,7 @@ const list = [
 const row = CR.agentRowHtml(list);
 check(
   "chip row: the assistant's name and emoji, the Team chat's chips",
-  row.includes('class="jr-user-agents"') &&
+  row.includes('class="camxuc-nguoi-troly2"') &&
     row.includes('jr-react-agent') &&
     row.includes('Lan') &&
     row.includes(JR.emojiOf('love').emoji),
@@ -152,7 +152,7 @@ check(
 );
 
 // The live turn: the owner bubble has no id yet; the answer got its id from turn_saved.
-const u = push(bubbleOf(node('msg msg-user')));
+const u = push(bubbleOf(node('msg tin-nguoi2')));
 const a = push(bubbleOf(node('msg msg-naota')));
 CR.attach(a, { sid: 's1', mid: 51, reaction: null });
 const kept = { role: 'user', text: 'Cảm ơn em' };
@@ -216,7 +216,7 @@ check(
 );
 
 // Another chat's frame never touches this one; an emoji with no answer lands on the open chat's last owner bubble.
-const u2 = push(bubbleOf(node('msg msg-user')));
+const u2 = push(bubbleOf(node('msg tin-nguoi2')));
 check(
   'another chat: nothing drawn',
   CR.onFrame(
@@ -245,7 +245,7 @@ check(
 );
 
 // A voice draft (spoken while the turn runs) is never the message reacted to.
-const d = push(bubbleOf(node('msg msg-user msg-nhap-giong')));
+const d = push(bubbleOf(node('msg tin-nguoi2 tin-nhap-giong')));
 check(
   'emoji only, a voice draft last: the draft is skipped',
   CR.onFrame(
@@ -275,7 +275,7 @@ check(
 );
 check(
   "style.css: the Zalo-style pill on the owner's bubble edge, with its who-reacted card",
-  /\.msg-user > \.jr-user-agents\s*\{[^}]*height: 0/.test(css) &&
+  /\.tin-nguoi2 > \.camxuc-nguoi-troly2\s*\{[^}]*height: 0/.test(css) &&
     /\.jr-react-pill\s*\{/.test(css) &&
     /\.jr-react-agent:focus \.jr-react-who\s*\{/.test(css),
 );

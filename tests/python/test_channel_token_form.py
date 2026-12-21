@@ -14,7 +14,7 @@ Guarded here:
 6. `generate` is kept only as exactly true on a text or password field.
 8. `open_connections` (a select listing Connections-page accounts) is kept only as exactly true, and the dashboard
    draws an Open Connections button for it, like the personal Zalo card.
-9. The plain token row hides when a declared form replaces it: `.cb-row` is a flex row, so `[hidden]` alone lost.
+9. The plain token row hides when a declared form replaces it: `.bot-hang` is a flex row, so `[hidden]` alone lost.
 10. A declared form's select looks like the fields around it (no raw browser box), its row lines up at 44px, and on a
     phone the select takes the whole row with the list-filling button above it; the channel's how-to sits behind an
     (i) on the label instead of under the fields.
@@ -322,15 +322,15 @@ check(
 )
 check(
     '8. the button closes the form and opens the Connections page',
-    "mount.closest('.ht-modal')" in js and "window.NaotaNav.go('mcp')" in js,
+    "mount.closest('.hthoai-hop2')" in js and "window.NaotaNav.go('mcp')" in js,
 )
 
 css = (DASHBOARD / 'console.css').read_text(encoding='utf-8')
-check('9. the token row really hides', '#htTokenRow[hidden]' in css)
-sel_rule = css[css.find('.ht-form select {') :][:900]
+check('9. the token row really hides', '#hthoaiTokenHang[hidden]' in css)
+sel_rule = css[css.find('.hthoai-phieu select {') :][:900]
 check(
     "10. the form's select is styled like its text fields",
-    '.ht-form select {' in css
+    '.hthoai-phieu select {' in css
     and 'appearance: none' in sel_rule
     and 'var(--bg3)' in sel_rule
     and 'border-radius: 9px' in sel_rule,
@@ -338,18 +338,18 @@ check(
 )
 check(
     '10. fields, selects and row buttons share a 44px height',
-    '.ht-form input:not([type="checkbox"]):not([type="radio"]), .ht-form select { min-height: 44px; }'
+    '.hthoai-phieu input:not([type="checkbox"]):not([type="radio"]), .hthoai-phieu select { min-height: 44px; }'
     in css
-    and '.ht-form .cb-row > button { min-height: 44px;' in css,
+    and '.hthoai-phieu .bot-hang > button { min-height: 44px;' in css,
 )
 check(
     '10. on a phone the select takes the row, the list button goes above it',
-    '.ht-ftk .cb-row > select { flex: 1 1 100%; }' in css
-    and '.ht-ftk .cb-row > [data-load] { order: -1; }' in css,
+    '.hthoai-ftk .bot-hang > select { flex: 1 1 100%; }' in css
+    and '.hthoai-ftk .bot-hang > [data-load] { order: -1; }' in css,
 )
 check(
     '10. the select reads 16px on a phone',
-    '.ht-form input, .ht-form select { font-size: 16px; }' in css,
+    '.hthoai-phieu input, .hthoai-phieu select { font-size: 16px; }' in css,
 )
 check(
     "10. a declared form's how-to goes behind an (i) on the label",
@@ -359,7 +359,7 @@ check(
 check(
     '9. the add form hides it for a declared form',
     js_has(
-        r"#htTokenRow'\)\.hidden =\s*!!channel\.khoa_tu_sinh \|\| !!\(channel\.token_form && channel\.token_form\.fields\)"
+        r"#hthoaiTokenHang'\)\.hidden =\s*!!channel\.khoa_tu_sinh \|\| !!\(channel\.token_form && channel\.token_form\.fields\)"
     ),
 )
 

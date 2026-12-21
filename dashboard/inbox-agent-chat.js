@@ -12,9 +12,9 @@
    five-second redraw nor a tab switch loses it.
 
    The composer obeys the shared chat-box conventions (docs/quy-uoc-dev.md, "Khung chat"): a
-   `.ib-cin textarea` so chat-list.js continues numbered lists, Enter handled by
+   `.hthu-cin textarea` so chat-list.js continues numbered lists, Enter handled by
    NaotaActs.enterSends, the mic through NaotaDictate, + and file chips borrowed from the customer
-   reply box (.ib-plus, .ib-files) with uploads going to /upload like the main chat (pasted
+   reply box (.hthu-cong2, .ib-files) with uploads going to /upload like the main chat (pasted
    pictures included), and Send becoming the red Stop while the agent answers. The model and
    effort chips under the box reuse the main chat's model list and effort slider. */
 (function () {
@@ -84,12 +84,12 @@
 
 	function paneOf(id) {
 		var host = panelHost();
-		return host ? host.querySelector('.ag-pane[data-conv="' + id + '"]') : null;
+		return host ? host.querySelector('.trolyc-o2[data-conv="' + id + '"]') : null;
 	}
 
 	function composerOf(id) {
 		var pane = paneOf(id);
-		return pane ? pane.querySelector('.ib-cin textarea') : null;
+		return pane ? pane.querySelector('.hthu-cin textarea') : null;
 	}
 
 	function agentName(discussion) {
@@ -115,7 +115,7 @@
 					size,
 					'idle',
 				);
-				return '<span class="ag-ava is-face' + small + '" aria-hidden="true">' + drawn + '</span>';
+				return '<span class="trolyc-anhdd2 is-face' + small + '" aria-hidden="true">' + drawn + '</span>';
 			} catch (err) {
 				// fall through to the icon
 			}
@@ -123,7 +123,7 @@
 		var botIcon = agent && agent.bot_icon;
 		var known = botIcon && (!window.Icons || !window.Icons.has || window.Icons.has(botIcon));
 		return (
-			'<span class="ag-ava' +
+			'<span class="trolyc-anhdd2' +
 			small +
 			'" aria-hidden="true">' +
 			ctx.ic(known ? botIcon : 'sparkles') +
@@ -169,19 +169,19 @@
 	function composerHtml() {
 		var placeholder = ctx.esc(tr('ib.ag_ph'));
 		return [
-			'<div class="ag-compose"><div class="ib-cbox"><div class="ib-files ag-files" hidden></div><div class="ib-cin">',
+			'<div class="trolyc-compose"><div class="hthu-cbox"><div class="ib-files trolyc-files" hidden></div><div class="hthu-cin">',
 			'<textarea rows="1" placeholder="' +
 				placeholder +
 				'" aria-label="' +
 				placeholder +
 				'"></textarea>',
-			ghostIconButton('ib-mic ag-mic', 'ib.mic', 'mic'),
+			ghostIconButton('hthu-mic ag-mic', 'ib.mic', 'mic'),
 			// The + sits left of the box on a computer and left of the second row on a phone (CSS order).
-			ghostIconButton('ib-plus ag-plus', 'ht.file_add', 'plus'),
+			ghostIconButton('hthu-cong2 ag-plus', 'ht.file_add', 'plus'),
 			// Part of the page rather than made on demand: iOS drops a detached picker while it
 			// prepares several photos.
 			'<input type="file" class="ag-plus-in" hidden multiple>',
-			'<button type="button" class="s-btn ht-send ib-icon-btn ag-send"></button>',
+			'<button type="button" class="s-btn hthoai-gui hthu-hinh-nut trolyc-gui"></button>',
 			'</div></div>',
 			modeChipsHtml(),
 			'</div>',
@@ -189,23 +189,23 @@
 	}
 
 	// Model and effort for THIS discussion, shaped like the main chat's chips. Their popovers are the
-	// main chat's own (.mb-pop from NaotaModelList, .eff-pop from NaotaEffortSlider), opened above.
+	// main chat's own (.mauchon-noi from NaotaModelList, .suc-noi from NaotaEffortSlider), opened above.
 	function modeChipsHtml() {
 		return [
-			'<div class="ag-modes" hidden>',
-			'<button type="button" class="ag-mode ag-mmodel" aria-haspopup="listbox" aria-expanded="false"></button>',
-			'<button type="button" class="ag-mode ag-meff" aria-haspopup="dialog" aria-expanded="false"></button>',
-			'<button type="button" class="ag-mode ag-call" title="' +
+			'<div class="trolyc-modes" hidden>',
+			'<button type="button" class="trolyc-chedo ag-mmodel" aria-haspopup="listbox" aria-expanded="false"></button>',
+			'<button type="button" class="trolyc-chedo ag-meff" aria-haspopup="dialog" aria-expanded="false"></button>',
+			'<button type="button" class="trolyc-chedo trolyc-goi" title="' +
 				ctx.esc(tr('ib.ag_call_title')) +
 				'">' +
 				ctx.ic('phone') +
-				'<span class="ag-mode-t">' +
+				'<span class="trolyc-chedo-chu">' +
 				ctx.esc(tr('ib.ag_call')) +
 				'</span></button>',
-			'<div class="mb-pop ag-mpop" role="listbox" aria-label="' +
+			'<div class="mauchon-noi ag-mpop" role="listbox" aria-label="' +
 				ctx.esc(tr('ib.ag_mode_model')) +
 				'" hidden></div>',
-			'<div class="eff-pop ag-epop" role="dialog" aria-label="' +
+			'<div class="suc-noi ag-epop" role="dialog" aria-label="' +
 				ctx.esc(tr('ib.ag_mode_eff')) +
 				'" hidden></div>',
 			'</div>',
@@ -217,16 +217,16 @@
 		var discussion = stateOf(c.id);
 		box.setAttribute('data-conv', String(c.id));
 		box.innerHTML = [
-			'<div class="ag-head"></div>',
+			'<div class="trolyc-dau"></div>',
 			// The partner picker lives OUTSIDE the head: the head is redrawn by the five-second
 			// refresh, which must not wipe a search the owner is typing.
-			'<div class="ag-pick" hidden></div>',
-			'<div class="ag-msgs" aria-live="polite"></div>',
+			'<div class="trolyc-chon" hidden></div>',
+			'<div class="trolyc-cactin" aria-live="polite"></div>',
 			quickChipsHtml(),
 			// Call with the agent: the main chat's call bar, drawn by paintCall.
-			'<div class="call-bar ag-callbar" hidden></div><div class="ag-call-heard" hidden></div>',
+			'<div class="goi-thanh trolyc-callbar" hidden></div><div class="trolyc-goi-heard" hidden></div>',
 			composerHtml(),
-			'<div class="ag-foot">' +
+			'<div class="trolyc-chan">' +
 				ctx.ic('lock') +
 				'<span>' +
 				ctx.esc(tr('ib.ag_foot')) +
@@ -260,7 +260,7 @@
 		if (!pane) return;
 		var discussion = stateOf(c.id);
 		var agent = discussion.agent;
-		var head = pane.querySelector('.ag-head');
+		var head = pane.querySelector('.trolyc-dau');
 		var info = window.NaotaInfo;
 		// A turn reads the last 30 messages of the chat (CONTEXT_MESSAGES).
 		var contextCount = Math.min(Number(c.message_count) || 0, 30);
@@ -269,7 +269,7 @@
 		else title = discussion.loaded ? tr('ib.ag_tab') : tr('common.loading');
 		var parts = [
 			agentFace(c.id, 38),
-			'<span class="ag-tt"><b>' +
+			'<span class="trolyc-tt"><b>' +
 				ctx.esc(title) +
 				'</b>' +
 				(agent ? headSubtitle(agent, c) : '') +
@@ -280,7 +280,7 @@
 			// Switch the partner for THIS chat only; the bot keeps its own partner for everyone else.
 			var swapLabel = ctx.esc(tr('ib.ag_swap_aria'));
 			parts.push(
-				'<button type="button" class="s-btn-ghost ag-swap" aria-expanded="' +
+				'<button type="button" class="s-btn-ghost trolyc-swap" aria-expanded="' +
 					(discussion.pickOpen ? 'true' : 'false') +
 					'" aria-label="' +
 					swapLabel +
@@ -294,11 +294,11 @@
 			);
 		}
 		if (agent && discussion.sid)
-			parts.push(ghostIconButton('ag-ws', 'ib.ag_open_ws', 'external-link'));
+			parts.push(ghostIconButton('trolyc-ws', 'ib.ag_open_ws', 'external-link'));
 		parts.push(info ? info.body(ctx.esc(tr('ib.ag_info'))) : '');
 		if (agent) {
 			parts.push(
-				'<div class="ag-ctx">' +
+				'<div class="trolyc-canh2">' +
 					ctx.ic('circle-check') +
 					'<span>' +
 					ctx.esc(tr('ib.ag_ctx', { n: contextCount })) +
@@ -312,13 +312,13 @@
 			head._drawn = html;
 			head.innerHTML = html;
 		}
-		var workspaceButton = head.querySelector('.ag-ws');
+		var workspaceButton = head.querySelector('.trolyc-ws');
 		if (workspaceButton) {
 			workspaceButton.onclick = function () {
 				openPartners(agent.slug, discussion.sid);
 			};
 		}
-		var swapButton = head.querySelector('.ag-swap');
+		var swapButton = head.querySelector('.trolyc-swap');
 		if (swapButton) {
 			swapButton.onclick = function () {
 				if (discussion.pickOpen) closePick(c);
@@ -351,7 +351,7 @@
 					size,
 					'idle',
 				);
-				return '<span class="ag-pick-face" aria-hidden="true">' + drawn + '</span>';
+				return '<span class="trolyc-chon-mat2" aria-hidden="true">' + drawn + '</span>';
 			} catch (err) {
 				// fall through to the initial
 			}
@@ -359,28 +359,28 @@
 		var initial = String(item.name || '?')
 			.charAt(0)
 			.toUpperCase();
-		return '<span class="cb-nl-av" aria-hidden="true">' + ctx.esc(initial) + '</span>';
+		return '<span class="bot-nl-av" aria-hidden="true">' + ctx.esc(initial) + '</span>';
 	}
 
 	function pickerShellHtml(agent) {
 		var findLabel = ctx.esc(tr('cb2.ag_find_ph'));
 		var own = agent.bot_partner_name || agent.bot_partner || '';
 		return [
-			'<div class="cb-nl-find">',
-			'<div class="cb-nl-bar">' + ctx.ic('search'),
+			'<div class="bot-nl-tim3">',
+			'<div class="bot-nl-thanh">' + ctx.ic('search'),
 			'<input type="text" class="cb-nl-q ag-pick-q" autocomplete="off" placeholder="' +
 				findLabel +
 				'" aria-label="' +
 				findLabel +
 				'">',
-			'<button type="button" class="cb-nl-close ag-pick-x" aria-label="' +
+			'<button type="button" class="bot-nl-dong ag-pick-x" aria-label="' +
 				ctx.esc(tr('common.close')) +
 				'">' +
 				ctx.ic('x') +
 				'</button>',
 			'</div>',
-			'<div class="ag-pick-note">' + ctx.esc(tr('ib.ag_pick_note', { own: own })) + '</div>',
-			'<div class="cb-nl-res ag-pick-res" role="list"></div>',
+			'<div class="trolyc-chon-ghi">' + ctx.esc(tr('ib.ag_pick_note', { own: own })) + '</div>',
+			'<div class="bot-nl-kq trolyc-chon-kq" role="list"></div>',
 			'</div>',
 		].join('');
 	}
@@ -389,7 +389,7 @@
 		var pane = paneOf(c.id);
 		if (!pane) return;
 		var discussion = stateOf(c.id);
-		var picker = pane.querySelector('.ag-pick');
+		var picker = pane.querySelector('.trolyc-chon');
 		if (!picker) return;
 		if (!discussion.pickOpen) {
 			picker.hidden = true;
@@ -431,18 +431,18 @@
 	}
 
 	function pickerNotice(text) {
-		return '<div class="cb-nl-empty">' + ctx.esc(text) + '</div>';
+		return '<div class="bot-nl-trong">' + ctx.esc(text) + '</div>';
 	}
 
 	function pickRowHtml(slug, extraClass, leading, name, detail) {
 		return (
-			'<div role="listitem"><button type="button" class="cb-nl-hit ag-pick-hit' +
+			'<div role="listitem"><button type="button" class="bot-nl-hit ag-pick-hit' +
 			extraClass +
 			'" data-slug="' +
 			ctx.esc(slug) +
 			'">' +
 			leading +
-			'<span class="cb-nl-who"><span class="cb-nl-name">' +
+			'<span class="bot-nl-ai"><span class="bot-nl-ten">' +
 			ctx.esc(name) +
 			'</span>' +
 			(detail ? '<small>' + ctx.esc(detail) + '</small>' : '') +
@@ -454,7 +454,7 @@
 		var pane = paneOf(c.id);
 		var discussion = stateOf(c.id);
 		var agent = discussion.agent || {};
-		var results = pane && pane.querySelector('.ag-pick-res');
+		var results = pane && pane.querySelector('.trolyc-chon-kq');
 		if (!results) return;
 		if (discussion.partnersErr) {
 			results.innerHTML = pickerNotice(discussion.partnersErr);
@@ -472,11 +472,11 @@
 		var matches = picker && picker.filterItems ? picker.filterItems(others, query) : others;
 		var rows = [];
 		if (agent.picked && agent.bot_partner && !query.trim()) {
-			var undoIcon = '<span class="cb-nl-plus" aria-hidden="true">' + ctx.ic('undo-2') + '</span>';
+			var undoIcon = '<span class="bot-nl-cong2" aria-hidden="true">' + ctx.ic('undo-2') + '</span>';
 			rows.push(
 				pickRowHtml(
 					'',
-					' ag-pick-back',
+					' trolyc-chon-lui',
 					undoIcon,
 					tr('ib.ag_pick_back'),
 					agent.bot_partner_name || agent.bot_partner,
@@ -577,7 +577,7 @@
 	// ---------------------------------------------------------------- message parts
 	function cardAttrs(kind, messageIndex, partIndex) {
 		return (
-			'<div class="ag-card ' +
+			'<div class="trolyc-the3 ' +
 			kind +
 			'" data-mi="' +
 			messageIndex +
@@ -595,7 +595,7 @@
 		// On a comment thread Send answers publicly under the comment, and the card says so.
 		var isPublic = !!(ctx.isPublic && ctx.isPublic(c));
 		var head =
-			'<div class="ag-card-h">' +
+			'<div class="trolyc-the3-dauh">' +
 			ctx.ic('reply') +
 			'<span>' +
 			ctx.esc(tr('ib.ag_reply_h')) +
@@ -603,11 +603,11 @@
 		if (part.state === 'sent') {
 			var when = part.sent_at ? ' · ' + ctx.esc(ctx.time(part.sent_at)) : '';
 			return (
-				cardAttrs('ag-reply sent', messageIndex, partIndex) +
+				cardAttrs('trolyc-dap sent', messageIndex, partIndex) +
 				head +
-				'<p class="ag-q">' +
+				'<p class="trolyc-q">' +
 				ctx.esc(part.sent_text || part.text) +
-				'</p><div class="ag-sent">' +
+				'</p><div class="trolyc-sent">' +
 				ctx.ic('circle-check') +
 				'<span>' +
 				ctx.esc(tr(isPublic ? 'ib.ag_sent_pub' : 'ib.ag_sent')) +
@@ -620,15 +620,15 @@
 		var sendingNow = !!(key && discussion.sending === key);
 		var sendLabel = sendingNow ? 'ib.ag_sending' : isPublic ? 'ib.ag_send_pub' : 'ib.ag_send';
 		return (
-			cardAttrs('ag-reply', messageIndex, partIndex) +
+			cardAttrs('trolyc-dap', messageIndex, partIndex) +
 			head +
-			'<textarea class="ag-q ag-edit" rows="2" aria-label="' +
+			'<textarea class="trolyc-q trolyc-sua" rows="2" aria-label="' +
 			ctx.esc(tr('ib.ag_edit')) +
 			'"' +
 			(sendingNow ? ' disabled' : '') +
 			'>' +
 			ctx.esc(wording) +
-			'</textarea><div class="ag-acts"><button type="button" class="s-btn ag-sendc"' +
+			'</textarea><div class="trolyc-lam"><button type="button" class="s-btn trolyc-sendc"' +
 			(sendingNow || !key ? ' disabled' : '') +
 			'>' +
 			(sendingNow ? ctx.ic('loader', { cls: 'ic-spin' }) : ctx.ic('send')) +
@@ -644,7 +644,7 @@
 
 	function undoLink() {
 		return (
-			'<button type="button" class="ag-link ag-undo">' + ctx.esc(tr('ib.ag_undo')) + '</button>'
+			'<button type="button" class="trolyc-lk ag-undo">' + ctx.esc(tr('ib.ag_undo')) + '</button>'
 		);
 	}
 
@@ -673,7 +673,7 @@
 					? tr('ib.ag_saved_one')
 					: tr('ib.ag_saved_all', { name: (stateOf(c.id).agent || {}).name || 'Agent' });
 			footer =
-				'<div class="ag-saved">' +
+				'<div class="trolyc-daluu">' +
 				ctx.ic('circle-check') +
 				'<span>' +
 				ctx.esc(savedText) +
@@ -682,19 +682,19 @@
 				'</div>';
 		} else if (part.state === 'dropped') {
 			footer =
-				'<div class="ag-saved off"><span>' +
+				'<div class="trolyc-daluu off"><span>' +
 				ctx.esc(tr('ib.ag_dropped')) +
 				'</span>' +
 				undoLink() +
 				'</div>';
 		} else {
 			footer =
-				'<fieldset class="ag-scope"><legend>' +
+				'<fieldset class="trolyc-scope"><legend>' +
 				ctx.esc(tr('ib.ag_scope')) +
 				'</legend>' +
 				scopeOption(groupName, 'all', 'ib.ag_all', 'ib.ag_all_d', true) +
 				scopeOption(groupName, 'one', 'ib.ag_one', 'ib.ag_one_d', false) +
-				'</fieldset><div class="ag-acts"><button type="button" class="s-btn ag-save">' +
+				'</fieldset><div class="trolyc-lam"><button type="button" class="s-btn trolyc-luu">' +
 				ctx.ic('check') +
 				'<span>' +
 				ctx.esc(tr('ib.ag_save')) +
@@ -703,12 +703,12 @@
 				'</span></button></div>';
 		}
 		return (
-			cardAttrs('ag-rule', messageIndex, partIndex) +
-			'<div class="ag-card-h">' +
+			cardAttrs('trolyc-rule', messageIndex, partIndex) +
+			'<div class="trolyc-the3-dauh">' +
 			ctx.ic('lightbulb') +
 			'<span>' +
 			ctx.esc(tr('ib.ag_rule_h')) +
-			'</span></div><p class="ag-q">' +
+			'</span></div><p class="trolyc-q">' +
 			ctx.esc(part.text) +
 			'</p>' +
 			footer +
@@ -741,14 +741,14 @@
 		var steer = message.steer;
 		var noteKey = steer && STEER_NOTES[steer.state];
 		return (
-			'<div class="ag-m me' +
+			'<div class="trolyc-m me' +
 			(steer ? ' is-steer' : '') +
 			'">' +
 			filesSentHtml(message.files) +
-			(message.text ? '<div class="ag-bub">' + ctx.esc(message.text) + '</div>' : '') +
+			(message.text ? '<div class="trolyc-bub">' + ctx.esc(message.text) + '</div>' : '') +
 			stampHtml(message.ts) +
 			(noteKey
-				? '<div class="ag-steer-note">' + ctx.esc(tr(noteKey, { err: steer.err || '' })) + '</div>'
+				? '<div class="trolyc-steer-ghi">' + ctx.esc(tr(noteKey, { err: steer.err || '' })) + '</div>'
 				: '') +
 			'</div>'
 		);
@@ -767,13 +767,13 @@
 			})
 			.join('');
 		return (
-			'<div class="ag-m ag"><div class="ag-who">' +
+			'<div class="trolyc-m ag"><div class="trolyc-ai">' +
 			agentFace(c.id, 24) +
 			'<b>' +
 			ctx.esc(agent.name || 'Agent') +
 			'</b>' +
 			stampHtml(message.ts) +
-			'</div><div class="ag-body">' +
+			'</div><div class="trolyc-than">' +
 			body +
 			'</div></div>'
 		);
@@ -787,7 +787,7 @@
 			var name = ctx.esc(file.name);
 			if (file.kind === 'image' && url) {
 				return (
-					'<a class="ag-mimg" href="' +
+					'<a class="trolyc-mimg" href="' +
 					ctx.esc(url) +
 					'" target="_blank" rel="noopener" title="' +
 					name +
@@ -799,7 +799,7 @@
 				);
 			}
 			return (
-				'<span class="ag-mfile" title="' +
+				'<span class="trolyc-mfile" title="' +
 				name +
 				'">' +
 				ctx.ic('paperclip') +
@@ -808,7 +808,7 @@
 				'</span></span>'
 			);
 		});
-		return '<div class="ag-mfiles">' + items.join('') + '</div>';
+		return '<div class="trolyc-mfiles">' + items.join('') + '</div>';
 	}
 
 	function workStage(discussion) {
@@ -823,11 +823,11 @@
 
 	function workHtml(discussion) {
 		return (
-			'<div class="ag-m ag ag-work"><div class="ag-who">' +
+			'<div class="trolyc-m ag ag-work"><div class="trolyc-ai">' +
 			agentFace(discussion.id, 24) +
 			'<b>' +
 			ctx.esc(agentName(discussion)) +
-			'</b></div><div class="ag-body ag-working"><span class="ag-dots"><i></i><i></i><i></i></span>' +
+			'</b></div><div class="trolyc-than trolyc-working"><span class="trolyc-chams"><i></i><i></i><i></i></span>' +
 			'<span class="ag-stage">' +
 			ctx.esc(workStage(discussion)) +
 			'</span><small>' +
@@ -838,16 +838,16 @@
 
 	function listBodyHtml(discussion, c) {
 		if (!discussion.loaded)
-			return '<div class="ag-empty">' + ctx.esc(tr('common.loading')) + '</div>';
+			return '<div class="trolyc-trong">' + ctx.esc(tr('common.loading')) + '</div>';
 		if (discussion.reason) {
 			var reasonKey = discussion.reason === 'no_bot' ? 'ib.ag_no_bot' : 'ib.ag_no_agent';
 			return (
-				'<div class="ag-empty">' + ctx.esc(tr(reasonKey, { bot: c.bot_name || '' })) + '</div>'
+				'<div class="trolyc-trong">' + ctx.esc(tr(reasonKey, { bot: c.bot_name || '' })) + '</div>'
 			);
 		}
 		if (!discussion.messages.length && !discussion.busy) {
 			return (
-				'<div class="ag-empty">' +
+				'<div class="trolyc-trong">' +
 				ctx.ic('messages-square') +
 				'<span>' +
 				ctx.esc(tr('ib.ag_empty')) +
@@ -862,23 +862,23 @@
 	}
 
 	function isCardEditor(node) {
-		return !!(node && node.classList && node.classList.contains('ag-edit'));
+		return !!(node && node.classList && node.classList.contains('trolyc-sua'));
 	}
 
 	// Remember which reply card holds the caret, so a redraw can put it back.
 	function rememberEditor(list) {
 		var active = document.activeElement;
 		if (!isCardEditor(active) || !list.contains(active)) return null;
-		var card = active.closest('.ag-card');
+		var card = active.closest('.trolyc-the3');
 		if (!card) return { range: null, selector: '' };
 		return {
 			range: [active.selectionStart, active.selectionEnd],
 			selector:
-				'.ag-card[data-mi="' +
+				'.trolyc-the3[data-mi="' +
 				card.getAttribute('data-mi') +
 				'"][data-pi="' +
 				card.getAttribute('data-pi') +
-				'"] .ag-edit',
+				'"] .trolyc-sua',
 		};
 	}
 
@@ -898,13 +898,13 @@
 		if (!pane) return;
 		var discussion = stateOf(id);
 		var c = ctx.conv(id) || { id: id };
-		var list = pane.querySelector('.ag-msgs');
+		var list = pane.querySelector('.trolyc-cactin');
 		var wasAtEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
 		var html = listBodyHtml(discussion, c);
 		if (discussion.busy) html += workHtml(discussion);
 		if (discussion.stopped && !discussion.busy) {
 			html +=
-				'<div class="ag-stopped">' +
+				'<div class="trolyc-stopped">' +
 				ctx.ic('square') +
 				'<span>' +
 				ctx.esc(tr('ib.ag_stopped')) +
@@ -912,7 +912,7 @@
 		}
 		if (discussion.err) {
 			html +=
-				'<div class="ag-err">' +
+				'<div class="trolyc-loi">' +
 				ctx.ic('triangle-alert') +
 				'<span>' +
 				ctx.esc(tr('ib.ag_err', { err: discussion.err })) +
@@ -921,7 +921,7 @@
 		// A card being edited keeps its caret when an answer arrives and the list is redrawn.
 		var editing = rememberEditor(list);
 		list.innerHTML = html;
-		list.querySelectorAll('.ag-edit').forEach(grow);
+		list.querySelectorAll('.trolyc-sua').forEach(grow);
 		restoreEditor(list, editing);
 		if (wasAtEnd || discussion.busy) list.scrollTop = list.scrollHeight;
 		var unavailable = !!discussion.reason || !discussion.loaded;
@@ -929,7 +929,7 @@
 			var chipWhileBusy = discussion.busy && button.classList.contains('ag-qc');
 			button.disabled = unavailable || chipWhileBusy;
 		});
-		var box = pane.querySelector('.ib-cin textarea');
+		var box = pane.querySelector('.hthu-cin textarea');
 		if (box) box.disabled = unavailable;
 		paintSend(id);
 	}
@@ -951,7 +951,7 @@
 	function paintSend(id) {
 		var pane = paneOf(id);
 		var discussion = stateOf(id);
-		var button = pane && pane.querySelector('.ag-send');
+		var button = pane && pane.querySelector('.trolyc-gui');
 		if (!button) return;
 		var addsToTurn = !!discussion.busy && !discussion.stopping && hasDraft(id);
 		var stop = !!discussion.busy && !addsToTurn;
@@ -1035,17 +1035,17 @@
 	function chipInner(iconName, text) {
 		return (
 			ctx.ic(iconName) +
-			'<span class="ag-mode-t">' +
+			'<span class="trolyc-chedo-chu">' +
 			ctx.esc(text) +
 			'</span>' +
-			ctx.ic('chevron-down', { cls: 'ag-mode-c' })
+			ctx.ic('chevron-down', { cls: 'trolyc-chedo-c' })
 		);
 	}
 
 	function paintModes(id) {
 		var pane = paneOf(id);
 		var discussion = stateOf(id);
-		var row = pane && pane.querySelector('.ag-modes');
+		var row = pane && pane.querySelector('.trolyc-modes');
 		if (!row) return;
 		var mode = discussion.mode;
 		row.hidden = !discussion.loaded || !!discussion.reason;
@@ -1096,7 +1096,7 @@
 			popover.hidden = true;
 			popover.innerHTML = '';
 		});
-		pane.querySelectorAll('.ag-mode').forEach(function (chip) {
+		pane.querySelectorAll('.trolyc-chedo').forEach(function (chip) {
 			chip.setAttribute('aria-expanded', 'false');
 		});
 	}
@@ -1113,7 +1113,7 @@
 		function (ev) {
 			if (!openPopover) return;
 			var pane = paneOf(openPopover.id);
-			var row = pane && pane.querySelector('.ag-modes');
+			var row = pane && pane.querySelector('.trolyc-modes');
 			if (!row || !row.contains(ev.target)) closeModes();
 		},
 		true,
@@ -1161,7 +1161,7 @@
 			var searching = document.activeElement && document.activeElement.id === searchId;
 			// First row returns to the agent's own model; only shown once this discussion picked one.
 			var followRow = mode.own_model
-				? '<button type="button" class="mb-follow" data-follow="1">' +
+				? '<button type="button" class="mauchon-follow" data-follow="1">' +
 					ctx.ic('rotate-cw') +
 					' ' +
 					ctx.esc(
@@ -1201,7 +1201,7 @@
 				setMode(c, { provider: '' });
 				return;
 			}
-			var item = target.closest('.mb-item[data-model]');
+			var item = target.closest('.mauchon-muc[data-model]');
 			if (item) {
 				closeModes();
 				setMode(c, {
@@ -1210,7 +1210,7 @@
 				});
 				return;
 			}
-			var group = target.closest('.mb-prov[data-prov]');
+			var group = target.closest('.mauchon-prov[data-prov]');
 			var groupId = group && group.getAttribute('data-prov');
 			if (groupId) {
 				view.expanded = view.expanded === groupId ? '' : groupId;
@@ -1265,7 +1265,7 @@
 		if (mode.own_effort && !locked) {
 			var followButton = document.createElement('button');
 			followButton.type = 'button';
-			followButton.className = 'mb-follow ag-eff-back';
+			followButton.className = 'mauchon-follow trolyc-eff-lui';
 			followButton.innerHTML = ctx.ic('rotate-cw') + ' ' + ctx.esc(tr('ib.ag_mode_follow_eff'));
 			followButton.onclick = function () {
 				token.want = '';
@@ -1348,14 +1348,14 @@
 				'</span>';
 		}
 		return (
-			'<span class="ib-file' +
+			'<span class="hthu-tep' +
 			(att.err ? ' is-err' : '') +
 			'" title="' +
 			ctx.esc(att.err ? att.name + ': ' + att.err : att.name) +
 			'">' +
 			preview +
 			(att.busy
-				? '<span class="ag-file-busy">' + ctx.ic('loader', { cls: 'ic-spin' }) + '</span>'
+				? '<span class="trolyc-tep-ban">' + ctx.ic('loader', { cls: 'ic-spin' }) + '</span>'
 				: '') +
 			'<button type="button" class="ib-file-x" data-i="' +
 			index +
@@ -1372,7 +1372,7 @@
 	function paintAtts(id) {
 		var pane = paneOf(id);
 		var discussion = stateOf(id);
-		var strip = pane && pane.querySelector('.ag-files');
+		var strip = pane && pane.querySelector('.trolyc-files');
 		if (!strip) return;
 		strip.hidden = !discussion.atts.length;
 		strip.innerHTML = discussion.atts.map(attachmentChipHtml).join('');
@@ -1474,7 +1474,7 @@
 		var working = pane && pane.querySelector('.ag-work');
 		if (!working || !discussion.busy) return;
 		var stageText = working.querySelector('.ag-stage');
-		var seconds = working.querySelector('.ag-working small');
+		var seconds = working.querySelector('.trolyc-working small');
 		if (!stageText || !seconds) {
 			working.outerHTML = workHtml(discussion);
 			return;
@@ -2023,7 +2023,7 @@
 			ev.preventDefault();
 			addFiles(c, pasted);
 		};
-		box.querySelector('.ag-send').onclick = function () {
+		box.querySelector('.trolyc-gui').onclick = function () {
 			if (stateOf(c.id).busy && !hasDraft(c.id)) stop(c);
 			else send(c, area.value);
 		};
@@ -2037,7 +2037,7 @@
 			addFiles(c, Array.prototype.slice.call(picker.files || []));
 			picker.value = '';
 		};
-		box.querySelector('.ag-files').onclick = function (ev) {
+		box.querySelector('.trolyc-files').onclick = function (ev) {
 			var remove = ev.target && ev.target.closest && ev.target.closest('.ib-file-x');
 			if (remove) dropAtt(c, Number(remove.getAttribute('data-i')) || 0);
 		};
@@ -2054,7 +2054,7 @@
 		box.querySelector('.ag-meff').onclick = function () {
 			openEffort(c);
 		};
-		box.querySelector('.ag-call').onclick = function () {
+		box.querySelector('.trolyc-goi').onclick = function () {
 			if (activeCall && activeCall.id === c.id) callEnd();
 			else callStart(c);
 		};
@@ -2085,7 +2085,7 @@
 	}
 
 	function wireMessages(box, c) {
-		var list = box.querySelector('.ag-msgs');
+		var list = box.querySelector('.trolyc-cactin');
 		// The list sticks to the newest message when it gets shorter (keyboard coming up, the box
 		// growing a line) if it was read to the end. A list scrolled up stays put, and so does a reply
 		// card being edited (the focusin handler scrolls that card into view itself).
@@ -2109,8 +2109,8 @@
 			var editor = ev.target;
 			if (!isCardEditor(editor)) return;
 			setTimeout(function () {
-				var card = editor.closest && editor.closest('.ag-card');
-				var actions = card && card.querySelector('.ag-sendc, .ag-copy');
+				var card = editor.closest && editor.closest('.trolyc-the3');
+				var actions = card && card.querySelector('.trolyc-sendc, .ag-copy');
 				try {
 					(actions || editor).scrollIntoView({ block: 'nearest' });
 				} catch (err) {
@@ -2122,29 +2122,29 @@
 		list.oninput = function (ev) {
 			var editor = ev.target;
 			if (!isCardEditor(editor)) return;
-			var card = editor.closest('.ag-card');
+			var card = editor.closest('.trolyc-the3');
 			var part = card && editedPart(c, card);
 			if (part && part.key) stateOf(c.id).edits[part.key] = editor.value;
 			grow(editor);
 		};
 		list.onclick = function (ev) {
 			var button = ev.target && ev.target.closest && ev.target.closest('button');
-			var card = button && button.closest('.ag-card');
+			var card = button && button.closest('.trolyc-the3');
 			if (!card) return;
 			var messageIndex = Number(card.getAttribute('data-mi'));
 			var partIndex = Number(card.getAttribute('data-pi'));
 			var part = partAt(stateOf(c.id), messageIndex, partIndex);
 			if (!part) return;
-			var editor = card.querySelector('.ag-edit');
+			var editor = card.querySelector('.trolyc-sua');
 			var wording = editor ? editor.value : part.text;
 			var has = function (name) {
 				return button.classList.contains(name);
 			};
-			if (has('ag-sendc')) {
+			if (has('trolyc-sendc')) {
 				sendCard(c, messageIndex, partIndex, wording);
 			} else if (has('ag-copy')) {
 				copy(wording);
-			} else if (has('ag-save')) {
+			} else if (has('trolyc-luu')) {
 				var chosen = card.querySelector('input[type=radio]:checked');
 				ruleAct(c, messageIndex, partIndex, 'save', chosen ? chosen.value : 'all');
 			} else if (has('ag-drop')) {
@@ -2156,7 +2156,7 @@
 	}
 
 	function wire(box, c) {
-		var area = box.querySelector('.ib-cin textarea');
+		var area = box.querySelector('.hthu-cin textarea');
 		area.value = stateOf(c.id).typed || '';
 		if (area.value && !FIELD_SIZING) grow(area);
 		wireComposer(box, c, area);
@@ -2182,7 +2182,7 @@
 	function mainCallBtn() {
 		var button = document.getElementById('voiceBtn');
 		if (!button) return null;
-		var inCall = button.classList.contains('handsfree') || button.classList.contains('in-call');
+		var inCall = button.classList.contains('na-handsfree') || button.classList.contains('trong-goi');
 		return inCall ? button : null;
 	}
 
@@ -2421,12 +2421,12 @@
 	}
 
 	function paintClock() {
-		var clock = callPaneElement('.ag-callbar .call-clock');
+		var clock = callPaneElement('.trolyc-callbar .goi-clock');
 		if (clock) clock.textContent = callClock(activeCall);
 	}
 
 	function paintHeard() {
-		var heardLine = callPaneElement('.ag-call-heard');
+		var heardLine = callPaneElement('.trolyc-goi-heard');
 		if (!heardLine) return;
 		heardLine.hidden = !activeCall.heard;
 		heardLine.textContent = activeCall.heard;
@@ -2448,7 +2448,7 @@
 
 	function callButton(classes, label, extra) {
 		return (
-			'<button type="button" class="call-btn ' +
+			'<button type="button" class="goi-nut ' +
 			classes +
 			'"' +
 			(extra || '') +
@@ -2464,11 +2464,11 @@
 		var call = activeCall;
 		var host = panelHost();
 		if (!host) return;
-		host.querySelectorAll('.ag-pane').forEach(function (pane) {
+		host.querySelectorAll('.trolyc-o2').forEach(function (pane) {
 			var inCall = !!call && String(call.id) === pane.getAttribute('data-conv');
-			var bar = pane.querySelector('.ag-callbar');
-			var chip = pane.querySelector('.ag-call');
-			var heardLine = pane.querySelector('.ag-call-heard');
+			var bar = pane.querySelector('.trolyc-callbar');
+			var chip = pane.querySelector('.trolyc-goi');
+			var heardLine = pane.querySelector('.trolyc-goi-heard');
 			// During a call the bar above the box has Hang up, so the chip steps aside.
 			if (chip) chip.hidden = inCall;
 			if (heardLine && !inCall) {
@@ -2485,28 +2485,28 @@
 			bar.dataset.state = shown;
 			bar.setAttribute('role', 'status');
 			bar.innerHTML =
-				'<span class="call-dot"></span><span class="call-state">' +
+				'<span class="goi-cham"></span><span class="goi-trthai">' +
 				ctx.esc(tr(CALL_STATE_TEXT[shown])) +
-				'</span><span class="call-clock">' +
+				'</span><span class="goi-clock">' +
 				callClock(call) +
 				'</span>' +
 				(shown === 'speaking' ? callButton('call-cut', tr('ib.ag_call_cut')) : '') +
 				callButton(
-					'call-mute',
+					'goi-mute',
 					tr(call.muted ? 'call.unmute' : 'call.mute'),
 					' aria-pressed="' + (call.muted ? 'true' : 'false') + '"',
 				) +
-				callButton('call-hangup', tr('call.hangup'));
+				callButton('goi-hangup', tr('call.hangup'));
 			var cutButton = bar.querySelector('.call-cut');
 			if (cutButton) {
 				cutButton.onclick = function () {
 					callCut();
 				};
 			}
-			bar.querySelector('.call-mute').onclick = function () {
+			bar.querySelector('.goi-mute').onclick = function () {
 				callMute(!call.muted);
 			};
-			bar.querySelector('.call-hangup').onclick = function () {
+			bar.querySelector('.goi-hangup').onclick = function () {
 				callEnd();
 			};
 		});
@@ -2556,7 +2556,7 @@
 			context: function () {
 				var pane = paneOf(c.id);
 				if (!dictate.recentMessages || !pane) return [];
-				return dictate.recentMessages(pane.querySelector('.ag-msgs'), '.ag-bub, .ag-text', 4);
+				return dictate.recentMessages(pane.querySelector('.trolyc-cactin'), '.trolyc-bub, .ag-text', 4);
 			},
 			onText: function (text, final) {
 				heard = String(text || '');

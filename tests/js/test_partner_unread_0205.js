@@ -70,7 +70,7 @@ check(
   'unread pill on the avatar',
   ws.includes("avatarHtml(member, 40) + unreadPillHtml(member, 'agent')") &&
     !/timeHtml\(member\.last_chat_at\)\}\$\{unreadPillHtml/.test(ws) &&
-    /\.ws-av-unread \{ position: absolute; left: -4px; bottom: -4px;/.test(css) &&
+    /\.kgian-av-chuadoc \{ position: absolute; left: -4px; bottom: -4px;/.test(css) &&
     /\.ws-item-ic \{ position: relative; \}/.test(css),
 );
 check(
@@ -123,13 +123,13 @@ const a = W.soTinHtml({ slug: 'a' }) + W.tinHtml({ slug: 'a' }),
 const c = W.soTinHtml({ slug: 'c' }) + W.tinHtml({ slug: 'c' });
 check(
   'count pill',
-  /notification-badge tm-unread ws-av-unread"[^>]*>3</.test(a) && !a.includes('tm-muted'),
+  /thongbao-huy doi-chuadoc kgian-av-chuadoc"[^>]*>3</.test(a) && !a.includes('doi-nhat'),
 );
 check(
   'muted: grey pill, bell-off mark, 99+',
-  b.includes('ws-av-unread is-muted') &&
-    bm.includes('tm-muted') &&
-    !bm.includes('tm-unread') &&
+  b.includes('kgian-av-chuadoc is-muted') &&
+    bm.includes('doi-nhat') &&
+    !bm.includes('doi-chuadoc') &&
     b.includes('>99+<'),
 );
 check('nothing unread draws nothing', c === '');
@@ -149,7 +149,7 @@ check(
 );
 S.unWf = { w: { n: 2, chats: 1 } };
 const wf = W.soTinHtml({ slug: 'w' }, 'workflow');
-check('workflow pill', /tm-unread ws-av-unread"[^>]*>2</.test(wf) && !wf.includes('is-muted'));
+check('workflow pill', /doi-chuadoc kgian-av-chuadoc"[^>]*>2</.test(wf) && !wf.includes('is-muted'));
 // Unread rows form their own block under the pinned ones, out of their group (never folded away or on a later page).
 const isUnread = (x) => x.slug === 'u';
 const blocks = W.gomNhom(
@@ -176,7 +176,7 @@ check(
     ws.includes('paintFilterDot(root);') &&
     vi['ws.unread_hidden'] &&
     en['ws.unread_hidden'] &&
-    /\.wspage\.ws-mini \.ws-tab-unread/.test(css),
+    /\.na-wspage\.ws-mini \.kgian-the2-chuadoc/.test(css),
 );
 
 if (fails) {

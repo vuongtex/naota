@@ -125,7 +125,7 @@ setTimeout(() => {
   check(
     'Naota tab: share, split bar with the Naota logo, time given back',
     /nv\.sta\.ai_share/.test(ai) &&
-      /ts-split/.test(ai) &&
+      /soviec-split/.test(ai) &&
       /src="\/static\/logo\.svg"/.test(ai) &&
       /nv\.sta\.time_back/.test(ai),
   );
@@ -134,8 +134,8 @@ setTimeout(() => {
     'Naota tab: what, assistants (Naota Core with the logo), 24 hours, reliability, ideas',
     /nv\.sta\.what/.test(ai) &&
       /Naota Core/.test(ai) &&
-      /ts-24/.test(ai) &&
-      /ts-relbar/.test(ai) &&
+      /soviec-24/.test(ai) &&
+      /soviec-relbar/.test(ai) &&
       /data-act="st-give" data-id="m:y"/.test(ai),
   );
   check('time card can edit the minutes', /data-act="st-mins"/.test(ai));
@@ -144,9 +144,9 @@ setTimeout(() => {
     /nv\.sta\.me_done_in/.test(me) &&
       /nv\.sta\.naota_says/.test(me) &&
       /src="\/static\/logo\.svg"/.test(me) &&
-      /ts-tiles/.test(me) &&
+      /soviec-tiles/.test(me) &&
       /nv\.sta\.per_day/.test(me) &&
-      /ts-heat/.test(me) &&
+      /soviec-heat/.test(me) &&
       /nv\.sta\.gold/.test(me) &&
       /Read/.test(me) &&
       /Wholesale/.test(me) &&
@@ -154,7 +154,7 @@ setTimeout(() => {
   );
   check(
     'the map starts on Monday (padding cells before the first day)',
-    /ts-hc none/.test(me) || new Date(days[0].d + 'T12:00:00').getDay() === 1,
+    /soviec-hc none/.test(me) || new Date(days[0].d + 'T12:00:00').getDay() === 1,
   );
   S.toggleMinutes(ctx('ai'));
   check(

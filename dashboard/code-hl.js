@@ -8,7 +8,7 @@
    coloured <pre> sits UNDER the textarea, whose text is transparent while its caret stays
    visible. People type into the real textarea as before and see the colours through it. For
    the two layers to line up, font, size, line height, padding and wrapping must be IDENTICAL;
-   style.css gives .jvhl-view and .jvhl-ta the same set of properties for that.
+   style.css gives .tomau-xem2 and .tomau-ta the same set of properties for that.
 
    Why not reuse `highlight` from chat-render.js: that one targets code blocks in chat and
    treats everything as a C-like language, so HTML comes out badly ("class" coloured as a
@@ -289,14 +289,14 @@
 		var host = field.parentNode;
 		var wrap = document.createElement('div');
 		var view = document.createElement('pre');
-		wrap.className = 'jvhl';
-		view.className = 'jvhl-view';
+		wrap.className = 'tomau';
+		view.className = 'tomau-xem2';
 		view.setAttribute('aria-hidden', 'true');
 		host.insertBefore(wrap, field);
 		wrap.append(view, field);
-		field.classList.add('jvhl-ta');
+		field.classList.add('tomau-ta');
 
-		// The host usually scrolls itself (.ne-src has overflow:auto). Scrolling now happens in
+		// The host usually scrolls itself (.sua-nguon has overflow:auto). Scrolling now happens in
 		// the textarea, so a scrolling host would add a second, nested scrollbar. The old value
 		// is restored on detach.
 		var hostOverflow = host.style.overflow;
@@ -341,7 +341,7 @@
 			toggleListeners('removeEventListener');
 			clearTimeout(timer);
 			if (frame) cancelAnimationFrame(frame);
-			field.classList.remove('jvhl-ta');
+			field.classList.remove('tomau-ta');
 			field.__jvhl = undefined;
 			host.style.overflow = hostOverflow;
 			if (wrap.parentNode) wrap.parentNode.insertBefore(field, wrap);

@@ -130,7 +130,7 @@
 		} catch (err) {}
 	}
 
-	var USER_AND_REPLY = '.msg-user:not(.msg-nhap-giong) .utext, .msg-naota > .bubble';
+	var USER_AND_REPLY = '.tin-nguoi2:not(.tin-nhap-giong) .utext, .msg-naota > .bubble';
 
 	// The latest messages of the main chat, given to the rewrite as context.
 	function chatContext() {
@@ -169,7 +169,7 @@
 		var voiceButton = byId('voiceBtn');
 		if (!voiceButton) return false;
 		var classes = voiceButton.classList;
-		return classes.contains('handsfree') || classes.contains('in-call');
+		return classes.contains('na-handsfree') || classes.contains('trong-goi');
 	}
 
 	function setBoxText(value) {
@@ -263,7 +263,7 @@
 	function animate(now) {
 		state.frame = 0;
 		if (state.phase !== 'listening') return;
-		var canvas = byId('dictWave');
+		var canvas = byId('docSong2');
 		if (canvas && canvas.clientWidth) {
 			if (now - state.lastPush > 70) pushLevel(now);
 			paintWave(canvas);
@@ -275,7 +275,7 @@
 
 	function onTick() {
 		var elapsed = (Date.now() - state.startedAt) / 1000;
-		var clock = byId('dictTime');
+		var clock = byId('docGio');
 		if (clock) clock.textContent = fmtTime(elapsed);
 		var overTime = elapsed >= MAX_SECONDS;
 		if (overTime && state.session && state.phase === 'listening') state.session.stop();
@@ -303,7 +303,7 @@
 		var composer = byId('hudVoice');
 		if (composer) composer.classList.toggle('dictating', active);
 		if (composer) composer.classList.toggle('dict-busy-on', transcribing);
-		var spinner = byId('dictBusy');
+		var spinner = byId('docBan');
 		if (spinner) spinner.hidden = !transcribing;
 		var stopButton = byId('dictStop');
 		if (stopButton) stopButton.disabled = transcribing;

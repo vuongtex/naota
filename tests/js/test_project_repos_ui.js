@@ -53,20 +53,20 @@ check(
 );
 check(
   'repos alone open the documents block',
-  /<details class="tmp-desc tmp-docs" open/.test(P.docsHtml(st)),
+  /<details class="chondoi-mta tmp-docs" open/.test(P.docsHtml(st)),
 );
 const h = P.docsHtml(base);
 check(
   'the block has a button that opens the repo picker, closed at first',
-  h.includes('tmp-repo-open') &&
+  h.includes('chondoi-kho-mo') &&
     h.includes('aria-expanded="false"') &&
-    /class="tmp-repo-box" hidden/.test(h),
+    /class="chondoi-kho-hop" hidden/.test(h),
 );
 check(
   'an open picker opens the block and shows its box',
-  /<details class="tmp-desc tmp-docs" open/.test(
+  /<details class="chondoi-mta tmp-docs" open/.test(
     P.docsHtml(Object.assign({}, base, { repoOpen: true })),
-  ) && !/class="tmp-repo-box" hidden/.test(P.docsHtml(Object.assign({}, base, { repoOpen: true }))),
+  ) && !/class="chondoi-kho-hop" hidden/.test(P.docsHtml(Object.assign({}, base, { repoOpen: true }))),
 );
 check(
   'the files and links sent to POST /teams are unchanged by repos',
@@ -113,7 +113,7 @@ const GC = read('github-connect.js');
 check(
   'the picker draws the + row under its list, like the chat composer',
   GC.includes(
-    '`<div class="gh-foot"><div class="cp-pin-err" role="status"></div>${listFootMarkup(addUrl)}</div>`',
+    '`<div class="gh-foot"><div class="hopc-ghim-loi" role="status"></div>${listFootMarkup(addUrl)}</div>`',
   ) &&
     GC.includes("tw('gh.add_on_github')") &&
     GC.includes("tw('gh.connect_more')") &&
@@ -126,7 +126,7 @@ check(
 );
 check(
   'the + row sits under the list in the drawer and the create box',
-  read('style.css').includes('.pd-repo-box .gh-foot, .tmp-repo-box .gh-foot { position: static;'),
+  read('style.css').includes('.ngan-kho-hop .gh-foot, .chondoi-kho-hop .gh-foot { position: static;'),
 );
 
 // ---- the list scrolls instead of squeezing its rows (owner 16/11: "khi thêm repo trong dự án và trong team thì bị lỗi

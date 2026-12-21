@@ -133,7 +133,7 @@ record(
 
 # The login screen offers a show/hide password button.
 index_html = (ROOT / 'dashboard' / 'index.html').read_text(encoding='utf-8')
-record('login screen has a show-password toggle', 'id="authPassEye"' in index_html)
+record('login screen has a show-password toggle', 'id="dangnhapPassMat"' in index_html)
 
 print()
 if _failures:

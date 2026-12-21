@@ -87,7 +87,7 @@ check(
 const gone = T.fileRowHtml({ name: 'x.md', path: 'x.md', exists: false, ts: now - 3 * DAY }, false);
 check(
   'a file that is no longer there says so, like Zalo',
-  gone.includes('tm-as-gone') && gone.includes(vi['teams.storage_gone']),
+  gone.includes('doi-as-gone') && gone.includes(vi['teams.storage_gone']),
   gone,
 );
 check('found in the messages (no id): no X', !gone.includes('data-info-del-file'));
@@ -119,7 +119,7 @@ check(
 const l1 = T.linkRowHtml({ url: 'https://www.github.com/duwqijlk/muse-protocol', ts: now }, false);
 check(
   'a link with no name shows the address without https:// and www.',
-  l1.includes('>github.com/duwqijlk/muse-protocol<') && !l1.includes('tm-as-meta'),
+  l1.includes('>github.com/duwqijlk/muse-protocol<') && !l1.includes('doi-as-phu'),
   l1,
 );
 const l2 = T.linkRowHtml(
@@ -184,7 +184,7 @@ check(
 const body = T.assetsBodyHtml(A);
 check(
   'each day has its heading over its rows',
-  (body.match(/<h5>/g) || []).length === 3 && (body.match(/tm-as-row/g) || []).length === 5,
+  (body.match(/<h5>/g) || []).length === 3 && (body.match(/doi-as-hang/g) || []).length === 5,
 );
 const imgs = T.assetsBodyHtml({
   kind: 'image',
@@ -194,7 +194,7 @@ const imgs = T.assetsBodyHtml({
 });
 check(
   'pictures are grouped by month (a day rarely fills a row) in a grid',
-  imgs.includes('tm-as-imgs') &&
+  imgs.includes('doi-as-imgs') &&
     imgs.includes('nt-img-link') &&
     (imgs.match(/<h5>/g) || []).length <= 2,
   imgs.slice(0, 300),
@@ -243,7 +243,7 @@ check(
 );
 check(
   'typing redraws the rows and the pager only, the search box keeps focus and the phone keyboard',
-  /function renderAssets\(\) \{[\s\S]*?boxEl\.querySelector\('\.tm-as-body'\)\.innerHTML = assetsBodyHtml\(assetView\);\n\s*boxEl\.querySelector\('\.tm-as-pg'\)\.innerHTML = assetPagerMarkup\(assetView\);/.test(
+  /function renderAssets\(\) \{[\s\S]*?boxEl\.querySelector\('\.tm-as-body'\)\.innerHTML = assetsBodyHtml\(assetView\);\n\s*boxEl\.querySelector\('\.doi-as-pg'\)\.innerHTML = assetPagerMarkup\(assetView\);/.test(
     src,
   ) &&
     /if \(ev\.target\.classList\.contains\('tm-as-q'\)\) \{\s*assetQuery\(ev\.target\.value\);\s*return;\s*\}/.test(
@@ -316,16 +316,16 @@ check(
 check('no em dash or en dash', !/[–—]/.test(keys.map((k) => vi[k] + en[k]).join('')));
 check(
   "CSS: the head stays on top, the tile takes its kind's colour, a See all button, 44px to press on a phone",
-  /\.tm-as-head \{ position: sticky;/.test(css) &&
-    css.includes('.tm-as-type[data-ft="pdf"] { --ft: var(--red); }') &&
+  /\.doi-as-dau \{ position: sticky;/.test(css) &&
+    css.includes('.doi-as-type[data-ft="pdf"] { --ft: var(--red); }') &&
     css.includes('color-mix(in srgb, var(--ft) 14%, transparent)') &&
-    css.includes('.tm-info-all {') &&
-    css.includes('@media (pointer: coarse) { .tm-info-all, .tm-as-back { min-height: 44px; } }'),
+    css.includes('.doi-tin2-all {') &&
+    css.includes('@media (pointer: coarse) { .doi-tin2-all, .doi-as-lui { min-height: 44px; } }'),
 );
 check(
   'CSS: no colour written by hand in the new rules',
   !/#[0-9a-f]{3,8}\b|rgba?\(/i.test(
-    (css.match(/\/\* 19\/11\/2026 \(owner: "phân trang[\s\S]*?\.tm-as-empty \{[^}]*\}/) || [''])[0],
+    (css.match(/\/\* 19\/11\/2026 \(owner: "phân trang[\s\S]*?\.doi-as-trong \{[^}]*\}/) || [''])[0],
   ),
 );
 

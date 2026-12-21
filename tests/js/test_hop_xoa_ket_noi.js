@@ -6,11 +6,11 @@
    thiết kế cho việc này mà không ai dùng.
 
    Mẫu đó là `.pkm` trong console.css, vỏ dựng cho việc cài và gỡ gói ở trang Kho, có cả
-   `.pkm-mat` để liệt kê những gì sẽ mất. Màn xoá kết nối thì vẫn nằm trong `.mp-body`, tức
+   `.goim-mat3` để liệt kê những gì sẽ mất. Màn xoá kết nối thì vẫn nằm trong `.mdon-than`, tức
    lưới `260px 1fr` của bộ chọn model. Một màn đọc từ trên xuống bị ép vào lưới hai cột nên danh
    sách trôi sang phải, ô tích lạc chỗ, khoảng cách thì theo một bố cục khác hẳn.
 
-   Các nhóm kiểm dưới đây: đã sang vỏ .pkm, không lùi về .mp-body, vỏ được bổ sung những mảnh
+   Các nhóm kiểm dưới đây: đã sang vỏ .pkm, không lùi về .mdon-than, vỏ được bổ sung những mảnh
    còn thiếu, và bấm ra nền thì đóng hộp. */
 const fs = require('fs');
 const path = require('path');
@@ -44,31 +44,31 @@ const purgeCode = purgeFn
 function checkPkmShell() {
   check('tìm thấy thân openPurgeModal', purgeFn.length > 500, purgeFn.length);
   check('connModal có tham số pkm', /function connModal\(markup, maxw, pickerModal\)/.test(consoleJs));
-  const overlayClass = /'mp-overlay open' \+ \(pickerModal \? ' pkm-lop' : ''\)/.test(consoleJs);
-  const boxClass = /'<div class="mp-box' \+\s*\(pickerModal \? ' pkm' : ''\)/.test(consoleJs);
+  const overlayClass = /'mdon-phu2 open' \+ \(pickerModal \? ' pkm-lop' : ''\)/.test(consoleJs);
+  const boxClass = /'<div class="mdon-hop' \+\s*\(pickerModal \? ' pkm' : ''\)/.test(consoleJs);
   check('lớp phủ và hộp cùng nhận lớp pkm', overlayClass && boxClass);
   check(
     'hộp xoá kết nối được mở với pkm bật',
     /,\s*560,\s*true,?\s*\)|,\s*0,\s*true,?\s*\)/.test(purgeFn),
     purgeFn.slice(0, 400),
   );
-  const headPatterns = [/class="pkm-dau"/, /class="pkm-ico"/, /class="pkm-phu"/];
+  const headPatterns = [/class="goim-dau6"/, /class="goim-hinh"/, /class="goim-phu4"/];
   check(
     'phần đầu có đủ icon, tên và dòng phụ kiểu pkm',
     headPatterns.every((pattern) => pattern.test(consoleJs)),
   );
-  check('thân hộp là một cột .pkm-than', /class="pkm-than"/.test(purgeFn));
-  check('danh sách những gì sẽ mất dùng .pkm-mat có sẵn', /class="pkm-mat"/.test(purgeFn));
-  check('danh sách đó nằm trong khung cảnh báo đỏ', /class="pkm-canh do"/.test(purgeFn));
-  check('chờ máy chủ trả lời thì hiện vòng quay .pkm-quay', /class="pkm-quay"/.test(purgeFn));
+  check('thân hộp là một cột .goim-than', /class="goim-than"/.test(purgeFn));
+  check('danh sách những gì sẽ mất dùng .goim-mat3 có sẵn', /class="goim-mat3"/.test(purgeFn));
+  check('danh sách đó nằm trong khung cảnh báo đỏ', /class="goim-canh3 do"/.test(purgeFn));
+  check('chờ máy chủ trả lời thì hiện vòng quay .goim-quay', /class="goim-quay"/.test(purgeFn));
 }
 
 // Hai dấu hiệu của bố cục cũ: thấy lại cái nào thì hộp lại vụn như trước.
 function checkOldLayoutGone() {
   check(
-    'CANARY: hết .mp-body (lưới hai cột của bộ chọn model)',
-    !/mp-body/.test(purgeCode),
-    purgeCode.match(/.{0,60}mp-body.{0,40}/) || '',
+    'CANARY: hết .mdon-than (lưới hai cột của bộ chọn model)',
+    !/mdon-than/.test(purgeCode),
+    purgeCode.match(/.{0,60}mdon-than.{0,40}/) || '',
   );
   check(
     'CANARY: hết khoảng cách viết bằng style nội tuyến',
@@ -79,12 +79,12 @@ function checkOldLayoutGone() {
 
 function checkFooter() {
   check(
-    'chân hộp gắn vào .mp-box, không nằm trong phần cuộn',
+    'chân hộp gắn vào .mdon-hop, không nằm trong phần cuộn',
     /function pgChan\(box, markup\)[\s\S]{0,400}box\.appendChild\(node\)/.test(consoleJs),
   );
   check(
     'gọi pgChan nhiều lần vẫn chỉ có một chân',
-    /function pgChan\([\s\S]{0,300}querySelector\('\.pkm-chan'\)[\s\S]{0,60}remove\(\)/.test(
+    /function pgChan\([\s\S]{0,300}querySelector\('\.goim-chan2'\)[\s\S]{0,60}remove\(\)/.test(
       consoleJs,
     ),
   );
@@ -100,7 +100,7 @@ function checkFooter() {
 }
 
 function checkAuditToggle() {
-  check('ô giữ nhật ký thành hàng gạt .pkm-gat', /class="pkm-gat"/.test(purgeFn));
+  check('ô giữ nhật ký thành hàng gạt .goim-gat', /class="goim-gat"/.test(purgeFn));
   check('CANARY: không còn ô checkbox trần', !/type="checkbox"/.test(purgeCode));
   check(
     'giá trị gửi đi lấy từ aria-pressed',
@@ -137,11 +137,11 @@ function checkOutsideClick() {
 }
 
 function checkAddedPieces() {
-  check('CSS có kiểu cho ô icon .pkm-ico', /\.pkm-ico \{/.test(consoleCss));
-  check('CSS có lớp chữ mờ .pkm-nhe', /\.pkm-nhe \{/.test(consoleCss));
+  check('CSS có kiểu cho ô icon .goim-hinh', /\.goim-hinh \{/.test(consoleCss));
+  check('CSS có lớp chữ mờ .goim-nhe', /\.goim-nhe \{/.test(consoleCss));
   check(
     'pgPhu ghép tên kết nối với tên dịch vụ, thân hộp không nhắc lại',
-    /function pgPhu\(label, dichVu\)/.test(consoleJs) && !/pkm-mota/.test(purgeFn),
+    /function pgPhu\(label, dichVu\)/.test(consoleJs) && !/goim-mota/.test(purgeFn),
   );
   for (const key of ['cs.cn_pg_warn_head']) {
     check('khoá ' + key + ' có trong cả vi lẫn en', !!viDict[key] && !!enDict[key]);

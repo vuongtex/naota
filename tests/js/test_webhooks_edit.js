@@ -43,7 +43,7 @@ const hook = {
 const dlg = W.dialogHtml(hook, [{ path: '/b', name: 'b' }], 'cfg');
 check(
   'the configuration part has an Edit button, first in its row',
-  /<div class="wh-acts wh-cfgacts"><button type="button" class="wh-btn whEdit">/.test(dlg),
+  /<div class="moc-lam moc-cfgacts"><button type="button" class="moc-nut whEdit">/.test(dlg),
   dlg,
 );
 
@@ -56,10 +56,10 @@ check('the name is prefilled and escaped', ed.includes('value="Form &lt;landing&
 check('the job text is prefilled', ed.includes('>Gọi lại khách</textarea>'));
 check(
   "the hook's target and level are the ones switched on",
-  ed.includes('class="wh-segb on" data-t="task"') &&
-    !ed.includes('class="wh-segb on" data-t="workflow"') &&
-    ed.includes('class="wh-segb on" data-l="auto"') &&
-    !ed.includes('class="wh-segb on" data-l="full"'),
+  ed.includes('class="moc-segb on" data-t="task"') &&
+    !ed.includes('class="moc-segb on" data-t="workflow"') &&
+    ed.includes('class="moc-segb on" data-l="auto"') &&
+    !ed.includes('class="moc-segb on" data-l="full"'),
 );
 check(
   'a written job shows the job label, not the workflow one',
@@ -69,10 +69,10 @@ check('the brain is not offered: the hook stays in its brain', !ed.includes('id=
 check('save and cancel are there', ed.includes('id="whSave"') && ed.includes('common.cancel'));
 
 const wf = W.editHtml({ name: 'a', target: 'workflow', level: 'weird' });
-check('an unknown level falls back to full', wf.includes('class="wh-segb on" data-l="full"'));
+check('an unknown level falls back to full', wf.includes('class="moc-segb on" data-l="full"'));
 check(
   'a workflow hook switches the workflow button on',
-  wf.includes('class="wh-segb on" data-t="workflow"'),
+  wf.includes('class="moc-segb on" data-t="workflow"'),
 );
 
 const form = W.formHtml([{ path: '/b', name: 'b' }], '/b');
@@ -80,8 +80,8 @@ check(
   'the create form still starts empty on a workflow at full level, with the brain picker',
   form.includes('id="whBrain"') &&
     form.includes('value=""') &&
-    form.includes('class="wh-segb on" data-t="workflow"') &&
-    form.includes('class="wh-segb on" data-l="full"'),
+    form.includes('class="moc-segb on" data-t="workflow"') &&
+    form.includes('class="moc-segb on" data-l="full"'),
 );
 
 check(

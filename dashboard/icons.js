@@ -69,7 +69,7 @@
 	}
 
 	// ic(name, opts) -> an SVG string.
-	//   opts.cls   extra classes (e.g. "ic-fill", "ic-lg", "ic-warn")
+	//   opts.cls   extra classes (e.g. "hinh-to2", "hinh-lon2", "ic-warn")
 	//   opts.size  an explicit CSS size (e.g. "18px"); empty means the icon follows the font size
 	//   opts.title a label for screen readers; with a title the icon is no longer hidden from them
 	function ic(name, opts) {
@@ -113,7 +113,7 @@
 	}
 
 	function okMsg(text) {
-		return msg('circle-check', text, { cls: 'ic-ok' });
+		return msg('circle-check', text, { cls: 'hinh-on' });
 	}
 
 	// Swap <i data-ic="save"></i> in static HTML for the real SVG. The tag's own classes are
@@ -329,7 +329,7 @@
 		var options = opts || {};
 		var size = esc(options.size || '1.15em');
 		return (
-			'<svg class="kenh-logo ' +
+			'<svg class="kenh2-logo ' +
 			esc(options.cls || '') +
 			'" viewBox="0 0 24 24" width="' +
 			size +

@@ -250,11 +250,11 @@ check('no em dash in the module', js.indexOf('\u2014') === -1 && js.indexOf('\u2
   const card = js.slice(js.indexOf('function cardHeadMarkup'), js.indexOf('async function refreshCard'));
   check(
     'a connected card shows the account as a chip with a green dot',
-    /conn-chip gh-acc"><span class="cdot hok">●<\/span>/.test(card),
+    /noi-the gh-acc"><span class="na-cdot hok">●<\/span>/.test(card),
   );
   check(
     'Pick repos shows only while the app is on no account',
-    /status\.installs === 0\) \{\s*chips\.push\([^]*?<a class="conn-chip add"[^]*?gh\.pick_repos/.test(card),
+    /status\.installs === 0\) \{\s*chips\.push\([^]*?<a class="noi-the add"[^]*?gh\.pick_repos/.test(card),
   );
   check("no 'no repo downloaded yet' line on the card", !card.includes('gh.local_none'));
   check(
@@ -264,7 +264,7 @@ check('no em dash in the module', js.indexOf('\u2014') === -1 && js.indexOf('\u2
   const css = fs.readFileSync(path.join(ROOT, 'dashboard/style.css'), 'utf8');
   check(
     'the GitHub logo is 32px like the other card logos',
-    /\.gh-card \.conn-ico\.gh-logo \.cp-ic \{ width: 32px; height: 32px; \}/.test(css),
+    /\.gh-card \.noi-hinh\.gh-logo \.hopc-hinh \{ width: 32px; height: 32px; \}/.test(css),
   );
 }
 
@@ -276,7 +276,7 @@ check('no em dash in the module', js.indexOf('\u2014') === -1 && js.indexOf('\u2
   );
   check(
     'the picker footer offers Add repos on GitHub for an app sign-in, Connect more otherwise',
-    /if \(addUrl\) \{\s*return `<a class="cp-mi gh-more-conn" data-gh-add="1" target="_blank"[^]*gh\.add_on_github[^]*return `<button[^]*gh\.connect_more/.test(
+    /if \(addUrl\) \{\s*return `<a class="hopc-mi gh-more-conn" data-gh-add="1" target="_blank"[^]*gh\.add_on_github[^]*return `<button[^]*gh\.connect_more/.test(
       rv,
     ),
   );
@@ -526,13 +526,13 @@ check('no em dash in the module', js.indexOf('\u2014') === -1 && js.indexOf('\u2
   );
 }
 
-// The repo chip sits in #cpCtx, after a pinned folder; that is a tray on top of the composer card ("đưa folder và repo github lên khung trên").
+// The repo chip sits in #hopcCanh2, after a pinned folder; that is a tray on top of the composer card ("đưa folder và repo github lên khung trên").
 {
   const rc = js.slice(js.indexOf('function drawChip()'), js.indexOf('function createChip()'));
   check(
-    "the repo chip lives in #cpCtx, not in the card's button row",
-    rc.includes("getElementById('cpCtx')") &&
-      !rc.includes('cpChips') &&
+    "the repo chip lives in #hopcCanh2, not in the card's button row",
+    rc.includes("getElementById('hopcCanh2')") &&
+      !rc.includes('hopcCacthe2') &&
       !rc.includes('ctxStrip') &&
       !rc.includes('limitBtn'),
   );
@@ -545,8 +545,8 @@ check('no em dash in the module', js.indexOf('\u2014') === -1 && js.indexOf('\u2
       ),
   );
   check(
-    '#cpCtx is the tray on top of the card, hidden at first',
-    /<div class="hud-voice" id="hudVoice">\s*(<!--[\s\S]*?-->\s*)*<div class="cp-ctx" id="cpCtx" hidden><\/div>/.test(
+    '#hopcCanh2 is the tray on top of the card, hidden at first',
+    /<div class="man-giong" id="hudVoice">\s*(<!--[\s\S]*?-->\s*)*<div class="hopc-canh2" id="hopcCanh2" hidden><\/div>/.test(
       html,
     ),
   );

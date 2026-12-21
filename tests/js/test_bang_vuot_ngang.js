@@ -46,12 +46,12 @@ const rendered = mdToHtml(sampleTable);
 const countTags = (tagPattern) => (rendered.match(tagPattern) || []).length;
 check(
   'table sits inside the scroll wrapper',
-  rendered.indexOf('<div class="md-tablewrap">') !== -1,
+  rendered.indexOf('<div class="vban-baobang">') !== -1,
   rendered.slice(0, 80),
 );
 check(
-  'table keeps its <table class="md-table"> markup',
-  rendered.indexOf('<table class="md-table">') !== -1,
+  'table keeps its <table class="vban-bang3"> markup',
+  rendered.indexOf('<table class="vban-bang3">') !== -1,
 );
 check('wrapper closes right after the table', rendered.indexOf('</table></div>') !== -1);
 const rowCount = countTags(/<tr>/g);
@@ -64,39 +64,39 @@ check(
 // Plain prose must not gain a pointless wrapper.
 check(
   'a plain paragraph gets no wrapper',
-  mdToHtml('Chỉ là một câu.').indexOf('md-tablewrap') === -1,
+  mdToHtml('Chỉ là một câu.').indexOf('vban-baobang') === -1,
 );
 
 // The three CSS pieces, plus the two guards that keep them pleasant to use.
 const cssRules = [
-  ['1/3: wrapper scrolls horizontally', /\.md-tablewrap[^{]*\{[^}]*overflow-x:\s*auto/],
+  ['1/3: wrapper scrolls horizontally', /\.vban-baobang[^{]*\{[^}]*overflow-x:\s*auto/],
   [
     '2/3: table drops shrink-to-fit and takes its natural width',
-    /\.md-tablewrap > \.md-table[^{]*\{[^}]*width:\s*max-content/,
+    /\.vban-baobang > \.vban-bang3[^{]*\{[^}]*width:\s*max-content/,
   ],
   [
     'a SHORT table still spans the full frame instead of huddling in a corner',
-    /\.md-tablewrap > \.md-table[^{]*\{[^}]*min-width:\s*100%/,
+    /\.vban-baobang > \.vban-bang3[^{]*\{[^}]*min-width:\s*100%/,
   ],
   [
     '3/3: each cell has a width cap (long prose wraps inside it)',
-    /\.md-tablewrap > \.md-table :is\(th, td\)[^{]*\{[^}]*max-width:/,
+    /\.vban-baobang > \.vban-bang3 :is\(th, td\)[^{]*\{[^}]*max-width:/,
   ],
   [
     'scrolling stops at the table edge instead of dragging the page along',
-    /\.md-tablewrap[^{]*\{[^}]*overscroll-behavior-x:\s*contain/,
+    /\.vban-baobang[^{]*\{[^}]*overscroll-behavior-x:\s*contain/,
   ],
 ];
 for (const [label, rulePattern] of cssRules) check(label, rulePattern.test(styleCss));
 
-// Dataview tables share the same rule. They already had .dv-tablewrap with
+// Dataview tables share the same rule. They already had .bangdl-baobang with
 // overflow-x:auto, but the inner table was width:100%, so it never overflowed and
 // never scrolled: squeezed exactly like the chat table.
 check(
   'dataview tables reuse the scroll wrapper',
-  dataviewJs.indexOf('class="dv-tablewrap md-tablewrap"') !== -1,
+  dataviewJs.indexOf('class="bangdl-baobang vban-baobang"') !== -1,
 );
-check('CSS rule covers both places', styleCss.indexOf('.nt-dataview .dv-tablewrap') !== -1);
+check('CSS rule covers both places', styleCss.indexOf('.nt-dataview .bangdl-baobang') !== -1);
 
 // Canary: a CSS change needs a new ?v= or browsers keep serving the old file.
 const assetVersion = (pattern) => Number(indexHtml.match(pattern)[1]);

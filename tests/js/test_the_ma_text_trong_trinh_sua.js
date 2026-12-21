@@ -10,7 +10,7 @@
         card. That suits a chat bubble (less space, click to open the side panel), but in the
         EDITOR the fence is part of the open file, and the user needs to see and edit it there.
      2. The click handler checked `.nt-art` only AFTER the `trongTrinhSua()` early return,
-        and `.note-editor` is entirely inside that guard, so in the editor the card was dead.
+        and `.ghi-trinhsua` is entirely inside that guard, so in the editor the card was dead.
 
    The fix: the editor passes {trinhSua:true}, so a long fence stays a plain code block (the
    turndown rule jvcodewrap already turns it back into a ``` fence on save), and the `.nt-art`
@@ -45,7 +45,7 @@ const shortJsFence = '```js\nlet a=1;\n```';
 // 1. In the editor a long fence must be readable where it is.
 const editorHtml = renderInEditor(longFence);
 check('trình sửa không gói fence dài vào thẻ artifact', editorHtml.indexOf('nt-art') === -1);
-check('trình sửa vẽ ra khối code thật', editorHtml.indexOf('code-wrap') !== -1);
+check('trình sửa vẽ ra khối code thật', editorHtml.indexOf('ma-bao') !== -1);
 const visibleText = editorHtml.replace(/<[^>]+>/g, '');
 const visibleLineCount = visibleText.trim().split('\n').length;
 check('đọc được đủ 30 dòng chứ không phải một cái thẻ', visibleLineCount === 30, visibleLineCount);
@@ -68,8 +68,8 @@ check(
 );
 check(
   'code ngắn là khối code ở cả chat lẫn trình sửa',
-  mdToHtml(shortJsFence).indexOf('code-wrap') !== -1 &&
-    renderInEditor(shortJsFence).indexOf('code-wrap') !== -1,
+  mdToHtml(shortJsFence).indexOf('ma-bao') !== -1 &&
+    renderInEditor(shortJsFence).indexOf('ma-bao') !== -1,
 );
 
 // 4. CANARY on the click handler order: `.nt-art` must come BEFORE the trongTrinhSua guard.

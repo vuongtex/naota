@@ -69,15 +69,15 @@ function overlayGoneFromCss() {
   check('CSS hết luật .chat-side (cột trái lớp phủ)', !/\.chat-side[\s{.,:]/.test(cssCode));
   // Còn CSS của danh sách hội thoại thì giữ, trang Trò chuyện đang dùng.
   const kept = [
-    ['danh sách hội thoại (.cside-item)', /\.cside-item \{/],
-    ['ô tìm kiếm (.cside-search)', /\.cside-search \{/],
+    ['danh sách hội thoại (.benphien-muc)', /\.benphien-muc \{/],
+    ['ô tìm kiếm (.benphien-tim)', /\.benphien-tim \{/],
     ['nút Lịch sử (#nt-sess-btn)', /#nt-sess-btn \{/],
   ];
   for (const [what, rule] of kept) check('vẫn giữ CSS ' + what, rule.test(cssCode));
 }
 
 function zoomButtonGoesToChatPage() {
-  check('vẫn bắt nút phóng to', /getElementById\(["']chatZoomBtn["']\)/.test(zoomJs));
+  check('vẫn bắt nút phóng to', /getElementById\(["']troPhongNut["']\)/.test(zoomJs));
   check('CANARY: phóng to thì chuyển sang trang chat', /goTo\(["']chat["']\)/.test(zoomCode));
   check(
     'chuyển trang bằng store nav của console.js',
@@ -146,7 +146,7 @@ function staticFilesBumped() {
   }
   check(
     'chú thích nút phóng to nói đúng việc nó làm',
-    /id="chatZoomBtn"[^>]*title="[^"]*Trò chuyện/.test(indexHtml),
+    /id="troPhongNut"[^>]*title="[^"]*Trò chuyện/.test(indexHtml),
   );
 }
 

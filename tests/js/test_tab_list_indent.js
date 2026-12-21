@@ -135,7 +135,7 @@ check(
   'Tab gives way to the Vietnamese IME and to an open menu',
   /function yieldKey\(ev\)/.test(keyHandlers) &&
     /ev\.isComposing \|\| ev\.keyCode === 229/.test(keyHandlers) &&
-    /popup \|\| document\.querySelector\('\.ts-pop'\)/.test(keyHandlers),
+    /popup \|\| document\.querySelector\('\.soviec-noi'\)/.test(keyHandlers),
 );
 check(
   'CANARY: a sub-item is placed INSIDE its parent li, execCommand indent is not used',

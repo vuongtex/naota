@@ -55,7 +55,7 @@
 	}
 	function infoPanel(html) {
 		var info = hasWindow() && window.NaotaInfo;
-		return info ? info.body(html) : '<div class="info-body">' + html + '</div>';
+		return info ? info.body(html) : '<div class="chuthich-than">' + html + '</div>';
 	}
 
 	function currentBrain() {
@@ -106,13 +106,13 @@
 	// Small HTML pieces shared by the builders below
 
 	function note(text) {
-		return '<div class="lv-note">' + escapeHtml(text) + '</div>';
+		return '<div class="khoa-ghi">' + escapeHtml(text) + '</div>';
 	}
 	function metaLine(text) {
-		return '<div class="lv-meta">' + escapeHtml(text) + '</div>';
+		return '<div class="khoa-phu">' + escapeHtml(text) + '</div>';
 	}
 	function chip(text) {
-		return '<span class="cb-st-chip">' + escapeHtml(text) + '</span>';
+		return '<span class="bot-st-the">' + escapeHtml(text) + '</span>';
 	}
 	function slot() {
 		return '<div class="msc-slot"></div>';
@@ -132,7 +132,7 @@
 	}
 	function fieldBox(extraClass, inner) {
 		return (
-			'<div class="si-field msc-field' +
+			'<div class="dong-truong msc-field' +
 			(extraClass ? ' ' + extraClass : '') +
 			'">' +
 			inner +
@@ -147,7 +147,7 @@
 	// A yes / no picker whose value is "1" or "0".
 	function onOffSelect(cls, attr, on, onKey, offKey) {
 		return (
-			'<select class="js-input ' +
+			'<select class="nhap-o ' +
 			cls +
 			'" ' +
 			attr +
@@ -160,7 +160,7 @@
 	function textInput(attr, name, type, placeholder) {
 		var kind = type === 'password' ? MASKED_INPUT : 'type="' + type + '"' + PLAIN_INPUT_TAIL;
 		return (
-			'<input class="js-input" ' +
+			'<input class="nhap-o" ' +
 			attr +
 			'="' +
 			name +
@@ -173,7 +173,7 @@
 	// The row under a form: main button, anything between, then the status line.
 	function submitRow(attr, name, disabled, label, between, statusName) {
 		return (
-			'<div class="lv-form-act"><button class="s-btn" type="button" ' +
+			'<div class="khoa-phieu-lam1"><button class="s-btn" type="button" ' +
 			attr +
 			'="' +
 			name +
@@ -183,7 +183,7 @@
 			escapeHtml(label) +
 			'</button>' +
 			(between || '') +
-			'<span class="lv-msg" role="status" ' +
+			'<span class="khoa-tin" role="status" ' +
 			attr +
 			'="' +
 			statusName +
@@ -249,7 +249,7 @@
 	function repairErrorsHtml(r) {
 		var errors = r.repair_errors;
 		if (!errors || !errors.length) return '';
-		return '<div class="lv-note">' + errors.map(escapeHtml).join('<br>') + '</div>';
+		return '<div class="khoa-ghi">' + errors.map(escapeHtml).join('<br>') + '</div>';
 	}
 	function checkReport(chk) {
 		return summaryHtml(chk) + checklistHtml(chk);
@@ -319,17 +319,17 @@
 		);
 	}
 	function actionsRow(buttons) {
-		return '<div class="lv-actions msc-acts">' + buttons.join('') + '</div>';
+		return '<div class="khoa-lam msc-acts">' + buttons.join('') + '</div>';
 	}
 
 	function accountCard(cls, id, logoHtml, name, body) {
 		return (
-			'<div class="lv-card ' +
+			'<div class="khoa-the3 ' +
 			cls +
 			'" data-id="' +
 			escapeHtml(id) +
 			'">' +
-			'<div class="lv-top"><div class="lv-name"><span class="lv-ic">' +
+			'<div class="khoa-tren"><div class="khoa-ten"><span class="khoa-hinh">' +
 			logoHtml +
 			'</span><b>' +
 			escapeHtml(name) +
@@ -344,7 +344,7 @@
 		var ids =
 			'Page ID ' + escapeHtml(a.page_id) + (a.app_id ? ' · App ID ' + escapeHtml(a.app_id) : '');
 		var body =
-			'<div class="lv-meta">' +
+			'<div class="khoa-phu">' +
 			ids +
 			' · ' +
 			escapeHtml(say('msc.bots')) +
@@ -386,7 +386,7 @@
 		var igLogo = channelLogo('instagram', '18px', '');
 		if (!linked) {
 			return (
-				'<div class="lv-meta msc-ig-none">' +
+				'<div class="khoa-phu msc-ig-none">' +
 				igLogo +
 				' ' +
 				escapeHtml(say('msc.ig_none')) +
@@ -425,7 +425,7 @@
 		var options = CMT_ORDER.map(function (mode) {
 			return option(mode, mode === value, escapeHtml(say(CMT_TEXT[mode])));
 		});
-		return '<select class="js-input msc-cmt" ' + attr + '="1">' + options.join('') + '</select>';
+		return '<select class="nhap-o msc-cmt" ' + attr + '="1">' + options.join('') + '</select>';
 	}
 
 	// A value the owner pastes into the Meta app, with a Copy button beside it.
@@ -434,7 +434,7 @@
 		return fieldBox(
 			'msc-copy',
 			explainedLabel(labelKey, howKey) +
-				'<div class="msc-copy-row"><input class="js-input" type="text" readonly value="' +
+				'<div class="msc-copy-row"><input class="nhap-o" type="text" readonly value="' +
 				shown +
 				'">' +
 				'<button class="s-btn-ghost" type="button" data-copy="' +
@@ -449,7 +449,7 @@
 	function savedAppChip(app) {
 		var pages = (app.pages || []).filter(Boolean).join(', ');
 		return (
-			'<button class="conn-chip" type="button" data-f-app="' +
+			'<button class="noi-the" type="button" data-f-app="' +
 			escapeHtml(app.app_id) +
 			'" title="' +
 			escapeHtml(pages) +
@@ -463,12 +463,12 @@
 	function rememberedAppsHtml(apps) {
 		if (!apps || !apps.length) return '';
 		return (
-			'<div class="msc-saved"><div class="lv-meta">' +
+			'<div class="msc-saved"><div class="khoa-phu">' +
 			escapeHtml(say('msc.saved_apps')) +
 			infoBtn() +
 			'</div>' +
 			infoPanel(escapeHtml(say('msc.saved_apps_how'))) +
-			'<div class="conn-accounts">' +
+			'<div class="noi-accounts">' +
 			apps.map(savedAppChip).join('') +
 			'</div></div>'
 		);
@@ -538,7 +538,7 @@
 			fieldBox(
 				'',
 				plainLabel('msc.f_label') +
-					'<input class="js-input" data-f="label" type="text" autocomplete="off" value="' +
+					'<input class="nhap-o" data-f="label" type="text" autocomplete="off" value="' +
 					labelValue +
 					'">',
 			) +
@@ -575,7 +575,7 @@
 			escapeHtml(page.name || page.id) +
 			'</b>' +
 			(page.connected ? ' ' + chip(say('msc.pick_connected')) : '') +
-			'<span class="lv-meta">Page ID ' +
+			'<span class="khoa-phu">Page ID ' +
 			escapeHtml(page.id) +
 			(page.ig_username ? ' · Instagram @' + escapeHtml(page.ig_username) : '') +
 			'</span></span></label>'
@@ -628,21 +628,21 @@
 	// Card in the "Available" grid; `category` keeps the catalog filter working.
 	function catCard(category) {
 		return (
-			'<div class="cat-card msc-cat" data-cat="' +
+			'<div class="loai-the3 msc-cat" data-cat="' +
 			escapeHtml(category || '') +
 			'">' +
-			'<div class="cat-ico">' +
+			'<div class="loai-hinh">' +
 			facebookMark('28px') +
 			'</div>' +
-			'<div class="cat-name">' +
+			'<div class="loai-ten">' +
 			escapeHtml(say('msc.head')) +
-			' <span class="prov-kind">' +
+			' <span class="nguon-kieu">' +
 			escapeHtml(say('msc.badge')) +
 			'</span>' +
 			infoBtn() +
 			'</div>' +
 			appsHtml('18px') +
-			'<div class="cat-desc j-clamp2">' +
+			'<div class="loai-mta ke-clamp2">' +
 			escapeHtml(say('msc.card_desc')) +
 			'</div>' +
 			infoPanel(escapeHtml(say('msc.intro'))) +
@@ -694,7 +694,7 @@
 
 	function thAccHtml(a) {
 		var body =
-			'<div class="lv-meta">Threads · ' +
+			'<div class="khoa-phu">Threads · ' +
 			escapeHtml(say('msc.bots')) +
 			': ' +
 			botsText(a) +
@@ -721,32 +721,32 @@
 			(pageCount ? chip(say('msc.pages_n', { n: pageCount })) : '') +
 			(threadsCount ? chip(say('th.n', { n: threadsCount })) : '');
 		return (
-			'<div class="prov-card conn-card msc-group">' +
-			'<div class="prov-head"><span class="conn-ico">' +
+			'<div class="nguon-the3 noi-the3 msc-group">' +
+			'<div class="nguon-dau"><span class="noi-hinh">' +
 			facebookMark('24px') +
 			'</span>' +
-			'<div class="prov-info"><div class="prov-name">' +
+			'<div class="nguon-tin2"><div class="nguon-ten">' +
 			escapeHtml(say('msc.head')) +
 			infoBtn() +
 			'</div>' +
 			appsHtml('16px') +
-			'<div class="prov-status j-clamp2">' +
+			'<div class="nguon-tthai ke-clamp2">' +
 			escapeHtml(say('msc.card_desc')) +
 			'</div>' +
 			infoPanel(escapeHtml(say('msc.intro'))) +
 			'</div></div>' +
-			'<button type="button" class="cb-st msc-more" data-msc-pages aria-haspopup="dialog"><span class="cb-st-chips">' +
+			'<button type="button" class="bot-st msc-more" data-msc-pages aria-haspopup="dialog"><span class="bot-st-cacthe2">' +
 			chips +
 			'</span>' +
-			'<span class="cb-st-more">' +
+			'<span class="bot-st-them">' +
 			escapeHtml(say('msc.view')) +
 			' ' +
 			icon('chevron-right') +
 			'</span></button>' +
-			'<div class="conn-accounts"><button class="conn-chip add" type="button" data-msc-open="1">＋ ' +
+			'<div class="noi-accounts"><button class="noi-the add" type="button" data-msc-open="1">＋ ' +
 			escapeHtml(say('msc.add_more')) +
 			'</button>' +
-			'<button class="conn-chip add" type="button" data-th-open="1">＋ Threads</button></div></div>'
+			'<button class="noi-the add" type="button" data-th-open="1">＋ Threads</button></div></div>'
 		);
 	}
 
@@ -856,7 +856,7 @@
 		mountEl.innerHTML = groupHtml(pages, threads);
 		// Each account counts in the heading and hides the "nothing connected" line.
 		var total = addToConnCount('fb', pages.length + threads.length);
-		var emptyLine = document.querySelector('#connList > .mp-empty');
+		var emptyLine = document.querySelector('#connList > .mdon-trong');
 		if (emptyLine) emptyLine.hidden = total > 0;
 		mountEl.querySelectorAll('[data-msc-open]').forEach(function (button) {
 			button.onclick = function () {
@@ -883,7 +883,7 @@
 		if (!threadsSetup) await refreshCard();
 		var box = modal.open(
 			modal.head(escapeHtml(say('th.dialog_head'))) +
-				'<div class="conn-form">' +
+				'<div class="noi-phieu">' +
 				thFormHtml(threadsSetup || {}) +
 				'</div>',
 			640,
@@ -986,7 +986,7 @@
 		var placeholder = escapeHtml(say('msc.search_ph'));
 		var search =
 			total > 4
-				? '<input type="search" class="mp-filter msc-q" autocomplete="off" spellcheck="false" placeholder="' +
+				? '<input type="search" class="mdon-loc msc-q" autocomplete="off" spellcheck="false" placeholder="' +
 					placeholder +
 					'" aria-label="' +
 					placeholder +
@@ -995,10 +995,10 @@
 		var box = modal.open(
 			modal.head(escapeHtml(say('msc.pages_head', { n: total }))) +
 				search +
-				'<div class="conn-form msc-list">' +
+				'<div class="noi-phieu msc-list">' +
 				pages.map(accountHtml).join('') +
 				threads.map(thAccHtml).join('') +
-				'<div class="lv-meta msc-none" hidden>' +
+				'<div class="khoa-phu msc-none" hidden>' +
 				escapeHtml(say('msc.search_none')) +
 				'</div></div>',
 			680,
@@ -1191,7 +1191,7 @@
 		if (!fbSetup) await refreshCard();
 		var box = modal.open(
 			modal.head(escapeHtml(say('msc.dialog_head'))) +
-				'<div class="conn-form">' +
+				'<div class="noi-phieu">' +
 				formHtml(fbSetup || {}, preset) +
 				'</div>',
 			640,

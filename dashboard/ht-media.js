@@ -105,23 +105,23 @@
 	function photoHtml(src, esc, ic, tw) {
 		var safe = esc(src);
 		return [
-			'<a class="ht-anh" href="' + safe + '" target="_blank" rel="noopener noreferrer">',
+			'<a class="hthoai-anh" href="' + safe + '" target="_blank" rel="noopener noreferrer">',
 			'<img src="' + safe + '" alt="" loading="lazy" referrerpolicy="no-referrer"',
 			' onerror="this.parentNode.classList.add(\'hong\')">',
-			'<span class="ht-anh-hong">' + ic('image') + ' ' + esc(tw('ht.anh_hong')) + '</span></a>',
+			'<span class="hthoai-anh-hong">' + ic('image') + ' ' + esc(tw('ht.anh_hong')) + '</span></a>',
 		].join('');
 	}
 
 	function fileHtml(file, esc, ic, tw) {
 		var size = file.coDung ? esc(file.coDung) + ' · ' : '';
 		return [
-			'<a class="ht-file" href="' +
+			'<a class="hthoai-tep" href="' +
 				esc(file.href) +
 				'" target="_blank" rel="noopener noreferrer" download>',
-			'<span class="ht-file-ico">' + ic('paperclip') + '</span>',
-			'<span class="ht-file-info"><span class="ht-file-ten">' + esc(file.ten) + '</span>',
-			'<span class="ht-file-meta">' + size + esc(tw('ht.tai_ve')) + '</span></span>',
-			'<span class="ht-file-dl">' + ic('download') + '</span></a>',
+			'<span class="hthoai-tep-hinh">' + ic('paperclip') + '</span>',
+			'<span class="hthoai-tep-tin2"><span class="hthoai-tep-ten2">' + esc(file.ten) + '</span>',
+			'<span class="hthoai-tep-phu">' + size + esc(tw('ht.tai_ve')) + '</span></span>',
+			'<span class="hthoai-tep-tai">' + ic('download') + '</span></a>',
 		].join('');
 	}
 
@@ -166,7 +166,7 @@
 		document.addEventListener(
 			'click',
 			function (e) {
-				var a = e.target && e.target.closest ? e.target.closest('a.ht-anh') : null;
+				var a = e.target && e.target.closest ? e.target.closest('a.hthoai-anh') : null;
 				if (!a || a.classList.contains('hong') || !window.NaotaLightbox) return;
 				if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button > 0) return;
 				e.preventDefault();

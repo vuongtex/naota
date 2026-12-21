@@ -57,14 +57,14 @@
 		const table = counts || {};
 		return view ? num(table[view]) : sumOf(WHO.map((key) => table[key]));
 	}
-	const whoMark = (view, icon) => (view ? `<span class="ib-dot w-${view}"></span>` : icon('inbox'));
+	const whoMark = (view, icon) => (view ? `<span class="hthu-cham w-${view}"></span>` : icon('inbox'));
 	const viewKey = (view) => 'ib.wq_' + (view || 'all');
 
 	function whoButtonHtml(current, counts, icon) {
 		const draw = icon || noIcon;
 		const view = WHO_VIEWS.includes(current || '') ? current || '' : '';
 		const badge = counts
-			? `<span class="ib-qn${view === 'you' ? ' you' : ''}">${whoCount(view, counts)}</span>`
+			? `<span class="hthu-qn${view === 'you' ? ' you' : ''}">${whoCount(view, counts)}</span>`
 			: '';
 		return (
 			whoMark(view, draw) +
@@ -78,14 +78,14 @@
 		const draw = icon || noIcon;
 		const option = (view) => {
 			const picked = (current || '') === view;
-			const classes = 'ib-wm-o' + (picked ? ' on' : '') + (view ? '' : ' all');
-			const badge = counts ? `<span class="ib-qn">${whoCount(view, counts)}</span>` : '';
+			const classes = 'hthu-wm-o5' + (picked ? ' on' : '') + (view ? '' : ' all');
+			const badge = counts ? `<span class="hthu-qn">${whoCount(view, counts)}</span>` : '';
 			return (
 				`<button type="button" class="${classes}" role="menuitemradio" aria-checked="${picked}" data-who="${view}">` +
 				whoMark(view, draw) +
-				`<span class="ib-wm-t"><b>${esc(say(viewKey(view)))}</b><small>${esc(say(viewKey(view) + '_d'))}</small></span>` +
+				`<span class="hthu-wm-chu"><b>${esc(say(viewKey(view)))}</b><small>${esc(say(viewKey(view) + '_d'))}</small></span>` +
 				badge +
-				`<span class="ib-wm-ck">${picked ? draw('check') : ''}</span></button>`
+				`<span class="hthu-wm-ck">${picked ? draw('check') : ''}</span></button>`
 			);
 		};
 		return WHO_VIEWS.map(option).join('');
@@ -117,12 +117,12 @@
 	const lower = (value) => String(value || '').toLowerCase();
 
 	function pickerAllRow(everything, total, draw) {
-		const count = total ? `<span class="ib-cnt">${total}</span>` : '';
+		const count = total ? `<span class="hthu-cnt">${total}</span>` : '';
 		return (
-			`<label class="ib-pk-it${everything ? ' on' : ''}">` +
+			`<label class="hthu-pk-it${everything ? ' on' : ''}">` +
 			`<input type="checkbox" class="ib-pk-all"${everything ? ' checked' : ''}>` +
-			`<span class="ib-pk-logo">${draw('layers')}</span>` +
-			`<span class="ib-pk-t"><b>${esc(say('ib.pk_all'))}</b><small>${esc(say('ib.pk_all_sub'))}</small></span>` +
+			`<span class="hthu-pk-logo">${draw('layers')}</span>` +
+			`<span class="hthu-pk-chu"><b>${esc(say('ib.pk_all'))}</b><small>${esc(say('ib.pk_all_sub'))}</small></span>` +
 			count +
 			'</label>'
 		);
@@ -136,22 +136,22 @@
 		const full = tickedCount === size ? ' checked' : '';
 		const half = tickedCount && tickedCount < size ? ' data-half="1"' : '';
 		return (
-			`<label class="ib-pk-grp" title="${hint}">` +
-			`<span class="ib-pk-glogo">${drawLogo(channel)}</span>` +
-			`<span class="ib-pk-gname">${esc(name)}</span>` +
-			`<span class="ib-pk-gn">${size}</span>` +
+			`<label class="hthu-pk-grp" title="${hint}">` +
+			`<span class="hthu-pk-glogo">${drawLogo(channel)}</span>` +
+			`<span class="hthu-pk-gname">${esc(name)}</span>` +
+			`<span class="hthu-pk-gn">${size}</span>` +
 			`<input type="checkbox" class="ib-pk-ch" aria-label="${hint}" data-ch="${esc(channel)}"${full}${half}></label>`
 		);
 	}
 
 	function pickerAccountRow(account, ticked, waiting, drawLogo) {
 		const note = account.bot_name ? say('ib.pk_ai', { bot: account.bot_name }) : say('ib.pk_no_ai');
-		const count = waiting ? `<span class="ib-cnt">${waiting}</span>` : '';
+		const count = waiting ? `<span class="hthu-cnt">${waiting}</span>` : '';
 		return (
-			`<label class="ib-pk-it${ticked ? ' on' : ''}">` +
+			`<label class="hthu-pk-it${ticked ? ' on' : ''}">` +
 			`<input type="checkbox" class="ib-pk-acc" data-k="${esc(account.account_key)}"${ticked ? ' checked' : ''}>` +
-			`<span class="ib-pk-logo">${drawLogo(account.channel)}</span>` +
-			`<span class="ib-pk-t"><b>${esc(account.label)}</b><small>${esc(note)}</small></span>` +
+			`<span class="hthu-pk-logo">${drawLogo(account.channel)}</span>` +
+			`<span class="hthu-pk-chu"><b>${esc(account.label)}</b><small>${esc(note)}</small></span>` +
 			count +
 			'</label>'
 		);
@@ -169,8 +169,8 @@
 			!needle || lower(account.label).includes(needle) || lower(account.bot_name).includes(needle);
 
 		let html =
-			`<div class="ib-pk-search"><span class="ib-sicon">${draw('search')}</span>` +
-			`<input type="search" class="ib-pk-q" placeholder="${esc(say('ib.pk_search'))}" value="${esc(q || '')}"></div>` +
+			`<div class="hthu-pk-tim"><span class="hthu-sicon">${draw('search')}</span>` +
+			`<input type="search" class="hthu-pk-q" placeholder="${esc(say('ib.pk_search'))}" value="${esc(q || '')}"></div>` +
 			pickerAllRow(ticked.length === 0, total, draw);
 
 		unique(all.map((account) => account.channel)).forEach((channel) => {
@@ -191,9 +191,9 @@
 		const doneCount = ticked.length ? ' (' + ticked.length + ')' : '';
 		return (
 			html +
-			'<div class="ib-pk-foot">' +
-			`<button type="button" class="ib-link ib-pk-manage">${draw('plus')} ${esc(say('ib.pk_manage'))}</button>` +
-			`<span class="ib-pk-acts">${clear}` +
+			'<div class="hthu-pk-chan">' +
+			`<button type="button" class="hthu-lk ib-pk-manage">${draw('plus')} ${esc(say('ib.pk_manage'))}</button>` +
+			`<span class="hthu-pk-lam">${clear}` +
 			`<button type="button" class="s-btn ib-pk-done">${esc(say('ib.pk_done'))}${doneCount}</button></span></div>`
 		);
 	}
@@ -224,20 +224,20 @@
 	function radio(name, value, cur, text) {
 		const picked = String(value) === String(cur || '');
 		return (
-			`<label class="ib-fm-o"><input type="radio" name="${name}" data-v="${esc(value)}"${picked ? ' checked' : ''}> ` +
+			`<label class="hthu-fm-o5"><input type="radio" name="${name}" data-v="${esc(value)}"${picked ? ' checked' : ''}> ` +
 			`<span>${esc(text)}</span></label>`
 		);
 	}
 
 	function tagOptions(state, cat, tags, tagChip) {
 		const list = tags || [];
-		if (list.length === 0) return `<div class="ib-fm-none">${esc(say('ib.f_no_tags'))}</div>`;
+		if (list.length === 0) return `<div class="hthu-fm-khong">${esc(say('ib.f_no_tags'))}</div>`;
 		const chosen = state[cat] || [];
 		return list
 			.map((tag) => {
 				const ticked = chosen.includes(String(tag.id)) ? ' checked' : '';
 				const face = tagChip ? tagChip(tag) : esc(tag.name);
-				return `<label class="ib-fm-o"><input type="checkbox" data-tag="${esc(tag.id)}"${ticked}> ${face}</label>`;
+				return `<label class="hthu-fm-o5"><input type="checkbox" data-tag="${esc(tag.id)}"${ticked}> ${face}</label>`;
 			})
 			.join('');
 	}
@@ -267,7 +267,7 @@
 		const caption = custom && ranges ? ranges.label(when) : say('ib.f_time_pick');
 		const presets = (ranges && ranges.PRESETS) || [];
 		return (
-			`<button type="button" class="s-btn-ghost ib-fm-cal${custom ? ' on' : ''}">${draw('calendar')} ${esc(caption)}</button>` +
+			`<button type="button" class="s-btn-ghost hthu-fm-cal${custom ? ' on' : ''}">${draw('calendar')} ${esc(caption)}</button>` +
 			radio('ib-time', '', current, say('dr.all')) +
 			presets.map((preset) => radio('ib-time', preset, current, ranges.label({ preset }))).join('')
 		);
@@ -275,7 +275,7 @@
 
 	function checkboxOption(className, ticked, text) {
 		return (
-			`<label class="ib-fm-o"><input type="checkbox" class="${className}"${ticked ? ' checked' : ''}> ` +
+			`<label class="hthu-fm-o5"><input type="checkbox" class="${className}"${ticked ? ' checked' : ''}> ` +
 			`<span>${esc(text)}</span></label>`
 		);
 	}
@@ -340,9 +340,9 @@
 		const open = cat || 'time';
 		const categories = filterCats(state)
 			.map((entry) => {
-				const count = entry.n ? `<span class="ib-fm-n">${entry.n}</span>` : '';
+				const count = entry.n ? `<span class="hthu-fm-so">${entry.n}</span>` : '';
 				return (
-					`<button type="button" class="ib-fm-cat${entry.id === open ? ' on' : ''}" data-cat="${entry.id}">` +
+					`<button type="button" class="hthu-fm-loai${entry.id === open ? ' on' : ''}" data-cat="${entry.id}">` +
 					draw(entry.icon) +
 					`<span>${esc(say(entry.key))}</span>${count}</button>`
 				);
@@ -350,10 +350,10 @@
 			.join('');
 		const options = categoryOptions(open, state, facets || {}, tags, bots, draw, tagChip);
 		return (
-			`<div class="ib-fm-cats"><div class="ib-fm-h">${esc(say('ib.f_title'))}</div>${categories}</div>` +
-			`<div class="ib-fm-opts" data-cat="${open}">${options}</div>` +
-			'<div class="ib-fm-ft">' +
-			`<button type="button" class="ib-link ib-fm-clear">${esc(say('ib.f_clear'))}</button>` +
+			`<div class="ib-fm-cats"><div class="hthu-fm-dauh">${esc(say('ib.f_title'))}</div>${categories}</div>` +
+			`<div class="hthu-fm-opts" data-cat="${open}">${options}</div>` +
+			'<div class="hthu-fm-ft">' +
+			`<button type="button" class="hthu-lk ib-fm-clear">${esc(say('ib.f_clear'))}</button>` +
 			`<button type="button" class="s-btn ib-fm-done">${esc(say('ib.f_done'))}</button></div>`
 		);
 	}
@@ -428,15 +428,15 @@
 		const buttons = MODES.map(([mode, glyph]) => {
 			const pressed = mode === active;
 			return (
-				`<button type="button" class="ib-m m-${mode}${pressed ? ' on' : ''}" data-m="${mode}" aria-pressed="${pressed}">` +
+				`<button type="button" class="hthu-m m-${mode}${pressed ? ' on' : ''}" data-m="${mode}" aria-pressed="${pressed}">` +
 				draw(glyph) +
-				`<span class="ib-l-long">${esc(say('ib.m_' + mode))}</span>` +
-				`<span class="ib-l-short">${esc(say('ib.m_' + mode + '_s'))}</span></button>`
+				`<span class="hthu-l-long">${esc(say('ib.m_' + mode))}</span>` +
+				`<span class="hthu-l-short">${esc(say('ib.m_' + mode + '_s'))}</span></button>`
 			);
 		}).join('');
 		return (
-			`<span class="ib-mode-l">${label}</span>` +
-			`<span class="ib-mode" role="group" aria-label="${label}">${buttons}</span>`
+			`<span class="hthu-chedo-l">${label}</span>` +
+			`<span class="hthu-chedo" role="group" aria-label="${label}">${buttons}</span>`
 		);
 	}
 
@@ -451,7 +451,7 @@
 		const short = say('ib.m_' + active + '_s');
 		const aria = esc(say('ib.mchip_aria', { mode: short }));
 		return (
-			`<button type="button" class="ib-mchip m-${active}" aria-haspopup="dialog" aria-label="${aria}">` +
+			`<button type="button" class="hthu-mchip m-${active}" aria-haspopup="dialog" aria-label="${aria}">` +
 			`${draw(glyph)}<span>${esc(short)}</span>${draw('chevron-down')}</button>`
 		);
 	}
@@ -462,19 +462,19 @@
 		const options = MODES.map(([mode, glyph]) => {
 			const picked = mode === active;
 			return (
-				`<button type="button" class="ib-mso m-${mode}${picked ? ' on' : ''}" role="menuitemradio" aria-checked="${picked}" data-m="${mode}">` +
-				`<span class="ib-mso-ic">${draw(glyph)}</span>` +
-				`<span class="ib-wm-t"><b>${esc(say('ib.m_' + mode + '_s'))}</b><small>${esc(say('ib.m_' + mode + '_d'))}</small></span>` +
-				`<span class="ib-wm-ck">${picked ? draw('check') : ''}</span></button>`
+				`<button type="button" class="hthu-mso m-${mode}${picked ? ' on' : ''}" role="menuitemradio" aria-checked="${picked}" data-m="${mode}">` +
+				`<span class="hthu-mso-hinh">${draw(glyph)}</span>` +
+				`<span class="hthu-wm-chu"><b>${esc(say('ib.m_' + mode + '_s'))}</b><small>${esc(say('ib.m_' + mode + '_d'))}</small></span>` +
+				`<span class="hthu-wm-ck">${picked ? draw('check') : ''}</span></button>`
 			);
 		}).join('');
 		return (
-			'<div class="ib-msheet-bg" data-close="1"></div>' +
-			'<div class="ib-msheet-box" role="dialog" aria-modal="true" aria-labelledby="ibMsheetH">' +
-			'<span class="ib-msheet-grip" aria-hidden="true"></span>' +
+			'<div class="hthu-msheet-nen" data-close="1"></div>' +
+			'<div class="hthu-msheet-hop" role="dialog" aria-modal="true" aria-labelledby="ibMsheetH">' +
+			'<span class="hthu-msheet-cam" aria-hidden="true"></span>' +
 			`<h3 id="ibMsheetH">${esc(say('ib.msheet_h'))}</h3>` +
 			options +
-			`<button type="button" class="ib-mso-info">${draw('info')}<span>${esc(say('ib.info_t'))}</span></button></div>`
+			`<button type="button" class="hthu-mso-tin2">${draw('info')}<span>${esc(say('ib.info_t'))}</span></button></div>`
 		);
 	}
 
@@ -495,13 +495,13 @@
 		// carries an order, and conversations.js reveals it once the owner rewrites the draft;
 		// untick it for something that concerns one customer only.
 		const learn =
-			`<label class="ib-dr-learn"${ordered ? '' : ' hidden'} title="${esc(say('ib.dr_learn_t'))}">` +
+			`<label class="hthu-dr-learn"${ordered ? '' : ' hidden'} title="${esc(say('ib.dr_learn_t'))}">` +
 			`<input type="checkbox" class="ib-dr-learn-c" checked> <span>${esc(say('ib.dr_learn'))}</span></label>`;
 		return (
-			'<div class="ib-draft">' +
-			`<div class="ib-draft-h">${draw('sparkles')} <span${tooltip}>${esc(heading)}</span></div>` +
-			`<textarea class="ib-draft-t" rows="3">${esc(draft.text || '')}</textarea>` +
-			'<div class="ib-draft-a">' +
+			'<div class="hthu-nhap">' +
+			`<div class="hthu-nhap-dauh">${draw('sparkles')} <span${tooltip}>${esc(heading)}</span></div>` +
+			`<textarea class="hthu-nhap-chu" rows="3">${esc(draft.text || '')}</textarea>` +
+			'<div class="hthu-nhap-a">' +
 			learn +
 			`<button type="button" class="s-btn-ghost ib-dr-drop"${off}>${draw('x')} ${esc(say('ib.dr_drop'))}</button>` +
 			`<button type="button" class="s-btn-ghost ib-dr-redo"${off}>${redoIcon} ${redoText}</button>` +
@@ -518,16 +518,16 @@
 		const draw = icon || noIcon;
 		const work = w || {};
 		const order = work.order
-			? `<div class="ib-aiw-o">${esc(say('ib.aiw_order', { lenh: work.order }))}</div>`
+			? `<div class="hthu-aiw-o5">${esc(say('ib.aiw_order', { lenh: work.order }))}</div>`
 			: '';
 		return (
-			'<div class="ib-draft ib-aiw">' +
-			`<div class="ib-draft-h"><span class="ib-aiw-ic">${draw('sparkles')}</span>` +
-			`<span class="ib-aiw-st" role="status" aria-live="polite">${esc(work.stage || '')}</span>` +
-			`<span class="ib-aiw-s">${esc(work.secs || '')}</span></div>` +
+			'<div class="hthu-nhap hthu-aiw">' +
+			`<div class="hthu-nhap-dauh"><span class="hthu-aiw-hinh">${draw('sparkles')}</span>` +
+			`<span class="hthu-aiw-st" role="status" aria-live="polite">${esc(work.stage || '')}</span>` +
+			`<span class="hthu-aiw-s">${esc(work.secs || '')}</span></div>` +
 			order +
-			'<div class="ib-aiw-lines" aria-hidden="true"><span></span><span></span><span></span></div>' +
-			`<div class="ib-aiw-slow"${work.slow ? '' : ' hidden'}>${esc(say('ib.aiw_slow'))}</div></div>`
+			'<div class="hthu-aiw-lines" aria-hidden="true"><span></span><span></span><span></span></div>' +
+			`<div class="hthu-aiw-cham2"${work.slow ? '' : ' hidden'}>${esc(say('ib.aiw_slow'))}</div></div>`
 		);
 	}
 

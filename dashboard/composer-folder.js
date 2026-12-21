@@ -80,7 +80,7 @@
 	let heldForBrain = '';
 
 	const CLOSE_ICON =
-		'<svg class="cp-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+		'<svg class="hopc-hinh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 	const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 
 	const tr = (key, vars) => (window.t ? window.t(key, vars) : key);
@@ -157,7 +157,7 @@
 		}
 	};
 
-	// #cpCtx is the tray above the composer card: the folder chip first, GitHub repos after it.
+	// #hopcCanh2 is the tray above the composer card: the folder chip first, GitHub repos after it.
 	// Hidden while empty; .is-two marks a folder and repos together (github-connect.js does the same).
 	const updateTray = (tray) => {
 		const count = tray.children.length;
@@ -174,12 +174,12 @@
 	const createChip = () => {
 		const chip = document.createElement('span');
 		chip.id = 'pinChip';
-		chip.className = 'cp-pin';
+		chip.className = 'hopc-ghim';
 		// One group like the repo chip beside it: the name opens the panel, the X at the end unpins.
 		chip.addEventListener('click', (event) => {
 			event.stopPropagation();
 			const target = event.target;
-			if (target && target.closest && target.closest('.cp-pin-x')) {
+			if (target && target.closest && target.closest('.hopc-ghim-x')) {
 				unpinFromChip();
 				return;
 			}
@@ -201,15 +201,15 @@
 		const openLabel = escapeHtml(tr('cp.pin_folder') + ': ' + folder.name);
 		const unpinLabel = escapeHtml(tr('cp.pin_unpin'));
 		// Extra bound folders show as +N rather than being hidden.
-		const more = extraNames.length ? `<span class="cp-pin-more">+${extraNames.length}</span>` : '';
+		const more = extraNames.length ? `<span class="hopc-ghim-them">+${extraNames.length}</span>` : '';
 		return (
-			`<button type="button" class="cp-pin-open" aria-label="${openLabel}">${folderIcon()}<span>${label}</span>${more}</button>` +
-			`<button type="button" class="cp-pin-x" title="${unpinLabel}" aria-label="${unpinLabel}">${CLOSE_ICON}</button>`
+			`<button type="button" class="hopc-ghim-mo" aria-label="${openLabel}">${folderIcon()}<span>${label}</span>${more}</button>` +
+			`<button type="button" class="hopc-ghim-x" title="${unpinLabel}" aria-label="${unpinLabel}">${CLOSE_ICON}</button>`
 		);
 	};
 
 	const renderChip = () => {
-		const tray = document.getElementById('cpCtx');
+		const tray = document.getElementById('hopcCanh2');
 		if (!tray) return;
 		let chip = document.getElementById('pinChip');
 		if (!folder) {
@@ -221,7 +221,7 @@
 		const misplaced = chip.parentElement !== tray || chip.previousElementSibling;
 		if (misplaced) tray.insertBefore(chip, tray.firstChild);
 		updateTray(tray);
-		chip.classList.toggle('cp-pin-gone', folder.exists === false);
+		chip.classList.toggle('hopc-ghim-gone', folder.exists === false);
 		chip.title = chipTitle();
 		chip.innerHTML = chipHtml();
 	};
@@ -329,9 +329,9 @@
 		return function (box, menuApi) {
 			const pinned = currentOf();
 			box.innerHTML = panelSkeleton(pinned);
-			const search = box.querySelector('.cp-search');
+			const search = box.querySelector('.hopc-tim');
 			const results = box.querySelector('.cp-results');
-			const errorLine = box.querySelector('.cp-pin-err');
+			const errorLine = box.querySelector('.hopc-ghim-loi');
 			let shown = [];
 			let debounce = 0;
 			let loadSeq = 0;
@@ -347,12 +347,12 @@
 				if (current) {
 					const backName = trail.length > 1 ? trail[trail.length - 2].name : tr('cp.pin_top');
 					top =
-						`<button type="button" class="cp-mi cp-back" data-back="1"><span class="cp-mi-lbl">\u2039 ${escapeHtml(backName)}</span></button>` +
-						`<button type="button" class="cp-mi cp-pin-here" data-pin-here="1">${folderIcon()}<span class="cp-mi-lbl">${escapeHtml(tr('cp.pin_here', { name: current.name }))}</span></button>`;
+						`<button type="button" class="hopc-mi hopc-lui" data-back="1"><span class="hopc-mi-nhan2">\u2039 ${escapeHtml(backName)}</span></button>` +
+						`<button type="button" class="hopc-mi hopc-ghim-here" data-pin-here="1">${folderIcon()}<span class="hopc-mi-nhan2">${escapeHtml(tr('cp.pin_here', { name: current.name }))}</span></button>`;
 				}
 				if (!rows.length) {
 					const emptyKey = current ? 'cp.pin_no_sub' : 'cp.pin_empty';
-					results.innerHTML = top + `<div class="cp-empty">${escapeHtml(tr(emptyKey))}</div>`;
+					results.innerHTML = top + `<div class="hopc-trong">${escapeHtml(tr(emptyKey))}</div>`;
 					return;
 				}
 				const body = rows.map((row, idx) =>
@@ -456,30 +456,30 @@
 	const panelSkeleton = (pinned) => {
 		// The pinned folder is a plain, non-clickable row; Unpin is a separate button below it.
 		const currentBlock = pinned
-			? `<div class="cp-mi cp-pin-current" aria-current="true">${folderIcon()}<span class="cp-mi-lbl">${escapeHtml(pinned.name)}</span><span class="cp-mi-hint">${escapeHtml(tr('cp.pin_current'))}</span></div>` +
-				`<button type="button" class="cp-mi" data-unpin="1"><span class="cp-mi-lbl">${escapeHtml(tr('cp.pin_unpin'))}</span></button>` +
-				'<div class="cp-sep"></div>'
+			? `<div class="hopc-mi hopc-ghim-current" aria-current="true">${folderIcon()}<span class="hopc-mi-nhan2">${escapeHtml(pinned.name)}</span><span class="hopc-mi-nhac">${escapeHtml(tr('cp.pin_current'))}</span></div>` +
+				`<button type="button" class="hopc-mi" data-unpin="1"><span class="hopc-mi-nhan2">${escapeHtml(tr('cp.pin_unpin'))}</span></button>` +
+				'<div class="hopc-ngan"></div>'
 			: '';
 		const placeholder = escapeHtml(tr('cp.pin_search_ph'));
 		return (
 			currentBlock +
-			`<input type="search" class="cp-search" placeholder="${placeholder}" aria-label="${placeholder}">` +
-			'<div class="cp-results"></div><div class="cp-sep"></div>' +
-			`<button type="button" class="cp-mi" data-browse="1">${folderIcon()}<span class="cp-mi-lbl">${escapeHtml(tr('cp.pin_browse'))}</span></button>` +
-			'<div class="cp-pin-err" role="status"></div>'
+			`<input type="search" class="hopc-tim" placeholder="${placeholder}" aria-label="${placeholder}">` +
+			'<div class="cp-results"></div><div class="hopc-ngan"></div>' +
+			`<button type="button" class="hopc-mi" data-browse="1">${folderIcon()}<span class="hopc-mi-nhan2">${escapeHtml(tr('cp.pin_browse'))}</span></button>` +
+			'<div class="hopc-ghim-loi" role="status"></div>'
 		);
 	};
 
 	const rowHtml = (row, idx, hint) => {
 		const hintHtml =
-			hint && hint !== row.name ? `<span class="cp-mi-hint">${escapeHtml(hint)}</span>` : '';
-		const pinButton = `<button type="button" class="cp-mi" data-pin="${idx}">${folderIcon()}<span class="cp-mi-lbl">${escapeHtml(row.name)}</span>${hintHtml}</button>`;
+			hint && hint !== row.name ? `<span class="hopc-mi-nhac">${escapeHtml(hint)}</span>` : '';
+		const pinButton = `<button type="button" class="hopc-mi" data-pin="${idx}">${folderIcon()}<span class="hopc-mi-nhan2">${escapeHtml(row.name)}</span>${hintHtml}</button>`;
 		let enterButton = '';
 		if (row.dirs) {
 			const openLabel = escapeHtml(tr('cp.pin_open', { name: row.name }));
-			enterButton = `<button type="button" class="cp-in" data-in="${idx}" title="${openLabel}" aria-label="${openLabel}">\u203a</button>`;
+			enterButton = `<button type="button" class="hopc-vao" data-in="${idx}" title="${openLabel}" aria-label="${openLabel}">\u203a</button>`;
 		}
-		return `<div class="cp-row">${pinButton}${enterButton}</div>`;
+		return `<div class="hopc-hang">${pinButton}${enterButton}</div>`;
 	};
 
 	const panel = makePanel();

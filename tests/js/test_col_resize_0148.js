@@ -98,7 +98,7 @@ check(
   handle.attrs.role === 'separator' &&
     handle.attrs['aria-orientation'] === 'vertical' &&
     handle.tabIndex === 0 &&
-    handle.className.indexOf('col-resize-right') >= 0,
+    handle.className.indexOf('keo-right') >= 0,
 );
 listeners.pointerdown({ button: 0, clientX: 420, preventDefault() {}, pointerId: 1 });
 listeners.pointermove({ clientX: 520 });
@@ -130,23 +130,23 @@ check(
     'grid-template-columns: var(--hud-left-w, 260px) minmax(0, 1fr) var(--hud-right-w, 320px);',
   ) &&
     style.includes(
-      'body.vault-thu .hud-body { grid-template-columns: 44px minmax(0, 1fr) var(--hud-right-w, 320px); }',
+      'body.vault-thu .man-than { grid-template-columns: 44px minmax(0, 1fr) var(--hud-right-w, 320px); }',
     ) &&
     style.includes(
-      'body.chatcol-thu .hud-body { grid-template-columns: var(--hud-left-w, 260px) minmax(0, 1fr) 44px; }',
+      'body.chatcol-thu .man-than { grid-template-columns: var(--hud-left-w, 260px) minmax(0, 1fr) 44px; }',
     ),
 );
 check(
   'trang Trò chuyện: cột Hội thoại đọc biến, gắn tay kéo sau khi dựng cột',
-  consoleJs.includes('.chatpage-side{ width:var(--cp-side-w, 280px);') &&
+  consoleJs.includes('.trangtro-ben{ width:var(--cp-side-w, 280px);') &&
     /window\.NaotaColResize\.attach\(sideNode, sideApi\)/.test(consoleJs),
 );
 check(
   'CSS: tay kéo chỉ ở màn rộng, nằm trọn trong cột, ẩn khi cột thu hay bị mượn',
   /\.col-resize \{ display: none; \}/.test(css) &&
-    /\.col-resize-right \{ right: 0; \}/.test(css) &&
-    /\.chatpage\.side-thu \.chatpage-side > \.col-resize \{ display: none; \}/.test(css) &&
-    /\.cside-pane \.col-resize \{ display: none !important; \}/.test(css),
+    /\.keo-right \{ right: 0; \}/.test(css) &&
+    /\.trangtro\.side-thu \.trangtro-ben > \.col-resize \{ display: none; \}/.test(css) &&
+    /\.benphien-o2 \.col-resize \{ display: none !important; \}/.test(css),
 );
 check(
   'col-resize.js nạp trước app.js và console.js',
@@ -160,13 +160,13 @@ check(
 // before the red unread count (two different numbers), at 16px like the rest of the v5 list.
 check(
   'dòng hội thoại: tổng số tin (xám) và số chưa đọc (đỏ) cùng nằm trên dòng',
-  /\(conv\.message_count\s*\? '<span class="ht-count" title="' \+\s*esc\(window\.t\('ht\.so_tin_title', \{ count: conv\.message_count \}\)\)/.test(
+  /\(conv\.message_count\s*\? '<span class="hthoai-dem" title="' \+\s*esc\(window\.t\('ht\.so_tin_title', \{ count: conv\.message_count \}\)\)/.test(
     conv,
   ) &&
     /window\.t\('sess\.msgs', \{ count: conv\.message_count \}\)/.test(conv) &&
-    conv.indexOf('class="ht-count"') <
-      conv.search(/class="ht-badge" title="' \+\s*esc\(window\.t\('ht\.chua_doc_title'/) &&
-    /\.ib-v5 \.ht-count \{ font-size: 16px;/.test(
+    conv.indexOf('class="hthoai-dem"') <
+      conv.search(/class="hthoai-huy" title="' \+\s*esc\(window\.t\('ht\.chua_doc_title'/) &&
+    /\.hthu-v5 \.hthoai-dem \{ font-size: 16px;/.test(
       fs.readFileSync(path.join(ROOT, 'dashboard/inbox-v5.css'), 'utf8'),
     ),
 );

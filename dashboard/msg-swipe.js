@@ -107,7 +107,7 @@
 			state.on = true;
 			state.el.classList.add('is-swiping');
 			const mark = document.createElement('span');
-			mark.className = 'msg-swipe-mark';
+			mark.className = 'tin-swipe-dau2';
 			mark.setAttribute('aria-hidden', 'true');
 			mark.innerHTML = iconHtml('quote');
 			state.el.appendChild(mark);
@@ -118,7 +118,7 @@
 			const state = gesture;
 			if (!state) return;
 			// msg-press.js opened its long-press menu: the finger is picking there, not swiping.
-			if (document.querySelector('.mp-layer')) return finish(false);
+			if (document.querySelector('.mdon-lop')) return finish(false);
 			const offset = event.clientX - state.x;
 			const verdict = decide(offset, event.clientY - state.y, state.on);
 			if (verdict === 'scroll' || verdict === 'ignore') return finish(false);

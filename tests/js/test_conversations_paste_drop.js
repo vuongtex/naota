@@ -105,13 +105,13 @@ function checkReplyWiring() {
   expect('conversations.js carries its own paste/drop handling', replyCodeFound);
   expect(
     'the composer setup passes the reply box to wireFileDrop',
-    /fileInput\.onchange = function \(\) \{\s*addFiles\(conv, fileInput\.files\);\s*\};\s*(\/\/[^\n]*\s*)?wireFileDrop\(conv, threadEl\.querySelector\('\.ht-compose'\)\);/.test(
+    /fileInput\.onchange = function \(\) \{\s*addFiles\(conv, fileInput\.files\);\s*\};\s*(\/\/[^\n]*\s*)?wireFileDrop\(conv, threadEl\.querySelector\('\.hthoai-compose'\)\);/.test(
       conversationsJs,
     ),
   );
   expect(
     'CSS highlights the reply box as a drop target, as Teams does',
-    /\.ht-compose\.is-drop\b/.test(consoleCss),
+    /\.hthoai-compose\.is-drop\b/.test(consoleCss),
   );
 }
 

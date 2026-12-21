@@ -130,11 +130,11 @@
 	}
 	function infoBody(html) {
 		const tip = infoTip();
-		return tip ? tip.body(html) : '<div class="info-body">' + html + '</div>';
+		return tip ? tip.body(html) : '<div class="chuthich-than">' + html + '</div>';
 	}
 	function infoPair(html) {
 		const tip = infoTip();
-		return tip ? tip.pair(html, T('info.more')) : '<div class="info-body">' + html + '</div>';
+		return tip ? tip.pair(html, T('info.more')) : '<div class="chuthich-than">' + html + '</div>';
 	}
 
 	// One string per rule, in cascade order.
@@ -340,8 +340,8 @@
 		view.root = el;
 		view.shownKey = null;
 		el.innerHTML =
-			'<div class="tk-wrap"><div class="cview-placeholder" style="min-height:220px"><div class="ph-ico">' +
-			ic('loader', { cls: 'ic-xl ic-spin' }) +
+			'<div class="tk-wrap"><div class="khungtrang-placeholder" style="min-height:220px"><div class="cho-hinh">' +
+			ic('loader', { cls: 'hinh-lon3 ic-spin' }) +
 			'</div><div class="dim">' +
 			T('usage.dang_dung') +
 			'</div></div></div>';
@@ -413,9 +413,9 @@
 		if (!root) return;
 		view.shownKey = null;
 		root.innerHTML =
-			'<div class="tk-wrap"><div class="cview-placeholder">' +
-			'<div class="ph-ico">' +
-			ic('chart-column', { cls: 'ic-xl ic-dim' }) +
+			'<div class="tk-wrap"><div class="khungtrang-placeholder">' +
+			'<div class="cho-hinh">' +
+			ic('chart-column', { cls: 'hinh-lon3 ic-dim' }) +
 			'</div>' +
 			'<div>' +
 			esc(message || T('usage.err.tai')) +
@@ -668,7 +668,7 @@
 		const name = esc((active && active.label) || d.muc || '?');
 		const strip =
 			'<button class="tk-muc-strip" data-act="mo-muc">' +
-			ic('zap', { cls: 'ic-sm ic-accent' }) +
+			ic('zap', { cls: 'hinh-nho5 hinh-nhan5' }) +
 			'<span>' +
 			T('usage.muc.strip', { ten: '<b>' + name + '</b>' }) +
 			(est.phan_tram ? ' <span class="pc">-' + (+est.phan_tram || 0) + '%</span>' : '') +
@@ -676,7 +676,7 @@
 			'</span>' +
 			'<span class="sp">' +
 			(view.levelsOpen ? T('usage.muc.thu_lai') : T('usage.muc.doi')) +
-			ic(view.levelsOpen ? 'chevron-up' : 'chevron-down', { cls: 'ic-sm' }) +
+			ic(view.levelsOpen ? 'chevron-up' : 'chevron-down', { cls: 'hinh-nho5' }) +
 			'</span></button>';
 
 		if (!view.levelsOpen)
@@ -690,7 +690,7 @@
 			// "Takes effect at once, here is how to undo" sits behind the (i); whether a level was
 			// ever chosen is state, so that line stays visible.
 			infoPair(T('usage.muc.note', { tat: '<b>' + T('usage.muc.tat') + '</b>' })) +
-			(d.tu_chon ? '' : '<div class="tk-muc-chua">' + esc(T('usage.muc.chua_chon')) + '</div>') +
+			(d.tu_chon ? '' : '<div class="thongke-muc3-chua3">' + esc(T('usage.muc.chua_chon')) + '</div>') +
 			'</div>';
 		return '<div class="tk-muc">' + strip + body + '</div>';
 	}
@@ -758,7 +758,7 @@
 
 	function tileHtml(icon, title, body) {
 		return (
-			'<div class="tk-a"><div class="h">' + ic(icon, { cls: 'ic-sm' }) + title + '</div>' + body
+			'<div class="tk-a"><div class="h">' + ic(icon, { cls: 'hinh-nho5' }) + title + '</div>' + body
 		);
 	}
 	const subLine = (html, style) =>
@@ -1651,7 +1651,7 @@
 					'<div class="tk-m" title="' +
 					esc(d.day + ': ' + names) +
 					'">' +
-					ic(MARKER_ICONS[list[0].loai] || 'info', { cls: 'ic-sm ic-accent' }) +
+					ic(MARKER_ICONS[list[0].loai] || 'info', { cls: 'hinh-nho5 hinh-nhan5' }) +
 					'</div>'
 				);
 			})
@@ -1675,11 +1675,11 @@
 			dot('codex', 'ChatGPT') +
 			dot('api', 'API') +
 			'<span>' +
-			ic('zap', { cls: 'ic-sm ic-accent' }) +
+			ic('zap', { cls: 'hinh-nho5 hinh-nhan5' }) +
 			' ' +
 			T('usage.legend.doi_muc') +
 			' · ' +
-			ic('brain', { cls: 'ic-sm ic-accent' }) +
+			ic('brain', { cls: 'hinh-nho5 hinh-nhan5' }) +
 			' ' +
 			T('usage.legend.doi_nao') +
 			'</span></div>';
@@ -1739,7 +1739,7 @@
 			const warn = item.level === 'warn';
 			const icon = warn
 				? ic('triangle-alert', { cls: 'ic-warn' })
-				: ic('lightbulb', { cls: 'ic-accent' });
+				: ic('lightbulb', { cls: 'hinh-nhan5' });
 			return (
 				'<div class="item ' +
 				(warn ? 'warn' : 'info') +

@@ -222,7 +222,7 @@ check(
     /editor\.open\(\{/.test(RN) &&
     /'\/conversations\/' \+ convId \+ '\/rename'/.test(RN) &&
     /if \(result\.warning\) alert\(result\.warning\);/.test(RN) &&
-    /class="s-btn-ghost ib-rename"/.test(CV) &&
+    /class="s-btn-ghost hthu-rename"/.test(CV) &&
     /singleLine: true/.test(RN),
 );
 const TED = fs.readFileSync(
@@ -328,7 +328,7 @@ check(
 check(
   'Delete is drawn in the danger style',
   F.rowMenuHtml(F.rowMenuItems(base), icon).includes(
-    'ht-rm-it danger" role="menuitem" data-act="delete"',
+    'hthoai-xoa-it danger" role="menuitem" data-act="delete"',
   ),
 );
 
@@ -351,7 +351,7 @@ check(
 );
 check(
   'the checked mode shows a check mark',
-  /data-act="mode_ai"[^]*?<span class="ht-rm-end">\[check\]<\/span>/.test(h),
+  /data-act="mode_ai"[^]*?<span class="hthoai-xoa-end">\[check\]<\/span>/.test(h),
 );
 check(
   'tags row says it opens a submenu',
@@ -361,11 +361,11 @@ check(
   'names and contacts are escaped',
   h.indexOf('<b>VIP') < 0 && h.indexOf('x<y>') < 0 && h.indexOf('x&lt;y&gt;@z.vn') > 0,
 );
-check('dividers are separators', /class="ht-rm-sep" role="separator"/.test(h));
+check('dividers are separators', /class="hthoai-xoa-ngan" role="separator"/.test(h));
 const done = F.rowMenuHtml(F.rowMenuItems({ ...base, contact: '0912345678' }), icon, 'copy');
 check(
   "after copying, the copy row says 'Copied' with a check",
-  /class="ht-rm-it done"[^>]*data-act="copy"/.test(done) &&
+  /class="hthoai-xoa-it done"[^>]*data-act="copy"/.test(done) &&
     done.indexOf('ht.rm_copied') > 0 &&
     done.indexOf('[check]') > 0,
 );
@@ -394,11 +394,11 @@ check(
 // ---- 4. wiring in conversations.js ----
 check(
   "each row has a keyboard-reachable '...' (span role=button, tabindex, aria-haspopup)",
-  /class="ht-rmore" role="button" tabindex="0" aria-haspopup="menu"/.test(CV),
+  /class="hthoai-rmore" role="button" tabindex="0" aria-haspopup="menu"/.test(CV),
 );
 check(
   "clicking the '...' opens the menu and never the chat",
-  /closest\('\.ht-rmore'\)\) \{\s*evt\.stopPropagation\(\);\s*toggleRowMenu\(row, false\);\s*return;\s*\}/.test(
+  /closest\('\.hthoai-rmore'\)\) \{\s*evt\.stopPropagation\(\);\s*toggleRowMenu\(row, false\);\s*return;\s*\}/.test(
     CV,
   ),
 );
@@ -441,7 +441,7 @@ check(
   'phones get a bottom sheet over a scrim',
   /var PHONE_MQ = '\(max-width: 640px\)'/.test(CV) &&
     /' ht-rsheet'/.test(CV) &&
-    /ht-rsheet-bg/.test(CV),
+    /hthoai-rsheet-nen/.test(CV),
 );
 check(
   'opening a chat or switching tab closes the menu',
@@ -490,7 +490,7 @@ check(
 );
 check(
   'hidden rows carry an eye mark (seen in search and the Hidden filter)',
-  /conv\.hidden\s*\? '<span class="ht-hid-mark"/.test(CV),
+  /conv\.hidden\s*\? '<span class="hthoai-hid-dau2"/.test(CV),
 );
 check(
   'a hidden or unhidden row leaves the list it no longer belongs to (search keeps both)',
@@ -502,18 +502,18 @@ check(
 // ---- 5. CSS, icons, cache, text rules ----
 check(
   "CSS: '...' takes the time's place on hover/focus with a mouse, always shown on touch",
-  /@media \(hover: hover\) and \(min-width: 641px\) \{\n  \.ht-rmore \{ position: absolute;/.test(
+  /@media \(hover: hover\) and \(min-width: 641px\) \{\n  \.hthoai-rmore \{ position: absolute;/.test(
     CSS,
   ) &&
-    /\.ht-item:hover \.ht-item-time, \.ht-item:focus-within \.ht-item-time, \.ht-item\.menu-on \.ht-item-time \{ visibility: hidden; \}/.test(
+    /\.hthoai-muc:hover \.hthoai-muc-gio, \.hthoai-muc:focus-within \.hthoai-muc-gio, \.hthoai-muc\.menu-on \.hthoai-muc-gio \{ visibility: hidden; \}/.test(
       CSS,
     ),
 );
 check(
   'CSS: phone sheet rows are large touch targets',
-  /\.ht-rsheet \.ht-rm-it \{ min-height: 52px;/.test(CSS),
+  /\.ht-rsheet \.hthoai-xoa-it \{ min-height: 52px;/.test(CSS),
 );
-const newCss = CSS.slice(CSS.indexOf('/* Row menu "..."'), CSS.indexOf('.ht-rsheet-grip'));
+const newCss = CSS.slice(CSS.indexOf('/* Row menu "..."'), CSS.indexOf('.hthoai-rsheet-cam'));
 const small = [...newCss.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)]
   .map((m) => +m[1])
   .filter((n) => n < 16);

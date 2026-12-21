@@ -31,9 +31,9 @@ let h = T.pendingHtml({
 });
 check(
   'sending: an owner bubble marked pending, keyed by the client id, the words escaped, the quote on top',
-  /^<div class="tm-msg tm-msg-owner tm-msg-pending" data-cid="c-1">/.test(h) &&
+  /^<div class="doi-tin tm-msg-owner tm-msg-pending" data-cid="c-1">/.test(h) &&
     h.includes('Xin &lt;chào&gt;') &&
-    h.includes('<button type="button" class="tm-quote tm-quote-src" data-quote-src="1"'),
+    h.includes('<button type="button" class="doi-quote tm-quote-src" data-quote-src="1"'),
   h,
 );
 check(
@@ -155,8 +155,8 @@ check(
 );
 check(
   'CSS: pending faded, failed in red, 16px on phones',
-  /\.tm-msg-pending \.tm-bubble \{ opacity: \.72; \}/.test(css) &&
-    /@media \(pointer: coarse\) \{ \.tm-pending-st \{ font-size: 16px; \} \}/.test(css),
+  /\.tm-msg-pending \.doi-bubble \{ opacity: \.72; \}/.test(css) &&
+    /@media \(pointer: coarse\) \{ \.doi-cho2-st \{ font-size: 16px; \} \}/.test(css),
 );
 
 if (fails) {

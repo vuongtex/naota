@@ -5,7 +5,7 @@
    - tailscale: a private ts.net address, served by `tailscale serve` from the owner's own Tailscale,
      reachable only from devices in their tailnet.
    The server installs and watches cloudflared (server/remote_tunnel.py). This script only paints
-   /remote-access/status into #raBox and sends the enable/disable forms. Plain DOM, like branding.js. */
+   /remote-access/status into #raHop and sends the enable/disable forms. Plain DOM, like branding.js. */
 (function () {
 	'use strict';
 
@@ -79,7 +79,7 @@
 		'.ra-modes{display:flex;gap:6px}.ra-modes .gcard-btn{flex:1 1 0;width:auto;font-size:16px;white-space:normal;line-height:1.25;padding-left:6px;padding-right:6px}',
 		'.ra-modes .gcard-btn[aria-pressed=false]{background:var(--surface-2);color:var(--text2);border:1px solid var(--border)}',
 		'.ra-modes .gcard-btn[aria-pressed=true]{background:var(--accent);color:#fff;border:1px solid var(--accent);font-weight:600}',
-		'.ra .info-body ol{margin:6px 0;padding-left:22px}.ra .info-body li{margin:3px 0}',
+		'.ra .chuthich-than ol{margin:6px 0;padding-left:22px}.ra .chuthich-than li{margin:3px 0}',
 		'.ra-hint{color:var(--text3);font-size:16px}',
 		'.ra-warn{color:var(--warn-ink);background:var(--warn-wash);border:1px solid var(--warn-line);border-radius:8px;padding:8px 10px}',
 		'.ra-err{color:var(--red)}',
@@ -90,7 +90,7 @@
 		'.ra-link{color:var(--green);text-decoration:none;overflow-wrap:anywhere}.ra-link:hover{text-decoration:underline}',
 		'.ra-copy{padding:4px 10px;border:1px solid var(--hairline);border-radius:7px;background:var(--surface-2);color:var(--text);cursor:pointer;font-size:16px}',
 		'.ra-actions{display:flex;gap:6px}.ra-actions .gcard-btn{flex:1 1 0;width:auto;font-size:16px}',
-		'.ra .dom-badge{font-size:16px}',
+		'.ra .tenmien-huy{font-size:16px}',
 		'@media(max-width:600px){.ra-actions{flex-direction:column}.ra-actions .gcard-btn{width:100%}}',
 	];
 
@@ -146,7 +146,7 @@
 
 	function statusRow(status) {
 		var tone = BADGE_TONE[status.state] || '';
-		var parts = ['<div class="ra-row"><span class="dom-badge ' + tone + '">'];
+		var parts = ['<div class="ra-row"><span class="tenmien-huy ' + tone + '">'];
 		parts.push(escapeHtml(stateText(status)) + '</span>');
 		if (status.state === 'running' && status.url) {
 			var url = escapeHtml(status.url);
@@ -287,7 +287,7 @@
 	}
 
 	function paint() {
-		var box = byId('raBox');
+		var box = byId('raHop');
 		if (!box) return;
 		var typing = byId('raToken');
 		if (typing) view.draftToken = typing.value;
@@ -434,7 +434,7 @@
 
 	function start() {
 		addStyles();
-		var box = byId('raBox');
+		var box = byId('raHop');
 		if (!box) return;
 		box.addEventListener('click', onBoxClick);
 		box.addEventListener('keydown', onBoxKey);

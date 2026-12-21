@@ -53,7 +53,7 @@
 		ctx = context;
 		root = body;
 		body.innerHTML =
-			'<div class="ib-v5 kn-wrap"><div class="kn-grid"><div class="kn-tree"></div><div class="kn-pane"></div></div></div>';
+			'<div class="hthu-v5 kenh-bao"><div class="kenh-luoi"><div class="kenh-tree"></div><div class="kenh-o2"></div></div></div>';
 		body.addEventListener('click', handleClick);
 		body.addEventListener('change', handleChange);
 		body.addEventListener('input', handleInput);
@@ -106,7 +106,7 @@
 		if (!view.picked || !accountOf(view.picked)) {
 			view.picked = list.length ? list[0].account_key : '';
 		}
-		var grid = root.querySelector('.kn-grid');
+		var grid = root.querySelector('.kenh-luoi');
 		if (grid) grid.classList.toggle('det', view.detail);
 		drawChannelList();
 		drawPane();
@@ -115,7 +115,7 @@
 	// Left side: the channel list -------------------------------------------------------------------
 
 	function drawChannelList() {
-		var tree = root.querySelector('.kn-tree');
+		var tree = root.querySelector('.kenh-tree');
 		if (!tree) return;
 		var list = accounts();
 		var everyBrain = ctx.allBrains();
@@ -125,15 +125,15 @@
 			: tr('ht.tk_loc_brain', { brain: ctx.brainName() });
 		var searchLabel = esc(tr('ib.kn_tree_q'));
 		var toolbar =
-			`<div class="kn-top"><button type="button" class="s-btn kn-add">${icon('plus')} ${esc(tr('ib.kn_add'))}</button>` +
-			`<label class="kn-allbr"><input type="checkbox" class="kn-allbr-cb"${everyBrain ? ' checked' : ''}> ` +
+			`<div class="kenh-tren"><button type="button" class="s-btn kn-add">${icon('plus')} ${esc(tr('ib.kn_add'))}</button>` +
+			`<label class="kenh-allbr"><input type="checkbox" class="kn-allbr-cb"${everyBrain ? ' checked' : ''}> ` +
 			`<span>${esc(tr('ht.tk_xem_moi_brain'))}</span></label>` +
-			`<span class="kn-brain">${icon('brain')} ${esc(scope)}</span></div>`;
+			`<span class="kenh-nao">${icon('brain')} ${esc(scope)}</span></div>`;
 		var search = list.length
-			? `<input type="search" class="kn-tq" placeholder="${searchLabel}" aria-label="${searchLabel}">`
+			? `<input type="search" class="kenh-tq" placeholder="${searchLabel}" aria-label="${searchLabel}">`
 			: '';
-		tree.innerHTML = toolbar + search + `<div class="kn-secs">${channelSectionsHtml(list)}</div>`;
-		var searchBox = tree.querySelector('.kn-tq');
+		tree.innerHTML = toolbar + search + `<div class="kenh-secs">${channelSectionsHtml(list)}</div>`;
+		var searchBox = tree.querySelector('.kenh-tq');
 		if (searchBox) searchBox.value = view.treeQuery;
 	}
 
@@ -160,34 +160,34 @@
 	function accountRow(account, waitingByAccount) {
 		var waiting = Number(waitingByAccount[account.account_key]) || 0;
 		var notes =
-			(waiting ? ` · <span class="kn-you">${esc(tr('ib.kn_you_n', { n: waiting }))}</span>` : '') +
-			(account.loi ? ` · <span class="kn-err">${esc(tr('ht.tk_loi'))}</span>` : '');
+			(waiting ? ` · <span class="kenh-you">${esc(tr('ib.kn_you_n', { n: waiting }))}</span>` : '') +
+			(account.loi ? ` · <span class="kenh-loi">${esc(tr('ht.tk_loi'))}</span>` : '');
 		var picked = account.account_key === view.picked ? ' on' : '';
 		return (
 			`<button type="button" class="kn-row${picked}" data-k="${esc(account.account_key)}">` +
-			`<span class="kn-rt"><b>${esc(account.label)}</b><small>${esc(rowSubtitle(account))}${notes}</small></span>` +
-			`<span class="ib-dot ${rowDot(account)}"></span></button>`
+			`<span class="kenh-rt"><b>${esc(account.label)}</b><small>${esc(rowSubtitle(account))}${notes}</small></span>` +
+			`<span class="hthu-cham ${rowDot(account)}"></span></button>`
 		);
 	}
 
 	function channelSection(channel, members, searching, waitingByAccount) {
 		var unit = unitWord(channel);
 		var head =
-			`<div class="kn-sh">${ctx.logo(channel, '22px')}<b>${esc(ctx.channelName(channel))}</b>` +
+			`<div class="kenh-sh">${ctx.logo(channel, '22px')}<b>${esc(ctx.channelName(channel))}</b>` +
 			`<small>${esc(tr('ib.kn_count', { n: members.length, unit: unit }))}</small></div>`;
 		var bulk =
 			members.length > 1 && !searching
-				? `<button type="button" class="ib-link kn-bulk" data-ch="${esc(channel)}">${icon('sparkles')} ${esc(tr('ib.kn_bulk', { unit: unit }))}</button>`
+				? `<button type="button" class="hthu-lk kn-bulk" data-ch="${esc(channel)}">${icon('sparkles')} ${esc(tr('ib.kn_bulk', { unit: unit }))}</button>`
 				: '';
 		var rows = members.map((account) => accountRow(account, waitingByAccount)).join('');
-		return `<section class="kn-sec">${head}${bulk}${rows}</section>`;
+		return `<section class="kenh-sec">${head}${bulk}${rows}</section>`;
 	}
 
 	// The channel sections, narrowed by the search: a nick or Page matches on its name, its channel
 	// or the bot on duty.
 	function channelSectionsHtml(list) {
 		if (!list.length) {
-			return `<div class="ht-empty">${icon('plug')}<b>${esc(tr('ht.tk_rong'))}</b></div>`;
+			return `<div class="hthoai-trong">${icon('plug')}<b>${esc(tr('ht.tk_rong'))}</b></div>`;
 		}
 		var query = fold(view.treeQuery).trim();
 		var matches = (account) =>
@@ -195,7 +195,7 @@
 				fold(field).includes(query),
 			);
 		var shown = query ? list.filter(matches) : list;
-		if (!shown.length) return `<div class="ht-empty small">${esc(tr('ib.kn_tree_none'))}</div>`;
+		if (!shown.length) return `<div class="hthoai-trong small">${esc(tr('ib.kn_tree_none'))}</div>`;
 		var waitingByAccount = ctx.youByAcc();
 		var channels = [...new Set(shown.map((account) => account.channel))];
 		return channels
@@ -234,11 +234,11 @@
 	}
 
 	function drawPane() {
-		var pane = root && root.querySelector('.kn-pane');
+		var pane = root && root.querySelector('.kenh-o2');
 		if (!pane) return;
 		var account = accountOf(view.picked);
 		if (!account) {
-			pane.innerHTML = `<div class="ht-empty">${icon('plug')}<b>${esc(tr('ib.kn_pick'))}</b></div>`;
+			pane.innerHTML = `<div class="hthoai-trong">${icon('plug')}<b>${esc(tr('ib.kn_pick'))}</b></div>`;
 			return;
 		}
 		var saved = dutyValue(account);
@@ -247,23 +247,23 @@
 		var changed = shownValue !== saved;
 		var chatSearch = esc(tr('ib.kn_q'));
 		pane.innerHTML =
-			`<div class="kn-ph"><button type="button" class="s-btn-ghost kn-back" aria-label="${esc(tr('ib.back'))}">${icon('arrow-left')}</button>` +
+			`<div class="kenh-ph"><button type="button" class="s-btn-ghost kn-back" aria-label="${esc(tr('ib.back'))}">${icon('arrow-left')}</button>` +
 			`<h3>${ctx.logo(account.channel, '24px')} <span>${esc(account.label)}</span></h3>` +
-			`<div class="kn-assign"><label for="knBot">${esc(tr('ib.kn_duty', { unit: unitWord(account.channel) }))}</label>` +
+			`<div class="kenh-assign"><label for="knBot">${esc(tr('ib.kn_duty', { unit: unitWord(account.channel) }))}</label>` +
 			`<select id="knBot" class="kn-bot">${botOptions(shownValue)}</select>` +
 			(changed ? saveControls() : '') +
 			infoButton(account) +
 			`</div></div>` +
-			`<div class="kn-ch"><div class="kn-chh"><b>${esc(tr('ib.kn_chats'))}</b>` +
-			`<input type="search" class="kn-q" placeholder="${chatSearch}" aria-label="${chatSearch}"></div>` +
+			`<div class="kenh-ch"><div class="kenh-chh"><b>${esc(tr('ib.kn_chats'))}</b>` +
+			`<input type="search" class="kenh-q" placeholder="${chatSearch}" aria-label="${chatSearch}"></div>` +
 			`<div class="kn-list">${chatRows(account)}</div></div>`;
-		pane.querySelector('.kn-q').value = view.chatQuery;
+		pane.querySelector('.kenh-q').value = view.chatQuery;
 		if (view.chatsOf !== account.account_key) fetchChats(account.account_key, view.page);
 	}
 
 	function saveControls() {
 		return (
-			`<span class="kn-unsaved">${esc(tr('ib.kn_unsaved'))}</span>` +
+			`<span class="kenh-unsaved">${esc(tr('ib.kn_unsaved'))}</span>` +
 			`<button type="button" class="s-btn-ghost kn-cancel">${esc(tr('common.cancel'))}</button>` +
 			`<button type="button" class="s-btn kn-save"${view.saving ? ' disabled' : ''}>${icon('check')} ${esc(tr('common.save'))}</button>`
 		);
@@ -273,7 +273,7 @@
 	// an account with an error, so hiding the card never hides the error.
 	function infoButton(account) {
 		var hint = account.loi ? ` title="${esc(account.loi)}"` : '';
-		var badDot = account.loi ? '<span class="kn-info-bad" aria-hidden="true"></span>' : '';
+		var badDot = account.loi ? '<span class="kenh-tin2-xau" aria-hidden="true"></span>' : '';
 		return (
 			`<button type="button" class="s-btn-ghost kn-info" aria-haspopup="dialog"${hint}>` +
 			`${icon('info')} ${esc(tr('ib.kn_info'))}${badDot}</button>`
@@ -291,11 +291,11 @@
 		var kind = tr(chat.chat_type === 'group' ? 'ht.nhom' : 'ib.kn_private');
 		var switchLabel = esc(tr('ib.kn_ai_here') + ': ' + name);
 		return (
-			`<div class="kn-chat w-${who}">${ctx.avatar(chat, name)}` +
-			`<span class="kn-ct"><b>${esc(name)}</b><small><span class="ib-dot w-${who}"></span> ` +
+			`<div class="kenh-tro w-${who}">${ctx.avatar(chat, name)}` +
+			`<span class="kenh-ct"><b>${esc(name)}</b><small><span class="hthu-cham w-${who}"></span> ` +
 			`${esc(inbox ? inbox.whoSentence(chat) : '')} · ${esc(kind)}</small>` +
-			`<span class="kn-ca">${allow}<button type="button" class="ib-link kn-open" data-id="${chat.id}">${esc(tr('ib.kn_open'))}</button></span></span>` +
-			`<label class="kn-sw"><span>${esc(tr('ib.kn_ai_here'))}</span>` +
+			`<span class="kenh-ca">${allow}<button type="button" class="hthu-lk kn-open" data-id="${chat.id}">${esc(tr('ib.kn_open'))}</button></span></span>` +
+			`<label class="kenh-cong"><span>${esc(tr('ib.kn_ai_here'))}</span>` +
 			`<button type="button" class="ib-tg${on ? ' on' : ''}" role="switch" aria-checked="${on}" data-id="${chat.id}"` +
 			`${account.bot_id ? '' : ' aria-disabled="true"'} aria-label="${switchLabel}"></button></label></div>`
 		);
@@ -303,11 +303,11 @@
 
 	function chatRows(account) {
 		if (view.chatsOf !== account.account_key) {
-			return `<div class="ht-empty small pg-loading">${esc(tr('common.loading'))}</div>`;
+			return `<div class="hthoai-trong small pg-loading">${esc(tr('common.loading'))}</div>`;
 		}
 		if (!view.chats.length) {
 			var empty = view.chatQuery ? 'ht.khong_khop' : 'ib.kn_no_chats';
-			return `<div class="ht-empty small">${esc(tr(empty))}</div>`;
+			return `<div class="hthoai-trong small">${esc(tr(empty))}</div>`;
 		}
 		var inbox = window.NaotaInboxV5;
 		return view.chats.map((chat) => chatRow(chat, account, inbox)).join('') + pagerMarkup();
@@ -323,13 +323,13 @@
 			`<button type="button" class="s-btn-ghost kn-pg" data-pg="${target}"${usable ? '' : ' disabled'}>${inside}</button>`;
 		var range = tr('ib.kn_range', { from: first, to: last, n: view.total });
 		return (
-			`<nav class="kn-pager" aria-label="${esc(tr('ib.kn_pages'))}">` +
+			`<nav class="kenh-pager" aria-label="${esc(tr('ib.kn_pages'))}">` +
 			step(
 				view.page - 1,
 				view.page > 0,
 				`${icon('chevron-left')}<span>${esc(tr('ib.kn_prev'))}</span>`,
 			) +
-			`<span class="kn-pg-n" aria-live="polite">${esc(range)}</span>` +
+			`<span class="kenh-pg-so" aria-live="polite">${esc(range)}</span>` +
 			step(
 				view.page + 1,
 				view.page + 1 < pages,
@@ -387,7 +387,7 @@
 
 	function turnPage(button) {
 		fetchChats(view.picked, parseInt(button.dataset.pg, 10)).then(() => {
-			var top = root.querySelector('.kn-ch');
+			var top = root.querySelector('.kenh-ch');
 			if (top && top.scrollIntoView) top.scrollIntoView({ block: 'start' });
 		});
 	}
@@ -464,11 +464,11 @@
 
 	function handleInput(e) {
 		var field = e.target;
-		if (field.classList.contains('kn-tq')) {
+		if (field.classList.contains('kenh-tq')) {
 			view.treeQuery = field.value;
-			var sections = root.querySelector('.kn-secs');
+			var sections = root.querySelector('.kenh-secs');
 			if (sections) sections.innerHTML = channelSectionsHtml(accounts());
-		} else if (field.classList.contains('kn-q')) {
+		} else if (field.classList.contains('kenh-q')) {
 			// The server searches every chat of the account; a short pause keeps each key press from
 			// asking again.
 			view.chatQuery = field.value.trim();
@@ -550,7 +550,7 @@
 	// dismiss runs; onGone runs right after it went.
 	function showModal(markup, onGone) {
 		var overlay = document.createElement('div');
-		overlay.className = 'ht-modal';
+		overlay.className = 'hthoai-hop2';
 		overlay.innerHTML = markup;
 		document.body.appendChild(overlay);
 		var dismiss = () => {
@@ -573,23 +573,23 @@
 	function openInfo(account, returnFocus) {
 		var heading = esc(tr('ib.kn_info_title', { unit: unitWord(account.channel) }));
 		var settings = account.bot_id
-			? `<div class="ht-form-acts"><button type="button" class="s-btn-ghost kn-botset">${icon('settings')} ${esc(tr('ib.kn_bot_settings'))}</button></div>`
+			? `<div class="hthoai-phieu-lam"><button type="button" class="s-btn-ghost kenh-botset">${icon('settings')} ${esc(tr('ib.kn_bot_settings'))}</button></div>`
 			: '';
 		var popup = showModal(
-			`<div class="ht-form ib-v5 kn-infobox" role="dialog" aria-modal="true" aria-label="${heading}">` +
-				`<div class="kn-ih"><h3>${heading}</h3>` +
-				`<button type="button" class="s-btn-ghost kn-ix" aria-label="${esc(tr('common.close'))}">${icon('x')}</button></div>` +
-				`<div class="kn-card"></div>${settings}</div>`,
+			`<div class="hthoai-phieu hthu-v5 kenh-infobox" role="dialog" aria-modal="true" aria-label="${heading}">` +
+				`<div class="kenh-ih"><h3>${heading}</h3>` +
+				`<button type="button" class="s-btn-ghost kenh-ix" aria-label="${esc(tr('common.close'))}">${icon('x')}</button></div>` +
+				`<div class="kenh-the3"></div>${settings}</div>`,
 			() => {
 				if (returnFocus && document.body.contains(returnFocus)) returnFocus.focus();
 			},
 		);
-		var cardSlot = popup.overlay.querySelector('.kn-card');
+		var cardSlot = popup.overlay.querySelector('.kenh-the3');
 		var card = ctx.accountCard(account);
 		if (card) cardSlot.appendChild(card);
-		var closeButton = popup.overlay.querySelector('.kn-ix');
+		var closeButton = popup.overlay.querySelector('.kenh-ix');
 		closeButton.onclick = popup.dismiss;
-		var botSettings = popup.overlay.querySelector('.kn-botset');
+		var botSettings = popup.overlay.querySelector('.kenh-botset');
 		if (botSettings) {
 			botSettings.onclick = () => {
 				popup.dismiss();
@@ -599,7 +599,7 @@
 		// A card button runs its own handler first (the click reaches the slot after the button), and
 		// then the popup goes.
 		cardSlot.addEventListener('click', (e) => {
-			var cardAction = e.target.closest && e.target.closest('.ht-acc-acts button');
+			var cardAction = e.target.closest && e.target.closest('.hthoai-tk-lam button');
 			if (cardAction) setTimeout(popup.dismiss, 0);
 		});
 		closeButton.focus();
@@ -608,7 +608,7 @@
 	function bulkRow(account) {
 		var state = account.bot_id ? tr('ib.pk_ai', { bot: account.bot_name }) : tr('ib.pk_no_ai');
 		return (
-			`<label class="kn-bl"><input type="checkbox" value="${esc(account.id)}"${account.bot_id ? '' : ' checked'}> ` +
+			`<label class="kenh-bl"><input type="checkbox" value="${esc(account.id)}"${account.bot_id ? '' : ' checked'}> ` +
 			`${ctx.logo(account.channel)} <span>${esc(account.label)}</span><small>${esc(state)}</small></label>`
 		);
 	}
@@ -645,13 +645,13 @@
 		var heading = esc(tr('ib.kn_bulk', { unit: unitWord(channel) }));
 		var choices = bots.map((bot) => `<option value="${esc(bot.id)}">${esc(bot.name)}</option>`);
 		var popup = showModal(
-			`<div class="ht-form ib-v5 kn-bulkbox" role="dialog" aria-label="${heading}">` +
-				`<h3>${heading}</h3><p class="ib-hint">${esc(tr('ib.kn_bulk_hint'))}</p>` +
+			`<div class="hthoai-phieu hthu-v5 kenh-bulkbox" role="dialog" aria-label="${heading}">` +
+				`<h3>${heading}</h3><p class="hthu-nhac">${esc(tr('ib.kn_bulk_hint'))}</p>` +
 				members.map((account) => bulkRow(account)).join('') +
-				`<label class="kn-bl-l" for="knBulkBot">${esc(tr('ib.kn_bulk_bot'))}</label>` +
+				`<label class="kenh-bl-l" for="knBulkBot">${esc(tr('ib.kn_bulk_bot'))}</label>` +
 				`<select id="knBulkBot">${choices.join('')}</select>` +
-				(bots.length ? '' : `<p class="ib-hint">${esc(tr('ib.kn_bulk_nobot'))}</p>`) +
-				`<div class="ht-form-acts"><button type="button" class="s-btn-ghost kn-bl-x">${esc(tr('common.cancel'))}</button>` +
+				(bots.length ? '' : `<p class="hthu-nhac">${esc(tr('ib.kn_bulk_nobot'))}</p>`) +
+				`<div class="hthoai-phieu-lam"><button type="button" class="s-btn-ghost kn-bl-x">${esc(tr('common.cancel'))}</button>` +
 				`<button type="button" class="s-btn kn-bl-ok"${bots.length ? '' : ' disabled'}>${icon('check')} ${esc(tr('common.save'))}</button></div></div>`,
 		);
 		popup.overlay.querySelector('.kn-bl-x').onclick = popup.dismiss;

@@ -249,7 +249,7 @@
 	const infoButton = () => (window.NaotaInfo ? window.NaotaInfo.btn(tr('info.more')) : '');
 	function infoPanel(html) {
 		if (window.NaotaInfo) return window.NaotaInfo.body(html);
-		return '<div class="bw-note">' + html + '</div>';
+		return '<div class="tduyet-ghi">' + html + '</div>';
 	}
 
 	function brainPath() {
@@ -401,15 +401,15 @@
 		const goLabel = escapeHtml(tr('brw.home_go'));
 		return (
 			'<div class="bw-home" hidden>' +
-			'<form class="bw-home-in" role="search">' +
-			'<div class="bw-big">' +
+			'<form class="tduyet-home-vao" role="search">' +
+			'<div class="tduyet-lon">' +
 			glyph('globe') +
 			'</div>' +
-			'<div class="bw-home-box">' +
+			'<div class="tduyet-home-hop">' +
 			glyph('search') +
 			'<input type="text" enterkeyhint="go" autocapitalize="off" autocomplete="off" spellcheck="false" ' +
 			`aria-label="${hint}" placeholder="${hint}">` +
-			`<button type="submit" class="bw-home-go" title="${goLabel}" aria-label="${goLabel}">` +
+			`<button type="submit" class="tduyet-home-di" title="${goLabel}" aria-label="${goLabel}">` +
 			glyph('arrow-right') +
 			'</button></div></form></div>'
 		);
@@ -418,10 +418,10 @@
 	function shellMarkup() {
 		return [
 			'<div class="brw">',
-			'<div class="bw-tb"></div><div class="bw-tabs"></div>',
-			'<div class="bw-frame">',
-			'<canvas class="bw-canvas" tabindex="-1"></canvas>',
-			'<textarea class="bw-sink" autocapitalize="off" autocomplete="off" autocorrect="off" ',
+			'<div class="tduyet-tb"></div><div class="tduyet-cacthe"></div>',
+			'<div class="tduyet-khung2">',
+			'<canvas class="tduyet-canvas" tabindex="-1"></canvas>',
+			'<textarea class="tduyet-sink" autocapitalize="off" autocomplete="off" autocorrect="off" ',
 			'spellcheck="false" aria-hidden="true" tabindex="-1"></textarea>',
 			startPageMarkup(),
 			'<div class="bw-fx"></div>',
@@ -440,12 +440,12 @@
 		el.innerHTML = shellMarkup();
 		const pick = (selector) => el.querySelector(selector);
 		ui.root = pick('.brw');
-		ui.toolbar = pick('.bw-tb');
-		ui.tabStrip = pick('.bw-tabs');
-		ui.frame = pick('.bw-frame');
-		ui.canvas = pick('.bw-canvas');
+		ui.toolbar = pick('.tduyet-tb');
+		ui.tabStrip = pick('.tduyet-cacthe');
+		ui.frame = pick('.tduyet-khung2');
+		ui.canvas = pick('.tduyet-canvas');
 		ui.ctx = ui.canvas.getContext('2d');
-		ui.sink = pick('.bw-sink');
+		ui.sink = pick('.tduyet-sink');
 		ui.overlay = pick('.bw-fx');
 		ui.layer = pick('.bw-over');
 		ui.startPage = pick('.bw-home');
@@ -485,7 +485,7 @@
 	function iconButton(act, iconName, labelKey) {
 		const label = escapeHtml(tr(labelKey));
 		return (
-			`<button type="button" class="bw-ib" data-act="${act}" title="${label}" aria-label="${label}">` +
+			`<button type="button" class="tduyet-ib" data-act="${act}" title="${label}" aria-label="${label}">` +
 			glyph(iconName) +
 			'</button>'
 		);
@@ -494,14 +494,14 @@
 	function addressMarkup(phone) {
 		const placeholder = escapeHtml(tr(phone ? 'brw.addr_ph_short' : 'brw.addr_ph'));
 		let html =
-			'<div class="bw-addr"><span class="bw-addr-ic">' +
+			'<div class="tduyet-addr"><span class="bw-addr-ic">' +
 			glyph('search') +
 			'</span>' +
 			'<input type="text" enterkeyhint="go" autocapitalize="off" autocomplete="off" spellcheck="false" ' +
 			`aria-label="${escapeHtml(tr('brw.addr_ph'))}" placeholder="${placeholder}">`;
 		if (phone) {
 			html +=
-				`<button type="button" class="bw-key" data-act="save" title="${escapeHtml(tr('brw.save_login'))}">` +
+				`<button type="button" class="tduyet-khoa" data-act="save" title="${escapeHtml(tr('brw.save_login'))}">` +
 				glyph('key-round') +
 				'</button>';
 		}
@@ -517,7 +517,7 @@
 			parts = [
 				iconButton('back', 'arrow-left', 'brw.back'),
 				address,
-				`<button type="button" class="bw-tabcount" data-act="tabs" title="${escapeHtml(tr('brw.tabs'))}">` +
+				`<button type="button" class="tduyet-tabcount" data-act="tabs" title="${escapeHtml(tr('brw.tabs'))}">` +
 					'<span>0</span></button>',
 				iconButton('kbd', 'keyboard', 'brw.keyboard'),
 				iconButton('menu', 'ellipsis', 'brw.more'),
@@ -528,7 +528,7 @@
 				iconButton('forward', 'arrow-right', 'brw.forward'),
 				iconButton('reload', 'rotate-cw', 'brw.reload'),
 				address,
-				'<button type="button" class="bw-chip" data-act="save"><span class="bw-chip-ic">' +
+				'<button type="button" class="tduyet-the" data-act="save"><span class="bw-chip-ic">' +
 					glyph('key-round') +
 					'</span><span>' +
 					escapeHtml(tr('brw.save_login')) +
@@ -538,7 +538,7 @@
 			];
 		}
 		ui.toolbar.innerHTML = parts.join('');
-		ui.address = ui.toolbar.querySelector('.bw-addr input');
+		ui.address = ui.toolbar.querySelector('.tduyet-addr input');
 		ui.tabStrip.hidden = phone;
 	}
 
@@ -550,7 +550,7 @@
 		node.innerHTML = html;
 	}
 
-	const dotMarkup = (style) => '<i class="bw-dot"' + (style ? ` style="${style}"` : '') + '></i>';
+	const dotMarkup = (style) => '<i class="tduyet-cham"' + (style ? ` style="${style}"` : '') + '></i>';
 
 	function refreshToolbar() {
 		if (!ui) return;
@@ -584,7 +584,7 @@
 
 		const saved = ui.login && ui.login.login;
 		const site = ui.login && ui.login.site;
-		const chip = ui.toolbar.querySelector('.bw-chip');
+		const chip = ui.toolbar.querySelector('.tduyet-the');
 		if (chip) {
 			chip.hidden = !live || !site;
 			chip.classList.toggle('bw-on', !!saved);
@@ -593,7 +593,7 @@
 			if (chip.lastChild.textContent !== text) chip.lastChild.textContent = text;
 			chip.title = saved ? tr('brw.saved_as', { name: saved.name }) : tr('brw.save_login');
 		}
-		const keyButton = ui.toolbar.querySelector('.bw-key');
+		const keyButton = ui.toolbar.querySelector('.tduyet-khoa');
 		if (keyButton) {
 			keyButton.hidden = !live || !site;
 			keyButton.classList.toggle('bw-on', !!saved);
@@ -610,7 +610,7 @@
 			menu.classList.toggle('bw-open', ui.popup === 'menu');
 			patchHtml(menu, glyph('ellipsis') + (ui.phone && ui.newDownload ? dotMarkup() : ''));
 		}
-		const tabCount = ui.toolbar.querySelector('.bw-tabcount span');
+		const tabCount = ui.toolbar.querySelector('.tduyet-tabcount span');
 		if (tabCount) tabCount.textContent = String(ui.tabs.length);
 
 		const keyboard = button('kbd');
@@ -648,14 +648,14 @@
 		const tabsHtml = ui.tabs
 			.map((tab) => {
 				const id = escapeHtml(tab.id);
-				let cls = 'bw-tab';
+				let cls = 'tduyet-the2';
 				if (tab.id === ui.activeTab) cls += ' bw-on';
 				if (tab.sleeping) cls += ' bw-sleep';
 				return (
 					`<div class="${cls}" data-tab="${id}" title="${escapeHtml(tab.title || tab.url)}">` +
 					tabGlyph(tab) +
-					`<span class="bw-tt">${escapeHtml(tabLabel(tab))}</span>` +
-					`<button type="button" class="bw-x" data-close="${id}" title="${closeLabel}">` +
+					`<span class="tduyet-tt">${escapeHtml(tabLabel(tab))}</span>` +
+					`<button type="button" class="tduyet-x" data-close="${id}" title="${closeLabel}">` +
 					glyph('x') +
 					'</button></div>'
 				);
@@ -663,7 +663,7 @@
 			.join('');
 		const full = ui.tabs.length >= ui.tabLimit ? ' disabled' : '';
 		const addButton =
-			`<button type="button" class="bw-ib bw-add" data-act="newtab" title="${escapeHtml(tr('brw.new_tab'))}"` +
+			`<button type="button" class="tduyet-ib tduyet-them2" data-act="newtab" title="${escapeHtml(tr('brw.new_tab'))}"` +
 			full +
 			'>' +
 			glyph('plus') +
@@ -809,7 +809,7 @@
 	// `paragraphs` is a list: empty for a card with no text line, one item for a card with one.
 	function emptyCard(iconHtml, title, paragraphs, action) {
 		let html =
-			'<div class="bw-empty"><div class="bw-big">' +
+			'<div class="tduyet-trong"><div class="tduyet-lon">' +
 			iconHtml +
 			'</div><b>' +
 			escapeHtml(title) +
@@ -817,7 +817,7 @@
 		for (const text of paragraphs) html += '<p>' + escapeHtml(text) + '</p>';
 		if (action) {
 			html +=
-				`<div class="bw-row2"><button type="button" class="bw-btn bw-pri" data-act="${action.act}">` +
+				`<div class="tduyet-row2"><button type="button" class="tduyet-nut bw-pri" data-act="${action.act}">` +
 				glyph(action.icon) +
 				escapeHtml(action.label) +
 				'</button></div>';
@@ -870,13 +870,13 @@
 
 	function takenVeil() {
 		return (
-			'<div class="bw-veil"><div class="bw-card"><div class="bw-big">' +
+			'<div class="tduyet-veil"><div class="tduyet-the3"><div class="tduyet-lon">' +
 			glyph('monitor-smartphone') +
 			'</div><b>' +
 			escapeHtml(tr('brw.other_t')) +
 			'</b><p>' +
 			escapeHtml(tr('brw.other_p')) +
-			'</p><button type="button" class="bw-btn bw-pri" data-act="takeback">' +
+			'</p><button type="button" class="tduyet-nut bw-pri" data-act="takeback">' +
 			escapeHtml(tr('brw.use_here')) +
 			'</button></div></div>'
 		);
@@ -886,7 +886,7 @@
 		if (!isLive()) return '';
 		if (ui.zoom > 1.01) {
 			return (
-				'<button type="button" class="bw-zoom" data-act="unzoom">' +
+				'<button type="button" class="tduyet-phong" data-act="unzoom">' +
 				glyph('search') +
 				Math.round(ui.zoom * 100) +
 				'% · ' +
@@ -904,7 +904,7 @@
 				renderOverlay();
 			}, 5000);
 		}
-		return '<div class="bw-hint">' + escapeHtml(tr('brw.pinch_hint')) + '</div>';
+		return '<div class="tduyet-nhac">' + escapeHtml(tr('brw.pinch_hint')) + '</div>';
 	}
 
 	/** Everything layered on the picture: load bar, status cards, the taken-over veil, zoom badge, dialogs. */
@@ -914,7 +914,7 @@
 		const nav = ui.nav || {};
 		const startShown = !ui.startPage.hidden;
 		let html = '';
-		if (isLive() && nav.loading && !startShown) html += '<div class="bw-loadbar"></div>';
+		if (isLive() && nav.loading && !startShown) html += '<div class="tduyet-loadbar"></div>';
 		html += statusCard(nav, startShown);
 		if (ui.phase === 'taken') html += takenVeil();
 		html += zoomOrHint(startShown);
@@ -924,13 +924,13 @@
 
 		// Rebuilding would drop a visible toast and whatever was typed in a prompt dialog: carry them over.
 		const box = ui.overlay;
-		const liveToast = box.querySelector('.bw-toast');
-		const oldField = box.querySelector('.bw-pagedlg input');
+		const liveToast = box.querySelector('.tduyet-bao2');
+		const oldField = box.querySelector('.tduyet-pagedlg input');
 		const keptValue = oldField && ui.pageDialog ? oldField.value : null;
 		const keptFocus = oldField && document.activeElement === oldField;
 		box.innerHTML = html;
 		if (liveToast) box.appendChild(liveToast);
-		const field = box.querySelector('.bw-pagedlg input');
+		const field = box.querySelector('.tduyet-pagedlg input');
 		if (!field) return;
 		if (keptValue !== null) {
 			field.value = keptValue;
@@ -948,7 +948,7 @@
 		const host = hostOf(owner.url) || hostOf(ui.nav.url);
 		const leaving = dlg.kind === 'beforeunload';
 		const actionButton = (answer, primary, key) =>
-			`<button type="button" class="bw-btn${primary ? ' bw-pri' : ''}" data-dlg="${answer}">` +
+			`<button type="button" class="tduyet-nut${primary ? ' bw-pri' : ''}" data-dlg="${answer}">` +
 			escapeHtml(tr(key)) +
 			'</button>';
 		const footer =
@@ -958,17 +958,17 @@
 					actionButton(1, true, leaving ? 'brw.leave_page' : 'brw.ok');
 		const field =
 			dlg.kind === 'prompt'
-				? `<input class="bw-field" type="text" value="${escapeHtml(dlg.default_text || '')}">`
+				? `<input class="tduyet-truong" type="text" value="${escapeHtml(dlg.default_text || '')}">`
 				: '';
 		return (
-			'<div class="bw-scrim"></div><div class="bw-pagedlg" role="dialog"><div class="bw-from">' +
+			'<div class="tduyet-man"></div><div class="tduyet-pagedlg" role="dialog"><div class="tduyet-tu">' +
 			glyph('globe') +
 			escapeHtml(tr('brw.dlg_from', { host: host || '?' })) +
-			'</div><div class="bw-msg">' +
+			'</div><div class="tduyet-tin">' +
 			escapeHtml(leaving ? tr('brw.leave_q') : dlg.message) +
 			'</div>' +
 			field +
-			'<div class="bw-actions">' +
+			'<div class="tduyet-lam">' +
 			footer +
 			'</div></div>'
 		);
@@ -978,10 +978,10 @@
 		if (!ui) return;
 		const opts = options || {};
 		clearTimeout(ui.toastTimer);
-		const previous = ui.overlay.querySelector('.bw-toast');
+		const previous = ui.overlay.querySelector('.tduyet-bao2');
 		if (previous) previous.remove();
 		const note = document.createElement('div');
-		note.className = opts.warn ? 'bw-toast bw-warn' : 'bw-toast';
+		note.className = opts.warn ? 'tduyet-bao2 bw-warn' : 'tduyet-bao2';
 		let html =
 			glyph(opts.warn ? 'triangle-alert' : 'circle-check') +
 			'<span>' +
@@ -989,7 +989,7 @@
 			'</span>';
 		if (opts.action) {
 			html +=
-				'<button type="button" class="bw-btn bw-sm" data-toast="1">' +
+				'<button type="button" class="tduyet-nut bw-sm" data-toast="1">' +
 				escapeHtml(opts.action) +
 				'</button>';
 		}
@@ -1051,15 +1051,15 @@
 		const centred = ui.popup === 'clean' || ui.popup === 'copy';
 		if (centred) {
 			layer.innerHTML =
-				'<div class="bw-scrim" data-act="closepop"></div><div class="bw-modal">' + body + '</div>';
+				'<div class="tduyet-man" data-act="closepop"></div><div class="tduyet-hop2">' + body + '</div>';
 		} else if (ui.phone) {
 			layer.innerHTML =
-				'<div class="bw-scrim" data-act="closepop"></div><div class="bw-sheet"><div class="bw-grab"></div>' +
+				'<div class="tduyet-man" data-act="closepop"></div><div class="tduyet-tam"><div class="tduyet-grab"></div>' +
 				body +
 				'</div>';
 		} else {
 			layer.innerHTML =
-				'<div class="bw-scrim bw-clear" data-act="closepop"></div><div class="bw-pop">' +
+				'<div class="tduyet-man bw-clear" data-act="closepop"></div><div class="tduyet-noi">' +
 				body +
 				'</div>';
 			positionPopup();
@@ -1074,7 +1074,7 @@
 
 	// A desktop popover hangs under the toolbar button that opened it, aligned to its right edge.
 	function positionPopup() {
-		const pop = ui.layer.querySelector('.bw-pop');
+		const pop = ui.layer.querySelector('.tduyet-noi');
 		if (!pop) return;
 		const anchorAct = ui.popup === 'save' || ui.popup === 'menu' ? ui.popup : 'dl';
 		const anchor = ui.toolbar.querySelector(`[data-act="${anchorAct}"]`);
@@ -1088,7 +1088,7 @@
 
 	function closeButton() {
 		return (
-			`<button type="button" class="bw-ib" data-act="closepop" title="${escapeHtml(tr('brw.close'))}">` +
+			`<button type="button" class="tduyet-ib" data-act="closepop" title="${escapeHtml(tr('brw.close'))}">` +
 			glyph('x') +
 			'</button>'
 		);
@@ -1096,20 +1096,20 @@
 
 	function popupHeader(titleKey, beforeSpacer, afterSpacer) {
 		return (
-			'<div class="bw-h"><b>' +
+			'<div class="tduyet-dauh"><b>' +
 			escapeHtml(tr(titleKey)) +
 			'</b>' +
 			(beforeSpacer || '') +
-			'<span class="bw-sp"></span>' +
+			'<span class="tduyet-sp"></span>' +
 			(afterSpacer || '') +
 			closeButton() +
 			'</div>'
 		);
 	}
 
-	const noteLine = (text) => '<div class="bw-note">' + escapeHtml(text) + '</div>';
+	const noteLine = (text) => '<div class="tduyet-ghi">' + escapeHtml(text) + '</div>';
 	const riskLine = (text) =>
-		'<div class="bw-risk">' +
+		'<div class="tduyet-rui">' +
 		glyph('triangle-alert') +
 		'<span>' +
 		escapeHtml(text) +
@@ -1118,7 +1118,7 @@
 
 	function foldButton(act, open, label, tail) {
 		return (
-			`<button type="button" class="bw-fold${open ? ' bw-open' : ''}" data-act="${act}">` +
+			`<button type="button" class="tduyet-gap${open ? ' bw-open' : ''}" data-act="${act}">` +
 			glyph('chevron-right') +
 			escapeHtml(label) +
 			(tail || '') +
@@ -1130,11 +1130,11 @@
 
 	function menuRow(act, iconName, label, disabled, tail, extraClass) {
 		return (
-			`<button type="button" class="bw-mrow${extraClass || ''}" data-act="${act}"` +
+			`<button type="button" class="tduyet-mrow${extraClass || ''}" data-act="${act}"` +
 			(disabled ? ' disabled' : '') +
 			'>' +
 			glyph(iconName) +
-			'<span class="bw-grow">' +
+			'<span class="tduyet-gian">' +
 			escapeHtml(label) +
 			'</span>' +
 			(tail || '') +
@@ -1149,9 +1149,9 @@
 			escapeHtml(tr(key)) +
 			'</button>';
 		return (
-			'<div class="bw-segrow"><span class="bw-grow">' +
+			'<div class="tduyet-segrow"><span class="tduyet-gian">' +
 			escapeHtml(tr('brw.view')) +
-			'</span><span class="bw-seg">' +
+			'</span><span class="tduyet-khuc">' +
 			choice('desktop', 'monitor', 'brw.view_desktop') +
 			choice('mobile', 'smartphone', 'brw.view_mobile') +
 			'</span></div>'
@@ -1161,11 +1161,11 @@
 	function menuMarkup() {
 		const nav = ui.nav || {};
 		const canAct = isLive() && !!ui.activeTab;
-		const divider = '<div class="bw-sepl"></div>';
+		const divider = '<div class="tduyet-sepl"></div>';
 		let html = '';
 		if (ui.phone) {
 			// On a phone these toolbar buttons have no room, so they live at the top of the menu.
-			const dot = ui.newDownload ? '<i class="bw-dot" style="position:static"></i>' : '';
+			const dot = ui.newDownload ? '<i class="tduyet-cham" style="position:static"></i>' : '';
 			html +=
 				menuRow('forward', 'arrow-right', tr('brw.forward'), !canAct || !nav.can_forward) +
 				menuRow('reload', 'rotate-cw', tr('brw.reload'), !canAct) +
@@ -1181,7 +1181,7 @@
 			menuRow('copy', 'copy', tr('brw.copy_sel'), !canAct) +
 			menuRow('cookies', 'cookie', tr('brw.open_cookies'), false) +
 			divider +
-			'<div class="bw-memline"><span>' +
+			'<div class="tduyet-memline"><span>' +
 			escapeHtml(memoryText) +
 			'</span>' +
 			infoButton() +
@@ -1199,15 +1199,15 @@
 			.map((tab) => {
 				const id = escapeHtml(tab.id);
 				return (
-					`<div class="bw-trow${tab.id === ui.activeTab ? ' bw-on' : ''}" data-tab="${id}">` +
-					'<span class="bw-fi">' +
+					`<div class="tduyet-trow${tab.id === ui.activeTab ? ' bw-on' : ''}" data-tab="${id}">` +
+					'<span class="tduyet-fi">' +
 					tabGlyph(tab) +
-					'</span><div class="bw-grow"><div class="bw-nm">' +
+					'</span><div class="tduyet-gian"><div class="tduyet-nm">' +
 					escapeHtml(tabLabel(tab)) +
-					'</div><div class="bw-url">' +
+					'</div><div class="tduyet-diachi">' +
 					escapeHtml(displayUrl(tab.url)) +
 					'</div></div>' +
-					`<button type="button" class="bw-act" data-close="${id}" title="${closeLabel}">` +
+					`<button type="button" class="tduyet-lam1" data-close="${id}" title="${closeLabel}">` +
 					glyph('x') +
 					'</button></div>'
 				);
@@ -1215,14 +1215,14 @@
 			.join('');
 		const full = ui.tabs.length >= ui.tabLimit ? ' disabled' : '';
 		return (
-			'<div class="bw-h"><b>' +
+			'<div class="tduyet-dauh"><b>' +
 			escapeHtml(tr('brw.tabs')) +
-			'</b><span class="bw-muted">' +
+			'</b><span class="tduyet-nhat">' +
 			ui.tabs.length +
 			'/' +
 			ui.tabLimit +
-			'</span><span class="bw-sp"></span>' +
-			'<button type="button" class="bw-btn bw-sm" data-act="newtab"' +
+			'</span><span class="tduyet-sp"></span>' +
+			'<button type="button" class="tduyet-nut bw-sm" data-act="newtab"' +
 			full +
 			'>' +
 			glyph('plus') +
@@ -1237,11 +1237,11 @@
 	function copyMarkup() {
 		return (
 			popupHeader('brw.copy_title') +
-			'<div class="bw-flabel">' +
+			'<div class="tduyet-flabel">' +
 			escapeHtml(tr('brw.copy_manual')) +
-			'</div><textarea class="bw-copybox" readonly>' +
+			'</div><textarea class="tduyet-copybox" readonly>' +
 			escapeHtml(ui.popupData.text || '') +
-			'</textarea><div class="bw-actions"><button type="button" class="bw-btn" data-act="closepop">' +
+			'</textarea><div class="tduyet-lam"><button type="button" class="tduyet-nut" data-act="closepop">' +
 			escapeHtml(tr('brw.close')) +
 			'</button></div>'
 		);
@@ -1275,8 +1275,8 @@
 
 	function loginChoice(id, active, title, subtitle) {
 		return (
-			`<button type="button" class="bw-radio${active ? ' bw-on' : ''}" data-pick-login="${id}">` +
-			'<span class="bw-rd"></span><div><b>' +
+			`<button type="button" class="tduyet-radio${active ? ' bw-on' : ''}" data-pick-login="${id}">` +
+			'<span class="tduyet-rd"></span><div><b>' +
 			escapeHtml(title) +
 			'</b><small>' +
 			escapeHtml(subtitle) +
@@ -1286,12 +1286,12 @@
 
 	function extraSiteRow(entry, chosen) {
 		return (
-			`<div class="bw-srow${chosen ? ' bw-picked' : ''}"><div class="bw-grow">` +
+			`<div class="tduyet-srow${chosen ? ' bw-picked' : ''}"><div class="tduyet-gian">` +
 			escapeHtml(entry.site) +
 			'<br><small>' +
 			escapeHtml(tr('brw.n_cookies', { n: entry.count })) +
 			'</small></div>' +
-			`<button type="button" class="bw-act" data-site="${escapeHtml(entry.site)}" ` +
+			`<button type="button" class="tduyet-lam1" data-site="${escapeHtml(entry.site)}" ` +
 			`title="${escapeHtml(tr(chosen ? 'brw.remove' : 'brw.add'))}">` +
 			glyph(chosen ? 'x' : 'plus') +
 			'</button></div>'
@@ -1307,7 +1307,7 @@
 		if (!preview) return html + loadingLine();
 
 		html +=
-			'<div class="bw-siteline">' +
+			'<div class="tduyet-siteline">' +
 			glyph('globe') +
 			'<div><b>' +
 			escapeHtml(preview.site) +
@@ -1327,14 +1327,14 @@
 		}
 		if (!data.sel) {
 			html +=
-				'<div class="bw-flabel">' +
+				'<div class="tduyet-flabel">' +
 				escapeHtml(tr('brw.save_name')) +
 				'</div>' +
-				`<input class="bw-field" data-name maxlength="80" value="${escapeHtml(data.name || '')}">`;
+				`<input class="tduyet-truong" data-name maxlength="80" value="${escapeHtml(data.name || '')}">`;
 		}
 		const otherSites = preview.sites.filter((entry) => entry.site !== preview.site);
 		if (otherSites.length) {
-			const count = '<span class="bw-cnt">' + otherSites.length + '</span>';
+			const count = '<span class="tduyet-cnt">' + otherSites.length + '</span>';
 			html += foldButton('fold', data.fold, tr('brw.save_more_sites'), count);
 			if (data.fold) {
 				html += otherSites.map((entry) => extraSiteRow(entry, !!data.picked[entry.site])).join('');
@@ -1343,7 +1343,7 @@
 		const noCrypto = preview.encryption === false;
 		html += riskLine(tr(noCrypto ? 'lv.no_crypto' : 'brw.save_risk'));
 		html +=
-			'<div class="bw-actions"><button type="button" class="bw-btn bw-pri" data-act="dosave"' +
+			'<div class="tduyet-lam"><button type="button" class="tduyet-nut bw-pri" data-act="dosave"' +
 			(data.busy || noCrypto ? ' disabled' : '') +
 			'>' +
 			glyph('check') +
@@ -1419,13 +1419,13 @@
 		const path = escapeHtml(file.path);
 		const deleteLabel = escapeHtml(tr('brw.delete'));
 		const inUse = file.in_use
-			? '<span class="bw-tag">' + glyph('link') + escapeHtml(tr('brw.in_use')) + '</span>'
+			? '<span class="tduyet-nhan">' + glyph('link') + escapeHtml(tr('brw.in_use')) + '</span>'
 			: '';
 		let html =
-			'<div class="bw-dlrow"><span class="bw-fi">' +
+			'<div class="tduyet-dlrow"><span class="tduyet-fi">' +
 			glyph(fileGlyph(file.name)) +
-			`</span><div class="bw-grow"><div class="bw-nm" title="${name}">${name}</div>` +
-			'<div class="bw-mt"><span>' +
+			`</span><div class="tduyet-gian"><div class="tduyet-nm" title="${name}">${name}</div>` +
+			'<div class="tduyet-mt"><span>' +
 			escapeHtml(formatBytes(file.size)) +
 			' · ' +
 			twoDigits(when.getHours()) +
@@ -1434,19 +1434,19 @@
 			'</span>' +
 			inUse +
 			'</div></div>' +
-			`<button type="button" class="bw-act" data-open="${path}" title="${escapeHtml(tr('brw.open'))}">` +
+			`<button type="button" class="tduyet-lam1" data-open="${path}" title="${escapeHtml(tr('brw.open'))}">` +
 			glyph('external-link') +
-			`</button><button type="button" class="bw-act" data-del="${path}" title="${deleteLabel}">` +
+			`</button><button type="button" class="tduyet-lam1" data-del="${path}" title="${deleteLabel}">` +
 			glyph('trash-2') +
 			'</button></div>';
 		if (confirming) {
 			html +=
-				'<div class="bw-confirm"><span class="bw-grow">' +
+				'<div class="tduyet-chot"><span class="tduyet-gian">' +
 				escapeHtml(tr(file.in_use ? 'brw.del_confirm_used' : 'brw.del_confirm')) +
-				'</span><button type="button" class="bw-btn bw-sm" data-act="nodel">' +
+				'</span><button type="button" class="tduyet-nut bw-sm" data-act="nodel">' +
 				escapeHtml(tr('brw.keep')) +
 				'</button>' +
-				`<button type="button" class="bw-btn bw-sm bw-danger" data-dodel="${path}">${deleteLabel}</button>` +
+				`<button type="button" class="tduyet-nut bw-sm bw-danger" data-dodel="${path}">${deleteLabel}</button>` +
 				'</div>';
 		}
 		return html;
@@ -1456,15 +1456,15 @@
 		const on = listing.auto_clean_days > 0;
 		const label = escapeHtml(tr('brw.auto_clean'));
 		return (
-			'<div class="bw-foot"><div class="bw-swrow"><span>' +
+			'<div class="tduyet-chan"><div class="bw-swrow"><span>' +
 			label +
 			'</span>' +
 			infoButton() +
-			'<span class="bw-grow"></span>' +
-			`<button type="button" class="bw-sw${on ? ' bw-on' : ''}" data-act="autoclean" role="switch" ` +
+			'<span class="tduyet-gian"></span>' +
+			`<button type="button" class="tduyet-cong${on ? ' bw-on' : ''}" data-act="autoclean" role="switch" ` +
 			`aria-checked="${on}" aria-label="${label}"></button></div>` +
 			infoPanel(escapeHtml(tr('brw.auto_clean_info'))) +
-			'<div class="bw-pathline">' +
+			'<div class="tduyet-pathline">' +
 			glyph('folder-tree') +
 			escapeHtml(listing.folder || 'attachments/browser') +
 			'</div></div>'
@@ -1477,7 +1477,7 @@
 		const listing = ui.downloads;
 		const summary =
 			listing && !listing.error
-				? '<span class="bw-muted">' +
+				? '<span class="tduyet-nhat">' +
 					escapeHtml(
 						tr('brw.dl_summary', {
 							n: listing.files.length,
@@ -1488,7 +1488,7 @@
 				: '';
 		const cleanButton =
 			listing && listing.files && listing.files.length
-				? '<button type="button" class="bw-btn bw-sm" data-act="clean">' +
+				? '<button type="button" class="tduyet-nut bw-sm" data-act="clean">' +
 					glyph('eraser') +
 					escapeHtml(tr('brw.dl_clean')) +
 					'</button>'
@@ -1505,7 +1505,7 @@
 		for (const file of visible) {
 			const day = dayHeading(file.mtime);
 			if (day !== currentDay) {
-				html += '<div class="bw-dlgrp">' + escapeHtml(day) + '</div>';
+				html += '<div class="tduyet-dlgrp">' + escapeHtml(day) + '</div>';
 				currentDay = day;
 			}
 			html += downloadRow(file, confirmPath === file.path);
@@ -1584,12 +1584,12 @@
 		const data = ui.popupData;
 		const ageChips = CLEANUP_AGES.map(
 			(age) =>
-				`<button type="button" class="bw-rchip${data.days === age ? ' bw-on' : ''}" data-days="${age}">` +
-				'<span class="bw-rd"></span>' +
+				`<button type="button" class="tduyet-rchip${data.days === age ? ' bw-on' : ''}" data-days="${age}">` +
+				'<span class="tduyet-rd"></span>' +
 				escapeHtml(age ? tr('brw.older', { n: age }) : tr('brw.all')) +
 				'</button>',
 		).join('');
-		let html = popupHeader('brw.clean_title') + '<div class="bw-chips">' + ageChips + '</div>';
+		let html = popupHeader('brw.clean_title') + '<div class="tduyet-cacthe2">' + ageChips + '</div>';
 		const plan = data.plan;
 		if (!plan) return html + loadingLine();
 		if (plan.error) return html + riskLine(plan.error);
@@ -1601,7 +1601,7 @@
 		const headline = count
 			? tr('brw.clean_will', { n: count, size: formatBytes(plan.freed_bytes) })
 			: tr('brw.clean_none');
-		html += '<div class="bw-sum"><b>' + escapeHtml(headline) + '</b>' + keptNote + '</div>';
+		html += '<div class="tduyet-tong"><b>' + escapeHtml(headline) + '</b>' + keptNote + '</div>';
 		if (count) {
 			html += foldButton('showfiles', data.show, tr('brw.clean_show', { n: count }));
 			if (data.show) {
@@ -1616,16 +1616,16 @@
 							'</span></div>',
 					)
 					.join('');
-				html += '<div class="bw-flist">' + list + '</div>';
+				html += '<div class="tduyet-flist">' + list + '</div>';
 			}
 		}
 		html +=
-			'<div class="bw-actions"><button type="button" class="bw-btn" data-act="backdl">' +
+			'<div class="tduyet-lam"><button type="button" class="tduyet-nut" data-act="backdl">' +
 			escapeHtml(tr('brw.cancel')) +
 			'</button>';
 		if (count) {
 			html +=
-				'<button type="button" class="bw-btn bw-danger" data-act="doclean"' +
+				'<button type="button" class="tduyet-nut bw-danger" data-act="doclean"' +
 				(data.busy ? ' disabled' : '') +
 				'>' +
 				glyph('trash-2') +
@@ -2201,7 +2201,7 @@
 	const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 	const spread = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
 	const TOUCH_IGNORED =
-		'.bw-empty, .bw-veil, .bw-pagedlg, .bw-toast, .bw-zoom, .bw-scrim, .bw-home';
+		'.tduyet-trong, .tduyet-veil, .tduyet-pagedlg, .tduyet-bao2, .tduyet-phong, .tduyet-man, .bw-home';
 	const TAP_SLOP = 8;
 	const TAP_MS = 600;
 
@@ -2478,7 +2478,7 @@
 		listen(ui.root, 'click', handleClick);
 		listen(ui.root, 'auxclick', (e) => {
 			// Middle click on a tab closes it, as in any browser.
-			const tab = e.button === 1 && e.target.closest('.bw-tab[data-tab]');
+			const tab = e.button === 1 && e.target.closest('.tduyet-the2[data-tab]');
 			if (!tab || !isLive()) return;
 			e.preventDefault();
 			sendMsg({ type: 'tab_close', tab: tab.dataset.tab });
@@ -2501,7 +2501,7 @@
 			submitSave();
 		});
 		listen(ui.overlay, 'keydown', (e) => {
-			if (!e.target.closest('.bw-pagedlg')) return;
+			if (!e.target.closest('.tduyet-pagedlg')) return;
 			if (e.key === 'Enter') {
 				e.preventDefault();
 				replyDialog(true);
@@ -2511,7 +2511,7 @@
 			}
 		});
 		listen(document, 'keydown', (e) => {
-			if (e.key === 'Escape' && ui && ui.popup && !e.target.closest('.bw-pagedlg')) closePopup();
+			if (e.key === 'Escape' && ui && ui.popup && !e.target.closest('.tduyet-pagedlg')) closePopup();
 		});
 		listen(document, 'visibilitychange', () => {
 			if (!ui) return;
@@ -2592,7 +2592,7 @@
 	function replyDialog(accept) {
 		const dlg = ui && ui.pageDialog;
 		if (!dlg) return;
-		const field = ui.overlay.querySelector('.bw-pagedlg input');
+		const field = ui.overlay.querySelector('.tduyet-pagedlg input');
 		sendMsg({
 			type: 'dialog_answer',
 			id: dlg.id,

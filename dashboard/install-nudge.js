@@ -99,7 +99,7 @@
 	function stepsHtml(ios, canPrompt) {
 		if (ios) {
 			return (
-				'<ol class="inud-buoc">' +
+				'<ol class="caiapp-buoc2">' +
 				step(tr('instl.ios1_a'), tr('instl.ios1_b'), ' ' + tr('instl.ios1_c')) +
 				step(tr('instl.ios2_a'), tr('instl.ios2_b'), '.') +
 				step(tr('instl.tap'), tr('instl.ios3_b'), ' ' + tr('instl.ios3_c')) +
@@ -108,7 +108,7 @@
 		}
 		if (canPrompt) {
 			return (
-				'<p class="inud-mo">' +
+				'<p class="caiapp-mo4">' +
 				tr('instl.tap') +
 				' <b>' +
 				tr('instl.cai') +
@@ -119,7 +119,7 @@
 		}
 		var orOther = ' ' + tr('instl.menu2_or') + ' <b>' + tr('instl.menu2_c') + '</b>.';
 		return (
-			'<ol class="inud-buoc">' +
+			'<ol class="caiapp-buoc2">' +
 			step(tr('instl.menu1_a'), 'menu', ' ' + tr('instl.menu1_b')) +
 			step(tr('instl.menu2_a'), tr('instl.menu2_b'), orOther) +
 			'</ol>'
@@ -134,18 +134,18 @@
 		var ios = isIOS();
 		var canPrompt = !!(window.NaotaInstall && window.NaotaInstall.coHopCai());
 		var box = document.createElement('div');
-		box.className = 'inud-wrap';
+		box.className = 'caiapp-bao';
 		box.setAttribute('role', 'dialog');
 		box.setAttribute('aria-label', tr('instl.title'));
 		var actions =
 			// Opened from the menu on purpose: no "Don't remind me", the user is asking.
-			(fromMenu ? '' : button('inud-tat', 'inudTat', 'instl.tat')) +
-			'<span class="inud-day"></span>' +
-			button('inud-sau', 'inudSau', 'instl.sau') +
-			(canPrompt && !ios ? button('inud-cai', 'inudCai', 'instl.cai') : '');
+			(fromMenu ? '' : button('caiapp-tat', 'inudTat', 'instl.tat')) +
+			'<span class="caiapp-ngay"></span>' +
+			button('caiapp-sau', 'inudSau', 'instl.sau') +
+			(canPrompt && !ios ? button('caiapp-cai', 'inudCai', 'instl.cai') : '');
 		box.innerHTML =
-			'<div class="inud-nen"></div><div class="inud-hop"><div class="inud-dau">' +
-			'<img class="inud-icon" src="/static/icon-192.png" alt=""><div class="inud-tieude">' +
+			'<div class="caiapp-nen"></div><div class="caiapp-hop3"><div class="caiapp-dau6">' +
+			'<img class="caiapp-hinh" src="/static/icon-192.png" alt=""><div class="caiapp-tieude">' +
 			'<b>' +
 			tr('instl.title') +
 			'</b><span>' +
@@ -156,7 +156,7 @@
 			tr('instl.sub_c') +
 			'</span></div></div>' +
 			stepsHtml(ios, canPrompt) +
-			'<div class="inud-nut">' +
+			'<div class="caiapp-nut2">' +
 			actions +
 			'</div></div>';
 		document.body.appendChild(box);
@@ -189,7 +189,7 @@
 					removeMenuButton();
 				}
 			};
-		var backdrop = box.querySelector('.inud-nen');
+		var backdrop = box.querySelector('.caiapp-nen');
 		if (backdrop) backdrop.onclick = close;
 		document.addEventListener('keydown', function onEscape(e) {
 			if (e.key !== 'Escape') return;
@@ -198,10 +198,10 @@
 		});
 	}
 
-	// The sign-in screen, the first-run setup, any open .modal-overlay, or the menu drawer: not
+	// The sign-in screen, the first-run setup, any open .hop-phu2, or the menu drawer: not
 	// yet real use of the app.
 	function isCovered() {
-		if (document.querySelector('.modal-overlay.open')) return true;
+		if (document.querySelector('.hop-phu2.open')) return true;
 		return document.body.classList.contains('nav-open');
 	}
 	function isTyping() {
@@ -234,19 +234,19 @@
 		if (!wanted()) return;
 		if (usedMs() < NEEDED_USE_MS) return;
 		if (isCovered() || isTyping()) return;
-		if (document.querySelector('.inud-wrap')) return;
+		if (document.querySelector('.caiapp-bao')) return;
 		showGuide();
 	}
 
 	/** Open the steps right away, skipping the once-a-day rhythm (the menu button). */
 	function openGuide() {
 		if (runningAsApp()) return;
-		removeNode(document.querySelector('.inud-wrap'));
+		removeNode(document.querySelector('.caiapp-bao'));
 		// Close the phone menu drawer first so the steps do not sit on top of it. Close it
 		// directly instead of tapping the backdrop: the backdrop ignores taps in its first 400ms
 		// (mobile-chat.js).
 		document.body.classList.remove('nav-open');
-		var backdrop = document.getElementById('navBackdrop');
+		var backdrop = document.getElementById('dieuhBackdrop');
 		if (backdrop) backdrop.hidden = true;
 		showGuide(true);
 	}
@@ -259,9 +259,9 @@
 		// phone" does not fit; CSS shows the short label there and the long one in the drawer.
 		btn.innerHTML =
 			icon +
-			'<span class="rf-install-chu">' +
+			'<span class="nutsao-cai-chu2">' +
 			label +
-			'</span><span class="rf-install-short">' +
+			'</span><span class="nutsao-cai-short">' +
 			tr('instl.rail_short') +
 			'</span>';
 		btn.title = label;
@@ -269,18 +269,18 @@
 	}
 	function addMenuButton() {
 		if (!isPhone() || runningAsApp()) return;
-		var foot = document.querySelector('.rail-foot');
-		if (!foot || foot.querySelector('.rf-install')) return;
+		var foot = document.querySelector('.cot-chan');
+		if (!foot || foot.querySelector('.nutsao-cai')) return;
 		var btn = document.createElement('button');
 		btn.type = 'button';
-		btn.className = 'rf-install';
+		btn.className = 'nutsao-cai';
 		paintMenuButton(btn);
 		btn.onclick = openGuide;
 		// Sits above "Give a star" when that button exists (script order must not decide it).
-		foot.insertBefore(btn, foot.querySelector('.rf-star'));
+		foot.insertBefore(btn, foot.querySelector('.nutsao-sao'));
 	}
 	function removeMenuButton() {
-		removeNode(document.querySelector('.rail-foot .rf-install'));
+		removeNode(document.querySelector('.cot-chan .nutsao-cai'));
 	}
 
 	// Installed means never remind again, even if a later visit comes through a browser tab.
@@ -289,7 +289,7 @@
 		removeMenuButton();
 	});
 	window.addEventListener('naota:i18n', function () {
-		var btn = document.querySelector('.rail-foot .rf-install');
+		var btn = document.querySelector('.cot-chan .nutsao-cai');
 		if (btn) paintMenuButton(btn);
 	});
 

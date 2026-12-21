@@ -84,14 +84,14 @@ function checkSingleTokenForm() {
   );
   check(
     'channels are picked with logo cards, not a bare <select>',
-    /class="cb-kenh"/.test(SRC) && /class="cb-kenh-o/.test(SRC) && SRC.includes('cb-kenh-logo'),
+    /class="bot-kenh"/.test(SRC) && /class="bot-kenh-o5/.test(SRC) && SRC.includes('bot-kenh-logo'),
   );
   // Two columns squeeze each channel summary into five or six narrow lines on a phone, and it
   // does not scale: a fourth and fifth channel make the screen that much longer again.
   check(
     'channels are listed in ONE column, one per row, not a two column grid',
-    /\.cb-kenh \{[^}]*flex-direction: column/.test(STYLE_CSS) &&
-      !/\.cb-kenh \{[^}]*grid-template-columns: 1fr 1fr/.test(STYLE_CSS),
+    /\.bot-kenh \{[^}]*flex-direction: column/.test(STYLE_CSS) &&
+      !/\.bot-kenh \{[^}]*grid-template-columns: 1fr 1fr/.test(STYLE_CSS),
   );
   check(
     'the bot form opens this very form and gets back the account just linked',
@@ -108,7 +108,7 @@ function checkInboxBehaviour() {
   );
   check(
     'the timer stays quiet while the tab is hidden or the Channel dialog is open',
-    allIn(SRC, ['document.hidden', "querySelector('.ht-modal')"]),
+    allIn(SRC, ['document.hidden', "querySelector('.hthoai-hop2')"]),
   );
   check(
     'a background reload does NOT clear the shown list (the old screen survives a network blip)',
@@ -143,13 +143,13 @@ function checkInboxBehaviour() {
   );
   check(
     'phone: opening a conversation adds thread-on and shows a back button',
-    allIn(SRC, ["classList.add('thread-on')", '.ht-back']) &&
-      /\.ht-wrap\.thread-on \.ht-list \{ display: none; \}/.test(CONSOLE_CSS) &&
-      /\.ht-back \{ display: inline-flex; \}/.test(CONSOLE_CSS),
+    allIn(SRC, ["classList.add('thread-on')", '.hthoai-lui']) &&
+      /\.hthoai-bao\.thread-on \.ht-list \{ display: none; \}/.test(CONSOLE_CSS) &&
+      /\.hthoai-lui \{ display: inline-flex; \}/.test(CONSOLE_CSS),
   );
   check(
     'body text goes up to 16px on small screens (reading standard)',
-    /@media \(max-width: 900px\) \{[\s\S]*\.ht-bubble[^}]*font-size: 16px/.test(CONSOLE_CSS),
+    /@media \(max-width: 900px\) \{[\s\S]*\.hthoai-bubble[^}]*font-size: 16px/.test(CONSOLE_CSS),
   );
   check(
     'bot lines go through mdToHtml (sanitised), customer lines are only escaped',
@@ -170,17 +170,17 @@ function checkAccountCards() {
   //    spills over the next card.
   check(
     'the error text is wrapped in a <span> instead of loose text',
-    /class="ht-acc-loi" title="' \+\s*esc\(account\.loi\)/.test(SRC) &&
+    /class="hthoai-tk-loi3" title="' \+\s*esc\(account\.loi\)/.test(SRC) &&
       /'<span>' \+\s*esc\(String\(account\.loi\)\.slice\(0, 200\)\) \+\s*'<\/span>/.test(SRC),
   );
   check(
     'CSS lets the error text break between characters',
-    /\.ht-acc-loi span \{[^}]*min-width: 0/.test(CONSOLE_CSS) &&
-      /\.ht-acc-loi span \{[^}]*overflow-wrap: anywhere/.test(CONSOLE_CSS),
+    /\.hthoai-tk-loi3 span \{[^}]*min-width: 0/.test(CONSOLE_CSS) &&
+      /\.hthoai-tk-loi3 span \{[^}]*overflow-wrap: anywhere/.test(CONSOLE_CSS),
   );
   check(
     'the account card also stops overflow (long bot names or platform ids)',
-    /\.ht-acc \{[^}]*overflow-wrap: anywhere/.test(CONSOLE_CSS),
+    /\.hthoai-tk \{[^}]*overflow-wrap: anywhere/.test(CONSOLE_CSS),
   );
 
   // 2. The server refuses to delete an account that has a bot attached; the old interface turned
@@ -311,8 +311,8 @@ function checkDeleteFlow() {
   //    two lines ("Open / Connect").
   check(
     'the channel row button keeps its own width',
-    /\.ht-src > button \{[^}]*flex: none/.test(CONSOLE_CSS) &&
-      /\.ht-src > button \{[^}]*white-space: nowrap/.test(CONSOLE_CSS),
+    /\.hthoai-nguon > button \{[^}]*flex: none/.test(CONSOLE_CSS) &&
+      /\.hthoai-nguon > button \{[^}]*white-space: nowrap/.test(CONSOLE_CSS),
   );
 }
 

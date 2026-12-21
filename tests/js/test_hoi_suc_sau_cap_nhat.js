@@ -184,11 +184,11 @@ function checkIdleLoops(freshness, consoleJs) {
   );
 
   const appJs = source('dashboard/app.js');
-  // Hidden tab or a management page in front: the starfield requests no frames at all and has
+  // Hidden tab or a management page in front: the na-starfield requests no frames at all and has
   // no polling timer; it waits until the tab returns or `in-console` leaves <body>. Earlier it
   // asked for every frame just to bail out. Full picture lives in test_idle_and_page_leaks.js.
   check(
-    'starfield stays parked behind management pages until something wakes it',
+    'na-starfield stays parked behind management pages until something wakes it',
     /const parkedNow = \(\) => document\.hidden \|\| document\.body\.classList\.contains\('in-console'\);/.test(
       appJs,
     ) &&

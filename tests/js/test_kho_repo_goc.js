@@ -94,10 +94,10 @@ check(
 );
 check('the card says when the latest version was fetched', remotionCard.includes('2026-10-28'));
 check('the card carries a git branch icon', remotionCard.includes('data-ic="git-branch"'));
-check('a plain pack has no upstream line', !packs.theKho(plainPack).includes('kho-goc'));
+check('a plain pack has no upstream line', !packs.theKho(plainPack).includes('na-kho-goc'));
 check(
   'a pack with no upstream field at all (old store) does not break either',
-  !packs.theKho({ ...plainPack, upstream: undefined }).includes('kho-goc'),
+  !packs.theKho({ ...plainPack, upstream: undefined }).includes('na-kho-goc'),
 );
 const hostileCard = packs.theKho(storePack({ upstream: { repo: 'a/b"><script>', synced: '' } }));
 check('the repo name is escaped before it goes into HTML', !hostileCard.includes('<script>'));
@@ -142,7 +142,7 @@ async function drawTab(kind) {
   );
   check(
     'opening the repo tab directly with nothing in it falls back to Skills',
-    /class="kho-tab on" data-kho-loai="skill"/.test(withoutUpstream),
+    /class="kho-the22 on" data-kho-loai="skill"/.test(withoutUpstream),
   );
 
   globalThis.Alpine = previousAlpine;

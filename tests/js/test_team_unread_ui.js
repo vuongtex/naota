@@ -30,7 +30,7 @@ const t = {
 const h = TM.unreadHtml(t, 'x');
 check(
   "a team with unread messages shows the count in the navbar bell's pill",
-  /class="notification-badge tm-unread"[^>]*>3</.test(h),
+  /class="thongbao-huy doi-chuadoc"[^>]*>3</.test(h),
   h,
 );
 check(
@@ -52,19 +52,19 @@ check(
 );
 check(
   'a muted team keeps its count, drawn grey',
-  TM.unreadHtml(Object.assign({}, t, { muted: true }), 'x').includes('tm-unread is-muted'),
+  TM.unreadHtml(Object.assign({}, t, { muted: true }), 'x').includes('doi-chuadoc is-muted'),
 );
 
 const row = TM.teamListHtml([t], 'x', 200, null, null, null);
 check(
   'the row is bold while unread and carries a copy of the marks for the logo strip',
-  row.includes('class="tm-team has-unread"') && row.includes('class="tm-mini-unread"'),
+  row.includes('class="doi-doi has-unread"') && row.includes('class="doi-nho-chuadoc"'),
   row,
 );
 const mrow = TM.teamListHtml([Object.assign({}, t, { muted: true })], 'x', 200, 'a', null, null);
 check(
   'a muted team shows the bell-off mark next to its name',
-  mrow.includes('class="tm-muted"'),
+  mrow.includes('class="doi-nhat"'),
   mrow,
 );
 check(
@@ -76,8 +76,8 @@ const orow = TM.teamListHtml([t], 'x', 200, 'a', null, null);
 check('and off for a team that notifies', orow.includes('data-mute-team="a" data-on="1"'), orow);
 check(
   'the strip shows the marks on the logo only when folded',
-  css.includes('.tm-mini-unread { display: none; }') &&
-    css.includes('.tm-page.tm-mini .tm-mini-unread { display: flex;'),
+  css.includes('.doi-nho-chuadoc { display: none; }') &&
+    css.includes('.doi-trang.tm-mini .doi-nho-chuadoc { display: flex;'),
 );
 check('the bell-off icon is vendored', read('vendor/lucide-icons.js').includes('"bell-off"'));
 for (const k of [
@@ -97,10 +97,10 @@ check(
   src.includes("tr(tm.muted ? 'teams.unmute_team' : 'teams.mute_team')"),
 );
 
-// the @ badge has its own class; sharing ".tm-at" with message mentions drew every mention as a 20px circle.
+// the @ badge has its own class; sharing ".doi-at" with message mentions drew every mention as a 20px circle.
 check(
-  'only one .tm-at rule (the mention style), the badge is .tm-at-badge',
-  (css.match(/^\.tm-at \{/gm) || []).length === 1 && /^\.tm-at-badge \{/m.test(css),
+  'only one .doi-at rule (the mention style), the badge is .tm-at-badge',
+  (css.match(/^\.doi-at \{/gm) || []).length === 1 && /^\.tm-at-badge \{/m.test(css),
 );
 console.log(fails ? '\nFAIL - ' + fails + ' check(s)' : '\nPASS - test_team_unread_ui');
 process.exit(fails ? 1 : 0);

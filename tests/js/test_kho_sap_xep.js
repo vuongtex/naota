@@ -152,19 +152,19 @@ function pickSort(value) {
   // ---------- description trimmed to three lines ----------
   const longCard = packs.theKho(longPack);
   check(
-    'every card description is trimmed to three lines (class kho-mo-ta)',
-    (packs.theKho(packA).match(/cat-desc kho-mo-ta/g) || []).length === 1 &&
-      longCard.includes('cat-desc kho-mo-ta'),
+    'every card description is trimmed to three lines (class kho-mo4-ta)',
+    (packs.theKho(packA).match(/loai-mta kho-mo4-ta/g) || []).length === 1 &&
+      longCard.includes('loai-mta kho-mo4-ta'),
   );
-  check('cards no longer use j-clamp2 (two lines)', !longCard.includes('j-clamp2'));
+  check('cards no longer use ke-clamp2 (two lines)', !longCard.includes('ke-clamp2'));
   const consoleCss = readDashboard('console.css');
   check(
     'the CSS clamps at three lines with an ellipsis',
-    /\.kho-mo-ta \{[^}]*-webkit-line-clamp: 3/.test(consoleCss),
+    /\.kho-mo4-ta \{[^}]*-webkit-line-clamp: 3/.test(consoleCss),
   );
   check(
     'a clamped description no longer stretches the card (flex: none)',
-    /\.cat-desc\.j-clamp2, \.cat-desc\.kho-mo-ta \{ flex: none; margin-bottom: auto; \}/.test(
+    /\.loai-mta\.ke-clamp2, \.loai-mta\.kho-mo4-ta \{ flex: none; margin-bottom: auto; \}/.test(
       consoleCss,
     ),
   );

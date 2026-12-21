@@ -213,9 +213,9 @@ const KL = /const TURN_FRAMES = \[([^\]]*)\]/.exec(app);
 check('a route frame never starts a turn by itself', !!KL && !/['"]route['"]/.test(KL[1]));
 check(
   'css: amber dot for a fallback, tags for out of quota and running',
-  css.includes('.mb-chip.is-fallback .mb-dot { background: var(--warn-ink); }') &&
-    css.includes('.mb-tag.is-limited { color: var(--warn-ink);') &&
-    css.includes('.mb-tag.is-running { color: var(--green);'),
+  css.includes('.mauchon-the.is-fallback .mauchon-cham { background: var(--warn-ink); }') &&
+    css.includes('.mauchon-nhan.is-limited { color: var(--warn-ink);') &&
+    css.includes('.mauchon-nhan.is-running { color: var(--green);'),
 );
 const keys = [
   'mpick.route_chosen',

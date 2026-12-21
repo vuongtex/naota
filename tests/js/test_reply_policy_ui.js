@@ -100,7 +100,7 @@ check(
   /if \(!opts\.idle\) return '';/.test(MOD) &&
     /tt\('rp\.idle'\)\) \+ infoBtn\(\)/.test(MOD) &&
     /infoBody\(esc\(tt\('rp\.idle_h'\)\)\)/.test(MOD) &&
-    /class="s-btn-ghost rp-edit"/.test(MOD) &&
+    /class="s-btn-ghost tralai-sua"/.test(MOD) &&
     VI['rp.idle'].length <= 100 &&
     EN['rp.idle'].length <= 100,
 );

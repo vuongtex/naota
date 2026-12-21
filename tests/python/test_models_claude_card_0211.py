@@ -89,9 +89,9 @@ check(
     'messages are a full-width line, not a span inside the button row',
     '<span id="cliMsg"' not in card
     and '<span id="cliTokMsg"' not in token_box
-    and token_box.count('<div id="cliTokMsg" class="prov-msg">') == 3,
+    and token_box.count('<div id="cliTokMsg" class="nguon-tin">') == 3,
 )
-check('buttons sit in their own row', (card + token_box).count('<div class="prov-action">') >= 4)
+check('buttons sit in their own row', (card + token_box).count('<div class="nguon-action">') >= 4)
 check(
     'the status line no longer prints the raw CLI error',
     not re.search(r"['\"]○ ['\"] \+ esc\(\w+\.error\)", card),
@@ -127,19 +127,19 @@ check(
 css = (ROOT / 'dashboard' / 'console.css').read_text(encoding='utf-8')
 check(
     'the button row wraps and does not stretch buttons',
-    bool(re.search(r'\.prov-action \{[^}]*flex-wrap: wrap;[^}]*align-items: center;', css)),
+    bool(re.search(r'\.nguon-action \{[^}]*flex-wrap: wrap;[^}]*align-items: center;', css)),
 )
 TEXT_CLASSES = (
-    '.prov-status',
-    '.prov-note',
-    '.prov-steps',
-    '.prov-msg',
-    '.prov-kind',
-    '.prov-badge',
-    '.prov-auth-title',
-    '.prov-auth-note',
-    '.prov-auth-opt',
-    '.prov-auth-warn',
+    '.nguon-tthai',
+    '.nguon-ghi',
+    '.nguon-cacbuoc',
+    '.nguon-tin',
+    '.nguon-kieu',
+    '.nguon-huy',
+    '.nguon-dnhap-tde',
+    '.nguon-dnhap-ghi',
+    '.nguon-dnhap-lua',
+    '.nguon-dnhap-canh',
 )
 for selector in TEXT_CLASSES:
     size = re.search(re.escape(selector) + r' \{[^}]*font-size: (\d+(?:\.\d+)?)px', css)
@@ -147,12 +147,12 @@ for selector in TEXT_CLASSES:
     check(f'{selector} text is at least 16px', pixels is not None and float(pixels) >= 16, pixels)
 check(
     'provider buttons are 16px',
-    '.prov-action .gcard-btn { width: auto; flex: 0 0 auto; margin-top: 0; font-size: 16px; }'
+    '.nguon-action .gcard-btn { width: auto; flex: 0 0 auto; margin-top: 0; font-size: 16px; }'
     in css,
 )
 check(
     'commands do not break mid-word',
-    'break-all' not in between(css, '.prov-steps {', '/* Nguồn xác thực'),
+    'break-all' not in between(css, '.nguon-cacbuoc {', '/* Nguồn xác thực'),
 )
 
 # Part 4: the interface strings.

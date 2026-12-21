@@ -53,21 +53,21 @@ check(
 check('mở app thì hỏi server có cột mốc / bản mới không', /moment\('load'\)/.test(SN));
 check(
   'trang Cập nhật có thẻ Ủng hộ Naota',
-  /NaotaStar\.theUngHo\(\)/.test(CON) && /\.sn-ho \.sn-go/.test(CON),
+  /NaotaStar\.theUngHo\(\)/.test(CON) && /\.sao-ho \.sao-di/.test(CON),
 );
-check('nút Tặng sao ở góc trái', /querySelector\('\.rail-foot'\)/.test(SN) && /rf-star/.test(CSS));
+check('nút Tặng sao ở góc trái', /querySelector\('\.cot-chan'\)/.test(SN) && /nutsao-sao/.test(CSS));
 // Ghi nhận: nhét nút vào cột phiên bản thì "Give a star" gãy làm hai dòng. Nút là hàng riêng,
 // trải hết bề ngang, chữ một dòng; thanh thu gọn chỉ còn ngôi sao.
 check(
   'nút Tặng sao là hàng riêng, không nằm trong cột phiên bản',
-  !/rf-meta[\s\S]{0,80}appendChild\(b\)/.test(SN) &&
-    /\.rail-foot \{ flex-wrap: wrap; \}/.test(CSS) &&
-    /\.rail-foot \.rf-star \{[^}]*flex: 1 0 100%/.test(CSS),
+  !/nutsao-phu[\s\S]{0,80}appendChild\(b\)/.test(SN) &&
+    /\.cot-chan \{ flex-wrap: wrap; \}/.test(CSS) &&
+    /\.cot-chan \.nutsao-sao \{[^}]*flex: 1 0 100%/.test(CSS),
 );
-check('chữ nút một dòng', /\.rail-foot \.rf-star \{[^}]*white-space: nowrap/.test(CSS));
+check('chữ nút một dòng', /\.cot-chan \.nutsao-sao \{[^}]*white-space: nowrap/.test(CSS));
 check(
   'thanh thu gọn: chỉ còn ngôi sao',
-  /\.rail\.collapsed \.rail-foot \.rf-star-chu \{ display: none; \}/.test(CSS),
+  /\.rail\.collapsed \.cot-chan \.nutsao-sao-chu2 \{ display: none; \}/.test(CSS),
 );
 check(
   'menu tài khoản có thêm Cộng đồng NAOTA',
@@ -92,7 +92,7 @@ check(
 // 3. Viết cho người không biết GitHub
 check(
   'có hình minh hoạ nút Star, bản máy tính và bản điện thoại',
-  /const githubSketch = \(/.test(SN) && /sn-gh-dt/.test(SN),
+  /const githubSketch = \(/.test(SN) && /sao-gh-dt/.test(SN),
 );
 check(
   'bước đăng nhập nhắc Continue with Google',
@@ -125,8 +125,8 @@ check(
 );
 
 // 5. Chữ đủ to cho điện thoại, có chừa cho người tắt chuyển động
-const nho = [...CSS.matchAll(/\.sn-[a-z-]+[^{]*\{[^}]*font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)]
-  .filter((m) => !/sn-gh/.test(m[0]) && Number(m[1]) < 16)
+const nho = [...CSS.matchAll(/\.sao-[a-z-]+[^{]*\{[^}]*font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)]
+  .filter((m) => !/sao-gh/.test(m[0]) && Number(m[1]) < 16)
   .map((m) => m[0].split('{')[0].trim());
 check('chữ trong thẻ từ 16px (trừ hình minh hoạ GitHub)', nho.length === 0, nho.join(', '));
 check('tôn trọng prefers-reduced-motion', /prefers-reduced-motion: reduce/.test(CSS));

@@ -43,11 +43,11 @@ check(
   'bấm ảnh trong chat mở cả thư viện ảnh của khung chat đó',
   /openFromLink\(link\);\n\t\};/.test(src) &&
     /document\.addEventListener\('click', pictureClicked, true\);/.test(src) &&
-    /var PICTURE_LINKS = 'a\.nt-img-link, a\.ht-anh';/.test(src),
+    /var PICTURE_LINKS = 'a\.nt-img-link, a\.hthoai-anh';/.test(src),
 );
 check(
   'khung chat là danh sách cuộn gần nhất (chat chính, Nhóm, hộp thư khách...)',
-  /\[data-lb-scope\], \.transcript, \.tm-msgs, \.tm-info-imgs/.test(src) &&
+  /\[data-lb-scope\], \.transcript, \.tm-msgs, \.doi-tin2-imgs/.test(src) &&
     /overflow === 'auto' \|\| overflow === 'scroll'/.test(src),
 );
 check(

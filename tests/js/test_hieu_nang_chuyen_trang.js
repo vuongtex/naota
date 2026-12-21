@@ -110,7 +110,7 @@ async function groupLoader() {
   );
   check(
     "pointing at a rail item starts loading that page's code",
-    /closest\(['"]\.rail-item\[data-page\]['"]\)/.test(read('dashboard/console.js')) &&
+    /closest\(['"]\.cot-muc\[data-page\]['"]\)/.test(read('dashboard/console.js')) &&
       /:data-page="it\.id"/.test(read('dashboard/index.html')),
   );
 }

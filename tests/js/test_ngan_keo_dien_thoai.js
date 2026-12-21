@@ -47,17 +47,17 @@ check(
 );
 check(
   'danh sách menu không tự cuộn bên trong ngăn kéo',
-  /\.rail-nav \{ flex-direction: column; overflow: visible;/.test(CSS),
+  /\.cot-dh \{ flex-direction: column; overflow: visible;/.test(CSS),
 );
 // iPhone 13 Safari: the "System" group spilled over the language picker. The desktop rule
 // gives the nav list `min-height: 0`, so inside the drawer (which scrolls itself) a long menu was squeezed below its
 // content. Nothing in the drawer may shrink.
 var mobile = (CSS.match(
-  /@media \(max-width: 860px\) \{[\s\S]*?\/\* Rail: từ thanh đáy[\s\S]*?\.nav-backdrop, /,
+  /@media \(max-width: 860px\) \{[\s\S]*?\/\* Rail: từ thanh đáy[\s\S]*?\.dieuh-backdrop, /,
 ) || [''])[0];
 check(
   'drawer: the nav list grows but never shrinks below its content',
-  /\.rail-nav \{ flex-direction: column; overflow: visible;[^}]*flex: 1 0 auto;/.test(mobile),
+  /\.cot-dh \{ flex-direction: column; overflow: visible;[^}]*flex: 1 0 auto;/.test(mobile),
 );
 check(
   'drawer: no child of the drawer shrinks (language picker, System block, version row)',
@@ -79,11 +79,11 @@ check(
 );
 check(
   'nền mờ mặc định ẩn, kể cả khi thiếu thuộc tính hidden',
-  /\.nav-backdrop, \.nav-backdrop\[hidden\] \{[^}]*display: none;/.test(CSS),
+  /\.dieuh-backdrop, \.dieuh-backdrop\[hidden\] \{[^}]*display: none;/.test(CSS),
 );
 check(
   'nền mờ chỉ hiện khi ngăn kéo mở',
-  /body\.nav-open \.nav-backdrop \{ display: block; \}/.test(CSS),
+  /body\.nav-open \.dieuh-backdrop \{ display: block; \}/.test(CSS),
 );
 
 // ---- Hành vi: chạy phần ngăn kéo của mobile-chat.js trên một DOM giả ----
@@ -126,7 +126,7 @@ El.prototype.fire = function (t, ev) {
     );
   });
 };
-var els = { navToggle: new El('navToggle'), navBackdrop: new El('navBackdrop') };
+var els = { dieuhBat: new El('dieuhBat'), dieuhBackdrop: new El('dieuhBackdrop') };
 var body = new El('body');
 var now = 1000;
 var mqListeners = [];
@@ -188,26 +188,26 @@ var open = function () {
   return body.classList.contains('nav-open');
 };
 
-els.navToggle.fire('click');
-check('bấm nút menu: ngăn kéo mở, nền mờ hiện', open() && els.navBackdrop.hidden === false);
+els.dieuhBat.fire('click');
+check('bấm nút menu: ngăn kéo mở, nền mờ hiện', open() && els.dieuhBackdrop.hidden === false);
 now += 80;
-els.navToggle.fire('click');
-els.navBackdrop.fire('click');
+els.dieuhBat.fire('click');
+els.dieuhBackdrop.fire('click');
 check('cú bấm thứ hai của cùng một chạm (80ms sau) không đóng ngăn kéo', open());
 now += 500;
-els.navBackdrop.fire('click');
-check('chạm nền mờ sau đó thì đóng như thường', !open() && els.navBackdrop.hidden === true);
-els.navToggle.fire('click');
+els.dieuhBackdrop.fire('click');
+check('chạm nền mờ sau đó thì đóng như thường', !open() && els.dieuhBackdrop.hidden === true);
+els.dieuhBat.fire('click');
 now += 500;
-els.navToggle.fire('click');
+els.dieuhBat.fire('click');
 check('bấm lại nút menu thì đóng', !open());
-els.navToggle.fire('click');
+els.dieuhBat.fire('click');
 now += 10;
 (docListeners.keydown || []).forEach(function (f) {
   f({ key: 'Escape' });
 });
 check('phím Esc đóng ngay, không chờ', !open());
-els.navToggle.fire('click');
+els.dieuhBat.fire('click');
 now += 500;
 mqListeners.forEach(function (f) {
   f();
@@ -220,7 +220,7 @@ mqListeners.forEach(function (f) {
 check('sang màn rộng thì đóng', !open());
 
 // Bấm gì trong ngăn kéo thì đóng nó. Lỗi đã gặp (03/11/2026, điện thoại): bấm nút Cập nhật ở đáy, trang Cập nhật mở
-// ra nhưng menu vẫn che. Nút đó không phải .rail-item nên lọt khỏi bộ chọn đóng ngăn kéo.
+// ra nhưng menu vẫn che. Nút đó không phải .cot-muc nên lọt khỏi bộ chọn đóng ngăn kéo.
 var sel =
   (SRC.match(
     /var picked = e\.target\.closest\('([^']+)'\);\s*if \(picked && phone\.matches\) closeNav\(\)/,
@@ -233,9 +233,9 @@ function khop(cls) {
     return !!m && cls.indexOf(m[1]) >= 0 && !(m[2] && cls.indexOf(m[2]) >= 0);
   });
 }
-check('bấm một mục trên menu thì đóng', khop(['rail-item']));
+check('bấm một mục trên menu thì đóng', khop(['cot-muc']));
 check('bấm nút Cập nhật ở đáy thì đóng', khop(['rf-upd']));
-check('bấm Nâng cao (chỉ bung danh sách con) thì KHÔNG đóng', !khop(['rail-item', 'rail-adv-btn']));
+check('bấm Nâng cao (chỉ bung danh sách con) thì KHÔNG đóng', !khop(['cot-muc', 'rail-adv-btn']));
 
 if (fails.length) {
   console.log('\nFAIL ' + fails.length + ': ' + fails.join(', '));

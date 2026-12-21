@@ -90,7 +90,7 @@
 	}
 
 	const button = (cls, attrs, label) =>
-		`<button type="button" class="nho-undo ${cls}"` +
+		`<button type="button" class="ghinho-hoan ${cls}"` +
 		attrs.map(([name, value]) => ` data-${name}="${esc(value)}"`).join('') +
 		`>${esc(label)}</button>`;
 
@@ -123,15 +123,15 @@
 		const glyph = typeof ic === 'function' ? ic(icon || 'check') : '';
 		const said = tw(ACTS[item.act], { kind: tw(nameKey) });
 		return (
-			`<div class="nho-row"><span class="nho-ic" aria-hidden="true">${glyph}</span>` +
-			`<span class="nho-txt">${esc(said)}: <strong>${esc(item.title)}</strong></span>` +
+			`<div class="ghinho-hang"><span class="ghinho-hinh" aria-hidden="true">${glyph}</span>` +
+			`<span class="ghinho-chu">${esc(said)}: <strong>${esc(item.title)}</strong></span>` +
 			actionButton(item) +
 			'</div>'
 		);
 	}
 
 	const lineHtml = (doi) =>
-		'<div class="nho-line" role="status">' + (doi.items || []).map(rowHtml).join('') + '</div>';
+		'<div class="ghinho-dong" role="status">' + (doi.items || []).map(rowHtml).join('') + '</div>';
 
 	// POST the form; on success swap the row text for `doneKey` and remove the button,
 	// on failure re-enable the button and let it say so.
@@ -139,7 +139,7 @@
 		btn.disabled = true;
 		const succeed = () => {
 			const row = btn.parentNode;
-			const text = row && row.querySelector('.nho-txt');
+			const text = row && row.querySelector('.ghinho-chu');
 			if (text) text.textContent = tw(doneKey);
 			if (row) row.removeChild(btn);
 			if (after) after();
@@ -201,10 +201,10 @@
 
 	function ve(msgEl, doi) {
 		if (!msgEl || !doi) return msgEl;
-		msgEl.classList.add('msg-nho');
+		msgEl.classList.add('tin-nho');
 		const bubble = msgEl.querySelector('.bubble');
 		if (bubble) bubble.innerHTML = lineHtml(doi);
-		const acts = msgEl.querySelector('.msg-acts');
+		const acts = msgEl.querySelector('.tin-lam');
 		if (acts && acts.parentNode) acts.parentNode.removeChild(acts);
 		wire(msgEl, '.doi-undo', undo, doi.brain);
 		wire(msgEl, '.doi-proj', setProject, doi.brain);

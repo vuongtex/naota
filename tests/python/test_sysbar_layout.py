@@ -58,24 +58,24 @@ check(
     all(
         rule in STYLE
         for rule in (
-            '.model-bar {',
+            '.mohinh-thanh {',
             'width: 100%; max-width: 100%; min-width: 0;',
             'padding: 8px 18px 6px;',
         )
     ),
 )
-# Clipping overflow on the model row is FORBIDDEN: the model menu (.mb-pop) is an absolutely
+# Clipping overflow on the model row is FORBIDDEN: the model menu (.mauchon-noi) is an absolutely
 # positioned child sitting entirely above the row, and the row is its containing block. Clip
 # here and the menu vanishes, so clicking the chip does nothing (a real bug, already fixed).
-# The anti-widening belongs on .mb-chip instead, which the next check covers.
+# The anti-widening belongs on .mauchon-the instead, which the next check covers.
 check(
     'model bar KHÔNG cắt tràn (cắt là mất menu đổi model)',
-    'overflow' not in css_block(STYLE, '.model-bar'),
+    'overflow' not in css_block(STYLE, '.mohinh-thanh'),
 )
 CHIP = 'flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden;'
 check(
     'chip model tự chặn bề ngang thay cho việc cắt tràn ở hàng',
-    '.mb-chip {' in STYLE and CHIP in STYLE,
+    '.mauchon-the {' in STYLE and CHIP in STYLE,
 )
 check(
     'nhãn Terminal cho câu lệnh shell vẫn còn (orb dùng)', "label: 'Terminal', cat: 'Local'" in APP

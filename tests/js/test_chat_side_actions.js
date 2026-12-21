@@ -92,11 +92,11 @@ function clickOn(target, rowState) {
 const didMenu = (target, row) => clickOn(target, row).includes('menu');
 const didOpen = (target, row) => clickOn(target, row).includes('open');
 
-// Cây giống renderList dựng: .cside-item > .ci-meta > button.ci-more > svg.ic
-const row = fakeNode('cside-item');
-const moreButton = fakeNode('ci-more', fakeNode('ci-meta', row));
+// Cây giống renderList dựng: .benphien-muc > .muc-phu > button.muc-them > svg.ic
+const row = fakeNode('benphien-muc');
+const moreButton = fakeNode('muc-them', fakeNode('muc-phu', row));
 const moreIcon = fakeNode('ic', moreButton); // svg do ic("ellipsis") tạo
-const rowTitle = fakeNode('ci-title', row);
+const rowTitle = fakeNode('muc-tde', row);
 
 function checkClicks() {
   check('bấm đúng nút ... thì mở menu hàng', didMenu(moreButton));
@@ -131,15 +131,15 @@ function checkSourceAndStyle() {
   // Chốt thứ hai nằm ở CSS: icon trong nút không nhận chuột.
   check(
     'CSS tắt pointer-events cho icon trong nút ...',
-    /\.ci-more \.ic, \.ci-more svg \{[^}]*pointer-events:\s*none/.test(styleCss),
+    /\.muc-them \.ic, \.muc-them svg \{[^}]*pointer-events:\s*none/.test(styleCss),
   );
   check(
     'rê chuột lên hàng thì nút ... hiện',
-    /\.cside-item:hover \.ci-more[^{]*\{[^}]*opacity:\s*1/.test(styleCss),
+    /\.benphien-muc:hover \.muc-them[^{]*\{[^}]*opacity:\s*1/.test(styleCss),
   );
   check(
     'màn cảm ứng không có hover thì nút ... luôn hiện',
-    /@media \(hover: none\) \{\s*\.ci-more \{[^}]*opacity:\s*1/.test(styleCss),
+    /@media \(hover: none\) \{\s*\.muc-them \{[^}]*opacity:\s*1/.test(styleCss),
   );
   const contextMenu =
     /rowEl\.oncontextmenu = \(evt\) => \{\s*evt\.preventDefault\(\);\s*showRowMenu\(rowEl, chat, false\);\s*\};/.test(
@@ -155,12 +155,12 @@ function checkPinnedRow() {
   check('hàng ghim có lớp riêng', sessionsJs.includes("chat.pinned && 'ghim',"));
   check(
     'hàng ghim có dấu ghim đứng trước tiêu đề',
-    /chat\.pinned &&\s*`<span class="ci-pin"/.test(sessionsJs),
+    /chat\.pinned &&\s*`<span class="muc-ghim"/.test(sessionsJs),
   );
-  check('dấu ghim dùng màu nhấn', /\.ci-pin \{[^}]*color:\s*var\(--accent\)/.test(styleCss));
+  check('dấu ghim dùng màu nhấn', /\.muc-ghim \{[^}]*color:\s*var\(--accent\)/.test(styleCss));
   check(
     'CANARY: hàng ghim không còn vạch màu bên trái (bản thiết kế duyệt 09/11)',
-    !/\.cside-item\.ghim \{[^}]*border-left/.test(styleCss),
+    !/\.benphien-muc\.ghim \{[^}]*border-left/.test(styleCss),
   );
 }
 

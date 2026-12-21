@@ -140,7 +140,7 @@ function buildPage(options) {
     return node;
   }
 
-  const contextHost = makeNode('cpCtx');
+  const contextHost = makeNode('hopcCanh2');
   contextHost.hidden = true;
 
   // Server state: the repos attached to the chat, and which of them would lose work on detach.
@@ -289,7 +289,7 @@ function buildPage(options) {
       },
     };
     const errorLine = { textContent: '' };
-    const known = { '.cp-search': search, '.cp-results': results, '.cp-pin-err': errorLine };
+    const known = { '.hopc-tim': search, '.cp-results': results, '.hopc-ghim-loi': errorLine };
     const stubs = {};
     const box = {
       innerHTML: '',
@@ -342,7 +342,7 @@ async function swapWhileDirty() {
   const chip = page.chip();
   check(
     'an open chat with a repo shows the chip with an X',
-    chip && /class="cp-pin-open"/.test(chip.innerHTML) && /class="cp-pin-x"/.test(chip.innerHTML),
+    chip && /class="hopc-ghim-mo"/.test(chip.innerHTML) && /class="hopc-ghim-x"/.test(chip.innerHTML),
     chip && chip.innerHTML.slice(0, 200),
   );
   check('the chip is a group, not a button holding buttons', !!chip && chip.type === undefined);
@@ -363,13 +363,13 @@ async function swapWhileDirty() {
   const listHtml = () => panel.out.innerHTML;
   check(
     'a chosen repo is a plain row with an X, not a button that toggles',
-    /<div class="gh-sel"><div class="cp-mi gh-repo gh-on">/.test(listHtml()) &&
+    /<div class="gh-sel"><div class="hopc-mi gh-repo gh-on">/.test(listHtml()) &&
       /class="gh-row-x" data-gh-x="0"/.test(listHtml()),
     listHtml().slice(0, 300),
   );
   check(
     'any other repo is one tap to add, marked with a +',
-    /<button type="button" class="cp-mi gh-repo" data-gh-i="1"/.test(listHtml()) &&
+    /<button type="button" class="hopc-mi gh-repo" data-gh-i="1"/.test(listHtml()) &&
       /class="gh-add"/.test(listHtml()),
   );
   check(
@@ -455,7 +455,7 @@ async function chipCloseButton() {
   // Section 4: the X on the composer chip itself.
   let page = buildPage({ sid: 's2', attached: ['a/clean'], remote: ['a/clean'] });
   await settle();
-  page.clickChip('.cp-pin-x');
+  page.clickChip('.hopc-ghim-x');
   await settle();
   check(
     "the chip's X takes a clean repo off in one tap, and the chip goes",
@@ -471,7 +471,7 @@ async function chipCloseButton() {
   });
   await settle();
   check('several repos: the X counts them', /gh\.remove_all\{"n":2\}/.test(page.chipHtml()));
-  page.clickChip('.cp-pin-x');
+  page.clickChip('.hopc-ghim-x');
   await settle();
   check(
     "the chip's X on a repo with unsaved work keeps it and opens the picker",
@@ -495,7 +495,7 @@ async function chipCloseButton() {
     /data-gh-go="repos"/.test(secondOpen.box.innerHTML),
   );
 
-  page.clickChip('.cp-pin-open');
+  page.clickChip('.hopc-ghim-mo');
   check('the name of the chip opens the panel', page.opened.slice(-1)[0] === 'github');
 }
 
@@ -553,9 +553,9 @@ function sourceCanaries() {
     (() => {
       const cf = fs.readFileSync(path.join(ROOT, 'dashboard/composer-folder.js'), 'utf8');
       return (
-        /class="cp-pin-open"/.test(cf) &&
-        /class="cp-pin-x"/.test(cf) &&
-        /closest\('\.cp-pin-x'\)\) \{\s*unpinFromChip\(\)/.test(cf) &&
+        /class="hopc-ghim-mo"/.test(cf) &&
+        /class="hopc-ghim-x"/.test(cf) &&
+        /closest\('\.hopc-ghim-x'\)\) \{\s*unpinFromChip\(\)/.test(cf) &&
         /const unpinFromChip = \(\) => \{\s*pin\(''\)/.test(cf)
       );
     })(),

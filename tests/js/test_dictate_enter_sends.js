@@ -73,7 +73,7 @@ check(
 check(
   'inbox: it accepts the page, the reply box and the mic, then calls sendReply',
   /tagName === 'BODY' \|\|\s*tagName === 'HTML' \|\|\s*target === replyBox\(\)/.test(conv) &&
-    /contains\('ib-mic'\)/.test(conv) &&
+    /contains\('hthu-mic'\)/.test(conv) &&
     /evt\.preventDefault\(\);\s*evt\.stopPropagation\(\);\n\s*sendReply\(_conv\);/.test(conv),
 );
 check(
@@ -96,7 +96,7 @@ check(
 );
 check(
   'team: Enter on the recording mic sends instead of only stopping',
-  /var handleMic =\s*state\.dictState !== 'idle' && ev\.target\.classList && ev\.target\.classList\.contains\('tm-mic'\);/.test(
+  /var handleMic =\s*state\.dictState !== 'idle' && ev\.target\.classList && ev\.target\.classList\.contains\('doi-mic'\);/.test(
     teams,
   ),
 );

@@ -44,7 +44,7 @@ function sliceBetween(startMarker, endMarker, searchOffset = 0) {
 // this file only pins the invariant that no floating layer borrows HUD nodes again.
 const navigate = sliceBetween('function navigateTo(id)', '\n\tfunction ', 10);
 check('navigateTo was found', navigate.start !== -1 && navigate.end > navigate.start);
-// _pageLeave hands the nodes back to the HUD before cviewBody is overwritten.
+// _pageLeave hands the nodes back to the HUD before khungtrangThan is overwritten.
 check(
   'leaving a page returns the chat nodes to the HUD first',
   navigate.text.indexOf('_pageLeave') !== -1 &&

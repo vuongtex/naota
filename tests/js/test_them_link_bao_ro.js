@@ -64,7 +64,7 @@ check(
 );
 check(
   'the form has a slot for the status line',
-  sessionsUi.includes('\'<div class="pd-fmsg" role="status" hidden></div>\''),
+  sessionsUi.includes('\'<div class="ngan-fmsg" role="status" hidden></div>\''),
 );
 check(
   'typing again clears the previous status line',
@@ -98,7 +98,7 @@ check(
   dictionaries.vi['proj.link_dup'].includes('{ten}') &&
     dictionaries.en['proj.link_dup'].includes('{ten}'),
 );
-check('the status line is styled', /\.pd-fmsg \{/.test(styles) && /\.pd-fmsg\.loi \{/.test(styles));
+check('the status line is styled', /\.ngan-fmsg \{/.test(styles) && /\.ngan-fmsg\.loi \{/.test(styles));
 check(
   'the flashing row is styled',
   /\.pd-row\.nhay \{ animation: pdNhay/.test(styles) && /@keyframes pdNhay/.test(styles),

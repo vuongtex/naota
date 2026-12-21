@@ -35,11 +35,11 @@
 		const infoButton = tips ? tips.btn(translate('info.more')) : '';
 		const infoBody = tips
 			? tips.body(explanation)
-			: '<div class="info-body">' + explanation + '</div>';
+			: '<div class="chuthich-than">' + explanation + '</div>';
 		const statusRow =
-			'<div class="conn-apimap"><div class="mp-note" id="cmMap">…</div>' + infoButton + '</div>';
+			'<div class="noi-apimap"><div class="mdon-ghi" id="cmMap">…</div>' + infoButton + '</div>';
 		const refreshLabel = escapeHtml(translate('cs.api_map_refresh'));
-		const refreshButton = `<button class="conn-menu-btn" data-m="apimap">${refreshIcon} ${refreshLabel}</button>`;
+		const refreshButton = `<button class="noi-bang-nut" data-m="apimap">${refreshIcon} ${refreshLabel}</button>`;
 		return statusRow + infoBody + refreshButton;
 	};
 

@@ -181,14 +181,14 @@ check(
     /id="agAssets"\$\{saved \? '' : ' disabled'\}/.test(studioJs),
 );
 check('and is told why', /Lưu trợ lý/.test(viDictionary['studio.assets_new'] || ''));
-check('the material row in the form is styled', /\.agent-editor \.ag-assets \{/.test(consoleCss));
+check('the material row in the form is styled', /\.agent-editor \.trolyc-assets \{/.test(consoleCss));
 
 // ---------- 6. focus rings are not clipped (a bug found in the same round) ----------
 // The right pane is `overflow:auto`, and an input's focus ring sits entirely outside its border box
 // (2px outline + 2px outline-offset = 4px). Without padding the orange ring is cut off on both sides.
 check(
   'the right-column pane leaves padding for focus rings',
-  /\.ws-rpane \{ padding:4px; margin:0 -4px; \}/.test(consoleCss),
+  /\.kgian-rpane \{ padding:4px; margin:0 -4px; \}/.test(consoleCss),
 );
 check(
   'and that padding matches the ring width in use',

@@ -6,7 +6,7 @@
    it, saved Obsidian style as `|300`.
 
    One set of document-level listeners serves both .md editors (the Files page tree editor in
-   console.js and the chat file editor in file-editor.js): both use the .ne-wys / .ne-src
+   console.js and the chat file editor in file-editor.js): both use the .sua-wys / .sua-nguon
    classes, so nothing needs installing when an editor opens.
 
    Why `images/` and not `attachments/`: media_gc.media_dirs() treats `attachments/` and
@@ -545,7 +545,7 @@
 
 		function noteImage(el) {
 			if (!el || el.tagName !== 'IMG') return null;
-			return el.closest && el.closest('.ne-wys') ? el : null;
+			return el.closest && el.closest('.sua-wys') ? el : null;
 		}
 
 		function gripOff() {
@@ -564,7 +564,7 @@
 
 		function saveSize(img) {
 			try {
-				var pane = img.closest('.ne-wys');
+				var pane = img.closest('.sua-wys');
 				if (pane) fireInput(pane);
 			} catch (err) {}
 		}
@@ -599,7 +599,7 @@
 			if (!hovered) return;
 			event.preventDefault();
 			event.stopPropagation();
-			var pane = hovered.closest('.ne-wys');
+			var pane = hovered.closest('.sua-wys');
 			dragging = {
 				img: hovered,
 				x: event.clientX,

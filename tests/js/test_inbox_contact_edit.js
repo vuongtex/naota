@@ -28,18 +28,18 @@ check(
 );
 check(
   'the phone keeps its icon, the email is marked with @',
-  /field === 'phone' \? ic\('phone'\) : '<span class="ib-at" aria-hidden="true">@<\/span>'/.test(
+  /field === 'phone' \? ic\('phone'\) : '<span class="hthu-at" aria-hidden="true">@<\/span>'/.test(
     line,
   ),
 );
 check(
   'each line has its pencil, named for screen readers',
-  /ib-ct-edit" title="' \+\s*esc\(caption\) \+\s*'" aria-label="' \+\s*esc\(caption\)/.test(line) &&
+  /hthu-ct-sua" title="' \+\s*esc\(caption\) \+\s*'" aria-label="' \+\s*esc\(caption\)/.test(line) &&
     /ic\('pencil'\)/.test(line),
 );
 check(
   'the pencil turns the value into a box right there (tel / email keyboards)',
-  /class="ib-ct-in" type="' \+\s*\(field === 'phone' \? 'tel' : 'email'\)/.test(line),
+  /class="hthu-ct-vao" type="' \+\s*\(field === 'phone' \? 'tel' : 'email'\)/.test(line),
 );
 const wire = fn(CV, '\tfunction wireContact(panel, conv, caret) {');
 check(
@@ -71,7 +71,7 @@ check(
 );
 check(
   'the @ mark and the box are styled',
-  /\.ib-at \{/.test(CSS) && /\.ib-ct-in \{/.test(CSS) && /\.ib-ct-edit, \.ib-ct-ok \{/.test(CSS),
+  /\.hthu-at \{/.test(CSS) && /\.hthu-ct-vao \{/.test(CSS) && /\.hthu-ct-sua, \.hthu-ct-on \{/.test(CSS),
 );
 check(
   'every new label in both languages',

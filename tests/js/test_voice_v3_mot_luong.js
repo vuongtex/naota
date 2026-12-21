@@ -175,12 +175,12 @@ check(
   'app.js: vòng vẽ orb gọi nhipTheoLoi',
   /if \(followState && stopBtnStamp % 3 === 0\) followTick\(\);/.test(app),
 );
-check('style.css: có .theo-loi-cho', /\.theo-loi-cho \{/.test(css));
+check('style.css: có .theo-loi3-cho', /\.theo-loi3-cho \{/.test(css));
 
 // 6. Chữ đang nghe hiện trong khung chat (bong bóng nháp), không đè lên khối não
 check(
-  'app.js: có nhapGiong dựng bong bóng nháp msg-user trong cột chat',
-  /function nhapGiong\(txt\)/.test(app) && /className = 'msg msg-user msg-nhap-giong'/.test(app),
+  'app.js: có nhapGiong dựng bong bóng nháp tin-nguoi2 trong cột chat',
+  /function nhapGiong\(txt\)/.test(app) && /className = 'msg tin-nguoi2 tin-nhap-giong'/.test(app),
 );
 check(
   'app.js: không còn ghi chữ tạm lên #voiceInterim ngoài nhapGiong',
@@ -191,7 +191,7 @@ check(
   'app.js: gửi tin thì gỡ bong bóng nháp trước',
   /voice\.resetSpokenWords\(\);[^\n]*\n\s*nhapGiong\(''\);/.test(app),
 );
-check('style.css: có .msg-nhap-giong', /\.msg-nhap-giong \.bubble \{/.test(css));
+check('style.css: có .tin-nhap-giong', /\.tin-nhap-giong \.bubble \{/.test(css));
 
 // 7. Tách nói khỏi làm: câu xác nhận kèm dòng "đang làm nền"
 // dòng "đang làm nền" vẽ bằng chat-viec.js (có icon, chữ 16px, lưu kèm khối

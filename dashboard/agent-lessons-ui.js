@@ -41,7 +41,7 @@
 	const infoTip = () => (hasWindow() && window.NaotaInfo) || null;
 	const infoBtn = () => (infoTip() ? infoTip().btn(tw('info.more')) : '');
 	const infoBody = (html) =>
-		infoTip() ? infoTip().body(html) : '<div class="info-body">' + html + '</div>';
+		infoTip() ? infoTip().body(html) : '<div class="chuthich-than">' + html + '</div>';
 
 	const budgetLine = (budget) => {
 		const b = budget || {};
@@ -79,10 +79,10 @@
 	const statusHtml = (opts) => {
 		if (opts.err) {
 			const text = tw('lessons.error', { e: opts.err });
-			return '<div class="pulse-line pulse-err" role="alert">' + esc(text) + '</div>';
+			return '<div class="nhip-dong nhip-loi" role="alert">' + esc(text) + '</div>';
 		}
 		if (opts.msg)
-			return '<div class="pulse-line pulse-ok" role="status">' + esc(opts.msg) + '</div>';
+			return '<div class="nhip-dong nhip-on" role="status">' + esc(opts.msg) + '</div>';
 		return '';
 	};
 
@@ -94,15 +94,15 @@
 		if (!section) return '';
 		if (section.error) {
 			return (
-				'<div class="pulse-sub">' +
+				'<div class="nhip-duoi">' +
 				esc(tw('lessons.title')) +
-				'</div><div class="pulse-line pulse-err">' +
+				'</div><div class="nhip-dong nhip-loi">' +
 				esc(tw('lessons.error_load')) +
 				'</div>'
 			);
 		}
 		const budget = section.budget || {};
-		const note = '<div class="pulse-line pulse-note">' + esc(tw('lessons.budget_note')) + '</div>';
+		const note = '<div class="nhip-dong pulse-note">' + esc(tw('lessons.budget_note')) + '</div>';
 		const select =
 			'<select class="lessons-budget-sel" data-prev="' +
 			esc(currentValue(budget)) +
@@ -112,12 +112,12 @@
 			optionsHtml(budget, tw('lessons.unlimited')) +
 			'</select>';
 		return [
-			'<div class="lessons-part" data-slug="' + esc(section.slug || ''),
+			'<div class="baihoc-part" data-slug="' + esc(section.slug || ''),
 			'" data-agent="' + esc(section.agent_key || '') + '">',
-			'<div class="pulse-sub">' + esc(tw('lessons.title')) + infoBtn() + '</div>',
+			'<div class="nhip-duoi">' + esc(tw('lessons.title')) + infoBtn() + '</div>',
 			infoBody(note),
-			'<div class="pulse-line">' + esc(budgetLine(budget)) + '</div>',
-			'<label class="lessons-budget"><span>' + esc(tw('lessons.budget_label')) + '</span>',
+			'<div class="nhip-dong">' + esc(budgetLine(budget)) + '</div>',
+			'<label class="baihoc-budget"><span>' + esc(tw('lessons.budget_label')) + '</span>',
 			select + '</label>',
 			statusHtml(o),
 			'</div>',
@@ -133,13 +133,13 @@
 		const budget = section.budget || {};
 		const today = tw('lessons.cap_today', { used: budget.used || 0 });
 		return [
-			'<div class="lessons-part lessons-cap" data-compact="1" data-slug="',
+			'<div class="baihoc-part lessons-cap" data-compact="1" data-slug="',
 			esc(section.slug || '') + '">',
-			'<label class="lessons-budget"><span>' + esc(tw('lessons.cap_before')) + '</span>',
+			'<label class="baihoc-budget"><span>' + esc(tw('lessons.cap_before')) + '</span>',
 			'<select class="lessons-budget-sel" data-prev="' + esc(currentValue(budget)) + '">',
 			optionsHtml(budget, tw('lessons.cap_unlimited')) + '</select>',
 			'<span>' + esc(tw('lessons.cap_after')) + '</span></label>',
-			'<div class="pulse-line pulse-note">' + esc(today) + '</div>',
+			'<div class="nhip-dong pulse-note">' + esc(today) + '</div>',
 			statusHtml(opts || {}),
 			'</div>',
 		].join('');
@@ -191,7 +191,7 @@
 
 	const makeNote = () => {
 		const note = document.createElement('div');
-		note.className = 'pulse-line pulse-err lessons-note';
+		note.className = 'nhip-dong nhip-loi lessons-note';
 		note.setAttribute('role', 'alert');
 		return note;
 	};
@@ -226,7 +226,7 @@
 			const target = ev.target;
 			const isPicker =
 				target && target.classList && target.classList.contains('lessons-budget-sel');
-			const box = isPicker ? target.closest('.lessons-part') : null;
+			const box = isPicker ? target.closest('.baihoc-part') : null;
 			if (box) setBudget(box, target);
 		});
 	}

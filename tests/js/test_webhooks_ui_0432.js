@@ -75,8 +75,8 @@ check(
   'overview: running count, events in 24 h, need you, errors',
   st.includes('1/2') &&
     st.includes('>42<') &&
-    /wh-stat ask"><b>2</.test(st) &&
-    /wh-stat bad"><b>1</.test(st),
+    /moc-stat ask"><b>2</.test(st) &&
+    /moc-stat bad"><b>1</.test(st),
 );
 check(
   'overview without health shows a dash, not zero',
@@ -96,11 +96,11 @@ check(
 const rows = W.rowsHtml(hook.history, '', now);
 check(
   'runs are grouped under a day line',
-  (rows.match(/class="wh-day"/g) || []).length === 2 && rows.includes('wh.today'),
+  (rows.match(/class="moc-ngay"/g) || []).length === 2 && rows.includes('wh.today'),
 );
 check(
   'paging appends under the last day without repeating its line',
-  !W.rowsHtml([hook.history[0]], rows.match(/data-day="([^"]+)"/)[1], now).includes('wh-day'),
+  !W.rowsHtml([hook.history[0]], rows.match(/data-day="([^"]+)"/)[1], now).includes('moc-ngay'),
 );
 check('the [SILENT] marker is not shown', !rows.includes('[SILENT]'));
 check(
@@ -135,7 +135,7 @@ check(
 // Wiring: the popup is built once and only its inside changes; it closes only by the owner.
 check(
   'the popup shell is built in one place (openShell)',
-  (js.match(/class="wh-scrim whClose"/g) || []).length === 1,
+  (js.match(/class="moc-man whClose"/g) || []).length === 1,
 );
 check(
   'switching a tab does not rebuild the popup',
@@ -147,7 +147,7 @@ check(
 );
 check(
   'a refresh keeps the popup open and redraws its head in place',
-  js.includes("var head = popup.el.querySelector('.wh-dhead');") &&
+  js.includes("var head = popup.el.querySelector('.moc-dhead');") &&
     js.includes('head.innerHTML = headHtml(hook, popup.tab);'),
 );
 check(

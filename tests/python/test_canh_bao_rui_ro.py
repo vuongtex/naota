@@ -52,7 +52,7 @@ def joined_or_pass(items):
 # ---- every one of the three connect flows draws the warning ----
 for flow in ('openApikeyFlow', 'openOauthFlow', 'openQrFlow'):
     body = function_body(flow)
-    check(f'{flow} có vẽ khối cảnh báo rủi ro (conn-risk)', 'conn-risk' in body)
+    check(f'{flow} có vẽ khối cảnh báo rủi ro (noi-rui)', 'noi-rui' in body)
     # The connector is the second parameter, whatever the function calls it.
     guard = re.escape(second_param(flow)) + r'\.risk\s*\?'
     check(
@@ -122,7 +122,7 @@ check(
 )
 
 # ---- RULE 3: a warning must be READABLE, like the instructions ----
-# .conn-risk uses white-space: pre-line as well, so line breaks in the JSON show as written.
+# .noi-rui uses white-space: pre-line as well, so line breaks in the JSON show as written.
 WRAP_AT = 200
 unbroken, overlong = [], []
 for entry in connectors:

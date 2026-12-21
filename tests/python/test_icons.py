@@ -206,7 +206,7 @@ def balanced_block(src, opening):
 def call_arguments(src, opening):
     """Tách đối số của một lời gọi; opening trỏ vào dấu '(' mở.
 
-    Chỉ cắt ở dấu phẩy NGOÀI CÙNG, nên ic("check", {cls: "ic-ok"}) vẫn là một đối số
+    Chỉ cắt ở dấu phẩy NGOÀI CÙNG, nên ic("check", {cls: "hinh-on"}) vẫn là một đối số
     chứ không bị xé đôi.
     """
     inner = balanced_block(src, opening)[0][1:-1]
@@ -392,7 +392,7 @@ def scan_x_text_icon():
 
     x-text đổ vào textContent, nên bind meta.icon / it.icon / collapseIcon... là icon
     hiện thành CHỮ: chuỗi <svg> in nguyên mã nguồn, còn tên icon như "brain" in nguyên
-    tên lên tiêu đề trang, đúng lỗi đã lọt ở cview-title. Quét cả index.html lẫn các
+    tên lên tiêu đề trang, đúng lỗi đã lọt ở khungtrang-tde. Quét cả index.html lẫn các
     file .js (template Alpine dựng bằng chuỗi).
     """
     hits = []
@@ -472,7 +472,7 @@ check('bộ icon nạp trước mọi file dùng nó', 0 < api_at < theme_at)
 check('style.css có lớp .ic', '.ic {' in STYLE)
 check('icon co theo cỡ chữ chứ không cứng px', 'width: 1em;' in STYLE and 'height: 1em;' in STYLE)
 check('icon canh theo đường chân chữ', 'vertical-align: -0.14em;' in STYLE)
-check('có lớp tô đặc cho đèn trạng thái', '.ic-fill { fill: currentColor; }' in STYLE)
+check('có lớp tô đặc cho đèn trạng thái', '.hinh-to2 { fill: currentColor; }' in STYLE)
 reduced_motion = 'prefers-reduced-motion' in STYLE and '.ic-spin { animation: none; }' in STYLE
 check('icon quay tôn trọng prefers-reduced-motion', reduced_motion)
 

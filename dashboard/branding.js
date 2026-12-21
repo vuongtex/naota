@@ -43,14 +43,14 @@
 		'border:1px solid var(--border);color:var(--text);border-radius:7px;padding:8px 10px;font-size:14px}',
 		'.dom-field input:focus{outline:none;border-color:var(--accent)}',
 		'.dom-field .gcard-btn{flex:0 0 auto;width:auto;white-space:nowrap;margin-top:0}',
-		'.dom-status{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}',
-		'.dom-badge{font-size:12.5px;padding:3px 10px;border-radius:20px;border:1px solid var(--hairline);background:var(--surface-2);color:var(--text2);white-space:nowrap}',
-		'.dom-badge.ok{background:var(--ok-wash);border-color:var(--green);color:var(--green)}',
-		'.dom-badge.warn{background:var(--warn-wash);border-color:var(--warn-line);color:var(--warn-ink)}',
-		'.dom-badge.bad{background:var(--danger-wash);border-color:var(--danger-line);color:var(--red)}',
-		'.dom-ssl{display:flex;gap:6px;margin-top:9px}',
-		'.dom-ssl .gcard-btn{flex:1 1 0;width:auto;white-space:nowrap;margin-top:0}',
-		'.dom-guide{margin-top:10px;font-size:13px;line-height:1.55;color:var(--text);display:flex;flex-direction:column;gap:8px}',
+		'.tenmien-tthai{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}',
+		'.tenmien-huy{font-size:12.5px;padding:3px 10px;border-radius:20px;border:1px solid var(--hairline);background:var(--surface-2);color:var(--text2);white-space:nowrap}',
+		'.tenmien-huy.ok{background:var(--ok-wash);border-color:var(--green);color:var(--green)}',
+		'.tenmien-huy.warn{background:var(--warn-wash);border-color:var(--warn-line);color:var(--warn-ink)}',
+		'.tenmien-huy.bad{background:var(--danger-wash);border-color:var(--danger-line);color:var(--red)}',
+		'.tenmien-ssl{display:flex;gap:6px;margin-top:9px}',
+		'.tenmien-ssl .gcard-btn{flex:1 1 0;width:auto;white-space:nowrap;margin-top:0}',
+		'.tenmien-hdan{margin-top:10px;font-size:13px;line-height:1.55;color:var(--text);display:flex;flex-direction:column;gap:8px}',
 		'.dom-step{display:grid;grid-template-columns:25px minmax(0,1fr);gap:8px;padding:9px 10px;background:var(--surface-1);border:1px solid var(--hairline);border-radius:9px}',
 		'.dom-step.done{border-color:var(--ok-line);background:var(--ok-wash)}',
 		'.dom-step.warn{border-color:var(--warn-line);background:var(--warn-wash)}',
@@ -60,9 +60,9 @@
 		'.dom-copy{margin:7px 0 0;padding:5px 9px;border:1px solid var(--hairline);border-radius:7px;background:var(--surface-2);color:var(--text);cursor:pointer}',
 		'.dom-copy:hover{border-color:var(--info-line);color:var(--info-ink)}',
 		'.dom-open{display:inline-block;margin-top:6px;color:var(--green);text-decoration:none}.dom-open:hover{text-decoration:underline}',
-		'.dom-docs{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid var(--surface-3)}',
-		'.dom-docs a{font-size:12.5px;color:var(--link-ink);text-decoration:none}.dom-docs a:hover{text-decoration:underline}',
-		'@media(max-width:600px){.dom-field,.dom-ssl{flex-direction:column}.dom-field .gcard-btn,.dom-ssl .gcard-btn{width:100%}}',
+		'.tenmien-tlieu{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid var(--surface-3)}',
+		'.tenmien-tlieu a{font-size:12.5px;color:var(--link-ink);text-decoration:none}.tenmien-tlieu a:hover{text-decoration:underline}',
+		'@media(max-width:600px){.dom-field,.tenmien-ssl{flex-direction:column}.dom-field .gcard-btn,.tenmien-ssl .gcard-btn{width:100%}}',
 	];
 
 	function injectDomainCss() {
@@ -196,7 +196,7 @@
 		var badge = byId(id);
 		if (!badge) return;
 		badge.textContent = text;
-		badge.className = 'dom-badge ' + (tone || '');
+		badge.className = 'tenmien-huy ' + (tone || '');
 	}
 
 	function setDisplay(el, value) {
@@ -287,7 +287,7 @@
 	// Offer the free Hostinger name as the DOMAIN_NAME line to paste.
 	function offerFreeName(suggested, guide) {
 		var envLine = 'DOMAIN_NAME=' + suggested;
-		var field = byId('setDomain');
+		var field = byId('datDomain');
 		if (field && !field.value) field.placeholder = suggested;
 		var offer =
 			titled(window.t('brand.suggest_title'), window.t('brand.suggest_desc')) +
@@ -296,29 +296,29 @@
 	}
 
 	function paintDnsBadge(info) {
-		if (info.dns_ok) paintBadge('dnsBadge', window.t('brand.dns_ok'), 'ok');
+		if (info.dns_ok) paintBadge('dnsHuy', window.t('brand.dns_ok'), 'ok');
 		else if (info.dns_ip)
-			paintBadge('dnsBadge', window.t('brand.dns_wrong_ip', { ip: info.dns_ip }), 'bad');
-		else paintBadge('dnsBadge', window.t('brand.dns_none'), 'warn');
+			paintBadge('dnsHuy', window.t('brand.dns_wrong_ip', { ip: info.dns_ip }), 'bad');
+		else paintBadge('dnsHuy', window.t('brand.dns_none'), 'warn');
 	}
 
 	function paintSslBadge(info, onHostinger, problem) {
-		if (info.ssl_active) paintBadge('sslBadge', window.t('brand.ssl_on'), 'ok');
-		else if (problem && info.dns_ok) paintBadge('sslBadge', window.t(problem[0]), problem[1]);
-		else if (onHostinger) paintBadge('sslBadge', window.t('brand.ssl_hostinger'), 'warn');
-		else if (info.ssl_enabled) paintBadge('sslBadge', window.t('brand.ssl_pending'), 'warn');
-		else paintBadge('sslBadge', window.t('brand.ssl_off'), '');
+		if (info.ssl_active) paintBadge('sslHuy', window.t('brand.ssl_on'), 'ok');
+		else if (problem && info.dns_ok) paintBadge('sslHuy', window.t(problem[0]), problem[1]);
+		else if (onHostinger) paintBadge('sslHuy', window.t('brand.ssl_hostinger'), 'warn');
+		else if (info.ssl_enabled) paintBadge('sslHuy', window.t('brand.ssl_pending'), 'warn');
+		else paintBadge('sslHuy', window.t('brand.ssl_off'), '');
 	}
 
 	function labelButtons(info, onHostinger) {
-		var sslButton = byId('sslToggle');
+		var sslButton = byId('sslBat');
 		if (sslButton) {
 			sslButton.style.display = onHostinger ? 'none' : '';
 			sslButton.textContent = info.ssl_active
 				? window.t('brand.reactivate')
 				: window.t('qs.ssl_on');
 		}
-		var recheck = byId('checkDomain');
+		var recheck = byId('kiemDomain');
 		if (recheck) recheck.textContent = window.t('qs.recheck');
 	}
 
@@ -385,9 +385,9 @@
 	function renderDomainStatus(info) {
 		lastDomain = info || { domain: '' };
 		var parts = {
-			row: byId('domStatusRow'),
-			sslRow: byId('domSslRow'),
-			guide: byId('domainGuide'),
+			row: byId('tenmienTthaiHang'),
+			sslRow: byId('tenmienSslHang'),
+			guide: byId('domainHdan'),
 		};
 		if (!info || !info.domain) return drawWithoutDomain(info, parts);
 		setDisplay(parts.row, 'flex');
@@ -409,9 +409,9 @@
 	}
 
 	async function storeDomain() {
-		var field = byId('setDomain');
+		var field = byId('datDomain');
 		var domain = ((field && field.value) || '').trim();
-		var saveButton = byId('saveDomain');
+		var saveButton = byId('luuDomain');
 		if (saveButton) saveButton.disabled = true;
 		showNote(DOMAIN_NOTE, window.t('brand.saving_checking'), false);
 		try {
@@ -445,9 +445,9 @@
 	// Turn SSL on: store the intent and ask for a certificate right away (the server probes
 	// HTTPS), then refresh the card.
 	async function requestSsl() {
-		var domain = ((byId('setDomain') || {}).value || '').trim();
+		var domain = ((byId('datDomain') || {}).value || '').trim();
 		if (!domain) return showNote(DOMAIN_NOTE, window.t('brand.enter_domain_first'), true);
-		var sslButton = byId('sslToggle');
+		var sslButton = byId('sslBat');
 		if (sslButton) sslButton.disabled = true;
 		showNote(DOMAIN_NOTE, window.t('brand.enabling_ssl'), false);
 		try {
@@ -475,7 +475,7 @@
 			var res = await fetch('/settings');
 			var settings = await res.json();
 			var savedDomain = (settings.domain || {}).custom || '';
-			var field = byId('setDomain');
+			var field = byId('datDomain');
 			if (field) field.value = savedDomain;
 			customLogo = !!(settings.branding || {}).logo_ext;
 			showLogoSource();
@@ -493,7 +493,7 @@
 		try {
 			await navigator.clipboard.writeText(button.getAttribute('data-copy') || '');
 			var label = button.textContent;
-			button.innerHTML = window.t('brand.copied') + ' ' + ic('check', { cls: 'ic-ok' });
+			button.innerHTML = window.t('brand.copied') + ' ' + ic('check', { cls: 'hinh-on' });
 			setTimeout(() => {
 				button.textContent = label;
 			}, 1300);
@@ -510,21 +510,21 @@
 	function wireUp() {
 		injectDomainCss();
 		listen('settingsBtn', 'click', () => setTimeout(loadSettingsValues, 50));
-		listen('brandLogoInput', 'change', (event) => {
+		listen('hieuLogoO', 'change', (event) => {
 			var picked = event.target.files && event.target.files[0];
 			if (picked) sendLogo(picked);
 			event.target.value = ''; // lets the same file be picked again
 		});
-		listen('brandLogoReset', 'click', restoreDefaultLogo);
-		listen('saveDomain', 'click', storeDomain);
-		listen('setDomain', 'keydown', (event) => {
+		listen('hieuLogoDatlai', 'click', restoreDefaultLogo);
+		listen('luuDomain', 'click', storeDomain);
+		listen('datDomain', 'keydown', (event) => {
 			if (event.key !== 'Enter') return;
 			event.preventDefault();
 			storeDomain();
 		});
-		listen('checkDomain', 'click', refreshDomain);
-		listen('sslToggle', 'click', requestSsl);
-		listen('domainGuide', 'click', copyFromGuide);
+		listen('kiemDomain', 'click', refreshDomain);
+		listen('sslBat', 'click', requestSsl);
+		listen('domainHdan', 'click', copyFromGuide);
 		// The controls now sit in the always visible sidebar, so load the current values at once.
 		loadSettingsValues();
 	}

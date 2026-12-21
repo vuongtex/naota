@@ -104,15 +104,15 @@ check(
 // ---------- Part 2: the toolbar button and what it calls ----------
 const htmlAt = (id) => INDEX_HTML.indexOf('id="' + id + '"');
 check(
-  'index.html has the vtDaily button on the Vault toolbar',
-  INDEX_HTML.includes('id="vtDaily"'),
+  'index.html has the caythuDaily button on the Vault toolbar',
+  INDEX_HTML.includes('id="caythuDaily"'),
 );
 check(
   'it is placed after the new-file button and before refresh',
-  htmlAt('vtNewFile') < htmlAt('vtDaily') && htmlAt('vtDaily') < htmlAt('vtRefresh'),
+  htmlAt('caythuMoiTep') < htmlAt('caythuDaily') && htmlAt('caythuDaily') < htmlAt('caythuRefresh'),
 );
 check('its tooltip is translated', INDEX_HTML.includes('data-i18n-title="vault.daily"'));
-check('_vtWire looks the button up', /getElementById\(['"]vtDaily['"]\)/.test(CONSOLE_JS));
+check('_vtWire looks the button up', /getElementById\(['"]caythuDaily['"]\)/.test(CONSOLE_JS));
 check(
   'a click runs _vtOpenTodayNote',
   /dailyBtn\.onclick = \(\) => _vtOpenTodayNote\(\)/.test(CONSOLE_JS),
@@ -139,7 +139,7 @@ check(
 // inPlace pulls the editor back into the frame even if it was left maximised.
 check(
   'openNote maximises only on request and inPlace always means the frame',
-  /if \(options && options\.full\) editor\.classList\.add\(['"]ne-full['"]\);\s*else if \(!wasOpen \|\| \(options && options\.inPlace\)\) editor\.classList\.remove\(['"]ne-full['"]\);/.test(
+  /if \(options && options\.full\) editor\.classList\.add\(['"]sua-day2['"]\);\s*else if \(!wasOpen \|\| \(options && options\.inPlace\)\) editor\.classList\.remove\(['"]sua-day2['"]\);/.test(
     CONSOLE_JS,
   ),
 );

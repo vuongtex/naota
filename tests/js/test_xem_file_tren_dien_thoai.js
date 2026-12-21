@@ -94,7 +94,7 @@ runGroup([
   ],
   [
     'the maximised note editor (always maximised when narrow) pads the iPhone safe area',
-    () => /\.note-editor\.ne-full \{[^}]*padding: env\(safe-area-inset-top, 0px\)/.test(styleCss),
+    () => /\.ghi-trinhsua\.sua-day2 \{[^}]*padding: env\(safe-area-inset-top, 0px\)/.test(styleCss),
   ],
   ['card header sticks to the top while the body scrolls', () => /position:sticky/.test(narrowCss)],
   ['icon buttons are finger sized (>=40px)', () => /\.jvfe-btn\.icon\{width:40px/.test(narrowCss)],

@@ -32,14 +32,14 @@
 		// ---- 1) Header: on a phone the bell and the + button live up there; a computer gets them back ----
 		// The model chip (#mbOpen) and its picker (#mbPop) stay where they are: on a phone too the chip sits beside
 		// the Effort chip, as on a computer. It once lived in the phone header; the composer is compact enough now.
-		var header = document.querySelector('.hud-top');
+		var header = document.querySelector('.man-tren');
 		var newChatBtn = document.getElementById('newChatBtn');
 		var newChatHome = newChatBtn ? newChatBtn.parentElement : null;
-		var bell = document.getElementById('notificationTrigger');
+		var bell = document.getElementById('thongbaoKich');
 		var bellHome = bell ? { el: bell, parent: bell.parentElement, next: bell.nextSibling } : null;
 
 		function bellToHeader() {
-			var menuBtn = document.getElementById('navToggle');
+			var menuBtn = document.getElementById('dieuhBat');
 			var after =
 				menuBtn && menuBtn.parentElement === header ? menuBtn.nextSibling : header.firstChild;
 			header.insertBefore(bell, after);
@@ -70,18 +70,18 @@
 		function buildDrawerBox() {
 			if (drawerBox || !rail) return;
 			drawerBox = document.createElement('div');
-			drawerBox.className = 'rail-sys';
+			drawerBox.className = 'cot-sys';
 			drawerLabel = document.createElement('div');
-			drawerLabel.className = 'rail-sys-lbl';
+			drawerLabel.className = 'cot-sys-nhan2';
 			// Since 1.3.0 the sidebar has a "System" block of its own, so this box is named for what it holds: the brain.
 			drawerLabel.textContent = window.t(BRAIN_LABEL_KEY);
 			drawerButtons = document.createElement('div');
-			drawerButtons.className = 'rail-sys-btns';
+			drawerButtons.className = 'cot-sys-cacnut';
 			drawerBox.appendChild(drawerLabel);
 			drawerBox.appendChild(drawerButtons);
 			// 1.3.1 (owner): at the top of the drawer, just under the logo, so opening the menu tells which brain
 			// every page reads before any item does.
-			var nav = rail.querySelector('.rail-nav');
+			var nav = rail.querySelector('.cot-dh');
 			if (nav) nav.parentNode.insertBefore(drawerBox, nav);
 			else rail.insertBefore(drawerBox, rail.firstChild);
 		}
@@ -92,9 +92,9 @@
 			buildDrawerBox();
 			if (!drawerBox) return;
 			borrowed.push({ el: el, parent: el.parentElement, next: el.nextSibling });
-			var foot = intoFoot && rail && rail.querySelector('.rail-foot');
+			var foot = intoFoot && rail && rail.querySelector('.cot-chan');
 			if (foot) {
-				foot.insertBefore(el, foot.querySelector('.rail-collapse-btn'));
+				foot.insertBefore(el, foot.querySelector('.cot-thu-nut'));
 				return;
 			}
 			(intoButtons ? drawerButtons : drawerBox).appendChild(el);
@@ -122,16 +122,16 @@
 				return;
 			}
 			if (!borrowed.length) {
-				borrow(document.querySelector('.navbar-brain'), false);
-				borrow(document.getElementById('soundToggle'), true, true); // sound right before light/dark
-				borrow(document.getElementById('themeToggle'), true, true);
+				borrow(document.querySelector('.thanhdh-nao'), false);
+				borrow(document.getElementById('tiengBat'), true, true); // sound right before light/dark
+				borrow(document.getElementById('themeBat'), true, true);
 				// There is no header speaker and no composer speaker any more (the voice follows the mic), and the
 				// "VỪA GỌI" strip is gone too (tool steps show inside the chat), so nothing else is borrowed.
 			}
 			// The label must never stand alone. The borrowed controls belong to the HUD, which a few paths redraw
 			// (brain switch, page switch); they then vanish from the box and leave only the label. Keep the box
 			// while a control remains, drop it once none does.
-			if (drawerBox && !drawerBox.querySelector('.navbar-brain, #themeToggle')) {
+			if (drawerBox && !drawerBox.querySelector('.thanhdh-nao, #themeBat')) {
 				var leftovers = borrowed;
 				borrowed = [];
 				// Anything still in the foot goes home, so the next pass borrows it from its real place.
@@ -171,8 +171,8 @@
 		}
 
 		// ---- 5) Navigation drawer ----
-		var menuToggle = document.getElementById('navToggle');
-		var backdrop = document.getElementById('navBackdrop');
+		var menuToggle = document.getElementById('dieuhBat');
+		var backdrop = document.getElementById('dieuhBackdrop');
 		var openedAt = 0;
 		function drawerOpen() {
 			return document.body.classList.contains('nav-open');
@@ -204,7 +204,7 @@
 			rail.addEventListener('click', function (e) {
 				// Picking a navigation item closes the drawer, and so does the Update button at the foot (.rf-upd),
 				// which opens a page too. "Nâng cao" only unfolds a sub-list; closing then would leave nothing to pick.
-				var picked = e.target.closest('.rail-item:not(.rail-adv-btn), .rf-upd');
+				var picked = e.target.closest('.cot-muc:not(.rail-adv-btn), .rf-upd');
 				if (picked && phone.matches) closeNav();
 			});
 		}

@@ -14,7 +14,7 @@ function check(label, passed) {
 const contains = (html, piece) => html.indexOf(piece) !== -1;
 const countOf = (html, pattern) => (html.match(pattern) || []).length;
 const actAttr = (name) => 'data-act="' + name + '"';
-const buttonCount = (html) => countOf(html, /class="msg-act"/g);
+const buttonCount = (html) => countOf(html, /class="tin-lam1"/g);
 
 // Dựng mốc giờ theo giờ địa phương của máy, để test không phụ thuộc múi giờ nơi chạy.
 const sentAt = new Date(2026, 6, 27, 6, 38, 0).getTime(); // 27/07/2026 lúc 06:38
@@ -38,7 +38,7 @@ check(
 check('missing ts: full time is empty', Acts.fmtTimeFull(0) === '');
 check('broken ts: short time is empty', Acts.fmtTime('khong-phai-so') === '');
 const undatedRow = Acts.actsHtml('user', 0);
-check('missing ts: row has no time cell', !contains(undatedRow, 'msg-time'));
+check('missing ts: row has no time cell', !contains(undatedRow, 'tin-gio'));
 check('missing ts: buttons are still there', contains(undatedRow, actAttr('rewind')));
 
 // Mục 3: tin người dùng gồm giờ, Tua lại, Trích dẫn, Sao chép. Tua lại thay cho cặp
@@ -46,7 +46,7 @@ check('missing ts: buttons are still there', contains(undatedRow, actAttr('rewin
 let row = Acts.actsHtml('user', sentAt);
 check(
   'user row: time cell present',
-  contains(row, '<span class="msg-time"') && contains(row, '>06:38</span>'),
+  contains(row, '<span class="tin-gio"') && contains(row, '>06:38</span>'),
 );
 check('user row: full time sits in the title', contains(row, '27/07/2026 06:38'));
 check('user row: rewind button present', contains(row, actAttr('rewind')));
@@ -61,7 +61,7 @@ check('user row: buttons never submit a form', countOf(row, /type="button"/g) ==
 // Các nút còn lại bấm nhầm đều vô hại: Trích dẫn chỉ đưa đoạn trích lên ô nhập, Ghim bấm lại là
 // bỏ ghim, Loa bấm lại là dừng đọc.
 row = Acts.actsHtml('naota', sentAt);
-check('naota row: time present', contains(row, 'msg-time'));
+check('naota row: time present', contains(row, 'tin-gio'));
 check(
   'naota row: no rerun button of any kind',
   !contains(row, actAttr('retry')) && !contains(row, actAttr('rewind')),
@@ -102,9 +102,9 @@ function linkSiblings(messages) {
   return messages;
 }
 const [firstQuestion, firstAnswer] = linkSiblings([
-  fakeMessage('msg msg-user', 'câu hỏi một'),
+  fakeMessage('msg tin-nguoi2', 'câu hỏi một'),
   fakeMessage('msg msg-naota', ''),
-  fakeMessage('msg msg-user', 'câu hỏi hai'),
+  fakeMessage('msg tin-nguoi2', 'câu hỏi hai'),
   fakeMessage('msg msg-naota', ''),
 ]);
 
@@ -121,7 +121,7 @@ check('null node does not throw', Acts.isUserMsg(null) === false);
 row = Acts.actsHtml('user', sentAt, false);
 check('image only: no rewind', !contains(row, actAttr('rewind')));
 check('image only: copy kept', contains(row, actAttr('copy')));
-check('image only: time kept', contains(row, 'msg-time'));
+check('image only: time kept', contains(row, 'tin-gio'));
 check('image only: no quote (no text to quote)', !contains(row, actAttr('quote')));
 check('image only: a single button left', buttonCount(row) === 1);
 

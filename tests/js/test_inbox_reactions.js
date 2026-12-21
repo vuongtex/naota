@@ -70,12 +70,12 @@ check(
 );
 check(
   "it sits on the reactor's side, as a reaction line, not a bubble",
-  tim.indexOf('class="ht-msg ht-react khach"') !== -1 && tim.indexOf('ht-bubble') === -1,
+  tim.indexOf('class="hthoai-tin hthoai-camxuc khach"') !== -1 && tim.indexOf('hthoai-bubble') === -1,
 );
 const bo = renderReaction({ metadata: { reaction: { removed: true, code: '' } } }, 'khach', 'Lan');
 check(
   'taken back: says so, dimmed',
-  bo.indexOf('Lan bỏ cảm xúc') !== -1 && bo.indexOf('ht-react khach off') !== -1,
+  bo.indexOf('Lan bỏ cảm xúc') !== -1 && bo.indexOf('hthoai-camxuc khach off') !== -1,
 );
 const la = renderReaction(
   { metadata: { reaction: { emoji: '👍', target_text: '' } } },

@@ -242,9 +242,9 @@ function latestListUrl() {
   const listCalls = requestedUrls.filter((url) => url.indexOf('/conversations?') === 0);
   return listCalls[listCalls.length - 1] || '';
 }
-const visibleRows = () => (dom.get('.ht-list').innerHTML.match(/class="ht-item /g) || []).length;
+const visibleRows = () => (dom.get('.ht-list').innerHTML.match(/class="hthoai-muc /g) || []).length;
 async function typeSearch(text) {
-  const box = dom.get('.ht-search');
+  const box = dom.get('.hthoai-tim');
   box.value = text;
   box.oninput();
   await settle();
@@ -267,7 +267,7 @@ async function typeSearch(text) {
   // Leaving the inbox and coming back draws the whole inbox again from nothing.
   inbox.render(container);
   await settle();
-  let searchBox = dom.get('.ht-search');
+  let searchBox = dom.get('.hthoai-tim');
   check(
     'REGRESSION: after the inbox is rebuilt, the search box shows the query that still filters the list',
     searchBox.value === queryOf(latestListUrl()),
@@ -285,7 +285,7 @@ async function typeSearch(text) {
   // Coming in from a bot card should list that bot's chats, not keep the old search.
   inbox.mo({ bot_id: 'b1' });
   await settle();
-  searchBox = dom.get('.ht-search');
+  searchBox = dom.get('.hthoai-tim');
   check(
     'REGRESSION: opening the inbox from a bot card drops a leftover search',
     queryOf(latestListUrl()) === '' && searchBox.value === '',

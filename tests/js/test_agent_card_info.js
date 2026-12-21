@@ -71,18 +71,18 @@ const h = ctx.window.aboutHtml(
 );
 check(
   '(i) button with a label naming the assistant',
-  h.includes('class="info-i"') && h.includes('Mô tả Naota Mây &lt;b&gt;'),
+  h.includes('class="chuthich-i"') && h.includes('Mô tả Naota Mây &lt;b&gt;'),
 );
 check(
   'hidden block holds the whole role, the name and the tags',
-  /<div class="info-body" hidden>/.test(h) &&
+  /<div class="chuthich-than" hidden>/.test(h) &&
     h.includes('Trợ lý chăm khách qua Zalo và Telegram, trả lời 24/7') &&
-    h.includes('<p class="ws-info-name"><strong>Naota Mây &lt;b&gt;</strong></p>') &&
+    h.includes('<p class="kgian-tin2-ten"><strong>Naota Mây &lt;b&gt;</strong></p>') &&
     h.includes('Bán hàng'),
 );
 check(
   'button and block are siblings, so info-tip.js finds the block',
-  /^<span class="ws-item-info"><button[^]*<\/button><div class="info-body" hidden>/.test(h),
+  /^<span class="ws-item-info"><button[^]*<\/button><div class="chuthich-than" hidden>/.test(h),
 );
 check(
   'no role and no tags: no (i)',
@@ -115,15 +115,15 @@ const num = (re) => {
 };
 const pillRight = num(/\.ws-item-end \{ position: absolute; right: (\d+)px;/);
 const pillPadRight = num(
-  /\.ws-item-end > \.ws-auto \{ margin: 0; min-height: 20px; padding: 0 (\d+)px 0 7px;/,
+  /\.ws-item-end > \.kgian-auto \{ margin: 0; min-height: 20px; padding: 0 (\d+)px 0 7px;/,
 );
-const switchW = num(/\.ws-auto \.toggle-sm \{ width: (\d+)px;/);
+const switchW = num(/\.kgian-auto \.bat-nho5 \{ width: (\d+)px;/);
 const infoRight = num(
   /\.ws-item-info \{ position: absolute; right: (\d+)px; top: 8px; display: flex; \}/,
 );
 const styleCss = fs.readFileSync(path.join(ROOT, 'dashboard', 'style.css'), 'utf8');
 const infoWm = styleCss.match(
-  /\n\.info-i \{ position: relative; display: inline-flex; align-items: center; justify-content: center; width: (\d+)px;/,
+  /\n\.chuthich-i \{ position: relative; display: inline-flex; align-items: center; justify-content: center; width: (\d+)px;/,
 );
 const infoW = infoWm ? Number(infoWm[1]) : NaN;
 check(
@@ -145,9 +145,9 @@ check(
 );
 check(
   'CSS: touch area of the (i) does not reach the Auto switch',
-  /\.ws-item-info > \.info-i::after \{ inset: -6px; \}/.test(css),
+  /\.ws-item-info > \.chuthich-i::after \{ inset: -6px; \}/.test(css),
 );
-check('CSS: hidden in the collapsed column', /\.wspage\.ws-mini \.ws-item-info,/.test(css));
+check('CSS: hidden in the collapsed column', /\.na-wspage\.ws-mini \.ws-item-info,/.test(css));
 
 check(
   'i18n: label in vi and en',

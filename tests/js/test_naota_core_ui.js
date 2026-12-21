@@ -66,7 +66,7 @@ check(
 check(
   'row: System badge, Auto switch always on and locked, no ... menu',
   /var isCore = isAgent && !!member\.system;/.test(src) &&
-    /function cardLineInner\(member, isCore, max\) \{\s*return \(\s*\(isCore \? '<span class="ws-sys">' \+ escapeHtml\(t\('ws\.system_badge'\)\)/.test(
+    /function cardLineInner\(member, isCore, max\) \{\s*return \(\s*\(isCore \? '<span class="kgian-sys">' \+ escapeHtml\(t\('ws\.system_badge'\)\)/.test(
       src,
     ) &&
     /\(info\.isAgent \? cardLineHtml\(member, info\.isCore\) : ''\)/.test(src) &&
@@ -86,7 +86,7 @@ check(
   'right column: the same agent editor as every assistant, without Export and Delete',
   !/ws-core-card|NaotaCoreModel|wsCoreRename/.test(src) &&
     /if \(view\.loai === 'agent'\) drawAgentSettings\(box, entry\);/.test(src) &&
-    /var acts = entry\.system \? '' : `<div class="ws-acts">\$\{exportDeleteHtml\(\)\}<\/div>`;\s*box\.innerHTML =\s*'<div class="ws-form" id="wsAgentForm"><\/div><div class="ws-auto-block" id="wsAuto"><\/div>' \+\s*acts;/.test(
+    /var acts = entry\.system \? '' : `<div class="kgian-lam">\$\{exportDeleteHtml\(\)\}<\/div>`;\s*box\.innerHTML =\s*'<div class="kgian-phieu" id="kgianTrolyPhieu"><\/div><div class="ws-auto-block" id="wsAuto"><\/div>' \+\s*acts;/.test(
       src,
     ) &&
     /if \(!entry\.system\) wireExportDelete\(box, entry, 'agent'\);/.test(src),
@@ -144,7 +144,7 @@ check(
   /\/agents\?brain=' \+ brainParam \+ '&prompt=0&system=1'/.test(src),
 );
 check('i18n vi/en', vi['ws.system_badge'] === 'Hệ thống' && en['ws.system_badge'] === 'System');
-check('CSS for the badge', css.includes('.ws-sys {') && !css.includes('.ws-core-card {'));
+check('CSS for the badge', css.includes('.kgian-sys {') && !css.includes('.ws-core-card {'));
 // The badge leaves the name's row
 // and opens the line under it, before any tag chips.
 const subSrc = src.slice(src.indexOf('\tvar MAX_CHIPS = 3;'), src.indexOf('\tfunction rowHtml('));
@@ -158,18 +158,18 @@ const coreSub = subCtx.cardSubHtml({ name: 'Naota Core', tags: ['Ops'] }, true);
 check(
   'Naota Core card: System badge on the line under the name, then its tags',
   coreSub.startsWith(
-    '<span class="ws-item-sub"><span class="ws-sys">ws.system_badge</span><span class="ws-tags"',
+    '<span class="ws-item-sub"><span class="kgian-sys">ws.system_badge</span><span class="kgian-nhan3"',
   ) &&
     coreSub.includes('title="Ops"') &&
     subCtx.cardSubHtml({ name: 'X' }, false) === '' &&
-    !/<\/strong>[^\n]*ws-sys/.test(src),
+    !/<\/strong>[^\n]*kgian-sys/.test(src),
   coreSub,
 );
 check(
   'CSS: the sub line is one row, chips shrink, 14px on phones',
   /\.ws-item-sub \{ display: flex;[^}]*overflow: hidden; \}/.test(css) &&
-    /\.ws-item-sub \.ws-tags \{[^}]*flex-wrap: nowrap;/.test(css) &&
-    /@media \(max-width: 900px\) \{\s*\.ws-item-sub \.ws-sys, \.ws-item-sub \.ws-tag \{ font-size: 14px;/.test(
+    /\.ws-item-sub \.kgian-nhan3 \{[^}]*flex-wrap: nowrap;/.test(css) &&
+    /@media \(max-width: 900px\) \{\s*\.ws-item-sub \.kgian-sys, \.ws-item-sub \.kgian-nhan \{ font-size: 14px;/.test(
       css,
     ),
 );

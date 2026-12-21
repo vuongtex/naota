@@ -196,23 +196,23 @@ def dashboard_text(*parts):
 
 index_html = dashboard_text('index.html')
 sign_in_form = index_html[
-    index_html.index('id="authOverlay"') : index_html.index('id="authSubmit"')
+    index_html.index('id="authOverlay"') : index_html.index('id="dangnhapGui2"')
 ]
 check(
     'the sign-in screen has the checkbox, ticked by default',
-    'id="authRemember"' in sign_in_form
-    and 'type="checkbox" id="authRemember" checked' in sign_in_form,
+    'id="dangnhapRemember"' in sign_in_form
+    and 'type="checkbox" id="dangnhapRemember" checked' in sign_in_form,
 )
 check(
     'its explanation lives in an (i) block',
-    'class="info-body" hidden data-i18n="auth.remember_info"' in sign_in_form,
+    'class="chuthich-than" hidden data-i18n="auth.remember_info"' in sign_in_form,
 )
 app_js = dashboard_text('app.js')
-submit_handler = app_js[app_js.index("getElementById('authSubmit').addEventListener") :]
+submit_handler = app_js[app_js.index("getElementById('dangnhapGui2').addEventListener") :]
 submit_handler = submit_handler[: submit_handler.index('/auth/login')]
 check(
     'the sign-in button posts the choice',
-    "form.append('remember'" in submit_handler and 'authRemember' in submit_handler,
+    "form.append('remember'" in submit_handler and 'dangnhapRemember' in submit_handler,
 )
 for lang in ('vi', 'en'):
     strings = json.loads(dashboard_text('i18n', f'{lang}.json'))

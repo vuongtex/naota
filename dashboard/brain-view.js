@@ -66,11 +66,11 @@
 	}
 
 	function boot() {
-		const stage = document.querySelector('.hud-center');
-		const eye = document.getElementById('brainOverlayToggle');
+		const stage = document.querySelector('.man-center');
+		const eye = document.getElementById('naoPhu2Bat');
 		if (!stage || !eye) return;
 		wireEye(stage, eye);
-		const play = document.getElementById('graphTimelapseBtn');
+		const play = document.getElementById('dothiTimelapseNut');
 		if (play) wireTimelapse(play);
 	}
 

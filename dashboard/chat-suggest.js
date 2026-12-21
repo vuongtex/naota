@@ -385,18 +385,18 @@
 
 		function buildOverlay() {
 			overlay = document.createElement('div');
-			overlay.className = 'sug-ghost';
+			overlay.className = 'goiy-mo2';
 			typedSpan = document.createElement('span');
-			typedSpan.className = 'sug-ghost-typed';
+			typedSpan.className = 'goiy-mo2-typed';
 			restSpan = document.createElement('span');
-			restSpan.className = 'sug-ghost-rest';
+			restSpan.className = 'goiy-mo2-rest';
 			var tail = document.createElement('span');
-			tail.className = 'sug-ghost-tail';
+			tail.className = 'goiy-mo2-tail';
 			lastSpan = document.createElement('span');
-			lastSpan.className = 'sug-ghost-rest';
+			lastSpan.className = 'goiy-mo2-rest';
 			arrowBtn = document.createElement('button');
 			arrowBtn.type = 'button';
-			arrowBtn.className = 'sug-go';
+			arrowBtn.className = 'goiy-di';
 			arrowBtn.tabIndex = -1;
 			arrowBtn.innerHTML = ARROW_SVG;
 			// Keep focus in the box so a phone keyboard stays open.

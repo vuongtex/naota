@@ -21,7 +21,7 @@ const menu = src.slice(
 );
 check(
   'the account menu offers Edit to every custom connection, OAuth included',
-  /\(\w+\.connector_id \|\| ['"]custom['"]\) === ['"]custom['"]\s*\n\s*\? '<button class="conn-menu-btn" data-m="edit">'/.test(
+  /\(\w+\.connector_id \|\| ['"]custom['"]\) === ['"]custom['"]\s*\n\s*\? '<button class="noi-bang-nut" data-m="edit">'/.test(
     menu,
   ),
 );

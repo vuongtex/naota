@@ -48,7 +48,7 @@ check(
 // ---- 2. Công tắc ----
 check(
   'khung ngăn kéo có chỗ cho công tắc',
-  SU.includes('<div class="pd-scope" hidden></div>'),
+  SU.includes('<div class="ngan-scope" hidden></div>'),
 );
 check(
   'paintDrawer vẽ công tắc mỗi lần',
@@ -134,7 +134,7 @@ check(
 );
 check(
   'tab nằm TRÊN công tắc phạm vi: công tắc là lựa chọn bên trong tab Tài liệu',
-  SU.indexOf('<div class="pd-tabs"></div><div class="pd-scope" hidden></div>') > 0,
+  SU.indexOf('<div class="pd-tabs"></div><div class="ngan-scope" hidden></div>') > 0,
 );
 check(
   'tab Đã học ẩn công tắc phạm vi',

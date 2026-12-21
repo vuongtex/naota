@@ -334,7 +334,7 @@ check(
       h.includes('<details') &&
       h.includes('2/5') &&
       h.includes('còn 8 đơn') &&
-      h.includes('goal-round-stop') &&
+      h.includes('muctieu-vong-dung') &&
       !h.includes('disabled') &&
       h.includes('Tắt mục tiêu')
     );
@@ -356,7 +356,7 @@ check(
   'goal kết thúc: mọi nút Tắt mục tiêu trên các dòng nhắc đều mờ đi',
   (() => {
     const btns = [{ disabled: false }, { disabled: false }];
-    global.document = { querySelectorAll: (q) => (q === '.goal-round-stop' ? btns : []) };
+    global.document = { querySelectorAll: (q) => (q === '.muctieu-vong-dung' ? btns : []) };
     try {
       L.ketThucMucTieu();
     } finally {

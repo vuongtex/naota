@@ -105,7 +105,7 @@ async function renderTab(kind) {
   const bundleTab = await renderTab('bundle');
   check(
     'the Bundle tab opens as the active tab',
-    /class="kho-tab on" data-kho-loai="bundle"/.test(bundleTab),
+    /class="kho-the22 on" data-kho-loai="bundle"/.test(bundleTab),
   );
   check(
     'the Bundle tab shows the CRM pack and no pack of another kind',
@@ -124,7 +124,7 @@ async function renderTab(kind) {
   const withUpdate = await renderTab('skill');
   check(
     'an installed bundle is counted on its tab',
-    /data-kho-loai="bundle">[^<]*<span class="kho-dem">1<\/span>/.test(withUpdate),
+    /data-kho-loai="bundle">[^<]*<span class="na-kho-dem">1<\/span>/.test(withUpdate),
   );
   check(
     'a bundle with a newer version gets a chip in the update strip',
@@ -140,7 +140,7 @@ async function renderTab(kind) {
   );
   check(
     'asking for the Bundle tab then falls back to Skill',
-    /class="kho-tab on" data-kho-loai="skill"/.test(noBundle),
+    /class="kho-the22 on" data-kho-loai="skill"/.test(noBundle),
   );
 
   // A pack with an empty kind goes to Bundle instead of disappearing.

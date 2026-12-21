@@ -88,18 +88,18 @@ check(
 );
 check(
   'Team chat box is covered',
-  boxes.includes('.tm-input') && /<textarea class="tm-input"/.test(read('teams.js')),
+  boxes.includes('.doi-o') && /<textarea class="doi-o"/.test(read('teams.js')),
 );
 check(
   'customer reply box and its AI draft are covered',
-  boxes.includes('.ib-cin textarea') &&
-    boxes.includes('.ib-draft-t') &&
-    /<div class="ib-cin">' \+\s*'<textarea /.test(read('conversations.js')) &&
-    /<textarea class="ib-draft-t"/.test(read('inbox-v5.js')),
+  boxes.includes('.hthu-cin textarea') &&
+    boxes.includes('.hthu-nhap-chu') &&
+    /<div class="hthu-cin">' \+\s*'<textarea /.test(read('conversations.js')) &&
+    /<textarea class="hthu-nhap-chu"/.test(read('inbox-v5.js')),
 );
 check(
   'background-job answer box is covered',
-  boxes.includes('.viec-tl-o') && /<textarea class="viec-tl-o"/.test(read('chat-viec.js')),
+  boxes.includes('.cviec-tua-o5') && /<textarea class="cviec-tua-o5"/.test(read('chat-viec.js')),
 );
 check(
   'chatbot trial box is covered',

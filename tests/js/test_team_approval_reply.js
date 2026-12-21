@@ -53,7 +53,7 @@ const closed = { id: '', mode: 'ask', quote: -1, draft: '' };
 let h = TM.approvalCardHtml(msg, closed);
 check(
   'two big buttons: Approve (check icon) and Reply, closed by default',
-  h.includes('class="ws-btn tm-ap-ok" data-ap-decide="approve"') &&
+  h.includes('class="kgian-nut tm-ap-ok" data-ap-decide="approve"') &&
     h.includes('data-ap-reply="ap_9" aria-expanded="false"') &&
     h.includes(T('teams.ap.approve')) &&
     h.includes(T('teams.ap.reply')) &&
@@ -247,7 +247,7 @@ check(
 
 check(
   'buttons are 48px and the box fits a phone',
-  /\.tm-ap-acts \.ws-btn \{[^}]*min-height: 48px/.test(css) &&
+  /\.tm-ap-acts \.kgian-nut \{[^}]*min-height: 48px/.test(css) &&
     /\.tm-ap-seg \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(css) &&
     /\.tm-ap-ta \{[^}]*font-size: 16px/.test(css),
 );

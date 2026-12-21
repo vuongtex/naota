@@ -141,8 +141,8 @@ check(
 );
 check(
   'name, run time and caret are all there',
-  /class="viec-pill-txt">example.com - write posts</.test(markup) &&
-    /class="viec-pill-meta">15:00</.test(markup) &&
+  /class="cviec-vien-chu">example.com - write posts</.test(markup) &&
+    /class="cviec-vien-phu">15:00</.test(markup) &&
     /class="viec-caret"/.test(markup),
   markup,
 );

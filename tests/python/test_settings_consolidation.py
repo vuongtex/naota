@@ -79,10 +79,10 @@ check(
 )
 check(
     'Cài đặt có khung đọc giới hạn chiều rộng',
-    '.settings-page { width: min(100%, 960px)' in CONSOLE_CSS,
+    '.caidat-trang { width: min(100%, 960px)' in CONSOLE_CSS,
 )
-check('Cài đặt chung có nhóm gập mở', CONSOLE.count('class="settings-group"') >= 3)
-check('Trạng thái hệ thống đã vào Cài đặt', 'class="settings-status-grid"' in CONSOLE)
+check('Cài đặt chung có nhóm gập mở', CONSOLE.count('class="caidat-nhom"') >= 3)
+check('Trạng thái hệ thống đã vào Cài đặt', 'class="caidat-tthai-luoi"' in CONSOLE)
 check(
     'Cài đặt có lối tắt Models và Kênh',
     all(f'data-settings-go="{target}"' in CONSOLE for target in ('models', 'channels')),
@@ -90,13 +90,13 @@ check(
 # Khối cài đặt nhanh xếp thành một cột. Lưới hai cột cũ làm ô ngắn bị ô dài bên cạnh kéo cao theo
 # (thẻ giọng nói khoảng 1200px đứng cạnh thẻ ảnh đại diện khoảng 150px), để lại một khoảng trống
 # gần bằng cả màn hình.
-two_columns = re.search(r'\.settings-page \.quick-set-body \{[^}]*grid-template-columns', STYLE)
+two_columns = re.search(r'\.caidat-trang \.nhanh2-dat-than \{[^}]*grid-template-columns', STYLE)
 check(
     'quick settings xếp một cột, không còn lưới hai cột',
-    '.settings-page .quick-set-body' in STYLE and two_columns is None,
+    '.caidat-trang .nhanh2-dat-than' in STYLE and two_columns is None,
 )
 narrow_stack = re.search(
-    r'@media \(max-width: 700px\) \{\s*\.qs-field \{[^}]*flex-direction: column', STYLE
+    r'@media \(max-width: 700px\) \{\s*\.nhanh-truong \{[^}]*flex-direction: column', STYLE
 )
 check('hàng nhãn + ô chọn xoay thành cột ở màn hẹp', narrow_stack is not None)
 check(

@@ -310,7 +310,7 @@ function clickRow(page, selector) {
   if (typeof page.list.onclick !== 'function') return Promise.resolve('unwired');
   return Promise.resolve(page.list.onclick({ target: { closest: () => button } }));
 }
-const countRows = (html) => (html.match(/class="share-row"/g) || []).length;
+const countRows = (html) => (html.match(/class="chia-hang"/g) || []).length;
 const TOKEN_ATTR = 'data-token="';
 const rowTokens = (html) =>
   (html.match(/data-token="([^"]*)"/g) || []).map((attr) => attr.slice(TOKEN_ATTR.length, -1));
@@ -406,7 +406,7 @@ async function drawsEveryPart() {
       html.includes(t('share.week', { n: 12 })) &&
       html.includes(lastSeen),
   );
-  check('a viewed link has its 14-day chart', countOf(html, /class="share-spark"/g) === 1);
+  check('a viewed link has its 14-day chart', countOf(html, /class="chia-spark"/g) === 1);
   check('a never-viewed link says so', html.includes(vi['share.never']));
   const ROW_BUTTONS = {
     'data-share-copy': 'copy',
@@ -422,7 +422,7 @@ async function drawsEveryPart() {
     );
   }
   const openLinkRe =
-    /class="share-ib" href="[^"]+" target="_blank"[^>]*><svg data-ic="external-link"/g;
+    /class="chia-ib" href="[^"]+" target="_blank"[^>]*><svg data-ic="external-link"/g;
   check(
     'every row has an Open icon link in a new tab',
     countOf(html, openLinkRe) === SAMPLE.length,
@@ -497,7 +497,7 @@ async function editDialog() {
   check(
     'the dialog shows the current name, the /s/ prefix and the token link',
     dialog._html.includes('value="Ghi chú"') &&
-      dialog._html.includes('class="share-slug-pre">/s/<') &&
+      dialog._html.includes('class="chia-slug-pre">/s/<') &&
       dialog._html.includes('https://nas.example/s/tok2') &&
       dialog._html.includes(vi['share.slug_note']),
   );
@@ -540,7 +540,7 @@ async function qrDialog() {
   await clickRow(page, '[data-share-qr="tok1"]');
   const dialog = lastDialog(page);
   check('the QR button opens a dialog', !!dialog && dialog._html.includes('role="dialog"'));
-  const imgMatch = /<img class="share-qr-img" src="([^"]+)"/.exec(dialog ? dialog._html : '');
+  const imgMatch = /<img class="chia-qr-anh" src="([^"]+)"/.exec(dialog ? dialog._html : '');
   const src = (imgMatch || [])[1] || '';
   check(
     "the QR image asks the server for this link's token and the dashboard's origin",

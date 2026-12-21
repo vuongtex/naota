@@ -164,7 +164,7 @@ check(
 // ---------- (d) phone keyboard ----------
 check(
   '(d) keyboard up: the Team composer drops the safe-area padding',
-  /body\.kb-open \.tm-composer \{ padding-bottom: 8px; \}/.test(consoleCss),
+  /body\.kb-open \.doi-composer \{ padding-bottom: 8px; \}/.test(consoleCss),
 );
 
 if (failures) {

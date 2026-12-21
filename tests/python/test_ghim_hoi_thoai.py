@@ -108,7 +108,7 @@ check(
 check(
     'kết quả đã ghim hiện dấu ghim như trong danh sách',
     "hit.pinned && 'ghim'" in search_ui
-    and 'hit.pinned &&\n\t\t\t\t`<span class="ci-pin"' in search_ui,
+    and 'hit.pinned &&\n\t\t\t\t`<span class="muc-ghim"' in search_ui,
 )
 check(
     'mở menu thì hội thoại không bị mở theo',
@@ -222,7 +222,7 @@ check('id không tồn tại thì endpoint trả 404', pin_via_api(99999, '1').s
 inbox_js = dashboard('conversations.js')
 check(
     'hàng hòm thư có nút ghim là span (không lồng button trong button)',
-    '<span class="ht-pin' in inbox_js and 'role="button"' in inbox_js,
+    '<span class="hthoai-ghim' in inbox_js and 'role="button"' in inbox_js,
 )
 check(
     'bấm ghim gọi đúng endpoint rồi nạp lại danh sách',
@@ -232,7 +232,7 @@ check(
 check(
     'bấm ghim thì cuộc chat không bị mở ra',
     re.search(
-        r"closest\('\.ht-pin'\)\) \{\s*evt\.stopPropagation\(\);\s*togglePin\(row\);\s*return;\s*\}",
+        r"closest\('\.hthoai-ghim'\)\) \{\s*evt\.stopPropagation\(\);\s*togglePin\(row\);\s*return;\s*\}",
         inbox_js,
     )
     is not None,
@@ -242,9 +242,9 @@ console_css = dashboard('console.css')
 # hàng chưa ghim gọn như Zalo, và dấu ghim không còn ẩn đi chờ rê chuột.
 check(
     'only pinned rows draw the pin, and it stays visible',
-    re.search(r"\(conv\.pinned\s*\? '<span class=\"ht-pin on\"", inbox_js) is not None
-    and '.ht-pin { flex: none;' in console_css
-    and '.ht-item:hover .ht-pin' not in console_css,
+    re.search(r"\(conv\.pinned\s*\? '<span class=\"hthoai-ghim on\"", inbox_js) is not None
+    and '.hthoai-ghim { flex: none;' in console_css
+    and '.hthoai-muc:hover .hthoai-ghim' not in console_css,
 )
 check(
     'pin and unpin are both in the row menu',

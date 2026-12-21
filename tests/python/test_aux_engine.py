@@ -242,7 +242,7 @@ check("UI: the old 'metrics' label is gone", 'loop · metrics · ingest' not in 
 # overflows the page with no way to search. Everything goes through openModelPicker, which has a
 # filter box and a provider column.
 check('UI: the background model chips are gone', 'auxGroups' not in console)
-check('UI: a summary row shows the current choice', 'class="aux-now"' in console)
+check('UI: a summary row shows the current choice', 'class="phu-nay"' in console)
 # The provider list is sorted (signed-in first) before it reaches the picker, and since spec
 # 2.4.4 the picker only lists signed-in providers. There is no "back to default": the background
 # model starts on the provider's default and then stays as chosen.

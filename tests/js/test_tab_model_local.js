@@ -201,7 +201,7 @@ check(
 // asking. A feature that needs a support question to understand is not finished.
 check(
   'a model that cannot chat says why instead of silently losing the button',
-  /ol-row-note/.test(localTab) && /ol\.embed_note/.test(localTab) && !!vi['ol.embed_note'],
+  /dsach-hang-ghi/.test(localTab) && /ol\.embed_note/.test(localTab) && !!vi['ol.embed_note'],
 );
 check(
   'and that note says Naota does not use this kind yet',
@@ -259,7 +259,7 @@ check(
 );
 check(
   'each model card shows why it is suggested',
-  /ol-card-note/.test(localTab) && /model\.note/.test(localTab),
+  /dsach-the3-ghi/.test(localTab) && /model\.note/.test(localTab),
 );
 
 /* ---------- 5. Translations and icons ---------- */
@@ -282,7 +282,7 @@ const unknownIcons = distinctCaptures(/ic\(['"]([a-z0-9-]+)['"]/g, 4).filter(
 check('every icon used here exists', unknownIcons.length === 0, unknownIcons.join(', '));
 check(
   'CSS exists for the tab bar and the local cards',
-  /\.mtabs \{/.test(consoleCss) && /\.ol-card \{/.test(consoleCss),
+  /\.mtabs \{/.test(consoleCss) && /\.dsach-the3 \{/.test(consoleCss),
 );
 
 console.log('');

@@ -485,8 +485,8 @@ check(
     and 'text.slice(title.length)' not in notifications_js,
 )
 console_css = dashboard_file('console.css')
-# Read the declarations of the .rail-item rule itself, whatever order or line layout they are written in.
-rail_item_rule = re.search(r'(?m)^\.rail-item \{(.*?)\}', console_css, re.S)
+# Read the declarations of the .cot-muc rule itself, whatever order or line layout they are written in.
+rail_item_rule = re.search(r'(?m)^\.cot-muc \{(.*?)\}', console_css, re.S)
 rail_item_body = re.sub(r'/\*.*?\*/', '', rail_item_rule.group(1) if rail_item_rule else '', flags=re.S)
 rail_item_props = {name: value.strip() for name, value in re.findall(r'([\w-]+)\s*:\s*([^;]+);', rail_item_body)}
 check(

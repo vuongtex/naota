@@ -44,7 +44,7 @@ const blurValues = [...overlayDeclarations.matchAll(/backdrop-filter:\s*([^;}]+)
 const allNone = blurValues.every((value) => value === 'none');
 check('there is no blur, which would let the layout show', allNone, blurValues.join(' | '));
 check(
-  'the blur is turned off explicitly so the shared .modal-overlay blur cannot return',
+  'the blur is turned off explicitly so the shared .hop-phu2 blur cannot return',
   blurValues.length > 0 && allNone,
   blurValues.join(' | '),
 );
@@ -60,7 +60,7 @@ check(
 );
 
 // Scope: the shared modal rule keeps its scrim, or every other dialog would hide the page.
-const sharedModalRule = (stylesheet.match(/\.modal-overlay\s*\{[^}]*\}/) || [''])[0];
+const sharedModalRule = (stylesheet.match(/\.hop-phu2\s*\{[^}]*\}/) || [''])[0];
 check(
   'other modals still use the see-through scrim',
   /background:\s*var\(--scrim\)/.test(sharedModalRule),
@@ -70,8 +70,8 @@ check(
 // The targeted element must exist and still be a modal stacked on top.
 check('index.html still has an #authOverlay element', /id="authOverlay"/.test(indexHtml));
 check(
-  '#authOverlay keeps the modal-overlay class, and with it the stacking and layout',
-  /class="modal-overlay"\s+id="authOverlay"/.test(indexHtml),
+  '#authOverlay keeps the hop-phu2 class, and with it the stacking and layout',
+  /class="hop-phu2"\s+id="authOverlay"/.test(indexHtml),
 );
 
 if (failures.length) {

@@ -113,7 +113,7 @@ check(
 );
 check(
   'the bolt is drawn in the Effort popover head',
-  /class="eff-head"[\s\S]{0,200}eff-fast/.test(slider),
+  /class="suc-dau"[\s\S]{0,200}suc-nhanh2/.test(slider),
 );
 check(
   'the picker hands the popover the Fast state, its tooltip and the save',
@@ -129,7 +129,7 @@ check(
 );
 check(
   'the Effort chip shows a small bolt while Fast mode is on',
-  html.indexOf('id="effFast"') !== -1 && src.indexOf("byId('effFast')") !== -1,
+  html.indexOf('id="sucNhanh2"') !== -1 && src.indexOf("byId('sucNhanh2')") !== -1,
 );
 
 if (fails.length) {

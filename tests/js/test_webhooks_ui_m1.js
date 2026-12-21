@@ -63,9 +63,9 @@ const card = W.dialogHtml(
 );
 check(
   'a hook with an unknown event opens on its runs and says what to do',
-  /whTab sel" data-tab="ev"/.test(card) && card.includes('wh-need'),
+  /whTab sel" data-tab="ev"/.test(card) && card.includes('moc-need'),
 );
-check('the card log has a button for older runs (pagination)', card.includes('whMore'));
+check('the card log has a button for older runs (pagination)', card.includes('mocThem'));
 const calm = W.dialogHtml(
   {
     id: 'wh_2',
@@ -80,7 +80,7 @@ const calm = W.dialogHtml(
   },
   [],
 );
-check('a hook with nothing to resolve says nothing to do', !calm.includes('wh-need'));
+check('a hook with nothing to resolve says nothing to do', !calm.includes('moc-need'));
 
 const older = W.dialogHtml(
   {
@@ -99,7 +99,7 @@ const older = W.dialogHtml(
 );
 check(
   'an unknown event older than the rows drawn still raises the hint (server count)',
-  older.includes('wh-need'),
+  older.includes('moc-need'),
 );
 check(
   'error codes are shown in words',

@@ -17,8 +17,8 @@
        the frame;
      - the perspective grid floor started at 72% height and took the bottom 28%.
 
-   Plus an older bug nobody had noticed: all three corner buttons carry .brain-overlay-toggle,
-   so `top: 7px` in the mobile block of console.css overrode `.graph-timelapse-btn { top: 58px }`
+   Plus an older bug nobody had noticed: all three corner buttons carry .nao-phu2-bat,
+   so `top: 7px` in the mobile block of console.css overrode `.dothi-timelapse-nut { top: 58px }`
    from style.css (equal specificity, console.css loads later). Two buttons sat exactly on top
    of each other and the later one swallowed every tap, so the label toggle could not be hit.
 
@@ -106,8 +106,8 @@ check(
 );
 check(
   'long names are capped and end in an ellipsis inside the panel',
-  /\.concept-label \{ max-width: 32vw; \}/.test(consoleCss) &&
-    /\.concept-label \.cl-name, \.concept-label \.cl-meta \{[\s\S]{0,120}text-overflow: ellipsis/.test(
+  /\.ykien-nhan2 \{ max-width: 32vw; \}/.test(consoleCss) &&
+    /\.ykien-nhan2 \.tro2-ten, \.ykien-nhan2 \.tro2-phu \{[\s\S]{0,120}text-overflow: ellipsis/.test(
       consoleCss,
     ),
 );
@@ -127,49 +127,49 @@ check(
 // ---- 4. stats strip is slimmer: number and label on one line ----
 const mobileCss = tailFrom(consoleCss, '@media (max-width: 860px)');
 check(
-  'bstat is laid out in a row on mobile, not stacked as on desktop',
-  /\.bstat \{ flex: 1 1 0; flex-direction: row;/.test(mobileCss),
+  'demnao is laid out in a row on mobile, not stacked as on desktop',
+  /\.demnao \{ flex: 1 1 0; flex-direction: row;/.test(mobileCss),
 );
 check(
-  'the bstat label no longer drops below the number',
-  /\.bstat-lbl \{ margin-top: 0;/.test(mobileCss),
+  'the demnao label no longer drops below the number',
+  /\.demnao-nhan2 \{ margin-top: 0;/.test(mobileCss),
 );
 
 // ---- 5. the three corner buttons never overlap ----
-// The older bug above: all of them are .brain-overlay-toggle, so the mobile `top: 7px` beat
+// The older bug above: all of them are .nao-phu2-bat, so the mobile `top: 7px` beat
 // the timelapse button's 58px. The fix is that console.css sets an explicit top for both of
 // the other buttons, and that is what gets locked here.
-const timelapseHasTop = /\.graph-timelapse-btn \{ top: 46px; \}/.test(mobileCss);
-const maximizeHasTop = /\.brain-max-btn \{ top: 85px; \}/.test(mobileCss);
+const timelapseHasTop = /\.dothi-timelapse-nut \{ top: 46px; \}/.test(mobileCss);
+const maximizeHasTop = /\.nao-toida-nut \{ top: 85px; \}/.test(mobileCss);
 check('CANARY: mobile gives the timelapse button its own top', timelapseHasTop);
 check('CANARY: mobile gives the maximize button its own top', maximizeHasTop);
 check(
   'the three buttons sit on three different rows',
-  /\.brain-overlay-toggle \{\s*top: 7px;/.test(mobileCss) && timelapseHasTop && maximizeHasTop,
+  /\.nao-phu2-bat \{\s*top: 7px;/.test(mobileCss) && timelapseHasTop && maximizeHasTop,
 );
 // Short screens use the same three rows with tighter spacing.
 const shortScreenCss = tailFrom(consoleCss, '@media (max-width: 860px) and (max-height: 620px)');
 check(
   'short screens still stack three rows',
-  /\.graph-timelapse-btn \{ top: 42px; \}/.test(shortScreenCss) &&
-    /\.brain-max-btn \{ top: 77px; \}/.test(shortScreenCss),
+  /\.dothi-timelapse-nut \{ top: 42px; \}/.test(shortScreenCss) &&
+    /\.nao-toida-nut \{ top: 77px; \}/.test(shortScreenCss),
 );
 
 // ---- 6. full screen brain, phone only ----
 check('index.html has the maximize button', indexHtml.indexOf('id="brainMaxBtn"') !== -1);
 check(
   'CANARY: desktop hides the maximize button (the panel already fills the middle column)',
-  /\.brain-max-btn \{ display: none; \}/.test(styleCss),
+  /\.nao-toida-nut \{ display: none; \}/.test(styleCss),
 );
-check('only mobile turns the button on', /\.brain-max-btn \{ display: grid; \}/.test(mobileCss));
+check('only mobile turns the button on', /\.nao-toida-nut \{ display: grid; \}/.test(mobileCss));
 check(
   'maximized brain takes the whole body and the chat steps aside',
-  /body\.brain-max \.hud-center \{ flex: 1 1 auto; height: auto;/.test(mobileCss) &&
-    /body\.brain-max \.hud-right \{ display: none; \}/.test(mobileCss),
+  /body\.brain-max \.man-center \{ flex: 1 1 auto; height: auto;/.test(mobileCss) &&
+    /body\.brain-max \.man-phai \{ display: none; \}/.test(mobileCss),
 );
 check(
   'CANARY: attachment chips stay visible while maximized (hiding them looks like data loss)',
-  mobileCss.indexOf('body.brain-max .attach-bar') === -1,
+  mobileCss.indexOf('body.brain-max .dinh-thanh') === -1,
 );
 check(
   'maximizing or restoring fits the graph again',
@@ -208,11 +208,11 @@ for (const asset of ['style.css', 'console.css', 'app.js', 'graph.js', 'mobile-c
 // long model name ("Claude Code - claude-sonnet-5-20260101").
 check(
   'phone chat: the model name and zoom button sit to the left',
-  /\.hud-right \.panel-label \{[^}]*justify-content: flex-start/.test(consoleCss),
+  /\.man-phai \.panel-label \{[^}]*justify-content: flex-start/.test(consoleCss),
 );
 check(
   'there is a gap between the chat title and the model name',
-  /\.hud-right \.panel-label \{[^}]*gap: 8px/.test(consoleCss),
+  /\.man-phai \.panel-label \{[^}]*gap: 8px/.test(consoleCss),
 );
 // A former check that a long model name did not push the zoom button out was dropped: the
 // engine and model badge at the top of the chat no longer exists (the model shows under the

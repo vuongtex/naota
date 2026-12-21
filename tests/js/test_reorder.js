@@ -69,7 +69,7 @@ check(
 );
 check(
   'the pinned group has a Reorder button',
-  ses.indexOf('cside-reorder') >= 0 && ses.indexOf("'/sessions/pin-order'") >= 0,
+  ses.indexOf('benphien-reorder') >= 0 && ses.indexOf("'/sessions/pin-order'") >= 0,
 );
 check(
   'the Partners tag menu offers Reorder tags',

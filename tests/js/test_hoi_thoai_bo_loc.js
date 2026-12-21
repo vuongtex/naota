@@ -241,14 +241,14 @@ check(
 check(
   'list head: search with the Filter button, the who dropdown and the channel picker, active chips, three popovers',
   [
-    'ht-search',
-    'ib-fbtn',
-    'ib-whobtn',
-    'ib-picker',
-    'ib-activef',
-    'ib-pop ib-wm',
-    'ib-pop ib-pk',
-    'ib-pop ib-fm',
+    'hthoai-tim',
+    'hthu-fbtn',
+    'hthu-whobtn',
+    'hthu-picker',
+    'hthu-activef',
+    'hthu-noi hthu-wm',
+    'hthu-noi hthu-pk',
+    'hthu-noi hthu-fm',
   ].every((c) => CV.indexOf('class="' + c) > 0),
 );
 check(
@@ -331,7 +331,7 @@ check(
 );
 check(
   'CSS: popovers hide for real with [hidden]; the old chip row is gone',
-  /\.ib-pop\[hidden\] \{ display: none; \}/.test(CSS) &&
+  /\.hthu-noi\[hidden\] \{ display: none; \}/.test(CSS) &&
     !/\.ib-quick|\.ib-q\b/.test(CSS) &&
     !/ib-quick|quickHtml/.test(CV),
 );

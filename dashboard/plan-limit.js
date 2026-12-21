@@ -239,7 +239,7 @@
 		if (meters.seven_day) shown.push([meters.seven_day, tw('lim.week')]);
 		// Inside the phone sheet each meter is a single line (name, reset time, percent), so the
 		// percent stands alone; the full "used" wording stays as tooltip and for screen readers.
-		const inSheet = Boolean(pop.closest && pop.closest('.cp-sheet.is-open'));
+		const inSheet = Boolean(pop.closest && pop.closest('.hopc-tam.is-open'));
 		pop.querySelectorAll('.lim-row').forEach((rowEl, index) => {
 			const [meter, label] = shown[index];
 			rowEl.querySelector('.lim-name').textContent = label;

@@ -148,8 +148,8 @@ function bootCard(routes) {
     CHECK_ICON: '',
     LOC: () => 'en-US',
     ic: (name) => '<svg data-ic="' + name + '"></svg>',
-    infoBtn: () => '<button class="info-i"></button>',
-    infoBody: (html) => '<div class="info-body">' + html + '</div>',
+    infoBtn: () => '<button class="chuthich-i"></button>',
+    infoBody: (html) => '<div class="chuthich-than">' + html + '</div>',
     renderModelsCloudTab: () => {
       seen.redraws++;
     },
@@ -342,7 +342,7 @@ const notConnected = (loginFirst) => claudeStatus({ connected: false, loginFirst
     const action = byId.cliAction.innerHTML;
     check(
       'CANARY: a sign-in without a backup token shows the amber row',
-      /prov-tok-row warn[\s\S]*models\.tok_backup_off/.test(action),
+      /nguon-tok-hang warn[\s\S]*models\.tok_backup_off/.test(action),
     );
     check(
       'the button reads Get the backup token and its (i) explains why',
@@ -382,9 +382,9 @@ const notConnected = (loginFirst) => claudeStatus({ connected: false, loginFirst
     const action = byId.cliAction.innerHTML;
     check(
       'Windows, signed in, no token: the amber no-backup row is there',
-      /prov-tok-row warn[\s\S]*models\.tok_backup_off/.test(action),
+      /nguon-tok-hang warn[\s\S]*models\.tok_backup_off/.test(action),
     );
-    const infoButtons = (action.match(/class="info-i/g) || []).length;
+    const infoButtons = (action.match(/class="chuthich-i/g) || []).length;
     check(
       'next to Paste token and the manual (i), with a single (i)',
       action.includes('data-tok-paste') &&

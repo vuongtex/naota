@@ -143,7 +143,7 @@ check(
   /function speakChunks\(pieces, run\) \{\s*\n\s*if \(run && run\.imLoa\) return;/.test(appJs),
 );
 
-// --- 4. the in-call sentence queue: run the real queueTurnFiller/sendQueuedFiller pair --------
+// --- 4. the trong-goi sentence queue: run the real queueTurnFiller/sendQueuedFiller pair --------
 const queueSource = (appJs.match(
   /let fillerQueue = \[\],\s*fillerOpts = null;[\s\S]*?\nfunction sendQueuedFiller\(\) \{[\s\S]*?\n\}/,
 ) || [''])[0];

@@ -30,8 +30,8 @@ const translate = (key, vars) => key + (vars && vars.name ? ':' + vars.name : ''
 const HELPERS = {
   tr: translate,
   ic: (icon) => '<i ' + icon + '>',
-  infoBtn: () => '<button class="info-i"></button>',
-  infoBody: (inner) => '<div class="info-body" hidden>' + inner + '</div>',
+  infoBtn: () => '<button class="chuthich-i"></button>',
+  infoBody: (inner) => '<div class="chuthich-than" hidden>' + inner + '</div>',
 };
 const BRAINS = [
   { folder: 'Brain Default', name: 'Brain Default' },
@@ -79,15 +79,15 @@ const CARD = GateBrain.cardHtml(
   HELPERS,
 );
 check('it renders a Connections-page card titled Naota Gate', () => {
-  assert.ok(CARD.includes('class="prov-card conn-card gate-card"'));
+  assert.ok(CARD.includes('class="nguon-the3 noi-the3 cong2-the3"'));
   assert.ok(CARD.includes('>Naota Gate<'));
 });
 check('a single-line label bound to the select, with the explanation behind (i)', () => {
   assert.ok(
-    /<label for="gateBrainSel">gate\.brain_label<\/label><button class="info-i">/.test(CARD),
+    /<label for="gateBrainSel">gate\.brain_label<\/label><button class="chuthich-i">/.test(CARD),
   );
   assert.ok(CARD.includes('<select id="gateBrainSel"'));
-  assert.ok(/<div class="info-body" hidden>gate\.brain_info<\/div>/.test(CARD));
+  assert.ok(/<div class="chuthich-than" hidden>gate\.brain_info<\/div>/.test(CARD));
 });
 check('the selected option carries the selected attribute', () => {
   assert.ok(CARD.includes('<option value="ca-nhan" selected>Cá Nhân</option>'));
@@ -107,7 +107,7 @@ check('folder and display names are escaped', () => {
 check('a link to the Gate page appears only when the server supplies one', () => {
   assert.ok(CARD.includes('href="/ext/naota-gate/"') && CARD.includes('target="_blank"'));
   const withoutPage = GateBrain.cardHtml({ brains: BRAINS, default: '' }, HELPERS);
-  assert.ok(!withoutPage.includes('gate-open'));
+  assert.ok(!withoutPage.includes('cong2-mo'));
 });
 check('there is a status line to report the outcome of a change', () => {
   assert.ok(CARD.includes('role="status"') && CARD.includes('data-gate-msg'));
@@ -120,14 +120,14 @@ const CONSOLE_CSS = readRepo('dashboard/console.css');
 const GATE_SRC = readRepo('dashboard/gate-brain.js');
 
 check('console.js reserves a slot for the card and mounts it there', () => {
-  assert.ok(CONSOLE_JS.includes('id="mcpGate"'));
+  assert.ok(CONSOLE_JS.includes('id="mcpkCong3"'));
   assert.ok(
-    /window\.NaotaGateBrain\.mount\(document\.getElementById\(['"]mcpGate['"]\)\)/.test(CONSOLE_JS),
+    /window\.NaotaGateBrain\.mount\(document\.getElementById\(['"]mcpkCong3['"]\)\)/.test(CONSOLE_JS),
   );
 });
 check('searching the Connected tab hides the card when it does not match', () => {
   assert.ok(
-    /(\w+) = document\.getElementById\(['"]mcpGate['"]\)[\s\S]{0,200}\1\.textContent\.toLowerCase\(\)\.includes\((\w+)\)[\s\S]{0,60}\1\.style\.display/.test(
+    /(\w+) = document\.getElementById\(['"]mcpkCong3['"]\)[\s\S]{0,200}\1\.textContent\.toLowerCase\(\)\.includes\((\w+)\)[\s\S]{0,60}\1\.style\.display/.test(
       CONSOLE_JS,
     ),
   );
@@ -146,7 +146,7 @@ check('the card loads and saves via the Gate endpoints', () => {
 check('on a phone the select is 16px text, 44px high, full width at 390px', () => {
   assert.ok(/\.gate-brain-sel \{[^}]*font-size: 16px;[^}]*min-height: 44px;/.test(CONSOLE_CSS));
   assert.ok(
-    /@media \(max-width: 600px\) \{\s*\.gate-brain-row \.gate-brain-sel \{ flex-basis: 100%; max-width: 100%; \}/.test(
+    /@media \(max-width: 600px\) \{\s*\.cong2-nao-hang \.gate-brain-sel \{ flex-basis: 100%; max-width: 100%; \}/.test(
       CONSOLE_CSS,
     ),
   );

@@ -38,7 +38,7 @@
 		}
 	}
 
-	// ".msg, .tm-msg" becomes ".msg:hover, .tm-msg:hover".
+	// ".msg, .doi-tin" becomes ".msg:hover, .doi-tin:hover".
 	const hoveredVersion = (selectors) =>
 		selectors
 			.split(',')

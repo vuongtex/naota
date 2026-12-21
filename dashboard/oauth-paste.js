@@ -32,12 +32,12 @@
 			: '';
 		return [
 			modal.head(esc(label('cs.cn_paste_head'))),
-			`<div class="conn-form"><div class="mp-note">${esc(label('cs.cn_paste_note'))}${why}</div>`,
-			`<label class="mcp-lb">${esc(label('cs.cn_paste_lbl'))}`,
-			`<input class="js-input" id="opUrl" autocomplete="off" spellcheck="false" placeholder="${esc(label('cs.cn_paste_ph'))}"></label>`,
-			`<button class="mp-btn primary" id="opGo">${esc(label('cs.cn_paste_go'))}</button></div>`,
-			`<div class="mp-foot"><span class="mp-note" id="opErr"></span>`,
-			`<button class="mp-btn" data-act="close">${esc(label('common.close'))}</button></div>`,
+			`<div class="noi-phieu"><div class="mdon-ghi">${esc(label('cs.cn_paste_note'))}${why}</div>`,
+			`<label class="mcpk-lb">${esc(label('cs.cn_paste_lbl'))}`,
+			`<input class="nhap-o" id="opUrl" autocomplete="off" spellcheck="false" placeholder="${esc(label('cs.cn_paste_ph'))}"></label>`,
+			`<button class="mdon-nut primary" id="opGo">${esc(label('cs.cn_paste_go'))}</button></div>`,
+			`<div class="mdon-chan"><span class="mdon-ghi" id="opErr"></span>`,
+			`<button class="mdon-nut" data-act="close">${esc(label('common.close'))}</button></div>`,
 		].join('');
 	}
 
@@ -61,7 +61,7 @@
 				const message = (result && result.error) || label('app.err_cap');
 				note.innerHTML = window.Icons ? window.Icons.warn(message) : esc(message);
 			} else {
-				note.innerHTML = `${icon('check', { cls: 'ic-ok' })} ${esc(label('cs.cn_paste_done'))}`;
+				note.innerHTML = `${icon('check', { cls: 'hinh-on' })} ${esc(label('cs.cn_paste_done'))}`;
 				setTimeout(() => {
 					modal.close();
 					if (done) done();

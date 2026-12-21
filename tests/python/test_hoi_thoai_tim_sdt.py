@@ -314,7 +314,7 @@ expect('tìm chữ không đụng tới Zalo', body['phone_lookup'] is None and 
 page_js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
 expect(
     'ô tìm có dòng báo kết quả hỏi Zalo',
-    'class="ht-sdt"' in page_js and 'function drawPhoneHint(' in page_js,
+    'class="hthoai-sdt"' in page_js and 'function drawPhoneHint(' in page_js,
 )
 expect('kết quả cũ không đè kết quả mới khi gõ tiếp', 'if (askedQuery !== _q) return;' in page_js)
 expect('luật nhận số của giao diện khớp server', '84[35789]\\d{8}|0[35789]\\d{8}' in page_js)
@@ -328,7 +328,7 @@ for lang, word in SEARCH_WORD.items():
     expect(f'{lang}: ô tìm nhắc tìm được theo số', word in strings['ht.tim_ph'])
 stylesheet = (ROOT / 'dashboard' / 'console.css').read_text(encoding='utf-8')
 HINT_RULE = (
-    '.ht-sdt { margin: 0 4px 6px; padding: 8px 10px; border-radius: 9px; '
+    '.hthoai-sdt { margin: 0 4px 6px; padding: 8px 10px; border-radius: 9px; '
     'background: var(--accent-wash); color: var(--text);\n  font-size: 16px;'
 )
 expect('dòng báo chữ 16px', HINT_RULE in stylesheet)

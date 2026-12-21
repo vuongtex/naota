@@ -113,8 +113,8 @@ check(
   'khung soạn: phím lên/xuống/Enter/Tab/Escape cho gợi ý, không gửi khi đang chọn, bỏ qua bộ gõ (IME)',
   /function handleSuggestKey\(ev\)[\s\S]{0,300}ev\.isComposing \|\|\s*ev\.keyCode === 229/.test(teamsJs) &&
     /ArrowDown[\s\S]{0,400}chooseMention\(state\.sugKeys/.test(teamsJs) &&
-    /classList\.contains\('tm-input'\) && handleSuggestKey\(ev\)\)\s*return;/.test(teamsJs) &&
-    teamsJs.indexOf("contains('tm-input') && handleSuggestKey(ev)") <
+    /classList\.contains\('doi-o'\) && handleSuggestKey\(ev\)\)\s*return;/.test(teamsJs) &&
+    teamsJs.indexOf("contains('doi-o') && handleSuggestKey(ev)") <
       teamsJs.indexOf("if (ev.key === 'Escape' && state.side)"),
 );
 check(
@@ -254,13 +254,13 @@ check(
 );
 check(
   'mô tả thu gọn (details, không mở sẵn), không có nút đổi ảnh nhóm',
-  /<details class="tmp-desc">/.test(html) && !/camera|tmp-photo/.test(html),
+  /<details class="chondoi-mta">/.test(html) && !/camera|tmp-photo/.test(html),
   html,
 );
 check('ảnh nhóm xem trước trống khi chưa chọn', html.includes('tmp-preview-empty'));
 st = TP.toggle(TP.toggle(TP.toggle(st, 'a'), 'b'), 'c');
 html = TP.html(st, roster);
-check('ảnh nhóm xem trước ghép từ người đã chọn', /tmp-preview tmp-preview-3/.test(html));
+check('ảnh nhóm xem trước ghép từ người đã chọn', /chondoi-xem tmp-preview-3/.test(html));
 check(
   'ba người: Điều phối mặc định người đầu, đổi ngay trên chip',
   st.leader === 'a' && /data-pick-leader="b"/.test(html),
@@ -288,7 +288,7 @@ check(
 );
 check(
   'lỗi tải: báo lỗi kèm Tải lại',
-  /tmp-load-error[\s\S]*tmp-reload/.test(
+  /chondoi-load-loi2[\s\S]*tmp-reload/.test(
     TP.listHtml([], Object.assign({}, st, { rosterState: 'error' })),
   ),
 );
@@ -312,13 +312,13 @@ check(
 );
 check(
   'chữ mới của hộp chọn và gợi ý tối thiểu 16px',
-  !/\.(tm-sug-slug|tmp-chip-n|tmp-badge|tm-sug-role|tmp-lead|tm-call|tm-reply-act)[^{]*\{[^}]*font-size: 1[0-5]px/.test(
+  !/\.(tm-sug-slug|tmp-chip-n|chondoi-huy|tm-sug-role|chondoi-lead|doi-goi|tm-reply-act)[^{]*\{[^}]*font-size: 1[0-5]px/.test(
     css,
   ),
 );
 check(
   'bàn phím ảo mở: hộp chọn co theo visualViewport',
-  /body\.kb-open \.tmp-layer \{[^}]*var\(--vv-h/.test(css),
+  /body\.kb-open \.chondoi-lop \{[^}]*var\(--vv-h/.test(css),
 );
 
 // ───────────── kết nối lại: tải lại nhóm đang mở ─────────────
@@ -424,12 +424,12 @@ check(
     /document\.removeEventListener\('keydown', onPickerEscape, true\)/.test(teamsJs),
 );
 // chọn tới người thứ ba ở dưới thấp thì cả hộp chọn bị cuộn (tiêu đề trôi mất, đáy hộp trống). Ô tick ẩn phải nằm
-// trong dòng của nó (.tmp-row position: relative) và hộp không được cuộn bằng code (overflow: clip).
+// trong dòng của nó (.chondoi-hang position: relative) và hộp không được cuộn bằng code (overflow: clip).
 const consoleCss = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8');
 check(
   'hộp chọn không bị cuộn cả khung khi focus lại ô tick',
-  /\.tmp-row \{ position: relative;/.test(consoleCss) &&
-    /\.tmp-dialog \{[^}]*overflow: hidden; overflow: clip;/.test(consoleCss),
+  /\.chondoi-hang \{ position: relative;/.test(consoleCss) &&
+    /\.chondoi-dialog \{[^}]*overflow: hidden; overflow: clip;/.test(consoleCss),
 );
 check(
   'ghi chú cho chủ đọc không bị lọc (chỉ lọc mã như daily_cap)',

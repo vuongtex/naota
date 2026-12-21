@@ -31,7 +31,7 @@ const vi = JSON.parse(fs.readFileSync(path.join(root, 'dashboard/i18n/vi.json'),
 const en = JSON.parse(fs.readFileSync(path.join(root, 'dashboard/i18n/en.json'), 'utf8'));
 const card = khoiTheoId(html, 'voiceCard');
 check('index.html has the voice card', !!card);
-for (const id of ['vcMicTest', 'vcSpkTest', 'vcMicBar', 'vcMicResult'])
+for (const id of ['giongMicThu', 'giongSpkThu', 'giongMicThanh', 'giongMicKq2'])
   check(`voice card has #${id}`, card.includes(`id="${id}"`));
 check('mic-test.js is loaded', html.includes('/static/mic-test.js'));
 for (const k of [
@@ -52,7 +52,7 @@ check(
   vi['settings.vc_mic_ok'].includes('{pct}') && en['settings.vc_mic_low'].includes('{pct}'),
 );
 const css = fs.readFileSync(path.join(root, 'dashboard/style.css'), 'utf8');
-check('result text is at least 16px', /\.mic-result \{[^}]*font-size: 16px/.test(css));
+check('result text is at least 16px', /\.mic-kq2 \{[^}]*font-size: 16px/.test(css));
 
 if (fails.length) {
   console.log('\nFAIL:', fails.length, fails);

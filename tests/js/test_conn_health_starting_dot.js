@@ -25,7 +25,7 @@ check(
     body.search(/kind === ['"]starting['"]/) >= 0 &&
     body.search(/kind === ['"]starting['"]/) < body.search(/classList\.add\(['"]herr['"]\)/),
 );
-check('the amber dot class exists in console.css', /\.cdot\.hunk\s*\{[^}]*warn/.test(css));
+check('the amber dot class exists in console.css', /\.na-cdot\.hunk\s*\{[^}]*warn/.test(css));
 check(
   'the + menu does not count a starting connection as needing a reconnect',
   /ok === false && h\[k\]\.kind !== 'starting'/.test(plusSrc),

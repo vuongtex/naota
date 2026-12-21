@@ -96,10 +96,10 @@ const emptyStep = nextTrail([noteAt('a.md')], 0, { rel: '' }, 50);
 check('bước rỗng bị bỏ qua', emptyStep.lichSu.length === 1 && emptyStep.viTri === 0);
 
 // ===== 2. Nút: hết đường thì mờ đi chứ không biến mất, tooltip nói tên file sẽ tới =====
-check('thanh tiêu đề có khung riêng cho Lùi/Tiến', indexSrc.indexOf('id="neNav"') > 0);
+check('thanh tiêu đề có khung riêng cho Lùi/Tiến', indexSrc.indexOf('id="suaDh"') > 0);
 check(
   'Lùi/Tiến nằm trước tên file, như vị trí trên trình duyệt',
-  indexSrc.indexOf('id="neNav"') < indexSrc.indexOf('id="neTitle"'),
+  indexSrc.indexOf('id="suaDh"') < indexSrc.indexOf('id="suaTde"'),
 );
 
 const drawButtons = between('function _neVeNutLui()', 'async function _neDiLichSu(');
@@ -115,8 +115,8 @@ check(
 );
 check(
   'CSS chỉ làm mờ nút disabled, không ẩn',
-  styleSrc.indexOf('.ne-nav button:disabled { opacity') >= 0 &&
-    styleSrc.indexOf('.ne-nav button:disabled { display: none') < 0,
+  styleSrc.indexOf('.sua-dh button:disabled { opacity') >= 0 &&
+    styleSrc.indexOf('.sua-dh button:disabled { display: none') < 0,
 );
 
 // ===== 3. Phím tắt và hai nút bên hông chuột =====
@@ -227,7 +227,7 @@ check('đóng trình sửa không xoá vệt', closeFn.indexOf('_neLichSu = []')
 
   // Hai ô thật đang mang dấu này, còn ô chat thì không được mang.
   check('ô tìm cộng sự có data-esc', /id="wsSearch" data-esc/.test(readDashboard('workspace.js')));
-  check('ô lọc cây Vault có data-esc', /id="vaultSearch"[^>]*\sdata-esc/.test(indexSrc));
+  check('ô lọc cây Vault có data-esc', /id="kho2Tim"[^>]*\sdata-esc/.test(indexSrc));
   check(
     'CANARY: ô chat không có data-esc',
     /<textarea[^>]*id="chatInput"[^>]*>/.test(indexSrc) &&

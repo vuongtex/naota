@@ -146,7 +146,7 @@ check(
       replies: msg.replies,
     },
     ctx,
-  ).includes('tm-replies'),
+  ).includes('doi-replies'),
 );
 
 // ───────────── hộp chọn thành viên kiểu Zalo ─────────────
@@ -233,7 +233,7 @@ check(
 let html = TP.html(st, roster);
 check(
   'người đã chọn vẫn hiện thành chip dù bị lọc khỏi danh sách',
-  html.includes('Coach Mục Tiêu') && /tmp-sel[\s\S]*data-pick-toggle="coach"/.test(html),
+  html.includes('Coach Mục Tiêu') && /chondoi-chon2[\s\S]*data-pick-toggle="coach"/.test(html),
   html,
 );
 // Đối chiếu goal-claude-v2: Điều phối chọn NGAY trên chip người đã chọn (không còn ô select riêng dưới danh sách).
@@ -242,14 +242,14 @@ check(
   /data-pick-leader="coach" aria-pressed="true"/.test(html) &&
     /data-pick-leader="viet" aria-pressed="false"/.test(html) &&
     !/data-pick-leader="ban-hang"/.test(html) &&
-    !html.includes('tmp-leader-pick'),
+    !html.includes('chondoi-leader-chon'),
   html,
 );
 check(
   "người tạo hiện 'Bạn · Người tạo nhóm/quản lý', tách khỏi Điều phối",
-  html.includes('tmp-owner') &&
+  html.includes('chondoi-chu2') &&
     html.includes(vi['teams.pick.you_role']) &&
-    !/tmp-owner[^>]*data-pick/.test(html) &&
+    !/chondoi-chu2[^>]*data-pick/.test(html) &&
     !/data-pick-leader="[^"]*"[^>]*>[^<]*Bạn/.test(html),
 );
 check(
@@ -258,7 +258,7 @@ check(
 );
 check(
   'footer cố định có số đã chọn, Huỷ, Tạo nhóm',
-  /tmp-foot-box[\s\S]*Đã chọn 2[\s\S]*tmp-cancel[\s\S]*tmp-submit/.test(html),
+  /tmp-foot-box[\s\S]*Đã chọn 2[\s\S]*tmp-cancel[\s\S]*chondoi-gui2/.test(html),
   html,
 );
 st = TP.toggle(st, 'coach');
@@ -281,7 +281,7 @@ html = TP.html({ mode: 'add', query: '', tag: '', selected: [], exclude: ['coach
 check(
   "thêm thành viên: không có ô tên, không có 'Bạn', người đã trong nhóm hiện Đã tham gia và khoá",
   !html.includes('tmp-name-input') &&
-    !html.includes('tmp-owner') &&
+    !html.includes('chondoi-chu2') &&
     /data-pick-slug="coach" checked disabled/.test(html) &&
     html.includes(vi['teams.pick.joined']) &&
     html.includes('data-pick-slug="viet"'),
@@ -301,24 +301,24 @@ html = TP.html(
 check(
   'lỗi khi tạo: form giữ nguyên tên và lựa chọn, lỗi hiện trong hộp',
   html.includes('value="Nhóm &lt;x&gt;"') &&
-    html.includes('tmp-error') &&
+    html.includes('chondoi-loi2') &&
     html.includes('Thiếu &lt;b&gt;') &&
     /data-pick-slug="coach" checked/.test(html),
 );
 check(
   'hộp là dialog có nhãn, đóng được bằng nút có nhãn',
-  /role="dialog" aria-modal="true" aria-labelledby="tmp-title"/.test(html) &&
+  /role="dialog" aria-modal="true" aria-labelledby="chondoi-tde"/.test(html) &&
     html.includes('aria-label="' + vi['teams.pick.close'] + '"'),
 );
 check(
   'điện thoại: hộp thành màn đầy đủ, footer chừa vùng an toàn',
-  /@media \(max-width: 640px\) \{[\s\S]*\.tmp-dialog \{[^}]*height: 100dvh/.test(css) &&
-    /\.tmp-foot \{ padding-bottom: calc\(12px \+ env\(safe-area-inset-bottom/.test(css),
+  /@media \(max-width: 640px\) \{[\s\S]*\.chondoi-dialog \{[^}]*height: 100dvh/.test(css) &&
+    /\.chondoi-chan \{ padding-bottom: calc\(12px \+ env\(safe-area-inset-bottom/.test(css),
 );
 check(
   'chữ hộp chọn 16px, vùng chạm 44px',
-  /\.tmp-dialog \{[^}]*font-size: 16px/.test(css) &&
-    /\.tmp-foot \.ws-btn \{ min-height: 44px/.test(css),
+  /\.chondoi-dialog \{[^}]*font-size: 16px/.test(css) &&
+    /\.chondoi-chan \.kgian-nut \{ min-height: 44px/.test(css),
 );
 const indexHtml = fs.readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8');
 check('team-picker.js nạp trước teams.js', napTruoc('team-picker.js', 'teams.js', indexHtml));
@@ -446,7 +446,7 @@ const ws = fs.readFileSync(path.join(ROOT, 'dashboard', 'workspace.js'), 'utf8')
 check(
   'trang Cộng sự: Lịch sử, Công việc, Cài đặt; tài liệu vẫn có nút riêng',
   /var RIGHT_TABS = \['lichsu', 'viec', 'cai'\]/.test(ws) &&
-    ws.includes('id="wsFiles"') &&
+    ws.includes('id="kgianFiles"') &&
     ws.includes('NaotaAgentJobs.mount'),
 );
 check(
@@ -460,7 +460,7 @@ check(
 check(
   'Work tab text 13px, buttons 44px on touch screens',
   /\.aj \{[^}]*font-size: 13px/.test(css) &&
-    /@media \(pointer: coarse\) \{[^}]*\.aj \.aj-acts \.ws-btn[^}]*min-height: 44px/.test(css),
+    /@media \(pointer: coarse\) \{[^}]*\.aj \.aj-acts \.kgian-nut[^}]*min-height: 44px/.test(css),
 );
 
 // ───────────── Auto (trước là Cộng hưởng) ─────────────
@@ -500,13 +500,13 @@ check(
 // thôi"): công tắc có lại trên MỌI thẻ (tắt xám, bật cam), chung một cụm nhỏ với giờ ở góc dưới phải; ba chấm lên góc trên.
 check(
   'Auto trên mọi thẻ, cùng cụm với giờ ở góc dưới phải, chạm 44px trên điện thoại',
-  !/\.ws-auto:not\(\.is-on\):not\(\.is-saving\) \{ display: none; \}/.test(css) &&
+  !/\.kgian-auto:not\(\.is-on\):not\(\.is-saving\) \{ display: none; \}/.test(css) &&
     /\.ws-item-end \{ position: absolute; right: 8px; bottom: 8px; display: flex;/.test(css) &&
     /\.ws-item-wrap\.has-end > \.ws-item-more \{ top: 6px; transform: none; \}/.test(css) &&
-    /\.ws-item-end > \.ws-auto\.is-on \{ color: var\(--accent-ink/.test(css) &&
-    /\.ws-auto \.toggle-sm input:checked \+ span \{ background: var\(--accent\)/.test(css) &&
-    /\.ws-auto \.toggle-sm span \{ background: var\(--bg3\)/.test(css) &&
-    /\.ws-item-end > \.ws-auto::after, \.ws-item-end > \.ws-rs-confirm::after \{ content: ""; position: absolute; inset: -12px -6px; \}/.test(
+    /\.ws-item-end > \.kgian-auto\.is-on \{ color: var\(--accent-ink/.test(css) &&
+    /\.kgian-auto \.bat-nho5 input:checked \+ span \{ background: var\(--accent\)/.test(css) &&
+    /\.kgian-auto \.bat-nho5 span \{ background: var\(--bg3\)/.test(css) &&
+    /\.ws-item-end > \.kgian-auto::after, \.ws-item-end > \.kgian-rs-chot::after \{ content: ""; position: absolute; inset: -12px -6px; \}/.test(
       css,
     ),
 );
@@ -631,7 +631,7 @@ check(
 check('app.js chuyển gói team_replies cho trang Nhóm', /pkt\.type === 'team_replies'/.test(appJs));
 check(
   'chữ của dòng trạng thái tối thiểu 16px, nút Thử lại cao 44px',
-  /\.tm-reply \{[^}]*font-size: 16px/.test(css) &&
+  /\.doi-dap \{[^}]*font-size: 16px/.test(css) &&
     /\.tm-reply-retry \{[^}]*min-height: 44px/.test(css),
 );
 const keys = Object.keys(vi).filter(function (k) {

@@ -126,8 +126,8 @@ const collapseOptions = () => ({ collapse: { below: 160, run: () => foldCount++ 
 let column = mountColumn(collapseOptions());
 column.drag(500, 300); // width becomes 300 - 200 = 100, under 160
 check(
-  'dragging under the fold point dims the column with col-resize-folding',
-  column.classes.has('col-resize-folding'),
+  'dragging under the fold point dims the column with keo-folding',
+  column.classes.has('keo-folding'),
 );
 column.release();
 check('releasing there runs the page collapse once', foldCount === 1);
@@ -136,7 +136,7 @@ check(
   column.cssVars['--x-w'] === '300px' && column.store.x_w === '300',
   JSON.stringify([column.cssVars, column.store]),
 );
-check('the dimming is removed on release', !column.classes.has('col-resize-folding'));
+check('the dimming is removed on release', !column.classes.has('keo-folding'));
 column = mountColumn(collapseOptions());
 column.drag(500, 440);
 column.release();
@@ -182,7 +182,7 @@ const cardHtml = ColResize.miniTip.html({
 check(
   'hover card: escaped name, time, last line and state with its colour key',
   cardHtml.includes('<strong>A &lt;b&gt;</strong>') &&
-    cardHtml.includes('ws-mini-tip-time">10:00') &&
+    cardHtml.includes('kgian-nho-meo-gio">10:00') &&
     cardHtml.includes('Last line') &&
     cardHtml.includes('data-st="need">Cần bạn'),
 );
@@ -196,8 +196,8 @@ check(
 // ---- every page wires it ----
 check(
   'graph page: both columns fold through their own buttons',
-  COL_RESIZE_JS.includes("collapse: { below: FOLD_AT(200), run: press('#vtCollapse') }") &&
-    COL_RESIZE_JS.includes("collapse: { below: FOLD_AT(280), run: press('#chatColThu') }"),
+  COL_RESIZE_JS.includes("collapse: { below: FOLD_AT(200), run: press('#caythuThu') }") &&
+    COL_RESIZE_JS.includes("collapse: { below: FOLD_AT(280), run: press('#troCotThu5') }"),
 );
 check(
   'chat page: the conversation column folds the same way as its collapse button',
@@ -237,9 +237,9 @@ check(
   CONSOLE_CSS.includes(
     'grid-template-columns: var(--tm-list-w, 280px) minmax(0, 1fr) var(--tm-side-w, 360px)',
   ) &&
-    /\.tm-page\.tm-mini \.tm-team-main/.test(CONSOLE_CSS) &&
-    /\.tm-list > \.col-resize, \.tm-side > \.col-resize \{ display: block;/.test(CONSOLE_CSS) &&
-    CONSOLE_CSS.includes('.col-resize-folding { opacity: .45;'),
+    /\.doi-trang\.tm-mini \.tm-team-main/.test(CONSOLE_CSS) &&
+    /\.tm-list > \.col-resize, \.doi-ben > \.col-resize \{ display: block;/.test(CONSOLE_CSS) &&
+    CONSOLE_CSS.includes('.keo-folding { opacity: .45;'),
 );
 for (const key of ['teams.resize_list', 'teams.resize_side']) {
   check('i18n ' + key, !!DICT_VI[key] && !!DICT_EN[key]);

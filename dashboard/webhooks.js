@@ -62,7 +62,7 @@
 	}
 	function infoBody(html) {
 		var kit = infoKit();
-		return kit ? kit.body(html) : '<div class="info-body">' + html + '</div>';
+		return kit ? kit.body(html) : '<div class="chuthich-than">' + html + '</div>';
 	}
 
 	// ---- small markup pieces shared by the views ----
@@ -74,14 +74,14 @@
 		return '<div style="color:var(--warn-ink)">' + esc(text) + '</div>';
 	}
 	function emptyNote(key) {
-		return '<div class="wh-empty">' + esc(tw(key)) + '</div>';
+		return '<div class="moc-trong">' + esc(tw(key)) + '</div>';
 	}
 	function chip(extraClass, inner) {
-		return '<span class="wh-chip' + extraClass + '">' + inner + '</span>';
+		return '<span class="moc-the' + extraClass + '">' + inner + '</span>';
 	}
 	function backButton(key) {
 		return (
-			'<button type="button" class="wh-back whBack">' +
+			'<button type="button" class="moc-lui whBack">' +
 			ic('chevron-left') +
 			' ' +
 			esc(tw(key)) +
@@ -89,7 +89,7 @@
 		);
 	}
 	function subTitle(key) {
-		return '<h3 class="wh-subh">' + esc(tw(key)) + '</h3>';
+		return '<h3 class="moc-subh">' + esc(tw(key)) + '</h3>';
 	}
 	function prettyJson(value) {
 		return JSON.stringify(value, null, 2);
@@ -174,7 +174,7 @@
 		return TONE[status || 'done'] || 'ok';
 	}
 	function statusIcon(look) {
-		return '<span class="wh-st wh-t-' + look + '">' + ic(TONE_ICON[look]) + '</span>';
+		return '<span class="moc-st wh-t-' + look + '">' + ic(TONE_ICON[look]) + '</span>';
 	}
 
 	// "[SILENT]" from an agent only means "nothing to report", which the state word already says.
@@ -242,18 +242,18 @@
 		var result = shownResult(run);
 		var body =
 			statusIcon(look) +
-			'<span class="wh-tm">' +
+			'<span class="moc-tm">' +
 			esc(clock(run.at || run.received_at)) +
 			'</span>' +
-			'<span class="wh-eb"><span class="wh-w wh-w-' +
+			'<span class="moc-eb"><span class="moc-w mocCua-' +
 			look +
 			'">' +
 			esc(stateWord(run)) +
 			'</span>' +
-			(result ? '<span class="wh-r">' + esc(result.slice(0, 240)) + '</span>' : '') +
+			(result ? '<span class="moc-r">' + esc(result.slice(0, 240)) + '</span>' : '') +
 			'</span>' +
-			(id ? '<span class="wh-chev">' + ic('chevron-right') + '</span>' : '');
-		var cls = 'wh-ev wh-ev-' + esc(status);
+			(id ? '<span class="moc-mui">' + ic('chevron-right') + '</span>' : '');
+		var cls = 'moc-ev mocSk-' + esc(status);
 		if (!id) return '<div class="' + cls + '">' + body + '</div>';
 		return (
 			'<button type="button" class="' +
@@ -280,7 +280,7 @@
 					day = dayId(ts);
 					var title = dayTitle(ts, now);
 					heading =
-						'<div class="wh-day" data-day="' +
+						'<div class="moc-ngay" data-day="' +
 						day +
 						'">' +
 						esc(title.word) +
@@ -293,7 +293,7 @@
 	}
 
 	function runButton(cls, id, label) {
-		return '<button class="wh-btn ' + cls + '" data-ev="' + id + '">' + label + '</button>';
+		return '<button class="moc-nut ' + cls + '" data-ev="' + id + '">' + label + '</button>';
 	}
 	// The buttons a run offers, depending on its status.
 	function eventActionsHtml(run) {
@@ -310,7 +310,7 @@
 			buttons.push(runButton('ghost whEvSettle', id, esc(tw('wh.ev_settle'))));
 			buttons.push(runButton('ghost danger whEvDel', id, esc(tw('wh.ev_delete'))));
 		}
-		return buttons.length ? '<div class="wh-acts">' + buttons.join('') + '</div>' : '';
+		return buttons.length ? '<div class="moc-lam">' + buttons.join('') + '</div>' : '';
 	}
 
 	// A run's own page: the way back, what happened, what the owner can do, then the server's detail when it arrives.
@@ -333,16 +333,16 @@
 			: '<div class="wh-dim">' + ic('loader-circle') + '</div>';
 		return (
 			backButton('wh.back_events') +
-			'<div class="wh-evhead">' +
+			'<div class="moc-evhead">' +
 			statusIcon(look) +
-			'<div><b class="wh-w wh-w-' +
+			'<div><b class="moc-w mocCua-' +
 			look +
 			'">' +
 			esc(stateWord(run)) +
 			'</b>' +
 			when +
 			'</div></div>' +
-			(result ? '<div class="wh-evres">' + esc(result) + '</div>' : '') +
+			(result ? '<div class="moc-evres">' + esc(result) + '</div>' : '') +
 			eventActionsHtml(Object.assign({}, run, { status: status })) +
 			'<div class="whEvDetail">' +
 			detail +
@@ -375,7 +375,7 @@
 			var data =
 				' data-ev="' + esc(event.id) + '" data-act="' + esc(branch.action_id) + '" data-d="';
 			decide =
-				'<div class="wf-actions"><button class="s-btn whApprove"' +
+				'<div class="quytrinh-lam"><button class="s-btn whApprove"' +
 				data +
 				'approve">' +
 				esc(tw('wh.approve')) +
@@ -386,7 +386,7 @@
 				'</button></div>';
 		}
 		return (
-			'<div class="wh-br wh-br-' +
+			'<div class="moc-br wh-br-' +
 			esc(branch.status) +
 			'" style="color:' +
 			(bad ? 'var(--warn-ink)' : 'var(--text2)') +
@@ -428,7 +428,7 @@
 		var parts = branches + why;
 		if (!parts && !(event.timeline || []).length) return dimLine(esc(tw('wh.no_detail')));
 		var replay = event.id
-			? '<div class="wf-actions" style="margin-top:6px"><button class="s-btn-ghost whReplay" data-ev="' +
+			? '<div class="quytrinh-lam" style="margin-top:6px"><button class="s-btn-ghost whReplay" data-ev="' +
 				esc(event.id) +
 				'">' +
 				esc(tw('wh.replay')) +
@@ -458,9 +458,9 @@
 		var troubled =
 			/fail|error|unknown|timeout/i.test(String(step.detail || '')) || step.step === 'quarantined';
 		return (
-			'<li class="wh-tl-step' +
+			'<li class="moc-tua-buoc' +
 			(troubled ? ' ask' : '') +
-			'"><span class="wh-tl-t">' +
+			'"><span class="moc-tua-chu">' +
 			esc(stamp(step.at)) +
 			'</span> <b>' +
 			esc(tw(STEP_KEY[step.step] || step.step)) +
@@ -472,9 +472,9 @@
 	function timelineHtml(steps) {
 		if (!steps || !steps.length) return '';
 		return (
-			'<div class="wh-tl"><div class="wh-subh">' +
+			'<div class="wh-tl"><div class="moc-subh">' +
 			esc(tw('wh.timeline')) +
-			'</div><ol class="wh-tl-list">' +
+			'</div><ol class="moc-tua-ds">' +
 			steps.map(stepHtml).join('') +
 			'</ol></div>'
 		);
@@ -493,7 +493,7 @@
 					'</button>'
 				: '';
 		return (
-			'<details class="wh-payload" style="margin-top:4px"><summary style="cursor:pointer">' +
+			'<details class="moc-payload" style="margin-top:4px"><summary style="cursor:pointer">' +
 			esc(title) +
 			'</summary><pre class="whPayload" style="' +
 			SCROLL_PRE +
@@ -514,14 +514,14 @@
 		// The order's business key belongs to another event: it ran there, so it is not offered here a second time.
 		if (preview.duplicate_of) return warnLine(tw('wh.replay_dup', { id: preview.duplicate_of }));
 		var repeats = (preview.may_repeat || []).length
-			? '<div class="wh-need" style="color:var(--warn-ink)">' +
+			? '<div class="moc-need" style="color:var(--warn-ink)">' +
 				esc(tw('wh.replay_repeat', { names: preview.may_repeat.join(', ') })) +
 				'</div>'
 			: '';
 		return (
 			planHtml(preview.deliveries) +
 			repeats +
-			'<div class="wf-actions"><button class="s-btn whReplayGo" data-ev="' +
+			'<div class="quytrinh-lam"><button class="s-btn whReplayGo" data-ev="' +
 			esc(preview.id || '') +
 			'">' +
 			esc(tw('wh.replay_go')) +
@@ -580,7 +580,7 @@
 	// A figure that needs the owner's eye is drawn amber.
 	function healthTile(key, value, alarm) {
 		return (
-			'<div class="wh-h' +
+			'<div class="moc-dauh' +
 			(alarm ? ' ask' : '') +
 			'"><span>' +
 			esc(tw(key)) +
@@ -799,7 +799,7 @@
 		return (
 			'<div class="wh-settings" style="margin-top:6px"><label style="display:block">' +
 			esc(tw('wh.notify_label')) +
-			' <select class="whNotify loop-sel" style="font-size:16px">' +
+			' <select class="whNotify vong-chon2" style="font-size:16px">' +
 			options +
 			'</select></label>' +
 			boxes +
@@ -853,14 +853,14 @@
 			esc(tw('wh.verify_hint')) +
 			(hook.adapter_status === 'unverified' ? ' ' + esc(tw('wh.adapter_unverified')) : '');
 		return (
-			'<div class="wh-rules" style="margin-top:8px;padding:10px;border:1px solid var(--hairline);border-radius:8px">' +
+			'<div class="moc-rules" style="margin-top:8px;padding:10px;border:1px solid var(--hairline);border-radius:8px">' +
 			settingsHtml(hook) +
 			dimLine(esc(tw('wh.rules_hint'))) +
 			blockLabel('wh.rules_label') +
 			codeBox('whRulesTxt', 140, rules) +
 			blockLabel('wh.sample_label') +
 			codeBox('whSample', 90, '') +
-			'<div class="wf-actions" style="margin-top:6px"><button class="s-btn-ghost whSim">' +
+			'<div class="quytrinh-lam" style="margin-top:6px"><button class="s-btn-ghost whSim">' +
 			esc(tw('wh.simulate')) +
 			'</button><button class="s-btn whRulesSave">' +
 			esc(tw('wh.rules_save')) +
@@ -1016,11 +1016,11 @@
 				: tw('wh.strip_ok');
 		var legend = tw('wh.strip', { n: runs.length, what: verdict });
 		return (
-			'<span class="wh-strip"><span class="wh-bars" role="img" aria-label="' +
+			'<span class="moc-strip"><span class="moc-bars" role="img" aria-label="' +
 			esc(legend) +
 			'">' +
 			bars +
-			'</span><span class="wh-lg">' +
+			'</span><span class="moc-lon2">' +
 			esc(legend) +
 			'</span></span>'
 		);
@@ -1035,19 +1035,19 @@
 		return (
 			'<button type="button" class="wh-row whOpen" data-hook="' +
 			esc(hook.id) +
-			'" aria-haspopup="dialog"><span class="wh-dot ' +
+			'" aria-haspopup="dialog"><span class="moc-cham ' +
 			lamp(hook) +
-			'"></span><span class="wh-name">' +
+			'"></span><span class="moc-ten">' +
 			esc(hook.name) +
 			' ' +
 			stateChip(hook) +
-			'</span><span class="wh-right"><span class="wh-num"><b>' +
+			'</span><span class="moc-phai"><span class="wh-num"><b>' +
 			esc(count) +
 			'</b><span>' +
 			esc(tw('wh.runs_word')) +
-			'</span></span><span class="wh-chev">' +
+			'</span></span><span class="moc-mui">' +
 			ic('chevron-right') +
-			'</span></span><span class="wh-meta"><span>' +
+			'</span></span><span class="moc-phu"><span>' +
 			ic('zap') +
 			' ' +
 			esc(targetLine(hook)) +
@@ -1055,7 +1055,7 @@
 			ic('clock') +
 			' ' +
 			esc(last) +
-			'</span><span class="wh-cnt">' +
+			'</span><span class="moc-cnt">' +
 			esc(tw('wh.count', { n: count })) +
 			'</span></span>' +
 			stripHtml(hook) +
@@ -1065,7 +1065,7 @@
 
 	function statTile(extraClass, value, key) {
 		return (
-			'<div class="wh-stat' +
+			'<div class="moc-stat' +
 			(extraClass ? ' ' + extraClass : '') +
 			'"><b>' +
 			esc(value) +
@@ -1112,13 +1112,13 @@
 			})
 			.join(', ');
 		return (
-			'<div class="wh-alert">' +
+			'<div class="moc-bao">' +
 			ic('triangle-alert') +
-			'<div class="wh-alert-t"><b>' +
+			'<div class="moc-bao-chu"><b>' +
 			esc(tw('wh.alert_need', { n: count })) +
 			'</b><span>' +
 			esc(names) +
-			'</span></div><button type="button" class="wh-btn sm warn whOpen" data-hook="' +
+			'</span></div><button type="button" class="moc-nut sm warn whOpen" data-hook="' +
 			esc(waiting[0].id) +
 			'" data-tab="ev">' +
 			esc(tw('wh.see')) +
@@ -1142,13 +1142,13 @@
 				return inView(h, entry[0]);
 			}).length;
 			return (
-				'<button type="button" class="wh-segb whView' +
+				'<button type="button" class="moc-segb whView' +
 				(view === entry[0] ? ' on' : '') +
 				'" data-v="' +
 				entry[0] +
 				'">' +
 				esc(tw(entry[1])) +
-				' <span class="wh-n' +
+				' <span class="moc-so' +
 				(entry[0] === 'need' && count ? ' ask' : '') +
 				'">' +
 				count +
@@ -1164,7 +1164,7 @@
 		if (!visible.length) return emptyNote('wh.v_empty');
 		return visible
 			.map(function (h) {
-				return '<div class="wh-card' + (needsYou(h) ? ' need' : '') + '">' + cardHtml(h) + '</div>';
+				return '<div class="moc-the3' + (needsYou(h) ? ' need' : '') + '">' + cardHtml(h) + '</div>';
 			})
 			.join('');
 	}
@@ -1187,7 +1187,7 @@
 			: tw('wh.never_run');
 		var closeLabel = esc(tw('wh.close'));
 		var breakerNote = tripped.length
-			? '<div class="wh-need">' +
+			? '<div class="moc-need">' +
 				esc(
 					tw('wh.breaker_open', {
 						names: tripped
@@ -1201,7 +1201,7 @@
 			: '';
 		var tabs = TABS.map(function (entry) {
 			return (
-				'<button type="button" class="wh-segb whTab' +
+				'<button type="button" class="moc-segb whTab' +
 				(entry[0] === tab ? ' sel' : '') +
 				'" data-tab="' +
 				entry[0] +
@@ -1211,13 +1211,13 @@
 			);
 		}).join('');
 		return (
-			'<span class="wh-grab"></span><div class="wh-dtop"><span class="wh-dot ' +
+			'<span class="moc-grab"></span><div class="moc-dtop"><span class="moc-cham ' +
 			lamp(hook) +
-			'"></span><div class="wh-dtitle"><h2 id="whDlgTitle">' +
+			'"></span><div class="moc-dtitle"><h2 id="whDlgTitle">' +
 			ic('webhook') +
 			' ' +
 			esc(hook.name) +
-			'</h2><div class="wh-meta">' +
+			'</h2><div class="moc-phu">' +
 			stateChip(hook) +
 			'<span>' +
 			ic('clock') +
@@ -1225,7 +1225,7 @@
 			esc(lastRun) +
 			'</span>' +
 			(hook.count ? '<span>' + esc(tw('wh.count', { n: hook.count })) + '</span>' : '') +
-			'</div></div><button type="button" class="wh-x whClose" aria-label="' +
+			'</div></div><button type="button" class="moc-x whClose" aria-label="' +
 			closeLabel +
 			'" title="' +
 			closeLabel +
@@ -1233,7 +1233,7 @@
 			ic('x') +
 			'</button></div>' +
 			breakerNote +
-			'<div class="wh-seg wh-tabs">' +
+			'<div class="moc-khuc wh-tabs">' +
 			tabs +
 			'</div>'
 		);
@@ -1258,7 +1258,7 @@
 		var exportLabel = esc(tw('wh.export'));
 		var chips = FILTERS.map(function (entry, index) {
 			return (
-				'<button type="button" class="wh-fchip whFilter' +
+				'<button type="button" class="moc-fchip whFilter' +
 				(index ? '' : ' on') +
 				'" data-f="' +
 				entry[0] +
@@ -1268,17 +1268,17 @@
 			);
 		}).join('');
 		var tools =
-			'<div class="wh-tools"><label class="wh-search">' +
+			'<div class="moc-congcu"><label class="moc-tim">' +
 			ic('search') +
 			'<input class="whQ" type="search" placeholder="' +
 			esc(tw('wh.f_q')) +
-			'"></label><button type="button" class="wh-ibtn whDates" aria-expanded="false" title="' +
+			'"></label><button type="button" class="moc-ibtn whDates" aria-expanded="false" title="' +
 			datesLabel +
 			'" aria-label="' +
 			datesLabel +
 			'">' +
 			ic('calendar') +
-			'</button><a class="wh-ibtn" href="/webhooks/events/export?hook=' +
+			'</button><a class="moc-ibtn" href="/webhooks/events/export?hook=' +
 			encodeURIComponent(hook.id) +
 			'&format=csv" download title="' +
 			exportLabel +
@@ -1288,35 +1288,35 @@
 			ic('download') +
 			'</a></div>';
 		var dates =
-			'<div class="wh-dates" hidden><label>' +
+			'<div class="moc-dates" hidden><label>' +
 			esc(tw('wh.f_since')) +
 			' <input class="whSince" type="date"></label><label>' +
 			esc(tw('wh.f_until')) +
 			' <input class="whUntil" type="date"></label></div>';
 		var foot =
-			'<div class="wh-foot"><button type="button" class="wh-btn ghost whMore">' +
+			'<div class="moc-chan"><button type="button" class="moc-nut ghost mocThem">' +
 			esc(tw('wh.more')) +
 			'</button>' +
 			(hook.failed
-				? '<button type="button" class="wh-btn ghost whCloseFailed">' +
+				? '<button type="button" class="moc-nut ghost whCloseFailed">' +
 					esc(tw('wh.close_failed')) +
 					'</button>'
 				: '') +
 			(hook.blocked
-				? '<button type="button" class="wh-btn ghost whRetryBlocked">' +
+				? '<button type="button" class="moc-nut ghost whRetryBlocked">' +
 					esc(tw('wh.retry_blocked')) +
 					'</button>'
 				: '') +
 			'</div>';
 		return (
 			(needsYou(hook)
-				? '<div class="wh-need">' +
+				? '<div class="moc-need">' +
 					ic('triangle-alert') +
 					' ' +
 					esc(tw('wh.unknown_hint')) +
 					'</div>'
 				: '') +
-			'<div class="wh-fchips">' +
+			'<div class="moc-fchips">' +
 			chips +
 			'</div>' +
 			tools +
@@ -1331,11 +1331,11 @@
 	function toggleRow(cls, on, title, state, label) {
 		var said = esc(tw(label));
 		return (
-			'<div class="wh-swrow"><div class="wh-swt"><b>' +
+			'<div class="moc-swrow"><div class="moc-swt"><b>' +
 			esc(tw(title)) +
 			'</b><span>' +
 			esc(tw(state)) +
-			'</span></div><button type="button" class="wh-sw ' +
+			'</span></div><button type="button" class="moc-cong ' +
 			cls +
 			'" role="switch" aria-checked="' +
 			(on ? 'true' : 'false') +
@@ -1348,7 +1348,7 @@
 	}
 	function iconButton(cls, icon, key) {
 		return (
-			'<button type="button" class="wh-btn ' +
+			'<button type="button" class="moc-nut ' +
 			cls +
 			'">' +
 			ic(icon) +
@@ -1374,9 +1374,9 @@
 			chip('', ic('shield') + ' ' + esc(tw(LEVEL_KEY[hook.level] || 'wh.level_full'))) +
 			chip('', ic('brain') + ' ' + esc(brainName(brains, hook.brain)));
 		var address =
-			'<div class="wh-field"><div class="wh-lbl">' +
+			'<div class="moc-truong"><div class="moc-nhan2">' +
 			esc(tw('wh.lbl_url')) +
-			'</div><div class="wh-url"><code>' +
+			'</div><div class="moc-diachi"><code>' +
 			esc(hook.url) +
 			'</code>' +
 			iconButton('sm whCopy', 'copy', 'wh.copy_url') +
@@ -1404,7 +1404,7 @@
 				hook.paused ? 'wh.resume' : 'wh.pause',
 			);
 		var rulesButton =
-			'<button type="button" class="wh-btn whRules' +
+			'<button type="button" class="moc-nut whRules' +
 			(hasRules ? ' has-rules' : '') +
 			'">' +
 			ic('sliders-horizontal') +
@@ -1413,26 +1413,26 @@
 			(hasRules ? ' ' + ic('check') : '') +
 			'</button>';
 		return (
-			'<div class="wh-field"><div class="wh-lbl">' +
+			'<div class="moc-truong"><div class="moc-nhan2">' +
 			esc(tw('wh.lbl_target')) +
 			'</div><div class="wh-chips">' +
 			chips +
 			'</div></div>' +
 			address +
 			switches +
-			'<div class="wh-acts wh-cfgacts">' +
+			'<div class="moc-lam moc-cfgacts">' +
 			iconButton('whEdit', 'pencil', 'wh.edit') +
 			iconButton('whTest', 'play', 'wh.test') +
 			rulesButton +
 			iconButton('ghost whRotate', 'key-round', 'wh.rotate') +
-			'<span class="wh-sp"></span>' +
+			'<span class="moc-sp"></span>' +
 			iconButton('ghost danger whDel', 'trash-2', 'common.delete') +
 			'</div>'
 		);
 	}
 
 	// Everything inside the popup for one hook: the head, then the three parts, one visible at a time. A run's page,
-	// the test send and the rules open in `.wh-sub` on top of them, each with a way back.
+	// the test send and the rules open in `.moc-duoi` on top of them, each with a way back.
 	function dialogHtml(hook, brains, tab) {
 		var open = tab || firstTab(hook);
 		function pane(name, html) {
@@ -1447,13 +1447,13 @@
 			);
 		}
 		return (
-			'<div class="wh-dhead">' +
+			'<div class="moc-dhead">' +
 			headHtml(hook, open) +
-			'</div><div class="wh-dbody"><div class="wh-main">' +
+			'</div><div class="moc-dbody"><div class="moc-chinh">' +
 			pane('cfg', configPaneHtml(hook, brains)) +
 			pane('ev', eventsPaneHtml(hook)) +
 			pane('health', '<div class="whHealthHost"></div>') +
-			'</div><div class="wh-sub" hidden></div></div>'
+			'</div><div class="moc-duoi" hidden></div></div>'
 		);
 	}
 
@@ -1464,11 +1464,11 @@
 			subTitle('wh.test') +
 			'<div class="wh-hint">' +
 			esc(tw('wh.test_hint')) +
-			'</div><textarea class="whTestBody wh-code" spellcheck="false">' +
+			'</div><textarea class="whTestBody moc-ma" spellcheck="false">' +
 			esc('{"test": true}') +
-			'</textarea><div class="wh-acts"><button type="button" class="wh-btn whTestPreview">' +
+			'</textarea><div class="moc-lam"><button type="button" class="moc-nut whTestPreview">' +
 			esc(tw('wh.test_preview')) +
-			'</button><button type="button" class="wh-btn pri whTestGo" disabled>' +
+			'</button><button type="button" class="moc-nut pri whTestGo" disabled>' +
 			esc(tw('wh.test_go')) +
 			'</button></div><div class="whTestOut"></div>'
 		);
@@ -1486,10 +1486,10 @@
 			SAMPLE_BODY +
 			"'";
 		function mono(text) {
-			return '<div class="wh-mono"><code>' + esc(text) + '</code></div>';
+			return '<div class="moc-mono"><code>' + esc(text) + '</code></div>';
 		}
 		return (
-			'<div class="wh-secret"><b>' +
+			'<div class="moc-secret"><b>' +
 			esc(tw('wh.secret_head')) +
 			'</b><br>' +
 			esc(tw('wh.secret_body')) +
@@ -1498,7 +1498,7 @@
 			esc(tw('wh.secret_curl')) +
 			'</div>' +
 			mono(curl) +
-			'<button type="button" class="wh-btn sm whCopyCurl">' +
+			'<button type="button" class="moc-nut sm whCopyCurl">' +
 			ic('copy') +
 			' ' +
 			esc(tw('wh.copy_curl')) +
@@ -1611,13 +1611,13 @@
 				reply && reply.error === 'no_sample'
 					? tw('wh.tool_no_sample')
 					: (reply && reply.error) || tw('wh.save_err');
-			return '<div class="wh-warn">' + esc(problem) + '</div>';
+			return '<div class="moc-canh">' + esc(problem) + '</div>';
 		}
 		function label(inner) {
-			return '<div class="wh-lbl">' + inner + '</div>';
+			return '<div class="moc-nhan2">' + inner + '</div>';
 		}
 		function block(text) {
-			return '<pre class="wh-code wh-tryargs">' + esc(text) + '</pre>';
+			return '<pre class="moc-ma moc-tryargs">' + esc(text) + '</pre>';
 		}
 		var html =
 			label(esc(tw(reply.source === 'last' ? 'wh.tool_filled_last' : 'wh.tool_filled'))) +
@@ -1639,7 +1639,7 @@
 		return (
 			'<input type="search" id="' +
 			id +
-			'" class="wh-wfq" autocomplete="off" spellcheck="false" placeholder="' +
+			'" class="moc-wfq" autocomplete="off" spellcheck="false" placeholder="' +
 			placeholder +
 			'" aria-label="' +
 			placeholder +
@@ -1654,38 +1654,38 @@
 		var args =
 			hook.tool_args && Object.keys(hook.tool_args).length ? prettyJson(hook.tool_args) : '';
 		var picker =
-			'<div class="wh-fld" id="whToolWrap"><label for="whTool">' +
+			'<div class="moc-fld" id="whToolWrap"><label for="whTool">' +
 			esc(tw('wh.tool')) +
 			'</label>' +
 			searchBox('whToolQ', 'wh.tool_search_ph', 'whTool', '') +
 			'<select id="whTool" data-chosen="' +
 			esc(hook.tool || '') +
-			'"></select><span id="whToolDesc" class="wh-wfcount"></span></div>';
+			'"></select><span id="whToolDesc" class="moc-wfcount"></span></div>';
 		var tryButtons =
-			'<div class="wf-actions"><button type="button" class="wh-btn wh-tryb" id="whTry">' +
+			'<div class="quytrinh-lam"><button type="button" class="moc-nut moc-tryb" id="whTry">' +
 			ic('eye') +
 			' ' +
 			esc(tw('wh.tool_try')) +
-			'</button><button type="button" class="wh-btn pri wh-tryb" id="whTryRun" hidden>' +
+			'</button><button type="button" class="moc-nut pri moc-tryb" id="whTryRun" hidden>' +
 			ic('play') +
 			' ' +
 			esc(tw('wh.tool_run')) +
-			'</button></div><div id="whTryOut" aria-live="polite"></div>';
+			'</button></div><div id="mocThu2Out" aria-live="polite"></div>';
 		return (
 			picker +
-			'<div class="wh-fld" id="whArgsWrap"><div class="wh-lblrow"><label for="whArgs">' +
+			'<div class="moc-fld" id="whArgsWrap"><div class="moc-lblrow"><label for="whArgs">' +
 			esc(tw('wh.tool_args')) +
 			'</label>' +
 			infoBtn() +
 			'</div>' +
 			infoBody(esc(tw('wh.tool_args_info'))) +
-			'<textarea id="whArgs" class="wh-code" spellcheck="false" placeholder="' +
+			'<textarea id="whArgs" class="moc-ma" spellcheck="false" placeholder="' +
 			esc(tw('wh.tool_args_ph')) +
 			'">' +
 			esc(args) +
 			'</textarea><label for="whSampleT">' +
 			esc(tw('wh.tool_sample')) +
-			'</label><textarea id="whSampleT" class="wh-code" spellcheck="false" placeholder="' +
+			'</label><textarea id="whSampleT" class="moc-ma" spellcheck="false" placeholder="' +
 			esc(tw('wh.tool_sample_ph')) +
 			'"></textarea>' +
 			tryButtons +
@@ -1713,7 +1713,7 @@
 		var buttons = choices
 			.map(function (entry) {
 				return (
-					'<button type="button" class="wh-segb' +
+					'<button type="button" class="moc-segb' +
 					(entry[0] === picked ? ' on' : '') +
 					'" data-' +
 					attr +
@@ -1725,7 +1725,7 @@
 				);
 			})
 			.join('');
-		return '<div class="wh-seg" id="' + id + '">' + buttons + '</div>';
+		return '<div class="moc-khuc" id="' + id + '">' + buttons + '</div>';
 	}
 	// The fields shared by the create form and the edit panel: name, what runs (a workflow, a written job or a tool),
 	// its text, the level. `hook` prefills them when editing; a new hook starts on a workflow at full level.
@@ -1733,7 +1733,7 @@
 		hook = hook || {};
 		var target = hookTarget(hook);
 		return (
-			'<div class="wh-fld"><label for="whName">' +
+			'<div class="moc-fld"><label for="whName">' +
 			esc(tw('wh.name')) +
 			'</label><input id="whName" placeholder="' +
 			esc(tw('wh.name_ph')) +
@@ -1741,17 +1741,17 @@
 			esc(hook.name || '') +
 			'"></div>' +
 			(brainHtml || '') +
-			'<div class="wh-fld"><label>' +
+			'<div class="moc-fld"><label>' +
 			esc(tw('wh.target')) +
 			'</label>' +
-			segmentRow('whTarget', 't', TARGETS, target) +
-			'</div><div class="wh-fld" id="whWfWrap"><label for="whWorkflow">' +
+			segmentRow('mocTarget', 't', TARGETS, target) +
+			'</div><div class="moc-fld" id="whWfWrap"><label for="whWorkflow">' +
 			esc(tw('wh.workflow')) +
 			'</label>' +
 			searchBox('whWfQ', 'wh.wf_search_ph', 'whWorkflow', ' hidden') +
-			'<select id="whWorkflow"></select><span id="whWfCount" class="wh-wfcount" aria-live="polite"></span></div>' +
+			'<select id="whWorkflow"></select><span id="whWfCount" class="moc-wfcount" aria-live="polite"></span></div>' +
 			toolFieldsHtml(hook) +
-			'<div class="wh-fld" id="whTextWrap"><label id="whTextLabel" for="whText">' +
+			'<div class="moc-fld" id="whTextWrap"><label id="whTextLabel" for="whText">' +
 			esc(tw(target === 'task' ? 'wh.text_task' : 'wh.text_wf')) +
 			'</label><textarea id="whText" maxlength="' +
 			WH_TEXT_MAX +
@@ -1759,7 +1759,7 @@
 			esc(tw('wh.text_ph')) +
 			'">' +
 			esc(hook.text || '') +
-			'</textarea></div><div class="wh-fld"><label>' +
+			'</textarea></div><div class="moc-fld"><label>' +
 			esc(tw('wh.level')) +
 			'</label>' +
 			segmentRow('whLevel', 'l', LEVELS, hookLevel(hook)) +
@@ -1768,15 +1768,15 @@
 	}
 	function saveRow(cancelClass, cancelId, messageAttrs) {
 		return (
-			'<div class="wh-acts"><button type="button" class="wh-btn pri" id="whSave">' +
+			'<div class="moc-lam"><button type="button" class="moc-nut pri" id="whSave">' +
 			esc(tw('common.save')) +
-			'</button><button type="button" class="wh-btn ghost ' +
+			'</button><button type="button" class="moc-nut ghost ' +
 			cancelClass +
 			'"' +
 			cancelId +
 			'>' +
 			esc(tw('common.cancel')) +
-			'</button><span id="whMsg" class="wh-warn"' +
+			'</button><span id="whMsg" class="moc-canh"' +
 			messageAttrs +
 			'></span></div>'
 		);
@@ -1790,7 +1790,7 @@
 		return (
 			backButton('wh.back_cfg') +
 			subTitle('wh.edit_title') +
-			'<div id="whForm" class="wh-form">' +
+			'<div id="whForm" class="moc-phieu">' +
 			fieldsHtml(hook) +
 			saveRow('whBack', '', ' role="status"') +
 			'</div>'
@@ -1805,21 +1805,21 @@
 			})
 			.join('');
 		var brainField =
-			'<div class="wh-fld"><label for="whBrain">' +
+			'<div class="moc-fld"><label for="whBrain">' +
 			esc(tw('wh.brain')) +
 			'</label><select id="whBrain">' +
 			choices +
 			'</select></div>';
 		return (
-			'<div class="wh-dhead"><span class="wh-grab"></span><div class="wh-dtop"><div class="wh-dtitle"><h2 id="whDlgTitle">' +
+			'<div class="moc-dhead"><span class="moc-grab"></span><div class="moc-dtop"><div class="moc-dtitle"><h2 id="whDlgTitle">' +
 			ic('webhook') +
 			' ' +
 			esc(tw('wh.add')) +
-			'</h2></div><button type="button" class="wh-x whClose" aria-label="' +
+			'</h2></div><button type="button" class="moc-x whClose" aria-label="' +
 			esc(tw('wh.close')) +
 			'">' +
 			ic('x') +
-			'</button></div></div><div class="wh-dbody"><div id="whForm" class="wh-form">' +
+			'</button></div></div><div class="moc-dbody"><div id="whForm" class="moc-phieu">' +
 			fieldsHtml(null, brainField) +
 			saveRow('whClose', ' id="whCancel"', '') +
 			'</div></div>'
@@ -1829,17 +1829,17 @@
 	function pageHtml() {
 		return (
 			'<div class="wh-stats" id="whStats"></div><div id="whAlert"></div>' +
-			'<div class="wh-bar"><div class="wh-seg" id="whViews"></div><span class="wh-sp"></span>' +
+			'<div class="moc-thanh"><div class="moc-khuc" id="whViews"></div><span class="moc-sp"></span>' +
 			infoBtn() +
-			'<button type="button" class="wh-btn pri" id="whNew" aria-label="' +
+			'<button type="button" class="moc-nut pri" id="mocMoi" aria-label="' +
 			esc(tw('wh.add')) +
 			'">' +
 			ic('plus') +
-			' <span class="wh-newl">' +
+			' <span class="moc-newl">' +
 			esc(tw('wh.add')) +
 			'</span></button></div>' +
 			infoBody(esc(tw('wh.intro'))) +
-			'<div id="whSecret"></div><div id="whList"></div>'
+			'<div id="whSecret"></div><div id="mocDs"></div>'
 		);
 	}
 
@@ -1916,14 +1916,14 @@
 		var savedScroll = 0;
 		var eventTicket = 0;
 
-		box.classList.add('wh-root');
+		box.classList.add('moc-root');
 		box.innerHTML = pageHtml();
 		function find(sel) {
 			return box.querySelector(sel);
 		}
-		// The popup hangs off <body> so it sits above the app's top bar and rail; wh-root gives it the page's look.
+		// The popup hangs off <body> so it sits above the app's top bar and rail; moc-root gives it the page's look.
 		var modal = document.createElement('div');
-		modal.className = 'wh-root wh-modal';
+		modal.className = 'moc-root moc-hop2';
 		modal.id = 'whModal';
 		modal.hidden = true;
 		document.body.appendChild(modal);
@@ -1948,7 +1948,7 @@
 
 		function openShell() {
 			modal.innerHTML =
-				'<div class="wh-scrim whClose"></div><div class="wh-dlg" role="dialog" aria-modal="true" aria-labelledby="whDlgTitle"></div>';
+				'<div class="moc-man whClose"></div><div class="wh-dlg" role="dialog" aria-modal="true" aria-labelledby="whDlgTitle"></div>';
 			modal.hidden = false;
 			document.body.classList.add('wh-locked');
 			popup.el = modal.querySelector('.wh-dlg');
@@ -1977,7 +1977,7 @@
 		// Esc first steps back out of a run's page, and only then closes the popup.
 		function onKey(ev) {
 			if (ev.key !== 'Escape' || modal.hidden) return;
-			var sub = inModal('.wh-sub');
+			var sub = inModal('.moc-duoi');
 			if (sub && !sub.hidden) return hideSub();
 			closeModal();
 		}
@@ -2094,7 +2094,7 @@
 			function pick(sel) {
 				return scope.querySelector(sel);
 			}
-			var out = pick('#whTryOut');
+			var out = pick('#mocThu2Out');
 			var runBtn = pick('#whTryRun');
 			var toolSelect = pick('#whTool');
 			var argsBox = pick('#whArgs');
@@ -2168,13 +2168,13 @@
 		}
 
 		var SEGMENTS = [
-			['#whTarget', 't', 'target'],
+			['#mocTarget', 't', 'target'],
 			['#whLevel', 'l', 'level'],
 		];
 		// The target and level buttons and the workflow search, in whichever of the two forms is open.
 		function wireFields(scope) {
 			SEGMENTS.forEach(function (seg) {
-				scope.querySelectorAll(seg[0] + ' .wh-segb').forEach(function (btn) {
+				scope.querySelectorAll(seg[0] + ' .moc-segb').forEach(function (btn) {
 					btn.onclick = function () {
 						draft[seg[2]] = btn.dataset[seg[1]];
 						syncForm();
@@ -2197,7 +2197,7 @@
 		}
 		function syncForm() {
 			SEGMENTS.forEach(function (seg) {
-				modal.querySelectorAll(seg[0] + ' .wh-segb').forEach(function (btn) {
+				modal.querySelectorAll(seg[0] + ' .moc-segb').forEach(function (btn) {
 					btn.classList.toggle('on', btn.dataset[seg[1]] === draft[seg[2]]);
 				});
 			});
@@ -2241,7 +2241,7 @@
 			loadWorkflows();
 			pick('#whName').focus();
 		}
-		find('#whNew').onclick = openForm;
+		find('#mocMoi').onclick = openForm;
 
 		function openEditor(hook) {
 			var host = showSub(editHtml(hook));
@@ -2286,7 +2286,7 @@
 			wireConfig(hook);
 			wireEvents(hook);
 			if (popup.tab === 'health') showHealth(hook);
-			var closer = dlg.querySelector('.wh-x');
+			var closer = dlg.querySelector('.moc-x');
 			if (closer) closer.focus();
 		}
 		// Only classes and visibility change here: the popup is never rebuilt for a tab.
@@ -2301,7 +2301,7 @@
 			popup.el.querySelectorAll('.whPane').forEach(function (part) {
 				part.style.display = part.dataset.pane === tab ? '' : 'none';
 			});
-			popup.el.querySelector('.wh-dbody').scrollTop = 0;
+			popup.el.querySelector('.moc-dbody').scrollTop = 0;
 			if (tab === 'health') showHealth(hook);
 		}
 		function wireTabs() {
@@ -2322,9 +2322,9 @@
 		// scroll position they left.
 		function popupParts() {
 			return {
-				body: popup.el.querySelector('.wh-dbody'),
-				main: popup.el.querySelector('.wh-main'),
-				sub: popup.el.querySelector('.wh-sub'),
+				body: popup.el.querySelector('.moc-dbody'),
+				main: popup.el.querySelector('.moc-chinh'),
+				sub: popup.el.querySelector('.moc-duoi'),
 			};
 		}
 		function showSub(html) {
@@ -2357,7 +2357,7 @@
 		function refreshOpen() {
 			var hook = byId(popup.id);
 			if (!hook || !popup.el || popup.form) return;
-			var head = popup.el.querySelector('.wh-dhead');
+			var head = popup.el.querySelector('.moc-dhead');
 			head.innerHTML = headHtml(hook, popup.tab);
 			wireTabs();
 			popup.el.querySelector('.whPane[data-pane="cfg"]').innerHTML = configPaneHtml(hook, brains());
@@ -2501,7 +2501,7 @@
 		function wireEvents(hook) {
 			var pane = popup.el.querySelector('.whPane[data-pane="ev"]');
 			var rowsBox = pane.querySelector('.whLogRows');
-			var moreBtn = pane.querySelector('.whMore');
+			var moreBtn = pane.querySelector('.mocThem');
 			var queryBox = pane.querySelector('.whQ');
 			var sinceBox = pane.querySelector('.whSince');
 			var untilBox = pane.querySelector('.whUntil');
@@ -2542,7 +2542,7 @@
 				var items = answer.items || [];
 				remember(items);
 				if (!cursor) rowsBox.innerHTML = items.length ? '' : emptyNote('wh.no_events');
-				var dayLines = rowsBox.querySelectorAll('.wh-day');
+				var dayLines = rowsBox.querySelectorAll('.moc-ngay');
 				var lastDay = dayLines.length ? dayLines[dayLines.length - 1].dataset.day : '';
 				var holder = document.createElement('div');
 				holder.innerHTML = rowsHtml(items, lastDay);
@@ -2571,7 +2571,7 @@
 			var datesBtn = pane.querySelector('.whDates');
 			if (datesBtn) {
 				datesBtn.onclick = function () {
-					var row = pane.querySelector('.wh-dates');
+					var row = pane.querySelector('.moc-dates');
 					row.hidden = !row.hidden;
 					datesBtn.setAttribute('aria-expanded', row.hidden ? 'false' : 'true');
 				};
@@ -2679,7 +2679,7 @@
 					var answer = await api(
 						'/webhooks/events/' + encodeURIComponent(btn.dataset.ev) + '?raw=1',
 					);
-					var pre = btn.closest('.wh-payload').querySelector('.whPayload');
+					var pre = btn.closest('.moc-payload').querySelector('.whPayload');
 					if (answer && answer.ok) {
 						pre.textContent = answer.event.payload || '';
 						btn.remove();
@@ -2708,7 +2708,7 @@
 		}
 
 		function drawList() {
-			var list = find('#whList');
+			var list = find('#mocDs');
 			if (!list) return;
 			find('#whStats').innerHTML = statsHtml(hooks, health);
 			find('#whAlert').innerHTML = alertHtml(hooks);
@@ -2730,7 +2730,7 @@
 		async function load(keepOpen) {
 			var answers = await Promise.all([api('/webhooks'), api('/webhooks/health')]);
 			// The owner left the page while this was loading.
-			if (!find('#whList')) return;
+			if (!find('#mocDs')) return;
 			hooks = (answers[0] && answers[0].hooks) || [];
 			health = answers[1] && answers[1].ok ? answers[1].health : null;
 			drawList();

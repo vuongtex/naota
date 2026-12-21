@@ -146,8 +146,8 @@ new Function(...PAGE_GLOBALS, petSource)(
 
 const Pet = fakeWindow.NaotaPet;
 const petRoot = createdElements[0];
-const eyes = () => petRoot.querySelector('.pet-eyes').innerHTML;
-const rigTransform = () => petRoot.querySelector('.pet-rig').style.transform;
+const eyes = () => petRoot.querySelector('.thucung-eyes').innerHTML;
+const rigTransform = () => petRoot.querySelector('.thucung-rig').style.transform;
 const RESTING_EYES = /<ellipse rx="7\.2" ry="17\.5"\/>/;
 
 // 1. The mic catches a voice.

@@ -18,21 +18,21 @@ def _read(name):
 def test_picker_sits_in_the_sidebar_above_the_version_line():
     html = _read('index.html')
     rail = html.split('<nav', 1)[1].split('</nav>', 1)[0]
-    assert 'id="railLangWrap" hidden' in rail and 'id="railLang"' in rail
-    assert rail.index('id="railLangWrap"') < rail.index('id="railVersion"')
+    assert 'id="cotNguBao" hidden' in rail and 'id="railLang"' in rail
+    assert rail.index('id="cotNguBao"') < rail.index('id="cotVersion"')
     assert 'data-i18n-aria="settings.ui_lang.title"' in rail
 
 
 def test_picker_stays_hidden_until_filled_and_in_the_icon_only_rail():
     css = _read('console.css')
-    assert re.search(r'\.rail-lang\[hidden\][^{]*\{\s*display:\s*none', css)
-    assert re.search(r'\.rail\.collapsed \.rail-lang[^{]*\{\s*display:\s*none', css)
+    assert re.search(r'\.cot-ngu\[hidden\][^{]*\{\s*display:\s*none', css)
+    assert re.search(r'\.rail\.collapsed \.cot-ngu[^{]*\{\s*display:\s*none', css)
 
 
 def test_picker_uses_the_same_list_and_save_path_as_settings():
     con = _read('console.js')
     m = re.search(
-        r"const (\w+) = document\.getElementById\('railLangWrap'\);\s*"
+        r"const (\w+) = document\.getElementById\('cotNguBao'\);\s*"
         r"const (\w+) = document\.getElementById\('railLang'\);\s*"
         r'const (\w+) = uiLangChoices\((\w+)\);',
         con,

@@ -3,7 +3,7 @@
  *
  *   node tests/js/test_team_skill_menu_layout.js
  *
- * The suggestion box (.tm-sug) is a flex column with a maximum height. With eight skills its rows
+ * The suggestion box (.doi-sug) is a flex column with a maximum height. With eight skills its rows
  * shrank below their text and ran into each other, and a long skill name wrapped onto its
  * description. Rows keep their height; name and description stay one line each.
  */
@@ -41,7 +41,7 @@ const truncatesOnOneLine = (text, withHidden) =>
   /text-overflow:\s*ellipsis/.test(text) &&
   (!withHidden || /overflow:\s*hidden/.test(text));
 
-const box = declarationsFor('.tm-sug');
+const box = declarationsFor('.doi-sug');
 check(
   'the box is a scrolling column with a maximum height',
   /flex-direction:\s*column/.test(box) && /max-height/.test(box) && /overflow-y:\s*auto/.test(box),

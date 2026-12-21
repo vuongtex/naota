@@ -234,7 +234,7 @@ function keyboardTrapSource() {
   const styleCss = readRepo('dashboard/style.css');
   check(
     'CSS: touch screens make the box ignore taps during a recording',
-    /@media \(pointer: coarse\) \{\n  \.hud-voice\.dictating \.voice-input \{ pointer-events: none; \}/.test(
+    /@media \(pointer: coarse\) \{\n  \.man-giong\.dictating \.giong2-o \{ pointer-events: none; \}/.test(
       styleCss,
     ),
   );

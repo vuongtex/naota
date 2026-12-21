@@ -28,8 +28,8 @@ const comp = CV.slice(
 check(
   'the reply box draws the mic next to the A.I. and Send buttons',
   /micHtml\(conv\) \+/.test(comp) &&
-    comp.indexOf('micHtml(conv)') < comp.indexOf('ib-ask') &&
-    comp.indexOf('micHtml(conv)') < comp.indexOf('ht-send'),
+    comp.indexOf('micHtml(conv)') < comp.indexOf('hthu-hoi') &&
+    comp.indexOf('micHtml(conv)') < comp.indexOf('hthoai-gui'),
 );
 check(
   'the mic shows for every chat, with or without a bot (not inside the hasBot branch)',
@@ -90,7 +90,7 @@ check(
 );
 check(
   'the mic is styled and turns red while listening',
-  /\.ib-v5 \.ib-cin \.ib-mic \{/.test(CSS) && /\.ib-mic\.is-rec \{[^}]*--red/.test(CSS),
+  /\.hthu-v5 \.hthu-cin \.hthu-mic \{/.test(CSS) && /\.hthu-mic\.is-rec \{[^}]*--red/.test(CSS),
 );
 check(
   'dictate.js is on the page that hosts the Chatbot',

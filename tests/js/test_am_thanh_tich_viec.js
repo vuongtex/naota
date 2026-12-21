@@ -47,8 +47,8 @@ check(
 );
 
 // The switch (owner: "để bật tắt âm thanh vào chỗ gần với chỗ sáng tối, không cần có volume chỉnh chỉ cần nút thôi").
-const iS = html.indexOf('id="soundToggle"'),
-  iT = html.indexOf('id="themeToggle"');
+const iS = html.indexOf('id="tiengBat"'),
+  iT = html.indexOf('id="themeBat"');
 check('the sound button sits right before the light/dark one', iS > 0 && iT > iS && iT - iS < 1600);
 check('only a button, no volume slider', !/type="range"/.test(html.slice(iS, iT)));
 check(
@@ -57,14 +57,14 @@ check(
 );
 check(
   'speaker with waves when on, crossed out when off',
-  /\.sound-toggle\[aria-pressed="false"\] \.ic-son \{ display: none; \}/.test(style) &&
-    /\.sound-toggle \.ic-soff \{ display: none; \}/.test(style),
+  /\.tieng-bat\[aria-pressed="false"\] \.hinh-son \{ display: none; \}/.test(style) &&
+    /\.tieng-bat \.hinh-soff \{ display: none; \}/.test(style),
 );
 check(
   'on a phone it moves to the drawer foot beside light/dark',
-  /borrow\(document\.getElementById\('soundToggle'\), true, true\);[^\n]*\n\s*borrow\(document\.getElementById\('themeToggle'\)/.test(
+  /borrow\(document\.getElementById\('tiengBat'\), true, true\);[^\n]*\n\s*borrow\(document\.getElementById\('themeBat'\)/.test(
     mob,
-  ) && /\.rail-foot #soundToggle \+ #themeToggle/.test(ccss),
+  ) && /\.cot-chan #tiengBat \+ #themeBat/.test(ccss),
 );
 check(
   'the setting is one key on this device, default on',
@@ -101,7 +101,7 @@ check(
 );
 check(
   'ice and fire spark styles exist',
-  /\.nv-spark\.ice \{/.test(css) && /\.nv-spark\.fire \{/.test(css),
+  /\.viecl-spark\.ice \{/.test(css) && /\.viecl-spark\.fire \{/.test(css),
 );
 
 console.log(fails ? `\n${fails} failed` : '\nall passed');

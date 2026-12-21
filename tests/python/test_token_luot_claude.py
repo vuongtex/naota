@@ -242,7 +242,7 @@ context_line = app_source[
 check(
     'dòng dưới câu trả lời không còn số token',
     not any(gone in context_line for gone in ('" token"', "' token'", 'ctx_in', 'formatTokens'))
-    and 'msg-ctx' in context_line,
+    and 'tin-canh2' in context_line,
 )
 for lang in ('vi', 'en'):
     strings = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))

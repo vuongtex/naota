@@ -25,7 +25,7 @@ const replied = [];
 const opts = new Function('beginReply', 'return ' + m[1])((mid) => replied.push(mid));
 check(
   'options: Team message and bubble selectors',
-  opts.selector === '.tm-msg' && opts.bubble === '.tm-bubble',
+  opts.selector === '.doi-tin' && opts.bubble === '.doi-bubble',
 );
 
 // A small fake DOM, as in test_msg_swipe.js.
@@ -119,12 +119,12 @@ global.getComputedStyle = (el) => ({ overflowX: el.ox || 'visible' });
 Object.defineProperty(global, 'navigator', { value: {}, configurable: true, writable: true });
 global.setTimeout = (f) => f();
 
-const root = new El('tm-page');
+const root = new El('doi-trang');
 function msg(kind, id) {
-  const el = new El('tm-msg tm-msg-' + kind, root);
+  const el = new El('doi-tin tm-msg-' + kind, root);
   el.setAttribute('data-mid', String(id));
-  const col = new El('tm-col', el);
-  const bubble = new El('tm-bubble', col);
+  const col = new El('doi-cot', el);
+  const bubble = new El('doi-bubble', col);
   const text = new El('tm-text', bubble);
   return { el, bubble, text };
 }
@@ -143,7 +143,7 @@ swipe(own.text, [
 check(
   'own message: the bubble follows the finger and the quote mark shows',
   own.bubble.style.transform === 'translateX(-80px)' &&
-    own.el.children.some((c) => c.className === 'msg-swipe-mark'),
+    own.el.children.some((c) => c.className === 'tin-swipe-dau2'),
 );
 root.fire('pointerup', {});
 check('own message: a full swipe replies to it', replied.join(',') === '11', replied.join(','));
@@ -231,8 +231,8 @@ check(
 );
 check(
   "CSS: the old reply dot is gone; Team uses the main chat's quote mark",
-  !/\.tm-msg\.is-armed::after/.test(css) &&
-    /\.tm-msg\.is-armed \.msg-swipe-mark \{ background: var\(--accent\)/.test(style),
+  !/\.doi-tin\.is-armed::after/.test(css) &&
+    /\.doi-tin\.is-armed \.tin-swipe-dau2 \{ background: var\(--accent\)/.test(style),
 );
 
 if (fails) {

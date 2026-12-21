@@ -6,7 +6,7 @@
    - The assistant card: the "judge" part of the pulse panel (part P serves `GET /agents/{slug}/pulse` and each part
      draws itself) through `window.NaotaPulseParts.push({name: "judge", render})`. Without part P the array just
      waits, no error.
-   - A member row in the Team drawer (teams.js): the `.agj-host[data-judge-slug][data-judge-ctx]` box, which
+   - A member row in the Team drawer (teams.js): the `.cham-chua[data-judge-slug][data-judge-ctx]` box, which
      `hydrate(root)` fills from `GET /agents/{slug}/judge?context_ref=team:<id>` for exactly that team.
 
    "Should have spoken" / "Should stay silent (interrupting)" call `POST /agents/{slug}/judge/label`. Success is
@@ -60,7 +60,7 @@
 
 	function infoBody(html) {
 		var tip = infoTip();
-		return tip ? tip.body(html) : '<div class="info-body">' + html + '</div>';
+		return tip ? tip.body(html) : '<div class="chuthich-than">' + html + '</div>';
 	}
 
 	// Keys are spelled out IN FULL so the i18n checker can read every one of them.
@@ -145,7 +145,7 @@
 		var found = reactions && reactions.emojiOf ? reactions.emojiOf(placed || capped) : null;
 		if (!found) return '';
 		var key = placed ? 'judge.reacted' : 'judge.react_full';
-		return line('agj-sub agj-react', tw(key, { emoji: found.emoji }));
+		return line('cham-duoi agj-react', tw(key, { emoji: found.emoji }));
 	}
 
 	function when(ts) {
@@ -170,31 +170,31 @@
 	function headHtml(d) {
 		var kind = keyed(KIND_KEY, d.kind, '');
 		var parts = [
-			'<span class="agj-verdict agj-v-' + esc(d.verdict) + '">',
+			'<span class="cham-verdict chamv-' + esc(d.verdict) + '">',
 			esc(keyed(VERDICT_KEY, d.verdict, d.verdict)),
 			'</span>',
 		];
-		if (kind) parts.push(span('agj-kind', kind));
-		if (d.volunteer) parts.push(span('agj-kind', tw('judge.volunteer')));
-		parts.push(span('agj-when', when(d.created_at)));
-		return '<div class="agj-dhead">' + parts.join('') + '</div>';
+		if (kind) parts.push(span('cham-kieu', kind));
+		if (d.volunteer) parts.push(span('cham-kieu', tw('judge.volunteer')));
+		parts.push(span('cham-when', when(d.created_at)));
+		return '<div class="cham-dhead">' + parts.join('') + '</div>';
 	}
 
 	function bodyHtml(d) {
 		var why = d.reason || keyed(CODE_KEY, d.silence_code, '');
 		var scored = d.score != null && d.threshold != null;
 		var html = '';
-		if (d.excerpt) html += line('agj-excerpt', d.excerpt);
-		if (why) html += line('agj-why', why);
+		if (d.excerpt) html += line('cham-excerpt', d.excerpt);
+		if (why) html += line('cham-lydo', why);
 		if (scored) {
 			html += line(
-				'agj-score',
+				'cham-score',
 				tw('judge.score', { score: num(d.score), threshold: num(d.threshold) }),
 			);
 		}
 		html += reactLine(d);
 		// A silent or waiting decision may have no message at all; say so, the row can still be corrected.
-		if (!d.message_ref && d.verdict !== 'speak') html += line('agj-sub', tw('judge.no_message'));
+		if (!d.message_ref && d.verdict !== 'speak') html += line('cham-duoi', tw('judge.no_message'));
 		return html;
 	}
 
@@ -202,12 +202,12 @@
 		if (!d.label) return '';
 		var text = esc(tw('judge.labeled', { label: tw(LABEL_KEY[d.label] || d.label) }));
 		if (EFFECT_KEY[d.label_effect]) text += ' · ' + esc(tw(EFFECT_KEY[d.label_effect]));
-		return '<div class="agj-labeled">' + text + '</div>';
+		return '<div class="cham-labeled">' + text + '</div>';
 	}
 
 	function labelButton(id, label, pressed, busy, text) {
 		var attrs =
-			'type="button" class="ws-btn agj-btn" data-agj-label="' +
+			'type="button" class="kgian-nut cham-nut" data-agj-label="' +
 			label +
 			'" data-agj-id="' +
 			esc(id) +
@@ -219,13 +219,13 @@
 
 	function actionsHtml(d, id, busy) {
 		// The assistant was called by name: nothing to judge, so nothing to correct.
-		if (d.address === 'certain') return line('agj-sub', tw('judge.direct_note'));
+		if (d.address === 'certain') return line('cham-duoi', tw('judge.direct_note'));
 		var buttons = LABELS.map(function (label) {
 			return labelButton(id, label, d.label === label, busy, tw(LABEL_KEY[label]));
 		});
 		if (d.label) buttons.push(labelButton(id, '', null, busy, tw('judge.label.clear')));
 		return (
-			'<div class="agj-actions" role="group" aria-label="' +
+			'<div class="cham-lam" role="group" aria-label="' +
 			esc(tw('judge.fix')) +
 			'">' +
 			buttons.join('') +
@@ -241,14 +241,14 @@
 		var busy = String(opts.busy || '') === id;
 		var note = opts.note && opts.note[id];
 		return (
-			'<li class="agj-dec" data-agj-row="' +
+			'<li class="cham-dec" data-agj-row="' +
 			esc(id) +
 			'">' +
 			headHtml(d) +
 			bodyHtml(d) +
 			labeledHtml(d) +
 			actionsHtml(d, id, busy) +
-			(note ? '<div class="agj-note" role="status">' + esc(note) + '</div>' : '') +
+			(note ? '<div class="cham-ghi" role="status">' + esc(note) + '</div>' : '') +
 			'</li>'
 		);
 	}
@@ -259,21 +259,21 @@
 		var sign = Number(c.offset) >= 0 ? '+' : '';
 		var meta = tw('judge.threshold', { threshold: num(c.threshold), offset: sign + num(c.offset) });
 		var list = decisions.length
-			? '<ul class="agj-list">' +
+			? '<ul class="cham-ds">' +
 				decisions
 					.map(function (d) {
 						return decisionHtml(d, opts);
 					})
 					.join('') +
 				'</ul>'
-			: line('agj-sub', tw('judge.empty'));
+			: line('cham-duoi', tw('judge.empty'));
 		return (
 			'<section class="agj-ctx" aria-label="' +
 			title +
-			'"><div class="agj-ctx-head">' +
+			'"><div class="cham-canh2-dau">' +
 			title +
 			'</div>' +
-			line('agj-sub', meta) +
+			line('cham-duoi', meta) +
 			list +
 			'</section>'
 		);
@@ -289,11 +289,11 @@
 			// The two explanatory lines live behind the "i" beside the title, keeping the Settings tab short.
 			var learning = tw(view.resonance_on ? 'judge.learn_on' : 'judge.learn_off');
 			head =
-				'<div class="agj-head">' +
+				'<div class="cham-dau">' +
 				esc(tw('judge.title')) +
 				infoBtn() +
 				'</div>' +
-				infoBody(line('agj-sub', tw('judge.intro')) + line('agj-sub', learning));
+				infoBody(line('cham-duoi', tw('judge.intro')) + line('cham-duoi', learning));
 		}
 		var inner = contexts.length
 			? contexts
@@ -301,8 +301,8 @@
 						return contextHtml(c, opts);
 					})
 					.join('')
-			: line('agj-sub', tw('judge.empty'));
-		return '<div class="agj">' + head + inner + '</div>';
+			: line('cham-duoi', tw('judge.empty'));
+		return '<div class="cham3">' + head + inner + '</div>';
 	}
 
 	function agentBase(slug) {
@@ -445,10 +445,10 @@
 		});
 	}
 
-	// Fill every `.agj-host[data-judge-slug]` inside `root` (the member rows that are open).
+	// Fill every `.cham-chua[data-judge-slug]` inside `root` (the member rows that are open).
 	function hydrate(root) {
 		if (!root || !root.querySelectorAll) return;
-		var hosts = root.querySelectorAll('.agj-host[data-judge-slug]');
+		var hosts = root.querySelectorAll('.cham-chua[data-judge-slug]');
 		Array.prototype.forEach.call(hosts, function (host) {
 			var slug = host.getAttribute('data-judge-slug');
 			var ctx = host.getAttribute('data-judge-ctx') || '';
@@ -459,8 +459,8 @@
 				paint(host, key, cached.view, true);
 				return;
 			}
-			var failed = line('agj-sub', tw('judge.load_failed'));
-			host.innerHTML = line('agj-sub pg-loading', tw('judge.loading'));
+			var failed = line('cham-duoi', tw('judge.load_failed'));
+			host.innerHTML = line('cham-duoi pg-loading', tw('judge.loading'));
 			fetchView(slug, ctx)
 				.then(function (view) {
 					if (!view) {
@@ -478,7 +478,7 @@
 
 	// Attach the correction buttons once the pulse page has put the HTML string into the DOM.
 	function bindPulseHosts(slug, key) {
-		var hosts = document.querySelectorAll('.agj-host.agj-pulse');
+		var hosts = document.querySelectorAll('.cham-chua.agj-pulse');
 		Array.prototype.forEach.call(hosts, function (host) {
 			if (host.getAttribute('data-judge-slug') === slug)
 				bind(host, slug, key, viewerFor(key), false);
@@ -508,7 +508,7 @@
 			}, 0);
 		}
 		return (
-			'<div class="agj-host agj-pulse" data-judge-slug="' +
+			'<div class="cham-chua agj-pulse" data-judge-slug="' +
 			esc(slug) +
 			'" data-judge-ctx="">' +
 			viewHtml(part, { compact: false }) +

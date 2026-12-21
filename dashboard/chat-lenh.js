@@ -114,11 +114,11 @@
 			: tw('lenh.goal_round_noleft_detail');
 		var summary = tw('lenh.goal_round_line', { v: round.v, n: round.n });
 		return (
-			'<details class="goal-round"><summary>' +
+			'<details class="muctieu-vong"><summary>' +
 			escHtml(summary) +
-			'</summary><div class="goal-round-left">' +
+			'</summary><div class="muctieu-vong-trai">' +
 			escHtml(detail) +
-			'</div></details><button type="button" class="goal-round-stop"' +
+			'</div></details><button type="button" class="muctieu-vong-dung"' +
 			(active ? '' : ' disabled') +
 			'>' +
 			escHtml(tw('lenh.goal_stop_btn')) +
@@ -629,7 +629,7 @@
 		var onScreen = !goal || goal.sid === currentSid();
 		if (goal && store) store.xoa(goal.id);
 		if (typeof document === 'undefined' || !onScreen) return;
-		var stopButtons = document.querySelectorAll('.goal-round-stop');
+		var stopButtons = document.querySelectorAll('.muctieu-vong-dung');
 		for (var i = 0; i < stopButtons.length; i++) stopButtons[i].disabled = true;
 	}
 

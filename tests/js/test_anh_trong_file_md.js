@@ -75,7 +75,7 @@ function checkImageBesideNote() {
     fallbacks.indexOf('attachments/anh.jpg') >= 0,
     fallbacks.join(', '),
   );
-  check('có dựng ra thẻ <img> thật, không phải chữ trơ', /<img[^>]*class="chat-img"/.test(html));
+  check('có dựng ra thẻ <img> thật, không phải chữ trơ', /<img[^>]*class="tro-anh"/.test(html));
 }
 
 function checkRelativeForms() {

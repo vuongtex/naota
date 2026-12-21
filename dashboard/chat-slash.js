@@ -429,7 +429,7 @@
 		if (!menu) {
 			menu = document.createElement('div');
 			menu.id = 'slashMenu';
-			menu.className = 'slash-menu';
+			menu.className = 'gach-bang';
 			menu.style.display = 'none';
 			document.body.appendChild(menu);
 		}
@@ -493,7 +493,7 @@
 
 	function placeMenu(input) {
 		// The input sits in a card with attachments above it; anchor to the card so none are covered.
-		var anchor = input.closest('.hud-voice') || input;
+		var anchor = input.closest('.man-giong') || input;
 		var box = anchor.getBoundingClientRect();
 		menu.style.left = box.left + 'px';
 		menu.style.width = box.width + 'px';
@@ -513,21 +513,21 @@
 	}
 
 	function menuRows() {
-		return menu.querySelectorAll('.slash-item');
+		return menu.querySelectorAll('.gach-muc');
 	}
 
 	// One line per command. Before any filter text the rows come in titled sections; while filtering
 	// they are ordered by match, so the section name moves to the end of each row instead.
 	function rowHtml(row, section, titled) {
-		var desc = row.desc ? '<span class="slash-desc">' + esc(row.desc) + '</span>' : '';
+		var desc = row.desc ? '<span class="gach-mta">' + esc(row.desc) + '</span>' : '';
 		var tag =
 			!titled && section !== 'cmd'
-				? '<span class="slash-kind">' + esc(sectionTitle(section)) + '</span>'
+				? '<span class="gach-kieu">' + esc(sectionTitle(section)) + '</span>'
 				: '';
 		return (
-			'<span class="slash-cmd">/' +
+			'<span class="gach-lenh">/' +
 			esc(row.cmd) +
-			'</span><span class="slash-text"><span class="slash-name">' +
+			'</span><span class="slash-text"><span class="gach-ten">' +
 			esc(row.name) +
 			'</span>' +
 			desc +
@@ -545,13 +545,13 @@
 			var section = api.nhomCua(row);
 			if (titled && section !== lastSection) {
 				var title = document.createElement('div');
-				title.className = 'slash-head';
+				title.className = 'gach-dau';
 				title.textContent = sectionTitle(section);
 				menu.appendChild(title);
 			}
 			lastSection = section;
 			var line = document.createElement('div');
-			line.className = index === selected ? 'slash-item active' : 'slash-item';
+			line.className = index === selected ? 'gach-muc active' : 'gach-muc';
 			line.setAttribute('role', 'option');
 			line.innerHTML = rowHtml(row, section, titled);
 			line.addEventListener('mousedown', function (event) {
@@ -686,7 +686,7 @@
 	function placeMirror(input) {
 		if (!mirror) {
 			mirror = document.createElement('div');
-			mirror.className = 'ci-hl';
+			mirror.className = 'muc-hl';
 			mirror.setAttribute('aria-hidden', 'true');
 		}
 		if (mirror.nextSibling !== input) input.parentNode.insertBefore(mirror, input);
@@ -715,7 +715,7 @@
 		mirror.style.height = input.clientHeight + 'px';
 		mirror.innerHTML =
 			esc(value.slice(0, span.start)) +
-			'<mark class="ci-cmd">' +
+			'<mark class="muc-lenh">' +
 			esc(value.slice(span.start, span.end)) +
 			'</mark>' +
 			esc(value.slice(span.end)) +

@@ -1,8 +1,8 @@
 /* Dragging a file from the computer onto the main chat.
 
    The bug: the drop did nothing at all, no overlay and no attachment. The Teams page
-   tags #cviewBody with data-localdrop to claim its own drop zone, and renderPage
-   replaces #cviewBody with cloneNode(false), which copies every attribute. The Chat page
+   tags #khungtrangThan with data-localdrop to claim its own drop zone, and renderPage
+   replaces #khungtrangThan with cloneNode(false), which copies every attribute. The Chat page
    then borrows that very node, so after a single visit to Teams the main chat's drop
    handler took the whole chat for another page's drop zone and ignored the file.
 
@@ -55,7 +55,7 @@ const renderPageSource = firstMatch(
 check('renderPage was found', renderPageSource.length > 0);
 const cloneOffset = renderPageSource.indexOf('node.cloneNode(false)');
 const stripOffset = renderPageSource.indexOf("node.removeAttribute('data-localdrop')");
-check('renderPage strips data-localdrop from the new #cviewBody', stripOffset > 0);
+check('renderPage strips data-localdrop from the new #khungtrangThan', stripOffset > 0);
 check(
   '... straight after cloning, before any page draws',
   cloneOffset > 0 &&
@@ -81,8 +81,8 @@ function makeFakeNode(attributeEntries) {
 }
 if (cloneOffset > 0 && stripOffset > cloneOffset) {
   const teamsTaggedBody = makeFakeNode([
-    ['id', 'cviewBody'],
-    ['class', 'cview-body'],
+    ['id', 'khungtrangThan'],
+    ['class', 'khungtrang-than'],
     ['data-localdrop', ''],
   ]);
   // Run renderPage's own lines from the clone up to and including the strip.

@@ -54,10 +54,10 @@
 
 	function addExplainer(container, key) {
 		const toggle = makeButton(label('explanation'), 'experiment-explanation', null);
-		toggle.className = 'info-i with-text';
+		toggle.className = 'chuthich-i with-text';
 		toggle.setAttribute('aria-expanded', 'false');
 		const panel = make('div', label(key));
-		panel.className = 'info-body';
+		panel.className = 'chuthich-than';
 		panel.hidden = true;
 		container.append(toggle, panel);
 	}
@@ -99,7 +99,7 @@
 
 	function mount({ parent, brain, context, isCurrent, review, refreshCandidates }) {
 		const panel = make('section');
-		panel.className = 'improvement-experiment-controls';
+		panel.className = 'caitien-experiment-dieukhien';
 		parent.append(panel);
 
 		const state = {
@@ -453,7 +453,7 @@
 
 		function renderCandidate(row) {
 			const card = make('div');
-			card.className = 'experiment-candidate';
+			card.className = 'thunghiem-candidate';
 			const budget = state.immutable.multiple_tests;
 			const candidateBody = () => ({ ...atGeneration(), candidate_id: row.candidate_id });
 			card.append(make('h4', label('proposal') + ' ' + row.ordinal));

@@ -15,7 +15,7 @@
 
    3. Mồi tải tin chỉ được chèn khi còn tin cũ. `.transcript:empty::after` là câu mời "Nói hoặc gõ
       để bắt đầu"; có một node con nằm thường trực thì câu đó lặng lẽ biến mất. app.js đã ghi đúng
-      bẫy này cho #newMsgBtn, chat-marks.js cũng vậy.
+      bẫy này cho #moiTinNut, chat-marks.js cũng vậy.
 
    Phần trang Kỹ năng canh chuyện chép khối: repo có sẵn pager() dùng chung cho nhật ký loop,
    trang Tự học và trang Tiết kiệm. Viết thêm bản thứ hai cho Kỹ năng thì lần sửa đầu đã lệch. */
@@ -183,7 +183,7 @@ for (const key of ['app.older_load', 'app.older_loading']) {
 check('chuỗi tiếng Việt có dấu', /[ăâêôơưđáàảãạ]/i.test(viStrings['app.older_load']));
 check(
   'có CSS cho mồi tải tin cũ',
-  styleSrc.indexOf('.older-seed') !== -1 && styleSrc.indexOf('.older-btn') !== -1,
+  styleSrc.indexOf('.cu-seed') !== -1 && styleSrc.indexOf('.cu-nut') !== -1,
 );
 
 // ===== E. Trang Kỹ năng phân trang bằng chính pager() sẵn có =====

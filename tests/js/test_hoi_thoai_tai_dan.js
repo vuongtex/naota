@@ -68,8 +68,8 @@ check(
 );
 check(
   'nút Xem thêm ở cuối khi còn trang sau',
-  /<div class="ht-more"><button type="button" class="s-btn-ghost ht-more-b">/.test(CV) &&
-    /_listHasMore\s*\? '<div class="ht-more">/.test(CV),
+  /<div class="hthoai-them"><button type="button" class="s-btn-ghost ht-more-b">/.test(CV) &&
+    /_listHasMore\s*\? '<div class="hthoai-them">/.test(CV),
 );
 check(
   'CANARY: tự tải bằng SỰ KIỆN CUỘN gần đáy, KHÔNG dùng IntersectionObserver',
@@ -85,7 +85,7 @@ check(
 );
 check(
   'còn trang sau thì có nút Xem thêm ở cuối danh sách, không còn mốc cứng 60+',
-  /_listHasMore\s*\? '<div class="ht-more">/.test(CV) && !/LIST_PAGE \+ ["']\+["']/.test(CV),
+  /_listHasMore\s*\? '<div class="hthoai-them">/.test(CV) && !/LIST_PAGE \+ ["']\+["']/.test(CV),
 );
 
 // ---- 2. khung tin: 40 tin mới nhất, nhịp chỉ hỏi phần mới ----
@@ -110,7 +110,7 @@ check(
 );
 check(
   'CANARY: chỉ vẽ lại phần đầu khung khi chữ ký đổi, hoặc bị ép bằng _threadSig = ""',
-  /if \(firstLoad \|\| !_threadSig \|\| metaNow !== _headSig \|\| !threadEl\.querySelector\('\.ht-msgs'\)\)/.test(
+  /if \(firstLoad \|\| !_threadSig \|\| metaNow !== _headSig \|\| !threadEl\.querySelector\('\.hthoai-cactin'\)\)/.test(
     CV,
   ) && /if \(incoming\.length && !privOn\(_conv\)\) appendMessages\(incoming\);/.test(CV),
 );
@@ -141,7 +141,7 @@ check(
     CV,
   ) &&
     /'\/messages\?before=' \+ _msgs\[0\]\.id \+ '&limit=' \+ MSG_PAGE/.test(CV) &&
-    /class="ht-older"/.test(CV),
+    /class="hthoai-cu"/.test(CV),
 );
 check(
   'CANARY: chèn tin cũ lên đầu rồi giữ chỗ bằng cách đo theo ĐÁY khung',
@@ -227,7 +227,7 @@ check(
 );
 check(
   'cuộc mới chưa có trong bộ nhớ thì hiện dòng Đang tải ngay, không để khung cũ đứng đó',
-  /threadEl\.innerHTML =\s*'<div class="ht-empty ht-thread-empty pg-loading">' \+\s*esc\(window\.t\('common\.loading'\)\)/.test(
+  /threadEl\.innerHTML =\s*'<div class="hthoai-trong hthoai-luong-trong pg-loading">' \+\s*esc\(window\.t\('common\.loading'\)\)/.test(
     CV,
   ),
 );
@@ -240,7 +240,7 @@ check(
   'danh sách cùng thứ tự thì chỉ thay dòng đổi, và gắn lại sự kiện cho dòng mới',
   /if \(rowHtml\[rowIdx\] === _rowHtml\[rowIdx\]\) continue;/.test(CV) &&
     /listEl\.replaceChild\(fresh, existing\[rowIdx\]\);\s*wireRow\(fresh\);/.test(CV) &&
-    /listEl\.querySelectorAll\('\.ht-item'\)\.forEach\(wireRow\);/.test(CV) &&
+    /listEl\.querySelectorAll\('\.hthoai-muc'\)\.forEach\(wireRow\);/.test(CV) &&
     /_rowIds = rowIds;\s*_rowHtml = rowHtml;\s*_rowFoot = footer;/.test(CV),
 );
 check(
@@ -257,7 +257,7 @@ check(
 // ---- 5. giao diện + từ điển ----
 check(
   'có kiểu cho nút Xem thêm và nút Xem tin cũ hơn',
-  /\.ht-more \{/.test(CSS) && /\.ht-older \{/.test(CSS) && /\.ht-older\.busy \{/.test(CSS),
+  /\.hthoai-them \{/.test(CSS) && /\.hthoai-cu \{/.test(CSS) && /\.hthoai-cu\.busy \{/.test(CSS),
 );
 check(
   'hai khoá chữ mới có ở vi và en, và được mã dùng',

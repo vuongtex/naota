@@ -196,8 +196,8 @@ check(
 
 style_css = (ROOT / 'dashboard' / 'style.css').read_text(encoding='utf-8')
 check(
-    'the token row really hides for a generated-key channel (.cb-row is display:flex, which beats [hidden])',
-    '.cb-row[hidden] { display: none; }' in style_css,
+    'the token row really hides for a generated-key channel (.bot-hang is display:flex, which beats [hidden])',
+    '.bot-hang[hidden] { display: none; }' in style_css,
 )
 
 channels_app = FastAPI()

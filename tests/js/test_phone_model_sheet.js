@@ -30,22 +30,22 @@ function check(name, cond, extra) {
 // ---- markup ----
 const card = khoiTheoId(html, 'hudVoice');
 const sheet = (card.match(
-  /<div class="cp-sheet" id="cpSheet">[\s\S]*?<div class="cp-menu" id="plusMenu"/,
+  /<div class="hopc-tam" id="hopcTam">[\s\S]*?<div class="hopc-bang" id="plusMenu"/,
 ) || [''])[0];
 check('the sheet wrapper lives in the composer card, before the + menu', !!sheet);
 check(
   'it wraps the three panels a computer opens one by one',
   ['mbPop', 'effPop', 'limitPop'].every((id) => sheet.indexOf('id="' + id + '"') !== -1) &&
-    /<div class="cp-sheet-card" id="cpSheetCard">/.test(sheet),
+    /<div class="hopc-tam-the3" id="hopcTamThe3">/.test(sheet),
 );
 check(
   'the head has a close button and a title, both through i18n',
-  /id="cpSheetClose"[^>]*data-i18n-title="cps\.close"[^>]*data-i18n-aria="cps\.close"/.test(
+  /id="hopcTamDong"[^>]*data-i18n-title="cps\.close"[^>]*data-i18n-aria="cps\.close"/.test(
     sheet,
   ) && /id="cpSheetTitle" data-i18n="cps\.title"/.test(sheet),
 );
 check(
-  'the three chips are still three buttons in #cpChips (a computer shows them apart)',
+  'the three chips are still three buttons in #hopcCacthe2 (a computer shows them apart)',
   ['mbOpen', 'effBtn', 'limitBtn'].every((id) => card.indexOf('id="' + id + '"') !== -1),
 );
 ['cps.title', 'cps.close', 'cps.model'].forEach((k) =>
@@ -55,72 +55,72 @@ check(
 // ---- CSS ----
 check(
   'a computer: the wrappers have no box, so the popovers still place against the card',
-  css.includes('.cp-sheet, .cp-sheet-card { display: contents; }') &&
-    css.includes('.cp-sheet-head { display: none; }'),
+  css.includes('.hopc-tam, .hopc-tam-the3 { display: contents; }') &&
+    css.includes('.hopc-tam-dau { display: none; }'),
 );
 // The phone block of the composer: from its opening to the keyframes that follow it.
 const phone = (css.match(
-  /@media \(max-width: 860px\) \{\s*\.hud-voice \{[\s\S]*?\n\}\n@keyframes cps-fade/,
+  /@media \(max-width: 860px\) \{\s*\.man-giong \{[\s\S]*?\n\}\n@keyframes cps-fade/,
 ) || [''])[0];
 check('the phone block of the composer is found', !!phone);
 check(
   'phone: the three chips stand apart (no joined pill any more)',
-  !/#cpChips > \.cp-limit \{ order: -1;/.test(phone) &&
+  !/#hopcCacthe2 > \.hopc-limit \{ order: -1;/.test(phone) &&
     !/border-radius: 999px 0 0 999px/.test(phone) &&
-    !phone.includes('#cpChips > .mb-chip .mb-caret { display: none; }'),
+    !phone.includes('#hopcCacthe2 > .mauchon-the .mauchon-mui2 { display: none; }'),
 );
 check(
   'phone: the chips are 34px tall with 13px text, so the whole model name fits',
-  /#cpChips > \.mb-chip, #cpChips > \.cp-eff \{ height: 34px; padding: 0 8px; font-size: 13px; \}/.test(
+  /#hopcCacthe2 > \.mauchon-the, #hopcCacthe2 > \.hopc-eff \{ height: 34px; padding: 0 8px; font-size: 13px; \}/.test(
     phone,
   ),
 );
 check(
   'phone: the open sheet covers the screen above the other layers and dims it',
-  /\.cp-sheet\.is-open \{[^}]*position: fixed; inset: 0;\s*z-index: 3400; background: var\(--scrim/.test(
+  /\.hopc-tam\.is-open \{[^}]*position: fixed; inset: 0;\s*z-index: 3400; background: var\(--scrim/.test(
     phone,
   ),
 );
 check(
   'phone: the panels stop floating inside the sheet, and only the model list scrolls',
-  /\.cp-sheet\.is-open \.mb-pop, \.cp-sheet\.is-open \.eff-pop \{ position: static; width: auto;/.test(
+  /\.hopc-tam\.is-open \.mauchon-noi, \.hopc-tam\.is-open \.suc-noi \{ position: static; width: auto;/.test(
     phone,
-  ) && /\.cp-sheet\.is-open \.mb-pop \{ flex: 1 1 auto;[^}]*overflow: auto;/.test(phone),
+  ) && /\.hopc-tam\.is-open \.mauchon-noi \{ flex: 1 1 auto;[^}]*overflow: auto;/.test(phone),
 );
 check(
   'phone: no top padding over the sticky search, so no row shows through above it',
-  /\.cp-sheet\.is-open \.mb-pop \{[^}]*padding: 0 8px 8px; \}/.test(phone) &&
-    /\.cp-sheet\.is-open \.mb-search \{ position: sticky; top: 0;/.test(phone),
+  /\.hopc-tam\.is-open \.mauchon-noi \{[^}]*padding: 0 8px 8px; \}/.test(phone) &&
+    /\.hopc-tam\.is-open \.mauchon-tim \{ position: sticky; top: 0;/.test(phone),
 );
 check(
   'phone: 16px in the search box (no iOS zoom), 15px rows still tall enough for a thumb',
-  /\.cp-sheet\.is-open \.mb-search \{[^}]*font-size: 16px;/.test(phone) &&
-    /\.cp-sheet\.is-open \.mb-item \{ font-size: 15px; min-height: 44px;/.test(phone),
+  /\.hopc-tam\.is-open \.mauchon-tim \{[^}]*font-size: 16px;/.test(phone) &&
+    /\.hopc-tam\.is-open \.mauchon-muc \{ font-size: 15px; min-height: 44px;/.test(phone),
 );
 check(
   'phone: the usage panel drops its own title (the sheet head says it)',
-  phone.includes('.cp-sheet.is-open .lim-h { display: none; }'),
+  phone.includes('.hopc-tam.is-open .lim-h { display: none; }'),
 );
 check(
   'phone: a usage meter is one line over a thin bar',
-  /\.cp-sheet\.is-open \.lim-row \{ display: grid; grid-template-columns: auto minmax\(0, 1fr\) auto;/.test(
+  /\.hopc-tam\.is-open \.lim-row \{ display: grid; grid-template-columns: auto minmax\(0, 1fr\) auto;/.test(
     phone,
   ) &&
-    phone.includes('.cp-sheet.is-open .lim-row-h { display: contents; }') &&
-    /\.cp-sheet\.is-open \.lim-bar \{ grid-row: 2; grid-column: 1 \/ -1; height: 6px;/.test(phone),
+    phone.includes('.hopc-tam.is-open .lim-row-h { display: contents; }') &&
+    /\.hopc-tam\.is-open \.lim-bar \{ grid-row: 2; grid-column: 1 \/ -1; height: 6px;/.test(phone),
 );
 check(
   'phone, keyboard up: the sheet follows the visible part and the two fixed panels step aside',
   phone.includes(
-    'body.kb-open .cp-sheet.is-open { top: var(--vv-top, 0px); bottom: auto; height: var(--vv-h, 100dvh); }',
+    'body.kb-open .hopc-tam.is-open { top: var(--vv-top, 0px); bottom: auto; height: var(--vv-h, 100dvh); }',
   ) &&
     phone.includes(
-      'body.kb-open .cp-sheet.is-open .lim-pop, body.kb-open .cp-sheet.is-open #effPop { display: none; }',
+      'body.kb-open .hopc-tam.is-open .lim-pop, body.kb-open .hopc-tam.is-open #effPop { display: none; }',
     ),
 );
 check(
   'reduced motion: no slide',
-  /@media \(prefers-reduced-motion: reduce\) \{\s*\.cp-sheet\.is-open, \.cp-sheet\.is-open \.cp-sheet-card \{ animation: none; transition: none; \}/.test(
+  /@media \(prefers-reduced-motion: reduce\) \{\s*\.hopc-tam\.is-open, \.hopc-tam\.is-open \.hopc-tam-the3 \{ animation: none; transition: none; \}/.test(
     css,
   ),
 );
@@ -168,7 +168,7 @@ check(
   'the head can be pulled down to close',
   /const CLOSE_AFTER_PX = 70;/.test(blk) &&
     /finish\(pulled > CLOSE_AFTER_PX\)/.test(blk) &&
-    /#cpSheetHead/.test(blk),
+    /#hopcTamDau/.test(blk),
 );
 check(
   'each chip opens the sheet with its own panel; only the dim part or X closes it',
@@ -177,7 +177,7 @@ check(
   ) &&
     mp.includes("const SHEET_PANELS = ['model', 'eff', 'limit'];") &&
     mp.includes("const SHEET_TRIGGERS = ['mbOpen', 'effBtn', 'limitBtn'];") &&
-    /if \(e\.target\.closest\('#cpSheetClose'\) \|\| !e\.target\.closest\('#cpSheetCard'\)\) \{\s*hideSheet\(\);\s*return true;/.test(
+    /if \(e\.target\.closest\('#hopcTamDong'\) \|\| !e\.target\.closest\('#hopcTamThe3'\)\) \{\s*hideSheet\(\);\s*return true;/.test(
       mp,
     ),
 );
@@ -214,15 +214,15 @@ check(
 const es = fs.readFileSync(path.join(D, 'effort-slider.js'), 'utf8');
 check(
   'Recommended sits in the head beside the level',
-  /<span class="eff-val"><\/span>' \+\s*(?:\/\/[^\n]*\n\s*)*\(locked \? '' : '<span class="eff-rec"><\/span>'\)/.test(
+  /<span class="suc-gtri2"><\/span>' \+\s*(?:\/\/[^\n]*\n\s*)*\(locked \? '' : '<span class="suc-ghiam"><\/span>'\)/.test(
     es,
   ),
 );
 check(
   'no Recommended row under the track any more',
-  !es.includes('<div class="eff-rec">') &&
+  !es.includes('<div class="suc-ghiam">') &&
     /recommended\.hidden = value !== 'medium';/.test(es) &&
-    css.includes('.eff-rec[hidden] { display: none; }'),
+    css.includes('.suc-ghiam[hidden] { display: none; }'),
 );
 
 // ---- plan-limit.js ----

@@ -550,10 +550,10 @@
 	// open: the fence is still streaming, so it is drawn as a live code box.
 	const codeBoxHtml = (language, source, open) =>
 		[
-			`<div class="code-wrap${open ? ' code-live' : ''}">`,
-			`<div class="code-head"><span class="code-lang">${escapeHtml(language || 'text')}</span>`,
-			'<button class="code-copy" type="button">⧉ Copy</button></div>',
-			`<pre class="code-block">${colorize(source, language)}</pre></div>`,
+			`<div class="ma-bao${open ? ' code-live' : ''}">`,
+			`<div class="ma-dau"><span class="ma-ngu">${escapeHtml(language || 'text')}</span>`,
+			'<button class="ma-chep" type="button">⧉ Copy</button></div>',
+			`<pre class="ma-khoi">${colorize(source, language)}</pre></div>`,
 		].join('');
 	// ```dataview / ```tasks: the query waits (URI-encoded) in data-dv-q for dataview.js to run.
 	// Not editable in the editor, and the editor's save rule writes the original fence back.
@@ -613,7 +613,7 @@
 			if (tryNextCandidate(img)) return;
 		} catch {}
 		var note = document.createElement('span');
-		note.className = 'chat-img-gone';
+		note.className = 'tro-anh-gone';
 		var name = '';
 		try {
 			name = missingFileName(img);
@@ -662,7 +662,7 @@
 		var extraAttrs = pathAttr + (opts.wiki ? ' data-img-wiki="1"' : '') + sizeAttrs(opts.size);
 		var retry = rest.length ? ` data-nt-thu="${escapeHtml(rest.join('|'))}"` : '';
 		var tag =
-			`<img class="chat-img" src="${escapeHtml(url)}" alt="${escapeHtml(alt || '')}"${extraAttrs}${retry}` +
+			`<img class="tro-anh" src="${escapeHtml(url)}" alt="${escapeHtml(alt || '')}"${extraAttrs}${retry}` +
 			' loading="lazy" onerror="ntImgGone(this)">';
 		var href = allowedHref(url);
 		if (!href) return tag;
@@ -715,7 +715,7 @@
 			.map((line) => `<tr>${splitCells(line).map(cellHtml('td')).join('')}</tr>`)
 			.join('');
 		return (
-			'<div class="md-tablewrap"><table class="md-table">' +
+			'<div class="vban-baobang"><table class="vban-bang3">' +
 			`<thead><tr>${headHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`
 		);
 	};
@@ -1356,7 +1356,7 @@
 	// Editable code: plaintext-only keeps pasted formatting out (older browsers fall back to true);
 	// the text is read back with textContent, so broken colour spans do not matter.
 	const fillCode = (item) => {
-		viewerBody.innerHTML = `<pre class="nt-ap-code code-block" spellcheck="false">${colorize(item.code, item.lang)}</pre>`;
+		viewerBody.innerHTML = `<pre class="nt-ap-code ma-khoi" spellcheck="false">${colorize(item.code, item.lang)}</pre>`;
 		var codeEl = viewerBody.firstChild;
 		codeEl.setAttribute('contenteditable', 'plaintext-only');
 		if (codeEl.contentEditable !== 'plaintext-only') codeEl.setAttribute('contenteditable', 'true');
@@ -1460,7 +1460,7 @@
 		copyToClipboard(text).then(() => {
 			if (!button) return;
 			var before = button.innerHTML;
-			button.innerHTML = icon('check', { cls: 'ic-ok' });
+			button.innerHTML = icon('check', { cls: 'hinh-on' });
 			setTimeout(() => {
 				button.innerHTML = before;
 			}, 1000);
@@ -1485,7 +1485,7 @@
 	};
 	const showCopied = (button, label) => {
 		var before = button.textContent;
-		button.innerHTML = `${icon('check', { cls: 'ic-ok' })} ${tw('app.copied')}`;
+		button.innerHTML = `${icon('check', { cls: 'hinh-on' })} ${tw('app.copied')}`;
 		setTimeout(() => {
 			button.textContent = label || before;
 		}, 1200);
@@ -1556,7 +1556,7 @@
 		document.head.appendChild(script);
 	};
 	const mermaidFallback = (noteKey, source) =>
-		`<div class="nt-ap-note">${escapeHtml(tw(noteKey))}</div><pre class="code-block">${escapeHtml(source)}</pre>`;
+		`<div class="nt-ap-note">${escapeHtml(tw(noteKey))}</div><pre class="ma-khoi">${escapeHtml(source)}</pre>`;
 	const drawMermaid = (source, holder, after) => {
 		if (!holder) return;
 		requestMermaid((ready) => {
@@ -1693,7 +1693,7 @@
 	// True inside a rendered editor (tree editor, the file popup, a note box): there links are for
 	// travelling and pictures are for editing, unlike the read-only chat.
 	const insideEditor = (node) =>
-		!!(node && node.closest && node.closest('[contenteditable="true"], .jvfe-modal, .note-editor'));
+		!!(node && node.closest && node.closest('[contenteditable="true"], .jvfe-modal, .ghi-trinhsua'));
 	// console.js decides where a brain file opens (editor for text, Files page otherwise); the same
 	// rule serves #open= deep links. The fallbacks below are for an older console.js without it:
 	// the docked editor on wide screens, else the popup editor, else the Files page.
@@ -1734,7 +1734,7 @@
 		clearTimeout(toastTimer);
 		var note = document.createElement('div');
 		note.id = 'jvLocalToast';
-		note.className = 'mp-toast';
+		note.className = 'mdon-bao2';
 		note.setAttribute('role', failed ? 'alert' : 'status');
 		if (failed) note.style.background = 'var(--danger, #b42318)';
 		note.textContent = String(message || '');
@@ -1822,7 +1822,7 @@
 		};
 	};
 	// Picture links that open the lightbox: chat pictures and customer photos in the inbox.
-	var PICTURE_LINKS = 'a.nt-img-link, a.ht-anh';
+	var PICTURE_LINKS = 'a.nt-img-link, a.hthoai-anh';
 	// Next index in a gallery of `count`, one step back or on; the ends do not wrap.
 	const galleryStep = (count, current, step) => {
 		if (!(count > 1)) return 0;
@@ -1932,7 +1932,7 @@
 	const pictureEntry = (link) => {
 		var pic = link.querySelector ? link.querySelector('img') : null;
 		var url = link.getAttribute('href') || (pic && pic.src) || '';
-		if (link.classList && link.classList.contains('ht-anh')) {
+		if (link.classList && link.classList.contains('hthoai-anh')) {
 			var media = window.NaotaHtMedia;
 			return { url: url, ten: media && media.tenAnh ? media.tenAnh(url) : '' };
 		}
@@ -1945,7 +1945,7 @@
 	// test chat), so the gallery never mixes panels.
 	const galleryScope = (link) => {
 		for (var node = link.parentElement; node && node !== document.body; node = node.parentElement) {
-			if (node.matches && node.matches('[data-lb-scope], .transcript, .tm-msgs, .tm-info-imgs'))
+			if (node.matches && node.matches('[data-lb-scope], .transcript, .tm-msgs, .doi-tin2-imgs'))
 				return node;
 			var overflow = getComputedStyle(node).overflowY;
 			if ((overflow === 'auto' || overflow === 'scroll') && node.scrollHeight > node.clientHeight)
@@ -2372,14 +2372,14 @@
 		// What Safari can display opens without dl=1; the rest keeps it for the Quick Look sheet.
 		window.open(VIEWABLE_EXT.test(kindOf) ? viewUrl : url, '_blank');
 	};
-	// "- [ ]" boxes: in the editor (.ne-wys) a tick is kept and saved (the editor listens for
+	// "- [ ]" boxes: in the editor (.sua-wys) a tick is kept and saved (the editor listens for
 	// nt-task-toggle); in chat and read-only views the box is locked. Dataview results have their
 	// own handler in dataview.js.
 	const taskBoxClicked = (event) => {
 		var box = event.target;
 		if (!box || box.tagName !== 'INPUT' || box.type !== 'checkbox') return;
 		if (!(box.classList && box.classList.contains('md-cb')) || box.closest('.nt-dataview')) return;
-		var editorRoot = box.closest('.ne-wys');
+		var editorRoot = box.closest('.sua-wys');
 		if (!editorRoot) return void event.preventDefault();
 		var localLink = event.target.closest ? event.target.closest('a.nt-flocal') : null;
 		if (localLink && localLink.getAttribute('data-local-path')) {
@@ -2405,8 +2405,8 @@
 	// markdown (main chat, Team chat, file viewer).
 	const codeCopyClicked = (event) => {
 		var button = event.target;
-		if (!button || !button.classList || !button.classList.contains('code-copy')) return;
-		var box = button.closest('.code-wrap');
+		if (!button || !button.classList || !button.classList.contains('ma-chep')) return;
+		var box = button.closest('.ma-bao');
 		var codeEl = box && box.querySelector('pre');
 		if (!codeEl) return;
 		copyToClipboard(codeEl.innerText).then(() => showCopied(button, '\u29c9 Copy'));
@@ -2415,7 +2415,7 @@
 		var link = event.target.closest ? event.target.closest('a.nt-img-link') : null;
 		// Modified clicks open a new tab; inside an editor the picture is being edited.
 		if (!link || !isPlainClick(event)) return;
-		if (event.target.closest('[contenteditable="true"], .jvfe-modal, .note-editor')) return;
+		if (event.target.closest('[contenteditable="true"], .jvfe-modal, .ghi-trinhsua')) return;
 		event.preventDefault();
 		event.stopPropagation();
 		openFromLink(link);

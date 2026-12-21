@@ -119,7 +119,7 @@
 	const button = (cls, attrs, inner) =>
 		'<button type="button" class="' + cls + '"' + attrs + '>' + inner + '</button>';
 	const navButton = (step, key, glyph) =>
-		button('dr-nav', ' data-n="' + step + '" aria-label="' + escapeHtml(tr(key)) + '"', glyph);
+		button('khoang-dh', ' data-n="' + step + '" aria-label="' + escapeHtml(tr(key)) + '"', glyph);
 	const EMPTY_PAIR = '<span></span><span></span>';
 
 	// `anchor`: the button the picker hangs under. `cur`: the range in use. `onApply(range)`.
@@ -140,7 +140,7 @@
 		};
 		if (cur === null && withAll) state.from = state.to = '';
 		const el = document.createElement('div');
-		el.className = 'dr-pop';
+		el.className = 'khoang-noi';
 		el.setAttribute('role', 'dialog');
 		el.setAttribute('aria-label', tr('dr.title'));
 		document.body.append(el);
@@ -151,7 +151,7 @@
 			const start = state.from;
 			const end = state.to || state.from;
 			const edge = Boolean(start) && (cell.iso === start || cell.iso === end);
-			let cls = 'dr-d';
+			let cls = 'khoang-d';
 			if (cell.out) cls += ' out';
 			if (start && cell.iso >= start && cell.iso <= end) cls += ' in';
 			if (edge) cls += ' edge';
@@ -176,17 +176,17 @@
 				: EMPTY_PAIR;
 			const title = tr('dr.month', { m: first.getMonth() + 1, y: first.getFullYear() });
 			const weekdays = WEEKDAY_KEYS.map(
-				(key) => '<span class="dr-wd">' + escapeHtml(tr(key)) + '</span>',
+				(key) => '<span class="khoang-wd">' + escapeHtml(tr(key)) + '</span>',
 			);
 			const days = monthCells(first.getFullYear(), first.getMonth()).map(dayButton);
 			return (
-				'<div class="dr-m"><div class="dr-mh">' +
+				'<div class="khoang-m"><div class="khoang-mh">' +
 				back +
 				'<b>' +
 				escapeHtml(title) +
 				'</b>' +
 				forward +
-				'</div><div class="dr-grid">' +
+				'</div><div class="khoang-luoi">' +
 				weekdays.join('') +
 				days.join('') +
 				'</div></div>'
@@ -197,7 +197,7 @@
 			const names = withAll ? ['all', ...PRESETS] : PRESETS;
 			return names
 				.map((name) => {
-					const cls = state.preset === name ? 'dr-p on' : 'dr-p';
+					const cls = state.preset === name ? 'khoang-p on' : 'khoang-p';
 					return button(cls, ' data-p="' + name + '"', escapeHtml(tr(PRESET_KEYS[name])));
 				})
 				.join('');
@@ -213,19 +213,19 @@
 			const hint = state.from && !state.to ? tr('dr.pick_end') : '';
 			const canApply = state.preset || (state.from && state.to) ? '' : ' disabled';
 			el.innerHTML =
-				'<div class="dr-body"><div class="dr-pre">' +
+				'<div class="khoang-than"><div class="khoang-pre">' +
 				quickRanges() +
-				'</div><div class="dr-cal">' +
-				'<div class="dr-top"><span class="dr-in">' +
+				'</div><div class="khoang-cal">' +
+				'<div class="khoang-tren"><span class="khoang-vao">' +
 				escapeHtml(fromText) +
 				'</span>' +
-				'<span aria-hidden="true">→</span><span class="dr-in">' +
+				'<span aria-hidden="true">→</span><span class="khoang-vao">' +
 				escapeHtml(toText) +
 				'</span></div>' +
-				'<div class="dr-ms">' +
+				'<div class="khoang-ms">' +
 				calendars +
 				'</div></div></div>' +
-				'<div class="dr-ft"><span class="dr-hint">' +
+				'<div class="khoang-ft"><span class="khoang-nhac">' +
 				escapeHtml(hint) +
 				'</span>' +
 				button('s-btn-ghost dr-close', '', escapeHtml(tr('dr.close'))) +
@@ -296,7 +296,7 @@
 			edit();
 			paint();
 			// Keep the keyboard on the day just clicked, now redrawn.
-			const again = data.d && el.querySelector('.dr-d:not(.out)[data-d="' + data.d + '"]');
+			const again = data.d && el.querySelector('.khoang-d:not(.out)[data-d="' + data.d + '"]');
 			if (again) again.focus();
 		});
 		const outside = (event) => {
@@ -311,7 +311,7 @@
 		document.addEventListener('keydown', key, true);
 		current = { el, anchor, outside, key };
 		paint();
-		const focusFirst = el.querySelector('.dr-p.on') || el.querySelector('.dr-p');
+		const focusFirst = el.querySelector('.khoang-p.on') || el.querySelector('.khoang-p');
 		if (focusFirst) focusFirst.focus();
 	}
 

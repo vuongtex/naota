@@ -32,12 +32,12 @@ function phonePixels(pattern) {
 }
 
 const buttonBottom = phonePixels(
-  /\.nv-fab \{ bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/,
+  /\.viecl-fab \{ bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/,
 );
 const pageBottomPadding = phonePixels(
-  /\.nv-pbody \{ padding-bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/,
+  /\.viecl-pbody \{ padding-bottom: calc\((\d+)px \+ env\(safe-area-inset-bottom, 0px\)\); \}/,
 );
-const sizeMatch = /\.nv-fab \{[^}]*width: (\d+)px/.exec(tasksCss);
+const sizeMatch = /\.viecl-fab \{[^}]*width: (\d+)px/.exec(tasksCss);
 const buttonSize = Number(sizeMatch ? sizeMatch[1] : undefined);
 const neededPadding = buttonBottom + buttonSize + 12;
 
@@ -49,7 +49,7 @@ check(
 );
 check(
   'the button still stays clear of the iPhone home bar',
-  /\.nv-fab \{ bottom: calc\(\d+px \+ env\(safe-area-inset-bottom/.test(phoneRules),
+  /\.viecl-fab \{ bottom: calc\(\d+px \+ env\(safe-area-inset-bottom/.test(phoneRules),
 );
 
 process.exit(failureCount ? 1 : 0);

@@ -39,7 +39,7 @@ const DESKTOP =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36';
 
 const metaTag = HTML.match(/<meta name="viewport" content="([^"]+)">/);
-const boot = HTML.match(/<script id="textSizeBoot">([\s\S]*?)<\/script>/);
+const boot = HTML.match(/<script id="chuCoBoot">([\s\S]*?)<\/script>/);
 check('index.html has the viewport tag and the text size script', !!metaTag && !!boot);
 const BASE = metaTag ? metaTag[1] : '';
 check(
@@ -267,7 +267,7 @@ check(
   iBox !== -1 &&
     iSys !== -1 &&
     iBox < iSys &&
-    /<div class="settings-page">\s*<div class="settings-group ts-box" data-settings-section="general" id="vpTextSizeBox">/.test(
+    /<div class="caidat-trang">\s*<div class="caidat-nhom soviec-hop" data-settings-section="general" id="vpTextSizeBox">/.test(
       CON,
     ),
 );
@@ -299,7 +299,7 @@ const BOX = require(path.join(root, 'dashboard', 'text-size-box.js'));
   );
   check(
     'phone: the current level is the pressed one, and only it',
-    /class="seg-btn sel" data-text-size="l" aria-pressed="true"/.test(html) &&
+    /class="khuc-nut sel" data-text-size="l" aria-pressed="true"/.test(html) &&
       (html.match(/aria-pressed="true"/g) || []).length === 1,
     html,
   );

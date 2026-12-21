@@ -29,7 +29,7 @@
  *
  * 3. Insert LAZILY and remove it when there are too few marks. `.transcript:empty::after` is the
  *    "speak or type to start" prompt; a permanent child would make #chatArea non-empty and that
- *    prompt would vanish silently. app.js already notes this trap for #newMsgBtn.
+ *    prompt would vanish silently. app.js already notes this trap for #moiTinNut.
  */
 (function () {
 	'use strict';
@@ -68,15 +68,15 @@
 	}
 
 	// Where the phone "≡ n/m" button stands: the label row right above the chat. On the Naota
-	// screen that is the .panel-acts group (next to zoom), on the Chat page the .chatpage-bar,
-	// and on the Partners page (no label row) the end of the partner's name row, .ws-marks-host
+	// screen that is the .panel-acts group (next to zoom), on the Chat page the .trangtro-thanh,
+	// and on the Partners page (no label row) the end of the partner's name row, .kgian-marks-chua
 	// (workspace.js). Looked up from the FRAME that holds #chatArea, never a fixed id, because the
 	// node moves between pages. Nothing found: fall back to the pane corner.
 	function phoneSlot() {
 		if (!area || !area.closest) return null;
-		var frame = area.closest('.hud-right, .chatpage-main, .ws-main');
+		var frame = area.closest('.man-phai, .trangtro-chinh, .kgian-chinh');
 		if (!frame) return null;
-		return frame.querySelector('.panel-label .panel-acts, .chatpage-bar, .ws-marks-host');
+		return frame.querySelector('.panel-label .panel-acts, .trangtro-thanh, .kgian-marks-chua');
 	}
 
 	function shorten(text) {
@@ -119,7 +119,7 @@
 	// Marks = the owner's questions plus pinned answers (`data-pinned`), in chat order.
 	function collectMarks() {
 		if (!area) return [];
-		var found = area.querySelectorAll('.msg-user, .msg-naota[data-pinned]');
+		var found = area.querySelectorAll('.tin-nguoi2, .msg-naota[data-pinned]');
 		return Array.prototype.map.call(found, function (el) {
 			if (el.classList.contains('msg-naota')) {
 				return { el: el, text: pinnedTitle(el) || window.t('cmark.answer_untitled'), ghim: true };
@@ -141,7 +141,7 @@
 	function ensureHost() {
 		if (host) return host;
 		host = document.createElement('div');
-		host.id = 'chatMarks';
+		host.id = 'troMarks';
 		// rebuild() fills the inside, because the desktop and phone modes are built differently.
 		// These handlers only matter on desktop, but binding them once is enough: the phone mode
 		// has no matching nodes, so they quietly do nothing.
@@ -195,7 +195,7 @@
 		panel.hidden = false;
 		// Bring the entry being read into view: in a long chat the list scrolls, and opening it
 		// at the top while reading the middle would mean scrolling by hand again.
-		var current = panel.querySelector('.cm-muc.active');
+		var current = panel.querySelector('.dau-muc3.active');
 		if (current && current.scrollIntoView) {
 			try {
 				current.scrollIntoView({ block: 'nearest' });
@@ -259,13 +259,13 @@
 		}
 		// Select ticks by class, not rail.children: the list box is also a child of the rail,
 		// so counting children would mix it in as soon as anyone reorders the build.
-		if (rail) toggleEach(rail.querySelectorAll('.cm-vach'), at);
+		if (rail) toggleEach(rail.querySelectorAll('.dau-vach'), at);
 		// The phone has no ticks to show the position, so its button says it in text.
-		var counter = host && host.querySelector('.cm-nut-so');
+		var counter = host && host.querySelector('.dau-nut2-so3');
 		if (counter) counter.textContent = at + 1 + '/' + marks.length;
 		// Highlight the current entry in BOTH the hover list and the sheet; only one is alive.
-		toggleEach((host || document).querySelectorAll('.cm-muc'), at);
-		if (sheet) toggleEach(sheet.querySelectorAll('.cm-muc'), at);
+		toggleEach((host || document).querySelectorAll('.dau-muc3'), at);
+		if (sheet) toggleEach(sheet.querySelectorAll('.dau-muc3'), at);
 	}
 
 	function pinIcon() {
@@ -277,11 +277,11 @@
 			.map(function (mark, i) {
 				var badge = mark.ghim ? pinIcon() : i + 1;
 				return (
-					'<button type="button" class="cm-muc' +
+					'<button type="button" class="dau-muc3' +
 					(mark.ghim ? ' cm-ghim' : '') +
 					'" data-cm="' +
 					i +
-					'"><span class="cm-so">' +
+					'"><span class="dau-so3">' +
 					badge +
 					'</span>' +
 					escapeHtml(mark.text) +
@@ -301,24 +301,24 @@
 		// the bottom, within reach of the thumb, rows big enough to tap. The button always says
 		// "question n of m", which the desktop ticks say with their shape.
 		host.innerHTML =
-			'<button type="button" class="cm-nut" aria-haspopup="dialog">' +
-			'<span class="cm-nut-ic" aria-hidden="true"></span>' +
-			'<span class="cm-nut-so"></span></button>';
+			'<button type="button" class="dau-nut2" aria-haspopup="dialog">' +
+			'<span class="dau-nut2-hinh" aria-hidden="true"></span>' +
+			'<span class="dau-nut2-so3"></span></button>';
 		rail = null;
 		panel = null;
-		host.querySelector('.cm-nut').onclick = openSheet;
+		host.querySelector('.dau-nut2').onclick = openSheet;
 	}
 
 	function buildDesktop() {
 		host.innerHTML =
-			'<div class="cm-ray" role="navigation" aria-label="' +
+			'<div class="dau-ray" role="navigation" aria-label="' +
 			escapeHtml(window.t('cmark.ray_aria')) +
 			'"></div>';
-		rail = host.querySelector('.cm-ray');
+		rail = host.querySelector('.dau-ray');
 		var ticks = marks
 			.map(function (mark, i) {
 				return (
-					'<button type="button" class="cm-vach' +
+					'<button type="button" class="dau-vach' +
 					(mark.ghim ? ' cm-ghim' : '') +
 					'" data-cm="' +
 					i +
@@ -331,13 +331,13 @@
 		// Ticks and list are written in ONE pass: the list is a child of the rail, so writing the
 		// rail's innerHTML on its own would wipe it and leave `panel` pointing at a detached node.
 		// Hover would then have nothing to open, while the code still "assigns panel".
-		rail.innerHTML = ticks + '<div class="cm-hop" hidden>' + entriesHtml() + '</div>';
-		panel = rail.querySelector('.cm-hop');
+		rail.innerHTML = ticks + '<div class="dau-hop3" hidden>' + entriesHtml() + '</div>';
+		panel = rail.querySelector('.dau-hop3');
 		closeSheet(); // leaving phone size leaves the sheet nowhere to stand
 	}
 
 	function place(slot) {
-		// Into #chatArea it goes FIRST: app.js inserts new messages before #newMsgBtn, which stays
+		// Into #chatArea it goes FIRST: app.js inserts new messages before #moiTinNut, which stays
 		// last, so the two never fight over a spot. Sticky still holds across the scroll area.
 		if (slot === area) area.insertBefore(host, area.firstChild);
 		// In the label row it stands BEFORE the zoom buttons (.panel-acts sits on the right
@@ -385,14 +385,14 @@
 	}
 
 	// ---- The bottom sheet (phone only) ---------------------------------------------------
-	// Attached to BODY, not to #chatMarks. #chatMarks sits in the scrolling chat pane, while a
+	// Attached to BODY, not to #troMarks. #troMarks sits in the scrolling chat pane, while a
 	// full-screen overlay must be anchored to the SCREEN; inside the pane it would scroll with
 	// the content and its dim backdrop would cover only the pane. In exchange it is cleaned up
 	// by hand when closed.
 	function onSheetClick(e) {
 		// Tapping outside the sheet (on the dim backdrop) closes it: the first thing anyone tries
 		// before hunting for the X, especially one-handed.
-		var onClose = e.target.closest && e.target.closest('.cm-tam-dong');
+		var onClose = e.target.closest && e.target.closest('.dau-tam-dong2');
 		if (e.target === sheet || onClose) return closeSheet();
 		var hit = e.target.closest ? e.target.closest('[data-cm]') : null;
 		if (hit) jumpTo(parseInt(hit.getAttribute('data-cm'), 10));
@@ -402,21 +402,21 @@
 		closeSheet();
 		var title = window.t('cmark.sheet_title');
 		sheet = document.createElement('div');
-		sheet.className = 'cm-tam-lop';
+		sheet.className = 'dau-tam-lop';
 		sheet.innerHTML =
-			'<div class="cm-tam" role="dialog" aria-label="' +
+			'<div class="dau-tam" role="dialog" aria-label="' +
 			escapeHtml(title) +
-			'"><div class="cm-tam-dau"><b>' +
+			'"><div class="dau-tam-dau6"><b>' +
 			title +
-			'</b><button type="button" class="cm-tam-dong" aria-label="' +
+			'</b><button type="button" class="dau-tam-dong2" aria-label="' +
 			escapeHtml(window.t('common.close')) +
-			'">\u2715</button></div><div class="cm-tam-ds">' +
+			'">\u2715</button></div><div class="dau-tam-ds3">' +
 			entriesHtml() +
 			'</div></div>';
 		document.body.appendChild(sheet);
 		sheet.addEventListener('click', onSheetClick);
 		markCurrent();
-		var current = sheet.querySelector('.cm-muc.active');
+		var current = sheet.querySelector('.dau-muc3.active');
 		if (current && current.scrollIntoView) {
 			try {
 				current.scrollIntoView({ block: 'center' });

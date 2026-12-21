@@ -59,7 +59,7 @@ check('wikilink cũng vẫn đứng trước dòng chặn, không bị đảo l�
 check('dòng chặn đã gom về một hàm dùng chung', /const insideEditor = \(node\) =>/.test(renderSrc));
 check(
   'hàm đó nhận ra đủ ba kiểu khung soạn',
-  /const insideEditor = [\s\S]{0,260}contenteditable="true"[\s\S]{0,80}\.jvfe-modal[\s\S]{0,40}\.note-editor/.test(
+  /const insideEditor = [\s\S]{0,260}contenteditable="true"[\s\S]{0,80}\.jvfe-modal[\s\S]{0,40}\.ghi-trinhsua/.test(
     renderSrc,
   ),
 );
@@ -90,7 +90,7 @@ check(
 // ---- 4. Rê chuột phải cho thấy link bấm được ----
 check(
   'style.css đặt con trỏ bàn tay cho link trong bản xem trước',
-  /\.ne-prev a:not\(:has\(img\)\)[\s\S]{0,120}cursor: pointer/.test(styleSrc),
+  /\.sua-truoc a:not\(:has\(img\)\)[\s\S]{0,120}cursor: pointer/.test(styleSrc),
 );
 check('quy tắc đó bỏ qua link bọc ảnh (ảnh vẫn để sửa)', /:not\(:has\(img\)\)/.test(styleSrc));
 

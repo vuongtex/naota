@@ -243,7 +243,7 @@ runRows([
   ],
   [
     'tab khuất ẩn bằng visibility (xterm cần khung có kích thước để đo)',
-    () => /\.term-hosts \.term-host:not\(\.act\) \{ visibility: hidden; \}/.test(CSS),
+    () => /\.dongl-hosts \.dongl-chua:not\(\.act\) \{ visibility: hidden; \}/.test(CSS),
   ],
 ]);
 
@@ -264,11 +264,11 @@ runRows([
   [
     'CSS có khung trang Code + terminal',
     () =>
-      /\.cview-body\.cview-flush/.test(CSS) && /\.code-page/.test(CSS) && /\.term-host/.test(CSS),
+      /\.khungtrang-than\.cview-flush/.test(CSS) && /\.ma-trang/.test(CSS) && /\.dongl-chua/.test(CSS),
   ],
   [
     'terminal chiếm hết chiều cao khung (không thì xterm tính hụt số dòng)',
-    () => /\.code-page \{[^}]*height: 100%/.test(CSS),
+    () => /\.ma-trang \{[^}]*height: 100%/.test(CSS),
   ],
   [
     'bảng màu terminal có cả tông sáng lẫn tối',

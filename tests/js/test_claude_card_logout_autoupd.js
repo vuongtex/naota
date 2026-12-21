@@ -102,8 +102,8 @@ function loadCard(scenario) {
     Icons: { warn: (text) => 'WARN:' + text },
     CHECK_ICON: '',
     LOC: () => 'en-US',
-    infoBtn: () => '<button class="info-i"></button>',
-    infoBody: (inner) => '<div class="info-body">' + inner + '</div>',
+    infoBtn: () => '<button class="chuthich-i"></button>',
+    infoBody: (inner) => '<div class="chuthich-than">' + inner + '</div>',
     renderModelsCloudTab: () => {},
     startClaudeToken: () => {},
     takeAcctName: () => '',
@@ -191,7 +191,7 @@ async function switchTurnsOffAndSaves() {
   check(
     'switch label is 16px and the long text lives in the (i) panel',
     /cc-auto-row[^>]*font-size:16px/.test(updateHtml) &&
-      /class="info-body">models\.cc_auto_info/.test(updateHtml),
+      /class="chuthich-than">models\.cc_auto_info/.test(updateHtml),
   );
   toggle.checked = false;
   await toggle.onchange();

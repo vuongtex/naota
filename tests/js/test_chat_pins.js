@@ -108,7 +108,7 @@ check(
 );
 check(
   'the bar stays at the top while the chat scrolls',
-  /\.chat-pinbar \{ position: sticky; top: 0;/.test(CSS),
+  /\.tro-pinbar \{ position: sticky; top: 0;/.test(CSS),
 );
 check(
   'the server lists pins and moves one to the top',

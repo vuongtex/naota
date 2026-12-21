@@ -167,7 +167,7 @@ async function offerAfterQrScan() {
   check('CHƯA cài gì trước khi bấm Cài', sentTo(run.requests, '/packs/install').length === 0);
   check(
     'màn hình vẫn hiện khối cảnh báo mã kèm tên tệp',
-    run.modal.innerHTML.includes('pkm-canh do') &&
+    run.modal.innerHTML.includes('goim-canh3 do') &&
       run.modal.innerHTML.includes('plugins/zalo-read-images/plugin.py'),
   );
   const runNow = run.buttons.pkBat;

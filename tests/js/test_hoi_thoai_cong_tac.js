@@ -52,14 +52,14 @@ const bar = (c) => V.modeBarHtml(c);
 const three = bar({ bot_id: 'b', ai_allowed: true, mode: 'draft' });
 check(
   'A.I. allowed here: three modes, the current one pressed',
-  (three.match(/class="ib-m /g) || []).length === 3 &&
+  (three.match(/class="hthu-m /g) || []).length === 3 &&
     /data-m="draft" aria-pressed="true"/.test(three) &&
     /data-m="ai" aria-pressed="false"/.test(three) &&
     /data-m="human" aria-pressed="false"/.test(three),
 );
 check(
   'each mode has a long label and a short one for phones',
-  /ib\.m_ai<\/span><span class="ib-l-short">ib\.m_ai_s/.test(three) &&
+  /ib\.m_ai<\/span><span class="hthu-l-short">ib\.m_ai_s/.test(three) &&
     /ib\.m_draft_s/.test(three) &&
     /ib\.m_human_s/.test(three),
 );
@@ -70,7 +70,7 @@ check(
 check(
   'not allowed here: one button to let the A.I. answer',
   /class="s-btn ib-allow" data-on="1"/.test(bar({ bot_id: 'b', ai_allowed: false })) &&
-    !/ib-m /.test(bar({ bot_id: 'b', ai_allowed: false })) &&
+    !/hthu-m /.test(bar({ bot_id: 'b', ai_allowed: false })) &&
     /ib\.allow_here/.test(bar({ bot_id: 'b', ai_allowed: false })),
 );
 const pend = bar({ bot_id: 'b', ai_allowed: false, ai_pending: 2 });
@@ -128,20 +128,20 @@ check(
 const vt = CV.slice(CV.indexOf('\tfunction drawThread() {'), CV.indexOf('\t// ---- Info panel'));
 check(
   'the bar comes right after the head, before the messages, in the colour of who handles the chat',
-  vt.indexOf('class="ht-head"') < vt.indexOf('class="ib-aibar') &&
-    vt.indexOf('class="ib-aibar') < vt.indexOf('class="ht-msgs"') &&
-    /'<div class="ib-aibar w-' \+\s*whoKey \+\s*'"' \+\s*\(quietMode \? ' hidden' : ''\) \+\s*'>'/.test(
+  vt.indexOf('class="hthoai-dau"') < vt.indexOf('class="hthu-aibar') &&
+    vt.indexOf('class="hthu-aibar') < vt.indexOf('class="hthoai-cactin"') &&
+    /'<div class="hthu-aibar w-' \+\s*whoKey \+\s*'"' \+\s*\(quietMode \? ' hidden' : ''\) \+\s*'>'/.test(
       vt,
     ),
 );
 check(
   'the three modes sit in the head (a chip on a narrow column); the bar hides unless the chat needs the owner',
   /var quietMode = hasThreeModes && whoKey !== 'you';/.test(vt) &&
-    /\(hasThreeModes\s*\? '<span class="ib-hmode" title="' \+\s*esc\(sentence\) \+\s*'">' \+\s*modeBar/.test(
+    /\(hasThreeModes\s*\? '<span class="hthu-hmode" title="' \+\s*esc\(sentence\) \+\s*'">' \+\s*modeBar/.test(
       vt,
     ) &&
     /view\.modeChipHtml\(conv, ic\)/.test(vt) &&
-    vt.indexOf('class="ib-hmode"') < vt.indexOf('class="ht-msgs"'),
+    vt.indexOf('class="hthu-hmode"') < vt.indexOf('class="hthoai-cactin"'),
 );
 check(
   'Allow / Let the A.I. answer here / Create an A.I. stay in the bar, after the sentence',
@@ -194,7 +194,7 @@ check(
   "the silence line offers 'Ask the A.I. to answer this' only when it can (allowed, auto mode, bot running, customer last)",
   /var askable =\s*conv\.ai_allowed &&\s*modeOf\(conv\) === 'ai' &&\s*_running &&\s*lastMsg &&\s*lastMsg\.sender_type === 'customer';/.test(
     CV,
-  ) && /ib-silent-ask/.test(CV),
+  ) && /hthu-silent-hoi/.test(CV),
 );
 check(
   "nút 'Vì sao' mở đúng bảng Bộ phán xử của bot đó",
@@ -233,16 +233,16 @@ check(
 // ---- 3. CSS and dictionary ----
 check(
   'CSS: the bar takes the colour of who handles the chat; each pressed mode has its own colour',
-  ['you', 'ai', 'owner'].every((w) => CSS.indexOf('.ib-aibar.w-' + w) >= 0) &&
-    /\.ib-m\.on\.m-ai/.test(CSS) &&
-    /\.ib-m\.on\.m-draft/.test(CSS) &&
-    /\.ib-m\.on\.m-human/.test(CSS),
+  ['you', 'ai', 'owner'].every((w) => CSS.indexOf('.hthu-aibar.w-' + w) >= 0) &&
+    /\.hthu-m\.on\.m-ai/.test(CSS) &&
+    /\.hthu-m\.on\.m-draft/.test(CSS) &&
+    /\.hthu-m\.on\.m-human/.test(CSS),
 );
 check(
   'CSS: a narrow chat column hides the label, then shows the short mode names (container query)',
-  /\.ib-v5 \.ht-thread \{ container-type: inline-size; \}/.test(CSS) &&
-    /@container \(max-width: 640px\) \{ \.ib-mode-l \{ display: none; \} \}/.test(CSS) &&
-    /@container \(max-width: 470px\)[\s\S]*?\.ib-l-short \{ display: inline; \}/.test(CSS),
+  /\.hthu-v5 \.hthoai-luong \{ container-type: inline-size; \}/.test(CSS) &&
+    /@container \(max-width: 640px\) \{ \.hthu-chedo-l \{ display: none; \} \}/.test(CSS) &&
+    /@container \(max-width: 470px\)[\s\S]*?\.hthu-l-short \{ display: inline; \}/.test(CSS),
 );
 const keys = [
   'ib.ai_lbl',

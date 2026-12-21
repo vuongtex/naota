@@ -41,9 +41,9 @@ const hook = {
 const ed = W.editHtml(hook);
 check(
   'the third choice is there and switched on for a tool hook',
-  ed.includes('class="wh-segb on" data-t="tool"') &&
+  ed.includes('class="moc-segb on" data-t="tool"') &&
     ed.includes('wh.target_tool') &&
-    !ed.includes('class="wh-segb on" data-t="task"'),
+    !ed.includes('class="moc-segb on" data-t="task"'),
 );
 check(
   'the tool picker has a search box and remembers the saved tool',
@@ -55,7 +55,7 @@ check(
 );
 check(
   'the explanation of {{payload}} sits behind the (i) button',
-  ed.includes('wh.tool_args_info') && ed.includes('class="info-body"'),
+  ed.includes('wh.tool_args_info') && ed.includes('class="chuthich-than"'),
 );
 check(
   'Try with sample data, a sample box and a hidden Run button',
@@ -65,7 +65,7 @@ check('the written job box can be hidden for a tool hook', ed.includes('id="whTe
 const form = W.formHtml([{ path: '/b', name: 'b' }], '/b');
 check(
   'the create form still starts on a workflow',
-  form.includes('class="wh-segb on" data-t="workflow"') && form.includes('data-t="tool"'),
+  form.includes('class="moc-segb on" data-t="workflow"') && form.includes('data-t="tool"'),
 );
 
 const tools = [
@@ -154,7 +154,7 @@ check(
   /function syncForm\(\)[\s\S]*?loadTools\(\);/.test(js) &&
     /pick\('#whBrain'\)\.onchange = function \(\) \{\s*loadWorkflows\(\);\s*loadTools\(\);/.test(js),
 );
-check('the try buttons are 48px tall', /\.wh-tryb \{ min-height: 48px; \}/.test(css));
+check('the try buttons are 48px tall', /\.moc-tryb \{ min-height: 48px; \}/.test(css));
 const keys = [
   'wh.target_tool',
   'wh.target_tool_line',

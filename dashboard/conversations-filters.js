@@ -177,7 +177,7 @@
 	const TAG_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
 	const tagColor = (color) => (TAG_COLORS.indexOf(color) >= 0 ? color : 'gray');
 	const tagChip = (tag) =>
-		`<span class="ht-tag" data-c="${tagColor(tag.color)}" title="${esc(tag.name)}">` +
+		`<span class="hthoai-nhan" data-c="${tagColor(tag.color)}" title="${esc(tag.name)}">` +
 		`${esc(tag.name)}</span>`;
 
 	// Chips on a list row: the first `max` tags, then "+N" for the rest, named in its tooltip.
@@ -190,7 +190,7 @@
 			.slice(shown)
 			.map((tag) => tag.name)
 			.join(', ');
-		return chips + `<span class="ht-tag-more" title="${esc(rest)}">+${all.length - shown}</span>`;
+		return chips + `<span class="hthoai-nhan-them" title="${esc(rest)}">+${all.length - shown}</span>`;
 	};
 
 	// The "..." menu of a conversation row, much like Zalo's row menu.
@@ -376,7 +376,7 @@
 	};
 
 	const noIcon = () => '';
-	const SEPARATOR = '<div class="ht-rm-sep" role="separator"></div>';
+	const SEPARATOR = '<div class="hthoai-xoa-ngan" role="separator"></div>';
 
 	const rowRole = (row, checkable) => {
 		if (!checkable) return 'menuitem';
@@ -384,19 +384,19 @@
 	};
 
 	const rowEnd = (row, checkable, draw) => {
-		if (checkable) return `<span class="ht-rm-end">${row.on ? draw('check') : ''}</span>`;
-		return row.more ? `<span class="ht-rm-end">${draw('chevron-right')}</span>` : '';
+		if (checkable) return `<span class="hthoai-xoa-end">${row.on ? draw('check') : ''}</span>`;
+		return row.more ? `<span class="hthoai-xoa-end">${draw('chevron-right')}</span>` : '';
 	};
 
 	const rowHtml = (row, draw, done) => {
 		if (row.sep) {
-			const heading = row.key ? `<div class="ht-rm-h">${esc(tt(row.key))}</div>` : '';
+			const heading = row.key ? `<div class="hthoai-xoa-dauh">${esc(tt(row.key))}</div>` : '';
 			return SEPARATOR + heading;
 		}
 		const checkable = typeof row.on === 'boolean';
 		const confirmed = !!done && done === row.act;
 		const classes =
-			'ht-rm-it' +
+			'hthoai-xoa-it' +
 			(row.on ? ' on' : '') +
 			(confirmed ? ' done' : '') +
 			(row.danger ? ' danger' : '');
@@ -408,8 +408,8 @@
 		const second = row.sub && !confirmed ? `<small>${esc(row.sub)}</small>` : '';
 		return (
 			`<button type="button" class="${classes}"${attrs}>` +
-			`<span class="ht-rm-ic">${draw(confirmed ? 'check' : row.icon)}</span>` +
-			`<span class="ht-rm-t"><span>${label}</span>${second}</span>` +
+			`<span class="hthoai-xoa-hinh">${draw(confirmed ? 'check' : row.icon)}</span>` +
+			`<span class="hthoai-xoa-chu"><span>${label}</span>${second}</span>` +
 			rowEnd(row, checkable, draw) +
 			'</button>'
 		);
@@ -433,21 +433,21 @@
 		const tagRow = (tag) => {
 			const on = !!ticked[tag.id];
 			return (
-				`<button type="button" class="ht-rm-it ht-rm-tag${on ? ' on' : ''}" role="menuitemcheckbox"` +
+				`<button type="button" class="hthoai-xoa-it hthoai-xoa-nhan${on ? ' on' : ''}" role="menuitemcheckbox"` +
 				` aria-checked="${on}" data-act="tag" data-tag="${esc(tag.id)}">` +
-				`<span class="ht-tag-check">${on ? draw('check') : ''}</span>${tagChip(tag)}</button>`
+				`<span class="hthoai-nhan-kiem">${on ? draw('check') : ''}</span>${tagChip(tag)}</button>`
 			);
 		};
 		const rows = (tags || []).map(tagRow).join('');
 		const back =
-			'<button type="button" class="ht-rm-it ht-rm-back" role="menuitem" data-act="back">' +
-			`<span class="ht-rm-ic">${draw('chevron-left')}</span>` +
-			`<span class="ht-rm-t"><span>${esc(tt('ht.rm_back'))}</span></span></button>`;
-		const none = `<div class="ht-rm-none">${esc(tt('ht.rm_tags_none'))}</div>`;
+			'<button type="button" class="hthoai-xoa-it ht-rm-back" role="menuitem" data-act="back">' +
+			`<span class="hthoai-xoa-hinh">${draw('chevron-left')}</span>` +
+			`<span class="hthoai-xoa-chu"><span>${esc(tt('ht.rm_back'))}</span></span></button>`;
+		const none = `<div class="hthoai-xoa-khong">${esc(tt('ht.rm_tags_none'))}</div>`;
 		const create =
-			'<button type="button" class="ht-rm-it" role="menuitem" data-act="tag_new">' +
-			`<span class="ht-rm-ic">${draw('plus')}</span>` +
-			`<span class="ht-rm-t"><span>${esc(tt('ht.rm_tag_new'))}</span></span></button>`;
+			'<button type="button" class="hthoai-xoa-it" role="menuitem" data-act="tag_new">' +
+			`<span class="hthoai-xoa-hinh">${draw('plus')}</span>` +
+			`<span class="hthoai-xoa-chu"><span>${esc(tt('ht.rm_tag_new'))}</span></span></button>`;
 		return back + SEPARATOR + (rows || none) + SEPARATOR + create;
 	};
 

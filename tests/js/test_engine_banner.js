@@ -41,7 +41,7 @@ check('có hàm refreshEngineBanner', bannerStart !== -1 && bannerEnd > bannerSt
 const bannerFn = consoleJs.slice(bannerStart, bannerEnd);
 // Tên biến mà hàm đặt cho phần tử dải báo (tra theo id).
 const bannerVar =
-  (bannerFn.match(/const (\w+) = document\.getElementById\(['"]engineBanner['"]\)/) || [])[1] || '?';
+  (bannerFn.match(/const (\w+) = document\.getElementById\(['"]mayBang2['"]\)/) || [])[1] || '?';
 
 function checkNoJargon() {
   check('dải báo không nhắc chữ "Bộ não"', !has(bannerFn, '"Bộ não'));
@@ -92,7 +92,7 @@ function checkClickable() {
   check('bấm vào thì chuyển sang trang Models', /navigateTo\(['"]models['"]\)/.test(consoleJs));
   check(
     'CSS đổi con trỏ thành bàn tay',
-    /\.engine-banner\s*\{[^}]*cursor:\s*pointer/s.test(consoleCss),
+    /\.may-bang2\s*\{[^}]*cursor:\s*pointer/s.test(consoleCss),
   );
   check('bảng tra ENGINE_FIX_UI cũ đã bỏ', !has(consoleJs, 'ENGINE_FIX_UI'));
 }
@@ -110,7 +110,7 @@ function buildPage(drawFrom) {
       (handlers[name] = handlers[name] || []).push(handler);
     },
   };
-  const fakeDocument = { getElementById: (id) => (id === 'engineBanner' ? banner : null) };
+  const fakeDocument = { getElementById: (id) => (id === 'mayBang2' ? banner : null) };
   const fakeFetch = async () => {
     state.requests++;
     const health = { engines: { claude: { ok: false, message: 'not signed in' } } };

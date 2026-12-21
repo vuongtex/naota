@@ -29,7 +29,7 @@ check('empty: not long', A.isLongText('') === false && A.isLongText(null) === fa
 check(
   'button: Show more when closed, Show less when open',
   A.clampButtonHtml(false) ===
-    '<button class="clamp-more" type="button">' + vi['app.show_more'] + '</button>' &&
+    '<button class="gon2-them" type="button">' + vi['app.show_more'] + '</button>' &&
     A.clampButtonHtml(true).includes(vi['app.show_less']),
 );
 
@@ -42,7 +42,7 @@ const utext = { classList: cls(['utext', 'clamped']) };
 const bubble = { querySelector: (s) => (s === '.utext' ? utext : null) };
 const btn = {
   textContent: '',
-  closest: (s) => (/\.tm-bubble/.test(s) ? bubble : null),
+  closest: (s) => (/\.doi-bubble/.test(s) ? bubble : null),
   parentNode: bubble,
 };
 check(
@@ -63,7 +63,7 @@ let h = T.bodyHtml({ author_kind: 'owner', content: lines(16) }, true, false);
 check(
   'Team: a long owner message is collapsed with Show more',
   /class="tm-text utext clamped"/.test(h) &&
-    h.includes('<button class="clamp-more" type="button">' + vi['app.show_more']),
+    h.includes('<button class="gon2-them" type="button">' + vi['app.show_more']),
   h.slice(0, 200),
 );
 h = T.bodyHtml({ author_kind: 'owner', content: lines(16) }, true, true);
@@ -74,7 +74,7 @@ check(
 h = T.bodyHtml({ author_kind: 'owner', content: 'short' }, true, false);
 check(
   'Team: a short message has no button',
-  !/clamp-more/.test(h) && /class="tm-text utext"/.test(h),
+  !/gon2-them/.test(h) && /class="tm-text utext"/.test(h),
 );
 h = T.bodyHtml(
   { author_kind: 'owner', content: '> Lan: ' + 'q'.repeat(2000) + '\n\nshort answer' },
@@ -83,7 +83,7 @@ h = T.bodyHtml(
 );
 check(
   "Team: only the owner's own words count, not the quoted message",
-  !/clamp-more/.test(h),
+  !/gon2-them/.test(h),
   h.slice(-200),
 );
 h = T.messageHtml(

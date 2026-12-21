@@ -292,7 +292,7 @@ function fakeControl(id) {
 }
 function fakeControls() {
   const controls = {};
-  for (const id of ['vcMicSel', 'vcSpkSel', 'vcDevHint']) controls[id] = fakeControl(id);
+  for (const id of ['giongMicChon2', 'giongSpkChon2', 'giongDevNhac']) controls[id] = fakeControl(id);
   return controls;
 }
 const fakeDocument = (controls) => ({
@@ -338,8 +338,8 @@ async function partPage() {
   vm.runInNewContext(MODULE_SRC, page);
   await flushMicrotasks();
 
-  const micSelect = controls.vcMicSel;
-  const speakerSelect = controls.vcSpkSel;
+  const micSelect = controls.giongMicChon2;
+  const speakerSelect = controls.giongSpkChon2;
   check(
     'page: the mic list is filled with the default first',
     micSelect.children.map((opt) => opt.label || opt.textContent).join('|') ===
@@ -350,7 +350,7 @@ async function partPage() {
     'page: the speaker list is visible and filled',
     !speakerSelect.hidden && speakerSelect.children.length === 2,
   );
-  check('page: no permission hint once labels are known', controls.vcDevHint.hidden === true);
+  check('page: no permission hint once labels are known', controls.giongDevNhac.hidden === true);
   check(
     'page: lists refresh on devicechange and on a dictionary change',
     typeof listeners.devicechange === 'function' &&
@@ -390,11 +390,11 @@ async function partPage() {
   await flushMicrotasks();
   check(
     'page without setSinkId: the speaker list is hidden',
-    safariControls.vcSpkSel.hidden === true,
+    safariControls.giongSpkChon2.hidden === true,
   );
   check(
     'page before mic permission: hint visible, only the default in the list',
-    safariControls.vcDevHint.hidden === false && safariControls.vcMicSel.children.length === 1,
+    safariControls.giongDevNhac.hidden === false && safariControls.giongMicChon2.children.length === 1,
   );
 }
 
@@ -508,25 +508,25 @@ function partVoiceCard() {
   const card = khoiTheoId(indexHtml, 'voiceCard');
   check('index.html has the voice card', !!card);
   const cardIds = [
-    'vcMicSel',
-    'vcSpkSel',
-    'vcDevHint',
-    'vcMicTest',
-    'vcSpkTest',
-    'vcMicBar',
-    'vcMicResult',
+    'giongMicChon2',
+    'giongSpkChon2',
+    'giongDevNhac',
+    'giongMicThu',
+    'giongSpkThu',
+    'giongMicThanh',
+    'giongMicKq2',
   ];
   for (const id of cardIds) check(`voice card contains #${id}`, card.includes(`id="${id}"`));
-  const micRow = card.slice(card.indexOf('for="vcMicSel"'), card.indexOf('id="vcMicTest"'));
+  const micRow = card.slice(card.indexOf('for="giongMicChon2"'), card.indexOf('id="giongMicThu"'));
   check(
     'the mic list is next to Test mic, with its explanation behind (i)',
-    micRow.includes('id="vcMicSel"') &&
-      micRow.includes('class="info-i"') &&
-      micRow.includes('class="info-body" hidden'),
+    micRow.includes('id="giongMicChon2"') &&
+      micRow.includes('class="chuthich-i"') &&
+      micRow.includes('class="chuthich-than" hidden'),
   );
   check(
     'the speaker list is next to Test speaker and hidden until routing is known to work',
-    /<select class="js-input" id="vcSpkSel" hidden><\/select>\s*<button[^>]*id="vcSpkTest"/.test(
+    /<select class="nhap-o" id="giongSpkChon2" hidden><\/select>\s*<button[^>]*id="giongSpkThu"/.test(
       card,
     ),
   );
@@ -556,8 +556,8 @@ function partVoiceCard() {
   const consoleCss = readRepo('dashboard/console.css');
   check(
     'pickers use 16px text and 48px tap targets',
-    /#voiceCard \.vc-dev \.qs-lbl \{ font-size: 16px; \}/.test(consoleCss) &&
-      /#voiceCard \.vc-dev \.vc-sub \{ font-size: 16px;/.test(consoleCss) &&
+    /#voiceCard \.giong-dev \.nhanh-nhan2 \{ font-size: 16px; \}/.test(consoleCss) &&
+      /#voiceCard \.giong-dev \.giong-duoi \{ font-size: 16px;/.test(consoleCss) &&
       /min-height: 48px; font-size: 16px;/.test(consoleCss),
   );
 }

@@ -156,18 +156,18 @@
 			const name = `<span>${p.label}${mark(p)}</span>`;
 			if (p.configured) {
 				const arrow = IC(open ? "chevron-down" : "chevron-right");
-				return `<div class="mb-prov " data-prov="${esc(p.id)}">${name}<span>${arrow}</span></div>`;
+				return `<div class="mauchon-prov " data-prov="${esc(p.id)}">${name}<span>${arrow}</span></div>`;
 			}
 			return (
-				`<div class="mb-prov off" data-prov="">${name}<span>${IC("lock", { cls: "ic-dim" })}</span></div>` +
-				`<div class="mb-link" data-goto="models">+ ${esc(T("mpick.add_key"))}</div>`
+				`<div class="mauchon-prov off" data-prov="">${name}<span>${IC("lock", { cls: "ic-dim" })}</span></div>` +
+				`<div class="mauchon-lk" data-goto="models">+ ${esc(T("mpick.add_key"))}</div>`
 			);
 		};
 		const modelRow = (p, id) => {
 			const isPick = p.id === pick.provider && id === pick.model;
 			return (
-				`<div class="mb-item ${isPick ? "cur" : ""}" data-prov="${esc(p.id)}" data-model="${esc(id)}">` +
-				`<span class="tick">${isPick ? IC("check", { cls: "ic-ok" }) : ""}</span>` +
+				`<div class="mauchon-muc ${isPick ? "cur" : ""}" data-prov="${esc(p.id)}" data-model="${esc(id)}">` +
+				`<span class="tick">${isPick ? IC("check", { cls: "hinh-on" }) : ""}</span>` +
 				`<span>${esc(shortName(id))}</span></div>`
 			);
 		};
@@ -178,22 +178,22 @@
 				.join("");
 			if (ids.length <= limit) return html;
 			const rest = T("mpick.more").replace("{n}", String(ids.length - limit));
-			return html + `<div class="mb-empty">${esc(rest)}</div>`;
+			return html + `<div class="mauchon-trong">${esc(rest)}</div>`;
 		};
-		const loadingRow = `<div class="mb-empty pg-loading">${esc(T("mpick.loading"))}</div>`;
+		const loadingRow = `<div class="mauchon-trong pg-loading">${esc(T("mpick.loading"))}</div>`;
 		// No list: give the reason (the server's sentence: a bad address, a refused key, a seller
 		// that lists nothing) and point to the Models page, where the address is fixed or a model
 		// typed in. Both callers already send a click on [data-goto] there.
 		const noList = (p) => {
 			const reason = why(p.id);
 			return (
-				`<div class="mb-empty">${esc(T("mpick.no_list"))}${reason ? " " + esc(reason) : ""}</div>` +
-				`<div class="mb-link" data-goto="models">${esc(T("mpick.fix_on_models"))}</div>`
+				`<div class="mauchon-trong">${esc(T("mpick.no_list"))}${reason ? " " + esc(reason) : ""}</div>` +
+				`<div class="mauchon-lk" data-goto="models">${esc(T("mpick.fix_on_models"))}</div>`
 			);
 		};
 
 		const out = [
-			`<input class="mb-search" id="${esc(opt.searchId || "mlSearch")}" ` +
+			`<input class="mauchon-tim" id="${esc(opt.searchId || "mlSearch")}" ` +
 				`placeholder="${esc(T("mpick.search_ph"))}" value="${esc(opt.filter || "")}">`,
 			opt.extraTop || "",
 		];
@@ -219,7 +219,7 @@
 			};
 			const found = providers.map(searchPart).filter(Boolean);
 			out.push(...found);
-			if (!found.length) out.push(`<div class="mb-empty">${esc(T("mpick.no_match"))}</div>`);
+			if (!found.length) out.push(`<div class="mauchon-trong">${esc(T("mpick.no_match"))}</div>`);
 			return out.join("");
 		}
 

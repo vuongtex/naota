@@ -23,11 +23,11 @@ const pdf = (con.match(/if \(VT_FRAME_EXTS\.includes\(\w+\)\) \{[\s\S]*?return;\
 ])[0];
 check(
   'pinned editor: the PDF iframe sits in its own scrolling box',
-  /<div class="ne-pdf"><iframe class="ne-frame"/.test(pdf),
+  /<div class="sua-pdf"><iframe class="sua-khung2"/.test(pdf),
 );
 check(
   'pinned editor: a floating close button that closes the editor',
-  /pdf-float-close/.test(pdf) && /\.onclick = closeNote/.test(pdf),
+  /pdf-noi3-dong/.test(pdf) && /\.onclick = closeNote/.test(pdf),
 );
 const rp = (fe.match(/function renderPdf\([\s\S]*?\n\t\}/) || [''])[0];
 check(
@@ -37,7 +37,7 @@ check(
 check(
   "modal: a floating close button (the modal's own close)",
   /floating = closeBtn\(\)/.test(rp) &&
-    /floating\.className = ['"]pdf-float-close['"]/.test(rp) &&
+    /floating\.className = ['"]pdf-noi3-dong['"]/.test(rp) &&
     /elBody\.append\(floating\)/.test(rp),
 );
 check(
@@ -46,14 +46,14 @@ check(
 );
 check(
   'CSS: the box scrolls (touch scrolling on iOS)',
-  /\.ne-pdf \{[^}]*overflow: auto;[^}]*-webkit-overflow-scrolling: touch/.test(css),
+  /\.sua-pdf \{[^}]*overflow: auto;[^}]*-webkit-overflow-scrolling: touch/.test(css),
 );
 check(
   'CSS: floating close hidden by default (desktop keeps only the toolbar X)',
-  /\.pdf-float-close \{ display: none; \}/.test(css),
+  /\.pdf-noi3-dong \{ display: none; \}/.test(css),
 );
 const mq = (css.match(
-  /@media \(max-width: 860px\), \(pointer: coarse\) \{\s*\.pdf-float-close \{[^}]*\}/,
+  /@media \(max-width: 860px\), \(pointer: coarse\) \{\s*\.pdf-noi3-dong \{[^}]*\}/,
 ) || [''])[0];
 check(
   'CSS: on a phone it is fixed on screen, clear of the home bar, big enough for a thumb',

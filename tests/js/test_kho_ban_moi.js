@@ -147,12 +147,12 @@ check(
   'updates are counted over EVERY kind, not just the open tab',
   /const updates = packs\.filter\(coBanMoi\)/.test(packsJs),
 );
-check('an update banner sits OUTSIDE the tabs', /kho-bao-moi/.test(packsJs));
+check('an update banner sits OUTSIDE the tabs', /kho-bao3-moi2/.test(packsJs));
 check(
   'a banner chip jumps to the right tab with the filter preset',
   /data-kho-moi/.test(packsJs) && /store\.group = GROUP_UPDATES/.test(packsJs),
 );
-check('each tab carries its own update count badge', /kho-dem moi/.test(packsJs));
+check('each tab carries its own update count badge', /na-kho-dem moi/.test(packsJs));
 check(
   "the group column has a 'New version' filter row",
   /rows\.push\(\[GROUP_UPDATES, updates,/.test(packsJs) && /rows\.map\(groupButton\)/.test(packsJs),
@@ -175,7 +175,7 @@ check(
 
 // The styles must really exist, or the banner and badges render as bare text nobody notices.
 const consoleCss = readDashboard('console.css');
-for (const selector of ['.kho-bao-moi', '.kho-chip', '.kho-daicai.moi', '.kho-dem.moi']) {
+for (const selector of ['.kho-bao3-moi2', '.kho-the2', '.na-kho-daicai.moi', '.na-kho-dem.moi']) {
   check('console.css styles ' + selector, consoleCss.indexOf(selector) >= 0);
 }
 

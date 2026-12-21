@@ -87,9 +87,9 @@
 		return request(chatRoute(sid, '/detach'), fields);
 	}
 
-	const notice = (html) => `<div class="cp-empty">${html}</div>`;
+	const notice = (html) => `<div class="hopc-trong">${html}</div>`;
 	const actionButton = (attr, text) =>
-		`<button type="button" class="cp-mi" ${attr}="1"><span class="cp-mi-lbl">${escapeHtml(text)}</span></button>`;
+		`<button type="button" class="hopc-mi" ${attr}="1"><span class="hopc-mi-nhan2">${escapeHtml(text)}</span></button>`;
 
 	const goToConnections = (opts) => {
 		opts.close();
@@ -113,7 +113,7 @@
 	// as the main composer does (NaotaGithubRepos.statusState); it used to say "not connected", as
 	// if GitHub were really signed out.
 	async function openPicker(box, opts, fresh) {
-		box.innerHTML = `<div class="cp-empty pg-loading">${escapeHtml(tw('gh.loading'))}</div>`;
+		box.innerHTML = `<div class="hopc-trong pg-loading">${escapeHtml(tw('gh.loading'))}</div>`;
 		const st = await request(fresh ? '/github/status?refresh=1' : '/github/status');
 		if (!box.isConnected) return;
 		const G = window.NaotaGithubRepos;

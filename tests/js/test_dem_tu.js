@@ -124,7 +124,7 @@ check(
 check('console.js: có bộ đếm của trình sửa', /function _neGanDemTu\(/.test(cs));
 check(
   'console.js: .md đặt bộ đếm ở thanh công cụ định dạng',
-  /_neGanDemTu\(\s*\w+\.querySelector\(['"]\.ne-fmt['"]\)/.test(cs),
+  /_neGanDemTu\(\s*\w+\.querySelector\(['"]\.sua-fmt['"]\)/.test(cs),
 );
 check('console.js: file chữ khác đặt bộ đếm ở thanh nút phía trên', /_neGanDemTu\(acts,/.test(cs));
 check(

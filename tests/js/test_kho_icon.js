@@ -70,13 +70,13 @@ const basePack = {
 // Render a card for basePack with `overrides`, and keep only its header part.
 function cardHeader(overrides = {}) {
   const html = packs.theKho(Object.assign({}, basePack, overrides));
-  return html.slice(html.indexOf('<div class="kho-dau">'), html.indexOf('<span class="kho-nhom">'));
+  return html.slice(html.indexOf('<div class="kho-dau6">'), html.indexOf('<span class="na-kho-nhom">'));
 }
 
 const skillHeader = cardHeader();
 check(
   'skill: dùng icon mảnh ghép như trang Kỹ năng',
-  skillHeader.includes('data-ic="puzzle"') && skillHeader.includes('kho-ava-ic'),
+  skillHeader.includes('data-ic="puzzle"') && skillHeader.includes('kho-anhdd2-hinh'),
 );
 check('skill: không còn ô chữ cái', !/>Su</.test(skillHeader));
 check('skill: ô có màu riêng suy ra từ id', /--kho-mau:#[0-9a-f]{6}/.test(skillHeader));
@@ -94,7 +94,7 @@ for (const [label, kind, iconName] of iconByKind) {
 const agentHeader = cardHeader({ id: 'naota.tro-ly', kind: 'agent' });
 check(
   'agent: chân dung trợ lý giống trang Cộng sự',
-  agentHeader.includes('class="agent-avatar"') && agentHeader.includes('kho-ava-agent'),
+  agentHeader.includes('class="agent-avatar"') && agentHeader.includes('kho-anhdd2-troly'),
 );
 check(
   'agent: chân dung lấy theo id gói, cỡ 40px',

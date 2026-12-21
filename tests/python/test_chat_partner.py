@@ -362,8 +362,8 @@ check(
 panel_js = source('dashboard', 'inbox-agent-chat.js')
 check(
     'panel: a Change button and a search list outside the redrawn head',
-    'ag-swap' in panel_js
-    and '<div class="ag-pick" hidden></div>' in panel_js
+    'trolyc-swap' in panel_js
+    and '<div class="trolyc-chon" hidden></div>' in panel_js
     and "'/partner'" in panel_js
     and 'picker.filterItems(others, query)' in panel_js,
 )

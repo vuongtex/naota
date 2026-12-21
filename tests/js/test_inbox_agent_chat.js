@@ -47,13 +47,13 @@ check(
 const vt = CV.slice(CV.indexOf('\tfunction drawThread() {'), CV.indexOf('\tfunction setSheet('));
 check(
   'a quick button in the chat head, only when the chat has a bot, with a spoken label',
-  /\(conv\.bot_id\s*\? '<button type="button" class="s-btn-ghost ib-agent-btn" aria-expanded="'/.test(
+  /\(conv\.bot_id\s*\? '<button type="button" class="s-btn-ghost hthu-troly-nut" aria-expanded="'/.test(
     vt,
   ) && /'" aria-label="' \+\s*esc\(window\.t\('ib\.ag_open'\)\)/.test(vt),
 );
 check(
   'Info and the quick button each open their own tab; the button of the tab showing closes the panel',
-  /var infoBtn = threadEl\.querySelector\('\.ib-info-btn'\);\s*if \(infoBtn\)\s*infoBtn\.onclick = function \(\) \{\s*openPanel\('info'\);\s*\};/.test(
+  /var infoBtn = threadEl\.querySelector\('\.hthu-tin2-nut'\);\s*if \(infoBtn\)\s*infoBtn\.onclick = function \(\) \{\s*openPanel\('info'\);\s*\};/.test(
     vt,
   ) &&
     /openPanel\('agent'\)/.test(vt) &&
@@ -70,7 +70,7 @@ check(
 const pa = fnT(CV, '\tfunction paintAgentTab(panel, conv) {');
 check(
   "the agent tab is drawn once per chat and kept across the chat's 5-second redraws",
-  /var existing = panel\.querySelector\('\.ag-pane\[data-conv="' \+ conv\.id \+ '"\]'\);/.test(
+  /var existing = panel\.querySelector\('\.trolyc-o2\[data-conv="' \+ conv\.id \+ '"\]'\);/.test(
     pa,
   ) && /if \(existing\) \{\s*agentApi\.refresh\(conv\);\s*return;\s*\}/.test(pa),
 );
@@ -81,16 +81,16 @@ check(
 check(
   "other ways into Info (tags, the phone's sheet) open the Info tab",
   /_tagErr = '';\s*_infoTab = 'info';\s*setInfo\(true\);/.test(CV) &&
-    /ib-mso-info'\)\) \{\s*_infoTab = 'info';\s*setInfo\(true\);\s*\}/.test(CV),
+    /hthu-mso-tin2'\)\) \{\s*_infoTab = 'info';\s*setInfo\(true\);\s*\}/.test(CV),
 );
-check('the agent tab is wider', /\.ib-v5 \.ht-info\.ag-on \{ width: 420px;/.test(CSS));
+check('the agent tab is wider', /\.hthu-v5 \.hthoai-tin2\.ag-on \{ width: 420px;/.test(CSS));
 
 // ---- the agent module ----
 check(
   'its box is the shared reply box: list continuation (chat-list.js) covers it',
-  AG.includes('<div class="ib-cin">') &&
+  AG.includes('<div class="hthu-cin">') &&
     AG.includes('<textarea') &&
-    LIST.includes('.ib-cin textarea'),
+    LIST.includes('.hthu-cin textarea'),
 );
 check(
   'Enter follows the main chat (NaotaActs.enterSends), the mic goes through NaotaDictate',
@@ -111,9 +111,9 @@ check(
 );
 check(
   'the face fills its box without the tinted tile; small faces stand still',
-  /\.ag-ava\.is-face \{ background: none;/.test(CSS) &&
-    /\.ag-ava\.is-face \.agent-avatar svg \{ width: 100%; height: 100%; \}/.test(CSS) &&
-    /\.ag-ava\.sm\.is-face \.aa-eyes \{ animation: none; \}/.test(CSS),
+  /\.trolyc-anhdd2\.is-face \{ background: none;/.test(CSS) &&
+    /\.trolyc-anhdd2\.is-face \.agent-avatar svg \{ width: 100%; height: 100%; \}/.test(CSS) &&
+    /\.trolyc-anhdd2\.sm\.is-face \.anhdd-eyes \{ animation: none; \}/.test(CSS),
 );
 check(
   'every opening of the tab reads the agent again, so a face changed on the Partners page shows without a reload',
@@ -134,9 +134,9 @@ check(
 check(
   "+ and its picker live in the box (iOS keeps a picker that is in the page), with the reply box's chips",
   /'<button type="button" class="s-btn-ghost ' \+\s*classes/.test(AG) &&
-    AG.includes("ghostIconButton('ib-plus ag-plus', 'ht.file_add', 'plus')") &&
+    AG.includes("ghostIconButton('hthu-cong2 ag-plus', 'ht.file_add', 'plus')") &&
     AG.includes('<input type="file" class="ag-plus-in" hidden multiple>') &&
-    AG.includes('class="ib-files ag-files"') &&
+    AG.includes('class="ib-files trolyc-files"') &&
     /addFiles\(c, Array\.prototype\.slice\.call\(picker\.files/.test(AG),
 );
 check(
@@ -168,7 +168,7 @@ check(
       AG,
     ) &&
     /agent-chat\/stop', \{ method: 'POST' \}/.test(AG) &&
-    /\.ib-v5 \.ib-cin \.ag-send\.is-stop \{ background: var\(--red\);/.test(CSS),
+    /\.hthu-v5 \.hthu-cin \.trolyc-gui\.is-stop \{ background: var\(--red\);/.test(CSS),
 );
 check(
   'a stopped turn says so instead of showing an error',
@@ -210,7 +210,7 @@ check(
 );
 check(
   "Info lists this chat's own rules, each removed with its X",
-  /'<div class="ib-sec ib-rules">/.test(CV) &&
+  /'<div class="hthu-sec ib-rules">/.test(CV) &&
     /agent-chat\/rule', \{\s*method: 'POST',\s*body: fd\(\{ text: rule\.text, action: 'undo' \}\),?\s*\}\)/.test(
       CV,
     ),
@@ -220,7 +220,7 @@ const ph = fn(AG, '\tfunction replyCardHtml(part, partIndex, messageIndex, c) {'
 const sc = fn(AG, '\tasync function sendCard(c, messageIndex, partIndex, text) {');
 check(
   'the reply card is edited in place, what is typed kept per card across redraws',
-  /<textarea class="ag-q ag-edit"/.test(ph) &&
+  /<textarea class="trolyc-q trolyc-sua"/.test(ph) &&
     /var hasEdit = key && discussion\.edits && discussion\.edits\[key\] != null;/.test(ph) &&
     /var wording = hasEdit \? discussion\.edits\[key\] : part\.text;/.test(ph) &&
     /stateOf\(c\.id\)\.edits\[part\.key\] = editor\.value;/.test(AG),
@@ -228,7 +228,7 @@ check(
 check(
   "Send sends the words in the card with the card's key, not the agent's first version",
   /var wording = editor \? editor\.value : part\.text;/.test(AG) &&
-    /if \(has\('ag-sendc'\)\) \{\s*sendCard\(c, messageIndex, partIndex, wording\);/.test(AG) &&
+    /if \(has\('trolyc-sendc'\)\) \{\s*sendCard\(c, messageIndex, partIndex, wording\);/.test(AG) &&
     /ctx\.fd\(\{ text: words, key: part\.key \}\)/.test(sc),
 );
 check(
@@ -238,11 +238,11 @@ check(
 );
 check(
   'once sent the card stays, faded, with the words that went out and a Sent mark',
-  /cardAttrs\('ag-reply sent', messageIndex, partIndex\)/.test(ph) &&
-    /'<div class="ag-card ' \+\s*kind \+/.test(AG) &&
+  /cardAttrs\('trolyc-dap sent', messageIndex, partIndex\)/.test(ph) &&
+    /'<div class="trolyc-the3 ' \+\s*kind \+/.test(AG) &&
     /part\.sent_text \|\| part\.text/.test(ph) &&
     /'ib\.ag_sent'\)\) \+/.test(ph) &&
-    /\.ag-reply\.sent \{ opacity: \.62;/.test(CSS) &&
+    /\.trolyc-dap\.sent \{ opacity: \.62;/.test(CSS) &&
     /card\.state = 'sent';\s*card\.sent_text = answer\.sent_text;/.test(sc),
 );
 check(
@@ -303,7 +303,7 @@ check(
   ) &&
     /var priv = privOn\(conv\);/.test(vt) &&
     /\(privTarget \? '' : cmtTargetHtml\(conv, replyTarget\)\)/.test(CV) &&
-    !/ht-cmt-target' \+\s*\((priv|privTarget)\b/.test(CV),
+    !/hthoai-binhluan-target' \+\s*\((priv|privTarget)\b/.test(CV),
 );
 check(
   'the private chat view says plainly that nothing was sent privately, by the owner or the A.I.',
@@ -320,8 +320,8 @@ check(
 );
 check(
   'its back arrow returns to the comment thread (on every width), not out of the chat',
-  /\.ht-back'\)\.onclick = priv \? closePrivate : closeThread;/.test(vt) &&
-    /\.ib-v5 \.ht-priv-head \.ht-back \{ display: inline-flex;/.test(
+  /\.hthoai-lui'\)\.onclick = priv \? closePrivate : closeThread;/.test(vt) &&
+    /\.hthu-v5 \.hthoai-priv-dau \.hthoai-lui \{ display: inline-flex;/.test(
       read('dashboard/inbox-compact.css'),
     ) &&
     /_privFor = null;\s*_threadSig = '';\s*drawThread\(\);/.test(
@@ -358,10 +358,10 @@ check(
 );
 check(
   "a chat's typed words stay with that chat: another chat or the list keeps them for its return",
-  /stashBox\(\);\s*var threadEl = _host\.querySelector\('\.ht-thread'\);/.test(
+  /stashBox\(\);\s*var threadEl = _host\.querySelector\('\.hthoai-luong'\);/.test(
     fnT(CV, '\tasync function openConv(convId) {'),
   ) &&
-    /stashBox\(\);\s*var threadEl = _host\.querySelector\('\.ht-thread'\);/.test(
+    /stashBox\(\);\s*var threadEl = _host\.querySelector\('\.hthoai-luong'\);/.test(
       fnT(CV, '\tfunction closeThread() {'),
     ),
 );
@@ -428,8 +428,8 @@ check(
     /ev\.type === 'steer_read' \|\| ev\.type === 'steer_turn'/.test(se) &&
     /settleTurn\(c, discussion, result\)/.test(sd) &&
     /steerState\(discussion, body\.dropped, 'dropped'\);/.test(st) &&
-    /'<div class="ag-steer-note">'/.test(AG) &&
-    /\.ag-steer-note \{/.test(CSS),
+    /'<div class="trolyc-steer-ghi">'/.test(AG) &&
+    /\.trolyc-steer-ghi \{/.test(CSS),
 );
 check(
   'an answer the server gives before running what was sent meanwhile is drawn above those messages',
@@ -467,22 +467,22 @@ check(
   'typing measures nothing per key: CSS field-sizing where the browser has it, one read per frame elsewhere',
   /CSS\.supports\('field-sizing', 'content'\)/.test(AG) &&
     /area\.oninput = function \(\) \{\s*discussion\.typed = area\.value;\s*growTyping\(area\);/.test(AG) &&
-    /@supports \(field-sizing: content\) \{ \.ag-compose \.ib-cin textarea \{ field-sizing: content; \} \}/.test(
+    /@supports \(field-sizing: content\) \{ \.trolyc-compose \.hthu-cin textarea \{ field-sizing: content; \} \}/.test(
       CSS,
     ),
 );
 check(
   'the panel is its own layout island, so a keystroke never lays out the inbox beside it',
-  /\.ag-pane \{[^}]*contain: strict;/.test(CSS),
+  /\.trolyc-o2 \{[^}]*contain: strict;/.test(CSS),
 );
 
 // ---- model and effort of this discussion (the main chat's chips) ----
 check(
   "two chips under the box open the main chat's own model list and effort slider, not a copy of them",
-  /'<div class="ag-modes" hidden>'/.test(AG) &&
+  /'<div class="trolyc-modes" hidden>'/.test(AG) &&
     /window\.NaotaModelList\.render\(options\)/.test(fn(AG, '\tfunction openModel(c) {')) &&
     /slider\.mount\(holder, \{/.test(fn(AG, '\tfunction openEffort(c) {')) &&
-    /\.ag-modes \{/.test(CSS),
+    /\.trolyc-modes \{/.test(CSS),
 );
 const sm = fn(AG, '\tasync function setMode(c, change) {');
 const mr = fn(AG, '\tfunction modeRequest(change) {');
@@ -501,8 +501,8 @@ check(
 );
 check(
   'the chips read 16px in the panel (the search box too: an iPhone zooms into a smaller one)',
-  /\.ag-mode \{[^}]*font-size: 16px;/.test(CSS) &&
-    /\.ag-modes \.mb-item, \.ag-modes \.mb-search, \.ag-modes \.mb-follow \{ font-size: 16px; \}/.test(
+  /\.trolyc-chedo \{[^}]*font-size: 16px;/.test(CSS) &&
+    /\.trolyc-modes \.mauchon-muc, \.trolyc-modes \.mauchon-tim, \.trolyc-modes \.mauchon-follow \{ font-size: 16px; \}/.test(
       CSS,
     ),
 );
@@ -528,7 +528,7 @@ const APP = read('dashboard/app.js');
 const cs = fn(AG, '\tfunction callStart(c) {');
 check(
   "Call talks hands-free with the agent: the owner's own voice settings, the main chat's call ended first",
-  /'<button type="button" class="ag-mode ag-call"/.test(AG) &&
+  /'<button type="button" class="trolyc-chedo trolyc-goi"/.test(AG) &&
     /new VoiceEngine\(\{/.test(cs) &&
     /if \(mainCall\) \{\s*try \{\s*mainCall\.click\(\);/.test(cs) &&
     /var settings = callVoiceSettings\(\);/.test(cs) &&
@@ -564,7 +564,7 @@ check(
   /document\.addEventListener\(\s*'click',\s*function \(ev\) \{\s*if \(activeCall && [^}]*closest\('#voiceBtn'\)\) callEnd\(\);\s*\},\s*true,\s*\);/.test(
     AG,
   ) &&
-    /classList\.contains\('in-call'\)/.test(fn(AG, '\tfunction mainCallBtn() {')) &&
+    /classList\.contains\('trong-goi'\)/.test(fn(AG, '\tfunction mainCallBtn() {')) &&
     /if \(call\.gone >= 2\) \{\s*callEnd\(\);\s*return;\s*\}/.test(cs),
 );
 check(
@@ -573,8 +573,8 @@ check(
 );
 check(
   "the call bar is the main chat's, readable at 16px, wrapping on a phone instead of cutting its status",
-  /'<div class="call-bar ag-callbar" hidden><\/div>/.test(AG) &&
-    /\.ag-callbar \{[^}]*font-size: 16px;[^}]*flex-wrap: wrap;/.test(CSS),
+  /'<div class="goi-thanh trolyc-callbar" hidden><\/div>/.test(AG) &&
+    /\.trolyc-callbar \{[^}]*font-size: 16px;[^}]*flex-wrap: wrap;/.test(CSS),
 );
 const ck = [
   'ib.ag_call',

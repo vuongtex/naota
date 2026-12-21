@@ -352,7 +352,7 @@ function checkSafeDraw() {
     'a message the renderer throws on is still drawn, as plain text',
     area.length === 1 &&
       /msg-naota/.test(area[0].className) &&
-      /msg-plain/.test(area[0].className) &&
+      /tin-plain/.test(area[0].className) &&
       area[0].children[0].textContent === 'Bang ket qua \nDong 2',
   );
   check(
@@ -404,7 +404,7 @@ function checkSafeDraw() {
   const userEntry = ctx.drawSafely(throwing('x'), userMessage, 'b');
   check(
     'a user message falls back without the context block the app added',
-    /msg-user/.test(area[0].className) &&
+    /tin-nguoi2/.test(area[0].className) &&
       area[0].children[0].textContent === 'Sua giup anh' &&
       userEntry.text === 'Sua giup anh',
   );
@@ -451,7 +451,7 @@ function checkWiring() {
   );
   check(
     'the line is readable on a phone',
-    /\.msg-ghichu\.msg-open-notice \{ font-size: 16px;/.test(readRepoFile('dashboard/style.css')),
+    /\.tin-ghichu\.tin-mo-notice \{ font-size: 16px;/.test(readRepoFile('dashboard/style.css')),
   );
 
   const emDash = String.fromCharCode(0x2014);
