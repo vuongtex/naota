@@ -1,61 +1,65 @@
-# 32 - Theo dõi trang web (không tốn token)
+# 32 - Canh một trang web mà không tốn token
 
-***Tiếng Việt** · [English](en/32-page-watch.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/32-page-watch.md)*
 
-Naota canh được một trang web theo lịch mà **không tốn token**. Mỗi lượt canh Naota chỉ tải trang và so chữ với lần trước, không gọi AI. Có chuyện mới thì báo về khung chat và hòm thư.
+Naota có thể canh một trang web theo giờ đã hẹn mà **không tốn token**. Mỗi lượt canh, Naota chỉ tải trang về rồi so chữ với lần trước. Không có AI nào được gọi. Thấy có gì mới thì Naota báo vào khung chat và hòm thư.
 
-Dùng khi việc cần làm chỉ là canh một trang: giá bên đối thủ, offer mới trên WarriorPlus, trang chính sách quảng cáo, hàng về. Trước đây phải dựng loop, mà mỗi vòng loop là một lượt gọi AI.
+Tính năng này hợp với việc chỉ cần ngồi canh một trang. Ví dụ: giá của đối thủ, offer mới trên WarriorPlus, trang chính sách quảng cáo, hàng đã về chưa. Trước đây muốn làm vậy phải dựng loop, mà loop chạy vòng nào là tốn một lượt gọi AI vòng đó.
 
-| Báo khi | Nghĩa |
+Có ba kiểu báo:
+
+| Kiểu báo | Naota báo khi nào |
 |---|---|
-| **Trang thay đổi** | Có dòng mới, dòng đổi số (giá, tồn kho) hoặc dòng bị xoá |
-| **Xuất hiện cụm chữ** | Ví dụ "Còn hàng". Báo một lần khi nó xuất hiện, không báo lại khi nó vẫn còn đó |
-| **Có giá dưới ngưỡng** | Ví dụ ngưỡng "1 triệu": báo khi trang có giá thấp hơn 1.000.000đ |
+| **Trang thay đổi** | Trang có dòng mới, có dòng bị đổi số (giá, tồn kho), hoặc có dòng bị xoá |
+| **Xuất hiện cụm chữ** | Một cụm chữ như "Còn hàng" hiện ra. Chỉ báo một lần lúc nó mới hiện, nó còn nằm đó thì không báo lại |
+| **Có giá dưới ngưỡng** | Trang có giá thấp hơn mức bạn đặt. Ví dụ ngưỡng "1 triệu" thì báo khi thấy giá dưới 1.000.000đ |
 
-## Tạo bằng lời trong chat
+## Nhờ Naota trong chat
 
-Nói với Naota như: "canh giúp anh trang này, giá áo xuống dưới 900k thì báo" kèm đường link. Naota dùng tool `naota_watch` và báo lại mã mục theo dõi. Mọi engine đều dùng được.
+Cứ nói bình thường, kèm link trang. Ví dụ: "canh giúp anh trang này, giá áo xuống dưới 900k thì báo". Naota dùng tool `naota_watch` để tạo mục theo dõi, rồi báo lại mã của mục đó. Engine nào cũng làm được.
 
-## Tạo trên trang Việc định kỳ
+## Tự tạo trên trang Việc định kỳ
 
-1. Vào **Việc định kỳ**, mở tab **Theo dõi trang**.
-2. Dán **Địa chỉ trang**, chọn **Báo khi**, điền cụm chữ hoặc ngưỡng giá nếu cần.
-3. Đặt **Canh mỗi** (từ 5 phút tới 7 ngày, mặc định 60 phút) và một tên dễ nhớ.
-4. Bấm **Bắt đầu theo dõi**. Lượt canh đầu chạy trong vòng 30 giây.
+1. Mở **Việc định kỳ**, chọn tab **Theo dõi trang**.
+2. Dán **Địa chỉ trang**. Chọn **Báo khi**. Nếu kiểu báo cần thì điền cụm chữ hoặc ngưỡng giá.
+3. Chọn **Canh mỗi** bao lâu một lần (từ 5 phút tới 7 ngày, mặc định 60 phút). Đặt một cái tên dễ nhớ.
+4. Bấm **Bắt đầu theo dõi**. Chưa tới 30 giây là lượt canh đầu tiên chạy.
 
-Mỗi mục có nút **Canh ngay**, **Tạm dừng** / **Mở lại** và **Xoá**. Thẻ hiện số lần đã canh, lần báo gần nhất và lỗi gần nhất nếu có.
+Mỗi mục có các nút **Canh ngay**, **Tạm dừng** / **Mở lại** và **Xoá**. Trên thẻ có số lần đã canh, lần báo gần nhất, và lỗi gần nhất nếu có.
 
-## Naota đọc được những kiểu giá nào
+## Các kiểu viết giá Naota hiểu
 
-`1.250.000đ`, `990.000 ₫`, `2.000.000 VND`, `4.500.000 đồng`, `1,25 triệu`, `1tr2`, `250k`, `99K`, `$12.99`, `1,299.00 USD`. Ngưỡng ghi theo kiểu nào cũng được. Ngưỡng bằng đồng chỉ so với giá bằng đồng, ngưỡng bằng đô chỉ so với giá bằng đô.
+`1.250.000đ`, `990.000 ₫`, `2.000.000 VND`, `4.500.000 đồng`, `1,25 triệu`, `1tr2`, `250k`, `99K`, `$12.99`, `1,299.00 USD`.
 
-## Vì sao không báo rác
+Ngưỡng bạn viết kiểu nào cũng được. Có một điều cần nhớ: ngưỡng tính bằng đồng thì chỉ so với giá bằng đồng, ngưỡng tính bằng đô thì chỉ so với giá bằng đô.
 
-- **Thời gian tự nhảy không tính là đổi:** "3 phút trước", "1 giờ trước", "hôm qua", "vừa xong", "posted 2 hours ago".
-- **Dòng chỉ đổi con số** được báo là "Cập nhật", tách khỏi "Mới" và "Đã xoá", để nhìn là thấy giá nào đổi.
-- **Mỗi lần báo có khoá riêng:** máy chủ khởi động lại cũng không báo trùng.
-- **Lượt đầu chỉ ghi mốc** với kiểu "Trang thay đổi", từ lượt sau mới báo.
+## Naota tránh báo vớ vẩn thế nào
 
-## Khi trang lỗi
+- **Chữ chỉ giờ tự đổi thì không tính.** Ví dụ "3 phút trước", "1 giờ trước", "hôm qua", "vừa xong", "posted 2 hours ago".
+- **Dòng chỉ đổi con số được ghi là "Cập nhật"**, để riêng với "Mới" và "Đã xoá". Nhìn vào là biết giá nào vừa đổi.
+- **Mỗi lần báo có một khoá riêng.** Máy chủ có khởi động lại thì cũng không báo hai lần.
+- **Với kiểu "Trang thay đổi", lượt đầu chỉ ghi lại trang để làm mốc.** Từ lượt thứ hai mới bắt đầu báo.
 
-Naota giãn dần lần thử: 2, 4, 8, 16 phút, tối đa 60 phút. Lỗi **5 lần liền** thì tự tạm dừng mục đó và báo bạn **đúng một lần**. Trang chạy lại thì bấm **Mở lại**.
+## Khi trang không tải được
 
-## Tóm tắt bằng AI (tuỳ chọn)
+Naota chờ lâu dần giữa các lần thử lại: 2, 4, 8, 16 phút, nhiều nhất 60 phút. Hỏng **5 lần liên tiếp** thì Naota tự tạm dừng mục đó và báo bạn **một lần duy nhất**. Khi trang chạy lại, bạn bấm **Mở lại**.
 
-Tick **Tóm tắt thay đổi bằng AI** thì mỗi lần có thay đổi Naota gọi model nền **một lần** để nói thay đổi đó có ý nghĩa gì. Mặc định tắt. Model chỉ nhận chữ, không có công cụ nào, và được dặn coi nội dung trang là dữ liệu chứ không phải chỉ dẫn.
+## Nhờ AI tóm tắt (không bắt buộc)
 
-## Giới hạn
+Nếu tick **Tóm tắt thay đổi bằng AI**, mỗi khi trang đổi Naota gọi model nền **một lần** để giải thích thay đổi đó nghĩa là gì. Mục này mặc định tắt. Model chỉ nhận phần chữ, không được dùng công cụ nào, và được dặn rằng nội dung trang là dữ liệu để đọc, không phải lời sai bảo.
 
-- Naota đọc chữ của trang như trình duyệt tải về lần đầu. Trang chỉ hiện nội dung sau khi chạy JavaScript (một số sàn, trang cần đăng nhập) thì Naota không thấy phần đó. Khi ấy dùng loop với công cụ trình duyệt.
-- Trang có đồng hồ, mã chống bot hay quảng cáo đổi liên tục có thể báo "thay đổi" khá thường. Chuyển sang kiểu **Xuất hiện cụm chữ** hoặc **Có giá dưới ngưỡng** cho chắc.
-- Chỉ theo dõi được trang công khai ở cổng 80 hoặc 443. Địa chỉ trỏ vào mạng nội bộ (máy chủ của bạn, router, máy ảo đám mây) bị chặn, kể cả khi trang công khai chuyển hướng vào đó.
-- Báo về khung chat web và hòm thư. Muốn nhận trên điện thoại thì nối Telegram hoặc Zalo, xem [Telegram](11-telegram.md).
+## Những gì Naota chưa làm được
 
-## Dữ liệu nằm ở đâu
+- Naota thấy chữ của trang giống như lúc trình duyệt vừa tải về. Phần chỉ hiện ra sau khi chạy JavaScript (ở một số sàn, hay trang phải đăng nhập) thì Naota không thấy. Gặp trường hợp này, hãy dùng loop có công cụ trình duyệt.
+- Trang có đồng hồ, mã chống bot, hay quảng cáo đổi liên tục thì có thể báo "thay đổi" khá dày. Nên chuyển sang kiểu **Xuất hiện cụm chữ** hoặc **Có giá dưới ngưỡng**.
+- Chỉ canh được trang công khai, chạy ở cổng 80 hoặc 443. Địa chỉ dẫn vào mạng nội bộ (máy chủ của bạn, router, máy ảo trên đám mây) đều bị chặn. Trang công khai mà chuyển hướng vào những chỗ đó cũng bị chặn.
+- Tin báo về khung chat web và hòm thư. Muốn nhận trên điện thoại thì nối Telegram hoặc Zalo, xem [Telegram](11-telegram.md).
 
-File `web_watch.sqlite3` trong thư mục state của Naota (`NAOTA_STATE_DIR`), cạnh `kanban.sqlite3`.
+## Dữ liệu lưu ở đâu
 
-## Liên quan
+Trong file `web_watch.sqlite3`, ở thư mục state của Naota (`NAOTA_STATE_DIR`), nằm cạnh `kanban.sqlite3`.
+
+## Đọc thêm
 
 - [Việc định kỳ](08-viec-dinh-ky.md)
 - [Việc (Kanban)](21-viec-kanban.md)

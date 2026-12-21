@@ -6,160 +6,205 @@ description_en: "Turn an HTML page into a .pke file the Webcake builder can open
 group: Marketing
 ---
 
-# HTML sang Webcake (.pke)
+# Đưa trang HTML vào Webcake (file .pke)
 
 ## Khi nào dùng
 
-Người dùng nói những câu như: "chuyển file html này sang webcake", "đổi html thành pke",
-"tạo file webcake từ html", "làm landing này thành file sửa được trên webcake",
-"html to webcake", "convert html sang webcake", "bài sales page vừa viết đưa lên webcake".
+Người dùng có một trang HTML và muốn sửa tiếp nó trong Webcake. Họ hay nói:
 
-## Hiểu đúng bản chất trước khi làm
+- "chuyển file html này sang webcake", "đổi html thành pke"
+- "tạo file webcake từ html", "html to webcake", "convert html sang webcake"
+- "làm landing này thành file sửa được trên webcake"
+- "bài sales page vừa viết đưa lên webcake"
 
-- File `.pke` = `base64( MessagePack( envelope ) )`, trong đó `envelope.source` chính là
-  **page_source** của editor Webcake (`settings, popup, page, options, cartConfigs`).
-- Webcake là **canvas định vị TUYỆT ĐỐI theo pixel**, mỗi phần tử ghi `top/left/width/height`
-  RIÊNG cho 2 khổ: mobile rộng 420, desktop rộng 960. Không phải HTML trôi theo dòng.
-- Vì vậy bố cục được **TÁI DỰNG** thành các section xếp dọc + hàng nhiều cột. Còn **màu, cỡ chữ,
-  line-height, letter-spacing, ảnh, nội dung, thứ tự** thì lấy nguyên từ nguồn - bộ công cụ đọc
-  cascade CSS thật chứ không nhìn bằng mắt. Nói rõ ranh giới này với người dùng.
-- HTML do Webcake publish (bản đã xuất) không chứa source biên tập; vẫn đọc lại nội dung được.
+## Webcake khác HTML ở chỗ nào
 
-## Công cụ (đi kèm skill, không cần cài gói)
+Đọc phần này trước, vì nó quyết định cái gì giữ được, cái gì phải dựng lại.
 
-Ở thư mục `tools/` cạnh file SKILL.md này. Chạy bằng `node`, không phụ thuộc npm.
+- Một file `.pke` là `base64( MessagePack( envelope ) )`. Bên trong, `envelope.source` là
+  **page_source** của trình sửa Webcake, gồm `settings, popup, page, options, cartConfigs`.
+- Trang Webcake không chảy theo dòng như HTML. Mỗi phần tử đứng ở một **toạ độ pixel cố định**:
+  `top/left/width/height` ghi riêng cho khổ mobile (rộng 420) và khổ desktop (rộng 960).
+- Do đó **bố cục được dựng lại**: các section xếp chồng từ trên xuống, trong đó có hàng chia cột.
+- **Màu, cỡ chữ, line-height, letter-spacing, ảnh, chữ và thứ tự** thì lấy thẳng từ nguồn. Bộ
+  công cụ tính CSS thật của từng phần tử, không đoán bằng mắt. Hãy nói rõ ranh giới này với
+  người dùng.
+- Trang HTML mà Webcake đã xuất bản thì không còn source để sửa. Phần chữ và ảnh vẫn đọc lại được.
 
-- `webcake-from-html.js` - **HTML -> spec.json**. Đọc DOM + cascade CSS thật (biến `var(--x)`,
-  `clamp()`, `@media`, class, inline style), suy ra section/heading/text/ảnh/nút/form/bảng giá/
-  card/hàng nhiều cột, rồi in ra danh sách cảnh báo.
-  `node tools/webcake-from-html.js trang.html spec.json [--name "Tên trang"]`
-- `webcake-build.js` - **spec.json -> .pke**. Tự chạy lint sau khi build.
-  `node tools/webcake-build.js spec.json out.pke [--check]` (`--check`: exit 1 nếu lint có lỗi)
-- `webcake-lint.js` - soát layout (chồng nhau, tràn section, khoảng chết) **và tương phản chữ/nền**.
-  `node tools/webcake-lint.js out.pke`
-- `webcake-preview.js` - render page_source thành HTML tĩnh mô phỏng đúng canvas để SOI TRƯỚC.
-  `node tools/webcake-preview.js out.pke previewBase [--debug]`
-- `webcake-pke.js` - codec 2 chiều: `decode file.pke file.json` / `encode file.json file.pke`.
-- `webcake-html.js` - thư viện đọc HTML/CSS dùng chung (không gọi trực tiếp).
+## Bộ công cụ
 
-Ví dụ spec chuẩn viết tay: `examples/salepage-mau-spec.json`. Ví dụ HTML nguồn: `examples/sample.html`.
+Các script nằm trong thư mục `tools/`, ngay cạnh file SKILL.md này. Chỉ cần `node`, không phải
+cài gói npm nào.
 
-## Quy trình khi kích hoạt (BẮT BUỘC đủ 6 bước)
+| Script | Việc nó làm | Cách gọi |
+|---|---|---|
+| `webcake-from-html.js` | HTML ra spec.json. Tính CSS thật (biến `var(--x)`, `clamp()`, `@media`, class, style viết trong thẻ), nhận ra section, tiêu đề, đoạn chữ, ảnh, nút, form, bảng giá, thẻ, hàng nhiều cột, rồi in danh sách cảnh báo | `node tools/webcake-from-html.js trang.html spec.json [--name "Tên trang"]` |
+| `webcake-build.js` | spec.json ra .pke, xong tự chạy lint. Có `--check` thì thoát mã 1 khi lint còn lỗi | `node tools/webcake-build.js spec.json out.pke [--check]` |
+| `webcake-lint.js` | Soát bố cục (phần tử chồng nhau, tràn khỏi section, khoảng trống thừa) và độ tương phản giữa chữ với nền | `node tools/webcake-lint.js out.pke` |
+| `webcake-preview.js` | Vẽ page_source ra HTML tĩnh giống canvas Webcake, để xem trước khi giao | `node tools/webcake-preview.js out.pke previewBase [--debug]` |
+| `webcake-pke.js` | Mã hoá và giải mã .pke theo hai chiều | `decode file.pke file.json` hoặc `encode file.json file.pke` |
+| `webcake-html.js` | Thư viện đọc HTML và CSS mà các script trên dùng chung. Không gọi trực tiếp | |
 
-1. **Xác định HTML nguồn.** Người dùng đưa file `.html` hoặc dán HTML. Dán thì ghi ra file tạm trước.
-2. **Chuyển tự động**: `node tools/webcake-from-html.js trang.html spec.json`.
-   **ĐỌC KỸ mục "CẦN LƯU Ý"** nó in ra - đó là những thứ nó KHÔNG mang sang được (ảnh local,
-   svg/canvas, hiệu ứng hover, CSS từ file ngoài). Đừng bỏ qua rồi giao file thiếu.
-3. **Soát lại spec bằng mắt** rồi sửa tay những chỗ máy không đoán được: `ratio` của ảnh không khai
-   kích thước, section nào nên gộp/tách, nút nào là CTA chính. Đây là bước cho "đẹp", không phải
-   bước cho "giống" - phần giống máy đã làm xong.
-4. **Build**: `node tools/webcake-build.js spec.json out.pke`.
-5. **Lint phải 0 ERROR.** Còn lỗi chồng/tràn/chữ chìm vào nền thì sửa spec rồi build lại - KHÔNG
-   giao file đang lỗi. Cảnh báo tương phản thấp cũng nên xử, đó là chữ khó đọc thật.
-6. **Soi trước khi giao**: `node tools/webcake-preview.js out.pke preview` rồi mở
-   `preview.desktop.html` + `preview.mobile.html`. Chụp được màn hình thì đặt cạnh trang gốc mà so:
-   thứ tự section, màu nền từng dải, cỡ tiêu đề, vị trí ảnh. Lệch đâu sửa spec rồi lặp lại.
-7. **Giao file**: đặt `out.pke` cạnh HTML gốc hoặc trong vault, nhúng link markdown cho user tải,
-   báo cáo NGẮN: bao nhiêu section, đã QA những gì, nhắc "upload lên Webcake để sửa" + các giới hạn.
+Có sẵn hai ví dụ: `examples/salepage-mau-spec.json` là một spec viết tay đúng chuẩn,
+`examples/sample.html` là một trang HTML nguồn nhỏ.
 
-## Schema của spec.json
+## Các bước làm (đủ cả 7 bước)
+
+1. **Lấy HTML nguồn.** Người dùng gửi file `.html` hoặc dán mã. Mã dán vào thì ghi ra một file tạm
+   trước đã.
+2. **Chuyển tự động:** `node tools/webcake-from-html.js trang.html spec.json`.
+   Đọc kỹ mục **"CAN LUU Y"** ở cuối phần in ra. Đó là những thứ không mang sang được: ảnh nằm trên
+   máy, svg hay canvas, hiệu ứng hover, CSS nằm ở file ngoài. Không được lờ đi rồi giao file thiếu.
+3. **Xem lại spec và sửa tay** chỗ máy không tự biết: `ratio` của ảnh không ghi kích thước,
+   section nào nên gộp hay tách, nút nào là nút kêu gọi chính. Bước này để trang **đẹp hơn**.
+   Phần **giống bản gốc** thì máy đã làm xong ở bước 2.
+4. **Build:** `node tools/webcake-build.js spec.json out.pke`.
+5. **Lint phải còn 0 ERROR.** Còn chữ chồng, phần tử tràn, chữ chìm vào nền thì sửa spec và build
+   lại. Không giao file đang lỗi. Cảnh báo tương phản thấp cũng nên sửa, vì chữ đó khó đọc thật.
+6. **Xem trước:** `node tools/webcake-preview.js out.pke preview`, rồi mở `preview.desktop.html` và
+   `preview.mobile.html`. Nếu chụp được màn hình, đặt cạnh trang gốc để so thứ tự section, màu nền
+   từng dải, cỡ tiêu đề, chỗ đặt ảnh. Lệch chỗ nào thì sửa spec rồi làm lại từ bước 4.
+7. **Giao file:** để `out.pke` cạnh file HTML gốc hoặc trong vault, gắn link markdown để người dùng
+   tải. Báo cáo ngắn: có bao nhiêu section, đã soát những gì, nhắc họ "upload lên Webcake để sửa",
+   và kể các giới hạn ở cuối tài liệu này.
+
+## Cấu trúc spec.json
 
 ```json
 {
-  "name": "Tên trang", "title": "Tiêu đề SEO", "description": "Mô tả SEO",
-  "font": "Montserrat", "favicon": "https://... (tùy chọn)",
-  "extraScript": "JS chạy khi publish/preview (vd đếm ngược)",
-  "extraCss": "CSS phụ trợ khi publish",
+  "name": "Tên trang",
+  "title": "Tiêu đề SEO",
+  "description": "Mô tả SEO",
+  "font": "Montserrat",
+  "favicon": "https://... (không bắt buộc)",
+  "extraScript": "JS chạy lúc xem trước và xuất bản, ví dụ đồng hồ đếm ngược",
+  "extraCss": "CSS thêm lúc xuất bản",
   "theme": {
-    "colors": { "ink": "rgba(242,240,232,1)", "amber": "rgba(232,168,92,1)", "cta": "linear-gradient(...)" },
-    "text":    { "color": "$soft", "size": 16 },
+    "colors": {
+      "ink": "rgba(242,240,232,1)",
+      "amber": "rgba(232,168,92,1)",
+      "cta": "linear-gradient(...)"
+    },
+    "text": { "color": "$soft", "size": 16 },
     "heading": { "color": "$ink" },
-    "badge":   { "color": "$amber", "bg": "rgba(232,168,92,0.08)", "borderColor": "rgba(232,168,92,0.35)" },
-    "card":    { "bg": "$cardBg", "borderColor": "$line", "radius": 16, "titleColor": "$ink", "textColor": "$soft" },
-    "button":  { "bg": "$cta", "color": "$bg0", "radius": 99, "size": 17 },
-    "textMaxWidth": 700, "headingMaxWidth": 800, "cardMaxWidth": 800
+    "badge": {
+      "color": "$amber",
+      "bg": "rgba(232,168,92,0.08)",
+      "borderColor": "rgba(232,168,92,0.35)"
+    },
+    "card": {
+      "bg": "$cardBg", "borderColor": "$line", "radius": 16,
+      "titleColor": "$ink", "textColor": "$soft"
+    },
+    "button": { "bg": "$cta", "color": "$bg0", "radius": 99, "size": 17 },
+    "textMaxWidth": 700,
+    "headingMaxWidth": 800,
+    "cardMaxWidth": 800
   },
-  "sections": [ { "name": "hero", "background": "$bg0 hoặc chuỗi CSS gradient", "padTop": 56, "gap": 18, "padBottom": 56,
-    "elements": [ ] } ]
+  "sections": [
+    {
+      "name": "hero",
+      "background": "$bg0 hoặc một chuỗi CSS gradient",
+      "padTop": 56,
+      "gap": 18,
+      "padBottom": 56,
+      "elements": []
+    }
+  ]
 }
 ```
 
-**Token màu**: `"$ten"` (nguyên chuỗi) hoặc `${ten}` (nhúng trong html dài) -> tự thay bằng `theme.colors.ten`. Tên không tồn tại thì giữ nguyên chuỗi (an toàn với chuỗi kiểu "$50").
-Mỗi mục `theme.text/heading/badge/card/button/testimonial/priceTable/guarantee/progress/divider/ctaBlock` là **default cho kind tương ứng** - element chỉ ghi field khác default.
+**Gọi màu theo tên.** Viết `"$ten"` khi cả giá trị là một màu, hoặc `${ten}` khi màu nằm giữa một
+đoạn html dài. Công cụ thay nó bằng `theme.colors.ten`. Tên không có trong bảng màu thì chuỗi giữ
+nguyên, nên một chuỗi như "$50" không bị hỏng.
 
-### Element LÁ
+**Giá trị mặc định theo loại.** Mỗi mục `theme.text/heading/badge/card/button/testimonial/priceTable/guarantee/progress/divider/ctaBlock`
+là mặc định cho loại phần tử cùng tên. Phần tử chỉ cần ghi trường nào khác mặc định.
 
-| kind | field chính | ghi chú |
+### Phần tử đơn
+
+| kind | Trường chính | Ghi chú |
 |---|---|---|
-| `heading` | `text` (HTML inline OK), `size`, `tag` h1/h2/h3, `align`, `kicker`, `lineHeight`, `letterSpacing` | `kicker: "01"` tự sinh pill nhỏ phía trên |
-| `text` | `html`, `size`, `color`, `align`, `maxWidth`, `lineHeight`, `letterSpacing` | mặc định tự bó về `textMaxWidth` (~700) và căn giữa khối |
-| `image` | `src`, `ratio` (w/h), `width` 0..1, `widthMobile`, `radius`, `boxShadow` | |
-| `button` | `text`, `href` hoặc `scrollTo`, `width`, `bg`, `color`, `radius`, `boxShadow`, `animation` | glow tự suy từ màu bg; text dài tự tăng height |
-| `badge` | `text`, `align`, `bg`, `color`, `borderColor`, `padX`, `padY` | text dài tự HẠ cỡ chữ; vẫn dài nữa thì tự wrap và pill cao lên |
-| `card` | `icon`, `iconTop`, `title`, `text`, `accent`, `pad`, `align`, `maxWidth` | hộp nền bo góc + tiêu đề + mô tả |
-| `divider` | `width` 0..1, `color`, `thickness` | đường kẻ mảnh căn giữa |
-| `progress` | `value` 0..1, `width`, `label`, `fillColor`, `trackColor`, `glow` | thanh tiến trình |
-| `priceTable` | `title`, `rows: [{label, price}]`, `total`, `strike`, `today` | bảng giá trị, hàng tổng, dòng gạch giá |
-| `testimonial` | `quote`, `author`, `stars` 1..5 | tự bọc card |
-| `guarantee` | `icon`, `title`, `text` | icon lớn bên trái, nội dung bên phải |
-| `ctaBlock` | `text`, `href`, `sub`, `arrow` + mọi field button | mũi tên + nút + dòng phụ thành 1 khối |
+| `heading` | `text` (cho phép HTML nội dòng), `size`, `tag` là h1, h2 hay h3, `align`, `kicker`, `lineHeight`, `letterSpacing` | `kicker: "01"` thêm một nhãn tròn nhỏ phía trên |
+| `text` | `html`, `size`, `color`, `align`, `maxWidth`, `lineHeight`, `letterSpacing` | Mặc định bó về `textMaxWidth` (khoảng 700) và đặt khối ở giữa |
+| `image` | `src`, `ratio` (rộng chia cao), `width` từ 0 tới 1, `widthMobile`, `radius`, `boxShadow` | |
+| `button` | `text`, `href` hoặc `scrollTo`, `width`, `bg`, `color`, `radius`, `boxShadow`, `animation` | Quầng sáng lấy theo màu nền. Chữ dài thì nút tự cao lên |
+| `badge` | `text`, `align`, `bg`, `color`, `borderColor`, `padX`, `padY` | Chữ dài thì tự giảm cỡ, vẫn dài thì xuống dòng và nhãn cao lên |
+| `card` | `icon`, `iconTop`, `title`, `text`, `accent`, `pad`, `align`, `maxWidth` | Hộp nền bo góc, có tiêu đề và mô tả |
+| `divider` | `width` từ 0 tới 1, `color`, `thickness` | Đường kẻ mảnh ở giữa |
+| `progress` | `value` từ 0 tới 1, `width`, `label`, `fillColor`, `trackColor`, `glow` | Thanh tiến độ |
+| `priceTable` | `title`, `rows: [{label, price}]`, `total`, `strike`, `today` | Bảng giá trị, có dòng tổng và dòng giá gạch |
+| `testimonial` | `quote`, `author`, `stars` từ 1 tới 5 | Tự nằm trong một thẻ |
+| `guarantee` | `icon`, `title`, `text` | Biểu tượng lớn bên trái, chữ bên phải |
+| `ctaBlock` | `text`, `href`, `sub`, `arrow`, cộng mọi trường của `button` | Gom mũi tên, nút và dòng chữ phụ thành một khối |
 | `spacer` | `height` | |
-| `window` | `title`, `lines: [{who: "you\|bot", text}]` | khung cửa sổ chat |
-| `form` | `fields`, `submitText`, `submitBg`, `redirect` | input + nút gửi |
+| `window` | `title`, `lines: [{who: "you\|bot", text}]` | Khung giống cửa sổ chat |
+| `form` | `fields`, `submitText`, `submitBg`, `redirect` | Các ô nhập và nút gửi |
 
-Mọi kind còn nhận `customCss` (khai báo CSS thuần cho riêng element đó, đi qua `specials.custom_css`
-của Webcake). Chỉ dùng cho thứ TRÔNG THẤY: gradient, bóng, bo, filter, transition. **Cấm** đặt
-`position/top/left/width/height/display/flex/grid` ở đây - engine sẽ ném lỗi, vì chúng đè lên hộp
-tuyệt đối của canvas và làm vỡ bố cục.
+Loại nào cũng nhận thêm `customCss`: các khai báo CSS thuần cho riêng phần tử đó, đi vào
+`specials.custom_css` của Webcake. Chỉ dùng cho phần **nhìn thấy**: gradient, bóng, bo góc,
+filter, transition. **Không** đặt `position/top/left/width/height/display/flex/grid` ở đây. Các
+thuộc tính đó đè lên hộp toạ độ cố định của canvas và làm vỡ bố cục, nên công cụ báo lỗi ngay.
 
-### Element BỐ CỤC (chống trang 1 cột đơn điệu)
+### Phần tử bố cục (để trang không chỉ có một cột)
 
-- `row` `{ "gap": 44, "valign": "center", "cols": [ {"w": 0.55, "items": []}, {"w": 0.45, "items": []} ] }` - desktop xếp cột cạnh nhau, mobile tự xếp dọc.
-- `hero` `{ "side": "right|left", "mediaW": 0.4, "media": {element ảnh/window}, "items": [] }` - đường tắt "chữ 1 bên, hình 1 bên".
-- `cardsRow` `{ "gap": 18, "cards": [ {icon,title,text} ] }` - 1 hàng card đều nhau.
-- `testimonialRow` `{ "items": [ {quote,author} ] }` - hàng testimonial ngang.
-- `iconRow` `{ "items": [ {icon, text} ] }` - hàng icon + chú thích ngắn.
+- `row` `{ "gap": 44, "valign": "center", "cols": [ {"w": 0.55, "items": []}, {"w": 0.45, "items": []} ] }`:
+  trên desktop các cột đứng cạnh nhau, trên mobile tự xếp dọc.
+- `hero` `{ "side": "right|left", "mediaW": 0.4, "media": {một phần tử ảnh hoặc window}, "items": [] }`:
+  cách viết ngắn cho kiểu "chữ một bên, hình một bên".
+- `cardsRow` `{ "gap": 18, "cards": [ {icon,title,text} ] }`: một hàng thẻ rộng bằng nhau.
+- `testimonialRow` `{ "items": [ {quote,author} ] }`: các lời cảm nhận đặt ngang hàng.
+- `iconRow` `{ "items": [ {icon, text} ] }`: một hàng biểu tượng, mỗi cái kèm chú thích ngắn.
 
-## Design pass (checklist thẩm mỹ - chấm TRƯỚC khi giao)
+## Soát độ đẹp trước khi giao
 
-1. **Nhịp nền**: luân phiên nền section đậm / nhạt; tối đa 1 radial-gradient nhấn cho hero + 1 cho khối giá.
-2. **>= 3 pattern bố cục** mỗi trang (hero 2 cột, cardsRow, priceTable, testimonial...). Cấm 100% một cột.
-3. **Khổ chữ đọc được**: đoạn văn <= ~90 ký tự/dòng (`textMaxWidth` lo việc này).
-4. **Heading scale nhất quán**: vd h1 42 / h2 31 / h3 19 desktop (mobile tự nhân ~0.84).
-5. **Spacing bội số 8** cho padTop/padBottom/gap; đừng cắt vụn mỗi dòng một section.
-6. **CTA lặp 2-3 lần**, cùng màu cùng radius; nút chính nổi bật nhất trang.
-7. **Lint 0 ERROR + preview 2 khổ**: không chồng chữ, không hụt nền, không chữ chìm vào nền.
+1. **Nền đổi nhịp:** section nền đậm xen section nền nhạt. Nhiều nhất một radial-gradient làm điểm
+   nhấn cho hero và một cho khối giá.
+2. **Mỗi trang ít nhất 3 kiểu bố cục** (hero hai cột, hàng thẻ, bảng giá, lời cảm nhận...). Không để
+   cả trang một cột.
+3. **Dòng chữ vừa mắt:** đoạn văn không quá khoảng 90 ký tự một dòng. `textMaxWidth` lo việc này.
+4. **Cỡ tiêu đề theo một thang:** ví dụ trên desktop h1 42, h2 31, h3 19. Mobile tự nhân khoảng 0.84.
+5. **Khoảng cách là bội số của 8** cho padTop, padBottom, gap. Không cắt mỗi dòng thành một section.
+6. **Nút kêu gọi lặp lại 2 đến 3 lần**, cùng màu, cùng độ bo. Nút chính phải nổi nhất trang.
+7. **Lint 0 ERROR và đã xem trước cả hai khổ:** không chữ chồng, không hở nền, không chữ chìm.
 
-## Nguyên tắc chuyển đổi
+## Quy tắc khi chuyển
 
-- **Chữ nhấn mạnh**: thẻ inline trong html - `<span style='font-weight:700;color:${ink};'>...</span>`,
-  gạch giá `<span style='text-decoration:line-through;'>...</span>`. Xuống dòng `<br>`, KHÔNG lồng `<p>`.
-- **Chữ tô gradient**: `<span style='background:linear-gradient(...);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;'>`.
-  Đây là HTML nằm TRONG `specials.text` nên chạy bình thường; khác hẳn `styles.background` của cả text-block.
-- **Màu**: dạng `rgba(r,g,b,a)` hoặc token `$ten`. Nút nổi bật dùng gradient.
-- **Ảnh**: Webcake tải theo URL public. Ảnh local/base64 -> CẢNH BÁO user cần upload rồi thay `src`,
-  không thì ảnh sẽ trống (lint cũng bắt lỗi này).
-- **Đo chữ**: engine dùng bảng độ rộng TỪNG ký tự Montserrat đo thật từ Chromium (chuẩn cả tiếng Việt,
-  CHỮ HOA, emoji, số), có tính `line-height`/`letter-spacing`/span đổi cỡ chữ, cộng biên an toàn 1.5%.
-  Font khác Montserrat sẽ kém chính xác hơn - cứ chạy preview để soi.
-- **Script/CSS động**: `extraScript` / `extraCss` map vào Cài đặt > HTML/JavaScript của Webcake;
-  CHỈ chạy khi Xem trước / Xuất bản, KHÔNG chạy trong editor - dặn user bấm Preview mới thấy.
-- **KHÔNG dùng ký tự em dash** ở bất cứ đâu (text, spec, báo cáo) - dùng "-".
+- **Chữ nhấn:** dùng thẻ nội dòng trong html, ví dụ `<span style='font-weight:700;color:${ink};'>...</span>`.
+  Giá gạch: `<span style='text-decoration:line-through;'>...</span>`. Xuống dòng bằng `<br>`, không
+  lồng thẻ `<p>`.
+- **Chữ tô gradient:** `<span style='background:linear-gradient(...);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;'>`.
+  Đoạn HTML này nằm trong `specials.text` nên chạy bình thường. Nó không giống `styles.background`,
+  là nền của cả khối chữ.
+- **Màu:** viết dạng `rgba(r,g,b,a)` hoặc gọi tên `$ten`. Nút nổi bật thì dùng gradient.
+- **Ảnh:** Webcake tải ảnh theo đường link công khai. Ảnh trên máy hay ảnh base64 thì phải **báo
+  người dùng** tải ảnh lên rồi thay `src`, nếu không ô ảnh sẽ trống. Lint cũng bắt lỗi này.
+- **Đo chữ:** công cụ có bảng độ rộng của từng ký tự Montserrat, đo thật trên Chromium, đúng cho cả
+  tiếng Việt, chữ hoa, emoji và số. Nó tính cả `line-height`, `letter-spacing`, đoạn span đổi cỡ
+  chữ, rồi chừa thêm 1,5% cho chắc. Font khác Montserrat thì kém chính xác hơn, cứ xem trước mà soát.
+- **Script và CSS chạy động:** `extraScript` và `extraCss` đi vào mục Cài đặt > HTML/JavaScript của
+  Webcake. Chúng **chỉ chạy khi Xem trước hoặc Xuất bản**, không chạy trong trình sửa, nên dặn người
+  dùng bấm Xem trước mới thấy.
+- **Không dùng ký tự em dash** ở bất cứ đâu (chữ trên trang, spec, báo cáo). Dùng dấu "-".
 
-## Cách nâng cao (tự dựng page_source rồi encode)
+## Khi cần làm sâu hơn
 
-Cần kiểm soát sâu (group lồng nhau, popup, radio/checkbox sản phẩm) thì tự dựng nguyên object `source`
-(`{settings, popup, page, options, cartConfigs}`) đúng schema node Webcake, ghi ra JSON rồi:
-`node tools/webcake-pke.js encode source.json out.pke` (thêm `--name` `--owner` nếu cần).
+Muốn tự kiểm soát hết (nhóm lồng nhau, popup, ô radio hay checkbox chọn sản phẩm) thì tự dựng cả
+object `source` (`{settings, popup, page, options, cartConfigs}`) đúng cấu trúc node của Webcake,
+ghi ra file JSON, rồi chạy:
+`node tools/webcake-pke.js encode source.json out.pke` (thêm `--name` và `--owner` nếu cần).
 
-Có kết nối **Webcake Landing MCP** thì còn đường thứ hai: dựng thẳng trang trên tài khoản qua
-`create_page` / `add_section` / `validate_page`. Đường `.pke` này dành cho lúc chưa đấu MCP,
-hoặc khi user muốn một file để tự upload.
+Nếu máy đã nối **Webcake Landing MCP** thì có đường thứ hai: dựng trang thẳng trên tài khoản bằng
+`create_page`, `add_section`, `validate_page`. Đường đi qua file `.pke` dùng khi chưa nối MCP, hoặc
+khi người dùng muốn có một file để tự tải lên.
 
-## Giới hạn cần nói thẳng với người dùng
+## Giới hạn phải nói thẳng với người dùng
 
-Bố cục được tái dựng theo lưới dọc + hàng nhiều cột, không sao chép y hệt vị trí pixel của HTML gốc.
-Hiệu ứng nền động (canvas, orb blur, svg) không mang sang editor được. Hiệu ứng `:hover` phải thêm lại
-tay trong Cài đặt > CSS. Radio/checkbox chọn sản phẩm (gắn `product_id`/`variation` của Pancake)
-không tự sinh được - user thêm trong Webcake sau khi upload.
-Khuyến khích upload thử file `.pke` trước, lệch đâu chỉnh spec rồi build lại.
+- Bố cục được dựng lại theo các section xếp dọc và hàng nhiều cột. Vị trí từng pixel của HTML gốc
+  không được chép y hệt.
+- Hiệu ứng nền chuyển động (canvas, quả cầu mờ, svg) không mang vào trình sửa được.
+- Hiệu ứng `:hover` phải tự thêm lại trong Cài đặt > CSS.
+- Ô radio hay checkbox chọn sản phẩm (gắn `product_id`/`variation` của Pancake) không tự tạo được.
+  Người dùng thêm trong Webcake sau khi tải file lên.
+
+Nên tải thử file `.pke` lên trước. Lệch chỗ nào thì chỉnh spec rồi build lại.

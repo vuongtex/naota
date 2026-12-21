@@ -2,155 +2,155 @@
 
 *[Tiếng Việt](../03-do-thi-tri-thuc.md) · **English***
 
-The knowledge graph turns the notes in a brain into a visual network. Every glowing dot is a Markdown file; every thread is a `[[...]]` wikilink between two notes.
+The knowledge graph draws the notes of a brain as a living web. A glowing dot stands for one Markdown file. A line between two dots is a `[[...]]` wikilink from one note to the other.
 
-The graph uses a 2D canvas, no WebGL, and loads no library from the internet. It shows notes that have no links yet, supports a timelapse, and can be switched off entirely in Settings.
+Drawing happens on a plain 2D canvas: no WebGL, and nothing is fetched from the internet. Notes without any link still appear. You can replay how the brain grew, and you can turn the whole graph off in Settings.
 
-To see where this data comes from, read [Second Brain: memory, Wiki, INGEST](13-second-brain.md).
+Where the notes come from is covered in [Second Brain: memory, Wiki, INGEST](13-second-brain.md).
 
-## What the graph shows
+## Reading the picture
 
-- **Each node is a note** in the selected brain. Nodes with more connections are larger.
-- **Each thread is a `[[...]]` wikilink** between two notes.
-- **Node colour is the direct parent folder** of the file.
-- **Category labels** around the graph name the largest folders, their note counts and their share of the vault.
-- **The AGENTS · SKILLS · WORKFLOWS strip** at the bottom shows how many capabilities exist. Click one to open its management page.
+- **A dot is a note** of the brain you have selected. The more links a note has, the bigger its dot.
+- **A line is a `[[...]]` wikilink** joining two notes.
+- **The colour of a dot** comes from the folder the file sits in directly.
+- **Category labels** around the edge name the biggest folders, with how many notes each holds and what share of the vault that is.
+- **The AGENTS · SKILLS · WORKFLOWS bar** along the bottom counts your capabilities. Click an entry to jump to the page where you manage it.
 
-## Opening the graph
+## Where to find it
 
-1. Open the dashboard, by default at `http://<machine-address>:7777`.
-2. In the left navigation rail, open the **Assistant** group and select **Naota**.
-3. The graph occupies the middle of the screen.
+1. Open the dashboard. Unless you changed it, the address is `http://<machine-address>:7777`.
+2. In the rail on the left, open the **Brain** group and choose **Brain map**.
+3. The graph fills the centre of the screen.
 
-When you move to another page or open the note editor, the graph pauses itself. Returning to the **Naota** page or closing the editor resumes it.
+The graph stops moving while you are on another page or have the note editor open. It starts again when you come back or close the editor.
 
-On screens narrower than 860px, Naota prefers the light interface and opens the **Chat** page directly.
+If the screen is narrower than 860px, Naota switches to its light layout and goes straight to the **Chat** page.
 
-## Turning the graph on or off
+## Switching the graph off and on
 
-1. Open **System → Settings**.
-2. Open the **Interface & Brain** group.
-3. Find the **Brain graph** card.
-4. Click **Disable graph** or **Enable graph**.
+1. Go to **System → Settings**.
+2. Open the **Interface & Brain** section.
+3. Look for the **Brain graph** card.
+4. Press **Disable graph** or **Enable graph**.
 
-While disabled, Naota does not build the graph and opens the **Chat** page directly. The choice is stored in the server settings.
+With the graph off, Naota skips building it and opens on **Chat**. The setting is saved on the server, not in the browser.
 
-## Choosing a brain
+## Picking a brain
 
-The brain picker sits in the top bar next to the NAOTA wordmark. Switching brains updates the graph, the memory, the agent/skill/workflow counts, the file tree and the conversation panel together.
+Next to the NAOTA wordmark in the top bar is the brain picker. Changing the brain refreshes everything at once: graph, memory, the agent, skill and workflow counts, the file tree and the conversation panel.
 
-Three small buttons sit next to the picker:
+The picker has three small buttons beside it:
 
-| Button | What it does |
+| Button | Purpose |
 |---|---|
-| ➕ | Create a new brain in the `brains` folder. |
-| 🗑 | Delete the selected brain after you confirm its name. **Brain Default** cannot be deleted. |
-| 📁 | Pick any notes folder on the machine as a source. |
+| ➕ | Make a new brain inside the `brains` folder. |
+| 🗑 | Remove the selected brain once you type its name to confirm. **Brain Default** can never be removed. |
+| 📁 | Use any folder of notes on this machine as a source. |
 
-External folders are remembered in the list so you can pick them again. Clicking 🗑 on an external source only removes it from the menu; it does not delete anything on disk.
+Folders you add this way stay in the list for next time. Pressing 🗑 on one of them only takes it off the menu; the files on disk are left alone.
 
-## Moving around and reading the graph
+## Moving around
 
-- **Drag the background** to move the network.
-- **Scroll the wheel** to zoom in or out.
-- **Drag a node** to move it temporarily; on release it settles back into balance.
-- **Hover a node** to show the note name, highlight that node and its neighbours, and dim the rest.
-- **Click a node** to open the note in the editor.
-- **Click a category label** to spotlight that folder's cluster. Click the label again or click the background to clear the filter.
+- **Drag empty space** to pan.
+- **Use the mouse wheel** to zoom.
+- **Drag a dot** to pull it somewhere; let go and it drifts back into place.
+- **Point at a dot** to see the note name. That dot and its neighbours light up and the rest fade.
+- **Click a dot** to open the note in the editor.
+- **Click a category label** to highlight that folder's group of notes. Click the label a second time, or click empty space, to show everything again.
 
-Once the physics settle, Naota fits the whole network to the frame automatically.
+When the motion settles, Naota zooms so the whole web fits on screen.
 
-## Opening and editing a note from a node
+## Editing a note from the graph
 
-1. Click a node.
-2. The note editor opens over the graph area.
-3. Read, edit or download the file as usual.
-4. Click ✕ or press Esc to close and restart the graph.
+1. Click its dot.
+2. The note editor slides over the graph.
+3. Read it, change it or download it.
+4. Close with ✕ or the Esc key, and the graph comes back to life.
 
-For `.md` files the editor has two modes, **Edit** and **Source**. The toolbar has:
+A `.md` file can be shown in **Edit** mode or **Source** mode. The toolbar holds:
 
-| Button | What it does |
+| Button | Purpose |
 |---|---|
-| 💾 Save | Write the content to the file; `Ctrl+S` works too. |
-| ✎ | Rename the file. |
-| 🗑 | Delete the note after confirmation. |
-| ↗ | Open the raw file in a new tab. |
-| ⤓ Download | Download the file. |
-| ⛶ | Enlarge or shrink the editor. |
-| ✕ | Close the editor. |
+| 💾 Save | Writes your changes to the file. `Ctrl+S` does the same. |
+| ✎ | Gives the file a new name. |
+| 🗑 | Deletes the note, after asking. |
+| ↗ | Shows the raw file in a new tab. |
+| ⤓ Download | Saves a copy to your computer. |
+| ⛶ | Makes the editor bigger or smaller. |
+| ✕ | Closes the editor. |
 
-Clicking a node only opens the file; it does not send a question into the chat. To have Naota summarise or analyse it, ask in the conversation panel.
+A click on a dot opens the file and nothing more; no question goes to the chat. If you want Naota to summarise or study the note, ask in the conversation panel.
 
-## Hiding the overlay
+## Hiding the extras
 
-The eye button in the top right of the graph area hides or shows:
+The eye button at the top right of the graph shows or hides:
 
-- category labels;
-- the AGENTS · SKILLS · WORKFLOWS strip.
+- the category labels;
+- the AGENTS · SKILLS · WORKFLOWS bar.
 
-The state is remembered in the browser and synced across tabs.
+Your choice is kept in the browser and shared between open tabs.
 
-## The "brain lifetime" timelapse
+## Replaying the brain's history
 
-The clock button under the eye replays how the brain grew:
+Below the eye sits a clock button. It plays back the life of the brain:
 
-1. The graph starts empty.
-2. Notes appear in file creation order, roughly 0.16 seconds apart.
-3. A thread only appears once both of its ends exist.
-4. Click the button again to stop; the full graph is restored.
+1. The graph is cleared.
+2. Notes pop up in the order their files were created, about 0.16 seconds apart.
+3. A line is drawn only when both of its notes are already on screen.
+4. Press the clock again to stop and bring back the full graph.
 
-## Node colours by folder
+## Folder colours
 
-Naota uses a high-contrast palette and assigns colours to direct parent folders in turn. Numeric prefixes such as `07 - ` are ignored when comparing names, so `07 - Wiki` and `Wiki` count as the same category.
+Colours come from a high-contrast palette and are handed out one by one to the folders that directly hold the notes. A number prefix like `07 - ` is ignored when names are compared, which makes `07 - Wiki` and `Wiki` the same category.
 
-The node colour is also used for the "% of Vault" part of the category label. Switching between light and dark themes swaps to a matching palette while keeping each folder's colour group.
+The "% of Vault" part of each category label uses that same colour. Light and dark themes have their own palettes, and each folder keeps its place in the colour order when you switch.
 
-## The statistics line
+## The counter in the top bar
 
-The top bar carries a line like:
+You will see something like:
 
 ```text
 42 notes · 87 connections
 ```
 
-- **notes**: how many notes are displayed, including notes with no wikilinks yet.
-- **connections**: the total number of valid wikilinks between notes.
+- **notes**: the number of notes on screen, unlinked ones included.
+- **connections**: how many working wikilinks join those notes.
 
-Other states are **Loading...**, **Error: ...**, or a warning that the graph library could not load.
+Instead of the counts you may see **Loading...**, **Error: ...**, or a notice that the graph library failed to load.
 
-## Real-time updates
+## Live updates
 
-The graph watches the brain and updates itself when a note or a link appears:
+Naota keeps an eye on the brain. When a note or a link is added:
 
-1. A new node pops in and shrinks to its normal size.
-2. The statistics line updates with a soft flash.
+1. A new dot appears, a bit large at first, then shrinks to its normal size.
+2. The counter blinks softly with the new numbers.
 
-If the watch connection drops, Naota reconnects. A periodic scan also catches anything the watch missed.
+If that live connection breaks, Naota connects again by itself. A scan every so often picks up anything that slipped through.
 
-## Reacting to voice and status
+## Voice and status effects
 
-- While you speak or Naota reads an answer, nodes swell slightly with the volume.
-- When Naota switches to **THINKING**, the network changes rhythm.
-- At rest, nodes breathe gently with offset phases.
+- While you talk or Naota reads an answer aloud, the dots grow a little with the loudness.
+- When Naota enters **THINKING**, the web moves to a different beat.
+- When nothing is happening, the dots breathe slowly, each slightly out of step with the others.
 
-## How the graph is built
+## How Naota builds the graph
 
-1. Naota scans up to 2,000 `.md` files in the selected source.
-2. Each file becomes a node; the node name is the filename without its extension.
-3. Naota finds `[[...]]` wikilinks; each link to another file becomes an edge.
-4. The `[[folder/Name|alias]]` form is supported; Naota takes the filename part to connect.
-5. Naota counts notes per parent folder and picks up to the 8 largest folders as labels.
+1. It reads at most 2,000 `.md` files from the selected source.
+2. Every file turns into a dot named after the file, without the extension.
+3. It looks for `[[...]]` wikilinks. Each one that points at another file becomes a line.
+4. Links written as `[[folder/Name|alias]]` work too; only the file name part is used to join the notes.
+5. It counts the notes in each parent folder and turns the largest folders, 8 at most, into labels.
 
-## Common problems
+## When something looks wrong
 
-- **The graph is empty or has few nodes**: check which brain is selected and whether the source contains `.md` files.
-- **The graph library will not load**: reload the page. The library is served from the Naota server itself, so the error usually means a partial page load or static files not being served.
-- **The statistics line reads "Error"**: an external source may have moved or lost read permission.
-- **The graph is frozen**: check whether you are on another page, have the editor open, are on a narrow screen, or have disabled the graph in Settings.
-- **Opening Naota jumps straight to Chat**: the screen is narrow or the graph is disabled.
-- **A new node has not appeared**: wait for the watch connection to reconnect, or switch brains and back to reload.
+- **Few dots, or none**: make sure the right brain is selected and that its source really holds `.md` files.
+- **The graph library fails to load**: refresh the page. The library comes from the Naota server itself, so this nearly always means the page loaded only partly or the server is not handing out its static files.
+- **The counter says "Error"**: a folder you added may have been moved, or Naota can no longer read it.
+- **Nothing moves**: you may be on another page, have the editor open, be on a narrow screen, or have turned the graph off in Settings.
+- **Naota always opens on Chat**: either the screen is narrow or the graph is switched off.
+- **A new note has no dot yet**: give the live connection a moment to come back, or switch to another brain and back to reload.
 
-## Related
+## See also
 
 - [Chat & voice](02-chat-and-voice.md)
 - [Second Brain: memory, Wiki, INGEST](13-second-brain.md)

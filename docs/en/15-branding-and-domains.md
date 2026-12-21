@@ -1,239 +1,239 @@
-# Branding and custom domains
+# Your own logo and your own domain
 
 *[Tiếng Việt](../15-thuong-hieu-ten-mien.md) · **English***
 
-This page covers two things: changing Naota's logo/avatar to your own image, and pointing a custom domain (`naota.yourname.com`, say) at Naota so it runs over HTTPS. Both live under **Settings → General**.
+Two topics on this page: swapping Naota's logo/avatar for an image of your own, and pointing a domain of your own (for example `naota.yourname.com`) at Naota so it is served over HTTPS. You will find both under **Settings → General**.
 
-## What this feature is
+## In short
 
-- **Avatar (logo):** replace the default NAOTA image with your own. The new image appears immediately in the top left corner, in the sidebar, on the sign-in screen, in the welcome window, and becomes the browser tab icon (favicon) too.
-- **Custom domain (HTTPS):** instead of opening Naota by IP and port (something like `http://12.34.56.78:7777`), you use a memorable domain with the HTTPS padlock. Naota obtains the HTTPS certificate itself (On-Demand TLS through Caddy), and there is an **Enable SSL** button to request the certificate on demand rather than waiting.
+- **Avatar (logo):** put your own picture in place of the default NAOTA image. It shows up at once in the top left corner, in the sidebar, on the sign-in screen and in the welcome window, and it also becomes the icon of the browser tab (the favicon).
+- **Custom domain (HTTPS):** rather than reaching Naota by IP and port (something like `http://12.34.56.78:7777`), you open an easy-to-remember domain with the HTTPS padlock. Naota gets the certificate itself (On-Demand TLS through Caddy), and an **Enable SSL** button lets you ask for the certificate straight away instead of waiting.
 
-One important note up front: the **Custom domain** section only works when you deploy Naota with Docker on a VPS with ports 80/443 open. If you run Naota on a personal machine (Windows, macOS), use the **Remote access** section right below it instead: Naota sets up a Cloudflare Tunnel itself, with HTTPS and even your own domain, no VPS needed. See [Remote access on a Windows or macOS computer](#remote-access-on-a-windows-or-macos-computer). Deploy details in [.env configuration](16-env-configuration.md) and the `DEPLOY.md` file in the project folder.
+Know this first: the **Custom domain** section only applies when Naota runs with Docker on a VPS where ports 80/443 are open. On a personal computer (Windows, macOS), use the **Remote access** section just below it. Naota then sets up a Cloudflare Tunnel by itself, with HTTPS and even your own domain, and no VPS is needed. See [Remote access on a Windows or macOS computer](#remote-access-on-a-windows-or-macos-computer). For deployment details, read [.env configuration](16-env-configuration.md) and the `DEPLOY.md` file in the project folder.
 
-## Where to open it in Naota
+## Where it is
 
-Both features are under **Settings → General**. The General tab contains two cards:
+Both live in **Settings → General**, which holds two cards:
 
-- The **AVATAR** box: a preview image, an **Upload image** button and a **Restore default** button.
-- The **DOMAIN AND SSL** box: an input (placeholder "e.g. naota.yourname.com"), a **Save and check** button, two status badges for DNS and SSL, two buttons **Enable SSL** and **Check again**, plus a three-step wizard whose content matches your actual VPS/Hostinger environment.
+- **AVATAR**: a preview of the image, an **Upload image** button and a **Restore default** button.
+- **DOMAIN AND SSL**: a text box (placeholder "e.g. naota.yourname.com"), a **Save and check** button, two status badges (DNS and SSL), the buttons **Enable SSL** and **Check again**, and a three-step guide that adapts to your real setup (plain VPS or Hostinger).
 
-Every time you open Settings, Naota reloads the current values, checks DNS/HTTPS and shows the correct next step.
+Each time Settings opens, Naota loads the current values, checks DNS and HTTPS, and shows the right next step.
 
-## Changing the logo/avatar (step by step)
+## Changing the logo/avatar
 
-1. Open **Settings → General** and find the **AVATAR** box.
-2. Click **Upload image**. Your machine's file picker opens.
-3. Pick an image file. Accepted formats: PNG, JPG, WEBP, GIF. Maximum size 5MB.
-4. After picking, Naota shows the status line **Uploading…** then **Image updated ✓** when done. The new image replaces the old one everywhere immediately (top corner, sidebar, sign-in screen, preview box) with no page reload.
+1. Go to **Settings → General** and find **AVATAR**.
+2. Press **Upload image**, and your computer's file picker opens.
+3. Choose a PNG, JPG, WEBP or GIF file of 5MB or less.
+4. Naota shows **Uploading…**, then **Image updated ✓** once it is done. The new picture takes over everywhere at the same moment (top corner, sidebar, sign-in screen, preview box) without reloading the page.
 
-The browser tab icon (favicon) is the one exception and lags a beat: Naota serves it with a 5-minute cache, and browsers hold onto icons stubbornly. To see it right away, reopen the tab or reload bypassing the cache.
+The tab icon (favicon) is the only part that lags. Naota lets browsers cache it for 5 minutes, and browsers cling to icons. To see the new one immediately, open the tab again or reload while bypassing the cache.
 
-### Restoring the default image
+### Going back to the default image
 
-1. In the **AVATAR** box, click **Restore default**.
-2. Naota shows **Restoring…** then **Back to the default image.** The logo returns to the system original.
+1. In **AVATAR**, press **Restore default**.
+2. Naota shows **Restoring…**, then **Back to the default image.** The original logo is back.
 
-### Image status messages you may see
+### Messages about the image
 
-| Message | Meaning |
+| Message | What it tells you |
 |---|---|
-| Using a custom image. | You uploaded your own image and Naota is using it. |
-| Using the default image. | No custom image uploaded, or you restored the default. |
-| Uploading… | The image is being sent to the server. |
-| Image updated ✓ | The new image was accepted and applied. |
-| Restoring… | The custom image is being removed. |
-| Back to the default image. | Removal finished, the original image is in use again. |
-| Upload failed | The server rejected the file (wrong format, too large or empty). The specific reason replaces this line when the server sends one. |
-| Network error while uploading | The connection dropped midway, try again. |
-| Could not restore | The custom image could not be removed, try again. |
+| Using a custom image. | Naota is showing the picture you uploaded. |
+| Using the default image. | You have not uploaded a picture, or you restored the default. |
+| Uploading… | The picture is on its way to the server. |
+| Image updated ✓ | The server took the new picture and is using it. |
+| Restoring… | Your picture is being taken away. |
+| Back to the default image. | Your picture is gone and the original is showing again. |
+| Upload failed | The server turned the file down (wrong format, too big or empty). If the server gives a specific reason, that reason is shown instead. |
+| Network error while uploading | The connection broke during the upload. Try once more. |
+| Could not restore | Your picture could not be removed. Try once more. |
 
-## Pointing a custom domain and enabling HTTPS (step by step)
+## Setting up a custom domain with HTTPS
 
-This section assumes you deployed Naota with Docker on a VPS, enabled Caddy (On-Demand TLS) and opened ports 80/443. If not, do the deploy part first following `DEPLOY.md`.
+This part assumes Naota was deployed with Docker on a VPS, with Caddy (On-Demand TLS) switched on and ports 80/443 open. If that is not done yet, follow `DEPLOY.md` first.
 
-### Step A: enter and save the domain
+### Step A: type the domain and save it
 
-1. Open **Settings → General** and find the **DOMAIN AND SSL** box.
-2. Enter the domain (or subdomain) you want in the input, for example `naota.yourname.com`. No need to type `https://`; if you do, Naota strips it.
-3. Click **Save and check** (or press Enter in the input). Naota shows **Saving and checking…**, saves the domain, then runs the DNS/SSL check and draws the three-step wizard right in the UI.
-4. If the domain is malformed, Naota reports that the domain is invalid and gives the example format. Fix it and save again.
+1. Go to **Settings → General** and find **DOMAIN AND SSL**.
+2. Type the domain or subdomain you want, for instance `naota.yourname.com`. Leave out `https://`; if you type it, Naota removes it.
+3. Press **Save and check**, or press Enter in the box. Naota shows **Saving and checking…**, stores the domain, checks DNS and SSL, and draws the three-step guide on the page.
+4. If the text is not a valid domain, Naota says so and shows an example of the right form. Correct it and save again.
 
-To **remove** the domain: clear the input and click **Save and check**. Naota reports the domain was removed and hides the instructions.
+To **remove** the domain, empty the box and press **Save and check**. Naota confirms the removal and hides the guide.
 
-### Step B: create the DNS record as instructed
+### Step B: create the DNS record it asks for
 
-After saving (or when you click **Check again**), the wizard shows step **2. Point DNS at the VPS** with the record to create and a **Copy record** button. The record appears as one compact line `A · <domain> · <server IP>`:
+After saving, or after **Check again**, the guide shows step **2. Point DNS at the VPS** with the record you need and a **Copy record** button. The record is written on one short line, `A · <domain> · <server IP>`:
 
-1. Go to the domain management page at your provider (where you bought the domain) and create a record:
+1. At the company where you bought the domain, open its DNS management page and add this record:
 
-   | Field | Value |
+   | Field | What to enter |
    |---|---|
    | Type | A |
-   | Name/Host | the domain you just entered, e.g. `naota.yourname.com` |
-   | Value/Points to | your VPS server's IP address (Naota detects and prefills this IP in the wizard) |
+   | Name/Host | the domain you typed, e.g. `naota.yourname.com` |
+   | Value/Points to | the IP address of your VPS (Naota finds it and fills it into the guide) |
 
-2. Wait for DNS to propagate (a few minutes to a few hours), then click **Check again**. Once DNS is right, step 2 turns into a ✓ and the description changes to say the A record points at the server IP.
+2. DNS takes anywhere from a few minutes to a few hours to spread. Then press **Check again**. When DNS is right, step 2 gets a ✓ and its text says the A record points at the server IP.
 
-### Step C: click Enable SSL to request the certificate
+### Step C: press Enable SSL to get the certificate
 
-Once step 2 is ✓, the wizard shows step **3. Enable HTTPS** with the line saying that once DNS is correct you should click Enable SSL so Naota requests the certificate.
+With step 2 ticked, the guide shows step **3. Enable HTTPS**, telling you to press Enable SSL now that DNS is correct so Naota can get the certificate.
 
-1. Click **Enable SSL**. Naota shows **Enabling SSL and requesting the certificate… (may take about 10 seconds)**.
-2. The server records the intent to enable SSL then opens `https://<domain>/health` from itself. That very call is what forces Caddy to go and fetch the certificate the first time, instead of you having to open a browser manually.
-3. When it finishes, Naota re-runs the check and updates the badges. Once the certificate is live, the status line reads **HTTPS is running for `<domain>`.**, the button relabels to **Re-activate**, and the wizard adds an **Open https://`<domain>` ↗** link.
-4. If it did not come up, Naota states the reason and adds the line **"On a VPS run: docker compose -f docker-compose.yml -f docker-compose.https.yml up -d"** when you are on the Docker build without the HTTPS layer enabled.
+1. Press **Enable SSL**. Naota shows **Enabling SSL and requesting the certificate… (may take about 10 seconds)**.
+2. The server notes that SSL should be on and then calls `https://<domain>/health` on itself. That call is what pushes Caddy to fetch the certificate the first time, so you do not have to open a browser for it.
+3. Afterwards Naota checks again and refreshes the badges. When the certificate is in place, the status line says **HTTPS is running for `<domain>`.**, the button becomes **Re-activate**, and the guide adds a link **Open https://`<domain>` ↗**.
+4. If HTTPS did not come up, Naota explains why. On the Docker build without the HTTPS layer it adds the line **"On a VPS run: docker compose -f docker-compose.yml -f docker-compose.https.yml up -d"**.
 
-The **Check again** button is usable at any time: it only reads state (showing **Checking…** then redrawing the badges) and never touches the certificate.
+You can press **Check again** whenever you like. It only reads the current state (showing **Checking…** and then new badges) and never touches the certificate.
 
-On Hostinger the **Enable SSL** button is hidden, because hPanel's Traefik is what issues certificates. See the Hostinger section below.
+On Hostinger there is no **Enable SSL** button, since certificates there come from hPanel's Traefik. See the Hostinger section further down.
 
 ## Remote access on a Windows or macOS computer
 
-The **REMOTE ACCESS** section (Settings, right below Domain & SSL) opens Naota to the Internet through a **Cloudflare Tunnel** (or privately through **Tailscale**, see Option 3), with no VPS, no router port and no terminal. Naota downloads `cloudflared` (Cloudflare's official free tool) in the right build for the machine (Windows x64/ARM, macOS Intel/Apple Silicon, Linux), runs it alongside Naota and reconnects when the network drops. It is HTTPS, so the microphone and voice work on a phone.
+The **REMOTE ACCESS** section (in Settings, just under Domain & SSL) puts Naota on the Internet through a **Cloudflare Tunnel**, or keeps it private with **Tailscale** (Option 3). You need no VPS, no port opened on the router and no terminal. Naota downloads `cloudflared`, Cloudflare's free official tool, in the right build for your machine (Windows x64/ARM, macOS Intel/Apple Silicon, Linux), runs it next to Naota and reconnects whenever the network drops. Because the link is HTTPS, the microphone and voice features work on a phone.
 
-**Set a login password first** (Login account section). While the tunnel is on, Naota always asks for a login and does not let you turn login off. If the password is removed (for example with `reset-auth`), the tunnel stops within seconds.
+**Set a login password before anything else** (in the Login account section). While the tunnel is on, Naota always asks people to sign in and will not let you switch sign-in off. If the password is removed (with `reset-auth`, for example), the tunnel shuts down within seconds.
 
-### Option 1: Quick link (no account)
+### Option 1: Quick link (no account needed)
 
-1. Pick **Quick link** and click **Turn on remote access**.
-2. The first time, Naota downloads `cloudflared` (about 40 MB), then shows a link like `https://three-random-words.trycloudflare.com`.
-3. Open that link on your phone and sign in with your password.
+1. Choose **Quick link** and press **Turn on remote access**.
+2. The first time, Naota downloads `cloudflared` (around 40 MB). Then it shows a link such as `https://three-random-words.trycloudflare.com`.
+3. Open the link on your phone and sign in with your password.
 
-The link **changes every time Naota restarts**, which is fine for trying it out or short-term use.
+This link **is different after every Naota restart**. That is fine for a test or for short-term use.
 
-### Option 2: Your own domain (fixed link)
+### Option 2: Your own domain (a link that stays the same)
 
-You need a free Cloudflare account and a domain that uses Cloudflare DNS.
+You need a free Cloudflare account and a domain whose DNS is handled by Cloudflare.
 
-1. Go to [one.dash.cloudflare.com](https://one.dash.cloudflare.com), **Networks**, **Tunnels**, click **Create a tunnel**, pick **Cloudflared** and give it a name.
-2. On the connector install step, copy the command (the Windows or the Mac one, either works). **You do not need to run it**: paste the whole line into the **Cloudflare tunnel token** box in Naota, and Naota picks the token out of it.
-3. On the **Public Hostname** step: pick a subdomain (for example `naota.yourdomain.com`), set Service to **HTTP** and put the service address Naota shows in the URL box (by default `127.0.0.1:7777`, with a copy button).
-4. Back in Naota, pick **Your own domain** and click **Turn on remote access**. Once the status reads **Running**, Naota reads the hostname you set and shows the link `https://naota.yourdomain.com`.
+1. On [one.dash.cloudflare.com](https://one.dash.cloudflare.com), go to **Networks**, **Tunnels**, press **Create a tunnel**, choose **Cloudflared** and name it.
+2. At the step that installs the connector, copy the command shown (the Windows one or the Mac one, either is fine). **Do not run it.** Paste the whole line into the **Cloudflare tunnel token** box in Naota; Naota finds the token inside it.
+3. At the **Public Hostname** step, choose a subdomain (for example `naota.yourdomain.com`), set Service to **HTTP**, and in the URL box enter the service address that Naota shows (normally `127.0.0.1:7777`, with a copy button next to it).
+4. Back in Naota, choose **Your own domain** and press **Turn on remote access**. When the status says **Running**, Naota reads the hostname you set and shows the link `https://naota.yourdomain.com`.
 
-The token is stored encrypted, never sent back to the browser, and handed to `cloudflared` through an environment variable rather than on the command line.
+The token is stored encrypted, is never sent back to the browser, and reaches `cloudflared` through an environment variable instead of the command line.
 
-### Option 3: Tailscale (private, only your devices)
+### Option 3: Tailscale (private, your own devices only)
 
-Best when only you use it: the link is not on the Internet at all, and only devices signed in to your Tailscale account can open it. Naota does not install Tailscale itself (it needs system rights and an account sign-in), but it handles the rest.
+The best choice when you are the only user. The link is not on the public Internet at all, and only devices signed in to your Tailscale account can open it. Naota does not install Tailscale for you (that needs system rights and an account sign-in), but it does everything after that.
 
-1. Install [Tailscale](https://tailscale.com/download) on the computer running Naota and on your phone, signed in to the same account.
-2. In Naota pick **Tailscale** and click **Turn on remote access**. Naota runs `tailscale serve` itself, no commands needed.
-3. The first time, Tailscale may ask to switch HTTPS on for your network: Naota shows an **Open the HTTPS page** link; click it, then **Enable**. Naota retries on its own.
-4. Open the `https://machine-name.tailnet-name.ts.net` link on a phone with Tailscale on.
+1. Install [Tailscale](https://tailscale.com/download) on the computer that runs Naota and on your phone, and sign both in to the same account.
+2. In Naota, choose **Tailscale** and press **Turn on remote access**. Naota runs `tailscale serve` by itself; you type no commands.
+3. The first time, Tailscale may need HTTPS switched on for your network. Naota then shows an **Open the HTTPS page** link. Click it and press **Enable**. Naota tries again by itself.
+4. On a phone with Tailscale running, open the `https://machine-name.tailnet-name.ts.net` link.
 
-The Tailscale link keeps working while Naota restarts; **Turn off** removes only what Naota added and leaves your other Tailscale settings alone. People outside your Tailscale network cannot open it, so it does not serve share links or webhooks from outside services; use Option 1 or 2 for those.
+The Tailscale link keeps working while Naota restarts. **Turn off** removes only what Naota added and leaves the rest of your Tailscale settings alone. Since people outside your Tailscale network cannot open the link, it cannot be used for share links or for webhooks from outside services. Use Option 1 or 2 for those.
 
-### Worth knowing
+### Good to know
 
-- When the computer is off or asleep, the link is down too. For 24/7 access, turn off Sleep (Windows) or enable "Prevent automatic sleeping" (macOS).
-- Naota turns the tunnel back on after a restart or an update if you left it on.
-- If Naota says Cloudflare points to a different address, change the service URL in the Public Hostname to the address Naota shows.
-- The Docker build on a VPS can still use the older way (`docker compose --profile tunnel`) in `DEPLOY.md`.
+- If the computer is off or asleep, the link is down as well. For round-the-clock access, turn off Sleep (Windows) or enable "Prevent automatic sleeping" (macOS).
+- If you left the tunnel on, Naota starts it again after a restart or an update.
+- If Naota reports that Cloudflare points somewhere else, change the service URL in the Public Hostname to the address Naota shows.
+- The Docker build on a VPS can still use the older method (`docker compose --profile tunnel`) described in `DEPLOY.md`.
 
-## Quick reference of buttons and states
+## Badges, buttons and messages at a glance
 
-The two badges sit right under the domain input:
+The two badges sit just under the domain box:
 
-| DNS badge | Meaning |
+| DNS badge | What it tells you |
 |---|---|
-| DNS: checking | No result yet (the page just opened) |
+| DNS: checking | No answer yet (the page has just opened) |
 | DNS: pointing correctly | The A record matches the server IP |
-| DNS: wrong IP (`<ip>`) | A record exists but points elsewhere, the actual IP in brackets |
-| DNS: not pointed | No record could be resolved for the domain |
+| DNS: wrong IP (`<ip>`) | There is an A record, but it points somewhere else; the IP it points to is in brackets |
+| DNS: not pointed | No record could be found for the domain |
 
-| SSL badge | Meaning |
+| SSL badge | What it tells you |
 |---|---|
-| SSL: checking | No result yet |
-| SSL: on | HTTPS genuinely runs for the domain |
-| SSL: via Hostinger | Deployed on Hostinger, hPanel's Traefik handles the certificate |
-| SSL: pending | You enabled SSL but the certificate is not live yet |
-| SSL: off | SSL is not enabled for this domain |
+| SSL: checking | No answer yet |
+| SSL: on | HTTPS really works for the domain |
+| SSL: via Hostinger | Running on Hostinger, where hPanel's Traefik handles the certificate |
+| SSL: pending | SSL is enabled, but the certificate is not in place yet |
+| SSL: off | SSL has not been enabled for this domain |
 
-| Button | What happens |
+| Button | What it does |
 |---|---|
-| **Save and check** | Saves the domain into Naota then runs the DNS/SSL check |
-| **Enable SSL** | Records the intent and actively forces Caddy to request the certificate now |
-| **Re-activate** | The same button relabelled once HTTPS is running; click to request the certificate again |
-| **Check again** | Only reads DNS/SSL state, never touches the certificate |
-| **Copy record** | Copies the line `A · <domain> · <IP>` to the clipboard (changes to "Copied ✓" for about a second) |
-| **Copy variable** | Only in the Hostinger wizard: copies the line `DOMAIN_NAME=<domain>` |
+| **Save and check** | Stores the domain in Naota and then checks DNS and SSL |
+| **Enable SSL** | Notes that SSL is wanted and pushes Caddy to request the certificate now |
+| **Re-activate** | The same button under a new name once HTTPS works; press it to request the certificate again |
+| **Check again** | Reads the DNS and SSL state only and never touches the certificate |
+| **Copy record** | Puts the line `A · <domain> · <IP>` on the clipboard (the button says "Copied ✓" for about a second) |
+| **Copy variable** | Only in the Hostinger guide: copies the line `DOMAIN_NAME=<domain>` |
 
-The status line at the bottom of the card can read:
+The status line at the foot of the card may show:
 
-| Status line | Meaning | What to do |
+| Status line | What it tells you | What to do |
 |---|---|---|
-| No domain set. | No domain saved yet. | Enter a domain then click Save and check. |
-| Saving and checking… / Checking… | Running, wait a moment. | Nothing. |
-| Saved. Checking DNS/SSL… | The domain was written, DNS is being resolved. | Wait for the result. |
-| Domain removed. | You just saved an empty field. | Nothing. |
-| HTTPS is running for `<domain>`. | All done. | Nothing more needed. |
-| You are on HTTPS | You are accessing that very domain over HTTPS. | Done. |
-| Certificate not valid yet, DNS is not pointing correctly or the certificate has not been issued | The connection works but the certificate is unusable. | Check the DNS badge; if DNS is right, wait a bit then click Enable SSL again. |
-| Cannot reach port 443, Caddy/HTTPS is not running or another proxy holds ports 80/443 | Nothing answers on port 443. | Enable the HTTPS layer with the command Naota suggests, and check whether another service holds ports 80/443. |
-| Saved in Naota; the DOMAIN_NAME and Redeploy steps on Hostinger remain. | Hostinger: the Traefik route does not match the domain yet. | Do step 3 of the Hostinger wizard. |
-| Enter and save a domain first. | You clicked Enable SSL with the domain field empty. | Enter a domain and save. |
-| Invalid domain (e.g. naota.yourname.com) | The string is not shaped like a domain. | Drop spaces, drop any trailing path, type it as `name.yourname.com`. |
-| Enabling SSL failed | The server refused to enable it. | Read the accompanying reason line. |
+| No domain set. | No domain has been saved. | Type a domain and press Save and check. |
+| Saving and checking… / Checking… | Work in progress. | Wait a moment. |
+| Saved. Checking DNS/SSL… | The domain is stored and DNS is being looked up. | Wait for the answer. |
+| Domain removed. | You saved an empty box. | Nothing. |
+| HTTPS is running for `<domain>`. | Everything works. | Nothing more. |
+| You are on HTTPS | You are already using that domain over HTTPS. | Done. |
+| Certificate not valid yet, DNS is not pointing correctly or the certificate has not been issued | The connection works, but the certificate cannot be used. | Look at the DNS badge. If DNS is fine, wait a little and press Enable SSL again. |
+| Cannot reach port 443, Caddy/HTTPS is not running or another proxy holds ports 80/443 | Nothing answers on port 443. | Start the HTTPS layer with the command Naota gives, and see whether another service is using ports 80/443. |
+| Saved in Naota; the DOMAIN_NAME and Redeploy steps on Hostinger remain. | On Hostinger, the Traefik route does not match the domain yet. | Do step 3 of the Hostinger guide. |
+| Enter and save a domain first. | You pressed Enable SSL with an empty domain box. | Type a domain and save it. |
+| Invalid domain (e.g. naota.yourname.com) | The text does not look like a domain. | Remove spaces and any path at the end, and write it as `name.yourname.com`. |
+| Enabling SSL failed | The server would not enable it. | Read the reason given underneath. |
 | Could not check (network error). | The browser could not reach the server. | Try again in a few minutes. |
-| Network error while saving / Network error while enabling SSL | The connection dropped midway. | Try again. |
+| Network error while saving / Network error while enabling SSL | The connection broke during the request. | Try again. |
 
-## About Caddy and On-Demand TLS (worth knowing)
+## Caddy and On-Demand TLS, briefly
 
-- Naota uses Caddy to obtain and renew HTTPS certificates automatically (Let's Encrypt) through On-Demand TLS. You never install a certificate by hand.
-- To prevent abuse, before issuing a certificate Caddy asks Naota (through the internal `/tls-check` gate) and only issues for the exact domain you entered in the app. A stranger pointing DNS at your server IP cannot force it to request arbitrary certificates.
-- To change or remove the domain on a Caddy VPS, just edit the **DOMAIN AND SSL** field, click **Save and check**, then **Enable SSL** for the new domain. Hostinger needs a Redeploy when the Traefik route changes.
-- Enabling Caddy (running `docker compose ... up -d` with the HTTPS config file) and opening ports 80/443 are infrastructure deploy steps outside this interface. See the detailed deploy guide in the project's `DEPLOY.md`.
-- When you reach Naota through the custom domain over HTTPS, the server marks the login cookie `secure` on its own, with no need to set `NAOTA_SECURE_COOKIE` manually. See [Security and accounts](14-security-and-accounts.md).
+- Caddy gets and renews HTTPS certificates for Naota automatically from Let's Encrypt, using On-Demand TLS. You never install a certificate by hand.
+- To prevent misuse, Caddy first asks Naota (through the internal `/tls-check` gate) and only issues a certificate for the exact domain you entered in the app. A stranger who points DNS at your server IP cannot make it request certificates for anything else.
+- To change or remove the domain on a Caddy VPS, edit the **DOMAIN AND SSL** box, press **Save and check**, then press **Enable SSL** for the new domain. On Hostinger, a change of Traefik route needs a Redeploy.
+- Starting Caddy (running `docker compose ... up -d` with the HTTPS config file) and opening ports 80/443 are deployment steps outside this screen. `DEPLOY.md` in the project explains them in detail.
+- When you open Naota through your domain over HTTPS, the server marks the login cookie `secure` on its own; you do not need to set `NAOTA_SECURE_COOKIE`. See [Security and accounts](14-security-and-accounts.md).
 
-## If you deploy on Hostinger (a different path)
+## Deploying on Hostinger (works differently)
 
 > 🛒 No Hostinger VPS yet? [Get one here](https://www.hostinger.com?REFERRALCODE=VUONGTEX).
 
-A Hostinger VPS already runs the Traefik reverse proxy handling SSL, and Traefik holds ports 80/443. Naota still lets you enter a domain, check DNS and prepare the variable you need right in the UI, but the container has no authority to edit hPanel's Traefik routes. So the **Enable SSL** button is hidden, the SSL badge reads **SSL: via Hostinger**, and step 3 of the wizard becomes **3. Activate the HTTPS route on Hostinger**:
+A Hostinger VPS already runs the Traefik reverse proxy, which handles SSL and occupies ports 80/443. In Naota you can still type a domain, check DNS and prepare the variable you need, but the container is not allowed to change hPanel's Traefik routes. So **Enable SSL** is hidden, the SSL badge says **SSL: via Hostinger**, and step 3 of the guide turns into **3. Activate the HTTPS route on Hostinger**:
 
-1. Point DNS: the record `A  <your domain> → <Hostinger VPS IP>`.
-2. Deploy with the compose file carrying Hostinger's Traefik labels: `docker-compose.hostinger.yml` (Docker Manager → Compose → URL).
-3. Click **Copy variable** in the wizard, set `DOMAIN_NAME=<your domain>` in Docker Manager then click **Redeploy**. The wizard also shows the current Traefik route so you can compare.
-4. Open `https://<domain>`; Traefik requests the certificate on the first visit. No more entering through `:7777`.
+1. Point DNS with the record `A  <your domain> → <Hostinger VPS IP>`.
+2. Deploy using the compose file that carries Hostinger's Traefik labels, `docker-compose.hostinger.yml` (Docker Manager → Compose → URL).
+3. Press **Copy variable** in the guide, set `DOMAIN_NAME=<your domain>` in Docker Manager and press **Redeploy**. The guide also shows the Traefik route currently in use, for comparison.
+4. Open `https://<domain>`. Traefik requests the certificate on that first visit. From now on you no longer go in through `:7777`.
 
-If you try to click Enable SSL on Hostinger (through the API, say), Naota refuses and states plainly that Hostinger manages HTTPS through Traefik, so set `DOMAIN_NAME` in Docker Manager and Redeploy.
+If you try to trigger Enable SSL on Hostinger anyway (through the API, say), Naota refuses and explains that Hostinger manages HTTPS through Traefik, so you should set `DOMAIN_NAME` in Docker Manager and Redeploy.
 
-After the Redeploy, return to Settings and click **Check again**. Details and troubleshooting are in the "Domain + HTTPS on Hostinger" section of `DEPLOY.md`; both documentation links also sit right under the domain card.
+After the Redeploy, go back to Settings and press **Check again**. More detail and troubleshooting are in the "Domain + HTTPS on Hostinger" section of `DEPLOY.md`; links to both documents are also right under the domain card.
 
-### What the SSL badge says
+### Reading the SSL badge on Hostinger
 
-On each Check again, Naota opens `https://<domain>` from the server itself, looks at what answers, and names the broken step on the badge:
+At each Check again, Naota opens `https://<domain>` from the server, looks at who answers, and names the broken step on the badge:
 
-- **SSL: on**: done, the link works.
-- **SSL: Hostinger has no route yet**: DNS reaches the VPS but Traefik has no route for this domain. The project's `traefik...rule=Host(...)` still holds the old name: set `DOMAIN_NAME` to the domain (or edit the `Host` line in the YAML directly), then **Redeploy**. This is the most common case: the domain was entered in Naota and DNS points right, but the stack was not redeployed with the new name.
-- **SSL: certificate pending**: the route reaches Naota, Let's Encrypt has not issued the certificate yet. Wait a few minutes and check again.
-- **SSL: proxy cannot reach Naota**: Traefik answers 502; check that the Naota container is running.
-- **SSL: domain opens another site**: the domain points to another site or another Naota (a second stack on the same VPS, for example).
+- **SSL: on**: finished, the link works.
+- **SSL: Hostinger has no route yet**: DNS reaches the VPS, but Traefik has no route for this domain. The project's `traefik...rule=Host(...)` still has the old name. Set `DOMAIN_NAME` to the domain (or change the `Host` line in the YAML yourself) and **Redeploy**. This is the case people hit most: the domain is in Naota and DNS is right, but the stack was never redeployed with the new name.
+- **SSL: certificate pending**: the route reaches Naota, but Let's Encrypt has not issued the certificate yet. Wait a few minutes and check again.
+- **SSL: proxy cannot reach Naota**: Traefik answers 502. Make sure the Naota container is running.
+- **SSL: domain opens another site**: the domain leads to a different site or a different Naota (for example a second stack on the same VPS).
 - **SSL: port 443 unreachable**: nothing answers on the VPS's HTTPS port.
 
-If you edit the `Host(...)` line in the YAML instead of setting `DOMAIN_NAME`, Naota no longer says "Redeploy still needed" once the domain works over HTTPS.
+If you change the `Host(...)` line in the YAML instead of setting `DOMAIN_NAME`, Naota stops saying "Redeploy still needed" as soon as the domain works over HTTPS.
 
 ## Tips
 
-- The logo image should be square (1:1) so it is not cropped oddly, since Naota shows it in a rounded square frame.
-- If somewhere still shows the old image after an upload, wait about a minute or reload the page; the system caches the logo briefly (the favicon longer, about 5 minutes).
-- If you have no VPS or custom domain but still want remote access over HTTPS, use the **Remote access** section (see above).
-- Use a proper **A** record (IPv4). Do not use a CNAME for this domain unless you fully understand the consequences.
-- Do not click **Enable SSL** repeatedly while DNS is still wrong. Each click makes Naota force Caddy to request a certificate, and many failed requests hit Let's Encrypt rate limits.
+- Use a square (1:1) logo so it is not cut off strangely; Naota shows it inside a rounded square.
+- If the old picture still appears somewhere after an upload, wait about a minute or reload. The logo is cached for a short while, and the favicon for about 5 minutes.
+- No VPS or domain, but you still want HTTPS access from outside? Use the **Remote access** section described above.
+- Create a proper **A** record (IPv4). Avoid a CNAME for this domain unless you know exactly what that implies.
+- Do not keep pressing **Enable SSL** while DNS is still wrong. Every press makes Caddy ask for a certificate, and a run of failed requests runs into the Let's Encrypt rate limits.
 
 ## Common problems
 
-- **Saving reports "Invalid domain":** check the spelling, no spaces, no trailing path. The correct shape is `name.yourname.com`.
-- **The A record exists but the badge still says "DNS: not pointed":** DNS needs time to propagate. Wait a few more minutes to a few hours then click **Check again**.
-- **The badge says "DNS: wrong IP (...)":** the IP in the A record differs from the Naota server's IP. Copy the exact IP Naota shows in step 2 of the wizard and update the A record.
-- **DNS is right but Enable SSL reports "Cannot reach port 443":** the HTTPS layer is not running. On a Docker VPS, run exactly the command Naota suggests (`docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`) then click again, and check that ports 80/443 are open and not held by another proxy.
-- **Enable SSL reports "Certificate not valid yet":** usually DNS only just became correct and Caddy has not finished issuing. Wait a minute or two then click again.
-- **There is no Enable SSL button:** you are running on Hostinger. Naota hides it because only hPanel's Traefik can issue the certificate; follow the Hostinger wizard above.
-- **The upload reports a format error or "too large":** use only PNG, JPG, WEBP or GIF, under 5MB.
-- **The Domain field does not behave as expected on a personal machine:** this feature is for the Docker deploy on a VPS with ports 80/443. On a personal machine the domain/HTTPS part will not activate.
+- **"Invalid domain" when saving:** check the spelling, and make sure there are no spaces and no path at the end. It should look like `name.yourname.com`.
+- **The A record exists, yet the badge says "DNS: not pointed":** DNS is still spreading. Give it a few more minutes, or hours, then press **Check again**.
+- **The badge says "DNS: wrong IP (...)":** the A record holds a different IP from the Naota server's. Copy the exact IP from step 2 of the guide and update the record.
+- **DNS is fine, but Enable SSL says "Cannot reach port 443":** the HTTPS layer is not running. On a Docker VPS, run exactly the command Naota suggests (`docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`), press the button again, and check that ports 80/443 are open and not taken by another proxy.
+- **Enable SSL says "Certificate not valid yet":** usually DNS has only just become correct and Caddy is still getting the certificate. Wait a minute or two and press again.
+- **There is no Enable SSL button:** you are on Hostinger. Naota hides the button because only hPanel's Traefik can issue the certificate there. Follow the Hostinger guide above.
+- **The upload complains about the format or says "too large":** only PNG, JPG, WEBP or GIF files under 5MB are accepted.
+- **The Domain box does nothing useful on a personal computer:** it is meant for a Docker deployment on a VPS with ports 80/443. On a personal machine the domain and HTTPS part never activates.
 
-## Related
+## See also
 
 - [Getting started and first setup](01-getting-started.md)
 - [Security and accounts](14-security-and-accounts.md)

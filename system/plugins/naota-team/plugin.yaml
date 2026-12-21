@@ -2,11 +2,10 @@ name: Quản lý nhóm chat
 name_en: "Team chat management"
 slug: naota-team
 version: 1.0.0
-description: Tạo, sửa, lưu trữ và xoá nhóm chat, thêm bớt trợ lý, chọn trưởng nhóm, tạo trợ lý mới với model riêng rồi ghép vào nhóm, ngay từ chat và trên mọi engine. Trước tool này phải vào trang Nhóm bấm tay, hoặc điều khiển trình duyệt.
-description_en: "Creates, edits, archives and deletes team chats, adds or removes assistants, picks the leader, and creates new assistants with their own model then adds them, right from chat on every engine. Before this tool it took clicks on the Teams page or driving a browser."
+description: "Làm mọi việc với nhóm chat ngay trong chat, trên engine nào cũng được: tạo, sửa, cất vào lưu trữ, xoá nhóm; thêm hay bớt trợ lý; chọn trưởng nhóm; tạo trợ lý mới chạy model riêng rồi đưa vào nhóm. Trước đây muốn làm vậy phải tự bấm ở trang Nhóm hoặc điều khiển trình duyệt."
+description_en: "Handles team chats from inside chat, on any engine: create, edit, archive and delete a team; add or remove assistants; pick the leader; make a new assistant on its own model and put it in the team. Before, this meant clicking through the Teams page by hand or driving a browser."
 author: Naota (bundled)
 enabled: true
 min_mode: safe
-tools:
-  - naota_team
+tools: [naota_team]
 hooks: []

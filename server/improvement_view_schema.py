@@ -1,16 +1,19 @@
-"""Append-only metadata of isolated skill views. It never grants execution or live authority.
+"""Tables and triggers that record isolated skill views, written once and never edited.
 
-Encrypted manifests and the host's current authority are verified elsewhere; the joins in these
-triggers only prove immutable lineage inside the shared store.
+Nothing stored here lets anything run or act with live authority. Encrypted manifests and the
+host's present authority are checked in other modules; the joins inside these triggers only prove
+that a row's lineage inside the shared store is consistent and fixed.
 
-The SQL below must stay byte-for-byte as it is (whitespace aside): `assert_installed` compares it
-with what existing databases already hold, and any other change reads as a tampered schema.
+Every SQL statement below has to keep its exact text (only whitespace may differ):
+`assert_installed` folds whitespace and compares each one with the copy an existing database
+already holds, so any other edit looks like a tampered schema and is refused.
 """
 
 
-def _digest(column):
-    """CHECK clause: `column` holds exactly 64 lowercase hex characters."""
-    return f"CHECK(length({column})=64 AND {column} NOT GLOB '*[^0-9a-f]*')"
+def _hex_checks(*columns):
+    """One CHECK per column, each demanding exactly 64 lowercase hex digits, comma after each."""
+    rule = "CHECK(length({0})=64 AND {0} NOT GLOB '*[^0-9a-f]*'),"
+    return ''.join(rule.format(column) for column in columns)
 
 
 SCHEMA = (
@@ -21,7 +24,7 @@ SCHEMA = (
     "base_generation INTEGER NOT NULL CHECK(base_generation>0),source_authority_hash TEXT NOT NULL,"
     "semantic_receipt_id TEXT NOT NULL,manifest_hash TEXT NOT NULL,manifest_blob_hash TEXT NOT NULL,created_at REAL NOT NULL,"
     "UNIQUE(id,brain_id),UNIQUE(comparison_id,brain_id,variant),CHECK(manifest_hash=manifest_blob_hash),"
-    f"{_digest('manifest_hash')},{_digest('source_authority_hash')},"
+    f"{_hex_checks('manifest_hash', 'source_authority_hash')}"
     "FOREIGN KEY(experiment_id,brain_id) REFERENCES improvement_experiments(id,brain_id),"
     "FOREIGN KEY(target_id,brain_id) REFERENCES improvement_targets(id,brain_id),"
     "FOREIGN KEY(context_id,brain_id) REFERENCES improvement_trial_contexts(id,brain_id),"
@@ -35,7 +38,7 @@ SCHEMA = (
     "pair_id TEXT NOT NULL,case_id TEXT NOT NULL,repeat INTEGER NOT NULL CHECK(repeat IN (1,2)),"
     "variant TEXT NOT NULL CHECK(variant IN ('baseline','candidate')),view_id TEXT NOT NULL,view_hash TEXT NOT NULL,"
     "binding_hash TEXT NOT NULL,created_at REAL NOT NULL,PRIMARY KEY(comparison_id,brain_id,cell_position),UNIQUE(trial_id,brain_id),"
-    f"{_digest('view_hash')},{_digest('binding_hash')},"
+    f"{_hex_checks('view_hash', 'binding_hash')}"
     "FOREIGN KEY(comparison_id,brain_id) REFERENCES improvement_comparison_views(comparison_id,brain_id),"
     "FOREIGN KEY(experiment_id,brain_id) REFERENCES improvement_experiments(id,brain_id),"
     "FOREIGN KEY(trial_id,brain_id) REFERENCES improvement_trials(id,brain_id),"
@@ -50,7 +53,7 @@ SCHEMA = (
     "comparison_id TEXT NOT NULL,brain_id TEXT NOT NULL,base_view_id TEXT NOT NULL,candidate_view_id TEXT NOT NULL,"
     "semantic_receipt_id TEXT NOT NULL,binding_hash TEXT NOT NULL,binding_blob_hash TEXT NOT NULL,created_at REAL NOT NULL,"
     "PRIMARY KEY(comparison_id,brain_id),CHECK(base_view_id!=candidate_view_id),CHECK(binding_hash=binding_blob_hash),"
-    f"{_digest('binding_hash')},"
+    f"{_hex_checks('binding_hash')}"
     "FOREIGN KEY(comparison_id,brain_id) REFERENCES improvement_comparisons(id,brain_id),"
     "FOREIGN KEY(base_view_id,brain_id) REFERENCES improvement_effective_views(id,brain_id),"
     "FOREIGN KEY(candidate_view_id,brain_id) REFERENCES improvement_effective_views(id,brain_id),"
@@ -61,7 +64,7 @@ SCHEMA = (
     "selection_hash TEXT NOT NULL,binding_hash TEXT NOT NULL,pins_hash TEXT NOT NULL,family_hash TEXT NOT NULL,created_at REAL NOT NULL,"
     "PRIMARY KEY(comparison_id,brain_id),UNIQUE(reservation_id,brain_id),UNIQUE(experiment_id,brain_id),"
     "CHECK(selection_event_key!=reservation_event_key),"
-    f"{_digest('selection_hash')},{_digest('binding_hash')},{_digest('pins_hash')},{_digest('family_hash')},"
+    f"{_hex_checks('selection_hash', 'binding_hash', 'pins_hash', 'family_hash')}"
     "FOREIGN KEY(comparison_id,brain_id) REFERENCES improvement_comparison_views(comparison_id,brain_id),"
     "FOREIGN KEY(experiment_id,brain_id) REFERENCES improvement_experiments(id,brain_id),"
     "FOREIGN KEY(reservation_id,brain_id) REFERENCES improvement_qualification(id,brain_id),"
@@ -189,42 +192,43 @@ IMMUTABLE = (
 )
 
 
-_IMMUTABLE_GUARD = (
-    'CREATE TRIGGER {table}_{action} BEFORE {verb} ON {table} '
-    "BEGIN SELECT RAISE(ABORT,'immutable_improvement_history'); END"
-)
-_OBJECT_NAME = r'CREATE (?:UNIQUE )?(?:TABLE|INDEX|TRIGGER) ([a-z_][a-z_0-9]*)'
+
+_HISTORY_GUARD = "BEGIN SELECT RAISE(ABORT,'immutable_improvement_history'); END"
 
 
-def _canonical(sql):
-    """SQL with runs of whitespace folded and any trailing semicolon dropped."""
+def _name_of(statement):
+    """The object a CREATE TABLE / CREATE TRIGGER statement of this block makes: its third word,
+    cut at the opening parenthesis of a column list."""
+    return statement.split()[2].partition('(')[0]
+
+
+def _folded(sql):
+    """Whitespace runs squeezed to one space, a trailing semicolon removed; None counts as ''."""
     return ' '.join((sql or '').split()).rstrip(';')
 
 
-def _expected_statements():
-    guards = [
-        _IMMUTABLE_GUARD.format(table=table, action=verb.lower(), verb=verb)
-        for table in IMMUTABLE
-        for verb in ('UPDATE', 'DELETE')
-    ]
-    return [*SCHEMA, *guards]
+def _required_statements():
+    """Every statement this block owns: the schema itself, then an UPDATE and a DELETE guard for
+    each history table, in the order improvement_store installs them."""
+    yield from SCHEMA
+    for table in IMMUTABLE:
+        for verb in ('UPDATE', 'DELETE'):
+            yield f'CREATE TRIGGER {table}_{verb.lower()} BEFORE {verb} ON {table} {_HISTORY_GUARD}'
 
 
 def assert_installed(connection):
-    """Refuse altered draft guards before any authority is used; history is never repaired."""
-    import re
+    """Raise ConflictError('view_schema_changed') unless every table, trigger and history guard
+    of this block is present with its exact text.
 
-    from improvement_operation_schema import assert_installed as assert_operations
+    It runs before any authority is used, and it only refuses: a drifted history is never patched
+    up here.
+    """
+    from improvement_operation_schema import assert_installed as require_operation_schema
     from improvement_store import ConflictError
 
-    assert_operations(connection)
-    present = {
-        row['name']: _canonical(row['sql'])
-        for row in connection.execute(
-            "SELECT name,sql FROM sqlite_master WHERE name LIKE 'improvement_%'"
-        )
-    }
-    for statement in _expected_statements():
-        name = re.match(_OBJECT_NAME, statement)[1]
-        if present.get(name) != _canonical(statement):
+    require_operation_schema(connection)
+    listed = connection.execute("SELECT name,sql FROM sqlite_master WHERE name LIKE 'improvement_%'")
+    on_disk = {row['name']: _folded(row['sql']) for row in listed}
+    for statement in _required_statements():
+        if on_disk.get(_name_of(statement)) != _folded(statement):
             raise ConflictError('view_schema_changed')

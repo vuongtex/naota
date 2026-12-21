@@ -1,29 +1,29 @@
 ---
 name: Lint Wiki
-description: Rà soát sức khoẻ wiki của bộ não, trả về danh sách vấn đề. Không tự sửa hàng loạt.
-description_en: "Audit the health of the Second Brain wiki and hand back a list of problems. Never mass-edits on its own."
+description: Khám sức khoẻ wiki của bộ não và trả về danh sách lỗi được đánh số. Không tự sửa nhiều chỗ một lượt.
+description_en: "Check the health of the Second Brain wiki and return a numbered list of problems. Never fixes many places in one go."
 group: AI
 ---
 
-# LINT - health-check wiki (chỉ CHECKLIST)
+# LINT - khám sức khoẻ wiki (chỉ trả DANH SÁCH)
 
 ## Khi nào dùng
 
-Kích hoạt khi người dùng nói những câu như: "health check wiki", "lint wiki", "wiki có
-lỗi gì không", "rà soát bộ não".
+Chạy khi người dùng nói kiểu "health check wiki", "lint wiki", "wiki có lỗi gì không", "rà soát
+bộ não".
 
-Bắt đầu bằng `naota_wiki` op=map max_chars=6000: nó đã liệt kê sẵn trang mồ côi (loại 3), link gãy (loại 5) và
-các trang nhiều liên kết nhất, nên không phải mở từng file để dò hai loại đó. Dò trùng lặp và vùng mỏng thì dùng
-op=search theo từng chủ đề thay vì đọc cả wiki.
+Mở đầu bằng `naota_wiki` op=map max_chars=6000: kết quả đã kê sẵn các trang mồ côi (loại 3), các link
+gãy (loại 5) và những trang được nối tới nhiều nhất, nên không cần mở từng file để dò hai loại đó.
+Muốn dò trang trùng nhau và vùng còn mỏng thì gọi op=search theo từng chủ đề, đừng đọc cả wiki.
 
-Quét `wiki/` phát hiện 8 loại vấn đề:
-1. Mâu thuẫn giữa các trang (gồm section `## Mâu thuẫn` ghi nhận trước mà chưa giải).
-2. Stale claim (trang cũ chưa cập nhật theo source mới).
-3. Orphan (không có inbound `[[link]]`).
-4. Missing (khái niệm nhắc nhiều nơi nhưng chưa có trang riêng).
-5. Broken `[[wikilink]]` (trỏ file không tồn tại).
-6. Trùng lặp (2 trang gần giống -> đề xuất merge).
-7. Gap (vùng kiến thức mỏng, cần thêm source / web search).
-8. Open-question tồn lâu trong `wiki/_open-questions.md`.
+Rà `wiki/` tìm 8 loại lỗi:
+1. Hai trang nói ngược nhau (kể cả mục `## Mâu thuẫn` đã ghi từ trước mà chưa giải quyết).
+2. Thông tin đã cũ (trang chưa cập nhật theo source mới hơn).
+3. Trang mồ côi (không trang nào `[[link]]` tới).
+4. Thiếu trang (khái niệm được nhắc ở nhiều nơi mà chưa có trang riêng).
+5. `[[wikilink]]` gãy (trỏ tới file không có).
+6. Trùng lặp (hai trang gần như nhau, nên đề xuất gộp).
+7. Lỗ hổng (vùng kiến thức còn mỏng, cần thêm source hay tìm trên web).
+8. Câu hỏi mở nằm quá lâu trong `wiki/_open-questions.md`.
 
-NGUYÊN TẮC VÀNG: chỉ TRẢ VỀ DANH SÁCH có đánh số. TUYỆT ĐỐI KHÔNG tự sửa 50 chỗ một lúc. Người dùng ưu tiên rồi ra lệnh sửa từng cái (tránh mất kiểm soát audit).
+LUẬT QUAN TRỌNG NHẤT: chỉ TRẢ VỀ một DANH SÁCH đánh số. TUYỆT ĐỐI không tự sửa cả chục chỗ một lúc. Người dùng tự xếp thứ tự ưu tiên rồi bảo sửa từng cái (để việc rà soát không vượt khỏi tầm kiểm soát).

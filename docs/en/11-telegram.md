@@ -2,178 +2,178 @@
 
 *[Tiếng Việt](../11-telegram.md) · **English***
 
-Enable the Telegram bot to ask Naota from your phone without opening the dashboard. You message the bot like a person, and Naota answers using the same brain and memory running on your machine or VPS.
+Switch on the Telegram bot and you can ask Naota things from your phone without opening the dashboard. You write to the bot as you would to a person, and Naota answers with the same brain and memory that run on your computer or VPS.
 
-## What this feature is
+## What you get
 
-- You create your own Telegram bot (free), paste its token into Naota, and limit it to your account.
-- Once enabled, every ordinary message you send the bot gets a Naota answer. The bot shows Telegram's "typing" indicator and also sends a status message whose text updates with progress.
-- There are quick commands (starting with `/`) to check status, change model, stop a running answer, start a new conversation and save notes into the brain.
-- Over Telegram, Naota still has the full MCP and skill set: asking for sales numbers, ads data, reading and writing vault files all work. This is true for EVERY engine (Claude Code, ChatGPT/Codex, OpenRouter, Claude API, OpenAI API), because Naota's tools go through the MCP Hub rather than being tied to one engine.
-- Files go both ways: you send images and documents for Naota to read, and files Naota creates during a turn are sent back to you.
-- **Voice commands**: hold the microphone, say a sentence, and Naota transcribes it and acts as if you typed. This needs one ear: a connected ChatGPT plan, an API key (Groq, OpenAI, Gemini) or the offline ear.
-- **Voice messages from Naota**: ask Naota to "read it to me" or turn on **Read it aloud** for a reminder, and the bot sends back a voice message like a recorded one.
-- Answers run in the background: while one is running you can still send `/stop` to cut it short.
+- You make your own Telegram bot (it is free), paste its token into Naota, and allow only your own account to use it.
+- Once it is on, every normal message you send the bot gets an answer from Naota. The bot shows Telegram's "typing" sign and also sends a status message whose text changes as the work goes on.
+- Short commands (starting with `/`) let you check the status, change the model, stop an answer that is running, start a new conversation and save notes into the brain.
+- Over Telegram Naota keeps all its MCP connections and skills: asking for sales figures or ads data, reading and writing vault files all work. This is true for EVERY engine (Claude Code, ChatGPT/Codex, OpenRouter, Claude API, OpenAI API), because Naota's tools go through the MCP Hub instead of belonging to a single engine.
+- Files travel both ways: you send pictures and documents for Naota to read, and files Naota makes during a turn are sent back to you.
+- **Speaking instead of typing**: hold the microphone, say a sentence, and Naota writes it down and acts as if you had typed it. This needs one "ear": a connected ChatGPT plan, an API key (Groq, OpenAI, Gemini), or the offline ear.
+- **Voice messages from Naota**: ask Naota to "read it to me", or switch on **Read it aloud** for a reminder, and the bot sends a voice message just like a recorded one.
+- Answers run in the background, so while one is running you can still send `/stop` to cut it off.
 
-For engines and models see [Models & engines](10-models-and-engines.md); for MCP tools see [Connections & business data](09-connections-and-business-data.md).
+Engines and models are covered in [Models & engines](10-models-and-engines.md); MCP tools in [Connections & business data](09-connections-and-business-data.md).
 
-## Where to find it in Naota
+## Where to set it up
 
 1. Open the Naota dashboard (`http://localhost:7777` by default).
-2. In the left navigation rail, open the **Connections** group and click **Channels**.
-3. You will see the **Telegram** card with fields for enabling the bot, the Bot token, the allowed Chat IDs, and 2 buttons: **Save & enable** / **Send test**.
+2. In the left rail, open the **Connections** group and click **Admin channels**.
+3. There you find the **Telegram** card, with a switch for the bot, the Bot token, the allowed Chat IDs, and 2 buttons: **Save & enable** / **Send test**.
 
-## Preparation: getting a Bot token and a Chat ID
+## Before you start: a Bot token and a Chat ID
 
-These 2 pieces of information are required. Do this in the Telegram app (phone or desktop).
+You need both of these. Get them in the Telegram app (on your phone or computer).
 
 ### Getting the Bot token (from BotFather)
 
-1. In Telegram, find the account **@BotFather** (with a blue tick) and open the chat.
-2. Type `/newbot` and follow the prompts: give the bot a display name, then a username ending in `bot` (for example `my_naota_bot`).
-3. BotFather returns a token like `123456789:ABCdef...`. That is the **Bot token**. Keep it secret; anyone with it controls the bot.
+1. In Telegram, look for **@BotFather** (it has a blue tick) and open the chat.
+2. Type `/newbot` and answer the questions: a display name for the bot, then a username that ends in `bot` (for example `my_naota_bot`).
+3. BotFather gives you a token like `123456789:ABCdef...`. That is the **Bot token**. Keep it secret: whoever has it controls the bot.
 
-### Getting your Chat ID (and other users')
+### Getting your Chat ID (and other people's)
 
-The Chat ID identifies a Telegram account. Naota uses it as an allow list: only IDs on the list can message the bot.
+A Chat ID identifies one Telegram account. Naota uses it as a guest list: only IDs on the list can talk to the bot.
 
-1. In Telegram, find the bot **@userinfobot**, open the chat and press Start.
-2. It replies with `Id: 123456789`. That number is your **Chat ID**.
-3. Note it down for the next step.
+1. In Telegram, look for **@userinfobot**, open the chat and press Start.
+2. It answers with `Id: 123456789`. That number is your **Chat ID**.
+3. Write it down for the next step.
 
-To let other people (a partner, staff...) share the bot: have each of them do those 2 steps to get their Chat ID, and remember each person must open your bot and press **Start** once (Telegram only lets a bot message people who started it).
+To let others (a partner, staff...) use the same bot, each of them does those 2 steps to get their own Chat ID. Each person must also open your bot and press **Start** once, because Telegram only lets a bot write to people who have started it.
 
-## How to use it (step by step)
+## Step by step
 
-### Step 1: Configure and enable the bot
+### Step 1: set up the bot and switch it on
 
-1. Open **Admin channels** (the **Connections** group) on the dashboard and pick the **Telegram** tab.
-2. In step **1. Connect the bot**, paste the token into **Bot token**. (A saved token shows "✓ saved" next to the label; leave the field empty to keep it.)
-3. In step **2. Who can use it**, paste the Chat ID into **Allowed chat IDs**. For several people, separate IDs with commas, for example `123456789, 987654321`.
-4. Click **Save and turn on** at the bottom of the tab.
+1. On the dashboard, open **Admin channels** (in the **Connections** group) and choose the **Telegram** tab.
+2. In **1. Connect the bot**, paste the token into **Bot token**. (When a token is already saved, "✓ saved" appears next to the label; leave the box empty to keep it.)
+3. In **2. Who can use it**, paste the Chat ID into **Allowed chat IDs**. For several people, separate the IDs with commas, for example `123456789, 987654321`.
+4. Press **Save and turn on** at the bottom of the tab.
 
-Naota saves the configuration and starts the bot right away (no separate restart button). The label next to the channel name turns "Starting", then "Running" a few seconds later. To pause the bot later, flip the **switch** at the top of the tab: it takes effect immediately, no Save needed, and the token is kept.
+Naota saves the settings and starts the bot straight away (there is no separate restart button). The label beside the channel name says "Starting", then "Running" a few seconds later. To pause the bot later, flip the **switch** at the top of the tab. It works at once, without Save, and the token is kept.
 
-### Step 2: Check that the bot is receiving
+### Step 2: make sure the bot is listening
 
-The coloured label next to the channel name, and the box right under it, are the bot's real state (the dot on each tab says the same, so you can scan all six channels at a glance). What they mean:
+The coloured label beside the channel name, and the box just below it, show the bot's real state (the dot on each tab means the same, so you can check all six channels at a glance):
 
-| Status line | Meaning |
+| Status line | What it means |
 |---|---|
-| 🟢 Bot is receiving | The bot is healthy; message it and Naota answers. This line also shows how many chat IDs are allowed, or warns that "ANYONE can message it (no ID restriction)" |
-| ⚪ Not set up | No token yet. Do step 1, then click Save and turn on |
-| ⚪ Off | A token is saved but the switch is off. Flip the switch to turn it on |
-| ⏳ Starting the bot | The bot was just enabled, wait a few seconds |
-| 🔴 409 | The same token is being polled elsewhere, or a webhook is still set. See Common problems below |
-| ⚠ Bot error | Another error, with details on the line |
-| ⚪ Bot stopped | The bot has stopped (not re-enabled) |
+| 🟢 Bot is receiving | All is well; write to the bot and Naota answers. The line also shows how many chat IDs are allowed, or warns that "ANYONE can message it (no ID restriction)" |
+| ⚪ Not set up | There is no token yet. Do step 1, then press Save and turn on |
+| ⚪ Off | A token is saved but the switch is off. Flip the switch to start it |
+| ⏳ Starting the bot | The bot was just switched on; wait a few seconds |
+| 🔴 409 | The same token is being used somewhere else, or a webhook is still set. See "When something goes wrong" below |
+| ⚠ Bot error | Some other error, explained on the line |
+| ⚪ Bot stopped | The bot has stopped (and was not switched on again) |
 
-An important note: a successful test does NOT mean the bot is receiving. The test only proves the token and Chat ID are right. To know it is receiving, the status line must read 🟢 **Bot is receiving**.
+Keep this in mind: a test that works does NOT mean the bot is listening. The test only shows the token and Chat ID are right. The bot is listening only when the status line says 🟢 **Bot is receiving**.
 
-### Step 3: Send a test message (optional)
+### Step 3: send a test message (if you like)
 
-1. Click **Send test**.
-2. With a valid token and Chat ID, Naota sends a message to your Telegram chat: "✅ Naota Telegram connected. Send any question." The status line reads "✅ Test message sent." (with several IDs it reads "✅ Test sent to 2/3 IDs." plus the failing ID's error).
-3. If the token and Chat ID are not saved yet, the test button reports the missing configuration. Click Save & enable first, then try again.
+1. Press **Send test**.
+2. If the token and Chat ID are right, Naota sends your Telegram chat the message "✅ Naota Telegram connected. Send any question." The status line says "✅ Test message sent." (with several IDs, "✅ Test sent to 2/3 IDs." along with the error for the ID that failed).
+3. If the token and Chat ID have not been saved yet, the test button says what is missing. Press Save & enable first, then test again.
 
-### Step 4: Ask Naota over Telegram
+### Step 4: ask Naota through Telegram
 
 1. Open the chat with your bot in Telegram.
-2. Type any question as you would in a normal chat, for example "What tasks do I have today?" or "Summarise my vault for me".
-3. The bot shows "typing" plus a temporary status message, then sends the answer. Long answers are split across several messages.
-4. If you send another question while it is answering, the bot replies "⏳ Still handling the previous question. Send /stop to cancel and ask again." Only 1 turn runs per person at a time.
+2. Ask anything as you would in a normal chat, for example "What tasks do I have today?" or "Summarise my vault for me".
+3. The bot shows "typing" and a temporary status message, then sends the answer. Long answers come in several messages.
+4. If you ask something else while it is still answering, the bot replies "⏳ Still handling the previous question. Send /stop to cancel and ask again." Each person gets 1 turn at a time.
 
-## The status message updates itself and stays as a trail
+## The status message updates itself and stays as a record
 
-As soon as it receives a question, the bot sends you a real message: **🤔 Naota is working…**. That message is NOT resent; it is **edited in place** as progress happens, always starting with ⏳:
+As soon as your question arrives, the bot sends a real message: **🤔 Naota is working…**. That message is NOT sent again and again; it is **edited where it is** as the work moves on, always starting with ⏳:
 
-| Text you see | What Naota is doing |
+| What you see | What Naota is doing |
 |---|---|
-| 🤔 Naota is working… | Just received the question, starting the turn |
-| ⏳ ⚙ Calling: `<tool name>` | The Claude engine is calling a tool (Read, Write, an MCP tool...) |
-| ⏳ ⚙ Calling tool: `<tool name>` | An API engine (OpenRouter, OpenAI API, Claude API) is calling a tool through the MCP Hub |
-| ⏳ ✓ Results in, analysing… | The tool returned data and the engine is reading it |
-| ⏳ ✍ Writing the answer… | Text generation has begun |
+| 🤔 Naota is working… | The question has just arrived and the turn is starting |
+| ⏳ ⚙ Calling: `<tool name>` | The Claude engine is using a tool (Read, Write, an MCP tool...) |
+| ⏳ ⚙ Calling tool: `<tool name>` | An API engine (OpenRouter, OpenAI API, Claude API) is using a tool through the MCP Hub |
+| ⏳ ✓ Results in, analysing… | The tool sent back data and the engine is reading it |
+| ⏳ ✍ Writing the answer… | The answer is being written |
 
-A few points to know:
+Good to know:
 
-- The status message updates at most **once every 2.5 seconds**, so do not expect it to flicker. That limit keeps Telegram from throttling the bot for sending too often.
-- The message is **sent silently and does not buzz your phone**. It is only for looking at while you wait. A whole turn has exactly one notification: when the real answer arrives, and the notification shows the answer itself.
-- When done, the bot **no longer deletes the status message**. Its final edit becomes a tidy trail line, with the answer as a new message below it. Earlier it was deleted, which made many people think the bot had failed.
-- The trail line records which tools that turn called and how long it took, for example `⚙ pos_statistics · Read · 8s`. A turn needing no tools reads `✓ Answered directly · 3s`. That is how you tell a figure genuinely pulled from the POS from a plain answer, and it stays in the history for later checking.
-- Typing `/stop` mid-run: the status message becomes **⏹ Stopped.** and no answer follows for that turn.
-- The "⚙ Calling..." line is your evidence that Naota is touching real MCPs (POS, ads, calendar, files...) rather than answering from thin air.
-- These status messages exist only on **your own Naota bot**. A [dedicated chatbot](25-chatbots.md) talking to customers hides all of it and leaves only a "typing…" indicator, to feel like a person.
+- The status message changes at most **once every 2.5 seconds**, so do not expect it to flicker. This keeps Telegram from slowing the bot down for sending too much.
+- It is **sent silently, so your phone does not buzz**. It is only there to look at while you wait. A whole turn makes exactly one notification: when the real answer arrives, and that notification shows the answer itself.
+- When the turn is finished, the bot **does not delete the status message any more**. Its last edit turns it into a neat record line, and the answer arrives as a new message below. It used to be deleted, which made many people think the bot had broken.
+- The record line shows which tools the turn used and how long it took, for example `⚙ pos_statistics · Read · 8s`. A turn that needed no tools shows `✓ Answered directly · 3s`. This is how you can tell a figure really taken from the POS from a plain answer, and it stays in the chat for later.
+- If you type `/stop` while it runs, the status message becomes **⏹ Stopped.** and no answer follows for that turn.
+- The "⚙ Calling..." line is your proof that Naota is really using MCPs (POS, ads, calendar, files...) instead of making something up.
+- These status messages only appear on **your own Naota bot**. A [dedicated chatbot](25-chatbots.md) that talks to customers hides all of this and only shows "typing…", so it feels like a person.
 
-## Sending files to the bot, receiving files from it
+## Sending files to the bot, and getting files from it
 
-The bot handles files both ways. This is the fastest route to get a photo or a document into the brain while out and about.
+The bot handles files in both directions. When you are out, it is the quickest way to get a photo or a document into the brain.
 
-### You send an image or file to the bot
+### You send a picture or file to the bot
 
-1. Send the image or document straight into the chat, with a caption if you want to be specific.
-2. The gateway downloads it into `inbox/telegram/` **of the brain selected for your Telegram session** (changed with `/brain`), then puts that path into the message for the engine to read.
-3. Naota reads the file in place and answers as usual. Duplicate names are not overwritten: Naota appends `_1`, `_2`.
+1. Send the picture or document straight into the chat, with a caption if you want to say what to do with it.
+2. The gateway downloads it into `inbox/telegram/` **of the brain chosen for your Telegram session** (changed with `/brain`) and adds that path to the message for the engine to read.
+3. Naota reads the file where it is and answers as usual. Files with the same name are not overwritten: Naota adds `_1`, `_2`.
 
 Limits to remember:
 
-- **The download ceiling is 20MB** (a Telegram bot API limit, not a Naota one). For larger files the bot says it could not download it and suggests another way to send it.
-- **Voice messages ARE understood**, see the section below.
-- **Video and video notes: Naota cannot watch them.** The bot politely asks you to type, send a voice message, or resend it as a document.
-- A caption can also be a command. Snapping a photo of an invoice with the caption `/notes steel tube invoice today` runs the `/notes` command with that exact photo, rather than treating the whole thing as plain text.
-- `inbox/` is a **cache area**, not a knowledge store: files older than **30 days**, or once the cache passes **300MB**, are cleaned automatically. To keep something long term, ask Naota to distil it into a `.md` note or move it into another folder in the brain. See [File manager](05-file-manager.md).
+- **Downloads stop at 20MB** (a limit of Telegram's bot API, not of Naota). For bigger files the bot says it could not download it and suggests another way to send it.
+- **Voice messages ARE understood**; see the next section.
+- **Naota cannot watch videos or video notes.** The bot politely asks you to type, send a voice message, or send it again as a document.
+- A caption can be a command too. A photo of an invoice with the caption `/notes steel tube invoice today` runs the `/notes` command on that very photo, instead of treating everything as plain text.
+- `inbox/` is a **cache**, not a place to keep knowledge: files older than **30 days**, or anything past **300MB** in total, are cleaned up automatically. To keep something for good, ask Naota to turn it into a `.md` note or move it to another folder in the brain. See [File manager](05-file-manager.md).
 
-### Voice commands (voice messages)
+### Speaking to the bot (voice messages)
 
-Hold the microphone button in Telegram, speak, and release. Naota transcribes it and acts exactly as if you had typed it, which is ideal while driving or with your hands full.
+Hold the microphone button in Telegram, speak, and let go. Naota writes down what you said and acts exactly as if you had typed it. That is ideal while driving or with your hands full.
 
-**You need one ear** (the part that turns speech into text). Any one of these is enough:
+**You need one ear** (the part that turns speech into text). Any one of these will do:
 
-- A **ChatGPT plan** connected on the **Models** page: signing in is all it takes, no key.
-- An **API key** from Groq (from [console.groq.com](https://console.groq.com), with a free tier), OpenAI or Google Gemini, pasted on the **Models** page.
-- The **offline ear**: install it on the **Tools** page to transcribe on the machine itself, no key.
+- A **ChatGPT plan** connected on the **Models** page: signing in is enough, no key needed.
+- An **API key** from Groq (from [console.groq.com](https://console.groq.com), which has a free tier), OpenAI or Google Gemini, pasted on the **Models** page.
+- The **offline ear**: install it on the **Tools** page to turn speech into text on the machine itself, with no key.
 
-With none of them, a voice message makes Naota reply that an ear is needed, with instructions, rather than staying silent. Once one is there, the next voice message is understood immediately, with **no bot restart**.
+Without any of them, a voice message makes Naota reply that it needs an ear and explain how to get one, rather than saying nothing. As soon as one is there, the next voice message is understood, with **no bot restart**.
 
-A few things to know:
+Things to know:
 
-- **With several ears, Naota tries them in turn.** The ear of your main brain's provider listens first; one out of quota or failing hands over to the next. Keys are shared with chat, and you do not have to change your main model.
-- **Naota understands Vietnamese** (the language hint given to Whisper stops short sentences being guessed as another language and translated).
-- **Actions with outside effects are confirmed first.** Sending messages, publishing, booking, spending money, editing files: Naota opens with a line reading "I heard: ..." and waits for you to confirm. Machines can mishear, and those actions cannot be taken back. Asking for numbers, lookups and summaries happens straight away without confirmation.
-- **Recordings are not stored in the brain.** Naota transcribes and keeps no `.ogg` file in `inbox/`.
-- A voice message with the caption `/notes` still runs that command, with your spoken sentence as the content.
-- If nothing could be transcribed (silence, too noisy) or every ear fails, the bot states the reason and asks you to type. There is no silent path.
+- **With several ears, Naota tries them one after another.** The ear of your main brain's provider goes first; if it is out of quota or fails, the next one takes over. Keys are shared with chat, and you do not have to change your main model.
+- **Naota understands Vietnamese** (the language hint given to Whisper stops short sentences being taken for another language and translated).
+- **Actions that affect the outside world are confirmed first.** For sending messages, publishing, booking, spending money or editing files, Naota starts with a line "I heard: ..." and waits for you to confirm. Machines can mishear, and those actions cannot be undone. Asking for figures, looking things up and summaries happen straight away, without confirmation.
+- **Recordings are not kept in the brain.** Naota writes down the words and keeps no `.ogg` file in `inbox/`.
+- A voice message with the caption `/notes` still runs that command, using what you said as the content.
+- If nothing could be understood (silence, too much noise) or every ear fails, the bot says why and asks you to type. It never just stays quiet.
 
 The Zalo channel understands voice messages too, using the **same ears**: set one up once and both channels work. See [Zalo Bot channel](26-zalo-bot-channel.md).
 
 ### Naota sends you voice messages
 
-Ask Naota to "read it to me" or "send a voice note", or tick **Read it aloud** when creating a reminder (saying it in chat works too: "wake me at 7am and read it aloud"). The bot sends the answer as text plus a **voice message** exactly like a recorded one: a waveform, the 1.5x or 2x speed button, and "Voice message" in the phone notification.
+Ask Naota to "read it to me" or "send a voice note", or tick **Read it aloud** when you make a reminder (you can also say it in chat: "wake me at 7am and read it aloud"). The bot sends the answer as text plus a **voice message** exactly like a recorded one: a sound wave, the 1.5x or 2x speed button, and "Voice message" in the phone's notification.
 
-- A voice message holds up to 1000 characters, spoken in the voice picked under **Settings → Voice**.
-- The Naota server needs ffmpeg: the Docker image and the Linux and macOS installer already have it; the Windows install does not, so add ffmpeg there. Without ffmpeg, or when you turned off voice messages in Telegram's privacy settings, the bot sends an mp3 file instead.
-- Telegram does not play a voice message on arrival, and Telegram bots cannot place calls (a Telegram limit). To be woken by a real ring, use the phone's alarm, or **Call me** while a Naota page is open.
+- A voice message holds up to 1000 characters, read in the voice chosen under **Settings → Voice**.
+- The Naota server needs ffmpeg. The Docker image and the Linux and macOS installers already include it; the Windows install does not, so add ffmpeg there. Without ffmpeg, or if you turned voice messages off in Telegram's privacy settings, the bot sends an mp3 file instead.
+- Telegram does not play a voice message by itself when it arrives, and Telegram bots cannot make calls (a Telegram limit). To be woken by a real ringing sound, use the phone's alarm, or **Call me** while a Naota page is open.
 
 ### The bot sends files back to you
 
-Files Naota creates during a turn are **attached right after the answer** without you asking. Three sources qualify:
+Files Naota makes during a turn are **attached right after the answer**, without you asking. Three kinds count:
 
 - Files Naota wrote with the Write tool during that turn.
-- Files whose absolute path is mentioned in the final answer.
-- Vault images and files embedded as relative markdown, for example `![](attachments/photo.png)`, which is exactly how a freshly generated image comes back.
+- Files whose full path appears in the final answer.
+- Pictures and files from the vault embedded as relative markdown, for example `![](attachments/photo.png)`, which is exactly how a newly made picture comes back.
 
 Limits and behaviour:
 
-- At most **10 files per turn**, each under **50MB** (Telegram's document ceiling).
-- Only files **created or edited during that turn** are sent. Mentioning an old file's name does not make the bot resend it, which avoids spam.
-- Images (`.jpg .jpeg .png .webp .gif`) under **10MB** are sent as photos (previewable in chat); everything else goes as a document. An image Telegram rejects falls back to being sent as a document.
-- If an image was sent separately, the matching `![...](...)` markdown line is stripped from the answer so you do not see a bare text fragment next to the real photo.
-- On a failure the bot says so plainly: "⚠ Could not send file `<name>`: `<reason>`".
-- Text goes first and files after, for a natural reading order.
+- At most **10 files per turn**, each under **50MB** (Telegram's limit for documents).
+- Only files **made or changed during that turn** are sent. Naming an old file does not make the bot send it again, which avoids spam.
+- Pictures (`.jpg .jpeg .png .webp .gif`) under **10MB** are sent as photos (you can preview them in the chat); everything else goes as a document. A picture Telegram refuses is sent as a document instead.
+- When a picture was sent separately, its `![...](...)` markdown line is taken out of the answer, so you do not see a stray bit of text next to the actual photo.
+- If sending fails, the bot says so clearly: "⚠ Could not send file `<name>`: `<reason>`".
+- The text comes first and the files after, so it reads naturally.
 
 ## When Naota asks back with a numbered list
 
-On the dashboard, when Naota must ask about an important parameter (which period, which shop...), it draws buttons. Telegram is a plain-text channel with no such buttons, so Naota degrades the option block into a **question plus a numbered list** (at most 4 options):
+On the dashboard, when Naota must ask about something important (which period, which shop...), it shows buttons. Telegram is plain text with no such buttons, so Naota turns the choices into **a question and a numbered list** (up to 4 choices):
 
 ```
 Which period do you want revenue for?
@@ -182,165 +182,165 @@ Which period do you want revenue for?
 3. Compare with last month
 ```
 
-Answer by sending just the number, for example `2`, or by typing what you want in words. Naota reads the number in the context of the question it just asked, so no special syntax is needed.
+Answer with just the number, for example `2`, or write what you want in words. Naota reads the number in light of the question it just asked, so you need no special format.
 
-## Quick commands in Telegram
+## Short commands in Telegram
 
-Typing `/` in the chat (or pressing the bot's Menu button) shows the command list. Available commands:
+Type `/` in the chat (or press the bot's Menu button) to see the list of commands:
 
-| Command | Effect |
+| Command | What it does |
 |---|---|
-| `/help` | See the guide and command list |
-| `/status` | See the provider, model and brain in use, and whether the bot is busy answering |
-| `/skills` | List the skills in the vault (type `/skill-name` to call one) |
-| `/notes` | Save the message (with images) into the brain's Sources. Type `/notes <content>`, or send an image with the caption `/notes ...` |
-| `/agents` | List agents and say whether any run is in progress |
-| `/workflows` | List workflows |
-| `/model` | View or change the model. Type `/model` with nothing to open a button picker; or type a name directly (for example `/model sonnet`) |
-| `/brain` | View or change the brain (vault) for YOUR session only. Type `/brain` for a button picker; or type a name directly (for example `/brain Kim Khi`). After switching, the conversation resets to load the new brain's memory; other people and the dashboard are unaffected. Files you upload land in the selected brain's inbox |
-| `/retry` | Resend the most recent question |
-| `/usage` | Tokens and cost Naota has measured today and all time, plus the OpenRouter balance when a key is set |
-| `/tasks` | Background tasks that are running, waiting for review, blocked or queued in the brain selected for this session. Warns you when "Auto-run" is off |
-| `/memory` | Index of the long-term memory of the brain selected for this session |
-| `/plan <task>` | One read-only turn that proposes a plan and does nothing outside. On Telegram this is an instruction to the model, without the hub-level gate the web has |
-| `/stop` | Stop the running answer immediately |
-| `/reset` | Start a new conversation (forgetting the old context) |
-| `/cli` | Switch to the Claude engine (Claude Code) |
-| `/or` | Switch to the OpenRouter engine (chat + multi-model MCP) |
+| `/help` | Shows the guide and the command list |
+| `/status` | Shows the provider, model and brain in use, and whether the bot is busy answering |
+| `/skills` | Lists the skills in the vault (type `/skill-name` to use one) |
+| `/notes` | Saves the message (with pictures) into the brain's Sources. Type `/notes <content>`, or send a picture with the caption `/notes ...` |
+| `/agents` | Lists agents and says whether one is running |
+| `/workflows` | Lists workflows |
+| `/model` | Shows or changes the model. `/model` on its own opens a picker with buttons; or type a name (for example `/model sonnet`) |
+| `/brain` | Shows or changes the brain (vault) for YOUR session only. `/brain` on its own opens a picker with buttons; or type a name (for example `/brain Kim Khi`). After switching, the conversation starts over so the new brain's memory is loaded; other people and the dashboard are not affected. Files you upload go into the chosen brain's inbox |
+| `/retry` | Sends your last question again |
+| `/usage` | Tokens and cost Naota has measured today and in total, plus the OpenRouter balance when a key is set |
+| `/tasks` | Background tasks that are running, waiting for review, blocked or queued in the brain chosen for this session. Warns you when "Auto-run" is off |
+| `/memory` | The long-term memory index of the brain chosen for this session |
+| `/plan <task>` | One read-only turn that suggests a plan and does nothing outside. On Telegram this is an instruction to the model, without the hub-level lock the web version has |
+| `/stop` | Stops the running answer at once |
+| `/reset` | Starts a new conversation (forgetting the earlier context) |
+| `/cli` | Switches to the Claude engine (Claude Code) |
+| `/or` | Switches to the OpenRouter engine (chat + multi-model MCP) |
 
-`/notes` has no special branch inside the bot: it runs through the normal skill path, so it also needs an engine other than OpenRouter (see below). Details of that skill are in [Skills](06-skills.md).
+`/notes` has no special handling inside the bot: it goes the normal skill way, so it also needs an engine other than OpenRouter (see below). The skill itself is described in [Skills](06-skills.md).
 
-Details on typing `/model`:
+More about `/model`:
 
-- The button picker from `/model`: pick a CONNECTED provider (the one in use has a ✓ and a model count), then a 2-column model grid, 8 models per page, with ◀ ▶ to page. The model list comes DIRECTLY from the provider (OpenRouter shows all several hundred, Antigravity shows exactly the Antigravity IDE lineup) rather than a hardcoded list.
-- Typing a name works too: a name with a `/` (for example `openai/gpt-4o`) is an OpenRouter model; `gpt-...` or `...-codex` is a ChatGPT model (requiring OAuth); anything else (`opus`, `sonnet`, `fable`) is a Claude model.
-- The picker shows **all 10 providers** like the dashboard Models page, **Antigravity CLI** included; before that it was a hand-written 5-row list, so later providers could not be switched to from a phone. Providers listing no models (commonly: the CLI is installed but not signed in) are hidden for tidiness, except the one in use.
-- Typing `/model <model name>` makes Naota look that name up in the real lists of connected providers and switch to the right one. If the name exists at several providers and none is currently in use, it asks rather than guessing, because guessing wrong silently changes which account pays (a subscription versus per-call API billing).
-- **Changing the model in Telegram pins THAT chat only.** It no longer changes the main model on the web, and other Telegram chats keep following the main model. A chat without a pin follows every model change you make on the web. `/model theo` removes the pin, `/model ghim` pins the model the chat runs now; `/status` says whether the chat is pinned or follows the main model.
+- The `/model` picker: first choose a CONNECTED provider (the one in use has a ✓ and a count of its models), then a grid of models in 2 columns, 8 per page, with ◀ ▶ to turn pages. The models come STRAIGHT from the provider (OpenRouter shows all several hundred, Antigravity shows exactly the Antigravity IDE lineup), not from a fixed list.
+- You can also type a name: a name with a `/` (for example `openai/gpt-4o`) is an OpenRouter model; `gpt-...` or `...-codex` is a ChatGPT model (which needs OAuth); anything else (`opus`, `sonnet`, `fable`) is a Claude model.
+- The picker shows **all 10 providers**, like the Models page on the dashboard, **Antigravity CLI** included. It used to be a hand-written list of 5 rows, so newer providers could not be chosen from a phone. Providers with no models listed (usually: the CLI is installed but not signed in) are hidden to keep things tidy, except the one in use.
+- With `/model <model name>`, Naota looks the name up in the real lists of your connected providers and switches to the right one. If the name exists at several providers and none of them is in use, it asks instead of guessing, because a wrong guess quietly changes which account pays (a subscription versus per-call API billing).
+- **Changing the model in Telegram fixes it for THAT chat only.** It no longer changes the main model on the web, and other Telegram chats keep following the main model. A chat without a fixed model follows every model change you make on the web. `/model theo` removes the fixed model, `/model ghim` fixes the model the chat is using now; `/status` says whether the chat has a fixed model or follows the main one.
 
-## MCP and skills over Telegram
+## MCP and skills in Telegram
 
-- **Every engine can use Naota's MCP over Telegram**, because tools go through the MCP Hub rather than being bound to one engine. The bot's own `/help` text says so: ChatGPT/Codex and OpenRouter can both use Naota's MCP. You see it really happening when the status message shows "⚙ Calling tool: ...".
-- Call a skill with `/skill-name`. This path does block one case: on the OpenRouter engine, typing `/skill-name` makes the bot say "⚠ Skills need the Claude CLI engine. Send /cli to switch, then /skill-name again."
-- Switch engine inside Telegram: `/cli` returns to Claude (the bot replies "✅ Provider: Anthropic (Claude Code), full MCP, POS/Ads/vault questions work."), `/or` moves to OpenRouter (the bot replies "✅ Provider: OpenRouter (`<model>`), chat + multi-model MCP."). Switching here switches the whole Naota system (dashboard and bot share one model configuration).
-- To use `/or` you need an OpenRouter key set on the [Models & engines](10-models-and-engines.md) page; without one the bot says "⚠ No OpenRouter key, set it in Models on the dashboard first."
+- **Every engine can use Naota's MCP through Telegram**, because tools go through the MCP Hub instead of belonging to one engine. The bot's own `/help` says so: ChatGPT/Codex and OpenRouter can both use Naota's MCP. You see it happen when the status message shows "⚙ Calling tool: ...".
+- Use a skill with `/skill-name`. One case is blocked here: on the OpenRouter engine, typing `/skill-name` makes the bot say "⚠ Skills need the Claude CLI engine. Send /cli to switch, then /skill-name again."
+- Changing engine from Telegram: `/cli` goes back to Claude (the bot answers "✅ Provider: Anthropic (Claude Code), full MCP, POS/Ads/vault questions work."), `/or` moves to OpenRouter (the bot answers "✅ Provider: OpenRouter (`<model>`), chat + multi-model MCP."). This changes it for the whole Naota system (the dashboard and the bot share one model setting).
+- `/or` needs an OpenRouter key set on the [Models & engines](10-models-and-engines.md) page; without one the bot says "⚠ No OpenRouter key, set it in Models on the dashboard first."
 
-## Access control: only you can use the bot
+## Keeping the bot to yourself
 
-- The **Allowed Chat IDs** field is the allow list. Only Telegram accounts whose ID is listed can message the bot. A stranger gets: "You are not allowed to use this Naota bot."
-- If you leave the Chat ID field empty, anyone who finds the bot can use it. Do not leave it empty, because the bot can touch your vault and your numbers. Always set at least 1 Chat ID.
-- To share one bot with more people: add their Chat IDs, comma separated, and click **Save & enable**. The **Send test** button messages ALL IDs and reports which failed (usually someone who has not pressed Start).
-- Each person has their **own conversation thread**: each Chat ID's context is separate and does not bleed across, and two people can message at once without waiting for each other. `/reset` and `/stop` only affect the sender's own session. Even so, everyone shares **one vault and the same permissions** (anyone can read and write your data, numbers and brain), so only add IDs you trust. For complete separation of data too, run a separate Naota and bot per person.
+- The **Allowed Chat IDs** box is the guest list. Only Telegram accounts whose ID is on it can talk to the bot. Anyone else gets: "You are not allowed to use this Naota bot."
+- If you leave the Chat ID box empty, anybody who finds the bot can use it. Do not leave it empty: the bot can reach your vault and your figures. Always put in at least 1 Chat ID.
+- To share one bot with more people, add their Chat IDs separated by commas and press **Save & enable**. **Send test** writes to ALL the IDs and tells you which failed (usually someone who has not pressed Start).
+- Each person gets **their own conversation thread**: the context of each Chat ID is kept apart, and two people can write at the same time without waiting for each other. `/reset` and `/stop` only affect the sender's own session. Still, everyone shares **one vault and the same permissions** (anyone can read and change your data, figures and brain), so only add IDs you trust. To keep data completely separate too, run a separate Naota and bot for each person.
 
-## Who receives background notifications
+## Who gets the background notifications
 
-When several people share a bot, you need to know whose phone each notification reaches. Not everything goes to everyone.
+When several people share a bot, you need to know whose phone each notification goes to. Not everything goes to everyone.
 
-| Notification kind | Who receives it |
+| Kind of notification | Who gets it |
 |---|---|
-| The result of each loop iteration on [Recurring jobs](08-recurring-jobs.md) | EXACTLY the person who requested the loop, if that ID is on the allow list. When the requester is unknown (for example a loop created on the web), the **first ID** on the list |
-| A finished Kanban job, see [Work / Kanban](21-kanban-work.md) | As above: the requester, or the first ID when unknown |
-| A reminder coming due | The chat_id that scheduled it. If the reminder has no chat_id, or that chat_id is no longer on the allow list, it goes to ALL IDs |
-| A loop auto-pausing | ALL IDs on the allow list |
-| The engine-down light (the brain stopped responding) | ALL IDs on the allow list, once per outage |
-| A Zalo message matching a rule, see [Zalo channel](12-zalo-agent-mcp.md) | The owner set in the listener configuration; unset, the first ID |
+| The result of each round of a loop in [Recurring jobs](08-recurring-jobs.md) | EXACTLY the person who asked for the loop, if that ID is on the guest list. If it is not known who asked (for example, a loop made on the web), the **first ID** on the list |
+| A finished Kanban job, see [Work / Kanban](21-kanban-work.md) | The same: whoever asked, or the first ID if unknown |
+| A reminder that is due | The chat_id that set it. If the reminder has no chat_id, or that chat_id is no longer on the guest list, it goes to ALL IDs |
+| A loop pausing itself | ALL IDs on the guest list |
+| The engine-down warning (the brain stopped answering) | ALL IDs on the guest list, once per outage |
+| A Zalo message that matches a rule, see [Zalo channel](12-zalo-agent-mcp.md) | The owner set in the listener settings; if none is set, the first ID |
 
-In short: **work results go to whoever asked for the work**, and **system warnings go to the whole household**.
+In short: **results of work go to the person who asked for the work**, and **system warnings go to everyone in the house**.
 
-## Telegram conversations share the dashboard history
+## Telegram chats are kept with the dashboard history
 
-Every Telegram exchange is saved exactly as if you chatted on the dashboard: into the conversation history, into the brain's memory log, and into the self-learning loop. In the 🕘 History sidebar, conversations from the bot carry a **TG** label so you do not confuse them with ones you opened on the web. See [Sessions](04-sessions.md).
+Every Telegram exchange is saved just as if you had chatted on the dashboard: in the conversation history, in the brain's memory log, and in the self-learning loop. In the 🕘 History sidebar, conversations from the bot have a **TG** label so you do not mix them up with ones you started on the web. See [Sessions](04-sessions.md).
 
-Conversations are attached to the **brain selected for your Telegram session** (changed with `/brain`), so they only appear while the dashboard is viewing that brain.
+Conversations belong to the **brain chosen for your Telegram session** (changed with `/brain`), so they only appear while the dashboard is showing that brain.
 
-### Why Telegram conversations get cut into pieces
+### Why Telegram chats are split into pieces
 
-On the dashboard you click "＋ New conversation" yourself, so a conversation never grows forever. On Telegram almost nobody types `/reset`, so left alone one Chat ID would be stuck in one endless conversation that is heavy to open. Naota moves to a **new conversation** when:
+On the dashboard you press "＋ New conversation" yourself, so a conversation never grows for ever. On Telegram hardly anyone types `/reset`, so each Chat ID would otherwise be stuck in one endless conversation that is slow to open. Naota starts a **new conversation** when:
 
-- you go more than **12 hours** without messaging, or
+- you have not written for more than **12 hours**, or
 - the current one is long enough (about **100 exchanges**), or
-- you type `/reset`, switch brains with `/brain`, or the server restarts.
+- you type `/reset`, change brains with `/brain`, or the server restarts.
 
-The important part: this splitting only affects **the archive you reread**, and does **not touch Naota's memory during the conversation**. You keep messaging normally and Naota keeps the thread; the dashboard simply shows the history in readable pieces rather than one huge block.
+What matters: this only affects **the archive you read back later**, and does **not change Naota's memory while you are chatting**. You keep writing as usual and Naota keeps the thread; the dashboard just shows the history in pieces that are easy to read, instead of one huge block.
 
-Telegram pieces older than **30 days** are archived so the list does not flood. Archived, not deleted: the content is still findable through search.
+Telegram pieces older than **30 days** are archived so the list does not overflow. They are archived, not deleted: search still finds them.
 
-## Checking the bot's state
+## Checking how the bot is doing
 
-Two ways:
+There are two ways:
 
-1. On the dashboard: open **Admin channels** (the **Connections** group) and read the status on the Telegram tab (described in Step 2). This is the fastest and clearest way.
-2. In Telegram: type `/status`. The bot reports the provider, model, brain in use, your session, and whether it is busy or idle.
+1. On the dashboard: open **Admin channels** (in the **Connections** group) and read the status on the Telegram tab (explained in Step 2). This is the quickest and clearest way.
+2. In Telegram: type `/status`. The bot tells you the provider, model and brain in use, your session, and whether it is busy or free.
 
-The **System** group at the top of the **Settings** page also shows Telegram as "On" or "Off" at a glance, with a button jumping to the **Admin channels** page; the detailed configuration stays there.
+The **System** group at the top of the **Settings** page also shows Telegram as "On" or "Off" at a glance, with a button that takes you to the **Admin channels** page, where the detailed settings are.
 
-## Quick reference: buttons and states
+## Buttons and fields at a glance
 
-| Button / field | Where | Effect |
+| Button / field | Where | What it does |
 |---|---|---|
-| Switch at the top | Telegram tab, Admin channels page | Turns the bot on or off IMMEDIATELY, no Save needed. The token is kept while off |
-| Bot token | Telegram card | The token from BotFather. Once set, leave it empty unless changing it |
-| Allowed Chat IDs | Telegram card | The allow list. Several IDs separated by commas |
-| Save & enable | Telegram card | Save the configuration and restart the bot immediately |
-| Send test | Telegram card | Fire a test message to every ID on the allow list. It does NOT prove the bot is receiving |
+| The switch at the top | Telegram tab, Admin channels page | Turns the bot on or off AT ONCE, without Save. The token is kept while it is off |
+| Bot token | Telegram card | The token from BotFather. Once saved, leave the box empty unless you are changing it |
+| Allowed Chat IDs | Telegram card | The guest list. Separate several IDs with commas |
+| Save & enable | Telegram card | Saves the settings and restarts the bot at once |
+| Send test | Telegram card | Sends a test message to every ID on the guest list. It does NOT prove the bot is listening |
 
 ## Tips
 
-- After changing the token or Chat IDs, always click **Save & enable** again; Naota restarts the bot with the new configuration and nothing else is needed.
-- Very long answers are split into consecutive messages by Telegram, which read normally.
-- To ask about a completely new topic without old context, type `/reset` first.
-- If the bot rambles or you asked the wrong thing, type `/stop` to cut it, then `/retry` if you want the same question again.
-- Snapping a photo of an invoice, business card or price list with the caption `/notes ...` is the fastest way to push something into the brain while standing in a shop.
-- Before sending an image or file, check that `/brain` points at the brain you want: the file lands in that brain's inbox, not the default one.
-- Telegram cannot render markdown tables, so Naota is instructed to answer this channel in short message style, using bold, italics and `code` instead of tables.
-- On a VPS, protect the dashboard with a password on the [Security & accounts](14-security-and-accounts.md) page alongside setting Telegram Chat IDs.
+- After changing the token or the Chat IDs, always press **Save & enable** again. Naota restarts the bot with the new settings, and nothing else is needed.
+- Telegram splits very long answers into several messages in a row; they read normally.
+- To ask about something completely new without the old context, type `/reset` first.
+- If the bot goes off track or you asked the wrong thing, type `/stop` to cut it off, then `/retry` if you want the same question again.
+- A photo of an invoice, a business card or a price list with the caption `/notes ...` is the quickest way to put something into the brain while you are standing in a shop.
+- Before sending a picture or file, check that `/brain` points at the brain you want: the file goes into that brain's inbox, not the default one.
+- Telegram cannot show markdown tables, so Naota is told to answer on this channel in short message style, using bold, italics and `code` instead of tables.
+- On a VPS, protect the dashboard with a password on the [Security & accounts](14-security-and-accounts.md) page as well as setting Telegram Chat IDs.
 
-## Common problems
+## When something goes wrong
 
-**The status line reads 🔴 409.** The same bot token is being polled elsewhere (another Naota instance, another machine, or a leftover webhook). One token may only run in 1 place. The Naota bot clears webhooks on startup; if 409 persists, stop the other Naota or create a new bot token with BotFather. Afterwards, click **Save & enable** again.
+**The status line says 🔴 409.** The same bot token is being used somewhere else (another copy of Naota, another machine, or a leftover webhook). A token can only run in 1 place. The Naota bot removes webhooks when it starts; if 409 keeps coming back, stop the other Naota or make a new bot token with BotFather. Then press **Save & enable** again.
 
-**Send test reports a missing token or Chat ID.** You have not saved both. Fill in the token and Chat ID, click **Save & enable**, then test.
+**Send test says the token or Chat ID is missing.** You have not saved both. Fill in the token and Chat ID, press **Save & enable**, then test.
 
-**The test succeeds but messaging the bot gets no reply.** Testing and receiving are different things. Check whether the status line reads 🟢 **Bot is receiving**. If it is ⚪ or 🔴, act on that line (re-enable it, or fix the 409).
+**The test works but the bot does not answer your messages.** Testing and listening are different things. Check that the status line says 🟢 **Bot is receiving**. If it shows ⚪ or 🔴, do what that line says (switch it on again, or fix the 409).
 
-**Messaging the bot returns "You are not allowed to use this Naota bot."** The Chat ID set in Naota does not match the account messaging it. Get the right Chat ID from @userinfobot, paste it into the Chat ID field and Save & enable.
+**Writing to the bot gives "You are not allowed to use this Naota bot."** The Chat ID in Naota is not the one of the account writing to it. Get the right Chat ID from @userinfobot, paste it into the Chat ID box and press Save & enable.
 
-**The "🤔 Naota is working…" message never changes.** That turn has not called a tool yet so there is nothing to report, or the engine is waiting. When done it becomes a trail line (`⚙ ...` or `✓ Answered directly`). If it sticks on "🤔" with no answer following, that turn failed; check the status on the **Admin channels** page.
+**The "🤔 Naota is working…" message never changes.** That turn has not used a tool yet, so there is nothing to show, or the engine is waiting. When it is done it turns into a record line (`⚙ ...` or `✓ Answered directly`). If it stays on "🤔" and no answer follows, that turn failed; check the status on the **Admin channels** page.
 
-**Typing `/skill-name` reports that the Claude CLI engine is needed.** You are on the OpenRouter engine. Type `/cli` to return to Claude, then call the skill again.
+**Typing `/skill-name` says the Claude CLI engine is needed.** You are on the OpenRouter engine. Type `/cli` to go back to Claude, then use the skill again.
 
-**You sent a file and Naota says it cannot read it.** Check 2 things: whether the file is over 20MB (the Telegram bot API download ceiling), and whether it is a video or video note (Naota cannot watch those; send it as a document or type instead).
+**You sent a file and Naota says it cannot read it.** Check 2 things: whether the file is over 20MB (Telegram's bot API download limit), and whether it is a video or video note (Naota cannot watch those; send it as a document or type instead).
 
-**Sending a voice message reports that an ear is needed.** Nothing on this machine turns speech into text yet. Connect a ChatGPT plan on the **Models** page, or paste a Groq key (console.groq.com, free tier), an OpenAI or a Gemini key, or install the **offline ear** on the **Tools** page. No bot restart needed.
+**A voice message says an ear is needed.** Nothing on this machine turns speech into text yet. Connect a ChatGPT plan on the **Models** page, or paste a Groq key (console.groq.com, free tier), an OpenAI key or a Gemini key, or install the **offline ear** on the **Tools** page. No bot restart needed.
 
-**Naota mishears you.** Record closer to the microphone, speak slowly, and avoid noise. Very short utterances (one or two words) are also easy to mishear; a full sentence is far more accurate. For actions with outside effects Naota reads back what it heard before acting, so you get a chance to catch it.
+**Naota mishears you.** Hold the phone closer, speak slowly, and avoid noise. Very short phrases (one or two words) are also easy to mishear; a whole sentence works much better. For actions that affect the outside world, Naota reads back what it heard before acting, so you have a chance to correct it.
 
-**Naota says it created a file but you did not receive it.** Only files created or edited in that same turn, under 50MB, at most 10 per turn, are auto-attached. For an older file, ask Naota to resend it by name.
+**Naota says it made a file but you did not get it.** Only files made or changed in that same turn, under 50MB, up to 10 per turn, are attached automatically. For an older file, ask Naota to send it again by name.
 
-**An old image in the conversation shows a grey "Image expired" box.** The media cache (`attachments/` and `inbox/`) cleaned files older than 30 days or over the 300MB ceiling. Content already distilled into `.md` notes is untouched.
+**An old picture in the conversation shows a grey "Image expired" box.** The media cache (`attachments/` and `inbox/`) cleaned up files older than 30 days or past the 300MB limit. Anything already turned into `.md` notes is untouched.
 
-**You changed the configuration and the bot behaves as before.** Wait a few seconds and reload the **Admin channels** page so the status updates. If it still is not 🟢, see [Troubleshooting & FAQ](17-troubleshooting.md).
+**You changed the settings but the bot behaves as before.** Wait a few seconds and reload the **Admin channels** page so the status updates. If it still is not 🟢, see [Troubleshooting & FAQ](17-troubleshooting.md).
 
-## Token saving applies to Telegram too
+## Token saving works on Telegram too
 
-The level you pick on the Settings page (**Optimised** / **Ultra saving**) applies to the Telegram channel as well, not only dashboard chat.
+The level you choose on the Settings page (**Optimised** / **Ultra saving**) applies to the Telegram channel as well, not just to dashboard chat.
 
-Before that, both levels were wired only into the dashboard, so enabling them still sent the whole of `CLAUDE.md` + `MEMORY.md` on every Telegram turn. No error appeared; the token bill simply did not drop on the channel most people use most.
+Before, both levels were only connected to the dashboard, so even with them on, every Telegram turn still sent the whole of `CLAUDE.md` + `MEMORY.md`. No error showed; the token bill just did not go down on the channel most people use most.
 
 What the two levels do:
 
-- **Optimised**: replaces `CLAUDE.md` + `MEMORY.md` with the memories and skills selected for the question you just asked.
-- **Ultra saving**: for questions needing no lookup (ordinary Q&A, short calculations), calls the model **exactly once** with a small capsule and no tool table loaded.
+- **Optimised**: replaces `CLAUDE.md` + `MEMORY.md` with the memories and skills chosen for the question you just asked.
+- **Ultra saving**: for questions that need no lookup (ordinary questions, short calculations), it calls the model **exactly once** with a small package and no tool list loaded.
 
-Questions needing lookups, data sources or attached files take the full path as before; the shortcut only accepts turns it is certain it can answer. A shortcut that misses (a subscription token expiring, say) also falls back to the full path, so you still get an answer.
+Questions that need lookups, data sources or attached files go the full way as before; the shortcut only takes turns it is sure it can answer. If the shortcut fails (a subscription token running out, for example), it also falls back to the full way, so you still get an answer.
 
-Schedule commands ("cancel the reminder...") are always handled by the schedule gateway; the shortcut never steals those turns.
+Schedule commands ("cancel the reminder...") are always handled by the schedule gateway; the shortcut never takes those turns.
 
-## Related
+## See also
 
-- [Models & engines](10-models-and-engines.md) - choosing the provider and model for both dashboard and bot.
-- [Connections & business data](09-connections-and-business-data.md) - wiring data sources so you can ask for real numbers over Telegram.
+- [Models & engines](10-models-and-engines.md) - choosing the provider and model for both the dashboard and the bot.
+- [Connections & business data](09-connections-and-business-data.md) - plugging in data sources so you can ask for real figures over Telegram.
 - [Recurring jobs & reminders](08-recurring-jobs.md) and [Work / Kanban](21-kanban-work.md) - where the background reports sent to the bot come from.
-- [Zalo channel](12-zalo-agent-mcp.md) - the other channel, which reads and reports Zalo messages into this same Telegram bot.
-- [File manager](05-file-manager.md) - seeing where uploaded files land in the brain.
-- [.env configuration](16-env-configuration.md) - advanced configuration through the environment file.
+- [Zalo channel](12-zalo-agent-mcp.md) - the other channel, which reads Zalo messages and reports them to this same Telegram bot.
+- [File manager](05-file-manager.md) - seeing where uploaded files end up in the brain.
+- [.env configuration](16-env-configuration.md) - advanced settings through the environment file.

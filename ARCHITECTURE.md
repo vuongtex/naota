@@ -1,24 +1,24 @@
-# NAOTA architecture
+# How NAOTA is built
 
-This is the entry point for contributors. Read it before touching code. It describes how the
-pieces fit together today (version in [VERSION](VERSION)); every claim here was checked against
-the code, and file paths are given so you can verify them yourself.
+Start here if you plan to contribute, and read it before you change any code. It explains how
+the parts connect in the current release (the number is in [VERSION](VERSION)). Each statement
+below was checked against the code, and file paths are included so you can check them too.
 
-The code base was written in Vietnamese: comments, docstrings and most identifiers are
-Vietnamese without diacritics (`bat` = start, `nhac_hen` = reminder, `viec_nen` = background
-job). Keep GLOSSARY open while reading the code.
+Most of the code base is written in Vietnamese. Comments, docstrings and many identifiers are
+Vietnamese with the diacritics removed (`bat` means start, `nhac_hen` means reminder, `viec_nen`
+means background job). Have GLOSSARY at hand while you read.
 
 ## What Naota is
 
-Naota is a self-hosted personal AI assistant for "business and life". It runs as one Python
-FastAPI server with a plain-JavaScript dashboard, and keeps everything it knows in a folder of
-markdown files (the "Second Brain", Obsidian-compatible). The model behind it is swappable: the
-user picks a "brain" (a subscription CLI such as Claude Code, or an API provider such as
-OpenRouter) and every brain gets the same tools through Naota's own MCP Hub. Naota is an
-orchestration layer, not an inference layer: when an answer is wrong, look first at the prompt
-it built, the tools it allowed and the brain folder it pointed at.
+Naota is a personal AI assistant for "business and life" that you host yourself. It is a single
+Python FastAPI server plus a dashboard written in plain JavaScript. Everything it knows is kept
+as markdown files in one folder, the "Second Brain", which Obsidian can open. The model is
+replaceable: the user chooses a "brain", either a subscription CLI like Claude Code or an API
+provider like OpenRouter, and Naota's MCP Hub hands every brain the same set of tools. Naota
+orchestrates; it does not run inference. So when an answer comes out wrong, first inspect the
+prompt Naota assembled, the tools it allowed and the brain folder it used.
 
-## The big picture
+## Overview
 
 ```mermaid
 flowchart LR
@@ -46,204 +46,243 @@ flowchart LR
   BG["Background work<br/>Kanban, loops, reminders,<br/>self-learning"] --> R
 ```
 
-### One chat turn, step by step
+### The path of a single chat turn
 
-1. **Browser.** The user types or speaks. `dashboard/app.js` holds the WebSocket to `/ws`;
-   `dashboard/voice.js` and the `voice-*.js` files handle speech.
-2. **`/ws` in `server/main.py`** (section "WebSocket - Voice chat"). A turn is a server-side
-   job owned by `chat_runtime.ChatRuntime`, so closing or reloading the tab does not cancel it;
-   the socket is only a subscriber.
-3. **Prompt.** `build_system_prompt()` concatenates the repo-root `CLAUDE.md` (the "prompt
-   kernel"), the brain's `memory/MEMORY.md`, project and session blocks, the skill index, the
-   channel block (`channel_context.py`) and a language block at the end.
-4. **Pick the brain.** `_chat_provider_for_session()` reads `settings.json` (`model.main`, or a
-   model pinned on that session) and returns a provider from `PROVIDER_DEFS`.
-5. **Run the engine.** Every engine yields the same event stream:
-   `{type: text | tool_call | tool_result | final | error}` (contract documented at the top of
-   `server/claude_sdk_engine.py`).
-6. **Tools** go through the MCP Hub, which merges tools from every connection, enforces
-   permissions in code, and writes an audit log.
-7. **Stream back** over the socket; `dashboard/chat-render.js` renders markdown.
-8. **After the turn.** `_persist_turn()` saves it to SQLite (`sessions.py`, with FTS5 search)
-   and `learn.py` may later distil memories from it.
+1. **In the browser**, the user types or talks. `dashboard/app.js` owns the WebSocket to `/ws`,
+   while `dashboard/voice.js` and the `voice-*.js` files take care of speech.
+2. **The `/ws` handler** lives in `server/main.py`, under the section "WebSocket - Voice chat".
+   Each turn is a server-side job held by `chat_runtime.ChatRuntime`. The socket only subscribes
+   to it, so a closed or reloaded tab does not stop the turn.
+3. **The prompt** comes from `build_system_prompt()`. It joins the repo-root `CLAUDE.md` (the
+   "prompt kernel"), the brain's `memory/MEMORY.md`, the project and session blocks, the skill
+   index, the channel block (`channel_context.py`) and, last, a language block.
+4. **Choosing the brain:** `_chat_provider_for_session()` looks at `settings.json` (`model.main`,
+   or the model pinned on that session) and hands back a provider from `PROVIDER_DEFS`.
+5. **Running the engine:** all engines emit one shared event stream,
+   `{type: text | tool_call | tool_result | final | error}`. The contract is written at the top
+   of `server/claude_sdk_engine.py`.
+6. **Tool calls** pass through the MCP Hub. It combines the tools of all connections, checks
+   permissions in code and keeps an audit log.
+7. **The answer streams back** on the socket, and `dashboard/chat-render.js` draws the markdown.
+8. **Once the turn ends**, `_persist_turn()` stores it in SQLite (`sessions.py`, searchable with
+   FTS5). Later, `learn.py` may extract memories from it.
 
-Telegram, the Zalo Bot channel, the CLI and dedicated chatbots all share one shell instead:
-`_tg_answer()` / `_tg_answer_engine()` in `main.py`, called with `channel="telegram"`,
-`"zalo"`, `"cli"` and so on. A new channel should reuse that shell rather than copy it.
+The other ways in (Telegram, the Zalo Bot channel, the CLI and dedicated chatbots) all go
+through one common shell: `_tg_answer()` / `_tg_answer_engine()` in `main.py`, called with
+`channel="telegram"`, `"zalo"`, `"cli"` and so on. Build any new channel on that shell; do not
+duplicate it.
 
-## Engines (the swappable brain)
+## Engines: the replaceable brain
 
-`PROVIDER_DEFS` in `server/main.py` lists 12 providers. Their `kind` describes capability, not
-vendor:
+There are 12 providers in `PROVIDER_DEFS` (`server/main.py`). The `kind` of a provider says what
+it can do, not who sells it:
 
-| kind | Providers (`id`) | Where | What it can do |
-|------|------------------|-------|----------------|
-| `cli` | `anthropic-cli` (Claude Code), `grok-cli`, `antigravity-cli` | `claude_sdk_engine.py` via `claude_cli.claude_engine()`, `grok_cli.py`, `antigravity_cli.py` | Runs the vendor's own agent binary on the user's subscription: native MCP, shell, web fetch, sub-agents |
-| `oauth` | `openai-oauth` (ChatGPT via Codex) | `CodexCLI` in `claude_cli.py` (spawns `codex exec`) | Same as `cli` |
-| `api` | `openrouter`, `anthropic-api`, `openai`, `gemini`, `groq`, `ollama` (Cloud), `ollama-local`, `openai-compat` | `engine.py` (`*_chat_with_mcp`), driven by `main._api_stream_mcp()` | Tool loop over the hub, vault file tools, at most `NAOTA_MAX_TOOL_ROUNDS_CODING` (default 500, max 2000, 0 = none) tool rounds per turn for the owner's work including background work, `NAOTA_MAX_TOOL_ROUNDS` (default 30) for customer bots; older tool results are trimmed past `NAOTA_TOOL_LOOP_BUDGET_CHARS` |
+- **`cli`**: `anthropic-cli` (Claude Code), `grok-cli` and `antigravity-cli`. Code:
+  `claude_sdk_engine.py` through `claude_cli.claude_engine()`, `grok_cli.py`,
+  `antigravity_cli.py`. Each runs the vendor's own agent binary on the user's plan, which brings
+  native MCP, a shell, web fetching and sub-agents.
+- **`oauth`**: `openai-oauth` (ChatGPT through Codex). Code: `CodexCLI` in `claude_cli.py`,
+  which starts `codex exec`. It can do everything `cli` can.
+- **`api`**: `openrouter`, `anthropic-api`, `openai`, `gemini`, `groq`, `ollama` (Cloud),
+  `ollama-local` and `openai-compat`. Code: `engine.py` (`*_chat_with_mcp`), driven by
+  `main._api_stream_mcp()`. These get a tool loop over the hub and the vault file tools. The
+  owner's work, background work included, may use up to `NAOTA_MAX_TOOL_ROUNDS_CODING` tool
+  rounds per turn (500 by default, 2000 at most, 0 for no limit); customer bots use
+  `NAOTA_MAX_TOOL_ROUNDS` (30 by default). Once results pass `NAOTA_TOOL_LOOP_BUDGET_CHARS`, the
+  older ones are cut down.
 
-Things worth knowing:
+Good to know:
 
-- Naota never reads the user's Claude login token; it runs the real `claude` binary through the
-  official `claude-agent-sdk` (see `claude_auth.py` for why). Codex, Grok and Antigravity also
-  keep their own credentials.
-- Gemini CLI was removed (Google cut personal tiers); Antigravity CLI replaced it.
-- Background work can use a different, cheaper engine: `aux_engine.py`.
-- `compaction.py` summarises long histories for API engines, which resend history every turn.
-- `limit_learner.py` and `limit_resume.py` learn rate limits from provider errors and re-run a
-  turn when a subscription quota reopens.
+- Naota does not read the user's Claude login token. It starts the real `claude` binary through
+  the official `claude-agent-sdk` (`claude_auth.py` explains why). Codex, Grok and Antigravity
+  likewise hold their own credentials.
+- Gemini CLI is gone, because Google ended its personal tiers. Antigravity CLI took its place.
+- Background jobs may run on another, cheaper engine: see `aux_engine.py`.
+- API engines resend the whole history each turn, so `compaction.py` condenses long histories
+  for them.
+- `limit_learner.py` and `limit_resume.py` pick up rate limits from provider errors and run a
+  turn again once a subscription quota opens.
 
-User docs: [docs/en/10-models-and-engines.md](docs/en/10-models-and-engines.md).
+For users: [docs/en/10-models-and-engines.md](docs/en/10-models-and-engines.md).
 
-## The MCP Hub and permissions
+## MCP Hub and permissions
 
-`server/mcp_hub.py` is the single tool gateway. CLI engines see it as one MCP server named
-`naota` (`POST /hub/mcp`, answered only for a caller on this machine and authenticated by
-`STATE_DIR/.hub_token`); API engines call
-`discover_all()` in process. Either way the same rules apply:
+Every tool call goes through one gateway, `server/mcp_hub.py`. A CLI engine sees it as a single
+MCP server called `naota` (`POST /hub/mcp`, which answers only callers on this machine that
+present `STATE_DIR/.hub_token`). An API engine calls `discover_all()` inside the process. The
+rules are the same on both paths:
 
-- **Connector vs connection.** `system/mcp-catalog.json` (read by `mcp_catalog.py`) holds
-  connector *templates*: URL or command, auth method, which tools read and which write.
-  `mcp_store.py` holds *connections*: an account the user actually connected, secrets encrypted.
-- **Three levels, enforced in code.** Each connection has a `perm` (`readonly`, `safe`, `full`);
-  each run has a `mode` (`suggest` forces readonly, `auto` caps at safe, `full` follows perm).
-  The hub applies the stricter of the two in `mcp_catalog.allowed()`, regardless of what the
-  prompt says.
-- **Transports.** `mcp_client.py` keeps a long-lived session pool over HTTP/SSE, stdio (local
-  servers such as `naota-zalo`) and "internal" Python bridges (`botcake_mcp.py`,
-  `substack_mcp.py`). `oauth_mcp.py` does MCP OAuth 2.1 so no engine needs a terminal login.
-- **Result shaping.** A connection result read by a model is shaped by `tool_result_shaper.py`
-  (see the module map); `naota_query` reads the stored full copy back or computes over it.
-- **Plugins.** `plugins_host.py` loads Python plugin folders (`plugin.yaml` + `plugin.py`) from,
-  in order: `system/plugins/` (bundled), installed packs, `STATE_DIR/plugins/` (global user
-  plugins) and `<brain>/plugins/`. User plugins load by default when their manifest is enabled;
-  `NAOTA_ENABLE_USER_PLUGINS=false` turns them off.
-  Naota's own tools (`naota_task`, `naota_schedule`, `naota_ui`, ...) are bundled plugins.
-- **Packs.** `packs.py` loads extension packs from `STATE_DIR/packs/` so connectors and plugins
-  can ship without a new release; `pack_install.py`, `packs_fetch.py` (HTTPS only, SSRF
-  guarded), `packs_store.py` and `pack_vault.py` handle install, download, the store index and
-  agents/skills a pack writes into a brain.
+- **Connectors and connections are different things.** `system/mcp-catalog.json`, read by
+  `mcp_catalog.py`, stores connector *templates*: the URL or command, the auth method, and which
+  tools read and which write. `mcp_store.py` stores *connections*, meaning accounts the user has
+  really connected, with their secrets encrypted.
+- **Three permission levels, checked in code.** A connection carries a `perm` (`readonly`,
+  `safe` or `full`) and a run carries a `mode` (`suggest` forces readonly, `auto` stops at safe,
+  `full` follows perm). `mcp_catalog.allowed()` in the hub applies whichever is stricter, no
+  matter what the prompt asks.
+- **Transports.** `mcp_client.py` holds a pool of long-lived sessions over HTTP/SSE, over stdio
+  (local servers like `naota-zalo`) and over "internal" Python bridges (`botcake_mcp.py`,
+  `substack_mcp.py`). `oauth_mcp.py` implements MCP OAuth 2.1, so no engine ever needs a login
+  in a terminal.
+- **Shaping results.** Before a model reads a connection result, `tool_result_shaper.py` shapes
+  it (see the module map). `naota_query` reads the full stored copy back, or computes over it.
+- **Plugins.** `plugins_host.py` loads Python plugin folders (`plugin.yaml` plus `plugin.py`)
+  from these places, in this order: `system/plugins/` (bundled), installed packs,
+  `STATE_DIR/plugins/` (user plugins for every brain) and `<brain>/plugins/`. A user plugin
+  loads by default if its manifest is enabled, and `NAOTA_ENABLE_USER_PLUGINS=false` switches
+  them all off. Naota's own tools (`naota_task`, `naota_schedule`, `naota_ui`, ...) are
+  themselves bundled plugins.
+- **Packs.** `packs.py` loads extension packs from `STATE_DIR/packs/`, which lets connectors and
+  plugins ship between releases. Install, download, the store index, and the agents and skills
+  a pack writes into a brain are handled by `pack_install.py`, `packs_fetch.py` (HTTPS only, with
+  an SSRF guard), `packs_store.py` and `pack_vault.py`.
 
 ## Background work
 
-All of it is started from FastAPI `startup` hooks in `main.py`. A 30-second scheduler loop
-(`_scheduler_loop`) ticks loops, self-learning, reminders, budgets, GitHub sync, the
-operations index and media cleanup; Kanban has its own dispatcher.
+Everything here starts from FastAPI `startup` hooks in `main.py`. A scheduler loop
+(`_scheduler_loop`) wakes every 30 seconds to drive loops, self-learning, reminders, budgets,
+GitHub sync, the operations index and media cleanup. Kanban runs its own dispatcher.
 
-| What | Module | Stored in | Notes |
-|------|--------|-----------|-------|
-| Kanban tasks | `tasks.py`, `task_store.py` | `STATE_DIR/kanban.sqlite3` (+ JSON snapshot in `<brain>/Naota/kanban.json`) | Dispatcher claims tasks atomically and runs them as asyncio tasks |
-| Loops | `self_improve.py` | `<brain>/Naota/loops/<slug>.md`, state in `Naota/loop-state.json` | "Every X minutes find one unit of work"; run one at a time |
-| Reminders and cron jobs | `reminders.py`, `cron_util.py` | `<brain>/Naota/reminders.json` | Dependency-free 5-field cron parser |
-| Webhook triggers | `webhook_triggers.py` | `STATE_DIR/webhooks.json` (token hashes only) | `POST /hooks/<id>` runs a workflow or job from an outside event |
-| Incidents | `incident_desk.py` | `STATE_DIR/incidents.json` | A broken background run reaches Naota Core: retried once or the owner is told what to fix |
-| Health scan | `sentinel.py`, `tools/sentinel.py` | (read only) | Groups failures from every store by cause; runs without the server |
-| Workflows | `execute_workflow()` in `main.py`, `workflow_runtime.py`, `workflow_runs.py` | `<brain>/workflows/<slug>.md`, run history in SQLite | A chain of agent steps with checkpoints |
-| Self-learning | `learn.py`, `git_brain.py` | `<brain>/memory/` | The learning fork is read-only; only trusted Python writes, and only when the brain is a git checkout |
-| Results inbox | `inbox.py`, `webpush.py` | `STATE_DIR/inbox.json` | Every background result lands here, plus browser push |
-| Honesty guards | `background_status.py`, `tien_trinh_nen.py`, `luot_dang_chay.py` | | Catch "I will report back" promises with no job behind them; adopt background shell processes an engine left running |
+- **Kanban tasks**: `tasks.py`, `task_store.py`. Stored in `STATE_DIR/kanban.sqlite3`, with a
+  JSON snapshot in `<brain>/Naota/kanban.json`. The dispatcher claims each task atomically and
+  runs it as an asyncio task.
+- **Loops**: `self_improve.py`. Defined in `<brain>/Naota/loops/<slug>.md`, state kept in
+  `Naota/loop-state.json`. A loop means "every X minutes, find one unit of work"; loops run one
+  at a time.
+- **Reminders and cron jobs**: `reminders.py`, `cron_util.py`. Stored in
+  `<brain>/Naota/reminders.json`. The 5-field cron parser has no dependencies.
+- **Webhook triggers**: `webhook_triggers.py`. Stored in `STATE_DIR/webhooks.json`, which keeps
+  only token hashes. `POST /hooks/<id>` starts a workflow or job when something happens outside.
+- **Incidents**: `incident_desk.py`, stored in `STATE_DIR/incidents.json`. A failed background
+  run is sent to Naota Core, which retries it once or tells the owner what needs fixing.
+- **Health scan**: `sentinel.py` and `tools/sentinel.py`, read only. Collects failures from all
+  stores and groups them by cause; it also works with the server stopped.
+- **Workflows**: `execute_workflow()` in `main.py`, `workflow_runtime.py`, `workflow_runs.py`.
+  Defined in `<brain>/workflows/<slug>.md`, run history in SQLite. A workflow is a chain of
+  agent steps with checkpoints.
+- **Self-learning**: `learn.py`, `git_brain.py`, writing to `<brain>/memory/`. The learning
+  fork cannot write; only trusted Python code writes, and only when the brain is a git checkout.
+- **Results inbox**: `inbox.py`, `webpush.py`, stored in `STATE_DIR/inbox.json`. Every
+  background result ends up here, and a browser push goes out as well.
+- **Honesty guards**: `background_status.py`, `tien_trinh_nen.py`, `luot_dang_chay.py`. They
+  catch "I will report back" promises that have no job behind them, and take over background
+  shell processes an engine left running.
 
-User docs: [21 - Kanban](docs/en/21-kanban-work.md),
+For users: [21 - Kanban](docs/en/21-kanban-work.md),
 [08 - Recurring jobs](docs/en/08-recurring-jobs.md),
 [22 - Self-learning](docs/en/22-self-learning.md).
 
-## Module map (`server/`)
+## Modules in `server/`
 
-About 160 modules. The top docstring of each file explains why it exists; read it first. One
-line each, grouped by area.
+There are roughly 160 modules. Each file opens with a docstring saying why it exists, so read
+that first. Below, one line per module, grouped by topic.
 
 **Platform and security**
-- `main.py`: the FastAPI app, most HTTP routes, prompt building, wiring (see next section).
-- `config.py`: `STATE_DIR`, `settings.json` read/write with secret fields encrypted, admin auth.
-- `secrets_store.py`: Fernet encryption at rest (`enc:` prefix), key in `STATE_DIR/.secret_key`.
-- `web_security.py`: CSRF and DNS-rebinding protection for the local API.
-- `bot_shield.py`: outermost middleware; `noindex` on every answer, `/robots.txt`, 403 for
-  self-declared crawlers, AI agents and scanners, so a leaked admin link is neither listed nor read.
-- `totp.py`: two-factor login codes (pure math, no config access).
-- `routes/`: route groups split out of `main.py` (`channels`, `coding`, `conversations`,
-  `domain`, `graph`, `packs`, `tools`); each has `register(app, deps)` and never imports `main`.
-- `share_store.py`, `share_render.py`: public share links (`/s/<token>/`) rendered server side.
+- `main.py`: the FastAPI app with most HTTP routes, prompt building and wiring (next section).
+- `config.py`: `STATE_DIR`, reading and writing `settings.json` with secret fields encrypted,
+  admin auth.
+- `secrets_store.py`: Fernet encryption at rest (prefix `enc:`), with the key in
+  `STATE_DIR/.secret_key`.
+- `web_security.py`: protects the local API against CSRF and DNS rebinding.
+- `bot_shield.py`: the outermost middleware. It adds `noindex` to every answer, serves
+  `/robots.txt` and returns 403 to crawlers, AI agents and scanners that name themselves, so a
+  leaked admin link is neither indexed nor read.
+- `totp.py`: two-factor login codes; pure math, no access to config.
+- `routes/`: groups of routes moved out of `main.py` (`channels`, `coding`, `conversations`,
+  `domain`, `graph`, `packs`, `tools`). Each exposes `register(app, deps)` and never imports
+  `main`.
+- `share_store.py`, `share_render.py`: public share links (`/s/<token>/`), rendered on the
+  server.
 - `updater.py`, `update_state.py`, `deploy_info.py`, `claude_update.py`: self-update with
-  rollback, deploy detection, keeping the `claude` binary current.
-- `sdk_update.py`: the same daily tick moves the `claude-agent-sdk` package to newer releases of
-  its series (cooled down, checked in a fresh process, rolled back when the check fails).
-- `secret_guard.py`, `claude_secret_hook.py`, `claude_write_scope_hook.py`: keep engines away from
-  Naota's secret files at every level, and keep Claude Code's own Write/Edit inside the brain on
-  a run below Full access.
-- `purge.py`, `core_off.py`: delete a connection cleanly; make default capabilities removable.
-- `fastyaml.py`, `winproc.py`, `bench_hotpath.py`: C YAML loader, silent Windows subprocesses,
-  hot-path benchmarks.
-- `sqlite_tune.py`: the durability level shared by the SQLite stores (WAL + `synchronous=NORMAL`).
+  rollback, working out how Naota was deployed, keeping the `claude` binary up to date.
+- `sdk_update.py`: on the same daily tick, moves the `claude-agent-sdk` package to newer
+  releases in its series (after a cool-down, checked in a fresh process, rolled back if the
+  check fails).
+- `secret_guard.py`, `claude_secret_hook.py`, `claude_write_scope_hook.py`: keep every engine
+  away from Naota's secret files at all levels, and keep Claude Code's own Write/Edit inside the
+  brain when a run has less than Full access.
+- `purge.py`, `core_off.py`: remove a connection cleanly; let default capabilities be removed.
+- `fastyaml.py`, `winproc.py`, `bench_hotpath.py`: the C YAML loader, Windows subprocesses
+  without a console window, benchmarks for hot paths.
+- `sqlite_tune.py`: the durability setting all SQLite stores share (WAL with
+  `synchronous=NORMAL`).
 
 **Engines**
-- `claude_sdk_engine.py`: the only Claude engine (official Agent SDK); defines the event contract.
-- `claude_cli.py`: engine factory, `CodexCLI`, Claude auth helpers, cancel-by-tag registry.
-- `grok_cli.py`, `antigravity_cli.py`: Grok Build and Antigravity CLI engines.
-- `engine.py`: all API providers, with and without tools.
-- `aux_engine.py`: the engine used for background work.
+- `claude_sdk_engine.py`: the single Claude engine (official Agent SDK). It also defines the
+  event contract.
+- `claude_cli.py`: the engine factory, `CodexCLI`, helpers for Claude auth, and the
+  cancel-by-tag registry.
+- `grok_cli.py`, `antigravity_cli.py`: the Grok Build and Antigravity CLI engines.
+- `engine.py`: every API provider, with tools and without.
+- `aux_engine.py`: the engine background work runs on.
 - `claude_auth.py`, `claude_models.py`, `claude_token_gate.py`, `codex_models.py`,
-  `openai_oauth.py`, `ollama_catalog.py`, `ollama_local.py`: auth, live model lists, token
-  refresh serialisation.
+  `openai_oauth.py`, `ollama_catalog.py`, `ollama_local.py`: auth, live model lists, and
+  serialising token refreshes.
 - `compaction.py`, `limit_learner.py`, `limit_resume.py`, `model_limits.py`,
-  `quota_scheduler.py`: long-history compression, rate-limit learning, shared TPM ledger.
-- `image_gen.py`, `anh_codex.py`: image generation on the ChatGPT plan; moving Codex images into
-  the brain. `image_vision.py`: ChatGPT looks at brain images and describes them, the eyes of
-  engines that cannot view images.
+  `quota_scheduler.py`: compressing long histories, learning rate limits, a shared TPM ledger.
+- `image_gen.py`, `anh_codex.py`: generating images on the ChatGPT plan, and moving Codex
+  images into the brain. `image_vision.py` has ChatGPT look at images in the brain and describe
+  them, acting as the eyes of engines that cannot see images.
 
 **Tools and MCP**
 - `mcp_hub.py`, `mcp_client.py`, `mcp_store.py`, `mcp_catalog.py`, `catalog_i18n.py`,
-  `oauth_mcp.py`, `cred_exchange.py`, `connect_health.py`: described above.
-- `plugins_host.py`, `optional_tools.py`: plugins; optional heavy tools (a browser for UI tests).
-- `botcake_mcp.py`, `substack_mcp.py`, `youtube_read.py`, `zalo_cli.py`: built-in bridges.
-- `run_command.py`: `naota_run_command`, one fenced shell command for engines without a shell.
-- `tool_label.py`: short human labels for tool calls in the progress panel.
-- `tool_result_shaper.py`, `tool_result_store.py`: what a connection tool's result looks like when a
-  MODEL reads it. Errors and small results pass word for word, JSON that fits loses only its
-  indentation, a large result is stored whole (encrypted, 24 h, scoped to its brain) and replaced by a
-  view of whole records with a reference. Applied as the outermost layer of a route
-  (`mcp_hub._shaped_call`), outside the permission guard and plugin hooks; internal callers of a
-  route get the untouched text.
-- `tool_result_query.py`, `tool_result_tools.py`: the `naota_query` tool. Reads a stored result
-  back by fields and pages, or runs one read-only SQL query over all its records in an in-memory
-  SQLite database; with `tool` + `pages` it pages a READ-ONLY connection tool itself.
-- `tool_result_view.py`: the older explicit `result_view` of `naota_run_tool`.
+  `oauth_mcp.py`, `cred_exchange.py`, `connect_health.py`: see the hub section above.
+- `plugins_host.py`, `optional_tools.py`: plugins, plus optional heavy tools (such as a browser
+  for UI tests).
+- `botcake_mcp.py`, `substack_mcp.py`, `youtube_read.py`, `zalo_cli.py`: bridges that ship with
+  Naota.
+- `run_command.py`: `naota_run_command`, a single fenced shell command for engines that have no
+  shell.
+- `tool_label.py`: short, human-readable names for tool calls in the progress panel.
+- `tool_result_shaper.py`, `tool_result_store.py`: decide what a connection tool's result looks
+  like when a MODEL reads it. Errors and small results go through unchanged; JSON that fits only
+  loses its indentation; a large result is stored in full (encrypted, kept 24 h, limited to its
+  brain) and replaced by a view of whole records plus a reference. This is the outermost layer
+  of a route (`mcp_hub._shaped_call`), outside the permission guard and the plugin hooks.
+  Internal callers of a route receive the raw text.
+- `tool_result_query.py`, `tool_result_tools.py`: the `naota_query` tool. It reads a stored
+  result back by fields and pages, or runs one read-only SQL query over all its records in an
+  in-memory SQLite database. Given `tool` + `pages`, it pages through a READ-ONLY connection tool
+  by itself.
+- `tool_result_view.py`: the older, explicit `result_view` of `naota_run_tool`.
 - `scout.py`: the `naota_scout` tool, a read-only run on the background model that returns only
-  its findings (the runner is `main._scout_run`).
-- `code_mode.py`: the `naota_code` tool. Runs a short model-written Python script in an isolated
-  child process; its only reach is `call(tool, args)` on declared read-only connection tools
-  through the guarded routes, and only what it prints comes back.
+  what it found (`main._scout_run` runs it).
+- `code_mode.py`: the `naota_code` tool. A short Python script written by the model runs in an
+  isolated child process. All it can reach is `call(tool, args)` on read-only connection tools
+  that were declared, through the guarded routes, and only its printed output comes back.
 
 **Background work**: `tasks.py`, `task_store.py`, `self_improve.py`, `reminders.py`,
 `cron_util.py`, `inbox.py`, `webpush.py`, `background_status.py`, `tien_trinh_nen.py`,
-`luot_dang_chay.py`, `workflow_runs.py`, `workflow_chat.py` (chatting with an agent or a
-workflow on the Collaborators page), `chat_runtime.py`, `job_recipes.py` (a recurring reminder
-replays its own read chain before the model starts, once two runs on different days agree).
+`luot_dang_chay.py`, `workflow_runs.py`, `workflow_chat.py` (talking with an agent or a workflow
+on the Collaborators page), `chat_runtime.py`, `job_recipes.py` (once two runs of a recurring
+reminder on different days agree, it replays its own chain of reads before the model starts).
 
 **Memory, brain and learning**
-- `learn.py`, `git_brain.py`: self-learning and the git safety net it relies on.
+- `learn.py`, `git_brain.py`: self-learning, and the git safety net under it.
 - `sessions.py`, `session_brain.py`, `conversation_state.py`, `memory_index.py`: chat history
-  (SQLite + FTS5), session-to-brain map, rebuildable projections.
-- `system_sync.py`: installs system skills from `.claude/skills/` into every brain with a hash
-  manifest, never overwriting a file the user edited.
-- `skill_router.py`, `skill_usage.py`, `lazy_skill_runtime.py`: skill discovery (one source of
-  truth for `main.py` and the hub), usage telemetry, lazy loading.
-- `meta_tools.py`, `brain_seed_i18n.py`: seed files of a new brain.
-- `graph_builder.py`, `md_repair.py`, `media_gc.py`: wikilink graph, repairing damaged notes,
+  (SQLite with FTS5), which session belongs to which brain, projections that can be rebuilt.
+- `system_sync.py`: copies the system skills in `.claude/skills/` into every brain with a hash
+  manifest, and never overwrites a file the user changed.
+- `skill_router.py`, `skill_usage.py`, `lazy_skill_runtime.py`: finding skills (the one source
+  of truth for `main.py` and the hub), usage telemetry, loading skills on demand.
+- `meta_tools.py`, `brain_seed_i18n.py`: the starter files of a new brain.
+- `graph_builder.py`, `md_repair.py`, `media_gc.py`: the wikilink graph, repairing broken notes,
   cleaning `attachments/` and `inbox/`.
-- `agent_assets.py`, `agent_avatar.py`, `share_bundle.py`: per-agent documents, avatars,
+- `agent_assets.py`, `agent_avatar.py`, `share_bundle.py`: documents and avatars per agent, and
   zip export/import of agents, skills and workflows.
-- `coding_store.py`, `coding_ctx.py`, `terminal.py`: the Code group (folders bound to a session,
-  context for engines without file tools, a real PTY terminal for the owner).
-- `coding_files.py`, `coding_terminal.py`, `coding_checkpoint.py`, `run_command.py`: the
-  coding toolkit API brains get through the hub (paged reads, fuzzy section edits, file search, a
-  real bash terminal with background processes at Full access, automatic restore points in a
-  shadow git store with selective Undo). `secret_redact.py` masks secrets for logs and terminal output.
-- `web_tools.py`: `naota_web_search` (DuckDuckGo keyless, Tavily, Brave, SearXNG with
-  failover) and `naota_web_fetch` (HTML to markdown, PDF, paging cache, private-network guard shared
-  with `web_watch.check_url`) for API brains in owner chats.
+- `coding_store.py`, `coding_ctx.py`, `terminal.py`: the Code group (folders tied to a session,
+  context for engines that lack file tools, a real PTY terminal for the owner).
+- `coding_files.py`, `coding_terminal.py`, `coding_checkpoint.py`, `run_command.py`: the coding
+  toolkit API brains receive through the hub: paged reads, fuzzy edits by section, file search,
+  a real bash terminal with background processes at Full access, and automatic restore points
+  in a shadow git store with selective Undo. `secret_redact.py` hides secrets in logs and
+  terminal output.
+- `web_tools.py`: `naota_web_search` (keyless DuckDuckGo, Tavily, Brave, SearXNG, with
+  failover) and `naota_web_fetch` (HTML to markdown, PDF, a paging cache, and a private-network
+  guard it shares with `web_watch.check_url`), for API brains in the owner's chats.
 
-**Adaptive Context Runtime** (phased, mostly shadow or canary paths behind settings):
-`context_runtime.py` (trace substrate, `runtime.db`), `adaptive_context_runtime.py`,
+**Adaptive Context Runtime** (rolled out in phases; mostly shadow or canary paths behind
+settings): `context_runtime.py` (trace substrate, `runtime.db`), `adaptive_context_runtime.py`,
 `capability_registry.py`, `capability_index.py`, `capability_resolver.py`,
 `capability_executor.py`, `context_compiler.py`, `evidence_store.py`, `fast_path_runtime.py`,
 `readonly_path_runtime.py`, `readonly_orchestrator.py`, `write_path_runtime.py`,
@@ -251,170 +290,176 @@ replays its own read chain before the model starts, once two runs on different d
 adaptive-context-runtime-spec.
 
 **Channels and chatbots**
-- `telegram_bot.py`, `zalo_bot.py`: the owner's Telegram and official Zalo Bot channels.
-- `channel_context.py`: tells the model which channel it is answering on.
-- `bot_gateway.py`: turn queue, `/stop`, precheck shared by every messaging channel.
-- `channels/` (`telegram.py`, `zalo_bot.py`, `zalo_personal.py`): the channel registry, the only
-  place in the core that knows what a channel is.
-- `channel_accounts.py`: token-based channel accounts, separate from bot assignments.
+- `telegram_bot.py`, `zalo_bot.py`: the owner's channels on Telegram and on the official Zalo
+  Bot.
+- `channel_context.py`: tells the model which channel the answer is going to.
+- `bot_gateway.py`: the turn queue, `/stop` and the precheck that every messaging channel
+  shares.
+- `channels/` (`telegram.py`, `zalo_bot.py`, `zalo_personal.py`): the channel registry, the
+  only spot in the core that knows what a channel is.
+- `channel_accounts.py`: channel accounts based on tokens, kept apart from bot assignments.
 - `chatbot_store.py`, `chatbot_runtime.py`, `chatbot_grounding.py`, `chatbot_log.py`,
   `chatbot_tu_dong.py`, `chatbot_cuoc_chat.py`, `chatbot_reply_policy.py`,
-  `chatbot_reply_policy_store.py`: dedicated customer-facing bots, each with its own brain,
-  grounding, logs and a group-chat "speak or stay silent" judge.
-- `conversations.py`: the customer conversation store (account, customer, conversation, message).
-- `zalo_personal_channel.py`, `zalo_login.py`: reading a personal Zalo account into the inbox,
-  QR login.
-- `lenh_he_thong.py`: `/` slash commands shared by web chat and Telegram.
+  `chatbot_reply_policy_store.py`: dedicated bots that talk to customers. Each has its own
+  brain, grounding and logs, plus a judge that decides in group chats whether to speak or stay
+  quiet.
+- `conversations.py`: the store of customer conversations (account, customer, conversation,
+  message).
+- `zalo_personal_channel.py`, `zalo_login.py`: pulling a personal Zalo account into the inbox,
+  and signing in by QR.
+- `lenh_he_thong.py`: the `/` slash commands that web chat and Telegram share.
 
 **Language and locale**: `lang_registry.py`, `lang.py`, `localefmt.py`, `lexicon/`,
-`brain_seed_i18n.py`, `catalog_i18n.py` (see below).
+`brain_seed_i18n.py`, `catalog_i18n.py` (details further down).
 
-**Voice**: `voice_brain.py` (fast voice brain that hands heavy work to the main brain),
-`voice_call.py` (chooses the call path), `voice_live.py` (live speech providers),
+**Voice**: `voice_brain.py` (a quick voice brain that passes heavy work to the main brain),
+`voice_call.py` (picks how a call is carried), `voice_live.py` (live speech providers),
 `codex_realtime.py` (ChatGPT Live through `codex app-server`), `voice_ear.py`, `stt.py`
-(Whisper via Groq), `nghe_sua.py` (fixes misheard words), `phien_am.py` (reads English words
-the Vietnamese way for TTS), `voice_turn_protocol.py`, `voice_privacy.py`, `ui_bridge.py` and
-`ui_targets.py` (let a tool drive the dashboard). Spec:
-voice-call-spec.
+(Whisper on Groq), `nghe_sua.py` (corrects misheard words), `phien_am.py` (spells English words
+the Vietnamese way for TTS), `voice_turn_protocol.py`, `voice_privacy.py`, and `ui_bridge.py`
+with `ui_targets.py` (so a tool can drive the dashboard). Spec: voice-call-spec.
 
 **Usage and cost**: `usage_store.py`, `usage_index.py`, `usage_parsers.py`, `usage_saving.py`.
 
-## How `server/main.py` is organised
+## Finding your way in `server/main.py`
 
-`main.py` is about 20,000 lines. Do not read it top to bottom. It is split by banner comments
-(`# ====...` followed by a title line); search for `# ===` to jump between them. In order:
+`main.py` runs to about 20,000 lines, so do not read it from start to end. Banner comments
+(`# ====...` and then a title line) divide it into sections; search for `# ===` to hop between
+them. From top to bottom:
 
-- **Top (lines 1 to ~1270):** imports, `app = FastAPI(...)`, middleware (CSRF guard, auth
-  guard, static caching, gzip, the `naota_lang` cookie), `/static` mount, `CLAUDE_MD_PATH` and the prompt
-  kernel cap, memory seeding, `build_system_prompt()`, `BRAINS_DIR`, the `/` route that rewrites
-  asset URLs.
+- **Lines 1 to about 1270:** imports, `app = FastAPI(...)`, middleware (CSRF guard, auth guard,
+  static caching, gzip, the `naota_lang` cookie), the `/static` mount, `CLAUDE_MD_PATH` and the
+  cap on the prompt kernel, memory seeding, `build_system_prompt()`, `BRAINS_DIR`, and the `/`
+  route that rewrites asset URLs.
 - **Auth**, **Providers** (`PROVIDER_DEFS`, `_effective_main`, engine helpers,
-  `_api_stream_mcp`), **Settings**.
-- **Connector catalog + MCP Hub** (`/hub/mcp`, `/connect/*`), **GitHub sync of brains**.
-- **Studio** (agents, skills, workflows), **File manager**, **Dataview lite**.
+  `_api_stream_mcp`) and **Settings**.
+- **Connector catalog + MCP Hub** (`/hub/mcp`, `/connect/*`) and **GitHub sync of brains**.
+- **Studio** (agents, skills, workflows), **File manager** and **Dataview lite**.
 - **Self-improving loops**, **Self-learning**, **Kanban task queue**, **Reminders**,
-  **Background jobs of one chat**, **Naota index**, **Plugins**.
-- **Version and updates**, **Autostart**, **Inbox and push**, **Branding**, **TTS**, **Voice
-  V2**.
-- **Workflow sessions**, `_persist_turn()`, then **WebSocket `/ws`** (the main chat turn).
-- **Terminal**, **Sessions**, **Conversation assets**, **Projects**, **Local Ollama**.
+  **Background jobs of one chat**, **Naota index** and **Plugins**.
+- **Version and updates**, **Autostart**, **Inbox and push**, **Branding**, **TTS** and
+  **Voice V2**.
+- **Workflow sessions**, `_persist_turn()`, and then **WebSocket `/ws`** (the main chat turn).
+- **Terminal**, **Sessions**, **Conversation assets**, **Projects** and **Local Ollama**.
 - **Telegram bot** (`_tg_answer`), **bot turns with tools**, **owner Zalo Bot**, **Dedicated
-  chatbots**, **CLI channel** (`/chat`), **slash commands**, **group reply judge**.
-- **Startup and shutdown hooks** at the very end.
+  chatbots**, **CLI channel** (`/chat`), **slash commands** and the **group reply judge**.
+- **Startup and shutdown hooks**, right at the end.
 
-Feature modules (`learn.py`, `tasks.py`, `reminders.py`, `self_improve.py`) and `routes/*`
-expose `register(app, deps)`; `main.py` passes what they need through a `deps` object so they
-never import `main`. Route registration order matters: Starlette matches in order, and
-`tests/python/route_table.json` (checked by `test_route_table.py`) locks the whole table.
+The feature modules (`learn.py`, `tasks.py`, `reminders.py`, `self_improve.py`) and `routes/*`
+each expose `register(app, deps)`. `main.py` gives them what they need in a `deps` object, so
+none of them imports `main`. The order in which routes are registered matters, because
+Starlette matches them in order; the whole table is locked by `tests/python/route_table.json`,
+which `test_route_table.py` checks.
 
 ## The dashboard (`dashboard/`)
 
-No build step, no bundler: plain scripts served by FastAPI `StaticFiles` at `/static`.
+There is no build step and no bundler. FastAPI `StaticFiles` serves plain scripts at `/static`.
 
-- `index.html` is the shell. It loads `freshness.js` and `i18n/index.js` first, then about 60
-  scripts in a fixed order, and Alpine.js (`vendor/alpinejs-3.14.1.min.js`) last with `defer`.
-- `app.js` is the chat "cockpit": WebSocket, streaming, parallel sessions, attachments.
-- `console.js` is the console layer around it: the navigation rail (`RAIL_ITEMS`,
-  `RAIL_GROUPS`) and the page router (`renderPage()`). Adding a page means one entry in
+- `index.html` is the shell. It loads `freshness.js` and `i18n/index.js` first, then around 60
+  scripts in a set order, and Alpine.js (`vendor/alpinejs-3.14.1.min.js`) last, with `defer`.
+- `app.js` is the chat "cockpit": the WebSocket, streaming, sessions side by side, attachments.
+- `console.js` is the console layer wrapped around it: the navigation rail (`RAIL_ITEMS`,
+  `RAIL_GROUPS`) and the page router (`renderPage()`). A new page needs one entry in
   `RAIL_ITEMS` and one case in `renderPage()`.
-- Alpine is used lightly: one global store, `Alpine.store("nav")`, created on `alpine:init` in
-  `console.js`, holds the active page (`go()`, `active`, `settingsTab`). Pages render with
-  ordinary DOM code.
-- Page modules: `studio.js`, `workspace.js`, `chatbots.js`, `conversations.js`, `packs.js`,
-  `coding.js`, `code-term.js`, `usage.js`, `sessions-ui.js`, `brains-ui.js`, `graph.js` and
-  more. Chat helpers are `chat-*.js`; voice is `voice*.js`, `call-bar.js`.
-- Vendored libraries live in `dashboard/vendor/` (Alpine, force-graph, Lucide icons, xterm).
-  Icons are generated: add a name to `icons.manifest.json` and run `python tools/gen_icons.py`.
+- Alpine plays a small role: a single global store, `Alpine.store("nav")`, made on
+  `alpine:init` in `console.js`, tracks the current page (`go()`, `active`, `settingsTab`). The
+  pages themselves render with ordinary DOM code.
+- Page modules include `studio.js`, `workspace.js`, `chatbots.js`, `conversations.js`,
+  `packs.js`, `coding.js`, `code-term.js`, `usage.js`, `sessions-ui.js`, `brains-ui.js` and
+  `graph.js`. Chat helpers are named `chat-*.js`; voice lives in `voice*.js` and `call-bar.js`.
+- Third-party libraries are vendored in `dashboard/vendor/` (Alpine, force-graph, Lucide icons,
+  xterm). Icons are generated: put the name in `icons.manifest.json`, then run
+  `python tools/gen_icons.py`.
 
-**Cache busting.** `index.html` carries hand-written `?v=N` query strings, but the server does
-not trust them: `GET /` rewrites every `/static/....js|css?v=...` to `?v=<crc32 of that file>`
-(falling back to the app version), and a middleware serves `?v=` assets as immutable for one
-year. So only files that really changed get new URLs. `freshness.js` (loaded without `?v=`)
-polls `/app-version` and warns when the browser runs stale code.
+**Cache busting.** `index.html` has hand-written `?v=N` query strings, which the server ignores.
+`GET /` rewrites each `/static/....js|css?v=...` to `?v=<crc32 of that file>` (or the app
+version if that fails), and a middleware marks `?v=` assets immutable for a year. That way only
+files that really changed get a new URL. `freshness.js`, loaded with no `?v=`, polls
+`/app-version` and warns when the browser is running old code.
 
-## Data on disk
+## Where data lives on disk
 
-There are three separate places. Mixing them up is a classic mistake.
+Data sits in three separate places, and confusing them is a common mistake:
 
-| Place | Default | Holds | Owner |
-|-------|---------|-------|-------|
-| Code tree | the repo | `server/`, `dashboard/`, `system/`, `.claude/skills/`, `CLAUDE.md` | The repo. Not writable by the app inside Docker |
-| `NAOTA_STATE_DIR` | `server/` locally, `/data/state` in Docker | Runtime state, gitignored | Naota |
-| `BRAINS_DIR` | `<repo>/brains`, `/brains` in Docker | One folder per brain | The user (can be pushed to a private GitHub repo) |
+- **The code tree**: the repo itself, with `server/`, `dashboard/`, `system/`, `.claude/skills/`
+  and `CLAUDE.md`. It belongs to the repo, and inside Docker the app cannot write to it.
+- **`NAOTA_STATE_DIR`**: `server/` on a local install, `/data/state` in Docker. Runtime state,
+  ignored by git, owned by Naota.
+- **`BRAINS_DIR`**: `<repo>/brains`, or `/brains` in Docker. One folder per brain. It belongs to
+  the user, who may push it to a private GitHub repo.
 
-**`NAOTA_STATE_DIR`** contains, among others: `settings.json` (secret fields stored `enc:`),
+**What `NAOTA_STATE_DIR` holds** includes `settings.json` (secret fields kept as `enc:`),
 `.secret_key`, `.sessions.json` (login sessions), `.hub_token`, `conversations.db` (chat
 history), `kanban.sqlite3`, `customer_conversations.sqlite3`, `mcp_servers.json`,
-`mcp_audit.jsonl`, `tool_results.sqlite3` (full tool results, encrypted, short-lived),
-`tool_result_sizes.jsonl` (how large results were and how much a model read), `.oauth_mcp.json`, `chatbots.json`, `channel_accounts.json`, `inbox.json`,
-`usage*.json*`, `runtime.db`, `plugins/`, `plugins.json`, `packs/`, `branding/`, `naota.log`.
-Anything Naota writes at runtime goes here, never into the code tree.
+`mcp_audit.jsonl`, `tool_results.sqlite3` (complete tool results, encrypted and short-lived),
+`tool_result_sizes.jsonl` (how big results were and how much of them a model read),
+`.oauth_mcp.json`, `chatbots.json`, `channel_accounts.json`, `inbox.json`, `usage*.json*`,
+`runtime.db`, `plugins/`, `plugins.json`, `packs/`, `branding/` and `naota.log`. Whatever Naota
+writes while running belongs here, never in the code tree.
 
-**A brain** (default `BRAINS_DIR/Brain Default`, scaffolded by `_ensure_brain_scaffold()` from
-`STANDARD_STRUCTURE`):
+**Inside a brain** (by default `BRAINS_DIR/Brain Default`, created by `_ensure_brain_scaffold()`
+from `STANDARD_STRUCTURE`):
 
-```
-<brain>/
-  CLAUDE.md, AGENTS.md     vault schema seeded once by meta_tools.py (NOT the repo CLAUDE.md)
-  memory/MEMORY.md         memory index, preloaded into every prompt
-  memory/facts/            one file per memory
-  memory/conversations/    raw daily chat logs, input for learning
-  sources/                 raw notes (source of truth); "06 - Sources" also accepted
-  wiki/                    distilled knowledge with [[wikilinks]]; "07 - Wiki" also accepted
-  agents/<slug>.md         agents (flat; Naota/agents is a legacy read fallback only)
-  workflows/<slug>.md      workflows (flat)
-  skills/<slug>/SKILL.md   skills, mirrored into .claude/skills for Claude Code
-  attachments/, inbox/     media cache, cleaned by media_gc.py
-  00 - Dashboard/ ... 04 - Future Log/   bullet-journal notes with dataview blocks
-  Naota/                   operations layer: README.md, index.md (auto-built), loops/,
-                           loop-state.json, reminders.json, kanban.json, skill-usage.json
-  .naota/system-manifest.json   hashes of installed system files (system_sync.py)
-```
+- `CLAUDE.md`, `AGENTS.md`: the vault schema, seeded once by `meta_tools.py`. This is NOT the
+  repo's `CLAUDE.md`.
+- `memory/MEMORY.md`: the memory index, loaded into every prompt. `memory/facts/` holds one file
+  per memory, and `memory/conversations/` holds the raw daily chat logs that learning reads.
+- `sources/`: raw notes, the source of truth (`06 - Sources` is accepted too).
+- `wiki/`: distilled knowledge with `[[wikilinks]]` (`07 - Wiki` is accepted too).
+- `agents/<slug>.md`: agents, in a flat folder. `Naota/agents` is only an old place still read
+  as a fallback.
+- `workflows/<slug>.md`: workflows, also flat.
+- `skills/<slug>/SKILL.md`: skills, mirrored into `.claude/skills` for Claude Code.
+- `attachments/`, `inbox/`: the media cache, cleaned by `media_gc.py`.
+- `00 - Dashboard/` to `04 - Future Log/`: bullet-journal notes with dataview blocks.
+- `Naota/`: the operations layer, with `README.md`, `index.md` (built automatically), `loops/`,
+  `loop-state.json`, `reminders.json`, `kanban.json` and `skill-usage.json`.
+- `.naota/system-manifest.json`: hashes of the system files installed by `system_sync.py`.
 
-**Repo-root `CLAUDE.md`** is the system prompt kernel every engine receives, whatever the
-vendor. It is capped at `PROMPT_KERNEL_MAX_CHARS` in `main.py`, mirrored by
-`KERNEL_MAX_CHARS` in `tests/python/test_prompt_budget.py`; that cap is deliberately frozen.
-Developer conventions therefore live in `docs/quy-uoc-dev.md`, not in `CLAUDE.md`.
+**The `CLAUDE.md` at the repo root** is the system prompt kernel that every engine gets, from any
+vendor. `PROMPT_KERNEL_MAX_CHARS` in `main.py` caps its size, and `KERNEL_MAX_CHARS` in
+`tests/python/test_prompt_budget.py` mirrors that cap, which is frozen on purpose. That is why
+the developer conventions are kept in `docs/quy-uoc-dev.md` and not in `CLAUDE.md`.
 
-## Language and i18n
+## Languages and i18n
 
-"Multilingual" means four separate things, and the code keeps them apart:
+"Multilingual" covers four different things, and the code keeps each one separate:
 
-1. **Reply language** is decided by the model. The prompt tells it to answer in the language the
-   user just wrote, unless a language is pinned. `lang.py` builds the `# === NGÔN NGỮ ===`
-   block (`resolve()`, `khoi_ngon_ngu()`); its `detect()` only feeds safety gates and voice.
-2. **Screen text** is bilingual (Vietnamese and English).
-   - Dashboard: `dashboard/i18n/vi.json` and `en.json` (same keys, ASCII hierarchical keys like
-     `nav.group.bo_nao`), loaded by `dashboard/i18n/index.js`, used via `t("key")`. Fallback is
-     chosen language, then `en`, then `vi`, then the key. The choice is per device
-     (`localStorage` key `naota.ui_lang`) and is copied into the `naota_lang` cookie.
-   - Server: `localefmt.chu("Vietnamese", "English")` returns the right string for the device
-     making the request (a middleware reads `naota_lang` into a context variable); without a
-     request it uses the machine's `ui_lang` setting.
-   - Connector catalog: `system/mcp-catalog.json` is the Vietnamese source;
-     `system/mcp-catalog.<code>.json` overlays display text by connector id
+1. **The language of the reply** is the model's choice. The prompt asks it to reply in the
+   language the user just used, unless a language has been pinned. `lang.py` builds the
+   `# === NGÔN NGỮ ===` block (`resolve()`, `khoi_ngon_ngu()`); its `detect()` is used only by
+   safety gates and voice.
+2. **Text on screen** comes in two languages, Vietnamese and English.
+   - Dashboard: `dashboard/i18n/vi.json` and `en.json` share the same ASCII, hierarchical keys
+     (such as `nav.group.bo_nao`). `dashboard/i18n/index.js` loads them and code calls
+     `t("key")`. Lookup falls back from the chosen language to `en`, then `vi`, then the key
+     itself. Each device keeps its own choice (`localStorage` key `naota.ui_lang`), which is also
+     copied into the `naota_lang` cookie.
+   - Server: `localefmt.chu("Vietnamese", "English")` picks the string for the device that made
+     the request (a middleware puts `naota_lang` into a context variable). Outside a request it
+     falls back to the machine's `ui_lang` setting.
+   - Connector catalog: `system/mcp-catalog.json` is the Vietnamese source, and each
+     `system/mcp-catalog.<code>.json` overlays the display text by connector id
      (`catalog_i18n.py`).
-   - New-brain seed files: `HAT_GIONG` in `server/brain_seed_i18n.py`.
-3. **Logic gates** (fast paths, "claimed but did not do it" detectors, ...) read per-language
-   word lists in `server/lexicon/` (`vi.py`, `en.py`). A language without a lexicon makes Naota
-   more expensive, never less safe; a half-written lexicon is dangerous.
-4. **Locale** (time zone, currency, number format) is independent of language and lives in
-   `localefmt.py`. `lang_registry.py` is the single registry that knows everything about a
-   language (`LANGS`, `chuan_hoa()`, `chon_ban_dich()`); nothing else may branch on
-   `lang == "..."`.
+   - Starter files of a new brain: `HAT_GIONG` in `server/brain_seed_i18n.py`.
+3. **Logic gates** (fast paths, detectors for "said it was done but did not do it", ...) use word
+   lists per language in `server/lexicon/` (`vi.py`, `en.py`). A language with no lexicon makes
+   Naota cost more but never less safe; a lexicon left half done is dangerous.
+4. **Locale** (time zone, currency, number format) does not depend on the language and lives in
+   `localefmt.py`. `lang_registry.py` is the one registry that knows all about a language
+   (`LANGS`, `chuan_hoa()`, `chon_ban_dich()`); no other code may branch on `lang == "..."`.
 
-**Prompts stay Vietnamese.** Do not translate `CLAUDE.md`, prompt section markers
-(`# === SKILL KHẢ DỤNG`, ...), tool descriptions sent to models, regexes that match what users
-type, logs, or content written into a user's brain. The markers are measured by
-`context_runtime`, and one prompt per language would drift.
+**Prompts remain in Vietnamese.** Leave these untranslated: `CLAUDE.md`, the section markers in
+prompts (`# === SKILL KHẢ DỤNG`, ...), tool descriptions sent to models, regexes that match user
+input, logs, and anything written into a user's brain. `context_runtime` measures the markers,
+and separate prompts per language would drift apart.
 
-Handbook for adding a language: them-mot-ngon-ngu
-(Vietnamese); full design: da-ngon-ngu-spec.
+How to add a language: them-mot-ngon-ngu (in Vietnamese). The full design: da-ngon-ngu-spec.
 
-## Running it locally
+## Running Naota on your machine
 
-Requirements: Python 3.10+ (CI and Docker use 3.12), Node.js for the JS tests and for stdio MCP
-servers, and at least one brain: the `claude` CLI signed in, or an API key you paste on the
+You need Python 3.10 or newer (CI and Docker use 3.12), Node.js for the JS tests and for stdio
+MCP servers, and at least one brain: a signed-in `claude` CLI, or an API key pasted on the
 Models page.
 
 ```bash
@@ -423,83 +468,85 @@ pip install -r requirements.txt
 cd server && python main.py        # http://127.0.0.1:7777
 ```
 
-`NAOTA_HOST` and `NAOTA_PORT` change the bind address. `install.sh`, `setup.bat` and the
-Docker files do the same with more care; see [QUICKSTART.en.md](QUICKSTART.en.md),
-[DEPLOY.en.md](DEPLOY.en.md) and every variable in
-[docs/en/16-env-configuration.md](docs/en/16-env-configuration.md). Auth (`_auth_guard` in
-`main.py`) switches on once an admin password exists; on a public bind with no password yet,
-the server forces you to create the account first.
+Set `NAOTA_HOST` and `NAOTA_PORT` to change where it listens. `install.sh`, `setup.bat` and the
+Docker files do the same job more carefully; see [QUICKSTART.en.md](QUICKSTART.en.md),
+[DEPLOY.en.md](DEPLOY.en.md) and the full list of variables in
+[docs/en/16-env-configuration.md](docs/en/16-env-configuration.md). Login (`_auth_guard` in
+`main.py`) turns on as soon as an admin password exists. On a public bind with no password
+yet, the server makes you create the account before anything else.
 
 ## Tests and CI
 
-```bash
-python tests/run.py            # everything (Python + JS), finds .venv by itself
-python tests/run.py --py       # Python only
-python tests/run.py --js       # JS only (needs node)
-python tests/run.py zalo -v    # files whose name contains "zalo", print failing output
-```
+Run the tests with `tests/run.py`:
+- `python tests/run.py`: everything (Python and JS). It finds `.venv` on its own.
+- `python tests/run.py --py`: Python only.
+- `python tests/run.py --js`: JS only (needs node).
+- `python tests/run.py zalo -v`: only files whose name contains "zalo", printing the output of
+  failures.
 
-- `tests/python/test_*.py` and `tests/js/test_*.js|mjs` are **plain scripts**: each one runs
-  its checks at import time and exits non-zero on failure. Most call `sys.exit()` at module
-  level, so do not point pytest at the whole folder. A minority (the Adaptive Runtime group) is
-  written pytest-style and says so; CI installs pytest for them.
-- `tests/python/_paths.py` puts `server/` on `sys.path`, so tests run from any directory.
-- CI is [.github/workflows/ci.yml](.github/workflows/ci.yml): byte-compile `server/` and
-  `system/plugins/`, really `import main` (catches import cycles), run every JS and Python test
-  file, and build the Docker image to report its size.
-  [.github/workflows/docker-publish.yml](.github/workflows/docker-publish.yml) publishes the
-  image to GHCR on every push to `main`.
+Points to know:
+- `tests/python/test_*.py` and `tests/js/test_*.js|mjs` are **plain scripts**. Each runs its
+  checks when imported and exits non-zero on a failure. Most of them call `sys.exit()` at module
+  level, so never aim pytest at the whole folder. A few (the Adaptive Runtime group) are written
+  for pytest and say so; CI installs pytest for those.
+- `tests/python/_paths.py` adds `server/` to `sys.path`, so a test can run from any folder.
+- CI lives in [.github/workflows/ci.yml](.github/workflows/ci.yml). It byte-compiles `server/`
+  and `system/plugins/`, actually runs `import main` (to catch import cycles), runs every JS and
+  Python test file, and builds the Docker image to report how big it is.
+  [.github/workflows/docker-publish.yml](.github/workflows/docker-publish.yml) pushes the image
+  to GHCR on each push to `main`.
 
-## Conventions you must know
+## Rules every contributor must follow
 
-- **No em dash (U+2014)**, and no en dash either, anywhere: code, comments, docs, prompts. It
-  makes text-to-speech stumble. Several tests check specific files for it
-  (`test_tai_lieu_song_ngu.py` covers the bilingual docs). Use a hyphen.
-- **Screen text is never bare Vietnamese or bare English.** Dashboard: add the key to both JSON
-  dictionaries; `tests/js/test_i18n.mjs` fails on Vietnamese literals in runnable JS outside
-  its `NGOAI_LE_DU_LIEU` exception list. Server: `localefmt.chu(vi, en)`.
-- **Comments explain why**, not what. Many files open with a "why this file exists" story; keep
-  that style.
-- **Every merged PR bumps [VERSION](VERSION) and adds a [CHANGELOG.md](CHANGELOG.md) entry.**
-  The changelog is read on a phone: 3 or 4 bullets, what the user sees differently, no function
-  names.
-- **`main.py` is the assembly root.** New feature code goes into its own module with
-  `register(app, deps)`; never `import main` from another module.
-- **No new heavy dependencies without a reason**; several modules (cron, TOTP, Web Push) are
-  hand-written precisely to keep `pip install` working everywhere.
-- The maintainer's full dev conventions (branching, reserving a version number before coding,
-  merging) are in [docs/quy-uoc-dev.md](docs/quy-uoc-dev.md) (Vietnamese). External
-  contributors follow [CONTRIBUTING.en.md](CONTRIBUTING.en.md): fork, branch, run the tests,
-  open a PR against `main`.
+- **Never use an em dash (U+2014) or an en dash**, anywhere: code, comments, docs, prompts.
+  Text-to-speech trips over them. Several tests look for them in particular files
+  (`test_tai_lieu_song_ngu.py` checks the bilingual docs). Write a hyphen.
+- **On-screen text is never raw Vietnamese or raw English.** In the dashboard, add the key to
+  both JSON dictionaries; `tests/js/test_i18n.mjs` fails when runnable JS holds a Vietnamese
+  literal that is not on its `NGOAI_LE_DU_LIEU` exception list. On the server, use
+  `localefmt.chu(vi, en)`.
+- **Comments say why**, not what. Many files begin with the story of why they exist; keep
+  writing that way.
+- **Each merged PR raises [VERSION](VERSION) and adds an entry to [CHANGELOG.md](CHANGELOG.md).**
+  People read the changelog on a phone: 3 or 4 bullets on what the user will notice, with no
+  function names.
+- **`main.py` is where everything is assembled.** New feature code goes into its own module
+  with `register(app, deps)`; no other module may `import main`.
+- **Do not add heavy dependencies without a good reason.** Several modules (cron, TOTP, Web
+  Push) were written by hand exactly so that `pip install` keeps working everywhere.
+- The maintainer's complete dev conventions (branching, reserving a version number before
+  writing code, merging) are in [docs/quy-uoc-dev.md](docs/quy-uoc-dev.md), in Vietnamese.
+  Outside contributors follow [CONTRIBUTING.en.md](CONTRIBUTING.en.md): fork, create a branch,
+  run the tests, and open a PR against `main`.
 
-## Where to start
+## Good places to start
 
-Good first areas, roughly from smallest to largest:
+Easy first areas, from the smallest to the largest:
 
-1. **Translations.** Fix or add strings in `dashboard/i18n/en.json`, translate connector text in
-   `system/mcp-catalog.en.json`, or translate a page of `docs/en/`. A new language starts with
-   `dashboard/i18n/<code>.json` (a partial file is fine); see the Translations section of
-   [CONTRIBUTING.en.md](CONTRIBUTING.en.md).
+1. **Translations.** Correct or add strings in `dashboard/i18n/en.json`, translate connector
+   text in `system/mcp-catalog.en.json`, or translate one page of `docs/en/`. A new language
+   begins with `dashboard/i18n/<code>.json` (a partial file is fine); see the Translations
+   section of [CONTRIBUTING.en.md](CONTRIBUTING.en.md).
 2. **A connector.** Add an entry to `system/mcp-catalog.json` (transport, auth fields, which
-   tools read or write) and the matching overlay in `system/mcp-catalog.en.json`;
-   `test_catalog_ban_dich.py` checks they stay in step. Connectors can also ship as a pack
-   without a release: pack-store-index.
-3. **A plugin.** Copy a small bundled one such as `system/plugins/datetime-vn/`
-   (`plugin.yaml` with `name_en`/`description_en`, `min_mode`, and `plugin.py` with
-   `register(ctx)`). User guide: [docs/en/20-plugins.md](docs/en/20-plugins.md).
-4. **A skill.** System skills live in `.claude/skills/<slug>/SKILL.md` and are synced into every
-   brain by `system_sync.py`; keep `description` under 1,024 characters (the Agent Skills standard; `skill_finder` ranks skills by their whole text).
-   User guide: [docs/en/06-skills.md](docs/en/06-skills.md).
+   tools read or write) and its overlay in `system/mcp-catalog.en.json`;
+   `test_catalog_ban_dich.py` makes sure the two stay in step. A connector can also ship as a
+   pack, without a release: pack-store-index.
+3. **A plugin.** Copy a small bundled plugin such as `system/plugins/datetime-vn/`: a
+   `plugin.yaml` with `name_en`/`description_en` and `min_mode`, and a `plugin.py` with
+   `register(ctx)`. User guide: [docs/en/20-plugins.md](docs/en/20-plugins.md).
+4. **A skill.** System skills sit in `.claude/skills/<slug>/SKILL.md` and `system_sync.py`
+   copies them into every brain. Keep `description` below 1,024 characters (the Agent Skills
+   standard; `skill_finder` ranks skills on their whole text). User guide:
+   [docs/en/06-skills.md](docs/en/06-skills.md).
 
-## Further reading
+## More to read
 
-- User documentation in English: [docs/en/README.md](docs/en/README.md).
-- Developer notes and specs (Vietnamese): README. The older
-  architecture note 01-kien-truc is still useful for
-  the "why", but some of its facts are dated: it predates Grok, Antigravity, Groq and Ollama,
-  its `main.py` line numbers are stale, and the pages 02 to 06 it links to were never written.
-- Background on two big decisions:
-  moving Claude to the Agent SDK and
-  why the MCP Hub exists.
+- English user documentation: [docs/en/README.md](docs/en/README.md).
+- Developer notes and specs, in Vietnamese: README. The older architecture note 01-kien-truc
+  still helps with the "why", but some facts in it are out of date: it was written before Grok,
+  Antigravity, Groq and Ollama, its `main.py` line numbers no longer match, and the pages 02 to
+  06 it points to were never written.
+- The background to two big decisions: moving Claude to the Agent SDK, and why the MCP Hub
+  exists.
 - Extension packs: tang-goi-mo-rong-spec.
-- Vocabulary for reading the code: GLOSSARY.
+- Words you need to read the code: GLOSSARY.

@@ -3,219 +3,198 @@
 <head>
   <meta charset="UTF-8">
   <title>Naota Voice - Test</title>
+  <!-- Trang thử giọng đứng riêng (không thuộc giao diện chính): nghe nói bằng voice.js, đọc bằng Edge TTS
+       của máy chủ ở localhost:7777, hết đường thì đọc bằng Google Translate hoặc giọng có sẵn của trình duyệt. -->
   <style>
-    body {
-      background: #0a0a0f; color: #e8e8f0;
-      font-family: -apple-system, sans-serif;
-      max-width: 700px; margin: 40px auto; padding: 20px;
-    }
-    h1 { color: #ff6b2b; }
-    .row { margin: 20px 0; padding: 16px; background: #111118; border-radius: 8px; border: 1px solid #2a2a3a; }
-    .label { font-size: 11px; color: #8888aa; letter-spacing: 2px; margin-bottom: 8px; }
-    button {
-      background: #ff6b2b; color: white; border: none;
-      padding: 10px 18px; border-radius: 6px; cursor: pointer;
-      font-size: 14px; font-weight: 600; margin-right: 8px;
-    }
-    button:hover { opacity: 0.85; }
-    .recording { background: #ef4444; animation: pulse 1s infinite; }
-    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
-    .output {
-      background: #1a1a24; padding: 14px; border-radius: 6px;
-      margin-top: 12px; min-height: 30px; line-height: 1.6;
-      font-size: 15px;
-    }
-    .interim { color: #8888aa; font-style: italic; }
-    input, textarea {
-      width: 100%; background: #1a1a24; border: 1px solid #2a2a3a;
-      color: white; padding: 10px; border-radius: 6px;
-      font-family: inherit; font-size: 14px;
-    }
-    textarea { min-height: 80px; resize: vertical; }
-    select {
-      background: #1a1a24; border: 1px solid #2a2a3a;
-      color: white; padding: 8px; border-radius: 6px;
-    }
+    /* Bảng màu của trang thử: nền tối, chữ sáng, cam là màu nhấn. */
+    :root { --bg: #0a0a0f; --card: #111118; --field: #1a1a24; --line: #2a2a3a; --ink: #e8e8f0; --muted: #8888aa;
+      --accent: #ff6b2b; }
+    body { max-width: 700px; margin: 40px auto; padding: 20px; background: var(--bg); color: var(--ink);
+      font-family: -apple-system, sans-serif; }
+    h1, .speed span { color: var(--accent); }
+    .hint, .label, .interim, .status, .ptt { color: var(--muted); }
+
+    /* Mỗi khối thử là một thẻ, có nhãn chữ hoa nhỏ ở trên. */
+    .row { margin: 20px 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+    .label { margin-bottom: 8px; font-size: 11px; letter-spacing: 2px; }
+
+    button { margin-right: 8px; padding: 10px 18px; border: none; border-radius: 6px; background: var(--accent);
+      color: white; font-size: 14px; font-weight: 600; cursor: pointer; }
+    button:hover { opacity: .85; }
+    button.alt { background: #7c3aed; }
+    /* Nút mic nhấp nháy đỏ trong lúc đang nghe. */
+    .recording { animation: pulse 1s infinite; background: #ef4444; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .6; } }
+
+    .output { min-height: 30px; margin-top: 12px; padding: 14px; border-radius: 6px; background: var(--field);
+      font-size: 15px; line-height: 1.6; }
+    .interim { font-style: italic; }
+
+    /* Ô nhập, ô chữ lớn và ô chọn giọng dùng chung nền và viền. */
+    input, textarea, select { border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: white; }
+    input, textarea { width: 100%; padding: 10px; font-family: inherit; font-size: 14px; }
+    textarea { resize: vertical; min-height: 80px; }
+    select { padding: 8px; margin-bottom: 10px; }
+
+    .note-ok { margin-bottom: 10px; color: #22c55e; font-size: 12px; }
+    .controls, .status { margin-top: 10px; }
+    .status { font-size: 12px; }
+    .speed { margin-left: 14px; font-size: 13px; }
+    .speed input { width: 140px; vertical-align: middle; }
+    .speed span { margin-left: 6px; font-family: monospace; }
+    .ptt { font-size: 13px; }
+    kbd { padding: 2px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); }
   </style>
 </head>
 <body>
   <h1>⬡ Naota Voice - Test Lab</h1>
-  <p style="color:#8888aa">Test STT + TTS không cần backend. Mở file này trong Chrome / Edge.</p>
+  <p class="hint">Test STT + TTS không cần backend. Mở file này trong Chrome / Edge.</p>
 
-  <div class="row">
-    <div class="label">STT - NHẬN DẠNG GIỌNG NÓI</div>
-    <button id="micBtn">🎤 Bấm để nói</button>
-    <button id="stopBtn">⏹ Dừng</button>
-    <div class="output">
-      <div id="finalText">-</div>
-      <div class="interim" id="interimText"></div>
-    </div>
-  </div>
+  <section class="row"><div class="label">STT - NHẬN DẠNG GIỌNG NÓI</div>
+    <button id="micBtn">🎤 Bấm để nói</button> <button id="stopBtn">⏹ Dừng</button>
+    <div class="output"><div id="finalText">-</div><div class="interim" id="interimText"></div></div>
+  </section>
 
-  <div class="row">
-    <div class="label">TTS - GIỌNG ĐỌC (EDGE TTS BACKEND)</div>
-    <p style="font-size:12px;color:#22c55e;margin-bottom:10px">⬤ Dùng giọng Vietnamese từ Microsoft Edge - yêu cầu backend đang chạy ở localhost:7777</p>
-    <select id="voiceSelect" style="margin-bottom:10px">
+  <section class="row"><div class="label">TTS - GIỌNG ĐỌC (EDGE TTS BACKEND)</div>
+    <p class="note-ok">⬤ Dùng giọng Vietnamese từ Microsoft Edge - yêu cầu backend đang chạy ở localhost:7777</p>
+    <!-- Danh sách giọng Edge viết sẵn ở đây, không lấy từ trình duyệt. -->
+    <select id="voiceSelect">
       <option value="en-US-EmmaMultilingualNeural">Emma - Nữ · vui tươi, rõ chữ · đa ngôn ngữ</option>
       <option value="vi-VN-HoaiMyNeural">Hoài My (nữ) - tự nhiên, ấm áp</option>
       <option value="vi-VN-NamMinhNeural">Nam Minh (nam) - trầm</option>
       <option value="en-US-AvaMultilingualNeural">Ava - Nữ · dịu, biểu cảm · đa ngôn ngữ</option>
       <option value="en-US-AndrewMultilingualNeural">Andrew - Nam · ấm, tự tin · đa ngôn ngữ</option>
       <option value="en-US-BrianMultilingualNeural">Brian - Nam · gần gũi, đời thường · đa ngôn ngữ</option>
-      <option value="en-AU-WilliamMultilingualNeural">William - Nam · thân thiện, giọng Úc · đa ngôn ngữ</option>
-    </select>
+      <option value="en-AU-WilliamMultilingualNeural">William - Nam · thân thiện, giọng Úc · đa ngôn ngữ</option></select>
     <textarea id="ttsText">Xin chào, em là Naota, trợ lý AI của bạn. Em sẽ báo cáo kết quả kinh doanh và cuộc sống dựa trên các nguồn dữ liệu bạn kết nối. Hôm nay bạn muốn xem báo cáo gì?</textarea>
-    <div style="margin-top:10px">
-      <button id="speakBtn">🔊 Đọc (Edge TTS)</button>
-      <button id="speakBrowserBtn" style="background:#7c3aed">🔊 Đọc (Browser - fallback)</button>
-      <button id="stopSpeakBtn">⏹ Dừng đọc</button>
-      <label style="margin-left:14px;font-size:13px">Tốc độ:
-        <input type="range" id="rate" min="0.7" max="1.8" step="0.05" value="1.1" style="width:140px;vertical-align:middle">
-        <span id="rateVal" style="font-family:monospace;color:#ff6b2b;margin-left:6px">1.10×</span>
-      </label>
+    <div class="controls">
+      <button id="speakBtn">🔊 Đọc (Edge TTS)</button> <button id="speakBrowserBtn" class="alt">🔊 Đọc (Browser - fallback)</button>
+      <button id="stopSpeakBtn">⏹ Dừng đọc</button><!-- dừng cả hai kiểu đọc -->
+      <label class="speed">Tốc độ: <input type="range" id="rate" min="0.7" max="1.8" step="0.05" value="1.1"> <span id="rateVal">1.10×</span></label>
     </div>
-    <div id="ttsStatus" style="margin-top:10px;font-size:12px;color:#8888aa"></div>
-  </div>
+    <div id="ttsStatus" class="status"></div></section>
 
-  <div class="row">
-    <div class="label">PUSH-TO-TALK - GIỮ PHÍM CÁCH</div>
-    <p style="font-size:13px;color:#8888aa">Giữ phím <kbd style="background:#1a1a24;padding:2px 8px;border-radius:3px;border:1px solid #2a2a3a">Space</kbd> để nói liên tục (khi text input không focus).</p>
-  </div>
+  <section class="row"><div class="label">PUSH-TO-TALK - GIỮ PHÍM CÁCH</div>
+    <p class="ptt">Giữ phím <kbd>Space</kbd> để nói liên tục (khi text input không focus).</p>
+  </section>
 
-  <script src="voice.js"></script>
-  <script>
-    const finalText = document.getElementById("finalText");
-    const interimText = document.getElementById("interimText");
-    const micBtn = document.getElementById("micBtn");
-    const stopBtn = document.getElementById("stopBtn");
-    const ttsText = document.getElementById("ttsText");
-    const speakBtn = document.getElementById("speakBtn");
-    const stopSpeakBtn = document.getElementById("stopSpeakBtn");
-    const voiceSelect = document.getElementById("voiceSelect");
-    const rate = document.getElementById("rate");
-    const rateVal = document.getElementById("rateVal");
+  <script src="voice.js"></script><script>
+    "use strict";
+    (() => {
+      const BACKEND = "http://localhost:7777";
+      // Cắt câu theo dấu chấm, chấm than, chấm hỏi; đoạn cuối không có dấu vẫn giữ lại.
+      const SENTENCE = /[^.!?]+[.!?]+|\s*[^.!?]+$/g;
+      const $ = (id) => document.getElementById(id);
+      const el = {};
+      for (const id of ["finalText", "interimText", "micBtn", "stopBtn", "ttsText", "speakBtn", "speakBrowserBtn",
+        "stopSpeakBtn", "voiceSelect", "rate", "rateVal", "ttsStatus"]) el[id] = $(id);
+      const status = (text) => { el.ttsStatus.textContent = text; };
+      const speed = () => parseFloat(el.rate.value);
+      const synth = window.speechSynthesis;
+      let audio = null; // bản đang phát, để đổi tốc độ hay dừng giữa chừng
 
-    const voice = new NaotaVoice({
-      lang: "vi-VN",
-      onStart: () => { micBtn.classList.add("recording"); interimText.textContent = "đang nghe..."; },
-      onInterim: t => interimText.textContent = t,
-      onTranscript: t => { finalText.textContent = t; interimText.textContent = ""; },
-      onEnd: () => { micBtn.classList.remove("recording"); interimText.textContent = ""; },
-      onError: e => alert("Lỗi: " + e),
-    });
-
-    micBtn.onclick = () => voice.toggleListening();
-    stopBtn.onclick = () => voice.stopListening();
-
-    // Edge TTS voices đã hardcode trong HTML, không cần populate từ browser
-
-    const ttsStatus = document.getElementById("ttsStatus");
-    const speakBrowserBtn = document.getElementById("speakBrowserBtn");
-    let currentAudio = null;
-
-    // Rate slider - update display + apply realtime nếu đang đọc
-    const rateValEl = document.getElementById("rateVal");
-    rate.oninput = () => {
-      const r = parseFloat(rate.value);
-      rateValEl.textContent = r.toFixed(2) + "×";
-      if (currentAudio) {
-        currentAudio.playbackRate = r;
-        currentAudio.preservesPitch = true;
-      }
-    };
-
-    function applyRate(audio) {
-      audio.playbackRate = parseFloat(rate.value);
-      audio.preservesPitch = true;
-      audio.mozPreservesPitch = true;
-      audio.webkitPreservesPitch = true;
-    }
-
-    // Edge TTS qua backend (nếu chạy)
-    speakBtn.onclick = async () => {
-      const voiceName = voiceSelect.value;
-      const text = ttsText.value;
-      const ratePct = ((parseFloat(rate.value) - 1) * 100).toFixed(0);
-      const ratePctStr = (ratePct >= 0 ? "+" : "") + ratePct + "%";
-
-      const backendUp = await fetch("http://localhost:7777/health").then(() => true).catch(() => false);
-
-      if (backendUp) {
-        ttsStatus.textContent = "Đang dùng Edge TTS backend...";
-        if (currentAudio) currentAudio.pause();
-        const url = `http://localhost:7777/tts?text=${encodeURIComponent(text)}&voice=${encodeURIComponent(voiceName)}&rate=${encodeURIComponent(ratePctStr)}`;
-        currentAudio = new Audio(url);
-        currentAudio.onplay = () => ttsStatus.textContent = `▶ Đang đọc bằng ${voiceName} (Edge TTS, ${ratePctStr})`;
-        currentAudio.onended = () => ttsStatus.textContent = "✓ Đọc xong";
-        currentAudio.onerror = () => playGoogleTTS(text);
-        await currentAudio.play().catch(() => playGoogleTTS(text));
-      } else {
-        ttsStatus.textContent = "Backend không chạy - dùng Google Translate TTS";
-        playGoogleTTS(text);
-      }
-    };
-
-    function playGoogleTTS(text) {
-      if (currentAudio) currentAudio.pause();
-      const chunks = splitText(text, 180);
-      let idx = 0;
-      const playNext = () => {
-        if (idx >= chunks.length) { ttsStatus.textContent = "✓ Đọc xong (Google TTS)"; return; }
-        const chunk = chunks[idx++];
-        const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q=${encodeURIComponent(chunk)}`;
-        currentAudio = new Audio(url);
-        applyRate(currentAudio);
-        currentAudio.onplay = () => ttsStatus.textContent = `▶ Google TTS - ${idx}/${chunks.length} - ${rate.value}×`;
-        currentAudio.onended = playNext;
-        currentAudio.onerror = () => ttsStatus.textContent = "✗ Lỗi: Trình duyệt chặn Google TTS.";
-        currentAudio.play().catch(e => ttsStatus.textContent = "Lỗi: " + e.message);
-      };
-      playNext();
-    }
-
-    function splitText(text, maxLen) {
-      const sentences = text.match(/[^.!?]+[.!?]+|\s*[^.!?]+$/g) || [text];
-      const chunks = []; let current = "";
-      for (const s of sentences) {
-        if ((current + s).length > maxLen && current) { chunks.push(current.trim()); current = s; }
-        else current += s;
-      }
-      if (current.trim()) chunks.push(current.trim());
-      return chunks;
-    }
-
-    speakBrowserBtn.onclick = () => {
-      const voices = speechSynthesis.getVoices();
-      const selected = voices[voiceSelect.selectedIndex] || voices.find(v => v.lang.startsWith('vi')) || voices[0];
-      speechSynthesis.cancel();
-      const text = ttsText.value;
-      const chunks = text.match(/[^.!?]+[.!?]+|\s*[^.!?]+$/g) || [text];
-      chunks.forEach(c => {
-        const u = new SpeechSynthesisUtterance(c.trim());
-        if (selected) u.voice = selected;
-        u.lang = 'vi-VN';
-        u.rate = 1.05;
-        speechSynthesis.speak(u);
+      // ---- Nghe nói ----
+      const voice = new NaotaVoice({ lang: "vi-VN",
+        onStart: () => { el.micBtn.classList.add("recording"); el.interimText.textContent = "đang nghe..."; },
+        onInterim: (t) => { el.interimText.textContent = t; },
+        onTranscript: (t) => { el.finalText.textContent = t; el.interimText.textContent = ""; },
+        onEnd: () => { el.micBtn.classList.remove("recording"); el.interimText.textContent = ""; },
+        onError: (e) => alert("Lỗi: " + e),
       });
-      ttsStatus.textContent = `▶ Đang đọc bằng browser (${selected ? selected.name : 'default'})`;
-    };
+      el.micBtn.onclick = () => voice.toggleListening();
+      el.stopBtn.onclick = () => voice.stopListening();
 
-    stopSpeakBtn.onclick = () => {
-      speechSynthesis.cancel();
-      if (currentAudio) currentAudio.pause();
-      ttsStatus.textContent = "⏹ Đã dừng";
-    };
+      // ---- Tốc độ đọc: kéo thanh trượt thì đổi luôn bản đang phát, giữ nguyên cao độ ----
+      const PITCH = { preservesPitch: true, mozPreservesPitch: true, webkitPreservesPitch: true };
+      const keepPitch = (a) => Object.assign(a, { playbackRate: speed() }, PITCH);
+      el.rate.oninput = () => {
+        el.rateVal.textContent = speed().toFixed(2) + "×";
+        if (audio) Object.assign(audio, { playbackRate: speed(), preservesPitch: true });
+      };
 
-    // Push-to-talk
-    let space = false;
-    document.addEventListener("keydown", e => {
-      if (e.code === "Space" && !space && document.activeElement.tagName !== "TEXTAREA") {
-        e.preventDefault(); space = true; voice.startListening();
+      // Gom các câu thành từng đoạn không quá maxLen ký tự (giới hạn của Google TTS).
+      function chunkText(text, maxLen) {
+        const out = [];
+        let buf = "";
+        for (const s of text.match(SENTENCE) || [text]) {
+          if (buf && (buf + s).length > maxLen) {
+            out.push(buf.trim());
+            buf = s;
+            continue;
+          }
+          buf += s;
+        }
+        if (buf.trim()) out.push(buf.trim());
+        return out;
       }
-    });
-    document.addEventListener("keyup", e => {
-      if (e.code === "Space" && space) { space = false; voice.stopListening(); }
-    });
-  </script>
-</body>
+
+      // Đường dự phòng: đọc từng đoạn qua Google Translate, đoạn này xong mới sang đoạn sau.
+      function readWithGoogle(text) {
+        if (audio) audio.pause();
+        const parts = chunkText(text, 180);
+        let i = 0;
+        const next = () => {
+          if (i >= parts.length) return status("✓ Đọc xong (Google TTS)");
+          const q = encodeURIComponent(parts[i++]);
+          audio = new Audio(`https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q=${q}`);
+          keepPitch(audio);
+          audio.onplay = () => status(`▶ Google TTS - ${i}/${parts.length} - ${el.rate.value}×`);
+          audio.onended = next;
+          audio.onerror = () => status("✗ Lỗi: Trình duyệt chặn Google TTS.");
+          audio.play().catch((e) => status("Lỗi: " + e.message));
+        };
+        next();
+      }
+
+      // Đường chính: Edge TTS của máy chủ. Máy chủ không trả lời /health thì chuyển sang Google.
+      el.speakBtn.onclick = async () => {
+        const name = el.voiceSelect.value;
+        const text = el.ttsText.value;
+        const pct = ((speed() - 1) * 100).toFixed(0);
+        const rateArg = (pct >= 0 ? "+" : "") + pct + "%";
+        const up = await fetch(BACKEND + "/health").then(() => true).catch(() => false);
+        if (!up) {
+          status("Backend không chạy - dùng Google Translate TTS");
+          readWithGoogle(text);
+          return;
+        }
+        status("Đang dùng Edge TTS backend...");
+        if (audio) audio.pause();
+        const query = [["text", text], ["voice", name], ["rate", rateArg]]
+          .map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
+        audio = new Audio(`${BACKEND}/tts?${query}`);
+        audio.onplay = () => status(`▶ Đang đọc bằng ${name} (Edge TTS, ${rateArg})`);
+        audio.onended = () => status("✓ Đọc xong");
+        audio.onerror = () => readWithGoogle(text);
+        await audio.play().catch(() => readWithGoogle(text));
+      };
+
+      // Giọng có sẵn của trình duyệt: chọn theo vị trí trong danh sách, không có thì giọng tiếng Việt đầu tiên.
+      el.speakBrowserBtn.onclick = () => {
+        const list = synth.getVoices();
+        const chosen = list[el.voiceSelect.selectedIndex] || list.find((v) => v.lang.startsWith("vi")) || list[0];
+        synth.cancel();
+        const text = el.ttsText.value;
+        for (const piece of text.match(SENTENCE) || [text]) {
+          const u = Object.assign(new SpeechSynthesisUtterance(piece.trim()), { lang: "vi-VN", rate: 1.05 });
+          if (chosen) u.voice = chosen;
+          synth.speak(u);
+        }
+        status(`▶ Đang đọc bằng browser (${chosen ? chosen.name : "default"})`);
+      };
+
+      el.stopSpeakBtn.onclick = () => { synth.cancel(); if (audio) audio.pause(); status("⏹ Đã dừng"); };
+
+      // ---- Giữ phím cách để nói (trừ khi đang gõ trong ô chữ lớn) ----
+      let holding = false;
+      const typing = () => document.activeElement.tagName === "TEXTAREA";
+      document.addEventListener("keydown", (e) => {
+        if (e.code !== "Space" || holding || typing()) return;
+        e.preventDefault();
+        holding = true;
+        voice.startListening();
+      }); // giữ phím: bắt đầu nghe
+      document.addEventListener("keyup", (e) => { if (e.code === "Space" && holding) { holding = false; voice.stopListening(); } });
+    })();
+  </script></body>
 </html>

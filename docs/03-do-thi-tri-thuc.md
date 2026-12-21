@@ -1,161 +1,148 @@
-# Đồ thị tri thức
+# Bản đồ tri thức của brain
 
-***Tiếng Việt** · [English](en/03-knowledge-graph.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/03-knowledge-graph.md)*
 
-Đồ thị tri thức biến các ghi chú trong brain thành một mạng lưới trực quan. Mỗi đốm sáng là một file Markdown; mỗi sợi nối là một wikilink `[[...]]` giữa hai ghi chú.
+Đồ thị tri thức vẽ các ghi chú trong brain thành một tấm lưới để nhìn. Mỗi chấm sáng là một file Markdown. Mỗi đường nối là một wikilink `[[...]]` từ ghi chú này sang ghi chú kia.
 
-Đồ thị dùng canvas 2D, không dùng WebGL và không cần tải thư viện từ Internet. Nó hiện cả các ghi chú chưa có liên kết, hỗ trợ timelapse và có thể tắt hoàn toàn trong Cài đặt.
+Đồ thị vẽ bằng canvas 2D. Nó không dùng WebGL và không phải tải thư viện nào từ Internet. Ghi chú chưa nối với ai cũng được vẽ. Đồ thị có chế độ tua lại quá trình lớn lên (timelapse), và bạn tắt hẳn được trong Cài đặt.
 
-Xem thêm nơi dữ liệu này được tạo ra: [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
+Muốn biết dữ liệu này từ đâu ra, xem [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
 
-## Đồ thị thể hiện gì
+## Trên đồ thị có gì
 
-- **Mỗi node = một ghi chú** trong brain đang chọn. Node có nhiều kết nối sẽ lớn hơn.
-- **Mỗi sợi nối = một wikilink `[[...]]`** giữa hai ghi chú.
-- **Màu node = thư mục cha trực tiếp** của file.
-- **Nhãn danh mục** quanh đồ thị cho biết các thư mục lớn nhất, số note và tỷ lệ của chúng trong vault.
-- **Dải AGENTS · SKILLS · WORKFLOWS** ở đáy cho biết số năng lực đang có. Bấm một mục để mở đúng trang quản lý.
+- **Một chấm (node) là một ghi chú** của brain đang chọn. Ghi chú càng nhiều đường nối thì chấm càng to.
+- **Một đường nối là một wikilink `[[...]]`** giữa hai ghi chú.
+- **Màu của chấm theo thư mục chứa file đó** (thư mục cha gần nhất).
+- **Nhãn danh mục** quanh đồ thị nêu các thư mục lớn nhất, mỗi thư mục có bao nhiêu note và chiếm bao nhiêu phần trăm vault.
+- **Dải AGENTS · SKILLS · WORKFLOWS** ở dưới cùng đếm số năng lực đang có. Bấm vào một mục là tới đúng trang quản lý mục đó.
 
-## Mở đồ thị
+## Mở đồ thị ở đâu
 
-1. Mở dashboard, mặc định tại `http://<địa-chỉ-máy>:7777`.
-2. Trên thanh điều hướng bên trái, mở nhóm **Trợ lý** rồi chọn **Naota**.
-3. Đồ thị nằm ở vùng giữa màn hình.
+1. Mở dashboard. Địa chỉ mặc định là `http://<địa-chỉ-máy>:7777`.
+2. Ở thanh bên trái, mở nhóm **Trợ lý**, chọn **Naota**.
+3. Đồ thị nằm ở giữa màn hình.
 
-Khi bạn chuyển sang trang khác hoặc mở trình soạn ghi chú, đồ thị tự tạm dừng. Quay lại trang **Naota** hoặc đóng trình soạn thì nó chạy tiếp.
+Khi bạn sang trang khác hoặc mở trình soạn ghi chú, đồ thị tự dừng lại. Về trang **Naota** hoặc đóng trình soạn thì nó chạy tiếp.
 
-Trên màn hình hẹp dưới 860px, Naota ưu tiên giao diện nhẹ và mở thẳng trang **Trò chuyện**.
+Màn hình hẹp dưới 860px thì Naota chọn giao diện nhẹ và mở thẳng trang **Trò chuyện**.
 
-## Bật hoặc tắt đồ thị
+## Bật, tắt đồ thị
 
-1. Mở **Hệ thống → Cài đặt**.
-2. Mở nhóm **Giao diện & Brain**.
-3. Tìm thẻ **Đồ thị não**.
-4. Bấm **Tắt đồ thị** hoặc **Bật đồ thị**.
+Vào **Hệ thống → Cài đặt**, mở nhóm **Giao diện & Brain** và tìm thẻ **Đồ thị não**. Trên thẻ có nút **Tắt đồ thị** (hoặc **Bật đồ thị** nếu đang tắt).
 
-Khi tắt, Naota không dựng đồ thị và mở thẳng trang **Trò chuyện**. Lựa chọn được lưu trong cài đặt server.
+Khi tắt, Naota không vẽ đồ thị nữa mà mở thẳng trang **Trò chuyện**. Lựa chọn này được lưu trong cài đặt của server.
 
-## Chọn brain
+## Chọn brain để xem
 
-Ô chọn brain nằm trên thanh trên cùng, cạnh chữ NAOTA. Khi đổi brain, Naota đồng thời cập nhật đồ thị, bộ nhớ, số agent/skill/workflow, cây tệp tin và khung hội thoại.
+Ô chọn brain ở thanh trên cùng, ngay cạnh chữ NAOTA. Đổi brain thì Naota đổi luôn mọi thứ theo: đồ thị, bộ nhớ, số agent, skill, workflow, cây tệp tin và khung hội thoại.
 
-Ba nút nhỏ cạnh ô chọn:
+Cạnh ô chọn có ba nút nhỏ:
 
-| Nút | Chức năng |
-|---|---|
-| ➕ | Tạo brain mới trong thư mục `brains`. |
-| 🗑 | Xoá brain đang chọn sau khi xác nhận đúng tên. Không xoá được **Brain Default**. |
-| 📁 | Chọn một thư mục ghi chú bất kỳ trên máy làm nguồn. |
+- **➕** tạo brain mới trong thư mục `brains`.
+- **🗑** xoá brain đang chọn, sau khi bạn gõ đúng tên để xác nhận. Riêng **Brain Default** thì không xoá được.
+- **📁** chọn một thư mục ghi chú bất kỳ trên máy để làm nguồn.
 
-Thư mục ngoài được lưu vào danh sách để chọn lại. Khi bấm 🗑 với một nguồn ngoài, Naota chỉ gỡ nó khỏi menu chứ không xoá dữ liệu trên ổ đĩa.
+Thư mục ngoài được thêm vào danh sách để lần sau chọn lại. Bấm 🗑 với một nguồn ngoài thì Naota chỉ bỏ nó khỏi menu. Dữ liệu trên ổ đĩa vẫn còn nguyên.
 
-## Di chuyển và đọc đồ thị
+## Xem và di chuyển
 
-- **Kéo nền** để dời mạng lưới.
-- **Lăn con lăn** để phóng to hoặc thu nhỏ.
-- **Kéo một node** để đổi vị trí tạm thời; khi thả, node trở lại trạng thái cân bằng.
-- **Rê chuột lên node** để hiện tên ghi chú, làm sáng node đó cùng các hàng xóm và làm mờ phần còn lại.
-- **Bấm node** để mở ghi chú trong trình soạn.
-- **Bấm nhãn danh mục** để rọi sáng riêng cụm của thư mục đó. Bấm lại nhãn hoặc bấm nền để bỏ lọc.
+- **Kéo nền** để dời cả tấm lưới.
+- **Lăn chuột** để phóng to, thu nhỏ.
+- **Kéo một chấm** để đặt nó chỗ khác trong chốc lát. Thả ra thì nó tự về chỗ cân bằng.
+- **Đưa chuột lên một chấm** để xem tên ghi chú. Chấm đó và các chấm nối với nó sáng lên, phần còn lại mờ đi.
+- **Bấm một chấm** để mở ghi chú trong trình soạn.
+- **Bấm một nhãn danh mục** để chỉ làm sáng cụm của thư mục đó. Bấm lại nhãn, hoặc bấm ra nền, để bỏ lọc.
 
-Sau khi các lực vật lý ổn định, Naota tự canh cho toàn bộ mạng vừa khung.
+Khi các lực kéo đẩy đã yên, Naota tự chỉnh để cả tấm lưới nằm gọn trong khung.
 
-## Mở và sửa ghi chú từ node
+## Mở và sửa ghi chú từ một chấm
 
-1. Bấm một node.
-2. Trình soạn ghi chú mở ngay trên vùng đồ thị.
-3. Đọc, sửa hoặc tải file như bình thường.
-4. Bấm ✕ hoặc nhấn Esc để đóng và chạy lại đồ thị.
+1. Bấm vào chấm.
+2. Trình soạn ghi chú mở ra ngay trên vùng đồ thị.
+3. Đọc, sửa hay tải file về như thường.
+4. Bấm ✕ hoặc phím Esc để đóng. Đồ thị chạy lại.
 
-Với file `.md`, trình soạn có hai chế độ **Sửa** và **Nguồn**. Thanh công cụ gồm:
+File `.md` có hai chế độ: **Sửa** và **Nguồn**. Các nút trên thanh công cụ:
 
-| Nút | Việc nó làm |
-|---|---|
-| 💾 Lưu | Ghi nội dung xuống file; hỗ trợ `Ctrl+S`. |
-| ✎ | Đổi tên file. |
-| 🗑 | Xoá ghi chú sau khi xác nhận. |
-| ↗ | Mở file thô ở tab mới. |
-| ⤓ Tải | Tải file về máy. |
-| ⛶ | Phóng to hoặc thu nhỏ trình soạn. |
-| ✕ | Đóng trình soạn. |
+- **💾 Lưu**: ghi nội dung xuống file. Phím tắt `Ctrl+S`.
+- **✎**: đổi tên file.
+- **🗑**: xoá ghi chú, có hỏi lại trước.
+- **↗**: mở file thô ở tab mới.
+- **⤓ Tải**: tải file về máy.
+- **⛶**: phóng to hoặc thu nhỏ trình soạn.
+- **✕**: đóng trình soạn.
 
-Bấm node chỉ mở file, không tự gửi câu hỏi vào chat. Muốn Naota tóm tắt hay phân tích, hãy yêu cầu trong khung hội thoại.
+Bấm vào chấm chỉ mở file, không gửi câu hỏi nào vào chat. Muốn Naota tóm tắt hay phân tích ghi chú thì hãy nhờ trong khung hội thoại.
 
-## Ẩn lớp thông tin phủ
+## Ẩn các lớp chữ phủ trên đồ thị
 
-Nút hình con mắt ở góc trên bên phải vùng đồ thị dùng để ẩn hoặc hiện:
+Nút hình con mắt ở góc trên bên phải vùng đồ thị dùng để ẩn hoặc hiện hai thứ:
 
-- nhãn danh mục;
+- các nhãn danh mục;
 - dải AGENTS · SKILLS · WORKFLOWS.
 
-Trạng thái được nhớ trong trình duyệt và đồng bộ giữa các tab.
+Trình duyệt nhớ lựa chọn này, và các tab đang mở cùng đổi theo.
 
-## Timelapse “cuộc đời brain”
+## Tua lại "cuộc đời" của brain
 
-Nút hình đồng hồ dưới nút con mắt chiếu lại quá trình brain lớn lên:
+Nút hình đồng hồ, nằm dưới nút con mắt, chiếu lại cảnh brain lớn dần:
 
-1. Đồ thị bắt đầu từ trống.
-2. Các note xuất hiện theo thứ tự ngày tạo file, cách nhau khoảng 0,16 giây.
-3. Một sợi nối chỉ xuất hiện khi cả hai đầu đã có mặt.
-4. Bấm nút lần nữa để dừng; đồ thị đầy đủ sẽ được khôi phục.
+1. Ban đầu đồ thị trống trơn.
+2. Các note hiện ra lần lượt theo ngày tạo file, cái này cách cái kia chừng 0,16 giây.
+3. Đường nối chỉ hiện khi cả hai đầu đã có mặt.
+4. Bấm nút lần nữa để dừng. Đồ thị đầy đủ quay lại.
 
-## Màu node theo thư mục
+## Màu theo thư mục
 
-Naota dùng bảng màu tương phản và gán lần lượt cho từng thư mục cha trực tiếp. Tiền tố số như `07 - ` được bỏ qua khi so tên, nên `07 - Wiki` và `Wiki` được xem là cùng một danh mục.
+Naota dùng một bảng màu tương phản, gán lần lượt mỗi màu cho một thư mục cha. Khi so tên thư mục, Naota bỏ qua số thứ tự đứng đầu như `07 - `. Vì vậy `07 - Wiki` và `Wiki` được coi là một danh mục.
 
-Màu trên node cũng được dùng cho phần “% Vault” của nhãn danh mục. Khi đổi tông sáng/tối, đồ thị đổi sang bảng màu phù hợp nhưng giữ nguyên nhóm màu của từng thư mục.
+Phần "% Vault" trên nhãn danh mục cũng dùng đúng màu của chấm. Khi đổi giao diện sáng sang tối hay ngược lại, đồ thị đổi sang bảng màu hợp với nền mới, nhưng mỗi thư mục vẫn giữ nhóm màu của nó.
 
-## Dòng thống kê
+## Dòng đếm số
 
-Trên thanh trên cùng có dòng dạng:
+Thanh trên cùng có một dòng như sau:
 
 ```text
-42 note · 87 kết nối
+128 note · 245 kết nối
 ```
 
-- **note**: số ghi chú đang hiển thị, gồm cả note chưa có wikilink.
-- **kết nối**: tổng số wikilink hợp lệ giữa các ghi chú.
+- **note** là số ghi chú đang vẽ, kể cả note chưa có wikilink.
+- **kết nối** là tổng số wikilink hợp lệ giữa các ghi chú.
 
-Các trạng thái khác là **Đang tải...**, **Lỗi: ...** hoặc cảnh báo không nạp được thư viện đồ thị.
+Ngoài ra dòng này có thể hiện **Đang tải...**, **Lỗi: ...**, hoặc cảnh báo không nạp được thư viện đồ thị.
 
-## Cập nhật theo thời gian thực
+## Tự cập nhật khi brain thay đổi
 
-Đồ thị theo dõi brain và tự cập nhật khi có ghi chú mới hoặc liên kết mới:
+Đồ thị theo dõi brain. Có ghi chú mới hay liên kết mới là nó tự cập nhật:
 
-1. Node mới nảy lên rồi co về kích thước bình thường.
-2. Dòng thống kê cập nhật và nháy nhẹ.
+1. Chấm mới phồng lên rồi thu về cỡ bình thường.
+2. Dòng đếm số đổi theo và nháy nhẹ.
 
-Nếu kết nối theo dõi bị ngắt, Naota tự nối lại. Một lần quét định kỳ cũng giúp bắt các thay đổi bị bỏ lỡ.
+Nếu đường theo dõi bị đứt, Naota tự nối lại. Ngoài ra còn có một lượt quét định kỳ để bắt những thay đổi lỡ bị sót.
 
-## Phản ứng theo giọng nói và trạng thái
+## Đồ thị phản ứng theo giọng nói
 
-- Khi bạn nói hoặc Naota đọc câu trả lời, các node phồng nhẹ theo mức âm lượng.
-- Khi Naota chuyển sang **ĐANG SUY NGHĨ**, mạng đổi nhịp.
-- Khi nghỉ, các node thở nhẹ với pha lệch nhau.
+- Khi bạn nói hoặc Naota đang đọc câu trả lời, các chấm phồng nhẹ theo độ to của âm thanh.
+- Khi Naota chuyển sang **ĐANG SUY NGHĨ**, nhịp của tấm lưới thay đổi.
+- Lúc nghỉ, các chấm "thở" nhẹ, mỗi chấm một nhịp lệch nhau.
 
-## Đồ thị được dựng ra sao
+## Naota dựng đồ thị thế nào
 
-1. Naota quét tối đa 2.000 file `.md` trong nguồn đang chọn.
-2. Mỗi file trở thành một node; tên node là tên file bỏ đuôi.
-3. Naota tìm wikilink `[[...]]`; mỗi liên kết tới một file khác trở thành một cạnh.
-4. Dạng `[[thư-mục/Tên|bí danh]]` được hỗ trợ; Naota lấy phần tên file để nối.
-5. Naota đếm note theo thư mục cha và chọn tối đa 8 thư mục lớn nhất làm nhãn.
+1. Quét tối đa 2.000 file `.md` trong nguồn đang chọn.
+2. Mỗi file thành một chấm. Tên chấm là tên file bỏ phần đuôi.
+3. Tìm các wikilink `[[...]]`. Mỗi liên kết trỏ tới một file khác thành một đường nối.
+4. Hiểu được cả dạng `[[thư-mục/Tên|bí danh]]`: Naota lấy phần tên file để nối.
+5. Đếm note theo thư mục cha, chọn ra tối đa 8 thư mục lớn nhất để làm nhãn.
 
-## Sự cố thường gặp
+## Gặp trục trặc
 
-- **Đồ thị trống hoặc ít node**: kiểm tra brain đang chọn và xem nguồn có file `.md` hay không.
-- **Không nạp được thư viện đồ thị**: tải lại trang. Thư viện nằm trên chính máy chủ Naota, nên lỗi thường do trang tải dở hoặc static file không được phục vụ.
-- **Dòng thống kê báo “Lỗi”**: nguồn ngoài có thể đã đổi đường dẫn hoặc không còn quyền đọc.
-- **Đồ thị đứng im**: kiểm tra xem bạn có đang ở trang khác, mở trình soạn, dùng màn hình hẹp hoặc đã tắt đồ thị trong Cài đặt không.
-- **Vào Naota nhưng chuyển thẳng sang Trò chuyện**: màn hình đang hẹp hoặc đồ thị đã bị tắt.
-- **Node mới chưa xuất hiện**: chờ kết nối theo dõi tự nối lại, hoặc đổi brain rồi chọn lại để tải mới.
+- **Đồ thị trống, hoặc có quá ít chấm.** Xem brain đang chọn có đúng không, và nguồn đó có file `.md` không.
+- **Không nạp được thư viện đồ thị.** Tải lại trang. Thư viện nằm ngay trên máy chủ Naota, nên lỗi này thường là do trang tải chưa xong, hoặc file tĩnh không được phục vụ.
+- **Dòng đếm số báo "Lỗi".** Nguồn ngoài có thể đã đổi đường dẫn, hoặc Naota không còn quyền đọc.
+- **Đồ thị đứng im.** Xem bạn có đang ở trang khác, đang mở trình soạn, đang dùng màn hình hẹp, hay đã tắt đồ thị trong Cài đặt.
+- **Vào trang Naota mà bị chuyển sang Trò chuyện.** Màn hình đang hẹp, hoặc đồ thị đã bị tắt.
+- **Chấm mới chưa hiện.** Chờ đường theo dõi tự nối lại, hoặc đổi sang brain khác rồi chọn lại để tải mới.
 
-## Liên quan
+## Đọc thêm
 
-- [Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md)
-- [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md)
-- [Quản lý tệp tin](05-quan-ly-tep-tin.md)
-- [Agents & Workflows](07-agents-va-workflows.md)
-- [Skills](06-skills.md)
-- [Sao lưu brain lên GitHub](18-sao-luu-github.md)
-- [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md)
+[Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md) · [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md) · [Quản lý tệp tin](05-quan-ly-tep-tin.md) · [Agents & Workflows](07-agents-va-workflows.md) · [Skills](06-skills.md) · [Sao lưu brain lên GitHub](18-sao-luu-github.md) · [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md)

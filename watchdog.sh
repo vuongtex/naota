@@ -1,26 +1,27 @@
 #!/usr/bin/env bash
 # ============================================================================
-# NAOTA - watchdog cho Mac chạy dưới launchd.
+# NAOTA - chó canh cho máy Mac chạy Naota dưới launchd.
 #
-# Vì sao có file này: vụ treo. Server SỐNG (vẫn giữ cổng 7777, kernel vẫn nhận
-# TCP) nhưng event loop đông cứng - /health không trả lời, SIGTERM bị phớt, phải kill -9.
-# KeepAlive của launchd chỉ cứu tiến trình CHẾT, không cứu tiến trình treo. Con chó canh
-# này gọi /health mỗi phút; hỏng NGUONG lần liên tiếp thì `launchctl kickstart -k` - launchd
-# tự hạ tiến trình cũ (SIGKILL nếu lì) rồi bật bản mới, không cần ai gõ tay lúc 4h sáng.
+# Lý do có file này là một kiểu treo: tiến trình vẫn sống, vẫn giữ cổng 7777, hệ điều hành vẫn
+# nhận kết nối, nhưng vòng sự kiện đứng im. /health không trả lời, SIGTERM bị lờ, chỉ kill -9
+# mới dừng được. KeepAlive của launchd chỉ bật lại tiến trình đã CHẾT, không cứu tiến trình
+# treo. Script này gọi /health mỗi phút; hỏng đủ NGUONG lần liền nhau thì chạy
+# `launchctl kickstart -k`, launchd tự hạ tiến trình cũ (SIGKILL nếu cần) rồi bật bản mới.
+# Không ai phải dậy lúc 4 giờ sáng gõ lệnh.
 #
-#   ./watchdog.sh install     cài LaunchAgent com.naota.watchdog (chạy check mỗi 60 giây)
-#   ./watchdog.sh uninstall   gỡ LaunchAgent
-#   ./watchdog.sh check       một nhát kiểm tra (launchd gọi định kỳ; chạy tay cũng được)
-#   ./watchdog.sh status      đang cài chưa + đếm hỏng + mấy dòng log cuối
+#   ./watchdog.sh install     cài LaunchAgent com.naota.watchdog, kiểm mỗi 60 giây
+#   ./watchdog.sh uninstall   gỡ LaunchAgent đó
+#   ./watchdog.sh check       kiểm một lần (launchd gọi lệnh này; chạy tay cũng được)
+#   ./watchdog.sh status      đã cài chưa, đang đếm bao nhiêu lần hỏng, vài dòng log cuối
 #
-# Cấu hình qua env hoặc .env cùng thư mục: NAOTA_PORT (7777), NAOTA_LAUNCHD_LABEL
+# Chỉnh bằng biến môi trường hoặc .env cùng thư mục: NAOTA_PORT (7777), NAOTA_LAUNCHD_LABEL
 # (com.naota.os), NAOTA_STATE_DIR (./server), NAOTA_WATCHDOG_FAILS (3).
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-# Đọc .env như update.sh: nhiều bản Naota trên một máy thì mỗi bản một cổng/nhãn riêng.
-# Env truyền vào thắng .env (`:=` chỉ gán khi biến chưa đặt).
+# Đọc .env giống update.sh, vì mỗi bản Naota trên cùng máy có cổng và nhãn riêng.
+# Biến môi trường truyền vào được ưu tiên: `:=` chỉ gán khi biến còn trống.
 if [ -f .env ]; then
   _env() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" .env | tail -1; }
   : "${NAOTA_PORT:=$(_env NAOTA_PORT)}"
@@ -34,50 +35,59 @@ TARGET="gui/$(id -u)/$LABEL"
 NGUONG="${NAOTA_WATCHDOG_FAILS:-3}"
 DEM_FILE="$STATE_DIR/watchdog-fails"
 LOG="$STATE_DIR/watchdog.log"
-PLIST="$HOME/Library/LaunchAgents/com.naota.watchdog.plist"
-# Lệnh kick tách ra biến để test thay bằng `echo` được - còn lại không ai cần đổi.
+SELF_LABEL="com.naota.watchdog"
+SELF_TARGET="gui/$(id -u)/$SELF_LABEL"
+PLIST="$HOME/Library/LaunchAgents/$SELF_LABEL.plist"
+# Lệnh "đá" nằm trong biến để test thay được bằng `echo`. Ngoài test không ai cần đổi nó.
 KICK_CMD="${NAOTA_WATCHDOG_KICK_CMD:-launchctl kickstart -k $TARGET}"
 
 ghi() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
+so_lan_hong() { cat "$DEM_FILE" 2>/dev/null || echo 0; }
+dat_so_lan_hong() { echo "$1" > "$DEM_FILE"; }
+
+# Bộ cập nhật đang chạy thì /health đỏ là bình thường (nó tự lo quay về bản cũ nếu hỏng), đá
+# ngang lúc đó chỉ làm hỏng lượt cập nhật. Nhưng update_state.json chỉ được tin khi còn mới
+# (dưới 15 phút): một trạng thái kẹt từ lâu không được làm chó canh im lặng mãi.
 dang_cap_nhat() {
-  # /health đỏ TRONG lúc updater đang chạy là chuyện hợp lệ (updater tự lo rollback) -
-  # watchdog kick chen ngang chỉ phá lượt cập nhật. Nhưng chỉ tin update_state.json khi nó
-  # còn nóng (<15 phút): phase kẹt từ đời nào không được phép bịt miệng watchdog mãi mãi.
   local us="$STATE_DIR/update_state.json"
   [ -f "$us" ] || return 1
   grep -qE '"phase":[[:space:]]*"(preparing|pulling|installing|restarting|health_check|rolling_back)"' "$us" || return 1
   [ -n "$(find "$us" -mmin -15 2>/dev/null)" ]
 }
 
+# launchd đổ log vào file này (StandardOutPath), nên tự cắt khi quá 1 MB, giữ 100 KB cuối.
+cat_bot_log() {
+  [ -f "$LOG" ] || return 0
+  [ "$(wc -c < "$LOG")" -gt 1000000 ] || return 0
+  if tail -c 100000 "$LOG" > "$LOG.tmp"; then mv "$LOG.tmp" "$LOG"; fi
+}
+
 check() {
   mkdir -p "$STATE_DIR"
-  # Log do launchd bơm vào (StandardOutPath) nên tự cắt kẻo phình vô hạn.
-  if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ]; then
-    tail -c 100000 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
-  fi
+  cat_bot_log
   if dang_cap_nhat; then
     ghi "đang có lượt cập nhật (update_state.json) - bỏ qua nhát kiểm này"
-    echo 0 > "$DEM_FILE"
+    dat_so_lan_hong 0
     return 0
   fi
   if curl -sf -m 10 -o /dev/null "http://127.0.0.1:$PORT/health"; then
     if [ -s "$DEM_FILE" ] && [ "$(cat "$DEM_FILE")" != "0" ]; then
       ghi "/health xanh trở lại"
     fi
-    echo 0 > "$DEM_FILE"
+    dat_so_lan_hong 0
     return 0
   fi
   local dem
-  dem=$(( $(cat "$DEM_FILE" 2>/dev/null || echo 0) + 1 ))
-  echo "$dem" > "$DEM_FILE"
+  dem=$(( $(so_lan_hong) + 1 ))
+  dat_so_lan_hong "$dem"
   ghi "/health cổng $PORT KHÔNG trả lời (lần $dem/$NGUONG liên tiếp)"
-  if [ "$dem" -ge "$NGUONG" ]; then
-    ghi "quá ngưỡng → $KICK_CMD"
-    echo 0 > "$DEM_FILE"
-    if ! $KICK_CMD; then
-      ghi "kick LỖI - job $TARGET có tồn tại không? Soi bằng: launchctl print $TARGET"
-    fi
+  [ "$dem" -ge "$NGUONG" ] || return 0
+  ghi "quá ngưỡng → $KICK_CMD"
+  # Đếm lại từ 0 trước khi đá, để không đá liên tục mỗi phút.
+  dat_so_lan_hong 0
+  if ! $KICK_CMD; then
+    ghi "kick LỖI - job $TARGET có tồn tại không? Soi bằng: launchctl print $TARGET"
   fi
 }
 
@@ -87,11 +97,11 @@ install() {
     exit 1
   fi
   mkdir -p "$HOME/Library/LaunchAgents" "$STATE_DIR"
-  cat > "$PLIST" <<EOF
+  cat > "$PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>com.naota.watchdog</string>
+  <key>Label</key><string>$SELF_LABEL</string>
   <key>ProgramArguments</key><array>
     <string>/bin/bash</string>
     <string>$PWD/watchdog.sh</string>
@@ -99,33 +109,32 @@ install() {
   </array>
   <key>StartInterval</key><integer>60</integer>
   <key>RunAtLoad</key><true/>
-  <key>StandardOutPath</key><string>$STATE_DIR/watchdog.log</string>
-  <key>StandardErrorPath</key><string>$STATE_DIR/watchdog.log</string>
+  <key>StandardOutPath</key><string>$LOG</string>
+  <key>StandardErrorPath</key><string>$LOG</string>
 </dict></plist>
-EOF
-  launchctl bootout "gui/$(id -u)/com.naota.watchdog" 2>/dev/null || true
+PLIST
+  launchctl bootout "$SELF_TARGET" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$PLIST"
   ghi "đã cài: kiểm /health cổng $PORT mỗi 60 giây, $NGUONG lần hỏng liên tiếp → kickstart $TARGET"
   ghi "log tại: $LOG"
 }
 
 uninstall() {
-  launchctl bootout "gui/$(id -u)/com.naota.watchdog" 2>/dev/null || true
+  launchctl bootout "$SELF_TARGET" 2>/dev/null || true
   rm -f "$PLIST"
-  echo "đã gỡ watchdog (com.naota.watchdog)."
+  echo "đã gỡ watchdog ($SELF_LABEL)."
 }
 
 status() {
-  if launchctl print "gui/$(id -u)/com.naota.watchdog" >/dev/null 2>&1; then
+  if launchctl print "$SELF_TARGET" >/dev/null 2>&1; then
     echo "watchdog ĐANG chạy: kiểm /health cổng $PORT mỗi 60 giây, ngưỡng $NGUONG lần → kickstart $TARGET"
   else
     echo "watchdog CHƯA cài. Cài bằng: ./watchdog.sh install"
   fi
-  echo "đếm hỏng liên tiếp hiện tại: $(cat "$DEM_FILE" 2>/dev/null || echo 0)"
-  if [ -f "$LOG" ]; then
-    echo "--- log cuối ---"
-    tail -n 5 "$LOG"
-  fi
+  echo "đếm hỏng liên tiếp hiện tại: $(so_lan_hong)"
+  [ -f "$LOG" ] || return 0
+  echo "--- log cuối ---"
+  tail -n 5 "$LOG"
 }
 
 case "${1:-status}" in

@@ -1,9 +1,10 @@
-"""Điểm vào của lệnh `naota`.
+"""Entry point of the `naota` command.
 
-Naota CLI là CLIENT MỎNG: nó KHÔNG chứa Naota bên trong, chỉ nói chuyện với một máy chủ Naota
-đang chạy (trên máy này hoặc trên VPS). Mọi năng lực - brain, MCP, skill, loop, việc - nằm ở
-máy chủ đó. Xem cli-spec để biết vì sao lại thiết kế như vậy.
+The Naota CLI is a THIN CLIENT: Naota itself is NOT inside it. It only talks to a Naota server that
+is already running, on this machine or on a VPS, and every capability (brains, MCP, skills, loops,
+jobs) lives on that server. The cli spec explains why it was built this way.
 """
+
 import argparse
 import sys
 
@@ -11,116 +12,146 @@ from . import commands as cmd
 from . import render as r
 from .client import LoiNaota
 
+_AGENT_HELP = "answer as this agent of the brain (its prompt, skills and model)"
+_PROJECT_HELP = "put the conversation in this project of the brain (its rules apply)"
+
+# Options of the main parser that take a value: the next word is that value, never part of the
+# question and never a command name (`naota --agent quick-check "..."`, `naota --brain brain "..."`).
+_VALUE_OPTIONS = {"--profile", "--brain", "--agent", "--project"}
+_COMMANDS = {"chat", "login", "status", "profiles", "up", "task", "tasks", "brain", "loops"}
+
+
+def _add_chat(sub):
+    chat = sub.add_parser("chat", help="phiên hỏi đáp liên tục")
+    chat.add_argument("--session", default="", help="mã phiên (giữ mạch giữa các lần chạy)")
+    # SUPPRESS: a default on the subparser would overwrite `naota --agent x chat` with "".
+    chat.add_argument("--agent", default=argparse.SUPPRESS, metavar="SLUG", help=_AGENT_HELP)
+    chat.add_argument(
+        "--project", default=argparse.SUPPRESS, metavar="ID_OR_NAME", help=_PROJECT_HELP
+    )
+
+
+def _add_login(sub):
+    login = sub.add_parser("login", help="lưu địa chỉ + token của một Naota")
+    login.add_argument("url")
+    login.add_argument("--token", default="")
+    login.add_argument("--name", default="", help="tên hồ sơ (mặc định: mac-dinh)")
+    login.add_argument("--brain", default="")
+
+
+def _add_task(sub):
+    task = sub.add_parser("task", help="việc Kanban")
+    task_sub = task.add_subparsers(dest="task_lenh")
+    add = task_sub.add_parser("add", help="giao một việc")
+    add.add_argument("title")
+    add.add_argument("--mode", default="suggest", choices=["suggest", "auto", "full"])
+
+
+def _add_brain(sub):
+    brain = sub.add_parser("brain", help="duyệt brain")
+    brain_sub = brain.add_subparsers(dest="brain_lenh")
+    ls = brain_sub.add_parser("ls", help="liệt kê thư mục")
+    ls.add_argument("path", nargs="?", default="")
+    cat = brain_sub.add_parser("cat", help="in nội dung file")
+    cat.add_argument("path")
+
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(
         prog="naota",
         description="Nói chuyện với NAOTA từ terminal. Cần một máy chủ Naota đang chạy.",
-        epilog="Gõ nhanh:  naota \"doanh thu tuần này thế nào\"")
-    p.add_argument("--profile", default="", help="hồ sơ kết nối (mặc định: hồ sơ default)")
-    p.add_argument("--brain", default="", help="brain dùng cho lệnh này")
-    p.add_argument("--agent", default="", metavar="SLUG",
-                   help="answer as this agent of the brain (its prompt, skills and model)")
-    p.add_argument("--project", default="", metavar="ID_OR_NAME",
-                   help="put the conversation in this project of the brain (its rules apply)")
-    p.add_argument("-q", "--quiet", action="store_true",
-                   help="không in tiến độ, chỉ in câu trả lời")
+        epilog='Gõ nhanh:  naota "doanh thu tuần này thế nào"',
+    )
+    parser.add_argument("--profile", default="", help="hồ sơ kết nối (mặc định: hồ sơ default)")
+    parser.add_argument("--brain", default="", help="brain dùng cho lệnh này")
+    parser.add_argument("--agent", default="", metavar="SLUG", help=_AGENT_HELP)
+    parser.add_argument("--project", default="", metavar="ID_OR_NAME", help=_PROJECT_HELP)
+    parser.add_argument(
+        "-q", "--quiet", action="store_true", help="không in tiến độ, chỉ in câu trả lời"
+    )
 
-    sub = p.add_subparsers(dest="lenh")
-
-    s = sub.add_parser("chat", help="phiên hỏi đáp liên tục")
-    s.add_argument("--session", default="", help="mã phiên (giữ mạch giữa các lần chạy)")
-    # SUPPRESS: a subparser default would overwrite `naota --agent x chat` with "".
-    s.add_argument("--agent", default=argparse.SUPPRESS, metavar="SLUG",
-                   help="answer as this agent of the brain (its prompt, skills and model)")
-    s.add_argument("--project", default=argparse.SUPPRESS, metavar="ID_OR_NAME",
-                   help="put the conversation in this project of the brain (its rules apply)")
-
-    s = sub.add_parser("login", help="lưu địa chỉ + token của một Naota")
-    s.add_argument("url")
-    s.add_argument("--token", default="")
-    s.add_argument("--name", default="", help="tên hồ sơ (mặc định: mac-dinh)")
-    s.add_argument("--brain", default="")
-
+    sub = parser.add_subparsers(dest="lenh")
+    _add_chat(sub)
+    _add_login(sub)
     sub.add_parser("status", help="phiên bản, bộ não, mức tiết kiệm")
     sub.add_parser("profiles", help="các hồ sơ đã lưu")
-
-    s = sub.add_parser("up", help="bật Naota đã cài trên máy này rồi gắn vào")
-    s.add_argument("--port", type=int, default=7777)
-    s.add_argument("--url", default="")
-
-    s = sub.add_parser("task", help="việc Kanban")
-    ts = s.add_subparsers(dest="task_lenh")
-    a = ts.add_parser("add", help="giao một việc")
-    a.add_argument("title")
-    a.add_argument("--mode", default="suggest", choices=["suggest", "auto", "full"])
-
+    up = sub.add_parser("up", help="bật Naota đã cài trên máy này rồi gắn vào")
+    up.add_argument("--port", type=int, default=7777)
+    up.add_argument("--url", default="")
+    _add_task(sub)
     sub.add_parser("tasks", help="liệt kê việc")
-
-    s = sub.add_parser("brain", help="duyệt brain")
-    bs = s.add_subparsers(dest="brain_lenh")
-    a = bs.add_parser("ls", help="liệt kê thư mục")
-    a.add_argument("path", nargs="?", default="")
-    a = bs.add_parser("cat", help="in nội dung file")
-    a.add_argument("path")
-
+    _add_brain(sub)
     sub.add_parser("loops", help="liệt kê loop")
-    return p
+    return parser
 
 
-_VALUE_OPTIONS = {"--profile", "--brain", "--agent", "--project"}
+def _split(argv):
+    """(options, plain words). An option that takes a value swallows the next word with it."""
+    options, words = [], []
+    stream = iter(argv)
+    for word in stream:
+        if word in _VALUE_OPTIONS:
+            options.extend([word, next(stream, "")])
+        elif word.startswith("-"):
+            options.append(word)
+        else:
+            words.append(word)
+    return options, words
+
+
+def _handler(args):
+    """The command function for parsed args, or None. Looked up now, on `cmd`, every time."""
+    if args.lenh == "task":
+        return cmd.task_add if getattr(args, "task_lenh", "") == "add" else None
+    if args.lenh == "brain":
+        return {"ls": cmd.brain_ls, "cat": cmd.brain_cat}.get(getattr(args, "brain_lenh", ""))
+    simple = {
+        "chat": cmd.chat,
+        "login": cmd.login,
+        "status": cmd.status,
+        "profiles": cmd.profiles,
+        "tasks": cmd.tasks,
+        "loops": cmd.loops,
+        "up": cmd.up,
+    }
+    return simple.get(args.lenh)
+
+
+def _ask(parser, options, words) -> int:
+    question = " ".join(words).strip()
+    args = parser.parse_args(options)
+    if not question:
+        parser.print_help(sys.stderr)
+        return 1
+    try:
+        return cmd.hoi(args, question)
+    except LoiNaota as e:
+        r.loi(str(e))
+        return 1
 
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    # `naota "question"` is the MAIN path, so it has to be the easiest thing to type: anything that
+    # is not a subcommand name is taken as the question. Making people type `naota ask "..."` just
+    # to spare the argument parser some thought would put the code's comfort ahead of the user's.
+    options, words = _split(argv)
+    has_command = any(word in _COMMANDS for word in words)
 
-    # `naota "câu hỏi"` là ĐƯỜNG CHÍNH, nên nó phải là thứ dễ gõ nhất: bất cứ thứ gì không
-    # khớp tên lệnh con đều được hiểu là câu hỏi. Bắt người dùng gõ `naota ask "..."` chỉ để
-    # bộ phân tích tham số đỡ phải nghĩ là đặt sự tiện của mã lên trên sự tiện của người.
-    ten_lenh = {"chat", "login", "status", "profiles", "up", "task", "tasks", "brain", "loops"}
-    # Options of the main parser that take a value: the value is the next word, never part of the
-    # question nor a command name (`naota --agent quick-check "..."`, `naota --brain brain "..."`).
-    flags, words = [], []
-    rest = iter(argv)
-    for a in rest:
-        if a in _VALUE_OPTIONS:
-            flags += [a, next(rest, "")]
-        elif a.startswith("-"):
-            flags.append(a)
-        else:
-            words.append(a)
-    co_lenh = any(a in ten_lenh for a in words)
-
-    p = _parser()
+    parser = _parser()
     if not argv:
-        p.print_help(sys.stderr)
+        parser.print_help(sys.stderr)
         return 1
-    if not co_lenh:
-        cau = " ".join(words).strip()
-        args = p.parse_args(flags)
-        if not cau:
-            p.print_help(sys.stderr)
-            return 1
-        try:
-            return cmd.hoi(args, cau)
-        except LoiNaota as e:
-            r.loi(str(e))
-            return 1
+    if not has_command:
+        return _ask(parser, options, words)
 
-    args = p.parse_args(argv)
-    ham = {
-        "chat": cmd.chat, "login": cmd.login, "status": cmd.status,
-        "profiles": cmd.profiles, "tasks": cmd.tasks, "loops": cmd.loops, "up": cmd.up,
-    }.get(args.lenh)
-    if args.lenh == "task":
-        ham = cmd.task_add if getattr(args, "task_lenh", "") == "add" else None
-    if args.lenh == "brain":
-        ham = {"ls": cmd.brain_ls, "cat": cmd.brain_cat}.get(getattr(args, "brain_lenh", ""))
-    if ham is None:
-        p.print_help(sys.stderr)
+    args = parser.parse_args(argv)
+    handler = _handler(args)
+    if handler is None:
+        parser.print_help(sys.stderr)
         return 1
     try:
-        return ham(args)
+        return handler(args)
     except LoiNaota as e:
         r.loi(str(e))
         return 1

@@ -71,7 +71,7 @@ _GOAL_FILE = (
 # Pinned again after the diff was audited: the plugin now opens its store with `RS.shared()`
 # rather than `RS.GoalStore()` (one store per file); the branches of `_visible` and their results
 # did not change.
-_GOAL_SOURCE_HASH = '39625ed24112fb9963195c7323b99d6ddaa742711e808eb2f92cc4300e58d951'
+_GOAL_SOURCE_HASH = '7c8e19fde4e74373526bf8f4d137b0071deaa754cd026d3145b19e75f46eda24'
 _WATCHED_SERVER_FILES = (
     'plugins_host.py',
     'packs.py',

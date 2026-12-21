@@ -2,83 +2,83 @@
 
 *[Tiếng Việt](../33-kho-dang-nhap.md) · **English***
 
-Naota has a **Cookies** page: a place to keep your own sign-ins (cookies) so Naota can reuse them. You sign in once in your own browser, hand the cookies to Naota, and Naota can then read pages that only show when you are signed in: your Shopee seller center, affiliate dashboards, your website's admin pages.
+The **Cookies** page keeps your own sign-ins (cookies) so Naota can use them again later. You sign in once, give Naota the cookies, and from then on it can read pages that only open for a signed-in user: your Shopee seller center, affiliate dashboards, the admin pages of your website.
 
-The vault is optional. With no sign-ins in it, Naota works exactly as before.
+Nothing forces you to use it. If the vault is empty, Naota behaves exactly as it did before.
 
-## Add a sign-in
+## Adding a sign-in
 
-**The easiest way:** press **Add cookies**, then **Open the Browser**. The [Browser](38-browser.md) page opens a Chromium that runs on the Naota machine itself: sign in as you would in Chrome, press the **Save sign-in** chip and the session lands on the Cookies page. No extension needed, and when Naota runs on a VPS the site sees the IP Naota will use.
+**Simplest:** press **Add cookies**, then **Open the Browser**. The [Browser](38-browser.md) page starts a Chromium that runs on the Naota machine itself. Sign in the way you would in Chrome, press the **Save sign-in** chip, and the session appears on the Cookies page. No extension is involved, and if Naota is on a VPS, the site sees the same IP that Naota will later use.
 
-Pasting cookies from your own browser still works:
+You can still paste cookies taken from your own browser:
 
-1. Install the **Cookie-Editor** extension for Chrome or Edge.
-2. Open the site while signed in, click the Cookie-Editor icon, choose **Export** then **JSON**. The cookies are copied to the clipboard.
-3. In Naota open the sidebar, group **Connections**, item **Cookies** (the cookie icon). Press **Add cookies**.
-4. Give it a name you will recognise (for example "Shopee seller"), paste the cookies and press **Save and check**.
+1. Add the **Cookie-Editor** extension to Chrome or Edge.
+2. Open the site while signed in, click the Cookie-Editor icon, then **Export** and **JSON**. The cookies go to your clipboard.
+3. In Naota, open the sidebar, the **Connections** group, and the **Cookies** item (the cookie icon). Press **Add cookies**.
+4. Type a name you will recognise later (for example "Shopee seller"), paste the cookies and press **Save and check**.
 
-If you already have a cookie file (a JSON file exported by Cookie-Editor, or a `cookies.txt` from the Get cookies.txt LOCALLY extension), press **Upload file** at the top of the page, the **Choose file** button in the form, or drop the file on the box. Naota reads the file in your browser and names the entry after the file when the Name box is empty. Files are limited to 1 MB.
+Have a cookie file already? That can be a JSON file exported by Cookie-Editor, or a `cookies.txt` made by the Get cookies.txt LOCALLY extension. Press **Upload file** at the top of the page or **Choose file** in the form, or drop the file onto the box. The file is read in your browser, and if the Name box is empty the entry takes the file's name. The size limit is 1 MB.
 
-Naota also reads a `cookies.txt` file and a `name=value; ...` string (then also fill in the Website field, for example `shopee.com`).
+Naota also accepts a `cookies.txt` file or a `name=value; ...` string. For the string form, fill in the Website field as well, for example `shopee.com`.
 
-## What each card tells you
+## Reading a card
 
-| Part | Meaning |
+| Item | What it tells you |
 |---|---|
-| **Signed in** | The last check opened the page without being sent to the sign-in screen |
-| **Expired** | The site sent us to its sign-in page or answered 401/403 |
-| **Page failed to load** | The page could not be loaded (network, site down). Not necessarily expired |
-| **Valid until / N days left** | From the expiry dates inside the cookies |
-| **Let Naota use it** | Off means the AI and page watches no longer use this sign-in; the cookies stay |
-| **Let Naota click and fill forms** | On means Naota may act for real with this sign-in in the browser. Off keeps Naota to reading |
-| **In Naota's browser now** | This session currently sits in the browser Naota drives |
+| **Signed in** | At the last check the page opened without bouncing to the sign-in screen |
+| **Expired** | The site sent Naota to its sign-in page, or answered 401/403 |
+| **Page failed to load** | The page could not be fetched (network trouble, site down). The sign-in may still be fine |
+| **Valid until / N days left** | Worked out from the expiry dates stored inside the cookies |
+| **Let Naota use it** | When off, neither the AI nor page watches use this sign-in. The cookies are kept |
+| **Let Naota click and fill forms** | When on, Naota may take real actions in the browser with this sign-in. When off, Naota only reads |
+| **In Naota's browser now** | This session is loaded in the browser that Naota controls right now |
 
-**Check** opens the **test page** with that sign-in. It defaults to the domain's home page; set it in the three-dot menu to a page you can only see when signed in (an orders page, say) for a more accurate answer. **Update** is where you paste fresh cookies when the session expires. **Sign in again in the Browser** opens the test page on the Browser page with the old cookies removed: sign in again, press the chip, and this sign-in is updated.
+**Check** opens the **test page** with this sign-in. By default that is the domain's home page. For a more reliable result, use the three-dot menu to point it at a page only a signed-in user can see, such as an orders page. **Update** is where fresh cookies go once the session has expired. **Sign in again in the Browser** opens the test page on the Browser page with the old cookies cleared: sign in again, press the chip, and the entry is refreshed.
 
-## Where Naota uses a sign-in
+## Where sign-ins are used
 
-- **In chat:** every engine has the `naota_login` tool. Say "check my Shopee orders page" with the link, and Naota opens the page with the stored sign-in and reads it. When the sign-in has expired Naota says so plainly and asks you to update it, instead of retrying.
-- **Page watch:** the form on the Page watch tab (Recurring work page) has a **Sign-in** field. Pick one and Naota can watch a page that needs a sign-in. When the session expires the watch pauses itself and tells you once.
-- **Clicking and filling forms:** say "open my Shopee seller page and fill in the reply to this review". Naota puts the sign-in into the browser, opens the page and works on it like a user.
+- **In chat:** all engines have the `naota_login` tool. Send a link and say something like "check my Shopee orders page", and Naota opens it with the saved sign-in and reads it. If the sign-in has expired, Naota tells you so plainly and asks for an update rather than trying over and over.
+- **Page watches:** the form on the Page watch tab (Recurring work page) has a **Sign-in** field. Choose one and Naota can watch a page that requires signing in. When that session expires, the watch pauses and tells you once.
+- **Clicking and filling forms:** say "open my Shopee seller page and fill in the reply to this review". Naota loads the sign-in into the browser, opens the page and works on it like a person would.
 
-Reading (the first two) only downloads the page and takes its text, so a page built entirely in JavaScript may give little. When something has to be clicked or typed, or the page is JavaScript-heavy, Naota uses the browser.
+Reading (the first two cases) just downloads the page and keeps its text, so a page built entirely with JavaScript may give back very little. Whenever clicking or typing is required, or the page relies heavily on JavaScript, Naota switches to the browser.
 
-## Clicking and filling forms in the browser
+## Using the browser with a sign-in
 
-Three things are needed:
+You need three things:
 
-1. The **Playwright connection** on the Connections page (the browser Naota drives). Without it Naota says plainly that it is missing.
-2. The **Let Naota click and fill forms** switch on that sign-in's card. A newly added sign-in has it on. A sign-in stored before this feature has it **off**, because Naota could only read when you stored it: Naota asks you once when you turn it on.
-3. A run at the **Full access** level. Background work set to a lighter level (read only, drafts only) cannot open the signed-in browser.
+1. The **Playwright connection** on the Connections page. It is the browser Naota controls. If it is missing, Naota says so.
+2. The **Let Naota click and fill forms** switch turned on for that sign-in. New sign-ins start with it on. Sign-ins saved before this feature existed start with it **off**, because at the time you saved them Naota could only read. Naota asks you once when you switch it on.
+3. A run at the **Full access** level. Background work at a lighter level (read only, drafts only) is not allowed to open the signed-in browser.
 
-Naota puts the cookies straight into the browser through the Playwright connection itself: no cookie file is written to disk and the connection is not restarted.
+The cookies go straight into the browser through the Playwright connection itself. No cookie file is written to disk and the connection does not restart.
 
-What Naota takes care of:
+What Naota looks after for you:
 
-- **A renewed session is not overwritten.** Many sites change cookies while they are used. On a later open Naota only adds the cookies that are missing and never writes the older stored copy over the browser's newer one. After each page that loads signed in, the newer copy is saved back to the vault (still encrypted), so reading and page watches use the renewed session too.
-- **Pasting new cookies** (Update) makes the next open replace the browser's copy.
-- **Two accounts of one site** (two Shopee shops): the browser holds one at a time. Naota switches to the one you name.
-- **Switching it off or deleting it** also removes that session from the browser. If that fails Naota tells you at once, so you can sign out on the website yourself.
+- **A session the site has renewed is kept.** Many sites change their cookies as you use them. On later visits Naota only adds cookies that are missing and never puts the older saved copy over the newer one in the browser. After every page that loads while signed in, the newer copy is written back to the vault, still encrypted, so reading and page watches also get the renewed session.
+- **New cookies pasted through Update** replace the browser's copy at the next visit.
+- **Two accounts on one site** (say, two Shopee shops): the browser can hold only one at a time, and Naota switches to whichever you name.
+- **Turning a sign-in off or deleting it** also takes that session out of the browser. If that fails, Naota tells you straight away so you can sign out on the website yourself.
 
 ## Safety
 
-- Cookies are **encrypted** on the server. When the machine cannot encrypt (the `cryptography` library is missing) Naota refuses to save instead of writing them in the clear.
-- **Naota's tools never hand a cookie value to the AI.** The tool returns the page text and the sign-in's name only, also when the browser reports an error.
-- A cookie only goes to the domain it belongs to, checked again on **every redirect hop**: a page that redirects to another site does not carry the cookies along.
-- The Cookies page needs a **real dashboard sign-in**: an API token can neither read nor add sign-ins.
-- **Customer chatbots never see this tool.** And once the browser has held one of your sign-ins, customer chatbots also **lose that browser connection**, so a stranger cannot browse with your account.
+- Cookies are stored **encrypted** on the server. If the machine cannot encrypt (the `cryptography` library is missing), Naota refuses to save rather than store them as plain text.
+- **No Naota tool ever gives a cookie value to the AI.** Tools return the page text and the sign-in's name, nothing more, and that holds even when the browser reports an error.
+- A cookie is only sent to the domain it belongs to, and this is checked again on **every redirect hop**. A page that redirects to some other site does not take your cookies with it.
+- The Cookies page requires a **real dashboard sign-in**. An API token can neither read sign-ins nor add new ones.
+- **Customer chatbots never get this tool.** On top of that, once the browser has held one of your sign-ins, customer chatbots also **lose access to that browser**, so a stranger cannot browse as you.
 
-## Honest caveats
+## Plain warnings
 
-- A cookie is a key to the account. Never paste someone else's, never send yours to anyone.
-- **The risk is yours.** When allowed to click and fill forms, Naota acts for real with your account: it submits forms, posts, places orders, changes settings, and what it does cannot be undone. Prefer an account made for Naota over your main one.
-- A web page can carry text written to push an AI into doing things you did not ask for. Naota treats page content as data, not orders, but no guard is absolute.
-- While Naota drives the signed-in browser, the AI sees everything in that session, like a person sitting at the screen.
-- A service may ask for verification or lock the account when it sees a session driven automatically, and many services forbid this in their terms.
-- Facebook and Google often ask to verify when a session is used from a different IP than the one you signed in from (for example Naota on a VPS). Smaller sites are usually more relaxed.
-- Every session expires at some point. Then press **Sign in again in the Browser** on the card, or sign in again in your own browser, export the cookies and press **Update**.
-- If a site has an official API or MCP (Facebook Ads, Gmail, Calendar), prefer that: it is sturdier and safer than cookies.
+- A cookie opens the account like a key. Never paste cookies that belong to someone else, and never give yours away.
+- **You carry the risk.** When it may click and fill forms, Naota really acts with your account: it submits forms, posts, places orders, changes settings, and none of that can be taken back. Use an account set up for Naota rather than your main one when you can.
+- A web page can hide text meant to talk an AI into doing things you never asked for. Naota reads page content as data, not as instructions, but no protection is perfect.
+- While Naota drives the signed-in browser, the AI sees everything in that session, just as a person sitting at the screen would.
+- A service may ask for verification, or lock the account, when it notices an automated session, and many services ban automation in their terms.
+- Facebook and Google often ask for verification when a session is used from a different IP than the one you signed in from (for example Naota on a VPS). Smaller sites are usually less strict.
+- Every session expires sooner or later. When it does, press **Sign in again in the Browser** on the card, or sign in again in your own browser, export the cookies and press **Update**.
+- If the site has an official API or MCP (Facebook Ads, Gmail, Calendar), use that instead. It is more reliable and safer than cookies.
 
-## Technical details
+## For developers
 
-Module `server/login_vault.py`, store `login_vault.sqlite3` in the data folder (mode 600), routes `/logins` and `/logins/action`, tool `naota_login` (plugin `naota-login`: `list` and `fetch` at level `readonly`, `browser` at level `full`; listed in `OWNER_ONLY_TOOLS`), page `dashboard/login-vault.js`. Page watches gain a `login_id` column. The browser part lives in `server/browser_login.py`: it adds, reads and clears cookies through the Playwright connection's code tool (`browser_run_code_unsafe`), the vault has two more columns (`allow_act`, `browser_at`), and `mcp_hub.discover_all` drops the browser connection from a customer chatbot's tools.
+Module `server/login_vault.py`, store `login_vault.sqlite3` in the data folder (mode 600), routes `/logins` and `/logins/action`, tool `naota_login` (plugin `naota-login`: `list` and `fetch` at level `readonly`, `browser` at level `full`; listed in `OWNER_ONLY_TOOLS`), page `dashboard/login-vault.js`. Page watches have an extra `login_id` column. The browser side is `server/browser_login.py`: it adds, reads and clears cookies through the code tool of the Playwright connection (`browser_run_code_unsafe`). The vault table has two more columns (`allow_act`, `browser_at`), and `mcp_hub.discover_all` removes the browser connection from the tools of a customer chatbot.

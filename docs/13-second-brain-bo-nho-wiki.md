@@ -1,300 +1,294 @@
 # Second Brain: bộ nhớ, Wiki, INGEST
 
-***Tiếng Việt** · [English](en/13-second-brain.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/13-second-brain.md)*
 
-Second Brain là "bộ não ngoài" của Naota: một thư mục chứa các ghi chú Markdown mà Naota đọc, tích luỹ và nhớ lâu dài. Nhờ nó, Naota không chỉ trả lời câu hỏi trong lúc chat mà còn nhớ về bạn, về việc kinh doanh của bạn, và ngày càng hiểu bạn hơn theo thời gian.
+Second Brain là "bộ não bên ngoài" của Naota: một thư mục ghi chú Markdown mà Naota đọc, gom dần và nhớ lâu. Có nó, Naota không chỉ trả lời trong lúc chat mà còn nhớ về bạn, về việc kinh doanh của bạn, và càng dùng càng hiểu bạn hơn.
 
-Trang này hướng dẫn: hiểu Second Brain gồm những gì, cách tạo và chọn nhiều "não" khác nhau, cách để Naota nhớ (bộ nhớ dài hạn), và cách "tiêu hoá" tài liệu (INGEST) để biến file thô thành tri thức dùng lại được.
+Trang này giải thích: Second Brain gồm những gì, cách tạo và chuyển qua lại giữa nhiều "não", cách để Naota nhớ lâu, và cách "tiêu hoá" tài liệu (INGEST) để file thô thành tri thức dùng lại được.
 
-## Tính năng này là gì
+## Second Brain gồm những gì
 
-Một Second Brain (gọi tắt là "brain" hay "vault") là một thư mục trên máy/VPS gồm các nhóm con:
+Một Second Brain (gọi ngắn là "brain" hay "vault") là một thư mục trên máy hoặc VPS, chia thành các phần:
 
-| Lớp | Thư mục | Vai trò |
-|---|---|---|
-| Sources | `sources/` | Ghi chú thô: bài viết, ảnh chụp, file bạn thả vào. Đây là "bản gốc". |
-| Wiki | `wiki/` | Tri thức đã chưng cất: khái niệm, framework, quy trình, có liên kết chéo `[[...]]`. |
-| Memory | `memory/` | Bộ nhớ sống: những gì Naota nhớ về bạn và doanh nghiệp. |
-| Agents / Workflows | `agents/`, `workflows/` | Lớp vận hành (xem [Agents & Workflows](07-agents-va-workflows.md)). |
-| Skills | `skills/` | Bản chuẩn của kỹ năng, mỗi skill một thư mục `skills/<slug>/SKILL.md`. Naota tự mirror sang `.claude/skills` cho Claude Code nạp native (xem [Skills](06-skills.md)). |
-| Tầng vận hành | `Naota/` | Thứ do chat sinh ra: việc lặp `Naota/loops/<slug>.md`, luật từng cuộc chat Zalo `Naota/zalo/<slug>.md`, nhắc hẹn `Naota/reminders.json`, và chỉ mục năng lực `Naota/index.md` (tự sinh từ file, đừng sửa tay). |
-| Sổ bullet journal | `00 - Dashboard/`, `01 - Daily Log/`, `02 - Weekly Log/`... | Nơi ghi chép và task hằng ngày; khối Dataview kéo dữ liệu từ đây (xem [Task & Dataview trong note](19-task-va-dataview.md)). |
-| Vùng cache | `attachments/`, `inbox/` | Ảnh và file đính kèm; `inbox/telegram/` là nơi file gửi qua Telegram rơi xuống. **Hai thư mục này là cache, tự hết hạn** - đọc mục riêng bên dưới trước khi để tài liệu quý ở đây. |
+- **Sources** (`sources/`): ghi chú thô như bài viết, ảnh chụp, file bạn thả vào. Đây là "bản gốc".
+- **Wiki** (`wiki/`): tri thức đã chắt lọc, gồm khái niệm, framework, quy trình, nối chéo nhau bằng `[[...]]`.
+- **Memory** (`memory/`): bộ nhớ sống, những gì Naota nhớ về bạn và doanh nghiệp.
+- **Agents / Workflows** (`agents/`, `workflows/`): lớp vận hành, xem [Agents & Workflows](07-agents-va-workflows.md).
+- **Skills** (`skills/`): bản chuẩn của các kỹ năng, mỗi skill một thư mục `skills/<slug>/SKILL.md`. Naota tự chép sang `.claude/skills` để Claude Code nạp trực tiếp (xem [Skills](06-skills.md)).
+- **Tầng vận hành** (`Naota/`): những thứ chat tạo ra, gồm việc lặp `Naota/loops/<slug>.md`, luật cho từng cuộc chat Zalo `Naota/zalo/<slug>.md`, nhắc hẹn `Naota/reminders.json`, và chỉ mục năng lực `Naota/index.md` (tự sinh từ file, đừng sửa tay).
+- **Sổ bullet journal** (`00 - Dashboard/`, `01 - Daily Log/`, `02 - Weekly Log/`...): nơi ghi chép và task hằng ngày; khối Dataview lấy dữ liệu từ đây (xem [Task & Dataview trong note](19-task-va-dataview.md)).
+- **Vùng cache** (`attachments/`, `inbox/`): ảnh và file đính kèm; `inbox/telegram/` là chỗ file gửi qua Telegram rơi vào. **Hai thư mục này là cache, tự hết hạn**. Đọc phần riêng bên dưới trước khi để tài liệu quý ở đây.
 
-Ba lớp cốt lõi của "second brain" theo đúng nghĩa là **Sources + Wiki + Memory**:
+Ba phần làm nên "second brain" đúng nghĩa là **Sources + Wiki + Memory**:
 
-- **Sources** là nơi chứa nguyên liệu thô, chưa xử lý.
-- **Wiki** là tri thức đã tinh lọc, nối với nhau thành mạng, chính là thứ Naota vẽ ra trong [Đồ thị tri thức](03-do-thi-tri-thuc.md).
-- **Memory** là bộ nhớ dài hạn giúp Naota "nhớ bạn".
+- **Sources** chứa nguyên liệu thô, chưa xử lý.
+- **Wiki** là tri thức đã lọc, nối với nhau thành mạng; đây chính là thứ Naota vẽ ra trong [Đồ thị tri thức](03-do-thi-tri-thuc.md).
+- **Memory** là bộ nhớ dài hạn để Naota "nhớ bạn".
 
-Nguyên lý vận hành: **Sources -> (INGEST) -> Wiki**. Tri thức được tích luỹ dần, làm dày bộ não, không phải mỗi lần hỏi lại đi tìm từ đầu.
+Cách chạy: **Sources -> (INGEST) -> Wiki**. Tri thức được gom dần, bộ não dày lên, mỗi lần hỏi không phải đi tìm lại từ đầu.
 
-## Brain nằm ở đâu trên đĩa
+## Brain nằm ở đâu trên ổ đĩa
 
-Mọi brain nằm chung trong một thư mục cha tên `brains/`, mỗi thư mục con là một brain. Bản chạy trên máy thì đó là `brains/` ngay trong thư mục Naota; bản Docker/VPS mặc định là `/brains` (mount riêng để sao lưu được). Đổi chỗ bằng biến môi trường `BRAINS_DIR`, xem [Cấu hình .env](16-cau-hinh-env.md).
+Mọi brain nằm chung trong một thư mục cha tên `brains/`, mỗi thư mục con là một brain. Chạy trên máy thì đó là `brains/` ngay trong thư mục Naota; bản Docker hay VPS mặc định là `/brains` (gắn riêng để sao lưu được). Muốn đổi chỗ thì dùng biến môi trường `BRAINS_DIR`, xem [Cấu hình .env](16-cau-hinh-env.md).
 
-Brain khởi đầu tên **Brain Default**, nằm ở `brains/Brain Default`.
+Brain đầu tiên tên là **Brain Default**, nằm ở `brains/Brain Default`.
 
-Biến `BRAIN_PATH` chỉ còn là biến cũ từ thời Naota có một brain duy nhất, giữ lại để chuyển dữ liệu sang cấu trúc mới. Đừng dùng nó để trỏ brain đang làm việc.
+`BRAIN_PATH` chỉ là biến cũ từ hồi Naota có đúng một brain, còn giữ để chuyển dữ liệu sang cách sắp xếp mới. Đừng dùng nó để trỏ brain đang làm việc.
 
-## Mở ở đâu trong Naota
+## Mở ở đâu
 
-Second Brain không nằm gọn trong một trang riêng mà rải ở vài chỗ trên dashboard (cổng mặc định `7777`). Rail điều hướng bên trái gom các trang thành nhóm, phải mở nhóm mới thấy mục con:
+Second Brain không nằm gọn trong một trang mà rải ở vài chỗ trên dashboard (cổng mặc định `7777`). Thanh điều hướng bên trái gom trang thành nhóm, phải mở nhóm mới thấy mục con:
 
-1. **Thanh trên cùng, góc trái**: ô chọn brain cùng 3 nút nhỏ ➕ 🗑 📁. Đây là nơi tạo, chọn, xoá brain.
-2. **Khung chat** (màn **Naota** hoặc trang **Trò chuyện**, nhóm **Trợ lý**): nơi thả file để INGEST và ra lệnh "nhớ điều này".
+1. **Góc trái thanh trên cùng**: ô chọn brain cùng 3 nút nhỏ ➕ 🗑 📁, để tạo, chọn, xoá brain.
+2. **Khung chat** (màn **Naota** hoặc trang **Trò chuyện**, nhóm **Trợ lý**): chỗ thả file để INGEST và bảo "nhớ điều này".
 3. **Trang Tự học** (nhóm **Bộ não**): số ký ức đã học, nút học ngay, Curator dọn dẹp, và khối đồng bộ brain lên GitHub. Xem [Tự học](22-tu-hoc.md).
-4. **Trang Tệp tin** (nhóm **Bộ não**): duyệt, sửa, tải lên/tải về mọi file trong brain. Xem [Quản lý tệp tin](05-quan-ly-tep-tin.md).
+4. **Trang Tệp tin** (nhóm **Bộ não**): duyệt, sửa, tải lên, tải về mọi file trong brain. Xem [Quản lý tệp tin](05-quan-ly-tep-tin.md).
 5. **Trang Việc định kỳ** (nhóm **Việc**): đặt việc lặp để Naota tự tiêu hoá nguồn theo lịch. Xem [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md).
-6. **Trang Cài đặt** (nhóm **Hệ thống**): nhóm **Giao diện & Brain**, mục **Cấu trúc brain**, để chuẩn hoá thư mục.
+6. **Trang Cài đặt** (nhóm **Hệ thống**): nhóm **Giao diện & Brain**, mục **Cấu trúc brain**, để sắp lại thư mục cho chuẩn.
 
-## Đa-brain: nhiều bộ não trong một Naota
+## Nhiều bộ não trong một Naota
 
-Bạn có thể nuôi nhiều brain tách biệt, ví dụ một brain cho công việc kinh doanh, một brain cho học tập cá nhân. Mỗi brain là một second brain độc lập: sources, wiki, bộ nhớ, skills, agents đều riêng.
+Bạn có thể nuôi nhiều brain tách riêng, ví dụ một brain cho kinh doanh, một brain cho việc học của bản thân. Mỗi brain là một second brain độc lập: sources, wiki, bộ nhớ, skills, agents đều riêng.
 
-Ô chọn brain nằm ở góc trái thanh trên cùng. Bên cạnh nó có 3 nút:
+Ô chọn brain nằm ở góc trái thanh trên cùng, cạnh đó có 3 nút (rê chuột vào để xem nhãn):
 
-| Nút | Nhãn (di chuột để xem) | Việc nó làm |
-|---|---|---|
-| ➕ | Tạo brain mới trong thư mục brains | Tạo một second brain mới |
-| 🗑 | Xoá brain đang chọn (xác nhận gõ đúng tên) | Đưa brain đang chọn vào thùng rác (giữ 30 ngày) |
-| 📁 | Chọn brain từ folder ngoài bất kỳ | Trỏ tới một thư mục ghi chú `.md` sẵn có trên máy |
+- **➕** (nhãn "Tạo brain mới trong thư mục brains"): tạo một second brain mới.
+- **🗑** (nhãn "Xoá brain đang chọn (xác nhận gõ đúng tên)"): đưa brain đang chọn vào thùng rác, giữ 30 ngày.
+- **📁** (nhãn "Chọn brain từ folder ngoài bất kỳ"): trỏ tới một thư mục ghi chú `.md` có sẵn trên máy.
 
-Brain khởi đầu tên **Brain Default**, không xoá được (đây là "não gốc").
+**Brain Default** là não gốc, không xoá được.
 
-### Chọn brain đang làm việc
+### Chọn brain để làm việc
 
-1. Bấm vào ô chọn brain ở góc trái thanh trên.
-2. Chọn tên brain muốn dùng. Mỗi dòng hiện tên brain và số ghi chú bên dưới (số note `.md` Naota đếm được). Nếu số đó chạm trần đếm (5000) sẽ có thêm dấu `+`, nghĩa là "ít nhất ngần này" chứ không phải tổng thật. Trên máy tính danh sách thả xuống dưới nút, trên điện thoại nó trượt lên từ đáy màn hình; nhiều brain thì có ô tìm.
-3. Toàn bộ Naota (chat, đồ thị, bộ nhớ, agents) lập tức chuyển sang brain đó. Không cần tải lại trang.
+1. Bấm ô chọn brain ở góc trái thanh trên.
+2. Chọn tên brain muốn dùng. Mỗi dòng có tên brain và bên dưới là số ghi chú (số file `.md` Naota đếm được). Số đó chạm trần đếm (5000) thì có thêm dấu `+`, nghĩa là "ít nhất chừng này" chứ không phải tổng thật. Trên máy tính danh sách thả xuống ngay dưới nút, trên điện thoại nó trượt lên từ đáy màn hình; có nhiều brain thì có thêm ô tìm.
+3. Cả Naota (chat, đồ thị, bộ nhớ, agents) chuyển ngay sang brain đó, không phải tải lại trang.
 
-### Sắp thứ tự brain
+### Xếp thứ tự brain
 
 1. Mở ô chọn brain, bấm **Sắp xếp**.
-2. Kéo tay nắm (biểu tượng mũi tên hai chiều) ở đầu dòng, hoặc bấm mũi tên lên / xuống ở cuối dòng.
-3. Bấm **Xong**. Thứ tự lưu trên máy chủ Naota nên điện thoại và máy tính đều thấy giống nhau.
+2. Kéo tay nắm (biểu tượng mũi tên hai chiều) ở đầu dòng, hoặc bấm mũi tên lên, xuống ở cuối dòng.
+3. Bấm **Xong**. Thứ tự được lưu trên máy chủ Naota, nên điện thoại và máy tính thấy như nhau.
 
-Chưa sắp lần nào thì brain xếp theo tên hiển thị, số đọc theo giá trị: "2-..." đứng trước "10-...". Brain mới tạo sau khi đã sắp sẽ đứng cuối danh sách.
+Chưa xếp lần nào thì brain theo thứ tự tên hiển thị, phần số so theo giá trị: "2-..." đứng trước "10-...". Brain tạo sau lần xếp sẽ đứng cuối.
 
 ### Tạo brain mới
 
-1. Bấm nút ➕ ở cạnh ô chọn brain.
-2. Nhập tên vào ô hiện ra (dòng hỏi là "Tên brain mới:"), rồi xác nhận.
-3. Naota tạo một thư mục con mới trong `brains/` kèm sẵn cấu trúc chuẩn (sources, agents, workflows, memory, skills, wiki, attachments và bộ sổ bullet journal) rồi chọn ngay brain vừa tạo.
+1. Bấm nút ➕ cạnh ô chọn brain.
+2. Gõ tên vào ô hiện ra (câu hỏi là "Tên brain mới:"), rồi xác nhận.
+3. Naota tạo một thư mục con mới trong `brains/`, dựng sẵn khung chuẩn (sources, agents, workflows, memory, skills, wiki, attachments và bộ sổ bullet journal), rồi chọn luôn brain vừa tạo.
 
-Tên brain sẽ bị bỏ các ký tự đặc biệt (`: * ? " < > |`), bỏ dấu chấm ở hai đầu, và cắt còn tối đa 60 ký tự cho an toàn.
+Để an toàn, tên brain bị bỏ các ký tự đặc biệt (`: * ? " < > |`), bỏ dấu chấm ở hai đầu, và cắt còn tối đa 60 ký tự.
 
-### Chọn một thư mục ghi chú sẵn có (folder ngoài)
+### Dùng một thư mục ghi chú có sẵn (folder ngoài)
 
-Nếu bạn đã có sẵn một kho ghi chú `.md` ở đâu đó trên máy (ví dụ vault Obsidian):
+Bạn đã có một kho ghi chú `.md` ở đâu đó trên máy (ví dụ vault Obsidian) thì:
 
 1. Bấm nút 📁.
 2. Chọn đúng thư mục chứa các file `.md`.
-3. Naota dùng thư mục đó làm brain. Lưu ý: folder ngoài chỉ được "trỏ tới", nút 🗑 sẽ không xoá nó khỏi ổ đĩa (chỉ bỏ khỏi danh sách).
+3. Naota dùng thư mục đó làm brain. Folder ngoài chỉ được "trỏ tới", nên nút 🗑 không xoá nó khỏi ổ đĩa, chỉ bỏ khỏi danh sách.
 
-Danh sách folder ngoài được Naota tự dọn: entry nào trùng đường dẫn với một brain thật, hoặc trỏ tới thư mục đã bị xoá khỏi ổ đĩa, sẽ tự biến khỏi menu. Trường hợp không kiểm chứng được (server chớp lỗi) thì entry được giữ nguyên, không xoá nhầm.
+Naota tự dọn danh sách folder ngoài: mục nào trùng đường dẫn với một brain thật, hoặc trỏ tới thư mục đã bị xoá khỏi ổ đĩa, sẽ tự biến khỏi menu. Lúc không kiểm được (máy chủ lỗi chập chờn) thì mục đó được giữ nguyên, không xoá nhầm.
 
 ### Xoá một brain (vào thùng rác, giữ 30 ngày)
 
-Xoá brain **không phải là mất vĩnh viễn**. Naota chuyển cả thư mục vào thùng rác cục bộ rồi mới dọn hẳn sau 30 ngày. Đồng thời Naota ghi một "giấy báo tử" để việc xoá lan sang mọi máy đang đồng bộ chung, và nếu bạn đã bật sao lưu GitHub thì lệnh xoá được đẩy lên remote ngay chứ không chờ chu kỳ.
+Xoá brain **không mất luôn**. Naota chuyển cả thư mục vào thùng rác trên máy, 30 ngày sau mới dọn hẳn. Naota cũng ghi một "giấy báo tử" để việc xoá lan sang mọi máy đang đồng bộ chung; đã bật sao lưu GitHub thì lệnh xoá được đẩy lên ngay, không chờ tới lượt.
 
 1. Chọn brain muốn xoá trong ô chọn brain.
-2. Bấm nút 🗑.
-3. Hộp thoại hiện ra ghi rõ: "Não này sẽ được chuyển vào THÙNG RÁC (giữ 30 ngày rồi tự xoá hẳn), và việc xoá sẽ ĐỒNG BỘ sang mọi máy khác." Nó yêu cầu **gõ CHÍNH XÁC tên brain** để xác nhận.
-4. Gõ đúng thì brain được đưa vào thùng rác và Naota quay về Brain Default, kèm thông báo "Đã xoá brain ... (đưa vào thùng rác 30 ngày, đồng bộ xoá sang các máy khác)". Gõ sai tên thì hiện "Tên không khớp - đã huỷ xoá".
+2. Bấm 🗑.
+3. Hộp thoại ghi rõ: "Não này sẽ được chuyển vào THÙNG RÁC (giữ 30 ngày rồi tự xoá hẳn), và việc xoá sẽ ĐỒNG BỘ sang mọi máy khác." Nó bắt bạn **gõ ĐÚNG tên brain** để xác nhận.
+4. Gõ đúng thì brain vào thùng rác và Naota quay về Brain Default, kèm thông báo "Đã xoá brain ... (đưa vào thùng rác 30 ngày, đồng bộ xoá sang các máy khác)". Gõ sai thì hiện "Tên không khớp - đã huỷ xoá".
 
-Thùng rác nằm ở thư mục `brain-trash` trong thư mục state của Naota (`NAOTA_STATE_DIR`; bản chạy máy là thư mục `server/`, bản Docker là volume state). Mỗi lần xoá tạo một thư mục con dạng `Tên brain__20260729-153012`. Việc dọn thùng rác quá 30 ngày chạy kèm mỗi lượt đồng bộ brain lên GitHub.
+Thùng rác là thư mục `brain-trash` trong thư mục state của Naota (`NAOTA_STATE_DIR`; chạy trên máy là thư mục `server/`, bản Docker là volume state). Mỗi lần xoá tạo một thư mục con dạng `Tên brain__20260729-153012`. Việc dọn thùng rác quá 30 ngày chạy kèm mỗi lượt đồng bộ brain lên GitHub.
 
-Không thể xoá **Brain Default**, bấm 🗑 lúc đang chọn nó sẽ báo "Không thể xoá Brain mặc định (não khởi đầu)."
+**Brain Default** không xoá được: bấm 🗑 khi đang chọn nó sẽ báo "Không thể xoá Brain mặc định (não khởi đầu)."
 
-Với folder ngoài (📁), nút 🗑 làm việc khác hẳn: nó hỏi 'Bỏ folder ngoài "..." khỏi danh sách? Chỉ gỡ khỏi menu chọn não, KHÔNG xoá dữ liệu trên ổ đĩa' rồi chỉ gỡ entry khỏi menu. Dữ liệu trên đĩa còn nguyên.
+Với folder ngoài (📁), nút 🗑 làm việc khác: nó hỏi 'Bỏ folder ngoài "..." khỏi danh sách? Chỉ gỡ khỏi menu chọn não, KHÔNG xoá dữ liệu trên ổ đĩa' rồi chỉ gỡ mục đó khỏi menu. Dữ liệu trên ổ đĩa còn nguyên.
 
-### Chuẩn hoá cấu trúc một brain
+### Sắp lại cấu trúc một brain
 
-Nếu một brain có cấu trúc cũ (ví dụ ghi chú nằm trong `Naota/agents`, `Memory` viết hoa, skill nằm trong `.claude/skills`), bạn có thể gom về dạng phẳng đồng nhất:
+Brain có kiểu sắp xếp cũ (ví dụ ghi chú nằm trong `Naota/agents`, thư mục `Memory` viết hoa, skill nằm trong `.claude/skills`) thì gom được về một kiểu phẳng thống nhất:
 
-1. Vào **Cài đặt** (nhóm **Hệ thống** trên rail).
+1. Vào **Cài đặt** (nhóm **Hệ thống** trên thanh bên).
 2. Mở nhóm **Giao diện & Brain**, kéo tới mục **Cấu trúc brain**.
-3. Bấm **Chuẩn hóa brain đang chọn**, rồi xác nhận hộp thoại: "Chuẩn hóa cấu trúc brain đang chọn? (Di chuyển Naota/agents→agents, Naota/workflows→workflows, Memory→memory. Có git backup.)"
+3. Bấm **Chuẩn hóa brain đang chọn**, rồi đồng ý ở hộp thoại: "Chuẩn hóa cấu trúc brain đang chọn? (Di chuyển Naota/agents→agents, Naota/workflows→workflows, Memory→memory. Có git backup.)"
 
-Thao tác này an toàn: chỉ di chuyển khi thư mục đích chưa tồn tại, không ghi đè. Nó gộp `Naota/agents` về `agents/`, `Naota/workflows` về `workflows/`, `Memory` về `memory/`, và dời skill cũ ở `.claude/skills` sang `skills/` (kể cả nhánh skill đang tắt, để skill bạn đã tắt không bị bật lại).
+Việc này an toàn: chỉ chuyển khi thư mục đích chưa có, không ghi đè. Nó gom `Naota/agents` về `agents/`, `Naota/workflows` về `workflows/`, `Memory` về `memory/`, và dời skill cũ ở `.claude/skills` sang `skills/` (cả phần skill đang tắt, để skill bạn đã tắt không tự bật lại).
 
 ## `attachments/` và `inbox/` là vùng cache, không phải kho lưu trữ
 
-Đây là luật dễ làm mất dữ liệu nhất nếu không biết trước. Hai thư mục này được Naota coi là **vùng cache**: nguyên liệu đi qua, không phải tri thức.
+Không biết trước luật này thì rất dễ mất dữ liệu. Naota coi hai thư mục này là **vùng cache**: chỗ nguyên liệu đi qua, không phải chỗ cất tri thức.
 
-- File trong hai thư mục đó quá **30 ngày** sẽ tự bị dọn. Nếu tổng dung lượng vượt trần **300MB**, Naota dọn từ cũ tới mới cho tới khi xuống dưới trần.
-- Riêng ghi chú `.md` lỡ nằm trong hai thư mục đó thì được chừa ra, không bị dọn.
-- Naota quét dọn mỗi 6 tiếng. Thư mục stage tạm (nơi file bạn vừa dán vào khung chat rơi xuống) có hạn riêng, ngắn hơn: **3 ngày**.
-- Hai thư mục này **nằm ngoài git của brain**, nên chúng không đi theo bản sao lưu GitHub và không phình lịch sử repo.
-- Ảnh cũ đã hết hạn khi hiện lại trong hội thoại sẽ thành một ô xám viền đứt ghi **"Ảnh đã hết hạn"** thay vì biểu tượng ảnh vỡ.
-- Muốn tắt hẳn việc tự dọn, đặt `enabled: false` ở khoá `media` trong `settings.json`. Ngưỡng ngày và dung lượng cũng chỉnh ở đó.
+- File trong đó quá **30 ngày** thì tự bị dọn. Tổng dung lượng vượt **300MB** thì Naota dọn từ file cũ nhất cho tới khi xuống dưới mức đó.
+- Riêng ghi chú `.md` lỡ nằm trong hai thư mục này thì được giữ lại, không bị dọn.
+- Naota dọn mỗi 6 tiếng một lần. Thư mục tạm (nơi file bạn vừa dán vào khung chat rơi vào) có hạn riêng, ngắn hơn: **3 ngày**.
+- Hai thư mục này **nằm ngoài git của brain**, nên không đi theo bản sao lưu GitHub và không làm phình lịch sử repo.
+- Ảnh cũ đã hết hạn mà hiện lại trong hội thoại thì thành một ô xám viền đứt ghi **"Ảnh đã hết hạn"**, thay cho biểu tượng ảnh vỡ.
+- Muốn tắt hẳn việc tự dọn thì đặt `enabled: false` ở khoá `media` trong `settings.json`. Số ngày và dung lượng cũng chỉnh ở đó.
 
-Kết luận thực dụng: tài liệu bạn muốn giữ lâu dài thì chuyển sang `sources/` hoặc `wiki/`, đừng để nằm trong `attachments/` hay `inbox/`. Chi tiết ở [Quản lý tệp tin](05-quan-ly-tep-tin.md).
+Nói gọn: tài liệu muốn giữ lâu thì chuyển sang `sources/` hoặc `wiki/`, đừng để trong `attachments/` hay `inbox/`. Chi tiết ở [Quản lý tệp tin](05-quan-ly-tep-tin.md).
 
-## Bộ nhớ dài hạn: làm Naota "nhớ bạn"
+## Bộ nhớ dài hạn: để Naota "nhớ bạn"
 
 Bộ nhớ sống nằm ở `memory/` trong brain đang chọn, gồm:
 
-- `memory/MEMORY.md`: chỉ mục, mỗi ký ức một dòng. File này được nạp sẵn vào đầu mỗi câu hỏi, nên Naota luôn "nhớ nền" về bạn.
-- `memory/facts/*.md`: chi tiết từng ký ức, mỗi file là một sự thật.
-- `memory/conversations/YYYY-MM-DD.md`: log hội thoại thô, làm nguyên liệu để học.
+- `memory/MEMORY.md`: chỉ mục, mỗi ký ức một dòng. File này được nạp sẵn ở đầu mỗi câu hỏi, nên Naota luôn có sẵn phần "nhớ nền" về bạn.
+- `memory/facts/*.md`: chi tiết từng ký ức, mỗi file một sự thật.
+- `memory/conversations/YYYY-MM-DD.md`: nhật ký hội thoại thô, làm nguyên liệu để học.
 
-Naota phân 4 loại ký ức: thông tin về bạn (`user`), cách bạn thích làm việc (`preference`), sự thật về kinh doanh (`business`), và quyết định đã chốt (`decision`).
+Naota chia ký ức làm 4 loại: thông tin về bạn (`user`), cách bạn thích làm việc (`preference`), sự thật về kinh doanh (`business`), và quyết định đã chốt (`decision`).
 
-### Chỉ mục MEMORY.md có trần nạp vào ngữ cảnh
+### MEMORY.md có giới hạn khi nạp vào ngữ cảnh
 
-Vì `MEMORY.md` được nạp vào **mọi** lượt chat, nó có trần khoảng **20.000 ký tự** (đổi bằng biến môi trường `NAOTA_MEMORY_INDEX_MAX`). Brain dày lên vượt trần thì Naota hạ dần theo bậc, ưu tiên giữ đủ số ký ức:
+`MEMORY.md` được nạp vào **mọi** lượt chat, nên có trần chừng **20.000 ký tự** (đổi bằng biến môi trường `NAOTA_MEMORY_INDEX_MAX`). Brain dày tới mức vượt trần thì Naota rút gọn từng bậc, ưu tiên giữ đủ số ký ức:
 
-1. Rút mô tả mỗi dòng còn 100 ký tự, rồi 60 ký tự.
+1. Cắt phần mô tả mỗi dòng còn 100 ký tự, rồi còn 60 ký tự.
 2. Chỉ giữ tiêu đề và đường dẫn file, bỏ mô tả.
-3. Cùng lắm mới bỏ bớt dòng, và khi đó Naota ghi rõ còn bao nhiêu ký ức chưa liệt kê kèm lời chỉ đường đọc tiếp trong `Memory/facts/`.
+3. Bất đắc dĩ mới bỏ bớt dòng; khi đó Naota ghi rõ còn bao nhiêu ký ức chưa liệt kê và chỉ chỗ đọc tiếp trong `Memory/facts/`.
 
-Nghĩa là ký ức không mất, chỉ là chỉ mục hiển thị gọn lại; chi tiết đầy đủ vẫn nằm trong `memory/facts/` và Naota đọc được bất cứ lúc nào.
+Tức là ký ức không mất, chỉ phần chỉ mục gọn lại; chi tiết đầy đủ vẫn ở `memory/facts/` và Naota đọc được lúc nào cũng được.
 
-### Log hội thoại được che secret trước khi ghi
+### Nhật ký hội thoại được che bí mật trước khi ghi
 
-Trước khi ghi vào `memory/conversations/`, Naota tự che (mask) những thứ trông giống bí mật mà bạn lỡ dán vào chat: khoá API (`sk-`, `xai-`, `gsk_`, `hf_`, `tvly-`), token GitHub (`ghp_`, `gho_`, `github_pat_`), khoá Google (`AIza`), JWT, token bot Telegram, header `Authorization`, và mật khẩu trong chuỗi kết nối cơ sở dữ liệu. Chúng bị thay bằng dạng rút gọn kiểu `sk-abc...wxyz` hoặc `***`.
+Trước khi ghi vào `memory/conversations/`, Naota tự che những thứ trông như bí mật mà bạn lỡ dán vào chat: khoá API (`sk-`, `xai-`, `gsk_`, `hf_`, `tvly-`), token GitHub (`ghp_`, `gho_`, `github_pat_`), khoá Google (`AIza`), JWT, token bot Telegram, header `Authorization`, và mật khẩu trong chuỗi kết nối cơ sở dữ liệu. Chúng được thay bằng dạng rút gọn như `sk-abc...wxyz` hoặc `***`.
 
-Ngoài ra mỗi tin nhắn dài hơn 4.000 ký tự bị cắt bớt phần giữa (giữ 2.800 ký tự đầu và 1.000 ký tự cuối) kèm dòng ghi rõ đã cắt bao nhiêu, để log không phình.
+Thêm nữa, tin nhắn nào dài quá 4.000 ký tự thì bị cắt bớt khúc giữa (giữ 2.800 ký tự đầu và 1.000 ký tự cuối), kèm một dòng ghi rõ đã cắt bao nhiêu, để nhật ký không phình.
 
-Hai điểm nữa đáng biết:
+Hai điều nữa nên biết:
 
-- Hội thoại qua **Telegram** cũng được ghi vào `memory/conversations/` giống chat web, và cũng vào vòng tự học. Xem [Kênh Telegram](11-telegram.md).
-- Thư mục `memory/conversations/` nằm trong `.gitignore` của brain, nên log thô **không** lên bản sao lưu GitHub. Git chỉ version tri thức đã chưng cất: `facts/`, `wiki/`, `skills/`, `MEMORY.md`.
+- Hội thoại qua **Telegram** cũng được ghi vào `memory/conversations/` như chat web, và cũng vào vòng tự học. Xem [Kênh Telegram](11-telegram.md).
+- Thư mục `memory/conversations/` nằm trong `.gitignore` của brain, nên nhật ký thô **không** lên bản sao lưu GitHub. Git chỉ giữ phiên bản của tri thức đã chắt lọc: `facts/`, `wiki/`, `skills/`, `MEMORY.md`.
 
-### Xem số ký ức đã học
+### Xem đã học được bao nhiêu ký ức
 
-Số ký ức nằm ở dòng **Chỉ số** trên trang **Tự học** (nhóm **Bộ não**), dạng `Chỉ số · Ký ức: 87 · Wiki: 42 · MEMORY.md: 18363B ...`. Con số "Ký ức" chính là số file trong `memory/facts/` của brain đang chọn; đổi brain thì con số đổi theo.
+Số ký ức nằm ở dòng **Chỉ số** trên trang **Tự học** (nhóm **Bộ não**), dạng `Chỉ số · Ký ức: 87 · Wiki: 42 · MEMORY.md: 18363B ...`. Con số "Ký ức" là số file trong `memory/facts/` của brain đang chọn; đổi brain thì số này đổi theo.
 
-Widget "BỘ NHỚ DÀI HẠN" ở cột chat ngày trước đã được gỡ, mọi thứ liên quan tới học và bộ nhớ nay gom về trang Tự học.
+Ô "BỘ NHỚ DÀI HẠN" ở cột chat ngày trước đã bị gỡ; mọi thứ về học và bộ nhớ nay gom về trang Tự học.
 
-### Ép Naota ghi nhớ một điều
+### Bảo Naota nhớ một điều
 
 Trong lúc chat, chỉ cần nói rõ:
 
 - "nhớ điều này"
 - "ghi nhớ ..."
 
-Khi bạn dùng các cụm đó, Naota bắt buộc tạo ngay một ký ức mới: viết một file trong `memory/facts/` và thêm một dòng vào `MEMORY.md`. Ví dụ: "Nhớ điều này: shop tôi nghỉ bán Chủ Nhật" sẽ được lưu thành một sự thật `business`.
+Gặp các cụm đó, Naota phải tạo ngay một ký ức mới: viết một file trong `memory/facts/` và thêm một dòng vào `MEMORY.md`. Ví dụ "Nhớ điều này: shop tôi nghỉ bán Chủ Nhật" sẽ thành một sự thật loại `business`.
 
-Naota chỉ ghi những điều bền vững, đáng nhớ. Nó bỏ qua chuyện nhất thời và không nhân bản ký ức đã có (trùng thì cập nhật file cũ).
+Naota chỉ ghi điều lâu dài, đáng nhớ. Chuyện nhất thời thì bỏ qua, và ký ức đã có thì không tạo bản sao (trùng thì sửa file cũ).
 
-### Học từ hội thoại (vòng hợp nhất)
+### Học từ hội thoại (vòng gộp ký ức)
 
-Đây là vòng lặp giúp Naota thông minh dần: đọc lại hội thoại gần đây, rút ra sự thật mới, gộp trùng lặp, bỏ ký ức đã sai, và **đúc kết khái niệm tái dùng được vào Wiki**.
+Vòng này làm Naota khôn dần: đọc lại hội thoại gần đây, rút ra sự thật mới, gộp chỗ trùng, bỏ ký ức đã sai, và **đúc khái niệm dùng lại được thành trang Wiki**.
 
-Vòng này nay chạy tự động ở tầng server sau mỗi lượt chat (có độ trễ chống dồn dập), bằng một tiến trình học chỉ-đọc và cô lập; người ghi file là code tin cậy chứ không phải AI. Mặc định bật sẵn.
+Vòng này nay tự chạy ở phía máy chủ sau mỗi lượt chat (có độ trễ để khỏi dồn dập), bằng một tiến trình học chỉ đọc và chạy riêng; người ghi file là mã đáng tin chứ không phải AI. Mặc định đã bật.
 
-Điểm quan trọng của vòng này: Naota phân biệt rõ hai thứ. Sự thật về bạn và doanh nghiệp vào `memory/facts/`. Còn khái niệm, framework, quy trình dùng lại được thì chưng cất thành trang Wiki (có `[[wikilink]]`). Cái nào ra cái nấy, nhờ vậy đồ thị tri thức dày lên chứ không lẫn lộn với ghi chú cá nhân.
+Điểm quan trọng: Naota tách rõ hai thứ. Sự thật về bạn và doanh nghiệp thì vào `memory/facts/`. Khái niệm, framework, quy trình dùng lại được thì được chắt thành trang Wiki (có `[[wikilink]]`). Mỗi thứ một chỗ, nên đồ thị tri thức dày lên mà không lẫn với ghi chú cá nhân.
 
-Bật/tắt, chọn chế độ ghi, chọn học cái gì, bấm học ngay, xem "Naota đã tự học gì" và hoàn tác một lần học: tất cả ở trang **Tự học**. Xem [Tự học](22-tu-hoc.md).
+Bật, tắt, chọn chế độ ghi, chọn học gì, bấm học ngay, xem "Naota đã tự học gì" và hoàn tác một lần học: tất cả ở trang **Tự học**. Xem [Tự học](22-tu-hoc.md).
 
 ## INGEST: tiêu hoá tài liệu thành tri thức
 
-INGEST là quy trình biến một file thô (bài viết, ảnh chụp, ghi chú) thành nguồn trong `sources/`, rồi từ đó chưng cất lên Wiki. Kết quả: Naota tóm tắt, rút insight, viết Wiki và có thể gợi ý task.
+INGEST biến một file thô (bài viết, ảnh chụp, ghi chú) thành một nguồn trong `sources/`, rồi từ đó chắt lên Wiki. Kết quả là Naota tóm tắt, rút ý chính, viết Wiki và có thể gợi ý task.
 
-### Cách dùng (từng bước)
+### Làm từng bước
 
 1. Mở khung chat (màn **Naota** hoặc trang **Trò chuyện**).
-2. Thả file vào ô nhập chat (kéo thả, vùng thả ghi "📎 Thả file vào đây → lưu vào Sources"), hoặc bấm nút đính kèm hình cái ghim giấy cạnh ô nhập (tooltip "Đính kèm file (ảnh, text, tài liệu) → lưu vào Sources"). Ảnh và file văn bản đều được. File được tải lên và chờ ở khu tạm.
-3. Mặc định, Naota **chỉ đọc file rồi trả lời**, chưa lưu đi đâu. Nếu bạn chỉ cần tóm tắt nhanh thì gõ câu hỏi bình thường.
-4. Muốn Naota lưu và tiêu hoá, hãy nói rõ trong tin nhắn một trong các cụm: **"lưu vào source"**, **"ingest"**, hoặc **"ghi vào second brain"**.
+2. Thả file vào ô nhập chat (kéo thả, vùng thả ghi "📎 Thả file vào đây → lưu vào Sources"), hoặc bấm nút đính kèm hình cái ghim giấy cạnh ô nhập (chữ gợi ý "Đính kèm file (ảnh, text, tài liệu) → lưu vào Sources"). Ảnh hay file chữ đều được. File được tải lên và chờ ở khu tạm.
+3. Mặc định Naota **chỉ đọc file rồi trả lời**, chưa lưu vào đâu. Cần tóm tắt nhanh thì cứ gõ câu hỏi như thường.
+4. Muốn Naota lưu và tiêu hoá thì nói rõ một trong các cụm: **"lưu vào source"**, **"ingest"**, hoặc **"ghi vào second brain"**.
 5. Khi đó Naota sẽ:
-   - Với file văn bản: đọc toàn bộ, tạo một file `.md` sạch trong `sources/` kèm frontmatter nguồn.
-   - Với ảnh: đọc hiểu và mô tả nội dung ảnh bằng tiếng Việt, tạo `.md` trong `sources/`, chuyển ảnh gốc vào `attachments/` rồi nhúng lại.
-6. Từ nguồn đó, Naota rút insight và cập nhật Wiki, đồng thời có thể đề xuất task nếu tài liệu mở ra việc cần làm.
+   - Với file chữ: đọc hết, tạo một file `.md` sạch trong `sources/` có frontmatter ghi nguồn.
+   - Với ảnh: đọc hiểu và tả nội dung ảnh bằng tiếng Việt, tạo `.md` trong `sources/`, chuyển ảnh gốc vào `attachments/` rồi nhúng lại.
+6. Từ nguồn đó, Naota rút ý chính và cập nhật Wiki, đồng thời có thể đề xuất task nếu tài liệu mở ra việc cần làm.
 
-Nhớ luật vùng cache ở trên: ảnh gốc trong `attachments/` sẽ hết hạn sau 30 ngày, còn file `.md` trong `sources/` thì ở lại vĩnh viễn. Đó chính là lý do phải ingest chứ không chỉ thả file rồi để đó.
+Nhớ luật vùng cache ở trên: ảnh gốc trong `attachments/` hết hạn sau 30 ngày, còn file `.md` trong `sources/` thì ở lại mãi. Vì thế phải ingest, chứ không chỉ thả file vào rồi để đó.
 
-### Để Naota xử lý mẻ nguồn theo lịch
+### Để Naota xử lý nguồn theo lịch
 
-Nếu bạn dồn nhiều nguồn chưa xử lý, có thể giao cho Naota một **việc lặp** chạy nền:
+Dồn nhiều nguồn chưa xử lý thì giao cho Naota một **việc lặp** chạy nền:
 
-1. Vào **Việc định kỳ** (nhóm **Việc** trên rail).
+1. Vào **Việc định kỳ** (nhóm **Việc** trên thanh bên).
 2. Bấm **+ Thêm việc**.
-3. Ở **Loại việc**, giữ **🔁 Việc lặp**.
+3. Ở **Loại việc**, để nguyên **🔁 Việc lặp**.
 4. Đặt **Tên** (ví dụ "Tiêu hoá nguồn mới").
 5. Điền ô **Mô tả nhiệm vụ (mỗi vòng Naota làm đúng việc này)**, ví dụ: "Mỗi vòng đọc 1 source chưa xử lý trong sources rồi đề xuất Wiki page nên tạo".
-6. Chọn **Chế độ**: **Toàn quyền** (mặc định) để Naota tự thao tác thật, **Tự làm (ghi nháp)** để nó chỉ ghi file nháp trong brain, hoặc **Đề xuất (chỉ đọc)** để nó chỉ gợi ý.
+6. Chọn **Chế độ**: **Toàn quyền** (mặc định) để Naota tự làm thật, **Tự làm (ghi nháp)** để nó chỉ ghi file nháp trong brain, hoặc **Đề xuất (chỉ đọc)** để nó chỉ gợi ý.
 7. Đặt **Chu kỳ (phút, tối thiểu 5)**, chọn **Brain (nơi lưu việc)**, rồi bấm **💾 Lưu**.
 
-Chi tiết từng chế độ, cách bật/tắt, xem nhật ký và mẹo an toàn: [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md).
+Chi tiết từng chế độ, cách bật tắt, xem nhật ký và mẹo an toàn: [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md).
 
 ## Hỏi Wiki: tìm trước, đọc sau
 
-Khi bạn hỏi điều đã có trong brain ("wiki có gì về giá bán", "so sánh hai framework"), Naota không đọc cả `wiki/index.md` rồi mở nguyên từng trang nữa. Nó dùng công cụ `naota_wiki` để lấy đúng đoạn cần, nên mỗi câu hỏi tốn ít token hơn hẳn khi Wiki đã dày.
+Khi bạn hỏi điều brain đã có ("wiki có gì về giá bán", "so sánh hai framework"), Naota không còn đọc cả `wiki/index.md` rồi mở nguyên từng trang. Nó dùng công cụ `naota_wiki` để lấy đúng đoạn cần, nên mỗi câu hỏi tốn ít token hơn nhiều khi Wiki đã dày.
 
-Bạn không phải bật gì. Lần hỏi đầu, Naota tự lập chỉ mục cho mọi ghi chú trong `wiki/` và `sources/`; các lần sau nó chỉ đọc lại file vừa đổi.
+Bạn không phải bật gì. Lần hỏi đầu, Naota tự lập chỉ mục cho mọi ghi chú trong `wiki/` và `sources/`; các lần sau chỉ đọc lại file vừa đổi.
 
-Công cụ làm ba việc:
+Công cụ này làm ba việc:
 
-- **Tìm** (`op=search`): trả về các đoạn khớp nhất, trang Wiki xếp trước trang nguồn, kèm các trang có `[[link]]` nối với chúng. Gõ không dấu vẫn ra chữ có dấu.
-- **Đọc** (`op=read`): một đoạn kèm chữ xung quanh, hoặc chỉ một mục của một trang (dạng `[[Trang#Mục]]`). Trang dài mà không nêu mục thì Naota nhận mục lục để chọn, không phải đọc cả trang.
-- **Bản đồ** (`op=map`): tổng quan khoảng 1.500 ký tự gồm số trang, các trang được nối nhiều nhất, các thư mục, trang mồ côi và link gãy.
+- **Tìm** (`op=search`): trả các đoạn khớp nhất, trang Wiki xếp trước trang nguồn, kèm các trang có `[[link]]` nối với chúng. Gõ không dấu vẫn ra chữ có dấu.
+- **Đọc** (`op=read`): một đoạn kèm phần chữ xung quanh, hoặc chỉ một mục của một trang (dạng `[[Trang#Mục]]`). Trang dài mà không nêu mục thì Naota nhận mục lục để chọn, khỏi đọc cả trang.
+- **Bản đồ** (`op=map`): bản tổng quan chừng 1.500 ký tự, gồm số trang, các trang được nối nhiều nhất, các thư mục, trang mồ côi và link gãy.
 
-Mỗi câu trả lời của công cụ có trần ký tự (mặc định 6.000 khi tìm, 8.000 khi đọc). Vượt trần thì đoạn khớp nhất luôn được giữ, còn phần bị cắt được nêu tên kèm số ký tự cần để lấy đủ, nên Naota biết mình đang thiếu gì.
+Mỗi câu trả lời của công cụ có trần ký tự (mặc định 6.000 khi tìm, 8.000 khi đọc). Vượt trần thì đoạn khớp nhất luôn được giữ, còn phần bị cắt được ghi tên kèm số ký tự cần để lấy đủ, nên Naota biết mình đang thiếu gì.
 
 Chỉ mục nằm trong thư mục state của Naota (file `wiki_recall.db`), không nằm trong brain. Xoá file đó thì lần hỏi sau Naota tự lập lại. Muốn tắt hẳn: đặt `NAOTA_WIKI_RECALL=0` trong `.env` rồi khởi động lại, Naota quay về cách đọc `wiki/index.md` như trước. Bot chăm khách không thấy công cụ này.
 
 ## Soát lỗi Wiki (LINT)
 
-Khi Wiki đã dày, bạn nên soát định kỳ. LINT chỉ **đọc và liệt kê vấn đề**, không tự sửa, nên rất an toàn.
+Wiki dày rồi thì nên soát định kỳ. LINT chỉ **đọc và kể ra vấn đề**, không tự sửa, nên rất an toàn.
 
-Nút "LINT Wiki" riêng lẻ ngày trước không còn nữa. LINT nay chạy bên trong **Curator** ở trang **Tự học** (nhóm **Bộ não**), với mô tả đúng chữ trên giao diện: "Dọn index, LINT Wiki (chỉ đề xuất), nén MEMORY.md. Không xoá."
+Nút "LINT Wiki" riêng ngày trước không còn. LINT nay chạy bên trong **Curator** ở trang **Tự học** (nhóm **Bộ não**), với dòng mô tả đúng như trên màn hình: "Dọn index, LINT Wiki (chỉ đề xuất), nén MEMORY.md. Không xoá."
 
-1. Vào **Tự học** ở nhóm **Bộ não** trên rail.
-2. Bấm **🧹 Curator ngay** để chạy một lượt liền. Nút đổi thành "Đang dọn...".
-3. Hoặc bấm nút trạng thái ở mục **Curator (bảo trì định kỳ)** cho nó chuyển từ "○ Tắt" sang "● Bật", rồi bấm **💾 Lưu cấu hình** để Naota tự chạy theo chu kỳ (mặc định Curator đang tắt, chu kỳ khi bật là 24 giờ).
+1. Vào **Tự học** trong nhóm **Bộ não** trên thanh bên.
+2. Bấm **🧹 Curator ngay** để chạy một lượt luôn. Nút đổi thành "Đang dọn...".
+3. Hoặc bấm nút trạng thái ở mục **Curator (bảo trì định kỳ)** để chuyển từ "○ Tắt" sang "● Bật", rồi bấm **💾 Lưu cấu hình** để Naota tự chạy theo chu kỳ (mặc định Curator đang tắt; bật lên thì chu kỳ là 24 giờ).
 
-Kết quả không sửa gì cả, chỉ đổ xuống khối **Nhật ký học** dưới dạng "Wiki LINT (đề xuất, chưa sửa)". Nó tìm: trang trùng lặp, trang không ai trỏ tới (orphan), liên kết `[[...]]` gãy, mâu thuẫn chưa giải, và vùng kiến thức mỏng (gap). Đọc danh sách rồi tự quyết định sửa cái nào, đừng để Naota sửa hàng loạt cùng lúc. Muốn xem nhanh trang mồ côi và link gãy mà không chạy cả lượt, hỏi Naota "bản đồ wiki" (công cụ `naota_wiki` op=map).
+Kết quả không sửa gì, chỉ ghi xuống khối **Nhật ký học** dưới dạng "Wiki LINT (đề xuất, chưa sửa)". Nó tìm: trang trùng nhau, trang không ai trỏ tới (mồ côi), liên kết `[[...]]` gãy, chỗ mâu thuẫn chưa giải, và mảng kiến thức còn mỏng. Đọc danh sách rồi tự chọn sửa chỗ nào, đừng để Naota sửa hàng loạt một lúc. Muốn xem nhanh trang mồ côi và link gãy mà không chạy cả lượt thì hỏi Naota "bản đồ wiki" (công cụ `naota_wiki` op=map).
 
-## Bảng tra nhanh nút và trạng thái
+## Tra nhanh: muốn gì, vào đâu, bấm gì
 
-| Bạn muốn | Vào đâu | Bấm gì |
-|---|---|---|
-| Đổi brain đang làm việc | Thanh trên cùng, góc trái | Ô chọn brain (`🧠 Tên brain · số note`) |
-| Tạo brain mới | Thanh trên cùng, góc trái | ➕ |
-| Xoá brain (vào thùng rác 30 ngày) | Thanh trên cùng, góc trái | 🗑, rồi gõ đúng tên brain |
-| Trỏ tới vault Obsidian sẵn có | Thanh trên cùng, góc trái | 📁 |
-| Gỡ folder ngoài khỏi menu | Chọn folder ngoài rồi bấm | 🗑 (không đụng ổ đĩa) |
-| Xem số ký ức, số trang Wiki | Nhóm Bộ não → Tự học | Đọc dòng **Chỉ số** |
-| Ép học một lượt ngay | Nhóm Bộ não → Tự học | **▶ Học ngay** |
-| Soát lỗi Wiki | Nhóm Bộ não → Tự học | **🧹 Curator ngay** |
-| Hoàn tác lần học gần nhất | Nhóm Bộ não → Tự học | **↶ Hoàn tác lần học gần nhất** |
-| Sao lưu brain lên GitHub | Nhóm Bộ não → Tự học | Khối **⇅ Đồng bộ brain với GitHub (2 chiều)** |
-| Duyệt/sửa file trong brain | Nhóm Bộ não → Tệp tin | Cây thư mục bên trái |
-| Giao việc lặp tiêu hoá nguồn | Nhóm Việc → Việc định kỳ | **+ Thêm việc** |
-| Chuẩn hoá thư mục brain | Nhóm Hệ thống → Cài đặt | **Chuẩn hóa brain đang chọn** |
+- **Đổi brain đang làm việc**: góc trái thanh trên cùng, bấm ô chọn brain (`🧠 Tên brain · số note`).
+- **Tạo brain mới**: góc trái thanh trên cùng, bấm ➕.
+- **Xoá brain (vào thùng rác 30 ngày)**: góc trái thanh trên cùng, bấm 🗑 rồi gõ đúng tên brain.
+- **Trỏ tới vault Obsidian có sẵn**: góc trái thanh trên cùng, bấm 📁.
+- **Gỡ folder ngoài khỏi menu**: chọn folder ngoài rồi bấm 🗑 (không đụng ổ đĩa).
+- **Xem số ký ức, số trang Wiki**: nhóm Bộ não → Tự học, đọc dòng **Chỉ số**.
+- **Bắt học một lượt ngay**: nhóm Bộ não → Tự học, bấm **▶ Học ngay**.
+- **Soát lỗi Wiki**: nhóm Bộ não → Tự học, bấm **🧹 Curator ngay**.
+- **Hoàn tác lần học gần nhất**: nhóm Bộ não → Tự học, bấm **↶ Hoàn tác lần học gần nhất**.
+- **Sao lưu brain lên GitHub**: nhóm Bộ não → Tự học, khối **⇅ Đồng bộ brain với GitHub (2 chiều)**.
+- **Duyệt, sửa file trong brain**: nhóm Bộ não → Tệp tin, cây thư mục bên trái.
+- **Giao việc lặp tiêu hoá nguồn**: nhóm Việc → Việc định kỳ, bấm **+ Thêm việc**.
+- **Sắp lại thư mục brain**: nhóm Hệ thống → Cài đặt, bấm **Chuẩn hóa brain đang chọn**.
 
 ## Mẹo
 
-- **Tách brain theo mục đích.** Một brain cho kinh doanh, một brain cho cá nhân sẽ giúp đồ thị tri thức và bộ nhớ gọn, đỡ nhiễu.
-- **Nói "nhớ điều này" cho những gì bền vững.** Ví dụ ngách sản phẩm, kênh bán chính, quyết định giá. Đừng ghi chuyện nhất thời (hôm nay bận, tin nhắn vừa gửi), Naota vốn đã bỏ qua loại này.
-- **Muốn tiêu hoá tài liệu thì phải nói rõ.** Chỉ thả file không đủ để lưu, phải kèm cụm "lưu vào source" hoặc "ingest". Nếu chỉ hỏi bình thường, Naota đọc xong là thôi.
-- **Bộ nhớ đi theo thư mục.** Đổi máy hoặc chuyển VPS, chỉ cần trỏ Naota về đúng thư mục brain là mọi ký ức và Wiki còn nguyên.
-- **Đừng tự dựng git tay để đồng bộ.** Naota đã có sẵn khối **⇅ Đồng bộ brain với GitHub (2 chiều)** trên trang Tự học: đẩy toàn bộ thư mục brains lên một repo riêng tư và kéo thay đổi từ máy khác về. Hướng dẫn từng bước ở [Sao lưu brain lên GitHub](18-sao-luu-github.md).
-- **Xem tri thức trực quan** ở [Đồ thị tri thức](03-do-thi-tri-thuc.md): mỗi nguồn và trang Wiki là một điểm, liên kết `[[...]]` là các đường nối.
+- **Tách brain theo mục đích.** Một brain cho kinh doanh, một brain cho việc riêng thì đồ thị tri thức và bộ nhớ gọn, ít nhiễu.
+- **Nói "nhớ điều này" cho những gì lâu dài.** Ví dụ ngách sản phẩm, kênh bán chính, quyết định về giá. Đừng bảo nhớ chuyện nhất thời (hôm nay bận, tin vừa gửi); loại này Naota vốn đã bỏ qua.
+- **Muốn tiêu hoá tài liệu thì phải nói rõ.** Chỉ thả file thì chưa lưu, phải kèm cụm "lưu vào source" hoặc "ingest". Hỏi như thường thì Naota đọc xong là thôi.
+- **Bộ nhớ đi theo thư mục.** Đổi máy hay chuyển VPS, chỉ cần trỏ Naota về đúng thư mục brain là mọi ký ức và Wiki còn nguyên.
+- **Đừng tự dựng git để đồng bộ.** Trang Tự học đã có sẵn khối **⇅ Đồng bộ brain với GitHub (2 chiều)**: đẩy cả thư mục brains lên một repo riêng tư và kéo thay đổi từ máy khác về. Hướng dẫn từng bước ở [Sao lưu brain lên GitHub](18-sao-luu-github.md).
+- **Xem tri thức bằng hình** ở [Đồ thị tri thức](03-do-thi-tri-thuc.md): mỗi nguồn và trang Wiki là một điểm, liên kết `[[...]]` là đường nối.
 
-## Sự cố thường gặp
+## Khi gặp trục trặc
 
-- **Không tìm thấy mục "BỘ NHỚ DÀI HẠN" hay nút "Học ngay từ hội thoại" ở cột chat.** Widget đó đã được gỡ. Mọi thứ về học và bộ nhớ nay ở trang **Tự học** (nhóm **Bộ não**): số ký ức ở dòng **Chỉ số**, học tay bằng nút **▶ Học ngay**.
-- **Số ký ức vẫn là 0 dù đã chat nhiều.** Ký ức chỉ được ghi khi có thông tin bền vững đáng nhớ, hoặc khi bạn nói "nhớ điều này", hoặc sau khi chạy một lượt học. Chat phiếm không sinh ký ức. Kiểm tra thêm ở trang Tự học xem tự học có đang bật và chế độ ghi có phải **Tự ghi** không.
-- **Thả file mà không thấy vào Sources.** Đúng như thiết kế: mặc định chỉ đọc. Phải gõ kèm "lưu vào source" / "ingest" trong tin nhắn thì Naota mới tạo file `.md` trong `sources/`.
+- **Không thấy mục "BỘ NHỚ DÀI HẠN" hay nút "Học ngay từ hội thoại" ở cột chat.** Ô đó đã bị gỡ. Mọi thứ về học và bộ nhớ nay ở trang **Tự học** (nhóm **Bộ não**): số ký ức ở dòng **Chỉ số**, học tay bằng nút **▶ Học ngay**.
+- **Chat nhiều mà số ký ức vẫn là 0.** Ký ức chỉ được ghi khi có thông tin lâu dài đáng nhớ, khi bạn nói "nhớ điều này", hoặc sau một lượt học. Chat phiếm không sinh ký ức. Vào trang Tự học xem tự học có đang bật và chế độ ghi có phải **Tự ghi** không.
+- **Thả file mà không thấy vào Sources.** Đúng như thiết kế: mặc định chỉ đọc. Phải gõ kèm "lưu vào source" hay "ingest" thì Naota mới tạo file `.md` trong `sources/`.
 - **Ảnh cũ trong hội thoại thành ô xám "Ảnh đã hết hạn".** Đúng như thiết kế: `attachments/` là vùng cache, ảnh quá 30 ngày bị dọn. Nội dung ảnh đã được rút thành `.md` trong `sources/` lúc ingest thì vẫn còn.
-- **Xoá nhầm brain.** Không mất ngay: thư mục nằm trong `brain-trash` ở thư mục state của Naota, tên dạng `Tên brain__20260729-153012`, giữ 30 ngày. Cách lấy lại an toàn: bấm ➕ tạo lại brain **đúng tên cũ** (thao tác này gỡ giấy báo tử để brain không bị xoá lại khi đồng bộ), rồi chép nội dung từ thùng rác vào thư mục đó.
-- **Brain báo cấu trúc chưa chuẩn.** Vào Cài đặt, nhóm Giao diện & Brain, mục Cấu trúc brain, bấm **Chuẩn hóa brain đang chọn** để Naota gom lại các thư mục.
-- **Ký ức không theo sang máy mới.** Kiểm tra bạn đã trỏ đúng thư mục brain chứa `memory/`. Bộ nhớ nằm trong thư mục, không nằm trong tài khoản. Muốn hai máy tự khớp nhau thì bật đồng bộ GitHub, xem [Sao lưu brain lên GitHub](18-sao-luu-github.md).
-- **Sao lưu GitHub xong không thấy log hội thoại và ảnh.** Đúng như thiết kế: `memory/conversations/`, `attachments/` và `inbox/` đều nằm ngoài git của brain. Bản sao lưu chỉ giữ tri thức đã chưng cất.
+- **Lỡ xoá nhầm brain.** Chưa mất ngay: thư mục nằm trong `brain-trash` ở thư mục state của Naota, tên dạng `Tên brain__20260729-153012`, giữ 30 ngày. Cách lấy lại an toàn: bấm ➕ tạo lại brain **đúng tên cũ** (việc này gỡ giấy báo tử để brain không bị xoá lại khi đồng bộ), rồi chép nội dung từ thùng rác vào thư mục đó.
+- **Brain báo cấu trúc chưa chuẩn.** Vào Cài đặt, nhóm Giao diện & Brain, mục Cấu trúc brain, bấm **Chuẩn hóa brain đang chọn** để Naota gom lại thư mục.
+- **Ký ức không theo sang máy mới.** Xem bạn đã trỏ đúng thư mục brain có `memory/` chưa. Bộ nhớ nằm trong thư mục, không nằm trong tài khoản. Muốn hai máy tự khớp nhau thì bật đồng bộ GitHub, xem [Sao lưu brain lên GitHub](18-sao-luu-github.md).
+- **Sao lưu GitHub xong mà không thấy nhật ký hội thoại và ảnh.** Đúng như thiết kế: `memory/conversations/`, `attachments/` và `inbox/` đều nằm ngoài git của brain. Bản sao lưu chỉ giữ tri thức đã chắt lọc.
 
-## Liên quan
+## Đọc thêm
 
-- [Tự học](22-tu-hoc.md) - bật/tắt tự học, chế độ ghi, Curator, hoàn tác một lần học.
-- [Quản lý tệp tin](05-quan-ly-tep-tin.md) - duyệt và sửa trực tiếp file trong brain, chi tiết vùng cache.
-- [Sao lưu brain lên GitHub](18-sao-luu-github.md) - đồng bộ hai chiều mọi brain giữa các máy.
-- [Đồ thị tri thức](03-do-thi-tri-thuc.md) - nhìn Sources và Wiki dưới dạng mạng lưới.
-- [Skills](06-skills.md) - kỹ năng nằm trong `skills/` của brain.
-- [Agents & Workflows](07-agents-va-workflows.md) - lớp vận hành trong `agents/` và `workflows/`.
-- [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md) - giao việc lặp cho Naota tiêu hoá nguồn theo lịch.
-- [Task & Dataview trong note](19-task-va-dataview.md) - bộ sổ bullet journal trong brain.
-- [Cấu hình .env](16-cau-hinh-env.md) - biến `BRAINS_DIR`, `NAOTA_STATE_DIR`, `NAOTA_MEMORY_INDEX_MAX`.
+- [Tự học](22-tu-hoc.md): bật tắt tự học, chế độ ghi, Curator, hoàn tác một lần học.
+- [Quản lý tệp tin](05-quan-ly-tep-tin.md): duyệt và sửa thẳng file trong brain, chi tiết vùng cache.
+- [Sao lưu brain lên GitHub](18-sao-luu-github.md): đồng bộ hai chiều mọi brain giữa các máy.
+- [Đồ thị tri thức](03-do-thi-tri-thuc.md): nhìn Sources và Wiki dưới dạng mạng lưới.
+- [Skills](06-skills.md): kỹ năng nằm trong `skills/` của brain.
+- [Agents & Workflows](07-agents-va-workflows.md): lớp vận hành trong `agents/` và `workflows/`.
+- [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md): giao việc lặp để Naota tiêu hoá nguồn theo lịch.
+- [Task & Dataview trong note](19-task-va-dataview.md): bộ sổ bullet journal trong brain.
+- [Cấu hình .env](16-cau-hinh-env.md): các biến `BRAINS_DIR`, `NAOTA_STATE_DIR`, `NAOTA_MEMORY_INDEX_MAX`.

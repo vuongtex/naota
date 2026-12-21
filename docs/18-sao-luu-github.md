@@ -1,162 +1,174 @@
-# Đồng bộ brain với GitHub (2 chiều)
+# Đồng bộ hai chiều giữa brain và GitHub
 
-***Tiếng Việt** · [English](en/18-github-backup.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/18-github-backup.md)*
 
-Tính năng này đồng bộ **TẤT CẢ brain trong thư mục brains** (mọi bộ não: ghi chú, Wiki, ký ức, agent/workflow) với một repo GitHub **riêng tư** của bạn - theo CẢ HAI CHIỀU: đẩy thay đổi của máy này lên, đồng thời kéo thay đổi từ máy khác về. Mục đích: không mất dữ liệu khi hỏng máy/mất VPS, và **dùng được nhiều máy cùng lúc** (máy nhà + VPS) - các máy tự khớp dữ liệu với nhau qua repo.
+Tính năng này giữ **MỌI brain trong thư mục brains** khớp với một repo GitHub **riêng tư** của bạn. Mọi thứ trong brain đều đi theo: ghi chú, Wiki, ký ức, agent và workflow. Việc đồng bộ chạy theo CẢ HAI CHIỀU. Máy này đẩy thay đổi của nó lên, đồng thời kéo về những gì máy khác đã sửa.
 
-> Nên để **mọi brain nằm trong thư mục brains** (tạo brain mới qua nút ➕ là tự vào đó). Đồng bộ lấy nguyên thư mục brains làm một khối, nên brain nào nằm ngoài (chọn folder ngoài bằng nút 📁) sẽ KHÔNG được đồng bộ chung - hãy chuyển nó vào brains.
+Bạn được hai điều:
 
-Mở tại: trang **Tự học** (nhóm **Bộ não** trên thanh nav trái), kéo xuống mục **⇅ Đồng bộ brain với GitHub (2 chiều)**.
+- Hỏng máy hay mất VPS cũng không mất dữ liệu.
+- **Dùng được nhiều máy cùng lúc**, ví dụ máy ở nhà và một VPS. Các máy tự khớp dữ liệu với nhau qua repo.
+
+> Hãy để **mọi brain nằm trong thư mục brains**. Brain tạo bằng nút ➕ tự vào đó. Đồng bộ coi cả thư mục brains là một khối. Brain nào ở ngoài (chọn thư mục ngoài bằng nút 📁) sẽ KHÔNG được đồng bộ. Muốn đồng bộ thì chuyển nó vào brains.
+
+Chỗ bật: trang **Tự học** (nhóm **Bộ não** ở thanh bên trái), kéo xuống mục **⇅ Đồng bộ brain với GitHub (2 chiều)**.
 
 ## Vì sao nên bật
 
-Brain là toàn bộ tri thức Naota tích luỹ được về bạn và công việc. Nó nằm trên đĩa máy/VPS. Nếu chỉ có một bản, một sự cố là mất sạch. Đồng bộ với GitHub cho bạn:
+Brain là tất cả những gì Naota đã học được về bạn và công việc của bạn. Nó nằm trên ổ đĩa của máy hoặc VPS. Chỉ có một bản thì một sự cố là mất hết. Khi đồng bộ với GitHub:
 
-- Bản sao ngoài, an toàn khi máy hỏng.
-- Lịch sử từng lần thay đổi (xem lại, khôi phục điểm cũ).
-- Làm việc xen kẽ nhiều máy: sửa ở máy nhà, VPS tự nhận được ở lần đồng bộ sau, và ngược lại.
-- Máy mới chỉ cần dán repo + token rồi bấm đồng bộ là toàn bộ brain về lại đủ.
+- Bạn có một bản sao nằm ở nơi khác, máy hỏng vẫn còn.
+- Mỗi lần thay đổi đều được ghi lại. Bạn xem lại được, và quay về bản cũ được.
+- Bạn làm xen kẽ trên nhiều máy. Sửa ở máy nhà thì lần đồng bộ sau VPS có ngay, và ngược lại.
+- Máy mới chỉ cần dán repo và token rồi bấm đồng bộ là có lại đủ brain.
 
-## Điều kiện
+## Cần có gì
 
-- Máy/VPS phải có **git** (mục Đồng bộ sẽ báo "máy chưa cài git" nếu thiếu). Trên Docker image chính thức đã có sẵn git.
+- Máy hoặc VPS phải có **git**. Thiếu git thì mục Đồng bộ báo "máy chưa cài git". Docker image chính thức đã có sẵn git.
 - Một tài khoản GitHub.
 
-## Cài đặt trong 3 bước
+## Cài đặt: 3 bước
 
-### Bước 1 - Tạo repo GitHub riêng tư
+### Bước 1. Tạo một repo GitHub riêng tư
 
-1. Vào https://github.com/new
+1. Mở https://github.com/new
 2. Đặt tên, ví dụ `naota-brain-backup`.
-3. Chọn **Private** (BẮT BUỘC - brain chứa dữ liệu cá nhân/kinh doanh, tuyệt đối không để Public).
-4. **KHÔNG** tích "Add a README file" (để repo trống, tránh xung đột lần đẩy đầu).
-5. Bấm **Create repository**. Copy URL dạng `https://github.com/<tên-bạn>/naota-brain-backup`.
+3. Chọn **Private**. BẮT BUỘC: brain có dữ liệu cá nhân và kinh doanh, không bao giờ để Public.
+4. **ĐỪNG** tick "Add a README file". Repo phải trống để lần đẩy đầu không bị xung đột.
+5. Bấm **Create repository**, rồi chép địa chỉ repo, có dạng `https://github.com/<tên-bạn>/naota-brain-backup`.
 
-### Bước 2 - Tạo token (fine-grained)
+### Bước 2. Tạo token loại fine-grained
 
-1. Vào https://github.com/settings/tokens?type=beta (Settings → Developer settings → **Fine-grained tokens** → Generate new token).
-2. Đặt tên token, chọn thời hạn.
-3. **Repository access** → Only select repositories → chọn đúng repo `naota-brain-backup`.
-4. **Permissions** → Repository permissions → **Contents** → chọn **Read and write**.
-5. Bấm Generate, **copy token** (dạng `github_pat_...`). Token chỉ hiện 1 lần - copy ngay.
+1. Mở https://github.com/settings/tokens?type=beta (Settings → Developer settings → **Fine-grained tokens** → Generate new token).
+2. Đặt tên cho token và chọn thời hạn.
+3. Ở **Repository access**, chọn Only select repositories, rồi chọn đúng repo `naota-brain-backup`.
+4. Ở **Permissions** → Repository permissions → **Contents**, chọn **Read and write**.
+5. Bấm Generate rồi **chép token ngay** (có dạng `github_pat_...`). Token chỉ hiện một lần.
 
-### Bước 3 - Dán vào Naota
+### Bước 3. Dán vào Naota
 
-1. Mở trang **Tự học** → mục **⇅ Đồng bộ brain với GitHub (2 chiều)**.
-2. Dán **URL repo (https)** và **GitHub token (fine-grained, quyền Contents)** vào ô tương ứng.
-3. Kiểm tra ô **Nhánh**: mặc định là `main`. Repo của bạn dùng nhánh mặc định khác (ví dụ `master`) thì sửa ở đây, không thì đẩy lên sẽ trật nhánh.
-4. Bấm **🔌 Kiểm tra kết nối** - phải hiện "Kết nối OK".
-5. Bấm **⇅ Đồng bộ ngay** cho lần đầu.
-6. Muốn tự động: bật công tắc **Tự động**, đặt **Tự đồng bộ mỗi (giờ)** (mặc định 6), rồi **💾 Lưu cấu hình**.
+1. Mở trang **Tự học**, tới mục **⇅ Đồng bộ brain với GitHub (2 chiều)**.
+2. Dán địa chỉ repo vào ô **URL repo (https)**, dán token vào ô **GitHub token (fine-grained, quyền Contents)**.
+3. Xem ô **Nhánh**. Mặc định là `main`. Nếu repo của bạn dùng nhánh mặc định khác (ví dụ `master`) thì sửa ở đây, không thì sẽ đẩy nhầm nhánh.
+4. Bấm **🔌 Kiểm tra kết nối**. Phải thấy chữ "Kết nối OK".
+5. Bấm **⇅ Đồng bộ ngay** để chạy lần đầu.
+6. Muốn chạy tự động: bật công tắc **Tự động**, đặt **Tự đồng bộ mỗi (giờ)** (mặc định là 6), rồi bấm **💾 Lưu cấu hình**.
 
-Dùng nhiều máy: làm đúng 3 bước này trên TỪNG máy (cùng repo, cùng nhánh, cùng token hoặc token riêng đều được). Bật Tự động ở cả hai nơi - các máy sẽ tự khớp nhau theo chu kỳ.
+Có nhiều máy thì làm đủ 3 bước trên ở TỪNG máy: cùng repo, cùng nhánh. Token dùng chung hay mỗi máy một token đều được. Bật Tự động ở mọi máy, các máy sẽ tự khớp nhau theo chu kỳ.
 
-## Bảng tra nhanh ô nhập và nút
+## Các ô và nút
 
-| Ô / nút | Việc nó làm |
-|---|---|
-| **URL repo (https)** | Repo GitHub riêng tư nhận backup, dạng `https://github.com/<bạn>/<repo>`. |
-| **GitHub token (fine-grained, quyền Contents)** | Token đẩy/kéo. Lưu nội bộ trong `settings.json` ở dạng mã hoá, không bao giờ lên repo. |
-| **Nhánh** | Nhánh sẽ đẩy lên, mặc định `main`. Ứng với khoá `backup.branch` trong `settings.json`. |
-| **Tự đồng bộ mỗi (giờ)** | Chu kỳ tự chạy, mặc định 6. |
-| **Tự động** | Công tắc bật/tắt chạy định kỳ, hiện **○ Tắt** khi đang tắt. |
-| **🔌 Kiểm tra kết nối** | Thử kết nối repo + token, không đẩy gì. |
-| **⇅ Đồng bộ ngay** | Chạy một lượt đồng bộ đầy đủ ngay lập tức. |
-| **💾 Lưu cấu hình** | Ghi lại toàn bộ ô trên (kể cả công tắc Tự động và số giờ). |
+- **URL repo (https)**: repo GitHub riêng tư nhận bản sao, dạng `https://github.com/<bạn>/<repo>`.
+- **GitHub token (fine-grained, quyền Contents)**: token để đẩy lên và kéo về. Naota cất nó trong `settings.json` ở dạng mã hoá, không bao giờ đưa lên repo.
+- **Nhánh**: nhánh để đẩy lên, mặc định `main`. Đây là khoá `backup.branch` trong `settings.json`.
+- **Tự đồng bộ mỗi (giờ)**: bao lâu tự chạy một lần, mặc định 6 giờ.
+- **Tự động**: công tắc bật tắt chạy định kỳ. Khi tắt, nó hiện **○ Tắt**.
+- **🔌 Kiểm tra kết nối**: thử repo và token, không đẩy gì lên.
+- **⇅ Đồng bộ ngay**: chạy ngay một lượt đồng bộ đầy đủ.
+- **💾 Lưu cấu hình**: lưu mọi ô ở trên, gồm cả công tắc Tự động và số giờ.
 
-## Cách nó hoạt động
+## Một lượt đồng bộ chạy thế nào
 
-Mỗi lượt đồng bộ làm 4 việc theo thứ tự:
+Mỗi lượt làm 4 việc, lần lượt:
 
-1. **Chụp** thư mục brains vào một bản sao sạch (bỏ file nhạy cảm + git thô của từng brain) và ghi nhận thay đổi của máy này.
-2. **Kéo về** bản mới nhất trên GitHub và **hoà nhập**: file khác nhau thì tự ghép; hai máy cùng sửa MỘT file thì **bản sửa mới hơn thắng**, bản thua được giữ nguyên thành file `.conflict-<local|remote>-<thời điểm>` ngay cạnh để bạn tự quyết; một bên sửa một bên xoá thì bản sửa thắng (không âm thầm mất dữ liệu).
-3. **Áp kết quả** về thư mục brains của máy (file vừa sửa tay ngay trong lúc đồng bộ sẽ không bị đè - máy giữ bản của bạn, vòng sau tự hoà tiếp).
-4. **Đẩy lên** GitHub (đẩy thường, KHÔNG force). Nếu máy khác vừa đẩy chen ngang, Naota tự kéo về hoà tiếp rồi đẩy lại.
+1. **Chụp lại** thư mục brains vào một bản sao sạch. Bản sao bỏ các file nhạy cảm và thư mục git riêng của từng brain. Rồi ghi lại những gì máy này đã đổi.
+2. **Kéo về** bản mới nhất trên GitHub và **gộp lại**:
+   - hai máy sửa hai file khác nhau thì tự ghép;
+   - hai máy cùng sửa MỘT file thì **bản sửa sau thắng**. Bản thua được giữ nguyên thành file `.conflict-<local|remote>-<thời điểm>` nằm ngay cạnh, để bạn tự quyết;
+   - một máy sửa, một máy xoá thì bản sửa thắng. Dữ liệu không mất một cách lặng lẽ.
+3. **Áp kết quả** vào thư mục brains của máy. File bạn sửa tay đúng lúc đang đồng bộ thì không bị ghi đè: máy giữ bản của bạn, lượt sau gộp tiếp.
+4. **Đẩy lên** GitHub bằng lệnh đẩy thường, KHÔNG dùng force. Nếu máy khác vừa đẩy chen vào, Naota tự kéo về, gộp tiếp, rồi đẩy lại.
 
-Ghi chú an toàn của cơ chế:
+Những điều giữ an toàn:
 
-- Token **không** được lưu vào brain hay đẩy lên repo. Nó nằm trong `settings.json` nội bộ (đã git bỏ qua). Thông báo lỗi cũng tự che token.
-- **Chỉ file CHỮ mới được đồng bộ.** Ảnh, video, âm thanh, PDF và mọi file nhị phân khác không lên repo - xem mục [Chỉ đồng bộ THÔNG TIN, không đồng bộ media](#chỉ-đồng-bộ-thông-tin-không-đồng-bộ-media) ngay dưới.
-- File nhạy cảm cũng bị loại khỏi đồng bộ dù là chữ: hội thoại gốc (`memory/conversations`), log loop/learn (`Naota/loop-log`, `Naota/learn-log`, `Naota/learn-staging`), thống kê dùng skill (`Naota/skill-usage.json`), khoá lock, file `.tmp`, và `.git` riêng của từng brain. Những file này chỉ nằm trên máy tạo ra chúng.
-- Thùng rác brain (`brain-trash` trong thư mục state) nằm NGOÀI vùng đồng bộ nên không lên repo.
-- Máy có thư mục brains **trống** (máy mới, volume mới) được coi là KHÔI PHỤC: chỉ nhận dữ liệu về, không bao giờ đẩy "trạng thái trống" lên đè mất backup.
-- Xoá file/brain trên một máy thì lần đồng bộ sau các máy khác cũng xoá theo (đó là nghĩa của sync). Nhờ repo là git, mọi thứ vẫn nằm trong lịch sử commit - khôi phục được khi cần.
+- Token **không** nằm trong brain và không lên repo. Nó ở trong `settings.json` nội bộ, file mà git đã bỏ qua. Thông báo lỗi cũng tự che token đi.
+- **Chỉ file CHỮ được đồng bộ.** Ảnh, video, âm thanh, PDF và mọi file nhị phân khác không lên repo. Xem mục [Chỉ đồng bộ THÔNG TIN, không đồng bộ media](#chỉ-đồng-bộ-thông-tin-không-đồng-bộ-media) ngay bên dưới.
+- Một số file chữ nhạy cảm cũng bị loại ra:
+  - hội thoại gốc (`memory/conversations`);
+  - log của loop và tự học (`Naota/loop-log`, `Naota/learn-log`, `Naota/learn-staging`);
+  - số lần dùng skill (`Naota/skill-usage.json`);
+  - file khoá, file `.tmp`, và `.git` riêng của từng brain.
+
+  Các file này chỉ nằm trên máy đã tạo ra chúng.
+- Thùng rác của brain (`brain-trash` trong thư mục state) nằm NGOÀI vùng đồng bộ, nên không lên repo.
+- Máy có thư mục brains **trống** (máy mới, volume mới) được coi là đang KHÔI PHỤC. Nó chỉ nhận dữ liệu về, không bao giờ đẩy "trạng thái trống" lên đè mất bản sao.
+- Xoá file hay xoá brain ở một máy thì lần đồng bộ sau các máy khác cũng xoá theo. Đồng bộ nghĩa là vậy. Nhưng repo là git, nên mọi thứ vẫn còn trong lịch sử commit, cần thì lấy lại được.
 
 ## Chỉ đồng bộ THÔNG TIN, không đồng bộ media
 
-Đây là chỗ dễ bất ngờ nhất, đọc kỹ một lần rồi thôi.
+Đây là chỗ hay làm người dùng bất ngờ nhất. Đọc kỹ một lần là đủ.
 
-**Lên GitHub chỉ có file chữ.** Ghi chú, Wiki, ký ức, skill, cấu hình việc định kỳ, script: `.md`, `.txt`, `.html`, `.csv`, `.json`, `.yaml`, `.canvas`, `.py`, `.svg` và vài đuôi chữ khác. Danh sách đầy đủ nằm ở `TEXT_EXTS` trong `server/git_brain.py`.
+**Chỉ file chữ lên GitHub.** Đó là ghi chú, Wiki, ký ức, skill, cấu hình việc định kỳ, script: các đuôi `.md`, `.txt`, `.html`, `.csv`, `.json`, `.yaml`, `.canvas`, `.py`, `.svg` và vài đuôi chữ khác. Danh sách đủ nằm ở `TEXT_EXTS` trong `server/git_brain.py`.
 
-**Ảnh, video, âm thanh, PDF và mọi file nhị phân khác KHÔNG lên.** Chúng vẫn nằm nguyên trên máy và dùng bình thường, chỉ là không đi vào lịch sử git và không sang máy khác qua đường này.
+**Ảnh, video, âm thanh, PDF và mọi file nhị phân khác KHÔNG lên.** Chúng vẫn ở nguyên trên máy, dùng bình thường. Chỉ là chúng không vào lịch sử git và không sang máy khác theo đường này.
 
-### Vì sao lại chặn, thay vì cứ đẩy hết cho chắc
+### Sao không đẩy hết lên cho chắc
 
-Git được thiết kế để **nhớ mãi mãi**, và đó là chỗ khác biệt căn bản với một ổ đĩa hay Google Drive.
+Git được làm ra để **nhớ mãi mãi**. Đó là điểm khác hẳn một ổ đĩa hay Google Drive.
 
-Mỗi lần commit, git lấy ruột file, băm ra một mã, rồi cất cái ruột đó thành một cục nén trong `.git/objects` (gọi là *blob*). Xoá file ở lần commit sau chỉ ghi thêm một dòng "từ đây không còn file này nữa" - bản thân blob vẫn phải giữ, vì không giữ thì không quay ngược về commit cũ được. `git gc` cũng không dọn được nó, vì nó vẫn có chủ. Nói cách khác: **xoá file khỏi git không đòi lại được dung lượng.**
+Mỗi lần commit, git lấy nội dung file, tính ra một mã băm, rồi cất nội dung đó thành một khối nén trong `.git/objects` (gọi là *blob*). Lần commit sau bạn xoá file, git chỉ ghi thêm một dòng "từ đây không còn file này". Còn blob thì vẫn phải giữ, vì bỏ đi thì không quay về commit cũ được. `git gc` cũng không dọn nó, vì nó vẫn đang được commit cũ dùng. Tóm lại: **xoá file khỏi git thì không đòi lại được dung lượng.**
 
-Với chữ, tính chất đó là ưu điểm. Git nén rất tốt và chỉ lưu phần chênh lệch giữa các phiên bản, nên một file `.md` sửa cả trăm lượt gộp lại vẫn nhẹ hơn bạn tưởng.
+Với chữ, đây là điểm mạnh. Git nén chữ rất tốt và chỉ lưu phần khác nhau giữa các bản. Một file `.md` sửa cả trăm lần cộng lại vẫn nhẹ hơn bạn nghĩ.
 
-Với media thì ngược hẳn. File `.mp4` hay `.jpg` đã được codec nén sẵn, git không nén thêm được, và hai bản render của cùng một clip thì với git là hai file hoàn toàn khác nhau chứ không phải một file sửa nhẹ. Mỗi lượt xuất lại là thêm nguyên một cục vào kho, vĩnh viễn. Một brain vài trăm MB media cộng thói quen chỉnh vài lượt mỗi clip sẽ đẩy repo lên nhiều GB trong ít tháng, và máy mới clone về phải tải cả những bản render đã bỏ từ năm ngoái.
+Với media thì ngược lại. File `.mp4` hay `.jpg` đã được nén sẵn, git không nén thêm được. Hai lần xuất một clip, với git là hai file khác hẳn nhau, chứ không phải một file sửa chút ít. Mỗi lần xuất lại là thêm nguyên một khối vào kho, mãi mãi. Một brain có vài trăm MB media, mỗi clip chỉnh vài lần, thì chỉ vài tháng repo đã lên nhiều GB. Máy mới tải repo về phải tải cả những bản đã bỏ từ năm ngoái.
 
-Lúc đó muốn dọn thì phải **viết lại toàn bộ lịch sử** (`git filter-repo` hoặc BFG). Việc đó đổi mã băm của mọi commit, nên mọi bản sao ở máy khác thành không tương thích và phải tải lại từ đầu. Với Naota đang đồng bộ hai chiều nhiều máy thì đó là thảm hoạ chứ không phải một thao tác bảo trì. Nên cách đúng là ngay từ đầu đừng cho media vào.
+Tới lúc đó muốn dọn thì phải **viết lại cả lịch sử** bằng `git filter-repo` hoặc BFG. Việc này đổi mã băm của mọi commit, khiến bản sao ở các máy khác không còn khớp và phải tải lại từ đầu. Naota đồng bộ hai chiều trên nhiều máy, nên với Naota đó là tai hoạ chứ không phải việc bảo trì. Cách đúng là đừng cho media vào ngay từ đầu.
 
-### Vậy media sao lưu ở đâu
+### Thế media sao lưu ở đâu
 
-Dùng thứ lưu theo **trạng thái hiện tại**: Google Drive, OneDrive, ổ cứng ngoài, NAS. Ở đó xoá là mất thật và đòi lại được dung lượng thật - đúng thứ bạn cần cho ảnh và video. Hai công cụ chia việc cho nhau chứ không thay nhau: git giữ tri thức và toàn bộ lịch sử của nó, Drive giữ file nặng ở trạng thái mới nhất.
+Hãy dùng nơi lưu **bản mới nhất**: Google Drive, OneDrive, ổ cứng ngoài, NAS. Ở những nơi đó, xoá là mất thật và dung lượng được trả lại thật. Ảnh và video cần đúng như vậy. Hai thứ chia việc cho nhau chứ không thay nhau: git giữ tri thức cùng toàn bộ lịch sử của nó, Drive giữ file nặng ở bản mới nhất.
 
-Sau mỗi lần bấm **⇅ Đồng bộ ngay**, nếu có media bị bỏ qua thì Naota ghi rõ ngay dưới dòng trạng thái: bao nhiêu file, tổng bao nhiêu MB. Bỏ qua lặng lẽ thì có ngày bạn tưởng ảnh của mình cũng đã được sao lưu, tới lúc mất máy mới biết là không.
+Mỗi lần bạn bấm **⇅ Đồng bộ ngay**, nếu có media bị bỏ qua thì Naota ghi rõ ngay dưới dòng trạng thái: bao nhiêu file, tổng bao nhiêu MB. Nếu bỏ qua mà không nói gì, có ngày bạn sẽ tưởng ảnh cũng đã được sao lưu, tới lúc mất máy mới biết là chưa.
 
-### Muốn ảnh cũng đi theo: công tắc "Đồng bộ cả ảnh"
+### Muốn ảnh đi theo: công tắc "Đồng bộ cả ảnh"
 
-Có người thật sự cần ảnh trong brain (chụp màn hình, ảnh sản phẩm vài trăm KB) đi theo tri thức sang máy khác. Trong khối đồng bộ có thêm công tắc **Đồng bộ cả ảnh** (mặc định tắt). Bật lên thì:
+Có người thật sự cần ảnh trong brain (ảnh chụp màn hình, ảnh sản phẩm cỡ vài trăm KB) đi cùng tri thức sang máy khác. Vì vậy khối đồng bộ có thêm công tắc **Đồng bộ cả ảnh**, mặc định tắt. Khi bật:
 
-- Ảnh **jpg / png / gif / webp**, mỗi ảnh tối đa **10 MB** (đổi bằng biến môi trường `NAOTA_SYNC_ANH_MAX_MB`), cũng lên repo và đồng bộ 2 chiều như file chữ. Video, âm thanh, PDF và ảnh quá trần vẫn không bao giờ lên; `inbox/` cũng không - đó là chỗ trung chuyển một lượt chat.
-- Naota **ngừng tự dọn `attachments/`** trên máy đó (vẫn dọn `inbox/`): ảnh đã backup mà máy dọn xoá theo hạn thì lệnh xoá lan sang mọi máy, ảnh backup tự biến mất - nên hai thứ này phải đi cùng nhau.
+- Ảnh **jpg / png / gif / webp** cũng lên repo và đồng bộ hai chiều như file chữ, mỗi ảnh tối đa **10 MB**. Đổi mức này bằng biến môi trường `NAOTA_SYNC_ANH_MAX_MB`. Video, âm thanh, PDF và ảnh vượt mức thì vẫn không bao giờ lên. Thư mục `inbox/` cũng không lên, vì đó chỉ là chỗ chứa tạm cho một lượt chat.
+- Máy đó **thôi tự dọn `attachments/`** (vẫn dọn `inbox/`). Lý do: nếu ảnh đã sao lưu mà máy dọn xoá vì hết hạn, lệnh xoá sẽ lan sang mọi máy và ảnh trong bản sao cũng biến mất. Hai việc này phải đi cùng nhau.
 
-Ba điều cần cân nhắc TRƯỚC khi bật:
+Ba điều nên nghĩ kỹ TRƯỚC khi bật:
 
-1. **Git nhớ mãi mãi.** Ảnh đã đẩy lên nằm vĩnh viễn trong lịch sử repo; tắt công tắc sau này không lấy lại dung lượng. Repo Private GitHub thoải mái ở mức vài trăm MB - đủ cho ảnh làm việc, không đủ cho kho ảnh gia đình.
-2. **Dùng nhiều máy chung repo thì bật trên MỌI máy.** Máy chưa bật coi ảnh là "ngoài phạm vi": không đẩy, không nhận, và cũng không xoá ảnh máy khác đã đưa lên - nên lệch cấu hình không làm mất ảnh, chỉ làm máy đó không thấy ảnh.
-3. **Video và file nặng vẫn theo lời khuyên cũ**: Drive, ổ ngoài, NAS.
+1. **Git nhớ mãi mãi.** Ảnh đã đẩy lên thì ở luôn trong lịch sử repo. Sau này tắt công tắc cũng không lấy lại được dung lượng. Repo Private trên GitHub chứa vài trăm MB thoải mái: đủ cho ảnh công việc, không đủ cho kho ảnh gia đình.
+2. **Nhiều máy chung một repo thì bật trên MỌI máy.** Máy chưa bật coi ảnh là "ngoài phạm vi": không đẩy lên, không nhận về, và cũng không xoá ảnh do máy khác đưa lên. Vì thế cài đặt lệch nhau không làm mất ảnh, chỉ làm máy đó không thấy ảnh.
+3. **Video và file nặng vẫn nên để ở chỗ khác**: Drive, ổ ngoài, NAS.
 
-### Media trong brain vẫn tự hết hạn như cũ
+### Media trong brain vẫn tự hết hạn
 
-Khi KHÔNG bật "Đồng bộ cả ảnh", Naota coi `attachments/` và `inbox/` là vùng cache: cứ 6 tiếng một lần, file quá **30 ngày** bị xoá, và nếu tổng vượt trần **300 MB** thì xoá từ cũ tới mới cho tới khi xuống dưới trần. Luật này không liên quan tới đồng bộ, nhưng cần biết vì nó là lý do ảnh cũ tự biến mất khỏi máy. Muốn giữ lâu dài thì rút nội dung ra note `.md`, chuyển file sang thư mục khác của brain, hoặc nới/tắt luật dọn (khoá `media` trong `settings.json`). Chi tiết cách tắt ở [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
+Khi KHÔNG bật "Đồng bộ cả ảnh", Naota coi `attachments/` và `inbox/` là chỗ chứa tạm. Cứ 6 tiếng, file cũ hơn **30 ngày** bị xoá. Nếu tổng dung lượng vượt **300 MB** thì xoá từ file cũ nhất cho tới khi xuống dưới mức đó. Luật này không thuộc phần đồng bộ, nhưng bạn nên biết vì đây là lý do ảnh cũ tự biến mất khỏi máy.
 
-## Khôi phục brain trên máy mới
+Muốn giữ lâu dài thì: chép nội dung ra một note `.md`, chuyển file sang thư mục khác trong brain, hoặc nới hay tắt luật dọn (khoá `media` trong `settings.json`). Cách tắt có ở [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
 
-Không cần thao tác git tay: cài Naota, vào **Tự học → ⇅ Đồng bộ brain với GitHub (2 chiều)**, dán repo + token + đúng nhánh, bấm **⇅ Đồng bộ ngay** - toàn bộ brain về lại đủ. (Cách cũ `git clone` thẳng vào thư mục brains vẫn dùng được.)
+## Lấy lại brain trên máy mới
+
+Không cần gõ lệnh git. Cài Naota, mở **Tự học → ⇅ Đồng bộ brain với GitHub (2 chiều)**, dán repo, token và đúng tên nhánh, rồi bấm **⇅ Đồng bộ ngay**. Toàn bộ brain về lại đủ. Cách cũ là `git clone` thẳng vào thư mục brains, vẫn dùng được.
 
 ## Xử lý file .conflict-*
 
-Khi hai máy sửa cùng một file giữa hai lần đồng bộ, bạn sẽ thấy thêm file dạng `ten-file.conflict-local-20260702-101530.md` cạnh file gốc:
+Nếu hai máy cùng sửa một file giữa hai lần đồng bộ, cạnh file gốc sẽ có thêm một file kiểu `ten-file.conflict-local-20260702-101530.md`:
 
-- File gốc = bản THẮNG (bản có lần sửa mới hơn).
-- File `.conflict-*` = bản THUA, giữ nguyên nội dung để bạn so và gộp tay nếu cần.
-- Xem xong thì xoá file `.conflict-*` đi (nó cũng đồng bộ giữa các máy như file thường).
+- File gốc là bản THẮNG, tức bản được sửa sau cùng.
+- File `.conflict-*` là bản THUA, giữ nguyên nội dung để bạn so và tự gộp nếu cần.
+- Xem xong thì xoá file `.conflict-*`. File này cũng được đồng bộ giữa các máy như mọi file khác.
 
-## Lưu ý an toàn
+## Giữ an toàn
 
-- **Luôn dùng repo Private.** Brain có thể chứa số liệu kinh doanh, tên khách hàng, đôi khi cả khoá bạn lỡ dán trong hội thoại - và như mục trên đã nói, cả ảnh/file bạn gửi lên chat cũng đi theo.
-- Token nên đặt thời hạn và chỉ cấp quyền **Contents** cho đúng repo đó - không cấp rộng hơn.
-- Một repo dùng cho MỘT bộ brains. Đừng trỏ 2 hệ thống Naota khác mục đích (dữ liệu khác nhau hoàn toàn) vào cùng repo - chúng sẽ trộn dữ liệu vào nhau đúng như thiết kế sync.
+- **Luôn dùng repo Private.** Brain có thể có số liệu kinh doanh, tên khách hàng, có khi cả khoá bạn lỡ dán vào hội thoại.
+- Đặt thời hạn cho token, và chỉ cho quyền **Contents** trên đúng repo đó. Đừng cấp rộng hơn.
+- Mỗi repo chỉ dùng cho MỘT bộ brains. Đừng trỏ hai hệ thống Naota dùng cho hai việc khác nhau (dữ liệu khác hẳn nhau) vào cùng một repo. Đồng bộ sẽ trộn dữ liệu của chúng vào nhau, đúng như nó được thiết kế.
 
-## Sự cố thường gặp
+## Lỗi hay gặp
 
-| Triệu chứng | Nguyên nhân / cách xử lý |
-|---|---|
-| "máy chưa cài git" | Vào **Kết nối**, bấm **Kết nối** (hoặc **Cài git**) ở thẻ GitHub: Naota tự cài git. Hoặc cài tay trên máy/VPS. Docker image chính thức đã có sẵn. |
-| Kiểm tra kết nối báo lỗi 403 | Token thiếu quyền Contents: Read and write, hoặc chưa chọn đúng repo. |
-| Đẩy được nhưng trên GitHub không thấy file ở nhánh quen thuộc | Ô **Nhánh** đang khác nhánh mặc định của repo (mặc định Naota dùng `main`). Sửa ô Nhánh cho khớp rồi Lưu cấu hình và đồng bộ lại. |
-| "push liên tục bị vượt" | Nhiều máy đồng bộ cùng lúc liên tục. Bấm lại sau ít phút - cơ chế tự hoà sẽ khớp. |
-| "Áp bản đồng bộ về máy lỗi N file" | Có file đang bị khoá/không ghi được trên máy (vd đang mở trong app khác). Lần này KHÔNG đẩy gì lên (an toàn), đóng app đang giữ file rồi đồng bộ lại. |
-| Thấy nhiều file `.conflict-*` | Hai máy hay sửa cùng file giữa hai lần đồng bộ. Rút ngắn chu kỳ Tự động, hoặc chia việc mỗi máy một mảng; xử lý file conflict theo mục ở trên. |
-| Repo backup phình rất nhanh | Thường do bật "Đồng bộ cả ảnh" với brain nhiều ảnh. Dung lượng đã vào lịch sử thì không rút ra được; từ giờ hạn chế ảnh mới hoặc tắt công tắc (ảnh cũ vẫn nằm trong lịch sử). |
-| Bật "Đồng bộ cả ảnh" mà máy khác không thấy ảnh | Máy đó chưa bật công tắc - nó không nhận ảnh về. Bật trên mọi máy dùng chung repo. |
-| Muốn ngừng tự động | Tắt công tắc Tự động rồi Lưu cấu hình. Vẫn bấm "Đồng bộ ngay" thủ công được. |
+- **"máy chưa cài git".** Vào trang **Kết nối**, bấm **Kết nối** (hoặc **Cài git**) ở thẻ GitHub, Naota tự cài git. Hoặc tự cài trên máy hay VPS. Docker image chính thức đã có sẵn.
+- **Kiểm tra kết nối báo lỗi 403.** Token chưa có quyền Contents: Read and write, hoặc chọn sai repo.
+- **Đẩy được mà trên GitHub không thấy file ở nhánh quen.** Ô **Nhánh** đang khác nhánh mặc định của repo (Naota mặc định dùng `main`). Sửa ô Nhánh cho đúng, bấm Lưu cấu hình, rồi đồng bộ lại.
+- **"push liên tục bị vượt".** Nhiều máy đang đồng bộ dồn dập cùng lúc. Vài phút sau bấm lại, cơ chế tự gộp sẽ khớp.
+- **"Áp bản đồng bộ về máy lỗi N file".** Có file trên máy đang bị khoá hoặc không ghi được, ví dụ đang mở trong một app khác. Lượt này KHÔNG đẩy gì lên, nên vẫn an toàn. Đóng app đang giữ file rồi đồng bộ lại.
+- **Thấy nhiều file `.conflict-*`.** Hai máy hay sửa cùng một file giữa hai lần đồng bộ. Rút ngắn chu kỳ Tự động, hoặc chia mỗi máy làm một mảng riêng. Xử lý các file đó theo mục ở trên.
+- **Repo sao lưu nặng lên rất nhanh.** Thường là do bật "Đồng bộ cả ảnh" với brain có nhiều ảnh. Dung lượng đã vào lịch sử thì không rút ra được. Từ giờ bớt thêm ảnh mới, hoặc tắt công tắc (ảnh cũ vẫn còn trong lịch sử).
+- **Đã bật "Đồng bộ cả ảnh" mà máy khác không thấy ảnh.** Máy đó chưa bật công tắc nên không nhận ảnh về. Bật trên mọi máy dùng chung repo.
+- **Muốn thôi chạy tự động.** Tắt công tắc Tự động rồi bấm Lưu cấu hình. Bạn vẫn bấm "Đồng bộ ngay" bằng tay được.
 
 ---
 
-Liên quan: [08 - Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md) · [13 - Second Brain: bộ nhớ, Wiki](13-second-brain-bo-nho-wiki.md) · [22 - Tự học](22-tu-hoc.md) · [17 - Khắc phục sự cố](17-khac-phuc-su-co.md)
+Đọc thêm: [08 - Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md) · [13 - Second Brain: bộ nhớ, Wiki](13-second-brain-bo-nho-wiki.md) · [22 - Tự học](22-tu-hoc.md) · [17 - Khắc phục sự cố](17-khac-phuc-su-co.md)

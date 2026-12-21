@@ -2,11 +2,10 @@ name: Cookies
 name_en: "Cookies"
 slug: naota-login
 version: 1.1.0
-description: Mở trang web cần đăng nhập bằng phiên chủ đã cất ở trang Cookies, đọc hoặc bấm và điền form trong trình duyệt. Không bao giờ trả cookie.
-description_en: "Opens a web page that needs a sign-in, using a sign-in the owner stored on the Cookies page: read it, or click and fill forms in the browser. Never returns the cookies."
+description: "Vào những trang web phải đăng nhập bằng phiên mà chủ đã lưu ở trang Cookies, rồi đọc nội dung, bấm nút hay điền form trong trình duyệt. Cookie không bao giờ bị trả ra ngoài."
+description_en: "Goes into web pages that need a sign-in, using a session the owner saved on the Cookies page, then reads the page, clicks buttons or fills in forms in the browser. The cookies themselves are never handed out."
 author: Naota (bundled)
 enabled: true
 min_mode: readonly
-tools:
-  - naota_login
+tools: [naota_login]
 hooks: []

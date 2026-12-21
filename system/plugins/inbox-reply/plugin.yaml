@@ -2,12 +2,10 @@ name: Trả lời khách từ Hội thoại
 name_en: "Reply to customers from the inbox"
 slug: inbox-reply
 version: 1.1.0
-description: Tìm hội thoại khách trên trang Hội thoại và gửi tin trả lời, ảnh hay file trong brain ngay vào đó, đúng kênh của cuộc chat (Messenger, Instagram, Telegram, Zalo...), như chủ gửi ở Hộp thư.
-description_en: "Finds customer conversations in the inbox and sends a reply, or images and files from the brain, into one on its own channel (Messenger, Instagram, Telegram, Zalo...), as if the owner sent it from the inbox."
+description: "Tìm cuộc trò chuyện của khách trong trang Hội thoại rồi gửi vào đó lời đáp, ảnh hoặc file lấy từ brain. Tin đi đúng kênh khách đang chat (Messenger, Instagram, Telegram, Zalo...), y như chủ tự gửi từ Hộp thư."
+description_en: "Looks up a customer's conversation in the inbox and sends a reply, or a picture or file from the brain, into it. The message goes out on the channel that chat uses (Messenger, Instagram, Telegram, Zalo...), just as if the owner sent it from the inbox."
 author: Naota (bundled)
 enabled: true
 min_mode: full
-tools:
-  - inbox_find
-  - inbox_reply
+tools: [inbox_find, inbox_reply]
 hooks: []

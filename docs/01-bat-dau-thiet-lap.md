@@ -1,138 +1,132 @@
 # Bắt đầu & thiết lập lần đầu
 
-***Tiếng Việt** · [English](en/01-getting-started.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/01-getting-started.md)*
 
-Trang này hướng dẫn bạn từ lúc mở Naota lần đầu tiên cho tới khi Naota sẵn sàng trò chuyện: tạo tài khoản admin, chọn nhà cung cấp AI làm "bộ não", chọn model, và kiểm tra trạng thái hệ thống ở trang Cài đặt.
+Trang này dẫn bạn từ lần đầu mở Naota cho tới lúc Naota sẵn sàng trò chuyện: tạo tài khoản admin, chọn nhà cung cấp AI làm "bộ não", chọn model, và xem trạng thái hệ thống ở trang Cài đặt.
 
-## Tính năng này là gì
+## Naota là gì
 
-NAOTA là một lớp điều hành AI chạy trên máy hoặc VPS của bạn. Bộ não là nhà cung cấp AI mà bạn đấu vào: Claude Code, ChatGPT (qua Codex), Antigravity CLI, OpenRouter, OpenAI API, Anthropic API, Google Gemini, Groq hoặc Ollama Cloud. Bộ cài đặt lần đầu **chọn sẵn** Claude Code vì đó là lựa chọn được khuyên dùng, chứ Naota không bị khoá vào một nhà cung cấp nào.
+NAOTA là một lớp điều hành AI chạy trên máy hoặc VPS của bạn. Bộ não là nhà cung cấp AI mà bạn nối vào: Claude Code, ChatGPT (qua Codex), Antigravity CLI, OpenRouter, OpenAI API, Anthropic API, Google Gemini, Groq hoặc Ollama Cloud. Bộ cài đặt lần đầu **chọn sẵn** Claude Code vì đó là lựa chọn được khuyên dùng, chứ Naota không bị khoá vào nhà cung cấp nào.
 
-Trước khi dùng được, Naota cần 3 thứ:
+Để dùng được, Naota cần 3 thứ:
 
-1. Một tài khoản admin (để chặn người lạ, bắt buộc khi chạy công khai trên VPS).
-2. Một nhà cung cấp AI đã đăng nhập hoặc đã dán API key.
-3. Một model chính để trả lời hội thoại.
+1. Một tài khoản admin (để chặn người lạ; bắt buộc khi chạy công khai trên VPS).
+2. Một nhà cung cấp AI mà bạn đã đăng nhập, hoặc đã dán API key.
+3. Một model chính lo việc trả lời hội thoại.
 
-Lần đầu mở app, một bộ cài đặt (wizard) sẽ hiện ra và dẫn bạn qua đúng 3 việc này. Mọi thứ đặt ở đây đều đổi lại được sau trong các trang quản lý.
+Lần đầu mở app, một bộ cài đặt (wizard) hiện ra và dẫn bạn qua đúng 3 việc này. Mọi thứ đặt ở đây đều đổi lại được sau, trong các trang quản lý.
 
-## Mở ở đâu trong Naota
+## Mở ở đâu
 
-- Trên máy cá nhân, mở trình duyệt và vào `http://localhost:7777` (cổng mặc định là 7777).
-- Trên VPS hoặc Docker, dùng địa chỉ mà nhà cung cấp cấp cho bạn, ví dụ `http://<ip-vps>:7777` hoặc link HTTPS dạng `https://<app>.<vps>.hstgr.cloud`.
+- Trên máy cá nhân: mở trình duyệt, vào `http://localhost:7777` (cổng mặc định là 7777).
+- Trên VPS hoặc Docker: dùng địa chỉ nhà cung cấp cấp cho bạn, ví dụ `http://<ip-vps>:7777`, hoặc link HTTPS dạng `https://<app>.<vps>.hstgr.cloud`.
 
-Sau khi thiết lập xong, các mục liên quan nằm trên rail điều hướng bên trái. Rail gom thành 7 nhóm, **phải bấm mở nhóm mới thấy mục con**:
+Thiết lập xong, các mục liên quan nằm trên thanh điều hướng bên trái. Thanh này chia thành 7 nhóm, **phải bấm mở nhóm thì mới thấy các mục con**:
 
-| Nhóm | Mục | Dùng để |
-|---|---|---|
-| Kết nối | **Models** | Đổi model chính, đăng nhập/ngắt các nhà cung cấp (xem [Models & engine](10-models-va-engine.md)) |
-| Hệ thống | **Cài đặt** | Năm tab: Chung, Giọng nói, Linh vật, Mức dùng, Cập nhật |
-| Hệ thống | **Link chia sẻ** | Xem, sao chép và thu hồi liên kết công khai |
-| Hệ thống | **Tài khoản** | Đổi mật khẩu, đăng xuất, tắt đăng nhập (xem [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md)) |
+- Nhóm Kết nối, mục **Models**: đổi model chính, đăng nhập hay ngắt các nhà cung cấp (xem [Models & engine](10-models-va-engine.md)).
+- Nhóm Hệ thống, mục **Cài đặt**: năm tab Chung, Giọng nói, Linh vật, Mức dùng, Cập nhật.
+- Nhóm Hệ thống, mục **Link chia sẻ**: xem, sao chép và thu hồi các liên kết công khai.
+- Nhóm Hệ thống, mục **Tài khoản**: đổi mật khẩu, đăng xuất, tắt đăng nhập (xem [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md)).
 
-## Cách dùng (từng bước)
+## Thiết lập từng bước
 
-### Bước 1: Mở app và gặp bộ cài đặt
+### Bước 1: Mở app, gặp bộ cài đặt
 
-Mở `http://localhost:7777` (hoặc địa chỉ VPS của bạn). Nếu đây là lần đầu và chưa có tài khoản, Naota hiện cửa sổ **Chào mừng tới Naota** với 3 mục đánh số sẵn.
+Mở `http://localhost:7777` (hoặc địa chỉ VPS của bạn). Lần đầu, khi chưa có tài khoản, Naota hiện cửa sổ **Chào mừng tới Naota** với 3 mục đánh số sẵn.
 
-Nếu bạn chạy trên máy cá nhân (localhost), mục mật khẩu là tùy chọn, có thể bỏ trống. Nếu bạn chạy công khai (VPS/Docker), Naota bắt buộc bạn đặt tên đăng nhập và mật khẩu mới cho qua; lúc đó dòng nhắc "Đặt tên đăng nhập và mật khẩu (tối thiểu 8 ký tự) để bảo vệ Naota trên server công khai. Sau khi vào, nên bật thêm 2FA." hiện ngay dưới nút.
+Chạy trên máy cá nhân (localhost) thì mục mật khẩu là tuỳ chọn, để trống cũng được. Chạy công khai (VPS, Docker) thì Naota bắt bạn đặt tên đăng nhập và mật khẩu mới cho đi tiếp; khi đó ngay dưới nút có dòng nhắc "Đặt tên đăng nhập và mật khẩu (tối thiểu 8 ký tự) để bảo vệ Naota trên server công khai. Sau khi vào, nên bật thêm 2FA."
 
-### Bước 2: Đặt tên Workspace
+### Bước 2: Đặt tên cho Workspace
 
-Ở mục **1. Workspace**, gõ tên hiển thị vào ô **Tên hiển thị** (ví dụ tên cửa hàng hoặc tên bạn). Bỏ trống thì Naota dùng mặc định là "NAOTA". Đây chỉ là nhãn hiển thị, đổi lại bất cứ lúc nào.
+Ở mục **1. Workspace**, gõ tên hiển thị vào ô **Tên hiển thị** (ví dụ tên cửa hàng hay tên bạn). Để trống thì Naota dùng tên mặc định "NAOTA". Đây chỉ là nhãn hiển thị, đổi lúc nào cũng được.
 
-### Bước 3: Tạo tài khoản admin
+### Bước 3: Tạo admin
 
-Ở mục **2. Tài khoản admin**:
+Trong mục **2. Tài khoản admin**:
 
-1. Gõ tên tài khoản vào ô **Tài khoản** (mặc định gợi ý là `admin`).
-2. Gõ mật khẩu vào ô **Mật khẩu**. Mật khẩu phải dài tối thiểu 8 ký tự.
-3. Nếu Naota chạy công khai, làm bước này **ngay sau khi deploy** rồi bật xác thực 2 lớp (2FA) ở trang **Tài khoản** (xem mục "Server công khai: tạo admin sớm và bật 2FA" bên dưới).
+1. Gõ tên tài khoản vào ô **Tài khoản** (gợi ý mặc định là `admin`).
+2. Gõ mật khẩu vào ô **Mật khẩu**, dài ít nhất 8 ký tự.
+3. Naota chạy công khai thì làm bước này **ngay sau khi deploy**, rồi bật xác thực 2 lớp (2FA) ở trang **Tài khoản** (xem phần "Máy chủ công khai: tạo admin sớm, bật 2FA" bên dưới).
 
-Trên máy cá nhân, nếu bạn để trống mật khẩu thì Naota không đặt tài khoản và ai mở link máy này cũng dùng được. Chỉ nên bỏ trống khi máy chỉ mình bạn dùng.
+Trên máy cá nhân, để trống mật khẩu thì Naota không tạo tài khoản, và ai mở link máy này cũng dùng được. Chỉ nên để trống khi máy chỉ có mình bạn dùng.
 
-### Bước 4: Chọn nhà cung cấp AI (bộ não)
+### Bước 4: Chọn bộ não (nhà cung cấp AI)
 
-Ở mục **3. Nhà cung cấp AI (bộ não)**, chọn 1 trong 3 thẻ:
+Ở mục **3. Nhà cung cấp AI (bộ não)**, chọn một trong ba thẻ:
 
-| Lựa chọn | Chữ trên thẻ | Cần gì để dùng |
-|---|---|---|
-| **🧠 Claude Code** (chọn sẵn) | "Đăng nhập subscription Claude → đủ MCP, skill, đọc/ghi file, vòng lặp tự cải thiện. Mạnh & đầy đủ nhất." | Đăng nhập subscription Claude 1 lần (không cần API key) |
-| **💬 ChatGPT (gói subscription)** | "Đăng nhập ChatGPT Plus/Pro (qua Codex) → vẫn dùng được MCP của Naota." | Đăng nhập ChatGPT ở trang Models |
-| **🌐 OpenRouter** | "Nhiều model giá rẻ một chỗ, vẫn đủ MCP Naota + skill + đọc/ghi file brain. Chỉ cần API key - không cần đăng nhập." | Dán API key OpenRouter (dán ngay hoặc để sau ở Models) |
+- **🧠 Claude Code** (chọn sẵn). Trên thẻ ghi: "Đăng nhập subscription Claude → đủ MCP, skill, đọc/ghi file, vòng lặp tự cải thiện. Mạnh & đầy đủ nhất." Cần đăng nhập gói Claude một lần, không cần API key.
+- **💬 ChatGPT (gói subscription)**. Trên thẻ ghi: "Đăng nhập ChatGPT Plus/Pro (qua Codex) → vẫn dùng được MCP của Naota." Cần đăng nhập ChatGPT ở trang Models.
+- **🌐 OpenRouter**. Trên thẻ ghi: "Nhiều model giá rẻ một chỗ, vẫn đủ MCP Naota + skill + đọc/ghi file brain. Chỉ cần API key - không cần đăng nhập." Cần dán API key OpenRouter (dán ngay, hoặc để sau ở Models).
 
-Chọn cái nào cũng ra một Naota đủ chức năng: cả ba đều gọi được kho Kết nối (MCP), đọc/ghi file trong brain, chạy skill, giao việc và tạo loop. Khác biệt duy nhất là **chạy lệnh máy**, thứ chỉ các engine CLI (Claude Code, Codex, Antigravity CLI) làm được. Wizard chỉ hiện 3 thẻ cho gọn; vào trang **Models** còn Antigravity CLI, OpenAI API, Google Gemini, Anthropic API, Groq và Ollama, đổi lúc nào cũng được.
+Chọn cái nào cũng ra một Naota đủ chức năng: cả ba đều gọi được kho Kết nối (MCP), đọc và ghi file trong brain, chạy skill, giao việc và tạo loop. Chỗ khác nhau là **chạy lệnh máy**, việc chỉ các engine CLI (Claude Code, Codex, Antigravity CLI) làm được. Wizard chỉ hiện 3 thẻ cho gọn. Vào trang **Models** còn có Antigravity CLI, OpenAI API, Google Gemini, Anthropic API, Groq và Ollama, đổi lúc nào cũng được.
 
-Nếu chọn **OpenRouter**, một ô nhập **OpenRouter API key** sẽ hiện ra, bạn có thể dán key ngay hoặc để trống rồi dán sau ở trang Models. Dưới danh sách còn một dòng gợi ý thay đổi theo thẻ bạn chọn, ví dụ chọn ChatGPT thì gợi ý "Sau khi vào: mục **Models** → đăng nhập ChatGPT".
+Chọn **OpenRouter** thì một ô nhập **OpenRouter API key** hiện ra, bạn dán key ngay hoặc để trống rồi dán sau ở trang Models. Dưới danh sách còn một dòng gợi ý thay đổi theo thẻ bạn chọn, ví dụ chọn ChatGPT thì gợi ý "Sau khi vào: mục **Models** → đăng nhập ChatGPT".
 
-Mục cuối là **4. Múi giờ**, chọn sẵn theo múi giờ của máy bạn đang mở. Naota dùng nó để hiểu hôm nay, hôm qua, ngày mai, đặt giờ nhắc hẹn và chốt khoảng ngày khi kéo số liệu báo cáo. Chạy trên VPS thì đồng hồ máy chủ thường là UTC, nên kiểm tra lại ô này cho đúng nơi bạn sống. Dòng bên dưới cho biết giờ ở đó lúc này để bạn đối chiếu.
+Mục cuối là **4. Múi giờ**, chọn sẵn theo múi giờ của máy bạn đang mở. Naota dùng nó để hiểu hôm nay, hôm qua, ngày mai, đặt giờ nhắc hẹn và chốt khoảng ngày khi lấy số liệu báo cáo. Chạy trên VPS thì đồng hồ máy chủ thường là UTC, nên hãy kiểm lại ô này cho đúng nơi bạn sống. Dòng bên dưới cho biết giờ ở đó lúc này để bạn so.
 
-Bấm **Bắt đầu dùng Naota →** để lưu và vào app. Wizard đồng thời đặt luôn một model mặc định cho nhà cung cấp bạn chọn: `sonnet` cho Claude Code, `gpt-5.5` cho ChatGPT, `openai/gpt-4o-mini` cho OpenRouter. Đổi lại ở trang Models bất cứ lúc nào.
+Bấm **Bắt đầu dùng Naota →** để lưu và vào app. Wizard cũng đặt luôn một model mặc định cho nhà cung cấp bạn chọn: `sonnet` cho Claude Code, `gpt-5.5` cho ChatGPT, `openai/gpt-4o-mini` cho OpenRouter. Đổi lại ở trang Models lúc nào cũng được.
 
-### Bước 5: Kết nối Claude làm bộ não
+### Bước 5: Nối Claude làm bộ não
 
-Đây là bước quan trọng nhất nếu bạn chọn Claude Code. Wizard chỉ lưu lựa chọn nhà cung cấp, việc kết nối Claude thực hiện ở trang **Models** (nhóm **Kết nối**):
+Nếu bạn chọn Claude Code, đây là bước quan trọng nhất. Wizard chỉ lưu lựa chọn nhà cung cấp; việc nối Claude làm ở trang **Models** (nhóm **Kết nối**):
 
-1. Vào mục **Models** trên rail bên trái.
-2. Tìm thẻ **Claude Code**. Trạng thái ban đầu là "○ Chưa đăng nhập".
-3. Gõ một cái tên vào ô **Tên tài khoản** cho khỏi lẫn về sau, rồi bấm nút **Kết nối Claude**. Naota tự chạy lệnh `claude setup-token`.
-4. Naota hiện một đường link. Bấm mở link đó (mở trong tab mới) để đăng nhập tại claude.ai.
-5. Nếu sau khi đăng nhập trang hiện một mã code, dán mã đó vào ô **Dán mã vào đây** rồi bấm **Xác nhận mã**. Trên máy có trình duyệt, trang có thể không hiện mã nào: cứ quay lại Naota, thẻ tự xong sau vài giây.
-6. Khi xong, Naota lưu token (đã mã hoá) và trạng thái thẻ đổi thành "● Đã kết nối".
+1. Vào mục **Models** trên thanh bên trái.
+2. Tìm thẻ **Claude Code**. Lúc đầu thẻ ghi "○ Chưa đăng nhập".
+3. Gõ một cái tên vào ô **Tên tài khoản** cho khỏi lẫn về sau, rồi bấm **Kết nối Claude**. Naota tự chạy lệnh `claude setup-token`.
+4. Naota hiện một đường link. Mở link đó (trong tab mới) để đăng nhập ở claude.ai.
+5. Đăng nhập xong mà trang hiện một mã, dán mã đó vào ô **Dán mã vào đây** rồi bấm **Xác nhận mã**. Trên máy có trình duyệt, trang có thể không hiện mã nào: cứ quay lại Naota, thẻ tự xong sau vài giây.
+6. Xong thì Naota lưu token (đã mã hoá), và trạng thái thẻ đổi thành "● Đã kết nối".
 
-Bạn không cần nhập API key. Token này dùng được **1 năm** (Anthropic đặt hạn đó) và không bao giờ bị đăng xuất giữa chừng như kiểu đăng nhập cũ. Gần hết hạn, Naota nhắc trong chuông; bấm **Lấy token mới** trên thẻ và đăng nhập thêm một lần là có thêm một năm. Cách này chạy được cả trên VPS không có màn hình.
+Bạn không phải nhập API key. Token này dùng được **1 năm** (Anthropic đặt hạn đó), và không bao giờ bị đăng xuất giữa chừng như kiểu đăng nhập cũ. Gần hết hạn, Naota nhắc trong chuông; bấm **Lấy token mới** trên thẻ và đăng nhập thêm một lần là có thêm một năm. Cách này chạy được cả trên VPS không có màn hình.
 
 Đã có token làm ở máy khác bằng lệnh `claude setup-token` (bắt đầu bằng `sk-ant-oat01-`)? Bấm nút nhỏ **Dán token**, dán vào rồi bấm **Lưu token**. Trên **Windows** không có bước tự động: mở terminal, gõ `claude setup-token`, rồi dán token vào thẻ theo cách này.
 
-Nút **↻ Kiểm tra lại** trên thẻ dùng để nạp lại trạng thái khi chưa kết nối. Nút **Ngắt** dùng để ngắt Claude khỏi Naota, Naota quên luôn token. Lệnh `claude auth login --claudeai` trong terminal của server vẫn dùng được như đường lui, nhưng đó là kiểu đăng nhập cũ, có thể hết hạn giữa chừng.
+Nút **↻ Kiểm tra lại** trên thẻ để nạp lại trạng thái khi chưa nối. Nút **Ngắt** để ngắt Claude khỏi Naota, và Naota quên luôn token. Lệnh `claude auth login --claudeai` trong terminal của máy chủ vẫn dùng được như một đường lui, nhưng đó là kiểu đăng nhập cũ, có thể hết hạn giữa chừng.
 
-Engine Claude của Naota chạy qua **Claude Agent SDK**, nhưng SDK vẫn gọi tới `claude` CLI trên máy, nên máy chạy Naota phải cài sẵn `claude` thì đăng nhập và MCP native mới hoạt động.
+Engine Claude của Naota chạy qua **Claude Agent SDK**, nhưng SDK vẫn gọi tới `claude` CLI trên máy. Vì vậy máy chạy Naota phải cài sẵn `claude` thì đăng nhập và MCP gốc mới chạy.
 
-### Bước 6: Chọn model chính và model việc nền
+### Bước 6: Chọn model trả lời và model cho việc nền
 
-Sau khi đã đăng nhập, kiểm tra và chọn model ở trang **Models**:
+Đăng nhập xong thì vào trang **Models** để kiểm và chọn model:
 
-- Phần **◆ Main Model** hiển thị model đang dùng cho hội thoại. Bấm **Đổi model ▾** để chọn model khác.
-- Phần **◆ Providers** liệt kê **mười** nhà cung cấp: Claude Code, OpenAI OAuth (ChatGPT), xAI Grok Build CLI, Google Antigravity CLI, OpenRouter, Anthropic (API), OpenAI (ChatGPT API), Google Gemini (API), Groq (API), Ollama Cloud. Thẻ nào cần key thì có ô dán key và nút **Kết nối** / **Đổi key** / **Ngắt**.
-- Phần **◆ Model việc nền** (phụ đề "loop · việc Kanban · nhắc hẹn · tự học · tiêu hoá nguồn") cho phép chọn một model rẻ cho các việc chạy nền để đỡ hạn mức. Chưa đổi thì dòng trạng thái ghi "Mặc định của Claude Code". Bấm **Đổi model ▾** để chọn, bấm **Về mặc định** để trả lại. Nếu bạn chọn nhà cung cấp chưa kết nối, thẻ cảnh báo "⚠ nhà cung cấp này chưa kết nối - việc nền sẽ tự dùng lại Claude".
-- Phần **◆ Suy nghĩ** (reasoning) đặt độ sâu suy nghĩ khi trả lời: **Tắt**, **Thấp**, **Vừa**, **Cao**. Mặc định là Tắt (trả lời nhanh).
+- Phần **◆ Main Model** hiện model đang dùng cho hội thoại. Bấm **Đổi model ▾** để chọn model khác.
+- Phần **◆ Providers** liệt kê **mười** nhà cung cấp: Claude Code, OpenAI OAuth (ChatGPT), xAI Grok Build CLI, Google Antigravity CLI, OpenRouter, Anthropic (API), OpenAI (ChatGPT API), Google Gemini (API), Groq (API), Ollama Cloud. Thẻ nào cần key thì có ô dán key, kèm nút **Kết nối** / **Đổi key** / **Ngắt**.
+- Phần **◆ Model việc nền** (dòng phụ "loop · việc Kanban · nhắc hẹn · tự học · tiêu hoá nguồn") cho chọn một model rẻ cho các việc chạy nền để đỡ tốn hạn mức. Chưa đổi thì dòng trạng thái ghi "Mặc định của Claude Code". Bấm **Đổi model ▾** để chọn, **Về mặc định** để trả lại. Chọn nhà cung cấp chưa nối thì thẻ cảnh báo "⚠ nhà cung cấp này chưa kết nối - việc nền sẽ tự dùng lại Claude".
+- Phần **◆ Suy nghĩ** (reasoning) đặt mức suy nghĩ khi trả lời: **Tắt**, **Thấp**, **Vừa**, **Cao**. Mặc định là Tắt (trả lời nhanh).
 
-Việc nền chạy được bằng cả nhà cung cấp API, không riêng Claude. Khác biệt thật nằm ở chỗ khác: Claude Code và Codex đọc/ghi file trực tiếp trong brain và chạy được lệnh máy, còn các model API đọc/ghi qua công cụ vault của Naota và không chạy lệnh máy, nên hợp với việc đọc, tổng hợp và ghi ghi chú.
+Việc nền chạy được bằng cả nhà cung cấp API, không riêng Claude. Chỗ khác thật sự nằm ở đây: Claude Code và Codex đọc, ghi file thẳng trong brain và chạy được lệnh máy; còn các model API đọc, ghi qua công cụ vault của Naota và không chạy lệnh máy, nên hợp với việc đọc, tổng hợp và ghi chép.
 
-Chi tiết đầy đủ về từng nhà cung cấp và model xem [Models & engine](10-models-va-engine.md).
+Chi tiết từng nhà cung cấp và model xem [Models & engine](10-models-va-engine.md).
 
-## Trang Cài đặt: năm tab
+## Năm tab của trang Cài đặt
 
-Mở **Cài đặt** (nhóm **Hệ thống** trên rail). Trang có năm tab: **Chung**, **Giọng nói**, **Linh vật**, **Mức dùng**, **Cập nhật**. Link chia sẻ và Tài khoản là hai mục riêng trên menu Hệ thống. Trên điện thoại, vuốt ngang hàng tab để xem các tab phía sau.
+Mở **Cài đặt** (nhóm **Hệ thống** trên thanh bên). Trang có năm tab: **Chung**, **Giọng nói**, **Linh vật**, **Mức dùng**, **Cập nhật**. Link chia sẻ và Tài khoản là hai mục riêng trong menu Hệ thống. Trên điện thoại, vuốt ngang hàng tab để xem các tab phía sau.
 
-### Tab Chung: Hệ thống
+### Tab Chung, phần Hệ thống
 
-Phụ đề: "Trạng thái hiện tại và lối tắt tới các nhóm chuyên sâu". Gồm bốn ô trạng thái:
+Dòng phụ: "Trạng thái hiện tại và lối tắt tới các nhóm chuyên sâu". Có bốn ô trạng thái:
 
-| Ô | Cho biết |
-|---|---|
-| **Engine** | Nhãn nhà cung cấp đang làm model chính, ví dụ "Claude Code", "OpenRouter", "Google Gemini (API)" |
-| **Model** | Model chính đang dùng, hoặc "Mặc định" |
-| **Workspace** | Tên workspace bạn đặt ở wizard |
-| **Telegram** | "Đang bật" hoặc "Đang tắt" (xem [Kênh Telegram](11-telegram.md)) |
+- **Engine**: nhãn nhà cung cấp đang làm model chính, ví dụ "Claude Code", "OpenRouter", "Google Gemini (API)".
+- **Model**: model chính đang dùng, hoặc "Mặc định".
+- **Workspace**: tên workspace bạn đặt ở wizard.
+- **Telegram**: "Đang bật" hoặc "Đang tắt" (xem [Kênh Telegram](11-telegram.md)).
 
-Bên dưới có hai lối tắt: **Models** và **Kênh**.
+Phía dưới là hai lối tắt: **Models** và **Kênh**.
 
-### Tab Chung: Giao diện & Brain
+### Tab Chung, phần Giao diện & Brain
 
-Phụ đề: "Hiệu năng đồ thị và cấu trúc dữ liệu". Gồm ba thẻ.
+Dòng phụ: "Hiệu năng đồ thị và cấu trúc dữ liệu". Có ba thẻ.
 
-**Thẻ Đồ thị não** cho biết đồ thị tri thức đang bật hay tắt.
+**Thẻ Đồ thị não** cho biết đồ thị tri thức đang chạy hay đang tắt.
 
-- Bấm **Tắt đồ thị** để giảm tải tối đa; khi đang tắt, nút đổi thành **Bật đồ thị**.
-- Nếu màn hình hẹp (dưới 860px, tức điện thoại), Naota tự vào chế độ nhẹ: đồ thị dừng chạy dù công tắc đang bật. App vẫn mở ở màn Naota như trên máy tính - màn đó đã có sẵn ô chat, chỉ khác là không vẽ khoang não.
+- Bấm **Tắt đồ thị** để máy nhẹ nhất; khi đang tắt, nút đổi thành **Bật đồ thị**.
+- Màn hình hẹp (dưới 860px, tức điện thoại) thì Naota tự vào chế độ nhẹ: đồ thị dừng chạy dù công tắc đang bật. App vẫn mở ở màn Naota như trên máy tính; màn đó đã có sẵn ô chat, chỉ khác là không vẽ khoang não.
 
-Chi tiết về đồ thị xem [Đồ thị tri thức](03-do-thi-tri-thuc.md).
+Đọc thêm về đồ thị ở [Đồ thị tri thức](03-do-thi-tri-thuc.md).
 
-**Thẻ Chuẩn hóa brain** gom các thư mục `agents`, `workflows`, `memory`, `skills` của brain đang chọn về cấu trúc phẳng đồng nhất. Bấm **Chuẩn hóa brain đang chọn** để chạy.
+**Thẻ Chuẩn hóa brain** gom các thư mục `agents`, `workflows`, `memory`, `skills` của brain đang chọn về một cấu trúc phẳng thống nhất. Bấm **Chuẩn hóa brain đang chọn** để chạy.
 
-Thao tác này an toàn: chỉ di chuyển khi thư mục đích chưa có, không ghi đè, chạy lại nhiều lần cũng vô hại (ví dụ chuyển `Naota/agents` sang `agents`, `Memory` sang `memory`). Sau khi chạy, Naota báo đã di chuyển gì hoặc "Không có gì cần di chuyển (đã chuẩn)".
+Việc này an toàn: chỉ di chuyển khi thư mục đích chưa có, không ghi đè, chạy lại nhiều lần cũng không sao (ví dụ chuyển `Naota/agents` sang `agents`, `Memory` sang `memory`). Chạy xong, Naota báo đã di chuyển gì, hoặc "Không có gì cần di chuyển (đã chuẩn)".
 
 **Thẻ Dấu nguồn gốc ảnh AI** cho biết ảnh Naota tạo ra luôn mang dấu nguồn gốc (Content Credentials, chuẩn C2PA). Nhãn góc phải là "Luôn giữ".
 
@@ -140,151 +134,151 @@ Thao tác này an toàn: chỉ di chuyển khi thư mục đích chưa có, khô
 - Không có nút gỡ dấu: Luật Trí tuệ nhân tạo (Luật 134/2025, Điều 7 và Điều 11) cấm gỡ hay làm hỏng dấu này. Máy nào trước đây đã chọn gỡ dấu thì từ bản 1.161.0 cũng giữ dấu như mọi máy.
 - Chữ tác giả `vuong.ai` chỉ được ghi vào ảnh không có dấu C2PA, để không làm hỏng chữ ký của dấu. Khi đăng ảnh, bạn vẫn nên ghi rõ ảnh do AI tạo.
 
-### Tab Chung: Ngôn ngữ và múi giờ
+### Tab Chung, phần Ngôn ngữ và múi giờ
 
-Khối **Ngôn ngữ và múi giờ** có hai ô: ngôn ngữ giao diện và **Múi giờ**. Ô ngôn ngữ chỉ đổi chữ trên màn hình: Naota luôn trả lời bằng đúng thứ tiếng bạn viết, muốn luôn nhận một thứ tiếng thì dặn Naota một lần là nó nhớ (từ 15/11/2026 không còn ô "Naota trả lời bằng"). Đổi múi giờ là lưu ngay, Naota dùng giờ mới từ lượt chat kế tiếp cho hôm nay, hôm qua, ngày mai, nhắc hẹn và báo cáo. Ô múi giờ có nhóm **Gợi ý** ở đầu (múi đang chọn, múi của máy bạn và vài múi hay dùng), bên dưới là toàn bộ danh sách xếp theo độ lệch UTC. Một nhắc hẹn lặp lại đã lên lịch trước khi đổi có thể chạy theo giờ cũ đúng một lần rồi mới theo giờ mới.
+Khối **Ngôn ngữ và múi giờ** có hai ô: ngôn ngữ giao diện và **Múi giờ**.
+- Ô ngôn ngữ chỉ đổi chữ trên màn hình. Naota luôn trả lời đúng thứ tiếng bạn viết; muốn lúc nào cũng nhận một thứ tiếng thì dặn Naota một lần là nó nhớ (từ 15/11/2026 không còn ô "Naota trả lời bằng").
+- Đổi múi giờ là lưu ngay. Từ lượt chat kế tiếp, Naota dùng giờ mới cho hôm nay, hôm qua, ngày mai, nhắc hẹn và báo cáo.
+- Ô múi giờ có nhóm **Gợi ý** ở đầu (múi đang chọn, múi của máy bạn và vài múi hay dùng), bên dưới là toàn bộ danh sách xếp theo độ lệch UTC.
+- Một nhắc hẹn lặp lại đã lên lịch trước khi đổi có thể chạy theo giờ cũ đúng một lần rồi mới theo giờ mới.
 
-### Tab Giọng nói và phần thương hiệu trong tab Chung
+### Tab Giọng nói, và phần thương hiệu ở tab Chung
 
-Tab **Giọng nói** chỉ còn một thẻ cho cuộc gọi bằng giọng, ô nào cũng tự lưu ngay, không có nút Lưu. Ngôn ngữ giao diện, ảnh đại diện và tên miền nằm trong tab **Chung**:
+Tab **Giọng nói** chỉ còn một thẻ cho cuộc gọi bằng giọng. Ô nào cũng tự lưu ngay, không có nút Lưu. Ngôn ngữ giao diện, ảnh đại diện và tên miền nằm trong tab **Chung**:
 
 - Dòng **Đang dùng**: đường gọi đang chạy (ChatGPT Live, Live qua API key hoặc Cơ bản), kèm lý do và việc cần làm nếu Naota phải lùi xuống đường thấp hơn.
-- **Giọng Naota**: danh sách giọng theo đường gọi, chọn giọng là chọn luôn nhà cung cấp (Edge, OpenAI hay ElevenLabs), nút **▶ Nghe thử**. Giọng OpenAI cần OpenAI API key ở trang **Models**.
-- Mục **Nâng cao** chứa **Đường gọi**, **Bộ não trả lời nhanh** và **Model** của nó (chỉ ở đường Cơ bản), **Tốc độ đọc** (chỉ ở đường Cơ bản), API key và Voice ID ElevenLabs (chỉ khi chọn giọng ElevenLabs). Ngôn ngữ nghe tự theo ngôn ngữ giao diện.
-- **ẢNH ĐẠI DIỆN**: **Tải ảnh lên** hoặc **Khôi phục mặc định**.
-- **TÊN MIỀN & SSL**: nhập tên miền, bấm **Lưu & kiểm tra**, xem hai nhãn `DNS:` và `SSL:`, rồi **Bật SSL** hoặc **Kiểm tra lại**.
+- **Giọng Naota**: danh sách giọng theo đường gọi. Chọn giọng là chọn luôn nhà cung cấp (Edge, OpenAI hay ElevenLabs). Có nút **▶ Nghe thử**. Giọng OpenAI cần OpenAI API key ở trang **Models**.
+- Mục **Nâng cao** gồm **Đường gọi**, **Bộ não trả lời nhanh** và **Model** của nó (chỉ ở đường Cơ bản), **Tốc độ đọc** (chỉ ở đường Cơ bản), API key và Voice ID ElevenLabs (chỉ khi chọn giọng ElevenLabs). Ngôn ngữ nghe tự theo ngôn ngữ giao diện.
+- **ẢNH ĐẠI DIỆN**: có hai nút, **Tải ảnh lên** và **Khôi phục mặc định**.
+- **TÊN MIỀN & SSL**: gõ tên miền, bấm **Lưu & kiểm tra**, đọc hai nhãn `DNS:` và `SSL:`, sau đó bấm **Bật SSL** hoặc **Kiểm tra lại**.
 
-Chi tiết xem [Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md) và [Thương hiệu & tên miền](15-thuong-hieu-ten-mien.md).
+Đọc kỹ hơn ở [Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md) và [Thương hiệu & tên miền](15-thuong-hieu-ten-mien.md).
 
-### Tab Chung: Khởi động cùng Windows
+### Tab Chung, phần Khởi động cùng Windows
 
-Nhóm này **chỉ hiện trên bản chạy Windows**; bản Docker/Linux ẩn hẳn. Thẻ **Tự bật Naota** cho biết trạng thái ("Bật" hoặc "Tắt") và có một nút duy nhất: **Bật tự khởi động** hoặc **Tắt tự khởi động**. Khi bật, Naota tự chạy nền lúc bạn đăng nhập Windows, mở `localhost:7777` là dùng được.
+Nhóm này **chỉ hiện ở bản chạy trên Windows**, bản Docker hay Linux ẩn hẳn. Thẻ **Tự bật Naota** cho biết trạng thái ("Bật" hoặc "Tắt") và chỉ có một nút: **Bật tự khởi động** hoặc **Tắt tự khởi động**. Khi bật, Naota tự chạy nền lúc bạn đăng nhập Windows, mở `localhost:7777` là dùng được.
 
-#### Khi thẻ ghi "Bật nhưng không chạy"
+#### Thẻ ghi "Bật nhưng không chạy"
 
-Mở máy lên mà `localhost:7777` báo **ERR_CONNECTION_REFUSED** thì mở lại trang này. Naota tự kiểm ba nguyên nhân và ghi thẳng nguyên nhân dưới thẻ, vì cả ba đều **không để lại lỗi ở đâu**:
+Mở máy lên mà `localhost:7777` báo **ERR_CONNECTION_REFUSED** thì mở lại trang này. Naota tự kiểm ba nguyên nhân và ghi thẳng nguyên nhân dưới thẻ, vì cả ba đều **không để lại lỗi ở đâu cả**:
 
-- **Windows đang chặn mục khởi động này.** Task Manager, thẻ **Startup**, khi bạn bấm Disable thì nó không xoá gì cả, chỉ ghi một cờ để Windows bỏ qua. Nhiều phần mềm "dọn máy, tăng tốc khởi động" cũng tắt bằng đúng cờ đó mà không hỏi. Bấm **Bật tự khởi động** lại là Naota tự gỡ cờ.
-- **Thư mục cài đặt đã đổi chỗ**, lệnh khởi động còn trỏ đường dẫn cũ. Bấm bật lại để cập nhật.
-- **Thiếu `start-naota.vbs` hoặc `.venv\Scripts\python.exe`.** Chạy lại `setup.bat` để dựng lại phần thiếu.
+- **Windows đang chặn mục khởi động này.** Trong Task Manager, thẻ **Startup**, bấm Disable thì nó không xoá gì, chỉ ghi một cờ để Windows bỏ qua. Nhiều phần mềm "dọn máy, tăng tốc khởi động" cũng tắt bằng đúng cờ đó mà không hỏi. Bấm **Bật tự khởi động** lại là Naota tự gỡ cờ.
+- **Thư mục cài đặt đã đổi chỗ**, lệnh khởi động vẫn trỏ tới đường dẫn cũ. Bấm bật lại để cập nhật.
+- **Thiếu `start-naota.vbs` hoặc `.venv\Scripts\python.exe`.** Chạy lại `setup.bat` để dựng lại phần còn thiếu.
 
-Nếu thẻ ghi **Bật** không kèm cảnh báo nào mà mở máy vẫn không lên, mở `server\naota.log` trong thư mục cài đặt: đó là nơi server ghi lỗi khi nó có chạy nhưng chết giữa chừng.
+Thẻ ghi **Bật** mà không có cảnh báo nào, nhưng mở máy vẫn không lên, thì mở `server\naota.log` trong thư mục cài đặt. Đó là nơi máy chủ ghi lỗi khi nó có chạy nhưng chết giữa chừng.
 
-Về Second Brain (bộ nhớ, Wiki, cấu trúc vault), xem [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
+Phần Second Brain (bộ nhớ, Wiki, cấu trúc vault) có trang riêng: [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
 
-## Cập nhật phiên bản
+## Cập nhật lên bản mới
 
-Phần này nằm ở **Hệ thống → Cài đặt → Cập nhật**. Khung NAOTA trên cùng hiển thị phiên bản đang chạy và cho biết có bản mới trên GitHub hay không.
+Phần này ở **Hệ thống → Cài đặt → Cập nhật**. Khung NAOTA trên cùng hiện phiên bản đang chạy, và cho biết GitHub có bản mới hay không.
 
-- Có bản mới: "🆕 Có bản mới **v...** (đang chạy v...)" kèm nhãn môi trường (`Windows`, `Linux`, `macOS` hoặc `Docker / VPS`), và khối "Bản mới có gì" liệt kê tối đa 2 bản gần nhất.
-- Đang mới nhất: "✅ Đang dùng bản mới nhất (v...)".
-- Bấm **Kiểm tra lại** để so lại với bản mới nhất bất cứ lúc nào.
+- Có bản mới: "🆕 Có bản mới **v...** (đang chạy v...)", kèm nhãn môi trường (`Windows`, `Linux`, `macOS` hoặc `Docker / VPS`) và khối "Bản mới có gì" liệt kê tối đa 2 bản gần nhất.
+- Đã là bản mới nhất: "✅ Đang dùng bản mới nhất (v...)".
+- Lúc nào muốn so lại với bản mới nhất thì bấm **Kiểm tra lại**.
 
-### Nút "⬆ Cập nhật ngay" hiện khi nào
+### Khi nào có nút "⬆ Cập nhật ngay"
 
-Nút **⬆ Cập nhật ngay** chỉ hiện khi Naota tự cập nhật tại chỗ được. Naota không đoán theo tên nhà cung cấp: nó **dò thật** xem có container Watchtower đang lắng nghe không.
+Nút **⬆ Cập nhật ngay** chỉ hiện khi Naota tự cập nhật tại chỗ được. Naota không đoán theo tên nhà cung cấp, mà **dò thật** xem có container Watchtower đang lắng nghe hay không.
 
-| Kiểu chạy | Cập nhật một chạm? |
-|---|---|
-| Windows | Có |
-| Linux / macOS chạy trực tiếp | Có |
-| Docker và Watchtower đang chạy | Có |
-| Docker dựng từ compose cũ (chưa có Watchtower) | Không, khung nói rõ vì sao và cách lấy bản mới |
+- Windows: có cập nhật một chạm.
+- Linux hoặc macOS chạy thẳng trên máy: có.
+- Docker, khi Watchtower đang chạy: có.
+- Docker dựng từ compose cũ (chưa có Watchtower): không. Khung cập nhật nói rõ vì sao và cách lấy bản mới.
 
-**Watchtower đi kèm sẵn** trong cả `docker-compose.yml` lẫn `docker-compose.hostinger.yml`. Cài mới là có nút ngay, không phải nhớ thêm lệnh nào.
+**Watchtower có sẵn** trong cả `docker-compose.yml` lẫn `docker-compose.hostinger.yml`. Cài mới là có nút ngay, không phải nhớ thêm lệnh nào.
 
-**Vì sao máy này có nút mà máy kia không.** Trước đây Watchtower nằm trong `profiles: ["update"]`, nên lệnh `docker compose up -d` quen tay **không bật nó**; còn stack Hostinger thì không kèm nó. Máy nào vẫn thiếu nút là đang chạy bằng file compose cũ đó. Lấy bản mới rồi dựng lại, ở thư mục chứa file compose:
+**Vì sao máy này có nút mà máy kia không.** Trước đây Watchtower nằm trong `profiles: ["update"]`, nên lệnh quen tay `docker compose up -d` **không bật nó**, còn stack Hostinger thì không có nó. Máy nào vẫn thiếu nút là đang chạy bằng file compose cũ đó. Hãy lấy bản mới rồi dựng lại, đứng ở thư mục chứa file compose:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/docker-compose.yml
 docker compose up -d --pull always
 ```
 
-Hostinger thì vào Docker Manager bấm **Redeploy** (stack đọc lại compose từ URL). Chưa muốn đổi file compose thì bật riêng Watchtower cũng được: `docker compose --profile update up -d`.
+Hostinger thì vào Docker Manager bấm **Redeploy** (stack đọc lại compose từ URL). Chưa muốn đổi file compose thì có thể bật riêng Watchtower: `docker compose --profile update up -d`.
 
-Tải lại trang là nút hiện ra. Không muốn có Watchtower thì cập nhật tay vẫn được: `docker compose up -d --pull always`.
+Tải lại trang là nút hiện ra. Không muốn dùng Watchtower thì vẫn cập nhật tay được: `docker compose up -d --pull always`.
 
-**Muốn Naota TỰ cập nhật, khỏi bấm nút**: thêm `NAOTA_AUTO_UPDATE=true` vào `.env` (Hostinger: ô Environment) rồi dựng lại. Mặc định tắt có chủ ý, vì tự cập nhật là app tự khởi động lại bất cứ lúc nào có bản mới, cắt ngang việc nền đang chạy. Chu kỳ mặc định 24 giờ, đổi bằng `NAOTA_AUTO_UPDATE_INTERVAL` (giây).
+**Muốn Naota TỰ cập nhật, khỏi bấm nút**: thêm `NAOTA_AUTO_UPDATE=true` vào `.env` (Hostinger: ô Environment) rồi dựng lại. Mặc định tắt là có chủ ý, vì tự cập nhật nghĩa là app tự khởi động lại bất cứ lúc nào có bản mới, cắt ngang việc nền đang chạy. Chu kỳ mặc định 24 giờ, đổi bằng `NAOTA_AUTO_UPDATE_INTERVAL` (tính bằng giây).
 
-Khung Cập nhật tự phân biệt các trường hợp này và ghi đúng cách xử lý cho máy bạn.
+Khung Cập nhật tự phân biệt các trường hợp trên và ghi đúng cách xử lý cho máy bạn.
 
-### Thanh tiến trình 6 bước
+### 6 bước trên thanh tiến trình
 
 Bấm **⬆ Cập nhật ngay**, Naota hỏi xác nhận ("Cập nhật Naota lên bản mới nhất? App sẽ tự khởi động lại; nếu lỗi hệ thống sẽ thử quay về bản cũ."). Đồng ý xong, một thanh tiến trình hiện ra và sáng dần qua 6 bước:
 
 **Chuẩn bị → Tải code → Cài thư viện → Khởi động lại → Kiểm tra sức khoẻ → Xong**
 
-Bước đang chạy có dấu ⏳, bước đã qua có ✅. Trong lúc chạy, dòng trạng thái ghi "⏳ Đang cập nhật… đừng tắt trang." Nếu mã nguồn trên máy có sửa đổi cục bộ, Naota báo "📦 Sửa đổi cục bộ đã được cất vào git stash." (cất đi chứ không xoá). Xong xuôi thì hiện "✅ Đã cập nhật xong. Đang tải lại trang…" và app tự tải lại sau khoảng 1,5 giây.
+Bước đang chạy có dấu ⏳, bước đã qua có ✅. Trong lúc chạy, dòng trạng thái ghi "⏳ Đang cập nhật… đừng tắt trang." Mã nguồn trên máy có sửa đổi riêng thì Naota báo "📦 Sửa đổi cục bộ đã được cất vào git stash." (cất đi chứ không xoá). Xong thì hiện "✅ Đã cập nhật xong. Đang tải lại trang…", và app tự tải lại sau khoảng 1,5 giây.
 
-### Khi bản mới hỏng: lùi bản
+### Khi bản mới bị hỏng: lùi bản
 
-Naota có sẵn đường lùi, không bỏ bạn kẹt ở bản lỗi:
+Naota có sẵn đường lùi, không để bạn kẹt ở bản lỗi:
 
-- **Tự lùi:** nếu bản mới không qua được bước Kiểm tra sức khoẻ, Naota tự quay về bản cũ. Thanh tiến trình hiện "↩ Bản mới lỗi, đang tự quay về bản cũ…", xong thì báo "↩ Bản mới lỗi, đã **tự quay về bản cũ**."
-- **Lùi tay trên Docker:** nếu sau một lúc phiên bản vẫn chưa đổi, Naota báo "⚠ Bản mới chưa lên sau một lúc - có thể lỗi." rồi hiện khối **Cách lùi bản Docker** với lệnh `docker compose pull && docker compose up -d`, kèm gợi ý pin image `ghcr.io/vuongtex/naota:<phiên-bản-cũ>` rồi Redeploy.
-- **Lỗi khác:** khung báo lỗi cụ thể và nhắc xem file `update.log`. Nếu server không lên lại sau khoảng 3 phút, khung ghi "Server chưa lên lại sau khoảng 3 phút - thử tải lại trang."
+- **Tự lùi:** bản mới không qua được bước Kiểm tra sức khoẻ thì Naota tự quay về bản cũ. Thanh tiến trình hiện "↩ Bản mới lỗi, đang tự quay về bản cũ…", xong thì báo "↩ Bản mới lỗi, đã **tự quay về bản cũ**."
+- **Lùi tay trên Docker:** sau một lúc mà phiên bản vẫn chưa đổi, Naota báo "⚠ Bản mới chưa lên sau một lúc - có thể lỗi." rồi hiện khối **Cách lùi bản Docker** với lệnh `docker compose pull && docker compose up -d`, kèm gợi ý ghim image `ghcr.io/vuongtex/naota:<phiên-bản-cũ>` rồi Redeploy.
+- **Lỗi khác:** khung báo lỗi cụ thể và nhắc xem file `update.log`. Máy chủ không lên lại sau khoảng 3 phút thì khung ghi "Server chưa lên lại sau khoảng 3 phút - thử tải lại trang."
 
-Bên dưới khung cập nhật là nhật ký phiên bản: từng bản có gì mới, chia trang, bản đang cài được đánh dấu.
+Dưới khung cập nhật là nhật ký phiên bản: từng bản có gì mới, chia trang, bản đang cài được đánh dấu.
 
-## Server công khai: tạo admin sớm và bật 2FA
+## Máy chủ công khai: tạo admin sớm, bật 2FA
 
-Khi Naota chạy công khai (nghe trên `0.0.0.0`, tức VPS/Docker/Hostinger) mà chưa có tài khoản admin, màn chạy lần đầu chỉ hỏi tên đăng nhập và mật khẩu. Nghĩa là **ai mở link trước khi có admin sẽ tạo được admin**, mà bộ não lại chạy với toàn quyền trên máy. Vì vậy:
+Naota chạy công khai (nghe trên `0.0.0.0`, tức VPS, Docker, Hostinger) mà chưa có tài khoản admin thì màn chạy lần đầu chỉ hỏi tên đăng nhập và mật khẩu. Nghĩa là **ai mở link trước khi có admin thì tạo được admin**, mà bộ não lại chạy toàn quyền trên máy. Vì vậy:
 
-- **Cách khuyến nghị:** khi deploy, đặt sẵn hai biến môi trường `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD` (`install.sh` đã hỏi sẵn hai giá trị này). Naota tự tạo tài khoản admin lúc khởi động, mở app ra là màn đăng nhập luôn, không có khoảng trống nào. Chi tiết biến môi trường xem [Cấu hình .env](16-cau-hinh-env.md).
-- **Nếu không đặt env:** mở app và tạo tài khoản ngay sau khi deploy, đừng để server public trống admin.
-- **Sau lần đăng nhập đầu:** bật xác thực 2 lớp (2FA) ở trang **Tài khoản**. Xem [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
+- **Nên làm:** khi deploy, đặt sẵn hai biến môi trường `NAOTA_ADMIN_USER` và `NAOTA_ADMIN_PASSWORD` (`install.sh` đã hỏi sẵn hai giá trị này). Naota tự tạo tài khoản admin lúc khởi động, mở app ra là màn đăng nhập luôn, không để hở lúc nào. Chi tiết biến môi trường xem [Cấu hình .env](16-cau-hinh-env.md).
+- **Không đặt env:** mở app và tạo tài khoản ngay sau khi deploy, đừng để máy chủ công khai không có admin.
+- **Đăng nhập lần đầu xong:** bật xác thực 2 lớp (2FA) ở trang **Tài khoản**. Xem [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
 
-## Bảng tra nhanh nút và trạng thái
+## Tra nhanh nút và trạng thái
 
-| Nút / dòng chữ | Ở đâu | Làm gì |
-|---|---|---|
-| **Bắt đầu dùng Naota →** | Wizard | Lưu workspace, tài khoản, nhà cung cấp rồi vào app |
-| **Kết nối Claude** | Models, thẻ Claude Code | Naota chạy `claude setup-token`, hiện link claude.ai để lấy token dài hạn |
-| **Xác nhận mã** | Models, sau khi bấm Kết nối Claude | Gửi mã code lấy từ trang claude.ai |
-| **Dán token** | Models, thẻ Claude Code | Dán token làm ở nơi khác bằng `claude setup-token` |
-| **Lấy token mới** | Models, thẻ Claude Code (đã kết nối) | Đăng nhập claude.ai thêm một lần để có token dùng thêm 1 năm |
-| **↻ Kiểm tra lại** | Models, thẻ Claude Code | Nạp lại trạng thái khi chưa kết nối |
-| **Ngắt** | Models | Đăng xuất nhà cung cấp khỏi Naota |
-| **Đổi model ▾** | Models, mục Main Model và Model việc nền | Mở bảng chọn model |
-| **Về mặc định** | Models, mục Model việc nền | Trả việc nền về model mặc định của Claude Code |
-| "○ Chưa đăng nhập" / "● Đã kết nối" | Models | Trạng thái nhà cung cấp |
-| **Bật đồ thị** / **Tắt đồ thị** | Cài đặt, thẻ Đồ thị não | Bật hoặc tắt đồ thị tri thức |
-| **Chuẩn hóa brain đang chọn** | Cài đặt, thẻ Chuẩn hóa brain | Gom thư mục brain về cấu trúc phẳng |
-| **Bật tự khởi động** / **Tắt tự khởi động** | Cài đặt, nhóm Khởi động cùng Windows | Cho Naota chạy nền khi đăng nhập Windows |
-| **Kiểm tra lại** | Cập nhật | So phiên bản với GitHub |
-| **⬆ Cập nhật ngay** | Cập nhật (chỉ hiện khi tự cập nhật được) | Chạy cập nhật 6 bước rồi tự tải lại trang |
+- **Bắt đầu dùng Naota →** (wizard): lưu workspace, tài khoản, nhà cung cấp rồi vào app.
+- **Kết nối Claude** (Models, thẻ Claude Code): Naota chạy `claude setup-token` và hiện link claude.ai để lấy token dài hạn.
+- **Xác nhận mã** (Models, sau khi bấm Kết nối Claude): gửi mã lấy từ trang claude.ai.
+- **Dán token** (Models, thẻ Claude Code): dán token làm ở nơi khác bằng `claude setup-token`.
+- **Lấy token mới** (Models, thẻ Claude Code khi đã nối): đăng nhập claude.ai thêm một lần để có token dùng thêm 1 năm.
+- **↻ Kiểm tra lại** (Models, thẻ Claude Code): nạp lại trạng thái khi chưa nối.
+- **Ngắt** (Models): đăng xuất nhà cung cấp khỏi Naota.
+- **Đổi model ▾** (Models, phần Main Model và Model việc nền): mở bảng chọn model.
+- **Về mặc định** (Models, phần Model việc nền): trả việc nền về model mặc định của Claude Code.
+- "○ Chưa đăng nhập" / "● Đã kết nối" (Models): trạng thái nhà cung cấp.
+- **Bật đồ thị** / **Tắt đồ thị** (Cài đặt, thẻ Đồ thị não): bật hoặc tắt đồ thị tri thức.
+- **Chuẩn hóa brain đang chọn** (Cài đặt, thẻ Chuẩn hóa brain): gom thư mục brain về cấu trúc phẳng.
+- **Bật tự khởi động** / **Tắt tự khởi động** (Cài đặt, nhóm Khởi động cùng Windows): cho Naota chạy nền khi đăng nhập Windows.
+- **Kiểm tra lại** (Cập nhật): so phiên bản với GitHub.
+- **⬆ Cập nhật ngay** (Cập nhật, chỉ hiện khi tự cập nhật được): chạy cập nhật 6 bước rồi tự tải lại trang.
 
-## Mẹo
+## Mấy mẹo nhỏ
 
-- Nếu chỉ chạy máy cá nhân và không sợ người lạ, cứ để trống mật khẩu ở wizard để vào nhanh. Bạn có thể đặt mật khẩu sau ở trang **Tài khoản**.
-- Sau khi vào app, nếu thấy báo chưa đăng nhập Claude, quay lại **Models** bấm **Kết nối Claude** một lần là xong.
-- Đổi avatar và tên miền ở **Cài đặt → Chung**; giọng nói và tốc độ ở **Cài đặt → Giọng nói**.
-- Sau khi cập nhật phiên bản, nếu giao diện không đổi, nhấn Ctrl+Shift+R để tải lại trang sạch.
-- Chọn một model rẻ ở **Model việc nền** ngay từ đầu: loop, việc Kanban, nhắc hẹn, tự học và tiêu hoá nguồn chạy khá nhiều, để chung model đắt là tốn hạn mức nhanh. Theo dõi con số thật ở trang [Mức dùng](23-muc-dung-token.md).
+- Chỉ chạy trên máy cá nhân và không lo người lạ thì cứ để trống mật khẩu ở wizard cho vào nhanh. Sau này đặt mật khẩu ở trang **Tài khoản** cũng được.
+- Vào app rồi mà thấy báo chưa đăng nhập Claude thì quay lại **Models**, bấm **Kết nối Claude** một lần là xong.
+- Đổi ảnh đại diện và tên miền ở **Cài đặt → Chung**; giọng nói và tốc độ ở **Cài đặt → Giọng nói**.
+- Cập nhật phiên bản xong mà giao diện không đổi thì bấm Ctrl+Shift+R để tải lại trang sạch.
+- Chọn một model rẻ ở **Model việc nền** ngay từ đầu: loop, việc Kanban, nhắc hẹn, tự học và tiêu hoá nguồn chạy khá nhiều, dùng chung model đắt là tốn hạn mức rất nhanh. Theo dõi con số thật ở trang [Mức dùng](23-muc-dung-token.md).
 
-## Sự cố thường gặp
+## Khi gặp trục trặc
 
-- **Báo "Mật khẩu tối thiểu 8 ký tự":** đặt mật khẩu dài từ 8 ký tự trở lên.
-- **Báo "Đã có tài khoản - hãy đăng nhập":** admin đã được tạo trước đó (ví dụ qua env). Dùng màn đăng nhập với tài khoản/mật khẩu đã đặt.
-- **Claude báo chưa đăng nhập:** vào **Models**, ở thẻ Claude Code bấm **Kết nối Claude**, mở link, dán mã nếu trang hiện mã rồi bấm **Xác nhận mã**. Máy còn chạy kiểu đăng nhập cũ thì bấm **Chuyển sang token dài hạn**. Đường lui: chạy `claude auth login --claudeai` trong terminal server.
+- **Báo "Mật khẩu tối thiểu 8 ký tự":** mật khẩu phải có từ 8 ký tự trở lên.
+- **Báo "Đã có tài khoản - hãy đăng nhập":** admin đã được tạo từ trước (ví dụ qua env). Dùng màn đăng nhập với tài khoản và mật khẩu đã đặt.
+- **Claude báo chưa đăng nhập:** vào **Models**, ở thẻ Claude Code bấm **Kết nối Claude**, mở link, dán mã nếu trang hiện mã rồi bấm **Xác nhận mã**. Máy vẫn chạy kiểu đăng nhập cũ thì bấm **Chuyển sang token dài hạn**. Đường lui: chạy `claude auth login --claudeai` trong terminal của máy chủ.
 - **Claude báo token sắp hết hạn hoặc đã hết hạn:** vào **Models**, thẻ Claude Code, bấm **Lấy token mới** rồi đăng nhập claude.ai thêm một lần.
-- **Quên mật khẩu admin:** ở màn đăng nhập bấm "Quên mật khẩu?" để xem hướng dẫn. Trên Windows bấm đúp `reset-auth.bat` trong thư mục cài Naota (Mac: `reset-auth.command`): mật khẩu cũ bị xoá, mở lại Naota rồi vào Tài khoản đặt mật khẩu mới. Trên máy chủ thì đổi `NAOTA_ADMIN_PASSWORD` rồi khởi động lại. Xem thêm [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
-- **Sai quá nhiều lần khi đăng nhập, bị báo "Quá nhiều lần sai":** Naota khóa tạm để chống dò mật khẩu. Đợi ít phút rồi thử lại.
-- **Bấm cập nhật nhưng báo "Đang cập nhật rồi, chờ chút.":** một lần cập nhật khác đang chạy. Chờ tiến trình chạy xong rồi thử lại.
-- **Docker/VPS báo "image Docker còn đang đóng gói":** bản mới vừa phát hành, image Docker thường xong sau 2 đến 5 phút. Thử lại sau ít phút. Nếu Watchtower chạy xong mà không thay được bản mới, trang báo lý do và nút bấm lại được ngay.
-- **Không thấy nút "⬆ Cập nhật ngay":** bạn đang chạy Docker mà Watchtower chưa chạy. Khung Cập nhật nói rõ máy bạn thiếu gì. Trên VPS tự quản, chạy `docker compose --profile update up -d` một lần rồi tải lại trang - `docker compose up -d` thường lệ KHÔNG bật Watchtower vì nó nằm trong profile riêng. Trên Hostinger thì không bật được, dùng Redeploy.
-- **Mở đúng cổng nhưng không thấy app:** kiểm tra địa chỉ có đúng `http://localhost:7777` (hoặc IP VPS kèm cổng 7777) không. Nếu vừa sửa code, khởi động lại server rồi thử lại.
+- **Quên mật khẩu admin:** ở màn đăng nhập bấm "Quên mật khẩu?" để xem hướng dẫn. Trên Windows, bấm đúp `reset-auth.bat` trong thư mục cài Naota (Mac: `reset-auth.command`): mật khẩu cũ bị xoá, mở lại Naota rồi vào Tài khoản đặt mật khẩu mới. Trên máy chủ thì đổi `NAOTA_ADMIN_PASSWORD` rồi khởi động lại. Xem thêm [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
+- **Sai quá nhiều lần khi đăng nhập, bị báo "Quá nhiều lần sai":** Naota khoá tạm để chống dò mật khẩu. Đợi ít phút rồi thử lại.
+- **Bấm cập nhật mà báo "Đang cập nhật rồi, chờ chút.":** đang có một lần cập nhật khác chạy. Đợi nó xong rồi thử lại.
+- **Docker hay VPS báo "image Docker còn đang đóng gói":** bản mới vừa phát hành, image Docker thường xong sau 2 đến 5 phút. Thử lại sau ít phút. Watchtower chạy xong mà không thay được bản mới thì trang báo lý do, và bấm lại được ngay.
+- **Không thấy nút "⬆ Cập nhật ngay":** bạn đang chạy Docker mà Watchtower chưa chạy. Khung Cập nhật nói rõ máy bạn thiếu gì. Trên VPS tự quản, chạy `docker compose --profile update up -d` một lần rồi tải lại trang; lệnh `docker compose up -d` thường lệ KHÔNG bật Watchtower vì nó nằm trong profile riêng. Trên Hostinger thì không bật được, hãy dùng Redeploy.
+- **Mở đúng cổng mà không thấy app:** xem địa chỉ có đúng `http://localhost:7777` (hoặc IP VPS kèm cổng 7777) không. Vừa sửa code thì khởi động lại máy chủ rồi thử lại.
 
-Còn vướng, xem thêm [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
+Còn vướng thì xem thêm [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
 
-## Liên quan
+## Đọc thêm
 
-- [Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md) - việc đầu tiên nên làm sau khi thiết lập xong.
-- [Models & engine](10-models-va-engine.md) - chi tiết từng nhà cung cấp và cách đổi model.
-- [Kết nối & số liệu kinh doanh](09-mcp-va-so-lieu.md) - đấu nguồn dữ liệu vào trang **Kết nối**.
-- [Plugins](20-plugins.md) - thêm công cụ native cho mọi engine.
-- [Việc / Kanban](21-viec-kanban.md) - giao việc chạy nền một lần.
-- [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md) - việc lặp theo chu kỳ và nhắc theo giờ.
-- [Tự học](22-tu-hoc.md) - hợp nhất bộ nhớ và soát sức khoẻ Wiki.
-- [Mức dùng: token & chi phí](23-muc-dung-token.md) - xem token đã tiêu theo ngày và theo nhà cung cấp.
-- [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md) - siết quyền truy cập trước khi đưa lên VPS.
+- [Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md): việc nên làm đầu tiên sau khi thiết lập xong.
+- [Models & engine](10-models-va-engine.md): chi tiết từng nhà cung cấp và cách đổi model.
+- [Kết nối & số liệu kinh doanh](09-mcp-va-so-lieu.md): nối nguồn dữ liệu ở trang **Kết nối**.
+- [Plugins](20-plugins.md): thêm công cụ gốc cho mọi engine.
+- [Việc / Kanban](21-viec-kanban.md): giao một việc chạy nền.
+- [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md): việc lặp theo chu kỳ và nhắc theo giờ.
+- [Tự học](22-tu-hoc.md): gộp bộ nhớ và soát sức khoẻ Wiki.
+- [Mức dùng: token & chi phí](23-muc-dung-token.md): xem token đã tiêu theo ngày và theo nhà cung cấp.
+- [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md): siết quyền truy cập trước khi đưa lên VPS.

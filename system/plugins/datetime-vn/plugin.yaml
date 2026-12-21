@@ -2,12 +2,10 @@ name: Thời gian & ngày
 name_en: "Date & time"
 slug: datetime-vn
 version: 1.0.1
-description: Xem ngày giờ hiện tại theo múi giờ chọn ở Cài đặt và tính ngày tương đối (mai, mốt, N ngày nữa, tuần trước). Thuần stdlib, chỉ đọc, không cần mạng.
-description_en: "Shows the current date and time in the timezone picked in Settings and works out relative dates (tomorrow, in N days, last week). Pure stdlib, read-only, no network needed."
+description: "Cho biết hôm nay là ngày mấy, bây giờ là mấy giờ theo múi giờ đặt ở Cài đặt, và tính ra ngày như \"mai\", \"mốt\", \"3 ngày nữa\", \"tuần trước\". Chỉ dùng thư viện có sẵn của Python, chỉ đọc, không cần mạng."
+description_en: "Tells today's date and the time now in the timezone set in Settings, and works out dates such as \"tomorrow\", \"in 3 days\" or \"last week\". Uses only Python's built-in library, reads only, needs no network."
 author: Naota (bundled)
 enabled: true
 min_mode: readonly
-tools:
-  - naota_now
-  - naota_date_add
+tools: [naota_now, naota_date_add]
 hooks: []

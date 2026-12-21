@@ -2,12 +2,10 @@ name: Tạo và xem ảnh (ChatGPT)
 name_en: "Create and view images (ChatGPT)"
 slug: image-chatgpt
 version: 1.0.0
-description: Tạo ảnh từ mô tả bằng GÓI ChatGPT đang đăng nhập (OAuth) - không cần OpenAI API key. Dùng Codex Responses API + tool image_generation (gpt-image-2). Ảnh lưu vào attachments/ của vault để nhúng thẳng vào chat. Kèm tool XEM ảnh, để ChatGPT nhìn ảnh trong brain rồi tả lại bằng chữ, để cả engine không tự xem được ảnh (OpenRouter, Gemini API...) cũng biết trong ảnh có gì. Cần đã kết nối ChatGPT ở trang Model.
-description_en: "Creates images from a description on the ChatGPT PLAN you are signed in to (OAuth), no OpenAI API key needed. Uses the Codex Responses API with the image_generation tool (gpt-image-2). Images are saved to the vault's attachments/ so they embed straight into chat. Also a tool to VIEW images: ChatGPT looks at an image in the brain and describes it in words, so even engines that cannot see images (OpenRouter, Gemini API...) know what is in it. Needs ChatGPT connected on the Models page."
+description: "Vẽ ảnh theo lời tả bằng GÓI ChatGPT bạn đang đăng nhập (OAuth), không cần mua OpenAI API key. Bên trong gọi Codex Responses API với tool image_generation (gpt-image-2). Ảnh lưu vào thư mục attachments/ của vault nên hiện ngay trong chat. Có thêm tool XEM ảnh: ChatGPT nhìn một ảnh trong brain rồi kể lại bằng chữ, nhờ vậy engine không tự nhìn được ảnh (OpenRouter, Gemini API...) vẫn biết ảnh có gì. Phải kết nối ChatGPT ở trang Model trước."
+description_en: "Draws images from a written description on the ChatGPT PLAN you are signed in to (OAuth), so no OpenAI API key is needed. Under the hood it calls the Codex Responses API with the image_generation tool (gpt-image-2). Images go into the vault's attachments/ folder and show up in chat right away. A second tool VIEWS images: ChatGPT looks at a picture in the brain and tells what is in it, so engines that cannot see pictures (OpenRouter, Gemini API...) still know. Connect ChatGPT on the Models page first."
 author: Naota (bundled)
 enabled: true
 min_mode: safe
-tools:
-  - naota_generate_image
-  - naota_describe_image
+tools: [naota_generate_image, naota_describe_image]
 hooks: []

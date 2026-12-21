@@ -1,104 +1,100 @@
 # Terminal ngay trong dashboard
 
-***Tiếng Việt** · [English](en/27-code-terminal.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/27-code-terminal.md)*
 
-**Terminal** nằm trong nhóm **Năng lực** trên thanh điều hướng: một dòng lệnh thật, chạy trên đúng máy đang chạy Naota, mở ngay trong trình duyệt. Không cần mở SSH ở cửa sổ khác nữa. (nhóm Code riêng đã bỏ, vì mọi khung chat đều gắn được thư mục và viết code được.)
+**Terminal** là một mục trong nhóm **Năng lực** trên thanh điều hướng. Đó là dòng lệnh thật của chính máy đang chạy Naota, mở ngay trong trình duyệt, nên bạn không phải mở SSH ở cửa sổ khác. Nhóm Code riêng đã bỏ, vì khung chat nào cũng gắn được thư mục và viết code được.
 
-## Tính năng này là gì
+## Terminal này là gì
 
-Terminal ở đây là **pseudo-terminal thật của hệ điều hành**, không phải ô chữ giả lập. Nghĩa là:
+Đây là **pseudo-terminal thật của hệ điều hành**, không phải một ô chữ làm giả. Cụ thể:
 
-- Chạy được mọi lệnh bạn vẫn gõ qua SSH: `git pull`, `ls`, `tail -f`, `pip install`, `agy`, `claude auth login`...
-- Chạy được cả chương trình toàn màn hình: `htop`, `vim`, `nano`, `less`.
-- Có màu, có gợi ý Tab, có lịch sử lệnh (mũi tên lên/xuống), có `Ctrl+C` giết đúng lệnh đang chạy chứ không giết cả phiên.
-- Đổi cỡ cửa sổ thì shell biết ngay, nên chữ không bị gãy dòng lung tung.
+- Gõ được mọi lệnh bạn vẫn dùng qua SSH: `git pull`, `ls`, `tail -f`, `pip install`, `agy`, `claude auth login`...
+- Chạy được cả chương trình chiếm toàn màn hình như `htop`, `vim`, `nano`, `less`.
+- Có màu, có gợi ý bằng phím Tab, có lịch sử lệnh (mũi tên lên, xuống). `Ctrl+C` chỉ dừng lệnh đang chạy chứ không tắt cả phiên.
+- Đổi cỡ cửa sổ là shell biết ngay, nên chữ không bị xuống dòng lộn xộn.
 
-Muốn viết code thì không cần trang riêng: gắn một thư mục vào bất kỳ khung chat nào là Naota đọc, sửa và chạy được trong thư mục đó.
+Muốn viết code thì không cần trang riêng: gắn một thư mục vào khung chat nào cũng được, Naota sẽ đọc, sửa và chạy trong thư mục đó.
 
-## Mở ở đâu trong Naota
+## Mở ở đâu
 
 1. Mở dashboard Naota (mặc định cổng 7777).
-2. Rail điều hướng bên trái, mở nhóm **Code**, bấm mục **Terminal**.
-3. Terminal tự mở và tự nối. Bấm vào khung đen rồi gõ như terminal bình thường.
+2. Ở thanh điều hướng bên trái, mở nhóm **Năng lực**, bấm **Terminal**.
+3. Terminal tự mở và tự kết nối. Bấm vào khung đen rồi gõ như terminal bình thường.
 
-Shell mở sẵn ở **thư mục HOME của user đang chạy Naota** - đúng như một terminal bình thường của máy, hợp nhất cho việc chính của tab này: cài và đăng nhập CLI (`agy`, `codex login`...). Cần vào brain thì gõ `cd "$NAOTA_BRAIN"` - biến này luôn trỏ về gốc brain đang chọn.
+Shell mở sẵn ở **thư mục HOME của user đang chạy Naota**, giống một terminal thường của máy. Như vậy hợp nhất với việc chính của trang này là cài và đăng nhập các CLI (`agy`, `codex login`...). Cần vào brain thì gõ `cd "$NAOTA_BRAIN"`. Biến này luôn trỏ tới gốc của brain đang chọn.
 
-## Nhiều tab, mỗi tab một shell riêng
+## Mỗi tab là một shell riêng
 
-Ngay trên khung terminal có một dải tab, giống tab của trình duyệt:
+Ngay trên khung terminal có một dãy tab, giống tab trình duyệt:
 
-- Bấm nút **+** để mở thêm tab - mỗi tab là một shell hoàn toàn riêng, việc tab này không đụng tab kia. Tiện khi vừa `tail -f` log ở một tab, vừa gõ lệnh ở tab khác.
-- Bấm vào tên tab để chuyển qua lại. Tab đang khuất vẫn chạy bình thường: lệnh không dừng, output không mất.
-- Bấm dấu **x** trên tab là đóng hẳn phiên đó (giết shell). Đóng tab cuối cùng thì Naota tự mở một tab sạch thay vào.
-- Tối đa **4 tab** (đúng trần số phiên của server, tính chung mọi cửa sổ trình duyệt). Chạm trần thì nút **+** tự khoá.
-- F5 hay đổi trang rồi quay lại: nguyên dàn tab được mở lại, tab nào đang xem vẫn đang xem.
+- Bấm **+** để mở thêm tab. Mỗi tab là một shell riêng hẳn, làm gì ở tab này cũng không ảnh hưởng tab kia. Tiện khi một tab đang `tail -f` log, tab khác dùng để gõ lệnh.
+- Bấm vào tên tab để chuyển qua lại. Tab đang bị che vẫn chạy như thường: lệnh không dừng, kết quả không mất.
+- Bấm dấu **x** trên tab là đóng hẳn phiên đó (tắt shell). Đóng tab cuối cùng thì Naota tự mở một tab mới sạch.
+- Tối đa **4 tab**, bằng đúng số phiên máy chủ cho phép, tính chung mọi cửa sổ trình duyệt. Đủ 4 thì nút **+** tự khoá.
+- Bấm F5 hay sang trang khác rồi quay lại: cả dãy tab được mở lại, tab đang xem vẫn là tab đang xem.
 
 ## Thanh trên cùng
 
-| Thứ | Ý nghĩa |
-|---|---|
-| Chấm tròn + chữ trạng thái | Của tab đang xem. Xanh = đang chạy. Đỏ = mất kết nối (Naota tự nối lại). Xám = shell đã thoát. |
-| Đường dẫn | Thư mục shell đang đứng lúc mở. Màn hình hẹp thì ẩn đi để nhường chỗ cho nút. |
-| **Xoá** | Xoá màn hình của tab đang xem, giống lệnh `clear`. |
-| **Khởi động lại** | Đóng hẳn phiên của tab đang xem (giết shell) rồi mở một phiên sạch trong cùng tab. Dùng khi shell treo hoặc muốn bắt đầu lại. |
+- **Chấm tròn và chữ trạng thái**: của tab đang xem. Xanh là đang chạy. Đỏ là mất kết nối (Naota tự nối lại). Xám là shell đã thoát.
+- **Đường dẫn**: thư mục shell đứng lúc mở. Màn hình hẹp thì ẩn đi để chừa chỗ cho nút.
+- **Xoá**: xoá màn hình của tab đang xem, như lệnh `clear`.
+- **Khởi động lại**: đóng hẳn phiên của tab đang xem (tắt shell) rồi mở phiên mới sạch trong cùng tab. Dùng khi shell bị treo hoặc muốn làm lại từ đầu.
 
-## Phiên chạy tiếp khi bạn rời tab
+## Rời trang thì phiên vẫn chạy
 
-Đây là điểm quan trọng nhất khi dùng hằng ngày: **đổi trang hay tải lại trang KHÔNG giết shell.**
+Đây là điều quan trọng nhất khi dùng hằng ngày: **sang trang khác hay tải lại trang KHÔNG tắt shell.**
 
-- Đang `npm install` mà bấm sang trang Trò chuyện: lệnh vẫn chạy - ở MỌI tab, không riêng tab đang xem. Quay lại tab Code là thấy nguyên dàn tab cũ, chạy tới đâu hiện tới đó.
-- Mất mạng, đóng máy, F5: Naota tự nối lại vào đúng các phiên đó.
-- Không ai quay lại trong **30 phút** thì Naota mới đóng phiên để khỏi bỏ quên tiến trình chạy hoài.
+- Đang `npm install` mà bấm sang trang Trò chuyện: lệnh vẫn chạy, ở MỌI tab chứ không riêng tab đang xem. Quay lại trang Terminal là thấy nguyên dãy tab cũ, chạy tới đâu hiện tới đó.
+- Mất mạng, gập máy, bấm F5: Naota tự nối lại đúng các phiên đó.
+- Phải **30 phút** không ai quay lại thì Naota mới đóng phiên, để không có tiến trình bị bỏ quên chạy mãi.
 - Muốn đóng ngay thì bấm dấu **x** trên tab, bấm **Khởi động lại**, hoặc gõ `exit`.
 
-Mở tối đa **4 phiên** cùng lúc (tính chung mọi cửa sổ trình duyệt). Chạm trần thì Naota báo rõ thay vì im lặng mở thêm.
+Cùng lúc mở tối đa **4 phiên**, tính chung mọi cửa sổ trình duyệt. Chạm mức đó thì Naota báo rõ, không lặng lẽ mở thêm.
 
 ## Chế độ đơn giản trên Windows
 
-Python trên Windows không có pseudo-terminal, nên ở đó tab Code chạy **chế độ đơn giản** và tự hiện một dòng cảnh báo ngay trên khung:
+Python trên Windows không có pseudo-terminal, nên ở đó Terminal chạy **chế độ đơn giản**, và tự hiện một dòng cảnh báo ngay trên khung:
 
-- Gõ nguyên một dòng rồi Enter, lệnh chạy và kết quả chảy về. Backspace sửa được, `Ctrl+C` ngắt được lệnh đang chạy.
-- **Không** có gợi ý Tab, **không** có lịch sử lệnh bằng mũi tên, **không** chạy được chương trình toàn màn hình (`vim`, `htop`).
+- Gõ cả dòng rồi Enter, lệnh chạy và kết quả hiện ra dần. Backspace sửa được, `Ctrl+C` dừng được lệnh đang chạy.
+- **Không** có gợi ý bằng phím Tab, **không** có lịch sử lệnh bằng mũi tên, **không** chạy được chương trình toàn màn hình (`vim`, `htop`).
 
 Linux, macOS và mọi bản Docker đều chạy chế độ đầy đủ.
 
-## Ai vào được
+## Ai được vào
 
-Terminal là chỗ chạy lệnh tuỳ ý trên máy chủ, tức là quyền cao nhất dashboard có thể cấp. Vì thế:
+Terminal cho chạy lệnh bất kỳ trên máy chủ, tức là quyền cao nhất mà dashboard có thể trao. Vì vậy:
 
-- Chỉ **trình duyệt đã đăng nhập** vào được. Token API (loại `nts_...` dùng cho script và CLI) **không** mở được terminal, kể cả token quyền `full`.
-- Khi Naota chạy public (VPS, Docker) thì bắt buộc đăng nhập, nên terminal cũng được che sau đúng hàng rào đó. Xem [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
-- Shell thừa kế biến môi trường của server, trong đó có các khoá trong `.env`. Đúng như terminal của chủ máy, nhưng nên biết là nó ở đó khi cho người khác mượn màn hình.
-- Muốn tắt hẳn tính năng: đặt `NAOTA_TERMINAL=0` rồi khởi động lại Naota. Vào tab Code sẽ thấy thông báo đã tắt thay vì khung trống.
+- Chỉ **trình duyệt đã đăng nhập** mới vào được. Token API (loại `nts_...` dùng cho script và CLI) **không** mở được terminal, kể cả token quyền `full`.
+- Khi Naota chạy công khai (VPS, Docker) thì bắt buộc đăng nhập, nên terminal cũng nằm sau đúng lớp rào đó. Xem [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
+- Shell nhận các biến môi trường của máy chủ, trong đó có các khoá trong `.env`. Giống terminal của chủ máy, nhưng nên nhớ điều này khi cho người khác dùng nhờ màn hình.
+- Muốn tắt hẳn tính năng: đặt `NAOTA_TERMINAL=0` rồi khởi động lại Naota. Mở trang Terminal sẽ thấy thông báo đã tắt thay vì khung trống.
 
 ## Biến môi trường
 
-| Biến | Ý nghĩa | Mặc định |
-|---|---|---|
-| `NAOTA_TERMINAL` | `0`/`off`/`false`/`no` = tắt hẳn terminal | Bật |
-| `NAOTA_TERMINAL_SHELL` | Đường dẫn shell muốn chạy | `$SHELL`, không có thì `bash`/`sh`. Windows: `powershell.exe` rồi `cmd.exe` |
-| `NAOTA_TERMINAL_CWD` | Thư mục shell mở ra | HOME của user chạy Naota |
-| `NAOTA_TERMINAL_REMOTE` | Khai với các CLI rằng người dùng ngồi ở máy khác (`SSH_CONNECTION`), để đăng nhập Google/Anthropic hỏi chỗ dán mã thay vì chờ trình duyệt cùng máy | Tự đoán: bật trên máy chủ không có màn hình (VPS, Docker), tắt trên Windows/macOS chạy thẳng và Linux có màn hình |
+- `NAOTA_TERMINAL`: đặt `0`, `off`, `false` hoặc `no` để tắt hẳn terminal. Mặc định là bật.
+- `NAOTA_TERMINAL_SHELL`: đường dẫn tới shell muốn chạy. Mặc định lấy `$SHELL`, không có thì `bash` hoặc `sh`. Trên Windows là `powershell.exe`, không có thì `cmd.exe`.
+- `NAOTA_TERMINAL_CWD`: thư mục shell mở ra. Mặc định là HOME của user chạy Naota.
+- `NAOTA_TERMINAL_REMOTE`: báo cho các CLI biết người dùng đang ngồi ở máy khác (`SSH_CONNECTION`), để khi đăng nhập Google hay Anthropic chúng hỏi chỗ dán mã thay vì chờ trình duyệt trên cùng máy. Mặc định tự đoán: bật trên máy chủ không có màn hình (VPS, Docker), tắt trên Windows, macOS chạy trực tiếp và Linux có màn hình.
 
-Chi tiết cách đặt biến xem [Cấu hình .env](16-cau-hinh-env.md).
+Cách đặt biến xem ở [Cấu hình .env](16-cau-hinh-env.md).
 
-## Sự cố thường gặp
+## Khi gặp trục trặc
 
-**Vào mục Terminal thấy "Terminal đang tắt trên máy này".** Máy chủ có `NAOTA_TERMINAL=0`. Bỏ biến đó trong `.env` rồi khởi động lại Naota.
+**Mở Terminal thì thấy "Terminal đang tắt trên máy này".** Máy chủ đang đặt `NAOTA_TERMINAL=0`. Bỏ biến đó trong `.env` rồi khởi động lại Naota.
 
-**Báo "Đang mở 4 phiên terminal rồi".** Trần 4 phiên tính chung mọi cửa sổ trình duyệt. Đóng bớt một tab (dấu **x**) ở cửa sổ đang mở nó, hoặc chờ 30 phút để Naota tự dọn phiên không ai xem.
+**Báo "Đang mở 4 phiên terminal rồi".** Giới hạn 4 phiên tính chung mọi cửa sổ trình duyệt. Đóng bớt một tab (dấu **x**) ở cửa sổ đang mở nó, hoặc đợi 30 phút để Naota tự dọn phiên không ai xem.
 
-**Chữ gãy dòng, viền bảng lệch.** Bấm vào khung terminal rồi đổi cỡ cửa sổ trình duyệt một nhát để nó đo lại. Nếu vẫn lệch, gõ `clear`.
+**Chữ xuống dòng sai, khung bảng bị lệch.** Bấm vào khung terminal rồi kéo đổi cỡ cửa sổ trình duyệt một chút để nó đo lại. Vẫn lệch thì gõ `clear`.
 
-**Gõ Tab mà không có gợi ý.** Bạn đang ở chế độ đơn giản (Windows). Đó là giới hạn của hệ điều hành, không phải lỗi cấu hình.
+**Bấm Tab mà không có gợi ý.** Bạn đang ở chế độ đơn giản trên Windows. Đây là giới hạn của hệ điều hành, không phải lỗi cài đặt.
 
-**Shell thoát ngay khi vừa mở.** Xem `NAOTA_TERMINAL_SHELL` có trỏ đúng file thực thi không, và thư mục ở `NAOTA_TERMINAL_CWD` có tồn tại không.
+**Shell vừa mở đã thoát.** Xem `NAOTA_TERMINAL_SHELL` có trỏ đúng file chạy được không, và thư mục ở `NAOTA_TERMINAL_CWD` có thật không.
 
-**Gõ `agy` (Antigravity) ra link rồi đứng im, không có chỗ dán mã.** `agy` nhận mã về qua một cổng loopback trên chính máy chạy nó, mà trình duyệt của bạn lại ở máy khác nên không với tới. Terminal tự khai là phiên từ xa nên `agy` hỏi chỗ dán: đăng nhập Google xong, copy nguyên địa chỉ `http://localhost:...` mà trình duyệt báo không mở được rồi dán vào terminal. Bản `agy` cũ không hỏi thì mở thêm một phiên terminal và chạy `curl "<địa chỉ vừa copy>"`.
+**Gõ `agy` (Antigravity) thì ra link rồi đứng yên, không có chỗ dán mã.** `agy` nhận mã qua một cổng loopback trên chính máy chạy nó, mà trình duyệt của bạn ở máy khác nên không tới được. Terminal tự báo đây là phiên từ xa, nên `agy` sẽ hỏi chỗ dán. Đăng nhập Google xong, chép nguyên địa chỉ `http://localhost:...` mà trình duyệt báo không mở được, rồi dán vào terminal. Bản `agy` cũ không hỏi thì mở thêm một phiên terminal và chạy `curl "<địa chỉ vừa chép>"`.
 
-## Liên quan
+## Đọc thêm
 
-- [05 - Quản lý tệp tin](05-quan-ly-tep-tin.md) - duyệt và sửa cùng thư mục đó bằng giao diện.
-- [24 - Naota CLI (terminal)](24-cli-terminal.md) - chiều ngược lại: gõ `naota "..."` từ terminal của máy bạn.
-- [14 - Bảo mật & tài khoản](14-bao-mat-tai-khoan.md) - hàng rào đăng nhập che Terminal.
-- [16 - Cấu hình .env](16-cau-hinh-env.md) - mọi biến môi trường.
+- [05 - Quản lý tệp tin](05-quan-ly-tep-tin.md): xem và sửa cùng thư mục đó bằng giao diện.
+- [24 - Naota CLI (terminal)](24-cli-terminal.md): chiều ngược lại, gõ `naota "..."` từ terminal trên máy bạn.
+- [14 - Bảo mật & tài khoản](14-bao-mat-tai-khoan.md): lớp rào đăng nhập bảo vệ Terminal.
+- [16 - Cấu hình .env](16-cau-hinh-env.md): mọi biến môi trường.

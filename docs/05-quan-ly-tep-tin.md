@@ -1,344 +1,343 @@
 # Quản lý tệp tin
 
-***Tiếng Việt** · [English](en/05-file-manager.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/05-file-manager.md)*
 
-Trang "Tệp tin" là trình quản lý tệp ngay trong dashboard Naota. Bạn tìm file, duyệt thư mục, mở và sửa file văn bản (.md, .txt...) trực tiếp trên trình duyệt rồi lưu, tải file lên, tải file về (mọi loại file), tải cả thư mục về dạng .zip, tạo thư mục, đổi tên và xoá. Điểm vào luôn là "brain" (bộ não) bạn đang chọn, không cần mở File Explorer hay dùng lệnh.
+Trang "Tệp tin" là trình quản lý file nằm ngay trong dashboard Naota. Ở đây bạn tìm file, đi qua các thư mục, mở và sửa file chữ (.md, .txt...) ngay trên trình duyệt rồi lưu. Bạn cũng tải file lên, tải file về (mọi loại), tải cả thư mục về dạng .zip, tạo thư mục, đổi tên và xoá. Trang luôn bắt đầu từ "brain" (bộ não) đang chọn, không cần mở File Explorer hay gõ lệnh.
 
-## Tính năng này là gì
+## Trang này làm được gì
 
-Mỗi brain của Naota thực chất là một thư mục trên máy/VPS chứa toàn bộ tri thức: ghi chú nguồn, Wiki, bộ nhớ, agents, workflows... Trang "Tệp tin" cho bạn xem và chỉnh sửa các file đó một cách trực quan:
+Mỗi brain thật ra là một thư mục trên máy hoặc VPS, chứa toàn bộ tri thức: ghi chú nguồn, Wiki, bộ nhớ, agents, workflows... Trang "Tệp tin" cho bạn xem và sửa các file đó bằng mắt:
 
-- Tìm file trong toàn brain theo **tên** hoặc theo **nội dung**.
-- Duyệt cây thư mục (nhấp vào thư mục để đi sâu vào, có breadcrumb để quay lại).
-- Mở file để đọc: trình sửa mở **ngay trong trang**, chiếm chỗ danh sách file (không phải cửa sổ bật lên). Đúng trình sửa mà bạn dùng ở khung chat, nên .md có soạn thảo trực quan, thanh định dạng, Lùi/Tiến giữa các note; ảnh và PDF xem tại chỗ.
-- Sửa file dạng chữ (.md, .txt, .json...) rồi bấm lưu.
-- Tải file từ máy bạn lên brain, hoặc tải file trong brain về máy (mọi loại file, không riêng .md).
-- Tải cả một thư mục về máy: Naota nén thành .zip rồi mới gửi.
-- Tạo thư mục mới, tạo file mới, đổi tên, xoá.
+- tìm file trong cả brain theo **tên** hoặc theo **nội dung**;
+- đi qua cây thư mục (bấm vào thư mục để vào sâu, có thanh đường dẫn để quay ra);
+- mở file để đọc: trình sửa mở **ngay trong trang**, thế chỗ danh sách file, không phải cửa sổ bật lên. Đây chính là trình sửa ở khung chat, nên file .md có soạn trực quan, thanh định dạng, nút Lùi/Tiến giữa các note; ảnh và PDF xem tại chỗ;
+- sửa file chữ (.md, .txt, .json...) rồi lưu;
+- tải file từ máy lên brain, hoặc tải file trong brain về máy (mọi loại, không riêng .md);
+- tải cả một thư mục về: Naota nén thành .zip rồi mới gửi;
+- tạo thư mục, tạo file, đổi tên, xoá.
 
-## Phạm vi duyệt: tới đâu là hết
+## Đi được tới đâu
 
-Điểm vào mặc định luôn là thư mục gốc của brain đang chọn. Nhưng **trần duyệt** (chỗ nút "↑ Lên" không đi lên được nữa) thì tuỳ cách bạn chạy Naota:
+Trang luôn mở ra ở thư mục gốc của brain đang chọn. Còn **mức cao nhất đi lên được** (chỗ nút "↑ Lên" hết đi lên) thì tuỳ cách bạn chạy Naota:
 
-| Cách chạy | Trần duyệt | Ý nghĩa |
-|---|---|---|
-| Chạy cục bộ, không bắt đăng nhập (localhost) | **Ổ đĩa chứa brain** | Bạn duyệt và sửa được cả file ngoài brain, vì máy là của chính bạn |
-| Nghe public / bắt buộc đăng nhập (Docker, VPS) | Thư mục brain | Khoá cứng trong brain, không hở ổ đĩa ra web |
-| Đặt `NAOTA_FILES_ROOT=brain` (hoặc `vault`) | Thư mục brain | Khoá trong brain kể cả khi chạy cục bộ |
-| Đặt `NAOTA_FILES_ROOT=drive` (hoặc `root`) | Ổ đĩa chứa brain | Ép mở rộng tới ổ đĩa |
-| Đặt `NAOTA_FILES_ROOT=<đường dẫn>` | Đúng thư mục đó | Trần tuỳ ý, phải là thư mục có chứa brain |
+- **Chạy trên máy mình, không bắt đăng nhập (localhost):** lên tới **ổ đĩa chứa brain**. Bạn xem và sửa được cả file ngoài brain, vì máy là của bạn.
+- **Mở ra mạng hoặc bắt đăng nhập (Docker, VPS):** chỉ trong thư mục brain. Khoá cứng trong brain, không để lộ ổ đĩa ra web.
+- **Đặt `NAOTA_FILES_ROOT=brain` (hoặc `vault`):** chỉ trong thư mục brain, kể cả khi chạy trên máy mình.
+- **Đặt `NAOTA_FILES_ROOT=drive` (hoặc `root`):** ép cho lên tới ổ đĩa chứa brain.
+- **Đặt `NAOTA_FILES_ROOT=<đường dẫn>`:** đúng thư mục đó. Thư mục này phải chứa brain.
 
-Vì thế trên máy cá nhân, bấm **↑ Lên** nhiều lần có thể đưa bạn ra ngoài brain tới tận gốc ổ đĩa. Nút **⌂ Brain** đưa bạn về nhà ngay lập tức. Khi đã đứng ở trần, nút **↑ Lên** tự ẩn đi. Naota luôn chặn các đường dẫn cố vượt quá trần (kiểu `../../`), và brain luôn nằm trong trần.
+Vì vậy trên máy cá nhân, bấm **↑ Lên** nhiều lần có thể đưa bạn ra ngoài brain, tới tận gốc ổ đĩa. Nút **⌂ Brain** đưa bạn về brain ngay. Khi đã ở mức cao nhất, nút **↑ Lên** tự ẩn. Naota luôn chặn đường dẫn cố vượt mức đó (kiểu `../../`), và brain luôn nằm bên trong mức đó.
 
-Cách chỉnh biến môi trường xem [Cấu hình .env](16-cau-hinh-env.md).
+Cách chỉnh biến môi trường xem ở [Cấu hình .env](16-cau-hinh-env.md).
 
-## Mở ở đâu trong Naota
+## Mở trang ở đâu
 
 1. Mở dashboard Naota (mặc định ở cổng 7777).
-2. Trên rail điều hướng bên trái, mở nhóm **Bộ não** rồi bấm mục **Tệp tin**.
-3. Trang hiện ô tìm kiếm ở trên cùng, dưới đó là thanh công cụ, dưới nữa là danh sách file/thư mục. Lần đầu vào, Naota hiển thị thư mục gốc của brain đang chọn.
+2. Ở thanh điều hướng bên trái, mở nhóm **Bộ não**, bấm **Tệp tin**.
+3. Trên cùng là ô tìm, dưới là thanh công cụ, dưới nữa là danh sách file và thư mục. Lần đầu vào, Naota hiện thư mục gốc của brain đang chọn.
 
-Nếu danh sách báo lỗi kiểu "Máy chủ Naota chưa có chức năng Tệp tin", hãy khởi động lại server (chạy `stop-naota.bat` rồi `start-naota.vbs`) và tải lại trang. Xem thêm [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
+Nếu danh sách báo kiểu "Máy chủ Naota chưa có chức năng Tệp tin", hãy khởi động lại server (chạy `stop-naota.bat` rồi `start-naota.vbs`) rồi tải lại trang. Xem thêm [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
 
 ## Chọn brain đang làm việc
 
-Trình quản lý tệp luôn thao tác trên brain đang được chọn. Bạn đổi brain bằng ô chọn ở góc trái thanh trên cùng của dashboard:
+Trang Tệp tin luôn làm việc trên brain đang chọn. Đổi brain ở ô chọn góc trái thanh trên cùng:
 
 1. Tìm ô danh sách brain trên thanh trên cùng (mặc định là "Brain Default").
-2. Bấm vào ô đó và chọn brain bạn muốn. Mỗi brain hiển thị dạng "🧠 tên brain" (kèm số note nếu có).
-3. Trang Tệp tin **tự nạp lại** theo brain mới ngay khi bạn đổi, không cần bấm ↻ cũng không cần F5. Cây vault ở cột trái cũng làm mới theo.
+2. Bấm vào, chọn brain cần dùng. Mỗi brain hiện dạng "🧠 tên brain" (có số note nếu có).
+3. Đổi xong là trang Tệp tin **tự nạp lại** theo brain mới, không cần bấm ↻ hay F5. Cây vault ở cột trái cũng làm mới theo.
 
-Cạnh ô chọn brain còn có ba nút nhỏ:
+Cạnh ô chọn brain có ba nút nhỏ:
 
-| Nút | Ý nghĩa |
-|---|---|
-| ➕ | Tạo brain mới trong thư mục brains |
-| 🗑 | Xoá brain đang chọn (phải gõ đúng tên để xác nhận) |
-| 📁 | Chọn brain từ folder ngoài bất kỳ |
+- ➕: tạo brain mới trong thư mục brains.
+- 🗑: xoá brain đang chọn (phải gõ đúng tên để xác nhận).
+- 📁: chọn brain từ một thư mục bất kỳ bên ngoài.
 
-Về nút 🗑, có ba điều cần nhớ:
+Ba điều cần nhớ về nút 🗑:
 
-- Với brain thật (🧠): xoá **toàn bộ** brain, không phải xoá một file. Hộp xác nhận ghi rõ não này sẽ được chuyển vào **THÙNG RÁC (giữ 30 ngày rồi tự xoá hẳn)**, và việc xoá sẽ **ĐỒNG BỘ sang mọi máy khác**. Bạn phải gõ chính xác tên brain mới xoá được.
-- Với mục folder ngoài (📁): nút này chỉ **gỡ khỏi danh sách chọn**, không đụng dữ liệu trên ổ đĩa. Hộp xác nhận nói rõ "Chỉ gỡ khỏi menu chọn não, KHÔNG xoá dữ liệu trên ổ đĩa."
-- Brain mặc định không xoá được, Naota báo "Không thể xoá Brain mặc định (não khởi đầu)."
+- Với brain thật (🧠), nút này xoá **cả brain**, không phải một file. Hộp xác nhận ghi rõ não sẽ được chuyển vào **THÙNG RÁC (giữ 30 ngày rồi tự xoá hẳn)**, và việc xoá sẽ **ĐỒNG BỘ sang mọi máy khác**. Phải gõ đúng tên brain mới xoá được.
+- Với mục thư mục ngoài (📁), nút này chỉ **gỡ khỏi danh sách chọn**, không đụng dữ liệu trên ổ đĩa. Hộp xác nhận ghi rõ "Chỉ gỡ khỏi menu chọn não, KHÔNG xoá dữ liệu trên ổ đĩa."
+- Brain mặc định không xoá được. Naota báo "Không thể xoá Brain mặc định (não khởi đầu)."
 
-Đừng nhầm nút này với nút "Xoá" từng dòng file bên trong trang Tệp tin. Chi tiết về brain và bộ nhớ xem [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
+Đừng lẫn nút này với nút "Xoá" ở từng dòng file trong trang Tệp tin. Về brain và bộ nhớ, xem [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
 
-## Giao diện trang Tệp tin
+## Các phần trên trang
 
-**Hàng trên cùng - tìm kiếm**, gồm:
+**Hàng trên cùng: tìm kiếm.**
 
-- Ô tìm với biểu tượng 🔍, chữ mờ **Tìm file trong toàn brain...**. Có chữ rồi thì hiện nút **✕** (chú thích: "Xoá tìm kiếm").
-- Hai chip chọn phạm vi: **Tên** (chú thích: "Tìm theo tên file") và **Nội dung** (chú thích: "Tìm trong nội dung file text"). Mặc định đang ở **Tên**.
-- Dòng meta bên phải cho biết trạng thái: lúc rảnh là "Tìm trong toàn brain" (hoặc "Quét nội dung file text" nếu đang ở chip Nội dung), lúc có kết quả là "12 kết quả · tên file".
+- Ô tìm có biểu tượng 🔍, chữ mờ **Tìm file trong toàn brain...**. Có chữ rồi thì hiện nút **✕** (rê chuột thấy "Xoá tìm kiếm").
+- Hai chip chọn cách tìm: **Tên** ("Tìm theo tên file") và **Nội dung** ("Tìm trong nội dung file text"). Mặc định là **Tên**.
+- Dòng chữ nhỏ bên phải cho biết trạng thái. Lúc rảnh ghi "Tìm trong toàn brain" (hoặc "Quét nội dung file text" khi đang ở chip Nội dung). Có kết quả thì ghi kiểu "12 kết quả · tên file".
 
-**Hàng thứ hai - thanh công cụ**, gồm:
+**Hàng thứ hai: thanh công cụ.**
 
-- **Breadcrumb** bên trái: bắt đầu bằng "🏠 tên thư mục gốc", rồi lần lượt các thư mục con bạn đang đứng. Bấm vào bất kỳ mắt xích nào để nhảy thẳng về cấp đó.
-- Nút **↑ Lên**: lùi lên thư mục cha một cấp. Tự ẩn khi bạn đã ở trần duyệt.
-- Nút **⌂ Brain** (chú thích: "Về thư mục brain"): quay thẳng về gốc brain, dù bạn đang lạc ở đâu.
-- Nút **+ Thư mục**: tạo thư mục mới.
-- Nút **+ File**: tạo file mới (rỗng).
-- Nút **⤒ Tải lên**: chọn file từ máy để tải lên (chọn được nhiều file cùng lúc).
-- Nút **⤓ Tải thư mục**: nén cả thư mục đang mở thành .zip rồi tải về máy.
-- Nút **↻**: tải lại danh sách hiện tại.
+- **Thanh đường dẫn** bên trái: bắt đầu bằng "🏠 tên thư mục gốc", rồi tới từng thư mục con bạn đang đứng. Bấm vào chỗ nào là nhảy thẳng về cấp đó.
+- **↑ Lên**: lên thư mục cha một cấp. Tự ẩn khi đã ở mức cao nhất.
+- **⌂ Brain** ("Về thư mục brain"): về thẳng gốc brain, dù bạn đang lạc ở đâu.
+- **+ Thư mục**: tạo thư mục mới.
+- **+ File**: tạo file mới (rỗng).
+- **⤒ Tải lên**: chọn file từ máy để tải lên, chọn được nhiều file một lúc.
+- **⤓ Tải thư mục**: nén cả thư mục đang mở thành .zip rồi tải về.
+- **↻**: tải lại danh sách.
 
-Bên dưới là danh sách. Mỗi dòng gồm biểu tượng loại file, tên, dung lượng (với file), và một nhóm nút thao tác. Nhóm nút này luôn hiện (hơi mờ) và rõ hẳn khi bạn rê chuột vào dòng; trên điện thoại và máy tính bảng nó hiện rõ sẵn vì màn hình cảm ứng không có thao tác rê chuột.
+Dưới cùng là danh sách. Mỗi dòng có biểu tượng loại file, tên, dung lượng (nếu là file), và một nhóm nút. Nhóm nút luôn hiện mờ, rê chuột vào dòng thì rõ hẳn. Trên điện thoại và máy tính bảng thì hiện rõ sẵn, vì màn hình cảm ứng không rê chuột được.
 
-## Cách dùng (từng bước)
+## Dùng từng bước
 
-### Tìm file trong toàn brain
+### Tìm file trong cả brain
 
-1. Bấm vào ô **Tìm file trong toàn brain...** ở trên cùng trang.
-2. Chọn phạm vi: chip **Tên** để khớp tên file, chip **Nội dung** để quét chữ bên trong file.
-3. Gõ từ khoá. Naota tự tìm sau khi bạn ngừng gõ một chút; muốn tìm ngay thì nhấn **Enter**.
-4. Danh sách bên dưới đổi thành kết quả tìm kiếm. Mỗi dòng gồm: tên file, đường dẫn của nó, đoạn trích (nếu tìm theo nội dung), và nhãn loại khớp - **Tên file** hoặc **Trong nội dung · dòng 42**.
-5. Bấm nút **Mở** (hoặc bấm thẳng vào tên file) để mở file đó ngay.
-6. Bấm nút **⤓ Tải** để tải thẳng file đó về máy, khỏi cần đi vào thư mục chứa nó.
-7. Bấm nút **Vị trí** để nhảy về thư mục chứa file, Naota cuộn tới đúng dòng và tô sáng nó.
-8. Xoá hết chữ trong ô tìm (hoặc bấm **✕**, hoặc nhấn **Esc**) để quay lại danh sách thư mục.
+1. Bấm vào ô **Tìm file trong toàn brain...** trên cùng.
+2. Chọn cách tìm: chip **Tên** để khớp tên file, chip **Nội dung** để tìm chữ bên trong file.
+3. Gõ từ cần tìm. Ngừng gõ một chút là Naota tự tìm. Muốn tìm ngay thì bấm **Enter**.
+4. Danh sách đổi thành kết quả. Mỗi dòng có: tên file, đường dẫn, đoạn trích (khi tìm theo nội dung), và nhãn cho biết khớp ở đâu: **Tên file** hoặc **Trong nội dung · dòng 42**.
+5. Bấm **Mở** (hoặc bấm thẳng vào tên file) để mở file.
+6. Bấm **⤓ Tải** để tải file đó về luôn, khỏi vào thư mục chứa nó.
+7. Bấm **Vị trí** để về thư mục chứa file. Naota cuộn tới đúng dòng và tô sáng nó.
+8. Xoá chữ trong ô tìm (hoặc bấm **✕**, hoặc bấm **Esc**) để quay lại danh sách thư mục.
 
-Vài điều nên biết về tìm kiếm:
+Vài điều cần biết khi tìm:
 
-- Phạm vi quét luôn là **gốc brain**, kể cả khi trần duyệt của bạn đang mở tới cả ổ đĩa. Naota cố ý không quét cả ổ đĩa vì sẽ rất chậm.
-- Tìm theo **tên** không phân biệt dấu tiếng Việt: gõ `bao cao` vẫn ra `báo-cáo.md`. Áp dụng cho mọi loại file.
-- Tìm theo **nội dung** chỉ quét file dạng chữ (.md, .txt, .json, .yaml, .csv, .py, .js...), bỏ qua file nặng hơn 1MB, và bỏ qua các thư mục kỹ thuật `.git`, `node_modules`, `__pycache__`, `.obsidian`, `.trash`, `.venv` cùng mọi thư mục ẩn.
+- Naota luôn tìm từ **gốc brain**, kể cả khi bạn đang mở được tới cả ổ đĩa. Cố ý không quét cả ổ đĩa vì sẽ rất chậm.
+- Tìm theo **tên** không phân biệt dấu tiếng Việt: gõ `bao cao` vẫn ra `báo-cáo.md`. Áp cho mọi loại file.
+- Tìm theo **nội dung** chỉ đọc file chữ (.md, .txt, .json, .yaml, .csv, .py, .js...), bỏ qua file nặng hơn 1MB, bỏ qua các thư mục kỹ thuật `.git`, `node_modules`, `__pycache__`, `.obsidian`, `.trash`, `.venv` và mọi thư mục ẩn.
 - Chế độ **Nội dung** cần ít nhất 2 ký tự. Gõ 1 ký tự thì Naota nhắc "Nhập ít nhất 2 ký tự để tìm trong nội dung."
 - Không có kết quả thì hiện `Không tìm thấy file phù hợp với "<từ khoá>".`
-- Ô **Tìm note...** ở cột VAULT bên trái dùng chung đường tìm này. Trước đây nó tự bò cả vault từ trình duyệt, mỗi thư mục một lượt hỏi máy chủ, nên qua mạng tới VPS thì chậm hẳn so với ô tìm ở trang này. Nay hai ô nhanh như nhau.
+- Ô **Tìm note...** ở cột VAULT bên trái dùng chung cách tìm này. Trước đây ô đó tự dò cả vault từ trình duyệt, mỗi thư mục hỏi máy chủ một lần, nên khi qua mạng tới VPS thì chậm hơn hẳn ô tìm ở trang này. Nay hai ô nhanh như nhau.
 
-### Duyệt thư mục
+### Đi qua các thư mục
 
-1. Bấm vào **tên thư mục** (dòng có biểu tượng 📁) để đi vào trong.
-2. Dùng breadcrumb ở trên, nút **↑ Lên**, hoặc nút **⌂ Brain** để quay ra.
-3. Bấm vào **tên file** (hoặc biểu tượng của nó) cũng mở file luôn: file chữ, ảnh và PDF mở trong trình sửa ngay tại trang, các loại còn lại mở ở tab mới.
+1. Bấm vào **tên thư mục** (dòng có 📁) để vào trong.
+2. Dùng thanh đường dẫn, nút **↑ Lên** hoặc **⌂ Brain** để quay ra.
+3. Bấm vào **tên file** (hoặc biểu tượng của nó) cũng mở file luôn. File chữ, ảnh và PDF mở trong trình sửa ngay tại trang. Các loại khác mở ở tab mới.
 4. Thư mục trống thì danh sách hiện "Thư mục trống."
 
-### Mở và sửa file văn bản
+### Mở và sửa file chữ
 
-1. Rê chuột vào dòng file, bấm nút **Sửa**. (Hoặc bấm thẳng vào tên file.)
-2. Trình sửa mở **ngay trong trang**, thế chỗ danh sách file - không phải cửa sổ bật lên đè lên màn hình. Đây đúng là trình sửa bạn vẫn dùng khi mở file từ khung chat, nên mọi thứ giống hệt: với file dạng chữ (.md, .txt, .json, .yaml, .yml, .csv, .js, .ts, .py, .html, .css, .toml, .ini, .log, .sh, .bat, .xml, .svg, .env) có ô soạn thảo, và riêng .md có thêm hai chế độ **Sửa** (soạn trực quan như Word) / **Nguồn** (markdown thô) cùng thanh định dạng. File `.html` mở ở chế độ **Xem trước**: trang chạy thật như mở bằng trình duyệt (ảnh, CSS, JS đặt cạnh file theo đường dẫn tương đối vẫn hiện đủ), bấm **Mã nguồn** để xem và sửa code. Sửa xong bấm lại Xem trước là thấy thay đổi ngay, chưa cần lưu. Trang chạy trong khung cách ly nên không đọc được dữ liệu của Naota; trang nào tự tải file dữ liệu lúc chạy (kiểu `fetch("./data.json")`) thì dùng nút **↗** mở tab mới hoặc link Chia sẻ.
-3. Sửa xong bấm **💾 Lưu** (hoặc `Ctrl` + `S`). Khi lưu thành công, nút đổi thành **✓ Đã lưu** rồi trở lại như cũ.
-4. Bấm **✕** (hoặc phím `Esc`) để đóng và quay lại danh sách file. Danh sách tự nạp lại, nên file bạn vừa đổi tên hay xoá ngay trong trình sửa hiện đúng trạng thái mới.
+1. Rê chuột vào dòng file, bấm **Sửa**. Hoặc bấm thẳng vào tên file.
+2. Trình sửa mở **ngay trong trang**, thế chỗ danh sách file, không phải cửa sổ bật lên đè lên màn hình. Đây đúng là trình sửa bạn dùng khi mở file từ khung chat, nên mọi thứ y hệt.
+   - File chữ (.md, .txt, .json, .yaml, .yml, .csv, .js, .ts, .py, .html, .css, .toml, .ini, .log, .sh, .bat, .xml, .svg, .env) có ô soạn thảo.
+   - File .md có thêm hai chế độ **Sửa** (soạn trực quan như Word) và **Nguồn** (markdown thô), kèm thanh định dạng.
+   - File `.html` mở ở chế độ **Xem trước**: trang chạy thật như mở bằng trình duyệt. Ảnh, CSS, JS đặt cạnh file theo đường dẫn tương đối vẫn hiện đủ. Bấm **Mã nguồn** để xem và sửa code. Sửa xong bấm lại Xem trước là thấy ngay, chưa cần lưu. Trang chạy trong một khung cách ly nên không đọc được dữ liệu của Naota. Trang nào lúc chạy tự tải file dữ liệu (kiểu `fetch("./data.json")`) thì dùng nút **↗** mở tab mới, hoặc dùng link Chia sẻ.
+3. Sửa xong bấm **💾 Lưu** (hoặc `Ctrl` + `S`). Lưu được thì nút đổi thành **✓ Đã lưu** rồi trở lại như cũ.
+4. Bấm **✕** (hoặc `Esc`) để đóng và về danh sách file. Danh sách tự nạp lại, nên file vừa đổi tên hay xoá ngay trong trình sửa hiện đúng trạng thái mới.
 5. Thanh trên trình sửa còn có: đổi tên, xoá, **↗** mở tab mới, **⤓ Tải** về máy, và nút phóng to toàn màn hình.
-6. **Số từ và số ký tự** hiện ở cuối thanh công cụ, tự cập nhật khi bạn gõ. Ghi chú `.md` chỉ đếm chữ hiện ra, không tính ký hiệu định dạng (`#`, `**`, đường link). Rê chuột vào con số để xem số ký tự không tính khoảng trắng.
+6. **Số từ và số ký tự** hiện ở cuối thanh công cụ, tự cập nhật khi gõ. Với ghi chú `.md`, chỉ đếm chữ hiện ra, không tính ký hiệu định dạng (`#`, `**`, đường link). Rê chuột vào con số để xem số ký tự không tính khoảng trắng.
 
-**Khối "Thuộc tính" ở đầu note .md.** Nếu file mở đầu bằng khối `---` (frontmatter: `type`, `status`, `created`...), Naota hiện nó thành một khối riêng, **khoá lại không cho sửa** trong chế độ Sửa. Đó là metadata chứ không phải văn bản, và khoá lại chính là thứ giữ cho nó nguyên vẹn từng ký tự sau mỗi lần lưu. Muốn sửa metadata thì chuyển sang chế độ **Nguồn**.
+**Khối "Thuộc tính" ở đầu note .md.** File mở đầu bằng khối `---` (frontmatter: `type`, `status`, `created`...) thì Naota hiện khối đó riêng và **khoá lại, không cho sửa** ở chế độ Sửa. Đó là thông tin mô tả, không phải văn bản. Khoá lại là để nó còn nguyên từng ký tự sau mỗi lần lưu. Muốn sửa thì chuyển sang chế độ **Nguồn**.
 
-### Lùi về / Tiến lên giữa các note
+### Lùi về và tiến lên giữa các note
 
-Đọc một note wiki là đi theo chuỗi liên kết: bấm một `[[wikilink]]` là sang note khác. Hai nút mũi tên **‹ ›** ở **góc trên bên trái**, ngay trước tên file, đưa bạn đi lại trên vệt đó - đúng như nút Lùi/Tiến của trình duyệt.
+Đọc note wiki là đi theo chuỗi liên kết: bấm một `[[wikilink]]` là sang note khác. Hai nút mũi tên **‹ ›** ở **góc trên bên trái**, ngay trước tên file, cho bạn đi lại trên đường đó, giống nút Lùi/Tiến của trình duyệt.
 
-- **Bấm mũi tên trái** để quay lại note vừa đọc, **mũi tên phải** để tiến lên lại.
-- **Rê chuột vào nút là biết sẽ tới đâu.** Tooltip gọi thẳng tên file, ví dụ "Lùi về: Ý Tưởng Sản Phẩm.md". Đi sâu bốn năm tầng liên kết thì nhớ mình từ đâu tới là chuyện không dễ, nên nút nói hộ.
-- **Hết chỗ để đi thì nút mờ đi chứ không biến mất.** Nút ẩn hiện làm thanh tiêu đề nhảy, và bạn sẽ không bao giờ biết là có nút đó.
-- **Phím tắt: `Alt` + `←` và `Alt` + `→`.** Chuột có nút lùi/tiến bên hông cũng dùng được luôn.
-- Vệt đường đi **giữ nguyên khi bạn đóng trình sửa** rồi mở lại (đóng ra để chat về chính note đó là chuyện thường), và **tự xoá khi bạn đổi sang brain khác** - vì mọi bước trong vệt đều thuộc brain cũ.
-- Đang đứng giữa vệt mà mở một note mới thì phần phía trước bị cắt, y như trình duyệt.
+- **Mũi tên trái** về note vừa đọc, **mũi tên phải** tiến lên lại.
+- **Rê chuột vào nút là biết sẽ tới đâu.** Chú thích ghi tên file, ví dụ "Lùi về: Ý Tưởng Sản Phẩm.md". Đi sâu bốn năm tầng liên kết thì khó nhớ mình từ đâu tới, nên nút nói giùm.
+- **Hết đường thì nút mờ đi, không biến mất.** Nút lúc có lúc không sẽ làm thanh tiêu đề nhảy, và bạn sẽ không bao giờ biết có nút đó.
+- **Phím tắt: `Alt` + `←` và `Alt` + `→`.** Chuột có nút lùi/tiến bên hông cũng dùng được.
+- Đường đi **còn nguyên khi bạn đóng trình sửa** rồi mở lại (đóng ra để chat về chính note đó là chuyện thường), và **tự xoá khi bạn đổi sang brain khác**, vì mọi bước trên đường đều thuộc brain cũ.
+- Đang ở giữa đường mà mở một note mới thì phần phía trước bị cắt, như trình duyệt.
 
-**Rời một file đang sửa dở thì Naota tự lưu trước.** Bấm mũi tên, bấm một wikilink, hay bấm file khác trong cây - nếu bạn có sửa gì mà chưa bấm Lưu, Naota lưu lại rồi mới đi. Nếu lưu hỏng (mất mạng, file bị khoá) thì **Naota không đi đâu cả** và nút Lưu hiện lỗi, để bài bạn vừa viết không bị vứt đi âm thầm. File bạn chỉ mở ra đọc rồi rời đi thì không bị ghi lại gì cả.
+**Rời một file đang sửa dở thì Naota tự lưu trước.** Bấm mũi tên, bấm một wikilink, hay bấm file khác trong cây: nếu bạn có sửa mà chưa Lưu, Naota lưu rồi mới đi. Lưu hỏng (mất mạng, file bị khoá) thì **Naota đứng yên** và nút Lưu báo lỗi, để bài vừa viết không bị mất âm thầm. File chỉ mở ra đọc rồi rời đi thì không bị ghi gì.
 
-**Mở file nào thì Naota làm việc trên file đó.** Ngay khi mở một file văn bản để sửa, Naota tự **ghim** file đó vào khung chat: một thẻ màu cam hiện phía trên thanh nhập, ghi tên file kèm dòng "đang mở - bấm để sửa tiếp". Từ lúc đó bạn hỏi gì thì Naota cũng đã có sẵn file đó làm đầu vào, khỏi phải dán đường dẫn hay mô tả lại. Bảo "dọn lại phần quá hạn giúp anh" hay "viết thêm mục kết luận" mà không nói file nào thì Naota ghi thẳng vào chính file đang mở.
+**Mở file nào thì Naota làm việc trên file đó.** Vừa mở một file chữ để sửa, Naota tự **ghim** file đó vào khung chat: một thẻ màu cam hiện phía trên ô nhập, ghi tên file kèm dòng "đang mở - bấm để sửa tiếp". Từ lúc đó hỏi gì Naota cũng đã có file đó làm đầu vào, không phải dán đường dẫn hay tả lại. Bảo "dọn lại phần quá hạn giúp anh" hay "viết thêm mục kết luận" mà không nói file nào thì Naota ghi thẳng vào file đang mở.
 
-Thẻ ghim khác thẻ file đính kèm ở ba chỗ:
-- **Chỉ có một.** Mở file khác là thẻ đổi theo file mới, không cộng dồn.
-- **Không mất sau khi gửi.** File đính kèm gửi xong là biến mất; thẻ ghim ở lại suốt cuộc trò chuyện vì nó là file bạn đang làm việc trên đó. Đóng cửa sổ sửa cũng không bỏ ghim - đóng ra để quay sang chat về chính file đó là chuyện thường.
-- **Bấm vào thẻ là quay lại sửa file đó.** Đóng trình sửa rồi chat vài lượt, muốn sửa tiếp thì bấm thẳng vào thẻ (hoặc chọn thẻ bằng phím Tab rồi Enter) - file mở lại trong trình sửa, cây vault bên trái tự xổ tới đúng nhánh chứa nó, khỏi đi tìm lại từ đầu. Nếu file đang mở sẵn thì Naota chỉ đưa bạn về đó chứ không nạp lại, nên chữ đang gõ dở không mất. Trên điện thoại, thẻ mở file trong khung sửa bung giữa màn hình. Bấm dấu **✕** trên thẻ vẫn là bỏ ghim chứ không mở file.
+Thẻ ghim khác thẻ file đính kèm ở ba điểm:
 
-Bỏ ghim bằng cách bấm **✕** trên thẻ. Ghim cũng tự bỏ khi bạn đổi sang brain khác hoặc xoá chính file đang ghim, và nó sống qua F5 nên tải lại trang không mất mạch làm việc.
+- **Chỉ có một thẻ.** Mở file khác thì thẻ đổi sang file mới, không cộng dồn.
+- **Không mất sau khi gửi.** File đính kèm gửi xong là biến mất. Thẻ ghim ở lại suốt cuộc trò chuyện, vì đó là file bạn đang làm. Đóng trình sửa cũng không bỏ ghim, vì đóng ra để chat về chính file đó là chuyện thường.
+- **Bấm vào thẻ là quay lại sửa file đó.** Đóng trình sửa, chat vài lượt, muốn sửa tiếp thì bấm thẳng vào thẻ (hoặc dùng phím Tab chọn thẻ rồi Enter). File mở lại trong trình sửa, cây vault bên trái tự mở tới đúng nhánh chứa nó, không phải tìm lại. File đang mở sẵn thì Naota chỉ đưa bạn về đó, không nạp lại, nên chữ đang gõ dở không mất. Trên điện thoại, thẻ mở file trong khung sửa bung giữa màn hình. Bấm dấu **✕** trên thẻ vẫn là bỏ ghim, không mở file.
+
+Muốn bỏ ghim thì bấm **✕** trên thẻ. Ghim cũng tự bỏ khi bạn đổi sang brain khác hoặc xoá chính file đang ghim. Ghim còn nguyên sau F5, nên tải lại trang không mất mạch làm việc.
 
 Lưu ý:
-- Nút **Sửa** chỉ xuất hiện với các loại file văn bản nêu trên.
-- File lớn hơn 2MB sẽ không mở để xem trong trình duyệt. Naota báo bạn tải về thay vì mở.
-- Nếu file là dạng nhị phân (không phải văn bản), trình sửa đề nghị **⤓ Tải** về thay vì hiển thị ô soạn thảo.
 
-### Chữa file .md hỏng từ bản cũ
+- Nút **Sửa** chỉ có ở các loại file chữ kể trên.
+- File lớn hơn 2MB không mở xem trong trình duyệt. Naota bảo bạn tải về.
+- File không phải dạng chữ thì trình sửa mời bạn **⤓ Tải** về, không hiện ô soạn thảo.
 
-Bản Naota **trước đây** có một lỗi âm thầm: mở note `.md` trong trình sửa trực quan rồi bấm Lưu là khối `---` ở đầu note (frontmatter: `type`, `status`, `created`...) bị biến thành `* * *`, và mỗi lần mở ra sửa lại thêm một lớp dấu gạch chéo vào chữ (`1.` → `1\.` → `1\\.`). File vẫn mở được, nhưng metadata coi như mất - Naota, dataview và Obsidian đều đọc trượt từ đó.
+### Chữa file .md bị hỏng bởi bản cũ
 
-Bản này đã bịt đường đó. Với file lỡ hỏng rồi:
+Bản Naota **trước đây** có một lỗi âm thầm. Mở note `.md` bằng trình sửa trực quan rồi bấm Lưu thì khối `---` ở đầu note (frontmatter: `type`, `status`, `created`...) bị đổi thành `* * *`. Mỗi lần mở ra sửa lại còn thêm một lớp dấu gạch chéo vào chữ (`1.` thành `1\.` rồi `1\\.`). File vẫn mở được, nhưng thông tin mô tả coi như mất: Naota, dataview và Obsidian đều đọc sai từ đó.
 
-1. Vào trang **Tệp tin**. Naota tự soi cả brain một lượt ngay khi bạn vào. **Không có file nào hỏng thì không hiện gì cả** - im lặng là tin tốt.
-2. Có thì hiện một khung vàng ở đầu trang, kèm danh sách file và hỏng ở chỗ nào.
-3. Bấm **Chữa hết N file**. Naota dựng lại khối thuộc tính và gỡ dấu gạch chéo thừa, rồi báo lại số file đã chữa.
+Bản này đã chặn lỗi đó. Với file lỡ hỏng rồi thì:
 
-Brain nào soi ra **sạch** thì Naota nhớ và **thôi soi lại** ở những lần mở trang sau. Vòng soi này đọc toàn bộ file `.md` của brain, nên với brain vài nghìn note nó làm trang Tệp tin mở chậm hẳn và cả ô tìm kiếm cũng ì theo. Vết hỏng thì do một bản không còn tồn tại gây ra, nên sạch một lần là sạch hẳn. Brain còn file hỏng thì vẫn soi lại mỗi lần vào, tới khi bạn bấm chữa. Chép một vault cũ từ máy khác vào và muốn soi lại thì mở `/files/md-hong?force=1`.
+1. Vào trang **Tệp tin**. Naota tự soi cả brain một lượt ngay khi bạn vào. **Không có file hỏng thì không hiện gì**, im lặng là tin tốt.
+2. Có thì đầu trang hiện một khung vàng, kèm danh sách file và chỗ hỏng.
+3. Bấm **Chữa hết N file**. Naota dựng lại khối thuộc tính, gỡ dấu gạch chéo thừa, rồi báo số file đã chữa.
 
-Naota chỉ sửa thứ mà **chỉ lỗi đó mới tạo ra được**: khối `* * *` ở ngay đầu file kẹp giữa toàn dòng trông như metadata, và chuỗi từ hai dấu gạch chéo trở lên. Đường kẻ ngang giữa bài, file có frontmatter còn lành, hay một dấu gạch chéo lẻ bạn cố ý gõ - đều không bị đụng tới.
+Brain nào soi ra **sạch** thì Naota nhớ và **không soi lại** ở các lần mở trang sau. Vòng soi đọc mọi file `.md` của brain, nên với brain vài nghìn note nó làm trang Tệp tin mở chậm hẳn, ô tìm cũng ì theo. Còn lỗi thì do một bản đã không còn gây ra, nên sạch một lần là sạch luôn. Brain còn file hỏng thì vẫn soi lại mỗi lần vào, tới khi bạn bấm chữa. Chép một vault cũ từ máy khác vào mà muốn soi lại thì mở `/files/md-hong?force=1`.
 
-### Khi link trỏ trượt: Naota đi tìm hộ
+Naota chỉ sửa đúng những thứ **chỉ lỗi đó mới tạo ra**: khối `* * *` ngay đầu file, kẹp giữa toàn những dòng trông như thông tin mô tả, và chuỗi từ hai dấu gạch chéo trở lên. Đường kẻ ngang giữa bài, file có frontmatter còn lành, hay một dấu gạch chéo lẻ bạn cố ý gõ, đều không bị đụng tới.
 
-Đường dẫn trong chat có lúc lệch tên file trên đĩa - hay gặp nhất là chat ghi có dấu ("Kế hoạch...") còn file lưu không dấu ("Ke Hoach..."). Trước đây bấm vào là rơi vào một trang trống ghi "Không phải thư mục". Nay:
+### Khi đường dẫn trỏ sai: Naota tìm giùm
 
-- Đường dẫn trỏ vào **một file** (dù trông như tên thư mục) thì Naota mở thẳng file đó ra sửa.
-- Đường dẫn **không có gì ở đó** thì Naota mở thư mục gần nhất còn tồn tại, nói rõ đã tìm cái gì, rồi **tự dò cả brain theo tên** (không phân biệt dấu tiếng Việt) và bày ra danh sách file tên gần giống - bấm một phát là mở.
-- Mở file trực tiếp trong trình sửa mà không thấy file cũng vậy: trình sửa gợi ý luôn các file tên gần giống thay vì báo lỗi rồi thôi.
+Có lúc đường dẫn trong chat lệch với tên file trên đĩa. Hay gặp nhất là chat ghi có dấu ("Kế hoạch...") mà file lưu không dấu ("Ke Hoach..."). Trước đây bấm vào là ra một trang trống ghi "Không phải thư mục". Nay thì:
+
+- Đường dẫn trỏ vào **một file** (dù trông như tên thư mục) thì Naota mở thẳng file đó để sửa.
+- Đường dẫn **không có gì ở đó** thì Naota mở thư mục gần nhất còn có, nói rõ đã tìm gì, rồi **tự dò cả brain theo tên** (không phân biệt dấu tiếng Việt) và đưa ra danh sách file tên gần giống. Bấm một cái là mở.
+- Mở file thẳng trong trình sửa mà không thấy file cũng vậy: trình sửa gợi ý luôn các file tên gần giống, không chỉ báo lỗi rồi thôi.
 
 ### Xem ảnh và PDF ngay trong dashboard
 
-1. Rê chuột vào dòng file ảnh (.png, .jpg, .jpeg, .gif, .webp, .bmp, .ico) hoặc .pdf, bấm nút **Xem** (chú thích: "Xem trước"). Bấm thẳng vào tên file cũng ra kết quả y hệt.
-2. Ảnh hiện luôn trong trình sửa; PDF nhúng vào khung đọc ngay tại chỗ.
-3. Trên thanh còn có **↗** để mở file ở tab riêng và **⤓ Tải** để tải về máy. Bấm **✕** (hoặc `Esc`) để quay lại danh sách.
+1. Rê chuột vào dòng file ảnh (.png, .jpg, .jpeg, .gif, .webp, .bmp, .ico) hoặc .pdf, bấm **Xem** ("Xem trước"). Bấm thẳng vào tên file cũng vậy.
+2. Ảnh hiện ngay trong trình sửa. PDF nhúng vào khung đọc tại chỗ.
+3. Trên thanh có **↗** để mở file ở tab riêng và **⤓ Tải** để tải về. Bấm **✕** (hoặc `Esc`) để về danh sách.
 
-Các loại file còn lại (video, file nén, file dữ liệu...) không có nút Sửa cũng không có nút Xem, mà có nút **Mở** (chú thích: "Mở trong tab mới"). Nói cách khác, mỗi dòng file luôn có đúng một nút xem/mở, chỉ khác tên tuỳ loại.
+Các loại file khác (video, file nén, file dữ liệu...) không có nút Sửa hay Xem, mà có nút **Mở** ("Mở trong tab mới"). Tức là dòng file nào cũng có đúng một nút để xem hay mở, chỉ khác tên theo loại file.
 
 ### Tạo file mới
 
 1. Bấm **+ File** trên thanh công cụ.
-2. Nhập tên file, nhớ kèm đuôi. Ví dụ: `ghi-chu.md`.
-3. Naota tạo file rỗng ngay trong thư mục hiện tại. Bạn có thể bấm **Sửa** để nhập nội dung.
+2. Nhập tên file, nhớ có đuôi. Ví dụ: `ghi-chu.md`.
+3. Naota tạo file rỗng ngay trong thư mục đang mở. Bấm **Sửa** để viết nội dung.
 
 ### Tạo thư mục mới
 
 1. Bấm **+ Thư mục**.
 2. Nhập tên thư mục.
-3. Thư mục mới xuất hiện trong thư mục hiện tại.
+3. Thư mục mới hiện trong thư mục đang mở.
 
 ### Tải file lên
 
 1. Bấm **⤒ Tải lên**.
-2. Chọn một hoặc nhiều file từ máy của bạn.
-3. Naota tải lần lượt vào thư mục hiện tại rồi làm mới danh sách.
+2. Chọn một hay nhiều file từ máy.
+3. Naota tải lần lượt vào thư mục đang mở rồi làm mới danh sách.
 
-Nếu trong thư mục đã có file trùng tên, Naota tự thêm hậu tố số vào tên file mới (ví dụ `bao-cao_1.pdf`) để không ghi đè file cũ.
+Thư mục đã có file trùng tên thì Naota tự thêm số vào cuối tên file mới (ví dụ `bao-cao_1.pdf`), không ghi đè file cũ.
 
 ### Tải file về máy
 
-1. Bấm nút **⤓ Tải** ở dòng file.
-2. File về máy theo cơ chế tải xuống của trình duyệt, giữ nguyên tên gốc kể cả tên tiếng Việt có dấu.
+1. Bấm **⤓ Tải** ở dòng file.
+2. File về máy theo cách tải xuống thường của trình duyệt, giữ nguyên tên gốc, kể cả tên tiếng Việt có dấu.
 
-Nút này có ở **mọi loại file**, không riêng .md: ảnh, PDF, video, file nén, bảng tính, file dữ liệu đều tải về được. Kết quả tìm kiếm cũng có nút **⤓ Tải** ngay cạnh nút Mở, nên tìm thấy là tải được luôn, không cần đi vào thư mục chứa nó.
+Nút này có ở **mọi loại file**, không riêng .md: ảnh, PDF, video, file nén, bảng tính, file dữ liệu đều tải được. Kết quả tìm kiếm cũng có nút **⤓ Tải** cạnh nút Mở, nên tìm thấy là tải được ngay.
 
-Cửa sổ xem/sửa file cũng luôn có nút **⤓ Tải** trên đầu, kể cả khi file đang mở ở chế độ sửa (trước đây file sửa được chỉ có nút Lưu).
+Khung xem và sửa file luôn có nút **⤓ Tải** ở trên, kể cả khi đang ở chế độ sửa (trước đây file sửa được chỉ có nút Lưu).
 
 ### Tải cả thư mục về máy (nén .zip)
 
-Có hai đường, dùng đường nào cũng ra kết quả như nhau:
+Có hai cách, kết quả như nhau:
 
-- Bấm **⤓ Zip** ở dòng thư mục trong danh sách.
-- Đi vào thư mục đó rồi bấm **⤓ Tải thư mục** trên thanh công cụ.
+- bấm **⤓ Zip** ở dòng thư mục trong danh sách;
+- hoặc vào thư mục đó rồi bấm **⤓ Tải thư mục** trên thanh công cụ.
 
-Naota đo thư mục trước, rồi nén toàn bộ bên trong (giữ nguyên cây thư mục con) thành một file .zip đặt theo tên thư mục, ví dụ `attachments.zip`. Vài điều nên biết:
+Naota đo thư mục trước, rồi nén mọi thứ bên trong (giữ nguyên cây thư mục con) thành một file .zip mang tên thư mục, ví dụ `attachments.zip`. Cần biết:
 
-- Trong lúc nén, cuối màn hình hiện một dòng báo "Đang nén..." kèm số file và dung lượng, bên dưới là thanh tiến độ với số phần trăm đã nén xong. Đây là số thật Naota đếm trong lúc nén, không phải ước lượng. Thư mục lớn có thể mất vài chục giây tới vài phút, và trình duyệt chưa hiện thanh tải cho tới khi nén xong. Dòng báo tự tắt khi file bắt đầu tải về; chạm vào nó để tắt sớm.
-- Thư mục nặng hơn 200MB thì Naota hỏi lại trước khi nén, kèm số file và dung lượng ước tính, để bạn khỏi ngồi chờ oan.
-- Trần an toàn là 20.000 file hoặc 2GB. Vượt trần Naota báo thẳng và đề nghị bạn tải từng thư mục con - rào này để một cú bấm nhầm ở thư mục gốc ổ đĩa không kéo cả ổ đĩa vào file nén.
-- Thư mục rỗng thì Naota báo không có gì để tải thay vì đưa bạn một file .zip trống.
+- Lúc nén, cuối màn hình hiện dòng "Đang nén..." kèm số file và dung lượng, bên dưới là thanh tiến độ có phần trăm đã nén. Đây là số thật Naota đếm khi nén, không phải ước lượng. Thư mục lớn có thể mất vài chục giây tới vài phút, và trình duyệt chưa hiện thanh tải cho tới khi nén xong. Dòng báo tự tắt khi file bắt đầu về. Chạm vào nó để tắt sớm.
+- Thư mục nặng hơn 200MB thì Naota hỏi lại trước khi nén, kèm số file và dung lượng ước tính, để bạn không phải ngồi chờ oan.
+- Mức tối đa là 20.000 file hoặc 2GB. Vượt mức thì Naota báo thẳng và bảo bạn tải từng thư mục con. Mức này để một cú bấm nhầm ở gốc ổ đĩa không kéo cả ổ đĩa vào file nén.
+- Thư mục rỗng thì Naota báo không có gì để tải, không đưa bạn một file .zip trống.
 - Thư mục con rỗng vẫn được giữ trong file .zip.
 
-Cây file bên trang ghi chú cũng có nút **⤓** y hệt: đứng ở file thì tải file, đứng ở thư mục thì tải cả thư mục dạng .zip.
+Cây file ở trang ghi chú cũng có nút **⤓** y như vậy: đứng ở file thì tải file, đứng ở thư mục thì tải cả thư mục dạng .zip.
 
 ### Đổi tên
 
-1. Rê chuột vào dòng file hoặc thư mục, bấm **Đổi tên**.
-2. Nhập tên mới rồi xác nhận. Bỏ trống hoặc giữ nguyên tên cũ thì không có gì thay đổi.
+1. Rê chuột vào dòng file hay thư mục, bấm **Đổi tên**.
+2. Nhập tên mới rồi xác nhận. Để trống hoặc giữ tên cũ thì không có gì thay đổi.
 
-Ký tự lạ trong tên sẽ được Naota thay bằng dấu gạch dưới cho an toàn, nên tên thực tế có thể khác nhẹ so với tên bạn gõ. Chữ tiếng Việt có dấu, dấu chấm, gạch ngang, gạch dưới, khoảng trắng và ngoặc đơn thì được giữ nguyên.
+Ký tự lạ trong tên được Naota thay bằng dấu gạch dưới cho an toàn, nên tên thật có thể hơi khác tên bạn gõ. Chữ tiếng Việt có dấu, dấu chấm, gạch ngang, gạch dưới, khoảng trắng và ngoặc đơn thì giữ nguyên.
 
 ### Xoá
 
 1. Rê chuột vào dòng cần xoá, bấm **Xoá** (nút màu cảnh báo).
-2. Naota hỏi xác nhận: `Xoá "<tên>"? Không thể hoàn tác.` Bấm đồng ý mới xoá.
-3. Với thư mục, thao tác xoá sẽ xoá luôn toàn bộ file bên trong.
+2. Naota hỏi lại: `Xoá "<tên>"? Không thể hoàn tác.` Đồng ý thì mới xoá.
+3. Xoá thư mục là xoá luôn mọi file bên trong.
 
-Cảnh báo: thao tác xoá không có thùng rác, không hoàn tác được. Hãy chắc chắn trước khi xác nhận. Naota không cho phép xoá thư mục gốc của brain cũng như thư mục trần duyệt, báo "Không thể xoá thư mục gốc / brain".
+Cảnh báo: xoá ở đây không có thùng rác, không lấy lại được. Hãy chắc chắn trước khi đồng ý. Naota không cho xoá thư mục gốc của brain hay thư mục ở mức cao nhất, và báo "Không thể xoá thư mục gốc / brain".
 
 ### Chia sẻ một file ra ngoài (link `/s/`)
 
-Trong khung mở file có nút **Chia sẻ**: nó cho ra một đường link gửi cho ai người đó cũng xem được, không cần đăng nhập Naota. File `.md` hiện thành trang đã dựng sẵn (đậm, nghiêng, ảnh), còn file `.html` thì **chạy thật** như một app nhỏ.
+Khung mở file có nút **Chia sẻ**. Nút này tạo một đường link: gửi cho ai thì người đó xem được, không cần đăng nhập Naota. File `.md` hiện thành trang đã dựng sẵn (đậm, nghiêng, ảnh). File `.html` thì **chạy thật** như một app nhỏ.
 
-Trang chia sẻ chạy trong một hộp cách ly: script trong đó không đọc được cookie đăng nhập của bạn và không gọi được API của Naota. Đó là điều kiện để dám mở một file `.html` do AI viết ra cho người lạ xem. Cái giá của nó là ba điều cần biết khi làm app để chia sẻ:
+Trang chia sẻ chạy trong một hộp cách ly: code trong đó không đọc được cookie đăng nhập của bạn, không gọi được API của Naota. Có vậy mới dám mở một file `.html` do AI viết cho người lạ xem. Đổi lại, khi làm app để chia sẻ cần biết ba điều:
 
-- **Đọc dữ liệu bằng đường dẫn tương đối** (`./data.json`), đừng trỏ vào `/files/raw`. Link chia sẻ phục vụ được các file nằm **cạnh** trang; còn `/files/raw` đòi cookie đăng nhập nên người xem nhận lỗi 401 và app hiện trống trơn.
+- **Đọc dữ liệu bằng đường dẫn tương đối** (`./data.json`), đừng trỏ vào `/files/raw`. Link chia sẻ phục vụ được các file nằm **cạnh** trang. Còn `/files/raw` cần cookie đăng nhập, nên người xem gặp lỗi 401 và app trống trơn.
 - **Để app trong một thư mục riêng** (`apps/bang-gia/index.html` cùng dữ liệu của nó), đừng để ngay gốc brain. Chỉ trang nằm trong thư mục riêng mới được đọc file dữ liệu bên cạnh, vì "thư mục" của một trang ở gốc brain chính là cả kho ghi chú của bạn.
-- **Lưu tạm (localStorage) vẫn dùng được** nhưng chỉ sống tới khi đóng tab. Naota tự vá chỗ này khi phục vụ trang, nên app không bị chết giữa chừng như trước; đừng để trong đó thứ người xem không được phép mất.
+- **Lưu tạm (localStorage) vẫn dùng được**, nhưng chỉ còn tới khi đóng tab. Naota tự vá chỗ này khi phục vụ trang, nên app không còn chết giữa chừng như trước. Đừng để trong đó thứ người xem không được phép mất.
 
-Thu hồi link: bấm lại nút Chia sẻ rồi chọn thu hồi. Link chết ngay, và mọi file kèm theo nó cũng ngừng phục vụ.
+Thu hồi link: bấm lại nút Chia sẻ, chọn thu hồi. Link chết ngay, mọi file đi kèm cũng thôi phục vụ.
 
-Mọi link đang sống nằm ở trang **Chia sẻ**. Mỗi link có một **tên** tự lấy theo tiêu đề file: thẻ `<title>` của trang `.html`, `title:` hoặc dòng `#` đầu tiên của ghi chú `.md`. File không có tiêu đề thì lấy tên file, riêng `index.html` lấy tên thư mục chứa nó, nên năm app nhỏ không còn cùng hiện là "index.html". Bấm **Đổi tên** để đặt tên khác; để trống là quay về tên theo tiêu đề. Đổi tên không đổi đường link đã gửi đi. Ô tìm kiếm tìm theo tên link, tên file và thư mục.
+Mọi link đang dùng được nằm ở trang **Chia sẻ**. Mỗi link có một **tên**, tự lấy theo tiêu đề file: thẻ `<title>` của trang `.html`, hoặc `title:` hay dòng `#` đầu tiên của ghi chú `.md`. File không có tiêu đề thì lấy tên file. Riêng `index.html` lấy tên thư mục chứa nó, nên năm app nhỏ không còn cùng hiện là "index.html". Bấm **Đổi tên** để đặt tên khác, để trống là quay về tên theo tiêu đề. Đổi tên không đổi đường link đã gửi. Ô tìm kiếm tìm theo tên link, tên file và thư mục.
 
-## Hai thư mục là vùng cache, đừng để dữ liệu quý ở đó
+## Hai thư mục chỉ để chứa tạm, đừng để dữ liệu quý ở đó
 
-`attachments/` và `inbox/` của mỗi brain được Naota coi là **vùng cache**, không phải kho lưu trữ:
+Naota coi `attachments/` và `inbox/` của mỗi brain là **chỗ chứa tạm**, không phải kho lưu lâu dài:
 
-- File trong hai thư mục đó quá **30 ngày** sẽ tự bị dọn, và nếu tổng dung lượng vượt trần **300MB** thì Naota dọn từ cũ tới mới cho tới khi xuống dưới trần.
-- Riêng ghi chú `.md` lỡ nằm trong hai thư mục đó thì được chừa ra, không bị dọn.
-- Muốn tắt hẳn việc tự dọn, đặt `enabled: false` ở khoá `media` trong `settings.json`. Ngưỡng ngày và dung lượng cũng chỉnh ở đó.
-- Ảnh cũ đã hết hạn khi hiện lại trong hội thoại sẽ thành một ô xám viền đứt ghi **"Ảnh đã hết hạn"** thay vì biểu tượng ảnh vỡ.
+- File trong hai thư mục này quá **30 ngày** thì tự bị dọn. Tổng dung lượng vượt **300MB** thì Naota dọn từ file cũ nhất cho tới khi xuống dưới mức đó.
+- Riêng ghi chú `.md` lỡ nằm trong đó thì được giữ lại, không bị dọn.
+- Muốn tắt hẳn việc tự dọn, đặt `enabled: false` ở khoá `media` trong `settings.json`. Số ngày và dung lượng cũng chỉnh ở đó.
+- Ảnh cũ đã hết hạn mà hiện lại trong hội thoại sẽ thành một ô xám viền đứt ghi **"Ảnh đã hết hạn"**, không phải biểu tượng ảnh vỡ.
 
-Kết luận thực dụng: tài liệu bạn muốn giữ lâu dài thì chuyển sang thư mục nguồn hoặc Wiki của brain, đừng để nằm trong `attachments/` hay `inbox/`.
+Tóm lại: tài liệu muốn giữ lâu thì chuyển sang thư mục nguồn hoặc Wiki của brain, đừng để trong `attachments/` hay `inbox/`.
 
-## Bảng tra nhanh nút và trạng thái
+## Muốn làm gì thì bấm gì
 
-| Bạn muốn | Bấm | Ghi chú |
-|---|---|---|
-| Tìm file theo tên | Ô tìm + chip `Tên` | Không phân biệt dấu tiếng Việt |
-| Tìm chữ trong file | Ô tìm + chip `Nội dung` | Chỉ file text, bỏ file >1MB, cần ≥2 ký tự |
-| Mở kết quả tìm | `Mở` | Hoặc bấm thẳng vào tên |
-| Nhảy tới thư mục chứa file | `Vị trí` | Cuộn tới và tô sáng dòng đó |
-| Thoát tìm kiếm | `✕` hoặc phím `Esc` | Về lại danh sách thư mục |
-| Vào thư mục | Tên thư mục (📁) | Có breadcrumb để quay ra |
-| Lùi một cấp | ↑ Lên | Tự ẩn khi đã ở trần duyệt |
-| Về gốc brain | ⌂ Brain | Cần khi bạn duyệt lạc ra ngoài brain |
-| Làm mới danh sách | ↻ | Đổi brain thì tự làm mới, không cần bấm |
-| Đọc/sửa file chữ | Sửa → 💾 Lưu | Chỉ với file văn bản, dưới 2MB |
-| Xem ảnh / PDF | Xem | Kèm nút ↗ Tab mới và ⤓ Tải |
-| Mở file loại khác | Mở | Mở ở tab mới |
-| Tạo file rỗng | + File | Nhớ gõ đuôi, vd `.md` |
-| Tạo thư mục | + Thư mục | |
-| Đưa file từ máy vào | ⤒ Tải lên | Chọn được nhiều file |
-| Lấy file về máy | ⤓ Tải | Có ở MỌI loại file, cả trong kết quả tìm kiếm |
-| Lấy cả thư mục về máy | ⤓ Zip (ở dòng thư mục) hoặc ⤓ Tải thư mục (thanh công cụ) | Nén .zip; trần 20.000 file / 2GB |
-| Đổi tên | Đổi tên | Ký tự lạ bị thay bằng `_` |
-| Xoá | Xoá | Có hỏi xác nhận, không hoàn tác |
+- **Tìm file theo tên**: ô tìm với chip `Tên`. Không phân biệt dấu tiếng Việt.
+- **Tìm chữ trong file**: ô tìm với chip `Nội dung`. Chỉ file chữ, bỏ file trên 1MB, cần từ 2 ký tự.
+- **Mở kết quả tìm**: `Mở`, hoặc bấm thẳng vào tên.
+- **Về thư mục chứa file**: `Vị trí`. Naota cuộn tới và tô sáng dòng đó.
+- **Thoát tìm kiếm**: `✕` hoặc phím `Esc`.
+- **Vào thư mục**: bấm tên thư mục (📁). Có thanh đường dẫn để quay ra.
+- **Lên một cấp**: ↑ Lên. Tự ẩn khi đã ở mức cao nhất.
+- **Về gốc brain**: ⌂ Brain. Cần khi bạn đi lạc ra ngoài brain.
+- **Làm mới danh sách**: ↻. Đổi brain thì tự làm mới.
+- **Đọc hay sửa file chữ**: Sửa rồi 💾 Lưu. Chỉ file chữ dưới 2MB.
+- **Xem ảnh hay PDF**: Xem. Có nút ↗ mở tab mới và ⤓ Tải.
+- **Mở file loại khác**: Mở, ra tab mới.
+- **Tạo file rỗng**: + File. Nhớ gõ đuôi, ví dụ `.md`.
+- **Tạo thư mục**: + Thư mục.
+- **Đưa file từ máy vào**: ⤒ Tải lên. Chọn được nhiều file.
+- **Lấy file về máy**: ⤓ Tải. Có ở MỌI loại file, cả trong kết quả tìm.
+- **Lấy cả thư mục về máy**: ⤓ Zip (ở dòng thư mục) hoặc ⤓ Tải thư mục (thanh công cụ). Nén .zip, tối đa 20.000 file hoặc 2GB.
+- **Đổi tên**: Đổi tên. Ký tự lạ bị thay bằng `_`.
+- **Xoá**: Xoá. Có hỏi lại, không lấy lại được.
 
-## Mẹo
+## Mẹo dùng
 
-- Không nhớ file nằm ở đâu thì đừng duyệt tay: gõ vào ô tìm là nhanh nhất. Nhớ mang máng nội dung thì chuyển sang chip **Nội dung**, nó tìm cả trong thân file.
-- File Wiki và ghi chú trong vault đều là .md, nên bạn có thể sửa nhanh ngay tại đây thay vì mở app khác. Nhưng nếu chỉ chỉnh nội dung tri thức, thường tiện hơn khi để Naota làm qua trò chuyện. Xem [Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md) và [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
-- Đặt tên file mô tả rõ ý chính, tránh tên chung chung. Điều này giúp bạn và Naota tìm lại dễ hơn.
-- Muốn đưa một bài viết, ảnh chụp kiến thức hay tài liệu vào cho Naota tiêu hoá, hãy tải lên thư mục nguồn của brain rồi yêu cầu Naota xử lý trong khung trò chuyện.
-- Trên máy cá nhân bạn duyệt được ra cả ổ đĩa, nên hãy nhìn breadcrumb trước khi xoá. Thấy "🏠" không phải tên brain của bạn là đang đứng ngoài brain.
-- Trước khi thao tác hàng loạt, kiểm tra lại đang đứng đúng brain qua ô chọn brain trên thanh trên cùng. Sửa nhầm brain là lỗi hay gặp nhất.
+- Không nhớ file nằm đâu thì đừng tự lần: gõ vào ô tìm là nhanh nhất. Chỉ nhớ mang máng nội dung thì chuyển sang chip **Nội dung**, nó tìm cả trong thân file.
+- File Wiki và ghi chú trong vault đều là .md, nên sửa nhanh ngay ở đây được, không cần mở app khác. Nhưng nếu chỉ chỉnh nội dung tri thức, thường để Naota làm qua trò chuyện sẽ tiện hơn. Xem [Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md) và [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
+- Đặt tên file nói rõ ý chính, tránh tên chung chung. Bạn và Naota đều dễ tìm lại hơn.
+- Muốn đưa một bài viết, ảnh chụp kiến thức hay tài liệu cho Naota tiêu hoá, hãy tải lên thư mục nguồn của brain rồi nhờ Naota xử lý trong khung trò chuyện.
+- Trên máy cá nhân, bạn đi được ra tới cả ổ đĩa, nên nhìn thanh đường dẫn trước khi xoá. Thấy "🏠" không phải tên brain của mình là đang đứng ngoài brain.
+- Trước khi làm hàng loạt, xem lại ô chọn brain trên thanh trên cùng để chắc đang ở đúng brain. Sửa nhầm brain là lỗi hay gặp nhất.
 
-## Sự cố thường gặp
+## Gặp trục trặc
 
-**Danh sách báo "Máy chủ Naota chưa có chức năng Tệp tin".** Server đang chạy bản cũ chưa có tính năng này. Khởi động lại server (`stop-naota.bat` rồi `start-naota.vbs`) và tải lại trang.
+**Danh sách báo "Máy chủ Naota chưa có chức năng Tệp tin".** Server đang chạy bản cũ chưa có tính năng này. Khởi động lại server (`stop-naota.bat` rồi `start-naota.vbs`) rồi tải lại trang.
 
 **Báo "Phiên đăng nhập hết hạn" hoặc lỗi 401.** Tải lại trang và đăng nhập lại. Xem [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
 
-**Bấm ↑ Lên mà không thấy nút đâu.** Bạn đã ở trần duyệt rồi, nút tự ẩn. Bấm **⌂ Brain** để về gốc brain.
+**Không thấy nút ↑ Lên đâu.** Bạn đã ở mức cao nhất, nút tự ẩn. Bấm **⌂ Brain** để về gốc brain.
 
-**Duyệt lạc ra ngoài brain, không biết đường về.** Bấm **⌂ Brain**. Đây đúng là hành vi thiết kế khi chạy cục bộ: trần duyệt là ổ đĩa chứ không phải thư mục brain. Muốn khoá cứng trong brain thì đặt `NAOTA_FILES_ROOT=brain` rồi khởi động lại server.
+**Đi lạc ra ngoài brain, không biết đường về.** Bấm **⌂ Brain**. Khi chạy trên máy mình, Naota cố ý cho đi lên tới ổ đĩa chứ không chỉ trong brain. Muốn khoá cứng trong brain thì đặt `NAOTA_FILES_ROOT=brain` rồi khởi động lại server.
 
-**Tìm kiếm không ra file mà bạn biết chắc là có.** Ba nguyên nhân hay gặp: file nằm ngoài gốc brain (tìm kiếm chỉ quét trong brain); file nằm trong thư mục bị bỏ qua như `.git`, `node_modules`, `.trash`; hoặc bạn đang ở chip **Nội dung** mà file đó không phải dạng chữ hay nặng hơn 1MB. Thử đổi sang chip **Tên**.
+**Tìm không ra file mà bạn biết chắc là có.** Ba lý do hay gặp: file nằm ngoài gốc brain (ô tìm chỉ tìm trong brain); file nằm trong thư mục bị bỏ qua như `.git`, `node_modules`, `.trash`; hoặc bạn đang ở chip **Nội dung** mà file đó không phải file chữ hay nặng hơn 1MB. Thử đổi sang chip **Tên**.
 
-**Tìm kiếm báo "Cần ít nhất 2 ký tự".** Chế độ **Nội dung** cần từ khoá dài tối thiểu 2 ký tự. Gõ thêm một ký tự nữa, hoặc chuyển sang chip **Tên**.
+**Ô tìm báo "Cần ít nhất 2 ký tự".** Chế độ **Nội dung** cần từ dài ít nhất 2 ký tự. Gõ thêm một ký tự, hoặc chuyển sang chip **Tên**.
 
-**Mở file báo "File quá lớn để xem (>2MB) - hãy tải về".** File vượt giới hạn xem trực tiếp. Dùng nút **Tải** để tải về máy rồi mở bằng phần mềm phù hợp.
+**Mở file báo "File quá lớn để xem (>2MB) - hãy tải về".** File vượt giới hạn xem trực tiếp. Bấm **Tải** về máy rồi mở bằng phần mềm hợp với nó.
 
-**Mở file báo "File nhị phân - không xem được dạng văn bản".** File không phải văn bản (ví dụ file nén, file dữ liệu). Không sửa được trong trình duyệt, chỉ tải về.
+**Mở file báo "File nhị phân - không xem được dạng văn bản".** File không phải dạng chữ (ví dụ file nén, file dữ liệu). Không sửa được trên trình duyệt, chỉ tải về.
 
-**Tải thư mục báo "Thư mục quá lớn để nén".** Thư mục vượt trần an toàn 20.000 file hoặc 2GB. Đi vào trong rồi tải từng thư mục con. Hay gặp nhất khi bạn đứng ở thư mục gốc ổ đĩa chứ không phải trong brain - nhìn breadcrumb để kiểm tra.
+**Tải thư mục báo "Thư mục quá lớn để nén".** Thư mục vượt mức 20.000 file hoặc 2GB. Vào trong rồi tải từng thư mục con. Hay gặp nhất khi bạn đang đứng ở gốc ổ đĩa chứ không phải trong brain, nhìn thanh đường dẫn để kiểm.
 
 **Tải thư mục báo "không có file nào để tải".** Thư mục rỗng. Naota không tạo file .zip trống.
 
-**Bấm Tải mà không thấy file về đâu.** Kiểm tra thư mục Downloads của trình duyệt, và xem trình duyệt có chặn tải xuống tự động không. Riêng thư mục lớn cần vài giây để nén trước khi trình duyệt bắt đầu nhận file.
+**Bấm Tải mà không thấy file về đâu.** Xem thư mục Downloads của trình duyệt, và xem trình duyệt có chặn tự tải xuống không. Thư mục lớn cần vài giây để nén trước khi trình duyệt bắt đầu nhận file.
 
-**Sửa xong bấm Lưu nhưng nút hiện "⚠ Lỗi".** Lưu thất bại. Thử lại; nếu vẫn lỗi, kiểm tra quyền ghi của thư mục brain và tình trạng ổ đĩa, hoặc xem [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
+**Bấm Lưu mà nút hiện "⚠ Lỗi".** Lưu không được. Thử lại. Vẫn lỗi thì kiểm quyền ghi của thư mục brain và tình trạng ổ đĩa, hoặc xem [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
 
-**Không thấy file vừa tải lên hoặc vừa tạo.** Bấm **↻** để làm mới danh sách. Nếu vẫn không thấy, kiểm tra bạn có đang đứng đúng thư mục và đúng brain hay không.
+**Không thấy file vừa tải lên hay vừa tạo.** Bấm **↻** để làm mới. Vẫn không thấy thì xem bạn có đang đứng đúng thư mục và đúng brain không.
 
-**Ảnh trong attachments biến mất.** Rất có thể ảnh đã quá 30 ngày hoặc thư mục vượt trần 300MB nên bị dọn tự động. Xem mục "Hai thư mục là vùng cache" bên trên.
+**Ảnh trong attachments biến mất.** Rất có thể ảnh đã quá 30 ngày, hoặc thư mục vượt 300MB nên bị tự dọn. Xem mục "Hai thư mục chỉ để chứa tạm" ở trên.
 
-**Lỡ xoá nhầm file.** Không có thùng rác trong trình quản lý này, thao tác xoá không hoàn tác được. Nếu brain của bạn được đặt trong thư mục có sao lưu git, có thể khôi phục từ đó; ngoài ra thì file đã mất. Xem [Sao lưu brain lên GitHub](18-sao-luu-github.md).
+**Lỡ xoá nhầm file.** Trình quản lý này không có thùng rác, xoá rồi không lấy lại được. Nếu brain của bạn nằm trong thư mục có sao lưu git thì có thể lấy lại từ đó. Không thì file đã mất. Xem [Sao lưu brain lên GitHub](18-sao-luu-github.md).
 
-**Lỡ xoá nhầm cả một brain.** Cái này thì cứu được: brain bị xoá vào thùng rác và giữ 30 ngày trước khi mất hẳn.
+**Lỡ xoá nhầm cả một brain.** Trường hợp này cứu được: brain bị xoá nằm trong thùng rác 30 ngày rồi mới mất hẳn.
 
-## Liên quan
+## Đọc thêm
 
-- [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md) - cấu trúc bên trong một brain.
-- [Sao lưu brain lên GitHub](18-sao-luu-github.md) - giữ lịch sử thay đổi và cứu file lỡ xoá.
-- [Task & Dataview trong note](19-task-va-dataview.md) - viết task và bảng truy vấn trong file .md.
-- [Cấu hình .env](16-cau-hinh-env.md) - biến `NAOTA_FILES_ROOT` và các biến khác.
+- [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md): bên trong một brain có gì.
+- [Sao lưu brain lên GitHub](18-sao-luu-github.md): giữ lịch sử thay đổi, cứu file lỡ xoá.
+- [Task & Dataview trong note](19-task-va-dataview.md): viết task và bảng truy vấn trong file .md.
+- [Cấu hình .env](16-cau-hinh-env.md): biến `NAOTA_FILES_ROOT` và các biến khác.
 - [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md)

@@ -1,187 +1,262 @@
-"""Plugin bundled: theo dõi Trang/Nhóm CÔNG KHAI Facebook tìm bài viral (nhiều share) qua Apify.
+"""Bundled plugin: find widely shared posts on PUBLIC Facebook Pages and Groups through Apify.
 
-Thay vì tự cào bằng cookie tài khoản cá nhân (rủi ro khoá + IP VPS bị chặn), gọi dịch vụ quét
-Apify: nó lo proxy, né chặn bot, trả về bài kèm số share/react/bình luận. KHÔNG đụng tài khoản
-Facebook của user nên không lo khoá; chạy tốt trên VPS 24/7. Chỉ đọc.
+Scraping with the owner's own cookie would risk a locked account and a VPS IP that Facebook
+blocks. Apify carries the proxies and the bot detection instead and hands back each post with its
+share, reaction and comment counts. The owner's Facebook account is never touched, so it is safe
+to run around the clock on a server. Read only.
 
-Actor mặc định (công khai, không cần cookie):
-  - Trang/Fanpage: apify/facebook-posts-scraper
-  - Nhóm CÔNG KHAI: apify/facebook-groups-scraper
-Tự chọn actor theo URL ('/groups/' → actor nhóm, còn lại → actor trang). Nhóm KÍN cần actor
-khác nhận cookie - để bước sau.
+Two public actors, no cookie needed, picked by the URL:
+  - a link containing '/groups/' goes to apify/facebook-groups-scraper (PUBLIC groups);
+  - any other link goes to apify/facebook-posts-scraper (Pages / fanpages).
+Private groups need a cookie-aware actor; that is a later step.
 
-Cần token Apify của kết nối "facebook-monitor" (đăng ký free tại apify.com, lấy Personal API
-token). Chi phí theo lượt quét (~2.6 USD/1000 bài với actor mặc định).
+The Apify token comes from the "facebook-monitor" connection (free sign-up at apify.com, copy the
+Personal API token). Apify bills per scrape, roughly 2.6 USD per 1000 posts on the default actors.
 """
+
 from __future__ import annotations
 
 import json
 import re
 
-APIFY = "https://api.apify.com/v2/acts"
-CONNECTOR_ID = "facebook-monitor"
-PAGES_ACTOR = "apify~facebook-posts-scraper"      # Trang/Fanpage công khai
-GROUPS_ACTOR = "apify~facebook-groups-scraper"    # Nhóm CÔNG KHAI
+APIFY = 'https://api.apify.com/v2/acts'
+CONNECTOR_ID = 'facebook-monitor'
+PAGES_ACTOR = 'apify~facebook-posts-scraper'
+GROUPS_ACTOR = 'apify~facebook-groups-scraper'
+
+_GROUP_MARK = '/groups/'
+_MAX_POSTS = 50
+_TEXT_CAP = 500
+
+# Each normalised field and the raw keys the actors use for it, tried in this order.
+_SHARE_KEYS = ('shares', 'shareCount', 'sharesCount', 'share_count', 'reshareCount')
+_REACTION_KEYS = ('likes', 'likesCount', 'reactionsCount', 'reactions', 'totalReactionsCount')
+_COMMENT_KEYS = ('comments', 'commentsCount', 'commentCount')
+_TEXT_KEYS = ('text', 'message', 'postText', 'caption')
+_URL_KEYS = ('url', 'postUrl', 'facebookUrl', 'topLevelUrl')
+_TIME_KEYS = ('time', 'timestamp', 'date', 'publishedTime')
+_SOURCE_KEYS = ('groupTitle', 'pageName', 'groupUrl', 'facebookId')
+
+_NOT_CONNECTED = (
+    "Chưa kết nối Apify. Vào trang Kết nối, chọn 'Theo dõi Facebook (Apify)', đăng ký "
+    'apify.com rồi dán Personal API token. Sau đó gọi lại tool này.'
+)
+
+_DESCRIPTION = (
+    'Theo dõi Trang và Nhóm CÔNG KHAI Facebook, tìm bài nhiều share (viral) qua Apify. '
+    "urls = danh sách link Trang/Nhóm (chuỗi cách nhau hoặc mảng); URL chứa '/groups/' được "
+    'quét bằng actor nhóm, còn lại quét như Trang. limit = số bài/nguồn (mặc định 20); '
+    'min_shares = chỉ lấy bài từ ngần này share trở lên. Trả bài kèm share/react/bình luận, '
+    'sắp theo share giảm dần. KHÔNG dùng tài khoản cá nhân, chỉ đọc. Tốn phí Apify theo lượt. '
+    'LƯU Ý: Trang nào chặn xem feed khi chưa đăng nhập Facebook sẽ trả lỗi not_available - '
+    'đó là chặn từ phía Facebook, đổi Trang khác hoặc chờ bản hỗ trợ cookie.'
+)
+
+_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'urls': {
+            'type': 'string',
+            'description': 'Link Trang/Nhóm công khai, cách nhau bởi dấu phẩy hoặc xuống dòng',
+        },
+        'limit': {'type': 'integer', 'description': 'Số bài quét mỗi nguồn (mặc định 20)'},
+        'min_shares': {
+            'type': 'integer',
+            'description': 'Chỉ lấy bài có số share >= giá trị này (mặc định 0)',
+        },
+    },
+    'required': ['urls'],
+}
 
 
-def _secrets():
-    try:
-        import mcp_store
-    except Exception:
-        return {}
-    cid = _connected_id()
-    if not cid:
-        return {}
-    return mcp_store.connection_secrets(cid) or {}
-
-
-def _connected_id():
+def _store():
+    """The connection store module, or None when it cannot be imported here."""
     try:
         import mcp_store
     except Exception:
         return None
-    for c in mcp_store.list_connections():
-        if c.get("connector_id") == CONNECTOR_ID:
-            return c["id"]
+    return mcp_store
+
+
+def _connected_id():
+    store = _store()
+    if store is None:
+        return None
+    for conn in store.list_connections():
+        if conn.get('connector_id') == CONNECTOR_ID:
+            return conn['id']
     return None
+
+
+def _secrets():
+    store = _store()
+    if store is None:
+        return {}
+    conn_id = _connected_id()
+    if not conn_id:
+        return {}
+    return store.connection_secrets(conn_id) or {}
 
 
 def _token():
-    return (_secrets().get("apify_token") or "").strip() or None
+    value = (_secrets().get('apify_token') or '').strip()
+    return value or None
 
 
 def _check():
-    if not _token():
-        return ("Chưa kết nối Apify. Vào trang Kết nối, chọn 'Theo dõi Facebook (Apify)', đăng ký "
-                "apify.com rồi dán Personal API token. Sau đó gọi lại tool này.")
-    return None
+    return None if _token() else _NOT_CONNECTED
 
 
 async def _run(actor, token, input_obj):
-    """Chạy actor Apify đồng bộ, trả list bài (dataset items) hoặc {'__error': ...}."""
+    """Run one actor synchronously; return its dataset items or {'__error': reason}."""
     import httpx
-    url = f"{APIFY}/{actor}/run-sync-get-dataset-items"
+
+    endpoint = f'{APIFY}/{actor}/run-sync-get-dataset-items'
     try:
-        async with httpx.AsyncClient(timeout=305) as c:      # server Apify giới hạn 300s
-            r = await c.post(url, params={"token": token}, json=input_obj)
-    except Exception as e:
-        return {"__error": f"{type(e).__name__}: {e}"}
+        # Apify cuts a synchronous run at 300 s, so wait a little longer than that.
+        async with httpx.AsyncClient(timeout=305) as client:
+            resp = await client.post(endpoint, params={'token': token}, json=input_obj)
+    except Exception as exc:
+        return {'__error': f'{type(exc).__name__}: {exc}'}
     try:
-        data = r.json()
+        payload = resp.json()
     except Exception:
-        return {"__error": f"HTTP {r.status_code}: {r.text[:200]}"}
-    if isinstance(data, dict) and data.get("error"):
-        e = data["error"]
-        return {"__error": str(e.get("message") if isinstance(e, dict) else e)}
-    if not isinstance(data, list):
-        return {"__error": f"Apify trả dữ liệu lạ: {str(data)[:200]}"}
-    return data
+        return {'__error': f'HTTP {resp.status_code}: {resp.text[:200]}'}
+    if isinstance(payload, dict) and payload.get('error'):
+        err = payload['error']
+        detail = err.get('message') if isinstance(err, dict) else err
+        return {'__error': str(detail)}
+    if isinstance(payload, list):
+        return payload
+    return {'__error': f'Apify trả dữ liệu lạ: {str(payload)[:200]}'}
+
+
+def _as_count(value):
+    """An integer count from an int/float or a digit string with separators, else None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, str):
+        digits = value.replace(',', '').replace('.', '').strip()
+        if digits.isdigit():
+            return int(digits)
+    return None
 
 
 def _num(post, *keys):
-    for k in keys:
-        v = post.get(k)
-        if isinstance(v, bool):
-            continue
-        if isinstance(v, (int, float)):
-            return int(v)
-        if isinstance(v, str):
-            s = v.replace(",", "").replace(".", "").strip()
-            if s.isdigit():
-                return int(s)
+    for key in keys:
+        count = _as_count(post.get(key))
+        if count is not None:
+            return count
     return 0
 
 
+def _first(post, keys):
+    """The first truthy value among `keys`, or '' when none is set."""
+    for key in keys:
+        if post.get(key):
+            return post[key]
+    return ''
+
+
 def _shares(p):
-    return _num(p, "shares", "shareCount", "sharesCount", "share_count", "reshareCount")
+    return _num(p, *_SHARE_KEYS)
 
 
 def _norm(p):
-    author = p.get("author") or p.get("user")
+    author = p.get('author') or p.get('user')
     if isinstance(author, dict):
-        author = author.get("name") or author.get("id")
-    text = p.get("text") or p.get("message") or p.get("postText") or p.get("caption") or ""
+        author = author.get('name') or author.get('id')
     return {
-        "text": (text or "")[:500],
-        "url": p.get("url") or p.get("postUrl") or p.get("facebookUrl") or p.get("topLevelUrl") or "",
-        "shares": _shares(p),
-        "reactions": _num(p, "likes", "likesCount", "reactionsCount", "reactions", "totalReactionsCount"),
-        "comments": _num(p, "comments", "commentsCount", "commentCount"),
-        "time": str(p.get("time") or p.get("timestamp") or p.get("date") or p.get("publishedTime") or ""),
-        "author": author or "",
-        "source": p.get("groupTitle") or p.get("pageName") or p.get("groupUrl") or p.get("facebookId") or "",
+        'text': (_first(p, _TEXT_KEYS) or '')[:_TEXT_CAP],
+        'url': _first(p, _URL_KEYS),
+        'shares': _shares(p),
+        'reactions': _num(p, *_REACTION_KEYS),
+        'comments': _num(p, *_COMMENT_KEYS),
+        'time': str(_first(p, _TIME_KEYS)),
+        'author': author or '',
+        'source': _first(p, _SOURCE_KEYS),
     }
 
 
 def _split_urls(val):
     if isinstance(val, list):
-        return [str(u).strip() for u in val if str(u).strip()]
-    if isinstance(val, str):
-        return [u.strip() for u in re.split(r"[\s,]+", val) if u.strip()]
-    return []
+        pieces = [str(item).strip() for item in val]
+    elif isinstance(val, str):
+        pieces = [item.strip() for item in re.split(r'[\s,]+', val)]
+    else:
+        return []
+    return [piece for piece in pieces if piece]
+
+
+def _int_arg(raw, default, low, high=None):
+    """Clamp an integer argument into [low, high]; an unreadable value gives `default`."""
+    try:
+        number = max(low, int(raw or default))
+    except (TypeError, ValueError):
+        return default
+    return number if high is None else min(high, number)
+
+
+def _error_row(item):
+    """A readable line for an error record that an actor mixed into its dataset."""
+    line = f"{item.get('url') or '?'}: {item.get('error')}"
+    detail = str(item.get('errorDescription') or '')[:120]
+    return f'{line} - {detail}' if detail else line
 
 
 async def _monitor(args, ctx):
     token = _token()
     if not token:
-        return "ERROR: " + (_check() or "chưa kết nối")
+        return 'ERROR: ' + (_check() or 'chưa kết nối')
     args = args or {}
-    urls = _split_urls(args.get("urls") or args.get("url"))
+    urls = _split_urls(args.get('urls') or args.get('url'))
     if not urls:
         return "ERROR: thiếu 'urls' (danh sách link Trang/Nhóm CÔNG KHAI cần theo dõi)."
-    try:
-        limit = max(1, min(100, int(args.get("limit") or 20)))
-    except (TypeError, ValueError):
-        limit = 20
-    try:
-        min_shares = max(0, int(args.get("min_shares") or 0))
-    except (TypeError, ValueError):
-        min_shares = 0
+    limit = _int_arg(args.get('limit'), 20, 1, 100)
+    min_shares = _int_arg(args.get('min_shares'), 0, 0)
 
-    groups = [u for u in urls if "/groups/" in u]
-    pages = [u for u in urls if "/groups/" not in u]
+    plan = (
+        (PAGES_ACTOR, [u for u in urls if _GROUP_MARK not in u]),
+        (GROUPS_ACTOR, [u for u in urls if _GROUP_MARK in u]),
+    )
     posts, errors = [], []
-    for actor, batch in ((PAGES_ACTOR, pages), (GROUPS_ACTOR, groups)):
-        if not batch:
+    for actor, targets in plan:
+        if not targets:
             continue
-        data = await _run(actor, token, {"startUrls": [{"url": u} for u in batch], "resultsLimit": limit})
-        if isinstance(data, dict) and data.get("__error"):
-            errors.append(f"{actor}: {data['__error']}")
+        body = {'startUrls': [{'url': u} for u in targets], 'resultsLimit': limit}
+        items = await _run(actor, token, body)
+        if isinstance(items, dict) and items.get('__error'):
+            errors.append(f"{actor}: {items['__error']}")
             continue
-        for p in data:
-            if not isinstance(p, dict):
+        for item in items:
+            if not isinstance(item, dict):
                 continue
-            # Actor trả BẢN GHI LỖI trộn lẫn dataset (vd not_available khi Trang chặn xem
-            # lúc chưa đăng nhập) - trước đây bị đếm thành "bài viết" rỗng 0 share khiến
-            # kết quả trông như quét được mà thật ra không quét được gì.
-            if p.get("error"):
-                mo_ta = str(p.get("errorDescription") or "")[:120]
-                errors.append(f"{p.get('url') or '?'}: {p.get('error')}"
-                              + (f" - {mo_ta}" if mo_ta else ""))
+            # An actor can slip error records into the dataset (not_available when a Page
+            # hides its feed from logged-out visitors). Counting them as empty posts with zero
+            # shares made a failed scrape look like a successful one, so report them instead.
+            if item.get('error'):
+                errors.append(_error_row(item))
                 continue
-            posts.append(_norm(p))
+            posts.append(_norm(item))
 
-    posts = [p for p in posts if p["shares"] >= min_shares]
-    posts.sort(key=lambda p: p["shares"], reverse=True)
-    posts = posts[:50]
-    if not posts and errors:
-        return "ERROR: " + "; ".join(errors)
-    return json.dumps({"count": len(posts), "posts": posts, "errors": errors}, ensure_ascii=False)
+    kept = sorted(
+        (post for post in posts if post['shares'] >= min_shares),
+        key=lambda post: post['shares'],
+        reverse=True,
+    )[:_MAX_POSTS]
+    if not kept and errors:
+        return 'ERROR: ' + '; '.join(errors)
+    return json.dumps({'count': len(kept), 'posts': kept, 'errors': errors}, ensure_ascii=False)
 
 
 def register(ctx):
     ctx.register_tool(
-        name="fb_monitor", min_mode="readonly", check_fn=_check, handler=_monitor,
-        description=("Theo dõi Trang và Nhóm CÔNG KHAI Facebook, tìm bài nhiều share (viral) qua Apify. "
-                     "urls = danh sách link Trang/Nhóm (chuỗi cách nhau hoặc mảng); URL chứa '/groups/' được "
-                     "quét bằng actor nhóm, còn lại quét như Trang. limit = số bài/nguồn (mặc định 20); "
-                     "min_shares = chỉ lấy bài từ ngần này share trở lên. Trả bài kèm share/react/bình luận, "
-                     "sắp theo share giảm dần. KHÔNG dùng tài khoản cá nhân, chỉ đọc. Tốn phí Apify theo lượt. "
-                     "LƯU Ý: Trang nào chặn xem feed khi chưa đăng nhập Facebook sẽ trả lỗi not_available - "
-                     "đó là chặn từ phía Facebook, đổi Trang khác hoặc chờ bản hỗ trợ cookie."),
-        schema={"type": "object", "properties": {
-            "urls": {"type": "string", "description": "Link Trang/Nhóm công khai, cách nhau bởi dấu phẩy hoặc xuống dòng"},
-            "limit": {"type": "integer", "description": "Số bài quét mỗi nguồn (mặc định 20)"},
-            "min_shares": {"type": "integer", "description": "Chỉ lấy bài có số share >= giá trị này (mặc định 0)"}},
-            "required": ["urls"]},
+        name='fb_monitor',
+        min_mode='readonly',
+        check_fn=_check,
+        handler=_monitor,
+        description=_DESCRIPTION,
+        schema=_SCHEMA,
     )

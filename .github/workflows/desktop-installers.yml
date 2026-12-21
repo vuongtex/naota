@@ -1,14 +1,14 @@
 name: Desktop installers
 
-# Builds the two files a person downloads to install Naota like an app:
-#   Naota-Setup.exe   (Windows, Inno Setup)   packaging/windows/
-#   Naota-macOS.dmg   (macOS, drag to Applications)   packaging/macos/
-# and publishes them on the fixed release tag "desktop", so the download links never change:
+# Makes the two downloads that install Naota like any other app:
+#   Windows  Naota-Setup.exe   an Inno Setup wizard, sources in packaging/windows/
+#   macOS    Naota-macOS.dmg   a disk image to drag into Applications, sources in packaging/macos/
+# Both are uploaded to the release tagged "desktop", which never moves, so these links stay valid:
 #   https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe
 #   https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg
 #
-# Both installers are thin: they clone the newest Naota on first run, so they only need a
-# rebuild when the installer files themselves change, not on every release.
+# Neither file carries Naota itself. On first launch each one clones the latest Naota, so they
+# only have to be rebuilt when the installer sources change, not for every Naota release.
 on:
   push:
     branches: [ main, 'claude/**' ]
@@ -47,65 +47,76 @@ jobs:
       - name: Inno Setup
         shell: pwsh
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found after install" }
-          "ISCC=$iscc" >> $env:GITHUB_ENV
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $compiler)) {
+            choco install innosetup -y --no-progress | Out-Null
+            if (-not (Test-Path $compiler)) { throw "ISCC.exe not found after install" }
+          }
+          "ISCC=$compiler" >> $env:GITHUB_ENV
 
-      # Parse every PowerShell file the installers run, with the parser of Windows PowerShell 5.1
-      # (what customers have), so a syntax slip fails here instead of on a customer's PC.
+      # Customers run Windows PowerShell 5.1, so its parser reads every script the installers
+      # call. A typo then breaks this build, not someone's first install.
       - name: PowerShell syntax check
         shell: powershell
         run: |
-          $bad = 0
-          foreach ($f in @("install.ps1", "stop-naota.ps1", "naota-autostart.ps1", "packaging\windows\bootstrap.ps1", "packaging\windows\get-naota.ps1")) {
-            $errs = $null
-            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errs)
-            if ($errs) { $bad++; $errs | ForEach-Object { Write-Host "::error file=$f::$($_.Message) (line $($_.Extent.StartLineNumber))" } }
-            else { Write-Host "ok  $f" }
+          $scripts = "install.ps1", "stop-naota.ps1", "naota-autostart.ps1", "packaging\windows\bootstrap.ps1", "packaging\windows\get-naota.ps1"
+          $broken = 0
+          foreach ($script in $scripts) {
+            $problems = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script), [ref]$null, [ref]$problems)
+            if (-not $problems) { Write-Host "ok  $script"; continue }
+            $broken++
+            foreach ($p in $problems) {
+              Write-Host "::error file=$script::$($p.Message) (line $($p.Extent.StartLineNumber))"
+            }
           }
-          if ($bad) { exit 1 }
+          if ($broken) { exit 1 }
 
-      # Vietnamese wizard text is an unofficial Inno translation, not bundled with the compiler.
+      # Inno Setup does not ship Vietnamese; the community file is fetched if GitHub has it.
       - name: Vietnamese wizard text (best-effort)
         shell: pwsh
         run: |
+          $isl = "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/Vietnamese.isl"
           try {
-            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/Vietnamese.isl" -OutFile packaging/windows/Vietnamese.isl -UseBasicParsing
-          } catch { Write-Host "Vietnamese.isl unavailable, building English only: $($_.Exception.Message)" }
+            Invoke-WebRequest -Uri $isl -OutFile packaging/windows/Vietnamese.isl -UseBasicParsing
+          } catch {
+            Write-Host "Vietnamese.isl unavailable, building English only: $($_.Exception.Message)"
+          }
 
-      # Code signing is OPTIONAL and off until the owner adds two repository secrets:
-      #   WINDOWS_CERT_PFX_BASE64  the code signing certificate (.pfx) as base64
-      #   WINDOWS_CERT_PASSWORD    its password
-      # With them, Inno Setup signs both the setup .exe and its uninstaller (SignTool=naota in
-      # naota-setup.iss), so Windows shows the publisher name instead of "Unknown publisher".
-      # Without them the build is unsigned, exactly as before. Fork PRs never see secrets.
+      # Signing is optional. It turns on once the owner stores two repository secrets:
+      #   WINDOWS_CERT_PFX_BASE64  the code signing certificate (.pfx), base64 encoded
+      #   WINDOWS_CERT_PASSWORD    the password of that certificate
+      # Inno then signs the setup .exe and the uninstaller it writes (SignTool=naota in
+      # naota-setup.iss), and Windows names the publisher instead of "Unknown publisher".
+      # No secrets means an unsigned build, as it always was. PRs from forks never get secrets.
       - name: Build Naota-Setup.exe
         shell: pwsh
         env:
           CERT_B64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           CERT_PWD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
-          $v = (Get-Content VERSION -Raw).Trim()
+          $version = (Get-Content VERSION -Raw).Trim()
+          $script = "packaging\windows\naota-setup.iss"
           $sign = @()
           if ($env:CERT_B64) {
             $pfx = Join-Path $env:RUNNER_TEMP "naota-sign.pfx"
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
-            $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+              Sort-Object FullName -Descending | Select-Object -First 1
             if (-not $tool) { throw "signtool.exe not found" }
-            # Inno replaces $f with the file to sign and $q with a double quote.
+            # In the SignTool line Inno puts the file being signed where $f is, and a double quote for $q.
             $sign = @("/DSign", "/Snaota=`$q$($tool.FullName)`$q sign /f `$q$pfx`$q /p `$q$($env:CERT_PWD)`$q /fd sha256 /tr http://timestamp.digicert.com /td sha256 `$f")
             Write-Host "Signing enabled"
           } else {
             Write-Host "No WINDOWS_CERT_PFX_BASE64 secret: building unsigned"
           }
-          & $env:ISCC "/DAppVersion=$v" @sign packaging\windows\naota-setup.iss
+          & $env:ISCC "/DAppVersion=$version" @sign $script
           if ($LASTEXITCODE -ne 0 -and (Test-Path packaging/windows/Vietnamese.isl)) {
-            # A translation written for a newer Inno can carry messages this compiler rejects:
-            # ship English rather than no installer at all.
+            # The community file may follow a newer Inno and use messages this compiler does not
+            # know. An English-only wizard beats no wizard.
             Write-Host "::warning::Build with Vietnamese.isl failed, retrying English only"
             Remove-Item packaging/windows/Vietnamese.isl
-            & $env:ISCC "/DAppVersion=$v" @sign packaging\windows\naota-setup.iss
+            & $env:ISCC "/DAppVersion=$version" @sign $script
           }
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if ($env:CERT_B64) {
@@ -116,38 +127,45 @@ jobs:
           }
           Get-Item dist\Naota-Setup.exe | Format-List Name, Length
 
-      # Real install of THIS commit on a clean runner, all four CLI brains included: bootstrap
-      # clones the checkout and runs install.ps1 (venv, deps, Claude Code, Codex, Antigravity,
-      # Grok, autostart). Then the server's own finders must see all four brains, and Naota
-      # must answer /health. Installed where the wizard installs (%USERPROFILE%\Naota), so the
-      # next step can run the real Setup.exe over it.
+      # Install this very commit on a clean runner, CLI brains and all. bootstrap.ps1 clones the
+      # checkout and hands over to install.ps1 (venv, libraries, Claude Code, Codex, Antigravity,
+      # Grok, autostart). After that the server's own lookups must find all four brains and
+      # /health must answer. The target is the wizard's own folder (%USERPROFILE%\Naota), so the
+      # next step runs the real Setup.exe on top of it.
       - name: Smoke test - full install, four brains, Naota starts
         shell: pwsh
         timeout-minutes: 45
         run: |
           git branch -f smoke-install HEAD
           $dir = Join-Path $env:USERPROFILE "Naota"
-          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\bootstrap.ps1 -Dir $dir -Repo $env:GITHUB_WORKSPACE -Branch smoke-install -NoPause -LogFile (Join-Path $env:RUNNER_TEMP "install.log")
-          if ($LASTEXITCODE -ne 0) { Get-Content (Join-Path $env:RUNNER_TEMP "install.log") -Tail 80; exit 1 }
-          $vpy = Join-Path $dir ".venv\Scripts\python.exe"
-          if (-not (Test-Path $vpy)) { throw "venv missing" }
+          $installLog = Join-Path $env:RUNNER_TEMP "install.log"
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\bootstrap.ps1 -Dir $dir -Repo $env:GITHUB_WORKSPACE -Branch smoke-install -NoPause -LogFile $installLog
+          if ($LASTEXITCODE -ne 0) { Get-Content $installLog -Tail 80; exit 1 }
+          $python = Join-Path $dir ".venv\Scripts\python.exe"
+          if (-not (Test-Path $python)) { throw "venv missing" }
           if (-not (Test-Path (Join-Path $dir "open-naota.vbs"))) { throw "open-naota.vbs missing" }
-          & $vpy (Join-Path $dir "packaging\check_brains.py")
+          & $python (Join-Path $dir "packaging\check_brains.py")
           if ($LASTEXITCODE -ne 0) { throw "a brain CLI is missing after install" }
           Start-Process wscript.exe -ArgumentList "//nologo `"$dir\start-naota.vbs`"" -WorkingDirectory $dir
-          $ok = $false
-          for ($i = 0; $i -lt 90; $i++) {
+          $up = $false
+          foreach ($attempt in 1..90) {
             Start-Sleep -Seconds 2
-            try { if ((Invoke-WebRequest http://127.0.0.1:7777/health -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200) { $ok = $true; break } } catch { }
+            try {
+              $status = (Invoke-WebRequest http://127.0.0.1:7777/health -UseBasicParsing -TimeoutSec 3).StatusCode
+              if ($status -eq 200) { $up = $true; break }
+            } catch { }
           }
-          if (-not $ok) { Get-Content (Join-Path $dir "server\naota.log") -Tail 80 -ErrorAction SilentlyContinue; throw "Naota did not answer /health" }
+          if (-not $up) {
+            Get-Content (Join-Path $dir "server\naota.log") -Tail 80 -ErrorAction SilentlyContinue
+            throw "Naota did not answer /health"
+          }
           Write-Host "Naota is up after a fresh install"
           & (Join-Path $dir "stop-naota.bat")
 
-      # The wizard itself: Naota-Setup.exe runs bootstrap.ps1 HIDDEN and shows its lines in the
-      # Setup window (no black console). Silent mode runs the same [Code], so this proves on a real
-      # Windows that the hidden run starts, its lines reach the wizard and it ends on its own. The
-      # clone from the step above is already there, so this takes about a minute.
+      # Now the wizard. Naota-Setup.exe runs bootstrap.ps1 with no window and prints its lines
+      # inside the Setup window. /VERYSILENT goes through the same [Code], so this shows on real
+      # Windows that the hidden run starts, its lines reach the wizard, and it finishes by
+      # itself. The clone from the step above is reused, so it takes about a minute.
       - name: Smoke test - Setup.exe runs the bootstrap hidden and reads its output
         shell: pwsh
         timeout-minutes: 20
@@ -155,18 +173,20 @@ jobs:
           $p = Start-Process -FilePath dist\Naota-Setup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:RUNNER_TEMP\setup.log`"" -PassThru
           $null = $p.Handle
           if (-not $p.WaitForExit(15 * 60000)) { taskkill /PID $p.Id /T /F; throw "Setup.exe did not end within 15 minutes" }
-          $log = Join-Path $env:LOCALAPPDATA "Programs\NAOTA\install.log"
+          $appDir = Join-Path $env:LOCALAPPDATA "Programs\NAOTA"
+          $log = Join-Path $appDir "install.log"
           if (-not (Test-Path $log)) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 60; throw "the wizard wrote no install.log" }
           $text = Get-Content $log -Raw
           Write-Host "---- install.log as the wizard captured it ----"
           Write-Host $text
           if ($p.ExitCode -ne 0) { throw "Setup.exe exit code $($p.ExitCode)" }
-          foreach ($want in @("[A] Kiem tra Git", "[2] Cai thu vien Python", "BO NAO SAN SANG", "Xong. Lan sau mo Naota")) {
-            if (-not $text.Contains($want)) { throw "install.log misses: $want" }
+          $expected = "[A] Kiem tra Git", "[2] Cai thu vien Python", "BO NAO SAN SANG", "Xong. Lan sau mo Naota"
+          foreach ($line in $expected) {
+            if (-not $text.Contains($line)) { throw "install.log misses: $line" }
           }
           if ($text.Contains("[LOI]")) { throw "the bootstrap reported an error" }
           if ($text.Contains("CLIXML")) { throw "CLIXML leaked into the wizard log" }
-          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\NAOTA\bootstrap.ps1"))) { throw "bootstrap.ps1 not installed" }
+          if (-not (Test-Path (Join-Path $appDir "bootstrap.ps1"))) { throw "bootstrap.ps1 not installed" }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -186,23 +206,26 @@ jobs:
       - name: Check the disk image
         run: |
           set -e
-          mnt="$(hdiutil attach -nobrowse -readonly dist/Naota-macOS.dmg | awk -F'\t' '/\/Volumes\//{print $NF}')"
-          app="$mnt/NAOTA.app"
-          test -x "$app/Contents/MacOS/naota"
-          test -f "$app/Contents/Resources/bootstrap.sh"
-          test -f "$app/Contents/Resources/naota.icns"
-          test -L "$mnt/Applications"
-          plutil -lint "$app/Contents/Info.plist"
-          bash -n "$app/Contents/MacOS/naota"
-          bash -n "$app/Contents/Resources/bootstrap.sh"
-          bash -n packaging/macos/get-naota.sh
-          test -f "$mnt/.VolumeIcon.icns"
-          GetFileInfo -a "$mnt" | grep -q C && echo "volume has the Naota icon" || echo "::warning::volume custom-icon flag not set"
-          hdiutil detach "$mnt"
+          volume="$(hdiutil attach -nobrowse -readonly dist/Naota-macOS.dmg | awk -F'\t' '/\/Volumes\//{print $NF}')"
+          bundle="$volume/NAOTA.app"
+          test -x "$bundle/Contents/MacOS/naota"
+          for f in Resources/bootstrap.sh Resources/naota.icns; do test -f "$bundle/Contents/$f"; done
+          test -L "$volume/Applications"
+          plutil -lint "$bundle/Contents/Info.plist"
+          for script in "$bundle/Contents/MacOS/naota" "$bundle/Contents/Resources/bootstrap.sh" packaging/macos/get-naota.sh; do
+            bash -n "$script"
+          done
+          test -f "$volume/.VolumeIcon.icns"
+          if GetFileInfo -a "$volume" | grep -q C; then
+            echo "volume has the Naota icon"
+          else
+            echo "::warning::volume custom-icon flag not set"
+          fi
+          hdiutil detach "$volume"
 
-      # The same first-run path a customer takes (bootstrap.sh -> install.sh), on this commit:
-      # clone, venv, Node, all four CLI brains, LaunchAgent. The runner already has the
-      # Command Line Tools and a Python 3.10+, so the xcode-select and uv branches are skipped.
+      # The path a customer's first launch takes (bootstrap.sh, then install.sh), on this
+      # commit: clone, venv, Node, the four CLI brains, the LaunchAgent. The runner already
+      # has the Command Line Tools and Python 3.10 or newer, so xcode-select and uv are skipped.
       - name: Smoke test - full install, four brains, Naota starts
         timeout-minutes: 45
         run: |
@@ -212,12 +235,16 @@ jobs:
           bash packaging/macos/bootstrap.sh < /dev/null
           export PATH="$HOME/.local/bin:$HOME/.naota/node/bin:$PATH"
           "$NAOTA_HOME/.venv/bin/python" "$NAOTA_HOME/packaging/check_brains.py"
-          for i in $(seq 1 60); do
-            curl -sf -m 3 -o /dev/null http://127.0.0.1:7777/health && { echo "Naota is up after a fresh install"; exit 0; }
+          for _ in $(seq 1 60); do
+            if curl -sf -m 3 -o /dev/null http://127.0.0.1:7777/health; then
+              echo "Naota is up after a fresh install"
+              exit 0
+            fi
             sleep 2
           done
           tail -80 "$NAOTA_HOME/server/naota.log" 2>/dev/null || true
-          echo "Naota did not answer /health"; exit 1
+          echo "Naota did not answer /health"
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
@@ -237,10 +264,10 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      # The .dmg is replaced every time. The unsigned .exe only when something inside it
-      # changed, so its file hash (all that Edge, SmartScreen and antivirus engines know it by)
-      # stays the same between installer changes. "Run workflow" by hand always replaces it.
-      # The reasons are in the header of packaging/publish-desktop.sh.
+      # A new .dmg goes up every time. The unsigned .exe is replaced only when its contents
+      # changed: Edge, SmartScreen and antivirus tools know it only by its hash, so a stable
+      # hash keeps its reputation. Running the workflow by hand always replaces it. The full
+      # reasoning sits at the top of packaging/publish-desktop.sh.
       - name: Publish on the "desktop" release
         env:
           GH_TOKEN: ${{ github.token }}

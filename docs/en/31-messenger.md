@@ -2,108 +2,108 @@
 
 *[Tiếng Việt](../31-messenger.md) · **English***
 
-A dedicated bot can answer a Facebook Page's inbox, the same way a bot answers on Zalo or Telegram: same Agent, same brain, same active hours, every chat in the inbox, and a human can take over when needed.
+A dedicated bot can reply to the inbox of a Facebook Page, the same way bots reply on Zalo or Telegram. It uses the same Agent, the same brain and the same active hours. Every chat appears in the inbox, and a person can take over whenever needed.
 
 | | Messenger |
 |---|---|
-| How Naota connects | Webhook: Meta calls Naota, **needs an HTTPS domain** |
-| Groups | No, private chats with the Page only |
-| Files | Images and documents, both ways |
-| Voice notes | Transcribed (needs one ear: a ChatGPT plan, a Groq/OpenAI/Gemini key or the offline ear) |
-| Replies | Only within 24 hours of the customer's last message |
-| Formatting | Plain text: Messenger shows no Markdown, Naota strips the symbols |
-| Page comments | Yes: every top-level comment is a conversation in the inbox |
+| Who opens the connection | Meta, by calling a webhook on Naota, so **an HTTPS domain is required** |
+| Group chats | Not supported, only one-to-one chats with the Page |
+| Files | Pictures and documents in and out |
+| Voice notes | Turned into text, provided one ear is available: a ChatGPT plan, a Groq/OpenAI/Gemini key or the offline ear |
+| Replies | Possible only within 24 hours of the customer's latest message |
+| Formatting | Plain text. Messenger cannot display Markdown, so Naota removes the symbols |
+| Comments on the Page | Supported: each top-level comment becomes its own conversation in the inbox |
 
-## Quickest way: the Log in with Facebook button
+## Fastest route: the Log in with Facebook button
 
-No Graph API Explorer, no Page ID or token to copy. First time, and want every click on Meta's site: [Messenger step by step](31-messenger-step-by-step.md).
+You do not need Graph API Explorer, and you do not copy a Page ID or a token. Doing this for the first time and want each click on Meta's site spelled out? Read [Messenger step by step](31-messenger-step-by-step.md).
 
-1. On [developers.facebook.com/apps](https://developers.facebook.com/apps), create an app with the Messenger use case and add four permissions `pages_read_engagement`, `pages_read_user_content`, `pages_manage_engagement`, `pages_manage_posts` (once).
-2. Open Naota through its HTTPS domain, go to **Connections**, card **Facebook Messenger**, click **Connect**. The form shows two addresses with a **Copy** button:
-   - **Redirect address**: paste it into **Valid OAuth Redirect URIs** in the app's **Facebook Login** settings (add the Facebook Login product first if the app has none).
-   - **Privacy policy link**: Naota serves this page itself. Paste it into **App settings, Basic**, Privacy Policy URL and User data deletion.
-3. Paste the **App ID** and **App secret**, pick how comments are handled, click **Log in with Facebook**. A Facebook tab opens: sign in, tick the Pages, accept the permissions.
-4. Back on the Naota tab the Page list appears: tick the Pages to connect and click **Connect the ticked Pages**. Naota gets a non-expiring Page token, registers the webhook, subscribes each Page to the app and shows a checklist per Page.
-5. Open **Chatbot**, **Bots**, tick the new channel on a bot and switch the bot on. Until a bot is on, Naota does not take in messages.
-6. Switch the app to **Live** (section 4), then test with a Facebook account that has no role on the app.
+1. On [developers.facebook.com/apps](https://developers.facebook.com/apps), make an app with the Messenger use case and add four permissions: `pages_read_engagement`, `pages_read_user_content`, `pages_manage_engagement`, `pages_manage_posts`. This is a one-time step.
+2. Open Naota on its HTTPS domain, go to **Connections**, find the **Facebook Messenger** card and press **Connect**. The form shows two addresses, each with a **Copy** button:
+   - **Redirect address**: goes into **Valid OAuth Redirect URIs** in the app's **Facebook Login** settings. If the app has no Facebook Login product yet, add it first.
+   - **Privacy policy link**: a page that Naota serves itself. Put it in **App settings, Basic**, both as the Privacy Policy URL and as User data deletion.
+3. Paste the **App ID** and **App secret**, choose how comments should be handled, and press **Log in with Facebook**. Facebook opens in a new tab: sign in, tick your Pages and accept the permissions.
+4. On the Naota tab your Pages are now listed. Tick the ones to connect and press **Connect the ticked Pages**. Naota obtains a Page token that does not expire, registers the webhook, subscribes each Page to the app, and shows a checklist for each Page.
+5. Go to **Chatbot**, **Bots**, tick the new channel on a bot and turn that bot on. Naota does not accept any messages until a bot is on.
+6. Put the app in **Live** mode (section 4), then test with a Facebook account that has no role in the app.
 
-## Posting to the Page
+## Posting on the Page
 
-The same connection on the Facebook Messenger card lets Naota post to the Page: text, photos, albums, video, editing and deleting posts. Ask Naota "post this to the Page" to post now, or "every day at 8am post something" to schedule it. It needs `pages_manage_posts` (Log in with Facebook asks for it; the app must add that permission first, see the [step-by-step guide](31-messenger-step-by-step.md)). A Page connected before 1.1.0 needs one more Log in with Facebook. The checklist has a **Can post to the Page** row saying whether the permission is there. The store no longer lists the Facebook Pages card; machines that installed it keep using it.
+The connection on the Facebook Messenger card also lets Naota publish on the Page: text, photos, albums and video, plus editing and deleting posts. Say "post this to the Page" to publish at once, or "post something every day at 8am" to schedule it. This needs `pages_manage_posts`. Log in with Facebook asks for it, but the app has to include that permission first (see the [step-by-step guide](31-messenger-step-by-step.md)). A Page connected before 1.1.0 needs one more round of Log in with Facebook. The checklist row **Can post to the Page** tells you whether the permission is present. The store no longer offers the Facebook Pages card; machines that already installed it can keep using it.
 
-## Post insights (optional)
+## Reading post insights (optional)
 
-For Naota to read the reach, saves and clicks of posts and of the Page, tick **Read post insights (reach, saves)** on the form before clicking Log in with Facebook. It asks for the `read_insights` permission; the Meta app must add that permission first, otherwise Facebook shows `Invalid Scopes: read_insights` and refuses the whole login, so the box starts unticked.
+To let Naota read reach, saves and clicks for posts and for the Page, tick **Read post insights (reach, saves)** on the form before pressing Log in with Facebook. That asks for the `read_insights` permission. The Meta app must include that permission beforehand. If it does not, Facebook answers `Invalid Scopes: read_insights` and rejects the entire login, which is why the box starts unticked.
 
-To add it: on developers.facebook.com open your app, go to **Use cases**, pick **Manage everything on your Page**, click **Customize**, find `read_insights` and click **Add**. Then tick the box and log in with Facebook.
+How to add it: on developers.facebook.com open your app, go to **Use cases**, choose **Manage everything on your Page**, press **Customize**, find `read_insights` and press **Add**. Then tick the box and log in with Facebook.
 
-For a Page already connected, click **New token**, tick it and log in again. The checklist has a **Reads post insights** row saying whether the Page token has the permission.
+For a Page that is already connected, press **New token**, tick the box and log in again. The checklist row **Reads post insights** shows whether the Page token has the permission.
 
-## Page comments
+## Comments on the Page
 
-The way Pancake shows them: **every top-level comment under a post is its own conversation** in the inbox, and the replies under that comment join the same conversation. The conversation title quotes the start of the post. What you type in the inbox shows **publicly right under the top-level comment** on Facebook. An image can go with it, other files cannot (a comment only takes images).
+They are shown the way Pancake shows them: **each top-level comment on a post is a separate conversation** in the inbox, and the replies under it are part of that conversation. The conversation title quotes the beginning of the post. Whatever you write in the inbox appears **publicly, right below that top-level comment** on Facebook. You can attach a picture but no other kind of file, since a comment accepts pictures only.
 
-Each Page picks one of three modes, on the connect form or in the list of connected Pages:
+Each Page uses one of three modes, chosen on the connect form or in the list of connected Pages:
 
-- **Show in the inbox, you reply** (default): comments land in the inbox, the bot does not answer them. Asking the bot to draft a reply works as in any other conversation.
-- **The bot replies publicly**: the bot answers like a message, told that everyone can read the reply, so it keeps it short, shares nothing private and invites the person to message the Page when needed.
-- **Off**: comments are ignored.
+- **Show in the inbox, you reply** (the default): comments arrive in the inbox and the bot leaves them alone. You can still ask the bot to draft a reply, as in any conversation.
+- **The bot replies publicly**: the bot answers like it would a message, but it is told everyone can read the reply. It keeps answers short, never shares anything private, and invites the person to message the Page when that makes sense.
+- **Off**: comments are not picked up.
 
-Comments need two more permissions, `pages_read_user_content` and `pages_manage_engagement` (Log in with Facebook asks for both). The checklist has a **Receives Page comments** row: yellow means a permission is missing or the Page does not send comments to Naota yet; log in with Facebook again, then click **Repair**. Without the comment permissions Messenger messages keep working.
+Comments need two extra permissions, `pages_read_user_content` and `pages_manage_engagement`, and Log in with Facebook requests both. The checklist row **Receives Page comments** turns yellow when a permission is missing or when the Page is not sending comments to Naota yet. Log in with Facebook again and press **Repair**. Messenger messages keep working even without the comment permissions.
 
-## Pasting a token
+## Pasting a token instead
 
-The step people get wrong is the token: a user token pasted where a Page token belongs (error 100, error 210), a short-lived token that dies within the hour, or a webhook saved without the `messages` field so the bot stays silent. This card does those steps for you.
+The token is where people usually trip: a user token pasted where a Page token should go (error 100, error 210), a short-lived token that dies within the hour, or a webhook saved without the `messages` field so the bot never hears anything. This card takes care of those steps.
 
-1. On Meta, create an app with the Messenger use case and connect the Page (steps 1.1 to 1.3 below, no need to click Generate yet).
-2. Open [Graph API Explorer](https://developers.facebook.com/tools/explorer), pick the right app, add `pages_show_list`, `pages_messaging`, `pages_manage_metadata`, `pages_read_engagement`, click **Generate Access Token** and tick the right Page. Copy the `EAA...` string.
-3. Open Naota through its HTTPS domain, go to **Connections**, card **Facebook Messenger**, click **Connect**, then **Paste a token instead**. Paste the App ID, App secret, Page ID and the token, then click **Connect and check**.
-4. Naota derives a non-expiring Page token, registers the app webhook with `messages`, `messaging_postbacks` and `message_echoes` (so the bot sees the files staff send from the Page inbox), subscribes the Page to the app, saves the channel and shows a checklist with a fix for every red row.
-5. Open **Chatbot**, **Bots** to create a bot for the new channel (section 3).
+1. On Meta, make an app with the Messenger use case and connect the Page (steps 1.1 to 1.3 below; you do not need to press Generate yet).
+2. Open [Graph API Explorer](https://developers.facebook.com/tools/explorer), select the right app, add `pages_show_list`, `pages_messaging`, `pages_manage_metadata`, `pages_read_engagement`, press **Generate Access Token** and tick the right Page. Copy the `EAA...` string.
+3. Open Naota on its HTTPS domain, go to **Connections**, the **Facebook Messenger** card, press **Connect** and then **Paste a token instead**. Fill in the App ID, App secret, Page ID and the token, and press **Connect and check**.
+4. Naota turns that into a Page token that does not expire, registers the app webhook with `messages`, `messaging_postbacks` and `message_echoes` (the last one lets the bot see files your staff send from the Page inbox), subscribes the Page to the app, saves the channel, and shows a checklist with a fix next to every red row.
+5. Go to **Chatbot**, **Bots** and make a bot for the new channel (section 3).
 
-Every brain lists every connected Page on this card. Every connected Page has **Check**, **Repair** (registers the webhook and subscribes the Page again) and **New token** buttons. Any brain can call the `messenger_check` and `messenger_repair` tools when the bot goes silent. Business verification and App Review for `pages_messaging` (section 4) still happen on Meta's site. To have Naota message a customer from chat, the brain finds the chat with `inbox_find` and sends with `inbox_reply`, through that chat's own Page or Instagram account. `inbox_reply` also sends images and files already in the brain ("send Lan the price list in attachments"). Messenger accepts a message within 24 hours of the customer's last one.
+Every brain sees every connected Page on this card. Each connected Page has **Check**, **Repair** (registers the webhook and re-subscribes the Page) and **New token** buttons. When a bot goes quiet, any brain can call the `messenger_check` and `messenger_repair` tools. Business verification and App Review for `pages_messaging` (section 4) still have to be done on Meta's site. To make Naota message a customer from chat, the brain looks up the chat with `inbox_find` and sends with `inbox_reply`, through that chat's own Page or Instagram account. `inbox_reply` can also send pictures and files that are already in the brain ("send Lan the price list in attachments"). Messenger only accepts a message within 24 hours of the customer's last one.
 
-The manual steps below still work.
+The manual steps that follow still work.
 
-## 1. Create a Meta app (once)
+## 1. Make a Meta app (one time)
 
-1. Open [developers.facebook.com/apps](https://developers.facebook.com/apps) and click **Create app**. Pick the use case for messaging customers on Messenger and connect it to your Business portfolio.
-2. In the app, go to **Messenger → Messenger API settings**.
-3. Under **Generate access tokens**, click **Connect** (or **Add Page**), pick your Page, then **Generate** to get the **Page access token**. Copy it.
-4. Go to **App settings → Basic** and click **Show** next to **App secret**. Copy it.
-5. Get the **Page ID**: it shows next to the Page name in step 3, or under About → Page transparency on the Page.
+1. Go to [developers.facebook.com/apps](https://developers.facebook.com/apps) and press **Create app**. Choose the use case for messaging customers on Messenger and link it to your Business portfolio.
+2. In the app, open **Messenger → Messenger API settings**.
+3. Under **Generate access tokens**, press **Connect** (or **Add Page**), choose your Page, then press **Generate** to get the **Page access token**. Copy it.
+4. Open **App settings → Basic** and press **Show** beside **App secret**. Copy it.
+5. Find the **Page ID**. It is shown beside the Page name in step 3, or on the Page itself under About → Page transparency.
 
-## 2. Add the Messenger account in Naota
+## 2. Add the Messenger account to Naota
 
-> If the Page was connected on the Facebook Messenger card on the Connections page, **skip this section**: the Page is already in the channel list, go straight to section 3. That card also shows the webhook address and verify token if you need to paste them by hand.
+> If you connected the Page on the Facebook Messenger card of the Connections page, **skip this section**. The Page is already in the channel list, so go on to section 3. That card also shows the webhook address and verify token in case you need to paste them yourself.
 
-1. Open Naota **through its HTTPS domain** (not localhost or an IP), go to the **Chatbot** page, **Bots** tab, click **Add a channel**, choose **Messenger**.
-2. The form shows a **Webhook address** and a **Verify token**. Back in the Meta app, under Messenger's **Configure webhooks**, paste them as the Callback URL and Verify token and click **Verify and save**. Tick the **messages**, **messaging_postbacks** and **message_echoes** fields.
-3. Back in Naota, paste three things separated by spaces into the token field: `Page ID`, `Page access token`, `App secret`. Click **Check** (Naota asks Meta for the Page name), then **Save**.
+1. Open Naota **on its HTTPS domain** (not localhost and not an IP address). Go to the **Chatbot** page, the **Bots** tab, press **Add a channel** and choose **Messenger**.
+2. The form shows a **Webhook address** and a **Verify token**. In the Meta app, under Messenger's **Configure webhooks**, paste them as the Callback URL and the Verify token and press **Verify and save**. Tick the **messages**, **messaging_postbacks** and **message_echoes** fields.
+3. Back in Naota, paste three values into the token field with spaces between them: `Page ID`, `Page access token`, `App secret`. Press **Check** (Naota asks Meta for the Page's name), then **Save**.
 
-## 3. Attach a bot
+## 3. Give it a bot
 
-- **Reuse the bot already on Zalo:** open it on the Chatbot page, click **Edit**, tick the new Messenger account, **Save**. The bot answers on Zalo and Messenger with the same Agent and the same active hours.
-- **Or create a new bot** for Messenger only.
+- **Use the bot you already have on Zalo:** open it on the Chatbot page, press **Edit**, tick the new Messenger account and **Save**. The bot then answers on both Zalo and Messenger with the same Agent and active hours.
+- **Or make a new bot** just for Messenger.
 
-Switch the bot on. Naota then subscribes the Page to the app's webhook by itself (no manual step); any error shows on the bot card in words. If the token lacks the permission to subscribe, the bot still runs and its card reminds you to subscribe the Page once by hand: Meta app, Messenger, Webhooks, **Add Subscriptions** for the Page.
+Turn the bot on. Naota subscribes the Page to the app's webhook on its own, with no extra step from you, and any problem is written out on the bot card. If the token is not allowed to subscribe, the bot keeps running and the card reminds you to subscribe the Page by hand once: in the Meta app, Messenger, Webhooks, **Add Subscriptions** for the Page.
 
-## 4. Test, then open it to everyone
+## 4. Test it, then open it to everyone
 
-- While the app is in development mode, **only people with a role on the app** (admin, developer, tester) get replies. Test with your own Facebook account: send the Page a message.
-- To answer **everyone**, switch the app to **Live**. Meta asks for a privacy policy link: use the **Privacy policy link** Naota shows on the connect form.
-- Meta's documentation says an app that only messages **your own Page** needs no App Review. Some people still see the bot blocked when replying to strangers after going Live, so test with **a Facebook account that has no role on the app**. If Meta still blocks it, submit **App Review** for **pages_messaging** (usually with business verification); a template is in the [step-by-step guide, 5.3](31-messenger-step-by-step.md).
-- **Sign that the app lacks Advanced Access:** the inbox only shows "Staff" messages (the Page's auto replies, greetings, replies typed by staff), customer names show as long numbers, and messages from people with a role on the app or Page still arrive. Meta then **does not deliver ordinary customers' messages to Naota at all**, even with the app Live (reported). Naota cannot fix this on its side: request **Advanced Access** for `pages_messaging`.
+- As long as the app is in development mode, **only people who have a role in the app** (admin, developer, tester) get answers. Test with your own Facebook account by sending the Page a message.
+- To answer **everyone**, put the app in **Live** mode. Meta wants a privacy policy link; use the **Privacy policy link** shown on Naota's connect form.
+- According to Meta's documentation, an app that only messages **your own Page** does not need App Review. Even so, some people find the bot blocked when answering strangers after going Live, so test with **a Facebook account that has no role in the app**. If Meta still blocks it, apply for **App Review** of **pages_messaging** (business verification is usually part of it). A template is in the [step-by-step guide, 5.3](31-messenger-step-by-step.md).
+- **How to tell the app is missing Advanced Access:** the inbox shows only "Staff" messages (the Page's automatic replies and greetings, and replies typed by staff), customer names appear as long numbers, and messages from people with a role in the app or the Page still come through. In that state, Meta **does not pass ordinary customers' messages to Naota at all**, even when the app is Live (this has been reported). Nothing on Naota's side can fix it: request **Advanced Access** for `pages_messaging`.
 
 ## Common errors
 
-| Naota says | Meaning | Fix |
+| What Naota says | What it means | What to do |
 |---|---|---|
-| more than 24 hours since this person last wrote | The customer wrote over a day ago | Wait for them to write again, or answer from Meta Business Suite |
-| the app may not message people outside it yet (200) | The app is still in development mode, or Meta wants App Review | Switch the app to Live (section 4); if it persists, submit pages_messaging for review |
-| Facebook reports a blocked URL when signing in | The Redirect address is not in the app | Copy the Redirect address from the form into Valid OAuth Redirect URIs of Facebook Login |
-| the app may not reply to comments yet | pages_manage_engagement is missing | Log in with Facebook again and accept every permission |
-| the Page access token expired or is wrong (190) | Temporary or revoked token | Generate a new one (step 1.3) and paste it again on the channel account |
-| Naota could not subscribe the Page to the webhook | Token lacks pages_manage_metadata | The bot still runs if the Page was subscribed by hand; otherwise click Add Subscriptions for the Page under Messenger, Webhooks, or generate the token again while you are a Page admin |
-| The App secret does not belong to the app this Page access token was made in | App secret copied from another app | Copy the App secret again from App settings, Basic of the app that made the token. With a wrong secret Naota cannot trust the signature on Meta's messages, so it refuses it when you save |
-| Meta cannot verify the webhook | Callback URL is not HTTPS, or wrong token | Open Naota through its HTTPS domain and copy the address from the form again |
+| more than 24 hours since this person last wrote | The customer's last message is over a day old | Wait until they write again, or answer from Meta Business Suite |
+| the app may not message people outside it yet (200) | The app is still in development mode, or Meta requires App Review | Put the app in Live mode (section 4). If it keeps happening, apply for review of pages_messaging |
+| Facebook reports a blocked URL when signing in | The Redirect address has not been added to the app | Copy the Redirect address from the form into Valid OAuth Redirect URIs under Facebook Login |
+| the app may not reply to comments yet | pages_manage_engagement is missing | Log in with Facebook again and accept all permissions |
+| the Page access token expired or is wrong (190) | The token was short-lived or has been revoked | Generate a new one (step 1.3) and paste it into the channel account again |
+| Naota could not subscribe the Page to the webhook | The token lacks pages_manage_metadata | If you subscribed the Page by hand the bot still works. Otherwise press Add Subscriptions for the Page under Messenger, Webhooks, or generate the token again while signed in as a Page admin |
+| The App secret does not belong to the app this Page access token was made in | The App secret was taken from a different app | Copy the App secret again from App settings, Basic of the app that issued the token. With the wrong secret Naota cannot trust the signature on Meta's messages, so it rejects the secret when you save |
+| Meta cannot verify the webhook | The Callback URL is not HTTPS, or the token is wrong | Open Naota on its HTTPS domain and copy the address from the form once more |

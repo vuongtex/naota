@@ -1,8 +1,9 @@
-# Chuẩn hoá line-ending để deploy đa nền tảng.
-# Mặc định: tự nhận text, lưu LF trong repo.
+# Line endings, so the same checkout works on Linux, macOS and Windows.
+# By default git decides by itself what is text, and text is stored with LF.
 * text=auto eol=lf
 
-# Shell script + file config Linux BẮT BUỘC LF (CRLF sẽ làm bash lỗi "bad interpreter").
+# Files that bash or Linux reads must stay LF everywhere. With CRLF a script dies with
+# "bad interpreter" before its first line runs.
 *.sh        text eol=lf
 *.yml       text eol=lf
 *.yaml      text eol=lf
@@ -10,13 +11,14 @@ Dockerfile  text eol=lf
 .dockerignore text eol=lf
 naota.service text eol=lf
 
-# Script Windows giữ CRLF.
+# Scripts that only Windows runs are checked out with CRLF.
 *.bat       text eol=crlf
 *.vbs       text eol=crlf
 *.ps1       text eol=crlf
 *.iss       text eol=crlf
 
-# Nhị phân - không đụng.
+# Binary files: git must never convert, diff or merge them.
+# Images, sound and the SQLite files are byte for byte; a line-ending fix would break them.
 *.png binary
 *.jpg binary
 *.jpeg binary

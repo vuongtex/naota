@@ -1,26 +1,37 @@
-# Security Policy
+# Reporting security problems in NAOTA
 
-Naota runs an AI brain with full rights on the machine it is installed on, so security reports matter a great deal to us. Thank you for taking the time.
+NAOTA gives an AI brain full control of the machine it runs on. A security hole here can hurt a real business, so we take every report seriously. Thank you for helping.
 
-## Reporting a vulnerability
+## How to report
 
-**Please do not open a public issue for a security problem.** Report it privately instead:
+**Do not put security problems in a public issue.** Send them privately:
 
-1. Open a private report at **[Security → Report a vulnerability](https://github.com/vuongtex/naota/security/advisories/new)** on this repository. Only you and the maintainers can see it.
-2. If that page is not available, open a normal issue that says only "I have a security report, please give me a private contact", with no details, and the maintainer will reply with one.
+1. Use **[Security → Report a vulnerability](https://github.com/vuongtex/naota/security/advisories/new)** on this repository. The report is visible only to you and the maintainers.
+2. If that page does not open for you, create an ordinary issue that says nothing more than "I have a security report, please give me a private contact". Leave out every detail. The maintainer will answer with a private way to reach them.
 
-Useful things to include: the version (shown under **Settings → Updates**, or in the `VERSION` file), how Naota is deployed (Docker, VPS, local), the steps to reproduce, and what an attacker could do.
+A good report tells us:
 
-## What to expect
+- which version you run (see **Settings → Updates**, or the `VERSION` file);
+- how NAOTA is deployed: Docker, a VPS, or a local machine;
+- the steps that reproduce the problem;
+- what an attacker could achieve with it.
 
-- An acknowledgement within a few days.
-- A fix released as a new version as soon as it is ready. Naota updates itself through the Updates page, so fixes reach users quickly.
-- Credit in the changelog if you would like it.
+## After you report
 
-## Supported versions
+- You hear back within a few days.
+- The fix ships as a new release once it is ready. NAOTA installs updates from its Updates page, so users get fixes quickly.
+- If you want, we thank you by name in the changelog.
 
-Only the latest release receives security fixes. Please check that the problem still exists on the current `main` before reporting.
+## Which versions get fixes
 
-## Scope notes
+Security fixes go into the newest release only. Before reporting, please confirm the problem still happens on the current `main`.
 
-Some behaviour is by design and documented: the CLI brains can run shell commands on the host, user plugins run real Python inside the server (loaded by default once enabled in their manifest; `NAOTA_ENABLE_USER_PLUGINS=false` turns them off), and connections at **Full access** can act on real accounts. A way to get past those safeguards (login, CSRF and DNS-rebinding protection, the plugin gate, connection permission levels) is exactly what we want to hear about.
+## Things that are meant to work this way
+
+Some powers are deliberate and documented:
+
+- the CLI brains can run shell commands on the host;
+- user plugins run real Python inside the server. Once a plugin's manifest enables it, it loads by default. Setting `NAOTA_ENABLE_USER_PLUGINS=false` turns every user plugin off;
+- a connection set to **Full access** can act on real accounts.
+
+What we do want to hear about is any way around the safeguards that fence those powers in: login, protection against CSRF and DNS rebinding, the plugin gate, and the permission levels on connections.

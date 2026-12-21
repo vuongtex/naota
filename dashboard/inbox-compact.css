@@ -1,267 +1,283 @@
-/* Chatbot page, compact layout.
-   The desktop type was too big and the layout unbalanced, and on phones the reading area was too small.
-   Loaded after inbox-v5.css and overrides it for the Conversations tab only; the Channels and Stats tabs keep their
-   sizes. Computer: 14px lists, 15px messages, two-line rows (a third only for tags), a centred message column, Info
-   closed until asked. Phone (and any chat column under 540px): no page title, icon-only tabs, a full-screen chat with
-   a one-row head, the mode as a chip opening a sheet, a one-row composer. */
-
-/* ---- page head: title and tabs ---- */
+/* Trang Chatbot, bố cục gọn. Lý do: trên máy tính chữ quá to và bố cục lệch, trên điện thoại chỗ đọc tin quá chật.
+   File nạp sau inbox-v5.css và chỉ đè lên tab Hội thoại; tab Kênh và tab Thống kê giữ cỡ cũ (có phần gọn riêng ở cuối).
+   Máy tính: danh sách 14px, tin nhắn 15px, mỗi dòng hai hàng (hàng thứ ba chỉ khi có thẻ), cột tin nằm giữa,
+   bảng Thông tin đóng cho tới khi bấm mở.
+   Điện thoại (và mọi cột chat hẹp dưới 540px): bỏ tiêu đề trang, tab chỉ còn icon, khung chat tràn màn hình với
+   đầu khung một hàng, chế độ trả lời thành một chip mở ngăn kéo, ô soạn một hàng. */
+/* ---- Đầu trang: tiêu đề và các tab ---- */
 .ht-page .ht-title { font-size: 17px; padding: 6px 0; }
-.ht-page .ht-tab { font-size: 14px; padding: 8px 10px; display: inline-flex; align-items: center; gap: 6px; }
-.ht-page .ht-tab svg { width: 16px; height: 16px; }
-
-/* ---- the Conversations tab ---- */
+.ht-page .ht-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; font-size: 14px; }
+.ht-page .ht-tab svg, .ib-v5 .ib-fbtn svg { width: 16px; height: 16px; }
+/* ---- Tab Hội thoại ---- */
 .ib-v5 { font-size: 14px; }
 .ib-v5 .ht-body { border-radius: 14px; }
-@media (min-width: 901px) { .ib-v5 .ht-listcol { width: var(--ht-list-w, 340px); } }
-
-/* list head: search with Filter inside, then "who" and the channel picker on one row */
-.ib-lhead { padding: 10px 10px 8px; gap: 8px; }
-.ib-v5 .ib-swrap > svg { width: 16px; height: 16px; left: 10px; }
-.ib-v5 .ht-search { height: 36px; box-sizing: border-box; padding: 6px 40px 6px 32px; border-radius: 10px; font-size: 14px; }
-.ib-v5 .ib-fbtn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 28px; padding: 0;
-  justify-content: center; border: 0; border-radius: 8px; background: none; color: var(--text2); }
+@media (min-width: 901px) {
+  .ib-v5 .ht-listcol { width: var(--ht-list-w, 340px); }
+}
+/* Đầu danh sách: ô tìm có nút Lọc bên trong, rồi menu "ai trả lời" và ô chọn kênh chung một hàng. */
+.ib-lhead { gap: 8px; padding: 10px 10px 8px; }
+.ib-v5 .ib-swrap > svg { left: 10px; width: 16px; height: 16px; }
+.ib-v5 .ht-search { height: 36px; box-sizing: border-box; padding: 6px 40px 6px 32px;
+  border-radius: 10px; font-size: 14px; }
+.ib-v5 .ib-fbtn { position: absolute; right: 4px; top: 50%; justify-content: center;
+  width: 30px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none;
+  color: var(--text2); transform: translateY(-50%); }
 .ib-v5 .ib-fbtn:hover { background: var(--surface-2); color: var(--text); }
-.ib-v5 .ib-fbtn svg { width: 16px; height: 16px; }
-.ib-v5 .ib-fbtn-n { position: absolute; top: -5px; right: -5px; min-width: 16px; padding: 0 4px; box-sizing: border-box; font-size: 11px;
-  line-height: 16px; text-align: center; }
+.ib-v5 .ib-fbtn-n { position: absolute; top: -5px; right: -5px; min-width: 16px; box-sizing: border-box;
+  padding: 0 4px; font-size: 11px; line-height: 16px; text-align: center; }
 .ib-lrow { display: flex; gap: 8px; justify-content: space-between; min-width: 0; }
-.ib-whobtn, .ib-v5 .ib-picker { height: 34px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 10px;
-  border: 1px solid var(--border); border-radius: 10px; background: var(--bg2); color: var(--text); font: inherit; font-size: 13px;
-  font-weight: 600; white-space: nowrap; cursor: pointer; min-width: 0; }
+.ib-whobtn, .ib-v5 .ib-picker { display: inline-flex; align-items: center; gap: 6px;
+  height: 34px; box-sizing: border-box; min-width: 0; padding: 0 8px 0 10px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--bg2); color: var(--text); font: inherit; font-size: 13px; font-weight: 600;
+  white-space: nowrap; cursor: pointer; }
 .ib-whobtn { flex: none; }
-.ib-v5 .ib-picker { width: auto; flex: 0 1 auto; }
+.ib-v5 .ib-picker { flex: 0 1 auto; width: auto; }
 .ib-whobtn:hover, .ib-whobtn[aria-expanded="true"] { border-color: var(--accent2-line); }
 .ib-whobtn.w-you { border-color: color-mix(in srgb, var(--ib-you) 70%, transparent); }
-.ib-whobtn > svg, .ib-v5 .ib-picker > svg { width: 14px; height: 14px; flex: none; color: var(--text3); }
+.ib-whobtn > svg, .ib-v5 .ib-picker > svg { flex: none; width: 14px; height: 14px; color: var(--text3); }
 .ib-whobtn .ib-dot, .ib-wm-o .ib-dot { width: 8px; height: 8px; }
 .ib-wm-o .ib-dot { margin: 0 3.5px; }
-.ib-v5 .ib-pk-tt b { font-weight: 600; }
+.ib-v5 .ib-pk-tt b, .ib-wm-t b { font-weight: 600; }
 .ib-v5 .ib-stack img, .ib-v5 .ib-stack svg { width: 18px; height: 18px; }
 .ib-v5 .ib-qn { font-size: 12px; color: var(--text3); font-weight: 600; }
-.ib-v5 .ib-qn.you { background: var(--ib-you-wash); color: var(--ib-you-ink); border-radius: 8px; padding: 0 6px; font-weight: 700; }
+.ib-v5 .ib-qn.you { padding: 0 6px; background: var(--ib-you-wash); border-radius: 8px;
+  color: var(--ib-you-ink); font-weight: 700; }
 .ib-v5 .ib-fchip { font-size: 13px; }
-
-/* the "who" menu and the two other popovers, placed under the row that opens them */
+/* Menu "ai trả lời" và hai bảng nổi còn lại, mở ngay dưới hàng bấm ra nó. */
 .ib-v5 .ib-fm { top: 52px; }
 .ib-v5 .ib-pk { top: 96px; }
-.ib-wm { top: 96px; right: auto; width: min(300px, calc(100% - 24px)); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.ib-wm { top: 96px; right: auto; display: flex; flex-direction: column; gap: 2px;
+  width: min(300px, calc(100% - 24px)); padding: 6px; }
 .ib-wm[hidden] { display: none; }
-.ib-wm-o { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none;
-  color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ib-wm-o { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px;
+  border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px;
+  text-align: left; cursor: pointer; }
 .ib-wm-o:hover, .ib-wm-o:focus-visible { background: var(--surface-2); }
 .ib-wm-o.on { background: var(--surface-3); }
-.ib-wm-o.all { border-top: 1px solid var(--hairline); border-radius: 0 0 10px 10px; margin-top: 2px; }
-.ib-wm-o > svg { width: 15px; height: 15px; flex: none; color: var(--text2); }
-.ib-wm-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.ib-wm-t b { font-weight: 600; }
+.ib-wm-o.all { margin-top: 2px; border-top: 1px solid var(--hairline); border-radius: 0 0 10px 10px; }
+.ib-wm-o > svg { flex: none; width: 15px; height: 15px; color: var(--text2); }
+.ib-wm-t { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
 .ib-wm-t small { font-size: 12.5px; color: var(--text3); }
-.ib-wm-ck { flex: none; width: 16px; display: inline-flex; color: var(--ib-ai-ink); }
-.ib-wm-ck svg { width: 16px; height: 16px; }
-
-/* rows: two lines (name and time, last message with the chat's message count and the unread number), tags on a third */
-.ib-v5 .ht-item { grid-template-columns: 38px minmax(0, 1fr); gap: 0 10px; border-left-width: 3px; padding: 9px 12px 9px 10px; font-size: 14px; }
+.ib-wm-ck { flex: none; display: inline-flex; width: 16px; color: var(--ib-ai-ink); }
+.ib-wm-ck svg, .ib-v5 .ib-kl svg, .ib-v5 .ib-kl img { width: 16px; height: 16px; }
+/* Mỗi dòng hội thoại hai hàng: tên và giờ; tin cuối kèm số tin và số chưa đọc. Thẻ nằm ở hàng thứ ba. */
+.ib-v5 .ht-item { grid-template-columns: 38px minmax(0, 1fr); gap: 0 10px; padding: 9px 12px 9px 10px;
+  border-left-width: 3px; font-size: 14px; }
 .ib-v5 .ht-item-ava { width: 38px; height: 38px; font-size: 15px; }
 .ib-v5 .ht-item-ava.g { border-radius: 12px; }
-.ib-v5 .ib-kl { width: 16px; height: 16px; right: -3px; bottom: -3px; }
-.ib-v5 .ib-kl svg, .ib-v5 .ib-kl img { width: 16px; height: 16px; }
+.ib-v5 .ib-kl { right: -3px; bottom: -3px; width: 16px; height: 16px; }
 .ib-v5 .ht-item-text { gap: 2px; }
 .ib-v5 .ht-item-top strong { font-size: 14px; }
 .ib-v5 .ht-item-time { font-size: 12px; }
 .ib-v5 .ht-item-sub small { font-size: 13px; }
-.ib-v5 .ht-badge { font-size: 11px; line-height: 18px; min-width: 18px; padding: 0 5px; box-sizing: border-box; text-align: center; }
-.ib-v5 .ht-count { font-size: 11px; line-height: 16px; padding: 0 6px; }
-.ib-v5 .ht-item-utags { margin-top: 2px; gap: 4px; }
-.ib-v5 .ht-item-utags .ht-tag, .ib-v5 .ht-item-utags .ht-tag-more, .ib-htags .ht-tag, .ib-htags .ht-tag-more { font-size: 11px; line-height: 17px; }
-.ib-v5 .ht-rmore { font-size: 14px; }
-.ib-v5 .ht-more .s-btn-ghost { font-size: 14px; }
-.ib-v5 .ht-empty { font-size: 14px; }
+.ib-v5 .ht-badge { min-width: 18px; box-sizing: border-box; padding: 0 5px; font-size: 11px; line-height: 18px;
+  text-align: center; }
+.ib-v5 .ht-count { padding: 0 6px; font-size: 11px; line-height: 16px; }
+.ib-v5 .ht-item-utags { gap: 4px; margin-top: 2px; }
+.ib-v5 .ht-item-utags .ht-tag, .ib-v5 .ht-item-utags .ht-tag-more, .ib-htags .ht-tag, .ib-htags .ht-tag-more {
+  font-size: 11px; line-height: 17px; }
+.ib-v5 .ht-rmore, .ib-v5 .ht-more .s-btn-ghost, .ib-v5 .ht-empty { font-size: 14px; }
 .ib-v5 .ht-empty b { font-size: 15px; }
-
-/* ---- chat head: name with its tags, channel · nick · message count; the three modes and the Info button ---- */
+/* ---- Đầu khung chat: tên kèm thẻ; kênh · nick · số tin; ba chế độ trả lời và nút Thông tin ---- */
 .ib-v5 .ht-thread { position: relative; }
-.ib-v5 .ht-head { min-height: 58px; box-sizing: border-box; padding: 8px 10px 8px 16px; gap: 10px; flex-wrap: nowrap; }
+.ib-v5 .ht-head { gap: 10px; flex-wrap: nowrap; min-height: 58px; box-sizing: border-box;
+  padding: 8px 10px 8px 16px; }
 .ib-v5 .ht-head .ht-item-ava { width: 36px; height: 36px; font-size: 14px; }
 .ib-hname { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ib-v5 .ht-head-text .ib-hname strong { font-size: 15px; flex: 0 1 auto; min-width: 4em; }
-/* The tags give way before the name does. */
+.ib-v5 .ht-head-text .ib-hname strong { flex: 0 1 auto; min-width: 4em; font-size: 15px; }
+/* Hết chỗ thì thẻ nhường trước, tên giữ lại. */
 .ib-htags { display: inline-flex; align-items: center; gap: 4px; flex: 0 100 auto; min-width: 0; overflow: hidden; }
 .ib-htags .ht-tag { flex: 0 1 auto; }
-.ib-htag-add { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border: 1px dashed var(--border);
-  border-radius: 6px; background: none; color: var(--text3); font: inherit; font-size: 11px; cursor: pointer; }
+.ib-htag-add { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 20px;
+  padding: 0 6px; border: 1px dashed var(--border); border-radius: 6px; background: none;
+  color: var(--text3); font: inherit; font-size: 11px; cursor: pointer; }
 .ib-htag-add svg { width: 11px; height: 11px; }
-.ib-htag-add:hover { color: var(--accent-ink); border-color: var(--accent); }
-.ib-v5 .ht-head-text small { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ib-htag-add:hover { border-color: var(--accent); color: var(--accent-ink); }
+.ib-v5 .ht-head-text small { display: block; overflow: hidden; font-size: 12px; white-space: nowrap;
+  text-overflow: ellipsis; }
 .ib-v5 .ht-head-text small .ht-chip { vertical-align: middle; }
 .ib-hmode { flex: none; display: inline-flex; }
-/* The post a comment thread sits under: picture, first words, opens the post. Same left edge as the head. */
-.ib-post { flex: none; display: flex; align-items: center; gap: 10px; min-height: 60px; box-sizing: border-box; padding: 8px 12px 8px 16px;
-  border-bottom: 1px solid var(--hairline); background: var(--surface-2); color: var(--text); text-decoration: none; }
-a.ib-post:hover .ib-post-go { color: var(--accent); }
-.ib-post-img { position: relative; flex: none; width: 44px; height: 44px; border-radius: 8px; overflow: hidden; display: grid; place-items: center;
-  background: var(--surface); border: 1px solid var(--hairline); color: var(--text3); }
+/* Bài viết mà chuỗi bình luận thuộc về: ảnh, mấy chữ đầu, bấm vào mở bài. Thẳng mép trái với đầu khung. */
+.ib-post { flex: none; display: flex; align-items: center; gap: 10px; min-height: 60px; box-sizing: border-box;
+  padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--hairline); background: var(--surface-2);
+  color: var(--text); text-decoration: none; }
+a.ib-post:hover .ib-post-go, .ib-ad .ib-post-go:hover, a.ib-post-a:hover ~ a.ib-post-go { color: var(--accent); }
+.ib-post-img { position: relative; flex: none; display: grid; place-items: center;
+  width: 44px; height: 44px; overflow: hidden; border-radius: 8px; background: var(--surface);
+  border: 1px solid var(--hairline); color: var(--text3); }
 .ib-post-img svg { width: 20px; height: 20px; }
 .ib-post-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.ib-post-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ib-post-t { flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ib-post-t small { font-size: 12px; color: var(--text3); }
-.ib-post-x { font-size: 15px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  overflow-wrap: anywhere; }
+.ib-post-x { display: -webkit-box; overflow: hidden; font-size: 15px; line-height: 1.4; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .ib-post-go { flex: none; display: grid; place-items: center; width: 44px; height: 44px; color: var(--text3); }
 .ib-post-go svg { width: 18px; height: 18px; }
-/* The ad a chat was opened from: the same card, with a comment button beside the link. */
+/* Quảng cáo mà khách bấm vào để mở chat: cùng kiểu thẻ, thêm nút bình luận cạnh link. */
 .ib-ad { gap: 4px; padding-right: 4px; }
-.ib-ad .ib-post-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ib-post-a { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
-button.ib-post-go { border: 0; background: none; border-radius: 10px; cursor: pointer; font: inherit; padding: 0; }
-.ib-ad .ib-post-go:hover, a.ib-post-a:hover ~ a.ib-post-go { color: var(--accent); }
-.ib-hmode .ib-mode-l, .ib-hmode .ib-l-long { display: none; }
+.ib-ad .ib-post-t small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ib-post-a { flex: 1 1 auto; display: flex; align-items: center; gap: 10px; min-width: 0;
+  color: inherit; text-decoration: none; }
+button.ib-post-go { padding: 0; border: 0; background: none; border-radius: 10px; font: inherit; cursor: pointer; }
+.ib-hmode .ib-mode-l, .ib-hmode .ib-l-long, .ib-v5 .ib-aibar[hidden] { display: none; }
 .ib-hmode .ib-l-short { display: inline; }
-.ib-hmode .ib-mode { border: 0; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
-.ib-hmode .ib-m { padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+.ib-hmode .ib-mode { gap: 2px; padding: 3px; border: 0; background: var(--surface-2); border-radius: 10px; }
+.ib-hmode .ib-m { padding: 5px 10px; border-radius: 8px; font-size: 13px; }
 .ib-hmode .ib-m svg { width: 14px; height: 14px; }
 .ib-hmode .ib-m.on { background: var(--bg2); box-shadow: var(--shadow-1); font-weight: 600; }
 .ib-hmode .ib-m.on.m-ai, .ib-hmode .ib-m.on.m-draft { color: var(--ib-ai-ink); }
 .ib-hmode .ib-m.on.m-human { color: var(--ib-owner-ink); }
-.ib-v5 .ib-info-btn { width: 34px; height: 34px; padding: 0; justify-content: center; border: 1px solid var(--border); border-radius: 10px; }
+.ib-v5 .ib-info-btn { justify-content: center; width: 34px; height: 34px; padding: 0;
+  border: 1px solid var(--border); border-radius: 10px; }
 .ib-v5 .ib-info-btn svg { width: 17px; height: 17px; }
-.ib-v5 .ib-info-btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-wash); }
-.ib-mchip { display: none; flex: none; align-items: center; gap: 5px; height: 36px; padding: 0 9px 0 11px; border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--ib-ai) 40%, transparent); background: var(--ib-ai-wash); color: var(--ib-ai-ink);
-  font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.ib-mchip.m-human { border-color: color-mix(in srgb, var(--ib-owner) 40%, transparent); background: var(--ib-owner-wash); color: var(--ib-owner-ink); }
+.ib-v5 .ib-info-btn[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-wash);
+  color: var(--accent-ink); }
+.ib-mchip { display: none; flex: none; align-items: center; gap: 5px; height: 36px; padding: 0 9px 0 11px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--ib-ai) 40%, transparent); background: var(--ib-ai-wash); color: var(--ib-ai-ink); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ib-mchip.m-human { border-color: color-mix(in srgb, var(--ib-owner) 40%, transparent);
+  background: var(--ib-owner-wash); color: var(--ib-owner-ink); }
 .ib-mchip svg { width: 15px; height: 15px; }
-
-/* the coloured bar: one slim line, only when the chat needs the owner or there is something to switch on */
-.ib-v5 .ib-aibar { min-height: 36px; box-sizing: border-box; padding: 5px 16px; gap: 8px; font-size: 13px; }
-.ib-v5 .ib-aibar[hidden] { display: none; }
-/* Never squeezed by the messages under it: a long sentence wraps to a second line instead of hiding under them. */
+/* Thanh màu: một dòng mảnh, chỉ hiện khi chat cần chủ vào hoặc có thứ cần bật. */
+.ib-v5 .ib-aibar { gap: 8px; min-height: 36px; box-sizing: border-box; padding: 5px 16px; font-size: 13px; }
+/* Tin nhắn bên dưới không được ép nó: câu dài thì xuống hàng thứ hai chứ không bị che. */
 .ib-v5 .ib-aibar { flex-shrink: 0; }
 .ib-v5 .ib-aibar .ib-dot { width: 8px; height: 8px; }
-.ib-v5 .ib-aibar .s-btn, .ib-v5 .ib-aibar .s-btn-ghost { font-size: 13px; padding: 4px 10px; }
-
-/* ---- messages in a centred column; who and when under each bubble ---- */
-.ib-v5 .ht-msgs { padding: 18px max(16px, calc((100% - 760px) / 2)) 10px; gap: 8px; }
+.ib-v5 .ib-aibar .s-btn, .ib-v5 .ib-aibar .s-btn-ghost { padding: 4px 10px; font-size: 13px; }
+/* ---- Tin nhắn trong một cột ở giữa; tên người gửi và giờ nằm dưới mỗi bong bóng ---- */
+.ib-v5 .ht-msgs { gap: 8px; padding: 18px max(16px, calc((100% - 760px) / 2)) 10px; }
 .ib-v5 .ht-msg { max-width: min(72%, 560px); }
 .ib-v5 .ht-bubble { font-size: 15px; line-height: 1.45; padding: 8px 13px; border-radius: 16px; }
-.ib-v5 .ht-msg.khach .ht-bubble { background: var(--bg2); border-color: var(--border); border-bottom-left-radius: 5px; }
+.ib-v5 .ht-msg.khach .ht-bubble { background: var(--bg2); border-color: var(--border);
+  border-bottom-left-radius: 5px; }
 .ib-v5 .ht-msg.bot .ht-bubble { border-color: transparent; border-bottom-right-radius: 5px; }
 .ib-v5 .ht-msg.nguoi .ht-bubble { border-bottom-right-radius: 5px; }
-.ib-v5 .ht-msg-h { font-size: 11.5px; margin: 3px 6px 0; }
+.ib-v5 .ht-msg-h { margin: 3px 6px 0; font-size: 11.5px; }
 .ib-v5 .ht-loai, .ib-v5 .ht-msg-loi, .ib-v5 .ht-react-row { font-size: 12.5px; }
-.ib-v5 .ht-msg.hethong .ht-bubble { font-size: 13px; }
-.ib-v5 .ht-silent, .ib-v5 .ht-older, .ib-v5 .ht-foot { font-size: 13px; }
-
-/* ---- composer: one card, the A.I.'s draft on top of the box when there is one ---- */
-.ib-v5 .ht-compose { padding: 8px max(16px, calc((100% - 760px) / 2)) 14px; border-top: 0; gap: 6px; }
-.ib-cbox { border: 1px solid var(--border); border-radius: 16px; background: var(--bg2); box-shadow: var(--shadow-1); overflow: hidden; }
+.ib-v5 .ht-msg.hethong .ht-bubble, .ib-v5 .ht-silent, .ib-v5 .ht-older, .ib-v5 .ht-foot, .ib-v5 .ib-draft-a button,
+.ib-v5 .ib-aiw-o, .ib-v5 .ib-aiw-slow { font-size: 13px; }
+/* ---- Ô soạn: một thẻ duy nhất; khi A.I. có bản nháp thì nháp nằm trên ô gõ ---- */
+.ib-v5 .ht-compose { gap: 6px; padding: 8px max(16px, calc((100% - 760px) / 2)) 14px; border-top: 0; }
+.ib-cbox { overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: var(--bg2);
+  box-shadow: var(--shadow-1); }
 .ib-cbox:focus-within { border-color: var(--accent-line); }
 .ht-compose.has-draft .ib-cbox { border-color: color-mix(in srgb, var(--ib-ai) 45%, transparent); }
-.ib-v5 .ib-draft { border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; padding: 8px 12px; }
-.ib-v5 .ib-draft-h { font-size: 13px; margin-bottom: 4px; }
-.ib-v5 .ib-draft .ib-draft-t { font-size: 15px; min-height: 60px; border: 0; background: none; box-shadow: none; padding: 2px 0; resize: none; }
-.ib-v5 .ib-draft-a button { font-size: 13px; }
-/* "Bot học câu này" at the size of the buttons beside it (2026-11-19). */
-.ib-v5 .ib-dr-learn { font-size: 13px; min-height: 32px; }
+.ib-v5 .ib-draft { padding: 8px 12px; border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; }
+.ib-v5 .ib-draft-h { margin-bottom: 4px; font-size: 13px; }
+.ib-v5 .ib-draft .ib-draft-t { min-height: 60px; padding: 2px 0; border: 0; background: none; box-shadow: none;
+  font-size: 15px; resize: none; }
+/* Nút "Bot học câu này" cùng cỡ với các nút bên cạnh (19/11/2026). */
+.ib-v5 .ib-dr-learn { min-height: 32px; font-size: 13px; }
 .ib-v5 .ib-dr-learn input { width: 16px; height: 16px; }
-/* The "A.I. is writing" box: its order line and its calm note at the draft header's size (2026-11-18). */
-.ib-v5 .ib-aiw-o, .ib-v5 .ib-aiw-slow { font-size: 13px; }
-.ib-v5 .ib-cin { padding: 6px; gap: 6px; }
-.ib-v5 .ib-cin textarea { border: 0; background: none; padding: 9px 10px; font-size: 15px; min-height: 40px; max-height: 200px; resize: none;
-  outline: none; }
-.ib-v5 .ib-cin .s-btn, .ib-v5 .ib-cin .s-btn-ghost { min-height: 38px; font-size: 13px; padding: 0 12px; border-radius: 11px; }
-.ib-v5 .ib-cin .ib-ask { background: var(--ib-ai-wash); color: var(--ib-ai-ink); border: 1px solid color-mix(in srgb, var(--ib-ai) 35%, transparent); }
+/* Hộp "A.I. đang viết": dòng thứ tự và dòng ghi chú cùng cỡ chữ với đầu bản nháp (18/11/2026). */
+.ib-v5 .ib-cin { gap: 6px; padding: 6px; }
+.ib-v5 .ib-cin textarea { min-height: 40px; max-height: 200px; padding: 9px 10px; border: 0; background: none;
+  outline: none; font-size: 15px; resize: none; }
+.ib-v5 .ib-cin .s-btn, .ib-v5 .ib-cin .s-btn-ghost { min-height: 38px; padding: 0 12px;
+  border-radius: 11px; font-size: 13px; }
+.ib-v5 .ib-cin .ib-ask { background: var(--ib-ai-wash);
+  border: 1px solid color-mix(in srgb, var(--ib-ai) 35%, transparent); color: var(--ib-ai-ink); }
 .ib-v5 .ib-cin .ht-send { font-size: 14px; }
-/* Naota draft and Send: icons only, square, the name in the tooltip. */
+/* Nút nháp Naota và nút Gửi chỉ có icon, ô vuông; tên nút nằm ở chú thích khi rê chuột. */
 .ib-v5 .ib-cin .ib-icon-btn { width: 38px; padding: 0; justify-content: center; }
 .ib-v5 .ib-cin .ib-icon-btn svg { width: 18px; height: 18px; }
-/* The mic (speak, the words land in the box): an icon only, red and breathing while it listens. */
-.ib-v5 .ib-cin .ib-mic { width: 38px; padding: 0; justify-content: center; color: var(--text2); border: 1px solid transparent; background: none; }
-.ib-v5 .ib-cin .ib-mic:hover { color: var(--text); border-color: var(--border); }
-.ib-v5 .ib-cin .ib-mic.is-rec { background: var(--red, #d64545); color: #fff; border-color: transparent; animation: ib-mic-rec 1.4s ease-in-out infinite; }
+/* Nút micro (nói thì chữ hiện vào ô gõ): chỉ có icon, đỏ và phập phồng trong lúc đang nghe. */
+.ib-v5 .ib-cin .ib-mic { justify-content: center; width: 38px; padding: 0; border: 1px solid transparent;
+  background: none; color: var(--text2); }
+.ib-v5 .ib-cin .ib-mic:hover { border-color: var(--border); color: var(--text); }
+.ib-v5 .ib-cin .ib-mic.is-rec { background: var(--red, #d64545); border-color: transparent;
+  color: #fff; animation: ib-mic-rec 1.4s ease-in-out infinite; }
 .ib-v5 .ib-cin .ib-mic:disabled { opacity: .7; cursor: default; }
-@keyframes ib-mic-rec { 0%, 100% { box-shadow: 0 0 0 0 rgba(214, 69, 69, .45); } 50% { box-shadow: 0 0 0 6px rgba(214, 69, 69, 0); } }
-@media (prefers-reduced-motion: reduce) { .ib-v5 .ib-cin .ib-mic.is-rec { animation: none; } }
-/* + button and the files picked with it, waiting above the box. + sits left of the box on a computer, at
-   the left of the second row on a phone (the box takes the first row there). */
-.ib-v5 .ib-cin .ib-plus { order: -1; width: 38px; padding: 0; justify-content: center; color: var(--text2); border: 1px solid transparent; background: none; }
-.ib-v5 .ib-cin .ib-plus:hover { color: var(--text); border-color: var(--border); }
-/* A file card inside the owner's own blue bubble: white text and icons, a light edge, so the size line stays readable. */
-.ib-v5 .ht-msg.nguoi .ht-file { color: #fff; border-color: rgba(255, 255, 255, .55); }
-.ib-v5 .ht-msg.nguoi .ht-file-ico, .ib-v5 .ht-msg.nguoi .ht-file-dl, .ib-v5 .ht-msg.nguoi .ht-file-meta { color: rgba(255, 255, 255, .85); }
+@keyframes ib-mic-rec {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(214, 69, 69, .45); }
+  50% { box-shadow: 0 0 0 6px rgba(214, 69, 69, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ib-v5 .ib-cin .ib-mic.is-rec { animation: none; }
+}
+/* Nút + và các tệp vừa chọn, xếp chờ phía trên ô gõ. Trên máy tính nút + nằm bên trái ô gõ;
+   trên điện thoại nó ở đầu hàng thứ hai (hàng đầu dành cho ô gõ). */
+.ib-v5 .ib-cin .ib-plus { order: -1; justify-content: center; width: 38px; padding: 0;
+  border: 1px solid transparent; background: none; color: var(--text2); }
+.ib-v5 .ib-cin .ib-plus:hover { border-color: var(--border); color: var(--text); }
+/* Thẻ tệp nằm trong bong bóng xanh của chính chủ: chữ và icon trắng, viền sáng để dòng dung lượng vẫn đọc được. */
+.ib-v5 .ht-msg.nguoi .ht-file { border-color: rgba(255, 255, 255, .55); color: #fff; }
+.ib-v5 .ht-msg.nguoi .ht-file-ico, .ib-v5 .ht-msg.nguoi .ht-file-dl, .ib-v5 .ht-msg.nguoi .ht-file-meta {
+  color: rgba(255, 255, 255, .85); }
 .ib-v5 .ib-cin .ib-plus svg { width: 20px; height: 20px; }
 .ib-files { display: flex; gap: 8px; padding: 8px 8px 0; overflow-x: auto; }
-.ib-file { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 56px; max-width: 220px;
-  border: 1px solid var(--hairline); border-radius: 10px; background: var(--surface-2); overflow: hidden; }
-.ib-file img { width: 56px; height: 56px; object-fit: cover; display: block; }
+.ib-file { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px;
+  height: 56px; max-width: 220px; overflow: hidden; border: 1px solid var(--hairline); border-radius: 10px;
+  background: var(--surface-2); }
+.ib-file img { display: block; width: 56px; height: 56px; object-fit: cover; }
 .ib-file-ico { display: grid; place-items: center; width: 36px; color: var(--text3); }
 .ib-file-ico svg { width: 18px; height: 18px; }
-.ib-file-n { font-size: 14px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 30px; }
-.ib-file-x { position: absolute; top: 2px; right: 2px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0;
-  border: 0; border-radius: 14px; background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer; }
+.ib-file-n { padding-right: 30px; overflow: hidden; font-size: 14px; color: var(--text); white-space: nowrap;
+  text-overflow: ellipsis; }
+.ib-file-x { position: absolute; top: 2px; right: 2px; display: grid; place-items: center;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: rgba(0, 0, 0, .55);
+  color: #fff; cursor: pointer; }
 .ib-file-x svg { width: 13px; height: 13px; }
-
-/* ---- Info panel ---- */
+/* ---- Bảng Thông tin ---- */
 .ib-v5 .ht-info { width: 300px; font-size: 14px; }
-.ib-v5 .ib-sec { padding: 12px 14px; gap: 8px; }
-.ib-v5 .ib-sec h4 { font-size: 13px; }
+.ib-v5 .ib-sec { gap: 8px; padding: 12px 14px; }
+.ib-v5 .ib-sec h4, .ib-v5 .ht-info .ht-tag, .ib-v5 .ht-info .ht-tag-add { font-size: 13px; }
 .ib-v5 .ib-kh .ht-item-ava { width: 46px; height: 46px; }
 .ib-v5 .ib-kh b { font-size: 16px; }
-/* Rename: a quiet pencil at the end of the name line. */
-.ib-v5 .ib-kh .ib-rename { margin-left: auto; flex: none; width: 34px; min-height: 34px; padding: 0; display: inline-flex;
-  align-items: center; justify-content: center; color: var(--text2); border: 1px solid transparent; background: none; border-radius: 10px; }
-.ib-v5 .ib-kh .ib-rename:hover { color: var(--text); border-color: var(--border); }
-.ib-v5 .ib-kh small, .ib-v5 .ib-hint { font-size: 12.5px; }
-.ib-v5 .ib-notebox, .ib-v5 .ib-fld select { font-size: 14px; }
-/* Phone and email boxes: the panel's 14px on a computer; a phone keeps 16px (no zoom when the box takes the focus). */
-@media (min-width: 901px) { .ib-v5 .ib-ct-in, .ib-v5 .ib-at { font-size: 14px; } }
-.ib-v5 .ht-info .ht-tag, .ib-v5 .ht-info .ht-tag-add { font-size: 13px; }
-/* Block / Leave group / Delete at the foot of Info: the row menu's rows at the panel's own type scale. */
-.ib-v5 .ib-sec.ib-acts { padding: 6px; gap: 2px; }      /* 6 + the row's 8 = the 14px left edge of every other section */
-.ib-v5 .ib-acts .ht-rm-it { font-size: 14px; padding: 6px 8px; }
-.ib-v5 .ib-acts .ht-rm-t small { font-size: 12.5px; }
+/* Đổi tên: cây bút mờ ở cuối dòng tên. */
+.ib-v5 .ib-kh .ib-rename { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; min-height: 34px; margin-left: auto; padding: 0; border: 1px solid transparent; background: none;
+  border-radius: 10px; color: var(--text2); }
+.ib-v5 .ib-kh .ib-rename:hover { border-color: var(--border); color: var(--text); }
+.ib-v5 .ib-kh small, .ib-v5 .ib-hint, .ib-v5 .ib-acts .ht-rm-t small { font-size: 12.5px; }
+.ib-v5 .ib-notebox, .ib-v5 .ib-fld select, .ib-mso .ib-wm-t small { font-size: 14px; }
+/* Ô số điện thoại và email: 14px như cả bảng trên máy tính; điện thoại giữ 16px để không tự phóng to khi bấm vào. */
+@media (min-width: 901px) {
+  .ib-v5 .ib-ct-in, .ib-v5 .ib-at { font-size: 14px; }
+}
+/* Chặn / Rời nhóm / Xoá ở chân bảng Thông tin: cùng kiểu dòng của menu dòng hội thoại, theo cỡ chữ của bảng. */
+.ib-v5 .ib-sec.ib-acts { gap: 2px; padding: 6px; }
+/* 6px cộng 8px của dòng = mép trái 14px như các mục khác. */
+.ib-v5 .ib-acts .ht-rm-it { padding: 6px 8px; font-size: 14px; }
 .ib-v5 .ib-acts .ht-rm-ic svg { width: 17px; height: 17px; }
-
-/* ---- the phone's "who replies" sheet, inside the chat column ---- */
+/* ---- Ngăn kéo "ai trả lời" trên điện thoại, nằm trong cột chat ---- */
 .ib-msheet { position: absolute; inset: 0; z-index: 40; }
 .ib-msheet[hidden] { display: none; }
 .ib-msheet-bg { position: absolute; inset: 0; background: var(--scrim, rgba(0, 0, 0, .45)); }
-.ib-msheet-box { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 14px 16px;
-  background: var(--bg2); border-radius: 18px 18px 0 0; box-shadow: var(--shadow-2); }
-.ib-msheet-grip { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--border); margin-bottom: 6px; }
+.ib-msheet-box { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 14px 16px; background: var(--bg2); border-radius: 18px 18px 0 0; box-shadow: var(--shadow-2); }
+.ib-msheet-grip { align-self: center; width: 40px; height: 5px; margin-bottom: 6px;
+  border-radius: 3px; background: var(--border); }
 .ib-msheet-box h3 { margin: 0 0 4px; font-size: 17px; text-transform: none; letter-spacing: normal; }
-.ib-mso { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 14px;
-  background: none; color: var(--text); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
-.ib-mso.on { border: 2px solid var(--ib-ai); background: var(--ib-ai-wash); padding: 10px 11px; }
+.ib-mso { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px;
+  border: 1px solid var(--border); border-radius: 14px; background: none; color: var(--text); font: inherit;
+  font-size: 16px; text-align: left; cursor: pointer; }
+.ib-mso.on { padding: 10px 11px; border: 2px solid var(--ib-ai); background: var(--ib-ai-wash); }
 .ib-mso.on.m-human { border-color: var(--ib-owner); background: var(--ib-owner-wash); }
-.ib-mso-ic { flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--surface-2); display: inline-flex; align-items: center;
-  justify-content: center; color: var(--text2); }
+.ib-mso-ic { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 50%; background: var(--surface-2); color: var(--text2); }
 .ib-mso.on .ib-mso-ic { color: var(--ib-ai-ink); }
-.ib-mso .ib-wm-t small { font-size: 14px; }
-.ib-mso-info { display: flex; align-items: center; gap: 10px; height: 48px; margin-top: 6px; padding: 0 4px; border: 0;
-  border-top: 1px solid var(--hairline); background: none; color: var(--text); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.ib-mso-info { display: flex; align-items: center; gap: 10px; height: 48px; margin-top: 6px; padding: 0 4px;
+  border: 0; border-top: 1px solid var(--hairline); background: none; color: var(--text); font: inherit;
+  font-size: 16px; text-align: left; cursor: pointer; }
 .ib-mso-info svg { width: 20px; height: 20px; color: var(--text2); }
-
-/* A middling chat column (Info open on a laptop): the head keeps the name and the Tag button, the chips stay in Info. */
+/* Cột chat rộng vừa (máy xách tay đang mở bảng Thông tin): đầu khung giữ tên và nút Thẻ, các chip thẻ để trong Thông tin. */
 @container (max-width: 700px) {
   .ib-htags .ht-tag, .ib-htags .ht-tag-more { display: none; }
 }
-
-/* ---- a narrow chat column (phones, or a small window with Info open): the mode is a chip, the Info button goes into
-   its sheet, the tags stay in Info ---- */
+/* ---- Cột chat hẹp (điện thoại, hoặc cửa sổ nhỏ đang mở Thông tin): chế độ trả lời thành chip, nút Thông tin
+   chui vào ngăn kéo của chip, thẻ chỉ còn trong Thông tin ---- */
 @container (max-width: 540px) {
   .ib-hmode { display: none; }
   .ib-mchip { display: inline-flex; }
   .ht-head:has(.ib-mchip) .ib-info-btn { display: none; }
   .ib-htags { display: none; }
-  /* "Bot học câu này" on its own row, so Discard / Rewrite / Send stay one row (2026-11-19). */
+  /* "Bot học câu này" xuống một hàng riêng để Bỏ / Viết lại / Gửi vẫn chung một hàng (19/11/2026). */
   .ib-dr-learn { flex-basis: 100%; margin-right: 0; }
 }
-
-/* ---- phones ---- */
+/* ---- Điện thoại ---- */
 @media (max-width: 640px) {
   .ht-page .ht-title { display: none; }
-  .ht-page .ht-tabs { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; gap: 0; }
-  .ht-page .ht-tab { flex-direction: row; justify-content: center; padding: 10px 2px; position: relative; }
+  .ht-page .ht-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; width: 100%; }
+  .ht-page .ht-tab { position: relative; flex-direction: row; justify-content: center; padding: 10px 2px; }
   .ht-page .ht-tab svg { width: 22px; height: 22px; }
   .ht-page .ht-tab-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ht-page .ht-tab .ht-badge { position: absolute; top: 3px; left: calc(50% + 6px); right: auto; margin: 0; }
@@ -269,74 +285,76 @@ button.ib-post-go { border: 0; background: none; border-radius: 10px; cursor: po
   .ib-v5 .ht-item-ava { width: 44px; height: 44px; font-size: 16px; }
   .ib-v5 .ht-item-top strong { font-size: 15px; }
   .ib-v5 .ht-item-sub small { font-size: 14px; }
-  .ib-v5 .ht-head { padding: 6px 8px 6px 4px; gap: 6px; }
-  .ib-v5 .ht-back { border: 0; background: none; width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .ib-v5 .ht-head { gap: 6px; padding: 6px 8px 6px 4px; }
+  .ib-v5 .ht-back { justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; }
   .ib-v5 .ht-msgs { padding: 12px 12px 8px; }
   .ib-v5 .ht-msg { max-width: 82%; }
   .ib-v5 .ht-bubble { font-size: 16px; }
   .ib-v5 .ht-compose { padding: 6px 8px 10px; }
-  /* Two rows, the same as the main chat on a phone: the box on its own line on top, mic, AI reply
-     and send as round icons on the right of the line below. */
+  /* Hai hàng giống khung chat chính trên điện thoại: ô gõ một mình ở hàng trên; hàng dưới có micro, nút A.I. trả lời
+     và nút gửi dạng icon tròn nằm bên phải. */
   .ib-v5 .ib-cin { flex-wrap: wrap; align-items: center; }
   .ib-v5 .ib-cin textarea { flex-basis: 100%; font-size: 16px; }
   .ib-v5 .ib-cin textarea { order: -2; }
   .ib-v5 .ib-cin .ib-plus { order: -1; }
   .ib-v5 .ib-cin .ib-mic { margin-left: auto; }
-  .ib-v5 .ib-cin .s-btn, .ib-v5 .ib-cin .s-btn-ghost { flex: none; width: 40px; min-height: 40px; padding: 0; justify-content: center;
-    border-radius: 20px; }
+  .ib-v5 .ib-cin .s-btn, .ib-v5 .ib-cin .s-btn-ghost { flex: none; justify-content: center;
+    width: 40px; min-height: 40px; padding: 0; border-radius: 20px; }
   .ib-v5 .ib-cin .s-btn span, .ib-v5 .ib-cin .s-btn-ghost span { display: none; }
 }
-/* A chat open on a phone takes the whole page: no tabs above it, no frame around it. */
+/* Mở một chat trên điện thoại thì chat chiếm cả trang: không còn tab phía trên, không khung viền. */
 @media (max-width: 900px) {
   .ht-page:has(.ht-wrap.thread-on) .ht-top { display: none; }
   .cview.cview-hoi-thoai:has(.ht-wrap.thread-on) .cview-body { padding: 0; }
   .ht-wrap.thread-on .ht-body { border: 0; border-radius: 0; }
 }
-
-/* ================= Stats tab, compact =================
-   Same type as the Conversations tab. A band with what the A.I. did for the owner, four tiles, customer messages per
-   hour (rest hours in the A.I.'s colour), then the two bar lists. */
-.ib-v5.st-wrap { max-width: 1180px; gap: 12px; font-size: 14px; }
+/* ================= Tab Thống kê, bản gọn =================
+   Cùng cỡ chữ với tab Hội thoại. Trên cùng là dải tóm tắt việc A.I. đã làm giúp chủ, rồi bốn ô số, biểu đồ tin
+   khách theo giờ (giờ nghỉ tô màu của A.I.), cuối cùng là hai danh sách dạng thanh. */
+.ib-v5.st-wrap { gap: 12px; max-width: 1180px; font-size: 14px; }
 .st-wrap .st-bar { gap: 10px; }
-.st-wrap .st-range { height: 34px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; font-size: 13px; font-weight: 600; background: var(--bg2); }
-.st-wrap .st-range svg { width: 15px; height: 15px; }
-.st-wrap .st-dates { font-size: 13px; }
+.st-wrap .st-range { height: 34px; box-sizing: border-box; padding: 0 10px; border-radius: 10px;
+  background: var(--bg2); font-size: 13px; font-weight: 600; }
+.st-wrap .st-range svg, .st-wrap .st-k svg { width: 15px; height: 15px; }
+.st-wrap .st-dates, .st-wrap .st-k { font-size: 13px; }
 .st-wrap .st-body { gap: 12px; }
 .st-hero { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--ib-ai) 30%, transparent); background: var(--ib-ai-wash); }
 .st-hero-h { display: flex; align-items: center; gap: 12px; }
-.st-hero-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--ib-ai); color: #fff; display: inline-flex;
-  align-items: center; justify-content: center; }
+.st-hero-ic { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 12px; background: var(--ib-ai); color: #fff; }
 .st-hero-ic svg { width: 21px; height: 21px; }
 .st-hero-tt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .st-hero-tt b { font-size: 19px; line-height: 1.3; color: var(--text); }
 .st-hero-k { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.st-hero-k > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--bg2); }
+.st-hero-k > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px;
+  border-radius: 12px; background: var(--bg2); }
 .st-hero-k b { font-size: 24px; line-height: 1.2; color: var(--ib-ai-ink); font-variant-numeric: tabular-nums; }
 .st-hero-k span { font-size: 13px; color: var(--text2); }
 .st-wrap .st-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.st-wrap .st-tile { padding: 12px 14px; border-radius: 14px; gap: 4px; background: var(--bg2); }
-.st-wrap .st-k { font-size: 13px; }
-.st-wrap .st-k svg { width: 15px; height: 15px; }
+.st-wrap .st-tile { gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--bg2); }
 .st-wrap .st-v { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .st-wrap .st-d { font-size: 12.5px; }
 .st-sp { display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 700; line-height: 1.35; }
 .st-sp-ai { color: var(--ib-ai-ink); }
 .st-sp-you { color: var(--ib-owner-ink); }
 .st-wrap .st-panel { padding: 14px 16px; border-radius: 14px; background: var(--bg2); }
-.st-wrap .st-panel h3 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.st-wrap .st-panel h3 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 10px; font-size: 15px; }
 .st-wrap .st-panel h3 small { font-size: 13px; font-weight: 500; color: var(--text3); }
 .st-wrap .st-row { grid-template-columns: minmax(0, 170px) minmax(0, 1fr) 52px; padding: 4px 0; font-size: 14px; }
 .st-wrap .st-track { height: 10px; }
-.st-cols { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; align-items: end; height: 120px; }
-.st-col { height: 100%; display: flex; align-items: flex-end; border-radius: 4px; background: var(--surface-1); }
-.st-col > span { display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--ib-ai) 40%, transparent); }
+.st-cols { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; align-items: end;
+  height: 120px; }
+.st-col { display: flex; align-items: flex-end; height: 100%; border-radius: 4px; background: var(--surface-1); }
+.st-col > span { display: block; width: 100%; border-radius: 4px 4px 2px 2px;
+  background: color-mix(in srgb, var(--ib-ai) 40%, transparent); }
 .st-col.rest > span { background: var(--ib-ai); }
 .st-col.peak > span { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ib-ai) 35%, transparent); }
 .st-cols-x { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11.5px; color: var(--text3); }
 .st-legend { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12.5px; color: var(--text3); }
 .st-lg { width: 10px; height: 10px; border-radius: 3px; background: var(--ib-ai); }
-.st-wrap > .st-body > .ib-hint { font-size: 12.5px; margin: 0; }
+.st-wrap > .st-body > .ib-hint { margin: 0; font-size: 12.5px; }
 @media (max-width: 900px) {
   .st-wrap .st-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -345,64 +363,64 @@ button.ib-post-go { border: 0; background: none; border-radius: 10px; cursor: po
   .st-hero-tt b { font-size: 17px; }
   .st-hero-k { grid-template-columns: 1fr; gap: 6px; }
   .st-hero-k > div { flex-direction: row; align-items: baseline; gap: 10px; }
-  .st-hero-k b { font-size: 20px; min-width: 4.5em; }
+  .st-hero-k b { min-width: 4.5em; font-size: 20px; }
   .st-cols { gap: 2px; height: 96px; }
 }
-
-/* ================= Channels tab, compact =================
-   The nick list on the left and the picked nick on the right at the Conversations tab's sizes: 14px rows, slim
-   buttons, the account card as one tidy block, chat rows with a smaller switch. */
+/* ================= Tab Kênh, bản gọn =================
+   Danh sách nick bên trái, nick đang chọn bên phải, cùng cỡ với tab Hội thoại: dòng 14px, nút mảnh,
+   thẻ tài khoản gọn thành một khối, dòng chat có công tắc nhỏ hơn. */
 .ib-v5.kn-wrap { max-width: 1240px; font-size: 14px; }
 .kn-wrap .kn-grid { grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
 .kn-wrap .kn-top { gap: 6px; }
-.kn-wrap .kn-top .s-btn { height: 36px; font-size: 13px; padding: 0 12px; border-radius: 10px; }
+.kn-wrap .kn-top .s-btn { height: 36px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
 .kn-wrap .kn-allbr, .kn-wrap .kn-brain { font-size: 13px; }
 .kn-wrap .kn-brain svg { width: 15px; height: 15px; }
 .kn-wrap .kn-tq { height: 36px; padding: 6px 12px; border-radius: 10px; font-size: 13px; }
-.kn-wrap .kn-sec { border-radius: 14px; background: var(--bg2); }
-.kn-wrap .kn-sh { padding: 10px 12px; font-size: 14px; gap: 8px; }
+.kn-wrap .kn-sec, .kn-wrap .kn-pane { border-radius: 14px; background: var(--bg2); }
+.kn-wrap .kn-sh { gap: 8px; padding: 10px 12px; font-size: 14px; }
 .kn-wrap .kn-sh small { font-size: 12.5px; }
 .kn-wrap .kn-bulk { padding: 0 12px 8px; font-size: 13px; }
-.kn-wrap .kn-row { padding: 8px 12px 8px 40px; gap: 8px; }
+.kn-wrap .kn-row { gap: 8px; padding: 8px 12px 8px 40px; }
 .kn-wrap .kn-row.on::before { width: 3px; }
 .kn-wrap .kn-rt b { font-size: 14px; }
 .kn-wrap .kn-rt small { font-size: 12.5px; }
 .kn-wrap .kn-row .ib-dot { width: 8px; height: 8px; }
-.kn-wrap .kn-pane { border-radius: 14px; background: var(--bg2); }
-.kn-wrap .kn-ph { padding: 10px 14px; gap: 10px; }
-.kn-wrap .kn-ph h3 { font-size: 16px; flex: 1 1 180px; }
+.kn-wrap .kn-ph { gap: 10px; padding: 10px 14px; }
+.kn-wrap .kn-ph h3 { flex: 1 1 180px; font-size: 16px; }
 .kn-wrap .kn-ph h3 svg, .kn-wrap .kn-ph h3 img { width: 20px; height: 20px; }
 .kn-wrap .kn-assign { gap: 6px; font-size: 13px; }
 .kn-wrap .kn-assign label { font-size: 13px; color: var(--text3); }
-.kn-wrap .kn-assign select { height: 34px; padding: 0 8px; font-size: 13px; min-width: 160px; border-radius: 10px; }
-.kn-wrap .kn-assign .s-btn, .kn-wrap .kn-assign .s-btn-ghost { height: 34px; font-size: 13px; padding: 0 10px; border-radius: 10px; }
-.kn-wrap .kn-unsaved { font-size: 13px; }
+.kn-wrap .kn-assign select { height: 34px; min-width: 160px; padding: 0 8px; border-radius: 10px; font-size: 13px; }
+.kn-wrap .kn-assign .s-btn, .kn-wrap .kn-assign .s-btn-ghost { height: 34px; padding: 0 10px;
+  border-radius: 10px; font-size: 13px; }
 .kn-infobox .kn-card { padding: 0; }
-.kn-infobox .kn-card .ht-acc { padding: 12px 14px; border-radius: 12px; gap: 6px; font-size: 14px; }
-.kn-infobox .kn-card .ht-acc-title strong { font-size: 15px; }
-.kn-infobox .kn-card .ht-acc small, .kn-infobox .kn-card .ht-acc-meta, .kn-infobox .kn-card .cb-state, .kn-infobox .kn-card .ht-acc-loi { font-size: 13px; }
+.kn-infobox .kn-card .ht-acc { gap: 6px; padding: 12px 14px; border-radius: 12px; font-size: 14px; }
+.kn-infobox .kn-card .ht-acc-title strong, .kn-wrap .kn-chh b { font-size: 15px; }
+.kn-wrap .kn-unsaved, .kn-infobox .kn-card .ht-acc small, .kn-infobox .kn-card .ht-acc-meta,
+.kn-infobox .kn-card .cb-state, .kn-infobox .kn-card .ht-acc-loi { font-size: 13px; }
 .kn-infobox .kn-card .ht-acc-nl { font-size: 12px; }
 .kn-infobox .kn-card .ht-acc-nl span { padding: 1px 8px; }
 .kn-infobox .kn-card .ht-acc-acts { gap: 6px; margin-top: 4px; }
-.kn-infobox .kn-card .ht-acc-acts .s-btn-ghost { height: 32px; font-size: 13px; padding: 0 10px; border-radius: 9px; }
+.kn-infobox .kn-card .ht-acc-acts .s-btn-ghost { height: 32px; padding: 0 10px; border-radius: 9px;
+  font-size: 13px; }
 .kn-infobox .kn-card .ht-switch { font-size: 13px; }
 .kn-wrap .kn-ch { padding: 12px 0 0; }
-.kn-wrap .kn-chh { padding: 0 14px; gap: 10px; }
-.kn-wrap .kn-chh b { font-size: 15px; }
-.kn-wrap .kn-q { height: 34px; padding: 0 10px; border-radius: 10px; font-size: 13px; flex: 0 1 240px; }
+.kn-wrap .kn-chh { gap: 10px; padding: 0 14px; }
+.kn-wrap .kn-q { flex: 0 1 240px; height: 34px; padding: 0 10px; border-radius: 10px; font-size: 13px; }
 .kn-wrap .kn-ch > .ib-hint { padding: 4px 14px 8px; font-size: 12.5px; }
-.kn-wrap .kn-chat { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 0 10px; padding: 8px 14px; border-left-width: 3px; }
+.kn-wrap .kn-chat { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 0 10px; padding: 8px 14px;
+  border-left-width: 3px; }
 .kn-wrap .kn-chat .ht-item-ava { width: 36px; height: 36px; font-size: 14px; }
 .kn-wrap .kn-chat .ht-item-ava.g { border-radius: 11px; }
-.kn-wrap .kn-chat .ib-kl { width: 15px; height: 15px; right: -3px; bottom: -3px; }
+.kn-wrap .kn-chat .ib-kl { right: -3px; bottom: -3px; width: 15px; height: 15px; }
 .kn-wrap .kn-chat .ib-kl svg, .kn-wrap .kn-chat .ib-kl img { width: 15px; height: 15px; }
 .kn-wrap .kn-ct { gap: 1px; }
 .kn-wrap .kn-ct b { font-size: 14px; }
-.kn-wrap .kn-ct small { font-size: 12.5px; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.kn-wrap .kn-ct small { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12.5px; }
 .kn-wrap .kn-ct small .ib-dot { width: 7px; height: 7px; }
 .kn-wrap .kn-ca { gap: 8px; font-size: 13px; }
-.kn-wrap .kn-ca .s-btn { font-size: 13px; padding: 2px 10px; }
-.kn-wrap .kn-sw { font-size: 11.5px; gap: 3px; }
+.kn-wrap .kn-ca .s-btn { padding: 2px 10px; font-size: 13px; }
+.kn-wrap .kn-sw { gap: 3px; font-size: 11.5px; }
 .kn-wrap .ib-tg { width: 40px; height: 22px; }
 .kn-wrap .ib-tg::after { top: 2px; left: 2px; width: 18px; height: 18px; }
 .kn-wrap .ib-tg.on::after { left: 20px; }
@@ -412,10 +430,10 @@ button.ib-post-go { border: 0; background: none; border-radius: 10px; cursor: po
   .kn-wrap .kn-grid { grid-template-columns: 1fr; }
   .kn-wrap .kn-row { padding-left: 12px; }
 }
-
-/* ---- Stats per account: an account picker and A.I. vs hand replies per account ---- */
-.st-wrap .st-accsel { height: 34px; box-sizing: border-box; max-width: 220px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border);
-  background: var(--bg2); color: var(--text1); font: inherit; font-size: 13px; font-weight: 600; }
+/* ---- Thống kê theo từng tài khoản: ô chọn tài khoản, số câu A.I. trả lời so với câu trả lời tay ---- */
+.st-wrap .st-accsel { height: 34px; box-sizing: border-box; max-width: 220px; padding: 0 10px;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--bg2); color: var(--text1); font: inherit;
+  font-size: 13px; font-weight: 600; }
 .st-accs .st-acc { padding: 6px 0; }
 .st-acc-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
 .st-acc-h b { font-size: 15px; color: var(--ib-ai-ink); font-variant-numeric: tabular-nums; }
@@ -423,67 +441,70 @@ button.ib-post-go { border: 0; background: none; border-radius: 10px; cursor: po
 .st-split .st-fill { border-radius: 0; }
 .st-split .st-fill.hu { background: var(--ib-owner); }
 .st-acc-n { font-size: 12.5px; color: var(--text3); }
-.st-accs .st-legend .st-lg.hu { background: var(--ib-owner); margin-left: 8px; }
-
-/* ---- comment thread: Reply and Message privately under each comment, what the composer is aimed at
-   above it, and the line an older private message left in the thread. The buttons always show (no hover-only
-   controls), in one row under the bubble like the other message actions. ---- */
+.st-accs .st-legend .st-lg.hu { margin-left: 8px; background: var(--ib-owner); }
+/* ---- Chuỗi bình luận: dưới mỗi bình luận có nút Trả lời và Nhắn riêng; phía trên ô soạn ghi rõ đang trả lời ai;
+   dòng mốc khi trước đó đã có tin nhắn riêng. Các nút luôn hiện (không đợi rê chuột), xếp một hàng dưới bong bóng
+   như các nút khác của tin nhắn. ---- */
 .ht-cmt-acts { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 2px 0; }
-.ht-cmt-act { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 3px 10px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--bg2); color: var(--text2); font: inherit; font-size: 13px; cursor: pointer; }
-.ht-cmt-act:hover { color: var(--text); border-color: var(--accent-line); }
-.ht-cmt-act svg { width: 15px; height: 15px; flex: none; }
-.ht-cmt-target { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 12px;
-  background: var(--surface-2); color: var(--text2); font-size: 14px; }
+.ht-cmt-act { display: inline-flex; align-items: center; gap: 5px; min-height: 30px;
+  padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg2);
+  color: var(--text2); font: inherit; font-size: 13px; cursor: pointer; }
+.ht-cmt-act:hover { border-color: var(--accent-line); color: var(--text); }
+.ht-cmt-act svg { flex: none; width: 15px; height: 15px; }
+.ht-cmt-target { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
+  border-radius: 12px; background: var(--surface-2); color: var(--text2); font-size: 14px; }
 .ht-cmt-target.priv { background: var(--ib-owner-wash); }
-.ht-cmt-target > svg, .ht-cmt-target .kenh-logo { width: 16px; height: 16px; flex: none; }
+.ht-cmt-target > svg, .ht-cmt-target .kenh-logo, .ht-priv-from svg, .ht-priv-from .kenh-logo { flex: none;
+  width: 16px; height: 16px; }
 .ht-cmt-tt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-cmt-tt b { color: var(--text); }
 .ht-cmt-tt i { color: var(--text3); }
-.ht-cmt-x { flex: none; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.ht-cmt-x { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; }
 .ht-reply-tag { color: var(--text2); font-weight: 600; }
 .ht-priv-old { max-width: 90%; }
-.ht-priv-open { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 12px; border-radius: 999px;
-  border: 1px dashed var(--border); background: none; color: var(--text3); font: inherit; font-size: 13px; cursor: pointer; }
-.ht-priv-open span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ht-priv-open b { color: var(--accent-ink); font-weight: 600; flex: none; }
-/* "Message privately" with no private chat yet (privateViewHtml): the chat pane is the private chat with
-   that person, the comment it answers on top, then the empty chat saying nothing was sent privately yet. */
-.ht-priv-from { align-self: center; display: flex; align-items: center; gap: 8px; max-width: 100%; box-sizing: border-box;
-  padding: 8px 14px; border-radius: 12px; background: var(--surface-2); color: var(--text2); font-size: 14px; }
-.ht-priv-from svg, .ht-priv-from .kenh-logo { width: 16px; height: 16px; flex: none; }
-.ht-priv-from span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-priv-open { display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  padding: 5px 12px; border-radius: 999px; border: 1px dashed var(--border); background: none;
+  color: var(--text3); font: inherit; font-size: 13px; cursor: pointer; }
+.ht-priv-open span, .ht-priv-from span { min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.ht-priv-open b { flex: none; color: var(--accent-ink); font-weight: 600; }
+/* "Nhắn riêng" khi chưa có chat riêng nào (privateViewHtml): khung chat là chat riêng với người đó, bình luận được
+   trả lời nằm trên cùng, rồi khung chat trống báo chưa nhắn riêng lần nào. */
+.ht-priv-from { align-self: center; display: flex; align-items: center; gap: 8px; max-width: 100%;
+  box-sizing: border-box; padding: 8px 14px; border-radius: 12px; background: var(--surface-2);
+  color: var(--text2); font-size: 14px; }
 .ht-priv-from i { color: var(--text3); }
 .ht-priv-empty { margin: auto 0; }
 .ht-priv-empty span { max-width: 420px; line-height: 1.5; }
 .ht-priv-empty svg { width: 30px; height: 30px; opacity: 1; }
 .ht-priv-head .info-i { flex: none; }
-/* Its back arrow leads to the comment thread, so it shows on every width (the chat head's arrow is a phone's only). */
-.ib-v5 .ht-priv-head .ht-back { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px;
-  height: 40px; padding: 0; border: 0; background: none; }
+/* Mũi tên quay lại của nó trỏ về chuỗi bình luận, nên hiện ở mọi bề rộng (mũi tên của đầu khung chỉ có trên điện thoại). */
+.ib-v5 .ht-priv-head .ht-back { display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 40px; height: 40px; padding: 0; border: 0; background: none; }
 @media (max-width: 900px) {
   .ht-priv-from { font-size: 16px; }
-  .ht-cmt-act { min-height: 36px; font-size: 15px; padding: 4px 12px; }
+  .ht-cmt-act { min-height: 36px; padding: 4px 12px; font-size: 15px; }
   .ht-cmt-target, .ht-priv-open { font-size: 15px; }
   .ht-cmt-x { width: 40px; height: 40px; }
 }
-
-/* ---- row menu: Delete in the danger colour; the profile popup ---- */
+/* ---- Menu dòng hội thoại: mục Xoá màu nguy hiểm; bảng hồ sơ nổi ---- */
 .ht-rm-it.danger, .ht-rm-it.danger .ht-rm-ic { color: var(--danger-ink, #b3261e); }
 .ht-prof { max-width: 380px; }
-.ht-prof-body { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px 0 4px; text-align: center; font-size: 15px; }
+.ht-prof-body { display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 8px 0 4px; text-align: center; font-size: 15px; }
 .ht-prof-pic { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
-.ht-prof-none { display: inline-flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 700; color: var(--text2); }
+.ht-prof-none { display: inline-flex; align-items: center; justify-content: center;
+  font-size: 34px; font-weight: 700; color: var(--text2); }
 .ht-prof-name { display: flex; flex-direction: column; gap: 2px; font-size: 18px; }
 .ht-prof-name small { color: var(--text2); font-size: 14px; }
 .ht-prof-row { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); }
 .ht-prof-open { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .ht-prof-note { color: var(--text3); font-size: 13.5px; line-height: 1.5; }
-
-/* ---- "Bàn với Agent" tab: the computer's compact sizes, as the messages and lists of this page. Phones
-   keep the 16px of inbox-v5.css. ---- */
+/* ---- Tab "Bàn với Agent": cỡ gọn của máy tính, khớp tin nhắn và danh sách của trang này.
+   Điện thoại giữ 16px của inbox-v5.css. ---- */
 @media (min-width: 901px) {
-  .ib-v5 .ib-ptab { font-size: 14px; min-height: 32px; }
+  .ib-v5 .ib-ptab { min-height: 32px; font-size: 14px; }
   .ag-tt b { font-size: 15px; }
   .ag-tt small, .ag-ctx, .ag-who b, .ag-card-h, .ag-scope span, .ag-saved, .ag-err, .ag-working, .ag-qc,
   .ag-acts .s-btn, .ag-acts .s-btn-ghost, .ag-scope legend { font-size: 14px; }
@@ -491,14 +512,18 @@ button.ib-post-go { border: 0; background: none; border-radius: 10px; cursor: po
   .ag-sent, .ag-stopped, .ag-mfile { font-size: 14px; }
   .ag-m time, .ag-working small, .ag-scope small, .ag-foot { font-size: 12.5px; }
 }
-
-/* One-tap morning report switch at the end of the Stats tab bar (inbox-stats.js `morningHtml`). */
+/* Công tắc báo cáo buổi sáng một chạm, ở cuối thanh tab Thống kê (`morningHtml` trong inbox-stats.js). */
 .st-wrap .st-mr-box { margin-left: auto; }
 .st-mr { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .st-mr-on { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.st-mr-pos, .st-mr-zalo { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; }
+.st-mr-pos, .st-mr-zalo { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .st-mr-pos[hidden], .st-mr-zalo[hidden] { display: none; }
-.st-mr-at { height: 32px; box-sizing: border-box; padding: 0 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg2); color: inherit; font: inherit; }
-.st-mr-send { height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg2); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.st-mr-at { height: 32px; box-sizing: border-box; padding: 0 8px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg2); color: inherit; font: inherit; }
+.st-mr-send { height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--bg2); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .st-mr-send:disabled { opacity: .6; cursor: default; }
-@media (max-width: 760px) { .st-wrap .st-mr-box { margin-left: 0; width: 100%; } .st-mr-at, .st-mr-send { min-height: 40px; } }
+@media (max-width: 760px) {
+  .st-wrap .st-mr-box { width: 100%; margin-left: 0; }
+  .st-mr-at, .st-mr-send { min-height: 40px; }
+}

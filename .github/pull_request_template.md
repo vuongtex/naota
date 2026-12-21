@@ -1,19 +1,19 @@
-## Summary
+## What and why
 
-<!-- Why is this change needed? What problem does it solve, or what is missing? English or Vietnamese are both fine. -->
+<!-- The problem this fixes or the gap it fills. Write in English or Vietnamese. -->
 
-## Changes
+## What changed
 
 -
 
-## Tests
+## How it was checked
 
-<!-- Did you run `python tests/run.py`? Any manual checks (for example in the dashboard)? -->
+<!-- The test run, plus anything you tried by hand (in the dashboard, on a phone, ...). -->
 
-- [ ] `python tests/run.py` passes
-- [ ] Text shown on screen goes through `t("...")` (dashboard) or `localefmt.chu(...)` (server)
+- [ ] `python tests/run.py` is green
+- [ ] New on-screen text uses `t("...")` in the dashboard or `localefmt.chu(...)` in the server
 - [ ]
 
-## Impact
+## Risk
 
-<!-- Which files or features does this touch? Could it break anything else? -->
+<!-- Files and features touched, and what else could break because of them. -->

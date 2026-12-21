@@ -1,86 +1,86 @@
-# 📚 NAOTA documentation
+# 📚 NAOTA guides
 
 *[Tiếng Việt](../README.md) · **English***
 
-Detailed guides for every feature of NAOTA. Each page is a standalone how-to: where to open it, what to click, how to use it.
+One page per feature. Every page stands on its own and says where the feature lives, which buttons to press and what to expect.
 
-> Just starting? Read [Installation in the README](../../README.en.md#-installation) first, then go to [01 - Getting started and first setup](01-getting-started.md).
+> New here? Install first with [Installation in the README](../../README.en.md#-installation), then continue with [01 - Getting started and first setup](01-getting-started.md).
 
-The dashboard's navigation rail groups **19 pages** into **5 groups**: Brain · Capabilities · Work · Connections · System. The table of contents below follows the same logic.
+The left rail of the dashboard sorts its pages into **6 groups**: Brain, Capabilities, Work, Connections, Advanced and System. The list below is arranged along roughly the same lines.
 
-## Table of contents
+## Contents
 
-### Getting started
-- [01 - Getting started and first setup](01-getting-started.md) - creating the admin, signing the brain in, choosing an engine and model, the Settings page.
+### First steps
+- [01 - Getting started and first setup](01-getting-started.md) - make the admin account, sign the brain in, pick an engine and a model, tour the Settings page.
 
-### Everyday use (the Assistant and Brain groups)
-- [02 - Chat and voice](02-chat-and-voice.md) - chatting, hands-free speech, slash commands, quick-reply buttons, sending files, generating images.
-- [03 - Knowledge graph](03-knowledge-graph.md) - wikilinks, category colours, the timelapse and the graph switches.
-- [04 - Sessions](04-sessions.md) - saving, reopening, renaming, deleting, full-text search, compacting a long session.
-- [05 - File manager](05-file-manager.md) - browsing the brain, finding files by name or content, editing .md/.txt directly, uploading and downloading.
+### Daily use (Brain group)
+- [02 - Chat and voice](02-chat-and-voice.md) - typing and talking hands-free, slash commands, answer buttons, attaching files, making images.
+- [03 - Knowledge graph](03-knowledge-graph.md) - wikilinks, colours per category, the timelapse, the graph toggles.
+- [04 - Sessions](04-sessions.md) - keep, reopen, rename and delete conversations, search inside them, shrink a long one.
+- [05 - File manager](05-file-manager.md) - walk through the brain, find a file by name or by what it says, edit .md/.txt in place, upload and download.
 
-### Terminal (the Capabilities group)
-- [27 - Terminal](27-code-terminal.md) - a real command line on the machine running Naota, opened right in the dashboard, with no SSH.
+### Terminal (Advanced group)
+- [27 - Terminal](27-code-terminal.md) - a real shell on the Naota machine, right inside the dashboard, no SSH needed.
 
-### Extending capabilities (the Capabilities group)
-- [06 - Skills](06-skills.md) - grouping, searching, enabling and disabling, adding, editing and deleting, importing and exporting skills.
-- [07 - Agents and Workflows](07-agents-and-workflows.md) - creating specialist assistants plus automated multi-step chains.
-- [20 - Plugins](20-plugins.md) - adding native tools and hooks for every engine with one Python folder.
-- [25 - Chatbot (a dedicated bot)](25-chatbots.md) - putting an Agent in front of customers through a dedicated Telegram or Zalo bot, with its own brain and a handover to a human.
-- [28 - Customer conversations (Inbox)](28-customer-conversations.md) - every chat customers have with your bots and personal Zalo in one place, with takeover when a human is needed.
-- [29 - Slack and WhatsApp](29-slack-whatsapp.md) - chat with Naota and run customer bots on Slack (no domain needed) and WhatsApp (Meta's official API).
-- [30 - Discord and Lark/Feishu](30-discord-lark.md) - chat with Naota from Discord and Lark/Feishu on the Admin channels page, no domain needed.
-- [31 - Messenger](31-messenger.md) - a customer bot that answers your Facebook Page inbox (Meta's official API, needs an HTTPS domain).
-- [36 - WeChat](36-wechat.md) - a customer bot that answers the followers of your WeChat Official Account (official API, needs a domain and a verified account).
-  - [Messenger step by step](31-messenger-step-by-step.md) - every click on Meta's site, for a first-time setup.
-- [32 - Web page watch](32-page-watch.md) - watch a page for a price, some text or any change on a schedule, without spending tokens.
-- [33 - Cookies](33-login-vault.md) - keep your own sign-ins (cookies) so Naota can read and watch pages behind them.
-- [38 - Browser](38-browser.md) - browse with a real Chromium on the Naota machine right in the dashboard, sign in and save the session to Cookies, downloads land in the brain.
+### More abilities (Capabilities group)
+- [06 - Skills](06-skills.md) - sort, search, switch on and off, add, edit, delete, import and export skills.
+- [07 - Agents and Workflows](07-agents-and-workflows.md) - specialist helpers, and chains of steps that run on their own.
+- [20 - Plugins](20-plugins.md) - one Python folder adds a native tool or hook that every engine can use.
+- [25 - Chatbot (a dedicated bot)](25-chatbots.md) - an Agent serving customers through its own Telegram or Zalo bot, with a separate brain and a hand-off to a person.
+- [28 - Customer conversations (Inbox)](28-customer-conversations.md) - all customer chats with your bots and your personal Zalo in one list, and a takeover button when a person must step in.
+- [29 - Slack and WhatsApp](29-slack-whatsapp.md) - talk to Naota and run customer bots on Slack (no domain required) and on WhatsApp (the official Meta API).
+- [30 - Discord and Lark/Feishu](30-discord-lark.md) - talk to Naota from Discord and Lark/Feishu, set up on the Admin channels page, no domain required.
+- [31 - Messenger](31-messenger.md) - a customer bot for the inbox of your Facebook Page (official Meta API, HTTPS domain required).
+- [36 - WeChat](36-wechat.md) - a customer bot for the followers of your WeChat Official Account (official API, needs a domain and a verified account).
+  - [Messenger step by step](31-messenger-step-by-step.md) - each click on the Meta site, written for a first setup.
+- [32 - Web page watch](32-page-watch.md) - check a page on a timer for a price, a phrase or any change, with no token cost.
+- [33 - Cookies](33-login-vault.md) - store your own sign-ins (cookies) so Naota can open and watch pages that need them.
+- [38 - Browser](38-browser.md) - a real Chromium on the Naota machine, shown in the dashboard; sign in, save the session to Cookies, and downloads go into the brain.
 
-### Background work (the Work and Brain groups)
-- [08 - Recurring jobs and reminders](08-recurring-jobs.md) - several background loops plus reminders on a clock or a cron schedule.
-- [21 - Work (Kanban)](21-kanban-work.md) - handing over a goal in words, with the AI specifying and running the background task.
-- [22 - Self-learning](22-self-learning.md) - Naota extracting memories, distilling Wiki pages and skills after each conversation, undoably.
+### Work in the background (Work and Brain groups)
+- [08 - Recurring jobs and reminders](08-recurring-jobs.md) - background loops, plus reminders at a set time or on a cron schedule.
+- [21 - Work (Kanban)](21-kanban-work.md) - describe a goal in plain words; the AI writes the task out and runs it in the background.
+- [22 - Self-learning](22-self-learning.md) - after each conversation Naota pulls out memories and drafts Wiki pages and skills, and every change can be undone.
 
-### Connections and channels (the Connections group)
-- [09 - Connections and business data](09-connections-and-business-data.md) - the multi-account store of external services, permissions, reporting real figures.
-- [11 - The Telegram channel](11-telegram.md) - asking Naota from a phone, sending and receiving files.
-- [26 - The Zalo Bot channel](26-zalo-bot-channel.md) - asking Naota on Zalo through the official API, paired with one click.
-- [12 - Zalo Agent MCP](12-zalo-agent-mcp.md) - signing in by QR, reading and searching history, sending messages through the standard MCP.
-- [24 - The Naota CLI (terminal)](24-cli.md) - typing `naota "..."` from a terminal, API tokens, composing in scripts.
+### Connections and channels (Connections group)
+- [09 - Connections and business data](09-connections-and-business-data.md) - the store of outside services with several accounts each, their permissions, and reports built on real numbers.
+- [11 - The Telegram channel](11-telegram.md) - ask Naota from your phone, send files and get files back.
+- [26 - The Zalo Bot channel](26-zalo-bot-channel.md) - ask Naota on Zalo through the official API, paired in one click.
+- [12 - Zalo Agent MCP](12-zalo-agent-mcp.md) - sign in with a QR code, read and search old messages, send messages through the standard MCP.
+- [24 - The Naota CLI (terminal)](24-cli.md) - run `naota "..."` in a terminal, make API tokens, use it inside scripts.
 
-### The brain and data
-- [13 - Second Brain: memory, Wiki, INGEST](13-second-brain.md) - multiple brains, living memory, digesting knowledge.
-- [34 - GitHub inside chat](34-github-in-chat.md) - attach repos to a conversation; Naota checks, pushes, opens a PR, watches CI, fixes red CI and merges when green.
-- [35 - Zalo OA](35-zalo-oa.md) - a customer bot that answers your Zalo Official Account inbox (official OA API v3, needs an HTTPS domain).
-- [18 - Backing the brain up to GitHub](18-github-backup.md) - two-way sync to a private repo, recovering after losing a machine or VPS.
-- [19 - Tasks and Dataview in notes](19-tasks-and-dataview.md) - Obsidian-style self-saving checkboxes, ```dataview blocks that really run.
+### Brain and data
+- [13 - Second Brain: memory, Wiki, INGEST](13-second-brain.md) - several brains, a memory that keeps growing, turning sources into knowledge.
+- [34 - GitHub inside chat](34-github-in-chat.md) - link repos to a conversation; Naota checks them, pushes, opens a PR, follows CI, repairs a red run and merges once it is green.
+- [35 - Zalo OA](35-zalo-oa.md) - a customer bot for the inbox of your Zalo Official Account (official OA API v3, HTTPS domain required).
+- [18 - Backing the brain up to GitHub](18-github-backup.md) - sync both ways with a private repo, and get everything back after losing a computer or a VPS.
+- [19 - Tasks and Dataview in notes](19-tasks-and-dataview.md) - checkboxes that save themselves the Obsidian way, and ```dataview blocks that actually run.
 
-### Accounts, branding, configuration (the System group)
-- [10 - Models and engines](10-models-and-engines.md) - switching the brain between Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Gemini, Anthropic, Groq and Ollama without losing capability; thinking levels, the background work model.
-- [14 - Security and accounts](14-security-and-accounts.md) - forced login, passwords, rate limiting, secret-key encryption.
-- [15 - Branding and custom domains](15-branding-and-domains.md) - changing the logo and avatar, pointing a domain and enabling HTTPS.
-- [16 - .env configuration](16-env-configuration.md) - a reference for every environment variable.
-- [23 - Usage: tokens and cost](23-usage-and-cost.md) - Naota measuring input and output tokens by day, by provider and by source.
+### Accounts, look and settings (System group)
+- [10 - Models and engines](10-models-and-engines.md) - move the brain between Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Gemini, Anthropic, Groq and Ollama and keep every ability; thinking levels; the model for background work.
+- [14 - Security and accounts](14-security-and-accounts.md) - required sign-in, passwords, limits on repeated attempts, encrypted secret keys.
+- [15 - Branding and custom domains](15-branding-and-domains.md) - your own logo and avatar, pointing a domain at Naota, turning on HTTPS.
+- [16 - .env configuration](16-env-configuration.md) - every environment variable, explained.
+- [23 - Usage: tokens and cost](23-usage-and-cost.md) - input and output tokens counted per day, per provider and per source.
 
-### When something goes wrong
-- [17 - Troubleshooting and FAQ](17-troubleshooting.md) - common errors and how to handle them.
-
----
-
-## Also in English at the repository root
-
-- [README.md](../../README.md) - what Naota is and how to install it.
-- [QUICKSTART.en.md](../../QUICKSTART.en.md) - the first 10 minutes.
-- [DEPLOY.en.md](../../DEPLOY.en.md) - installing on a server or VPS.
-- [CONTRIBUTING.md](../../CONTRIBUTING.md) - contributing to the project.
-
-Screenshots, button names and menu paths match the interface language you selected on the Settings page, so an English page lines up with an English interface everywhere.
-
-## Adding a language
-
-Translating documentation is step 6 of the language playbook, and it is deliberately last: Naota answers, routes and formats correctly in a new language long before its documentation is translated.
+### Fixing problems
+- [17 - Troubleshooting and FAQ](17-troubleshooting.md) - the usual errors and what to do about each.
 
 ---
 
-> Documentation conventions: practical and concise. Never use the em dash character (U+2014), always the hyphen "-" instead. See [CLAUDE.md](../../CLAUDE.md) for the system conventions aimed at AI agents.
+## English pages at the top of the repository
+
+- [README.md](../../README.md) - what Naota is, and how to install it.
+- [QUICKSTART.en.md](../../QUICKSTART.en.md) - your first 10 minutes.
+- [DEPLOY.en.md](../../DEPLOY.en.md) - putting Naota on a server or a VPS.
+- [CONTRIBUTING.md](../../CONTRIBUTING.md) - how to help with the project.
+
+Button names, menu paths and screenshots follow the interface language chosen on the Settings page. Read the English pages with the English interface and the words will match.
+
+## Translating into another language
+
+The docs are the sixth and final step when a new language is added, and that order is on purpose. Naota already replies, routes and formats properly in the new language well before anyone translates these pages.
+
+---
+
+> House style for these pages: practical and short. The em dash (U+2014) is never used; write a plain hyphen "-" instead. Rules for AI agents working on the system are in [CLAUDE.md](../../CLAUDE.md).

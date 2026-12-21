@@ -1,162 +1,162 @@
-# Syncing the brain with GitHub (two-way)
+# Keeping the brain in sync with GitHub (both directions)
 
 *[Tiếng Việt](../18-sao-luu-github.md) · **English***
 
-This feature syncs **EVERY brain in the brains folder** (all of them: notes, Wiki, memories, agents and workflows) with a **private** GitHub repo of yours, in BOTH directions: pushing this machine's changes up while pulling other machines' changes down. The point: no data lost when a machine dies or a VPS disappears, and **being able to use several machines at once** (home machine plus VPS), with the machines matching each other's data through the repo.
+This feature keeps **ALL brains in the brains folder** (notes, Wiki, memories, agents and workflows, every brain at once) in step with a **private** GitHub repo that you own. It works in BOTH directions: what changed on this machine goes up, and what changed on other machines comes down. You get two things out of it. Nothing is lost if a computer breaks or a VPS vanishes. And **you can use several machines side by side** (say, your home machine and a VPS), with the repo carrying changes between them.
 
-> Keep **every brain inside the brains folder** (creating one with the ➕ button puts it there automatically). Sync takes the whole brains folder as one unit, so any brain outside it (an external folder picked with the 📁 button) is NOT synced along; move it into brains.
+> Keep **every brain inside the brains folder**. Brains made with the ➕ button go there by themselves. Sync treats the brains folder as one block, so a brain that lives elsewhere (an outside folder added with the 📁 button) is NOT included. Move it into brains if you want it synced.
 
-Open it at: the **Self-learning** page (**Brain** group on the left nav rail), scrolling down to **⇅ Sync brain with GitHub (two-way)**.
+Where to find it: the **Self-learning** page (in the **Brain** group of the left rail). Scroll down to **⇅ Sync brain with GitHub (two-way)**.
 
-## Why turn it on
+## What it is good for
 
-The brain is all the knowledge Naota has accumulated about you and your work. It sits on the machine's or VPS's disk. With only one copy, one accident loses everything. Syncing with GitHub gives you:
+The brain holds everything Naota has learned about you and your work, and it lives on the disk of one computer or VPS. A single copy means a single accident can wipe it out. Syncing with GitHub gives you:
 
-- An off-machine copy, safe when hardware fails.
-- A history of every change (review it, restore an earlier point).
-- Working across machines: edit at home, and the VPS picks it up on the next sync, and the other way around.
-- A new machine only needs the repo plus token pasted in and one sync to have every brain back in full.
+- A copy that lives somewhere else, so hardware failure does not hurt.
+- The history of every change, so you can look back or return to an earlier state.
+- Work across machines: change something at home and the VPS has it after the next sync, and the same the other way.
+- A quick start on a new machine: paste the repo and token, sync once, and every brain is back.
 
-## Requirements
+## What you need
 
-- The machine or VPS must have **git** (the Sync section reports "git is not installed on this machine" if it is missing). The official Docker image already ships git.
+- **git** on the computer or VPS. If it is missing, the Sync section says "git is not installed on this machine". The official Docker image already includes git.
 - A GitHub account.
 
-## Setup in 3 steps
+## Setting it up in 3 steps
 
-### Step 1 - Create a private GitHub repo
+### Step 1 - Make a private GitHub repo
 
 1. Go to https://github.com/new
-2. Give it a name, for example `naota-brain-backup`.
-3. Choose **Private** (MANDATORY: the brain holds personal and business data, never make it Public).
-4. Do **NOT** tick "Add a README file" (leave the repo empty to avoid a conflict on the first push).
-5. Click **Create repository**. Copy the URL, shaped `https://github.com/<your-name>/naota-brain-backup`.
+2. Name it, for example `naota-brain-backup`.
+3. Pick **Private**. This is NOT optional: a brain contains personal and business data and must never be Public.
+4. **Leave "Add a README file" unticked.** An empty repo avoids a clash on the first push.
+5. Press **Create repository** and copy its address, which looks like `https://github.com/<your-name>/naota-brain-backup`.
 
-### Step 2 - Create a token (fine-grained)
+### Step 2 - Make a fine-grained token
 
-1. Go to https://github.com/settings/tokens?type=beta (Settings → Developer settings → **Fine-grained tokens** → Generate new token).
-2. Name the token and choose an expiry.
-3. **Repository access** → Only select repositories → pick exactly the `naota-brain-backup` repo.
-4. **Permissions** → Repository permissions → **Contents** → choose **Read and write**.
-5. Click Generate and **copy the token** (shaped `github_pat_...`). The token is shown once only, so copy it immediately.
+1. Go to https://github.com/settings/tokens?type=beta (or Settings → Developer settings → **Fine-grained tokens** → Generate new token).
+2. Give the token a name and an expiry date.
+3. Under **Repository access**, choose Only select repositories and pick just the `naota-brain-backup` repo.
+4. Under **Permissions** → Repository permissions → **Contents**, choose **Read and write**.
+5. Press Generate and **copy the token** (it starts with `github_pat_...`). GitHub shows it only once, so copy it straight away.
 
-### Step 3 - Paste it into Naota
+### Step 3 - Give it to Naota
 
-1. Open the **Self-learning** page → the **⇅ Sync brain with GitHub (two-way)** section.
-2. Paste the **repo URL (https)** and the **GitHub token (fine-grained, Contents permission)** into their fields.
-3. Check the **Branch** field: it defaults to `main`. If your repo's default branch differs (`master`, say), fix it here or the push goes to the wrong branch.
-4. Click **🔌 Test connection**, which must report "Connection OK".
-5. Click **⇅ Sync now** for the first run.
-6. To automate it: turn the **Automatic** switch on, set **Auto-sync every (hours)** (default 6), then **💾 Save configuration**.
+1. Open the **Self-learning** page and go to **⇅ Sync brain with GitHub (two-way)**.
+2. Fill in the **repo URL (https)** and the **GitHub token (fine-grained, Contents permission)**.
+3. Look at the **Branch** field. It says `main` unless you change it. If your repo's default branch has another name (`master`, for instance), correct it here; otherwise the push lands on the wrong branch.
+4. Press **🔌 Test connection**. It should answer "Connection OK".
+5. Press **⇅ Sync now** for the first round.
+6. To let it run by itself, switch **Automatic** on, choose **Auto-sync every (hours)** (6 by default) and press **💾 Save configuration**.
 
-Using several machines: do these 3 steps on EACH machine (same repo, same branch, the same token or separate tokens both work). Turn Automatic on in both places and the machines match each other on the cycle.
+With several machines, repeat these 3 steps on EACH of them: the same repo and branch, with either the same token or one token per machine. Turn Automatic on everywhere, and the machines catch up with each other on every cycle.
 
-## Quick reference of fields and buttons
+## The fields and buttons at a glance
 
-| Field / button | What it does |
+| Field / button | Purpose |
 |---|---|
-| **Repo URL (https)** | The private GitHub repo receiving the backup, shaped `https://github.com/<you>/<repo>`. |
-| **GitHub token (fine-grained, Contents permission)** | The token used to push and pull. Stored locally in `settings.json` encrypted, never pushed to the repo. |
-| **Branch** | The branch to push to, `main` by default. Corresponds to the `backup.branch` key in `settings.json`. |
-| **Auto-sync every (hours)** | The automatic cycle, 6 by default. |
-| **Automatic** | The on/off switch for periodic runs, showing **○ Off** when off. |
-| **🔌 Test connection** | Tries the repo plus token, pushing nothing. |
-| **⇅ Sync now** | Runs one full sync immediately. |
-| **💾 Save configuration** | Writes every field above (the Automatic switch and the hour count included). |
+| **Repo URL (https)** | The private GitHub repo that receives the backup, in the form `https://github.com/<you>/<repo>`. |
+| **GitHub token (fine-grained, Contents permission)** | Used for pushing and pulling. Kept encrypted in the local `settings.json` and never sent to the repo. |
+| **Branch** | Which branch to push to, `main` by default. Saved as the `backup.branch` key in `settings.json`. |
+| **Auto-sync every (hours)** | How often the automatic run happens, 6 hours by default. |
+| **Automatic** | Turns the regular runs on or off. Shows **○ Off** while off. |
+| **🔌 Test connection** | Tries the repo and token without pushing anything. |
+| **⇅ Sync now** | Starts one complete sync right away. |
+| **💾 Save configuration** | Stores all the fields above, including the Automatic switch and the hour count. |
 
-## How it works
+## What a sync does
 
-Each sync does 4 things in order:
+Every sync goes through 4 stages in this order:
 
-1. **Snapshots** the brains folder into a clean copy (dropping sensitive files and each brain's raw git) and records this machine's changes.
-2. **Pulls** the latest version from GitHub and **merges**: different files are combined automatically; when two machines edited THE SAME file, the **more recent edit wins**, and the losing version is kept alongside as `.conflict-<local|remote>-<timestamp>` for you to decide; when one side edited and the other deleted, the edit wins (nothing is lost silently).
-3. **Applies the result** back into the machine's brains folder (a file you edited by hand during the sync itself is not overwritten, the machine keeps your copy and the next round merges it).
-4. **Pushes** to GitHub (an ordinary push, NOT a force). If another machine pushed in between, Naota pulls, merges again and pushes again.
+1. **Takes a snapshot** of the brains folder as a clean copy (sensitive files and each brain's own git folder are left out) and records what this machine changed.
+2. **Pulls** the newest state from GitHub and **merges** it. Changes to different files are simply combined. When two machines changed THE SAME file, **the newer edit wins**, and the other version is kept next to it as `.conflict-<local|remote>-<timestamp>` so you can decide. When one side edited a file and the other deleted it, the edit wins, so nothing disappears without a trace.
+3. **Writes the result** back into this machine's brains folder. If you were editing a file by hand during the sync itself, your copy is not overwritten; the machine keeps it and the next round merges it.
+4. **Pushes** to GitHub with a normal push, NEVER a force push. If some other machine pushed in the meantime, Naota pulls, merges again and pushes again.
 
-Safety notes about the mechanism:
+How the mechanism keeps you safe:
 
-- The token is **not** stored in the brain or pushed to the repo. It lives in the local `settings.json` (git-ignored). Error messages mask the token too.
-- **Only TEXT files are synced.** Images, video, audio, PDFs and every other binary do not go to the repo; see [Sync INFORMATION only, not media](#sync-information-only-not-media) just below.
-- Sensitive files are excluded from sync even when they are text: raw conversations (`memory/conversations`), loop and learn logs (`Naota/loop-log`, `Naota/learn-log`, `Naota/learn-staging`), skill usage statistics (`Naota/skill-usage.json`), lock files, `.tmp` files, and each brain's own `.git`. Those stay on the machine that created them.
-- The brain trash (`brain-trash` in the state folder) is OUTSIDE the sync area, so it never reaches the repo.
-- A machine with an **empty** brains folder (a new machine, a new volume) is treated as a RESTORE: it only receives data and never pushes an "empty state" that would wipe the backup.
-- Deleting a file or brain on one machine deletes it on the others at the next sync (that is what sync means). Because the repo is git, everything remains in the commit history and can be recovered when needed.
+- The token is **not** stored in the brain and never reaches the repo. It stays in the local `settings.json`, which git ignores. Error messages hide the token as well.
+- **Only TEXT files are synced.** Pictures, video, audio, PDFs and all other binary files stay out of the repo; the section [Sync INFORMATION only, not media](#sync-information-only-not-media) below explains why.
+- Some text files are kept out too, because they are sensitive: raw conversations (`memory/conversations`), loop and learning logs (`Naota/loop-log`, `Naota/learn-log`, `Naota/learn-staging`), skill usage counts (`Naota/skill-usage.json`), lock files, `.tmp` files and each brain's own `.git`. These stay on the machine that made them.
+- The brain trash (`brain-trash` in the state folder) is OUTSIDE the synced area, so it never gets to the repo.
+- A machine whose brains folder is **empty** (a fresh machine, a new volume) is treated as a RESTORE. It only takes data in and never pushes an "empty" state that would erase the backup.
+- Deleting a file or a brain on one machine deletes it on the others at the next sync; that is simply what syncing means. Since the repo is git, everything is still in the commit history and can be brought back if needed.
 
 ## Sync INFORMATION only, not media
 
-This is the most surprising part, so read it carefully once and be done.
+This part catches people off guard, so read it once carefully.
 
-**Only text files reach GitHub.** Notes, Wiki, memories, skills, recurring-job configuration, scripts: `.md`, `.txt`, `.html`, `.csv`, `.json`, `.yaml`, `.canvas`, `.py`, `.svg` and a few other text extensions. The full list is `TEXT_EXTS` in `server/git_brain.py`.
+**Only text files go to GitHub.** That covers notes, Wiki, memories, skills, recurring-job settings and scripts: `.md`, `.txt`, `.html`, `.csv`, `.json`, `.yaml`, `.canvas`, `.py`, `.svg` and a handful of other text extensions. The complete list is `TEXT_EXTS` in `server/git_brain.py`.
 
-**Images, video, audio, PDFs and every other binary do NOT.** They stay on the machine and work normally, they just do not enter git history and do not travel to other machines this way.
+**Pictures, video, audio, PDFs and every other binary file do NOT go.** They stay on the machine and work as usual. They are just not part of git history, so they do not reach other machines by this route.
 
-### Why block them rather than push everything to be safe
+### Why leave them out instead of pushing everything just in case
 
-Git is designed to **remember forever**, and that is the fundamental difference from a disk or Google Drive.
+Git is built to **remember for ever**. That is what sets it apart from a plain disk or Google Drive.
 
-At every commit, git takes the file's contents, hashes them, then stores those contents as a compressed object in `.git/objects` (a *blob*). Deleting the file in a later commit only records a line saying "from here on this file is gone"; the blob itself must be kept, because without it you cannot go back to the old commit. `git gc` cannot clean it either, since it still has an owner. In other words: **deleting a file from git does not reclaim space.**
+On each commit, git hashes the content of each file and stores that content as a compressed object (a *blob*) in `.git/objects`. When a later commit deletes the file, git only notes "this file is gone from now on"; the blob has to stay, or you could never go back to the older commit. `git gc` cannot remove it either, because something still refers to it. Put simply: **deleting a file from git gives you no space back.**
 
-For text, that property is a strength. Git compresses very well and stores only the difference between versions, so an `.md` file edited a hundred times adds up to less than you would think.
+For text this is a good thing. Git compresses text very well and keeps only the differences between versions, so an `.md` file edited a hundred times costs far less than you might expect.
 
-For media it is the exact opposite. An `.mp4` or `.jpg` is already codec-compressed, git cannot compress it further, and two renders of the same clip are, to git, two entirely different files rather than one lightly edited file. Every re-export adds another whole object to the store, permanently. A brain with a few hundred MB of media plus a habit of re-editing each clip a few times pushes the repo into multiple GB within months, and a new machine cloning it has to download even the renders you abandoned last year.
+For media it is the reverse. An `.mp4` or `.jpg` is already compressed by its codec, so git cannot shrink it further. Two renders of the same clip look to git like two unrelated files, not one file with a small change. Each new export adds one more whole object to the store, for good. A brain with a few hundred MB of media, plus the habit of re-editing each clip a few times, grows the repo to several GB within months, and every new machine that clones it must download even the renders you threw away last year.
 
-Cleaning that up then requires **rewriting the entire history** (`git filter-repo` or BFG). That changes every commit's hash, so every copy on other machines becomes incompatible and has to be downloaded from scratch. For a Naota syncing two ways across several machines, that is a disaster rather than a maintenance task. So the right approach is to keep media out from the start.
+Fixing that afterwards means **rewriting the whole history** (`git filter-repo` or BFG). Every commit then gets a new hash, so every copy on every other machine stops matching and has to be downloaded again from zero. For a Naota that syncs both ways between machines, that is a disaster, not routine upkeep. The sensible choice is to keep media out from day one.
 
-### So where do you back media up
+### Where to back up media instead
 
-Use something that stores the **current state**: Google Drive, OneDrive, an external disk, a NAS. There, deleting really deletes and really reclaims space, exactly what you want for images and video. The two tools divide the work rather than replacing one another: git holds knowledge and its whole history, Drive holds the heavy files at their latest state.
+Use storage that keeps the **current state**: Google Drive, OneDrive, an external disk, a NAS. There, deleting truly deletes and frees the space, which is exactly what you want for pictures and video. The two kinds of tool split the job between them rather than competing: git keeps knowledge with its full history, and Drive keeps the heavy files as they are now.
 
-After every **⇅ Sync now**, if media was skipped Naota states it right under the status line: how many files, how many MB in total. Skipping silently would one day leave you believing your images were backed up too, only to learn otherwise when the machine is gone.
+After each **⇅ Sync now**, if any media was skipped, Naota says so just below the status line, with the number of files and their total size in MB. Skipping quietly would let you believe one day that your pictures were safe, and you would only find out otherwise once the machine was gone.
 
-### If you want images to travel too: the "Sync images too" switch
+### If you want pictures to travel too: the "Sync images too" switch
 
-Some people genuinely need the images in their brain (screenshots, product photos of a few hundred KB) to follow the knowledge to another machine. The sync block has an extra **Sync images too** switch (off by default). Turning it on means:
+Some people really do need the pictures in their brain (screenshots, product photos of a few hundred KB) to follow the knowledge to the other machine. The sync section has an extra switch, **Sync images too**, which starts off. Turning it on means:
 
-- **jpg / png / gif / webp** images, each up to **10 MB** (change it with the `NAOTA_SYNC_ANH_MAX_MB` environment variable), also reach the repo and sync two ways like text files. Video, audio, PDFs and images over the ceiling still never go; nor does `inbox/`, which is a one-chat transit area.
-- Naota **stops clearing `attachments/`** on that machine (it still clears `inbox/`): if backed-up images were cleared by the age rule, the deletion would propagate to every machine and the backup images would vanish, so the two must go together.
+- **jpg / png / gif / webp** files up to **10 MB** each (adjust with the `NAOTA_SYNC_ANH_MAX_MB` environment variable) go to the repo too, and sync both ways like text. Video, audio, PDFs and pictures above the size limit still never go, and neither does `inbox/`, which only holds files passing through a single chat.
+- On that machine Naota **no longer clears `attachments/`** (it still clears `inbox/`). If pictures that are backed up were removed by the age rule, the deletion would spread to every machine and the backup copies would vanish too, so these two settings have to go hand in hand.
 
-Three things to weigh BEFORE turning it on:
+Three points to think about BEFORE you turn it on:
 
-1. **Git remembers forever.** Pushed images sit permanently in the repo history; turning the switch off later does not reclaim the space. A private GitHub repo is comfortable at a few hundred MB, enough for working images, not enough for a family photo library.
-2. **Sharing a repo across machines means turning it on EVERYWHERE.** A machine with it off treats images as "out of scope": it neither pushes nor receives them, and it also does not delete images another machine uploaded, so mismatched configuration loses nothing, it only means that machine does not see the images.
-3. **Video and heavy files still follow the old advice**: Drive, an external disk, a NAS.
+1. **Git never forgets.** Pictures you push stay in the repo history for good, and switching off later does not give the space back. A private GitHub repo copes well with a few hundred MB: enough for work pictures, not for a family photo collection.
+2. **If machines share a repo, turn it on on ALL of them.** A machine with the switch off treats pictures as outside its scope: it neither pushes nor receives them, and it also never deletes pictures that another machine uploaded. A mismatch therefore loses nothing; that machine simply does not see the pictures.
+3. **Video and large files are still best kept elsewhere**: Drive, an external disk, a NAS.
 
 ### Media in the brain still expires as before
 
-With "Sync images too" OFF, Naota treats `attachments/` and `inbox/` as a cache: every 6 hours, files over **30 days** old are deleted, and if the total passes the **300 MB** ceiling it deletes oldest first until it is back under. This rule has nothing to do with sync, but it is worth knowing because it is why old images vanish from the machine. To keep something long term, pull its content into an `.md` note, move the file into another folder of the brain, or loosen or disable the clearing rule (the `media` key in `settings.json`). How to disable it: [Troubleshooting and FAQ](17-troubleshooting.md).
+While "Sync images too" is OFF, Naota treats `attachments/` and `inbox/` as a cache. Every 6 hours it deletes files older than **30 days**, and if the folder grows past **300 MB** it deletes the oldest files first until it is under that again. This rule is separate from syncing, but it explains why old pictures disappear from the machine. To keep something for the long run, copy what matters into an `.md` note, move the file to another folder of the brain, or relax or switch off the clean-up rule (the `media` key in `settings.json`). How to switch it off is in [Troubleshooting and FAQ](17-troubleshooting.md).
 
-## Restoring the brain on a new machine
+## Getting the brain back on a new machine
 
-No manual git needed: install Naota, go to **Self-learning → ⇅ Sync brain with GitHub (two-way)**, paste the repo, the token and the right branch, click **⇅ Sync now**, and every brain comes back in full. (The old way, `git clone` straight into the brains folder, still works.)
+You do not need to touch git yourself. Install Naota, go to **Self-learning → ⇅ Sync brain with GitHub (two-way)**, fill in the repo, the token and the right branch, press **⇅ Sync now**, and every brain returns. (Running `git clone` straight into the brains folder, the old way, still works too.)
 
-## Handling .conflict-* files
+## Dealing with .conflict-* files
 
-When two machines edit the same file between syncs, you get an extra file such as `file-name.conflict-local-20260702-101530.md` next to the original:
+If two machines change the same file between syncs, a second file appears next to the original, named like `file-name.conflict-local-20260702-101530.md`:
 
-- The original file = the WINNING version (the one with the more recent edit).
-- The `.conflict-*` file = the LOSING version, kept verbatim so you can compare and merge by hand if needed.
-- Delete the `.conflict-*` file once you have looked at it (it syncs between machines like any other file).
+- The original file is the version that WON (the more recent edit).
+- The `.conflict-*` file is the version that LOST, kept exactly as it was so you can compare and merge by hand if you want.
+- Once you have looked at it, delete the `.conflict-*` file. It syncs between machines like any other file.
 
-## Safety notes
+## Staying safe
 
-- **Always use a Private repo.** A brain can hold business figures, customer names, sometimes even a key you happened to paste into a conversation, and as the section above says, the files you send into chat travel too.
-- Give the token an expiry and grant only the **Contents** permission on exactly that repo, nothing broader.
-- One repo serves ONE set of brains. Do not point two Naota systems with entirely different purposes at the same repo, as they will mix their data together exactly as sync is designed to.
+- **Use a Private repo, always.** A brain can contain business numbers, customer names, even a key you once pasted into a chat, and, as explained above, files you send in chat get synced too.
+- Give the token an expiry date and only the **Contents** permission on that single repo. Nothing more.
+- Use one repo for ONE set of brains. Do not point two Naota systems with completely different purposes at the same repo, or sync will blend their data together, which is precisely its job.
 
 ## Common problems
 
-| Symptom | Cause / what to do |
+| What you see | Why, and what to do |
 |---|---|
-| "git is not installed on this machine" | Open **Connections** and press **Connect** (or **Install git**) on the GitHub card: Naota installs git itself. Or install it by hand on the machine or VPS. The official Docker image already has it. |
-| Test connection reports a 403 | The token lacks Contents: Read and write, or the right repo was not selected. |
-| The push succeeds but GitHub shows no files on the branch you expected | The **Branch** field differs from the repo's default branch (Naota defaults to `main`). Fix the Branch field to match, Save configuration and sync again. |
-| "the push keeps being overtaken" | Several machines are syncing at once, continuously. Click again in a few minutes and the merge mechanism will settle it. |
-| "applying the sync locally failed for N files" | Some files are locked or unwritable on the machine (open in another app, say). Nothing is pushed this round (which is safe); close the app holding the file and sync again. |
-| Many `.conflict-*` files appear | Two machines frequently edit the same file between syncs. Shorten the Automatic cycle, or split the work so each machine owns an area; handle the conflict files as described above. |
-| The backup repo grows very fast | Usually "Sync images too" turned on with an image-heavy brain. Space already in history cannot be reclaimed; from now on limit new images or turn the switch off (old images stay in history). |
-| "Sync images too" is on but another machine sees no images | That machine has the switch off, so it does not receive images. Turn it on for every machine sharing the repo. |
-| You want to stop the automatic runs | Turn the Automatic switch off and Save configuration. You can still click "Sync now" manually. |
+| "git is not installed on this machine" | Go to **Connections** and press **Connect** (or **Install git**) on the GitHub card, and Naota installs git for you. You can also install it yourself on the machine or VPS. The official Docker image already has it. |
+| Test connection gives a 403 | The token does not have Contents: Read and write, or the repo was not selected for it. |
+| The push works, but GitHub shows nothing on the branch you expected | The **Branch** field does not match the repo's default branch (Naota assumes `main`). Change the Branch field, press Save configuration and sync again. |
+| "the push keeps being overtaken" | Several machines are syncing at the same moment, over and over. Try again in a few minutes; the merge step will settle it. |
+| "applying the sync locally failed for N files" | Some files on the machine are locked or cannot be written (open in another program, for example). Nothing is pushed in this round, which keeps things safe. Close the program holding the file and sync again. |
+| Lots of `.conflict-*` files show up | Two machines often edit the same file between syncs. Make the Automatic cycle shorter, or divide the work so each machine has its own area. Deal with the conflict files as described above. |
+| The backup repo grows very quickly | Usually "Sync images too" is on in a brain full of pictures. Space already used in history cannot be recovered. From now on, add fewer new pictures or switch it off (old pictures stay in history). |
+| "Sync images too" is on, yet another machine has no pictures | That machine has the switch off and so receives no pictures. Turn it on for every machine that shares the repo. |
+| You want the automatic runs to stop | Switch Automatic off and press Save configuration. "Sync now" still works whenever you press it. |
 
 ---
 
-Related: [08 - Recurring jobs and reminders](08-recurring-jobs.md) · [13 - Second Brain: memory, Wiki](13-second-brain.md) · [22 - Self-learning](22-self-learning.md) · [17 - Troubleshooting](17-troubleshooting.md)
+See also: [08 - Recurring jobs and reminders](08-recurring-jobs.md) · [13 - Second Brain: memory, Wiki](13-second-brain.md) · [22 - Self-learning](22-self-learning.md) · [17 - Troubleshooting](17-troubleshooting.md)
