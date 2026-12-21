@@ -22401,991 +22401,147 @@ async def agent_jobs_assign(slug: str, request: Request, brain: str = "brain"):
 
 
 # -- Layer-3 adaptive pulse (T3; design sections 5, 6, 10; team-chat-t3-contract) --
-import agent_pulse  # noqa: E402
 import agent_pulse_host  # noqa: E402
-
-_PULSE_HOST = [None]
-_PULSE_TICK_BUSY = [False]
-_PULSE_LOOP = [None]
-
-
-def _pulse_store():
-    """The resonance store when it already exists; the pulse never creates it, not even to read."""
-    if not _resonance_db_present():
-        return None
-    return _resonance_store()
-
-
-def _pulse_sql(q, args=()):
-    db = _pulse_store()
-    if db is None:
-        return []
-    with contextlib.closing(db._conn()) as conn:
-        fetched = conn.execute(q, args).fetchall()
-    return list(map(dict, fetched))
-
-
-def _pulse_agents():
-    return _pulse_sql("SELECT agent_key, brain_id, slug FROM resonance_agents WHERE enabled=1 AND status='active'")
-
-
-def _pulse_registration(key):
-    found = _pulse_sql("SELECT brain_id, slug FROM resonance_agents WHERE agent_key=?", (key,))
-    return found[0] if found else None
-
-
-def _pulse_brain_of(key):
-    found = _pulse_sql("SELECT brain_id FROM resonance_agents WHERE agent_key=?", (key,))
-    return found[0]["brain_id"] if found else ""
-
-
-def _pulse_team(ctx):
-    ref = str(ctx)
-    prefix = "team:"
-    if ref.startswith(prefix) and _TEAM_API.exists():
-        return _TEAM_API.teams().get(ref[len(prefix):])
-    return None
-
-
-def _pulse_team_live(key, ctx):
-    """The context's team, but only while it is active and `key` is an active member (review T3 P P2-1). Every
-    unprompted post or job into a team (pulse, judge, learning) passes through here, so leaving the team or
-    pausing or archiving it stops them."""
-    row = _pulse_team(ctx)
-    if row is None or row.get("status") != "active":
-        return None
-    try:
-        still_in = _TEAM_API.teams().is_active_member(row["team_id"], key)
-    except Exception:  # noqa: BLE001
-        still_in = False
-    return row if still_in else None
-
-
-def _pulse_contexts(key):
-    """The scope the assistant was given: its private chat with the owner plus every active team it actively
-    belongs to."""
-    places = [f"dm:{key}"]
-    if _TEAM_API.exists():
-        registry = _TEAM_API.teams()
-        for entry in registry.teams_of_agent(key):
-            tid = entry["team_id"] if isinstance(entry, dict) else str(entry)
-            row = registry.get(tid)
-            live = bool(row) and row.get("status") == "active"
-            if live and registry.is_active_member(tid, key):
-                places.append(f"team:{tid}")
-    return places
-
-
-_PULSE_RUNNING_GOALS_SQL = ("FROM goals g JOIN goal_agents a ON a.goal_id=g.id WHERE g.status='active' AND "
-                            "g.run_state='running'")
-_PULSE_TEAM_JOB_STATES = ("team_running", "team_queued")
-
-
-def _pulse_team_job_keys():
-    """Agent keys tied to a team job that is running or queued."""
-    found = set()
-    for state in _PULSE_TEAM_JOB_STATES:
-        for job in tasks_feature.store.team_tasks_by_status(state):
-            found.update(filter(None, (job.get("assignee_key"), job.get("coordinator_key"))))
-    return found
-
-
-def _pulse_busy(key):
-    """effective_due (3.3, 3.4): layer 3 waits 60 seconds while the agent holds the busy lock (a team turn), has a
-    team job running or queued, or has an A2 goal running."""
-    if _TEAM_API.exists():
-        if _TEAM_API.teams().busy_of(key):
-            return True
-        for state in _PULSE_TEAM_JOB_STATES:
-            jobs = tasks_feature.store.team_tasks_by_status(state)
-            if any(key in (job.get("assignee_key"), job.get("coordinator_key")) for job in jobs):
-                return True
-    goal_hit = _pulse_sql("SELECT 1 " + _PULSE_RUNNING_GOALS_SQL + " AND a.agent_key=? LIMIT 1", (key,))
-    return len(goal_hit) > 0
-
-
-def _pulse_busy_snapshot():
-    """`_pulse_busy` for a whole tick, reading the stores ONCE (T3 performance): busy locks, running or queued team
-    jobs, running goals. Previously every due agent scanned each team job twice. Returns agent_key -> busy."""
-    taken = set()
-    if _TEAM_API.exists():
-        taken.update(_TEAM_API.teams().busy_keys())
-        taken.update(_pulse_team_job_keys())
-    for row in _pulse_sql("SELECT DISTINCT a.agent_key " + _PULSE_RUNNING_GOALS_SQL):
-        taken.add(row["agent_key"])
-    return lambda agent_key: agent_key in taken
-
-
-_PULSE_LOCAL_BUSY = set()
-
-
-def _pulse_try_busy(key, tok):
-    """Try the busy lock shared with team turns (3.4) without waiting. With no team store no team turn can hold
-    it, and an in-process set keeps two scans of the same agent from overlapping."""
-    if _TEAM_API.exists():
-        lease = agent_pulse.CLAIM_S + 60
-        return _TEAM_API.teams().acquire_busy(key, "pulse", tok, lease_s=lease)
-    claimed = key not in _PULSE_LOCAL_BUSY
-    if claimed:
-        _PULSE_LOCAL_BUSY.add(key)
-    return claimed
-
-
-def _pulse_release_busy(key, tok):
-    if _TEAM_API.exists():
-        _TEAM_API.teams().release_busy(key, tok)
-    _PULSE_LOCAL_BUSY.discard(key)
-
-
-def _pulse_job_items(key, jobs, registry, chats, sid, idle_after, now):
-    """Opportunities from the team's open jobs the agent is part of: a blocked job that got new messages, or a job
-    nobody touched for too long."""
-    items = []
-    for job in jobs:
-        jid = job["id"]
-        part_of = key in (job.get("assignee_key"), job.get("coordinator_key"))
-        if not part_of:
-            part_of = any(step["agent_key"] == key for step in registry.steps(jid))
-        if not part_of:
-            continue
-        last_touch = float(job.get("updated_at") or 0)
-        if job["status"] == "team_blocked":
-            newer = [m for m in chats.team_messages_of_task(sid, jid, 200)
-                     if float(m.get("created_at") or 0) > last_touch]
-            if newer:
-                newest = max(m["id"] for m in newer)
-                about = (str(job.get("title") or "") + ": " + str(job.get("block_reason") or ""))[:300]
-                items.append({"source_ref": f"task:{jid}", "version": f"b{newest}", "kind": "blocked_new_data",
-                              "summary": about})
-        elif now - idle_after > last_touch:
-            items.append({"source_ref": f"task:{jid}", "version": str(int(last_touch)), "kind": "stale_job",
-                          "summary": str(job.get("title") or "")[:300]})
-    return items
-
-
-def _pulse_team_opportunities(key, team, idle_after, now):
-    registry, chats = _TEAM_API.teams(), get_store()
-    sid = team["session_id"]
-    lanes = tasks_feature.store.team_queue(team["team_id"])
-    still_open = lanes["running"] + lanes["waiting"] + lanes["blocked"]
-    items = _pulse_job_items(key, still_open, registry, chats, sid, idle_after, now)
-    if team.get("leader_key") != key:
-        return items
-    # The leader also gets its own proposals nobody acted on for too long.
-    done_refs = {str(job.get("source_ref") or "")
-                 for job in [*tasks_feature.store.team_history(team["team_id"], 200), *still_open]}
-    for row in chats.get_messages_page(sid, 100)["messages"]:
-        if row.get("role") != "assistant":
-            continue
-        msg = chats.team_message(sid, int(row["id"])) or {}
-        card = (msg.get("meta") or {}).get("proposal")
-        ref = f"proposal:{sid}:{int(msg['id'])}"
-        if card and msg.get("author_ref") == key and ref not in done_refs:
-            if now - idle_after > float(msg.get("created_at") or 0):
-                items.append({"source_ref": ref, "version": "1", "kind": "proposal_open",
-                              "summary": str(card.get("title") or "")[:300]})
-    return items
-
-
-def _pulse_opportunities(key, ctx, iv):
-    """Opportunities inside the given scope, listed by code (5.5). Each item is keyed by (source_ref, version)."""
-    now = time.time()
-    row = _pulse_team(ctx)
-    if row is not None:
-        return _pulse_team_opportunities(key, row, float(iv), now)
-    if str(ctx) != f"dm:{key}":
-        return []
-    stuck = _pulse_sql("SELECT g.id, g.run_state, g.block_reason, g.updated_at FROM goals g JOIN goal_agents a ON "
-                       "a.goal_id=g.id WHERE a.agent_key=? AND g.status='active' AND (g.paused=1 OR g.run_state IN "
-                       "('waiting','blocked')) AND g.updated_at<?", (key, now - 86400.0))
-    items = []
-    for goal in stuck:
-        note = f"{goal['run_state']} {goal.get('block_reason') or ''}".strip()
-        items.append({"source_ref": f"goal:{goal['id']}", "version": str(int(goal["updated_at"])),
-                      "kind": "goal_waiting", "summary": note})
-    return items
-
-
-def _pulse_persona(key):
-    info = _team_agent_info(_pulse_brain_of(key), key) or {}
-    return info.get("system") or ""
-
-
-def _pulse_engine_for(key, ctx, purpose):
-    """Text-only engine for a scan turn, on the same contract as team turns (`_team_engine_for`: empty folder, no
-    tools, the assistant's own model or the main one). Tests replace this to prove no real engine is built."""
-    ref = str(ctx)
-    scope_id = ref.split(":", 1)[1] if ref.startswith("team:") else ref
-    stand_in = {"brain_id": _pulse_brain_of(key), "team_id": scope_id}
-    provider, model, inner = _team_engine_for(stand_in, key, purpose)
-
-    async def run(req):
-        turn = {**req, "team_id": scope_id, "task_id": None, "purpose": purpose}
-        if not req.get("tool_turn"):
-            return await inner(turn)
-        # A tool turn of full-authority Auto: background work the owner allowed by switching Auto on, like a
-        # reminder or a Kanban job. What it queues (naota_task, naota_schedule) reports to the assistant's private
-        # chat, and `job` feeds the do-it-once ledger (once_ledger), so a retry of this turn never sends, posts or
-        # orders twice.
-        sid, _slug = await asyncio.to_thread(_pulse_dm_session, key)
-        reply_to = WEB_CHAT_PREFIX + str(sid) if sid else ""
-        scope = turn_context.make("pulse", chat_id=reply_to, session_id=sid or "",
-                                  job="pulse:" + str(req.get("turn_id") or ""))
-        handle = turn_context.bind(scope)
-        try:
-            return await inner(turn)
-        finally:
-            turn_context.reset(handle)
-
-    run.marks_engine = True
-    return provider, model, run
-
-
-def _pulse_can_enqueue(key, ctx):
-    """Opening a job needs authority: the leader of an active team whose full authority is still in force. Never in
-    a private chat (the owner assigns there with the Assign button); there the agent can only propose."""
-    row = _pulse_team_live(key, ctx)
-    leads = bool(row) and row.get("leader_key") == key
-    return leads and bool(_TEAM_API.teams().active_authority(row["team_id"]))
-
-
-def _pulse_on_loop(coro):
-    target = _PULSE_LOOP[0]
-    if target is None:
-        coro.close()
-        return
-    try:
-        asyncio.run_coroutine_threadsafe(coro, target)
-    except Exception:  # noqa: BLE001
-        coro.close()
-
-
-def _pulse_enqueue(key, ctx, item, src):
-    row = _pulse_team_live(key, ctx)
-    if row is None:
-        return None
-    tid = row["team_id"]
-    headline = item["title"]
-    task_id, created = tasks_feature.store.enqueue_team(
-        row["brain_id"], tid, headline, item.get("brief") or headline, source_ref=f"pulse:{key}:{src}",
-        coordinator_key=key, chat_id=f"team:{tid}", created_by=f"agent:{key}")
-    if created:
-        # The same audit trail as a leader's open_job command (review T3 P P3, section 10): a team event and a
-        # system message.
-        runner = _TEAM_API.runner()
-        with _failure_logged("pulse enqueue audit"):
-            event = {"task_id": task_id, "title": headline, "source_ref": src, "via": "pulse"}
-            _TEAM_API.teams().log_event(tid, "job_opened", f"pulse:{key}", None, event)
-            leader = runner._name(row, key)
-            runner._system(row, f"Trưởng nhóm {leader} đã mở việc \"{headline}\" (lượt tự rà soát định kỳ).",
-                           "job_opened")
-        _TEAM_API.kick()
-        runner._state(tid)
-    return task_id
-
-
-def _pulse_dm_session(key):
-    found = _pulse_registration(key)
-    if found is None:
-        return None, ""
-    root, slug = found["brain_id"], found["slug"]
-    chats = get_store()
-    sid = agent_jobs.report_session(key, slug, _brain_keys(root), chats, _resonance_store())
-    return sid or chats.create_session(brain=root, channel=f"agent:{slug}", title=slug[:120]), slug
-
-
-_PULSE_KEPT_META = ("proactive", "pulse_source", "decision_id", "kind", "did")
-
-
-def _pulse_post_team(key, ctx, chats, text, meta):
-    row = _pulse_team_live(key, ctx)
-    if row is None:
-        return None
-    sid = row["session_id"]
-    new_id, _ = chats.append_team_message(sid, "assistant", text, author_kind="agent", author_ref=key, meta=meta)
-    event = {"type": "team_message", "team_id": row["team_id"], "message": chats.team_message(sid, new_id)}
-    _pulse_on_loop(_CHAT_RUNTIME.publish(event))
-    return {"session_id": sid, "message_id": new_id}
-
-
-def _pulse_post(key, ctx, text, meta):
-    chats = get_store()
-    ref = str(ctx)
-    if ref.startswith("team:"):
-        return _pulse_post_team(key, ctx, chats, text, meta)
-    if ref != f"dm:{key}":
-        return None
-    sid, slug = _pulse_dm_session(key)
-    if not sid:
-        return None
-    new_id = chats.append_message(sid, "assistant", text)
-    tags = meta or {}
-    kind = str(tags.get("kind") or "")
-    if kind:
-        # Scan messages of a tool turn (full-authority Auto) keep their kind on the message, so the next turn
-        # knows what it already said.
-        kept = {name: value for name, value in tags.items() if name in _PULSE_KEPT_META}
-        with _failure_logged("pulse meta"):  # a missing label must not stop the message
-            chats.update_team_message_meta(sid, new_id, kept)
-    bucket, weight = _PULSE_KIND_GROUP.get(kind, ("", ""))
-    _pulse_on_loop(_bo_vao_hom_thu(WEB_CHAT_PREFIX + str(sid), text, kind="report", label=slug, source="pulse",
-                                   group=bucket, level=weight))
-    return {"session_id": sid, "message_id": new_id}
-
-
-# Full-authority Auto (repo owner, 14/11/2026): these are suggestions and reminders, not notices. A timed reminder
-# goes to the Reminders group (urgent, always rings, like reminders the owner sets); a suggestion goes to its own
-# "Gợi ý của trợ lý" group, ringing from "important" up by default (notify_policy.GROUP_DEFAULT_MODE). The owner can
-# lower or mute each group on the Notifications page.
-_PULSE_KIND_GROUP = {"reminder": ("reminder", "urgent"), "suggestion": ("suggest", "important")}
-
-
-def _pulse_tool_scan(key, ctx):
-    """Whether this context's scan turn runs WITH tools at full authority (MCP, web, files, creating work): only the
-    assistant's private chat while Auto is on (the pulse only runs for assistants with Auto on). Teams keep
-    text-only scans; a team's own authority decides there. NAOTA_PULSE_TOOLS=0 makes every scan text-only."""
-    tools_off = os.getenv("NAOTA_PULSE_TOOLS", "1").strip() == "0"
-    return not tools_off and str(ctx) == f"dm:{key}"
-
-
-_PULSE_WEEKDAYS = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
-PULSE_CTX_MEMORY_MAX = 6000      # owner's memory index in a scan turn (a normal chat turn allows 20,000)
-PULSE_CTX_TALK_MAX = 5000        # tail of today's and yesterday's conversation log
-PULSE_CTX_DM_N = 12              # newest messages of the private chat with the assistant
-
-
-def _pulse_scan_dm_lines(key, sid):
-    """Recent private-chat lines for a scan turn, proactive messages and the owner's reactions marked."""
-    chats = get_store()
-    page = chats.get_messages_page(sid, PULSE_CTX_DM_N, with_tools=False) or {}
-    recent = page.get("messages") or []
-    pushed = set()
-    if _pulse_store() is not None:
-        for row in _pulse_sql(
-                "SELECT message_id FROM pulse_proactive WHERE agent_key=? AND session_id=? ORDER BY id DESC LIMIT 50",
-                (key, sid)):
-            pushed.add(int(row["message_id"]))
-    reacted = chats.dm_reactions_for(sid, [int(m["id"]) for m in recent]) if recent else {}
-    out = []
-    for msg in recent:
-        mid = int(msg["id"])
-        when = localefmt.format_ts(float(msg.get("ts") or 0), "%d/%m %H:%M") if msg.get("ts") else ""
-        if msg.get("role") == "user":
-            who = "Chủ"
-        elif mid in pushed:
-            who = "Bạn (tin chủ động)"
-        else:
-            who = "Bạn"
-        said = " ".join(str(msg.get("content") or "").split())[:500]
-        emoji = (reacted.get(mid) or {}).get("value")
-        mark = f" [chủ phản hồi: {emoji}]" if emoji else ""
-        out.append(f"[{when}] {who}: {said}{mark}")
-    return out
-
-
-def _pulse_scan_context(key, ctx, now):
-    """CONTEXT block of a scan turn with tools: the owner's clock, profile, memory, what they just talked about
-    (conversation log), recent private-chat messages (proactive ones and the owner's reactions marked) and the
-    follow-ups the assistant scheduled. Every part is capped; a part that fails is left out. Data, not orders."""
-    from datetime import datetime, timedelta
-    brain = _pulse_brain_of(key)
-    clock = datetime.fromtimestamp(float(now), tz=localefmt.tz())
-    day_name = _PULSE_WEEKDAYS[clock.weekday()]
-    parts = ["## Giờ hiện tại của chủ\n" + f"{day_name}, {clock.strftime('%d/%m/%Y %H:%M')} ({localefmt.ten_tz()})"]
-    mem_dir = [None]
-
-    def include(label, make):
-        try:
-            piece = make()
-        except Exception as exc:  # noqa: BLE001
-            print(f"[pulse ctx {label}] {type(exc).__name__}: {exc}", file=sys.stderr)
-            return
-        if piece:
-            parts.append(piece)
-
-    def memory_index():
-        mem_dir[0] = _brain_memory_dir(brain)
-        index_file = mem_dir[0] / "MEMORY.md"
-        text = index_file.read_text(encoding="utf-8") if index_file.exists() else ""
-        if text.strip():
-            return "## Bộ nhớ về chủ (chỉ mục)\n" + _fit_memory_index(text, PULSE_CTX_MEMORY_MAX)
-        return ""
-
-    def recent_talk():
-        chunks = []
-        for day in (clock - timedelta(days=1), clock):
-            log_file = mem_dir[0] / "conversations" / (day.strftime("%Y-%m-%d") + ".md")
-            if log_file.exists():
-                chunks.append(f"\n# {day.strftime('%d/%m')}\n" + log_file.read_text(encoding="utf-8", errors="replace"))
-        joined = "".join(chunks).strip()
-        if not joined:
-            return ""
-        return ("## Chủ vừa trao đổi với Naota (hôm qua và hôm nay, phần cuối)\n<chat_data>\n"
-                + joined[-PULSE_CTX_TALK_MAX:] + "\n</chat_data>")
-
-    def private_chat():
-        sid, _slug = _pulse_dm_session(key)
-        lines = _pulse_scan_dm_lines(key, sid) if sid else []
-        if not lines:
-            return ""
-        return "## Chat riêng gần đây giữa bạn và chủ\n<chat_data>\n" + "\n".join(lines) + "\n</chat_data>"
-
-    def followups():
-        db = _pulse_store()
-        waiting = [] if db is None else agent_pulse.pending_followups(db, key, ctx)
-        if not waiting:
-            return ""
-        rows = [f"- #{row['id']} {localefmt.format_ts(float(row['due_at']), '%d/%m %H:%M')}: {row.get('note') or ''}"
-                for row in waiting]
-        return "## Mốc bạn đã hẹn (đang chờ)\n" + "\n".join(rows)
-
-    include("profile", lambda: memory_control.profile_block().strip())
-    if brain:
-        include("memory", memory_index)
-    if mem_dir[0] is not None:
-        include("talk", recent_talk)
-    include("dm", private_chat)
-    include("followups", followups)
-    return "\n\n".join(parts)
-
-
-def _pulse_propose(key, ctx, item, src):
-    """A sourced proposal card for the owner or the team leader: in a team a message carrying `proposal` (with its
-    Create job button), in a private chat a proposal message. Never creates the job itself."""
-    title = item["title"]
-    brief = item.get("brief") or ""
-    if str(ctx).startswith("team:"):
-        if _pulse_team_live(key, ctx) is None:
-            return None
-        card = {"proposal": {"title": title, "brief": brief or title}, "pulse_source": src, "proactive": True}
-        return _pulse_post(key, ctx, (title + "\n" + brief).strip(), card)
-    text = localefmt.chu(f"Đề xuất: {title}\n{brief}\n(Nguồn: {src})",
-                         f"Proposal: {title}\n{brief}\n(Source: {src})")
-    return _pulse_post(key, ctx, text, {"pulse_source": src})
-
-
-def _pulse_team_proposal(row, prop, decision):
-    if prop.get("message_id") is None:
-        raise ValueError("đề xuất không gắn tin của nhóm")
-    runner = _TEAM_API.runner()
-    mid = int(prop["message_id"])
-    try:
-        if decision == "accepted":
-            task_id = runner.accept_proposal(row["team_id"], mid)
-            _TEAM_API.kick()
-            return {"task_id": task_id}
-        runner.reject_proposal(row["team_id"], mid)
-    except team_api.TeamError as ex:
-        raise ValueError(str(ex))
-    return {"rejected": True}
-
-
-def _pulse_proposal_action(prop, decision):
-    """The owner decides a scan proposal from the Pulse panel. Teams go through the team's own proposal card
-    (Create job queues it in the team's shared queue, Skip rejects it), with the signal recorded by the team runner.
-    Private chats turn an accepted proposal into an assigned job like the Assign button (Kanban, reported to the
-    private chat, deduplicated per proposal) and record +0.6; a rejection records -0.4."""
-    row = _pulse_team(str(prop["context_ref"]))
-    if row is not None:
-        return _pulse_team_proposal(row, prop, decision)
-    db = _pulse_store()
-    if decision == "rejected":
-        return agent_pulse.decide_proposal(db, prop["id"], "rejected", by="owner") and {"rejected": True}
-    agent_key = prop["agent_key"]
-    found = _pulse_registration(agent_key)
-    if found is None:
-        raise ValueError("trợ lý không còn")
-    root, slug = found["brain_id"], found["slug"]
-    sid = prop.get("session_id") or _pulse_dm_session(agent_key)[0]
-    shown = (_team_agent_info(root, agent_key) or {}).get("name") or slug
-    body = f"{prop['title']}\n{prop.get('brief') or ''}".strip()
-    task_id = tasks_feature.enqueue(root, agent_jobs.assign_title(shown, prop["title"]), agent_jobs.brief(body),
-                                    chat_id=WEB_CHAT_PREFIX + str(sid),
-                                    idempotency_key=agent_jobs.assign_key(agent_key, slug, f"pp{prop['id']}"),
-                                    dedupe_title=False)
-    agent_pulse.decide_proposal(db, prop["id"], "accepted", by="owner", task_id=str(task_id or ""))
-    return {"task_id": task_id}
-
-
-def _pulse_send(key, ctx, text, meta):
-    tags = dict(proactive=True, pulse_source=meta.get("source_ref") or "", decision_id=meta.get("decision_id"))
-    kind, did = meta.get("kind"), meta.get("did")
-    if kind:
-        tags["kind"] = kind
-    if did:
-        tags["did"] = list(did)
-    return _pulse_post(key, ctx, text, tags)
-
-
-def _pulse_notify(key, ctx, text):
-    title = localefmt.chu("Nhịp trợ lý", "Assistant pulse")
-    _pulse_on_loop(_bo_vao_hom_thu("", text, kind="report", label=title, source="pulse"))
-
-
-def _pulse_interacted(p):
-    """Did the owner engage after a proactive message (6.1, 6.2): a reaction on it, or a later owner message in the
-    same context."""
-    chats = get_store()
-    mid = int(p["message_id"])
-    row = _pulse_team(str(p["context_ref"]))
-    if row is not None:
-        sid = row["session_id"]
-        if _TEAM_API.teams().reaction_of(sid, mid, "owner"):
-            return True
-        return any(m.get("author_kind") == "owner" for m in chats.team_messages_after(sid, mid, 50))
-    sid = p.get("session_id") or ""
-    if not sid:
-        return False
-    if chats.dm_reaction_of(sid, mid):
-        return True
-    return any(m.get("role") == "user" and int(m.get("id") or 0) > mid for m in chats.get_messages(sid))
-
-
-def _pulse_host():
-    if _PULSE_HOST[0] is not None:
-        return _PULSE_HOST[0]
-    wiring = agent_pulse_host.PulseHostDeps(
-        store=_pulse_store, agents=_pulse_agents, contexts=_pulse_contexts, busy=_pulse_busy,
-        busy_snapshot=_pulse_busy_snapshot, try_busy=_pulse_try_busy, release_busy=_pulse_release_busy,
-        opportunities=_pulse_opportunities, persona=_pulse_persona,
-        engine_for=lambda k, c, p: _pulse_engine_for(k, c, p),
-        can_enqueue=_pulse_can_enqueue, enqueue=_pulse_enqueue, propose=_pulse_propose, send=_pulse_send,
-        notify=_pulse_notify, interacted=_pulse_interacted, project_pending=_feedback_pulse_tick,
-        brain_of=_pulse_brain_of, judge_payload=lambda c: _judge_team_payload(c),
-        tool_scan=_pulse_tool_scan, scan_context=_pulse_scan_context, tz=localefmt.tz)
-    _PULSE_HOST[0] = agent_pulse_host.PulseHost(wiring)
-    # The judge is built now as well (it registers the related_review / wait_unblocked handlers and the sender), so
-    # reasons still waiting after a restart are served at once instead of after the first team message.
-    with _failure_logged("pulse host judge"):
-        _agent_judge()
-    return _PULSE_HOST[0]
-
-
-async def _pulse_tick():
-    """The 30-second layer-3 tick, its OWN coroutine in `_scheduler_loop` (own busy flag, not inside
-    `_resonance_tick`). Pending feedback is always projected; with NAOTA_PULSE_TICK_PAUSED=1 or
-    NAOTA_RESONANCE_TICK_PAUSED=1 (sandbox, pilot) no schedule is taken."""
-    if _PULSE_TICK_BUSY[0]:
-        return
-    _PULSE_TICK_BUSY[0] = True
-    try:
-        _PULSE_LOOP[0] = asyncio.get_running_loop()
-        flags = (os.environ.get("NAOTA_PULSE_TICK_PAUSED"), os.environ.get("NAOTA_RESONANCE_TICK_PAUSED"))
-        if "1" not in flags:
-            await _learn_tick()
-            await _pulse_host().tick()
-        else:
-            await _feedback_pulse_tick()
-    except Exception as exc:  # noqa: BLE001
-        _report_failure("pulse tick", exc)
-    finally:
-        _PULSE_TICK_BUSY[0] = False
-
-
-_PULSE_WAKE_TASKS = set()
-
-
-def _pulse_wake_dm(brain, slug, why="owner_message"):
-    """The owner wrote straight to an assistant in its private chat: wake the `dm:<agent_key>` pulse (5.2). Nothing
-    happens without a store.
-
-    Called at the end of a chat turn (in `websocket_endpoint`, on the event loop): the store work (a BEGIN IMMEDIATE
-    transaction that may wait up to 10 seconds on a busy store) runs on a worker thread and the turn does not
-    wait (review T3 P P2-3). Outside an event loop it runs inline."""
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return _pulse_wake_dm_sync(brain, slug, why)
-    try:
-        job = asyncio.ensure_future(asyncio.to_thread(_pulse_wake_dm_sync, brain, slug, why))
-        _PULSE_WAKE_TASKS.add(job)
-        job.add_done_callback(_PULSE_WAKE_TASKS.discard)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[pulse wake dm] {slug}: {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-def _pulse_wake_dm_sync(brain, slug, why="owner_message"):
-    try:
-        db = _pulse_store()
-        row = db.agent(_brain_key(brain), slug) if db is not None else None
-        if row and row.get("status") == "active" and row.get("enabled"):
-            agent_key = row["agent_key"]
-            agent_pulse.wake(db, agent_key, f"dm:{agent_key}", why)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[pulse wake dm] {slug}: {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-def _pulse_seen_team(ref, chats, ids):
-    row = _pulse_team(ref)
-    if row is None:
-        return []
-    sid = row["session_id"]
-    seen = []
-    for raw in ids:
-        msg = chats.team_message(sid, int(raw))
-        if msg and msg.get("author_kind") == "agent" and msg.get("author_ref"):
-            seen.append((ref, int(raw), msg["author_ref"], sid))
-    return seen
-
-
-def _pulse_seen_resolve(ctx, ids, session_id):
-    """Keep only AGENT messages inside Naota: team messages an agent wrote, replies in an `agent:<slug>` session.
-    Returns tuples of (normalised context, message id, agent_key, session id)."""
-    chats = get_store()
-    ref = str(ctx or "")
-    if ref.startswith("team:"):
-        return _pulse_seen_team(ref, chats, ids)
-    sid = ref[len("session:"):] if ref.startswith("session:") else str(session_id or "")
-    sess = chats.get_session(sid) if sid else None
-    who = workflow_chat.persona_cua_phien(sess or {}) if sess else None
-    if not who or who[0] != "agent":
-        return []
-    db = _pulse_store()
-    if db is None:
-        return []
-    pinned = db.session_pin(sid)
-    row = db.agent_any(pinned["agent_key"]) if pinned else db.agent(_brain_key(sess.get("brain")), who[1])
-    agent_key = (row or {}).get("agent_key")
-    if not agent_key:
-        return []
-    own_ctx = f"dm:{agent_key}"
-    if ref.startswith("dm:") and ref != own_ctx:
-        return []
-    seen = []
-    for raw in ids:
-        msg = chats.message_row(sid, int(raw))
-        if msg and msg.get("role") == "assistant":
-            seen.append((own_ctx, int(raw), agent_key, sid))
-    return seen
-
+import pulse_glue  # noqa: E402
+
+# The pulse's host side lives in pulse_glue.py. It reads this module's names through the namespace
+# handed over here, so a test that replaces main.<name> still reaches it.
+pulse_glue.wire(globals())
+# The old names, for the code kept below and for tests and modules that read main.<name>.
+from pulse_glue import (  # noqa: E402,F401
+    HOST_SLOT as _PULSE_HOST,
+    TICK_BUSY as _PULSE_TICK_BUSY,
+    WEEKDAY_NAMES as _PULSE_WEEKDAYS,
+    agents as _pulse_agents,
+    brain_of as _pulse_brain_of,
+    busy as _pulse_busy,
+    busy_snapshot as _pulse_busy_snapshot,
+    can_enqueue as _pulse_can_enqueue,
+    contexts as _pulse_contexts,
+    dm_session as _pulse_dm_session,
+    engine_for as _pulse_engine_for,
+    enqueue as _pulse_enqueue,
+    interacted as _pulse_interacted,
+    live_team as _pulse_team_live,
+    notify as _pulse_notify,
+    on_loop as _pulse_on_loop,
+    opportunities as _pulse_opportunities,
+    persona as _pulse_persona,
+    post as _pulse_post,
+    propose as _pulse_propose,
+    proposal_action as _pulse_proposal_action,
+    pulse_host as _pulse_host,
+    registration as _pulse_registration,
+    release_busy as _pulse_release_busy,
+    scan_context as _pulse_scan_context,
+    seen_resolve as _pulse_seen_resolve,
+    send as _pulse_send,
+    store as _pulse_store,
+    team_of as _pulse_team,
+    tick as _pulse_tick,
+    tool_scan as _pulse_tool_scan,
+    try_busy as _pulse_try_busy,
+    wake_dm as _pulse_wake_dm,
+    wake_dm_now as _pulse_wake_dm_sync,
+)
 
 # Pulse routes are registered AFTER the last route so the existing route table keeps its order.
 agent_pulse_host.register(app, agent_pulse_host.PulseRouteDeps(
-    brain_key=lambda b: _brain_key(b), agent_exists=lambda root, slug: _agent_md_path(root, slug) is not None,
-    agent_key=lambda root, slug: _agent_jobs_key(root, slug), store=_pulse_store, seen_resolve=_pulse_seen_resolve,
+    brain_key=lambda b: _brain_key(b),
+    agent_exists=lambda root, slug: _agent_md_path(root, slug) is not None,
+    agent_key=lambda root, slug: _agent_jobs_key(root, slug),
+    store=_pulse_store,
+    seen_resolve=_pulse_seen_resolve,
     proposal_action=lambda prop, decision: _pulse_proposal_action(prop, decision),
-    contexts=lambda key: _pulse_contexts(key)))
+    contexts=lambda key: _pulse_contexts(key),
+))
+# The judge part of an assistant card: its decision history and the correction buttons (T3 part J).
+pulse_glue.register_judge_routes(app, agent_judge_store.LABELS)
 
+# Learning inside the team (T3 part L; design 4.4, 6.4, 8, 9; team-chat-t3-learn): the hooks the
+# wires below call live in learned_tab.py, which reads this module's names the same way.
+import learned_tab  # noqa: E402
 
-# -- Per-agent judge: decision history and the correction buttons (T3 part J) --
-def _judge_agent_key(root, slug):
-    if not _agent_md_path(root, slug) or not _resonance_db_present():
-        return None
-    row = _resonance_store().agent(root, slug)
-    return row["agent_key"] if row and row.get("status") == "active" else None
-
-
-def _judge_error(message_vi, message_en, status):
-    return JSONResponse({"ok": False, "error": localefmt.chu(message_vi, message_en)}, status_code=status)
-
-
-@app.get("/agents/{slug}/judge")
-async def agent_judge_view(slug: str, brain: str = "brain", context_ref: str = ""):
-    """The "judge" part of an assistant card (also part of part P's `GET /agents/{slug}/pulse`): where it applies,
-    thresholds per context, recent speak/wait/silent decisions (silent ones without a message too).
-    `context_ref` narrows it to one context (a team member row)."""
-    root = _brain_key(brain)
-
-    def assemble():
-        agent_key = _judge_agent_key(root, slug)
-        if not agent_key:
-            return {"ok": True, "judge": {"name": "judge", "agent_key": "", "contexts": [], "waits": [],
-                                          "changes": []}}
-        shown = _judge_view_for(agent_key, root)
-        if context_ref:
-            shown["contexts"] = list(filter(lambda c: c["context_ref"] == context_ref, shown["contexts"]))
-        return {"ok": True, "judge": shown}
-
-    return await asyncio.to_thread(assemble)
-
-
-@app.post("/agents/{slug}/judge/label")
-async def agent_judge_label(slug: str, request: Request, brain: str = "brain"):
-    """Correction buttons in the decision history: "should have spoken" (`should_speak`) / "should have stayed
-    quiet" (`should_silent`), or an empty `label` to clear it. Only decisions of THIS assistant; grants nothing.
-    The page reports success only on 200."""
-    root = _brain_key(brain)
-    body = await _json_dict_or_empty(request)
-    try:
-        wanted_id = int(body.get("decision_id"))
-    except (TypeError, ValueError):
-        return _judge_error("Thiếu mã quyết định", "Missing decision id", 400)
-    tag = str(body.get("label") or "")
-    if tag and tag not in agent_judge_store.LABELS:
-        return _judge_error("Nhãn không hợp lệ", "Invalid label", 400)
-
-    def store_label():
-        agent_key = _judge_agent_key(root, slug)
-        db = _agent_judge_store(create=False)
-        found = db.get_decision(wanted_id) if agent_key and db is not None else None
-        if found is None or found.get("agent_key") != agent_key:
-            return _judge_error("Không có quyết định này", "No such decision", 404)
-        result = _agent_judge().label(wanted_id, tag or None, "owner", source="history")
-        if result.get("ok"):
-            return {"ok": True, "effect": result.get("effect") or "", "decision": result.get("decision")}
-        return _judge_error("Không ghi được nhãn", "Could not save the label", 409)
-
-    return await asyncio.to_thread(store_label)
-
-
-# -- Learning inside the team (T3 part L; design 4.4, 6.4, 8, 9; team-chat-t3-learn) --
-_LEARN_SENDER = [False]
-
-
-def _learn_review_meta(meta):
-    return dict(proactive=True, review=meta.get("review") or "", pulse_source=meta.get("source_ref") or "",
-                decision_id=meta.get("decision_id"))
-
-
-def _learn_send_team(key, ctx, text, meta):
-    row = _pulse_team_live(key, ctx)
-    if row is None:
-        return None     # left the team, or the team is paused or archived: post nothing (review T3 P P2-1)
-    chats = get_store()
-    sid = row["session_id"]
-    new_id, _ = chats.append_team_message(sid, "assistant", text, author_kind="agent", author_ref=key,
-                                          reply_to=meta.get("reply_to"), meta=_learn_review_meta(meta))
-    shown = chats.team_message(sid, new_id)
-    if shown and _TEAM_API.exists():
-        shown = _TEAM_API.runner().message_view(row, shown)
-    _pulse_on_loop(_CHAT_RUNTIME.publish({"type": "team_message", "team_id": row["team_id"], "message": shown}))
-    return {"session_id": sid, "message_id": new_id}
-
-
-def _learn_send(key, ctx, text, meta):
-    """A NEW message from a reaction review (`ask_back` / `revise`) once the judge said `speak`. In a team: the
-    assistant's reply to the message that got the reaction. In a private chat: the assistant's message in its own
-    chat (like a proactive pulse message)."""
-    ref = str(ctx)
-    if ref.startswith("team:"):
-        return _learn_send_team(key, ctx, text, meta)
-    if ref != f"dm:{key}":
-        return None
-    # Private chat (review T3 L P2-2): the new message answers the exact message that got the reaction, so it goes
-    # into the session holding that message (not the assistant's report session), with `reply_to` and the review
-    # mark. When that session is gone or is not this assistant's private chat, the report session is used, as for
-    # a proactive pulse message.
-    chats = get_store()
-    sid = str(meta.get("session_id") or "")
-    if sid and not _learn_dm_session_ok(chats, sid, key):
-        sid = ""
-    if not sid:
-        sid, _slug = _pulse_dm_session(key)
-    if not sid:
-        return None
-    new_id = chats.append_message(sid, "assistant", text)
-    answered = meta.get("reply_to")
-    if answered is not None:
-        chats.set_message_reply(sid, new_id, int(answered))
-    chats.update_team_message_meta(sid, new_id, _learn_review_meta(meta))
-    found = _pulse_registration(key)
-    label = found["slug"] if found else ""
-    _pulse_on_loop(_bo_vao_hom_thu(WEB_CHAT_PREFIX + str(sid), text, kind="report", label=label, source="pulse"))
-    return {"session_id": sid, "message_id": new_id}
-
-
-def _learn_dm_session_ok(ss, sid, key):
-    """Whether session `sid` is the private chat of assistant `key` (channel `agent:<slug>`, pinned to it or not
-    pinned at all)."""
-    try:
-        sess = ss.get_session(sid)
-        if not sess:
-            return False
-        pinned = _resonance_store().session_pin(sid)
-        if pinned:
-            return pinned.get("agent_key") == key
-        found = _pulse_registration(key)
-        return found is not None and sess.get("channel") == "agent:" + str(found["slug"])
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _judge_team_payload(ctx):
-    """A team's `judge_daily` for judging proactive messages (P's `say` scans, L's `ask_back` / `revise`). Read via
-    `runner._judge_caps` so full authority overrides it exactly as for the team's own judge batch (None means no
-    limit). Private chats get {}."""
-    row = _pulse_team(ctx)
-    if row is None:
-        return {}
-    try:
-        limits = _TEAM_API.runner()._judge_caps(row)
-    except Exception as exc:  # noqa: BLE001
-        _report_failure("judge team payload", exc)
-        limits = {"judge_daily": (row.get("caps") or {}).get("judge_daily", 40)}
-    return {"judge_daily": limits.get("judge_daily")}
-
-
-def _learn_judge_payload(ctx):
-    return _judge_team_payload(ctx)
-
-
-def _learn_legacy(key):
-    """Older lessons with no scope in the assistant's MEMORY.md (shown only, never migrated on their own)."""
-    found = _pulse_registration(key)
-    if not found:
-        return []
-    memory_text = _agent_memory(found["brain_id"], found["slug"])
-    return agent_lessons.legacy_lessons(memory_text)
-
-
-_LEARN_BLOCKING_FLAGS = ("NAOTA_NO_REAL_JUDGE_ENGINE", "NAOTA_NO_REAL_REVIEW_ENGINE")
-
-
-def _learn_engine_for(key, ctx, purpose):
-    """Engine for reaction reviews and self-review: the same text-only contract as scan turns. Test guard: with
-    NAOTA_NO_REAL_JUDGE_ENGINE=1 (set for EVERY test by tests/python/_paths.py) or NAOTA_NO_REAL_REVIEW_ENGINE=1 it
-    raises BEFORE any engine is built, so the turn is refunded and no model is called. Tests that need a learning
-    turn inject a fake engine into ReviewHost."""
-    for flag in _LEARN_BLOCKING_FLAGS:
-        if os.environ.get(flag) == "1":
-            raise RuntimeError("engine thật của lượt học bị chặn (môi trường test)")
-    return _pulse_engine_for(key, ctx, purpose)
-
-
-def _bound_turn_value(name):
-    bound = turn_context.current() or {}
-    return bound.get(name)
-
-
-def _bound_turn_team_chat():
-    if _bound_turn_value("kenh") != "team":
-        return ""
-    return str(_bound_turn_value("chat_id") or "")
-
+learned_tab.wire(globals())
+from learned_tab import (  # noqa: E402,F401
+    agent_file_present as _agent_file_present,
+    assistant_memory_file as _assistant_memory_file,
+    bound_turn_team_chat as _bound_turn_team_chat,
+    bound_turn_value as _bound_turn_value,
+    engine_for as _learn_engine_for,
+    inbox_agent_file as _inbox_agent_file,
+    inbox_agent_mode as _inbox_agent_mode,
+    inbox_answer as _inbox_agent_answer,
+    inbox_staged_file as _inbox_staged_file,
+    inbox_turn_session as _inbox_turn_session,
+    judge_payload as _learn_judge_payload,
+    judge_team_payload as _judge_team_payload,
+    legacy as _learn_legacy,
+    memory_chat_agents as _memory_chat_agents,
+    register_sender as _learn_register_sender,
+    send as _learn_send,
+    tick as _learn_tick,
+)
 
 agent_budget.wire(_pulse_store)
 agent_review.wire(agent_review.ReviewHost(agent_review.ReviewDeps(
-    store=_pulse_store, reactions=_feedback_projector(), engine_for=lambda k, c, p: _learn_engine_for(k, c, p),
-    persona=_pulse_persona, try_busy=_pulse_try_busy, release_busy=_pulse_release_busy, send=_learn_send,
-    publish=lambda ev: _CHAT_RUNTIME.publish(ev), judge_payload=_learn_judge_payload, contexts=_pulse_contexts,
-    legacy=_learn_legacy)))
+    store=_pulse_store,
+    reactions=_feedback_projector(),
+    engine_for=lambda k, c, p: _learn_engine_for(k, c, p),
+    persona=_pulse_persona,
+    try_busy=_pulse_try_busy,
+    release_busy=_pulse_release_busy,
+    send=_learn_send,
+    publish=lambda ev: _CHAT_RUNTIME.publish(ev),
+    judge_payload=_learn_judge_payload,
+    contexts=_pulse_contexts,
+    legacy=_learn_legacy,
+)))
 agent_review.register_with_pulse()
-
-
-def _memory_chat_agents(root):
-    listed = [{"slug": a.get("slug"), "name": a.get("name")} for a in agents_index(root, kem_prompt=False)]
-    listed.append({"slug": naota_core.SLUG, "name": naota_core.NAME})
-    return listed
-
-
-def _assistant_memory_file(root, slug):
-    return _brain_memory_dir(root) / "agents" / slug / "MEMORY.md"
-
-
 memory_chat.wire(memory_chat.Deps(
     memory_dir=lambda root: _brain_memory_dir(root),
     agents=_memory_chat_agents,
     agent_key=lambda root, slug, reg: _agent_jobs_key(_brain_key(root), slug, register=reg),
     lesson_store=lambda: _pulse_store() or _resonance_store(),
-    agent_memory_file=_assistant_memory_file))
+    agent_memory_file=_assistant_memory_file,
+))
 project_context.wire(project_context.Deps(
     store=lambda: get_store(),
     brain_root=_project_brain_root,
     attach_target=_project_attach_target,
     turn_session=lambda: str(_bound_turn_value("session_id") or ""),
     note_change=lambda root: memory_control.note_change(_brain_memory_dir(root)),
-    agent_find=_project_agent_find, agent_docs=_project_agent_docs, agent_edit=_project_agent_edit,
+    agent_find=_project_agent_find,
+    agent_docs=_project_agent_docs,
+    agent_edit=_project_agent_edit,
     # the assistant of a private chat on the Partners page, set by the host for a dashboard turn
     turn_agent=lambda: str(_bound_turn_value("assistant") or ""),
-    team_find=_project_team_find, team_attach=_project_team_attach,
-    turn_team=_bound_turn_team_chat))
-
-
-def _learn_register_sender():
-    """Hook the reaction-review sender into part J's judge (`register_sender`) for messages the judge held and later
-    released. The judge is built lazily, so this is tried again every tick until it sticks."""
-    if _LEARN_SENDER[0]:
-        return
-    try:
-        import agent_judge  # noqa: WPS433
-        getter = getattr(agent_judge, "default", None)
-        if not getter or agent_judge.default() is None:
-            return
-        agent_judge.register_sender(agent_review.default().on_judge_send)
-        _LEARN_SENDER[0] = True
-    except ImportError:
-        return
-    except Exception as exc:  # noqa: BLE001
-        _report_failure("learn sender", exc)
-
-
-async def _learn_tick():
-    """Runs before P's tick: refresh labels for observation windows (6.4) and check due self-reviews (8.3). Code
-    only; model turns run in their own task."""
-    def auto_agents():
-        if _pulse_store() is None:
-            return None
-        return _pulse_agents()
-
-    with _failure_logged("learn tick"):
-        _learn_register_sender()
-        reviewer = agent_review.default()
-        # the tick runs on the event loop, so the store is read on a worker thread (GOAL 10)
-        rows = await asyncio.to_thread(auto_agents)
-        if reviewer is None or rows is None:
-            return
-        await reviewer.tick(agents=[row["agent_key"] for row in rows])
-
-
-def _agent_file_present(root, slug):
-    return bool(_agent_md_path(root, slug))
-
+    team_find=_project_team_find,
+    team_attach=_project_team_attach,
+    turn_team=_bound_turn_team_chat,
+))
 
 # Learning routes are registered AFTER the last route so the existing route table keeps its order.
 agent_review.register_routes(app, agent_review.LearnRouteDeps(
-    brain_key=lambda b: _brain_key(b), agent_exists=_agent_file_present,
-    agent_key=lambda root, slug: _agent_jobs_key(root, slug), store=_pulse_store))
+    brain_key=lambda b: _brain_key(b),
+    agent_exists=_agent_file_present,
+    agent_key=lambda root, slug: _agent_jobs_key(root, slug),
+    store=_pulse_store,
+))
 # The Learned tab of an assistant (Partners page): what it learned, from the same store its prompt reads.
 agent_learned.register_routes(app, agent_learned.Deps(
-    brain_key=lambda b: _brain_key(b), agent_exists=_agent_file_present,
+    brain_key=lambda b: _brain_key(b),
+    agent_exists=_agent_file_present,
     agent_key=lambda root, slug, reg: _agent_jobs_key(root, slug, register=reg),
     store=lambda create: _pulse_store() or (_resonance_store() if create else None),
     legacy_file=_assistant_memory_file,
     refuse=lambda text: project_context.blocked_reason(text),
-    memory_status=lambda root, slug: _agent_recall_status(root, slug)))
+    memory_status=lambda root, slug: _agent_recall_status(root, slug),
+))
 
 # "Bàn với Agent" in the inbox (inbox_agent_chat.py): the owner discusses one customer with a bot's agent. A turn is
 # an owner turn with that agent (`_tg_answer`, channel "inbox"), kept as one conversation per customer chat.
 import inbox_agent_chat   # noqa: E402
-
-
-async def _inbox_agent_answer(text, meta, progress, agent, sid):
-    return await _tg_answer(text, meta=meta, progress=progress, channel="inbox", agent=agent,
-                            phien_kho=sid or "")
-
-
-def _inbox_agent_file(root, slug):
-    md_file = _agent_md_path(root, slug)
-    return None if md_file is None else _read_md(md_file)
-
-
-def _inbox_agent_mode(root, slug):
-    """What a turn with this agent runs on when the panel chose nothing: the agent's model (or the main model it
-    follows) at its own effort, chosen the way `_tg_answer` and `_bot_turn_reasoning` do."""
-    picked = _model_cua_agent(root, slug)
-    if not picked:
-        follows = _effective_main({"model": cfgmod.read_settings().get("model", {})})
-        picked = {"provider": follows.get("provider") or "", "model": follows.get("model") or ""}
-    level = AGENT_REASONING_DEFAULT
-    with contextlib.suppress(Exception):    # an unreadable file means the default level
-        level = _agent_reasoning(_read_md(_agents_dir(root) / f"{slug}.md")[0])
-    return {"provider": picked.get("provider") or "", "model": picked.get("model") or "", "reasoning": level}
-
-
-def _inbox_staged_file(path):
-    """The resolved path of a file the panel's + uploaded (`/upload` writes straight into STAGING); "" otherwise."""
-    try:
-        target = Path(str(path or "")).resolve()
-        staged = target.parent == Path(STAGING).resolve() and target.is_file()
-    except (OSError, ValueError):
-        return ""
-    return str(target) if staged else ""
-
-
-def _inbox_turn_session(chat_key, agent):
-    remembered = _TG_SESS.get(_agent_sess_key(chat_key, agent)) or {}
-    return str(remembered.get("sid") or "")
-
 
 inbox_agent_chat.register_routes(app, inbox_agent_chat.Deps(
     answer=_inbox_agent_answer,
@@ -23405,38 +22561,23 @@ inbox_agent_chat.register_routes(app, inbox_agent_chat.Deps(
     cancel=lambda chat_key: cancel_all(f"telegram:{chat_key}"),
     # The panel's model and effort chips: the agent's default and the cards it may choose.
     agent_mode=_inbox_agent_mode,
-    provider_ok=lambda pid: pid in AGENT_PROVIDERS and _provider_def(pid) is not None))
+    provider_ok=lambda pid: pid in AGENT_PROVIDERS and _provider_def(pid) is not None,
+))
 chatbot_runtime.wire_customer_rules(inbox_agent_chat.customer_rules_for_bot)
 
-@app.get("/model/fast-state")
-async def model_fast_state():
-    """The Fast mode state each brain last reported (on, cooldown, fallback), for the bolt tooltip."""
-    return {"states": fast_mode.states()}
+# The routes appended at the end of the table (the Office page and the status routes before it) live in
+# routes/office_page.py, one register call per group at the spot of its old block.
+import routes.office_page as office_page_routes  # noqa: E402
 
+office_page_routes.wire(globals())
+from routes.office_page import (  # noqa: E402,F401
+    _claude_plan_name_now,
+    _office_alert,
+    _office_build,
+)
 
-# UI error black box; registered AFTER the last route so the existing route table keeps its order.
-@app.post("/client-errors")
-async def client_errors_post(request: Request, payload: dict = Body(None)):
-    """Browser JS errors posted by dashboard/loi-may-khach.js land here (see loi_may_khach)."""
-    import loi_may_khach
-    agent = request.headers.get("user-agent", "")
-    saved = await asyncio.to_thread(loi_may_khach.ghi, payload or {}, agent)
-    return {"ok": True, "saved": saved}
-
-
-@app.get("/client-errors")
-async def client_errors_get():
-    import loi_may_khach
-    listed = await asyncio.to_thread(loi_may_khach.danh_sach)
-    return {"errors": listed}
-
-
-@app.post("/client-errors/clear")
-async def client_errors_clear():
-    import loi_may_khach
-    await asyncio.to_thread(loi_may_khach.xoa_het)
-    return {"ok": True}
-
+# Fast mode states and the UI error black box, registered AFTER the last route so the table keeps its order.
+office_page_routes.register_fast_state_and_errors(app)
 
 
 if __name__ == "__main__":
@@ -23447,196 +22588,59 @@ if __name__ == "__main__":
                 reload=False, ws_per_message_deflate=ws_compat.wanted())
 
 
-def _share_chat_empty():
-    message = localefmt.chu("Hội thoại chưa có tin nào để chia sẻ.", "This conversation has nothing to share yet.")
-    return JSONResponse({"ok": False, "error": message}, status_code=400)
-
-
-@app.post("/share/chat")
-async def share_chat(body: dict = Body(...)):
-    """Share one CONVERSATION. The link is a snapshot up to the last message at the time of the click; sharing the
-    same conversation again moves the snapshot to now and keeps the link. Kept at the end of the file so the route
-    table only gains rows."""
-    sid = str(body.get("session_id") or "").strip()
-    chats = get_store()
-    row = chats.get_session(sid) if sid else None
-    if not row:
-        return _share_chat_empty()
-    history = await asyncio.to_thread(chats.get_messages, sid)
-    if not share_render.tin_cong_khai(history):
-        return _share_chat_empty()
-    newest = history[-1]
-    upto = [float(newest.get("ts") or 0), int(newest.get("id") or 0)]
-    try:
-        link = share_store.create_conversation(sid, row.get("brain") or "brain", "", upto)
-    except ValueError as bad:
-        return JSONResponse({"ok": False, "error": str(bad)}, status_code=400)
-    return {"ok": True, "token": link["token"], "path": share_store.public_path(link)}
-
-
-@app.get("/share/chat/of")
-async def share_chat_of(session_id: str = Query(...)):
-    """Does this conversation already have a link? Asked by the Share button in the chat frame."""
-    link = share_store.for_conversation(session_id)
-    found = {"token": link["token"], "path": share_store.public_path(link)} if link else None
-    return {"ok": True, "share": found}
-
-
-_QR_ORIGIN = re.compile(r"^https?://[A-Za-z0-9.\-]+(?::\d{1,5})?$")
-
-
-def _share_qr_image(address, as_png):
-    """The QR picture as bytes. border=4 is the standard quiet zone; the light background keeps the code scannable
-    on a dark theme too (see totp.qr_svg)."""
-    import io
-    import segno
-    buffer = io.BytesIO()
-    code = segno.make(address, error="m")
-    code.save(buffer, kind="png" if as_png else "svg", scale=12 if as_png else 8, border=4, dark="#111",
-              light="#fff")
-    return buffer.getvalue()
-
-
-@app.get("/share/qr")
-async def share_qr(token: str = Query(...), origin: str = Query(...), fmt: str = Query("svg"), dl: int = Query(0)):
-    """QR code for a share link (Share links page).
-
-    Rendered here with segno (already used for 2FA, pure Python, PNG without Pillow), so the dashboard needs no QR
-    library. The page passes its own `origin` (location.origin) because an address built from the Host header must
-    not be trusted. The code always holds the link's CURRENT address (its slug if one is set): a new address needs
-    a new print, while the random-token link keeps old prints working.
-    """
-    link = share_store.get(token)
-    if not link or link.get("token") != str(token or "").strip():
-        message = localefmt.chu("Link không tồn tại hoặc đã bị thu hồi.",
-                                "The link does not exist or has been revoked.")
-        return JSONResponse({"ok": False, "error": message}, status_code=404)
-    site = str(origin or "").strip().rstrip("/")
-    if _QR_ORIGIN.match(site) is None:
-        return JSONResponse({"ok": False, "error": "bad origin"}, status_code=400)
-    png = fmt == "png"
-    suffix = "png" if png else "svg"
-    try:
-        picture = _share_qr_image(site + share_store.public_path(link), png)
-    except Exception as exc:  # noqa: BLE001
-        return JSONResponse({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, status_code=500)
-    out = Response(picture, media_type="image/png" if png else "image/svg+xml")
-    out.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
-    if dl:
-        name = share_store.slugify(_share_ten(link)) or link.get("slug") or "link"
-        out.headers["Content-Disposition"] = f'attachment; filename="qr-{name}.{suffix}"'
-    return out
-
-
-# -- Event loop watchdog (for "Mất kết nối tới máy chủ" showing up more and more) --
-_STATIC_WARM: list = []   # strong reference to the warm-up task; asyncio itself only keeps a weak one
-
-
-@app.on_event("startup")
-async def _warm_static_files():
-    """Minify, gzip and bundle the dashboard right after startup, so the first page after a restart or an update does
-    not pay for it: that pure-Python work blocked every other request while it ran. With the disk cache (tinh_gon) a
-    plain restart only reads files back; an update re-minifies only what changed."""
-    async def prepare_assets():
-        try:
-            counts = await asyncio.to_thread(static_bundle.warm, DASHBOARD_PATH)
-            await asyncio.to_thread(_warm_bundle)
-        except Exception as exc:  # noqa: BLE001 - pages still build everything on demand
-            print(f"[static] warm-up skipped: {type(exc).__name__}: {exc}", file=sys.stderr)
-        else:
-            done, dropped = counts.get("files"), counts.get("pruned")
-            print(f"[static] warmed {done} files, pruned {dropped} stale cache entries", file=sys.stderr)
-
-    _STATIC_WARM.append(asyncio.create_task(prepare_assets()))
-
-
-# Blocking work on the event loop freezes every socket at once; the watchdog names the culprit (loop_watch.py).
-import loop_watch  # noqa: E402
-
-
-@app.on_event("startup")
-async def _start_loop_watch():
-    loop_watch.start(state_dir=str(cfgmod.STATE_DIR))
-
-
-@app.on_event("shutdown")
-async def _stop_loop_watch():
-    loop_watch.stop()
-
-
-@app.on_event("shutdown")
-async def _close_warm_engines():
-    """Shut down the engine processes kept warm between chat turns (warm_pool)."""
-    await warm_pool.POOL.close_all()
-
-
-@app.get("/health/loop")
-async def health_loop():
-    """Recent event-loop freezes with the stack the loop was stuck in (loop_watch). Read only.
-
-    `disk`: the disk reads the event loop no longer waits for (kept.py), including the slow ones."""
-    report = dict(loop_watch.report())
-    report["disk"] = kept.report()
-    return report
-
-
-@app.post("/diag/ws-drops")
-async def diag_ws_drops(body: dict = Body(...)):
-    """A page that just got its live socket back says how it lost it (browser, close codes, seconds down). The last
-    few reports are kept in memory (loop_watch) and shown in GET /health/loop, so a "Mất kết nối" report from one
-    browser can be traced instead of guessed."""
-    loop_watch.note_client_drops(body)
-    return {"ok": True}
-
+# Sharing a conversation and its QR code, the dashboard warm-up at startup, the event-loop watchdog
+# ("Mất kết nối tới máy chủ" showing up more and more), /health/loop and /diag/ws-drops.
+office_page_routes.register_share_and_health(app)
 
 # Remote access over the built-in Cloudflare Tunnel (routes/remote_access.py, remote_tunnel.py), registered at the end
 # of the file so the route table only grows at its end.
 import routes.remote_access as remote_access_routes  # noqa: E402
+
 remote_access_routes.register(app, remote_access_routes.RemoteAccessDeps(browser_session_error=_doi_phien_that))
 
-
-_ELEVEN_VOICE_ERRORS = {
-    "no_key": ("Chưa có API key ElevenLabs.", "No ElevenLabs API key yet."),
-    "bad_key": ("ElevenLabs từ chối API key này.", "ElevenLabs refused this API key."),
-}
+# The ElevenLabs voices of the Voice settings; one more row at the end of the route table.
+office_page_routes.register_voice_list(app)
 
 
-@app.get("/voice/elevenlabs/voices")
-async def voice_elevenlabs_voices():
-    """The ElevenLabs account's voices by name for the Voice settings, so nobody pastes a raw Voice ID. Uses the
-    saved key, which never leaves the server. Last route, so the route table gains a single row."""
-    import tts_eleven
-    saved_key = tts_eleven.settings(cfgmod.read_settings())["key"]
-    listed = await tts_eleven.list_voices(saved_key)
-    if listed.get("ok"):
-        return listed
-    why = listed.get("reason")
-    fallback = ("Không tải được danh sách giọng ElevenLabs.", "Could not load the ElevenLabs voices.")
-    message_vi, message_en = _ELEVEN_VOICE_ERRORS.get(why, fallback)
-    return {"ok": False, "reason": why, "error": localefmt.chu(message_vi, message_en)}
-
-
-# Improvement M0 only handles metadata: importing it or reading status never starts a trial.
+# Improvement M0 only handles metadata: importing it or reading status never starts a trial. The hooks
+# every improvement route group shares, and learning from chat, live in improvement_wiring.py.
 import improvement_api  # noqa: E402
-from improvement_blobs import RevisionBlobs  # noqa: E402
-from improvement_store import ImprovementStore, read_existing as _read_improvement_existing  # noqa: E402
+import improvement_wiring  # noqa: E402
+from improvement_blobs import RevisionBlobs  # noqa: E402,F401
+from improvement_store import ImprovementStore, read_existing as _read_improvement_existing  # noqa: E402,F401
+
+improvement_wiring.wire(globals())
+from improvement_wiring import (  # noqa: E402,F401
+    AUTO_LEARNING_BUSY as _AUTO_LEARNING_BUSY,
+    activation_agent as _improvement_activation_agent,
+    activations as _improvement_activations,
+    after_report as _improvement_after_report,
+    auto_learner as _auto_learner,
+    bundles as _improvement_bundles,
+    canaries as _improvement_canaries,
+    drain_close as _improvement_drain_close,
+    export as _improvement_export,
+    governance as _improvement_governance,
+    imports as _improvement_imports,
+    learning_tick as _auto_learning_tick,
+    loop_runs as _improvement_loop_runs,
+    note_tool as _auto_learning_note_tool,
+    read_store as _improvement_read_store,
+    recipe_transfers as _improvement_recipe_transfers,
+    revision_blobs as _improvement_revision_blobs,
+    routing as _improvement_routing,
+    strict_brain as _improvement_strict_brain,
+    suspend_skill as _improvement_suspend_skill,
+    team_member as _improvement_team_member,
+    team_trials as _improvement_team_trials,
+    text_call as _improvement_text_call,
+    write_store as _improvement_write_store,
+)
 
 
-def _improvement_revision_blobs():
-    return RevisionBlobs(Path(cfgmod.STATE_DIR) / "improvement")
-
-
-def _improvement_write_store():
-    return ImprovementStore(_resonance_store(), _improvement_revision_blobs())
-
-
-def _improvement_read_store():
-    return _read_improvement_existing(Path(cfgmod.STATE_DIR) / "resonance.sqlite3", _improvement_revision_blobs())
-
-
-def _improvement_strict_brain(value):
-    return improvement_api.strict_brain(value, default_root=default_brain.path(BRAINS_DIR),
-                                        brains_root=Path(BRAINS_DIR))
+def _improvement_run_tag(prefix):
+    """A fresh engine tag for one improvement or learning call (claude_cli.cancel_all stops it by tag)."""
+    return prefix + secrets.token_hex(4)
 
 
 improvement_api.register(app, improvement_api.ImprovementApiDeps(
@@ -23652,482 +22656,6 @@ import improvement_activation  # noqa: E402
 import improvement_activation_api  # noqa: E402
 
 improvement_activation.configure(Path(cfgmod.STATE_DIR) / "resonance.sqlite3", _improvement_revision_blobs())
-def _improvement_activation_agent(root, slug):
-    # only an assistant whose file is in this brain gets (or keeps) an identity here
-    if not skill_router.valid_file_slug(slug):
-        return ""
-    if not _agents_dir(root).joinpath(f"{slug}.md").is_file():
-        return ""
-    return _agent_jobs_key(root, slug, register=True) or ""
-
-
-def _improvement_read_team(root, team_id):
-    """(team, members) of an active team of this brain, for an M7 pin; any other team is unavailable."""
-    registry = _TEAM_API.teams() if _TEAM_API.exists() else None
-    row = registry.get(team_id) if registry is not None else None
-    usable = bool(row) and row.get("brain_id") == root and row.get("status") == "active"
-    if not usable:
-        raise PermissionError("team_unavailable")
-    return row, registry.members(team_id)
-
-
-_IMPROVEMENT_CONTRACT_FIELDS = ("criteria", "expected_outputs", "fix_rounds")
-
-
-def _improvement_team_contract(root, team_id, task_id):
-    """Hash of the named job's acceptance criteria (team_acceptance): the contract both arms are judged on."""
-    import improvement_store
-    import team_acceptance
-    accepted = team_acceptance.AcceptanceStore(_TEAM_API.teams().path).get(task_id)
-    if accepted and accepted.get("team_id") == team_id:
-        return improvement_store._hash({name: accepted.get(name) for name in _IMPROVEMENT_CONTRACT_FIELDS})
-    raise PermissionError("team_task_unavailable")
-
-
-def _improvement_spec(model, provider, settings):
-    def runnable(candidate):
-        return aux_engine.availability(candidate, settings)
-
-    return team_engine.choose_spec(model, provider, _effective_main(settings), _agent_model_provider, runnable)
-
-
-def _improvement_main_spec(settings):
-    return _improvement_spec("", "", settings)
-
-
-def _improvement_team_member(root, agent_key):
-    """What the team runner really runs for one member (M7 pin): hashes of the agent file and owner rules, the
-    procedure overlay on the team surface, each granted skill's content hash, and the provider/model
-    `_team_engine_for` would choose (main-model fallback included). The full prompt is not hashed because its
-    lessons keep growing."""
-    import improvement_agent
-    import improvement_store
-    info = _team_agent_info(root, agent_key)
-    md_file = _agent_md_path(root, info.get("slug") or "") if info else None
-    if md_file is None:
-        return None
-    slug = info["slug"]
-    file_text = md_file.read_text(encoding="utf-8")
-    memory_md = _brain_memory_dir(root) / "agents" / slug / "MEMORY.md"
-    memory_text = memory_md.read_text(encoding="utf-8") if memory_md.is_file() else ""
-    granted = (_read_md(md_file)[0] or {}).get("skills") or []
-    hashes = {}
-    for name in map(str, granted):
-        found = skill_router.read_skill_asset(Path(root), name)
-        hashes[name] = found.content_hash if found else ""
-    picked = _improvement_spec(info.get("model") or "", info.get("model_provider") or "",
-                               cfgmod.read_settings() or {})
-    return {"slug": slug, "agent_hash": improvement_store._hash(file_text),
-            "owner_rules_hash": improvement_agent.owner_rules_hash(file_text, memory_text),
-            "procedure": _agent_overlay(root, slug, "team", agent_key)[0], "skills": hashes,
-            "provider": picked.get("provider") or "", "model": picked.get("model") or "",
-            "reasoning": info.get("reasoning") or ""}
-
-
-_IMPROVEMENT_TEXT_TIMEOUT_S = 300   # a hung engine must not hold the run forever
-
-
-def _improvement_text_call(system, prompt, tag, spec=None):
-    """One text-only answer from the brain's selected engine (or from `spec`): empty folder, no MCP, every tool
-    refused, the same sandbox judges and text-only team turns use. Works with any provider already set up."""
-    cfg = cfgmod.read_settings() or {}
-    target = spec or _improvement_main_spec(cfg)
-    box = _reply_policy_sandbox_engine(system, tag, cwd_name="improvement_loop_cwd", bare=False)
-    built = team_engine.build(target, box, tag, cfg)
-    effort = (cfg.get("model") or {}).get("reasoning") or AGENT_REASONING_DEFAULT
-    ask = _team_reasoning(built, effort, prompt)
-
-    async def collect():
-        outcome = team_runner.TextOnlyOutcome()
-        async for event in built.query(ask):
-            outcome.note(event)
-        got = outcome.result()
-        if isinstance(got, dict):
-            return str(got.get("text"))
-        return str(got or "")
-
-    async def bounded():
-        try:
-            return await asyncio.wait_for(collect(), timeout=_IMPROVEMENT_TEXT_TIMEOUT_S)
-        except asyncio.TimeoutError:
-            await asyncio.to_thread(claude_cli.cancel_all, tag)
-            raise
-
-    return asyncio.run(bounded())
-
-
-def _improvement_run_tag(prefix):
-    return prefix + secrets.token_hex(4)
-
-
-def _improvement_probe(spec, tag, settings):
-    """Build (and drop) a text-only engine so an unusable one fails before any run starts."""
-    box = _reply_policy_sandbox_engine("probe", tag, cwd_name="improvement_loop_cwd")
-    try:
-        team_engine.build(spec, box, tag, settings)
-    except team_engine.TeamEngineUnavailable as refusal:
-        raise PermissionError(f"engine_unavailable: {refusal.reason}") from None
-
-
-_IMPROVEMENT_SOLVE_SYSTEM = ("You are a Naota assistant. Follow the skill below exactly.\n\n<skill>\n{skill}"
-                             "\n</skill>\n\nAnswer only in the format the skill asks for.")
-_IMPROVEMENT_IMPROVE_SYSTEM = "You improve skills for the Naota assistant. Keep the skill's language and style."
-
-
-def _improvement_loop_engines(root):
-    """(solve, improve) for one self-learning run on the brain's selected engine, text only. Raises before any run
-    when that engine cannot answer text-only (Grok Build, Antigravity), so no made-up verdict gets reported."""
-    cfg = cfgmod.read_settings() or {}
-    _improvement_probe(_improvement_main_spec(cfg), "improvement-loop-probe", cfg)
-
-    def solve(skill, prompt):
-        tag = _improvement_run_tag("improvement-loop-solve-")
-        return _improvement_text_call(_IMPROVEMENT_SOLVE_SYSTEM.replace("{skill}", skill), prompt, tag)
-
-    def improve(instructions):
-        tag = _improvement_run_tag("improvement-loop-improve-")
-        return _improvement_text_call(_IMPROVEMENT_IMPROVE_SYSTEM, instructions, tag)
-
-    return solve, improve
-
-
-def _improvement_skill_protected(root, slug):
-    """System and pack skills belong to their maintainers: a run may read them but never applies changes to them."""
-    import improvement_assets
-    import system_sync
-    if system_sync.is_system_skill(slug):
-        return True
-    packs = Path(cfgmod.STATE_DIR) / "packs-state"
-    try:
-        improvement_assets.capture_source(Path(root), "skill", slug, pack_state_dir=packs)
-    except Exception:  # noqa: BLE001 - unknown ownership counts as not ours
-        return True
-    return False
-
-
-_IMPROVEMENT_LOOP_RUNS = [None]
-_IMPROVEMENT_LOOP_RUNS_LOCK = __import__("threading").Lock()
-
-
-def _improvement_loop_runs():
-    # one service behind one lock, so two first requests cannot start two
-    with _IMPROVEMENT_LOOP_RUNS_LOCK:
-        if _IMPROVEMENT_LOOP_RUNS[0] is None:
-            import improvement_loop_runs
-            service = improvement_loop_runs.LoopRuns(Path(cfgmod.STATE_DIR), engines=_improvement_loop_engines,
-                                                     protected=_improvement_skill_protected)
-            _IMPROVEMENT_LOOP_RUNS[0] = service
-        return _IMPROVEMENT_LOOP_RUNS[0]
-
-
-# -- Automatic learning from chat: skills, assistants and workflows learn from real mistakes --
-
-_AUTO_LEARNER = [None]
-_AUTO_LEARNER_LOCK = __import__("threading").Lock()
-_AUTO_LEARNING_BUSY = [False]
-
-
-def _auto_learning_policy_on(root):
-    """Learning follows the brain's improvement policy, where mode "off" stops it. With no schema yet the default
-    (on) applies; an unreadable policy means no learning."""
-    try:
-        db = _improvement_read_store()
-        return True if db is None else db.get_policy(_auto_learning_principal(root)).get("mode") != "off"
-    except Exception as exc:  # noqa: BLE001
-        _report_failure("auto-learning policy", exc)
-        return False
-
-
-def _auto_learning_aux(settings):
-    """The background model set for "tự học", when it can run text-only and is available; else None."""
-    aux = aux_engine.read_spec(settings, tag="auto-learning")
-    card = aux.get("provider")
-    if team_engine.text_only_supported(card) and aux_engine.availability(aux, settings)[0]:
-        return {"provider": aux["provider"], "model": aux.get("model") or "", "source": "aux", "note": ""}
-    return None
-
-
-def _auto_learning_spec():
-    """Learning runs on the brain's selected engine (None: `_improvement_text_call` picks it). When that engine has
-    no text-only path (Grok Build, Antigravity) it falls back to the background model the Models page sets for
-    "tự học", so nobody has to change a setting."""
-    cfg = cfgmod.read_settings() or {}
-    main_card = _effective_main(cfg).get("provider")
-    return None if team_engine.text_only_supported(main_card) else _auto_learning_aux(cfg)
-
-
-def _auto_learning_background_spec():
-    """Judging, writing cases, grading and drafting revisions use the background model ("Mô hình nền", the one the
-    Models page sets for loops, Kanban and learning); when it cannot run text-only, the learning engine instead."""
-    aux = _auto_learning_aux(cfgmod.read_settings() or {})
-    return aux or _auto_learning_spec()
-
-
-def _auto_learning_engine_ready(root):
-    picked = _auto_learning_spec()
-    if picked is not None:
-        _improvement_probe(picked, "auto-learning-probe", cfgmod.read_settings() or {})
-    else:
-        _improvement_loop_engines(root)  # raises engine_unavailable when the main engine has no text-only path
-
-
-def _auto_learning_settings(root):
-    """The "Tự học" page drives learning from chat: on/off, write mode, and the Skill/Agent/Workflow switches."""
-    saved = learn_feature.read_config()
-    on = saved.get("capabilities") or {}
-    chosen = {kind for kind in ("skill", "agent", "workflow") if on.get(kind)}
-    return {"enabled": bool(saved.get("enabled")), "mode": str(saved.get("mode") or "auto"), "kinds": chosen}
-
-
-def _auto_learning_principal(root):
-    resolved = str(Path(root).resolve(strict=True))
-    return resonance_store.Principal("owner", "owner", resolved)
-
-
-def _auto_learning_agent_procedure(root, slug):
-    """The assistant's live learned/owner procedure: text, overlay id, generation, surfaces; {} when there is
-    none."""
-    agents = _improvement_agents()
-    who = _auto_learning_principal(root)
-    agent_key = agents.key(who, slug)
-    if not agent_key:
-        return {}
-    live = next(filter(lambda o: o["state"] == "active", agents.overlays(who, agent_key=agent_key)), None)
-    if live is None:
-        return {}
-    stored = agents.procedure(who, live["procedure_id"])
-    if stored is None:
-        import auto_learning
-        raise auto_learning.ConflictError("agent_procedure_unreadable")
-    picked = {name: live[name] for name in ("overlay_id", "procedure_id", "generation", "surfaces")}
-    return {"text": stored["text"], **picked}
-
-
-def _auto_learning_swap(root, slug, out_overlay, in_procedure, surfaces, tag):
-    """Revert `out_overlay` (may be {}) and apply `in_procedure` on `surfaces`. If the apply fails, the reverted
-    overlay's procedure is applied again so the assistant never ends up with none. Returns the new overlay."""
-    import auto_learning
-    import improvement_agent
-    agents = _improvement_agents()
-    who = _auto_learning_principal(root)
-    # Reverting has no policy gate but applying does, and a procedure written against older owner rules cannot be
-    # applied: both are checked before anything changes, so the procedure is never lost halfway.
-    if not _auto_learning_policy_on(root):
-        raise PermissionError("improvement_disabled")
-    current_rules = improvement_agent.owner_rules_hash(*_improvement_read_agent(root, slug))
-    to_check = [in_procedure] + ([out_overlay["procedure_id"]] if out_overlay else [])
-    for pid in to_check:
-        stored = agents.procedure(who, pid)
-        if stored is None or stored["owner_rules_hash"] != current_rules:
-            raise auto_learning.ConflictError("agent_owner_rules_changed")
-    if out_overlay:
-        agents.revert(who, out_overlay["overlay_id"], expected_generation=out_overlay["generation"],
-                      event_key="auto-learn-revert-" + tag)
-    try:
-        return agents.apply(who, in_procedure, surfaces, owner_confirmed=True, event_key="auto-learn-apply-" + tag)
-    except Exception:
-        if out_overlay:
-            # put the reverted procedure back so the assistant is never left without one
-            agents.apply(who, out_overlay["procedure_id"], out_overlay["surfaces"], owner_confirmed=True,
-                         event_key="auto-learn-putback-" + tag)
-        raise
-
-
-def _auto_learning_agent_apply(root, slug, text, started_from):
-    """Make a learned procedure the assistant's live overlay, on the surfaces the current one covered (all of them
-    when there is none). The current one is reverted first and remembered for undo. If the owner changed the
-    procedure while the run worked, nothing is applied. The owner authorised automatic learning, so the apply
-    counts as confirmed."""
-    import auto_learning
-    import improvement_agent
-    now = _auto_learning_agent_procedure(root, slug)
-    began = started_from or {}
-    if now.get("overlay_id") != began.get("overlay_id") or now.get("generation") != began.get("generation"):
-        raise auto_learning.ConflictError("target_changed")
-    tag = secrets.token_hex(8)
-    staged = _improvement_agents().stage(_auto_learning_principal(root), slug, text, source="learn",
-                                         event_key="auto-learn-stage-" + tag)
-    covered = now.get("surfaces") or sorted(improvement_agent.SURFACES)
-    made = _auto_learning_swap(root, slug, now, staged["procedure_id"], covered, tag)
-    return {"slug": slug, "overlay_id": made["overlay_id"], "procedure_id": staged["procedure_id"],
-            "surfaces": covered, "previous": now.get("procedure_id"), "previous_surfaces": now.get("surfaces")}
-
-
-def _auto_learning_agent_undo(root, info):
-    """Go back to the procedure from before the learned one (or to none). If restoring fails, the learned one stays
-    live."""
-    import auto_learning
-    slug = info["slug"]
-    now = _auto_learning_agent_procedure(root, slug)
-    if now.get("overlay_id") != info["overlay_id"]:
-        raise auto_learning.ConflictError("changed_since")
-    tag = secrets.token_hex(8)
-    earlier = info.get("previous")
-    if earlier:
-        _auto_learning_swap(root, slug, now, earlier, info.get("previous_surfaces") or now["surfaces"], tag)
-        return
-    _improvement_agents().revert(_auto_learning_principal(root), info["overlay_id"],
-                                 expected_generation=now["generation"], event_key="auto-learn-undo-" + tag)
-
-
-def _auto_learning_reaction(session_id, message_id):
-    try:
-        found = get_store().dm_reaction_of(session_id, int(message_id))
-    except Exception:  # noqa: BLE001
-        return ""
-    if not found:
-        return ""
-    why = ", ".join(map(str, found.get("reasons") or []))
-    note = found.get("comment")
-    tail = f" ({note})" if note else ""
-    return f"{found.get('value', '')} {why}{tail}"
-
-
-def _auto_learning_workflow_run(run_id):
-    import workflow_runs
-    if not run_id:
-        return None
-    found = workflow_runs.get_store().lay(run_id)
-    if not found:
-        return None
-    steps = found.get("steps")
-    if not isinstance(steps, list):
-        steps = json.loads(found.get("steps_json") or "[]")
-    return dict(found, steps=steps)
-
-
-def _auto_learning_agent_text(root, slug):
-    md_file = _agent_md_path(root, slug)
-    if md_file is None:
-        return ""
-    return md_file.read_text(encoding="utf-8")
-
-
-def _auto_learner():
-    with _AUTO_LEARNER_LOCK:
-        if _AUTO_LEARNER[0] is None:
-            _AUTO_LEARNER[0] = _build_auto_learner()
-        return _AUTO_LEARNER[0]
-
-
-def _build_auto_learner():
-    """The process-wide AutoLearner and its host hooks. Called once, under `_AUTO_LEARNER_LOCK`."""
-    import auto_learning
-    folder = Path(cfgmod.STATE_DIR) / "improvement"
-
-    def text_call(system, prompt):
-        return _improvement_text_call(system, prompt, _improvement_run_tag("auto-learning-"), _auto_learning_spec())
-
-    def background_call(system, prompt):
-        tag = _improvement_run_tag("auto-learning-bg-")
-        return _improvement_text_call(system, prompt, tag, _auto_learning_background_spec())
-
-    hooks = auto_learning.Host(
-        text_call=text_call,
-        background_call=background_call,
-        engine_ready=_auto_learning_engine_ready,
-        policy_on=_auto_learning_policy_on,
-        skill_protected=_improvement_skill_protected,
-        workflows_dir=_workflows_dir,
-        agent_text=_auto_learning_agent_text,
-        agent_procedure=_auto_learning_agent_procedure,
-        agent_apply=_auto_learning_agent_apply,
-        agent_undo=_auto_learning_agent_undo,
-        reaction=_auto_learning_reaction,
-        workflow_run=_auto_learning_workflow_run,
-        backups=folder / "auto-learning-backups",
-        settings=_auto_learning_settings)
-    made = auto_learning.AutoLearner(auto_learning.Store(folder / "auto_learning.sqlite3"), hooks)
-
-    def note_use(root, session_id, slug):
-        return _AUTO_LEARNER[0].note_skill_use(_brain_key(root), session_id, slug)
-
-    auto_learning.SKILL_USE_HOOK[0] = note_use
-    return made
-
-
-def _auto_learning_note_tool(brain, conv_sid, event):
-    """Claude Code loads skills natively (the Skill tool, or reading SKILL.md), so those loads never pass the hub."""
-    with _failure_logged("auto-learning note"):  # learning never breaks a turn
-        import auto_learning
-        used = auto_learning.skill_from_tool(event.get("name") or "", event.get("input") or {})
-        if used:
-            _auto_learner().note_skill_use(_brain_key(brain), conv_sid, used)
-
-
-async def _auto_learning_tick():
-    """Scheduler hook: one unit of learning work (judge a few turns, or one learning run) on a worker thread."""
-    paused = os.environ.get("NAOTA_AUTO_LEARNING_PAUSED") == "1"
-    if _AUTO_LEARNING_BUSY[0] or paused or _side_work_paused():   # plan allowance nearly used up: wait
-        return
-    _AUTO_LEARNING_BUSY[0] = True
-    try:
-        await asyncio.to_thread(_auto_learner().step)
-    except Exception as exc:  # noqa: BLE001
-        _report_failure("auto-learning tick", exc)
-    finally:
-        _AUTO_LEARNING_BUSY[0] = False
-
-
-def _improvement_activations():
-    return improvement_activation.Activations(_improvement_write_store(),
-                                              agent_key=_improvement_activation_agent)
-
-
-def _improvement_canaries():
-    import improvement_canary
-    activations = _improvement_activations()
-    return improvement_canary.Canaries(activations)
-
-
-def _improvement_after_report(principal, report_id):
-    # M3: a qualified final opens canaries only in scopes the owner granted; otherwise nothing happens
-    return _improvement_canaries().auto_apply_for_report(principal, report_id)
-
-
-def _improvement_suspend_skill(brain, slug):
-    """A disabled or deleted skill invalidates its applied overlays right away, so enabling it again revives none."""
-    try:
-        resolved = str(Path(_brain_root(brain)).resolve(strict=True))
-        if _improvement_read_store() is not None:
-            owner = resonance_store.Principal("owner", "owner", resolved)
-            _improvement_activations().suspend_source(owner, slug)
-    except Exception as exc:  # noqa: BLE001 - bookkeeping must never fail the skill toggle
-        print(f"[improvement activation] suspend {slug}: {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-def _improvement_routing():
-    import improvement_routing
-    return improvement_routing.Routing(_improvement_write_store(), registry=_CAPABILITY_REGISTRY)
-
-
-def _improvement_bundles():
-    import improvement_bundle
-    store = _improvement_write_store()
-    return improvement_bundle.Bundles(store, activations=_improvement_activations(),
-                                      procedures=_improvement_agents())
-
-
-def _improvement_team_trials():
-    import improvement_team
-    return improvement_team.TeamTrials(_improvement_write_store(), read_team=_improvement_read_team,
-                                       member_info=_improvement_team_member, contract=_improvement_team_contract)
-
-
-def _improvement_governance():
-    import improvement_library
-    store = _improvement_write_store()
-    return improvement_library.Governance(
-        store, activations=_improvement_activations(), procedures=_improvement_agents(),
-        routing=_improvement_routing(), bundles=_improvement_bundles(), canaries=_improvement_canaries())
-
-
-def _improvement_export(principal, ids):
-    import improvement_library
-    store = _improvement_write_store()
-    return improvement_library.export_procedures(store, principal, ids, version=_read_version())
-
-
 improvement_activation_api.register(app, improvement_activation_api.ActivationApiDeps(
     activations=_improvement_activations,
     read_store=_improvement_read_store,
@@ -24137,9 +22665,9 @@ improvement_activation_api.register(app, improvement_activation_api.ActivationAp
     agents=_improvement_agents,
     bundles=_improvement_bundles,
     team_trials=_improvement_team_trials,
-    recipe_transfers=lambda: __import__("improvement_team").RecipeTransfers(_improvement_write_store()),
+    recipe_transfers=_improvement_recipe_transfers,
     governance=_improvement_governance,
-    imports=lambda: __import__("improvement_library").Imports(_improvement_write_store()),
+    imports=_improvement_imports,
     loop_runs=_improvement_loop_runs,
     auto_learning=_auto_learner,
     export=_improvement_export,
@@ -24148,7 +22676,8 @@ improvement_activation_api.register(app, improvement_activation_api.ActivationAp
 ))
 
 
-# Owner trials are explicit and lazy: importing the routes neither starts nor recovers any work.
+# Owner trials are explicit and lazy: importing the routes neither starts nor recovers any work. The services
+# are module globals rebound under _LAZY_LOCK, so they and the functions that set them stay in this file.
 import improvement_trial_api  # noqa: E402
 import improvement_trial_service  # noqa: E402
 
@@ -24161,9 +22690,9 @@ def _improvement_trial_host(source_selections=None):
     with _LAZY_LOCK:
         if _IMPROVEMENT_TRIAL_SHUTTING_DOWN:
             raise RuntimeError("trial_service_closed")
-        host_module = __import__(__name__)
-        return improvement_trial_service.dashboard_host(host_module, _improvement_write_store(),
-                                                        source_selections=source_selections)
+        # the dashboard host reads its stores and sessions off this very module
+        return improvement_trial_service.dashboard_host(
+            __import__(__name__), _improvement_write_store(), source_selections=source_selections)
 
 
 def _improvement_trial_service():
@@ -24172,15 +22701,14 @@ def _improvement_trial_service():
         if _IMPROVEMENT_TRIAL_SHUTTING_DOWN:
             raise RuntimeError("trial_service_closed")
         if _IMPROVEMENT_TRIAL_SERVICE is None:
-            host = _improvement_trial_host()
-            _IMPROVEMENT_TRIAL_SERVICE = improvement_trial_service.OwnerTrialService(host)
+            _IMPROVEMENT_TRIAL_SERVICE = improvement_trial_service.OwnerTrialService(_improvement_trial_host())
         return _IMPROVEMENT_TRIAL_SERVICE
 
 
 def _improvement_trial_active_service():
+    """The owner trial service if one was built, without building it."""
     with _LAZY_LOCK:
-        current = _IMPROVEMENT_TRIAL_SERVICE
-    return current
+        return _IMPROVEMENT_TRIAL_SERVICE
 
 
 def _improvement_experiment_service():
@@ -24192,50 +22720,40 @@ def _improvement_experiment_service():
             from improvement_comparison_plans import ExperimentPlans
             from improvement_experiment_service import ExperimentService
             from improvement_skill_candidates import SkillCandidates
-            owner_trials = _improvement_trial_service()
-            packs = Path(cfgmod.STATE_DIR) / "packs-state"
-            plans = ExperimentPlans(owner_trials.host, SkillCandidates(owner_trials.assets, pack_state_dir=packs))
-            _IMPROVEMENT_EXPERIMENT_SERVICE = ExperimentService(plans, owner_trials)
+            trials = _improvement_trial_service()
+            candidates = SkillCandidates(trials.assets, pack_state_dir=Path(cfgmod.STATE_DIR) / "packs-state")
+            _IMPROVEMENT_EXPERIMENT_SERVICE = ExperimentService(ExperimentPlans(trials.host, candidates), trials)
         return _IMPROVEMENT_EXPERIMENT_SERVICE
 
 
-async def _improvement_drain_close(finish):
-    """Run `finish()` as its own task and wait for it through `_drain`, so a cancelled shutdown still lets it end;
-    the cancellation, or the task's own error, is raised afterwards."""
-    from improvement_trial_runner import _drain
-    closing_task = asyncio.create_task(finish())
-    outcomes, stopped = await _drain(asyncio.gather(closing_task, return_exceptions=True))
-    if stopped is not None:
-        raise stopped
-    first = outcomes[0]
-    if isinstance(first, BaseException):
-        raise first
-
-
 async def _shutdown_improvement_trials():
-    def shut():
+    def close_the_door():
         global _IMPROVEMENT_TRIAL_SHUTTING_DOWN
-        # A worker may still hold the lock while it builds dependencies; that wait happens on a worker thread,
-        # never on the server loop.
+        # A worker may still hold the lock while it builds dependencies; that wait happens on a worker
+        # thread, never on the server loop.
         with _LAZY_LOCK:
             _IMPROVEMENT_TRIAL_SHUTTING_DOWN = True
             return _IMPROVEMENT_EXPERIMENT_SERVICE, _IMPROVEMENT_TRIAL_SERVICE
 
-    async def wind_down():
-        experiment_svc, trial_svc = await asyncio.to_thread(shut)
+    async def close_services():
+        experiments, trials = await asyncio.to_thread(close_the_door)
         try:
-            if experiment_svc is not None:
-                await experiment_svc.close()
+            if experiments is not None:
+                await experiments.close()
         finally:
-            if trial_svc is not None:
-                await trial_svc.close()
+            if trials is not None:
+                await trials.close()
 
-    await _improvement_drain_close(wind_down)
+    await _improvement_drain_close(close_services)
 
 
 # The four owner-guarded store hooks every improvement trial, candidate and experiment route shares.
-_IMPROVEMENT_ROUTE_BASE = dict(read_store=_improvement_read_store, write_store=_improvement_write_store,
-                               resolve_brain=_improvement_strict_brain, owner_session=_doi_phien_that)
+_IMPROVEMENT_ROUTE_BASE = {
+    "read_store": _improvement_read_store,
+    "write_store": _improvement_write_store,
+    "resolve_brain": _improvement_strict_brain,
+    "owner_session": _doi_phien_that,
+}
 
 improvement_trial_api.register(app, improvement_trial_api.TrialApiDeps(
     **_IMPROVEMENT_ROUTE_BASE,
@@ -24263,19 +22781,18 @@ def _improvement_candidate_operations():
 
 
 async def _shutdown_improvement_candidates():
-    def shut():
+    def close_the_door():
         global _IMPROVEMENT_CANDIDATE_SHUTTING_DOWN
         with _LAZY_LOCK:
             _IMPROVEMENT_CANDIDATE_SHUTTING_DOWN = True
             return _IMPROVEMENT_CANDIDATE_OPERATIONS
 
-    async def wind_down():
-        running = await asyncio.to_thread(shut)
-        if running is None:
-            return
-        await running.close()
+    async def close_operations():
+        operations = await asyncio.to_thread(close_the_door)
+        if operations is not None:
+            await operations.close()
 
-    await _improvement_drain_close(wind_down)
+    await _improvement_drain_close(close_operations)
 
 
 improvement_candidate_api.register(app, improvement_candidate_api.CandidateApiDeps(
@@ -24302,7 +22819,7 @@ import routes.plugin_zip as plugin_zip_routes   # noqa: E402
 
 
 def _after_plugin_install(brain: str) -> None:
-    """Same refresh as /plugins/toggle: the hub's route cache, then the operations index."""
+    """Same refresh as /plugins/toggle: the hub's route cache first, then the operations index."""
     mcp_hub.invalidate_cache()
     try:
         rebuild_naota_index(brain)
@@ -24311,8 +22828,8 @@ def _after_plugin_install(brain: str) -> None:
 
 
 def _request_has_owner_session(request):
-    cookie = request.cookies.get("naota_session", "")
-    return cfgmod.valid_session(cookie)
+    """Whether the request carries a valid owner session cookie."""
+    return cfgmod.valid_session(request.cookies.get("naota_session", ""))
 
 
 plugin_zip_routes.register(app, plugin_zip_routes.PluginZipDeps(
@@ -24354,24 +22871,6 @@ async def usage_theo_gio():
     return view
 
 
-def _claude_plan_name_now() -> str:
-    """Plan name the usage ring shows for Claude: that of the account running now. An extra account placed first in
-    the card's order is named by its recorded plan, else by the name the owner gave it; account 1 by its sign-in
-    (otherwise a Max account in first place with account 1 off still read "Claude · Pro")."""
-    import plan_limits
-    card = "anthropic-cli"
-    model_cfg = cfgmod.read_settings().get("model") or {}
-    running = plan_accounts.MAIN
-    if plan_accounts.in_use(card):
-        running = plan_accounts.current(model_cfg, card)
-    if running == plan_accounts.MAIN:
-        status = claude_auth_status()
-        return status.get("goi_ten") or plan_limits.ten_goi(status.get("goi") or "", "claude")
-    known = plan_accounts.identity(card, running) or {}
-    given = next((acc.get("label") for acc in plan_accounts.accounts(model_cfg, card) if acc["id"] == running), "")
-    return known.get("plan") or str(given or "")
-
-
 @app.get("/plan-limits")
 async def plan_limits_get(goi: int = 0):
     """The composer ring: 5-hour and weekly meters of every brain that runs on a plan (Claude Code on its signed-in
@@ -24402,143 +22901,27 @@ async def plan_limits_get(goi: int = 0):
     return body
 
 
-# Office page: each department's digital staff, what runs, what broke, what waits for the owner. Read only, built
-# from the brain's own logs by office.py; no secret or path leaves it.
-@app.get("/office")
-async def office_get(brain: str = "brain", day: str = ""):
-    import office
-    return await asyncio.to_thread(_office_build, brain, day)
-
-
-def _office_build(brain: str, day: str) -> dict:
-    import office
-    import usage_store
-    page = office.build(Path(_brain_root(brain)), time.time(), localefmt.tz(), day,
-                        lambda wanted: _office_gather(brain, wanted))
-    # Money really billed for AI calls that day, server-wide (usage.json keeps 30 days). A plan engine's
-    # API-equivalent price is left out because it read like a real charge.
-    try:
-        import claude_auth
-        on_key = claude_auth.che_do() == claude_auth.API_KEY
-        page["ai"] = usage_store.billed_day(page.get("day") or "", on_key)
-    except Exception:
-        page["ai"] = None
-    page["alert"] = _office_alert()
-    return page
-
-
-def _office_alert_state():
-    tg = cfgmod.read_settings().get("telegram", {}) or {}
-    if not (tg.get("enabled") and tg.get("token") and tg_parse_ids(tg.get("chat_id"))):
-        return "off"
-    if not _owner_telegram_id():
-        return "no_owner"
-    if _TG_BOT and _TG_BOT.status in ("error", "conflict"):
-        return "error"
-    return "ok"
-
-
-def _office_alert() -> dict:
-    """Would a failure reach the owner's phone? {"tg": ok|off|no_owner|error}. Read only; no secret leaves."""
-    try:
-        state = _office_alert_state()
-    except Exception:
-        state = "off"
-    return {"tg": state}
-
-
-def _office_teams(brain: str) -> list:
-    """This brain's teams with their members; [] when no team was ever created."""
-    try:
-        if _TEAM_API.exists():
-            registry = _TEAM_API.teams()
-            listed = registry.list_teams(_brain_key(brain), limit=200)
-            return [{"team": row, "members": registry.members(row["team_id"], include_removed=True)}
-                    for row in listed]
-    except Exception:
-        pass
-    return []
-
-
-def _office_task_titles(task_ids):
-    found = {}
-    for tid in task_ids:
-        try:
-            row = tasks_feature.store.get_task(tid)
-        except Exception:
-            row = None
-        if row:
-            found[tid] = row.get("title") or ""
-    return found
-
-
-def _office_gather(brain: str, day: str):
-    """Raw data office.handoffs() reads for one day: team steps, board cards, workflow runs. Read only."""
-    import office
-    import workflow_runs
-    day_start = office._ts_of(day, "00:00", localefmt.tz())
-    day_end = day_start + 86400
-    teams = _office_teams(brain)
-    if teams:
-        registry = _TEAM_API.teams()
-        for entry in teams:
-            done = registry.steps_between(entry["team"]["team_id"], day_start, day_end)
-            entry["steps"] = done
-            entry["titles"] = _office_task_titles({step.get("task_id") for step in done})
-    key = _brain_key(brain)
-    cards = _office_read_or(lambda: tasks_feature.store.list_tasks(key), [])
-    runs = _office_read_or(lambda: workflow_runs.get_store().gan_nhat(key, limit=200), [])
-    return teams, cards, runs
-
-
-# What runs RIGHT NOW (the Office page polls every 5 seconds while open): the loop iteration, reminders firing,
-# task-board cards in progress, shell work Naota watches. Read only.
-@app.get("/office/live")
-async def office_live(brain: str = "brain"):
-    # every read below hits the disk, so all of it runs off the event loop
-    return await asyncio.to_thread(_office_live_sync, brain)
-
-
-def _office_read_or(read, fallback):
-    try:
-        value = read()
-    except Exception:
-        value = fallback
-    return value
-
-
-def _office_live_sync(brain: str) -> dict:
-    import office
-    root = _brain_root(brain)
-    looping = _office_read_or(lambda: loop_feature.running_now(brain), {})
-    firing = _office_read_or(lambda: reminders_feature.running_now(brain), {})
-    cards = _office_read_or(lambda: tasks_feature.store.list_tasks(_brain_key(brain)), [])
-    shells = _office_read_or(lambda: tien_trinh_nen.dang_chay(brain_root=root), [])
-    running_steps, live_turns = [], []
-    teams = _office_teams(brain)
-    registry = _TEAM_API.teams() if teams else None
-    for entry in teams:
-        tid = entry["team"]["team_id"]
-        base = {"team": entry["team"], "members": entry["members"]}
-        with contextlib.suppress(Exception):
-            running_steps.extend({**base, "step": step} for step in registry.steps_running(tid))
-            live_turns.extend({**base, "turn": turn} for turn in registry.active_turns(tid))
-    view = office.live(Path(root), time.time(), localefmt.tz(), looping, firing, cards, shells, running_steps)
-    view.update(office.talk_view(Path(root), live_turns))
-    return view
+# The Office page: each department's digital staff, what runs, what broke, what waits for the owner, and what
+# runs right now (routes/office_page.py).
+office_page_routes.register_office(app)
 
 # The Browser page: a real Chromium on this machine streamed live to the dashboard, for signing in to sites and
 # saving the session into the Cookies vault (routes/browser.py, browser_panel.py, cdp_client.py,
 # browser_downloads.py). Kept right before /batch, which stays the last route.
 import routes.browser as browser_routes  # noqa: E402
+
 browser_routes.register(app, browser_routes.BrowserDeps(
     has_session=_request_has_owner_session,
-    brain_root=_brain_root, kept_files=_kept_files, state_dir=lambda: cfgmod.STATE_DIR,
-    naota_port=lambda: int(os.getenv("NAOTA_PORT", "7777") or 7777)))
+    brain_root=_brain_root,
+    kept_files=_kept_files,
+    state_dir=lambda: cfgmod.STATE_DIR,
+    naota_port=lambda: int(os.getenv("NAOTA_PORT", "7777") or 7777),
+))
 
 
 # Customer data rights and advertising limits under Vietnamese law (routes/compliance.py).
 import routes.compliance as compliance_routes  # noqa: E402
+
 compliance_routes.register(app)
 
 

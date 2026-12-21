@@ -282,6 +282,10 @@ MAIN_PARTS = (
     'routes/home_ollama.py',
     'telegram_core.py',
     'bot_turn_parts.py',
+    'pulse_glue.py',
+    'learned_tab.py',
+    'improvement_wiring.py',
+    'routes/office_page.py',
 )
 
 
