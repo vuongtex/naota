@@ -13,8 +13,11 @@ _TABLE_EXISTS_SQL = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?"
 _VIEW_BINDING_SQL = (
     'SELECT 1 FROM improvement_comparison_views WHERE comparison_id=? AND brain_id=?'
 )
-# Comparison đã chạy theo một kiểu liên kết thì không được đổi sang kiểu kia giữa chừng.
+# Mã lỗi. Comparison đã chạy theo một kiểu liên kết thì không được đổi sang kiểu kia giữa chừng.
 _SWITCHED_RUNTIME = 'comparison_runtime_changed'
+_NO_VIEW_LINKS = 'view_trial_links_unavailable'
+_NO_TRIAL_SCOPE = 'experiment_trial_scope_unavailable'
+_VIEW_REQUIRED = 'view_trial_version_required'
 _COMPOSED_ARM_SQL = 'SELECT 1 FROM improvement_comparisons WHERE id=? AND brain_id=? AND ordinal=3'
 
 
@@ -34,49 +37,42 @@ def _comparison_uses(db, link_table, brain, comparison_id) -> bool:
 
 def comparison_tables(connection):
     """Những bảng liên kết đang có, cùng chia một giới hạn số ô comparison."""
-    present = []
-    for name in (_LEGACY_LINKS, _VIEW_LINKS):
-        if _table_exists(connection, name):
-            present.append(name)
-    return tuple(present)
+    return tuple(name for name in (_LEGACY_LINKS, _VIEW_LINKS) if _table_exists(connection, name))
 
 
 def experiment_trial_scope(connection, brain, experiment_id):
     """Trả (câu SQL nối bằng UNION ALL, tham số) để lọc lượt thử của một experiment.
 
     Phạm vi luôn là một câu truy vấn, không bao giờ là một danh sách id dài tuỳ ý."""
-    tables = list(comparison_tables(connection))
+    sources = comparison_tables(connection)
     if _table_exists(connection, _PREPARATION_LINKS):
-        tables.append(_PREPARATION_LINKS)
-    if len(tables) == 0:
-        raise PermissionError('experiment_trial_scope_unavailable')
-    parts = []
-    args = ()
-    for name in tables:
-        parts.append(f'SELECT trial_id,brain_id FROM {name} WHERE brain_id=? AND experiment_id=?')
-        args += (brain, experiment_id)
-    return ' UNION ALL '.join(parts), args
+        sources += (_PREPARATION_LINKS,)
+    if not sources:
+        raise PermissionError(_NO_TRIAL_SCOPE)
+    select = 'SELECT trial_id,brain_id FROM {} WHERE brain_id=? AND experiment_id=?'
+    sql = ' UNION ALL '.join(select.format(name) for name in sources)
+    return sql, (brain, experiment_id) * len(sources)
 
 
 def comparison_table(connection, brain, comparison_id):
     """Trả bảng liên kết đã chốt cho comparison. Đã gắn view thì không quay về bảng kiểu cũ."""
     view_table_ready = _table_exists(connection, _VIEW_LINKS)
-    if has_view_binding(connection, brain, comparison_id):
-        if not view_table_ready:
-            raise IM.ConflictError('view_trial_links_unavailable')
-        if _comparison_uses(connection, _LEGACY_LINKS, brain, comparison_id):
-            raise IM.ConflictError(_SWITCHED_RUNTIME)
-        return _VIEW_LINKS
-    if view_table_ready and _comparison_uses(connection, _VIEW_LINKS, brain, comparison_id):
+    bound = has_view_binding(connection, brain, comparison_id)
+    if bound and not view_table_ready:
+        raise IM.ConflictError(_NO_VIEW_LINKS)
+    # bảng được chọn và bảng kia; comparison đã có hàng ở bảng kia tức là đã đổi kiểu giữa chừng
+    chosen, other = (_VIEW_LINKS, _LEGACY_LINKS) if bound else (_LEGACY_LINKS, _VIEW_LINKS)
+    if view_table_ready and _comparison_uses(connection, other, brain, comparison_id):
         raise IM.ConflictError(_SWITCHED_RUNTIME)
-    return _LEGACY_LINKS
+    return chosen
 
 
 def has_view_binding(connection, brain, comparison_id):
+    """Comparison đã được gắn một view chưa (id sai thì báo ValueError trước khi truy vấn)."""
     _id(comparison_id)
-    if _table_exists(connection, 'improvement_comparison_views'):
-        return _any_row(connection, _VIEW_BINDING_SQL, (comparison_id, brain))
-    return False
+    return _table_exists(connection, 'improvement_comparison_views') and _any_row(
+        connection, _VIEW_BINDING_SQL, (comparison_id, brain)
+    )
 
 
 def _is_composed_arm(db, brain, comparison_id) -> bool:
@@ -93,4 +89,4 @@ def require_legacy_comparison(connection, brain, comparison_id):
     if has_view_binding(connection, brain, comparison_id) or _is_composed_arm(
         connection, brain, comparison_id
     ):
-        raise PermissionError('view_trial_version_required')
+        raise PermissionError(_VIEW_REQUIRED)

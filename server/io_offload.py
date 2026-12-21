@@ -57,9 +57,10 @@ async def run_io_quiet(fn: Callable, *args, **kwargs) -> Any:
     Another cancel still waits for the write to finish, but CancelledError is swallowed so the
     caller can raise its own original error. A cancelled call returns None.
     """
+    outcome = None
     with contextlib.suppress(asyncio.CancelledError):
-        return await run_io(fn, *args, **kwargs)
-    return None
+        outcome = await run_io(fn, *args, **kwargs)
+    return outcome
 
 
 def _wants_the_loop(hook) -> bool:
@@ -86,13 +87,21 @@ async def call_hook(fn: Callable, *args, **kwargs) -> Any:
 
 async def _finish_quietly(pending: asyncio.Future) -> None:
     """Keep waiting for `pending` through further cancels; if it fails the wait simply ends."""
+    # a failure leaves `pending` done, so the loop ends; a cancel just goes round again
     while not pending.done():
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await asyncio.shield(pending)
+
+
+async def _await_mark(pending: asyncio.Future) -> None:
+    """Wait for a mark write. A failed write is ignored so the ledger row can still settle; a
+    cancel lets the write end first and is then passed on."""
+    with contextlib.suppress(Exception):
         try:
             await asyncio.shield(pending)
         except asyncio.CancelledError:
-            continue
-        except Exception:  # noqa: BLE001 - a failed write still counts as finished
-            return
+            await _finish_quietly(pending)
+            raise
 
 
 class LoopMarker:
@@ -108,17 +117,19 @@ class LoopMarker:
         self._writer = write
         self.marked = False
         self._pending: asyncio.Future | None = None
-        try:
+        loop = None
+        with contextlib.suppress(RuntimeError):
             loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None
-        # The loop this marker was made on, with the thread that runs it.
+        # Remember where the marker was built: that loop and the thread running it.
         self._origin = None if loop is None else (loop, threading.get_ident())
 
     def __call__(self) -> None:
-        if self.marked:
-            return
-        self.marked = True
+        # only the first call writes
+        if not self.marked:
+            self.marked = True
+            self._dispatch()
+
+    def _dispatch(self) -> None:
         origin = self._origin
         if origin is not None and threading.get_ident() == origin[1]:
             self._pending = origin[0].run_in_executor(None, self._writer)
@@ -126,14 +137,5 @@ class LoopMarker:
             self._writer()
 
     async def wait(self) -> None:
-        pending = self._pending
-        if pending is None:
-            return
-        try:
-            await asyncio.shield(pending)
-        except asyncio.CancelledError:
-            # Cancelled mid-write: let the write end, then pass the cancel on.
-            await _finish_quietly(pending)
-            raise
-        except Exception:  # noqa: BLE001 - a failed mark must not keep the ledger row unsettled
-            return
+        if self._pending is not None:
+            await _await_mark(self._pending)

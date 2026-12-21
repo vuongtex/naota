@@ -1,47 +1,50 @@
-"""OAuth for a custom MCP names the canonical resource and is honest about a shared DCR client.
+"""A custom MCP's OAuth names the canonical resource and stays honest about a shared DCR client.
 
-    python tests/run.py mcp_oauth_resource      (no network)
+Run offline with: python tests/run.py mcp_oauth_resource
 
-Found with the official Spacemail MCP. The server lives at https://mcp.spacemail.com/mcp, but its
-protected resource metadata (RFC 9728) declares the resource https://mcp.spacemail.com/. Naota
-sent the transport URL as the RFC 8707 `resource`, and the authorization server answered
-invalid_target. Its dynamic client registration also hands out a shared client
-("starlight.mcp") whose callback allowlist lacks Naota's callback, so the provider's sign-in
-page fails and never returns to Naota.
+The official Spacemail MCP surfaced both problems. Its server answers at
+https://mcp.spacemail.com/mcp, yet the protected resource metadata (RFC 9728) declares the
+resource https://mcp.spacemail.com/. Naota used to put the transport URL into the RFC 8707
+`resource` parameter, which the authorization server rejected with invalid_target. On top of
+that, dynamic client registration returns a shared client ("starlight.mcp") whose list of
+allowed callbacks does not include Naota's, so the provider sign-in page breaks and the user
+never comes back.
 
-Guarded here:
-  1. canonical_resource uses the declared resource only when it covers the MCP URL (same
-     origin, path prefix).
-  2. _discover keeps the declared resource; start_auth sends it, and both the code exchange and
-     the refresh send the same value.
-  3. A registration answer whose redirect_uris lack Naota's callback stops before the sign-in
-     page with an honest error.
+What this file pins down:
+  1. canonical_resource takes the declared resource only when it covers the MCP URL (same
+     origin and a path prefix of it).
+  2. _discover remembers the declared resource, start_auth sends it, and the code exchange and
+     the refresh both repeat that exact value.
+  3. When the registration answer lists redirect_uris without Naota's callback, the flow stops
+     before any sign-in page and says why.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
+import contextlib
 import os
 import sys
 import tempfile
-import urllib.parse
-from unittest.mock import patch
+import types
+from unittest import mock
+from urllib.parse import parse_qsl, urlparse
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-oauth-resource-')
-try:
+if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
 import oauth_mcp  # noqa: E402
 import mcp_store  # noqa: E402
 import secrets_store  # noqa: E402
 
+LOADED_FOR_TOKEN_STORAGE = (secrets_store,)  # the OAuth module encrypts tokens through it
+
 _fails = []
 
 
 def check(label, passed, detail=''):
-    note = ('  [' + str(detail) + ']') if detail and not passed else ''
-    print(('ok   ' if passed else 'FAIL ') + label + note)
+    suffix = f'  [{detail}]' if (detail and not passed) else ''
+    print(f"{'ok   ' if passed else 'FAIL '}{label}{suffix}")
     if not passed:
         _fails.append(label)
 
@@ -53,8 +56,8 @@ METADATA_URL = 'https://mcp.spacemail.com/.well-known/oauth-protected-resource'
 AUTH_SERVER = 'https://id.example'
 
 # == 1. canonical_resource ==
-canonical = oauth_mcp.canonical_resource
-for label, mcp_url, declared, expected in (
+# Each row: what is being shown, the MCP URL, the declared resource, the resource Naota must use.
+RESOURCE_CASES = [
     ('the declared origin resource covers /mcp', MCP_URL, DECLARED, DECLARED),
     (
         'a declared resource without a trailing slash still covers /mcp',
@@ -85,169 +88,177 @@ for label, mcp_url, declared, expected in (
         'https://MCP.Spacemail.com/',
         'https://MCP.Spacemail.com/',
     ),
-):
-    check(label, canonical(mcp_url, declared) == expected)
+]
+for case_label, url, declared_resource, want in RESOURCE_CASES:
+    check(case_label, oauth_mcp.canonical_resource(url, declared_resource) == want)
 
 
-# == A fake network for the whole OAuth dance ==
-class FakeResponse:
-    def __init__(self, status=200, body=None, headers=None):
-        self.status_code, self._body, self.headers = status, body or {}, headers or {}
-
-    def json(self):
-        return self._body
+# == Stand-in network covering every OAuth request ==
+def reply(status=200, body=None, headers=None):
+    """Something shaped like an httpx response: status_code, headers and json()."""
+    payload = body or {}
+    return types.SimpleNamespace(status_code=status, headers=headers or {}, json=lambda: payload)
 
 
 requests_sent = []  # (method, url, json body, form data)
 
-GET_ANSWERS = {
+DISCOVERY_DOCS = {
     METADATA_URL: {'resource': DECLARED, 'authorization_servers': [AUTH_SERVER]},
-    AUTH_SERVER + '/.well-known/oauth-authorization-server': {
-        'authorization_endpoint': AUTH_SERVER + '/authorize',
-        'token_endpoint': AUTH_SERVER + '/token',
-        'registration_endpoint': AUTH_SERVER + '/register',
+    f'{AUTH_SERVER}/.well-known/oauth-authorization-server': {
+        'authorization_endpoint': f'{AUTH_SERVER}/authorize',
+        'token_endpoint': f'{AUTH_SERVER}/token',
+        'registration_endpoint': f'{AUTH_SERVER}/register',
     },
 }
+ISSUED_TOKENS = {'access_token': 'at-1', 'refresh_token': 'rt-1', 'expires_in': 3600}
+
+
+class FakeAsyncClient(contextlib.AbstractAsyncContextManager):
+    """Replaces httpx.AsyncClient; `registration` is what /register hands back."""
+
+    registration = {}
+
+    def __init__(self, *args, **kwargs):
+        self.timeout = kwargs.get('timeout')
+
+    async def __aexit__(self, *exc_info):
+        return None
+
+    async def post(self, url, **kwargs):
+        requests_sent.append(('POST', url, kwargs.get('json'), kwargs.get('data')))
+        if url == MCP_URL:
+            www_auth = f'Bearer resource_metadata="{METADATA_URL}"'
+            return reply(401, headers={'www-authenticate': www_auth})
+        if url.endswith('/register'):
+            return reply(201, self.registration)
+        if url.endswith('/token'):
+            return reply(200, ISSUED_TOKENS)
+        return reply(404)
+
+    async def get(self, url, **kwargs):
+        requests_sent.append(('GET', url, None, None))
+        doc = DISCOVERY_DOCS.get(url)
+        return reply(404) if doc is None else reply(200, doc)
 
 
 def network_with_registration(registration_answer):
-    """An httpx.AsyncClient stand in whose /register endpoint returns `registration_answer`."""
-
-    class FakeClient:
-        def __init__(self, *a, **k):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
-
-        async def post(self, url, json=None, data=None, headers=None, **k):
-            requests_sent.append(('POST', url, json, data))
-            if url == MCP_URL:
-                challenge = f'Bearer resource_metadata="{METADATA_URL}"'
-                return FakeResponse(401, headers={'www-authenticate': challenge})
-            if url.endswith('/register'):
-                return FakeResponse(201, registration_answer)
-            if url.endswith('/token'):
-                tokens = {'access_token': 'at-1', 'refresh_token': 'rt-1', 'expires_in': 3600}
-                return FakeResponse(200, tokens)
-            return FakeResponse(404)
-
-        async def get(self, url, **k):
-            requests_sent.append(('GET', url, None, None))
-            if url in GET_ANSWERS:
-                return FakeResponse(200, GET_ANSWERS[url])
-            return FakeResponse(404)
-
-    return patch.object(oauth_mcp.httpx, 'AsyncClient', FakeClient)
+    """Patch httpx.AsyncClient with a fake whose /register answers `registration_answer`."""
+    client_cls = type(
+        'RegisteringClient', (FakeAsyncClient,), {'registration': registration_answer}
+    )
+    return mock.patch.object(oauth_mcp.httpx, 'AsyncClient', client_cls)
 
 
 def query_of(url):
-    return dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
+    return dict(parse_qsl(urlparse(url).query))
 
 
 def token_requests():
-    return [
-        form
-        for (method, url, _json, form) in requests_sent
-        if method == 'POST' and url.endswith('/token')
-    ]
+    picked = []
+    for method, url, _body, form in requests_sent:
+        if method == 'POST' and url.endswith('/token'):
+            picked.append(form)
+    return picked
 
 
 def new_oauth_connection(label):
-    connection_id, failure = mcp_store.add_connection(
-        'custom', {'label': label, 'url': MCP_URL, 'auth': 'oauth'}
-    )
-    return connection_id, failure
+    spec = {'label': label, 'url': MCP_URL, 'auth': 'oauth'}
+    return mcp_store.add_connection('custom', spec)
 
 
-async def oauth_flow():
-    # == 2. Discovery keeps the declared resource; authorize, token and refresh all name it ==
-    metadata = None
+async def declared_resource_everywhere():
+    # == 2. Discovery remembers the declared resource; authorize, token and refresh all send it ==
     with network_with_registration({}):
-        metadata = await oauth_mcp._discover(MCP_URL)
+        discovered = await oauth_mcp._discover(MCP_URL)
     check(
         '_discover keeps the declared resource',
-        (metadata or {}).get('_prm_resource') == DECLARED,
-        metadata,
+        (discovered or {}).get('_prm_resource') == DECLARED,
+        discovered,
     )
 
-    connection_id, failure = new_oauth_connection('Mail')
-    assert not failure, failure
-    with network_with_registration({'client_id': 'own-client', 'redirect_uris': [CALLBACK]}):
-        started = await oauth_mcp.start_auth(connection_id, CALLBACK)
+    conn_id, error = new_oauth_connection('Mail')
+    assert not error, error
+    own_client = {'client_id': 'own-client', 'redirect_uris': [CALLBACK]}
+    with network_with_registration(own_client):
+        begun = await oauth_mcp.start_auth(conn_id, CALLBACK)
+        sign_in_url = begun.get('url', '')
         check(
             'start_auth opens the sign-in page',
-            started.get('ok') and started.get('url', '').startswith(AUTH_SERVER + '/authorize'),
-            started,
+            begun.get('ok') and sign_in_url.startswith(f'{AUTH_SERVER}/authorize'),
+            begun,
         )
-        authorize_query = query_of(started.get('url', ''))
+        params = query_of(sign_in_url)
         check(
             'the authorize request names the canonical resource',
-            authorize_query.get('resource') == DECLARED,
-            authorize_query,
+            params.get('resource') == DECLARED,
+            params,
         )
-        check(
-            'the client from DCR is used',
-            authorize_query.get('client_id') == 'own-client',
-            authorize_query,
-        )
+        check('the client from DCR is used', params.get('client_id') == 'own-client', params)
+
         requests_sent.clear()
-        callback = await oauth_mcp.handle_callback(authorize_query.get('state'), 'code-1')
-        check('the callback stores a token', callback.get('ok'), callback)
-        exchange = token_requests()
+        finished = await oauth_mcp.handle_callback(params.get('state'), 'code-1')
+        check('the callback stores a token', finished.get('ok'), finished)
+        exchanged = token_requests()
         check(
             'the code exchange names the same resource',
-            exchange and exchange[0].get('resource') == DECLARED,
-            exchange,
-        )
-        stored = oauth_mcp._load().get(connection_id) or {}
-        requests_sent.clear()
-        await oauth_mcp._refresh(connection_id, stored)
-        refresh = token_requests()
-        check(
-            'the refresh names the same resource',
-            refresh
-            and refresh[0].get('resource') == DECLARED
-            and refresh[0].get('grant_type') == 'refresh_token',
-            refresh,
+            exchanged and exchanged[0].get('resource') == DECLARED,
+            exchanged,
         )
 
+        saved = oauth_mcp._load().get(conn_id) or {}
+        requests_sent.clear()
+        await oauth_mcp._refresh(conn_id, saved)
+        refreshed = token_requests()
+        first = refreshed[0] if refreshed else {}
+        check(
+            'the refresh names the same resource',
+            bool(refreshed)
+            and first.get('resource') == DECLARED
+            and first.get('grant_type') == 'refresh_token',
+            refreshed,
+        )
+
+
+async def shared_client_stops_early():
     # == 3. A shared client that does not allow Naota's callback stops before sign-in ==
-    shared_id, failure = new_oauth_connection('Mail 2')
-    assert not failure, failure
-    shared_client = {
+    conn_id, error = new_oauth_connection('Mail 2')
+    assert not error, error
+    starlight = {
         'client_id': 'starlight.mcp',
         'redirect_uris': ['https://provider-app.example/callback'],
     }
-    with network_with_registration(shared_client):
-        refused = await oauth_mcp.start_auth(shared_id, CALLBACK)
+    with network_with_registration(starlight):
+        outcome = await oauth_mcp.start_auth(conn_id, CALLBACK)
     check(
         'a callback mismatch is reported, no sign-in URL',
-        refused.get('ok') is False and not refused.get('url'),
-        refused,
+        outcome.get('ok') is False and not outcome.get('url'),
+        outcome,
     )
-    check("the error names Naota's callback", CALLBACK in str(refused.get('error')), refused)
+    check("the error names Naota's callback", CALLBACK in str(outcome.get('error')), outcome)
+    leftover = oauth_mcp._load().get(conn_id) or {}
     check(
-        'the shared client is not saved for the next attempt',
-        (oauth_mcp._load().get(shared_id) or {}).get('client_id', '') == '',
+        'the shared client is not saved for the next attempt', leftover.get('client_id', '') == ''
     )
-    plain_id, failure = new_oauth_connection('Mail 3')
+
+    bare_id, error = new_oauth_connection('Mail 3')
     with network_with_registration({'client_id': 'c3'}):
-        plain = await oauth_mcp.start_auth(plain_id, CALLBACK)
+        bare = await oauth_mcp.start_auth(bare_id, CALLBACK)
     check(
         'CANARY: a DCR answer without redirect_uris still proceeds',
-        plain.get('ok') and query_of(plain['url']).get('client_id') == 'c3',
-        plain,
+        bare.get('ok') and query_of(bare['url']).get('client_id') == 'c3',
+        bare,
     )
+
+
+async def oauth_flow():
+    await declared_resource_everywhere()
+    await shared_client_stops_early()
 
 
 asyncio.run(oauth_flow())
-_ = secrets_store
 
-if _fails:
+if not _fails:
+    print('\nOK - test_mcp_oauth_resource: all passed')
+else:
     print(f'\n{len(_fails)} FAIL')
     sys.exit(1)
-print('\nOK - test_mcp_oauth_resource: all passed')

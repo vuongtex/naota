@@ -27,6 +27,7 @@ Nothing here imports FastAPI or main, just asyncio, so a plain event loop can dr
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 import time
 from collections.abc import Awaitable, Callable
@@ -45,7 +46,7 @@ MAX_ATTEMPTS = 3
 STALE_AFTER_SECONDS = 24 * 3600
 
 # The closure that replays the turn; it is given the replay number (1, 2, 3...).
-Runner = Callable[[int], Awaitable[Any]]
+ReplayCall = Callable[[int], Awaitable[Any]]
 
 # Stop reasons the owner's switch cannot lift.
 _LOCKED_REASONS = ('no_reset', 'too_far', 'max_attempts', 'partial')
@@ -63,7 +64,7 @@ class PendingResume:
     resume_at: float  # seconds since the epoch, 0 when the provider gave no time
     engine: str
     notice: str  # the Vietnamese line the owner has already seen
-    runner: Runner
+    runner: ReplayCall
     attempt: int = 0  # replay number of the turn that failed (0 means the first turn)
     auto: bool = True  # an automatic replay is still planned
     # Why there will be NO automatic replay: no_reset | too_far | max_attempts | off | partial
@@ -129,7 +130,7 @@ class LimitResumeRegistry:
         self,
         session_id: str,
         resume_at: float,
-        runner: Runner,
+        runner: ReplayCall,
         *,
         engine: str = '',
         notice: str = '',
@@ -170,25 +171,21 @@ class LimitResumeRegistry:
         """Turn the automatic replay of a waiting entry on or off. Off keeps the entry, so "Chạy
         lại ngay" still has something to run."""
         entry = self._waiting.get(session_id)
-        if entry is None:
-            return None
-        if enabled:
-            # A locked reason stays as it is, so the card can still explain it.
-            if entry.reason not in _LOCKED_REASONS and not entry.auto:
-                entry.auto, entry.reason = True, ''
-                # A reset that passed while it was off only costs the grace sleep, then it
-                # runs; nothing gets scheduled in the past.
-                self._arm(entry)
-        else:
-            self._disarm(entry)
+        if entry is not None and not enabled:
+            _disarm(entry)
             entry._halt('off')
+        elif entry is not None and not entry.auto and entry.reason not in _LOCKED_REASONS:
+            # A locked reason is left alone so the card can keep explaining it. A reset that went
+            # by while the switch was off costs only the grace sleep; nothing is planned in the past.
+            entry.auto, entry.reason = True, ''
+            self._arm(entry)
         return entry
 
     def cancel(self, session_id: str) -> PendingResume | None:
         """Forget the waiting entry (a new message from the owner, or the turn was replayed)."""
         entry = self._waiting.pop(session_id, None)
         if entry is not None:
-            self._disarm(entry)
+            _disarm(entry)
         return entry
 
     async def run_now(self, session_id: str) -> PendingResume | None:
@@ -199,6 +196,7 @@ class LimitResumeRegistry:
         return entry
 
     def get(self, session_id: str) -> PendingResume | None:
+        """The waiting entry of a session, if it has one."""
         return self._waiting.get(session_id)
 
     def snapshot(self, now: float | None = None) -> list[dict]:
@@ -214,37 +212,44 @@ class LimitResumeRegistry:
         return [entry.payload(at) for entry in self._waiting.values()]
 
     def _arm(self, entry: PendingResume) -> None:
-        self._disarm(entry)
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            # No running loop (synchronous caller or a test): nothing can be planned, say so.
-            entry.task = None
+        """Start the task that sleeps until the reset and then replays the turn."""
+        _disarm(entry)
+        # get_running_loop raises RuntimeError when no loop runs (sync code or a test).
+        with contextlib.suppress(RuntimeError):
+            entry.task = asyncio.get_running_loop().create_task(self._wait_then_run(entry))
+        if entry.task is None:
+            # Nothing could be planned without a loop: say so.
             entry._halt('no_loop')
-        else:
-            entry.task = loop.create_task(self._wait_then_run(entry))
-
-    @staticmethod
-    def _disarm(entry: PendingResume) -> None:
-        job, entry.task = entry.task, None
-        if job is not None and not job.done():
-            job.cancel()
 
     async def _wait_then_run(self, entry: PendingResume) -> None:
-        sleep_for = self.grace + max(0.0, entry.resume_at - time.time())
+        delay = self.grace + max(0.0, entry.resume_at - time.time())
+        # While it slept the session may have been cancelled or given a newer entry.
+        if await _sleep_unless_cancelled(delay) and self._waiting.get(entry.session_id) is entry:
+            await self._replay(entry)
+
+    async def _replay(self, entry: PendingResume) -> None:
+        del self._waiting[entry.session_id]
+        entry.task = None
         try:
-            await asyncio.sleep(sleep_for)
-        except asyncio.CancelledError:
-            return
-        # The session may have got a newer entry, or been cancelled, during the sleep.
-        sid = entry.session_id
-        if self._waiting.get(sid) is entry:
-            del self._waiting[sid]
-            entry.task = None
-            try:
-                await entry.runner(entry.attempt + 1)
-            except Exception as error:  # noqa: BLE001 - a background task, nobody above catches
-                _report_failure(entry, error)
+            await entry.runner(entry.attempt + 1)
+        except Exception as error:  # noqa: BLE001 - a background task, nobody above catches
+            _report_failure(entry, error)
+
+
+def _disarm(entry: PendingResume) -> None:
+    """Drop the entry's sleeping task, cancelling it if it has not finished."""
+    job, entry.task = entry.task, None
+    if job is not None and not job.done():
+        job.cancel()
+
+
+async def _sleep_unless_cancelled(seconds: float) -> bool:
+    """Sleep; False when the sleeping task was cancelled (the cancel is absorbed, not raised)."""
+    try:
+        await asyncio.sleep(seconds)
+    except asyncio.CancelledError:
+        return False
+    return True
 
 
 REGISTRY = LimitResumeRegistry()

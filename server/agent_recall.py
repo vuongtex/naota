@@ -34,7 +34,10 @@ FTS5 query. Results are cached by the passage hash.
 
 from __future__ import annotations
 
+import collections
+import contextlib
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -42,10 +45,9 @@ import sqlite3
 import threading
 import time
 import unicodedata
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable, Optional
 
 SCHEMA_VERSION = 'agent-recall-v1'
 ENV_SWITCH = 'NAOTA_AGENT_RECALL'
@@ -99,12 +101,11 @@ def enabled() -> bool:
 
 
 def _env_int(name: str, default: int) -> int:
-    raw = os.getenv(name) or default
-    try:
-        value = int(raw)
-    except ValueError:
-        return default
-    return value if value > 0 else 0
+    """A whole number from the environment, 0 when not positive, `default` when unset or unreadable."""
+    configured = None
+    with contextlib.suppress(ValueError):
+        configured = int(os.getenv(name) or default)
+    return default if configured is None else max(configured, 0)
 
 
 def min_chars() -> int:
@@ -122,16 +123,13 @@ def normalize(text: str) -> str:
     return ' '.join(_WORD_RE.findall(bare))
 
 
-def terms(query: str, cap: int = 16) -> list:
-    """The words of a query worth searching for: normalized, filler dropped, no repeats, original order."""
-    picked: list = []
-    for word in normalize(query).split():
-        if len(word) < 2 or word in _STOP or word in picked:
-            continue
-        picked.append(word)
-        if len(picked) >= cap:
-            break
-    return picked
+def terms(query: str, cap: int = 16) -> list[str]:
+    """The words of a query worth searching for: normalized, filler dropped, no repeats, original order.
+
+    At least one word is kept whatever `cap` says, as long as the query has one.
+    """
+    useful = (word for word in normalize(query).split() if len(word) > 1 and word not in _STOP)
+    return list(itertools.islice(dict.fromkeys(useful), max(cap, 1)))
 
 
 def _sha(text: str) -> str:
@@ -178,7 +176,7 @@ def is_core_title(title: str) -> bool:
     return any(plain == prefix or plain.startswith(prefix + ' ') for prefix in RULE_PREFIXES)
 
 
-def split_sections(text: str) -> list:
+def split_sections(text: str) -> list[Section]:
     """Split at "## " headings.
 
     Deeper headings stay inside the section that holds them, and a "# " heading stays in the opening text. Lines inside
@@ -195,14 +193,12 @@ def split_sections(text: str) -> list:
             sections.append(Section(current_title, '\n'.join(pending).rstrip(), first_line))
 
     for number, line in enumerate(str(text or '').split('\n'), 1):
-        if line.lstrip().startswith('```'):
-            fenced = not fenced
-        starts_section = not fenced and line.startswith('## ') and not line.startswith('###')
-        if not starts_section:
+        fenced ^= line.lstrip().startswith('```')
+        if fenced or not line.startswith('## ') or line.startswith('###'):
             pending.append(line)
-            continue
-        close_section()
-        current_title, pending, first_line = _clean_title(line[3:]), [line], number
+        else:
+            close_section()
+            current_title, pending, first_line = _clean_title(line[3:]), [line], number
     close_section()
 
     lessons_name = normalize(LEGACY_LESSONS_TITLE)
@@ -226,66 +222,52 @@ class MemoryPlan:
         return sum(len(section.text) for section in self.overflow)
 
 
-def _split_at_room(section: Section, room: int) -> Optional[tuple]:
-    """(head, tail) of a rule section cut on a line boundary so the head fits `room`, or None when no useful cut."""
+def _split_at_room(section: Section, room: int) -> tuple[Section, Section] | None:
+    """(head, tail) of a rule section cut on a line boundary so the head fits `room`, or None when no useful cut.
+
+    120 characters of `room` are held back for the joins around the head.
+    """
     rows = section.text.split('\n')
-    budget = room - 120
-    used = 0
-    fits = 0
-    for row in rows:
-        used += len(row) + 1
-        if used > budget:
-            break
-        fits += 1
-    if fits == 0 or fits >= len(rows):
+    running = itertools.accumulate(len(row) + 1 for row in rows)
+    fits = sum(1 for _ in itertools.takewhile(lambda total: total <= room - 120, running))
+    if not 0 < fits < len(rows):
         return None
-    head_text = '\n'.join(rows[:fits]).rstrip()
-    tail_text = '\n'.join(rows[fits:])
-    return (
-        Section(section.title, head_text, section.line_start, True),
-        Section(section.title, tail_text, section.line_start + fits, True),
-    )
+    head = Section(section.title, '\n'.join(rows[:fits]).rstrip(), section.line_start, True)
+    tail = Section(section.title, '\n'.join(rows[fits:]), section.line_start + fits, True)
+    return head, tail
 
 
-def plan_memory(text: str, core_max: int = CORE_MAX, whole_max: Optional[int] = None) -> MemoryPlan:
+def plan_memory(text: str, core_max: int = CORE_MAX, whole_max: int | None = None) -> MemoryPlan:
+    """Split a memory into layer 0, the rules that overflow it, and everything else."""
     text = str(text or '')
-    whole_limit = whole_max if whole_max is not None else min_chars()
+    size = len(text)
     every_section = split_sections(text)
-    if len(text) <= whole_limit:
-        return MemoryPlan(
-            whole=True,
-            core=text,
-            core_parts=every_section,
-            overflow=[],
-            rest=[],
-            total_chars=len(text),
-        )
-
-    in_core: list = []
-    left_out: list = []
-    others: list = []
+    if size <= (min_chars() if whole_max is None else whole_max):
+        return MemoryPlan(True, text, every_section, [], [], size)
+    loaded: list[Section] = []
+    spilled: list[Section] = []
+    searchable: list[Section] = []
     filled = 0
     for section in every_section:
-        if not section.core:
-            others.append(section)
-            continue
         cost = len(section.text) + 2
-        if filled + cost <= core_max:
-            in_core.append(section)
+        if not section.core:
+            searchable.append(section)
+        elif filled + cost <= core_max:
+            loaded.append(section)
             filled += cost
-            continue
-        # Not enough room for the whole section. With a fair amount left, load its first lines and keep the rest
-        # searchable as rules; otherwise all of it goes to the searchable part.
-        room = core_max - filled
-        parts = _split_at_room(section, room) if room >= 1000 else None
-        if parts is None:
-            left_out.append(section)
-            continue
-        in_core.append(parts[0])
-        left_out.append(parts[1])
-        filled = core_max
-    core_text = '\n\n'.join(section.text for section in in_core).strip()
-    return MemoryPlan(False, core_text, in_core, left_out, others, len(text))
+        else:
+            # The whole section does not fit. With a fair amount of room left, its first lines are
+            # loaded and the rest stays searchable as rules; otherwise all of it is searchable.
+            room = core_max - filled
+            halves = _split_at_room(section, room) if room >= 1000 else None
+            if halves is None:
+                spilled.append(section)
+            else:
+                loaded.append(halves[0])
+                spilled.append(halves[1])
+                filled = core_max
+    core_text = '\n\n'.join(part.text for part in loaded).strip()
+    return MemoryPlan(False, core_text, loaded, spilled, searchable, size)
 
 
 # ==== Passages ====
@@ -317,95 +299,74 @@ def _paragraph_chunks(text: str, first_line: int, max_chars: int = CHUNK_MAX) ->
             pieces.append((body, held[0][0], last_line))
         held, held_size = [], 0
 
-    for offset, line in enumerate(str(text or '').split('\n')):
-        number = first_line + offset
+    for number, line in enumerate(str(text or '').split('\n'), first_line):
+        width = len(line) + 1
         if not line.strip():
+            # A blank line closes a piece that is at least half full.
             if held_size >= max_chars // 2:
                 emit(number - 1)
-            continue
-        if len(line) > max_chars:
+        elif len(line) > max_chars:
+            # Too long for any piece: what is held goes out first, then the line in fixed slices.
             if held:
                 emit(number - 1)
-            pieces.extend(
-                (line[cut : cut + max_chars].strip(), number, number)
-                for cut in range(0, len(line), max_chars)
-            )
-            continue
-        if held and held_size + len(line) + 1 > max_chars:
-            emit(number - 1)
-        held.append((number, line))
-        held_size += len(line) + 1
+            slices = range(0, len(line), max_chars)
+            pieces.extend((line[cut : cut + max_chars].strip(), number, number) for cut in slices)
+        else:
+            if held and held_size + width > max_chars:
+                emit(number - 1)
+            held.append((number, line))
+            held_size += width
     if held:
         emit(held[-1][0])
     return [piece for piece in pieces if len(piece[0]) >= 4]
 
 
-def _passages_of(kind: str, title: str, lines: list, first_line: int) -> list:
-    return [
-        Passage(kind, title, body, start, end)
-        for body, start, end in _paragraph_chunks('\n'.join(lines), first_line)
-    ]
+def _passages_of(kind: str, title: str, lines: list, first_line: int) -> list[Passage]:
+    chunks = _paragraph_chunks('\n'.join(lines), first_line)
+    return [Passage(kind, title, body, start, end) for body, start, end in chunks]
 
 
-def _section_passages(section: Section, kind: str) -> list:
-    body = section.text
-    first = section.line_start
+def _split_at_headings(kind: str, base: str, lines: list, first: int, level: int) -> list[Passage]:
+    """Passages of `lines` (the first being line `first`), with a new block at each heading of
+    `level` or more "#". The heading names the passages under it: "<base> › <heading>"."""
+    found: list[Passage] = []
+    label, block, block_start = base, [], first
+    for number, line in enumerate(lines, first):
+        heading = _HEADING_RE.match(line)
+        if heading is None or len(heading.group(1)) < level:
+            block_start = block_start if block else number
+            block.append(line)
+            continue
+        if block:
+            found.extend(_passages_of(kind, label, block, block_start))
+        label = f'{base} › {_clean_title(heading.group(2))}'
+        block = []
+    if block:
+        found.extend(_passages_of(kind, label, block, block_start))
+    return found
+
+
+def _section_passages(section: Section, kind: str) -> list[Passage]:
+    body, first = section.text, section.line_start
     if section.title and body.startswith('## '):
-        newline = body.find('\n')
-        body = body[newline + 1 :] if newline >= 0 else ''
+        # The "## " line is the section title already; passages start below it.
+        _heading, newline, below = body.partition('\n')
+        body = below if newline else ''
         first += 1
-    title = section.title or '(mở đầu)'
-    # A "### " heading becomes part of the passage title, so a hit tells where in the section it was found.
-    found: list = []
-    label = title
-    block: list = []
-    block_start = first
-    for offset, line in enumerate(body.split('\n')):
-        heading = _HEADING_RE.match(line)
-        if heading and len(heading.group(1)) >= 3:
-            if block:
-                found += _passages_of(kind, label, block, block_start)
-            label = f'{title} › {_clean_title(heading.group(2))}'
-            block, block_start = [], first + offset + 1
-            continue
-        if not block:
-            block_start = first + offset
-        block.append(line)
-    if block:
-        found += _passages_of(kind, label, block, block_start)
-    return found
+    # "### " and deeper headings join the passage title, so a hit says where in the section it sits.
+    return _split_at_headings(kind, section.title or '(mở đầu)', body.split('\n'), first, 3)
 
 
-def memory_passages(plan: MemoryPlan) -> list:
-    passages: list = []
-    for section in plan.core_parts:
-        passages += _section_passages(section, 'core')
-    for section in plan.overflow:
-        passages += _section_passages(section, 'rule')
-    for section in plan.rest:
-        passages += _section_passages(section, 'lesson' if section.lessons else 'memory')
-    return passages
+def memory_passages(plan: MemoryPlan) -> list[Passage]:
+    labelled = [(part, 'core') for part in plan.core_parts]
+    labelled += [(part, 'rule') for part in plan.overflow]
+    labelled += [(part, 'lesson' if part.lessons else 'memory') for part in plan.rest]
+    return [passage for part, kind in labelled for passage in _section_passages(part, kind)]
 
 
-def document_passages(name: str, text: str) -> list:
-    found: list = []
-    label = name
-    block: list = []
-    block_start = 1
-    for number, line in enumerate(str(text or '')[:DOC_MAX_CHARS].split('\n'), 1):
-        heading = _HEADING_RE.match(line)
-        if heading:
-            if block:
-                found += _passages_of('doc', label, block, block_start)
-            label = f'{name} › {_clean_title(heading.group(2))}'
-            block, block_start = [], number + 1
-            continue
-        if not block:
-            block_start = number
-        block.append(line)
-    if block:
-        found += _passages_of('doc', label, block, block_start)
-    return found
+def document_passages(name: str, text: str) -> list[Passage]:
+    lines = str(text or '')[:DOC_MAX_CHARS].split('\n')
+    return _split_at_headings('doc', name, lines, 1, 1)
 
 
 # ==== The search index ====
@@ -419,14 +380,14 @@ class Source:
     only when the fingerprint differs from the stored one, and returns the passages.
     """
 
-    source_id: str
+    source_id: str  # 'memory', or the name of an attached document
     fingerprint: str
-    load: Callable[[], list]
+    load: Callable[[], list[Passage]]
 
 
 @dataclass
 class Hit:
-    id: int
+    id: int  # rowid in `chunks`, what op=read takes
     source: str
     kind: str
     title: str
@@ -434,8 +395,8 @@ class Hit:
     line_start: int
     line_end: int
     chunk_hash: str
-    score: float
-    matched: list = field(default_factory=list)
+    score: float  # higher is better; share of words matched, bm25 and kind weight combined
+    matched: list[str] = field(default_factory=list)  # the query words found in the passage
 
 
 _TABLES_SQL = """
@@ -476,16 +437,18 @@ def _fts_query(words: list) -> str:
     return ' OR '.join('"' + word + '"' + ('*' if len(word) >= 4 else '') for word in words)
 
 
-def _words_matched(words: list, row) -> list:
-    haystack = ' '.join(
-        (normalize(row['title']), normalize(row['body']), row['extra'] or '')
-    ).split()
-    present = set(haystack)
-    return [
-        word
-        for word in words
-        if word in present or (len(word) >= 4 and any(x.startswith(word) for x in present))
-    ]
+def _words_matched(words: list, row) -> list[str]:
+    """The query words found in a row, whole or (from 4 letters on) as the start of a word."""
+    present = set(
+        f"{normalize(row['title'])} {normalize(row['body'])} {row['extra'] or ''}".split()
+    )
+
+    def found(word: str) -> bool:
+        if word in present:
+            return True
+        return len(word) >= 4 and any(token.startswith(word) for token in present)
+
+    return list(filter(found, words))
 
 
 def _passage_hash(passage: Passage) -> str:
@@ -498,7 +461,7 @@ class RecallIndex:
     def __init__(self, path):
         self.path = Path(path)
         self._lock = threading.RLock()
-        self._db: Optional[sqlite3.Connection] = None
+        self._db: sqlite3.Connection | None = None
 
     def _conn(self) -> sqlite3.Connection:
         """The shared connection, opened (and the schema brought up to date) on first use."""
@@ -507,7 +470,7 @@ class RecallIndex:
                 self._db = self._open()
         return self._db
 
-    @contextmanager
+    @contextlib.contextmanager
     def _held(self, transaction: bool = False):
         """Yield the connection while holding the lock, inside a commit-or-rollback block on request."""
         conn = self._conn()
@@ -522,12 +485,10 @@ class RecallIndex:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.path), timeout=10, check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        try:
+        with contextlib.suppress(Exception):  # WAL is only a speed-up
             import sqlite_tune
 
             sqlite_tune.wal_normal(conn)
-        except Exception:  # noqa: BLE001 - WAL is only a speed-up
-            pass
         conn.execute('CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
         version_row = conn.execute("SELECT value FROM meta WHERE key='schema'").fetchone()
         if version_row is None or version_row[0] != SCHEMA_VERSION:
@@ -543,13 +504,14 @@ class RecallIndex:
 
     def close(self):
         with self._lock:
-            if self._db is not None:
-                self._db.close()
+            conn = self._db
+            if conn is not None:
+                conn.close()
                 self._db = None
 
     # Writing.
 
-    def sync(self, scope_key: str, sources: Iterable[Source]) -> dict:
+    def sync(self, scope_key: str, sources: Iterable[Source]) -> dict[str, int]:
         """Bring one assistant's rows in line with `sources` and report {'changed': n, 'removed': n}.
 
         Only sources with a new fingerprint are split and inserted again; sources missing from the
@@ -660,8 +622,8 @@ class RecallIndex:
         limit: int = RECALL_LIMIT,
         exclude_kinds: Iterable[str] = (),
         per_title: int = 2,
-        weights: Optional[dict] = None,
-    ) -> list:
+        weights: dict | None = None,
+    ) -> list[Hit]:
         """Best matching passages of one scope, highest score first.
 
         `weights` overrides KIND_WEIGHT (wiki_recall has kinds of its own).
@@ -670,26 +632,23 @@ class RecallIndex:
         if not words:
             return []
         match_expr = f'scope:{scope_token(scope_key)} AND ({_fts_query(words)})'
-        with self._held() as conn:
-            try:
-                rows = conn.execute(_SEARCH_SQL, (match_expr,)).fetchall()
-            except sqlite3.OperationalError:
-                return []
-        kind_factor = KIND_WEIGHT if weights is None else weights
-        ignored = set(exclude_kinds or ())
+        rows = []
+        # A query FTS5 cannot parse simply finds nothing.
+        with self._held() as conn, contextlib.suppress(sqlite3.OperationalError):
+            rows = conn.execute(_SEARCH_SQL, (match_expr,)).fetchall()
+        factors = KIND_WEIGHT if weights is None else weights
+        skipped = set(exclude_kinds or ())
         # One word must match for a query of up to two words, two words for anything longer.
-        need = min(len(words), 2 if len(words) > 2 else 1)
-        scored = []
-        for row in rows:
-            if row['kind'] in ignored:
-                continue
-            hit = _score_row(row, words, need, kind_factor)
-            if hit is not None:
-                scored.append(hit)
-        scored.sort(key=lambda hit: (-hit.score, hit.id))
-        return _spread(scored, limit, per_title)
+        need = 1 if len(words) < 3 else 2
+        candidates = (
+            _score_row(row, words, need, factors) for row in rows if row['kind'] not in skipped
+        )
+        ranked = sorted(
+            (hit for hit in candidates if hit is not None), key=lambda hit: (-hit.score, hit.id)
+        )
+        return _spread(ranked, limit, per_title)
 
-    def get(self, scope_key: str, chunk_id: int, around: int = 1) -> list:
+    def get(self, scope_key: str, chunk_id: int, around: int = 1) -> list[dict]:
         """One passage plus `around` neighbours on each side from the same source; scope is enforced."""
         token = scope_token(scope_key)
         with self._held() as conn:
@@ -705,7 +664,7 @@ class RecallIndex:
             ).fetchall()
         return [dict(item) for item in window]
 
-    def outline(self, scope_key: str) -> list:
+    def outline(self, scope_key: str) -> list[dict]:
         """Rows (source, title, kind, n, chars, first) for the map, in index order."""
         with self._held() as conn:
             grouped = conn.execute(
@@ -715,7 +674,7 @@ class RecallIndex:
             ).fetchall()
         return [dict(item) for item in grouped]
 
-    def summaries(self, scope_key: str) -> dict:
+    def summaries(self, scope_key: str) -> dict[str, str]:
         """{document: first non-empty enrichment summary} for the map."""
         with self._held() as conn:
             pairs = conn.execute(
@@ -723,10 +682,11 @@ class RecallIndex:
                 "WHERE c.scope=? AND c.kind='doc' AND e.summary != '' ORDER BY c.id",
                 (scope_token(scope_key),),
             ).fetchall()
-        by_document: dict = {}
-        for source, summary in pairs:
-            by_document.setdefault(source, summary)
-        return by_document
+        # Rows come in index order, so the earliest summary of each document wins.
+        earliest: dict[str, str] = {}
+        for document, summary in pairs:
+            earliest.setdefault(document, summary)
+        return earliest
 
     # Usage counters.
 
@@ -743,7 +703,7 @@ class RecallIndex:
                     (token, digest, *steps, when),
                 )
 
-    def stats(self, scope_key: str) -> dict:
+    def stats(self, scope_key: str) -> dict[str, int]:
         token = scope_token(scope_key)
         with self._held() as conn:
             passages, chars = conn.execute(
@@ -766,8 +726,8 @@ class RecallIndex:
     # Enrichment queue.
 
     def pending_enrichment(
-        self, limit: int = ENRICH_BATCH, scope_key: Optional[str] = None
-    ) -> list:
+        self, limit: int = ENRICH_BATCH, scope_key: str | None = None
+    ) -> list[dict]:
         """Unenriched passages, one per hash, rules first then memory, lessons and documents, newest first."""
         where_scope = 'AND c.scope=?' if scope_key else ''
         bound = [scope_token(scope_key)] if scope_key else []
@@ -814,101 +774,95 @@ class RecallIndex:
         return True
 
 
-def _score_row(row, words: list, need: int, kind_factor: dict) -> Optional[Hit]:
+# The columns of a search row that a Hit copies as they are, in field order.
+_HIT_COLUMNS = ('id', 'source', 'kind', 'title', 'body', 'line_start', 'line_end', 'chunk_hash')
+
+
+def _score_row(row, words: list, need: int, kind_factor: dict) -> Hit | None:
     """A Hit for one FTS row, or None when too few query words occur in it."""
     matched = _words_matched(words, row)
     if len(matched) < need:
         return None
-    share_matched = len(matched) / len(words)
-    # bm25 ranks lower as better and below zero; negate, clamp to 0..12, scale to 0..1.
-    bm25_part = min(max(-float(row['rank'] or 0), 0.0), 12.0) / 12.0
-    value = (0.6 * share_matched + 0.4 * bm25_part) * kind_factor.get(row['kind'], 1.0)
-    # A small bonus, never above 0.12, for passages the model opened deliberately before.
-    value += min(0.12, 0.03 * int(row['used'] or 0))
-    return Hit(
-        id=row['id'],
-        source=row['source'],
-        kind=row['kind'],
-        title=row['title'],
-        body=row['body'],
-        line_start=row['line_start'],
-        line_end=row['line_end'],
-        chunk_hash=row['chunk_hash'],
-        score=round(value, 6),
-        matched=matched,
-    )
+    # bm25 is below zero and lower is better: negated, held to 0..12 and scaled to 0..1.
+    relevance = min(max(-float(row['rank'] or 0), 0.0), 12.0) / 12.0
+    coverage = len(matched) / len(words)
+    weighted = (0.6 * coverage + 0.4 * relevance) * kind_factor.get(row['kind'], 1.0)
+    # Passages the model chose to open before get a little extra, 0.12 at most.
+    weighted += min(0.12, 0.03 * int(row['used'] or 0))
+    copied = (row[column] for column in _HIT_COLUMNS)
+    return Hit(*copied, score=round(weighted, 6), matched=matched)
 
 
 def _spread(ranked: list, limit: int, per_title: int) -> list:
-    """The best hits, with no more than `per_title` from one section of one source, up to `limit`."""
+    """The best hits, with no more than `per_title` from one section of one source, up to `limit`.
+
+    The first hit that fits is always kept, even with a `limit` below 1.
+    """
+    room = max(limit, 1)
+    per_place: collections.Counter = collections.Counter()
     chosen: list = []
-    taken: dict = {}
     for hit in ranked:
-        where = (hit.source, hit.title)
-        if taken.get(where, 0) >= per_title:
-            continue
-        taken[where] = taken.get(where, 0) + 1
-        chosen.append(hit)
-        if len(chosen) >= limit:
-            break
+        place = (hit.source, hit.title)
+        if len(chosen) < room and per_place[place] < per_title:
+            per_place[place] += 1
+            chosen.append(hit)
     return chosen
 
 
 # ==== Text for the prompt ====
 
 
-def _map_lines(outline: list, summaries: dict) -> tuple:
+def _map_lines(outline: list, summaries: dict) -> tuple[list[str], int]:
     """(lines, passage total) for the map: one line per memory section, one per document."""
-    by_source: dict = {}
+    grouped: dict[str, list] = {}
     for entry in outline:
-        if entry['kind'] == 'core':
-            continue
-        by_source.setdefault(entry['source'], []).append(entry)
-    entries: list = []
+        if entry['kind'] != 'core':
+            grouped.setdefault(entry['source'], []).append(entry)
+    rendered: list[str] = []
     passages = 0
-    for source, group in by_source.items():
-        count = sum(item['n'] for item in group)
+    for source, rows in grouped.items():
+        count = sum(row['n'] for row in rows)
         passages += count
-        if source == 'memory':
-            for item in group:
-                hidden = ' (rules not shown above)' if item['kind'] == 'rule' else ''
-                entries.append(f'- {item["title"]}: {item["n"]} notes{hidden}')
-        else:
-            summary = summaries.get(source)
-            tail = f' - {summaries[source]}' if summary else ''
-            entries.append(f'- document {source}: {count} passages{tail}')
-    return entries, passages
+        if source != 'memory':
+            about = summaries.get(source)
+            rendered.append(
+                f'- document {source}: {count} passages' + (f' - {about}' if about else '')
+            )
+            continue
+        for row in rows:
+            note = ' (rules not shown above)' if row['kind'] == 'rule' else ''
+            rendered.append(f'- {row["title"]}: {row["n"]} notes{note}')
+    return rendered, passages
 
 
 def render_map(
     outline: list,
-    plan: Optional[MemoryPlan],
-    summaries: Optional[dict] = None,
+    plan: MemoryPlan | None,
+    summaries: dict | None = None,
     max_chars: int = MAP_MAX,
 ) -> str:
     """Layer 1: a short table of contents, so the model knows what it could look up. Capped, grouped by source."""
-    lines, total = _map_lines(outline, summaries or {})
-    if not lines:
+    entries, total = _map_lines(outline, summaries or {})
+    if not entries:
         return ''
     header = f'Memory map ({total} searchable passages):'
-    shown = [header]
-    budget = max_chars - 80 - len(header)
-    left_out = 0
-    for entry in lines:
-        cost = len(entry) + 1
-        if cost > budget:
-            left_out += 1
-            continue
-        shown.append(entry)
-        budget -= cost
-    if left_out:
-        shown.append(f'- ... and {left_out} more sections')
+    kept = [header]
+    room = max_chars - 80 - len(header)
+    dropped = 0
+    for entry in entries:
+        if len(entry) + 1 <= room:
+            kept.append(entry)
+            room -= len(entry) + 1
+        else:
+            dropped += 1
+    if dropped:
+        kept.append(f'- ... and {dropped} more sections')
     if plan and plan.overflow:
-        shown.append(
+        kept.append(
             f'Warning: {plan.overflow_chars:,} characters of your rules did not fit above. Search them '
             '(`naota_recall`) before acting on anything they may cover.'
         )
-    return '\n'.join(shown)
+    return '\n'.join(kept)
 
 
 RECALL_HEAD = '[RECALLED MEMORY:'
@@ -937,14 +891,11 @@ def query_for_turn(message: str, earlier: Iterable[str] = ()) -> str:
     if len(terms(text)) >= 3:
         return text
     current = text.strip()
-    previous = [
-        str(item or '')
-        for item in earlier
-        if str(item or '').strip() and str(item or '').strip() != current
-    ]
-    if not previous:
-        return text
-    return previous[-1][-600:] + '\n' + text
+    for item in reversed(list(earlier)):
+        candidate = str(item or '')
+        if candidate.strip() and candidate.strip() != current:
+            return candidate[-600:] + '\n' + text
+    return text
 
 
 def render_recall(hits: list, max_chars: int = RECALL_MAX) -> str:
@@ -956,18 +907,18 @@ def render_recall(hits: list, max_chars: int = RECALL_MAX) -> str:
         + ' notes from your long-term memory that match this message. Your rules in the system '
         'prompt still come first. Search for more with `naota_recall` if these are not enough.]'
     )
-    block = [opening]
-    used = len(opening)
-    for hit in hits:
-        entry = f'- ({hit.title}, id {hit.id}) {_clip_body(hit.body)}'
-        if used + len(entry) + 1 > max_chars:
-            break
-        block.append(entry)
-        used += len(entry) + 1
-    if len(block) == 1:
+    entries = [f'- ({hit.title}, id {hit.id}) {_clip_body(hit.body)}' for hit in hits]
+    # Each entry costs its length plus a newline; the running total only grows, so the entries
+    # that fit are exactly those before the first one that does not.
+    totals = itertools.accumulate((len(entry) + 1 for entry in entries), initial=len(opening))
+    fitting = [
+        entry
+        for entry, total in zip(entries, itertools.islice(totals, 1, None))
+        if total <= max_chars
+    ]
+    if not fitting:
         return ''
-    block.append(RECALL_END)
-    return '\n'.join(block)
+    return '\n'.join([opening, *fitting, RECALL_END])
 
 
 # ==== Entry points used by main.py ====
@@ -982,17 +933,19 @@ class Prepared:
     doc_sources: int = 0
 
 
-def _document_stats(documents: list) -> list:
+def _stamp(path: Path) -> str | None:
+    """ "mtime_ns:size" of a file, or None when it cannot be read."""
+    with contextlib.suppress(OSError):
+        info = path.stat()
+        return f'{info.st_mtime_ns}:{info.st_size}'
+    return None
+
+
+def _document_stats(documents: list) -> list[tuple[str, Path, str]]:
     """[(source id, Path, "mtime_ns:size")] for the attached files that exist; unreadable ones drop out."""
-    usable: list = []
-    for name, location in documents:
-        file_path = Path(location)
-        try:
-            info = file_path.stat()
-        except OSError:
-            continue
-        usable.append((str(name), file_path, f'{info.st_mtime_ns}:{info.st_size}'))
-    return usable
+    located = [(str(name), Path(where)) for name, where in documents]
+    stamped = [(name, path, _stamp(path)) for name, path in located]
+    return [entry for entry in stamped if entry[2] is not None]
 
 
 def _document_source(name: str, path: Path, fingerprint: str) -> Source:
@@ -1032,59 +985,57 @@ class AgentRecall:
         text = str(memory_text or '')
         stats = _document_stats(list(documents or ()))
         key = self._cache_key(text, stats)
-        hit = self._cache.get(scope_key)
-        if hit is not None and hit[0] == key:
-            return hit[1]
-        result = self._prepare(scope_key, text, key[0], stats)
+        cached_key, cached = self._cache.get(scope_key, (None, None))
+        if cached_key == key:
+            return cached
+        built = self._prepare(scope_key, text, key[0], stats)
         if len(self._cache) > _PREPARED_CACHE_MAX:
             self._cache.clear()
-        self._cache[scope_key] = (key, result)
-        return result
+        self._cache[scope_key] = (key, built)
+        return built
 
     def _prepare(self, scope_key: str, memory_text: str, mem_fp: str, stats: list) -> Prepared:
-        plan = plan_memory(memory_text)
-        if plan.whole and not stats:
+        layout = plan_memory(memory_text)
+        attached = [_document_source(name, path, stamp) for name, path, stamp in stats]
+        if layout.whole and not attached:
             # Nothing to search: behave exactly as before recall existed. Leftover rows from a time
             # the memory was big are cleared, but an index file is never created just for that.
             if self.index.exists():
                 self.index.drop_scope(scope_key)
-            return Prepared(scope_key, plan, False, memory_text)
-        wanted = [_document_source(name, path, stamp) for name, path, stamp in stats]
-        if plan.whole:
-            self.index.sync(scope_key, wanted)
-            return Prepared(scope_key, plan, True, memory_text, len(stats))
-        memory_source = Source('memory', mem_fp, lambda: memory_passages(plan))
-        self.index.sync(scope_key, [memory_source, *wanted])
-        contents = render_map(self.index.outline(scope_key), plan, self.index.summaries(scope_key))
-        pieces = [plan.core or '(no always-loaded rules)']
-        if contents:
-            pieces.append(contents)
-        return Prepared(scope_key, plan, True, '\n\n'.join(pieces), len(stats))
+            return Prepared(scope_key, layout, False, memory_text)
+        if layout.whole:
+            self.index.sync(scope_key, attached)
+            return Prepared(scope_key, layout, True, memory_text, len(attached))
+        own = Source('memory', mem_fp, lambda: memory_passages(layout))
+        self.index.sync(scope_key, [own, *attached])
+        outline = self.index.outline(scope_key)
+        contents = render_map(outline, layout, self.index.summaries(scope_key))
+        always = layout.core or '(no always-loaded rules)'
+        prompt_text = f'{always}\n\n{contents}' if contents else always
+        return Prepared(scope_key, layout, True, prompt_text, len(attached))
 
-    def recall(self, prepared: Prepared, query: str, max_chars: int = RECALL_MAX) -> tuple:
+    def recall(
+        self, prepared: Prepared, query: str, max_chars: int = RECALL_MAX
+    ) -> tuple[str, list[Hit]]:
         """(block, hits) for one message. Both are empty without an index or without a good match."""
         if not (prepared.indexed and str(query or '').strip()):
             return '', []
         found = self.index.search(prepared.scope_key, query, exclude_kinds=('core',))
         text = render_recall(found, max_chars)
         if text:
-            try:
+            with contextlib.suppress(Exception):  # usage counts are optional
                 self.index.record(prepared.scope_key, [item.chunk_hash for item in found])
-            except Exception:  # noqa: BLE001 - usage counts are optional
-                pass
         return text, found
 
     def constitution_overflow(self, memory_text: str) -> int:
         """Characters of always-loaded rules that layer 0 could not hold (0 when all fit)."""
-        plan = plan_memory(memory_text)
-        if plan.whole:
-            return 0
-        return plan.overflow_chars
+        layout = plan_memory(memory_text)
+        return 0 if layout.whole else layout.overflow_chars
 
     # Background enrichment.
 
     def enrich_pending(
-        self, call: Callable[[str, str], str], daily: Optional[int] = None, max_calls: int = 3
+        self, call: Callable[[str, str], str], daily: int | None = None, max_calls: int = 3
     ) -> int:
         """Run up to `max_calls` enrichment batches and return how many passages got words.
 
@@ -1103,30 +1054,33 @@ class AgentRecall:
 
     def _enrich_batches(self, call: Callable[[str, str], str], cap: int, max_calls: int) -> int:
         done = 0
-        rounds = 0
-        while rounds < max_calls:
-            rounds += 1
-            queue = self.index.pending_enrichment(ENRICH_BATCH)
-            if not queue or not self.index.take_enrich_budget(cap):
+        for _round in range(max_calls):
+            gained = self._enrich_once(call, cap)
+            if gained is None:
                 break
-            try:
-                answer = call(ENRICH_SYSTEM, enrich_prompt(queue))
-            except Exception:  # noqa: BLE001 - left for the next run
-                break
-            parsed = parse_enrichment(answer, len(queue))
-            if parsed:
-                for slot, entry in enumerate(queue):
-                    words, summary = parsed.get(slot, ('', ''))
-                    self.index.store_enrichment(entry['chunk_hash'], words, summary)
-                done += len(queue)
-                # The map lists document summaries, so cached prompts are now stale.
-                self._generation += 1
-                continue
-            # Mark the batch as done with nothing, or a model that ignores the format would burn
-            # the daily budget on the same passages forever.
-            for entry in queue:
-                self.index.store_enrichment(entry['chunk_hash'], '', '')
+            done += gained
         return done
+
+    def _enrich_once(self, call: Callable[[str, str], str], cap: int) -> int | None:
+        """Enrich one batch: how many passages got words, or None when this run should stop."""
+        queue = self.index.pending_enrichment(ENRICH_BATCH)
+        if not queue or not self.index.take_enrich_budget(cap):
+            return None
+        try:
+            answer = call(ENRICH_SYSTEM, enrich_prompt(queue))
+        except Exception:  # noqa: BLE001 - left for the next run
+            return None
+        parsed = parse_enrichment(answer, len(queue))
+        # With no usable answer the batch is still marked done (with nothing), or a model that
+        # ignores the format would burn the daily budget on the same passages forever.
+        for slot, entry in enumerate(queue):
+            words, summary = parsed.get(slot, ('', ''))
+            self.index.store_enrichment(entry['chunk_hash'], words, summary)
+        if not parsed:
+            return 0
+        # The map lists document summaries, so cached prompts are now stale.
+        self._generation += 1
+        return len(queue)
 
 
 ENRICH_SYSTEM = (
@@ -1138,7 +1092,7 @@ ENRICH_SYSTEM = (
 )
 
 
-def enrich_prompt(batch: list) -> str:
+def enrich_prompt(batch: list[dict]) -> str:
     def as_note(position: int, item: dict) -> str:
         heading = str(item.get('title') or '')[:120]
         text = str(item.get('body') or '')[:CHUNK_MAX]
@@ -1152,42 +1106,40 @@ def _short_strings(values, keep: int, width: int) -> list:
     return kept[:keep]
 
 
-def _note_position(note, count: int) -> Optional[int]:
-    if not isinstance(note, dict):
-        return None
-    try:
-        position = int(note.get('n'))
-    except (TypeError, ValueError):
-        return None
-    return position if 0 <= position < count else None
+def _note_position(note, count: int) -> int | None:
+    """The "n" of one note of the reply when it names a note of the batch, else None."""
+    position = None
+    if isinstance(note, dict):
+        with contextlib.suppress(TypeError, ValueError):
+            position = int(note.get('n'))
+    return position if position is not None and 0 <= position < count else None
 
 
-def parse_enrichment(reply: str, count: int) -> dict:
+def _decoded_list(reply: str) -> list:
+    """The JSON list found between the first "[" and the last "]" of a reply, or []."""
+    text = str(reply or '')
+    start, end = text.find('['), text.rfind(']')
+    decoded = None
+    if 0 <= start < end:
+        with contextlib.suppress(ValueError, TypeError):
+            decoded = json.loads(text[start : end + 1])
+    return decoded if isinstance(decoded, list) else []
+
+
+def parse_enrichment(reply: str, count: int) -> dict[int, tuple[str, str]]:
     """{note position: (extra words, summary)} read from the model's JSON list.
 
     The list may be wrapped in a code fence or surrounded by prose: everything from the first "["
     to the last "]" is parsed.
     """
-    text = str(reply or '')
-    start, end = text.find('['), text.rfind(']')
-    if start < 0 or end <= start:
-        return {}
-    try:
-        decoded = json.loads(text[start : end + 1])
-    except (ValueError, TypeError):
-        return {}
-    if not isinstance(decoded, list):
-        return {}
-    parsed: dict = {}
-    for note in decoded:
+    parsed: dict[int, tuple[str, str]] = {}
+    for note in _decoded_list(reply):
         position = _note_position(note, count)
-        if position is None:
-            continue
-        words = _short_strings(note.get('questions'), 5, 200) + _short_strings(
-            note.get('aliases'), 8, 80
-        )
-        summary = str(note.get('summary') or '')[:200].replace('\n', ' ').strip()
-        parsed[position] = (' '.join(words), summary)
+        if position is not None:
+            asked = _short_strings(note.get('questions'), 5, 200)
+            aliases = _short_strings(note.get('aliases'), 8, 80)
+            summary = str(note.get('summary') or '')[:200].replace('\n', ' ').strip()
+            parsed[position] = (' '.join(asked + aliases), summary)
     return parsed
 
 
@@ -1225,10 +1177,10 @@ SCHEMA = {
 }
 
 # main.py installs host(vault_root, slug) -> (AgentRecall, Prepared or None). None means no tool.
-_HOST: Optional[Callable] = None
+_HOST: Callable | None = None
 
 
-def set_host(fn: Optional[Callable]) -> None:
+def set_host(fn: Callable | None) -> None:
     global _HOST
     _HOST = fn
 
@@ -1238,13 +1190,13 @@ def tool_available() -> bool:
 
 
 def _turn_assistant() -> str:
-    try:
+    """Slug of the assistant whose chat turn is running; '' outside a chat turn."""
+    with contextlib.suppress(Exception):
         import turn_context
 
         context = turn_context.current() or {}
         return str(context.get('assistant') or '')
-    except Exception:  # noqa: BLE001 - no turn context outside a chat turn
-        return ''
+    return ''
 
 
 def _passage_text(row: dict) -> str:
@@ -1253,9 +1205,10 @@ def _passage_text(row: dict) -> str:
 
 
 def _read_passage(engine: AgentRecall, scope: str, slug: str, raw_id) -> str:
-    try:
+    wanted = None
+    with contextlib.suppress(TypeError, ValueError):
         wanted = int(raw_id)
-    except (TypeError, ValueError):
+    if wanted is None:
         return 'ERROR: op=read needs the numeric id of a passage.'
     window = engine.index.get(scope, wanted, around=1)
     if not window:
@@ -1266,10 +1219,10 @@ def _read_passage(engine: AgentRecall, scope: str, slug: str, raw_id) -> str:
 
 
 def _search_limit(raw) -> int:
-    try:
+    """The `limit` argument held to 1..20; RECALL_LIMIT when missing or not a number."""
+    asked = RECALL_LIMIT
+    with contextlib.suppress(TypeError, ValueError):
         asked = int(raw or RECALL_LIMIT)
-    except (TypeError, ValueError):
-        return RECALL_LIMIT
     return min(max(asked, 1), 20)
 
 
@@ -1284,10 +1237,8 @@ def _search_passages(engine: AgentRecall, scope: str, slug: str, args: dict) -> 
             'customer name, a number), or say plainly that it is not recorded.'
         )
     engine.index.record(scope, [item.chunk_hash for item in found], used=True)
-    blocks = [f"{len(found)} passages from the memory of '{slug}':"]
-    for item in found:
-        blocks.append(f'[{item.id}] {item.title} ({item.kind})\n{_clip_body(item.body)}')
-    return '\n\n'.join(blocks)
+    listing = (f'[{item.id}] {item.title} ({item.kind})\n{_clip_body(item.body)}' for item in found)
+    return '\n\n'.join([f"{len(found)} passages from the memory of '{slug}':", *listing])
 
 
 def _slug_from(args: dict) -> str:
@@ -1320,7 +1271,7 @@ def run_tool(vault_root: str, args: dict) -> str:
     return _read_passage(engine, prepared.scope_key, slug, args.get('id'))
 
 
-def build(vault_root, mode: str) -> tuple:
+def build(vault_root, mode: str) -> tuple[dict, dict]:
     """(spec, route entry) for one tool list.
 
     Marked `hat_nhan` (core): an assistant with a large memory is told about this tool by name in
@@ -1358,10 +1309,10 @@ def build(vault_root, mode: str) -> tuple:
 
 # main.py installs hook(store, conv_sid, brain, user_text) -> block. run_turn imports `turn_block`
 # locally since the tests execute run_turn's source in a namespace without main's globals.
-_TURN_HOOK: Optional[Callable] = None
+_TURN_HOOK: Callable | None = None
 
 
-def set_turn_hook(fn: Optional[Callable]) -> None:
+def set_turn_hook(fn: Callable | None) -> None:
     global _TURN_HOOK
     _TURN_HOOK = fn
 

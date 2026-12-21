@@ -24,9 +24,9 @@ async def compact_hook(input_data, tool_use_id, context):
     """Hook PreCompact: xoá sổ kết quả lặp của lượt này. Luôn trả dict rỗng, không chặn gì."""
     # phần tiết kiệm không được làm hỏng lần nén, nên mọi lỗi đều bị nuốt
     with contextlib.suppress(Exception):
-        import tool_result_reuse
+        from tool_result_reuse import forget_current_turn
 
-        tool_result_reuse.forget_current_turn()
+        forget_current_turn()
     return {}
 
 
@@ -66,12 +66,10 @@ def _build_wrapper(original):
 
     def wrapped_options(self):
         result = original(self)
-        # trial kiểm định phải chạy đúng options của nó
+        # trial kiểm định giữ nguyên options của nó; ngoài ra lỗi gắn hook không được chặn lượt chạy
         if getattr(self, 'trial_profile', None) is None:
-            try:
+            with contextlib.suppress(Exception):
                 result = add_to_options(result)
-            except Exception:  # noqa: BLE001 - phần tiết kiệm không bao giờ được chặn lượt chạy
-                pass
         return result
 
     setattr(wrapped_options, _MARK, True)
@@ -85,9 +83,8 @@ def install() -> bool:
     import claude_sdk_engine
 
     target = claude_sdk_engine.ClaudeSDK
-    if _wrapped_by_us(target._options):
-        return True
-    supported = bool(target.pre_tool_hooks_supported())
-    if supported:
+    ready = _wrapped_by_us(target._options)
+    if not ready and target.pre_tool_hooks_supported():
         target._options = _build_wrapper(target._options)
-    return supported
+        ready = True
+    return ready

@@ -7,7 +7,6 @@
 - Mất file khoá thì giải mã cho ra "" và người dùng nhập lại bí mật của kết nối đó. Chấp nhận như
   vậy còn an toàn hơn để lộ khoá."""
 
-import os
 import sys
 from contextlib import suppress
 
@@ -28,27 +27,27 @@ def _warn(message: str) -> None:
 
 
 def _machine_key(fernet_cls) -> bytes:
-    """Đọc khoá của máy; chưa có thì sinh khoá mới, ghi xuống và khoá quyền đọc lại."""
+    """Khoá của máy. Lần đầu chưa có file thì sinh khoá, ghi xuống rồi chỉ cho chủ máy đọc."""
     if not _KEY_PATH.exists():
-        new_key = fernet_cls.generate_key()
-        _KEY_PATH.write_bytes(new_key)
+        fresh = fernet_cls.generate_key()
+        _KEY_PATH.write_bytes(fresh)
         # Windows và các hệ tệp không có quyền kiểu Unix: bỏ qua, khoá vẫn dùng bình thường.
         with suppress(Exception):
-            os.chmod(_KEY_PATH, 0o600)
-        return new_key
+            _KEY_PATH.chmod(0o600)
+        return fresh
     return _KEY_PATH.read_bytes().strip()
 
 
 def _make_fernet():
     """Dựng Fernet từ khoá của máy; trả False (kèm cảnh báo) khi không dựng được."""
-    try:
+    Fernet = None
+    with suppress(ImportError):
         from cryptography.fernet import Fernet
-    except ImportError:
+    if Fernet is None:
         _warn("thiếu lib cryptography - secret lưu 'plain:' (chạy: pip install cryptography)")
         return False
     try:
-        key = _machine_key(Fernet)
-        return Fernet(key)
+        return Fernet(_machine_key(Fernet))
     except Exception as exc:
         _warn(f'không init được key: {exc}')
         return False
@@ -73,33 +72,31 @@ def _unwrap(token: str) -> str:
     if cipher is None:
         _warn('gặp giá trị enc: nhưng thiếu cryptography/key - trả rỗng')
         return ''
-    try:
+    with suppress(Exception):
         return cipher.decrypt(token.encode('ascii')).decode('utf-8')
-    except Exception:
-        _warn('giải mã thất bại (file key đổi?) - cần nhập lại secret')
-        return ''
+    _warn('giải mã thất bại (file key đổi?) - cần nhập lại secret')
+    return ''
 
 
 def encrypt(value):
     """Mã hoá một chuỗi. Gọi lại bao nhiêu lần cũng vậy: giá trị không phải chuỗi, chuỗi rỗng, hoặc
     đã có tiền tố 'enc:' / 'plain:' thì trả lại y nguyên."""
-    if isinstance(value, str) and value and not value.startswith(_TAGGED):
-        cipher = _cipher()
-        if cipher is None:
-            return _PLAIN + value
-        return _wrap(cipher, value)
-    return value
+    if not isinstance(value, str) or not value or value.startswith(_TAGGED):
+        return value
+    cipher = _cipher()
+    return _PLAIN + value if cipher is None else _wrap(cipher, value)
 
 
 def decrypt(value):
-    """Giải mã. Giá trị cũ chưa có tiền tố (registry từ thời chưa mã hoá) được trả nguyên văn."""
-    if not isinstance(value, str) or value == '':
-        return value or ''
-    if value.startswith(_ENC):
-        return _unwrap(value[len(_ENC) :])
-    if value.startswith(_PLAIN):
-        return value[len(_PLAIN) :]
-    return value
+    """Giải mã. Giá trị cũ chưa có tiền tố (registry từ thời chưa mã hoá) được trả nguyên văn.
+
+    Rỗng hay None thì ra chuỗi rỗng."""
+    if isinstance(value, str):
+        if value.startswith(_ENC):
+            return _unwrap(value[len(_ENC) :])
+        if value.startswith(_PLAIN):
+            return value[len(_PLAIN) :]
+    return value or ''
 
 
 def encryption_available() -> bool:

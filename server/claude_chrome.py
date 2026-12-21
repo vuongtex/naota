@@ -11,8 +11,7 @@ có 20 tool, khởi động không chậm hơn; dùng khoá API hay `setup-token
 trial native. Vì vậy, cũng như claude_secret_hook.py, ta bọc `ClaudeSDK._options` từ ngoài vào.
 Chỉ `main._cli_chrome` đặt `chrome`; bot khách, lượt có cổng tool và trial kiểm định không có cờ."""
 
-from __future__ import annotations
-
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -31,10 +30,9 @@ def _config_file() -> Path:
 
 def _setting_enabled() -> bool:
     """Công tắc "Enabled by default" có đang là true trong file cấu hình không."""
-    try:
+    loaded = None
+    with contextlib.suppress(OSError, ValueError):
         loaded = json.loads(_config_file().read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        loaded = None
     return isinstance(loaded, dict) and loaded.get(_SETTING) is True
 
 
@@ -51,15 +49,13 @@ def default_on() -> bool:
 
 def _wants_chrome(eng, opts) -> bool:
     """Lượt này có được mang `--chrome` không: chủ bật, không bị cổng tool, quyền đầy đủ."""
-    blocked = (
-        not getattr(eng, 'chrome', False)
-        or bool(getattr(eng, 'allowed_tools', None))
-        or not hasattr(opts, 'extra_args')
+    allowed = (
+        getattr(eng, 'chrome', False)
+        and not getattr(eng, 'allowed_tools', None)
+        and hasattr(opts, 'extra_args')
     )
-    if blocked:
-        return False
-    mode = getattr(eng, 'naota_mode', None) or 'full'
-    return mode == 'full'
+    # Chế độ chỉ được đọc khi ba điều trên đã qua; thiếu thì tính là quyền đầy đủ.
+    return bool(allowed) and (getattr(eng, 'naota_mode', None) or 'full') == 'full'
 
 
 def add_to_options(eng, opts):
@@ -73,14 +69,16 @@ def add_to_options(eng, opts):
     return opts
 
 
+def _wrapper_chain(method):
+    """Hàm đang gắn trên lớp rồi lần lượt từng hàm nó bọc, theo `__wrapped__`."""
+    while method is not None:
+        yield method
+        method = getattr(method, '__wrapped__', None)
+
+
 def _already_wrapped(method) -> bool:
-    """Dò theo chuỗi `__wrapped__` xem lớp bọc của module này đã có chưa."""
-    current = method
-    while current is not None:
-        if getattr(current, _MARK, False):
-            return True
-        current = getattr(current, '__wrapped__', None)
-    return False
+    """Lớp bọc của module này đã nằm đâu đó trong chuỗi chưa."""
+    return any(getattr(layer, _MARK, False) for layer in _wrapper_chain(method))
 
 
 def _make_wrapper(original):
@@ -89,10 +87,9 @@ def _make_wrapper(original):
     def wrapped_options(self):
         result = original(self)
         if getattr(self, 'trial_profile', None) is None:
-            try:
+            # Lỗi gắn cờ không được làm hỏng lượt chạy: giữ nguyên options của bản gốc.
+            with contextlib.suppress(Exception):
                 result = add_to_options(self, result)
-            except Exception:  # noqa: BLE001 - lỗi gắn cờ không được làm hỏng lượt chạy
-                pass
         return result
 
     setattr(wrapped_options, _MARK, True)

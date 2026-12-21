@@ -38,11 +38,10 @@ def _path_key(path) -> str:
 
 def signature(path) -> tuple | None:
     """Cặp (size, mtime_ns) giống ảnh chụp của team_gate.protect_snapshot, None khi không có file."""
-    try:
-        stat_result = os.stat(str(path))
-    except OSError:
-        return None
-    return stat_result.st_size, stat_result.st_mtime_ns
+    info = None
+    with contextlib.suppress(OSError):
+        info = os.stat(str(path))
+    return None if info is None else (info.st_size, info.st_mtime_ns)
 
 
 def _trim(mapping: dict, limit: int) -> None:
@@ -55,16 +54,15 @@ def _trim(mapping: dict, limit: int) -> None:
 
 def record(path, before: tuple | None, after: tuple | None) -> None:
     """Lưu một lần server ghi `path` từ chữ ký `before` sang `after`."""
-    if after == before:
-        return
-    key = _path_key(path)
-    with _lock:
-        history = _chains.pop(key, None) or {}
-        history[after] = before
-        _trim(history, MAX_LINKS)
-        # đưa đường dẫn về cuối hàng, nên đường dẫn lâu không ghi sẽ bị bỏ trước
-        _chains[key] = history
-        _trim(_chains, MAX_PATHS)
+    if after != before:
+        key = _path_key(path)
+        with _lock:
+            chain = _chains.pop(key, None) or {}
+            chain[after] = before
+            _trim(chain, MAX_LINKS)
+            # cắm lại ở cuối dict: đường dẫn nào lâu không được ghi thì bị cắt trước
+            _chains[key] = chain
+            _trim(_chains, MAX_PATHS)
 
 
 @contextlib.contextmanager
@@ -91,11 +89,14 @@ def _earlier_signatures(history: dict, newest) -> list:
 
 def settled(path, before: tuple | None, now: tuple | None) -> bool:
     """True khi mọi thay đổi từ `before` tới `now` đều do server ghi."""
-    if before == now:
-        return True
+    return before == now or _reached_by_server(path, before, now)
+
+
+def _reached_by_server(path, before, now) -> bool:
+    """Lần ngược sổ ghi của `path` từ `now` xem có gặp `before` không."""
     with _lock:
-        history = dict(_chains.get(_path_key(path)) or {})
-    return before in _earlier_signatures(history, now)
+        chain = dict(_chains.get(_path_key(path)) or {})
+    return before in _earlier_signatures(chain, now)
 
 
 def clear() -> None:

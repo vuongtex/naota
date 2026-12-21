@@ -1,11 +1,12 @@
-"""Token and money totals for improvement runs.
+"""Token and cost totals of improvement runs.
 
-Usage events are the record that counts. The agent call ledger is only read to find attempts
-that ran without reporting usage, so the view can admit it is incomplete.
+What counts is the usage events. The agent call ledger is consulted only to spot attempts that ran
+without reporting any usage, so that the view can say when it is incomplete.
 """
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 
 from usage_execution import _aggregate
@@ -32,110 +33,107 @@ def _context(experiment_id) -> str:
 
 
 def _query_ledger(read):
-    """Hand ``read`` a read-only handle on the ledger; give back (references, sources, errors).
+    """Run ``read`` on a read-only ledger connection and return (references, sources, errors).
 
-    With no ledger file there is nothing to compare. A ledger that cannot be opened or queried
-    counts as one error and contributes no references.
-    """
-    path = usage_store._PATH.parent / _LEDGER_FILE
-    if not path.is_file():
-        return set(), [], 0
-    handle = None
-    try:
-        handle = sqlite3.connect(f'{path.resolve().as_uri()}?mode=ro', uri=True)
-        found = read(handle)
-    except (OSError, sqlite3.Error):
-        return set(), [_LEDGER_FILE], 1
-    finally:
-        if handle is not None:
-            handle.close()
-    return found, [_LEDGER_FILE], 0
+    Without a ledger file there is nothing to compare against. A ledger that fails to open or to
+    answer is one error and adds no references."""
+    ledger_path = usage_store._PATH.parent / _LEDGER_FILE
+    references, sources, errors = set(), [], 0
+    if ledger_path.is_file():
+        sources = [_LEDGER_FILE]
+        conn = None
+        try:
+            conn = sqlite3.connect(f'{ledger_path.resolve().as_uri()}?mode=ro', uri=True)
+            references = read(conn)
+        except (OSError, sqlite3.Error):
+            references, errors = set(), 1
+        finally:
+            if conn is not None:
+                conn.close()
+    return references, sources, errors
 
 
 def _trial_key(mirror, call_id) -> str:
-    text = str(mirror)
-    if text.startswith(_TRIAL_SCOPE):
-        return text[len(_TRIAL_SCOPE) :]
-    return f'unscoped-call:{call_id}'
+    mirror_text = str(mirror)
+    scoped = mirror_text.startswith(_TRIAL_SCOPE)
+    return mirror_text[len(_TRIAL_SCOPE) :] if scoped else f'unscoped-call:{call_id}'
 
 
 def _probe_references(experiment_id, trial_id=None):
-    sql = _PROBE_SELECT
-    args = [_context(experiment_id)]
-    if trial_id is not None:
-        sql += ' AND mirror_ref=?'
-        args.append(_TRIAL_SCOPE + trial_id)
+    narrowed = trial_id is not None
+    query = _PROBE_SELECT + (' AND mirror_ref=?' if narrowed else '')
+    params = [_context(experiment_id)] + ([_TRIAL_SCOPE + trial_id] if narrowed else [])
 
-    def read(handle):
-        found = set()
-        for call_id, mirror, attempt in handle.execute(sql, args):
-            found.add((_trial_key(mirror, call_id), attempt))
-        return found
+    def read(conn):
+        rows = conn.execute(query, params)
+        return {(_trial_key(mirror, call_id), attempt) for call_id, mirror, attempt in rows}
 
     return _query_ledger(read)
 
 
 def _operation_references(experiment_id, operation_id):
     scope = _OPERATION_SCOPE + operation_id
-
-    def read(handle):
-        cursor = handle.execute(_OPERATION_SELECT, (_context(experiment_id), scope))
-        return {(scope, attempt) for (attempt,) in cursor}
-
-    return _query_ledger(read)
+    params = (_context(experiment_id), scope)
+    return _query_ledger(
+        lambda conn: {(scope, n) for (n,) in conn.execute(_OPERATION_SELECT, params)}
+    )
 
 
 def _totals(load_events, count_errors):
-    """Aggregate the events; when loading breaks, report nothing plus one telemetry error."""
-    try:
+    """Sum the events up; if loading them fails, report nothing and one telemetry error."""
+    with contextlib.suppress(Exception):
         events, details = load_events()
         return events, _aggregate(events, details, count_errors())
-    except Exception:
-        return [], _aggregate([], telemetry_errors=1)
+    return [], _aggregate([], telemetry_errors=1)
 
 
 def _reported(events, key):
-    runs = (event.get('execution', {}) for event in events)
-    return {(run.get(key), run.get('attempt')) for run in runs}
+    seen = set()
+    for event in events:
+        execution = event.get('execution', {})
+        seen.add((execution.get(key), execution.get('attempt')))
+    return seen
 
 
 def _merge_ledger(view: dict, events, key: str, ledger) -> dict:
-    """Add the attempts the ledger saw but no event reported, and mark such a view partial."""
+    """Count attempts the ledger saw that no event reported, and mark the view partial if any."""
     references, sources, errors = ledger
-    missing = len(references - _reported(events, key))
+    unreported = len(references - _reported(events, key))
     coverage = view['coverage']
     coverage['execution_sources'] = sources
     coverage['execution_reference_errors'] = errors
-    if missing or errors:
-        view['attempts'] += missing
-        coverage['unobserved_attempts'] += missing
-        coverage.update(status='partial', **dict.fromkeys(_COMPLETENESS_FLAGS, False))
+    if unreported > 0 or errors:
+        view['attempts'] += unreported
+        coverage['unobserved_attempts'] += unreported
+        coverage['status'] = 'partial'
+        coverage.update(dict.fromkeys(_COMPLETENESS_FLAGS, False))
         view['requests'] = None
     return view
 
 
+def _finish(view: dict, experiment_id, **ids) -> dict:
+    view['experiment_id'] = experiment_id
+    view.update(ids)
+    return view
+
+
 def trial_usage(experiment_id, trial_id=None):
-    """Usage of a whole experiment, or of one trial in it when ``trial_id`` is given."""
+    """Usage of an entire experiment, or of a single trial of it when ``trial_id`` is set."""
     events, view = _totals(
         lambda: usage_index.improvement_events(experiment_id, trial_id),
         lambda: usage_store.improvement_telemetry_errors(experiment_id, trial_id),
     )
     _merge_ledger(view, events, 'trial_id', _probe_references(experiment_id, trial_id))
-    view['experiment_id'] = experiment_id
-    view['trial_id'] = trial_id
-    return view
+    return _finish(view, experiment_id, trial_id=trial_id)
 
 
 def operation_usage(experiment_id, operation_id):
-    """Usage of one real operation, kept apart from the older solver view."""
+    """Usage of a single real operation, separate from the older solver view."""
     if type(operation_id) is not str or operation_id == '':
         raise ValueError('operation_usage_identity_required')
     events, view = _totals(
         lambda: usage_index.improvement_events(experiment_id, operation_id=operation_id),
         lambda: usage_store.operation_telemetry_errors(experiment_id, operation_id),
     )
-    ledger = _operation_references(experiment_id, operation_id)
-    _merge_ledger(view, events, 'execution_id', ledger)
-    view['experiment_id'] = experiment_id
-    view['operation_id'] = operation_id
-    return view
+    _merge_ledger(view, events, 'execution_id', _operation_references(experiment_id, operation_id))
+    return _finish(view, experiment_id, operation_id=operation_id)

@@ -1,17 +1,14 @@
-"""Flag telling whether the chat turn now running was started by Naota or by the owner.
+"""Marks whether the chat turn in progress was opened by Naota itself or by the owner.
 
-Naota opens some turns on its own: the continuation once a background job finishes (GitHub fix
-rounds count), a retry when the plan quota resets, a resume after the server restarts. learn.py
-still records those turns with the conversation, but they must not kick off a learning batch or
-reset the owner's activity clock; only a real message from the owner may do either.
+Some turns start without the owner typing anything: the follow-up when background work ends
+(each GitHub fix round included), the rerun once the plan quota resets, the resume after a
+server restart. learn.py keeps such a turn alongside its conversation, yet it must neither start
+a learning batch nor move the owner's activity clock. Only a message the owner wrote does that.
 
-Kept apart from main.py and limited to the standard library because the turn-opening code is
-exercised alone in tests (without main's globals) and imports this module lazily.
-"""
-
-from __future__ import annotations
+This lives outside main.py and needs nothing beyond the standard library, since tests drive the
+code that opens a turn on its own (no main globals) and that code imports this module late."""
 
 from contextvars import ContextVar
 
-# False by default: a turn counts as the owner's unless the opener sets this to True.
+# A turn belongs to the owner unless whoever opens it flips this to True.
 SELF_STARTED_TURN: ContextVar[bool] = ContextVar('naota_self_started_turn', default=False)

@@ -11,7 +11,7 @@ import asyncio
 import sys
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from typing import NamedTuple
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -25,8 +25,9 @@ router = APIRouter()
 _STARTUP_DOWNLOAD_WAIT_S = 60
 
 
-@dataclass
-class ToolsDeps:
+class ToolsDeps(NamedTuple):
+    """Hai thứ main.py đưa vào: hàm kiểm phiên trình duyệt và hàm bảo hub đọc lại công cụ."""
+
     co_phien: Callable[[Request], bool]
     lam_moi_hub: Callable[[], None]
 
@@ -51,12 +52,26 @@ async def _requested_tool(request: Request) -> str:
     return str(payload.get('id') or 'browser')
 
 
-async def _download_browser_later() -> None:
+async def _download_browser_later():
     await asyncio.sleep(_STARTUP_DOWNLOAD_WAIT_S)
-    try:
-        report = await optional_tools.auto_install_browser(on_ready=_DEPS.lam_moi_hub)
-    except Exception as exc:  # noqa: BLE001 - người dùng vẫn cài tay được ở trang Công cụ
-        report = f'error: {type(exc).__name__}: {exc}'
+    return await optional_tools.auto_install_browser(on_ready=_DEPS.lam_moi_hub)
+
+
+def _log_download(job: asyncio.Task) -> None:
+    """Ghi kết quả lần tải tự động vào stderr khi task kết thúc.
+
+    Lỗi chỉ được ghi lại, không ném tiếp: người dùng vẫn cài tay được ở trang Công cụ. Task bị
+    huỷ (server tắt giữa lúc chờ) thì im lặng."""
+    _startup_jobs.discard(job)
+    if job.cancelled():
+        return
+    failure = job.exception()
+    if isinstance(failure, Exception):
+        report = f'error: {type(failure).__name__}: {failure}'
+    elif failure is None:
+        report = job.result()
+    else:
+        return
     print(f'[cong-cu] automatic browser download: {report}', file=sys.stderr)
 
 
@@ -74,14 +89,14 @@ def register(app, deps: ToolsDeps):
     _start_library_cleanup()
 
     @app.on_event('startup')
-    async def _auto_install_browser_on_start():
+    async def _queue_browser_download():
         """Máy nào chưa có trình duyệt thì tự tải một bản ở nền, người dùng không phải bấm.
 
         Gắn vào lúc app khởi động chứ không chạy ngay trong `register()`, vì test có import main.py
         mà không bật app, và test thì tuyệt đối không được tải trình duyệt thật."""
         job = asyncio.create_task(_download_browser_later())
         _startup_jobs.add(job)
-        job.add_done_callback(_startup_jobs.discard)
+        job.add_done_callback(_log_download)
 
     @router.get('/tools/optional')
     async def tools_list(request: Request):
@@ -105,13 +120,13 @@ def register(app, deps: ToolsDeps):
 
     @router.post('/tools/optional/remove')
     async def tools_remove(request: Request):
-        if _DEPS.co_phien(request):
-            outcome = optional_tools.go(await _requested_tool(request))
-            if outcome.get('ok'):
-                # Bỏ công cụ rồi thì hub phải đọc lại danh sách, kẻo còn trỏ tới thứ đã mất.
-                _DEPS.lam_moi_hub()
-            return _reply(outcome)
-        return _sign_in_required()
+        if not _DEPS.co_phien(request):
+            return _sign_in_required()
+        outcome = optional_tools.go(await _requested_tool(request))
+        if outcome.get('ok'):
+            # Bỏ công cụ rồi thì hub phải đọc lại danh sách, kẻo còn trỏ tới thứ đã mất.
+            _DEPS.lam_moi_hub()
+        return _reply(outcome)
 
     app.include_router(router)
     return router

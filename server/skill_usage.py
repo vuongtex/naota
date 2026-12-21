@@ -1,20 +1,20 @@
-"""How often each skill is really used, recorded in a sidecar file beside the brain.
+"""Count of real uses per skill, kept in a sidecar file next to the brain's notes.
 
-The file is <brain>/Naota/skill-usage.json, next to Naota/loop-state.json: runtime state stays
-apart from the notes and belongs to the server (the same rule as self_improve.py). It is NOT
-stored in SKILL.md frontmatter. The brain is a git repository, so each use would make a pointless
-commit and clash with files people edit by hand.
+The sidecar is <brain>/Naota/skill-usage.json, beside Naota/loop-state.json. Runtime state lives
+apart from the notes and is the server's own (the rule self_improve.py follows as well); it is
+deliberately NOT written into SKILL.md frontmatter, because the brain is a git repository and
+every use would then produce a pointless commit and collide with files people edit by hand.
 
-The signal only proves one direction. Only the naota_use_skill tool (mcp_hub) raises the count,
-while Claude Code also loads skills by itself from the <brain>/.claude/skills mirror without that
-tool. So:
+The count is evidence in one direction only. Just the naota_use_skill tool (mcp_hub) increments
+it, while Claude Code can also load a skill on its own from the <brain>/.claude/skills mirror,
+bypassing that tool. Hence:
 
-- use_count > 0 means the skill was definitely used;
-- use_count == 0 proves nothing. Never call such a skill useless, never disable or archive it
-  automatically; the stale label is a hint for people, and they decide.
+- use_count > 0 means the skill certainly ran;
+- use_count == 0 proves nothing. Do not call such a skill useless and do not disable or archive
+  it automatically; the stale label only hints to people, who make the call.
 
-Everything here is best effort. A sidecar that is missing, corrupt or not writable gives an empty
-result and work continues; a bad sidecar must never break a skill call.
+All of it is best effort. A sidecar that is absent, damaged or read-only yields an empty result
+and the work goes on; a bad sidecar must never make a skill call fail.
 """
 
 from __future__ import annotations
@@ -28,117 +28,117 @@ import threading
 import time
 from pathlib import Path
 
-# Days after which a skill with no recorded use is labelled "not seen in use". The margin is wide
-# on purpose: a fresh skill may just not have met its trigger yet (an idea taken from Hermes).
+# A skill with no recorded use gets the "not seen in use" label after this many days. Generous on
+# purpose, since a new skill may simply not have hit its trigger yet (an idea borrowed from Hermes).
 SKILL_STALE_AFTER_DAYS = 30
-_SECONDS_PER_DAY = 24 * 60 * 60
+_DAY_S = 86400
 
-# Serialises read-modify-write of the sidecar inside this process.
+# Makes the sidecar's read-modify-write one step at a time within this process.
 _WRITE_LOCK = threading.Lock()
 
 
 def usage_path(brain_root) -> Path:
-    return Path(brain_root) / 'Naota' / 'skill-usage.json'
+    return Path(brain_root, 'Naota', 'skill-usage.json')
 
 
 def read_usage(brain_root) -> dict:
-    """The sidecar as {slug: record}; {} if absent, unreadable or not an object. Never raises."""
-    data = {}
+    """The sidecar as {slug: record}, or {} when it is missing, unreadable or not an object.
+
+    It never raises."""
     with contextlib.suppress(Exception):
         sidecar = usage_path(brain_root)
         if sidecar.is_file():
-            data = json.loads(sidecar.read_text(encoding='utf-8'))
-    return data if isinstance(data, dict) else {}
+            parsed = json.loads(sidecar.read_text(encoding='utf-8'))
+            if isinstance(parsed, dict):
+                return parsed
+    return {}
+
+
+def _discard(name: str) -> None:
+    with contextlib.suppress(OSError):
+        os.unlink(name)
 
 
 def _write_atomically(target: Path, text: str) -> None:
-    """Write to a temp file next to ``target``, fsync, then os.replace it over the target.
+    """Fill a temp file beside ``target``, fsync it, then os.replace it onto the target.
 
-    The rename is atomic on one drive. If any step fails the temp file is deleted again.
-    """
-    folder = target.parent
-    folder.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(dir=str(folder), prefix='.skill-usage-', suffix='.tmp')
+    On a single drive the rename is atomic; when any step fails the temp file is removed."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle, scratch = tempfile.mkstemp(
+        dir=str(target.parent), prefix='.skill-usage-', suffix='.tmp'
+    )
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-            stream.write(text)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temp_name, target)
+        with os.fdopen(handle, 'w', encoding='utf-8') as out:
+            out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(scratch, target)
     except Exception:
-        with contextlib.suppress(OSError):
-            os.unlink(temp_name)
+        _discard(scratch)
         raise
 
 
 def _uses(record: dict) -> int:
-    """use_count of a record; a damaged value such as the text "abc" reads as 0."""
-    raw = record.get('use_count', 0) or 0
-    try:
-        return int(raw)
-    except (TypeError, ValueError):
-        return 0
-
-
-def _new_record(now: float, created_by: str) -> dict:
-    return dict(
-        use_count=0,
-        created_at=now,
-        created_by=created_by,
-        first_used_at=None,
-        last_used_at=None,
-        pinned=False,
-    )
+    """The record's use_count; a damaged value like the text "abc" counts as 0."""
+    value = record.get('use_count', 0) or 0
+    with contextlib.suppress(TypeError, ValueError):
+        return int(value)
+    return 0
 
 
 def _count_use(usage: dict, name: str, now: float, created_by: str) -> None:
-    record = usage.get(name)
-    if not isinstance(record, dict):
-        record = _new_record(now, created_by)
-    # A broken count starts again from 0 and is rewritten right away, so the record repairs itself.
-    record['use_count'] = _uses(record) + 1
-    record['last_used_at'] = now
-    for field in ('first_used_at', 'created_at'):
-        record[field] = record.get(field) or now
-    usage[name] = record
+    entry = usage.get(name)
+    if not isinstance(entry, dict):
+        entry = {
+            'use_count': 0,
+            'created_at': now,
+            'created_by': created_by,
+            'first_used_at': None,
+            'last_used_at': None,
+            'pinned': False,
+        }
+    # A damaged count restarts at 0 and is written back at once, so the entry heals itself.
+    entry['use_count'] = _uses(entry) + 1
+    entry['last_used_at'] = now
+    entry['first_used_at'] = entry.get('first_used_at') or now
+    entry['created_at'] = entry.get('created_at') or now
+    usage[name] = entry
 
 
 def bump(brain_root, slug: str, created_by: str = '') -> None:
-    """Record one use of a skill. Best effort: errors are swallowed and only printed to stderr.
+    """Record a single use of a skill. Best effort: a failure is only reported on stderr.
 
-    Call it where the mcp_hub _skill handler succeeds, never for an unknown slug.
+    Call it where the mcp_hub _skill handler has succeeded, never for a slug nobody knows.
 
-    This BLOCKS while it holds the lock and reads, writes and fsyncs the file. Called directly
-    from an async handler it would stall the event loop, so async code should run it in a thread
-    (asyncio.to_thread or run_in_executor).
-    """
+    It BLOCKS while holding the lock to read, write and fsync the file. Run straight from an async
+    handler it would freeze the event loop, so async callers should push it onto a thread
+    (asyncio.to_thread or run_in_executor)."""
     name = str(slug or '').strip()
-    if not name:
-        return
-    try:
-        now = time.time()
-        with _WRITE_LOCK:
-            usage = read_usage(brain_root)
-            _count_use(usage, name, now, created_by)
-            text = json.dumps(usage, ensure_ascii=False, indent=2)
-            _write_atomically(usage_path(brain_root), text)
-    except Exception as exc:
-        print(f'[skill usage] bump {name}: {type(exc).__name__}: {exc}', file=sys.stderr)
+    if name:
+        try:
+            now = time.time()
+            with _WRITE_LOCK:
+                usage = read_usage(brain_root)
+                _count_use(usage, name, now, created_by)
+                payload = json.dumps(usage, ensure_ascii=False, indent=2)
+                _write_atomically(usage_path(brain_root), payload)
+        except Exception as exc:
+            print(f'[skill usage] bump {name}: {type(exc).__name__}: {exc}', file=sys.stderr)
 
 
 def is_stale(rec: dict, skill_md_mtime: float | None, now: float | None = None) -> bool:
-    """Pure check: True means "no use seen and old enough". For display, never for disabling.
+    """Pure test: True means "no use seen and old enough". It feeds the display, never a switch.
 
     - a pinned skill is never stale;
-    - a skill with use_count > 0 is never stale, however old last_used_at is (native loads do not
-      show up here, so an old last_used_at says nothing about disuse);
-    - without created_at (skills older than this feature) the SKILL.md mtime stands in; with
-      neither there is nothing to judge, so the answer is False.
-    A damaged use_count counts as 0 and the age rule still applies.
-    """
-    record = rec if isinstance(rec, dict) else {}
-    born = record.get('created_at') or skill_md_mtime
-    if record.get('pinned') or _uses(record) > 0 or not born:
-        return False
-    clock = time.time() if now is None else now
-    return clock - float(born) > SKILL_STALE_AFTER_DAYS * _SECONDS_PER_DAY
+    - a skill whose use_count > 0 is never stale however old last_used_at is (native loads are not
+      counted here, so an old last_used_at says nothing about disuse);
+    - with no created_at (skills that predate this feature) the SKILL.md mtime is used instead;
+      with neither there is nothing to go on and the answer is False.
+    A damaged use_count reads as 0 and the age rule applies as usual."""
+    entry = rec if isinstance(rec, dict) else {}
+    since = entry.get('created_at') or skill_md_mtime
+    stale = False
+    if not entry.get('pinned') and _uses(entry) <= 0 and since:
+        reference = time.time() if now is None else now
+        stale = reference - float(since) > SKILL_STALE_AFTER_DAYS * _DAY_S
+    return stale

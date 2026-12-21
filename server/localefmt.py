@@ -15,6 +15,7 @@ import contextlib
 import contextvars
 import zoneinfo
 from datetime import datetime, timedelta, timezone, tzinfo
+from typing import NamedTuple
 
 import config as cfgmod
 import lang_registry
@@ -32,13 +33,20 @@ _CACHE: dict[str, tzinfo] = {}
 # want its own. Outside a request (Telegram, background jobs) the value stays empty.
 _UI_YEU_CAU: contextvars.ContextVar = contextvars.ContextVar('naota_ui_lang', default='')
 
-# Currency code -> (symbol, whether the symbol follows the amount, decimals). Only currencies
-# Naota actually handles; any other code is printed after a two-decimal amount, plain but correct.
-_MONEY_STYLES = {
-    'VND': ('đ', True, 0),
-    'USD': ('$', False, 2),
-    'EUR': ('€', False, 2),
-}
+
+class _MoneyStyle(NamedTuple):
+    symbol: str
+    symbol_after: bool  # 150,000đ rather than đ150,000
+    decimals: int
+
+
+# How each currency code is written. Only the currencies Naota really handles are here; any other
+# code is printed after a two-decimal amount, plain but correct.
+_MONEY_STYLES = dict(
+    VND=_MoneyStyle('đ', True, 0),
+    USD=_MoneyStyle('$', False, 2),
+    EUR=_MoneyStyle('€', False, 2),
+)
 
 
 def _load_zone(zone_name: str) -> tzinfo | None:
@@ -49,11 +57,9 @@ def _load_zone(zone_name: str) -> tzinfo | None:
 
 
 def _tu_ten(ten: str) -> tzinfo:
-    """Zone for a name, blank meaning the default; never raises.
-
-    A name that cannot be loaded maps to the fixed +07:00 zone, so a settings typo or a slim image
-    without tzdata cannot break a reply.
-    """
+    """Zone for a name (blank is the default zone); this never raises."""
+    # A name that will not load becomes the fixed +07:00 zone: a typo in settings, or a slim image
+    # shipped without tzdata, must not be able to break a reply.
     key = str(ten or '').strip() or DEFAULT_ZONE_NAME
     zone = _CACHE.get(key)
     if zone is None:
@@ -93,13 +99,11 @@ def ngon_ngu_giao_dien() -> str:
 
 
 def chu(vi: str, en: str, **bien) -> str:
-    """Screen text for whoever is reading, e.g. `chu('Đã lưu {n} mục', 'Saved {n} items', n=3)`.
-
-    Both versions sit next to each other at the call site: every server string is used once, and
-    keeping the pair together stops them drifting apart. Other languages get the English text via
-    `lang_registry.chon_ban_dich`. Placeholders are filled only when keyword values are given, so
-    text with literal braces passes through untouched.
-    """
+    """Screen text for the reader, e.g. `chu('Đã lưu {n} mục', 'Saved {n} items', n=3)`."""
+    # The two versions are written side by side where the text is used. Each server string has one
+    # call site, and keeping the pair in one place stops them from drifting apart. Languages other
+    # than these two get the English text through `lang_registry.chon_ban_dich`. Placeholders are
+    # only filled when keyword values come in, so text with literal braces passes through as is.
     text = lang_registry.chon_ban_dich(ngon_ngu_giao_dien(), {'vi': vi, 'en': en})
     if not bien:
         return text
@@ -158,11 +162,10 @@ def format_ts(ts: float | str | None, fmt: str) -> str:
     """An epoch time written on the owner's clock, not the server's; "" for bad input."""
     # Servers usually run on UTC: a bare `fromtimestamp` once printed 14:47 on a notice read at
     # 21:47 in Vietnam. A bad timestamp must never make a notice fail.
-    try:
+    moment = None
+    with contextlib.suppress(TypeError, ValueError, OverflowError, OSError):
         moment = datetime.fromtimestamp(float(ts), tz())
-    except (TypeError, ValueError, OverflowError, OSError):
-        return ''
-    return moment.strftime(fmt)
+    return '' if moment is None else moment.strftime(fmt)
 
 
 def doi_mui(moc: datetime) -> datetime:
@@ -179,10 +182,10 @@ def ma_tien() -> str:
 
 
 def _as_amount(so) -> float:
-    try:
+    # Anything that is not a number counts as zero, so a bad amount still prints.
+    with contextlib.suppress(TypeError, ValueError):
         return float(so)
-    except (TypeError, ValueError):
-        return 0.0
+    return 0.0
 
 
 def fmt_tien(so: float, ma: str = '') -> str:
@@ -191,11 +194,13 @@ def fmt_tien(so: float, ma: str = '') -> str:
     # A fixed USD rate on the Limits page was removed because its numbers matched no actual bill.
     code = (ma or ma_tien()).upper()
     amount = _as_amount(so)
-    if code not in _MONEY_STYLES:
+    style = _MONEY_STYLES.get(code)
+    if style is None:
         return f'{amount:,.2f} {code}'
-    symbol, symbol_last, decimals = _MONEY_STYLES[code]
-    digits = f'{amount:,.{decimals}f}'
-    return f'{digits}{symbol}' if symbol_last else f'{symbol}{digits}'
+    digits = f'{amount:,.{style.decimals}f}'
+    if style.symbol_after:
+        return digits + style.symbol
+    return style.symbol + digits
 
 
 # Dashboard

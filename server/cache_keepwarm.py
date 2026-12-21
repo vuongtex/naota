@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 PING_AFTER_S = 50 * 60
@@ -82,28 +82,43 @@ class _Window:
         return bool(self.prefix_tokens) and self.prefix_tokens < MIN_PREFIX_TOKENS
 
 
+def _read_the_prefix(outcome: dict) -> bool:
+    return ping_was_warm(int(outcome.get('cache_read') or 0), int(outcome.get('cache_write') or 0))
+
+
 def _failure_result(error: Exception) -> dict:
     return {'ok': False, 'reason': f'{type(error).__name__}: {error}'}
 
 
-@dataclass
 class KeepWarm:
-    enabled: Callable[[], bool] = _switched_off
-    window_min: Callable[[], int] = _default_window
-    busy: Callable[[str], bool] = _never_busy
-    now: Callable[[], float] = time.time
-    windows: dict[str, _Window] = field(default_factory=dict)
-    limited_until_real: bool = False
-    log: list[dict] = field(default_factory=list)
+    """Keep-warm state for every chat, plus the hooks it asks: the switch, window, busy, clock."""
+
+    def __init__(
+        self,
+        enabled: Callable[[], bool] = _switched_off,
+        window_min: Callable[[], int] = _default_window,
+        busy: Callable[[str], bool] = _never_busy,
+        now: Callable[[], float] = time.time,
+        windows: dict[str, _Window] | None = None,
+        limited_until_real: bool = False,
+        log: list[dict] | None = None,
+    ):
+        self.enabled = enabled
+        self.window_min = window_min
+        self.busy = busy
+        self.now = now
+        self.windows = {} if windows is None else windows
+        # Set by a usage-limit answer; only the next real turn clears it.
+        self.limited_until_real = limited_until_real
+        self.log = [] if log is None else log
 
     def note_turn(self, key: str, engine: Any, prefix_tokens: int = 0) -> None:
         """A real turn ended on the subscription engine, so the chat starts a new window."""
         if key and engine is not None:
             self.limited_until_real = False
-            opened = self.now()
-            tokens = int(prefix_tokens or 0)
+            started = self.now()
             self.windows[key] = _Window(
-                key=key, engine=engine, last_real_at=opened, prefix_tokens=tokens
+                key=key, engine=engine, last_real_at=started, prefix_tokens=int(prefix_tokens or 0)
             )
 
     def forget(self, key: str) -> None:
@@ -111,31 +126,34 @@ class KeepWarm:
             del self.windows[key]
 
     def _span(self) -> int:
-        wanted = int(self.window_min() or DEFAULT_WINDOW_MIN)
-        return 60 * max(1, min(wanted, MAX_WINDOW_MIN))
+        minutes = int(self.window_min() or DEFAULT_WINDOW_MIN)
+        return 60 * max(1, min(minutes, MAX_WINDOW_MIN))
+
+    def _wants_ping(self, chat: _Window, clock: float) -> bool:
+        if chat.too_small() or clock - chat.idle_since() < PING_AFTER_S:
+            return False
+        return not self.busy(chat.key)
 
     def due(self) -> list:
         """Windows that should get a ping now; any window past its span is removed meanwhile."""
-        active = self.enabled()
-        if self.limited_until_real or not active:
-            return []
-        clock, span = self.now(), self._span()
-        picked = []
-        for chat in tuple(self.windows.values()):
-            if chat.stopped:
-                pass
-            elif clock - chat.last_real_at > span:
+        switched_on = self.enabled()
+        picked: list = []
+        if not switched_on or self.limited_until_real:
+            return picked
+        clock = self.now()
+        span = self._span()
+        for chat in [live for live in self.windows.values() if not live.stopped]:
+            if clock - chat.last_real_at > span:
                 self.windows.pop(chat.key, None)
-            elif not chat.too_small():
-                rested = clock - chat.idle_since() >= PING_AFTER_S
-                if rested and not self.busy(chat.key):
-                    picked.append(chat)
+            elif self._wants_ping(chat, clock):
+                picked.append(chat)
         return picked
 
     def _remember(self, chat: _Window, outcome: dict) -> None:
-        line = dict(key=chat.key, at=chat.last_ping_at)
-        line.update((name, outcome.get(name)) for name in _PING_LOG_FIELDS)
-        self.log.append(line)
+        entry = {'key': chat.key, 'at': chat.last_ping_at}
+        for name in _PING_LOG_FIELDS:
+            entry[name] = outcome.get(name)
+        self.log.append(entry)
         self.log = self.log[-_PING_LOG_SIZE:]
 
     def _settle(self, chat: _Window, outcome: dict) -> None:
@@ -143,42 +161,39 @@ class KeepWarm:
         if not outcome.get('ok'):
             self.limited_until_real = self.limited_until_real or bool(outcome.get('limit'))
             chat.stopped = str(outcome.get('reason') or 'ping failed')[:200]
-        elif ping_was_warm(
-            int(outcome.get('cache_read') or 0), int(outcome.get('cache_write') or 0)
-        ):
+        elif _read_the_prefix(outcome):
             chat.last_warm_at = chat.last_ping_at
         else:
             chat.stopped = 'cold'
 
     async def tick(self) -> int:
-        """Ping every due window once and say how many pings went out. It never raises."""
-        pinged = 0
-        for chat in self.due():
+        """Ping each due window once; returns how many pings were sent and never raises."""
+        chats = self.due()
+        for chat in chats:
             try:
                 outcome = await chat.engine.warm_ping()
             except Exception as error:  # noqa: BLE001
                 outcome = _failure_result(error)
             chat.last_ping_at = self.now()
             chat.pings += 1
-            pinged += 1
             self._remember(chat, outcome)
             self._settle(chat, outcome)
-        return pinged
+        return len(chats)
 
     def last_warm(self, key: str) -> float:
         """When this chat's cache was last known warm, or 0.0 if it has no window.
 
-        That moment is its latest real turn or a later ping that read the prefix. No window means
-        keep-warm is off, the server restarted, or the chat uses another engine. The cold-cache
+        That is its latest real turn or a later ping that read the prefix. No window means
+        keep-warm is off, the server restarted, or the chat runs on another engine. The cold-cache
         rule (compaction.cold_cache_rotates) asks here, so a chat kept warm is never rotated.
         """
         chat = self.windows.get(key)
         return 0.0 if chat is None else max(chat.last_real_at, chat.last_warm_at)
 
     def status(self) -> dict:
-        return dict(
-            enabled=bool(self.enabled()),
-            windows=len(self.windows),
-            limited=self.limited_until_real,
-            recent=self.log[-_STATUS_RECENT:],
-        )
+        return {
+            'enabled': bool(self.enabled()),
+            'windows': len(self.windows),
+            'limited': self.limited_until_real,
+            'recent': self.log[-_STATUS_RECENT:],
+        }

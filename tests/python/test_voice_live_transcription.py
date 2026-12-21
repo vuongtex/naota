@@ -8,6 +8,7 @@ separately from the model's turns.
 
 from _paths import ROOT, SERVER  # noqa: F401
 import asyncio
+import dataclasses
 import json
 import unittest
 from unittest.mock import patch, AsyncMock
@@ -78,13 +79,13 @@ class TranscriptionFrames(unittest.TestCase):
         self.assertEqual(self.user_said(''), [])
 
 
+@dataclasses.dataclass
 class StubSocket:
-    """Stands in for the websocket only; GeminiLive's own connect and close logic still runs."""
+    """Replaces only the websocket itself; GeminiLive still runs its real connect and close."""
 
-    def __init__(self):
-        self.inbox = asyncio.Queue()
-        self.sent = []
-        self.closed = False
+    inbox: asyncio.Queue = dataclasses.field(default_factory=asyncio.Queue)
+    sent: list = dataclasses.field(default_factory=list)
+    closed: bool = False
 
     async def send(self, data):
         self.sent.append(json.loads(data))
@@ -93,10 +94,12 @@ class StubSocket:
         return await self.inbox.get()
 
     def __aiter__(self):
-        return self
+        return self._incoming()
 
-    async def __anext__(self):
-        return await self.recv()
+    async def _incoming(self):
+        # `async for frame in socket` keeps pulling queued frames, like the real client does.
+        while True:
+            yield await self.recv()
 
     async def close(self):
         self.closed = True

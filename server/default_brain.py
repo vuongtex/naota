@@ -18,12 +18,9 @@ The chosen folder may be absent; main._default_brain_dir recreates it, the same 
 recreated `Brain Default`, instead of sliding back to the old folder.
 """
 
-from __future__ import annotations
-
 import contextlib
 import json
 import os
-import re
 import threading
 import time
 from pathlib import Path
@@ -31,7 +28,8 @@ from pathlib import Path
 FALLBACK_FOLDER = 'Brain Default'
 POINTER_FILE = '.naota-default-brain.json'
 
-_BAD_CHARACTERS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+# Characters Windows or the path splitter would choke on; ASCII control codes are refused too.
+_FORBIDDEN = frozenset('\\/:*?"<>|')
 _LONGEST_NAME = 200
 
 # Every chat turn and every brain filter asks for the default, so a pointer file is parsed only
@@ -40,11 +38,16 @@ _choices_lock = threading.Lock()
 _choices: dict[str, tuple] = {}
 
 
+def _has_forbidden_character(text: str) -> bool:
+    return any(ch in _FORBIDDEN or ord(ch) < 0x20 for ch in text)
+
+
 def valid_folder(name) -> bool:
     """Whether ``name`` can be the default: one visible path part, no padding, no bad chars."""
     text = str(name or '')
-    tidy = text != '' and text[0] != '.' and text.strip() == text
-    return tidy and len(text) <= _LONGEST_NAME and not _BAD_CHARACTERS.search(text)
+    if not text or text.startswith('.') or text != text.strip():
+        return False
+    return len(text) <= _LONGEST_NAME and not _has_forbidden_character(text)
 
 
 def pointer_path(brains_dir) -> Path:
@@ -52,26 +55,30 @@ def pointer_path(brains_dir) -> Path:
 
 
 def _load_choice(pointer: Path) -> str | None:
-    try:
+    """The folder named by the pointer file, or None when the file is unreadable or wrong."""
+    record = None
+    with contextlib.suppress(OSError, ValueError):
         record = json.loads(pointer.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(record, dict) or not valid_folder(record.get('folder')):
-        return None
-    return str(record['folder'])
+    named = record.get('folder') if isinstance(record, dict) else None
+    return str(named) if valid_folder(named) else None
+
+
+def _file_stamp(pointer: Path) -> tuple | None:
+    with contextlib.suppress(OSError):
+        meta = pointer.stat()
+        return meta.st_mtime_ns, meta.st_size
+    return None
 
 
 def _cached_choice(pointer: Path) -> str | None:
-    try:
-        meta = pointer.stat()
-    except OSError:
+    stamp = _file_stamp(pointer)
+    if stamp is None:
         return None
     key = str(pointer)
-    stamp = (meta.st_mtime_ns, meta.st_size)
     with _choices_lock:
-        known_stamp, known_choice = _choices.get(key, (None, None))
-    if known_stamp == stamp:
-        return known_choice
+        seen = _choices.get(key)
+    if seen is not None and seen[0] == stamp:
+        return seen[1]
     choice = _load_choice(pointer)
     with _choices_lock:
         _choices[key] = (stamp, choice)
@@ -90,8 +97,23 @@ def path(brains_dir) -> Path:
 
 def brains_dir_from_env() -> Path:
     """BRAINS_DIR resolved the way main.py does it, for code that cannot import main."""
-    fallback = Path(__file__).resolve().parent.parent / 'brains'
-    return Path(os.getenv('BRAINS_DIR', str(fallback)))
+    repo_root = Path(__file__).resolve().parent.parent
+    return Path(os.getenv('BRAINS_DIR', str(repo_root / 'brains')))
+
+
+def _write_pointer(root: Path, pointer: Path, payload: str) -> None:
+    # Written beside the target first; the backup ignores ".tmp", so half a file never syncs. Once
+    # os.replace has moved the draft there is nothing left to clean, so the draft is only removed
+    # when a step fails.
+    draft = pointer.with_name(f'{pointer.name}.tmp')
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        draft.write_text(payload, encoding='utf-8')
+        os.replace(str(draft), str(pointer))
+    except BaseException:
+        with contextlib.suppress(OSError):
+            draft.unlink()
+        raise
 
 
 def set_folder(brains_dir, name: str) -> tuple[bool, str]:
@@ -104,19 +126,11 @@ def set_folder(brains_dir, name: str) -> tuple[bool, str]:
     if not valid_folder(choice):
         return False, 'invalid'
     root = Path(brains_dir)
-    if not (root / choice).is_dir():
+    if not root.joinpath(choice).is_dir():
         return False, 'missing'
     pointer = pointer_path(root)
-    # Written beside the target first; the backup ignores ".tmp", so half a file never syncs.
-    draft = pointer.with_name(f'{pointer.name}.tmp')
-    payload = json.dumps({'folder': choice, 'set_at': int(time.time()), 'v': 1}, ensure_ascii=False)
-    try:
-        root.mkdir(parents=True, exist_ok=True)
-        draft.write_text(payload, encoding='utf-8')
-        os.replace(str(draft), str(pointer))
-    finally:
-        with contextlib.suppress(OSError):
-            draft.unlink()
+    record = {'folder': choice, 'set_at': int(time.time()), 'v': 1}
+    _write_pointer(root, pointer, json.dumps(record, ensure_ascii=False))
     with _choices_lock:
         _choices.pop(str(pointer), None)
     return True, ''
