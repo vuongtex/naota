@@ -50,7 +50,8 @@ flowchart LR
 
 1. **In the browser**, the user types or talks. `dashboard/app.js` owns the WebSocket to `/ws`,
    while `dashboard/voice.js` and the `voice-*.js` files take care of speech.
-2. **The `/ws` handler** lives in `server/main.py`, under the section "WebSocket - Voice chat".
+2. **The `/ws` handler** is `websocket_endpoint` in `server/routes/web_chat.py`; the receive loop
+   it runs is `_chat_socket` in `server/chat_socket.py` (main.py keeps the name, tests replace it).
    Each turn is a server-side job held by `chat_runtime.ChatRuntime`. The socket only subscribes
    to it, so a closed or reloaded tab does not stop the turn.
 3. **The prompt** comes from `build_system_prompt()`. It joins the repo-root `CLAUDE.md` (the
@@ -68,13 +69,14 @@ flowchart LR
    FTS5). Later, `learn.py` may extract memories from it.
 
 The other ways in (Telegram, the Zalo Bot channel, the CLI and dedicated chatbots) all go
-through one common shell: `_tg_answer()` / `_tg_answer_engine()` in `main.py`, called with
+through one common shell: `_tg_answer()` in `main.py` with `_tg_answer_engine()` from
+`bot_tool_turns.py`, called with
 `channel="telegram"`, `"zalo"`, `"cli"` and so on. Build any new channel on that shell; do not
 duplicate it.
 
 ## Engines: the replaceable brain
 
-There are 12 providers in `PROVIDER_DEFS` (`server/main.py`). The `kind` of a provider says what
+There are 12 providers in `PROVIDER_DEFS` (`server/provider_cards.py`, imported back on `main.py`). The `kind` of a provider says what
 it can do, not who sells it:
 
 - **`cli`**: `anthropic-cli` (Claude Code), `grok-cli` and `antigravity-cli`. Code:
@@ -178,7 +180,8 @@ There are roughly 160 modules. Each file opens with a docstring saying why it ex
 that first. Below, one line per module, grouped by topic.
 
 **Platform and security**
-- `main.py`: the FastAPI app with most HTTP routes, prompt building and wiring (next section).
+- `main.py`: the FastAPI app, its middleware, and the wiring that registers every route module
+  in order (next section).
 - `config.py`: `STATE_DIR`, reading and writing `settings.json` with secret fields encrypted,
   admin auth.
 - `secrets_store.py`: Fernet encryption at rest (prefix `enc:`), with the key in
@@ -214,6 +217,31 @@ that first. Below, one line per module, grouped by topic.
 - `team_host.py`: team engine host code split out of `main.py` (plan-account rotation for team
   steps, gated steps, leader admin commands, the per-assistant judge, learned mirror, team
   documents). It reads `main.py` names at call time, so a test patching `main.<name>` still works.
+  The second split (wave 2, December 2026) moved the rest of the logic out of `main.py`. Each new
+  module is written fresh and registered, or handed `main.py`'s names, at the spot of its old block:
+  - `app_guards`, `memory_layout`, `prompt_assembly`: CSRF and sign-in gates, the static mount,
+    memory folders, `build_system_prompt()` and its blocks.
+  - `routes/owner_auth`, `provider_cards`, `resonance_glue`: `/`, `/stop`, sign-in, two-factor,
+    account tokens and the Security tab; `PROVIDER_DEFS` and the Models cards; Resonance and core loop glue.
+  - `chat_routing`, `engine_streams`, `write_path`, `reasoning_levels`, `routes/provider_settings`:
+    choosing the engine and model of a turn, the per-engine streams, the confirmed write path,
+    thinking levels, provider settings.
+  - `brain_paths`, `routes/file_manager`: brain folders, export/import, Studio files, File Manager.
+  - `improvement_loops`, `scheduler_glue`: self-improving loops, learn, the schedulers' glue.
+  - `chat_background`, `capabilities_index`, `routes/media_plugins`, `routes/app_update`: background
+    work of a chat, the capabilities index, plugins and image generation, version and app update
+    (still only on the owner's Update button).
+  - `routes/voice`: TTS, STT, chat suggestions and the `/ws/voice-live` call.
+  - `chat_turn`, `routes/web_chat`, `chat_socket`, `model_gates`: storing a turn, the `/ws` turn and
+    its receive loop, Naota Gate.
+  - `routes/home_ollama`, `telegram_core`, `bot_turn_parts`, `bot_tool_turns`, `telegram_menus`,
+    `github_watch`: local Ollama, the Telegram core, shared bot-turn pieces, bot turns with tools,
+    Telegram menus, GitHub in chat.
+  - `routes/cli_channel`, `web_chat_commands`, `routes/team_share`, `pulse_glue`, `learned_tab`,
+    `improvement_wiring`, `routes/office_page`: the CLI channel, web chat slash commands, team
+    sharing, the agents' pulse, the Learned tab, improvement routes, the Office page.
+  Modules that need many `main.py` names (`chat_turn`, `team_host`, `telegram_menus`...) get its
+  globals and look each name up when they run, so a test that patches `main.<name>` reaches them.
 - Text tests that used to read `main.py` read the whole "main family" through
   `main_family_source()` (`tests/python/_paths.py`, `tests/js/_main_source.js`): `main.py` plus
   every split module in `MAIN_PARTS`. A new split adds its file there.
@@ -349,28 +377,25 @@ with `ui_targets.py` (so a tool can drive the dashboard). Spec: voice-call-spec.
 
 ## Finding your way in `server/main.py`
 
-`main.py` runs to about 28,000 lines (many route groups now live in `routes/`, see above),
-so do not read it from start to end. Banner comments
-(`# ====...` and then a title line) divide it into sections; search for `# ===` to hop between
-them. From top to bottom:
+`main.py` is now about 5,400 lines and holds almost no logic of its own: it builds the app, adds
+the middleware in order, and registers each route module at the spot its block used to sit, so the
+route table and the startup order stay as they were. Section titles are one line,
+`# ---- <title> ----`; search for `# ----` to hop between them. From top to bottom:
 
-- **Lines 1 to about 1270:** imports, `app = FastAPI(...)`, middleware (CSRF guard, auth guard,
-  static caching, gzip, the `naota_lang` cookie), the `/static` mount, `CLAUDE_MD_PATH` and the
-  cap on the prompt kernel, memory seeding, `build_system_prompt()`, `BRAINS_DIR`, and the `/`
-  route that rewrites asset URLs.
-- **Auth**, **Providers** (`PROVIDER_DEFS`, `_effective_main`, engine helpers,
-  `_api_stream_mcp`) and **Settings**.
-- **Connector catalog + MCP Hub** (`/hub/mcp`, `/connect/*`) and **GitHub sync of brains**.
-- **Studio** (agents, skills, workflows), **File manager** and **Dataview lite**.
-- **Self-improving loops**, **Self-learning**, **Kanban task queue**, **Reminders**,
-  **Background jobs of one chat**, **Naota index** and **Plugins**.
-- **Version and updates**, **Autostart**, **Inbox and push**, **Branding**, **TTS** and
-  **Voice V2**.
-- **Workflow sessions**, `_persist_turn()`, and then **WebSocket `/ws`** (the main chat turn).
-- **Terminal**, **Sessions**, **Conversation assets**, **Projects** and **Local Ollama**.
-- **Telegram bot** (`_tg_answer`), **bot turns with tools**, **owner Zalo Bot**, **Dedicated
-  chatbots**, **CLI channel** (`/chat`), **slash commands** and the **group reply judge**.
-- **Startup and shutdown hooks**, right at the end.
+- **Imports**, grouped by topic, then the shared runtimes and `app = FastAPI(...)`.
+- **Middleware** (gzip, CORS for local development, the CSRF and sign-in gates, static caching, the
+  bot shield), the `/static` mount, and the prompt kernel and memory folders.
+- **What the qualified trial vouches for**: the functions `improvement_trial_dashboard.py` checks are
+  compiled from `main.py` itself, so they stay defined here.
+- **Sign-in and account** (`routes/owner_auth.py`), **Models cards**, **Resonance glue**,
+  **Settings**, **live model lists**, **Memories**, **Agent recall**, **Usage**, **Workflow runner**.
+- **Self-improving loops**, **self-learning** and **the schedulers** (Kanban, reminders, the Mine
+  tab, scouts, webhooks, startup hooks), including `_update_git_checkout`.
+- **Changelog**, **Voice**, **chat turns** and the **`/ws` socket**, Naota Gate, terminal, chats,
+  projects.
+- **Muse**, **Telegram** (`_tg_answer`), **bot turns**, **Zalo Bot**, **the CLI channel**.
+- **Routes added at the end of the table** with the boot and shutdown hooks, **teams**, the
+  agents' pulse, improvement routes, and the `/batch` route, which ends the file.
 
 The feature modules (`learn.py`, `tasks.py`, `reminders.py`, `self_improve.py`) and `routes/*`
 each expose `register(app, deps)`. `main.py` gives them what they need in a `deps` object, so
