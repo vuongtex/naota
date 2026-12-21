@@ -139,7 +139,7 @@ const
 var
   BootOk: Boolean;          { True once bootstrap.ps1 ended with exit code 0 }
   BootMemo: TNewMemo;       { the box on the Installing page that shows the bootstrap output }
-  BootLogFile: String;      { those same lines on disk ({app}\install.log) }
+  BootLogFile: String;      { those same lines on disk, in install.log inside the app folder }
   BootLastError: String;    { text of the latest "[LOI] ..." line, for the failure message }
 
 { The clone with the code and the user's brain. bootstrap.ps1 defaults -Dir to the same folder. }
