@@ -127,7 +127,7 @@ def bot_tool_stream(prov, key, model, messages, reasoning, tools, route, *, brai
             # all `tools` says here, the isolation itself lives in `_claude_sub_stream_tools`.
             return host._claude_sub_stream_tools(model, messages, reasoning, brain=brain,
                                                  tag=tag_bot, mode=level)
-        if prov == 'antigravity-cli':
+        if prov == "antigravity-cli":
             # An isolated ACP session that sees only the bot's hub entry, never the CLI's tools.
             return host._antigravity_bot_stream(model, messages, reasoning, brain=brain,
                                                 tag=tag_bot, muc_quyen=level)

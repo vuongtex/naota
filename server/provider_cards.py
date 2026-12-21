@@ -392,8 +392,8 @@ def _tg_dat_model(cfg, provider, model, chat_key):
 # Providers whose legacy `engine` value is their own id. The rest (Claude Code, and anything
 # unknown) are stored as "cli".
 _SAME_NAME_ENGINES = (
-    'openrouter', 'anthropic-api', 'openai', 'openai-oauth', 'gemini', 'antigravity-cli',
-    'grok-cli', 'groq', 'deepseek', 'ollama', 'openai-compat', 'anthropic-compat', 'muse',
+    "openrouter", "anthropic-api", "openai", "openai-oauth", "gemini", "antigravity-cli",
+    "grok-cli", "groq", "deepseek", "ollama", "openai-compat", "anthropic-compat", "muse",
 )
 
 

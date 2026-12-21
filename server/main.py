@@ -13,24 +13,19 @@ the system prompt in prompt_assembly.py; their names are imported back here beca
 # port_guard.py). Importing main from a test leaves it a no-op.
 import port_guard
 port_guard.claim_port()
-import brain_seed_i18n, brain_label, brain_export, vault_tree_prefs, default_brain   # noqa: F401,E401
-# Brain seeds in the owner's language, display names apart from folders, whole-brain .zip export, the Vault tree's
-# pinned and open folders (2026-11-11), and which brain is the default (a choice since 2026-11-09).
 import kept, localefmt   # noqa: E401  (in-memory values the event loop reads; time zone and per-device language)
 # The standard library and third-party packages. `sys` is imported once up here on purpose: error branches all over
 # this file write to sys.stderr, and a forgotten local import there only fails when something else already has,
 # turning one log line into a NameError that ends the whole flow.
-import os, json, math, asyncio, contextlib, contextvars, dataclasses, glob, hashlib   # noqa: F401,E401
+import os, json, math, asyncio, contextlib   # noqa: F401,E401
 import inspect  # noqa: F401  (a test reads main.inspect)
 import sys
-import uuid  # noqa: E402
 from pathlib import Path
-import re, urllib.parse, secrets, filecmp, shutil, time, yaml, fastyaml   # noqa: F401,E401
-from fastapi import Body, File, FastAPI, Form, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
+import secrets, time   # noqa: F401,E401
+from fastapi import FastAPI, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
-from fastapi.staticfiles import StaticFiles  # noqa: F401
+from fastapi.responses import JSONResponse
 # No edge_tts here: _tts_edge and /tts/voices load it when needed. It was 944 of the 2,263 ms main took to import
 # (41%) and pulled aiohttp (212 ms) into startup for an optional feature most sessions never touch, and a slow
 # start eats into the deploy health check's window on a VPS.
@@ -50,78 +45,75 @@ ws_compat.disable_deflate()
 accept_guard.install()
 
 # ---- Engines, models and plans ----
-from claude_cli import (  # noqa: E402
+from claude_cli import (  # noqa: F401,E402  (read as main.<name>)
     CodexCLI, _empty_mcp_file, auth_login_ui_code, auth_login_ui_start, cancel_all, claude_engine, find_claude_cli,
     find_codex_cli, auth_logout as claude_auth_logout, auth_status as claude_auth_status,
 )
 # The `claude` binary and its model catalogue, the effort levels Codex declares per model, the composer's Fast mode
 # bolt, settings, async /chat jobs (POST /chat/jobs) and the update bookkeeping.
-import claude_cli, codex_models, fast_mode   # noqa: E401,E402
+import claude_cli, codex_models   # noqa: F401,E401,E402  (read as main.<name>)
 import config as cfgmod  # noqa: E402
-import chat_jobs, update_state   # noqa: F401,E401,E402
+import chat_jobs  # noqa: F401,E402
 from update_state import (  # noqa: E402,F401
     ver_tuple as _ver_tuple, ver_newer as _ver_newer, read_state as _read_update_state,
     write_state as _write_update_state, record_boot_version as _record_boot_version,
-    update_outcome as _update_outcome,
 )
 # Brains on git and GitHub backup (20/11/2026), the engine layer, images in and out of a turn (another brain
 # describes an image a bot's own model cannot see), ChatGPT sign-in, and a plan card that lost its sign-in moving
 # the turn on as if out of quota (2026-11-12).
-import git_brain, backup_github, engine, vision_input, borrowed_eyes, image_vision   # noqa: E401,E402
+import git_brain, backup_github, engine, borrowed_eyes, image_vision   # noqa: E401,E402
 import openai_oauth, signin_loss   # noqa: E401,E402
 # A customer bot's answers lose junk spam tokens and the line written before a tool call; `claude update` runs daily so new
 # models appear; Windows children start without a console window; old WYSIWYG damage to .md files is repaired.
-import glitch_tokens, turn_lead_in, claude_update, winproc, md_repair   # noqa: E401,E402
+import glitch_tokens, claude_update   # noqa: E401,E402
 import terminal   # noqa: E402  (the Code tab's real terminal: pty on POSIX, pipes on Windows)
 # The Coding page's repo, branch and worktree per session; Antigravity (`agy`) and Grok Build (`grok`); two-factor
 # codes; how the Claude Code plan signs in, including the one-year `claude setup-token` from the Models card
 # (2026-11-22); and the engine of background work.
-import coding_store, antigravity_cli, grok_cli, totp, claude_auth, claude_setup_token, aux_engine   # noqa: E401,E402
+import coding_store, antigravity_cli, grok_cli, totp, claude_auth, aux_engine   # noqa: F401,E401,E402  (read as main.<name>)
 # Provider order and accounts per card, a fitting model for a new assistant, the 5-hour and weekly meters, several
 # accounts on one plan card, a locked account pausing its card, the gateway key lists, and Muse.
-import model_routing, agent_model_pick, plan_limits, plan_accounts, plan_ban, adv_keys, muse   # noqa: E401,E402
+import model_routing, plan_accounts   # noqa: F401,E401,E402  (read as main.<name>)
 
 # ---- Connections, plugins and security ----
 import mcp_store, mcp_client   # noqa: E401,E402
 import mcp_catalog  # noqa: F401,E402  (test_cred_exchange patches main.mcp_catalog)
 import mcp_hub   # noqa: E402
-from improvement_task_skill_turn import TaskSkillTurn  # noqa: E402
 # Connection health and its plain-language errors, purge (the one owner of cleanup when a connection goes), pack
 # assistants getting a model, every brain's Naota/index.md kept current, plugins (tools and hooks for every engine
 # through the hub), CSRF and DNS-rebinding rules, and the account security log.
-import connect_health, purge, pack_vault, ops_index_watch, plugins_host, web_security, security_log   # noqa: E401,E402
+import connect_health, purge, pack_vault, plugins_host, web_security, security_log   # noqa: E401,E402
 # Image generation on the ChatGPT plan (image_generation through Codex Responses), the media cache pruner (attachments/ and inbox/), and the
 # Browser page's downloads in attachments/browser/, which that pruner leaves alone.
-import image_gen, media_gc, browser_downloads   # noqa: E401,E402
+import media_gc, browser_downloads   # noqa: E401,E402
 
 # ---- Notices, voice and the learning loop ----
 # The inbox (a lasting note for every background result), each bell item's headline, which notices ring, and Web
 # Push with its own encryption.
-import inbox, notice_text, notify_policy, webpush   # noqa: E401,E402
+import inbox, webpush   # noqa: F401,E401,E402  (read as main.<name>)
 # Voice notes to text (Whisper on Groq) for Telegram and Zalo, running turns per brain for delegation tools, the
 # progress block's one-line tool labels, and the plan card fed by TodoWrite / update_plan.
-import stt, luot_dang_chay, turn_plan   # noqa: E401,E402
-import tool_label  # noqa: E402
+import stt, luot_dang_chay   # noqa: E401,E402
 # Misheard words fixed in context (Nauta -> Naota), the final rewrite of a dictation by the main brain, and the
 # suggested next message after a reply (ghost text that Tab fills in).
-import nghe_sua, transcript_fix, next_prompt   # noqa: E401,E402
+import nghe_sua  # noqa: E402
 # Naota Core's improvement loop with its knobs: the Automatic background model, each job's lightest model that gets it done, the
 # pinned tools, naota_tune from chat, and naota_improve (backup, undo, own code, update).
-import auto_background, job_scorecard, core_loop, tool_pins, job_tune, self_upgrade   # noqa: E401,E402
-import phien_am, voice_privacy   # noqa: E401,E402  (English words said the Vietnamese way)
+import job_scorecard, core_loop, tool_pins, job_tune, self_upgrade   # noqa: E401,E402
+import voice_privacy  # noqa: E402
 voice_privacy.install()
 import oauth_mcp  # noqa: F401,E402  (the OAuth routes are in routes/connect.py; tests patch main.oauth_mcp)
 # The SYSTEM layer of default skills and loops, an assistant's owner rules with their guard, the shape a
 # NAOTA_LESSON is stored in, and the six criteria of an independent check.
-import system_sync, agent_rules, lesson_format, verify_rubric   # noqa: E401,E402
+import system_sync, agent_rules   # noqa: F401,E401,E402  (read as main.<name>)
 # Skills: one discovery source (<brain>/skills) for every engine, the ones that fit a turn by their whole text, and
 # a count of the ones really used through naota_use_skill; agent/skill/workflow bundles move as .zip files.
-import skill_router, skill_finder, skill_usage, share_bundle   # noqa: F401,E401,E402
+import skill_router, skill_usage, share_bundle   # noqa: F401,E401,E402
 import ssl_shared   # noqa: E402  (one SSL context for every httpx client, built off the event loop)
 ssl_shared.install()
 # Public share links and their page, token and cost counts for every provider, the token dashboard, and savings,
 # milestones, forecast and budget.
-import share_store, share_render, usage_store, usage_index, usage_saving   # noqa: E401,E402
+import share_render, usage_store, usage_index   # noqa: F401,E401,E402  (read as main.<name>)
 
 # ---- The context runtime, phase by phase ----
 # Phase 0-8: the trace, the derived registry (not a source of truth), the deterministic resolver in shadow, the
@@ -129,36 +121,35 @@ import share_store, share_render, usage_store, usage_index, usage_saving   # noq
 # lease, and the read-only canary and the adaptive canary; `turn_context` tells tool hooks (pre/post_tool_call) who talks.
 import context_runtime, turn_context, capability_registry, capability_resolver, context_compiler   # noqa: E401,E402
 import fast_path_runtime, evidence_store, capability_executor, readonly_path_runtime   # noqa: E401,E402
-import readonly_orchestrator, adaptive_context_runtime, agent_runtime   # noqa: E401,E402
+import readonly_orchestrator, adaptive_context_runtime   # noqa: E401,E402
 # Resonance (engine turn plus host receipt, the goal store with revisions, the goal card API), the Auto registry in
 # step with the assistant files (2026-11-11), quota limits learnt from provider errors, a turn re-run when quota
 # opens again, turns in flight on disk (a restart cuts them, the next process runs them again), suggested limits (the canary's quota profile).
-import resonance, resonance_store, resonance_api, agent_presence   # noqa: E401,E402
-import limit_learner, limit_resume, turn_ledger, model_limits   # noqa: E401,E402
+import resonance, resonance_store, resonance_api   # noqa: E401,E402
+import limit_learner, limit_resume, turn_ledger, model_limits   # noqa: F401,E401,E402  (read as main.<name>)
 import model_router  # noqa: F401,E402  Phase 12: model per step (workflow_runner.py; tests read main.model_router)
-import workflow_graph, workflow_runtime, write_path_runtime   # noqa: E401,E402  (Phases 9 and 10)
+import workflow_graph, write_path_runtime   # noqa: E401,E402  (Phases 9 and 10)
 
 # ---- Channels, bots and the people on them ----
 from telegram_bot import TelegramBot, parse_chat_ids as tg_parse_ids  # noqa: E402
 # Telegram's tap buttons, the owner's Zalo Bot, Slack and WhatsApp control channels, and Messenger.
-import telegram_reply_buttons, zalo_bot, owner_channels, messenger_bot   # noqa: E401,E402
+import zalo_bot, owner_channels, messenger_bot   # noqa: E401,E402
 import messenger_setup, messenger_oauth  # noqa: F401,E401,E402  (tests patch main.messenger_setup / _oauth)
 # Channel metadata and files sent back, what already reached a chat, the reply language and its registry, live
 # background work (and empty "I'll report back" promises), shell jobs an engine left running, which chat the owner
 # is reading, what earns a buzz, and the bell for a long turn that finished after the owner left.
-import channel_context, delivery_ledger, lang as lang_mod, lang_registry   # noqa: E401,E402
-import background_status, tien_trinh_nen, push_presence, push_policy, turn_done_notice   # noqa: E401,E402
+import channel_context, lang as lang_mod, lang_registry   # noqa: E401,E402
+import tien_trinh_nen, push_presence, push_policy, turn_done_notice   # noqa: F401,E401,E402  (read as main.<name>)
 # The customer conversation log and its unanswered questions, asking for a person, and the supervisor of
 # dedicated bots (one Telegram poller each).
-import chatbot_log, bot_need_human, chatbot_runtime, agent_avatar   # noqa: E401,E402
-import chat_delete_files  # noqa: F401,E402 - a chat's files go with it
+import chatbot_log, bot_need_human, chatbot_runtime, agent_avatar   # noqa: F401,E401,E402  (read as main.<name>)
 # Assistants: tags, the Docker container's own agy/grok install, attached documents and links, memory loaded by
 # search, and the agent: and workflow: channels that change how _do_turn runs a turn.
-import agent_tags, cli_autoinstall, agent_assets, agent_recall, workflow_chat   # noqa: E401,E402
+import agent_tags, agent_recall, workflow_chat   # noqa: E401,E402
 # Naota Core, the pure prompt and attachment templates (no live reads), memory controls with the Learned tab and
 # naota_memory (agent lessons too), what was learnt about a project (2026-11-13) and the "Đã nhớ · Hoàn tác" receipt.
 import naota_core, main_prompt_rendering, main_attachment_rendering   # noqa: F401,E401,E402
-import memory_control, agent_learned, memory_chat, project_context, memory_receipt   # noqa: E401,E402
+import memory_control, agent_learned, memory_chat, project_context   # noqa: E401,E402
 # The group-chat judge, its store of decisions and thresholds, and its review by the main brain.
 import chatbot_reply_policy, chatbot_reply_policy_store, chatbot_reply_policy_review   # noqa: E401,E402
 # The bot records, tokens in secrets_store, channel accounts, brain spellings, the customer inbox (customer ->
@@ -166,23 +157,22 @@ import chatbot_reply_policy, chatbot_reply_policy_store, chatbot_reply_policy_re
 import chatbot_store, channel_accounts, brain_ident, conversations, customer_profile, customer_avatar   # noqa: E401,E402
 # Personal Zalo read from MCP by cursor, docker or native (see _deploy_mode), the Node.js security notice, local
 # Ollama models, and PROJECT_INSTRUCTIONS_MAX for the project block.
-import zalo_personal_channel, deploy_info, node_security, ollama_local, sessions   # noqa: E401,E402
+import zalo_personal_channel, deploy_info, ollama_local, sessions   # noqa: F401,E401,E402  (read as main.<name>)
 # T2/T3: reaction values, the feedback projector, scoped lessons with teammates' feedback, the daily quota of
 # self-started turns (agent_daily_calls), reaction reviews that apply and roll back, and the shared turn ledger.
-import reaction_values, feedback_projector, agent_lessons, agent_budget, agent_review, agent_ledger   # noqa: E401,E402
+import reaction_values, feedback_projector, agent_lessons, agent_budget, agent_review, agent_ledger   # noqa: F401,E401,E402  (read as main.<name>)
 from sessions import get_store  # noqa: E402  (the conversation store: sqlite + fts5)
 # Long chats summarised for API engines, and the "/" commands shared by web and Telegram (/plan /compact /usage).
-import compaction, lenh_he_thong   # noqa: E401,E402
+import compaction  # noqa: F401,E402  (read as main.<name>)
 from chat_runtime import ChatRuntime  # noqa: E402
 # naota_ui driving the dashboard, spoken page names, and Voice V2: the protocol, the voice's own brain, Gemini Live
 # or OpenAI Realtime, the second ear, private partner chats' unread state, messages sent mid-turn (Codex takes them
 # mid-way), engines kept warm between turns (agy, Claude Code), ChatGPT Live and the mic button's call picker.
-import ui_bridge, ui_targets, voice_turn_protocol, voice_brain, voice_live, voice_ear   # noqa: E401,E402
-import agent_notify, steer_inbox, codex_steer, warm_pool, agy_warm   # noqa: E401,E402
-import claude_warm, codex_realtime, voice_call   # noqa: E401,E402
+import ui_bridge, voice_ear   # noqa: E401,E402
+import agent_notify, steer_inbox, warm_pool, agy_warm   # noqa: F401,E401,E402  (read as main.<name>)
+import claude_warm  # noqa: F401,E402  (read as main.<name>)
 
 app = FastAPI(title="NAOTA")
-import voice_persona  # noqa: E402  (a call opened from a partner's chat speaks as that partner)
 
 # ---- Runtimes shared by the whole process ----
 _CHAT_RUNTIME = ChatRuntime()
@@ -246,7 +236,7 @@ for _mime_type, _suffix in (("image/webp", ".webp"), (_OFFICE + "spreadsheetml.s
                             (_OFFICE + "wordprocessingml.document", ".docx"),
                             (_OFFICE + "presentationml.presentation", ".pptx")):
     mimetypes.add_type(_mime_type, _suffix)
-import tinh_gon, static_bundle  # noqa: E401,E402
+import tinh_gon  # noqa: E402
 import session_assets_scan  # noqa: E402,F401
 
 import app_guards  # noqa: E402
@@ -293,7 +283,8 @@ async def _auth_guard(request, call_next):
 # Minified scripts and styles are cached on disk across restarts, outside the code tree so an update never ships a
 # stale copy, and keyed by each file's bytes so only changed files are minified again (tinh_gon.set_cache_dir).
 tinh_gon.set_cache_dir(Path(cfgmod.STATE_DIR, "cache", "static-min"))
-app.mount("/static", app_guards.MinifiedStaticFiles(directory=str(DASHBOARD_PATH)), name="static")
+from app_guards import MinifiedStaticFiles as _TinhGonStatic  # noqa: E402  (test_tinh_gon reads this line)
+app.mount("/static", _TinhGonStatic(directory=str(DASHBOARD_PATH)), name="static")
 
 
 class _NenTinh:
@@ -1173,10 +1164,6 @@ resonance_api.register(app, _RESONANCE_API_DEPS)
 # A4: the in-process hub tool `naota_submit_deliverable` reuses the server's own dependencies.
 resonance.set_deps_provider(_resonance_deps)
 
-# Header imports that only the code moved above still used. They stay bound on main (tests patch some of them, such as
-# main.auto_background) until the merge step tidies the header of main.py.
-_MOVED_CODE_IMPORTS = (HTMLResponse, claude_setup_token, auto_background, usage_saving, agent_presence,
-                       cli_autoinstall)
 
 
 # Models REMOVED from Naota that an old settings file may still name. `chatgpt-web` drove chatgpt.com through a
@@ -1836,10 +1823,6 @@ _safe_path = brain_paths.confined_path
 _files_rel = brain_paths.ceiling_rel
 _scan_note_md = brain_paths.scan_note
 
-# Imports at the top of main.py that only the code split out of this part still used. Named here so
-# pyflakes keeps quiet until the top of the file is tidied when the split is merged.
-_SPLIT_OUT_IMPORTS = (agent_runtime, brain_export, fastyaml, FileResponse, lesson_format, md_repair,
-                      vault_tree_prefs, verify_rubric, workflow_runtime, yaml)
 
 
 # The trial dashboard (improvement_trial_dashboard._VERIFIED_HOST_FUNCTIONS) proves that these names are
@@ -2622,9 +2605,8 @@ learn_feature.deps.enqueue_task, tasks_feature.deps.learn_hook = tasks_feature.e
 import reminders as reminders_mod  # noqa: E402
 import webhook_lazy  # noqa: E402  (route table only; the webhook platform itself loads at startup)
 import incident_desk as incident_desk_mod  # noqa: E402
-import change_receipt  # noqa: E402
 import team_bundle  # noqa: E402
-import chat_recall  # noqa: E402
+import chat_recall  # noqa: F401,E402  (read as main.<name>)
 import cache_keepwarm  # noqa: E402
 
 
@@ -2810,9 +2792,6 @@ from chat_background import on_job_finished as _khi_tien_trinh_xong  # noqa: E40
 from chat_background import push_chat_answer as _push_chat_answer  # noqa: E402,F401
 from chat_background import strip_file_uri as _go_file_uri  # noqa: E402,F401
 from chat_background import unbacked_promise_note as _canh_bao_hua_suong  # noqa: E402,F401
-# These head-of-file imports now serve only the modules split out of this block. They stay
-# until the merge step tidies the head of main.py, which every split shares.
-_HEAD_IMPORTS_IN_USE_ELSEWHERE = (background_status, image_gen, ops_index_watch, urllib.parse, winproc)
 
 
 async def _nhan_nuoi_tien_trinh(tag: str, brain: str, owner_chat: str, final_text: str,
@@ -3745,10 +3724,6 @@ from routes.voice import _voice_partner_settings  # noqa: E402,F401
 from routes.voice import _voice_brain_conf  # noqa: E402,F401
 from routes.voice import _voice_ask_naota  # noqa: E402,F401
 from routes.voice import _VOICE_SHARED_RUNS  # noqa: E402,F401
-# Imported at the top of main.py and now used only by routes/voice.py and routes/changelog.py.
-# Named once here so the split keeps the pyflakes count flat; the merge step drops these imports
-# together with this line.
-_MOVED_OUT_IMPORTS = (codex_realtime, node_security, phien_am, voice_call, voice_live, voice_persona)
 
 
 # ---- Storing a chat turn, workflow chat turns, the fast voice lane log (chat_turn.py) ----
@@ -3768,12 +3743,9 @@ from chat_turn import _fast_lane_skipped as _bao_lan_nhanh_bo_qua  # noqa: E402,
 
 
 # ---- The chat WebSocket /ws and the web chat turn it runs (routes/web_chat.py) ----
-# The receive loop stays here as main._chat_socket (tests replace it); /ws reaches it through the
-# lambda. Only the turn code uses agy_warm, change_receipt and memory_receipt now: their imports at
-# the top stay until the merge step tidies the import block, and this tuple goes with them.
+# The receive loop stays here as main._chat_socket (tests replace it); /ws reaches it through a lambda.
 import routes.web_chat as web_chat_routes  # noqa: E402
 
-_TURN_ONLY_MODULES = (agy_warm, change_receipt, memory_receipt)
 web_chat_routes.register(app, web_chat_routes.WebChatDeps(chat_socket=lambda ws: _chat_socket(ws)))
 from routes.web_chat import websocket_endpoint  # noqa: E402,F401  (tests open main.websocket_endpoint)
 from routes.web_chat import _TurnFrames  # noqa: E402,F401  (the chat socket, tests)
@@ -3835,9 +3807,6 @@ chat_socket.configure(chat_socket.ChatSocketDeps(
     cancel_voice_jobs=lambda *a, **k: huy_viec_nen_giong(*a, **k),
 ))
 from chat_socket import _chat_socket  # noqa: E402,F401  (test và module khác đọc main._chat_socket)
-# The loop was the last user of these two top imports; they stay until the merge step tidies the
-# import block at the top (KE-HOACH 4.2 step 3), and this line keeps pyflakes from counting them.
-_USED_ONLY_BY_CHAT_SOCKET = (WebSocketDisconnect, ui_targets)
 
 
 # ---- Naota Gate: what an outside AI may read and set on a chat (model_gates.py) ---------------------
@@ -5040,6 +5009,7 @@ from bot_tool_turns import (  # noqa: E402,F401
 from telegram_menus import (  # noqa: E402,F401
     AGENT_MAP as _TG_AGENT_MAP,
     MODEL_LISTS as _TG_MODEL_LISTS,
+    SHORT_LABELS as _TG_NHAN_NGAN,   # team_host.gate_alternatives reads main._TG_NHAN_NGAN
     find_agents as _tg_agent_find,
     handle_callback as _tg_callback,
     help_text as _tg_help_text,
@@ -5392,8 +5362,7 @@ resonance_api.register_a5(app, _RESONANCE_API_DEPS)
 
 # -- Team chat groups (T1, spec team-chat) --
 import team_api  # noqa: E402
-import team_runner  # noqa: E402
-import team_engine  # noqa: E402
+import team_engine  # noqa: F401,E402  (read as main.<name>)
 import team_host  # noqa: E402
 
 # Team machinery that no test patches lives in team_host.py. It looks up the names of this module
@@ -5585,7 +5554,6 @@ _TEAM_API = team_api.register(app, team_api.TeamApiDeps(
 
 
 # ---- A team in one file, reactions in private chats, an assistant's Jobs tab (routes/team_share.py) ----
-import agent_jobs  # noqa: E402
 import job_marks  # noqa: E402
 import routes.team_share as team_share_routes  # noqa: E402
 

@@ -1410,7 +1410,7 @@ def _workflow_agent_helpers(brain, tools, mode=None):
                                                skill_served))
         text.append('\nLàm việc trong vault. Tập trung hoàn thành nhiệm vụ, trả kết quả rõ ràng, ngắn gọn.')
         own_model = (meta.get('model') or '').strip() or None
-        return shown, ''.join(text), own_model, (meta.get('model_provider') or '').strip()
+        return shown, ''.join(text), own_model, (meta.get("model_provider") or "").strip()
 
     def own_reasoning(aslug):
         try:
