@@ -12,6 +12,8 @@ import sys
 import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-disclose-')
+# _paths turns the sentence off for every other test; this is the test of the sentence itself.
+os.environ.pop('NAOTA_TEST_NO_AI_DISCLOSURE', None)
 
 import bot_disclosure  # noqa: E402
 import bot_split  # noqa: E402

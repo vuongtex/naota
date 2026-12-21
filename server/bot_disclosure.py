@@ -161,8 +161,16 @@ def link_line(link: str, lang: str = 'vi') -> str:
     return (LINK_LINE_EN if lang == 'en' else LINK_LINE_VI).replace('{link}', link)
 
 
+def _test_off() -> bool:
+    """Only the test bootstrap (tests/python/_paths.py) sets this, so tests can compare exact
+    replies. There is no setting or button behind it: a shop turns the sentence off per bot."""
+    return os.environ.get('NAOTA_TEST_NO_AI_DISCLOSURE') == '1'
+
+
 def prompt_block(bot: Optional[dict]) -> str:
     """The lines added to the bot's system prompt. The code below still enforces the sentence."""
+    if _test_off():
+        return ''
     block = PROMPT_RULE
     link = clean_link((bot or {}).get('privacy_link'))
     if link:
@@ -269,7 +277,7 @@ def apply(
     its own message. `remember=False` adds the sentence without recording it (a draft the owner may
     throw away is not proof the customer was told)."""
     text = str(reply or '')
-    if not text.strip():
+    if not text.strip() or _test_off():
         return text
     asked = asks_if_human(customer_text)
     first = is_on(bot) and not told_recently(channel, account, chat_id, now)

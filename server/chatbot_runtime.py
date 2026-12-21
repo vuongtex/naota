@@ -804,7 +804,9 @@ def build_bot_prompt(bot: BotRecord) -> str:
         )
     # The very last block, so no Agent text or order can talk the bot into posing as a person (AI Law
     # 134/2025 art. 11.1). The sentence itself is added by code in `_make_answer_fn`, not left to the model.
-    blocks.append(bot_disclosure.prompt_block(b))
+    disclosure_rule = bot_disclosure.prompt_block(b)
+    if disclosure_rule:
+        blocks.append(disclosure_rule)
     return '\n'.join(blocks)
 
 

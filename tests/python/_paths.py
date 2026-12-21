@@ -57,6 +57,9 @@ _NO_REAL_SERVICES = {
     # Live bots wait a few random seconds before answering (chatbot_runtime._reply_sleep). Tests
     # look for the answer immediately; test_bot_reply_delay is the one that checks the wait.
     'NAOTA_NO_REPLY_DELAY': '1',
+    # Live bots add "I am the shop's AI assistant" to a new chat (server/bot_disclosure.py, AI Law
+    # 134/2025). Tests compare exact replies and prompts; test_bot_disclosure is the one that checks it.
+    'NAOTA_TEST_NO_AI_DISCLOSURE': '1',
 }
 _os.environ.update(_NO_REAL_SERVICES)
 
