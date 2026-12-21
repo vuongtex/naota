@@ -54,7 +54,7 @@ record('hash changes with content', fetch_page()[link_idx : link_idx + 40] != li
 theme_file.write_text('/* naota-default-mode: light */\n:root{}', encoding='utf-8')
 page_html = fetch_page()
 seed_idx = page_html.find("localStorage.setItem('naota.theme','light')")
-inline_idx = page_html.find("localStorage.getItem('naota.theme')", seed_idx + 1)
+inline_idx = page_html.find('<script id="themeBoot">')  # the pre-paint theme script of index.html
 record('default-mode seed injected', seed_idx > 0)
 record('seed runs before inline theme script', 0 < seed_idx < inline_idx)
 
