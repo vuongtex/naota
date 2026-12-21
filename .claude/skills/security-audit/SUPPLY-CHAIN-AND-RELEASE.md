@@ -9,7 +9,7 @@ Repo có file khoá phụ thuộc (`package-lock.json`, `poetry.lock`, `go.sum`.
 
 - Không chạy workflow CI thật, không đẩy nhánh, không tạo bản phát hành, không tải gói mới về.
 - Lỗ hổng đã biết của một thư viện (CVE) chỉ là lỗi của repo này khi **đường gọi tới phần lỗi có
-  thật** trong mã. Chỉ có phiên bản cũ thì ghi `info` hoặc bỏ qua.
+  thật** trong mã. Chỉ có phiên bản cũ thì không ghi thành lỗi; nhắc trong báo cáo ở phần nên gia cố.
 
 ## Chỗ hay hỏng
 

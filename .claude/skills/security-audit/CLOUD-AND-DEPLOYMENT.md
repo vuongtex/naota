@@ -47,4 +47,5 @@ cấu hình serverless, chính sách IAM, hay script triển khai.
 
 - Ghi rõ file cấu hình, tài nguyên, và **ai từ đâu** lợi dụng được. Cổng mở trong mạng nội bộ đã
   cách ly khác cổng mở ra internet.
-- Quyền rộng một mình là `low` hay `info`, trừ khi chỉ ra đường để kẻ quyền thấp dùng được quyền đó.
+- Quyền rộng một mình chưa phải lỗi: chỉ nhắc ở phần nên gia cố, trừ khi chỉ ra đường để kẻ quyền
+  thấp dùng được quyền đó.
