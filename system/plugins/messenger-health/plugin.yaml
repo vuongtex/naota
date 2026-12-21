@@ -2,12 +2,10 @@ name: Kiểm tra Messenger
 name_en: "Messenger health check"
 slug: messenger-health
 version: 1.0.0
-description: Rà kết nối bot Messenger của từng Fanpage (token Trang, quyền, webhook, Trang gắn app, bot đang trực) và sửa tự động phần webhook khi bot im lặng.
-description_en: "Checks each Facebook Page's Messenger bot connection (Page token, permissions, webhook, Page subscription, running bot) and repairs the webhook when the bot goes silent."
+description: "Kiểm từng Fanpage xem bot Messenger còn chạy ổn không: token của Trang, quyền, webhook, Trang đã gắn app chưa, bot có đang trực không. Khi bot im lặng thì tự sửa lại phần webhook."
+description_en: "Checks, Page by Page, that the Messenger bot is healthy: the Page token, permissions, webhook, whether the Page is subscribed to the app, and whether the bot is on duty. When the bot goes quiet it fixes the webhook part by itself."
 author: Naota (bundled)
 enabled: true
 min_mode: full
-tools:
-  - messenger_check
-  - messenger_repair
+tools: [messenger_check, messenger_repair]
 hooks: []
