@@ -17,7 +17,7 @@ other app.
 | What | How to use it |
 |---|---|
 | **`NAOTA.app`** (in the repository folder) | Double-click it in Finder. It starts the server and opens `http://127.0.0.1:7777`. It looks for the repository next to itself, so leave the `.app` inside that folder. |
-| **`Start NAOTA.command`** / **`Stop NAOTA.command`** | The same, as two files you double-click in Finder. |
+| **`Start NAOTA.command`** / **`Stop NAOTA.command`** | Start or stop the server by double-clicking one of these two files in Finder. |
 | **`bin/naota-start.sh`** / **`bin/naota-stop.sh`** | The scripts the two above call. |
 | **`bin/naota-autostart.sh [install\|uninstall]`** | Starts the server at every login through a macOS LaunchAgent. A second agent opens the dashboard in the browser once the server answers; `NAOTA_AUTOSTART_OPEN=0` leaves that out. `./install.sh` sets this up unless you pass `NAOTA_NO_AUTOSTART=1`. The plist files are written for your machine at install time; the repository holds no fixed paths. |
 
