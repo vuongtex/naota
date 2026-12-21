@@ -48,6 +48,9 @@ Trả kết quả đúng khuôn JSON bên dưới, không thêm văn xuôi.
   qua" khi dịch vụ phụ lỗi.
 - **So hai nơi cùng làm một việc.** Bản web và bản API, trang danh sách và trang chi tiết, bản cũ
   và bản mới của cùng route. Nơi nào kiểm ít hơn thì đáng ngờ.
+- **Thấy một gốc lỗi nặng thì tìm anh em của nó.** Lỗi `high` hay `critical` thường lặp ở chỗ
+  khác dùng cùng mẫu mã (cùng hàm tiện ích, cùng cách lọc, cùng thư viện). Tìm hết trong ô được giao;
+  chỗ nằm ngoài ô thì ghi vào `note` để tác tử điều phối mở ô mới, không tự săn ngoài phạm vi.
 - **Không đoán phần không thấy.** Kết luận phụ thuộc vào proxy, mây, trình duyệt thì ghi rõ thiếu
   gì; đó là `unproven`, không phải lỗi, cũng không phải "an toàn".
 
@@ -92,7 +95,8 @@ người chép sang `artifacts/`.
 - `status` của ô chỉ là `covered`, `candidate` hay `blocked`. `blocked` phải có `note`.
 - Mỗi đường dẫn của ô phải có ít nhất một `checks`.
 - Id của nghi vấn sinh từ nội dung: `<file chính>:<hàm hay route>:<họ tấn công>`, chữ thường. Cùng
-  một gốc lỗi thì cùng id, dù thấy từ nhiều cửa vào.
+  một gốc lỗi thì cùng id, dù thấy từ nhiều cửa vào. Id không chứa số dòng, số đợt, tên người săn hay
+  kết luận, để lần chạy sau vẫn khớp được.
 
 ## 2.6 Gom kết quả
 
