@@ -14,62 +14,55 @@
 # ============================================================
 param([string]$Action = "status")
 
-$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$RunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-$Approved = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 $Name = "Naota"   # cung ten voi _AUTOSTART_NAME phia server
-$Lnk = Join-Path ([Environment]::GetFolderPath("Startup")) "NAOTA.lnk"   # chi con de don
+$WinCurrent = "HKCU:\Software\Microsoft\Windows\CurrentVersion"
+$RunKey = "$WinCurrent\Run"
+$Approved = "$WinCurrent\Explorer\StartupApproved\Run"
+$Lnk = [IO.Path]::Combine([Environment]::GetFolderPath("Startup"), "NAOTA.lnk")   # chi con de don
+# Muc "Naota" trong Run key, dung chung cho doc va ghi.
+$Entry = @{ Path = $RunKey; Name = $Name }
 
-function Remove-OldShortcut {
-  if (Test-Path $Lnk) { Remove-Item $Lnk -Force }
-}
+# Cach cu: shortcut trong Startup. Con thi bo, de khong chay hai ban.
+function Clear-LegacyShortcut { if (Test-Path $Lnk) { Remove-Item $Lnk -Force } }
 
-# Task Manager tat mot muc tu chay bang cach dat bit 1 o byte dau cua gia tri cung ten trong
-# StartupApproved. Bat lai o day thi go bit do, giong nut trong dashboard.
-function Clear-TaskManagerBlock {
+# Task Manager danh dau "tat" bang bit 1 cua byte dau trong StartupApproved\Run (cung ten muc).
+# Muc dang bi danh dau thi ghi lai 12 byte "bat", giong nut trong dashboard. Loi o day bo qua.
+function Undo-TaskManagerOff {
+  $mark = @{ Path = $Approved; Name = $Name }
   try {
-    $flag = (Get-ItemProperty -Path $Approved -Name $Name -ErrorAction Stop).$Name
-    if ($flag -and ($flag[0] -band 1)) {
-      Set-ItemProperty -Path $Approved -Name $Name -Value ([byte[]](2,0,0,0,0,0,0,0,0,0,0,0))
-    }
+    $bits = (Get-ItemProperty @mark -ErrorAction Stop).$Name
+    if ($bits -and ($bits[0] -band 1)) { Set-ItemProperty @mark -Value ([byte[]](@(2) + @(0) * 11)) }
   } catch { }
 }
 
-function Install-Autostart {
-  $vbs = Join-Path $Root "start-naota.vbs"
-  if (-not (Test-Path $vbs)) {
-    Write-Host "Khong thay start-naota.vbs ben canh file nay. Dat naota-autostart.ps1 o thu muc goc cua Naota."
-    exit 1
+$Steps = @{
+  install = {
+    $vbs = "$PSScriptRoot\start-naota.vbs"
+    if (-not (Test-Path $vbs)) { Write-Host "Khong thay start-naota.vbs ben canh file nay. Dat naota-autostart.ps1 o thu muc goc cua Naota."; exit 1 }
+    # Dashboard so tung ky tu voi chuoi nay; lech la no bao "duong dan cu".
+    $cmd = "wscript.exe //nologo `"$vbs`" /open"
+    if (-not (Test-Path $RunKey)) { $null = New-Item -Path $RunKey -Force }
+    Set-ItemProperty @Entry -Value $cmd
+    Undo-TaskManagerOff
+    Clear-LegacyShortcut
+    "Da bat tu khoi dong: moi lan dang nhap Windows, Naota tu chay va mo dashboard.",
+    "Muon tat: naota-autostart.bat uninstall, hoac nut o trang Cai dat cua dashboard." | ForEach-Object { Write-Host $_ }
   }
-  # Phai trung tung ky tu voi lenh dashboard ghi, khong thi dashboard bao "duong dan cu".
-  $cmd = "wscript.exe //nologo `"$vbs`" /open"
-  if (-not (Test-Path $RunKey)) { New-Item -Path $RunKey -Force | Out-Null }
-  Set-ItemProperty -Path $RunKey -Name $Name -Value $cmd
-  Clear-TaskManagerBlock
-  Remove-OldShortcut
-  Write-Host "Da bat tu khoi dong: moi lan dang nhap Windows, Naota tu chay va mo dashboard."
-  Write-Host "Muon tat: naota-autostart.bat uninstall, hoac nut o trang Cai dat cua dashboard."
-}
-
-function Uninstall-Autostart {
-  Remove-ItemProperty -Path $RunKey -Name $Name -ErrorAction SilentlyContinue
-  Remove-OldShortcut
-  Write-Host "Da tat tu khoi dong cung Windows."
-}
-
-function Show-Autostart {
-  $current = (Get-ItemProperty -Path $RunKey -Name $Name -ErrorAction SilentlyContinue).$Name
-  if ($current) {
-    Write-Host "Tu khoi dong DANG BAT: $current"
-  } elseif (Test-Path $Lnk) {
-    Write-Host "Dang bat theo cach cu (shortcut $Lnk). Chay naota-autostart.bat install de chuyen sang cach moi."
-  } else {
-    Write-Host "Tu khoi dong CHUA BAT. Bat bang: naota-autostart.bat install"
+  uninstall = {
+    Remove-ItemProperty -Path $RunKey -Name $Name -ErrorAction SilentlyContinue
+    Clear-LegacyShortcut
+    Write-Host "Da tat tu khoi dong cung Windows."
+  }
+  status = {
+    $current = (Get-ItemProperty @Entry -ErrorAction SilentlyContinue).$Name
+    $said = "Tu khoi dong CHUA BAT. Bat bang: naota-autostart.bat install"
+    if ($current) { $said = "Tu khoi dong DANG BAT: $current" }
+    elseif (Test-Path $Lnk) { $said = "Dang bat theo cach cu (shortcut $Lnk). Chay naota-autostart.bat install de chuyen sang cach moi." }
+    Write-Host $said
   }
 }
 
-switch ($Action.ToLower()) {
-  "install" { Install-Autostart }
-  "uninstall" { Uninstall-Autostart }
-  default { Show-Autostart }
-}
+# Hashtable khong phan biet hoa thuong; viec la thi coi nhu status.
+$step = $Steps["$Action"]
+if (-not $step) { $step = $Steps.status }
+& $step
