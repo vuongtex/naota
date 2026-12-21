@@ -6,7 +6,14 @@ NAOTA release history. Newest first.
 
 ## [1.161.0] - 2026-12-21
 ### Security
-- **Closer to Vietnamese law for bots and messages to customers.** Details in progress.
+- **Bots say plainly that they are an AI assistant.** The first message of a new chat gets one short line, for example "I am the AI assistant of the shop, just tell me if you would like to talk to the owner". When a customer asks "are you a real person or a machine", the bot always tells the truth. This covers every channel: Zalo, Telegram, Facebook, Instagram, web. Why: Vietnam's AI Law 134/2025 (article 11) and Decree 356/2025 require people to know they are talking to an AI.
+- The line is on by default and can be edited under **Tell customers this is an AI assistant** when editing a bot. Turning it off shows a warning that the law asks for it.
+- **AI pictures always keep their origin mark.** The button that removed the C2PA mark is gone, and machines that had it on now count as off. A picture that already has a C2PA mark gets no Naota label, so the mark stays intact. A picture with no mark gets an "AI generated" note written inside the file. Why: Law 134/2025 (articles 7 and 11) forbids removing the marks that identify AI content.
+- **Delete a customer for good when they ask.** Open the chat and the Info panel has **Delete this customer for good**: it deletes every chat with the person, the profile Naota wrote (name, phone, address, email, notes), and the pictures and files they sent. The confirm box says plainly it cannot be undone. Why: Vietnam's Personal Data Protection Law 91/2025 gives customers the right to have their data erased.
+- Editing a bot now has a **Link to your data protection policy** box. With a link, the AI line includes it, and the bot sends it when a customer asks about their personal data.
+- The Stats tab of the Chatbot page has **Delete old chats**: pick 30, 90, 180 or 365 days. The default is Never. Pinned chats are kept.
+- **Advertising messages Naota sends by itself follow the limits.** Only from 7:00 to 22:00, at most 3 advertising messages per person per day, starting with "[QC]". Outside those hours the message waits until 7:00 the next morning and then goes out by itself, never dropped. Replies to a customer who just wrote are never held. Why: Decree 91/2020 against spam messages.
+- Background work (schedules, loops, jobs on the Tasks board) and one text sent to several people count as advertising. For an order or delivery notice the AI marks it "not advertising" so it goes out at once.
 
 ## [1.160.1] - 2026-12-19
 ### Fixed

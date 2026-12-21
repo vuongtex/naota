@@ -22,6 +22,7 @@ import time
 import uuid
 from typing import Any
 
+import bot_disclosure  # "I am an AI assistant" settings (Vietnam AI Law)
 import brain_ident  # the same brain may be written several ways
 import channel_accounts  # token accounts: a bot points at them and never holds a token itself
 import channels  # the channel registry decides which channels can carry a bot
@@ -666,6 +667,13 @@ def clean_staff_contact(v: Any) -> dict[str, str]:
 _ON_WORDS = ('1', 'true', 'yes', 'on')
 
 
+def clean_ai_disclosure(v: object) -> bool:
+    """The AI disclosure switch: ON when blank or unreadable, OFF only for an explicit off value."""
+    if v is None or str(v).strip() == '':
+        return True
+    return bot_disclosure.is_on({'ai_disclosure': v})
+
+
 def clean_bat(v: object) -> bool:
     """A form switch ("1", "true", "on", True and so on) as a bool."""
     if v is True:
@@ -971,6 +979,10 @@ def _public(b: dict[str, Any]) -> dict[str, Any]:
     # kind only appear on machines that ran an older version, the hardest place to find them.
     view.setdefault('nguon_tra_loi', _ANSWER_SOURCE_DEFAULT)
     view.setdefault('muc_quyen', MUC_QUYEN_DEFAULT)
+    # Bots saved before 1.161.0 have no disclosure keys: they disclose, as the law asks.
+    view['ai_disclosure'] = bot_disclosure.is_on(view)
+    view['ai_disclosure_text'] = bot_disclosure.clean_text(view.get('ai_disclosure_text'))
+    view['privacy_link'] = bot_disclosure.clean_link(view.get('privacy_link'))
     view['channel'] = _clean_kenh(view.get('channel'))  # older bots were always Telegram
     view['ngon_ngu'] = _clean_ngon_ngu(view.get('ngon_ngu'))
     view['audience'] = _audience_of(view)
@@ -1410,6 +1422,11 @@ def create_bot(data: dict[str, Any]) -> tuple[str | None, str]:
             'skip_labels': clean_skip_labels(field('skip_labels')),
             # Who the bot asks when only a person knows the answer (staff_requests.py).
             'staff_contact': clean_staff_contact(field('staff_contact')),
+            # "I am the shop's AI assistant" in the first message of a chat (bot_disclosure.py). ON unless the
+            # owner switches it off: Vietnam's AI Law asks for it.
+            'ai_disclosure': clean_ai_disclosure(field('ai_disclosure')),
+            'ai_disclosure_text': bot_disclosure.clean_text(field('ai_disclosure_text')),
+            'privacy_link': bot_disclosure.clean_link(field('privacy_link')),
             'handoff_to': str(field('handoff_to') or '').strip(),
             'created_at': _stamp(),
             'updated_at': _stamp(),
@@ -1493,6 +1510,9 @@ _PATCHABLE = (
     'quota_fallback',
     'reply_delay_s',
     'auto_order_draft',
+    'ai_disclosure',
+    'ai_disclosure_text',
+    'privacy_link',
 )
 # `channel` is left out on purpose. Moving a saved bot to another channel makes it a DIFFERENT bot: another token,
 # another identity, other customers, and every stored group id instantly means nothing. Editing it in place would
@@ -1673,6 +1693,9 @@ _FIELD_SETTERS = {
     'escalate_private': _set_with('escalate_private', clean_escalate_private),
     'quota_fallback': _switch('quota_fallback'),
     'auto_order_draft': _switch('auto_order_draft'),
+    'ai_disclosure': _set_with('ai_disclosure', lambda value: clean_ai_disclosure(value)),
+    'ai_disclosure_text': _set_with('ai_disclosure_text', lambda value: bot_disclosure.clean_text(value)),
+    'privacy_link': _set_with('privacy_link', lambda value: bot_disclosure.clean_link(value)),
     'quiet_wait_s': _clearable('quiet_wait_s', clean_quiet_wait),
     'reply_delay_s': _clearable('reply_delay_s', clean_reply_delay),
     'skip_labels': _set_with('skip_labels', clean_skip_labels),

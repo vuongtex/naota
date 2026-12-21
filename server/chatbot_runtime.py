@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 # What one reply carries: markers, files, photos, receipts.
+import bot_disclosure
 import bot_gateway
 import bot_images
 import bot_linked_docs
@@ -801,6 +802,9 @@ def build_bot_prompt(bot: BotRecord) -> str:
                 question=_no_quotes(staff.get('question')), answer=_no_quotes(staff.get('answer'))
             )
         )
+    # The very last block, so no Agent text or order can talk the bot into posing as a person (AI Law
+    # 134/2025 art. 11.1). The sentence itself is added by code in `_make_answer_fn`, not left to the model.
+    blocks.append(bot_disclosure.prompt_block(b))
     return '\n'.join(blocks)
 
 
@@ -3841,6 +3845,25 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                     keep_turn_sends(cfg, meta, turn_sends)
                     return _quiet(delivered=True, reaction=reaction, private_reply=private_text)
 
+        # "I am the shop's AI assistant" on the first reply of a chat and whenever the customer asks
+        # (bot_disclosure.py). Added here by code so it reaches the customer, the inbox and a draft alike.
+        if not failure and reply.strip():
+            drafting = conversations.che_do(channel, account, chat_id) == 'draft'
+            shown = bot_disclosure.apply(
+                cfg,
+                reply,
+                text,
+                channel,
+                account,
+                chat_id,
+                split_mark=bot_split.SPLIT_MARK if split_here else '',
+                remember=not drafting,
+            )
+            if shown != reply:
+                reply = shown
+                filed = bot_split.joined(reply) if bot_split.has_mark(reply) else reply
+                out = _set_text(out, reply)
+
         stuck = _stuck(cfg, failure, need_human, reply, found)
         streak = _BI_LIEN_TIEP.get(key, 0) + 1 if stuck else 0
         _BI_LIEN_TIEP[key] = streak
@@ -4237,7 +4260,17 @@ async def manual_answer(
         0
     ]  # the owner is already here
     if reply and not is_silent_answer(reply):
-        return {'ok': True, 'silent': False, 'text': bot_split.joined(reply), 'meta': meta}
+        # The same AI disclosure as a live reply. A draft is not recorded as "told": the owner may drop it.
+        shown = bot_disclosure.apply(
+            cfg,
+            bot_split.joined(reply),
+            customer_said,
+            channel,
+            account,
+            meta.get('chat_id'),
+            remember=not draft,
+        )
+        return {'ok': True, 'silent': False, 'text': shown, 'meta': meta}
     return {'ok': True, 'silent': True, 'text': '', 'meta': meta}
 
 

@@ -87,5 +87,6 @@
  "bpick.import_lead": "content: the upload view the user opened from the brain picker",
  "lv.act_q": "confirm: asked before letting Naota click and fill forms with a stored sign-in",
  "msc.waiting_scopes": "status: shown under the login button only after the person clicked Log in with Facebook with an extra permission ticked",
- "sess.del_ask": "confirm: asked before deleting a chat for good, says its sent files go too and points to Archive"
+ "sess.del_ask": "confirm: asked before deleting a chat for good, says its sent files go too and points to Archive",
+ "ht.erase_q": "confirm: confirm() before deleting a customer for good (says it cannot be undone)"
 }

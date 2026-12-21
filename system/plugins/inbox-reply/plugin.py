@@ -24,6 +24,11 @@ the single send path behind the inbox's + button, so its refusals, size cap, pla
 included, to a file inside the calling brain and outside hidden folders, and every file is
 checked before the first one goes out, so a bad path never leaves a customer half a reply.
 
+Advertising limits (Decree 91/2020): every send passes `promo_gate` first. A reply to a customer
+who wrote last goes out as before. An advertising message (marked `promotional`, or by default one
+from background work or a bulk send) gets the "[QC]" prefix, and outside 7:00 to 22:00 or past 3 a
+day for that person it waits and goes out at 7:00 the next morning instead of being dropped.
+
 No token is ever returned.
 """
 
@@ -266,15 +271,50 @@ def _sent_to(conv: dict, conv_id: int) -> dict:
     return _row(conv) if conv else {'conversation_id': conv_id}
 
 
-async def _send_text_only(conv_id: int, text: str) -> str:
+async def _send_text_only(conv_id: int, text: str, verdict: dict) -> str:
     from routes import conversations as inbox_routes
+    import promo_gate
 
     result = await inbox_routes.owner_reply(conv_id, text, via='tool', take_over=False)
     if not result.get('ok'):
         return 'ERROR: ' + str(result.get('error') or 'could not send')
+    promo_gate.note_sent(conv_id, text, bool(verdict.get('promotional')))
     conv = result.get('conversation') or {}
     return _as_json(
-        {'ok': True, 'sent_to': _sent_to(conv, conv_id), 'message_id': result.get('message_id')}
+        {
+            'ok': True,
+            'sent_to': _sent_to(conv, conv_id),
+            'message_id': result.get('message_id'),
+            'advertising': bool(verdict.get('promotional')),
+        }
+    )
+
+
+def _deferred(target: dict, conv_id: int, verdict: dict, files: list) -> str:
+    """Queue an advertising message that may not go now; it goes out at the next 7:00."""
+    import promo_gate
+    from datetime import datetime
+
+    try:
+        item = promo_gate.enqueue(
+            conv_id, verdict['text'], verdict['due'], [str(path) for path in files], verdict['reason']
+        )
+    except OverflowError:
+        return 'ERROR: too many advertising messages are already waiting.' + _NOTHING_SENT
+    when = datetime.fromtimestamp(item['due'], tz=promo_gate._zone()).strftime('%Y-%m-%d %H:%M')
+    why = (
+        'advertising messages may only go out between 7:00 and 22:00'
+        if verdict['reason'] == 'hours'
+        else f'this person already got {promo_gate.DAILY_CAP} advertising messages today'
+    )
+    return _as_json(
+        {
+            'ok': True,
+            'deferred': True,
+            'send_at': when,
+            'reason': why + ' (Vietnam Decree 91/2020). It was NOT sent now and will go out by itself.',
+            'sent_to': _sent_to(target, conv_id),
+        }
     )
 
 
@@ -290,9 +330,18 @@ async def _deliver(params: dict, ctx):
     if not target or not _in_this_brain(target, ctx):
         return _NOT_FOUND
     text = str(params.get('text') or '').strip()
+    import promo_gate
+    import turn_context
+
     raw_files = params.get('files')
-    if raw_files is None or raw_files == '' or raw_files == []:
-        return await _send_text_only(conv_id, text)
+    no_files = raw_files is None or raw_files == '' or raw_files == []
+    verdict = promo_gate.decide(target, text, params.get('promotional'), turn_context.current())
+    if no_files:
+        if not text:
+            return await _send_text_only(conv_id, text, verdict)  # the send path says "empty"
+        if verdict['action'] == 'defer':
+            return _deferred(target, conv_id, verdict, [])
+        return await _send_text_only(conv_id, verdict['text'], verdict)
     text_cap = conversations.MAX_CHU
     if len(text) > text_cap:
         return f'ERROR: text longer than {text_cap} characters.{_NOTHING_SENT}'
@@ -305,9 +354,13 @@ async def _deliver(params: dict, ctx):
         if refusal:
             why = str(refusal.get('error')).rstrip('. ')
             return f'ERROR: {path.name}: {why}.{_NOTHING_SENT}'
+    if verdict['action'] == 'defer':
+        return _deferred(target, conv_id, verdict, files)
+    text = verdict['text']
     outcome = await _send_files(target, files, text)
     if not outcome.get('ok'):
         return 'ERROR: ' + str(outcome.get('error'))
+    promo_gate.note_sent(conv_id, text, bool(verdict.get('promotional')))
     fresh = conversations.chi_tiet(conv_id) or {}
     return _as_json(
         {
@@ -336,6 +389,11 @@ _REPLY_HELP = ' '.join(
         'Send only when the owner asks; take conversation_id from inbox_find and ask back when',
         'several match.',
         "Messenger only accepts messages within 24 hours of the customer's last one.",
+        'Set promotional=true for an ad, promotion or sales follow-up, false for a service note',
+        '(order status, an answer the customer asked for). Not set: work Naota starts itself and',
+        'one text to several chats count as advertising. Advertising gets "[QC]", goes out only',
+        '7:00-22:00, at most 3 a day per person; otherwise it waits until 7:00 and the result says',
+        'deferred. A reply to a customer who just wrote is never held.',
         'A Facebook comment takes images only, an Instagram comment text only.',
     )
 )
@@ -384,10 +442,12 @@ def _reply_spec() -> dict:
         )
     )
     files_field = {'type': 'array', 'items': {'type': 'string'}, 'description': files_help}
+    promo_help = 'true = advertising or sales follow-up, false = service message. See the tool description.'
     properties = dict(
         conversation_id=dict(type='integer'),
         text=_text_field(text_help),
         files=files_field,
+        promotional={'type': 'boolean', 'description': promo_help},
     )
     schema = {'type': 'object', 'properties': properties, 'required': ['conversation_id']}
     return dict(

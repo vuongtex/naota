@@ -534,7 +534,7 @@ check(
         external_chat_id: '55',
         metadata: { blocked: true },
       }),
-    ) === JSON.stringify(['unblock', 'delete']) &&
+    ) === JSON.stringify(['unblock', 'delete', 'erase']) &&
     JSON.stringify(infoActs({ ...zg, metadata: { left: true } })) ===
       JSON.stringify(['block', 'delete']) &&
     F.infoActItems(zg).find((x) => x.act === 'delete').danger === true,

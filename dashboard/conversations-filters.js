@@ -354,10 +354,26 @@
 	};
 
 	// The Info panel's own actions: the very rows of the "..." menu, so the two never disagree on
-	// what a chat allows or on what each row says.
+	// what a chat allows or on what each row says. A one-person chat adds "Delete this customer for
+	// good" (Law 91/2025 on personal data): every chat, profile and file of that person.
 	const INFO_ACTS = ['block', 'unblock', 'leave', 'delete'];
-	const infoActItems = (chat) =>
-		rowMenuItems(chat).filter((row) => INFO_ACTS.indexOf(row.act) >= 0);
+	const COMMENT_KINDS = ['fb_comment', 'ig_comment', 'threads_comment'];
+	const onePerson = (chat) =>
+		!!chat &&
+		(chat.chat_type || 'private') !== 'group' &&
+		COMMENT_KINDS.indexOf(chatKind(chat)) < 0;
+	const eraseRow = () => ({
+		act: 'erase',
+		icon: 'eraser',
+		key: 'ht.rm_erase',
+		danger: true,
+		sub: tt('ht.rm_erase_sub'),
+	});
+	const infoActItems = (chat) => {
+		const rows = rowMenuItems(chat).filter((row) => INFO_ACTS.indexOf(row.act) >= 0);
+		if (onePerson(chat)) rows.push(eraseRow());
+		return rows;
+	};
 
 	const noIcon = () => '';
 	const SEPARATOR = '<div class="ht-rm-sep" role="separator"></div>';
