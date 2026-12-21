@@ -357,6 +357,8 @@ DEFAULT_USAGE = {'in': 1234, 'out': 67, 'turns': 3, 'cost': 0.25}
 def load_legacy():
     """Execute LEGACY_SOURCE on a copy of main's globals and return the resulting namespace."""
     namespace = dict(vars(main))
+    # The frozen code used the module `re` of the old main.py, which no longer imports it at the top.
+    namespace.setdefault('re', re)
     namespace['_MEM_ITEM_RE'] = re.compile(r'^(\s*-\s*\[[^\]]*\]\([^)]*\))\s*[-–-]?\s*(.*)$')
     exec(compile(LEGACY_SOURCE, '<frozen-pre-extraction-main>', 'exec'), namespace)
     return namespace

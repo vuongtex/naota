@@ -172,7 +172,7 @@ check(
     and 'chatbot_store.set_listed(bot_id, key, ids, form_switch_on(on))' in shared_body
     and 'return _refuse(problem)' in shared_body
     and 'return _DEPS.setup_error(message, status)' in MAIN_PY
-    and 'def _setup_error(message, status: int = 400):' in MAIN_PY,
+    and 'def setup_error(message, status: int = 400):' in MAIN_PY,
 )
 check(
     'every id of the batch leaves the approval queue',

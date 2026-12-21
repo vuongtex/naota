@@ -171,7 +171,7 @@ SOURCE_CANARIES = [
     ),
     (
         'CANARY: kênh Telegram cũng truyền',
-        'sysprompt = build_system_prompt(brain, lang=lang, project_id=project_id,',
+        'sysprompt = host.build_system_prompt(brain, lang=lang, project_id=project_id,',
     ),
     (
         'CANARY: hàm ước tính KHÔNG gắn project (nó đo prompt chung)',
@@ -179,7 +179,7 @@ SOURCE_CANARIES = [
     ),
     (
         'CANARY: đường tiết kiệm chỉ lấy phần hướng dẫn',
-        'prompt += _project_block(project_id, chi_huong_dan=True)',
+        'prompt += host._project_block(project_id, chi_huong_dan=True)',
     ),
 ]
 for label, snippet in SOURCE_CANARIES:

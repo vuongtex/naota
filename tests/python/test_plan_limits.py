@@ -546,7 +546,7 @@ check(
     and 'engine_hint in ("grok-cli", "antigravity-cli") and plan_limits.la_het_han_muc(raw)' in lf,
 )
 check('the refusal carries the model of the refused turn', 'model=model' in lf)
-_cp = src[src.find('def _clear_pin_limit(') : src.find('def _clear_pin_limit(') + 1600]
+_cp = src[src.find('def _clear_pin_limit(provider, lift_lock') : src.find('def _clear_pin_limit(provider, lift_lock') + 1600]
 check("picking a model on purpose lifts the ring's mark too", 'plan_limits.clear_het(key)' in _cp)
 check(
     'a turn that answers lifts an older mark',

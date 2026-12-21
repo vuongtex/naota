@@ -52,7 +52,7 @@ main_source = main_family_source()
 sub_stream = main_source[main_source.find('def _claude_sub_stream(') :]
 expect(
     'the chat-only path wraps its raw engine',
-    '_raw_prompt_through_file(cli)' in sub_stream[: sub_stream.find('return _claude_sub_doc(')],
+    '_raw_prompt_through_file(cli)' in sub_stream[: sub_stream.find('return host._claude_sub_doc(')],
 )
 
 engine = raw_engine(huge_prompt)

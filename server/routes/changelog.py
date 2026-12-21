@@ -10,11 +10,11 @@ What lives here, in the order the routes are mounted:
 - /push/*, /sw.js: browser push (webpush.py) and the service worker that receives it.
 - the white-label files: theme, logo, tab icon, robots.txt, favicon and uploaded avatars.
 
-A few functions this module calls stay in main.py because tests replace them there (the merged
-local log, the GitHub translation fetch, the paged index, the News builder, the custom logo, the
-login hash helpers). They arrive through ChangelogDeps as lambdas, so a test that swaps
-`main.<name>` still reaches the code here. The bodies of GET /inbox and GET /notifications/read
-stay there too, as plain `def`s that a test looks for in main.py.
+Tests replace some functions of this module under their old main.py names
+(`main._cl_local_releases`, `main.changelog_index`, `main._notifications_data`,
+`main._current_logo_file`...). main.py imports them back under those names, and every call
+made from here goes through the ChangelogDeps lambda over that name, so a swapped `main.<name>` is the one that runs. The login hash helpers and the
+bundled logo path stay in main.py itself.
 """
 
 import asyncio
@@ -36,10 +36,12 @@ import avatar_upload
 import bot_shield
 import brain_label
 import config as cfgmod
+import deploy_info
 import inbox
 import lang_registry
 import localefmt
 import naota_core
+import node_security
 import notify_policy
 import push_policy
 import push_presence
@@ -62,11 +64,11 @@ class ChangelogDeps:
     remote_translation: Callable
     changelog_index: Callable
     news_feed: Callable
+    community_notices: Callable
     brain_root: Callable
     brain_key: Callable
+    brain_ui_value: Callable
     same_brain: Callable
-    news_read_state: Callable
-    bell_items: Callable
     get_store: Callable
     send_to_channel: Callable
     session_hash: Callable
@@ -219,6 +221,26 @@ def file_signature(path):
     return None
 
 
+def local_releases():
+    """The releases of the installed CHANGELOG.md, parsed again only after the file changed.
+
+    Parsing is CPU work, so callers run this in a worker thread. A file that cannot be read keeps
+    the last good parse."""
+    log_file = _wiring.deps.project_root / 'CHANGELOG.md'
+    stamp = file_signature(log_file)
+    if stamp is None:
+        return []
+    if LOCAL_LOG['sig'] == stamp:
+        return LOCAL_LOG['releases']
+    try:
+        text = log_file.read_text(encoding='utf-8')
+    except Exception:  # noqa: BLE001 - unreadable for now: keep what was parsed before
+        return LOCAL_LOG['releases']
+    fresh = parse_changelog(text)
+    LOCAL_LOG.update(sig=stamp, releases=fresh)
+    return fresh
+
+
 async def remote_releases(refresh: bool = False):
     """(releases, error) from GitHub main, so versions that are not installed yet can be listed.
 
@@ -303,6 +325,29 @@ def translated_local(code: str) -> dict:
     return by_version
 
 
+async def translated_remote(code: str, refresh: bool = False) -> dict:
+    """{version: release} of CHANGELOG.<code>.md on GitHub main, so releases that are not installed
+    yet show translated too. Cached for REMOTE_TTL; a failed fetch keeps the old map (missing
+    entries only mean the Vietnamese text shows) and is tried again sooner."""
+    clock = time.monotonic()
+    held = TRANSLATED_REMOTE.get(code) or {'at': 0.0, 'map': {}}
+    fresh_enough = clock - held['at'] < REMOTE_TTL
+    if held['map'] and fresh_enough and not refresh:
+        return held['map']
+    known = held['map']
+    try:
+        reply = await _from_github(f'/CHANGELOG.{code}.md')
+        if reply.status_code == 200:
+            parsed = await asyncio.to_thread(parse_changelog, reply.text)
+            held = {'at': clock, 'map': {release['version']: release for release in parsed}}
+        else:  # look again in five minutes
+            held = {'at': clock - REMOTE_TTL + 300, 'map': known}
+    except Exception:  # noqa: BLE001 - offline: look again in half a minute
+        held = {'at': clock - REMOTE_TTL + 30, 'map': known}
+    TRANSLATED_REMOTE[code] = held
+    return held['map']
+
+
 def _with_translation(release: dict, translation, code: str) -> dict:
     if not translation or not translation.get('sections'):
         return release
@@ -327,6 +372,20 @@ async def localize_releases(releases: list, refresh: bool = False) -> list:
     return [_with_translation(r, translations.get(r.get('version')), code) for r in releases]
 
 
+async def changelog_page(limit: int = 0, offset: int = 0, refresh: bool = False):
+    """What GET /changelog answers, also read by the News feed.
+
+    With `limit` above 0 one page from `offset` comes back, otherwise the whole log. `latest`,
+    `update_available` and `total` always describe the full log."""
+    whole = await changelog_full(refresh)
+    releases = whole['releases']
+    start = 0
+    if limit and limit > 0:
+        start = max(offset, 0)
+        releases = releases[start:start + limit]
+    return dict(whole, releases=await localize_releases(releases, refresh), offset=start)
+
+
 @router.get('/changelog')
 async def changelog_info(limit: int = 20, offset: int = 0, refresh: int = 0):
     """The update log, one page at a time (20 by default, at most 200, `limit=0` for all)."""
@@ -338,6 +397,74 @@ async def changelog_info(limit: int = 20, offset: int = 0, refresh: int = 0):
 # ---- News -------------------------------------------------------------------------------------
 
 NEWS_CACHE = {'at': 0.0, 'data': None}
+NEWS_TTL = 120  # seconds, per interface language
+
+
+async def community_announcements():
+    """ANNOUNCEMENTS.json of this install merged with the one on GitHub main, as (items, error).
+
+    For an id in both, GitHub wins: news can go out without a release. Offline, the bundled file
+    is all there is."""
+    by_id = {}
+    bundled = _wiring.deps.project_root / 'ANNOUNCEMENTS.json'
+    with contextlib.suppress(Exception):
+        if bundled.exists():
+            text = await asyncio.to_thread(bundled.read_text, encoding='utf-8')
+            by_id.update((n['id'], n) for n in parse_announcements(text))
+    error = None
+    try:
+        reply = await _from_github('/ANNOUNCEMENTS.json')
+        if reply.status_code == 200:
+            by_id.update((n['id'], n) for n in parse_announcements(reply.text))
+        else:
+            error = f'HTTP {reply.status_code}'
+    except Exception as exc:  # noqa: BLE001 - reported in the feed's `errors`
+        error = type(exc).__name__
+    return list(by_id.values()), error
+
+
+def _feed_order(entry) -> tuple:
+    weight = {'high': 2, 'normal': 1, 'low': 0}.get(entry.get('priority'), 1)
+    return str(entry.get('published_at') or ''), weight, str(entry.get('id') or '')
+
+
+async def news_feed():
+    """The News feed, kept two minutes per interface language.
+
+    Shared by the route and by code that needs the items themselves (mark all read, cite one in
+    Naota Core); a route handler is not meant to be called like a function."""
+    clock = time.monotonic()
+    language = localefmt.ngon_ngu_giao_dien()
+    cached = NEWS_CACHE.get('data')
+    still_good = clock - float(NEWS_CACHE.get('at') or 0) < NEWS_TTL
+    if cached is not None and still_good and NEWS_CACHE.get('lang') == language:
+        return cached
+    deps = _wiring.deps
+    log, (notices, notice_error), node_ver = await asyncio.gather(
+        asyncio.create_task(deps.changelog_index()),
+        asyncio.create_task(deps.community_notices()),
+        asyncio.create_task(asyncio.to_thread(node_security.node_version)),
+    )
+    # The bundled Node.js advisory is for installs too old to check themselves. Here the Node.js
+    # version of this machine decides whether it shows.
+    advisory_id = node_security.ADVISORY_ID
+    notices = [n for n in notices if not str(n.get('id') or '').startswith(advisory_id)]
+    advisory = node_security.notice(node_ver, deploy_info.deploy_mode())
+    if advisory:
+        notices.append(advisory)
+    newest = log.get('latest')
+    releases = (log.get('releases') or [])[:30]
+    entries = notices + [release_notice(release, newest) for release in releases]
+    entries.sort(key=_feed_order, reverse=True)
+    feed = {
+        'current': log.get('current'),
+        'latest': newest,
+        'unified': True,
+        'items': entries[:60],
+        'errors': {'changelog': log.get('error'), 'announcements': notice_error},
+    }
+    NEWS_CACHE.update(at=clock, data=feed, lang=language)
+    return feed
 
 
 @router.get('/notifications')
@@ -375,7 +502,7 @@ def release_notice(release: dict, newest) -> dict:
 @router.get('/notifications/read')
 def notifications_read_get():
     """Which News items this account has read. Stored server side, so every device agrees."""
-    return _wiring.deps.news_read_state()
+    return inbox.news_state()
 
 
 @router.post('/notifications/read')
@@ -486,8 +613,14 @@ async def naota_core_cite(payload: dict = Body(None)):
 
 @router.get('/inbox')
 def inbox_list(limit: int = 50):
-    # A plain def on purpose (worker thread); the body is main.inbox_list.
-    return _wiring.deps.bell_items(limit)
+    # A plain def on purpose: SQLite is read on a worker thread, not on the event loop.
+    items = inbox.danh_sach(limit)
+    for item in items:
+        if item.get('brain'):
+            # Opening the item first switches the dashboard to its brain.
+            item['brain_ui'] = _wiring.deps.brain_ui_value(item['brain'])
+    push = {'supported': True, 'subs': webpush.so_sub()}
+    return {'items': items, 'unread': inbox.so_chua_doc(), 'push': push}
 
 
 @router.post('/inbox/read')
@@ -829,6 +962,15 @@ async def brand_theme_css():
     # The page links it with a content hash, so it can be cached until the file changes.
     immutable = {'Cache-Control': 'public, max-age=31536000, immutable'}
     return FileResponse(str(sheet), media_type='text/css', headers=immutable)
+
+
+def custom_logo_file():
+    """The logo uploaded from the UI (settings branding.logo_ext), or None for the bundled one."""
+    suffix = (cfgmod.read_settings().get('branding', {}) or {}).get('logo_ext', '')
+    if not suffix:
+        return None
+    uploaded = cfgmod.BRANDING_DIR / f'logo{suffix}'
+    return uploaded if uploaded.exists() else None
 
 
 def _active_logo():

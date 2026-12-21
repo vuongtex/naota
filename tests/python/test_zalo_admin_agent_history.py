@@ -345,7 +345,8 @@ expect(
 )
 expect(
     'restarting an admin bot makes the dedicated bots release its token',
-    'chatbot_runtime.release_admin_token("zalo")' in restart_zalo
+    '_release_admin_token("zalo")' in restart_zalo
+    and 'chatbot_runtime.release_admin_token(channel)' in server_main
     and 'admin_tokens=_admin_bot_tokens' in server_main,
 )
 

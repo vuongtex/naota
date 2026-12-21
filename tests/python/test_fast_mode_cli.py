@@ -207,7 +207,7 @@ check(
     'dashboard and Telegram turns set fast_mode next to the thinking level',
     # The level comes from _session_reasoning (dashboard) and _bot_turn_reasoning (Telegram, bots).
     't.reasoning = _session_reasoning(t.mcfg,' in src
-    and 'reasoning = _bot_turn_reasoning(mcfg, prov, bot, agent)' in src
+    and 'reasoning = bot_turn_reasoning(mcfg, prov, bot, agent)' in src
     and uses('fast_mode.use(mcfg.get("fast") is True', 'fast_mode.use(t.mcfg.get("fast") is True')
     >= 2,
 )

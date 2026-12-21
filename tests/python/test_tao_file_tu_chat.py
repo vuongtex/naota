@@ -84,7 +84,7 @@ check(
 check(
     'telegram: file vừa ghi được thu theo thư mục brain, không theo gốc project',
     in_main(
-        'cwd=root, exclude=turn.sess["sent"], vault_root=root)', 'return _brain_root(self.brain)'
+        'cwd=root, exclude=turn.sess["sent"], vault_root=root)', 'return host._brain_root(self.brain)'
     ),
 )
 # All four chat engines must share ONE cwd path. The first Coding page change only moved Claude

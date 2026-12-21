@@ -209,8 +209,8 @@ MAIN_PY = main_family_source()
 
 # A bot turn must leave _tg_answer_engine before every engine branch. If it came after one, that
 # turn would already have built a CLI or loaded MCP tools.
-engine_body = MAIN_PY[MAIN_PY.index('async def _tg_answer_engine') :]
-bot_exit_at = engine_body.index('return await _bot_tra_loi(')
+engine_body = MAIN_PY[MAIN_PY.index('async def answer_engine') :]
+bot_exit_at = engine_body.index('return await host._bot_tra_loi(')
 for marker, branch in (
     ('if prov == "openai-oauth":', 'nhánh Codex'),
     ('_api_stream_mcp(', 'nhánh engine API'),
@@ -220,10 +220,12 @@ for marker, branch in (
     check(f'lượt bot thoát ra TRƯỚC {branch}', bot_exit_at < engine_body.index(marker))
 
 # Cut out exactly the body of `_bot_tra_loi`, the read-only path. `_bot_tra_loi_co_tool`, used by
-# the two looser levels, sits right below it; cutting all the way to `_tg_answer_engine` as before
-# swallowed that function too and raised a false alarm. The end marker has to be the very next
-# function.
-readonly_body = between(MAIN_PY, 'async def _bot_tra_loi(', 'def _bot_stream_co_tool(')
+# the two looser levels, now lives in bot_tool_turns.py; cutting all the way to the engine core
+# would swallow it too and raise a false alarm. The end marker is the comment that closes this
+# part of main.py.
+readonly_body = between(
+    MAIN_PY, 'async def _bot_tra_loi(', '# ---- Bots at the Write / Full levels: tools allowed ----'
+)
 # What gets sent is `gui` (the messages plus any customer photo, see `_bot_gan_anh`), so the call
 # is checked inside the function body itself.
 check(
@@ -256,7 +258,7 @@ check(
 #
 # The two properties are therefore no longer free, and the canary follows: instead of "never open
 # a CLI" it watches the four layers (bốn lớp) that replace that old fact. Losing one loses the fence.
-tool_path_body = between(MAIN_PY, 'def _bot_stream_co_tool(', 'async def _tg_answer_engine')
+tool_path_body = between(MAIN_PY, 'def bot_tool_stream(', 'async def answer_engine')
 check(
     'CANARY: đường bot CÓ TOOL không tự dựng engine, chỉ gọi đúng hàm đã bọc rào',
     'claude_engine' not in tool_path_body
@@ -269,26 +271,26 @@ check(
 )
 check(
     'tool của bot lấy từ hub, cắm vào ĐÚNG brain của bot',
-    'discover_all(muc_quyen, vault_root=_brain_root(brain), for_bot=True)' in tool_path_body,
+    'discover_all(\n                level, vault_root=host._brain_root(brain), for_bot=True)' in tool_path_body,
 )
 check('tool chỉ-của-chủ (bộ phán xử) bị bỏ khỏi đường bot API', 'for_bot=True' in tool_path_body)
 check(
     'mức quyền đi thẳng xuống hub, không qua bảng dịch nào',
-    'discover_all(muc_quyen' in tool_path_body,
+    'discover_all(\n                level,' in tool_path_body,
 )
 
 # The layers of the Claude Code branch, read inside the function that builds that engine.
-claude_tools_body = between(MAIN_PY, 'def _claude_sub_stream_tools(', 'def _api_stream_goc(')
+claude_tools_body = between(MAIN_PY, 'def _claude_sub_stream_tools(', 'def _api_stream_raw(')
 check(
     'LỚP 1: allowlist chỉ có hub, nên cổng can_use_tool từ chối mọi tool native per-call',
     'allowed_tools=list(mcp_hub.allow_patterns())' in claude_tools_body,
 )
 check(
     'LỚP 2: chặn thẳng nhóm tool native (và Skill)',
-    'cli.disallowed_tools = [*BOT_CAM_NATIVE, "Skill", "SlashCommand", *owner_only]'
+    "cli.disallowed_tools = [*BOT_BLOCKED_NATIVE, 'Skill', 'SlashCommand', *owner_only]"
     in claude_tools_body,
 )
-native_list_at = MAIN_PY.index('BOT_CAM_NATIVE = [')
+native_list_at = MAIN_PY.index('BOT_BLOCKED_NATIVE = [')
 native_list = MAIN_PY[native_list_at : native_list_at + 400]
 for native_tool in (
     'Bash',
@@ -301,7 +303,7 @@ for native_tool in (
     'Glob',
     'Grep',
 ):
-    quoted = f'"{native_tool}"'
+    quoted = f"'{native_tool}'"
     check(f'LỚP 2 gồm {quoted}', quoted in native_list)
 check(
     'LỚP 3: config hub mang brain CỦA BOT, nên tool file bị _safe_path khoá đúng brain đó',
@@ -337,11 +339,11 @@ check(
 
 # _api_stream serves all eight providers, the two subscription plans included, so none of them has
 # to open a CLI and none is left out.
-api_stream_body = between(MAIN_PY, 'def _api_stream(prov, key, model', 'async def _api_stream_mcp')
+api_stream_body = between(MAIN_PY, 'def _api_stream(prov, key, model', 'def _hub_enabled(')
 for provider_id in [entry['id'] for entry in main.PROVIDER_DEFS]:
     served = (
-        f'prov == "{provider_id}"' in api_stream_body
-        or f'"{provider_id}": "' in api_stream_body
+        f"prov == '{provider_id}'" in api_stream_body
+        or f"'{provider_id}': '" in api_stream_body
         or provider_id == 'anthropic-api'  # the fall-through branch
     )
     check(f"_api_stream phục vụ được '{provider_id}'", served)

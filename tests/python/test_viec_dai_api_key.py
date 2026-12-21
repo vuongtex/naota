@@ -113,7 +113,7 @@ else:
 
 # --- 2. bots keep the low ceiling: the bot tool loop does NOT take the owner's flag ---
 main_src = main_family_source()
-bot_part = main_src[main_src.find('def _bot_stream_co_tool(') :]
+bot_part = main_src[main_src.find('def bot_tool_stream(') :]
 bot_part = bot_part[: bot_part.find('\ndef ', 10)]
 check(
     "the bot tool loop does not run with the owner's ceiling",

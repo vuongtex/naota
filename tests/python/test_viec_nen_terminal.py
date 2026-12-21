@@ -200,7 +200,7 @@ check(
 )
 
 # --- 3. customer bots do not take this path ---
-bot_part = server_slice('main.py', 'def _bot_stream_co_tool(')
+bot_part = server_slice('main.py', 'def bot_tool_stream(')
 check(
     'the bot tool loop does not use the background engine',
     '_ApiAuxEngine' not in bot_part and 'terminal' not in bot_part,

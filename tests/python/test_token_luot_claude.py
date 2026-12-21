@@ -152,7 +152,8 @@ check(
 MAIN_SOURCE = main_family_source()
 check(
     'lượt dashboard và lượt Telegram trên Claude Code đều gắn giờ',
-    MAIN_SOURCE.count('_gio_luot_noi_mach(cli, _cli_do_sau(cli, turn.reasoning,') == 1
+    MAIN_SOURCE.count('deep = host._cli_do_sau(cli, turn.reasoning,') == 1
+    and MAIN_SOURCE.count('host._gio_luot_noi_mach(cli, deep)') == 1
     and MAIN_SOURCE.count('_gio_luot_noi_mach(cli, _cli_do_sau(cli, t.reasoning,') == 1,
 )
 

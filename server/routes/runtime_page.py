@@ -15,11 +15,12 @@ model and what it costs":
 Next to them sit the plain helpers that word quota errors and price saved tokens, which the chat
 code in main.py imports back.
 
-What stays in main.py on purpose: `_ctx_frame`, `_uoc_tinh_tiet_kiem`, `_vi_sao_chua_di_tat` and
-the `_GIA_INPUT_1M` price table (tests read their text from main.py, and the table as a literal),
-plus `_subscription_limit_event`, `_het_luot_ap_dao` and `_NHA_SANG_ENGINE`, which the chat code
-uses in many places. Everything main owns reaches this module through `RuntimePageDeps`, as
-callables looked up at call time, so a test that patches `main.<name>` still takes effect here.
+`quota_dominates`, the shortcut miss ranking and `_ctx_frame` live here too, imported back
+into main.py under their old names. What stays in main.py on purpose: `_uoc_tinh_tiet_kiem`
+and the `_GIA_INPUT_1M` price table, whose Vietnamese names tests read as written. The plan quota
+event (`_subscription_limit_event`) is defined here; main imports it back and lends it to the
+rest of this module through `RuntimePageDeps` like everything else main owns, as callables looked
+up at call time, so a test that patches `main.<name>` still takes effect here.
 
 Every write to settings goes through config (cfgmod) under its lock, and a user's choice of level
 is stamped, so a Naota update never overrides it. The routes guarantee nothing about turns that
@@ -27,6 +28,7 @@ already ran: they only change what the next turn transmits.
 """
 
 import asyncio
+import contextlib
 import itertools
 import json
 import sys
@@ -895,6 +897,18 @@ def _fallback_brain_labels(engine_hint: str = '') -> tuple:
     return tuple(labels)
 
 
+def _subscription_limit_event(raw: str, engine_hint: str):
+    """For an "out of plan quota" error: the sentence the owner reads and the parsed
+    SubscriptionLimit, whose reset time lets the chat plan a retry. ("", None) for any other text.
+
+    Wording an error must never raise one, so any failure inside counts as "not a quota error"."""
+    with contextlib.suppress(Exception):
+        hit = limit_learner.parse_subscription_limit(raw, engine_hint=engine_hint)
+        if hit:
+            spare = _fallback_brain_labels(getattr(hit, 'engine', '') or engine_hint)
+            return model_limits.subscription_blocked_hint(hit, spare), hit
+    return '', None
+
 def _texts_to_check(out: str, error: str):
     """Texts of a workflow step worth scanning for a plan quota notice: the answer only when the
     notice dominates it (`_het_luot_ap_dao` in main.py), the error text always."""
@@ -957,6 +971,57 @@ def _subscription_limit_message(raw: str, engine_hint: str) -> str:
     that choice belongs to the owner. It only says until when the plan is out and which brains are
     ready."""
     return _deps.subscription_limit_event(raw, engine_hint)[0]
+
+
+def quota_dominates(raw: str) -> bool:
+    """True when a quota notice IS this output, rather than being quoted inside some writing.
+
+    An agent may well write 'when you see "You have reached your session limit", wait'. Reading
+    that as a real notice would discard a finished article (no step_done, so nothing reaches
+    {{prev}}) and tell the owner the plan ran out when it did not. The test itself (short output,
+    the notice opening its line or filling most of it) sits in
+    `limit_learner.subscription_dominates`, which the Kanban code shares since it cannot import
+    main."""
+    return limit_learner.subscription_dominates(raw or '')
+
+
+def shortcut_misses(tasks: list) -> dict:
+    """Why turns did NOT take the shortcut: each reason with its count, the three most frequent.
+
+    The recent turns table shows a reason per row, but the same reason on 18 of 20 turns is a
+    fault while twice is normal, and a row by row table cannot show that difference."""
+    counts: dict[str, int] = {}
+    for task in tasks or []:
+        if str(task.get('execution_path') or '') == 'fast':
+            continue
+        reason = str(task.get('ly_do') or '').strip()
+        if reason:
+            counts[reason] = counts.get(reason, 0) + 1
+    ranked = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+    top = [{'ma': reason, 'so_lan': times} for reason, times in ranked[:3]]
+    return {'tong': sum(counts.values()), 'top': top}
+
+
+def _ctx_frame(trace, tokens_in, tokens_cache=0) -> dict:
+    """The small line under an answer: the context path the turn took and the input tokens spent.
+
+    Without it no one could tell whether a turn went the saving way or quietly fell back to the
+    old one, until the provider complained about limits. With no trace the turn ran the old way
+    (the runtime was not wired in), so the line says "legacy" rather than an unhelpful
+    "unknown"."""
+    try:
+        path = str(getattr(trace, 'execution_path', '') or '')
+    except Exception:  # noqa: BLE001 - only for display, must never break a chat turn
+        path = ''
+    spent = max(0, int(tokens_in or 0))
+    frame = {'ctx_path': path if path not in ('', 'unassigned') else 'legacy', 'ctx_in': spent}
+    # `ctx_in` sums every model call of the turn, cached reads too, so a plain greeting on Claude
+    # Code read "60k" as if 60k new tokens went out. The cached part is shown on its own and can
+    # never exceed the total.
+    cached = min(max(0, int(tokens_cache or 0)), spent)
+    if cached:
+        frame['ctx_cache'] = cached
+    return frame
 
 
 # ---- Canary paths and saving levels ----------------------------------------------------------

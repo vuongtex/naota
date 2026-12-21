@@ -126,7 +126,7 @@ finally:
 main_py = main_family_source()
 check(
     'ollama nằm trong danh sách provider được phát tool',
-    '"ollama", "openai-compat", "muse")' in main_py,
+    'ollama' in main._API_TOOL_PROVIDERS,
 )
 check('có nhánh gọi vòng tool cho ollama', 'engine.ollama_chat_with_mcp(*loop_args)' in main_py)
 check(

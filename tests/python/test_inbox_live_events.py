@@ -419,7 +419,7 @@ check(
 )
 check(
     '8. main.py starts the loop at start-up',
-    'inbox_live.run(_CHAT_RUNTIME.publish, ui_bridge.has_clients)'
+    'inbox_live.run(chat_runtime().publish, ui_bridge.has_clients)'
     in main_family_source(),
 )
 

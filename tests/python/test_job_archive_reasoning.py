@@ -315,12 +315,12 @@ src = main_family_source()
 # Naota Core's); tests/python/test_model_effort_isolation.py runs it end to end.
 check(
     "an assistant's chat turn uses its own level",
-    '_assistant_file_reasoning(row.get("brain") or "brain", who[1])' in src
-    and 'meta = _read_md(_agents_dir(brain) / f"{slug}.md")[0]' in src
-    and 'return _agent_reasoning(meta)' in src
+    "_assistant_file_reasoning(row.get('brain') or 'brain', who[1])" in src
+    and "meta = host._read_md(host._agents_dir(brain) / f'{slug}.md')[0]" in src
+    and 'return host._agent_reasoning(meta)' in src
     and 't.reasoning = _session_reasoning(t.mcfg,' in src,
 )
-check("a Naota Core chat turn uses Naota Core's level", 'return _core_reasoning(mcfg or {})' in src)
+check("a Naota Core chat turn uses Naota Core's level", 'return host._core_reasoning(mcfg or {})' in src)
 
 print()
 if fails:

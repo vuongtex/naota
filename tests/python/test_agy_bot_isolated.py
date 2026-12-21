@@ -549,16 +549,16 @@ def test_bot_with_tools_gets_its_own_hub_entry(main_mod, monkeypatch, tmp_path):
 def test_main_source_keeps_no_refusal_or_reroute():
     source = main_family_source()
     assert 'BOT_UNSAFE_CLI' not in source and '"unsupported"' not in source
-    answer_start = source.index('async def _bot_tra_loi_co_tool(')
-    answer_body = source[answer_start : source.index('def _agent_turn_pick(')]
+    answer_start = source.index('async def answer_with_tools(')
+    answer_body = source[answer_start : source.index('def agent_turn_pick(')]
     assert (
         'toolless_cli = prov == "grok-cli"' in answer_body
     ), 'Antigravity bots get their hub tools'
     dispatch = source[source.index('bot_level = str(bot.get("muc_quyen")') :]
     dispatch = dispatch[: dispatch.index('# ---- Token saving outside the dashboard ----')]
-    in_scope = dispatch[dispatch.index('with _bot_turn_scope(brain, chat_id):') :]
-    calls_tool_answer = 'return await _bot_tra_loi_co_tool(' in in_scope
-    assert calls_tool_answer and 'return await _bot_tra_loi(' in in_scope
+    in_scope = dispatch[dispatch.index('with host._bot_turn_scope(brain, chat_id):') :]
+    calls_tool_answer = 'return await answer_with_tools(' in in_scope
+    assert calls_tool_answer and 'return await host._bot_tra_loi(' in in_scope
 
 
 # Owner chats: what the one-shot path says when a turn comes back empty.

@@ -178,7 +178,7 @@ finally:
 main_source = main_family_source()
 check(
     'CANARY: the /model branch consults the real lists BEFORE the guessing rules',
-    main_source.index('await _tg_provider_cho_model(wanted, model_cfg)') < main_source.index('if "/" in wanted:'),
+    main_source.index('await host._tg_provider_cho_model(wanted, section)') < main_source.index('if "/" in wanted:'),
     '',
 )
 

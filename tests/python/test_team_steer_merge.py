@@ -405,7 +405,7 @@ def approval_section(script):
     main_source = main_family_source()
     check(
         "5 the host wires notify(ref) to the bell's dedup and clears it",
-        'dedup=str(ref or "")' in main_source and 'notice_done=_team_notice_done' in main_source,
+        'dedup=str(ref or "")' in main_source and "'notice_done': '_team_notice_done'" in main_source,
     )
 
 

@@ -246,7 +246,7 @@ asyncio.run(run_all())
 
 # Wiring in main.py and bot_gateway.py.
 main_py = main_family_source()
-engine_start = main_py.index('async def _tg_answer_engine(')
+engine_start = main_py.index('async def answer_engine(')
 engine_body = main_py[engine_start : main_py.index('\nasync def ', engine_start + 10)]
 check(
     'main: a channel turn hands read messages to its stored session',

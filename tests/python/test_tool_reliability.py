@@ -430,7 +430,7 @@ check(
 )
 
 main_py = main_family_source()
-doan_telegram = main_py.split('async def _tg_answer', 1)[1].split('async def _tg_help_text', 1)[0]
+doan_telegram = main_py.split('async def _tg_answer', 1)[1].split('async def help_text', 1)[0]
 check(
     'ChatGPT trên Telegram đi qua CodexCLI chứ không chat thuần',
     'if prov == "openai-oauth":' in doan_telegram and 'CodexCLI(' in doan_telegram,
