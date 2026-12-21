@@ -4874,14 +4874,13 @@ from web_chat_commands import (  # noqa: E402,F401  (tests and the rest of main 
 
 
 
-# Assistant-level Resonance routes (A1), registered after the last route so the old table keeps its order.
-resonance_api.register_agents(app, _RESONANCE_API_DEPS)
-# Learning from feedback (A3): reactions on reports and the assistant's lessons, registered last like A1.
-resonance_api.register_learning(app, _RESONANCE_API_DEPS)
-# A4: preview of drafts waiting for the brain owner's approval (appended at the end of the table).
-resonance_api.register_a4(app, _RESONANCE_API_DEPS)
-# A5: choosing a reviewer for an assistant's work (appended at the end of the table).
-resonance_api.register_a5(app, _RESONANCE_API_DEPS)
+# The assistant-level Resonance route groups, appended in this order after the last route so the old table keeps
+# its order: A1 assistants, A3 learning from feedback (reactions on reports, the assistant's lessons), A4 the
+# preview of drafts waiting for the brain owner's approval, A5 choosing a reviewer for an assistant's work.
+for _resonance_group in (resonance_api.register_agents, resonance_api.register_learning,
+                         resonance_api.register_a4, resonance_api.register_a5):
+    _resonance_group(app, _RESONANCE_API_DEPS)
+del _resonance_group
 
 
 # -- Team chat groups (T1, spec team-chat) --
@@ -4894,6 +4893,7 @@ import team_host  # noqa: E402
 team_host.register(app, team_host.TeamHostDeps(namespace=globals()))
 # The old names, for the code kept below and for tests and tools that read main.<name>.
 from team_host import (  # noqa: E402,F401
+    _agent_judge_ask,
     _agent_judge_engine_label,
     _judge_dm_owner_message,
     _learned_mirror_loop,
@@ -4930,6 +4930,7 @@ from team_host import (  # noqa: E402,F401
     judge_store as _agent_judge_store,
     JUDGE_STORE_SLOT as _AGENT_JUDGE_STORE,
     judge_view as _judge_view_for,
+    JUDGE_LABELS as _JUDGE_LABELS,
     JUDGE_VIEW_ADDED as _JUDGE_VIEW_REGISTERED,
     LEARNING_SLOT as _TEAM_LEARNING,
     MandateSources as _MandateDeps,
@@ -4955,6 +4956,7 @@ from team_host import (  # noqa: E402,F401
     resumed_at_of as _agent_judge_resumed_at,
     send_for_judge as _judge_send,
     shared_judge as _agent_judge,
+    shared_feedback_projector as _feedback_projector,
     skill_block as _team_skill_block,
     SKILL_HEADER as _TEAM_SKILL_HEADER,
     skill_section as _team_skill_section,
@@ -4962,6 +4964,7 @@ from team_host import (  # noqa: E402,F401
     step_engine as _step_engine,
     stream_step as _step_run,
     team_agent_info as _team_agent_info,
+    team_ceiling as _team_ceiling,
     TEAM_ENGINE_BUILD_REAL as _TEAM_ENGINE_BUILD_REAL,
     TEAM_ENGINE_BUILD_TOOLS_REAL as _TEAM_ENGINE_BUILD_TOOLS_REAL,
     team_engine_for as _team_engine_for,
@@ -4973,72 +4976,12 @@ from team_host import (  # noqa: E402,F401
     UNDECIDED_STEP_EVENTS as _STEP_RUN_QUIET,
 )
 
-_FEEDBACK_PROJECTOR = [None]
-
-
-def _feedback_projector():
-    """The feedback projector (T2) every surface shares, made on first use: private chats (session
-    store), teams (once the team store exists) and the reason log in resonance."""
-    if _FEEDBACK_PROJECTOR[0] is None:
-        def team_store():
-            return _TEAM_API.teams() if _TEAM_API.exists() else None
-
-        def message_view(team_id, session_id, message_id):
-            if not _TEAM_API.exists():
-                return None
-            return _TEAM_API.runner().team_message_view(team_id, session_id, message_id)
-
-        _FEEDBACK_PROJECTOR[0] = feedback_projector.FeedbackProjector(
-            resonance=lambda: _resonance_store(), sessions=lambda: get_store(), teams=team_store,
-            team_view=message_view, judge_label=lambda *a, **k: _agent_judge().label(*a, **k))
-    return _FEEDBACK_PROJECTOR[0]
-
-
 # -- Per-agent judge (T3 part J, team-chat-t3-judge) --
-import agent_judge  # noqa: E402
-import agent_judge_store  # noqa: E402
+import agent_judge  # noqa: F401,E402  (read as main.<name>)
 
 # -- Learned-knowledge mirror: what bots and assistants learned is also written into the brain folder
 #    (`Naota/learned/`), so a copied, moved or GitHub-restored brain keeps it (server/learned_mirror.py). --
-import learned_mirror  # noqa: E402
-
-learned_mirror.configure(resonance=_learned_resonance, judge=_learned_judge)
-
-_JUDGE_SANDBOX_PROMPT = ("Bạn là bộ phán xử nói/chờ/im của một nhóm trợ lý. Chỉ trả về đúng "
-                         "khuôn JSON được yêu cầu, không thêm lời dẫn.")
-
-
-async def _agent_judge_ask(prompt: str, purpose: str = "", started=None) -> str:
-    """One text-only judge call on the background model picked on the Models page: empty folder,
-    no MCP, every tool refused (the prompt carries chat text). The model is never chosen here. An
-    engine that is not ready raises `EngineUnavailable` before any model call, so the turn is
-    refunded; `started()` marks the moment just before the call."""
-    # Test guard (tests/run.py, tests/python/_paths.py): no real model is ever built. The turn is
-    # refunded and the candidate stays silent with a reason. Same `== "1"` check as
-    # agent_judge.real_engine_blocked and `_learn_engine_for`.
-    if os.environ.get("NAOTA_NO_REAL_JUDGE_ENGINE") == "1":
-        raise agent_judge.EngineUnavailable("NAOTA_NO_REAL_JUDGE_ENGINE: không dựng engine phán xử thật")
-    sandbox = _reply_policy_sandbox_engine(_JUDGE_SANDBOX_PROMPT, "agent-judge", cwd_name="agent_judge_cwd")
-    engine = aux_engine.strip_tools(_aux_swap(sandbox, mode="suggest", tag="agent-judge"), sandbox)
-    if not engine.is_available():
-        raise agent_judge.EngineUnavailable("engine việc nền chưa sẵn sàng (kiểm tra trang Models)")
-    if callable(started):
-        started()
-    answer = ""
-    async for event in engine.query(prompt):
-        kind = event.get("type")
-        if kind == "error":
-            raise RuntimeError(str(event.get("content") or "lỗi engine")[:200])
-        if kind == "final":
-            answer = event.get("content", "") or ""
-    return answer
-
-
-def _team_ceiling():
-    """The turn ledger team turns share (T2, design 3.1, 9.1): each turn books its slot in
-    resonance.sqlite3 before its engine runs."""
-    return agent_ledger.TeamCeiling(_resonance_store())
-
+team_host.configure_learned_mirror()
 
 # A team pushes once the whole JOB is done, not after each member's turn: several members may share one worktree
 # and half-finished edits must not be committed. The prompt text stays in Vietnamese.
@@ -5046,43 +4989,15 @@ TEAM_GITHUB_NOTE = ("Trong nhóm: Naota kiểm tra, commit và đẩy lên GitHu
                     "lượt), nên mỗi thành viên để lại worktree ở trạng thái chạy được khi kết thúc phần của mình.")
 
 
-_TEAM_API = team_api.register(app, team_api.TeamApiDeps(
-    brain_key=lambda b: _brain_key(b),
-    session_store=lambda: get_store(),
-    task_store=lambda: tasks_feature.store,
-    resonance_store=lambda: _resonance_store(),
-    agents_meta=_resonance_agents_meta,
-    agent_info=lambda root, key: _team_agent_info(root, key, "team"),
-    engine_for=_team_engine_for,
-    broadcast=lambda ev: _CHAT_RUNTIME.publish(ev),
-    notify=_team_notify,
-    notice_done=_team_notice_done,
-    admin=_TeamAdmin(),
-    owner_name=lambda: ((cfgmod.read_settings().get("auth") or {}).get("username") or ""),
-    ceiling=_team_ceiling,
-    projector=_feedback_projector,
-    judge=lambda: _agent_judge(),
-    learning=_team_learning,
-    contrib_reader=lambda ref: _team_contrib_reader(ref),
-    attach=_team_attach,
-    docs_block=_team_docs_block,
-    recall_block=lambda brain_id, agent_key, query: _team_recall_block(brain_id, agent_key, query),
-    describe=_team_describe,
-    mandate_deps=lambda: _MandateDeps(),
-    check_command=lambda cmd, cwd: _MandateDeps().run_test(cmd, cwd),
-    brain_root=lambda team: Path(_brain_root(team["brain_id"])),
-    work_dir=_team_pinned_cwd,
-    report=_notify_owner,
-    job_done=_team_job_done,
-    skill_block=_team_skill_block))
+# Which hooks the team routes get, and which of them are looked up on every call: team_host.py.
+_TEAM_API = team_api.register(app, team_host.team_api_deps(team_api.TeamApiDeps))
 
 
 # ---- A team in one file, reactions in private chats, an assistant's Jobs tab (routes/team_share.py) ----
-import job_marks  # noqa: E402
 import routes.team_share as team_share_routes  # noqa: E402
 
 # Unread counts and mute for private partner chats (server/agent_notify.py).
-_AGENT_NOTIFY = agent_notify.AgentNotify(lambda: cfgmod.STATE_DIR)
+_AGENT_NOTIFY = team_share_routes.partner_notices()
 
 team_share_routes.register(app, team_share_routes.TeamShareDeps(
     get_store=lambda: get_store(),
@@ -5134,12 +5049,10 @@ from routes.team_share import (  # noqa: E402,F401  (tests and the rest of main 
 
 # T3 part J: add the "judge" part to part P's pulse view at import time (no-op without part P).
 _register_judge_view_part()
-job_marks.configure(Path(cfgmod.STATE_DIR) / "job_marks.sqlite3")
+team_share_routes.open_job_marks()
 # A Kanban job given to an assistant runs in its role and on its model; the planner sees the roster.
-tasks_feature.deps.agent_persona = _agent_persona
-tasks_feature.deps.agent_job_spec = _agent_job_spec
-tasks_feature.deps.aux_swap_spec = _aux_swap_spec
-tasks_feature.deps.agent_roster = _agent_roster
+vars(tasks_feature.deps).update(agent_persona=_agent_persona, agent_job_spec=_agent_job_spec,
+                                aux_swap_spec=_aux_swap_spec, agent_roster=_agent_roster)
 
 
 # -- Layer-3 adaptive pulse (T3; design sections 5, 6, 10; team-chat-t3-contract) --
@@ -5188,17 +5101,9 @@ from pulse_glue import (  # noqa: E402,F401
 )
 
 # Pulse routes are registered AFTER the last route so the existing route table keeps its order.
-agent_pulse_host.register(app, agent_pulse_host.PulseRouteDeps(
-    brain_key=lambda b: _brain_key(b),
-    agent_exists=lambda root, slug: _agent_md_path(root, slug) is not None,
-    agent_key=lambda root, slug: _agent_jobs_key(root, slug),
-    store=_pulse_store,
-    seen_resolve=_pulse_seen_resolve,
-    proposal_action=lambda prop, decision: _pulse_proposal_action(prop, decision),
-    contexts=lambda key: _pulse_contexts(key),
-))
+agent_pulse_host.register(app, pulse_glue.route_deps(agent_pulse_host.PulseRouteDeps))
 # The judge part of an assistant card: its decision history and the correction buttons (T3 part J).
-pulse_glue.register_judge_routes(app, agent_judge_store.LABELS)
+pulse_glue.register_judge_routes(app, _JUDGE_LABELS)
 
 # Learning inside the team (T3 part L; design 4.4, 6.4, 8, 9; team-chat-t3-learn): the hooks the
 # wires below call live in learned_tab.py, which reads this module's names the same way.
@@ -5226,85 +5131,21 @@ from learned_tab import (  # noqa: E402,F401
 )
 
 agent_budget.wire(_pulse_store)
-agent_review.wire(agent_review.ReviewHost(agent_review.ReviewDeps(
-    store=_pulse_store,
-    reactions=_feedback_projector(),
-    engine_for=lambda k, c, p: _learn_engine_for(k, c, p),
-    persona=_pulse_persona,
-    try_busy=_pulse_try_busy,
-    release_busy=_pulse_release_busy,
-    send=_learn_send,
-    publish=lambda ev: _CHAT_RUNTIME.publish(ev),
-    judge_payload=_learn_judge_payload,
-    contexts=_pulse_contexts,
-    legacy=_learn_legacy,
-)))
+agent_review.wire(learned_tab.review_host())
 agent_review.register_with_pulse()
-memory_chat.wire(memory_chat.Deps(
-    memory_dir=lambda root: _brain_memory_dir(root),
-    agents=_memory_chat_agents,
-    agent_key=lambda root, slug, reg: _agent_jobs_key(_brain_key(root), slug, register=reg),
-    lesson_store=lambda: _pulse_store() or _resonance_store(),
-    agent_memory_file=_assistant_memory_file,
-))
-project_context.wire(project_context.Deps(
-    store=lambda: get_store(),
-    brain_root=_project_brain_root,
-    attach_target=_project_attach_target,
-    turn_session=lambda: str(_bound_turn_value("session_id") or ""),
-    note_change=lambda root: memory_control.note_change(_brain_memory_dir(root)),
-    agent_find=_project_agent_find,
-    agent_docs=_project_agent_docs,
-    agent_edit=_project_agent_edit,
-    # the assistant of a private chat on the Partners page, set by the host for a dashboard turn
-    turn_agent=lambda: str(_bound_turn_value("assistant") or ""),
-    team_find=_project_team_find,
-    team_attach=_project_team_attach,
-    turn_team=_bound_turn_team_chat,
-))
+memory_chat.wire(learned_tab.memory_chat_deps())
+project_context.wire(learned_tab.project_context_deps())
 
 # Learning routes are registered AFTER the last route so the existing route table keeps its order.
-agent_review.register_routes(app, agent_review.LearnRouteDeps(
-    brain_key=lambda b: _brain_key(b),
-    agent_exists=_agent_file_present,
-    agent_key=lambda root, slug: _agent_jobs_key(root, slug),
-    store=_pulse_store,
-))
+agent_review.register_routes(app, learned_tab.learn_route_deps())
 # The Learned tab of an assistant (Partners page): what it learned, from the same store its prompt reads.
-agent_learned.register_routes(app, agent_learned.Deps(
-    brain_key=lambda b: _brain_key(b),
-    agent_exists=_agent_file_present,
-    agent_key=lambda root, slug, reg: _agent_jobs_key(root, slug, register=reg),
-    store=lambda create: _pulse_store() or (_resonance_store() if create else None),
-    legacy_file=_assistant_memory_file,
-    refuse=lambda text: project_context.blocked_reason(text),
-    memory_status=lambda root, slug: _agent_recall_status(root, slug),
-))
+agent_learned.register_routes(app, learned_tab.learned_tab_deps())
 
 # "Bàn với Agent" in the inbox (inbox_agent_chat.py): the owner discusses one customer with a bot's agent. A turn is
 # an owner turn with that agent (`_tg_answer`, channel "inbox"), kept as one conversation per customer chat.
 import inbox_agent_chat   # noqa: E402
 
-inbox_agent_chat.register_routes(app, inbox_agent_chat.Deps(
-    answer=_inbox_agent_answer,
-    brain_root=lambda b: _brain_key(b),
-    agent_file=_inbox_agent_file,
-    agent_key=lambda root, slug, reg: _agent_jobs_key(root, slug, register=reg) or "",
-    lesson_store=lambda create: _pulse_store() or (_resonance_store() if create else None),
-    sessions=get_store,
-    turn_session=_inbox_turn_session,
-    refuse=lambda text: project_context.blocked_reason(text),
-    # A reply card's Send: the inbox's own Send path, marked as the agent's words (`via`), and the bot
-    # stays on duty: the owner approved one message, they did not take the chat over.
-    send=lambda conv_id, text: conversations_routes.owner_reply(
-        conv_id, text, via=inbox_agent_chat.SENT_VIA, take_over=False),
-    staged_file=_inbox_staged_file,
-    # Stop kills the turn's engine processes by the tag Telegram's /stop uses (`telegram:<chat_id>`).
-    cancel=lambda chat_key: cancel_all(f"telegram:{chat_key}"),
-    # The panel's model and effort chips: the agent's default and the cards it may choose.
-    agent_mode=_inbox_agent_mode,
-    provider_ok=lambda pid: pid in AGENT_PROVIDERS and _provider_def(pid) is not None,
-))
+inbox_agent_chat.register_routes(app, learned_tab.inbox_chat_deps())
 chatbot_runtime.wire_customer_rules(inbox_agent_chat.customer_rules_for_bot)
 
 # The routes appended at the end of the table (the Office page and the status routes before it) live in
@@ -5323,11 +5164,12 @@ office_page_routes.register_fast_state_and_errors(app)
 
 
 if __name__ == "__main__":
-    import uvicorn
-    # Default bind is 127.0.0.1 so only this machine can reach the server: anyone else on the LAN would otherwise
-    # drive Claude with full rights over this machine and its vault. NAOTA_HOST overrides it.
-    uvicorn.run("main:app", host=os.getenv("NAOTA_HOST", "127.0.0.1"), port=int(os.getenv("NAOTA_PORT", "7777")),
-                reload=False, ws_per_message_deflate=ws_compat.wanted())
+    from uvicorn import run as serve
+    # The default bind is 127.0.0.1, so only this machine reaches the server: anyone else on the LAN could
+    # otherwise drive Claude with full rights over this machine and its vault. NAOTA_HOST overrides it.
+    bind = os.getenv("NAOTA_HOST", "127.0.0.1")
+    port = int(os.getenv("NAOTA_PORT", "7777"))
+    serve("main:app", host=bind, port=port, reload=False, ws_per_message_deflate=ws_compat.wanted())
 
 
 # Sharing a conversation and its QR code, the dashboard warm-up at startup, the event-loop watchdog
@@ -5338,7 +5180,7 @@ office_page_routes.register_share_and_health(app)
 # of the file so the route table only grows at its end.
 import routes.remote_access as remote_access_routes  # noqa: E402
 
-remote_access_routes.register(app, remote_access_routes.RemoteAccessDeps(browser_session_error=_doi_phien_that))
+remote_access_routes.register(app, office_page_routes.remote_access_deps(remote_access_routes.RemoteAccessDeps))
 
 # The ElevenLabs voices of the Voice settings; one more row at the end of the route table.
 office_page_routes.register_voice_list(app)
@@ -5385,37 +5227,15 @@ def _improvement_run_tag(prefix):
     return prefix + secrets.token_hex(4)
 
 
-improvement_api.register(app, improvement_api.ImprovementApiDeps(
-    read_store=_improvement_read_store,
-    write_store=_improvement_write_store,
-    resolve_brain=_improvement_strict_brain,
-    agent_key=lambda root, slug: _agent_jobs_key(root, slug, register=True),
-))
+improvement_api.register(app, improvement_wiring.api_deps(improvement_api.ImprovementApiDeps))
 
 # M2E manual activation: the owner applies an authorized candidate to one assistant chat. Reads resolve the pointer
 # for in-process engines only; nothing here writes a canonical skill file.
-import improvement_activation  # noqa: E402
 import improvement_activation_api  # noqa: E402
 
-improvement_activation.configure(Path(cfgmod.STATE_DIR) / "resonance.sqlite3", _improvement_revision_blobs())
-improvement_activation_api.register(app, improvement_activation_api.ActivationApiDeps(
-    activations=_improvement_activations,
-    read_store=_improvement_read_store,
-    owner_session=_doi_phien_that,
-    canaries=_improvement_canaries,
-    routing=_improvement_routing,
-    agents=_improvement_agents,
-    bundles=_improvement_bundles,
-    team_trials=_improvement_team_trials,
-    recipe_transfers=_improvement_recipe_transfers,
-    governance=_improvement_governance,
-    imports=_improvement_imports,
-    loop_runs=_improvement_loop_runs,
-    auto_learning=_auto_learner,
-    export=_improvement_export,
-    review_proposals=_agent_review_proposals,
-    resolve_brain=_improvement_strict_brain,
-))
+improvement_wiring.configure_activation()
+improvement_activation_api.register(
+    app, improvement_wiring.activation_api_deps(improvement_activation_api.ActivationApiDeps))
 
 
 # Owner trials are explicit and lazy: importing the routes neither starts nor recovers any work. The services
@@ -5428,81 +5248,84 @@ _IMPROVEMENT_EXPERIMENT_SERVICE = None
 _IMPROVEMENT_TRIAL_SHUTTING_DOWN = False
 
 
-def _improvement_trial_host(source_selections=None):
+def _improvement_guarded(door, refusal, make, slot=None):
+    """`make()` run under _LAZY_LOCK. With `door` (the name of a shutdown flag) it is refused with
+    RuntimeError(refusal) once that flag is up; with `slot` (the name of a module global) the
+    result is kept there and made only the first time. The lock is reentrant, so one service may
+    ask for another while it is being built."""
     with _LAZY_LOCK:
-        if _IMPROVEMENT_TRIAL_SHUTTING_DOWN:
-            raise RuntimeError("trial_service_closed")
+        state = globals()
+        if door and state[door]:
+            raise RuntimeError(refusal)
+        if slot is None:
+            return make()
+        if state[slot] is None:
+            state[slot] = make()
+        return state[slot]
+
+
+def _improvement_trial_host(source_selections=None):
+    def capture():
         # the dashboard host reads its stores and sessions off this very module
         return improvement_trial_service.dashboard_host(
-            __import__(__name__), _improvement_write_store(), source_selections=source_selections)
+            sys.modules[__name__], _improvement_write_store(), source_selections=source_selections)
+
+    return _improvement_guarded("_IMPROVEMENT_TRIAL_SHUTTING_DOWN", "trial_service_closed", capture)
 
 
 def _improvement_trial_service():
-    global _IMPROVEMENT_TRIAL_SERVICE
-    with _LAZY_LOCK:
-        if _IMPROVEMENT_TRIAL_SHUTTING_DOWN:
-            raise RuntimeError("trial_service_closed")
-        if _IMPROVEMENT_TRIAL_SERVICE is None:
-            _IMPROVEMENT_TRIAL_SERVICE = improvement_trial_service.OwnerTrialService(_improvement_trial_host())
-        return _IMPROVEMENT_TRIAL_SERVICE
+    def build():
+        return improvement_trial_service.OwnerTrialService(_improvement_trial_host())
+
+    return _improvement_guarded("_IMPROVEMENT_TRIAL_SHUTTING_DOWN", "trial_service_closed", build,
+                                slot="_IMPROVEMENT_TRIAL_SERVICE")
+
+
+def _improvement_held(slots, close_door=None):
+    """What the module globals named in `slots` hold, read under _LAZY_LOCK. With `close_door`, the
+    shutdown flag of that name is raised first, in the same hold of the lock."""
+    def read():
+        if close_door:
+            globals()[close_door] = True
+        return [globals()[slot] for slot in slots]
+
+    return _improvement_guarded(None, "", read)
 
 
 def _improvement_trial_active_service():
     """The owner trial service if one was built, without building it."""
-    with _LAZY_LOCK:
-        return _IMPROVEMENT_TRIAL_SERVICE
+    return _improvement_held(("_IMPROVEMENT_TRIAL_SERVICE",))[0]
 
 
 def _improvement_experiment_service():
-    global _IMPROVEMENT_EXPERIMENT_SERVICE
-    with _LAZY_LOCK:
-        if _IMPROVEMENT_TRIAL_SHUTTING_DOWN:
-            raise RuntimeError("experiment_service_closed")
-        if _IMPROVEMENT_EXPERIMENT_SERVICE is None:
-            from improvement_comparison_plans import ExperimentPlans
-            from improvement_experiment_service import ExperimentService
-            from improvement_skill_candidates import SkillCandidates
-            trials = _improvement_trial_service()
-            candidates = SkillCandidates(trials.assets, pack_state_dir=Path(cfgmod.STATE_DIR) / "packs-state")
-            _IMPROVEMENT_EXPERIMENT_SERVICE = ExperimentService(ExperimentPlans(trials.host, candidates), trials)
-        return _IMPROVEMENT_EXPERIMENT_SERVICE
+    def build():
+        return improvement_wiring.new_experiment_service(_improvement_trial_service())
+
+    return _improvement_guarded("_IMPROVEMENT_TRIAL_SHUTTING_DOWN", "experiment_service_closed", build,
+                                slot="_IMPROVEMENT_EXPERIMENT_SERVICE")
+
+
+async def _improvement_shut(door, slots):
+    """Raise the shutdown flag named `door`, then close what the globals named in `slots` hold, in
+    that order; a later one is still closed when an earlier close fails. Raising the flag waits for
+    _LAZY_LOCK, which a worker may hold while it builds a service, so that wait runs on a worker
+    thread and never on the server loop."""
+    async def close_built():
+        built = await asyncio.to_thread(_improvement_held, slots, door)
+        # the stack closes last-in first: push in reverse so the first slot closes first
+        async with contextlib.AsyncExitStack() as closing:
+            for service in reversed([held for held in built if held is not None]):
+                closing.push_async_callback(service.close)
+
+    await _improvement_drain_close(close_built)
 
 
 async def _shutdown_improvement_trials():
-    def close_the_door():
-        global _IMPROVEMENT_TRIAL_SHUTTING_DOWN
-        # A worker may still hold the lock while it builds dependencies; that wait happens on a worker
-        # thread, never on the server loop.
-        with _LAZY_LOCK:
-            _IMPROVEMENT_TRIAL_SHUTTING_DOWN = True
-            return _IMPROVEMENT_EXPERIMENT_SERVICE, _IMPROVEMENT_TRIAL_SERVICE
-
-    async def close_services():
-        experiments, trials = await asyncio.to_thread(close_the_door)
-        try:
-            if experiments is not None:
-                await experiments.close()
-        finally:
-            if trials is not None:
-                await trials.close()
-
-    await _improvement_drain_close(close_services)
+    await _improvement_shut("_IMPROVEMENT_TRIAL_SHUTTING_DOWN",
+                            ("_IMPROVEMENT_EXPERIMENT_SERVICE", "_IMPROVEMENT_TRIAL_SERVICE"))
 
 
-# The four owner-guarded store hooks every improvement trial, candidate and experiment route shares.
-_IMPROVEMENT_ROUTE_BASE = {
-    "read_store": _improvement_read_store,
-    "write_store": _improvement_write_store,
-    "resolve_brain": _improvement_strict_brain,
-    "owner_session": _doi_phien_that,
-}
-
-improvement_trial_api.register(app, improvement_trial_api.TrialApiDeps(
-    **_IMPROVEMENT_ROUTE_BASE,
-    capture_host=_improvement_trial_host,
-    service=_improvement_trial_service,
-    active_service=_improvement_trial_active_service,
-))
+improvement_trial_api.register(app, improvement_wiring.trial_api_deps(improvement_trial_api.TrialApiDeps))
 
 
 # Writing candidates is lazy, with no engine dependency and nothing to recover at startup.
@@ -5513,84 +5336,40 @@ _IMPROVEMENT_CANDIDATE_SHUTTING_DOWN = False
 
 
 def _improvement_candidate_operations():
-    global _IMPROVEMENT_CANDIDATE_OPERATIONS
-    with _LAZY_LOCK:
-        if _IMPROVEMENT_CANDIDATE_SHUTTING_DOWN:
-            raise RuntimeError("candidate_operations_closed")
-        if _IMPROVEMENT_CANDIDATE_OPERATIONS is None:
-            _IMPROVEMENT_CANDIDATE_OPERATIONS = improvement_candidate_api.CandidateOperations()
-        return _IMPROVEMENT_CANDIDATE_OPERATIONS
+    def build():
+        return improvement_candidate_api.CandidateOperations()
+
+    return _improvement_guarded("_IMPROVEMENT_CANDIDATE_SHUTTING_DOWN", "candidate_operations_closed", build,
+                                slot="_IMPROVEMENT_CANDIDATE_OPERATIONS")
 
 
 async def _shutdown_improvement_candidates():
-    def close_the_door():
-        global _IMPROVEMENT_CANDIDATE_SHUTTING_DOWN
-        with _LAZY_LOCK:
-            _IMPROVEMENT_CANDIDATE_SHUTTING_DOWN = True
-            return _IMPROVEMENT_CANDIDATE_OPERATIONS
-
-    async def close_operations():
-        operations = await asyncio.to_thread(close_the_door)
-        if operations is not None:
-            await operations.close()
-
-    await _improvement_drain_close(close_operations)
+    await _improvement_shut("_IMPROVEMENT_CANDIDATE_SHUTTING_DOWN", ("_IMPROVEMENT_CANDIDATE_OPERATIONS",))
 
 
-improvement_candidate_api.register(app, improvement_candidate_api.CandidateApiDeps(
-    **_IMPROVEMENT_ROUTE_BASE,
-    operations=_improvement_candidate_operations,
-    pack_state_dir=lambda: Path(cfgmod.STATE_DIR) / "packs-state",
-))
+improvement_candidate_api.register(
+    app, improvement_wiring.candidate_api_deps(improvement_candidate_api.CandidateApiDeps))
 
 
 # Appended to the established route order. Reading history captures no sources and builds no services; explicit
 # writes go through the single real trial dispatcher.
 import improvement_experiment_api  # noqa: E402
 
-improvement_experiment_api.register(app, improvement_experiment_api.ExperimentApiDeps(
-    **_IMPROVEMENT_ROUTE_BASE,
-    service=_improvement_experiment_service,
-    after_report=_improvement_after_report,
-))
+improvement_experiment_api.register(
+    app, improvement_wiring.experiment_api_deps(improvement_experiment_api.ExperimentApiDeps))
 
 
 # "Install from .zip" on the Plugins page. Same auth rule as the pack routes since it brings foreign code onto the
 # machine (server/routes/plugin_zip.py). Registered LAST so route_table.json only grows at its end.
 import routes.plugin_zip as plugin_zip_routes   # noqa: E402
 
-
-def _after_plugin_install(brain: str) -> None:
-    """Same refresh as /plugins/toggle: the hub's route cache first, then the operations index."""
-    mcp_hub.invalidate_cache()
-    try:
-        rebuild_naota_index(brain)
-    except Exception as exc:      # noqa: BLE001
-        print(f"[plugin-zip] index rebuild: {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-def _request_has_owner_session(request):
-    """Whether the request carries a valid owner session cookie."""
-    return cfgmod.valid_session(request.cookies.get("naota_session", ""))
-
-
-plugin_zip_routes.register(app, plugin_zip_routes.PluginZipDeps(
-    co_phien=_request_has_owner_session,
-    brain_root=lambda b: _brain_root(b),
-    after_install=_after_plugin_install,
-))
+plugin_zip_routes.register(app, office_page_routes.plugin_zip_deps(plugin_zip_routes.PluginZipDeps))
 
 
 # Invitation to star Naota on GitHub (server/star_nudge.py), registered LAST so route_table.json only grows at its end.
 import routes.star_nudge as star_nudge_routes   # noqa: E402
 
-star_nudge_routes.register(app, star_nudge_routes.StarNudgeDeps(
-    read_settings=cfgmod.read_settings,
-    update_settings=cfgmod.update_settings,
-    read_sql=lambda sql, params=(): get_store()._read(sql, params),
-    state_dir=Path(cfgmod.STATE_DIR),
-    version=_app_version,
-))
+star_nudge_routes.register(app, office_page_routes.star_nudge_deps(star_nudge_routes.StarNudgeDeps))
 
 
 # Usage page, hourly view: the last 24 hours, the 5-hour window over time and the busy hours of the last 7 days.
@@ -5600,16 +5379,17 @@ async def usage_theo_gio():
     """The three hourly views of the Usage page (usage_index.theo_gio) plus the yardstick for the 5-hour window: the
     cap the owner entered, otherwise the highest level reached in 60 days (as in /usage/tong-quan)."""
     view = await asyncio.to_thread(usage_index.theo_gio, 5.0)
-    model_cfg = cfgmod.read_settings().get("model", {}) or {}
-    ceiling = int(model_cfg.get("tran_5h") or 0)
+    ceiling = int((cfgmod.read_settings().get("model", {}) or {}).get("tran_5h") or 0)
     if ceiling:
         view["moc"] = {"tokens": ceiling, "loai": "tran", "luc": ""}
     else:
-        try:
-            highest = await asyncio.to_thread(usage_index.dinh_cua_so, 5.0)
-        except Exception:  # noqa: BLE001
-            highest = {}
-        view["moc"] = {"tokens": int(highest.get("tokens") or 0), "loai": "dinh", "luc": highest.get("hour") or ""}
+        def highest_level():
+            peak = {}
+            with contextlib.suppress(Exception):  # no peak recorded yet: the mark reads 0
+                peak = usage_index.dinh_cua_so(5.0)
+            return {"tokens": int(peak.get("tokens") or 0), "loai": "dinh", "luc": peak.get("hour") or ""}
+
+        view["moc"] = await asyncio.to_thread(highest_level)
     return view
 
 
@@ -5621,25 +5401,18 @@ async def plan_limits_get(goi: int = 0):
     by Anthropic's current name for it (the profile copy Claude Code keeps in `.claude.json`, else
     `claude auth status`), ChatGPT from the sign-in Naota holds, Grok from its own auth file; Antigravity keeps no
     plan name."""
-    import plan_limits
-    await asyncio.to_thread(plan_limits.quet_codex)
-    meters = await asyncio.to_thread(plan_limits.doc)
+    meters = await asyncio.to_thread(office_page_routes.fresh_plan_meters)
     grok_auth = await asyncio.to_thread(grok_cli.auth_status)
-    # a brain on an API key pays per token: no plan, hence no ring
-    plans = {"anthropic-cli": claude_auth.on_plan(), "openai-oauth": True,
-             "grok-cli": grok_auth.get("method") != "xai-api-key", "antigravity-cli": True}
-    labels = {}
-    if goi:
-        oauth = (cfgmod.read_settings().get("model", {}) or {}).get("openai_oauth") or {}
-        codex_plan = (meters.get("codex") or {}).get("goi") or oauth.get("plan") or ""
-        labels["claude"] = await asyncio.to_thread(_claude_plan_name_now)
-        labels["codex"] = plan_limits.ten_goi(codex_plan, "codex")
-        labels["grok"] = plan_limits.ten_goi(grok_auth.get("plan") or "", "grok")
-        labels["agy"] = ""
     body = {card: meters.get(card) for card in ("claude", "codex", "grok", "agy")}
-    body["plan"] = plans
-    body["ten_goi"] = labels
-    body["nguong"] = {"canh_bao": plan_limits.CANH_BAO, "sat": plan_limits.SAT}
+    # a brain on an API key pays per token: no plan, hence no ring
+    body["plan"] = {"anthropic-cli": claude_auth.on_plan(), "openai-oauth": True,
+                    "grok-cli": grok_auth.get("method") != "xai-api-key", "antigravity-cli": True}
+    body["ten_goi"] = {}
+    if goi:
+        # the popover is opening: name each plan, Claude's by the account that runs right now
+        body["ten_goi"] = await asyncio.to_thread(office_page_routes.plan_names, meters, grok_auth,
+                                                  _claude_plan_name_now)
+    body["nguong"] = office_page_routes.plan_thresholds()
     return body
 
 
@@ -5652,13 +5425,7 @@ office_page_routes.register_office(app)
 # browser_downloads.py). Kept right before /batch, which stays the last route.
 import routes.browser as browser_routes  # noqa: E402
 
-browser_routes.register(app, browser_routes.BrowserDeps(
-    has_session=_request_has_owner_session,
-    brain_root=_brain_root,
-    kept_files=_kept_files,
-    state_dir=lambda: cfgmod.STATE_DIR,
-    naota_port=lambda: int(os.getenv("NAOTA_PORT", "7777") or 7777),
-))
+browser_routes.register(app, office_page_routes.browser_deps(browser_routes.BrowserDeps))
 
 
 # Customer data rights and advertising limits under Vietnamese law (routes/compliance.py).

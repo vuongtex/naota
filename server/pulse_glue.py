@@ -30,7 +30,7 @@ import memory_control
 import team_api
 import turn_context
 import workflow_chat
-from team_host import MainNames
+from team_host import MainNames, forward
 
 host = MainNames()
 
@@ -863,3 +863,26 @@ def register_judge_routes(app, labels):
                     'decision': outcome.get('decision')}
 
         return await asyncio.to_thread(save)
+
+
+def _agent_listed(root, slug):
+    return host._agent_md_path(root, slug) is not None
+
+
+def _agent_key_of(root, slug):
+    return host._agent_jobs_key(root, slug)
+
+
+def route_deps(deps_type):
+    """What the pulse routes of agent_pulse_host.py get (`deps_type` is its PulseRouteDeps). The
+    store and the seen-resolver are main.py's names as they are now; the other hooks look main.py
+    up again on every call."""
+    return deps_type(
+        brain_key=forward(host, '_brain_key'),
+        agent_exists=_agent_listed,
+        agent_key=_agent_key_of,
+        store=host._pulse_store,
+        seen_resolve=host._pulse_seen_resolve,
+        proposal_action=lambda proposal, decision: host._pulse_proposal_action(proposal, decision),
+        contexts=forward(host, '_pulse_contexts'),
+    )

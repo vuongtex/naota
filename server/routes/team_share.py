@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse, Response
 import agent_jobs
 import agent_notify
 import aux_engine
+import config as cfgmod
 import inbox
 import job_marks
 import localefmt
@@ -41,6 +42,17 @@ import workflow_chat
 from team_host import failure_logged, report_failure, resonance_db_present
 
 router = APIRouter()
+
+
+def partner_notices():
+    """The unread counts and mute of private partner chats (agent_notify.py), kept in the state
+    folder as it is when they are read; main.py keeps the one it makes as `_AGENT_NOTIFY`."""
+    return agent_notify.AgentNotify(lambda: cfgmod.STATE_DIR)
+
+
+def open_job_marks():
+    """Keep the owner's marks on finished jobs (job_marks.py) in the state folder."""
+    job_marks.configure(Path(cfgmod.STATE_DIR) / 'job_marks.sqlite3')
 
 
 class TeamShareDeps(NamedTuple):

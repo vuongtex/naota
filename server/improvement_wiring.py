@@ -601,3 +601,80 @@ async def drain_close(finish):
         raise cancelled
     if isinstance(outcomes[0], BaseException):
         raise outcomes[0]
+
+
+# ---- the deps of each improvement route group, built where main.py registers the group ----
+# Every hook is main.py's name as it is when the deps are built, as the keyword lists main.py
+# used to spell out took them.
+
+# The owner-guarded store hooks the trial, candidate and experiment routes share: field: name.
+_STORE_HOOKS = {
+    'read_store': '_improvement_read_store',
+    'write_store': '_improvement_write_store',
+    'resolve_brain': '_improvement_strict_brain',
+    'owner_session': '_doi_phien_that',
+}
+_ACTIVATION_HOOKS = {
+    'activations': '_improvement_activations', 'canaries': '_improvement_canaries',
+    'routing': '_improvement_routing', 'agents': '_improvement_agents',
+    'bundles': '_improvement_bundles', 'team_trials': '_improvement_team_trials',
+    'recipe_transfers': '_improvement_recipe_transfers',
+    'governance': '_improvement_governance', 'imports': '_improvement_imports',
+    'loop_runs': '_improvement_loop_runs', 'auto_learning': '_auto_learner',
+    'export': '_improvement_export', 'review_proposals': '_agent_review_proposals',
+}
+
+
+def _taken(table, *fields):
+    """main.py's hooks for `fields` (all of `table` when none are named)."""
+    return {field: getattr(host, table[field]) for field in (fields or table)}
+
+
+def api_deps(deps_type):
+    """improvement_api.ImprovementApiDeps: the status routes, with no owner-session hook."""
+    def registered_key(root, slug):
+        return host._agent_jobs_key(root, slug, register=True)
+
+    hooks = _taken(_STORE_HOOKS, 'read_store', 'write_store', 'resolve_brain')
+    return deps_type(**hooks, agent_key=registered_key)
+
+
+def activation_api_deps(deps_type):
+    """improvement_activation_api.ActivationApiDeps: the M2E manual activation routes."""
+    hooks = _taken(_STORE_HOOKS, 'read_store', 'owner_session', 'resolve_brain')
+    return deps_type(**hooks, **_taken(_ACTIVATION_HOOKS))
+
+
+def trial_api_deps(deps_type):
+    """improvement_trial_api.TrialApiDeps: owner trials, on main.py's lazy service."""
+    return deps_type(**_taken(_STORE_HOOKS), capture_host=host._improvement_trial_host,
+                     service=host._improvement_trial_service,
+                     active_service=host._improvement_trial_active_service)
+
+
+def candidate_api_deps(deps_type):
+    """improvement_candidate_api.CandidateApiDeps: writing skill candidates."""
+    return deps_type(**_taken(_STORE_HOOKS), operations=host._improvement_candidate_operations,
+                     pack_state_dir=_packs_state)
+
+
+def experiment_api_deps(deps_type):
+    """improvement_experiment_api.ExperimentApiDeps: experiment history and its writes."""
+    return deps_type(**_taken(_STORE_HOOKS), service=host._improvement_experiment_service,
+                     after_report=host._improvement_after_report)
+
+
+def configure_activation():
+    """Point the activation resolver at the resonance database and the revision blobs; main.py
+    calls this right before it registers the activation routes."""
+    improvement_activation.configure(_state_dir() / 'resonance.sqlite3', host._improvement_revision_blobs())
+
+
+def new_experiment_service(trials):
+    """The experiment service over the owner trial service `trials`, its skill candidates kept in
+    the packs-state folder. main.py builds it lazily, under its lock."""
+    from improvement_comparison_plans import ExperimentPlans
+    from improvement_experiment_service import ExperimentService
+    from improvement_skill_candidates import SkillCandidates
+    candidates = SkillCandidates(trials.assets, pack_state_dir=_packs_state())
+    return ExperimentService(ExperimentPlans(trials.host, candidates), trials)

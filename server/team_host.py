@@ -1115,6 +1115,8 @@ def resonance_db_present():
 JUDGE_SLOT = [None]
 JUDGE_STORE_SLOT = [None]
 JUDGE_VIEW_ADDED = [False]
+# The correction labels the judge store takes, for the judge routes main.py registers.
+JUDGE_LABELS = agent_judge_store.LABELS
 
 
 def judge_store(create=True):
@@ -1143,6 +1145,11 @@ def mirror_judge_store(create):
     return judge_store(create=create)
 
 
+def configure_learned_mirror():
+    """Point the learned mirror at its two stores; main.py calls this at its old place."""
+    learned_mirror.configure(resonance=mirror_resonance_store, judge=mirror_judge_store)
+
+
 MIRROR_TASKS: set = set()
 
 
@@ -1166,6 +1173,42 @@ async def _learned_mirror_loop():
     writes nothing."""
     # a strong reference, since asyncio keeps only a weak one and the task could be collected
     MIRROR_TASKS.add(asyncio.create_task(_sync_mirror_forever()))
+
+
+# ================================================================ the judge's model call
+
+_JUDGE_SANDBOX_PROMPT = ("Bạn là bộ phán xử nói/chờ/im của một nhóm trợ lý. Chỉ trả về đúng "
+                         "khuôn JSON được yêu cầu, không thêm lời dẫn.")
+
+
+async def _agent_judge_ask(prompt: str, purpose: str = '', started=None) -> str:
+    """Ask the judge one text-only question on the background model of the Models page and give
+    back its final text. The engine works in an empty folder with no MCP and refuses every tool,
+    since the prompt carries chat text; the model is never picked here. An engine that is not
+    ready raises `agent_judge.EngineUnavailable` before any model call, which refunds the turn.
+    `started()`, when given, runs right before the call goes out. main.py reads this back as
+    `main._agent_judge_ask`."""
+    # The test latch (tests/run.py, tests/python/_paths.py) is checked before anything is built,
+    # with the same `== "1"` test agent_judge.real_engine_blocked and the learning engine use.
+    if os.environ.get("NAOTA_NO_REAL_JUDGE_ENGINE") == "1":
+        raise agent_judge.EngineUnavailable(
+            'NAOTA_NO_REAL_JUDGE_ENGINE: không dựng engine phán xử thật')
+    sandbox = host._reply_policy_sandbox_engine(
+        _JUDGE_SANDBOX_PROMPT, 'agent-judge', cwd_name='agent_judge_cwd')
+    swapped = host._aux_swap(sandbox, mode='suggest', tag='agent-judge')
+    engine = aux_engine.strip_tools(swapped, sandbox)
+    if not engine.is_available():
+        raise agent_judge.EngineUnavailable(
+            'engine việc nền chưa sẵn sàng (kiểm tra trang Models)')
+    if callable(started):
+        started()
+    final_text = ''
+    async for event in engine.query(prompt):
+        if event.get('type') == 'error':
+            raise RuntimeError((_text_of(event) or 'lỗi engine')[:200])
+        if event.get('type') == 'final':
+            final_text = event.get('content', '') or ''
+    return final_text
 
 
 # ================================================================ judge hooks
@@ -1717,3 +1760,95 @@ class MandateSources:
 def pinned_folder(team):
     sid = team.get('session_id')
     return coding_store.cwd_cua_phien(sid) if sid else ''
+
+
+# ================================================================ what main.py wires at its old places
+
+
+def forward(names, name):
+    """A function that calls main.py's `name` as it is at call time (through `names`, a
+    MainNames), so a test that replaces `main.<name>` after import is still the one called."""
+    return lambda *args, **kwargs: getattr(names, name)(*args, **kwargs)
+
+
+FEEDBACK_PROJECTOR_SLOT = [None]
+
+
+def _open_team_store():
+    api = host._TEAM_API
+    return api.teams() if api.exists() else None
+
+
+def _team_message_view(team_id, session_id, message_id):
+    api = host._TEAM_API
+    if api.exists():
+        return api.runner().team_message_view(team_id, session_id, message_id)
+    return None
+
+
+def shared_feedback_projector():
+    """The one feedback projector (T2) of every surface: private chats through the session
+    store, teams once their store exists, and the reason log kept in resonance. Built the first
+    time anything asks for it."""
+    if FEEDBACK_PROJECTOR_SLOT[0] is None:
+        FEEDBACK_PROJECTOR_SLOT[0] = host.feedback_projector.FeedbackProjector(
+            resonance=forward(host, '_resonance_store'), sessions=forward(host, 'get_store'),
+            teams=_open_team_store, team_view=_team_message_view,
+            judge_label=lambda *args, **kwargs: host._agent_judge().label(*args, **kwargs))
+    return FEEDBACK_PROJECTOR_SLOT[0]
+
+
+def team_ceiling():
+    """The ledger every team turn books its slot in (resonance.sqlite3) before its engine runs
+    (T2, design 3.1 and 9.1)."""
+    return agent_ledger.TeamCeiling(host._resonance_store())
+
+
+def _owner_username():
+    auth = cfgmod.read_settings().get('auth') or {}
+    return auth.get('username') or ''
+
+
+def _member_info(root, key):
+    return host._team_agent_info(root, key, 'team')
+
+
+def _team_brain_root(team):
+    return Path(host._brain_root(team['brain_id']))
+
+
+def _run_check(command, cwd):
+    return host._MandateDeps().run_test(command, cwd)
+
+
+# TeamApiDeps fields taken from main.py once, when the deps are built: name on main.py.
+_TEAM_API_TAKEN = {
+    'agents_meta': '_resonance_agents_meta', 'engine_for': '_team_engine_for',
+    'notify': '_team_notify', 'notice_done': '_team_notice_done', 'ceiling': '_team_ceiling',
+    'projector': '_feedback_projector', 'learning': '_team_learning', 'attach': '_team_attach',
+    'docs_block': '_team_docs_block', 'describe': '_team_describe',
+    'work_dir': '_team_pinned_cwd', 'report': '_notify_owner', 'job_done': '_team_job_done',
+    'skill_block': '_team_skill_block',
+}
+# TeamApiDeps fields that call main.py's name anew on every use.
+_TEAM_API_FORWARDED = {
+    'brain_key': '_brain_key', 'session_store': 'get_store', 'resonance_store': '_resonance_store',
+    'judge': '_agent_judge', 'contrib_reader': '_team_contrib_reader',
+    'recall_block': '_team_recall_block', 'mandate_deps': '_MandateDeps',
+}
+
+
+def team_api_deps(deps_type):
+    """The hooks main.py's `team_api.register` gets, as a `deps_type` (team_api.TeamApiDeps)."""
+    hooks = {field: getattr(host, name) for field, name in _TEAM_API_TAKEN.items()}
+    hooks.update({field: forward(host, name) for field, name in _TEAM_API_FORWARDED.items()})
+    return deps_type(
+        **hooks,
+        task_store=lambda: host.tasks_feature.store,
+        agent_info=_member_info,
+        broadcast=lambda event: host._CHAT_RUNTIME.publish(event),
+        admin=host._TeamAdmin(),
+        owner_name=_owner_username,
+        check_command=_run_check,
+        brain_root=_team_brain_root,
+    )

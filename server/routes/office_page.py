@@ -9,7 +9,9 @@ table keeps its order (routes/__init__.py, rule 2):
 - `register_voice_list`: the ElevenLabs voices of the Voice settings;
 - `register_office`: the Office page, each department's digital staff and what runs right now.
 
-The usage-by-hour and plan-limit routes between the last two groups stay in main.py.
+The usage-by-hour and plan-limit routes between the last two groups stay in main.py; the plan
+names of the second come from `plan_names` here. The deps of the other groups at the end of the
+table (plugin .zip install, the GitHub star invitation, the Browser page) are built here too.
 
 main.py hands its namespace over in `wire()` and every main-family name is read through `host`
 when it is used, so a test that replaces `main.<name>` (`get_store`, `_TG_BOT`, `_brain_root`,
@@ -17,6 +19,7 @@ when it is used, so a test that replaces `main.<name>` (`get_store`, `_TG_BOT`, 
 """
 import asyncio
 import io
+import os
 import re
 import sys
 import time
@@ -403,3 +406,80 @@ def register_office(app):
     @app.get("/office/live")
     async def office_live(brain: str = "brain"):
         return await asyncio.to_thread(_office_now, brain)
+
+
+# ---- deps of the route groups registered after the Office page's neighbours ----
+
+def owner_cookie_valid(request):
+    """True when the request carries a live owner session cookie."""
+    return cfgmod.valid_session(request.cookies.get("naota_session", ""))
+
+
+def _refresh_after_plugin_zip(brain: str) -> None:
+    # what /plugins/toggle refreshes too: the hub's cached routes, then the operations index
+    host.mcp_hub.invalidate_cache()
+    try:
+        host.rebuild_naota_index(brain)
+    except Exception as exc:  # noqa: BLE001 - a stale index never fails the install
+        print(f'[plugin-zip] index rebuild: {type(exc).__name__}: {exc}', file=sys.stderr)
+
+
+def plugin_zip_deps(deps_type):
+    """routes/plugin_zip.py's PluginZipDeps: the owner check, the brain folder, the refresh."""
+    return deps_type(co_phien=owner_cookie_valid, brain_root=lambda name: host._brain_root(name),
+                     after_install=_refresh_after_plugin_zip)
+
+
+def _session_rows(sql, params=()):
+    return host.get_store()._read(sql, params)
+
+
+def star_nudge_deps(deps_type):
+    """routes/star_nudge.py's StarNudgeDeps: the settings file, chat history rows, the version."""
+    return deps_type(read_settings=cfgmod.read_settings, update_settings=cfgmod.update_settings,
+                     read_sql=_session_rows, state_dir=Path(cfgmod.STATE_DIR),
+                     version=host._app_version)
+
+
+def fresh_plan_meters():
+    """The plan meters as the CLIs last reported them, after a fresh read of Codex's own."""
+    import plan_limits
+    plan_limits.quet_codex()
+    return plan_limits.doc()
+
+
+def plan_thresholds():
+    """Where the ring turns amber (`canh_bao`) and red (`sat`)."""
+    import plan_limits
+    return {'canh_bao': plan_limits.CANH_BAO, 'sat': plan_limits.SAT}
+
+
+def plan_names(meters, grok_auth, claude_name):
+    """The plan name of each card for the composer ring's popover: Claude's from `claude_name()`
+    (the account running now), ChatGPT from the Codex meter or the sign-in Naota holds, Grok from
+    its auth file, and none for Antigravity, which keeps no plan name."""
+    import plan_limits
+    oauth = (cfgmod.read_settings().get('model', {}) or {}).get('openai_oauth') or {}
+    codex_plan = (meters.get("codex") or {}).get("goi") or oauth.get("plan") or ""
+    names = {'claude': claude_name()}
+    names["codex"] = plan_limits.ten_goi(codex_plan, "codex")
+    names["grok"] = plan_limits.ten_goi(grok_auth.get("plan") or "", "grok")
+    names['agy'] = ''
+    return names
+
+
+def _port_now():
+    return int(os.getenv('NAOTA_PORT', '7777') or 7777)
+
+
+def remote_access_deps(deps_type):
+    """routes/remote_access.py's RemoteAccessDeps: only a signed-in browser may reach the tunnel
+    settings, never an API token alone."""
+    return deps_type(browser_session_error=host._doi_phien_that)
+
+
+def browser_deps(deps_type):
+    """routes/browser.py's BrowserDeps: the owner check, folders and the port Naota listens on."""
+    return deps_type(has_session=owner_cookie_valid, brain_root=host._brain_root,
+                     kept_files=host._kept_files, state_dir=lambda: cfgmod.STATE_DIR,
+                     naota_port=_port_now)
