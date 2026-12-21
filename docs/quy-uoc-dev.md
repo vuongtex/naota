@@ -98,9 +98,9 @@ của dashboard:
   sao) **nằm trong nút (i)**. Cách dùng trong `dashboard/info-tip.js`: đặt
   `NaotaInfo.btn(t("info.more"))` cạnh tiêu đề hoặc nhãn, ngay sau đó là `NaotaInfo.body(...)`.
   Khi không có tiêu đề để đứng cạnh thì dùng `NaotaInfo.pair(html, nhãn)`. Trang HTML tĩnh dùng
-  cùng hai lớp `info-i` và `info-body`, có mẫu ở đầu file đó. Người dùng bấm thì mới mở, trong một
+  cùng hai lớp `chuthich-i` và `chuthich-than`, có mẫu ở đầu file đó. Người dùng bấm thì mới mở, trong một
   popup cạnh nút (trên điện thoại là bảng trượt từ dưới lên), không xổ ra giữa trang. Khối
-  `info-body` chỉ chứa chữ cho popup và lúc nào cũng ẩn.
+  `chuthich-than` chỉ chứa chữ cho popup và lúc nào cũng ẩn.
 - **Những thứ không gập:** lỗi và câu xác nhận hiện ra sau khi bấm (người dùng đang chờ đúng câu
   đó), placeholder, và nội dung người dùng chủ động mở ra đọc (nhật ký cập nhật, nội dung chat,
   ghi chú). Cảnh báo về tiền hay mất dữ liệu thì để ngoài một câu ngắn nói rủi ro, phần giải thích

@@ -376,7 +376,7 @@ function sourceStaysWithinConventions() {
       /fetch\(\s*'\/browse\/starts\?/.test(code),
   );
   check(
-    'reuses the .folder-modal/.fm-* classes from style.css',
+    'reuses the .thumuc-hop2/.fm-* classes from style.css',
     /class="thumuc-hop2"/.test(code) &&
       /class="fm-head"/.test(code) &&
       /class="fm-list"/.test(code) &&

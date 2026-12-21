@@ -355,7 +355,7 @@ check(
   })(),
 );
 check(
-  'hộp duyệt MẶC lại bộ lớp .folder-modal/.fm-* có sẵn, không vẽ kiểu riêng',
+  'hộp duyệt MẶC lại bộ lớp .thumuc-hop2/.fm-* có sẵn, không vẽ kiểu riêng',
   /class="thumuc-hop2"/.test(FP) &&
     /class="fm-list"/.test(FP) &&
     /\.thumuc-hop2 \{/.test(STYLE) &&
