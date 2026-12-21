@@ -433,7 +433,7 @@ def _agent_chat_prompt(brain, slug, channel='dashboard', conv_sid='', skill_serv
     if not (host._agents_dir(brain) / f'{slug}.md').exists():
         raise FileNotFoundError(slug)
     agent_prompt = host._workflow_agent_helpers(brain, None)[1]
-    pin = _dm_session_pin(conv_sid) or {}
+    pin = host._dm_session_pin(conv_sid) or {}  # through main: tests patch main._dm_session_pin
     # A conversation keeps the procedure it started with, dated by its pin or else its session row.
     # `skill_served`: only a dashboard turn on an in-process API engine reads the skill overlay.
     started = _dm_session_started(conv_sid, pin or None)
@@ -814,7 +814,7 @@ def _store_dm_lessons(brain, slug, conv_sid, lessons) -> None:
         print(f'[dm lessons] {slug}: không tra được mã trợ lý, bỏ {len(lessons)} bài học', file=sys.stderr)
         return
     # A lesson learnt while a procedure overlay shaped this conversation names that overlay.
-    started = _dm_session_started(conv_sid, _dm_session_pin(conv_sid))
+    started = _dm_session_started(conv_sid, host._dm_session_pin(conv_sid))
     overlay_id = _agent_overlay(brain, slug, 'dm', key, started)[0]
     refs = [f'session:{conv_sid}'] if conv_sid else []
     refs += [f'overlay:{overlay_id}'] if overlay_id else []

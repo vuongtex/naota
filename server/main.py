@@ -8834,7 +8834,7 @@ _agent_assets_sua = studio_routes.edit_agent_assets
 _agent_add_doc = studio_routes.add_agent_document
 _repo_names_form = studio_routes.repo_names_from_form
 _repos_prepare = studio_routes.prepare_repos
-from routes.studio import list_agents, save_agent  # noqa: E402,F401  (tests read main.<name>)
+from routes.studio import agent_get, list_agents, list_skills, save_agent  # noqa: E402,F401  (tests read main.<name>)
 
 
 # ============================================================
@@ -9607,6 +9607,8 @@ from workflow_runner import (  # noqa: E402,F401  (used below, and read by tests
     _dm_agent_key,
     _dm_feedback_prompt,
     _dm_lessons_prompt,
+    _dm_session_pin,
+    _dm_session_started,
     _execute_workflow_resume_raw,
     _finish_background_agent_run,
     _graph_node_runner,

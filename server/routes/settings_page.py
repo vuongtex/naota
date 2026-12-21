@@ -542,7 +542,8 @@ def _save_model_settings(cfg, patch):
         # One list for writing and reading (engine.REASONING_LEVELS, see _reasoning_level):
         # with two, the page could offer a level the server quietly turns into "off". The
         # composer's effort chip is the effort of MAIN's card.
-        mcfg['reasoning'] = _effort(patch['reasoning'])
+        level = patch['reasoning']
+        mcfg['reasoning'] = level if level in engine.REASONING_LEVELS else 'off'
         model_routing.set_profile(mcfg, model_routing.main_provider(mcfg), reasoning=mcfg['reasoning'])
     if isinstance(patch.get('order'), list):
         _model_reorder(mcfg, patch['order'])

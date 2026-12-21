@@ -242,7 +242,8 @@ check(
 )
 
 main_src = main_family_source()
-add_file_route = section_of(main_src, 'def projects_add_file', '\n@app.')
+# Up to the next route of either kind: the handler now lives in routes/projects.py (@router.).
+add_file_route = section_of(main_src, 'def projects_add_file', '\n@')
 check(
     'GUARD: adding a file reads the brain from the project, never from the request',
     'project.get("brain")' in add_file_route and 'brain: str = Form' not in add_file_route,
