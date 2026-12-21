@@ -6,6 +6,20 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.164.0] - 2026-12-22
+### Thêm mới
+- **Tạo theo dõi trang web ngay trên trang Việc cần làm, có chọn đăng nhập.** Ở trang **Việc cần làm**, mục **Lặp lại**, bấm nút **Theo dõi trang web**. Dán địa chỉ trang, chọn khi nào cần báo, rồi bấm **Bắt đầu theo dõi**. Trước đây phải nhờ trong chat mới tạo được.
+- Trang phải đăng nhập mới xem được thì chọn tài khoản ở ô **Đăng nhập**. Ô này chỉ hiện các tài khoản trong Kho đăng nhập mà bạn cho Naota dùng.
+
+### Sửa lỗi
+- **Con trỏ bàn tay hiện đúng khi rê chuột lên link file trong chat.** Trước đây link tới file vẫn hiện con trỏ thường, nhìn không biết là bấm được.
+- **Máy Windows có cài proxy không còn bị khởi động lại Naota nhầm.** Trước đây trên máy dùng proxy, Naota tưởng máy chủ chưa chạy nên khởi động lại, hoặc bắt chờ cả phút khi mở. Giờ Naota hỏi thẳng máy chủ trên chính máy, không đi qua proxy.
+- **Chạy migrate-brain.bat không còn để lại file rác.** Trước đây công cụ chuyển bộ não cũ sang cấu trúc mới để lại hai file lạ tên `agents` và `workflows` trong thư mục Naota, và mất mấy dòng báo tiến độ. Giờ thư mục sạch và hiện đủ từng bước.
+
+### Cải thiện
+- **Chữ trên giao diện tiếng Việt và tiếng Anh được rà lại.** Lời hướng dẫn gọi đúng tên nút trên màn hình, các câu sai nghĩa đã được sửa.
+- Bên trong Naota được sắp xếp lại cho nhẹ và dễ bảo trì. Cách dùng không đổi.
+
 ## [1.163.0] - 2026-12-22
 ### Sửa lỗi
 - **Mở tab Code (terminal) không còn làm đứng cả Naota.** Trước đây, gặp đúng lúc máy đang bận, bấm mở terminal có thể làm server ngừng trả lời hẳn: trang không tải, bot không trả lời khách, chỉ khởi động lại mới hết. Giờ terminal mở theo cách không thể kẹt, và nếu máy chậm thì chỉ người mở terminal phải chờ, mọi việc khác vẫn chạy.
