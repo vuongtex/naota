@@ -838,35 +838,62 @@ from resonance_glue import (  # noqa: E402,F401
     _transcript_rewrite_ask,
 )
 
-job_scorecard.on_change = _scorecard_changed
-memory_control.on_forget = _memory_forgotten
-core_loop.on_change = _knob_changed
+# Score changes, forgotten memories, knob moves and tool pins report back through the notices of resonance_glue;
+# job_tune learns from, and reads, Naota Core's lessons.
+for _module, _hook_name, _hook in (
+        (job_scorecard, "on_change", _scorecard_changed), (memory_control, "on_forget", _memory_forgotten),
+        (core_loop, "on_change", _knob_changed), (tool_pins, "on_change", _pins_changed)):
+    setattr(_module, _hook_name, _hook)
+del _module, _hook_name, _hook
 job_tune.wire(teach=_teach_learning, lessons=_learning_lessons)
-tool_pins.on_change = _pins_changed
+
+
+def _late(name):
+    """A callable that looks main.<name> up only when it runs, so a later definition or a test's swap is used."""
+    def call(*args, **kwargs):
+        return globals()[name](*args, **kwargs)
+    call.__name__ = call.__qualname__ = name
+    return call
+
+
+def _add_core_knob(knob_id: str, titles: tuple, bounds: tuple, read, write, rule) -> None:
+    """Register one setting Naota Core's own loop may move (core_loop.Knob). `titles` is (Vietnamese, English),
+    `bounds` is (default, lowest, highest)."""
+    title_vi, title_en = titles
+    start, lowest, highest = bounds
+    core_loop.register(core_loop.Knob(id=knob_id, title_vi=title_vi, title_en=title_en, default=start,
+                                      lo=lowest, hi=highest, read=read, write=write, rule=rule))
+
+
 # Naota Core's loop tunes how many tools one brain may pin; which tools comes from usage (tool_pins.py).
-core_loop.register(core_loop.Knob(
-    id="tools.pin_limit", default=tool_pins.LIMIT_DEFAULT, lo=tool_pins.LIMIT_LO, hi=tool_pins.LIMIT_HI,
-    title_vi="Số công cụ ghim sẵn tối đa mỗi brain", title_en="Tools one brain may pin",
-    rule=tool_pins.limit_rule, read=tool_pins.limit, write=tool_pins.set_limit))
+_add_core_knob("tools.pin_limit", ("Số công cụ ghim sẵn tối đa mỗi brain", "Tools one brain may pin"),
+               (tool_pins.LIMIT_DEFAULT, tool_pins.LIMIT_LO, tool_pins.LIMIT_HI),
+               tool_pins.limit, tool_pins.set_limit, tool_pins.limit_rule)
 # transcript_fix.wire and next_prompt.wire: the dictation rewrite and the next-message guess.
 resonance_glue.wire_text_turns()
 
 _RESONANCE_STORE = None
+import threading  # noqa: E402
 # Guards the singletons built on first use (this goal store, other stores, judges). Since T3 worker threads (run_io,
 # to_thread) may reach them before the event loop does, and a cold start without the lock could build two judges (T3
 # review round 2, P3). Reentrant, because building a judge may open the goal store itself.
-_LAZY_LOCK = __import__("threading").RLock()
+_LAZY_LOCK = threading.RLock()
+
+
+def _build_once(name: str, make):
+    """main.<name>, filled with make() the first time it is asked for. Double-checked under _LAZY_LOCK, so two
+    threads arriving together still build one object; the global lives here, which is why this helper does too."""
+    space = globals()
+    if space[name] is None:
+        with _LAZY_LOCK:
+            if space[name] is None:
+                space[name] = make()
+    return space[name]
 
 
 def _resonance_store():
-    """The goal store, opened the first time it is needed: a brain that never turned Resonance on has no
-    resonance.sqlite3."""
-    global _RESONANCE_STORE
-    if _RESONANCE_STORE is None:
-        with _LAZY_LOCK:
-            if _RESONANCE_STORE is None:
-                _RESONANCE_STORE = resonance_store.GoalStore()
-    return _RESONANCE_STORE
+    """The goal store, opened on first use: a brain that never turned Resonance on has no resonance.sqlite3."""
+    return _build_once("_RESONANCE_STORE", lambda: resonance_store.GoalStore())
 
 
 # Stays in main.py: improvement_trial_dashboard proves this reader is main.py's own code before a captured turn.
@@ -875,33 +902,32 @@ def _resonance_turn_enabled(root) -> bool:
     started. Never creates the store just to answer."""
     try:
         agent = (turn_context.current() or {}).get("agent") or {}
-        if not agent.get("key"):
-            return False
-        if _RESONANCE_STORE is None and not _resonance_db_exists():
-            return False
-        gate = resonance.agent_gate(_resonance_store(), _brain_key(root), agent["key"], agent.get("config_version"))
-        return not gate[1]
+        if agent.get("key") and (_RESONANCE_STORE is not None or _resonance_db_exists()):
+            verdict = resonance.agent_gate(
+                _resonance_store(), _brain_key(root), agent["key"], agent.get("config_version"))
+            return not verdict[1]
     except Exception as exc:  # noqa: BLE001
         print(f"[resonance turn] {type(exc).__name__}: {exc}", file=sys.stderr)
-        return False
+    return False
 
 
 # The evidence gate of Resonance (resonance_glue._ResonanceEvidence). Tests swap this instance on main.
 _RESONANCE_EVIDENCE = resonance_glue._ResonanceEvidence()
 
+# The same deps object serves the later route groups (register_agents, register_learning...) at the end of the file.
 _RESONANCE_API_DEPS = resonance_api.ResonanceApiDeps(
-    store=lambda: _resonance_store(),
-    brain_key=lambda b: _brain_key(b),
-    engine_factory=lambda s, t="resonance": _resonance_engine(s, t),
-    session_store=lambda: get_store(),
+    store=_late("_resonance_store"),
+    brain_key=_late("_brain_key"),
+    engine_factory=lambda session, tag="resonance": _resonance_engine(session, tag),
+    session_store=_late("get_store"),
     agents_meta=_resonance_agents_meta_core,
-    agent_file=lambda root, slug: _agent_md_path(root, slug),
-    broadcast=lambda ev: _CHAT_RUNTIME.publish(ev),
+    agent_file=_late("_agent_md_path"),
+    broadcast=lambda event: _CHAT_RUNTIME.publish(event),
 )
 resonance_api.register(app, _RESONANCE_API_DEPS)
 
 # A4: the in-process hub tool `naota_submit_deliverable` reuses the server's own dependencies.
-resonance.set_deps_provider(_resonance_deps)
+resonance.set_deps_provider(_late("_resonance_deps"))
 
 
 
@@ -942,7 +968,11 @@ from engine_streams import (  # noqa: E402,F401  (test và module khác đọc m
     _owner_turn_context as _coding_ctx_luot, _RETRIED_TOOL_LOOPS,
 )
 # An assistant a Store pack copies into the brain gets its model right away (pack_vault.cai).
-pack_vault.AGENT_MODEL_HOOK = lambda path, keep: _apply_auto_agent_model(path, keep=keep)
+def _pack_agent_model_hook(path, keep):
+    return _apply_auto_agent_model(path, keep=keep)
+
+
+pack_vault.AGENT_MODEL_HOOK = _pack_agent_model_hook
 
 
 async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=None,
@@ -955,18 +985,16 @@ async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=Non
     access level of the turn (see `_coding_ctx_luot`): file tools reach those folders, Full access adds a real
     terminal with restore points, and the tool loop gets its own ceiling. Customer bots and background work pass
     none of them and keep the plain toolbox."""
-    tools, route = [], {}
-    listed_tools, listed_route = [], {}
     wants_tools = prov in _API_TOOL_PROVIDERS
     owner_turn = bool(coding_row or owner_sid)
-    work_ctx = None
-    if wants_tools and owner_turn:
-        work_ctx = _coding_ctx_luot(coding_row, brain, owner_sid, owner_chat)
+    work_ctx = _coding_ctx_luot(coding_row, brain, owner_sid, owner_chat) if wants_tools and owner_turn else None
     if work_ctx is not None:
         # One restore point per owner turn. A checkpoint module that is missing or fails never holds up the answer.
         with contextlib.suppress(Exception):
-            import coding_checkpoint
-            coding_checkpoint.luot_moi(work_ctx.session_id)
+            from coding_checkpoint import luot_moi as open_restore_point
+            open_restore_point(work_ctx.session_id)
+    # `tools`/`route` go to the model; the inventory (everything the registry lists) feeds the shadow measurement.
+    tools, route, inventory = [], {}, ([], {})
     if wants_tools:
         try:
             if _hub_enabled():
@@ -974,28 +1002,29 @@ async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=Non
                 # are attached or pasted: naota_read_file has to reach the upload area, or the "[File đính kèm để
                 # ĐỌC…]" block the dashboard adds promises something the API engine cannot do. Dedicated bots build
                 # their tools elsewhere without this flag, so strangers still see only the bot's brain.
-                hub_kwargs = dict(vault_root=_brain_root(brain) if brain else None, force_lazy=force_lazy, staging=True,
-                                  workspace_root=list(work_ctx.workspace_roots) if work_ctx is not None else None,
-                                  coding_ctx_cua_phien=work_ctx)
-                tools, route = await mcp_hub.discover_all(mode, **hub_kwargs)
-                listed_tools, listed_route = mcp_hub.registry_inventory(mode, **hub_kwargs)
+                where = dict(vault_root=_brain_root(brain) if brain else None, force_lazy=force_lazy, staging=True,
+                             workspace_root=list(work_ctx.workspace_roots) if work_ctx is not None else None,
+                             coding_ctx_cua_phien=work_ctx)
+                tools, route = await mcp_hub.discover_all(mode, **where)
+                inventory = mcp_hub.registry_inventory(mode, **where)
             elif client_servers := mcp_store.servers_for_client():
                 # Hub off: the plain MCP client lists the same servers, and that list doubles as the inventory.
                 tools, route = await mcp_client.discover(client_servers)
-                listed_tools, listed_route = tools, route
-        except Exception as exc:
+                inventory = (tools, route)
+        except Exception as exc:  # noqa: BLE001 - the turn goes on with whatever was found
             print(f"[mcp discover] {exc}", file=sys.stderr)
         # An owner turn also gets naota_plan (plan_tool.py), the checklist Claude Code, Codex and Grok keep with their
         # own tools, drawn as the plan card. Customer bots and background jobs have no chat to draw it in.
         if owner_turn and tools:
             try:
-                import plan_tool
-                if plan_tool.enabled(cfgmod.read_settings()):
-                    # The hub caches and shares its lists, so they are copied before the tool is added.
+                from plan_tool import add_to as add_plan_tool, enabled as plan_tool_on
+                if plan_tool_on(cfgmod.read_settings()):
+                    # The hub caches and shares its lists, so the tool goes onto copies of them.
                     tools, route = list(tools), dict(route)
-                    plan_tool.add_to(tools, route)
+                    add_plan_tool(tools, route)
             except Exception as exc:  # noqa: BLE001
                 print(f"[plan tool] {type(exc).__name__}: {exc}", file=sys.stderr)
+    listed_tools, listed_route = inventory
     # Phase 0-1: payload metadata is measured once the real tool schemas are known. Nothing is stored, no quota is
     # enforced and the tool list stays as it is; the ContextVar keeps each asyncio task's trace apart.
     trace = context_runtime.current_trace()
@@ -1035,15 +1064,11 @@ async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=Non
     # Transient failures retry the tool loop too, but only until its FIRST tool has run: after that the turn has left
     # marks in the world (files written, messages sent, schedules set) and a rerun would do them twice, which
     # `thu_lai_khi_tam_thoi` prevents. A local Ollama is opened once and never retried.
-    if prov == "ollama-local":
-        stream = start_loop()
-    else:
-        stream = engine.thu_lai_khi_tam_thoi(start_loop, nhan=f"{prov}/{model or 'mặc định'}+tool")
-    if work_ctx is None:
-        return stream
+    stream = (start_loop() if prov == "ollama-local"
+              else engine.thu_lai_khi_tam_thoi(start_loop, nhan=f"{prov}/{model or 'mặc định'}+tool"))
     # A Coding session runs every inner round under Coding's round and tool-result ceilings. A generator runs nothing
     # until it is iterated, so wrapping it after creation is still in time.
-    return engine.chay_trong_phien_coding(lambda: stream)
+    return stream if work_ctx is None else engine.chay_trong_phien_coding(lambda: stream)
 
 
 # Guarded writes, the fast path, the read-only roads, the shadow measurements and the schedule-cancel gateway live in
@@ -1085,48 +1110,43 @@ from write_path import (  # noqa: E402,F401
 
 
 # The four lazy canaries are built on first use, so the default allocation of 0% costs the hot path nothing. They
-# assign main's globals, which is why they stay in this file.
+# fill main's globals (through _build_once), which is why they stay in this file.
+def _canary_core() -> tuple:
+    """The five runtimes every canary is built on, in the order their constructors take them."""
+    return (_CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER, _CONTEXT_RUNTIME,
+            _CAPABILITY_EXECUTOR)
+
+
 def _get_readonly_path():
     """Phase 6: discovery and the Evidence Store are only set up when a turn first needs them."""
-    global _READONLY_PATH
-    if _READONLY_PATH is None:
-        _READONLY_PATH = readonly_path_runtime.ReadonlyPathCanary(
-            _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, _CAPABILITY_EXECUTOR,
-            cfgmod.read_settings, _hub_inventory_discover)
-    return _READONLY_PATH
+    return _build_once("_READONLY_PATH", lambda: readonly_path_runtime.ReadonlyPathCanary(
+        *_canary_core(), cfgmod.read_settings, _hub_inventory_discover))
 
 
 def _get_readonly_orchestrator():
     """Phase 7: no planner or checkpoint exists on the hot path until a turn asks for one."""
-    global _READONLY_ORCHESTRATOR
-    if _READONLY_ORCHESTRATOR is None:
-        _READONLY_ORCHESTRATOR = readonly_orchestrator.ReadonlyOrchestrator(
-            _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, _CAPABILITY_EXECUTOR,
-            cfgmod.read_settings, _hub_inventory_discover, _QUALITY_GATE)
-    return _READONLY_ORCHESTRATOR
+    return _build_once("_READONLY_ORCHESTRATOR", lambda: readonly_orchestrator.ReadonlyOrchestrator(
+        *_canary_core(), cfgmod.read_settings, _hub_inventory_discover, _QUALITY_GATE))
+
+
+def _new_adaptive_context():
+    canary = adaptive_context_runtime.AdaptiveContextCanary(
+        cfgmod.STATE_DIR, _CAPABILITY_REGISTRY, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, cfgmod.read_settings)
+    from improvement_routing import main_chat_descriptions
+    # M4: routing descriptions the owner applied to the brain's main chat; CLI engines skip them.
+    canary.routing_descriptions = main_chat_descriptions
+    return canary
 
 
 def _get_adaptive_context():
     """Phase 8: importing and starting Naota opens no extra database while the allocation stays at 0."""
-    global _ADAPTIVE_CONTEXT
-    if _ADAPTIVE_CONTEXT is None:
-        built = adaptive_context_runtime.AdaptiveContextCanary(
-            cfgmod.STATE_DIR, _CAPABILITY_REGISTRY, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, cfgmod.read_settings)
-        _ADAPTIVE_CONTEXT = built
-        import improvement_routing
-        # M4: routing descriptions the owner applied to the brain's main chat; CLI engines skip them.
-        built.routing_descriptions = improvement_routing.main_chat_descriptions
-    return _ADAPTIVE_CONTEXT
+    return _build_once("_ADAPTIVE_CONTEXT", _new_adaptive_context)
 
 
 def _get_write_path():
     """Phase 9: the guarded write path, at allocation 0 by default."""
-    global _WRITE_PATH
-    if _WRITE_PATH is None:
-        _WRITE_PATH = write_path_runtime.WritePathCanary(
-            _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, _CAPABILITY_EXECUTOR,
-            cfgmod.read_settings, _hub_inventory_discover)
-    return _WRITE_PATH
+    return _build_once("_WRITE_PATH", lambda: write_path_runtime.WritePathCanary(
+        *_canary_core(), cfgmod.read_settings, _hub_inventory_discover))
 
 
 # The fast path itself is write_path.fast_path_round. These two entry points keep the names and the keyword arguments
@@ -1202,23 +1222,26 @@ def _cli_do_sau(cli, reasoning, message):
     Only one mechanism is ever used: `--effort` plus a keyword would burn tokens and land on another level than the
     one chosen. A CLI that has `--effort` gets `cli.effort` and the message untouched (the ladders match, so the two
     top levels really differ); an older CLI, or an engine without the attribute, gets the keyword in the prompt."""
-    flag_value = _CLI_EFFORT.get(reasoning or "")
-    if not (flag_value and claude_cli.co_co("--effort")):
-        return _cli_think(reasoning, message)
-    try:
-        cli.effort = flag_value
-    except Exception:  # noqa: BLE001 - this engine takes the keyword instead
-        return _cli_think(reasoning, message)
-    return message
+    effort = _CLI_EFFORT.get(reasoning or "")
+    if effort and claude_cli.co_co("--effort"):
+        with contextlib.suppress(Exception):  # an engine that refuses the attribute takes the keyword instead
+            cli.effort = effort
+            return message
+    return _cli_think(reasoning, message)
 
 
-# ------------------------------------------------------------
-# Settings: providers and model sign-ins (secrets are masked when read)
-# ------------------------------------------------------------
+# ---- Settings: providers and model sign-ins (secrets are masked when read) ----
 # Models page, Connections page MCP block and the first startup hooks: routes/model_signin.py.
 # Its register call must stay exactly here (route order and startup order are pinned). What
 # stays below is what tests replace on main and the module calls back through its deps.
 import routes.model_signin as model_signin_routes  # noqa: E402
+
+
+async def _claude_models_after_update() -> list:
+    """Claude Code's model list once an update landed: the live index first, the binary's own catalog if that fails."""
+    with contextlib.suppress(Exception):
+        return (await provider_models_index("anthropic-cli", refresh=True)).get("models") or []
+    return await asyncio.to_thread(claude_cli.list_models) or []
 
 
 async def _cap_nhat_claude(ly_do: str, target: str = "") -> dict:
@@ -1226,21 +1249,18 @@ async def _cap_nhat_claude(ly_do: str, target: str = "") -> dict:
 
     Listing the models scans the whole binary (about 200 MB), which froze the server for seconds on the loop after
     each update, so both steps run in worker threads."""
-    before = set(await asyncio.to_thread(claude_cli.list_models) or [])
-    result = await asyncio.to_thread(claude_update.cap_nhat, ly_do, target)
-    if result.get("doi"):
-        _PROV_MODELS_CACHE.pop("anthropic-cli", None)
-        try:
-            now_listed = (await provider_models_index("anthropic-cli", refresh=True)).get("models") or []
-        except Exception:  # noqa: BLE001 - the binary's own catalog is the next best list
-            now_listed = await asyncio.to_thread(claude_cli.list_models) or []
-        fresh = [name for name in now_listed if name.startswith("claude-") and name not in before]
-        result["model_moi"] = fresh
-        print(f"[claude update] {result.get('truoc')} -> {result.get('sau')} ({ly_do}); "
-              f"model mới: {', '.join(fresh) or 'không có'}", file=sys.stderr)
-    elif not (result.get("ok") or result.get("docker")):
-        print(f"[claude update] không cập nhật được ({ly_do}): {result.get('error')}", file=sys.stderr)
-    return result
+    known = set(await asyncio.to_thread(claude_cli.list_models) or [])
+    outcome = await asyncio.to_thread(claude_update.cap_nhat, ly_do, target)
+    if not outcome.get("doi"):
+        if not (outcome.get("ok") or outcome.get("docker")):
+            print(f"[claude update] không cập nhật được ({ly_do}): {outcome.get('error')}", file=sys.stderr)
+        return outcome
+    _PROV_MODELS_CACHE.pop("anthropic-cli", None)
+    added = [m for m in await _claude_models_after_update() if m.startswith("claude-") and m not in known]
+    outcome["model_moi"] = added
+    print(f"[claude update] {outcome.get('truoc')} -> {outcome.get('sau')} ({ly_do}); "
+          f"model mới: {', '.join(added) or 'không có'}", file=sys.stderr)
+    return outcome
 
 
 # The two startup hooks keep these names: the startup order and the tests refer to them. The hourly passes they start
@@ -1292,7 +1312,7 @@ model_signin_routes.register(app, model_signin_routes.ModelSigninDeps(
     provider_models_index=lambda *a, **k: provider_models_index(*a, **k),
     health_cli=lambda: _HEALTH_CLI,
     migrate_reply_lang=lambda: migrate_reply_lang_to_profile(),
-    default_brain_dir=lambda: _default_brain_dir(),
+    default_brain_dir=_late("_default_brain_dir"),
     usage_refresh_once=lambda: _usage_refresh_once(),
     brain_root=lambda brain: _brain_root(brain),
     apply_antigravity_hub=lambda *a, **k: _apply_antigravity_hub(*a, **k),
@@ -1348,8 +1368,8 @@ packs_routes.register(app, packs_routes.PacksDeps(
     lam_moi_hub=_refresh_hub_and_codex,
     # Wrapped in lambdas: these helpers are defined further down in main.py, and the name is
     # only looked up when the route actually calls it.
-    brain_root=lambda b: _brain_root(b),
-    agents_changed=lambda root: _pack_agents_changed(root),
+    brain_root=_late("_brain_root"),
+    agents_changed=_late("_pack_agents_changed"),
 ))
 
 # Optional tools (a browser Naota can use to test its own pages) register right after the
@@ -1476,7 +1496,7 @@ memory_page_routes.register(app, memory_page_routes.MemoryPageDeps(
 # Docker's health check and uptime probes all call GET /health. Each call used to find the `claude` binary by
 # walking PATH on disk from the event loop, so a stalled disk made the liveness probe itself time out and the
 # container was pulled from service while Naota was fine (2026-11-13). The path is now remembered (kept.py).
-_HEALTH_CLI = kept.Value(lambda: find_claude_cli(), name="claude cli path")
+_HEALTH_CLI = kept.Value(_late("find_claude_cli"), name="claude cli path")
 
 
 @app.get("/health")
@@ -1642,12 +1662,10 @@ def _cwd_luot_chat(row, brain: str) -> str:
     (channel `coding:<repo id>`), which runs in its repo or worktree so the model edits the source
     tree. coding_store answers "" once that repo left the list or the worktree was deleted by hand,
     and the turn then falls back to the brain instead of failing on a missing folder."""
-    folder = ""
     with contextlib.suppress(Exception):
-        sid = (row or {}).get("id") or ""
-        folder = coding_store.cwd_cua_phien(sid) if sid else ""
-    if folder:
-        return folder
+        sid = row.get("id") if row else None
+        if sid and (repo_folder := coding_store.cwd_cua_phien(sid)):
+            return repo_folder
     return _brain_root(brain)
 
 
@@ -1674,7 +1692,7 @@ brains_routes.register(app, brains_routes.BrainsDeps(
     brains_dir=lambda: BRAINS_DIR,
     legacy_brain_path=lambda: BRAIN_PATH,
     project_root=lambda: PROJECT_ROOT,
-    default_brain_dir=lambda: _default_brain_dir(),
+    default_brain_dir=_late("_default_brain_dir"),
     brain_root=lambda brain: _brain_root(brain),
     managed_brain_dir=lambda brain: _managed_brain_dir(brain),
     resolve_subfolder=lambda root, regex, default: _resolve_subfolder(root, regex, default),
@@ -1688,7 +1706,7 @@ brains_routes.register(app, brains_routes.BrainsDeps(
     count_md=lambda path, cap: _count_md(path, cap),
     note_cap=lambda: _BRAINS_MD_CAP,
     brain_error=lambda vi, en, status: _brain_error(vi, en, status),
-    store=lambda: get_store(),
+    store=_late("get_store"),
     loops=lambda: loop_feature,
     reminders=lambda: reminders_feature,
     run_backup=lambda: _do_backup(),
@@ -1723,11 +1741,8 @@ _AGENT_RECALL = None
 
 
 def _agent_recall_engine():
-    """The shared AgentRecall, made the first time it is needed (kept here: it rebinds a global)."""
-    global _AGENT_RECALL
-    if _AGENT_RECALL is None:
-        _AGENT_RECALL = agent_recall.AgentRecall(cfgmod.STATE_DIR)
-    return _AGENT_RECALL
+    """The shared AgentRecall, made the first time it is needed (kept here: it fills a main global)."""
+    return _build_once("_AGENT_RECALL", lambda: agent_recall.AgentRecall(cfgmod.STATE_DIR))
 
 
 # Partners page, Naota Core card, an assistant's documents and links, skills (routes/studio.py).
@@ -1946,9 +1961,7 @@ async def usage_ngan_sach(gia_goi_thang_usd="", ngan_sach_thang_usd="", tran_5h=
         gia_goi_thang_usd, ngan_sach_thang_usd, tran_5h, tu_phanh, bao_cao_tuan)
 
 
-# ============================================================
-# WORKFLOW RUNNER: steps, verdicts, assistant prompts, run history, /workflows/* (workflow_runner.py)
-# ============================================================
+# ---- WORKFLOW RUNNER: steps, verdicts, assistant prompts, run history, /workflows/* (workflow_runner.py) ----
 # The runners and the engine builder moved there too; tests swap them as main.<name>, and the module
 # reads main.py's globals by name at call time, so such a swap still reaches every caller.
 import workflow_runner  # noqa: E402
@@ -2036,9 +2049,7 @@ async def execute_workflow(
         yield ev
 
 
-# ============================================================
-# SELF-IMPROVING LOOPS (Beta): their scheduling, self-learning and the background schedulers
-# ============================================================
+# ---- SELF-IMPROVING LOOPS (Beta): their scheduling, self-learning and the background schedulers ----
 # The helpers background work uses to reach the owner (inbox, bell, the asking web chat, Telegram,
 # Zalo, security notices) and the file tools a loop may use now live in improvement_loops.py. main
 # keeps the session store, the chat runtime and the bots and lends them as lambdas, so a test that
@@ -2109,11 +2120,9 @@ async def _bao_ve_khung_goc(origin_sid: str, brain, kind: str, slug: str, conv_s
 async def _send_to_web_chat(sid, text, *, viec=None, web="", card="") -> tuple:
     # With a job card the chat gets its own `web` version: the card already shows the status and a
     # button to the Tasks page. A Resonance goal card travels on its own.
-    if card:
-        posted = await push_to_chat(sid, text, card=card)
-    else:
-        posted = await push_to_chat(sid, (web or text) if viec else text, viec=viec)
-    return (True, "") if posted else (False, "Không tìm thấy phiên chat web để báo")
+    delivered = (await push_to_chat(sid, text, card=card) if card
+                 else await push_to_chat(sid, (web or text) if viec else text, viec=viec))
+    return (True, "") if delivered else (False, "Không tìm thấy phiên chat web để báo")
 
 
 def khoi_viec(viec) -> str:
@@ -2123,15 +2132,11 @@ def khoi_viec(viec) -> str:
     `strip_control_blocks` for Telegram, Zalo and the inbox like any NAOTA_* block. An
     `acceptance_check` of "unverified" turns the green "done" into a warning; `at` (when the result
     came) is shown on a folded reminder card."""
-    if not isinstance(viec, dict):
-        return ""
-    kept = {key: str(viec.get(key))[:200]
-            for key in ("kind", "status", "title", "id", "call", "acceptance_check", "at")
-            if viec.get(key)}
-    if not kept:
-        return ""
-    payload = json.dumps(kept, ensure_ascii=False).replace("-->", "- ->")
-    return f"<!-- NAOTA_VIEC: {payload} -->"
+    shown = ({field: str(viec[field])[:200]
+              for field in ("kind", "status", "title", "id", "call", "acceptance_check", "at") if viec.get(field)}
+             if isinstance(viec, dict) else {})
+    payload = json.dumps(shown, ensure_ascii=False).replace("-->", "- ->")
+    return f"<!-- NAOTA_VIEC: {payload} -->" if shown else ""
 
 
 async def push_to_chat(session_id, text, viec=None, card="", nho="") -> bool:
@@ -2143,34 +2148,34 @@ async def push_to_chat(session_id, text, viec=None, card="", nho="") -> bool:
     """
     target = str(session_id or "").strip()
     body = channel_context.strip_control_blocks(text or "").strip()
-    if not target or not body:
+    if not (target and body):
         return False
     # Cards are added after stripping: `viec` job card, `nho` memory/change receipt, `card` goal.
-    if isinstance(viec, dict) and not viec.get("at"):
-        viec = {**viec, "at": int(time.time())}
+    stamp_due = isinstance(viec, dict) and not viec.get("at")
+    viec = {**viec, "at": int(time.time())} if stamp_due else viec
     job_card = khoi_viec(viec)
-    if job_card:
-        body = f"{job_card}\n{body}"
-    if nho and _is_receipt_block(nho):
-        body = f"{body}\n{nho}"
     goal_card, receipt = _resonance_card(card)
-    if goal_card:
-        body = f"{body}\n{goal_card}"
+    shown_receipt = nho if nho and _is_receipt_block(nho) else ""
+    body = "\n".join(piece for piece in (job_card, body, shown_receipt, goal_card) if piece)
+    extra = {"report": receipt} if receipt else {}
     message_id = None
     try:
-        extra = {"report": receipt} if receipt else {}
         message_id = get_store().append_message(target, "assistant", body, **extra)
-    except Exception as e:
-        print(f"[push_to_chat] lưu phiên lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - the live push below still goes out
+        _push_failed("lưu phiên", exc)
+    # With the id and content hash the pushed bubble gets its reaction row without a reload.
     try:
-        # With the id and content hash the pushed bubble gets its reaction row without a reload.
         event = {"type": "push", "content": body, "session_id": target}
         if message_id is not None:
             event.update(message_id=int(message_id), content_sha=sessions.content_sha(body))
         await _CHAT_RUNTIME.publish(event)
-    except Exception as e:
-        print(f"[push_to_chat] bắn WebSocket lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        _push_failed("bắn WebSocket", exc)
     return True
+
+
+def _push_failed(step: str, exc: Exception) -> None:
+    print(f"[push_to_chat] {step} lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 # Jobs handed off by the voice brain ("talking apart from doing"), grouped PER SESSION so exactly
@@ -2185,11 +2190,10 @@ def _nho_viec_nen_giong(conv_sid: str, task) -> None:
     _VOICE_BG_TASKS.setdefault(key, set()).add(task)
 
     def forget(finished):
-        live = _VOICE_BG_TASKS.get(key)
-        if live is not None:
-            live.discard(finished)
-            if not live:
-                _VOICE_BG_TASKS.pop(key, None)
+        held = _VOICE_BG_TASKS.get(key, set())
+        held.discard(finished)
+        if not held:
+            _VOICE_BG_TASKS.pop(key, None)
 
     task.add_done_callback(forget)
 
@@ -2200,11 +2204,11 @@ def huy_viec_nen_giong(conv_sid: str) -> int:
     `_voice_bg_task`'s cancel path does the rest (unregister, close the card as BLOCKED with a
     reason, post a line). Live handoffs still running after their call ended sit here too, and
     `voice_live_ws._ask_brain` posts "stopped" for them."""
-    pending = [task for task in list(_VOICE_BG_TASKS.get(str(conv_sid)) or []) if not task.done()]
     cancelled = 0
-    for task in pending:
-        task.cancel()
-        cancelled += 1
+    for job in list(_VOICE_BG_TASKS.get(str(conv_sid)) or ()):
+        if not job.done():
+            job.cancel()
+            cancelled += 1
     return cancelled
 
 
@@ -2230,12 +2234,8 @@ loop_feature = self_improve.register(app, self_improve.LoopDeps(
 _LOOP_LOCK = loop_feature.lock   # old name, still read by the scheduler code further down
 
 
-def _read_loop_config():
-    return loop_feature.read_config()
-
-
-def _write_loop_config(cfg):
-    loop_feature.write_config(cfg)
+_read_loop_config = loop_feature.read_config   # old names of the loop settings file readers
+_write_loop_config = loop_feature.write_config
 
 
 async def run_loop_cycle(reason="manual"):
@@ -2254,18 +2254,16 @@ learn_feature = learn_mod.register(app, learn_mod.LearnDeps(
     aux_model=lambda: _aux_model("learn"), aux_swap=_aux_swap,
     atomic_write_text=_atomic_write_text, sessions_store=get_store(), state_dir=cfgmod.STATE_DIR,
     readonly_tools=READONLY_TOOLS,
-    stage_agent_procedure=lambda brain, slug, text: _stage_learned_procedure(brain, slug, text),
+    stage_agent_procedure=_late("_stage_learned_procedure"),
     pick_agent_model=lambda meta, body: _auto_agent_model(meta, body),
     side_work_paused=lambda: _side_work_paused(), learning_lessons=lambda brain: _learning_lessons_block(brain)))
 
 # Naota Core's first knob that is not a model choice: how many learnable turns queue up before an
 # automatic batch, moved by plain code from how many recent batches learned nothing.
 _LEARN_LIMITS = learn_mod.LearnFeature
-core_loop.register(core_loop.Knob(
-    id="learn.min_turns",
-    title_vi="Số lượt tối thiểu trước một mẻ tự học", title_en="Turns needed before a learning batch",
-    lo=_LEARN_LIMITS.MIN_TURNS_LO, hi=_LEARN_LIMITS.MIN_TURNS_HI, default=_LEARN_LIMITS.MIN_TURNS_DEFAULT,
-    read=learn_feature.min_turns, write=learn_feature.set_min_turns, rule=learn_feature.min_turns_rule))
+_add_core_knob("learn.min_turns", ("Số lượt tối thiểu trước một mẻ tự học", "Turns needed before a learning batch"),
+               (_LEARN_LIMITS.MIN_TURNS_DEFAULT, _LEARN_LIMITS.MIN_TURNS_LO, _LEARN_LIMITS.MIN_TURNS_HI),
+               learn_feature.min_turns, learn_feature.set_min_turns, learn_feature.min_turns_rule)
 
 
 # ---- The schedulers: Kanban (tasks.py), reminders (reminders.py), the Mine tab, scouts, webhooks ----
