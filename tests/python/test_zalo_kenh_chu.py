@@ -19,12 +19,11 @@ The two spots most worth guarding are both places where copying Telegram's habit
 See zalo-bot-spec.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import ROOT, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio
 import contextlib
 import sys
 import time
-from pathlib import Path
 
 import config as cfgmod
 import main
@@ -247,7 +246,7 @@ for label, phrase in CONTEXT_EXPECTATIONS:
 # Quét ĐÚNG khối Zalo trong main.py chứ không quét cả file: main.py có một regex
 # `[-–—]` để NHẬN DIỆN em dash người khác viết trong chỉ mục bộ nhớ, và đó là thứ đúng phải
 # có. Luật của CLAUDE.md cấm VIẾT ra em dash, không cấm nhận ra nó.
-_MAIN = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+_MAIN = main_family_source()
 _khoi_zalo = _MAIN[_MAIN.index("# The owner's Zalo Bot channel") : _MAIN.index('def restart_telegram():')]
 check('khối Zalo không có em dash (luật CLAUDE.md)', '—' not in _khoi_zalo)
 check('khối Zalo thật sự là phần mới, không rỗng', len(_khoi_zalo) > 3000, len(_khoi_zalo))

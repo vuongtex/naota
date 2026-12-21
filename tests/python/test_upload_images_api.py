@@ -19,7 +19,7 @@ What this file holds in place:
   5. The dashboard API turn attaches the images and tries again without them on a refusal.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -199,7 +199,7 @@ check(
 )
 
 # --- 5. the dashboard API turn; pinned in source because the turn needs a live socket ---
-main_src = (server / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 pins = [
     (
         "the API turn attaches the owner's uploads",

@@ -7,7 +7,7 @@ No engine runs. Two pure functions in main.py are checked directly, and a source
 the turn dispatcher branches on the persona at every place it picks a prompt.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import re
 import sys
@@ -92,7 +92,7 @@ check(
 )
 
 # Source guard: _do_turn branches on the persona wherever it picks a prompt.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 turn_code = main_source[
     main_source.index('class _TurnFrames:') : main_source.index('async def run_turn(')
 ]

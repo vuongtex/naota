@@ -23,7 +23,7 @@ Test này kiểm ba lớp:
 Không dùng mạng, không dùng engine thật: lớp 2 chạy bằng engine giả. Không có em dash.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import re
 import os
@@ -236,7 +236,7 @@ check(
 )
 
 # --- 3. chỗ nối: hàm thuần phải được GỌI, và nút Chạy phải gửi cờ
-main_py = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 check(
     'CANARY: bộ điều phối lượt có gọi quyet_dinh_luot cho phiên workflow',
     'workflow_chat.quyet_dinh_luot(' in main_py,

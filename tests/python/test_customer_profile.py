@@ -20,7 +20,7 @@ Covered here:
      write there first (owner, 13/11/2026).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -771,7 +771,7 @@ check(
     runtime_source.count("cfg['_customer_profile'] = customer_profile(cfg, meta)") == 3
     and '_customer_profile=customer_profile(cfg, meta),' in runtime_source,
 )
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 WRITER_WIRING = (
     'async def _customer_profile_ask',
     'prompt, customer_profile.SYSTEM_PROMPT, "customer-profile", "customer_profile_cwd"',

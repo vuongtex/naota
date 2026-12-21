@@ -4,6 +4,7 @@ Run:  python tests/run.py update    (no network).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import json
 import os
 import sys
@@ -450,7 +451,7 @@ expect('/version có khoá platform', platform_reply.get('platform') in ('window
 console_js = (main.DASHBOARD_PATH / 'console.js').read_text(encoding='utf-8')
 expect("console.js hết hardcode nhãn 'Linux (systemd)'", 'Linux (systemd)' not in console_js)
 expect('console.js có nhãn macOS theo platform', 'macOS' in console_js)
-expect('main.py truyền --server-pid cho updater', '--server-pid' in repo_file('server', 'main.py'))
+expect('main.py truyền --server-pid cho updater', '--server-pid' in main_family_source())
 
 # The static cache key is computed by the SERVER, never typed by hand. Real bug: console.js?v=72
 # stayed put for dozens of releases, browsers kept the OLD cached copy and every frontend fix was

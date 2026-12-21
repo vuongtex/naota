@@ -24,7 +24,7 @@ different shape:
      brain is intended, but the MODEL must fall back with it, or it becomes
      `claude --model qwen3:4b-instruct`."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import re
 import sys
 
@@ -111,7 +111,7 @@ expect(
     provider == 'anthropic-cli' and model == 'opus',
 )
 
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 
 # ---- 4. The model bar has to tell the truth ----
 # This is the "broken pin" label from the screenshot: /sessions/{id}/meta computed pin_ok from

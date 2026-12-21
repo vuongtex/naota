@@ -3,7 +3,7 @@
 Offline: httpx.AsyncClient is swapped for a recorder, so we only look at the JSON body the
 OpenAI tool loop would have posted."""
 
-from _paths import SERVER  # noqa: E402
+from _paths import SERVER, main_family_source  # noqa: E402
 import ast
 import asyncio
 import math
@@ -101,7 +101,8 @@ assert usage_parsers.cost_or_none('gpt-4o-mini', one_million, one_million, price
 
 def assigned_literal(module_path, name):
     """Value of the first top-level `name = <literal>` in module_path."""
-    for node in ast.parse(module_path.read_text()).body:
+    text = main_family_source() if module_path == SERVER / 'main.py' else None
+    for node in ast.parse(text or module_path.read_text()).body:
         if isinstance(node, ast.Assign) and any(
             getattr(target, 'id', '') == name for target in node.targets
         ):

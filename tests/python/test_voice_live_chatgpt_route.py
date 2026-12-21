@@ -10,7 +10,7 @@ against a fake provider. Pinned:
     before the model gets its answer.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 import ast
 import asyncio
 import json
@@ -32,7 +32,7 @@ BRAIN_ANSWER = '## Doanh thu hôm nay\n\n| Kênh | Tiền |\n|---|---|\n| POS | 
 
 def compile_route(namespace):
     """Compile voice_live_ws (plus its module-level helper) from main.py into `namespace`."""
-    tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+    tree = ast.parse(main_family_source())
     route = next(
         node
         for node in tree.body

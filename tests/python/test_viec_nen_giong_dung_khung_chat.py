@@ -26,7 +26,7 @@ Two fixes, both guarded here:
     writes the result: no new session, no double write.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import inspect
 import os
@@ -57,7 +57,7 @@ def check(label, passed, detail=None):
         failures.append(label)
 
 
-MAIN_SOURCE = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+MAIN_SOURCE = main_family_source()
 BRAIN = tempfile.mkdtemp(prefix='naota-vnkc-brain-')
 ENGINE_REPLY = 'Xong rồi anh: doanh thu hôm nay 250k.'
 

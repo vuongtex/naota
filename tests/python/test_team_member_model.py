@@ -9,7 +9,7 @@ is still confirmed to belong to that member. A real TeamStore on throwaway SQLit
 registry, and no model call.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import tempfile
 from pathlib import Path
 
@@ -101,7 +101,7 @@ check(
 )
 
 # Where main.py builds that meta.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 meta_builder = main_source.split('def _resonance_agents_meta(root):', 1)[1].split('\ndef ', 1)[0]
 check(
     "the team meta gives the model a team turn picks first: the assistant's own, else the main model",

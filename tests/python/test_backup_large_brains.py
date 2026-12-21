@@ -11,7 +11,7 @@ Pinned here:
     both ways, and a copy that an older version already pushed is not deleted from the repo
   - a legacy skill that only lives in `.claude/skills` is still backed up"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import subprocess
 import sys
 import tempfile
@@ -171,7 +171,7 @@ record(
 ib2, cfg2 = FakeInbox(), {'fail_streak': 0}
 backup_alert.record(cfg2, {'ok': True}, inbox=ib2)
 record('success without earlier failures touches nothing', not ib2.read and not ib2.added)
-main_src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 body = main_src.split('def _do_backup(', 1)[1].split('\n@app.', 1)[0]
 record(
     '_do_backup hands its result to backup_alert', 'backup_alert.record(record, outcome)' in body

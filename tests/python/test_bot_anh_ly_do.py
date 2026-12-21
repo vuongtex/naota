@@ -11,6 +11,7 @@ VPS nobody could read it. The reason now goes into the `canh_bao` field of the b
 """
 
 from _paths import SERVER  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import contextlib
 import os
@@ -106,7 +107,7 @@ finally:
 
 # ---- wired into the log and into both of the bot's reply paths ----
 runtime_source = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'nhật ký bot gộp lý do ảnh vào canh_bao',
     "found.get('canh_bao_link'), cfg.get('_anh_loi'))" in runtime_source,

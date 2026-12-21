@@ -20,7 +20,7 @@ Two defences, both tested:
 Plus a canary: `request.url.path` must never come back in the two gatekeeping middlewares.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import re
 import tempfile
@@ -107,7 +107,7 @@ check('/auth/status is still open without login', status_of('/auth/status') == 2
 check('/static/app.js is still open without login', status_of('/static/app.js') == 200)
 
 # Part 4, canary: the gatekeeping middlewares never read request.url.path again.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8', errors='replace')
+main_source = main_family_source()
 
 
 def function_body(name):

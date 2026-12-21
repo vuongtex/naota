@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ttn-')
 import asyncio  # noqa: E402
@@ -255,7 +255,7 @@ for engine_file in ('claude_cli.py', 'grok_cli.py', 'antigravity_cli.py'):
         'tien_trinh_nen.ghi_nhom(self.tag, proc.pid)' in engine_source,
     )
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 adopt_at = main_source.find('adopted = await _nhan_nuoi_tien_trinh(t.tag')
 promise_gate_at = main_source.find('warning = await _canh_bao_hua_suong(t.brain, WEB_CHAT_PREFIX')
 check(

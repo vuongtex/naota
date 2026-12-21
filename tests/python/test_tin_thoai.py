@@ -23,7 +23,7 @@ No network: stt.py's httpx is swapped for a fake client, and both channels' down
 swapped for a function that returns ready-made bytes.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio
 import os
 import tempfile
@@ -34,7 +34,7 @@ import stt  # noqa: E402
 import telegram_bot as tb  # noqa: E402
 import zalo_bot as zb  # noqa: E402
 
-MAIN_SOURCE = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+MAIN_SOURCE = main_family_source()
 SPOKEN = 'doanh thu hôm nay bao nhiêu'
 
 failures = []

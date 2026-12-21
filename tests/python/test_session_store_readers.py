@@ -6,7 +6,7 @@ now reads over a connection of its own and only writers take the lock. With the 
 mode the store keeps using the shared connection.
 """
 
-from _paths import ROOT, SERVER  # noqa
+from _paths import ROOT, main_family_source  # noqa
 import gc
 import sqlite3
 import tempfile
@@ -149,7 +149,7 @@ class SessionStoreReaders(unittest.TestCase):
         self.assertFalse(any('tool_calls' in msg for msg in earlier['messages']))
 
     def test_routes_forward_tools_flag(self):
-        main_py = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+        main_py = main_family_source()
         expected_lines = (
             'def sessions_get(session_id: str, limit: int = Query(0), tools: int = Query(1)):',
             'store.get_messages_page(session_id, limit=limit, with_tools=bool(tools))',

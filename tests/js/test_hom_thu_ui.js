@@ -17,6 +17,7 @@
       be /static/* only, and pushes for the home page would never arrive.
 */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 const vm = require('node:vm');
 
@@ -30,7 +31,7 @@ const swJs = source('dashboard/sw.js');
 const appJs = source('dashboard/app.js');
 const styleCss = source('dashboard/style.css');
 const workspaceJs = source('dashboard/workspace.js');
-const mainPy = source('server/main.py');
+const mainPy = mainFamilySource();
 const selfImprovePy = source('server/self_improve.py');
 // Vietnamese wording moved into the i18n dictionary, so sentences are looked up there
 // instead of in the .js files.

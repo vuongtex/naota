@@ -19,7 +19,7 @@ Traps avoided that the test has to pin down:
 - A broken pin (provider key removed / provider gone) must fall back to the shared default,
   never kill the chat turn."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import re
 import sys
 import tempfile
@@ -131,7 +131,7 @@ with tempfile.TemporaryDirectory() as tmp_dir:
     expect('ghim provider không tồn tại → rơi về mặc định chung', provider == DEFAULT[0])
 
 # ---- 3. Wiring checked against the source ----
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 expect(
     'CANARY: _do_turn định tuyến theo phiên (chỗ thật sự quyết định engine)',
     '_chat_provider_for_session(t.mcfg, t.row)' in main_src,

@@ -30,7 +30,7 @@ Two more breaks came with the same new model family:
   Wrong both ways, and wrong right on the money figure of the Usage page.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402
+from _paths import ROOT, main_family_source  # noqa: E402
 
 import asyncio
 import json
@@ -414,7 +414,7 @@ check(
 )
 check('things that cannot chat are dropped', not GOOGLE_OTHER & google_kept, sorted(google_kept))
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     "CANARY: the OpenAI 'allowed' prefix list is gone",
     '("gpt", "o1", "o3", "o4", "chatgpt")' not in main_source,

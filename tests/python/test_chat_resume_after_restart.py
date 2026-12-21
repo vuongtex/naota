@@ -12,7 +12,7 @@ restarts have interrupted the same question too often. In both, the chat stores 
 single line explaining why.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -381,7 +381,7 @@ check(
 
 # Part 4: how the pieces are wired in the source.
 hub_src = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 mark_at = hub_src.index('turn_ledger.mark_acted(')
 check(
     'the hub marks a chat turn before any call that is not a read',

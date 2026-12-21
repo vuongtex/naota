@@ -14,7 +14,7 @@ Run:
     python tests/run.py codex_steer
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -534,7 +534,7 @@ for name in ('NAOTA_WARM_BUDGET_MB', 'FAKE_NO_CMD', 'FAKE_DELTA'):
     os.environ.pop(name, None)
 
 # Wiring in main.py.
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'main: the web chat engine and the channel engine opt in',
     len(re.findall(r'\b(?:codex|runner)\.steer = True', main_src)) == 2,

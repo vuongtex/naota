@@ -17,7 +17,7 @@ fails as well, so the exception list cannot rot.
 Offline, about a second: python tests/python/test_owner_notice_no_fixed_pronoun.py
 """
 
-from _paths import SERVER
+from _paths import SERVER, main_family_source
 import ast
 import os
 import re
@@ -201,7 +201,7 @@ report(
     skipped_run_text,
 )
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 report(
     'job-tracking line in main.py opens without a pronoun',
     'return f"Đang theo dõi việc chạy nền của lượt này:\\n{listing}' in main_source,

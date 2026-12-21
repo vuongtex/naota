@@ -14,7 +14,7 @@ follows the language of whoever is talking, the way Claude or ChatGPT do. What t
 4. Japanese, Korean or Thai replies are no longer read out by the owner's Vietnamese voice.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402
+from _paths import ROOT, main_family_source  # noqa: E402
 import contextlib
 import os
 import sys
@@ -180,7 +180,7 @@ check(
 )
 
 # Part 4: Settings only change the interface, and bots follow their customer.
-main_src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 console_js = repo_text('dashboard', 'console.js')
 chatbots_js = repo_text('dashboard', 'chatbots.js')
 check(

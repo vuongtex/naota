@@ -15,7 +15,7 @@ Thêm một lỗi ngân sách: mức "Tiết kiệm" ghi hạn mức theo tên �
 đọc hạn mức từ `context_sources`, nên bấm mức xong không có gì thay đổi.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -50,7 +50,7 @@ def between(text, start_marker, end_marker):
     return tail[: tail.find(end_marker)]
 
 
-MAIN_SOURCE = read_server_file('main.py')
+MAIN_SOURCE = main_family_source()
 RUNTIME_SOURCE = read_server_file('adaptive_context_runtime.py')
 DEFAULT_RUNTIME = cfg._DEFAULT['context_runtime']
 subscription_quota = acr.AdaptiveContextCanary._subscription_quota

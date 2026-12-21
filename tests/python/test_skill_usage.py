@@ -7,7 +7,8 @@ Covers: bump counts correctly, atomic writes, missing file, corrupt JSON, an unw
 root, concurrent calls (no lost bumps), and is_stale (pinned / used / too young / old enough).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import ROOT  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import ast
 import asyncio
 import json
@@ -305,7 +306,7 @@ shutil.rmtree(broken_brain, ignore_errors=True)
 # value at runtime (a skill_router or FastAPI serialisation bug, say), and it is not immune to
 # every form of dead code (ast.walk still sees code inside "if False:"); it is one notch stronger
 # than a raw string scan.
-main_tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+main_tree = ast.parse(main_family_source())
 
 
 def find_function(name):

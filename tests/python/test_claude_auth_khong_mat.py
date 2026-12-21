@@ -22,7 +22,7 @@ Two more things make that case rarer: the answer is remembered for 90 seconds (n
 draw), and a failed query hands back the remembered answer marked `stale` instead of a guess.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import re
 import subprocess
@@ -143,7 +143,7 @@ finally:
     forget()
 
 # --- wired into the server and the page?
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check('endpoint có đường ép hỏi lại CLI', 'bo_qua_cache=bool(refresh)' in main_src)
 check(
     'ngắt xong quên bản nhớ ngay',

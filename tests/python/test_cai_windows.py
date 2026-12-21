@@ -28,7 +28,7 @@ NO network.
 NO em dash character.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import stat
 import sys
@@ -195,7 +195,7 @@ finally:
     else:
         os.environ.pop('LOCALAPPDATA', None)
 bare_phrases = [('"Claude CLI chưa cài"', claude_src), ("'Claude CLI chưa cài'", claude_src)]
-bare_phrases.append(('"Claude CLI chưa cài"', read(SERVER, 'main.py')))
+bare_phrases.append(('"Claude CLI chưa cài"', main_family_source()))
 check(
     "không còn chỗ nào trả câu trần 'Claude CLI chưa cài'",
     not any(phrase in text for phrase, text in bare_phrases),

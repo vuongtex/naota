@@ -17,7 +17,7 @@ Runs offline. What it guards, worst breakage first:
      when the form sends an empty field.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import contextlib
 import hashlib
@@ -377,7 +377,7 @@ try:
         'a small chunked body is read whole',
         len(run(main._read_capped_body(_Stream(3))) or b'') == 3 * CHUNK,
     )
-    main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+    main_src = main_family_source()
     check(
         'no public webhook reads the body whole any more',
         'raw = await request.body()\n    if len(raw) > 2_000_000' not in main_src,

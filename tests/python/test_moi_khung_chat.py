@@ -11,7 +11,7 @@ The request: not just the Code page, every chat box must offer the same function
   - Notes in the brain are written as before: no line numbers added, no read required first.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402
+from _paths import ROOT, main_family_source  # noqa: E402
 
 import asyncio
 import os
@@ -97,7 +97,7 @@ check(
 )
 check('with no known session there is no context', main._coding_ctx_luot(None, BRAIN) is None)
 
-main_text = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_text = main_family_source()
 check(
     'the dashboard path hands over the session of every chat box (not only Coding)',
     'coding_row=t.row, owner_sid=t.sid' in main_text,

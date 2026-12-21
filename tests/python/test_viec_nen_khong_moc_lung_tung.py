@@ -17,7 +17,7 @@ spots, and this file locks all four:
    lines were stripped out into a wall of text.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import re
@@ -104,7 +104,7 @@ for n in range(vb.VIEC_NEN_TOI_DA - 1):
 check('at the job limit no more are taken', vb.day_viec_nen('s1') is True)
 vb._PENDING.clear()
 
-MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN = main_family_source()
 voice = between(MAIN, 'async def run_voice_turn(', 'async def _voice_bg_task(')
 gate_at = voice.find('voice_brain.viec_trung(conv_sid, ask)')
 hand_at = voice.find('_nho_viec_nen_giong(conv_sid, asyncio.create_task(_voice_bg_task(')

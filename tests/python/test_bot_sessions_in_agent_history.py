@@ -14,7 +14,7 @@ What is guarded:
   3. The search box in the Agent history follows the same rule (it stays inside the open assistant).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -386,7 +386,7 @@ check(
     )
     is True,
 )
-main_code = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_code = main_family_source()
 answer_start = main_code.index('async def _tg_answer(')
 answer_head = main_code[answer_start : answer_start + 12000]
 check(

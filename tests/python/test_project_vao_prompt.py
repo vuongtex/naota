@@ -17,7 +17,7 @@ same reason: a half-working feature is worse than none, because users believe it
    document list is lookup data: losing it costs at most a follow-up question.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 from pathlib import Path
@@ -152,7 +152,7 @@ expect(
 )
 
 # ---- 8. Source canaries: the real call sites pass project_id -------------------------------
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 # The estimate used by the diagnostics page (session_id "uoc-tinh", a fake session) measures
 # the GENERAL prompt, not one conversation, so it intentionally passes no project_id;
 # otherwise its number would jump with whichever project happens to be open.

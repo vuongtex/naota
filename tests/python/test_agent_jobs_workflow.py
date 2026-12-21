@@ -7,7 +7,7 @@ the assistant's slug and key (workflow_runs.ghi_buoc), and agent_jobs lists the 
 card per run, its bucket from the run's status, the step running now, a failed run marked failed.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import tempfile
 import time
 from pathlib import Path
@@ -225,7 +225,7 @@ check(
 )
 
 # Wiring
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     "legacy runner sends the step's agent slug",
     '"agent_slug": agent_slug, "task": task_text}' in main_src,

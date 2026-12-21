@@ -15,7 +15,7 @@ the answer is saved the emoji goes on the owner's message. No engine runs in thi
 - Only the dashboard prompt mentions the line (the one surface that shows the chip).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
@@ -206,7 +206,7 @@ check('assistant reaction on an answer: refused (409)', agent_on_answer == 409)
 
 # main.py wiring: the dashboard turn adds the emoji after saving the answer, and also when the
 # answer has no words.
-main_source = main.Path(main.__file__).read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the dashboard turn hands the box to the end-of-turn handler',
     'react_out=reaction' in main_source,

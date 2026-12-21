@@ -15,7 +15,7 @@ separate answers. The checks below cover:
      dictionaries have its labels.
 """
 
-from _paths import ROOT, SERVER  # sets up sys.path for the server modules
+from _paths import ROOT, SERVER, main_family_source  # sets up sys.path for the server modules
 import asyncio
 import contextlib
 import json
@@ -212,7 +212,7 @@ check(
     'the runtime gives customer bots the wait',
     'poller.quiet_wait_fn = ' in server_source('chatbot_runtime.py'),
 )
-main_src = server_source('main.py')
+main_src = main_family_source()
 check(
     'create route takes the field',
     'quiet_wait_s: str = Form("")' in main_src and '"quiet_wait_s": quiet_wait_s' in main_src,

@@ -15,6 +15,7 @@
    - An assistant that is NOT SAVED has no slug to attach to yet, so the button must stay disabled and
      say why. */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const repoRoot = path.join(__dirname, '..', '..');
@@ -132,7 +133,7 @@ check(
 check(
   'the load cap in the note matches the server',
   /2000/.test(viDictionary['ags.pin_note'] || '') &&
-    /PROJECT_GHIM_FILE_MAX = 2000/.test(readRepo('server', 'main.py')),
+    /PROJECT_GHIM_FILE_MAX = 2000/.test(mainFamilySource()),
 );
 
 // ---------- 4. header and buttons do not speak for another mode ----------

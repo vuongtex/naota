@@ -11,7 +11,7 @@ ChatGPT's independent check script from review round 2. No model, microphone or 
 is used.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import ast
 import asyncio
 import os
@@ -171,7 +171,7 @@ namespace = dict(
     tien_trinh_nen=types.SimpleNamespace(bo_tag=ignore),
     steer_inbox=steer_inbox,
 )
-main_tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+main_tree = ast.parse(main_family_source())
 lifted = [
     next(
         node

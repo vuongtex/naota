@@ -20,7 +20,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-wf-reasoning-'))
 
@@ -159,7 +159,7 @@ with ExitStack() as stack:
     engine = gated_mk('prompt', 'sonnet', 'anthropic-cli', (), reasoning='high')
     expect('a gated background run applies the level as well', effort_of(engine) == 'high')
 
-    server_main = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+    server_main = main_family_source()
     expect(
         "both runners (graph and legacy) pass the step assistant's level",
         '**_step_reasoning_kw(agent_sysprompt, node.agent)' in server_main

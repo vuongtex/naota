@@ -23,6 +23,7 @@ This test pins three things:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  (puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import os
 import sys
 import tempfile
@@ -235,7 +236,9 @@ def staging_enabled_at(path):
                         found.append(('.'.join(inner), child.lineno))
             visit(child, inner)
 
-    visit(ast.parse(Path(path).read_text(encoding='utf-8')), [])
+    is_main = Path(path) == Path(SERVER, 'main.py')
+    text = main_family_source() if is_main else Path(path).read_text(encoding='utf-8')
+    visit(ast.parse(text), [])
     return found
 
 

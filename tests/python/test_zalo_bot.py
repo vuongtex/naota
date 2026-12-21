@@ -19,7 +19,7 @@ name. A transport copied over from Telegram goes wrong exactly there, so this fi
 See zalo-bot-spec.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio
 import sys
 import tempfile
@@ -396,7 +396,7 @@ def supervisor_checks():
         'chưa có lớp vận chuyển nào' in runtime_source,
     )
 
-    main_source = source_of('main.py')
+    main_source = main_family_source()
     channel_source = source_of('channels', 'zalo_bot.py')
     check(
         "the token check asks the RIGHT platform (the Zalo Bot module calls Zalo's own getMe)",

@@ -25,7 +25,7 @@ The three rules guarded here are safety rules, not tidiness rules:
 3. **Broken means missing, never extra.** Every error ends in "that pack did not load" with a
    readable reason, never in a partial load or a worse built-in catalogue."""
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
+from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
 import io
 import os
 import shutil
@@ -363,7 +363,7 @@ expect('KHÔNG phục vụ SVG (mở thẳng một tab là chạy script)', '.sv
 expect('gửi kèm nosniff', 'X-Content-Type-Options' in routes_src)
 expect(
     'main.py gọi register đúng khuôn router',
-    'packs_routes.register(app' in server_source('main.py'),
+    'packs_routes.register(app' in main_family_source(),
 )
 
 for ignore_file in ('.gitignore', '.dockerignore'):

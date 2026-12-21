@@ -17,7 +17,7 @@ what these checks protect, because it is where things could break without a soun
 Every case runs against a FAKE `agy` written as a Python script, so CI needs nothing installed.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -508,7 +508,7 @@ check(
 
 # The dashboard turns Grok and Antigravity `delta` events into a stream frame (never spoken
 # mid-way), and `final` is still the answer that gets saved.
-main_py = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 for lane, lane_header in (
     ('grok-cli', 'async def _turn_lane_grok(t):'),
     ('antigravity-cli', 'async def _turn_lane_antigravity(t):'),

@@ -15,7 +15,7 @@ not come back. Both causes are covered here end to end, through the real install
    that have all been deleted now shows as not installed, so its card offers Install again.
 """
 
-from _paths import DASHBOARD  # noqa: E402
+from _paths import DASHBOARD, main_family_source  # noqa: E402
 from _paths import SERVER  # noqa: E402
 import asyncio
 import io
@@ -175,7 +175,7 @@ check(
     all(all(key in table for table in i18n_tables) for key in NEW_I18N_KEYS),
 )
 
-main_source = read_text(SERVER / 'main.py')
+main_source = main_family_source()
 delete_route_at = main_source.index('async def delete_workflow(')
 delete_route_head = main_source[delete_route_at : delete_route_at + 600]
 check('workflow delete rejects a path-like slug', 'valid_file_slug(slug)' in delete_route_head)

@@ -17,7 +17,7 @@ Simulated:
      machine with no card an assistant can run (it stays on "Default").
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import json
 import os
 import tempfile
@@ -369,7 +369,7 @@ check(
     r.get('reason') == 'no_pick_needed' and len(asked) == 1,
     r,
 )
-src_main = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+src_main = main_family_source()
 check(
     "the scheduler runs the assistants' picks next to the background ones",
     'asyncio.create_task(_agent_picks_tick())' in src_main,
@@ -467,7 +467,7 @@ check(
     main._apply_auto_agent_model(BR / 'agents' / 'ban-hang.md') == {}
     and meta_of('ban-hang').get('model') == 'gpt-5.5',
 )
-src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 check(
     'the chat turn gives a model to each assistant it made, and names it in the receipt line',
     'if entry.get("kind") != "agent" or entry.get("act") != "new":' in src

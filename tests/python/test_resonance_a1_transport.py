@@ -15,7 +15,7 @@
    vẫn bị chặn tới khi chủ xác nhận; `/goal-requests` cũng bị chặn.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -322,7 +322,7 @@ check(
 # trên qua engine API).
 import ast  # noqa: E402
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 WANTED_FUNCTIONS = ('legacy_prompt', 'subscription_prompt')
 function_source = {
     node.name: ast.get_source_segment(main_source, node)

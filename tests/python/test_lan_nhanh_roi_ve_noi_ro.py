@@ -15,7 +15,7 @@ covered up. This file guards four layers:
   4. A mic message that does not take the fast lane is logged exactly ONCE per configuration.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import io
 import json
 import os
@@ -99,7 +99,7 @@ def error_memory_and_notice():
 
 
 def run_voice_turn_speaks_before_falling_back():
-    main_py = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_py = main_family_source()
     start = main_py.index('async def run_voice_turn(')
     stop = main_py.index('spoken, ui_action = voice_brain.parse_ui(reply)', start)
     voice_turn = main_py[start:stop]

@@ -20,7 +20,7 @@ that cannot be avoided:
      commit of it gets untracked.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import os
@@ -207,7 +207,7 @@ try:
         )
 finally:
     main._safe_serve_path = real_serve
-main_src = Path(SERVER, 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 upload_body = main_src.split('async def upload_raw', 1)[1].split('@app.', 1)[0]
 check(
     '3. /upload/raw goes through the same CSP helper',

@@ -11,7 +11,7 @@ see it. The card now polls `/claude/login-poll`, which looks at the running sign
 than the cache.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import stat
 import sys
@@ -156,7 +156,7 @@ check('the card does not poll the cached /claude/status', '/claude/status' not i
 check(
     'the card asks again when the tab gets focus', "'focus'" in card and 'visibilitychange' in card
 )
-server_src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+server_src = main_family_source()
 check('the server has /claude/login-poll', '@app.get("/claude/login-poll")' in server_src)
 
 if failures:

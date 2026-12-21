@@ -19,6 +19,7 @@ Pinned here:
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import os
 import sys
@@ -214,7 +215,7 @@ for label, snippet in TASKS_OFF_LOOP:
     check(label, snippet in tasks_py)
 
 # Part 3: reading Claude Code's model list.
-main_py = read_server('main.py')
+main_py = main_family_source()
 claude_updater = block_after(main_py, 'async def _cap_nhat_claude')
 check(
     'the Claude updater reads the model list in a worker thread',

@@ -12,7 +12,7 @@ hours or for a bot limited to chosen people; intro text is length capped; Inbox 
 interface language; and the bot form only shows the switch when a personal Zalo account is picked.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import datetime
 import os
@@ -709,7 +709,7 @@ def dashboard_and_sources():
         'it is never sent as on for a bot with no personal Zalo account',
         "nhan_ket_ban: flag(personalZalo && tickOf('#cbNhanKetBan'))" in form_js,
     )
-    main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_src = main_family_source()
     assert_that('POST /chatbots accepts nhan_ket_ban', 'nhan_ket_ban: str = Form("")' in main_src)
     channel_src = (SERVER / 'zalo_personal_channel.py').read_text(encoding='utf-8')
     assert_that(

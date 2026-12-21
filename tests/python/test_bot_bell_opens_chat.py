@@ -14,7 +14,8 @@ Covered:
      has no session.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402  (also puts server/ on sys.path)
+from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import contextlib
 import json
@@ -164,7 +165,7 @@ chatbot_store.update_bot(bot_id, {'escalate_private': '0'})
 check('update: unticked is saved', saved_flag() is False)
 chatbot_store.update_bot(bot_id, {'escalate_private': ''})
 check('update: blank goes back to the old rule', saved_flag() is None)
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the create route accepts the field',
     'escalate_private: str = Form("")' in main_source

@@ -15,6 +15,7 @@ Why this exists:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import os
 import sys
 import tempfile
@@ -93,7 +94,7 @@ def repo_text(*parts):
     return ROOT.joinpath(*parts).read_text(encoding='utf-8')
 
 
-main_py = repo_text('server', 'main.py')
+main_py = main_family_source()
 app_js = repo_text('dashboard', 'app.js')
 index_html = repo_text('dashboard', 'index.html')
 style_css = repo_text('dashboard', 'style.css')

@@ -32,7 +32,7 @@ import os
 import re
 import tempfile
 
-from _paths import ROOT, SERVER, DASHBOARD, SYSTEM  # noqa: E402,F401
+from _paths import ROOT, DASHBOARD, SYSTEM, main_family_source  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bgstatus-test-'))
 
@@ -213,7 +213,7 @@ check(
 
 
 # --- 3. server: endpoint and hooks ---
-MAIN = read(SERVER, 'main.py')
+MAIN = main_family_source()
 check('main.py has the /background endpoint', '@app.get("/background")' in MAIN)
 check(
     '/background takes chat_id to mark the work of the right chat box',

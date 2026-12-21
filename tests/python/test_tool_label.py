@@ -7,7 +7,7 @@ lặp lại, không biết lệnh nào, file nào. `tool_label.chi_tiet` rút t�
 dòng người đọc được; main.py gửi nó xuống dashboard trong trường `detail`.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - nạp server/ vào sys.path
 import re
 import sys
 
@@ -85,7 +85,7 @@ qua = ct({'input': {'command': 'x' * 500}})
 check('dài quá thì cắt theo trần', len(qua) == tool_label.TRAN and qua.endswith('…'), str(len(qua)))
 
 # main.py gửi `detail` ở mọi chỗ đẩy tool_call xuống khung chat từ engine có tham số
-MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN = main_family_source()
 check('main.py import tool_label', re.search(r'^import tool_label', MAIN, re.M) is not None)
 # The two streaming yields carry detail themselves; every chat-turn send goes through
 # _Turn.tool_step, which must carry detail, and is called from the 6 engine branches.

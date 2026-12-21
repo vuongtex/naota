@@ -13,7 +13,7 @@ The easiest thing to get wrong is COUNTING TWICE: a canary turn both reserves an
 then reports its real usage. The line is drawn here: reservations only cover what
 is IN FLIGHT, and what has been spent lives in the ledger."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import re
 import sys
@@ -139,7 +139,7 @@ expect('used chỉ tính 1.200 chứ không phải 2.400', second.used_tokens ==
 # truth for "how much was spent"; the reservation table only holds what is in flight. A
 # future call site that writes to the runtime and forgets usage_store would recreate the
 # INVISIBLE usage, and nothing would complain because both calls "work".
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 main_lines = main_src.split('\n')
 unpaired_lines = []
 for index, line in enumerate(main_lines):

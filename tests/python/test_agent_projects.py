@@ -15,7 +15,7 @@ shows the same project bar as the Chat page. This file covers:
   4. The static dashboard wiring for the column, the new-chat path and the project chip.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 from pathlib import Path
@@ -260,9 +260,7 @@ check(
 
 # The dashboard path builds its prompt from the same pieces; the exact order is pinned by
 # test_dm_reactions.py, here we only confirm the project block is part of it.
-import inspect  # noqa: E402
-
-main_source = inspect.getsource(main)
+main_source = main_family_source()
 check(
     'the dashboard agent turn appends the project block too',
     '+ _agent_project_block(slug, self.sid)\n' in main_source,

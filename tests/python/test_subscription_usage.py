@@ -1,6 +1,6 @@
 """Codex usage accounting: repeated events and turn totals must not pass for context size."""
 
-from _paths import ROOT
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import ast
 import tempfile
 import unittest
@@ -24,7 +24,7 @@ def usage_event(last_input, total_input, cached=0):
 
 
 def read_main_py():
-    return (ROOT / 'server/main.py').read_text(encoding='utf-8')
+    return main_family_source()
 
 
 def counting_tracker():

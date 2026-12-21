@@ -13,7 +13,7 @@ Guarded here:
      languages; the panel tells an automatic draft apart.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -256,7 +256,7 @@ check(
     "'auto_order_draft': clean_bat(field('auto_order_draft'))" in src,
 )
 check('an edit keeps it', "'auto_order_draft': _switch('auto_order_draft')" in src)
-mainsrc = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+mainsrc = main_family_source()
 check(
     'creating a bot accepts it',
     'auto_order_draft: str = Form("")' in mainsrc

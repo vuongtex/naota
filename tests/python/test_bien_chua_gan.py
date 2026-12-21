@@ -15,6 +15,7 @@ It went off just as Codex finished answering, so EVERY chat turn on the ChatGPT 
 answer already streamed to the screen was not saved and the user saw only "Processing error"."""
 
 from _paths import ROOT, SERVER  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import ast
 import builtins
 import symtable
@@ -283,7 +284,7 @@ check(
 check('no function uses a global name that does not exist', not global_problems)
 
 # ---- part 3: pin the two places that were fixed, so removing them is noticed at once ----
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 # The Codex turn lives in _codex_run_once, _codex_final and _turn_lane_codex: none of them may lean
 # on nonlocal (other engines' closures still may, so the check is limited to these three).
 CODEX_FUNCTIONS = {'_codex_run_once', '_codex_final', '_turn_lane_codex'}

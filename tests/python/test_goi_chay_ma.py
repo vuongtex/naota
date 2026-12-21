@@ -23,7 +23,7 @@ The second lock is checked at LOAD time, not just at install time, because whoev
 installer.
 """
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
+from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
 import asyncio
 import io
 import json
@@ -328,7 +328,7 @@ check(
 check('a startup compatibility scan exists', 'def quet_tuong_thich' in install_source)
 check(
     'main.py calls that scan at startup',
-    'pack_install.quet_tuong_thich()' in (SERVER / 'main.py').read_text(encoding='utf-8'),
+    'pack_install.quet_tuong_thich()' in main_family_source(),
 )
 
 console_js = (DASHBOARD / 'console.js').read_text(encoding='utf-8')

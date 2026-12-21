@@ -22,7 +22,7 @@ The four background paths do not share one engine builder (on purpose: their fen
 differ), so the rule "full means ungated" has to be guarded on each path. That is this file's job.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import sys
 
 import aux_engine  # noqa: E402
@@ -174,7 +174,7 @@ check(
 
 # `strict` means "Naota's MCP only". At full it must be ignored, or the allowlist opens and the
 # back door locks again: ambient connectors live OUTSIDE Naota's registry.
-main_source = server_source('main.py')
+main_source = main_family_source()
 apply_mcp_start = main_source.index('def _apply_mcp(')
 apply_mcp = main_source[apply_mcp_start : apply_mcp_start + 2200]
 check(

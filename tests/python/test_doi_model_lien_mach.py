@@ -23,7 +23,7 @@ No network and no real engine: the checks run against the session store (SQLite)
 structural invariants of main.py.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -109,7 +109,7 @@ check(
 )
 
 # Part 3: STRUCTURAL invariants in main.py, no going back to per-engine clearing.
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 # Comment lines are dropped before looking for REAL statements: some historical notes quote the
 # old statement word for word, and a raw search would flag the very explanation of its removal.
 code = '\n'.join(row for row in main_source.split('\n') if not row.lstrip().startswith('#'))

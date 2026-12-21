@@ -12,7 +12,7 @@ Guarded here:
      is one plain line; the inbox numbers still go; the setting route and the Stats tab box; both languages.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -327,7 +327,7 @@ def src(rel):
 
 routes = src('server/routes/conversations.py')
 check('route keeps the POS box', "pos: str = Form('')" in routes and "'pos': st['pos']" in routes)
-main = src('server/main.py')
+main = main_family_source()
 check(
     'startup reads the POS at the read-only level only',
     'pos_specs=lambda: _webhook_list_tools("", "suggest")' in main

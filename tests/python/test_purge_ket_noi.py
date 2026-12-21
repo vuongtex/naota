@@ -23,7 +23,7 @@ Có ba nguyên nhân, test này giữ cả ba:
    xoá kết nối thành lệnh rmtree tới bất cứ đâu.
 """
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
+from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import re
@@ -272,7 +272,7 @@ with tempfile.TemporaryDirectory() as scratch:
 
 
 # --- 5. Route và catalog --------------------------------------------------------------------------
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 delete_at = main_src.index('@app.post("/connect/delete")')
 delete_route = main_src[delete_at : delete_at + 1600]
 check(

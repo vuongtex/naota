@@ -4,6 +4,7 @@
 
    Chạy dưới node với DOM giả tối thiểu: workspace.js phơi phần thuần qua window.NaotaWorkspace. */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');
 
@@ -1089,7 +1090,7 @@ check(
 // Hai đầu dây của chuyện dừng: server phải BẮN sự kiện, app.js phải gọi onTurnDone (lưới an
 // toàn cho những kiểu chết không kịp bắn gì).
 {
-  const mainPy = fs.readFileSync(path.join(root, 'server', 'main.py'), 'utf8');
+  const mainPy = mainFamilySource();
   check(
     'server ban wf_event stopped khi luot bi huy',
     /asyncio\.CancelledError[\s\S]{0,900}"event": \{"type": "stopped"\}/.test(mainPy),
@@ -1104,7 +1105,7 @@ check(
 // Gọi cộng sự từ khung Trò chuyện thì kết quả phải quay VỀ khung đó
 // ============================================================
 {
-  const mainPy = fs.readFileSync(path.join(root, 'server', 'main.py'), 'utf8');
+  const mainPy = mainFamilySource();
   const render = fs.readFileSync(path.join(root, 'dashboard', 'chat-render.js'), 'utf8');
   check(
     'app.js nho khung Tro chuyen da goi cong su',
@@ -1170,7 +1171,7 @@ check(
       /const tail = `\$\{channelParams\(\)\}/.test(sess) &&
       /\$\{channelParams\(\)\}&limit=40`/.test(sess),
   );
-  const mainPy = fs.readFileSync(path.join(root, 'server', 'main.py'), 'utf8');
+  const mainPy = mainFamilySource();
   check(
     'server: /sessions/search nhan channel',
     /(async )?def sessions_search[\s\S]{0,200}channel: str = Query\(""\)/.test(mainPy),

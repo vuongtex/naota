@@ -15,7 +15,7 @@ a plain "chào em" cost 60,808 tokens. Three things are pinned here:
      (see the Usage page).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import datetime
 import json
 import os
@@ -149,7 +149,7 @@ check(
     'phiên mới: không gắn (system prompt vừa dựng đã có giờ đúng)',
     main._gio_luot_noi_mach(SessionHolder(None), 'mấy giờ rồi', 'vi') == 'mấy giờ rồi',
 )
-MAIN_SOURCE = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_SOURCE = main_family_source()
 check(
     'lượt dashboard và lượt Telegram trên Claude Code đều gắn giờ',
     MAIN_SOURCE.count('_gio_luot_noi_mach(cli, _cli_do_sau(cli, turn.reasoning,') == 1

@@ -12,7 +12,7 @@ Run:
     python tests/run.py agent_unread
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -186,7 +186,7 @@ check(
     'other chats are never muted here',
     not is_partner_muted('web') and not is_partner_muted('agent:doc'),
 )
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the inbox step turns quiet for a muted partner',
     '_partner_muted(session):\n                    quiet = True' in main_source,

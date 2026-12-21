@@ -1,7 +1,7 @@
 """Two consumers of the task skill pin: the lazy skill loader and the hub tool naota_use_skill.
 Both must serve the pinned baseline and never slip back to the live file the owner can edit."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import SERVER, main_family_source  # noqa: F401
 
 import asyncio
 import ast
@@ -27,7 +27,7 @@ def tool_description(tools, fn_name='naota_use_skill'):
 
 def load_function_from_main(name):
     """Compile a single top level function of server/main.py without importing main itself."""
-    tree = ast.parse((ROOT / 'server' / 'main.py').read_text(encoding='utf-8'))
+    tree = ast.parse(main_family_source())
     wanted = next(
         node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == name
     )

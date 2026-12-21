@@ -7,7 +7,7 @@ Codex and Grok already make that list. These checks pin how each engine's shape 
 and the Codex readers really pass it on.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import re
 
 import turn_plan  # noqa: E402
@@ -193,7 +193,7 @@ check(
 )
 
 # Wiring: every tool_call frame main.py sends the dashboard carries the plan, and the Codex readers emit it.
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 frames = len(re.findall(r'"detail": tool_label\.chi_tiet\((?:ev|event)\)', main_src))
 with_plan = len(
     re.findall(

@@ -17,7 +17,7 @@ import sys
 import tempfile
 import time
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-cbga-')
 import asyncio  # noqa: E402
@@ -62,7 +62,7 @@ check('a broken threshold falls back to the default', N.threshold_s() == N.DEFAU
 os.environ.pop('NAOTA_LONG_TURN_NOTIFY_S', None)
 check('a long answer is cut for the bell', len(N.notice_text('a' * 5000)) <= N.MAX_BODY + 3)
 
-main_src = read_server('main.py')
+main_src = main_family_source()
 check(
     'the follow-up turn opens with the shared head',
     'turn_done_notice.FOLLOWUP_HEAD} {what}' in main_src,

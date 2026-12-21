@@ -8,6 +8,7 @@ loaded through the real host (`main` wires up `memory_chat`); no model is called
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import importlib.util
 import json
@@ -212,7 +213,7 @@ check(
 )
 check('an unknown assistant says so', refused({'op': 'lessons', 'agent': 'Không ai'}))
 
-main_source = read(_paths.SERVER / 'main.py')
+main_source = main_family_source()
 
 # The receipt shown under an answer, and no empty "đã quên" claims (memory_receipt).
 write(facts / 'gio-mo-cua.md', '---\ntype: business\n---\nMở cửa 8h-21h.\n')

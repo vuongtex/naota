@@ -5,7 +5,7 @@ the scratch code), then captures the projection while every loader, describe and
 settings entry point is patched to fail loudly if touched.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: F401
 
 import ast
 import contextlib
@@ -354,7 +354,7 @@ class PluginProjectionTests(unittest.TestCase):
     def _gather_capabilities_from_main(self):
         """Compile main._gather_capabilities alone, wired to this scratch brain."""
         main_path = SERVER / 'main.py'
-        tree = ast.parse(main_path.read_text(encoding='utf-8'))
+        tree = ast.parse(main_family_source())
         function = next(
             node
             for node in tree.body

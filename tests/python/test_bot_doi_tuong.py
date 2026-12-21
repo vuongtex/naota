@@ -19,7 +19,7 @@ What this file guards:
   4. PICKING FROM THE INBOX. The list of known chats feeds the picker; nobody has to paste ids.
 """
 
-from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import contextlib
 import os
@@ -416,7 +416,7 @@ check(
 )
 
 # ---- 5. the routes ----
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the create and edit routes accept audience and people',
     'audience: str = Form(' in main_source and 'people: str = Form(' in main_source,

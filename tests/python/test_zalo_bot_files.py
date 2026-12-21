@@ -18,7 +18,7 @@ What is guarded here:
      came as `text`.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import contextlib
 import io
@@ -284,7 +284,7 @@ def allow_list_checks():
         b'ok',
     )
     check('an allowed chat is downloaded as usual', '"ok"' in turn, turn)
-    main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     check(
         "main.py hands the owner's allow-list to the gateway",
         'download_ok_fn=_zalo_download_ok' in main_source,

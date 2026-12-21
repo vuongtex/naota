@@ -14,7 +14,7 @@ Run:
     python tests/run.py steer_kenh
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
@@ -245,7 +245,7 @@ async def run_all():
 asyncio.run(run_all())
 
 # Wiring in main.py and bot_gateway.py.
-main_py = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 engine_start = main_py.index('async def _tg_answer_engine(')
 engine_body = main_py[engine_start : main_py.index('\nasync def ', engine_start + 10)]
 check(

@@ -16,7 +16,7 @@ answered stayed invisible. What is checked:
   6. the form has the control and both dictionaries carry its text.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -209,7 +209,7 @@ for lang in ('vi', 'en'):
     dictionary_file = ROOT / 'dashboard' / 'i18n' / f'{lang}.json'
     dictionary = json.loads(dictionary_file.read_text(encoding='utf-8'))
     check(f"i18n {lang}: the control's text is there", all(dictionary.get(key) for key in words))
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the create route takes the setting',
     'bell_gap_min: str = Form("")' in main_source and '"bell_gap_min": bell_gap_min' in main_source,

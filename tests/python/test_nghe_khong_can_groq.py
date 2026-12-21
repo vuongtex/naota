@@ -6,7 +6,7 @@ Hearing needs no Groq key any more, and when one road is missing the next one ta
 this only a Groq key could hear, and personal Zalo dropped voice messages altogether.
 """
 
-from _paths import SERVER  # noqa: E402
+from _paths import SERVER, main_family_source  # noqa: E402
 
 import asyncio
 import base64
@@ -334,7 +334,7 @@ check(
 )
 
 # Part 4: main wires the chain into every voice message and video.
-main_text = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_text = main_family_source()
 hear_body = main_text[main_text.index('async def _stt_nghe(') :]
 hear_body = hear_body[: hear_body.index('\n\n\n')]
 CHAIN_PARTS = (

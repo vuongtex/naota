@@ -19,7 +19,7 @@ and what this file holds in place:
 Offline and engine-free: the model list and the main brain are both stand-ins.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402
+from _paths import ROOT, main_family_source  # noqa: E402
 import asyncio
 import contextlib
 import json
@@ -632,7 +632,7 @@ check(
 )
 
 # Only an owner chat turn starts a batch: no timer, no customer chat, no finished job.
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'the scheduler has no path that starts a learning batch', 'learn_feature.tick(' not in main_src
 )

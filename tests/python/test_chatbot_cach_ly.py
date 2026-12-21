@@ -31,7 +31,7 @@ C. The same experience on all eight brains. It follows from (B) and was also ask
    runs all eight providers and compares the payload each one receives.
 """
 
-from _paths import ROOT, SERVER
+from _paths import ROOT, SERVER, main_family_source
 import json  # noqa: E402,F401  - importing _paths above puts server/ on sys.path
 import os
 import sys
@@ -205,7 +205,7 @@ import main  # noqa: E402
 # A narrow bot's turn begins with the clock line; pin it so the checks below see a fixed string.
 main.context_compiler.dong_ho_ngan = lambda *_a, **_k: '[CLOCK]'
 
-MAIN_PY = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_PY = main_family_source()
 
 # A bot turn must leave _tg_answer_engine before every engine branch. If it came after one, that
 # turn would already have built a CLI or loaded MCP tools.

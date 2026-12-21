@@ -28,6 +28,7 @@ something to return.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import ast
 import asyncio
 import contextlib
@@ -480,7 +481,7 @@ def turn_engine_body(tree):
 
 
 def check_dashboard_response_frame():
-    tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8', errors='replace'))
+    tree = ast.parse(main_family_source())
     body = turn_engine_body(tree)
     check('(8) _do_turn is found', body is not None)
     if body is None:

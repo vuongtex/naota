@@ -17,7 +17,7 @@ What must hold:
 6. main.py no longer looks into the store with a token.
 """
 
-from _paths import SERVER  # noqa: E402
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import json
 import os
 from hashlib import sha256
@@ -165,8 +165,7 @@ c.drop_session(token)
 check('a session ends by its token', not c.valid_session(token) and not c.SESSIONS)
 
 # Part 6: main.py asks config, and never indexes the store with a token itself
-with open(os.path.join(SERVER, 'main.py'), encoding='utf-8') as handle:
-    main_text = handle.read()
+main_text = main_family_source()
 check(
     'main.py does not index the session store itself',
     'cfgmod.SESSIONS' not in main_text and 'cfgmod.SESSION_META' not in main_text,

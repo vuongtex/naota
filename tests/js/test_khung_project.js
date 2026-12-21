@@ -17,6 +17,7 @@
      there has an expiry date; and guessing the folder with a fixed string sends files astray into
      a second folder with the same meaning on a brain that named it "01 - Sources". */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -372,7 +373,7 @@ function pinAndRemoveFiles() {
   );
   check(
     'hai trần trong chú thích khớp server',
-    /PROJECT_GHIM_FILE_MAX = 2000/.test(readServer('main.py')),
+    /PROJECT_GHIM_FILE_MAX = 2000/.test(mainFamilySource()),
   );
   // modeKey() picks the key prefix for the open mode (proj. / cts. / ags.), so the question always
   // names the right thing the file is about to be removed from.

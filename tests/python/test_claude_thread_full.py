@@ -12,7 +12,7 @@ the result is not taken as an answer, and the caller builds a new thread from th
 evidence, so this behaviour sits in claude_thread_full.py, wrapped around its `map_message`.
 """
 
-from _paths import SERVER
+from _paths import SERVER, main_family_source
 
 from claude_agent_sdk import ResultMessage
 
@@ -104,7 +104,7 @@ def test_a_tool_call_rules_out_running_the_request_again():
 def test_dashboard_forgets_the_saved_thread_once_it_is_full():
     # Without this, a turn that is not rerun (a tool already ran) leaves the full thread in SQLite
     # and the next message resumes straight into it.
-    source = server_source('main.py')
+    source = main_family_source()
     assert (
         'if event.get("thread_full"):' in source
         and 'await asyncio.to_thread(t.store.clear_cli_session_id, t.sid)' in source

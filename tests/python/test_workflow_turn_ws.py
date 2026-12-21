@@ -3,7 +3,7 @@
 python tests/run.py workflow_turn_ws
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -243,7 +243,7 @@ check(
 # Guard the message receiving loop. @app.get("/tts/voices") sits BEFORE websocket_endpoint in
 # main.py (checked with grep), so the end marker is one surely AFTER it: the comment that opens
 # the conversation session block.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 loop_start = main_source.index('async def websocket_endpoint(')
 end_marker = '# Phiên hội thoại - list / view / search'
 if end_marker in main_source:

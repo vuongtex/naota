@@ -16,7 +16,7 @@ opened a key form without any field, and scanning the same account again from Ad
   5. Reconnect on the card (and "sign in again" in its menu) opens the QR for THAT connection.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -194,7 +194,7 @@ finally:
     mcp_store.resolved = kept_resolved
 check(
     'the start endpoint forwards the connection id',
-    'conn_id=_blank_to_none(data.get("conn_id"))' in read_repo(SERVER, 'main.py'),
+    'conn_id=_blank_to_none(data.get("conn_id"))' in main_family_source(),
 )
 
 

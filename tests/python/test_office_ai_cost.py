@@ -6,7 +6,7 @@ usage.json keeps Claude Code's own total_cost_usd (and Grok's) as `cost` even on
 read "$48, 81 calls" for a day that charged nothing. billed_day() counts only per-token API providers, plus Claude
 Code when it is signed in with an API key; plan turns still count as calls, at $0."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import tempfile
 from pathlib import Path
@@ -54,7 +54,7 @@ def test_empty_day_is_zero():
 
 
 def test_office_uses_billed_day_and_the_tile_says_plan():
-    main = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main = main_family_source()
     build = main.split('def _office_build(', 1)[1].split('\n\n\n', 1)[0]
     assert 'usage_store.billed_day(' in build and 'claude_auth.API_KEY' in build
     assert 'usage_store.daily(' not in build

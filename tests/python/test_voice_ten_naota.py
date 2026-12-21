@@ -7,6 +7,7 @@ khi lưu tin, và lời dặn bộ não giọng.
 """
 
 import os
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import sys
 import unittest
 
@@ -30,7 +31,7 @@ class TenNaota(unittest.TestCase):
         self.assertEqual(nghe_sua.sua('Em phải trả lời vâng', tv), 'Em phải trả lời vâng')
 
     def test_websocket_sua_ten_truoc_khi_luu(self):
-        src = open(os.path.join(ROOT, 'server', 'main.py'), encoding='utf-8').read()
+        src = main_family_source()
         i_sua = src.find('fixed = nghe_sua.sua(speech, vocabulary)')
         i_luu = src.find(
             'store.append_message(conv_sid, "user", user_message, client_msg_id=client_msg or None)'

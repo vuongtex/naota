@@ -10,7 +10,7 @@ used a tool is not replayed, and the routing notice stays hidden from the custom
 which is the default, the bot stays on its model and passes the error on. Owner channels hop as before.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -214,7 +214,7 @@ check(
 )
 check('an edit keeps it', "'quota_fallback': _switch('quota_fallback')" in store_code)
 
-main_code = read_source(SERVER / 'main.py')
+main_code = main_family_source()
 check(
     'creating a bot accepts it',
     'quota_fallback: str = Form("")' in main_code

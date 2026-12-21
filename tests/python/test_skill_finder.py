@@ -16,6 +16,7 @@ No pytest and no network. What it covers:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import json
 import os
@@ -318,7 +319,7 @@ history = [
 ]
 from_history = main._skill_turn_head(brain_str, 's', 'ok làm tiếp đi', history)
 check('the stored history ranks a follow-up', 'video-script' in from_history)
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 
 
 def function_body(name):

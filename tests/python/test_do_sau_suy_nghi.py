@@ -14,7 +14,7 @@ một bên là giao diện cho chọn nấc mới còn server âm thầm hạ v�
 trình duyệt).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - nạp server/ vào sys.path
 import re
 import time
 
@@ -134,7 +134,7 @@ check(
 )
 
 # 5. Đường lưu và đường đọc cài đặt phải cùng tra một danh sách nấc.
-MAIN_SRC = read_source('server', 'main.py')
+MAIN_SRC = main_family_source()
 save_rule = r'mcfg\["reasoning"\]\s*=\s*level if level in engine\.REASONING_LEVELS'
 read_rule = r'if (?:picked|chosen) (?:not )?in engine\.REASONING_LEVELS'
 check('CANARY: đường lưu dùng engine.REASONING_LEVELS', bool(re.search(save_rule, MAIN_SRC)))

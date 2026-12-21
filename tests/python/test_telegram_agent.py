@@ -17,7 +17,7 @@ functions and the real shell (`_tg_answer`); only the model engine is a stand-in
      that face customers never get the owner functions.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -380,7 +380,7 @@ check(
 )
 
 check('the bot menu includes /agent', 'agent' in {c['command'] for c in telegram_bot.BOT_COMMANDS})
-main_src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 restart = main_src[main_src.index('def restart_telegram():') :]
 restart = restart[: restart.index('\n\n\n')]
 check(

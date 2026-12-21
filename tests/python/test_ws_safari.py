@@ -9,7 +9,7 @@ Run it with: python tests/run.py ws_safari
   the latest of those reports, trimmed to fixed sizes.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402
 import asyncio
 import os
 import socket
@@ -139,7 +139,7 @@ def check_late_uvicorn_import():
 
 
 def check_main_source():
-    text = (SERVER / 'main.py').read_text(encoding='utf-8')
+    text = main_family_source()
     switch_off = text.find('ws_compat.disable_deflate()')
     app_made = text.find('app = FastAPI(')
     expect(

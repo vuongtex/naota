@@ -12,7 +12,7 @@ Chạy:
 
 import re
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - đưa server/ vào sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - đưa server/ vào sys.path
 
 
 def read(*parts):
@@ -22,7 +22,7 @@ def read(*parts):
 APP = read('dashboard', 'app.js')
 CONSOLE = read('dashboard', 'console.js')
 STYLE = read('dashboard', 'style.css')
-MAIN = read('server', 'main.py')
+MAIN = main_family_source()
 CLAUDE_MD = read('CLAUDE.md')
 DOC05 = read('docs', '05-quan-ly-tep-tin.md')
 DOC02 = read('docs', '02-tro-chuyen-va-giong-noi.md')

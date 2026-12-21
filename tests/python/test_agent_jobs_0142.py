@@ -7,7 +7,7 @@ việc Kanban từ chat riêng và từ nút Giao việc, mục tiêu Auto. Đi 
 model.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import os
 import time
 import tempfile
@@ -732,7 +732,7 @@ for _state in ('archived', 'deleted'):
 check(
     "marks: the counts route passes the owner's marks",
     'agent_jobs.active_counts(keys, root, marks=job_marks.marks(root),'
-    in (ROOT / 'server' / 'main.py').read_text(encoding='utf-8'),
+    in main_family_source(),
 )
 
 # ───────────── vai theo đúng mã trợ lý, không theo slug ─────────────

@@ -19,7 +19,7 @@ Telegram channel:
     rather than leave the bot silent in front of a customer.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -140,7 +140,7 @@ for label, bot in (
     check(label, provider == 'anthropic-cli' and model == 'sonnet', (provider, model))
 
 # Case 6, CANARY: a bot's turn must go through _chat_provider_bot.
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'CANARY: _tg_answer uses _chat_provider_bot for a dedicated bot',
     'if bot:\n        prov, kind, api_key, api_model = _chat_provider_bot(mcfg, bot)' in main_src,

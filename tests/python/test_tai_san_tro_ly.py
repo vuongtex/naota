@@ -25,7 +25,7 @@ Four decisions are guarded, because each has a wrong version that looks more rea
    it had seen nothing.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 from pathlib import Path
@@ -243,8 +243,7 @@ check('ghim rồi thì NỘI DUNG file nằm sẵn trong prompt', PRICE_TEXT in 
 # The project's four token caps are shared by all three places (main._liet_ke_tai_lieu), so an
 # assistant has no way to load more than a project can.
 assets_block_source = (
-    (ROOT / 'server' / 'main.py')
-    .read_text(encoding='utf-8')
+    main_family_source()
     .split('def _agent_assets_block')[1][:900]
 )
 check('dùng chung trần token với project', '_liet_ke_tai_lieu' in assets_block_source)

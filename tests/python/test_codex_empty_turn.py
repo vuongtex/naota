@@ -13,7 +13,7 @@ came back was "(không có nội dung trả về - thử lại hoặc đổi mod
   4. the turn ended cleanly with no text and the chat did not ask again, unlike the Claude path.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -131,7 +131,7 @@ check(
     and 'stopped before answering and reported no error' in steer_source,
 )
 
-main_source = server_source('main.py')
+main_source = main_family_source()
 check(
     'chat: a ChatGPT turn without text gets one more try in the same thread',
     'await _codex_run_once(t, codex, instructions, model, EMPTY_ANSWER_NUDGE, errors)'

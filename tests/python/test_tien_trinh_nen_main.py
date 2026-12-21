@@ -8,7 +8,7 @@ import os
 import tempfile
 import time
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-ttnm-'))
 import asyncio  # noqa: E402
@@ -150,7 +150,7 @@ watching = asyncio.run(main._nhan_nuoi_tien_trinh('chat:khong-co:1', 'brain', 'w
 check('không có gì chạy ngầm thì không báo gì', watching == '')
 
 # 7. The Telegram handler does not promise to carry on by itself.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check('Telegram nhận theo dõi với tu_lam_tiep=False', 'tu_lam_tiep=False' in main_source)
 
 # 8. A long chat turn, or a background job's follow-up, rings the bell when it ends.

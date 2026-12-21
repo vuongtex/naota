@@ -7,7 +7,7 @@ nor the partner's prompt, and asked who it was it answered "em là ChatGPT". No 
 builders, the session -> partner lookup in main.py, and (by reading the code) that every call path uses them.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 
@@ -212,7 +212,7 @@ check(
 )
 
 # --- every call path reads it (code reading: these paths run engines) ---
-src = (SERVER / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 ask = src[src.index('async def _voice_ask_naota(') : src.index('def _live_call_lang(')]
 check(
     '_voice_ask_naota runs the turn as the partner',

@@ -24,6 +24,7 @@ from pathlib import Path
 
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 import _paths  # noqa: E402,F401  - private temp dir, removed on exit (see _paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-judge-labels-')
 
@@ -308,7 +309,7 @@ def real_engine_guard(original_ask):
     )
     built = []
     main._reply_policy_sandbox_engine = lambda *a, **k: built.append(1) or refuse_real_engine()
-    source = Path(main.__file__).read_text(encoding='utf-8')
+    source = main_family_source()
     ask_body = source[
         source.index('async def _agent_judge_ask') : source.index('def _agent_judge_engine_label')
     ]

@@ -18,7 +18,7 @@ Playwright can drive directly. Offering to download another Chromium there is po
 the machine is CHECKED before any offer.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import re
 import tempfile
@@ -170,7 +170,7 @@ check(
     'cài chạy NỀN rồi trả lời ngay (không giữ HTTP chờ tải cả trăm MB)',
     'bat_dau_cai' in routes_src and 'trả về ngay' in routes_src,
 )
-main_src = source('server', 'main.py')
+main_src = main_family_source()
 check(
     'đăng ký bằng phiên cookie, như trang Gói',
     has(

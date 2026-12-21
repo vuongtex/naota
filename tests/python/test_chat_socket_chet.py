@@ -24,7 +24,7 @@ Pinned by this file:
      "thinking" chip is cleared.
 """
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
+from _paths import ROOT, DASHBOARD, main_family_source  # noqa: E402,F401
 import re
 import sys
 
@@ -34,7 +34,7 @@ except Exception:
     pass
 
 APP_JS = (DASHBOARD / 'app.js').read_bytes().decode('utf-8')
-MAIN_PY = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_PY = main_family_source()
 SERVER_PING_LINE = '            if action == "ping":'
 SERVER_STOP_LINE = '            if action == "stop":'
 

@@ -19,7 +19,7 @@ Each one is pinned below. Just as important: with every variable left empty the 
 render exactly as before, so somebody running a single copy has nothing to change.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import re
 import sys
@@ -252,7 +252,7 @@ check('bỏ biến thì quay lại tên cũ', mcp_hub.codex_profile_name() == 'n
 
 # The profile is written from two places (hub on, hub off). If they disagree on the name, Codex
 # reads one file while Naota writes the other.
-main_py = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 hub_py = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
 check(
     "main.py dùng chung hàm đặt tên của hub, không tự ghi 'naota'",

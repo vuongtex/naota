@@ -8,7 +8,7 @@ made the note load crawl. Measured on a 2000-note brain over an 8 Mbps line: 1.6
 all 2000 files again.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import gzip
 import json
@@ -306,7 +306,7 @@ check(
     times,
 )
 
-src = (SERVER / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 mount = src.index('app.add_middleware(nen_phan_hoi.NenPhanHoi)')
 check(
     'middleware nén gắn TRƯỚC mọi middleware khác (nằm trong cùng)',

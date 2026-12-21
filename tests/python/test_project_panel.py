@@ -19,7 +19,7 @@ Two design choices are pinned here because the tempting alternative is wrong in 
    the project is gone, so keeping them would only leave orphans behind.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 
@@ -241,7 +241,7 @@ check(
     files_table,
 )
 
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 add_file_route = section_of(main_src, 'def projects_add_file', '\n@app.')
 check(
     'GUARD: adding a file reads the brain from the project, never from the request',

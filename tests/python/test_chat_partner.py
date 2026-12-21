@@ -17,7 +17,7 @@ own partner. Covered here:
      turn, the page has the button, and both dictionaries have the strings.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -349,7 +349,7 @@ check(
 )
 check(
     'the turn carries the partner for the doc tools',
-    'turn["bot_partner"]' in source('server', 'main.py'),
+    'turn["bot_partner"]' in main_family_source(),
 )
 check(
     "the doc tools list that partner's documents",

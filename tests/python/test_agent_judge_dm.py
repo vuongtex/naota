@@ -19,11 +19,11 @@ Real temp SQLite stores, a FAKE judge engine.
 """
 
 import asyncio
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import json
 import os
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
 
@@ -349,9 +349,7 @@ def speak_without_sender_is_recorded_silent():
 
 def host_private_chat_skips_the_judge():
     """The host's private chat path: a direct question never goes through the judge."""
-    source = (Path(__file__).resolve().parents[2] / 'server' / 'main.py').read_text(
-        encoding='utf-8'
-    )
+    source = main_family_source()
     hook = source[source.index('def _judge_dm_owner_message') :]
     hook = hook[: hook.index('\n\n\n')]
     check(

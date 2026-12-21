@@ -8,7 +8,7 @@ and the dashboard. Spec: toc-do-luot-chat-spec. The Codex side lives in test_cod
 Run the file directly or through tests/run.py.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
@@ -506,7 +506,7 @@ check(
 lane_handle.lane.close()
 
 
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'main: the dashboard Claude turn runs through claude_warm',
     main_src.count('claude_warm.query(cli, prompt, t.sid)') == 1,

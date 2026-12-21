@@ -7,7 +7,7 @@ Gemini Flash before the first word), while `agy acp` sends a summary of the thin
 3 s. These tests drive AntigravityCLI and agy_acp against _fake_agy_acp.py, which follows the
 measured protocol, and against _fake_agy_stream.py for the fallback."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 
 import asyncio
 import json
@@ -750,7 +750,7 @@ def test_acp_args_carry_the_permission_flags_and_no_model(monkeypatch):
 
 
 def test_main_relays_the_thinking():
-    src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+    src = main_family_source()
     start = src.index('async def _turn_lane_antigravity(t):')
     branch = src[start : src.index('async def _codex_heal_model(', start)]
     assert 'elif kind == "thinking":' in branch

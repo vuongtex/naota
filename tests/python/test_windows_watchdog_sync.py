@@ -10,7 +10,7 @@ opt-out marker and gives the task the arguments the server expects; the uninstal
 task; the server hooks up the switch and a catch-up one minute after start.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -154,7 +154,7 @@ expect(
     'uninstalling Naota deletes the watchdog task',
     f'/Delete /TN "{ww.TASK_NAME}" /F' in uninstall_part,
 )
-server_main = (SERVER / 'main.py').read_text(encoding='utf-8')
+server_main = main_family_source()
 expect(
     'flipping autostart syncs the watchdog',
     'target=windows_watchdog.sync, args=(enabled,)' in server_main,

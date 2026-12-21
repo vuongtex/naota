@@ -19,7 +19,7 @@ path is still exercised everywhere by forcing CO_PTY=False, since nobody on Linu
 try it by hand.
 """
 
-from _paths import SERVER  # noqa: F401  - puts server/ on sys.path
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import os
 import queue
@@ -89,7 +89,7 @@ def live_sessions():
 # Section 1: guards, read from the source (importing main would boot the app)
 # ------------------------------------------------------------------
 def check_guards_in_source():
-    source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    source = main_family_source()
     found = re.search(r'@app\.websocket\("/ws/terminal"\).*?(?=\n@app\.|\n# =====)', source, re.S)
     ws_body = found.group(0) if found else ''
 

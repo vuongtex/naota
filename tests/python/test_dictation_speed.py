@@ -17,7 +17,7 @@ thì nó lại thường bị sai". No network here, every model is a fake. What
   - main.py lowers the thinking of the CLI doing the rewrite (Claude Code flag, Codex config).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import random
@@ -342,7 +342,7 @@ check("the budget fits inside the browser's 25-second wait", transcript_fix.BUDG
 transcript_fix._ASK, transcript_fix._ask_quick_api = real_ask, real_quick
 
 # main.py: the CLI doing the rewrite thinks at the lowest level.
-main_src = open(os.path.join(SERVER, 'main.py'), encoding='utf-8').read()
+main_src = main_family_source()
 rewrite_ask_src = main_src[
     main_src.index('async def _transcript_rewrite_ask') : main_src.index(
         'transcript_fix.wire(ask=_transcript_rewrite_ask)'

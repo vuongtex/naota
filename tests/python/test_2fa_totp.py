@@ -16,7 +16,7 @@ quick manual try:
    password which accounts have 2FA on.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -350,7 +350,7 @@ check(
 # --- 4. The 2FA endpoints refuse API tokens --------------------------------------------------
 # Same reasoning as /auth/tokens: if a token could change how the owner signs in, a leaked token
 # would let its holder attach their own 2FA and lock the owner out.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 tfa_block = main_source[
     main_source.index('def _doi_phien_that(') : main_source.index('@app.post("/auth/2fa/recovery")')
 ]

@@ -15,7 +15,7 @@ job. The three call sites now ask aux_engine.bg_max_wall_s(), which returns 0 (u
 the env var NAOTA_BG_MAX_WALL_S says otherwise.
 """
 
-from _paths import SERVER  # noqa: E402
+from _paths import SERVER, main_family_source  # noqa: E402
 import os
 import re
 import sys
@@ -82,7 +82,10 @@ def check_kanban_worker():
 
 def check_callers_share_helper():
     for file_name, job_kind in CALLERS.items():
-        text = (SERVER / file_name).read_text(encoding='utf-8')
+        if file_name == 'main.py':
+            text = main_family_source()
+        else:
+            text = (SERVER / file_name).read_text(encoding='utf-8')
         check(
             f'{file_name} ({job_kind}) reads its limit from aux_engine.bg_max_wall_s()',
             'aux_engine.bg_max_wall_s()' in text,

@@ -16,7 +16,7 @@ which chats were its own, so the owner filed every chat by hand. This file holds
   4. the dashboard: the switch in the project menu, the Undo / "Add to it" line, and the words.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import json
@@ -265,7 +265,7 @@ check(
 )
 check('a chat is told only once', after_turn(maybe_chat, SWITCH_ON) == [])
 check('a chat already in a project is not touched', after_turn(filed_chat, SWITCH_ON) == [])
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the web chat runs the pass after the change receipt',
     'project_match.after_turn, t.store, _project_brain_root(t.brain)' in main_source

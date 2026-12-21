@@ -13,7 +13,7 @@ Claude and Grok brains get fake credentials, clients and CLIs. What is covered:
   - main.py, config.py and app.js still carry the wiring the voice lane depends on.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -248,7 +248,7 @@ def check_replace_last_message():
 
 
 def check_heard_line_wiring():
-    main_src = (SERVER / 'main.py').read_text(encoding='utf-8', errors='replace')
+    main_src = main_family_source()
     check(
         'main: the fast lane peels NAOTA_NGHE while streaming and again at the end',
         'voice_brain.tach_nghe_dau(reply)' in main_src
@@ -660,7 +660,7 @@ def check_pending_tasks():
 
 
 def check_main_wiring():
-    main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_src = main_family_source()
     blocking_handoff = (
         'await run_turn(conv_sid, user_message, brain, turn_tag, runtime_trace)\n\n'
         '        async def _voice_bg_task'
@@ -692,7 +692,7 @@ def check_main_wiring():
         and 'elif pid == "claude":' in main_src
         and 'elif pid == "grok":' in main_src,
     )
-    main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_src = main_family_source()
     check(
         'main: voice branch in the WS handler',
         'payload.get("voice")' in main_src and 'run_voice_turn(' in main_src,

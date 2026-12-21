@@ -31,7 +31,7 @@ or longer than 200 messages must still move to a new session. Restoring while ig
 rules would trade one bug for a worse one (stuck for good in a conversation with no way out).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -321,7 +321,7 @@ check(
 # break: the core returns a STRING when a turn fails, the `_tg_answer` wrapper only saved when it
 # got a DICT, so the error went out to Telegram and then vanished. History kept a nameless
 # one-message conversation with no answer, which explained nothing when opened.
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 error_branch_at = main_source.index('if isinstance(out, str):')
 error_branch = main_source[error_branch_at : error_branch_at + 1200]
 check(
@@ -363,7 +363,7 @@ check(
 # ------------------------------------------------------------------
 # From the UI there is no telling whether a string of short conversations was split by the 12
 # hour idle rule, a brain mismatch, or a durable link that failed to write. The log states it.
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 lookup_start = main_source.index('def _tg_conv_sid(')
 lookup_body = main_source[lookup_start : main_source.index('_TG_MOI_LAI_MAX')]
 # The prefix is the REAL channel rather than a hard-coded "telegram": the shared wrapper also

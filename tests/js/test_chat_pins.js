@@ -7,6 +7,7 @@ draws the bar as the first child of #chatArea (sticky, only when there is a pin)
 back through older messages. app.js hands it the open chat and the pin mark through window.NaotaChatPinHost.
 */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 const ROOT = path.join(__dirname, '../..');
 const P = require('../../dashboard/pin-bar.js');
@@ -16,7 +17,7 @@ const APP = fs.readFileSync(path.join(ROOT, 'dashboard/app.js')).toString('utf8'
 const WS = src('dashboard/workspace.js');
 const CSS = src('dashboard/pin-bar.css');
 const HTML = src('dashboard/index.html');
-const MAIN = src('server/main.py');
+const MAIN = mainFamilySource();
 const vi = require('../../dashboard/i18n/vi.json');
 let fails = [];
 function check(name, cond, extra) {

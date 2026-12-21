@@ -6,7 +6,7 @@ Câu hỏi: Naota có lấy được số liệu "Plan usage limits" của Claud
 `account/rateLimits/updated` và ghi `rate_limits` vào file rollout. Test này giữ ba đường đó.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import json
 import os
 import tempfile
@@ -492,11 +492,11 @@ _eng = _cli[_cli.find('def claude_engine(') :]
 check(
     'móc gắn lúc tạo engine Claude (không phải lúc nạp main: khởi động phải nhẹ)',
     'plan_limits.cai_vao_claude_sdk()' in _eng[: _eng.find('return ClaudeSDK(')]
-    and 'cai_vao_claude_sdk' not in (ROOT / 'server' / 'main.py').read_text(encoding='utf-8'),
+    and 'cai_vao_claude_sdk' not in main_family_source(),
 )
 
 # 8. Route: Claude chạy API key thì không có gói, không hiện vòng.
-src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 i = src.rfind('@app.get("/plan-limits")')
 check('route /plan-limits đăng ký sau star_nudge', i > src.rfind('star_nudge_routes.register'))
 # A long-lived token (claude_auth.TOKEN) is the plan too, so the test is "no API key", not "no env at all".

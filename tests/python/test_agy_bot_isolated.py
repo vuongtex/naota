@@ -16,7 +16,7 @@ file and terminal tools. A bot turn therefore runs over `agy acp` with:
 The fake agy in _fake_agy_acp.py speaks the protocol as captured from agy 1.5.15.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 
 import asyncio
 import json
@@ -547,7 +547,7 @@ def test_bot_with_tools_gets_its_own_hub_entry(main_mod, monkeypatch, tmp_path):
 
 
 def test_main_source_keeps_no_refusal_or_reroute():
-    source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    source = main_family_source()
     assert 'BOT_UNSAFE_CLI' not in source and '"unsupported"' not in source
     answer_start = source.index('async def _bot_tra_loi_co_tool(')
     answer_body = source[answer_start : source.index('def _agent_turn_pick(')]

@@ -9,7 +9,7 @@ import os
 import tempfile
 from datetime import datetime
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pushpol-')
 
@@ -268,7 +268,7 @@ def dashboard_text(name):
     return (ROOT / 'dashboard' / name).read_text(encoding='utf-8')
 
 
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 worker_src = dashboard_text('sw.js')
 # Push stats and controls now sit with Naota Core's filter settings in bell-panel.js.
 bell_src = dashboard_text('notifications.js') + dashboard_text('bell-panel.js')

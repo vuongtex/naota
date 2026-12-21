@@ -15,6 +15,7 @@ words arrived unlabelled, and nothing checked the answer.
 """
 
 from _paths import SERVER  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import os
 import tempfile
 from pathlib import Path
@@ -106,7 +107,7 @@ finally:
     main._claude_sub_doc = original_doc
 
 # 2. The label.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     "a narrow bot turn labels the customer's words under the clock line",
     'clock = context_compiler.dong_ho_ngan() + "\\n" + chatbot_runtime.customer_label()'

@@ -14,7 +14,7 @@ Background:
    its own (Linux only).
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: F401
 import asyncio
 import json
 import os
@@ -455,7 +455,7 @@ kimi_gw, minimax_gw = adding_gateways(shared_cfg)
 cards_stay_apart(shared_cfg, kimi_gw, minimax_gw)
 quota_rotation(shared_cfg, kimi_gw, minimax_gw)
 page_list_edits(shared_cfg, kimi_gw, minimax_gw)
-MAIN_SOURCE = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+MAIN_SOURCE = main_family_source()
 server_wiring(MAIN_SOURCE)
 openai_compat_connect_flow()
 antigravity_accounts(MAIN_SOURCE)

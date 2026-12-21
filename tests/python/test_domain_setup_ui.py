@@ -4,6 +4,7 @@ Chạy từ gốc kho:  .venv/Scripts/python.exe tests/python/test_domain_setup_
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
+from _paths import MAIN_PARTS, main_family_source  # noqa: E402  (họ main.py)
 import json
 
 
@@ -18,7 +19,16 @@ BRANDING = read('dashboard', 'branding.js')
 # tách một khối test lại đỏ oan. Ghép main.py với mọi file trong routes/ để test bám theo hành vi
 # còn đó, không bám theo vị trí của nó.
 ROUTE_FILES = sorted(SERVER.joinpath('routes').glob('*.py'))
-MAIN = '\n'.join(path.read_text(encoding='utf-8') for path in [SERVER / 'main.py', *ROUTE_FILES])
+MAIN = '\n'.join(
+    [
+        main_family_source(),
+        *(
+            path.read_text(encoding='utf-8')
+            for path in ROUTE_FILES
+            if f'routes/{path.name}' not in MAIN_PARTS
+        ),
+    ]
+)
 HOSTINGER = read('docker-compose.hostinger.yml')
 VPS = read('docker-compose.yml')
 DOC = read('docs', '15-thuong-hieu-ten-mien.md')

@@ -7,7 +7,7 @@ dashboard/loi-may-khach.js posts it to POST /client-errors, server/loi_may_khach
 grouped, and the Health page reads it back from GET /client-errors.
 """
 
-from _paths import ROOT  # noqa: E402
+from _paths import ROOT, main_family_source  # noqa: E402
 from _paths import SERVER  # noqa: E402
 import os
 import sys
@@ -94,7 +94,7 @@ L.xoa_het()
 check('xoá hết thì danh sách rỗng', L.danh_sach() == [])
 
 # --- How it is wired into the server ---
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 CLIENT_ERROR_ROUTES = (
     '@app.post("/client-errors")',
     '@app.get("/client-errors")',

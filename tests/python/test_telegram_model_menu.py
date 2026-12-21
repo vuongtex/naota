@@ -17,7 +17,7 @@ Two things are guarded:
    turned an Antigravity model into a Claude model, and only the next chat turn failed.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -175,7 +175,7 @@ try:
 finally:
     main.cfgmod.read_settings = real_read_settings
 
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'CANARY: the /model branch consults the real lists BEFORE the guessing rules',
     main_source.index('await _tg_provider_cho_model(wanted, model_cfg)') < main_source.index('if "/" in wanted:'),

@@ -16,7 +16,7 @@ With `stable=True` (the Claude Code dashboard lane) those four move out of the s
 4. the Claude Code lane really asks for the stable prompt and adds the header.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -172,7 +172,7 @@ check(
 )
 
 # ---- 4. the Claude Code lane in main.py is wired to it ----
-main_source = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 stable_call = '"cli", cli.model or t.mcfg.get("claude_model") or "mặc định", t.kind, stable=stable)'
 check('Claude Code lane asks for the stable prompt', stable_call in main_source)
 header_call = '_turn_facts_header(t.brain, t.sid or "", t.lang.lang, first=not cli.session_id)'

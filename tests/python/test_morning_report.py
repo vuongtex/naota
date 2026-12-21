@@ -12,7 +12,7 @@ Guarded here:
   4. Wiring: the route pair, the Stats tab switch, the startup wiring, both languages.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -211,8 +211,8 @@ check(
 )
 check(
     'startup wires notify and starts',
-    re.search(r'morning_report\.wire\(\s*notify=', src('server/main.py'))
-    and 'morning_report.start()' in src('server/main.py'),
+    re.search(r'morning_report\.wire\(\s*notify=', main_family_source())
+    and 'morning_report.start()' in main_family_source(),
 )
 js = src('dashboard/inbox-stats.js')
 check(

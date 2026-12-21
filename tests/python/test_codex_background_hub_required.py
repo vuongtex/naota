@@ -23,7 +23,7 @@ own required, scoped hub. Each `_build_codex` lane also sends the job's own leve
     python tests/run.py codex_background_hub_required      (offline, never starts codex)
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -711,7 +711,7 @@ def check_override_scope():
         'self_improve.py routes loops with tag="loop"',
         "tag='loop')" in loop_source and 'aux_engine.apply(self.deps, cli' in loop_source,
     )
-    main_source = source('main.py')
+    main_source = main_family_source()
     check(
         'main.py still builds unrestricted workflow Codex agents itself, with no background override',
         'CodexCLI(cwd=vault_root, tag="workflow"' in main_source

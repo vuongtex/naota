@@ -5,7 +5,7 @@ import json
 import os
 import tempfile
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-zalo-mcp-'))
 
@@ -48,7 +48,7 @@ OLD_PLUGIN_FILES = (
 
 catalog = json.loads(read_text('system/mcp-catalog.json'))
 zalo_entry = next(c for c in catalog['connectors'] if c['id'] == 'zalo')
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 console_source = read_text('dashboard/console.js')
 zalo_doc = read_text('docs/12-zalo.md')
 system_prompt = read_text('CLAUDE.md')

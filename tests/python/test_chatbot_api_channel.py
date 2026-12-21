@@ -25,7 +25,7 @@ every safeguard a Chatbot has, and this file pins each one in code:
     handed_over.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import itertools
 import json
@@ -873,7 +873,7 @@ async def all_phases():
 asyncio.run(all_phases())
 
 # main.py makes this one route public (it does its own key check), and nothing more.
-main_src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'main.py: the turn route exists and is in the public list',
     '@app.post("/chatbot-api/v1/turn")' in main_src and '"/chatbot-api/v1/turn")' in main_src,

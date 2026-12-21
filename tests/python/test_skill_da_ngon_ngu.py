@@ -12,7 +12,7 @@ speaker (the model reads both), while an empty one makes the skill VANISH from t
 fails silently, and far worse.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import pathlib
 import shutil
 import sys
@@ -230,7 +230,7 @@ check(
 # The Skills page form only sends {name, description, group}. Blindly overwriting the
 # frontmatter would erase the translations on every Save without anyone noticing, and system
 # skills would quietly fall back to Vietnamese for English users.
-main_source = pathlib.Path(SERVER, 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 save_handler = main_source[main_source.find('async def save_skill(') :]
 save_handler = save_handler[: save_handler.find('@app.post("/skills/delete")')]
 check(

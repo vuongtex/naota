@@ -17,7 +17,7 @@ model. What this file holds in place:
   - each account gets its own Codex app-server, because the login sits in its CODEX_HOME.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -330,7 +330,7 @@ def read_text(path):
 
 
 def check_route_and_page():
-    main_src = read_text(SERVER / 'main.py')
+    main_src = main_family_source()
     frame_part = main_src[
         main_src.index('def _voice_quota_frame') : main_src.index('async def voice_live_ws')
     ]

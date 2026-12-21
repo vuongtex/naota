@@ -16,7 +16,7 @@ What is covered:
   5. the page script that performs the move.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import re
 import sys
@@ -240,7 +240,7 @@ check(
 )
 check(
     'the auth middleware treats both paths as public',
-    '"/domain/auto", "/domain/whoami"' in read_repo('server/main.py'),
+    '"/domain/auto", "/domain/whoami"' in main_family_source(),
 )
 os.environ.pop('NAOTA_DEPLOY_TARGET', None)
 check('outside a Hostinger stack there is no link', fresh_auto() == {'url': ''})

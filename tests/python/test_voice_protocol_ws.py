@@ -4,7 +4,7 @@ A voice utterance retried with the same id must map onto one saved message, an a
 must run the brain once for that message, and a different transcript reusing the id is refused.
 """
 
-from _paths import ROOT, SERVER  # noqa
+from _paths import ROOT, main_family_source  # noqa
 import ast
 import asyncio
 import json
@@ -30,7 +30,7 @@ def _mentions(node, predicate):
 
 def compile_receive_loop(namespace):
     """Wrap the voice-aware `while` receive loop of main.py in `async def receive()`."""
-    tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+    tree = ast.parse(main_family_source())
     loop = next(
         node
         for node in ast.walk(tree)

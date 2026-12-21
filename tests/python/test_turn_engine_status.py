@@ -10,7 +10,7 @@ flag, and main records the engine outcome of the turn and attaches it to `turn_d
 `engine_status` ("ok" | "error" | "unknown"). No model is called here.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import ast
 import os
 import tempfile
@@ -261,7 +261,7 @@ run_turn_globals = {
     '_engine_outcome_turn': main._engine_outcome_turn,
     '_engine_outcome_pop': main._engine_outcome_pop,
 }
-main_tree = ast.parse(Path(main.__file__).read_text(encoding='utf-8'))
+main_tree = ast.parse(main_family_source())
 run_turn_node = next(
     node
     for node in ast.walk(main_tree)
@@ -344,7 +344,7 @@ expect(
 
 # The wiring inside main: run_turn resets the outcome first and attaches it to turn_done, and the
 # Claude branch records both final and error events.
-main_source = Path(main.__file__).read_text(encoding='utf-8')
+main_source = main_family_source()
 functions = {
     node.name: node
     for node in ast.walk(ast.parse(main_source))

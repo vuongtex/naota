@@ -8,7 +8,7 @@ only sends a code (`prolite` is the 100 dollar plan), so the readable names live
 the network, anything malformed is dropped, and the order in which a name is chosen.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import json
 import os
 import tempfile
@@ -163,7 +163,7 @@ def name_priority():
 
 
 def wired_in():
-    main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     cli_source = (ROOT / 'server' / 'claude_cli.py').read_text(encoding='utf-8')
     check(
         'the quota loop looks names up per provider',

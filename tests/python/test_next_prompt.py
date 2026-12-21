@@ -21,7 +21,7 @@ told how patiently to ask (often on an API key, slowly and a few times on the ba
 and only one brain completion runs at a time.
 """
 
-from _paths import SERVER  # noqa: E402
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 
 import asyncio
 import os
@@ -108,7 +108,7 @@ def callers():
 check(
     'main.py wires the background brain into the suggestion', originals[0] is main._next_prompt_ask
 )
-main_text = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_text = main_family_source()
 ask_body = main_text[
     main_text.index('async def _next_prompt_ask') : main_text.index(
         'next_prompt.wire(ask=_next_prompt_ask)'

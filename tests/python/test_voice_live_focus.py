@@ -3,7 +3,7 @@ model as ordinary text. The /voice/live route is also driven once with stand-ins
 reply that never got its "done" frame is still saved when the call is closed.
 """
 
-from _paths import SERVER  # noqa: F401
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import ast
 import asyncio
 import json
@@ -41,7 +41,7 @@ def capture_sends(provider):
 
 def load_live_route(namespace):
     """Compile `voice_live_ws` from server/main.py into `namespace`, minus its FastAPI decorator."""
-    module = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+    module = ast.parse(main_family_source())
     route = next(
         node
         for node in module.body

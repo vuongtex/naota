@@ -15,7 +15,7 @@ What is pinned:
 5. both subscription lanes that resume a native thread (Claude Code, Codex) consult it.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -223,7 +223,7 @@ check(
 )
 
 # Part 5: both lanes are wired to it.
-main_source = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'làn Claude Code hỏi luật này, có keep-warm',
     '_cold_cache_rotate(t.ws, t.store, t.sid, t.trace, "claude-code", used, t.row, True)'

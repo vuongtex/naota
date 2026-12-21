@@ -21,7 +21,7 @@ stalling the conversation for good. This file therefore guards all three layers:
 normalising, and recovery when the thread is lost.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
 import os
 import re
 import sys
@@ -45,7 +45,7 @@ def check(label, passed, detail=''):
 
 
 SERVER_DIR = ROOT / 'server'
-main_source = (SERVER_DIR / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 
 
 def in_main(*snippets):

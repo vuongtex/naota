@@ -16,7 +16,7 @@ Design choice: improve at use time, with no background job sweeping agents. Pinn
 4. The brain .gitignore excludes memory/agents/*/runs/ (raw logs stay out of git).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import sys
 import tempfile
 from pathlib import Path
@@ -182,7 +182,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check('kết quả bị cắt như cũ', log_text.count('O') <= 1600)
 
 # --- 2. Logging and learning reach every run path (read from the server source) ---
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'CANARY: _run_workflow_step nhận log_run (đường graph + resume hết mù)',
     'log_run=None' in main_source

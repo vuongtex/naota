@@ -21,7 +21,7 @@ the matrix in section 8 of the A1 design:
   12 engines that do not carry a turn key are refused by the tool; per-engine capability table
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import contextvars
 import hashlib
@@ -791,7 +791,7 @@ run_turn_globals = {
     '_engine_outcome_turn': ignore,
     '_engine_outcome_pop': lambda *args: {},
 }
-main_tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+main_tree = ast.parse(main_family_source())
 run_turn_node = next(
     node
     for node in ast.walk(main_tree)

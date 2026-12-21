@@ -19,6 +19,7 @@
      - A barge-in monitor that lived as long as the page: micStream was never closed, so each time
        Naota spoke aloud the interrupt detector ran and a loud enough noise opened the mic. */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const REPO = path.join(__dirname, '..', '..');
@@ -26,7 +27,7 @@ const readRepoFile = (relative) => fs.readFileSync(path.join(REPO, relative), 'u
 const voiceSource = readRepoFile('dashboard/voice.js');
 const appSource = readRepoFile('dashboard/app.js');
 const indexHtml = readRepoFile('dashboard/index.html');
-const serverSource = readRepoFile('server/main.py');
+const serverSource = mainFamilySource();
 
 const failed = [];
 function check(label, passed, detail) {

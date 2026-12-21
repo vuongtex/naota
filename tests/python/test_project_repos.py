@@ -17,7 +17,7 @@ của agent và team cũng có khả năng thêm repo". Each point below has a p
 5. Seeding happens before the engine looks at the chat folder, so even turn one runs in the repo.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -353,7 +353,7 @@ check(
     frames,
 )
 
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 turn_src = main_src[main_src.index('async def _turn_pick_route(t):') :]
 seed_pos = turn_src.index('await _seed_chat_repos(t.ws, t.row, t.brain, t.persona)')
 check(

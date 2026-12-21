@@ -6,7 +6,7 @@ Code, and a source on every new memory.
 Covers the four picked improvements listed above.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 import time
@@ -65,7 +65,7 @@ check(
     it.get('brain_ui') == f'path:{main._brain_key(str(OTHER))}',
     it,
 )
-src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 import json  # noqa: E402
 
 got = []

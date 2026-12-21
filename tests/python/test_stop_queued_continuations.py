@@ -20,7 +20,7 @@ Run:
     python tests/run.py stop_queued
 """
 
-from _paths import SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import ast
 import asyncio
 import os
@@ -46,7 +46,7 @@ import turn_origin  # noqa: E402
 import main  # noqa: E402
 
 failures = []
-MAIN_TEXT = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_TEXT = main_family_source()
 MAIN_AST = ast.parse(MAIN_TEXT)
 LATER = 600  # seconds ahead for a re-run that must never fire during the test
 INBOX = steer_inbox.INBOX

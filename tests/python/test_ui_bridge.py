@@ -15,7 +15,7 @@ Also: naota_ui rejects unknown pages and `..` paths BEFORE asking the dashboard,
 ui_result branch.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import os
@@ -236,7 +236,7 @@ async def plugin_handler_checks(plugin):
 
 
 def main_wiring_checks():
-    main_py = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_py = main_family_source()
     expect('main gắn runtime vào ui_bridge', 'ui_bridge.attach(_CHAT_RUNTIME)' in main_py)
     expect(
         '/ws xử lý action ui_result',

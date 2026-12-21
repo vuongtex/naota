@@ -22,7 +22,7 @@ The file watches the three places where this is easy to get wrong:
    so the orphan rule has to let it through or every "Tự thêm (nâng cao)" connection dies.
 """
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
+from _paths import ROOT, SERVER, DASHBOARD, main_family_source  # noqa: E402,F401
 import json
 import re
 import sys
@@ -254,7 +254,7 @@ check(
     and "_CUSTOM = 'custom'" in store_source,
 )
 
-main_source = source_of(SERVER, 'main.py')
+main_source = main_family_source()
 check('there is a remove / reinstall endpoint', '@app.post("/connect/core-toggle")' in main_source)
 toggle_at = main_source.index('@app.post("/connect/core-toggle")')
 toggle_body = main_source[toggle_at : toggle_at + 2000]

@@ -11,7 +11,7 @@ same respelling lets the transcript-rewrite guard compare sounds: speech-to-text
 comparison accepts. Offline: edge_tts is replaced by a stub module.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import re
 import sys
@@ -298,7 +298,7 @@ finally:
 
 check(
     'main.py no longer has the two-voice stitching path',
-    'tts_tron_tieng' not in (SERVER / 'main.py').read_text(encoding='utf-8'),
+    'tts_tron_tieng' not in main_family_source(),
 )
 cmu_license = SERVER / 'data_phien_am' / 'LICENSE-cmudict'
 check(

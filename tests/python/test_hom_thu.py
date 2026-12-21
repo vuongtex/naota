@@ -21,7 +21,7 @@ import asyncio
 import os
 import tempfile
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-homthu-'))
 
@@ -151,7 +151,7 @@ check(
 )
 check(
     'the /inbox/read route takes a list of ids',
-    'inbox.mark_read_many(body["ids"])' in (SERVER / 'main.py').read_text(encoding='utf-8'),
+    'inbox.mark_read_many(body["ids"])' in main_family_source(),
 )
 inbox.doc_het()
 
@@ -348,7 +348,7 @@ check(
 
 # A budget warning is Naota speaking for ITSELF, not answering anyone; inbox.py has a "system" label
 # for exactly this case, and that label is what the user reads on the card to know where it came from.
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'budget warnings go to the inbox with the system label',
     '"", _budget_message(state, spent, cap, braking), kind="system", source="cost",' in main_source,

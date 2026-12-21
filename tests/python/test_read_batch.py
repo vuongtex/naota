@@ -18,7 +18,7 @@ streams every answer back the moment it is ready.
 
     python tests/run.py read_batch"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -278,7 +278,7 @@ check(
 )
 check('X-Forwarded-For is still not passed on', 'x-forwarded-for' not in read_batch._FORWARD)
 
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'the route is registered at the end of main.py',
     main_src.rstrip().endswith('return await read_batch.handle(app, request)'),

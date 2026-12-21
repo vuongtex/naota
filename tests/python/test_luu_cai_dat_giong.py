@@ -15,7 +15,7 @@ Two guards:
      instead of being found by an owner.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import os
 import re
@@ -172,7 +172,7 @@ def every_card_key_is_handled_by_the_server():
         'đọc được các ô tự lưu của thẻ Giọng nói trong console.js: ' + ', '.join(sorted(card_keys)),
         len(card_keys) >= 7,
     )
-    main_py = (SERVER / 'main.py').read_text(encoding='utf-8', errors='replace')
+    main_py = main_family_source()
     voice_branch = main_py[
         main_py.index('def _save_voice_settings(') : main_py.index('def _refuse_password_settings(')
     ]

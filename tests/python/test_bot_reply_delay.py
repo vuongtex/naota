@@ -16,7 +16,7 @@ What is covered here:
      both dictionaries have its words.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -330,7 +330,7 @@ check(
 
 # 5. Wiring in the server, the form and the dictionaries.
 runtime_code = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-main_code = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_code = main_family_source()
 check(
     'the live transports ask for the wait',
     '_make_answer_fn(bot_id, reply_delay=True)' in runtime_code,

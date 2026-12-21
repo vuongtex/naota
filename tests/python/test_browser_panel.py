@@ -12,7 +12,7 @@ attachments/browser/, and every endpoint requiring a real dashboard sign-in.
 test_browser_panel_smoke.py drives a real Chromium when one is installed.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio
 import base64
 import json
@@ -856,7 +856,7 @@ def test_media_sweeper_keeps_the_downloads_folder(tmp_path) -> None:
     root = brain_with_downloads(tmp_path)
     kept = bd.kept_dirs(root)
     assert kept == [os.path.abspath(str(root / 'attachments' / 'browser')) + os.sep]
-    assert 'browser_downloads.kept_dirs(' in (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+    assert 'browser_downloads.kept_dirs(' in main_family_source()
     import media_gc
 
     now = time.time()

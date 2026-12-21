@@ -16,7 +16,7 @@ Trước đây Naota Core không có chỗ chọn model, còn nhiều thông bá
 - Khi Zalo bị giành phiên, mốc giờ đã báo được ghi xuống kho.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -165,7 +165,7 @@ check(
     reply.text,
 )
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 # a first-turn stamp on a Core chat is harmless, the resolver ignores it
 sessions.set_pinned_model(second_core_chat, 'groq', 'qwen3-32b')
 check(

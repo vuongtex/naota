@@ -20,7 +20,7 @@ Removing a model hides three traps, and this file locks all three:
      waiting for its day.
 """
 
-from _paths import ROOT, SERVER, moi_route  # noqa: E402,F401
+from _paths import ROOT, SERVER, moi_route, main_family_source  # noqa: E402,F401
 import importlib.util
 import os
 import sys
@@ -89,7 +89,7 @@ check(
 )
 
 # Both the dashboard and Telegram Codex branches must heal when the model changes, not just one.
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the Codex branch still heals the saved model (dashboard + Telegram)',
     main_source.count('_set_main_model(settings, "openai-oauth", model)') >= 2,

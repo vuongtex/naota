@@ -9,7 +9,7 @@ background runs must never receive it.
     python tests/run.py claude_chrome
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import importlib
 import json
 import os
@@ -155,7 +155,7 @@ check(
 
 # Part 4: both owner chat paths call the switch each turn; the channel path
 # passes owner=False for customer bots.
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'dashboard chat turn calls _cli_chrome',
     '_cli_fast(cli)\n    _cli_chrome(cli)\n' in main_source,

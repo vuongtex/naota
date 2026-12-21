@@ -8,7 +8,7 @@ chat turns, and the owner can switch it off from the composer "+" menu. The list
 through the tool_call event, where turn_plan reads naota_plan the same way it reads TodoWrite.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -198,7 +198,7 @@ def only_owner_turns_get_it():
 
 
 def switch_is_wired():
-    main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     check(
         'the settings route stores the switch',
         'for switch in ("suggest_next", "plan_tool", "tool_trace", "auto_project"):' in main_source,

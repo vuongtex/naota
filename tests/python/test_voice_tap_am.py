@@ -1,6 +1,6 @@
 """Old noise-skip markers still parse, the prompt stays cautious, and the focus wiring holds."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 
@@ -100,7 +100,7 @@ check(
 )
 
 # ---- wiring in main.py ----
-MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN = main_family_source()
 # This trap bit twice (locale, Voice V2): POST /settings allows keys one by one, so a new switch
 # missing from this list shows "saved" and is gone after a reload.
 SETTINGS_SWITCHES = 'for switch in ("live_proactive", "loc_tap_am", "focus_mode"):'

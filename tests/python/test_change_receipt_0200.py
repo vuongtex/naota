@@ -4,7 +4,7 @@ Run:
     python tests/run.py change_receipt
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import tempfile
 import time
@@ -93,7 +93,7 @@ check('items capped', len(cr.diff(empty_snapshot, brain)) <= cr.MAX_ITEMS)
 # the meantime could land there, nobody undoes anything from it, and the work that made it reports
 # in its own chat. Naota chats keep the line. The diff still runs there, so an assistant the partner
 # made without a model still gets one picked.
-main_py = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 at_diff = main_py.find(
     'made = await asyncio.to_thread(change_receipt.diff, t.caps_before, _brain_root(t.brain),'
 )

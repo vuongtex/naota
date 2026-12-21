@@ -12,7 +12,7 @@ installs fine and fails later, where nobody looks:
   Inno script must keep its BOM (it holds Vietnamese text).
 """
 
-from _paths import ROOT  # noqa: E402
+from _paths import ROOT, main_family_source  # noqa: E402
 import os
 import plistlib
 import re
@@ -64,7 +64,7 @@ boot_sh = BOOT_SH.read_text(encoding='utf-8')
 wf = WF.read_text(encoding='utf-8')
 install_ps1 = (ROOT / 'install.ps1').read_text(encoding='utf-8')
 install_sh = (ROOT / 'install.sh').read_text(encoding='utf-8')
-main_py = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 
 # ---- encodings ----
 for f in (BOOT_PS1, OPEN_VBS, ROOT / 'install.ps1'):
