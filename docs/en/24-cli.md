@@ -1,200 +1,199 @@
-# The Naota CLI: asking Naota from a terminal
+# The Naota CLI: talking to Naota from a terminal
 
 *[Tiếng Việt](../24-cli-terminal.md) · **English***
 
-Install a small package on your computer then type `naota "how is revenue this week"` right in the terminal, with no browser. The answer still comes from your own Naota: the same brain, the same memory, the same attached MCPs, the same conversation history.
+Install one small package on your computer and you can type `naota "how is revenue this week"` straight into a terminal, with no browser at all. The answer still comes from your own Naota, with the same brain, memory, connected MCPs and conversation history.
 
-> **Read this line first:** the Naota CLI **does not contain Naota inside it**. It is the mouthpiece; at the other end there must be a Naota server running, either on this machine or on a VPS. With no server the CLI can do nothing, and it says so plainly rather than reporting a vague network error.
+> **Before anything else:** the Naota CLI **does not contain Naota**. It only speaks for you. On the other end there has to be a running Naota server, on this computer or on a VPS. Without a server the CLI cannot do anything, and it tells you that in plain words instead of showing a vague network error.
 
-## What this feature is
+## What you get
 
-- **A third channel**, alongside the web dashboard and Telegram. The same Naota, only a different place to stand.
-- Ask one question and exit (`naota "..."`), or open a continuous session (`naota chat`).
-- Connect to several Naota instances: one profile for the home machine, one for the VPS, switched with `--profile`.
-- Queue Kanban work, browse the brain, view loops, check server status, all from the terminal.
-- **Composable in scripts**: the answer goes to stdout, everything else to stderr. So `naota "summarise this week" > report.md` produces exactly the content with no status lines mixed in.
-- Naota knows it is speaking through a terminal so it answers differently: no markdown tables, no embedded images, and file paths printed absolute so you can copy and run them.
+- **One more channel** next to the web dashboard and Telegram. It is the same Naota; you are just reaching it from somewhere else.
+- Ask a single question and exit (`naota "..."`), or keep a conversation going (`naota chat`).
+- Talk to more than one Naota: one profile for the home machine, one for the VPS, chosen with `--profile`.
+- Queue Kanban work, browse the brain, list loops and check the server, all without leaving the terminal.
+- **Works inside scripts.** The answer is written to stdout and everything else to stderr. `naota "summarise this week" > report.md` therefore gives you only the content, with no status lines mixed in.
+- Naota knows when it is talking through a terminal and answers to suit: no markdown tables, no embedded pictures, and full file paths so you can copy and use them.
 
-## Installation
+## Installing
 
-Python 3.9 or newer is required. The package pulls in exactly **one** library (`httpx`), so it installs fine on a machine that has never had Naota.
+You need Python 3.9 or later. The package depends on exactly **one** library (`httpx`), so it installs cleanly even on a machine that has never seen Naota.
 
 ```bash
 pip install naota-cli
 ```
 
-Installing from source (when you have cloned the Naota repo):
+To install from source, if you cloned the Naota repo:
 
 ```bash
 pip install ./cli
 ```
 
-That gives you the `naota` command. Check it with `naota --help`.
+You now have a `naota` command. Try `naota --help` to make sure.
 
-## Step 1: create a token in the dashboard
+## Step 1: make a token in the dashboard
 
-The Naota server accepts no outside commands without a token. **No token exists by default**, so until you create one by hand this door is closed.
+The Naota server ignores commands from outside unless they carry a token. **There are no tokens to begin with**, so this door stays shut until you make one yourself.
 
-1. Open the Naota dashboard, go to **Integrations** (the **Work** group in the left rail) and pick the **API token (for the CLI)** tab. It shares the page with webhooks, because both are doors for another program to call Naota.
-2. Give it a memorable name, "my laptop" for example, so a later revocation is unambiguous.
-3. Choose the scope:
-   - **Chat only** - reaches `/chat`, `/version`, `/health`, `/sessions`. Enough for asking questions and viewing history. Choose it if all you plan to do is ask.
-   - **Full power** - like being signed in through a browser. Required for `naota task add`, `naota brain`, `naota loops`.
-4. Click **Create token**. The string appears **exactly once**: the server hashes it when storing, and there is no way to see it again. Copy it right away.
+1. In the dashboard, open **Integrations** (in the **Advanced** group of the left rail) and choose the **API token (for the CLI)** tab. It shares a page with webhooks, since both let another program call Naota.
+2. Name it so you will recognise it, "my laptop" for instance. Then, if you ever revoke it, there is no doubt which one you mean.
+3. Pick the scope:
+   - **Chat only** - covers `/chat`, `/version`, `/health`, `/sessions`. That is enough to ask questions and look at history. Pick this if asking is all you will do.
+   - **Full power** - the same as being signed in through a browser. Needed for `naota task add`, `naota brain` and `naota loops`.
+4. Press **Create token**. The token is shown **one time only**: the server keeps just a hash of it and cannot show it again. Copy it right away.
 
-Lose the token and you cannot look it up, only create a new one and revoke the old one. That is deliberate.
+A lost token cannot be looked up. You can only make a new one and revoke the old one. That is intentional.
 
-## Step 2: connect the CLI to your Naota
+## Step 2: point the CLI at your Naota
 
 ```bash
 naota login https://your-naota.com
 ```
 
-It asks for the token, which you paste. Or give it directly:
+It asks you for the token; paste it in. You can also pass it on the command line:
 
 ```bash
 naota login https://your-naota.com --token nts_xxxxx
 ```
 
-The CLI **actually tests the connection** before saving, so a wrong address or a wrong token surfaces here rather than at your first question.
+The CLI **tries the connection for real** before it saves anything. A wrong address or a bad token shows up now, not at your first question.
 
-The configuration is saved at `~/.naota/config.json` with `600` permissions (only the machine's owner can read it). That file holds the token, so keep it out of repos and public backups.
+Settings are written to `~/.naota/config.json` with `600` permissions, so only the owner of the machine can read the file. It contains the token: keep it out of repos and public backups.
 
-### Several Naota instances at once
+### More than one Naota
 
 ```bash
 naota login http://localhost:7777 --name home
 naota login https://naota.company.com --name company --brain brain-company
 naota --profile company "how is the company side this week"
-naota profiles          # list saved profiles, the * marks the default
+naota profiles          # show every saved profile; * is the default one
 ```
 
-### Setting it through environment variables (for CI, Docker, servers)
+### Using environment variables instead (CI, Docker, servers)
 
-These variables override the configuration file, useful when you do not want the token on disk:
+These variables win over the config file. Handy when you would rather not keep the token on disk:
 
-| Variable | Meaning |
+| Variable | Holds |
 |---|---|
-| `NAOTA_URL` | the Naota server address |
+| `NAOTA_URL` | the address of the Naota server |
 | `NAOTA_TOKEN` | the API token |
-| `NAOTA_BRAIN` | the default brain |
-| `NAOTA_PROFILE` | the default profile name |
+| `NAOTA_BRAIN` | the brain to use by default |
+| `NAOTA_PROFILE` | the profile to use by default |
 
-## Everyday use
+## Day to day
 
-### Asking one question
+### One question
 
 ```bash
 naota "how is revenue this week"
 naota "summarise last week's notes"
 ```
 
-No subcommand is needed, typing the question runs it. Sitting at the terminal you see progress lines alongside (which MCP Naota is calling, which file it is reading), then the answer.
+There is no subcommand to remember: type the question and it runs. In an interactive terminal you also see progress lines (which MCP Naota is calling, which file it is reading) before the answer.
 
-### A continuous session
+### A running conversation
 
 ```bash
 naota chat
 ```
 
-Type, Enter, read the answer, type again. The whole session shares one conversation id so Naota keeps the thread: asking "and last month?" is understood as being about what you just discussed. `Ctrl+D` or `/thoat` exits.
+Type, press Enter, read the reply, type again. The whole session uses one conversation id, so Naota follows the thread: a follow-up like "and last month?" is understood in the context of what you just asked. Leave with `Ctrl+D` or `/thoat`.
 
-To resume the same thread on a later run, set the session id yourself:
+To pick up the same thread next time, choose the session id yourself:
 
 ```bash
 naota chat --session sales-august
 ```
 
-### Composing in scripts
+### Inside scripts
 
-This is the CLI's most valuable reason to exist. The answer goes to stdout and progress to stderr, so redirecting gives a clean file:
+This is where the CLI earns its place. Answers go to stdout and progress to stderr, so redirecting gives you a clean file:
 
 ```bash
 naota "write a summary of this week's sales" > weekly-report.md
 naota -q "how are things today" | mail -s "Naota" boss@company.com
 ```
 
-The `-q` flag also turns off the progress lines. On failure the CLI exits non-zero and **prints nothing to stdout**, so `&&` behaves correctly in a script.
+`-q` also hides the progress lines. If something fails, the CLI exits with a non-zero code and **writes nothing to stdout**, so `&&` works as expected in a script.
 
-### Checking the status
+### Server status
 
 ```bash
 naota status
 ```
 
-It reports the Naota version, whether a newer one exists, which brain engine is running, where the token saving level is set, and how much was saved over the last 24 hours.
+This shows the Naota version, whether an update is available, which brain engine is running, the current token saving level, and how much it saved in the last 24 hours.
 
-### Queueing work, browsing the brain, viewing loops
+### Queueing work, browsing the brain, listing loops
 
-These commands need a **full power** token.
+These need a **full power** token.
 
 ```bash
-naota task add "draft a post about the new product"     # queue one Kanban job
-naota task add "run the monthly report" --mode auto     # suggest (default) | auto | full
-naota tasks                                              # see the jobs and which column they are in
+naota task add "draft a post about the new product"     # put one job on the Kanban board
+naota task add "run the monthly report" --mode auto     # levels: suggest (default), auto, full
+naota tasks                                              # jobs and the column each one sits in
 
-naota brain ls                                           # list the brain root
+naota brain ls                                           # what is at the top of the brain
 naota brain ls "05 - Data Cache"
 naota brain cat "Memory/MEMORY.md"
 
-naota loops                                              # which loops are on, at what level
+naota loops                                              # loops that are on, and their level
 ```
 
-Queued work runs in the background on the server. The result returns to wherever you queued it from, and progress is on the **Work** page of the dashboard or from `naota tasks` again.
+Queued work runs in the background on the server. The result comes back to wherever you queued it from. Follow progress on the **Work** page of the dashboard, or run `naota tasks` again.
 
-### Starting Naota on this very machine
+### Starting Naota on this same machine
 
-If the machine has Naota installed (the repo cloned):
+If Naota itself is installed here (the repo is cloned):
 
 ```bash
 naota up
 ```
 
-It finds the install (through the `NAOTA_HOME` variable, the current folder, or `~/naota`), starts it, then saves a `local` profile so `naota "..."` works next time. If Naota is already running, it recognises that and does not start a second one.
+The CLI locates the install (via the `NAOTA_HOME` variable, the current folder, or `~/naota`), starts it, and saves a `local` profile so plain `naota "..."` works next time. If Naota is already running, it notices and does not start a second copy.
 
-When it cannot find an install it says so plainly: **`naota up` does not contain the server inside it**, and there are only three ways forward (set `NAOTA_HOME`, run from inside the Naota folder, or `naota login` to a Naota somewhere else).
+If no install can be found, it says so directly: **`naota up` does not carry the server inside it**. You then have three options: set `NAOTA_HOME`, run it from inside the Naota folder, or use `naota login` to reach a Naota elsewhere.
 
-## Managing tokens
+## Looking after tokens
 
-Go to **Integrations > API tokens** in the dashboard (Work group). The list shows the name, the first 12 characters, the scope, and the **last used** time; a token you do not recognise being used regularly is the sign to revoke it right away.
+Open **Integrations > API tokens** in the dashboard (Advanced group). Each token is listed with its name, its first 12 characters, its scope and when it was **last used**. If a token you do not recognise keeps getting used, revoke it at once.
 
-Clicking **Revoke** kills the token instantly, any machine using it loses its connection at once, and it cannot be undone.
+**Revoke** kills a token on the spot. Every machine using it is cut off immediately, and this cannot be undone.
 
-A few things worth knowing about how Naota keeps tokens:
+How Naota protects tokens:
 
-- **Only a hash is on disk** (SHA-256). Whoever can read the server's config file still cannot obtain the token.
-- **A token cannot create a token.** Creating a new one requires a signed-in browser. If a token leaks, whoever holds it cannot mint another, so revoking ends it.
-- **But a token can revoke itself.** Losing a laptop with no way to open a browser still lets you take the credential down.
-- **More than 10 wrong tokens in 5 minutes blocks that IP for 15 minutes**, and each failure is written into `auth_audit.jsonl` (only the first 12 characters, because log files are often attached to bug reports). A token-guessing run becomes visible instead of running silently for months.
+- **Only a hash (SHA-256) is stored.** Someone who can read the server's config file still cannot recover the token.
+- **A token cannot make another token.** New tokens need a signed-in browser. If one leaks, the holder cannot create more, so revoking it ends the problem.
+- **A token can revoke itself, though.** If you lose a laptop and cannot get to a browser, you can still shut that credential down.
+- **More than 10 bad tokens within 5 minutes locks that IP out for 15 minutes.** Every failure is logged in `auth_audit.jsonl`, with only the first 12 characters, since log files often end up attached to bug reports. Someone guessing tokens gets noticed instead of trying quietly for months.
 
-## When something goes wrong
+## Problems and fixes
 
 **"Not connected to any Naota"** - run `naota login <address>` first.
 
-**A 401 or "invalid token"** - the token is wrong or was revoked. Create a new one at Integrations > API tokens then `naota login` again.
+**A 401 or "invalid token"** - the token is wrong or has been revoked. Make a new one under Integrations > API tokens and run `naota login` again.
 
-**A 403 on `naota task add` or `naota brain ls`** - your token is the **chat only** kind. Create a **full power** token for these commands.
+**A 403 on `naota task add` or `naota brain ls`** - you are using a **chat only** token. These commands need a **full power** token.
 
-**Temporarily blocked** - too many wrong tokens in a row. Wait 15 minutes, or restart the Naota server.
+**Temporarily blocked** - too many bad tokens in a row. Wait 15 minutes or restart the Naota server.
 
-**Cannot connect** - check that the Naota server is still running (`naota status`, or open the dashboard in a browser). If Naota is on a VPS, check the port and the domain.
+**Cannot connect** - make sure the Naota server is still up (`naota status`, or open the dashboard in a browser). For a VPS, check the port and the domain.
 
-**Vietnamese text renders wrong on Windows** - run `chcp 65001` in the terminal first, or use Windows Terminal instead of the old cmd.exe.
+**Vietnamese characters look broken on Windows** - run `chcp 65001` in the terminal first, or use Windows Terminal rather than the old cmd.exe.
 
-See also [17 - Troubleshooting and FAQ](17-troubleshooting.md).
+More in [17 - Troubleshooting and FAQ](17-troubleshooting.md).
 
-## Why the CLI cannot run on its own
+## Why the CLI does not run on its own
 
-A fair question: why not build a standalone agent in the terminal with no server at all?
+A reasonable question: why not make the terminal a complete agent with no server behind it?
 
-Because almost everything that makes Naota what it is demands a **long-lived** process: loops on a cycle, reminders waiting for their time, the MCP Hub holding connections to the POS and the ads platform, the capability store holding the registry, the token-saving runtime learning turn by turn. A CLI that exits when you finish typing is no home for those.
+Because most of what makes Naota useful needs a process that **stays alive**: loops that come round on a timer, reminders waiting for their moment, the MCP Hub keeping connections open to the POS and the ad platform, the capability store holding its registry, the token-saving runtime learning from turn to turn. A command that exits the moment you stop typing cannot host any of that.
 
-Building a second implementation means copying all of it then letting the two drift apart, and whichever has fewer users keeps its bugs quietly. So the CLI goes through **the very same core** the dashboard and Telegram use. In exchange: a new feature added to Naota appears in the CLI immediately, with nothing to fix in two places.
+A second, separate implementation would mean copying all of it and watching the two copies drift, with the less-used one quietly collecting bugs. So the CLI talks to **the exact same core** that the dashboard and Telegram use. The benefit: whatever is added to Naota shows up in the CLI straight away, and nothing has to be fixed twice.
 
+## See also
 
-## Related
-
-- [02 - Chat and voice](02-chat-and-voice.md) - the web channel.
-- [11 - The Telegram channel](11-telegram.md) - the phone channel.
-- [14 - Security and accounts](14-security-and-accounts.md) - passwords, sign-in, secret-key encryption.
-- [21 - Work (Kanban)](21-kanban-work.md) - where the work `naota task add` queues actually runs.
+- [02 - Chat and voice](02-chat-and-voice.md) - chatting in the web dashboard.
+- [11 - The Telegram channel](11-telegram.md) - Naota in your phone's messenger.
+- [14 - Security and accounts](14-security-and-accounts.md) - passwords, sign-in, encrypted secret keys.
+- [21 - Work (Kanban)](21-kanban-work.md) - where the jobs queued by `naota task add` actually run.
