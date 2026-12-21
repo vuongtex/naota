@@ -37,6 +37,10 @@ chúng trước khi lập sổ mới. Luật:
 - Lần trước là `quick` hay kiểm một phần thì chỉ có giá trị ở phần đã ghi, không ngầm hiểu "phần còn
   lại ổn".
 
+Lần chạy cũ làm bằng bản skill trước (file `findings.json` và `coverage-ledger.json` là một mảng,
+không có trường `format`): vẫn đọc được, chỉ không chạy hai file kiểm mới trên chúng. Đổi trạng
+thái cũ sang mới: `needs_validation` là `unproven`, `rejected` là `refuted`, `confirmed` giữ nguyên.
+
 Không có lần chạy trước thì ghi rõ điều đó trong báo cáo. Không bao giờ nói một lần chạy đã vét hết.
 
 ## 1.3 Viết `map.md`
