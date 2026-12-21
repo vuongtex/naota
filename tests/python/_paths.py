@@ -276,6 +276,7 @@ MAIN_PARTS = (
     'routes/owner_chat_channels.py',
     'routes/bot_webhooks.py',
     'team_host.py',
+    'routes/voice.py',
 )
 
 

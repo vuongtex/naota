@@ -24,7 +24,7 @@ temp folder.
   late_sends          frames sent after the route closed the socket (must stay empty)
 """
 
-from _paths import ROOT, SERVER  # noqa: F401 - SERVER locates main.py
+from _paths import ROOT, SERVER, main_family_source  # noqa: F401 - SERVER locates main.py
 import ast
 import asyncio
 import contextlib
@@ -59,14 +59,14 @@ _ROUTE_NAMES = (
     'ATTACHMENT_GUARD_S',
 )
 
-# Module-level functions of main.py that the route calls; they get compiled together with it.
+# Module-level functions of the main.py family (MAIN_PARTS) that the route calls; they get compiled together with it.
 _ROUTE_HELPERS = ('_live_call_lang',)
 
 
 def route_tree():
     """An AST module with the helpers the route needs followed by `voice_live_ws`, decorators
     stripped."""
-    module = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+    module = ast.parse(main_family_source())
     route = next(
         node
         for node in module.body
@@ -310,7 +310,7 @@ def _route_namespace(call, socket_class, provider, store, folder, overrides, bg_
         'voice_call': fake_call_engine,
         '_voice_after_call': call.posted_after_call,
         # Handoffs still running at hang-up are kept; they post their answer to chat later.
-        '_nho_viec_nen_giong': lambda s, task: call.kept.append(task),
+        '_keep_voice_job': lambda s, task: call.kept.append(task),
         'VOICE_BG_TIMEOUT': bg_timeout,
     }
 
