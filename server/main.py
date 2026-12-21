@@ -4867,6 +4867,7 @@ web_chat_commands.register(app, web_chat_commands.WebChatCommandsDeps(
     terminal=lambda: terminal,
 ))
 from web_chat_commands import (  # noqa: E402,F401  (tests and the rest of main read main.<name>)
+    _shutdown_mcp_pool,  # the improvement trial tests close the pool through main
     read_memory_index as _doc_muc_luc_bo_nho,
     sessions_compact,
     slash_block,
