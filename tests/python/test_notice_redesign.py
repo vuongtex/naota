@@ -20,6 +20,7 @@ teams need no notice at all, a red dot on the menu is enough. What that turned i
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -484,10 +485,13 @@ check(
     and 'text.slice(title.length)' not in notifications_js,
 )
 console_css = dashboard_file('console.css')
+# Read the declarations of the .rail-item rule itself, whatever order or line layout they are written in.
+rail_item_rule = re.search(r'(?m)^\.rail-item \{(.*?)\}', console_css, re.S)
+rail_item_body = re.sub(r'/\*.*?\*/', '', rail_item_rule.group(1) if rail_item_rule else '', flags=re.S)
+rail_item_props = {name: value.strip() for name, value in re.findall(r'([\w-]+)\s*:\s*([^;]+);', rail_item_body)}
 check(
     'rail rows span the drawer on a phone, so the dots line up on the right',
-    'position: relative; width: 100%; background: transparent; border: 0; cursor: pointer; text-decoration: none'
-    in console_css,
+    rail_item_props.get('width') == '100%' and rail_item_props.get('position') == 'relative',
 )
 
 print()
