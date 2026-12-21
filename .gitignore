@@ -1,17 +1,23 @@
-# Python
+# Những gì git không được theo dõi trong kho mã Naota.
+# Phần lớn là dữ liệu app tự ghi khi chạy. Khi chưa đặt NAOTA_STATE_DIR, thư mục lưu trạng thái
+# mặc định chính là server/, nên mọi file app sinh ra phải có dòng ở đây. Thiếu một dòng là
+# `git add -A` sẽ đưa dữ liệu của người dùng (có khi cả khoá bí mật) vào kho.
+# test_ignore_files.py dùng chính `git check-ignore` để kiểm các tên bí mật và dữ liệu chạy đều bị chặn.
+
+# ==== Python ====
 .venv/
 __pycache__/
 *.pyc
 *.pyo
 
-# Environment (cấu hình local; env.example là bản mẫu)
+# ==== Biến môi trường trên máy (bản mẫu để chia sẻ là env.example) ====
 .env
 
-# Runtime / temp
+# ==== Dữ liệu chạy và file tạm ====
 .staging/
 server/*.pid
 *.mp3
-# Mẫu nghe thử 9 giọng ChatGPT Live đi kèm app, không phải file tạm.
+# Ngoại lệ: 9 giọng nghe thử của ChatGPT Live là một phần của app, không phải file tạm.
 !dashboard/voices/*.mp3
 test_output*.mp3
 server/*.log
@@ -38,53 +44,54 @@ server/.mcp_config.json
 server/.mcp_hub_*.json
 server/.secret_key
 server/.hub_token
-# Tàn dư từ bản cũ (tính năng đã bỏ; server tự xoá file này lúc boot).
-# Giữ dòng ignore để file sót lại trên máy cũ không lọt vào `git add -A`.
+# File của một tính năng đã bỏ. Server tự xoá nó khi khởi động, nhưng máy cũ có thể còn sót,
+# nên vẫn chặn để nó không lọt vào `git add -A`.
 server/.setup_token
-# Token API của CLI: file chứa bản BĂM + tên token, vẫn là bí mật vận hành, không vào repo.
+# Token API của CLI. File chỉ giữ bản băm và tên token, nhưng vẫn là bí mật vận hành.
 server/.api_tokens.json
 server/auth_audit.jsonl*
-# Account security state: sign-in metadata, the account-block fingerprint that spots an outside edit of
-# settings.json, the security log and the networks seen at sign-in. secret_guard.py refuses the AI these same names.
+# Bảo mật tài khoản: thông tin phiên đăng nhập, dấu vân tay của khối tài khoản (để biết ai sửa
+# settings.json từ bên ngoài), nhật ký bảo mật, các mạng đã từng đăng nhập.
+# secret_guard.py cũng chặn AI đọc đúng những tên này.
 server/.sessions_meta.json
 server/.auth_stamp.json
 server/security_log*.jsonl
 server/.login_networks.json
 server/.oauth_mcp.json
 server/mcp_audit.jsonl*
-# Thư mục CHỨA CREDENTIAL do kết nối sinh ra lúc chạy. connector-cred là kho token mà một số
-# connector tự giữ (workspace-mcp); purge-trash giữ tạm chính những thư mục đó 30 ngày sau khi
-# người dùng xoá kết nối, để bấm nhầm còn lấy lại được. Cả hai TUYỆT ĐỐI không lên repo.
+# Thư mục giữ thông tin đăng nhập do các kết nối tạo ra khi chạy. connector-cred là nơi vài
+# kết nối (workspace-mcp) tự cất token. purge-trash giữ lại chính các thư mục đó 30 ngày sau
+# khi người dùng xoá kết nối, để lỡ tay còn khôi phục được. Không bao giờ được vào git.
 server/connector-home/
 server/connector-files/
 server/connector-cred/
 server/purge-trash/
-# Sign-in folders of extra plan accounts (plan_accounts.py): Codex auth.json, Grok and Claude logins, and the Google
-# token file of an extra Antigravity account. install.sh points NAOTA_STATE_DIR at server/, so they sit in the checkout.
+# Đăng nhập của các tài khoản gói phụ (plan_accounts.py): auth.json của Codex, đăng nhập Grok
+# và Claude, file token Google của tài khoản Antigravity phụ. install.sh trỏ NAOTA_STATE_DIR
+# vào server/, nên chúng nằm ngay trong bản clone.
 server/accounts/
-# Plan accounts their provider locked (plan_ban.py): runtime state of this machine.
+# Danh sách tài khoản gói bị nhà cung cấp khoá (plan_ban.py). Riêng từng máy.
 server/plan_bans.json*
-# Công cụ Naota tự cài ngầm lúc chạy (bản ghim của CLI Zalo naota-zalo, chạy thẳng bằng Node). Sinh ra lúc chạy, có node_modules nặng.
+# Công cụ Naota tự cài khi chạy (CLI Zalo naota-zalo bản ghim, chạy bằng Node). Có node_modules nặng.
 server/tools/
-# cloudflared that Remote access downloads on first use (remote_tunnel.py): a 40 MB binary per machine.
+# cloudflared mà Truy cập từ xa tải về lần đầu dùng (remote_tunnel.py). Mỗi máy một file 40 MB.
 server/bin/
-# Lựa chọn GỠ năng lực mặc định (connector lõi...). Dữ liệu người dùng, mỗi máy một kiểu.
+# Những năng lực mặc định (kết nối lõi...) người dùng đã tắt. Mỗi máy một kiểu.
 server/core-off.json
-# Gói mở rộng người dùng cài (connector/plugin thả vào lúc chạy). Dữ liệu người dùng.
+# Gói mở rộng người dùng cài thêm (kết nối, plugin thả vào khi chạy).
 server/packs/
 server/packs.json*
 server/packs-state/
 server/packs-staging/
 server/packs-store-cache.json
 server/plan-names-cache.json
-# Artifact chạy của các bản 0.5x: trạng thái hội thoại, chỉ mục bộ nhớ, và prompt Antigravity
-# ghi ra để gỡ lỗi. Sinh ra lúc chạy nên không thuộc về repo lẫn image.
+# Từ các bản 0.5x: trạng thái hội thoại, chỉ mục bộ nhớ, prompt Antigravity ghi ra để gỡ lỗi.
+# Sinh ra khi chạy, không thuộc kho mã cũng không thuộc ảnh Docker.
 server/conversation_state.db*
 server/memory_index.db*
 server/agent_recall.db*
-# Bản nhớ đường dẫn binary CLI (claude_cli.tim_binary). State chạy theo từng MÁY:
-# STATE_DIR mặc định là chính thư mục server/, nên không che thì mỗi lần chạy app là
-# cây git bẩn thêm một file, và `git add -A` commit đường dẫn máy người khác.
+# Chỗ nhớ đường dẫn tới các CLI (claude_cli.tim_binary). Riêng từng máy: không chặn thì mỗi lần
+# mở app cây git lại bẩn thêm một file, và `git add -A` sẽ commit đường dẫn của máy người khác.
 server/bin_paths.json
 server/claude-update.json
 server/agy-update.json
@@ -92,15 +99,15 @@ server/antigravity-duong-prompt.json
 server/usage-marks.jsonl*
 server/conversations.db
 server/conversations.db.bak-*
-# Snapshot lúc nâng nhóm chat team và bản giữ lại khi khôi phục: chứa toàn bộ chat của người dùng.
+# Bản chụp khi nâng cấp nhóm chat team và bản giữ lại khi khôi phục. Chứa toàn bộ chat của người dùng.
 server/conversations.db.pre-*
 server/conversations.db.post-*
-# Sổ PID tiến trình MCP stdio (dọn tiến trình mồ côi): dữ liệu chạy, ghi vào thư mục state mặc định server/.
+# Sổ PID của các tiến trình MCP stdio (để dọn tiến trình mồ côi).
 server/mcp-stdio-pids.json
 server/md_hong_da_soi.json
 server/conversations.db-wal
 server/conversations.db-shm
-# Kho hội thoại khách (Hộp thư bot). Dữ liệu của người dùng, không bao giờ lên git.
+# Hộp thư bot: hội thoại với khách của người dùng. Không bao giờ vào git.
 server/customer_conversations.sqlite3*
 server/runtime.db
 server/runtime.db-wal
@@ -109,26 +116,25 @@ server/capability_registry.db
 server/capability_registry.db-wal
 server/capability_registry.db-shm
 server/capability_registry.db*.corrupt-*
-# Bổ sung: 6 artifact dưới đây vừa KHÔNG track vừa KHÔNG ignore, nên một cú
-# `git add -A` là commit thẳng dữ liệu chạy + trạng thái deploy vào repo.
+# Các kho SQLite dưới đây từng không được theo dõi mà cũng không bị chặn, nên một lần
+# `git add -A` là đưa cả dữ liệu chạy lẫn trạng thái triển khai vào kho.
 server/kanban.sqlite3*
-# once_ledger.sqlite3: sổ thao tác ra ngoài của việc nền, nằm cạnh kanban.sqlite3.
+# Sổ các thao tác ra bên ngoài của việc nền, nằm cạnh kanban.sqlite3.
 server/once_ledger.sqlite3*
-# web_watch.sqlite3: các trang đang theo dõi, cùng lớp với kanban.sqlite3.
+# Các trang web đang được theo dõi.
 server/web_watch.sqlite3*
-# improvement/: self-learning runs, automatic learning from chat, their backups.
+# Các lượt tự học, việc học tự động từ chat và bản sao lưu của chúng.
 server/improvement/
-# login_vault.sqlite3: the owner's encrypted sign-ins. Never commit it.
+# Các đăng nhập đã mã hoá của chủ máy. Không bao giờ commit.
 server/login_vault.sqlite3*
-# workflow_runs.sqlite3: kho lịch sử chạy quy trình (Task 2 Cộng sự), cùng lớp với
-# kanban.sqlite3* trên - test không đặt NAOTA_STATE_DIR sẽ ghi rơi vào server/ vì
-# execute_workflow giờ luôn chạm workflow_runs.get_store().
+# Lịch sử chạy quy trình. execute_workflow luôn mở kho này, nên test chạy mà không đặt
+# NAOTA_STATE_DIR sẽ ghi nó vào server/.
 server/workflow_runs.sqlite3*
-# turn_ledger.sqlite3: the turn ledger, same layer as kanban.sqlite3*. A test run without NAOTA_STATE_DIR
-# writes it into server/, and test_ignore_files then fails on the next run.
+# Sổ các lượt trả lời. Test chạy không đặt NAOTA_STATE_DIR sẽ ghi nó vào server/, và lần
+# chạy sau test_ignore_files sẽ đỏ.
 server/turn_ledger.sqlite3*
-# Kho Cộng hưởng (mục tiêu, sổ danh tính agent) và kho nhóm chat team: dữ liệu chạy, cùng lớp với kanban.sqlite3*.
-# Server chạy từ worktree mà không đặt NAOTA_STATE_DIR sẽ ghi vào server/.
+# Kho Cộng hưởng (mục tiêu, danh tính agent) và kho nhóm chat team. Server chạy từ worktree
+# mà không đặt NAOTA_STATE_DIR sẽ ghi chúng vào server/.
 server/resonance.sqlite3*
 server/team.sqlite3*
 server/tg_brain.json
@@ -138,107 +144,106 @@ server/logs/
 server/brain-trash/
 server/tmp/
 server/_selfupdate.bat
-# Bổ sung: kho bot Telegram của trang Chatbot và nhật ký hội thoại của
-# chúng. Cả hai là dữ liệu chạy trong STATE_DIR (chatbot_store.py, chatbot_log.py) và
-# chatbots.json còn chứa token bot.
+# Các bot của trang Chatbot (chatbot_store.py). File này còn giữ token bot.
 server/chatbots.json
-# Hòm thư + Web Push: state chạy thật (STATE_DIR mặc định là chính server/ khi chưa
-# đặt NAOTA_STATE_DIR). vapid.json chứa KHOÁ RIÊNG - lọt vào repo là ai cũng đẩy được
-# thông báo giả tới trình duyệt đã đăng ký.
+# Hòm thư và thông báo đẩy. vapid.json là KHOÁ RIÊNG: lọt ra ngoài thì ai cũng gửi được
+# thông báo giả tới mọi trình duyệt đã đăng ký.
 server/inbox.json
 server/vapid.json
 server/push_subs.json
-# push_policy.json: the notification policy's live state (digest queue, daily count). It was committed by
-# mistake, so every update stashed it and then warned that local changes could not be restored.
+# Trạng thái đang chạy của luật thông báo (hàng chờ gom tin, số tin trong ngày). Nó từng bị
+# commit nhầm, nên lần cập nhật nào cũng phải cất nó đi rồi báo không trả lại được.
 server/push_policy.json
+# Nhật ký hội thoại của các bot (chatbot_log.py).
 server/chatbot-logs/
-# Video làm bằng HyperFrames (rất nặng, không thuộc mã nguồn)
+
+# ==== Video làm bằng HyperFrames: rất nặng, không phải mã ====
 videos/
 
-# Vault mặc định in-repo (dữ liệu cá nhân, không version)
+# ==== Vault mặc định nằm trong kho: dữ liệu cá nhân ====
 vault/
 
-# Bộ nhớ cá nhân của project brain (thay đổi mỗi phiên, không cần version)
+# ==== Bộ nhớ riêng của brain dự án: đổi mỗi phiên ====
 brain/Memory/
 
-# Dev artifact - repo ngoài clone về để tham khảo (rất nặng, có .git riêng)
+# ==== Kho mã người khác clone về để tham khảo: rất nặng, có .git riêng ====
 .learn/
 
-# Cache/artifact của công cụ dev. Các thư mục này phải được bỏ qua trong mọi clone.
-# .git/info/exclude trên máy một người - mà file đó KHÔNG được commit. Nghĩa là bất kỳ ai
-# clone mới hay fork dự án đều thấy chúng hiện ra untracked, và 106MB index của GitNexus
-# commit được. test_ignore_files.py bắt được đúng chỗ này khi chạy trên CI.
+# ==== Bộ đệm của công cụ làm mã ====
+# Phải chặn ở đây để mọi bản clone đều bỏ qua. Chặn bằng .git/info/exclude chỉ có tác dụng
+# trên một máy, vì file đó không được commit: người clone mới hay fork sẽ thấy chúng hiện
+# lên, và chỉ mục 106 MB của GitNexus commit được. test_ignore_files.py bắt lỗi này trên CI.
 .gitnexus/
 .superpowers/
 .claude/worktrees/
 .codex-tmp/
 
-# Cấu hình chạy dev preview cục bộ (đường dẫn theo máy, không thuộc sản phẩm)
+# ==== Cấu hình xem thử khi làm mã: đường dẫn riêng từng máy ====
 .claude/launch.json
 
-# Thư mục CHA chứa MỌI second brain (mô hình mới) - DỮ LIỆU CÁ NHÂN, không đẩy vào repo code.
-# Backup riêng lên git repo khác (xem comment bind-mount trong docker-compose.yml).
+# ==== Thư mục cha chứa mọi second brain: dữ liệu cá nhân ====
+# Sao lưu sang một kho git khác (xem ghi chú bind-mount trong docker-compose.yml).
 brains/
-# Bản backup brain do server tự tạo (DỮ LIỆU CÁ NHÂN) - tuyệt đối không version.
+# Bản sao lưu brain do server tự tạo. Không bao giờ vào git.
 brains-backup/
 
-# Dữ liệu CÁ NHÂN trong brain mặc định CŨ (không version): bộ nhớ, cache số liệu KD,
-# automations (chứa chat_id). Cấu trúc thư mục + agent/workflow mẫu vẫn được version.
+# ==== Brain mặc định kiểu cũ ====
+# Chỉ giữ cấu trúc thư mục và agent, workflow mẫu. Phần cá nhân bị chặn: bộ nhớ, số liệu
+# kinh doanh lưu tạm, ảnh đính kèm, automations (có chat_id).
 Brain Default/Memory/
 Brain Default/05 - Data Cache/
 Brain Default/Attachments/
 Brain Default/Naota/automations.json
 
-# Brain Default mẫu sau khi gom vào brain/ - chỉ commit cấu trúc + agent/workflow mẫu,
-# KHÔNG commit dữ liệu cá nhân (bộ nhớ, cache số liệu KD, attachments, automations chứa chat_id).
+# Cùng quy tắc cho Brain Default mẫu sau khi được chuyển vào brain/.
 brain/Brain Default/Memory/
 brain/Brain Default/05 - Data Cache/
 brain/Brain Default/Attachments/
 brain/Brain Default/Naota/automations.json
 
-# Skill bị tắt (chuyển vào .disabled khi tắt) - trạng thái cục bộ, không version
+# ==== Skill đang tắt (bị chuyển vào .disabled): trạng thái riêng từng máy ====
 **/.claude/skills/.disabled/
 
-# File rác / script cá nhân ở gốc (không thuộc sản phẩm public)
-# Đã gỡ hai dòng /agents và /workflows: chúng sinh ra để che hai file rác 28 byte
-# (mảnh log "- Move: <brain>\agents -" do một lệnh redirect hỏng), nhưng hệ quả là chặn vĩnh
-# viễn việc tạo thư mục agents/ hay workflows/ THẬT ở gốc. Hai file rác đã xoá hẳn.
+# ==== Script cá nhân ở gốc kho ====
+# Từng có hai dòng /agents và /workflows để che hai file rác 28 byte do một lệnh chuyển hướng
+# hỏng tạo ra. Cái giá là không ai tạo được thư mục agents/ hay workflows/ thật ở gốc. Hai file
+# rác đã bị xoá nên hai dòng đó cũng đã bỏ.
 parse_ads*.ps1
 
-# OS
+# ==== Hệ điều hành ====
 .DS_Store
 Thumbs.db
 desktop.ini
 server/stop-last.log
 
-# Playwright MCP ghi snapshot/console vào cwd khi kiểm tra dashboard
+# ==== Playwright MCP ghi ảnh chụp và console ra thư mục hiện tại khi kiểm dashboard ====
 .playwright-mcp/
 server/.mcp_agy_*.json
 server/settings.json.bak*
-# File ngữ cảnh Antigravity CLI sinh ra mỗi lượt chạy (rác của máy đang chạy, không phải mã)
+# Ngữ cảnh mà Antigravity CLI ghi ra mỗi lượt chạy. Rác của máy đang chạy.
 server/.naota-agy/
-# Bộ phán xử hội thoại nhóm: kho quyết định + ca đã học chứa CHỮ CHAT CỦA KHÁCH, không bao giờ lên git.
+# Bộ phán xử hội thoại nhóm: các quyết định và ca đã học chứa chữ chat của khách. Không vào git.
 server/chatbot_reply_policy.sqlite3*
 server/reply_policy_cwd/
-# Tài khoản kênh của bot (token đã mã hoá) là dữ liệu chạy, không phải mã nguồn.
+# Tài khoản kênh của bot (token đã mã hoá). Dữ liệu chạy.
 server/channel_accounts.json
 
-# Bộ đo tai nghe (tools/stt_bench): clip âm thanh và kết quả, không lên git
+# ==== Bộ đo nhận giọng nói (tools/stt_bench): đoạn âm thanh và kết quả đo ====
 server/stt_bench/
-# Loop watchdog heartbeat and restart log (server/loop_watch.py): runtime state written to the default state dir server/.
+# Nhịp tim và nhật ký khởi động lại của bộ canh vòng lặp (server/loop_watch.py).
 server/loop_beat.json
 server/loop_restarts.json
-# Naota Core's notice rules and the engine-down notice state (STATE_DIR defaults to server/).
+# Luật báo tin của Naota Core và trạng thái báo "bộ não ngừng chạy".
 server/notify_policy.json
 server/engine_down_notified.json
 server/client_errors.json
 server/client_errors.tmp
 
-# Ghi chép nội bộ của người làm mã (nhật ký, luật cho phiên Claude Code): không phát cho khách
+# ==== Ghi chép của người làm mã (nhật ký, luật cho phiên Claude Code): không giao cho khách ====
 /NHAT-KY.md
 /.claude/CLAUDE.md
 
-# Dữ liệu server tự sinh khi chạy (bộ đệm đồ thị, hàng việc GitHub, sự kiện webhook, tin đã đọc): không lên git
+# ==== Server tự sinh khi chạy: đồ thị đệm, hàng việc GitHub, sự kiện webhook, tin đã đọc ====
 server/cache/
 server/connect_smoke.json
 server/github_work.db*
@@ -246,6 +251,6 @@ server/news_read.json
 server/webhook_events.sqlite3*
 /.claude/settings.local.json
 
-# Desktop installers built by packaging/ (CI publishes them on the "desktop" release)
+# ==== Bộ cài máy tính do packaging/ tạo (CI đưa lên bản phát hành "desktop") ====
 /dist/
 packaging/windows/Vietnamese.isl
