@@ -38,6 +38,9 @@ const MAIN_PARTS = [
   'improvement_loops.py',
   'scheduler_glue.py',
   'routes/voice.py',
+  'routes/home_ollama.py',
+  'telegram_core.py',
+  'bot_turn_parts.py',
 ];
 
 function mainFamilySource() {
