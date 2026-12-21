@@ -93,7 +93,10 @@ Với mỗi họ: **Tìm ở đâu**, **Dấu hiệu**, **Bằng chứng tối t
 
 ### Chuyển hướng và giả yêu cầu (`redirect-csrf`)
 - Dấu hiệu: tham số `next`, `redirect_uri` không giới hạn đích; hành động đổi dữ liệu qua `GET`;
-  cookie phiên không `SameSite` và không có token chống CSRF; CORS phản chiếu mọi origin kèm cookie.
+  cookie phiên ghi `SameSite=None` (hoặc không ghi, rồi xem mặc định thật của trình duyệt đích) và không
+  có token chống CSRF; tên miền con do người khác kiểm soát vẫn là "cùng site", `SameSite` không chặn
+  họ; CORS phản chiếu mọi origin kèm cookie. Route chỉ nhận token bearer gửi tay (không phải cookie
+  trình duyệt tự gửi) thì không phải CSRF.
 - Bằng chứng: trang lạ khiến trình duyệt của nạn nhân làm được một hành động, hoặc đưa token tới
   đích lạ.
 
