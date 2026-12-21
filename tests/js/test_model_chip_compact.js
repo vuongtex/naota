@@ -64,7 +64,7 @@ check(
 check(
   'a broken pin is still visible, through the dot colour',
   /classList\.toggle\('is-pin-broken', pinFailed && !fallbackRoute\)/.test(pickerJs) &&
-    styleCss.includes('.mb-chip.is-pin-broken .mb-dot { background: var(--warn-ink); }'),
+    styleCss.includes('.mauchon-the.is-pin-broken .mauchon-cham { background: var(--warn-ink); }'),
 );
 check(
   'the session pin stays visible: a pin icon on the chip, spelled out for screen readers',
@@ -72,8 +72,8 @@ check(
     /icon\.hidden = !\(chatPin \|\| pinFailed\);/.test(pickerJs) &&
     /icon\.innerHTML = typeof ic === 'function' \? ic\('pin'\)/.test(pickerJs) &&
     /', ' \+ window\.t\('mpick\.pin'\)/.test(pickerJs) &&
-    styleCss.includes('.mb-pin[hidden] { display: none; }') &&
-    styleCss.includes('.mb-chip.is-pin-broken .mb-pin { color: var(--warn-ink); }'),
+    styleCss.includes('.mauchon-ghim[hidden] { display: none; }') &&
+    styleCss.includes('.mauchon-the.is-pin-broken .mauchon-ghim { color: var(--warn-ink); }'),
 );
 check(
   'pinning is unchanged: choosing a model still pins it to the open session',
@@ -89,19 +89,19 @@ check(
   'phone: chip stays in the composer beside Effort, nothing moves it into the header',
   !/getElementById\(["']mb(Open|Pop)["']\)|insertBefore\(mb(Open|Pop)/.test(mobileJs) &&
     !/#mbOpen|#mbPop/.test(consoleCss) &&
-    consoleCss.includes('.hud-top .new-chat-btn { margin-left: auto; }') &&
-    styleCss.includes('.hud-voice .mb-pop { width: min(340px, calc(100vw - 32px)); }'),
+    consoleCss.includes('.man-tren .moi-tro-nut { margin-left: auto; }') &&
+    styleCss.includes('.man-giong .mauchon-noi { width: min(340px, calc(100vw - 32px)); }'),
 );
 check(
   'long model names are cut with ...',
-  /#mbModelTxt \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/.test(styleCss) &&
-    !styleCss.includes('#cpChips .mb-chip { max-width: 42vw; }'),
+  /#mauchonMohinhChu \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/.test(styleCss) &&
+    !styleCss.includes('#hopcCacthe2 .mauchon-the { max-width: 42vw; }'),
 );
 
 // ---------- scroll hold, exercised on a fake chat area ----------
 // The hold is implemented in chat-scroll.js, which the Team chat shares.
 const chatScroll = require(path.join(dashboardDir, 'chat-scroll.js'));
-const HOLD_SELECTOR = '.msg-acts:hover, .jr-chat:hover';
+const HOLD_SELECTOR = '.tin-lam:hover, .camxuc-tro:hover';
 
 function makeChatArea(hasMouse) {
   let now = 10000;

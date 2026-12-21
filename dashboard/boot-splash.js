@@ -1,6 +1,6 @@
-// boot-splash.js: the screen shown while Naota starts.
+// mo-splash.js: the screen shown while Naota starts.
 //
-// One start-up screen from the first paint until the interface is ready to use. #bootSplash is
+// One start-up screen from the first paint until the interface is ready to use. #moSplash is
 // plain HTML at the top of <body>, so it is there before any script runs; this file only decides
 // when to take it away:
 //
@@ -30,7 +30,7 @@
 	const DATA_MAX_MS = 4000; // once the first page is open, how long its data may hold the splash
 	const CHECK_MS = 40; // interval between looks for a visible "Loading..." line
 	const QUIET_MS = 80; // loader-free time needed before leaving (lists can load one after another)
-	const FADE_MS = 150; // same as the .boot-splash transition in console.css
+	const FADE_MS = 150; // same as the .mo-splash transition in console.css
 	const JUST_STARTED_S = 120;
 
 	// Screen size from the test environment when given, otherwise from the window.
@@ -85,7 +85,7 @@
 	// meant to stay (the "Loading more..." line closing an endless list).
 	function skipped(n) {
 		if (!n.closest) return false;
-		return Boolean(n.closest('#bootSplash') || n.closest('[data-boot-skip]'));
+		return Boolean(n.closest('#moSplash') || n.closest('[data-boot-skip]'));
 	}
 
 	// Is any "Loading..." line in sight outside the splash? `nodes` is a list of elements.
@@ -141,7 +141,7 @@
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 	if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-	const splash = document.getElementById('bootSplash');
+	const splash = document.getElementById('moSplash');
 	let finished = !splash;
 	let openedAt = 0;
 	let calmSince = 0;
@@ -188,7 +188,7 @@
 			const fingerprint = document.getElementById('naota-fresh') || {};
 			const info = JSON.parse(fingerprint.textContent || '{}');
 			if (!justStarted(info)) return;
-			const secondLine = document.getElementById('bootSub');
+			const secondLine = document.getElementById('moDuoi');
 			if (secondLine) secondLine.hidden = false;
 		} catch (err) {
 			// No readable block: nothing extra to show.

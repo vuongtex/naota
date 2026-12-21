@@ -240,7 +240,7 @@ function nhapGiong(txt) {
 	}
 	if (!dictationBubble || !dictationBubble.isConnected) {
 		const elem = document.createElement('div');
-		elem.className = 'msg msg-user msg-nhap-giong';
+		elem.className = 'msg tin-nguoi2 tin-nhap-giong';
 		elem.innerHTML = '<div class="bubble"><div class="utext"></div></div>';
 		appendToChat(elem);
 		dictationBubble = elem;
@@ -262,7 +262,7 @@ fetch('/config')
 
 // == Orb state ==
 function setOrbState(orbMode, labelText, petMood) {
-	orbState.className = 'orb-state ' + orbMode;
+	orbState.className = 'cau-trthai ' + orbMode;
 	orbState.textContent = labelText;
 	const isThinking = orbMode === 'thinking';
 	thinkingOn = isThinking;
@@ -586,7 +586,7 @@ function drawFollow() {
 	if (num === str.shown) return;
 	str.shown = num;
 	str.el.querySelector('.bubble').innerHTML =
-		num > 0 ? escapeHtml(chunker.takeWords(fullText, num)) : '<span class="theo-loi-cho">…</span>';
+		num > 0 ? escapeHtml(chunker.takeWords(fullText, num)) : '<span class="theo-loi3-cho">…</span>';
 	stickToBottom();
 }
 // Finish: render fully (reading done or turn changed), or freeze at the point
@@ -770,7 +770,7 @@ function setVoiceMode(modeName) {
 }
 
 // == Calling (voice-call-spec section 4) == Pressing the mic calls Naota. The
-// call bar (call-bar.js) above the chat shows where the call stands, with mute
+// call bar (goi-thanh.js) above the chat shows where the call stands, with mute
 // and hang-up buttons, its state taken from the orb's real sources (turn
 // director, attention gate, Live session). Declared with `var` rather than
 // let/const because refreshOrb can run before this line, and the temporal dead
@@ -1154,7 +1154,7 @@ function stopLevelWatch() {
 }
 
 function refreshVoiceFocus() {
-	const btnEl = document.getElementById('voiceFocusResume');
+	const btnEl = document.getElementById('giong2TapTiep');
 	if (!btnEl) return;
 	btnEl.hidden = !talkMode || !listenGate.waiting();
 	const canWake =
@@ -1635,7 +1635,7 @@ async function recheckLoginAfterRefusal() {
 	if (!(str && str.auth_required && !str.authed)) return;
 	showOffline(false);
 	await setupAuthGate();
-	const failure = document.getElementById('authErr');
+	const failure = document.getElementById('dangnhapLoi');
 	if (signedInHere && failure && authOverlay && authOverlay.classList.contains('open'))
 		failure.textContent = window.t('app.ws_login_lost');
 }
@@ -2101,7 +2101,7 @@ function onServerMessage(pkt) {
 			// read-aloud reminder plays its voice note right away.
 			if (!wasCalled) playReminder(elm, pkt.content || '');
 			// The memory receipt line is not a real message: no reactions and never spoken.
-			if (elm && elm.classList.contains('msg-nho')) {
+			if (elm && elm.classList.contains('tin-nho')) {
 				stickToBottom();
 				announceSessions();
 				return;
@@ -2290,7 +2290,7 @@ function onServerMessage(pkt) {
 		announceTurn(chatId);
 		if (isViewed) {
 			drawSteps(run, true);
-			showActivity(Icons.msg('check', window.t('app.act_analyzing'), { cls: 'ic-ok' }));
+			showActivity(Icons.msg('check', window.t('app.act_analyzing'), { cls: 'hinh-on' }));
 		}
 	} else if (pkt.type === 'stream') {
 		if (!run) return;
@@ -2721,7 +2721,7 @@ let stoppedTurns = {},
 	turnCounter = 0;
 
 // Show the connection loss INSIDE the chat. The orb already says "ĐANG KẾT NỐI
-// LẠI", but it lives in .hud-body, which is hidden entirely on the Chat page, so
+// LẠI", but it lives in .man-than, which is hidden entirely on the Chat page, so
 // where the user types there is no sign at all. The chat area is visible on
 // every page. Wait 2.5 seconds before showing it: iOS closes the socket whenever
 // the page is hidden and reconnects a beat later, so reporting instantly would
@@ -3431,7 +3431,7 @@ function selectionContext() {
 			(selection.anchorNode.nodeType === 1
 				? selection.anchorNode
 				: selection.anchorNode.parentElement);
-		if (graphNode && graphNode.closest && graphNode.closest('#chatInput, .chat-input, .msg-user'))
+		if (graphNode && graphNode.closest && graphNode.closest('#chatInput, .chat-input, .tin-nguoi2'))
 			return '';
 		return String(selection.toString() || '').trim();
 	} catch (err) {
@@ -3503,7 +3503,7 @@ function updateUserMsg(txt, rawText) {
 	if (!txt || !txt.trim()) return;
 	const lastUserMsg = [...chatLog].reverse().find((msg) => msg.role === 'user');
 	if (rawText && (!lastUserMsg || lastUserMsg.text.trim() !== rawText.trim())) return;
-	const userNodes = chatArea.querySelectorAll('.msg-user:not(.msg-nhap-giong)');
+	const userNodes = chatArea.querySelectorAll('.tin-nguoi2:not(.tin-nhap-giong)');
 	const elem = userNodes[userNodes.length - 1];
 	if (elem) {
 		elem.dataset.text = txt;
@@ -3525,7 +3525,7 @@ function updateUserMsg(txt, rawText) {
 function dropLastUserMsg(rawText) {
 	const lastUserMsg = [...chatLog].reverse().find((msg) => msg.role === 'user');
 	if (rawText && (!lastUserMsg || lastUserMsg.text.trim() !== rawText.trim())) return false;
-	const userNodes = chatArea.querySelectorAll('.msg-user:not(.msg-nhap-giong)');
+	const userNodes = chatArea.querySelectorAll('.tin-nguoi2:not(.tin-nhap-giong)');
 	const elem = userNodes[userNodes.length - 1];
 	if (elem && elem.parentNode) elem.parentNode.removeChild(elem);
 	for (let idx = chatLog.length - 1; idx >= 0; idx--) {
@@ -3545,7 +3545,7 @@ const NOTE_SHOW_MS = 6000;
 function flashNote(txt) {
 	if (!txt) return;
 	const elm = document.createElement('div');
-	elm.className = 'msg msg-ghichu';
+	elm.className = 'msg tin-ghichu';
 	elm.textContent = txt;
 	appendToChat(elm);
 	stickToBottom();
@@ -3559,7 +3559,7 @@ function flashNote(txt) {
 function noteRouteSwitch(txt) {
 	if (!txt) return;
 	const elm = document.createElement('div');
-	elm.className = 'msg msg-ghichu msg-doiduong';
+	elm.className = 'msg tin-ghichu msg-doiduong';
 	elm.textContent = txt;
 	appendToChat(elm);
 	stickToBottom();
@@ -3655,7 +3655,7 @@ function reloadSession() {
 					// Messages that have an id (from history or a turn_saved packet) get their
 					// reaction row back; older stored messages without an id get no button.
 					try {
-						if (run.mid != null && window.NaotaChatReactions && !elm.classList.contains('msg-nho'))
+						if (run.mid != null && window.NaotaChatReactions && !elm.classList.contains('tin-nho'))
 							window.NaotaChatReactions.attach(elm, {
 								sid: activeSid,
 								mid: run.mid,
@@ -3747,7 +3747,7 @@ function drawPlainMsg(msg, brainPath) {
 			.trim();
 	} catch (err) {}
 	const elem = document.createElement('div');
-	elem.className = 'msg ' + (msg.role === 'user' ? 'msg-user' : 'msg-naota') + ' msg-plain';
+	elem.className = 'msg ' + (msg.role === 'user' ? 'tin-nguoi2' : 'msg-naota') + ' tin-plain';
 	if (msg.role === 'user') elem.dataset.text = txt;
 	const bubbleEl = document.createElement('div');
 	bubbleEl.className = 'bubble';
@@ -3852,7 +3852,7 @@ function drawStoredMsg(msg, ownerBrain, ownerSid) {
 		};
 		record.pinned = !!msg.pinned; // pinned into the chat contents (marks rail)
 		try {
-			if (window.NaotaChatReactions && !elm.classList.contains('msg-nho'))
+			if (window.NaotaChatReactions && !elm.classList.contains('tin-nho'))
 				window.NaotaChatReactions.attach(elm, {
 					sid: ownerSid,
 					mid: msg.id,
@@ -3909,10 +3909,10 @@ function pinBottom(token, holdMs) {
 }
 
 // The FIRST bubble in the view. Reverse insertion must anchor to it, not to
-// firstChild: the top of the view holds pre-placed fixtures (#chatMarks) that
+// firstChild: the top of the view holds pre-placed fixtures (#troMarks) that
 // would count as first, and inserting ahead pushes them out of place. With no
 // messages it returns null and appendToChat falls back to inserting before
-// #newMsgBtn.
+// #moiTinNut.
 function chatTop() {
 	return chatArea.querySelector('.msg');
 }
@@ -3932,14 +3932,14 @@ function removeOlderPrompt() {
 // for auto-loading and as a manual button. Inserted only when older messages
 // DEFINITELY exist: `.transcript:empty::after` is the "Nói hoặc gõ để bắt đầu"
 // prompt, and a permanent child node would silently hide it (the same trap noted
-// for #newMsgBtn).
+// for #moiTinNut).
 function showOlderPrompt() {
 	removeOlderPrompt();
 	if (!oldestMsgEl || !oldestMsgEl.con) return;
 	const obj = document.createElement('div');
-	obj.className = 'older-seed';
-	obj.innerHTML = `<button type="button" class="older-btn">${escapeHtml(window.t('app.older_load'))}</button>`;
-	obj.querySelector('.older-btn').onclick = () => loadEarlierMsgs();
+	obj.className = 'cu-seed';
+	obj.innerHTML = `<button type="button" class="cu-nut">${escapeHtml(window.t('app.older_load'))}</button>`;
+	obj.querySelector('.cu-nut').onclick = () => loadEarlierMsgs();
 	chatArea.insertBefore(obj, chatTop());
 	olderPrompt = obj;
 	if (typeof IntersectionObserver !== 'function') return; // without it, the manual button still works
@@ -3956,7 +3956,7 @@ async function loadEarlierMsgs() {
 	const snap = oldestMsgEl;
 	if (!snap || !snap.con || snap.dangTai) return;
 	snap.dangTai = true;
-	const olderBtn = olderPrompt && olderPrompt.querySelector('.older-btn');
+	const olderBtn = olderPrompt && olderPrompt.querySelector('.cu-nut');
 	if (olderBtn) {
 		olderBtn.disabled = true;
 		olderBtn.textContent = window.t('app.older_loading');
@@ -4271,14 +4271,14 @@ function clearOpenNotice() {
 function showOpenNoticeLine(sessId, noticeKind) {
 	clearOpenNotice();
 	const elm = document.createElement('div');
-	elm.className = 'msg msg-ghichu msg-open-notice';
+	elm.className = 'msg tin-ghichu tin-mo-notice';
 	elm.setAttribute('role', 'status');
 	const txt = document.createElement('span');
 	const noticeKeys = { slow: 'app.open_slow', stale: 'app.open_stale', failed: 'app.open_failed' };
 	txt.textContent = window.t(noticeKeys[noticeKind] || noticeKeys.failed);
 	const button = document.createElement('button');
 	button.type = 'button';
-	button.className = 'older-btn';
+	button.className = 'cu-nut';
 	button.textContent = window.t('app.open_retry');
 	button.onclick = () => {
 		clearOpenNotice();
@@ -4491,7 +4491,7 @@ function actsHtml(speaker, timeMs, resendable) {
 // part is the QUESTION right above it, so look at the latest user message
 // already in the pane (appendToChat inserts in order, so it is present by now).
 function latestUserText() {
-	const userEls = chatArea.querySelectorAll('.msg-user');
+	const userEls = chatArea.querySelectorAll('.tin-nguoi2');
 	const elm = userEls.length ? userEls[userEls.length - 1] : null;
 	return elm ? elm.dataset.text || '' : '';
 }
@@ -4593,7 +4593,7 @@ window.NaotaChuNguoiGo = chuNguoiGo; // reused by console.js for chat previews
 function attachmentsMarkup(attList) {
 	if (!attList || !attList.length) return '';
 	return (
-		`<div class="msg-attach">` +
+		`<div class="tin-dinh">` +
 		attList
 			.map((item) => {
 				const link = item.url || item.preview || '';
@@ -4601,7 +4601,7 @@ function attachmentsMarkup(attList) {
 					const escapedUrl = escapeHtml(link),
 						viewedTurn = escapeHtml(item.name || '');
 					return (
-						`<a class="nt-img-link att-img" href="${escapedUrl}" data-img-ten="${viewedTurn}"` +
+						`<a class="nt-img-link kem-anh" href="${escapedUrl}" data-img-ten="${viewedTurn}"` +
 						` target="_blank" rel="noopener" data-i18n-title="chat.att_zoom"` +
 						` title="${escapeHtml(t('chat.att_zoom'))}">` +
 						`<img src="${escapedUrl}" alt="${viewedTurn}" loading="lazy"></a>`
@@ -4611,7 +4611,7 @@ function attachmentsMarkup(attList) {
 				// type): say it can't be viewed again rather than pretending it is a normal
 				// attachment.
 				if (item.kind === 'image') return isImageExpired(item.name);
-				return `<span class="file-tag">${ic('file-text')} ${escapeHtml(item.name || '')}</span>`;
+				return `<span class="tep2-nhan">${ic('file-text')} ${escapeHtml(item.name || '')}</span>`;
 			})
 			.join('') +
 		`</div>`
@@ -4623,10 +4623,10 @@ function attachmentsMarkup(attList) {
 // `applyDom()` pass that runs when the dictionary lands fixes it.
 function isImageExpired(nameKey) {
 	return (
-		`<span class="att-mat" data-i18n-title="chat.att_gone_hint"` +
+		`<span class="kem-mat3" data-i18n-title="chat.att_gone_hint"` +
 		` title="${escapeHtml(t('chat.att_gone_hint'))}">` +
-		`${ic('image')}<span class="att-mat-ten">${escapeHtml(nameKey || '')}</span>` +
-		`<span class="att-mat-note" data-i18n="chat.att_gone">` +
+		`${ic('image')}<span class="kem-mat3-ten2">${escapeHtml(nameKey || '')}</span>` +
+		`<span class="kem-mat3-ghi" data-i18n="chat.att_gone">` +
 		`${escapeHtml(t('chat.att_gone'))}</span></span>`
 	);
 }
@@ -4635,11 +4635,11 @@ function isImageExpired(nameKey) {
 // (users read that as "the app is broken", not "expired").
 function patchBrokenImages(rootEl) {
 	if (!rootEl) return;
-	rootEl.querySelectorAll('.msg-attach img').forEach((imgEl) => {
+	rootEl.querySelectorAll('.tin-dinh img').forEach((imgEl) => {
 		imgEl.addEventListener(
 			'error',
 			() => {
-				const linkEl = imgEl.closest('a.att-img') || imgEl;
+				const linkEl = imgEl.closest('a.kem-anh') || imgEl;
 				const nameKey = imgEl.getAttribute('alt') || '';
 				const tempEl = document.createElement('span');
 				tempEl.innerHTML = isImageExpired(nameKey);
@@ -4654,7 +4654,7 @@ function appendUserMessage(txt, attList, timeMs, sourceVia) {
 	const source = sourceVia || gateSource(txt);
 	txt = chuNguoiGo(txt);
 	const elem = document.createElement('div');
-	elem.className = 'msg msg-user';
+	elem.className = 'msg tin-nguoi2';
 	elem.dataset.text = txt || ''; // keep the original text so rewind is exact
 	const attMarkup = attachmentsMarkup(attList);
 	// Long messages (>10 lines or >900 chars) are collapsed behind "Xem thêm"
@@ -4665,7 +4665,7 @@ function appendUserMessage(txt, attList, timeMs, sourceVia) {
 			(longText ? window.NaotaActs.clampButtonHtml(false) : '')
 		: '';
 	const sourceLabel = source
-		? `<div class="msg-via">${escapeHtml(window.t('chat.via_gate', { src: source }))}</div>`
+		? `<div class="tin-via">${escapeHtml(window.t('chat.via_gate', { src: source }))}</div>`
 		: '';
 	elem.innerHTML =
 		`${sourceLabel}<div class="bubble">${textMarkup}${attMarkup}</div>` +
@@ -4697,13 +4697,13 @@ function sendAddon(note, files, goalInfo) {
 	chatInput.style.height = 'auto';
 	if (fileAtts.length) dropAttachments();
 	appendUserMessage(note, fileAtts);
-	const userBubbles = chatArea.querySelectorAll('.msg-user'),
+	const userBubbles = chatArea.querySelectorAll('.tin-nguoi2'),
 		elem = userBubbles[userBubbles.length - 1];
 	logTurn('user', message, fileAtts);
 	if (elem) {
 		elem.classList.add('msg-steer');
 		const noteEl = document.createElement('div');
-		noteEl.className = 'steer-note';
+		noteEl.className = 'lai-ghi';
 		noteEl.textContent = window.t('app.steer_sent');
 		elem.appendChild(noteEl);
 		addonStatusEls[clientId] = noteEl;
@@ -4773,10 +4773,10 @@ function placeTurnLast(run) {
 // button is active; restored rounds show it disabled.
 function addGoalRound(roundInfo, isLive) {
 	const elem = document.createElement('div');
-	elem.className = 'msg msg-goal-round';
+	elem.className = 'msg tin-muctieu-vong';
 	const busyNow = !!(isLive && window.NaotaLenh && window.NaotaLenh.dangCoMucTieu());
 	elem.innerHTML = window.NaotaLenh.vongHtml(roundInfo, busyNow);
-	const button = elem.querySelector('.goal-round-stop');
+	const button = elem.querySelector('.muctieu-vong-dung');
 	if (button)
 		button.addEventListener('click', () => {
 			if (window.NaotaLenh) window.NaotaLenh.dungMucTieu();
@@ -4892,7 +4892,7 @@ function addErrorMessage(txt) {
 // not a conversation turn.
 function addCommandReply(markdownText) {
 	const elem = document.createElement('div');
-	elem.className = 'msg msg-naota msg-lenh';
+	elem.className = 'msg msg-naota tin-lenh';
 	elem.innerHTML = `<div class="bubble">${markdownToHtml(String(markdownText || ''))}</div>`;
 	elem.dataset.md = String(markdownText || '');
 	appendToChat(elem);
@@ -4939,7 +4939,7 @@ function markdownToHtml(txt, brainPath, imageVersion) {
 	const parts = [];
 	txt = txt.replace(/```(?:\w+)?\n?([\s\S]*?)```/g, (whole, errCode) => {
 		parts.push(
-			`<div class="code-wrap"><button class="code-copy" type="button">⧉ Copy</button><pre class="code-block">${escapeText(errCode.replace(/\n$/, ''))}</pre></div>`,
+			`<div class="ma-bao"><button class="ma-chep" type="button">⧉ Copy</button><pre class="ma-khoi">${escapeText(errCode.replace(/\n$/, ''))}</pre></div>`,
 		);
 		return ` B${parts.length - 1} `;
 	});
@@ -4961,7 +4961,7 @@ function markdownToHtml(txt, brainPath, imageVersion) {
 		const rowsMarkup = payload
 			.map((resp2) => `<tr>${resp2.map((each) => `<td>${escapeText(each)}</td>`).join('')}</tr>`)
 			.join('');
-		return ` T${parts.push(`<table class="md-table"><thead><tr>${headMarkup}</tr></thead><tbody>${rowsMarkup}</tbody></table>`) - 1} `;
+		return ` T${parts.push(`<table class="vban-bang3"><thead><tr>${headMarkup}</tr></thead><tbody>${rowsMarkup}</tbody></table>`) - 1} `;
 	});
 
 	// 2b) Images and links go through NUL placeholders so their URLs stay unescaped;
@@ -4974,7 +4974,7 @@ function markdownToHtml(txt, brainPath, imageVersion) {
 	};
 	const imageTag = (entry, altText) => {
 		const safeLink = cleanHref(entry);
-		const imgMarkup = `<img class="chat-img" style="max-width:min(100%,440px);border-radius:8px;display:block;margin:6px 0;cursor:zoom-in" src="${escapeText(entry)}" alt="${escapeText(altText || '')}" loading="lazy">`;
+		const imgMarkup = `<img class="tro-anh" style="max-width:min(100%,440px);border-radius:8px;display:block;margin:6px 0;cursor:zoom-in" src="${escapeText(entry)}" alt="${escapeText(altText || '')}" loading="lazy">`;
 		return safeLink
 			? `<a href="${escapeText(safeLink)}" target="_blank" rel="noopener">${imgMarkup}</a>`
 			: imgMarkup;
@@ -5039,16 +5039,16 @@ function formatElapsed(str) {
 function showActivity(markup) {
 	if (!activityNode) {
 		activityNode = document.createElement('div');
-		activityNode.className = 'msg msg-activity';
+		activityNode.className = 'msg tin-activity';
 		const dots = '<i></i>'.repeat(3);
-		activityNode.innerHTML = `<div class="act-bubble"><span class="act-dots">${dots}</span><span class="act-text"></span><span class="act-time"></span></div>`;
+		activityNode.innerHTML = `<div class="hd-bubble"><span class="hd-chams">${dots}</span><span class="act-text"></span><span class="hd-gio"></span></div>`;
 		activityStart = Date.now();
 		activityTick = setInterval(() => {
 			if (!activityNode) return;
 			const waitedSec = Math.floor((Date.now() - activityStart) / 1000);
 			// Hide the number for the first 3s to reduce clutter; slow calls (CLI/MCP) then
 			// show how long they have waited
-			activityNode.querySelector('.act-time').textContent =
+			activityNode.querySelector('.hd-gio').textContent =
 				waitedSec >= 3 ? formatElapsed(waitedSec) : '';
 		}, 1000);
 	}
@@ -5146,7 +5146,7 @@ try {
 // follow while the mouse is over a message) is in chat-scroll.js, shared with
 // the Team chat.
 const newMsgButton = document.createElement('button');
-newMsgButton.id = 'newMsgBtn';
+newMsgButton.id = 'moiTinNut';
 newMsgButton.type = 'button';
 
 // olderAnchor: when PREPENDING older messages (scrolling up to load more), every
@@ -5189,7 +5189,7 @@ function outsideAlpine(callback) {
 const scrollCtl = window.NaotaChatScroll.attach(chatArea, {
 	button: newMsgButton,
 	msg: '.msg',
-	hold: '.msg-acts:hover, .jr-chat:hover',
+	hold: '.tin-lam:hover, .camxuc-tro:hover',
 	near: 90,
 	suspended: () => insertingOlder || buildingBatch,
 });
@@ -5288,12 +5288,12 @@ function copyText(str) {
 }
 function showCopied(button, labelText) {
 	const prevTurn = button.textContent;
-	button.innerHTML = ic('check', { cls: 'ic-ok' }) + ' ' + window.t('app.copied');
+	button.innerHTML = ic('check', { cls: 'hinh-on' }) + ' ' + window.t('app.copied');
 	setTimeout(() => {
 		button.textContent = labelText || prevTurn;
 	}, 1200);
 }
-// Handles a click in a .msg-acts row. Rewind uses the user's ORIGINAL text
+// Handles a click in a .tin-lam row. Rewind uses the user's ORIGINAL text
 // (dataset.text) rather than reading the DOM, since long messages may be
 // collapsed and Naota messages are already HTML.
 function handleMsgAction(button) {
@@ -5359,7 +5359,7 @@ function setPinned(msgNode, enabled) {
 	if (!msgNode) return;
 	if (enabled) msgNode.dataset.pinned = '1';
 	else delete msgNode.dataset.pinned;
-	const node = msgNode.querySelector('.msg-act[data-act="pin"]');
+	const node = msgNode.querySelector('.tin-lam1[data-act="pin"]');
 	if (node) {
 		node.classList.toggle('on', !!enabled);
 		node.title = window.t(enabled ? 'cact.unpin' : 'cact.pin');
@@ -5505,7 +5505,7 @@ async function rewindFrom(msgNode, txt) {
 	if (!confirm(window.t('cact.rewind_confirm'))) return;
 	// The bubble only has the text, so the server locates the question by it,
 	// counting from the end: nth = number of later questions with identical text.
-	const after = [...chatArea.querySelectorAll('.msg-user')];
+	const after = [...chatArea.querySelectorAll('.tin-nguoi2')];
 	const nthIdx = after
 		.slice(after.indexOf(msgNode) + 1)
 		.filter((elm) => (elm.dataset.text || '') === txt).length;
@@ -5535,12 +5535,12 @@ async function rewindFrom(msgNode, txt) {
 }
 chatArea.addEventListener('click', (ev) => {
 	const run = ev.target;
-	const actionBtn = run.closest && run.closest('.msg-act');
+	const actionBtn = run.closest && run.closest('.tin-lam1');
 	if (actionBtn) {
 		handleMsgAction(actionBtn);
 		return;
 	}
-	const quotedEl = run.closest && run.closest('.msg-user .uquote');
+	const quotedEl = run.closest && run.closest('.tin-nguoi2 .na-uquote');
 	if (quotedEl) {
 		scrollToQuoted(quotedEl);
 		return;
@@ -5562,7 +5562,7 @@ function scrollToQuoted(quoteEl) {
 	quoteJump.go({
 		quote: quoteText || quoteEl.textContent,
 		candidates: () => quoteJump.before(chatArea.querySelectorAll('.msg'), msgNode),
-		skip: '.uquote',
+		skip: '.na-uquote',
 		scroller: chatArea,
 		beforeScroll: () => scrollCtl.setStuck(false),
 		loadOlder: fetchOlderPage,
@@ -5587,7 +5587,7 @@ async function fetchOlderPage() {
 // real button.
 chatArea.addEventListener('keydown', (ev) => {
 	if (ev.key !== 'Enter' && ev.key !== ' ') return;
-	const quotedEl = ev.target.closest && ev.target.closest('.msg-user .uquote');
+	const quotedEl = ev.target.closest && ev.target.closest('.tin-nguoi2 .na-uquote');
 	if (!quotedEl) return;
 	ev.preventDefault();
 	scrollToQuoted(quotedEl);
@@ -5601,9 +5601,9 @@ chatArea.addEventListener('click', (ev) => {
 		return;
 	}
 	if (!ev.target.closest) return;
-	if (ev.target.closest('.msg-acts')) return; // tapping a button itself must not close the row
-	if (ev.target.closest('.uquote')) return; // quote tap jumps to its source, not this toggle
-	if (ev.target.closest('.jr-chat')) return; // the reaction row (T2) handles its own buttons
+	if (ev.target.closest('.tin-lam')) return; // tapping a button itself must not close the row
+	if (ev.target.closest('.na-uquote')) return; // quote tap jumps to its source, not this toggle
+	if (ev.target.closest('.camxuc-tro')) return; // the reaction row (T2) handles its own buttons
 	const msgNode = ev.target.closest('.msg');
 	chatArea.querySelectorAll('.msg.acts-on').forEach((msg) => {
 		if (msg !== msgNode) msg.classList.remove('acts-on');
@@ -5698,8 +5698,8 @@ function load2dLibrary() {
 }
 
 async function startGraph() {
-	const canvas2d = document.getElementById('graph2d');
-	if (canvas2d) canvas2d.style.display = 'block'; // "" falls back to CSS #graph2d{display:none}, hiding it
+	const canvas2d = document.getElementById('na-graph2d');
+	if (canvas2d) canvas2d.style.display = 'block'; // "" falls back to CSS #na-graph2d{display:none}, hiding it
 	await load2dLibrary();
 	if (!window.ForceGraph) {
 		graphStats.innerHTML =
@@ -5838,7 +5838,7 @@ async function showNodePopup(graphNode) {
 		}
 		saveButton.innerHTML =
 			resp2 && resp2.ok
-				? ic('check', { cls: 'ic-ok' }) + ' ' + window.t('proj.instr_saved')
+				? ic('check', { cls: 'hinh-on' }) + ' ' + window.t('proj.instr_saved')
 				: ic('triangle-alert', { cls: 'ic-warn' }) + ' ' + window.t('app.err_cap');
 		setTimeout(() => {
 			saveButton.innerHTML = ic('save') + ' ' + window.t('common.save');
@@ -6000,7 +6000,7 @@ function watchGraph() {
 // == Vault structure check (Phase 1) ==
 const vaultBanner = document.getElementById('vaultBanner');
 const vbText = document.getElementById('vbText');
-const vaultInitBtn = document.getElementById('vbInit');
+const vaultInitBtn = document.getElementById('baokhoInit');
 
 async function probeVault() {
 	try {
@@ -6031,7 +6031,7 @@ vaultInitBtn.addEventListener('click', async () => {
 		form.append('brain', currentBrainPath());
 		const obj = await (await fetch('/vault/init', { method: 'POST', body: form })).json();
 		if (obj.ok) {
-			vbText.innerHTML = `${ic('check', { cls: 'ic-ok' })} ${window.t('app.created')} ${escapeHtml((obj.created || []).join(', ') || window.t('app.already_full'))}`;
+			vbText.innerHTML = `${ic('check', { cls: 'hinh-on' })} ${window.t('app.created')} ${escapeHtml((obj.created || []).join(', ') || window.t('app.already_full'))}`;
 			vaultInitBtn.style.display = 'none';
 			setTimeout(() => {
 				vaultBanner.classList.remove('show');
@@ -6045,7 +6045,7 @@ vaultInitBtn.addEventListener('click', async () => {
 });
 
 document
-	.getElementById('vbClose')
+	.getElementById('baokhoDong')
 	.addEventListener('click', () => vaultBanner.classList.remove('show'));
 
 // Theme change swaps the category palette, but the "% Vault" text got its color
@@ -6054,8 +6054,8 @@ document
 // "naota-catcolors-change" AFTER swapping the palette.
 window.addEventListener('naota-catcolors-change', function recolorConceptLabels() {
 	const colorMap = window.__naotaCatMap || {};
-	document.querySelectorAll('#conceptLabels .concept-label').forEach((elem) => {
-		const fireEl = elem.querySelector('.cl-fire');
+	document.querySelectorAll('#ykienLabels .ykien-nhan2').forEach((elem) => {
+		const fireEl = elem.querySelector('.tro2-fire');
 		const color = colorMap[elem.dataset.cat || ''];
 		if (fireEl && color) fireEl.style.color = color;
 	});
@@ -6068,7 +6068,7 @@ window.addEventListener('naota-catcolors-change', function recolorConceptLabels(
 let categoriesCache = null;
 
 function drawConceptLabels(cats, totalCount) {
-	const labelsBox = document.getElementById('conceptLabels');
+	const labelsBox = document.getElementById('ykienLabels');
 	labelsBox.innerHTML = '';
 	if (cats) categoriesCache = { categories: cats, total: totalCount };
 	if (!cats || !cats.length) return;
@@ -6100,7 +6100,7 @@ function drawConceptLabels(cats, totalCount) {
 		const posY = centerY + Math.sin(theta) * radY;
 		const sharePct = denominator ? Math.round((each.count / denominator) * 100) : 0;
 		const elem = document.createElement('div');
-		elem.className = 'concept-label';
+		elem.className = 'ykien-nhan2';
 		elem.style.left = other + '%';
 		elem.style.top = posY + '%';
 		// Color the "% Vault" text with that folder's node color (from the graph's
@@ -6113,8 +6113,8 @@ function drawConceptLabels(cats, totalCount) {
 		const categoryColor = (window.__naotaCatMap || {})[categoryKey];
 		elem.dataset.cat = categoryKey;
 		elem.innerHTML =
-			`<div class="cl-name">${escapeHtml(each.name.toUpperCase())}</div>` +
-			`<div class="cl-meta">${escapeHtml(window.t('app.cl_notes', { n: each.count }))} · <span class="cl-fire"${categoryColor ? ` style="color:${categoryColor}"` : ''}>${escapeHtml(window.t('app.cl_share', { p: sharePct }))}</span></div>`;
+			`<div class="tro2-ten">${escapeHtml(each.name.toUpperCase())}</div>` +
+			`<div class="tro2-phu">${escapeHtml(window.t('app.cl_notes', { n: each.count }))} · <span class="tro2-fire"${categoryColor ? ` style="color:${categoryColor}"` : ''}>${escapeHtml(window.t('app.cl_share', { p: sharePct }))}</span></div>`;
 		// Clicking a category label highlights that cluster in the graph.
 		elem.style.cursor = 'pointer';
 		elem.title = window.t('app.spotlight_cluster', { ten: each.name });
@@ -6128,7 +6128,7 @@ function drawConceptLabels(cats, totalCount) {
 			const enabled = graphApi._catFilter === labelKey;
 			graphApi.spotlightCategory(enabled ? null : each.name);
 			labelsBox
-				.querySelectorAll('.concept-label')
+				.querySelectorAll('.ykien-nhan2')
 				.forEach((obj) => obj.classList.remove('cl-active'));
 			if (!enabled) elem.classList.add('cl-active');
 		};
@@ -6263,17 +6263,17 @@ async function browseFolder(folderPath) {
 	}
 }
 
-document.getElementById('pickFolderBtn').addEventListener('click', () => {
+document.getElementById('chonThumucNut').addEventListener('click', () => {
 	folderModal.classList.add('open');
 	browseFolder('');
 });
 document
-	.getElementById('fmClose')
+	.getElementById('tepDong')
 	.addEventListener('click', () => folderModal.classList.remove('open'));
 folderModal.addEventListener('click', (ev) => {
 	if (ev.target === folderModal) folderModal.classList.remove('open');
 });
-document.getElementById('fmUse').addEventListener('click', () => {
+document.getElementById('tepUse').addEventListener('click', () => {
 	if (!browsePath) return;
 	addCustomBrain(browsePath);
 	graphSource.value = 'path:' + browsePath;
@@ -6369,7 +6369,7 @@ const LIGHT_SKY = {
 };
 
 function startStarfield() {
-	const canvas = document.getElementById('starfield');
+	const canvas = document.getElementById('na-starfield');
 	if (!canvas) return;
 	const audioCtx = canvas.getContext('2d');
 	let starList = [];
@@ -6481,7 +6481,7 @@ function startStarfield() {
 	};
 	function drawFn(nowTs) {
 		// When a management page (Partners, Settings...) covers the main screen nobody
-		// sees the starfield; drawing just burns CPU, and the size measurement below
+		// sees the na-starfield; drawing just burns CPU, and the size measurement below
 		// would force a layout each time. The last frame remains on the canvas for when
 		// the user comes back.
 		const isAway = parkedNow();
@@ -6678,10 +6678,10 @@ window.openStudio = (tabName) => {
 	if (window.NaotaNav && window.NaotaNav.go) window.NaotaNav.go(sessId);
 	else if (window.Alpine) Alpine.store('nav').go(sessId);
 };
-const studioLaunchBtn = document.getElementById('studioOpenBtn');
+const studioLaunchBtn = document.getElementById('xuong2MoNut');
 if (studioLaunchBtn)
 	studioLaunchBtn.addEventListener('click', () => window.openStudio('workspace'));
-document.querySelectorAll('.bstat').forEach((button) =>
+document.querySelectorAll('.demnao').forEach((button) =>
 	button.addEventListener('click', () => {
 		if (window.openStudio) window.openStudio(button.dataset.tab);
 	}),
@@ -6785,39 +6785,39 @@ function drawChips() {
 		refreshStopBtn();
 	} catch (err) {} // attaching switches voice chat to send
 	attachBar.classList.toggle(
-		'has-items',
+		'co-cacmuc',
 		queuedFiles.length > 0 || !!pinnedDoc || !!attachmentNote || !!quoteDraft,
 	);
 	attachBar.innerHTML = '';
 	if (quoteDraft && window.NaotaQuote) {
 		const chipEl = document.createElement('div');
-		chipEl.className = 'attach-chip quote-chip';
+		chipEl.className = 'dinh-the quote-chip';
 		chipEl.title = quoteDraft.text.slice(0, 600);
 		chipEl.innerHTML =
-			`<div class="chip-ico">${ic('quote')}</div>` +
-			`<div class="chip-info"><span class="chip-name">${escapeHtml(window.NaotaQuote.xemTruoc(quoteDraft.text))}</span>` +
-			`<span class="chip-meta">${escapeHtml(window.t('app.quote_meta'))}</span></div>` +
-			`<button class="chip-x" data-unquote="1" title="${escapeHtml(window.t('app.quote_remove'))}"` +
+			`<div class="the-hinh">${ic('quote')}</div>` +
+			`<div class="the-tin2"><span class="the-ten">${escapeHtml(window.NaotaQuote.xemTruoc(quoteDraft.text))}</span>` +
+			`<span class="the-phu">${escapeHtml(window.t('app.quote_meta'))}</span></div>` +
+			`<button class="the-x" data-unquote="1" title="${escapeHtml(window.t('app.quote_remove'))}"` +
 			` aria-label="${escapeHtml(window.t('app.quote_remove'))}">${ic('x')}</button>`;
 		attachBar.appendChild(chipEl);
 	}
 	if (pinnedDoc) {
 		const chipEl = document.createElement('div');
-		chipEl.className = 'attach-chip pinned';
+		chipEl.className = 'dinh-the pinned';
 		chipEl.setAttribute('role', 'button');
 		chipEl.tabIndex = 0;
 		chipEl.title = `${pinnedDoc.abs}\n${window.t('app.pin_title')}`;
 		chipEl.innerHTML =
-			`<div class="chip-ico">${ic('file-text')}</div>` +
-			`<div class="chip-info"><span class="chip-name">${escapeHtml(pinnedDoc.name)}</span>` +
-			`<span class="chip-meta">${window.t('app.pin_meta')}</span></div>` +
-			`<span class="chip-edit" aria-hidden="true">${ic('pen-line')}</span>` +
-			`<button class="chip-x" data-unpin="1" title="${window.t('app.unpin_file')}">${ic('x')}</button>`;
+			`<div class="the-hinh">${ic('file-text')}</div>` +
+			`<div class="the-tin2"><span class="the-ten">${escapeHtml(pinnedDoc.name)}</span>` +
+			`<span class="the-phu">${window.t('app.pin_meta')}</span></div>` +
+			`<span class="the-sua" aria-hidden="true">${ic('pen-line')}</span>` +
+			`<button class="the-x" data-unpin="1" title="${window.t('app.unpin_file')}">${ic('x')}</button>`;
 		// Clicking the chip goes back to the spot being edited. The X button sits inside
 		// the chip and must be excluded, otherwise unpinning would immediately reopen
 		// the file just dropped.
 		chipEl.addEventListener('click', (ev) => {
-			if (ev.target.closest && ev.target.closest('.chip-x')) return;
+			if (ev.target.closest && ev.target.closest('.the-x')) return;
 			reopenPinnedDoc();
 		});
 		chipEl.addEventListener('keydown', (ev) => {
@@ -6830,19 +6830,19 @@ function drawChips() {
 	queuedFiles.forEach((item, idx) => {
 		const chipEl = document.createElement('div');
 		chipEl.className =
-			'attach-chip' + (item.uploading ? ' uploading' : '') + (item.loi ? ' loi' : '');
+			'dinh-the' + (item.uploading ? ' uploading' : '') + (item.loi ? ' loi' : '');
 		// A freshly pasted or picked image must be ZOOMABLE straight from the attachment
 		// bar; it used to be a static thumbnail you had to send and reopen to view
 		// properly. Prefer the server URL once uploaded, and fall back to the blob
 		// during upload so the picture shows without waiting.
 		const thumbUrl = item.kind === 'image' ? item.url || item.preview || '' : '';
 		const thumbMarkup = thumbUrl
-			? `<a class="nt-img-link chip-thumb" href="${escapeHtml(thumbUrl)}"` +
+			? `<a class="nt-img-link the-anhnho" href="${escapeHtml(thumbUrl)}"` +
 				` data-img-ten="${escapeHtml(item.name || '')}" target="_blank"` +
 				` rel="noopener" data-i18n-title="chat.att_zoom"` +
 				` title="${escapeHtml(t('chat.att_zoom'))}">` +
 				`<img src="${escapeHtml(thumbUrl)}" alt=""></a>`
-			: `<div class="chip-ico">${item.uploading ? ic('loader', { cls: 'ic-spin' }) : ic('file-text')}</div>`;
+			: `<div class="the-hinh">${item.uploading ? ic('loader', { cls: 'ic-spin' }) : ic('file-text')}</div>`;
 		const metaText = item.uploading
 			? item.statusText || window.t('app.att_processing')
 			: item.statusText
@@ -6850,21 +6850,21 @@ function drawChips() {
 				: fmtSize(item.size) + (item.folder ? ` → ${escapeHtml(item.folder)}` : '');
 		const reloadBtnMarkup =
 			item.loi && item.file && !item.uploading
-				? `<button class="chip-retry" data-i="${idx}" title="${escapeHtml(window.t('app.att_retry'))}" aria-label="${escapeHtml(window.t('app.att_retry'))}">${ic('rotate-cw')}</button>`
+				? `<button class="the-lai" data-i="${idx}" title="${escapeHtml(window.t('app.att_retry'))}" aria-label="${escapeHtml(window.t('app.att_retry'))}">${ic('rotate-cw')}</button>`
 				: '';
-		chipEl.innerHTML = `${thumbMarkup}<div class="chip-info"><span class="chip-name">${escapeHtml(item.name)}</span><span class="chip-meta">${metaText}</span></div>${reloadBtnMarkup}<button class="chip-x" data-i="${idx}">${ic('x')}</button>`;
+		chipEl.innerHTML = `${thumbMarkup}<div class="the-tin2"><span class="the-ten">${escapeHtml(item.name)}</span><span class="the-phu">${metaText}</span></div>${reloadBtnMarkup}<button class="the-x" data-i="${idx}">${ic('x')}</button>`;
 		attachBar.appendChild(chipEl);
 	});
 	if (attachmentNote) {
 		const noteEl = document.createElement('div');
-		noteEl.className = 'attach-note';
+		noteEl.className = 'dinh-ghi';
 		noteEl.textContent = attachmentNote;
 		attachBar.appendChild(noteEl);
 	}
 	attachBar
-		.querySelectorAll('.chip-retry')
+		.querySelectorAll('.the-lai')
 		.forEach((node) => node.addEventListener('click', () => retryAttachment(+node.dataset.i)));
-	attachBar.querySelectorAll('.chip-x').forEach((node) =>
+	attachBar.querySelectorAll('.the-x').forEach((node) =>
 		node.addEventListener('click', () => {
 			if (node.dataset.unquote) {
 				quoteDraft = null;
@@ -7348,7 +7348,7 @@ function stopHandsFree() {
 	fromVoice = false;
 	talkMode = false;
 	voice.handsFree = false; // stop barge-in watch now, skip the 500 ms loop
-	voiceBtn.classList.remove('handsfree');
+	voiceBtn.classList.remove('na-handsfree');
 	// Call: hanging up hides the call bar, resets the mic button to "call", and
 	// makes the next call try the main route again (fallBackToStandard switches mode
 	// for ONE call only). Wrapped in try because some tests extract this function
@@ -7358,7 +7358,7 @@ function stopHandsFree() {
 		voice.muted = false;
 		callSessionId = null;
 		if (callStrip) callStrip.hide();
-		voiceBtn.classList.remove('in-call');
+		voiceBtn.classList.remove('trong-goi');
 		voiceBtn.title = window.t('bar.mic');
 		voiceBtn.setAttribute('aria-label', window.t('bar.mic'));
 		if (callState && callState.voice_mode) setVoiceMode(callState.voice_mode);
@@ -7425,14 +7425,14 @@ voiceBtn.addEventListener('click', () => {
 	}
 	talkMode = !talkMode;
 	if (talkMode) listenGate.start();
-	voiceBtn.classList.toggle('handsfree', talkMode);
+	voiceBtn.classList.toggle('na-handsfree', talkMode);
 	refreshStopBtn();
 	if (talkMode) {
 		// Pressing the mic starts a CALL: the call bar appears and the mic button
 		// becomes Hang up.
 		callMicMuted = false;
 		callSessionId = activeSid || null;
-		voiceBtn.classList.add('in-call');
+		voiceBtn.classList.add('trong-goi');
 		voiceBtn.title = window.t('call.hangup');
 		voiceBtn.setAttribute('aria-label', window.t('call.hangup'));
 		if (callStrip) {
@@ -7522,7 +7522,7 @@ setInterval(() => {
 	}
 }, 500);
 
-document.getElementById('voiceFocusResume').addEventListener('click', () => {
+document.getElementById('giong2TapTiep').addEventListener('click', () => {
 	// On a press, unlock Live audio again before the session reopens (voice-live.js
 	// unlock).
 	try {
@@ -7565,7 +7565,7 @@ document.getElementById('resetBtn').addEventListener('click', () => {
 // title bar) is gone; everything now sits directly in Settings. The localStorage
 // keys are unchanged, so nobody gets reset.
 const voiceSel = document.getElementById('voiceSel');
-const rateSelect = document.getElementById('rateSel');
+const rateSelect = document.getElementById('rateChon2');
 const storedVoice = localStorage.getItem('naota.voice') || 'en-US-EmmaMultilingualNeural';
 const storedRate = parseFloat(localStorage.getItem('naota.rate') || '1.10');
 // Listening language follows the UI language (the "Listening language" field is
@@ -7694,13 +7694,13 @@ function drawContextLine(msgNode, pkt) {
 	// away the half we have.
 	if (!msgNode || !pkt || !(pkt.ctx_path || pkt.engine)) return;
 	const existing = pkt.ctx_path === 'legacy';
-	const prevTurn = msgNode.querySelector('.msg-ctx');
+	const prevTurn = msgNode.querySelector('.tin-canh2');
 	if (prevTurn) prevTurn.remove();
 	const elm = document.createElement('div');
 	// The "saved" class (distinct styling) only means something when the turn is
 	// KNOWN to have used the saving path. Without ctx_path, do not guess; tagging it
 	// anyway lies through colour.
-	elm.className = 'msg-ctx' + (pkt.ctx_path && !existing ? ' saved' : '');
+	elm.className = 'tin-canh2' + (pkt.ctx_path && !existing ? ' saved' : '');
 	// Clicking opens the Usage page, whose level selector sits at the top; showing
 	// the active mode without saying where to change it would only frustrate.
 	elm.dataset.usageGoto = 'usage';
@@ -7733,17 +7733,17 @@ function drawContextLine(msgNode, pkt) {
 }
 
 async function updateTelegramStatus() {
-	const elm = document.getElementById('setTgStatus');
+	const elm = document.getElementById('datTgTthai');
 	if (!elm) return;
 	try {
 		const str = await (await fetch('/telegram/status')).json();
 		if (!str.enabled)
-			elm.innerHTML = ic('circle', { cls: 'ic-fill ic-dim' }) + ' ' + window.t('settings.tag_off');
+			elm.innerHTML = ic('circle', { cls: 'hinh-to2 ic-dim' }) + ' ' + window.t('settings.tag_off');
 		else if (!str.token_set)
 			elm.innerHTML = ic('triangle-alert', { cls: 'ic-warn' }) + ' ' + window.t('app.tg_no_token');
 		else
 			elm.innerHTML = str.running
-				? ic('circle', { cls: 'ic-fill ic-ok' }) +
+				? ic('circle', { cls: 'hinh-to2 hinh-on' }) +
 					' ' +
 					window.t('kanban.st_running') +
 					(str.chat_id
@@ -7755,7 +7755,7 @@ async function updateTelegramStatus() {
 		// so, nobody could guess why.
 		if (str.loi_menu_lenh)
 			elm.innerHTML +=
-				'<div class="set-note">' +
+				'<div class="dat-ghi">' +
 				ic('triangle-alert', { cls: 'ic-warn' }) +
 				' ' +
 				escapeHtml(str.loi_menu_lenh) +
@@ -7961,7 +7961,7 @@ async function setupAuthGate() {
 		// fold into the (i) button (docs/quy-uoc-dev.md, "Chữ giải thích gập vào nút
 		// (i)").
 		authOverlay.classList.add('open');
-		const failure = document.getElementById('authErr');
+		const failure = document.getElementById('dangnhapLoi');
 		if (failure) {
 			const escapeText = (str) =>
 				String(str).replace(
@@ -8018,16 +8018,16 @@ async function setupAuthGate() {
 		authOverlay.classList.add('open');
 	}
 }
-document.getElementById('authSubmit').addEventListener('click', async () => {
-	const codeBox = document.getElementById('authCodeWrap');
+document.getElementById('dangnhapGui2').addEventListener('click', async () => {
+	const codeBox = document.getElementById('dangnhapMaBao');
 	const codeInput = document.getElementById('authCode');
 	const form = new FormData();
-	form.append('username', document.getElementById('authUser').value.trim());
+	form.append('username', document.getElementById('dangnhapNguoi').value.trim());
 	form.append('password', document.getElementById('authPass').value);
 	if (codeInput && codeInput.value.trim()) form.append('code', codeInput.value.trim());
-	const rememberBox = document.getElementById('authRemember');
+	const rememberBox = document.getElementById('dangnhapRemember');
 	form.append('remember', rememberBox && !rememberBox.checked ? '0' : '1');
-	const failure = document.getElementById('authErr');
+	const failure = document.getElementById('dangnhapLoi');
 	failure.textContent = '';
 	try {
 		const resp2 = await fetch('/auth/login', { method: 'POST', body: form });
@@ -8063,7 +8063,7 @@ document.getElementById('authSubmit').addEventListener('click', async () => {
 // borrowed device unticked once it stays unticked. Only the checkbox state is
 // stored, never a name or password.
 (() => {
-	const panel = document.getElementById('authRemember');
+	const panel = document.getElementById('dangnhapRemember');
 	if (!panel) return;
 	try {
 		if (localStorage.getItem('naota.rememberLogin') === '0') panel.checked = false;
@@ -8077,7 +8077,7 @@ document.getElementById('authSubmit').addEventListener('click', async () => {
 // Eye button: shows what was typed (a Hostinger customer could not tell a typo
 // from a wrong env password). Focus remains in the field so Enter still submits.
 (() => {
-	const eyeBtn = document.getElementById('authPassEye'),
+	const eyeBtn = document.getElementById('dangnhapPassMat'),
 		passInput = document.getElementById('authPass');
 	if (!eyeBtn || !passInput) return;
 	eyeBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
@@ -8093,7 +8093,7 @@ document.getElementById('authSubmit').addEventListener('click', async () => {
 	const pwInputs = ['wzPass', 'wzPass2']
 		.map((sessId) => document.getElementById(sessId))
 		.filter(Boolean);
-	const eyeBtns = Array.from(document.querySelectorAll('#setupWizard .wz-pw-eye'));
+	const eyeBtns = Array.from(document.querySelectorAll('#setupWizard .dau2-pw-mat'));
 	if (!pwInputs.length || !eyeBtns.length) return;
 	eyeBtns.forEach((eyeBtn) => {
 		eyeBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
@@ -8109,7 +8109,7 @@ document.getElementById('authSubmit').addEventListener('click', async () => {
 	// the fix.
 	pwInputs.forEach((node) =>
 		node.addEventListener('input', () => {
-			const failure = document.getElementById('wzErr');
+			const failure = document.getElementById('dau2Loi');
 			if (failure && failure.textContent === window.t('app.pw_mismatch')) failure.textContent = '';
 		}),
 	);
@@ -8118,7 +8118,7 @@ document.getElementById('authSubmit').addEventListener('click', async () => {
 	const elm = document.getElementById(sessId);
 	if (elm)
 		elm.addEventListener('keydown', (ev) => {
-			if (ev.key === 'Enter') document.getElementById('authSubmit').click();
+			if (ev.key === 'Enter') document.getElementById('dangnhapGui2').click();
 		});
 });
 
@@ -8128,7 +8128,7 @@ document.getElementById('authSubmit').addEventListener('click', async () => {
 // `select.value` to an absent option quietly yields "", so opening Settings and
 // clicking Save reset the running model to Default with no warning.
 async function loadClaudeModels(current) {
-	const selection = document.getElementById('setClaudeModel');
+	const selection = document.getElementById('datClaudeMohinh');
 	if (!selection) return;
 	let idList = [];
 	try {
@@ -8150,17 +8150,17 @@ async function showSettings() {
 	try {
 		const str = await (await fetch('/settings')).json();
 		settingsSnapshot = str;
-		document.getElementById('setWsName').value = str.workspace_name || '';
+		document.getElementById('datWsTen').value = str.workspace_name || '';
 		document.getElementById('setEngine').value = (str.model && str.model.engine) || 'cli';
 		await loadClaudeModels((str.model && str.model.claude_model) || '');
 		fetchOrModels((str.model && str.model.openrouter_model) || '');
-		document.getElementById('setKeyHint').textContent =
+		document.getElementById('datKhoaNhac').textContent =
 			str.model && str.model.openrouter_key_set
 				? window.t('app.saved_paren', { v: str.model.openrouter_key })
 				: window.t('app.none_paren');
-		document.getElementById('setTgEnabled').checked = !!(str.telegram && str.telegram.enabled);
-		document.getElementById('setTgChat').value = (str.telegram && str.telegram.chat_id) || '';
-		document.getElementById('setTgHint').textContent =
+		document.getElementById('datTgEnabled').checked = !!(str.telegram && str.telegram.enabled);
+		document.getElementById('datTgTro').value = (str.telegram && str.telegram.chat_id) || '';
+		document.getElementById('datTgNhac').textContent =
 			str.telegram && str.telegram.token_set
 				? window.t('app.saved_paren', { v: str.telegram.token })
 				: window.t('app.none_paren');
@@ -8175,7 +8175,7 @@ async function showSettings() {
 // /auth/setup by mistake, and get 400 "account already exists". That was the
 // Save-does-nothing bug.
 async function reloadAuthRow() {
-	const snap = document.getElementById('setAuthState');
+	const snap = document.getElementById('datDnhapTrthai');
 	if (!snap) return false;
 	let item = {};
 	try {
@@ -8185,22 +8185,22 @@ async function reloadAuthRow() {
 	}
 	const ready = !item.needs_setup;
 	snap.innerHTML = ready
-		? ic('check', { cls: 'ic-ok' }) + ' ' + window.t('app.pw_set')
+		? ic('check', { cls: 'hinh-on' }) + ' ' + window.t('app.pw_set')
 		: ic('triangle-alert', { cls: 'ic-warn' }) + ' ' + window.t('app.pw_unset');
-	const entry = document.getElementById('setAuthUser');
+	const entry = document.getElementById('datDnhapNguoi');
 	if (entry && item.username) entry.value = item.username;
-	const current = document.getElementById('setAuthCur');
-	const currentLabel = document.getElementById('setAuthCurLbl');
+	const current = document.getElementById('datDnhapCur');
+	const currentLabel = document.getElementById('datDnhapCurNhan2');
 	if (current) {
 		current.hidden = !ready;
 		if (!ready) current.value = '';
 	}
 	if (currentLabel) currentLabel.hidden = !ready;
-	const prog = document.getElementById('setAuthPass');
+	const prog = document.getElementById('datDnhapPass');
 	if (prog) prog.placeholder = ready ? window.t('app.pw_ph_change') : window.t('app.pw_ph_set');
 	// The server will not disable login on a public server, so do not offer the
 	// option there.
-	const disableBtn = document.getElementById('disableAuthBtn');
+	const disableBtn = document.getElementById('disableDnhapNut');
 	if (disableBtn) disableBtn.hidden = !ready || !!item.require_login;
 	return ready;
 }
@@ -8243,7 +8243,7 @@ function postSetting(part, values, button) {
 		.then((resp2) => resp2.json())
 		.then((obj) => {
 			button.innerHTML = obj.ok
-				? ic('check', { cls: 'ic-ok' }) + ' ' + window.t('proj.instr_saved')
+				? ic('check', { cls: 'hinh-on' }) + ' ' + window.t('proj.instr_saved')
 				: ic('triangle-alert', { cls: 'ic-warn' }) +
 					' ' +
 					escapeHtml(obj.error || window.t('app.err_low'));
@@ -8261,61 +8261,61 @@ function postSetting(part, values, button) {
 if (document.getElementById('settingsBtn')) {
 	document.getElementById('settingsBtn').addEventListener('click', showSettings);
 	document
-		.getElementById('settingsClose')
+		.getElementById('caidatDong')
 		.addEventListener('click', () => settingsOverlay.classList.remove('open'));
 	settingsOverlay.addEventListener('click', (ev) => {
 		if (ev.target === settingsOverlay) settingsOverlay.classList.remove('open');
 	});
 
-	document.getElementById('saveGeneral').addEventListener('click', (ev) => {
+	document.getElementById('luuGeneral').addEventListener('click', (ev) => {
 		postSetting(
 			'general',
-			{ workspace_name: document.getElementById('setWsName').value.trim() },
+			{ workspace_name: document.getElementById('datWsTen').value.trim() },
 			ev.target,
 		).then(() => {
 			const wsNameEl = document.getElementById('workspaceName');
 			if (wsNameEl)
-				wsNameEl.textContent = document.getElementById('setWsName').value.trim() || 'NAOTA';
+				wsNameEl.textContent = document.getElementById('datWsTen').value.trim() || 'NAOTA';
 		});
 	});
-	document.getElementById('saveModel').addEventListener('click', (ev) => {
-		const selection = document.getElementById('setOrModelSel');
+	document.getElementById('luuMohinh').addEventListener('click', (ev) => {
+		const selection = document.getElementById('datOrMohinhChon2');
 		const orModelId =
 			selection.value === '__custom__'
-				? document.getElementById('setOrModel').value.trim()
+				? document.getElementById('datOrMohinh').value.trim()
 				: selection.value;
 		const obj = {
 			engine: document.getElementById('setEngine').value,
-			claude_model: document.getElementById('setClaudeModel').value,
+			claude_model: document.getElementById('datClaudeMohinh').value,
 			openrouter_model: orModelId,
 		};
-		const keyName = document.getElementById('setOrKey').value.trim();
+		const keyName = document.getElementById('datOrKhoa').value.trim();
 		if (keyName) obj.openrouter_key = keyName;
 		postSetting('model', obj, ev.target).then(() => {
-			document.getElementById('setOrKey').value = '';
+			document.getElementById('datOrKhoa').value = '';
 			showSettings();
 		});
 	});
 	// OpenRouter model dropdown: picking custom reveals a manual input field.
-	document.getElementById('setOrModelSel').addEventListener('change', (ev) => {
-		document.getElementById('setOrModel').style.display =
+	document.getElementById('datOrMohinhChon2').addEventListener('change', (ev) => {
+		document.getElementById('datOrMohinh').style.display =
 			ev.target.value === '__custom__' ? 'block' : 'none';
 	});
-	document.getElementById('loadModelsBtn').addEventListener('click', (ev) => {
+	document.getElementById('loadModelsNut').addEventListener('click', (ev) => {
 		ev.preventDefault();
-		const current = document.getElementById('setOrModelSel').value;
+		const current = document.getElementById('datOrMohinhChon2').value;
 		fetchOrModels(
-			current === '__custom__' ? document.getElementById('setOrModel').value.trim() : current,
+			current === '__custom__' ? document.getElementById('datOrMohinh').value.trim() : current,
 			true,
 		);
 	});
-	document.getElementById('saveTelegram').addEventListener('click', (ev) => {
-		document.getElementById('setTgEnabled').checked = true; // "Save & enable" always enables
-		const obj = { enabled: true, chat_id: document.getElementById('setTgChat').value.trim() };
-		const run = document.getElementById('setTgToken').value.trim();
+	document.getElementById('luuTelegram').addEventListener('click', (ev) => {
+		document.getElementById('datTgEnabled').checked = true; // "Save & enable" always enables
+		const obj = { enabled: true, chat_id: document.getElementById('datTgTro').value.trim() };
+		const run = document.getElementById('datTgToken').value.trim();
 		if (run) obj.token = run;
 		postSetting('telegram', obj, ev.target).then(() => {
-			document.getElementById('setTgToken').value = '';
+			document.getElementById('datTgToken').value = '';
 			setTimeout(() => {
 				showSettings();
 				updateTelegramStatus();
@@ -8323,7 +8323,7 @@ if (document.getElementById('settingsBtn')) {
 		});
 	});
 	// Instant on/off toggle (off stops the bot, on starts it again).
-	document.getElementById('setTgEnabled').addEventListener('change', async (evt) => {
+	document.getElementById('datTgEnabled').addEventListener('change', async (evt) => {
 		const form = new FormData();
 		form.append('section', 'telegram');
 		form.append('data', JSON.stringify({ enabled: evt.target.checked }));
@@ -8332,7 +8332,7 @@ if (document.getElementById('settingsBtn')) {
 		} catch (err) {}
 		setTimeout(updateTelegramStatus, 600);
 	});
-	document.getElementById('testTelegram').addEventListener('click', async (ev) => {
+	document.getElementById('thuTelegram').addEventListener('click', async (ev) => {
 		const button = ev.target;
 		button.disabled = true;
 		const prevTurn = button.textContent;
@@ -8341,9 +8341,9 @@ if (document.getElementById('settingsBtn')) {
 			const resp2 = await (await fetch('/telegram/test', { method: 'POST' })).json();
 			button.innerHTML = resp2.ok
 				? resp2.total > 1
-					? `${ic('check', { cls: 'ic-ok' })} ${window.t('app.tg_sent_n', { sent: Number(resp2.sent) || 0, total: Number(resp2.total) || 0 })}` +
+					? `${ic('check', { cls: 'hinh-on' })} ${window.t('app.tg_sent_n', { sent: Number(resp2.sent) || 0, total: Number(resp2.total) || 0 })}` +
 						(resp2.error ? ' ' + window.t('app.tg_has_err') : '')
-					: ic('check', { cls: 'ic-ok' }) + ' ' + window.t('app.tg_sent')
+					: ic('check', { cls: 'hinh-on' }) + ' ' + window.t('app.tg_sent')
 				: ic('triangle-alert', { cls: 'ic-warn' }) +
 					' ' +
 					escapeHtml(resp2.error || window.t('app.err_low'));
@@ -8356,18 +8356,18 @@ if (document.getElementById('settingsBtn')) {
 			button.disabled = false;
 		}, 2500);
 	});
-	document.getElementById('savePassword').addEventListener('click', async (ev) => {
-		const userName = document.getElementById('setAuthUser').value.trim();
-		const passEl = document.getElementById('setAuthPass').value;
+	document.getElementById('luuPassword').addEventListener('click', async (ev) => {
+		const userName = document.getElementById('datDnhapNguoi').value.trim();
+		const passEl = document.getElementById('datDnhapPass').value;
 		// The new password is entered twice so a single typo cannot lock the owner out.
-		const confirmEl = document.getElementById('setAuthPass2');
+		const confirmEl = document.getElementById('datDnhapPass2');
 		const passAgainEl = confirmEl ? confirmEl.value : passEl;
-		const currentEl = document.getElementById('setAuthCur');
+		const currentEl = document.getElementById('datDnhapCur');
 		const button = ev.target;
 		const prevTurn = button.textContent;
 		const report = (passed, note) => {
 			button.innerHTML =
-				(passed ? ic('check', { cls: 'ic-ok' }) : ic('triangle-alert', { cls: 'ic-warn' })) +
+				(passed ? ic('check', { cls: 'hinh-on' }) : ic('triangle-alert', { cls: 'ic-warn' })) +
 				' ' +
 				escapeHtml(note);
 			button.disabled = false;
@@ -8404,7 +8404,7 @@ if (document.getElementById('settingsBtn')) {
 				const obj = await (await fetch('/auth/setup', { method: 'POST', body: form })).json();
 				report(!!obj.ok, obj.ok ? window.t('app.pw_set_ok') : obj.error || window.t('app.err_low'));
 				if (obj.ok) {
-					document.getElementById('setAuthPass').value = '';
+					document.getElementById('datDnhapPass').value = '';
 					if (confirmEl) confirmEl.value = '';
 					showSettings();
 				}
@@ -8448,7 +8448,7 @@ if (document.getElementById('settingsBtn')) {
 					: obj.error || window.t('app.err_low'),
 			);
 			if (obj.ok) {
-				document.getElementById('setAuthPass').value = '';
+				document.getElementById('datDnhapPass').value = '';
 				if (confirmEl) confirmEl.value = '';
 				if (currentEl) currentEl.value = '';
 				reloadAuthRow();
@@ -8461,8 +8461,8 @@ if (document.getElementById('settingsBtn')) {
 		await fetch('/auth/logout', { method: 'POST' });
 		location.reload();
 	});
-	document.getElementById('disableAuthBtn').addEventListener('click', async (ev) => {
-		const currentEl = document.getElementById('setAuthCur');
+	document.getElementById('disableDnhapNut').addEventListener('click', async (ev) => {
+		const currentEl = document.getElementById('datDnhapCur');
 		const button = ev.target;
 		const prevTurn = button.textContent;
 		const resp2 = await turnOffLogin(currentEl ? currentEl.value : '');
@@ -8478,9 +8478,9 @@ if (document.getElementById('settingsBtn')) {
 	});
 }
 // Escape route for a forgotten password (on the sign-in screen).
-if (document.getElementById('authForgot')) {
-	document.getElementById('authForgot').addEventListener('click', () => {
-		const resp2 = document.getElementById('authResetInfo');
+if (document.getElementById('dangnhapForgot')) {
+	document.getElementById('dangnhapForgot').addEventListener('click', () => {
+		const resp2 = document.getElementById('dangnhapDatlaiTin2');
 		resp2.style.display = resp2.style.display === 'none' ? 'block' : 'none';
 	});
 }
@@ -8488,8 +8488,8 @@ if (document.getElementById('authForgot')) {
 // ---- OpenRouter: load the model list dynamically ----
 let orModelsReady = false;
 async function fetchOrModels(storedVal, forced) {
-	const selection = document.getElementById('setOrModelSel');
-	const modelInput = document.getElementById('setOrModel');
+	const selection = document.getElementById('datOrMohinhChon2');
+	const modelInput = document.getElementById('datOrMohinh');
 	if (!selection) return;
 	if (!orModelsReady || forced) {
 		selection.innerHTML = `<option value="__custom__">${window.t('app.or_custom_model')}</option><option disabled>${window.t('models.mp_loading_tag')}</option>`;
@@ -8533,23 +8533,23 @@ async function runSetupWizard() {
 		// Setup already done, an account exists, or auth is blocking (sign-in screen
 		// showing) -> skip the wizard.
 		if (str.setup_done || (str.auth && str.auth.has_password) || str.auth_required) return false;
-		document.getElementById('wzWsName').value = str.workspace_name || '';
+		document.getElementById('dau2WsTen').value = str.workspace_name || '';
 		document.getElementById('setupWizard').classList.add('open');
 		return true;
 	} catch (err) {
 		return false;
 	}
 }
-if (document.getElementById('wzFinish')) {
-	document.getElementById('wzFinish').addEventListener('click', async () => {
-		const failure = document.getElementById('wzErr');
+if (document.getElementById('dau2Finish')) {
+	document.getElementById('dau2Finish').addEventListener('click', async () => {
+		const failure = document.getElementById('dau2Loi');
 		failure.textContent = '';
-		const chatSocket = document.getElementById('wzWsName').value.trim();
-		const userName = document.getElementById('wzUser').value.trim();
+		const chatSocket = document.getElementById('dau2WsTen').value.trim();
+		const userName = document.getElementById('dau2Nguoi').value.trim();
 		const passEl = document.getElementById('wzPass').value;
 		const provider =
 			(document.querySelector('input[name="wzprov"]:checked') || {}).value || 'anthropic-cli';
-		const button = document.getElementById('wzFinish');
+		const button = document.getElementById('dau2Finish');
 		button.disabled = true;
 		button.textContent = window.t('settings.saving');
 		// The setup code field is in section 2 while the button and error line are far
@@ -8603,7 +8603,7 @@ if (document.getElementById('wzFinish')) {
 			// the account exists by this point, and a rejection (a name missing from the
 			// server's tz database, very unlikely given the browser list) keeps the default,
 			// which Settings can still change.
-			const tzSelect = document.getElementById('wzTz');
+			const tzSelect = document.getElementById('dau2Tz');
 			if (tzSelect && tzSelect.value) {
 				await fetch('/settings', {
 					method: 'POST',
@@ -8625,7 +8625,7 @@ if (document.getElementById('wzFinish')) {
 			const modelPrefs = {
 				main: { provider: provider, model: PROVIDER_DEFAULT_MODEL[provider] || 'sonnet' },
 			};
-			const orKeyValue = (document.getElementById('wzOrKeyInput') || {}).value;
+			const orKeyValue = (document.getElementById('dau2OrKhoaO') || {}).value;
 			if (provider === 'openrouter' && orKeyValue && orKeyValue.trim())
 				modelPrefs.openrouter_key = orKeyValue.trim();
 			await fetch('/settings', {
@@ -8646,9 +8646,9 @@ if (document.getElementById('wzFinish')) {
 // usually UTC, which is precisely why the browser is asked instead of the
 // server.
 (() => {
-	const selection = document.getElementById('wzTz');
+	const selection = document.getElementById('dau2Tz');
 	if (!selection || !window.NaotaTz) return;
-	const nowTs = document.getElementById('wzTzNow');
+	const nowTs = document.getElementById('dau2TzNay');
 	function showImmediately() {
 		if (nowTs)
 			nowTs.textContent = selection.value
@@ -8690,10 +8690,10 @@ if (document.getElementById('wzFinish')) {
 // Wizard: provider choice (radio cards), showing the OpenRouter key field and
 // connection tips.
 (() => {
-	const providerCards = document.querySelectorAll('#wzProv .wz-card');
+	const providerCards = document.querySelectorAll('#dau2Prov .dau2-the3');
 	if (!providerCards.length) return;
-	const orKeyBox = document.getElementById('wzOrKey');
-	const hintEl = document.getElementById('wzProvHint');
+	const orKeyBox = document.getElementById('dau2OrKhoa');
+	const hintEl = document.getElementById('dau2ProvNhac');
 	const PROVIDER_HINTS = {
 		'anthropic-cli': () =>
 			window.t('app.wz_hint_cli_1') +
@@ -8758,7 +8758,7 @@ drawChips();
 // lack the event so the button stays hidden, and iOS still uses Share -> Add to
 // Home Screen.
 (() => {
-	const button = document.getElementById('installAppBtn');
+	const button = document.getElementById('caidat2UngdNut');
 	if (!button) return;
 	let installPrompt = null;
 	const isInstalled = () => {

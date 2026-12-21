@@ -98,13 +98,13 @@
 	var ICON_FOR = { idle: 'mic', transcribing: 'loader' };
 	var TITLE_FOR = { idle: 'dict.btn', transcribing: 'dict.busy' };
 
-	// opts: host (the button goes here, in front of .ne-count when present), target() -> {kind: "wys"|"ta", el} for
+	// opts: host (the button goes here, in front of .sua-dem when present), target() -> {kind: "wys"|"ta", el} for
 	// the box in use right now, onChange() once the words are in (autosave, word count). Gives {button, stop, destroy}.
 	function attach(opts) {
 		var speech = hasWindow && window.NaotaDictate;
 		var button = document.createElement('button');
 		button.type = 'button';
-		button.className = 'ne-mic';
+		button.className = 'sua-mic';
 		var phase = 'idle';
 		var session = null;
 		var transcript = '';
@@ -154,7 +154,7 @@
 			var range = caretRange(box);
 			range.deleteContents();
 			var marker = document.createElement('span');
-			marker.className = 'ne-dict-live';
+			marker.className = 'sua-doc2-song';
 			range.insertNode(marker);
 			var leading = document.createRange();
 			leading.setStart(box, 0);
@@ -298,7 +298,7 @@
 		};
 		render();
 
-		var counter = opts.host ? opts.host.querySelector('.ne-count') : null;
+		var counter = opts.host ? opts.host.querySelector('.sua-dem') : null;
 		if (counter) opts.host.insertBefore(button, counter);
 		else if (opts.host) opts.host.appendChild(button);
 

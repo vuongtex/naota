@@ -366,9 +366,9 @@ check(
 h = AJ.badgeHtml({ running: 2, needs_you: 1 });
 check(
   'huy hiệu: số Đang làm và Cần bạn, có nhãn đọc được',
-  h.includes('ws-jb-run') &&
-    /ws-jb-run">[^<]*2</.test(h) &&
-    /ws-jb-need">[^<]*1</.test(h) &&
+  h.includes('kgian-cv4-chay') &&
+    /kgian-cv4-chay">[^<]*2</.test(h) &&
+    /kgian-cv4-need">[^<]*1</.test(h) &&
     h.includes(T('ajobs.badge_aria', { running: 2, needs: 1 })),
   h,
 );

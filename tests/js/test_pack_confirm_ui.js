@@ -89,7 +89,7 @@ check(
 );
 check(
   'the explanation lives in the (i) panel rather than on the page',
-  notice.includes('class="info-body"') &&
+  notice.includes('class="chuthich-than"') &&
     notice.includes(strings.vi['resonance.pack_confirm_info']),
 );
 notice = agentApi.packConfirmHtml(waitingGroups, { [ENGINEERING_PACK]: true });
@@ -215,7 +215,7 @@ function wiringChecks() {
   const stylesheet = readDashboard('console.css');
   check(
     'on a phone the button spans the width with a 44px touch target',
-    stylesheet.includes('.ws-pack-confirm-btn { min-height: 44px;'),
+    stylesheet.includes('.kgian-pack-chot-nut { min-height: 44px;'),
   );
 }
 

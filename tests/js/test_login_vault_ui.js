@@ -44,7 +44,7 @@ let h = LV.cardHtml(base, NOW);
 check('card escapes the name', h.includes('Shopee &lt;b&gt;') && !h.includes('Shopee <b>'));
 check(
   'card shows the status in words',
-  h.includes('Còn đăng nhập') && h.includes('class="lv-st ok"'),
+  h.includes('Còn đăng nhập') && h.includes('class="khoa-st ok"'),
 );
 check('card shows the domains', h.includes('<span>shopee.vn</span>'));
 check(
@@ -67,10 +67,10 @@ h = LV.cardHtml(
   }),
   NOW,
 );
-check('switched-off card is dimmed', h.includes('class="lv-card off"'));
+check('switched-off card is dimmed', h.includes('class="khoa-the3 off"'));
 check(
   'expired status shows red and the reason',
-  h.includes('class="lv-st bad"') && h.includes('Trang chuyển về màn đăng nhập'),
+  h.includes('class="khoa-st bad"') && h.includes('Trang chuyển về màn đăng nhập'),
 );
 
 check('expiry: plain date', LV.expiryText(base, NOW).startsWith('Hạn tới'));
@@ -113,8 +113,8 @@ check('update form has no name field', !LV.pasteFormHtml(false).includes('data-f
 // The add form says the risk in the open, before Save, and each card has its own switch.
 check(
   'add form states the risk before the Save button',
-  form.includes('class="lv-risk"') &&
-    form.indexOf('class="lv-risk"') < form.indexOf('data-f="save"') &&
+  form.includes('class="khoa-rui"') &&
+    form.indexOf('class="khoa-rui"') < form.indexOf('data-f="save"') &&
     form.includes(VI['lv.risk']),
 );
 check(
@@ -139,7 +139,7 @@ check(
     /khoá tài khoản/.test(VI['lv.risk_lock']) &&
     /tài khoản riêng cho Naota/.test(VI['lv.risk_key']),
 );
-check('update form does not repeat the risk', !LV.pasteFormHtml(false).includes('lv-risk'));
+check('update form does not repeat the risk', !LV.pasteFormHtml(false).includes('khoa-rui'));
 h = LV.cardHtml(Object.assign({}, base, { allow_act: true, in_browser: true }), NOW);
 check(
   'card has a second switch for clicking and filling forms',
@@ -154,7 +154,7 @@ check(
 h = LV.cardHtml(Object.assign({}, base, { allow_ai: false, allow_act: true }), NOW);
 check(
   'act switch is disabled while the sign-in itself is off',
-  /class="lv-allow dis"><input type="checkbox" data-act="toggle-act" checked disabled>/.test(h),
+  /class="khoa-allow dis"><input type="checkbox" data-act="toggle-act" checked disabled>/.test(h),
 );
 check(
   'turning the act switch on asks the owner to confirm the risk',
@@ -196,7 +196,7 @@ check(
 const lvSrc = D('login-vault.js');
 check(
   'page has an Upload file button wired to the picker',
-  lvSrc.includes('class="s-btn-ghost lv-upload"') && /q\('\.lv-upload'\)\.onclick/.test(lvSrc),
+  lvSrc.includes('class="s-btn-ghost khoa-tailen"') && /q\('\.khoa-tailen'\)\.onclick/.test(lvSrc),
 );
 check(
   'upload refuses files over 1 MB',

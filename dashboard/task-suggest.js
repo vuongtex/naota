@@ -1,5 +1,5 @@
 /* task-suggest.js: a small obsidian-tasks style helper for the Naota editor. It works inside the
-   editable rendered view (.ne-wys), both in the tree editor and in the edit frame opened from chat.
+   editable rendered view (.sua-wys), both in the tree editor and in the edit frame opened from chat.
 
    1) Typing "- [ ]" at the start of a plain line and pressing Space turns it into a real
       checkbox task.
@@ -131,9 +131,9 @@
 		}
 
 		function entryHtml(entry, index) {
-			var classes = index === active ? 'ts-item sel' : 'ts-item';
-			var icon = entry.menuIcon ? '<span class="ts-ic">' + ic(entry.menuIcon) + '</span>' : '';
-			var when = entry.date ? ' <span class="ts-date">' + esc(entry.date) + '</span>' : '';
+			var classes = index === active ? 'soviec-muc sel' : 'soviec-muc';
+			var icon = entry.menuIcon ? '<span class="soviec-hinh">' + ic(entry.menuIcon) + '</span>' : '';
+			var when = entry.date ? ' <span class="soviec-date">' + esc(entry.date) + '</span>' : '';
 			return (
 				'<div class="' +
 				classes +
@@ -153,14 +153,14 @@
 
 		function buildPopup() {
 			var box = document.createElement('div');
-			box.className = 'ts-pop';
+			box.className = 'soviec-noi';
 			document.body.appendChild(box);
 			box.addEventListener('mousedown', function (e) {
 				// Keep the caret in the editor, except when the date input is being used.
-				if (!e.target.closest('.ts-datein')) e.preventDefault();
+				if (!e.target.closest('.soviec-datein')) e.preventDefault();
 			});
 			box.addEventListener('click', function (e) {
-				var row = e.target.closest('.ts-item');
+				var row = e.target.closest('.soviec-muc');
 				if (row) choose(Number(row.dataset.i));
 			});
 			return box;
@@ -246,7 +246,7 @@
 			} catch (err) {
 				keptRange = null;
 			}
-			popup.innerHTML = '<input type="date" class="ts-datein">';
+			popup.innerHTML = '<input type="date" class="soviec-datein">';
 			var field = popup.querySelector('input');
 			field.addEventListener('change', function () {
 				var picked = field.value;
@@ -320,7 +320,7 @@
 		document.addEventListener('keyup', function (e) {
 			if (e.key !== ' ') return;
 			var target = e.target;
-			var editor = target && target.closest ? target.closest('.ne-wys') : null;
+			var editor = target && target.closest ? target.closest('.sua-wys') : null;
 			if (!editor) return;
 			var selection = window.getSelection();
 			if (!selection || !selection.rangeCount || !selection.isCollapsed) return;
@@ -336,7 +336,7 @@
 			}
 			var block = item;
 			if (!block && here.closest) block = here.closest('p,div,h1,h2,h3,h4,h5,h6');
-			if (!block || block === editor || block.classList.contains('ne-wys')) return;
+			if (!block || block === editor || block.classList.contains('sua-wys')) return;
 			var line = plainSpaces(block.textContent || '');
 			if (!item) {
 				if (tsTaskStart(line)) blockToTask(block, /\[[xX]\]/.test(line));
@@ -363,7 +363,7 @@
 			function (e) {
 				if (!popup) return;
 				// While the date input is open it handles its own keys.
-				if (popup.querySelector('.ts-datein')) return;
+				if (popup.querySelector('.soviec-datein')) return;
 				switch (e.key) {
 					case 'ArrowDown':
 						moveSelection(1);

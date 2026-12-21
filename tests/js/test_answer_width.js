@@ -35,7 +35,7 @@ check(
 );
 check(
   'the reaction row under an answer is exactly as wide as the answer (its corner sits on the bubble edge)',
-  /\.msg-naota > \.jr-chat \{ display: block; max-width: min\(100ch, 100%\);/.test(CSS),
+  /\.msg-naota > \.camxuc-tro \{ display: block; max-width: min\(100ch, 100%\);/.test(CSS),
 );
 check(
   'the background-work line under an answer uses the same measure',
@@ -54,12 +54,12 @@ check(
 // every answer reaches the column now, and that clamp would have made table answers narrower to read than the others.
 check(
   'no wide-table special case left on the Chat page',
-  !CSS.includes('.bubble:has(.md-table tr > :nth-child(4))'),
+  !CSS.includes('.bubble:has(.vban-bang3 tr > :nth-child(4))'),
 );
 check(
   'no page-only widening of answers on the Chat page or the Cộng sự page',
   !/#chatPage \.msg-naota[^{]*\{[^}]*max-width/.test(CSS) &&
-    !/\.(wspage|ws-slot|ws-main)[^{,]*\.msg-naota[^{]*\{[^}]*max-width/.test(CCSS),
+    !/\.(na-wspage|kgian-slot|kgian-chinh)[^{,]*\.msg-naota[^{]*\{[^}]*max-width/.test(CCSS),
 );
 
 // A full-width answer must not lose its reaction corner (right: -6px) to the chat's overflow-x: hidden.
@@ -84,18 +84,18 @@ check(
 check(
   "Teams: an agent's answer column grows to 100ch",
   CCSS.includes(
-    '.tm-msg-agent .tm-col { align-items: flex-start; max-width: min(100ch, calc(100% - 40px)); }',
+    '.tm-msg-agent .doi-cot { align-items: flex-start; max-width: min(100ch, calc(100% - 40px)); }',
   ),
 );
 check(
   "Teams: an agent's bubble grows to 100ch",
   CCSS.includes(
-    '.tm-msg-agent .tm-bubble { border-bottom-left-radius: 6px; max-width: min(100ch, calc(100% - 86px)); }',
+    '.tm-msg-agent .doi-bubble { border-bottom-left-radius: 6px; max-width: min(100ch, calc(100% - 86px)); }',
   ),
 );
 check(
   'Teams: the inner markdown bubble does not add a cap of its own',
-  /\.tm-mdwrap\.msg-naota \.bubble \{[^}]*max-width: none;/.test(CCSS),
+  /\.doi-mdwrap\.msg-naota \.bubble \{[^}]*max-width: none;/.test(CCSS),
 );
 
 const dash = String.fromCharCode(0x2014),

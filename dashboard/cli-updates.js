@@ -26,12 +26,12 @@
 	const t = (key, vars) => (window.t ? window.t(key, vars) : key);
 	const ic = (name, opts) => (window.ic ? window.ic(name, opts) : '');
 	const warn = (text) => (window.Icons ? window.Icons.warn(text) : esc(text));
-	const tick = () => ic('check', { cls: 'ic-ok' });
+	const tick = () => ic('check', { cls: 'hinh-on' });
 	const infoBtn = () => (window.NaotaInfo ? window.NaotaInfo.btn(t('info.more')) : '');
 	const infoBody = (html) =>
 		window.NaotaInfo
 			? window.NaotaInfo.body(html)
-			: '<div class="info-body" hidden>' + html + '</div>';
+			: '<div class="chuthich-than" hidden>' + html + '</div>';
 	const isRunning = (cli) => !!(cli && cli.running);
 	const isRecent = (ts) => ts && Date.now() / 1000 - ts < NEWS_S;
 	const line = (html) => '<div>' + html + '</div>';
@@ -76,7 +76,7 @@
 		}
 		if (!up.newer) return '';
 		const label = esc(t('models.cli_upd_newer', { v: up.latest }));
-		return '<div class="cli-upd-new">' + ic('arrow-up') + ' <b>' + label + '</b></div>';
+		return '<div class="dongl2-upd-moi">' + ic('arrow-up') + ' <b>' + label + '</b></div>';
 	};
 
 	/* The update button: the card's main button while a newer version is out, a quiet one otherwise. */
@@ -90,7 +90,7 @@
 	const manual = (cmd) => {
 		if (!cmd) return '';
 		const intro = line(esc(t('models.cx_upd_manual')));
-		return intro + '<div class="prov-cmd"><code>' + esc(cmd) + '</code></div>';
+		return intro + '<div class="nguon-lenh"><code>' + esc(cmd) + '</code></div>';
 	};
 
 	const saveSwitch = async (on) => {
@@ -121,8 +121,8 @@
 			'<label class="toggle">' + toggle + '<span></span></label></div>',
 			infoBody(esc(t('models.cx_auto_info'))),
 			envOff ? line(esc(t('models.cx_auto_env_off'))) : '',
-			'<div class="prov-action">' + button('codexUpdBtn', codex, 'models.cx_upd_btn') + '</div>',
-			'<div id="codexUpdMsg" class="prov-msg"></div>',
+			'<div class="nguon-action">' + button('codexUpdBtn', codex, 'models.cx_upd_btn') + '</div>',
+			'<div id="codexUpdMsg" class="nguon-tin"></div>',
 		].join('');
 	};
 

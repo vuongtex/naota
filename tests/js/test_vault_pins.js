@@ -279,7 +279,7 @@ function makeEnv() {
   check(
     'pinned folders are drawn in their own zone above the rest',
     rSplit.length > 0 &&
-      new RegExp('className = ' + Q + 'vt-pins' + Q).test(render) &&
+      new RegExp('className = ' + Q + 'caythu-pins' + Q).test(render) &&
       render.indexOf(rSplit[1] + '.pinned.forEach') > 0 &&
       render.indexOf(rSplit[1] + '.pinned.forEach') < render.indexOf(rSplit[1] + '.rest.forEach'),
   );
@@ -299,16 +299,16 @@ function makeEnv() {
       ).test(render),
   );
   const rebuild = fn('_vtRebuildReExpand');
-  const bFresh = name(rebuild, /const (\w+) = !\w+\.querySelector\(['"]\.vt-node['"]\)/);
+  const bFresh = name(rebuild, /const (\w+) = !\w+\.querySelector\(['"]\.caythu-node['"]\)/);
   check(
     'a redraw keeps exactly what was open (so a folder just closed by hand stays closed)',
     new RegExp('await renderVaultTree\\(\\{ keepState: !' + bFresh + ' \\}\\)').test(rebuild) &&
-      /const (\w+) = !(\w+)\.querySelector\(['"]\.vt-node['"]\)/.test(rebuild) &&
-      /const (\w+) = document\.getElementById\(['"]vaultTree['"]\)/.test(rebuild),
+      /const (\w+) = !(\w+)\.querySelector\(['"]\.caythu-node['"]\)/.test(rebuild) &&
+      /const (\w+) = document\.getElementById\(['"]kho2Tree['"]\)/.test(rebuild),
   );
   check(
     'a redraw remembers which copy of a pinned folder was open (top zone or its usual place)',
-    /want\((\w+)\.dataset\.rel, !!\1\.closest\(['"]\.vt-pins['"]\)\)/.test(rebuild),
+    /want\((\w+)\.dataset\.rel, !!\1\.closest\(['"]\.caythu-pins['"]\)\)/.test(rebuild),
   );
   const toggle = fn('_vtTogglePref');
   const tArgs = toggle.match(/function _vtTogglePref\((\w+), (\w+), (\w+)\)/) || [];
@@ -445,11 +445,11 @@ function makeEnv() {
   const css = read('style.css');
   check(
     'the pinned zone and the pin mark are styled',
-    /\.vt-pins \{/.test(css) && /\.vt-pinmark \{/.test(css),
+    /\.caythu-pins \{/.test(css) && /\.caythu-pinmark \{/.test(css),
   );
   check(
     'the pin mark stays visible on a touch screen and under the pointer (the row no longer has a lit pin button)',
-    !/\.vt-pinmark \{ display: none; \}/.test(css),
+    !/\.caythu-pinmark \{ display: none; \}/.test(css),
   );
 
   // ---- the pop-up itself, run for real with a small fake DOM ----

@@ -164,14 +164,14 @@ check(
 // --- every picker row is present --------------------------------------------------------------
 const PICKER_ROWS = [
   ['hình dáng', 'data-pet-shape='],
-  ['thanh trượt cỡ', 'type="range" class="pet-range" data-pet-size '],
+  ['thanh trượt cỡ', 'type="range" class="thucung-range" data-pet-size '],
   ['màu thân', 'data-pet-palette='],
   ['màu thân tự chọn', 'type="color" data-pet-color '],
   ['ô gõ mã màu thân', 'data-pet-color-hex'],
   ['màu mắt', 'data-pet-eye='],
   ['màu mắt tự chọn', 'type="color" data-pet-eye-color '],
   ['ô gõ mã màu mắt', 'data-pet-eye-color-hex'],
-  ['thanh trượt cỡ mắt', 'type="range" class="pet-range" data-pet-eye-size '],
+  ['thanh trượt cỡ mắt', 'type="range" class="thucung-range" data-pet-eye-size '],
 ];
 for (const [rowName, marker] of PICKER_ROWS)
   check('has the picker row ' + rowName, html.includes(marker));

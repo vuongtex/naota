@@ -62,14 +62,14 @@ const cliRequests = () => requestedUrls.filter((url) => url.includes('anthropic-
   let html = await renderWith({ expanded: 'anthropic-cli', searchId: 'xSearch' });
   check(
     'a search box with the id the caller chose',
-    html.includes('class="mb-search"') && html.includes('id="xSearch"'),
+    html.includes('class="mauchon-tim"') && html.includes('id="xSearch"'),
     html.slice(0, 120),
   );
   check('the search box uses the main picker i18n key', html.includes('T:mpick.search_ph'));
 
   // ---------- 2. a provider WITHOUT a key: shown, locked, cannot be expanded ----------
   check('a provider without a key is still listed', html.includes('ANTHROPIC (API)'));
-  check('it carries the .off class', /class="mb-prov off" data-prov=""/.test(html));
+  check('it carries the .off class', /class="mauchon-prov off" data-prov=""/.test(html));
   check('it draws a lock', html.includes('data-ic="lock"'));
   check(
     'it offers a way to unlock it',
@@ -96,12 +96,12 @@ const cliRequests = () => requestedUrls.filter((url) => url.includes('anthropic-
   });
   check(
     'the selected model gets .cur and a tick',
-    /class="mb-item cur" data-prov="anthropic-cli" data-model="opus"/.test(html) &&
+    /class="mauchon-muc cur" data-prov="anthropic-cli" data-model="opus"/.test(html) &&
       html.includes('data-ic="check"'),
   );
   check(
     'OTHER models are not marked by mistake',
-    /class="mb-item " data-prov="anthropic-cli" data-model="sonnet"/.test(html),
+    /class="mauchon-muc " data-prov="anthropic-cli" data-model="sonnet"/.test(html),
   );
 
   // ---------- 5. text filter ----------
@@ -141,7 +141,7 @@ const cliRequests = () => requestedUrls.filter((url) => url.includes('anthropic-
   const extraAt = html.indexOf('HANG-RIENG');
   check(
     'extraTop sits RIGHT BELOW the search box, above the provider list',
-    extraAt > html.indexOf('class="mb-search"') && extraAt < html.indexOf('class="mb-prov'),
+    extraAt > html.indexOf('class="mauchon-tim"') && extraAt < html.indexOf('class="mauchon-prov'),
   );
 
   // ---------- 9. model names are HTML-escaped (an odd name must not become a tag) ----------
@@ -151,7 +151,7 @@ const cliRequests = () => requestedUrls.filter((url) => url.includes('anthropic-
   check(
     'model names are HTML-escaped',
     html.indexOf('<script>') === -1,
-    html.slice(html.indexOf('mb-item'), 200),
+    html.slice(html.indexOf('mauchon-muc'), 200),
   );
 
   console.log();

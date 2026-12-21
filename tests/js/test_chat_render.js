@@ -260,7 +260,7 @@ runScenarios([
     md: '![so hang](attachments/hang.png)',
     expect: [
       ['image: onerror calls ntImgGone', (h) => contains(h, 'onerror="ntImgGone(this)"')],
-      ['image: keeps class chat-img', (h) => contains(h, 'class="chat-img"')],
+      ['image: keeps class tro-anh', (h) => contains(h, 'class="tro-anh"')],
     ],
   },
   {

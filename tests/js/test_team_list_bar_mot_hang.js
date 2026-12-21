@@ -20,25 +20,25 @@ function check(label, passed) {
 }
 
 // The CSS side.
-check('the bar does not wrap', /\.tm-list-bar \{ flex-wrap: nowrap; \}/.test(consoleCss));
+check('the bar does not wrap', /\.doi-ds-thanh \{ flex-wrap: nowrap; \}/.test(consoleCss));
 check(
   'no label wraps inside its button',
-  /\.tm-list-bar \.ws-btn \{ white-space: nowrap; flex: none; \}/.test(consoleCss),
+  /\.doi-ds-thanh \.kgian-nut \{ white-space: nowrap; flex: none; \}/.test(consoleCss),
 );
 check(
   'icon-only mode hides both labels',
-  /\.tm-list-bar\.tm-chi-icon \.tm-new, \.tm-list-bar\.tm-chi-icon \.tm-import \{ font-size: 0;/.test(
+  /\.doi-ds-thanh\.tm-chi-icon \.doi-moi, \.doi-ds-thanh\.tm-chi-icon \.doi-import \{ font-size: 0;/.test(
     consoleCss,
   ),
 );
 check(
   'the folded strip also shows Import as an icon',
-  /\.tm-page\.tm-mini \.tm-new, \.tm-page\.tm-mini \.tm-import \{ font-size: 0;/.test(consoleCss),
+  /\.doi-trang\.tm-mini \.doi-moi, \.doi-trang\.tm-mini \.doi-import \{ font-size: 0;/.test(consoleCss),
 );
 check(
   'the no-wrap rule comes last, so the older phone rule that wrapped the bar cannot win',
-  consoleCss.lastIndexOf('.tm-list-bar { flex-wrap: nowrap; }') >
-    consoleCss.lastIndexOf('.tm-list-bar { flex-wrap: wrap'),
+  consoleCss.lastIndexOf('.doi-ds-thanh { flex-wrap: nowrap; }') >
+    consoleCss.lastIndexOf('.doi-ds-thanh { flex-wrap: wrap'),
 );
 
 // The teams.js side.
@@ -56,7 +56,7 @@ check(
 );
 check(
   'Create still names itself on hover when only its icon shows',
-  /class="ws-btn tm-new" title="/.test(teamsSource),
+  /class="kgian-nut doi-moi" title="/.test(teamsSource),
 );
 
 // The measuring function itself, run on a fake bar of chosen widths.

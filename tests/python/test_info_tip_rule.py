@@ -5,7 +5,7 @@ it true.
 
 A Vietnamese dashboard string longer than MAX_CHARS that some page draws is fine only when:
 - it is handed to `NaotaInfo.body(...)` / `NaotaInfo.pair(...)` (or a module's own wrapper for them),
-  or placed in an element of class `info-body` in index.html; or
+  or placed in an element of class `chuthich-than` in index.html; or
 - its key appears in the allowlist together with why it is not an explanation (an error or a confirm
   shown after the user acts, a placeholder, content the user deliberately opened).
 
@@ -39,8 +39,8 @@ KEY_REF = re.compile(
 
 # Every spelling of "this goes into the (i) block" found in the modules: NaotaInfo itself, short
 # aliases, the infoBody/infoPair wrappers (they draw the text open when info-tip.js is missing, as
-# under Node), the wrapper names of rewritten modules, and the info-body element in markup.
-MARKUP_OPENERS = ('class="info-body"', "class='info-body'")
+# under Node), the wrapper names of rewritten modules, and the chuthich-than element in markup.
+MARKUP_OPENERS = ('class="chuthich-than"', "class='chuthich-than'")
 INFO_OPENERS = (
     'NaotaInfo.body(',
     'NaotaInfo.pair(',
@@ -95,7 +95,7 @@ too_long = {key for key, text in vi_strings.items() if len(text) > MAX_CHARS}
 
 
 def inside_info_block(source: str, at: int) -> bool:
-    """Whether the lookup at offset `at` is an argument of an (i) helper or sits in an info-body."""
+    """Whether the lookup at offset `at` is an argument of an (i) helper or sits in an chuthich-than."""
     window = source[max(0, at - LOOKBACK) : at]
     start = max(window.rfind(opener) for opener in INFO_OPENERS)
     if start < 0:
@@ -176,7 +176,7 @@ check(
     all(f'{part}: {part}' in helper_js for part in ('btn', 'body', 'pair')),
 )
 stylesheet = (DASHBOARD / 'style.css').read_text(encoding='utf-8')
-size_match = re.search(r'\.info-body \{[^}]*font-size: (\d+)px', stylesheet)
+size_match = re.search(r'\.chuthich-than \{[^}]*font-size: (\d+)px', stylesheet)
 check(
     'opened explanation text is 16px or larger',
     size_match is not None and int(size_match.group(1)) >= 16,
@@ -184,7 +184,7 @@ check(
 )
 check(
     'phones do not shrink the explanation text',
-    '@media (max-width: 600px) { .info-body { font-size: 14px; } }' not in stylesheet,
+    '@media (max-width: 600px) { .chuthich-than { font-size: 14px; } }' not in stylesheet,
 )
 
 # The rule itself has to be documented where developers read it.

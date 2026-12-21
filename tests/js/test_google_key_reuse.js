@@ -215,7 +215,7 @@ for (const flow of ['function openApikeyFlow(', 'function openOauthFlow(']) {
 const css = fs.readFileSync(path.join(ROOT, 'dashboard/console.css'), 'utf8');
 check(
   'the reuse sentence reads at 16px',
-  /\.reuse-row > \.mp-note \{[^}]*font-size: 16px/.test(css),
+  /\.dunglai-hang > \.mdon-ghi \{[^}]*font-size: 16px/.test(css),
 );
 
 // Change key (owner 2026-11-16: keys stay per connection, each with add, change and delete, no separate key store).

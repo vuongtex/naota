@@ -2,12 +2,12 @@
    Run: node tests/js/test_hoi_thoai_bo_cuc.js
 
    Phản ánh của chủ: phía trên trống nhiều quá nên khung làm việc bị đẩy xuống, còn bốn thẻ số liệu
-   đầu Hòm thư thì không cần (muốn thống kê thì làm tab riêng). Gốc lỗi: `.ht-body` đặt cao
+   đầu Hòm thư thì không cần (muốn thống kê thì làm tab riêng). Gốc lỗi: `.hthoai-than` đặt cao
    `calc(100vh - 300px)`, nhưng phần nằm trên nó (tiêu đề, phụ đề, tab, bốn thẻ, hàng lọc, dòng đếm)
    thật ra cao gần 390px, thế là cả trang phải cuộn.
 
    File này giữ chặt mấy chỗ dễ hỏng mà không ai để ý:
-   - Lớp `cview-hoi-thoai` gắn trên #cview, phần tử này không bị clone như cviewBody. Vì thế lớp
+   - Lớp `cview-hoi-thoai` gắn trên #cview, phần tử này không bị clone như khungtrangThan. Vì thế lớp
      phải được bật hoặc tắt ở MỖI lần đổi trang; chỉ bật thì các trang sau mất đầu trang, tắt ở chỗ
      khác thì lần quay lại thiếu.
    - Không đặt chiều cao cứng nữa: vùng làm việc lấp chỗ bằng flex, không quay về
@@ -53,7 +53,7 @@ check(
   "Conversations tab badge shows the 'Needs you' count",
   jsHas(
     /var needsWork =\s*tab === 'inbox' && _whoCounts\s*\? _whoCounts\.you_total != null\s*\? _whoCounts\.you_total\s*: _whoCounts\.you\s*: 0;/,
-  ) && jsHas(/'<span class="ht-badge" title="'/),
+  ) && jsHas(/'<span class="hthoai-huy" title="'/),
 );
 check(
   'counts are still loaded (who_counts feeds quick filters and the badge)',
@@ -62,10 +62,10 @@ check(
 
 // Phần B: tiêu đề nằm chung hàng với tab, đầu trang chung bị ẩn.
 check(
-  'title and tabs share one .ht-top row',
-  jsHas(/<div class="ht-top">/) &&
-    jsHas(/<div class="ht-title">/) &&
-    conversationsJs.indexOf('class="ht-title"') < conversationsJs.indexOf('class="ht-tabs"'),
+  'title and tabs share one .hthoai-tren row',
+  jsHas(/<div class="hthoai-tren">/) &&
+    jsHas(/<div class="hthoai-tde">/) &&
+    conversationsJs.indexOf('class="hthoai-tde"') < conversationsJs.indexOf('class="ht-tabs"'),
 );
 check(
   'title comes from the page dictionary (page.conversations.label)',
@@ -88,7 +88,7 @@ check(
 );
 check(
   'page body does not scroll (each tab scrolls itself) and padding is tighter',
-  cssHas(/\.cview\.cview-hoi-thoai \.cview-body \{ padding: 10px 20px 14px; overflow: hidden;/) &&
+  cssHas(/\.cview\.cview-hoi-thoai \.khungtrang-than \{ padding: 10px 20px 14px; overflow: hidden;/) &&
     cssHas(/\.ht-tab-body \{[^}]*overflow-y: auto/),
 );
 
@@ -99,43 +99,43 @@ check(
 );
 check(
   'work area fills with flex and keeps a low floor',
-  cssHas(/\.ht-body \{ display: flex; gap: 12px; flex: 1 1 auto; min-height: 260px; \}/),
+  cssHas(/\.hthoai-than \{ display: flex; gap: 12px; flex: 1 1 auto; min-height: 260px; \}/),
 );
 check(
   'list and message pane each scroll on their own',
   cssHas(/\.ht-list \{ flex: 1 1 auto; min-height: 0; width: 100%; overflow: auto;/) &&
-    cssHas(/\.ht-msgs \{[^}]*overflow: auto/),
+    cssHas(/\.hthoai-cactin \{[^}]*overflow: auto/),
 );
 
 // Phần D: đầu danh sách ở trong cột, nằm trước ô cuộn chứ không ở trong nó.
 const listColumnHead = (conversationsJs.match(
-  /<div class="ht-listcol">' \+[\s\S]*?<div class="ht-list">/,
+  /<div class="hthoai-listcol">' \+[\s\S]*?<div class="ht-list">/,
 ) || [''])[0];
 check(
   'list head (search, who dropdown, picker, chips) sits in the column, ahead of .ht-list',
-  [/ib-lhead/, /ib-picker/, /ib-whobtn/, /ib-activef/].every((part) => part.test(listColumnHead)),
+  [/hthu-lhead/, /hthu-picker/, /hthu-whobtn/, /hthu-activef/].every((part) => part.test(listColumnHead)),
 );
 check(
   'CANARY: list head is NOT inside .ht-list (JS rewrites that box on every redraw)',
-  !jsHas(/<div class="ht-list">[^']*ib-lhead/),
+  !jsHas(/<div class="ht-list">[^']*hthu-lhead/),
 );
 check(
   'list column has a fixed width on wide screens',
   cssHas(
-    /\.ht-listcol \{ width: 320px; flex: none; min-height: 0; display: flex; flex-direction: column;/,
+    /\.hthoai-listcol \{ width: 320px; flex: none; min-height: 0; display: flex; flex-direction: column;/,
   ),
 );
 
 // Phần E: điện thoại.
 check(
   'CANARY: on a phone an open thread hides the whole column, head and list',
-  cssHas(/\.ht-wrap\.thread-on \.ht-listcol \{ display: none; \}/) &&
-    cssHas(/\.ht-wrap\.thread-on \.ht-list \{ display: none; \}/),
+  cssHas(/\.hthoai-bao\.thread-on \.hthoai-listcol \{ display: none; \}/) &&
+    cssHas(/\.hthoai-bao\.thread-on \.ht-list \{ display: none; \}/),
 );
 check(
   'phone: list column goes full width, page padding is tighter',
-  cssHas(/\.ht-listcol \{ width: 100%; \}/) &&
-    cssHas(/\.cview\.cview-hoi-thoai \.cview-body \{ padding: 8px 14px 10px; \}/),
+  cssHas(/\.hthoai-listcol \{ width: 100%; \}/) &&
+    cssHas(/\.cview\.cview-hoi-thoai \.khungtrang-than \{ padding: 8px 14px 10px; \}/),
 );
 
 const longDash = String.fromCharCode(0x2014);

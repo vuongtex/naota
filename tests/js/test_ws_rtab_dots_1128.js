@@ -34,7 +34,7 @@ function windowFrom(marker, length) {
 // --- Fix 1: the hover card hides whatever unread pill it cloned ---
 check(
   'name card on hover hides the cloned unread pill',
-  /\.ws-mini-tip \.notification-badge, \.ws-mini-tip \.ws-av-unread[^{]*\{ display: none !important; \}/.test(
+  /\.kgian-nho-meo \.thongbao-huy, \.kgian-nho-meo \.kgian-av-chuadoc[^{]*\{ display: none !important; \}/.test(
     consoleCss,
   ),
 );

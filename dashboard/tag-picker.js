@@ -20,18 +20,18 @@
 	// Thanh lọc. `o`: {label, icon, canClear, pickTitle, clearTitle}.
 	function barHtml(o) {
 		const pick =
-			`<button type="button" class="cs-proj-cur" title="${esc(o.pickTitle)}">` +
-			`<span class="cs-proj-name">${ic(o.icon || 'layers')} ${esc(o.label)}</span>` +
-			`<span class="cs-proj-caret">${ic('chevron-down')}</span></button>`;
+			`<button type="button" class="phien-duan-cur" title="${esc(o.pickTitle)}">` +
+			`<span class="phien-duan-ten">${ic(o.icon || 'layers')} ${esc(o.label)}</span>` +
+			`<span class="phien-duan-mui2">${ic('chevron-down')}</span></button>`;
 		const clear = o.canClear
-			? `<button type="button" class="cs-proj-x" title="${esc(o.clearTitle)}">${ic('x')}</button>`
+			? `<button type="button" class="phien-duan-x" title="${esc(o.clearTitle)}">${ic('x')}</button>`
 			: '';
 		return pick + clear;
 	}
 
 	function tagRowHtml(row) {
 		const titleKey = row.on ? 'ws.tag_remove_title' : 'ws.tag_add_title';
-		const cls = row.on ? 'ws-menu-it on' : 'ws-menu-it';
+		const cls = row.on ? 'kgian-bang-it on' : 'kgian-bang-it';
 		return (
 			`<button type="button" role="menuitemcheckbox" aria-checked="${row.on}" class="${cls}"` +
 			` data-tag="${esc(row.ten)}" data-key="${esc(row.key)}" title="${esc(t(titleKey, { ten: row.ten }))}">` +
@@ -43,12 +43,12 @@
 	function pickerHtml(rows) {
 		const placeholder = esc(t('ws.tag_new_ph'));
 		const back =
-			`<button type="button" class="ws-menu-it quay" data-act="quay">${ic('chevron-left')}` +
+			`<button type="button" class="kgian-bang-it quay" data-act="quay">${ic('chevron-left')}` +
 			`<span>${esc(t('ws.tag_menu'))}</span></button>`;
 		const addForm =
-			'<form class="ws-tag-new" data-act="moi"><input type="text" maxlength="40" class="ws-tag-in" ' +
+			'<form class="kgian-nhan-moi" data-act="moi"><input type="text" maxlength="40" class="kgian-nhan-vao" ' +
 			`placeholder="${placeholder}" aria-label="${placeholder}">` +
-			`<button type="submit" class="ws-btn">${esc(t('ws.tag_add'))}</button></form>`;
+			`<button type="submit" class="kgian-nut">${esc(t('ws.tag_add'))}</button></form>`;
 		return back + addForm + (rows || []).map(tagRowHtml).join('');
 	}
 
@@ -60,7 +60,7 @@
 		const back = m.querySelector('[data-act="quay"]');
 		if (back) back.onclick = () => h.back();
 		const form = m.querySelector('[data-act="moi"]');
-		const input = m.querySelector('.ws-tag-in');
+		const input = m.querySelector('.kgian-nhan-vao');
 		if (form) {
 			form.onsubmit = (event) => {
 				event.preventDefault();

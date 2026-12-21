@@ -321,9 +321,9 @@ def dashboard_section():
     check(
         '4 the deputy row has its own class and badge',
         'tm-mrow-lead' in script
-        and 'tm-lead-badge' in script
+        and 'doi-lead-huy' in script
         and '.tm-mrow-lead' in styles
-        and '.tm-lead-badge' in styles,
+        and '.doi-lead-huy' in styles,
     )
     check(
         '4 the deputy is listed first among members',

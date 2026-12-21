@@ -65,7 +65,7 @@
 		if (!page) return '';
 		var hint = escapeHtml(helpers.tr('gate.open_page'));
 		return [
-			'<a class="gate-open" href="',
+			'<a class="cong2-mo" href="',
 			escapeHtml(page),
 			'" target="_blank" rel="noopener" aria-label="',
 			hint,
@@ -82,30 +82,30 @@
 		var tr = helpers.tr;
 		var choices = options(state, tr).map(optionTag).join('');
 		var head = [
-			'<div class="prov-head"><span class="conn-ico">',
+			'<div class="nguon-dau"><span class="noi-hinh">',
 			helpers.ic('log-in'),
-			'</span><div class="prov-info"><div class="prov-name">Naota Gate</div>',
-			'<div class="prov-status j-clamp2">',
+			'</span><div class="nguon-tin2"><div class="nguon-ten">Naota Gate</div>',
+			'<div class="nguon-tthai ke-clamp2">',
 			escapeHtml(tr('gate.card_desc')),
 			'</div></div>',
 			pageLink(state && state.page, helpers),
 			'</div>',
 		].join('');
 		var row = [
-			'<div class="gate-brain-row"><span class="gate-brain-lbl"><label for="gateBrainSel">',
+			'<div class="cong2-nao-hang"><span class="cong2-nao-nhan2"><label for="gateBrainSel">',
 			escapeHtml(tr('gate.brain_label')),
 			'</label>',
 			helpers.infoBtn(),
-			'</span><select id="gateBrainSel" class="js-input gate-brain-sel" data-gate-brain>',
+			'</span><select id="gateBrainSel" class="nhap-o gate-brain-sel" data-gate-brain>',
 			choices,
 			'</select></div>',
 		].join('');
 		return (
-			'<div class="prov-card conn-card gate-card">' +
+			'<div class="nguon-the3 noi-the3 cong2-the3">' +
 			head +
 			row +
 			helpers.infoBody(escapeHtml(tr('gate.brain_info'))) +
-			'<div class="lv-msg gate-brain-msg" role="status" aria-live="polite" data-gate-msg></div></div>'
+			'<div class="khoa-tin gate-brain-msg" role="status" aria-live="polite" data-gate-msg></div></div>'
 		);
 	}
 
@@ -127,7 +127,7 @@
 		},
 		infoBody: function (html) {
 			if (window.NaotaInfo) return window.NaotaInfo.body(html);
-			return '<div class="info-body">' + html + '</div>';
+			return '<div class="chuthich-than">' + html + '</div>';
 		},
 	};
 
@@ -137,7 +137,7 @@
 
 	function showNotice(box, text, good) {
 		if (!box) return;
-		box.className = good ? 'lv-msg gate-brain-msg ok' : 'lv-msg gate-brain-msg';
+		box.className = good ? 'khoa-tin gate-brain-msg ok' : 'khoa-tin gate-brain-msg';
 		box.textContent = text;
 	}
 

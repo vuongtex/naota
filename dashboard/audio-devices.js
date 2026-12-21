@@ -140,9 +140,9 @@
 	const translate = (key, params) => attempt(() => (root.t ? root.t(key, params) : key), key);
 
 	const findPickers = () => ({
-		mic: page.getElementById('vcMicSel'),
-		speaker: page.getElementById('vcSpkSel'),
-		hint: page.getElementById('vcDevHint'),
+		mic: page.getElementById('giongMicChon2'),
+		speaker: page.getElementById('giongSpkChon2'),
+		hint: page.getElementById('giongDevNhac'),
 	});
 
 	// Rebuild a <select> from `entries`, skipping the work when nothing changed.

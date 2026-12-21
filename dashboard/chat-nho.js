@@ -76,12 +76,12 @@
 		const icon = typeof ic === 'function' ? ic(item.act === 'forgot' ? 'eraser' : 'brain') : '';
 		const undoButton =
 			item.act === 'new' && item.slug
-				? `<button type="button" class="nho-undo" data-slug="${slugAttr}">${escapeHtml(translate('nho.undo'))}</button>`
+				? `<button type="button" class="ghinho-hoan" data-slug="${slugAttr}">${escapeHtml(translate('nho.undo'))}</button>`
 				: '';
 		return (
-			`<div class="nho-row" data-slug="${slugAttr}">` +
-			`<span class="nho-ic" aria-hidden="true">${icon}</span>` +
-			`<span class="nho-txt">${escapeHtml(translate(LABEL_KEYS[item.act]))}: <strong>${escapeHtml(item.title)}</strong></span>` +
+			`<div class="ghinho-hang" data-slug="${slugAttr}">` +
+			`<span class="ghinho-hinh" aria-hidden="true">${icon}</span>` +
+			`<span class="ghinho-chu">${escapeHtml(translate(LABEL_KEYS[item.act]))}: <strong>${escapeHtml(item.title)}</strong></span>` +
 			undoButton +
 			'</div>'
 		);
@@ -89,11 +89,11 @@
 
 	function lineHtml(nho) {
 		const rows = (nho.items || []).map(rowHtml).join('');
-		return `<div class="nho-line" role="status">${rows}</div>`;
+		return `<div class="ghinho-dong" role="status">${rows}</div>`;
 	}
 
 	function forgetNew(button, brain) {
-		const row = button.closest('.nho-row');
+		const row = button.closest('.ghinho-hang');
 		const slug = button.getAttribute('data-slug');
 		button.disabled = true;
 		const request = {
@@ -107,7 +107,7 @@
 				// 404: ký ức đã mất sẵn (quên trong chat hay ở tab khác), đúng điều người dùng muốn,
 				// nên báo giống như thành công.
 				if (reply.status !== 200 && reply.status !== 404) throw new Error(String(reply.status));
-				const label = row && row.querySelector('.nho-txt');
+				const label = row && row.querySelector('.ghinho-chu');
 				if (label) label.textContent = translate('nho.undone');
 				button.remove();
 			})
@@ -120,12 +120,12 @@
 	// Vẽ một tin được đẩy (.msg-naota) thành dòng biên nhận thay cho bong bóng chat.
 	function ve(msgEl, nho) {
 		if (!msgEl || !nho) return msgEl;
-		msgEl.classList.add('msg-nho');
+		msgEl.classList.add('tin-nho');
 		const bubble = msgEl.querySelector('.bubble');
 		if (bubble) bubble.innerHTML = lineHtml(nho);
-		const actions = msgEl.querySelector('.msg-acts');
+		const actions = msgEl.querySelector('.tin-lam');
 		if (actions) actions.remove();
-		for (const button of msgEl.querySelectorAll('.nho-undo')) {
+		for (const button of msgEl.querySelectorAll('.ghinho-hoan')) {
 			button.addEventListener('click', () => forgetNew(button, nho.brain));
 		}
 		return msgEl;

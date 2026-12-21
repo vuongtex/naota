@@ -140,7 +140,7 @@ check(
 );
 check(
   'hours: an empty period says so',
-  /ib-hint">ib\.st_empty</.test(S.hoursHtml(Array(24).fill(0))) &&
+  /hthu-nhac">ib\.st_empty</.test(S.hoursHtml(Array(24).fill(0))) &&
     /ib\.st_empty/.test(S.hoursHtml(null)),
 );
 check(
@@ -166,7 +166,7 @@ check(
     /st-num">10</.test(bars) &&
     bars.indexOf('<Zalo>') < 0,
 );
-check('bars: nothing in the period says so', /ib-hint">none</.test(S.barsHtml('x', [], 'none')));
+check('bars: nothing in the period says so', /hthu-nhac">none</.test(S.barsHtml('x', [], 'none')));
 //
 const accs = S.accountsHtml([
   { label: '<Naota An>', ai: 1404, human: 0 },
@@ -183,7 +183,7 @@ check(
 );
 check(
   'per account: nothing in the period says so',
-  /ib-hint">ib\.st_empty</.test(S.accountsHtml([])),
+  /hthu-nhac">ib\.st_empty</.test(S.accountsHtml([])),
 );
 check(
   'account picker: every account first, the chosen one selected, hidden with one account',
@@ -241,7 +241,7 @@ check(
   "one dropdown for the bot on duty, with 'No A.I. needed'; Cancel and Save only after a change",
   /var NO_AI = '__none';/.test(KN) &&
     /\(changed \? saveControls\(\) : ''\)/.test(KN) &&
-    /kn-unsaved/.test(KN) &&
+    /kenh-unsaved/.test(KN) &&
     /kn-cancel/.test(KN) &&
     /kn-save/.test(KN),
 );
@@ -290,26 +290,26 @@ const INFO = KN.slice(KN.indexOf('function showModal('), KN.indexOf('function op
 check(
   'the pane no longer draws the account card; an Info button does, with a red dot when the account has an error',
   !/accountCard/.test(PANE) &&
-    !/kn-card/.test(PANE) &&
+    !/kenh-the3/.test(PANE) &&
     /class="s-btn-ghost kn-info" aria-haspopup="dialog"/.test(PANE) &&
-    /account\.loi \? '<span class="kn-info-bad"/.test(PANE) &&
+    /account\.loi \? '<span class="kenh-tin2-xau"/.test(PANE) &&
     /ib\.kn_info'/.test(PANE),
 );
 check(
   'the Info popup: the same card, Bot settings when there is a bot, closes on X, Escape, outside, or a card button',
   /ctx\.accountCard\(account\)/.test(INFO) &&
     /role="dialog" aria-modal="true"/.test(INFO) &&
-    /account\.bot_id\s*\? `<div class="ht-form-acts"><button type="button" class="s-btn-ghost kn-botset">/.test(
+    /account\.bot_id\s*\? `<div class="hthoai-phieu-lam"><button type="button" class="s-btn-ghost kenh-botset">/.test(
       INFO,
     ) &&
     /e\.key === 'Escape'/.test(INFO) &&
     /e\.target === overlay/.test(INFO) &&
-    /\.ht-acc-acts button'\);\s*if \(cardAction\) setTimeout\(popup\.dismiss, 0\)/.test(INFO) &&
+    /\.hthoai-tk-lam button'\);\s*if \(cardAction\) setTimeout\(popup\.dismiss, 0\)/.test(INFO) &&
     /ctx\.openBot\(account\.bot_id\)/.test(INFO),
 );
 check(
   'no hint lines above the chat list; with no bot the switch is dimmed and says to pick one when pressed',
-  !/ib-hint/.test(PANE) &&
+  !/hthu-nhac/.test(PANE) &&
     !('ib.kn_hint' in VI) &&
     !('ib.kn_hint_nobot' in VI) &&
     !('ib.kn_hint_nobot' in EN) &&
@@ -331,7 +331,7 @@ check(
 );
 check(
   'the channel list has its own search: name, channel or bot, without Vietnamese marks, only the sections redraw',
-  /class="kn-tq"/.test(KN) &&
+  /class="kenh-tq"/.test(KN) &&
     /\[account\.label, ctx\.channelName\(account\.channel\), account\.bot_name\]/.test(KN) &&
     /normalize\('NFD'\)/.test(KN) &&
     /sections\.innerHTML = channelSectionsHtml\(accounts\(\)\)/.test(KN) &&
@@ -339,13 +339,13 @@ check(
 );
 check(
   'desktop: the channel list stays in view while the right side scrolls, and scrolls on its own when taller',
-  /@media \(min-width: 901px\) \{\s*\.kn-tree \{ position: sticky; top: 0; max-height: calc\(100vh - 150px\); overflow-y: auto;/.test(
+  /@media \(min-width: 901px\) \{\s*\.kenh-tree \{ position: sticky; top: 0; max-height: calc\(100vh - 150px\); overflow-y: auto;/.test(
     CSS,
-  ) && /\.kn-tree > \* \{ flex-shrink: 0; \}/.test(CSS),
+  ) && /\.kenh-tree > \* \{ flex-shrink: 0; \}/.test(CSS),
 );
 check(
   'phones: the list, then the picked nick or Page with a back button',
-  /kn-grid\.det \.kn-tree, \.kn-grid:not\(\.det\) \.kn-pane \{ display: none; \}/.test(CSS) &&
+  /kenh-luoi\.det \.kenh-tree, \.kenh-luoi:not\(\.det\) \.kenh-o2 \{ display: none; \}/.test(CSS) &&
     /view\.detail = true;\s*paint\(\)/.test(KN),
 );
 
@@ -370,12 +370,12 @@ check(
 );
 check(
   "the Bot tab no longer carries the 'channels without a bot' block (it is the Channels tab now)",
-  !/ht-kenh-sec|function renderKenhSec|function dsKenhRanh/.test(CV),
+  !/hthoai-kenh-sec|function renderKenhSec|function dsKenhRanh/.test(CV),
 );
 check(
   "'Open chat' puts filters aside and opens that chat on the Conversations tab",
   /openChat: function \(convId\) \{\s*_pendingOpen = \{\};\s*_chon = convId;/.test(CV) &&
-    /if \(_chon\) pane\.querySelector\('\.ht-wrap'\)\.classList\.add\('thread-on'\)/.test(CV),
+    /if \(_chon\) pane\.querySelector\('\.hthoai-bao'\)\.classList\.add\('thread-on'\)/.test(CV),
 );
 check(
   'index.html loads both tabs before conversations.js',
@@ -387,8 +387,8 @@ check(
 );
 check(
   'phones: the four tabs share the width, icon above the word',
-  /\.ht-page \.ht-tabs \{ display: grid; grid-template-columns: repeat\(4, 1fr\)/.test(CSS) &&
-    /\.ht-page \.ht-tab \{ display: flex; flex-direction: column;/.test(CSS),
+  /\.hthoai-trang \.ht-tabs \{ display: grid; grid-template-columns: repeat\(4, 1fr\)/.test(CSS) &&
+    /\.hthoai-trang \.hthoai-the2 \{ display: flex; flex-direction: column;/.test(CSS),
 );
 const sizes = [...CSS.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => +m[1]);
 check(

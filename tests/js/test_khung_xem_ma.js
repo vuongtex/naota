@@ -91,11 +91,11 @@ check(
   /overflow-wrap:\s*anywhere/.test(codeRule),
   codeRule,
 );
-// The shared .code-block rule sets `white-space: pre`, so this panel's rule must come AFTER it in the
+// The shared .ma-khoi rule sets `white-space: pre`, so this panel's rule must come AFTER it in the
 // file to win (both have specificity 0,1,0).
 check(
-  "the panel's rule comes after .code-block so it overrides the shared one",
-  styleCss.indexOf('.nt-ap-code {') > styleCss.indexOf('.code-block {'),
+  "the panel's rule comes after .ma-khoi so it overrides the shared one",
+  styleCss.indexOf('.nt-ap-code {') > styleCss.indexOf('.ma-khoi {'),
 );
 // The "Wrap" toggle was removed (nobody knew what it was for). Canary: nobody half-rebuilds it.
 check(

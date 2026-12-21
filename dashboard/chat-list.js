@@ -14,7 +14,7 @@
 
 	// Các ô chat: chat chính, chat Team, ô trả lời khách và bản nháp A.I. của nó, ô trả lời câu hỏi
 	// của việc chạy nền, ô thử chatbot. Màn chat mới thì thêm ô của nó vào đây.
-	const BOXES = '#chatInput, .tm-input, .ib-cin textarea, .ib-draft-t, .viec-tl-o, #cbTryText';
+	const BOXES = '#chatInput, .doi-o, .hthu-cin textarea, .hthu-nhap-chu, .cviec-tua-o5, #cbTryText';
 
 	const LIST_ITEM = /^(?<indent>[ \t]*)(?<num>\d{1,9})(?<mark>[.)])(?<gap>[ \t]+)(?<text>.*)$/;
 

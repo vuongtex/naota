@@ -76,16 +76,16 @@ check(
 )
 check(
     'đầu khung chat: nút biểu tượng không viền hộp',
-    '.tm-chat-head .ws-btn.tm-icon, .tm-chat-head .tm-back { border-color: transparent;'
+    '.doi-tro-dau .kgian-nut.doi-hinh, .doi-tro-dau .doi-lui { border-color: transparent;'
     in phone_css,
 )
 check(
     'tiêu đề trong tin cùng cỡ chữ, bảng cuộn ngang',
-    '.tm-bubble h1' in phone_css and 'overflow-x: auto' in phone_css,
+    '.doi-bubble h1' in phone_css and 'overflow-x: auto' in phone_css,
 )
 check(
     'ngăn bên: một cỡ chữ 16px, tiêu đề mục không viết hoa',
-    '.tm-side .tm-qhead { font-size: 16px; text-transform: none;' in phone_css,
+    '.doi-ben .doi-qhead { font-size: 16px; text-transform: none;' in phone_css,
 )
 font_sizes = [int(px) for px in re.findall(r'font-size:\s*(\d+)px', phone_css)]
 check('không chữ nào dưới 16px trong khối mới', font_sizes and min(font_sizes) >= 16, font_sizes)

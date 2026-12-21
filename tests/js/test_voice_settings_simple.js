@@ -33,25 +33,25 @@ function check(name, cond) {
 // ---- 1. Khung tĩnh: đúng ba ô và Nâng cao, các ô cũ đã gỡ hẳn (không chỉ ẩn) ----
 const card = khoiTheoId(html, 'voiceCard');
 for (const id of [
-  'vcNow',
-  'vcVoice',
-  'vcTry',
-  'vcAdvanced',
-  'vcEngine',
-  'vcBrainBox',
-  'vcBrain',
-  'vcBrainModelRow',
-  'vcBrainModel',
-  'rateSel',
-  'vcEleven',
-  'vcElKey',
-  'vcElVoice',
-  'vcReadRow',
-  'vcReadVoice',
-  'vcReadTry',
-  'vcElVoiceSel',
-  'vcElModel',
-  'vcStatus',
+  'giongNay',
+  'giongGiong',
+  'giongThu2',
+  'giongAdvanced',
+  'giongMay',
+  'giongNaoHop',
+  'giongNao',
+  'giongNaoMohinhHang',
+  'giongNaoMohinh',
+  'rateChon2',
+  'giongEleven',
+  'giongElKhoa',
+  'giongElGiong',
+  'giongDocHang',
+  'giongDocGiong',
+  'giongDocThu2',
+  'giongElGiongChon2',
+  'giongElMohinh',
+  'giongTthai',
   'v2LastErr',
   'voiceSel',
 ])
@@ -348,30 +348,30 @@ const base = (call, extra = {}) =>
   // the top lines say what you will hear: the call path and its voice, then the reading voice.
   check(
     'ChatGPT Live: dòng nghe ghi đường gọi kèm giọng (nam/nữ) và giọng đọc',
-    $('vcNow').innerHTML.includes(
+    $('giongNay').innerHTML.includes(
       'settings.vc_hear_call{"engine":"ChatGPT Live","voice":"Juniper · settings.vc_g_f"}',
-    ) && $('vcNow').innerHTML.includes('settings.vc_hear_read'),
+    ) && $('giongNay').innerHTML.includes('settings.vc_hear_read'),
   );
   check(
     'ChatGPT Live: ô giọng là giọng của gói, chọn sẵn juniper',
-    $('vcVoice').options.length === 3 && $('vcVoice').value === 'juniper',
+    $('giongGiong').options.length === 3 && $('giongGiong').value === 'juniper',
   );
-  check('ChatGPT Live: tốc độ đọc ẩn (chỉ đường Cơ bản)', $('vcRateRow').hidden === true);
-  check('ChatGPT Live: Đường gọi hiện Tự động', $('vcEngine').value === 'auto');
-  $('vcVoice').value = 'maple';
-  await $('vcVoice').onchange();
+  check('ChatGPT Live: tốc độ đọc ẩn (chỉ đường Cơ bản)', $('giongRateHang').hidden === true);
+  check('ChatGPT Live: Đường gọi hiện Tự động', $('giongMay').value === 'auto');
+  $('giongGiong').value = 'maple';
+  await $('giongGiong').onchange();
   check(
     'ChatGPT Live: đổi giọng tự lưu chatgpt_voice',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"chatgpt_voice":"maple"}]',
   );
   check(
     'tự lưu xong thì đường gọi của nút mic nạp lại',
-    r.refreshes.length === 1 && $('vcStatus').textContent === 'settings.vc_saved',
+    r.refreshes.length === 1 && $('giongTthai').textContent === 'settings.vc_saved',
   );
-  $('vcTry').onclick();
+  $('giongThu2').onclick();
   check('ChatGPT Live: Nghe thử phát mẫu thu sẵn', r.ctx.played === '/static/voices/maple.mp3');
-  $('vcEngine').value = 'basic';
-  await $('vcEngine').onchange();
+  $('giongMay').value = 'basic';
+  await $('giongMay').onchange();
   check(
     'Đường gọi: đổi là tự lưu call_engine',
     r.saves.some((s) => s[1].call_engine === 'basic'),
@@ -390,7 +390,7 @@ const base = (call, extra = {}) =>
       { voice: { focus_mode: false, live_voice: 'Kore' } },
     ),
   );
-  const now = r.els.vcNow.innerHTML;
+  const now = r.els.giongNay.innerHTML;
   check(
     'Live API: dòng Đang dùng ghi tên nhà cung cấp, lý do rơi xuống và cách bật ChatGPT Live',
     now.includes('call.engine_api{\\"provider\\":\\"Gemini\\"}') &&
@@ -399,11 +399,11 @@ const base = (call, extra = {}) =>
   );
   check(
     'Live API: ô giọng là giọng Gemini, giữ giọng đã lưu',
-    r.els.vcVoice.options.length === 2 && r.els.vcVoice.value === 'Kore',
+    r.els.giongGiong.options.length === 2 && r.els.giongGiong.value === 'Kore',
   );
-  check('Live API: không có nút nghe thử', r.els.vcTry.hidden === true);
-  r.els.vcVoice.value = 'Puck';
-  await r.els.vcVoice.onchange();
+  check('Live API: không có nút nghe thử', r.els.giongThu2.hidden === true);
+  r.els.giongGiong.value = 'Puck';
+  await r.els.giongGiong.onchange();
   check(
     'Live API: đổi giọng tự lưu live_voice',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"live_voice":"Puck"}]',
@@ -422,28 +422,28 @@ const base = (call, extra = {}) =>
   const b = r.els;
   check(
     'Cơ bản: Đang dùng kèm bộ não trả lời nhanh, không nhắc ChatGPT Live khi đã chọn Cơ bản',
-    b.vcNow.innerHTML.includes('settings.vc_now_brain') && !b.vcNow.innerHTML.includes('vc_detail'),
+    b.giongNay.innerHTML.includes('settings.vc_now_brain') && !b.giongNay.innerHTML.includes('vc_detail'),
   );
   check(
     'Cơ bản: giọng Edge đang dùng được chọn sẵn',
-    b.vcVoice.value === 'edge:vi-VN-HoaiMyNeural',
+    b.giongGiong.value === 'edge:vi-VN-HoaiMyNeural',
   );
   check(
     'Cơ bản: chưa có key OpenAI thì không có giọng OpenAI, có lời nhắc trang Models',
-    !b.vcVoice.options.some((o) => o.value.startsWith('openai:')) &&
-      b.vcOpenaiNote.hidden === false,
+    !b.giongGiong.options.some((o) => o.value.startsWith('openai:')) &&
+      b.giongOpenaiGhi.hidden === false,
   );
   check(
     'Cơ bản: có giọng ElevenLabs riêng',
-    b.vcVoice.options.some((o) => o.value === 'elevenlabs'),
+    b.giongGiong.options.some((o) => o.value === 'elevenlabs'),
   );
-  check('Cơ bản: tốc độ đọc hiện', b.vcRateRow.hidden === false);
+  check('Cơ bản: tốc độ đọc hiện', b.giongRateHang.hidden === false);
   check(
     'lỗi làn nhanh gần nhất hiện ra',
     b.v2LastErr.hidden === false && b.v2LastErr.innerHTML.includes('settings.v2_last_error'),
   );
-  b.vcVoice.value = 'edge:en-US-EmmaMultilingualNeural';
-  await b.vcVoice.onchange();
+  b.giongGiong.value = 'edge:en-US-EmmaMultilingualNeural';
+  await b.giongGiong.onchange();
   check(
     'Cơ bản: đổi giọng Edge ghi vào kho #voiceSel (app.js lưu localStorage)',
     b.voiceSel.value === 'en-US-EmmaMultilingualNeural' && b.voiceSel.events.includes('change'),
@@ -454,26 +454,26 @@ const base = (call, extra = {}) =>
     JSON.stringify(r.saves.at(-1)) ===
       '["voice",{"tts_provider":"edge","edge_voice":"en-US-EmmaMultilingualNeural"}]',
   );
-  b.vcVoice.value = 'elevenlabs';
-  await b.vcVoice.onchange();
+  b.giongGiong.value = 'elevenlabs';
+  await b.giongGiong.onchange();
   // the ElevenLabs block sits right under the list, out of Advanced.
   check(
     'Cơ bản: chọn ElevenLabs là lưu tts_provider, hiện khối ElevenLabs ngay dưới, trỏ vào ô key',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"tts_provider":"elevenlabs"}]' &&
-      !(b.vcAdvanced && b.vcAdvanced.open) &&
-      b.vcEleven.hidden === false &&
-      b.vcElKey.focused,
+      !(b.giongAdvanced && b.giongAdvanced.open) &&
+      b.giongEleven.hidden === false &&
+      b.giongElKhoa.focused,
   );
-  b.vcElKey.value = ' sk_test ';
-  await b.vcElKey.onchange();
+  b.giongElKhoa.value = ' sk_test ';
+  await b.giongElKhoa.onchange();
   check(
     'ElevenLabs: key mới tự lưu rồi xoá khỏi ô',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"elevenlabs_key":"sk_test"}]' &&
-      b.vcElKey.value === '',
+      b.giongElKhoa.value === '',
   );
   const n = r.saves.length;
-  b.vcElKey.value = '';
-  await b.vcElKey.onchange();
+  b.giongElKhoa.value = '';
+  await b.giongElKhoa.onchange();
   check('ElevenLabs: ô key để trống thì không gửi gì (giữ key cũ)', r.saves.length === n);
 
   r = await run(
@@ -498,15 +498,15 @@ const base = (call, extra = {}) =>
   );
   check(
     'Cơ bản tự rơi xuống: nói lý do và cách bật ChatGPT Live',
-    r.els.vcNow.innerHTML.includes('settings.vc_reason_auto_basic') &&
-      r.els.vcNow.innerHTML.includes('settings.vc_detail_no_cli'),
+    r.els.giongNay.innerHTML.includes('settings.vc_reason_auto_basic') &&
+      r.els.giongNay.innerHTML.includes('settings.vc_detail_no_cli'),
   );
   check(
     'Cơ bản + OpenAI: giọng OpenAI đang dùng được chọn sẵn',
-    r.els.vcVoice.value === 'openai:nova' && r.els.vcOpenaiNote.hidden === true,
+    r.els.giongGiong.value === 'openai:nova' && r.els.giongOpenaiGhi.hidden === true,
   );
-  r.els.vcVoice.value = 'openai:coral';
-  await r.els.vcVoice.onchange();
+  r.els.giongGiong.value = 'openai:coral';
+  await r.els.giongGiong.onchange();
   check(
     'Cơ bản + OpenAI: đổi giọng lưu cả nhà cung cấp lẫn giọng',
     JSON.stringify(r.saves.at(-1)) ===
@@ -537,28 +537,28 @@ const base = (call, extra = {}) =>
   const c = r.els;
   check(
     'ChatGPT Live: row Giọng đọc tin nhắn shows with Edge and ElevenLabs, live voices stay above',
-    c.vcReadRow.hidden === false &&
-      c.vcReadVoice.options.some((o) => o.value === 'elevenlabs') &&
-      c.vcReadVoice.value === 'edge:vi-VN-HoaiMyNeural' &&
-      c.vcVoice.value === 'juniper',
+    c.giongDocHang.hidden === false &&
+      c.giongDocGiong.options.some((o) => o.value === 'elevenlabs') &&
+      c.giongDocGiong.value === 'edge:vi-VN-HoaiMyNeural' &&
+      c.giongGiong.value === 'juniper',
   );
   check(
     'ChatGPT Live: the Edge note about multilingual voices stays hidden',
-    c.vcVoiceNote.hidden === true,
+    c.giongGiongGhi.hidden === true,
   );
   check(
     'ElevenLabs model list: Flash v2.5 first and picked when nothing is saved',
-    c.vcElModel.value === 'eleven_flash_v2_5' &&
-      c.vcElModel.options[0].textContent === 'settings.vc_el_model_flash' &&
-      c.vcElModel.options[1].textContent === 'settings.vc_el_model_v2',
+    c.giongElMohinh.value === 'eleven_flash_v2_5' &&
+      c.giongElMohinh.options[0].textContent === 'settings.vc_el_model_flash' &&
+      c.giongElMohinh.options[1].textContent === 'settings.vc_el_model_v2',
   );
-  c.vcReadVoice.value = 'elevenlabs';
-  await c.vcReadVoice.onchange();
+  c.giongDocGiong.value = 'elevenlabs';
+  await c.giongDocGiong.onchange();
   check(
     'ChatGPT Live: picking ElevenLabs as reading voice saves tts_provider, not chatgpt_voice, shows the block',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"tts_provider":"elevenlabs"}]' &&
-      c.vcEleven.hidden === false &&
-      c.vcElKey.focused,
+      c.giongEleven.hidden === false &&
+      c.giongElKhoa.focused,
   );
   r.ctx.elVoices = {
     ok: true,
@@ -567,26 +567,26 @@ const base = (call, extra = {}) =>
       { id: '21m00', name: 'Rachel', category: 'premade', gender: 'female', accent: 'american' },
     ],
   };
-  c.vcElKey.value = 'sk_x';
-  await c.vcElKey.onchange();
+  c.giongElKhoa.value = 'sk_x';
+  await c.giongElKhoa.onchange();
   await settle0();
   await settle0();
   check(
     "ElevenLabs: after the key is saved the account's voices load by name, own voices first",
     r.ctx.urls.includes('/voice/elevenlabs/voices') &&
-      c.vcElVoiceSel.hidden === false &&
-      c.vcElVoice.hidden === true &&
-      c.vcElVoiceSel.options.map((o) => o.value).join() === 'mine1,21m00' &&
-      c.vcElVoiceSel.options[1].textContent === 'Rachel · female, american',
+      c.giongElGiongChon2.hidden === false &&
+      c.giongElGiong.hidden === true &&
+      c.giongElGiongChon2.options.map((o) => o.value).join() === 'mine1,21m00' &&
+      c.giongElGiongChon2.options[1].textContent === 'Rachel · female, american',
   );
-  c.vcElVoiceSel.value = '21m00';
-  await c.vcElVoiceSel.onchange();
+  c.giongElGiongChon2.value = '21m00';
+  await c.giongElGiongChon2.onchange();
   check(
     'ElevenLabs: picking a voice saves its id',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"elevenlabs_voice":"21m00"}]',
   );
-  c.vcElModel.value = 'eleven_v3';
-  await c.vcElModel.onchange();
+  c.giongElMohinh.value = 'eleven_v3';
+  await c.giongElMohinh.onchange();
   check(
     'ElevenLabs: picking a model saves it',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"elevenlabs_model":"eleven_v3"}]',
@@ -614,16 +614,16 @@ const base = (call, extra = {}) =>
   await settle0();
   check(
     'Basic: no separate reading row, ElevenLabs block open, list failure falls back to the Voice ID box',
-    r.els.vcReadRow.hidden === true &&
-      r.els.vcEleven.hidden === false &&
-      r.els.vcElVoiceSel.hidden === true &&
-      r.els.vcElVoice.hidden === false &&
-      r.els.vcElVoice.value === 'oldid' &&
-      r.els.vcElVoiceMsg.textContent === 'no key',
+    r.els.giongDocHang.hidden === true &&
+      r.els.giongEleven.hidden === false &&
+      r.els.giongElGiongChon2.hidden === true &&
+      r.els.giongElGiong.hidden === false &&
+      r.els.giongElGiong.value === 'oldid' &&
+      r.els.giongElGiongTin.textContent === 'no key',
   );
   check(
     'Basic: a saved Multilingual v2 is shown as saved',
-    r.els.vcElModel.value === 'eleven_multilingual_v2',
+    r.els.giongElMohinh.value === 'eleven_multilingual_v2',
   );
 
   // 3f. Live voices carry male/female,
@@ -637,40 +637,40 @@ const base = (call, extra = {}) =>
   const m = r.els;
   check(
     'live voices grouped female first, each labelled',
-    m.vcVoice.innerHTML.indexOf('settings.vc_grp_f') > -1 &&
-      m.vcVoice.innerHTML.indexOf('settings.vc_grp_f') <
-        m.vcVoice.innerHTML.indexOf('settings.vc_grp_m') &&
-      m.vcVoice.options.some((o) => o.textContent === 'Cove · settings.vc_g_m'),
+    m.giongGiong.innerHTML.indexOf('settings.vc_grp_f') > -1 &&
+      m.giongGiong.innerHTML.indexOf('settings.vc_grp_f') <
+        m.giongGiong.innerHTML.indexOf('settings.vc_grp_m') &&
+      m.giongGiong.options.some((o) => o.textContent === 'Cove · settings.vc_g_m'),
   );
   check(
     'the first row is named the call voice on ChatGPT Live',
-    m.vcVoiceLbl.textContent === 'settings.vc_voice_call',
+    m.giongGiongNhan2.textContent === 'settings.vc_voice_call',
   );
   check(
     'male call voice with a female reading voice is flagged',
-    m.vcMismatch.hidden === false &&
-      m.vcMismatchFix.textContent ===
+    m.giongMismatch.hidden === false &&
+      m.giongMismatchFix.textContent ===
         'settings.vc_mismatch_fix{"voice":"Juniper · settings.vc_g_f"}',
   );
-  m.vcMismatchFix.onclick();
+  m.giongMismatchFix.onclick();
   await settle0();
   check(
     'one click picks a female call voice, saves it and clears the warning',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"chatgpt_voice":"juniper"}]' &&
-      m.vcMismatch.hidden === true,
+      m.giongMismatch.hidden === true,
   );
   check(
     "'saved' shows right beside the field that changed",
-    m.vcVoiceSaved.classList.contains('on') &&
-      m.vcVoiceSaved.textContent.includes('settings.vc_saved_short'),
+    m.giongGiongDaluu.classList.contains('on') &&
+      m.giongGiongDaluu.textContent.includes('settings.vc_saved_short'),
   );
-  m.vcReadVoice.value = 'edge:en-US-EmmaMultilingualNeural';
-  await m.vcReadVoice.onchange();
+  m.giongDocGiong.value = 'edge:en-US-EmmaMultilingualNeural';
+  await m.giongDocGiong.onchange();
   check(
     "reading voice saved on the server with its own 'saved' mark",
     JSON.stringify(r.saves.at(-1)) ===
       '["voice",{"tts_provider":"edge","edge_voice":"en-US-EmmaMultilingualNeural"}]' &&
-      m.vcReadSaved.classList.contains('on'),
+      m.giongDocDaluu.classList.contains('on'),
   );
   r = await run(
     base(
@@ -689,10 +689,10 @@ const base = (call, extra = {}) =>
   );
   check(
     "the Edge voice saved on the server wins over this browser's copy",
-    r.els.vcVoice.value === 'edge:en-US-EmmaMultilingualNeural' &&
-      r.els.vcMismatch.hidden === true &&
-      r.els.vcVoiceLbl.textContent === 'settings.vc_voice' &&
-      r.els.vcNow.innerHTML.includes('settings.vc_hear_basic'),
+    r.els.giongGiong.value === 'edge:en-US-EmmaMultilingualNeural' &&
+      r.els.giongMismatch.hidden === true &&
+      r.els.giongGiongNhan2.textContent === 'settings.vc_voice' &&
+      r.els.giongNay.innerHTML.includes('settings.vc_hear_basic'),
   );
 
   // 3d. Bộ não trả lời nhanh (theo yêu cầu trả lại ô này để tự chỉnh).
@@ -707,11 +707,11 @@ const base = (call, extra = {}) =>
       { brain_choices: CHOICES, brain_auto: 'codex', voice: { mode: 'fast', brain_provider: '' } },
     ),
   );
-  const br = r.els.vcBrain;
+  const br = r.els.giongNao;
   // đường đang dùng là ChatGPT Live thì cả khối bộ não + Model ẩn, không tải danh sách model.
   check(
     'ChatGPT Live: khối Bộ não trả lời nhanh ẩn, không tải danh sách model',
-    r.els.vcBrainBox.hidden === true &&
+    r.els.giongNaoHop.hidden === true &&
       !r.ctx.urls.some((u) => u.startsWith('/voice/brain-models')),
   );
   check(
@@ -753,12 +753,12 @@ const base = (call, extra = {}) =>
       },
     ),
   );
-  check('Cơ bản: khối Bộ não trả lời nhanh hiện', r.els.vcBrainBox.hidden === false);
-  check('basic path: the Live-only box stays hidden', r.els.vcLiveBox.hidden === true);
+  check('Cơ bản: khối Bộ não trả lời nhanh hiện', r.els.giongNaoHop.hidden === false);
+  check('basic path: the Live-only box stays hidden', r.els.giongSongHop.hidden === true);
   check(
     'Bộ não: chế độ Chuẩn đã lưu hiện Bộ não chính; không gói nào sẵn thì Tự động không kèm tên',
-    r.els.vcBrain.value === 'main' &&
-      r.els.vcBrain.options[0].textContent === 'settings.vc_brain_auto',
+    r.els.giongNao.value === 'main' &&
+      r.els.giongNao.options[0].textContent === 'settings.vc_brain_auto',
   );
   r = await run(
     base(
@@ -770,7 +770,7 @@ const base = (call, extra = {}) =>
       },
     ),
   );
-  check('Bộ não: bộ não chọn tay từ bản cũ được giữ', r.els.vcBrain.value === 'groq');
+  check('Bộ não: bộ não chọn tay từ bản cũ được giữ', r.els.giongNao.value === 'groq');
   r = await run(
     base(
       {
@@ -787,21 +787,21 @@ const base = (call, extra = {}) =>
       },
     ),
   );
-  check('Live qua API: khối Bộ não trả lời nhanh cũng ẩn', r.els.vcBrainBox.hidden === true);
+  check('Live qua API: khối Bộ não trả lời nhanh cũng ẩn', r.els.giongNaoHop.hidden === true);
   check(
     'Live over an API key: TV filter and reply pace show, defaults on/normal',
-    r.els.vcLiveBox.hidden === false &&
-      r.els.vcLiveProactive.value === 'on' &&
-      r.els.vcLiveTurn.value === 'normal',
+    r.els.giongSongHop.hidden === false &&
+      r.els.giongSongProactive.value === 'on' &&
+      r.els.giongSongTurn.value === 'normal',
   );
-  r.els.vcLiveTurn.value = 'fast';
-  await r.els.vcLiveTurn.onchange();
+  r.els.giongSongTurn.value = 'fast';
+  await r.els.giongSongTurn.onchange();
   check(
     'reply pace saves live_turn',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"live_turn":"fast"}]',
   );
-  r.els.vcLiveProactive.value = 'off';
-  await r.els.vcLiveProactive.onchange();
+  r.els.giongSongProactive.value = 'off';
+  await r.els.giongSongProactive.onchange();
   check(
     'TV filter saves live_proactive',
     JSON.stringify(r.saves.at(-1)) === '["voice",{"live_proactive":false}]',
@@ -820,7 +820,7 @@ const base = (call, extra = {}) =>
   );
   check(
     'Tự động mà đang rơi xuống Cơ bản: khối Bộ não trả lời nhanh hiện (nó đang được dùng thật)',
-    r.els.vcBrainBox.hidden === false,
+    r.els.giongNaoHop.hidden === false,
   );
 
   // 3e. Model của bộ não: mỗi bộ não nhớ model riêng, danh sách tải riêng cho đúng bộ não.
@@ -850,10 +850,10 @@ const base = (call, extra = {}) =>
   );
   await settle();
   await settle();
-  const ms = r.els.vcBrainModel;
+  const ms = r.els.giongNaoMohinh;
   check(
     'Model: Tự động thì chỉnh model của bộ não máy đang chọn, tải đúng danh sách của nó',
-    r.els.vcBrainModelRow.hidden === false &&
+    r.els.giongNaoMohinhHang.hidden === false &&
       r.ctx.urls.includes('/voice/brain-models?provider=codex'),
   );
   check(
@@ -889,7 +889,7 @@ const base = (call, extra = {}) =>
   );
   await settle();
   await settle();
-  const mc = r.els.vcBrainModel;
+  const mc = r.els.giongNaoMohinh;
   check(
     'Model: Mặc định ghi tên model mặc định của hãng',
     mc.options[0].textContent === 'settings.vc_brain_model_default_named{"model":"haiku"}',
@@ -914,7 +914,7 @@ const base = (call, extra = {}) =>
   await settle();
   check(
     'Model: Bộ não chính thì ẩn ô Model và không tải danh sách',
-    r.els.vcBrainModelRow.hidden === true &&
+    r.els.giongNaoMohinhHang.hidden === true &&
       !r.ctx.urls.some((u) => u.startsWith('/voice/brain-models')),
   );
 

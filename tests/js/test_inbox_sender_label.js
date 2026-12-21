@@ -56,8 +56,8 @@ check(
   "an agent's message: its name, its own icon, and the AI tag",
   ai.indexOf('<b>Trợ lý Hoa</b>') !== -1 &&
     ai.indexOf('[icon:heart-handshake]') !== -1 &&
-    ai.indexOf('class="ht-who-tag">AI<') !== -1 &&
-    ai.indexOf('ht-who ai') !== -1,
+    ai.indexOf('class="hthoai-ai-nhan">AI<') !== -1 &&
+    ai.indexOf('hthoai-ai ai') !== -1,
 );
 const old = label({ sender_type: 'ai', sender_name: 'Bot', metadata: {} });
 check(
@@ -80,8 +80,8 @@ check(
   "a person stored as 'Ban' reads 'Ban' with a person icon, no AI tag",
   you.indexOf('<b>' + vi['ht.ban'] + '</b>') !== -1 &&
     you.indexOf('[icon:user-round]') !== -1 &&
-    you.indexOf('ht-who-tag') === -1 &&
-    you.indexOf('ht-who human') !== -1,
+    you.indexOf('hthoai-ai-nhan') === -1 &&
+    you.indexOf('hthoai-ai human') !== -1,
 );
 const staff = label({ sender_type: 'human', sender_name: 'Thu Hà' });
 check(
@@ -113,10 +113,10 @@ check(
 );
 check(
   'CSS for the label and the AI tag',
-  CSS.indexOf('.ht-who {') !== -1 &&
-    CSS.indexOf('.ht-who-tag {') !== -1 &&
-    V5CSS.indexOf('.ib-v5 .ht-who.ai') !== -1 &&
-    V5CSS.indexOf('.ib-v5 .ht-who.human') !== -1,
+  CSS.indexOf('.hthoai-ai {') !== -1 &&
+    CSS.indexOf('.hthoai-ai-nhan {') !== -1 &&
+    V5CSS.indexOf('.hthu-v5 .hthoai-ai.ai') !== -1 &&
+    V5CSS.indexOf('.hthu-v5 .hthoai-ai.human') !== -1,
 );
 check(
   'server: a bot answer keeps the icon it was sent with',

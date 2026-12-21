@@ -76,8 +76,8 @@ function el(cls) {
       height: 20,
     }),
     querySelector(sel) {
-      if (sel === '.info-pop-x') {
-        e._x = e._x || el('info-pop-x');
+      if (sel === '.chuthich-noi-x') {
+        e._x = e._x || el('chuthich-noi-x');
         return e._x;
       }
       return null;
@@ -90,8 +90,8 @@ function el(cls) {
     closest(sel) {
       let x = e;
       while (x) {
-        if (sel === 'button.info-i' && x.cls.has('info-i')) return x;
-        if (sel === '.info-pop' && x.cls.has('info-pop')) return x;
+        if (sel === 'button.chuthich-i' && x.cls.has('chuthich-i')) return x;
+        if (sel === '.chuthich-noi' && x.cls.has('chuthich-noi')) return x;
         x = x.parentElement;
       }
       return null;
@@ -134,20 +134,20 @@ check(
 const b = JI.btn('Xem <giải thích>');
 check(
   'nút: là button, nhãn đọc được, nhãn được escape, aria-expanded=false',
-  /^<button type="button" class="info-i" aria-expanded="false"/.test(b) &&
+  /^<button type="button" class="chuthich-i" aria-expanded="false"/.test(b) &&
     b.includes('aria-label="Xem &lt;giải thích&gt;"'),
   b,
 );
-check('khối giải thích ẩn mặc định', JI.body('x') === '<div class="info-body" hidden>x</div>');
+check('khối giải thích ẩn mặc định', JI.body('x') === '<div class="chuthich-than" hidden>x</div>');
 
 // Nút nằm trong span tiêu đề của một hàng tiêu đề; khối giải thích là anh em của HÀNG, không phải của span.
 const sec = el('sec'),
-  head = el('rsa-head'),
-  title = el('rsa-title'),
-  btn = el('info-i'),
-  state = el('rsa-state');
-const body = el('info-body'),
-  body2 = el('info-body');
+  head = el('cong-dau'),
+  title = el('cong-tde'),
+  btn = el('chuthich-i'),
+  state = el('cong-trthai');
+const body = el('chuthich-than'),
+  body2 = el('chuthich-than');
 body.hidden = true;
 body2.hidden = true;
 body.innerHTML = 'Giải thích <b>đúng mục</b>';
@@ -158,7 +158,7 @@ head.append(title, state);
 sec.append(head, body, el('x'), el('sec2'), body2);
 attached.add(btn);
 const ev = (t) => ({ target: t, preventDefault() {}, stopPropagation() {} });
-const pops = () => [...attached].filter((x) => x.cls.has('info-pop'));
+const pops = () => [...attached].filter((x) => x.cls.has('chuthich-noi'));
 onClick(ev(btn));
 check(
   'bấm i: mở POPUP với đúng khối của mục, khối trong trang vẫn ẩn',
@@ -171,7 +171,7 @@ check(
   'popup: là hộp thoại mang nhãn của nút, có nút đóng, nhận focus, aria-expanded=true',
   pops()[0].attrs.role === 'dialog' &&
     pops()[0].attrs['aria-label'] === 'Xem giải thích' &&
-    /class="info-pop-x"/.test(pops()[0].innerHTML) &&
+    /class="chuthich-noi-x"/.test(pops()[0].innerHTML) &&
     pops()[0].focused === 1 &&
     btn.attrs['aria-expanded'] === 'true',
 );
@@ -201,10 +201,10 @@ ctx.window.NaotaInfo = JI;
 global.window = ctx.window;
 const RAX = require(path.join(ROOT, 'dashboard', 'resonance-agent.js'));
 const ph = RAX.panelHtml({ slug: 'a', status: 'active', enabled: true }, 'ready', [], []);
-const ngoai = ph.split('<div class="info-body" hidden>')[0];
+const ngoai = ph.split('<div class="chuthich-than" hidden>')[0];
 check(
   'Auto: đầu mục có nút i, mô tả và lưu ý nằm trong khối ẩn',
-  ph.includes('class="info-i"') &&
+  ph.includes('class="chuthich-i"') &&
     ph.includes(vi['resonance.auto_desc']) &&
     !ngoai.includes(vi['resonance.auto_desc']) &&
     !ngoai.includes(vi['resonance.auto_full']),
@@ -217,24 +217,24 @@ const hp = PU.panelHtml(
 );
 check(
   'Nhịp chủ động: giới thiệu và lưu ý mức nhanh nhất nằm trong khối ẩn, ô chọn vẫn ở ngoài',
-  hp.includes('class="info-i"') &&
-    /<div class="info-body" hidden>[\s\S]*pulse-note/.test(hp) &&
+  hp.includes('class="chuthich-i"') &&
+    /<div class="chuthich-than" hidden>[\s\S]*pulse-note/.test(hp) &&
     hp.includes('pulse-max-sel') &&
-    hp.indexOf(vi['pulse.intro']) > hp.indexOf('class="info-body"'),
+    hp.indexOf(vi['pulse.intro']) > hp.indexOf('class="chuthich-than"'),
   hp,
 );
 check('chuỗi nút có ở cả hai thứ tiếng', !!vi['info.more'] && !!en['info.more']);
 const css = fs.readFileSync(path.join(ROOT, 'dashboard', 'style.css'), 'utf8');
 check(
   'CSS: khối ẩn thật sự ẩn, nút có vùng chạm 44px trên cảm ứng',
-  /\.info-body\[hidden\] \{ display: none; \}/.test(css) &&
-    /\.info-i::after \{ content: ""; position: absolute; inset: -12px; \}/.test(css),
+  /\.chuthich-than\[hidden\] \{ display: none; \}/.test(css) &&
+    /\.chuthich-i::after \{ content: ""; position: absolute; inset: -12px; \}/.test(css),
 );
 check(
   'CSS: popup nổi trên mọi hộp thoại (3210), điện thoại là bảng từ dưới lên có nền mờ',
-  /\.info-pop \{ position: fixed; z-index: 3401;/.test(css) &&
-    /\.info-pop\.sheet \{ left: 0; right: 0; bottom: 0;/.test(css) &&
-    /\.info-pop-bg \{ position: fixed; inset: 0; z-index: 3400;/.test(css),
+  /\.chuthich-noi \{ position: fixed; z-index: 3401;/.test(css) &&
+    /\.chuthich-noi\.sheet \{ left: 0; right: 0; bottom: 0;/.test(css) &&
+    /\.chuthich-noi-nen \{ position: fixed; inset: 0; z-index: 3400;/.test(css),
 );
 const html = fs.readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8');
 check(

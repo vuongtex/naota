@@ -35,7 +35,7 @@ check(
     return (
       h.includes('class="tmp-docs-box"') &&
       h.indexOf('tmp-name-input') < h.indexOf('tmp-docs-box') &&
-      h.indexOf('tmp-docs-box') < h.indexOf('tmp-search-input')
+      h.indexOf('tmp-docs-box') < h.indexOf('chondoi-tim-o')
     );
   })(),
 );
@@ -45,11 +45,11 @@ check(
 );
 check(
   'it starts closed and opens once something is picked or typed',
-  !/<details class="tmp-desc tmp-docs" open/.test(P.docsHtml(base)) &&
-    /<details class="tmp-desc tmp-docs" open/.test(
+  !/<details class="chondoi-mta tmp-docs" open/.test(P.docsHtml(base)) &&
+    /<details class="chondoi-mta tmp-docs" open/.test(
       P.docsHtml(Object.assign({}, base, { links: ['https://a.vn'] })),
     ) &&
-    /<details class="tmp-desc tmp-docs" open/.test(
+    /<details class="chondoi-mta tmp-docs" open/.test(
       P.docsHtml(Object.assign({}, base, { docQuery: 'bang' })),
     ),
 );
@@ -266,7 +266,7 @@ check(
 );
 check(
   "Info tab: a search box for brain files, added through the team's own route",
-  tm.includes('class="tm-info-fsearch"') &&
+  tm.includes('class="doi-tin2-fsearch"') &&
     /request\('POST', teamPath\('\/files'\), \{\s*attachments: \[\{ brain_path: entryItem\.path, name: entryItem\.name \}\],\s*\}\)/.test(
       tm,
     ),
@@ -308,9 +308,9 @@ check(
 const css = read('console.css');
 check(
   'styles for the block, readable on a phone (16px text, 44px buttons)',
-  css.includes('.tmp-docs-row .ws-btn { min-height: 44px;') &&
-    css.includes('.tmp-doc-res-text b { font-weight: 600; font-size: 16px;') &&
-    css.includes('@media (max-width: 640px) { .tmp-docs-row { flex-wrap: wrap; }'),
+  css.includes('.chondoi-tlieu-hang .kgian-nut { min-height: 44px;') &&
+    css.includes('.chondoi-doc-kq-chu b { font-weight: 600; font-size: 16px;') &&
+    css.includes('@media (max-width: 640px) { .chondoi-tlieu-hang { flex-wrap: wrap; }'),
 );
 
 process.exit(fails ? 1 : 0);

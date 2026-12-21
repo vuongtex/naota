@@ -87,9 +87,9 @@
 	}
 
 	const testMic = async () => {
-		const meter = byId('vcMicBar');
-		const result = byId('vcMicResult');
-		const button = byId('vcMicTest');
+		const meter = byId('giongMicThanh');
+		const result = byId('giongMicKq2');
+		const button = byId('giongMicThu');
 		if (busy || !meter || !result) return;
 		busy = true;
 		if (button) button.disabled = true;
@@ -136,7 +136,7 @@
 
 	// A short chime on the chosen output, so "I hear nothing" is told apart from "the speaker is off".
 	const testSpeaker = () => {
-		const result = byId('vcMicResult');
+		const result = byId('giongMicKq2');
 		const show = (key) => {
 			if (result) result.textContent = say(key);
 		};
@@ -170,8 +170,8 @@
 	}
 
 	const wire = () => {
-		wireOnce(byId('vcMicTest'), testMic);
-		wireOnce(byId('vcSpkTest'), testSpeaker);
+		wireOnce(byId('giongMicThu'), testMic);
+		wireOnce(byId('giongSpkThu'), testSpeaker);
 	};
 	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
 	else wire();

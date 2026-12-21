@@ -34,7 +34,7 @@ check(
   h.includes(vi['resonance.t0_state_on']) &&
     /ws-rs-toggle"[^>]* checked/.test(h) &&
     /aria-checked="true"/.test(h) &&
-    h.includes('ws-auto is-on') &&
+    h.includes('kgian-auto is-on') &&
     h.includes('>' + vi['resonance.auto_label'] + '<'),
   h,
 );
@@ -54,7 +54,7 @@ check(
   'missing: chữ Cần xác nhận, không có ô bật, có nút mở bảng',
   h.includes(vi['resonance.t0_state_missing']) &&
     !h.includes('ws-rs-toggle') &&
-    h.includes('ws-rs-confirm'),
+    h.includes('kgian-rs-chot'),
   h,
 );
 h = RA.rowToggleHtml(Object.assign({}, on, { status: 'retired' }), {});
@@ -196,10 +196,10 @@ global.fetch = function (url, init) {
       ),
   );
   check(
-    'dòng trợ lý vẽ công tắc qua rowToggleHtml, nối dây ws-rs-toggle và ws-rs-confirm',
+    'dòng trợ lý vẽ công tắc qua rowToggleHtml, nối dây ws-rs-toggle và kgian-rs-chot',
     WS.includes('rowToggleHtml(') &&
       WS.includes('.ws-rs-toggle') &&
-      WS.includes('.ws-rs-confirm') &&
+      WS.includes('.kgian-rs-chot') &&
       WS.includes('toggleAgent('),
   );
   check('trang Cộng sự nghe sự kiện đồng bộ', WS.includes('naota:resonance-agents-changed'));
@@ -215,8 +215,8 @@ global.fetch = function (url, init) {
   );
   const CSS = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8');
   check(
-    'CSS có .ws-rs và luật [hidden] riêng',
-    CSS.includes('.ws-rs{') && CSS.includes('.ws-rs[hidden]'),
+    'CSS có .kgian-rs và luật [hidden] riêng',
+    CSS.includes('.kgian-rs{') && CSS.includes('.kgian-rs[hidden]'),
   );
 
   // ───────────── sửa sau review cuối T0 ─────────────
@@ -231,7 +231,7 @@ global.fetch = function (url, init) {
   );
   check(
     'chỉ phần chữ và công tắc bấm được (không cả dải rộng)',
-    /\.ws-rs\{display:inline-flex/.test(CSS),
+    /\.kgian-rs\{display:inline-flex/.test(CSS),
   );
   check(
     'không có ký tự em dash nguyên văn trong file test này',

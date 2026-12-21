@@ -2,7 +2,7 @@
 
    Speech FOLLOWS THE MIC. app.js calls window.NaotaTts.set() whenever the mic goes on or off,
    and the mic is the only control that can turn speech on. The speaker buttons on the input
-   bar (#ttsToggleBar) and in the header (#ttsToggle) are gone, and the Quick settings switch
+   bar (#ttsToggleBar) and in the header (#ttsBat) are gone, and the Quick settings switch
    (#qsTts) was removed as a duplicate of the mic (tap the mic to call, hang up to mute). The
    code below still copes when that switch is missing.
 
@@ -41,7 +41,7 @@
 		const locked = !on && !micIsOn();
 		toggle.checked = on;
 		toggle.disabled = locked;
-		const row = (toggle.closest && toggle.closest('.qs-row')) || toggle;
+		const row = (toggle.closest && toggle.closest('.nhanh-hang')) || toggle;
 		if (locked) row.title = label('qs.tts_can_mic');
 		else if (row.removeAttribute) row.removeAttribute('title');
 	}

@@ -5,7 +5,7 @@
    The real bug: the title "AGENTS.md - Vault Schema" showed up as "ENTS.md - Vault Schema",
    because the rail was drawn over the left edge. A classic CSS trap:
 
-     .note-editor.ne-full { position: fixed; inset: 0; z-index: 1000 }   looks like enough
+     .ghi-trinhsua.sua-day2 { position: fixed; inset: 0; z-index: 1000 }   looks like enough
      .cview               { position: fixed; ...    ; z-index: 40   }   but this one creates
                                                                          a STACKING CONTEXT
 
@@ -52,13 +52,13 @@ function scriptVersion(fileName) {
   return Number((indexHtml.match(pattern) || [])[1] || 0);
 }
 
-// Line numbers (1-based) that change the ne-full class without calling _neSyncFull on that
+// Line numbers (1-based) that change the sua-day2 class without calling _neSyncFull on that
 // line or one of the next two.
 function linesTogglingWithoutSync(source) {
   const lines = source.split('\n');
   const unsynced = [];
   lines.forEach((line, index) => {
-    if (!/classList\.(remove|toggle|add)\(['"]ne-full['"]\)/.test(line)) return;
+    if (!/classList\.(remove|toggle|add)\(['"]sua-day2['"]\)/.test(line)) return;
     const nearbyLines = [line, lines[index + 1] || '', lines[index + 2] || ''].join('\n');
     if (nearbyLines.indexOf('_neSyncFull') === -1) unsynced.push(index + 1);
   });
@@ -72,7 +72,7 @@ check(
 );
 check(
   'trình sửa phóng to vẫn phủ cả màn hình (position:fixed và inset:0)',
-  /\.note-editor\.ne-full \{[^}]*position:\s*fixed[^}]*inset:\s*0/.test(styleCss),
+  /\.ghi-trinhsua\.sua-day2 \{[^}]*position:\s*fixed[^}]*inset:\s*0/.test(styleCss),
 );
 
 // ---- 2. Layer order: rail < maximised < panel/notices/modals ----
@@ -104,14 +104,14 @@ check(
 // ---- 3. The body class is derived from the real DOM, on every path ----
 check('có hàm _neSyncFull', consoleJs.indexOf('function _neSyncFull()') !== -1);
 check(
-  'trạng thái suy ra từ DOM thật (không hidden và đang có lớp ne-full)',
-  /_neSyncFull\(\)[\s\S]{0,320}!editor\.hidden && editor\.classList\.contains\(['"]ne-full['"]\)/.test(
+  'trạng thái suy ra từ DOM thật (không hidden và đang có lớp sua-day2)',
+  /_neSyncFull\(\)[\s\S]{0,320}!editor\.hidden && editor\.classList\.contains\(['"]sua-day2['"]\)/.test(
     consoleJs,
   ),
 );
 const unsyncedLines = linesTogglingWithoutSync(consoleJs);
 check(
-  'chỗ nào đổi lớp ne-full cũng gọi _neSyncFull ngay sau',
+  'chỗ nào đổi lớp sua-day2 cũng gọi _neSyncFull ngay sau',
   unsyncedLines.length === 0,
   'dòng ' + unsyncedLines.join(', '),
 );

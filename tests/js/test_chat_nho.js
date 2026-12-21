@@ -40,7 +40,7 @@ const h = N.lineHtml(t.nho);
 check(
   'new memory: Remembered + title + Undo',
   h.includes(vi['nho.saved'] + ': <strong>Kênh &lt;bán&gt;</strong>') &&
-    (h.match(/class="nho-undo"/g) || []).length === 1 &&
+    (h.match(/class="ghinho-hoan"/g) || []).length === 1 &&
     h.includes('data-slug="kenh-ban"'),
   h,
 );
@@ -53,7 +53,7 @@ check(
   'an unknown act is shown as updated, never as new with an Undo',
   !N.lineHtml(
     N.tach('<!-- NAOTA_NHO: {"brain":"b","items":[{"slug":"x","act":"hack"}]} -->').nho,
-  ).includes('nho-undo'),
+  ).includes('ghinho-hoan'),
 );
 const src = read('chat-nho.js');
 check(
@@ -69,10 +69,10 @@ check(
 );
 check(
   'the line is not a message: no reactions (live or reopened), never read aloud',
-  /if \(elm && elm\.classList\.contains\('msg-nho'\)\) \{\s*stickToBottom\(\);\s*announceSessions\(\);\s*return;\s*\}/.test(
+  /if \(elm && elm\.classList\.contains\('tin-nho'\)\) \{\s*stickToBottom\(\);\s*announceSessions\(\);\s*return;\s*\}/.test(
     app,
   ) &&
-    (app.match(/window\.NaotaChatReactions && !elm\.classList\.contains\('msg-nho'\)\)/g) || [])
+    (app.match(/window\.NaotaChatReactions && !elm\.classList\.contains\('tin-nho'\)\)/g) || [])
       .length === 2,
 );
 const html = read('index.html');
@@ -88,8 +88,8 @@ check(
 );
 check(
   'CSS: a quiet line, touch-size Undo on phones',
-  read('console.css').includes('.nho-undo {') &&
-    /\(pointer: coarse\) \{ \.nho-row \{ font-size: 15px; \}/.test(read('console.css')),
+  read('console.css').includes('.ghinho-hoan {') &&
+    /\(pointer: coarse\) \{ \.ghinho-hang \{ font-size: 15px; \}/.test(read('console.css')),
 );
 check('no em dash', !/[–—]/.test(src + keys.map((k) => vi[k] + en[k]).join('')));
 

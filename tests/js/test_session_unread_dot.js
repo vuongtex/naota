@@ -29,12 +29,12 @@ const rl = SRC.slice(
 );
 check(
   'unread row gets has-unread and a red dot',
-  rl.includes("state.showDot && 'has-unread',") && rl.includes('class="ci-unread"'),
+  rl.includes("state.showDot && 'has-unread',") && rl.includes('class="muc-chuadoc"'),
 );
 check(
   'the dot is labelled for screen readers',
   rl.includes("const unreadLabel = escapeHtml(window.t('sess.unread'));") &&
-    rl.includes('class="ci-unread" role="img" title="${unreadLabel}" aria-label="${unreadLabel}"'),
+    rl.includes('class="muc-chuadoc" role="img" title="${unreadLabel}" aria-label="${unreadLabel}"'),
 );
 check(
   'the chat on screen shows no dot and is reported read',
@@ -81,12 +81,12 @@ const start = SRC.indexOf('\tfunction chatVisible() {');
 const end = SRC.indexOf('\n\t}\n', SRC.indexOf('\tfunction chatRows() {')) + 4;
 const helpers = SRC.slice(SRC.indexOf('\tfunction attempt('), SRC.indexOf('\tconst sessionsApi')) + SRC.slice(start, end);
 function makeRow(sid, unread) {
-  const classes = new Set(['cside-item'].concat(unread ? ['has-unread'] : []));
+  const classes = new Set(['benphien-muc'].concat(unread ? ['has-unread'] : []));
   const dot = unread ? { parentNode: null } : null;
   const row = {
     getAttribute: (k) => (k === 'data-sid' ? sid : null),
     classList: { remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
-    querySelector: (q) => (q === '.ci-unread' ? row.dot : null),
+    querySelector: (q) => (q === '.muc-chuadoc' ? row.dot : null),
     dot,
   };
   if (dot) {
@@ -257,15 +257,15 @@ h.api.hold('a');
 check('a new turn in the held chat releases the hold', h.api.isHeldUnread('a') === false);
 
 // ---- the look ----
-check('the dot is red', /\.ci-unread \{[^}]*background: var\(--red\)/.test(STYLE));
+check('the dot is red', /\.muc-chuadoc \{[^}]*background: var\(--red\)/.test(STYLE));
 check(
   'an unread title reads heavier',
-  STYLE.includes('.cside-item.has-unread .ci-title { font-weight: 800; }'),
+  STYLE.includes('.benphien-muc.has-unread .muc-tde { font-weight: 800; }'),
 );
 check(
   'team and partner counts are red, muted stays grey',
-  CONSOLE.includes('.tm-unread:not(.is-muted) { background: var(--red); color: #fff; }') &&
-    CONSOLE.includes('.tm-unread.is-muted { background: var(--surface-2); color: var(--text2); }'),
+  CONSOLE.includes('.doi-chuadoc:not(.is-muted) { background: var(--red); color: #fff; }') &&
+    CONSOLE.includes('.doi-chuadoc.is-muted { background: var(--surface-2); color: var(--text2); }'),
 );
 check(
   'label in both languages',

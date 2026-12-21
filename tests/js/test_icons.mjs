@@ -97,7 +97,7 @@ check('with a title there is NO aria-hidden', !contains(titledSvg, 'aria-hidden'
 // ---------- 4. the cache keeps variants apart ----------
 check(
   'cache does not mix a cls variant with the plain one',
-  ic('save') !== ic('save', { cls: 'ic-lg' }) && ic('save') === ic('save'),
+  ic('save') !== ic('save', { cls: 'hinh-lon2' }) && ic('save') === ic('save'),
 );
 
 // ---------- 5. a missing icon is LOUD, not silent ----------
@@ -133,7 +133,7 @@ check(
 check('warn(): escapes server text', !contains(Icons.warn(hostile), '<img src=x'));
 check('warn(): uses the warning colour', contains(Icons.warn('x'), 'ic-warn'));
 check('ok(): escapes server text', !contains(Icons.ok(hostile), '<img src=x'));
-check('ok(): uses the success colour', contains(Icons.ok('x'), 'ic-ok'));
+check('ok(): uses the success colour', contains(Icons.ok('x'), 'hinh-on'));
 
 // ---------- channel marks ----------
 // Meta uses the official logo file, not a hand-drawn stroke, and that file ships with the app.
@@ -163,7 +163,7 @@ check(
 // ---------- 7. render() swaps <i data-ic> in static HTML ----------
 const placeholder = makeElement('i');
 placeholder.setAttribute('data-ic', 'search');
-placeholder.setAttribute('class', 'vs-ico');
+placeholder.setAttribute('class', 'loc-hinh');
 const parent = {
   replaced: null,
   replaceChild(replacement) {
@@ -177,7 +177,7 @@ const rendered = parent.replaced;
 check('render() replaces the <i> with a real svg', rendered && rendered.tagName === 'SVG');
 check(
   'render() keeps the existing class so old CSS still applies',
-  rendered && contains(rendered.outerHTML, 'vs-ico'),
+  rendered && contains(rendered.outerHTML, 'loc-hinh'),
 );
 check('render() draws the requested icon', rendered && rendered.outerHTML.length > 60);
 

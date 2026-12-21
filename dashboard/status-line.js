@@ -1,12 +1,12 @@
-// status-line.js: the status line in the middle of the header.
+// tthai-dong.js: the status line in the middle of the header.
 //
 // The header's empty middle works like a phone's status bar. Three layers take turns on it:
-//   - background work (#bgStrip, drawn by background-strip.js) fills the line while a job runs;
+//   - background work (#nenStrip, drawn by background-strip.js) fills the line while a job runs;
 //   - a fresh notice (#statusNotice) slides across the whole line. It is text only (no tag and
 //     no Open button, so as much text as possible fits), stays 8 seconds (6 on a phone, where it
 //     also covers the menu and the bell), holds still while the pointer rests on it, then slides
 //     off and the bell's count gives a nod;
-//   - an appointment about to begin (#statusAppt): from its reminder until it starts, the line
+//   - an appointment about to begin (#tthaiAppt): from its reminder until it starts, the line
 //     counts it down ("K9 team call · 19:30 · in 12 min") and the work pill shrinks to a chip on
 //     the right.
 //
@@ -172,17 +172,17 @@
 	const closeButton = () => {
 		const label = esc(tr('sl.hide'));
 		return (
-			`<button type="button" class="stl-x" data-stl-x aria-label="${label}" title="${label}">` +
-			'&times;</button><span class="stl-bar" aria-hidden="true"></span>'
+			`<button type="button" class="dongtt-x" data-stl-x aria-label="${label}" title="${label}">` +
+			'&times;</button><span class="dongtt-thanh" aria-hidden="true"></span>'
 		);
 	};
 
-	const textSpan = (hint, inner) => `<span class="stl-txt" title="${esc(hint)}">${inner}</span>`;
+	const textSpan = (hint, inner) => `<span class="dongtt-chu" title="${esc(hint)}">${inner}</span>`;
 
 	const groupHtml = (items) => {
 		const joined = items.map((item) => textOf(item).title).join(' · ');
 		const count = esc(tr('sl.more', { count: items.length }));
-		return `<span class="stl-count">${count}</span>` + textSpan(joined, esc(joined));
+		return `<span class="dongtt-dem">${count}</span>` + textSpan(joined, esc(joined));
 	};
 
 	const singleHtml = (item) => {
@@ -250,7 +250,7 @@
 	}
 
 	function bumpBell() {
-		const badge = el('notificationBadge');
+		const badge = el('thongbaoHuy');
 		if (!badge || badge.hidden) return;
 		badge.classList.remove('bump');
 		// Restart the animation from its first frame.
@@ -288,9 +288,9 @@
 	const apptHtml = (appt, minutes) =>
 		[
 			CLOCK_SVG,
-			`<span class="sa-title">${esc(appt.title)}</span>`,
-			`<span class="sa-at">${esc(appt.time)}</span>`,
-			`<span class="sa-left">${esc(minutes > 0 ? tr('sl.left_min', { n: minutes }) : tr('sl.left_now'))}</span>`,
+			`<span class="dongtrt-tde">${esc(appt.title)}</span>`,
+			`<span class="dongtrt-at">${esc(appt.time)}</span>`,
+			`<span class="dongtrt-trai">${esc(minutes > 0 ? tr('sl.left_min', { n: minutes }) : tr('sl.left_now'))}</span>`,
 		].join('');
 
 	function fillAppt(box, appt, now) {
@@ -302,7 +302,7 @@
 	}
 
 	function renderAppt() {
-		const box = el('statusAppt');
+		const box = el('tthaiAppt');
 		const line = el('statusLine');
 		if (!box || !line) return;
 		const now = Date.now();
@@ -345,7 +345,7 @@
 
 	function start() {
 		const box = el('statusNotice');
-		const apptBox = el('statusAppt');
+		const apptBox = el('tthaiAppt');
 		if (!box) return;
 		// nap-cham.js loads this file late, usually after the inbox's first load: catch up on it.
 		const loaded = window.NaotaInbox && window.NaotaInbox.items && window.NaotaInbox.items();

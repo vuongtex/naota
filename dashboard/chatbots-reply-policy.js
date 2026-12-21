@@ -50,7 +50,7 @@
 	function infoBody(markup) {
 		var info = infoHelper();
 		if (info) return info.body(markup);
-		return '<div class="info-body">' + markup + '</div>';
+		return '<div class="chuthich-than">' + markup + '</div>';
 	}
 
 	function currentLocale() {
@@ -134,7 +134,7 @@
 	function formHtml() {
 		var detail = infoBody(esc(tt('rp.auto_note')));
 		return (
-			'<div id="cbRpBox" class="cb-hint cb-rp-note" style="display:none">' +
+			'<div id="cbRpBox" class="bot-nhac bot-rp-ghi" style="display:none">' +
 			esc(tt('rp.menu')) +
 			infoBtn() +
 			detail +
@@ -149,7 +149,7 @@
 	}
 
 	function chip(kind, text) {
-		return '<span class="cb-rp-chip ' + kind + '">' + esc(text) + '</span>';
+		return '<span class="bot-rp-the ' + kind + '">' + esc(text) + '</span>';
 	}
 
 	function verdictChip(spoke) {
@@ -168,7 +168,7 @@
 
 	function linkButton(cls, attrs, label) {
 		return (
-			'<button type="button" class="cb-rp-lnk ' + cls + '"' + attrs + '>' + esc(label) + '</button>'
+			'<button type="button" class="bot-rp-lnk ' + cls + '"' + attrs + '>' + esc(label) + '</button>'
 		);
 	}
 
@@ -185,15 +185,15 @@
 	function caseRow(item) {
 		var source = tt(CASE_SOURCES[item.source] || 'rp.source_auto');
 		return (
-			'<div class="cb-rp-row" data-case="' +
+			'<div class="bot-rp-hang" data-case="' +
 			item.id +
-			'"><div class="cb-rp-h">' +
+			'"><div class="bot-rp-dauh">' +
 			verdictChip(item.correct_verdict === 'reply') +
 			' ' +
 			chip('', source) +
 			' ' +
 			linkButton('rp-case-del', '', tt('rp.case_del')) +
-			'</div><div class="cb-rp-t">' +
+			'</div><div class="bot-rp-chu">' +
 			esc(item.text || '') +
 			'</div></div>'
 		);
@@ -204,9 +204,9 @@
 	}
 
 	function section(titleKey, items, filled, emptyKey) {
-		var head = '<div class="cb-sub">' + esc(tt(titleKey)) + '</div>';
+		var head = '<div class="bot-duoi">' + esc(tt(titleKey)) + '</div>';
 		if (items.length) return head + filled(items);
-		return head + '<div class="cb-hint">' + esc(tt(emptyKey)) + '</div>';
+		return head + '<div class="bot-nhac">' + esc(tt(emptyKey)) + '</div>';
 	}
 
 	// The panel of one bot. `opts.idle`: the bot is not in Auto-judge mode, so the judge never
@@ -214,12 +214,12 @@
 	async function openPanel(bot, opts) {
 		opts = opts || {};
 		var box = nodeFrom(
-			'<div class="cb-modal"><div class="cb-form cb-rp-form"><h3>' +
+			'<div class="bot-hop2"><div class="bot-phieu bot-rp-phieu"><h3>' +
 				esc(tt('rp.title', { name: bot.name })) +
 				'</h3>' +
-				'<div class="cb-rp-body"><div class="pg-loading">' +
+				'<div class="bot-rp-than"><div class="pg-loading">' +
 				esc(tt('common.loading')) +
-				'</div></div><div class="cb-form-acts">' +
+				'</div></div><div class="bot-phieu-lam">' +
 				'<button class="s-btn-ghost" id="rpForget" type="button">' +
 				esc(tt('rp.forget')) +
 				'</button><button class="s-btn" id="rpClose" type="button">' +
@@ -227,7 +227,7 @@
 				'</button></div></div></div>',
 		);
 		document.body.appendChild(box);
-		var view = box.querySelector('.cb-rp-body');
+		var view = box.querySelector('.bot-rp-than');
 		var base = '/chatbots/' + encodeURIComponent(bot.id) + '/reply-policy';
 		var silentOnly = false;
 		var data = null;
@@ -256,12 +256,12 @@
 		function idleHtml() {
 			if (!opts.idle) return '';
 			var editButton = opts.onEdit
-				? '<button type="button" class="s-btn-ghost rp-edit">' +
+				? '<button type="button" class="s-btn-ghost tralai-sua">' +
 					esc(tt('common.edit')) +
 					'</button>'
 				: '';
 			var line = '<span>' + esc(tt('rp.idle')) + infoBtn() + '</span>' + editButton;
-			return '<div class="cb-rp-idle">' + line + '</div>' + infoBody(esc(tt('rp.idle_h')));
+			return '<div class="bot-rp-ranh">' + line + '</div>' + infoBody(esc(tt('rp.idle_h')));
 		}
 
 		// Bot owners (`trainer_ids`) are stored as sender ids only. Their names come from the
@@ -293,7 +293,7 @@
 			var removeTip =
 				' data-sid="' + esc(senderId) + '" title="' + esc(tt('rp.owner_remove_tip')) + '"';
 			return (
-				'<span class="cb-rp-own">' +
+				'<span class="bot-rp-own">' +
 				chip('ok', ownerName(senderId)) +
 				' ' +
 				linkButton('rp-unowner', removeTip, tt('rp.owner_remove')) +
@@ -306,16 +306,16 @@
 		function ownersBlock() {
 			var ids = owners();
 			var head =
-				'<div class="cb-rp-owners"><div class="cb-sub">' +
+				'<div class="bot-rp-owners"><div class="bot-duoi">' +
 				esc(tt('rp.owner_lb')) +
 				(ids.length ? infoBtn() : '') +
 				'</div>';
 			var bodyHtml = ids.length
-				? '<div class="cb-rp-ownlist">' +
+				? '<div class="bot-rp-ownlist">' +
 					ids.map(ownerEntry).join('') +
 					'</div>' +
 					infoBody(esc(tt('rp.owner_h')))
-				: '<div class="cb-hint">' + esc(tt('rp.owner_none')) + '</div>';
+				: '<div class="bot-nhac">' + esc(tt('rp.owner_none')) + '</div>';
 			return head + bodyHtml + '</div>';
 		}
 
@@ -337,28 +337,28 @@
 				tag = ' ' + chip(tagKind, tt(VERDICT_LABELS[row.label] || 'rp.label_correct'));
 			}
 			var header =
-				'<div class="cb-rp-h">' +
+				'<div class="bot-rp-dauh">' +
 				verdictChip(spoke) +
 				' <b>' +
 				esc(row.sender || '') +
 				'</b>' +
 				senderBits(row) +
-				' <span class="cb-rp-ts">' +
+				' <span class="bot-rp-ts">' +
 				esc(whenText(row.ts)) +
 				'</span></div>';
 			var meta =
-				'<div class="cb-rp-m">' +
+				'<div class="bot-rp-m">' +
 				esc(why) +
 				(score ? ' · ' + esc(score) : '') +
 				tag +
 				(row.candidate ? thumbButtons(spoke) : '') +
 				'</div>';
 			return (
-				'<div class="cb-rp-row" data-id="' +
+				'<div class="bot-rp-hang" data-id="' +
 				row.id +
 				'">' +
 				header +
-				'<div class="cb-rp-t">' +
+				'<div class="bot-rp-chu">' +
 				esc(row.text || '') +
 				'</div>' +
 				meta +
@@ -372,25 +372,25 @@
 			['decisions', 'silent', 'labeled', 'cases', 'lessons'].forEach(function (name) {
 				shown[name] = counts[name] || 0;
 			});
-			return '<div class="cb-sum">' + esc(tt('rp.stats', shown)) + '</div>';
+			return '<div class="bot-tong">' + esc(tt('rp.stats', shown)) + '</div>';
 		}
 
 		function decisionsList() {
 			var rows = data.decisions || [];
 			var inner = rows.length
 				? rows.map(decisionRow).join('')
-				: '<div class="cb-empty">' +
+				: '<div class="bot-trong">' +
 					esc(opts.idle ? tt('rp.empty_idle') : tt('rp.empty')) +
 					'</div>';
-			return '<div class="cb-rp-list">' + inner + '</div>';
+			return '<div class="bot-rp-ds">' + inner + '</div>';
 		}
 
 		function rolePart() {
 			if (!data.role_profile) return '';
 			return (
-				'<div class="cb-sub">' +
+				'<div class="bot-duoi">' +
 				esc(tt('rp.role_lb')) +
-				'</div><pre class="cb-rp-pre">' +
+				'</div><pre class="bot-rp-pre">' +
 				esc(data.role_profile) +
 				'</pre>'
 			);
@@ -416,7 +416,7 @@
 		}
 
 		function wire() {
-			var edit = view.querySelector('.rp-edit');
+			var edit = view.querySelector('.tralai-sua');
 			if (edit)
 				edit.onclick = function () {
 					closePanel();
@@ -429,7 +429,7 @@
 					reload();
 				};
 			onEach('.rp-thumb', async function (button) {
-				var decisionId = button.closest('.cb-rp-row').dataset.id;
+				var decisionId = button.closest('.bot-rp-hang').dataset.id;
 				await postForm(base + '/label', { decision_id: decisionId, thumb: button.dataset.t });
 				await reload();
 			});
@@ -445,7 +445,7 @@
 				);
 			});
 			onEach('.rp-case-del', async function (button) {
-				var caseId = button.closest('.cb-rp-row').dataset['case'];
+				var caseId = button.closest('.bot-rp-hang').dataset['case'];
 				await call(base + '/cases/' + encodeURIComponent(caseId) + '/delete', { method: 'POST' });
 				await reload();
 			});
@@ -456,7 +456,7 @@
 				idleHtml(),
 				statsLine(),
 				// What Right and Wrong mean opens from (i) after the panel hint.
-				'<div class="cb-hint">' + esc(tt('rp.panel_h')) + infoBtn() + '</div>',
+				'<div class="bot-nhac">' + esc(tt('rp.panel_h')) + infoBtn() + '</div>',
 				infoBody(esc(tt('rp.thumb_hint'))),
 				ownersBlock(),
 				'<label class="cb-rp-learn"><input type="checkbox" id="rpSolo"' +
@@ -469,7 +469,7 @@
 					'rp.lessons',
 					data.lessons || [],
 					function (lessons) {
-						return '<ul class="cb-rp-ul">' + lessons.map(lessonItem).join('') + '</ul>';
+						return '<ul class="bot-rp-ul">' + lessons.map(lessonItem).join('') + '</ul>';
 					},
 					'rp.no_lessons',
 				),
@@ -477,7 +477,7 @@
 					'rp.cases',
 					data.cases || [],
 					function (cases) {
-						return '<div class="cb-rp-list">' + cases.map(caseRow).join('') + '</div>';
+						return '<div class="bot-rp-ds">' + cases.map(caseRow).join('') + '</div>';
 					},
 					'rp.no_cases',
 				),

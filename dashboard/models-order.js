@@ -15,7 +15,7 @@
 	const AUTOSCROLL_ZONE = 80;
 	const AUTOSCROLL_STEP = 14;
 	const SKIP_TARGETS =
-		'button, input, select, textarea, a, label, .ord-menu, .ord-chips, .info-body';
+		'button, input, select, textarea, a, label, .ord-menu, .xep-cacthe2, .chuthich-than';
 
 	/** A copy of `list` with item `from` placed at `to`, where `to` counts the remaining items
 	 *  (the way a drop line between them does). */
@@ -101,8 +101,8 @@
 			s0: window.scrollY,
 			to: null,
 		};
-		card.classList.remove('ord-pressing');
-		card.classList.add('ord-dragging');
+		card.classList.remove('xep-pressing');
+		card.classList.add('xep-dragging');
 		document.body.classList.add('ord-is-dragging');
 		try {
 			card.setPointerCapture(press.id);
@@ -139,7 +139,7 @@
 		const press = state.pend;
 		if (press) {
 			if (press.timer) clearTimeout(press.timer);
-			if (press.item) press.item.classList.remove('ord-pressing');
+			if (press.item) press.item.classList.remove('xep-pressing');
 		}
 		state.pend = null;
 	}
@@ -153,7 +153,7 @@
 			return;
 		}
 		drag.item.style.transform = '';
-		drag.item.classList.remove('ord-dragging');
+		drag.item.classList.remove('xep-dragging');
 		document.body.classList.remove('ord-is-dragging');
 		dropLine.hidden = true;
 		state.drag = null;
@@ -191,7 +191,7 @@
 		if (documentReady) return;
 		documentReady = true;
 		dropLine = document.createElement('div');
-		dropLine.className = 'ord-drop-line';
+		dropLine.className = 'xep-tha-dong';
 		dropLine.hidden = true;
 		document.body.appendChild(dropLine);
 		document.addEventListener('pointermove', onPointerMove);
@@ -208,8 +208,8 @@
 
 	/** The draggable item a press on `target` belongs to, or null when the press should not drag. */
 	function pressedItem(root, target) {
-		const grip = target.closest('.ord-grip');
-		const handle = grip || target.closest('.ord-head, .ord-acct');
+		const grip = target.closest('.xep-cam');
+		const handle = grip || target.closest('.xep-dau, .xep-acct');
 		if (!handle) return null;
 		if (!grip && target.closest(SKIP_TARGETS)) return null;
 		const item = handle.closest('[data-dnd]');
@@ -253,7 +253,7 @@
 				ev.preventDefault();
 				startDrag(state, null);
 			} else if (touch) {
-				hit.item.classList.add('ord-pressing');
+				hit.item.classList.add('xep-pressing');
 				state.pend.timer = setTimeout(() => {
 					if (state.pend) startDrag(state, null);
 				}, LONG_PRESS_MS);

@@ -537,7 +537,7 @@ check(
 )
 check(
     "bell: the filter menu's settings view has each group's mode, rules and undo",
-    'id="notiFilterBtn"' in html
+    'id="baoLocNut"' in html
     and 'data-noti-settings' in js
     and "'/notify/policy/group'" in js
     and "'/notify/policy/undo'" in js

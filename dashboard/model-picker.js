@@ -333,7 +333,7 @@
 	// Tags beside a provider in the list: resting out of quota, signed out, and the one a fallback turn runs on.
 	function tag(kind, label, tip) {
 		const title = tip === undefined ? '' : ' title="' + escapeHtml(tip) + '"';
-		return ' <span class="mb-tag ' + kind + '"' + title + '>' + escapeHtml(label) + '</span>';
+		return ' <span class="mauchon-nhan ' + kind + '"' + title + '>' + escapeHtml(label) + '</span>';
 	}
 	function providerRouteTags(pid) {
 		if (!liveRoute) return '';
@@ -386,13 +386,13 @@
 		chip.classList.toggle('is-pinned', !!chatPin);
 		chip.classList.toggle('is-pin-broken', pinFailed && !fallbackRoute);
 		chip.classList.toggle('is-fallback', !!fallbackRoute);
-		let icon = chip.querySelector('.mb-pin');
+		let icon = chip.querySelector('.mauchon-ghim');
 		if (!icon) {
 			icon = document.createElement('span');
-			icon.className = 'mb-pin';
+			icon.className = 'mauchon-ghim';
 			icon.setAttribute('aria-hidden', 'true');
 			icon.innerHTML = typeof ic === 'function' ? ic('pin') : '';
-			chip.insertBefore(icon, chip.querySelector('.mb-caret'));
+			chip.insertBefore(icon, chip.querySelector('.mauchon-mui2'));
 		}
 		icon.hidden = !(chatPin || pinFailed);
 		let spoken = label;
@@ -406,7 +406,7 @@
 	}
 
 	function drawModelChip() {
-		const label = byId('mbModelTxt');
+		const label = byId('mauchonMohinhChu');
 		if (!label) return;
 		const choice = chosenModel();
 		const provider = findProvider(choice.provider);
@@ -437,7 +437,7 @@
 	}
 
 	function drawEffortChip() {
-		const text = byId('effTxt');
+		const text = byId('sucChu');
 		if (!text) return;
 		const target = displayedModel();
 		const slider = window.NaotaEffortSlider;
@@ -478,7 +478,7 @@
 	function drawFastMark() {
 		const target = displayedModel();
 		const active = fastNote(target.provider, target.model).supported && settings.fast;
-		const bolt = byId('effFast');
+		const bolt = byId('sucNhanh2');
 		if (bolt) bolt.hidden = !active;
 		if (effortSlider && effortSlider.refreshFast) effortSlider.refreshFast();
 		try {
@@ -551,7 +551,7 @@
 			selected: displayedModel(), // the tick goes on the model really answering
 			searchId: 'mbSearch',
 			short: shortModel,
-			mark: (p) => (p.is_main ? ' ' + ic('check', { cls: 'ic-ok' }) : '') + providerRouteTags(p.id),
+			mark: (p) => (p.is_main ? ' ' + ic('check', { cls: 'hinh-on' }) : '') + providerRouteTags(p.id),
 			noWait: true,
 			connectedOnly: true, // the chat picker lists connected providers only
 		};
@@ -560,7 +560,7 @@
 		if (showFollowRow()) {
 			const icon = typeof ic === 'function' ? ic('rotate-cw') : '';
 			const words = window.t(inCoreChat() ? 'mpick.follow_main' : 'mpick.follow_agent');
-			html = '<button type="button" class="mb-follow">' + icon + ' ' + words + '</button>' + html;
+			html = '<button type="button" class="mauchon-follow">' + icon + ' ' + words + '</button>' + html;
 		}
 		// Typing in the search box keeps the cursor there across redraws. A freshly opened list only grabs focus on a
 		// real keyboard: on a phone focus raises the on-screen keyboard over half the list, and people just tap a model.
@@ -733,9 +733,9 @@
 			return null;
 		}
 	})();
-	const usesSheet = () => !!(phoneQuery && phoneQuery.matches && byId('cpSheet'));
+	const usesSheet = () => !!(phoneQuery && phoneQuery.matches && byId('hopcTam'));
 	const sheetShown = () => {
-		const sheet = byId('cpSheet');
+		const sheet = byId('hopcTam');
 		return !!(sheet && sheet.classList.contains('is-open'));
 	};
 	// The chip that opens each panel, and the title each panel puts on the sheet.
@@ -743,21 +743,21 @@
 	const SHEET_TRIGGERS = ['mbOpen', 'effBtn', 'limitBtn'];
 	const SHEET_TITLE_KEYS = { model: 'cps.model', eff: 'eff.title', limit: 'lim.title' };
 	const triggerOf = (panel) => byId(SHEET_TRIGGERS[SHEET_PANELS.indexOf(panel)] || 'mbOpen');
-	let sheetOrigin = null; // where #cpSheet sat in the card, so closing puts it back
+	let sheetOrigin = null; // where #hopcTam sat in the card, so closing puts it back
 	let sheetPanel = '';
 	const DIALOG_ATTRS = { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'cpSheetTitle' };
 	// Center the model in use inside its scrolling panel; it is seldom among the first rows.
 	function scrollToCurrent(pop) {
-		const current = sheetShown() && pop.querySelector('.mb-item.cur');
+		const current = sheetShown() && pop.querySelector('.mauchon-muc.cur');
 		if (!current) return;
 		const centred =
 			current.offsetTop - pop.offsetTop - (pop.clientHeight - current.offsetHeight) / 2;
 		pop.scrollTop = Math.max(0, centred);
 	}
 	function showSheet(panel) {
-		const sheet = byId('cpSheet');
+		const sheet = byId('hopcTam');
 		const pop = byId('mbPop');
-		const card = byId('cpSheetCard');
+		const card = byId('hopcTamThe3');
 		if (!sheet || !pop || sheetShown()) return;
 		const part = SHEET_TITLE_KEYS[panel] ? panel : 'model';
 		closePlusMenu();
@@ -790,7 +790,7 @@
 		}
 		const trigger = triggerOf(part);
 		if (trigger) trigger.setAttribute('aria-expanded', 'true');
-		const closer = byId('cpSheetClose');
+		const closer = byId('hopcTamDong');
 		if (closer && !isTouchScreen()) {
 			try {
 				closer.focus({ preventScroll: true });
@@ -798,10 +798,10 @@
 		}
 	}
 	function hideSheet() {
-		const sheet = byId('cpSheet');
+		const sheet = byId('hopcTam');
 		if (!sheet || !sheetShown()) return;
 		const pop = byId('mbPop');
-		const card = byId('cpSheetCard');
+		const card = byId('hopcTamThe3');
 		sheet.classList.remove('is-open');
 		if (pop) pop.hidden = true;
 		unmountSlider();
@@ -837,7 +837,7 @@
 		const CLOSE_AFTER_PX = 70;
 		let startY = null;
 		let pulled = 0;
-		const sheetCard = () => byId('cpSheetCard');
+		const sheetCard = () => byId('hopcTamThe3');
 		const finish = (shut) => {
 			startY = null;
 			const card = sheetCard();
@@ -850,7 +850,7 @@
 		document.addEventListener('pointerdown', (e) => {
 			const target = e.target;
 			if (!sheetShown() || !target.closest) return;
-			if (!target.closest('#cpSheetHead') || target.closest('#cpSheetClose')) return;
+			if (!target.closest('#hopcTamDau') || target.closest('#hopcTamDong')) return;
 			startY = e.clientY;
 			pulled = 0;
 			const card = sheetCard();
@@ -885,7 +885,7 @@
 	// (the console view, a page body), or its first rows get cut off.
 	function visibleTop(card) {
 		let top = 0;
-		const header = document.querySelector('.hud-top');
+		const header = document.querySelector('.man-tren');
 		if (header) {
 			const box = header.getBoundingClientRect();
 			if (box.height) top = box.bottom;
@@ -897,13 +897,13 @@
 		}
 		return top;
 	}
-	// The row has no box of its own (display: contents), so the mic and send group (#cpRight) marks where it starts:
+	// The row has no box of its own (display: contents), so the mic and send group (#hopcPhai) marks where it starts:
 	// the + menu still opens right above the card's last line. The model list, Effort and usage open just above THEIR
 	// chips under the card, over the card itself like Claude's, instead of with the whole card in between.
 	function positionPopovers() {
 		const card = byId('hudVoice');
-		const row = byId('cpRight');
-		const under = byId('cpUnder');
+		const row = byId('hopcPhai');
+		const under = byId('hopcUnder');
 		if (!card || !row || row.offsetParent !== card) return;
 		const cardHeight = card.clientHeight;
 		card.style.setProperty(
@@ -1064,7 +1064,7 @@
 			return true;
 		}
 		if (!isUp) return true;
-		if (e.target.closest('#cpSheetClose') || !e.target.closest('#cpSheetCard')) {
+		if (e.target.closest('#hopcTamDong') || !e.target.closest('#hopcTamThe3')) {
 			hideSheet();
 			return true;
 		}
@@ -1101,11 +1101,11 @@
 			} catch (er) {}
 			return;
 		}
-		if (e.target.closest('.mb-follow')) {
+		if (e.target.closest('.mauchon-follow')) {
 			await followDefault();
 			return;
 		}
-		const row = e.target.closest('.mb-item');
+		const row = e.target.closest('.mauchon-muc');
 		if (row) {
 			await chooseModel(row.dataset.prov, row.dataset.model);
 			closeModelList();
@@ -1113,7 +1113,7 @@
 		}
 		// Clicking the open provider's name again folds it: OpenRouter lists 300+ models, and without folding you
 		// would scroll through all of them to reach another provider.
-		const header = e.target.closest('.mb-prov');
+		const header = e.target.closest('.mauchon-prov');
 		const pid = header && header.dataset.prov;
 		if (pid) {
 			openProvider = openProvider === pid ? '' : pid;

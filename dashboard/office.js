@@ -31,7 +31,7 @@
   function infoBtn() { var J = typeof window !== "undefined" && window.NaotaInfo; return J ? J.btn(tw("info.more")) : ""; }
   function infoBody(html) {
     var J = typeof window !== "undefined" && window.NaotaInfo;
-    return J ? J.body(html) : '<div class="info-body">' + html + "</div>";
+    return J ? J.body(html) : '<div class="chuthich-than">' + html + "</div>";
   }
 
   // Every key is written out whole: the i18n test finds keys by their full name.

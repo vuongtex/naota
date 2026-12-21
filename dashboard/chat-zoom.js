@@ -53,7 +53,7 @@
 	};
 
 	const bindZoomButton = () => {
-		const zoom = document.getElementById('chatZoomBtn');
+		const zoom = document.getElementById('troPhongNut');
 		if (zoom) zoom.addEventListener('click', () => expand());
 	};
 

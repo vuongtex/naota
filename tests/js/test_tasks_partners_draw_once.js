@@ -179,7 +179,7 @@ const tasks = D('tasks.js'),
   check(
     'both lists hold the task at the top of the screen across a redraw',
     /patchHtml\(D\.querySelector\('\.nv-view'\), listViewHtml\(state\.view\), true\);/.test(desk) &&
-      /patchHtml\(node\.querySelector\('\.nv-pbody'\), phoneScreenHtml\(\), true\);/.test(phone),
+      /patchHtml\(node\.querySelector\('\.viecl-pbody'\), phoneScreenHtml\(\), true\);/.test(phone),
   );
   check(
     'one draw builds only the layout that is on screen and empties the other',
@@ -194,7 +194,7 @@ const tasks = D('tasks.js'),
   check(
     'the width where the layouts switch is the one in the stylesheet',
     /function phoneLayout\(\) \{\s*return window\.innerWidth <= 760;\s*\}/.test(tasks) &&
-      /@media \(max-width: 760px\) \{\n\s*\.nv-desk \{ display: none; \}\n\s*\.nv-phone \{ display: block; \}/.test(
+      /@media \(max-width: 760px\) \{\n\s*\.viecl-desk \{ display: none; \}\n\s*\.viecl-dthoai \{ display: block; \}/.test(
         css,
       ),
   );
@@ -237,11 +237,11 @@ const tasks = D('tasks.js'),
 }
 check(
   'CSS: a task card outside the screen is skipped until it comes near (size remembered once seen)',
-  /\.nv-item \{ content-visibility: auto; contain-intrinsic-size: auto \d+px; \}/.test(css),
+  /\.viecl-muc \{ content-visibility: auto; contain-intrinsic-size: auto \d+px; \}/.test(css),
 );
 check(
   "CSS: the row's keyboard focus ring is drawn inside the card (paint is clipped to the card)",
-  /\.nv-item \.nv-row:focus-visible \{ outline-offset: -2px; \}/.test(css),
+  /\.viecl-muc \.viecl-hang:focus-visible \{ outline-offset: -2px; \}/.test(css),
 );
 
 // ───────── Partners: the same list is not drawn again ─────────

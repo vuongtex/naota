@@ -45,19 +45,19 @@ let h = TM.queueHtml(
 );
 check(
   "running job: one card, the title opens the job's messages",
-  count(h, 'class="tm-jb ') === 1 &&
-    /class="tm-jb-title" data-view-task="t_1"/.test(h) &&
+  count(h, 'class="doi-cv4 ') === 1 &&
+    /class="doi-cv4-tde" data-view-task="t_1"/.test(h) &&
     h.includes('Làm &lt;blog&gt;'),
   h,
 );
 check(
   "running job: no 'Doing:' prefix, the spinner says it",
-  !h.includes(vi['teams.doing'].replace('{title}', 'Làm')) && h.includes('tm-jb-s-run'),
+  !h.includes(vi['teams.doing'].replace('{title}', 'Làm')) && h.includes('doiVs-run'),
   h,
 );
 check(
   'running job: every member is listed with name, role and what they were asked to do (escaped)',
-  count(h, 'class="tm-jb-step ') === 3 &&
+  count(h, 'class="doi-cv4-buoc ') === 3 &&
     h.includes('Duy &lt;b&gt;') &&
     h.includes('Tìm &lt;ảnh&gt; minh hoạ') &&
     h.includes(vi['teams.role.plan']) &&
@@ -77,14 +77,14 @@ check(
 check(
   'running job: three icon buttons, no text button',
   (function () {
-    const acts = h.slice(h.indexOf('class="tm-jb-acts"'), h.indexOf('class="tm-jb-meta"'));
+    const acts = h.slice(h.indexOf('class="doi-cv4-lam"'), h.indexOf('class="doi-cv4-phu"'));
     return (
       buttons(acts).length === 3 &&
       /data-amend="t_1"/.test(acts) &&
       /data-acc-edit="t_1"/.test(acts) &&
       /data-cancel="t_1"/.test(acts) &&
       buttons(acts).every((b) => /aria-label="[^"]+"/.test(b) && /title="[^"]+"/.test(b)) &&
-      !h.includes('ws-btn')
+      !h.includes('kgian-nut')
     );
   })(),
   h,
@@ -95,7 +95,7 @@ h = TM.queueHtml(
 );
 check(
   'running job folded: the members are hidden, the count stays',
-  !h.includes('tm-jb-step ') &&
+  !h.includes('doi-cv4-buoc ') &&
     /data-job-fold="t_1"[^>]*aria-expanded="false"/.test(h) &&
     h.includes('>1/3<'),
   h,
@@ -103,7 +103,7 @@ check(
 h = TM.queueHtml({ running: [{ id: 't_1', title: 'Mới giao' }] }, view);
 check(
   'a job with no step yet has no fold button and no empty list',
-  !h.includes('data-job-fold') && !h.includes('tm-jb-steps'),
+  !h.includes('data-job-fold') && !h.includes('doi-cv4-cacbuoc'),
   h,
 );
 
@@ -136,32 +136,32 @@ check(
   />1<\/span>/.test(h) && />2<\/span>/.test(h) && !vi['teams.queue_waiting'].includes('('),
   h,
 );
-const ask = h.slice(h.indexOf('tm-jb-ask'), h.indexOf(vi['teams.queue_running']));
+const ask = h.slice(h.indexOf('doi-cv4-hoi'), h.indexOf(vi['teams.queue_running']));
 check(
   'waiting for you: the reason in words, ONE text button (the way out), the rest are icons',
   ask.includes('Hết &lt;6&gt; lượt') &&
-    count(ask, 'ws-btn') === 1 &&
+    count(ask, 'kgian-nut') === 1 &&
     /data-extend="t_4"/.test(ask) &&
     ask.includes(vi['teams.act.extend']) &&
-    /class="tm-jb-ic[^"]*" data-acc-edit="t_4"/.test(ask) &&
-    /class="tm-jb-ic[^"]*" data-cancel="t_4"/.test(ask),
+    /class="doi-cv4-hinh[^"]*" data-acc-edit="t_4"/.test(ask) &&
+    /class="doi-cv4-hinh[^"]*" data-cancel="t_4"/.test(ask),
   ask,
 );
 check(
   'waiting for you: the members are folded until asked for',
-  /data-job-fold="t_4"[^>]*aria-expanded="false"/.test(ask) && !ask.includes('tm-jb-step '),
+  /data-job-fold="t_4"[^>]*aria-expanded="false"/.test(ask) && !ask.includes('doi-cv4-buoc '),
   ask,
 );
 const wait = h.slice(h.indexOf(vi['teams.queue_waiting']));
 check(
   'up next: numbered in run order, the star is the priority button and sits last',
-  wait.indexOf('tm-jb-pos">1<') < wait.indexOf('Bảng giá') &&
-    wait.indexOf('Bảng giá') < wait.indexOf('tm-jb-pos">2<') &&
-    /class="tm-jb-ic tm-jb-star is-on" data-prio="t_3" data-on="0" aria-pressed="true"/.test(
+  wait.indexOf('doi-cv4-vitri">1<') < wait.indexOf('Bảng giá') &&
+    wait.indexOf('Bảng giá') < wait.indexOf('doi-cv4-vitri">2<') &&
+    /class="doi-cv4-hinh doi-cv4-sao is-on" data-prio="t_3" data-on="0" aria-pressed="true"/.test(
       wait,
     ) &&
-    /class="tm-jb-ic tm-jb-star" data-prio="t_2" data-on="1" aria-pressed="false"/.test(wait) &&
-    !wait.includes('ws-btn'),
+    /class="doi-cv4-hinh doi-cv4-sao" data-prio="t_2" data-on="1" aria-pressed="false"/.test(wait) &&
+    !wait.includes('kgian-nut'),
   wait,
 );
 check(
@@ -193,7 +193,7 @@ check(
 );
 check(
   'pill: the long reason, the button and the icons wait in the details',
-  !pill.includes('ws-btn') && !pill.includes('tm-jb-ic'),
+  !pill.includes('kgian-nut') && !pill.includes('doi-cv4-hinh'),
   pill,
 );
 const pop = h.slice(h.indexOf('class="bg-pop"'));
@@ -201,8 +201,8 @@ check(
   'details: the job waiting for you with its reason, ONE text button and a cancel icon',
   pop.includes('Hết &lt;6&gt; lượt') &&
     /data-extend="t_4"/.test(pop) &&
-    count(pop, 'ws-btn') === 1 &&
-    /class="tm-jb-ic[^"]*" data-cancel="t_4"/.test(pop),
+    count(pop, 'kgian-nut') === 1 &&
+    /class="doi-cv4-hinh[^"]*" data-cancel="t_4"/.test(pop),
   pop,
 );
 check(
@@ -210,14 +210,14 @@ check(
   pop.includes('Làm blog') &&
     pop.includes('1/3') &&
     pop.includes('Duy &lt;b&gt;') &&
-    !/tm-sr-meta[^]*Mai/.test(pop) &&
-    /class="tm-jb-ic[^"]*" data-amend="t_1"/.test(pop) &&
-    /class="tm-jb-ic[^"]*" data-cancel="t_1"/.test(pop),
+    !/doi-sr-phu[^]*Mai/.test(pop) &&
+    /class="doi-cv4-hinh[^"]*" data-amend="t_1"/.test(pop) &&
+    /class="doi-cv4-hinh[^"]*" data-cancel="t_1"/.test(pop),
   pop,
 );
 check(
   "details: a title shows the job's messages, and a button opens the Jobs tab",
-  /class="tm-sr-title" data-view-task="t_4"/.test(pop) &&
+  /class="doi-sr-tde" data-view-task="t_4"/.test(pop) &&
     /class="bg-open" data-open-jobs="1"/.test(pop) &&
     pop.includes(vi['teams.strip.open']),
   pop,
@@ -280,9 +280,9 @@ check(
 check(
   'page code: the pill sits right above the composer, its details close on an outside press and on Esc',
   teamsJs.includes(
-    `'<div class="tm-jobs bg-strip" hidden></div><div class="tm-composer"></div>'`,
+    `'<div class="doi-cv3 bg-strip" hidden></div><div class="doi-composer"></div>'`,
   ) &&
-    teamsJs.includes("if (state.stripOpen && !isInside('.tm-jobs')) applyStrip(false);") &&
+    teamsJs.includes("if (state.stripOpen && !isInside('.doi-cv3')) applyStrip(false);") &&
     teamsJs.includes("if (ev.key === 'Escape' && state.stripOpen)") &&
     teamsJs.includes(
       'var seenTime = (state.seenAt = Math.max(state.seenAt || 0, ownerSaidAt(state.msgs)));',
@@ -298,7 +298,7 @@ check(
 // 17/11/2026: pressing a job's title in the details did nothing, the details were drawn again before the press was handled.
 check(
   "a press on a job or on 'Open the Jobs tab' in the details is handled first, the details close after",
-  /\(tm\.dataset\.openJobs \|\| tm\.dataset\.viewTask(?: \|\| tm\.dataset\.jrOpen)?\) &&\s*isInside\('\.tm-jobs'\)\s*\) \{\s*state\.stripOpen = false;\s*setTimeout\(renderJobs, 0\);/.test(
+  /\(tm\.dataset\.openJobs \|\| tm\.dataset\.viewTask(?: \|\| tm\.dataset\.jrOpen)?\) &&\s*isInside\('\.doi-cv3'\)\s*\) \{\s*state\.stripOpen = false;\s*setTimeout\(renderJobs, 0\);/.test(
     teamsJs,
   ),
 );
@@ -306,8 +306,8 @@ check(
 // ───────────── the tabs carry icons ─────────────
 h = TM.sideTabsHtml('jobs', q);
 check(
-  'tabs: three tabs, still tm-tab with data-tab, the open one selected',
-  count(h, 'class="tm-tab"') === 3 &&
+  'tabs: three tabs, still doi-the2 with data-tab, the open one selected',
+  count(h, 'class="doi-the2"') === 3 &&
     /data-tab="jobs" aria-selected="true"/.test(h) &&
     /data-tab="info" aria-selected="false"/.test(h) &&
     /data-tab="team"/.test(h),
@@ -317,10 +317,10 @@ check(
   'tabs: each has its label; Jobs shows how many jobs are open',
   [vi['teams.tab_info'], vi['teams.tab_jobs'], vi['teams.tab_team']].every((x) =>
     h.includes('>' + x + '<'),
-  ) && h.includes('<span class="tm-tab-n">4</span>'),
+  ) && h.includes('<span class="doi-the2-so">4</span>'),
   h,
 );
-check('tabs: no count when nothing is open', !TM.sideTabsHtml('info', {}).includes('tm-tab-n'));
+check('tabs: no count when nothing is open', !TM.sideTabsHtml('info', {}).includes('doi-the2-so'));
 check(
   'tabs: in the order Jobs, Info, Team',
   h.indexOf('data-tab="jobs"') < h.indexOf('data-tab="info"') &&
@@ -383,15 +383,15 @@ h = TM.membersHtml(
 );
 check(
   'member rows: the model line sits under the role, escaped, and only on members that have one',
-  count(h, 'class="tm-mmodel"') === 1 &&
+  count(h, 'class="doi-mmodel"') === 1 &&
     h.includes('Claude Code · &lt;opus&gt;') &&
     !h.includes('<opus>') &&
-    h.indexOf('class="tm-mrole"') < h.indexOf('class="tm-mmodel"'),
+    h.indexOf('class="doi-mrole"') < h.indexOf('class="doi-mmodel"'),
   h,
 );
 check(
   'CSS: the model line is cut to one line on a narrow panel',
-  /\.tm-mmodel span \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/.test(css),
+  /\.doi-mmodel span \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/.test(css),
 );
 check(
   'tabs: an icon per tab in the page code',
@@ -445,21 +445,21 @@ check(
 );
 check(
   'finished: who worked on it shows on the row, and one icon moves it to the archive',
-  /class="tm-jb-ic[^"]*" data-job-archive="team:1"/.test(
+  /class="doi-cv4-hinh[^"]*" data-job-archive="team:1"/.test(
     (h = TM.queueHtml({ finished: fin }, view)),
   ) &&
     h.includes('An') &&
     h.includes('Duy &lt;b&gt;') &&
-    !h.includes('ws-btn'),
+    !h.includes('kgian-nut'),
   h,
 );
 h = TM.queueHtml({ finished: fin }, Object.assign({ openFin: 'team:1' }, view));
 check(
   'finished, opened: when it ended, how long after it was given, the result cut short with Show more',
-  h.includes('tm-report') &&
+  h.includes('doi-bc') &&
     h.includes(vi['teams.jb.took'].replace('{n}', '18')) &&
     h.includes('Dòng &lt;1&gt;') &&
-    h.includes('tm-report-body is-clamped') &&
+    h.includes('doi-bc-than is-clamped') &&
     /data-rep-more="team:1"/.test(h) &&
     h.includes(vi['teams.jb.more']),
   h,
@@ -467,7 +467,7 @@ check(
 check(
   'finished, opened: who did what, one line per step with its brief',
   h.includes(vi['teams.jb.who']) &&
-    count(h, 'class="tm-jb-step ') === 2 &&
+    count(h, 'class="doi-cv4-buoc ') === 2 &&
     h.includes('Chia hai phần') &&
     h.includes('Chuyển bài') &&
     h.includes(vi['teams.role.plan']),
@@ -475,7 +475,7 @@ check(
 );
 check(
   "finished, opened: an icon leads to the job's messages",
-  /class="tm-jb-ic[^"]*" data-view-task="1"/.test(h),
+  /class="doi-cv4-hinh[^"]*" data-view-task="1"/.test(h),
   h,
 );
 h = TM.queueHtml(
@@ -490,7 +490,7 @@ check(
 h = TM.queueHtml({ finished: fin }, Object.assign({ openFin: 'team:2' }, view));
 check(
   'a short result has no Show more',
-  h.includes('tm-report') && !h.includes('data-rep-more'),
+  h.includes('doi-bc') && !h.includes('data-rep-more'),
   h,
 );
 
@@ -508,7 +508,7 @@ for (let i = 1; i <= 48; i++)
 h = TM.queueHtml({ archived: arch }, view);
 check(
   'archive: folded by default, only its count shows',
-  h.includes('tm-arch-toggle') &&
+  h.includes('doi-arch-bat') &&
     h.includes('>48<') &&
     !h.includes('data-job-delete') &&
     !h.includes('tm-jb-q') &&
@@ -522,14 +522,14 @@ check(
     h.includes('>1/10<') &&
     h.includes('class="tm-jb-q"') &&
     h.includes(vi['teams.jb.search']) &&
-    /class="tm-jb-ic[^"]*" data-job-unarchive="team:a1"/.test(h) &&
-    /class="tm-jb-ic tm-jb-bad" data-job-delete="team:a1"/.test(h),
+    /class="doi-cv4-hinh[^"]*" data-job-unarchive="team:a1"/.test(h) &&
+    /class="doi-cv4-hinh tm-jb-bad" data-job-delete="team:a1"/.test(h),
   h,
 );
 check(
   'archive open: Delete all stands alone at the end, after every row',
   h.indexOf('data-job-delete-all="1"') > h.lastIndexOf('data-job-delete=') &&
-    h.includes('tm-jb-danger'),
+    h.includes('doi-cv4-nguy'),
   h,
 );
 check('archive open: a cancelled job says so', h.includes(vi['teams.jb.cancelled']), h);
@@ -558,7 +558,7 @@ check(
 h = TM.queueHtml({ archived: arch }, Object.assign({ archOpen: true, openFin: 'team:a1' }, view));
 check(
   'archive: an opened job waits for its report',
-  h.includes('tm-report') && h.includes(vi['teams.jb.loading']),
+  h.includes('doi-bc') && h.includes(vi['teams.jb.loading']),
   h,
 );
 h = TM.queueHtml(
@@ -582,7 +582,7 @@ h = TM.queueHtml(
 check(
   'archive: the report shows once it is read',
   h.includes('Kết quả cũ') &&
-    count(h, 'class="tm-jb-step ') === 1 &&
+    count(h, 'class="doi-cv4-buoc ') === 1 &&
     !h.includes(vi['teams.jb.loading']),
   h,
 );
@@ -603,26 +603,26 @@ check(
 // Owner, a phone screenshot: "rối như tơ vò ... không thể nào mà thao tác với đọc hiểu dữ liệu đc".
 h = TM.filterbarHtml(
   'Triển khai <UI>',
-  '<details class="tm-task-quality"><summary>x</summary>y</details>',
+  '<details class="doi-viec-quality"><summary>x</summary>y</details>',
   false,
 );
 check(
   "filter bar: the job's name in one cut line, an icon for usage, an X for all messages, no text button",
   h.includes(vi['teams.filter_short'].replace('{title}', 'Triển khai &lt;UI&gt;')) &&
-    /class="tm-jb-ic tm-fb-q" data-fb-quality="1" aria-expanded="false"/.test(h) &&
-    /class="tm-jb-ic tm-filter-clear"/.test(h) &&
-    !h.includes('ws-btn') &&
-    !h.includes('tm-task-quality'),
+    /class="doi-cv4-hinh tm-fb-q" data-fb-quality="1" aria-expanded="false"/.test(h) &&
+    /class="doi-cv4-hinh doi-loc-xoa3"/.test(h) &&
+    !h.includes('kgian-nut') &&
+    !h.includes('doi-viec-quality'),
   h,
 );
 h = TM.filterbarHtml(
   'Việc',
-  '<details class="tm-task-quality"><summary>x</summary>y</details>',
+  '<details class="doi-viec-quality"><summary>x</summary>y</details>',
   true,
 );
 check(
   'filter bar: the usage icon opens the panel under the line, already unfolded',
-  h.includes('<div class="tm-fb-panel"><details class="tm-task-quality" open>') &&
+  h.includes('<div class="doi-fb-khung"><details class="doi-viec-quality" open>') &&
     /aria-expanded="true"/.test(h),
   h,
 );
@@ -633,7 +633,7 @@ check(
 check(
   'CSS: the bar keeps to one line, its name cut to fit',
   css.includes(
-    '.tm-fb-text { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+    '.doi-fb-chu { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
   ),
 );
 
@@ -647,43 +647,43 @@ check(
 check(
   'CSS: the new card, its steps, the pager, the strip line and the icon tabs',
   [
-    '.tm-jb {',
-    '.tm-jb-step {',
-    '.tm-jb-ic {',
-    '.tm-jb-pg {',
-    '.tm-jb-search {',
-    '.tm-sr {',
-    '.tm-tab-n {',
-    '.tm-report-body.is-clamped {',
+    '.doi-cv4 {',
+    '.doi-cv4-buoc {',
+    '.doi-cv4-hinh {',
+    '.doi-cv4-pg {',
+    '.doi-cv4-tim {',
+    '.doi-sr {',
+    '.doi-the2-so {',
+    '.doi-bc-than.is-clamped {',
   ].every((x) => css.includes(x)),
   [
-    '.tm-jb {',
-    '.tm-jb-step {',
-    '.tm-jb-ic {',
-    '.tm-jb-pg {',
-    '.tm-jb-search {',
-    '.tm-sr {',
-    '.tm-tab-n {',
-    '.tm-report-body.is-clamped {',
+    '.doi-cv4 {',
+    '.doi-cv4-buoc {',
+    '.doi-cv4-hinh {',
+    '.doi-cv4-pg {',
+    '.doi-cv4-tim {',
+    '.doi-sr {',
+    '.doi-the2-so {',
+    '.doi-bc-than.is-clamped {',
   ]
     .filter((x) => !css.includes(x))
     .join(' | '),
 );
 check(
   'CSS: the old strip rules are gone, the pill is not clipped (no scroll box around it)',
-  !css.includes('.tm-js') && !/\.tm-jobs \{[^}]*overflow-y: auto/.test(css),
+  !css.includes('.tm-js') && !/\.doi-cv3 \{[^}]*overflow-y: auto/.test(css),
 );
 check(
   'roles: the owner is the team lead, the assistant who leads is the deputy, on one line',
   vi['teams.leader_badge'] === 'Phó nhóm' &&
     vi['teams.lead_badge'] === 'Trưởng nhóm' &&
     vi['teams.pick.owner_badge'] === 'Trưởng nhóm' &&
-    css.includes('.tm-info-members .tm-info-badge { flex: none; white-space: nowrap; }') &&
-    teamsJs.includes('<span class="tm-info-badge tm-info-lead">'),
+    css.includes('.doi-tin2-tvien2 .doi-tin2-huy { flex: none; white-space: nowrap; }') &&
+    teamsJs.includes('<span class="doi-tin2-huy tm-info-lead">'),
 );
 check(
   'CSS: icon buttons are 44px tall on a phone',
-  /@media \(max-width: 760px\) \{[^@]*\.tm-jb-ic \{[^}]*height: 44px/.test(css),
+  /@media \(max-width: 760px\) \{[^@]*\.doi-cv4-hinh \{[^}]*height: 44px/.test(css),
 );
 const keys = Object.keys(vi).filter((k) => k.indexOf('teams.jb.') === 0);
 check(

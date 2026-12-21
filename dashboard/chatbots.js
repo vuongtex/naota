@@ -26,7 +26,7 @@
 	}
 	function infoPanel(html) {
 		const helper = infoHelper();
-		return helper ? helper.body(html) : `<div class="info-body">${html}</div>`;
+		return helper ? helper.body(html) : `<div class="chuthich-than">${html}</div>`;
 	}
 
 	function htmlToNode(markup) {
@@ -161,13 +161,13 @@
 				: '';
 		if (channel.kind === 'bot') {
 			const title = window.t('cb.sua_kenh_title', { kenh: channel.nhan }) + idHint;
-			return `<button type="button" class="cb-kenh-chip cb-kenh-sua" data-tk="${escHtml(account.id)}" title="${escHtml(title)}">${inner}</button>`;
+			return `<button type="button" class="bot-kenh-the cb-kenh-sua" data-tk="${escHtml(account.id)}" title="${escHtml(title)}">${inner}</button>`;
 		}
 		if (canImportHistory(channel)) {
 			const title = window.t('cb.nhap_cu_title', { kenh: channel.nhan });
-			return `<button type="button" class="cb-kenh-chip cb-kenh-nhap-cu" data-tk="${escHtml(account.id)}" title="${escHtml(title)}">${inner} ${ic('history')}</button>`;
+			return `<button type="button" class="bot-kenh-the cb-kenh-nhap-cu" data-tk="${escHtml(account.id)}" title="${escHtml(title)}">${inner} ${ic('history')}</button>`;
 		}
-		return `<span class="cb-kenh-chip" title="${escHtml(channel.nhan)}">${inner}</span>`;
+		return `<span class="bot-kenh-the" title="${escHtml(channel.nhan)}">${inner}</span>`;
 	}
 
 	// True when one of the bot's accounts can sit in a group chat.
@@ -205,7 +205,7 @@
 				stopAutoRefresh();
 				return;
 			}
-			if (document.hidden || document.querySelector('.cb-modal')) return;
+			if (document.hidden || document.querySelector('.bot-hop2')) return;
 			loadBots(true);
 		}, REFRESH_MS);
 	}
@@ -226,24 +226,24 @@
 			escHtml(window.t('cb.intro_7')) +
 			'<br>' +
 			escHtml(window.t('cb.intro_8'));
-		return `<div class="cb-intro">${line}</div>` + infoPanel(details);
+		return `<div class="bot-gioithieu">${line}</div>` + infoPanel(details);
 	}
 
 	function render(host) {
 		page.host = host;
 		host.innerHTML = [
-			'<div class="cview-section cb-wrap">',
-			'<div class="cb-bar">',
-			`<input class="cb-search" placeholder="${escHtml(window.t('cb.tim_ph'))}">`,
+			'<div class="khungtrang-phan cb-wrap">',
+			'<div class="bot-thanh">',
+			`<input class="bot-tim" placeholder="${escHtml(window.t('cb.tim_ph'))}">`,
 			`<button class="s-btn cb-new" type="button">${ic('plus')} ${escHtml(window.t('cb.bot_moi'))}</button>`,
 			'</div>',
-			'<div class="cb-loc"></div>',
+			'<div class="bot-loc"></div>',
 			introHtml(),
-			'<div class="cb-grid"></div>',
+			'<div class="bot-luoi"></div>',
 			'</div>',
 		].join('');
 		host.querySelector('.cb-new').onclick = () => openBotForm(null);
-		const searchBox = host.querySelector('.cb-search');
+		const searchBox = host.querySelector('.bot-tim');
 		searchBox.oninput = () => {
 			page.search = searchBox.value.trim().toLowerCase();
 			drawGrid();
@@ -267,10 +267,10 @@
 	// screen when one request fails, and skips the redraw when nothing changed (a rebuilt button
 	// under the pointer would swallow the click).
 	async function loadBots(quiet) {
-		const grid = page.host && page.host.querySelector('.cb-grid');
+		const grid = page.host && page.host.querySelector('.bot-luoi');
 		if (!grid) return;
 		if (!quiet) {
-			grid.innerHTML = `<div class="cb-empty pg-loading">${escHtml(window.t('common.loading'))}</div>`;
+			grid.innerHTML = `<div class="bot-trong pg-loading">${escHtml(window.t('common.loading'))}</div>`;
 		}
 		try {
 			// The page belongs to the open brain; console.js redraws it when the brain changes.
@@ -280,7 +280,7 @@
 			page.snapshot = snapshot;
 		} catch (err) {
 			if (!quiet) {
-				grid.innerHTML = `<div class="cb-empty">${escHtml(window.t('cb.loi_tai_ds'))} ${escHtml(err.message)}</div>`;
+				grid.innerHTML = `<div class="bot-trong">${escHtml(window.t('cb.loi_tai_ds'))} ${escHtml(err.message)}</div>`;
 			}
 			return;
 		}
@@ -291,7 +291,7 @@
 
 	// Channel filter buttons, only once the bots span two channels or more.
 	function drawChannelFilter() {
-		const holder = page.host && page.host.querySelector('.cb-loc');
+		const holder = page.host && page.host.querySelector('.bot-loc');
 		if (!holder) return;
 		const perChannel = new Map();
 		for (const bot of page.bots) {
@@ -304,14 +304,14 @@
 			return;
 		}
 		const button = (key, active, label, count) =>
-			`<button class="cb-loc-o${active ? ' on' : ''}" data-k="${escHtml(key)}" type="button">${label} <span class="cb-loc-n">${count}</span></button>`;
+			`<button class="bot-loc-o5${active ? ' on' : ''}" data-k="${escHtml(key)}" type="button">${label} <span class="bot-loc-so">${count}</span></button>`;
 		let markup = button('', !page.channelFilter, escHtml(window.t('studio.all')), page.bots.length);
 		perChannel.forEach((count, key) => {
 			const label = channelLogo(key, '14px') + ' ' + escHtml(channelInfo(key).nhan);
 			markup += button(key, page.channelFilter === key, label, count);
 		});
 		holder.innerHTML = markup;
-		holder.querySelectorAll('.cb-loc-o').forEach((node) => {
+		holder.querySelectorAll('.bot-loc-o5').forEach((node) => {
 			node.onclick = () => {
 				page.channelFilter = node.dataset.k || '';
 				drawGrid();
@@ -321,7 +321,7 @@
 
 	function emptyPageHtml() {
 		return (
-			`<div class="cb-empty"><div class="cb-empty-ico">${ic('headset', { cls: 'ic-xl' })}</div>` +
+			`<div class="bot-trong"><div class="bot-trong-hinh">${ic('headset', { cls: 'hinh-lon3' })}</div>` +
 			`<b>${escHtml(window.t('cb.rong_tieu_de'))}${infoToggle()}</b>` +
 			infoPanel(
 				escHtml(window.t('cb.rong_1')) +
@@ -343,7 +343,7 @@
 	}
 
 	function drawGrid() {
-		const grid = page.host && page.host.querySelector('.cb-grid');
+		const grid = page.host && page.host.querySelector('.bot-luoi');
 		if (!grid) return;
 		drawChannelFilter();
 		if (!page.bots.length) {
@@ -352,7 +352,7 @@
 		}
 		const shown = visibleBots();
 		if (!shown.length) {
-			grid.innerHTML = `<div class="cb-empty">${escHtml(window.t('cb.khong_khop'))}</div>`;
+			grid.innerHTML = `<div class="bot-trong">${escHtml(window.t('cb.khong_khop'))}</div>`;
 			return;
 		}
 		grid.innerHTML = '';
@@ -361,9 +361,9 @@
 
 	// ------------------------------------------------------------------ bot card
 
-	const alertLine = (text) => `<div class="cb-err">${ic('triangle-alert')} ${escHtml(text)}</div>`;
+	const alertLine = (text) => `<div class="bot-loi">${ic('triangle-alert')} ${escHtml(text)}</div>`;
 	const cautionBlock = (innerHtml) =>
-		`<div class="cb-quyen ghi">${ic('triangle-alert')}<span class="cb-quyen-t">${innerHtml}</span></div>`;
+		`<div class="bot-quyen ghi">${ic('triangle-alert')}<span class="bot-quyen-chu">${innerHtml}</span></div>`;
 	const clip = (text) => String(text).slice(0, 2000);
 
 	// Telegram privacy mode drops group messages before Naota ever sees them: the bot answers in a
@@ -396,7 +396,7 @@
 			` <b>${escHtml(window.t('cb.rt_quan_tri'))}</b>. ` +
 			escHtml(window.t('cb.rt_fix_4'));
 		// The problem stays on screen; how to fix it opens from (i).
-		return `<div class="cb-quyen ghi">${ic('triangle-alert')}<span class="cb-quyen-t">${problem}</span>${infoPanel(fix)}</div>`;
+		return `<div class="bot-quyen ghi">${ic('triangle-alert')}<span class="bot-quyen-chu">${problem}</span>${infoPanel(fix)}</div>`;
 	}
 
 	// Everything that can be wrong with a bot, each as ready HTML ('' when fine). These are the
@@ -415,7 +415,7 @@
 				: '',
 			turnError: bot.loi_luot ? alertLine(window.t('cb.luot_loi') + ' ' + clip(bot.loi_luot)) : '',
 			lastError: status.last_error
-				? `<div class="cb-err">${escHtml(clip(status.last_error))}</div>`
+				? `<div class="bot-loi">${escHtml(clip(status.last_error))}</div>`
 				: '',
 			privacy: telegramPrivacyHint(bot, status),
 			// A turn that ran below the chosen level (tool calls failed, no source wired): yellow.
@@ -438,7 +438,7 @@
 		const tone = badge ? badge.tone : 'doc';
 		const tip = badge ? window.t(badge.tip) : '';
 		const icon = badge ? badge.icon : 'eye';
-		return `<span class="cb-quyen ${tone}" title="${escHtml(tip)}">${ic(icon)} <b>${escHtml(levelInfo(level).nhan)}</b></span>`;
+		return `<span class="bot-quyen ${tone}" title="${escHtml(tip)}">${ic(icon)} <b>${escHtml(levelInfo(level).nhan)}</b></span>`;
 	}
 
 	function cardHeader(bot) {
@@ -447,14 +447,14 @@
 		const channel = bot.channel || '';
 		const singleLogo =
 			(bot.accounts || []).length === 1
-				? `<span class="cb-ico-kenh" title="${escHtml(channelInfo(channel).nhan)}">${channelLogo(channel, '14px')}</span>`
+				? `<span class="bot-hinh-kenh" title="${escHtml(channelInfo(channel).nhan)}">${channelLogo(channel, '14px')}</span>`
 				: '';
 		return (
-			'<div class="cb-head">' +
-			`<span class="cb-ico">${ic(bot.icon || 'headset')}${singleLogo}</span>` +
-			`<span class="cb-name">${escHtml(bot.name)}</span>` +
-			`<span class="cb-dot ${look.tone}" title="${escHtml(status.last_error || window.t(look.label))}"></span>` +
-			`<span class="cb-state">${escHtml(window.t(look.label))}</span>` +
+			'<div class="bot-dau">' +
+			`<span class="bot-hinh">${ic(bot.icon || 'headset')}${singleLogo}</span>` +
+			`<span class="bot-ten">${escHtml(bot.name)}</span>` +
+			`<span class="bot-cham ${look.tone}" title="${escHtml(status.last_error || window.t(look.label))}"></span>` +
+			`<span class="bot-trthai">${escHtml(window.t(look.label))}</span>` +
 			'</div>'
 		);
 	}
@@ -465,12 +465,12 @@
 		const accounts = bot.accounts || [];
 		const chips = accounts.length
 			? accounts.map((account) => accountChip(account, bot)).join('')
-			: `<span class="cb-warn">${ic('triangle-alert')} ${escHtml(window.t('cb.chua_token'))}</span>`;
+			: `<span class="bot-canh">${ic('triangle-alert')} ${escHtml(window.t('cb.chua_token'))}</span>`;
 		const agentName = bot.agent_name || (bot.agent || {}).slug || '?';
 		return (
-			'<div class="cb-meta">' +
+			'<div class="bot-phu">' +
 			chips +
-			`<button type="button" class="cb-kenh-chip cb-kenh-them">${ic('plus')} ${escHtml(window.t('ht.them_tk'))}</button>` +
+			`<button type="button" class="bot-kenh-the bot-kenh-them">${ic('plus')} ${escHtml(window.t('ht.them_tk'))}</button>` +
 			`<span>${ic('user-round')} ${escHtml(agentName)}</span>` +
 			// The model the bot answers with is the agent's model: shown so a change there is visible here.
 			`<span title="${escHtml(window.t('cb.model_title'))}">${ic('cpu')} ${escHtml(bot.agent_model || window.t('cb.model_chinh'))}</span>` +
@@ -486,8 +486,8 @@
 		const policyNote =
 			policy && policy.summary(bot) && !fullyAutomatic ? ' · ' + escHtml(policy.summary(bot)) : '';
 		return (
-			'<div class="cb-meta cb-tt">' +
-			`<span class="cb-tt-t">${ic('users')} <b>${escHtml(window.t('cb2.tra_loi'))}</b> ${escHtml(audienceLine(bot))}${policyNote}</span>` +
+			'<div class="bot-phu cb-tt">' +
+			`<span class="bot-tt-chu">${ic('users')} <b>${escHtml(window.t('cb2.tra_loi'))}</b> ${escHtml(audienceLine(bot))}${policyNote}</span>` +
 			'</div>'
 		);
 	}
@@ -499,7 +499,7 @@
 				? window.t('cb.nguon_tl_ngan')
 				: window.t('cb.nguon_ag_ngan');
 		let rows =
-			'<div class="cb-meta">' +
+			'<div class="bot-phu">' +
 			`<span>${escHtml(source)}</span>` +
 			`<span>${escHtml(window.t('cb.n_luot_tra_loi', { count: status.answered || 0 }))}</span>` +
 			'</div>';
@@ -510,7 +510,7 @@
 				hom_nay: chats.hom_nay || 0,
 				chua_doc: chats.chua_doc || 0,
 			});
-			rows += `<div class="cb-meta"><span>${ic('messages-square')} ${escHtml(summary)}</span></div>`;
+			rows += `<div class="bot-phu"><span>${ic('messages-square')} ${escHtml(summary)}</span></div>`;
 		}
 		return rows;
 	}
@@ -539,18 +539,18 @@
 			: '';
 		const menuLabel = escHtml(window.t('cb2.mn'));
 		return (
-			'<div class="cb-acts">' +
+			'<div class="bot-lam">' +
 			`<button class="s-btn-ghost cb-toggle" type="button">${toggle}</button>` +
 			`<button class="s-btn-ghost cb-edit" type="button">${ic('pencil')} ${escHtml(window.t('common.edit'))}</button>` +
 			`<button class="s-btn-ghost cb-try" type="button">${ic('play')} ${escHtml(window.t('try.btn'))}</button>` +
-			'<span class="cb-mn">' +
-			`<button class="s-btn-ghost cb-mn-b" type="button" aria-label="${menuLabel}" title="${menuLabel}">&#8943;</button>` +
-			'<div class="cb-mn-l" hidden>' +
+			'<span class="bot-mn">' +
+			`<button class="s-btn-ghost bot-mn-b" type="button" aria-label="${menuLabel}" title="${menuLabel}">&#8943;</button>` +
+			'<div class="bot-mn-l" hidden>' +
 			`<button class="cb-log" type="button">${ic('history')} ${escHtml(window.t('cb.nhat_ky'))}</button>` +
 			importItems +
 			policyItem +
 			`<button class="cb-hoi-thoai" type="button">${ic('messages-square')} ${escHtml(window.t('cb.xem_hoi_thoai'))}</button>` +
-			`<button class="cb-del" type="button">${ic('trash-2')} ${escHtml(window.t('common.delete'))}</button>` +
+			`<button class="bot-xoa2" type="button">${ic('trash-2')} ${escHtml(window.t('common.delete'))}</button>` +
 			'</div>' +
 			'</span>' +
 			'</div>'
@@ -560,8 +560,8 @@
 	// The "..." menu opens on its button and closes on any pick or on a click elsewhere. The
 	// document listener removes itself once the card is gone.
 	function wireCardMenu(card) {
-		const opener = card.querySelector('.cb-mn-b');
-		const list = card.querySelector('.cb-mn-l');
+		const opener = card.querySelector('.bot-mn-b');
+		const list = card.querySelector('.bot-mn-l');
 		opener.onclick = (ev) => {
 			ev.stopPropagation();
 			list.hidden = !list.hidden;
@@ -574,7 +574,7 @@
 				document.removeEventListener('click', closeOutside);
 				return;
 			}
-			if (!card.querySelector('.cb-mn').contains(ev.target)) list.hidden = true;
+			if (!card.querySelector('.bot-mn').contains(ev.target)) list.hidden = true;
 		};
 		document.addEventListener('click', closeOutside);
 	}
@@ -588,8 +588,8 @@
 		on('.cb-toggle', () => setEnabled(bot, !bot.enabled));
 		on('.cb-log', () => openLog(bot));
 		on('.cb-edit', () => openBotForm(bot));
-		on('.cb-del', () => deleteBot(bot));
-		on('.cb-kenh-them', () => openBotForm(bot, { buoc: 1 }));
+		on('.bot-xoa2', () => deleteBot(bot));
+		on('.bot-kenh-them', () => openBotForm(bot, { buoc: 1 }));
 		on('.cb-hoi-thoai', () => {
 			if (conversations()) conversations().mo({ bot_id: bot.id });
 		});
@@ -623,7 +623,7 @@
 				if (editChannel) editChannel(node.dataset.tk);
 			};
 		});
-		const statusButton = card.querySelector('.cb-st');
+		const statusButton = card.querySelector('.bot-st');
 		if (statusButton) {
 			const details =
 				alerts.identity +
@@ -644,7 +644,7 @@
 			wait: [alerts.pending],
 		});
 		const card = htmlToNode(
-			'<div class="cb-card">' +
+			'<div class="bot-the3">' +
 				cardHeader(bot) +
 				cardIdentityRow(bot) +
 				cardAudienceRow(bot) +
@@ -669,16 +669,16 @@
 		const tone = errors ? 'err' : waiting ? 'wait' : 'warn';
 		const chip = (kind, icon, key, count) =>
 			count
-				? `<span class="cb-st-chip ${kind}">${ic(icon)} ${escHtml(window.t(key, { count }))}</span>`
+				? `<span class="bot-st-the ${kind}">${ic(icon)} ${escHtml(window.t(key, { count }))}</span>`
 				: '';
 		const chips =
 			chip('err', 'triangle-alert', 'cb.st_err', errors) +
 			chip('wait', 'users', 'cb.st_wait', waiting) +
 			chip('warn', 'triangle-alert', 'cb.st_warn', warnings);
 		return (
-			`<button type="button" class="cb-st ${tone}" aria-haspopup="dialog">` +
-			`<span class="cb-st-chips">${chips}</span>` +
-			`<span class="cb-st-more">${escHtml(window.t('cb.st_open'))} ${ic('chevron-right')}</span>` +
+			`<button type="button" class="bot-st ${tone}" aria-haspopup="dialog">` +
+			`<span class="bot-st-cacthe2">${chips}</span>` +
+			`<span class="bot-st-them">${escHtml(window.t('cb.st_open'))} ${ic('chevron-right')}</span>` +
 			'</button>'
 		);
 	}
@@ -698,10 +698,10 @@
 				return (
 					`<label class="cb-nhomcho" data-cid="${escHtml(chat.chat_id)}" data-loai="${isPerson ? 'private' : 'group'}">` +
 					'<input type="checkbox" class="cb-pd-c">' +
-					'<span class="cb-pd-m">' +
-					`<span class="cb-nhomcho-t">${ic(isPerson ? 'user' : 'message-circle')} <b>${escHtml(chat.ten || fallbackName)}</b></span>` +
-					(note ? `<span class="cb-nhomcho-d">${escHtml(note)}</span>` : '') +
-					`<span class="cb-nhomcho-id">${escHtml(chat.chat_id)}</span>` +
+					'<span class="bot-pd-m">' +
+					`<span class="bot-nhomcho-chu">${ic(isPerson ? 'user' : 'message-circle')} <b>${escHtml(chat.ten || fallbackName)}</b></span>` +
+					(note ? `<span class="bot-nhomcho-d">${escHtml(note)}</span>` : '') +
+					`<span class="bot-nhomcho-id">${escHtml(chat.chat_id)}</span>` +
 					'</span></label>'
 				);
 			})
@@ -723,15 +723,15 @@
 
 	function pendingSectionHtml(rowsHtml) {
 		return (
-			'<div class="cb-pd">' +
-			`<div class="cb-pd-h"><b class="cb-pd-title"></b>${infoToggle()}</div>` +
+			'<div class="bot-pd">' +
+			`<div class="bot-pd-dauh"><b class="cb-pd-title"></b>${infoToggle()}</div>` +
 			infoPanel(escHtml(window.t('cb.pd_info'))) +
-			`<div class="cb-pd-pick"><label class="cb-pd-all"><input type="checkbox"> ${escHtml(window.t('cb.pd_all'))}</label><span class="cb-pd-n"></span></div>` +
-			`<div class="cb-pd-list">${rowsHtml}</div>` +
-			'<div class="cb-pd-bar">' +
+			`<div class="bot-pd-chon"><label class="cb-pd-all"><input type="checkbox"> ${escHtml(window.t('cb.pd_all'))}</label><span class="bot-pd-so"></span></div>` +
+			`<div class="bot-pd-ds">${rowsHtml}</div>` +
+			'<div class="bot-pd-thanh">' +
 			'<button class="s-btn cb-pd-ok" type="button"></button>' +
 			'<button class="s-btn-ghost cb-pd-skip" type="button"></button>' +
-			'<span class="cb-pd-msg" role="status"></span>' +
+			'<span class="bot-pd-tin" role="status"></span>' +
 			'</div>' +
 			'</div>'
 		);
@@ -743,17 +743,17 @@
 	function openStatusDialog(bot, pendingHtml, detailsHtml) {
 		const pendingCount = countPendingRows(pendingHtml);
 		const { overlay, close } = mountModal(
-			'<div class="cb-modal"><div class="cb-form cb-st-form" role="dialog" aria-modal="true">' +
+			'<div class="bot-hop2"><div class="bot-phieu cb-st-form" role="dialog" aria-modal="true">' +
 				`<h3>${escHtml(window.t('cb.st_title'))} - ${escHtml(bot.name)}</h3>` +
-				'<div class="cb-st-body">' +
+				'<div class="bot-st-than">' +
 				(pendingCount ? pendingSectionHtml(pendingHtml) : '') +
 				detailsHtml +
 				'</div>' +
-				`<div class="cb-form-acts"><button class="s-btn-ghost" type="button" data-close>${escHtml(window.t('common.close'))}</button></div>` +
+				`<div class="bot-phieu-lam"><button class="s-btn-ghost" type="button" data-close>${escHtml(window.t('common.close'))}</button></div>` +
 				'</div></div>',
 		);
 		overlay.querySelector('[data-close]').onclick = close;
-		const section = overlay.querySelector('.cb-pd');
+		const section = overlay.querySelector('.bot-pd');
 		if (section) wirePendingSection(bot, overlay, section, pendingCount, close);
 	}
 
@@ -761,7 +761,7 @@
 		const selectAll = section.querySelector('.cb-pd-all input');
 		const allowButton = section.querySelector('.cb-pd-ok');
 		const ignoreButton = section.querySelector('.cb-pd-skip');
-		const message = section.querySelector('.cb-pd-msg');
+		const message = section.querySelector('.bot-pd-tin');
 		let working = false;
 		const allRows = () => Array.from(section.querySelectorAll('.cb-nhomcho'));
 		const tickOf = (row) => row.querySelector('.cb-pd-c');
@@ -775,10 +775,10 @@
 				count: rows.length,
 			});
 			// A single row has nothing to choose between, so no select-all line.
-			section.querySelector('.cb-pd-pick').hidden = rows.length < 2;
+			section.querySelector('.bot-pd-chon').hidden = rows.length < 2;
 			selectAll.checked = ticked > 0 && ticked === rows.length;
 			selectAll.indeterminate = ticked > 0 && ticked < rows.length;
-			section.querySelector('.cb-pd-n').textContent = window.t('cb.pd_count', {
+			section.querySelector('.bot-pd-so').textContent = window.t('cb.pd_count', {
 				n: ticked,
 				total: rows.length,
 			});
@@ -810,7 +810,7 @@
 			const chosen = tickedRows();
 			if (working || !chosen.length) return;
 			working = true;
-			message.className = 'cb-pd-msg';
+			message.className = 'bot-pd-tin';
 			message.textContent = '';
 			refresh();
 			let settled = 0;
@@ -840,13 +840,13 @@
 				refresh();
 			} else {
 				section.parentNode.removeChild(section);
-				if (!overlay.querySelector('.cb-st-body').children.length) {
+				if (!overlay.querySelector('.bot-st-than').children.length) {
 					close();
 					return;
 				}
 			}
 			if (!document.body.contains(message)) return;
-			message.className = 'cb-pd-msg' + (failure ? ' err' : '');
+			message.className = 'bot-pd-tin' + (failure ? ' err' : '');
 			message.textContent = failure
 				? window.t('cb.loi_cap_nhat_nhom') + ' ' + failure
 				: window.t(allow ? 'cb.pd_done_allow' : 'cb.pd_done_skip', { count: settled });
@@ -871,18 +871,18 @@
 	// documents to fill. The turn list is for checking afterwards.
 	async function openLog(bot) {
 		const { overlay, close } = mountModal(
-			'<div class="cb-modal"><div class="cb-form cb-log-form">' +
+			'<div class="bot-hop2"><div class="bot-phieu bot-nhatky-phieu">' +
 				`<h3>${escHtml(window.t('cb.nhat_ky'))} - ${escHtml(bot.name)}</h3>` +
-				'<div class="cb-tabs">' +
-				`<button class="cb-tab on" data-t="gaps" type="button">${escHtml(window.t('cb.tab_bi'))}</button>` +
-				`<button class="cb-tab" data-t="turns" type="button">${escHtml(window.t('cb.tab_hoi_thoai'))}</button>` +
+				'<div class="bot-cacthe">' +
+				`<button class="bot-the2 on" data-t="gaps" type="button">${escHtml(window.t('cb.tab_bi'))}</button>` +
+				`<button class="bot-the2" data-t="turns" type="button">${escHtml(window.t('cb.tab_hoi_thoai'))}</button>` +
 				'</div>' +
-				`<div class="cb-log-body"><div class="pg-loading">${escHtml(window.t('common.loading'))}</div></div>` +
-				`<div class="cb-form-acts"><button class="s-btn" id="cbLogClose" type="button">${escHtml(window.t('common.close'))}</button></div>` +
+				`<div class="bot-nhatky-than"><div class="pg-loading">${escHtml(window.t('common.loading'))}</div></div>` +
+				`<div class="bot-phieu-lam"><button class="s-btn" id="cbLogClose" type="button">${escHtml(window.t('common.close'))}</button></div>` +
 				'</div></div>',
 		);
 		overlay.querySelector('#cbLogClose').onclick = close;
-		const body = overlay.querySelector('.cb-log-body');
+		const body = overlay.querySelector('.bot-nhatky-than');
 		let log;
 		try {
 			log = await requestJson(botUrl(bot, '/log?limit=60'));
@@ -896,7 +896,7 @@
 					? renderTurns(log.turns || [])
 					: renderGaps(log.gaps || [], log.tom_tat || {});
 		};
-		const tabs = overlay.querySelectorAll('.cb-tab');
+		const tabs = overlay.querySelectorAll('.bot-the2');
 		tabs.forEach((tab) => {
 			tab.onclick = () => {
 				tabs.forEach((other) => other.classList.remove('on'));
@@ -922,7 +922,7 @@
 			const hint = totals.luot
 				? window.t('cb.bi_rong_luot', { count: totals.luot })
 				: window.t('cb.chua_luot_goi_y');
-			return `<div class="cb-empty"><b>${escHtml(title)}</b><div>${escHtml(hint)}</div></div>`;
+			return `<div class="bot-trong"><b>${escHtml(title)}</b><div>${escHtml(hint)}</div></div>`;
 		}
 		const head = ['cb.th_hoi', 'cb.th_so_lan', 'cb.th_gan_nhat']
 			.map((key) => `<th>${escHtml(window.t(key))}</th>`)
@@ -930,7 +930,7 @@
 		const rows = gaps
 			.map(
 				(gap) =>
-					`<tr><td>${escHtml(gap.hoi)}</td><td class="cb-num">${gap.lan}</td><td>${escHtml(formatDateTime(gap.lan_cuoi))}</td></tr>`,
+					`<tr><td>${escHtml(gap.hoi)}</td><td class="bot-so2">${gap.lan}</td><td>${escHtml(formatDateTime(gap.lan_cuoi))}</td></tr>`,
 			)
 			.join('');
 		const summary = window.t('cb.tom_tat', {
@@ -938,20 +938,20 @@
 			bi: totals.bi,
 			ty_le: totals.ty_le_bi,
 		});
-		return `<div class="cb-sum">${escHtml(summary)}</div><table class="cb-tbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+		return `<div class="bot-tong">${escHtml(summary)}</div><table class="bot-tbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 	}
 
 	function renderTurns(turns) {
-		if (!turns.length) return `<div class="cb-empty">${escHtml(window.t('cb.chua_luot'))}</div>`;
+		if (!turns.length) return `<div class="bot-trong">${escHtml(window.t('cb.chua_luot'))}</div>`;
 		return turns
 			.map((turn) => {
 				const who =
 					escHtml(turn.user_name || turn.chat_id) + ' · ' + escHtml(formatDateTime(turn.ts));
-				const question = `<div class="cb-q">${escHtml(turn.hoi)}</div>`;
+				const question = `<div class="bot-q">${escHtml(turn.hoi)}</div>`;
 				// A failed turn: the customer only got a generic apology, so the real reason is shown here.
 				if (turn.loi) {
 					return (
-						'<div class="cb-turn loi">' +
+						'<div class="bot-turn loi">' +
 						`<div class="cb-turn-h">${who}</div>` +
 						question +
 						alertLine(window.t('cb.luot_nay_loi') + ' ' + turn.loi) +
@@ -960,16 +960,16 @@
 				}
 				// The sources let the owner check where an answer came from instead of guessing.
 				const sources = (turn.nguon || []).length
-					? `<div class="cb-src">${ic('file-text')} ${escHtml(turn.nguon.join(', '))}</div>`
-					: `<div class="cb-src cb-warn">${escHtml(window.t('cb.khong_tai_lieu'))}</div>`;
+					? `<div class="bot-nguon">${ic('file-text')} ${escHtml(turn.nguon.join(', '))}</div>`
+					: `<div class="bot-nguon bot-canh">${escHtml(window.t('cb.khong_tai_lieu'))}</div>`;
 				const handedOver = turn.chuyen_nguoi
 					? ` · <b>${escHtml(window.t('cb.da_bao_nguoi_truc'))}</b>`
 					: '';
 				return (
-					`<div class="cb-turn${turn.bi ? ' bi' : ''}">` +
+					`<div class="bot-turn${turn.bi ? ' bi' : ''}">` +
 					`<div class="cb-turn-h">${who}${handedOver}</div>` +
 					question +
-					`<div class="cb-a">${escHtml(turn.dap)}</div>` +
+					`<div class="bot-a">${escHtml(turn.dap)}</div>` +
 					sources +
 					'</div>'
 				);
@@ -1027,7 +1027,7 @@
 	// Section title with an icon. withTrailing() appends something (by default the (i) toggle)
 	// at the end of that title row.
 	function sectionHeader(icon, key) {
-		return `<div class="cb-sec-h">${ic(icon)} <span>${escHtml(window.t(key))}</span></div>`;
+		return `<div class="bot-sec-dauh">${ic(icon)} <span>${escHtml(window.t(key))}</span></div>`;
 	}
 	function withTrailing(headerHtml, extra) {
 		return headerHtml.replace(/<\/div>$/, (extra || infoToggle()) + '</div>');
@@ -1047,7 +1047,7 @@
 	function audienceCard(value, current, titleKey, descKey) {
 		const picked = value === current;
 		return (
-			`<label class="cb-rc${picked ? ' on' : ''}" data-v="${value}">` +
+			`<label class="bot-rc${picked ? ' on' : ''}" data-v="${value}">` +
 			`<input type="radio" name="cbAud" value="${value}"${picked ? ' checked' : ''}>` +
 			'<span class="cb-rc-dot"></span>' +
 			`<span class="cb-rc-t"><b>${escHtml(window.t(titleKey))}</b><small>${escHtml(window.t(descKey))}</small></span></label>`
@@ -1059,10 +1059,10 @@
 		const items = options
 			.map((opt) => {
 				const picked = opt.v === current;
-				return `<label class="cb-sg${picked ? ' on' : ''}"><input type="radio" name="${name}" value="${escHtml(opt.v)}"${picked ? ' checked' : ''}><span>${escHtml(opt.t)}</span></label>`;
+				return `<label class="bot-sg${picked ? ' on' : ''}"><input type="radio" name="${name}" value="${escHtml(opt.v)}"${picked ? ' checked' : ''}><span>${escHtml(opt.t)}</span></label>`;
 			})
 			.join('');
-		return `<div class="cb-seg" id="${id}" role="radiogroup">${items}</div>`;
+		return `<div class="bot-khuc" id="${id}" role="radiogroup">${items}</div>`;
 	}
 
 	// The permission levels, laid out as buttons: the heaviest choice of the form is never hidden.
@@ -1079,7 +1079,7 @@
 		const risks = level.canh_bao || [];
 		if (!risks.length) {
 			return (
-				`<div class="cb-hint">${escHtml(level.nhan)}${infoToggle()}</div>` +
+				`<div class="bot-nhac">${escHtml(level.nhan)}${infoToggle()}</div>` +
 				infoPanel(escHtml(window.t(id === 'read_docs' ? 'cb2.mq_read_docs' : 'cb2.mq_doc')))
 			);
 		}
@@ -1092,14 +1092,14 @@
 			.join('');
 		const moreButton =
 			risks.length > SHOWN_RISKS
-				? `<button type="button" class="cb-xem-du">${escHtml(window.t('cb2.xem_du'))}</button>`
+				? `<button type="button" class="bot-xem3-du">${escHtml(window.t('cb2.xem_du'))}</button>`
 				: '';
 		return (
-			`<div class="cb-canhbao ${id === 'full' ? 'full' : 'ghi'}">` +
-			`<div class="cb-canhbao-h">${ic('triangle-alert')} ${escHtml(window.t('cb.canhbao_h1'))} <b>${escHtml(level.nhan)}</b> ${escHtml(window.t('cb.canhbao_h2'))}</div>` +
+			`<div class="bot-canhbao ${id === 'full' ? 'full' : 'ghi'}">` +
+			`<div class="bot-canhbao-dauh">${ic('triangle-alert')} ${escHtml(window.t('cb.canhbao_h1'))} <b>${escHtml(level.nhan)}</b> ${escHtml(window.t('cb.canhbao_h2'))}</div>` +
 			`<ul>${items}</ul>` +
 			moreButton +
-			`<label class="cb-ack"><input type="checkbox" id="cbAck"> ${escHtml(window.t('cb.ack'))}</label></div>`
+			`<label class="bot-nhan4"><input type="checkbox" id="cbAck"> ${escHtml(window.t('cb.ack'))}</label></div>`
 		);
 	}
 
@@ -1180,10 +1180,10 @@
 			note += ' ' + escHtml(window.t('cb.tk_khoa_brain', { brain: brainName }));
 		}
 		return (
-			'<div class="cb-tk cb-tk-khoa" aria-disabled="true">' +
-			`<span class="cb-tk-logo">${channelLogo(account.channel, '18px')}</span>` +
-			`<span class="cb-tk-text"><b>${escHtml(account.label || channel.nhan)}</b>${accountSubline(account, channel)}` +
-			`<small class="cb-tk-luu-y">${ic('lock')} ${note}</small>` +
+			'<div class="bot-tk bot-tk-khoa" aria-disabled="true">' +
+			`<span class="bot-tk-logo">${channelLogo(account.channel, '18px')}</span>` +
+			`<span class="bot-tk-chu"><b>${escHtml(account.label || channel.nhan)}</b>${accountSubline(account, channel)}` +
+			`<small class="bot-tk-luu-y">${ic('lock')} ${note}</small>` +
 			'</span></div>'
 		);
 	}
@@ -1194,12 +1194,12 @@
 		// A personal account (personal Zalo) answers under the owner's own name: said at the moment of choosing.
 		const personalNote =
 			channel.kind === 'account'
-				? `<small class="cb-tk-luu-y">${escHtml(window.t('cb.tk_ca_nhan_luu_y'))}</small>`
+				? `<small class="bot-tk-luu-y">${escHtml(window.t('cb.tk_ca_nhan_luu_y'))}</small>`
 				: '';
 		return (
-			`<label class="cb-tk"><input type="checkbox" class="cb-tk-o" value="${escHtml(account.id)}"${ticked ? ' checked' : ''} data-k="${escHtml(account.channel)}" data-ten="${escHtml(name)}">` +
-			`<span class="cb-tk-logo">${channelLogo(account.channel, '18px')}</span>` +
-			`<span class="cb-tk-text"><b>${escHtml(name)}</b>${accountSubline(account, channel)}${personalNote}</span></label>`
+			`<label class="bot-tk"><input type="checkbox" class="cb-tk-o" value="${escHtml(account.id)}"${ticked ? ' checked' : ''} data-k="${escHtml(account.channel)}" data-ten="${escHtml(name)}">` +
+			`<span class="bot-tk-logo">${channelLogo(account.channel, '18px')}</span>` +
+			`<span class="bot-tk-chu"><b>${escHtml(name)}</b>${accountSubline(account, channel)}${personalNote}</span></label>`
 		);
 	}
 
@@ -1214,13 +1214,13 @@
 			.filter((account) => !ownIds.has(account.id))
 			.map(lockedAccountRow)
 			.join('');
-		const lockedBox = locked ? `<div class="cb-tk-list cb-tk-list-khoa">${locked}</div>` : '';
+		const lockedBox = locked ? `<div class="bot-tk-ds bot-tk-ds-khoa">${locked}</div>` : '';
 		if (!offered.length)
-			return `<div class="cb-trong-tk">${escHtml(window.t('cb.tk_chua_co'))}</div>` + lockedBox;
+			return `<div class="bot-trong-tk">${escHtml(window.t('cb.tk_chua_co'))}</div>` + lockedBox;
 		const ticked = new Set(exact ? [] : own.map((account) => account.id));
 		(preTicked || []).forEach((id) => ticked.add(id));
 		const rows = offered.map((account) => accountTickRow(account, ticked.has(account.id))).join('');
-		return `<div class="cb-tk-list">${rows}</div>` + lockedBox;
+		return `<div class="bot-tk-ds">${rows}</div>` + lockedBox;
 	}
 
 	// Opens the "add account" dialog of the Bot accounts tab (the token form lives only in
@@ -1280,7 +1280,7 @@
 			`<label for="cbTkBox">${escHtml(window.t('cb.lb_tai_khoan'))}${infoToggle()}</label>` +
 			`<div id="cbTkBox">${accountChecklist(bot, preTicked)}</div>` +
 			infoPanel(escHtml(window.t('cb.hint_tai_khoan'))) +
-			`<button class="s-btn-ghost cb-noi-kenh" type="button">${ic('plus')} ${escHtml(window.t('cb.noi_kenh_moi'))}</button>` +
+			`<button class="s-btn-ghost bot-noi-kenh" type="button">${ic('plus')} ${escHtml(window.t('cb.noi_kenh_moi'))}</button>` +
 			'</div>'
 		);
 	}
@@ -1289,33 +1289,33 @@
 	function formIdentitySection(bot, brainPath) {
 		const slug = (bot && (bot.agent || {}).slug) || '';
 		return (
-			'<div class="cb-sec" id="cbAgSec">' +
+			'<div class="bot-sec" id="cbAgSec">' +
 			sectionHeader('bot', 'cb2.s_ai') +
 			`<input id="cbName" value="${escHtml(bot ? bot.name : '')}" placeholder="${escHtml(window.t('cb.ph_ten'))}">` +
 			`<input type="hidden" id="cbAgent" value="${escHtml(slug)}">` +
 			'<div id="cbAgPick"></div>' +
-			`<div class="cb-ag-need" id="cbAgNeed" hidden>${escHtml(window.t('cb2.ag_need'))}</div>` +
-			`<div class="cb-hint">${escHtml(window.t('cb2.s_ai_hint', { brain: brainPath }))}</div>` +
+			`<div class="bot-ag-need" id="cbAgNeed" hidden>${escHtml(window.t('cb2.ag_need'))}</div>` +
+			`<div class="bot-nhac">${escHtml(window.t('cb2.s_ai_hint', { brain: brainPath }))}</div>` +
 			'</div>'
 		);
 	}
 
 	function chatPickerHtml() {
 		return (
-			'<div class="cb-pk" id="cbPk" style="display:none">' +
-			'<div class="cb-pk-h">' +
-			'<div class="cb-pk-tabs">' +
-			'<button type="button" class="cb-pk-tab" data-t="private"></button>' +
-			'<button type="button" class="cb-pk-tab" data-t="group"></button>' +
+			'<div class="bot-pk" id="cbPk" style="display:none">' +
+			'<div class="bot-pk-dauh">' +
+			'<div class="bot-pk-cacthe">' +
+			'<button type="button" class="bot-pk-the2" data-t="private"></button>' +
+			'<button type="button" class="bot-pk-the2" data-t="group"></button>' +
 			'</div>' +
 			`<input id="cbPkQ" class="cb-pk-q" placeholder="${escHtml(window.t('cb2.pk_tim'))}">` +
 			'</div>' +
-			'<div class="cb-pk-body" id="cbPkBody"></div>' +
-			'<div class="cb-pk-add">' +
+			'<div class="bot-pk-than" id="cbPkBody"></div>' +
+			'<div class="bot-pk-them2">' +
 			`<input id="cbPkId" placeholder="${escHtml(window.t('cb2.pk_them_id'))}">` +
 			`<button type="button" class="s-btn-ghost" id="cbPkAdd">${escHtml(window.t('cb2.pk_them'))}</button>` +
 			'</div>' +
-			'<div class="cb-hint cb-pk-hint" id="cbPkHint"></div>' +
+			'<div class="bot-nhac bot-pk-nhac" id="cbPkHint"></div>' +
 			'</div>'
 		);
 	}
@@ -1333,14 +1333,14 @@
 		return (
 			'<div id="cbRwBox" style="display:none">' +
 			'<div id="cbRwSeg">' +
-			`<div class="cb-sub">${escHtml(window.t('cb2.rw_lb'))}${infoToggle()}</div>` +
+			`<div class="bot-duoi">${escHtml(window.t('cb2.rw_lb'))}${infoToggle()}</div>` +
 			segmented('cbRw', 'cbRw', modes, choices.replyWhen) +
-			'<div class="info-body" id="cbRwH" hidden></div>' +
+			'<div class="chuthich-than" id="cbRwH" hidden></div>' +
 			'</div>' +
-			`<div class="cb-hint cb-chi-tg" id="cbRwTg">${ic('triangle-alert')} <b>Telegram</b>: ${escHtml(window.t('cb2.rw_tg'))}</div>` +
+			`<div class="bot-nhac cb-chi-tg" id="cbRwTg">${ic('triangle-alert')} <b>Telegram</b>: ${escHtml(window.t('cb2.rw_tg'))}</div>` +
 			(policy ? policy.formHtml() : '') +
 			'<div id="cbGtBox" style="display:none">' +
-			`<label class="cb-gio-truc" for="cbGroupTyping"><input type="checkbox" id="cbGroupTyping"${typingOn ? ' checked' : ''}> ${escHtml(window.t('cb.group_typing'))}${infoToggle()}</label>` +
+			`<label class="bot-gio-truc" for="cbGroupTyping"><input type="checkbox" id="cbGroupTyping"${typingOn ? ' checked' : ''}> ${escHtml(window.t('cb.group_typing'))}${infoToggle()}</label>` +
 			infoPanel(escHtml(window.t('cb.hint_group_typing'))) +
 			'</div>' +
 			'</div>'
@@ -1351,17 +1351,17 @@
 	// by the inbox, and the group speaking mode.
 	function formAudienceSection(bot, choices) {
 		return (
-			'<div class="cb-sec">' +
+			'<div class="bot-sec">' +
 			sectionHeader('users', 'cb2.s_doituong') +
 			// Why there are no group options; stays open, a missing option looked like a bug.
-			'<div class="cb-hint" id="cbKoNhom" hidden></div>' +
+			'<div class="bot-nhac" id="cbKoNhom" hidden></div>' +
 			'<div class="cb-rcs" id="cbRcs">' +
 			audienceCard('auto', choices.card, 'cb2.aud_auto_t', 'cb2.aud_auto_d') +
 			audienceCard('all', choices.card, 'cb2.aud_all_t', 'cb2.aud_all_d') +
 			audienceCard('nhom', choices.card, 'cb2.aud_nhom_t', 'cb2.aud_nhom_d') +
 			audienceCard('chon', choices.card, 'cb2.aud_chon_t', 'cb2.aud_chon_d') +
 			'</div>' +
-			'<label class="cb-ack cb-ack-aud" id="cbAckAudBox" style="display:none"><input type="checkbox" id="cbAckAud"> ' +
+			'<label class="bot-nhan4 cb-ack-aud" id="cbAckAudBox" style="display:none"><input type="checkbox" id="cbAckAud"> ' +
 			`<span id="cbAckAudT">${escHtml(window.t('cb2.aud_all_ack'))}</span></label>` +
 			chatPickerHtml() +
 			replyModeHtml(bot, choices) +
@@ -1372,7 +1372,7 @@
 	// The permission level is never folded away: it is read before the bot is created.
 	function formLevelSection(choices) {
 		return (
-			'<div class="cb-sec">' +
+			'<div class="bot-sec">' +
 			sectionHeader('shield', 'cb2.s_quyen') +
 			levelPicker(choices.level) +
 			`<div class="cb-muc-note">${levelNotice(choices.level)}</div>` +
@@ -1385,7 +1385,7 @@
 	// A number box on its own row: label, (i), the input, then the folded explanation.
 	function numberRow(id, labelKey, max, placeholderKey, value, hintKey) {
 		return (
-			'<div class="cb-gio-truc">' +
+			'<div class="bot-gio-truc">' +
 			`<label for="${id}">${escHtml(window.t(labelKey))}${infoToggle()}` +
 			` <input type="number" id="${id}" min="0" max="${max}" step="1" style="width:8em" placeholder="${escHtml(window.t(placeholderKey))}" value="${escHtml(value)}"></label>` +
 			'</div>' +
@@ -1395,7 +1395,7 @@
 
 	function tickRow(id, ticked, labelKey, hintKey) {
 		return (
-			`<label class="cb-gio-truc" for="${id}"><input type="checkbox" id="${id}"${ticked ? ' checked' : ''}> ${escHtml(window.t(labelKey))}${infoToggle()}</label>` +
+			`<label class="bot-gio-truc" for="${id}"><input type="checkbox" id="${id}"${ticked ? ' checked' : ''}> ${escHtml(window.t(labelKey))}${infoToggle()}</label>` +
 			infoPanel(escHtml(window.t(hintKey)))
 		);
 	}
@@ -1408,9 +1408,9 @@
 			`<input type="number" id="${id}" min="0" max="60" step="1" inputmode="numeric" placeholder="${placeholder}" ` +
 			`aria-label="${escHtml(window.t(labelKey))}" value="${escHtml(range ? String(range[edge]) : '')}">`;
 		return (
-			'<div class="cb-gio-truc cb-delay-row">' +
+			'<div class="bot-gio-truc bot-delay-hang">' +
 			`<label for="cbDelayMin">${escHtml(window.t('cb.reply_delay'))}${infoToggle()}</label>` +
-			'<div class="cb-delay">' +
+			'<div class="bot-delay">' +
 			box('cbDelayMin', 0, '3', 'cb.reply_delay_min') +
 			`<span>${escHtml(window.t('cb.reply_delay_to'))}</span>` +
 			box('cbDelayMax', 1, '10', 'cb.reply_delay_max') +
@@ -1427,14 +1427,14 @@
 	function formTimingSection(bot, choices) {
 		const hours = (bot && bot.gio_truc) || {};
 		return (
-			'<div class="cb-sec">' +
+			'<div class="bot-sec">' +
 			withTrailing(sectionHeader('alarm-clock', 'cb.s_gio_truc')) +
-			'<div class="cb-gio-truc">' +
+			'<div class="bot-gio-truc">' +
 			`<label>${escHtml(window.t('cb.gio_tu'))} <input type="time" id="cbGioTu" value="${escHtml(hours.tu || '')}"></label>` +
 			`<label>${escHtml(window.t('cb.gio_den'))} <input type="time" id="cbGioDen" value="${escHtml(hours.den || '')}"></label>` +
 			'</div>' +
 			// Empty timezone = the system one from Settings, so the bot follows the owner's changes there.
-			'<div class="cb-gio-truc">' +
+			'<div class="bot-gio-truc">' +
 			`<label>${escHtml(window.t('cb.duty_tz'))} <select id="cbGioTz">${timezoneOptions(hours.tz || '')}</select></label>` +
 			'</div>' +
 			infoPanel(escHtml(window.t('cb.hint_gio_truc'))) +
@@ -1473,7 +1473,7 @@
 				'cb.hint_auto_order_draft',
 			) +
 			// Minutes between two owner bells of one chat; shown only when the bot may escalate.
-			'<div class="cb-gio-truc" id="cbBellBox" style="display:none">' +
+			'<div class="bot-gio-truc" id="cbBellBox" style="display:none">' +
 			`<label for="cbBellGap">${escHtml(window.t('cb.bell_gap'))}${infoToggle()}` +
 			` <input type="number" id="cbBellGap" min="0" max="240" step="1" style="width:8em" placeholder="${escHtml(window.t('cb.ph_bell_gap'))}" value="${escHtml(savedNumber(bot && bot.bell_gap_min))}"></label>` +
 			'</div>' +
@@ -1484,10 +1484,10 @@
 			'</div>' +
 			// Zalo labels (Family, Friends...) whose chats the bot never answers; personal Zalo only.
 			'<div id="cbTagBox" style="display:none">' +
-			`<label for="cbTagMore">${escHtml(window.t('cb.skip_tags'))}${infoToggle()}</label>` +
+			`<label for="botNhanThem">${escHtml(window.t('cb.skip_tags'))}${infoToggle()}</label>` +
 			infoPanel(escHtml(window.t('cb.hint_skip_tags'))) +
-			'<div class="cb-tag-list" id="cbTagList"></div>' +
-			`<input id="cbTagMore" placeholder="${escHtml(window.t('cb.ph_skip_tags'))}">` +
+			'<div class="bot-nhan-ds" id="cbTagList"></div>' +
+			`<input id="botNhanThem" placeholder="${escHtml(window.t('cb.ph_skip_tags'))}">` +
 			'</div>' +
 			'</div>'
 		);
@@ -1497,11 +1497,11 @@
 	// Chats are picked from the inbox, never typed, so each exception is tied to its account.
 	function formExceptionsSection() {
 		return (
-			'<div class="cb-sec">' +
+			'<div class="bot-sec">' +
 			withTrailing(sectionHeader('user', 'cb.s_ngoai_le')) +
-			'<div class="cb-pk">' +
-			'<div class="cb-pk-body" id="cbNlList"></div>' +
-			'<div class="cb-pk-add">' +
+			'<div class="bot-pk">' +
+			'<div class="bot-pk-than" id="cbNlList"></div>' +
+			'<div class="bot-pk-them2">' +
 			`<input id="cbNlQ" class="cb-pk-q" placeholder="${escHtml(window.t('cb2.pk_tim'))}">` +
 			'<select id="cbNlPick"></select>' +
 			`<button type="button" class="s-btn-ghost" id="cbNlAdd">${escHtml(window.t('cb2.pk_them'))}</button>` +
@@ -1515,10 +1515,10 @@
 	// The one chat the bot asks when only a person knows the answer (server/staff_requests.py).
 	function formStaffSection() {
 		return (
-			'<div class="cb-sec">' +
+			'<div class="bot-sec">' +
 			withTrailing(sectionHeader('headset', 'cb.s_staff')) +
 			`<select id="cbStaff" class="cb-staff" aria-label="${escHtml(window.t('cb.s_staff'))}"></select>` +
-			'<div class="cb-hint" id="cbStaffNote" hidden></div>' +
+			'<div class="bot-nhac" id="cbStaffNote" hidden></div>' +
 			infoPanel(escHtml(window.t('cb.hint_staff'))) +
 			'</div>'
 		);
@@ -1532,16 +1532,16 @@
 		const shop = (bot && bot.name) || window.t('cb.ai_shop_word');
 		const sample = window.t('cb.ai_text_default', { shop: shop });
 		return (
-			'<div class="cb-sec">' +
+			'<div class="bot-sec">' +
 			withTrailing(sectionHeader('bot', 'cb.s_ai_honest')) +
 			infoPanel(escHtml(window.t('cb.hint_ai_honest'))) +
-			`<label class="cb-gio-truc" for="cbAiDisclose"><input type="checkbox" id="cbAiDisclose"${on ? ' checked' : ''}> ${escHtml(window.t('cb.ai_disclose'))}</label>` +
-			`<div class="cb-hint cb-warn" id="cbAiOffWarn"${on ? ' hidden' : ''}>${escHtml(window.t('cb.ai_off_warn'))}</div>` +
-			'<div class="cb-gio-truc">' +
+			`<label class="bot-gio-truc" for="cbAiDisclose"><input type="checkbox" id="cbAiDisclose"${on ? ' checked' : ''}> ${escHtml(window.t('cb.ai_disclose'))}</label>` +
+			`<div class="bot-nhac bot-canh" id="cbAiOffWarn"${on ? ' hidden' : ''}>${escHtml(window.t('cb.ai_off_warn'))}</div>` +
+			'<div class="bot-gio-truc">' +
 			`<label for="cbAiText">${escHtml(window.t('cb.ai_text'))}</label>` +
 			`<textarea id="cbAiText" rows="2" maxlength="300" placeholder="${escHtml(sample)}">${escHtml(own)}</textarea>` +
 			'</div>' +
-			'<div class="cb-gio-truc">' +
+			'<div class="bot-gio-truc">' +
 			`<label for="cbPrivacyLink">${escHtml(window.t('cb.privacy_link'))}${infoToggle()}</label>` +
 			`<input type="url" id="cbPrivacyLink" maxlength="300" placeholder="${escHtml(window.t('cb.privacy_link_ph'))}" value="${escHtml((bot && bot.privacy_link) || '')}">` +
 			'</div>' +
@@ -1567,17 +1567,17 @@
 		const offWord = `<b>${escHtml(window.t('cb.tao_xong_tat'))}</b>`;
 		const createdNote = editing
 			? ''
-			: `<div class="cb-hint" id="cbTaoXong">${escHtml(window.t('cb.tao_xong_1'))} ${offWord}${escHtml(window.t('cb.tao_xong_2'))}</div>`;
+			: `<div class="bot-nhac" id="cbTaoXong">${escHtml(window.t('cb.tao_xong_1'))} ${offWord}${escHtml(window.t('cb.tao_xong_2'))}</div>`;
 		return (
-			'<div class="cb-modal"><div class="cb-form cb-wizard">' +
-			'<div class="cb-form-h">' +
+			'<div class="bot-hop2"><div class="bot-phieu bot-wizard">' +
+			'<div class="bot-phieu-dauh">' +
 			`<h3>${escHtml(editing ? window.t('cb.sua_bot') : window.t('cb.bot_moi'))}</h3>` +
-			(editing ? '' : '<span class="cb-buoc" id="cbBuoc"></span>') +
+			(editing ? '' : '<span class="bot-buoc2" id="cbBuoc"></span>') +
 			'</div>' +
 			formStepOneHtml(bot, preTicked) +
 			'<div class="cb-b" id="cbB2">' +
 			// Where the bot answers (step 1) with a Change button back to it, filled by the summary.
-			'<div class="cb-sec cb-sec0 cb-tom" id="cbTom"></div>' +
+			'<div class="bot-sec bot-sec0 bot-tom" id="cbTom"></div>' +
 			formIdentitySection(bot, brainPath) +
 			formAudienceSection(bot, choices) +
 			formLevelSection(choices) +
@@ -1586,7 +1586,7 @@
 			formStaffSection() +
 			formHonestySection(bot) +
 			'</div>' +
-			'<div class="cb-form-acts">' +
+			'<div class="bot-phieu-lam">' +
 			'<button class="s-btn-ghost" id="cbLui" type="button"></button>' +
 			'<button class="s-btn" id="cbTien" type="button"></button>' +
 			'</div>' +
@@ -1615,7 +1615,7 @@
 			}
 		}
 		const initial = String((agent && (agent.name || agent.slug)) || '?').trim()[0] || '?';
-		return `<span class="cb-nl-av">${escHtml(initial.toUpperCase())}</span>`;
+		return `<span class="bot-nl-av">${escHtml(initial.toUpperCase())}</span>`;
 	}
 
 	// The agent of the bot. The hidden #cbAgent holds the chosen slug. Nothing is pre-chosen on a
@@ -1644,9 +1644,9 @@
 		function resultRow(agent) {
 			const name = agent.name || agent.slug;
 			return (
-				`<div role="listitem"><button type="button" class="cb-nl-hit cb-ag-hit" data-slug="${escHtml(agent.slug)}" aria-label="${escHtml(window.t('cb2.ag_pick_ten', { name }))}">` +
-				`<span class="cb-ag-face">${agentFace(agent, 36)}</span>` +
-				`<span class="cb-nl-who"><span class="cb-nl-name">${escHtml(name)}</span>` +
+				`<div role="listitem"><button type="button" class="bot-nl-hit bot-ag-hit" data-slug="${escHtml(agent.slug)}" aria-label="${escHtml(window.t('cb2.ag_pick_ten', { name }))}">` +
+				`<span class="bot-ag-mat2">${agentFace(agent, 36)}</span>` +
+				`<span class="bot-nl-ai"><span class="bot-nl-ten">${escHtml(name)}</span>` +
 				(agent.role ? `<small>${escHtml(agent.role)}</small>` : '') +
 				'</span></button></div>'
 			);
@@ -1663,15 +1663,15 @@
 				emptyText = query ? window.t('cb2.ag_none_q', { q: query }) : window.t('cb2.ag_only_one');
 			// Creating an agent is always the last row; it leaves for the Partners page, closing the form first.
 			const createRow =
-				'<div role="listitem"><button type="button" class="cb-nl-hit cb-ag-new" id="cbNewAgent">' +
-				`<span class="cb-nl-plus">${ic('plus')}</span>` +
-				`<span class="cb-nl-who"><span class="cb-nl-name">${escHtml(window.t('cb.tao_agent'))}</span>` +
+				'<div role="listitem"><button type="button" class="bot-nl-hit bot-ag-moi" id="cbNewAgent">' +
+				`<span class="bot-nl-cong2">${ic('plus')}</span>` +
+				`<span class="bot-nl-ai"><span class="bot-nl-ten">${escHtml(window.t('cb.tao_agent'))}</span>` +
 				`<small>${escHtml(window.t('cb2.ag_new_sub'))}</small></span></button></div>`;
 			out.innerHTML =
 				(emptyText
-					? `<div class="cb-nl-empty">${escHtml(emptyText)}</div>`
+					? `<div class="bot-nl-trong">${escHtml(emptyText)}</div>`
 					: found.map(resultRow).join('')) + createRow;
-			out.querySelectorAll('.cb-ag-hit').forEach((hit) => {
+			out.querySelectorAll('.bot-ag-hit').forEach((hit) => {
 				hit.onclick = () => choose(hit.dataset.slug);
 			});
 			out.querySelector('#cbNewAgent').onclick = () => {
@@ -1690,15 +1690,15 @@
 			if (!searching) {
 				const editLabel = escHtml(window.t('cb.sua_agent'));
 				if (agent) {
-					buttons += `<button type="button" class="s-btn-ghost cb-ag-doi" id="cbEditAgent" title="${editLabel}" aria-label="${editLabel}">${ic('pencil')}</button>`;
+					buttons += `<button type="button" class="s-btn-ghost bot-ag-doi" id="cbEditAgent" title="${editLabel}" aria-label="${editLabel}">${ic('pencil')}</button>`;
 				}
-				buttons += `<button type="button" class="s-btn-ghost cb-ag-doi" id="cbAgDoi">${escHtml(window.t('cb.doi'))}</button>`;
+				buttons += `<button type="button" class="s-btn-ghost bot-ag-doi" id="cbAgDoi">${escHtml(window.t('cb.doi'))}</button>`;
 			}
 			return (
-				'<div class="cb-ag-card">' +
-				`<span class="cb-ag-face">${agentFace(agent || { slug, name: slug }, 44)}</span>` +
-				`<span class="cb-nl-who"><span class="cb-nl-name">${escHtml(agent ? agent.name || slug : slug)}</span>` +
-				`<small${agent ? '' : ' class="cb-warn"'}>${escHtml(subtitle)}</small></span>` +
+				'<div class="bot-ag-the3">' +
+				`<span class="bot-ag-mat2">${agentFace(agent || { slug, name: slug }, 44)}</span>` +
+				`<span class="bot-nl-ai"><span class="bot-nl-ten">${escHtml(agent ? agent.name || slug : slug)}</span>` +
+				`<small${agent ? '' : ' class="bot-canh"'}>${escHtml(subtitle)}</small></span>` +
 				buttons +
 				'</div>'
 			);
@@ -1708,12 +1708,12 @@
 			const placeholder = escHtml(window.t('cb2.ag_find_ph'));
 			const closeLabel = escHtml(window.t('cb.nl_close'));
 			return (
-				'<div class="cb-nl-find cb-ag-find">' +
-				`<div class="cb-nl-bar">${ic('search')}` +
+				'<div class="bot-nl-tim3 bot-ag-tim3">' +
+				`<div class="bot-nl-thanh">${ic('search')}` +
 				`<input type="text" id="cbAgQ" class="cb-nl-q" autocomplete="off" enterkeyhint="search" placeholder="${placeholder}" aria-label="${placeholder}">` +
-				`<button type="button" class="cb-nl-close" id="cbAgClose" title="${closeLabel}" aria-label="${closeLabel}">${ic('x')}</button>` +
+				`<button type="button" class="bot-nl-dong" id="cbAgClose" title="${closeLabel}" aria-label="${closeLabel}">${ic('x')}</button>` +
 				'</div>' +
-				'<div class="cb-nl-res" id="cbAgRes" role="list"></div>' +
+				'<div class="bot-nl-kq" id="cbAgRes" role="list"></div>' +
 				'</div>'
 			);
 		}
@@ -1734,7 +1734,7 @@
 					closeSearch();
 				} else if (ev.key === 'Enter') {
 					ev.preventDefault();
-					const first = box.querySelector('#cbAgRes .cb-ag-hit');
+					const first = box.querySelector('#cbAgRes .bot-ag-hit');
 					if (first) choose(first.dataset.slug);
 				}
 			};
@@ -1782,7 +1782,7 @@
 		// the editor is open and comes back untouched; a renamed agent shows its new name.
 		function editAgentInPlace(slug) {
 			const studio = window.NaotaStudio;
-			const editor = document.getElementById('studioEditor');
+			const editor = document.getElementById('xuong2Trinhsua');
 			if (!slug || !studio || !studio.editAgent || !editor) return;
 			let editorSeen = false;
 			const watcher = new MutationObserver(() => {
@@ -1817,7 +1817,7 @@
 		const { box } = form;
 		const note = box.querySelector('.cb-muc-note');
 		const wireMoreButton = () => {
-			const more = note.querySelector('.cb-xem-du');
+			const more = note.querySelector('.bot-xem3-du');
 			if (!more) return;
 			more.onclick = () => {
 				note.querySelectorAll('.cb-more').forEach((item) => {
@@ -1856,13 +1856,13 @@
 			});
 			if (!names.length) {
 				const key = supported ? 'cb.skip_tags_none' : 'cb.skip_tags_old';
-				list.innerHTML = `<div class="cb-pk-rong">${escHtml(window.t(key))}</div>`;
+				list.innerHTML = `<div class="bot-pk-rong">${escHtml(window.t(key))}</div>`;
 				return;
 			}
 			list.innerHTML = names
 				.map(
 					(name) =>
-						`<label class="cb-pk-li"><input type="checkbox" data-tag="${escHtml(name)}"${ticked[name] ? ' checked' : ''}><span class="cb-pk-n">${escHtml(name)}</span></label>`,
+						`<label class="bot-pk-li"><input type="checkbox" data-tag="${escHtml(name)}"${ticked[name] ? ' checked' : ''}><span class="bot-pk-so">${escHtml(name)}</span></label>`,
 				)
 				.join('');
 			list.querySelectorAll('input[type=checkbox]').forEach((tick) => {
@@ -1894,7 +1894,7 @@
 
 		function serialize() {
 			const names = Object.keys(ticked).filter((name) => ticked[name]);
-			const typed = (box.querySelector('#cbTagMore') || {}).value || '';
+			const typed = (box.querySelector('#botNhanThem') || {}).value || '';
 			for (const raw of typed.split(',')) {
 				const name = raw.trim();
 				if (name && !names.includes(name)) names.push(name);
@@ -1928,7 +1928,7 @@
 		const pickedIds = (kind) => Object.keys(picked[kind]).filter((id) => picked[kind][id]);
 
 		function drawTabs() {
-			box.querySelectorAll('.cb-pk-tab').forEach((button) => {
+			box.querySelectorAll('.bot-pk-the2').forEach((button) => {
 				const kind = button.dataset.t;
 				const count = pickedIds(kind).length;
 				button.textContent =
@@ -1948,15 +1948,15 @@
 			}
 			drawTabs();
 			if (!rows.length) {
-				body.innerHTML = `<div class="cb-pk-rong">${escHtml(window.t('cb2.pk_rong'))}</div>`;
+				body.innerHTML = `<div class="bot-pk-rong">${escHtml(window.t('cb2.pk_rong'))}</div>`;
 				return;
 			}
 			body.innerHTML = rows
 				.map((chat) => {
 					const side = chat.cho
-						? `<span class="cb-bd">${escHtml(window.t('cb2.pk_cho'))}</span>`
+						? `<span class="bot-bd">${escHtml(window.t('cb2.pk_cho'))}</span>`
 						: `<small>${escHtml(shortTime(chat.luc))}</small>`;
-					return `<label class="cb-pk-li"><input type="checkbox" data-id="${escHtml(chat.id)}"${picked[tab][chat.id] ? ' checked' : ''}><span class="cb-pk-n">${escHtml(chat.ten || chat.id)}</span>${side}</label>`;
+					return `<label class="bot-pk-li"><input type="checkbox" data-id="${escHtml(chat.id)}"${picked[tab][chat.id] ? ' checked' : ''}><span class="bot-pk-so">${escHtml(chat.ten || chat.id)}</span>${side}</label>`;
 				})
 				.join('');
 			body.querySelectorAll('input[type=checkbox]').forEach((tick) => {
@@ -1978,7 +1978,7 @@
 				return;
 			}
 			box.querySelector('#cbPkBody').innerHTML =
-				`<div class="cb-pk-rong">${escHtml(window.t('cb2.pk_dang_tai'))}</div>`;
+				`<div class="bot-pk-rong">${escHtml(window.t('cb2.pk_dang_tai'))}</div>`;
 			const tickedNow = pickedIds('group').concat(pickedIds('private')).slice(0, 300).join(',');
 			const params = [
 				'account_ids=' + encodeURIComponent(ids),
@@ -2016,7 +2016,7 @@
 			);
 		}
 
-		box.querySelectorAll('.cb-pk-tab').forEach((button) => {
+		box.querySelectorAll('.bot-pk-the2').forEach((button) => {
 			button.onclick = () => {
 				if (tab === button.dataset.t) return;
 				tab = button.dataset.t;
@@ -2064,7 +2064,7 @@
 		function drawRows() {
 			const list = box.querySelector('#cbNlList');
 			if (!rows.length) {
-				list.innerHTML = `<div class="cb-pk-rong">${escHtml(window.t('cb.nl_rong'))}</div>`;
+				list.innerHTML = `<div class="bot-pk-rong">${escHtml(window.t('cb.nl_rong'))}</div>`;
 				return;
 			}
 			const levels = levelChoices();
@@ -2078,14 +2078,14 @@
 						.join('');
 					const wait = row.cho_giay == null ? '' : escHtml(String(row.cho_giay));
 					return (
-						`<div class="cb-pk-li" data-i="${index}"><span class="cb-pk-n">${escHtml(row.ten || row.chat_id)} <small>${escHtml(form.accountName(row.account_id))}</small></span>` +
+						`<div class="bot-pk-li" data-i="${index}"><span class="bot-pk-so">${escHtml(row.ten || row.chat_id)} <small>${escHtml(form.accountName(row.account_id))}</small></span>` +
 						`<select class="cb-nl-muc">${options}</select>` +
 						`<input class="cb-nl-cho" type="number" min="0" max="60" style="width:70px" placeholder="${escHtml(window.t('cb.ph_nl_cho'))}" value="${wait}">` +
 						`<button type="button" class="s-btn-ghost cb-nl-xoa">${escHtml(window.t('cb.nl_bo'))}</button></div>`
 					);
 				})
 				.join('');
-			list.querySelectorAll('.cb-pk-li').forEach((line) => {
+			list.querySelectorAll('.bot-pk-li').forEach((line) => {
 				const row = rows[+line.dataset.i];
 				line.querySelector('.cb-nl-muc').onchange = function () {
 					row.muc_quyen = this.value;
@@ -2392,7 +2392,7 @@
 		}
 
 		function setCardText(value, titleKey, descKey) {
-			const card = box.querySelector(`.cb-rc[data-v="${value}"]`);
+			const card = box.querySelector(`.bot-rc[data-v="${value}"]`);
 			card.querySelector('b').textContent = window.t(titleKey);
 			card.querySelector('small').textContent = window.t(descKey);
 		}
@@ -2421,8 +2421,8 @@
 			const groupsPossible = form.groupsPossible();
 			let audience = form.choice('cbAud') || initial.card;
 			const groupOnly = groupsPossible ? '' : 'none';
-			box.querySelector('.cb-rc[data-v="all"]').style.display = groupOnly;
-			box.querySelector('.cb-rc[data-v="auto"]').style.display = groupOnly;
+			box.querySelector('.bot-rc[data-v="all"]').style.display = groupOnly;
+			box.querySelector('.bot-rc[data-v="auto"]').style.display = groupOnly;
 			if (!groupsPossible && (audience === 'all' || audience === 'auto')) {
 				box.querySelector('input[name="cbAud"][value="nhom"]').checked = true;
 				audience = 'nhom';
@@ -2448,7 +2448,7 @@
 			else if (audience === 'chon') tabs = groupsPossible ? ['private', 'group'] : ['private'];
 			if (tabs.length && !tabs.includes(chatPicker.getTab())) chatPicker.setTab(tabs[0]);
 			box.querySelector('#cbPk').style.display = tabs.length ? '' : 'none';
-			box.querySelectorAll('.cb-pk-tab').forEach((button) => {
+			box.querySelectorAll('.bot-pk-the2').forEach((button) => {
 				button.style.display = tabs.includes(button.dataset.t) ? '' : 'none';
 			});
 			box.querySelector('#cbRwBox').style.display = groupsPossible ? '' : 'none';
@@ -2477,22 +2477,22 @@
 			if (!holder) return;
 			const ticked = form.accounts();
 			const trailing =
-				(ticked.length > 1 ? `<span class="cb-tom-n">${ticked.length}</span>` : '') +
-				`<button type="button" class="s-btn-ghost cb-doi-tk">${escHtml(window.t('cb.doi'))}</button>`;
+				(ticked.length > 1 ? `<span class="bot-tom-so">${ticked.length}</span>` : '') +
+				`<button type="button" class="s-btn-ghost bot-doi-tk">${escHtml(window.t('cb.doi'))}</button>`;
 			const chips = ticked.length
 				? ticked
 						.map(
 							(account) =>
-								`<span class="cb-kenh-chip cb-tom-chip">${channelLogo(account.channel)}` +
-								`<span class="cb-tom-ten">${escHtml(account.ten)}</span>` +
-								`<span class="cb-tom-kenh">${escHtml(channelInfo(account.channel).nhan)}</span></span>`,
+								`<span class="bot-kenh-the bot-tom-the">${channelLogo(account.channel)}` +
+								`<span class="bot-tom-ten2">${escHtml(account.ten)}</span>` +
+								`<span class="bot-tom-kenh">${escHtml(channelInfo(account.channel).nhan)}</span></span>`,
 						)
 						.join('')
-				: `<span class="cb-warn">${escHtml(window.t('cb.chua_chon_tk'))}</span>`;
+				: `<span class="bot-canh">${escHtml(window.t('cb.chua_chon_tk'))}</span>`;
 			holder.innerHTML =
 				withTrailing(sectionHeader('message-circle', 'cb.tra_loi_o'), trailing) +
-				`<div class="cb-tom-ds">${chips}</div>`;
-			const change = holder.querySelector('.cb-doi-tk');
+				`<div class="bot-tom-ds3">${chips}</div>`;
+			const change = holder.querySelector('.bot-doi-tk');
 			if (change) change.onclick = () => showStep(1);
 		}
 
@@ -2512,7 +2512,7 @@
 		}
 		wireAccountTicks();
 
-		box.querySelector('.cb-noi-kenh').onclick = () => {
+		box.querySelector('.bot-noi-kenh').onclick = () => {
 			connectNewChannel((aid) => {
 				const keep = form.accountIds();
 				if (aid) keep.push(aid);
@@ -2541,7 +2541,7 @@
 			if (createdNote) createdNote.style.display = number === 2 ? '' : 'none';
 			if (number === 2) drawAccountSummary();
 			form.refreshNextButton();
-			box.querySelector('.cb-form').scrollTop = 0;
+			box.querySelector('.bot-phieu').scrollTop = 0;
 		}
 
 		// Step 2 needs at least one account. The name is suggested from the first ticked account.

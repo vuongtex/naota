@@ -110,11 +110,11 @@ assert.ok(
 const lateLabels = [
   {
     source: sessionsSource,
-    marker: 'class="cside-tab" data-tab="${key}"',
+    marker: 'class="benphien-the2" data-tab="${key}"',
     key: 'data-i18n="${labelKey}"',
   },
-  { source: sessionsSource, marker: 'class="cside-new"', key: 'sess.new_chat' },
-  { source: sessionsSource, marker: 'class="cside-search"', key: 'data-i18n-ph="${phKey}"' },
+  { source: sessionsSource, marker: 'class="benphien-moi"', key: 'sess.new_chat' },
+  { source: sessionsSource, marker: 'class="benphien-tim"', key: 'data-i18n-ph="${phKey}"' },
   { source: consoleSource, marker: 'class="cp-ico-btn cp-min"', key: 'cs.cp_min' },
 ];
 for (const { source, marker, key } of lateLabels) {

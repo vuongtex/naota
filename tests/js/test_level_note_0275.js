@@ -27,7 +27,7 @@ check(
     /muc_quyen: file\.mq \|\| 'full'/.test(cs) &&
     /_LOOP_MODE_MAC_DINH = "full"/.test(plug),
 );
-check('a note sits under both level rows', (cs.match(/class="nv-hint/g) || []).length === 2);
+check('a note sits under both level rows', (cs.match(/class="viecl-nhac/g) || []).length === 2);
 check(
   'the note follows the picked level in both forms',
   /phrase\(LEVEL_NOTES\[file\.lmode\] \|\| LEVEL_NOTES\.full\)/.test(cs) &&

@@ -90,15 +90,15 @@ check('none left: nothing to count', SL.nextAppt([{ start_ts: NOW / 1000 - 1 }],
 
 // ---- wiring ----
 const html = read('dashboard/index.html');
-const head = html.slice(html.indexOf('<header class="hud-top">'), html.indexOf('</header>'));
+const head = html.slice(html.indexOf('<header class="man-tren">'), html.indexOf('</header>'));
 check(
   'the status line sits in the header, with the pill, the countdown and the notice',
   /id="statusLine"/.test(head) &&
-    /id="bgStrip"/.test(head) &&
-    /id="statusAppt"/.test(head) &&
+    /id="nenStrip"/.test(head) &&
+    /id="tthaiAppt"/.test(head) &&
     /id="statusNotice"[^>]*aria-live="polite"/.test(head),
 );
-check('the pill is no longer above the composer', (html.match(/id="bgStrip"/g) || []).length === 1);
+check('the pill is no longer above the composer', (html.match(/id="nenStrip"/g) || []).length === 1);
 const lazy = JSON.parse(
   (html.match(/<script id="naota-lazy" type="application\/json">([\s\S]*?)<\/script>/) || [])[1] ||
     '{}',
@@ -187,24 +187,24 @@ check("the pill keeps a short form for the countdown's chip", /class="bg-pill-sh
 const css = read('dashboard/style.css');
 check(
   'the pop-up drops down, no wider than 760px',
-  /\.status-line \.bg-pop \{[^}]*top: calc\(100% \+ 4px\);[^}]*max-width: 760px/.test(css),
+  /\.tthai-dong \.bg-pop \{[^}]*top: calc\(100% \+ 4px\);[^}]*max-width: 760px/.test(css),
 );
 check(
   'on a phone the notice covers the whole header row',
-  /@media \(max-width: 860px\) \{[\s\S]*?\.status-notice \{\s*position: fixed;/.test(css),
+  /@media \(max-width: 860px\) \{[\s\S]*?\.tthai-notice \{\s*position: fixed;/.test(css),
 );
 const ccss = read('dashboard/console.css');
 check(
   'on a phone the header shows the status line between the menu and the bell',
-  /\.hud-center-title \{ flex: 1 1 auto; min-width: 0; justify-content: flex-start; \}/.test(
+  /\.man-center-tde \{ flex: 1 1 auto; min-width: 0; justify-content: flex-start; \}/.test(
     ccss,
-  ) && !/\.hud-center-title \{ display: none; \}/.test(ccss),
+  ) && !/\.man-center-tde \{ display: none; \}/.test(ccss),
 );
 
 check(
   'the bell is an icon at every width, still named for screen readers',
-  /@media \(min-width: 861px\) \{\s*\.notification-trigger-label \{ display: none; \}/.test(css) &&
-    /id="notificationTrigger"[^>]*aria-label="[^"]+" data-i18n-aria="top\.notifications"/.test(
+  /@media \(min-width: 861px\) \{\s*\.thongbao-kich-nhan2 \{ display: none; \}/.test(css) &&
+    /id="thongbaoKich"[^>]*aria-label="[^"]+" data-i18n-aria="top\.notifications"/.test(
       html,
     ),
 );

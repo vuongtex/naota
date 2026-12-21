@@ -50,10 +50,10 @@ function stubElement() {
 }
 
 const parts = {};
-for (const selector of ['.pet-body', '.pet-menu', '.pet-rig', '.pet-ring', '.pet-face']) {
+for (const selector of ['.thucung-than', '.pet-menu', '.thucung-rig', '.thucung-vong2', '.thucung-mat2']) {
   parts[selector] = stubElement();
 }
-parts['.pet-eyes'] = stubElement();
+parts['.thucung-eyes'] = stubElement();
 parts.svg = stubElement();
 
 // Only the root element keeps real classes, so the test can see the resting mark.
@@ -149,7 +149,7 @@ function playFrames(limit) {
 
 require(path.join(REPO, 'dashboard', 'pet.js'));
 const pet = window.NaotaPet;
-const ring = parts['.pet-ring'];
+const ring = parts['.thucung-vong2'];
 const ringOffset = () => Number(ring.style.strokeDashoffset);
 
 check('the pet exists and runs its loop', !!pet && !!queuedFrame);
@@ -176,7 +176,7 @@ check(
 );
 check('and it is written at most 10 times a second', ringUpdates >= 4 && ringUpdates <= 10);
 
-const eyesBefore = parts['.pet-eyes'].style.transform;
+const eyesBefore = parts['.thucung-eyes'].style.transform;
 advance(8000);
 check(
   'resting, the glance still moves on a timer (no frame needed)',
@@ -210,7 +210,7 @@ check(
 );
 check(
   'CSS: the resting glance moves in 10 steps (a smooth SVG transform transition relayouts every frame)',
-  /\.pet\.pet-nghi \.pet-rig, \.pet\.pet-nghi \.pet-eyes \{ transition: transform 2\.4s steps\(10\); \}/.test(
+  /\.pet\.pet-nghi \.thucung-rig, \.pet\.pet-nghi \.thucung-eyes \{ transition: transform 2\.4s steps\(10\); \}/.test(
     styleSheet,
   ),
 );

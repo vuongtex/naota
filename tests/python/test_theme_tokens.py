@@ -55,17 +55,17 @@ def chat_tab_css_cases():
     check(f'cp-css không gõ cứng màu (còn: {hard_coded})', not hard_coded)
     check(
         'khung nhập ở tab Trò chuyện dùng đúng nền của thanh nhập màn Naota',
-        '.chatpage-slot .hud-voice{ background:var(--bg2);' in injected,
+        '.chatpage-slot .man-giong{ background:var(--bg2);' in injected,
     )
     # The owner approved a rounder composer (18px -> 24px).
     check(
         'the Chat page composer has the same corners as the original (24px)',
-        re.search(r'\.chatpage-slot \.hud-voice\{[^}]*border-radius:24px', injected) is not None,
+        re.search(r'\.chatpage-slot \.man-giong\{[^}]*border-radius:24px', injected) is not None,
     )
     # Both places that host the chat must look the same, or a theme switch exposes the mismatch.
     # There used to be three: the cockpit, the Chat tab and a "zoom" overlay. The overlay is gone;
     # zooming now moves to the Chat tab (see tests/js/test_chat_zoom_sang_trang.js).
-    cockpit = r'\.hud-voice \{[^}]*border-radius: 24px;[^}]*background: var\(--bg2\)'
+    cockpit = r'\.man-giong \{[^}]*border-radius: 24px;[^}]*background: var\(--bg2\)'
     check(
         'the cockpit composer is still --bg2 with 24px corners',
         re.search(cockpit, STYLE) is not None,

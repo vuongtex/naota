@@ -46,7 +46,7 @@
 	}
 
 	function emptyBox(inner) {
-		return '<div class="code-empty">' + inner + '</div>';
+		return '<div class="ma-trong">' + inner + '</div>';
 	}
 
 	// Saved tabs of this browser tab as { ds, chon }, or null. An older build remembered a single
@@ -78,7 +78,7 @@
 		// Code pages fill the whole viewport and scroll inside (the terminal needs a real
 		// height to count its rows). console.js removes this class again on leaving.
 		el.classList.add('cview-flush');
-		el.innerHTML = '<div class="code-page"><div class="code-panel" id="codePanel"></div></div>';
+		el.innerHTML = '<div class="ma-trang"><div class="ma-khung" id="codePanel"></div></div>';
 		openFeature(el, id || FEATURES[0].id);
 	}
 
@@ -110,7 +110,7 @@
 		} catch (err) {}
 	}
 
-	// console.js calls this before it overwrites #cviewBody.
+	// console.js calls this before it overwrites #khungtrangThan.
 	function leave() {
 		closeFeature();
 	}
@@ -200,17 +200,17 @@
 	}
 
 	function loadingBox(text) {
-		var spinner = icon('loader', { cls: 'ic-xl ic-spin' });
+		var spinner = icon('loader', { cls: 'hinh-lon3 ic-spin' });
 		return emptyBox(spinner + '<div>' + esc(text || tw('term.opening')) + '</div>');
 	}
 
 	function disabledBox() {
 		return emptyBox(
-			icon('lock', { cls: 'ic-xl ic-dim' }) +
+			icon('lock', { cls: 'hinh-lon3 ic-dim' }) +
 				'<div><b>' +
 				esc(tw('term.off_title')) +
 				'</b></div>' +
-				'<div class="code-dim">' +
+				'<div class="ma-mo3">' +
 				esc(tw('term.off_env')) +
 				' <code>NAOTA_TERMINAL=0</code>. ' +
 				esc(tw('term.off_hint')) +
@@ -220,10 +220,10 @@
 
 	function failureBox(message) {
 		return emptyBox(
-			icon('triangle-alert', { cls: 'ic-xl ic-warn' }) +
+			icon('triangle-alert', { cls: 'hinh-lon3 ic-warn' }) +
 				'<div>' +
 				esc(tw('term.open_err')) +
-				'</div><div class="code-dim">' +
+				'</div><div class="ma-mo3">' +
 				esc(message) +
 				'</div>',
 		);
@@ -270,7 +270,7 @@
 
 	function barButton(id, tipKey, iconName, labelKey) {
 		return (
-			'<button class="term-btn" id="' +
+			'<button class="dongl-nut" id="' +
 			id +
 			'" title="' +
 			esc(tw(tipKey)) +
@@ -284,7 +284,7 @@
 
 	function pipeModeNote() {
 		return (
-			'<div class="term-note">' +
+			'<div class="dongl-ghi">' +
 			icon('triangle-alert', { cls: 'ic-warn' }) +
 			' <b>' +
 			esc(tw('term.simple_title')) +
@@ -311,26 +311,26 @@
 		var pipeMode = status.che_do === 'ong';
 		var tabLimit = Math.max(1, status.max_phien | 0 || 4);
 		panel.innerHTML =
-			'<div class="term-wrap">' +
+			'<div class="dongl-bao">' +
 			'<div class="term-tabs" id="termTabs"></div>' +
-			'<div class="term-bar">' +
-			'<span class="term-dot" id="termDot"></span>' +
-			'<span class="term-st" id="termSt">' +
+			'<div class="dongl-thanh">' +
+			'<span class="dongl-cham" id="termDot"></span>' +
+			'<span class="dongl-st" id="termSt">' +
 			esc(tw('ol.connecting')) +
 			'</span>' +
-			'<span class="term-cwd" title="' +
+			'<span class="dongl-cwd" title="' +
 			esc(tw('term.cwd')) +
 			'">' +
 			icon('folder-tree') +
 			' ' +
 			esc(status.cwd) +
 			'</span>' +
-			'<span class="term-sp"></span>' +
+			'<span class="dongl-sp"></span>' +
 			barButton('termClear', 'term.clear_tip', 'eraser', 'term.clear') +
 			barButton('termNew', 'term.restart_tip', 'rotate-cw', 'term.restart') +
 			'</div>' +
 			(pipeMode ? pipeModeNote() : '') +
-			'<div class="term-hosts" id="termHosts"></div>' +
+			'<div class="dongl-hosts" id="termHosts"></div>' +
 			'</div>';
 
 		var tabStrip = panel.querySelector('#termTabs');
@@ -362,7 +362,7 @@
 
 		function showStatus(tab) {
 			if (statusText) statusText.textContent = tab.statusText;
-			if (statusDot) statusDot.className = 'term-dot ' + tab.statusTone;
+			if (statusDot) statusDot.className = 'dongl-cham ' + tab.statusTone;
 		}
 
 		// Each tab connects and drops on its own; the bar only mirrors the tab on screen.
@@ -501,7 +501,7 @@
 				statusText: tw('ol.connecting'),
 				statusTone: '',
 			};
-			tab.host.className = 'term-host';
+			tab.host.className = 'dongl-chua';
 			hostArea.appendChild(tab.host);
 			tab.term = new window.Terminal({
 				fontFamily:
@@ -541,7 +541,7 @@
 			var markup = tabs
 				.map(function (tab, index) {
 					return (
-						'<span class="term-tab' +
+						'<span class="dongl-the2' +
 						(index === active ? ' act' : '') +
 						'" data-i="' +
 						index +
@@ -627,7 +627,7 @@
 			var closer = el.closest('.term-tab-x');
 			if (closer) return closeTab(closer.getAttribute('data-x') | 0);
 			if (el.closest('#termTabAdd')) return addTab();
-			var pill = el.closest('.term-tab');
+			var pill = el.closest('.dongl-the2');
 			if (pill) selectTab(pill.getAttribute('data-i') | 0);
 		});
 

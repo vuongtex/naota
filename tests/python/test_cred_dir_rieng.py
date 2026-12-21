@@ -211,7 +211,7 @@ check(
 console_js = (DASHBOARD / 'console.js').read_text(encoding='utf-8', errors='replace')
 check('the dashboard has a sign-in-again button', 'data-m="relogin"' in console_js)
 button_gated = re.search(
-    r'\((\w+) && \1\.cred_dir\s*\?\s*\'<button class="conn-menu-btn" data-m="relogin">', console_js
+    r'\((\w+) && \1\.cred_dir\s*\?\s*\'<button class="noi-bang-nut" data-m="relogin">', console_js
 )
 check(
     'the button is gated on cred_dir so other sources get no extra button', button_gated is not None

@@ -127,7 +127,7 @@ toast('Saved');
 check(
   'a notice is drawn with the shared look',
   body.kids.length === 1 &&
-    body.kids[0].className === 'mp-toast' &&
+    body.kids[0].className === 'mdon-bao2' &&
     body.kids[0].textContent === 'Saved',
 );
 check(
@@ -161,7 +161,7 @@ check('the notice removes itself', body.kids.length === 0);
 
 // ── as wide as its words, not half the screen ──
 const css = read('style.css');
-const rule = (css.match(/\n\.mp-toast \{[^}]*\}/) || [''])[0];
+const rule = (css.match(/\n\.mdon-bao2 \{[^}]*\}/) || [''])[0];
 check(
   'the notice is centred from left: 50%',
   /left: 50%/.test(rule) && /translateX\(-50%\)/.test(rule),

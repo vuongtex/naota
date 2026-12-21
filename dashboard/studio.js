@@ -5,7 +5,7 @@
 	// Dates and numbers follow the interface language chosen in i18n, not a fixed "vi-VN":
 	// an English screen with Vietnamese-style dates reads as half translated.
 	const uiLocale = () => (window.NaotaI18n && NaotaI18n.locale()) || 'vi-VN';
-	const editor = document.getElementById('studioEditor');
+	const editor = document.getElementById('xuong2Trinhsua');
 	const currentBrain = () => (window.currentBrainPath ? currentBrainPath() : 'brain');
 
 	const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -15,7 +15,7 @@
 	// is drawn open, so nothing is lost.
 	const infoToggle = () => (window.NaotaInfo ? window.NaotaInfo.btn(t('info.more')) : '');
 	const infoPanel = (html) =>
-		window.NaotaInfo ? window.NaotaInfo.body(html) : `<div class="info-body">${html}</div>`;
+		window.NaotaInfo ? window.NaotaInfo.body(html) : `<div class="chuthich-than">${html}</div>`;
 
 	const REQUEST_TIMEOUT_MS = 12000;
 
@@ -399,7 +399,7 @@
 
 	const pageHeader = (buttons) =>
 		`<div class="panel-bar"><h3>${escHtml(t('page.workspace.label'))}</h3>` +
-		`<div class="pb-actions">${buttons}</div></div>`;
+		`<div class="ghim-lam">${buttons}</div></div>`;
 
 	const ghostButton = (id, label, titleKey, extra) =>
 		`<button class="s-btn-ghost" id="${id}"${extra || ''}` +
@@ -423,13 +423,13 @@
 			.map((step, index) => {
 				const task = readableTask(step.task);
 				const taskHtml = task
-					? `<div class="wps-task" title="${escHtml(task)}">${escHtml(task)}</div>`
+					? `<div class="buocqt-viec" title="${escHtml(task)}">${escHtml(task)}</div>`
 					: '';
 				return (
-					`<div class="wf-pstep" data-i="${index}">` +
-					`<div class="wps-num">${String(index + 1).padStart(2, '0')}</div>` +
+					`<div class="quytrinh-pstep" data-i="${index}">` +
+					`<div class="buocqt-so2">${String(index + 1).padStart(2, '0')}</div>` +
 					taskHtml +
-					`<div class="wps-name">${escHtml(step.agent)}</div>` +
+					`<div class="buocqt-ten">${escHtml(step.agent)}</div>` +
 					'</div>'
 				);
 			})
@@ -507,18 +507,18 @@
 
 	function workflowRowHtml(wf, active, longText) {
 		const description = wf.description
-			? `<div class="wf-desc${longText ? ' j-clamp2' : ''}">${escHtml(wf.description)}</div>`
+			? `<div class="quytrinh-mta${longText ? ' ke-clamp2' : ''}">${escHtml(wf.description)}</div>`
 			: '';
 		const action = (cls, label, attrs) => `<button class="${cls}"${attrs || ''}>${label}</button>`;
 		return (
-			'<div class="wf-header">' +
+			'<div class="quytrinh-dau">' +
 			`<input type="checkbox" class="wf-sel" data-slug="${escHtml(wf.slug)}" title="${escHtml(t('studio.sel_one'))}">` +
-			`<div class="wf-name">${escHtml(wf.name)}${longText ? infoToggle() : ''}</div>` +
-			`<span class="wf-badge ${active ? 'ready' : 'off'}">${escHtml(active ? t('studio.ready') : t('studio.archived'))}</span>` +
+			`<div class="quytrinh-ten">${escHtml(wf.name)}${longText ? infoToggle() : ''}</div>` +
+			`<span class="quytrinh-huy ${active ? 'ready' : 'off'}">${escHtml(active ? t('studio.ready') : t('studio.archived'))}</span>` +
 			`<span class="wf-group">${ic('folder-open')} ${escHtml(groupOf(wf))}</span>` +
-			`<span class="wf-count">${(wf.steps || []).length} ${escHtml(t('studio.steps'))}</span>` +
-			'<div class="wf-spacer"></div>' +
-			'<div class="wf-actions">' +
+			`<span class="quytrinh-dem">${(wf.steps || []).length} ${escHtml(t('studio.steps'))}</span>` +
+			'<div class="quytrinh-spacer"></div>' +
+			'<div class="quytrinh-lam">' +
 			action('s-btn run', `▶ ${escHtml(t('studio.run'))}`, active ? ' ' : ' disabled') +
 			action('s-btn-ghost edit', escHtml(t('common.edit'))) +
 			action('s-btn-ghost archive', escHtml(active ? t('studio.archived') : t('studio.activate'))) +
@@ -531,7 +531,7 @@
 			'</div></div>' +
 			description +
 			(longText ? infoPanel(escHtml(wf.description)) : '') +
-			`<div class="wf-pipeline">${pipelineHtml(wf.steps)}</div>`
+			`<div class="quytrinh-pipeline">${pipelineHtml(wf.steps)}</div>`
 		);
 	}
 
@@ -540,7 +540,7 @@
 		// A long description shows two lines; the full text sits behind the (i) by the name.
 		const longText = String(wf.description || '').length > 80;
 		const row = document.createElement('div');
-		row.className = 'wf-row' + (active ? '' : ' archived');
+		row.className = 'quytrinh-hang' + (active ? '' : ' archived');
 		row.dataset.slug = wf.slug;
 		row.innerHTML = workflowRowHtml(wf, active, longText);
 		const slugForm = () => ({ slug: wf.slug, brain: currentBrain() });
@@ -574,28 +574,28 @@
 	}
 
 	// ---------- Running a workflow (server-sent events) ----------
-	const okMark = () => ic('check', { cls: 'ic-ok' });
+	const okMark = () => ic('check', { cls: 'hinh-on' });
 	const errMark = () => ic('circle-x', { cls: 'ic-err' });
 	const warnMark = () => ic('triangle-alert', { cls: 'ic-warn' });
 	const spinner = () => ic('loader', { cls: 'ic-spin' });
 
 	// The card's badge and pipeline follow the run; `finish` puts them back.
 	function runCardTracker(card, stepTotal) {
-		const badge = card && card.querySelector('.wf-badge');
+		const badge = card && card.querySelector('.quytrinh-huy');
 		const clearActive = () => {
-			if (card) for (const el of card.querySelectorAll('.wf-pstep')) el.classList.remove('active');
+			if (card) for (const el of card.querySelectorAll('.quytrinh-pstep')) el.classList.remove('active');
 		};
-		const stepOf = (index) => card && card.querySelector(`.wf-pstep[data-i="${index}"]`);
+		const stepOf = (index) => card && card.querySelector(`.quytrinh-pstep[data-i="${index}"]`);
 		if (card) card.classList.add('running');
 		if (badge) {
-			badge.className = 'wf-badge running';
+			badge.className = 'quytrinh-huy running';
 			badge.innerHTML = spinner() + ' ' + escHtml(t('studio.running'));
 		}
 		return {
 			finish() {
 				if (card) card.classList.remove('running');
 				if (badge) {
-					badge.className = 'wf-badge ready';
+					badge.className = 'quytrinh-huy ready';
 					badge.textContent = t('studio.ready');
 				}
 				clearActive();
@@ -632,7 +632,7 @@
 				`<span class="dim">${escHtml(t('studio.wait_warn'))}</span></div>`
 			: '';
 		return (
-			`<div class="run-info wf-wait">${warnMark()} ` +
+			`<div class="chay-tin2 wf-wait">${warnMark()} ` +
 			`${escHtml(t('studio.wait1'))} "${node}"${reason}` +
 			approve +
 			'</div>'
@@ -647,7 +647,7 @@
 			log.scrollTop = log.scrollHeight;
 		};
 		const addInfo = (html) =>
-			log.insertAdjacentHTML('beforeend', `<div class="run-info">${html}</div>`);
+			log.insertAdjacentHTML('beforeend', `<div class="chay-tin2">${html}</div>`);
 		const addToHead = (index, html) => {
 			const step = steps[index];
 			if (step) step.querySelector('.rs-head').insertAdjacentHTML('beforeend', html);
@@ -658,12 +658,12 @@
 		};
 		return {
 			start(event) {
-				log.innerHTML = `<div class="run-info">${event.steps} ${escHtml(t('studio.steps'))} · workflow ${escHtml(event.workflow)}</div>`;
+				log.innerHTML = `<div class="chay-tin2">${event.steps} ${escHtml(t('studio.steps'))} · workflow ${escHtml(event.workflow)}</div>`;
 			},
 			step_start(event) {
 				card.start(event.i);
 				const step = document.createElement('div');
-				step.className = 'run-step';
+				step.className = 'chay-buoc';
 				step.innerHTML =
 					`<div class="rs-head"><span class="rs-num">${event.i + 1}</span>` +
 					`<span class="rs-agent">${escHtml(event.agent)}</span><span class="rs-spin"></span></div>` +
@@ -767,7 +767,7 @@
 				stop();
 				log.insertAdjacentHTML(
 					'beforeend',
-					`<div class="run-info done">${okMark()} ${escHtml(t('studio.done'))}</div>`,
+					`<div class="chay-tin2 done">${okMark()} ${escHtml(t('studio.done'))}</div>`,
 				);
 				scrollDown();
 			},
@@ -778,10 +778,10 @@
 		const input = prompt(t('studio.run_input', { ten: wf.name }), '');
 		if (input === null) return;
 		const card = runCardTracker(row, (wf.steps || []).length);
-		const drawer = document.getElementById('runDrawer');
-		const log = document.getElementById('runSteps');
-		document.getElementById('runTitle').textContent = `▶ ${wf.name}`;
-		log.innerHTML = `<div class="run-info">${escHtml(t('studio.starting'))}</div>`;
+		const drawer = document.getElementById('chayDrawer');
+		const log = document.getElementById('chayCacbuoc');
+		document.getElementById('chayTde').textContent = `▶ ${wf.name}`;
+		log.innerHTML = `<div class="chay-tin2">${escHtml(t('studio.starting'))}</div>`;
 		drawer.classList.add('open');
 
 		const query = `slug=${encodeURIComponent(wf.slug)}&${brainQuery()}&input=${encodeURIComponent(input)}`;
@@ -818,7 +818,7 @@
 				card.finish();
 			};
 		};
-		document.getElementById('runClose').onclick = () => {
+		document.getElementById('chayDong').onclick = () => {
 			stream.close();
 			card.finish();
 			drawer.classList.remove('open');
@@ -832,21 +832,21 @@
 			`<button class="st-move" data-d="${delta}" title="${escHtml(t(titleKey))}" ${disabled ? 'disabled' : ''}>${arrow}</button>`;
 		const retries = step.max_retries != null ? step.max_retries : 1;
 		return (
-			'<div class="step-header">' +
-			`<span class="step-num">${index + 1}</span>` +
-			`<span class="step-sum">${escHtml(agentChoices.nameOf(step.agent))}${summary ? ` · ${escHtml(summary)}` : ''}</span>` +
+			'<div class="buoc-dau">' +
+			`<span class="buoc-so2">${index + 1}</span>` +
+			`<span class="buoc-tong">${escHtml(agentChoices.nameOf(step.agent))}${summary ? ` · ${escHtml(summary)}` : ''}</span>` +
 			`<select class="st-agent">${agentChoices.options(step.agent)}</select>` +
 			moveButton(-1, 'studio.up', '↑', index === 0) +
 			moveButton(1, 'studio.down', '↓', last) +
 			`<button class="st-del" title="${escHtml(t('studio.del_step'))}">${ic('x')}</button>` +
 			'</div>' +
-			'<div class="step-body">' +
+			'<div class="buoc-than">' +
 			`<textarea class="st-task" rows="3" placeholder="${escHtml(t('studio.task_ph'))}">${escHtml(step.task)}</textarea>` +
 			'<div class="st-verify">' +
-			`<span class="stv-lbl">${escHtml(t('studio.verify_lbl'))}</span>` +
+			`<span class="xem-nhan2">${escHtml(t('studio.verify_lbl'))}</span>` +
 			`<select class="st-verify-agent">${agentChoices.verifierOptions(step.verify_agent || '')}</select>` +
 			`<input class="st-retries" type="number" min="0" max="5" value="${retries}">` +
-			`<span class="stv-lbl">${escHtml(t('studio.times'))}</span>` +
+			`<span class="xem-nhan2">${escHtml(t('studio.times'))}</span>` +
 			'</div></div>'
 		);
 	}
@@ -880,7 +880,7 @@
 			alert(t('studio.no_agents'));
 			return;
 		}
-		const box = document.getElementById('editorBox');
+		const box = document.getElementById('trinhsuaHop');
 		box.classList.remove('agent-editor');
 		const blankStep = () => ({ agent: agents[0].slug, task: '' });
 		const choices = agentChoiceLists(agents);
@@ -904,7 +904,7 @@
 			if (nameInput) fields.name = nameInput.value;
 			if (descInput) fields.description = descInput.value;
 			if (groupInput) fields.group = groupInput.value;
-			box.querySelectorAll('.step-row').forEach((row, index) => {
+			box.querySelectorAll('.buoc-hang').forEach((row, index) => {
 				const step = {
 					agent: row.querySelector('.st-agent').value,
 					task: row.querySelector('.st-task').value,
@@ -948,9 +948,9 @@
 		function stepRow(step, index) {
 			const isOpen = index === openIndex;
 			const row = document.createElement('div');
-			row.className = 'step-row' + (isOpen ? ' open' : '');
+			row.className = 'buoc-hang' + (isOpen ? ' open' : '');
 			row.innerHTML = stepRowHtml(step, index, index === steps.length - 1, choices);
-			row.querySelector('.step-header').onclick = (click) => {
+			row.querySelector('.buoc-dau').onclick = (click) => {
 				if (click.target.closest('button, select')) return;
 				change(() => {
 					openIndex = isOpen ? null : index;
@@ -974,7 +974,7 @@
 				`<label>${escHtml(t('studio.steps_label'))}</label>` +
 				'<div id="stepList"></div>' +
 				`<button class="s-btn-ghost" id="addStep">${escHtml(t('studio.add_step'))}</button>` +
-				'<div class="editor-actions">' +
+				'<div class="trinhsua-lam">' +
 				`<button class="s-btn-ghost" id="cancelEd">${escHtml(t('common.cancel'))}</button>` +
 				`<button class="s-btn" id="saveWf">${escHtml(t('common.save'))}</button></div>`
 			);
@@ -1110,15 +1110,15 @@
 
 	function agentCard(agent) {
 		const card = document.createElement('div');
-		card.className = 'ag-card';
+		card.className = 'trolyc-the3';
 		card.innerHTML =
-			'<div class="ag-name">' +
+			'<div class="trolyc-ten">' +
 			`<input type="checkbox" class="ag-sel" data-slug="${escHtml(agent.slug)}" title="${escHtml(t('studio.sel_one'))}"> ` +
-			`${ic('bot')} ${escHtml(agent.name)} <span class="ag-model">${escHtml(agent.model || '')}</span></div>` +
-			`<div class="ag-role">${escHtml(agent.role)}</div>` +
-			`<div class="ag-skills">${chipsOr(agent.skills || [], 'chip-skill', 'studio.no_skills')}</div>` +
+			`${ic('bot')} ${escHtml(agent.name)} <span class="trolyc-mohinh">${escHtml(agent.model || '')}</span></div>` +
+			`<div class="trolyc-vaitro">${escHtml(agent.role)}</div>` +
+			`<div class="trolyc-kynang2">${chipsOr(agent.skills || [], 'the-kynang', 'studio.no_skills')}</div>` +
 			`<div class="ag-group">${ic('tag')} ${chipsOr(tagsOf(agent), 'chip-tag', 'ws.tag_none')}</div>` +
-			'<div class="wf-actions">' +
+			'<div class="quytrinh-lam">' +
 			`<button class="s-btn-ghost edit">${escHtml(t('common.edit'))}</button>` +
 			`<button class="s-btn-ghost exp" title="${escHtml(t('studio.export_title'))}">${escHtml(t('studio.export'))}</button>` +
 			`<button class="s-btn-ghost del">${escHtml(t('common.delete'))}</button></div>`;
@@ -1206,8 +1206,8 @@
 
 		async function drawPop() {
 			const defaultRow =
-				`<div class="mb-item ${choice.model ? '' : 'cur'}" data-prov="" data-model="">` +
-				`<span class="tick">${choice.model ? '' : ic('check', { cls: 'ic-ok' })}</span>` +
+				`<div class="mauchon-muc ${choice.model ? '' : 'cur'}" data-prov="" data-model="">` +
+				`<span class="tick">${choice.model ? '' : ic('check', { cls: 'hinh-on' })}</span>` +
 				`<span>${escHtml(t('studio.model_default'))}</span></div>`;
 			const request = {
 				providers: choice.providers,
@@ -1265,7 +1265,7 @@
 				}
 				return;
 			}
-			const item = click.target.closest('.mb-item');
+			const item = click.target.closest('.mauchon-muc');
 			if (item) {
 				choice.provider = item.dataset.prov || '';
 				choice.model = item.dataset.model || '';
@@ -1275,7 +1275,7 @@
 				close();
 				return;
 			}
-			const providerRow = click.target.closest('.mb-prov');
+			const providerRow = click.target.closest('.mauchon-prov');
 			if (providerRow && providerRow.dataset.prov) {
 				// A second click on the open provider folds it.
 				const id = providerRow.dataset.prov;
@@ -1336,14 +1336,14 @@
 
 	function skillBoxHtml(hasSkills) {
 		if (!hasSkills) {
-			return `<div class="skill-pick"><span class="dim">${escHtml(t('studio.sp_none'))}</span></div>`;
+			return `<div class="kn2-chon"><span class="dim">${escHtml(t('studio.sp_none'))}</span></div>`;
 		}
 		return (
-			'<div class="sp-box">' +
-			`<div class="sp-bar"><input id="spSearch" placeholder="${escHtml(t('studio.sp_search_ph'))}">` +
-			'<span class="sp-count" id="spCount"></span>' +
-			`<button type="button" class="s-btn-ghost sp-clear" id="spClear">${escHtml(t('studio.sp_clear'))}</button></div>` +
-			'<div class="sp-groups" id="skillPick"></div>' +
+			'<div class="xuong-hop">' +
+			`<div class="xuong-thanh"><input id="spSearch" placeholder="${escHtml(t('studio.sp_search_ph'))}">` +
+			'<span class="xuong-dem" id="spCount"></span>' +
+			`<button type="button" class="s-btn-ghost xuong-xoa3" id="spClear">${escHtml(t('studio.sp_clear'))}</button></div>` +
+			'<div class="xuong-groups" id="skillPick"></div>' +
 			'</div>'
 		);
 	}
@@ -1354,10 +1354,10 @@
 		const saved = !!(agent && agent.slug);
 		const folded = saved && info;
 		const hintKey = saved ? 'studio.assets_hint' : 'studio.assets_new';
-		const hint = `<div class="dim ag-assets-hint">${escHtml(t(hintKey))}</div>`;
+		const hint = `<div class="dim trolyc-assets-nhac">${escHtml(t(hintKey))}</div>`;
 		return (
 			`<label for="agAssets">${escHtml(t('studio.assets'))}${folded ? info.btn(t('info.more')) : ''}</label>` +
-			'<div class="ag-assets">' +
+			'<div class="trolyc-assets">' +
 			`<button type="button" class="s-btn-ghost" id="agAssets"${saved ? '' : ' disabled'}>${ic('paperclip')} ${escHtml(t('studio.assets_open'))}</button>` +
 			(folded ? '' : hint) +
 			'</div>' +
@@ -1375,11 +1375,11 @@
 				);
 		return (
 			`<label for="agModelBtn">Model${folded ? info.btn(t('info.more')) : ''}</label>` +
-			'<div class="ag-model-pick" id="agModelPick">' +
-			'<button type="button" class="ag-model-btn" id="agModelBtn">' +
+			'<div class="trolyc-mohinh-chon" id="agModelPick">' +
+			'<button type="button" class="trolyc-mohinh-nut" id="agModelBtn">' +
 			`<span id="agModelTxt">${escHtml(choice.label())}</span>${ic('chevron-down')}</button>` +
 			`<input type="hidden" id="agModel" value="${escHtml(choice.value())}">` +
-			'<div class="mb-pop ag-model-pop" id="agModelPop" hidden></div>' +
+			'<div class="mauchon-noi trolyc-mohinh-noi" id="agModelPop" hidden></div>' +
 			'</div>' +
 			hint
 		);
@@ -1418,12 +1418,12 @@
 		// From a team the editor offers a private chat with this assistant.
 		const chatButton =
 			options.chatButton && agent && agent.slug
-				? `<button type="button" class="s-btn-ghost ag-chat-btn" id="agChat">${ic('message-circle')} ${escHtml(t('studio.chat_private'))}</button>`
+				? `<button type="button" class="s-btn-ghost trolyc-tro-nut" id="agChat">${ic('message-circle')} ${escHtml(t('studio.chat_private'))}</button>`
 				: '';
 		const cancelStyle = options.host ? ' style="display:none"' : '';
 		const saveLabel = agent ? t('studio.save_changes') : t('studio.create_agent');
 		return (
-			`<div class="ag-head"><h3>${escHtml(agent ? t('studio.edit') : t('studio.create'))} Agent</h3>${chatButton}</div>` +
+			`<div class="trolyc-dau"><h3>${escHtml(agent ? t('studio.edit') : t('studio.create'))} Agent</h3>${chatButton}</div>` +
 			'<div class="agent-avatar-picker" id="agAvatar"></div>' +
 			`<label>${escHtml(t('studio.name'))}</label><input id="agName" value="${escHtml(agent ? agent.name : '')}">` +
 			`<label>${escHtml(t('studio.role'))}</label><input id="agRole" value="${escHtml(agent ? agent.role : '')}">` +
@@ -1434,10 +1434,10 @@
 			modelSectionHtml(choice, info) +
 			callVoiceHtml(agent) +
 			reasoningHtml(agent, info) +
-			'<div class="editor-actions ag-save-bar" id="agSaveBar">' +
-			'<span class="ag-save-state" id="agSaveState" aria-live="polite"></span>' +
+			'<div class="trinhsua-lam trolyc-luu-thanh" id="agSaveBar">' +
+			'<span class="trolyc-luu-trthai" id="agSaveState" aria-live="polite"></span>' +
 			`<button class="s-btn-ghost" id="cancelEd"${cancelStyle}>${escHtml(t('common.cancel'))}</button>` +
-			`<button class="s-btn ag-save-btn" id="saveAg" title="${escHtml(t('studio.save_hint'))}">${ic('save')} ${escHtml(saveLabel)}</button></div>`
+			`<button class="s-btn trolyc-luu-nut" id="saveAg" title="${escHtml(t('studio.save_hint'))}">${ic('save')} ${escHtml(saveLabel)}</button></div>`
 		);
 	}
 
@@ -1528,17 +1528,17 @@
 	}
 
 	function showLoadError(agent, options, showModal) {
-		const target = options.host || document.getElementById('editorBox');
+		const target = options.host || document.getElementById('trinhsuaHop');
 		if (!target || (options.host && !target.isConnected)) return;
 		target.innerHTML =
 			`<div class="empty">${escHtml(t('studio.ag_load_err'))}</div>` +
-			`<div class="editor-actions"><button class="s-btn" id="agRetry">${escHtml(t('common.retry'))}</button></div>`;
+			`<div class="trinhsua-lam"><button class="s-btn" id="agRetry">${escHtml(t('common.retry'))}</button></div>`;
 		target.querySelector('#agRetry').onclick = () => editAgent(agent, options);
 		showModal(true);
 	}
 
 	// `options.host` draws the form into an existing frame (the workspace page's right column)
-	// instead of the #studioEditor modal, so there is one assistant form, not two drifting
+	// instead of the #xuong2Trinhsua modal, so there is one assistant form, not two drifting
 	// copies. `options.onSaved` replaces loadAgents(), since the Studio panel may be absent.
 	async function editAgent(agent, options) {
 		const settings = options || {};
@@ -1559,7 +1559,7 @@
 		const [skillData, appSettings] = sources;
 		const skills = skillData.skills || [];
 		const choice = modelChoice(appSettings, agent);
-		const box = host || document.getElementById('editorBox');
+		const box = host || document.getElementById('trinhsuaHop');
 		if (host && !box.isConnected) return;
 		let avatar = null;
 		if (window.NaotaAvatar)
@@ -1656,7 +1656,7 @@
 			// per group would not help.
 			const open = searching || openGroups.has(group);
 			const block = document.createElement('div');
-			block.className = 'sp-g' + (open ? ' open' : '');
+			block.className = 'xuong-g' + (open ? ' open' : '');
 			block.innerHTML =
 				'<button type="button" class="sp-g-head">' +
 				`<span class="sp-g-caret">${ic('chevron-right')}</span>` +
@@ -1703,7 +1703,7 @@
 			}
 			if (counter) counter.textContent = t('studio.sp_count', { a: chosen.size, b: skills.length });
 			if (!groups.size) {
-				holder.innerHTML = `<div class="dim sp-empty">${escHtml(t('studio.sp_empty', { q: query }))}</div>`;
+				holder.innerHTML = `<div class="dim xuong-trong">${escHtml(t('studio.sp_empty', { q: query }))}</div>`;
 				return;
 			}
 			holder.innerHTML = '';
@@ -1786,8 +1786,8 @@
     #panel-skills .gr-cat.sel .n{color:var(--accent-ink)}
     #panel-skills .gr-cat:hover{background:var(--surface-2)}
     .sk3-top h3{font-weight:600}
-    .sk3-top .pb-actions{flex-wrap:wrap}
-    .sk3-top .pb-actions button{display:inline-flex;align-items:center;gap:6px}
+    .sk3-top .ghim-lam{flex-wrap:wrap}
+    .sk3-top .ghim-lam button{display:inline-flex;align-items:center;gap:6px}
     .sk3-new{background:var(--accent-solid)!important}
     .sk3-all{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;cursor:pointer}
     .sk3-all input,.sk3-pick input{width:18px;height:18px;accent-color:var(--accent-solid);cursor:pointer;margin:0}
@@ -1828,7 +1828,7 @@
     .sk3-bulk button.main{border:0;background:var(--accent-solid);color:var(--on-accent);font-weight:600;height:38px;padding:0 16px;font-size:14px}
     .sk3-bulk button.link{border:0;text-decoration:underline}
     .sk3-bulk button:disabled{opacity:.55;cursor:wait}
-    .sk3-bulk .info-i{height:20px;padding:0;border:0;color:inherit;opacity:.8}   /* the (i) on the dark bar is not a bar button */
+    .sk3-bulk .chuthich-i{height:20px;padding:0;border:0;color:inherit;opacity:.8}   /* the (i) on the dark bar is not a bar button */
     .sk3-detail{flex:0 0 360px;max-width:400px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:18px;border:1px solid var(--hairline);border-radius:14px;background:var(--panel-solid);box-shadow:var(--shadow-2)}
     .sk3-detail[hidden],.sk3-scrim[hidden],#skBulk[hidden],.sk3-d-sec[hidden]{display:none}   /* display:flex would override hidden */
     .sk3-d-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
@@ -2061,7 +2061,7 @@
 		const all = skillView.skills;
 		const header =
 			`<div class="panel-bar sk3-top"><h3 id="skHead">${escHtml(skillHeadline())}</h3>` +
-			'<div class="pb-actions">' +
+			'<div class="ghim-lam">' +
 			`<button class="s-btn-ghost" id="skImport">${ic('package')} ${escHtml(t('studio.sk_import'))}</button>` +
 			`<button class="s-btn sk3-new" id="skNew">${ic('plus')} ${escHtml(t('studio.sk_new_btn'))}</button></div></div>`;
 		const body = all.length
@@ -2502,18 +2502,18 @@
 			`<div class="panel-bar"><h3>${escHtml(slug ? t('studio.sk_edit') : t('studio.sk_new'))}</h3></div>` +
 			'<div class="sk3-form">' +
 			`<div class="fld"><label for="skName">${escHtml(t('studio.sk_name'))}</label>` +
-			`<input id="skName" class="js-input" value="${escHtml(skill.name)}" placeholder="${escHtml(t('studio.sk_name_ph'))}"></div>` +
+			`<input id="skName" class="nhap-o" value="${escHtml(skill.name)}" placeholder="${escHtml(t('studio.sk_name_ph'))}"></div>` +
 			`<div class="fld"><label for="skGroupSel">${escHtml(t('studio.groups'))}</label>` +
-			`<select id="skGroupSel" class="js-input">${options}</select>` +
-			`<input id="skGroupNew" class="js-input" placeholder="${escHtml(t('studio.sk_group_ph'))}" value="${escHtml(newGroupValue)}"${preselected ? ' hidden' : ''}>` +
+			`<select id="skGroupSel" class="nhap-o">${options}</select>` +
+			`<input id="skGroupNew" class="nhap-o" placeholder="${escHtml(t('studio.sk_group_ph'))}" value="${escHtml(newGroupValue)}"${preselected ? ' hidden' : ''}>` +
 			`<span class="hint">${escHtml(t('studio.sk_group_hint'))}</span></div>` +
 			`<div class="fld"><div class="row"><label for="skDesc">${escHtml(t('studio.sk_desc_lbl'))}${infoToggle()}</label><span class="hint" id="skDescN"></span></div>` +
-			`<textarea id="skDesc" class="js-input" style="min-height:76px">${escHtml(skill.description || '')}</textarea>` +
+			`<textarea id="skDesc" class="nhap-o" style="min-height:76px">${escHtml(skill.description || '')}</textarea>` +
 			infoPanel(escHtml(t('studio.sk_desc_hint', { max: SKILL_DESC_MAX }))) +
 			'<span class="hint" id="skDescHint" hidden></span></div>' +
 			`<div class="fld"><div class="row"><span class="lbl">${escHtml(t('studio.sk_body_lbl'))}</span>` +
 			`<div class="tabs" role="tablist">${tab('edit', 'studio.sk_tab_edit', true)}${tab('preview', 'studio.sk_tab_preview', false)}</div></div>` +
-			`<textarea id="skBody" class="js-input" aria-label="${escHtml(t('studio.sk_body_lbl'))}" style="min-height:260px;font-family:ui-monospace,monospace">${escHtml(skill.body || '')}</textarea>` +
+			`<textarea id="skBody" class="nhap-o" aria-label="${escHtml(t('studio.sk_body_lbl'))}" style="min-height:260px;font-family:ui-monospace,monospace">${escHtml(skill.body || '')}</textarea>` +
 			'<div class="prev" id="skPrev" hidden></div></div>' +
 			'<div class="err" id="skErr" role="alert" hidden></div>' +
 			`<div class="acts"><button class="s-btn" id="skSave">${ic('save')} ${escHtml(t('common.save'))}</button>` +

@@ -52,9 +52,9 @@ const countOf = (text, pattern) => (text.match(pattern) || []).length;
 // ---- 1. One list with a filter button instead of two tabs ----
 check(
   'the panel has a filter button and a filter menu',
-  has(indexHtml, 'id="notiFilterBtn"') && has(indexHtml, 'id="notiFilterMenu"'),
+  has(indexHtml, 'id="baoLocNut"') && has(indexHtml, 'id="baoLocBang"'),
 );
-check('the panel header shows an unread counter', has(indexHtml, 'id="notificationCount"'));
+check('the panel header shows an unread counter', has(indexHtml, 'id="thongbaoDem"'));
 check('personal items come from /inbox', has(notiJs, "fetch('/inbox?limit="));
 check('broadcast news still comes from /notifications', has(notiJs, "fetch('/notifications',"));
 check(
@@ -316,7 +316,7 @@ check(
 // ---- 8. CSS and cache busting ----
 check(
   'the filter button and the push switch row are styled',
-  has(styleCss, '.noti-filter-btn') && has(styleCss, '.noti-push'),
+  has(styleCss, '.bao-loc-nut') && has(styleCss, '.bao-day'),
 );
 check(
   'each item category has its own colour',

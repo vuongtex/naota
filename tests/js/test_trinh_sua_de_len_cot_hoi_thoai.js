@@ -13,11 +13,11 @@
      2. Item của hàng ngang có `min-width:auto` (bằng min-content) nên không chịu co nhỏ hơn
         thế. Ô grid `minmax(0,1fr)` co được nhưng item thì không, phần thừa tràn sang phải, và
         vì trình sửa có nền đục nên che mất chữ phía dưới.
-     3. Min-content ~434px đến từ `.ne-bar` (hàng 8 nút Sửa/Nguồn/Lưu/xoá/Tải/...) không xuống
+     3. Min-content ~434px đến từ `.sua-thanh` (hàng 8 nút Sửa/Nguồn/Lưu/xoá/Tải/...) không xuống
         dòng. Luật cho xuống dòng chỉ có trong @media(max-width:700px), mà media query đo cửa
         sổ chứ không đo cột: cột hẹp trong một cửa sổ rộng thì luật đó không bao giờ áp dụng.
 
-   Cách sửa: xếp dọc và min-width:0 ở cả hai tầng (điều 1 và 2), cho `.ne-bar` xuống dòng ngay
+   Cách sửa: xếp dọc và min-width:0 ở cả hai tầng (điều 1 và 2), cho `.sua-thanh` xuống dòng ngay
    trong luật gốc thay vì chỉ trong media query (điều 3). */
 const fs = require('fs');
 const path = require('path');
@@ -57,7 +57,7 @@ check(
 check('khung trình sửa co nhỏ được (min-width:0)', /min-width:\s*0/.test(frameRule), frameRule);
 
 // Điều 2: bản thân trình sửa cũng phải co nhỏ hơn min-content.
-const editorRule = firstMatch(chatCss, /\.chatpage-edit > \.note-editor:not\(\.ne-full\)\{[^}]*\}/);
+const editorRule = firstMatch(chatCss, /\.chatpage-edit > \.ghi-trinhsua:not\(\.sua-day2\)\{[^}]*\}/);
 check('có luật cho trình sửa trong khung chat', !!editorRule);
 check(
   'CANARY: trình sửa có min-width:0, thiếu thì item giữ bề rộng min-content và lấn sang cột hội thoại',
@@ -69,14 +69,14 @@ check(
   /position:\s*static/.test(editorRule),
 );
 check(
-  'khi phóng to toàn màn hình thì luật này không áp dụng (vẫn còn :not(.ne-full))',
-  chatCss.indexOf('.chatpage-edit > .note-editor:not(.ne-full)') !== -1,
+  'khi phóng to toàn màn hình thì luật này không áp dụng (vẫn còn :not(.sua-day2))',
+  chatCss.indexOf('.chatpage-edit > .ghi-trinhsua:not(.sua-day2)') !== -1,
 );
 
 // Điều 3: hàng nút phải tự xuống dòng khi thanh hẹp.
-const barIndex = styleSheet.indexOf('.ne-bar {');
-const barRule = firstMatch(styleSheet.slice(barIndex), /^\.ne-bar \{[^}]*\}/m);
-check('style.css có luật gốc .ne-bar', barIndex !== -1 && !!barRule);
+const barIndex = styleSheet.indexOf('.sua-thanh {');
+const barRule = firstMatch(styleSheet.slice(barIndex), /^\.sua-thanh \{[^}]*\}/m);
+check('style.css có luật gốc .sua-thanh', barIndex !== -1 && !!barRule);
 check(
   'hàng nút xuống dòng được (flex-wrap:wrap) ngay trong luật gốc',
   /flex-wrap:\s*wrap/.test(barRule),
@@ -100,7 +100,7 @@ check(
   'boc trong ' + openBracesBefore(styleSheet, barIndex) + ' ngoac',
 );
 // Ngược lại, luật màn hình hẹp cũ vẫn phải nằm trong media query như trước.
-const narrowTitleIndex = styleSheet.indexOf('.ne-title { order: -1; flex: 1 0 100%; }');
+const narrowTitleIndex = styleSheet.indexOf('.sua-tde { order: -1; flex: 1 0 100%; }');
 check(
   'luật màn hẹp cũ vẫn còn (tên file xuống dòng riêng trên điện thoại)',
   narrowTitleIndex !== -1 && openBracesBefore(styleSheet, narrowTitleIndex) === 1,
@@ -109,23 +109,23 @@ check(
 // Tên file dài phải bị cắt bằng dấu ba chấm, không được đẩy thanh rộng ra.
 check(
   'tên file cắt bằng ba chấm và co được về 0',
-  /\.ne-title \{[^}]*text-overflow:\s*ellipsis/.test(styleSheet) &&
-    /\.ne-title \{[^}]*min-width:\s*0/.test(styleSheet),
+  /\.sua-tde \{[^}]*text-overflow:\s*ellipsis/.test(styleSheet) &&
+    /\.sua-tde \{[^}]*min-width:\s*0/.test(styleSheet),
 );
 
 // Bố cục grid đã chốt phải còn nguyên sau khi sửa.
 const gridRules = [
   [
     'cột hội thoại vẫn ở ô grid bên phải',
-    '.chatpage-main.edit-on > .chatpage-slot > .transcript{ grid-row:2; grid-column:2',
+    '.trangtro-chinh.edit-on > .chatpage-slot > .transcript{ grid-row:2; grid-column:2',
   ],
   [
     'trình sửa vẫn ở cột trái, có min-width:0 ở tầng grid',
-    '.chatpage-main.edit-on > .chatpage-edit{ grid-row:2; grid-column:1; min-width:0; }',
+    '.trangtro-chinh.edit-on > .chatpage-edit{ grid-row:2; grid-column:1; min-width:0; }',
   ],
   [
     'ô nhập vẫn trải hết bề ngang ở dưới cùng',
-    '.chatpage-main.edit-on > .chatpage-slot > .hud-voice{ grid-row:6; grid-column:1 / -1; }',
+    '.trangtro-chinh.edit-on > .chatpage-slot > .man-giong{ grid-row:6; grid-column:1 / -1; }',
   ],
 ];
 for (const [label, rule] of gridRules) check(label, chatCss.indexOf(rule) !== -1);

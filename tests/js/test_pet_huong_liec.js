@@ -43,7 +43,7 @@ function makeStubElement() {
   return element;
 }
 
-const partSelectors = ['.pet-body', '.pet-menu', '.pet-rig', '.pet-ring', '.pet-face', '.pet-eyes'];
+const partSelectors = ['.thucung-than', '.pet-menu', '.thucung-rig', '.thucung-vong2', '.thucung-mat2', '.thucung-eyes'];
 const parts = Object.fromEntries(partSelectors.map((selector) => [selector, makeStubElement()]));
 parts.svg = makeStubElement();
 const petRoot = makeStubElement();
@@ -107,7 +107,7 @@ check('pet.js nạp được với DOM giả', !!Pet && typeof Pet.setCfg === 'f
 
 // Current horizontal eye offset in viewBox px, read from the drawn transform. Negative = left.
 function eyeOffsetX() {
-  const transform = parts['.pet-eyes'].style.transform || '';
+  const transform = parts['.thucung-eyes'].style.transform || '';
   const found = /translate\(([-\d.]+)px/.exec(transform);
   return found ? Number(found[1]) : null;
 }

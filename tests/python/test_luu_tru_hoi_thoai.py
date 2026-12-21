@@ -181,7 +181,7 @@ def history_column_source():
         and "confirm(window.t('sess.del_q'" not in js,
     )
     check(
-        'đổi tên ngay tại hàng', 'function renameInline(chat)' in js and 'class="ci-ren-in"' in js
+        'đổi tên ngay tại hàng', 'function renameInline(chat)' in js and 'class="muc-ren-vao"' in js
     )
     commands_js = (DASHBOARD_DIR / 'chat-lenh.js').read_text(encoding='utf-8')
     check(
@@ -192,7 +192,7 @@ def history_column_source():
     check(
         'chia sẻ link mở đúng hội thoại của hàng',
         'share: (chat, trigger) => openSharePopup(trigger, chat.id),' in js
-        and "const trigger = (menuRowEl && menuRowEl.querySelector('.ci-more')) || document.body;"
+        and "const trigger = (menuRowEl && menuRowEl.querySelector('.muc-them')) || document.body;"
         in js,
     )
     check(
@@ -203,17 +203,17 @@ def history_column_source():
     )
     check(
         'bỏ nút Xem thêm: tự tải khi cuộn tới cuối',
-        'IntersectionObserver' in js and 'class="cside-more" type="button"' not in js,
+        'IntersectionObserver' in js and 'class="benphien-them" type="button"' not in js,
     )
     check(
         'hội thoại đang mở đã lưu trữ: thanh tiêu đề có nhãn và nút đưa trở lại',
-        'class="cs-arch-chip"' in js and 'setArchived({ id: sidOpen }, false)' in js,
+        'class="phien-arch-the"' in js and 'setArchived({ id: sidOpen }, false)' in js,
     )
     check(
-        'menu dùng chung kiểu với hòm thư bot (ht-rmenu, tấm trượt trên điện thoại)',
-        "menu.className = `ht-rmenu cs-rmenu${narrow ? ' ht-rsheet' : ''}`" in js,
+        'menu dùng chung kiểu với hòm thư bot (hthoai-rmenu, tấm trượt trên điện thoại)',
+        "menu.className = `hthoai-rmenu phien-rmenu${narrow ? ' ht-rsheet' : ''}`" in js,
     )
-    project_label = '.ci-meta > .ci-proj'
+    project_label = '.muc-phu > .muc-duan'
     has_rule = project_label + ' {' in STYLE_CSS
     check(
         'CSS: nhãn project chữ thường, không viền',

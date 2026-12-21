@@ -173,7 +173,7 @@ check(
 );
 check(
   'a finger or wheel on it never reaches the page',
-  /TOUCH_IGNORED =\s*'[^']*\.bw-scrim, \.bw-home';/.test(bp) &&
+  /TOUCH_IGNORED =\s*'[^']*\.tduyet-man, \.bw-home';/.test(bp) &&
     /e\.target\.closest\(TOUCH_IGNORED\)\) return;/.test(bp) &&
     /e\.target\.closest\('\.bw-home'\)\) return;/.test(bp),
 );
@@ -279,7 +279,7 @@ check(
 );
 check(
   'its text is 17px, so a phone does not zoom in',
-  /\.bw-home-box input \{[^}]*font-size: 17px/.test(D('browser-panel.css')),
+  /\.tduyet-home-hop input \{[^}]*font-size: 17px/.test(D('browser-panel.css')),
 );
 
 // ---- wiring

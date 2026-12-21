@@ -11,8 +11,8 @@
         is 84vw wide, so it sits on top of that button.
      2. The "tap the chat to close" listener is bound to .chatpage-slot, which goes
         `display:none` while the editor takes its place.
-     3. The "tap a row in the drawer to close" listener only matched .cside-item (chat rows),
-        while the Folders tab builds its tree from .vt-node.
+     3. The "tap a row in the drawer to close" listener only matched .benphien-muc (chat rows),
+        while the Folders tab builds its tree from .caythu-node.
 
    On top of that the drawer had no backdrop, so there was nothing outside it to tap. */
 const fs = require('fs');
@@ -43,16 +43,16 @@ check('narrow-screen CSS block of the Chat page found', phoneCss.length > 200);
 // ---- Backdrop
 check(
   'open drawer gets a backdrop to tap outside of',
-  /\.chatpage\.side-open::before\{[^}]*content:""/.test(phoneCss),
+  /\.trangtro\.side-open::before\{[^}]*content:""/.test(phoneCss),
   phoneCss.slice(0, 120),
 );
-const backdropRule = firstMatch(phoneCss, /\.chatpage\.side-open::before\{[^}]*\}/);
+const backdropRule = firstMatch(phoneCss, /\.trangtro\.side-open::before\{[^}]*\}/);
 check('backdrop covers the whole pane', /inset:0/.test(backdropRule), backdropRule);
 check('backdrop is tinted, not an invisible layer', /background:/.test(backdropRule), backdropRule);
 // Stacking decides everything here: the backdrop has to be above the content to catch the tap
 // and below the drawer so it does not hide it.
 const backdropZ = zIndexOf(backdropRule);
-const drawerZ = zIndexOf(firstMatch(phoneCss, /\.chatpage-side\{[^}]*\}/));
+const drawerZ = zIndexOf(firstMatch(phoneCss, /\.trangtro-ben\{[^}]*\}/));
 check(
   `backdrop (z=${backdropZ}) sits below the drawer (z=${drawerZ})`,
   backdropZ > 0 && drawerZ > 0 && backdropZ < drawerZ,
@@ -60,15 +60,15 @@ check(
 
 // ---- Tapping the backdrop closes the drawer
 // All close paths now live in one shared helper, _neoCotTrai. The Code page reuses the
-// .chatpage* classes and once had its own broken copy (it toggled side-thu, so taps did nothing
+// .trangtro* classes and once had its own broken copy (it toggled side-thu, so taps did nothing
 // on a phone). Search that helper, and also require that both pages go through it.
 const sharedHelper = firstMatch(
   consoleSource,
   /function _neoCotTrai\(page, sideNode, spot\)[\s\S]*?\n\t\}/,
 );
 check('shared helper _neoCotTrai found', sharedHelper.length > 200);
-// A pseudo-element is not its own node, so the tap lands on .chatpage itself and the test must
-// be e.target === page. closest(".chatpage") would also fire for taps inside the drawer.
+// A pseudo-element is not its own node, so the tap lands on .trangtro itself and the test must
+// be e.target === page. closest(".trangtro") would also fire for taps inside the drawer.
 check(
   'tap on the backdrop closes the drawer',
   /page\.addEventListener\('click', \(ev\) => \{\s*if \(ev\.target === page\) dong\(\);\s*\}\)/.test(
@@ -124,7 +124,7 @@ check(
 );
 check(
   'picking a conversation in the drawer still closes',
-  /closest\('\.cside-item'\)\) dong\(\)/.test(sharedHelper),
+  /closest\('\.benphien-muc'\)\) dong\(\)/.test(sharedHelper),
   sharedHelper,
 );
 // The title-bar button on the Chat page is bound directly to the shared toggle.

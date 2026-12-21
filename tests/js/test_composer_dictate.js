@@ -25,7 +25,7 @@ const last = (list) => list[list.length - 1];
 
 // ---------- markup, CSS and i18n ----------
 
-const DICTATION_BAR_IDS = ['dictBar', 'dictCancel', 'dictWave', 'dictTime', 'dictStop', 'dictBusy'];
+const DICTATION_BAR_IDS = ['docThanh', 'dictCancel', 'docSong2', 'docGio', 'dictStop', 'docBan'];
 const DICTATE_KEYS = [
   'bar.mic',
   'dict.btn',
@@ -40,7 +40,7 @@ const DICTATE_KEYS = [
 
 function checkMarkup() {
   const voiceCard = khoiTheoId(html, 'hudVoice');
-  const row = voiceCard.slice(voiceCard.indexOf('id="cpRow"'));
+  const row = voiceCard.slice(voiceCard.indexOf('id="hopcHang"'));
   const at = (id) => row.indexOf(`id="${id}"`);
   check(
     'the row has the dictate mic right before the voice chat button, both before send',
@@ -48,7 +48,7 @@ function checkMarkup() {
   );
   check(
     'the dictation bar has cancel, meter, timer and stop, and sits before send',
-    DICTATION_BAR_IDS.every((id) => at(id) !== -1) && at('dictBar') < at('sendBtn'),
+    DICTATION_BAR_IDS.every((id) => at(id) !== -1) && at('docThanh') < at('sendBtn'),
   );
   const voiceButton = (row.match(/<button[^>]*id="voiceBtn"[\s\S]*?<\/button>/) || [''])[0];
   check(
@@ -62,16 +62,16 @@ function checkMarkup() {
   );
   check(
     'CSS: while dictating the bar shows and +, the row under the card and both voice buttons hide',
-    /\.hud-voice\.dictating \.dict-bar \{ display: flex; \}/.test(css) &&
-      /\.hud-voice\.dictating \.cp-plus, \.hud-voice\.dictating \.cp-under,\s*\.hud-voice\.dictating \.dict-btn, \.hud-voice\.dictating #voiceBtn \{ display: none; \}/.test(
+    /\.man-giong\.dictating \.doc-thanh \{ display: flex; \}/.test(css) &&
+      /\.man-giong\.dictating \.hopc-cong2, \.man-giong\.dictating \.hopc-under,\s*\.man-giong\.dictating \.doc-nut, \.man-giong\.dictating #voiceBtn \{ display: none; \}/.test(
         css,
       ),
   );
   // The card is one row; while recording, the text fills the first line and the bar the second.
   check(
     'CSS: while dictating the text and the dictation bar each take a whole line',
-    css.includes('.hud-voice.dictating > .voice-input { grid-column: 1 / -1; }') &&
-      css.includes('.hud-voice.dictating .cp-right { grid-column: 1 / -1; grid-row: 3; }'),
+    css.includes('.man-giong.dictating > .giong2-o { grid-column: 1 / -1; }') &&
+      css.includes('.man-giong.dictating .hopc-phai { grid-column: 1 / -1; grid-row: 3; }'),
   );
   check(
     'app.js shares its passing note for mic errors',
@@ -165,7 +165,7 @@ function checkButtons() {
   );
   check(
     'dictating while Naota works: Stop steps aside for send',
-    /\.hud-voice\.dictating #stopBtn \{ display: none !important; \}/.test(css),
+    /\.man-giong\.dictating #stopBtn \{ display: none !important; \}/.test(css),
   );
   check(
     'Naota speaking aloud, nothing running: Stop stays',
@@ -186,8 +186,8 @@ function checkButtons() {
   );
   check(
     'CSS: send stays while dictating, voice chat wears the filled circle',
-    /\.hud-voice\.dictating #sendBtn \{ display: flex !important; \}/.test(css) &&
-      /#voiceBtn:not\(\.in-call\):not\(\.handsfree\) \{ background: var\(--accent-solid\)/.test(
+    /\.man-giong\.dictating #sendBtn \{ display: flex !important; \}/.test(css) &&
+      /#voiceBtn:not\(\.trong-goi\):not\(\.na-handsfree\) \{ background: var\(--accent-solid\)/.test(
         css,
       ),
   );

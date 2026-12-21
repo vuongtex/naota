@@ -88,7 +88,7 @@
 		return (res && res.error) || tw('gh.err_net');
 	}
 	var GITHUB_MARK =
-		'<svg class="cp-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>';
+		'<svg class="hopc-hinh" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>';
 
 	function actionButton(cls, action, iconName, label) {
 		return (
@@ -105,7 +105,7 @@
 	}
 	function connectButton() {
 		return (
-			'<button type="button" class="s-btn bl-gh" data-bl="connect">' +
+			'<button type="button" class="s-btn saoluu-gh" data-bl="connect">' +
 			GITHUB_MARK +
 			'<span>' +
 			esc(tw('bl.connect')) +
@@ -114,7 +114,7 @@
 	}
 	function accountChip(gh) {
 		return (
-			'<span class="conn-chip gh-acc"><span class="cdot hok">●</span> ' +
+			'<span class="noi-the gh-acc"><span class="na-cdot hok">●</span> ' +
 			esc(gh.login ? '@' + gh.login : 'GitHub') +
 			'</span>'
 		);
@@ -140,11 +140,11 @@
 		var repos = window.NaotaGithubRepos;
 		var why = repos && repos.whyText ? repos.whyText(gh) : tw('gh.err_net');
 		return (
-			'<div class="lv-meta">' +
+			'<div class="khoa-phu">' +
 			esc(tw('gh.panel_unknown')) +
-			'</div><div class="lv-note">' +
+			'</div><div class="khoa-ghi">' +
 			esc(why) +
-			'</div><div class="si-actions">' +
+			'</div><div class="dong-lam">' +
 			actionButton('s-btn-ghost', 'retry', 'refresh-cw', tw('common.retry')) +
 			ownToken +
 			'</div>'
@@ -152,9 +152,9 @@
 	}
 	function connectHtml(ownToken) {
 		return (
-			'<div class="lv-meta">' +
+			'<div class="khoa-phu">' +
 			esc(tw('bl.connect_sub')) +
-			'</div><div class="si-actions">' +
+			'</div><div class="dong-lam">' +
 			connectButton() +
 			ownToken +
 			'</div>'
@@ -162,15 +162,15 @@
 	}
 	function pickHtml(gh, ownToken) {
 		return (
-			'<div class="bl-acc">' +
+			'<div class="saoluu-tk">' +
 			accountChip(gh) +
-			'<span class="lv-meta">' +
+			'<span class="khoa-phu">' +
 			esc(tw('bl.pick_sub')) +
-			'</span></div><div class="si-actions">' +
+			'</span></div><div class="dong-lam">' +
 			actionButton('s-btn', 'create', 'plus', tw('bl.create')) +
 			actionButton('s-btn-ghost', 'pick', 'folder-git', tw('bl.pick')) +
 			ownToken +
-			'</div><div class="lv-msg" role="status" data-bl="msg"></div>'
+			'</div><div class="khoa-tin" role="status" data-bl="msg"></div>'
 		);
 	}
 	function linkedHtml(ph, bk, gh, name) {
@@ -179,7 +179,7 @@
 		if (bk.token_source === 'github') via = accountChip(gh);
 		else if (bk.token_source === 'token')
 			via =
-				'<span class="conn-chip gh-acc">' +
+				'<span class="noi-the gh-acc">' +
 				icon('key-round') +
 				' ' +
 				esc(tw('bl.own_token_chip')) +
@@ -189,7 +189,7 @@
 		var move = '';
 		if (bk.token_source === 'token' && gh.connected && name.indexOf('/') > 0)
 			move =
-				'<button type="button" class="conn-chip add" data-bl="swap">' +
+				'<button type="button" class="noi-the add" data-bl="swap">' +
 				esc(tw('bl.use_signin', { login: gh.login || 'GitHub' })) +
 				'</button>';
 		var title = web
@@ -197,7 +197,7 @@
 			: esc(name);
 		var isLost = ph === 'lost';
 		return (
-			'<div class="gh-rrow bl-repo"><span class="gh-rav">' +
+			'<div class="gh-rrow saoluu-kho"><span class="gh-rav">' +
 			GITHUB_MARK +
 			'</span><div class="gh-rbody"><span class="gh-rti" title="' +
 			esc(bk.repo_url) +
@@ -210,13 +210,13 @@
 			icon('git-branch') +
 			esc(bk.branch || 'main') +
 			'</span></span></div>' +
-			iconButton('bl-ib', 'change', 'bl.change', 'pencil') +
-			iconButton('bl-ib danger', 'unlink', 'bl.unlink', 'unplug') +
+			iconButton('saoluu-ib', 'change', 'bl.change', 'pencil') +
+			iconButton('saoluu-ib danger', 'unlink', 'bl.unlink', 'unplug') +
 			'</div>' +
-			(via || move ? '<div class="bl-acc">' + via + move + '</div>' : '') +
-			(isLost ? '<div class="lv-note">' + esc(tw('bl.lost')) + '</div>' : '') +
-			(isLost ? '<div class="si-actions">' + connectButton() + '</div>' : '') +
-			'<div class="lv-msg" role="status" data-bl="msg"></div>'
+			(via || move ? '<div class="saoluu-tk">' + via + move + '</div>' : '') +
+			(isLost ? '<div class="khoa-ghi">' + esc(tw('bl.lost')) + '</div>' : '') +
+			(isLost ? '<div class="dong-lam">' + connectButton() + '</div>' : '') +
+			'<div class="khoa-tin" role="status" data-bl="msg"></div>'
 		);
 	}
 
@@ -320,9 +320,9 @@
 			esc(tw('bl.pick')) +
 			'</button></li>';
 		var body =
-			'<div class="conn-form bl-form"><div class="lv-meta">' +
+			'<div class="noi-phieu saoluu-phieu"><div class="khoa-phu">' +
 			esc(tw('bl.m_why')) +
-			'</div><ol class="bl-steps">' +
+			'</div><ol class="saoluu-cacbuoc">' +
 			items +
 			'</ol></div>';
 		var box = modal.open(modal.head(esc(tw('bl.m_head'))) + body, 560);
@@ -337,7 +337,7 @@
 			? '<span class="gh-rmeta"><span>' + esc(repo.description) + '</span></span>'
 			: '';
 		return (
-			'<button type="button" class="gh-rrow bl-pick" data-fn="' +
+			'<button type="button" class="gh-rrow saoluu-chon" data-fn="' +
 			esc(repo.full_name) +
 			'"><span class="gh-rav">' +
 			GITHUB_MARK +
@@ -358,16 +358,16 @@
 		if (!modal) return;
 		var box = modal.open(
 			modal.head(esc(tw('bl.pick_head'))) +
-				'<div class="conn-form bl-form"><div class="pg-loading" role="status">' +
+				'<div class="noi-phieu saoluu-phieu"><div class="pg-loading" role="status">' +
 				esc(tw('gh.loading')) +
 				'</div></div>',
 			560,
 		);
-		var form = box.querySelector('.bl-form');
+		var form = box.querySelector('.saoluu-phieu');
 		var res = await call('/backup/github/repos');
 		if (!form.isConnected) return;
 		if (!res || res.ok === false) {
-			form.innerHTML = '<div class="lv-note">' + esc(failure(res)) + '</div>';
+			form.innerHTML = '<div class="khoa-ghi">' + esc(failure(res)) + '</div>';
 			return;
 		}
 		var repos = res.items || [];
@@ -379,22 +379,22 @@
 					esc(tw('bl.m_access')) +
 					'</a>'
 				: '';
-		var footer = '<div class="lv-meta">' + esc(tw('bl.pick_foot')) + access + '</div>';
+		var footer = '<div class="khoa-phu">' + esc(tw('bl.pick_foot')) + access + '</div>';
 		if (repos.length === 0) {
-			form.innerHTML = '<div class="lv-meta">' + esc(tw('bl.pick_empty')) + '</div>' + footer;
+			form.innerHTML = '<div class="khoa-phu">' + esc(tw('bl.pick_empty')) + '</div>' + footer;
 			return;
 		}
 		var searchBox =
 			repos.length > 6
-				? '<input class="js-input bl-q" type="search" placeholder="' + esc(tw('bl.search')) + '">'
+				? '<input class="nhap-o saoluu-q" type="search" placeholder="' + esc(tw('bl.search')) + '">'
 				: '';
 		form.innerHTML =
 			searchBox +
-			'<div class="gh-rlist bl-list"></div><div class="lv-msg" role="status"></div>' +
+			'<div class="gh-rlist saoluu-ds"></div><div class="khoa-tin" role="status"></div>' +
 			footer;
-		var list = form.querySelector('.bl-list');
-		var note = form.querySelector('.lv-msg');
-		var search = form.querySelector('.bl-q');
+		var list = form.querySelector('.saoluu-ds');
+		var note = form.querySelector('.khoa-tin');
+		var search = form.querySelector('.saoluu-q');
 		function setBusy(busy) {
 			list.querySelectorAll('button').forEach(function (btn) {
 				btn.disabled = busy;
@@ -408,7 +408,7 @@
 				})
 				.slice(0, 20);
 			list.innerHTML = visible.map(repoButton).join('');
-			list.querySelectorAll('.bl-pick').forEach(function (btn) {
+			list.querySelectorAll('.saoluu-chon').forEach(function (btn) {
 				btn.onclick = async function () {
 					setBusy(true);
 					note.textContent = tw('bl.linking');

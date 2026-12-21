@@ -130,7 +130,7 @@ check('the unused effortLabel export is gone', picker.indexOf('effortLabel') ===
 
 // On the Models page the track is 36px high but the thumb was pinned at top:3px, so it sat above center.
 const styleCss = fs.readFileSync(path.join(ROOT, 'dashboard/style.css'), 'utf8');
-const thumbRule = (styleCss.match(/\n\.eff-thumb \{[^}]*\}/) || [''])[0];
+const thumbRule = (styleCss.match(/\n\.suc-anhnho \{[^}]*\}/) || [''])[0];
 check(
   'the thumb is centered on the track whatever its height (top 50% and a -11px margin, no fixed top)',
   /top: 50%/.test(thumbRule) &&
@@ -140,7 +140,7 @@ check(
 );
 check(
   "the stop dots share the thumb's travel: dot centers run from 13px to width-13px",
-  /\.eff-ticks \{[^}]*padding: 0 11px/.test(styleCss),
+  /\.suc-ticks \{[^}]*padding: 0 11px/.test(styleCss),
 );
 if (fails.length) {
   console.log('\nFAIL - test_thanh_truot_effort: ' + fails.length);

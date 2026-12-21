@@ -85,13 +85,13 @@ check(
 
 check(
   'the ring sits right after the Effort chip, hidden until a plan brain is chosen',
-  /id="effBtn"[\s\S]*?<\/button>\s*(<!--[\s\S]*?-->\s*)*<button type="button" class="cp-limit" id="limitBtn" hidden/.test(
+  /id="effBtn"[\s\S]*?<\/button>\s*(<!--[\s\S]*?-->\s*)*<button type="button" class="hopc-limit" id="limitBtn" hidden/.test(
     html,
   ),
 );
 check(
   'the popover lives next to the Effort popover',
-  /id="effPop"[^>]*><\/div>\s*<div class="eff-pop lim-pop" id="limitPop"/.test(html),
+  /id="effPop"[^>]*><\/div>\s*<div class="suc-noi lim-pop" id="limitPop"/.test(html),
 );
 check(
   'plan-limit.js is loaded',
@@ -148,7 +148,7 @@ check('numbers come from GET /plan-limits', src.indexOf("fetch('/plan-limits'") 
 check(
   'CSS colours the ring green, amber, red',
   ['[data-muc="ok"]', '[data-muc="warn"]', '[data-muc="bad"]'].every(
-    (k) => css.indexOf('.cp-limit' + k) !== -1,
+    (k) => css.indexOf('.hopc-limit' + k) !== -1,
   ),
 );
 const keys = [

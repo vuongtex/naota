@@ -316,9 +316,9 @@ function zIndexIn(pattern, text) {
 
 function layering() {
   // The grip and the status toast hang off <body>, so they need a higher z-index than both the
-  // full-screen editor (.ne-full) and the file-editor modal (.jvfe-modal) to stay visible.
+  // full-screen editor (.sua-day2) and the file-editor modal (.jvfe-modal) to stay visible.
   const modal = zIndexIn(/\.jvfe-modal\{[^}]*z-index:(\d+)/, dashboardFile('file-editor.js'));
-  const fullScreen = zIndexIn(/\.note-editor\.ne-full \{[^}]*z-index: (\d+)/, STYLE_CSS);
+  const fullScreen = zIndexIn(/\.ghi-trinhsua\.sua-day2 \{[^}]*z-index: (\d+)/, STYLE_CSS);
   const grip = zIndexIn(/\.ni-grip \{[^}]*z-index: (\d+)/, STYLE_CSS);
   const toast = zIndexIn(/\.ni-status \{[^}]*z-index: (\d+)/, STYLE_CSS);
   check(

@@ -73,7 +73,7 @@ check(
 );
 check(
   'wrapped in a.nt-img-link -> same lightbox as every other image',
-  /<a class="nt-img-link att-img"/.test(servedImage),
+  /<a class="nt-img-link kem-anh"/.test(servedImage),
   servedImage,
 );
 check(
@@ -89,7 +89,7 @@ check(
   !/<img/.test(goneImage),
   goneImage,
 );
-check('it builds an .att-mat frame instead', /class="att-mat"/.test(goneImage), goneImage);
+check('it builds an .kem-mat3 frame instead', /class="kem-mat3"/.test(goneImage), goneImage);
 check(
   'the frame says it can no longer be viewed',
   goneImage.indexOf(viDictionary['chat.att_gone']) !== -1,
@@ -97,18 +97,18 @@ check(
 );
 check(
   'the file name is kept so the user knows which image it was',
-  /class="att-mat-ten">cu\.png</.test(goneImage),
+  /class="kem-mat3-ten2">cu\.png</.test(goneImage),
   goneImage,
 );
 check(
-  'and it does NOT fall into the file-tag branch (an image is not a plain attachment)',
-  !/file-tag/.test(goneImage),
+  'and it does NOT fall into the tep2-nhan branch (an image is not a plain attachment)',
+  !/tep2-nhan/.test(goneImage),
   goneImage,
 );
 
 // ---------- 3. ordinary files unchanged ----------
 const pdfFile = attachHtml([{ name: 'bao-cao.pdf', kind: 'file', url: '/upload/raw?name=b.pdf' }]);
-check('a non-image file is still a file-name tag', /class="file-tag"/.test(pdfFile), pdfFile);
+check('a non-image file is still a file-name tag', /class="tep2-nhan"/.test(pdfFile), pdfFile);
 check(
   'and is NOT turned into an <img> (a pdf in an <img> is a broken box)',
   !/<img/.test(pdfFile),
@@ -146,7 +146,7 @@ check(
   'the bubble attaches the 404 image handler (patchBrokenImages)',
   /patchBrokenImages\(elem\)/.test(appJs),
 );
-check('the attachment bar thumbnail can be zoomed too', /nt-img-link chip-thumb/.test(appJs));
+check('the attachment bar thumbnail can be zoomed too', /nt-img-link the-anhnho/.test(appJs));
 check(
   'the lightbox reads data-img-ten instead of guessing the name from the path',
   /getAttribute\('data-img-ten'\)/.test(renderJs),
@@ -156,8 +156,8 @@ check(
   /\(files\|upload\)\\\/raw/.test(renderJs),
   (renderJs.match(/link\.href = .*/) || [''])[0],
 );
-check('CSS styles the .att-mat frame', /\.msg-attach \.att-mat\b/.test(styleCss));
-check('CSS gives attached images a zoom-in cursor', /\.att-img\s*\{[^}]*zoom-in/.test(styleCss));
+check('CSS styles the .kem-mat3 frame', /\.tin-dinh \.kem-mat3\b/.test(styleCss));
+check('CSS gives attached images a zoom-in cursor', /\.kem-anh\s*\{[^}]*zoom-in/.test(styleCss));
 
 // ---------- 6. new text is in the dictionary and survives a late dictionary ----------
 for (const key of ['chat.att_zoom', 'chat.att_gone', 'chat.att_gone_hint']) {

@@ -64,8 +64,8 @@
 	const WARN_ICON = ic('triangle-alert', { cls: 'ic-warn' });
 	const UPD_WAIT_MS = 10 * 60 * 1000;
 	const UPD_LONG_MS = 45 * 1000; // quá mốc này thì nói rõ là vẫn đang kéo, chưa phải lỗi
-	const OK_ICON = ic('circle-check', { cls: 'ic-ok' });
-	const CHECK_ICON = ic('check', { cls: 'ic-ok' });
+	const OK_ICON = ic('circle-check', { cls: 'hinh-on' });
+	const CHECK_ICON = ic('check', { cls: 'hinh-on' });
 	const SAVE_ICON = ic('save');
 	const X_ICON = ic('x');
 
@@ -315,13 +315,13 @@
 	}
 	function infoBody(markup) {
 		const infoKit = typeof window !== 'undefined' && window.NaotaInfo;
-		return infoKit ? infoKit.body(markup) : '<div class="info-body">' + markup + '</div>';
+		return infoKit ? infoKit.body(markup) : '<div class="chuthich-than">' + markup + '</div>';
 	}
 	function infoPair(markup) {
 		const infoKit = typeof window !== 'undefined' && window.NaotaInfo;
 		return infoKit
 			? infoKit.pair(markup, _infoLabel())
-			: '<div class="info-body">' + markup + '</div>';
+			: '<div class="chuthich-than">' + markup + '</div>';
 	}
 	const safeHref = (href) => {
 		const trimmed = (href || '').toString().trim();
@@ -333,7 +333,7 @@
 		enabled
 			? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V5l8-3z"/><path d="M9 12l2 2 4-4"/></svg>'
 			: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V5l8-3z"/></svg>';
-	const body = () => document.getElementById('cviewBody');
+	const body = () => document.getElementById('khungtrangThan');
 
 	function pager(box, list, perPage, renderPage, emptyMarkup, opts) {
 		if (!box) return;
@@ -692,7 +692,7 @@
 		'pointerover',
 		(ev) => {
 			const btn =
-				ev.target && ev.target.closest ? ev.target.closest('.rail-item[data-page]') : null;
+				ev.target && ev.target.closest ? ev.target.closest('.cot-muc[data-page]') : null;
 			const group = btn && NHOM_TRANG[btn.dataset.page];
 			if (group && window.NaotaNapCham && !window.NaotaNapCham.daXong(group))
 				window.NaotaNapCham.cho(group);
@@ -880,7 +880,7 @@
 				node.innerHTML = placeholder('office', window.t('cs.mod_not_ready', { ten: 'office.js' }));
 				return;
 			}
-			node.innerHTML = `<div class="cview-section"><div id="ofSection"></div></div>`;
+			node.innerHTML = `<div class="khungtrang-phan"><div id="ofSection"></div></div>`;
 			_pageLeave = () => {
 				try {
 					window.NaotaOffice.unmount();
@@ -960,7 +960,7 @@
 		const type = LOAI_KHO[key];
 		if (!type) return null;
 		const line = document.createElement('div');
-		line.className = 'cat-filter';
+		line.className = 'loai-loc';
 		line.style.margin = '0 0 14px';
 		const set =
 			local && local.length
@@ -970,10 +970,10 @@
 			set
 				.map(
 					(val, idx) =>
-						`<button class="tab-kho${val.chon ? ' on' : ''}" data-tab-cb="${idx}">${esc(val.nhan)}</button>`,
+						`<button class="the2-kho${val.chon ? ' on' : ''}" data-tab-cb="${idx}">${esc(val.nhan)}</button>`,
 				)
 				.join('') +
-			`<button class="tab-kho" data-mo-kho="${type}">${ic('package')} ${esc(window.t('page.packs.label'))}</button>`;
+			`<button class="the2-kho" data-mo-kho="${type}">${ic('package')} ${esc(window.t('page.packs.label'))}</button>`;
 		line.querySelectorAll('[data-tab-cb]').forEach(
 			(btn) =>
 				(btn.onclick = () => {
@@ -995,7 +995,7 @@
 	}
 
 	function renderStudioPage(node, key) {
-		node.innerHTML = `<div class="stab-panel" id="panel-${key}"></div>`;
+		node.innerHTML = `<div class="thebang-khung" id="panel-${key}"></div>`;
 		const tabName = hangTabKho(key);
 		if (tabName) node.insertBefore(tabName, node.firstChild);
 		const func = window.NaotaStudio && window.NaotaStudio[key];
@@ -1098,8 +1098,8 @@
 
 	function placeholder(key, note) {
 		const meta = VIEW_META[key] || {};
-		return `<div class="cview-placeholder">
-      <div class="ph-ico">${ic(meta.icon || 'sparkles', { cls: 'ic-xl' })}</div>
+		return `<div class="khungtrang-placeholder">
+      <div class="cho-hinh">${ic(meta.icon || 'sparkles', { cls: 'hinh-lon3' })}</div>
       <div><b>${esc(meta.label || key)}</b> - ${window.t('cs.ph_dev')}</div>
       <div style="max-width:380px;font-size:14px;opacity:.7">${esc(note || window.t('cs.ph_note'))}</div>
     </div>`;
@@ -1169,12 +1169,12 @@
 			} catch {}
 		}
 		addUsageCss();
-		node.innerHTML = `<div class="uz-wrap"><div class="cview-placeholder" style="min-height:200px"><div class="ph-ico">${ic('loader', { cls: 'ic-xl ic-spin' })}</div><div class="dim">${window.t('cs.uz_loading')}</div></div></div>`;
+		node.innerHTML = `<div class="uz-wrap"><div class="khungtrang-placeholder" style="min-height:200px"><div class="cho-hinh">${ic('loader', { cls: 'hinh-lon3 ic-spin' })}</div><div class="dim">${window.t('cs.uz_loading')}</div></div></div>`;
 		let data;
 		try {
 			data = await (await fetch('/usage')).json();
 		} catch {
-			node.innerHTML = `<div class="uz-wrap"><div class="cview-placeholder"><div class="ph-ico">${ic('chart-column', { cls: 'ic-xl ic-dim' })}</div><div>${window.t('cs.uz_err')}</div></div></div>`;
+			node.innerHTML = `<div class="uz-wrap"><div class="khungtrang-placeholder"><div class="cho-hinh">${ic('chart-column', { cls: 'hinh-lon3 ic-dim' })}</div><div>${window.t('cs.uz_err')}</div></div></div>`;
 			return;
 		}
 		const daily = data.daily || [];
@@ -1237,7 +1237,7 @@
 		if (logCss) return;
 		logCss = true;
 		const style = `
-    .cl-wrap{max-width:820px;margin:0 auto}
+    .tro2-bao{max-width:820px;margin:0 auto}
     .upd-card{margin-bottom:24px;padding:18px;border:1px solid rgba(255,107,43,.28);border-radius:16px;background:linear-gradient(135deg,rgba(255,107,43,.08),rgba(124,58,237,.05))}
     .upd-card .gcard-btn{width:auto}
     .upd-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -1431,7 +1431,7 @@
       <button class="cl-pg" data-clpage="${pg + 1}"${pg >= pageCount - 1 ? ' disabled' : ''}>${window.t('cs.cl_older')} ›</button>
     </div>`
 				: '';
-		node.innerHTML = `<div class="cl-wrap">
+		node.innerHTML = `<div class="tro2-bao">
       <div class="cl-head"><span class="cl-cur">${window.t('cs.cl_installed')} <b>v${esc(now)}</b></span>${upBadge}</div>
       ${upNote}
       ${history}
@@ -1454,22 +1454,22 @@
 		// duyên. Rẻ, vì server đã cache sẵn và mỗi trang chỉ còn ~30 KB.
 		_clReset();
 		const myGen = _renderGen;
-		el.innerHTML = `<div class="cl-wrap">
+		el.innerHTML = `<div class="tro2-bao">
       <section class="upd-card" aria-label="${window.t('cs.upd_aria')}">
-        <div class="upd-title"><span class="upd-name">NAOTA</span><span class="gcard-tag" id="updVerTag">…</span></div>
-        <div class="gcard-meta" id="updVerMeta">${window.t('cs.upd_checking')}</div>
+        <div class="upd-title"><span class="upd-name">NAOTA</span><span class="theg-nhan" id="updVerTag">…</span></div>
+        <div class="theg-phu" id="updVerMeta">${window.t('cs.upd_checking')}</div>
         <div class="upd-changes" id="updVerChangelog"></div>
-        <div class="js-actions"> <button class="gcard-btn ghost" id="updVerCheck">${window.t('qs.recheck')}</button>
+        <div class="nhap-lam"> <button class="gcard-btn ghost" id="updVerCheck">${window.t('qs.recheck')}</button>
           <button class="gcard-btn" id="updVerUpdate" style="display:none">${ic('upload-cloud')} ${window.t('cs.upd_now')}</button>
         </div> <div class="upd-progress" id="updVerProgress"></div>
-        <div class="gcard-meta" id="updVerStatus"></div>
+        <div class="theg-phu" id="updVerStatus"></div>
         <div class="upd-rollback" id="updVerRollback"></div>
         ${window.NaotaStar ? window.NaotaStar.theUngHo() : ''}
       </section>
       <div id="clTimeline"><div class="cl-note">${window.t('cs.cl_loading')}</div></div>
     </div>`;
 		// Thẻ "Ủng hộ Naota" (star-nudge.js): ai muốn tặng sao lúc nào cũng tìm được ở đây.
-		const _snGo = el.querySelector('.sn-ho .sn-go');
+		const _snGo = el.querySelector('.sao-ho .sao-di');
 		if (_snGo) _snGo.onclick = () => window.NaotaStar.open();
 		// Nút "Kiểm tra lại" PHẢI làm mới cả danh sách bên dưới, không chỉ khung trên.
 		wireUpdateManager(el, napTimeline);
@@ -1884,7 +1884,7 @@
     .fm-page.edit-on{display:flex;flex-direction:column;height:100%}
     .fm-page.edit-on>.fm-browse{display:none}
     .fm-page.edit-on>.fm-edit{display:flex;flex:1 1 auto}
-    .fm-edit>.note-editor:not(.ne-full){position:static;inset:auto;z-index:auto;flex:1 1 auto;min-height:0;border:1px solid var(--hairline);border-radius:12px;overflow:hidden}
+    .fm-edit>.ghi-trinhsua:not(.sua-day2){position:static;inset:auto;z-index:auto;flex:1 1 auto;min-height:0;border:1px solid var(--hairline);border-radius:12px;overflow:hidden}
     .fm-miss{margin-bottom:12px;padding:11px 13px;border:1px solid rgba(224,160,74,.45);border-radius:10px;background:rgba(224,160,74,.08);color:var(--warn-ink);font-size:13px;line-height:1.55}
     .fm-miss b{color:var(--text)}
     .fm-miss-hits{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -1902,16 +1902,16 @@
     .fm-fix-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
     @media(max-width:700px){.fm-fix-row em{display:none}}
     .si-grid{display:flex;flex-direction:column;gap:14px;max-width:640px}
-    .si-field label{display:block;font-size:14px;color:var(--text3);margin-bottom:5px}
-    .si-field select,.si-field input,.si-field textarea{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--hairline);background:var(--field-bg);color:var(--text);font-size:15px;outline:none}
-    .si-field textarea{min-height:80px;resize:vertical;font-family:inherit}
-    .si-row{display:flex;gap:10px;flex-wrap:wrap}
-    .si-chip{padding:7px 14px;border-radius:20px;border:1px solid var(--hairline);background:var(--surface-2);color:var(--text);cursor:pointer;font-size:14px}
-    .si-chip.sel{border-color:var(--accent);background:rgba(255,138,60,.15);color:var(--accent-ink)}
+    .dong-truong label{display:block;font-size:14px;color:var(--text3);margin-bottom:5px}
+    .dong-truong select,.dong-truong input,.dong-truong textarea{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--hairline);background:var(--field-bg);color:var(--text);font-size:15px;outline:none}
+    .dong-truong textarea{min-height:80px;resize:vertical;font-family:inherit}
+    .dong-hang{display:flex;gap:10px;flex-wrap:wrap}
+    .dong-the{padding:7px 14px;border-radius:20px;border:1px solid var(--hairline);background:var(--surface-2);color:var(--text);cursor:pointer;font-size:14px}
+    .dong-the.sel{border-color:var(--accent);background:rgba(255,138,60,.15);color:var(--accent-ink)}
     .si-level-note{flex-basis:100%;margin-top:6px;font-size:14px;line-height:1.45;color:var(--text2)}
     .si-level-note.is-full{color:var(--warn-ink, var(--text))}
     @media (pointer:coarse){.si-level-note{font-size:16px}}
-    .si-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+    .dong-lam{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
     .si-status{margin-top:16px;padding:12px 14px;border-radius:10px;background:var(--surface-1);border:1px solid rgba(255,255,255,.07);font-size:15px;color:var(--text)}
     .si-log{margin-top:16px} .si-log .le{padding:10px 12px;border-left:2px solid rgba(120,180,255,.4);background:rgba(255,255,255,.02);margin-bottom:8px;border-radius:0 8px 8px 0;font-size:14px;white-space:pre-wrap;color:var(--text2)}
     .kn-health{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px;margin:16px 0}
@@ -1975,12 +1975,12 @@
 		document.body.classList.add('on-files');
 		_pageLeave = _fmRoiTrang;
 		el.innerHTML = `<div class="fm-page">
-      <div class="cview-section fm-browse"> <div class="fm-search-tools"> <div class="vault-search fm-search"> <span class="vs-ico">${ic('search')}</span>
+      <div class="khungtrang-phan fm-browse"> <div class="fm-search-tools"> <div class="kho2-tim fm-search"> <span class="loc-hinh">${ic('search')}</span>
           <input id="fmSearch" type="search" placeholder="${window.t('cs.fm_search_ph')}" spellcheck="false" autocomplete="off">
-          <button class="vs-clear" id="fmSearchClear" title="${window.t('cs.fm_search_clear')}" hidden>${X_ICON}</button>
-        </div> <div class="vault-modes fm-search-modes" aria-label="${window.t('cs.fm_search_scope')}">
-          <button class="vs-chip active" id="fmSearchName" data-mode="name" title="${window.t('cs.fm_search_by_name')}">${window.t('vault.mode_name')}</button>
-          <button class="vs-chip" id="fmSearchContent" data-mode="content" title="${window.t('cs.fm_search_in_content')}">${window.t('vault.mode_content')}</button>
+          <button class="loc-xoa3" id="fmSearchClear" title="${window.t('cs.fm_search_clear')}" hidden>${X_ICON}</button>
+        </div> <div class="kho2-modes fm-search-modes" aria-label="${window.t('cs.fm_search_scope')}">
+          <button class="loc-the active" id="fmSearchName" data-mode="name" title="${window.t('cs.fm_search_by_name')}">${window.t('vault.mode_name')}</button>
+          <button class="loc-the" id="fmSearchContent" data-mode="content" title="${window.t('cs.fm_search_in_content')}">${window.t('vault.mode_content')}</button>
         </div> <div class="fm-search-meta" id="fmSearchMeta">${window.t('cs.fm_meta_all')}</div>
       </div> <div class="fm-bar"> <div class="fm-crumb" id="fmCrumb"></div> <div class="fm-actions"> <button class="s-btn-ghost" id="fmUp">↑ ${window.t('cs.fm_up')}</button>
           <button class="s-btn-ghost" id="fmHome" title="${window.t('cs.fm_home_title')}">${ic('house')} ${esc(window.t('cs.fm_home_btn'))}</button>
@@ -3147,10 +3147,10 @@
 			if (localStorage.getItem(WH_TAB_KEY) === 'tokens') webhookTab = 'tokens';
 		} catch {}
 		node.innerHTML = `
-      <div class="wh-tabs-page"> <div class="ach-tabs tabs-top" role="tablist" aria-label="${esc(t('page.webhooks.label'))}">
+      <div class="wh-tabs-page"> <div class="kenhtk-cacthe tabs-top" role="tablist" aria-label="${esc(t('page.webhooks.label'))}">
           <button type="button" role="tab" data-wh-tab="hooks" aria-controls="whPanelHooks" aria-selected="${webhookTab === 'hooks'}" tabindex="${webhookTab === 'hooks' ? 0 : -1}">${ic('webhook')}<span>Webhook</span></button>
           <button type="button" role="tab" data-wh-tab="tokens" aria-controls="whPanelTokens" aria-selected="${webhookTab === 'tokens'}" tabindex="${webhookTab === 'tokens' ? 0 : -1}">${ic('key-round')}<span>${esc(t('cs.ac_tk_head'))}</span></button>
-        </div> <div id="whPanelHooks" role="tabpanel" ${webhookTab === 'hooks' ? '' : 'hidden'}><div class="cview-section"><div id="whSection"></div></div></div>
+        </div> <div id="whPanelHooks" role="tabpanel" ${webhookTab === 'hooks' ? '' : 'hidden'}><div class="khungtrang-phan"><div id="whSection"></div></div></div>
         <div id="whPanelTokens" role="tabpanel" ${webhookTab === 'tokens' ? '' : 'hidden'}></div>
       </div>`;
 		let tokensDrawn = false;
@@ -3198,7 +3198,7 @@
 
 	async function renderLearn(el) {
 		_injectExtraCss();
-		el.innerHTML = `<div class="cview-section"><div class="empty pg-loading">${esc(t('common.loading'))}</div></div>`;
+		el.innerHTML = `<div class="khungtrang-phan"><div class="empty pg-loading">${esc(t('common.loading'))}</div></div>`;
 		let conf = {};
 		try {
 			conf = await (await fetch('/learn/config')).json();
@@ -3211,7 +3211,7 @@
 		];
 		const modeChips = MODE_LIST.map(
 			([mode, label]) =>
-				`<button class="si-chip ${conf.mode === mode ? 'sel' : ''}" data-mode="${mode}">${label}</button>`,
+				`<button class="dong-the ${conf.mode === mode ? 'sel' : ''}" data-mode="${mode}">${label}</button>`,
 		).join('');
 		const modeDesc = (MODE_LIST.find((mode) => mode[0] === conf.mode) || MODE_LIST[0])[2];
 		const capRow = [
@@ -3224,50 +3224,50 @@
 		]
 			.map(
 				([cap, label]) =>
-					`<button class="si-chip ${abilities[cap] ? 'sel' : ''}" data-cap="${cap}">${abilities[cap] ? '● ' : '○ '}${label}</button>`,
+					`<button class="dong-the ${abilities[cap] ? 'sel' : ''}" data-cap="${cap}">${abilities[cap] ? '● ' : '○ '}${label}</button>`,
 			)
 			.join('');
 		const gitWarn = conf.git_available
 			? ''
 			: `<div class="dim" style="color:var(--text3);font-size:13px;margin-top:6px">ℹ ${esc(window.t('cs.ln_gitwarn_a'))} <code>git</code>${infoBtn()}</div>${infoBody(esc(window.t('cs.ln_gitwarn_b')))}`;
 
-		el.innerHTML = `<div class="cview-section">
-      <div class="si-grid"> <div class="si-field"><label for="lnEnableNote">${esc(window.t('cs.ln_enable_label'))}${infoBtn()}</label>${infoBody(`${esc(window.t('cs.ln_intro_a'))} <b>${esc(window.t('cs.ln_intro_b'))}</b>${esc(window.t('cs.ln_intro_c'))} <b>${esc(window.t('cs.ln_intro_d'))}</b>, <b>${esc(window.t('cs.ln_intro_f'))}</b>, <b>${esc(window.t('cs.ln_intro_g'))}</b>, <b>${esc(window.t('cs.ln_intro_h'))}</b> ${esc(window.t('cs.ln_intro_i'))} <b>${esc(window.t('cs.ln_intro_j'))}</b> ${esc(window.t('cs.ln_intro_k'))} <b>${esc(window.t('cs.ln_intro_l'))}</b> ${esc(window.t('cs.ln_intro_m'))} <b>${esc(window.t('cs.ln_intro_n'))}</b>${esc(window.t('cs.ln_intro_o'))} <b>${esc(window.t('cs.ln_intro_p'))}</b>.`)}
-          <button class="si-chip ${conf.enabled ? 'sel' : ''}" id="lnEnabled">${conf.enabled ? '● ' + esc(window.t('cs.ln_on')) : '○ ' + esc(window.t('cs.ln_off'))}</button>
+		el.innerHTML = `<div class="khungtrang-phan">
+      <div class="si-grid"> <div class="dong-truong"><label for="lnEnableNote">${esc(window.t('cs.ln_enable_label'))}${infoBtn()}</label>${infoBody(`${esc(window.t('cs.ln_intro_a'))} <b>${esc(window.t('cs.ln_intro_b'))}</b>${esc(window.t('cs.ln_intro_c'))} <b>${esc(window.t('cs.ln_intro_d'))}</b>, <b>${esc(window.t('cs.ln_intro_f'))}</b>, <b>${esc(window.t('cs.ln_intro_g'))}</b>, <b>${esc(window.t('cs.ln_intro_h'))}</b> ${esc(window.t('cs.ln_intro_i'))} <b>${esc(window.t('cs.ln_intro_j'))}</b> ${esc(window.t('cs.ln_intro_k'))} <b>${esc(window.t('cs.ln_intro_l'))}</b> ${esc(window.t('cs.ln_intro_m'))} <b>${esc(window.t('cs.ln_intro_n'))}</b>${esc(window.t('cs.ln_intro_o'))} <b>${esc(window.t('cs.ln_intro_p'))}</b>.`)}
+          <button class="dong-the ${conf.enabled ? 'sel' : ''}" id="lnEnabled">${conf.enabled ? '● ' + esc(window.t('cs.ln_on')) : '○ ' + esc(window.t('cs.ln_off'))}</button>
           <div class="dim" id="lnEnableNote" style="font-size:13px;margin-top:6px;color:var(--text3)">${esc(window.t('cs.ln_enable_note'))}</div></div>
-        <div class="si-field"><label>${esc(window.t('cs.ln_mode_label'))}</label><div class="si-row" id="lnModes">${modeChips}</div>
-          <div class="dim" id="lnModeDesc" style="font-size:14px;margin-top:6px;color:var(--text3)">${esc(modeDesc)}</div>${gitWarn}</div> <div class="si-field"><label for="lnCaps">${esc(window.t('cs.ln_caps_label'))}${infoBtn()}</label><div class="si-row" id="lnCaps">${capRow}</div>
+        <div class="dong-truong"><label>${esc(window.t('cs.ln_mode_label'))}</label><div class="dong-hang" id="lnModes">${modeChips}</div>
+          <div class="dim" id="lnModeDesc" style="font-size:14px;margin-top:6px;color:var(--text3)">${esc(modeDesc)}</div>${gitWarn}</div> <div class="dong-truong"><label for="lnCaps">${esc(window.t('cs.ln_caps_label'))}${infoBtn()}</label><div class="dong-hang" id="lnCaps">${capRow}</div>
           ${infoBody(esc(window.t('cs.ln_caps_note')))}</div>
-        <div class="si-field"><label>${esc(window.t('cs.ln_curator_label'))}</label>
-          <button class="si-chip ${(conf.curator || {}).enabled ? 'sel' : ''}" id="lnCurator">${(conf.curator || {}).enabled ? '● ' + esc(window.t('settings.tag_on')) : '○ ' + esc(window.t('settings.tag_off'))}</button>
+        <div class="dong-truong"><label>${esc(window.t('cs.ln_curator_label'))}</label>
+          <button class="dong-the ${(conf.curator || {}).enabled ? 'sel' : ''}" id="lnCurator">${(conf.curator || {}).enabled ? '● ' + esc(window.t('settings.tag_on')) : '○ ' + esc(window.t('settings.tag_off'))}</button>
           <div class="dim" style="font-size:13px;margin-top:6px;color:var(--text3)">${esc(window.t('cs.ln_curator_note'))}</div></div>
-        <div class="si-actions"> <button class="s-btn" id="lnSave">${SAVE_ICON} ${esc(window.t('cs.ln_save_cfg'))}</button>
+        <div class="dong-lam"> <button class="s-btn" id="lnSave">${SAVE_ICON} ${esc(window.t('cs.ln_save_cfg'))}</button>
           <button class="s-btn-ghost" id="lnRun">▶ ${esc(window.t('cs.ln_run_now'))}</button>
           <button class="s-btn-ghost" id="lnCuratorRun">${ic('brush-cleaning')} ${esc(window.t('cs.ln_curator_now'))}</button>
           <button class="s-btn-ghost" id="lnStop">■ ${esc(window.t('cs.ln_stop'))}</button>
           <button class="s-btn-ghost" id="lnUndo" style="color:var(--warn-ink)">↶ ${esc(window.t('cs.ln_undo'))}</button>
         </div> </div> <div class="si-status" id="lnMetrics"></div>
 
-      <div class="si-log" id="lnBackupBox"> <h3 style="font-size:15px;color:var(--text)">⇅ ${esc(window.t('cs.bk_head'))}${infoBtn()}</h3>
+      <div class="si-log" id="lnBackupHop"> <h3 style="font-size:15px;color:var(--text)">⇅ ${esc(window.t('cs.bk_head'))}${infoBtn()}</h3>
         ${infoBody(`<p style="margin:0 0 8px">${esc(window.t('bl.info_fast'))}</p><p style="margin:0 0 8px">${esc(window.t('cs.bk_p_a'))} <b>${esc(window.t('cs.bk_p_b'))}</b> ${esc(window.t('cs.bk_p_c'))} <b>${esc(window.t('cs.bk_p_d'))}</b>${esc(window.t('cs.bk_p_e'))} <code>.conflict-*</code> ${esc(window.t('cs.bk_p_f'))} <a href="https://github.com/vuongtex/naota/blob/main/docs/18-sao-luu-github.md" target="_blank" style="color:var(--link-ink)">docs/18-sao-luu-github.md</a>.</p>
         <ol style="line-height:1.7;margin:0;padding-left:20px"> <li>${esc(window.t('cs.bk_li1_a'))} <b>Private</b> ${esc(window.t('cs.bk_li1_b'))} <code>naota-brain-backup</code>.</li>
           <li>${esc(window.t('cs.bk_li2_a'))} <b>Fine-grained tokens</b> ${esc(window.t('cs.bk_li2_b'))} <b>Contents: Read and write</b> ${esc(window.t('cs.bk_li2_c'))} <code>github_pat_...</code>).</li>
           <li>${esc(window.t('cs.bk_li3_a'))} <b>${esc(window.t('cs.bk_test_short'))}</b>${esc(window.t('cs.bk_li3_b'))} <b>${esc(window.t('cs.bk_sync_now'))}</b>${esc(window.t('cs.bk_li3_c'))}</li>
         </ol>`)} <div style="max-width:680px;margin:0 0 12px;color:var(--text3);font-size:13.5px;line-height:1.6"> <b style="color:var(--text)">${esc(window.t('cs.bk_media_head'))}</b>${infoBtn()}</div>
         ${infoBody(`${esc(window.t('cs.bk_media_a'))} (<code>.md .txt .html .csv .json .canvas .py</code>…). <b>${esc(window.t('cs.bk_media_b'))}</b>; ${esc(window.t('cs.bk_media_c'))}<p>${esc(window.t('cs.bk_media_d'))} <b>${esc(window.t('cs.bk_media_e'))}</b>${esc(window.t('cs.bk_media_f'))}</p><p>${esc(window.t('cs.bk_media_g'))} <b>${esc(window.t('cs.bk_media_h'))}</b> ${esc(window.t('cs.bk_media_i'))}</p>`)}
-        <div class="bl-host" id="bkLink"><div class="pg-loading">${esc(window.t('common.loading'))}</div></div>
-        <div class="si-grid" id="bkManual" hidden> <div class="si-field"><label for="bkRepo">${esc(window.t('cs.bk_repo_label'))}</label><input id="bkRepo" placeholder="${esc(window.t('cs.bk_repo_ph'))}">
+        <div class="saoluu-chua" id="bkLink"><div class="pg-loading">${esc(window.t('common.loading'))}</div></div>
+        <div class="si-grid" id="bkManual" hidden> <div class="dong-truong"><label for="bkRepo">${esc(window.t('cs.bk_repo_label'))}</label><input id="bkRepo" placeholder="${esc(window.t('cs.bk_repo_ph'))}">
             <div class="dim" id="bkWarn" style="font-size:16px;margin-top:6px;color:var(--warn-ink)">${WARN_ICON} ${esc(window.t('cs.bk_warn'))}</div></div>
-          <div class="si-field"><label>${esc(window.t('cs.bk_token_label'))}</label><input id="bkToken" ${SECRET_ATTRS} placeholder="${esc(window.t('cs.bk_token_ph'))}"></div>
-          <div class="si-field"><label>${esc(window.t('cs.bk_branch'))}</label><input id="bkBranch" value="main" style="max-width:120px"></div>
-          <div class="si-actions"> <button class="s-btn" id="bkSave">${SAVE_ICON} ${esc(window.t('cs.ln_save_cfg'))}</button>
+          <div class="dong-truong"><label>${esc(window.t('cs.bk_token_label'))}</label><input id="bkToken" ${SECRET_ATTRS} placeholder="${esc(window.t('cs.bk_token_ph'))}"></div>
+          <div class="dong-truong"><label>${esc(window.t('cs.bk_branch'))}</label><input id="bkBranch" value="main" style="max-width:120px"></div>
+          <div class="dong-lam"> <button class="s-btn" id="bkSave">${SAVE_ICON} ${esc(window.t('cs.ln_save_cfg'))}</button>
             <button class="s-btn-ghost" id="bkTest">${ic('plug')} ${esc(window.t('cs.bk_test_conn'))}</button>
             <button class="s-btn-ghost" id="bkManualClose">${esc(window.t('gh.cancel'))}</button>
-          </div> </div> <div class="si-grid" id="bkCfg" hidden> <div class="si-row" style="gap:14px;flex-wrap:wrap"> <div class="si-field"><label>${esc(window.t('cs.bk_auto'))}</label><button class="si-chip" id="bkAuto">○ ${esc(window.t('settings.tag_off'))}</button></div>
-            <div class="si-field"><label>${esc(window.t('cs.bk_interval'))}</label><input type="number" id="bkInterval" min="1" value="6" style="max-width:120px"></div>
-            <div class="si-field"><label for="bkAnhRow">${esc(window.t('cs.bk_images'))}${infoBtn()}</label><button class="si-chip" id="bkAnh">○ ${esc(window.t('settings.tag_off'))}</button></div>
+          </div> </div> <div class="si-grid" id="bkCfg" hidden> <div class="dong-hang" style="gap:14px;flex-wrap:wrap"> <div class="dong-truong"><label>${esc(window.t('cs.bk_auto'))}</label><button class="dong-the" id="bkAuto">○ ${esc(window.t('settings.tag_off'))}</button></div>
+            <div class="dong-truong"><label>${esc(window.t('cs.bk_interval'))}</label><input type="number" id="bkInterval" min="1" value="6" style="max-width:120px"></div>
+            <div class="dong-truong"><label for="bkAnhRow">${esc(window.t('cs.bk_images'))}${infoBtn()}</label><button class="dong-the" id="bkAnh">○ ${esc(window.t('settings.tag_off'))}</button></div>
           </div> ${infoBody(`${esc(window.t('cs.bk_img_a'))} <b>${esc(window.t('cs.bk_img_b'))}</b> ${esc(window.t('cs.bk_img_c'))} <b>${esc(window.t('cs.bk_img_d'))}</b>${esc(window.t('cs.bk_img_e'))} <b>${esc(window.t('cs.bk_img_f'))}</b> ${esc(window.t('cs.bk_img_g'))}`)}
-          <div class="si-actions"> <button class="s-btn" id="bkNow">⇅ ${esc(window.t('cs.bk_sync_now'))}</button>
+          <div class="dong-lam"> <button class="s-btn" id="bkNow">⇅ ${esc(window.t('cs.bk_sync_now'))}</button>
           </div> </div> <div class="dim" id="bkStatus" style="font-size:14px;color:var(--text3);margin-top:8px"></div> </div>
 
       <div class="si-log"><h3 style="font-size:15px;color:var(--text)">${esc(window.t('improve.auto_title'))}${infoBtn()}</h3>${infoBody(esc(window.t('cs.ln_chat_note')))}<div id="lnChat"><div class="pg-loading">${esc(window.t('common.loading'))}</div></div></div>
@@ -3289,18 +3289,18 @@
 			curator: !!(conf.curator || {}).enabled,
 		};
 		const modeDescNode = el.querySelector('#lnModeDesc');
-		el.querySelectorAll('#lnModes .si-chip').forEach(
+		el.querySelectorAll('#lnModes .dong-the').forEach(
 			(chip) =>
 				(chip.onclick = () => {
 					cur.mode = chip.dataset.mode;
-					el.querySelectorAll('#lnModes .si-chip').forEach((other) =>
+					el.querySelectorAll('#lnModes .dong-the').forEach((other) =>
 						other.classList.toggle('sel', other === chip),
 					);
 					modeDescNode.textContent = (MODE_LIST.find((mode) => mode[0] === cur.mode) ||
 						MODE_LIST[0])[2];
 				}),
 		);
-		el.querySelectorAll('#lnCaps .si-chip').forEach(
+		el.querySelectorAll('#lnCaps .dong-the').forEach(
 			(chip) =>
 				(chip.onclick = () => {
 					const key = chip.dataset.cap;
@@ -3769,27 +3769,27 @@
 		const dashCfg = settings.dashboard || {};
 		const googleOn = dashCfg.graph_enabled !== false;
 		node.innerHTML = `
-      <div class="cview-section"> <h3>${esc(window.t('cs.ov_version'))}</h3>
-        <div class="gcard" style="max-width:640px"> <div class="gcard-top"><span class="gcard-name">NAOTA</span><span class="gcard-tag" id="ovVerTag">…</span></div>
-          <div class="gcard-meta" id="ovVerMeta">${esc(window.t('cs.ov_checking'))}</div>
-          <div id="ovVerChangelog" style="display:none;margin:8px 0;padding:8px 10px;border-left:3px solid var(--accent,var(--accent));background:rgba(120,140,160,.08);border-radius:6px;font-size:13px;line-height:1.6"></div> <div class="js-actions"> <button class="gcard-btn ghost" id="ovVerCheck">${esc(window.t('cs.ov_recheck'))}</button>
+      <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ov_version'))}</h3>
+        <div class="theg" style="max-width:640px"> <div class="theg-tren"><span class="theg-ten">NAOTA</span><span class="theg-nhan" id="ovVerTag">…</span></div>
+          <div class="theg-phu" id="ovVerMeta">${esc(window.t('cs.ov_checking'))}</div>
+          <div id="ovVerChangelog" style="display:none;margin:8px 0;padding:8px 10px;border-left:3px solid var(--accent,var(--accent));background:rgba(120,140,160,.08);border-radius:6px;font-size:13px;line-height:1.6"></div> <div class="nhap-lam"> <button class="gcard-btn ghost" id="ovVerCheck">${esc(window.t('cs.ov_recheck'))}</button>
             <button class="gcard-btn" id="ovVerUpdate" style="display:none">${ic('upload-cloud')} ${esc(window.t('cs.ov_update_now'))}</button>
-          </div> <div id="ovVerProgress" style="display:none;margin-top:10px"></div> <div class="gcard-meta" id="ovVerStatus"></div> <div id="ovVerRollback" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--red);border-radius:8px;background:rgba(200,80,80,.08);font-size:13px;line-height:1.6"></div> </div> </div> <div class="cview-section"> <h3>${esc(window.t('nav.group.he_thong'))}</h3>
-        <div class="cgrid"> <div class="gcard"><div class="gcard-top"><span class="gcard-name">Engine</span></div><div class="gcard-meta">${esc(eng)}</div></div> <div class="gcard"><div class="gcard-top"><span class="gcard-name">Model</span></div><div class="gcard-meta">${esc(activeModel)}</div></div>
-          <div class="gcard"><div class="gcard-top"><span class="gcard-name">${esc(window.t('cs.ac_ws_head'))}</span></div><div class="gcard-meta">${esc(settings.workspace_name || 'NAOTA')}</div></div>
-          <div class="gcard"><div class="gcard-top"><span class="gcard-name">Telegram</span></div><div class="gcard-meta">${tgInfo.enabled ? '● ' + esc(window.t('settings.tag_on')) : '○ ' + esc(window.t('settings.tag_off'))}${tgInfo.chat_id ? ' · ' + esc(tgInfo.chat_id) : ''}</div></div>
-        </div> </div> <div class="cview-section"> <h3>${esc(window.t('cs.ov_perf'))}</h3>
-        <div class="cgrid"> <div class="gcard"> <div class="gcard-top"><span class="gcard-name">${esc(window.t('cs.ov_graph'))}</span><span class="gcard-tag">${googleOn ? esc(window.t('cs.st_on_low')) : esc(window.t('cs.st_off_low'))}</span></div>
-            <div class="gcard-meta">${esc(window.t('cs.ov_graph_desc'))}</div>
-            <div class="js-actions"> <button class="gcard-btn ${googleOn ? 'ghost' : ''}" id="ovGraphToggle">${googleOn ? esc(window.t('cs.ov_graph_off')) : esc(window.t('cs.ov_graph_on'))}</button>
-            </div> </div> </div> </div> <div class="cview-section" id="ovAutostartSec" style="display:none"> <h3>${esc(window.t('cs.ov_autostart'))}</h3>
-        <div class="cgrid"> <div class="gcard"> <div class="gcard-top"><span class="gcard-name">${esc(window.t('cs.ov_autostart_name'))}</span><span class="gcard-tag" id="ovAutoTag">…</span></div>
-            <div class="gcard-meta" id="ovAutoMeta">${esc(window.t('cs.ov_checking2'))}</div>
-            <button class="gcard-btn" id="ovAutoToggle" style="display:none"></button> <div class="gcard-meta" id="ovAutoStatus" style="margin-top:8px"></div> </div> </div> </div> <div class="cview-section"> <h3>${esc(window.t('cs.ov_struct'))}</h3>
-        <div class="cgrid"> <div class="gcard"> <div class="gcard-top"><span class="gcard-name">${esc(window.t('cs.ov_migrate_name'))}</span></div>
-            <div class="gcard-meta">${esc(window.t('cs.ov_migrate_desc_a'))} <code>agents/ workflows/ memory/ skills/</code> ${esc(window.t('cs.ov_migrate_desc_b'))}</div>
+          </div> <div id="ovVerProgress" style="display:none;margin-top:10px"></div> <div class="theg-phu" id="ovVerStatus"></div> <div id="ovVerRollback" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--red);border-radius:8px;background:rgba(200,80,80,.08);font-size:13px;line-height:1.6"></div> </div> </div> <div class="khungtrang-phan"> <h3>${esc(window.t('nav.group.he_thong'))}</h3>
+        <div class="na-cgrid"> <div class="theg"><div class="theg-tren"><span class="theg-ten">Engine</span></div><div class="theg-phu">${esc(eng)}</div></div> <div class="theg"><div class="theg-tren"><span class="theg-ten">Model</span></div><div class="theg-phu">${esc(activeModel)}</div></div>
+          <div class="theg"><div class="theg-tren"><span class="theg-ten">${esc(window.t('cs.ac_ws_head'))}</span></div><div class="theg-phu">${esc(settings.workspace_name || 'NAOTA')}</div></div>
+          <div class="theg"><div class="theg-tren"><span class="theg-ten">Telegram</span></div><div class="theg-phu">${tgInfo.enabled ? '● ' + esc(window.t('settings.tag_on')) : '○ ' + esc(window.t('settings.tag_off'))}${tgInfo.chat_id ? ' · ' + esc(tgInfo.chat_id) : ''}</div></div>
+        </div> </div> <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ov_perf'))}</h3>
+        <div class="na-cgrid"> <div class="theg"> <div class="theg-tren"><span class="theg-ten">${esc(window.t('cs.ov_graph'))}</span><span class="theg-nhan">${googleOn ? esc(window.t('cs.st_on_low')) : esc(window.t('cs.st_off_low'))}</span></div>
+            <div class="theg-phu">${esc(window.t('cs.ov_graph_desc'))}</div>
+            <div class="nhap-lam"> <button class="gcard-btn ${googleOn ? 'ghost' : ''}" id="ovGraphToggle">${googleOn ? esc(window.t('cs.ov_graph_off')) : esc(window.t('cs.ov_graph_on'))}</button>
+            </div> </div> </div> </div> <div class="khungtrang-phan" id="ovAutostartSec" style="display:none"> <h3>${esc(window.t('cs.ov_autostart'))}</h3>
+        <div class="na-cgrid"> <div class="theg"> <div class="theg-tren"><span class="theg-ten">${esc(window.t('cs.ov_autostart_name'))}</span><span class="theg-nhan" id="ovAutoTag">…</span></div>
+            <div class="theg-phu" id="ovAutoMeta">${esc(window.t('cs.ov_checking2'))}</div>
+            <button class="gcard-btn" id="ovAutoToggle" style="display:none"></button> <div class="theg-phu" id="ovAutoStatus" style="margin-top:8px"></div> </div> </div> </div> <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ov_struct'))}</h3>
+        <div class="na-cgrid"> <div class="theg"> <div class="theg-tren"><span class="theg-ten">${esc(window.t('cs.ov_migrate_name'))}</span></div>
+            <div class="theg-phu">${esc(window.t('cs.ov_migrate_desc_a'))} <code>agents/ workflows/ memory/ skills/</code> ${esc(window.t('cs.ov_migrate_desc_b'))}</div>
             <button class="gcard-btn" id="ovMigrate">${esc(window.t('cs.ov_migrate_btn'))}</button>
-            <div class="gcard-meta" id="ovMigrateResult" style="margin-top:8px"></div> </div> </div> </div>`;
+            <div class="theg-phu" id="ovMigrateResult" style="margin-top:8px"></div> </div> </div> </div>`;
 		const modeLbl = (info) =>
 			info.mode === 'docker'
 				? 'Docker / VPS'
@@ -4198,7 +4198,7 @@
 
 	async function renderModels(node) {
 		const tab = (key, icon, label) =>
-			`<button class="mtab${_modelTab === key ? ' act' : ''}" data-mtab="${key}" type="button">` +
+			`<button class="na-mtab${_modelTab === key ? ' act' : ''}" data-mtab="${key}" type="button">` +
 			ic(icon) +
 			' ' +
 			esc(label) +
@@ -4208,7 +4208,7 @@
 			tab('cloud', 'globe', t('models.tab_cloud')) +
 			tab('local', 'cpu', t('models.tab_local')) +
 			'</div><div class="mtab-pane" id="mTabPane"></div>';
-		node.querySelectorAll('.mtab').forEach((btn) => {
+		node.querySelectorAll('.na-mtab').forEach((btn) => {
 			btn.onclick = () => {
 				_modelTab = btn.dataset.mtab;
 				renderModels(node);
@@ -4286,26 +4286,26 @@
 		const inDocker = info.deploy_mode === 'docker';
 		const lenhNghe = olLenhNghe(info);
 		el.innerHTML =
-			'<div class="gcard ol-empty">' +
-			'<div class="ol-empty-ico">' +
-			ic('cpu', { cls: 'ic-xl' }) +
+			'<div class="theg dsach-trong">' +
+			'<div class="dsach-trong-hinh">' +
+			ic('cpu', { cls: 'hinh-lon3' }) +
 			'</div>' +
 			// what Ollama is, the Docker caveat and the VPS how-to fold into (i) blocks.
-			'<div class="ol-empty-title">' +
+			'<div class="dsach-trong-tde">' +
 			esc(t('ol.title')) +
 			infoBtn() +
 			'</div>' +
 			infoBody(
-				'<div class="ol-empty-desc">' +
+				'<div class="dsach-trong-mta">' +
 					esc(t('ol.desc')) +
 					'</div>' +
 					(inDocker
-						? '<div class="ol-note">' +
+						? '<div class="dsach-ghi">' +
 							ic('info') +
 							'<span>' +
 							esc(t('ol.note_docker')) +
 							'</span></div>' +
-							'<div class="ol-note ol-warn">' +
+							'<div class="dsach-ghi ol-warn">' +
 							ic('triangle-alert') +
 							'<span>' +
 							esc(t('ol.dk_cham')) +
@@ -4314,23 +4314,23 @@
 			) +
 			(inDocker
 				? ''
-				: '<div class="ol-note">' +
+				: '<div class="dsach-ghi">' +
 					ic('info') +
 					'<span>' +
 					esc(t('ol.note_native')) +
 					'</span></div>') +
 			(inDocker
 				? // The steps are the action itself, so they stay open; only the firewall caveat folds.
-					'<div class="ol-step">' +
+					'<div class="dsach-buoc">' +
 					esc(t('ol.dk_title')) +
 					'</div>' +
-					'<div class="ol-buoc">1. ' +
+					'<div class="dsach-buoc2">1. ' +
 					esc(t('ol.dk_b1')) +
 					'</div>' +
-					'<div class="ol-buoc">2. ' +
+					'<div class="dsach-buoc2">2. ' +
 					esc(t('ol.dk_b2')) +
 					'</div>' +
-					'<div class="ol-cmd"><code>' +
+					'<div class="dsach-lenh"><code>' +
 					esc(command) +
 					'</code>' +
 					'<button class="gcard-btn ol-copy" type="button">' +
@@ -4338,10 +4338,10 @@
 					' ' +
 					esc(t('common.copy')) +
 					'</button></div>' +
-					'<div class="ol-buoc">3. ' +
+					'<div class="dsach-buoc2">3. ' +
 					esc(t('ol.dk_b3')) +
 					'</div>' +
-					'<div class="ol-cmd"><code>' +
+					'<div class="dsach-lenh"><code>' +
 					esc(lenhNghe) +
 					'</code>' +
 					'<button class="gcard-btn ol-copy2" type="button">' +
@@ -4353,19 +4353,19 @@
 					'</div>' +
 					// The firewall caveat opens from its own (i) next to the command it is about.
 					infoBody(
-						'<div class="ol-note ol-warn">' +
+						'<div class="dsach-ghi ol-warn">' +
 							ic('shield') +
 							'<span>' +
 							esc(t('ol.dk_canh_bao')) +
 							'</span></div>',
 					) +
-					'<div class="ol-step">' +
+					'<div class="dsach-buoc">' +
 					esc(t('ol.dk_b4')) +
 					'</div>'
-				: '<div class="ol-step">1. ' +
+				: '<div class="dsach-buoc">1. ' +
 					esc(t('ol.step_install')) +
 					'</div>' +
-					'<div class="ol-cmd"><code>' +
+					'<div class="dsach-lenh"><code>' +
 					esc(command) +
 					'</code>' +
 					'<button class="gcard-btn ol-copy" type="button">' +
@@ -4373,15 +4373,15 @@
 					' ' +
 					esc(t('common.copy')) +
 					'</button></div>' +
-					'<div class="ol-step">2. ' +
+					'<div class="dsach-buoc">2. ' +
 					esc(t('ol.step_endpoint')) +
 					'</div>') +
 			// ĐIỀN SẴN chứ không để trong placeholder. Đã gặp: "ghi điền địa chỉ này
 			// mà không biết là địa chỉ nào" - đúng, vì chữ xám trong ô nhập trông như gợi ý chứ
 			// không như một giá trị, lại còn bị ô hẹp cắt cụt giữa chừng. Dò ra được thì điền
 			// thẳng vào: người dùng chỉ việc bấm Kết nối.
-			'<div class="ol-row">' +
-			'<input class="ol-in ol-ep" placeholder="' +
+			'<div class="dsach-hang">' +
+			'<input class="dsach-vao ol-ep" placeholder="' +
 			esc(window.t('cs.ol_ep_ph')) +
 			'"' +
 			(info.goi_y_endpoint ? ' value="' + esc(info.goi_y_endpoint) + '"' : '') +
@@ -4394,12 +4394,12 @@
 			// tự tìm, kèm đúng một lệnh tìm. Im lặng để ô trống là đẩy người dùng vào ngõ cụt.
 			// It is the only instruction for the empty box, so it stays open.
 			(inDocker && !info.goi_y_endpoint
-				? '<div class="ol-note ol-warn">' +
+				? '<div class="dsach-ghi ol-warn">' +
 					ic('triangle-alert') +
 					'<span>' +
 					esc(t('ol.dk_khong_do_duoc')) +
 					'</span></div>' +
-					'<div class="ol-cmd"><code>' +
+					'<div class="dsach-lenh"><code>' +
 					esc(OL_LENH_TIM_CONG) +
 					'</code>' +
 					'<button class="gcard-btn ol-copy3" type="button">' +
@@ -4409,7 +4409,7 @@
 					'</button></div>'
 				: '') +
 			(info.error
-				? '<div class="ol-err">' +
+				? '<div class="dsach-loi">' +
 					ic('triangle-alert') +
 					'<span>' +
 					esc(info.error) +
@@ -4422,7 +4422,7 @@
 			// bằng đúng một lệnh - đưa lệnh đó và cách đọc kết quả, thay vì để người dùng đoán.
 			(info.error && inDocker
 				? infoBody(
-						'<div class="ol-note">' +
+						'<div class="dsach-ghi">' +
 							ic('terminal') +
 							'<span>' +
 							esc(t('ol.dk_chan_doan')) +
@@ -4488,22 +4488,22 @@
 
 	async function olVeDaNoi(node, info) {
 		node.innerHTML =
-			'<div class="gcard ol-conn">' +
-			'<span class="ol-dot on"></span>' +
-			'<div class="grow"><div class="ol-conn-name">' +
+			'<div class="theg dsach-noi2">' +
+			'<span class="dsach-cham on"></span>' +
+			'<div class="grow"><div class="dsach-noi2-ten">' +
 			esc(t('ol.connected')) +
 			'</div>' +
-			'<div class="ol-conn-ep">' +
+			'<div class="dsach-noi2-ep">' +
 			esc(info.endpoint) +
 			'</div></div>' +
 			'<button class="gcard-btn ol-doi" type="button">' +
 			esc(t('ol.change_ep')) +
 			'</button>' +
 			'</div>' +
-			'<div class="ol-sect" id="olSpecs"></div>' +
-			'<div class="ol-sect" id="olRec"></div>' +
-			'<div class="ol-sect" id="olInst"></div>' +
-			'<div class="ol-sect" id="olSearch"></div>';
+			'<div class="dsach-sect" id="olSpecs"></div>' +
+			'<div class="dsach-sect" id="olRec"></div>' +
+			'<div class="dsach-sect" id="olInst"></div>' +
+			'<div class="dsach-sect" id="olSearch"></div>';
 		node.querySelector('.ol-doi').onclick = async () => {
 			if (!confirm(t('ol.confirm_change'))) return;
 			const form = new FormData();
@@ -4527,13 +4527,13 @@
 		}
 		const specs = data.specs || {};
 		const autoDetected = specs.source === 'auto';
-		const chip = (icon, label) => '<span class="ol-chip">' + ic(icon) + esc(label) + '</span>';
+		const chip = (icon, label) => '<span class="dsach-the">' + ic(icon) + esc(label) + '</span>';
 		let markup = '';
 		if (specs.source === 'unknown') {
 			// Không đoán bừa: nói thẳng là chưa biết, và vì sao lại chưa biết được.
 			// Folded into (i) next to the section title.
 			markup = infoBody(
-				'<div class="ol-note">' +
+				'<div class="dsach-ghi">' +
 					ic('triangle-alert') +
 					'<span>' +
 					esc(t('ol.specs_unknown')) +
@@ -4541,7 +4541,7 @@
 			);
 		} else {
 			markup =
-				'<div class="ol-chips">' +
+				'<div class="dsach-cacthe2">' +
 				chip('cpu', t('ol.ram') + ': ' + olGb(specs.ram_gb)) +
 				(specs.has_gpu
 					? chip('zap', specs.vram_gb ? 'GPU ' + olGb(specs.vram_gb) : specs.gpu_name || 'GPU')
@@ -4553,20 +4553,20 @@
 				'</div>';
 		}
 		specsEl.innerHTML =
-			'<h3 class="ol-h">' +
+			'<h3 class="dsach-dauh">' +
 			ic('cpu') +
 			' ' +
 			esc(t('ol.specs_title')) +
 			(specs.source === 'unknown' ? infoBtn() : '') +
 			'</h3>' +
 			markup +
-			'<div class="ol-row ol-specs-form">' +
-			'<input class="ol-in ol-ram" type="number" min="0" step="1" placeholder="' +
+			'<div class="dsach-hang dsach-specs-phieu">' +
+			'<input class="dsach-vao ol-ram" type="number" min="0" step="1" placeholder="' +
 			esc(t('ol.ram_ph')) +
 			'" value="' +
 			(specs.ram_gb || '') +
 			'">' +
-			'<input class="ol-in ol-vram" type="number" min="0" step="1" placeholder="' +
+			'<input class="dsach-vao ol-vram" type="number" min="0" step="1" placeholder="' +
 			esc(t('ol.vram_ph')) +
 			'" value="' +
 			(specs.vram_gb || '') +
@@ -4575,7 +4575,7 @@
 			esc(t('ol.save_specs')) +
 			'</button>' +
 			'</div>' +
-			'<div class="ol-hint">' +
+			'<div class="dsach-nhac">' +
 			esc(t('ol.specs_hint')) +
 			'</div>';
 		specsEl.querySelector('.ol-luu-specs').onclick = async () => {
@@ -4595,7 +4595,7 @@
 
 	function olTheModel(model, context) {
 		const actionHtml = model.installed
-			? '<span class="ol-done">' + ic('circle-check') + ' ' + esc(t('ol.installed')) + '</span>'
+			? '<span class="dsach-xong">' + ic('circle-check') + ' ' + esc(t('ol.installed')) + '</span>'
 			: '<button class="gcard-btn primary ol-tai" type="button" data-model="' +
 				esc(model.name) +
 				'">' +
@@ -4604,23 +4604,23 @@
 				esc(t('ol.pull')) +
 				'</button>';
 		return (
-			'<div class="ol-card" data-model="' +
+			'<div class="dsach-the3" data-model="' +
 			esc(model.name) +
 			'">' +
-			'<div class="ol-card-top"><span class="ol-card-name">' +
+			'<div class="dsach-the3-tren"><span class="dsach-the3-ten">' +
 			esc(model.name) +
 			'</span>' +
-			'<span class="ol-card-size">' +
+			'<span class="dsach-the3-co">' +
 			olGb(model.size_gb) +
 			'</span></div>' +
-			'<div class="ol-card-desc">' +
+			'<div class="dsach-the3-mta">' +
 			esc(model.description || '') +
 			'</div>' +
-			(model.note ? '<div class="ol-card-note">' + esc(model.note) + '</div>' : '') +
-			'<div class="ol-tags">' +
-			(model.tags || []).map((tag) => '<span class="ol-tag">' + esc(tag) + '</span>').join('') +
+			(model.note ? '<div class="dsach-the3-ghi">' + esc(model.note) + '</div>' : '') +
+			'<div class="dsach-nhan3">' +
+			(model.tags || []).map((tag) => '<span class="dsach-nhan">' + esc(tag) + '</span>').join('') +
 			'</div>' +
-			'<div class="ol-card-act">' +
+			'<div class="dsach-the3-lam1">' +
 			actionHtml +
 			'</div>' +
 			'</div>'
@@ -4636,18 +4636,18 @@
 	/** Tải một model, đổ tiến độ ngay trên thẻ đó. Huỷ = đóng luồng; Ollama tự tiếp tục từ chỗ
 	 *  dở ở lần tải sau nên không mất phần đã tải, và không có gì phải dọn. */
 	function olTai(button, onDone) {
-		const the = button.closest('.ol-card') || button.parentElement;
+		const the = button.closest('.dsach-the3') || button.parentElement;
 		const modelName = button.dataset.model;
 		const box = button.parentElement;
 		box.innerHTML =
-			'<div class="ol-prog"><div class="ol-prog-track"><div class="ol-prog-fill"></div></div>' +
-			'<div class="ol-prog-lbl"><span class="ol-prog-txt">' +
+			'<div class="dsach-tien"><div class="dsach-tien-track"><div class="dsach-tien-to2"></div></div>' +
+			'<div class="dsach-tien-nhan2"><span class="ol-prog-txt">' +
 			esc(t('ol.pulling')) +
 			'</span>' +
 			'<button class="gcard-btn ol-huy" type="button">' +
 			esc(t('ol.cancel')) +
 			'</button></div></div>';
-		const fill = box.querySelector('.ol-prog-fill');
+		const fill = box.querySelector('.dsach-tien-to2');
 		const progressText = box.querySelector('.ol-prog-txt');
 		const abort = new AbortController();
 		box.querySelector('.ol-huy').onclick = () => {
@@ -4717,18 +4717,18 @@
 		}
 		const models = data.models || [];
 		recEl.innerHTML =
-			'<h3 class="ol-h">' +
+			'<h3 class="dsach-dauh">' +
 			ic('sparkles') +
 			' ' +
 			esc(t('ol.rec_title')) +
-			'<span class="ol-h-sub">' +
+			'<span class="dsach-dauh-duoi">' +
 			esc(t('ol.rec_sub')) +
 			'</span></h3>' +
 			(models.length
-				? '<div class="ol-grid">' + models.map((model) => olTheModel(model)).join('') + '</div>'
-				: '<div class="ol-empty-line">' + esc(t('ol.rec_none')) + '</div>') +
+				? '<div class="dsach-luoi">' + models.map((model) => olTheModel(model)).join('') + '</div>'
+				: '<div class="dsach-trong-dong">' + esc(t('ol.rec_none')) + '</div>') +
 			(data.catalog_source === 'builtin'
-				? '<div class="ol-hint">' + esc(t('ol.catalog_builtin')) + '</div>'
+				? '<div class="dsach-nhac">' + esc(t('ol.catalog_builtin')) + '</div>'
 				: '');
 		olNoiNutTai(recEl, () => {
 			olVeGoiY(node);
@@ -4762,39 +4762,39 @@
 				? model.chat_duoc
 				: !/embed/i.test((model && model.name) || '');
 		instEl.innerHTML =
-			'<h3 class="ol-h">' +
+			'<h3 class="dsach-dauh">' +
 			ic('database') +
 			' ' +
 			esc(t('ol.inst_title')) +
-			'<span class="ol-h-sub">' +
+			'<span class="dsach-dauh-duoi">' +
 			models.length +
 			'</span></h3>' +
 			(vuaDat
-				? '<div class="ol-hint ol-ok">' + esc(t('ol.set_main_ok', { ten: vuaDat })) + '</div>'
+				? '<div class="dsach-nhac ol-ok">' + esc(t('ol.set_main_ok', { ten: vuaDat })) + '</div>'
 				: '') +
 			(models.length
 				? '<div class="ol-list">' +
 					models
 						.map(
 							(model) =>
-								'<div class="ol-row-item">' +
-								'<span class="ol-row-ico">' +
+								'<div class="dsach-hang-muc">' +
+								'<span class="dsach-hang-hinh">' +
 								ic('cpu') +
 								'</span>' +
-								'<span class="grow"><span class="ol-row-name">' +
+								'<span class="grow"><span class="dsach-hang-ten">' +
 								esc(model.name) +
 								(laChinh(model.name)
-									? '<span class="ol-badge ol-badge-main">' + esc(t('ol.is_main')) + '</span>'
+									? '<span class="dsach-huy dsach-huy-chinh">' + esc(t('ol.is_main')) + '</span>'
 									: '') +
-								(model.loaded ? '<span class="ol-badge">' + esc(t('ol.loaded')) + '</span>' : '') +
+								(model.loaded ? '<span class="dsach-huy">' + esc(t('ol.loaded')) + '</span>' : '') +
 								'</span>' +
-								'<span class="ol-row-meta">' +
+								'<span class="dsach-hang-phu">' +
 								olGb(model.size_gb) +
 								'</span></span>' +
 								// Đã gặp: người dùng hỏi "sao có 2 model mà chỉ 1 dùng được". Bản cũ chỉ LẶNG LẼ
 								// bỏ nút đi, nên không có cách nào biết vì sao ngoài việc đi hỏi. Nói ra.
 								(!chatDuoc(model)
-									? '<span class="ol-row-note">' +
+									? '<span class="dsach-hang-ghi">' +
 										ic('info') +
 										' ' +
 										esc(t('ol.embed_note')) +
@@ -4819,7 +4819,7 @@
 						)
 						.join('') +
 					'</div>'
-				: '<div class="ol-empty-line">' + esc(t('ol.inst_none')) + '</div>');
+				: '<div class="dsach-trong-dong">' + esc(t('ol.inst_none')) + '</div>');
 		instEl.querySelectorAll('.ol-main').forEach((btn) => {
 			btn.onclick = async () => {
 				btn.disabled = true;
@@ -4847,24 +4847,24 @@
 		const searchEl = el.querySelector('#olSearch');
 		if (!searchEl) return;
 		const chip = (key, label) =>
-			'<button class="ol-fchip" data-cap="' + key + '" type="button">' + esc(label) + '</button>';
+			'<button class="dsach-fchip" data-cap="' + key + '" type="button">' + esc(label) + '</button>';
 		searchEl.innerHTML =
-			'<h3 class="ol-h">' +
+			'<h3 class="dsach-dauh">' +
 			ic('search') +
 			' ' +
 			esc(t('ol.find_title')) +
 			'</h3>' +
-			'<div class="ol-row"><input class="ol-in ol-q" placeholder="' +
+			'<div class="dsach-hang"><input class="dsach-vao ol-q" placeholder="' +
 			esc(t('ol.find_ph')) +
 			'"></div>' +
-			'<div class="ol-chips ol-filters">' +
+			'<div class="dsach-cacthe2 ol-filters">' +
 			chip('', t('ol.cap_all')) +
 			chip('tools', 'tools') +
 			chip('thinking', 'thinking') +
 			chip('vision', 'vision') +
 			chip('embedding', 'embedding') +
 			'</div>' +
-			'<div class="ol-grid ol-kq"></div>';
+			'<div class="dsach-luoi ol-kq"></div>';
 		const kq = searchEl.querySelector('.ol-kq');
 		const o = searchEl.querySelector('.ol-q');
 		let cap = '';
@@ -4880,7 +4880,7 @@
 			const models = data.models || [];
 			kq.innerHTML = models.length
 				? models.map((model) => olTheModel(model)).join('')
-				: '<div class="ol-empty-line">' + esc(t('ol.find_none')) + '</div>';
+				: '<div class="dsach-trong-dong">' + esc(t('ol.find_none')) + '</div>';
 			olNoiNutTai(kq, () => {
 				olVeDaCai(el);
 				chay();
@@ -4890,16 +4890,16 @@
 			clearTimeout(tick);
 			tick = setTimeout(chay, 300);
 		};
-		searchEl.querySelectorAll('.ol-fchip').forEach((btn) => {
+		searchEl.querySelectorAll('.dsach-fchip').forEach((btn) => {
 			btn.onclick = () => {
 				cap = btn.dataset.cap;
 				searchEl
-					.querySelectorAll('.ol-fchip')
+					.querySelectorAll('.dsach-fchip')
 					.forEach((chipEl) => chipEl.classList.toggle('on', chipEl === btn));
 				chay();
 			};
 		});
-		searchEl.querySelector('.ol-fchip[data-cap=""]').classList.add('on');
+		searchEl.querySelector('.dsach-fchip[data-cap=""]').classList.add('on');
 		chay();
 	}
 
@@ -5025,7 +5025,7 @@
 		const chatLive = (entry, order) => !!order && order.idx > 0 && R.chat_in_use === entry.id;
 		const ordGrip = (entry, order) =>
 			order && connList.length > 1
-				? `<button type="button" class="ord-grip" aria-label="${esc(t('models.ord_drag', { ten: entry.label }))}">${ORD_GRIP}</button>`
+				? `<button type="button" class="xep-cam" aria-label="${esc(t('models.ord_drag', { ten: entry.label }))}">${ORD_GRIP}</button>`
 				: '';
 		// the badges stand at the end of the
 		// chip row on every screen, so the head keeps the name and status whole: MAIN or Fallback N, IN USE when chat
@@ -5034,17 +5034,17 @@
 		const ordBadges = (entry, order) =>
 			!order
 				? ''
-				: `<div class="ord-badges-m">${
+				: `<div class="xep-badges-m">${
 						order.idx === 0
-							? `<span class="prov-badge">${ic('star')}${esc(t('models.ord_main'))}</span>`
-							: `<span class="ord-pos">${esc(t('models.ord_backup', { n: order.idx }))}</span>`
+							? `<span class="nguon-huy">${ic('star')}${esc(t('models.ord_main'))}</span>`
+							: `<span class="xep-vitri">${esc(t('models.ord_backup', { n: order.idx }))}</span>`
 					}${
 						chatLive(entry, order)
-							? `<span class="prov-badge ord-live">${ic('zap')}${esc(t('models.ord_live'))}</span>`
+							? `<span class="nguon-huy ord-live">${ic('zap')}${esc(t('models.ord_live'))}</span>`
 							: ''
 					}${
 						isBg(entry)
-							? `<span class="prov-badge ord-bgb">${ic('workflow')}${esc(t('models.badge_bg'))}</span>`
+							? `<span class="nguon-huy ord-bgb">${ic('workflow')}${esc(t('models.badge_bg'))}</span>`
 							: ''
 					}</div>`;
 		// Fast mode is one setting for the whole app (the composer's bolt); a chip shows the bolt while it is on and the
@@ -5058,13 +5058,13 @@
 		const effChip = (provId, level) => {
 			const mdl = provId === '__bg' ? bgCfg.model : prof(provId).model;
 			const vendor = provId === '__bg' ? bgCfg.provider : provId;
-			return `<button type="button" class="cp-eff ord-echip" data-ordpop="eff" aria-expanded="false" title="${esc(t('eff.head'))}"><span class="ord-etxt">${esc(effName(level))}</span><span class="cp-eff-fast ord-fast" data-ok="${fastOk(vendor, mdl) ? 1 : 0}"${m.fast === true && fastOk(vendor, mdl) ? '' : ' hidden'}>${FAST_BOLT}</span><span class="mb-caret">▾</span></button>`;
+			return `<button type="button" class="hopc-eff ord-echip" data-ordpop="eff" aria-expanded="false" title="${esc(t('eff.head'))}"><span class="ord-etxt">${esc(effName(level))}</span><span class="hopc-eff-nhanh2 ord-fast" data-ok="${fastOk(vendor, mdl) ? 1 : 0}"${m.fast === true && fastOk(vendor, mdl) ? '' : ' hidden'}>${FAST_BOLT}</span><span class="mauchon-mui2">▾</span></button>`;
 		};
 		const ordChips = (entry, order) => {
 			if (!order) return '';
 			const profile = prof(entry.id);
-			return `<div class="ord-chips" data-p="${esc(entry.id)}">
-          <button type="button" class="mb-chip ord-mchip" data-ordpop="model" aria-expanded="false" title="${esc(t('models.change_model'))}">${ic('cpu')}<span class="ord-mtxt">${esc(profile.model || defName(entry.id))}</span>${ic('chevron-up', { cls: 'ord-up' })}</button>
+			return `<div class="xep-cacthe2" data-p="${esc(entry.id)}">
+          <button type="button" class="mauchon-the xep-mchip" data-ordpop="model" aria-expanded="false" title="${esc(t('models.change_model'))}">${ic('cpu')}<span class="xep-mtxt">${esc(profile.model || defName(entry.id))}</span>${ic('chevron-up', { cls: 'xep-len' })}</button>
           ${entry.id === 'muse' ? '' : effChip(entry.id, profile.reasoning)}
           ${ordBadges(entry, order)}
         </div>`;
@@ -5073,7 +5073,7 @@
 		// ⋯ button that opens one sheet with all it can do (model, effort, make MAIN, move, add, check, disconnect).
 		const cardMenuBtn = (entry, order) =>
 			order
-				? `<button type="button" class="ord-ib ord-cmenu" data-cmenu="${esc(entry.id)}" aria-haspopup="dialog" aria-label="${esc(t('models.card_menu', { ten: entry.label }))}">${ic('ellipsis')}</button>`
+				? `<button type="button" class="xep-ib xep-cmenu" data-cmenu="${esc(entry.id)}" aria-haspopup="dialog" aria-label="${esc(t('models.card_menu', { ten: entry.label }))}">${ic('ellipsis')}</button>`
 				: '';
 		// A card the router skips because a quota refusal marked it: say so and until when, with "Use again now". Before,
 		// the page only showed the next card as "in use" and the owner could not tell why MAIN was passed over.
@@ -5087,11 +5087,11 @@
 				day: '2-digit',
 				month: '2-digit',
 			});
-			return `<div class="ord-limit">${WARN_ICON} <span>${esc(t('models.limited_until', { gio }))}</span>
+			return `<div class="xep-limit">${WARN_ICON} <span>${esc(t('models.limited_until', { gio }))}</span>
           <button type="button" class="gcard-btn ghost" data-retry="${esc(entry.id)}">${esc(t('models.retry_now'))}</button></div>`;
 		};
 		const cardOpen = (entry, order) =>
-			`<div class="prov-card${(order ? order.idx === 0 : entry.is_main) ? ' main' : ''}${order ? ' ord-card' : ''}${chatLive(entry, order) ? ' ord-inuse' : ''}"${order ? ` data-dnd="prov" data-p="${esc(entry.id)}"` : ` data-offp="${esc(entry.id)}"`}>`;
+			`<div class="nguon-the3${(order ? order.idx === 0 : entry.is_main) ? ' main' : ''}${order ? ' ord-card' : ''}${chatLive(entry, order) ? ' ord-inuse' : ''}"${order ? ` data-dnd="prov" data-p="${esc(entry.id)}"` : ` data-offp="${esc(entry.id)}"`}>`;
 		// The account a provider runs on now: the first one switched on and not resting (model_routing.active_account).
 		const nowS = Date.now() / 1000;
 		const acctReady = (acct) => acct.enabled && !(acct.resting_until > nowS);
@@ -5118,17 +5118,17 @@
 					const dotClass = !acct.enabled ? 'off' : acct.resting_until > nowS ? 'rest' : 'ready';
 					const chips =
 						(isActive && chatUse
-							? `<span class="ord-pill chat">${esc(t('models.acct_chat'))}</span>`
+							? `<span class="xep-vien chat">${esc(t('models.acct_chat'))}</span>`
 							: '') +
 						(isActive && bgOn
-							? `<span class="ord-pill bg">${esc(t('models.acct_bg'))}</span>`
+							? `<span class="xep-vien bg">${esc(t('models.acct_bg'))}</span>`
 							: '');
-					return `<li class="ord-acct${acct.enabled ? '' : ' off'}${isActive && chatUse ? ' inuse' : isActive && bgOn ? ' inuse-bg' : ''}" data-dnd="acct:${esc(entry.id)}" data-id="${esc(acct.id)}">
-            <span class="ord-ai">${ic('key-round')}</span>
-            <span class="ord-atxt"><span class="ord-aname">${esc(acct.label)}</span>
-              <span class="ord-ast ${dotClass}">${ic(ST_IC[dotClass])}${acct.key ? esc(acct.key) + ' · ' : ''}${esc(statusText)}</span>${chips}</span>
-            <span class="ord-actl">
-              <button type="button" class="ord-ib" data-acct-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: acct.label }))}">${ic('ellipsis')}</button>
+					return `<li class="xep-acct${acct.enabled ? '' : ' off'}${isActive && chatUse ? ' inuse' : isActive && bgOn ? ' inuse-bg' : ''}" data-dnd="acct:${esc(entry.id)}" data-id="${esc(acct.id)}">
+            <span class="xep-ai2">${ic('key-round')}</span>
+            <span class="xep-atxt"><span class="xep-aname">${esc(acct.label)}</span>
+              <span class="xep-ast ${dotClass}">${ic(ST_IC[dotClass])}${acct.key ? esc(acct.key) + ' · ' : ''}${esc(statusText)}</span>${chips}</span>
+            <span class="xep-actl">
+              <button type="button" class="xep-ib" data-acct-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: acct.label }))}">${ic('ellipsis')}</button>
             </span> </li>`;
 				})
 				.join('');
@@ -5203,24 +5203,24 @@
 											: 'ready';
 								const chips =
 									(isActive && chatUse
-										? `<span class="ord-pill chat">${esc(t('models.acct_chat'))}</span>`
+										? `<span class="xep-vien chat">${esc(t('models.acct_chat'))}</span>`
 										: '') +
 									(isActive && bgOn
-										? `<span class="ord-pill bg">${esc(t('models.acct_bg'))}</span>`
+										? `<span class="xep-vien bg">${esc(t('models.acct_bg'))}</span>`
 										: '');
-								return `<li class="ord-acct${acct.enabled ? '' : ' off'}${isActive && chatUse ? ' inuse' : isActive && bgOn ? ' inuse-bg' : ''}" data-dnd="pacct:${esc(entry.id)}" data-id="${esc(acct.id)}">
-            <span class="ord-ai">${ic('user')}</span>
-            <span class="ord-atxt"><span class="ord-aname">${esc(title)}</span>
-              <span class="ord-ast ${dotClass}">${ic(ST_IC[dotClass])}${esc(statusText)}</span>${chips}</span>
-            <span class="ord-actl">
-              <button type="button" class="ord-ib" data-acct-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: title }))}">${ic('ellipsis')}</button>
+								return `<li class="xep-acct${acct.enabled ? '' : ' off'}${isActive && chatUse ? ' inuse' : isActive && bgOn ? ' inuse-bg' : ''}" data-dnd="pacct:${esc(entry.id)}" data-id="${esc(acct.id)}">
+            <span class="xep-ai2">${ic('user')}</span>
+            <span class="xep-atxt"><span class="xep-aname">${esc(title)}</span>
+              <span class="xep-ast ${dotClass}">${ic(ST_IC[dotClass])}${esc(statusText)}</span>${chips}</span>
+            <span class="xep-actl">
+              <button type="button" class="xep-ib" data-acct-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: title }))}">${ic('ellipsis')}</button>
             </span> </li>`;
 							})
 							.join('');
 			// Adding an account happens in a pull-up sheet (bindOrderCards); the card lists the accounts once there are two.
 			return count > 1
-				? `<div class="ord-pacct" data-p="${esc(entry.id)}">
-          <div class="prov-auth-title">${esc(t('models.pacct_h'))}${infoBtn()}</div>${infoBody(esc(t(entry.id === 'antigravity-cli' ? 'models.agy_pacct_note' : 'models.pacct_note')))}
+				? `<div class="xep-pacct" data-p="${esc(entry.id)}">
+          <div class="nguon-dnhap-tde">${esc(t('models.pacct_h'))}${infoBtn()}</div>${infoBody(esc(t(entry.id === 'antigravity-cli' ? 'models.agy_pacct_note' : 'models.pacct_note')))}
           <ol class="ord-accts">${rows}</ol>
         </div>`
 				: '';
@@ -5233,7 +5233,7 @@
 		const logoTile = (entry, enabled) => {
 			const logos = window.NaotaProviderLogos,
 				svg = logos ? logos.svg(entry.id) : '';
-			return `<span class="prov-logo${svg ? '' : ' ic-tile'}">${svg || ic('key-round')}<span class="prov-dot${limitedAt[entry.id] ? ' rest' : enabled ? ' on' : ''}"></span></span>`;
+			return `<span class="nguon-logo${svg ? '' : ' ic-tile'}">${svg || ic('key-round')}<span class="nguon-cham${limitedAt[entry.id] ? ' rest' : enabled ? ' on' : ''}"></span></span>`;
 		};
 		// The small tag after the name says what pays for the card: the plan, or an API key.
 		const PLAN_TAG = {
@@ -5260,24 +5260,24 @@
 			if (!order) return '';
 			opt = opt || {};
 			const canDisc = !(entry.id === 'anthropic-cli' && entry.auth_mode === 'api_key');
-			return `<div class="ord-acts">
-          ${isBg(entry) ? '' : `<button type="button" class="ord-act" data-setbg="${esc(entry.id)}">${ic('workflow')}<span>${esc(t('models.use_bg'))}</span></button>`}
-          ${opt.check ? `<button type="button" class="ord-act" ${opt.check}="1">${ic('refresh-cw')}<span>${esc(t('models.check_short'))}</span></button>` : ''}
-          ${opt.add === 'plan' ? `<button type="button" class="ord-act" data-addacc="${esc(entry.id)}">${ic('user-plus')}<span>${esc(t('models.pacct_add'))}</span></button>` : ''}
-          ${opt.add === 'key' ? `<button type="button" class="ord-act" data-addkey="${esc(entry.id)}">${ic('plus')}<span>${esc(t('models.acct_add'))}</span></button>` : ''}
-          ${opt.add === 'muse' ? `<button type="button" class="ord-act" data-museadd="1">${ic('user-plus')}<span>${esc(t('models.pacct_add'))}</span></button>` : ''}
-          ${canDisc ? `<button type="button" class="ord-act danger" data-disccard="${esc(entry.id)}">${ic('log-out')}<span>${esc(t('models.disconnect'))}</span></button>` : ''}
+			return `<div class="xep-lam">
+          ${isBg(entry) ? '' : `<button type="button" class="xep-lam1" data-setbg="${esc(entry.id)}">${ic('workflow')}<span>${esc(t('models.use_bg'))}</span></button>`}
+          ${opt.check ? `<button type="button" class="xep-lam1" ${opt.check}="1">${ic('refresh-cw')}<span>${esc(t('models.check_short'))}</span></button>` : ''}
+          ${opt.add === 'plan' ? `<button type="button" class="xep-lam1" data-addacc="${esc(entry.id)}">${ic('user-plus')}<span>${esc(t('models.pacct_add'))}</span></button>` : ''}
+          ${opt.add === 'key' ? `<button type="button" class="xep-lam1" data-addkey="${esc(entry.id)}">${ic('plus')}<span>${esc(t('models.acct_add'))}</span></button>` : ''}
+          ${opt.add === 'muse' ? `<button type="button" class="xep-lam1" data-museadd="1">${ic('user-plus')}<span>${esc(t('models.pacct_add'))}</span></button>` : ''}
+          ${canDisc ? `<button type="button" class="xep-lam1 danger" data-disccard="${esc(entry.id)}">${ic('log-out')}<span>${esc(t('models.disconnect'))}</span></button>` : ''}
         </div>`;
 		};
 		const statusIc = (entry, enabled) =>
 			limitedAt[entry.id] ? ic('clock') : enabled ? ic('circle-check') : '';
 		const provHead = (entry, enabled, kindLabel, statusText, withInfo, order) => `
-        <div class="prov-head${order ? ' ord-head' : ''}">
+        <div class="nguon-dau${order ? ' xep-dau' : ''}">
           ${ordGrip(entry, order)}
           ${logoTile(entry, enabled)}
-          <div class="prov-info">
-            <div class="prov-name">${esc(entry.label)} <span class="prov-kind">${esc(kindTag(entry))}</span>${withInfo ? infoBtn() : ''}</div>
-            <div class="prov-status ${limitedAt[entry.id] && order ? 'rest' : enabled ? 'on' : ''}">${statusIc(entry, enabled)}<span>${statusIc(entry, enabled) ? String(statusText).replace(/^●\s*/, '') : statusText}${order ? esc(ordStatus(entry)) : ''}</span></div>
+          <div class="nguon-tin2">
+            <div class="nguon-ten">${esc(entry.label)} <span class="nguon-kieu">${esc(kindTag(entry))}</span>${withInfo ? infoBtn() : ''}</div>
+            <div class="nguon-tthai ${limitedAt[entry.id] && order ? 'rest' : enabled ? 'on' : ''}">${statusIc(entry, enabled)}<span>${statusIc(entry, enabled) ? String(statusText).replace(/^●\s*/, '') : statusText}${order ? esc(ordStatus(entry)) : ''}</span></div>
           </div> ${cardMenuBtn(entry, order)}
         </div>${ordChips(entry, order)}${limitLine(entry, order)}`;
 		// CLI chưa có trên máy (thẻ agy và grok). Bản Docker tự cài hai CLI này lúc khởi động,
@@ -5286,13 +5286,13 @@
 		const cliSetup = (entry, label) => {
 			if (entry.cli_found) return '';
 			if (entry.tu_cai === 'installing') {
-				return `<div class="prov-steps"><div>${ic('loader', { cls: 'ic-spin' })} ${esc(t('models.cli_auto_installing', { ten: label }))}</div></div>`;
+				return `<div class="nguon-cacbuoc"><div>${ic('loader', { cls: 'ic-spin' })} ${esc(t('models.cli_auto_installing', { ten: label }))}</div></div>`;
 			}
 			const header =
 				entry.tu_cai === 'failed'
 					? t('models.cli_auto_failed', { ten: label })
 					: t('models.cli_install');
-			return `<div class="prov-steps"><div>${esc(header)}<br><code>${esc(entry.cai_lenh || '')}</code></div></div>`;
+			return `<div class="nguon-cacbuoc"><div>${esc(header)}<br><code>${esc(entry.cai_lenh || '')}</code></div></div>`;
 		};
 		// Muse: accounts are pasted cookies kept by Muse Gateway (server/muse.py); no Effort. Extra
 		// model names go in the gateway sheet. Not connected: name, cookie, Connect, help and gateway folded.
@@ -5308,32 +5308,32 @@
 								? t('models.muse_acct_err')
 								: t('models.acct_ready');
 					const title = acct.label || t('models.muse_acct_n');
-					return `<li class="ord-acct${acct.enabled ? '' : ' off'}" data-muse-acct="${esc(acct.id)}">
-          <span class="ord-ai">${ic('user')}</span>
-          <span class="ord-atxt"><span class="ord-aname">${esc(title)}</span>
-            <span class="ord-ast ${dotClass}">${ic(MUSE_IC[dotClass])}${esc(statusText)}</span></span>
-          <span class="ord-actl">
-            <button type="button" class="ord-ib" data-muse-menu="${esc(acct.id)}" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: title }))}">${ic('ellipsis')}</button>
+					return `<li class="xep-acct${acct.enabled ? '' : ' off'}" data-muse-acct="${esc(acct.id)}">
+          <span class="xep-ai2">${ic('user')}</span>
+          <span class="xep-atxt"><span class="xep-aname">${esc(title)}</span>
+            <span class="xep-ast ${dotClass}">${ic(MUSE_IC[dotClass])}${esc(statusText)}</span></span>
+          <span class="xep-actl">
+            <button type="button" class="xep-ib" data-muse-menu="${esc(acct.id)}" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: title }))}">${ic('ellipsis')}</button>
           </span> </li>`;
 				})
 				.join('');
 		const museForm = (
 			entry,
 			museData,
-		) => `<div class="prov-action muse-form" style="flex-wrap:wrap">
-          <input class="js-input prov-acname" data-muse-f="label" maxlength="60" autocomplete="off" spellcheck="false" placeholder="${esc(t('models.acname_ph'))}">
-          <textarea class="js-input muse-cookie" data-muse-f="cookie" rows="3" autocomplete="off" spellcheck="false" placeholder="${esc(t('models.muse_cookie_ph'))}"></textarea>
+		) => `<div class="nguon-action nhac-phieu" style="flex-wrap:wrap">
+          <input class="nhap-o nguon-acname" data-muse-f="label" maxlength="60" autocomplete="off" spellcheck="false" placeholder="${esc(t('models.acname_ph'))}">
+          <textarea class="nhap-o nhac-cookie" data-muse-f="cookie" rows="3" autocomplete="off" spellcheck="false" placeholder="${esc(t('models.muse_cookie_ph'))}"></textarea>
           <button class="gcard-btn" data-muse-connect="1">${esc(t('models.muse_connect'))}</button>
-          <span id="museMsg" class="gcard-meta" style="flex:1;min-width:200px"></span>
+          <span id="nhacTin" class="theg-phu" style="flex:1;min-width:200px"></span>
         </div>
-        <details class="prov-help"><summary>${esc(t('models.muse_cookie_q'))}</summary>
-          <ol class="muse-steps"><li>${esc(t('models.muse_step1'))}</li><li>${esc(t('models.muse_step2'))}</li>
+        <details class="nguon-giup"><summary>${esc(t('models.muse_cookie_q'))}</summary>
+          <ol class="nhac-cacbuoc"><li>${esc(t('models.muse_step1'))}</li><li>${esc(t('models.muse_step2'))}</li>
             <li>${esc(t('models.muse_step3'))}</li><li>${esc(t('models.muse_step4'))}</li></ol></details>
-        <details class="prov-help"${museData.ok === false ? ' open' : ''}><summary>${esc(t('models.muse_gw_q'))}</summary>
-          <div class="muse-gw">
-            <input class="js-input" data-muse-f="base" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${esc(t('models.muse_base_ph'))}" value="${esc(entry.muse_base || '')}">
-            <input class="js-input" data-muse-f="key" ${SECRET_ATTRS} placeholder="${esc(t(museData.key_from === 'page' ? 'models.muse_key_keep' : 'models.muse_key_ph'))}">
-            <div class="gcard-meta">${esc(t('models.muse_gw_note'))}</div>
+        <details class="nguon-giup"${museData.ok === false ? ' open' : ''}><summary>${esc(t('models.muse_gw_q'))}</summary>
+          <div class="nhac-gw">
+            <input class="nhap-o" data-muse-f="base" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${esc(t('models.muse_base_ph'))}" value="${esc(entry.muse_base || '')}">
+            <input class="nhap-o" data-muse-f="key" ${SECRET_ATTRS} placeholder="${esc(t(museData.key_from === 'page' ? 'models.muse_key_keep' : 'models.muse_key_ph'))}">
+            <div class="theg-phu">${esc(t('models.muse_gw_note'))}</div>
           </div></details>`;
 		const museCard = (entry, order) => {
 			const muse = entry.muse || {};
@@ -5347,7 +5347,7 @@
 			return `${cardOpen(entry, order)}
           ${provHead(entry, isOn, '', statusText, true, order)}
           ${infoBody(esc(t('models.muse_note')))}
-          ${muse.ok === false ? `<div class="prov-note warn"><div>${WARN_ICON} <b>${esc(t('models.muse_gw_down'))}</b></div><div>${esc(muse.error || '')}</div></div>` : ''}
+          ${muse.ok === false ? `<div class="nguon-ghi warn"><div>${WARN_ICON} <b>${esc(t('models.muse_gw_down'))}</b></div><div>${esc(muse.error || '')}</div></div>` : ''}
           ${isOn && order && list.length ? `<ol class="ord-accts" data-p="muse">${museRows(list)}</ol>` : ''}
           ${ordActs(entry, order, { add: isOn && order ? 'muse' : '' })}
           ${isOn && order ? '' : museForm(entry, muse)}
@@ -5374,11 +5374,11 @@
 				const how = p.docker
 					? `<div>${esc(t('models.cliw_docker'))}</div>`
 					: `<div>${esc(t('models.cliw_manual'))}</div>
-             <div class="prov-cmd"><code>${esc(p.cai_lenh || '')}</code></div>
+             <div class="nguon-lenh"><code>${esc(p.cai_lenh || '')}</code></div>
              <div>${esc(t(p.kind === 'cli' ? 'models.cliw_after' : 'models.cliw_after_plain'))}</div>
-             <details class="prov-help"><summary>${esc(t('models.cliw_help_q'))}</summary>
+             <details class="nguon-giup"><summary>${esc(t('models.cliw_help_q'))}</summary>
                <div>${esc(t('models.cliw_help', { env: p.cli_env || '' }))}</div></details>`;
-				return `<div class="prov-note warn" id="cliWarn-${label}">
+				return `<div class="nguon-ghi warn" id="cliWarn-${label}">
             <div>${WARN_ICON} <b>${esc(t('models.cli_missing'))} <code>${label}</code></b></div>
             <div>${esc(t(firstKey))}</div>
             ${how}
@@ -5395,10 +5395,10 @@
 				return `${cardOpen(p, order)}
           ${provHead(p, on, 'Device code', statusText, false, order)}
           ${cliWarn('codex')}
-          ${p.cli_found === false ? '' : `<div class="prov-note" id="codexUpd" style="display:none"></div>`}
+          ${p.cli_found === false ? '' : `<div class="nguon-ghi" id="codexUpd" style="display:none"></div>`}
           ${on ? planAccts(p, order) : ''}
           ${ordActs(p, order, { add: on && order && multiPlan.indexOf(p.id) >= 0 ? 'plan' : '' })}
-          <div class="prov-action" style="flex-wrap:wrap">
+          <div class="nguon-action" style="flex-wrap:wrap">
             ${
 							on && order
 								? ''
@@ -5407,7 +5407,7 @@
 									: `${acctNameField(p.id)}<button class="gcard-btn" data-oauth-login="1">${esc(t('models.login_gpt'))}</button>
                  <button class="gcard-btn ghost" data-oauth-browser="1">${esc(t('models.via_browser'))}</button>`
 						}
-            <span id="oauthMsg" class="gcard-meta" style="margin-left:10px;flex:1;min-width:220px"></span>
+            <span id="oauthMsg" class="theg-phu" style="margin-left:10px;flex:1;min-width:220px"></span>
           </div> </div>`;
 			}
 			if (p.id === 'grok-cli') {
@@ -5429,10 +5429,10 @@
           ${provHead(p, on, 'MCP/skill', statusText, true, order)}
           ${infoBody(esc(t('models.grok_note')))}
           ${cliSetup(p, 'Grok Build')}
-          <div id="grokBox" class="prov-steps" style="display:none"></div>
+          <div id="grokBox" class="nguon-cacbuoc" style="display:none"></div>
           ${on ? planAccts(p, order) : ''}
           ${ordActs(p, order, { check: 'data-grokcheck', add: on && multiPlan.indexOf(p.id) >= 0 ? 'plan' : '' })}
-          <div class="prov-action" style="flex-wrap:wrap">
+          <div class="nguon-action" style="flex-wrap:wrap">
             ${
 							on && order
 								? ''
@@ -5442,7 +5442,7 @@
 									: `${acctNameField(p.id)}<button class="gcard-btn" data-groklogin="1">${esc(t('auth.submit'))}</button>
                  <button class="gcard-btn ghost" data-grokcheck="1">${esc(t('qs.recheck'))}</button>`
 						}
-            <span id="grokMsg" class="gcard-meta" style="margin-left:10px;flex:1;min-width:200px">${on ? '' : esc(p.auth_error || '')}</span>
+            <span id="grokMsg" class="theg-phu" style="margin-left:10px;flex:1;min-width:200px">${on ? '' : esc(p.auth_error || '')}</span>
           </div> </div>`;
 			}
 			if (p.id === 'antigravity-cli') {
@@ -5475,16 +5475,16 @@
           ${
 						on || disabled
 							? ''
-							: `<div class="prov-steps">
+							: `<div class="nguon-cacbuoc">
             <div><b>${esc(t('models.agy_login'))}</b> <code>${esc(login.dang_nhap || 'agy')}</code>${login.ghi_chu || login.cuu_ho ? infoBtn() : ''}</div>
             ${login.ghi_chu || login.cuu_ho ? infoBody(esc(login.ghi_chu || '') + (login.cuu_ho ? `<div>${esc(login.cuu_ho)}</div>` : '')) : ''}
             <div>${esc(t('models.agy_done'))}</div>
           </div>`
 					}
-          ${disabled ? `<div class="ord-offnote">${ic('info')}<span>${esc(t('models.agy_off_note'))}</span></div>` : ''}
+          ${disabled ? `<div class="xep-offnote">${ic('info')}<span>${esc(t('models.agy_off_note'))}</span></div>` : ''}
           ${on ? planAccts(p, order) : ''}
           ${ordActs(p, order, { check: 'data-agycheck', add: on && multiPlan.indexOf(p.id) >= 0 ? 'plan' : '' })}
-          <div class="prov-action" style="flex-wrap:wrap">
+          <div class="nguon-action" style="flex-wrap:wrap">
             ${
 							disabled
 								? `<button class="gcard-btn" data-agyon="1">${ic('plug-zap')} ${esc(t('models.reconnect'))}</button>`
@@ -5493,7 +5493,7 @@
 									: `${on ? '' : acctNameField(p.id)}<button class="gcard-btn ghost" data-agycheck="1">${esc(t('qs.recheck'))}</button>
                  ${on ? `<button class="gcard-btn ghost" data-agydisc="1">${esc(t('models.disconnect'))}</button>` : ''}`
 						}
-            <span id="agyMsg" class="gcard-meta" style="margin-left:10px;flex:1;min-width:200px">${on || disabled ? '' : esc(p.auth_error || '')}</span>
+            <span id="agyMsg" class="theg-phu" style="margin-left:10px;flex:1;min-width:200px">${on || disabled ? '' : esc(p.auth_error || '')}</span>
           </div> </div>`;
 			}
 			if (p.kind === 'cli') {
@@ -5507,12 +5507,12 @@
 				// set to the API key here keeps that choice, checked, so it knows what runs and can move off it.
 				const byKey = p.auth_mode === 'api_key';
 				return `${cardOpen(p, order)}
-          <div class="prov-head${order ? ' ord-head' : ''}">
+          <div class="nguon-dau${order ? ' xep-dau' : ''}">
             ${ordGrip(p, order)}
             ${logoTile(p, p.cli_found !== false)}
-            <div class="prov-info">
-              <div class="prov-name">${esc(p.label)} <span class="prov-kind">${esc(kindTag(p))}</span></div>
-              <div class="prov-status" id="cliStatus">${esc(
+            <div class="nguon-tin2">
+              <div class="nguon-ten">${esc(p.label)} <span class="nguon-kieu">${esc(kindTag(p))}</span></div>
+              <div class="nguon-tthai" id="cliStatus">${esc(
 								p.cli_found === false
 									? t('models.st_no_cli', { ten: 'Claude Code' })
 									: t('models.checking'),
@@ -5521,23 +5521,23 @@
           </div>${ordChips(p, order)}${limitLine(p, order)}
           ${cliWarn('claude')}
           <div id="cliAction"></div>
-          <div class="prov-note" id="cliUpd"></div>
+          <div class="nguon-ghi" id="cliUpd"></div>
           ${
 						byKey
-							? `<div class="prov-auth">
-            <div class="prov-auth-title">${esc(t('models.auth_title'))}${infoBtn()}</div>
-            ${infoBody(`<div class="prov-auth-note"><b>${esc(t('models.auth_key'))}</b> ${esc(t('models.auth_key_d'))}</div>
-              <div class="prov-auth-note">${esc(t('models.auth_key_gone'))}</div>`)}
-            <label class="prov-auth-opt"><input type="radio" name="claudeAuth" value="subscription">
+							? `<div class="nguon-dnhap">
+            <div class="nguon-dnhap-tde">${esc(t('models.auth_title'))}${infoBtn()}</div>
+            ${infoBody(`<div class="nguon-dnhap-ghi"><b>${esc(t('models.auth_key'))}</b> ${esc(t('models.auth_key_d'))}</div>
+              <div class="nguon-dnhap-ghi">${esc(t('models.auth_key_gone'))}</div>`)}
+            <label class="nguon-dnhap-lua"><input type="radio" name="claudeAuth" value="subscription">
               <span><b>${esc(t('models.auth_sub'))}</b> ${esc(t('models.auth_sub_d'))}</span></label>
-            <label class="prov-auth-opt"><input type="radio" name="claudeAuth" value="api_key" checked>
+            <label class="nguon-dnhap-lua"><input type="radio" name="claudeAuth" value="api_key" checked>
               <span><b>${esc(t('models.auth_key'))}</b>
               ${p.auth_api_key_set ? '' : ` <i>${esc(t('models.auth_key_none'))}</i>`}</span></label>
           </div>`
 							: p.auth_warning
-								? `<div class="prov-auth">
-            <div class="prov-auth-warn">${WARN_ICON} ${esc(t('models.auth_warn_short'))}${infoBtn()}</div>
-            ${infoBody(`<div class="prov-auth-warn">${WARN_ICON} ${esc(p.auth_warning)}</div>`)}
+								? `<div class="nguon-dnhap">
+            <div class="nguon-dnhap-canh">${WARN_ICON} ${esc(t('models.auth_warn_short'))}${infoBtn()}</div>
+            ${infoBody(`<div class="nguon-dnhap-canh">${WARN_ICON} ${esc(p.auth_warning)}</div>`)}
           </div>`
 								: ''
 					}
@@ -5566,11 +5566,11 @@
 										})
 									: t('models.acct_ready');
 						const isLive = !!readyList[0] && readyList[0].id === gw.id && R.chat_in_use === p.id;
-						return `<li class="ord-acct${gw.enabled ? '' : ' off'}${isLive ? ' inuse' : ''}" data-dnd="adv:${esc(p.id)}" data-id="${esc(gw.id)}">
-              <span class="ord-ai">${ic('key-round')}</span>
-              <span class="ord-atxt"><span class="ord-aname">${esc(gw.label)}</span>
-                <span class="ord-ast ${dotClass}">${ic(ST_IC[dotClass])}${esc(gw.host)}${gw.key ? ' · ' + esc(gw.key) : ''} · ${esc(statusText)}</span></span>
-              <span class="ord-actl"><button type="button" class="ord-ib" data-adv-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: gw.label }))}">${ic('ellipsis')}</button></span>
+						return `<li class="xep-acct${gw.enabled ? '' : ' off'}${isLive ? ' inuse' : ''}" data-dnd="adv:${esc(p.id)}" data-id="${esc(gw.id)}">
+              <span class="xep-ai2">${ic('key-round')}</span>
+              <span class="xep-atxt"><span class="xep-aname">${esc(gw.label)}</span>
+                <span class="xep-ast ${dotClass}">${ic(ST_IC[dotClass])}${esc(gw.host)}${gw.key ? ' · ' + esc(gw.key) : ''} · ${esc(statusText)}</span></span>
+              <span class="xep-actl"><button type="button" class="xep-ib" data-adv-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: gw.label }))}">${ic('ellipsis')}</button></span>
             </li>`;
 					})
 					.join('');
@@ -5588,14 +5588,14 @@
 				return `${cardOpen(p, order)}
           ${provHead(p, on, 'MCP Naota', (on ? t('models.st_connected') : t('models.st_not_connected')) + ' · ' + p.models.length + ' model', true, order)}
           ${infoBody(esc(t('models.oc_note')))}
-          <div class="prov-action" style="flex-wrap:wrap">
-            <input class="js-input" id="ocLabel" spellcheck="false" style="flex:1 1 100%" placeholder="${esc(t('models.adv_label_ph'))}">
-            <input class="js-input" id="ocBase" inputmode="url" spellcheck="false" style="flex:1 1 100%" value="${esc(m.openai_compat_base || '')}" placeholder="${esc(t('models.oc_base_ph'))}">
-            <input class="js-input" id="ocModels" spellcheck="false" autocomplete="off" style="flex:1 1 100%;display:none" placeholder="${esc(t('models.adv_models_ph'))}">
-            <input class="js-input" id="ocKey" ${SECRET_ATTRS} style="flex:1" placeholder="${on && keyTail ? esc(t('models.key_change_ph', { duoi: keyTail })) : esc(t('models.oc_key_ph'))}">
+          <div class="nguon-action" style="flex-wrap:wrap">
+            <input class="nhap-o" id="ocLabel" spellcheck="false" style="flex:1 1 100%" placeholder="${esc(t('models.adv_label_ph'))}">
+            <input class="nhap-o" id="ocBase" inputmode="url" spellcheck="false" style="flex:1 1 100%" value="${esc(m.openai_compat_base || '')}" placeholder="${esc(t('models.oc_base_ph'))}">
+            <input class="nhap-o" id="ocModels" spellcheck="false" autocomplete="off" style="flex:1 1 100%;display:none" placeholder="${esc(t('models.adv_models_ph'))}">
+            <input class="nhap-o" id="ocKey" ${SECRET_ATTRS} style="flex:1" placeholder="${on && keyTail ? esc(t('models.key_change_ph', { duoi: keyTail })) : esc(t('models.oc_key_ph'))}">
             <button class="gcard-btn" id="ocSave">${on ? esc(t('common.save')) : esc(t('models.connect'))}</button>
             ${on ? `<button class="gcard-btn ghost" data-disc="${p.id}">${esc(t('models.disconnect'))}</button>` : ''}
-            <span id="ocMsg" class="gcard-meta" style="flex:1 1 100%"></span>
+            <span id="ocMsg" class="theg-phu" style="flex:1 1 100%"></span>
           </div> </div>`;
 			}
 			if (p.id === 'anthropic-compat') {
@@ -5605,15 +5605,15 @@
 				return `${cardOpen(p, order)}
           ${provHead(p, on, 'MCP Naota', (on ? t('models.st_connected') : t('models.st_not_connected')) + ' · ' + p.models.length + ' model', true, order)}
           ${infoBody(esc(t('models.ac_note')))}
-          <div class="prov-action" style="flex-wrap:wrap">
-            <input class="js-input" id="acLabel" spellcheck="false" style="flex:1 1 100%" placeholder="${esc(t('models.adv_label_ph'))}">
-            <input class="js-input" id="acBase" inputmode="url" spellcheck="false" style="flex:1 1 100%" value="${esc(m.anthropic_compat_base || '')}" placeholder="${esc(t('models.ac_base_ph'))}">
-            <input class="js-input" id="acModels" list="acModelSug" spellcheck="false" autocomplete="off" style="flex:1 1 100%${compatModels ? '' : ';display:none'}" value="${esc(compatModels)}" placeholder="${esc(t('models.ac_models_ph'))}">
+          <div class="nguon-action" style="flex-wrap:wrap">
+            <input class="nhap-o" id="acLabel" spellcheck="false" style="flex:1 1 100%" placeholder="${esc(t('models.adv_label_ph'))}">
+            <input class="nhap-o" id="acBase" inputmode="url" spellcheck="false" style="flex:1 1 100%" value="${esc(m.anthropic_compat_base || '')}" placeholder="${esc(t('models.ac_base_ph'))}">
+            <input class="nhap-o" id="acModels" list="acModelSug" spellcheck="false" autocomplete="off" style="flex:1 1 100%${compatModels ? '' : ';display:none'}" value="${esc(compatModels)}" placeholder="${esc(t('models.ac_models_ph'))}">
             <datalist id="acModelSug"></datalist>
-            <input class="js-input" id="acKey" ${SECRET_ATTRS} style="flex:1" placeholder="${on && keyTail ? esc(t('models.key_change_ph', { duoi: keyTail })) : esc(t('models.ac_key_ph'))}">
+            <input class="nhap-o" id="acKey" ${SECRET_ATTRS} style="flex:1" placeholder="${on && keyTail ? esc(t('models.key_change_ph', { duoi: keyTail })) : esc(t('models.ac_key_ph'))}">
             <button class="gcard-btn" id="acSave">${on ? esc(t('common.save')) : esc(t('models.connect'))}</button>
             ${on ? `<button class="gcard-btn ghost" data-disc="${p.id}">${esc(t('models.disconnect'))}</button>` : ''}
-            <span id="acMsg" class="gcard-meta" style="flex:1 1 100%"></span>
+            <span id="acMsg" class="theg-phu" style="flex:1 1 100%"></span>
           </div> </div>`;
 			}
 			return `${cardOpen(p, order)}
@@ -5622,15 +5622,15 @@
 					order && multiKey.indexOf(p.id) >= 0
 						? acctList(p)
 						: p.needs_key
-							? `<div class="prov-action">${!on && multiKey.indexOf(p.id) >= 0 ? acctNameField(p.id) : ''}<input class="js-input" id="pk-${p.id}" ${SECRET_ATTRS} placeholder="${on ? esc(t('models.key_change_ph', { duoi: keyTail })) : esc(t('models.key_ph'))}"><button class="gcard-btn" data-pk="${p.id}">${on ? esc(t('models.key_change')) : esc(t('models.connect'))}</button>${on && !order ? `<button class="gcard-btn ghost" data-disc="${p.id}">${esc(t('models.disconnect'))}</button>` : ''}</div>`
-							: `<div class="prov-note">${esc(t('models.no_key_note'))}</div>`
+							? `<div class="nguon-action">${!on && multiKey.indexOf(p.id) >= 0 ? acctNameField(p.id) : ''}<input class="nhap-o" id="goi-${p.id}" ${SECRET_ATTRS} placeholder="${on ? esc(t('models.key_change_ph', { duoi: keyTail })) : esc(t('models.key_ph'))}"><button class="gcard-btn" data-pk="${p.id}">${on ? esc(t('models.key_change')) : esc(t('models.connect'))}</button>${on && !order ? `<button class="gcard-btn ghost" data-disc="${p.id}">${esc(t('models.disconnect'))}</button>` : ''}</div>`
+							: `<div class="nguon-ghi">${esc(t('models.no_key_note'))}</div>`
 				}
         ${ordActs(p, order, { add: order && multiKey.indexOf(p.id) >= 0 ? 'key' : '' })}
       </div>`;
 		};
 
 		const swapRow = (idx) =>
-			`<div class="ord-swap-row"><button type="button" class="ord-swap" data-swap="${idx}" aria-label="${esc(t('models.ord_swap_aria', { a: connList[idx - 1].label, b: connList[idx].label }))}">${ORD_SWAP} ${esc(t('models.ord_swap'))}</button></div>`;
+			`<div class="xep-swap-hang"><button type="button" class="xep-swap" data-swap="${idx}" aria-label="${esc(t('models.ord_swap_aria', { a: connList[idx - 1].label, b: connList[idx].label }))}">${ORD_SWAP} ${esc(t('models.ord_swap'))}</button></div>`;
 		const bgLabel = bgCfg.model || defName(bgCfg.provider);
 		// Automatic (10/11/2026): Naota picks two models of MAIN's provider, one for its own work, one for handed-over jobs.
 		const autoBg = !!bgCfg.auto;
@@ -5643,9 +5643,9 @@
 			: '';
 		const useP = bgUse ? pById(bgUse.provider) || {} : {};
 		const bgLine = !bgUse
-			? `<div class="aux-note warn">${WARN_ICON} ${esc(t('models.bg_none'))}</div>`
+			? `<div class="phu-ghi warn">${WARN_ICON} ${esc(t('models.bg_none'))}</div>`
 			: bgUse.step !== 'background'
-				? `<div class="aux-note">${esc(
+				? `<div class="phu-ghi">${esc(
 						t('models.bg_using', {
 							bg: bgLabel,
 							dung:
@@ -5654,10 +5654,10 @@
 					)}</div>`
 				: '';
 		const moreMarkup = disabledList.length
-			? `<div class="cview-section${connList.length ? '' : ' ord-first'}">
-        ${connList.length ? '' : `<div class="prov-note warn">${WARN_ICON} ${esc(t('models.ord_empty'))}</div>`}
-        <button type="button" class="ord-more" id="ordMore" aria-controls="ordOff" aria-expanded="${showOff ? 'true' : 'false'}">
-          <span class="ord-stack">${
+			? `<div class="khungtrang-phan${connList.length ? '' : ' xep-first'}">
+        ${connList.length ? '' : `<div class="nguon-ghi warn">${WARN_ICON} ${esc(t('models.ord_empty'))}</div>`}
+        <button type="button" class="xep-them" id="ordMore" aria-controls="ordOff" aria-expanded="${showOff ? 'true' : 'false'}">
+          <span class="xep-stack">${
 						disabledList
 							.filter(
 								(entry) => window.NaotaProviderLogos && window.NaotaProviderLogos.has(entry.id),
@@ -5665,11 +5665,11 @@
 							.slice(0, 3)
 							.map(
 								(entry) =>
-									`<span class="prov-logo mini">${window.NaotaProviderLogos.svg(entry.id)}</span>`,
+									`<span class="nguon-logo mini">${window.NaotaProviderLogos.svg(entry.id)}</span>`,
 							)
-							.join('') || `<span class="prov-logo mini ic-tile">${ic('plug')}</span>`
+							.join('') || `<span class="nguon-logo mini ic-tile">${ic('plug')}</span>`
 					}</span>
-          <span class="ord-more-t"><b>${esc(t('models.connect_more'))}</b><span>${esc(
+          <span class="xep-them-chu"><b>${esc(t('models.connect_more'))}</b><span>${esc(
 						disabledList
 							.slice(0, 4)
 							.map((entry) => entry.label)
@@ -5678,34 +5678,34 @@
 								? ' ' + t('models.connect_more_n', { n: disabledList.length - 4 })
 								: ''),
 					)}</span></span>
-          ${ic('chevron-down', { cls: 'ord-more-c' })}
+          ${ic('chevron-down', { cls: 'xep-them-c' })}
         </button>
-        <div class="prov-list ord-off" id="ordOff" ${showOff ? '' : 'hidden'}>${disabledList.map((entry) => provCard(entry, null)).join('')}</div>
+        <div class="prov-list xep-tat" id="ordOff" ${showOff ? '' : 'hidden'}>${disabledList.map((entry) => provCard(entry, null)).join('')}</div>
       </div>`
 			: '';
 		el.innerHTML = `
       ${connList.length ? '' : moreMarkup}
       ${
 				connList.length
-					? `<div class="cview-section">
+					? `<div class="khungtrang-phan">
         <h3>◆ ${esc(t('models.h_order'))} <span style="opacity:.5">${esc(t('models.h_order_sub'))}</span>${infoBtn()}</h3>
         ${infoBody(esc(t('models.order_note')))}
         <div class="prov-list ord-list">${connList.map((entry, ix) => (ix ? swapRow(ix) : '') + provCard(entry, { idx: ix })).join('')}</div>
       </div>`
 					: ''
 			}
-      <div class="cview-section"> <h3>◆ ${esc(t('models.h_aux'))} <span style="opacity:.5">${esc(t('models.h_aux_sub'))}</span>${infoBtn()}</h3>
+      <div class="khungtrang-phan"> <h3>◆ ${esc(t('models.h_aux'))} <span style="opacity:.5">${esc(t('models.h_aux_sub'))}</span>${infoBtn()}</h3>
         ${infoBody(esc(t('models.bg_note')))}
-        <div class="gcard aux-card">
-          <div class="aux-now">
-            <span class="prov-logo ic-tile aux-ic">${ic('cpu')}</span>
-            <div class="aux-now-txt">
-              <div class="aux-now-model">${esc(autoBg ? t('models.bg_auto') : bgLabel)}</div>
-              <div class="aux-now-prov">${esc(autoBg ? bgAutoSub : bgP.label || bgCfg.provider)}</div>
-            </div> <div class="aux-now-act ord-chips" data-p="__bg">
+        <div class="theg phu-the3">
+          <div class="phu-nay">
+            <span class="nguon-logo ic-tile phu-hinh">${ic('cpu')}</span>
+            <div class="phu-nay-chu">
+              <div class="phu-nay-mohinh">${esc(autoBg ? t('models.bg_auto') : bgLabel)}</div>
+              <div class="phu-nay-prov">${esc(autoBg ? bgAutoSub : bgP.label || bgCfg.provider)}</div>
+            </div> <div class="phu-nay-lam1 xep-cacthe2" data-p="__bg">
               ${bgCfg.provider === 'muse' ? '' : effChip('__bg', bgCfg.reasoning)}
               <button type="button" class="gcard-btn" id="auxChange" aria-expanded="false">${esc(t('models.change_model'))}</button>
-            </div> </div> ${ordering.indexOf(bgCfg.provider) < 0 ? `<div class="aux-note warn">${WARN_ICON} ${esc(t('models.bg_not_conn'))}</div>` : ''}
+            </div> </div> ${ordering.indexOf(bgCfg.provider) < 0 ? `<div class="phu-ghi warn">${WARN_ICON} ${esc(t('models.bg_not_conn'))}</div>` : ''}
           ${bgLine}
         </div> </div> ${connList.length ? moreMarkup : ''}`;
 
@@ -5737,7 +5737,7 @@
 		el.querySelectorAll('.gcard-btn[data-pk]').forEach((btn) => {
 			btn.onclick = async () => {
 				const provId = btn.dataset.pk;
-				const input = document.getElementById('pk-' + provId);
+				const input = document.getElementById('goi-' + provId);
 				const value = ((input && input.value) || '').trim();
 				const label = takeAcctName(el, provId);
 				if (label === null) return;
@@ -5944,7 +5944,7 @@
 			mcpConn.onclick = async () => {
 				const field = (key) => el.querySelector(`[data-muse-f="${key}"]`);
 				const fieldValue = (key) => ((field(key) || {}).value || '').trim();
-				const message = el.querySelector('#museMsg');
+				const message = el.querySelector('#nhacTin');
 				const muP = provs.find((entry) => entry.id === 'muse') || {};
 				if (!fieldValue('cookie') && !((muP.muse || {}).accounts || []).length) {
 					if (field('cookie')) field('cookie').focus();
@@ -6040,7 +6040,7 @@
 					if (!logEl) {
 						logEl = document.createElement('div');
 						logEl.id = 'grokLog';
-						logEl.className = 'gcard-meta';
+						logEl.className = 'theg-phu';
 						logEl.style.marginTop = '6px';
 						grokBox.appendChild(logEl);
 					}
@@ -6135,7 +6135,7 @@
 						const fs =
 							(diag.files || []).map((file) => file.ten).join(', ') || t('models.diag_empty');
 						pane2.innerHTML =
-							`<div class="gcard-meta">${esc(t('models.diag_intro'))}<br>` +
+							`<div class="theg-phu">${esc(t('models.diag_intro'))}<br>` +
 							`binary <code>${esc(diag.cli_path || t('models.diag_missing'))}</code><br>` +
 							`${esc(t('models.diag_dir'))} <code>${esc(diag.home || '')}</code> - ${esc(diag.home_ton_tai ? t('models.diag_yes') : t('models.diag_no_have'))}<br>` +
 							`${esc(t('models.diag_files'))} <code>${esc(fs)}</code><br>` +
@@ -6214,7 +6214,7 @@
 	let ACCT_KEYED = {}; // plan card id -> true while it runs on an API key (no plan account is in use)
 	const acctNameField = (
 		provId,
-	) => `<input class="js-input prov-acname" data-acname="${esc(provId)}" maxlength="60" autocomplete="off"
+	) => `<input class="nhap-o nguon-acname" data-acname="${esc(provId)}" maxlength="60" autocomplete="off"
     spellcheck="false" placeholder="${esc(t('models.acname_ph'))}" value="${esc(ACCT_NAMES[provId] || '')}">`;
 	// The typed name, "" when the card has no name box, or null after pointing at the empty box: the sign-in waits.
 	function takeAcctName(node, provId) {
@@ -6300,7 +6300,7 @@
 		const saveAcc = (provId, arr, dropped) =>
 			save({ accounts: { provider: provId, items: arr, removed: dropped || [] } });
 
-		el.querySelectorAll('.ord-swap[data-swap]').forEach(
+		el.querySelectorAll('.xep-swap[data-swap]').forEach(
 			(btn) =>
 				(btn.onclick = () => {
 					btn.disabled = true;
@@ -6345,20 +6345,20 @@
 		const phone = () => window.matchMedia('(max-width: 600px)').matches;
 		const shell = (wrapper, cssClass, heading, subtitle, brandIcon) => {
 			const backBtn = document.createElement('div');
-			backBtn.className = 'ord-sheet-back';
+			backBtn.className = 'xep-tam-lui';
 			const popover = document.createElement('div');
-			popover.className = 'ord-pop ord-sheet ' + cssClass;
+			popover.className = 'ord-pop xep-tam ' + cssClass;
 			popover.setAttribute('aria-modal', 'true');
-			popover.innerHTML = `<div class="ord-sheet-grab" aria-hidden="true"></div>
-        <div class="ord-sheet-head">${brandIcon || ''}<b>${esc(heading)}${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</b>
-          <button type="button" class="ord-sheet-x" aria-label="${esc(t('common.close'))}">${X_ICON}</button></div>
-        <div class="ord-sheet-body"></div>`;
+			popover.innerHTML = `<div class="xep-tam-grab" aria-hidden="true"></div>
+        <div class="xep-tam-dau">${brandIcon || ''}<b>${esc(heading)}${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</b>
+          <button type="button" class="xep-tam-x" aria-label="${esc(t('common.close'))}">${X_ICON}</button></div>
+        <div class="xep-tam-than"></div>`;
 			document.body.appendChild(backBtn);
 			document.body.appendChild(popover);
-			popover.querySelector('.ord-sheet-x').onclick = () => closePop();
+			popover.querySelector('.xep-tam-x').onclick = () => closePop();
 			return {
 				pop: popover,
-				body: popover.querySelector('.ord-sheet-body'),
+				body: popover.querySelector('.xep-tam-than'),
 				sheet: true,
 				back: backBtn,
 			};
@@ -6376,7 +6376,7 @@
 					if (
 						owner &&
 						owner._ordClose &&
-						!(ev.target.closest && ev.target.closest('.ord-chips, .ord-pop'))
+						!(ev.target.closest && ev.target.closest('.xep-cacthe2, .ord-pop'))
 					)
 						owner._ordClose();
 				},
@@ -6405,7 +6405,7 @@
 		const logoOf = (provId) => {
 			const logos = window.NaotaProviderLogos,
 				svg = logos ? logos.svg(provId) : '';
-			return `<span class="prov-logo sm${svg ? '' : ' ic-tile'}">${svg || ic('key-round')}</span>`;
+			return `<span class="nguon-logo sm${svg ? '' : ' ic-tile'}">${svg || ic('key-round')}</span>`;
 		};
 		// A menu in the Tasks page's style: groups of finger-sized rows, an icon tile in front, a short line under the
 		// label, the risky one in red at the end. Row: { ic, label, sub, tone, danger, sel, run }. A falsy row is skipped.
@@ -6420,16 +6420,16 @@
 				.filter((group) => group.length)
 				.map(
 					(group) =>
-						`<div class="ord-mgrp">${group
+						`<div class="xep-mgrp">${group
 							.map((item) => {
 								flatItems.push(item);
-								return `<button type="button" class="ord-mi${item.danger ? ' danger' : ''}${item.tone ? ' ' + item.tone : ''}" data-mi="${flatItems.length - 1}"${item.sel ? ' aria-current="true"' : ''}><span class="ord-mic">${ic(item.ic)}</span><span class="ord-mt">${esc(item.label)}${item.sub ? `<span class="ord-ms">${esc(item.sub)}</span>` : ''}</span></button>`;
+								return `<button type="button" class="xep-mi${item.danger ? ' danger' : ''}${item.tone ? ' ' + item.tone : ''}" data-mi="${flatItems.length - 1}"${item.sel ? ' aria-current="true"' : ''}><span class="ord-mic">${ic(item.ic)}</span><span class="xep-mt">${esc(item.label)}${item.sub ? `<span class="xep-ms">${esc(item.sub)}</span>` : ''}</span></button>`;
 							})
 							.join('')}</div>`,
 				)
 				.join('');
 			sheet.body.onclick = (ev) => {
-				const btn = ev.target.closest('.ord-mi[data-mi]');
+				const btn = ev.target.closest('.xep-mi[data-mi]');
 				if (!btn) return;
 				const item = flatItems[Number(btn.dataset.mi)];
 				if (item.sel) return;
@@ -6445,9 +6445,9 @@
 			const sheet = shell(null, 'ord-msheet', heading);
 			sheet.pop.setAttribute('role', 'alertdialog');
 			sheet.pop.setAttribute('aria-label', heading);
-			sheet.body.innerHTML = `<p class="ord-cq">${esc(bodyText)}</p>
-        <div class="ord-btns"><button type="button" class="ord-btn" data-cf="no">${esc(t('models.keep'))}</button>
-          <button type="button" class="ord-btn red" data-cf="yes">${ic(okIcon)}${esc(okText)}</button></div>`;
+			sheet.body.innerHTML = `<p class="xep-cq">${esc(bodyText)}</p>
+        <div class="xep-cacnut"><button type="button" class="xep-nut" data-cf="no">${esc(t('models.keep'))}</button>
+          <button type="button" class="xep-nut red" data-cf="yes">${ic(okIcon)}${esc(okText)}</button></div>`;
 			sheet.body.onclick = (ev) => {
 				const btn = ev.target.closest('[data-cf]');
 				if (!btn) return;
@@ -6463,11 +6463,11 @@
 			const sh = shell(null, 'ord-msheet', heading, subtitle);
 			sh.pop.setAttribute('role', 'dialog');
 			sh.pop.setAttribute('aria-label', heading);
-			sh.body.innerHTML = `<div class="ord-sform">${inputs.map((spec) => `<input class="js-input" data-f="${spec.f}"${spec.secret ? ' ' + SECRET_ATTRS : ''}${spec.mode ? ` inputmode="${spec.mode}" spellcheck="false"` : ''} placeholder="${esc(spec.ph)}" value="${esc(spec.value || '')}">`).join('')}
-        ${memo ? `<div class="ord-offnote">${ic('info')}<span>${esc(memo)}</span></div>` : ''}
-        <div class="ord-sfmsg gcard-meta"></div>
-        <div class="ord-btns"><button type="button" class="ord-btn" data-sf="cancel">${esc(t('common.cancel'))}</button>
-          <button type="button" class="ord-btn pri" data-sf="save">${ic('check')}${esc(okText)}</button></div></div>`;
+			sh.body.innerHTML = `<div class="xep-sform">${inputs.map((spec) => `<input class="nhap-o" data-f="${spec.f}"${spec.secret ? ' ' + SECRET_ATTRS : ''}${spec.mode ? ` inputmode="${spec.mode}" spellcheck="false"` : ''} placeholder="${esc(spec.ph)}" value="${esc(spec.value || '')}">`).join('')}
+        ${memo ? `<div class="xep-offnote">${ic('info')}<span>${esc(memo)}</span></div>` : ''}
+        <div class="xep-sfmsg theg-phu"></div>
+        <div class="xep-cacnut"><button type="button" class="xep-nut" data-sf="cancel">${esc(t('common.cancel'))}</button>
+          <button type="button" class="xep-nut pri" data-sf="save">${ic('check')}${esc(okText)}</button></div></div>`;
 			const field = (name) => sh.body.querySelector(`[data-f="${name}"]`);
 			const fieldValue = (name) => ((field(name) || {}).value || '').trim();
 			sh.body.onclick = async (ev) => {
@@ -6482,7 +6482,7 @@
 				if (error) {
 					btn.disabled = false;
 					if (error !== true)
-						sh.body.querySelector('.ord-sfmsg').innerHTML = WARN_ICON + ' ' + esc(error);
+						sh.body.querySelector('.xep-sfmsg').innerHTML = WARN_ICON + ' ' + esc(error);
 					return;
 				}
 				closePop();
@@ -6732,7 +6732,7 @@
 				},
 				t(GW_TEXT[advId].add),
 			);
-		el.querySelectorAll('.ord-acct[data-dnd^="adv:"]').forEach((rowEl) => {
+		el.querySelectorAll('.xep-acct[data-dnd^="adv:"]').forEach((rowEl) => {
 			const id = rowEl.dataset.id,
 				ADV = rowEl.dataset.dnd.slice(4);
 			const idx = () => items(ADV).findIndex((acct) => acct.id === id);
@@ -6804,7 +6804,7 @@
 				);
 			};
 		});
-		el.querySelectorAll('.ord-acct[data-dnd^="acct:"]').forEach((rowEl) => {
+		el.querySelectorAll('.xep-acct[data-dnd^="acct:"]').forEach((rowEl) => {
 			const pid = rowEl.dataset.dnd.slice(5),
 				id = rowEl.dataset.id;
 			const idx = () => items(pid).findIndex((acct) => acct.id === id);
@@ -6931,7 +6931,7 @@
 			);
 		async function planLogin(pid, box) {
 			const msg = box.querySelector('.ord-addmsg'),
-				stepEl = box.querySelector('.ord-pstep');
+				stepEl = box.querySelector('.xep-pstep');
 			const goBtn = box.querySelector('[data-pacct-go]');
 			// Signed in: the sheet closes (without cancelling the finished sign-in) and the card draws the new account.
 			const done = () => {
@@ -6977,14 +6977,14 @@
 			goBtn.hidden = true;
 			stepEl.innerHTML =
 				`<div>${esc(t('models.pacct_open'))}</div>
-        <div class="ord-plink"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></div>` +
+        <div class="xep-plink"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></div>` +
 				(r.code
-					? `<div>${esc(t('models.pacct_code'))} <code class="ord-pcode">${esc(r.code)}</code></div>`
+					? `<div>${esc(t('models.pacct_code'))} <code class="xep-pcode">${esc(r.code)}</code></div>`
 					: '') +
 				(r.needs_code
-					? `<div class="prov-action" style="margin-top:0"><input class="js-input" data-f="code" autocomplete="off" placeholder="${esc(t('models.pacct_paste'))}">
+					? `<div class="nguon-action" style="margin-top:0"><input class="nhap-o" data-f="code" autocomplete="off" placeholder="${esc(t('models.pacct_paste'))}">
               <button type="button" class="gcard-btn" data-pacct-code="1">${esc(t('models.pacct_confirm'))}</button></div>`
-					: `<div class="gcard-meta">${ic('loader', { cls: 'ic-spin' })} ${esc(t('models.pacct_wait'))}</div>`);
+					: `<div class="theg-phu">${ic('loader', { cls: 'ic-spin' })} ${esc(t('models.pacct_wait'))}</div>`);
 			if (r.needs_code) {
 				const button = stepEl.querySelector('[data-pacct-code]');
 				button.onclick = async () => {
@@ -7055,15 +7055,15 @@
 				logoOf(provId),
 			);
 			sheet.pop.setAttribute('role', 'dialog');
-			sheet.body.innerHTML = `<div class="ord-addbox ord-sform" data-pacct-box="${esc(provId)}">
-          <input class="js-input" data-f="label" placeholder="${esc(t('models.pacct_label_ph'))}" value="${esc(labelRe || '')}">
-          <div class="ord-offnote">${ic('info')}<span>${esc(t('models.pacct_warn'))} ${esc(t('models.pacct_warn2'))}</span></div>
-          <div class="ord-pstep"></div>
-          <span class="gcard-meta ord-addmsg"></span>
-          <div class="ord-btns"><button type="button" class="ord-btn" data-pacct-cancel="1">${esc(t('common.cancel'))}</button>
-            <button type="button" class="ord-btn pri" data-pacct-go="${esc(provId)}">${ic('external-link')}${esc(t('models.pacct_get_link'))}</button></div>
+			sheet.body.innerHTML = `<div class="xep-addbox xep-sform" data-pacct-box="${esc(provId)}">
+          <input class="nhap-o" data-f="label" placeholder="${esc(t('models.pacct_label_ph'))}" value="${esc(labelRe || '')}">
+          <div class="xep-offnote">${ic('info')}<span>${esc(t('models.pacct_warn'))} ${esc(t('models.pacct_warn2'))}</span></div>
+          <div class="xep-pstep"></div>
+          <span class="theg-phu ord-addmsg"></span>
+          <div class="xep-cacnut"><button type="button" class="xep-nut" data-pacct-cancel="1">${esc(t('common.cancel'))}</button>
+            <button type="button" class="xep-nut pri" data-pacct-go="${esc(provId)}">${ic('external-link')}${esc(t('models.pacct_get_link'))}</button></div>
         </div>`;
-			const pane = sheet.body.querySelector('.ord-addbox');
+			const pane = sheet.body.querySelector('.xep-addbox');
 			if (idRe) pane.dataset.re = idRe;
 			pane.querySelector('[data-pacct-go]').onclick = () => planLogin(provId, pane);
 			pane.querySelector('[data-pacct-cancel]').onclick = () => closePop();
@@ -7089,23 +7089,23 @@
 				logoOf(pid),
 			);
 			sheet.pop.setAttribute('role', 'dialog');
-			sheet.body.innerHTML = `<div class="ord-addbox ord-sform" data-pacct-box="${pid}">
-          <input class="js-input" data-f="label" placeholder="${esc(t('models.agy_acc_label_ph'))}" value="${esc(labelRe || '')}">
-          <div class="ord-offnote">${ic('triangle-alert')}<span>${esc(t('models.agy_acc_warn'))}</span></div>
-          <div class="ord-mgrp ord-steps">
-            <div class="ord-mi"><span class="ord-mic">${ic('terminal')}</span><span class="ord-mt">${esc(t('models.agy_step1'))}<span class="ord-ms">${esc(t('models.agy_step1_d'))}</span></span></div>
-            <div class="ord-mi"><span class="ord-mic">${ic('log-in')}</span><span class="ord-mt">${esc(t('models.agy_step2'))}<span class="ord-ms">${esc(t('models.agy_step2_d'))}</span></span></div>
-            <div class="ord-mi"><span class="ord-mic">${ic('circle-check')}</span><span class="ord-mt">${esc(t('models.agy_step3'))}<span class="ord-ms">${esc(t('models.agy_step3_d'))}</span></span></div>
-          </div> <div class="ord-pstep"></div>
-          <div class="ord-offnote">${ic('info')}<span>${esc(t('models.agy_acc_note'))}</span></div>
-          <span class="gcard-meta ord-addmsg"></span>
-          <div class="ord-btns"><button type="button" class="ord-btn" data-pacct-cancel="1">${esc(t('common.cancel'))}</button>
-            <button type="button" class="ord-btn pri" data-pacct-go="${pid}">${ic('terminal')}${esc(t('models.agy_open_term'))}</button></div>
+			sheet.body.innerHTML = `<div class="xep-addbox xep-sform" data-pacct-box="${pid}">
+          <input class="nhap-o" data-f="label" placeholder="${esc(t('models.agy_acc_label_ph'))}" value="${esc(labelRe || '')}">
+          <div class="xep-offnote">${ic('triangle-alert')}<span>${esc(t('models.agy_acc_warn'))}</span></div>
+          <div class="xep-mgrp xep-cacbuoc">
+            <div class="xep-mi"><span class="ord-mic">${ic('terminal')}</span><span class="xep-mt">${esc(t('models.agy_step1'))}<span class="xep-ms">${esc(t('models.agy_step1_d'))}</span></span></div>
+            <div class="xep-mi"><span class="ord-mic">${ic('log-in')}</span><span class="xep-mt">${esc(t('models.agy_step2'))}<span class="xep-ms">${esc(t('models.agy_step2_d'))}</span></span></div>
+            <div class="xep-mi"><span class="ord-mic">${ic('circle-check')}</span><span class="xep-mt">${esc(t('models.agy_step3'))}<span class="xep-ms">${esc(t('models.agy_step3_d'))}</span></span></div>
+          </div> <div class="xep-pstep"></div>
+          <div class="xep-offnote">${ic('info')}<span>${esc(t('models.agy_acc_note'))}</span></div>
+          <span class="theg-phu ord-addmsg"></span>
+          <div class="xep-cacnut"><button type="button" class="xep-nut" data-pacct-cancel="1">${esc(t('common.cancel'))}</button>
+            <button type="button" class="xep-nut pri" data-pacct-go="${pid}">${ic('terminal')}${esc(t('models.agy_open_term'))}</button></div>
         </div>`;
-			const box = sheet.body.querySelector('.ord-addbox');
+			const box = sheet.body.querySelector('.xep-addbox');
 			if (idRe) box.dataset.re = idRe;
 			const msg = box.querySelector('.ord-addmsg'),
-				stepEl = box.querySelector('.ord-pstep');
+				stepEl = box.querySelector('.xep-pstep');
 			box.querySelector('[data-pacct-cancel]').onclick = () => closePop();
 			box.querySelector('[data-pacct-go]').onclick = async (evt) => {
 				const goBtn = evt.currentTarget;
@@ -7136,7 +7136,7 @@
 					await navigator.clipboard.writeText(r.terminal);
 					copied = true;
 				} catch {}
-				stepEl.innerHTML = `<div>${esc(t(copied ? 'models.agy_copied' : 'models.agy_copy_this'))}</div><code class="ord-cmd">${esc(r.terminal)}</code>`;
+				stepEl.innerHTML = `<div>${esc(t(copied ? 'models.agy_copied' : 'models.agy_copy_this'))}</div><code class="xep-lenh">${esc(r.terminal)}</code>`;
 				goBtn.hidden = true;
 				// Wait for the account's token file for up to 15 minutes, also while the owner is on the Terminal page.
 				const job = { live: true };
@@ -7173,7 +7173,7 @@
 				// shows once agy has written its token.
 				stepEl.insertAdjacentHTML(
 					'beforeend',
-					`<button type="button" class="ord-btn pri" data-open-term="1">${ic('terminal')}${esc(t('models.agy_open_term'))}</button>`,
+					`<button type="button" class="xep-nut pri" data-open-term="1">${ic('terminal')}${esc(t('models.agy_open_term'))}</button>`,
 				);
 				stepEl.querySelector('[data-open-term]').onclick = () => {
 					delete box.dataset.acc; // closing must not cancel the sign-in now
@@ -7195,7 +7195,7 @@
 		el.querySelectorAll('[data-addacc]').forEach(
 			(btn) => (btn.onclick = () => planSheet(btn, btn.dataset.addacc)),
 		);
-		el.querySelectorAll('.ord-acct[data-dnd^="pacct:"]').forEach((rowEl) => {
+		el.querySelectorAll('.xep-acct[data-dnd^="pacct:"]').forEach((rowEl) => {
 			const pid = rowEl.dataset.dnd.slice(6),
 				id = rowEl.dataset.id;
 			const idx = () => items(pid).findIndex((acct) => acct.id === id);
@@ -7301,7 +7301,7 @@
 					const before = !!openPop && openPop.btn === button;
 					closePop();
 					if (before) return;
-					const wrapper = button.closest('.ord-chips'),
+					const wrapper = button.closest('.xep-cacthe2'),
 						pid = wrapper.dataset.p,
 						isBg = pid === '__bg';
 					const cur = isBg ? c.bgCfg : c.prof(pid);
@@ -7311,7 +7311,7 @@
 						const caption = isBg
 							? t('models.h_aux')
 							: (c.connList.find((entry) => entry.id === pid) || {}).label || pid;
-						const sheet = shell(wrapper, 'eff-pop', t('models.eff_title'), caption);
+						const sheet = shell(wrapper, 'suc-noi', t('models.eff_title'), caption);
 						sheet.pop.setAttribute('role', 'dialog');
 						sheet.pop.setAttribute('aria-label', t('eff.head'));
 						const locked = slider.isLocked(currentProvider, cur.model);
@@ -7364,11 +7364,11 @@
 					// One card's own models: "Default" (the provider picks) first, then the model in use, then the rest A-Z, so a
 					// long catalog (Groq lists dozens of odd ids) never buries the one row people look for.
 					const provLabel = (c.connList.find((entry) => entry.id === pid) || {}).label || pid;
-					const sh = shell(wrapper, 'mb-pop', provLabel);
+					const sh = shell(wrapper, 'mauchon-noi', provLabel);
 					const popover = sh.pop;
 					popover.setAttribute('role', 'listbox');
 					sh.body.innerHTML =
-						`<input class="mb-search" type="search" enterkeyhint="search" placeholder="${esc(t('mpick.search_ph'))}">` +
+						`<input class="mauchon-tim" type="search" enterkeyhint="search" placeholder="${esc(t('mpick.search_ph'))}">` +
 						`<div class="ord-mlist"></div>`;
 					const modelList = window.NaotaModelList;
 					// Every open asks the server again. It
@@ -7380,9 +7380,9 @@
 						loading = !!modelList;
 					const row = (modelId) => {
 						const selected = modelId === (cur.model || '');
-						return `<div class="mb-item${selected ? ' cur' : ''}" role="option" tabindex="0" aria-selected="${selected}" data-m="${esc(modelId)}"><span class="tick">${selected ? ic('check', { cls: 'ic-ok' }) : ''}</span><span class="ord-mname">${esc(modelId || defName(pid))}</span></div>`;
+						return `<div class="mauchon-muc${selected ? ' cur' : ''}" role="option" tabindex="0" aria-selected="${selected}" data-m="${esc(modelId)}"><span class="tick">${selected ? ic('check', { cls: 'hinh-on' }) : ''}</span><span class="xep-mname">${esc(modelId || defName(pid))}</span></div>`;
 					};
-					const loadingHtml = `<div class="mb-empty pg-loading">${esc(t('mpick.loading'))}</div>`;
+					const loadingHtml = `<div class="mauchon-trong pg-loading">${esc(t('mpick.loading'))}</div>`;
 					const draw = () => {
 						const listEl = sh.body.querySelector('.ord-mlist');
 						if (ids == null) {
@@ -7399,10 +7399,10 @@
 						const rest = others.filter(matches);
 						listEl.innerHTML =
 							(!pinned.length && !rest.length
-								? `<div class="mb-empty">${esc(t('mpick.no_match'))}</div>`
+								? `<div class="mauchon-trong">${esc(t('mpick.no_match'))}</div>`
 								: pinned.map(row).join('') +
 									(rest.length
-										? `<div class="mb-prov ord-msec"><span>${esc(t('models.sheet_all'))}</span></div>` +
+										? `<div class="mauchon-prov xep-msec"><span>${esc(t('models.sheet_all'))}</span></div>` +
 											rest.slice(0, 200).map(row).join('')
 										: '')) + (loading ? loadingHtml : ''); // last, so the rows above never jump when the fresh list lands
 					};
@@ -7415,21 +7415,21 @@
 							if ((models && models.length) || ids == null) ids = models || [];
 							if (openPop && openPop.el === popover) draw();
 						});
-					const input = sh.body.querySelector('.mb-search');
+					const input = sh.body.querySelector('.mauchon-tim');
 					input.oninput = () => {
 						q = input.value;
 						draw();
 					};
 					sh.body.onclick = (ev) => {
-						const item = ev.target.closest('.mb-item[data-m]');
+						const item = ev.target.closest('.mauchon-muc[data-m]');
 						if (!item) return;
 						const modelId = item.dataset.m;
 						closePop();
-						button.querySelector('.ord-mtxt').textContent = modelId || defName(pid);
+						button.querySelector('.xep-mtxt').textContent = modelId || defName(pid);
 						save({ profile: { provider: pid, model: modelId } });
 					};
 					sh.body.onkeydown = (ev) => {
-						if (ev.key === 'Enter' && ev.target.classList.contains('mb-item')) ev.target.click();
+						if (ev.key === 'Enter' && ev.target.classList.contains('mauchon-muc')) ev.target.click();
 					};
 					// A computer types at once; a phone keeps the keyboard down until the search box is tapped.
 					if (!phone()) input.focus();
@@ -7459,7 +7459,7 @@
 				const before = !!openPop && openPop.btn === auxChange;
 				closePop();
 				if (before) return;
-				const sh = shell(auxChange.closest('.ord-chips'), 'mb-pop ord-bgpop', t('models.h_aux'));
+				const sh = shell(auxChange.closest('.xep-cacthe2'), 'mauchon-noi ord-bgpop', t('models.h_aux'));
 				const pop = sh.pop;
 				pop.setAttribute('role', 'listbox');
 				pop.setAttribute('aria-label', t('models.h_aux'));
@@ -7482,8 +7482,8 @@
 					const typing = document.activeElement && document.activeElement.id === 'ordBgSearch';
 					// First row: back to Automatic. Picking any model below is a choice by hand, which Naota then never replaces.
 					const autoRow =
-						`<div class="mb-item ${c.bgCfg.auto ? 'cur' : ''}" data-bgauto="1" role="option"><span class="tick">` +
-						`${c.bgCfg.auto ? ic('check', { cls: 'ic-ok' }) : ''}</span><span>${esc(t('models.bg_auto_pick'))}</span></div>`;
+						`<div class="mauchon-muc ${c.bgCfg.auto ? 'cur' : ''}" data-bgauto="1" role="option"><span class="tick">` +
+						`${c.bgCfg.auto ? ic('check', { cls: 'hinh-on' }) : ''}</span><span>${esc(t('models.bg_auto_pick'))}</span></div>`;
 					sh.body.innerHTML = autoRow + markup;
 					const input = sh.body.querySelector('#ordBgSearch');
 					if (input) {
@@ -7511,13 +7511,13 @@
 						save({ auxiliary: { auto: true } });
 						return;
 					}
-					const item = ev.target.closest('.mb-item[data-model]');
+					const item = ev.target.closest('.mauchon-muc[data-model]');
 					if (item) {
 						closePop();
 						save({ auxiliary: { provider: item.dataset.prov, model: item.dataset.model } });
 						return;
 					}
-					const provRow = ev.target.closest('.mb-prov[data-prov]');
+					const provRow = ev.target.closest('.mauchon-prov[data-prov]');
 					if (provRow && provRow.dataset.prov) {
 						st.expanded = st.expanded === provRow.dataset.prov ? '' : provRow.dataset.prov;
 						draw();
@@ -7587,10 +7587,10 @@
 						provCard = cardOf(pid);
 					const idx = c.order.indexOf(pid),
 						count = c.order.length;
-					const card = btn.closest('.prov-card');
+					const card = btn.closest('.nguon-the3');
 					const q = (selector) => card && card.querySelector(selector);
 					const openChip = (kind) => () => {
-						const chipEl = q(`.ord-chips[data-p="${pid}"] [data-ordpop="${kind}"]`);
+						const chipEl = q(`.xep-cacthe2[data-p="${pid}"] [data-ordpop="${kind}"]`);
 						if (chipEl) chipEl.click();
 					};
 					const profile = c.prof(pid);
@@ -7798,21 +7798,21 @@
 		if (d.cli_missing) {
 			// Nothing to sign in to yet: the box above says how to install, so the card offers only
 			// Check again. A login button here could only fail with the same message again.
-			statusEl.className = 'prov-status';
+			statusEl.className = 'nguon-tthai';
 			statusEl.textContent = t('models.st_no_cli', { ten: 'Claude Code' });
-			act.innerHTML = `<div class="prov-action">
+			act.innerHTML = `<div class="nguon-action">
           <button class="gcard-btn ghost" id="cliRecheck">${esc(t('models.recheck'))}</button></div>`;
 			el.querySelector('#cliRecheck').onclick = () => refreshClaudeCard(el, true);
 			return;
 		}
 		const inOrd = !!(act.closest && act.closest('.ord-card'));
 		const showTokenBox = (kind) => {
-			act.innerHTML = `<div class="prov-tok" id="cliTok">${claudeTokenBox(d, kind, inOrd)}</div>`;
+			act.innerHTML = `<div class="nguon-tok" id="cliTok">${claudeTokenBox(d, kind, inOrd)}</div>`;
 			bindClaudeToken(el, d, kind);
 		};
 		// A machine still on an Anthropic API key here: its choice above says what runs.
 		if (d.auth_mode === 'api_key') {
-			statusEl.className = 'prov-status' + (d.connected ? ' on' : '');
+			statusEl.className = 'nguon-tthai' + (d.connected ? ' on' : '');
 			statusEl.textContent = d.connected
 				? t('models.st_connected') + ' · ' + t('models.auth_key')
 				: t('models.st_no_login');
@@ -7820,7 +7820,7 @@
 			return;
 		}
 		if (d.auth_mode === 'token' && d.auth_token && d.auth_token.set) {
-			statusEl.className = 'prov-status' + (d.auth_token.expired ? '' : ' on');
+			statusEl.className = 'nguon-tthai' + (d.auth_token.expired ? '' : ' on');
 			// While the claude.ai sign-in runs (token as backup) the line names its e-mail and
 			// plan, as the plain sign-in does. It used to show nothing, so a sign-in on another account than the token's
 			// went unseen.
@@ -7836,12 +7836,12 @@
 		// thẻ bày ra nút Đăng nhập, người dùng tưởng mất tài khoản rồi đi nối lại - trong khi
 		// chẳng có gì mất cả. Chưa biết thì nói là chưa biết.
 		if (!d.connected && d.unknown) {
-			statusEl.className = 'prov-status';
+			statusEl.className = 'nguon-tthai';
 			statusEl.textContent = t('models.st_unknown');
 			showTokenBox('gate');
 			act.insertAdjacentHTML(
 				'beforeend',
-				`<div class="prov-steps">
+				`<div class="nguon-cacbuoc">
           ${esc(t('models.cli_unk1'))} <b>${esc(t('models.cli_unk2'))}</b>
           ${esc(t('models.cli_unk3'))}
         </div>`,
@@ -7850,7 +7850,7 @@
 		}
 		if (d.connected) {
 			// On the CLI's own sign-in with no token behind it: one button adds the token.
-			statusEl.className = 'prov-status on';
+			statusEl.className = 'nguon-tthai on';
 			statusEl.textContent =
 				t('models.st_connected') +
 				acctLine('anthropic-cli', [d.email, d.plan]) +
@@ -7860,7 +7860,7 @@
 		}
 		// The status line stays short; a CLI error (it can run to several sentences) goes in the
 		// message line under the buttons, where it has the full width of the card.
-		statusEl.className = 'prov-status';
+		statusEl.className = 'nguon-tthai';
 		statusEl.textContent = t('models.st_no_login');
 		showTokenBox('gate');
 	}
@@ -7912,9 +7912,9 @@
         <label class="toggle"><input type="checkbox" id="cliAutoUpd"${autoOn ? ' checked' : ''}${envDisabled ? ' disabled' : ''}><span></span></label>
       </div> ${infoBody(esc(t('models.cc_auto_info')))}
       ${envDisabled ? `<div>${esc(t('models.cc_auto_env_off'))}</div>` : ''}
-      <div class="prov-action">
+      <div class="nguon-action">
         <button class="gcard-btn ghost" id="cliUpdBtn">${esc(t('models.cc_upd_btn'))}</button>
-      </div> <div id="cliUpdMsg" class="prov-msg"></div>`;
+      </div> <div id="cliUpdMsg" class="nguon-tin"></div>`;
 		if (globalThis.NaotaCliUpdates) NaotaCliUpdates.claude(node, pane, upd);
 		const button = pane.querySelector('#cliUpdBtn'),
 			msgEl = pane.querySelector('#cliUpdMsg');
@@ -7996,10 +7996,10 @@
 							: 'models.tok_info',
 			),
 		)}
-      <div class="prov-cmd"><code>claude setup-token</code></div>
+      <div class="nguon-lenh"><code>claude setup-token</code></div>
       <div>${esc(t('models.tok_info_plan'))}</div>`);
-		const pasteBox = `<div class="prov-action prov-code" id="cliTokPaste" hidden>
-        <input class="js-input" id="cliTokIn" ${SECRET_ATTRS} placeholder="${esc(t('models.tok_ph'))}"
+		const pasteBox = `<div class="nguon-action nguon-ma" id="cliTokPaste" hidden>
+        <input class="nhap-o" id="cliTokIn" ${SECRET_ATTRS} placeholder="${esc(t('models.tok_ph'))}"
           autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
         <button class="gcard-btn ghost" type="button" data-tok-save="1">${esc(t('models.tok_save'))}</button>
       </div>`;
@@ -8025,52 +8025,52 @@
 			const linkRow =
 				data.auth_connectors === undefined
 					? ''
-					: `<div class="prov-tok-row${connectorsOn ? '' : ' warn'}">${ic(connectorsOn ? 'plug' : 'unplug')}
+					: `<div class="nguon-tok-hang${connectorsOn ? '' : ' warn'}">${ic(connectorsOn ? 'plug' : 'unplug')}
           <span>${esc(t(connectorsOn ? 'models.conn_on' : 'models.conn_off'))}</span></div>`;
 			// Which claude.ai account the turns run on, and a way to change it: a new token only replaces the backup, the
 			// sign-in keeps running (Pro sign-in in front of a Max token).
 			const accountLine = connectorsOn ? [data.email, data.plan].filter(Boolean).join(' · ') : '';
 			const whoRow = accountLine
-				? `<div class="prov-tok-row">${ic('user')}<span>${esc(t('models.conn_who', { who: accountLine }))}</span></div>`
+				? `<div class="nguon-tok-hang">${ic('user')}<span>${esc(t('models.conn_who', { who: accountLine }))}</span></div>`
 				: '';
-			return `<div class="prov-tok-row${expiringSoon ? ' warn' : ''}">${ic(expiringSoon ? 'triangle-alert' : 'key-round')}
+			return `<div class="nguon-tok-hang${expiringSoon ? ' warn' : ''}">${ic(expiringSoon ? 'triangle-alert' : 'key-round')}
           <span>${esc(t('models.tok_saved', { tail: token.tail || '' }))}${timeLeft ? ' · ' + esc(timeLeft) : ''}</span>${infoBtn()}</div>
         ${linkRow}
         ${whoRow}
         ${hint}
-        <div class="prov-action">
+        <div class="nguon-action">
           ${connectorsOn || data.auth_connectors === undefined ? '' : `<button class="gcard-btn" type="button" data-conn-login="1">${esc(t('models.conn_btn'))}</button>`}
           ${connectorsOn ? `<button class="gcard-btn ghost" type="button" data-conn-switch="1">${esc(t('models.conn_switch'))}</button>` : ''}
           ${autoOn ? `<button class="gcard-btn${expiringSoon ? '' : ' ghost'}" type="button" data-tok-get="1">${esc(t('models.tok_new'))}</button>` : ''}
           ${pasteButton}${logoutBtn}
         </div> ${pasteBox}
-        <div id="cliTokMsg" class="prov-msg"></div>`;
+        <div id="cliTokMsg" class="nguon-tin"></div>`;
 		}
 		if (kind === 'switch') {
 			// first: signed in, no token behind it (Later on step 2): amber row, one button for the token.
 			// Same row where the card cannot make the token itself (Windows): the card showed only "Paste token",
 			// so a machine running on the sign-in alone, with no one-year date anywhere, looked like nothing was missing.
 			const noBackup = loginFirst || !autoOn;
-			return `${noBackup ? `<div class="prov-tok-row warn">${ic('triangle-alert')}<span>${esc(t('models.tok_backup_off'))}</span>${infoBtn()}</div>` : ''}
-        <div class="prov-action">
+			return `${noBackup ? `<div class="nguon-tok-hang warn">${ic('triangle-alert')}<span>${esc(t('models.tok_backup_off'))}</span>${infoBtn()}</div>` : ''}
+        <div class="nguon-action">
           ${autoOn ? `<button class="gcard-btn${loginFirst ? '' : ' ghost'}" type="button" data-tok-get="1">${esc(t(loginFirst ? 'models.tok_backup_btn' : 'models.tok_switch'))}</button>` : pasteButton}
           ${loginFirst ? pasteButton : noBackup ? '' : infoBtn()}${logoutBtn}
         </div> ${hint}
         ${pasteBox}
-        <div id="cliTokMsg" class="prov-msg"></div>`;
+        <div id="cliTokMsg" class="nguon-tin"></div>`;
 		}
 		// A Claude Code too old to sign in (claude_update.MIN_SIGNIN): Connect Claude updates it first, the row says so.
 		const oldRow = data.cli_outdated
-			? `<div class="prov-tok-row warn">${ic('triangle-alert')}
+			? `<div class="nguon-tok-hang warn">${ic('triangle-alert')}
         <span>${esc(t('models.cc_old', { v: data.cli_version || '?' }))}</span></div>`
 			: '';
-		return `${oldRow}<div class="prov-action">
+		return `${oldRow}<div class="nguon-action">
         ${acctNameField('anthropic-cli')}<button class="gcard-btn" type="button" data-tok-get="1">${esc(t('models.tok_connect'))}</button>
         ${pasteButton}
         <button class="gcard-btn ghost" type="button" id="cliRecheck">${esc(t('models.recheck'))}</button>${infoBtn()}
       </div> ${hint}
       ${pasteBox}
-      <div id="cliTokMsg" class="prov-msg">${data.error ? Icons.warn(data.error) : ''}</div>`;
+      <div id="cliTokMsg" class="nguon-tin">${data.error ? Icons.warn(data.error) : ''}</div>`;
 	}
 
 	function bindClaudeToken(el, data, kind) {
@@ -8210,7 +8210,7 @@
 			if (!target || flow !== 'first') return;
 			target.insertAdjacentHTML(
 				'beforeend',
-				`<div class="prov-action"><button class="gcard-btn ghost" type="button" data-tok-skip="1">${esc(t('models.tok_skip'))}</button></div>`,
+				`<div class="nguon-action"><button class="gcard-btn ghost" type="button" data-tok-skip="1">${esc(t('models.tok_skip'))}</button></div>`,
 			);
 			const btn = target.querySelector('[data-tok-skip]');
 			if (btn)
@@ -8244,7 +8244,7 @@
 				// still reading "Not signed in", and the owner took the whole sign-in for failed.
 				msgEl.innerHTML =
 					Icons.warn(t('models.tok_backup_fail', { err: errText })) +
-					`<div class="prov-action"><button class="gcard-btn" type="button" data-tok-retry="1">${esc(t('models.tok_again'))}</button>` +
+					`<div class="nguon-action"><button class="gcard-btn" type="button" data-tok-retry="1">${esc(t('models.tok_again'))}</button>` +
 					`<button class="gcard-btn ghost" type="button" data-tok-done="1">${esc(t('models.tok_later'))}</button></div>`;
 				const retry = msgEl.querySelector('[data-tok-retry]'),
 					doneBtn = msgEl.querySelector('[data-tok-done]');
@@ -8259,19 +8259,19 @@
 			return;
 		}
 		box.innerHTML = `
-      <div class="prov-note" style="line-height:1.7">
-        ${resp.cli_updated ? `<div class="prov-tok-row">${ic('circle-check')}<span>${esc(t('models.cc_upd_signin', { truoc: resp.cli_updated.from || '?', sau: resp.cli_updated.to || '' }))}</span></div>` : ''}
+      <div class="nguon-ghi" style="line-height:1.7">
+        ${resp.cli_updated ? `<div class="nguon-tok-hang">${ic('circle-check')}<span>${esc(t('models.cc_upd_signin', { truoc: resp.cli_updated.from || '?', sau: resp.cli_updated.to || '' }))}</span></div>` : ''}
         ${F.step ? `<b>${esc(t(F.step))}</b><br>` : ''}
         <b>1)</b> ${esc(t(F.s1))}<br>
         <a href="${esc(safeHref(resp.url))}" target="_blank" rel="noopener" style="color:var(--link-ink);word-break:break-all">${esc(resp.url || t('models.no_link'))}</a><br>
         <b>2)</b> ${esc(t('models.cli_s2'))}
-        <div class="gcard-meta">${esc(t('models.cli_s2_nocode'))}</div>
-        <div class="prov-action prov-code">
-          <input class="js-input" id="cliTokCode" placeholder="${esc(t('models.code_ph'))}"
+        <div class="theg-phu">${esc(t('models.cli_s2_nocode'))}</div>
+        <div class="nguon-action nguon-ma">
+          <input class="nhap-o" id="cliTokCode" placeholder="${esc(t('models.code_ph'))}"
             autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
           <button class="gcard-btn" type="button" id="cliTokCodeBtn">${esc(t('models.code_send'))}</button>
           ${F.later ? `<button class="gcard-btn ghost" type="button" id="cliTokLater">${esc(t('models.tok_later'))}</button>` : ''}
-        </div> <span id="cliTokMsg2" class="gcard-meta"></span>
+        </div> <span id="cliTokMsg2" class="theg-phu"></span>
       </div>`;
 		const m2 = box.querySelector('#cliTokMsg2');
 		const codeInput = box.querySelector('#cliTokCode'),
@@ -8375,7 +8375,7 @@
 				if (m2) {
 					m2.innerHTML =
 						Icons.warn((codeResp && codeResp.error) || t('models.code_wrong')) +
-						`<div class="prov-action"><button class="gcard-btn ghost" type="button" data-tok-again="1">${esc(t('models.tok_again'))}</button></div>`;
+						`<div class="nguon-action"><button class="gcard-btn ghost" type="button" data-tok-again="1">${esc(t('models.tok_again'))}</button></div>`;
 					const retry = m2.querySelector('[data-tok-again]');
 					if (retry)
 						retry.onclick = () => {
@@ -8463,9 +8463,9 @@
 				`${esc(t('models.br_1'))} <a href="${esc(safeHref(data.authorize_url))}" target="_blank">${esc(t('models.br_link'))}</a>. ` +
 				`${esc(t('models.br_2'))}` +
 				`<div style="display:flex;gap:6px;margin-top:6px">` +
-				`<input id="oauthCb" class="js-input" placeholder="${esc(t('models.cb_ph'))}" style="flex:1;min-width:180px">` +
+				`<input id="oauthCb" class="nhap-o" placeholder="${esc(t('models.cb_ph'))}" style="flex:1;min-width:180px">` +
 				`<button class="gcard-btn" id="oauthCbBtn">${esc(t('models.confirm'))}</button></div>` +
-				`<div id="oauthCbMsg" class="gcard-meta" style="margin-top:4px;opacity:.75"></div>`;
+				`<div id="oauthCbMsg" class="theg-phu" style="margin-top:4px;opacity:.75"></div>`;
 		const button = node.querySelector('#oauthCbBtn');
 		if (button)
 			button.onclick = async () => {
@@ -8515,7 +8515,7 @@
 		if (!modal) {
 			modal = document.createElement('div');
 			modal.id = 'modelPicker';
-			modal.className = 'mp-overlay';
+			modal.className = 'mdon-phu2';
 			document.body.appendChild(modal);
 		}
 		let selProv = main.provider || (providers[0] && providers[0].id);
@@ -8572,40 +8572,40 @@
 		const draw = () => {
 			const modelList = modelsFor(selProv);
 			modal.innerHTML = `
-        <div class="mp-box">
-          <div class="mp-head">
-            <div><div class="mp-title">${esc(opts.title || 'SET MAIN MODEL')}</div><div class="mp-sub">${esc(t('models.mp_current'))} ${esc(main.model || defName(main.provider))} · ${esc(main.provider || '')}</div></div>
-            <button class="mp-x" data-act="close">${X_ICON}</button>
-          </div> <input class="mp-filter" placeholder="${esc(t('models.mp_filter'))}" value="${esc(filterQ)}">
-          <div class="mp-body">
-            <div class="mp-provs">${providers
+        <div class="mdon-hop">
+          <div class="mdon-dau">
+            <div><div class="mdon-tde">${esc(opts.title || 'SET MAIN MODEL')}</div><div class="mdon-duoi">${esc(t('models.mp_current'))} ${esc(main.model || defName(main.provider))} · ${esc(main.provider || '')}</div></div>
+            <button class="mdon-x" data-act="close">${X_ICON}</button>
+          </div> <input class="mdon-loc" placeholder="${esc(t('models.mp_filter'))}" value="${esc(filterQ)}">
+          <div class="mdon-than">
+            <div class="mdon-provs">${providers
 							.map(
 								(prov) => `
-              <button class="mp-prov ${prov.id === selProv ? 'active' : ''}" data-prov="${prov.id}">
-                <div class="mp-prov-l">${esc(prov.label)}</div>
-                <div class="mp-prov-c">${esc(prov.id)}${prov.id === main.provider ? ' · ' + esc(t('models.mp_using')) : ''}${esc(tagFor(prov.id))}${prov.configured ? '' : ' · ' + WARN_ICON + ' ' + esc(t('models.mp_need_conn'))}</div>
+              <button class="mdon-prov ${prov.id === selProv ? 'active' : ''}" data-prov="${prov.id}">
+                <div class="mdon-prov-l">${esc(prov.label)}</div>
+                <div class="mdon-prov-c">${esc(prov.id)}${prov.id === main.provider ? ' · ' + esc(t('models.mp_using')) : ''}${esc(tagFor(prov.id))}${prov.configured ? '' : ' · ' + WARN_ICON + ' ' + esc(t('models.mp_need_conn'))}</div>
               </button>`,
 							)
 							.join('')}</div>
-            <div class="mp-models">${
+            <div class="mdon-models">${
 							modelList.length
 								? modelList
 										.map(
 											(modelId) => `
-              <button class="mp-model ${modelId === selModel ? 'sel' : ''}" data-mod="${esc(modelId)}">${esc(modelId)}${selProv === main.provider && modelId === main.model ? ` <span class="mp-cur">${esc(t('models.mp_using'))}</span>` : ''}</button>`,
+              <button class="mdon-mohinh ${modelId === selModel ? 'sel' : ''}" data-mod="${esc(modelId)}">${esc(modelId)}${selProv === main.provider && modelId === main.model ? ` <span class="mdon-cur">${esc(t('models.mp_using'))}</span>` : ''}</button>`,
 										)
 										.join('')
 								: loadingProv === selProv
-									? '<div class="mp-empty">' + esc(t('models.mp_loading')) + '</div>'
-									: '<div class="mp-empty">' +
+									? '<div class="mdon-trong">' + esc(t('models.mp_loading')) + '</div>'
+									: '<div class="mdon-trong">' +
 										esc((liveCache[selProv] && liveCache[selProv].error) || t('models.mp_empty')) +
 										'</div>'
 						}</div>
-          </div> <div class="mp-foot">
-            <span class="mp-note">${esc(opts.note || t('models.mp_note'))}</span>
-            <div><button class="mp-btn" data-act="close">${esc(t('common.cancel'))}</button><button class="mp-btn primary" data-act="switch" ${selModel ? '' : 'disabled'}>${esc(opts.title ? t('models.mp_pick') : 'Switch')}</button></div>
+          </div> <div class="mdon-chan">
+            <span class="mdon-ghi">${esc(opts.note || t('models.mp_note'))}</span>
+            <div><button class="mdon-nut" data-act="close">${esc(t('common.cancel'))}</button><button class="mdon-nut primary" data-act="switch" ${selModel ? '' : 'disabled'}>${esc(opts.title ? t('models.mp_pick') : 'Switch')}</button></div>
           </div> </div>`;
-			modal.querySelectorAll('.mp-prov').forEach(
+			modal.querySelectorAll('.mdon-prov').forEach(
 				(btn) =>
 					(btn.onclick = () => {
 						selProv = btn.dataset.prov;
@@ -8619,7 +8619,7 @@
 						ensureModels(selProv);
 					}),
 			);
-			modal.querySelectorAll('.mp-model').forEach(
+			modal.querySelectorAll('.mdon-mohinh').forEach(
 				(btn) =>
 					(btn.onclick = () => {
 						selModel = btn.dataset.mod;
@@ -8631,12 +8631,12 @@
 				.forEach((btn) => (btn.onclick = () => modal.classList.remove('open')));
 			const applyFilter = () => {
 				const query = filterQ.toLowerCase();
-				modal.querySelectorAll('.mp-prov,.mp-model').forEach((item) => {
+				modal.querySelectorAll('.mdon-prov,.mdon-mohinh').forEach((item) => {
 					item.style.display =
 						!query || item.textContent.toLowerCase().includes(query) ? '' : 'none';
 				});
 			};
-			modal.querySelector('.mp-filter').oninput = (ev) => {
+			modal.querySelector('.mdon-loc').oninput = (ev) => {
 				filterQ = ev.target.value || '';
 				applyFilter();
 			};
@@ -8723,13 +8723,13 @@
 			modal.id = 'connectModal';
 			document.body.appendChild(modal);
 		}
-		modal.className = 'mp-overlay open' + (pickerModal ? ' pkm-lop' : '');
+		modal.className = 'mdon-phu2 open' + (pickerModal ? ' pkm-lop' : '');
 		modal.innerHTML =
-			'<div class="mp-box' +
+			'<div class="mdon-hop' +
 			(pickerModal ? ' pkm' : '') +
 			(pickerModal ? '"' : '" style="max-width:min(' + (maxw || 520) + 'px, 94vw)"') +
 			'>' +
-			(pickerModal ? '<div class="pkm-nam"></div>' : '') +
+			(pickerModal ? '<div class="goim-nam"></div>' : '') +
 			markup +
 			'</div>';
 		modal.querySelectorAll('[data-act="close"]').forEach((btn) => (btn.onclick = closeConnModal));
@@ -8742,9 +8742,9 @@
 	}
 	function mHead(heading) {
 		return (
-			'<div class="mp-head"><div class="mp-title">' +
+			'<div class="mdon-dau"><div class="mdon-tde">' +
 			heading +
-			'</div><button class="mp-x" data-act="close">' +
+			'</div><button class="mdon-x" data-act="close">' +
 			X_ICON +
 			'</button></div>'
 		);
@@ -8763,7 +8763,7 @@
 	function permChip(level) {
 		const meta = PERM_META[level] || PERM_META.full;
 		return (
-			'<span class="perm-chip" style="color:' +
+			'<span class="quyen-the" style="color:' +
 			meta.color +
 			';border-color:' +
 			meta.color +
@@ -8775,23 +8775,23 @@
 	function iconInner(conn) {
 		const icon = (conn && conn.icon) || 'plug';
 		if (/^(https?:|\/)/.test(icon)) {
-			return '<img class="ico-img" src="' + esc(icon) + '" alt="" loading="lazy">';
+			return '<img class="hinh2-anh" src="' + esc(icon) + '" alt="" loading="lazy">';
 		}
 		return Icons.has(icon) ? ic(icon) : esc(icon);
 	}
 	function linkChip(conn) {
 		return (
-			'<button class="conn-chip' +
+			'<button class="noi-the' +
 			(conn.enabled ? '' : ' off') +
 			'" data-conn="' +
 			conn.id +
 			'">' +
-			'<span class="cdot' +
+			'<span class="na-cdot' +
 			(conn.enabled ? ' on' : '') +
 			'">●</span> ' +
 			esc(conn.label || conn.name || '?') +
 			(conn.is_default
-				? ' <span class="cstar">' + ic('star', { cls: 'ic-fill' }) + '</span>'
+				? ' <span class="na-cstar">' + ic('star', { cls: 'hinh-to2' }) + '</span>'
 				: '') +
 			' ' +
 			permChip(conn.perm) +
@@ -8821,8 +8821,8 @@
 		} catch {
 			return;
 		}
-		node.querySelectorAll('.conn-chip[data-conn]').forEach((chip) => {
-			const dot = chip.querySelector('.cdot');
+		node.querySelectorAll('.noi-the[data-conn]').forEach((chip) => {
+			const dot = chip.querySelector('.na-cdot');
 			if (!dot) return;
 			if (chip.classList.contains('off')) {
 				chip.title = window.t('cs.cn_h_off');
@@ -8869,10 +8869,10 @@
 				!((!record.ok && record.kind === 'auth') || record.expires_soon)
 			)
 				return;
-			const chip = node.querySelector('.conn-chip[data-conn="' + conn.id + '"]');
+			const chip = node.querySelector('.noi-the[data-conn="' + conn.id + '"]');
 			if (!chip) return;
 			const fixBtn = document.createElement('button');
-			fixBtn.className = 'conn-chip conn-fix';
+			fixBtn.className = 'noi-the conn-fix';
 			fixBtn.innerHTML = mine
 				? ic('log-in') + ' ' + esc(window.t('cs.cn_sign_in')) + ' ' + esc(conn.label || '')
 				: ic('repeat') + ' ' + esc(window.t('cs.cn_reconnect')) + ' ' + esc(conn.label || '');
@@ -8956,9 +8956,9 @@
 		const fieldsHtml = fields
 			.map(
 				(field) =>
-					'<label class="mcp-lb">' +
+					'<label class="mcpk-lb">' +
 					esc(field.label || field.key) +
-					'<input class="js-input" data-rk="' +
+					'<input class="nhap-o" data-rk="' +
 					esc(field.key) +
 					'" placeholder="' +
 					esc(window.t('cs.cn_keep_old_ph')) +
@@ -8969,20 +8969,20 @@
 			.join('');
 		const modal = connModal(
 			mHead(esc(window.t('cs.cn_rekey_head')) + ' ' + esc(conn.label || '')) +
-				'<div class="conn-form">' +
+				'<div class="noi-phieu">' +
 				(connector
 					? reuseHtml(reuseDonors(connector, otherAccounts(context, conn)), connector)
 					: '') +
-				'<div class="mp-note">' +
+				'<div class="mdon-ghi">' +
 				esc(window.t('cs.cn_rekey_note')) +
 				'</div>' +
-				(fieldsHtml || '<div class="mp-note">' + esc(window.t('cs.cn_rekey_nofield')) + '</div>') +
-				'<div class="mp-note" id="rkErr" style="color:var(--red)"></div></div>' +
-				'<div class="mp-foot"><button class="mp-btn" data-act="close">' +
+				(fieldsHtml || '<div class="mdon-ghi">' + esc(window.t('cs.cn_rekey_nofield')) + '</div>') +
+				'<div class="mdon-ghi" id="rkErr" style="color:var(--red)"></div></div>' +
+				'<div class="mdon-chan"><button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.cancel')) +
 				'</button>' +
 				(fieldsHtml
-					? '<button class="mp-btn primary" id="rkGo">' +
+					? '<button class="mdon-nut primary" id="rkGo">' +
 						esc(window.t('cs.cn_save_check')) +
 						'</button>'
 					: '') +
@@ -9030,9 +9030,9 @@
 		const fieldsHtml = fields
 			.map(
 				(field) =>
-					'<label class="mcp-lb">' +
+					'<label class="mcpk-lb">' +
 					esc(field.label || field.key) +
-					'<input class="js-input" data-f="' +
+					'<input class="nhap-o" data-f="' +
 					esc(field.key) +
 					'" placeholder="' +
 					esc(window.t('cs.cn_keep_old_ph')) +
@@ -9043,17 +9043,17 @@
 			.join('');
 		const modal = connModal(
 			mHead(esc(window.t('cs.cn_rekey_head')) + ' ' + esc(conn.label || '')) +
-				'<div class="conn-form">' +
+				'<div class="noi-phieu">' +
 				reuseHtml(reuseDonors(connector, otherAccounts(context, conn)), connector) +
-				'<div class="mp-note">' +
+				'<div class="mdon-ghi">' +
 				esc(window.t('cs.cn_rekey_note')) +
 				'</div>' +
 				jsonDropHtml(connector) +
 				fieldsHtml +
-				'<button class="mp-btn primary" id="orkGo">' +
+				'<button class="mdon-nut primary" id="orkGo">' +
 				esc(window.t('cs.cn_oauth_save_open')) +
 				'</button></div>' +
-				'<div class="mp-foot"><span class="mp-note" id="orkErr"></span><button class="mp-btn" data-act="close">' +
+				'<div class="mdon-chan"><span class="mdon-ghi" id="orkErr"></span><button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.close')) +
 				'</button></div>',
 		);
@@ -9089,7 +9089,7 @@
 	function connectorCard(connector, links) {
 		const badges =
 			links.map(linkChip).join('') +
-			'<button class="conn-chip add" data-addacc="' +
+			'<button class="noi-the add" data-addacc="' +
 			esc(connector.id) +
 			'">＋ ' +
 			esc(window.t('cs.cn_add_account')) +
@@ -9097,27 +9097,27 @@
 		// Catalog descriptions run up to ~320 chars: two clamped lines, the full text in (i).
 		const isLong = (connector.description || '').length > 100;
 		return (
-			'<div class="prov-card conn-card">' +
-			'<div class="prov-head"><span class="conn-ico">' +
+			'<div class="nguon-the3 noi-the3">' +
+			'<div class="nguon-dau"><span class="noi-hinh">' +
 			iconInner(connector) +
 			'</span>' +
-			'<div class="prov-info"><div class="prov-name">' +
+			'<div class="nguon-tin2"><div class="nguon-ten">' +
 			esc(connector.name || connector.id) +
 			(isLong ? infoBtn() : '') +
 			'</div>' +
-			'<div class="prov-status j-clamp2">' +
+			'<div class="nguon-tthai ke-clamp2">' +
 			esc(connector.description || '') +
 			'</div>' +
 			(isLong ? infoBody(esc(connector.description)) : '') +
 			(connector.guide_url
-				? '<a class="cat-doc" href="' +
+				? '<a class="loai-doc" href="' +
 					esc(safeHref(connector.guide_url)) +
 					'" target="_blank" rel="noopener">' +
 					esc(window.t('cs.cn_guide_github')) +
 					' ↗</a>'
 				: '') +
 			'</div></div>' +
-			'<div class="conn-accounts">' +
+			'<div class="noi-accounts">' +
 			badges +
 			'</div>' +
 			'</div>'
@@ -9135,7 +9135,7 @@
 	const GROUP_META = {
 		google: {
 			name: 'Google',
-			icon: '<span class="gico">G</span>',
+			icon: '<span class="na-gico">G</span>',
 			category: 'Văn phòng',
 			desc_key: 'cs.cn_g_google',
 		},
@@ -9172,25 +9172,25 @@
 				const groupDesc = meta.desc_key ? window.t(meta.desc_key) : meta.desc || '';
 				const isLong = groupDesc.length > 100;
 				return (
-					'<div class="cat-card" data-cat="' +
+					'<div class="loai-the3" data-cat="' +
 					esc(meta.category) +
 					'">' +
-					'<div class="cat-ico">' +
+					'<div class="loai-hinh">' +
 					meta.icon +
 					'</div>' +
-					'<div class="cat-name">' +
+					'<div class="loai-ten">' +
 					esc(meta.name) +
-					' <span class="prov-kind">' +
+					' <span class="nguon-kieu">' +
 					esc(window.t('cs.cn_services', { so: grouped[groupKey].length })) +
 					'</span>' +
 					(connCount
-						? ' <span class="prov-kind" style="color:var(--green)">' +
+						? ' <span class="nguon-kieu" style="color:var(--green)">' +
 							esc(window.t('cs.cn_linked_n', { so: connCount })) +
 							'</span>'
 						: '') +
 					(isLong ? infoBtn() : '') +
 					'</div>' +
-					'<div class="cat-desc j-clamp2">' +
+					'<div class="loai-mta ke-clamp2">' +
 					esc(groupDesc) +
 					'</div>' +
 					(isLong ? infoBody(esc(groupDesc)) : '') +
@@ -9215,26 +9215,26 @@
 						: esc(window.t(connector.auth_type === 'qr' ? 'cs.cn_auth_qr' : 'cs.cn_auth_apikey'));
 				const short = (connector.name || connector.id).replace(/^Google\s+/, '');
 				return (
-					'<button class="conn-menu-btn gp-row" data-gp="' +
+					'<button class="noi-bang-nut nhomp-hang" data-gp="' +
 					esc(connector.id) +
 					'">' +
-					'<span class="gp-ico">' +
+					'<span class="nhomp-hinh">' +
 					iconInner(connector) +
 					'</span>' +
-					'<span class="gp-main"><span class="gp-name">' +
+					'<span class="nhomp-chinh"><span class="nhomp-ten">' +
 					esc(short) +
 					(connector.status === 'beta'
-						? ' <span class="prov-kind" style="color:var(--warn-ink)">beta</span>'
+						? ' <span class="nguon-kieu" style="color:var(--warn-ink)">beta</span>'
 						: '') +
 					(accounts.length
-						? ' <span class="prov-kind" style="color:var(--green)">' +
+						? ' <span class="nguon-kieu" style="color:var(--green)">' +
 							esc(window.t('cs.cn_linked_n', { so: accounts.length })) +
 							'</span>'
 						: '') +
-					'</span><span class="mp-note">' +
+					'</span><span class="mdon-ghi">' +
 					esc(connector.group_line || connector.description || '') +
 					'</span></span>' +
-					'<span class="prov-kind">' +
+					'<span class="nguon-kieu">' +
 					badge +
 					'</span></button>'
 				);
@@ -9242,13 +9242,13 @@
 			.join('');
 		const modal = connModal(
 			mHead(esc(meta.name.toUpperCase()) + ' - ' + esc(window.t('cs.cn_pick_service_head'))) +
-				'<div class="conn-menu">' +
+				'<div class="noi-bang">' +
 				rowsHtml +
 				'</div>' +
-				'<div class="mp-foot"><span class="mp-note">' +
+				'<div class="mdon-chan"><span class="mdon-ghi">' +
 				esc(window.t('cs.cn_reuse_note')) +
 				'</span>' +
-				'<button class="mp-btn" data-act="close">' +
+				'<button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.close')) +
 				'</button></div>',
 			560,
@@ -9267,7 +9267,7 @@
 		const comingSoon = connector.status === 'soon';
 		const isLong = (connector.description || '').length > 100; // long: clamp + full text in (i)
 		const badge =
-			'<span class="prov-kind">' +
+			'<span class="nguon-kieu">' +
 			esc(
 				AUTH_BADGE[connector.auth_type]
 					? window.t(AUTH_BADGE[connector.auth_type])
@@ -9275,10 +9275,10 @@
 			) +
 			'</span>' +
 			(connector.status === 'beta'
-				? ' <span class="prov-kind" style="color:var(--warn-ink)">beta</span>'
+				? ' <span class="nguon-kieu" style="color:var(--warn-ink)">beta</span>'
 				: '') +
 			(comingSoon
-				? ' <span class="prov-kind">' + esc(window.t('cs.cn_soon_badge')) + '</span>'
+				? ' <span class="nguon-kieu">' + esc(window.t('cs.cn_soon_badge')) + '</span>'
 				: '');
 		// Nút gỡ: dọn kho cho gọn. KHÔNG xoá file trong system/ (cây code read-only trên Docker,
 		// và git pull sẽ mọc lại) - chỉ ghi vào STATE_DIR/core-off.json, nên cài lại được.
@@ -9286,7 +9286,7 @@
 		const actionBtn =
 			connector.id === 'custom'
 				? ''
-				: '<button class="cat-x" data-coreoff="' +
+				: '<button class="loai-x" data-coreoff="' +
 					esc(connector.id) +
 					'" title="' +
 					esc(window.t('cs.cn_core_off_title')) +
@@ -9294,22 +9294,22 @@
 					ic('x') +
 					'</button>';
 		return (
-			'<div class="cat-card' +
+			'<div class="loai-the3' +
 			(comingSoon ? ' soon' : '') +
 			'" data-cat="' +
 			esc(connector.category || 'Khác') +
 			'">' +
 			actionBtn +
-			'<div class="cat-ico">' +
+			'<div class="loai-hinh">' +
 			iconInner(connector) +
 			'</div>' +
-			'<div class="cat-name">' +
+			'<div class="loai-ten">' +
 			esc(connector.name) +
 			' ' +
 			badge +
 			(isLong ? infoBtn() : '') +
 			'</div>' +
-			'<div class="cat-desc j-clamp2">' +
+			'<div class="loai-mta ke-clamp2">' +
 			esc(connector.description || '') +
 			'</div>' +
 			(isLong ? infoBody(esc(connector.description)) : '') +
@@ -9318,7 +9318,7 @@
 					esc(window.t('cs.cn_soon_btn')) +
 					'</button>' +
 					(connector.guide_url
-						? ' <a class="cat-doc" href="' +
+						? ' <a class="loai-doc" href="' +
 							esc(safeHref(connector.guide_url)) +
 							'" target="_blank" rel="noopener">docs ↗</a>'
 						: '')
@@ -9328,7 +9328,7 @@
 					esc(window.t('models.connect')) +
 					'</button>' +
 					(connector.guide_url
-						? ' <a class="cat-doc" href="' +
+						? ' <a class="loai-doc" href="' +
 							esc(safeHref(connector.guide_url)) +
 							'" target="_blank" rel="noopener">' +
 							esc(window.t('cs.cn_guide')) +
@@ -9355,7 +9355,7 @@
 		const browserTool = ((data && data.tools) || []).find((tool) => tool.id === 'browser');
 		if (!browserTool || browserTool.trang_thai === 'san_sang') return;
 		noteEl.innerHTML =
-			'<div class="conn-risk">' +
+			'<div class="noi-rui">' +
 			WARN_ICON +
 			' ' +
 			esc(window.t('cs.ct_nhac_browser')) +
@@ -9391,10 +9391,10 @@
 		return (connector.fields || [])
 			.map(
 				(field) =>
-					'<label class="mcp-lb">' +
+					'<label class="mcpk-lb">' +
 					esc(field.label || field.key) +
 					(field.multiline
-						? '<textarea class="js-input" data-f="' +
+						? '<textarea class="nhap-o" data-f="' +
 							esc(field.key) +
 							'" rows="' +
 							rowCount +
@@ -9403,7 +9403,7 @@
 							'">' +
 							esc(field.default || '') +
 							'</textarea>'
-						: '<input class="js-input" data-f="' +
+						: '<input class="nhap-o" data-f="' +
 							esc(field.key) +
 							'" placeholder="' +
 							esc(field.placeholder || '') +
@@ -9420,10 +9420,10 @@
 		const fieldsMarkup = fieldsHtml(connector, 5);
 		const modal = connModal(
 			mHead(esc(window.t('cs.cn_connect_head')) + ' ' + esc((connector.name || '').toUpperCase())) +
-				'<div class="conn-form">' +
+				'<div class="noi-phieu">' +
 				// Cảnh báo rủi ro phải hiện NGAY LÚC QUYẾT ĐỊNH, không đợi tới hộp thoại đổi quyền.
 				(connector.risk
-					? '<div class="conn-risk">' + WARN_ICON + ' ' + esc(connector.risk) + '</div>'
+					? '<div class="noi-rui">' + WARN_ICON + ' ' + esc(connector.risk) + '</div>'
 					: '') +
 				// Chỗ NHẮC công cụ tuỳ chọn còn thiếu. Đặt ngay đây vì lúc người ta đấu Playwright mới
 				// là lúc phát hiện ra máy chưa có trình duyệt - bắt họ tự mò sang trang khác thì kết
@@ -9435,7 +9435,7 @@
 				(withSteps
 					? stepsHtml(connector)
 					: connector.guide
-						? '<div class="conn-guide">' +
+						? '<div class="noi-hdan">' +
 							esc(connector.guide) +
 							(connector.guide_url
 								? ' <a href="' +
@@ -9449,13 +9449,13 @@
 				oauthWizard(connector) + // nút mở trang ngoài (vd "Tạo App Password") khi catalog khai auth.setup.links
 				jsonDropHtml(connector) +
 				fieldsMarkup +
-				'<label class="mcp-lb">' +
+				'<label class="mcpk-lb">' +
 				esc(window.t('cs.cn_label_long')) +
-				'<input class="js-input" id="cLabel"></label>' +
+				'<input class="nhap-o" id="cLabel"></label>' +
 				'</div>' +
-				'<div class="mp-foot"><span class="mp-note" id="cErr"></span><div><button class="mp-btn" data-act="close">' +
+				'<div class="mdon-chan"><span class="mdon-ghi" id="cErr"></span><div><button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.cancel')) +
-				'</button><button class="mp-btn primary" id="cGo">' +
+				'</button><button class="mdon-nut primary" id="cGo">' +
 				esc(window.t('models.connect')) +
 				'</button></div></div>',
 		);
@@ -9498,8 +9498,8 @@
 				goBtn.disabled = false;
 				return;
 			}
-			modal.querySelector('.conn-form').innerHTML =
-				'<div class="conn-ok">' +
+			modal.querySelector('.noi-phieu').innerHTML =
+				'<div class="noi-on">' +
 				CHECK_ICON +
 				' ' +
 				esc(window.t('cs.cn_added')) +
@@ -9508,7 +9508,7 @@
 				'</b> (' +
 				esc(window.t('cs.cn_tools_n', { so: resp.tools || 0 })) +
 				')' +
-				(first ? '<div class="conn-hint">' + esc(window.t('cs.cn_hint_pos')) + '</div>' : '') +
+				(first ? '<div class="noi-nhac">' + esc(window.t('cs.cn_hint_pos')) + '</div>' : '') +
 				'</div>';
 			goBtn.style.display = 'none';
 			setTimeout(() => {
@@ -9541,7 +9541,7 @@
 		const warnings =
 			genericQr && Array.isArray(connector.warnings) ? connector.warnings.filter(Boolean) : [];
 		const warningList = warnings.length
-			? '<ol class="conn-warn-list">' +
+			? '<ol class="noi-canh-ds">' +
 				warnings.map((warning) => '<li>' + esc(warning) + '</li>').join('') +
 				'</ol>'
 			: '';
@@ -9551,7 +9551,7 @@
 				: warningList;
 		const riskBox =
 			connector.risk || warnText
-				? '<div class="conn-risk">' +
+				? '<div class="noi-rui">' +
 					WARN_ICON +
 					' ' +
 					esc(connector.risk || '') +
@@ -9559,7 +9559,7 @@
 					'</div>'
 				: '';
 		const guideHtml = connector.guide
-			? '<div class="conn-guide">' +
+			? '<div class="noi-hdan">' +
 				esc(connector.guide) +
 				(connector.guide_url
 					? ' <a href="' +
@@ -9571,7 +9571,7 @@
 				'</div>'
 			: '';
 		const ack = warnings.length
-			? '<label class="conn-ack"><input type="checkbox" id="qAck"> ' +
+			? '<label class="noi-nhan4"><input type="checkbox" id="qAck"> ' +
 				esc(window.t('cs.cn_qr_ack')) +
 				'</label>'
 			: '';
@@ -9581,22 +9581,22 @@
 					? esc(window.t('cs.cn_qr_relogin_head')) + ' ' + esc(retry.label || connector.name || '')
 					: esc(window.t('cs.cn_connect_head')) + ' ' + esc((connector.name || '').toUpperCase()),
 			) +
-				'<div class="conn-form">' +
+				'<div class="noi-phieu">' +
 				riskBox +
 				guideHtml +
 				(retry
-					? '<div class="mp-note">' + esc(window.t('cs.cn_qr_relogin_note')) + '</div>'
-					: '<label class="mcp-lb">' +
+					? '<div class="mdon-ghi">' + esc(window.t('cs.cn_qr_relogin_note')) + '</div>'
+					: '<label class="mcpk-lb">' +
 						esc(window.t('cs.cn_label_short')) +
-						'<input class="js-input" id="qLabel"></label>') +
+						'<input class="nhap-o" id="qLabel"></label>') +
 				ack +
-				'<button class="mp-btn primary" id="qGo"' +
+				'<button class="mdon-nut primary" id="qGo"' +
 				(warnings.length ? ' disabled' : '') +
 				'>' +
 				esc(window.t(connector.risk ? 'cs.cn_qr_risk' : 'cs.cn_qr_show')) +
 				'</button>' +
 				'<div id="qrZone"></div></div>' +
-				'<div class="mp-foot"><span class="mp-note" id="qErr"></span><button class="mp-btn" data-act="close">' +
+				'<div class="mdon-chan"><span class="mdon-ghi" id="qErr"></span><button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.close')) +
 				'</button></div>',
 		);
@@ -9625,7 +9625,7 @@
 			modal.querySelector('#qGo').style.display = 'none';
 			const qrZone = modal.querySelector('#qrZone');
 			qrZone.innerHTML =
-				'<div class="mp-note" style="margin-top:8px">' +
+				'<div class="mdon-ghi" style="margin-top:8px">' +
 				esc(window.t('cs.cn_qr_booting')) +
 				'</div>';
 			_connPoll = setInterval(async () => {
@@ -9639,14 +9639,14 @@
 				}
 				if (status.state === 'qr' && status.qr) {
 					qrZone.innerHTML =
-						'<img class="qr-img" src="' +
+						'<img class="qr-anh" src="' +
 						esc(status.qr) +
-						'"><div class="mp-note">' +
+						'"><div class="mdon-ghi">' +
 						esc(window.t(genericQr ? 'cs.cn_qr_howto_app' : 'cs.cn_qr_howto')) +
 						'</div>';
 				} else if (status.state === 'scanned') {
 					qrZone.innerHTML =
-						'<div class="mp-note" style="margin-top:8px">' +
+						'<div class="mdon-ghi" style="margin-top:8px">' +
 						esc(window.t('cs.cn_qr_scanned')) +
 						'</div>';
 				} else if (status.state === 'done') {
@@ -9654,7 +9654,7 @@
 					_connPoll = null;
 					_qrCancel = null;
 					qrZone.innerHTML =
-						'<div class="conn-ok">' +
+						'<div class="noi-on">' +
 						CHECK_ICON +
 						' ' +
 						esc(window.t(status.renewed ? 'cs.cn_renewed' : 'cs.cn_signed_in')) +
@@ -9662,7 +9662,7 @@
 						esc(status.label || connector.name || '') +
 						'</b>' +
 						(first && !status.renewed
-							? '<div class="conn-hint">' +
+							? '<div class="noi-nhac">' +
 								esc(
 									genericQr
 										? window.t('cs.cn_hint_qr', { name: connector.name || '' })
@@ -9699,14 +9699,14 @@
 		const setup = connector.setup || {};
 		const hasLinks = Array.isArray(setup.links) && setup.links.length;
 		if (!hasLinks && !setup.redirect) return '';
-		let markup = '<div class="conn-wizard">';
+		let markup = '<div class="noi-wizard">';
 		if (hasLinks) {
 			markup +=
-				'<div class="wiz-links">' +
+				'<div class="huongd-links">' +
 				setup.links
 					.map(
 						(step) =>
-							'<button type="button" class="mp-btn wiz-open" data-url="' +
+							'<button type="button" class="mdon-nut huongd-mo" data-url="' +
 							esc(step.url) +
 							'">' +
 							esc(step.label) +
@@ -9717,12 +9717,12 @@
 		}
 		if (setup.redirect) {
 			markup +=
-				'<label class="mcp-lb">' +
+				'<label class="mcpk-lb">' +
 				esc(window.t('cs.cn_redirect_lbl')) +
-				'<div class="wiz-copy"><input class="js-input" id="wizRedirect" readonly value="' +
+				'<div class="huongd-chep"><input class="nhap-o" id="wizRedirect" readonly value="' +
 				esc(_redirectUri()) +
 				'">' +
-				'<button type="button" class="mp-btn wiz-copy-btn" id="wizCopy">' +
+				'<button type="button" class="mdon-nut huongd-chep-nut" id="wizCopy">' +
 				esc(window.t('cs.cn_copy')) +
 				'</button></div></label>';
 		}
@@ -9739,10 +9739,10 @@
 	function redirectCopyBox() {
 		const redirectUri = _redirectUri();
 		return (
-			'<div class="wiz-copy"><input class="js-input" readonly value="' +
+			'<div class="huongd-chep"><input class="nhap-o" readonly value="' +
 			esc(redirectUri) +
 			'">' +
-			'<button type="button" class="mp-btn wiz-copy-btn">' +
+			'<button type="button" class="mdon-nut huongd-chep-nut">' +
 			esc(window.t('cs.cn_copy')) +
 			'</button></div>'
 		);
@@ -9752,10 +9752,10 @@
 	function domainCopyBox() {
 		const host = location.hostname === '127.0.0.1' ? 'localhost' : location.hostname;
 		return (
-			'<div class="wiz-copy"><input class="js-input" readonly value="' +
+			'<div class="huongd-chep"><input class="nhap-o" readonly value="' +
 			esc(host) +
 			'">' +
-			'<button type="button" class="mp-btn wiz-copy-btn">' +
+			'<button type="button" class="mdon-nut huongd-chep-nut">' +
 			esc(window.t('cs.cn_copy')) +
 			'</button></div>'
 		);
@@ -9764,14 +9764,14 @@
 		const steps = connector.steps || [];
 		if (!steps.length) return '';
 		return (
-			'<ol class="conn-steps">' +
+			'<ol class="noi-cacbuoc">' +
 			steps
 				.map(
 					(step) =>
 						'<li>' +
 						esc(step.text) +
 						(step.link
-							? ' <button type="button" class="mp-btn wiz-open step-link" data-url="' +
+							? ' <button type="button" class="mdon-nut huongd-mo buoc-lk" data-url="' +
 								esc(step.link) +
 								'">' +
 								esc(step.link_label || window.t('cs.cn_open_page')) +
@@ -9789,10 +9789,10 @@
 		);
 	}
 	function wireWizCommon(modal) {
-		modal.querySelectorAll('.wiz-open').forEach((btn) => {
+		modal.querySelectorAll('.huongd-mo').forEach((btn) => {
 			btn.onclick = () => window.open(btn.dataset.url, '_blank', 'noopener');
 		});
-		modal.querySelectorAll('.wiz-copy-btn').forEach(
+		modal.querySelectorAll('.huongd-chep-nut').forEach(
 			(button) =>
 				(button.onclick = async () => {
 					const input = button.parentElement.querySelector('input');
@@ -9822,7 +9822,7 @@
 		// The Google key family, not the display group: Ads, Analytics and Tag Manager download the same JSON.
 		if (!hasClientFields(connector) || connector.key_family !== 'google') return '';
 		return (
-			'<div class="json-drop" id="jsonDrop"><span id="jdMsg">' +
+			'<div class="json-tha" id="jsonDrop"><span id="jdMsg">' +
 			ic('file-code') +
 			' ' +
 			esc(window.t('cs.cn_jsondrop')) +
@@ -9910,12 +9910,12 @@
 	function reuseHtml(donors, connector) {
 		if (!donors.length) return '';
 		return (
-			'<div class="reuse-row"><span class="mp-note">' +
+			'<div class="dunglai-hang"><span class="mdon-ghi">' +
 			esc(window.t('cs.cn_reuse_row')) +
 			infoBtn() +
 			'</span>' +
 			infoBody(esc(window.t(reuseInfoKey(connector || {})))) +
-			'<select class="js-input" id="reuseSel">' +
+			'<select class="nhap-o" id="reuseSel">' +
 			donors
 				.map(
 					(donor) =>
@@ -9923,7 +9923,7 @@
 				)
 				.join('') +
 			'</select>' +
-			'<button type="button" class="mp-btn" id="reuseBtn">' +
+			'<button type="button" class="mdon-nut" id="reuseBtn">' +
 			esc(window.t('cs.cn_reuse_btn')) +
 			'</button></div>'
 		);
@@ -9973,16 +9973,16 @@
 		const fieldsMarkup = fieldsHtml(connector, 4);
 		const modal = connModal(
 			mHead(esc(window.t('cs.cn_connect_head')) + ' ' + esc((connector.name || '').toUpperCase())) +
-				'<div class="conn-form">' +
+				'<div class="noi-phieu">' +
 				// Cảnh báo rủi ro phải hiện NGAY LÚC QUYẾT ĐỊNH, không đợi tới hộp thoại đổi quyền.
 				(connector.risk
-					? '<div class="conn-risk">' + WARN_ICON + ' ' + esc(connector.risk) + '</div>'
+					? '<div class="noi-rui">' + WARN_ICON + ' ' + esc(connector.risk) + '</div>'
 					: '') +
 				// A key saved for another Google service comes FIRST: with it, most of the setup steps below are already done.
 				reuseHtml(reuseDonors(connector, context), connector) +
 				(withSteps
 					? stepsHtml(connector)
-					: '<div class="conn-guide">' +
+					: '<div class="noi-hdan">' +
 						esc(connector.guide || window.t('cs.cn_oauth_guide')) +
 						(connector.guide_url
 							? ' <a href="' +
@@ -9995,10 +9995,10 @@
 				oauthWizard(connector) +
 				jsonDropHtml(connector) +
 				fieldsMarkup +
-				'<button class="mp-btn primary" id="oGo">' +
+				'<button class="mdon-nut primary" id="oGo">' +
 				esc(window.t(fieldsMarkup ? 'cs.cn_oauth_save_open' : 'cs.cn_oauth_open')) +
 				'</button></div>' +
-				'<div class="mp-foot"><span class="mp-note" id="oErr"></span><button class="mp-btn" data-act="close">' +
+				'<div class="mdon-chan"><span class="mdon-ghi" id="oErr"></span><button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.close')) +
 				'</button></div>',
 		);
@@ -10040,21 +10040,21 @@
 		const options = ['readonly', 'safe', 'full']
 			.map(
 				(level) =>
-					'<button class="conn-menu-btn" data-p="' +
+					'<button class="noi-bang-nut" data-p="' +
 					level +
 					'">' +
 					permChip(level) +
-					' <span class="mp-note">' +
+					' <span class="mdon-ghi">' +
 					esc(window.t(DESC[level])) +
 					'</span></button>',
 			)
 			.join('');
 		const modal = connModal(
 			mHead(esc(window.t('cs.cn_perm_head')) + ' ' + esc(conn.label || '')) +
-				'<div class="conn-menu">' +
+				'<div class="noi-bang">' +
 				options +
 				'</div>' +
-				'<div class="mp-foot"><button class="mp-btn" data-act="close">' +
+				'<div class="mdon-chan"><button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.cancel')) +
 				'</button></div>',
 		);
@@ -10073,15 +10073,15 @@
 		const riskText = connector && connector.risk ? connector.risk : window.t('cs.cn_full_risk');
 		const modal = connModal(
 			mHead(WARN_ICON + ' ' + esc(window.t('cs.cn_full_head'))) +
-				'<div class="conn-form"><div class="conn-risk">' +
+				'<div class="noi-phieu"><div class="noi-rui">' +
 				esc(riskText) +
 				'</div>' +
 				'<label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-size:14px"><input type="checkbox" id="ackChk"> ' +
 				esc(window.t('cs.cn_full_ack')) +
 				'</label></div>' +
-				'<div class="mp-foot"><button class="mp-btn" data-act="close">' +
+				'<div class="mdon-chan"><button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.cancel')) +
-				'</button><button class="mp-btn primary" id="ackGo" disabled>' +
+				'</button><button class="mdon-nut primary" id="ackGo" disabled>' +
 				esc(window.t('cs.cn_full_btn')) +
 				'</button></div>',
 		);
@@ -10101,73 +10101,73 @@
 		const apiMap = window.NaotaApiMap ? window.NaotaApiMap.html(connector) : '';
 		const modal = connModal(
 			mHead(esc(conn.label || window.t('cs.cn_account_fallback'))) +
-				'<div class="conn-menu">' +
+				'<div class="noi-bang">' +
 				apiMap +
 				((conn.connector_id || 'custom') === 'custom'
-					? '<button class="conn-menu-btn" data-m="edit">' +
+					? '<button class="noi-bang-nut" data-m="edit">' +
 						ic('settings') +
 						' ' +
 						esc(window.t('cs.mf_menu_edit')) +
 						'</button>'
 					: '') +
-				'<button class="conn-menu-btn" data-m="test">' +
+				'<button class="noi-bang-nut" data-m="test">' +
 				ic('rotate-cw') +
 				' ' +
 				esc(window.t('cs.cn_menu_test')) +
 				'</button>' +
-				'<button class="conn-menu-btn" data-m="rekey">' +
+				'<button class="noi-bang-nut" data-m="rekey">' +
 				ic('repeat') +
 				' ' +
 				esc(window.t('cs.cn_menu_rekey')) +
 				'</button>' +
-				'<button class="conn-menu-btn" data-m="default"' +
+				'<button class="noi-bang-nut" data-m="default"' +
 				(conn.is_default ? ' disabled' : '') +
 				'>' +
 				ic('star') +
 				' ' +
 				esc(window.t('cs.cn_menu_default')) +
 				'</button>' +
-				'<button class="conn-menu-btn" data-m="rename">' +
+				'<button class="noi-bang-nut" data-m="rename">' +
 				ic('pencil') +
 				' ' +
 				esc(window.t('cs.fm_rename')) +
 				'</button>' +
-				'<button class="conn-menu-btn" data-m="perm">' +
+				'<button class="noi-bang-nut" data-m="perm">' +
 				ic('shield') +
 				' ' +
 				esc(window.t('cs.cn_menu_perm')) +
 				' (' +
 				esc(PERM_META[conn.perm] ? window.t(PERM_META[conn.perm].key) : conn.perm) +
 				')</button>' +
-				'<button class="conn-menu-btn" data-m="deny">' +
+				'<button class="noi-bang-nut" data-m="deny">' +
 				ic('ban') +
 				' ' +
 				esc(window.t('cs.cn_menu_deny')) +
 				((conn.deny_tools || []).length ? ' (' + conn.deny_tools.length + ')' : '') +
 				'</button>' +
 				(connector && connector.cred_dir
-					? '<button class="conn-menu-btn" data-m="relogin">' +
+					? '<button class="noi-bang-nut" data-m="relogin">' +
 						ic('key') +
 						' ' +
 						esc(window.t('cs.cn_menu_relogin')) +
 						'</button>'
 					: '') +
-				'<button class="conn-menu-btn" data-m="audit">' +
+				'<button class="noi-bang-nut" data-m="audit">' +
 				ic('scroll') +
 				' ' +
 				esc(window.t('cs.cn_menu_audit')) +
 				'</button>' +
-				'<button class="conn-menu-btn" data-m="toggle">' +
+				'<button class="noi-bang-nut" data-m="toggle">' +
 				esc(
 					conn.enabled ? '○ ' + window.t('cs.cn_menu_pause') : '● ' + window.t('cs.cn_menu_resume'),
 				) +
 				'</button>' +
-				'<button class="conn-menu-btn danger" data-m="del">' +
+				'<button class="noi-bang-nut danger" data-m="del">' +
 				ic('trash-2') +
 				' ' +
 				esc(window.t('cs.cn_menu_del')) +
 				'</button>' +
-				'</div><div class="mp-foot"><span class="mp-note" id="cmNote"></span><button class="mp-btn" data-act="close">' +
+				'</div><div class="mdon-chan"><span class="mdon-ghi" id="cmNote"></span><button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.close')) +
 				'</button></div>',
 		);
@@ -10255,16 +10255,16 @@
 	// một, không phải hai thiết kế rời nhau.
 	function pgDau(tieuDe, phu, connector) {
 		return (
-			'<div class="pkm-dau">' +
-			'<span class="pkm-ico">' +
+			'<div class="goim-dau6">' +
+			'<span class="goim-hinh">' +
 			iconInner(connector || { icon: 'plug' }) +
 			'</span>' +
-			'<div class="pkm-chu"><div class="pkm-ten">' +
+			'<div class="goim-chu2"><div class="goim-ten2">' +
 			tieuDe +
 			'</div>' +
-			(phu ? '<div class="pkm-phu">' + phu + '</div>' : '') +
+			(phu ? '<div class="goim-phu4">' + phu + '</div>' : '') +
 			'</div>' +
-			'<button class="mp-x" data-act="close" title="' +
+			'<button class="mdon-x" data-act="close" title="' +
 			esc(window.t('common.close')) +
 			'">' +
 			X_ICON +
@@ -10272,15 +10272,15 @@
 		);
 	}
 
-	/** Chân hộp thoại pkm: gắn THẲNG vào .mp-box chứ không nằm trong thân.
+	/** Chân hộp thoại pkm: gắn THẲNG vào .mdon-hop chứ không nằm trong thân.
 	 *  Nằm trong thân thì nó cuộn đi mất cùng nội dung, và với một hộp thoại xoá thì cái nút
 	 *  phải luôn ở đáy, luôn nhìn thấy. Gọi lại nhiều lần cũng chỉ còn một chân. */
 	function pgChan(box, markup) {
 		if (!box) return null;
-		const old = box.querySelector('.pkm-chan');
+		const old = box.querySelector('.goim-chan2');
 		if (old) old.remove();
 		const node = document.createElement('div');
-		node.className = 'pkm-chan';
+		node.className = 'goim-chan2';
 		node.innerHTML = markup;
 		box.appendChild(node);
 		node.querySelectorAll('[data-act="close"]').forEach((btn) => (btn.onclick = closeConnModal));
@@ -10288,7 +10288,7 @@
 	}
 
 	function pgPhu(label, dichVu) {
-		return esc(label || '') + (dichVu ? ' <span class="pkm-nhe">· ' + esc(dichVu) + '</span>' : '');
+		return esc(label || '') + (dichVu ? ' <span class="goim-nhe">· ' + esc(dichVu) + '</span>' : '');
 	}
 
 	async function openPurgeModal(el, c, connector) {
@@ -10296,7 +10296,7 @@
 		// gì" viết tay trong JS thì sau vài tháng nó lệch khỏi việc server thật sự làm, mà lệch
 		// theo hướng nguy hiểm - người dùng đọc thấy ít hơn thực tế. Server đi một vòng quét thật
 		// rồi trả về đúng cái nó sắp xoá.
-		// Vỏ hộp là .pkm (console.css) chứ KHÔNG phải .mp-body. `.mp-body` là lưới HAI CỘT dựng
+		// Vỏ hộp là .pkm (console.css) chứ KHÔNG phải .mdon-than. `.mdon-than` là lưới HAI CỘT dựng
 		// cho bộ chọn model, nên màn hình đọc-từ-trên-xuống này bị nó bẻ làm đôi: danh sách "sẽ
 		// mất" dạt sang cột phải, ô tích rơi ra khỏi mạch đọc, và mọi khoảng cách là của một bố
 		// cục khác. Đúng lỗi đã gặp - bản .pkm đã được thiết kế sẵn từ trang Kho mà
@@ -10308,7 +10308,7 @@
 				pgPhu(c.label, connector && connector.name),
 				connector,
 			) +
-				'<div class="pkm-than" id="pgBody"><div class="pkm-danh"><div class="pkm-quay"></div>' +
+				'<div class="goim-than" id="pgBody"><div class="goim-danh"><div class="goim-quay"></div>' +
 				'<div>' +
 				esc(window.t('cs.cn_pg_checking')) +
 				'</div></div></div>',
@@ -10328,10 +10328,10 @@
 		// mắc lại trong một hộp chỉ có mỗi dòng chữ.
 		function cut(tone, text) {
 			body.innerHTML =
-				'<div class="pkm-canh ' +
+				'<div class="goim-canh3 ' +
 				tone +
 				'">' +
-				'<div class="pkm-canh-tieu">' +
+				'<div class="goim-canh3-tieu">' +
 				ic('triangle-alert') +
 				esc(window.t('cs.cn_pg_head')) +
 				'</div><div>' +
@@ -10339,7 +10339,7 @@
 				'</div></div>';
 			pgChan(
 				hop,
-				'<button class="mp-btn" data-act="close">' + esc(window.t('common.close')) + '</button>',
+				'<button class="mdon-nut" data-act="close">' + esc(window.t('common.close')) + '</button>',
 			);
 		}
 		if (!data || !data.ok) {
@@ -10358,8 +10358,8 @@
 					'<li>' +
 					esc(item.label) +
 					(item.n > 1 ? ' <b>&times;' + item.n + '</b>' : '') +
-					(size ? ' <span class="pkm-nhe">(' + size + ')</span>' : '') +
-					(item.note ? '<div class="pkm-o-phu">' + esc(item.note) + '</div>' : '') +
+					(size ? ' <span class="goim-nhe">(' + size + ')</span>' : '') +
+					(item.note ? '<div class="goim-o5-phu4">' + esc(item.note) + '</div>' : '') +
 					'</li>'
 				);
 			})
@@ -10370,31 +10370,31 @@
 		const hasWarning = !!data.warning;
 		body.innerHTML =
 			(hasWarning
-				? '<div class="pkm-canh vang"><div class="pkm-canh-tieu">' +
+				? '<div class="goim-canh3 vang"><div class="goim-canh3-tieu">' +
 					ic('triangle-alert') +
 					esc(window.t('cs.cn_pg_warn_head')) +
 					'</div><div>' +
 					esc(data.warning) +
 					'</div></div>'
 				: '') +
-			'<div class="pkm-canh do"><div class="pkm-canh-tieu">' +
+			'<div class="goim-canh3 do"><div class="goim-canh3-tieu">' +
 			ic('trash-2') +
 			esc(window.t('cs.cn_pg_lost')) +
-			'</div><ul class="pkm-mat">' +
+			'</div><ul class="goim-mat3">' +
 			muc +
 			'</ul></div>' +
 			// Hàng gạt thay cho ô tích 13px: bấm được cả dải, và câu phụ nói thẳng mặc định là GIỮ
 			// nhật ký. Một ô tích trần thì người ta phải đoán bật hay tắt mới là an toàn.
-			'<button class="pkm-gat" id="pgAudit" type="button" aria-pressed="false">' +
-			'<span><span class="pkm-gat-t">' +
+			'<button class="goim-gat" id="pgAudit" type="button" aria-pressed="false">' +
+			'<span><span class="goim-gat-chu">' +
 			esc(window.t('cs.cn_pg_audit')) +
 			'</span>' +
-			'<span class="pkm-gat-s">' +
+			'<span class="goim-gat-s">' +
 			esc(window.t('cs.cn_pg_audit_note')) +
 			'</span></span>' +
-			'<span class="pkm-cong"><span></span></span></button>' +
+			'<span class="goim-cong5"><span></span></span></button>' +
 			(hasWarning
-				? '<div class="pkm-canh do"><div class="pkm-canh-tieu">' +
+				? '<div class="goim-canh3 do"><div class="goim-canh3-tieu">' +
 					ic('pen-line') +
 					esc(window.t('cs.cn_pg_type_a')) +
 					' ' +
@@ -10402,22 +10402,22 @@
 					' ' +
 					esc(window.t('cs.cn_pg_type_b')) +
 					'</div>' +
-					'<input class="mp-input" id="pgName" placeholder="' +
+					'<input class="mdon-o" id="pgName" placeholder="' +
 					esc(window.t('cs.cn_pg_type_ph')) +
 					'"></div>'
 				: '');
 
 		pgChan(
 			hop,
-			'<span class="mp-note" id="pgNote"></span>' +
-				'<button class="mp-btn" data-act="close">' +
+			'<span class="mdon-ghi" id="pgNote"></span>' +
+				'<button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.cancel')) +
 				'</button>' +
-				'<button class="mp-btn danger" id="pgTrash">' +
+				'<button class="mdon-nut danger" id="pgTrash">' +
 				esc(window.t(hasWarning ? 'cs.cn_pg_trash' : 'cs.cn_menu_del')) +
 				'</button>' +
 				(hasWarning
-					? '<button class="mp-btn danger" id="pgHard">' +
+					? '<button class="mdon-nut danger" id="pgHard">' +
 						esc(window.t('cs.cn_pg_hard')) +
 						'</button>'
 					: ''),
@@ -10463,10 +10463,10 @@
 	async function openAuditModal(conn) {
 		const modal = connModal(
 			mHead(esc(window.t('cs.cn_audit_head')) + ' ' + esc(conn.label || '')) +
-				'<div class="conn-audit" id="audBody">' +
+				'<div class="noi-audit" id="audBody">' +
 				esc(window.t('common.loading')) +
 				'</div>' +
-				'<div class="mp-foot"><button class="mp-btn" data-act="close">' +
+				'<div class="mdon-chan"><button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.close')) +
 				'</button></div>',
 			640,
@@ -10482,25 +10482,25 @@
 		const lines = (data.entries || [])
 			.map(
 				(entry) =>
-					'<div class="aud-row' +
+					'<div class="am-hang' +
 					(entry.ok ? '' : ' bad') +
-					'"><span class="aud-ts">' +
+					'"><span class="am-ts">' +
 					esc((entry.ts || '').replace('T', ' ')) +
 					'</span> ' +
 					esc(entry.tool || '') +
-					' <span class="mp-note">' +
+					' <span class="mdon-ghi">' +
 					esc(entry.mode || '') +
 					'/' +
 					esc(entry.cls || '') +
 					' · ' +
 					(entry.ms || 0) +
 					'ms</span>' +
-					(entry.ok ? '' : '<div class="aud-err">' + esc(entry.err || '') + '</div>') +
+					(entry.ok ? '' : '<div class="am-loi">' + esc(entry.err || '') + '</div>') +
 					'</div>',
 			)
 			.join('');
 		modal.querySelector('#audBody').innerHTML =
-			lines || '<div class="mp-note">' + esc(window.t('cs.cn_audit_empty')) + '</div>';
+			lines || '<div class="mdon-ghi">' + esc(window.t('cs.cn_audit_empty')) + '</div>';
 	}
 	// Built-in MCP of a CLI (Claude Code / Codex), display only. "claude.ai Supabase" and
 	// "plugin:engineering:slack" read as "Supabase" and "slack"; the raw name stays in the tooltip.
@@ -10523,50 +10523,50 @@
 		const connected = server.connected;
 		const where = ambientHost(server);
 		return (
-			'<div class="prov-card amb-card' +
+			'<div class="nguon-the3 nen-the3' +
 			(connected ? '' : ' amb-off') +
 			'" title="' +
 			esc(server.name) +
 			'">' +
-			'<div class="prov-head"><span class="prov-shield ' +
+			'<div class="nguon-dau"><span class="nguon-shield ' +
 			(connected ? 'on' : '') +
 			'">' +
 			_shield(connected) +
 			'</span>' +
-			'<div class="prov-info"><div class="prov-name">' +
+			'<div class="nguon-tin2"><div class="nguon-ten">' +
 			esc(ambientName(server.name)) +
-			' <span class="prov-kind">' +
+			' <span class="nguon-kieu">' +
 			esc(type || 'claude code') +
 			'</span></div>' +
-			'<div class="prov-status ' +
+			'<div class="nguon-tthai ' +
 			(connected ? 'on' : '') +
 			'">' +
 			(connected
-				? ic('circle', { cls: 'ic-fill ic-ok' }) + ' ' + esc(window.t('cs.cn_amb_ok'))
+				? ic('circle', { cls: 'hinh-to2 hinh-on' }) + ' ' + esc(window.t('cs.cn_amb_ok'))
 				: WARN_ICON + ' ' + esc(server.status)) +
-			(where ? ' <span class="amb-host">· ' + esc(where) + '</span>' : '') +
+			(where ? ' <span class="nen-chua">· ' + esc(where) + '</span>' : '') +
 			'</div></div></div></div>'
 		);
 	}
 	// Only the working ones: a source still waiting for its sign-in does nothing for the brain,
 	// so the list stays short. The rest sit behind one "Show" line.
 	function ambientList(list, type, emptyKey) {
-		if (!list.length) return '<div class="mp-empty">' + esc(window.t(emptyKey)) + '</div>';
+		if (!list.length) return '<div class="mdon-trong">' + esc(window.t(emptyKey)) + '</div>';
 		const connected = list.filter((server) => server.connected);
 		const offline = list.filter((server) => !server.connected);
 		return (
 			connected.map((server) => ambientCard(server, type)).join('') +
 			(connected.length
 				? ''
-				: '<div class="mp-empty">' + esc(window.t('cs.cn_amb_none_ok')) + '</div>') +
+				: '<div class="mdon-trong">' + esc(window.t('cs.cn_amb_none_ok')) + '</div>') +
 			(offline.length
-				? '<div class="amb-hidden"><span>' +
+				? '<div class="nen-an"><span>' +
 					esc(window.t('cs.cn_amb_off_n', { count: offline.length })) +
 					'</span>' +
-					'<button class="mp-btn" type="button" data-amb-show>' +
+					'<button class="mdon-nut" type="button" data-amb-show>' +
 					esc(window.t('cs.cn_amb_show')) +
 					'</button></div>' +
-					'<div class="amb-off-list" hidden>' +
+					'<div class="nen-tat-ds" hidden>' +
 					offline.map((server) => ambientCard(server, type)).join('') +
 					'</div>'
 				: '')
@@ -10624,7 +10624,7 @@
 		// Only a problem is worth a banner here. The green "your engine uses the Connections store"
 		// notes were noise on every visit.
 		if (primary.provider !== 'openai-oauth' && !MCP_PROVIDERS.includes(primary.provider)) {
-			warning = `<div class="gcard" style="border:1px solid var(--warn-ink);background:rgba(185,130,31,.10);max-width:740px;margin-bottom:14px"><div class="gcard-meta" style="opacity:1">${WARN_ICON} ${esc(window.t('cs.cn_w_notool_a'))} <b>${esc(mainLabel)}</b> ${esc(window.t('cs.cn_w_notool_b'))} <b>Models</b>.</div></div>`;
+			warning = `<div class="theg" style="border:1px solid var(--warn-ink);background:rgba(185,130,31,.10);max-width:740px;margin-bottom:14px"><div class="theg-phu" style="opacity:1">${WARN_ICON} ${esc(window.t('cs.cn_w_notool_a'))} <b>${esc(mainLabel)}</b> ${esc(window.t('cs.cn_w_notool_b'))} <b>Models</b>.</div></div>`;
 		}
 		const clusters = {};
 		conns.forEach((conn) => {
@@ -10653,7 +10653,7 @@
 		// credential họ đã đấu - trong khi thứ họ cần chỉ là bấm cài một gói.
 		const storeOrphans = orphans.filter((orphan) => !orphan.co_trong_kho);
 		const orphanNote = orphans.length
-			? '<div class="conn-guide" style="border-left:3px solid var(--warn,#e0a33e);padding-left:10px;margin-bottom:12px">' +
+			? '<div class="noi-hdan" style="border-left:3px solid var(--warn,#e0a33e);padding-left:10px;margin-bottom:12px">' +
 				WARN_ICON +
 				' <b>' +
 				esc(window.t('cs.cn_orphan_head', { count: orphans.length })) +
@@ -10690,7 +10690,7 @@
 			.filter((connector) => connector.state !== 'installed')
 			.map(
 				(connector) =>
-					'<div class="conn-guide" style="border-left:3px solid var(--warn,#e0a33e);padding-left:10px;margin-bottom:12px">' +
+					'<div class="noi-hdan" style="border-left:3px solid var(--warn,#e0a33e);padding-left:10px;margin-bottom:12px">' +
 					WARN_ICON +
 					' ' +
 					esc(
@@ -10713,19 +10713,19 @@
 						),
 					) +
 					'</button>' +
-					'<span class="mp-note" data-dikem-note="' +
+					'<span class="mdon-ghi" data-dikem-note="' +
 					esc(connector.pack) +
 					'"></span></div></div>',
 			)
 			.join('');
 		const removedNote = removed.length
-			? '<details class="cview-section"><summary><h3 style="display:inline">◆ ' +
+			? '<details class="khungtrang-phan"><summary><h3 style="display:inline">◆ ' +
 				esc(window.t('cs.cn_removed_head')) +
 				' ' +
 				'<span style="opacity:.5">' +
 				esc(window.t('cs.cn_removed_n', { count: removed.length })) +
 				'</span></h3></summary>' +
-				'<div class="gcard-meta" style="max-width:740px;margin-top:10px">' +
+				'<div class="theg-phu" style="max-width:740px;margin-top:10px">' +
 				esc(window.t('cs.cn_removed_desc')) +
 				'</div>' +
 				'<div class="prov-list" style="margin-top:12px">' +
@@ -10735,10 +10735,10 @@
 							'<div class="prov-row"><div class="prov-ico">' +
 							iconInner(connector) +
 							'</div>' +
-							'<div class="prov-main"><div class="prov-name">' +
+							'<div class="prov-main"><div class="nguon-ten">' +
 							esc(connector.name) +
 							'</div>' +
-							'<div class="prov-meta">' +
+							'<div class="nguon-phu">' +
 							esc(nhanDanhMuc(connector.category)) +
 							'</div></div>' +
 							'<button class="gcard-btn" data-coreon="' +
@@ -10759,10 +10759,10 @@
 			// khoản phải cuộn qua hết đống đó mới tới chỗ đấu cái mới.
 			// Cả hai khối đều NẰM TRONG DOM, chỉ ẩn đi - phần dây nối bên dưới tìm theo id và
 			// chạy một lần cho cả hai, nên đổi tab không phải vẽ lại hay nối lại gì cả.
-			'<div id="mcpTabDaNoi"' +
+			'<div id="mcpkThe2DaNoi"' +
 			(_mcpTab === 'danoi' ? '' : ' hidden') +
 			'>' +
-			'<div class="cview-section"><h3>◆ ' +
+			'<div class="khungtrang-phan"><h3>◆ ' +
 			esc(window.t('cs.cn_connected_head')) +
 			' <span style="opacity:.5" id="connCount" data-n="' +
 			conns.length +
@@ -10773,11 +10773,11 @@
 			'</h3>' +
 			infoBody(esc(window.t('cs.cn_intro'))) +
 			(conns.length > 3
-				? '<input class="js-input conn-search" id="connQ" type="search" placeholder="' +
+				? '<input class="nhap-o noi-tim" id="connQ" type="search" placeholder="' +
 					esc(window.t('cs.cn_conn_search_ph')) +
 					'">'
 				: '') +
-			'<div class="gcard-meta" style="max-width:740px">' +
+			'<div class="theg-phu" style="max-width:740px">' +
 			'<label style="cursor:pointer"><input type="checkbox" id="mcpStrict" ' +
 			(data.strict ? 'checked' : '') +
 			'> ' +
@@ -10787,7 +10787,7 @@
 			'<div class="prov-list" id="mcpGithub" style="margin-top:12px"></div>' +
 			'<div class="prov-list" id="connList" style="margin-top:12px">' +
 			(connectedMarkup ||
-				'<div class="mp-empty">' +
+				'<div class="mdon-trong">' +
 					esc(window.t('cs.cn_empty_a')) +
 					' <b>' +
 					esc(window.t('cs.cn_tab_sanco')) +
@@ -10797,37 +10797,37 @@
 			'</div>' +
 			// Connected Facebook Pages (messenger-connect.js), one card in this same list, drawn only once a Page is
 			// connected. It used to be a section of its own further down, with the form open in the page.
-			'<div class="prov-list" id="mcpMessenger"></div>' +
+			'<div class="prov-list" id="mcpkMessenger"></div>' +
 			// The Naota Gate card (gate-brain.js): the brain the Gate uses when ChatGPT or Claude names none. Drawn
 			// only while the Naota Gate package is installed.
-			'<div class="prov-list" id="mcpGate"></div>' +
-			'<div class="mp-empty" id="connNone" hidden>' +
+			'<div class="prov-list" id="mcpkCong3"></div>' +
+			'<div class="mdon-trong" id="noiKhong" hidden>' +
 			esc(window.t('cs.cn_conn_search_none')) +
 			'</div></div>' +
 			// Lối đi tiếp, đặt ngay dưới danh sách. Không có nó thì tab này là ngõ cụt với
 			// người chưa đấu gì: họ nhìn một ô trống mà không biết bước kế tiếp ở đâu.
-			'<div class="conn-guide" style="border:1px dashed var(--border);border-radius:12px;' +
+			'<div class="noi-hdan" style="border:1px dashed var(--border);border-radius:12px;' +
 			'padding:14px 16px;margin-top:14px;display:flex;flex-wrap:wrap;align-items:center;gap:12px">' +
 			'<span style="flex:1;min-width:240px">' +
 			esc(window.t('cs.cn_more_services')) +
 			'</span>' +
-			'<button class="mp-btn" id="mcpDiSanCo">' +
+			'<button class="mdon-nut" id="mcpDiSanCo">' +
 			esc(window.t('cs.cn_tab_sanco')) +
 			'</button>' +
-			'<button class="mp-btn primary" id="mcpDiKho">' +
+			'<button class="mdon-nut primary" id="mcpDiKho">' +
 			esc(window.t('page.packs.label')) +
 			'</button></div>' +
-			'<details class="cview-section amb-details" id="ambWrap"><summary><h3 style="display:inline">◆ ' +
+			'<details class="khungtrang-phan nen-details" id="nenBao"><summary><h3 style="display:inline">◆ ' +
 			esc(window.t('cs.cn_amb_head')) +
 			' <span style="opacity:.5">' +
 			esc(window.t('cs.cn_amb_hint')) +
 			'</span></h3></summary>' +
-			'<div class="gcard-meta" style="max-width:740px;margin-top:10px">' +
+			'<div class="theg-phu" style="max-width:740px;margin-top:10px">' +
 			esc(window.t('cs.cn_amb_desc_a')) +
 			' <code>codex mcp</code>' +
 			esc(window.t('cs.cn_amb_desc_b')) +
 			'</div>' +
-			'<div class="prov-list" id="mcpAmbient" style="margin-top:12px"><div class="mp-empty">' +
+			'<div class="prov-list" id="mcpAmbient" style="margin-top:12px"><div class="mdon-trong">' +
 			esc(window.t('cs.cn_amb_click')) +
 			'</div></div>' +
 			'<div class="prov-list" id="mcpAmbientCodex" style="margin-top:12px"></div></details>' +
@@ -10835,19 +10835,19 @@
 			'<div id="mcpTabSanCo"' +
 			(_mcpTab === 'sanco' ? '' : ' hidden') +
 			'>' +
-			'<div class="cview-section"><h3>◆ ' +
+			'<div class="khungtrang-phan"><h3>◆ ' +
 			esc(window.t('cs.cn_tab_sanco')) +
 			'</h3>' +
-			'<div class="cat-tools"><input class="js-input" id="catQ" placeholder="' +
+			'<div class="loai-congcu"><input class="nhap-o" id="catQ" placeholder="' +
 			esc(window.t('cs.cn_search_ph')) +
 			'" style="max-width:220px">' +
-			'<span class="cat-filter"><button class="cat-chip on" data-catf="">' +
+			'<span class="loai-loc"><button class="loai-the on" data-catf="">' +
 			esc(window.t('studio.all')) +
 			'</button>' +
 			cats
 				.map(
 					(category) =>
-						'<button class="cat-chip" data-catf="' +
+						'<button class="loai-the" data-catf="' +
 						esc(category) +
 						'">' +
 						esc(nhanDanhMuc(category)) +
@@ -10855,7 +10855,7 @@
 				)
 				.join('') +
 			'</span></div>' +
-			'<div class="cat-grid" id="catGrid">' +
+			'<div class="loai-luoi" id="catGrid">' +
 			catalogCard(lookup.custom) +
 			groupCards(catalog, conns) +
 			// Facebook Messenger is set up by its own form (messenger-connect.js), but it sits in this grid like every
@@ -10874,7 +10874,7 @@
 		// cài đặt - nơi có cả connector không nằm trong bản app.
 		const switchTab = (value) => {
 			_mcpTab = value;
-			const connectedPane = document.getElementById('mcpTabDaNoi');
+			const connectedPane = document.getElementById('mcpkThe2DaNoi');
 			const catalogPane = document.getElementById('mcpTabSanCo');
 			if (connectedPane) connectedPane.hidden = value !== 'danoi';
 			if (catalogPane) catalogPane.hidden = value !== 'sanco';
@@ -10901,10 +10901,10 @@
 		if (tabStore) el.insertBefore(tabStore, el.firstChild);
 		// messenger-connect.js opens its form in this page's shared connection dialog.
 		window.NaotaConnModal = { open: connModal, head: mHead, close: closeConnModal };
-		if (window.NaotaMessenger) window.NaotaMessenger.mount(document.getElementById('mcpMessenger'));
+		if (window.NaotaMessenger) window.NaotaMessenger.mount(document.getElementById('mcpkMessenger'));
 		if (window.NaotaGithubRepos)
 			window.NaotaGithubRepos.mount(document.getElementById('mcpGithub'));
-		if (window.NaotaGateBrain) window.NaotaGateBrain.mount(document.getElementById('mcpGate'));
+		if (window.NaotaGateBrain) window.NaotaGateBrain.mount(document.getElementById('mcpkCong3'));
 		el.querySelectorAll('#catGrid [data-msc-open]').forEach(
 			(btn) =>
 				(btn.onclick = () => {
@@ -11032,9 +11032,9 @@
 		);
 		const applyFilter = () => {
 			const query = (document.getElementById('catQ').value || '').toLowerCase();
-			const onChip = el.querySelector('.cat-chip.on');
+			const onChip = el.querySelector('.loai-the.on');
 			const category = onChip ? onChip.dataset.catf || '' : '';
-			el.querySelectorAll('#catGrid .cat-card').forEach((tile) => {
+			el.querySelectorAll('#catGrid .loai-the3').forEach((tile) => {
 				const passesQuery = !query || tile.textContent.toLowerCase().includes(query);
 				const okC = !category || tile.dataset.cat === category;
 				tile.style.display = passesQuery && okC ? '' : 'none';
@@ -11047,12 +11047,12 @@
 			const qNode = document.getElementById('connQ');
 			const query = qNode ? qNode.value.trim().toLowerCase() : '';
 			let hits = 0;
-			el.querySelectorAll('#connList .conn-card').forEach((tile) => {
+			el.querySelectorAll('#connList .noi-the3').forEach((tile) => {
 				const passesQuery = !query || tile.textContent.toLowerCase().includes(query);
 				tile.style.display = passesQuery ? '' : 'none';
 				if (passesQuery) hits++;
 			});
-			el.querySelectorAll('#ambWrap .amb-card').forEach((tile) => {
+			el.querySelectorAll('#nenBao .nen-the3').forEach((tile) => {
 				const passesQuery =
 					!query || (tile.textContent + ' ' + (tile.title || '')).toLowerCase().includes(query);
 				tile.style.display = passesQuery ? '' : 'none';
@@ -11060,48 +11060,48 @@
 			});
 			// The Messenger card and the "more services" strip stay out of the way while searching,
 			// unless the Messenger card itself matches.
-			const messengerEl = document.getElementById('mcpMessenger');
+			const messengerEl = document.getElementById('mcpkMessenger');
 			if (messengerEl) {
 				const okM = !query || messengerEl.textContent.toLowerCase().includes(query);
 				messengerEl.style.display = okM ? '' : 'none';
 				if (okM && query && messengerEl.textContent.trim()) hits++;
 			}
 			// The Naota Gate card follows the same rule.
-			const gateEl = document.getElementById('mcpGate');
+			const gateEl = document.getElementById('mcpkCong3');
 			if (gateEl) {
 				const okG = !query || gateEl.textContent.toLowerCase().includes(query);
 				gateEl.style.display = okG ? '' : 'none';
 				if (okG && query && gateEl.textContent.trim()) hits++;
 			}
-			const connectedTab = document.getElementById('mcpTabDaNoi');
+			const connectedTab = document.getElementById('mcpkThe2DaNoi');
 			if (connectedTab) connectedTab.classList.toggle('searching', !!query);
-			const emptyEl = document.getElementById('connNone');
+			const emptyEl = document.getElementById('noiKhong');
 			if (emptyEl) emptyEl.hidden = !query || hits > 0;
 		}
 		const connQuery = document.getElementById('connQ');
 		if (connQuery)
 			connQuery.oninput = () => {
-				const ambient = document.getElementById('ambWrap');
+				const ambient = document.getElementById('nenBao');
 				if (connQuery.value.trim() && ambient && !ambient.open) ambient.open = true;
 				filterConnected();
 			};
-		el.querySelectorAll('.cat-chip').forEach(
+		el.querySelectorAll('.loai-the').forEach(
 			(chip) =>
 				(chip.onclick = () => {
-					el.querySelectorAll('.cat-chip').forEach((other) => other.classList.remove('on'));
+					el.querySelectorAll('.loai-the').forEach((other) => other.classList.remove('on'));
 					chip.classList.add('on');
 					applyFilter();
 				}),
 		);
 		// Lazy: chỉ tải danh sách ambient khi người dùng mở khu gập (lần đầu)
-		const ambientWrap = document.getElementById('ambWrap');
+		const ambientWrap = document.getElementById('nenBao');
 		if (ambientWrap)
 			ambientWrap.addEventListener('toggle', () => {
 				if (!ambientWrap.open || ambientWrap._loaded) return;
 				ambientWrap._loaded = true;
 				const pane = document.getElementById('mcpAmbient');
 				if (pane)
-					pane.innerHTML = '<div class="mp-empty">' + esc(window.t('cs.cn_amb_loading')) + '</div>';
+					pane.innerHTML = '<div class="mdon-trong">' + esc(window.t('cs.cn_amb_loading')) + '</div>';
 				fetch('/mcp/ambient')
 					.then((resp) => resp.json())
 					.then((info) => {
@@ -11132,7 +11132,7 @@
 							const btn = document.getElementById(key);
 							if (btn)
 								btn.innerHTML =
-									'<div class="mp-empty">' + esc(window.t('cs.cn_load_err')) + '</div>';
+									'<div class="mdon-trong">' + esc(window.t('cs.cn_load_err')) + '</div>';
 						});
 					});
 			});
@@ -11158,7 +11158,7 @@
 		let inOauth = !!(server && server.auth === 'oauth');
 		let probe = null; // add mode: what /mcp/probe said about the pasted link
 		const eyeButton =
-			'<button type="button" class="mcpf-eye" data-eye title="' +
+			'<button type="button" class="mcpo-mat" data-eye title="' +
 			esc(window.t('cs.mf_show')) +
 			'">' +
 			ic('eye') +
@@ -11166,13 +11166,13 @@
 		const dongKey = (label, isSaved) => {
 			const phV = isSaved ? window.t('cs.mf_saved_ph') : window.t('cs.mf_key_val_ph');
 			return (
-				'<div class="mcpf-dong">' +
-				'<input class="js-input mcpf-k" list="mcpfGoiY" autocomplete="off" spellcheck="false" value="' +
+				'<div class="mcpo-dong2">' +
+				'<input class="nhap-o mcpf-k" list="mcpfGoiY" autocomplete="off" spellcheck="false" value="' +
 				esc(label || '') +
 				'" placeholder="' +
 				esc(window.t('cs.mf_key_name_ph')) +
 				'">' +
-				'<span class="mcpf-gt"><input class="js-input mcpf-v" ' +
+				'<span class="mcpo-gtieu"><input class="nhap-o mcpf-v" ' +
 				SECRET_ATTRS +
 				' data-daluu="' +
 				(isSaved ? '1' : '') +
@@ -11181,22 +11181,22 @@
 				'">' +
 				eyeButton +
 				'</span>' +
-				'<button type="button" class="mcpf-xoa" data-xoa title="' +
+				'<button type="button" class="mcpo-xoa" data-xoa title="' +
 				esc(window.t('cs.mf_remove_row')) +
 				'">' +
 				ic('x') +
 				'</button>' +
-				'<div class="mcpf-nhac" hidden></div></div>'
+				'<div class="mcpo-nhac" hidden></div></div>'
 			);
 		};
 		// Add mode: one paste box, a Connect button, the rest folded under one "Advanced". Naota probes
 		// the URL first (/mcp/probe, the same probe naota_add_mcp uses) and asks only for what that server needs: nothing,
 		// a browser sign-in, or one API key. Edit mode keeps every field open, the owner came to change one of them.
 		const proto =
-			'<label class="mcpf-nhan" for="mfGiao">' +
+			'<label class="mcpo-nhan" for="mfGiao">' +
 			esc(window.t('cs.mf_proto')) +
 			'</label>' +
-			'<select class="js-input" id="mfGiao"><option value="http">' +
+			'<select class="nhap-o" id="mfGiao"><option value="http">' +
 			esc(window.t('cs.mf_proto_http')) +
 			'</option><option value="sse">SSE</option></select>';
 		const m = connModal(
@@ -11205,44 +11205,44 @@
 				server ? pgPhu(server.label || server.name, '') : esc(window.t('cs.mf_sub')),
 				{ icon: 'plug' },
 			) +
-				'<div class="pkm-than mcpf">' +
+				'<div class="goim-than mcpo">' +
 				(server
 					? ''
-					: '<div class="mcpf-dan"><label class="mcpf-nhan" for="mfDan">' +
+					: '<div class="mcpo-dan2"><label class="mcpo-nhan" for="mfDan">' +
 						ic('clipboard-paste') +
 						esc(window.t('cs.mf_paste_lbl')) +
 						'</label>' +
-						'<textarea class="js-input" id="mfDan" rows="3" spellcheck="false" placeholder="' +
+						'<textarea class="nhap-o" id="mfDan" rows="3" spellcheck="false" placeholder="' +
 						esc(window.t('cs.mf_paste_ph')) +
 						'"></textarea>' +
-						'<div class="mcpf-dan-kq" id="mfDanKq">' +
+						'<div class="mcpo-dan2-kq4" id="mfDanKq">' +
 						esc(window.t('cs.mf_paste_hint')) +
 						'</div></div>' +
-						'<div id="mfKeyKhoi" hidden><label class="mcpf-nhan" for="mfApiKey">' +
+						'<div id="mfKeyKhoi" hidden><label class="mcpo-nhan" for="mfApiKey">' +
 						esc(window.t('cs.mf_api_key')) +
 						'</label>' +
-						'<span class="mcpf-gt"><input class="js-input mcpf-v" id="mfApiKey" ' +
+						'<span class="mcpo-gtieu"><input class="nhap-o mcpf-v" id="mfApiKey" ' +
 						SECRET_ATTRS +
 						' placeholder="' +
 						esc(window.t('cs.mf_key_val_ph')) +
 						'">' +
 						eyeButton +
 						'</span></div>') +
-				'<label class="mcpf-nhan" for="mfTen">' +
+				'<label class="mcpo-nhan" for="mfTen">' +
 				esc(window.t('cs.mf_name')) +
 				'</label>' +
-				'<input class="js-input" id="mfTen" placeholder="' +
+				'<input class="nhap-o" id="mfTen" placeholder="' +
 				esc(window.t('cs.mf_name_ph')) +
 				'">' +
 				(server
 					? ''
-					: '<details class="mcpf-nc mcpf-nc-all" id="mfNangCao"><summary>' +
+					: '<details class="mcpo-nc mcpf-nc-all" id="mfNangCao"><summary>' +
 						esc(window.t('cs.mf_adv')) +
 						'</summary>') +
-				'<div class="mcpf-nhan">' +
+				'<div class="mcpo-nhan">' +
 				esc(window.t('cs.mf_kind')) +
 				'</div>' +
-				'<div class="mcpf-kieu" role="tablist">' +
+				'<div class="mcpo-kieu" role="tablist">' +
 				'<button type="button" data-kieu="url">' +
 				ic('link') +
 				'<span><b>' +
@@ -11257,30 +11257,30 @@
 				'</b><small>' +
 				esc(window.t('cs.mf_kind_cmd_d')) +
 				'</small></span></button></div>' +
-				'<div id="mfUrlKhoi"><label class="mcpf-nhan" for="mfUrl">' +
+				'<div id="mfUrlKhoi"><label class="mcpo-nhan" for="mfUrl">' +
 				esc(window.t('cs.mf_url')) +
 				'</label>' +
-				'<input class="js-input" id="mfUrl" inputmode="url" spellcheck="false" placeholder="' +
+				'<input class="nhap-o" id="mfUrl" inputmode="url" spellcheck="false" placeholder="' +
 				esc(window.t('cs.mf_url_ph')) +
 				'">' +
 				(server
-					? '<details class="mcpf-nc"><summary>' +
+					? '<details class="mcpo-nc"><summary>' +
 						esc(window.t('cs.mf_adv')) +
 						'</summary>' +
 						proto +
 						'</details>'
 					: proto) +
 				'</div>' +
-				'<div id="mfCmdKhoi" hidden><label class="mcpf-nhan" for="mfCmd">' +
+				'<div id="mfCmdKhoi" hidden><label class="mcpo-nhan" for="mfCmd">' +
 				esc(window.t('cs.mf_cmd')) +
 				'</label>' +
-				'<input class="js-input" id="mfCmd" spellcheck="false" placeholder="' +
+				'<input class="nhap-o" id="mfCmd" spellcheck="false" placeholder="' +
 				esc(window.t('cs.mf_cmd_ph')) +
 				'"></div>' +
-				'<div class="mcpf-nhan" id="mfKeyNhan"></div>' +
-				'<div class="mcpf-goi-y" id="mfKeyGoiY"></div>' +
-				'<div id="mfDongUrl" class="mcpf-ds"></div><div id="mfDongCmd" class="mcpf-ds" hidden></div>' +
-				'<button type="button" class="mp-btn mcpf-them" id="mfThemDong">' +
+				'<div class="mcpo-nhan" id="mfKeyNhan"></div>' +
+				'<div class="mcpo-goi2-y" id="mfKeyGoiY"></div>' +
+				'<div id="mfDongUrl" class="mcpo-ds3"></div><div id="mfDongCmd" class="mcpo-ds3" hidden></div>' +
+				'<button type="button" class="mdon-nut mcpo-them" id="mfThemDong">' +
 				ic('plus') +
 				esc(window.t('cs.mf_add_row')) +
 				'</button>' +
@@ -11288,21 +11288,21 @@
 				(P ? P.HEADER_GOI_Y : []).map((header) => '<option value="' + esc(header) + '">').join('') +
 				'</datalist>' +
 				(server ? '' : '</details>') +
-				'<div id="mfKq"></div>' +
+				'<div id="mfKq4"></div>' +
 				'</div>',
 			0,
 			true,
 		);
 		m.onclick = null; // form có ô đang gõ key: bấm trượt ra nền KHÔNG được đóng mất chữ
-		const modalBox = m.querySelector('.mp-box');
+		const modalBox = m.querySelector('.mdon-hop');
 		const $ = (selector) => m.querySelector(selector);
 		const sideNote = pgChan(
 			modalBox,
-			'<span class="mp-note" id="mfErr"></span>' +
-				'<button class="mp-btn" data-act="close">' +
+			'<span class="mdon-ghi" id="mfErr"></span>' +
+				'<button class="mdon-nut" data-act="close">' +
 				esc(window.t('common.cancel')) +
 				'</button>' +
-				'<button class="mp-btn primary" id="mfLuu">' +
+				'<button class="mdon-nut primary" id="mfLuu">' +
 				esc(window.t(server ? 'cs.mf_save_test' : 'cs.mf_connect')) +
 				'</button>',
 		);
@@ -11312,7 +11312,7 @@
 		const rowsBox = () => $(kieu === 'url' ? '#mfDongUrl' : '#mfDongCmd');
 
 		function ganDong(container) {
-			container.querySelectorAll('.mcpf-dong').forEach((row) => {
+			container.querySelectorAll('.mcpo-dong2').forEach((row) => {
 				row.querySelector('[data-xoa]').onclick = () => {
 					row.remove();
 					capNhatGoiY();
@@ -11323,7 +11323,7 @@
 				};
 				const keyInput = row.querySelector('.mcpf-k'),
 					valueInput = row.querySelector('.mcpf-v'),
-					n = row.querySelector('.mcpf-nhac');
+					n = row.querySelector('.mcpo-nhac');
 				const soat = () => {
 					const thieu = kieu === 'url' && P && P.thieuBearer(keyInput.value, valueInput.value);
 					n.hidden = !thieu;
@@ -11338,7 +11338,7 @@
 			ganDong(rowsBox());
 		}
 		function docDong() {
-			return Array.from(rowsBox().querySelectorAll('.mcpf-dong')).map((row) => ({
+			return Array.from(rowsBox().querySelectorAll('.mcpo-dong2')).map((row) => ({
 				k: row.querySelector('.mcpf-k').value.trim(),
 				v: row.querySelector('.mcpf-v').value.trim(),
 				daLuu: !!row.querySelector('.mcpf-v').dataset.daluu,
@@ -11402,7 +11402,7 @@
 			veDong(pairs.length ? pairs : [['', false]]);
 			// Giá trị có sẵn trong khối dán (vd key đã nằm trong JSON) thì điền luôn.
 			rowsBox()
-				.querySelectorAll('.mcpf-dong')
+				.querySelectorAll('.mcpo-dong2')
 				.forEach((row) => {
 					const key = row.querySelector('.mcpf-k').value;
 					if (vars[key]) row.querySelector('.mcpf-v').value = vars[key];
@@ -11431,13 +11431,13 @@
 			const thuDoc = () => {
 				const text = pasteBox.value.trim();
 				if (!text) {
-					resultEl.className = 'mcpf-dan-kq';
+					resultEl.className = 'mcpo-dan2-kq4';
 					resultEl.textContent = window.t('cs.mf_paste_hint');
 					return;
 				}
 				const parsed = P ? P.docCauHinh(text) : null;
 				if (!parsed) {
-					resultEl.className = 'mcpf-dan-kq loi';
+					resultEl.className = 'mcpo-dan2-kq4 loi';
 					resultEl.textContent = window.t('cs.mf_paste_bad');
 					return;
 				}
@@ -11453,7 +11453,7 @@
 					doThu(parsed.url);
 					return;
 				}
-				resultEl.className = 'mcpf-dan-kq ok';
+				resultEl.className = 'mcpo-dan2-kq4 ok';
 				resultEl.textContent = window.t(
 					parsed.transport === 'stdio' ? 'cs.mf_paste_ok_cmd' : 'cs.mf_paste_ok_url',
 					{ so: varCount },
@@ -11470,7 +11470,7 @@
 			// Probe verdict of the pasted link: {kind: open|oauth|key|unknown, name, url}. A new paste drops the old one.
 			const doThu = async (url) => {
 				const probeTurn = (doThu.n = (doThu.n || 0) + 1);
-				resultEl.className = 'mcpf-dan-kq';
+				resultEl.className = 'mcpo-dan2-kq4';
 				resultEl.textContent = window.t('cs.mf_probing');
 				let probeResult;
 				try {
@@ -11487,7 +11487,7 @@
 					key: 'cs.mf_probe_key',
 					unknown: 'cs.mf_probe_unknown',
 				};
-				resultEl.className = 'mcpf-dan-kq' + (probe.kind === 'unknown' ? '' : ' ok');
+				resultEl.className = 'mcpo-dan2-kq4' + (probe.kind === 'unknown' ? '' : ' ok');
 				resultEl.textContent = window.t(KQ[probe.kind] || KQ.unknown);
 				$('#mfKeyKhoi').hidden = probe.kind !== 'key';
 				if (probe.kind === 'key') $('#mfApiKey').focus();
@@ -11503,16 +11503,16 @@
 		}
 
 		function baoKq(tone, tieu, detail) {
-			$('#mfKq').innerHTML =
-				'<div class="pkm-canh ' +
+			$('#mfKq4').innerHTML =
+				'<div class="goim-canh3 ' +
 				tone +
-				'"><div class="pkm-canh-tieu">' +
+				'"><div class="goim-canh3-tieu">' +
 				ic(tone === 'tin' ? 'circle-check' : 'triangle-alert') +
 				esc(tieu) +
 				'</div>' +
 				(detail ? '<div>' + esc(detail) + '</div>' : '') +
 				'</div>';
-			$('#mfKq').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+			$('#mfKq4').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 		}
 
 		// Browser sign-in (MCP OAuth) for the connection being saved; `w` is the tab opened inside the click, or null.
@@ -11589,7 +11589,7 @@
 			$('#mfUrl').value.trim() === probe.url;
 		saveBtn.onclick = async () => {
 			errEl.textContent = '';
-			$('#mfKq').innerHTML = '';
+			$('#mfKq4').innerHTML = '';
 			if (!editingId && !$('#mfTen').value.trim()) {
 				let autoName = (probe && probe.name) || '';
 				if (!autoName && kieu === 'url') {
@@ -11755,7 +11755,7 @@
 			if (canOauth) {
 				const openBtn = document.createElement('button');
 				openBtn.type = 'button';
-				openBtn.className = 'mp-btn primary';
+				openBtn.className = 'mdon-nut primary';
 				openBtn.style.marginTop = '8px';
 				openBtn.innerHTML = ic('external-link') + esc(window.t('cs.mf_oauth_btn'));
 				openBtn.onclick = async () => {
@@ -11768,7 +11768,7 @@
 						openBtn.disabled = false;
 					}
 				};
-				$('#mfKq .pkm-canh').appendChild(openBtn);
+				$('#mfKq4 .goim-canh3').appendChild(openBtn);
 			}
 			sideNote.querySelector('[data-act="close"]').textContent = window.t('common.close');
 			sideNote.querySelector('[data-act="close"]').onclick = () => {
@@ -11934,7 +11934,7 @@
 					? '<b>' + tr('cs.ch_st_everyone') + '</b>'
 					: tr('cs.ch_zl_st_noallow');
 			line =
-				ic('circle', { cls: 'ic-fill ic-ok' }) +
+				ic('circle', { cls: 'hinh-to2 hinh-on' }) +
 				' ' +
 				tr('ach.st_run_line') +
 				(detail.bot_name ? ' (' + esc(detail.bot_name) + ')' : '') +
@@ -11975,16 +11975,16 @@
 			cur = running ? running.key : 'telegram';
 		}
 		el.innerHTML = `
-      <div class="ach"> <div class="ach-intro">${infoPair(`${esc(window.t('ach.intro'))} <a href="#" data-ach-go="chatbots">${esc(window.t('ach.intro_link'))} →</a>`)}</div>
-        <div class="ach-tabs" role="tablist" aria-label="${esc(t('page.channels.title'))}">
+      <div class="ach"> <div class="kenhtk-gioithieu">${infoPair(`${esc(window.t('ach.intro'))} <a href="#" data-ach-go="chatbots">${esc(window.t('ach.intro_link'))} →</a>`)}</div>
+        <div class="kenhtk-cacthe" role="tablist" aria-label="${esc(t('page.channels.title'))}">
           ${ADMIN_CH.map(
 						(
 							channel,
-						) => `<button type="button" role="tab" id="ach-tab-${channel.key}" data-ach-tab="${channel.key}"
+						) => `<button type="button" role="tab" id="thekenh-${channel.key}" data-ach-tab="${channel.key}"
             aria-controls="ach-panel" aria-selected="${channel.key === cur}" tabindex="${channel.key === cur ? 0 : -1}">
-            ${Icons.kenh(channel.key, { size: '18px' })}<span>${esc(channel.tab || channel.title)}</span><i class="ach-dot st-${state[channel.key].state}" aria-hidden="true"></i></button>`,
+            ${Icons.kenh(channel.key, { size: '18px' })}<span>${esc(channel.tab || channel.title)}</span><i class="kenhtk-cham st-${state[channel.key].state}" aria-hidden="true"></i></button>`,
 					).join('')}
-        </div> <section id="ach-panel" class="ach-panel" role="tabpanel" tabindex="0"></section> <div class="ach-opt"><label for="achTrace"><input type="checkbox" id="achTrace"${(s.chat || {}).tool_trace === true ? ' checked' : ''}> ${esc(t('ach.tool_trace'))}</label>${infoBtn()}</div>
+        </div> <section id="ach-panel" class="ach-panel" role="tabpanel" tabindex="0"></section> <div class="kenhtk-lua"><label for="achTrace"><input type="checkbox" id="achTrace"${(s.chat || {}).tool_trace === true ? ' checked' : ''}> ${esc(t('ach.tool_trace'))}</label>${infoBtn()}</div>
         ${infoBody(esc(t('ach.tool_trace_h')))}
       </div>`;
 		el.querySelector('#achTrace').onchange = async (ev) => {
@@ -12073,15 +12073,15 @@
 			.map(([field, secret, options]) => {
 				if (secret === 'select') {
 					const selected = c[field] || options[0];
-					return `<label class="js-lbl" for="${id(field)}">${esc(lbl(field))}</label>
-          <select class="js-input" id="${id(field)}">${options.map((opt) => `<option value="${opt}" ${opt === selected ? 'selected' : ''}>${esc(window.t(`ach.${def.key}_${field}_${opt}`))}</option>`).join('')}</select>`;
+					return `<label class="nhap-nhan2" for="${id(field)}">${esc(lbl(field))}</label>
+          <select class="nhap-o" id="${id(field)}">${options.map((opt) => `<option value="${opt}" ${opt === selected ? 'selected' : ''}>${esc(window.t(`ach.${def.key}_${field}_${opt}`))}</option>`).join('')}</select>`;
 				}
 				const isSecret = secret === true;
 				const isSet = isSecret && !!(c[field + '_set'] || (field === 'token' && c.token_set));
 				const value = isSecret ? '' : esc(c[field] || '');
 				const pholder = esc(isSet ? window.t('ach.secret_keep') : options);
-				return `<label class="js-lbl" for="${id(field)}">${esc(lbl(field))}${isSet ? ' <span class="ach-saved">' + ic('check') + ' ' + tr('ach.saved_badge') + '</span>' : ''}</label>
-        <input class="js-input" id="${id(field)}" ${isSecret ? SECRET_ATTRS : 'type="text" autocomplete="off" spellcheck="false"'} value="${value}" placeholder="${pholder}">`;
+				return `<label class="nhap-nhan2" for="${id(field)}">${esc(lbl(field))}${isSet ? ' <span class="kenhtk-daluu">' + ic('check') + ' ' + tr('ach.saved_badge') + '</span>' : ''}</label>
+        <input class="nhap-o" id="${id(field)}" ${isSecret ? SECRET_ATTRS : 'type="text" autocomplete="off" spellcheck="false"'} value="${value}" placeholder="${pholder}">`;
 			})
 			.join('');
 		const guideLink = DOC_GUIDE[def.guide]
@@ -12089,26 +12089,26 @@
 			: '';
 		const allowVal = def.allowKey === 'chat_id' ? c.chat_id || '' : c.allow || '';
 		pane.innerHTML = `
-      <div class="ach-card"> <div class="ach-head"> <div class="ach-name">${Icons.kenh(def.key, { size: '26px' })}<b>${esc(def.title)}</b>${infoBtn()}
-            <span class="ach-pill st-${state.state}" id="${id('pill')}">${esc(window.t(ACH_PILL[state.state]))}</span></div>
-          <label class="ach-switch" title="${tr('ach.switch_title')}">
+      <div class="kenhtk-the3"> <div class="kenhtk-dau"> <div class="kenhtk-ten">${Icons.kenh(def.key, { size: '26px' })}<b>${esc(def.title)}</b>${infoBtn()}
+            <span class="kenhtk-vien st-${state.state}" id="${id('pill')}">${esc(window.t(ACH_PILL[state.state]))}</span></div>
+          <label class="kenhtk-cong4" title="${tr('ach.switch_title')}">
             <input type="checkbox" role="switch" id="${id('on')}" ${state.on ? 'checked' : ''}>
-            <span class="ach-track" aria-hidden="true"></span> <span class="ach-sw-lbl">${tr('ach.switch_label')}</span>
-          </label> </div> <div class="ach-status" id="${id('status')}" role="status">${achLine(def, state)}</div>
+            <span class="kenhtk-track" aria-hidden="true"></span> <span class="kenhtk-cong-nhan2">${tr('ach.switch_label')}</span>
+          </label> </div> <div class="kenhtk-tthai" id="${id('status')}" role="status">${achLine(def, state)}</div>
         ${infoBody(tr(`ach.${def.key}_intro`))}
 
-        <div class="ach-step"> <h4><span class="ach-num">1</span>${tr('ach.step_connect')}${infoBtn()}</h4>
+        <div class="kenhtk-buoc"> <h4><span class="kenhtk-so2">1</span>${tr('ach.step_connect')}${infoBtn()}</h4>
           ${infoBody(tr(`ach.${def.key}_guide`) + guideLink)} ${inputs}
-          ${def.webhook ? `<div class="ach-hook" id="${id('hook')}"></div>` : ''}
+          ${def.webhook ? `<div class="kenhtk-hook" id="${id('hook')}"></div>` : ''}
         </div>
 
-        <div class="ach-step"> <h4><span class="ach-num">2</span>${tr('ach.step_who')}${infoBtn()}</h4>
-          ${infoBody(tr(`ach.${def.key}_who`))} <label class="js-lbl" for="${id('allow')}">${esc(lbl('allow'))}</label>
-          <input class="js-input" id="${id('allow')}" value="${esc(allowVal)}" placeholder="${esc(window.t(`ach.${def.key}_allow_ph`))}" autocomplete="off" spellcheck="false">
+        <div class="kenhtk-buoc"> <h4><span class="kenhtk-so2">2</span>${tr('ach.step_who')}${infoBtn()}</h4>
+          ${infoBody(tr(`ach.${def.key}_who`))} <label class="nhap-nhan2" for="${id('allow')}">${esc(lbl('allow'))}</label>
+          <input class="nhap-o" id="${id('allow')}" value="${esc(allowVal)}" placeholder="${esc(window.t(`ach.${def.key}_allow_ph`))}" autocomplete="off" spellcheck="false">
           ${
 						def.key === 'telegram'
-							? `<label class="js-lbl" for="${id('owner')}">${tr('ach.telegram_owner')}${infoBtn()}</label>
-          <select class="js-input" id="${id('owner')}">${['']
+							? `<label class="nhap-nhan2" for="${id('owner')}">${tr('ach.telegram_owner')}${infoBtn()}</label>
+          <select class="nhap-o" id="${id('owner')}">${['']
 						.concat(
 							String(allowVal || '')
 								.split(/[\s,]+/)
@@ -12125,9 +12125,9 @@
           <div id="${id('cho')}"></div>
         </div>
 
-        <div class="ach-actions"> <button class="gcard-btn ghost" id="${id('test')}">${tr('cs.ch_send_test')}</button>
-          <button class="gcard-btn ach-primary" id="${id('save')}">${tr(state.on ? 'ach.save_on' : 'ach.save_off')}</button>
-        </div> <div class="ach-msg" id="${id('msg')}" role="status"></div>
+        <div class="kenhtk-lam"> <button class="gcard-btn ghost" id="${id('test')}">${tr('cs.ch_send_test')}</button>
+          <button class="gcard-btn kenhtk-chinh2" id="${id('save')}">${tr(state.on ? 'ach.save_on' : 'ach.save_off')}</button>
+        </div> <div class="kenhtk-tin" id="${id('msg')}" role="status"></div>
       </div>`;
 
 		const $id = (field) => document.getElementById(id(field));
@@ -12138,7 +12138,7 @@
 			stateMap[def.key] = newState;
 			const pillEl = $id('pill');
 			if (!pillEl) return; // đã sang tab khác
-			pillEl.className = 'ach-pill st-' + newState.state;
+			pillEl.className = 'kenhtk-vien st-' + newState.state;
 			pillEl.textContent = window.t(ACH_PILL[newState.state]);
 			$id('status').innerHTML = achLine(def, newState);
 			sw.checked = newState.on;
@@ -12146,26 +12146,26 @@
 			const testBtn = $id('test');
 			testBtn.disabled = newState.state !== 'run';
 			testBtn.title = testBtn.disabled ? window.t('ach.test_need_run') : '';
-			const dot = root.querySelector(`#ach-tab-${def.key} .ach-dot`);
-			if (dot) dot.className = 'ach-dot st-' + newState.state;
+			const dot = root.querySelector(`#thekenh-${def.key} .kenhtk-cham`);
+			if (dot) dot.className = 'kenhtk-cham st-' + newState.state;
 			const queueEl = $id('cho');
 			const queue = (def.queue && newState.d.cho) || [];
 			queueEl.innerHTML = queue.length
-				? '<div class="ach-queue"><b>' +
+				? '<div class="kenhtk-queue"><b>' +
 					tr('cs.ch_zl_wait_head') +
 					'</b>' +
 					queue
 						.map(
-							(item) => `<div class="zl-cho" data-cid="${esc(item.chat_id)}">
+							(item) => `<div class="zalo-cho" data-cid="${esc(item.chat_id)}">
               <div><b>${esc(item.ten || item.chat_id)}</b> <span class="dim">${tr('cs.ch_zl_code')} ${esc(item.ma)}</span></div>
               <div class="dim">${tr('cs.ch_zl_sent_n', { count: Number(item.lan) || 1 })} ${tr('cs.ch_zl_verify')}</div>
-              <div class="js-actions"><button class="gcard-btn zl-ok">${tr('cs.ch_zl_allow')}</button><button class="gcard-btn ghost zl-bo">${tr('cs.ch_zl_skip')}</button></div>
+              <div class="nhap-lam"><button class="gcard-btn zl-ok">${tr('cs.ch_zl_allow')}</button><button class="gcard-btn ghost zl-bo">${tr('cs.ch_zl_skip')}</button></div>
             </div>`,
 						)
 						.join('') +
 					'</div>'
 				: '';
-			queueEl.querySelectorAll('.zl-cho').forEach((itemEl) => {
+			queueEl.querySelectorAll('.zalo-cho').forEach((itemEl) => {
 				const cid = itemEl.dataset.cid;
 				const send = async (approve) => {
 					const form = new FormData();
@@ -12325,20 +12325,20 @@
 		const intro = t('cs.ac_forgot');
 		const filePath = info.file || '';
 		const infoKit = window.NaotaInfo || {
-			pair: (markup) => '<div class="info-body">' + markup + '</div>',
+			pair: (markup) => '<div class="chuthich-than">' + markup + '</div>',
 		};
 		const li = (key, params) => '<li>' + esc(t(key, params)) + '</li>';
 		if (info.can_open) {
 			pane.innerHTML =
-				`<div class="ac-forgot-row"><button type="button" class="ac-forgot-btn" id="acForgotOpen">${ic('folder-open')}<span>${esc(intro)}</span></button>${infoBtn()}</div>` +
+				`<div class="tk-forgot-hang"><button type="button" class="tk-forgot-nut" id="acForgotOpen">${ic('folder-open')}<span>${esc(intro)}</span></button>${infoBtn()}</div>` +
 				infoBody(
-					'<ol class="ac-forgot-steps">' +
+					'<ol class="tk-forgot-cacbuoc">' +
 						li('cs.ac_forgot_desk1', { file: filePath }) +
 						li('cs.ac_forgot_desk2') +
 						li('cs.ac_forgot_desk3') +
 						'</ol>',
 				) +
-				'<div class="gcard-meta" id="acForgotStatus" role="status"></div>';
+				'<div class="theg-phu" id="acForgotStatus" role="status"></div>';
 			const statusEl = document.getElementById('acForgotStatus');
 			document.getElementById('acForgotOpen').onclick = async () => {
 				statusEl.textContent = t('common.loading');
@@ -12356,7 +12356,7 @@
 		const steps =
 			info.kind === 'docker'
 				? infoKit.pair(
-						'<ol class="ac-forgot-steps">' +
+						'<ol class="tk-forgot-cacbuoc">' +
 							li('cs.ac_forgot_docker1') +
 							li('cs.ac_forgot_docker2') +
 							li('cs.ac_forgot_docker3') +
@@ -12365,7 +12365,7 @@
 					)
 				: info.kind === 'linux'
 					? infoKit.pair(
-							'<ol class="ac-forgot-steps">' +
+							'<ol class="tk-forgot-cacbuoc">' +
 								li('cs.ac_forgot_linux1') +
 								li('cs.ac_forgot_linux2') +
 								li('cs.ac_forgot_linux3') +
@@ -12373,14 +12373,14 @@
 							intro,
 						)
 					: infoKit.pair(
-							'<ol class="ac-forgot-steps">' +
+							'<ol class="tk-forgot-cacbuoc">' +
 								li('cs.ac_forgot_far1', { file: filePath }) +
 								li('cs.ac_forgot_desk2') +
 								li('cs.ac_forgot_desk3') +
 								'</ol>',
 							intro,
 						);
-		pane.innerHTML = '<div class="ac-forgot-row">' + steps + '</div>';
+		pane.innerHTML = '<div class="tk-forgot-hang">' + steps + '</div>';
 	}
 
 	async function renderAccount(node) {
@@ -12393,39 +12393,39 @@
 			if (localStorage.getItem(AC_TAB_KEY) === 'security') accountTab = 'security';
 		} catch {}
 		node.innerHTML = `
-      <div class="ach ac-page"> <div class="ach-tabs tabs-top" role="tablist" aria-label="${esc(t('page.account.label'))}">
+      <div class="ach tk-trang"> <div class="kenhtk-cacthe tabs-top" role="tablist" aria-label="${esc(t('page.account.label'))}">
         <button type="button" role="tab" data-ac-tab="account" aria-controls="acPanelAccount" aria-selected="${accountTab === 'account'}" tabindex="${accountTab === 'account' ? 0 : -1}">${ic('user')}<span>${esc(t('sec.tab_account'))}</span></button>
-        <button type="button" role="tab" data-ac-tab="security" aria-controls="acPanelSecurity" aria-selected="${accountTab === 'security'}" tabindex="${accountTab === 'security' ? 0 : -1}">${ic('shield')}<span>${esc(t('sec.tab_security'))}</span><i class="ach-dot" id="secTabDot" aria-hidden="true"></i></button>
+        <button type="button" role="tab" data-ac-tab="security" aria-controls="acPanelSecurity" aria-selected="${accountTab === 'security'}" tabindex="${accountTab === 'security' ? 0 : -1}">${ic('shield')}<span>${esc(t('sec.tab_security'))}</span><i class="kenhtk-cham" id="secTabDot" aria-hidden="true"></i></button>
       </div> <div id="acPanelAccount" role="tabpanel" ${accountTab === 'account' ? '' : 'hidden'}>
-      <div class="cview-section"> <h3>${esc(window.t('cs.ac_ws_head'))}</h3>
-        <div class="gcard" style="max-width:560px"> <label class="js-lbl">${esc(window.t('cs.ac_ws_name'))}</label>
-          <input class="js-input" id="acWs" value="${esc(settings.workspace_name || 'NAOTA')}">
+      <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ac_ws_head'))}</h3>
+        <div class="theg" style="max-width:560px"> <label class="nhap-nhan2">${esc(window.t('cs.ac_ws_name'))}</label>
+          <input class="nhap-o" id="acWs" value="${esc(settings.workspace_name || 'NAOTA')}">
           <button class="gcard-btn" id="acWsSave">${esc(window.t('common.save'))}</button>
-          <div class="gcard-meta" id="acWsStatus"></div> </div> </div> <div class="cview-section"> <h3>${esc(window.t('cs.ac_login_head'))}</h3>
-        <div class="gcard" style="max-width:560px"> <div class="gcard-meta" id="acAuthMeta">${login.has_password ? ic('lock') + ' ' + esc(window.t('cs.ac_pw_set')) + ' <b>' + esc(login.username || 'admin') + '</b>' : esc(window.t('cs.ac_pw_none'))}</div>
-          <form class="cred-form" onsubmit="return false"> <label class="js-lbl">${esc(window.t('common.account'))}</label><input class="js-input" id="acUser" value="${esc(login.username || '')}" placeholder="${esc(window.t('cs.ac_user_ph'))}" autocomplete="username">
-          ${login.has_password ? '<label class="js-lbl">' + esc(window.t('cs.ac_cur_pw')) + '</label><input class="js-input" id="acCur" type="password" placeholder="' + esc(window.t('cs.ac_cur_pw_ph')) + '" autocomplete="current-password">' : ''}
-          <label class="js-lbl">${esc(window.t(login.has_password ? 'cs.ac_new_pw' : 'cs.ac_pw'))}</label><input class="js-input" id="acPass" type="password" autocomplete="new-password" placeholder="${esc(window.t(login.has_password ? 'cs.ac_new_pw_ph' : 'cs.ac_pw_ph'))}">
-          <label class="js-lbl">${esc(window.t(login.has_password ? 'cs.ac_new_pw2' : 'cs.ac_pw2'))}</label><input class="js-input" id="acPass2" type="password" autocomplete="new-password" placeholder="${esc(window.t('cs.ac_pw2_ph'))}">
-          </form> <div class="js-actions"> <button class="gcard-btn" id="acSave">${esc(window.t(login.has_password ? 'cs.ac_change_pw' : 'cs.ac_set_pw'))}</button>
+          <div class="theg-phu" id="acWsStatus"></div> </div> </div> <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ac_login_head'))}</h3>
+        <div class="theg" style="max-width:560px"> <div class="theg-phu" id="acAuthMeta">${login.has_password ? ic('lock') + ' ' + esc(window.t('cs.ac_pw_set')) + ' <b>' + esc(login.username || 'admin') + '</b>' : esc(window.t('cs.ac_pw_none'))}</div>
+          <form class="matkhau-phieu" onsubmit="return false"> <label class="nhap-nhan2">${esc(window.t('common.account'))}</label><input class="nhap-o" id="acUser" value="${esc(login.username || '')}" placeholder="${esc(window.t('cs.ac_user_ph'))}" autocomplete="username">
+          ${login.has_password ? '<label class="nhap-nhan2">' + esc(window.t('cs.ac_cur_pw')) + '</label><input class="nhap-o" id="acCur" type="password" placeholder="' + esc(window.t('cs.ac_cur_pw_ph')) + '" autocomplete="current-password">' : ''}
+          <label class="nhap-nhan2">${esc(window.t(login.has_password ? 'cs.ac_new_pw' : 'cs.ac_pw'))}</label><input class="nhap-o" id="acPass" type="password" autocomplete="new-password" placeholder="${esc(window.t(login.has_password ? 'cs.ac_new_pw_ph' : 'cs.ac_pw_ph'))}">
+          <label class="nhap-nhan2">${esc(window.t(login.has_password ? 'cs.ac_new_pw2' : 'cs.ac_pw2'))}</label><input class="nhap-o" id="acPass2" type="password" autocomplete="new-password" placeholder="${esc(window.t('cs.ac_pw2_ph'))}">
+          </form> <div class="nhap-lam"> <button class="gcard-btn" id="acSave">${esc(window.t(login.has_password ? 'cs.ac_change_pw' : 'cs.ac_set_pw'))}</button>
             ${login.has_password ? '<button class="gcard-btn ghost" id="acLogout">' + esc(window.t('cs.ac_logout')) + '</button><button class="gcard-btn ghost" id="acDisable">' + esc(window.t('cs.ac_disable')) + '</button>' : ''}
-          </div> <div class="gcard-meta" id="acStatus"></div> ${login.has_password ? '<div class="ac-forgot" id="acForgot"></div>' : ''}
+          </div> <div class="theg-phu" id="acStatus"></div> ${login.has_password ? '<div class="tk-forgot" id="acForgot"></div>' : ''}
         </div> </div> </div> <div id="acPanelSecurity" role="tabpanel" ${accountTab === 'security' ? '' : 'hidden'}>
-        <div class="cview-section"> <div class="gcard sec-card" style="max-width:560px" id="secOverview"><div class="gcard-meta pg-loading">${esc(t('common.loading'))}</div></div>
+        <div class="khungtrang-phan"> <div class="theg sec-card" style="max-width:560px" id="secOverview"><div class="theg-phu pg-loading">${esc(t('common.loading'))}</div></div>
         </div> ${
 					login.has_password
 						? `
-        <div class="cview-section"> <h3>${esc(window.t('cs.ac_2fa_head'))} <span style="opacity:.5">${esc(window.t('cs.ac_2fa_sub'))}</span></h3>
-          <div class="gcard tfa-card" style="max-width:560px" id="tfaCard"> <div class="gcard-meta" id="tfaHead">${esc(window.t('settings.checking'))}</div>
-            <div id="tfaBody"></div> <div class="gcard-meta" id="tfaStatus"></div> </div> </div>`
+        <div class="khungtrang-phan"> <h3>${esc(window.t('cs.ac_2fa_head'))} <span style="opacity:.5">${esc(window.t('cs.ac_2fa_sub'))}</span></h3>
+          <div class="theg xacthuc-the3" style="max-width:560px" id="tfaCard"> <div class="theg-phu" id="tfaHead">${esc(window.t('settings.checking'))}</div>
+            <div id="tfaBody"></div> <div class="theg-phu" id="tfaStatus"></div> </div> </div>`
 						: ''
 				}
-        <div class="cview-section"> <h3 id="secDevHead">${esc(t('sec.devices_head'))}${infoBtn()}</h3>
+        <div class="khungtrang-phan"> <h3 id="secDevHead">${esc(t('sec.devices_head'))}${infoBtn()}</h3>
           ${infoBody(esc(t('sec.devices_info')))}
-          <div class="gcard" style="max-width:560px"> <div id="secSessions" class="sec-list"></div> <div class="js-actions"><button class="gcard-btn ghost" id="secRevokeOthers">${esc(t('sec.revoke_others'))}</button></div>
-            <div class="gcard-meta" id="secSessStatus"></div> </div> </div> <div class="cview-section"> <h3>${esc(t('sec.log_head'))}${infoBtn()}</h3>
+          <div class="theg" style="max-width:560px"> <div id="secSessions" class="sec-list"></div> <div class="nhap-lam"><button class="gcard-btn ghost" id="secRevokeOthers">${esc(t('sec.revoke_others'))}</button></div>
+            <div class="theg-phu" id="secSessStatus"></div> </div> </div> <div class="khungtrang-phan"> <h3>${esc(t('sec.log_head'))}${infoBtn()}</h3>
           ${infoBody(esc(t('sec.log_info')))}
-          <div class="gcard" style="max-width:560px"> <div class="sec-filters" role="group" aria-label="${esc(t('sec.log_head'))}">
+          <div class="theg" style="max-width:560px"> <div class="bomat-filters" role="group" aria-label="${esc(t('sec.log_head'))}">
               ${[
 								['all', t('sec.filter_all')],
 								['login', t('sec.filter_login')],
@@ -12434,7 +12434,7 @@
 							]
 								.map(
 									([tab, text]) =>
-										`<button type="button" class="sec-chip" data-sec-filter="${tab}" aria-pressed="${tab === 'all'}">${esc(text)}</button>`,
+										`<button type="button" class="bomat-the" data-sec-filter="${tab}" aria-pressed="${tab === 'all'}">${esc(text)}</button>`,
 								)
 								.join('')}
             </div> <div id="secLog" class="sec-list"></div> </div> </div> </div> </div>`;
@@ -12670,18 +12670,18 @@
 		try {
 			data = await (await fetch('/auth/security')).json();
 		} catch {
-			overviewEl.innerHTML = `<div class="gcard-meta">${WARN_ICON} ${esc(t('cs.ch_net_err'))}</div>`;
+			overviewEl.innerHTML = `<div class="theg-phu">${WARN_ICON} ${esc(t('cs.ch_net_err'))}</div>`;
 			return;
 		}
 		if (!data || !data.ok) {
-			overviewEl.innerHTML = `<div class="gcard-meta">${WARN_ICON} ${esc((data && data.error) || t('sec.read_err'))}</div>`;
+			overviewEl.innerHTML = `<div class="theg-phu">${WARN_ICON} ${esc((data && data.error) || t('sec.read_err'))}</div>`;
 			return;
 		}
 		const rows = [];
 		const row = (ok, text, extra) =>
-			rows.push(`<div class="sec-row ${ok === false ? 'sec-bad' : ok === null ? 'sec-warn' : ''}">
-      <span class="sec-ico">${ok === false ? WARN_ICON : ok === null ? ic('triangle-alert') : OK_ICON}</span>
-      <span class="sec-lbl">${esc(text)}</span><span class="sec-val">${extra}</span></div>`);
+			rows.push(`<div class="bomat-hang ${ok === false ? 'bomat-xau' : ok === null ? 'bomat-canh' : ''}">
+      <span class="bomat-hinh">${ok === false ? WARN_ICON : ok === null ? ic('triangle-alert') : OK_ICON}</span>
+      <span class="bomat-nhan2">${esc(text)}</span><span class="bomat-gtri2">${extra}</span></div>`);
 		if (data.outside_change) row(false, t('sec.ov_outside'), esc(secWhen(data.outside_change.ts)));
 		if (!data.has_password) row(false, t('sec.ov_password'), esc(t('sec.ov_password_none')));
 		row(
@@ -12710,25 +12710,25 @@
 		if (data.env_password_set) row(null, t('sec.ov_env_pw'), esc(t('sec.ov_env_pw_v')));
 		if (data.reset_2fa_env_set) row(null, t('sec.ov_env_reset'), esc(t('sec.ov_env_reset_v')));
 		overviewEl.innerHTML =
-			rows.join('') + `<div class="gcard-meta">${infoPair(esc(t('sec.ov_info')))}</div>`;
+			rows.join('') + `<div class="theg-phu">${infoPair(esc(t('sec.ov_info')))}</div>`;
 		const dot = document.getElementById('secTabDot');
 		const bad = !!data.outside_change || data.totp_broken || (data.public && !data.totp_enabled);
 		if (dot)
-			dot.className = 'ach-dot ' + (bad ? 'st-err' : data.totp_enabled ? 'st-run' : 'st-start');
+			dot.className = 'kenhtk-cham ' + (bad ? 'st-err' : data.totp_enabled ? 'st-run' : 'st-start');
 
 		const sessionsEl = document.getElementById('secSessions');
 		if (sessionsEl) {
 			sessionsEl.innerHTML = sessions.length
 				? sessions
 						.map(
-							(sess) => `<div class="sec-item">
-          <div class="sec-item-main"><b>${esc(secDevice(sess.ua))}</b>${sess.current ? ` <span class="sec-tag">${esc(t('sec.this_device'))}</span>` : ''}${sess.remember === false ? ` <span class="sec-tag">${esc(t('sec.not_remembered'))}</span>` : ''}
-            <span class="sec-meta">${esc([sess.last_ip || sess.ip, t('sec.last_active') + ' ' + secWhen(sess.last), t('sec.signed_in') + ' ' + secWhen(sess.created)].filter(Boolean).join(' · '))}</span></div>
+							(sess) => `<div class="bomat-muc">
+          <div class="bomat-muc-chinh"><b>${esc(secDevice(sess.ua))}</b>${sess.current ? ` <span class="bomat-nhan">${esc(t('sec.this_device'))}</span>` : ''}${sess.remember === false ? ` <span class="bomat-nhan">${esc(t('sec.not_remembered'))}</span>` : ''}
+            <span class="bomat-phu">${esc([sess.last_ip || sess.ip, t('sec.last_active') + ' ' + secWhen(sess.last), t('sec.signed_in') + ' ' + secWhen(sess.created)].filter(Boolean).join(' · '))}</span></div>
           ${sess.current ? '' : `<button class="gcard-btn ghost sec-end" data-id="${esc(sess.id)}">${esc(t('sec.end_one'))}</button>`}
         </div>`,
 						)
 						.join('')
-				: `<div class="gcard-meta">${esc(t('sec.no_devices'))}</div>`;
+				: `<div class="theg-phu">${esc(t('sec.no_devices'))}</div>`;
 			sessionsEl.querySelectorAll('.sec-end').forEach((btn) => {
 				btn.onclick = async () => {
 					const form = new FormData();
@@ -12786,11 +12786,11 @@
 							]
 								.filter(Boolean)
 								.join(' · ');
-							return `<div class="sec-item sec-lv-${esc(ev.level || 'info')}">
-          <div class="sec-item-main"><b>${ev.level === 'info' ? '' : WARN_ICON + ' '}${esc(label)}</b><span class="sec-meta">${esc(details)}</span></div></div>`;
+							return `<div class="bomat-muc mucbm-${esc(ev.level || 'info')}">
+          <div class="bomat-muc-chinh"><b>${ev.level === 'info' ? '' : WARN_ICON + ' '}${esc(label)}</b><span class="bomat-phu">${esc(details)}</span></div></div>`;
 						})
 						.join('')
-				: `<div class="gcard-meta">${esc(t('sec.log_empty'))}</div>`;
+				: `<div class="theg-phu">${esc(t('sec.log_empty'))}</div>`;
 		};
 		document.querySelectorAll('[data-sec-filter]').forEach((btn) => {
 			btn.setAttribute('aria-pressed', String(btn.dataset.secFilter === _secFilter));
@@ -12834,7 +12834,7 @@
 				esc(window.t('cs.tfa_broken_d')) +
 				'</b>. ' +
 				esc(window.t('cs.tfa_broken_e'));
-			bodyEl.innerHTML = `<div class="js-actions"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_reenable'))}</button></div>`;
+			bodyEl.innerHTML = `<div class="nhap-lam"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_reenable'))}</button></div>`;
 			const reEnableBtn = document.getElementById('tfaOn');
 			if (reEnableBtn)
 				reEnableBtn.onclick = async () => {
@@ -12858,14 +12858,14 @@
 				esc(window.t('cs.tfa_on_b')) +
 				` ${esc(window.t('cs.tfa_rec_pre'))} <b>${codesLeft}</b> ${esc(window.t('cs.tfa_rec_left'))}` +
 				(codesLeft <= 2
-					? ' <span class="tfa-warn">' + esc(window.t('cs.tfa_rec_low')) + '</span>'
+					? ' <span class="xacthuc-canh">' + esc(window.t('cs.tfa_rec_low')) + '</span>'
 					: '');
 			bodyEl.innerHTML = `
-        <label class="js-lbl">${esc(window.t('cs.tfa_pw_lbl'))}</label>
-        <form class="cred-form" onsubmit="return false"> <input class="js-input" id="tfaPw" type="password" placeholder="${esc(window.t('cs.ac_cur_pw_ph'))}">
-        <label class="js-lbl">${esc(window.t('cs.tfa_code_lbl'))}</label>
-        <input class="js-input" id="tfaCode" inputmode="numeric" placeholder="${esc(window.t('cs.tfa_code_ph'))}">
-        </form> <div class="js-actions"> <button class="gcard-btn" id="tfaRegen">${esc(window.t('cs.tfa_regen'))}</button>
+        <label class="nhap-nhan2">${esc(window.t('cs.tfa_pw_lbl'))}</label>
+        <form class="matkhau-phieu" onsubmit="return false"> <input class="nhap-o" id="tfaPw" type="password" placeholder="${esc(window.t('cs.ac_cur_pw_ph'))}">
+        <label class="nhap-nhan2">${esc(window.t('cs.tfa_code_lbl'))}</label>
+        <input class="nhap-o" id="tfaCode" inputmode="numeric" placeholder="${esc(window.t('cs.tfa_code_ph'))}">
+        </form> <div class="nhap-lam"> <button class="gcard-btn" id="tfaRegen">${esc(window.t('cs.tfa_regen'))}</button>
           <button class="gcard-btn ghost" id="tfaOff">${esc(window.t('cs.tfa_off'))}</button>
         </div>`;
 			document.getElementById('tfaRegen').onclick = async () => {
@@ -12910,7 +12910,7 @@
 				'</b> ' +
 				esc(window.t('cs.tfa_sug_b'))
 			: ic('shield') + ' ' + esc(window.t('cs.tfa_off_note'));
-		bodyEl.innerHTML = `<div class="js-actions"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_on_btn'))}</button></div>`;
+		bodyEl.innerHTML = `<div class="nhap-lam"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_on_btn'))}</button></div>`;
 		document.getElementById('tfaOn').onclick = async () => {
 			const resp = await (await fetch('/auth/2fa/start', { method: 'POST' })).json();
 			if (!resp.ok) {
@@ -12923,13 +12923,13 @@
 
 	function batLuong2Fa(bodyEl, setup, report, root) {
 		bodyEl.innerHTML = `
-      <div class="tfa-steps"> <div class="tfa-step"><b>1.</b> ${esc(window.t('cs.tfa_s1'))}</div>
-        <div class="tfa-qr">${setup.qr_svg || '<div class="gcard-meta">' + esc(window.t('cs.tfa_no_qr')) + '</div>'}</div>
-        <div class="tfa-step"><b>2.</b> ${esc(window.t('cs.tfa_s2'))}
-          <code class="tfa-secret">${esc(setup.secret)}</code></div>
-        <div class="tfa-step"><b>3.</b> ${esc(window.t('cs.tfa_s3'))}</div>
-        <input class="js-input" id="tfaVerify" inputmode="numeric" placeholder="${esc(window.t('cs.tfa_code6_ph'))}">
-        <div class="js-actions"> <button class="gcard-btn" id="tfaConfirm">${esc(window.t('cs.tfa_confirm'))}</button>
+      <div class="xacthuc-cacbuoc"> <div class="xacthuc-buoc"><b>1.</b> ${esc(window.t('cs.tfa_s1'))}</div>
+        <div class="xacthuc-qr">${setup.qr_svg || '<div class="theg-phu">' + esc(window.t('cs.tfa_no_qr')) + '</div>'}</div>
+        <div class="xacthuc-buoc"><b>2.</b> ${esc(window.t('cs.tfa_s2'))}
+          <code class="xacthuc-secret">${esc(setup.secret)}</code></div>
+        <div class="xacthuc-buoc"><b>3.</b> ${esc(window.t('cs.tfa_s3'))}</div>
+        <input class="nhap-o" id="tfaVerify" inputmode="numeric" placeholder="${esc(window.t('cs.tfa_code6_ph'))}">
+        <div class="nhap-lam"> <button class="gcard-btn" id="tfaConfirm">${esc(window.t('cs.tfa_confirm'))}</button>
           <button class="gcard-btn ghost" id="tfaCancel">${esc(window.t('common.cancel'))}</button>
         </div> </div>`;
 		const input = document.getElementById('tfaVerify');
@@ -12955,8 +12955,8 @@
 
 	function hienMaKhoiPhuc(bodyEl, codes, loiNhan) {
 		bodyEl.innerHTML = `
-      <div class="tfa-rec"> <div class="tfa-rec-note">${esc(loiNhan)}</div> <div class="tfa-rec-grid">${(codes || []).map((code) => `<code>${esc(code)}</code>`).join('')}</div>
-        <div class="js-actions"> <button class="gcard-btn" id="tfaCopy">${esc(window.t('cs.tfa_copy_all'))}</button>
+      <div class="xacthuc-ghiam"> <div class="xacthuc-ghiam-ghi">${esc(loiNhan)}</div> <div class="xacthuc-ghiam-luoi">${(codes || []).map((code) => `<code>${esc(code)}</code>`).join('')}</div>
+        <div class="nhap-lam"> <button class="gcard-btn" id="tfaCopy">${esc(window.t('cs.tfa_copy_all'))}</button>
           <button class="gcard-btn ghost" id="tfaDone">${esc(window.t('cs.tfa_done'))}</button>
         </div> </div>`;
 		document.getElementById('tfaCopy').onclick = async () => {
@@ -12973,14 +12973,14 @@
 	function renderTokenPanel(pane) {
 		if (!pane) return;
 		pane.innerHTML = `
-      <div class="cview-section"> <div class="gcard-meta tk-intro">${infoPair(`${esc(window.t('cs.ac_tk_intro_a'))} <b>Naota CLI</b> ${esc(window.t('cs.ac_tk_intro_b'))}`)}</div>
-        <div class="gcard" style="max-width:560px"> <label class="js-lbl">${esc(window.t('cs.ac_tk_name'))}</label>
-          <input class="js-input" id="tkName" placeholder="${esc(window.t('cs.ac_tk_name_ph'))}">
-          <label class="js-lbl">${esc(window.t('cs.ac_tk_scope'))}</label>
-          <select class="js-input" id="tkScope"> <option value="chat">${esc(window.t('cs.ac_tk_scope_chat'))}</option>
+      <div class="khungtrang-phan"> <div class="theg-phu thongke-gioithieu">${infoPair(`${esc(window.t('cs.ac_tk_intro_a'))} <b>Naota CLI</b> ${esc(window.t('cs.ac_tk_intro_b'))}`)}</div>
+        <div class="theg" style="max-width:560px"> <label class="nhap-nhan2">${esc(window.t('cs.ac_tk_name'))}</label>
+          <input class="nhap-o" id="tkName" placeholder="${esc(window.t('cs.ac_tk_name_ph'))}">
+          <label class="nhap-nhan2">${esc(window.t('cs.ac_tk_scope'))}</label>
+          <select class="nhap-o" id="tkScope"> <option value="chat">${esc(window.t('cs.ac_tk_scope_chat'))}</option>
             <option value="full">${esc(window.t('cs.ac_tk_scope_full'))}</option>
-          </select> <div class="js-actions"><button class="gcard-btn" id="tkCreate">${esc(window.t('cs.ac_tk_create'))}</button></div>
-          <div class="gcard-meta" id="tkStatus"></div> <div id="tkNew"></div> <div id="tkList" class="tk-list"></div> <div class="tk-docs"> <a href="https://github.com/vuongtex/naota/blob/main/docs/24-cli-terminal.md" target="_blank" rel="noopener">${esc(window.t('cs.ac_doc_cli'))} ↗</a>
+          </select> <div class="nhap-lam"><button class="gcard-btn" id="tkCreate">${esc(window.t('cs.ac_tk_create'))}</button></div>
+          <div class="theg-phu" id="tkStatus"></div> <div id="tkNew"></div> <div id="tkList" class="tk-list"></div> <div class="thongke-tlieu"> <a href="https://github.com/vuongtex/naota/blob/main/docs/24-cli-terminal.md" target="_blank" rel="noopener">${esc(window.t('cs.ac_doc_cli'))} ↗</a>
             <a href="https://github.com/vuongtex/naota/blob/main/docs/14-bao-mat-tai-khoan.md" target="_blank" rel="noopener">${esc(window.t('cs.ac_doc_sec'))} ↗</a>
           </div> </div> </div> `;
 		renderTokens();
@@ -13004,11 +13004,11 @@
 			statusEl.textContent = '';
 			document.getElementById('tkName').value = '';
 			document.getElementById('tkNew').innerHTML = `
-        <div class="tk-new"> <div class="tk-new-hd">${OK_ICON} ${esc(window.t('cs.ac_tk_new_hd'))}</div>
-          <code class="tk-code" id="tkRaw">${esc(resp.token || '')}</code>
-          <div class="js-actions"> <button class="gcard-btn" id="tkCopy">Copy</button> <button class="gcard-btn ghost" id="tkHide">${esc(window.t('cs.ac_tk_hide'))}</button>
-          </div> <div class="gcard-meta">${esc(window.t('cs.ac_tk_paste'))} <code>naota login ${esc(location.origin)} --token &lt;token&gt;</code></div>
-          <div class="gcard-meta">${esc(window.t('cs.ac_tk_nocli'))} <code>pip install naota-cli</code> · <a class="tk-doclink" href="https://github.com/vuongtex/naota/blob/main/docs/24-cli-terminal.md" target="_blank" rel="noopener">${esc(window.t('cs.ac_tk_seedoc'))} ↗</a></div>
+        <div class="thongke-moi"> <div class="thongke-moi-hd">${OK_ICON} ${esc(window.t('cs.ac_tk_new_hd'))}</div>
+          <code class="thongke-ma" id="tkRaw">${esc(resp.token || '')}</code>
+          <div class="nhap-lam"> <button class="gcard-btn" id="tkCopy">Copy</button> <button class="gcard-btn ghost" id="tkHide">${esc(window.t('cs.ac_tk_hide'))}</button>
+          </div> <div class="theg-phu">${esc(window.t('cs.ac_tk_paste'))} <code>naota login ${esc(location.origin)} --token &lt;token&gt;</code></div>
+          <div class="theg-phu">${esc(window.t('cs.ac_tk_nocli'))} <code>pip install naota-cli</code> · <a class="thongke-doclink" href="https://github.com/vuongtex/naota/blob/main/docs/24-cli-terminal.md" target="_blank" rel="noopener">${esc(window.t('cs.ac_tk_seedoc'))} ↗</a></div>
         </div>`;
 			document.getElementById('tkCopy').onclick = () => {
 				const copyBtn = document.getElementById('tkCopy');
@@ -13033,12 +13033,12 @@
 		try {
 			data = await (await fetch('/auth/tokens')).json();
 		} catch {
-			listEl.innerHTML = `<div class="gcard-meta">${WARN_ICON} ${esc(window.t('cs.tk_read_err'))}</div>`;
+			listEl.innerHTML = `<div class="theg-phu">${WARN_ICON} ${esc(window.t('cs.tk_read_err'))}</div>`;
 			return;
 		}
 		const tokens = data.tokens || [];
 		if (!tokens.length) {
-			listEl.innerHTML = '<div class="gcard-meta">' + esc(window.t('cs.tk_empty')) + '</div>';
+			listEl.innerHTML = '<div class="theg-phu">' + esc(window.t('cs.tk_empty')) + '</div>';
 			return;
 		}
 		listEl.innerHTML = tokens
@@ -13056,9 +13056,9 @@
 							? 'cs.tk_scope_sync'
 							: 'cs.tk_scope_full',
 				);
-				return `<div class="tk-row">
-        <div class="tk-info"> <b>${esc(token.name || window.t('cs.tk_noname'))}</b>
-          <span class="tk-meta"><code>${esc(token.prefix || '')}…</code> · ${esc(pv)} · ${esc(dung)}</span>
+				return `<div class="thongke-hang">
+        <div class="thongke-tin2"> <b>${esc(token.name || window.t('cs.tk_noname'))}</b>
+          <span class="thongke-phu"><code>${esc(token.prefix || '')}…</code> · ${esc(pv)} · ${esc(dung)}</span>
         </div> <button class="gcard-btn ghost tk-del" data-id="${esc(token.id || '')}">${esc(window.t('cs.tk_revoke'))}</button>
       </div>`;
 			})
@@ -13083,7 +13083,7 @@
 		clearTimeout(_toastTimer);
 		const toastEl = document.createElement('div');
 		toastEl.id = 'csToast';
-		toastEl.className = 'mp-toast';
+		toastEl.className = 'mdon-bao2';
 		toastEl.setAttribute('role', failed ? 'alert' : 'status');
 		if (failed) toastEl.style.background = 'var(--danger, #b42318)';
 		toastEl.textContent = String(message || '');
@@ -13148,7 +13148,7 @@
 	// Đây CHỈ là trạng thái + lối đi. Nút bấm mang data-settings-go="account" nên nó dùng chung
 	// đúng đường chuyển trang với mấy nút còn lại, không tự gọi navigateTo.
 	async function renderTfaRow() {
-		const tfaRow = document.getElementById('setTfaRow');
+		const tfaRow = document.getElementById('datTfaHang');
 		if (!tfaRow) return; // index.html bản cũ (cache) → bỏ qua, không làm sập trang
 		let status = {};
 		try {
@@ -13169,15 +13169,15 @@
 		// totp_broken đứng TRƯỚC: khoá hỏng mà hiện "chưa bật" là chủ tưởng cập nhật đè mất
 		// 2FA, trong khi thật ra cổng đang đòi mã khôi phục .
 		tfaRow.innerHTML = status.totp_broken
-			? `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="tfa-low">${esc(window.t('cs.tfa_row_broken'))}</b>` +
+			? `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="xacthuc-low">${esc(window.t('cs.tfa_row_broken'))}</b>` +
 				` ${esc(window.t('cs.tfa_row_broken_b'))}` +
 				` <button class="s-btn" data-settings-go="account" data-ac-open="security">${esc(window.t('cs.tfa_row_fix'))}</button>`
 			: status.totp_enabled
-				? `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="tfa-on">${esc(window.t('cs.tfa_row_on'))}</b>` +
+				? `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="xacthuc-bat2">${esc(window.t('cs.tfa_row_on'))}</b>` +
 					` · ${esc(window.t('cs.tfa_row_left', { so: codesLeft }))}` +
-					(codesLeft <= 2 ? ` <b class="tfa-low">${esc(window.t('cs.tfa_row_low'))}</b>` : '') +
+					(codesLeft <= 2 ? ` <b class="xacthuc-low">${esc(window.t('cs.tfa_row_low'))}</b>` : '') +
 					` <button class="s-btn-ghost" data-settings-go="account" data-ac-open="security">${esc(window.t('cs.tfa_row_manage'))}</button>`
-				: `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="tfa-off">${esc(window.t('cs.tfa_row_off'))}</b>` +
+				: `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="xacthuc-tat">${esc(window.t('cs.tfa_row_off'))}</b>` +
 					` ${esc(window.t('cs.tfa_off_note2'))}` +
 					` <button class="s-btn" data-settings-go="account" data-ac-open="security">${esc(window.t('cs.tfa_row_enable'))}</button>`;
 	}
@@ -13233,7 +13233,7 @@
 		}
 		if (generation !== _renderGen) return;
 		if (!cfg || !cfg.ok) {
-			$('vcNow').textContent = t('settings.v2_load_fail');
+			$('giongNay').textContent = t('settings.v2_load_fail');
 			return;
 		}
 		const callCfg = cfg.call || {},
@@ -13264,7 +13264,7 @@
 		const nowExtra = pieces.join(' ');
 
 		const luuGiong = async (payload) => {
-			const statusEl = $('vcStatus');
+			const statusEl = $('giongTthai');
 			statusEl.textContent = t('settings.saving');
 			const resp = await saveSetting('voice', payload);
 			statusEl.textContent = resp && resp.ok ? t('settings.vc_saved') : t('settings.save_failed');
@@ -13276,8 +13276,8 @@
 		};
 
 		// Giọng Naota: mỗi đường gọi một bộ giọng.
-		const voiceSel = $('vcVoice'),
-			retryBtn = $('vcTry');
+		const voiceSel = $('giongGiong'),
+			retryBtn = $('giongThu2');
 		const edgePicker = $('voiceSel');
 		const simple = callCfg.engine === 'basic';
 		const catalog = window.NaotaVoiceCatalog || {
@@ -13307,8 +13307,8 @@
 		};
 		// Reading voice (Edge, OpenAI, ElevenLabs): reads chat answers and voice notes, and is the call
 		// voice on the Basic path. On ChatGPT Live / Live over an API the list above holds the
-		// live voices, so the reading voice gets its own row (#vcReadVoice) instead of disappearing.
-		const readSel = simple ? voiceSel : $('vcReadVoice');
+		// live voices, so the reading voice gets its own row (#giongDocGiong) instead of disappearing.
+		const readSel = simple ? voiceSel : $('giongDocGiong');
 		// the Edge voice saved on the server first; this browser's copy only when there is none.
 		const edgeNow = ttsCfg.edge_voice || (edgePicker ? edgePicker.value : '');
 		const simpleVoice =
@@ -13349,19 +13349,19 @@
 		// Đường Cơ bản: giọng Edge (miễn phí), giọng OpenAI khi đã có key ở trang Models, và giọng
 		// ElevenLabs riêng. Chọn giọng là chọn luôn nhà cung cấp.
 		readSel.innerHTML = basicList();
-		$('vcReadRow').hidden = simple;
+		$('giongDocHang').hidden = simple;
 		// The first row says what it is for: one voice for everything on Basic, the call's own voice otherwise.
-		$('vcVoiceLbl').textContent = simple ? t('settings.vc_voice') : t('settings.vc_voice_call');
-		$('vcVoiceSub').textContent = simple
+		$('giongGiongNhan2').textContent = simple ? t('settings.vc_voice') : t('settings.vc_voice_call');
+		$('giongGiongDuoi').textContent = simple
 			? t('settings.vc_voice_sub_basic')
 			: t('settings.vc_voice_sub_live', { engine: engineLabel });
 		retryBtn.hidden = callCfg.engine === 'api'; // giọng của Live qua API không có mẫu thu sẵn
-		$('vcVoiceNote').hidden = !(simple && readSel.value.startsWith('edge:'));
-		$('vcRateRow').hidden = !simple; // tốc độ đọc chỉ áp cho giọng đọc của đường Cơ bản
-		$('vcOpenaiNote').hidden = !!ttsCfg.openai_key_set;
-		$('vcEleven').hidden = readSel.value !== 'elevenlabs';
-		$('vcElKeySet').hidden = !ttsCfg.elevenlabs_key_set;
-		$('vcElVoice').value = ttsCfg.elevenlabs_voice || '';
+		$('giongGiongGhi').hidden = !(simple && readSel.value.startsWith('edge:'));
+		$('giongRateHang').hidden = !simple; // tốc độ đọc chỉ áp cho giọng đọc của đường Cơ bản
+		$('giongOpenaiGhi').hidden = !!ttsCfg.openai_key_set;
+		$('giongEleven').hidden = readSel.value !== 'elevenlabs';
+		$('giongElKhoaDat').hidden = !ttsCfg.elevenlabs_key_set;
+		$('giongElGiong').value = ttsCfg.elevenlabs_voice || '';
 
 		// Lines that say what you will hear, and a warning when the call and the reading voice are not the same
 		// gender, with a one-click fix that picks a call voice of the reading voice's gender.
@@ -13371,27 +13371,27 @@
 		};
 		const capNhatNghe = () => {
 			const readLabel = chuChon(readSel);
-			$('vcNow').innerHTML =
+			$('giongNay').innerHTML =
 				(simple
 					? `<div>${esc(t('settings.vc_hear_basic', { voice: readLabel }))}</div>`
 					: `<div>${esc(t('settings.vc_hear_call', { engine: engineLabel, voice: chuChon(voiceSel) }))}</div>` +
 						`<div>${esc(t('settings.vc_hear_read', { voice: readLabel }))}</div>`) +
-				(nowExtra ? `<div class="vc-now-why">${esc(nowExtra)}</div>` : '');
+				(nowExtra ? `<div class="giong-nay-lydo">${esc(nowExtra)}</div>` : '');
 			const mismatch = simple
 				? null
 				: catalog.lechGioi(
 						voiceSel.value,
 						readSel.value.startsWith('edge:') ? readSel.value.slice(5) : readSel.value,
 					);
-			const pane = $('vcMismatch');
+			const pane = $('giongMismatch');
 			const switchTo = mismatch ? catalog.giongCungGioi(voicesLive, mismatch.doc) : '';
 			pane.hidden = !(mismatch && switchTo);
 			if (mismatch && switchTo) {
-				$('vcMismatchTxt').textContent = t('settings.vc_mismatch', {
+				$('giongMismatchChu').textContent = t('settings.vc_mismatch', {
 					call: genderName(mismatch.goi).toLowerCase(),
 					read: genderName(mismatch.doc).toLowerCase(),
 				});
-				const fixBtn = $('vcMismatchFix');
+				const fixBtn = $('giongMismatchFix');
 				fixBtn.textContent = t('settings.vc_mismatch_fix', { voice: nhanGiong(switchTo) });
 				fixBtn.onclick = () => {
 					voiceSel.value = switchTo;
@@ -13410,10 +13410,10 @@
 			clearTimeout(node._tm);
 			node._tm = setTimeout(() => node.classList.remove('on'), 2600);
 		};
-		const savedNode = (select) => (select === voiceSel ? $('vcVoiceSaved') : $('vcReadSaved'));
+		const savedNode = (select) => (select === voiceSel ? $('giongGiongDaluu') : $('giongDocDaluu'));
 		const pickReading = async (voice) => {
-			$('vcVoiceNote').hidden = !(simple && voice.startsWith('edge:'));
-			$('vcEleven').hidden = voice !== 'elevenlabs';
+			$('giongGiongGhi').hidden = !(simple && voice.startsWith('edge:'));
+			$('giongEleven').hidden = voice !== 'elevenlabs';
 			let resp = { ok: true };
 			if (voice.startsWith('edge:')) {
 				// Giọng Edge sống ở máy này (localStorage, app.js nghe sự kiện change của #voiceSel), và
@@ -13431,7 +13431,7 @@
 			} else {
 				resp = await luuGiong({ tts_provider: 'elevenlabs' });
 				ttsCfg.provider = 'elevenlabs';
-				if (!ttsCfg.elevenlabs_key_set) $('vcElKey').focus();
+				if (!ttsCfg.elevenlabs_key_set) $('giongElKhoa').focus();
 				else loadElevenVoices();
 			}
 			daLuu(savedNode(readSel), resp);
@@ -13464,7 +13464,7 @@
 				} else if (window.NaotaVoiceSample) window.NaotaVoiceSample();
 			} catch {}
 		};
-		$('vcReadTry').onclick = () => {
+		$('giongDocThu2').onclick = () => {
 			try {
 				if (window.NaotaVoiceSample) window.NaotaVoiceSample();
 			} catch {}
@@ -13472,19 +13472,19 @@
 
 		// Live over an API key: TV filter and reply pace. ChatGPT Live and the basic path
 		// decide turn-taking themselves, so the box only shows when the call really runs on an API key.
-		const liveEl = $('vcLiveBox');
+		const liveEl = $('giongSongHop');
 		if (liveEl) {
 			liveEl.hidden = callCfg.engine !== 'api';
-			$('vcLiveProactive').value = voiceCfg.live_proactive === false ? 'off' : 'on';
-			$('vcLiveTurn').value = voiceCfg.live_turn || 'normal';
-			$('vcLiveProactive').onchange = () =>
-				luuGiong({ live_proactive: $('vcLiveProactive').value === 'on' });
-			$('vcLiveTurn').onchange = () => luuGiong({ live_turn: $('vcLiveTurn').value });
+			$('giongSongProactive').value = voiceCfg.live_proactive === false ? 'off' : 'on';
+			$('giongSongTurn').value = voiceCfg.live_turn || 'normal';
+			$('giongSongProactive').onchange = () =>
+				luuGiong({ live_proactive: $('giongSongProactive').value === 'on' });
+			$('giongSongTurn').onchange = () => luuGiong({ live_turn: $('giongSongTurn').value });
 		}
 
-		$('vcEngine').value = callCfg.setting || 'auto';
-		$('vcEngine').onchange = async () => {
-			await luuGiong({ call_engine: $('vcEngine').value });
+		$('giongMay').value = callCfg.setting || 'auto';
+		$('giongMay').onchange = async () => {
+			await luuGiong({ call_engine: $('giongMay').value });
 			renderVoiceCard(); // dòng "Đang dùng" và danh sách giọng đổi theo đường mới
 		};
 
@@ -13494,9 +13494,9 @@
 		// cả khối (bộ não + Model) CHỈ hiện khi đường đang dùng THẬT là Cơ bản, kể cả khi Tự
 		// động rơi xuống Cơ bản. Góp ý: đường gọi ChatGPT Live mà ô dưới ghi Antigravity
 		// thì đọc như Antigravity đang trả lời, trong khi câu trả lời vẫn là ChatGPT.
-		const brainEl = $('vcBrainBox');
+		const brainEl = $('giongNaoHop');
 		if (brainEl) brainEl.hidden = !simple;
-		const brainPicker = $('vcBrain');
+		const brainPicker = $('giongNao');
 		const picks = cfg.brain_choices || [];
 		const currentBrain = voiceCfg.mode === 'standard' ? 'main' : voiceCfg.brain_provider || 'auto';
 		const autoChoose = picks.find((choice) => choice.id === cfg.brain_auto);
@@ -13531,8 +13531,8 @@
 		// Model của bộ não đang dùng. Mỗi bộ não nhớ model riêng (brain_models), vì tên model
 		// chỉ có nghĩa với đúng hãng của nó. Tự động thì chỉnh model của bộ não máy đang chọn. Danh
 		// sách tải riêng cho đúng một bộ não (/voice/brain-models): `agy models` có khi tới 30 giây.
-		const modelRow = $('vcBrainModelRow'),
-			modelPicker = $('vcBrainModel');
+		const modelRow = $('giongNaoMohinhHang'),
+			modelPicker = $('giongNaoMohinh');
 		const modelOf =
 			currentBrain === 'main' ? '' : currentBrain === 'auto' ? cfg.brain_auto || '' : currentBrain;
 		let activeModel = (voiceCfg.brain_models || {})[modelOf] || '';
@@ -13578,21 +13578,21 @@
 		}
 
 		// ElevenLabs: key chỉ gửi khi gõ key MỚI (ô để trống là giữ key cũ), Voice ID lưu khi rời ô.
-		$('vcElKey').onchange = async () => {
-			const apiKey = $('vcElKey').value.trim();
+		$('giongElKhoa').onchange = async () => {
+			const apiKey = $('giongElKhoa').value.trim();
 			if (!apiKey) return;
 			const resp = await luuGiong({ elevenlabs_key: apiKey });
 			if (resp && resp.ok) {
-				$('vcElKey').value = '';
+				$('giongElKhoa').value = '';
 				ttsCfg.elevenlabs_key_set = true;
-				$('vcElKeySet').hidden = false;
+				$('giongElKhoaDat').hidden = false;
 				loadElevenVoices();
 			}
 		};
-		$('vcElVoice').onchange = () => luuGiong({ elevenlabs_voice: $('vcElVoice').value.trim() });
+		$('giongElGiong').onchange = () => luuGiong({ elevenlabs_voice: $('giongElGiong').value.trim() });
 		// the account's voices by name, the raw Voice ID box only when the list cannot load.
-		const elevenSel = $('vcElVoiceSel'),
-			elevenMsg = $('vcElVoiceMsg');
+		const elevenSel = $('giongElGiongChon2'),
+			elevenMsg = $('giongElGiongTin');
 		function loadElevenVoices() {
 			if (!ttsCfg.elevenlabs_key_set) return;
 			elevenMsg.textContent = t('settings.vc_el_loading');
@@ -13603,7 +13603,7 @@
 					if (generation !== _renderGen) return;
 					if (!data || !data.ok || !(data.voices || []).length) {
 						elevenSel.hidden = true;
-						$('vcElVoice').hidden = false;
+						$('giongElGiong').hidden = false;
 						elevenMsg.textContent = (data && data.error) || t('settings.vc_el_load_fail');
 						return;
 					}
@@ -13629,13 +13629,13 @@
 							: '');
 					if (!cur) elevenSel.value = data.voices[0].id;
 					elevenSel.hidden = false;
-					$('vcElVoice').hidden = true;
+					$('giongElGiong').hidden = true;
 					elevenMsg.textContent = '';
 				});
 		}
 		elevenSel.onchange = () => {
 			ttsCfg.elevenlabs_voice = elevenSel.value;
-			$('vcElVoice').value = elevenSel.value;
+			$('giongElGiong').value = elevenSel.value;
 			return luuGiong({ elevenlabs_voice: elevenSel.value });
 		};
 		const EL_MODEL_LABEL = {
@@ -13646,7 +13646,7 @@
 		};
 		const elevenModels = (ttsCfg.elevenlabs_models || []).filter((model) => model.id);
 		const elevenModelNow = ttsCfg.elevenlabs_model || 'eleven_flash_v2_5';
-		$('vcElModel').innerHTML = elevenModels
+		$('giongElMohinh').innerHTML = elevenModels
 			.map((model) =>
 				option(
 					model.id,
@@ -13655,8 +13655,8 @@
 				),
 			)
 			.join('');
-		$('vcElModel').onchange = () => luuGiong({ elevenlabs_model: $('vcElModel').value });
-		if (!$('vcEleven').hidden) loadElevenVoices();
+		$('giongElMohinh').onchange = () => luuGiong({ elevenlabs_model: $('giongElMohinh').value });
+		if (!$('giongEleven').hidden) loadElevenVoices();
 
 		// Lỗi gần nhất khiến câu nói rơi về bộ não chính (server nhớ tới khi một lượt chạy tốt).
 		// Không có dòng này thì người dùng chỉ thấy mic "đi thẳng vào bộ não chính" mà không biết vì sao.
@@ -13698,7 +13698,7 @@
 			const data = await resp.json();
 			shares = (data && data.items) || [];
 		} catch {
-			el.innerHTML = `<div class="settings-page"><div class="settings-card compact"><p>${esc(t('app.err_net'))}</p></div></div>`;
+			el.innerHTML = `<div class="caidat-trang"><div class="caidat-the3 compact"><p>${esc(t('app.err_net'))}</p></div></div>`;
 			return;
 		}
 		if (generation !== _renderGen) return;
@@ -13744,35 +13744,35 @@
 
 		function draw() {
 			if (!shares.length) {
-				el.innerHTML = `<div class="settings-page"><div class="settings-card compact">
+				el.innerHTML = `<div class="caidat-trang"><div class="caidat-the3 compact">
           <p>${esc(t('share.empty'))}</p></div></div>`;
 				return;
 			}
 			const JI = window.NaotaInfo;
 			const infoBtn = () => (JI ? JI.btn(t('info.more')) : '');
 			const infoBody = (markup) =>
-				JI ? JI.body(markup) : '<div class="info-body">' + markup + '</div>';
+				JI ? JI.body(markup) : '<div class="chuthich-than">' + markup + '</div>';
 			const totalViews = shares.reduce((acc, share) => acc + stats(share).views, 0);
 			const weekViews = shares.reduce((acc, share) => acc + stats(share).week, 0);
 			const showSearch = shares.length > SHARE_SEARCH_MIN;
 			const chip = (value, key) =>
-				`<button type="button" class="share-chip${state.filter === value ? ' on' : ''}" data-share-filter="${value}" aria-pressed="${state.filter === value}">${esc(t(key))}</button>`;
+				`<button type="button" class="chia-the${state.filter === value ? ' on' : ''}" data-share-filter="${value}" aria-pressed="${state.filter === value}">${esc(t(key))}</button>`;
 			const option = (value, key) =>
 				`<option value="${value}"${state.sort === value ? ' selected' : ''}>${esc(t(key))}</option>`;
-			el.innerHTML = `<div class="settings-page"><div class="settings-card share-card">
-        <div class="share-sum"> <span class="share-stat"><b class="share-total">${shares.length}</b> ${esc(t('share.live_links'))}</span>
-          <span class="share-stat">${ic('eye')}<b>${fmtNum(totalViews)}</b> ${esc(t('share.views'))}</span>
-          <span class="share-stat">${ic('trending-up')}<b>${fmtNum(weekViews)}</b> ${esc(t('share.in_7_days'))}</span>
+			el.innerHTML = `<div class="caidat-trang"><div class="caidat-the3 share-card">
+        <div class="chia-tong"> <span class="chia-stat"><b class="share-total">${shares.length}</b> ${esc(t('share.live_links'))}</span>
+          <span class="chia-stat">${ic('eye')}<b>${fmtNum(totalViews)}</b> ${esc(t('share.views'))}</span>
+          <span class="chia-stat">${ic('trending-up')}<b>${fmtNum(weekViews)}</b> ${esc(t('share.in_7_days'))}</span>
           ${infoBtn()} </div> ${infoBody(esc(t('share.warn')) + '<br><br>' + esc(t('share.stats_info')))}
         ${
 					showSearch
-						? `<input id="shareSearch" class="share-search" type="search" spellcheck="false"
+						? `<input id="shareSearch" class="chia-tim" type="search" spellcheck="false"
           autocomplete="off" placeholder="${esc(t('share.search_ph'))}" value="${esc(state.query)}">`
 						: ''
 				}
-        <div class="share-tools"> <div class="share-chips" role="group">${chip('all', 'share.f_all')}${chip('file', 'share.f_file')}${chip('chat', 'share.f_chat')}${chip('unseen', 'share.f_unseen')}</div>
-          <label class="share-sort">${ic('arrow-up-down')}<select id="shareSort" aria-label="${esc(t('share.sort'))}">${option('new', 'share.s_new')}${option('views', 'share.s_views')}${option('recent', 'share.s_recent')}</select></label>
-        </div> <div class="share-count" id="shareCount"></div> <div class="share-list" id="shareList"></div> </div></div>`;
+        <div class="chia-congcu"> <div class="share-chips" role="group">${chip('all', 'share.f_all')}${chip('file', 'share.f_file')}${chip('chat', 'share.f_chat')}${chip('unseen', 'share.f_unseen')}</div>
+          <label class="chia-sort">${ic('arrow-up-down')}<select id="shareSort" aria-label="${esc(t('share.sort'))}">${option('new', 'share.s_new')}${option('views', 'share.s_views')}${option('recent', 'share.s_recent')}</select></label>
+        </div> <div class="chia-dem" id="shareCount"></div> <div class="share-list" id="shareList"></div> </div></div>`;
 			drawList();
 			const searchEl = el.querySelector('#shareSearch');
 			if (searchEl)
@@ -13810,7 +13810,7 @@
 					state.query.trim() || state.filter !== 'all'
 						? t('share.count', { so: shown.length, tong: shares.length })
 						: '';
-			const emptyHtml = `<div class="share-empty">${esc(t('share.no_match'))}</div>`;
+			const emptyHtml = `<div class="chia-trong">${esc(t('share.no_match'))}</div>`;
 			const pager = (typeof window !== 'undefined' && window.NaotaPager) || null;
 			if (pager) {
 				pager(listEl, shown, SHARE_PER_PAGE, (slice) => slice.map(row).join(''), emptyHtml, {
@@ -13855,7 +13855,7 @@
 		function spark(days) {
 			const peak = Math.max.apply(null, (days || []).concat([0]));
 			if (!peak) return '';
-			return `<span class="share-spark" title="${esc(t('share.chart'))}" aria-hidden="true">${days
+			return `<span class="chia-spark" title="${esc(t('share.chart'))}" aria-hidden="true">${days
 				.map(
 					(day) =>
 						`<i style="height:${day ? Math.max(12, Math.round((day / peak) * 100)) : 4}%"${day ? '' : ' class="z"'}></i>`,
@@ -13877,20 +13877,20 @@
 				? ic('messages-square') + ' ' + esc(t('share.chat_label'))
 				: esc(share.path || '');
 			const viewsText = shareStats.views
-				? `<span class="share-views">${ic('eye')}<b>${fmtNum(shareStats.views)}</b></span>` +
+				? `<span class="chia-views">${ic('eye')}<b>${fmtNum(shareStats.views)}</b></span>` +
 					`<span>${esc(t('share.visitors', { n: fmtNum(shareStats.visitors) }))}</span>` +
 					`<span>${esc(t('share.week', { n: fmtNum(shareStats.week) }))}</span>` +
 					(shareStats.last
 						? `<span>${esc(t('share.last_seen', { t: ago(shareStats.last) }))}</span>`
 						: '')
-				: `<span class="share-views none">${ic('eye-off')}${esc(t('share.never'))}</span>`;
+				: `<span class="chia-views none">${ic('eye-off')}${esc(t('share.never'))}</span>`;
 			const b = (attribute, value, glyph, titleKey, cssClass) =>
-				`<button type="button" class="share-ib${cssClass ? ' ' + cssClass : ''}" ${attribute}="${esc(value)}" aria-label="${esc(t(titleKey) + ': ' + name)}" title="${esc(t(titleKey))}">${ic(glyph)}</button>`;
-			return `<div class="share-row" data-token="${esc(share.token)}">
-        <div class="share-info"> <div class="share-name">${esc(name)}</div> <div class="share-path">${kindLabel}${share.tao_luc ? ' · ' + esc(when(share.tao_luc)) : ''}</div>
-          <a class="share-url" href="${esc(href)}" target="_blank" rel="noopener">${esc(href)}</a>
-          <div class="share-meta">${viewsText}${spark(shareStats.days)}</div>
-        </div> <div class="share-acts"> <a class="share-ib" href="${esc(href)}" target="_blank" rel="noopener" aria-label="${esc(t('share.a_open') + ': ' + name)}" title="${esc(t('share.a_open'))}">${ic('external-link')}</a>
+				`<button type="button" class="chia-ib${cssClass ? ' ' + cssClass : ''}" ${attribute}="${esc(value)}" aria-label="${esc(t(titleKey) + ': ' + name)}" title="${esc(t(titleKey))}">${ic(glyph)}</button>`;
+			return `<div class="chia-hang" data-token="${esc(share.token)}">
+        <div class="chia-tin2"> <div class="chia-ten">${esc(name)}</div> <div class="chia-path">${kindLabel}${share.tao_luc ? ' · ' + esc(when(share.tao_luc)) : ''}</div>
+          <a class="chia-diachi" href="${esc(href)}" target="_blank" rel="noopener">${esc(href)}</a>
+          <div class="chia-phu">${viewsText}${spark(shareStats.days)}</div>
+        </div> <div class="chia-lam"> <a class="chia-ib" href="${esc(href)}" target="_blank" rel="noopener" aria-label="${esc(t('share.a_open') + ': ' + name)}" title="${esc(t('share.a_open'))}">${ic('external-link')}</a>
           ${b('data-share-copy', href, 'copy', 'share.a_copy')}
           ${b('data-share-qr', share.token, 'qr-code', 'share.a_qr')}
           ${b('data-share-edit', share.token, 'pencil', 'share.a_edit')}
@@ -13953,14 +13953,14 @@
 				format +
 				(asDownload ? '&dl=1' : '');
 			const dlg = document.createElement('div');
-			dlg.className = 'share-dlg-wrap';
-			dlg.innerHTML = `<div class="share-dlg-scrim" data-dlg="close"></div>
-        <div class="share-dlg share-qr-dlg" role="dialog" aria-modal="true" aria-label="${esc(t('share.qr_title'))}">
-          <div class="share-dlg-h"><b>${esc(share.ten || t('share.qr_title'))}</b>
-            <button type="button" class="share-ib" data-dlg="close" aria-label="${esc(t('common.cancel'))}">${ic('x')}</button></div>
-          <img class="share-qr-img" src="${esc(src('svg'))}" alt="${esc(t('share.qr_title') + ': ' + href)}" width="240" height="240">
-          <div class="share-qr-url">${esc(href)}</div>
-          <div class="share-dlg-acts"> <button type="button" class="gcard-btn ghost" data-dlg="copy">${ic('copy')} ${esc(t('share.a_copy'))}</button>
+			dlg.className = 'chia-hoi2-bao';
+			dlg.innerHTML = `<div class="chia-hoi2-man" data-dlg="close"></div>
+        <div class="chia-hoi2 chia-qr-hoi2" role="dialog" aria-modal="true" aria-label="${esc(t('share.qr_title'))}">
+          <div class="chia-hoi2-dauh"><b>${esc(share.ten || t('share.qr_title'))}</b>
+            <button type="button" class="chia-ib" data-dlg="close" aria-label="${esc(t('common.cancel'))}">${ic('x')}</button></div>
+          <img class="chia-qr-anh" src="${esc(src('svg'))}" alt="${esc(t('share.qr_title') + ': ' + href)}" width="240" height="240">
+          <div class="chia-qr-diachi">${esc(href)}</div>
+          <div class="chia-hoi2-lam"> <button type="button" class="gcard-btn ghost" data-dlg="copy">${ic('copy')} ${esc(t('share.a_copy'))}</button>
             <a class="gcard-btn" data-dlg="png" href="${esc(src('png', true))}" download>${ic('download')} ${esc(t('share.qr_png'))}</a>
           </div> </div>`;
 			document.body.appendChild(dlg);
@@ -13983,18 +13983,18 @@
 			const m = shares.find((share) => share.token === token);
 			if (!m) return;
 			const dlg = document.createElement('div');
-			dlg.className = 'share-dlg-wrap';
-			dlg.innerHTML = `<div class="share-dlg-scrim" data-dlg="close"></div>
-        <div class="share-dlg" role="dialog" aria-modal="true" aria-label="${esc(t('share.edit_title'))}">
-          <div class="share-dlg-h"><b>${esc(t('share.edit_title'))}</b>
-            <button type="button" class="share-ib" data-dlg="close" aria-label="${esc(t('common.cancel'))}">${ic('x')}</button></div>
-          <label class="share-fld"><span>${esc(t('share.f_name'))}</span>
+			dlg.className = 'chia-hoi2-bao';
+			dlg.innerHTML = `<div class="chia-hoi2-man" data-dlg="close"></div>
+        <div class="chia-hoi2" role="dialog" aria-modal="true" aria-label="${esc(t('share.edit_title'))}">
+          <div class="chia-hoi2-dauh"><b>${esc(t('share.edit_title'))}</b>
+            <button type="button" class="chia-ib" data-dlg="close" aria-label="${esc(t('common.cancel'))}">${ic('x')}</button></div>
+          <label class="chia-fld"><span>${esc(t('share.f_name'))}</span>
             <input type="text" data-dlg-name="1" maxlength="120" value="${esc(m.ten || '')}" placeholder="${esc(t('share.f_name_ph'))}"></label>
-          <label class="share-fld"><span>${esc(t('share.f_slug'))}</span>
-            <span class="share-slug"><span class="share-slug-pre">/s/</span> <input type="text" data-dlg-slug="1" maxlength="64" spellcheck="false" autocapitalize="off" autocomplete="off" value="${esc(m.slug || '')}" placeholder="${esc(t('share.f_slug_ph'))}"></span></label>
-          <div class="share-dlg-note">${esc(t('share.slug_note'))}</div>
-          <div class="share-dlg-note">${esc(t('share.token_url'))}: <span class="share-tok">${esc(location.origin + (m.token_url || '/s/' + m.token))}</span></div>
-          <div class="share-dlg-err" data-dlg-err="1" role="alert"></div> <div class="share-dlg-acts"> <button type="button" class="gcard-btn ghost" data-dlg="close">${esc(t('common.cancel'))}</button>
+          <label class="chia-fld"><span>${esc(t('share.f_slug'))}</span>
+            <span class="chia-slug"><span class="chia-slug-pre">/s/</span> <input type="text" data-dlg-slug="1" maxlength="64" spellcheck="false" autocapitalize="off" autocomplete="off" value="${esc(m.slug || '')}" placeholder="${esc(t('share.f_slug_ph'))}"></span></label>
+          <div class="chia-hoi2-ghi">${esc(t('share.slug_note'))}</div>
+          <div class="chia-hoi2-ghi">${esc(t('share.token_url'))}: <span class="chia-tok">${esc(location.origin + (m.token_url || '/s/' + m.token))}</span></div>
+          <div class="chia-hoi2-loi" data-dlg-err="1" role="alert"></div> <div class="chia-hoi2-lam"> <button type="button" class="gcard-btn ghost" data-dlg="close">${esc(t('common.cancel'))}</button>
             <button type="button" class="gcard-btn" data-dlg="save">${esc(t('common.save'))}</button>
           </div> </div>`;
 			document.body.appendChild(dlg);
@@ -14075,8 +14075,8 @@
 		// thoại rất khó xem, và trang này hay được mở trên điện thoại (chỉnh con pet đang nằm ở
 		// mép màn hình đó). Một cột thì thứ tự đọc trên mọi khổ màn là như nhau.
 		node.innerHTML =
-			'<div class="settings-page"><div class="settings-group-body pet-page-body" id="petPageBody"></div>' +
-			'<div class="settings-group-body pet-page-body" id="petMenuBody"></div></div>';
+			'<div class="caidat-trang"><div class="caidat-nhom-than thucung-trang-than" id="petPageBody"></div>' +
+			'<div class="caidat-nhom-than thucung-trang-than" id="petMenuBody"></div></div>';
 		renderPetCard(node.querySelector('#petPageBody'), (settings.dashboard || {}).pet);
 		// Mascot menu (pet-menu.js): add features and reorder them, last on the page. Its own host, so redrawing the
 		// look editor above never throws away a menu draft.
@@ -14088,7 +14088,7 @@
 		const P = window.NaotaPet;
 		if (!P) {
 			// pet.js chưa nạp (cache index.html cũ)
-			host.innerHTML = `<div class="settings-card compact"><p>${esc(t('settings.pet_missing'))}</p></div>`;
+			host.innerHTML = `<div class="caidat-the3 compact"><p>${esc(t('settings.pet_missing'))}</p></div>`;
 			return;
 		}
 		if (fromServer) P.hydrate(fromServer);
@@ -14108,15 +14108,15 @@
 			const JI = window.NaotaInfo;
 			const infoBtn = () => (JI ? JI.btn(t('info.more')) : '');
 			const infoBody = (markup) =>
-				JI ? JI.body(markup) : '<div class="info-body">' + markup + '</div>';
-			host.innerHTML = `<div class="settings-card"><div class="pet-editor" data-pet-editor>${P.editorHtml(current, OPTS_ED)}</div></div>
-      <div class="settings-card">
-        <div class="settings-card-head"><b>${esc(t(current.enabled ? 'settings.pet_state_on' : 'settings.pet_state_off'))}${infoBtn()}</b></div>
+				JI ? JI.body(markup) : '<div class="chuthich-than">' + markup + '</div>';
+			host.innerHTML = `<div class="caidat-the3"><div class="thucung-trinhsua" data-pet-editor>${P.editorHtml(current, OPTS_ED)}</div></div>
+      <div class="caidat-the3">
+        <div class="caidat-the3-dau"><b>${esc(t(current.enabled ? 'settings.pet_state_on' : 'settings.pet_state_off'))}${infoBtn()}</b></div>
         ${infoBody(esc(t('settings.pet_desc')) + '<br>' + esc(t('settings.pet_hint')))}
-        <div class="js-actions"> <button class="gcard-btn" id="setPetSave">${SAVE_ICON} ${esc(t('settings.pet_save'))}</button>
+        <div class="nhap-lam"> <button class="gcard-btn" id="setPetSave">${SAVE_ICON} ${esc(t('settings.pet_save'))}</button>
           <button class="gcard-btn ${current.enabled ? 'ghost' : ''}" id="setPetToggle">${esc(current.enabled ? t('settings.pet_off') : t('settings.pet_on'))}</button>
           <button class="gcard-btn ghost" id="setPetReset">${esc(t('settings.pet_reset'))}</button>
-        </div> <div class="gcard-meta" id="setPetStatus"></div>
+        </div> <div class="theg-phu" id="setPetStatus"></div>
       </div>`;
 			// Nút Lưu. Mỗi cú bấm chọn hình/cỡ/màu đã tự gửi lên máy chủ rồi, nên nút này KHÔNG
 			// phải chỗ duy nhất để lưu - nó là chỗ NÓI RA kết quả: đã vào máy chủ thật hay chưa.
@@ -14192,19 +14192,19 @@
 			value,
 			lbl,
 			data,
-		) => `<button type="button" class="seg-btn ${kind === value ? 'sel' : ''}" data-theme-mode="${value}"
-      aria-pressed="${kind === value}"><span class="seg-lb">${esc(lbl)}</span>
-      <span class="seg-d">${esc(data)}</span></button>`;
+		) => `<button type="button" class="khuc-nut ${kind === value ? 'sel' : ''}" data-theme-mode="${value}"
+      aria-pressed="${kind === value}"><span class="khuc-lb">${esc(lbl)}</span>
+      <span class="khuc-d">${esc(data)}</span></button>`;
 		const current = kind === 'auto' ? themeNowText(theme) : '';
 		// (i) helpers as local copies: a test runs this body on its own.
 		const JI = window.NaotaInfo;
 		const infoBtn = () => (JI ? JI.btn(t('info.more')) : '');
 		const infoBody = (markup) =>
-			JI ? JI.body(markup) : '<div class="info-body">' + markup + '</div>';
-		// Hai ô giờ chỉ VẼ khi đang tự động, không dùng thuộc tính hidden: .qs-field là flex và
+			JI ? JI.body(markup) : '<div class="chuthich-than">' + markup + '</div>';
+		// Hai ô giờ chỉ VẼ khi đang tự động, không dùng thuộc tính hidden: .nhanh-truong là flex và
 		// display của nó đè hidden (đã cắn một lần ở thẻ giọng nói).
 		pane.innerHTML = `
-      <div class="popover-label">${esc(t('settings.theme.title'))}${infoBtn()}</div>
+      <div class="noi2-nhan2">${esc(t('settings.theme.title'))}${infoBtn()}</div>
       ${infoBody(esc(t('settings.theme.hint')))}
       <div class="seg" role="group" aria-label="${esc(t('settings.theme.title'))}">
         ${segButton('dark', t('settings.theme.dark'), t('settings.theme.dark_d'))}
@@ -14213,13 +14213,13 @@
       </div> ${
 				kind === 'auto'
 					? `
-      <div class="qs-field">
-        <label class="qs-lbl" for="vpThemeLight">${esc(t('settings.theme.light_from'))}</label>
-        <input type="time" class="js-input" id="vpThemeLight" value="${esc(sched.light)}">
-      </div> <div class="qs-field">
-        <label class="qs-lbl" for="vpThemeDark">${esc(t('settings.theme.dark_from'))}</label>
-        <input type="time" class="js-input" id="vpThemeDark" value="${esc(sched.dark)}">
-      </div> <div class="qs-hint" role="status">${esc(current)}</div>`
+      <div class="nhanh-truong">
+        <label class="nhanh-nhan2" for="vpThemeLight">${esc(t('settings.theme.light_from'))}</label>
+        <input type="time" class="nhap-o" id="vpThemeLight" value="${esc(sched.light)}">
+      </div> <div class="nhanh-truong">
+        <label class="nhanh-nhan2" for="vpThemeDark">${esc(t('settings.theme.dark_from'))}</label>
+        <input type="time" class="nhap-o" id="vpThemeDark" value="${esc(sched.dark)}">
+      </div> <div class="nhanh-nhac" role="status">${esc(current)}</div>`
 					: ''
 			}`;
 		pane.querySelectorAll('[data-theme-mode]').forEach((btn) => {
@@ -14251,8 +14251,8 @@
 	async function renderSettingsPage(node) {
 		const tabList = ['general', 'voice', 'pet', 'usage'];
 		const tabName = Alpine.store('nav').settingsTab || 'general';
-		node.innerHTML = `<div class="settings-tabs-page">
-      <div class="settings-tabs" role="tablist" aria-label="${esc(t('page.settings.label'))}">
+		node.innerHTML = `<div class="caidat-cacthe-trang">
+      <div class="caidat-cacthe" role="tablist" aria-label="${esc(t('page.settings.label'))}">
         ${tabList
 					.map(
 						(key) => `<button type="button" role="tab" id="settings-tab-${key}"
@@ -14298,7 +14298,7 @@
 			else await renderSettings(pane, tabName);
 		} catch {
 			if (pane.isConnected)
-				pane.innerHTML = `<div class="cview-placeholder">${esc(t('app.err_net'))}</div>`;
+				pane.innerHTML = `<div class="khungtrang-placeholder">${esc(t('app.err_net'))}</div>`;
 		}
 	}
 
@@ -14316,7 +14316,7 @@
 
 	async function renderSettings(node, tabName = 'general') {
 		const generation = _renderGen; // chốt token: nếu user đổi trang trong lúc await → bỏ render này
-		parkQuickSet(); // giữ #quickSet an toàn TRƯỚC khi ghi đè cviewBody
+		parkQuickSet(); // giữ #quickSet an toàn TRƯỚC khi ghi đè khungtrangThan
 		node.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
 		const settings = await freshSettings();
 		if (generation !== _renderGen) return; // đã sang trang khác → KHÔNG ghi đè trang mới bằng nội dung cũ
@@ -14355,67 +14355,67 @@
 		// MỘT thẻ cho cả hai ô ngôn ngữ. Trước là hai thẻ riêng nằm cạnh nhau trong lưới,
 		// mỗi thẻ đúng một ô chọn - hai cái khung cho hai dòng chữ.
 		const langMarkup = `
-      <div class="qs-block">
-        <div class="popover-label">${esc(t('settings.grp_lang'))}</div>
-        <div class="qs-field">
-          <label class="qs-lbl" for="vpUiLang">${esc(t('settings.ui_lang.title'))}${infoBtn()}</label>
-          <select class="js-input" id="vpUiLang">
+      <div class="nhanh-khoi">
+        <div class="noi2-nhan2">${esc(t('settings.grp_lang'))}</div>
+        <div class="nhanh-truong">
+          <label class="nhanh-nhan2" for="vpUiLang">${esc(t('settings.ui_lang.title'))}${infoBtn()}</label>
+          <select class="nhap-o" id="vpUiLang">
             ${uiLangChoices(settings)
 							.map((lang) => opt(lang.ma, lang.ten, uiLang))
 							.join('')}
           </select> </div> ${infoBody(`${esc(t('settings.ui_lang.hint'))}
           <b>${esc(t('settings.ui_lang.beta'))}</b>`)}
-        <div class="qs-field">
-          <label class="qs-lbl" for="vpTz">${esc(t('settings.tz.title'))}${infoBtn()}</label>
-          <select class="js-input" id="vpTz">
+        <div class="nhanh-truong">
+          <label class="nhanh-nhan2" for="vpTz">${esc(t('settings.tz.title'))}${infoBtn()}</label>
+          <select class="nhap-o" id="vpTz">
             ${window.NaotaTz ? NaotaTz.options(zoneName) : opt(zoneName, zoneName, zoneName)}
           </select> </div> ${infoBody(esc(t('settings.tz.hint')))}
-        <div class="gcard-meta" id="vpTzNow"></div>
+        <div class="theg-phu" id="vpTzNow"></div>
       </div>`;
 
-		node.innerHTML = `<div class="settings-page">
-      <div class="settings-group ts-box" data-settings-section="general" id="vpTextSizeBox"></div>
-      <details class="settings-group" data-settings-section="general" open>
-        <summary><span><b>${esc(t('settings.grp_system'))}</b><small>${esc(t('settings.grp_system_sub'))}</small></span><span class="settings-caret">${ic('chevron-down')}</span></summary>
-        <div class="settings-group-body">
-          <div class="settings-status-grid">
+		node.innerHTML = `<div class="caidat-trang">
+      <div class="caidat-nhom soviec-hop" data-settings-section="general" id="vpTextSizeBox"></div>
+      <details class="caidat-nhom" data-settings-section="general" open>
+        <summary><span><b>${esc(t('settings.grp_system'))}</b><small>${esc(t('settings.grp_system_sub'))}</small></span><span class="caidat-mui2">${ic('chevron-down')}</span></summary>
+        <div class="caidat-nhom-than">
+          <div class="caidat-tthai-luoi">
             <div><span>Engine</span><b>${esc(brainEngine)}</b></div>
             <div><span>Model</span><b>${esc(currentModel)}</b></div>
             <div><span>Workspace</span><b>${esc(settings.workspace_name || 'NAOTA')}</b></div>
             <div><span>Telegram</span><b>${esc(tgCfg.enabled ? t('settings.on') : t('settings.off'))}</b></div>
-          </div> <div class="settings-links">
+          </div> <div class="caidat-links">
             <button data-settings-go="models"><span>◈</span><b>${esc(t('page.models.label'))}</b><small>${esc(t('settings.link_models_sub'))}</small></button>
             <button data-settings-go="channels"><span>${ic('send')}</span><b>${esc(t('page.channels.label'))}</b><small>${esc(t('settings.link_channels_sub'))}</small></button>
           </div> </div> </details>
 
-      <details class="settings-group" data-settings-section="general" open>
-        <summary><span><b>${esc(t('settings.grp_ui'))}</b><small>${esc(t('settings.grp_ui_sub'))}</small></span><span class="settings-caret">${ic('chevron-down')}</span></summary>
-        <div class="settings-group-body settings-two-col">
-          <div class="settings-card">
-            <div class="settings-card-head"><b>${esc(t('settings.graph'))}</b><span class="gcard-tag">${esc(showGraph ? t('settings.tag_on') : t('settings.tag_off'))}</span></div>
+      <details class="caidat-nhom" data-settings-section="general" open>
+        <summary><span><b>${esc(t('settings.grp_ui'))}</b><small>${esc(t('settings.grp_ui_sub'))}</small></span><span class="caidat-mui2">${ic('chevron-down')}</span></summary>
+        <div class="caidat-nhom-than caidat-two-cot">
+          <div class="caidat-the3">
+            <div class="caidat-the3-dau"><b>${esc(t('settings.graph'))}</b><span class="theg-nhan">${esc(showGraph ? t('settings.tag_on') : t('settings.tag_off'))}</span></div>
             <p>${esc(t('settings.graph_desc'))}</p>
-            <div class="js-actions"> <button class="gcard-btn ${showGraph ? 'ghost' : ''}" id="setGraphToggle">${esc(showGraph ? t('settings.graph_off') : t('settings.graph_on'))}</button>
-            </div> </div> <div class="settings-card">
-            <div class="settings-card-head"><b>${esc(t('settings.migrate'))}${infoBtn()}</b></div>
+            <div class="nhap-lam"> <button class="gcard-btn ${showGraph ? 'ghost' : ''}" id="setGraphToggle">${esc(showGraph ? t('settings.graph_off') : t('settings.graph_on'))}</button>
+            </div> </div> <div class="caidat-the3">
+            <div class="caidat-the3-dau"><b>${esc(t('settings.migrate'))}${infoBtn()}</b></div>
             ${infoBody(esc(t('settings.migrate_desc')))}
             <button class="gcard-btn ghost" id="setBrainMigrate">${esc(t('settings.migrate_btn'))}</button>
-            <div class="gcard-meta" id="setBrainMigrateResult"></div>
-          </div> <div class="settings-card">
-            <div class="settings-card-head"><b>${esc(t('settings.c2pa'))}${infoBtn()}</b><span class="gcard-tag">${esc(t('settings.c2pa_keeping'))}</span></div>
+            <div class="theg-phu" id="setBrainMigrateResult"></div>
+          </div> <div class="caidat-the3">
+            <div class="caidat-the3-dau"><b>${esc(t('settings.c2pa'))}${infoBtn()}</b><span class="theg-nhan">${esc(t('settings.c2pa_keeping'))}</span></div>
             ${infoBody(esc(t('settings.c2pa_desc')))}
-            <div class="gcard-meta" id="setC2paMeta">${esc(t('settings.c2pa_meta_keep'))}</div>
+            <div class="theg-phu" id="setC2paMeta">${esc(t('settings.c2pa_meta_keep'))}</div>
           </div> </div> </details>
 
       <div class="cs-host"></div>
 
-      <details class="settings-group" data-settings-section="general" id="setAutostartSec" style="display:none">
-        <summary><span><b>${esc(t('settings.grp_autostart'))}</b><small>${esc(t('settings.grp_autostart_sub'))}</small></span><span class="settings-caret">${ic('chevron-down')}</span></summary>
-        <div class="settings-group-body">
-          <div class="settings-card compact">
-            <div class="settings-card-head"><b>${esc(t('settings.autostart'))}</b><span class="gcard-tag" id="setAutoTag">…</span></div>
+      <details class="caidat-nhom" data-settings-section="general" id="setAutostartSec" style="display:none">
+        <summary><span><b>${esc(t('settings.grp_autostart'))}</b><small>${esc(t('settings.grp_autostart_sub'))}</small></span><span class="caidat-mui2">${ic('chevron-down')}</span></summary>
+        <div class="caidat-nhom-than">
+          <div class="caidat-the3 compact">
+            <div class="caidat-the3-dau"><b>${esc(t('settings.autostart'))}</b><span class="theg-nhan" id="setAutoTag">…</span></div>
             <p id="setAutoMeta">${esc(t('settings.checking'))}</p>
             <button class="gcard-btn ghost" id="setAutoToggle" style="display:none"></button>
-            <div class="gcard-meta" id="setAutoStatus"></div>
+            <div class="theg-phu" id="setAutoStatus"></div>
           </div> </div> </details>
     </div>`;
 		// Text size box: drawn by text-size-box.js (lazy group "textsize"), so start-up does not carry it.
@@ -14450,9 +14450,9 @@
 				quickSet.dataset.generalReady = 'true';
 			} catch {}
 		}
-		const langHost = document.getElementById('replyLangHost');
+		const langHost = document.getElementById('dapNguChua');
 		if (langHost) {
-			langHost.innerHTML = `<div class="qs-block" id="vpThemeBox"></div>` + langMarkup;
+			langHost.innerHTML = `<div class="nhanh-khoi" id="vpThemeBox"></div>` + langMarkup;
 			renderThemeBox(document.getElementById('vpThemeBox'));
 			const tzPicker = document.getElementById('vpTz');
 			const tzNow = document.getElementById('vpTzNow');
@@ -14614,20 +14614,20 @@
 		if (document.getElementById('cp-css')) return;
 		const style = `
     body.on-chat .cview-head{ display:none; }
-    body.on-chat .cview-body{ padding:0; overflow:hidden; } /* Ẩn hẳn THÂN HUD (metrics/graph/panels) khi ở tab chat. cview fade-in 200ms của Alpine
+    body.on-chat .khungtrang-than{ padding:0; overflow:hidden; } /* Ẩn hẳn THÂN HUD (metrics/graph/panels) khi ở tab chat. cview fade-in 200ms của Alpine
        + canvas WebGL bị đẩy lớp compositing có thể để lộ HUD phía sau (loé orb) lúc mở tab. Giữ
-       .hud-top (thanh trên toàn cục) hiển thị. Rời tab (bỏ .on-chat) HUD tự hiện lại + graph thức. */
-    body.on-chat .hud-body{ visibility:hidden; } .chatpage{ display:flex; height:100%; min-height:0; position:relative; } .chatpage-side{ width:var(--cp-side-w, 280px); flex:none; display:flex; flex-direction:column; gap:10px; min-height:0; padding:14px 12px; border-right:1px solid var(--glass-brd); background:var(--surface-1); } .chatpage-main{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; min-height:0; padding:14px 20px 8px; } .chatpage-bar{ display:flex; align-items:center; gap:10px; padding:0 4px 10px; flex:none; } /* Chip project lùi hẳn về mép phải: thanh này giờ chỉ còn hai nút bên trái, để chip
+       .man-tren (thanh trên toàn cục) hiển thị. Rời tab (bỏ .on-chat) HUD tự hiện lại + graph thức. */
+    body.on-chat .man-than{ visibility:hidden; } .trangtro{ display:flex; height:100%; min-height:0; position:relative; } .trangtro-ben{ width:var(--cp-side-w, 280px); flex:none; display:flex; flex-direction:column; gap:10px; min-height:0; padding:14px 12px; border-right:1px solid var(--glass-brd); background:var(--surface-1); } .trangtro-chinh{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; min-height:0; padding:14px 20px 8px; } .trangtro-thanh{ display:flex; align-items:center; gap:10px; padding:0 4px 10px; flex:none; } /* Chip project lùi hẳn về mép phải: thanh này giờ chỉ còn hai nút bên trái, để chip
        dính ngay sau chúng thì nó trông như nút thứ ba chứ không phải nhãn của cuộc chat. */
-    .chatpage-bar .proj-chip-host{ margin-left:auto; } .cp-ico-btn{ background:none; border:1px solid var(--border); color:var(--text2); border-radius:8px; padding:4px 10px; cursor:pointer; font-size:14px; line-height:1; } .cp-ico-btn:hover{ color:var(--accent-ink); border-color:var(--accent); }
+    .trangtro-thanh .proj-chip-host{ margin-left:auto; } .cp-ico-btn{ background:none; border:1px solid var(--border); color:var(--text2); border-radius:8px; padding:4px 10px; cursor:pointer; font-size:14px; line-height:1; } .cp-ico-btn:hover{ color:var(--accent-ink); border-color:var(--accent); }
     .cp-ico-btn .ic{ vertical-align:-2px; } /* Thu gọn cột Hội thoại/Thư mục như sidebar : desktop thu về dải
        hẹp chỉ còn nút mở lại (.side-thu, có nhớ), màn hẹp giữ drawer như cũ. Nút thu nằm
        ngay góc panel (cùng icon panel-left với nút thu rail).
        The clock button on the title bar duplicated that corner button, so on a
        computer it is gone; on a phone the title bar keeps a panel-left button that opens the
        drawer, and the same corner button closes it. */
-    .cp-side-toggle{ display:none; } .cside-thu-btn, .cside-expand{ display:none; } .chatpage-side .cside-tabs{ padding-right:34px; } .cside-thu-btn{ display:flex; align-items:center; justify-content:center; position:absolute; top:16px; right:10px; width:27px; height:27px; border-radius:7px; border:1px solid var(--border); background:none; color:var(--text3); cursor:pointer; } .cside-thu-btn:hover{ color:var(--accent-ink); border-color:var(--accent); }
-    @media (min-width:861px){ .chatpage-side{ position:relative; } .chatpage.side-thu .chatpage-side{ width:46px; padding:14px 8px; align-items:center; overflow:hidden; } .chatpage.side-thu .chatpage-side > :not(.cside-expand){ display:none; } .chatpage.side-thu .chatpage-side > .cside-expand{ display:flex; align-items:center; justify-content:center; width:30px; height:30px; flex:none; border-radius:8px; border:1px solid var(--border); background:none; color:var(--text2); cursor:pointer; } .chatpage.side-thu .chatpage-side > .cside-expand:hover{ color:var(--accent-ink); border-color:var(--accent); }
+    .cp-side-toggle{ display:none; } .cside-thu-btn, .cside-expand{ display:none; } .trangtro-ben .benphien-cacthe{ padding-right:34px; } .cside-thu-btn{ display:flex; align-items:center; justify-content:center; position:absolute; top:16px; right:10px; width:27px; height:27px; border-radius:7px; border:1px solid var(--border); background:none; color:var(--text3); cursor:pointer; } .cside-thu-btn:hover{ color:var(--accent-ink); border-color:var(--accent); }
+    @media (min-width:861px){ .trangtro-ben{ position:relative; } .trangtro.side-thu .trangtro-ben{ width:46px; padding:14px 8px; align-items:center; overflow:hidden; } .trangtro.side-thu .trangtro-ben > :not(.cside-expand){ display:none; } .trangtro.side-thu .trangtro-ben > .cside-expand{ display:flex; align-items:center; justify-content:center; width:30px; height:30px; flex:none; border-radius:8px; border:1px solid var(--border); background:none; color:var(--text2); cursor:pointer; } .trangtro.side-thu .trangtro-ben > .cside-expand:hover{ color:var(--accent-ink); border-color:var(--accent); }
     } .cp-min{ display:inline-flex; align-items:center; gap:5px; font-family:var(--font); }
     /* conversation name beside the collapse button. Quiet by default (no border, a hairline
        divider in front) so it reads as the page's heading rather than a third button. It shrinks
@@ -14643,42 +14643,42 @@
        khung này. Để row thì nó thành item của một hàng ngang, và item hàng ngang có
        min-width:auto = min-content -> nó TỪ CHỐI co lại, tràn sang phải đè lên cột hội thoại (lỗi: chữ bên phải bị cắt mất mép trái). min-width:0 ở cả hai tầng
        là chốt thật của chuyện đó. */
-    .chatpage-edit{ display:none; position:relative; flex:1 1 auto; min-height:0; flex-direction:column; min-width:0; } .chatpage-main.edit-on > .chatpage-edit{ display:flex; } .cedit-thu-btn, .cedit-expand{ display:none; } /* Icon panel-left lật gương = panel-right: bộ icon chưa đóng gói panel-right, và thêm
+    .chatpage-edit{ display:none; position:relative; flex:1 1 auto; min-height:0; flex-direction:column; min-width:0; } .trangtro-chinh.edit-on > .chatpage-edit{ display:flex; } .cedit-thu-btn, .cedit-expand{ display:none; } /* Icon panel-left lật gương = panel-right: bộ icon chưa đóng gói panel-right, và thêm
        icon mới cần chạy gen_icons (tải mạng) - lật CSS rẻ hơn mà cùng nghĩa. */
     .cedit-thu-btn svg, .cedit-expand svg{ transform:scaleX(-1); } @media (min-width:861px){ /* Bản trước nhét CẢ cụm nhập (file chip + thanh model + ô nhập) vào cột phải 340px
          nên chật cứng - chỉnh lại: y như màn Naota, các thanh đó phải TRẢI DÀI TOÀN BỀ
-         RỘNG dưới cùng (ở màn Naota chúng nằm NGOÀI .hud-body, vắt ngang đáy), chỉ có
+         RỘNG dưới cùng (ở màn Naota chúng nằm NGOÀI .man-than, vắt ngang đáy), chỉ có
          HỘI THOẠI đứng cột phải. Slot tan vào lưới bằng display:contents để từng con của
          nó tự nhận ô grid riêng. */
-      .chatpage-main.edit-on{ display:grid; column-gap:14px; grid-template-columns:minmax(0,1fr) 340px; grid-template-rows:auto minmax(0,1fr) auto auto auto auto; } .chatpage-main.edit-on > .chatpage-bar{ grid-row:1; grid-column:1 / -1; } .chatpage-main.edit-on > .chatpage-edit{ grid-row:2; grid-column:1; min-width:0; } .chatpage-main.edit-on > .chatpage-slot{ display:contents; } .chatpage-main.edit-on > .chatpage-slot > *{ max-width:none; } .chatpage-main.edit-on > .chatpage-slot > .transcript{ grid-row:2; grid-column:2; min-height:0; overflow-y:auto; border-left:1px solid var(--border); padding-left:12px; } .chatpage-main.edit-on > .chatpage-slot > .attach-bar{ grid-row:4; grid-column:1 / -1; } .chatpage-main.edit-on > .chatpage-slot > .model-bar{ grid-row:5; grid-column:1 / -1; } .chatpage-main.edit-on > .chatpage-slot > .hud-voice{ grid-row:6; grid-column:1 / -1; } /* Nút thu khung hội thoại phải - đè lên góc trên-phải cột hội thoại (grid cho phép
+      .trangtro-chinh.edit-on{ display:grid; column-gap:14px; grid-template-columns:minmax(0,1fr) 340px; grid-template-rows:auto minmax(0,1fr) auto auto auto auto; } .trangtro-chinh.edit-on > .trangtro-thanh{ grid-row:1; grid-column:1 / -1; } .trangtro-chinh.edit-on > .chatpage-edit{ grid-row:2; grid-column:1; min-width:0; } .trangtro-chinh.edit-on > .chatpage-slot{ display:contents; } .trangtro-chinh.edit-on > .chatpage-slot > *{ max-width:none; } .trangtro-chinh.edit-on > .chatpage-slot > .transcript{ grid-row:2; grid-column:2; min-height:0; overflow-y:auto; border-left:1px solid var(--border); padding-left:12px; } .trangtro-chinh.edit-on > .chatpage-slot > .dinh-thanh{ grid-row:4; grid-column:1 / -1; } .trangtro-chinh.edit-on > .chatpage-slot > .mohinh-thanh{ grid-row:5; grid-column:1 / -1; } .trangtro-chinh.edit-on > .chatpage-slot > .man-giong{ grid-row:6; grid-column:1 / -1; } /* Nút thu khung hội thoại phải - đè lên góc trên-phải cột hội thoại (grid cho phép
          hai item cùng ô; slot display:contents nên không dùng position:absolute được). */
-      /* z-index 6, above the chat outline strip (#chatMarks, z-index 4, chat-marks.js): that strip runs the full height of
+      /* z-index 6, above the chat outline strip (#troMarks, z-index 4, chat-marks.js): that strip runs the full height of
          the right edge, so at 3 it covered this button, a hover opened the outline and a click never reached the button. */
-      .chatpage-main.edit-on > .chatpage-slot > .cedit-thu-btn{ display:flex; grid-row:2; grid-column:2; justify-self:end; align-self:start; z-index:6; margin:2px 2px 0 0; align-items:center; justify-content:center; width:26px; height:26px; border-radius:7px; border:1px solid var(--border); background:var(--bg2); color:var(--text3); cursor:pointer; } .chatpage-main.edit-on > .chatpage-slot > .cedit-thu-btn:hover{ color:var(--accent-ink); border-color:var(--accent); }
+      .trangtro-chinh.edit-on > .chatpage-slot > .cedit-thu-btn{ display:flex; grid-row:2; grid-column:2; justify-self:end; align-self:start; z-index:6; margin:2px 2px 0 0; align-items:center; justify-content:center; width:26px; height:26px; border-radius:7px; border:1px solid var(--border); background:var(--bg2); color:var(--text3); cursor:pointer; } .trangtro-chinh.edit-on > .chatpage-slot > .cedit-thu-btn:hover{ color:var(--accent-ink); border-color:var(--accent); }
       /* Thu: chỉ CỘT HỘI THOẠI co vào phải - ô nhập vẫn trải dài dưới cùng. */
-      .chatpage-main.edit-on.echat-thu{ grid-template-columns:minmax(0,1fr) 44px; } .chatpage-main.edit-on.echat-thu > .chatpage-slot > .transcript,
-      .chatpage-main.edit-on.echat-thu > .chatpage-slot > .cedit-thu-btn{ display:none; } .chatpage-main.edit-on.echat-thu > .chatpage-slot > .cedit-expand{ display:flex; grid-row:2; grid-column:2; justify-self:center; align-self:start; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; border:1px solid var(--border); background:none; color:var(--text2); cursor:pointer; } .chatpage-main.edit-on.echat-thu > .chatpage-slot > .cedit-expand:hover{ color:var(--accent-ink); border-color:var(--accent); }
-    } /* Trình sửa vốn là lớp nổi neo trong .hud-center; ở đây nó là một khối bình thường của
+      .trangtro-chinh.edit-on.echat-thu{ grid-template-columns:minmax(0,1fr) 44px; } .trangtro-chinh.edit-on.echat-thu > .chatpage-slot > .transcript,
+      .trangtro-chinh.edit-on.echat-thu > .chatpage-slot > .cedit-thu-btn{ display:none; } .trangtro-chinh.edit-on.echat-thu > .chatpage-slot > .cedit-expand{ display:flex; grid-row:2; grid-column:2; justify-self:center; align-self:start; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; border:1px solid var(--border); background:none; color:var(--text2); cursor:pointer; } .trangtro-chinh.edit-on.echat-thu > .chatpage-slot > .cedit-expand:hover{ color:var(--accent-ink); border-color:var(--accent); }
+    } /* Trình sửa vốn là lớp nổi neo trong .man-center; ở đây nó là một khối bình thường của
        cột chat, nên gỡ inset/z-index đi kẻo nó bung ra ngoài khung. TRỪ khi đang phóng to
-       (.ne-full) - lúc đó nó cố ý phủ kín màn hình, và :not() giữ cho khối CSS này không
+       (.sua-day2) - lúc đó nó cố ý phủ kín màn hình, và :not() giữ cho khối CSS này không
        vô hiệu hoá nút phóng to (hai selector cùng độ ưu tiên, khối này nạp sau nên thắng). */
-    .chatpage-edit > .note-editor:not(.ne-full){ position:static; inset:auto; z-index:auto; flex:1 1 auto; min-height:0; min-width:0; border-radius:12px; } .chatpage-slot > *{ width:100%; max-width:900px; margin-left:auto; margin-right:auto; } .chatpage-slot .transcript{ flex:1 1 auto; min-height:0; max-height:none; background:transparent; } /* Khung nhập giữ NGUYÊN bộ mặt của thanh nhập ở màn Naota (--bg2 + bo 18px). Trước đây
+    .chatpage-edit > .ghi-trinhsua:not(.sua-day2){ position:static; inset:auto; z-index:auto; flex:1 1 auto; min-height:0; min-width:0; border-radius:12px; } .chatpage-slot > *{ width:100%; max-width:900px; margin-left:auto; margin-right:auto; } .chatpage-slot .transcript{ flex:1 1 auto; min-height:0; max-height:none; background:transparent; } /* Khung nhập giữ NGUYÊN bộ mặt của thanh nhập ở màn Naota (--bg2 + bo 18px). Trước đây
        gõ cứng rgba(24,24,34,.6) nên tông sáng lòi ra một dải xám đen giữa nền giấy. */
-    .chatpage-slot .hud-voice{ background:var(--bg2); border:1px solid var(--border); border-radius:24px; } .chatpage-slot .attach-bar{ flex:none; } /* Màn hẹp: cả hàng tiêu đề phải nằm gọn MỘT dòng. Trước đây tiêu đề "Trò chuyện với Naota"
+    .chatpage-slot .man-giong{ background:var(--bg2); border:1px solid var(--border); border-radius:24px; } .chatpage-slot .dinh-thanh{ flex:none; } /* Màn hẹp: cả hàng tiêu đề phải nằm gọn MỘT dòng. Trước đây tiêu đề "Trò chuyện với Naota"
        xuống bốn dòng và chữ "Thu nhỏ" xuống hai dòng, đẩy khung chat tụt hẳn xuống - đã gặp
        đúng cảnh đó. Nay hàng này nhẹ hẳn: tiêu đề tĩnh và nhãn engine đều đã bỏ, chỉ
        còn hai nút (rút về icon) và chip project ở mép phải (tự cắt, xem style.css). */
     @media (max-width:860px){ /* Màn hẹp không đủ chỗ xếp chồng trình sửa + chat → trình sửa chiếm chỗ như cũ. */
-      .chatpage-main.edit-on > .chatpage-slot{ display:none; } .chatpage-bar{ gap:6px; min-width:0; } .cp-min span{ display:none; }
+      .trangtro-chinh.edit-on > .chatpage-slot{ display:none; } .trangtro-thanh{ gap:6px; min-width:0; } .cp-min span{ display:none; }
       .cp-min{ padding:4px 8px; }
-      .cp-side-toggle{ display:inline-flex; align-items:center; padding:4px 8px; } .cside-thu-btn{ width:34px; height:34px; top:12px; } .chatpage-side .cside-tabs{ padding-right:42px; } .chatpage-side{ position:absolute; left:0; top:0; bottom:0; z-index:6; width:min(84vw,300px); transform:translateX(-105%); transition:transform .2s ease; box-shadow:10px 0 40px var(--shadow-veil); background:var(--bg); } .chatpage.side-open .chatpage-side{ transform:none; } /* NỀN MỜ. Ngăn kéo này trước đây mở ra mà không có nền, và đóng lại được đúng ba đường -
+      .cp-side-toggle{ display:inline-flex; align-items:center; padding:4px 8px; } .cside-thu-btn{ width:34px; height:34px; top:12px; } .trangtro-ben .benphien-cacthe{ padding-right:42px; } .trangtro-ben{ position:absolute; left:0; top:0; bottom:0; z-index:6; width:min(84vw,300px); transform:translateX(-105%); transition:transform .2s ease; box-shadow:10px 0 40px var(--shadow-veil); background:var(--bg); } .trangtro.side-open .trangtro-ben{ transform:none; } /* NỀN MỜ. Ngăn kéo này trước đây mở ra mà không có nền, và đóng lại được đúng ba đường -
          cả ba đều TẮT khi mở một file để sửa: nút bật/tắt nằm trên thanh tiêu đề thì bị chính
          ngăn kéo (84vw) che, chạm vào khung chat thì khung chat đang bị ẩn nhường chỗ cho
          trình sửa, còn chạm một dòng hội thoại thì đang ở tab Thư mục làm gì có dòng nào.
          Kết quả: ngăn kéo dính cứng giữa màn hình, không cách nào đóng.
          Nền mờ vừa nói cho mắt biết "chạm ra ngoài là đóng", vừa là chỗ hứng cú chạm đó.
          z-index 5: trên nội dung, dưới chính ngăn kéo (6). */
-      .chatpage.side-open::before{ content:""; position:absolute; inset:0; z-index:5; background:var(--scrim); } .chatpage-main{ padding:10px 12px 12px; } }`;
+      .trangtro.side-open::before{ content:""; position:absolute; inset:0; z-index:5; background:var(--scrim); } .trangtro-chinh{ padding:10px 12px 12px; } }`;
 		const styleTag = document.createElement('style');
 		styleTag.id = 'cp-css';
 		styleTag.textContent = style;
@@ -14753,7 +14753,7 @@
 		});
 		if (sideNode)
 			sideNode.addEventListener('click', (ev) => {
-				if (ev.target.closest('.cside-item')) dong();
+				if (ev.target.closest('.benphien-muc')) dong();
 			});
 		_watchNarrowOnce();
 		return function bat() {
@@ -14837,7 +14837,7 @@
 
 	let _vaultSlot = null;
 	function takeVaultPanel(dest) {
-		const hudLeft = document.querySelector('.hud-left');
+		const hudLeft = document.querySelector('.man-trai');
 		if (!hudLeft || !dest) return false;
 		if (_vaultSlot && _vaultSlot.node === hudLeft) {
 			dest.appendChild(hudLeft);
@@ -14934,10 +14934,10 @@
 		if (_chatSlots.length) _returnChatNodes();
 		document.body.classList.add('on-chat');
 		node.innerHTML =
-			'<div class="chatpage" id="chatPage">' +
-			'<aside class="chatpage-side" id="chatPageSide"></aside>' +
-			'<div class="chatpage-main">' +
-			'<div class="chatpage-bar">' +
+			'<div class="trangtro" id="chatPage">' +
+			'<aside class="trangtro-ben" id="chatPageSide"></aside>' +
+			'<div class="trangtro-chinh">' +
+			'<div class="trangtro-thanh">' +
 			'<button class="cp-ico-btn cp-side-toggle" type="button" data-i18n-title="cs.cp_side_open" data-i18n-aria="cs.cp_side_open" ' +
 			'title="' +
 			esc(window.t('cs.cp_side_open')) +
@@ -15002,7 +15002,7 @@
 			window.NaotaColResize.attach(sideNode, sideApi);
 		}
 		node.querySelector('.cp-side-toggle').onclick = _neoCotTrai(page, sideNode, spot);
-		const mainNode = node.querySelector('.chatpage-main');
+		const mainNode = node.querySelector('.trangtro-chinh');
 		if (mainNode && spot) {
 			const datEditThu = (folded) => {
 				mainNode.classList.toggle('echat-thu', folded);
@@ -15042,7 +15042,7 @@
 			} catch {}
 		}
 
-		_pageLeave = _returnChatNodes; // rời tab → trả node về HUD trước khi cviewBody bị ghi đè
+		_pageLeave = _returnChatNodes; // rời tab → trả node về HUD trước khi khungtrangThan bị ghi đè
 	}
 
 	document.addEventListener('alpine:init', () => {
@@ -15200,18 +15200,18 @@
 	}
 
 	async function _vtRebuildReExpand(reExpand, keepCache) {
-		const treeEl = document.getElementById('vaultTree');
+		const treeEl = document.getElementById('kho2Tree');
 		if (!treeEl) return;
 		const wanted = new Map();
 		const want = (relPath, pinned) => {
 			const key = (pinned == null ? '' : pinned ? 'p:' : 't:') + relPath;
 			if (!wanted.has(key)) wanted.set(key, { rel: relPath, pin: pinned });
 		};
-		treeEl.querySelectorAll('.vt-branch > .vt-children:not(.vt-hidden)').forEach((kids) => {
+		treeEl.querySelectorAll('.vt-branch > .vt-children:not(.caythu-an)').forEach((kids) => {
 			const el = kids.previousElementSibling;
-			if (el && el.dataset && el.dataset.rel) want(el.dataset.rel, !!el.closest('.vt-pins'));
+			if (el && el.dataset && el.dataset.rel) want(el.dataset.rel, !!el.closest('.caythu-pins'));
 		});
-		const firstDraw = !treeEl.querySelector('.vt-node'); // never drawn yet: the folders open by default still apply
+		const firstDraw = !treeEl.querySelector('.caythu-node'); // never drawn yet: the folders open by default still apply
 		if (reExpand != null && reExpand !== '') {
 			let openFolders;
 			if (_vtHome && reExpand.indexOf(_vtHome + '/') === 0)
@@ -15236,24 +15236,24 @@
 	}
 
 	async function _vtOpenPaths(targets) {
-		const treeEl = document.getElementById('vaultTree');
+		const treeEl = document.getElementById('kho2Tree');
 		if (!treeEl) return;
 		const escPicker = (text) =>
 			window.CSS && CSS.escape ? CSS.escape(text) : text.replace(/"/g, '\\"');
 		for (const item of targets) {
 			const relPath = typeof item === 'string' ? item : item.rel;
 			const pinned = typeof item === 'string' ? null : item.pin;
-			const nodes = [...treeEl.querySelectorAll(`.vt-node[data-rel="${escPicker(relPath)}"]`)];
+			const nodes = [...treeEl.querySelectorAll(`.caythu-node[data-rel="${escPicker(relPath)}"]`)];
 			const el =
-				(pinned == null ? null : nodes.find((node) => !!node.closest('.vt-pins') === pinned)) ||
+				(pinned == null ? null : nodes.find((node) => !!node.closest('.caythu-pins') === pinned)) ||
 				nodes[0];
 			if (!el) continue;
 			const kids = el.parentElement && el.parentElement.querySelector(':scope > .vt-children');
-			if (kids && kids.classList.contains('vt-hidden')) {
+			if (kids && kids.classList.contains('caythu-an')) {
 				el.click();
 				for (
 					let idx = 0;
-					idx < 25 && (kids.classList.contains('vt-hidden') || !kids.children.length);
+					idx < 25 && (kids.classList.contains('caythu-an') || !kids.children.length);
 					idx++
 				)
 					await new Promise((resp) => setTimeout(resp, 30));
@@ -15341,7 +15341,7 @@
 		const nowOn = pins.has(nextPrefs[listName], brainPath);
 		const saving = pins.save(brainName, nextPrefs); // the tree redraws from the new lists right away, the request follows
 		await _vtRebuildReExpand(listName === 'open' && nowOn ? relPath : null, true);
-		const treeEl = document.getElementById('vaultTree');
+		const treeEl = document.getElementById('kho2Tree');
 		if (treeEl && listName === 'pinned' && nowOn) treeEl.scrollTop = 0; // show where the folder went
 		if (!(await saving)) {
 			alert(window.t('app.err_net'));
@@ -15353,7 +15353,7 @@
 		document.getElementById('vtCreateMenu')?.remove();
 		const popup = document.createElement('div');
 		popup.id = 'vtCreateMenu';
-		popup.className = 'vt-create-menu';
+		popup.className = 'caythu-tao-bang';
 		popup.setAttribute('popover', 'auto');
 		popup.setAttribute('role', 'menu');
 		popup.innerHTML = items
@@ -15482,20 +15482,20 @@
 		const wrapper = document.createElement('div');
 		wrapper.className = 'vt-branch';
 		const el = document.createElement('div');
-		el.className = 'vt-node';
+		el.className = 'caythu-node';
 		el.dataset.rel = relPath;
 		el.dataset.name = entry.name;
 		el.style.paddingLeft = 6 + level * 13 + 'px';
 		el.innerHTML =
-			`<span class="vt-chev ${folder ? '' : 'leaf'}">▸</span>` +
-			`<span class="vt-ico">${folder ? ic('folder') : _fileIcon(entry.ext)}</span>` +
-			`<span class="vt-name">${esc(entry.name)}${pinSource ? ` <span class="vt-from">${esc(pinSource)}</span>` : ''}</span>` +
+			`<span class="caythu-mui ${folder ? '' : 'leaf'}">▸</span>` +
+			`<span class="caythu-hinh">${folder ? ic('folder') : _fileIcon(entry.ext)}</span>` +
+			`<span class="caythu-ten">${esc(entry.name)}${pinSource ? ` <span class="caythu-tu">${esc(pinSource)}</span>` : ''}</span>` +
 			(starred
-				? `<span class="vt-pinmark" title="${esc(window.t('cs.vt_pinned'))}">${ic('pin')}</span>`
+				? `<span class="caythu-pinmark" title="${esc(window.t('cs.vt_pinned'))}">${ic('pin')}</span>`
 				: '') +
-			`<span class="vt-act"><button type="button" data-a="more" aria-haspopup="menu" title="${esc(window.t('cs.vt_more'))}" aria-label="${esc(window.t('cs.vt_more'))}">${ic('ellipsis')}</button></span>`;
+			`<span class="caythu-lam1"><button type="button" data-a="more" aria-haspopup="menu" title="${esc(window.t('cs.vt_more'))}" aria-label="${esc(window.t('cs.vt_more'))}">${ic('ellipsis')}</button></span>`;
 		if (!folder && relPath === _vtActivePath) el.classList.add('active');
-		const moreBtn = el.querySelector('.vt-act button[data-a="more"]');
+		const moreBtn = el.querySelector('.caythu-lam1 button[data-a="more"]');
 		moreBtn.onclick = (ev) => {
 			ev.stopPropagation();
 			_vtRowMenu(moreBtn, relPath, entry, folder);
@@ -15503,19 +15503,19 @@
 		wrapper.appendChild(el);
 		if (folder) {
 			const kidsBox = document.createElement('div');
-			kidsBox.className = 'vt-children vt-hidden';
+			kidsBox.className = 'vt-children caythu-an';
 			wrapper.appendChild(kidsBox);
 			let loaded = false;
 			el.onclick = async () => {
-				const chevron = el.querySelector('.vt-chev');
-				const willOpen = kidsBox.classList.contains('vt-hidden');
-				kidsBox.classList.toggle('vt-hidden', !willOpen);
+				const chevron = el.querySelector('.caythu-mui');
+				const willOpen = kidsBox.classList.contains('caythu-an');
+				kidsBox.classList.toggle('caythu-an', !willOpen);
 				chevron.classList.toggle('open', willOpen);
 				if (willOpen && !loaded) {
 					loaded = true;
 					const children = await _vtList(relPath);
 					if (!children.length)
-						kidsBox.innerHTML = `<div class="vt-info" style="padding-left:${18 + level * 13}px">${esc(window.t('cs.vt_empty_dir'))}</div>`;
+						kidsBox.innerHTML = `<div class="caythu-tin2" style="padding-left:${18 + level * 13}px">${esc(window.t('cs.vt_empty_dir'))}</div>`;
 					else
 						children.forEach((child) => kidsBox.appendChild(_vtRowEl(child, relPath, level + 1)));
 				}
@@ -15565,18 +15565,18 @@
 			: target.includes('/')
 				? target.slice(0, target.lastIndexOf('/'))
 				: _vtHome || '';
-		const field = document.getElementById('vaultSearch');
+		const field = document.getElementById('kho2Tim');
 		if (field) field.value = '';
-		const resultsEl = document.getElementById('vaultResults');
+		const resultsEl = document.getElementById('kho2Results');
 		if (resultsEl) resultsEl.hidden = true;
-		const clearButton = document.getElementById('vaultSearchClear');
+		const clearButton = document.getElementById('kho2TimXoa3');
 		if (clearButton) clearButton.hidden = true;
-		const treeEl = document.getElementById('vaultTree');
+		const treeEl = document.getElementById('kho2Tree');
 		if (treeEl) treeEl.hidden = false;
 		await _vtRebuildReExpand(dirPath);
 		_vtMarkActive(target);
 		const escaped = window.CSS && CSS.escape ? CSS.escape(target) : target.replace(/"/g, '\\"');
-		const el = treeEl && treeEl.querySelector(`.vt-node[data-rel="${escaped}"]`);
+		const el = treeEl && treeEl.querySelector(`.caythu-node[data-rel="${escaped}"]`);
 		if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
 	}
 
@@ -15584,18 +15584,18 @@
 		host.innerHTML = '';
 		items.forEach((item) => {
 			const node = document.createElement('div');
-			node.className = 'vr-item';
+			node.className = 'ketq-muc';
 			const folder = item.type === 'dir';
 			const sub = withSnippet ? item.snippet || '' : _vtRelHome(item.dir);
 			node.innerHTML =
-				`<div class="vr-name"><span class="vt-ico">${folder ? ic('folder') : _fileIcon(item.ext)}</span><span class="vr-label" title="${esc(item.name)}">${esc(item.name)}</span>` +
-				`<button class="vr-loc" type="button" title="${esc(window.t('cs.vt_loc_title'))}">${esc(window.t('cs.fm_loc'))}</button></div>` +
-				(sub ? `<div class="vr-snip">${esc(sub)}</div>` : '');
+				`<div class="ketq-ten"><span class="caythu-hinh">${folder ? ic('folder') : _fileIcon(item.ext)}</span><span class="ketq-nhan2" title="${esc(item.name)}">${esc(item.name)}</span>` +
+				`<button class="ketq-loc" type="button" title="${esc(window.t('cs.vt_loc_title'))}">${esc(window.t('cs.fm_loc'))}</button></div>` +
+				(sub ? `<div class="ketq-snip">${esc(sub)}</div>` : '');
 			node.onclick = () =>
 				folder
 					? _vtRevealInTree(item.path, true)
 					: openNote(item.path, { name: item.name, ext: item.ext, type: 'file' });
-			node.querySelector('.vr-loc').onclick = (ev) => {
+			node.querySelector('.ketq-loc').onclick = (ev) => {
 				ev.stopPropagation();
 				_vtRevealInTree(item.path, folder);
 			};
@@ -15604,9 +15604,9 @@
 	}
 
 	async function _vtNameSearch(query) {
-		const resultsEl = document.getElementById('vaultResults');
+		const resultsEl = document.getElementById('kho2Results');
 		if (!resultsEl) return;
-		resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_searching'))}</div>`;
+		resultsEl.innerHTML = `<div class="ketq-trong">${esc(window.t('cs.vt_searching'))}</div>`;
 		let results = null;
 		try {
 			const resp = await fetch(
@@ -15635,16 +15635,16 @@
 			results = allFiles.filter((item) => _vtNoAccent(item.name).includes(nq)).slice(0, 120);
 		}
 		if (!results.length) {
-			resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_no_name', { q: query }))}</div>`;
+			resultsEl.innerHTML = `<div class="ketq-trong">${esc(window.t('cs.vt_no_name', { q: query }))}</div>`;
 			return;
 		}
 		_vtRenderResults(resultsEl, results, false);
 	}
 
 	async function _vtSearchContent(query) {
-		const resultsEl = document.getElementById('vaultResults');
+		const resultsEl = document.getElementById('kho2Results');
 		if (!resultsEl) return;
-		resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_searching'))}</div>`;
+		resultsEl.innerHTML = `<div class="ketq-trong">${esc(window.t('cs.vt_searching'))}</div>`;
 		let res,
 			data = {};
 		try {
@@ -15656,16 +15656,16 @@
 			res = null;
 		}
 		if (!res || res.status === 404) {
-			resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_need_restart_a'))} <b>${esc(window.t('cs.vt_need_restart_b'))}</b> ${esc(window.t('cs.vt_need_restart_c'))} <b>${esc(window.t('cs.vt_need_restart_d'))}</b>.</div>`;
+			resultsEl.innerHTML = `<div class="ketq-trong">${esc(window.t('cs.vt_need_restart_a'))} <b>${esc(window.t('cs.vt_need_restart_b'))}</b> ${esc(window.t('cs.vt_need_restart_c'))} <b>${esc(window.t('cs.vt_need_restart_d'))}</b>.</div>`;
 			return;
 		}
 		if (!res.ok) {
-			resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_search_err', { ma: res.status }))}</div>`;
+			resultsEl.innerHTML = `<div class="ketq-trong">${esc(window.t('cs.vt_search_err', { ma: res.status }))}</div>`;
 			return;
 		}
 		const list = (data && data.items) || [];
 		if (!list.length) {
-			resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_no_content', { q: query }))}</div>`;
+			resultsEl.innerHTML = `<div class="ketq-trong">${esc(window.t('cs.vt_no_content', { q: query }))}</div>`;
 			return;
 		}
 		_vtRenderResults(resultsEl, list, true);
@@ -15757,7 +15757,7 @@
 	function _vtDailyKey(ev) {
 		const mac = /Mac|iPhone|iPad/.test(navigator.platform || '');
 		if (!(mac ? ev.metaKey : ev.ctrlKey) || ev.shiftKey || ev.altKey || ev.code !== 'KeyD') return;
-		if (!(ev.target && ev.target.closest && ev.target.closest('#noteEditor, .hud-left'))) return;
+		if (!(ev.target && ev.target.closest && ev.target.closest('#noteEditor, .man-trai'))) return;
 		ev.preventDefault();
 		if (ev.repeat) return;
 		_vtOpenTodayNote();
@@ -15767,12 +15767,12 @@
 	function _vtWire() {
 		if (_vtWired) return;
 		_vtWired = true;
-		const input = document.getElementById('vaultSearch');
-		const clearBtn = document.getElementById('vaultSearchClear');
-		const chipName = document.getElementById('vsModeName');
-		const chipContent = document.getElementById('vsModeContent');
-		const tree = document.getElementById('vaultTree');
-		const results = document.getElementById('vaultResults');
+		const input = document.getElementById('kho2Tim');
+		const clearBtn = document.getElementById('kho2TimXoa3');
+		const chipName = document.getElementById('locChedoTen');
+		const chipContent = document.getElementById('locChedoNoidung');
+		const tree = document.getElementById('kho2Tree');
+		const results = document.getElementById('kho2Results');
 		if (!input || !tree) return;
 		let mode = 'name',
 			timer = null;
@@ -15817,10 +15817,10 @@
 		};
 		chipName.onclick = () => setMode('name');
 		chipContent.onclick = () => setMode('content');
-		const newFileBtn = document.getElementById('vtNewFile'),
-			newDirBtn = document.getElementById('vtNewDir'),
-			refreshBtn = document.getElementById('vtRefresh');
-		const dailyBtn = document.getElementById('vtDaily');
+		const newFileBtn = document.getElementById('caythuMoiTep'),
+			newDirBtn = document.getElementById('caythuMoiDir'),
+			refreshBtn = document.getElementById('caythuRefresh');
+		const dailyBtn = document.getElementById('caythuDaily');
 		if (dailyBtn) dailyBtn.onclick = () => _vtOpenTodayNote();
 		if (refreshBtn)
 			refreshBtn.onclick = () => {
@@ -15846,8 +15846,8 @@
 					renderVaultTree();
 				}
 			};
-		const collapseBtn = document.getElementById('vtCollapse'),
-			expandBtn = document.getElementById('vtExpand');
+		const collapseBtn = document.getElementById('caythuThu'),
+			expandBtn = document.getElementById('caythuMora');
 		const datVaultThu = (folded) => {
 			document.body.classList.toggle('vault-thu', folded);
 			try {
@@ -15859,26 +15859,26 @@
 	}
 
 	async function renderVaultTree(options) {
-		const treeEl = document.getElementById('vaultTree');
+		const treeEl = document.getElementById('kho2Tree');
 		if (!treeEl) return;
 		_vtWire();
 		treeEl.hidden = false;
-		const found = document.getElementById('vaultResults');
+		const found = document.getElementById('kho2Results');
 		if (found) found.hidden = true;
-		treeEl.innerHTML = `<div class="vt-info pg-loading">${esc(window.t('common.loading'))}</div>`;
+		treeEl.innerHTML = `<div class="caythu-tin2 pg-loading">${esc(window.t('common.loading'))}</div>`;
 		const pinList = window.NaotaVaultPins,
 			fresh = !(options && options.keepState);
 		const [list, preferences] = await Promise.all([_vtList(null), pinList.load(fbrain(), fresh)]);
 		treeEl.innerHTML = '';
 		if (!list.length) {
-			treeEl.innerHTML = `<div class="vt-info">${esc(window.t('cs.vt_vault_empty'))}</div>`;
+			treeEl.innerHTML = `<div class="caythu-tin2">${esc(window.t('cs.vt_vault_empty'))}</div>`;
 			return;
 		}
 		const homeDir = _vtHome || '';
 		const split = pinList.splitRoot(list, preferences, homeDir);
 		if (split.pinned.length) {
 			const pinBox = document.createElement('div');
-			pinBox.className = 'vt-pins';
+			pinBox.className = 'caythu-pins';
 			split.pinned.forEach((item) =>
 				pinBox.appendChild(
 					_vtRowEl(item.item, item.parent, 0, pinList.toBrain(item.parent, homeDir) || ''),
@@ -15892,13 +15892,13 @@
 
 	function _vtMarkActive(relPath) {
 		_vtActivePath = relPath;
-		const treeEl = document.getElementById('vaultTree');
+		const treeEl = document.getElementById('kho2Tree');
 		if (!treeEl) return;
-		treeEl.querySelectorAll('.vt-node.active').forEach((node) => node.classList.remove('active'));
+		treeEl.querySelectorAll('.caythu-node.active').forEach((node) => node.classList.remove('active'));
 		if (relPath) {
 			const escaped = window.CSS && CSS.escape ? CSS.escape(relPath) : relPath.replace(/"/g, '\\"');
 			treeEl
-				.querySelectorAll(`.vt-node[data-rel="${escaped}"]`)
+				.querySelectorAll(`.caythu-node[data-rel="${escaped}"]`)
 				.forEach((node) => node.classList.add('active'));
 		}
 	}
@@ -15947,7 +15947,7 @@
 		const editor = document.getElementById('noteEditor');
 		document.body.classList.toggle(
 			'ne-full-on',
-			!!(editor && !editor.hidden && editor.classList.contains('ne-full')),
+			!!(editor && !editor.hidden && editor.classList.contains('sua-day2')),
 		);
 	}
 
@@ -15957,13 +15957,13 @@
 		if (!editor) return;
 		_neDropPz();
 		editor.hidden = true;
-		editor.classList.remove('ne-full');
+		editor.classList.remove('sua-day2');
 		_neSyncFull();
 		_returnNoteEditor();
 		_neDropAssist(); // closing writes what is still unsaved, read before the editor is emptied
 		document.getElementById('neBody').innerHTML = '';
-		document.getElementById('neActions').innerHTML = '';
-		const noteShortcut = document.getElementById('neShare');
+		document.getElementById('suaLam').innerHTML = '';
+		const noteShortcut = document.getElementById('suaChia');
 		if (noteShortcut) {
 			noteShortcut.innerHTML = '';
 			noteShortcut.hidden = true;
@@ -16051,7 +16051,7 @@
 	async function _neShowLocation(relPath) {
 		const editorEl = document.getElementById('noteEditor');
 		if (editorEl) {
-			editorEl.classList.remove('ne-full');
+			editorEl.classList.remove('sua-day2');
 			_neSyncFull();
 		}
 		const workspace = document.getElementById('wsPage');
@@ -16072,10 +16072,10 @@
 			if (!side) {
 				side = document.createElement('aside');
 				side.id = 'neLocationSide';
-				side.className = 'ne-location-side cside-pane';
+				side.className = 'sua-location-ben benphien-o2';
 				const closeBtn = document.createElement('button');
 				closeBtn.type = 'button';
-				closeBtn.className = 'ws-ico';
+				closeBtn.className = 'kgian-hinh';
 				closeBtn.innerHTML = X_ICON;
 				closeBtn.setAttribute('aria-label', window.t('common.close'));
 				closeBtn.onclick = _neHideLocationSide;
@@ -16120,9 +16120,9 @@
 			mk(ic('trash-2'), window.t('cs.ne_del_file'), () => _neDeleteCur(relPath, entry)),
 		);
 		// CHIA SE: cung cai nut cua trinh sua modal (window.NaotaShareBtn), chi khac cho ve thanh
-		// link ra la #neShare cua khung nay. Truoc day nut chi co o modal, nen nguoi dung
+		// link ra la #suaChia cua khung nay. Truoc day nut chi co o modal, nen nguoi dung
 		if (window.NaotaShareBtn) {
-			const shareEl = document.getElementById('neShare');
+			const shareEl = document.getElementById('suaChia');
 			if (shareEl) {
 				shareEl.innerHTML = '';
 				shareEl.hidden = true;
@@ -16137,28 +16137,28 @@
 		);
 		acts.appendChild(
 			mk(ic('maximize'), window.t('cs.ne_zoom'), () => {
-				editor.classList.toggle('ne-full');
+				editor.classList.toggle('sua-day2');
 				_neSyncFull();
 			}),
 		);
 		acts.appendChild(mk(X_ICON, window.t('cs.ne_close'), closeNote));
 	}
 	function _neRenderDownload(content, acts, relPath, entry) {
-		content.className = 'ne-body';
+		content.className = 'sua-than';
 		content.innerHTML =
-			`<div class="ne-dl"><div class="ne-dl-ico">${_fileIcon(entry.ext)}</div>` +
+			`<div class="sua-tai"><div class="sua-tai-hinh">${_fileIcon(entry.ext)}</div>` +
 			`<div>${esc(window.t('cs.ne_dl_note'))}<br><b>${esc(entry.name)}</b></div>` +
 			`<div><a href="${_vtRaw(relPath, 1)}">⤓ ${esc(window.t('cs.ne_dl_link'))}</a> &nbsp;·&nbsp; <a href="${_vtRaw(relPath)}" target="_blank">↗ ${esc(window.t('cs.ne_open_tab'))}</a></div></div>`;
 		_neCommonBtns(acts, relPath, entry);
 	}
 	function _neRenderMissing(content, acts, relPath, entry, error) {
-		content.className = 'ne-body';
+		content.className = 'sua-than';
 		content.innerHTML =
-			`<div class="ne-dl"><div class="ne-dl-ico">${_fileIcon(entry.ext)}</div>` +
+			`<div class="sua-tai"><div class="sua-tai-hinh">${_fileIcon(entry.ext)}</div>` +
 			`<div><b>${esc(error || window.t('cs.ne_notfound'))}</b><br>` +
 			`${esc(window.t('cs.ne_miss_a'))} <code>${esc(relPath)}</code> ${esc(window.t('cs.ne_miss_b'))}<br>` +
 			`${esc(window.t('cs.ne_miss_c'))}</div>` +
-			`<div class="ne-hits" id="neMissHits"><span class="dim">${esc(window.t('cs.ne_miss_wait'))}</span></div></div>`;
+			`<div class="sua-hits" id="neMissHits"><span class="dim">${esc(window.t('cs.ne_miss_wait'))}</span></div></div>`;
 		const editor = document.getElementById('noteEditor');
 		acts.innerHTML = '';
 		const btn = document.createElement('button');
@@ -16166,7 +16166,7 @@
 		btn.title = window.t('cs.ne_close');
 		btn.onclick = closeNote;
 		acts.appendChild(btn);
-		if (editor) editor.classList.remove('ne-full');
+		if (editor) editor.classList.remove('sua-day2');
 		_neSyncFull();
 		_neTimFileGan(String(relPath).split('/').pop(), content.querySelector('#neMissHits'));
 	}
@@ -16294,11 +16294,11 @@
 				},
 			});
 			_td.addRule('jvcodewrap', {
-				filter: (node) => node.nodeName === 'DIV' && node.classList.contains('code-wrap'),
+				filter: (node) => node.nodeName === 'DIV' && node.classList.contains('ma-bao'),
 				replacement: (content, node) => {
-					const preEl = node.querySelector('pre.code-block');
+					const preEl = node.querySelector('pre.ma-khoi');
 					let language = (
-						node.querySelector('.code-lang') || { textContent: '' }
+						node.querySelector('.ma-ngu') || { textContent: '' }
 					).textContent.trim();
 					if (language === 'text') language = '';
 					return '\n\n```' + language + '\n' + (preEl ? preEl.textContent : '') + '\n```\n\n';
@@ -16355,7 +16355,7 @@
 	function _neGanDemTu(host, doc, nguon) {
 		if (!host || !window.NaotaWordCount) return () => {};
 		const el = document.createElement('span');
-		el.className = 'ne-count';
+		el.className = 'sua-dem';
 		let lang = 'vi';
 		try {
 			lang = window.NaotaI18n.lang();
@@ -16433,7 +16433,7 @@
 	}
 
 	function _neVeNutLui() {
-		const navEl = document.getElementById('neNav');
+		const navEl = document.getElementById('suaDh');
 		if (!navEl) return;
 		const prevItem = _neViTri > 0 ? _neLichSu[_neViTri - 1] : null;
 		const nextItem =
@@ -16481,8 +16481,8 @@
 		_neVeNutLui();
 		const wasOpen = !editor.hidden;
 		editor.hidden = false;
-		if (options && options.full) editor.classList.add('ne-full');
-		else if (!wasOpen || (options && options.inPlace)) editor.classList.remove('ne-full');
+		if (options && options.full) editor.classList.add('sua-day2');
+		else if (!wasOpen || (options && options.inPlace)) editor.classList.remove('sua-day2');
 		_neSyncFull();
 		_neOpenRel = rel || ''; // để chip "file đang mở" biết có cần nạp lại hay chỉ cần đưa mắt về
 		_neLayNoiDung = null;
@@ -16496,20 +16496,20 @@
 		try {
 			if (window.__naotaGraph && window.__naotaGraph.pause) window.__naotaGraph.pause();
 		} catch {}
-		document.getElementById('neTitle').innerHTML =
-			`<span class="vt-ico">${_fileIcon(ext)}</span>${esc(entry.name || rel)}`;
-		const acts = document.getElementById('neActions');
+		document.getElementById('suaTde').innerHTML =
+			`<span class="caythu-hinh">${_fileIcon(ext)}</span>${esc(entry.name || rel)}`;
+		const acts = document.getElementById('suaLam');
 		const bodyEl = document.getElementById('neBody');
 		_neDropPz();
 		acts.innerHTML = '';
 		bodyEl.innerHTML = '';
-		bodyEl.className = 'ne-body';
+		bodyEl.className = 'sua-than';
 		_neSaveFn = null;
 
 		if (VT_IMG_EXTS.includes(ext)) {
-			bodyEl.innerHTML = `<div class="ne-img"><img src="${_vtRaw(rel)}" alt="${esc(entry.name || '')}" draggable="false"></div>`;
+			bodyEl.innerHTML = `<div class="sua-anh"><img src="${_vtRaw(rel)}" alt="${esc(entry.name || '')}" draggable="false"></div>`;
 			// zoom and pan (pan-zoom.js) once the picture knows its size; the page itself cannot pinch-zoom.
-			const img = bodyEl.querySelector('.ne-img img');
+			const img = bodyEl.querySelector('.sua-anh img');
 			img.onload = () => {
 				if (!window.NaotaPanZoom || !img.isConnected || !img.naturalWidth) return;
 				_nePz = window.NaotaPanZoom.attach(img.parentNode, img, {
@@ -16523,15 +16523,15 @@
 		}
 		if (VT_FRAME_EXTS.includes(ext)) {
 			bodyEl.innerHTML =
-				`<div class="ne-pdf"><iframe class="ne-frame" src="${_vtRaw(rel)}"></iframe></div>` +
-				`<button type="button" class="pdf-float-close" title="${esc(window.t('cs.ne_close'))}" aria-label="${esc(window.t('cs.ne_close'))}">${X_ICON}</button>`;
-			bodyEl.querySelector('.pdf-float-close').onclick = closeNote;
+				`<div class="sua-pdf"><iframe class="sua-khung2" src="${_vtRaw(rel)}"></iframe></div>` +
+				`<button type="button" class="pdf-noi3-dong" title="${esc(window.t('cs.ne_close'))}" aria-label="${esc(window.t('cs.ne_close'))}">${X_ICON}</button>`;
+			bodyEl.querySelector('.pdf-noi3-dong').onclick = closeNote;
 			_neCommonBtns(acts, rel, entry);
 			_vtMarkActive(null);
 			return;
 		}
 		if (VT_TEXT_EXTS.includes(ext)) {
-			bodyEl.innerHTML = `<div class="vt-info" style="padding:16px">${esc(window.t('cs.ne_opening'))}</div>`;
+			bodyEl.innerHTML = `<div class="caythu-tin2" style="padding:16px">${esc(window.t('cs.ne_opening'))}</div>`;
 			let res,
 				data = {};
 			try {
@@ -16563,11 +16563,11 @@
 			} // để lưu bản render (WYSIWYG) → markdown
 			const richOk = isMarkdown && !!window.TurndownService;
 			bodyEl.className =
-				'ne-body' +
+				'sua-than' +
 				(isMarkdown ? (richOk ? ' ne-md mode-wys' : ' ne-md mode-source') : ' mode-source');
 			bodyEl.innerHTML = isMarkdown
-				? `<div class="ne-fmt"></div><div class="ne-panes"><div class="ne-prev ne-wys" id="neWys" contenteditable="true" spellcheck="false"></div><div class="ne-src"><textarea id="neText" spellcheck="false"></textarea></div></div>`
-				: `<div class="ne-src"><textarea id="neText" spellcheck="false"></textarea></div>`;
+				? `<div class="sua-fmt"></div><div class="sua-panes"><div class="sua-truoc sua-wys" id="neWys" contenteditable="true" spellcheck="false"></div><div class="sua-nguon"><textarea id="neText" spellcheck="false"></textarea></div></div>`
+				: `<div class="sua-nguon"><textarea id="neText" spellcheck="false"></textarea></div>`;
 			const ta = document.getElementById('neText');
 			ta.value = data.content || '';
 			let mdGetter = null;
@@ -16605,7 +16605,7 @@
 				};
 				micDest = () => (activeMode === 'wys' ? { kind: 'wys', el: wys } : { kind: 'ta', el: ta });
 				let recount = null;
-				_neBuildToolbar(bodyEl.querySelector('.ne-fmt'), {
+				_neBuildToolbar(bodyEl.querySelector('.sua-fmt'), {
 					mode: () => activeMode,
 					ta,
 					wys,
@@ -16615,7 +16615,7 @@
 					},
 				}); // thanh công cụ chạy cả 2 chế độ
 				recount = _neGanDemTu(
-					bodyEl.querySelector('.ne-fmt'),
+					bodyEl.querySelector('.sua-fmt'),
 					() =>
 						activeMode === 'wys'
 							? { text: wys.innerText, md: false }
@@ -16629,7 +16629,7 @@
 							: ta.value
 						: ta.value;
 				const modeBar = document.createElement('span');
-				modeBar.className = 'ne-seg';
+				modeBar.className = 'sua-khuc';
 				[
 					[window.t('common.edit'), 'mode-wys'],
 					[window.t('cs.ne_source'), 'mode-source'],
@@ -16645,7 +16645,7 @@
 						if (isSource && activeMode === 'wys') wysToSrc();
 						else if (!isSource && activeMode === 'source') srcToWys();
 						activeMode = isSource ? 'source' : 'wys';
-						bodyEl.className = 'ne-body ne-md ' + modeClass;
+						bodyEl.className = 'sua-than ne-md ' + modeClass;
 						if (recount) recount();
 						modeBar.querySelectorAll('button').forEach((other) => other.classList.remove('active'));
 						btn.classList.add('active');
@@ -16741,11 +16741,11 @@
 			acts.appendChild(saveButton);
 			if (window.NaotaEditorDictate && (isMarkdown || ext === '.txt')) {
 				_neMic = window.NaotaEditorDictate.attach({
-					host: bodyEl.querySelector('.ne-fmt') || acts,
+					host: bodyEl.querySelector('.sua-fmt') || acts,
 					target: micDest,
 					onChange: pokeAuto,
 				});
-				if (!bodyEl.querySelector('.ne-fmt')) acts.insertBefore(_neMic.button, saveButton);
+				if (!bodyEl.querySelector('.sua-fmt')) acts.insertBefore(_neMic.button, saveButton);
 			}
 			_neCommonBtns(acts, rel, entry);
 			_vtMarkActive(isMarkdown ? rel : null);
@@ -16759,9 +16759,9 @@
 	function _neHtmlTabs(content, acts, ta, rel) {
 		const HP = window.NaotaHtmlPreview;
 		const prev = document.createElement('div');
-		prev.className = 'ne-prev ne-html-prev';
+		prev.className = 'sua-truoc sua-html-truoc';
 		content.appendChild(prev);
-		content.className = 'ne-body mode-preview';
+		content.className = 'sua-than mode-preview';
 		let shown = null;
 		const draw = () => {
 			if (shown === ta.value) return;
@@ -16769,7 +16769,7 @@
 			HP.render(prev, ta.value, rel, (path) => _vtRaw(path));
 		};
 		const tabBar = document.createElement('span');
-		tabBar.className = 'ne-seg';
+		tabBar.className = 'sua-khuc';
 		[
 			['preview', window.t('crender.ap_preview')],
 			['source', window.t('crender.ap_source')],
@@ -16779,7 +16779,7 @@
 			btn.textContent = label;
 			btn.classList.toggle('active', kind === 'preview');
 			btn.onclick = () => {
-				content.className = 'ne-body mode-' + kind;
+				content.className = 'sua-than mode-' + kind;
 				tabBar
 					.querySelectorAll('button')
 					.forEach((other) => other.classList.toggle('active', other === btn));
@@ -16830,20 +16830,20 @@
 	});
 
 	function initRailTooltip() {
-		const railNav = document.querySelector('.rail-nav');
+		const railNav = document.querySelector('.cot-dh');
 		if (!railNav) return;
 		let tipEl = document.getElementById('railTip');
 		if (!tipEl) {
 			tipEl = document.createElement('div');
 			tipEl.id = 'railTip';
-			tipEl.className = 'rail-tip';
+			tipEl.className = 'cot-meo';
 			document.body.appendChild(tipEl);
 		}
 		let timer = null,
 			hovered = null;
 		const collapsed = () => document.body.classList.contains('rail-collapsed');
 		railNav.addEventListener('mouseover', (ev) => {
-			const button = ev.target.closest('.rail-item');
+			const button = ev.target.closest('.cot-muc');
 			if (!button || !collapsed() || button === hovered) return;
 			hovered = button;
 			if (button.hasAttribute('title')) {
@@ -16862,7 +16862,7 @@
 			}, 90);
 		});
 		railNav.addEventListener('mouseout', (ev) => {
-			const button = ev.target.closest('.rail-item');
+			const button = ev.target.closest('.cot-muc');
 			if (!button) return;
 			if (ev.relatedTarget && button.contains(ev.relatedTarget)) return;
 			clearTimeout(timer);
@@ -16875,7 +16875,7 @@
 
 	let _engineDead = [];
 	async function refreshEngineBanner() {
-		const banner = document.getElementById('engineBanner');
+		const banner = document.getElementById('mayBang2');
 		if (!banner) return;
 		let data;
 		try {
@@ -16892,7 +16892,7 @@
 	}
 
 	function drawEngineBanner() {
-		const banner = document.getElementById('engineBanner');
+		const banner = document.getElementById('mayBang2');
 		if (!banner) return;
 		const dead = _engineDead;
 		if (!dead.length) {
@@ -16914,8 +16914,8 @@
 		try {
 			if (localStorage.getItem('naota_vault_thu') === '1') document.body.classList.add('vault-thu');
 		} catch {}
-		const foldBtn = document.getElementById('chatColThu'),
-			openBtn = document.getElementById('chatColMo');
+		const foldBtn = document.getElementById('troCotThu5'),
+			openBtn = document.getElementById('troCotMo4');
 		const datChatColThu = (folded) => {
 			document.body.classList.toggle('chatcol-thu', folded);
 			try {
@@ -16930,9 +16930,9 @@
 		} catch {}
 		refreshEngineBanner();
 		setInterval(refreshEngineBanner, 90000);
-		const _eb = document.getElementById('engineBanner');
+		const _eb = document.getElementById('mayBang2');
 		if (_eb) _eb.addEventListener('click', () => navigateTo('models'));
-		const versionEl = document.getElementById('railVersion');
+		const versionEl = document.getElementById('cotVersion');
 		if (versionEl) {
 			// Hiện tạm, thay ngay bằng phiên bản thật từ server. Số tạm lấy từ khối naota-fresh mà index.html (luôn mới) mang
 			// theo: /version mà trượt (máy chủ đang khởi động) thì vẫn đúng số, không phải con số dự phòng cũ như từng thấy.
@@ -16979,7 +16979,7 @@
 		renderVaultTree();
 		initRailTooltip(); // tooltip nhanh cho rail thu gọn
 		khoiPhucTrang();
-		// the start-up screen waits from here for the first page's own "Loading..." lines to go (boot-splash.js).
+		// the start-up screen waits from here for the first page's own "Loading..." lines to go (mo-splash.js).
 		try {
 			if (window.NaotaBoot) window.NaotaBoot.pageStarted();
 		} catch {}
@@ -17034,7 +17034,7 @@
 			// Interface language picker at the foot of the sidebar. Same list as Settings (uiLangChoices); shown only with
 			// two or more languages, since a single option is decoration.
 			try {
-				const wrapper = document.getElementById('railLangWrap');
+				const wrapper = document.getElementById('cotNguBao');
 				const sel = document.getElementById('railLang');
 				const languages = uiLangChoices(settings);
 				if (wrapper && sel && languages.length > 1) {

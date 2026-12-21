@@ -45,15 +45,15 @@ const writerHtml = cardSubHtml(writer, false);
 check(
   'tagged assistant: a single sub line, two chips, then +1',
   writerHtml ===
-    '<span class="ws-item-sub"><span class="ws-tags" aria-label="ws.tags_aria">' +
-      '<span class="ws-tag" title="Marketing">Marketing</span><span class="ws-tag" title="Content writing">Content writing</span>' +
-      '<span class="ws-tag ws-tag-more" title="Email">+1</span></span></span>',
+    '<span class="ws-item-sub"><span class="kgian-nhan3" aria-label="ws.tags_aria">' +
+      '<span class="kgian-nhan" title="Marketing">Marketing</span><span class="kgian-nhan" title="Content writing">Content writing</span>' +
+      '<span class="kgian-nhan kgian-nhan-them" title="Email">+1</span></span></span>',
   writerHtml,
 );
 check(
   'Naota Core has no tags: only the System badge on its line',
   cardSubHtml(naotaCore, true) ===
-    '<span class="ws-item-sub"><span class="ws-sys">ws.system_badge</span></span>',
+    '<span class="ws-item-sub"><span class="kgian-sys">ws.system_badge</span></span>',
 );
 check(
   'neither badge nor tags: the line is left out',
@@ -63,7 +63,7 @@ check(
 // --- fitting against a fake layout ---
 // Each chip measures 8px per letter plus 14px padding, chips are 4px apart, and the time / Auto corner
 // begins `room + 8` px to the right of the line's left edge.
-const CHIP_PATTERN = /<span class="ws-tag[^"]*"[^>]*>[^<]*<\/span>/g;
+const CHIP_PATTERN = /<span class="kgian-nhan[^"]*"[^>]*>[^<]*<\/span>/g;
 const stripTags = (html) => html.replace(/<[^>]+>/g, '');
 
 function measureTags(html, room) {
@@ -86,7 +86,7 @@ function makeSubLine(slug, room) {
     },
     getBoundingClientRect: () => ({ left: 100 }),
     querySelector: (selector) =>
-      selector === '.ws-tags' ? measureTags(line.innerHTML, room) : null,
+      selector === '.kgian-nhan3' ? measureTags(line.innerHTML, room) : null,
   };
   const card = {
     classList: { contains: (name) => name === 'he' && slug === 'core' },
@@ -185,7 +185,7 @@ check(
 const consoleCss = readDashboard('console.css');
 check(
   'System badge has its own ellipsis and shrinks when space is short',
-  /\.ws-item-sub \.ws-sys \{ flex: 0 1 auto; min-width: 2\.6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/.test(
+  /\.ws-item-sub \.kgian-sys \{ flex: 0 1 auto; min-width: 2\.6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/.test(
     consoleCss,
   ),
 );

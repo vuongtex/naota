@@ -95,7 +95,7 @@ check(
 );
 check(
   'the old Team rule that sent on Enter everywhere is gone',
-  !/contains\('tm-input'\) && ev\.key === 'Enter' && !ev\.shiftKey && !ev\.isComposing/.test(
+  !/contains\('doi-o'\) && ev\.key === 'Enter' && !ev\.shiftKey && !ev\.isComposing/.test(
     teamsSource,
   ),
 );

@@ -335,7 +335,7 @@ expect(
 )
 expect(
     'the old outside-folder button is only hidden (app.js opens the picker from it)',
-    'id="pickFolderBtn" hidden' in page,
+    'id="chonThumucNut" hidden' in page,
 )
 picker_keys = set(re.findall(r"['\"](bpick\.[a-z_]+)['\"]", picker))
 for language in ('vi', 'en'):

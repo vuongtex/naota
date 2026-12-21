@@ -71,7 +71,7 @@ async function checkProvider(id) {
   );
   check(
     id + ': ...and a link to the Models page',
-    /class="mb-link" data-goto="models">T:mpick\.fix_on_models</.test(html),
+    /class="mauchon-lk" data-goto="models">T:mpick\.fix_on_models</.test(html),
     html,
   );
   check(

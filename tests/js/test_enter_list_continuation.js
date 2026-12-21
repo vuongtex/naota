@@ -165,7 +165,7 @@ check(
 );
 check(
   'with the "/" menu or the task suggestion menu open, Enter belongs to the menu',
-  /if \(popup \|\| document\.querySelector\('\.ts-pop'\)\)/.test(handler),
+  /if \(popup \|\| document\.querySelector\('\.soviec-noi'\)\)/.test(handler),
 );
 check('a selection is not touched', /selectionStart !== sourceArea\.selectionEnd/.test(handler));
 check(

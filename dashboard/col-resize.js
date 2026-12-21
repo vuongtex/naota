@@ -17,7 +17,7 @@
    - `snap: { below, to, onSnap(on) }`: narrower than `below` jumps to `to` px (an avatar strip);
      `onSnap(true|false)` tells the page to switch its compact look on or off.
    - `miniTip`: the name card next to an avatar of a snapped strip, a single element
-     (#wsMiniTip / .ws-mini-tip) for all pages. */
+     (#wsMiniTip / .kgian-nho-meo) for all pages. */
 (() => {
 	'use strict';
 
@@ -86,7 +86,7 @@
 		if (!col || col.querySelector(':scope > .col-resize')) return NOOP;
 		const sign = o.edge === 'left' ? -1 : 1;
 		const handle = document.createElement('div');
-		handle.className = 'col-resize col-resize-' + (sign < 0 ? 'left' : 'right');
+		handle.className = 'col-resize keo-' + (sign < 0 ? 'left' : 'right');
 		handle.setAttribute('role', 'separator');
 		handle.setAttribute('aria-orientation', 'vertical');
 		handle.tabIndex = 0;
@@ -104,8 +104,8 @@
 		let wanted = 0; // width the pointer asked for before clamping, decides a fold on release
 		const folding = (on) => {
 			if (!col.classList) return;
-			if (on === null) col.classList.remove('col-resize-folding');
-			else col.classList.toggle('col-resize-folding', on);
+			if (on === null) col.classList.remove('keo-folding');
+			else col.classList.toggle('keo-folding', on);
 		};
 		const changed = () => {
 			if (o.onChange) o.onChange();
@@ -184,7 +184,7 @@
 		if (found) return found;
 		const el = document.createElement('div');
 		el.id = 'wsMiniTip';
-		el.className = 'ws-mini-tip';
+		el.className = 'kgian-nho-meo';
 		el.setAttribute('role', 'tooltip');
 		el.hidden = true;
 		document.body.appendChild(el);
@@ -195,13 +195,13 @@
 	const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => HTML_ESC[c]);
 
 	const tipHtml = (d) => {
-		const ava = d.ava ? `<span class="ws-mini-tip-ava">${d.ava}</span>` : '';
-		const when = d.time ? `<span class="ws-mini-tip-time">${esc(d.time)}</span>` : '';
-		let out = `<div class="ws-mini-tip-head">${ava}<strong>${esc(d.name)}</strong>${when}</div>`;
-		if (d.sub) out += `<div class="ws-mini-tip-sub">${esc(d.sub)}</div>`;
+		const ava = d.ava ? `<span class="kgian-nho-meo-anhdd2">${d.ava}</span>` : '';
+		const when = d.time ? `<span class="kgian-nho-meo-gio">${esc(d.time)}</span>` : '';
+		let out = `<div class="kgian-nho-meo-dau">${ava}<strong>${esc(d.name)}</strong>${when}</div>`;
+		if (d.sub) out += `<div class="kgian-nho-meo-duoi">${esc(d.sub)}</div>`;
 		if (d.stText) {
 			out +=
-				'<div class="ws-mini-tip-st" data-st="' + esc(d.st || '') + '">' + esc(d.stText) + '</div>';
+				'<div class="kgian-nho-meo-st" data-st="' + esc(d.st || '') + '">' + esc(d.stText) + '</div>';
 		}
 		return out;
 	};
@@ -241,13 +241,13 @@
 		if (btn) btn.click();
 	};
 
-	// Graph page: the Vault column (.hud-left) and the chat column (.hud-right) of .hud-body. The
-	// variables are set on <html> so every .hud-body grid rule (a column folded to 44px too) sees them.
+	// Graph page: the Vault column (.man-trai) and the chat column (.man-phai) of .man-than. The
+	// variables are set on <html> so every .man-than grid rule (a column folded to 44px too) sees them.
 	const hud = () => {
-		const body = document.querySelector('.hud-body');
+		const body = document.querySelector('.man-than');
 		if (!body) return;
-		const vaultCol = body.querySelector(':scope > .hud-left');
-		const chatCol = body.querySelector(':scope > .hud-right');
+		const vaultCol = body.querySelector(':scope > .man-trai');
+		const chatCol = body.querySelector(':scope > .man-phai');
 		const widthOrZero = (el) => (el ? measure(el) : 0);
 		const base = () => ({
 			host: document.documentElement,
@@ -262,7 +262,7 @@
 			edge: 'right',
 			label: 'common.resize_vault',
 			other: () => widthOrZero(chatCol),
-			collapse: { below: FOLD_AT(200), run: press('#vtCollapse') },
+			collapse: { below: FOLD_AT(200), run: press('#caythuThu') },
 		});
 		const chat = Object.assign(base(), {
 			varName: '--hud-right-w',
@@ -272,7 +272,7 @@
 			edge: 'left',
 			label: 'common.resize_chatcol',
 			other: () => widthOrZero(vaultCol),
-			collapse: { below: FOLD_AT(280), run: press('#chatColThu') },
+			collapse: { below: FOLD_AT(280), run: press('#troCotThu5') },
 		});
 		apply(vault);
 		apply(chat);

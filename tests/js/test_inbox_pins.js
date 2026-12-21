@@ -84,16 +84,16 @@ check(
 );
 check(
   'only the first pin is in the closed bar',
-  bar.indexOf('teqja4') === -1 && bar.indexOf('pb-panel') === -1,
+  bar.indexOf('teqja4') === -1 && bar.indexOf('ghim-khung') === -1,
 );
 check(
   "'+2 pinned' when there are three",
   bar.indexOf(vi['pin.more'].replace('{n}', '2')) !== -1 &&
-    bar.indexOf('class="pb-more" aria-expanded="false"') !== -1,
+    bar.indexOf('class="ghim-them" aria-expanded="false"') !== -1,
 );
 check(
   "one pin: no '+N' button",
-  P.barHtml(pins.slice(0, 1), { ic, who }).indexOf('pb-more') === -1,
+  P.barHtml(pins.slice(0, 1), { ic, who }).indexOf('ghim-them') === -1,
 );
 check('the pin is a button going to its message', bar.indexOf('data-pin-go="11"') !== -1);
 check(
@@ -113,14 +113,14 @@ check(
 );
 check(
   'open: every pin, in order',
-  open.indexOf('data-pin-go="11"', open.indexOf('pb-list')) < open.indexOf('data-pin-go="12"') &&
+  open.indexOf('data-pin-go="11"', open.indexOf('ghim-ds')) < open.indexOf('data-pin-go="12"') &&
     open.indexOf('data-pin-go="12"') < open.indexOf('data-pin-go="13"'),
 );
 check(
   "open: a photo pin reads 'Who: [photo icon] Photo'",
-  open.indexOf('Nhon: <span class="pb-mic">[icon:image]</span>' + vi['pin.photo']) !== -1,
+  open.indexOf('Nhon: <span class="ghim-mic">[icon:image]</span>' + vi['pin.photo']) !== -1,
 );
-check("'+N' says it is open", open.indexOf('class="pb-more" aria-expanded="true"') !== -1);
+check("'+N' says it is open", open.indexOf('class="ghim-them" aria-expanded="true"') !== -1);
 
 // ---- the "..." menu ----
 const m1 = P.barHtml(pins, { ic, who, open: true, menu: 12 });
@@ -128,7 +128,7 @@ const menu12 = m1.slice(m1.indexOf('data-pin-menu="12"'));
 check(
   "menu of a pin not on top: 'Move to top' then 'Unpin' (red)",
   menu12.indexOf('data-pin-act="top" data-mid="12"') !== -1 &&
-    menu12.indexOf('class="pb-mi danger" data-pin-act="unpin" data-mid="12"') !== -1 &&
+    menu12.indexOf('class="ghim-mi danger" data-pin-act="unpin" data-mid="12"') !== -1 &&
     menu12.indexOf(vi['pin.top']) < menu12.indexOf(vi['pin.unpin']),
 );
 const m0 = P.barHtml(pins, { ic, who, menu: 11 });
@@ -137,7 +137,7 @@ check(
   m0.indexOf('data-pin-act="top"') === -1 &&
     m0.indexOf('data-pin-act="unpin" data-mid="11"') !== -1,
 );
-check('only one menu at a time', (m1.match(/pb-menu/g) || []).length === 1);
+check('only one menu at a time', (m1.match(/ghim-bang/g) || []).length === 1);
 
 // ---- safety and fingerprint ----
 const evil = P.barHtml(
@@ -183,7 +183,7 @@ check(
 // ---- wiring in conversations.js ----
 check(
   'the thread draws the bar above the messages',
-  /pinBarSlot\(\) \+\s*\n\s*'<div class="ht-msgs">'/.test(CV),
+  /pinBarSlot\(\) \+\s*\n\s*'<div class="hthoai-cactin">'/.test(CV),
 );
 check(
   'each message carries its id and a pinned mark',
@@ -203,7 +203,7 @@ check(
 );
 check(
   'touch screens: hold a message for Pin and Copy',
-  /press\.bind\(threadEl, \{\s*selector: '\.ht-msg\[data-mid\]'/.test(CV),
+  /press\.bind\(threadEl, \{\s*selector: '\.hthoai-tin\[data-mid\]'/.test(CV),
 );
 check(
   'unpin offers Undo',
@@ -225,23 +225,23 @@ check(
 );
 check(
   'the Chatbot page holds the bar in its column, the open list lined up with it',
-  /\.ht-pinbar \{ --pin-x: [^;]+; position: relative;/.test(CSS),
+  /\.hthoai-pinbar \{ --pin-x: [^;]+; position: relative;/.test(CSS),
 );
-check('the open list lies over the messages', /\.pb-panel \{ position: absolute;/.test(PB));
+check('the open list lies over the messages', /\.ghim-khung \{ position: absolute;/.test(PB));
 check(
   'touch screens show the pin only as a mark',
-  /\(hover: none\), \(pointer: coarse\) \{\s*\.ht-msg:not\(\.pinned\) \.ht-mpin \{ display: none; \}/.test(
+  /\(hover: none\), \(pointer: coarse\) \{\s*\.hthoai-tin:not\(\.pinned\) \.hthoai-mpin \{ display: none; \}/.test(
     CSS,
   ),
 );
-check('menu buttons are 44px', /\.pb-mi \{ min-height: 44px;/.test(PB));
+check('menu buttons are 44px', /\.ghim-mi \{ min-height: 44px;/.test(PB));
 check(
   'held messages are not selected by the phone',
-  STYLE.indexOf('  .mp-host .ht-msg { -webkit-user-select: none;') !== -1,
+  STYLE.indexOf('  .mdon-chua .hthoai-tin { -webkit-user-select: none;') !== -1,
 );
 check(
   "Zalo's 14px in the bar",
-  /\.pb-line \{ font-size: 14px;/.test(PB) && /\.pb-t b \{ font-size: 14px;/.test(PB),
+  /\.ghim-dong \{ font-size: 14px;/.test(PB) && /\.ghim-chu b \{ font-size: 14px;/.test(PB),
 );
 check(
   'colours come from the theme',

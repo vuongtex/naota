@@ -117,7 +117,7 @@ function fakeElement(tag, attributes, parent) {
 }
 
 // The element the form is mounted in. Assigning innerHTML flattens the markup into a list of
-// elements; anything after a .ht-ftk wrapper records that wrapper as its parent.
+// elements; anything after a .hthoai-ftk wrapper records that wrapper as its parent.
 function makeMount() {
   const mount = { nodes: [] };
   Object.defineProperty(mount, 'innerHTML', {
@@ -128,7 +128,7 @@ function makeMount() {
       markup.replace(/<(div|select|input|button)([^>]*)>/g, (_, tag, attrText) => {
         const attributes = parseAttributes(attrText);
         const el = fakeElement(tag, attributes, wrapper);
-        if (tag === 'div' && (attributes.class || '') === 'ht-ftk') wrapper = el;
+        if (tag === 'div' && (attributes.class || '') === 'hthoai-ftk') wrapper = el;
         mount.nodes.push(el);
       });
     },
@@ -137,8 +137,8 @@ function makeMount() {
     const find = (test) => mount.nodes.find(test) || null;
     let match = /^#(.+)$/.exec(selector);
     if (match) return find((el) => el.id === match[1]);
-    match = /^\.ht-ftk\[data-k="(.+)"\]$/.exec(selector);
-    if (match) return find((el) => el.cls === 'ht-ftk' && el.dataset.k === match[1]);
+    match = /^\.hthoai-ftk\[data-k="(.+)"\]$/.exec(selector);
+    if (match) return find((el) => el.cls === 'hthoai-ftk' && el.dataset.k === match[1]);
     match = /^\[data-(st|load|gen|copy|dup|conn)="(.+)"\]$/.exec(selector);
     if (match) return find((el) => el.dataset[match[1]] === match[2]);
     return null;
@@ -356,7 +356,7 @@ async function flush(times) {
   for (let i = 0; i < times; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 const fieldIn = (mount) => (key) => mount.querySelector('#htF_' + key);
-const isHidden = (mount, key) => mount.querySelector('.ht-ftk[data-k="' + key + '"]').hidden;
+const isHidden = (mount, key) => mount.querySelector('.hthoai-ftk[data-k="' + key + '"]').hidden;
 
 // The message token() throws, or '' when it succeeds.
 function tokenError(form) {
@@ -577,7 +577,7 @@ async function scenarioOpenConnections(addFormMount) {
       },
     },
   };
-  mount.closest = (selector) => (selector === '.ht-modal' ? modal : null);
+  mount.closest = (selector) => (selector === '.hthoai-hop2' ? modal : null);
   drawTokenForm(mount, CONNECTIONS_SPEC, null);
   await flush(2);
   const openButton = mount.querySelector('[data-conn="connection"]');

@@ -70,15 +70,15 @@ check(
 )
 check(
     'the phone transcript may shrink inside the viewport',
-    all_in(CSS, '.hud-right .transcript {', 'min-height: 0;'),
+    all_in(CSS, '.man-phai .transcript {', 'min-height: 0;'),
 )
-check('the phone capability bar splits three items evenly', '.bstat { flex: 1 1 0;' in CSS)
+check('the phone capability bar splits three items evenly', '.demnao { flex: 1 1 0;' in CSS)
 check(
     'the composer leaves room for the bottom safe area', 'env(safe-area-inset-bottom, 0px)' in CSS
 )
 check(
     'the desktop graph keeps its original size',
-    '.hud-center {\n  position: relative; overflow: hidden;' in STYLE,
+    '.man-center {\n  position: relative; overflow: hidden;' in STYLE,
 )
 check('the 3D renderer is removed', not (DASHBOARD / 'graph3d.js').exists())
 check(
@@ -88,14 +88,14 @@ check(
 )
 check(
     'an eye button controls the brain overlay',
-    all_in(INDEX, 'id="brainOverlayToggle"', 'brain-view.js?v=1'),
+    all_in(INDEX, 'id="naoPhu2Bat"', 'brain-view.js?v=1'),
 )
 check(
     'the eye button hides the labels and the capability bar',
     all_in(
         STYLE,
-        '.hud-center.brain-overlays-hidden .concept-labels',
-        '.hud-center.brain-overlays-hidden .brain-stats',
+        '.man-center.brain-overlays-hidden .ykien-labels',
+        '.man-center.brain-overlays-hidden .nao-so',
     ),
 )
 check('the eye button state is remembered', 'localStorage.setItem(STORAGE_KEY' in BRAIN_VIEW)
@@ -113,7 +113,7 @@ check(
 # Every bottom margin also keeps the height of the row under the composer card (--cp-under-h).
 check(
     'with the keyboard open the composer drops the safe-area margin',
-    'body.kb-open .hud-voice { margin-bottom: calc(6px + var(--cp-under-h, 0px)); }' in CSS,
+    'body.kb-open .man-giong { margin-bottom: calc(6px + var(--cp-under-h, 0px)); }' in CSS,
 )
 
 # In the iPhone home-screen app, 100dvh can disagree with the visible area while nobody types (top
@@ -157,7 +157,7 @@ check(
 )
 check(
     'the admin pages do not stack two bottom margins under the composer',
-    '.cview .hud-voice { margin-bottom: var(--cp-under-h, 0px); }' in CSS,
+    '.cview .man-giong { margin-bottom: var(--cp-under-h, 0px); }' in CSS,
 )
 check(
     'the phone keeps the safe area plus the room of the row under the card',
@@ -165,7 +165,7 @@ check(
     in CSS,
 )
 check('Android resizes the page for the keyboard', 'interactive-widget=resizes-content' in INDEX)
-coding_menu = css_block(r'\.cd-menu \{[^}]*\}')
+coding_menu = css_block(r'\.lapma-bang \{[^}]*\}')
 check(
     'the Coding chip menu has a solid background, not a see-through overlay',
     coding_menu is not None

@@ -46,7 +46,7 @@ check(
 const busy = W.dialogHtml(Object.assign({}, base, { blocked: 1 }), []);
 check(
   'a card with a blocked event opens on Events with the hint',
-  /whTab sel" data-tab="ev"/.test(busy) && busy.includes('wh-need'),
+  /whTab sel" data-tab="ev"/.test(busy) && busy.includes('moc-need'),
 );
 check(
   'two switches, never one: stop receiving and pause processing',
@@ -66,7 +66,7 @@ check(
 );
 check(
   'events part: status, order or correlation id, time range, export, older runs',
-  ['whFilter', 'whQ', 'whSince', 'whUntil', '/webhooks/events/export?hook=wh_1', 'whMore'].every(
+  ['whFilter', 'whQ', 'whSince', 'whUntil', '/webhooks/events/export?hook=wh_1', 'mocThem'].every(
     (c) => calm.includes(c),
   ),
 );
@@ -143,7 +143,7 @@ const det = W.detailHtml({
 });
 check(
   'event detail: timeline, payload and process-again',
-  det.includes('wh-tl') && det.includes('wh-payload') && det.includes('whReplay'),
+  det.includes('wh-tl') && det.includes('moc-payload') && det.includes('whReplay'),
 );
 
 const rp = W.replayHtml({

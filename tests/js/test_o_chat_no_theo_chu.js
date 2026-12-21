@@ -5,7 +5,7 @@
  *   node tests/js/test_o_chat_no_theo_chu.js
  *
  * The root cause: app.js had sized the box from scrollHeight for a long time, but the CSS rule
- * for .voice-input pinned max-height:90px, so on desktop the growth stopped hard at about three
+ * for .giong2-o pinned max-height:90px, so on desktop the growth stopped hard at about three
  * lines although the JS computed the right height. Both layers have to be checked together.
  */
 const fs = require('fs');
@@ -29,10 +29,10 @@ function assetVersion(pattern) {
   return Number((found && found[1]) || 0);
 }
 
-// CSS layer. Only the BASE (desktop) .voice-input block counts; the phone block inside a media
+// CSS layer. Only the BASE (desktop) .giong2-o block counts; the phone block inside a media
 // query is a different rule.
-const baseInputRule = (stylesheet.match(/\n\.voice-input \{[^}]*\}/) || [''])[0];
-check('the base .voice-input block was found', Boolean(baseInputRule));
+const baseInputRule = (stylesheet.match(/\n\.giong2-o \{[^}]*\}/) || [''])[0];
+check('the base .giong2-o block was found', Boolean(baseInputRule));
 check(
   'the base rule no longer pins max-height:90px against the autosize',
   !baseInputRule.includes('max-height: 90px'),
@@ -44,7 +44,7 @@ check(
 // The card is a one-row grid now; "end" keeps the buttons on the last line just as flex-end did.
 check(
   'the input row keeps its buttons at the bottom as the box grows (align-items: end)',
-  /\.hud-voice \{[^}]*align-items: (flex-)?end/s.test(stylesheet),
+  /\.man-giong \{[^}]*align-items: (flex-)?end/s.test(stylesheet),
 );
 
 // JS layer. The ceiling depends on where the box is: 40% of the screen on the Chat page,

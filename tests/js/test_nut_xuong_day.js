@@ -5,7 +5,7 @@
    The request: add a "go to the bottom" button when scrolling up, because getting back down
    after rereading a long chat took far too long.
 
-   Before: #newMsgBtn existed, but only scrollBottom() switched it on, and scrollBottom() ran only
+   Before: #moiTinNut existed, but only scrollBottom() switched it on, and scrollBottom() ran only
    when a NEW message arrived. Scrolling up through a long conversation left no button at all, so
    the whole way back down had to be dragged by hand.
 
@@ -34,8 +34,8 @@ function check(label, passed) {
 }
 
 // Body of the CSS rule whose selector is exactly `selector`, so ".x.y" or ".x:hover" rules are
-// not picked up by mistake. The main chat's #newMsgBtn shares its rule with the Team chat's
-// .nt-new-msg ("#newMsgBtn, .nt-new-msg { ... }"), hence the optional second selector.
+// not picked up by mistake. The main chat's #moiTinNut shares its rule with the Team chat's
+// .nt-new-msg ("#moiTinNut, .nt-new-msg { ... }"), hence the optional second selector.
 function cssRule(selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const rule = styleSheet.match(new RegExp(escaped + '(?:, [.#][\\w.-]+)?\\s*\\{[^}]*\\}'));
@@ -102,7 +102,7 @@ const button = fakeButton();
 const scroller = chatScroll.attach(area, {
   button,
   msg: '.msg',
-  hold: '.msg-acts:hover, .jr-chat:hover',
+  hold: '.tin-lam:hover, .camxuc-tro:hover',
   near: 90,
   win: {
     t: (key) => vi[key] || key,
@@ -169,14 +169,14 @@ check(
 );
 check(
   'main chat uses the shared module on #chatArea with its button, selectors and the 90px threshold',
-  /const scrollCtl = window\.NaotaChatScroll\.attach\(chatArea, \{\s*button: newMsgButton,\s*msg: '\.msg',\s*hold: '\.msg-acts:hover, \.jr-chat:hover',\s*near: 90,/.test(
+  /const scrollCtl = window\.NaotaChatScroll\.attach\(chatArea, \{\s*button: newMsgButton,\s*msg: '\.msg',\s*hold: '\.tin-lam:hover, \.camxuc-tro:hover',\s*near: 90,/.test(
     appSource,
   ) && /function stickToBottom\(forced\) \{\s*scrollCtl\.toBottom\(forced\);\s*\}/.test(appSource),
 );
 
 // CSS of the button.
-const baseRule = cssRule('#newMsgBtn');
-check('tìm được rule #newMsgBtn', baseRule.length > 0);
+const baseRule = cssRule('#moiTinNut');
+check('tìm được rule #moiTinNut', baseRule.length > 0);
 // .transcript is a vertical flex box, so the button is a flex item that shrinks with the height.
 // Without flex:none the 32px circle got squashed to 15px (seen for real in the browser).
 check('CANARY: có flex:none, nếu không nút tròn bị bóp méo', /flex:\s*none/.test(baseRule));
@@ -184,7 +184,7 @@ check('dạng gọn là hình tròn', /border-radius:\s*50%/.test(baseRule));
 check('dạng gọn vuông 32x32', /width:\s*32px/.test(baseRule) && /height:\s*32px/.test(baseRule));
 check('dính đáy khung chat', /position:\s*sticky/.test(baseRule) && /bottom:\s*6px/.test(baseRule));
 check('mặc định ẩn', /display:\s*none/.test(baseRule));
-const newMessagesRule = cssRule('#newMsgBtn.has-new');
+const newMessagesRule = cssRule('#moiTinNut.has-new');
 check(
   'dạng Tin mới nở ra thành viên thuốc',
   /width:\s*auto/.test(newMessagesRule) && /border-radius:\s*16px/.test(newMessagesRule),
@@ -192,7 +192,7 @@ check(
 check('dạng Tin mới ăn màu nhấn', /var\(--accent\)/.test(newMessagesRule));
 check(
   'lớp show mới thực sự hiện',
-  /#newMsgBtn\.show(?:, \.nt-new-msg\.show)?\s*\{[^}]*display:\s*inline-flex/.test(styleSheet),
+  /#moiTinNut\.show(?:, \.nt-new-msg\.show)?\s*\{[^}]*display:\s*inline-flex/.test(styleSheet),
 );
 // The button floats over message text, so its shadow must be strong enough not to blend in.
 check('bóng đủ đậm để tách khỏi chữ bên dưới', /box-shadow:\s*var\(--shadow-2\)/.test(baseRule));

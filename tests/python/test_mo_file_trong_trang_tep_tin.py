@@ -190,7 +190,7 @@ check(
     console_has(
         '.fm-page.edit-on>.fm-edit{display:flex',
         '.fm-page.edit-on>.fm-browse{display:none}',
-        '.fm-edit>.note-editor:not(.ne-full)',
+        '.fm-edit>.ghi-trinhsua:not(.sua-day2)',
     ),
 )
 check(
@@ -199,7 +199,7 @@ check(
 )
 check(
     '.pdf is still viewed in place (the old popup had it, dropping the popup must not lose it)',
-    console_has('VT_FRAME_EXTS', 'class="ne-frame"') and '.ne-frame' in STYLE,
+    console_has('VT_FRAME_EXTS', 'class="sua-khung2"') and '.sua-khung2' in STYLE,
 )
 
 # Part 3: a link that misses suggests files with a close name instead of a dead end.

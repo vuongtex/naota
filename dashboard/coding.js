@@ -111,7 +111,7 @@
 		const settings = binding || {};
 		const level = settings.muc_quyen || 'auto';
 		const chip = (kind, inner, extraClass = '') =>
-			`<button type="button" class="cd-chip${extraClass}" data-cd="${kind}">${inner}</button>`;
+			`<button type="button" class="lapma-the${extraClass}" data-cd="${kind}">${inner}</button>`;
 		const levelChip = chip(
 			'quyen',
 			ic('shield') + ' ' + esc(levelLabel(level)),
@@ -137,16 +137,16 @@
 
 	// ------------------------------------------------------------------ page frame
 
-	/** The page reuses the `.chatpage*` classes of the Chat page as they are. Their layout rules
+	/** The page reuses the `.trangtro*` classes of the Chat page as they are. Their layout rules
 	 *  (column widths, min-heights, folding, the phone drawer) live in console.js
 	 *  `_injectChatCss`, which renderCoding runs first; a second class set would drift away from
 	 *  those rules at the first edit. */
 	const pageFrame = (listLabel) =>
 		[
-			'<div class="chatpage" id="cdPage">',
-			'<aside class="chatpage-side" id="cdSide"></aside>',
-			'<div class="chatpage-main">',
-			'<div class="chatpage-bar">',
+			'<div class="trangtro" id="cdPage">',
+			'<aside class="trangtro-ben" id="cdSide"></aside>',
+			'<div class="trangtro-chinh">',
+			'<div class="trangtro-thanh">',
 			// Phone only, as on the Chat page: opens the conversation drawer. On a computer the
 			// column folds with the button in its own corner.
 			`<button class="cp-ico-btn cp-side-toggle" type="button" id="cdLeftBtn" title="${listLabel}"`,
@@ -157,12 +157,12 @@
 			// has nowhere to draw.
 			'<span class="proj-chip-host"></span>',
 			// Errors have a slot of their own, so redrawing the chips cannot wipe them.
-			'<small class="cd-err ws-err" id="cdErr" role="status"></small>',
+			'<small class="lapma-loi kgian-loi" id="cdErr" role="status"></small>',
 			'</div>',
 			// The chip row on a narrow screen. A phone hides #modelBar entirely
-			// (`.model-bar{display:none}` in console.css), and a row left inside it is invisible,
+			// (`.mohinh-thanh{display:none}` in console.css), and a row left inside it is invisible,
 			// taking the folder and level controls with it. Measured at 390px wide.
-			'<div class="cd-chips-hep" id="cdChipsHep"></div>',
+			'<div class="lapma-cacthe2-hep2" id="cdChipsHep"></div>',
 			'<div class="chatpage-slot" id="cdSlot"></div>',
 			// Where the editor opens a file picked in the Folder tab or from the open-file chip.
 			// `data-ne-host` is the marker console.js _borrowNoteEditor looks for: without it a
@@ -480,21 +480,21 @@
 	};
 
 	const undoFilesHtml = (files) =>
-		`<p class="cd-undo-note">${esc(t('coding.undo_note'))}</p><ul class="cd-undo-list">` +
+		`<p class="lapma-hoan-ghi">${esc(t('coding.undo_note'))}</p><ul class="lapma-hoan-ds">` +
 		files
 			.map(
 				(entry, index) =>
-					'<li><div class="cd-undo-row">' +
-					`<span class="cd-undo-st st-${esc(entry.trang_thai)}">` +
+					'<li><div class="lapma-hoan-hang">' +
+					`<span class="lapma-hoan-st st-${esc(entry.trang_thai)}">` +
 					esc(t(STATUS_LABEL[entry.trang_thai] || STATUS_LABEL.M)) +
 					`</span><code>${esc(entry.file)}</code>` +
 					`<button type="button" data-diff="${index}">${esc(t('coding.undo_diff'))}</button>` +
-					'</div><pre class="cd-undo-diff" hidden></pre></li>',
+					'</div><pre class="lapma-hoan-diff" hidden></pre></li>',
 			)
 			.join('') +
-		'</ul><div class="cd-undo-act"><button type="button" class="cd-undo-go">' +
+		'</ul><div class="lapma-hoan-lam1"><button type="button" class="lapma-hoan-di">' +
 		esc(t('coding.undo_restore')) +
-		'</button></div><div class="cd-undo-kq"></div>';
+		'</button></div><div class="lapma-hoan-kq4"></div>';
 
 	const restoredHtml = (outcome) => {
 		const restored = ((outcome && outcome.da_tra) || []).length;
@@ -505,9 +505,9 @@
 	};
 
 	const undoPanelHtml = (mark) =>
-		'<div class="cd-undo-box" role="dialog" aria-modal="true"><div class="cd-undo-head"><b>' +
+		'<div class="lapma-hoan-hop" role="dialog" aria-modal="true"><div class="lapma-hoan-dau"><b>' +
 		esc(t('coding.undo_title', { gio: stampText(mark.luc) })) +
-		`</b><button type="button" class="cd-undo-x" aria-label="${esc(t('coding.undo_close'))}">` +
+		`</b><button type="button" class="lapma-hoan-x" aria-label="${esc(t('coding.undo_close'))}">` +
 		ic('x') +
 		`</button></div><div class="cd-undo-body">${esc(t('coding.undo_loading'))}</div></div>`;
 
@@ -524,7 +524,7 @@
 
 	const restoreSnapshot = async (body, url, restoreButton) => {
 		if (!W.confirm(t('coding.undo_confirm'))) return;
-		const status = body.querySelector('.cd-undo-kq');
+		const status = body.querySelector('.lapma-hoan-kq4');
 		status.textContent = t('coding.undo_loading');
 		const outcome = await api(url, { method: 'POST', body: formOf({}) });
 		if (outcome && outcome.error) return void (status.textContent = outcome.error);
@@ -536,12 +536,12 @@
 		closeUndoPanel();
 		const url = sessionPath(sid(), '/undo/' + encodeURIComponent(mark.id));
 		const overlay = document.createElement('div');
-		overlay.className = 'cd-undo';
+		overlay.className = 'lapma-hoan';
 		overlay.id = 'cdUndo';
 		overlay.innerHTML = undoPanelHtml(mark);
 		document.body.appendChild(overlay);
 		overlay.onclick = (event) => event.target === overlay && closeUndoPanel();
-		overlay.querySelector('.cd-undo-x').onclick = closeUndoPanel;
+		overlay.querySelector('.lapma-hoan-x').onclick = closeUndoPanel;
 		document.addEventListener('keydown', onUndoKey);
 		const body = overlay.querySelector('.cd-undo-body');
 		const listing = await api(url);
@@ -553,7 +553,7 @@
 			body.querySelectorAll('[data-diff]').forEach((button) => {
 				button.onclick = () => toggleDiff(button, files, url);
 			});
-			const restoreButton = body.querySelector('.cd-undo-go');
+			const restoreButton = body.querySelector('.lapma-hoan-di');
 			restoreButton.onclick = () => restoreSnapshot(body, url, restoreButton);
 		}
 	};
@@ -601,7 +601,7 @@
 		const viewport = W.visualViewport;
 		// With the keyboard open the real bottom is the bottom of the visible area.
 		const floor = viewport ? viewport.offsetTop + viewport.height : W.innerHeight || 800;
-		const header = document.querySelector('.hud-top');
+		const header = document.querySelector('.man-tren');
 		const headerRect = header && header.getBoundingClientRect();
 		const clearsHeader = headerRect && headerRect.height && headerRect.bottom < chipRect.top;
 		const ceiling = clearsHeader ? Math.max(8, headerRect.bottom + 6) : 8;
@@ -621,7 +621,7 @@
 	const menu = (anchor, items) => {
 		closeMenu();
 		const box = document.createElement('div');
-		box.className = 'cd-menu';
+		box.className = 'lapma-bang';
 		box.id = 'cdMenu';
 		box.innerHTML = items.map(menuItemHtml).join('');
 		document.body.appendChild(box);

@@ -4,7 +4,7 @@
 //     node tests/js/test_team_info_tips.js
 //
 // The real render functions of dashboard/teams.js are called. Node has no info-tip.js, so
-// infoBody() falls back to an open <div class="info-body"> block. Each help text has to appear
+// infoBody() falls back to an open <div class="chuthich-than"> block. Each help text has to appear
 // inside such a block and never as a visible line elsewhere.
 'use strict';
 const fs = require('fs');
@@ -40,12 +40,12 @@ function drawnText(key) {
   );
 }
 
-const INFO_BLOCK = /<div class="info-body"[^>]*>([\s\S]*?)<\/div>/g;
+const INFO_BLOCK = /<div class="chuthich-than"[^>]*>([\s\S]*?)<\/div>/g;
 function insideTip(html, needle) {
   return [...html.matchAll(INFO_BLOCK)].some((block) => block[1].includes(needle));
 }
 function visibleOutsideTip(html, needle) {
-  return html.replace(/<div class="info-body"[^>]*>[\s\S]*?<\/div>/g, '').includes(needle);
+  return html.replace(/<div class="chuthich-than"[^>]*>[\s\S]*?<\/div>/g, '').includes(needle);
 }
 // The help text for `key` is in a tip and nowhere else.
 function onlyInTip(html, key) {
@@ -87,7 +87,7 @@ check(
 );
 check(
   'mandate label is tied to its textarea, not to the (i) button inside it',
-  /<label class="tm-field" for="tm-md-sources">/.test(mandateHtml) &&
+  /<label class="doi-truong" for="tm-md-sources">/.test(mandateHtml) &&
     /<textarea id="tm-md-sources" name="tm-md-sources"/.test(mandateHtml),
   mandateHtml,
 );
@@ -111,7 +111,7 @@ check(
   'info panel puts the description in a tip beside the name, not on a line below',
   infoTabSource.includes("(tm.description ? infoButton() : '')") &&
     infoTabSource.includes('(tm.description ? infoBlock(escapeHtml(tm.description)') &&
-    !/'<span class="tm-sub">'\s*\+\s*escapeHtml\(tm\.description\)/.test(infoTabSource),
+    !/'<span class="doi-duoi">'\s*\+\s*escapeHtml\(tm\.description\)/.test(infoTabSource),
 );
 check(
   'files and links headings in the info panel have help tips',

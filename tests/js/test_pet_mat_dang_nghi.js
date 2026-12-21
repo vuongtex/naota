@@ -48,12 +48,12 @@ function makeNode() {
 }
 
 const partSelectors = [
-  '.pet-body',
+  '.thucung-than',
   '.pet-menu',
-  '.pet-rig',
-  '.pet-ring',
-  '.pet-face',
-  '.pet-eyes',
+  '.thucung-rig',
+  '.thucung-vong2',
+  '.thucung-mat2',
+  '.thucung-eyes',
   'svg',
 ];
 const parts = Object.fromEntries(partSelectors.map((selector) => [selector, makeNode()]));
@@ -119,7 +119,7 @@ const EYE_SHAPES = [
   ['M-9 0 H9', 'blink'], // mid-blink
 ];
 function eyeShape() {
-  const markup = parts['.pet-eyes'].innerHTML;
+  const markup = parts['.thucung-eyes'].innerHTML;
   const hit = EYE_SHAPES.find(([marker]) => markup.indexOf(marker) >= 0);
   return hit ? hit[1] : 'other';
 }

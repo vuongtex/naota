@@ -21,19 +21,19 @@ function check(name, cond) {
 const card = khoiTheoId(html, 'hudVoice');
 check('the #hudVoice card is found', !!card);
 [
-  'voiceFocusResume',
+  'giong2TapTiep',
   'attachBar',
   'fileInput',
   'chatInput',
-  'cpRow',
+  'hopcHang',
   'plusBtn',
-  'cpRight',
-  'cpUnder',
-  'cpCtx',
-  'cpChips',
+  'hopcPhai',
+  'hopcUnder',
+  'hopcCanh2',
+  'hopcCacthe2',
   'mbOpen',
   'effBtn',
-  'effTxt',
+  'sucChu',
   'limitBtn',
   'voiceBtn',
   'stopBtn',
@@ -45,39 +45,39 @@ check('the #hudVoice card is found', !!card);
 ].forEach((id) => {
   check('the card contains #' + id, card.indexOf('id="' + id + '"') !== -1);
 });
-const order = ['attachBar', 'chatInput', 'cpRow'].map((id) => card.indexOf('id="' + id + '"'));
+const order = ['attachBar', 'chatInput', 'hopcHang'].map((id) => card.indexOf('id="' + id + '"'));
 check(
   'attachments on top, text box in the middle, button row at the bottom',
   order[0] < order[1] && order[1] < order[2],
 );
-const row = card.slice(card.indexOf('id="cpRow"'));
+const row = card.slice(card.indexOf('id="hopcHang"'));
 // The card keeps +, mic and send; the chips sit under it.
-const rowOnly = row.slice(0, row.indexOf('id="cpUnder"'));
+const rowOnly = row.slice(0, row.indexOf('id="hopcUnder"'));
 check(
   "button row: + first, then mic and send together on the right, no chip in the card's row",
-  rowOnly.indexOf('id="plusBtn"') < rowOnly.indexOf('id="cpRight"') &&
-    rowOnly.indexOf('id="cpRight"') < rowOnly.indexOf('id="dictBtn"') &&
+  rowOnly.indexOf('id="plusBtn"') < rowOnly.indexOf('id="hopcPhai"') &&
+    rowOnly.indexOf('id="hopcPhai"') < rowOnly.indexOf('id="dictBtn"') &&
     rowOnly.indexOf('id="dictBtn"') < rowOnly.indexOf('id="voiceBtn"') &&
     rowOnly.indexOf('id="voiceBtn"') < rowOnly.indexOf('id="sendBtn"') &&
-    rowOnly.indexOf('id="cpChips"') === -1 &&
-    rowOnly.indexOf('id="cpCtx"') === -1,
+    rowOnly.indexOf('id="hopcCacthe2"') === -1 &&
+    rowOnly.indexOf('id="hopcCanh2"') === -1,
 );
 // The pinned folder and
 // the repos sit in a tray on top of the card, first in it; under the card only model, Effort and usage remain.
 check(
-  'the tray of pinned folder and repos (#cpCtx) opens the card, hidden at first',
-  /<div class="hud-voice" id="hudVoice">\s*(<!--[\s\S]*?-->\s*)*<div class="cp-ctx" id="cpCtx" hidden><\/div>/.test(
+  'the tray of pinned folder and repos (#hopcCanh2) opens the card, hidden at first',
+  /<div class="man-giong" id="hudVoice">\s*(<!--[\s\S]*?-->\s*)*<div class="hopc-canh2" id="hopcCanh2" hidden><\/div>/.test(
     card,
   ),
 );
 check(
-  'under the card: only model, Effort and usage (#cpChips), no folder or repo row',
-  /<div class="cp-under" id="cpUnder">\s*<div class="cp-chips" id="cpChips">/.test(card),
+  'under the card: only model, Effort and usage (#hopcCacthe2), no folder or repo row',
+  /<div class="hopc-under" id="hopcUnder">\s*<div class="hopc-cacthe2" id="hopcCacthe2">/.test(card),
 );
 check('#attachBtn is gone from the page', html.indexOf('id="attachBtn"') === -1);
 check(
   '#modelBar stays, empty, right before the card',
-  /<div class="model-bar" id="modelBar"><\/div>\s*(<!--[\s\S]*?-->\s*)*<div class="hud-voice" id="hudVoice">/.test(
+  /<div class="mohinh-thanh" id="modelBar"><\/div>\s*(<!--[\s\S]*?-->\s*)*<div class="man-giong" id="hudVoice">/.test(
     html,
   ),
 );
@@ -90,82 +90,82 @@ check('no disabled attribute on #voiceBtn', !/id="voiceBtn"[^>]*disabled/.test(c
 
 check(
   'CSS: the card is ONE row (+, text, mic and send), 24px corners before the --bg2 background',
-  /\.hud-voice \{[^}]*display: grid; grid-template-columns: auto minmax\(0, 1fr\) auto; align-items: end;[^}]*border-radius: 24px;[^}]*background: var\(--bg2\)/s.test(
+  /\.man-giong \{[^}]*display: grid; grid-template-columns: auto minmax\(0, 1fr\) auto; align-items: end;[^}]*border-radius: 24px;[^}]*background: var\(--bg2\)/s.test(
     css,
   ) &&
-    css.includes('.hud-voice > .cp-row { display: contents; }') &&
+    css.includes('.man-giong > .hopc-hang { display: contents; }') &&
     css.includes(
-      '.hud-voice > .voice-input { grid-column: 2; grid-row: 2; min-height: 40px; padding: 8px 4px; line-height: 24px; }',
+      '.man-giong > .giong2-o { grid-column: 2; grid-row: 2; min-height: 40px; padding: 8px 4px; line-height: 24px; }',
     ) &&
-    css.includes('.hud-voice .cp-plus { grid-column: 1; grid-row: 2; margin-bottom: 4px; }') &&
+    css.includes('.man-giong .hopc-cong2 { grid-column: 1; grid-row: 2; margin-bottom: 4px; }') &&
     css.includes(
-      '.hud-voice .cp-right { grid-column: 3; grid-row: 2; display: flex; align-items: center; gap: 6px; min-height: 40px; }',
+      '.man-giong .hopc-phai { grid-column: 3; grid-row: 2; display: flex; align-items: center; gap: 6px; min-height: 40px; }',
     ),
 );
 // On a phone the text box takes the whole
 // top line, so its placeholder stays on one line, and "+", mic and send sit on the line below. The rules above (one row)
 // stay for a computer; the phone block overrides them.
-const phoneCard = (css.match(/\n@media \(max-width: 860px\) \{\n  \.hud-voice \{[\s\S]*?\n\}/) || [
+const phoneCard = (css.match(/\n@media \(max-width: 860px\) \{\n  \.man-giong \{[\s\S]*?\n\}/) || [
   '',
 ])[0];
 check(
   'CSS: a phone shows TWO rows, the box alone on top, + on the left and mic and send on the right below',
   phoneCard.includes(
-    '.hud-voice > .voice-input { grid-column: 1 / -1; grid-row: 2; padding: 8px 6px 4px; }',
+    '.man-giong > .giong2-o { grid-column: 1 / -1; grid-row: 2; padding: 8px 6px 4px; }',
   ) &&
     phoneCard.includes(
-      '.hud-voice .cp-plus { grid-column: 1; grid-row: 3; align-self: center; margin-bottom: 0; }',
+      '.man-giong .hopc-cong2 { grid-column: 1; grid-row: 3; align-self: center; margin-bottom: 0; }',
     ) &&
-    phoneCard.includes('.hud-voice .cp-right { grid-column: 3; grid-row: 3; }'),
+    phoneCard.includes('.man-giong .hopc-phai { grid-column: 3; grid-row: 3; }'),
 );
 check(
   'CSS: dictating still wins on a phone (bar on the full second line), its rules outrank the phone ones',
-  css.includes('.hud-voice.dictating .cp-right { grid-column: 1 / -1; grid-row: 3; }') &&
-    css.includes('.hud-voice.dictating > .voice-input { grid-column: 1 / -1; }'),
+  css.includes('.man-giong.dictating .hopc-phai { grid-column: 1 / -1; grid-row: 3; }') &&
+    css.includes('.man-giong.dictating > .giong2-o { grid-column: 1 / -1; }'),
 );
 check(
   'CSS: the row under the card hangs below its border and the card keeps room for it',
-  /\.cp-under \{ position: absolute; top: calc\(100% \+ 2px\);/.test(css) &&
+  /\.hopc-under \{ position: absolute; top: calc\(100% \+ 2px\);/.test(css) &&
     /margin: 4px 16px calc\(4px \+ var\(--cp-under-h\)\);/.test(css),
 );
 // The tray hangs on the card's top border (a grey tab, rounded top corners) and the card keeps its room
 // above while the tray shows. With a row of its own, a phone keeps both names (no icons-only rule any more).
 check(
   "CSS: the tray sits on the card's top border and the card makes room for it",
-  /\.hud-voice > \.cp-ctx \{ position: absolute; grid-column: auto; grid-row: auto; bottom: calc\(100% \+ 1px\);[^}]*border-bottom: 0;[^}]*border-radius: 16px 16px 0 0; background: var\(--bg3\)/.test(
+  /\.man-giong > \.hopc-canh2 \{ position: absolute; grid-column: auto; grid-row: auto; bottom: calc\(100% \+ 1px\);[^}]*border-bottom: 0;[^}]*border-radius: 16px 16px 0 0; background: var\(--bg3\)/.test(
     css,
   ) &&
     css.includes(
-      '.hud-voice:has(> .cp-ctx:not([hidden])) { margin-top: calc(4px + var(--cp-ctx-h)); }',
+      '.man-giong:has(> .hopc-canh2:not([hidden])) { margin-top: calc(4px + var(--cp-ctx-h)); }',
     ) &&
     /--cp-ctx-h: 40px;/.test(css),
 );
 check(
   'CSS: a phone keeps the names of folder and repos when both are pinned',
   !css.includes(
-    '.cp-ctx.is-two .cp-pin-open > span, .cp-ctx.is-two .cp-pin > .gh-st { display: none; }',
-  ) && !css.includes('.cp-ctx.is-two .cp-pin-open { width: 36px;'),
+    '.hopc-canh2.is-two .hopc-ghim-mo > span, .hopc-canh2.is-two .hopc-ghim > .gh-st { display: none; }',
+  ) && !css.includes('.hopc-canh2.is-two .hopc-ghim-mo { width: 36px;'),
 );
 check(
   'CSS: the X of a pin is always drawn, and reaches 44px tall on a touch screen',
-  /\.cp-pin \.cp-pin-x \.cp-ic \{[^}]*background: var\(--bg3\)/.test(css) &&
-    !/\.cp-ctx\.is-two[^{]*\.cp-pin-x[^{]*\{[^}]*display: none/.test(css) &&
+  /\.hopc-ghim \.hopc-ghim-x \.hopc-hinh \{[^}]*background: var\(--bg3\)/.test(css) &&
+    !/\.hopc-canh2\.is-two[^{]*\.hopc-ghim-x[^{]*\{[^}]*display: none/.test(css) &&
     css.includes(
-      '@media (pointer: coarse) { .cp-pin-x { width: 34px; } .cp-pin-x::after { content: ""; position: absolute; inset: -5px 0; } }',
+      '@media (pointer: coarse) { .hopc-ghim-x { width: 34px; } .hopc-ghim-x::after { content: ""; position: absolute; inset: -5px 0; } }',
     ),
 );
 check(
   'CSS: an empty #modelBar is hidden',
-  css.indexOf('.model-bar:empty { display: none; }') !== -1,
+  css.indexOf('.mohinh-thanh:empty { display: none; }') !== -1,
 );
 check(
   'CSS: no old phone order rules left',
-  css.indexOf('.hud-voice .attach-btn { order: 1;') === -1,
+  css.indexOf('.man-giong .attach-btn { order: 1;') === -1,
 );
 
-// bgStrip left the list: it lives in the header status line.
+// nenStrip left the list: it lives in the header status line.
 check(
-  'CHAT_NODE_IDS drops attachBar (it lives inside the card) and bgStrip (header status line)',
+  'CHAT_NODE_IDS drops attachBar (it lives inside the card) and nenStrip (header status line)',
   consoleJs.indexOf(
     "const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'modelBar', 'hudVoice'];",
   ) !== -1,
@@ -173,14 +173,14 @@ check(
 check(
   'Chat page cp-css uses 24px corners',
   consoleJs.indexOf(
-    '.chatpage-slot .hud-voice{ background:var(--bg2); border:1px solid var(--border); border-radius:24px; }',
+    '.chatpage-slot .man-giong{ background:var(--bg2); border:1px solid var(--border); border-radius:24px; }',
   ) !== -1,
 );
 
-// The model chip stays in #cpChips right before #effBtn on every width; a phone no longer moves it.
+// The model chip stays in #hopcCacthe2 right before #effBtn on every width; a phone no longer moves it.
 check(
-  'the model chip sits in #cpChips right before #effBtn, and the phone script leaves it there',
-  /<div class="cp-chips" id="cpChips">\s*<button type="button" class="mb-chip" id="mbOpen"[\s\S]*?<\/button>\s*<button type="button" class="cp-eff" id="effBtn"/.test(
+  'the model chip sits in #hopcCacthe2 right before #effBtn, and the phone script leaves it there',
+  /<div class="hopc-cacthe2" id="hopcCacthe2">\s*<button type="button" class="mauchon-the" id="mbOpen"[\s\S]*?<\/button>\s*<button type="button" class="hopc-eff" id="effBtn"/.test(
     card,
   ) && !/getElementById\(["']mb(Open|Pop)["']\)|insertBefore\(mb(Open|Pop)/.test(mobile),
 );
@@ -200,13 +200,13 @@ const coding = fs.readFileSync(path.join(ROOT, 'dashboard/coding.js'), 'utf8');
 check(
   'the Coding page still inserts its chip row into #modelBar (shown because it is no longer empty)',
   /getElementById\(['"]modelBar['"]\)/.test(coding) &&
-    css.indexOf('.model-bar:empty { display: none; }') !== -1,
+    css.indexOf('.mohinh-thanh:empty { display: none; }') !== -1,
 );
 
 const slash = fs.readFileSync(path.join(ROOT, 'dashboard/chat-slash.js'), 'utf8');
 check(
   'the / menu anchors to the card (#hudVoice) and does not cover attachments',
-  slash.indexOf("input.closest('.hud-voice') || input") !== -1,
+  slash.indexOf("input.closest('.man-giong') || input") !== -1,
 );
 
 // follow-ups.

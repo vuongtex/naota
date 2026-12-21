@@ -71,7 +71,7 @@ runCase('both file viewers start an .html file on the preview', () => {
   assert.ok(
     /NaotaHtmlPreview\.isHtmlPath\(rel\)\)\s*_neHtmlTabs\(\w+, \w+, ta, rel\)/.test(consoleSource),
   );
-  assert.ok(/\w+\.className = ['"]ne-body mode-preview['"]/.test(consoleSource));
+  assert.ok(/\w+\.className = ['"]sua-than mode-preview['"]/.test(consoleSource));
 });
 
 runCase('html-preview.js is loaded before both viewers', () => {

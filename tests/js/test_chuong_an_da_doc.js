@@ -127,7 +127,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 // Trong app bell-panel.js được nạp muộn; ở đây cho nó có sẵn trước.
 new Function(bellPanelSrc)();
 new Function(notificationsSrc)();
-const listEl = getElement('notificationList');
+const listEl = getElement('thongbaoDs');
 const readAllButton = getElement('notificationReadAll');
 
 // Chọn một mục trong menu lọc, qua đúng listener click của khung chuông.
@@ -135,7 +135,7 @@ function chooseFilter(filterName) {
   const fakeTarget = {
     closest: (selector) => (selector === '[data-f]' ? { dataset: { f: filterName } } : null),
   };
-  for (const handler of getElement('notificationPanel')._h.click) handler({ target: fakeTarget });
+  for (const handler of getElement('thongbaoKhung')._h.click) handler({ target: fakeTarget });
 }
 function pressReadAll() {
   for (const handler of readAllButton._h.click) handler();
@@ -164,10 +164,10 @@ const readRequests = () => requestLog.filter(([url]) => url === '/inbox/read');
   );
   check(
     'tin cần bạn có màu riêng và nút hành động ngay trên thẻ',
-    /class="noti-row c-need unread/.test(markup) && markup.includes('data-noti-go'),
+    /class="bao-hang c-need unread/.test(markup) && markup.includes('data-noti-go'),
   );
-  check('tin báo kết quả việc mang màu xanh lá', /class="noti-row c-done unread/.test(markup));
-  check('tin được chia nhóm theo ngày', markup.includes('class="noti-day"'));
+  check('tin báo kết quả việc mang màu xanh lá', /class="bao-hang c-done unread/.test(markup));
+  check('tin được chia nhóm theo ngày', markup.includes('class="bao-ngay"'));
 
   // Chọn "Cần bạn" trong menu lọc, rồi "Đọc hết mục này".
   chooseFilter('need');
@@ -215,7 +215,7 @@ const readRequests = () => requestLog.filter(([url]) => url === '/inbox/read');
   );
   check(
     'sau khi bấm có một dòng báo đã đọc bao nhiêu tin',
-    markup.includes('class="noti-flash"') &&
+    markup.includes('class="bao-flash"') &&
       markup.includes(viStrings['noti.read_done'].replace('{count}', '1')),
     markup.slice(0, 200),
   );

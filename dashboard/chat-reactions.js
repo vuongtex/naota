@@ -49,14 +49,14 @@
 	function errorLineHtml(error, mid) {
 		if (!error) return '';
 		var retry = error.retry
-			? '<button type="button" class="ws-btn" data-react-retry="' +
+			? '<button type="button" class="kgian-nut" data-react-retry="' +
 				mid +
 				'">' +
 				esc(tw('react.retry')) +
 				'</button>'
 			: '';
 		return (
-			'<div class="jr-react-err" role="alert"><span>' +
+			'<div class="camxuc-camxuc-loi" role="alert"><span>' +
 			esc(error.text) +
 			'</span>' +
 			retry +
@@ -77,13 +77,13 @@
 			open: Boolean(state.open),
 			icon: icon('thumbs-up'),
 		});
-		var cls = 'jr-chat' + (state.busy ? ' is-busy' : '');
+		var cls = 'camxuc-tro' + (state.busy ? ' is-busy' : '');
 		return (
 			'<div class="' +
 			cls +
 			'" data-jr-mid="' +
 			mid +
-			'"><div class="jr-anchor">' +
+			'"><div class="camxuc-anchor">' +
 			corner +
 			'</div>' +
 			errorLine +
@@ -167,7 +167,7 @@
 	function drawRow(msgEl) {
 		var state = msgEl && msgEl._jr;
 		if (!state) return;
-		var previous = msgEl.querySelector('.jr-chat');
+		var previous = msgEl.querySelector('.camxuc-tro');
 		var node = htmlNode(rowHtml(state));
 		if (previous) previous.parentNode.replaceChild(node, previous);
 		else placeAfterBubble(msgEl, node);
@@ -273,7 +273,7 @@
 	function agentRowHtml(list) {
 		var chips = shared.agentChipsHtml(list || [], { prefix: 'jr' });
 		if (!chips) return '';
-		return '<div class="jr-user-agents">' + chips + '</div>';
+		return '<div class="camxuc-nguoi-troly2">' + chips + '</div>';
 	}
 
 	// Draw (or redraw) the chips on one owner bubble and remember the message id on it.
@@ -282,7 +282,7 @@
 		if (details.mid != null && details.mid !== '') msgEl.dataset.mid = String(details.mid);
 		if (details.sid) msgEl.dataset.sid = String(details.sid);
 		msgEl._jra = details.list || [];
-		var previous = msgEl.querySelector('.jr-user-agents');
+		var previous = msgEl.querySelector('.camxuc-nguoi-troly2');
 		var html = agentRowHtml(msgEl._jra);
 		if (!html) {
 			if (previous) previous.parentNode.removeChild(previous);
@@ -298,17 +298,17 @@
 		return Boolean(node.classList) && node.classList.contains(name);
 	}
 
-	// A voice draft (.msg-nhap-giong: spoken while a turn runs, not sent yet) is never the message
+	// A voice draft (.tin-nhap-giong: spoken while a turn runs, not sent yet) is never the message
 	// that was reacted to.
 	function isVoiceDraft(node) {
-		return hasClass(node, 'msg-nhap-giong');
+		return hasClass(node, 'tin-nhap-giong');
 	}
 
 	// Walk back from the answer to the owner bubble of the same turn.
 	function ownerBefore(answer, mid) {
 		for (var prev = answer.previousElementSibling; prev; prev = prev.previousElementSibling) {
 			if (isVoiceDraft(prev)) continue;
-			if (hasClass(prev, 'msg-user')) {
+			if (hasClass(prev, 'tin-nguoi2')) {
 				var otherId = prev.dataset.mid && prev.dataset.mid !== String(mid);
 				return otherId ? null : prev;
 			}
@@ -323,14 +323,14 @@
 	function userBubbleFor(sid, mid, answerId, isOpen) {
 		if (!paneRoot) return null;
 		var exact = paneRoot.querySelector(
-			'.msg-user[data-mid="' + quoteless(mid) + '"][data-sid="' + quoteless(sid) + '"]',
+			'.tin-nguoi2[data-mid="' + quoteless(mid) + '"][data-sid="' + quoteless(sid) + '"]',
 		);
 		if (exact) return exact;
 		var answer = answerId ? answerBubbles(sid, answerId)[0] : null;
 		if (answer) return ownerBefore(answer, mid);
 		if (!isOpen) return null;
 		var owners = Array.prototype.filter.call(
-			paneRoot.querySelectorAll('.msg-user'),
+			paneRoot.querySelectorAll('.tin-nguoi2'),
 			function (node) {
 				return !isVoiceDraft(node);
 			},
@@ -401,7 +401,7 @@
 	}
 
 	function stateOf(target) {
-		var box = target && target.closest && target.closest('.jr-chat');
+		var box = target && target.closest && target.closest('.camxuc-tro');
 		var msgEl = box && box.closest('.msg-naota');
 		return msgEl && msgEl._jr ? msgEl : null;
 	}
@@ -633,7 +633,7 @@
 		// got in the way of copying); Reply, Copy, Edit and Send again are in the row a tap on the
 		// message shows (.acts-on).
 		pressKit.bind(paneRoot, {
-			selector: '.msg-naota, .msg-user',
+			selector: '.msg-naota, .tin-nguoi2',
 			bubble: '.bubble',
 			holdOn: '.jr-rx-btn',
 			holdOnly: true,
@@ -652,7 +652,7 @@
 	}
 
 	function quoteButton(msgEl) {
-		return msgEl.querySelector('.msg-act[data-act="quote"]');
+		return msgEl.querySelector('.tin-lam1[data-act="quote"]');
 	}
 
 	function bindSwipe(swipeKit) {
@@ -660,7 +660,7 @@
 		// Quote button, so the quote is exactly what that button takes (the whole message, Naota's
 		// original markdown).
 		swipeKit.bind(paneRoot, {
-			selector: '.msg-naota, .msg-user',
+			selector: '.msg-naota, .tin-nguoi2',
 			bubble: '.bubble',
 			can: function (msgEl) {
 				return !!quoteButton(msgEl);

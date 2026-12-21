@@ -43,7 +43,7 @@
 	function infoPair(html, caption) {
 		var info = hasWindow && window.NaotaInfo;
 		if (info) return info.pair(html, caption);
-		return '<div class="info-body">' + html + '</div>';
+		return '<div class="chuthich-than">' + html + '</div>';
 	}
 
 	// Status code -> dictionary key and the colour class of the badge.
@@ -122,7 +122,7 @@
 
 	function switchHtml(extraClass, act, checked, disabled, textKey) {
 		return (
-			'<label class="lv-allow' +
+			'<label class="khoa-allow' +
 			extraClass +
 			'"><input type="checkbox" data-act="' +
 			act +
@@ -130,7 +130,7 @@
 			(checked ? ' checked' : '') +
 			(disabled ? ' disabled' : '') +
 			'>' +
-			'<span class="lv-sw"></span>' +
+			'<span class="khoa-cong"></span>' +
 			label(textKey) +
 			'</label>'
 		);
@@ -151,7 +151,7 @@
 			!login.expired &&
 			login.expires_at &&
 			login.expires_at - nowSeconds(now) < SOON_DAYS * DAY_SECONDS;
-		var expiryClass = login.expired ? 'lv-bad' : expiresSoon ? 'lv-warnt' : '';
+		var expiryClass = login.expired ? 'khoa-xau' : expiresSoon ? 'khoa-warnt' : '';
 		var metaParts = [
 			label('lv.count', { n: login.count || 0 }),
 			'<span class="' + expiryClass + '">' + escapeHtml(expiryText(login, now)) + '</span>',
@@ -163,21 +163,21 @@
 		var mayAct = !!login.allow_ai;
 		var note =
 			login.status !== 'ok' && login.status_note
-				? '<div class="lv-note">' + escapeHtml(login.status_note) + '</div>'
+				? '<div class="khoa-ghi">' + escapeHtml(login.status_note) + '</div>'
 				: '';
 		var parts = [
-			'<div class="lv-card' +
+			'<div class="khoa-the3' +
 				(login.allow_ai ? '' : ' off') +
 				'" data-id="' +
 				escapeHtml(login.id) +
 				'">',
-			'<div class="lv-top">',
-			'<div class="lv-name"><span class="lv-ic">' +
+			'<div class="khoa-tren">',
+			'<div class="khoa-ten"><span class="khoa-hinh">' +
 				icon('cookie') +
 				'</span><b>' +
 				escapeHtml(login.name) +
 				'</b></div>',
-			'<span class="lv-st ' +
+			'<span class="khoa-st ' +
 				style.cls +
 				'" title="' +
 				escapeHtml(login.status_note || statusText) +
@@ -185,18 +185,18 @@
 				escapeHtml(statusText) +
 				'</span>',
 			'</div>',
-			'<div class="lv-dom">' + domainChips(login.domains || []) + '</div>',
-			'<div class="lv-meta">' + metaParts.join(' · ') + '</div>',
+			'<div class="khoa-dom">' + domainChips(login.domains || []) + '</div>',
+			'<div class="khoa-phu">' + metaParts.join(' · ') + '</div>',
 			note,
 			switchHtml('', 'toggle', login.allow_ai, false, 'lv.allow'),
 			switchHtml(mayAct ? '' : ' dis', 'toggle-act', login.allow_act, !mayAct, 'lv.allow_act'),
-			'<div class="lv-actions">',
+			'<div class="khoa-lam">',
 			ghostButton('', 'data-act="check"', 'rotate-cw', 'lv.check'),
 			ghostButton('', 'data-act="replace"', 'clipboard-paste', 'lv.update'),
 			ghostButton('', 'data-act="relogin"', 'globe', 'lv.relogin'),
 			ghostButton('', 'data-act="more"', 'ellipsis', ''),
 			'</div>',
-			'<div class="lv-slot"></div>',
+			'<div class="khoa-slot"></div>',
 			'</div>',
 		];
 		return parts.join('');
@@ -225,9 +225,9 @@
 
 	function riskHtml() {
 		return (
-			'<div class="lv-risk" role="note">' +
+			'<div class="khoa-rui" role="note">' +
 			icon('triangle-alert') +
-			'<div class="lv-risk-body"><span>' +
+			'<div class="khoa-rui-than"><span>' +
 			label('lv.risk') +
 			'</span>' +
 			infoPair(riskDetailHtml(), translate('lv.risk_more')) +
@@ -238,9 +238,9 @@
 	/* The first way into the add form: sign in on the Browser page, whose Save sign-in chip fills the vault. */
 	function viaBrowserHtml() {
 		return (
-			'<div class="lv-via">' +
+			'<div class="khoa-via">' +
 			icon('globe') +
-			'<div class="lv-via-t"><b>' +
+			'<div class="khoa-via-chu"><b>' +
 			label('lv.via_browser') +
 			'</b><span>' +
 			label('lv.via_browser_sub') +
@@ -248,7 +248,7 @@
 			'<button type="button" class="s-btn" data-f="browser">' +
 			label('lv.open_browser') +
 			'</button></div>' +
-			'<div class="lv-or"><span>' +
+			'<div class="khoa-or"><span>' +
 			label('lv.or_paste') +
 			'</span></div>'
 		);
@@ -256,7 +256,7 @@
 
 	function inputField(textKey, field, placeholderKey, extraAttrs) {
 		return (
-			'<div class="si-field"><label>' +
+			'<div class="dong-truong"><label>' +
 			label(textKey) +
 			'</label><input data-f="' +
 			field +
@@ -270,10 +270,10 @@
 
 	function pasteFormHtml(withName) {
 		var pasteArea =
-			'<div class="si-field"><div class="lv-paste-row"><label>' +
+			'<div class="dong-truong"><div class="khoa-dan-hang"><label>' +
 			label('lv.paste') +
 			'</label>' +
-			'<button type="button" class="s-btn-ghost lv-file" data-f="file">' +
+			'<button type="button" class="s-btn-ghost khoa-tep" data-f="file">' +
 			icon('file-up') +
 			' ' +
 			label('lv.file_pick') +
@@ -283,20 +283,20 @@
 			label('lv.paste_ph') +
 			'"></textarea></div>';
 		var siteField =
-			'<div class="si-field lv-site" hidden><label>' +
+			'<div class="dong-truong lv-site" hidden><label>' +
 			label('lv.site') +
 			'</label><input data-f="site" placeholder="' +
 			label('lv.site_ph') +
 			'"></div>';
 		var buttons =
-			'<div class="lv-form-act"><button class="s-btn" data-f="save">' +
+			'<div class="khoa-phieu-lam1"><button class="s-btn" data-f="save">' +
 			label(withName ? 'lv.save' : 'lv.save_update') +
 			'</button>' +
 			'<button class="s-btn-ghost" data-f="cancel">' +
 			label('lv.cancel') +
 			'</button>' +
-			'<span class="lv-msg" role="status"></span></div>';
-		var html = '<div class="lv-form">';
+			'<span class="khoa-tin" role="status"></span></div>';
+		var html = '<div class="khoa-phieu">';
 		if (withName)
 			html += viaBrowserHtml() + inputField('lv.name', 'name', 'lv.name_ph', ' maxlength="80"');
 		html += pasteArea + siteField;
@@ -400,7 +400,7 @@
 		var textArea = field('text');
 		var siteRow = form.querySelector('.lv-site');
 		var fileInput = field('filein');
-		var message = form.querySelector('.lv-msg');
+		var message = form.querySelector('.khoa-tin');
 		var syncSiteRow = () => (siteRow.hidden = !needsSite(textArea.value));
 		textArea.addEventListener('input', syncSiteRow);
 
@@ -470,33 +470,33 @@
 	function pageHtml() {
 		// No title inside the page repeating its header; the guide sits behind (i) "How to get a cookie".
 		return (
-			'<div class="cview-section lv-page">' +
-			'<div class="lv-head"><span class="lv-title">' +
+			'<div class="khungtrang-phan khoa-trang">' +
+			'<div class="khoa-dau"><span class="khoa-tde">' +
 			infoPair(introHtml(), translate('lv.intro_how')) +
 			'</span>' +
-			'<div class="lv-head-act"><button class="s-btn-ghost lv-upload" type="button">' +
+			'<div class="khoa-dau-lam1"><button class="s-btn-ghost khoa-tailen" type="button">' +
 			icon('file-up') +
 			' ' +
 			label('lv.upload') +
 			'</button>' +
-			'<button class="s-btn lv-add" type="button">' +
+			'<button class="s-btn khoa-them2" type="button">' +
 			icon('plus') +
 			' ' +
 			label('lv.add') +
 			'</button></div></div>' +
-			'<div class="lv-warn" hidden></div>' +
+			'<div class="khoa-canh" hidden></div>' +
 			'<div class="lv-new"></div>' +
-			'<div class="lv-list"></div></div>'
+			'<div class="khoa-ds"></div></div>'
 		);
 	}
 
 	function moreMenuHtml(login) {
 		return (
-			'<div class="lv-more">' +
+			'<div class="khoa-them">' +
 			ghostButton('', 'data-m="rename"', 'pencil', 'lv.rename') +
 			ghostButton('', 'data-m="test"', 'link', 'lv.set_test') +
-			ghostButton(' lv-del', 'data-m="delete"', 'trash-2', 'lv.delete') +
-			'<div class="lv-test">' +
+			ghostButton(' khoa-xoa2', 'data-m="delete"', 'trash-2', 'lv.delete') +
+			'<div class="khoa-thu">' +
 			label('lv.test_now', { u: login.test_url || '-' }) +
 			'</div></div>'
 		);
@@ -525,7 +525,7 @@
 
 		function closeNewForm() {
 			q('.lv-new').innerHTML = '';
-			q('.lv-add').hidden = false;
+			q('.khoa-them2').hidden = false;
 		}
 
 		async function saveNew(values) {
@@ -540,27 +540,27 @@
 		}
 
 		function openNewForm() {
-			q('.lv-add').hidden = true;
-			q('.lv-new').innerHTML = '<div class="lv-card lv-card-new">' + pasteFormHtml(true) + '</div>';
+			q('.khoa-them2').hidden = true;
+			q('.lv-new').innerHTML = '<div class="khoa-the3 lv-card-new">' + pasteFormHtml(true) + '</div>';
 			newFormField('browser').onclick = () => {
 				var testUrl = newFormField('test_url');
 				openInBrowser(testUrl ? testUrl.value.trim() : '', '', false);
 			};
-			bindForm(q('.lv-new .lv-form'), saveNew, closeNewForm);
+			bindForm(q('.lv-new .khoa-phieu'), saveNew, closeNewForm);
 		}
 
 		// Upload opens the add form when it is not open yet, then its file picker, all inside the same
 		// click so the browser lets the picker open.
 		function uploadFile() {
-			if (!q('.lv-new .lv-form')) q('.lv-add').onclick();
+			if (!q('.lv-new .khoa-phieu')) q('.khoa-them2').onclick();
 			newFormField('filein').click();
 		}
 
-		q('.lv-upload').onclick = uploadFile;
-		q('.lv-add').onclick = openNewForm;
+		q('.khoa-tailen').onclick = uploadFile;
+		q('.khoa-them2').onclick = openNewForm;
 
 		async function runAction(id, action, extra) {
-			var cardEl = container.querySelector('.lv-card[data-id="' + id + '"]');
+			var cardEl = container.querySelector('.khoa-the3[data-id="' + id + '"]');
 			var busy = (on) => cardEl && cardEl.classList.toggle('busy', on);
 			busy(true);
 			var result = await callApi(
@@ -595,7 +595,7 @@
 		}
 
 		function openMoreMenu(card, login) {
-			var panel = card.querySelector('.lv-slot');
+			var panel = card.querySelector('.khoa-slot');
 			if (!toggleSlot(panel, 'more')) return;
 			panel.innerHTML = moreMenuHtml(login);
 			var menuButton = (name) => panel.querySelector('[data-m="' + name + '"]');
@@ -605,7 +605,7 @@
 		}
 
 		function openReplaceForm(card, login) {
-			var panel = card.querySelector('.lv-slot');
+			var panel = card.querySelector('.khoa-slot');
 			if (!toggleSlot(panel, 'replace')) return;
 			panel.innerHTML = pasteFormHtml(false);
 			async function saveReplacement(values) {
@@ -617,7 +617,7 @@
 				}
 				return result;
 			}
-			bindForm(panel.querySelector('.lv-form'), saveReplacement, () => closeSlot(panel));
+			bindForm(panel.querySelector('.khoa-phieu'), saveReplacement, () => closeSlot(panel));
 		}
 
 		function wireCard(card) {
@@ -641,19 +641,19 @@
 		}
 
 		function renderList() {
-			var list = q('.lv-list');
+			var list = q('.khoa-ds');
 			if (logins.length) {
 				list.innerHTML = logins.map((login) => cardHtml(login)).join('');
-				list.querySelectorAll('.lv-card[data-id]').forEach(wireCard);
+				list.querySelectorAll('.khoa-the3[data-id]').forEach(wireCard);
 			} else {
 				list.innerHTML =
-					'<div class="lv-empty">' + icon('cookie') + '<p>' + label('lv.empty') + '</p></div>';
+					'<div class="khoa-trong">' + icon('cookie') + '<p>' + label('lv.empty') + '</p></div>';
 			}
 		}
 
 		async function refresh() {
 			var data = await callApi('/logins');
-			var warning = q('.lv-warn');
+			var warning = q('.khoa-canh');
 			if (!data.ok) {
 				warning.hidden = false;
 				warning.textContent = data.error || translate('lv.err_net');

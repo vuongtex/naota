@@ -148,7 +148,7 @@ check(
       h.includes('Marketing') &&
       h.includes('ws-grp-n">2<') &&
       h.includes('data-gmore') &&
-      h.includes('ws-grp thu') &&
+      h.includes('kgian-grp thu') &&
       h.includes('aria-expanded="false"'),
   );
 }
@@ -471,14 +471,14 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
   ctx.drawLeft();
   const html = nodes['#wsGroup'].innerHTML;
   check(
-    'thanh chon nhom dung lop cs-proj-cur cua thanh project, khong con <select>/<option>',
-    html.includes('cs-proj-cur') && !html.includes('<option') && !/ws-group-chip/.test(html),
+    'thanh chon nhom dung lop phien-duan-cur cua thanh project, khong con <select>/<option>',
+    html.includes('phien-duan-cur') && !html.includes('<option') && !/ws-group-chip/.test(html),
   );
   check(
     'mac dinh hien Tat ca nhom, khong co nut bo loc',
-    html.includes('ws.all_groups') && !html.includes('cs-proj-x'),
+    html.includes('ws.all_groups') && !html.includes('phien-duan-x'),
   );
-  check('co nut tao nhom moi ben canh', html.includes('cs-proj-add'));
+  check('co nut tao nhom moi ben canh', html.includes('phien-duan-them2'));
   check('o chon dung dang o mac dinh Tat ca', ctx.view.nhom === '');
   // "Tất cả": danh sách chia theo NHÓM có tiêu đề, Finance đứng trước Marketing.
   const dsHtml = nodes['#wsList'].innerHTML;
@@ -502,7 +502,7 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
   check(
     'dang loc thi thanh hien ten nhom va nut bo loc',
     nodes['#wsGroup'].innerHTML.includes('Finance') &&
-      nodes['#wsGroup'].innerHTML.includes('cs-proj-x'),
+      nodes['#wsGroup'].innerHTML.includes('phien-duan-x'),
   );
   ctx.view.nhom = '';
   ctx.view.loai = 'agent';
@@ -514,8 +514,8 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
   check(
     'agent: thanh loc hien Tat ca agent, khong co nut tao nhom/tag rieng',
     tagBar.includes('ws.tag_all') &&
-      !tagBar.includes('cs-proj-add') &&
-      !tagBar.includes('cs-proj-x'),
+      !tagBar.includes('phien-duan-them2') &&
+      !tagBar.includes('phien-duan-x'),
   );
   check(
     'agent: khong chia tieu de theo tag (agent nhieu tag khong hien hai lan)',
@@ -525,7 +525,7 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
   // list still reads in the card's tooltip.
   check(
     'agent card: tag chips on the line under the name, full list in the tooltip',
-    /<\/strong><\/span><span class="ws-item-sub"><span class="ws-tags"[^>]*><span class="ws-tag" title="Marketing">/.test(
+    /<\/strong><\/span><span class="ws-item-sub"><span class="kgian-nhan3"[^>]*><span class="kgian-nhan" title="Marketing">/.test(
       tagDs,
     ) && /title="[^"]*ws\.tags_aria: /.test(tagDs),
     tagDs.slice(0, 300),
@@ -542,8 +542,8 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
   );
   check(
     'agent card: at most two chips on the card, the rest folded into +n',
-    (W.chipTagHtml({ tags: ['A', 'B', 'C', 'D'] }, 2).match(/class="ws-tag"/g) || []).length ===
-      2 && /ws-tag-more" title="C, D"/.test(W.chipTagHtml({ tags: ['A', 'B', 'C', 'D'] }, 2)),
+    (W.chipTagHtml({ tags: ['A', 'B', 'C', 'D'] }, 2).match(/class="kgian-nhan"/g) || []).length ===
+      2 && /kgian-nhan-them" title="C, D"/.test(W.chipTagHtml({ tags: ['A', 'B', 'C', 'D'] }, 2)),
   );
   check(
     'agent nhieu tag xuat hien DUNG MOT lan o Tat ca',
@@ -638,7 +638,7 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
   );
   check(
     'chip tag toi da 3, phan con lai gop +n',
-    (chip.match(/class="ws-tag"/g) || []).length === 3 && chip.includes('ws-tag-more'),
+    (chip.match(/class="kgian-nhan"/g) || []).length === 3 && chip.includes('kgian-nhan-them'),
   );
   delete ds[0].tags;
   delete ds[1].tags;
@@ -883,7 +883,7 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
   const khung = { innerHTML: '', hidden: true, querySelector: nutCon };
   const idn = { innerHTML: '', querySelector: nutCon };
   const main = { classList: lop() };
-  const nodes = { '#wsIdentity': idn, '#wsOnboard': khung, '.ws-main': main };
+  const nodes = { '#wsIdentity': idn, '#wsOnboard': khung, '.kgian-chinh': main };
   const tao = [];
   const ctx = {
     view: {
@@ -908,7 +908,7 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
     iconHtml: (n) => '<svg data-ic="' + n + '"></svg>',
     // (i) helpers live outside the sliced block.
     infoButton: () => '',
-    infoPanel: (h) => '<div class="info-body">' + h + '</div>',
+    infoPanel: (h) => '<div class="chuthich-than">' + h + '</div>',
     document: { getElementById: () => null },
     // Bộ giả phải có đủ cả hai hàm listener - trình duyệt thật luôn có.
     window: { addEventListener() {}, removeEventListener() {} },
@@ -960,7 +960,7 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
 
   // Nút Thử lại: tải lại DANH SÁCH rồi mới mở phiên, không phải chỉ mở lại phiên.
   ctx.showError('ws.err_list');
-  check('nut Thu lai goi lamLai (tai lai danh sach)', con['#wsRetry'].onclick === ctx.retryAll);
+  check('nut Thu lai goi lamLai (tai lai danh sach)', con['#kgianLai'].onclick === ctx.retryAll);
   check(
     'cau loi cua tai danh sach khac cau loi mo hoi thoai',
     idn.innerHTML.includes('ws.err_list'),
@@ -976,8 +976,8 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
   );
   check(
     'bat man khoi dau thi AN khung chat muon',
-    /\.ws-main\.onboard-on > \.ws-slot \{ display: none; \}/.test(css) &&
-      /\.ws-onboard\[hidden\]/.test(css),
+    /\.kgian-chinh\.onboard-on > \.kgian-slot \{ display: none; \}/.test(css) &&
+      /\.kgian-onboard\[hidden\]/.test(css),
   );
   const vi = JSON.parse(fs.readFileSync(path.join(root, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
   const en = JSON.parse(fs.readFileSync(path.join(root, 'dashboard', 'i18n', 'en.json'), 'utf8'));
@@ -1179,7 +1179,7 @@ check(
   const css2 = fs.readFileSync(path.join(root, 'dashboard', 'console.css'), 'utf8');
   check(
     'co kieu cho che do gon cua cot lich su',
-    /\.cside-gon \.cside-pane \{/.test(css2) && /columnEl\.classList\.toggle\('cside-gon', compact\)/.test(sess),
+    /\.benphien-gon \.benphien-o2 \{/.test(css2) && /columnEl\.classList\.toggle\('benphien-gon', compact\)/.test(sess),
   );
 }
 
@@ -1196,35 +1196,35 @@ check(
   const khoi = css.slice(i, i + 900);
   // hàng nút gọn lại MỘT dòng thay vì xuống dòng. Header điện thoại đã có
   // nút + (hội thoại mới) nên nút "Hội thoại mới" của thanh ẩn đi, nút tài liệu chỉ còn cái ghim, và
-  // nút mở cột phải không còn rớt xuống dòng riêng. Tên cộng sự vẫn ở hàng riêng (.ws-id) bên dưới.
-  const j = css.indexOf('@media (max-width:860px) {\n  .ws-bar');
+  // nút mở cột phải không còn rớt xuống dòng riêng. Tên cộng sự vẫn ở hàng riêng (.kgian-id) bên dưới.
+  const j = css.indexOf('@media (max-width:860px) {\n  .kgian-thanh');
   check('tim duoc khoi gon thanh cong cu tren man hep', j !== -1);
   const gon = css.slice(j, j + 400);
-  check('thanh dau trang nam tren mot dong', /\.ws-bar \{[^}]*flex-wrap:\s*nowrap/.test(gon));
+  check('thanh dau trang nam tren mot dong', /\.kgian-thanh \{[^}]*flex-wrap:\s*nowrap/.test(gon));
   check(
     'an nut Hoi thoai moi trung voi nut + o header',
-    /\.ws-bar #wsNewChat \{[^}]*display:\s*none/.test(gon),
+    /\.kgian-thanh #kgianMoiTro \{[^}]*display:\s*none/.test(gon),
   );
   check(
     'nut tai lieu chi con icon ghim',
-    /\.ws-bar #wsFiles \.ws-files-lbl \{[^}]*display:\s*none/.test(gon),
+    /\.kgian-thanh #kgianFiles \.kgian-files-nhan2 \{[^}]*display:\s*none/.test(gon),
   );
-  check('nut mo cot phai dat ve mep phai', /#wsRightBtn \{[^}]*margin-left:\s*auto/.test(css));
+  check('nut mo cot phai dat ve mep phai', /#kgianPhaiNut \{[^}]*margin-left:\s*auto/.test(css));
   check(
     'CANARY: khoi 600px khong bat thanh xuong dong lai',
-    !/\.ws-bar \{[^}]*flex-wrap:\s*wrap/.test(khoi),
+    !/\.kgian-thanh \{[^}]*flex-wrap:\s*wrap/.test(khoi),
   );
   const ws = fs.readFileSync(path.join(root, 'dashboard', 'workspace.js'), 'utf8');
   check(
     'nut ghim van co ten khi an chu (title + aria-label)',
     /var docs = docsButtonLabel\(\);/.test(ws) &&
-      /id="wsFiles" \$\{tipAttrs\(docs\)\}/.test(ws) &&
+      /id="kgianFiles" \$\{tipAttrs\(docs\)\}/.test(ws) &&
       /return `title="\$\{safe\}" aria-label="\$\{safe\}"`;/.test(ws),
   );
   check(
     'nut + o header mo hoi thoai moi cua trang Cong su',
     /closest\('#newChatBtn'\)/.test(ws) &&
-      /view\.el\.querySelector\('#wsNewChat'\)/.test(ws) &&
+      /view\.el\.querySelector\('#kgianMoiTro'\)/.test(ws) &&
       /\},\s+true,\s+\);/.test(ws) &&
       /hookHeaderNewChat\(\);/.test(ws),
   );
@@ -1232,8 +1232,8 @@ check(
   // duoc, khong thi cau loi bi cat giua chu va chu tren nut be lam hai dong.
   check(
     'cau bao loi va nut Thu lai xuong dong rieng trong o ten',
-    /\.ws-id:has\(\.ws-err\) \{[^}]*flex-wrap:\s*wrap/.test(css) &&
-      /\.ws-id \.ws-err \{[^}]*flex:\s*1 0 100%/.test(khoi),
+    /\.kgian-id:has\(\.kgian-loi\) \{[^}]*flex-wrap:\s*wrap/.test(css) &&
+      /\.kgian-id \.kgian-loi \{[^}]*flex:\s*1 0 100%/.test(khoi),
   );
 }
 
@@ -1293,7 +1293,7 @@ check(
   check('xoa co hoi lai truoc', /confirm\(question\)/.test(ws));
   check(
     'menu dung position FIXED (cot danh sach co overflow rieng)',
-    /\.ws-menu \{ position: fixed/.test(css),
+    /\.kgian-bang \{ position: fixed/.test(css),
   );
   check(
     'roi trang thi dong menu (menu song o body)',
@@ -1334,7 +1334,7 @@ check(
     /tabPhai: 'lichsu'/.test(ws) &&
       /RIGHT_TABS\.indexOf\(savedTab\) >= 0 \? savedTab : 'lichsu'/.test(ws),
   );
-  const iTabs = ws.indexOf('class="cside-tabs ws-rtabs"');
+  const iTabs = ws.indexOf('class="benphien-cacthe kgian-rtabs"');
   const khoi = ws.slice(iTabs, iTabs + 700);
   check(
     'thu tu NUT ve ra cung khop (lichsu, viec, cai)',
@@ -1357,19 +1357,19 @@ check(
   const css = fs.readFileSync(path.join(root, 'dashboard', 'console.css'), 'utf8');
   check(
     'mo file thi khung chat AN HAN (khong con @media rieng)',
-    /\.ws-main\.edit-on > \.ws-slot \{ display: none; \}/.test(css),
+    /\.kgian-chinh\.edit-on > \.kgian-slot \{ display: none; \}/.test(css),
   );
   check(
     'CANARY: khong con bo cuc hai cot khi sua file',
-    !/\.ws-main\.edit-on \{ display: grid/.test(css) && !/edit-doc/.test(css),
+    !/\.kgian-chinh\.edit-on \{ display: grid/.test(css) && !/edit-doc/.test(css),
   );
   check(
-    'CANARY: khong con luat @media 860px cho .ws-slot luc edit-on',
-    !/@media \(max-width: 860px\) \{ \.ws-main\.edit-on > \.ws-slot/.test(css),
+    'CANARY: khong con luat @media 860px cho .kgian-slot luc edit-on',
+    !/@media \(max-width: 860px\) \{ \.kgian-chinh\.edit-on > \.kgian-slot/.test(css),
   );
   check(
     'trinh sua van la con DUY NHAT hien ra cua khoang giua',
-    /\.ws-main\.edit-on > \.ws-edit \{ display: flex; \}/.test(css),
+    /\.kgian-chinh\.edit-on > \.kgian-sua \{ display: flex; \}/.test(css),
   );
 
   const ws = fs.readFileSync(path.join(root, 'dashboard', 'workspace.js'), 'utf8');
@@ -1525,7 +1525,7 @@ check(
   );
   check(
     'CANARY: khong con tieu de nao day nut Hoi thoai moi xuong giua cot',
-    !hostGia.innerHTML.includes('ws-rtitle'),
+    !hostGia.innerHTML.includes('kgian-rtitle'),
   );
   check(
     'quy trinh thi cot lich su nhan ham trang tri',
@@ -1544,11 +1544,11 @@ check(
   const tt = ctx3.decorateRow({ id: 's1' });
   check(
     'hang co lan chay thi deo avatar cac tro ly',
-    /ws-run-avatars/.test(tt.dau) && (tt.dau.match(/data-avatar/g) || []).length === 2,
+    /kgian-chay-avatars/.test(tt.dau) && (tt.dau.match(/data-avatar/g) || []).length === 2,
   );
   check(
     'trang thai lan chay thanh mot nhan nho',
-    /ws-run-badge error/.test(tt.meta) && tt.meta.includes('lỗi'),
+    /kgian-chay-huy error/.test(tt.meta) && tt.meta.includes('lỗi'),
   );
   check(
     'CANARY: hang khong phai lan chay thi khong trang tri gi',

@@ -71,7 +71,7 @@
 	}
 	function infoBlock(html) {
 		const tip = infoTip();
-		return tip ? tip.body(html) : `<div class="info-body">${html}</div>`;
+		return tip ? tip.body(html) : `<div class="chuthich-than">${html}</div>`;
 	}
 
 	// A pack's group name is Vietnamese and doubles as the filter key (`data-kho-nhom`), so it is
@@ -163,9 +163,9 @@
 		}
 		// The class list is replaced, not extended: a dialog opened right after another must not keep
 		// the previous one's variant.
-		overlay.className = sheet ? 'mp-overlay open pkm-lop' : 'mp-overlay open';
-		const handle = sheet ? '<div class="pkm-nam"></div>' : '';
-		overlay.innerHTML = `<div class="${sheet ? 'mp-box pkm' : 'mp-box'}">${handle}${inner}</div>`;
+		overlay.className = sheet ? 'mdon-phu2 open pkm-lop' : 'mdon-phu2 open';
+		const handle = sheet ? '<div class="goim-nam"></div>' : '';
+		overlay.innerHTML = `<div class="${sheet ? 'mdon-hop pkm' : 'mdon-hop'}">${handle}${inner}</div>`;
 		overlay.querySelectorAll('[data-act="close"]').forEach((btn) => (btn.onclick = closeDialog));
 		// A click on the backdrop closes, as every phone sheet does. Safe, because closing only ever
 		// cancels: no path treats "closed" as "agreed".
@@ -177,48 +177,48 @@
 
 	// Header of an install dialog. Callers pass HTML that is already escaped, since some insert <code>.
 	function dialogHeader(item, titleHtml, subHtml) {
-		const sub = subHtml ? `<div class="pkm-phu">${subHtml}</div>` : '';
+		const sub = subHtml ? `<div class="goim-phu4">${subHtml}</div>` : '';
 		const closeTitle = escapeHtml(tw('common.close'));
 		return (
-			`<div class="pkm-dau">${item ? avatarHtml(item) : ''}` +
-			`<div class="pkm-chu"><div class="pkm-ten">${titleHtml}</div>${sub}</div>` +
-			`<button class="mp-x" data-act="close" title="${closeTitle}">${icon('x')}</button></div>`
+			`<div class="goim-dau6">${item ? avatarHtml(item) : ''}` +
+			`<div class="goim-chu2"><div class="goim-ten2">${titleHtml}</div>${sub}</div>` +
+			`<button class="mdon-x" data-act="close" title="${closeTitle}">${icon('x')}</button></div>`
 		);
 	}
 
 	// Coloured callout used all over the install flow: tone is do (red), vang (amber) or tin (info).
 	function warnBox(tone, iconName, titleHtml, bodyHtml, extraHtml) {
 		return (
-			`<div class="pkm-canh ${tone}"><div class="pkm-canh-tieu">${icon(iconName)}${titleHtml}</div>` +
+			`<div class="goim-canh3 ${tone}"><div class="goim-canh3-tieu">${icon(iconName)}${titleHtml}</div>` +
 			`<div>${bodyHtml}</div>${extraHtml || ''}</div>`
 		);
 	}
 
 	// One cell of the "what is in this file" table. A question with no answer gets no cell at all.
 	function factCell(label, valueHtml, noteHtml, wide) {
-		const note = noteHtml ? `<div class="pkm-o-phu">${noteHtml}</div>` : '';
-		return `<div class="${wide ? 'pkm-o rong' : 'pkm-o'}"><div class="pkm-o-nhan">${label}</div>${valueHtml}${note}</div>`;
+		const note = noteHtml ? `<div class="goim-o5-phu4">${noteHtml}</div>` : '';
+		return `<div class="${wide ? 'goim-o5 rong' : 'goim-o5'}"><div class="goim-o5-nhan">${label}</div>${valueHtml}${note}</div>`;
 	}
 
 	const fileFact = (d) =>
 		factCell(
 			tw('store.inspect.file'),
-			`<div class="pkm-o-gt">${escapeHtml(d.filename || tw('store.inspect.file_fallback'))}` +
+			`<div class="goim-o5-gtieu">${escapeHtml(d.filename || tw('store.inspect.file_fallback'))}` +
 				` <span class="nhe">· ${sizeLabel(d.size)}</span></div>`,
 		);
 	const shaFact = (d) =>
 		factCell(
 			tw('store.inspect.sha'),
-			`<div class="pkm-o-ma">${escapeHtml((d.sha256 || '').slice(0, 20))}…</div>`,
+			`<div class="goim-o5-ma">${escapeHtml((d.sha256 || '').slice(0, 20))}…</div>`,
 			tw('store.inspect.sha_note'),
 		);
 
 	// On/off switch drawn as a button with aria-pressed.
 	function switchButton(id, on, titleHtml, noteHtml) {
 		return (
-			`<button class="pkm-gat" id="${id}" type="button" aria-pressed="${on ? 'true' : 'false'}">` +
-			`<span><span class="pkm-gat-t">${titleHtml}</span><span class="pkm-gat-s">${noteHtml}</span></span>` +
-			'<span class="pkm-cong"><span></span></span></button>'
+			`<button class="goim-gat" id="${id}" type="button" aria-pressed="${on ? 'true' : 'false'}">` +
+			`<span><span class="goim-gat-chu">${titleHtml}</span><span class="goim-gat-s">${noteHtml}</span></span>` +
+			'<span class="goim-cong5"><span></span></span></button>'
 		);
 	}
 	const isPressed = (btn) => btn.getAttribute('aria-pressed') === 'true';
@@ -229,12 +229,12 @@
 	}
 
 	const warnNotice = (html) =>
-		`<div class="conn-guide" style="border-left:3px solid var(--warn,#e0a33e);padding-left:10px;margin-bottom:12px">${html}</div>`;
+		`<div class="noi-hdan" style="border-left:3px solid var(--warn,#e0a33e);padding-left:10px;margin-bottom:12px">${html}</div>`;
 
 	function showBusy(title, line) {
 		openDialog(
 			dialogHeader(null, escapeHtml(title), '') +
-				`<div class="pkm-danh"><div class="pkm-quay"></div><div>${escapeHtml(line)}</div></div>`,
+				`<div class="goim-danh"><div class="goim-quay"></div><div>${escapeHtml(line)}</div></div>`,
 			true,
 		);
 	}
@@ -251,15 +251,15 @@
 
 	function showError(title, message, stage, retry) {
 		const stageNote = stage
-			? `<div class="pkm-o-phu">${tw('store.err.stage', { buoc: escapeHtml(stage) })}</div>`
+			? `<div class="goim-o5-phu4">${tw('store.err.stage', { buoc: escapeHtml(stage) })}</div>`
 			: '';
 		const retryButton = retry
-			? `<button class="mp-btn" id="pkLai">${tw('store.pick_other_file')}</button>`
+			? `<button class="mdon-nut" id="pkLai">${tw('store.pick_other_file')}</button>`
 			: '';
 		openDialog(
 			dialogHeader(null, escapeHtml(title), '') +
-				`<div class="pkm-than">${warnBox('do', 'triangle-alert', tw('store.err.title'), escapeHtml(message), stageNote)}</div>` +
-				`<div class="pkm-chan">${retryButton}<button class="mp-btn primary" data-act="close">${tw('common.close')}</button></div>`,
+				`<div class="goim-than">${warnBox('do', 'triangle-alert', tw('store.err.title'), escapeHtml(message), stageNote)}</div>` +
+				`<div class="goim-chan2">${retryButton}<button class="mdon-nut primary" data-act="close">${tw('common.close')}</button></div>`,
 			true,
 		);
 		const again = document.getElementById('pkLai');
@@ -284,10 +284,10 @@
 			const box = warnBox(o.mau || 'vang', danger ? 'triangle-alert' : 'info', title, o.than || '');
 			const overlay = openDialog(
 				dialogHeader(head, escapeHtml(o.tieu), o.phu ? escapeHtml(o.phu) : '') +
-					`<div class="pkm-than">${box}${o.themHtml || ''}</div>` +
-					'<div class="pkm-chan">' +
-					`<button class="mp-btn" id="pkHoiKhong">${escapeHtml(o.khong || tw('common.cancel'))}</button>` +
-					`<button class="mp-btn ${danger ? 'danger' : 'primary'}" id="pkHoiCo">${escapeHtml(o.co || tw('store.confirm.yes'))}</button></div>`,
+					`<div class="goim-than">${box}${o.themHtml || ''}</div>` +
+					'<div class="goim-chan2">' +
+					`<button class="mdon-nut" id="pkHoiKhong">${escapeHtml(o.khong || tw('common.cancel'))}</button>` +
+					`<button class="mdon-nut ${danger ? 'danger' : 'primary'}" id="pkHoiCo">${escapeHtml(o.co || tw('store.confirm.yes'))}</button></div>`,
 				true,
 			);
 			// Cancel holds the focus: an Enter pressed out of habit must never mean "yes, remove it".
@@ -403,8 +403,8 @@
 		const title = tw('store.inspect.channel.title', { name: codeList(names) });
 		const items = powers.map((line) => `<li>${line}</li>`).join('');
 		return (
-			`<div class="pkm-canh vang"><div class="pkm-canh-tieu">${icon('inbox')}${title}</div>` +
-			`<ul class="pkm-ds">${items}</ul></div>`
+			`<div class="goim-canh3 vang"><div class="goim-canh3-tieu">${icon('inbox')}${title}</div>` +
+			`<ul class="goim-ds3">${items}</ul></div>`
 		);
 	}
 
@@ -419,7 +419,7 @@
 			const hidden = pyFiles.length - CODE_FILES_SHOWN;
 			const more = hidden > 0 ? ' ' + tw('store.inspect.code.more', { count: hidden }) : '';
 			const listed = codeList(pyFiles.slice(0, CODE_FILES_SHOWN));
-			fileNote = `<div class="pkm-o-phu">${tw('store.inspect.code.files')} ${listed}${more}</div>`;
+			fileNote = `<div class="goim-o5-phu4">${tw('store.inspect.code.files')} ${listed}${more}</div>`;
 		}
 		return warnBox(
 			'do',
@@ -461,7 +461,7 @@
 			connectors.length
 				? factCell(
 						tw('store.inspect.add_conn'),
-						`<div class="pkm-o-gt">${tw('store.inspect.conn_count', { count: connectors.length })} ${codeList(connectors)}</div>`,
+						`<div class="goim-o5-gtieu">${tw('store.inspect.conn_count', { count: connectors.length })} ${codeList(connectors)}</div>`,
 						tw('store.inspect.conn_note'),
 						true,
 					)
@@ -470,7 +470,7 @@
 			brainItems.length
 				? factCell(
 						tw('store.inspect.add_vault') + infoButton(),
-						`<div class="pkm-o-gt">${brainItems.join(', ')}</div>` +
+						`<div class="goim-o5-gtieu">${brainItems.join(', ')}</div>` +
 							infoBlock(escapeHtml(tw('store.inspect.vault_note'))),
 						'',
 						true,
@@ -517,7 +517,7 @@
 
 		const title =
 			escapeHtml(localized(d.name, d.id)) +
-			(d.version ? `<span class="pkm-ver">v${escapeHtml(d.version)}</span>` : '');
+			(d.version ? `<span class="goim-ver">v${escapeHtml(d.version)}</span>` : '');
 		const byline =
 			d.author && d.author.name
 				? ' · ' + tw('store.inspect.author', { ten: escapeHtml(d.author.name) })
@@ -527,24 +527,24 @@
 			? tw('store.inspect.enable.on_note')
 			: tw('store.inspect.enable.off_note');
 		const leftButton = backToPicker
-			? `<button class="mp-btn" id="pkKhac">${tw('store.pick_other_file')}</button>`
-			: `<button class="mp-btn" data-act="close">${tw('common.cancel')}</button>`;
+			? `<button class="mdon-nut" id="pkKhac">${tw('store.pick_other_file')}</button>`
+			: `<button class="mdon-nut" data-act="close">${tw('common.cancel')}</button>`;
 
 		openDialog(
 			dialogHeader(d, title, `<code>${escapeHtml(d.id)}</code>${byline}`) +
-				'<div class="pkm-than">' +
-				(description ? `<p class="pkm-mota">${escapeHtml(description)}</p>` : '') +
-				`<div class="pkm-bang">${facts}</div>` +
+				'<div class="goim-than">' +
+				(description ? `<p class="goim-mota">${escapeHtml(description)}</p>` : '') +
+				`<div class="goim-bang4">${facts}</div>` +
 				notices.join('') +
 				switchButton('pkBat', startOn, tw('store.inspect.enable.title'), enableNote) +
 				'</div>' +
-				`<div class="pkm-chan"><span class="mp-note" id="pkNote"></span>${leftButton}` +
-				`<button class="mp-btn primary" id="pkCai">${tw('store.inspect.install_btn')}</button></div>`,
+				`<div class="goim-chan2"><span class="mdon-ghi" id="pkNote"></span>${leftButton}` +
+				`<button class="mdon-nut primary" id="pkCai">${tw('store.inspect.install_btn')}</button></div>`,
 			true,
 		);
 
 		// The LEFT button takes the focus: Enter by habit must not mean "install foreign code".
-		const left = document.querySelector('#packModal .pkm-chan .mp-btn');
+		const left = document.querySelector('#packModal .goim-chan2 .mdon-nut');
 		if (left) left.focus();
 		const otherFile = document.getElementById('pkKhac');
 		if (otherFile) otherFile.onclick = backToPicker;
@@ -592,8 +592,8 @@
 				escapeHtml(tw('store.installed_renamed.title')),
 				escapeHtml(localized(d.name, d.id)),
 			) +
-				`<div class="pkm-than"><p class="pkm-mota">${escapeHtml(tw('store.installed_renamed.body'))}</p><ul>${rows}</ul></div>` +
-				`<div class="pkm-chan"><button class="mp-btn primary" data-act="close">${tw('common.close')}</button></div>`,
+				`<div class="goim-than"><p class="goim-mota">${escapeHtml(tw('store.installed_renamed.body'))}</p><ul>${rows}</ul></div>` +
+				`<div class="goim-chan2"><button class="mdon-nut primary" data-act="close">${tw('common.close')}</button></div>`,
 			true,
 		);
 	}
@@ -697,20 +697,20 @@
 	function avatarHtml(item) {
 		const src = String((item && item.icon) || '');
 		if (/^(https?:|\/)/.test(src)) {
-			return `<div class="kho-ava kho-ava-img"><img src="${escapeHtml(src)}" alt="" loading="lazy"></div>`;
+			return `<div class="kho-anhdd2 kho-anhdd2-anh"><img src="${escapeHtml(src)}" alt="" loading="lazy"></div>`;
 		}
 		const kind = (item && item.kind) || 'bundle';
 		const portraits = typeof window !== 'undefined' && window.NaotaAvatar;
 		if (kind === 'agent' && portraits && portraits.html && window.NaotaPet) {
 			try {
-				return `<div class="kho-ava kho-ava-agent">${portraits.html({ slug: item.id || '' }, 40)}</div>`;
+				return `<div class="kho-anhdd2 kho-anhdd2-troly">${portraits.html({ slug: item.id || '' }, 40)}</div>`;
 			} catch (e) {
 				/* mascot library not ready: use the kind icon below */
 			}
 		}
 		const knownIcon = src && window.Icons && window.Icons.has && window.Icons.has(src);
 		const iconName = knownIcon ? src : (LOAI[kind] || LOAI.bundle).icon;
-		return `<div class="kho-ava kho-ava-ic" style="--kho-mau:${colorFor(item.id)}">${icon(iconName)}</div>`;
+		return `<div class="kho-anhdd2 kho-anhdd2-hinh" style="--kho-mau:${colorFor(item.id)}">${icon(iconName)}</div>`;
 	}
 
 	// ---- Cards ----
@@ -756,7 +756,7 @@
 	}
 
 	function statusLine(iconName, html, extraClass) {
-		return `<div class="kho-daicai${extraClass ? ' ' + extraClass : ''}">${icon(iconName)} ${html}</div>`;
+		return `<div class="na-kho-daicai${extraClass ? ' ' + extraClass : ''}">${icon(iconName)} ${html}</div>`;
 	}
 
 	// Installed for the machine, but the assistants and skills are only in another brain.
@@ -800,7 +800,7 @@
 			`<a href="https://github.com/${escapeHtml(repo)}" target="_blank" rel="noopener noreferrer">` +
 			`${escapeHtml(repo)}</a>`;
 		const when = synced ? ' · ' + escapeHtml(tw('store.upstream_synced', { ngay: synced })) : '';
-		return `<div class="prov-meta kho-goc">${icon('git-branch')} ${tw('store.upstream_follows')} ${link}${when}</div>`;
+		return `<div class="nguon-phu na-kho-goc">${icon('git-branch')} ${tw('store.upstream_follows')} ${link}${when}</div>`;
 	}
 
 	// One Store card. `showKind`: only the All tab asks the card to name its kind, the one place the
@@ -829,25 +829,25 @@
 		// "runs code". A pack with no group already shows its kind in the group chip, not twice.
 		const kindLabel = escapeHtml(tw(kindInfo.nhan));
 		const chips =
-			(pack.tier === 'code' ? `<span class="kho-chip-ma">${tw('store.tier.code')}</span>` : '') +
-			(showKind === true && pack.nhom ? `<span class="kho-nhom">${kindLabel}</span>` : '') +
-			`<span class="kho-nhom">${escapeHtml(pack.nhom ? groupLabel(pack.nhom) : tw(kindInfo.nhan))}</span>`;
+			(pack.tier === 'code' ? `<span class="kho-the-ma">${tw('store.tier.code')}</span>` : '') +
+			(showKind === true && pack.nhom ? `<span class="na-kho-nhom">${kindLabel}</span>` : '') +
+			`<span class="na-kho-nhom">${escapeHtml(pack.nhom ? groupLabel(pack.nhom) : tw(kindInfo.nhan))}</span>`;
 		// Pausing an installed pack is not uninstalling it: people need it while a pack is being a
 		// nuisance and they do not want to lose its setup yet.
 		const pause = button.tat
-			? `<button class="kho-btn kho-btn-phu" data-kho-act="tat" data-kho-id="${id}">${pack.enabled === false ? tw('cb.bat') : tw('cb.tat')}</button>`
+			? `<button class="kho-btn kho-nut-phu4" data-kho-act="tat" data-kho-id="${id}">${pack.enabled === false ? tw('cb.bat') : tw('cb.tat')}</button>`
 			: '';
 		return [
-			`<div class="cat-card kho-the" data-loai="${escapeHtml(pack.kind || 'bundle')}"`,
+			`<div class="loai-the3 na-kho-the" data-loai="${escapeHtml(pack.kind || 'bundle')}"`,
 			` data-nhom="${escapeHtml(pack.nhom || '')}" data-ng="${pack.verified ? '1' : '0'}">`,
-			`<div class="kho-dau">${avatarHtml(pack)}<span class="kho-chips">${chips}</span></div>`,
-			`<div class="kho-ten">${escapeHtml(localized(pack.name, pack.id))}${isLong ? infoButton() : ''}</div>`,
-			`<div class="cat-desc kho-mo-ta">${escapeHtml(description)}</div>`,
+			`<div class="kho-dau6">${avatarHtml(pack)}<span class="kho-cacthe2">${chips}</span></div>`,
+			`<div class="kho-ten2">${escapeHtml(localized(pack.name, pack.id))}${isLong ? infoButton() : ''}</div>`,
+			`<div class="loai-mta kho-mo4-ta">${escapeHtml(description)}</div>`,
 			isLong ? infoBlock(escapeHtml(description)) : '',
-			`<div class="prov-meta">${meta}</div>`,
+			`<div class="nguon-phu">${meta}</div>`,
 			upstreamLine(pack),
 			installedLine(pack),
-			`<div class="kho-nut">${pause}`,
+			`<div class="kho-nut2">${pause}`,
 			`<button class="${button.lop}" data-kho-act="${button.act}" data-kho-id="${id}">${button.nhan}</button>`,
 			backButton(pack),
 			'</div>',
@@ -860,7 +860,7 @@
 	function backButton(pack) {
 		if (!pack.installed || !pack.previous_version || pack.nguon === 'app') return '';
 		return (
-			`<button class="kho-btn kho-btn-phu" data-kho-act="back" data-kho-id="${escapeHtml(pack.id)}"` +
+			`<button class="kho-btn kho-nut-phu4" data-kho-act="back" data-kho-id="${escapeHtml(pack.id)}"` +
 			` title="${escapeHtml(tw('store.btn.back_hint'))}">` +
 			escapeHtml(tw('store.btn.back_to', { ver: pack.previous_version })) +
 			'</button>'
@@ -910,13 +910,13 @@
 	const STALE_AFTER_S = 30 * 60;
 
 	async function veKho(el, host, refresh, startKind, startQuery, onlyUpdates) {
-		host.innerHTML = `<div class="mp-empty">${tw('store.catalog_loading')}</div>`;
+		host.innerHTML = `<div class="mdon-trong">${tw('store.catalog_loading')}</div>`;
 		const url = refresh
 			? '/packs/store?refresh=1' + brainQuery('&')
 			: '/packs/store' + brainQuery('?');
 		const catalog = await fetchJson(url);
 		if (catalog && catalog.need_password) {
-			host.innerHTML = `<div class="mp-empty">${escapeHtml(catalog.error || '')}</div>`;
+			host.innerHTML = `<div class="mdon-trong">${escapeHtml(catalog.error || '')}</div>`;
 			showNeedPassword(host);
 			return;
 		}
@@ -924,7 +924,7 @@
 			// An unreachable Store does not break the page: installing from a file still works.
 			const reason = escapeHtml((catalog && catalog.error) || tw('store.catalog_failed_reason'));
 			host.innerHTML =
-				`<div class="mp-empty">${tw('store.catalog_failed', { loi: reason })}` +
+				`<div class="mdon-trong">${tw('store.catalog_failed', { loi: reason })}` +
 				`<br>${tw('store.catalog_failed_hint')}</div>`;
 			return;
 		}
@@ -981,8 +981,8 @@
 	// scrolls up, and stops below the pinned bar.
 	function scrollGridToTop(host) {
 		try {
-			const body = host.querySelector('.kho-than');
-			const bar = host.querySelector('.kho-thanh');
+			const body = host.querySelector('.na-kho-than');
+			const bar = host.querySelector('.na-kho-thanh');
 			const scrolls = (node) => /(auto|scroll)/.test(getComputedStyle(node).overflowY);
 			let scroller = body && body.parentElement;
 			while (scroller && scroller !== document.body && !scrolls(scroller))
@@ -1081,10 +1081,10 @@
 			.map((kind) => {
 				const { total, fresh } = kindCounts(packs, kind);
 				const badge = fresh
-					? ` <span class="kho-dem moi">${tw('store.tab_new_count', { count: fresh })}</span>`
+					? ` <span class="na-kho-dem moi">${tw('store.tab_new_count', { count: fresh })}</span>`
 					: '';
 				const active = kind === store.kind ? ' on' : '';
-				return `<button class="kho-tab${active}" data-kho-loai="${kind}">${escapeHtml(tw(LOAI[kind].nhan))} <span class="kho-dem">${total}</span>${badge}</button>`;
+				return `<button class="kho-the22${active}" data-kho-loai="${kind}">${escapeHtml(tw(LOAI[kind].nhan))} <span class="na-kho-dem">${total}</span>${badge}</button>`;
 			})
 			.join('');
 	}
@@ -1100,11 +1100,11 @@
 			.filter((kind) => kind !== 'repo' && countOf(kind) > 0)
 			.map(
 				(kind) =>
-					`<button class="kho-chip" data-kho-moi="${kind}">${escapeHtml(tw(LOAI[kind].nhan))} (${countOf(kind)})</button>`,
+					`<button class="kho-the2" data-kho-moi="${kind}">${escapeHtml(tw(LOAI[kind].nhan))} (${countOf(kind)})</button>`,
 			)
 			.join('');
 		return (
-			`<div class="kho-bao-moi">${icon('arrow-up')}<span><b>${tw('store.updates_count', { count: updates.length })}</b> ` +
+			`<div class="kho-bao3-moi2">${icon('arrow-up')}<span><b>${tw('store.updates_count', { count: updates.length })}</b> ` +
 			`${tw('store.updates_tail')}</span>${chips}</div>`
 		);
 	}
@@ -1117,15 +1117,15 @@
 		const zipLabel = escapeHtml(tw('store.from_zip'));
 		const tooltip = clock ? ` title="${escapeHtml(tw('store.catalog_at', { luc: clock }))}"` : '';
 		return (
-			`<button class="mp-btn kho-hd-btn" data-kho-lammoi="1"${tooltip} aria-label="${refreshLabel}">` +
+			`<button class="mdon-nut kho-hd-nut" data-kho-lammoi="1"${tooltip} aria-label="${refreshLabel}">` +
 			`${icon('rotate-cw')}<span>${tw('store.refresh')}</span></button>` +
-			`<button class="mp-btn kho-hd-btn" data-kho-zip="1" aria-label="${zipLabel}">` +
+			`<button class="mdon-nut kho-hd-nut" data-kho-zip="1" aria-label="${zipLabel}">` +
 			`${icon('upload-cloud')}<span>${tw('store.from_zip')}</span></button>`
 		);
 	}
 
 	function groupButton([key, count, label, firstField]) {
-		const classes = 'kho-nav' + (store.group === key ? ' on' : '') + (firstField ? ' ngan' : '');
+		const classes = 'kho-dh' + (store.group === key ? ' on' : '') + (firstField ? ' ngan' : '');
 		return (
 			`<button class="${classes}" data-kho-nhom="${escapeHtml(key)}">` +
 			`<span>${escapeHtml(label || key)}</span><span class="kho-navdem">${count}</span></button>`
@@ -1151,7 +1151,7 @@
 		const next =
 			`<button class="kho-so" data-kho-trang="${page + 1}"${page === pageCount ? ' disabled' : ''}` +
 			` aria-label="${escapeHtml(tw('store.page_next'))}">${icon('chevron-right')}</button>`;
-		return `<div class="kho-trang"><span class="prov-meta">${range}</span><span class="kho-trang-so">${prev}${numbers}${next}</span></div>`;
+		return `<div class="na-kho-trang"><span class="nguon-phu">${range}</span><span class="kho-trang-so3">${prev}${numbers}${next}</span></div>`;
 	}
 
 	// Words that find nothing in this tab but would on All: the empty grid offers that search, with
@@ -1163,10 +1163,10 @@
 		else if (store.group === GROUP_UPDATES)
 			message = tw('store.empty_updates', { loai: kindLabel });
 		const searchAll = elsewhere
-			? '<div class="kho-search-all"><button class="kho-btn kho-btn-phu" data-kho-search-all="1">' +
+			? '<div class="kho-tim-all"><button class="kho-btn kho-nut-phu4" data-kho-search-all="1">' +
 				`${escapeHtml(tw('store.search_all', { count: elsewhere }))}</button></div>`
 			: '';
-		return `<div class="mp-empty">${message}${searchAll}</div>`;
+		return `<div class="mdon-trong">${message}${searchAll}</div>`;
 	}
 
 	function drawGrid(el, host) {
@@ -1221,26 +1221,26 @@
 			updatesBanner(packs, kinds),
 			// The Store's own bar, pinned while the cards scroll: kind tabs on the left, the two buttons
 			// on the right. On phones the tabs need the whole row and become the select instead.
-			'<div class="kho-thanh">',
+			'<div class="na-kho-thanh">',
 			`<div class="kho-tabs">${kindTabs(packs, kinds)}</div>`,
-			`<select class="js-input kho-chon-loai" id="pkLoai" aria-label="${escapeHtml(tw('store.kind_label'))}">${kindOptions(packs, kinds)}</select>`,
-			`<select class="js-input kho-chon-nhom" id="pkNhom" aria-label="${escapeHtml(tw('studio.groups'))}">${groupOptions}</select>`,
-			`<div class="kho-hd">${buttons}</div>`,
+			`<select class="nhap-o na-kho-chon-loai" id="pkLoai" aria-label="${escapeHtml(tw('store.kind_label'))}">${kindOptions(packs, kinds)}</select>`,
+			`<select class="nhap-o na-kho-chon-nhom" id="pkNhom" aria-label="${escapeHtml(tw('studio.groups'))}">${groupOptions}</select>`,
+			`<div class="na-kho-hd">${buttons}</div>`,
 			'</div>',
-			'<div class="kho-than"><div class="kho-chinh"><div class="cat-tools kho-loc">',
+			'<div class="na-kho-than"><div class="kho-chinh3"><div class="loai-congcu na-kho-loc">',
 			// The box width comes from CSS: inline style would beat the phone media query.
-			`<input class="js-input kho-tim" id="pkQ" placeholder="${searchPlaceholder}" value="${escapeHtml(store.query)}">`,
-			`<span class="kho-hd kho-hd-dt">${buttons}</span>`,
-			`<label class="kho-sap"><span>${tw('store.sort_label')}</span><select class="js-input" id="pkSap">${sortOptions}</select></label>`,
-			`<span class="prov-meta kho-so-muc">${tw(countKey, { count: hits.length })}</span>`,
+			`<input class="nhap-o na-kho-tim" id="pkQ" placeholder="${searchPlaceholder}" value="${escapeHtml(store.query)}">`,
+			`<span class="na-kho-hd na-kho-hd-dt">${buttons}</span>`,
+			`<label class="na-kho-sap"><span>${tw('store.sort_label')}</span><select class="nhap-o" id="pkSap">${sortOptions}</select></label>`,
+			`<span class="nguon-phu kho-so-muc">${tw(countKey, { count: hits.length })}</span>`,
 			'</div>',
-			`<div class="cat-grid" id="pkGrid">${shown.map((pack) => theKho(pack, store.kind === 'all')).join('')}</div>`,
+			`<div class="loai-luoi" id="pkGrid">${shown.map((pack) => theKho(pack, store.kind === 'all')).join('')}</div>`,
 			shown.length ? '' : emptyHtml(elsewhere),
 			pagerHtml(page, pageCount, hits.length),
 			'</div>',
 			// Group column on the RIGHT: the app sidebar is already on the left, and two menus side by
 			// side read as one long menu.
-			`<div class="kho-cot"><div class="kho-cot-tieu">${tw('studio.groups')}</div>${rows.map(groupButton).join('')}</div>`,
+			`<div class="na-kho-cot"><div class="na-kho-cot-tieu">${tw('studio.groups')}</div>${rows.map(groupButton).join('')}</div>`,
 			'</div>',
 		].join('');
 		traConTro(host, saved);
@@ -1251,7 +1251,7 @@
 	// set by hand, since scrollIntoView would also move the page vertically, and one frame later,
 	// because the page is drawn off screen first and has no width yet.
 	function keepActiveTabVisible(host) {
-		const active = host.querySelector ? host.querySelector('.kho-tab.on') : null;
+		const active = host.querySelector ? host.querySelector('.kho-the22.on') : null;
 		const strip = active && active.parentElement;
 		if (!strip || typeof requestAnimationFrame !== 'function') return;
 		requestAnimationFrame(() => {
@@ -1431,13 +1431,13 @@
 				opts.subtitle || tw('store.pick.body'),
 			) +
 				trust +
-				'<div class="pkm-than"><label class="pkm-tha" id="pkTha">' +
+				'<div class="goim-than"><label class="goim-tha" id="pkTha">' +
 				'<input type="file" accept=".zip" id="pkTepHop" style="display:none">' +
-				`<span class="pkm-tha-ico">${icon('upload-cloud')}</span>` +
-				`<span class="pkm-tha-t">${tw('store.pick.drop')}</span>` +
-				`<span class="pkm-tha-s">${tw('store.pick.or')} <u>${tw('store.pick.browse')}</u></span>` +
-				`<span class="pkm-tha-n">${limit}</span></label></div>` +
-				`<div class="pkm-chan"><button class="mp-btn" data-act="close">${tw('common.cancel')}</button></div>`,
+				`<span class="goim-tha-hinh">${icon('upload-cloud')}</span>` +
+				`<span class="goim-tha-chu">${tw('store.pick.drop')}</span>` +
+				`<span class="goim-tha-s">${tw('store.pick.or')} <u>${tw('store.pick.browse')}</u></span>` +
+				`<span class="goim-tha-so">${limit}</span></label></div>` +
+				`<div class="goim-chan2"><button class="mdon-nut" data-act="close">${tw('common.cancel')}</button></div>`,
 			true,
 		);
 
@@ -1560,7 +1560,7 @@
 			? view.tools
 					.map((tool) => {
 						const level = escapeHtml(tw('cs.pl_minmode', { muc: tw(MIN_MODE_KEYS[tool.mm]) }));
-						return `<div><code>${escapeHtml(tool.name)}</code> <span class="pkm-nhe">· ${level}</span></div>`;
+						return `<div><code>${escapeHtml(tool.name)}</code> <span class="goim-nhe">· ${level}</span></div>`;
 					})
 					.join('')
 			: escapeHtml(tw('plzip.no_tools'));
@@ -1578,22 +1578,22 @@
 			shaFact(d),
 			factCell(
 				tw('plzip.tools'),
-				`<div class="pkm-o-gt">${toolRows}</div>`,
+				`<div class="goim-o5-gtieu">${toolRows}</div>`,
 				view.tools.length ? tw('plzip.tools_note') : '',
 				true,
 			),
 			view.hooks.length
 				? factCell(
 						tw('plzip.hooks'),
-						`<div class="pkm-o-gt">${codeList(view.hooks)}</div>`,
+						`<div class="goim-o5-gtieu">${codeList(view.hooks)}</div>`,
 						'',
 						true,
 					)
 				: '',
-			factCell(tw('plzip.files'), `<div class="pkm-o-gt">${fileSummary}</div>`, fileNote, true),
+			factCell(tw('plzip.files'), `<div class="goim-o5-gtieu">${fileSummary}</div>`, fileNote, true),
 			factCell(
 				tw('plzip.target'),
-				`<div class="pkm-o-ma">${escapeHtml(d.target || '')}</div>`,
+				`<div class="goim-o5-ma">${escapeHtml(d.target || '')}</div>`,
 				tw('plzip.target_note'),
 				true,
 			),
@@ -1646,7 +1646,7 @@
 
 		const title =
 			escapeHtml(d.name || d.slug) +
-			(d.version ? `<span class="pkm-ver">v${escapeHtml(d.version)}</span>` : '');
+			(d.version ? `<span class="goim-ver">v${escapeHtml(d.version)}</span>` : '');
 		const sub =
 			`<code>${escapeHtml(d.slug)}</code>` +
 			(d.author ? ' · ' + tw('store.inspect.author', { ten: escapeHtml(d.author) }) : '');
@@ -1655,10 +1655,10 @@
 		);
 		openDialog(
 			dialogHeader({ id: d.slug || '', name: d.name || d.slug || '', icon: 'puzzle' }, title, sub) +
-				'<div class="pkm-than">' +
-				(d.description ? `<p class="pkm-mota">${escapeHtml(d.description)}</p>` : '') +
+				'<div class="goim-than">' +
+				(d.description ? `<p class="goim-mota">${escapeHtml(d.description)}</p>` : '') +
 				replaceHtml +
-				`<div class="pkm-bang">${facts}</div>` +
+				`<div class="goim-bang4">${facts}</div>` +
 				// Not foldable, not softened: this is where foreign code is let in.
 				warnBox(
 					'do',
@@ -1668,9 +1668,9 @@
 				) +
 				noteHtml +
 				'</div>' +
-				'<div class="pkm-chan"><span class="mp-note" id="pzNote"></span>' +
-				`<button class="mp-btn" id="pzKhac">${tw('store.pick_other_file')}</button>` +
-				`<button class="mp-btn primary" id="pzCai"${view.needsReplace ? ' disabled' : ''}>${installLabel}</button></div>`,
+				'<div class="goim-chan2"><span class="mdon-ghi" id="pzNote"></span>' +
+				`<button class="mdon-nut" id="pzKhac">${tw('store.pick_other_file')}</button>` +
+				`<button class="mdon-nut primary" id="pzCai"${view.needsReplace ? ' disabled' : ''}>${installLabel}</button></div>`,
 			true,
 		);
 
@@ -1741,7 +1741,7 @@
 			const names = live.map((c) => escapeHtml(c.label)).join(', ');
 			losses.push(
 				`<li><b>${tw('store.rm.conns', { count: live.length })}</b>: ${names}` +
-					`<div class="pkm-o-phu">${tw('store.rm.conns_note')}</div></li>`,
+					`<div class="goim-o5-phu4">${tw('store.rm.conns_note')}</div></li>`,
 			);
 		}
 		if (removedItems.length) {
@@ -1751,7 +1751,7 @@
 				: tw('store.rm.vault', { count });
 			// Another brain than the open one: the items leave a place the owner is not looking at.
 			const elsewhere = vault.other_brain
-				? `<div class="pkm-o-phu"><b>${tw('store.rm.vault_other')}</b></div>`
+				? `<div class="goim-o5-phu4"><b>${tw('store.rm.vault_other')}</b></div>`
 				: '';
 			const slugs = removedItems.map((item) => escapeHtml(item.slug)).join(', ');
 			losses.push(`<li>${head}${faint(slugs)}${elsewhere}</li>`);
@@ -1775,18 +1775,18 @@
 				tw('store.rm.heading', { ten: escapeHtml(localized(plan.name, plan.id)) }),
 				`<code>${escapeHtml(plan.id)}</code>`,
 			) +
-				'<div class="pkm-than">' +
-				`<div class="pkm-canh do"><div class="pkm-canh-tieu">${icon('triangle-alert')}${tw('store.rm.lose')}</div>` +
-				`<ul class="pkm-mat">${losses.join('')}</ul></div>` +
+				'<div class="goim-than">' +
+				`<div class="goim-canh3 do"><div class="goim-canh3-tieu">${icon('triangle-alert')}${tw('store.rm.lose')}</div>` +
+				`<ul class="goim-mat3">${losses.join('')}</ul></div>` +
 				keptBox +
 				purge +
 				'</div>' +
-				'<div class="pkm-chan"><span class="mp-note" id="pkNote2"></span>' +
-				`<button class="mp-btn" data-act="close">${tw('common.cancel')}</button>` +
-				`<button class="mp-btn danger" id="pkGoOk">${tw('proj.remove_short')}</button></div>`,
+				'<div class="goim-chan2"><span class="mdon-ghi" id="pkNote2"></span>' +
+				`<button class="mdon-nut" data-act="close">${tw('common.cancel')}</button>` +
+				`<button class="mdon-nut danger" id="pkGoOk">${tw('proj.remove_short')}</button></div>`,
 			true,
 		);
-		const cancel = document.querySelector('#packModal .pkm-chan .mp-btn');
+		const cancel = document.querySelector('#packModal .goim-chan2 .mdon-nut');
 		if (cancel) cancel.focus();
 		const purgeSwitch = document.getElementById('pkData');
 		if (purgeSwitch) purgeSwitch.onclick = () => flipPressed(purgeSwitch);
@@ -1811,7 +1811,7 @@
 	// adds the one button that fixes it, straight to the Account page.
 	function showNeedPassword(box) {
 		const button = document.createElement('button');
-		button.className = 'mp-btn primary';
+		button.className = 'mdon-nut primary';
 		button.type = 'button';
 		button.id = 'pkSetPassword';
 		button.style.marginTop = '12px';
@@ -1836,11 +1836,11 @@
 		el.innerHTML = `<div class="pg-loading pg-page">${escapeHtml(tw('sess.loading'))}</div>`;
 		const info = await fetchJson('/packs');
 		if (info && info[FETCH_FAILED]) {
-			el.innerHTML = `<div class="cview-placeholder">${tw('cs.cn_load_err')}</div>`;
+			el.innerHTML = `<div class="khungtrang-placeholder">${tw('cs.cn_load_err')}</div>`;
 			return;
 		}
 		if (info && info.error) {
-			el.innerHTML = `<div class="cview-placeholder">${escapeHtml(info.error)}</div>`;
+			el.innerHTML = `<div class="khungtrang-placeholder">${escapeHtml(info.error)}</div>`;
 			if (info.need_password) showNeedPassword(el);
 			return;
 		}
@@ -1857,7 +1857,7 @@
 		// Back button only when the visit came FROM a capability page; from the sidebar there is
 		// nowhere to go back to. No heading or intro: the page header already says "Naota Store".
 		const back = backPage
-			? `<button class="kho-quaylai" id="pkQuayLai">← ${tw('store.back_to', { trang: escapeHtml(backPage.label) })}</button>`
+			? `<button class="na-kho-quaylai" id="pkQuayLai">← ${tw('store.back_to', { trang: escapeHtml(backPage.label) })}</button>`
 			: '';
 		const disabledNote = info.disabled
 			? warnNotice(tw('store.disabled_env', { bien: '<code>NAOTA_DISABLE_PACKS</code>' }))

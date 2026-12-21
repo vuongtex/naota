@@ -73,7 +73,7 @@ const list = [
   },
 ];
 const html = ctx.ambientList(list, 'claude code', 'cs.cn_amb_none_claude');
-const shown = html.split('<div class="amb-off-list" hidden>')[0];
+const shown = html.split('<div class="nen-tat-ds" hidden>')[0];
 check(
   'a working source is shown with the localized status and its host',
   shown.includes('Supabase') &&
@@ -91,7 +91,7 @@ check(
 );
 check(
   'and kept in a hidden list for that button',
-  /<div class="amb-off-list" hidden>[\s\S]*slack[\s\S]*linear/.test(html),
+  /<div class="nen-tat-ds" hidden>[\s\S]*slack[\s\S]*linear/.test(html),
 );
 check(
   'nothing working: says so instead of an empty box',
@@ -103,16 +103,16 @@ check(
 );
 check(
   'the hidden attribute really hides the list (CSS display:grid would beat it)',
-  /\.amb-off-list\[hidden\][^{]*\{ display: none; \}/.test(CSS),
+  /\.nen-tat-ds\[hidden\][^{]*\{ display: none; \}/.test(CSS),
 );
 
 check(
   'Connected tab has a search box once there are more than 3 accounts',
-  /\(conns\.length > 3\s*\?\s*'<input class="js-input conn-search" id="connQ"/.test(SRC),
+  /\(conns\.length > 3\s*\?\s*'<input class="nhap-o noi-tim" id="connQ"/.test(SRC),
 );
 check(
   'the search covers accounts and built-in sources',
-  SRC.includes('#connList .conn-card') && SRC.includes('#ambWrap .amb-card'),
+  SRC.includes('#connList .noi-the3') && SRC.includes('#nenBao .nen-the3'),
 );
 check(
   'green notices about the engine are gone',
@@ -122,7 +122,7 @@ check(
   'the yellow warning for an engine without tool calls stays',
   SRC.includes('cs.cn_w_notool_a'),
 );
-check('search input is at least 16px', /\.conn-search \{[^}]*font-size: 16px/.test(CSS));
+check('search input is at least 16px', /\.noi-tim \{[^}]*font-size: 16px/.test(CSS));
 for (const k of [
   'cs.cn_amb_ok',
   'cs.cn_amb_none_ok',

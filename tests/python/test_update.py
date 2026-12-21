@@ -563,7 +563,7 @@ bell_panel_js = dashboard_file('bell-panel.js')
 mobile_chat_js = dashboard_file('mobile-chat.js')
 expect(
     'navbar có nút chuông và panel thông báo',
-    'id="notificationTrigger"' in index_html and 'id="notificationPanel"' in index_html,
+    'id="thongbaoKich"' in index_html and 'id="thongbaoKhung"' in index_html,
 )
 expect('frontend ghi nhớ đã đọc', 'naota.notifications.read' in notifications_js)
 expect(

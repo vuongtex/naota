@@ -278,7 +278,7 @@ def js_body(marker, end='\n\t}'):
 # A single pane builder draws both the compact and the full column, so the bar shows in both.
 check(
     "the compact column (an assistant's history) draws the project bar",
-    "const projectSlot = usesProjects() ? '<div class=\"cside-proj\"></div>' : '';" in sessions_js
+    "const projectSlot = usesProjects() ? '<div class=\"benphien-duan\"></div>' : '';" in sessions_js
     and '${projectSlot}' in js_body('function chatPaneHtml')
     and "chatPaneHtml(true, 'on')" in sessions_js
     and "chatPaneHtml(false, '')" in sessions_js,
@@ -324,7 +324,7 @@ check(
 )
 check(
     "the Partners page bar shows the chat's project chip alone (it has its own paperclip)",
-    'class="proj-chip-host ws-proj-host" data-proj-only' in workspace_js
+    'class="proj-chip-host kgian-duan-chua" data-proj-only' in workspace_js
     and "host.hasAttribute('data-proj-only') ? chipHtml : markup" in sessions_js,
 )
 

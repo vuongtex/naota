@@ -42,7 +42,7 @@ const msg = {
 let h = TM.messageHtml(msg, {});
 check(
   'a pending card renders as an approval card, not a plain system line',
-  h.includes('tm-ap ') && !h.includes('tm-sys'),
+  h.includes('doi-ap ') && !h.includes('doi-sys'),
   h,
 );
 check(
@@ -139,7 +139,7 @@ check(
     ) &&
     !/prompt\(tr\(decimals === 'reject'/.test(teamsJs),
 );
-check('card text is 16px for phones', /\.tm-ap \{[^}]*font-size: 16px/.test(css));
+check('card text is 16px for phones', /\.doi-ap \{[^}]*font-size: 16px/.test(css));
 
 if (fails) {
   console.log('\nFAILED ' + fails);

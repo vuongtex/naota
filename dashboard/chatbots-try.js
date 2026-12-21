@@ -39,7 +39,7 @@
 	}
 	function infoPanel(markup) {
 		var helper = infoHelper();
-		return helper ? helper.body(markup) : '<div class="info-body">' + markup + '</div>';
+		return helper ? helper.body(markup) : '<div class="chuthich-than">' + markup + '</div>';
 	}
 
 	// note code from the server -> dictionary key of its explanation
@@ -81,7 +81,7 @@
 		}
 		var tone = result.would_reply ? 'yes' : 'no';
 		return (
-			'<div class="cb-try-verdict ' +
+			'<div class="bot-thu2-verdict ' +
 			tone +
 			'">' +
 			icon(mood) +
@@ -94,7 +94,7 @@
 	function noteHtml(code) {
 		var warning = code === 'telegram_privacy';
 		return (
-			'<div class="cb-try-note' +
+			'<div class="bot-thu2-ghi' +
 			(warning ? ' warn' : '') +
 			'">' +
 			icon(warning ? 'triangle-alert' : 'info') +
@@ -105,19 +105,19 @@
 	}
 
 	function whyHtml(key, reason) {
-		return '<div class="cb-try-why">' + esc(say(key, { why: reason })) + '</div>';
+		return '<div class="bot-thu2-lydo">' + esc(say(key, { why: reason })) + '</div>';
 	}
 
 	function renderResult(result) {
 		if (!result.ok) {
 			var message = esc(result.error || say('try.err'));
-			return '<div class="cb-err">' + icon('triangle-alert') + ' ' + message + '</div>';
+			return '<div class="bot-loi">' + icon('triangle-alert') + ' ' + message + '</div>';
 		}
 		var parts = [verdictHtml(result)];
 		var reason = explain(result);
 		if (reason && !result.would_reply) parts.push(whyHtml('try.why', reason));
 		if (result.would_reply && result.text) {
-			parts.push('<div class="cb-try-ans">' + esc(result.text) + '</div>');
+			parts.push('<div class="bot-thu2-ans">' + esc(result.text) + '</div>');
 			if (reason && result.stage === 'answered' && result.score != null) {
 				parts.push(whyHtml('try.judge_said', reason));
 			}
@@ -126,7 +126,7 @@
 		if (used.length) {
 			var list = used.map(baseName).join(', ');
 			parts.push(
-				'<div class="cb-try-src">' +
+				'<div class="bot-thu2-nguon">' +
 					icon('file-text') +
 					' ' +
 					esc(say('try.sources', { list: list })) +
@@ -142,7 +142,7 @@
 	function placeChoice(groups) {
 		if (!groups) return '';
 		return [
-			'<div class="cb-try-where">',
+			'<div class="bot-thu2-where">',
 			'<label><input type="radio" name="cbTryWhere" value="private" checked> ' +
 				esc(say('try.private')) +
 				'</label>',
@@ -150,7 +150,7 @@
 				esc(say('try.group')) +
 				'</label>',
 			'</div>',
-			'<label class="cb-try-tag" hidden><input type="checkbox" id="cbTryTag"> ' +
+			'<label class="bot-thu2-nhan" hidden><input type="checkbox" id="cbTryTag"> ' +
 				esc(say('try.tagged')) +
 				'</label>',
 		].join('');
@@ -158,15 +158,15 @@
 
 	function panelHtml(bot, groups) {
 		return [
-			'<div class="cb-modal"><div class="cb-form cb-try-form">',
+			'<div class="bot-hop2"><div class="bot-phieu bot-thu2-phieu">',
 			'<h3>' + esc(say('try.title', { name: bot.name || '' })) + infoButton() + '</h3>',
 			infoPanel(esc(say('try.hint'))),
 			placeChoice(groups),
 			'<textarea id="cbTryText" rows="3" maxlength="2000" placeholder="' +
 				esc(say('try.ph')) +
 				'"></textarea>',
-			'<div class="cb-try-out" aria-live="polite"></div>',
-			'<div class="cb-form-acts">',
+			'<div class="bot-thu2-out" aria-live="polite"></div>',
+			'<div class="bot-phieu-lam">',
 			'<button class="s-btn-ghost" id="cbTryClose" type="button">' +
 				esc(say('common.close')) +
 				'</button>',
@@ -205,9 +205,9 @@
 		};
 		panel.querySelector('#cbTryClose').onclick = close;
 		var input = panel.querySelector('#cbTryText');
-		var output = panel.querySelector('.cb-try-out');
+		var output = panel.querySelector('.bot-thu2-out');
 		var goButton = panel.querySelector('#cbTryGo');
-		var tagRow = panel.querySelector('.cb-try-tag');
+		var tagRow = panel.querySelector('.bot-thu2-nhan');
 		var chatType = function () {
 			var picked = panel.querySelector('input[name="cbTryWhere"]:checked');
 			return picked ? picked.value : 'private';
@@ -228,7 +228,7 @@
 			if (running) return;
 			running = true;
 			goButton.disabled = true;
-			output.innerHTML = '<div class="cb-try-wait">' + esc(say('try.running')) + '</div>';
+			output.innerHTML = '<div class="bot-thu2-cho">' + esc(say('try.running')) + '</div>';
 			var tagged = tagRow && !tagRow.hidden && panel.querySelector('#cbTryTag').checked;
 			var form = new FormData();
 			form.append('text', text);

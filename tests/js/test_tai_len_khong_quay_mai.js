@@ -328,8 +328,8 @@ function checkCallers() {
     /item\.uploading/.test(appFunction('retryAttachment')),
   );
   check(
-    'a failed chip has a .chip-retry button calling retryAttachment',
-    /class="chip-retry"/.test(APP) && /retryAttachment\(\+node\.dataset\.i\)/.test(APP),
+    'a failed chip has a .the-lai button calling retryAttachment',
+    /class="the-lai"/.test(APP) && /retryAttachment\(\+node\.dataset\.i\)/.test(APP),
   );
   // forEach(sendFile) would pass the INDEX as the second argument, read as an old chip.
   check(
@@ -338,7 +338,7 @@ function checkCallers() {
   );
   check(
     'CSS styles the failed chip and the reload button',
-    /\.attach-chip\.loi/.test(CSS) && /\.attach-chip \.chip-retry/.test(CSS),
+    /\.dinh-the\.loi/.test(CSS) && /\.dinh-the \.the-lai/.test(CSS),
   );
 }
 

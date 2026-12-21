@@ -321,7 +321,7 @@ function checkWiring() {
   );
   check(
     'code blocks in the editor wrap',
-    /\.ne-wys \.code-block\s*\{[^}]*white-space:\s*pre-wrap/.test(css),
+    /\.sua-wys \.ma-khoi\s*\{[^}]*white-space:\s*pre-wrap/.test(css),
   );
 }
 

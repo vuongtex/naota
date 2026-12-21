@@ -52,7 +52,7 @@ check(
 );
 check(
   'the box is closed until Reply is pressed',
-  !h.includes('tm-jr-rp') && /data-jr-open="t_1" aria-expanded="false"/.test(h),
+  !h.includes('doi-jr-rp') && /data-jr-open="t_1" aria-expanded="false"/.test(h),
   h,
 );
 ['no_progress', 'interrupted', 'auto_retry'].forEach(function (k) {
@@ -80,10 +80,10 @@ const open = Object.assign({ reply: { id: 't_1', mode: 'answer' } }, view);
 h = TM.queueHtml({ blocked: [job] }, open);
 check(
   'open: one box under the reason, the Reply button shows it is open',
-  (h.match(/class="tm-ap-rp tm-jr-rp"/g) || []).length === 1 &&
+  (h.match(/class="tm-ap-rp doi-jr-rp"/g) || []).length === 1 &&
     /data-jr-rp="t_1"/.test(h) &&
     /data-jr-open="t_1" aria-expanded="true"/.test(h) &&
-    h.indexOf('tm-jb-why') < h.indexOf('tm-jr-rp'),
+    h.indexOf('doi-cv4-lydo') < h.indexOf('doi-jr-rp'),
   h,
 );
 check(
@@ -101,13 +101,13 @@ check(
 );
 check(
   'open: its own textarea class (the approval box handlers never see it)',
-  h.includes('class="tm-jr-ta"') && !h.includes('tm-ap-ta'),
+  h.includes('class="doi-jr-ta"') && !h.includes('tm-ap-ta'),
   h,
 );
 check(
   'open: Send answers, Cancel closes',
   /data-jr-send="answer" data-jr-task="t_1"/.test(h) &&
-    /class="ws-btn tm-ap-cancel" data-jr-open=""/.test(h),
+    /class="kgian-nut tm-ap-cancel" data-jr-open=""/.test(h),
   h,
 );
 check(
@@ -126,7 +126,7 @@ check(
 h = TM.queueHtml({ blocked: [job, Object.assign({}, job, { id: 't_2' })] }, open);
 check(
   'only the card being answered has a box',
-  (h.match(/tm-jr-rp"/g) || []).length === 1 && /data-jr-rp="t_1"/.test(h),
+  (h.match(/doi-jr-rp"/g) || []).length === 1 && /data-jr-rp="t_1"/.test(h),
   h,
 );
 h = TM.queueHtml({ blocked: [Object.assign({}, job, { steps: [] })] }, open);
@@ -220,23 +220,23 @@ check(
 );
 check(
   'textarea 16px like the approval box (no iPhone zoom)',
-  /\.tm-jr-ta, \.tm-ap-ta \{[^}]*font-size: 16px/.test(css),
+  /\.doi-jr-ta, \.tm-ap-ta \{[^}]*font-size: 16px/.test(css),
 );
 check(
   'two modes, two equal columns',
-  /\.tm-jr-seg \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/.test(css),
+  /\.doi-jr-khuc \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/.test(css),
 );
 check(
   'Reply and Retry sit in one row with a gap',
-  /\.tm-jb-go, \.tm-sr-go \{ display: flex; flex-wrap: wrap; gap: 8px; \}/.test(css),
+  /\.doi-cv4-di, \.doi-sr-di \{ display: flex; flex-wrap: wrap; gap: 8px; \}/.test(css),
 );
 check(
   'Ctrl+Enter sends and Escape closes the box',
-  /contains\('tm-jr-ta'\)\) \{\s*if \(ev\.key === 'Escape'\)/.test(src),
+  /contains\('doi-jr-ta'\)\) \{\s*if \(ev\.key === 'Escape'\)/.test(src),
 );
 check(
   'the draft is kept while typing and comes back after a redraw',
-  /contains\('tm-jr-ta'\)\) \{\s*JOB_REPLY_DRAFT\.draft = ev\.target\.value;/.test(src) &&
+  /contains\('doi-jr-ta'\)\) \{\s*JOB_REPLY_DRAFT\.draft = ev\.target\.value;/.test(src) &&
     /hydrate\(sidePanel\);\s*restoreJobReplyDraft\(false\);/.test(src),
 );
 check("Send posts to the payload's path", /request\('POST', teamPath\(part\.path\), part\.body\)/.test(src));

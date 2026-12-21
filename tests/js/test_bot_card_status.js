@@ -40,18 +40,18 @@ const row = ctx.statusRow;
 check('nothing to report: no row at all', row({ err: ['', ''], warn: [''], wait: [''] }) === '');
 const two =
   '<div class="cb-nhomcho" data-cid="1"></div><div class="cb-nhomcho" data-cid="2"></div>';
-const r = row({ err: ['<div class="cb-err">x</div>', ''], warn: ['<div>w</div>'], wait: [two] });
+const r = row({ err: ['<div class="bot-loi">x</div>', ''], warn: ['<div>w</div>'], wait: [two] });
 check(
   'counts errors, warnings and each waiting group',
   r.includes('cb.st_err:1') && r.includes('cb.st_warn:1') && r.includes('cb.st_wait:2'),
   r,
 );
-check('the row takes the colour of its most serious item', /class="cb-st err"/.test(r));
+check('the row takes the colour of its most serious item', /class="bot-st err"/.test(r));
 check(
   'only waiting groups: info colour',
-  /class="cb-st wait"/.test(row({ err: [], warn: [], wait: [two] })),
+  /class="bot-st wait"/.test(row({ err: [], warn: [], wait: [two] })),
 );
-check('the long text itself is never on the card row', !r.includes('cb-err'));
+check('the long text itself is never on the card row', !r.includes('bot-loi'));
 
 check(
   'the card renders the status row instead of the raw blocks',
@@ -74,12 +74,12 @@ check(
 );
 check(
   'long words and links wrap instead of running out of the card',
-  /\.cb-err, \.cb-quyen-t, \.cb-nhomcho-t, \.cb-nhomcho-d \{ overflow-wrap: anywhere;/.test(CSS),
+  /\.bot-loi, \.bot-quyen-chu, \.bot-nhomcho-chu, \.bot-nhomcho-d \{ overflow-wrap: anywhere;/.test(CSS),
 );
 check(
   'the row and the popup text are at least 16px',
-  /\.cb-st \{[^}]*font-size: 16px/.test(CSS) &&
-    /\.cb-st-body \.cb-err[^{]*\{ font-size: 16px; \}/.test(CSS),
+  /\.bot-st \{[^}]*font-size: 16px/.test(CSS) &&
+    /\.bot-st-than \.bot-loi[^{]*\{ font-size: 16px; \}/.test(CSS),
 );
 check(
   'the bot menu names the import action for each account that can import old messages',

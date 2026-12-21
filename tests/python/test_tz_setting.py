@@ -134,8 +134,8 @@ check(
     'index.html loads tz-picker.js before app.js',
     0 < index_html.find('/static/tz-picker.js') < index_html.find('/static/app.js'),
 )
-check('the first-run setup has a timezone picker', 'id="wzTz"' in index_html)
-check('the setup saves it to locale.tz', "section: 'locale'" in app_js and 'wzTz' in app_js)
+check('the first-run setup has a timezone picker', 'id="dau2Tz"' in index_html)
+check('the setup saves it to locale.tz', "section: 'locale'" in app_js and 'dau2Tz' in app_js)
 check(
     'Settings has a timezone picker that saves locale.tz',
     'id="vpTz"' in console_js and "saveSetting('locale', { tz:" in console_js,

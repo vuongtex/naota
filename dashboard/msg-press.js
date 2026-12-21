@@ -12,7 +12,7 @@
  *   - a tap on the dim area closes it.
  *
  * Fighting the phone's own selection:
- *   - messages are unselectable on touch screens (CSS .mp-host), copying goes through the Copy action;
+ *   - messages are unselectable on touch screens (CSS .mdon-chua), copying goes through the Copy action;
  *   - iOS would still select the text nearest the finger (by then the card), so while a hold runs or
  *     the card is open, selectstart is refused and an existing selection is cleared;
  *   - Android fires contextmenu on the element under the finger, which is the card outside `root`, so
@@ -41,7 +41,7 @@
 	const FRESH_CARD_MS = 350;
 	const TOAST_MS = 1400;
 	// Elements that keep their own tap, unless listed in opts.holdOn.
-	const OWN_TAP = 'button, a, input, textarea, select, label, summary, .mp-layer';
+	const OWN_TAP = 'button, a, input, textarea, select, label, summary, .mdon-lop';
 
 	function tw(key, params) {
 		if (typeof window !== 'undefined' && window.t) return window.t(key, params);
@@ -85,15 +85,15 @@
 		const name = esc(tw(entry.key));
 		const state = current === entry.value ? ' is-on' : '';
 		return (
-			'<button type="button" class="mp-pick' +
+			'<button type="button" class="mdon-chon' +
 			state +
 			'" data-mp-react="' +
 			entry.value +
 			'" aria-label="' +
 			name +
-			'"><span class="mp-tip">' +
+			'"><span class="mdon-meo">' +
 			name +
-			'</span><span class="mp-emoji">' +
+			'</span><span class="mdon-emoji">' +
 			entry.emoji +
 			'</span></button>'
 		);
@@ -102,7 +102,7 @@
 	function actionButton(action, index) {
 		const tone = action.danger ? ' is-danger' : '';
 		return (
-			'<button type="button" class="mp-act' +
+			'<button type="button" class="mdon-lam1' +
 			tone +
 			'" role="menuitem" data-mp-act="' +
 			index +
@@ -115,13 +115,13 @@
 	}
 
 	function layerHtml(emoji, cur, actions) {
-		let html = '<div class="mp-scrim" data-mp-close="1"></div>';
+		let html = '<div class="mdon-man" data-mp-close="1"></div>';
 		if (emoji && emoji.length) {
-			html += '<div class="mp-bar" role="toolbar" aria-label="' + esc(tw('teams.react')) + '">';
+			html += '<div class="mdon-thanh" role="toolbar" aria-label="' + esc(tw('teams.react')) + '">';
 			html += emoji.map((entry) => emojiButton(entry, cur)).join('') + '</div>';
 		}
 		if (actions && actions.length) {
-			html += '<div class="mp-sheet" role="menu">' + actions.map(actionButton).join('') + '</div>';
+			html += '<div class="mdon-tam" role="menu">' + actions.map(actionButton).join('') + '</div>';
 		}
 		return html;
 	}
@@ -143,7 +143,7 @@
 	function showToast(text) {
 		if (!text) return;
 		const note = document.createElement('div');
-		note.className = 'mp-toast';
+		note.className = 'mdon-bao2';
 		note.setAttribute('role', 'status');
 		note.textContent = text;
 		document.body.appendChild(note);
@@ -185,9 +185,9 @@
 
 		function markHot(button) {
 			if (hotPick === button) return;
-			if (hotPick) hotPick.classList.remove('is-hot');
+			if (hotPick) hotPick.classList.remove('la-hot');
 			hotPick = button;
-			if (hotPick) hotPick.classList.add('is-hot');
+			if (hotPick) hotPick.classList.add('la-hot');
 			if (overlay) overlay.classList.toggle('is-picking', !!hotPick);
 		}
 
@@ -207,7 +207,7 @@
 				clearSelection();
 			}
 			copyFreed = false;
-			if (shown && shown.el) shown.el.classList.remove('mp-target');
+			if (shown && shown.el) shown.el.classList.remove('mdon-target');
 			shown = null;
 			document.removeEventListener('keydown', onEscape, true);
 			syncPageLock();
@@ -220,7 +220,7 @@
 			const rect = source.getBoundingClientRect && source.getBoundingClientRect();
 			if (!rect || !rect.width) return;
 			if (rect.bottom < 0 || rect.top > window.innerHeight) return;
-			const sheet = overlay.querySelector('.mp-sheet');
+			const sheet = overlay.querySelector('.mdon-tam');
 			const floor = sheet ? sheet.offsetTop - 8 : window.innerHeight - 8;
 			const box = frame(rect.top, rect.height, floor);
 
@@ -228,7 +228,7 @@
 			clone.removeAttribute('id');
 			Object.assign(clone.style, { width: rect.width + 'px', maxWidth: 'none', margin: '0' });
 			const wrap = document.createElement('div');
-			wrap.className = String(el.className).replace(/\bmp-target\b/, '') + ' mp-lift';
+			wrap.className = String(el.className).replace(/\bmp-target\b/, '') + ' mdon-lift';
 			wrap.setAttribute('aria-hidden', 'true');
 			wrap.appendChild(clone);
 			Object.assign(wrap.style, {
@@ -272,13 +272,13 @@
 			shown = { el: el, actions: actions };
 			const currentValue = canReact && cfg.current ? cfg.current(el) : '';
 			overlay = document.createElement('div');
-			overlay.className = 'mp-layer';
+			overlay.className = 'mdon-lop';
 			overlay.innerHTML = layerHtml(canReact ? cfg.emoji : null, currentValue, actions);
 			document.body.appendChild(overlay);
-			el.classList.add('mp-target');
+			el.classList.add('mdon-target');
 			liftCopy(el);
-			const bar = overlay.querySelector('.mp-bar');
-			if (bar) placeEmojiRow(bar, overlay.querySelector('.mp-sheet'), x, y);
+			const bar = overlay.querySelector('.mdon-thanh');
+			if (bar) placeEmojiRow(bar, overlay.querySelector('.mdon-tam'), x, y);
 			overlay.addEventListener('click', onLayerClick);
 			document.addEventListener('keydown', onEscape, true);
 			cardOpenedAt = Date.now();
@@ -302,7 +302,7 @@
 		function insideFreeCopy(node) {
 			const element = node && node.nodeType !== 1 ? node.parentNode : node;
 			if (!copyFreed || !element || !element.closest) return false;
-			return !!element.closest('.mp-lift');
+			return !!element.closest('.mdon-lift');
 		}
 
 		function react(value) {
@@ -372,7 +372,7 @@
 			// Sliding over the emoji row holds the scroll and grows the emoji under the finger.
 			if (ev.cancelable) ev.preventDefault();
 			const below = document.elementFromPoint(touch.clientX, touch.clientY);
-			markHot(below && below.closest ? below.closest('.mp-pick') : null);
+			markHot(below && below.closest ? below.closest('.mdon-chon') : null);
 		}
 
 		function onTouchEnd(ev) {
@@ -409,14 +409,14 @@
 			['contextmenu', refuseOutsideCopy],
 			['selectstart', refuseOutsideCopy],
 		];
-		root.classList.add('mp-host');
+		root.classList.add('mdon-chua');
 		root.addEventListener('touchstart', onTouchStart, { passive: true });
 		for (const [type, handler, options] of listeners) {
 			document.addEventListener(type, handler, options);
 		}
 		return function unbind() {
 			closeCard();
-			root.classList.remove('mp-host');
+			root.classList.remove('mdon-chua');
 			root.removeEventListener('touchstart', onTouchStart);
 			for (const [type, handler] of listeners) document.removeEventListener(type, handler);
 		};

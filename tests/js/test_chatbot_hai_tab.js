@@ -121,7 +121,7 @@ check(
 // ---- 3. chip kênh trên thẻ bot: quản lý kênh không mất ----
 check(
   'chip kênh kiểu bot là NÚT bấm được, gọi NaotaConversations.suaKenh',
-  /if \(channel\.kind === 'bot'\) \{[\s\S]{0,200}?return `<button type="button" class="cb-kenh-chip cb-kenh-sua" data-tk="/.test(
+  /if \(channel\.kind === 'bot'\) \{[\s\S]{0,200}?return `<button type="button" class="bot-kenh-the cb-kenh-sua" data-tk="/.test(
     CB,
   ) &&
     /const editChannel = conversations\(\) && conversations\(\)\.suaKenh/.test(CB) &&
@@ -129,11 +129,11 @@ check(
 );
 check(
   'chip kênh kiểu tài khoản (Zalo cá nhân) chỉ để đọc',
-  /return `<span class="cb-kenh-chip" title="/.test(CB),
+  /return `<span class="bot-kenh-the" title="/.test(CB),
 );
 check(
   "chip 'Thêm kênh' trên thẻ mở form Sửa thẳng ở bước chọn kênh",
-  /class="cb-kenh-chip cb-kenh-them"/.test(CB) &&
+  /class="bot-kenh-the bot-kenh-them"/.test(CB) &&
     /openBotForm\(bot, \{ buoc: 1 \}\)/.test(CB) &&
     /step: \(preset && preset\.buoc\) \|\| \(editing \? 2 : 1\),/.test(CB),
 );
@@ -200,10 +200,10 @@ check(
 // ---- 6. giao diện ----
 check(
   'có kiểu cho mục kênh, chip bấm được và dòng khoá',
-  /\.ht-kenh-sec \{/.test(CSS) &&
-    /\.cb-kenh-sua|button\.cb-kenh-chip/.test(CSS) &&
-    /\.cb-kenh-them \{/.test(CSS) &&
-    /\.cb-tk-khoa \{/.test(CSS),
+  /\.hthoai-kenh-sec \{/.test(CSS) &&
+    /\.cb-kenh-sua|button\.bot-kenh-the/.test(CSS) &&
+    /\.bot-kenh-them \{/.test(CSS) &&
+    /\.bot-tk-khoa \{/.test(CSS),
 );
 const moi = ['ht.xoa_kenh', 'cb.sua_kenh_title', 'cb.tk_khoa', 'cb.tk_khoa_brain'];
 check(

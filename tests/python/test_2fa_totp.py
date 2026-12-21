@@ -222,7 +222,7 @@ check('CANARY: KHÔNG để nền trong suốt', 'light=None' not in totp_source
 # A CSS size rule is the quietest way to undo all of the above: the server sends the right size,
 # the browser shrinks it, and no server-side test would ever notice.
 console_css = (ROOT / 'dashboard' / 'console.css').read_text(encoding='utf-8')
-qr_rules = [line for line in console_css.splitlines() if '.tfa-qr svg' in line]
+qr_rules = [line for line in console_css.splitlines() if '.xacthuc-qr svg' in line]
 check('có luật CSS cho ảnh QR', len(qr_rules) == 1)
 check(
     'CANARY: CSS KHÔNG ép ảnh QR về một cỡ pixel cố định',

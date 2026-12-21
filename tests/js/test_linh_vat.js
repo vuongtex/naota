@@ -175,27 +175,27 @@ check(
   'tắt dấu ấn thì trả lại thẻ <img> ban đầu',
   /slot\.innerHTML = slot\.dataset\.brandGoc;/.test(petJs),
 );
-// Chữ "NAOTA" đứng cạnh dấu ấn trong cùng khối .rail-brand. Thay ruột cả khối thì mỗi lần đổi hình
-// hay màu là chữ mất theo, nên pet.js chỉ đụng vào ô .brand-mark, và index.html phải có sẵn ô đó.
+// Chữ "NAOTA" đứng cạnh dấu ấn trong cùng khối .cot-brand. Thay ruột cả khối thì mỗi lần đổi hình
+// hay màu là chữ mất theo, nên pet.js chỉ đụng vào ô .hieu-dau2, và index.html phải có sẵn ô đó.
 check(
-  'dấu ấn chỉ thay ruột ô .brand-mark, không thay cả khối thương hiệu',
-  /const MARK_SLOTS = '\.rail-brand \.brand-mark, \.brand \.brand-icon';/.test(petJs),
+  'dấu ấn chỉ thay ruột ô .hieu-dau2, không thay cả khối thương hiệu',
+  /const MARK_SLOTS = '\.cot-brand \.hieu-dau2, \.brand \.hieu-hinh';/.test(petJs),
 );
 check(
-  'index.html: .rail-brand có ô dấu ấn riêng và chữ NAOTA',
-  /<div class="rail-brand"><span class="brand-mark">/.test(indexHtml) &&
-    /<span class="rail-brand-text">NAOTA<\/span>/.test(indexHtml),
+  'index.html: .cot-brand có ô dấu ấn riêng và chữ NAOTA',
+  /<div class="cot-brand"><span class="hieu-dau2">/.test(indexHtml) &&
+    /<span class="cot-brand-chu">NAOTA<\/span>/.test(indexHtml),
 );
 check(
   'css: thanh bên thu gọn thì ẩn chữ, chỉ còn dấu ấn',
-  /\.rail\.collapsed \.rail-brand-text \{ display: none; \}/.test(consoleCss),
+  /\.rail\.collapsed \.cot-brand-chu \{ display: none; \}/.test(consoleCss),
 );
-// filter đặt ở khối cha thì lan xuống mọi con và không gỡ được; để ở .rail-brand là chữ cũng
+// filter đặt ở khối cha thì lan xuống mọi con và không gỡ được; để ở .cot-brand là chữ cũng
 // phát sáng cam. Quầng sáng vì thế thuộc về ô dấu ấn.
 check(
-  'css: quầng sáng đặt trên .brand-mark, không trên .rail-brand',
-  /\.rail-brand \.brand-mark \{[\s\S]{0,120}drop-shadow/.test(consoleCss) &&
-    !/\.rail-brand \{[^}]*drop-shadow/.test(consoleCss),
+  'css: quầng sáng đặt trên .hieu-dau2, không trên .cot-brand',
+  /\.cot-brand \.hieu-dau2 \{[\s\S]{0,120}drop-shadow/.test(consoleCss) &&
+    !/\.cot-brand \{[^}]*drop-shadow/.test(consoleCss),
 );
 check('branding.js báo pet biết khi đổi logo', /NaotaPet\.setLogoRieng\(custom\)/.test(brandingJs));
 check(
@@ -204,7 +204,7 @@ check(
 );
 check(
   'css: chỗ logo mang mặt linh vật thì không có quầng sáng cam',
-  /\.brand-pet \{ filter: none !important; \}/.test(styleCss),
+  /\.hieu-pet \{ filter: none !important; \}/.test(styleCss),
 );
 
 // ================================================================ 6. trang "pet" ở mọi sổ đăng ký
@@ -296,7 +296,7 @@ check(
 );
 // Bản đầu 56px và còn co xuống 46px trên màn hẹp, trên iPhone nhìn bé xíu. Ngón tay to hơn con
 // trỏ chuột, nên màn hẹp không được thu pet lại.
-check('màn hẹp không còn co pet xuống', !/\.pet, \.pet-body \{ width: 46px/.test(styleCss));
+check('màn hẹp không còn co pet xuống', !/\.pet, \.thucung-than \{ width: 46px/.test(styleCss));
 check(
   'cỡ truyền qua biến CSS --pet-size',
   /width: var\(--pet-size/.test(styleCss) && /setProperty\('--pet-size'/.test(petJs),
@@ -419,12 +419,12 @@ checkTranslated(['settings.pet_eye', 'pet.eye.den', 'pet.eye.trang']);
 // Hình dáng đứng đầu, khối nút Lưu ở cuối.
 check(
   'trang Linh vật không còn lưới hai cột',
-  /pet-page-body" id="petPageBody"/.test(consoleJs) &&
-    !/settings-two-col" id="petPageBody"/.test(consoleJs),
+  /thucung-trang-than" id="petPageBody"/.test(consoleJs) &&
+    !/caidat-two-cot" id="petPageBody"/.test(consoleJs),
 );
 check(
   'css: một cột ở mọi cỡ màn hình',
-  /\.pet-page-body \{ display: flex; flex-direction: column;/.test(consoleCss),
+  /\.thucung-trang-than \{ display: flex; flex-direction: column;/.test(consoleCss),
 );
 {
   const cardStart = consoleJs.indexOf('function renderPetCard');
@@ -488,7 +488,7 @@ check(
   check('css: khác nghỉ thì vành đổi sang MÀU CHÍNH', /stroke: var\(--pet-face/.test(busyBody));
   // Dày hơn lúc nghỉ nhưng vẫn mảnh. Từng để 13 cho dễ thấy, xem bản thật thì thành một vòng chấm
   // to chạy quanh người. Độ nổi dựa vào màu là chính.
-  const idleWidth = +(/\.pet-ring \{[\s\S]{0,800}?stroke-width: (\d+)/.exec(styleCss) || [])[1];
+  const idleWidth = +(/\.thucung-vong2 \{[\s\S]{0,800}?stroke-width: (\d+)/.exec(styleCss) || [])[1];
   const busyWidth = +(/stroke-width: (\d+)/.exec(busyBody) || [])[1];
   check('css: lúc nghỉ nét mảnh (<= 6)', idleWidth > 0 && idleWidth <= 6);
   check('css: lúc làm việc dày hơn mà vẫn mảnh (<= 9)', busyWidth > idleWidth && busyWidth <= 9);
@@ -563,7 +563,7 @@ check(
   );
   check(
     'trạng thái mic đọc từ lớp của nút thật, không giữ cờ riêng',
-    /button\.classList\.contains\('handsfree'\)/.test(petJs),
+    /button\.classList\.contains\('na-handsfree'\)/.test(petJs),
   );
   check(
     'nhãn mic đổi theo trạng thái (Bật mic / Tắt mic)',

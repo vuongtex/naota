@@ -4,7 +4,7 @@
 
 No pytest, no network.
 
-Why it exists: a guide is rendered inside <div class="conn-guide"> styled with
+Why it exists: a guide is rendered inside <div class="noi-hdan"> styled with
 `white-space: pre-line`, so a newline in the JSON shows up as a line break on screen. All
 23 guides used to be ONE unbroken paragraph, tiring to read in a narrow modal, with the
 (1)(2)(3) steps landing mid-line. This test keeps that from coming back.
@@ -117,12 +117,12 @@ check(
 css_lines = (ROOT / 'dashboard' / 'console.css').read_text(encoding='utf-8').split('\n')
 guide_rule = ''
 for position, line in enumerate(css_lines):
-    if line.strip().startswith('.conn-guide'):
+    if line.strip().startswith('.noi-hdan'):
         guide_rule = '\n'.join(css_lines[position : position + 4])
         break
-check('CSS .conn-guide giữ xuống dòng (white-space: pre-line)', 'pre-line' in guide_rule)
+check('CSS .noi-hdan giữ xuống dòng (white-space: pre-line)', 'pre-line' in guide_rule)
 check(
-    'CSS .conn-guide bẻ được chuỗi dài không khoảng trắng (overflow-wrap)',
+    'CSS .noi-hdan bẻ được chuỗi dài không khoảng trắng (overflow-wrap)',
     'overflow-wrap' in guide_rule or 'word-break' in guide_rule,
 )
 

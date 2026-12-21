@@ -89,7 +89,7 @@ function loadTheme(saved, clock) {
     hidden: false,
     head: { appendChild() {} },
     querySelector: (selector) => (selector.includes('theme-color') ? themeColorMeta : null),
-    getElementById: (id) => (id === 'themeToggle' ? toggleButton : null),
+    getElementById: (id) => (id === 'themeBat' ? toggleButton : null),
     createElement: () => themeColorMeta,
     addEventListener: documentEvents.on,
   };
@@ -448,7 +448,7 @@ for (const lang of ['vi', 'en']) {
   );
   expect(
     `[${lang}] the saved choice is highlighted`,
-    /seg-btn sel" data-theme-mode="light"/.test(manualHtml),
+    /khuc-nut sel" data-theme-mode="light"/.test(manualHtml),
   );
   expect(`[${lang}] manual mode hides the time inputs`, !manualHtml.includes('type="time"'));
 

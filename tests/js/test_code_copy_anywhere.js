@@ -85,7 +85,7 @@ function loadPage(secure) {
   return { listeners, copied: clipboardWrites, execs: domCalls };
 }
 
-// The button the way chat-render.js draws it: .code-wrap > .code-head > button.code-copy, with a <pre>
+// The button the way chat-render.js draws it: .ma-bao > .ma-dau > button.ma-chep, with a <pre>
 // inside the same wrap.
 function makeCopyButton(container) {
   const pre = { innerText: 'print(1)\n' };
@@ -97,8 +97,8 @@ function makeCopyButton(container) {
     tagName: 'BUTTON',
     textContent: '⧉ Copy',
     innerHTML: '⧉ Copy',
-    classList: { contains: (name) => name === 'code-copy' },
-    closest: (selector) => (selector === '.code-wrap' ? wrap : null),
+    classList: { contains: (name) => name === 'ma-chep' },
+    closest: (selector) => (selector === '.ma-bao' ? wrap : null),
   };
 }
 
@@ -160,12 +160,12 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
   check('a click anywhere else copies nothing', elsewherePage.copied.length === 0);
 
   check(
-    'app.js no longer has its own code-copy handler on #chatArea',
-    !/classList\.contains\("code-copy"\)/.test(appJs),
+    'app.js no longer has its own ma-chep handler on #chatArea',
+    !/classList\.contains\("ma-chep"\)/.test(appJs),
   );
   check(
     'the document-level handler lives in chat-render.js',
-    /const codeCopyClicked = \(event\) => \{\s*var button = event\.target;\s*if \(!button \|\| !button\.classList \|\| !button\.classList\.contains\('code-copy'\)\) return;/.test(
+    /const codeCopyClicked = \(event\) => \{\s*var button = event\.target;\s*if \(!button \|\| !button\.classList \|\| !button\.classList\.contains\('ma-chep'\)\) return;/.test(
       renderJs,
     ) && /document\.addEventListener\('click', codeCopyClicked\);/.test(renderJs),
   );

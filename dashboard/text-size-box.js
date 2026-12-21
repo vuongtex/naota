@@ -13,15 +13,15 @@
 	const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 	const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ENTITIES[char]);
 
-	const hint = (text) => `<p class="ts-hint">${escapeHtml(text)}</p>`;
+	const hint = (text) => `<p class="soviec-nhac">${escapeHtml(text)}</p>`;
 
 	function levelButton(level, label, current) {
 		const pressed = level === current;
-		const classes = pressed ? 'seg-btn sel' : 'seg-btn';
+		const classes = pressed ? 'khuc-nut sel' : 'khuc-nut';
 		return (
 			`<button type="button" class="${classes}" data-text-size="${level}" aria-pressed="${pressed}">` +
-			`<span class="ts-a ts-a-${level}" aria-hidden="true">A</span>` +
-			`<span class="seg-lb">${escapeHtml(label)}</span></button>`
+			`<span class="soviec-a soviecA-${level}" aria-hidden="true">A</span>` +
+			`<span class="khuc-lb">${escapeHtml(label)}</span></button>`
 		);
 	}
 
@@ -38,7 +38,7 @@
 		};
 		const title = escapeHtml(tr('settings.textsize.title'));
 		const header =
-			`<div class="ts-head"><b>${title}</b>` +
+			`<div class="soviec-dau"><b>${title}</b>` +
 			`<small>${escapeHtml(tr('settings.textsize.sub'))}</small></div>`;
 		if (!sizes.touch()) {
 			const key = onMac ? 'settings.textsize.desktop_mac' : 'settings.textsize.desktop';
@@ -51,7 +51,7 @@
 		const note = sameAsLarge ? hint(tr('settings.textsize.capped')) : '';
 		return (
 			header +
-			`<div class="seg ts-seg" role="group" aria-label="${title}">${buttons.join('')}</div>` +
+			`<div class="seg soviec-khuc" role="group" aria-label="${title}">${buttons.join('')}</div>` +
 			note
 		);
 	}

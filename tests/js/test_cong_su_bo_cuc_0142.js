@@ -266,16 +266,16 @@ function checkEdgeDrag() {
 function checkLayoutRules() {
   check(
     'CSS: the left column is wider by default and follows the drag variable; handles only on wide screens',
-    /\.wspage > \.ws-left \{ width: var\(--ws-left-w, clamp\(240px, 24vw, 320px\)\);/.test(css) &&
-      /\.wspage > \.ws-right \{ width: var\(--ws-right-w, 350px\);/.test(css) &&
-      /\.ws-resize \{ display: none; \}/.test(css) &&
+    /\.na-wspage > \.kgian-trai \{ width: var\(--ws-left-w, clamp\(240px, 24vw, 320px\)\);/.test(css) &&
+      /\.na-wspage > \.kgian-phai \{ width: var\(--ws-right-w, 350px\);/.test(css) &&
+      /\.kgian-keo \{ display: none; \}/.test(css) &&
       /cursor: col-resize; touch-action: none;/.test(css),
   );
   // The owner took back the 120ch widening (answers reached the outline bar); the assistant page
   // uses the main chat's measure, now 100ch (see test_answer_width.js).
   check(
     'CSS: no 120ch widening on the assistant page any more (same measure as the main chat)',
-    !/\.wspage\.right-open \.ws-slot \.msg-naota \.bubble \{ max-width: min\(120ch/.test(css),
+    !/\.na-wspage\.right-open \.kgian-slot \.msg-naota \.bubble \{ max-width: min\(120ch/.test(css),
   );
   // Found in the pre-release review.
   check(
@@ -315,7 +315,7 @@ function checkLayoutRules() {
 
   check(
     'narrow laptops 1061-1240px: the right column keeps its old default width',
-    /@media \(min-width: 1061px\) and \(max-width: 1240px\) \{\s*\.wspage > \.ws-right \{ width: var\(--ws-right-w, 272px\); \}/.test(
+    /@media \(min-width: 1061px\) and \(max-width: 1240px\) \{\s*\.na-wspage > \.kgian-phai \{ width: var\(--ws-right-w, 272px\); \}/.test(
       css,
     ),
   );

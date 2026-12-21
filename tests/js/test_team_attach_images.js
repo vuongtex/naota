@@ -23,7 +23,7 @@ let h = T.fileChipHtml(
 );
 check(
   "picture chip: the lightbox link class and the sender's file name",
-  /class="tm-file is-img nt-img-link"/.test(h) && /data-img-ten="Ảnh &lt;1&gt;\.png"/.test(h),
+  /class="doi-tep is-img nt-img-link"/.test(h) && /data-img-ten="Ảnh &lt;1&gt;\.png"/.test(h),
   h,
 );
 check(
@@ -43,7 +43,7 @@ check('picture chip: zoom hint', h.includes('title="' + vi['chat.att_zoom'] + '"
 h = T.fileChipHtml({ path: 'docs/report.pdf', name: 'report.pdf' }, 0);
 check(
   'other file: a plain link, no lightbox, no version when the time is unknown',
-  /^<a class="tm-file" href="\/files\/raw\?brain=brain&amp;path=docs%2Freport\.pdf"/.test(h) &&
+  /^<a class="doi-tep" href="\/files\/raw\?brain=brain&amp;path=docs%2Freport\.pdf"/.test(h) &&
     !/nt-img-link/.test(h),
   h,
 );
@@ -81,7 +81,7 @@ delete global.window;
 
 check(
   'CSS: a failed picture shows one name, not two',
-  /\.tm-file\.is-img \.chat-img-gone \+ span \{ display: none; \}/.test(css),
+  /\.doi-tep\.is-img \.tro-anh-gone \+ span \{ display: none; \}/.test(css),
 );
 
 if (fails) {

@@ -229,7 +229,7 @@ async function checkFreshInstall() {
   const html = app.modal.innerHTML;
   check('inspect called with the brain', posted(app, '/plugins/inspect'));
   check('nothing installed before the click', !posted(app, '/plugins/install'));
-  check('confirmation shows the red code warning', html.includes('pkm-canh do'));
+  check('confirmation shows the red code warning', html.includes('goim-canh3 do'));
   check(
     'confirmation shows tool + min_mode',
     html.includes('zip_demo_echo') && html.includes('được ghi file'),

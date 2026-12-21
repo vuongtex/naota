@@ -51,19 +51,19 @@ check(
   'bật, phiên dùng được: chữ trạng thái Bật, không có nút mở phiên mới',
   h.includes(vi['resonance.t0_state_on']) &&
     h.includes(vi['resonance.a1_on_note']) &&
-    !h.includes('rsa-new-session'),
+    !h.includes('cong-moi-phien'),
 );
 h = RA.panelHtml(on, 'needs_new_session', []);
 check(
   'P2: bật trong phiên mở trước lúc cấp mã: nói rõ và có nút Mở cuộc trò chuyện mới',
   h.includes(vi['resonance.a1_needs_new_session']) &&
-    h.includes('rsa-new-session') &&
+    h.includes('cong-moi-phien') &&
     h.includes(vi['resonance.a1_open_new']) &&
     !h.includes(vi['resonance.a1_on_note']),
 );
 check(
   'P2: phiên cần mở mới nhưng công tắc tắt thì không đưa nút (chưa có gì để dùng)',
-  !RA.panelHtml(off, 'needs_new_session', []).includes('rsa-new-session'),
+  !RA.panelHtml(off, 'needs_new_session', []).includes('cong-moi-phien'),
 );
 h = RA.panelHtml(Object.assign({}, on, { status: 'missing' }), null, []);
 check(
@@ -187,7 +187,7 @@ check(
 );
 check(
   'trang Cài đặt có chỗ cho danh sách trợ lý, nạp resonance-agent.js sau chat-resonance.js',
-  HTML.includes('id="resonanceAgents"') &&
+  HTML.includes('id="resonanceTroly2"') &&
     HTML.indexOf('/static/chat-resonance.js') > 0 &&
     HTML.indexOf('/static/chat-resonance.js') < HTML.indexOf('/static/resonance-agent.js'),
 );
@@ -309,24 +309,24 @@ const host = {
   );
   check(
     'P2 phiên cũ: có câu giải thích và nút mở cuộc mới',
-    host.innerHTML.includes('rsa-new-session') &&
+    host.innerHTML.includes('cong-moi-phien') &&
       host.innerHTML.includes(vi['resonance.a1_needs_new_session']),
   );
   await RA.mount(host, { slug: 'viet-bai', sessionId: 'cu' }); // F5 / gắn lại khối
   check(
     'P2 tải lại trang: vẫn còn nút (không mất theo biến tạm)',
-    host.innerHTML.includes('rsa-new-session'),
+    host.innerHTML.includes('cong-moi-phien'),
   );
   current = 'moi';
   await RA.refresh(); // người dùng mở cuộc mới
   check(
     'P2 đổi sang phiên mới: host nói dùng được, hết nút, hiện trạng thái bật',
-    !host.innerHTML.includes('rsa-new-session') &&
+    !host.innerHTML.includes('cong-moi-phien') &&
       host.innerHTML.includes(vi['resonance.a1_on_note']),
   );
   current = 'cu';
   await RA.mount(host, { slug: 'viet-bai', sessionId: 'cu' }); // bật ở Cài đặt rồi quay lại phiên cũ
-  check('P2 quay lại phiên cũ: nút trở lại', host.innerHTML.includes('rsa-new-session'));
+  check('P2 quay lại phiên cũ: nút trở lại', host.innerHTML.includes('cong-moi-phien'));
   check(
     'P2 không tự gán ready ở phía trình duyệt',
     !/refresh\("ready"\)/.test(SRC) && !/S\.session\b/.test(SRC),

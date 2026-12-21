@@ -19,7 +19,7 @@
        "naota.textSize". Máy nhỏ thì hai mức lớn bị chặn để bố cục không hẹp dưới NARROWEST.
        mobile-chat.js đọc scale() để phân biệt tỉ lệ này với phóng bằng tay. Phải đứng SAU thẻ viewport
        và TRƯỚC stylesheet đầu tiên. -->
-  <script id="textSizeBoot">(function () {
+  <script id="chuCoBoot">(function () {
     var STORE_KEY = "naota.textSize";
     var FACTOR = { s: 0.9, m: 1, l: 1.12, xl: 1.25 };
     var NARROWEST = 300;
@@ -130,90 +130,90 @@
   })();</script>
 </head>
 <body>
-  <!-- Màn hình khởi động (boot-splash.js): hiện từ lần vẽ đầu, tắt khi trang đầu tiên có dữ liệu.
+  <!-- Màn hình khởi động (mo-splash.js): hiện từ lần vẽ đầu, tắt khi trang đầu tiên có dữ liệu.
        Chữ lấy từ từ điển (data-i18n); lúc từ điển chưa về thì chỉ có logo và vòng quay. -->
-  <div id="bootSplash" class="boot-splash" role="status" aria-live="polite" aria-busy="true">
-    <img class="boot-logo" src="/brand-logo?v=6" alt="" width="64" height="64">
-    <div class="boot-spin" aria-hidden="true"></div>
+  <div id="moSplash" class="mo-splash" role="status" aria-live="polite" aria-busy="true">
+    <img class="mo-logo" src="/brand-logo?v=6" alt="" width="64" height="64">
+    <div class="mo-xoay" aria-hidden="true"></div>
     <div class="boot-text" data-i18n="boot.starting"></div>
-    <div class="boot-sub" id="bootSub" data-i18n="boot.just_started" hidden></div>
+    <div class="mo-duoi" id="moDuoi" data-i18n="boot.just_started" hidden></div>
   </div>
 
   <div class="hud">
     <!-- ════ Thanh trên cùng: trái (logo, chọn bộ não), giữa (dòng trạng thái), phải (các nút) ════ -->
-    <header class="hud-top">
+    <header class="man-tren">
       <!-- Chỉ điện thoại: nút mở ngăn điều hướng. -->
-      <button class="hud-icon-btn nav-toggle-btn" id="navToggle" title="Menu" aria-label="Mở menu" data-i18n-title="top.menu" data-i18n-aria="top.menu_open">
+      <button class="man-hinh-nut dieuh-bat-nut" id="dieuhBat" title="Menu" aria-label="Mở menu" data-i18n-title="top.menu" data-i18n-aria="top.menu_open">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
       </button>
 
-      <div class="hud-top-left">
-        <div class="brand"><span class="brand-icon"><img src="/brand-logo" alt="" style="width:22px;height:22px;border-radius:5px;vertical-align:middle;object-fit:cover"></span> <span class="brand-text">NAOTA</span></div>
-        <div class="orb-graph-ctl navbar-brain">
-          <i data-ic="brain" class="brain-select-ico" data-ic-title="Bộ não đang chọn" data-i18n-title="top.brain_current"></i>
-          <select id="graphSource" class="graph-select">
+      <div class="man-tren-trai">
+        <div class="brand"><span class="hieu-hinh"><img src="/brand-logo" alt="" style="width:22px;height:22px;border-radius:5px;vertical-align:middle;object-fit:cover"></span> <span class="brand-text">NAOTA</span></div>
+        <div class="cau-dothi-ctl thanhdh-nao">
+          <i data-ic="brain" class="nao-chon3-hinh" data-ic-title="Bộ não đang chọn" data-i18n-title="top.brain_current"></i>
+          <select id="graphSource" class="dothi-chon3">
             <option value="brain">Brain Default</option>
           </select>
           <!-- Tạo, đổi tên, xoá bộ não và "thư mục ngoài" giờ nằm trong bảng chọn (brain-picker.js).
                Nút ẩn này còn lại chỉ vì app.js mở hộp chọn thư mục ngoài từ cú bấm của nó. -->
-          <button class="graph-folder-btn" id="pickFolderBtn" hidden tabindex="-1" aria-hidden="true"><i data-ic="folder-open"></i></button>
+          <button class="dothi-thumuc-nut" id="chonThumucNut" hidden tabindex="-1" aria-hidden="true"><i data-ic="folder-open"></i></button>
         </div>
       </div>
 
       <!-- Phần giữa không ghi tên workspace hay ngày tháng (tên vẫn có trong Cài đặt). Nó là dòng trạng
-           thái kiểu điện thoại: báo bộ não mất đăng nhập, dải việc nền (#bgStrip, ẩn khi không có việc),
+           thái kiểu điện thoại: báo bộ não mất đăng nhập, dải việc nền (#nenStrip, ẩn khi không có việc),
            thông báo mới trượt qua vài giây, lịch hẹn sắp tới thì đếm ngược. -->
-      <div class="hud-center-title">
-        <span class="engine-banner" id="engineBanner" hidden></span>
-        <div class="status-line" id="statusLine">
-          <button type="button" class="status-appt" id="statusAppt" hidden></button>
-          <div class="bg-strip" id="bgStrip" hidden></div>
-          <div class="status-notice" id="statusNotice" role="status" aria-live="polite" hidden></div>
+      <div class="man-center-tde">
+        <span class="may-bang2" id="mayBang2" hidden></span>
+        <div class="tthai-dong" id="statusLine">
+          <button type="button" class="tthai-appt" id="tthaiAppt" hidden></button>
+          <div class="bg-strip" id="nenStrip" hidden></div>
+          <div class="tthai-notice" id="statusNotice" role="status" aria-live="polite" hidden></div>
         </div>
       </div>
 
       <!-- Bên phải: chuông (đặt ở góc phải cho khớp hộp thông báo ghim right:18px), nút cài app, âm thanh,
            sáng/tối (luôn hiện), rồi cụm nút ẩn ở các trang quản lý. -->
-      <div class="hud-top-right">
-        <button class="notification-trigger" id="notificationTrigger" type="button" aria-haspopup="dialog" aria-expanded="false"
+      <div class="man-tren-phai">
+        <button class="thongbao-kich" id="thongbaoKich" type="button" aria-haspopup="dialog" aria-expanded="false"
                 title="Mở hộp thư Thông báo" data-i18n-title="top.notifications" aria-label="Mở hộp thư Thông báo" data-i18n-aria="top.notifications">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>
-          <span class="notification-trigger-label" data-i18n="noti.label">Thông báo</span>
-          <span class="notification-badge" id="notificationBadge" hidden>0</span>
+          <span class="thongbao-kich-nhan2" data-i18n="noti.label">Thông báo</span>
+          <span class="thongbao-huy" id="thongbaoHuy" hidden>0</span>
         </button>
         <!-- Cài NAOTA thành app riêng. Ẩn sẵn; app.js chỉ hiện khi trình duyệt phát beforeinstallprompt
              (Chrome, Edge, Android) mà trang chưa chạy như app. Safari và iPhone không có sự kiện này,
              ở đó vẫn dùng Chia sẻ, Thêm vào MH chính. -->
-        <button class="install-app-btn" id="installAppBtn" type="button" hidden
+        <button class="caidat2-ungd-nut" id="caidat2UngdNut" type="button" hidden
                 title="Cài Naota thành app riêng - mở từ Desktop/Dock, không lẫn giữa các tab" data-i18n-title="top.install_title" aria-label="Cài Naota thành app riêng" data-i18n-aria="top.install">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M12 6v6M9.5 9.5 12 12l2.5-2.5"/></svg>
-          <span class="install-app-label" data-i18n="top.install_label">Mở như app</span>
+          <span class="caidat2-ungd-nhan2" data-i18n="top.install_label">Mở như app</span>
         </button>
         <!-- Âm thanh hiệu ứng: chỉ bật hoặc tắt, không có mức to nhỏ. Loa có sóng là đang bật, loa gạch
              chéo là đang tắt; ui-sound.js đặt aria-pressed và chữ gợi ý. -->
-        <button class="hud-icon-btn sound-toggle" id="soundToggle" type="button" aria-pressed="true"
+        <button class="man-hinh-nut tieng-bat" id="tiengBat" type="button" aria-pressed="true"
                 title="Sound effects are on - click to turn them off" aria-label="Sound effects are on - click to turn them off">
-          <svg class="ic-son" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
-          <svg class="ic-soff" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>
+          <svg class="hinh-son" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <svg class="hinh-soff" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>
         </button>
         <!-- Sáng/tối: tông tối hiện mặt trăng, tông sáng hiện mặt trời (CSS chọn theo data-theme). -->
-        <button class="hud-icon-btn theme-toggle" id="themeToggle" type="button" aria-pressed="false"
+        <button class="man-hinh-nut theme-bat" id="themeBat" type="button" aria-pressed="false"
                 title="Đang dùng tông tối - bấm để chuyển sang tông sáng" aria-label="Đang dùng tông tối - bấm để chuyển sang tông sáng">
-          <svg class="ic-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>
-          <svg class="ic-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.1"/><path d="M12 2.6v2.1M12 19.3v2.1M4.35 4.35l1.5 1.5M18.15 18.15l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.35 19.65l1.5-1.5M18.15 5.85l1.5-1.5"/></svg>
+          <svg class="hinh-trang2" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>
+          <svg class="hinh-troi" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.1"/><path d="M12 2.6v2.1M12 19.3v2.1M4.35 4.35l1.5 1.5M18.15 18.15l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.35 19.65l1.5-1.5M18.15 5.85l1.5-1.5"/></svg>
         </button>
         <!-- Cụm nút của màn chính. Không có nút loa ở đây: công tắc đọc trả lời chỉ còn ở thanh nhập
              (#ttsToggleBar), ngay cạnh chỗ gõ, có cả trên màn hẹp. -->
-        <div class="hud-actions">
-          <button class="studio-open-btn" id="studioOpenBtn" title="Studio - Agents, Skills, Workflows" data-i18n-title="top.studio_title">▦ Studio</button>
-          <button class="hud-icon-btn" id="settingsBtn" title="Cài đặt" data-i18n-title="page.settings.label">
+        <div class="man-lam">
+          <button class="xuong2-mo-nut" id="xuong2MoNut" title="Studio - Agents, Skills, Workflows" data-i18n-title="top.studio_title">▦ Studio</button>
+          <button class="man-hinh-nut" id="settingsBtn" title="Cài đặt" data-i18n-title="page.settings.label">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
           </button>
-          <button class="hud-icon-btn" id="resetBtn" title="Reset hội thoại" data-i18n-title="top.reset">
+          <button class="man-hinh-nut" id="resetBtn" title="Reset hội thoại" data-i18n-title="top.reset">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.7 3M3 4v5h5"/></svg>
           </button>
           <!-- Chỉ điện thoại: mở hội thoại mới. -->
-          <button class="hud-icon-btn new-chat-btn" id="newChatBtn" title="Hội thoại mới" data-i18n-title="top.new_chat" aria-label="Hội thoại mới" data-i18n-aria="top.new_chat">
+          <button class="man-hinh-nut moi-tro-nut" id="newChatBtn" title="Hội thoại mới" data-i18n-title="top.new_chat" aria-label="Hội thoại mới" data-i18n-aria="top.new_chat">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
         </div>
@@ -223,148 +223,148 @@
     <!-- ════ Hộp thư Thông báo: bản cập nhật, tin cộng đồng ════
          Một danh sách có nút lọc. bell-panel.js (nạp khi cần) vẽ menu lọc và danh sách;
          notifications.js giữ dữ liệu và các thao tác. -->
-    <div class="notification-shade" id="notificationShade" hidden></div>
-    <aside class="notification-panel" id="notificationPanel" role="dialog" aria-modal="false" aria-label="Hộp thư Thông báo" data-i18n-aria="top.notifications" aria-hidden="true" hidden>
-      <div class="noti-head">
-        <div class="noti-title" data-i18n="noti.label">Thông báo</div>
-        <span class="noti-count" id="notificationCount" hidden>0</span>
-        <span class="noti-sp"></span>
-        <button class="noti-close" id="notificationClose" type="button" aria-label="Đóng" data-i18n-aria="common.close">×</button>
+    <div class="thongbao-bong" id="notificationShade" hidden></div>
+    <aside class="thongbao-khung" id="thongbaoKhung" role="dialog" aria-modal="false" aria-label="Hộp thư Thông báo" data-i18n-aria="top.notifications" aria-hidden="true" hidden>
+      <div class="bao-dau">
+        <div class="bao-tde" data-i18n="noti.label">Thông báo</div>
+        <span class="bao-dem" id="thongbaoDem" hidden>0</span>
+        <span class="bao-sp"></span>
+        <button class="bao-dong" id="notificationClose" type="button" aria-label="Đóng" data-i18n-aria="common.close">×</button>
       </div>
-      <div class="noti-bar">
-        <button class="noti-filter-btn c-all" id="notiFilterBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="notiFilterMenu"><span class="noti-fdot"></span><span id="notiFilterLabel" data-i18n="noti.cat_all">Tất cả</span><i data-ic="chevron-down"></i></button>
-        <button class="noti-text-btn primary" id="notificationReadAll" type="button" data-i18n="noti.read_all_f">Đọc hết</button>
-        <div class="noti-menu" id="notiFilterMenu" role="menu" hidden></div>
+      <div class="bao-thanh">
+        <button class="bao-loc-nut c-all" id="baoLocNut" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="baoLocBang"><span class="bao-fdot"></span><span id="baoLocNhan2" data-i18n="noti.cat_all">Tất cả</span><i data-ic="chevron-down"></i></button>
+        <button class="bao-chu-nut primary" id="notificationReadAll" type="button" data-i18n="noti.read_all_f">Đọc hết</button>
+        <div class="bao-bang" id="baoLocBang" role="menu" hidden></div>
       </div>
-      <div class="noti-list" id="notificationList"><div class="noti-loading" data-i18n="noti.loading">Đang tải thông báo…</div></div>
+      <div class="bao-ds" id="thongbaoDs"><div class="bao-loading" data-i18n="noti.loading">Đang tải thông báo…</div></div>
       <!-- Thông báo đẩy. Chỗ nào trình duyệt không cho (http trần, iPhone chưa cài app) thì khối này
            ẩn và nói rõ lý do, thay vì để một nút bấm không ăn. -->
-      <div class="noti-push" id="notificationPush" hidden>
-        <div class="noti-push-main">
-          <span class="noti-push-title" data-i18n="noti.push">Thông báo đẩy</span>
-          <span class="noti-push-note" id="notificationPushNote" data-i18n="noti.push_note">Báo cả khi bạn không mở Naota</span>
+      <div class="bao-day" id="thongbaoDay" hidden>
+        <div class="bao-day-chinh">
+          <span class="bao-day-tde" data-i18n="noti.push">Thông báo đẩy</span>
+          <span class="bao-day-ghi" id="thongbaoDayGhi" data-i18n="noti.push_note">Báo cả khi bạn không mở Naota</span>
         </div>
-        <button class="noti-text-btn" id="notificationPushTest" type="button" hidden data-i18n="noti.push_test">Gửi thử</button>
-        <button class="noti-text-btn primary" id="notificationPushToggle" type="button" data-i18n="noti.push_on">Bật</button>
-        <label class="noti-push-hide" id="notificationPushHideRow" hidden><input type="checkbox" id="notificationPushHide"> <span data-i18n="noti.push_hide">Ẩn nội dung trên thông báo đẩy</span></label>
-        <label class="noti-push-hide" id="notificationPushEveryRow" hidden><input type="checkbox" id="notificationPushEvery"> <span data-i18n="noti.push_every">Báo mỗi câu trả lời khi bạn không xem hội thoại đó</span></label>
+        <button class="bao-chu-nut" id="thongbaoDayThu" type="button" hidden data-i18n="noti.push_test">Gửi thử</button>
+        <button class="bao-chu-nut primary" id="thongbaoDayBat" type="button" data-i18n="noti.push_on">Bật</button>
+        <label class="bao-day-an2" id="notificationPushHideRow" hidden><input type="checkbox" id="notificationPushHide"> <span data-i18n="noti.push_hide">Ẩn nội dung trên thông báo đẩy</span></label>
+        <label class="bao-day-an2" id="notificationPushEveryRow" hidden><input type="checkbox" id="notificationPushEvery"> <span data-i18n="noti.push_every">Báo mỗi câu trả lời khi bạn không xem hội thoại đó</span></label>
       </div>
-      <div class="noti-foot">
-        <button class="noti-text-btn" id="notificationRefresh" type="button" data-i18n="noti.refresh">↻ Làm mới</button>
-        <button class="noti-text-btn primary" id="notificationOpenUpdates" type="button" data-i18n="noti.open_updates">Xem nhật ký cập nhật →</button>
+      <div class="bao-chan">
+        <button class="bao-chu-nut" id="notificationRefresh" type="button" data-i18n="noti.refresh">↻ Làm mới</button>
+        <button class="bao-chu-nut primary" id="notificationOpenUpdates" type="button" data-i18n="noti.open_updates">Xem nhật ký cập nhật →</button>
       </div>
     </aside>
 
     <!-- ════ Thân màn chính, ba cột: cây Vault | đồ thị bộ não | hội thoại ════ -->
-    <div class="hud-body">
+    <div class="man-than">
 
       <!-- Cột trái: cây thư mục của vault và ô tìm ghi chú. -->
-      <aside class="hud-left">
+      <aside class="man-trai">
         <!-- Nút mở lại khi cột đang thu (body.vault-thu). CSS ẩn sẵn; chỉ dùng ở màn chính, không đi theo
              cây sang tab "Thư mục" của trang Trò chuyện. -->
-        <button class="vault-expand" id="vtExpand" title="Mở lại panel Vault" data-i18n-title="vault.expand" aria-label="Mở lại panel Vault" data-i18n-aria="vault.expand"><i data-ic="panel-left"></i></button>
-        <div class="vault-head">
-          <span class="vault-title" data-i18n="vault.title">VAULT</span>
-          <span class="vault-tools">
-            <button class="mini-btn" id="vtNewFile" title="Tạo file mới ở gốc brain" data-i18n-title="vault.new_file">＋</button>
-            <button class="mini-btn" id="vtNewDir" title="Tạo thư mục mới ở gốc brain" data-i18n-title="vault.new_dir"><i data-ic="folder-plus"></i></button>
-            <button class="mini-btn" id="vtDaily" title="Nhật ký hôm nay (Ctrl+D / Cmd+D khi đang ở khung ghi chú)" data-i18n-title="vault.daily"><i data-ic="calendar"></i></button>
-            <button class="mini-btn" id="vtRefresh" title="Làm mới cây" data-i18n-title="vault.refresh">⟳</button>
-            <button class="mini-btn" id="vtCollapse" title="Thu gọn panel Vault (như sidebar)" data-i18n-title="vault.collapse"><i data-ic="panel-left"></i></button>
+        <button class="kho2-mora" id="caythuMora" title="Mở lại panel Vault" data-i18n-title="vault.expand" aria-label="Mở lại panel Vault" data-i18n-aria="vault.expand"><i data-ic="panel-left"></i></button>
+        <div class="kho2-dau">
+          <span class="kho2-tde" data-i18n="vault.title">VAULT</span>
+          <span class="kho2-congcu">
+            <button class="nho2-nut" id="caythuMoiTep" title="Tạo file mới ở gốc brain" data-i18n-title="vault.new_file">＋</button>
+            <button class="nho2-nut" id="caythuMoiDir" title="Tạo thư mục mới ở gốc brain" data-i18n-title="vault.new_dir"><i data-ic="folder-plus"></i></button>
+            <button class="nho2-nut" id="caythuDaily" title="Nhật ký hôm nay (Ctrl+D / Cmd+D khi đang ở khung ghi chú)" data-i18n-title="vault.daily"><i data-ic="calendar"></i></button>
+            <button class="nho2-nut" id="caythuRefresh" title="Làm mới cây" data-i18n-title="vault.refresh">⟳</button>
+            <button class="nho2-nut" id="caythuThu" title="Thu gọn panel Vault (như sidebar)" data-i18n-title="vault.collapse"><i data-ic="panel-left"></i></button>
           </span>
         </div>
-        <div class="vault-search">
-          <i class="vs-ico" data-ic="search"></i>
+        <div class="kho2-tim">
+          <i class="loc-hinh" data-ic="search"></i>
           <!-- data-esc: ô này tự xử phím Esc (xoá chữ, về cây). Trình sửa ghi chú nghe Esc ở cấp document,
                nên thiếu dấu này thì Esc ở đây lại đóng mất file đang mở. -->
-          <input id="vaultSearch" type="text" data-esc placeholder="Tìm note..." data-i18n-ph="vault.search_ph" spellcheck="false" autocomplete="off">
-          <button class="vs-clear" id="vaultSearchClear" title="Xoá tìm kiếm" data-i18n-title="vault.search_clear" hidden><i data-ic="x"></i></button>
+          <input id="kho2Tim" type="text" data-esc placeholder="Tìm note..." data-i18n-ph="vault.search_ph" spellcheck="false" autocomplete="off">
+          <button class="loc-xoa3" id="kho2TimXoa3" title="Xoá tìm kiếm" data-i18n-title="vault.search_clear" hidden><i data-ic="x"></i></button>
         </div>
-        <div class="vault-modes">
-          <button class="vs-chip active" id="vsModeName" data-mode="name" title="Lọc nhanh theo tên trong cây" data-i18n-title="vault.mode_name_title" data-i18n="vault.mode_name">Tên</button>
-          <button class="vs-chip" id="vsModeContent" data-mode="content" title="Tìm sâu theo nội dung (quét toàn vault)" data-i18n-title="vault.mode_content_title" data-i18n="vault.mode_content">Nội dung</button>
+        <div class="kho2-modes">
+          <button class="loc-the active" id="locChedoTen" data-mode="name" title="Lọc nhanh theo tên trong cây" data-i18n-title="vault.mode_name_title" data-i18n="vault.mode_name">Tên</button>
+          <button class="loc-the" id="locChedoNoidung" data-mode="content" title="Tìm sâu theo nội dung (quét toàn vault)" data-i18n-title="vault.mode_content_title" data-i18n="vault.mode_content">Nội dung</button>
         </div>
-        <div class="vault-tree" id="vaultTree"><div class="vt-info" data-i18n="common.loading">Đang tải…</div></div>
-        <div class="vault-results" id="vaultResults" hidden></div>
+        <div class="kho2-tree" id="kho2Tree"><div class="caythu-tin2" data-i18n="common.loading">Đang tải…</div></div>
+        <div class="kho2-results" id="kho2Results" hidden></div>
       </aside>
 
       <!-- Cột giữa: đồ thị kiến thức và các nút nổi trên nó. -->
-      <div class="hud-center">
-        <canvas id="starfield"></canvas>
-        <div id="graph2d"></div>
-        <div class="concept-labels" id="conceptLabels"></div>
+      <div class="man-center">
+        <canvas id="na-starfield"></canvas>
+        <div id="na-graph2d"></div>
+        <div class="ykien-labels" id="ykienLabels"></div>
         <!-- Số nút và số liên kết, góc trên bên trái. Nút con mắt ẩn nó cùng nhãn thư mục và dải số liệu. -->
-        <span class="graph-stats" id="graphStats">-</span>
-        <div class="orb-overlay">
-          <div class="orb-state" id="orbState" data-i18n="orb.ready">SẴN SÀNG</div>
-          <div class="orb-interim" id="voiceInterim"></div>
+        <span class="dothi-so" id="graphStats">-</span>
+        <div class="cau-phu2">
+          <div class="cau-trthai" id="orbState" data-i18n="orb.ready">SẴN SÀNG</div>
+          <div class="cau-interim" id="voiceInterim"></div>
         </div>
-        <button class="brain-overlay-toggle" id="brainOverlayToggle" type="button" aria-pressed="false"
+        <button class="nao-phu2-bat" id="naoPhu2Bat" type="button" aria-pressed="false"
                 aria-label="Ẩn nhãn và số liệu brain" data-i18n-aria="orb.overlay_aria"
                 title="Ẩn nhãn thư mục, số node / liên kết và số liệu Trợ lý / Kỹ năng / Quy trình" data-i18n-title="orb.overlay_title">
-          <svg class="brain-eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.75"></circle></svg>
-          <svg class="brain-eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.15A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a15 15 0 0 1-2.05 2.65M6.3 6.35C3.85 8.05 2.5 12 2.5 12s3.5 6 9.5 6a9.5 9.5 0 0 0 3.1-.52M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
+          <svg class="nao-mat-bat2" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.75"></circle></svg>
+          <svg class="nao-mat-tat" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.15A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a15 15 0 0 1-2.05 2.65M6.3 6.35C3.85 8.05 2.5 12 2.5 12s3.5 6 9.5 6a9.5 9.5 0 0 0 3.1-.52M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
         </button>
 
         <!-- Tua nhanh đời bộ não: ghi chú mọc dần theo ngày tạo (chỉ đồ thị 2D). -->
-        <button class="brain-overlay-toggle graph-timelapse-btn" id="graphTimelapseBtn" type="button" aria-pressed="false"
+        <button class="nao-phu2-bat dothi-timelapse-nut" id="dothiTimelapseNut" type="button" aria-pressed="false"
                 aria-label="Chiếu timelapse cuộc đời brain" data-i18n-aria="orb.timelapse_aria"
                 title="Timelapse: xem lại brain lớn lên từ note đầu tiên tới giờ" data-i18n-title="orb.timelapse_title">
-          <svg class="tl-play" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3.5 2"></path></svg>
-          <svg class="tl-stop" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><rect x="9" y="9" width="6" height="6" rx="1"></rect></svg>
+          <svg class="tua-play" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3.5 2"></path></svg>
+          <svg class="tua-dung" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><rect x="9" y="9" width="6" height="6" rx="1"></rect></svg>
         </button>
 
-        <!-- Phóng khoang não ra toàn màn: chỉ hiện trên điện thoại (console.css .brain-max-btn), vì trên
+        <!-- Phóng khoang não ra toàn màn: chỉ hiện trên điện thoại (console.css .nao-toida-nut), vì trên
              máy tính nó đã chiếm cả cột giữa. -->
-        <button class="brain-overlay-toggle brain-max-btn" id="brainMaxBtn" type="button" aria-pressed="false"
+        <button class="nao-phu2-bat nao-toida-nut" id="brainMaxBtn" type="button" aria-pressed="false"
                 aria-label="Bung khoang não toàn màn" data-i18n-aria="orb.max_aria"
                 title="Bung khoang não ra toàn màn để nhìn rõ đồ thị" data-i18n-title="orb.max_title">
-          <svg class="bmx-in" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4"></path></svg>
-          <svg class="bmx-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h4a2 2 0 0 0 2-2V4M20 10h-4a2 2 0 0 1-2-2V4M4 14h4a2 2 0 0 1 2 2v4M20 14h-4a2 2 0 0 0-2 2v4"></path></svg>
+          <svg class="bung-vao" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4"></path></svg>
+          <svg class="bung-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h4a2 2 0 0 0 2-2V4M20 10h-4a2 2 0 0 1-2-2V4M4 14h4a2 2 0 0 1 2 2v4M20 14h-4a2 2 0 0 0-2 2v4"></path></svg>
         </button>
 
         <!-- Đếm trợ lý, kỹ năng, quy trình; bấm vào là mở Studio đúng tab. -->
-        <div class="brain-stats" id="brainStats">
-          <button class="bstat" data-tab="agents" title="Mở Studio · Agents" data-i18n-title="orb.stat_agents"><span class="bstat-num" id="statAgents">-</span> <span class="bstat-lbl" data-i18n="orb.lbl_agents">AGENTS</span></button>
-          <span class="bstat-sep"></span>
-          <button class="bstat" data-tab="skills" title="Mở Studio · Skills" data-i18n-title="orb.stat_skills"><span class="bstat-num" id="statSkills">-</span> <span class="bstat-lbl" data-i18n="orb.lbl_skills">SKILLS</span></button>
-          <span class="bstat-sep"></span>
-          <button class="bstat" data-tab="workflows" title="Mở Studio · Workflows" data-i18n-title="orb.stat_workflows"><span class="bstat-num" id="statWorkflows">-</span> <span class="bstat-lbl" data-i18n="orb.lbl_workflows">WORKFLOWS</span></button>
+        <div class="nao-so" id="naoSo">
+          <button class="demnao" data-tab="agents" title="Mở Studio · Agents" data-i18n-title="orb.stat_agents"><span class="demnao-so2" id="statAgents">-</span> <span class="demnao-nhan2" data-i18n="orb.lbl_agents">AGENTS</span></button>
+          <span class="demnao-ngan"></span>
+          <button class="demnao" data-tab="skills" title="Mở Studio · Skills" data-i18n-title="orb.stat_skills"><span class="demnao-so2" id="statSkills">-</span> <span class="demnao-nhan2" data-i18n="orb.lbl_skills">SKILLS</span></button>
+          <span class="demnao-ngan"></span>
+          <button class="demnao" data-tab="workflows" title="Mở Studio · Workflows" data-i18n-title="orb.stat_workflows"><span class="demnao-so2" id="statWorkflows">-</span> <span class="demnao-nhan2" data-i18n="orb.lbl_workflows">WORKFLOWS</span></button>
         </div>
 
-        <!-- Khung sửa ghi chú: nằm tuyệt đối bên trong .hud-center nên che đồ thị mà cây bên trái và khung
+        <!-- Khung sửa ghi chú: nằm tuyệt đối bên trong .man-center nên che đồ thị mà cây bên trái và khung
              chat bên phải vẫn dùng được. console.js openNote() dựng thanh công cụ và thân theo loại file.
              Nút lùi/tiến đứng bên trái tên file, đúng chỗ mọi trình duyệt vẫn đặt (console.js _neVeNutLui).
-             #neShare là thanh link chia sẻ, mở khi bấm nút Chia sẻ; lớp .jvfe-share dùng chung CSS với
+             #suaChia là thanh link chia sẻ, mở khi bấm nút Chia sẻ; lớp .sotep-chia dùng chung CSS với
              trình sửa dạng hộp (file-editor.js). -->
-        <div class="note-editor" id="noteEditor" hidden>
-          <div class="ne-bar">
-            <span class="ne-nav" id="neNav"></span>
-            <span class="ne-title" id="neTitle">note.md</span>
-            <span class="ne-actions" id="neActions"></span>
+        <div class="ghi-trinhsua" id="noteEditor" hidden>
+          <div class="sua-thanh">
+            <span class="sua-dh" id="suaDh"></span>
+            <span class="sua-tde" id="suaTde">note.md</span>
+            <span class="sua-lam" id="suaLam"></span>
           </div>
-          <div class="ne-share jvfe-share" id="neShare" hidden></div>
-          <div class="ne-body" id="neBody"></div>
+          <div class="sua-chia sotep-chia" id="suaChia" hidden></div>
+          <div class="sua-than" id="neBody"></div>
         </div>
       </div>
 
       <!-- Cột phải: hội thoại và khối cài đặt nhanh. -->
-      <aside class="hud-right">
+      <aside class="man-phai">
         <!-- Nút mở lại khi khung hội thoại đang thu (body.chatcol-thu, chỉ máy tính). CSS ẩn sẵn; trên
              điện thoại cột này chính là khung chat nên không thu. -->
-        <button class="chatcol-expand" id="chatColMo" title="Mở lại khung hội thoại" data-i18n-title="chat.col_expand" aria-label="Mở lại khung hội thoại" data-i18n-aria="chat.col_expand"><i data-ic="panel-left"></i></button>
+        <button class="cottro-mora" id="troCotMo4" title="Mở lại khung hội thoại" data-i18n-title="chat.col_expand" aria-label="Mở lại khung hội thoại" data-i18n-aria="chat.col_expand"><i data-ic="panel-left"></i></button>
         <div class="panel-label">
           <span data-i18n="chat.panel">HỘI THOẠI</span>
           <!-- Nhãn project: sessions-ui.js vẽ vào khi lượt chat thuộc một project; để trống thì co về 0. -->
-          <span class="proj-chip-host" id="projChipHost"></span>
+          <span class="proj-chip-host" id="duan2TheChua"></span>
           <span class="panel-acts">
-            <button class="mini-btn" id="chatZoomBtn" title="Mở trang Trò chuyện (khung chat toàn màn)" data-i18n-title="chat.zoom"><i data-ic="maximize"></i></button>
-            <button class="mini-btn chatcol-thu-btn" id="chatColThu" title="Thu khung hội thoại sang phải (như thu sidebar)" data-i18n-title="chat.col_collapse"><i data-ic="panel-left"></i></button>
+            <button class="nho2-nut" id="troPhongNut" title="Mở trang Trò chuyện (khung chat toàn màn)" data-i18n-title="chat.zoom"><i data-ic="maximize"></i></button>
+            <button class="nho2-nut cottro-thu5-nut" id="troCotThu5" title="Thu khung hội thoại sang phải (như thu sidebar)" data-i18n-title="chat.col_collapse"><i data-ic="panel-left"></i></button>
           </span>
         </div>
-        <!-- Thanh cuộc gọi (call-bar.js), hiện khi bấm mic gọi Naota. Có tên trong CHAT_NODE_IDS
+        <!-- Thanh cuộc gọi (goi-thanh.js), hiện khi bấm mic gọi Naota. Có tên trong CHAT_NODE_IDS
              (console.js) nên đi theo khung chat sang trang Trò chuyện. -->
-        <div class="call-bar" id="callBar" hidden></div>
+        <div class="goi-thanh" id="callBar" hidden></div>
         <!-- Khung tin nhắn. Trạng thái "đang nghĩ, đang gọi công cụ" hiện ngay trong khung này (app.js
              showActivity) nên đi theo cả khi phóng to chat. Phần tự học nằm ở trang "Tự học". -->
         <div class="transcript" id="chatArea" data-i18n-empty="chat.empty_hint" data-empty-hint="Nói hoặc gõ để bắt đầu hội thoại với Naota."></div>
@@ -372,105 +372,105 @@
         <!-- ════ Cài đặt nhanh ════
              console.js chuyển khối này vào trang Cài đặt; lúc khác nó nằm trong #quickSetHolder.
              Một cột, mỗi thẻ một việc: lưới hai cột cũ để thẻ ngắn bị thẻ dài kéo giãn, hở cả mảng trống.
-             Trong thẻ, mỗi hàng là "nhãn trái, ô chọn phải" (.qs-field) cho gọn bề cao. -->
-        <details class="quick-set" id="quickSet" open>
+             Trong thẻ, mỗi hàng là "nhãn trái, ô chọn phải" (.nhanh-truong) cho gọn bề cao. -->
+        <details class="nhanh2-dat" id="quickSet" open>
           <summary class="panel-label" style="cursor:pointer;list-style:none;user-select:none">
-            <i data-ic="settings"></i> <span data-i18n="qs.title">CÀI ĐẶT NHANH</span> <i class="qs-caret" data-ic="chevron-right"></i>
+            <i data-ic="settings"></i> <span data-i18n="qs.title">CÀI ĐẶT NHANH</span> <i class="nhanh-mui2" data-ic="chevron-right"></i>
           </summary>
-          <div class="quick-set-body">
+          <div class="nhanh2-dat-than">
 
             <!-- Ngôn ngữ (console.js vẽ vào khi mở Cài đặt). Đứng trên thẻ giọng nói vì giọng đọc tuỳ ngôn ngữ. -->
-            <div id="replyLangHost" data-settings-section="general"></div>
+            <div id="dapNguChua" data-settings-section="general"></div>
 
             <!-- ──── Giọng nói ────
                  Một thẻ, mọi ô tự lưu khi đổi, không có nút Lưu. Những gì máy tự lo được thì không còn ô
                  nhập; giá trị cũ đã lưu vẫn được đọc. console.js renderVoiceCard() đổ lựa chọn và gắn sự
-                 kiện. Khung để tĩnh ở đây cho data-i18n dịch được và #rateSel giữ sự kiện của app.js. -->
-            <div class="qs-block" id="voiceCard" data-settings-section="voice">
-              <div class="popover-label" data-i18n="settings.vc_title">GIỌNG NÓI</div>
+                 kiện. Khung để tĩnh ở đây cho data-i18n dịch được và #rateChon2 giữ sự kiện của app.js. -->
+            <div class="nhanh-khoi" id="voiceCard" data-settings-section="voice">
+              <div class="noi2-nhan2" data-i18n="settings.vc_title">GIỌNG NÓI</div>
               <!-- Nói rõ sẽ NGHE giọng nào: đường gọi và giọng của nó, rồi giọng đọc chat, kèm nam/nữ
                    (voice-catalog.js). Lý do: cuộc gọi ChatGPT Live nói bằng danh sách giọng riêng, nên chọn
                    giọng nữ mà vẫn nghe giọng nam. -->
-              <div class="vc-now" id="vcNow" role="status"></div>
-              <div class="qs-field vc-field">
-                <div class="vc-lblcol">
-                  <label class="qs-lbl" for="vcVoice" id="vcVoiceLbl" data-i18n="settings.vc_voice">Giọng Naota</label>
-                  <div class="vc-sub" id="vcVoiceSub"></div>
+              <div class="giong-nay" id="giongNay" role="status"></div>
+              <div class="nhanh-truong giong-truong">
+                <div class="giong-lblcol">
+                  <label class="nhanh-nhan2" for="giongGiong" id="giongGiongNhan2" data-i18n="settings.vc_voice">Giọng Naota</label>
+                  <div class="giong-duoi" id="giongGiongDuoi"></div>
                 </div>
                 <div class="v2-voice-row">
-                  <select class="js-input" id="vcVoice"></select>
-                  <button class="gcard-btn ghost" type="button" id="vcTry" data-i18n="qs.test_voice">▶ Nghe thử</button>
-                  <span class="vc-saved" id="vcVoiceSaved" aria-live="polite"></span>
+                  <select class="nhap-o" id="giongGiong"></select>
+                  <button class="gcard-btn ghost" type="button" id="giongThu2" data-i18n="qs.test_voice">▶ Nghe thử</button>
+                  <span class="giong-daluu" id="giongGiongDaluu" aria-live="polite"></span>
                 </div>
               </div>
-              <div class="qs-hint" id="vcVoiceNote" data-i18n="qs.voice_ml_note" hidden>Tiếng Việt đọc bằng Hoài My hoặc Nam Minh, tiếng Anh bằng giọng đa ngôn ngữ, cùng giới giọng chọn.</div>
-              <div class="vc-mismatch" id="vcMismatch" role="status" hidden>
-                <span id="vcMismatchTxt"></span>
-                <button class="gcard-btn" type="button" id="vcMismatchFix"></button>
+              <div class="nhanh-nhac" id="giongGiongGhi" data-i18n="qs.voice_ml_note" hidden>Tiếng Việt đọc bằng Hoài My hoặc Nam Minh, tiếng Anh bằng giọng đa ngôn ngữ, cùng giới giọng chọn.</div>
+              <div class="giong-mismatch" id="giongMismatch" role="status" hidden>
+                <span id="giongMismatchChu"></span>
+                <button class="gcard-btn" type="button" id="giongMismatchFix"></button>
               </div>
               <!-- Giọng đọc câu trả lời và ghi chú giọng nói. Cần riêng vì ChatGPT Live và Live qua API nói
                    bằng giọng của chúng, danh sách trên khi đó là giọng của chúng. Ở đường Cơ bản danh sách
                    trên đã làm việc này, nên console.js ẩn hàng này. -->
-              <div class="qs-field vc-field" id="vcReadRow" hidden>
-                <div class="vc-lblcol">
-                  <label class="qs-lbl" for="vcReadVoice"><span data-i18n="settings.vc_read_voice">Giọng đọc câu trả lời</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></label>
-                  <div class="vc-sub" data-i18n="settings.vc_read_sub">Đọc tin trong khung chat và ghi chú giọng nói.</div>
+              <div class="nhanh-truong giong-truong" id="giongDocHang" hidden>
+                <div class="giong-lblcol">
+                  <label class="nhanh-nhan2" for="giongDocGiong"><span data-i18n="settings.vc_read_voice">Giọng đọc câu trả lời</span> <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></label>
+                  <div class="giong-duoi" data-i18n="settings.vc_read_sub">Đọc tin trong khung chat và ghi chú giọng nói.</div>
                 </div>
-                <div class="info-body" hidden data-i18n="settings.vc_read_info">Giọng đọc câu trả lời trong chat và ghi chú giọng nói gửi qua Telegram, Zalo. Cuộc gọi ChatGPT Live hay Live qua API nói bằng giọng riêng của nó nên không đổi theo ô này.</div>
+                <div class="chuthich-than" hidden data-i18n="settings.vc_read_info">Giọng đọc câu trả lời trong chat và ghi chú giọng nói gửi qua Telegram, Zalo. Cuộc gọi ChatGPT Live hay Live qua API nói bằng giọng riêng của nó nên không đổi theo ô này.</div>
                 <div class="v2-voice-row">
-                  <select class="js-input" id="vcReadVoice"></select>
-                  <button class="gcard-btn ghost" type="button" id="vcReadTry" data-i18n="qs.test_voice">▶ Nghe thử</button>
-                  <span class="vc-saved" id="vcReadSaved" aria-live="polite"></span>
+                  <select class="nhap-o" id="giongDocGiong"></select>
+                  <button class="gcard-btn ghost" type="button" id="giongDocThu2" data-i18n="qs.test_voice">▶ Nghe thử</button>
+                  <span class="giong-daluu" id="giongDocDaluu" aria-live="polite"></span>
                 </div>
               </div>
               <!-- ElevenLabs, ngay dưới danh sách lúc chọn nó. Giọng lấy theo tên từ tài khoản
                    (/voice/elevenlabs/voices); ô nhập Voice ID chỉ hiện khi không tải được danh sách. -->
-              <div id="vcEleven" hidden>
-                <div class="qs-field">
-                  <label class="qs-lbl" for="vcElKey"><span>ElevenLabs API key</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button> <span class="dim" id="vcElKeySet" data-i18n="settings.key_set" hidden>(đã có - để trống nếu không đổi)</span></label>
-                  <div class="info-body" hidden data-i18n="settings.vc_el_info">Lấy key ở elevenlabs.io, mục Developers, API Keys. Giọng bạn tự nhân bản trên ElevenLabs cũng có trong danh sách. Model Multilingual v2 không đọc được tiếng Việt, nên câu tiếng Việt tự dùng Flash v2.5.</div>
-                  <input class="js-input" id="vcElKey" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-ph="settings.eleven_ph" placeholder="Dán API key ElevenLabs">
+              <div id="giongEleven" hidden>
+                <div class="nhanh-truong">
+                  <label class="nhanh-nhan2" for="giongElKhoa"><span>ElevenLabs API key</span> <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button> <span class="dim" id="giongElKhoaDat" data-i18n="settings.key_set" hidden>(đã có - để trống nếu không đổi)</span></label>
+                  <div class="chuthich-than" hidden data-i18n="settings.vc_el_info">Lấy key ở elevenlabs.io, mục Developers, API Keys. Giọng bạn tự nhân bản trên ElevenLabs cũng có trong danh sách. Model Multilingual v2 không đọc được tiếng Việt, nên câu tiếng Việt tự dùng Flash v2.5.</div>
+                  <input class="nhap-o" id="giongElKhoa" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-ph="settings.eleven_ph" placeholder="Dán API key ElevenLabs">
                 </div>
-                <div class="qs-field">
-                  <label class="qs-lbl" for="vcElVoiceSel" data-i18n="settings.vc_el_voice">Giọng ElevenLabs</label>
-                  <select class="js-input" id="vcElVoiceSel" hidden></select>
-                  <input class="js-input" id="vcElVoice" data-i18n-ph="settings.eleven_voice_ph" placeholder="Ví dụ: 21m00Tcm4TlvDq8ikWAM (Rachel)">
-                  <div class="qs-hint" id="vcElVoiceMsg" role="status"></div>
+                <div class="nhanh-truong">
+                  <label class="nhanh-nhan2" for="giongElGiongChon2" data-i18n="settings.vc_el_voice">Giọng ElevenLabs</label>
+                  <select class="nhap-o" id="giongElGiongChon2" hidden></select>
+                  <input class="nhap-o" id="giongElGiong" data-i18n-ph="settings.eleven_voice_ph" placeholder="Ví dụ: 21m00Tcm4TlvDq8ikWAM (Rachel)">
+                  <div class="nhanh-nhac" id="giongElGiongTin" role="status"></div>
                 </div>
-                <div class="qs-field">
-                  <label class="qs-lbl" for="vcElModel" data-i18n="settings.vc_el_model">Model</label>
-                  <select class="js-input" id="vcElModel"></select>
+                <div class="nhanh-truong">
+                  <label class="nhanh-nhan2" for="giongElMohinh" data-i18n="settings.vc_el_model">Model</label>
+                  <select class="nhap-o" id="giongElMohinh"></select>
                 </div>
               </div>
               <!-- Mic và loa của cuộc gọi (audio-devices.js), mỗi cái có nút thử bên cạnh (mic-test.js:
                    chỉ có người nói thật mới qua được, mic tắt tiếng hay thanh âm lượng về 0 thì không).
                    Danh sách loa tự ẩn ở chỗ trình duyệt không chọn được loa (Safari, iPhone); nút thử vẫn còn. -->
-              <div class="qs-field vc-field vc-dev">
-                <div class="vc-lblcol">
-                  <label class="qs-lbl" for="vcMicSel"><span data-i18n="settings.vc_dev_mic">Mic</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></label>
-                  <div class="vc-sub" id="vcDevHint" data-i18n="settings.vc_dev_need_perm" hidden>Bấm Thử mic để hiện tên các mic</div>
+              <div class="nhanh-truong giong-truong giong-dev">
+                <div class="giong-lblcol">
+                  <label class="nhanh-nhan2" for="giongMicChon2"><span data-i18n="settings.vc_dev_mic">Mic</span> <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></label>
+                  <div class="giong-duoi" id="giongDevNhac" data-i18n="settings.vc_dev_need_perm" hidden>Bấm Thử mic để hiện tên các mic</div>
                 </div>
-                <div class="info-body" hidden data-i18n="settings.vc_dev_info">Cuộc gọi dùng mic và loa chọn ở đây, chỉ trên trình duyệt này. Rút thiết bị đã chọn ra thì Naota dùng cái mặc định của máy. iPhone và Safari tự chọn loa nên không có danh sách loa. Đường gọi Cơ bản nghe bằng trình duyệt thì luôn dùng mic mặc định.</div>
+                <div class="chuthich-than" hidden data-i18n="settings.vc_dev_info">Cuộc gọi dùng mic và loa chọn ở đây, chỉ trên trình duyệt này. Rút thiết bị đã chọn ra thì Naota dùng cái mặc định của máy. iPhone và Safari tự chọn loa nên không có danh sách loa. Đường gọi Cơ bản nghe bằng trình duyệt thì luôn dùng mic mặc định.</div>
                 <div class="v2-voice-row">
-                  <select class="js-input" id="vcMicSel"></select>
-                  <button class="gcard-btn ghost" type="button" id="vcMicTest" data-i18n="settings.vc_mic_btn">Thử mic</button>
+                  <select class="nhap-o" id="giongMicChon2"></select>
+                  <button class="gcard-btn ghost" type="button" id="giongMicThu" data-i18n="settings.vc_mic_btn">Thử mic</button>
                 </div>
               </div>
-              <div class="qs-field vc-field vc-dev">
-                <div class="vc-lblcol"><label class="qs-lbl" for="vcSpkSel" data-i18n="settings.vc_dev_spk">Loa</label></div>
+              <div class="nhanh-truong giong-truong giong-dev">
+                <div class="giong-lblcol"><label class="nhanh-nhan2" for="giongSpkChon2" data-i18n="settings.vc_dev_spk">Loa</label></div>
                 <div class="v2-voice-row">
-                  <select class="js-input" id="vcSpkSel" hidden></select>
-                  <button class="gcard-btn ghost" type="button" id="vcSpkTest" data-i18n="settings.vc_spk_btn">Thử loa</button>
+                  <select class="nhap-o" id="giongSpkChon2" hidden></select>
+                  <button class="gcard-btn ghost" type="button" id="giongSpkThu" data-i18n="settings.vc_spk_btn">Thử loa</button>
                 </div>
               </div>
-              <div class="mic-meter" aria-hidden="true"><div class="mic-meter-bar" id="vcMicBar"></div></div>
-              <div class="mic-result" id="vcMicResult" role="status"></div>
+              <div class="mic-do" aria-hidden="true"><div class="mic-do-thanh" id="giongMicThanh"></div></div>
+              <div class="mic-kq2" id="giongMicKq2" role="status"></div>
 
-              <details class="qs-advanced" id="vcAdvanced">
+              <details class="nhanh-advanced" id="giongAdvanced">
                 <summary data-i18n="settings.vc_advanced">Nâng cao</summary>
-                <div class="qs-field">
-                  <label class="qs-lbl" for="vcEngine" data-i18n="settings.vc_engine">Đường gọi</label>
-                  <select class="js-input" id="vcEngine">
+                <div class="nhanh-truong">
+                  <label class="nhanh-nhan2" for="giongMay" data-i18n="settings.vc_engine">Đường gọi</label>
+                  <select class="nhap-o" id="giongMay">
                     <option value="auto" data-i18n="settings.vc_engine_auto">Tự động</option>
                     <option value="chatgpt">ChatGPT Live</option>
                     <option value="api" data-i18n="settings.vc_engine_api">Live qua API key</option>
@@ -480,39 +480,39 @@
                 <!-- Bộ não trả lời nhanh: chỉ có tác dụng ở đường Cơ bản. ChatGPT Live và Live qua API tự
                      nghe, tự trả lời, nên hiện ô này ở đó chỉ gây rối (chọn Antigravity mà vẫn nghe ChatGPT).
                      console.js renderVoiceCard() bật tắt theo đường đang chạy thật (call.engine). -->
-                <div id="vcBrainBox" hidden>
-                  <div class="qs-field">
-                    <label class="qs-lbl" for="vcBrain" data-i18n="settings.vc_brain">Bộ não trả lời nhanh</label>
-                    <select class="js-input" id="vcBrain"></select>
+                <div id="giongNaoHop" hidden>
+                  <div class="nhanh-truong">
+                    <label class="nhanh-nhan2" for="giongNao" data-i18n="settings.vc_brain">Bộ não trả lời nhanh</label>
+                    <select class="nhap-o" id="giongNao"></select>
                   </div>
-                  <div class="qs-field" id="vcBrainModelRow" hidden>
-                    <label class="qs-lbl" for="vcBrainModel" data-i18n="settings.vc_brain_model">Model</label>
-                    <select class="js-input" id="vcBrainModel"></select>
+                  <div class="nhanh-truong" id="giongNaoMohinhHang" hidden>
+                    <label class="nhanh-nhan2" for="giongNaoMohinh" data-i18n="settings.vc_brain_model">Model</label>
+                    <select class="nhap-o" id="giongNaoMohinh"></select>
                   </div>
-                  <div class="qs-hint" data-i18n="settings.vc_brain_hint">Bộ não trả lời các câu nói ở đường Cơ bản. Việc cần dữ liệu vẫn đi bộ não chính.</div>
+                  <div class="nhanh-nhac" data-i18n="settings.vc_brain_hint">Bộ não trả lời các câu nói ở đường Cơ bản. Việc cần dữ liệu vẫn đi bộ não chính.</div>
                 </div>
                 <!-- Chỉ cho Live qua API key: console.js hiện khi call.engine là "api". -->
-                <div id="vcLiveBox" hidden>
-                  <div class="qs-field">
-                    <label class="qs-lbl" for="vcLiveProactive" data-i18n="settings.vc_live_proactive">Lọc tiếng xung quanh</label>
-                    <select class="js-input" id="vcLiveProactive">
+                <div id="giongSongHop" hidden>
+                  <div class="nhanh-truong">
+                    <label class="nhanh-nhan2" for="giongSongProactive" data-i18n="settings.vc_live_proactive">Lọc tiếng xung quanh</label>
+                    <select class="nhap-o" id="giongSongProactive">
                       <option value="on" data-i18n="settings.vc_live_proactive_on">Bật: bỏ qua TV, người bên cạnh</option>
                       <option value="off" data-i18n="settings.vc_live_proactive_off">Tắt: trả lời mọi câu nghe được</option>
                     </select>
                   </div>
-                  <div class="qs-field">
-                    <label class="qs-lbl" for="vcLiveTurn" data-i18n="settings.vc_live_turn">Nhịp trả lời</label>
-                    <select class="js-input" id="vcLiveTurn">
+                  <div class="nhanh-truong">
+                    <label class="nhanh-nhan2" for="giongSongTurn" data-i18n="settings.vc_live_turn">Nhịp trả lời</label>
+                    <select class="nhap-o" id="giongSongTurn">
                       <option value="fast" data-i18n="settings.vc_live_turn_fast">Nhanh: đáp ngay khi bạn ngừng</option>
                       <option value="normal" data-i18n="settings.vc_live_turn_normal">Vừa (mặc định)</option>
                       <option value="slow" data-i18n="settings.vc_live_turn_slow">Chậm rãi: chờ bạn nghĩ thêm</option>
                     </select>
                   </div>
-                  <div class="qs-hint" data-i18n="settings.vc_live_hint">Áp dụng cho Gemini Live và OpenAI Realtime, từ cuộc gọi kế tiếp.</div>
+                  <div class="nhanh-nhac" data-i18n="settings.vc_live_hint">Áp dụng cho Gemini Live và OpenAI Realtime, từ cuộc gọi kế tiếp.</div>
                 </div>
-                <div class="qs-field" id="vcRateRow">
-                  <label class="qs-lbl" for="rateSel" data-i18n="qs.rate_lbl">Tốc độ đọc</label>
-                  <select class="js-input" id="rateSel">
+                <div class="nhanh-truong" id="giongRateHang">
+                  <label class="nhanh-nhan2" for="rateChon2" data-i18n="qs.rate_lbl">Tốc độ đọc</label>
+                  <select class="nhap-o" id="rateChon2">
                     <option value="0.85" data-i18n="qs.rate_opt_slow">Chậm · 0,85×</option>
                     <option value="1.00" data-i18n="qs.rate_opt_normal">Bình thường · 1,00×</option>
                     <option value="1.10" data-i18n="qs.rate_opt_default">Hơi nhanh · 1,10× (mặc định)</option>
@@ -520,11 +520,11 @@
                     <option value="1.45" data-i18n="qs.rate_opt_veryfast">Rất nhanh · 1,45×</option>
                   </select>
                 </div>
-                <div class="qs-hint" id="vcOpenaiNote" data-i18n="settings.vc_openai_note" hidden>Muốn giọng OpenAI: dán API key OpenAI ở trang Models.</div>
+                <div class="nhanh-nhac" id="giongOpenaiGhi" data-i18n="settings.vc_openai_note" hidden>Muốn giọng OpenAI: dán API key OpenAI ở trang Models.</div>
               </details>
-              <div class="gcard-meta" id="vcStatus" role="status"></div>
-              <div class="gcard-meta" id="v2LastErr" hidden></div>
-              <!-- Danh sách gốc bảy giọng Edge. Người dùng chọn ở #vcVoice; app.js đọc và ghi giọng Edge qua ô
+              <div class="theg-phu" id="giongTthai" role="status"></div>
+              <div class="theg-phu" id="v2LastErr" hidden></div>
+              <!-- Danh sách gốc bảy giọng Edge. Người dùng chọn ở #giongGiong; app.js đọc và ghi giọng Edge qua ô
                    ẩn này (localStorage naota.voice). -->
               <select id="voiceSel" name="voice" hidden aria-hidden="true" tabindex="-1">
                 <option value="en-US-EmmaMultilingualNeural" data-i18n="qs.voice_opt_emma">Emma · Nữ, vui tươi rõ chữ · đa ngôn ngữ</option>
@@ -539,58 +539,58 @@
             </div>
 
             <!-- ──── Ảnh đại diện ──── hai nút cỡ thường, cùng họ .gcard-btn với các nút khác của Cài đặt. -->
-            <div class="qs-block" data-settings-section="general">
-              <div class="popover-label" data-i18n="qs.avatar">ẢNH ĐẠI DIỆN</div>
-              <div class="qs-avatar">
-                <img id="brandLogoPreview" src="/brand-logo" alt="logo">
-                <div class="js-actions qs-foot">
-                  <label class="gcard-btn ghost qs-file"><span data-i18n="qs.avatar_upload">Tải ảnh lên</span> <input type="file" id="brandLogoInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
-                  <button class="gcard-btn ghost" id="brandLogoReset" data-i18n="qs.avatar_reset">Khôi phục mặc định</button>
+            <div class="nhanh-khoi" data-settings-section="general">
+              <div class="noi2-nhan2" data-i18n="qs.avatar">ẢNH ĐẠI DIỆN</div>
+              <div class="nhanh-anhdd">
+                <img id="hieuLogoXem" src="/brand-logo" alt="logo">
+                <div class="nhap-lam nhanh-chan">
+                  <label class="gcard-btn ghost nhanh-tep"><span data-i18n="qs.avatar_upload">Tải ảnh lên</span> <input type="file" id="hieuLogoO" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
+                  <button class="gcard-btn ghost" id="hieuLogoDatlai" data-i18n="qs.avatar_reset">Khôi phục mặc định</button>
                 </div>
               </div>
-              <div class="opt-sub" id="brandLogoStatus"></div>
+              <div class="tuychon-duoi" id="brandLogoStatus"></div>
             </div>
 
             <!-- ──── Cộng hưởng (thử nghiệm) ──── công tắc theo từng trợ lý của bộ não đang chọn, mặc định
-                 tắt, kèm mục "Chờ gán". resonance-agent.js vẽ vào #resonanceAgents qua /resonance/agents. -->
-            <div class="qs-block" data-settings-section="general" id="resonanceBlock">
-              <div class="popover-label" data-i18n="resonance.settings_title">Auto (thử nghiệm)</div>
-              <div id="resonanceAgents"></div>
+                 tắt, kèm mục "Chờ gán". resonance-agent.js vẽ vào #resonanceTroly2 qua /resonance/agents. -->
+            <div class="nhanh-khoi" data-settings-section="general" id="resonanceKhoi">
+              <div class="noi2-nhan2" data-i18n="resonance.settings_title">Auto (thử nghiệm)</div>
+              <div id="resonanceTroly2"></div>
             </div>
 
             <!-- ──── Tên miền và SSL ──── -->
-            <div class="qs-block" data-settings-section="general">
-              <div class="popover-label" data-i18n="qs.domain">TÊN MIỀN & SSL</div>
-              <div class="opt-sub dom-intro" data-i18n="qs.domain_intro">Nhập tên miền để Naota kiểm tra DNS và hướng dẫn bật HTTPS theo đúng môi trường đang chạy.</div>
+            <div class="nhanh-khoi" data-settings-section="general">
+              <div class="noi2-nhan2" data-i18n="qs.domain">TÊN MIỀN & SSL</div>
+              <div class="tuychon-duoi tenmien-gioithieu" data-i18n="qs.domain_intro">Nhập tên miền để Naota kiểm tra DNS và hướng dẫn bật HTTPS theo đúng môi trường đang chạy.</div>
               <div class="dom-field">
-                <input id="setDomain" placeholder="Ví dụ: naota.tencuaban.com" data-i18n-ph="qs.domain_ph" autocomplete="off" spellcheck="false">
-                <button class="gcard-btn" id="saveDomain" data-i18n="qs.domain_save">Lưu &amp; kiểm tra</button>
+                <input id="datDomain" placeholder="Ví dụ: naota.tencuaban.com" data-i18n-ph="qs.domain_ph" autocomplete="off" spellcheck="false">
+                <button class="gcard-btn" id="luuDomain" data-i18n="qs.domain_save">Lưu &amp; kiểm tra</button>
               </div>
-              <div class="dom-status" id="domStatusRow" style="display:none">
-                <span class="dom-badge" id="dnsBadge" data-i18n="qs.dns_checking">DNS: đang kiểm tra</span>
-                <span class="dom-badge" id="sslBadge" data-i18n="qs.ssl_checking">SSL: đang kiểm tra</span>
+              <div class="tenmien-tthai" id="tenmienTthaiHang" style="display:none">
+                <span class="tenmien-huy" id="dnsHuy" data-i18n="qs.dns_checking">DNS: đang kiểm tra</span>
+                <span class="tenmien-huy" id="sslHuy" data-i18n="qs.ssl_checking">SSL: đang kiểm tra</span>
               </div>
-              <!-- #sslToggle KHÔNG có data-i18n: branding.js đổi nhãn theo trạng thái (Bật SSL, Kích hoạt lại),
-                   còn applyDom() quét lại trang mỗi lần đổi ngôn ngữ và sẽ đè nhãn tĩnh lên. Giống #themeToggle. -->
-              <div class="dom-ssl" id="domSslRow" style="display:none">
-                <button class="gcard-btn" id="sslToggle">Bật SSL</button>
-                <button class="gcard-btn ghost" id="checkDomain" data-i18n="qs.recheck">Kiểm tra lại</button>
+              <!-- #sslBat KHÔNG có data-i18n: branding.js đổi nhãn theo trạng thái (Bật SSL, Kích hoạt lại),
+                   còn applyDom() quét lại trang mỗi lần đổi ngôn ngữ và sẽ đè nhãn tĩnh lên. Giống #themeBat. -->
+              <div class="tenmien-ssl" id="tenmienSslHang" style="display:none">
+                <button class="gcard-btn" id="sslBat">Bật SSL</button>
+                <button class="gcard-btn ghost" id="kiemDomain" data-i18n="qs.recheck">Kiểm tra lại</button>
               </div>
-              <div id="domainGuide" class="dom-guide" style="display:none"></div>
-              <div class="opt-sub" id="domainStatus"></div>
-              <div class="dom-docs">
+              <div id="domainHdan" class="tenmien-hdan" style="display:none"></div>
+              <div class="tuychon-duoi" id="domainStatus"></div>
+              <div class="tenmien-tlieu">
                 <a href="https://github.com/vuongtex/naota/blob/main/docs/15-thuong-hieu-ten-mien.md" target="_blank" rel="noopener" data-i18n="qs.domain_docs">Hướng dẫn cài tên miền ↗</a>
                 <a href="https://github.com/vuongtex/naota/blob/main/DEPLOY.md" target="_blank" rel="noopener" data-i18n="qs.deploy_docs">Hướng dẫn deploy/SSL ↗</a>
               </div>
             </div>
 
             <!-- ──── Truy cập từ xa ──── qua Cloudflare Tunnel có sẵn. Máy chủ tự tải và trông cloudflared
-                 (remote_tunnel.py); remote-access.js vẽ #raBox từ /remote-access/status. -->
-            <div class="qs-block" data-settings-section="general" id="remoteAccessBlock">
-              <div class="popover-label"><span data-i18n="ra.title">TRUY CẬP TỪ XA</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></div>
-              <div class="info-body" hidden data-i18n="ra.intro_long">Naota tự tải và chạy cloudflared (công cụ chính thức, miễn phí của Cloudflare) ngay trên máy này.</div>
-              <div class="opt-sub" data-i18n="ra.sub">Mở Naota từ điện thoại hay máy khác qua link HTTPS, không cần VPS.</div>
-              <div id="raBox" class="ra"></div>
+                 (remote_tunnel.py); remote-access.js vẽ #raHop từ /remote-access/status. -->
+            <div class="nhanh-khoi" data-settings-section="general" id="remoteAccessKhoi">
+              <div class="noi2-nhan2"><span data-i18n="ra.title">TRUY CẬP TỪ XA</span> <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></div>
+              <div class="chuthich-than" hidden data-i18n="ra.intro_long">Naota tự tải và chạy cloudflared (công cụ chính thức, miễn phí của Cloudflare) ngay trên máy này.</div>
+              <div class="tuychon-duoi" data-i18n="ra.sub">Mở Naota từ điện thoại hay máy khác qua link HTTPS, không cần VPS.</div>
+              <div id="raHop" class="ra"></div>
             </div>
 
           </div>
@@ -601,70 +601,70 @@
     <!-- Thanh mục tiêu của lệnh /goal (chat-goal.js): mục tiêu đang theo, đồng hồ, xoá, tạm dừng, xem chi
          tiết; nhiều mục tiêu thì có số đếm, bấm để xổ danh sách. Ẩn khi không có. Có tên trong
          CHAT_NODE_IDS (console.js) nên đi theo khung chat sang trang Trò chuyện. -->
-    <div class="goal-bar" id="goalBar" hidden></div>
+    <div class="muctieu-thanh" id="goalBar" hidden></div>
 
-    <!-- Hàng nút riêng của trang Coding trên máy tính. Ở màn chính nó rỗng nên ẩn (.model-bar:empty). -->
-    <div class="model-bar" id="modelBar"></div>
+    <!-- Hàng nút riêng của trang Coding trên máy tính. Ở màn chính nó rỗng nên ẩn (.mohinh-thanh:empty). -->
+    <div class="mohinh-thanh" id="modelBar"></div>
 
     <!-- ════ Ô soạn tin: một thẻ bo tròn ════
-         Trên thẻ: khay #cpCtx (thư mục đang ghim, repo GitHub; ẩn khi không có gì).
+         Trên thẻ: khay #hopcCanh2 (thư mục đang ghim, repo GitHub; ẩn khi không có gì).
          Trong thẻ: một hàng "+", ô chữ, mic, gửi (file đính kèm nằm trên hàng đó).
-         Dưới thẻ (#cpUnder): model, mức suy nghĩ, vòng hạn mức gói bên phải.
+         Dưới thẻ (#hopcUnder): model, mức suy nghĩ, vòng hạn mức gói bên phải.
          Các bảng bật lên ngay trên thẻ (model-picker.js placePops). -->
-    <div class="hud-voice" id="hudVoice">
-      <div class="cp-ctx" id="cpCtx" hidden></div>
-      <button id="voiceFocusResume" class="voice-focus-resume" hidden></button>
-      <div class="attach-bar" id="attachBar"></div>
+    <div class="man-giong" id="hudVoice">
+      <div class="hopc-canh2" id="hopcCanh2" hidden></div>
+      <button id="giong2TapTiep" class="giong2-tap-tiep" hidden></button>
+      <div class="dinh-thanh" id="attachBar"></div>
       <input type="file" id="fileInput" multiple style="display:none">
-      <textarea id="chatInput" class="voice-input" placeholder="Bạn muốn tôi làm điều gì?" data-i18n-ph="bar.input_ph" rows="1"></textarea>
-      <div class="cp-row" id="cpRow">
-        <button type="button" class="cp-plus" id="plusBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="plusMenu"
+      <textarea id="chatInput" class="giong2-o" placeholder="Bạn muốn tôi làm điều gì?" data-i18n-ph="bar.input_ph" rows="1"></textarea>
+      <div class="hopc-hang" id="hopcHang">
+        <button type="button" class="hopc-cong2" id="plusBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="plusMenu"
                 title="Thêm file, lệnh, kết nối" data-i18n-title="cp.plus" aria-label="Thêm file, lệnh, kết nối" data-i18n-aria="cp.plus">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         </button>
-        <div class="cp-right" id="cpRight">
+        <div class="hopc-phai" id="hopcPhai">
           <!-- Thanh đọc chép (composer-dictate.js), thay chỗ các nút khi đang ghi âm: X bỏ bản ghi, sóng là
                mức mic, ô vuông dừng và giữ chữ để sửa, nút gửi bên cạnh thì dừng và gửi luôn. -->
-          <div class="dict-bar" id="dictBar">
-            <button type="button" class="dict-cancel" id="dictCancel" title="Huỷ ghi âm" data-i18n-title="dict.cancel" aria-label="Huỷ ghi âm" data-i18n-aria="dict.cancel">
+          <div class="doc-thanh" id="docThanh">
+            <button type="button" class="doc-huy2" id="dictCancel" title="Huỷ ghi âm" data-i18n-title="dict.cancel" aria-label="Huỷ ghi âm" data-i18n-aria="dict.cancel">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
             </button>
-            <canvas class="dict-wave" id="dictWave" aria-hidden="true"></canvas>
-            <span class="dict-busy" id="dictBusy" hidden data-i18n="dict.busy">Đang viết lại câu cho đúng...</span>
-            <span class="dict-time" id="dictTime" aria-live="off">0:00</span>
-            <button type="button" class="dict-stop" id="dictStop" title="Dừng ghi, giữ chữ để sửa" data-i18n-title="dict.stop" aria-label="Dừng ghi, giữ chữ để sửa" data-i18n-aria="dict.stop">
+            <canvas class="doc-song2" id="docSong2" aria-hidden="true"></canvas>
+            <span class="doc-ban" id="docBan" hidden data-i18n="dict.busy">Đang viết lại câu cho đúng...</span>
+            <span class="doc-gio" id="docGio" aria-live="off">0:00</span>
+            <button type="button" class="doc-dung" id="dictStop" title="Dừng ghi, giữ chữ để sửa" data-i18n-title="dict.stop" aria-label="Dừng ghi, giữ chữ để sửa" data-i18n-aria="dict.stop">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
             </button>
           </div>
           <!-- Hai nút giọng nói: mic ghi lời thành chữ vào ô (không tự gửi); nút sóng âm là trò chuyện
                trực tiếp (#voiceBtn). -->
-          <button type="button" class="mic-big dict-btn" id="dictBtn" title="Ghi âm thành chữ" data-i18n-title="dict.btn" aria-label="Ghi âm thành chữ" data-i18n-aria="dict.btn">
+          <button type="button" class="mic-lon doc-nut" id="dictBtn" title="Ghi âm thành chữ" data-i18n-title="dict.btn" aria-label="Ghi âm thành chữ" data-i18n-aria="dict.btn">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg>
           </button>
-          <button type="button" class="mic-big" id="voiceBtn" title="Đàm thoại: nói chuyện trực tiếp với Naota" data-i18n-title="bar.mic" aria-label="Đàm thoại: nói chuyện trực tiếp với Naota" data-i18n-aria="bar.mic">
+          <button type="button" class="mic-lon" id="voiceBtn" title="Đàm thoại: nói chuyện trực tiếp với Naota" data-i18n-title="bar.mic" aria-label="Đàm thoại: nói chuyện trực tiếp với Naota" data-i18n-aria="bar.mic">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>
           </button>
-          <button type="button" class="stop-btn" id="stopBtn" title="Ngắt lệnh / dừng đọc (Esc)" data-i18n-title="bar.stop" style="display:none">
+          <button type="button" class="dung-nut" id="stopBtn" title="Ngắt lệnh / dừng đọc (Esc)" data-i18n-title="bar.stop" style="display:none">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
           </button>
-          <button type="button" class="send-btn" id="sendBtn" aria-label="Gửi" data-i18n-aria="bar.send">
+          <button type="button" class="gui-nut" id="sendBtn" aria-label="Gửi" data-i18n-aria="bar.send">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
           </button>
         </div>
       </div>
       <!-- Dưới thẻ: model, mức suy nghĩ và vòng hạn mức gói (plan-limit.js; chỉ hiện với bộ não chạy theo
            gói: Claude Code đã đăng nhập, ChatGPT qua Codex). Nút chế độ nhanh đã vào trong bảng mức suy nghĩ. -->
-      <div class="cp-under" id="cpUnder">
-        <div class="cp-chips" id="cpChips">
-          <button type="button" class="mb-chip" id="mbOpen" title="Đổi model / nhà cung cấp" data-i18n-title="mb.open">
-            <span class="mb-dot"></span>
-            <span id="mbModelTxt">Model</span>
-            <span class="mb-caret">▾</span>
+      <div class="hopc-under" id="hopcUnder">
+        <div class="hopc-cacthe2" id="hopcCacthe2">
+          <button type="button" class="mauchon-the" id="mbOpen" title="Đổi model / nhà cung cấp" data-i18n-title="mb.open">
+            <span class="mauchon-cham"></span>
+            <span id="mauchonMohinhChu">Model</span>
+            <span class="mauchon-mui2">▾</span>
           </button>
-          <button type="button" class="cp-eff" id="effBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="effPop" title="Mức suy nghĩ" data-i18n-title="eff.title">
-            <span class="cp-eff-fast" id="effFast" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span><span id="effTxt">Off</span><span class="mb-caret">▾</span>
+          <button type="button" class="hopc-eff" id="effBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="effPop" title="Mức suy nghĩ" data-i18n-title="eff.title">
+            <span class="hopc-eff-nhanh2" id="sucNhanh2" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span><span id="sucChu">Off</span><span class="mauchon-mui2">▾</span>
           </button>
-          <button type="button" class="cp-limit" id="limitBtn" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="limitPop"
+          <button type="button" class="hopc-limit" id="limitBtn" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="limitPop"
                   title="Hạn mức gói" data-i18n-title="lim.title" aria-label="Hạn mức gói" data-i18n-aria="lim.title" data-muc="none">
             <svg width="20" height="20" viewBox="0 0 36 36" aria-hidden="true"><circle class="lim-bg" cx="18" cy="18" r="14" pathLength="100"/><circle class="lim-fg" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="0 100"/></svg>
           </button>
@@ -673,45 +673,45 @@
       <!-- Ngăn kéo từ đáy trên điện thoại (model-picker.js): ba nút model, mức suy nghĩ, hạn mức gộp thành một
            viên, bấm vào mở một ngăn chứa ba bảng dưới đây. Trên máy tính hai lớp bọc không có hộp
            (display: contents) và mỗi bảng tự bật lên riêng. -->
-      <div class="cp-sheet" id="cpSheet">
-        <div class="cp-sheet-card" id="cpSheetCard">
-          <div class="cp-sheet-head" id="cpSheetHead">
-            <button type="button" class="cp-sheet-x" id="cpSheetClose" title="Đóng" data-i18n-title="cps.close" aria-label="Đóng" data-i18n-aria="cps.close">
+      <div class="hopc-tam" id="hopcTam">
+        <div class="hopc-tam-the3" id="hopcTamThe3">
+          <div class="hopc-tam-dau" id="hopcTamDau">
+            <button type="button" class="hopc-tam-x" id="hopcTamDong" title="Đóng" data-i18n-title="cps.close" aria-label="Đóng" data-i18n-aria="cps.close">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
             </button>
-            <span class="cp-sheet-title" id="cpSheetTitle" data-i18n="cps.title">Model và mức suy nghĩ</span>
+            <span class="hopc-tam-tde" id="cpSheetTitle" data-i18n="cps.title">Model và mức suy nghĩ</span>
           </div>
-          <div class="mb-pop" id="mbPop" hidden></div>
-          <div class="eff-pop" id="effPop" role="dialog" aria-label="Effort" hidden></div>
-          <div class="eff-pop lim-pop" id="limitPop" role="dialog" aria-label="Hạn mức gói" data-i18n-aria="lim.title" hidden></div>
+          <div class="mauchon-noi" id="mbPop" hidden></div>
+          <div class="suc-noi" id="effPop" role="dialog" aria-label="Effort" hidden></div>
+          <div class="suc-noi lim-pop" id="limitPop" role="dialog" aria-label="Hạn mức gói" data-i18n-aria="lim.title" hidden></div>
         </div>
       </div>
-      <div class="cp-menu" id="plusMenu" role="menu" hidden></div>
+      <div class="hopc-bang" id="plusMenu" role="menu" hidden></div>
     </div>
   </div>
 
   <!-- Chỉ điện thoại: lớp nền mờ khi ngăn điều hướng mở. -->
-  <div class="nav-backdrop" id="navBackdrop" hidden></div>
+  <div class="dieuh-backdrop" id="dieuhBackdrop" hidden></div>
 
   <!-- ════ Thanh điều hướng bên trái (Alpine, store "nav" do console.js đăng ký) ════ -->
   <nav class="rail" x-data x-cloak :class="{ collapsed: $store.nav.collapsed }"
        x-effect="document.body.classList.toggle('rail-collapsed', $store.nav.collapsed)">
-    <!-- Logo và chữ ở hai ô riêng: pet.js thay ruột .brand-mark bằng mặt linh vật (veDauAn), nên chữ phải
+    <!-- Logo và chữ ở hai ô riêng: pet.js thay ruột .hieu-dau2 bằng mặt linh vật (veDauAn), nên chữ phải
          nằm ngoài ô đó, không thì mỗi lần đổi hình là chữ mất theo. -->
-    <div class="rail-top">
-      <div class="rail-brand"><span class="brand-mark"><img src="/brand-logo" alt="Naota" style="width:30px;height:30px;border-radius:8px;display:block;object-fit:cover"></span><span class="rail-brand-text">NAOTA</span></div>
+    <div class="cot-tren">
+      <div class="cot-brand"><span class="hieu-dau2"><img src="/brand-logo" alt="Naota" style="width:30px;height:30px;border-radius:8px;display:block;object-fit:cover"></span><span class="cot-brand-chu">NAOTA</span></div>
     </div>
     <!-- Phần giữa cuộn được: một cột, mỗi nhóm có tên nhỏ màu nhạt (RAIL_SECTIONS trong console.js). -->
-    <div class="rail-nav">
+    <div class="cot-dh">
       <template x-for="(g, gi) in $store.nav.groups" :key="gi">
-        <div class="rail-group">
+        <div class="cot-nhom">
           <div class="rail-sec-lbl" x-show="g.label" x-text="($store.nav.i18nTick, g.label)"></div>
-          <div class="rail-grp-items">
+          <div class="cot-grp-cacmuc">
             <template x-for="it in g.items" :key="it.id">
-              <button class="rail-item" :class="{ active: $store.nav.active === it.id }" @click="$store.nav.go(it.id)" :title="it.railLabel" :data-page="it.id">
-                <span class="rail-ico" x-html="it.icon"></span>
-                <span class="rail-lbl" x-text="($store.nav.i18nTick, it.railLabel)"></span>
-                <span class="rail-dot" x-show="$store.nav.unread[it.id]" role="img" :aria-label="($store.nav.i18nTick, t('nav.unread'))" :title="($store.nav.i18nTick, t('nav.unread'))"></span>
+              <button class="cot-muc" :class="{ active: $store.nav.active === it.id }" @click="$store.nav.go(it.id)" :title="it.railLabel" :data-page="it.id">
+                <span class="cot-hinh" x-html="it.icon"></span>
+                <span class="cot-nhan2" x-text="($store.nav.i18nTick, it.railLabel)"></span>
+                <span class="cot-cham" x-show="$store.nav.unread[it.id]" role="img" :aria-label="($store.nav.i18nTick, t('nav.unread'))" :title="($store.nav.i18nTick, t('nav.unread'))"></span>
               </button>
             </template>
           </div>
@@ -720,37 +720,37 @@
       <!-- "Nâng cao": hàng cuối nhóm Hệ thống, ngay dưới Tài khoản. Bấm là mở các trang nâng cao tại chỗ,
            cuối cùng là link cộng đồng NAOTA. -->
       <div class="rail-adv" :class="{ open: $store.nav.advOpen }">
-        <button class="rail-item rail-adv-btn" :class="{ 'has-active': $store.nav.menuActive && !$store.nav.advOpen }" @click="$store.nav.toggleAdv($el)"
+        <button class="cot-muc rail-adv-btn" :class="{ 'has-active': $store.nav.menuActive && !$store.nav.advOpen }" @click="$store.nav.toggleAdv($el)"
                 :aria-expanded="$store.nav.advOpen ? 'true' : 'false'" :title="($store.nav.i18nTick, t('nav.group.nang_cao'))">
-          <span class="rail-ico"><i data-ic="ellipsis"></i></span>
-          <span class="rail-lbl" data-i18n="nav.group.nang_cao">Nâng cao</span>
+          <span class="cot-hinh"><i data-ic="ellipsis"></i></span>
+          <span class="cot-nhan2" data-i18n="nav.group.nang_cao">Nâng cao</span>
           <span class="rail-adv-chev"><i data-ic="chevron-down"></i></span>
         </button>
         <div class="rail-adv-items" x-show="$store.nav.advOpen">
           <template x-for="it in $store.nav.menu.adv" :key="it.id">
-            <button class="rail-item" :class="{ active: $store.nav.active === it.id }" @click="$store.nav.go(it.id)" :title="it.label">
-              <span class="rail-ico" x-html="it.icon"></span>
-              <span class="rail-lbl" x-text="($store.nav.i18nTick, it.label)"></span>
+            <button class="cot-muc" :class="{ active: $store.nav.active === it.id }" @click="$store.nav.go(it.id)" :title="it.label">
+              <span class="cot-hinh" x-html="it.icon"></span>
+              <span class="cot-nhan2" x-text="($store.nav.i18nTick, it.label)"></span>
             </button>
           </template>
-          <a class="rail-item" href="https://github.com/vuongtex/naota" target="_blank" rel="noopener" :title="($store.nav.i18nTick, t('rail.community'))">
-            <span class="rail-ico"><i data-ic="users"></i></span>
-            <span class="rail-lbl" data-i18n="rail.community">Cộng đồng NAOTA</span>
+          <a class="cot-muc" href="https://github.com/vuongtex/naota" target="_blank" rel="noopener" :title="($store.nav.i18nTick, t('rail.community'))">
+            <span class="cot-hinh"><i data-ic="users"></i></span>
+            <span class="cot-nhan2" data-i18n="rail.community">Cộng đồng NAOTA</span>
           </a>
         </div>
       </div>
     </div>
     <!-- Chọn ngôn ngữ giao diện, ngay trên dòng phiên bản. Danh sách lấy từ máy chủ, cùng nguồn với Cài đặt;
          đổi là áp ngay trên máy này rồi lưu ui_lang. Ẩn khi chưa có ít nhất hai ngôn ngữ. -->
-    <div class="rail-lang" id="railLangWrap" hidden>
+    <div class="cot-ngu" id="cotNguBao" hidden>
       <i data-ic="globe"></i>
-      <select id="railLang" class="rail-lang-sel" aria-label="Interface language" data-i18n-aria="settings.ui_lang.title"></select>
+      <select id="railLang" class="cot-ngu-chon2" aria-label="Interface language" data-i18n-aria="settings.ui_lang.title"></select>
     </div>
     <!-- Phiên bản và nút Cập nhật luôn thấy ở chân thanh (anh Vương dặn). Nút mở trang Cập nhật, chuyển
          vàng khi máy chủ báo có bản mới. -->
-    <div class="rf-meta">
+    <div class="nutsao-phu">
       <div class="rf-ver-row">
-        <span class="rf-ver" id="railVersion">NAOTA v0.0.0</span>
+        <span class="nutsao-ver" id="cotVersion">NAOTA v0.0.0</span>
         <button type="button" class="rf-upd" :class="{ on: $store.nav.updAvail }" @click="$store.nav.go('logs')" :title="($store.nav.i18nTick, t('page.logs.label'))">
           <i data-ic="rocket"></i>
           <span x-text="($store.nav.i18nTick, $store.nav.updAvail ? t('rail.upd_avail') : t('page.logs.label'))"></span>
@@ -758,204 +758,204 @@
       </div>
     </div>
     <!-- Chân thanh: nút thu/mở (star-nudge.js gắn nút Tặng sao vào đây). -->
-    <div class="rail-foot">
-      <button class="rail-collapse-btn" @click="$store.nav.toggleCollapsed()" :title="($store.nav.i18nTick, $store.nav.collapsed ? t('rail.expand') : t('rail.collapse'))" x-html="$store.nav.collapseIcon"></button>
+    <div class="cot-chan">
+      <button class="cot-thu-nut" @click="$store.nav.toggleCollapsed()" :title="($store.nav.i18nTick, $store.nav.collapsed ? t('rail.expand') : t('rail.collapse'))" x-html="$store.nav.collapseIcon"></button>
     </div>
   </nav>
 
-  <!-- ════ Trang quản lý: console.js vẽ từng trang vào #cviewBody ════
+  <!-- ════ Trang quản lý: console.js vẽ từng trang vào #khungtrangThan ════
        meta.icon là TÊN biểu tượng (VIEW_ICON trong console.js), nên đi qua ic() bằng x-html; x-text sẽ in
        nguyên chữ "brain", "bot" ra màn hình. -->
   <section class="cview" id="cview" x-data x-cloak x-show="$store.nav.active !== 'home'" x-transition.opacity.duration.200ms>
     <div class="cview-head">
       <div>
-        <div class="cview-title"><span class="ico" x-html="ic($store.nav.meta.icon || 'sparkles')"></span> <span x-text="$store.nav.meta.label"></span></div>
-        <div class="cview-sub" x-text="$store.nav.meta.sub"></div>
+        <div class="khungtrang-tde"><span class="ico" x-html="ic($store.nav.meta.icon || 'sparkles')"></span> <span x-text="$store.nav.meta.label"></span></div>
+        <div class="khungtrang-duoi" x-text="$store.nav.meta.sub"></div>
       </div>
     </div>
-    <div class="cview-body" id="cviewBody"></div>
+    <div class="khungtrang-than" id="khungtrangThan"></div>
   </section>
 
   <!-- Lớp phủ dùng chung của các trang Trợ lý và Quy trình: ngăn kết quả chạy, rồi hộp sửa. -->
-  <div class="run-drawer" id="runDrawer">
-    <div class="run-head">
-      <span id="runTitle" data-i18n="run.title">Chạy workflow</span>
-      <button class="run-close" id="runClose"><i data-ic="x"></i></button>
+  <div class="chay-drawer" id="chayDrawer">
+    <div class="chay-dau">
+      <span id="chayTde" data-i18n="run.title">Chạy workflow</span>
+      <button class="chay-dong" id="chayDong"><i data-ic="x"></i></button>
     </div>
-    <div class="run-steps" id="runSteps"></div>
+    <div class="chay-cacbuoc" id="chayCacbuoc"></div>
   </div>
-  <div class="studio-editor" id="studioEditor"><div class="editor-box" id="editorBox"></div></div>
+  <div class="xuong2-trinhsua" id="xuong2Trinhsua"><div class="trinhsua-hop" id="trinhsuaHop"></div></div>
 
   <!-- Dải báo vault chưa đúng cấu trúc NAOTA. -->
-  <div class="vault-banner" id="vaultBanner">
-    <i class="vb-icon" data-ic="triangle-alert"></i>
-    <span class="vb-text" id="vbText" data-i18n="vbanner.text">Cấu trúc vault chưa chuẩn cho Naota.</span>
-    <button class="vb-init" id="vbInit" data-i18n="vbanner.init">Khởi tạo cấu trúc</button>
-    <button class="vb-close" id="vbClose"><i data-ic="x"></i></button>
+  <div class="kho2-bang2" id="vaultBanner">
+    <i class="baokho-hinh" data-ic="triangle-alert"></i>
+    <span class="baokho-chu" id="vbText" data-i18n="vbanner.text">Cấu trúc vault chưa chuẩn cho Naota.</span>
+    <button class="baokho-init" id="baokhoInit" data-i18n="vbanner.init">Khởi tạo cấu trúc</button>
+    <button class="baokho-dong" id="baokhoDong"><i data-ic="x"></i></button>
   </div>
 
   <!-- Lớp hiện khi kéo thả file vào trang. -->
-  <div class="drop-overlay" id="dropOverlay">
-    <div class="drop-msg"><i data-ic="paperclip"></i> <span data-i18n="drop.msg">Thả file vào đây → lưu vào Sources</span></div>
+  <div class="tha-phu2" id="dropOverlay">
+    <div class="tha-tin"><i data-ic="paperclip"></i> <span data-i18n="drop.msg">Thả file vào đây → lưu vào Sources</span></div>
   </div>
 
   <!-- ════ Hộp chọn thư mục bộ não ════ -->
-  <div class="modal-overlay" id="folderModal">
-    <div class="folder-modal">
+  <div class="hop-phu2" id="folderModal">
+    <div class="thumuc-hop2">
       <div class="fm-head">
         <span><i data-ic="folder-open"></i> <span data-i18n="fm.title">Chọn brain (folder chứa ghi chú .md)</span></span>
-        <button class="fm-close" id="fmClose"><i data-ic="x"></i></button>
+        <button class="fm-close" id="tepDong"><i data-ic="x"></i></button>
       </div>
       <div class="fm-path" id="fmPath">-</div>
       <div class="fm-list" id="fmList"></div>
       <div class="fm-foot">
         <span class="fm-hint" id="fmHint"></span>
-        <button class="fm-use" id="fmUse" data-i18n="fm.use">Dùng folder này</button>
+        <button class="fm-use" id="tepUse" data-i18n="fm.use">Dùng folder này</button>
       </div>
     </div>
   </div>
 
   <!-- ════ Bộ cài lần đầu (hiện khi chưa có setup_done) ════ -->
-  <div class="modal-overlay" id="setupWizard">
-    <div class="settings-modal" style="max-width:460px">
+  <div class="hop-phu2" id="setupWizard">
+    <div class="caidat-hop2" style="max-width:460px">
       <div class="fm-head"><img src="/brand-logo" alt="" style="width:24px;height:24px;border-radius:6px;vertical-align:middle;margin-right:6px;object-fit:cover"><span data-i18n="wz.welcome">Chào mừng tới Naota</span></div>
-      <div class="settings-body">
+      <div class="caidat-than">
         <style>
           /* Thẻ chọn nhà cung cấp AI. Chỉ dùng biến màu của theme, để chữ đọc rõ ở cả tông sáng lẫn tối. */
-          .wz-prov { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-          .wz-card {
+          .dau2-prov { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+          .dau2-the3 {
             display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
             border: 1px solid var(--border); border-radius: 10px; background: var(--bg2);
             cursor: pointer; transition: .15s;
           }
-          .wz-card:hover { border-color: var(--accent-line); }
-          .wz-card.sel { border-color: var(--accent); background: var(--accent-wash-2); }
+          .dau2-the3:hover { border-color: var(--accent-line); }
+          .dau2-the3.sel { border-color: var(--accent); background: var(--accent-wash-2); }
           /* Luật chung kéo ô nhập ra hết bề ngang; nút tròn chọn thì phải giữ cỡ của nó. */
-          .wz-card input { flex: none; width: auto; margin: 3px 0 0; accent-color: var(--accent); }
-          .wz-card b { color: var(--text); font-size: 15px; }
-          .wz-rec {
+          .dau2-the3 input { flex: none; width: auto; margin: 3px 0 0; accent-color: var(--accent); }
+          .dau2-the3 b { color: var(--text); font-size: 15px; }
+          .dau2-ghiam {
             margin-left: 6px; padding: 1px 6px; border-radius: 6px;
             background: var(--accent-solid); color: var(--on-accent); font-size: 12px; font-weight: 700;
           }
-          .wz-pdesc { margin-top: 3px; color: var(--text2); font-size: 15px; line-height: 1.45; }
-          #wzProvHint { margin-top: 8px; color: var(--text2); font-size: 15px; line-height: 1.5; }
-          #wzProvHint code {
+          .dau2-pdesc { margin-top: 3px; color: var(--text2); font-size: 15px; line-height: 1.45; }
+          #dau2ProvNhac { margin-top: 8px; color: var(--text2); font-size: 15px; line-height: 1.5; }
+          #dau2ProvNhac code {
             padding: 1px 5px; border-radius: 4px; background: var(--surface-3); color: var(--text);
             font-size: 13px; word-break: break-all;
           }
         </style>
-        <div class="set-note"><span data-i18n="wz.intro">Vài bước nhanh để bắt đầu. Mọi thứ đổi lại được sau trong</span> <i data-ic="settings"></i> <span data-i18n="page.settings.label">Cài đặt</span>.</div>
-        <div class="set-sec">
+        <div class="dat-ghi"><span data-i18n="wz.intro">Vài bước nhanh để bắt đầu. Mọi thứ đổi lại được sau trong</span> <i data-ic="settings"></i> <span data-i18n="page.settings.label">Cài đặt</span>.</div>
+        <div class="dat-sec">
           <h4 data-i18n="wz.s1">1. Workspace</h4>
-          <label data-i18n="wz.ws_name">Tên hiển thị</label><input id="wzWsName" placeholder="NAOTA">
+          <label data-i18n="wz.ws_name">Tên hiển thị</label><input id="dau2WsTen" placeholder="NAOTA">
         </div>
-        <div class="set-sec">
+        <div class="dat-sec">
           <h4><span data-i18n="wz.s2">2. Tài khoản admin</span> <span class="dim" data-i18n="wz.s2_rec">(khuyến nghị)</span></h4>
-          <div class="set-note" data-i18n="wz.pass_note">Đặt mật khẩu để chặn người lạ - quan trọng nếu đưa lên VPS. Bỏ trống nếu chỉ chạy máy cá nhân.</div>
-          <!-- Mật khẩu gõ hai lần, mỗi ô có con mắt để xem lại (giống ô đăng nhập .auth-pw): gõ nhầm trên bàn
+          <div class="dat-ghi" data-i18n="wz.pass_note">Đặt mật khẩu để chặn người lạ - quan trọng nếu đưa lên VPS. Bỏ trống nếu chỉ chạy máy cá nhân.</div>
+          <!-- Mật khẩu gõ hai lần, mỗi ô có con mắt để xem lại (giống ô đăng nhập .dangnhap-pw): gõ nhầm trên bàn
                phím điện thoại thì không tự khoá mình ngoài bản cài mới. -->
-          <form class="cred-form" onsubmit="return false">
-            <label for="wzUser" data-i18n="common.account">Tài khoản</label><input id="wzUser" placeholder="Ví dụ: admin" data-i18n-ph="wz.user_ph" autocomplete="username">
+          <form class="matkhau-phieu" onsubmit="return false">
+            <label for="dau2Nguoi" data-i18n="common.account">Tài khoản</label><input id="dau2Nguoi" placeholder="Ví dụ: admin" data-i18n-ph="wz.user_ph" autocomplete="username">
             <label for="wzPass" data-i18n="common.password">Mật khẩu</label>
-            <div class="auth-pw">
+            <div class="dangnhap-pw">
               <input id="wzPass" type="password" placeholder="Để trống nếu không đặt mật khẩu" data-i18n-ph="wz.pass_ph" autocomplete="new-password">
-              <button type="button" class="auth-pw-eye wz-pw-eye" aria-pressed="false" title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
+              <button type="button" class="dangnhap-pw-mat dau2-pw-mat" aria-pressed="false" title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
             </div>
             <label for="wzPass2" data-i18n="setm.pass2">Nhập lại mật khẩu</label>
-            <div class="auth-pw">
+            <div class="dangnhap-pw">
               <input id="wzPass2" type="password" placeholder="Gõ lại đúng mật khẩu ở trên" data-i18n-ph="wz.pass2_ph" autocomplete="new-password">
-              <button type="button" class="auth-pw-eye wz-pw-eye" aria-pressed="false" title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
+              <button type="button" class="dangnhap-pw-mat dau2-pw-mat" aria-pressed="false" title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
             </div>
           </form>
         </div>
-        <div class="set-sec">
+        <div class="dat-sec">
           <h4 data-i18n="wz.s3">3. Nhà cung cấp AI (bộ não)</h4>
-          <div class="set-note"><span data-i18n="wz.prov_note">Chọn 1 nhà cung cấp chính. Đổi lại được trong</span> <i data-ic="cpu"></i> <b data-i18n="page.models.label">Models AI</b>.</div>
-          <div class="wz-prov" id="wzProv">
-            <label class="wz-card" data-prov="anthropic-cli">
+          <div class="dat-ghi"><span data-i18n="wz.prov_note">Chọn 1 nhà cung cấp chính. Đổi lại được trong</span> <i data-ic="cpu"></i> <b data-i18n="page.models.label">Models AI</b>.</div>
+          <div class="dau2-prov" id="dau2Prov">
+            <label class="dau2-the3" data-prov="anthropic-cli">
               <input type="radio" name="wzprov" value="anthropic-cli" checked>
-              <div><b><i data-ic="brain"></i> Claude Code <span class="wz-rec" data-i18n="wz.rec">khuyên dùng</span></b> <div class="wz-pdesc" data-i18n="wz.prov_claude">Đăng nhập subscription Claude → đủ MCP, skill, đọc/ghi file, vòng lặp tự cải thiện. Mạnh & đầy đủ nhất.</div></div>
+              <div><b><i data-ic="brain"></i> Claude Code <span class="dau2-ghiam" data-i18n="wz.rec">khuyên dùng</span></b> <div class="dau2-pdesc" data-i18n="wz.prov_claude">Đăng nhập subscription Claude → đủ MCP, skill, đọc/ghi file, vòng lặp tự cải thiện. Mạnh & đầy đủ nhất.</div></div>
             </label>
-            <label class="wz-card" data-prov="openai-oauth">
+            <label class="dau2-the3" data-prov="openai-oauth">
               <input type="radio" name="wzprov" value="openai-oauth">
-              <div><b><i data-ic="message-circle"></i> <span data-i18n="wz.prov_gpt_name">ChatGPT (gói subscription)</span></b> <div class="wz-pdesc" data-i18n="wz.prov_gpt">Đăng nhập ChatGPT Plus/Pro (qua Codex) → vẫn dùng được MCP của Naota. Hợp nếu bạn đã có gói ChatGPT.</div></div>
+              <div><b><i data-ic="message-circle"></i> <span data-i18n="wz.prov_gpt_name">ChatGPT (gói subscription)</span></b> <div class="dau2-pdesc" data-i18n="wz.prov_gpt">Đăng nhập ChatGPT Plus/Pro (qua Codex) → vẫn dùng được MCP của Naota. Hợp nếu bạn đã có gói ChatGPT.</div></div>
             </label>
-            <label class="wz-card" data-prov="openrouter">
+            <label class="dau2-the3" data-prov="openrouter">
               <input type="radio" name="wzprov" value="openrouter">
-              <div><b><i data-ic="globe"></i> OpenRouter</b> <div class="wz-pdesc" data-i18n="wz.prov_or">Nhiều model giá rẻ một chỗ, vẫn đủ MCP Naota + skill + đọc/ghi file brain. Chỉ cần API key - không cần đăng nhập.</div></div>
+              <div><b><i data-ic="globe"></i> OpenRouter</b> <div class="dau2-pdesc" data-i18n="wz.prov_or">Nhiều model giá rẻ một chỗ, vẫn đủ MCP Naota + skill + đọc/ghi file brain. Chỉ cần API key - không cần đăng nhập.</div></div>
             </label>
           </div>
-          <div id="wzOrKey" style="display:none">
+          <div id="dau2OrKhoa" style="display:none">
             <label>OpenRouter API key <span class="dim" data-i18n="wz.or_key_later">(có thể dán sau ở Models)</span></label>
-            <input id="wzOrKeyInput" placeholder="Ví dụ: sk-or-v1-… (tùy chọn)" data-i18n-ph="wz.or_key_ph">
+            <input id="dau2OrKhoaO" placeholder="Ví dụ: sk-or-v1-… (tùy chọn)" data-i18n-ph="wz.or_key_ph">
           </div>
-          <div id="wzProvHint"></div>
+          <div id="dau2ProvNhac"></div>
         </div>
-        <div class="set-sec">
+        <div class="dat-sec">
           <h4 data-i18n="wz.s4">4. Múi giờ</h4>
-          <div class="set-note" data-i18n="wz.tz_note">Naota dùng múi giờ này cho hôm nay, hôm qua, ngày mai, nhắc hẹn và kỳ báo cáo.</div>
-          <select id="wzTz" aria-label="Múi giờ" data-i18n-aria="wz.s4"></select>
-          <div class="set-note" id="wzTzNow"></div>
+          <div class="dat-ghi" data-i18n="wz.tz_note">Naota dùng múi giờ này cho hôm nay, hôm qua, ngày mai, nhắc hẹn và kỳ báo cáo.</div>
+          <select id="dau2Tz" aria-label="Múi giờ" data-i18n-aria="wz.s4"></select>
+          <div class="dat-ghi" id="dau2TzNay"></div>
         </div>
-        <div class="set-actions"><button class="s-btn" id="wzFinish" data-i18n="wz.start">Bắt đầu dùng Naota →</button></div>
-        <div class="auth-err" id="wzErr"></div>
+        <div class="dat-lam"><button class="s-btn" id="dau2Finish" data-i18n="wz.start">Bắt đầu dùng Naota →</button></div>
+        <div class="dangnhap-loi" id="dau2Loi"></div>
       </div>
     </div>
   </div>
 
   <!-- ════ Đăng nhập (chỉ hiện khi đã đặt mật khẩu mà chưa đăng nhập) ════ -->
-  <div class="modal-overlay" id="authOverlay">
-    <div class="folder-modal auth-modal">
-      <div class="fm-head"><img src="/brand-logo" alt="" style="width:24px;height:24px;border-radius:6px;vertical-align:middle;margin-right:6px;object-fit:cover"><span id="authTitle" data-i18n="auth.title">Đăng nhập Naota</span></div>
-      <div class="auth-body">
+  <div class="hop-phu2" id="authOverlay">
+    <div class="thumuc-hop2 dangnhap-hop2">
+      <div class="fm-head"><img src="/brand-logo" alt="" style="width:24px;height:24px;border-radius:6px;vertical-align:middle;margin-right:6px;object-fit:cover"><span id="dangnhapTde" data-i18n="auth.title">Đăng nhập Naota</span></div>
+      <div class="dangnhap-than">
         <!-- Các ô đăng nhập nằm trong một form riêng. Không có form, trình quản lý mật khẩu coi cả trang là một
              form và đòi điền mật khẩu vào ô tìm kiếm. display: contents giữ nguyên bố cục. -->
-        <form class="cred-form" onsubmit="return false">
-          <input id="authUser" placeholder="Tài khoản" data-i18n-ph="common.account" autocomplete="username">
-          <div class="auth-pw">
+        <form class="matkhau-phieu" onsubmit="return false">
+          <input id="dangnhapNguoi" placeholder="Tài khoản" data-i18n-ph="common.account" autocomplete="username">
+          <div class="dangnhap-pw">
             <input id="authPass" type="password" placeholder="Mật khẩu" data-i18n-ph="common.password" autocomplete="current-password">
-            <button type="button" class="auth-pw-eye" id="authPassEye" aria-pressed="false" title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
+            <button type="button" class="dangnhap-pw-mat" id="dangnhapPassMat" aria-pressed="false" title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
           </div>
           <!-- Ô mã xác thực hai lớp: ẩn tới khi máy chủ trả needs_2fa, để người chưa bật 2FA không phải nhìn
                một ô khó hiểu. inputmode=numeric bật bàn phím số; one-time-code cho điện thoại tự điền mã. -->
-          <div id="authCodeWrap" style="display:none">
+          <div id="dangnhapMaBao" style="display:none">
             <input id="authCode" inputmode="numeric" autocomplete="one-time-code" placeholder="Mã 6 số, hoặc mã khôi phục" data-i18n-ph="auth.code_ph">
-            <div class="auth-hint" data-i18n="auth.code_hint">Mở app Authenticator và nhập mã đang hiện. Mất điện thoại thì nhập một mã khôi phục đã lưu lúc bật.</div>
+            <div class="dangnhap-nhac" data-i18n="auth.code_hint">Mở app Authenticator và nhập mã đang hiện. Mất điện thoại thì nhập một mã khôi phục đã lưu lúc bật.</div>
           </div>
         </form>
         <!-- "Ghi nhớ đăng nhập": bỏ tích trên máy mượn thì đóng trình duyệt là hết phiên. -->
-        <div class="auth-remember-row">
-          <label class="auth-remember"><input type="checkbox" id="authRemember" checked> <span data-i18n="auth.remember">Ghi nhớ đăng nhập trên máy này</span></label>
-          <button type="button" class="info-i" aria-expanded="false" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button>
-          <div class="info-body" hidden data-i18n="auth.remember_info">Bỏ tích khi đăng nhập trên máy của người khác: đóng trình duyệt là phiên kết thúc. Để yên 4 giờ không dùng, hoặc quá 24 giờ, Naota cũng tự đăng xuất. Nếu trình duyệt hỏi lưu mật khẩu, chọn Không bao giờ.</div>
+        <div class="dangnhap-remember-hang">
+          <label class="dangnhap-remember"><input type="checkbox" id="dangnhapRemember" checked> <span data-i18n="auth.remember">Ghi nhớ đăng nhập trên máy này</span></label>
+          <button type="button" class="chuthich-i" aria-expanded="false" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button>
+          <div class="chuthich-than" hidden data-i18n="auth.remember_info">Bỏ tích khi đăng nhập trên máy của người khác: đóng trình duyệt là phiên kết thúc. Để yên 4 giờ không dùng, hoặc quá 24 giờ, Naota cũng tự đăng xuất. Nếu trình duyệt hỏi lưu mật khẩu, chọn Không bao giờ.</div>
         </div>
-        <button class="fm-use" id="authSubmit" data-i18n="auth.submit">Đăng nhập</button>
-        <div class="auth-err" id="authErr"></div>
-        <div class="auth-help"><span id="authForgot" data-i18n="auth.forgot">Quên mật khẩu?</span></div>
-        <div class="auth-reset" id="authResetInfo" style="display:none">
+        <button class="fm-use" id="dangnhapGui2" data-i18n="auth.submit">Đăng nhập</button>
+        <div class="dangnhap-loi" id="dangnhapLoi"></div>
+        <div class="dangnhap-giup"><span id="dangnhapForgot" data-i18n="auth.forgot">Quên mật khẩu?</span></div>
+        <div class="dangnhap-datlai" id="dangnhapDatlaiTin2" style="display:none">
           <span data-i18n="auth.reset1">Trên máy tính chạy Naota, mở thư mục cài Naota rồi bấm đúp</span> <code>reset-auth.bat</code>
           <span data-i18n="auth.reset2">(Mac:</span> <code>reset-auth.command</code><span data-i18n="auth.reset3">).</span>
           <span data-i18n="auth.reset4">Mật khẩu cũ bị xoá, mở lại Naota rồi vào Tài khoản đặt mật khẩu mới.</span>
-          <div class="auth-reset-srv" data-i18n="auth.reset_server">Chạy trên máy chủ (Docker, Hostinger): đổi NAOTA_ADMIN_PASSWORD trong Environment rồi Redeploy. Naota đặt lại mật khẩu theo giá trị mới, 2FA giữ nguyên.</div>
+          <div class="dangnhap-datlai-srv" data-i18n="auth.reset_server">Chạy trên máy chủ (Docker, Hostinger): đổi NAOTA_ADMIN_PASSWORD trong Environment rồi Redeploy. Naota đặt lại mật khẩu theo giá trị mới, 2FA giữ nguyên.</div>
         </div>
       </div>
     </div>
   </div>
 
   <!-- ════ Hộp Cài đặt ════ -->
-  <div class="modal-overlay" id="settingsOverlay">
-    <div class="settings-modal">
-      <div class="fm-head"><span><i data-ic="settings"></i> <span data-i18n="setm.title">Cài đặt Naota</span></span><button class="fm-close" id="settingsClose"><i data-ic="x"></i></button></div>
-      <div class="settings-body">
-        <div class="set-sec">
+  <div class="hop-phu2" id="settingsOverlay">
+    <div class="caidat-hop2">
+      <div class="fm-head"><span><i data-ic="settings"></i> <span data-i18n="setm.title">Cài đặt Naota</span></span><button class="fm-close" id="caidatDong"><i data-ic="x"></i></button></div>
+      <div class="caidat-than">
+        <div class="dat-sec">
           <h4 data-i18n="setm.general">Chung</h4>
-          <label data-i18n="setm.ws_name">Tên workspace</label><input id="setWsName">
-          <button class="s-btn" id="saveGeneral" data-i18n="common.save">Lưu</button>
+          <label data-i18n="setm.ws_name">Tên workspace</label><input id="datWsTen">
+          <button class="s-btn" id="luuGeneral" data-i18n="common.save">Lưu</button>
         </div>
 
-        <div class="set-sec">
-          <h4>Model <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></h4>
-          <div class="info-body" hidden data-i18n="setm.or_note">Danh sách model tải động từ OpenRouter. Không thấy model cần? Chọn "Nhập tên khác" rồi gõ chính xác id. OpenRouter sẽ kích hoạt ở bản kế (P2).</div>
+        <div class="dat-sec">
+          <h4>Model <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></h4>
+          <div class="chuthich-than" hidden data-i18n="setm.or_note">Danh sách model tải động từ OpenRouter. Không thấy model cần? Chọn "Nhập tên khác" rồi gõ chính xác id. OpenRouter sẽ kích hoạt ở bản kế (P2).</div>
           <label data-i18n="setm.engine">Engine xử lý chat</label>
           <select id="setEngine">
             <option value="cli" data-i18n="setm.engine_cli">Claude Code CLI - MCP Naota + skill + loop + lệnh máy</option>
@@ -963,55 +963,55 @@
           </select>
           <!-- Danh sách model Claude nạp từ /provider/models (app.js loadClaudeModels); ô dưới chỉ giữ chỗ. -->
           <label data-i18n="setm.claude_model">Model Claude (khi dùng CLI)</label>
-          <select id="setClaudeModel"><option value="" data-i18n="common.default">Mặc định</option></select>
-          <label>OpenRouter API key <span class="dim" id="setKeyHint"></span></label>
-          <input id="setOrKey" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ví dụ: sk-or-... (để trống nếu không đổi)" data-i18n-ph="setm.or_key_ph">
-          <label>OpenRouter model <button type="button" class="set-mini" id="loadModelsBtn" data-i18n="setm.load_models">↻ Tải danh sách</button></label>
-          <select id="setOrModelSel"><option value="__custom__" data-i18n="setm.custom_model">Nhập tên model khác (custom)…</option></select>
-          <input id="setOrModel" placeholder="Ví dụ: openai/gpt-4o-mini" data-i18n-ph="setm.or_model_ph" style="display:none">
-          <button class="s-btn" id="saveModel" data-i18n="common.save">Lưu</button>
+          <select id="datClaudeMohinh"><option value="" data-i18n="common.default">Mặc định</option></select>
+          <label>OpenRouter API key <span class="dim" id="datKhoaNhac"></span></label>
+          <input id="datOrKhoa" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ví dụ: sk-or-... (để trống nếu không đổi)" data-i18n-ph="setm.or_key_ph">
+          <label>OpenRouter model <button type="button" class="dat-nho" id="loadModelsNut" data-i18n="setm.load_models">↻ Tải danh sách</button></label>
+          <select id="datOrMohinhChon2"><option value="__custom__" data-i18n="setm.custom_model">Nhập tên model khác (custom)…</option></select>
+          <input id="datOrMohinh" placeholder="Ví dụ: openai/gpt-4o-mini" data-i18n-ph="setm.or_model_ph" style="display:none">
+          <button class="s-btn" id="luuMohinh" data-i18n="common.save">Lưu</button>
         </div>
 
-        <div class="set-sec">
-          <h4>Telegram <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></h4>
-          <div class="info-body" hidden data-i18n="setm.tg_note">Nhắn Telegram ↔ Naota. Dùng đúng engine đang chọn (CLI thì có cả MCP để hỏi doanh thu/ads qua điện thoại). Có thể dùng lại token bot Morning Briefing.</div>
-          <label class="loop-row" style="padding:0"><span data-i18n="setm.tg_on">Bật bot Telegram</span> <label class="toggle"><input type="checkbox" id="setTgEnabled"><span></span></label></label>
-          <label>Bot token <span class="dim" id="setTgHint"></span></label>
-          <input id="setTgToken" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ví dụ: 123456:ABC... (để trống nếu không đổi)" data-i18n-ph="setm.tg_token_ph">
+        <div class="dat-sec">
+          <h4>Telegram <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></h4>
+          <div class="chuthich-than" hidden data-i18n="setm.tg_note">Nhắn Telegram ↔ Naota. Dùng đúng engine đang chọn (CLI thì có cả MCP để hỏi doanh thu/ads qua điện thoại). Có thể dùng lại token bot Morning Briefing.</div>
+          <label class="vong-hang" style="padding:0"><span data-i18n="setm.tg_on">Bật bot Telegram</span> <label class="toggle"><input type="checkbox" id="datTgEnabled"><span></span></label></label>
+          <label>Bot token <span class="dim" id="datTgNhac"></span></label>
+          <input id="datTgToken" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ví dụ: 123456:ABC... (để trống nếu không đổi)" data-i18n-ph="setm.tg_token_ph">
           <label><span data-i18n="setm.tg_chat">Chat ID được phép dùng</span> <span class="dim" data-i18n="setm.tg_chat_dim">(nhiều ID cách nhau dấu phẩy)</span></label>
-          <input id="setTgChat" placeholder="Ví dụ: 123456789, 987654321" data-i18n-ph="setm.tg_chat_ph">
-          <div class="set-note" id="setTgStatus">-</div>
-          <div class="set-actions">
-            <button class="s-btn" id="saveTelegram" data-i18n="setm.tg_save">Lưu & bật</button>
-            <button class="s-btn-ghost" id="testTelegram" data-i18n="setm.tg_test">Gửi test</button>
+          <input id="datTgTro" placeholder="Ví dụ: 123456789, 987654321" data-i18n-ph="setm.tg_chat_ph">
+          <div class="dat-ghi" id="datTgTthai">-</div>
+          <div class="dat-lam">
+            <button class="s-btn" id="luuTelegram" data-i18n="setm.tg_save">Lưu & bật</button>
+            <button class="s-btn-ghost" id="thuTelegram" data-i18n="setm.tg_test">Gửi test</button>
           </div>
         </div>
 
-        <div class="set-sec">
-          <h4><span data-i18n="setm.auth">Tài khoản đăng nhập</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></h4>
-          <div class="info-body" hidden data-i18n="setm.auth_note">Đặt mật khẩu để chặn người lạ khi đưa Naota lên VPS. Lưu ý: trên VPS nên chạy sau HTTPS (reverse proxy).</div>
-          <div class="set-note" id="setAuthState"></div>
+        <div class="dat-sec">
+          <h4><span data-i18n="setm.auth">Tài khoản đăng nhập</span> <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></h4>
+          <div class="chuthich-than" hidden data-i18n="setm.auth_note">Đặt mật khẩu để chặn người lạ khi đưa Naota lên VPS. Lưu ý: trên VPS nên chạy sau HTTPS (reverse proxy).</div>
+          <div class="dat-ghi" id="datDnhapTrthai"></div>
           <!-- Ô mật khẩu hiện tại chỉ hiện khi ĐÃ có tài khoản (app.js refreshAuthRow): máy chủ đòi nó để
                một phiên bị mượn không đổi được mật khẩu rồi khoá chủ ra ngoài. Mật khẩu mới gõ hai lần;
                app.js không lưu khi hai ô khác nhau. -->
-          <form class="cred-form" onsubmit="return false">
-            <label data-i18n="common.account">Tài khoản</label><input id="setAuthUser" placeholder="Ví dụ: admin" data-i18n-ph="wz.user_ph" autocomplete="username">
-            <label id="setAuthCurLbl" hidden data-i18n="setm.cur_pass">Mật khẩu hiện tại</label>
-            <input id="setAuthCur" type="password" autocomplete="current-password" placeholder="Mật khẩu đang dùng" data-i18n-ph="setm.cur_pass_ph" hidden>
-            <label data-i18n="common.password">Mật khẩu</label><input id="setAuthPass" type="password" autocomplete="new-password" placeholder="Đặt mật khẩu (để trống nếu không đổi)" data-i18n-ph="setm.pass_ph">
-            <label data-i18n="setm.pass2">Nhập lại mật khẩu</label><input id="setAuthPass2" type="password" autocomplete="new-password" placeholder="Gõ lại đúng mật khẩu ở trên" data-i18n-ph="setm.pass2_ph">
+          <form class="matkhau-phieu" onsubmit="return false">
+            <label data-i18n="common.account">Tài khoản</label><input id="datDnhapNguoi" placeholder="Ví dụ: admin" data-i18n-ph="wz.user_ph" autocomplete="username">
+            <label id="datDnhapCurNhan2" hidden data-i18n="setm.cur_pass">Mật khẩu hiện tại</label>
+            <input id="datDnhapCur" type="password" autocomplete="current-password" placeholder="Mật khẩu đang dùng" data-i18n-ph="setm.cur_pass_ph" hidden>
+            <label data-i18n="common.password">Mật khẩu</label><input id="datDnhapPass" type="password" autocomplete="new-password" placeholder="Đặt mật khẩu (để trống nếu không đổi)" data-i18n-ph="setm.pass_ph">
+            <label data-i18n="setm.pass2">Nhập lại mật khẩu</label><input id="datDnhapPass2" type="password" autocomplete="new-password" placeholder="Gõ lại đúng mật khẩu ở trên" data-i18n-ph="setm.pass2_ph">
           </form>
-          <div class="set-actions">
-            <button class="s-btn" id="savePassword" data-i18n="setm.save_auth">Lưu tài khoản</button>
+          <div class="dat-lam">
+            <button class="s-btn" id="luuPassword" data-i18n="setm.save_auth">Lưu tài khoản</button>
             <button class="s-btn-ghost" id="logoutBtn" data-i18n="setm.logout">Đăng xuất</button>
-            <button class="s-btn-ghost" id="disableAuthBtn" data-i18n="setm.auth_off">Tắt đăng nhập</button>
+            <button class="s-btn-ghost" id="disableDnhapNut" data-i18n="setm.auth_off">Tắt đăng nhập</button>
           </div>
           <!-- Xác thực hai lớp ở đây CỐ Ý chỉ là dòng trạng thái và lối sang trang Tài khoản, nơi có màn quét
                QR. Chép cả luồng bật sang đây là có hai bản của một tính năng bảo mật, chỗ nào quên sửa thì
                thành lỗ hổng. console.js renderTfaRow đổ nội dung vì cần hỏi /auth/status. -->
-          <div class="set-tfa" id="setTfaRow" hidden></div>
+          <div class="dat-tfa" id="datTfaHang" hidden></div>
         </div>
-        <div class="set-note" style="opacity:.7" data-i18n="setm.more">Ảnh đại diện, tên miền, giọng nói &amp; tốc độ nằm trong trang Cài đặt.</div>
+        <div class="dat-ghi" style="opacity:.7" data-i18n="setm.more">Ảnh đại diện, tên miền, giọng nói &amp; tốc độ nằm trong trang Cài đặt.</div>
       </div>
     </div>
   </div>

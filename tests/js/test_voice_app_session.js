@@ -177,7 +177,7 @@ scenario('dropping a noise message only removes the matching sent bubble', () =>
     },
   };
   page.chatArea.querySelectorAll = (selector) => {
-    assert.equal(selector, '.msg-user:not(.msg-nhap-giong)');
+    assert.equal(selector, '.tin-nguoi2:not(.tin-nhap-giong)');
     return [sentBubble];
   };
   assert.equal(page.dropLastUserMsg('câu cũ'), false);

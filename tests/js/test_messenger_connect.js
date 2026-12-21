@@ -106,7 +106,7 @@ check('form disables connect without HTTPS and masks its secret fields', () => {
 check('a card in the Available grid, filed under messaging, opening the form', () => {
   const html = M.catCard('Nhắn tin');
   assert.ok(
-    /class="cat-card msc-cat" data-cat="Nhắn tin"/.test(html) && /data-msc-open="1"/.test(html),
+    /class="loai-the3 msc-cat" data-cat="Nhắn tin"/.test(html) && /data-msc-open="1"/.test(html),
   );
   assert.ok(
     CONSOLE_JS.includes(
@@ -120,7 +120,7 @@ check('connected Pages are one card in the Connected list, nothing when none', (
     { id: 'a1', page_id: '1', page_name: 'Shop', bots: [] },
     { id: 'a2', page_id: '2', page_name: 'Kho', bots: [] },
   ]);
-  assert.ok(html.includes('prov-card conn-card msc-group') && /data-msc-open="1"/.test(html));
+  assert.ok(html.includes('nguon-the3 noi-the3 msc-group') && /data-msc-open="1"/.test(html));
   // The group card only shows a count; the Pages themselves open in a popup, like bot cards do.
   assert.ok(
     html.includes('data-msc-pages') &&
@@ -133,8 +133,8 @@ check('connected Pages are one card in the Connected list, nothing when none', (
       typeof M.openPages === 'function',
   );
   const listAt = CONSOLE_JS.indexOf('id="connList"');
-  const slotAt = CONSOLE_JS.indexOf('id="mcpMessenger"');
-  const emptyAt = CONSOLE_JS.indexOf('id="connNone"');
+  const slotAt = CONSOLE_JS.indexOf('id="mcpkMessenger"');
+  const emptyAt = CONSOLE_JS.indexOf('id="noiKhong"');
   assert.ok(
     listAt > 0 && slotAt > listAt && emptyAt > slotAt,
     'slot sits right under the connected list, inside its section',
@@ -149,9 +149,9 @@ check('no section of its own, form in the shared dialog', () => {
   );
   assert.ok(
     MESSENGER_JS.includes("modal.open(\n\t\t\tmodal.head(escapeHtml(say('msc.dialog_head')))") &&
-      !MESSENGER_JS.includes('class="cview-section msc"'),
+      !MESSENGER_JS.includes('class="khungtrang-phan msc"'),
   );
-  assert.ok(!/class="lv-card lv-card-new msc-form"/.test(M.formHtml({ https: true })));
+  assert.ok(!/class="khoa-the3 lv-card-new msc-form"/.test(M.formHtml({ https: true })));
 });
 
 // Facebook login flow and how Page comments are handled.
@@ -278,13 +278,13 @@ check('the add-channel form points a channel with a Connections card to it', () 
 // For such a channel the form keeps only the pointer to its card: no token, webhook or Save.
 check('a channel with a Connections card hides the token part and Save', () => {
   const formHas = (snippet) => CONVERSATIONS_JS.includes(snippet);
-  assert.ok(formHas('\'<div id="htTokenPart">\' +'));
-  assert.ok(formHas("dialog.querySelector('#htTokenPart').hidden = !!channel.the_ket_noi;"));
-  assert.ok(formHas("dialog.querySelector('.ht-save').hidden = !!channel.the_ket_noi;"));
+  assert.ok(formHas('\'<div id="hthoaiTokenPart">\' +'));
+  assert.ok(formHas("dialog.querySelector('#hthoaiTokenPart').hidden = !!channel.the_ket_noi;"));
+  assert.ok(formHas("dialog.querySelector('.hthoai-luu').hidden = !!channel.the_ket_noi;"));
   assert.ok(formHas("window.t('ht.mo_the', { kenh: channel.nhan })"));
   assert.ok(
     dashboardText('console.css').includes(
-      '#htTokenPart[hidden], .ht-form-acts .ht-save[hidden] { display: none; }',
+      '#hthoaiTokenPart[hidden], .hthoai-phieu-lam .hthoai-luu[hidden] { display: none; }',
     ),
   );
 });

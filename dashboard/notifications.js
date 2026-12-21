@@ -572,19 +572,19 @@
 	};
 
 	const redraw = () => {
-		var trigger = byId('notificationTrigger');
-		var badge = byId('notificationBadge');
+		var trigger = byId('thongbaoKich');
+		var badge = byId('thongbaoHuy');
 		if (!trigger || !badge) return;
 		// The red dot counts both feeds: unread private notices plus unread news.
 		var total = unreadNews().length + state.thuChuaDoc;
 		var label = total > 99 ? '99+' : String(total);
 		trigger.classList.toggle('has-unread', total > 0);
-		for (var counter of [badge, byId('notificationCount')]) {
+		for (var counter of [badge, byId('thongbaoDem')]) {
 			if (!counter) continue;
 			counter.hidden = total === 0;
 			counter.textContent = label;
 		}
-		var panel = byId('notificationPanel');
+		var panel = byId('thongbaoKhung');
 		if (!panel || panel.hidden) return;
 		if (window.NaotaBellPanel) window.NaotaBellPanel.draw(PANEL);
 		else if (window.NaotaNapCham) window.NaotaNapCham.cho('bellpanel').then(afterBellPanelLoad);
@@ -593,10 +593,10 @@
 	// bell-panel.js has arrived: draw again. When it failed to load, say so rather than "Loading" forever.
 	const afterBellPanelLoad = () => {
 		if (window.NaotaBellPanel) return redraw();
-		var list = byId('notificationList');
+		var list = byId('thongbaoDs');
 		if (list) {
 			list.innerHTML =
-				'<div class="noti-empty">' + escapeHtml(window.t('noti.load_fail')) + '</div>';
+				'<div class="bao-trong">' + escapeHtml(window.t('noti.load_fail')) + '</div>';
 		}
 	};
 
@@ -610,7 +610,7 @@
 			state.thuChuaDoc = Number(data.unread) || 0;
 			state.thuTai = true;
 			redraw();
-			// The header status line (status-line.js) is lazy: ask for it now there is something to show.
+			// The header status line (tthai-dong.js) is lazy: ask for it now there is something to show.
 			if (window.NaotaNapCham) window.NaotaNapCham.cho('statusline');
 			quiet(() =>
 				window.dispatchEvent(new CustomEvent('naota:inbox', { detail: { items: state.thu } })),
@@ -648,9 +648,9 @@
 	};
 
 	const showPanel = () => {
-		var panel = byId('notificationPanel');
+		var panel = byId('thongbaoKhung');
 		var shade = byId('notificationShade');
-		var trigger = byId('notificationTrigger');
+		var trigger = byId('thongbaoKich');
 		if (!panel || !trigger) return;
 		markPanel(panel, shade, trigger, true);
 		redraw();
@@ -662,9 +662,9 @@
 		state.flash = '';
 		closeExtras();
 		markPanel(
-			byId('notificationPanel'),
+			byId('thongbaoKhung'),
 			byId('notificationShade'),
-			byId('notificationTrigger'),
+			byId('thongbaoKich'),
 			false,
 		);
 	};
@@ -714,10 +714,10 @@
 	// `errorText`: when switching has just failed, the reason stays on screen. Drawing the default note
 	// over it made a failed "Turn on" look exactly like a click that never happened.
 	async function drawPushBox(errorText) {
-		var box = byId('notificationPush');
-		var toggle = byId('notificationPushToggle');
-		var note = byId('notificationPushNote');
-		var testButton = byId('notificationPushTest');
+		var box = byId('thongbaoDay');
+		var toggle = byId('thongbaoDayBat');
+		var note = byId('thongbaoDayGhi');
+		var testButton = byId('thongbaoDayThu');
 		if (!box || !toggle || !window.NaotaPush) return;
 		box.hidden = false;
 		var possible = NaotaPush.batDuoc();
@@ -758,9 +758,9 @@
 	};
 
 	const wirePushButtons = () => {
-		var toggle = byId('notificationPushToggle');
-		var note = byId('notificationPushNote');
-		var testButton = byId('notificationPushTest');
+		var toggle = byId('thongbaoDayBat');
+		var note = byId('thongbaoDayGhi');
+		var testButton = byId('thongbaoDayThu');
 		if (toggle) {
 			toggle.addEventListener('click', async () => {
 				if (!window.NaotaPush) return;
@@ -806,14 +806,14 @@
 		});
 
 	const start = () => {
-		var trigger = byId('notificationTrigger');
+		var trigger = byId('thongbaoKich');
 		if (!trigger) return;
 		state.read = readIdSet(READ_KEY);
 		state.an = readIdSet(HIDE_KEY);
 		syncNewsRead().then(redraw);
 		quiet(() => (state.f = localStorage.getItem(FILTER_KEY) || 'all'));
 		trigger.addEventListener('click', () => {
-			if (byId('notificationPanel').hidden) showPanel();
+			if (byId('thongbaoKhung').hidden) showPanel();
 			else hidePanel();
 		});
 		var clicks = [
@@ -872,7 +872,7 @@
 			if (!mayHaveUnreadFor(sid)) return;
 			sendInboxRead({ session_id: sid }).then(() => loadInbox());
 		},
-		// For the header status line (status-line.js).
+		// For the header status line (tthai-dong.js).
 		open() {
 			state.f = 'all';
 			state.view = 'list';
@@ -880,7 +880,7 @@
 		},
 		items: () => (state.thuTai ? state.thu : null),
 		isOpen() {
-			var panel = byId('notificationPanel');
+			var panel = byId('thongbaoKhung');
 			return !!(panel && !panel.hidden);
 		},
 		openItem(id) {
@@ -907,7 +907,7 @@
 	// can change at any moment: redraw the cards, and the push box when it is showing.
 	window.addEventListener('naota:i18n', () => {
 		redraw();
-		var box = byId('notificationPush');
+		var box = byId('thongbaoDay');
 		if (box && !box.hidden) drawPushBox();
 	});
 

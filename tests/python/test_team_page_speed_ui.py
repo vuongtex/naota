@@ -86,7 +86,7 @@ def test_loading_notes_and_default_tab():
     assert 'storeSideState(false)' in section(teams, 'function hideSidePanel(', '\n\t}')
 
     styles = dashboard_file('console.css')
-    assert '.pg-loading {' in styles and '.ws-btn.tm-icon { width: 36px; height: 36px;' in styles
+    assert '.pg-loading {' in styles and '.kgian-nut.doi-hinh { width: 36px; height: 36px;' in styles
 
     for lang in ('vi', 'en'):
         translations = json.loads(dashboard_file(f'i18n/{lang}.json'))

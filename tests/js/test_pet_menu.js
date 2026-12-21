@@ -261,7 +261,7 @@ check(
     h.indexOf(vi['petmenu.gone_name']) >= 0 && h.indexOf(vi['petmenu.why_gone']) >= 0,
   );
   // Owner: "kéo lên kéo xuống được chứ ko phải mũi tên". Rows move by dragging; no arrow buttons.
-  check('no up/down arrow buttons on the rows', !/data-move=/.test(h) && !/bp-arrow/.test(h));
+  check('no up/down arrow buttons on the rows', !/data-move=/.test(h) && !/chonnao-muiten/.test(h));
   check(
     'every row has a drag handle (a button, so the keyboard reaches it)',
     (h.match(/data-pm-grip/g) || []).length === 7,
@@ -285,10 +285,10 @@ check(
   const btn = (attrs, row) => ({
     disabled: false,
     dataset: attrs.move ? { move: attrs.move } : {},
-    classList: { contains: (c) => c === 'bp-arrow' && !!attrs.move },
+    classList: { contains: (c) => c === 'chonnao-muiten' && !!attrs.move },
     hasAttribute: (a) => !!attrs[a],
     getAttribute: (a) => attrs[a],
-    closest: (sel) => (sel === '.bp-row' ? { dataset: { i: String(row) } } : null),
+    closest: (sel) => (sel === '.chonnao-hang' ? { dataset: { i: String(row) } } : null),
   });
   const click = (b) => host.onclick({ target: { closest: () => b } });
   const key = (k, row) =>

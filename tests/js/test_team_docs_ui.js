@@ -46,7 +46,7 @@ check(
 );
 check(
   "a folder with folders inside gets a separate '>' button; the name button pins",
-  /if \(row\.dirs\) \{[\s\S]{0,200}<button type="button" class="cp-in" data-in="\$\{idx\}"/.test(
+  /if \(row\.dirs\) \{[\s\S]{0,200}<button type="button" class="hopc-vao" data-in="\$\{idx\}"/.test(
     cf,
   ) && cf.includes('data-pin="${idx}"'),
 );
@@ -80,7 +80,7 @@ check(
 );
 check(
   'the team picture opens the info panel',
-  tm.includes('class="tm-ava-btn" data-team-info="1"') &&
+  tm.includes('class="doi-anhdd2-nut" data-team-info="1"') &&
     /if \(data\.teamInfo\)\s*return state\.side && state\.tab === 'info' \? hideSidePanel\(\) : showSidePanel\('info', tm\);/.test(
       tm,
     ),
@@ -91,7 +91,7 @@ check(
     tm.includes("'/sessions/' + qv(sessId) + '/assets?brain='") &&
     tm.includes('data-info-add-file') &&
     tm.includes('data-info-add-link') &&
-    tm.includes('tm-info-imgs') &&
+    tm.includes('doi-tin2-imgs') &&
     tm.includes("teamPath('/files')"),
 );
 // 17/11/2026 (owner): the order is Jobs, Info, Team; a team without jobs still opens on Info (test_team_jobs_tab.js).
@@ -129,9 +129,9 @@ check(
 const css = read('console.css') + read('style.css');
 check(
   "CSS: chips, info panel, the '>' button 44px on touch",
-  css.includes('.tm-attach-chips {') &&
-    css.includes('.tm-info-sec {') &&
-    /\(pointer: coarse\) \{ \.cp-in \{ width: 44px; height: 44px; \}/.test(css),
+  css.includes('.doi-dinh-cacthe2 {') &&
+    css.includes('.doi-tin2-sec {') &&
+    /\(pointer: coarse\) \{ \.hopc-vao \{ width: 44px; height: 44px; \}/.test(css),
 );
 check('no em dash', !/[–—]/.test(cf + keys.map((k) => vi[k] + en[k]).join('')));
 
@@ -160,9 +160,9 @@ check(
 );
 check(
   'CSS: the strip hides the words on wide screens only, keeps a dot for waiting work',
-  /@media \(min-width: 901px\) \{\n  \.wspage\.ws-mini > \.ws-left/.test(css) &&
-    css.includes('.wspage.ws-mini .ws-item-wrap[data-st]::after') &&
-    css.includes('.ws-mini-tip {'),
+  /@media \(min-width: 901px\) \{\n  \.na-wspage\.ws-mini > \.kgian-trai/.test(css) &&
+    css.includes('.na-wspage.ws-mini .ws-item-wrap[data-st]::after') &&
+    css.includes('.kgian-nho-meo {'),
 );
 check(
   "Naota Core's Jobs tab has no Assign button and its own empty line",
@@ -173,7 +173,7 @@ check(
 );
 check(
   'the right column tabs leave room around the label of the selected one',
-  css.includes('.ws-rtabs .cside-tab { flex: 1 1 auto; padding: 7px 10px;'),
+  css.includes('.kgian-rtabs .benphien-the2 { flex: 1 1 auto; padding: 7px 10px;'),
 );
 check(
   'no em dash in the new text',
@@ -199,7 +199,7 @@ check(
   ws.includes('var stateAttr = jobState ? ` data-st="${jobState}"` : \'\';') &&
     /stText: jobText,\s*st: progress,/.test(ws) &&
     // the card is drawn by the shared helper (col-resize.js), used by the Teams page too.
-    read('col-resize.js').includes('class="ws-mini-tip-st" data-st="'),
+    read('col-resize.js').includes('class="kgian-nho-meo-st" data-st="'),
 );
 check(
   'CSS: the dot is 8px, each state has its colour, the card is solid',
@@ -209,7 +209,7 @@ check(
     ['need', 'run', 'wait', 'done'].every((k) =>
       css.includes('[data-st="' + k + '"] { --st-dot:'),
     ) &&
-    /\.ws-mini-tip \{[^}]*background: var\(--bg2\);/.test(css),
+    /\.kgian-nho-meo \{[^}]*background: var\(--bg2\);/.test(css),
 );
 check(
   'every dropdown list gets a solid theme background',
@@ -274,7 +274,7 @@ const tyOpen = T.typingHtml(
 const tyOne = T.typingHtml([{ agent_key: 'b', role: 'work' }], mem);
 check(
   'typing strip folded: one row, both pictures, a count, no per-member lines, a toggle that is closed',
-  !ty.includes('tm-typing-who') &&
+  !ty.includes('doi-go2-ai') &&
     (ty.match(/tm-ava /g) || []).length === 2 &&
     ty.includes('2 cộng sự đang làm việc') &&
     ty.includes('data-typing-toggle="1"') &&
@@ -284,10 +284,10 @@ check(
 );
 check(
   'typing strip unfolded: one entry per member, replying vs working, with the picture, list above the toggle',
-  (tyOpen.match(/tm-typing-who/g) || []).length === 2 &&
+  (tyOpen.match(/doi-go2-ai/g) || []).length === 2 &&
     tyOpen.includes('Lan đang trả lời') &&
     tyOpen.includes('Minh Anh đang làm việc') &&
-    tyOpen.indexOf('tm-typing-list') < tyOpen.indexOf('tm-typing-sum') &&
+    tyOpen.indexOf('doi-go2-ds') < tyOpen.indexOf('doi-go2-tong') &&
     tyOpen.includes('aria-expanded="true"'),
   tyOpen,
 );
@@ -304,7 +304,7 @@ check(
 );
 check(
   'the typing strip sits above the input and follows team_typing events',
-  tj.includes('<div class="tm-typing" role="status" aria-live="polite" hidden></div>') &&
+  tj.includes('<div class="doi-go2" role="status" aria-live="polite" hidden></div>') &&
     tj.includes("data.type === 'team_typing'"),
 );
 const sa = T.mentionScan('@all làm nhé', mem, []),
@@ -321,7 +321,7 @@ check(
 const mk = T.markMentions('<p>@Lan xem, <a href="mailto:x@Lan">x</a></p>', mem);
 check(
   'assistant mentions are drawn as mentions, never inside a link',
-  mk.html.includes('<span class="tm-at">@Lan</span>') &&
+  mk.html.includes('<span class="doi-at">@Lan</span>') &&
     mk.html.includes('href="mailto:x@Lan"') &&
     !mk.me,
   mk.html,
@@ -335,7 +335,7 @@ check(
   "an assistant's reply quotes the message it answers, as a button to it",
   rq.includes('data-jump="5"') &&
     rq.includes('Làm landing &lt;b&gt; nhé') &&
-    rq.includes('tm-quote-ico') &&
+    rq.includes('doi-quote-hinh') &&
     T.replyRefHtml({ id: 7 }, { byId: byId }) === '',
   rq,
 );
@@ -387,13 +387,13 @@ const css2 = read('console.css');
 check(
   'CSS: typing strip, drop target, quote mark, mention, owner flag, pinned strip, job rows',
   [
-    '.tm-typing {',
-    '.tm-composer.is-drop',
-    '.tm-quote-ico {',
+    '.doi-go2 {',
+    '.doi-composer.is-drop',
+    '.doi-quote-hinh {',
     '.tm-at-me {',
-    '.tm-msg-asks .tm-bubble',
-    '.tm-pinbar {',
-    '.tm-side-body .tm-qrow .tm-actions { flex: 1 1 100%;',
+    '.tm-msg-asks .doi-bubble',
+    '.doi-pinbar {',
+    '.doi-ben-than .doi-qrow .doi-lam { flex: 1 1 100%;',
   ].every((x) => css2.includes(x)),
 );
 const k192 = [
@@ -423,7 +423,7 @@ check(
     tj.includes("if (!msg || msg.author_kind !== 'agent' || revealDisabled()) return;") &&
     tj.includes('else state.rv.queue.push(Number(msg.id));') &&
     tj.includes('runReveal(boxEl);') &&
-    css2.includes('.tm-msg.tm-rv-wait { display: none; }') &&
+    css2.includes('.doi-tin.tm-rv-wait { display: none; }') &&
     css2.includes('prefers-reduced-motion'),
 );
 check(

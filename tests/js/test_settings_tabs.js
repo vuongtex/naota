@@ -107,7 +107,7 @@ for (const target of ['share', 'account', 'logs']) {
   assert.equal(navState.active, target, target + ' remains a page of its own');
 }
 
-// Part 3: renderPage swaps cviewBody for a clone. Before that it must hand borrowed controls back
+// Part 3: renderPage swaps khungtrangThan for a clone. Before that it must hand borrowed controls back
 // to their holder, or a tab switch on the same page detaches #quickSet and later visits lose it.
 const quickSetHolder = {
   appendChild(node) {

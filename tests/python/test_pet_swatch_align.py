@@ -5,10 +5,10 @@ other swatches.
 
 The rainbow dot used to sit below the black and white swatches. The look editor
 (pet.js editorHtml) is rendered inside forms that style every <label>: the agent
-editor's .editor-box (block, 12px top margin, 13px), .ws-form (8px) and .cb-form
+editor's .trinhsua-hop (block, 12px top margin, 13px), .kgian-phieu (8px) and .bot-phieu
 (12px). The custom swatch, the colour-code row and the tab-icon switch are all
 <label>s, so they picked up those margins and the code row lost its flex layout.
-Measured in Chromium before the fix: 12px low in .editor-box, 8px in .ws-form;
+Measured in Chromium before the fix: 12px low in .trinhsua-hop, 8px in .kgian-phieu;
 0px after.
 
 This test keeps the scoped reset in place and checks that it beats each form rule
@@ -33,9 +33,9 @@ ALL_CSS = '\n'.join(
 )
 PET_JS = (DASHBOARD / 'pet.js').read_text(encoding='utf-8')
 
-CUSTOM_SWATCH = '.pet-editor .pet-swatch-custom'
-CODE_ROW = '.pet-editor .pet-hex'
-FORM_LABEL_RULES = ('.editor-box label', '.ws-form label', '.cb-form label')
+CUSTOM_SWATCH = '.thucung-trinhsua .thucung-swatch-custom'
+CODE_ROW = '.thucung-trinhsua .pet-hex'
+FORM_LABEL_RULES = ('.trinhsua-hop label', '.kgian-phieu label', '.bot-phieu label')
 
 
 def declarations(selector):
@@ -53,7 +53,7 @@ def specificity(selector):
 
 expect(
     'the custom swatch and the code row are still <label>s (the reason for this reset)',
-    '<label class="pet-swatch pet-swatch-custom"' in PET_JS and '<label class="pet-hex">' in PET_JS,
+    '<label class="thucung-swatch thucung-swatch-custom"' in PET_JS and '<label class="pet-hex">' in PET_JS,
 )
 
 expect('custom swatch inside the editor has no margin', 'margin: 0' in declarations(CUSTOM_SWATCH))
@@ -62,7 +62,7 @@ expect(
     'colour-code row inside the editor stays a flex row with its own margin and 16px text',
     all(rule in code_row for rule in ('display: flex', 'margin: 10px 0 0', 'font-size: 16px')),
 )
-expect('the swatch row centres its items', 'align-items: center' in declarations('.pet-picker'))
+expect('the swatch row centres its items', 'align-items: center' in declarations('.thucung-picker'))
 
 for form_rule in FORM_LABEL_RULES:
     for scoped in (CUSTOM_SWATCH, CODE_ROW):

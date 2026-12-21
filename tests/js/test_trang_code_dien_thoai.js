@@ -15,7 +15,7 @@
       `window.NaotaNeoCotTrai`, used by both the Chat page and the Code page.
 
    2. The add-folder and mode chips were missing. They lived inside `#modelBar`, which the
-      narrow layout hides completely (`.model-bar{display:none}`) while JS lifts only the model
+      narrow layout hides completely (`.mohinh-thanh{display:none}`) while JS lifts only the model
       chip into the header. Measured: parent = modelBar, display = none, chips invisible.
       After the fix: parent = cdChipsHep, visible.
 
@@ -111,14 +111,14 @@ const chipChecks = [
   ],
   [
     'hàng chip màn hẹp có kiểu riêng và tự ẩn khi không có gì',
-    () => /\.cd-chips-hep:empty\s*\{\s*display:\s*none/.test(consoleCss),
+    () => /\.lapma-cacthe2-hep2:empty\s*\{\s*display:\s*none/.test(consoleCss),
   ],
   // CANARY: the original reason must stay written down, or someone will see `hocChip` as
   // needless and wire the chips straight back into modelBar.
   [
     'CANARY: mã vẫn ghi lý do modelBar vô dụng ở màn hẹp',
     () =>
-      /model-bar\{display:none\}|\.model-bar.*display:\s*none/.test(codingJs) ||
+      /mohinh-thanh\{display:none\}|\.mohinh-thanh.*display:\s*none/.test(codingJs) ||
       (/modelBar/.test(codingJs) && /display:none/.test(codingJs)),
   ],
 ];

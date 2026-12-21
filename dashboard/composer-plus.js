@@ -85,25 +85,25 @@
 		'</svg>';
 	const ICON = {
 		clip: svg(
-			'cp-ic',
+			'hopc-hinh',
 			'<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
 		),
 		folder: svg(
-			'cp-ic',
+			'hopc-hinh',
 			'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 		),
 		file: svg(
-			'cp-ic',
+			'hopc-hinh',
 			'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
 		),
-		slash: svg('cp-ic', '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M14 7l-4 10"/>'),
-		plug: svg('cp-ic', '<path d="M9 2v6M15 2v6M7 8h10v3a5 5 0 0 1-10 0zM12 16v6"/>'),
+		slash: svg('hopc-hinh', '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M14 7l-4 10"/>'),
+		plug: svg('hopc-hinh', '<path d="M9 2v6M15 2v6M7 8h10v3a5 5 0 0 1-10 0zM12 16v6"/>'),
 		users: svg(
-			'cp-ic',
+			'hopc-hinh',
 			'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5 5 0 0 1 3.5 6"/>',
 		),
-		chevron: svg('cp-chev', '<path d="M9 6l6 6-6 6"/>'),
-		back: svg('cp-ic', '<path d="M15 6l-6 6 6 6"/>'),
+		chevron: svg('hopc-mui', '<path d="M9 6l6 6-6 6"/>'),
+		back: svg('hopc-hinh', '<path d="M15 6l-6 6 6 6"/>'),
 	};
 
 	// The menu frame.
@@ -139,23 +139,23 @@
 	};
 
 	const backRow = (title) =>
-		`<button type="button" class="cp-mi cp-back" data-back="1">${ICON.back}<span>${esc(title)}</span></button>`;
-	const SEP = '<div class="cp-sep"></div>';
+		`<button type="button" class="hopc-mi hopc-lui" data-back="1">${ICON.back}<span>${esc(title)}</span></button>`;
+	const SEP = '<div class="hopc-ngan"></div>';
 
 	const rowHtml = (row, at) => {
 		if (row.sep) return SEP;
-		const lead = row.icon || (row.dot ? `<span class="cp-dot cp-dot-${row.dot}"></span>` : '');
-		const hintClass = 'cp-mi-hint' + (row.warn ? ' cp-warn' : '');
+		const lead = row.icon || (row.dot ? `<span class="hopc-cham chamhop-${row.dot}"></span>` : '');
+		const hintClass = 'hopc-mi-nhac' + (row.warn ? ' hopc-canh' : '');
 		const hint = row.hint ? `<span class="${hintClass}">${esc(row.hint)}</span>` : '';
 		return (
-			`<button type="button" class="cp-mi" role="menuitem" data-i="${at}">${lead}` +
-			`<span class="cp-mi-lbl">${esc(row.label)}</span>${hint}` +
+			`<button type="button" class="hopc-mi" role="menuitem" data-i="${at}">${lead}` +
+			`<span class="hopc-mi-nhan2">${esc(row.label)}</span>${hint}` +
 			(row.sub ? ICON.chevron : '') +
 			'</button>'
 		);
 	};
 
-	const menuRows = () => (menu ? [...menu.querySelectorAll('.cp-mi')] : []);
+	const menuRows = () => (menu ? [...menu.querySelectorAll('.hopc-mi')] : []);
 	const focusRow = (at) => {
 		const rows = menuRows();
 		if (rows.length === 0) return;
@@ -362,13 +362,13 @@
 	}
 
 	const resultsHtml = (found) => {
-		if (found.length === 0) return `<div class="cp-empty">${esc(tw('cp.brain_empty'))}</div>`;
+		if (found.length === 0) return `<div class="hopc-trong">${esc(tw('cp.brain_empty'))}</div>`;
 		return found
 			.map(
 				(file, at) =>
-					`<button type="button" class="cp-mi" data-file="${at}">${ICON.file}` +
-					`<span class="cp-mi-lbl">${esc(file.name || file.path)}</span>` +
-					`<span class="cp-mi-hint">${esc(file.path || '')}</span></button>`,
+					`<button type="button" class="hopc-mi" data-file="${at}">${ICON.file}` +
+					`<span class="hopc-mi-nhan2">${esc(file.name || file.path)}</span>` +
+					`<span class="hopc-mi-nhac">${esc(file.path || '')}</span></button>`,
 			)
 			.join('');
 	};
@@ -396,9 +396,9 @@
 		const placeholder = esc(tw('cp.brain_search_ph'));
 		menu.innerHTML =
 			backRow(tw('cp.brain_file')) +
-			`<input type="search" class="cp-search" placeholder="${placeholder}" aria-label="${placeholder}">` +
+			`<input type="search" class="hopc-tim" placeholder="${placeholder}" aria-label="${placeholder}">` +
 			'<div class="cp-results"></div>';
-		const box = menu.querySelector('.cp-search');
+		const box = menu.querySelector('.hopc-tim');
 		const results = menu.querySelector('.cp-results');
 		box.value = term || '';
 		box.focus();

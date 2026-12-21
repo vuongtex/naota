@@ -54,7 +54,7 @@
 		if (!box) {
 			box = doc.createElement('div');
 			box.id = 'dlNote';
-			box.className = 'mp-toast dl-note';
+			box.className = 'mdon-bao2 tai-ghi';
 			box.setAttribute('role', 'status');
 			doc.body.appendChild(box);
 		}
@@ -69,12 +69,12 @@
 	// The progress line (a bar plus its percentage), added to the note the first time a count arrives.
 	function progressLine(doc, box) {
 		var line = doc.createElement('span');
-		line.className = 'dl-prog';
+		line.className = 'tai-tien';
 		var label = doc.createElement('b');
-		label.className = 'dl-pct';
+		label.className = 'tai-phantram';
 		label.setAttribute('aria-hidden', 'true');
 		var track = doc.createElement('span');
-		track.className = 'dl-bar';
+		track.className = 'tai-thanh';
 		track.setAttribute('role', 'progressbar');
 		track.setAttribute('aria-valuemin', '0');
 		track.setAttribute('aria-valuemax', '100');

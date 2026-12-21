@@ -49,7 +49,7 @@ function chipPlacement() {
   // The chip needs a slot in BOTH chat frames.
   check(
     'chip có chỗ đứng ở thanh nhãn khung chat màn Naota',
-    /<span class="proj-chip-host" id="projChipHost"><\/span>/.test(INDEX_HTML),
+    /<span class="proj-chip-host" id="duan2TheChua"><\/span>/.test(INDEX_HTML),
   );
   check(
     'và ở thanh tiêu đề trang Trò chuyện',
@@ -91,27 +91,27 @@ function chipPlacement() {
   // menu off screen.
   check(
     'và mở lại menu bằng neo HỎI LẠI chứ không giữ tham chiếu cũ',
-    /const anchorBtn = projectBar && projectBar\.querySelector\('\.cs-proj-cur'\);/.test(SESSIONS_UI) &&
+    /const anchorBtn = projectBar && projectBar\.querySelector\('\.phien-duan-cur'\);/.test(SESSIONS_UI) &&
       /if \(anchorBtn\) showProjectPicker\(anchorBtn\);/.test(SESSIONS_UI),
   );
   // The button row of the menu only shows on hover, so the pin mark must live OUTSIDE that row.
   check(
     'dấu ghim nằm ngoài hàng nút hover',
-    /item\.pinIcon && `<span class="cs-menu-pin">/.test(SESSIONS_UI),
+    /item\.pinIcon && `<span class="phien-bang-ghim">/.test(SESSIONS_UI),
   );
   const menuRow = firstMatch(
     SESSIONS_UI,
-    /function popoverRowHtml\(item\) \{[\s\S]*?cs-menu-acts[^;]*;/,
+    /function popoverRowHtml\(item\) \{[\s\S]*?phien-bang-lam[^;]*;/,
   );
-  const pinAt = menuRow.indexOf('cs-menu-pin');
+  const pinAt = menuRow.indexOf('phien-bang-ghim');
   check(
     'dấu ghim nằm TRONG nút chính (luôn hiện), trước hàng nút hover',
-    pinAt > 0 && pinAt < menuRow.indexOf('cs-menu-acts'),
+    pinAt > 0 && pinAt < menuRow.indexOf('phien-bang-lam'),
     menuRow.slice(0, 80),
   );
   check(
     'và CSS của nó không bị hạ opacity như hàng nút hover',
-    /\.cs-menu-pin \{[^}]*\}/.test(STYLE_CSS) && !/\.cs-menu-pin \{[^}]*opacity/.test(STYLE_CSS),
+    /\.phien-bang-ghim \{[^}]*\}/.test(STYLE_CSS) && !/\.phien-bang-ghim \{[^}]*opacity/.test(STYLE_CSS),
   );
 
   // The store puts pinned projects first and leaves updated_at alone. The owner's own order
@@ -137,7 +137,7 @@ function chatPageBar() {
   check('và không còn CSS .cp-title mồ côi', !/\.cp-title\{/.test(CONSOLE_JS));
   check(
     'chip lùi hẳn về mép phải thanh đó',
-    /\.chatpage-bar \.proj-chip-host\{ margin-left:auto; \}/.test(CONSOLE_JS),
+    /\.trangtro-thanh \.proj-chip-host\{ margin-left:auto; \}/.test(CONSOLE_JS),
   );
 }
 
@@ -145,25 +145,25 @@ function narrowChip() {
   // On narrow screens the chip shows the FULL project name instead of shrinking to a round icon.
   const narrowBlock = firstMatch(
     STYLE_CSS,
-    /@media \(max-width: 860px\) \{\s*\n\s*\.proj-chip \{[\s\S]*?\n\}/,
+    /@media \(max-width: 860px\) \{\s*\n\s*\.duan2-the \{[\s\S]*?\n\}/,
   );
   check('tìm được khối bản hẹp của chip', !!narrowBlock);
   check(
     'bản hẹp KHÔNG giấu tên project nữa',
-    !/\.pc-name[^}]*display: none/.test(narrowBlock),
+    !/\.duan-ten[^}]*display: none/.test(narrowBlock),
     narrowBlock.slice(0, 160),
   );
   check(
     'và không bóp chip thành hình tròn',
-    !/border-radius: 50%;[^}]*\}/.test(narrowBlock.split('.pc-dot')[0]),
+    !/border-radius: 50%;[^}]*\}/.test(narrowBlock.split('.duan-cham')[0]),
   );
   check(
     'chỉ giấu hai con số file/link cho đỡ chật',
-    /\.proj-chip \.pc-meta \{ display: none; \}/.test(narrowBlock),
+    /\.duan2-the \.duan-phu \{ display: none; \}/.test(narrowBlock),
   );
   check(
     'chip vẫn bị siết bề ngang để không đè nút bên cạnh',
-    /\.proj-chip \{ max-width: 45vw; \}/.test(narrowBlock),
+    /\.duan2-the \{ max-width: 45vw; \}/.test(narrowBlock),
   );
 }
 
@@ -342,13 +342,13 @@ function multiFileAndLocalDrop() {
       /if \(isLocalDrop\(ev\)\) return;/.test(APP_JS),
   );
   check(
-    'và ô .pd-drop không còn bắt drop lần thứ hai (thả trúng nút là tải lên hai lần)',
+    'và ô .ngan-tha không còn bắt drop lần thứ hai (thả trúng nút là tải lên hai lần)',
     !/drop\.ondrop/.test(SESSIONS_UI),
   );
 
   // With 9 files attached, the 140px attachment strip cut off at the third row and overflow:hidden
   // stopped it scrolling, so the last files were there but their X could not be reached.
-  const attachStrip = firstMatch(STYLE_CSS, /\.attach-bar\.has-items \{[\s\S]*?\}/);
+  const attachStrip = firstMatch(STYLE_CSS, /\.dinh-thanh\.co-cacmuc \{[\s\S]*?\}/);
   check(
     'dải đính kèm cuộn được khi tràn',
     /overflow-y:\s*auto/.test(attachStrip),
@@ -416,19 +416,19 @@ function onboarding() {
 function oneDrawerEveryWidth() {
   // One drawer serves both widths, and every familiar gesture closes it.
   check(
-    'chỉ có MỘT khung .pd-panel, không nhân đôi DOM cho mobile',
-    countOf(SESSIONS_UI, /class="pd-panel"/g) === 1,
+    'chỉ có MỘT khung .ngan-khung, không nhân đôi DOM cho mobile',
+    countOf(SESSIONS_UI, /class="ngan-khung"/g) === 1,
   );
   check(
     'màn hẹp đổi khung thành tấm trượt từ đáy',
-    /@media \(max-width: 860px\) \{[\s\S]*?\.pd-panel \{ top: auto; left: 0;/.test(STYLE_CSS),
+    /@media \(max-width: 860px\) \{[\s\S]*?\.ngan-khung \{ top: auto; left: 0;/.test(STYLE_CSS),
   );
   check(
     'có vạch kéo, chỉ hiện ở bản hẹp',
-    /\.pd-grip \{ display: none; \}/.test(STYLE_CSS) &&
-      /\.pd-grip \{ display: block;/.test(STYLE_CSS),
+    /\.ngan-cam \{ display: none; \}/.test(STYLE_CSS) &&
+      /\.ngan-cam \{ display: block;/.test(STYLE_CSS),
   );
-  check('chạm nền mờ là đóng', /\.pd-scrim'\)\.onclick = closeDrawer/.test(SESSIONS_UI));
+  check('chạm nền mờ là đóng', /\.ngan-man'\)\.onclick = closeDrawer/.test(SESSIONS_UI));
   check(
     'Esc cũng đóng',
     /evt\.key === 'Escape' && drawerOpen\(\) && closeDrawer\(\)/.test(SESSIONS_UI) &&
@@ -438,7 +438,7 @@ function oneDrawerEveryWidth() {
   );
   check(
     'nền mờ dùng token --scrim (tông sáng không bị phủ đen)',
-    /\.pd-scrim \{[^}]*background: var\(--scrim\)/.test(STYLE_CSS),
+    /\.ngan-man \{[^}]*background: var\(--scrim\)/.test(STYLE_CSS),
   );
   // The drawer is built ONCE, so its close and rename buttons are not redrawn like its body. If a
   // language switch kept the node, those two buttons would speak the old language forever.
@@ -490,7 +490,7 @@ function feedbackRound() {
   );
   check(
     'có nút xoá HẲN khỏi brain, tách khỏi nút gỡ khỏi project',
-    /rowActButton\('pd-xoa'/.test(SESSIONS_UI) &&
+    /rowActButton\('ngan-xoa'/.test(SESSIONS_UI) &&
       /class="pd-row-act \$\{cls\}"/.test(SESSIONS_UI) &&
       /postForm\('\/files\/delete'/.test(SESSIONS_UI),
   );
@@ -510,7 +510,7 @@ function feedbackRound() {
       /const tab = \(k, ico, labelKey, n\) => \(\{ k, ico, nhan: phrase\(labelKey\), n \}\);/.test(
         SESSIONS_UI,
       ) &&
-      /\.pd-tab \.ic \{/.test(STYLE_CSS),
+      /\.ngan-the2 \.ic \{/.test(STYLE_CSS),
   );
   // Redrawing the whole drawer rebuilds the search form: the typed text and the results are gone,
   // and adding a second file means typing again. That is the bug we hit.
@@ -531,23 +531,23 @@ function feedbackRound() {
 
 function chatAssets() {
   // Files and links that belong to ONE CHAT.
-  check('có nút mở khung đó ở thanh tiêu đề', /class="cts-btn"/.test(SESSIONS_UI));
-  // A REAL bug: this spot once read `html = '<button class="proj-chip...`, so whenever the chat
+  check('có nút mở khung đó ở thanh tiêu đề', /class="chiaphien-nut"/.test(SESSIONS_UI));
+  // A REAL bug: this spot once read `html = '<button class="duan2-the...`, so whenever the chat
   // belonged to a project the button just built was overwritten. That is the most common case, so
   // the button practically did not exist. Hence the check is on the plus sign, not on the string.
   // The chip is built separately (`chipHtml`, the Partners page bar shows it alone) and then ADDED.
   check(
     'chip CỘNG THÊM vào nút đó chứ không gán đè',
     /const chipHtml = proj \? projectChipHtml\(proj\) : '';/.test(SESSIONS_UI) &&
-      /return `<button class="proj-chip/.test(SESSIONS_UI) &&
+      /return `<button class="duan2-the/.test(SESSIONS_UI) &&
       /markup \+= chipHtml;/.test(SESSIONS_UI) &&
-      !/markup = `<button class="proj-chip/.test(SESSIONS_UI) &&
+      !/markup = `<button class="duan2-the/.test(SESSIONS_UI) &&
       !/markup = chipHtml/.test(SESSIONS_UI),
   );
   // Long chats produce documents in EVERY chat, including chats outside any project.
   check(
     'nút hiện theo phiên đã lưu, không phụ thuộc project',
-    /let markup = openChatId\(\)\s*\n\s*\? \[\s*\n\s*`<button class="cts-btn"/.test(SESSIONS_UI),
+    /let markup = openChatId\(\)\s*\n\s*\? \[\s*\n\s*`<button class="chiaphien-nut"/.test(SESSIONS_UI),
   );
   check(
     'gọi endpoint tài sản của phiên',
@@ -557,7 +557,7 @@ function chatAssets() {
   // source, would double every place that needs fixing later.
   check(
     'dùng lại vỏ ngăn kéo của project chứ không dựng khung thứ hai',
-    countOf(SESSIONS_UI, /class="pd-panel"/g) === 1 && /drawerMode = 'cuoc'/.test(SESSIONS_UI),
+    countOf(SESSIONS_UI, /class="ngan-khung"/g) === 1 && /drawerMode = 'cuoc'/.test(SESSIONS_UI),
   );
   check(
     'thanh tab dựng động: chế độ cuộc và trợ lý chỉ có tab Tài liệu (file, thư mục, link gộp một chỗ)',
@@ -630,14 +630,14 @@ function actionsMenuAndLabelBar() {
   );
   check(
     'nút chức năng không còn nấp sau hover',
-    /\.cs-menu-acts \{[^}]*opacity: \.55/.test(STYLE_CSS),
+    /\.phien-bang-lam \{[^}]*opacity: \.55/.test(STYLE_CSS),
   );
   // The width won back from the four icons must go to the NAME, or the fix changes nothing.
-  check('popover rộng ra cho tên project', /\.cs-menu \{[^}]*max-width: 340px/.test(STYLE_CSS));
+  check('popover rộng ra cho tên project', /\.phien-bang \{[^}]*max-width: 340px/.test(STYLE_CSS));
   check(
     'tên project ở đầu hộp hiện ĐỦ, xuống dòng thay vì cắt ba chấm',
     /wrap: true,/.test(SESSIONS_UI) &&
-      /\.cs-menu-lbl\.nhieu-dong \{[^}]*white-space: normal/.test(STYLE_CSS),
+      /\.phien-bang-nhan2\.nhieu-dong \{[^}]*white-space: normal/.test(STYLE_CSS),
   );
 
   // In a narrow column, a long project name used to push the "HỘI THOẠI" label onto two lines.
@@ -665,7 +665,7 @@ function actionsMenuAndLabelBar() {
   );
   check(
     'cột hẹp: chip CÓ nội dung mới xuống hàng riêng',
-    /\.hud-right \.panel-label \.proj-chip-host:not\(:empty\) \{ flex: 1 0 100%; order: 3; \}/.test(
+    /\.man-phai \.panel-label \.proj-chip-host:not\(:empty\) \{ flex: 1 0 100%; order: 3; \}/.test(
       consoleCss,
     ) && /\.panel-label \{[^}]*flex-wrap: wrap/.test(STYLE_CSS),
   );

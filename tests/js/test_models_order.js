@@ -86,17 +86,17 @@ check(
 // section title keeps its (i) next to the name on a phone instead of a squeezed second column.
 check(
   "Change model has the Effort chip's height and no top margin",
-  /\.aux-card \.aux-now-act \.gcard-btn \{ margin-top: 0; min-height: 36px;/.test(D('console.css')),
+  /\.phu-the3 \.phu-nay-lam1 \.gcard-btn \{ margin-top: 0; min-height: 36px;/.test(D('console.css')),
 );
 check(
   'section titles wrap; on a phone the (i) follows the name and the sub-label takes its own line',
   /flex-wrap: wrap; row-gap: 2px;/.test(D('console.css')) &&
-    /\.cview-section h3 > \.info-i \{ order: 1; margin-left: 0; \}/.test(D('console.css')) &&
-    /\.cview-section h3 > span \{ order: 2; flex-basis: 100%; \}/.test(D('console.css')),
+    /\.khungtrang-phan h3 > \.chuthich-i \{ order: 1; margin-left: 0; \}/.test(D('console.css')) &&
+    /\.khungtrang-phan h3 > span \{ order: 2; flex-basis: 100%; \}/.test(D('console.css')),
 );
 check(
   'nothing signed in: no empty order section, the note sits above the list',
-  /\$\{\s*connList\.length\s*\? `<div class="cview-section">\s*<h3>◆ \$\{esc\(t\(['"]models\.h_order['"]\)\)\}/.test(
+  /\$\{\s*connList\.length\s*\? `<div class="khungtrang-phan">\s*<h3>◆ \$\{esc\(t\(['"]models\.h_order['"]\)\)\}/.test(
     CL,
   ) &&
     CL.search(/esc\(t\(['"]models\.ord_empty['"]\)\)/) > 0 &&
@@ -160,15 +160,15 @@ check(
 );
 check(
   'Escape and a tap outside close the popover',
-  /\w+\.key === ['"]Escape['"]/.test(B) && /closest\(['"]\.ord-chips['"]\)/.test(B),
+  /\w+\.key === ['"]Escape['"]/.test(B) && /closest\(['"]\.xep-cacthe2['"]\)/.test(B),
 );
 
 // ---- 2b. pickers ("pull up, not drop down" on every screen) ----
 const SH = B.slice(B.indexOf('const shell = '), B.indexOf('el._ordClose = closePop;'));
 check(
   'every picker is a pull-up sheet, on a computer too: no popover branch left',
-  /ord-sheet-back/.test(SH) &&
-    /ord-sheet-x/.test(SH) &&
+  /xep-tam-lui/.test(SH) &&
+    /xep-tam-x/.test(SH) &&
     !/phone\(\)/.test(SH) &&
     !moRe('MO\\.place').test(B) &&
     !/sh\.sheet \?/.test(B),
@@ -179,8 +179,8 @@ check(
 );
 check(
   'the sheet closes on its own button, the backdrop and Escape',
-  /\.ord-sheet-x['"]\)\.onclick = \(\) => closePop\(\)/.test(B) &&
-    /closest\(['"]\.ord-chips, \.ord-pop['"]\)/.test(B),
+  /\.xep-tam-x['"]\)\.onclick = \(\) => closePop\(\)/.test(B) &&
+    /closest\(['"]\.xep-cacthe2, \.ord-pop['"]\)/.test(B),
 );
 check(
   'model list: Default first, the model in use next, the rest A-Z',
@@ -191,23 +191,23 @@ check(
 check(
   'MAIN / Fallback / IN USE / BACKGROUND badges sit at the end of the chip row',
   /\$\{ordBadges\((\w+), order\)\}/.test(CL) &&
-    /class="ord-badges-m"/.test(CL) &&
+    /class="xep-badges-m"/.test(CL) &&
     /models\.badge_bg/.test(CL) &&
-    !/\.ord-badges-m \{ display: none; \}/.test(D('console.css')),
+    !/\.xep-badges-m \{ display: none; \}/.test(D('console.css')),
 );
 
 check(
   'a computer gets a narrower sheet centered at the bottom',
-  /@media \(min-width: 601px\) \{\s*\.ord-sheet \{ left: 50%;/.test(D('console.css')),
+  /@media \(min-width: 601px\) \{\s*\.xep-tam \{ left: 50%;/.test(D('console.css')),
 );
 // an account's ⋯ opens a sheet in the Tasks page's style instead of unfolding buttons inside the card.
 check(
   "a key's or an account's ⋯ opens a sheet, nothing unfolds inside the card",
   !/class="ord-menu"/.test(CL) &&
-    !/class="ord-addbox" data-acct-box/.test(CL) &&
+    !/class="xep-addbox" data-acct-box/.test(CL) &&
     /data-acct-menu/.test(CL) &&
     (B.match(/menuSheet\(\s*button,\s*title,\s*\[/g) || []).length === 2 &&
-    /\.ord-mi \{/.test(D('console.css')),
+    /\.xep-mi \{/.test(D('console.css')),
 );
 check(
   'a new key, a new name and a replacement key are typed inside a sheet',
@@ -257,7 +257,7 @@ check(
     ) &&
     /id="ordMore" aria-controls="ordOff" aria-expanded=/.test(CL) &&
     !/id="ordMore" aria-haspopup/.test(CL) &&
-    /\.ord-more\[aria-expanded="true"\] \.ord-more-c \{ transform: rotate\(180deg\); \}/.test(
+    /\.xep-them\[aria-expanded="true"\] \.xep-them-c \{ transform: rotate\(180deg\); \}/.test(
       D('console.css'),
     ),
 );
@@ -326,7 +326,7 @@ check(
 );
 check(
   'the Swap button sits in the middle of the gap',
-  /\.ord-swap-row \{ display: flex; align-items: center; justify-content: center; margin: 4px 0; \}/.test(
+  /\.xep-swap-hang \{ display: flex; align-items: center; justify-content: center; margin: 4px 0; \}/.test(
     D('console.css'),
   ),
 );

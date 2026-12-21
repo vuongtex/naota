@@ -81,7 +81,7 @@ if (lineCap) {
 // background at full width with an empty strip on the right that looks like a layout bug.
 check(
   'khối mã vẫn cuộn ngang nên giới hạn không ép mã',
-  /\.code-block[^{]*\{[^}]*overflow-x:\s*auto/.test(styleCss) ||
+  /\.ma-khoi[^{]*\{[^}]*overflow-x:\s*auto/.test(styleCss) ||
     /overflow-x:\s*auto[^}]*white-space:\s*pre/.test(styleCss),
 );
 

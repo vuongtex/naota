@@ -206,7 +206,7 @@ check(
 
 check(
   'khung dòng ẩn thật sự ẩn (display:flex không đè hidden)',
-  /\.mcpf-ds\[hidden\] \{ display: none; \}/.test(CSS),
+  /\.mcpo-ds3\[hidden\] \{ display: none; \}/.test(CSS),
 );
 
 // Mọi khoá cs.mf_* mà form gọi phải có trong cả hai bản dịch.

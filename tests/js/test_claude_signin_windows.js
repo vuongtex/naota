@@ -145,8 +145,8 @@ function bootCard(answers) {
     Icons: { warn: (text) => 'WARN:' + text },
     CHECK_ICON: '',
     LOC: () => 'en-US',
-    infoBtn: () => '<button class="info-i"></button>',
-    infoBody: (html) => '<div class="info-body">' + html + '</div>',
+    infoBtn: () => '<button class="chuthich-i"></button>',
+    infoBody: (html) => '<div class="chuthich-than">' + html + '</div>',
     renderModelsCloudTab: () => {
       calls.render++;
     },
@@ -324,7 +324,7 @@ async function outdatedCliCases() {
     await card.ctx.refreshClaudeCard(el);
     check(
       'CANARY: the gate shows the old version in an amber row',
-      /prov-tok-row warn[\s\S]*models\.cc_old\{"v":"2\.1\.40"\}/.test(byId.cliAction.innerHTML),
+      /nguon-tok-hang warn[\s\S]*models\.cc_old\{"v":"2\.1\.40"\}/.test(byId.cliAction.innerHTML),
       byId.cliAction.innerHTML,
     );
     live.message = byId.cliTokMsg;

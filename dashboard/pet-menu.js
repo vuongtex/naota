@@ -371,9 +371,9 @@
 	function nameBlock(svg, label, noteClass, noteText) {
 		var noteHtml = noteText ? '<span class="' + noteClass + '">' + esc(noteText) + '</span>' : '';
 		return (
-			'<span class="ro-ic">' +
+			'<span class="xepl-hinh">' +
 			svg +
-			'</span><span class="bp-name pm-name"><span class="bp-label">' +
+			'</span><span class="chonnao-ten pm-name"><span class="chonnao-nhan2">' +
 			esc(label) +
 			'</span>' +
 			noteHtml +
@@ -381,7 +381,7 @@
 		);
 	}
 	function rowSelector(index, inner) {
-		return '.bp-row[data-i="' + index + '"] ' + inner;
+		return '.chonnao-hang[data-i="' + index + '"] ' + inner;
 	}
 
 	// ---- The "Mascot menu" card of Settings > Mascot ----
@@ -432,7 +432,7 @@
 			var frozen = locked() || busy;
 			var removeText = t('petmenu.remove', null, 'Remove from the menu');
 			var grip =
-				'<button type="button" class="bp-grip' +
+				'<button type="button" class="chonnao-cam' +
 				(frozen ? ' pm-nograb' : '') +
 				'" data-pm-grip title="' +
 				esc(t('reorder.drag')) +
@@ -454,7 +454,7 @@
 				icon('x'),
 			);
 			var opening =
-				'<div class="bp-row bp-move pm-row' +
+				'<div class="chonnao-hang chonnao-move pm-row' +
 				(item.why ? ' pm-off' : '') +
 				'" data-i="' +
 				index +
@@ -542,7 +542,7 @@
 						esc(t('petmenu.reload', null, 'Reload')),
 					),
 				);
-			return '<div class="js-actions pm-actions">' + parts.join('') + '</div>';
+			return '<div class="nhap-lam pm-actions">' + parts.join('') + '</div>';
 		}
 		function focusOn(selector) {
 			var found = mount.querySelector(selector);
@@ -556,9 +556,9 @@
 			var title = t('petmenu.title', null, 'Mascot menu');
 			var count = t('petmenu.count', { n: draft.length }, draft.length + ' items');
 			var head =
-				'<div class="settings-card-head"><b>' +
+				'<div class="caidat-the3-dau"><b>' +
 				esc(title) +
-				'</b><span class="gcard-tag">' +
+				'</b><span class="theg-nhan">' +
 				esc(count) +
 				'</span></div>';
 			var intro =
@@ -568,11 +568,11 @@
 				) +
 				'</p>';
 			var status =
-				'<div class="gcard-meta pm-status" role="status" aria-live="polite">' +
+				'<div class="theg-phu pm-status" role="status" aria-live="polite">' +
 				noticeHtml() +
 				'</div>';
 			mount.innerHTML =
-				'<div class="settings-card pm-card" data-pet-menu-card>' +
+				'<div class="caidat-the3 pm-card" data-pet-menu-card>' +
 				head +
 				intro +
 				alertsHtml(frozen) +
@@ -614,7 +614,7 @@
 			};
 			// The handle drags; a plain click on it does nothing.
 			if (has('data-pm-grip')) return;
-			if (has('data-pm-remove')) return removeRow(+pressed.closest('.bp-row').dataset.i);
+			if (has('data-pm-remove')) return removeRow(+pressed.closest('.chonnao-hang').dataset.i);
 			if (has('data-pm-add')) return showPicker();
 			if (has('data-pm-cancel')) {
 				startOver();
@@ -668,7 +668,7 @@
 		}
 		function liftRow(lifted, startY) {
 			var rows = Array.prototype.slice.call(
-				mount.querySelector('.pm-list').querySelectorAll('.bp-row'),
+				mount.querySelector('.pm-list').querySelectorAll('.chonnao-hang'),
 			);
 			var from = rows.indexOf(lifted);
 			var to = from;
@@ -763,7 +763,7 @@
 			var arrow = event.key === 'ArrowUp' || event.key === 'ArrowDown';
 			if (!grip || grip.disabled || !arrow) return;
 			event.preventDefault();
-			nudge(+grip.closest('.bp-row').dataset.i, event.key === 'ArrowUp' ? -1 : 1);
+			nudge(+grip.closest('.chonnao-hang').dataset.i, event.key === 'ArrowUp' ? -1 : 1);
 		};
 
 		function settleSave(result) {
@@ -816,7 +816,7 @@
 			var off = added || !!item.why;
 			var tag = added ? t('petmenu.added', null, 'Added') : item.why;
 			var opening =
-				'<button type="button" class="bp-row pm-opt' +
+				'<button type="button" class="chonnao-hang pm-opt' +
 				(off ? ' pm-off' : '') +
 				'" role="listitem" data-pm-pick="' +
 				esc(feature.id) +
@@ -829,14 +829,14 @@
 		function pickerHtml(title) {
 			var search = esc(t('petmenu.search', null, 'Search by name'));
 			return [
-				'<div class="mp-box ro-box pm-pick" role="dialog" aria-modal="true" aria-label="' +
+				'<div class="mdon-hop xepl-hop pm-pick" role="dialog" aria-modal="true" aria-label="' +
 					esc(title) +
 					'">',
-				'<div class="mp-head"><div class="mp-title">' + esc(title) + '</div>',
-				'<button class="mp-x" type="button" data-pm-x aria-label="' +
+				'<div class="mdon-dau"><div class="mdon-tde">' + esc(title) + '</div>',
+				'<button class="mdon-x" type="button" data-pm-x aria-label="' +
 					esc(t('petmenu.close', null, 'Close')) +
 					'">×</button></div>',
-				'<div class="pm-search"><input type="search" class="js-input" data-pm-q autocomplete="off" spellcheck="false" placeholder="' +
+				'<div class="pm-search"><input type="search" class="nhap-o" data-pm-q autocomplete="off" spellcheck="false" placeholder="' +
 					search +
 					'" aria-label="' +
 					search +
@@ -852,7 +852,7 @@
 			hidePicker();
 			var overlay = document.createElement('div');
 			overlay.id = 'petMenuPick';
-			overlay.className = 'mp-overlay open';
+			overlay.className = 'mdon-phu2 open';
 			overlay.innerHTML = pickerHtml(t('petmenu.add', null, 'Add feature'));
 			document.body.appendChild(overlay);
 			var list = overlay.querySelector('.pm-pick-list');
@@ -877,7 +877,7 @@
 				if (!pickable(id)) return;
 				changeDraft(addItem(draft, id));
 				hidePicker();
-				paint(rowSelector(draft.length - 1, '.bp-arrow[data-move="-1"]'));
+				paint(rowSelector(draft.length - 1, '.chonnao-muiten[data-move="-1"]'));
 			});
 			overlay.addEventListener('keydown', function (event) {
 				if (event.key !== 'Escape') return;

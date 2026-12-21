@@ -3,7 +3,7 @@
  *
  *   node tests/js/test_inbox_empty_state_icons.js
  *
- * The sizing rule was written as `.ht-empty svg`, a descendant selector, so it also caught the
+ * The sizing rule was written as `.hthoai-trong svg`, a descendant selector, so it also caught the
  * other icons in the block: the (i) help icon beside the sentence and the plug icon in the
  * "Add channel" button came out 34px wide and half transparent. On a phone the (i) then wrapped
  * under the sentence and the button looked broken. The rule now targets the direct child; this
@@ -23,13 +23,13 @@ function check(label, passed, detail) {
   if (!passed) failures.push(label);
 }
 
-// Each single selector that sizes an svg inside .ht-empty, paired with its declarations.
+// Each single selector that sizes an svg inside .hthoai-trong, paired with its declarations.
 const svgRules = [];
 for (const [, selectorList, declarations] of consoleCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
   const selectors = selectorList.replace(/\/\*[\s\S]*?\*\//g, '').split(',');
   for (const raw of selectors) {
     const selector = raw.trim();
-    if (/\.ht-empty\b/.test(selector) && /svg$/.test(selector)) {
+    if (/\.hthoai-trong\b/.test(selector) && /svg$/.test(selector)) {
       svgRules.push({ selector, declarations });
     }
   }
@@ -41,18 +41,18 @@ const illustrationSelector = illustrationRules[0] && illustrationRules[0].select
 check('there is one 34px illustration rule', illustrationRules.length === 1, selectorList);
 check(
   'that rule targets the direct child only',
-  illustrationRules.length === 1 && /^\.ht-empty\s*>\s*svg$/.test(illustrationSelector),
+  illustrationRules.length === 1 && /^\.hthoai-trong\s*>\s*svg$/.test(illustrationSelector),
   illustrationSelector,
 );
 check(
   'no descendant rule enlarges or fades every svg in the block',
-  !svgRules.some((rule) => /^\.ht-empty\s+svg$/.test(rule.selector)),
+  !svgRules.some((rule) => /^\.hthoai-trong\s+svg$/.test(rule.selector)),
   selectorList,
 );
 
 // The nested icons being protected are still there, and the illustration is still first.
 const emptyStart = conversationsSource.search(
-  /listEl\.innerHTML =\s*'<div class="ht-empty">' \+\s*ic\('messages-square'\)/,
+  /listEl\.innerHTML =\s*'<div class="hthoai-trong">' \+\s*ic\('messages-square'\)/,
 );
 check('the empty inbox starts with the illustration as a direct child', emptyStart !== -1);
 const emptyMarkup = conversationsSource.slice(emptyStart, emptyStart + 1200);
@@ -66,7 +66,7 @@ check(
 );
 check(
   'the sentence and its help icon share one centred line',
-  /\.ht-empty b\s*\{[^}]*display:\s*inline-flex[^}]*align-items:\s*center/.test(consoleCss),
+  /\.hthoai-trong b\s*\{[^}]*display:\s*inline-flex[^}]*align-items:\s*center/.test(consoleCss),
 );
 
 console.log();

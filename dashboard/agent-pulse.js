@@ -44,7 +44,7 @@
 	const infoBtn = () => (infoTip() ? infoTip().btn(tw('info.more')) : '');
 	function infoBody(inner) {
 		const tip = infoTip();
-		return tip ? tip.body(inner) : `<div class="info-body">${inner}</div>`;
+		return tip ? tip.body(inner) : `<div class="chuthich-than">${inner}</div>`;
 	}
 
 	// Every key is written out WHOLE (never glued together) so the i18n checker can read each one.
@@ -150,7 +150,7 @@
 
 	// One action button; `data` is the extra attribute text (leading space included).
 	const actButton = (action, data, extra, label) =>
-		`<button type="button" class="ws-btn pulse-act" data-pulse-act="${action}"${data}${extra}>` +
+		`<button type="button" class="kgian-nut pulse-act" data-pulse-act="${action}"${data}${extra}>` +
 		`${esc(label)}</button>`;
 
 	// A titled section of list items; nothing at all when there are no items.
@@ -158,7 +158,7 @@
 		if (items.length === 0) return '';
 		const body = items.slice(0, LIST_LIMIT).map(drawItem).join('');
 		return (
-			`<div class="pulse-sub">${esc(tw(titleKey))}</div>` + `<ul class="${listClass}">${body}</ul>`
+			`<div class="nhip-duoi">${esc(tw(titleKey))}</div>` + `<ul class="${listClass}">${body}</ul>`
 		);
 	}
 
@@ -262,7 +262,7 @@
 		let controls = '';
 		if (p.status === 'pending') {
 			controls =
-				'<div class="pulse-acts">' +
+				'<div class="nhip-lam">' +
 				actButton('proposal_accept', pid, busy, tw('pulse.btn.accept')) +
 				actButton('proposal_reject', pid, busy, tw('pulse.btn.reject')) +
 				'</div>';
@@ -301,7 +301,7 @@
 		const locked = disabledIf((o.busy && o.busy[ctx]) || c.state === 'off');
 		const ctxAttr = ` data-ctx="${esc(ctx)}"`;
 		const controls =
-			'<div class="pulse-acts">' +
+			'<div class="nhip-lam">' +
 			actButton('wake', ctxAttr, paused ? ' disabled' : locked, tw('pulse.btn.wake')) +
 			actButton(
 				paused ? 'resume' : 'pause',
@@ -311,11 +311,11 @@
 			) +
 			actButton('reset', ctxAttr, locked, tw('pulse.btn.reset')) +
 			'</div>';
-		const badge = c.quota_wait ? `<span class="pulse-badge">${esc(tw('pulse.quota'))}</span>` : '';
+		const badge = c.quota_wait ? `<span class="nhip-huy">${esc(tw('pulse.quota'))}</span>` : '';
 		const name = esc(labelForContext(ctx, o.teamNames));
-		const rows = facts.map((fact) => `<div class="pulse-line">${esc(fact)}</div>`).join('');
+		const rows = facts.map((fact) => `<div class="nhip-dong">${esc(fact)}</div>`).join('');
 		return (
-			`<div class="pulse-ctx"${ctxAttr}><div class="pulse-ctx-head">` +
+			`<div class="nhip-canh2"${ctxAttr}><div class="nhip-canh2-dau">` +
 			`<span class="pulse-ctx-name">${name}</span>${badge}</div>` +
 			rows +
 			controls +
@@ -376,15 +376,15 @@
 	const noteLines = (texts) =>
 		texts
 			.filter(Boolean)
-			.map((text) => `<div class="pulse-line pulse-note">${esc(text)}</div>`)
+			.map((text) => `<div class="nhip-dong pulse-note">${esc(text)}</div>`)
 			.join('');
 
 	function statusLine(o) {
 		if (o.err) {
 			const text = tw('pulse.error', { e: o.err });
-			return `<div class="pulse-line pulse-err" role="alert">${esc(text)}</div>`;
+			return `<div class="nhip-dong nhip-loi" role="alert">${esc(text)}</div>`;
 		}
-		if (o.msg) return `<div class="pulse-line pulse-ok" role="status">${esc(o.msg)}</div>`;
+		if (o.msg) return `<div class="nhip-dong nhip-on" role="status">${esc(o.msg)}</div>`;
 		return '';
 	}
 
@@ -396,7 +396,7 @@
 			options += `<option value="${level}"${selected}>${esc(labelForTier(level))}</option>`;
 		}
 		return (
-			`<label class="pulse-max"><span>${esc(tw('pulse.max_tier'))}</span>` +
+			`<label class="nhip-toida"><span>${esc(tw('pulse.max_tier'))}</span>` +
 			`<select class="pulse-max-sel">${options}</select></label>`
 		);
 	}
@@ -420,7 +420,7 @@
 		const o = opts || {};
 		const v = view || {};
 		const head =
-			`<div class="pulse-head"><span class="pulse-title">${esc(tw('pulse.title'))}` +
+			`<div class="nhip-dau"><span class="nhip-tde">${esc(tw('pulse.title'))}` +
 			`${infoBtn()}</span></div>`;
 		// The Settings tab stays short: every explanation sits behind the "i" next to the title,
 		// right after it, and only the pulse rows and the picker show. Empty lines are dropped.
@@ -438,7 +438,7 @@
 		if (!v.agent_key || contexts.length === 0) {
 			// Auto is on but no pulse row exists yet (before the first wake): say exactly that,
 			// rather than advising to switch Auto on.
-			rows = `<div class="pulse-line">${esc(tw(v.resonance ? 'pulse.empty_waiting' : 'pulse.empty'))}</div>`;
+			rows = `<div class="nhip-dong">${esc(tw(v.resonance ? 'pulse.empty_waiting' : 'pulse.empty'))}</div>`;
 		} else {
 			rows = contexts.map((c) => renderContextRow(c, o)).join('');
 		}
@@ -531,7 +531,7 @@
 		const brainQuery = () => '?brain=' + encodeURIComponent(currentBrain(o));
 
 		function draw() {
-			host.classList.add('pulse-panel');
+			host.classList.add('nhip-khung');
 			host.innerHTML = o.compact ? renderCompact(view, o) : renderPanel(view, o);
 		}
 

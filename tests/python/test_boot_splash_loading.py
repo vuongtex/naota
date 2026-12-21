@@ -49,9 +49,9 @@ def run_splash_helpers(*expressions):
 def test_the_splash_is_painted_first_and_leaves_after_the_first_page():
     html = dashboard_file('index.html')
     body = html.split('<body>', 1)[1]
-    assert body.index('id="bootSplash"') < body.index('<div class="hud">')  # before anything else
+    assert body.index('id="moSplash"') < body.index('<div class="hud">')  # before anything else
     assert 'data-i18n="boot.starting"' in body
-    assert 'id="bootSub" data-i18n="boot.just_started" hidden' in body
+    assert 'id="moDuoi" data-i18n="boot.just_started" hidden' in body
     assert html.index('/static/i18n/index.js') < html.index('/static/boot-splash.js')
     page_started = (
         r'khoiPhucTrang\(\);\s*\n\s*//[^\n]*\n\s*try \{\s*'
@@ -114,7 +114,7 @@ def test_a_loader_out_of_view_does_not_keep_the_splash():
         return
     assert answers == [True, False, False, True, False, False, True]
     # The endless chat list is what this is for: its last line carries the loader class.
-    assert 'class="cside-more pg-loading"' in dashboard_file('sessions-ui.js')
+    assert 'class="benphien-them pg-loading"' in dashboard_file('sessions-ui.js')
 
 
 def test_an_early_splash_never_reveals_bare_keys():
@@ -172,24 +172,24 @@ def test_the_splash_leaves_soon_after_the_data_and_never_waits_long_on_a_slow_li
     assert answers[:9] == [False, False, False, True, False, True, True, True, True]
     # The stylesheet's fade is the one the script waits out before it removes the splash.
     fade_ms = answers[9]
-    rule = css_rule(dashboard_file('console.css'), '.boot-splash')
+    rule = css_rule(dashboard_file('console.css'), '.mo-splash')
     assert 'transition: opacity .%ds ease;' % (fade_ms // 10) in rule
 
 
 def test_the_endless_chat_list_line_is_marked_to_be_skipped():
     """The "Loading more..." line at the end of the chat list never leaves the screen, so the
     splash waited the full MAX_MS on every reload. It is marked to be skipped."""
-    assert '<div class="cside-more pg-loading" data-boot-skip>' in dashboard_file('sessions-ui.js')
+    assert '<div class="benphien-them pg-loading" data-boot-skip>' in dashboard_file('sessions-ui.js')
     assert "n.closest('[data-boot-skip]')" in dashboard_file('boot-splash.js')
 
 
 def test_waiting_screens_share_one_loading_look():
     console = dashboard_file('console.js')
     old_double_quoted = (
-        'ic("loader", { cls: "ic-xl ic-spin" })}</div><div>${esc(t("common.loading"))}'
+        'ic("loader", { cls: "hinh-lon3 ic-spin" })}</div><div>${esc(t("common.loading"))}'
     )
     old_single_quoted = (
-        "ic('loader', { cls: 'ic-xl ic-spin' })}</div><div>${esc(t('common.loading'))}"
+        "ic('loader', { cls: 'hinh-lon3 ic-spin' })}</div><div>${esc(t('common.loading'))}"
     )
     assert old_double_quoted not in console and old_single_quoted not in console
     assert console.count('<div class="pg-loading pg-page">') >= 9
@@ -207,18 +207,18 @@ def test_waiting_screens_share_one_loading_look():
     assert '<div id="fmList" class="fm-list"><div class="pg-loading">' in console
     inner_loaders = {
         'studio.js': '<div class="sk3-md" id="skMd"><div class="pg-loading">',
-        'chatbots.js': '<div class="cb-log-body"><div class="pg-loading">',
-        'chatbots-reply-policy.js': '<div class="cb-rp-body"><div class="pg-loading">',
+        'chatbots.js': '<div class="bot-nhatky-than"><div class="pg-loading">',
+        'chatbots-reply-policy.js': '<div class="bot-rp-than"><div class="pg-loading">',
     }
     for name, markup in inner_loaders.items():
         assert markup in dashboard_file(name), name
     css = dashboard_file('console.css')
-    for selector in ('.pg-loading::before', '.pg-loading.pg-page {', '.boot-splash {'):
+    for selector in ('.pg-loading::before', '.pg-loading.pg-page {', '.mo-splash {'):
         assert selector in css, selector
 
 
 def test_graph_counts_appear_only_on_the_graph_screen():
-    assert 'body.in-console .graph-stats { display: none; }' in dashboard_file('style.css')
+    assert 'body.in-console .dothi-so { display: none; }' in dashboard_file('style.css')
     assert "document.body.classList.toggle('in-console', id !== 'home');" in dashboard_file(
         'console.js'
     )
@@ -228,22 +228,22 @@ def test_graph_counts_live_inside_the_graph_not_in_the_top_bar():
     """The node and link counter moved out of the top bar and into the graph."""
     html = dashboard_file('index.html')
     assert html.count('id="graphStats"') == 1
-    assert 'id="graphStats"' not in between(html, '<header class="hud-top">', '</header>')
-    graph_area = between(html, '<div class="hud-center">', '<div class="note-editor"')
-    assert '<span class="graph-stats" id="graphStats">' in graph_area
+    assert 'id="graphStats"' not in between(html, '<header class="man-tren">', '</header>')
+    graph_area = between(html, '<div class="man-center">', '<div class="ghi-trinhsua"')
+    assert '<span class="dothi-so" id="graphStats">' in graph_area
     css = dashboard_file('style.css')
-    rule = css_rule(css, '.graph-stats')
+    rule = css_rule(css, '.dothi-so')
     for declaration in ('position: absolute;', 'top: 14px; left: 14px;', 'pointer-events: none;'):
         assert declaration in rule, declaration
     # The eye button hides it together with the labels.
-    assert '.hud-center.brain-overlays-hidden .graph-stats {' in css
-    assert '.navbar-brain .graph-stats' not in dashboard_file('console.css')
+    assert '.man-center.brain-overlays-hidden .dothi-so {' in css
+    assert '.thanhdh-nao .dothi-so' not in dashboard_file('console.css')
 
 
 def test_brain_picker_counts_never_wrap():
     """The counts stay on one line in each picker row, never split in two."""
     css = dashboard_file('style.css')
-    rule = css_rule(css, '.bp-sub')
+    rule = css_rule(css, '.chonnao-duoi')
     assert 'white-space: nowrap;' in rule and 'text-overflow: ellipsis;' in rule
     assert 'flex-wrap: wrap' not in rule and '.bp-sub-part' not in css
     picker = dashboard_file('brain-picker.js')

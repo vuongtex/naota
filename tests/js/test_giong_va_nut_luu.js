@@ -65,7 +65,7 @@ check(
 );
 check(
   'the voice card has the mismatch box and a saved mark beside each list',
-  ['vcMismatch', 'vcMismatchFix', 'vcVoiceSaved', 'vcReadSaved', 'vcVoiceLbl', 'vcVoiceSub'].every(
+  ['giongMismatch', 'giongMismatchFix', 'giongGiongDaluu', 'giongDocDaluu', 'giongGiongNhan2', 'giongGiongDuoi'].every(
     (id) => html.includes(`id="${id}"`),
   ),
 );
@@ -102,8 +102,8 @@ check(
 );
 check(
   'save button is the filled primary colour and the bar stays pinned',
-  /\.agent-editor \.ag-save-btn \{[^}]*background:var\(--accent-solid\)/.test(css) &&
-    /#wsAgentForm\.agent-editor \.editor-actions \{ bottom:0; \}/.test(css),
+  /\.agent-editor \.trolyc-luu-nut \{[^}]*background:var\(--accent-solid\)/.test(css) &&
+    /#kgianTrolyPhieu\.agent-editor \.trinhsua-lam \{ bottom:0; \}/.test(css),
 );
 
 const vi = JSON.parse(read('dashboard/i18n/vi.json')),

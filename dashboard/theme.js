@@ -96,7 +96,7 @@
 	};
 
 	const labelButton = (light) => {
-		const btn = document.getElementById('themeToggle');
+		const btn = document.getElementById('themeBat');
 		if (!btn) return;
 		btn.setAttribute('aria-pressed', String(!!light));
 		const key = (mode() === 'auto' ? 'top.theme_auto_' : 'top.theme_') + (light ? 'light' : 'dark');
@@ -202,7 +202,7 @@
 	const start = () => {
 		if (storage.get(MODE_KEY) === 'dim') storage.set(MODE_KEY, 'dark'); // migrate once
 		render(wantLight(), true);
-		const btn = document.getElementById('themeToggle');
+		const btn = document.getElementById('themeBat');
 		if (btn) btn.addEventListener('click', toggle);
 		setInterval(recheck, 30000);
 		document.addEventListener('visibilitychange', () => {

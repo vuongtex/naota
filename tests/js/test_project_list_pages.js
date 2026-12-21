@@ -100,11 +100,11 @@ check(
 );
 check(
   'the box sits above the project drawer',
-  /\.ted-wrap \{[^}]*z-index: 6000/.test(CSS) && /\.pd-wrap \{[^}]*z-index: 5000/.test(CSS),
+  /\.hopchu-bao \{[^}]*z-index: 6000/.test(CSS) && /\.ngan-bao \{[^}]*z-index: 5000/.test(CSS),
 );
 check(
   "the box's text is 16px (no iPhone zoom) and a phone sheet follows the keyboard",
-  /\.ted-in \{[^}]*font-size: 16px/.test(CSS) && /body\.kb-open \.ted-wrap/.test(CSS),
+  /\.hopchu-vao \{[^}]*font-size: 16px/.test(CSS) && /body\.kb-open \.hopchu-bao/.test(CSS),
 );
 check(
   'Ctrl or Cmd+Enter saves (plain Enter too in the one-line mode), Escape closes',
@@ -114,7 +114,7 @@ check(
 );
 check(
   'a tap outside never throws away a change',
-  /ted-scrim'\)\.onclick = \(\) => \(change\(true\) \? field\.focus\(\) : finish\(false\)\)/.test(DLG_SRC),
+  /hopchu-man'\)\.onclick = \(\) => \(change\(true\) \? field\.focus\(\) : finish\(false\)\)/.test(DLG_SRC),
 );
 
 // ---- 3. Pages and search ----
@@ -169,11 +169,11 @@ check(
 check('each drawer opens on page one', (SU.match(/\bclearPagers\(\);/g) || []).length === 3);
 check(
   'the learned list filters by kind',
-  /function kindFilterHtml/.test(SU) && /\.pd-chip\.on/.test(CSS),
+  /function kindFilterHtml/.test(SU) && /\.ngan-the\.on/.test(CSS),
 );
 check(
   'styles for the search box and pager',
-  /\.pd-find\[hidden\] \{ display: none; \}/.test(CSS) && /\.pd-pager \{/.test(CSS),
+  /\.ngan-tim3\[hidden\] \{ display: none; \}/.test(CSS) && /\.ngan-pager \{/.test(CSS),
 );
 
 // ---- 4. Words ----

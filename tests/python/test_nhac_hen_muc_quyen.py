@@ -203,7 +203,7 @@ for label, needle, present in (
 tasks_js = (ROOT / 'dashboard' / 'tasks.js').read_text(encoding='utf-8')
 expect(
     'chi tiết nhắc hẹn và loop hiện mức quyền',
-    re.search(r"pairHtml\(\s*phrase\('nv\.lp\.mode'\),\s*\[\s*`<span class=\"nv-lvl", tasks_js)
+    re.search(r"pairHtml\(\s*phrase\('nv\.lp\.mode'\),\s*\[\s*`<span class=\"viecl-lvl", tasks_js)
     is not None
     and "(entry.raw || {}).muc_quyen || 'full'" in tasks_js,
 )
@@ -220,7 +220,7 @@ expect(
 expect(
     'ô mức quyền chỉ hiện với kiểu tự-làm',
     re.search(
-        r"file\.mode === 'do'\s*\? `<div class=\"nv-fld\"><span>\$\{escapeHtml\(phrase\('nv\.lp\.mode'\)\)\}",
+        r"file\.mode === 'do'\s*\? `<div class=\"viecl-fld\"><span>\$\{escapeHtml\(phrase\('nv\.lp\.mode'\)\)\}",
         tasks_js,
     )
     is not None,

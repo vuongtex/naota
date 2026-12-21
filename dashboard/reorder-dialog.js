@@ -141,15 +141,15 @@
 		return landing;
 	};
 
-	// Drag one ".bp-row" of `list` by its ".bp-grip": that row tracks the pointer while the others
+	// Drag one ".chonnao-hang" of `list` by its ".chonnao-cam": that row tracks the pointer while the others
 	// move out of the way once it passes their midpoint. When it lands somewhere new `onDrop(from, to)`
 	// runs, then `after()` (the redraw). pet-menu.js uses it as well, so hand-sorted lists move alike.
 	const dragRow = (e, list, onDrop, after) => {
-		const grip = e.target.closest && e.target.closest('.bp-grip');
+		const grip = e.target.closest && e.target.closest('.chonnao-cam');
 		if (!grip || !list.contains(grip)) return false;
-		const held = grip.closest('.bp-row');
+		const held = grip.closest('.chonnao-hang');
 		e.preventDefault();
-		const rows = Array.from(list.querySelectorAll('.bp-row'));
+		const rows = Array.from(list.querySelectorAll('.chonnao-hang'));
 		const from = rows.indexOf(held);
 		const startY = e.clientY;
 		const mids = rows.map((row) => {
@@ -203,32 +203,32 @@
 		const title = esc(opts.title);
 		const cancel = esc(t('reorder.cancel'));
 		const head =
-			`<div class="mp-head"><div class="mp-title">${title}</div>` +
-			`<button class="mp-x" type="button" data-ro-x="1" aria-label="${cancel}">×</button></div>`;
+			`<div class="mdon-dau"><div class="mdon-tde">${title}</div>` +
+			`<button class="mdon-x" type="button" data-ro-x="1" aria-label="${cancel}">×</button></div>`;
 		const foot =
-			`<div class="ro-foot"><button type="button" class="ws-btn" data-ro-x="1">${cancel}</button>` +
-			`<button type="button" class="ws-btn primary" data-ro-done="1">${esc(t('reorder.done'))}</button></div>`;
+			`<div class="xepl-chan"><button type="button" class="kgian-nut" data-ro-x="1">${cancel}</button>` +
+			`<button type="button" class="kgian-nut primary" data-ro-done="1">${esc(t('reorder.done'))}</button></div>`;
 		return (
-			`<div class="mp-box ro-box" role="dialog" aria-modal="true" aria-label="${title}">` +
+			`<div class="mdon-hop xepl-hop" role="dialog" aria-modal="true" aria-label="${title}">` +
 			head +
-			`<div class="ro-hint">${esc(opts.hint || t('reorder.hint'))}</div>` +
-			'<div class="bp-list ro-list"></div><div class="ro-err" role="status" hidden></div>' +
+			`<div class="xepl-nhac">${esc(opts.hint || t('reorder.hint'))}</div>` +
+			'<div class="bp-list ro-list"></div><div class="xepl-loi" role="status" hidden></div>' +
 			foot +
 			'</div>'
 		);
 	};
 
 	const arrowHtml = (step, labelKey, iconName, disabled) =>
-		`<button type="button" class="bp-arrow" data-move="${step}" aria-label="${esc(t(labelKey))}"` +
+		`<button type="button" class="chonnao-muiten" data-move="${step}" aria-label="${esc(t(labelKey))}"` +
 		`${disabled ? ' disabled' : ''}>${icon(iconName)}</button>`;
 
 	const rowHtml = (item, index, count) => {
-		const lead = item.icon ? `<span class="ro-ic">${icon(item.icon)}</span>` : '';
+		const lead = item.icon ? `<span class="xepl-hinh">${icon(item.icon)}</span>` : '';
 		return (
-			`<div class="bp-row bp-move" data-i="${index}">` +
-			`<span class="bp-grip" title="${esc(t('reorder.drag'))}">${icon('arrow-up-down')}</span>` +
+			`<div class="chonnao-hang chonnao-move" data-i="${index}">` +
+			`<span class="chonnao-cam" title="${esc(t('reorder.drag'))}">${icon('arrow-up-down')}</span>` +
 			lead +
-			`<span class="bp-name"><span class="bp-label">${esc(item.label)}</span></span>` +
+			`<span class="chonnao-ten"><span class="chonnao-nhan2">${esc(item.label)}</span></span>` +
 			arrowHtml(-1, 'reorder.up', 'arrow-up', index === 0) +
 			arrowHtml(1, 'reorder.down', 'arrow-down', index === count - 1) +
 			'</div>'
@@ -245,11 +245,11 @@
 		let busy = false;
 		const overlay = document.createElement('div');
 		overlay.id = 'reorderBox';
-		overlay.className = 'mp-overlay open';
+		overlay.className = 'mdon-phu2 open';
 		overlay.innerHTML = shellHtml(opts);
 		document.body.appendChild(overlay);
 		const list = overlay.querySelector('.ro-list');
-		const errorBox = overlay.querySelector('.ro-err');
+		const errorBox = overlay.querySelector('.xepl-loi');
 		const doneBtn = overlay.querySelector('[data-ro-done]');
 
 		const render = () => {
@@ -283,20 +283,20 @@
 		};
 
 		const nudge = (arrow) => {
-			const i = +arrow.closest('.bp-row').dataset.i;
+			const i = +arrow.closest('.chonnao-hang').dataset.i;
 			const step = +arrow.dataset.move;
 			items = moveItem(items, i, i + step);
 			render();
 			// Focus stays on the same arrow of the row that moved, so pressing again keeps moving it.
 			const again = list.querySelector(
-				`.bp-row[data-i="${i + step}"] .bp-arrow[data-move="${step}"]`,
+				`.chonnao-hang[data-i="${i + step}"] .chonnao-muiten[data-move="${step}"]`,
 			);
 			if (again && !again.disabled) again.focus();
 		};
 
 		overlay.addEventListener('click', (e) => {
 			if (e.target === overlay || nearest(e.target, '[data-ro-x]')) return close();
-			const arrow = nearest(e.target, '.bp-arrow');
+			const arrow = nearest(e.target, '.chonnao-muiten');
 			if (arrow) nudge(arrow);
 			else if (nearest(e.target, '[data-ro-done]')) finish();
 		});
@@ -312,7 +312,7 @@
 		list.addEventListener('pointerdown', (e) => dragRow(e, list, dropped, render));
 
 		render();
-		const firstArrow = list.querySelector('.bp-arrow:not([disabled])');
+		const firstArrow = list.querySelector('.chonnao-muiten:not([disabled])');
 		if (firstArrow) firstArrow.focus();
 	};
 

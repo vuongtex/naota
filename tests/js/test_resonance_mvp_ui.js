@@ -285,7 +285,7 @@ check(
 // A1: công tắc theo brain đã thay bằng danh sách trợ lý (test riêng ở test_resonance_a1_ui.js).
 check(
   'index.html có khối Cộng hưởng theo trợ lý, tiêu đề qua data-i18n',
-  html.includes('id="resonanceAgents"') &&
+  html.includes('id="resonanceTroly2"') &&
     !html.includes('id="resonanceEnabled"') &&
     html.includes('data-i18n="resonance.settings_title"'),
 );

@@ -54,7 +54,7 @@
 		'nv.wd.fri',
 		'nv.wd.sat',
 	];
-	const LOGO = '<img class="ts-logo" src="/static/logo.svg" alt="" aria-hidden="true">';
+	const LOGO = '<img class="soviec-logo" src="/static/logo.svg" alt="" aria-hidden="true">';
 	const noon = (iso) => new Date(iso + 'T12:00:00');
 	const highest = (values) => Math.max(...values, 1);
 
@@ -144,26 +144,26 @@
 	}
 
 	// ---- Building blocks ----------------------------------------------------------------------
-	const card = (cls, inner) => `<section class="ts-card${cls ? ' ' + cls : ''}">${inner}</section>`;
-	const heading = (text, extra) => `<div class="ts-h"><h3>${esc(text)}</h3>${extra || ''}</div>`;
-	const note = (key) => `<p class="ts-note">${esc(say(key))}</p>`;
-	const noteSpan = (key) => `<span class="ts-note">${esc(say(key))}</span>`;
-	const legendItem = (cls, text) => `<span class="ts-lg"><i class="${cls}"></i>${text}</span>`;
+	const card = (cls, inner) => `<section class="soviec-the3${cls ? ' ' + cls : ''}">${inner}</section>`;
+	const heading = (text, extra) => `<div class="soviec-dauh"><h3>${esc(text)}</h3>${extra || ''}</div>`;
+	const note = (key) => `<p class="soviec-ghi">${esc(say(key))}</p>`;
+	const noteSpan = (key) => `<span class="soviec-ghi">${esc(say(key))}</span>`;
+	const legendItem = (cls, text) => `<span class="soviec-lon2"><i class="${cls}"></i>${text}</span>`;
 
 	function chip(cur, prev, unitKey, lowerBetter) {
 		if (prev == null) return '';
 		const change = cur - prev;
-		if (!change) return `<span class="ts-chip">${esc(say('nv.sta.same_prev'))}</span>`;
+		if (!change) return `<span class="soviec-the">${esc(say('nv.sta.same_prev'))}</span>`;
 		const better = lowerBetter ? change < 0 : change > 0;
 		const amount = say(unitKey, { n: Math.abs(change) });
 		const text = say(change > 0 ? 'nv.sta.more_prev' : 'nv.sta.less_prev', { n: amount });
-		return `<span class="ts-chip ${better ? 'good' : 'bad'}">${esc(text)}</span>`;
+		return `<span class="soviec-the ${better ? 'good' : 'bad'}">${esc(text)}</span>`;
 	}
 
 	function tile(lbl, value, sub, cls) {
 		return (
-			`<div class="ts-tile"><span class="ts-tl">${esc(lbl)}</span>` +
-			`<b class="${cls || ''}">${esc(value)}</b><span class="ts-ts">${esc(sub || '')}</span></div>`
+			`<div class="soviec-o3"><span class="soviec-tua">${esc(lbl)}</span>` +
+			`<b class="${cls || ''}">${esc(value)}</b><span class="soviec-ts">${esc(sub || '')}</span></div>`
 		);
 	}
 
@@ -172,20 +172,20 @@
 		const columns = list
 			.map((bar) => {
 				const shown = bar.top != null && bar.top !== '';
-				const value = shown ? `<span class="ts-bv">${esc(bar.top)}</span>` : '';
+				const value = shown ? `<span class="soviec-bv">${esc(bar.top)}</span>` : '';
 				const stack = bar.parts
 					.map(
 						([part, size]) =>
 							`<i class="${part}" style="height:${Math.round((size * 150) / scale)}px"></i>`,
 					)
 					.join('');
-				return `<div class="ts-bar" title="${esc(bar.tip || '')}">${value}<div class="ts-stack">${stack}</div></div>`;
+				return `<div class="soviec-thanh" title="${esc(bar.tip || '')}">${value}<div class="soviec-stack">${stack}</div></div>`;
 			})
 			.join('');
 		const labels = list
 			.map((bar) => `<span class="${bar.hot ? 'hot' : ''}">${esc(bar.x)}</span>`)
 			.join('');
-		return `<div class="ts-bars ${cls || ''}">${columns}</div><div class="ts-xl">${labels}</div>`;
+		return `<div class="soviec-bars ${cls || ''}">${columns}</div><div class="soviec-lon3">${labels}</div>`;
 	}
 
 	function daysOf(from, to) {
@@ -209,19 +209,19 @@
 			.join(' ');
 		const weeksLabel = esc(say('nv.sta.weeks8'));
 		const left =
-			'<div class="ts-hero-l">' +
-			`<span class="ts-tl">${esc(say('nv.sta.me_done_in', { p: periodLabel(storedRange()) }))}</span>` +
-			`<div class="ts-big"><b>${formatNumber(me.done)}</b><span>${esc(say('nv.sta.things'))}</span></div>` +
+			'<div class="soviec-hero-l">' +
+			`<span class="soviec-tua">${esc(say('nv.sta.me_done_in', { p: periodLabel(storedRange()) }))}</span>` +
+			`<div class="soviec-lon"><b>${formatNumber(me.done)}</b><span>${esc(say('nv.sta.things'))}</span></div>` +
 			chip(me.done, me.prev_done, 'nv.sta.n_things') +
 			'</div>';
 		const sparkline =
-			`<div class="ts-spark"><span class="ts-tl">${weeksLabel}</span>` +
+			`<div class="soviec-spark"><span class="soviec-tua">${weeksLabel}</span>` +
 			`<svg viewBox="0 0 222 64" role="img" aria-label="${weeksLabel}"><polyline points="${points}"/></svg></div>`;
 		let saying;
 		if (best) saying = say('nv.sta.say_best', { day: say(WEEKDAYS[best.wd]), n: best.n });
 		else saying = me.done ? say('nv.sta.say_keep') : say('nv.sta.say_start');
-		const talk = `${LOGO}<div><span class="ts-kicker">${esc(say('nv.sta.naota_says'))}</span><p>${esc(saying)}</p></div>`;
-		return `<div class="ts-grid2 wide">${card('ts-hero', left + sparkline)}${card('ts-talk', talk)}</div>`;
+		const talk = `${LOGO}<div><span class="soviec-kicker">${esc(say('nv.sta.naota_says'))}</span><p>${esc(saying)}</p></div>`;
+		return `<div class="soviec-grid2 wide">${card('soviec-hero', left + sparkline)}${card('soviec-talk', talk)}</div>`;
 	}
 
 	function mineTiles(me) {
@@ -236,7 +236,7 @@
 			onTimeSub = say('nv.sta.pts_prev', { n: (shift >= 0 ? '+' : '') + shift });
 		}
 		return (
-			'<div class="ts-tiles">' +
+			'<div class="soviec-tiles">' +
 			tile(
 				say('nv.sta.on_time'),
 				known ? me.on_time + '%' : '-',
@@ -303,20 +303,20 @@
 	function heatCard(me) {
 		const padding = (noon(me.heat[0].d).getDay() + 6) % 7;
 		const top = highest(me.heat.map((cell) => cell.n));
-		let cells = '<span class="ts-hc none"></span>'.repeat(padding);
+		let cells = '<span class="soviec-hc none"></span>'.repeat(padding);
 		for (const cell of me.heat) {
 			const level = cell.n ? Math.min(4, Math.ceil((cell.n * 4) / top)) : 0;
-			cells += `<span class="ts-hc l${level}" title="${esc(dmy(cell.d) + ': ' + cell.n)}"></span>`;
+			cells += `<span class="soviec-hc l${level}" title="${esc(dmy(cell.d) + ': ' + cell.n)}"></span>`;
 		}
 		const activeDays = me.heat.filter((cell) => cell.n).length;
-		const scale = [0, 1, 2, 3, 4].map((level) => `<i class="ts-hc l${level}"></i>`).join('');
+		const scale = [0, 1, 2, 3, 4].map((level) => `<i class="soviec-hc l${level}"></i>`).join('');
 		return card(
 			'',
 			heading(say('nv.sta.map')) +
 				note('nv.sta.map_sub') +
-				`<div class="ts-heat">${cells}</div>` +
-				`<div class="ts-heatl">${esc(say('nv.sta.less'))}${scale}${esc(say('nv.sta.more'))}` +
-				`<span class="ts-grow"></span>${esc(say('nv.sta.active_days', { n: activeDays }))}</div>`,
+				`<div class="soviec-heat">${cells}</div>` +
+				`<div class="soviec-heatl">${esc(say('nv.sta.less'))}${scale}${esc(say('nv.sta.more'))}` +
+				`<span class="soviec-gian"></span>${esc(say('nv.sta.active_days', { n: activeDays }))}</div>`,
 		);
 	}
 
@@ -334,22 +334,22 @@
 				const hot = bestStart >= 0 && (hour === bestStart || hour === bestStart + 1);
 				const height = Math.max(4, Math.round((count * 110) / top));
 				return (
-					`<div class="ts-bar" title="${hour}h: ${count}"><div class="ts-stack">` +
+					`<div class="soviec-thanh" title="${hour}h: ${count}"><div class="soviec-stack">` +
 					`<i class="${hot ? 'c-hot' : 'c-soft'}" style="height:${height}px"></i></div></div>`
 				);
 			})
 			.join('');
 		const axis =
-			'<div class="ts-xl sparse"><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>';
+			'<div class="soviec-lon3 sparse"><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>';
 		const tip =
 			bestStart >= 0
-				? `<div class="ts-tip">${esc(say('nv.sta.gold_tip', { a: bestStart, b: bestStart + 2 }))}</div>`
+				? `<div class="soviec-meo">${esc(say('nv.sta.gold_tip', { a: bestStart, b: bestStart + 2 }))}</div>`
 				: '';
 		return card(
 			'',
 			heading(say('nv.sta.gold')) +
 				note('nv.sta.gold_sub') +
-				`<div class="ts-bars thin">${columns}</div>` +
+				`<div class="soviec-bars thin">${columns}</div>` +
 				axis +
 				tip,
 		);
@@ -363,11 +363,11 @@
 		else if (rate >= 50) tone = 'mid';
 		const status = habit.frozen ? say('nv.sta.frozen') : say('nv.sta.streak', { n: habit.cur });
 		return (
-			'<div class="ts-row"><div class="ts-rh">' +
+			'<div class="soviec-hang"><div class="soviec-rh">' +
 			icon('flame', habit.frozen ? 'c-ice' : 'c-habit') +
-			`<span class="ts-rt">${esc(habit.title)}</span><span class="ts-note">${esc(status)}</span>` +
+			`<span class="soviec-rt">${esc(habit.title)}</span><span class="soviec-ghi">${esc(status)}</span>` +
 			`<b class="${tone}">${habit.rate == null ? '-' : rate + '%'}</b></div>` +
-			`<div class="ts-meter"><i class="${tone}" style="width:${rate}%"></i></div></div>`
+			`<div class="soviec-do"><i class="${tone}" style="width:${rate}%"></i></div></div>`
 		);
 	}
 
@@ -376,20 +376,20 @@
 		const color = esc(project.color || '#888');
 		const progress = esc(say('nv.sta.of', { a: project.done, b: project.total }));
 		return (
-			`<div class="ts-row"><div class="ts-rh"><i class="ts-dot" style="background:${color}"></i>` +
-			`<span class="ts-rt">${esc(project.name)}</span><span class="ts-note">${progress}</span></div>` +
-			`<div class="ts-meter"><i style="width:${done}%;background:${color}"></i></div></div>`
+			`<div class="soviec-hang"><div class="soviec-rh"><i class="soviec-cham" style="background:${color}"></i>` +
+			`<span class="soviec-rt">${esc(project.name)}</span><span class="soviec-ghi">${progress}</span></div>` +
+			`<div class="soviec-do"><i style="width:${done}%;background:${color}"></i></div></div>`
 		);
 	}
 
 	const giveButton = (id, extra) =>
-		`<button type="button" class="nv-btn sm ${extra}ts-ai" data-act="st-give" data-id="m:${esc(id)}">` +
+		`<button type="button" class="viecl-nut sm ${extra}ts-ai" data-act="st-give" data-id="m:${esc(id)}">` +
 		`${esc(say('nv.a.tonaota'))}</button>`;
 
 	function movedRow(task) {
 		return (
-			`<div class="ts-moved"><b>${esc(say('nv.sta.times', { n: task.moves }))}</b>` +
-			`<span class="ts-rt">${esc(task.title)}</span>${giveButton(task.id, '')}</div>`
+			`<div class="soviec-moved"><b>${esc(say('nv.sta.times', { n: task.moves }))}</b>` +
+			`<span class="soviec-rt">${esc(task.title)}</span>${giveButton(task.id, '')}</div>`
 		);
 	}
 
@@ -424,7 +424,7 @@
 				note('nv.sta.moved_sub') +
 				listOr(me.delayed, movedRow, 'nv.sta.moved_none'),
 		);
-		const pair = (a, b) => `<div class="ts-grid2">${a}${b}</div>`;
+		const pair = (a, b) => `<div class="soviec-grid2">${a}${b}</div>`;
 		return (
 			mineHero(d, me, best) +
 			mineTiles(me) +
@@ -449,7 +449,7 @@
 		notify: '#ff9bd2',
 		watch: '#34d36b',
 	};
-	const fact = (v, l) => `<div class="ts-fact"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
+	const fact = (v, l) => `<div class="soviec-fact"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
 	const naotaShare = (week) =>
 		week.me + week.ai ? Math.round((week.ai * 100) / (week.me + week.ai)) : 0;
 
@@ -462,7 +462,7 @@
 		}).split('\u0001');
 		const compared = d.ai.prev_done + d.me.prev_done;
 		const previous = compared
-			? `<span class="ts-chip ${ai.share >= ai.prev_share ? 'good' : ''}">${esc(say('nv.sta.share_prev', { n: ai.prev_share }))}</span>`
+			? `<span class="soviec-the ${ai.share >= ai.prev_share ? 'good' : ''}">${esc(say('nv.sta.share_prev', { n: ai.prev_share }))}</span>`
 			: '';
 		// Both sides keep room for their label however uneven the split; the night count has its own tile.
 		const mine = me.done
@@ -478,9 +478,9 @@
 			fact(formatNumber(ai.handoffs), say('nv.sta.handoffs')) +
 			fact(formatNumber(me.naota_ticks), say('nv.sta.ticks'));
 		return card(
-			'ts-hero ai',
-			`<div class="ts-h"><h2>${esc(before)}<span class="ts-hl">${ai.share}%</span>${esc(after || '')}</h2>${previous}</div>` +
-				`<div class="ts-split">${mine}${naota}${empty}</div>` +
+			'soviec-hero ai',
+			`<div class="soviec-dauh"><h2>${esc(before)}<span class="soviec-hl">${ai.share}%</span>${esc(after || '')}</h2>${previous}</div>` +
+				`<div class="soviec-split">${mine}${naota}${empty}</div>` +
 				`<div class="ts-facts">${facts}</div>`,
 		);
 	}
@@ -499,7 +499,7 @@
 			doneSub = say(key, { n: countThings(Math.abs(ai.done - ai.prev_done)) });
 		}
 		return (
-			'<div class="ts-tiles">' +
+			'<div class="soviec-tiles">' +
 			tile(say('nv.sta.saved'), fmtHours(ai.saved), savedSub, 'ai') +
 			tile(say('nv.sta.ai_done'), countThings(formatNumber(ai.done)), doneSub, '') +
 			tile(say('nv.sta.night'), countThings(formatNumber(ai.night)), say('nv.sta.night_sub'), '') +
@@ -526,8 +526,8 @@
 		const pairs = columns
 			.map(
 				(col) =>
-					`<div class="ts-bar" title="${esc(col.tip)}"><span class="ts-bv">${esc(col.value)}</span>` +
-					`<div class="ts-pair"><i class="c-me" style="height:${height(col.week.me)}px"></i>` +
+					`<div class="soviec-thanh" title="${esc(col.tip)}"><span class="soviec-bv">${esc(col.value)}</span>` +
+					`<div class="soviec-pair"><i class="c-me" style="height:${height(col.week.me)}px"></i>` +
 					`<i class="c-ai" style="height:${height(col.week.ai)}px"></i></div></div>`,
 			)
 			.join('');
@@ -540,8 +540,8 @@
 		return card(
 			'',
 			heading(say('nv.sta.weeks_vs'), legend) +
-				`<div class="ts-bars side">${pairs}</div><div class="ts-xl">${labels}</div>` +
-				`<p class="ts-note">${esc(trend)}</p>`,
+				`<div class="soviec-bars side">${pairs}</div><div class="soviec-lon3">${labels}</div>` +
+				`<p class="soviec-ghi">${esc(trend)}</p>`,
 		);
 	}
 
@@ -555,9 +555,9 @@
 			)
 			.join('');
 		return (
-			`<form class="ts-mins" data-stmins="1">${fields}<div class="nv-acts end">` +
-			`<button type="button" class="nv-btn ghost sm" data-act="st-mins">${esc(say('nv.cancel'))}</button>` +
-			`<button type="submit" class="nv-btn pri sm">${esc(say('nv.save'))}</button></div></form>`
+			`<form class="soviec-mins" data-stmins="1">${fields}<div class="viecl-lam end">` +
+			`<button type="button" class="viecl-nut ghost sm" data-act="st-mins">${esc(say('nv.cancel'))}</button>` +
+			`<button type="submit" class="viecl-nut pri sm">${esc(say('nv.save'))}</button></div></form>`
 		);
 	}
 
@@ -565,29 +565,29 @@
 	function timeCard(d, ai) {
 		const top = highest(d.weeks.map((week) => week.saved));
 		const more = esc(say('info.more'));
-		const info = `<button type="button" class="info-i" aria-expanded="false" aria-label="${more}" title="${more}">${icon('info')}</button>`;
+		const info = `<button type="button" class="chuthich-i" aria-expanded="false" aria-label="${more}" title="${more}">${icon('info')}</button>`;
 		const workdays =
 			ai.saved >= 240 ? say('nv.sta.workdays', { n: formatNumber(ai.saved / 480, 1) }) : '';
 		const weekly = d.weeks
 			.map((week, index) => {
 				const height = Math.max(3, Math.round((week.saved * 70) / top));
 				return (
-					`<div class="ts-bar" title="${esc(dmy(week.from) + ': ' + fmtHours(week.saved))}"><div class="ts-stack">` +
+					`<div class="soviec-thanh" title="${esc(dmy(week.from) + ': ' + fmtHours(week.saved))}"><div class="soviec-stack">` +
 					`<i class="${index === 7 ? 'c-ai' : 'c-ais'}" style="height:${height}px"></i></div></div>`
 				);
 			})
 			.join('');
 		const editor = editingMinutes
 			? minutesForm(d.minutes)
-			: `<button type="button" class="nv-btn sm ts-ai" data-act="st-mins">${esc(say('nv.sta.edit_minutes'))}</button>`;
+			: `<button type="button" class="viecl-nut sm ts-ai" data-act="st-mins">${esc(say('nv.sta.edit_minutes'))}</button>`;
 		return card(
-			'ts-time',
+			'soviec-gio',
 			heading(say('nv.sta.time_back'), info) +
-				`<div class="info-body" hidden>${esc(say('nv.sta.time_how'))}</div>` +
-				`<div class="ts-big ai"><b>${esc(fmtHours(ai.saved))}</b><span>${esc(workdays)}</span></div>` +
-				`<div class="ts-bars thin">${weekly}</div>` +
+				`<div class="chuthich-than" hidden>${esc(say('nv.sta.time_how'))}</div>` +
+				`<div class="soviec-lon ai"><b>${esc(fmtHours(ai.saved))}</b><span>${esc(workdays)}</span></div>` +
+				`<div class="soviec-bars thin">${weekly}</div>` +
 				note('nv.sta.saved_weeks') +
-				`<div class="ts-kv"><span>${esc(say('nv.sta.saved_total'))}</span><b>${esc(fmtHours(ai.saved_total || 0))}</b></div>` +
+				`<div class="soviec-kv"><span>${esc(say('nv.sta.saved_total'))}</span><b>${esc(fmtHours(ai.saved_total || 0))}</b></div>` +
 				editor,
 		);
 	}
@@ -610,14 +610,14 @@
 		const rows = kinds
 			.map(
 				(kind) =>
-					`<div class="ts-kv"><span><i class="ts-dot" style="background:${KIND_COLOR[kind]}"></i>${esc(say(KIND_KEYS[kind]))}</span>` +
-					`<b>${ai.by_kind[kind].n}</b><span class="ts-note">${esc(fmtHours(ai.by_kind[kind].minutes))}</span></div>`,
+					`<div class="soviec-kv"><span><i class="soviec-cham" style="background:${KIND_COLOR[kind]}"></i>${esc(say(KIND_KEYS[kind]))}</span>` +
+					`<b>${ai.by_kind[kind].n}</b><span class="soviec-ghi">${esc(fmtHours(ai.by_kind[kind].minutes))}</span></div>`,
 			)
 			.join('');
 		return card(
 			'',
 			heading(say('nv.sta.what')) +
-				`<div class="ts-donut"><svg viewBox="0 0 42 42" role="img" aria-label="${esc(countThings(count))}">` +
+				`<div class="soviec-donut"><svg viewBox="0 0 42 42" role="img" aria-label="${esc(countThings(count))}">` +
 				`<circle ${RING} stroke="currentColor" stroke-opacity=".08" stroke-width="6"/>${arcs}` +
 				`<text x="21" y="23.5" text-anchor="middle">${count}</text></svg><div>${rows}</div></div>`,
 		);
@@ -628,9 +628,9 @@
 		const tries = agent.ok + agent.fail;
 		const success = tries ? Math.round((agent.ok * 100) / tries) + '%' : '-';
 		return (
-			`<div class="ts-agent">${core ? LOGO : ctx.avatar(agent.key, 30)}` +
-			`<span class="ts-rt">${esc(core ? 'Naota Core' : agent.name || agent.key)}</span><b>${agent.n}</b>` +
-			`<span class="ok">${success}</span><span class="ts-note">${esc(fmtHours(agent.minutes))}</span></div>`
+			`<div class="soviec-troly">${core ? LOGO : ctx.avatar(agent.key, 30)}` +
+			`<span class="soviec-rt">${esc(core ? 'Naota Core' : agent.name || agent.key)}</span><b>${agent.n}</b>` +
+			`<span class="ok">${success}</span><span class="soviec-ghi">${esc(fmtHours(agent.minutes))}</span></div>`
 		);
 	}
 
@@ -641,20 +641,20 @@
 				.map((count, hour) => {
 					const opacity = count ? (0.25 + (0.75 * count) / top).toFixed(2) : 1;
 					const empty = count ? '' : ';background:var(--ts-empty)';
-					return `<i class="ts-hr ${cls}" style="opacity:${opacity}${empty}" title="${hour}h: ${count}"></i>`;
+					return `<i class="soviec-hr ${cls}" style="opacity:${opacity}${empty}" title="${hour}h: ${count}"></i>`;
 				})
 				.join('');
 		const ticks = ai.hours
 			.map((_, hour) => `<small>${hour % 3 === 0 ? hour + 'h' : ''}</small>`)
 			.join('');
 		const night = ai.night
-			? `<div class="ts-tip ai">${icon('moon')}${esc(say('nv.sta.night_tip', { n: ai.night }))}</div>`
+			? `<div class="soviec-meo ai">${icon('moon')}${esc(say('nv.sta.night_tip', { n: ai.night }))}</div>`
 			: '';
 		return card(
 			'',
 			heading(say('nv.sta.day24')) +
 				note('nv.sta.day24_sub') +
-				`<div class="ts-24"><span class="me">${esc(say('nv.sta.you'))}</span>${strip(me.hours, 'c-me')}` +
+				`<div class="soviec-24"><span class="me">${esc(say('nv.sta.you'))}</span>${strip(me.hours, 'c-me')}` +
 				`<span class="ai">Naota</span>${strip(ai.hours, 'c-ai')}<span></span>${ticks}</div>` +
 				night,
 		);
@@ -689,8 +689,8 @@
 		return card(
 			'',
 			heading(say('nv.sta.rel')) +
-				`<div class="ts-relbar">${widths.join('')}</div><div class="ts-relk">${keys.join('')}</div>` +
-				`<div class="ts-kv"><span>${esc(say('nv.sta.avg'))}</span><b>${esc(average)}</b></div>`,
+				`<div class="soviec-relbar">${widths.join('')}</div><div class="soviec-relk">${keys.join('')}</div>` +
+				`<div class="soviec-kv"><span>${esc(say('nv.sta.avg'))}</span><b>${esc(average)}</b></div>`,
 		);
 	}
 
@@ -704,8 +704,8 @@
 			t: fmtHours(idea.minutes),
 		});
 		return (
-			`<div class="ts-idea"><span class="ts-kicker me">${esc(kicker)}</span><b>${esc(idea.title)}</b><p>${esc(how)}</p>` +
-			`<div class="ts-ia"><span class="ok">${esc(saving)}</span>${giveButton(idea.id, 'pri ')}</div></div>`
+			`<div class="soviec-idea"><span class="soviec-kicker me">${esc(kicker)}</span><b>${esc(idea.title)}</b><p>${esc(how)}</p>` +
+			`<div class="soviec-ia"><span class="ok">${esc(saving)}</span>${giveButton(idea.id, 'pri ')}</div></div>`
 		);
 	}
 
@@ -720,14 +720,14 @@
 		let page =
 			aiHero(d, ai, me) +
 			aiTiles(ai) +
-			`<div class="ts-grid2 wide">${weeksCard(d)}${timeCard(d, ai)}</div>` +
-			`<div class="ts-grid2">${kindsCard(ai)}${agents}</div>` +
-			`<div class="ts-grid2 wide">${dayCard(ai, me)}${reliabilityCard(ai)}</div>`;
+			`<div class="soviec-grid2 wide">${weeksCard(d)}${timeCard(d, ai)}</div>` +
+			`<div class="soviec-grid2">${kindsCard(ai)}${agents}</div>` +
+			`<div class="soviec-grid2 wide">${dayCard(ai, me)}${reliabilityCard(ai)}</div>`;
 		if (d.ideas && d.ideas.length) {
 			page += card(
 				'ts-ideas',
 				heading(say('nv.sta.ideas'), noteSpan('nv.sta.ideas_sub')) +
-					`<div class="ts-icards">${d.ideas.map(ideaCard).join('')}</div>`,
+					`<div class="soviec-icards">${d.ideas.map(ideaCard).join('')}</div>`,
 			);
 		}
 		return page;
@@ -740,15 +740,15 @@
 		const span = periodDates(period) || { from: '', to: '' };
 		const shown = dmy(span.from) + (span.from !== span.to ? ' - ' + dmy(span.to) : '');
 		const head =
-			`<div class="ts-top"><span class="ts-dates">${esc(shown)}</span>` +
-			`<button type="button" class="ts-range" data-act="st-range" aria-haspopup="dialog" aria-label="${esc(say('dr.title'))}">` +
+			`<div class="soviec-tren"><span class="soviec-dates">${esc(shown)}</span>` +
+			`<button type="button" class="soviec-range" data-act="st-range" aria-haspopup="dialog" aria-label="${esc(say('dr.title'))}">` +
 			`${icon('calendar')}<span>${esc(periodLabel(period))}</span>${icon('chevron-down')}</button></div>`;
 		const answer = answers[cacheKey(ctx)];
 		load(ctx, false);
 		if (!answer)
-			return head + `<div class="nv-empty pg-loading">${esc(say('common.loading'))}</div>`;
+			return head + `<div class="viecl-trong pg-loading">${esc(say('common.loading'))}</div>`;
 		if (!answer.data || !answer.data.ok)
-			return head + `<div class="nv-empty">${esc(say('nv.sta.error'))}</div>`;
+			return head + `<div class="viecl-trong">${esc(say('nv.sta.error'))}</div>`;
 		const mine = ctx.tab === 'me';
 		const body = mine ? mineHtml(answer.data, ctx) : aiHtml(answer.data, ctx);
 		return `<div class="ts ${mine ? 'me' : 'ai'}">${head}${body}</div>`;

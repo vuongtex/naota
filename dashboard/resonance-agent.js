@@ -4,7 +4,7 @@
    - The Partners page, right column of one assistant (workspace.js calls `mount`): the Resonance
      state, the state of the open session, what the engine can do, and the "Assistant's goals" box
      (each goal is a chat-resonance.js card, so Approve, Pause, Cancel... share one path).
-   - The Settings page (#resonanceBlock): how many assistants are on, the way to the Partners page,
+   - The Settings page (#resonanceKhoi): how many assistants are on, the way to the Partners page,
      and the "Waiting to be assigned" list for goals created before A1.
    - T0 team chat: the per-assistant switch sits on the assistant's ROW in the left column of the
      Partners page (`rowToggleHtml`, `toggleAgent`), the single place for it; the right panel and the
@@ -56,7 +56,7 @@
 
 	function infoBlock(html) {
 		var kit = infoKit();
-		return kit ? kit.body(html) : '<div class="info-body">' + html + '</div>';
+		return kit ? kit.body(html) : '<div class="chuthich-than">' + html + '</div>';
 	}
 
 	function activeBrain() {
@@ -85,7 +85,7 @@
 	}
 
 	function noteLine(text, cls) {
-		var classes = cls ? 'rsa-sub ' + cls : 'rsa-sub';
+		var classes = cls ? 'cong-duoi ' + cls : 'cong-duoi';
 		return '<div class="' + classes + '">' + esc(text) + '</div>';
 	}
 
@@ -129,9 +129,9 @@
 		var slug = esc(row.slug);
 		if (row.status === 'missing' || row.status === 'retired') {
 			return (
-				'<button type="button" class="ws-rs ws-rs-confirm" data-rs-open="' +
+				'<button type="button" class="kgian-rs kgian-rs-chot" data-rs-open="' +
 				slug +
-				'"><span class="ws-rs-text">' +
+				'"><span class="kgian-rs-chu">' +
 				esc(label) +
 				'</span></button>'
 			);
@@ -143,7 +143,7 @@
 		var aria = esc(
 			tw(stateKey(row)) + ' · ' + tw('resonance.t0_toggle_aria', { name: row.name || row.slug }),
 		);
-		var labelCls = 'ws-rs ws-auto' + (on ? ' is-on' : '') + (saving ? ' is-saving' : '');
+		var labelCls = 'kgian-rs kgian-auto' + (on ? ' is-on' : '') + (saving ? ' is-saving' : '');
 		var shown = saving ? label : tw('resonance.auto_label');
 		var lockAttr = options.saving || options.locked ? ' disabled' : '';
 		return (
@@ -151,9 +151,9 @@
 			labelCls +
 			'" title="' +
 			aria +
-			'"><span class="ws-rs-text">' +
+			'"><span class="kgian-rs-chu">' +
 			esc(shown) +
-			'</span><span class="toggle toggle-sm"><input type="checkbox" class="ws-rs-toggle" data-rs="' +
+			'</span><span class="toggle bat-nho5"><input type="checkbox" class="ws-rs-toggle" data-rs="' +
 			slug +
 			'" role="switch" aria-checked="' +
 			(on ? 'true' : 'false') +
@@ -200,12 +200,12 @@
 				var text = tw('resonance.pack_confirm_text', { n: group.n, pack: group.name });
 				var btnText = tw(busy ? 'resonance.t0_saving' : 'resonance.pack_confirm_btn');
 				return (
-					'<div class="ws-tag-note ws-pack-confirm" role="status"><span class="ws-pack-confirm-text">' +
+					'<div class="kgian-nhan-ghi kgian-pack-chot" role="status"><span class="kgian-pack-chot-chu">' +
 					esc(text) +
 					infoButton() +
 					'</span>' +
 					infoBlock(noteLine(tw('resonance.pack_confirm_info'))) +
-					'<button type="button" class="ws-btn primary ws-pack-confirm-btn" data-pack-confirm="' +
+					'<button type="button" class="kgian-nut primary kgian-pack-chot-nut" data-pack-confirm="' +
 					esc(group.pack) +
 					'"' +
 					(busy ? ' disabled' : '') +
@@ -251,9 +251,9 @@
 
 	function confirmButtonsHtml() {
 		return (
-			'<div class="rsa-acts"><button type="button" class="ws-btn rsa-confirm" data-same="1">' +
+			'<div class="cong-lam"><button type="button" class="kgian-nut rsa-confirm" data-same="1">' +
 			esc(tw('resonance.a1_confirm_same')) +
-			'</button><button type="button" class="ws-btn rsa-confirm" data-same="0">' +
+			'</button><button type="button" class="kgian-nut rsa-confirm" data-same="0">' +
 			esc(tw('resonance.a1_confirm_new')) +
 			'</button></div>'
 		);
@@ -276,17 +276,17 @@
 		var sup = supportHtml(item.support);
 		var supWarn = sup.indexOf('rsa-warn') >= 0;
 		var parts = [
-			'<div class="rsa-head"><span class="rsa-title">' +
+			'<div class="cong-dau"><span class="cong-tde">' +
 				esc(tw('resonance.a1_title')) +
 				infoButton() +
-				'</span><span class="rsa-state">' +
+				'</span><span class="cong-trthai">' +
 				esc(tw(stateKey(item))) +
 				'</span></div>',
 			infoBlock(infoNotes(item, session, sup, supWarn)),
 		];
 		if (on && session === 'needs_new_session') {
 			parts.push(
-				'<button type="button" class="ws-btn rsa-new-session">' +
+				'<button type="button" class="kgian-nut cong-moi-phien">' +
 					esc(tw('resonance.a1_open_new')) +
 					'</button>',
 			);
@@ -298,7 +298,7 @@
 		});
 		// No goals means nothing to show, not a "no goals yet" line.
 		if (shownGoals.length) {
-			parts.push('<div class="rsa-goals-title">' + esc(tw('resonance.a1_goals_title')) + '</div>');
+			parts.push('<div class="cong-goals-tde">' + esc(tw('resonance.a1_goals_title')) + '</div>');
 		}
 		shownGoals.forEach(function (goal) {
 			parts.push('<div class="rs-card rsa-card" data-goal="' + esc(goal.goal_id) + '"></div>');
@@ -323,17 +323,17 @@
 			})
 			.join('');
 		return (
-			'<div class="rsa-wait" data-goal="' +
+			'<div class="cong-cho" data-goal="' +
 			esc(goal.goal_id) +
 			'" data-rev="' +
 			esc(goal.revision) +
-			'"><div class="rsa-wait-text">' +
+			'"><div class="cong-cho-chu">' +
 			esc(goal.understanding || goal.goal_id) +
 			'</div><select class="rsa-assign-pick"><option value="">' +
 			esc(tw('resonance.a1_pick_agent')) +
 			'</option>' +
 			choices +
-			'</select><button type="button" class="ws-btn rsa-assign">' +
+			'</select><button type="button" class="kgian-nut rsa-assign">' +
 			esc(tw('resonance.a1_assign')) +
 			'</button></div>'
 		);
@@ -350,15 +350,15 @@
 		}).length;
 		// What Auto does sits behind the (i) at the end of the first line (summary or empty note).
 		var out = agents.length
-			? '<div class="opt-sub rsa-summary">' +
+			? '<div class="tuychon-duoi rsa-summary">' +
 				esc(tw('resonance.t0_settings_summary', { n: onCount })) +
 				infoButton() +
 				'</div>'
-			: '<div class="opt-sub">' + esc(tw('resonance.a1_settings_empty')) + infoButton() + '</div>';
-		out += infoBlock('<div class="opt-sub">' + esc(tw('resonance.a1_settings_desc')) + '</div>');
+			: '<div class="tuychon-duoi">' + esc(tw('resonance.a1_settings_empty')) + infoButton() + '</div>';
+		out += infoBlock('<div class="tuychon-duoi">' + esc(tw('resonance.a1_settings_desc')) + '</div>');
 		if (agents.length) {
 			out +=
-				'<button type="button" class="ws-btn rsa-goto-ws">' +
+				'<button type="button" class="kgian-nut rsa-goto-ws">' +
 				esc(tw('resonance.t0_settings_manage')) +
 				'</button>';
 		}
@@ -368,7 +368,7 @@
 				? ' · ' + esc(tw('resonance.a1_goals_open', { n: agent.goals_open }))
 				: '';
 			out +=
-				'<div class="opt-sub rsa-warn">' +
+				'<div class="tuychon-duoi rsa-warn">' +
 				esc(agent.name || agent.slug) +
 				' ' +
 				esc(tw('resonance.a1_missing_short')) +
@@ -377,7 +377,7 @@
 		});
 		(info.orphans || []).forEach(function (orphan) {
 			var text = tw('resonance.a1_orphan', { slug: orphan.slug, n: orphan.goals_open || 0 });
-			out += '<div class="opt-sub rsa-warn">' + esc(text) + '</div>';
+			out += '<div class="tuychon-duoi rsa-warn">' + esc(text) + '</div>';
 		});
 		var waiting = (unassigned || []).filter(function (goal) {
 			return goal && goal.goal_id;
@@ -387,17 +387,17 @@
 				return agent.status === 'active' && agent.agent_key;
 			});
 			out +=
-				'<div class="popover-label rsa-wait-title">' +
+				'<div class="noi2-nhan2 cong-cho-tde">' +
 				esc(tw('resonance.a1_unassigned_title')) +
 				infoButton() +
 				'</div>' +
-				infoBlock('<div class="opt-sub">' + esc(tw('resonance.a1_unassigned_desc')) + '</div>');
+				infoBlock('<div class="tuychon-duoi">' + esc(tw('resonance.a1_unassigned_desc')) + '</div>');
 			waiting.forEach(function (goal) {
 				out += waitingGoalHtml(goal, assignable);
 			});
 		}
 		if (info.legacy_brain_switch) {
-			out += '<div class="opt-sub rsa-sub">' + esc(tw('resonance.a1_legacy_note')) + '</div>';
+			out += '<div class="tuychon-duoi cong-duoi">' + esc(tw('resonance.a1_legacy_note')) + '</div>';
 		}
 		return out;
 	}
@@ -564,7 +564,7 @@
 	}
 
 	function bindPanel(host, row) {
-		var newSession = host.querySelector('.rsa-new-session');
+		var newSession = host.querySelector('.cong-moi-phien');
 		if (newSession) {
 			newSession.addEventListener('click', function () {
 				// A new session goes the page's own way; the page mounts the block again with it and the
@@ -615,7 +615,7 @@
 	}
 
 	function assignGoal(btn, reload) {
-		var waitRow = btn.closest('.rsa-wait');
+		var waitRow = btn.closest('.cong-cho');
 		var pick = waitRow && waitRow.querySelector('.rsa-assign-pick');
 		if (!pick || !pick.value) return;
 		btn.disabled = true;
@@ -638,8 +638,8 @@
 	/* Settings page: reloaded each time the block is opened or hovered, since the chosen brain may
 	   have changed. */
 	function startSettings() {
-		var block = document.getElementById('resonanceBlock');
-		var host = document.getElementById('resonanceAgents');
+		var block = document.getElementById('resonanceKhoi');
+		var host = document.getElementById('resonanceTroly2');
 		if (!block || !host) return;
 		var loading = false;
 		function reload() {

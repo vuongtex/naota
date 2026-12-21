@@ -306,7 +306,7 @@ check(
     'cập nhật app, hoặc xoá kết nối' not in console_source,
 )
 custom_card_pattern = (
-    r"connector\.id === 'custom'\s*\?\s*''\s*:\s*'<button class=\"cat-x\" data-coreoff="
+    r"connector\.id === 'custom'\s*\?\s*''\s*:\s*'<button class=\"loai-x\" data-coreoff="
 )
 check(
     "the 'Tự thêm' card has no remove button",
@@ -317,7 +317,7 @@ check(
 # added in one long scroll, so someone with dozens of accounts scrolled past all of them first.
 check(
     'the Connections page has two separate panes',
-    'id="mcpTabDaNoi"' in console_source and 'id="mcpTabSanCo"' in console_source,
+    'id="mcpkThe2DaNoi"' in console_source and 'id="mcpTabSanCo"' in console_source,
 )
 # Hidden, not removed from the DOM: the wiring below looks elements up by id and runs once for
 # both panes. Rendering one pane at a time would leave every button of the other without a handler.
@@ -355,21 +355,21 @@ check(
     and 'trong Kho bên dưới' not in console_source,
 )
 
-# The tab row needs a class of its own. This page reassigns onclick on every `.cat-chip` to filter
+# The tab row needs a class of its own. This page reassigns onclick on every `.loai-the` to filter
 # services; sharing that class wipes the tab handlers, and the symptom misleads: the pill still
 # lights up as if it worked while the panes never switch.
 check(
     'the tab row uses its own class, apart from the category filter chips',
-    'class="tab-kho' in console_source,
+    'class="the2-kho' in console_source,
 )
 tab_builder_at = console_source.index('function hangTabKho')
 tab_builder = console_source[tab_builder_at : tab_builder_at + 1400]
-# Look at real class assignments only: a comment in that function mentions `.cat-chip` to explain
+# Look at real class assignments only: a comment in that function mentions `.loai-the` to explain
 # why it is avoided, and a canary tripped by its own explanation is no use.
-check('no button built in that function carries cat-chip', 'class="cat-chip' not in tab_builder)
+check('no button built in that function carries loai-the', 'class="loai-the' not in tab_builder)
 check(
-    'the tab-kho class has its own css',
-    '.tab-kho' in source_of(DASHBOARD, 'console.css'),
+    'the the2-kho class has its own css',
+    '.the2-kho' in source_of(DASHBOARD, 'console.css'),
 )
 
 # `zlAgo` was left behind by a Zalo module that is gone, and it was never defined. The

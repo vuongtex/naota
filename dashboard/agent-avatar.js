@@ -177,7 +177,7 @@
 			Object.assign({}, gaze, portraitOptions(identity)),
 		);
 		return svg
-			.replace('<ellipse', '<g class="aa-gaze"><g class="aa-eyes"><ellipse')
+			.replace('<ellipse', '<g class="anhdd-gaze"><g class="anhdd-eyes"><ellipse')
 			.replace('</svg>', '</g></g></svg>');
 	}
 
@@ -255,7 +255,7 @@
 			return value.image ? zoomButtonHtml(face) : face;
 		};
 		const redrawPreview = () => {
-			const box = host.querySelector('.aa-preview');
+			const box = host.querySelector('.anhdd-xem');
 			if (box) box.innerHTML = previewHtml();
 		};
 		host.onclick = (e) => {
@@ -264,24 +264,24 @@
 		};
 		function draw(openOptions) {
 			host.innerHTML =
-				'<div class="aa-preview">' +
+				'<div class="anhdd-xem">' +
 				previewHtml() +
 				'</div>' +
 				uploadRowHtml(!!value.image) +
-				'<details class="aa-options"' +
+				'<details class="anhdd-options"' +
 				(openOptions ? ' open' : '') +
 				'><summary>' +
 				esc(t('ws.avatar_change')) +
 				'</summary>' +
-				'<div class="aa-editor pet-editor">' +
+				'<div class="anhdd-trinhsua thucung-trinhsua">' +
 				(editor.editorHtml ? editor.editorHtml(value, {}) : '') +
 				'</div>' +
-				'<button type="button" class="ws-btn" data-random>' +
+				'<button type="button" class="kgian-nut" data-random>' +
 				esc(t('ws.avatar_random')) +
 				'</button></details>';
 			if (editor.editorBind) {
 				editor.editorBind(
-					host.querySelector('.aa-editor'),
+					host.querySelector('.anhdd-trinhsua'),
 					value,
 					(patch, _size, look) => {
 						value = compact(look || { ...value, ...patch });
@@ -310,10 +310,10 @@
 	}
 
 	document.addEventListener('pointermove', (e) => {
-		const preview = e.target.closest && e.target.closest('.aa-preview');
+		const preview = e.target.closest && e.target.closest('.anhdd-xem');
 		if (!preview || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		const box = preview.getBoundingClientRect();
-		const gaze = preview.querySelector('.aa-gaze');
+		const gaze = preview.querySelector('.anhdd-gaze');
 		if (!gaze) return;
 		const dx = ((e.clientX - box.left) / box.width) * 16 - 8;
 		const dy = ((e.clientY - box.top) / box.height) * 12 - 6;
@@ -331,15 +331,15 @@
 	}
 
 	window.addEventListener('naota-theme-change', () => {
-		// Redraw in the new tone but KEEP each box's gaze: the large preview (.aa-preview) looks left and down, every
+		// Redraw in the new tone but KEEP each box's gaze: the large preview (.anhdd-xem) looks left and down, every
 		// other avatar up and to the right. Where the avatar sits tells which, so no extra attribute is needed.
 		document.querySelectorAll('.agent-avatar').forEach((el) => {
 			// An uploaded picture has no drawing to recolour.
 			if (el.classList && el.classList.contains('has-img')) return;
-			const inPreview = el.closest && el.closest('.aa-preview');
+			const inPreview = el.closest && el.closest('.anhdd-xem');
 			el.innerHTML = svgOf(identityFromDataset(el.dataset), inPreview ? { liec: 'trai_duoi' } : {});
 		});
-		document.querySelectorAll('.aa-colors [data-palette]').forEach((swatch) => {
+		document.querySelectorAll('.anhdd-mau [data-palette]').forEach((swatch) => {
 			swatch.style.setProperty('--swatch', tone(swatch.dataset.palette));
 		});
 	});
@@ -367,18 +367,18 @@
 	function uploadRowHtml(hasImage, labelNaota) {
 		const icon = typeof window.ic === 'function' ? window.ic('image') : '';
 		const backToFace = hasImage
-			? '<button type="button" class="ws-btn" data-aa-unimg>' +
+			? '<button type="button" class="kgian-nut" data-aa-unimg>' +
 				esc(labelNaota || t('ws.avatar_use_naota')) +
 				'</button>'
 			: '';
 		return (
-			'<div class="aa-upload"><button type="button" class="ws-btn" data-aa-upload>' +
+			'<div class="anhdd-tailen"><button type="button" class="kgian-nut" data-aa-upload>' +
 			icon +
 			esc(t('ws.avatar_upload')) +
 			'</button>' +
 			backToFace +
 			'<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-aa-file hidden></div>' +
-			'<div class="aa-upload-msg" role="status" aria-live="polite"></div>'
+			'<div class="anhdd-tailen-tin" role="status" aria-live="polite"></div>'
 		);
 	}
 
@@ -394,7 +394,7 @@
 	function bindUpload(host, onPick) {
 		const uploadBtn = host.querySelector('[data-aa-upload]');
 		const input = host.querySelector('[data-aa-file]');
-		const status = host.querySelector('.aa-upload-msg');
+		const status = host.querySelector('.anhdd-tailen-tin');
 		const backBtn = host.querySelector('[data-aa-unimg]');
 		if (!uploadBtn || !input) return;
 		const say = (text, isError) => {
@@ -430,7 +430,7 @@
 	function zoomButtonHtml(inner) {
 		const tip = esc(t('ws.avatar_zoom'));
 		return (
-			'<button type="button" class="aa-zoom" data-aa-zoom title="' +
+			'<button type="button" class="anhdd-phong" data-aa-zoom title="' +
 			tip +
 			'" aria-label="' +
 			tip +

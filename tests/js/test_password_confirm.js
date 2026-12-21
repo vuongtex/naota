@@ -10,7 +10,7 @@
 
    - the Account page, renderAccount in console.js, boxes #acPass and #acPass2;
    - the "Login account" part of #quickSet in index.html, wired up in app.js, boxes
-     #setAuthPass and #setAuthPass2.
+     #datDnhapPass and #datDnhapPass2.
 
    For both, the checks are: the confirm box comes right after the new-password box, and the save
    handler compares the two values before calling /auth/password or /auth/setup. Comparing after
@@ -108,27 +108,27 @@ function checkAccountPage() {
 
 function checkSettingsBlock() {
   const block = indexHtml.slice(indexHtml.indexOf('id="quickSet"'));
-  const newBox = block.indexOf('id="setAuthPass"');
-  const confirmBox = block.indexOf('id="setAuthPass2"');
-  check('Settings block: has the #setAuthPass2 confirm box', confirmBox > 0);
+  const newBox = block.indexOf('id="datDnhapPass"');
+  const confirmBox = block.indexOf('id="datDnhapPass2"');
+  check('Settings block: has the #datDnhapPass2 confirm box', confirmBox > 0);
   check(
-    'Settings block: #setAuthPass2 comes after #setAuthPass and before Save',
-    newBox > 0 && confirmBox > newBox && confirmBox < block.indexOf('id="savePassword"'),
+    'Settings block: #datDnhapPass2 comes after #datDnhapPass and before Save',
+    newBox > 0 && confirmBox > newBox && confirmBox < block.indexOf('id="luuPassword"'),
   );
   check(
     'Settings block: confirm box is a password input with translated label and placeholder',
-    /<label data-i18n="setm\.pass2">[^<]+<\/label><input id="setAuthPass2" type="password" autocomplete="new-password"[^>]*data-i18n-ph="setm\.pass2_ph"/.test(
+    /<label data-i18n="setm\.pass2">[^<]+<\/label><input id="datDnhapPass2" type="password" autocomplete="new-password"[^>]*data-i18n-ph="setm\.pass2_ph"/.test(
       block,
     ),
   );
 
-  const from = appJs.indexOf("getElementById('savePassword').addEventListener");
+  const from = appJs.indexOf("getElementById('luuPassword').addEventListener");
   const to = appJs.indexOf("getElementById('logoutBtn')", from);
   const onSave = appJs.slice(from, to);
-  check('app.js: located the savePassword handler', from > 0 && to > from);
+  check('app.js: located the luuPassword handler', from > 0 && to > from);
   check(
-    'Settings block: handler reads #setAuthPass2',
-    /getElementById\('setAuthPass2'\)/.test(onSave),
+    'Settings block: handler reads #datDnhapPass2',
+    /getElementById\('datDnhapPass2'\)/.test(onSave),
   );
   check(
     'Settings block: changing compares both boxes before /auth/password',

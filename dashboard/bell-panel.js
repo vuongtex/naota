@@ -208,25 +208,25 @@
 					'</button>',
 			);
 		}
-		return '<div class="noti-pop" role="menu">' + entries.join('') + '</div>';
+		return '<div class="bao-noi" role="menu">' + entries.join('') + '</div>';
 	}
 
 	// The top line of a row: dot or sparkle, kind, time, unread dot and the ... button.
 	function rowTopHtml(row, kind, when, menuOpen) {
 		var more = esc(t('noti.more'));
 		var unreadDot = row.unread
-			? '<span class="noti-udot" aria-label="' + esc(t('noti.unread_dot')) + '"></span>'
+			? '<span class="bao-udot" aria-label="' + esc(t('noti.unread_dot')) + '"></span>'
 			: '';
 		return (
-			'<div class="noti-row-top">' +
-			(row.src === 'news' ? icon('sparkles') : '<span class="noti-kd"></span>') +
-			'<span class="noti-kn">' +
+			'<div class="bao-hang-tren">' +
+			(row.src === 'news' ? icon('sparkles') : '<span class="bao-kd"></span>') +
+			'<span class="bao-kn">' +
 			esc(kind) +
 			'</span>' +
-			(when ? '<span class="noti-time">· ' + esc(when) + '</span>' : '') +
-			'<span class="noti-sp"></span>' +
+			(when ? '<span class="bao-gio">· ' + esc(when) + '</span>' : '') +
+			'<span class="bao-sp"></span>' +
 			unreadDot +
-			'<button type="button" class="noti-more" data-noti-more aria-haspopup="menu" aria-expanded="' +
+			'<button type="button" class="bao-them" data-noti-more aria-haspopup="menu" aria-expanded="' +
 			menuOpen +
 			'" aria-label="' +
 			more +
@@ -251,10 +251,10 @@
 		var why = !news && it.filtered ? quietReason(it) : '';
 		var menuOpen = S.pop === key;
 		var menu = menuOpen ? popHtml(row) : '';
-		var classes = 'noti-row c-' + row.cat + (row.unread ? ' unread' : '') + (news ? ' news' : '');
+		var classes = 'bao-hang c-' + row.cat + (row.unread ? ' unread' : '') + (news ? ' news' : '');
 		var action =
 			!news && row.cat === 'need' && row.unread
-				? '<div class="noti-row-act"><button type="button" class="noti-go" data-noti-go>' +
+				? '<div class="bao-hang-lam1"><button type="button" class="bao-di" data-noti-go>' +
 					esc(goLabel(it)) +
 					'</button></div>'
 				: '';
@@ -266,13 +266,13 @@
 			esc(key) +
 			'">' +
 			rowTopHtml(row, kind, when, menuOpen) +
-			'<div class="noti-row-t">' +
+			'<div class="bao-hang-chu">' +
 			esc(title) +
 			'</div>' +
-			(sub ? '<div class="noti-row-s">' + esc(sub) + '</div>' : '') +
-			(why ? '<span class="noti-why">' + esc(t(why)) + '</span>' : '') +
+			(sub ? '<div class="bao-hang-s">' + esc(sub) + '</div>' : '') +
+			(why ? '<span class="bao-lydo">' + esc(t(why)) + '</span>' : '') +
 			action +
-			(reactNote ? '<p class="noti-react-note">' + esc(reactNote) + '</p>' : '') +
+			(reactNote ? '<p class="bao-camxuc-ghi">' + esc(reactNote) + '</p>' : '') +
 			menu +
 			'</article>'
 		);
@@ -281,7 +281,7 @@
 	// The heading of a sub view, with its back button.
 	function subHead(key) {
 		return (
-			'<div class="noti-sub-head"><button type="button" class="noti-text-btn" data-noti-back>' +
+			'<div class="bao-duoi-dau"><button type="button" class="bao-chu-nut" data-noti-back>' +
 			icon('chevron-left') +
 			esc(t('noti.back')) +
 			'</button><b>' +
@@ -295,7 +295,7 @@
 			? ''
 			: '<span>' + esc(t(S.f === 'all' ? 'noti.empty_all' : 'noti.empty_cat')) + '</span>';
 		return (
-			'<div class="noti-empty"><span class="noti-empty-ic">' +
+			'<div class="bao-trong"><span class="bao-trong-hinh">' +
 			icon('check') +
 			'</span><b>' +
 			esc(t(quietView ? 'noti.filtered_empty' : 'noti.empty_title')) +
@@ -313,7 +313,7 @@
 		visible.slice(0, limit).forEach(function (row) {
 			var day = dayOf(row.ts);
 			if (day !== lastDay) {
-				html += '<div class="noti-day">' + esc(t(day)) + '</div>';
+				html += '<div class="bao-ngay">' + esc(t(day)) + '</div>';
 				lastDay = day;
 			}
 			html += rowHtml(row, S);
@@ -321,7 +321,7 @@
 		var left = visible.length - limit;
 		if (left > 0) {
 			html +=
-				'<button class="noti-load-more" id="notificationLoadMore" type="button">' +
+				'<button class="bao-load-them" id="notificationLoadMore" type="button">' +
 				esc(t('noti.load_more', { count: Math.min(PAGE_SIZE, left) })) +
 				'</button>';
 		}
@@ -342,12 +342,12 @@
 				}).length;
 		var html =
 			(quietView ? subHead('noti.filtered_title') : '') +
-			(S.flash ? '<p class="noti-flash" role="status">' + esc(S.flash) + '</p>' : '');
+			(S.flash ? '<p class="bao-flash" role="status">' + esc(S.flash) + '</p>' : '');
 		html += visible.length ? pageHtml(visible, S) : emptyHtml(S, quietView);
 		if (S.xemDaDoc || readCount) {
 			var toggle = S.xemDaDoc ? t('noti.hide_read') : t('noti.show_read', { count: readCount });
 			html +=
-				'<button class="noti-text-btn noti-read-toggle" type="button" data-noti-xemdadoc>' +
+				'<button class="bao-chu-nut bao-doc-bat" type="button" data-noti-xemdadoc>' +
 				esc(toggle) +
 				'</button>';
 		}
@@ -360,20 +360,20 @@
 		return (
 			'<button type="button" role="menuitemradio" aria-checked="' +
 			!!on +
-			'" class="noti-opt ' +
+			'" class="bao-lua ' +
 			cls +
 			(on ? ' on' : '') +
 			'" ' +
 			attrs +
 			'>' +
-			'<span class="noti-opt-ic">' +
+			'<span class="bao-lua-hinh">' +
 			icon(iconName) +
-			'</span><span class="noti-opt-t">' +
+			'</span><span class="bao-lua-chu">' +
 			esc(label) +
 			'<small>' +
 			esc(sub) +
 			'</small></span>' +
-			(count ? '<span class="noti-opt-n">' + count + '</span>' : '') +
+			(count ? '<span class="bao-lua-so">' + count + '</span>' : '') +
 			'</button>'
 		);
 	}
@@ -396,7 +396,7 @@
 		});
 		return (
 			kinds.join('') +
-			'<div class="noti-opt-sep"></div>' +
+			'<div class="bao-lua-ngan"></div>' +
 			optionHtml(
 				'data-noti-filtered',
 				'c-quiet',
@@ -472,24 +472,24 @@
 			.join('');
 		var digestLabel = t('noti.push_digest', { times: (stats.digest_times || []).join(', ') });
 		return (
-			'<p class="noti-push-stat">' +
+			'<p class="bao-day-stat">' +
 			week +
 			(today ? '<br>' + today : '') +
 			'</p>' +
-			'<label class="noti-fg"><span class="noti-fg-n">' +
+			'<label class="bao-fg"><span class="bao-fg-so">' +
 			esc(t('noti.push_budget')) +
 			'</span>' +
 			'<select data-push-budget="1">' +
 			budgetOptions(stats.budget) +
 			'</select></label>' +
-			'<label class="noti-fg"><span class="noti-fg-n">' +
+			'<label class="bao-fg"><span class="bao-fg-so">' +
 			esc(digestLabel) +
 			'</span>' +
 			'<input type="checkbox" data-push-digest="1"' +
 			(stats.digest ? ' checked' : '') +
 			'></label>' +
 			(leastOpened
-				? '<h5>' + esc(t('noti.push_least')) + '</h5><ul class="noti-fl">' + leastOpened + '</ul>'
+				? '<h5>' + esc(t('noti.push_least')) + '</h5><ul class="bao-fl">' + leastOpened + '</ul>'
 				: '') +
 			'<h5>' +
 			esc(t('noti.groups_title')) +
@@ -540,7 +540,7 @@
 				var byCore =
 					current.set_by === 'core' ? '<small>' + esc(t('noti.by_core')) + '</small>' : '';
 				return (
-					'<label class="noti-fg"><span class="noti-fg-n">' +
+					'<label class="bao-fg"><span class="bao-fg-so">' +
 					esc(t(GROUP_KEY[name])) +
 					byCore +
 					'</span>' +
@@ -564,7 +564,7 @@
 					' <small>' +
 					esc(what) +
 					'</small></span>' +
-					'<button type="button" class="noti-text-btn" data-rule="' +
+					'<button type="button" class="bao-chu-nut" data-rule="' +
 					esc(rule.key) +
 					'">' +
 					esc(t('noti.rule_remove')) +
@@ -580,7 +580,7 @@
 			.map(function (change) {
 				var tail = change.undone
 					? '<small>' + esc(t('noti.undone')) + '</small>'
-					: '<button type="button" class="noti-text-btn" data-undo="' +
+					: '<button type="button" class="bao-chu-nut" data-undo="' +
 						esc(change.id) +
 						'">' +
 						esc(t('noti.undo')) +
@@ -593,8 +593,8 @@
 	// A titled list, or the "none" line when it is empty.
 	function sectionHtml(titleKey, items) {
 		var body = items
-			? '<ul class="noti-fl">' + items + '</ul>'
-			: '<p class="noti-fl-empty">' + esc(t('noti.none')) + '</p>';
+			? '<ul class="bao-fl">' + items + '</ul>'
+			: '<p class="bao-fl-trong">' + esc(t('noti.none')) + '</p>';
 		return '<h5>' + esc(t(titleKey)) + '</h5>' + body;
 	}
 
@@ -606,13 +606,13 @@
 			: '';
 		if (!policy) {
 			loadPolicy();
-			return heading + '<div class="noti-loading pg-loading">' + esc(t('noti.loading')) + '</div>';
+			return heading + '<div class="bao-loading pg-loading">' + esc(t('noti.loading')) + '</div>';
 		}
 		if (!policy.ok)
-			return heading + '<div class="noti-empty">' + esc(t('noti.load_fail')) + '</div>';
+			return heading + '<div class="bao-trong">' + esc(t('noti.load_fail')) + '</div>';
 		return (
 			heading +
-			'<div class="noti-filter">' +
+			'<div class="bao-loc">' +
 			info +
 			pushStatsHtml() +
 			groupSelectsHtml(policy) +
@@ -650,14 +650,14 @@
 	}
 
 	function drawHeader(S) {
-		var button = byId('notiFilterBtn');
+		var button = byId('baoLocNut');
 		if (button) {
-			button.className = 'noti-filter-btn c-' + (S.view === 'list' ? S.f : 'all');
+			button.className = 'bao-loc-nut c-' + (S.view === 'list' ? S.f : 'all');
 			button.setAttribute('aria-expanded', S.menu ? 'true' : 'false');
 		}
-		var label = byId('notiFilterLabel');
+		var label = byId('baoLocNhan2');
 		if (label) label.textContent = filterLabel(S);
-		var menu = byId('notiFilterMenu');
+		var menu = byId('baoLocBang');
 		if (menu) {
 			menu.hidden = !S.menu;
 			menu.innerHTML = S.menu ? menuHtml(S) : '';
@@ -674,7 +674,7 @@
 	function draw(given) {
 		api = given;
 		var S = api.state;
-		var list = byId('notificationList');
+		var list = byId('thongbaoDs');
 		if (!list) return;
 		drawHeader(S);
 		if (S.view === 'filter') {
@@ -687,7 +687,7 @@
 		// The redraw replaced the pressed button, so put the keyboard back: into the open ... menu, or on the
 		// ... button of the row whose menu just closed.
 		var target = null;
-		if (S.pop) target = list.querySelector('.noti-pop button');
+		if (S.pop) target = list.querySelector('.bao-noi button');
 		else if (S.focusKey)
 			target = list.querySelector('[data-row="' + S.focusKey + '"] [data-noti-more]');
 		S.focusKey = '';
@@ -727,7 +727,7 @@
 	// Controls outside the rows, checked in this order; the first one hit handles the click.
 	var CONTROLS = [
 		[
-			'#notiFilterBtn',
+			'#baoLocNut',
 			function (S) {
 				S.menu = !S.menu;
 				S.pop = null;
@@ -802,7 +802,7 @@
 		}
 		var rowEl = closest('[data-row]');
 		// A click anywhere outside the open filter menu closes it first.
-		if (S.menu && !closest('#notiFilterMenu')) {
+		if (S.menu && !closest('#baoLocBang')) {
 			S.menu = false;
 			api.render();
 			if (!rowEl) return;
@@ -829,7 +829,7 @@
 			runAction(entry.dataset.pa, found);
 			return;
 		}
-		if (closest('.noti-pop')) return;
+		if (closest('.bao-noi')) return;
 		S.pop = null;
 		openRow(found);
 	}
@@ -842,7 +842,7 @@
 			S.menu = false;
 			S.pop = null;
 			api.render();
-			var filterButton = byId('notiFilterBtn');
+			var filterButton = byId('baoLocNut');
 			if (!S.focusKey && filterButton) filterButton.focus();
 			return;
 		}
@@ -860,7 +860,7 @@
 	var attached = false;
 	function attachOnce() {
 		if (attached) return;
-		var panel = byId('notificationPanel');
+		var panel = byId('thongbaoKhung');
 		if (!panel) return;
 		attached = true;
 		panel.addEventListener('click', onClick);

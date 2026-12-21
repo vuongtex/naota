@@ -45,17 +45,17 @@ const h = MP.layerHtml(JR.EMOJI, 'love', [
 ]);
 check(
   'layer: dim area, six emoji with names, the current one marked, actions escaped',
-  h.includes('class="mp-scrim" data-mp-close="1"') &&
-    (h.match(/class="mp-pick/g) || []).length === 6 &&
-    /mp-pick is-on" data-mp-react="love"/.test(h) &&
-    h.includes('<span class="mp-tip">' + vi['teams.react.like'] + '</span>') &&
+  h.includes('class="mdon-man" data-mp-close="1"') &&
+    (h.match(/class="mdon-chon/g) || []).length === 6 &&
+    /mdon-chon is-on" data-mp-react="love"/.test(h) &&
+    h.includes('<span class="mdon-meo">' + vi['teams.react.like'] + '</span>') &&
     h.includes('Trả lời &lt;b&gt;') &&
-    (h.match(/class="mp-act"/g) || []).length === 2,
+    (h.match(/class="mdon-lam1"/g) || []).length === 2,
   h,
 );
 check(
   'own message: no emoji row, only actions',
-  !MP.layerHtml(null, '', [{ icon: 'copy', label: 'x' }]).includes('mp-bar'),
+  !MP.layerHtml(null, '', [{ icon: 'copy', label: 'x' }]).includes('mdon-thanh'),
 );
 
 check(
@@ -83,28 +83,28 @@ check(
 );
 check(
   'CSS: Teams messages and reaction buttons not selectable on touch screens (no iOS callout), hot emoji grows with its name',
-  /@media \(hover: none\), \(pointer: coarse\) \{\s*\.mp-host \.tm-msg, \.mp-host \.jr-rx-btn, \.mp-host \.tm-rx-btn \{ -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;/.test(
+  /@media \(hover: none\), \(pointer: coarse\) \{\s*\.mdon-chua \.doi-tin, \.mdon-chua \.jr-rx-btn, \.mdon-chua \.tm-rx-btn \{ -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;/.test(
     css,
   ) &&
-    /\.mp-pick\.is-hot \{ transform: translateY\(-14px\) scale\(1\.55\);/.test(css) &&
-    css.includes('.mp-pick.is-hot .mp-tip { opacity: 1; }'),
+    /\.mdon-chon\.la-hot \{ transform: translateY\(-14px\) scale\(1\.55\);/.test(css) &&
+    css.includes('.mdon-chon.la-hot .mdon-meo { opacity: 1; }'),
 );
 check(
   'the held message is drawn bright above the dim layer, with its own classes and a solid backing',
   /function liftCopy\(el\)/.test(src) &&
     /wrap\.className = String\(el\.className\)/.test(src) &&
     /liftCopy\(el\);/.test(src) &&
-    /\.mp-layer \.mp-lift \{[^}]*background: var\(--bg\)/.test(css),
+    /\.mdon-lop \.mdon-lift \{[^}]*background: var\(--bg\)/.test(css),
 );
 check(
   'an action can say it is done (Copy shows a short note)',
-  /showToast\(action\.done\)/.test(src) && css.includes('.mp-toast {'),
+  /showToast\(action\.done\)/.test(src) && css.includes('.mdon-bao2 {'),
 );
 const cr = fs.readFileSync(path.join(D, 'chat-reactions.js'), 'utf8');
 const tm = fs.readFileSync(path.join(D, 'teams.js'), 'utf8');
 check(
   'main chat and Teams name their bubble for the lifted copy',
-  /bubble: ['"]\.bubble['"],/.test(cr) && /bubble: '\.tm-bubble',/.test(tm),
+  /bubble: ['"]\.bubble['"],/.test(cr) && /bubble: '\.doi-bubble',/.test(tm),
 );
 const ccss = fs.readFileSync(path.join(D, 'console.css'), 'utf8');
 //
@@ -141,9 +141,9 @@ const pos = (f) => indexHtml.indexOf('/static/' + f);
 check(
   'iPhone: the card, the lifted copy and the whole message (time row too) are not selectable; fields still are',
   css.includes(
-    '.mp-layer, .mp-layer *, html.mp-holding, html.mp-holding * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;',
+    '.mdon-lop, .mdon-lop *, html.mp-holding, html.mp-holding * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;',
   ) &&
-    /\.mp-host \.tm-msg :is\(input, textarea, \[contenteditable\]\)[^{]*\{ -webkit-user-select: text; user-select: text; \}/.test(
+    /\.mdon-chua \.doi-tin :is\(input, textarea, \[contenteditable\]\)[^{]*\{ -webkit-user-select: text; user-select: text; \}/.test(
       css,
     ),
 );
@@ -207,7 +207,7 @@ check(
   ) &&
     /\['contextmenu', refuseOutsideCopy\]/.test(src) &&
     /\['selectstart', refuseOutsideCopy\]/.test(src) &&
-    /if \(!copyFreed \|\| !element \|\| !element\.closest\) return false;\s*return !!element\.closest\('\.mp-lift'\);/.test(
+    /if \(!copyFreed \|\| !element \|\| !element\.closest\) return false;\s*return !!element\.closest\('\.mdon-lift'\);/.test(
       src,
     ),
 );
@@ -219,11 +219,11 @@ check(
 );
 check(
   "CSS: the free copy is selectable with the phone's callout and scrolls when long",
-  css.includes('.mp-layer.is-free .mp-lift { pointer-events: auto; }') &&
+  css.includes('.mdon-lop.is-free .mdon-lift { pointer-events: auto; }') &&
     css.includes(
-      '.mp-layer.is-free .mp-lift, .mp-layer.is-free .mp-lift * { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }',
+      '.mdon-lop.is-free .mdon-lift, .mdon-lop.is-free .mdon-lift * { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }',
     ) &&
-    /\.mp-layer \.mp-lift \{[^}]*overflow-y: auto;/.test(css),
+    /\.mdon-lop \.mdon-lift \{[^}]*overflow-y: auto;/.test(css),
 );
 check(
   'iPhone: turning the phone sideways and back does not leave the text bigger (text-size-adjust)',
@@ -243,7 +243,7 @@ check(
     !/pressActions|mpress\./.test(cr) &&
     !/holdOnly/.test(tm) &&
     /actions: function \(msg\)/.test(tm) &&
-    !/\.mp-host \.msg\b/.test(css) &&
+    !/\.mdon-chua \.msg\b/.test(css) &&
     !/\.msg-naota\[data-mid\] \{ -webkit-touch-callout: none; \}/.test(css) &&
     !Object.keys(vi).some((k) => k.startsWith('mpress.')) &&
     !Object.keys(en).some((k) => k.startsWith('mpress.')),

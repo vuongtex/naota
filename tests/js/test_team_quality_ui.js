@@ -12,10 +12,10 @@ let html = TM.qualityPolicyHtml({
   quality_policy: { enabled: false, limit_migration: 'retain', limit_migration_selected: false },
   acceptance_template: null,
 });
-assert(html.includes('tm-quality-form') && html.includes('tm-quality-save'));
+assert(html.includes('doi-quality-phieu') && html.includes('tm-quality-save'));
 assert(html.includes('tm-quality-migration') && !html.includes('value="stop"'));
-assert(html.includes('tm-template-form'), 'the owner can set a default template');
-assert(html.includes('info-body'), 'long explanations are behind info tips');
+assert(html.includes('doi-template-phieu'), 'the owner can set a default template');
+assert(html.includes('chuthich-than'), 'long explanations are behind info tips');
 assert(!html.includes('value="retain" selected'), 'an unchosen legacy limit is not preselected');
 assert.strictEqual(
   TM.qualityPolicyPayload({ enabled: true, limit_migration: '', reference_usd: '' }).ok,

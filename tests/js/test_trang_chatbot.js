@@ -82,13 +82,13 @@ check(
 );
 check('console uỷ quyền cho module chứ không tự vẽ lại', /window\.NaotaChatbots/.test(CON));
 check('có icon riêng cho mục Chatbot', /chatbots:\s*['"][a-z-]+['"]/.test(CON));
-check('CSS của trang đã có', /\.cb-grid/.test(CSS) && /\.cb-card/.test(CSS));
+check('CSS của trang đã có', /\.bot-luoi/.test(CSS) && /\.bot-the3/.test(CSS));
 
 // ---- 2. A frame for MANY bots, not a single-bot form ----
-check('có lưới thẻ', /class="cb-grid"/.test(CB));
+check('có lưới thẻ', /class="bot-luoi"/.test(CB));
 check(
   'có ô tìm bot theo tên',
-  /class="cb-search"/.test(CB) &&
+  /class="bot-tim"/.test(CB) &&
     /String\(bot\.name \|\| ''\)\s*\.toLowerCase\(\)\s*\.includes\(page\.search\)/.test(CB),
 );
 check('có nút tạo bot mới', /class="s-btn cb-new"/.test(CB));
@@ -98,7 +98,7 @@ check(
 );
 check('thẻ nào cũng có bật/tắt tại chỗ', /cb-toggle/.test(CB));
 check('thẻ nào cũng có sửa', /cb-edit/.test(CB));
-check('thẻ nào cũng có xoá', /cb-del/.test(CB));
+check('thẻ nào cũng có xoá', /bot-xoa2/.test(CB));
 check(
   'gọi endpoint theo id, không phải endpoint số ít',
   /const botUrl = \(bot, tail\) => '\/chatbots\/' \+ encodeURIComponent\(bot\.id\)/.test(CB),
@@ -109,8 +109,8 @@ check('có trạng thái rỗng dạy người dùng bước đầu', noi('cb.ro
 ['running', 'starting', 'error', 'off'].forEach((s) => {
   check(`bảng trạng thái có "${s}"`, new RegExp('\\b' + s + ':\\s*\\{').test(CB));
 });
-check('lỗi cuối cùng được hiện ra thẻ', /status\.last_error/.test(CB) && /cb-err/.test(CB));
-check('CSS có màu riêng cho ô trạng thái lỗi', /\.cb-dot\.err/.test(CSS));
+check('lỗi cuối cùng được hiện ra thẻ', /status\.last_error/.test(CB) && /bot-loi/.test(CB));
+check('CSS có màu riêng cho ô trạng thái lỗi', /\.bot-cham\.err/.test(CSS));
 check('Agent biến mất thì thẻ báo động', /agent_missing/.test(CB));
 
 // ---- 4. The bot form no longer holds a token ----
@@ -221,7 +221,7 @@ check(
 });
 // Nhìn lưới thẻ phải phân biệt được ngay con nào có quyền thao tác. Không thì chủ nhớ nhầm
 // con nào là con nào rồi thả nhầm vào nhóm khách.
-check('thẻ bot hiện mức quyền khi được nới', /cb-quyen/.test(CB));
+check('thẻ bot hiện mức quyền khi được nới', /bot-quyen/.test(CB));
 // Đổi ý có lý do, ghi lại để khỏi quay về: bản trước bỏ trống nhãn cho mức chỉ đọc vì "mặc
 // định thì không cần dán nhãn". Nhưng ô trống đọc ra được HAI nghĩa ngược nhau - bot đang chỉ
 // đọc, hay trang này không nói? Câu hỏi đó nảy ra khi nhìn một thẻ không
@@ -230,12 +230,12 @@ check('thẻ bot hiện mức quyền khi được nới', /cb-quyen/.test(CB));
 check(
   'thẻ bot dán nhãn mức quyền ở CẢ BA mức, kể cả chỉ đọc',
   /suggest: \{ tip: 'cb\.mq_suggest', icon: 'eye', tone: 'doc' \}/.test(CB) &&
-    /<span class="cb-quyen \$\{tone\}"/.test(CB) &&
+    /<span class="bot-quyen \$\{tone\}"/.test(CB) &&
     /const tone = badge \? badge\.tone : 'doc'/.test(CB),
 );
 check(
   'mức chỉ đọc có màu riêng chứ không mượn màu cảnh báo',
-  /\.cb-quyen\.doc \{/.test(CSS) && /tone: 'doc'/.test(CB),
+  /\.bot-quyen\.doc \{/.test(CSS) && /tone: 'doc'/.test(CB),
 );
 check(
   'bật bot có quyền thao tác thì hỏi lại',
@@ -243,7 +243,7 @@ check(
 );
 check(
   'CSS cho nhãn mức quyền và khối cảnh báo',
-  /\.cb-quyen\.full/.test(CSS) && /\.cb-canhbao\.full/.test(CSS) && /\.cb-ack/.test(CSS),
+  /\.bot-quyen\.full/.test(CSS) && /\.bot-canhbao\.full/.test(CSS) && /\.bot-nhan4/.test(CSS),
 );
 // Hai rào giữ nguyên DƯỚI mức Toàn quyền, còn Toàn quyền chạy y như kênh admin, và trang
 // phải nói đúng như vậy - hứa thiếu thì chủ ngại nâng mức một cách vô cớ, hứa thừa thì chủ tin vào
@@ -296,8 +296,8 @@ check(
   'the agent is picked from a search list, no <option> that cuts the role short',
   !/function optAgent\(/.test(CB) &&
     /function drawResults\(/.test(CB) &&
-    /cb-ag-hit/.test(CB) &&
-    /\.cb-ag-hit \.cb-nl-who small[^{]*\{[^}]*-webkit-line-clamp: 2/.test(CSS),
+    /bot-ag-hit/.test(CB) &&
+    /\.bot-ag-hit \.bot-nl-ai small[^{]*\{[^}]*-webkit-line-clamp: 2/.test(CSS),
 );
 // NAOTA keeps the bot's own name box and the Edit Agent button on the chosen agent's card.
 check(
@@ -315,7 +315,7 @@ check(
 );
 check(
   'CSS chặn select nở rộng ra khỏi form',
-  /\.cb-form select \{[^}]*text-overflow: ellipsis/.test(CSS),
+  /\.bot-phieu select \{[^}]*text-overflow: ellipsis/.test(CSS),
 );
 // Kiểm Ý NGHĨA (có cửa `go` cho module ngoài gọi), không khoá cứng hình dạng: bản cũ đổi
 // `{ go: navigateTo }` thành object có thêm openGroup/setCollapsed và `go` đi qua store Alpine
@@ -326,7 +326,7 @@ check(
 );
 check(
   'CSS chặn select nở rộng ra khỏi form',
-  /\.cb-form select \{[^}]*text-overflow: ellipsis/.test(CSS),
+  /\.bot-phieu select \{[^}]*text-overflow: ellipsis/.test(CSS),
 );
 
 // ---- 6b. The log opens on WORK TO DO, not on raw log lines ----
@@ -337,7 +337,7 @@ check('nhật ký có hai tab', /data-t="gaps"/.test(CB) && /data-t="turns"/.tes
 check('mở ra vào thẳng tab Bot bí', /showTab\('gaps'\)/.test(CB));
 check(
   'tab Bot bí là tab được đánh dấu sẵn',
-  /data-t="gaps"[\s\S]{0,40}>Bot bí|cb-tab on" data-t="gaps"/.test(CB),
+  /data-t="gaps"[\s\S]{0,40}>Bot bí|bot-the2 on" data-t="gaps"/.test(CB),
 );
 check('lỗ hổng xếp theo số lần hỏi', /gap\.lan/.test(CB));
 check(
@@ -351,7 +351,7 @@ check(
   noi('cb.khong_tai_lieu', 'không tìm thấy tài liệu'),
 );
 check('chưa có lượt nào thì dạy bước tiếp theo', noi('cb.chua_luot_goi_y', 'Nhắn thử cho bot'));
-check('CSS của nhật ký đã có', /\.cb-tab/.test(CSS) && /\.cb-turn/.test(CSS));
+check('CSS của nhật ký đã có', /\.bot-the2/.test(CSS) && /\.bot-turn/.test(CSS));
 
 // ---- 6c. Cards REFRESH themselves when a bot changes state with nobody clicking ----
 // Lỗi đã gặp: bot đã chạy và khởi động xong mà thẻ vẫn hiện "đang khởi động".
@@ -368,14 +368,14 @@ check(
 check('tab bị ẩn thì không gọi mạng vô ích', /document\.hidden/.test(CB));
 check(
   'đang mở form thì không vẽ lại dưới chân người dùng',
-  /document\.querySelector\('\.cb-modal'\)\) return;/.test(CB),
+  /document\.querySelector\('\.bot-hop2'\)\) return;/.test(CB),
 );
 // Nạp NGẦM khác nạp do người bấm: không được xoá lưới đang hiện để thay bằng "Đang tải…", và
 // mạng hỏng một nhịp thì giữ nguyên màn hình cũ. Nhấp nháy mỗi 5 giây tệ hơn số cũ vài giây.
 check(
   'nạp ngầm không nhấp nháy màn hình',
   /async function loadBots\(quiet\)/.test(CB) &&
-    /if \(!quiet\) \{\s*grid\.innerHTML = `<div class="cb-empty pg-loading">\$\{escHtml\(window\.t\('common\.loading'\)\)/.test(
+    /if \(!quiet\) \{\s*grid\.innerHTML = `<div class="bot-trong pg-loading">\$\{escHtml\(window\.t\('common\.loading'\)\)/.test(
       CB,
     ) &&
     tu('common.loading', 'Đang tải'),
@@ -420,7 +420,7 @@ check(
 );
 check(
   'gợi ý chế độ riêng tư chỉ hiện khi có tài khoản Telegram (Zalo không có @BotFather)',
-  /class="cb-hint cb-chi-tg" id="cbRwTg"/.test(CB) &&
+  /class="bot-nhac cb-chi-tg" id="cbRwTg"/.test(CB) &&
     /account\.channel === 'telegram'[\s\S]{0,160}cbRwTg/.test(CB),
 );
 check(
@@ -449,12 +449,12 @@ check(
   noi('cb.rt_fix_4', 'THÊM LẠI') && tu('cb2.rw_tg', 'thêm lại'),
 );
 // the box is a flex row, so loose text and <b> as direct children each became a column
-// (one word per line on the card). All text must sit in ONE .cb-quyen-t span.
+// (one word per line on the card). All text must sit in ONE .bot-quyen-chu span.
 check(
   'chữ của khung cảnh báo nằm trong một span, không vỡ thành cột',
   /const problem =\s*escHtml\(window\.t\('cb\.rt_1'\)\)/.test(CB) &&
-    /\$\{ic\('triangle-alert'\)\}<span class="cb-quyen-t">\$\{problem\}<\/span>/.test(CB) &&
-    /\.cb-quyen-t \{ flex: 1/.test(CSS),
+    /\$\{ic\('triangle-alert'\)\}<span class="bot-quyen-chu">\$\{problem\}<\/span>/.test(CB) &&
+    /\.bot-quyen-chu \{ flex: 1/.test(CSS),
 );
 // getMe hỏng: bot trả lời tin nhắn riêng hoàn hảo nhưng điếc trong mọi nhóm, vì không biết
 // @username của chính mình. Chấm vẫn xanh, lượt vẫn chạy - không có dòng này thì không ai đoán ra.
@@ -498,7 +498,7 @@ check('kênh lạ trả rỗng chứ không vẽ dấu hỏi', /var mark = CHANN
 // một trường của bot. Thẻ hiện một chip cho MỖI tài khoản; huy hiệu ở icon chỉ khi có đúng một.
 check(
   'kênh hiện trên thẻ bot (huy hiệu ở icon khi một tài khoản + chip cho từng tài khoản)',
-  /class="cb-ico-kenh"/.test(CB) &&
+  /class="bot-hinh-kenh"/.test(CB) &&
     /function accountChip\(/.test(CB) &&
     /accounts\.map\(\(account\) => accountChip\(account, bot\)\)/.test(CB),
 );
@@ -573,7 +573,7 @@ check(
   /groupsPossible\(\) \{/.test(CB) &&
     /#cbRwBox'\)\.style\.display = groupsPossible \? '' : 'none'/.test(CB) &&
     /const groupOnly = groupsPossible \? '' : 'none';/.test(CB) &&
-    /\.cb-rc\[data-v="all"\]'\)\.style\.display = groupOnly/.test(CB),
+    /\.bot-rc\[data-v="all"\]'\)\.style\.display = groupOnly/.test(CB),
 );
 check(
   'và KHÔNG gửi id nhóm thừa lên server',
@@ -601,7 +601,7 @@ check(
 );
 check(
   'CSS của bộ chọn kênh đã có',
-  /\.cb-kenh-o/.test(CSS) && /\.cb-loc-o/.test(CSS) && /\.cb-ico-kenh/.test(CSS),
+  /\.bot-kenh-o5/.test(CSS) && /\.bot-loc-o5/.test(CSS) && /\.bot-hinh-kenh/.test(CSS),
 );
 check('icons.js không có em dash', ICONS.indexOf('—') === -1);
 
@@ -642,7 +642,7 @@ check(
 check(
   'bước 2 tóm tắt lại bot sẽ trả lời ở đâu, kèm lối quay lại đổi',
   /function drawAccountSummary\(\)/.test(CB) &&
-    /class="s-btn-ghost cb-doi-tk"/.test(CB) &&
+    /class="s-btn-ghost bot-doi-tk"/.test(CB) &&
     noi('cb.tra_loi_o', 'Trả lời ở') &&
     noi('cb.doi', 'Đổi'),
 );
@@ -736,7 +736,7 @@ check(
 );
 check(
   "kênh không có nhóm thì ẩn cả thẻ Tự động hóa tất cả và rơi về 'nhắn riêng thoải mái'",
-  /\.cb-rc\[data-v="auto"\]'\)\.style\.display = groupOnly/.test(CB) &&
+  /\.bot-rc\[data-v="auto"\]'\)\.style\.display = groupOnly/.test(CB) &&
     /!groupsPossible && \(audience === 'all' \|\| audience === 'auto'\)/.test(CB) &&
     /!groupsPossible && \(card === 'all' \|\| card === 'auto'\)/.test(CB),
 );
@@ -781,11 +781,11 @@ check(
 check(
   "thẻ bot có một dòng 'Trả lời: ...' và menu '...' cho việc phụ",
   /audienceLine\(bot\)/.test(CB) &&
-    /class="cb-mn"/.test(CB) &&
-    /class="cb-mn-l" hidden/.test(CB) &&
+    /class="bot-mn"/.test(CB) &&
+    /class="bot-mn-l" hidden/.test(CB) &&
     /cb-log/.test(CB) &&
     /cb-hoi-thoai/.test(CB) &&
-    /cb-del/.test(CB),
+    /bot-xoa2/.test(CB),
 );
 check(
   'hàng chờ duyệt có cả người, nút Cho phép gọi /people cho người và /groups cho nhóm',
@@ -794,7 +794,7 @@ check(
 check(
   "cảnh báo mức quyền gọn: hiện 2 câu đầu, còn lại sau 'Xem đủ rủi ro'",
   /const SHOWN_RISKS = 2/.test(CB) &&
-    /class="cb-xem-du"/.test(CB) &&
+    /class="bot-xem3-du"/.test(CB) &&
     tu('cb2.xem_du', 'Xem đủ rủi ro'),
 );
 check(
@@ -814,19 +814,19 @@ check(
 check(
   'CANARY: mức quyền KHÔNG bị gấp vào khối nào',
   CB.indexOf('levelPicker(choices.level)') > -1 &&
-    /formLevelSection\(choices\) \{\s*return \(\s*'<div class="cb-sec">'/.test(CB) &&
+    /formLevelSection\(choices\) \{\s*return \(\s*'<div class="bot-sec">'/.test(CB) &&
     !/class="cb-nangcao"/.test(CB),
 );
 check(
   'CSS của form hai bước đã có',
-  /\.cb-wizard \.cb-form-acts/.test(CSS) &&
-    /\.cb-buoc \{/.test(CSS) &&
-    /\.cb-tom-ds \{/.test(CSS) &&
-    /\.cb-tom-chip \{/.test(CSS) &&
-    /\.cb-rc \{|\.cb-form label\.cb-rc \{/.test(CSS) &&
-    /\.cb-seg \{/.test(CSS) &&
-    /\.cb-pk \{/.test(CSS) &&
-    /\.cb-mn \{/.test(CSS),
+  /\.bot-wizard \.bot-phieu-lam/.test(CSS) &&
+    /\.bot-buoc2 \{/.test(CSS) &&
+    /\.bot-tom-ds3 \{/.test(CSS) &&
+    /\.bot-tom-the \{/.test(CSS) &&
+    /\.bot-rc \{|\.bot-phieu label\.bot-rc \{/.test(CSS) &&
+    /\.bot-khuc \{/.test(CSS) &&
+    /\.bot-pk \{/.test(CSS) &&
+    /\.bot-mn \{/.test(CSS),
 );
 // Gõ lại đúng cái tên vừa đọc ở bước trước là việc thừa.
 check(

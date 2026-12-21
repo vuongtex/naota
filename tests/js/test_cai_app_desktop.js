@@ -62,14 +62,14 @@ for (const iconFile of ['icon-192.png', 'icon-512.png']) {
 
 // The status-bar button that offers installation.
 check(
-  'index.html carries the installAppBtn button',
-  indexHtml.indexOf('id="installAppBtn"') !== -1,
+  'index.html carries the caidat2UngdNut button',
+  indexHtml.indexOf('id="caidat2UngdNut"') !== -1,
 );
 check(
   'button starts hidden (shown only once the browser says it can install)',
-  /id="installAppBtn"[^>]*hidden|hidden[^>]*id="installAppBtn"/.test(indexHtml),
+  /id="caidat2UngdNut"[^>]*hidden|hidden[^>]*id="caidat2UngdNut"/.test(indexHtml),
 );
-check('style.css styles .install-app-btn', styleCss.indexOf('.install-app-btn') !== -1);
+check('style.css styles .caidat2-ungd-nut', styleCss.indexOf('.caidat2-ungd-nut') !== -1);
 
 // app.js has to follow the Chromium install flow step by step.
 const appContains = (snippet) => appJs.indexOf(snippet) !== -1;

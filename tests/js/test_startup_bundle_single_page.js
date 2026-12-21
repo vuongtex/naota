@@ -113,7 +113,7 @@ check(
 );
 check(
   'app.js binds the Studio button',
-  /getElementById\('studioOpenBtn'\)/.test(app) && !/studioOpenBtn/.test(studio),
+  /getElementById\('xuong2MoNut'\)/.test(app) && !/xuong2MoNut/.test(studio),
 );
 check(
   'the old page names still land on the partners page',

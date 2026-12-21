@@ -329,7 +329,7 @@ const slashSrc = require('fs').readFileSync(
 check(
   'menu: điều hướng phím chỉ đếm dòng lệnh, không đếm tiêu đề nhóm',
   !slashSrc.includes('box.children[active]') &&
-    slashSrc.includes("querySelectorAll('.slash-item')"),
+    slashSrc.includes("querySelectorAll('.gach-muc')"),
 );
 const css = require('fs').readFileSync(
   require('path').join(__dirname, '../../dashboard/style.css'),
@@ -337,12 +337,12 @@ const css = require('fs').readFileSync(
 );
 check(
   'css: cột lệnh dùng chung bề rộng --slash-cmdw',
-  /\.slash-cmd \{[^}]*width: var\(--slash-cmdw\)/.test(css),
+  /\.gach-lenh \{[^}]*width: var\(--slash-cmdw\)/.test(css),
 );
 check(
   'css: nền tô lệnh mở bằng box-shadow, không padding (gương phải khớp chữ thật)',
   (() => {
-    const m = css.match(/\.ci-hl \.ci-cmd \{([^}]*)\}/);
+    const m = css.match(/\.muc-hl \.muc-lenh \{([^}]*)\}/);
     return !!m && m[1].includes('box-shadow') && !/padding/.test(m[1]);
   })(),
 );
@@ -450,12 +450,12 @@ check(
   })(),
 );
 
-// The caret sat one letter early after an agent chip. `.hud-voice > *` put the mirror on
+// The caret sat one letter early after an agent chip. `.man-giong > *` put the mirror on
 // grid lines, so `left` counted from the grid area (after the box's padding) and the mirror ran 6px right of the text.
 check(
   'gương nằm ngoài lưới của khung nhập, đo vị trí từ cùng mép với ô nhập',
   (() => {
-    const m = css.match(/\.ci-hl \{([^}]*)\}/);
+    const m = css.match(/\.muc-hl \{([^}]*)\}/);
     return !!m && /grid-column: auto/.test(m[1]) && /grid-row: auto/.test(m[1]);
   })(),
 );

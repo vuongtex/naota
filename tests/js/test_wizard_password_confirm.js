@@ -23,7 +23,7 @@ function check(name, cond, extra) {
 }
 
 const wz = (html.match(
-  /<div class="modal-overlay" id="setupWizard">[\s\S]*?<div class="modal-overlay" id="authOverlay">/,
+  /<div class="hop-phu2" id="setupWizard">[\s\S]*?<div class="hop-phu2" id="authOverlay">/,
 ) || [''])[0];
 check('the wizard is found', !!wz);
 check(
@@ -38,7 +38,7 @@ check(
 );
 const eyes =
   wz.match(
-    /<button type="button" class="auth-pw-eye wz-pw-eye" aria-pressed="false"[^>]*data-i18n-aria="auth\.show_pw"><i data-ic="eye"><\/i><\/button>/g,
+    /<button type="button" class="dangnhap-pw-mat dau2-pw-mat" aria-pressed="false"[^>]*data-i18n-aria="auth\.show_pw"><i data-ic="eye"><\/i><\/button>/g,
   ) || [];
 check(
   'each box has an eye button, named for screen readers',
@@ -46,16 +46,16 @@ check(
   String(eyes.length),
 );
 check(
-  'each box and its eye share one .auth-pw wrapper (the eye of the sign-in box)',
+  'each box and its eye share one .dangnhap-pw wrapper (the eye of the sign-in box)',
   (
     wz.match(
-      /<div class="auth-pw">\s*<input id="wzPass2?"[^>]*>\s*<button type="button" class="auth-pw-eye wz-pw-eye"/g,
+      /<div class="dangnhap-pw">\s*<input id="wzPass2?"[^>]*>\s*<button type="button" class="dangnhap-pw-mat dau2-pw-mat"/g,
     ) || []
   ).length === 2,
 );
 check(
   'the box keeps room for the eye inside a settings section',
-  css.includes('.set-sec .auth-pw input { padding-right: 44px; }'),
+  css.includes('.dat-sec .dangnhap-pw input { padding-right: 44px; }'),
 );
 ['setm.pass2', 'wz.pass2_ph', 'auth.show_pw', 'app.pw_mismatch'].forEach((k) =>
   check('key ' + k + ' in vi and en', !!vi[k] && !!en[k]),
@@ -63,7 +63,7 @@ check(
 
 // ---- the finish handler: the two boxes must match before anything is sent ----
 const fin = (app.match(
-  /getElementById\('wzFinish'\)\.addEventListener\('click', async \(\) => \{[\s\S]*?\n\t\}\);/,
+  /getElementById\('dau2Finish'\)\.addEventListener\('click', async \(\) => \{[\s\S]*?\n\t\}\);/,
 ) || [''])[0];
 check('the finish handler is found', !!fin);
 const iMis = fin.indexOf("window.t('app.pw_mismatch')"),
@@ -107,7 +107,7 @@ function fakeEl(id) {
     },
   };
 }
-const els = { wzPass: fakeEl('wzPass'), wzPass2: fakeEl('wzPass2'), wzErr: fakeEl('wzErr') };
+const els = { wzPass: fakeEl('wzPass'), wzPass2: fakeEl('wzPass2'), dau2Loi: fakeEl('dau2Loi') };
 const eyeEls = [fakeEl('e1'), fakeEl('e2')];
 const document = { getElementById: (id) => els[id] || null, querySelectorAll: () => eyeEls };
 const window = { t: (k) => k };
@@ -126,12 +126,12 @@ check(
     els.wzPass2.type === 'password' &&
     eyeEls.every((e) => e.attrs['aria-pressed'] === 'false'),
 );
-els.wzErr.textContent = 'app.pw_mismatch';
+els.dau2Loi.textContent = 'app.pw_mismatch';
 els.wzPass2.fire('input');
-check('typing again clears the mismatch line', els.wzErr.textContent === '');
-els.wzErr.textContent = 'another error';
+check('typing again clears the mismatch line', els.dau2Loi.textContent === '');
+els.dau2Loi.textContent = 'another error';
 els.wzPass.fire('input');
-check('but leaves any other error alone', els.wzErr.textContent === 'another error');
+check('but leaves any other error alone', els.dau2Loi.textContent === 'another error');
 
 const dash = String.fromCharCode(0x2014),
   nd = String.fromCharCode(0x2013);

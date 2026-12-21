@@ -108,14 +108,14 @@
 		var toTop = alreadyFirst
 			? ''
 			: button(
-					'role="menuitem" class="pb-mi" data-pin-act="top" data-mid="' + messageId + '"',
+					'role="menuitem" class="ghim-mi" data-pin-act="top" data-mid="' + messageId + '"',
 					escapeHtml(translate('pin.top')),
 				);
 		var unpin = button(
-			'role="menuitem" class="pb-mi danger" data-pin-act="unpin" data-mid="' + messageId + '"',
+			'role="menuitem" class="ghim-mi danger" data-pin-act="unpin" data-mid="' + messageId + '"',
 			escapeHtml(translate('pin.unpin')),
 		);
-		return '<div class="pb-menu" role="menu">' + toTop + unpin + '</div>';
+		return '<div class="ghim-bang" role="menu">' + toTop + unpin + '</div>';
 	}
 
 	// One pin: the part that leads to the message, then its "...". `who` names the sender (conversations.js knows the
@@ -127,29 +127,29 @@
 		var sender = o.who ? o.who(p) : p.sender_name || '';
 		var messageId = escapeHtml(p.message_id);
 		var prefix = sender ? sender + ': ' : '';
-		var iconPart = shown.icon ? '<span class="pb-mic">' + icon(shown.icon) + '</span>' : '';
+		var iconPart = shown.icon ? '<span class="ghim-mic">' + icon(shown.icon) + '</span>' : '';
 		var line = (sender ? escapeHtml(sender) + ': ' : '') + iconPart + escapeHtml(shown.text);
 		var goLabel = translate('pin.go', { text: prefix + shown.text });
 		var optionsLabel = escapeHtml(translate('pin.opts'));
-		var classes = 'pb-row' + (p.gone ? ' gone' : '') + (o.menu ? ' menu-on' : '');
+		var classes = 'ghim-hang' + (p.gone ? ' gone' : '') + (o.menu ? ' menu-on' : '');
 		var goButton = button(
-			'class="pb-go" data-pin-go="' +
+			'class="ghim-di" data-pin-go="' +
 				messageId +
 				'" aria-label="' +
 				escapeHtml(goLabel) +
 				'" title="' +
 				escapeHtml(p.gone ? translate('pin.gone') : goLabel) +
 				'"',
-			'<span class="pb-ic" aria-hidden="true">' +
+			'<span class="ghim-hinh" aria-hidden="true">' +
 				icon('message-circle') +
-				'</span><span class="pb-t"><b>' +
+				'</span><span class="ghim-chu"><b>' +
 				escapeHtml(translate('pin.kind')) +
-				'</b><span class="pb-line">' +
+				'</b><span class="ghim-dong">' +
 				line +
 				'</span></span>',
 		);
 		var dotsButton = button(
-			'class="pb-dots" data-pin-menu="' +
+			'class="ghim-chams" data-pin-menu="' +
 				messageId +
 				'" aria-haspopup="menu" aria-expanded="' +
 				(o.menu ? 'true' : 'false') +
@@ -186,11 +186,11 @@
 		var moreButton =
 			count > 1
 				? button(
-						'class="pb-more" aria-expanded="' + (opts.open ? 'true' : 'false') + '"',
+						'class="ghim-them" aria-expanded="' + (opts.open ? 'true' : 'false') + '"',
 						escapeHtml(translate('pin.more', { n: count - 1 })) + icon('chevron-down'),
 					)
 				: '';
-		var bar = '<div class="pb-bar">' + drawRow(list[0], 0, moreButton) + '</div>';
+		var bar = '<div class="ghim-thanh">' + drawRow(list[0], 0, moreButton) + '</div>';
 		if (!opts.open || count < 2) return bar;
 		var title = escapeHtml(translate('pin.title', { n: count }));
 		var rows = list
@@ -200,16 +200,16 @@
 			.join('');
 		return (
 			bar +
-			'<div class="pb-panel" role="region" aria-label="' +
+			'<div class="ghim-khung" role="region" aria-label="' +
 			title +
-			'"><div class="pb-head"><b>' +
+			'"><div class="ghim-dau"><b>' +
 			title +
 			'</b>' +
 			button(
-				'class="pb-less" aria-expanded="true"',
+				'class="ghim-less" aria-expanded="true"',
 				escapeHtml(translate('pin.less')) + icon('chevron-up'),
 			) +
-			'</div><div class="pb-list">' +
+			'</div><div class="ghim-ds">' +
 			rows +
 			'</div></div>'
 		);

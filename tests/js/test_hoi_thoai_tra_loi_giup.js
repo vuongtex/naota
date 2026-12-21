@@ -53,9 +53,9 @@ const V = win.NaotaInboxV5;
 const COMP = fnBody('function composeHtml(conv) {');
 check(
   "composer: one box, 'A.I. reply' next to Send (only when a bot is on duty)",
-  /class="ib-cin"/.test(COMP) &&
-    /\(hasBot\s*\? '<button type="button" class="s-btn-ghost ib-ask ib-icon-btn"/.test(COMP) &&
-    /class="s-btn ht-send ib-icon-btn"/.test(COMP),
+  /class="hthu-cin"/.test(COMP) &&
+    /\(hasBot\s*\? '<button type="button" class="s-btn-ghost hthu-hoi hthu-hinh-nut"/.test(COMP) &&
+    /class="s-btn hthoai-gui hthu-hinh-nut"/.test(COMP),
 );
 // The A.I. button had gone from the private composer.
 check(
@@ -117,7 +117,7 @@ check(
   'draft box: a short title without the order, the text editable and escaped, Discard / Rewrite / Send',
   /<span title="báo giá sỉ">ib\.dr_cmd<\/span>/.test(d1) &&
     d1.split('báo giá sỉ').length === 2 &&
-    /<textarea class="ib-draft-t" rows="3">Dạ &lt;b&gt;<\/textarea>/.test(d1) &&
+    /<textarea class="hthu-nhap-chu" rows="3">Dạ &lt;b&gt;<\/textarea>/.test(d1) &&
     /ib-dr-drop/.test(d1) &&
     /ib-dr-redo/.test(d1) &&
     /ib-dr-send/.test(d1),
@@ -147,13 +147,13 @@ check(
 // "Bot học câu này" (owner 2026-11-19): ticked by default; shown with the owner's order, revealed once the owner rewrites.
 check(
   "draft box: a ticked 'Bot học câu này', shown when the draft carries the owner's order",
-  /<label class="ib-dr-learn" title="ib\.dr_learn_t"><input type="checkbox" class="ib-dr-learn-c" checked> <span>ib\.dr_learn<\/span><\/label>/.test(
+  /<label class="hthu-dr-learn" title="ib\.dr_learn_t"><input type="checkbox" class="ib-dr-learn-c" checked> <span>ib\.dr_learn<\/span><\/label>/.test(
     d1,
   ),
 );
 check(
   'draft box: hidden on a plain A.I. draft until the owner rewrites it',
-  /<label class="ib-dr-learn" hidden/.test(V.draftHtml({ text: 'x' })) &&
+  /<label class="hthu-dr-learn" hidden/.test(V.draftHtml({ text: 'x' })) &&
     /learnRow\.hidden = !\(\s*String\(draft\.instruction \|\| ''\)\.trim\(\) \|\|\s*draftEl\.value\.trim\(\) !== String\(draft\.text \|\| ''\)\.trim\(\)\s*\)/.test(
       CV,
     ),
@@ -266,18 +266,18 @@ const w1 = V.workingHtml(
 );
 check(
   'working box: pulsing sparkle, stage escaped and announced, seconds, the order, three moving lines, slow note hidden',
-  /class="ib-draft ib-aiw"/.test(w1) &&
+  /class="hthu-nhap hthu-aiw"/.test(w1) &&
     /\[sparkles\]/.test(w1) &&
     /role="status" aria-live="polite">Đang &lt;viết&gt;</.test(w1) &&
-    /class="ib-aiw-s">7 giây</.test(w1) &&
+    /class="hthu-aiw-s">7 giây</.test(w1) &&
     /ib\.aiw_order#báo giá/.test(w1) &&
     (w1.match(/<span><\/span>/g) || []).length === 3 &&
-    /class="ib-aiw-slow" hidden>/.test(w1),
+    /class="hthu-aiw-cham2" hidden>/.test(w1),
 );
 check(
   'past the slow mark the calm note shows; no order means no order line',
-  /class="ib-aiw-slow">ib\.aiw_slow/.test(V.workingHtml({ slow: true })) &&
-    !/ib-aiw-o/.test(V.workingHtml({ slow: true })),
+  /class="hthu-aiw-cham2">ib\.aiw_slow/.test(V.workingHtml({ slow: true })) &&
+    !/hthu-aiw-o5/.test(V.workingHtml({ slow: true })),
 );
 check(
   'sending the draft spins its loader',
@@ -289,10 +289,10 @@ check(
   'CSS: the box moves, and stays still under reduced motion',
   /@keyframes ib-aiw-shimmer/.test(CSS) &&
     /@keyframes ib-aiw-pulse/.test(CSS) &&
-    /prefers-reduced-motion: reduce\) \{ \.ib-aiw-ic, \.ib-aiw-lines span \{ animation: none; \} \}/.test(
+    /prefers-reduced-motion: reduce\) \{ \.hthu-aiw-hinh, \.hthu-aiw-lines span \{ animation: none; \} \}/.test(
       CSS,
     ) &&
-    /\.ib-aiw-slow\[hidden\] \{ display: none; \}/.test(CSS),
+    /\.hthu-aiw-cham2\[hidden\] \{ display: none; \}/.test(CSS),
 );
 const wkeys = [
   'ib.aiw_read',
@@ -316,9 +316,9 @@ check(
 // ---- CSS and dictionary ----
 check(
   'CSS: dashed draft box, composer row, phone layout puts the box on its own line',
-  /\.ib-draft \{ border: 1\.5px dashed/.test(CSS) &&
-    /\.ib-cin \{ display: flex;/.test(CSS) &&
-    /\.ib-cin textarea \{ flex-basis: 100%; \}/.test(CSS),
+  /\.hthu-nhap \{ border: 1\.5px dashed/.test(CSS) &&
+    /\.hthu-cin \{ display: flex;/.test(CSS) &&
+    /\.hthu-cin textarea \{ flex-basis: 100%; \}/.test(CSS),
 );
 const keys = [
   'ib.ai_reply',

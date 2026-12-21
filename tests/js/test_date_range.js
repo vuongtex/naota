@@ -117,7 +117,7 @@ check(
 // ---- 4. the popover ----
 check(
   'popover: quick ranges, two months (one on phones), from -> to, Close and Apply',
-  /class="dr-pre"/.test(DRS) &&
+  /class="khoang-pre"/.test(DRS) &&
     /phone\s*\?\s*drawMonth\(year, month \+ 1, 'lr'\)/.test(DRS) &&
     /dr-close/.test(DRS) &&
     /dr-apply/.test(DRS) &&
@@ -134,7 +134,7 @@ check(
     /event\.key !== 'Escape'\) return/.test(DRS) &&
     /document\.addEventListener\('mousedown', outside, true\)/.test(DRS),
 );
-check("the inbox's own outside-click and Escape leave an open picker alone", /\.dr-pop/.test(CV));
+check("the inbox's own outside-click and Escape leave an open picker alone", /\.khoang-noi/.test(CV));
 check(
   'index.html loads it before the inbox modules',
   HTML.indexOf('/static/date-range.js') > 0 &&
@@ -143,7 +143,7 @@ check(
 );
 check(
   'phones: one month, quick ranges as a wrapping row',
-  /@media \(max-width: 640px\)[\s\S]*\.dr-/.test(CSS),
+  /@media \(max-width: 640px\)[\s\S]*\.khoang-/.test(CSS),
 );
 
 // ---- 5. keys ----

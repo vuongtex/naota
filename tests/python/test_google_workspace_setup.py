@@ -134,7 +134,7 @@ check(
     'Bật Gmail API, Calendar API, Drive API, Docs API.' not in guide,
 )
 
-# === 8. Cách trình bày: mỗi step là MỘT <li> không giữ xuống dòng (CSS .conn-steps) ===
+# === 8. Cách trình bày: mỗi step là MỘT <li> không giữ xuống dòng (CSS .noi-cacbuoc) ===
 step_texts = [step.get('text', '') for step in steps]
 check(
     'không step nào chứa ký tự xuống dòng (dashboard bỏ mất, chữ dính thành một cục)',

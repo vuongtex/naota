@@ -64,11 +64,11 @@ function stubElement(id) {
 }
 
 const ELEMENT_IDS = ['hudVoice', 'dictBtn', 'chatInput', 'dictCancel', 'dictStop'].concat([
-  'dictBusy',
+  'docBan',
   'sendBtn',
   'voiceBtn',
-  'dictTime',
-  'dictWave',
+  'docGio',
+  'docSong2',
 ]);
 const nodes = Object.fromEntries(ELEMENT_IDS.map((id) => [id, stubElement(id)]));
 let sendClicks = 0;

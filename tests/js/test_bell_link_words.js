@@ -67,7 +67,7 @@ assert.ok(
 
 // Anything still long and unbroken (a bare URL, a code) wraps inside the card instead of running past its edge.
 const css = fs.readFileSync(path.join(D, 'style.css'), 'utf8');
-const card = css.match(/\n\.noti-row \{[^}]*\}/);
+const card = css.match(/\n\.bao-hang \{[^}]*\}/);
 assert.ok(
   card && /overflow-wrap: anywhere/.test(card[0]),
   'a bell card wraps a long unbroken word',

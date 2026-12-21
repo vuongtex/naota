@@ -296,7 +296,7 @@ VI = json.loads(read(DASHBOARD, 'i18n', 'vi.json'))
 
 check(
     'index.html has the background strip slot, hidden by default',
-    'id="bgStrip"' in HTML and re.search(r'id="bgStrip"[^>]*hidden', HTML) is not None,
+    'id="nenStrip"' in HTML and re.search(r'id="nenStrip"[^>]*hidden', HTML) is not None,
 )
 check(
     'index.html loads background-strip.js AFTER app.js',
@@ -305,8 +305,8 @@ check(
 # The strip sits in the header status line on every page, so the chat page no longer borrows it.
 check(
     'the strip sits in the top status line, visible on every page',
-    re.search(r'id="statusLine"[\s\S]{0,300}id="bgStrip"', HTML) is not None
-    and '"bgStrip"' not in CONSOLE,
+    re.search(r'id="statusLine"[\s\S]{0,300}id="nenStrip"', HTML) is not None
+    and '"nenStrip"' not in CONSOLE,
 )
 strip_pins = [
     ('the strip asks /background with brain + chat_id', ["'/background?brain='", 'chat_id=']),

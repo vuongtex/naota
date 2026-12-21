@@ -196,7 +196,7 @@ check(
 )
 check('and has a current password field', 'id="acCur"' in console_js)
 check('the account block in Settings also calls /auth/password', "'/auth/password'" in app_js)
-check('index.html has the current password field for that block', 'id="setAuthCur"' in index_html)
+check('index.html has the current password field for that block', 'id="datDnhapCur"' in index_html)
 
 # The #quickSet block is EMBEDDED into the console Settings page without openSettings(), so
 # _settingsCache is empty there. Trusting the cache picks the "first setup" branch: a silent 400.

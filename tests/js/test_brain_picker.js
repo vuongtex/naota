@@ -75,7 +75,7 @@ runCase('a star turns any other brain into the default; the default row shows it
     /actBtn\(\s*'default',\s*'star',\s*t\('bpick\.make_default'/.test(pickerSource),
     'rows that are not the default get a star button',
   );
-  assertHas(pickerSource, "icon('star', { cls: 'ic-fill' })", 'the default row has a filled star');
+  assertHas(pickerSource, "icon('star', { cls: 'hinh-to2' })", 'the default row has a filled star');
   assertHas(
     pickerSource,
     'api.setDefault(form.value)',

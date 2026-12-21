@@ -5,7 +5,7 @@
    Symptom reported: now and then a large "Hệ thống" heading appeared between the
    language picker and the version row, with nothing at all underneath it.
 
-   Cause: on narrow screens `mobile-chat.js` builds a `.rail-sys` box (heading plus a
+   Cause: on narrow screens `mobile-chat.js` builds a `.cot-sys` box (heading plus a
    container) and borrows a few controls from the HUD into it (brain picker, theme
    switch, the recent-calls strip). Going back to desktop returned those controls to
    their old places but left the box itself. `ensureSysHost` kept its reference and
@@ -71,7 +71,7 @@ const placeSystemRules = [
   // The recent-calls strip (#sysBar) is gone, so only two borrowed controls remain.
   [
     'looks for exactly the two borrowed controls',
-    /querySelector\('\.navbar-brain, #themeToggle'\)/,
+    /querySelector\('\.thanhdh-nao, #themeBat'\)/,
   ],
   [
     'resets borrowed after cleanup so the next borrow can happen',
@@ -85,16 +85,16 @@ for (const [label, pattern] of placeSystemRules) {
 // The mobile branch was right all along and has to stay that way.
 check(
   'narrow screen still borrows both controls',
-  /borrow\(document\.querySelector\('\.navbar-brain'\)/.test(placeSystemBody) &&
-    /borrow\(document\.getElementById\('themeToggle'\)/.test(placeSystemBody),
+  /borrow\(document\.querySelector\('\.thanhdh-nao'\)/.test(placeSystemBody) &&
+    /borrow\(document\.getElementById\('themeBat'\)/.test(placeSystemBody),
   placeSystemBody,
 );
 check('the removed recent-calls strip is no longer borrowed', !/sysBar/.test(mobileChatJs));
 // On phones the light/dark switch sits in the drawer foot, left of the collapse button.
 check(
   'theme switch moves to the drawer foot beside the collapse button',
-  /borrow\(document\.getElementById\('themeToggle'\), true, true\)/.test(placeSystemBody) &&
-    /foot\.insertBefore\(el, foot\.querySelector\('\.rail-collapse-btn'\)\)/.test(mobileChatJs),
+  /borrow\(document\.getElementById\('themeBat'\), true, true\)/.test(placeSystemBody) &&
+    /foot\.insertBefore\(el, foot\.querySelector\('\.cot-thu-nut'\)\)/.test(mobileChatJs),
 );
 check(
   'borrows only when nothing is borrowed yet (no double borrowing)',

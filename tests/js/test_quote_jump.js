@@ -160,11 +160,11 @@ const tail = txt(' một chai, lấy 100 chai giảm 5%.');
 const answer = el('div', 'msg msg-naota', [
   el('div', 'bubble', [
     el('p', '', [txt('Giá sỉ là '), el('strong', '', [strong]), tail]),
-    el('div', 'code-head', [txt('python')]),
-    el('button', 'code-copy', [txt('Copy')]),
+    el('div', 'ma-dau', [txt('python')]),
+    el('button', 'ma-chep', [txt('Copy')]),
   ]),
 ]);
-const map = J.textMap([answer.querySelector('.bubble')], 'button, .code-head');
+const map = J.textMap([answer.querySelector('.bubble')], 'button, .ma-dau');
 check(
   'textMap folds the words across tags and leaves buttons and code labels out',
   map.text === J.fold('Giá sỉ là 45k một chai, lấy 100 chai giảm 5%.'),
@@ -192,16 +192,16 @@ check(
     r.eo === ' một chai'.length,
   JSON.stringify({ so: r && r.so, eo: r && r.eo, same: r && r.en === tail }),
 );
-const user = el('div', 'msg msg-user', [
+const user = el('div', 'msg tin-nguoi2', [
   el('div', 'bubble', [
-    el('div', 'utext', [el('span', 'uquote', [txt('lấy 100 chai giảm 5%')]), txt('Còn 200 chai?')]),
+    el('div', 'utext', [el('span', 'na-uquote', [txt('lấy 100 chai giảm 5%')]), txt('Còn 200 chai?')]),
   ]),
 ]);
 const near = J.locate(
   [user, answer],
   J.fold('lấy 100 chai giảm 5%'),
   (e) => [e.querySelector('.bubble')],
-  'button, .uquote',
+  'button, .na-uquote',
 );
 check(
   "an earlier message's own quote block is not the source; the answer is",
@@ -357,7 +357,7 @@ global.window = undefined;
   const app = read('dashboard/app.js');
   check(
     'main chat: a tap on the quote of a sent message jumps to its source',
-    /const quotedEl = run\.closest && run\.closest\('\.msg-user \.uquote'\);\s*if \(quotedEl\) \{\s*scrollToQuoted\(quotedEl\);\s*return;\s*\}/.test(
+    /const quotedEl = run\.closest && run\.closest\('\.tin-nguoi2 \.na-uquote'\);\s*if \(quotedEl\) \{\s*scrollToQuoted\(quotedEl\);\s*return;\s*\}/.test(
       app,
     ),
   );
@@ -367,25 +367,25 @@ global.window = undefined;
   );
   check(
     'main chat: on a phone the tap on the quote does not toggle the action row',
-    app.includes("if (ev.target.closest('.uquote')) return;"),
+    app.includes("if (ev.target.closest('.na-uquote')) return;"),
   );
   check(
     'main chat: searches messages above, skips quote blocks, loads older pages, stops following the end',
     /quoteJump\.before\(chatArea\.querySelectorAll\('\.msg'\), msgNode\)/.test(app) &&
-      app.includes("skip: '.uquote'") &&
+      app.includes("skip: '.na-uquote'") &&
       app.includes('await loadEarlierMsgs();') &&
       app.includes('beforeScroll: () => scrollCtl.setStuck(false)'),
   );
   const teams = read('dashboard/teams.js');
   check(
     "Team chat: the owner's quote is a button that jumps to its source",
-    teams.includes('class="tm-quote tm-quote-src" data-quote-src="1"') &&
+    teams.includes('class="doi-quote tm-quote-src" data-quote-src="1"') &&
       teams.includes('if (data.quoteSrc) return gotoQuoted(tm);'),
   );
   check(
     'Team chat: looks for the words after "Name: ", in the messages above, and loads older pages',
     teams.includes('quote: splitQuote(quoteObj).words') &&
-      /quoteJump\.before\(boxEl\.querySelectorAll\('\.tm-msg\[data-mid\]'\), selfEl\(\)\)/.test(teams) &&
+      /quoteJump\.before\(boxEl\.querySelectorAll\('\.doi-tin\[data-mid\]'\), selfEl\(\)\)/.test(teams) &&
       /loadOlder: function \(\) \{\s*return fetchOlder\(\);\s*\},/.test(teams),
   );
   check(
@@ -398,7 +398,7 @@ global.window = undefined;
     'CSS: the marked words, the flash fallback and the clickable quotes',
     style.includes('::highlight(nt-quote-hit)') &&
       style.includes('.msg.quote-flash .bubble') &&
-      style.includes('.uquote { cursor: pointer;') &&
+      style.includes('.na-uquote { cursor: pointer;') &&
       cons.includes('button.tm-quote-src {'),
   );
   const vi = JSON.parse(read('dashboard/i18n/vi.json')),

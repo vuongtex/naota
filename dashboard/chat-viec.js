@@ -177,11 +177,11 @@
 		const label = isLoop ? translate('viec.loop_short') : labelFor(card);
 		const name = card.title || label;
 		const spoken = label + ': ' + name + (when ? ', ' + when : '');
-		const meta = when ? `<span class="viec-pill-meta">${escapeHtml(when)}</span>` : '';
+		const meta = when ? `<span class="cviec-vien-phu">${escapeHtml(when)}</span>` : '';
 		const pill = [
 			`<button type="button" class="viec-pill" aria-expanded="false" title="${escapeHtml(label + ': ' + name)}" aria-label="${escapeHtml(spoken)}">`,
 			`<span class="viec-kico" aria-hidden="true">${iconHtml(isLoop ? 'repeat' : 'alarm-clock')}</span>`,
-			`<span class="viec-pill-txt">${escapeHtml(name)}</span>`,
+			`<span class="cviec-vien-chu">${escapeHtml(name)}</span>`,
 			meta,
 			'<span class="viec-caret" aria-hidden="true"></span></button>',
 		].join('');
@@ -220,18 +220,18 @@
 		const sendLabel = escapeHtml(translate('viec.hoi_gui'));
 		return (
 			`<div class="viec-tl" data-id="${escapeHtml(viec.id)}">` +
-			`<textarea class="viec-tl-o" rows="2" placeholder="${placeholder}"></textarea>` +
-			`<button type="button" class="viec-tl-gui">${iconHtml('send')}<span>${sendLabel}</span></button>` +
-			'<div class="viec-tl-bao" hidden></div></div>'
+			`<textarea class="cviec-tua-o5" rows="2" placeholder="${placeholder}"></textarea>` +
+			`<button type="button" class="cviec-tua-gui3">${iconHtml('send')}<span>${sendLabel}</span></button>` +
+			'<div class="cviec-tua-bao3" hidden></div></div>'
 		);
 	};
 
 	const wireAnswerBox = (msgEl) => {
 		const box = msgEl.querySelector && msgEl.querySelector('.viec-tl');
 		if (!(box && box.addEventListener)) return;
-		const input = box.querySelector('.viec-tl-o');
-		const sendBtn = box.querySelector('.viec-tl-gui');
-		const errorLine = box.querySelector('.viec-tl-bao');
+		const input = box.querySelector('.cviec-tua-o5');
+		const sendBtn = box.querySelector('.cviec-tua-gui3');
+		const errorLine = box.querySelector('.cviec-tua-bao3');
 
 		const showError = (message) => {
 			sendBtn.disabled = false;
@@ -257,7 +257,7 @@
 						return;
 					}
 					const done = escapeHtml(translate('viec.hoi_da_gui'));
-					box.innerHTML = `<div class="viec-tl-xong">${iconHtml('circle-check')}<span>${done}</span></div>`;
+					box.innerHTML = `<div class="cviec-tua-xong2">${iconHtml('circle-check')}<span>${done}</span></div>`;
 				})
 				.catch(() => showError(translate('viec.hoi_loi')));
 		});

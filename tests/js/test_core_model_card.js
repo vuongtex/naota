@@ -60,7 +60,7 @@ const settingsPayload = {
 // this chat's pin (pin icon on the chip), as it does for an ordinary chat. The server never
 // stamps a Core chat (it runs on Core's pin or the main model), so the chip was wrong.
 (async () => {
-  const nodesById = { mbModelTxt: fakeNode(), mbOpen: fakeNode() };
+  const nodesById = { mauchonMohinhChu: fakeNode(), mbOpen: fakeNode() };
   let sessionMeta = {};
   let currentSessionId = 'CORE1';
 

@@ -121,14 +121,14 @@ function makeMsg(withQuote) {
   const msg = new El('msg msg-naota', root);
   const bubble = new El('bubble', msg);
   const text = new El('p', bubble);
-  if (withQuote) new El('msg-act', msg).dataAct = 'quote';
+  if (withQuote) new El('tin-lam1', msg).dataAct = 'quote';
   return { msg, bubble, text };
 }
 const quoted = [];
 SW.bind(root, {
-  selector: '.msg-naota, .msg-user',
+  selector: '.msg-naota, .tin-nguoi2',
   bubble: '.bubble',
-  can: (el) => !!el.querySelector('.msg-act'),
+  can: (el) => !!el.querySelector('.tin-lam1'),
   run: (el) => quoted.push(el),
 });
 function swipe(target, path, type) {
@@ -145,7 +145,7 @@ swipe(a.text, [
 check('bong bóng đi theo ngón tay', a.bubble.style.transform === 'translateX(-75px)');
 check(
   'đủ xa thì hiện dấu sẵn sàng trích',
-  a.msg.has('is-armed') && a.msg.children.some((c) => c.className === 'msg-swipe-mark'),
+  a.msg.has('is-armed') && a.msg.children.some((c) => c.className === 'tin-swipe-dau2'),
 );
 root.fire('pointerup', {});
 check('nhấc tay: trích đúng tin đó', quoted.length === 1 && quoted[0] === a.msg);
@@ -153,7 +153,7 @@ check(
   'bong bóng về chỗ cũ, dấu biến mất',
   a.bubble.style.transform === '' &&
     !a.msg.has('is-swiping') &&
-    !a.msg.children.some((c) => c.className === 'msg-swipe-mark'),
+    !a.msg.children.some((c) => c.className === 'tin-swipe-dau2'),
 );
 
 swipe(a.text, [
@@ -230,11 +230,11 @@ check('chạm bắt đầu trên nút: không vuốt', quoted.length === 1);
 const cr = fs.readFileSync(path.join(D, 'chat-reactions.js'), 'utf8');
 check(
   'khung chat chính gắn vuốt cho tin Naota lẫn tin người dùng',
-  /swipeKit\.bind\(paneRoot, \{\s*selector: '\.msg-naota, \.msg-user'/.test(cr),
+  /swipeKit\.bind\(paneRoot, \{\s*selector: '\.msg-naota, \.tin-nguoi2'/.test(cr),
 );
 check(
   'vuốt bấm chính nút Trích dẫn của tin (cùng đường với nút)',
-  /msgEl\.querySelector\('\.msg-act\[data-act="quote"\]'\)/.test(cr) && /var btn = quoteButton\(msgEl\);\s*if \(btn\) btn\.click\(\);/.test(cr),
+  /msgEl\.querySelector\('\.tin-lam1\[data-act="quote"\]'\)/.test(cr) && /var btn = quoteButton\(msgEl\);\s*if \(btn\) btn\.click\(\);/.test(cr),
 );
 const html = fs.readFileSync(path.join(D, 'index.html'), 'utf8');
 check(
@@ -245,7 +245,7 @@ check(
 const css = fs.readFileSync(path.join(D, 'style.css'), 'utf8');
 check(
   'máy chạm: tin chỉ để trình duyệt cuộn dọc, chiều ngang cho cú vuốt',
-  css.includes('@media (hover: none) { .msg-naota, .msg-user { touch-action: pan-y; } }'),
+  css.includes('@media (hover: none) { .msg-naota, .tin-nguoi2 { touch-action: pan-y; } }'),
 );
 check(
   'không em dash trong file mới',

@@ -85,7 +85,7 @@ check(
       ['teams.guide_1', 'teams.guide_2', 'teams.guide_3'].every(function (k) {
         return g.includes(vi[k]);
       }) &&
-      g.includes('tm-new')
+      g.includes('doi-moi')
     );
   })(TM.teamListHtml([], '')),
 );
@@ -142,7 +142,7 @@ check(
       meta: { role: 'leader_reply', status: 'done' },
     },
     ctx,
-  ).includes('tm-role'),
+  ).includes('doi-vaitro'),
 );
 h = TM.messageHtml(
   { id: 10, author_kind: 'system', content: 'Chủ nhóm đã <b>bật</b>', meta: { kind: 'x' } },
@@ -150,7 +150,7 @@ h = TM.messageHtml(
 );
 check(
   'T5 tin hệ thống: dòng xám ở giữa, escape, không bong bóng',
-  h.includes('class="tm-sys"') && h.includes('&lt;b&gt;bật') && !h.includes('tm-bubble'),
+  h.includes('class="doi-sys"') && h.includes('&lt;b&gt;bật') && !h.includes('doi-bubble'),
   h,
 );
 h = TM.messageHtml(
@@ -299,7 +299,7 @@ check(
 );
 check(
   'mọi lớp đặt display có luật [hidden] riêng',
-  ['.tm-job', '.tm-sug-item', '.tm-radio', '.tm-check', '.tm-ava'].every(function (c) {
+  ['.doi-cv2', '.tm-sug-item', '.doi-radio', '.doi-kiem', '.tm-ava'].every(function (c) {
     return css.includes(c + '[hidden]');
   }),
 );
@@ -384,14 +384,14 @@ check(
 );
 check(
   'thêm thành viên: một nút mở hộp chọn (hộp chọn loại người đã trong nhóm, test ở test_team_chat_0142.js)',
-  h.includes('tm-add-open') && !h.includes('tm-add-pick'),
+  h.includes('doi-them2-mo') && !h.includes('tm-add-pick'),
   h,
 );
 h = TM.settingsFormHtml(team);
 // 17/11/2026: no Save button, every field saves itself; pause is one switch, archive sits in the danger zone.
 check(
   'T5 tên, mô tả, tạm dừng một cột, tự lưu (không nút Lưu), không có số giới hạn',
-  !h.includes('tm-save') &&
+  !h.includes('doi-luu') &&
     h.includes('data-team-field="name"') &&
     h.includes('data-team-field="description"') &&
     h.includes('tm-pause-toggle') &&
@@ -409,7 +409,7 @@ check(
 h = TM.capsFormHtml(team);
 check(
   'T5 số giới hạn riêng một form, nút Lưu ở cuối',
-  h.lastIndexOf('tm-caps-save') > h.lastIndexOf('tm-cap-') && !h.includes('<table'),
+  h.lastIndexOf('doi-caps-luu') > h.lastIndexOf('tm-cap-') && !h.includes('<table'),
   h,
 );
 // owner picks whether several @ in one message answer at the same time (1, default) or one by one (0).
@@ -550,27 +550,27 @@ check(
 );
 check(
   'lớp flex của trang có luật [hidden]',
-  /\.tm-page\[hidden\]\{display:none\}|\.tm-[a-z-]+\[hidden\]\s*\{\s*display:\s*none/.test(css) &&
+  /\.doi-trang\[hidden\]\{display:none\}|\.tm-[a-z-]+\[hidden\]\s*\{\s*display:\s*none/.test(css) &&
     css.includes('.tm-'),
   '',
 );
 check(
-  'nút .ws-btn bị hidden thật sự ẩn (smoke: nút Trang sau vẫn hiện)',
-  /\.tm-page \.ws-btn\[hidden\]\s*\{\s*display:\s*none/.test(css),
+  'nút .kgian-nut bị hidden thật sự ẩn (smoke: nút Trang sau vẫn hiện)',
+  /\.doi-trang \.kgian-nut\[hidden\]\s*\{\s*display:\s*none/.test(css),
 );
 check(
   'ngăn đóng: không chừa cột trống',
-  /\.tm-page\[data-side="0"\]\s*\{\s*grid-template-columns/.test(css) &&
+  /\.doi-trang\[data-side="0"\]\s*\{\s*grid-template-columns/.test(css) &&
     teamsJs.includes("setAttribute('data-side'"),
 );
 check(
   'T5 đầu khung chat một hàng; điện thoại bỏ ảnh nhóm và chữ của chip việc để tên còn chỗ',
-  /\.tm-chat-head \{[^}]*flex-wrap: nowrap/.test(css) &&
+  /\.doi-tro-dau \{[^}]*flex-wrap: nowrap/.test(css) &&
     /\.tm-chip-label \{ display: none; \}/.test(css),
 );
 check(
   'ngăn kéo cài đặt có nền đặc (smoke 375px: nhìn xuyên thấy tin)',
-  /\.tm-side \{ position: fixed;[^}]*background: var\(--bg\)/.test(css),
+  /\.doi-ben \{ position: fixed;[^}]*background: var\(--bg\)/.test(css),
 );
 check(
   'màn hẹp: nút tối thiểu 44px',
@@ -759,11 +759,11 @@ check(
 mh = TM.messageHtml(am, { members: members, picker: 7 });
 check(
   'long press sheet: six emoji, Reply, Copy, Pin, Close',
-  mh.includes('class="tm-sheet" data-panel="7"') &&
+  mh.includes('class="doi-tam" data-panel="7"') &&
     (mh.match(/class="tm-rx-pick"/g) || []).length === 12 &&
-    /tm-sheet-act" data-reply="7"/.test(mh) &&
-    /tm-sheet-act" data-copy="7"/.test(mh) &&
-    /tm-sheet-act" data-react-close="7"/.test(mh),
+    /doi-tam-lam1" data-reply="7"/.test(mh) &&
+    /doi-tam-lam1" data-copy="7"/.test(mh) &&
+    /doi-tam-lam1" data-react-close="7"/.test(mh),
   mh,
 );
 check(
@@ -771,7 +771,7 @@ check(
   !TM.messageHtml(
     { id: 8, author_kind: 'owner', content: 'x', meta: {} },
     { members: members, picker: 8 },
-  ).match(/tm-sheet[\s\S]*tm-rx-pick/),
+  ).match(/doi-tam[\s\S]*tm-rx-pick/),
 );
 check(
   'thả cảm xúc: nonce giữ theo thao tác (thử lại sau lỗi mạng dùng lại), kèm seen_sha, không mở lượt',
@@ -802,19 +802,19 @@ check(
 );
 check(
   'swipe left past the threshold replies; vertical moves stay scrolling (msg-swipe.js, shared with the main chat)',
-  /state\.unswipe = SWIPE\.bind\(node, \{\s*selector: '\.tm-msg',\s*bubble: '\.tm-bubble',/.test(teamsJs) &&
+  /state\.unswipe = SWIPE\.bind\(node, \{\s*selector: '\.doi-tin',\s*bubble: '\.doi-bubble',/.test(teamsJs) &&
     /run: function \(msg\) \{\s*beginReply\(msg\.getAttribute\('data-mid'\)\);\s*\}/.test(teamsJs) &&
-    /\.tm-msg \{ touch-action: pan-y;/.test(css),
+    /\.doi-tin \{ touch-action: pan-y;/.test(css),
 );
 check(
   'long press uses msg-press.js (Reply, Copy, Pin; emoji on assistant messages); unbound on leave',
-  /state\.unpress = MSG_PRESS\.bind\(node, \{\s*selector: '\.tm-msg'/.test(teamsJs) &&
+  /state\.unpress = MSG_PRESS\.bind\(node, \{\s*selector: '\.doi-tin'/.test(teamsJs) &&
     /if \(state\.unpress\) \{\s*state\.unpress\(\);/.test(teamsJs) &&
     /if \(state\.unswipe\) \{\s*state\.unswipe\(\);/.test(teamsJs),
 );
 check(
   'bảng (bàn phím) đưa focus vào emoji đầu; đóng trả focus về nút góc hay nút Trả lời',
-  /\.tm-sheet \.tm-rx-pick'\) \|\| boxEl\.querySelector\('\.tm-sheet button'\);\s*if \(firstEl\) firstEl\.focus\(\)/.test(
+  /\.doi-tam \.tm-rx-pick'\) \|\| boxEl\.querySelector\('\.doi-tam button'\);\s*if \(firstEl\) firstEl\.focus\(\)/.test(
     teamsJs,
   ) && /\.tm-rx-btn\[data-rx-toggle="' \+ state\.focusBack/.test(teamsJs),
 );
@@ -825,11 +825,11 @@ check(
 );
 check(
   'CSS 375px: six emoji of the sheet share the width',
-  /\.tm-sheet \.tm-rx-pick \{ flex: 1 1 0; min-width: 40px; \}/.test(css),
+  /\.doi-tam \.tm-rx-pick \{ flex: 1 1 0; min-width: 40px; \}/.test(css),
 );
 check(
   'CSS: sheet display:flex has its own [hidden] rule',
-  /\.tm-sheet\[hidden\] \{ display: none; \}/.test(css),
+  /\.doi-tam\[hidden\] \{ display: none; \}/.test(css),
 );
 
 // ───────────── T2: bảng dùng chung, chip agent, khung lọc theo việc ─────────────
@@ -878,7 +878,7 @@ check(
 );
 check(
   'viên reaction nằm trên mép bong bóng, ngoài hàng chân, trước góc Thích',
-  !/<div class="tm-foot">[^]*tm-react-agents/.test(mh) &&
+  !/<div class="doi-chan">[^]*tm-react-agents/.test(mh) &&
     mh.indexOf('tm-react-agents') < mh.indexOf('class="tm-rx'),
   mh,
 );
@@ -917,7 +917,7 @@ const qm = TM.messageHtml(
 );
 check(
   'owner reply shows the quote block (name bold) above the text, both escaped',
-  qm.includes('<span class="tm-quote-body"><b>Lan</b>Câu &lt;cũ&gt;</span></button>') &&
+  qm.includes('<span class="doi-quote-than"><b>Lan</b>Câu &lt;cũ&gt;</span></button>') &&
     qm.includes('<div class="tm-text utext">Sai rồi em</div>'),
   qm,
 );
@@ -939,12 +939,12 @@ check(
 check(
   'assistant text goes through the main chat markdown renderer in the browser',
   /window\.mdToHtml/.test(teamsJs) &&
-    teamsJs.includes('tm-text msg-naota tm-mdwrap"><div class="bubble">') &&
-    /\.tm-mdwrap\.msg-naota \.bubble \{ background: none; border: none; padding: 0;/.test(css),
+    teamsJs.includes('tm-text msg-naota doi-mdwrap"><div class="bubble">') &&
+    /\.doi-mdwrap\.msg-naota \.bubble \{ background: none; border: none; padding: 0;/.test(css),
 );
 check(
   'assistant avatar opens its settings',
-  TM.messageHtml(am, { members: members }).includes('class="tm-face-btn" data-agent-edit="lan"') &&
+  TM.messageHtml(am, { members: members }).includes('class="doi-mat2-nut" data-agent-edit="lan"') &&
     /STUDIO\.editAgent\(\s*\{ slug: slugVal \}/.test(teamsJs),
 );
 h = TM.teamListHtml([team], 'tm_1', 0, 'tm_1');
@@ -959,7 +959,7 @@ check(
 h = TM.teamListHtml([team], 'tm_1', 0, null, 'tm_1');
 check(
   'renaming a row draws an input with the current name',
-  /class="tm-rename-input" data-rename-for="tm_1" value="Ra mắt &lt;i&gt;"/.test(h),
+  /class="doi-rename-o" data-rename-for="tm_1" value="Ra mắt &lt;i&gt;"/.test(h),
   h,
 );
 check(
@@ -979,9 +979,9 @@ check(
 );
 check(
   'composer: + menu holds Assign job; mic and send sit on the right',
-  /class="tm-plus" aria-haspopup="menu"/.test(teamsJs) &&
+  /class="doi-cong2" aria-haspopup="menu"/.test(teamsJs) &&
     /role="menuitemcheckbox" aria-checked="/.test(teamsJs) &&
-    teamsJs.includes('class="tm-mic') &&
+    teamsJs.includes('class="doi-mic') &&
     indexHtml.includes('/static/dictate.js'),
 );
 const D = require(path.join(ROOT, 'dashboard', 'dictate.js'));
@@ -1148,7 +1148,7 @@ check(
 check(
   'nhảy tới tin: tải trang kết thúc ở đúng tin đó, có nút về tin mới nhất',
   /before_ts=' \+ qv\(tsVal\) \+ '&before_id=' \+ qv\(Number\(msgId\) \+ 1\)/.test(teamsJs) &&
-    teamsJs.includes('tm-jump-back'),
+    teamsJs.includes('doi-jump-lui'),
 );
 check(
   'đang xem tin cũ: tin mới tới không chèn vào giữa khúc cũ',
@@ -1159,10 +1159,10 @@ check(
 );
 check(
   'CSS: lớp flex mới của tìm có [hidden], vùng chạm 44px trên điện thoại',
-  /\.tm-search\[hidden\]/.test(css) &&
-    /\.tm-search-row\[hidden\]/.test(css) &&
-    /\.tm-jumped\[hidden\]/.test(css) &&
-    /\.tm-search-btn, \.tm-search-go, \.tm-search-input, \.tm-search-hit, \.tm-jump-back \{ min-height: 44px; \}/.test(
+  /\.doi-tim\[hidden\]/.test(css) &&
+    /\.doi-tim-hang\[hidden\]/.test(css) &&
+    /\.doi-jumped\[hidden\]/.test(css) &&
+    /\.doi-tim-nut, \.doi-tim-di, \.doi-tim-o, \.doi-tim-hit, \.doi-jump-lui \{ min-height: 44px; \}/.test(
       css,
     ),
 );
@@ -1179,11 +1179,11 @@ check(
 );
 check(
   'review #6: băng xem tin cũ dính ở đầu khung',
-  /\.tm-jumped \{[^}]*position: sticky; top: 0;/.test(css),
+  /\.doi-jumped \{[^}]*position: sticky; top: 0;/.test(css),
 );
 check(
   'review #7: nút tìm đủ 44px bề ngang trên điện thoại',
-  /\.tm-back, \.tm-close, \.tm-search-btn \{ min-width: 44px;/.test(css),
+  /\.doi-lui, \.doi-dong, \.doi-tim-nut \{ min-width: 44px;/.test(css),
 );
 check(
   'review #8: kết quả tìm, nhảy tới về muộn sau khi đổi nhóm thì bỏ',
@@ -1209,8 +1209,8 @@ check(
 );
 check(
   'CSS: lớp flex mới của Toàn quyền có luật [hidden] riêng',
-  /\.tm-auth\[hidden\]/.test(css) &&
-    /\.tm-auth-pair\[hidden\]/.test(css) &&
+  /\.doi-dnhap\[hidden\]/.test(css) &&
+    /\.doi-dnhap-pair\[hidden\]/.test(css) &&
     /\.tm-unl\[hidden\]/.test(css),
 );
 
@@ -1287,14 +1287,14 @@ check(
     TM.mentionsFromText('@Cũ', mem3).length === 0 &&
     TM.mentionsFromText('không gọi ai', mem3).length === 0,
 );
-// (đối chiếu goal-claude-v2 mục 3): người được gọi là TOKEN riêng ở hàng "Gọi:" (tm-calls), bấm x là bỏ gọi và
+// (đối chiếu goal-claude-v2 mục 3): người được gọi là TOKEN riêng ở hàng "Gọi:" (doi-calls), bấm x là bỏ gọi và
 // xoá token trong chữ. Hàng chip @ cũ của T5 (tm-chips, lặp lại chữ) vẫn không quay lại.
 check(
   'T5 gửi tin lấy người được gọi từ chữ, không còn hàng chip @ trùng chữ; có hàng token Gọi',
   /var scanVal = mentionScan\(typedText, state\.team\.members, state\.picked\);/.test(teamsJs) &&
     !teamsJs.includes('tm-chips') &&
     teamsJs.includes('data-unmention') &&
-    teamsJs.includes('tm-calls'),
+    teamsJs.includes('doi-calls'),
 );
 
 // Một nút giải quyết cho việc bị chặn.
@@ -1427,11 +1427,11 @@ check(
 // 17/11/2026 (owner: "lược bỏ hết để tự động thôi"): no Advanced, no usage line, no limit numbers or detailed rights.
 check(
   'T5 tab Nhóm: không còn Nâng cao, số đã dùng, con số giới hạn hay quyền chi tiết',
-  !h.includes('tm-adv') &&
-    !h.includes('tm-usage') &&
+  !h.includes('doi-nangcao') &&
+    !h.includes('doi-usage') &&
     !h.includes('tm-caps-form') &&
-    !h.includes('tm-auth') &&
-    !h.includes('tm-turns'),
+    !h.includes('doi-dnhap') &&
+    !h.includes('doi-turns'),
   h,
 );
 check(
@@ -1451,8 +1451,8 @@ check(
 h = TM.membersHtml(team, [], null);
 check(
   'T5 thành viên: tên đủ trong dòng riêng, vai ở dòng dưới, thao tác ẩn tới khi chạm',
-  h.includes('class="tm-mname">Minh &lt;b&gt;') &&
-    (h.match(/class="tm-mact" hidden/g) || []).length === 2 &&
+  h.includes('class="doi-mname">Minh &lt;b&gt;') &&
+    (h.match(/class="doi-mact" hidden/g) || []).length === 2 &&
     /data-expand="ag_minh" aria-expanded="false"/.test(h),
   h,
 );
@@ -1460,7 +1460,7 @@ h = TM.membersHtml(team, [], 'ag_minh');
 check(
   'T5 chạm một thành viên mở thao tác của người đó',
   /data-expand="ag_minh" aria-expanded="true"/.test(h) &&
-    (h.match(/class="tm-mact" hidden/g) || []).length === 1,
+    (h.match(/class="doi-mact" hidden/g) || []).length === 1,
   h,
 );
 
@@ -1471,7 +1471,7 @@ h = TM.messageHtml(
 );
 check(
   'T5 tin của chủ: bảng có Trả lời, Sao chép, Ghim, không có cảm xúc',
-  h.includes('tm-sheet') &&
+  h.includes('doi-tam') &&
     /data-decision="20" data-on="1"/.test(h) &&
     /data-reply="20"/.test(h) &&
     !h.includes('tm-rx-pick'),
@@ -1498,15 +1498,15 @@ check(
     ),
   h,
 );
-// The action row sits UNDER the bubble, in the same column, like the main chat's .msg-acts.
+// The action row sits UNDER the bubble, in the same column, like the main chat's .tin-lam.
 check(
   'nút thao tác nằm ngay dưới bong bóng, cùng một cột, có giờ gửi',
   (function (x) {
     return (
-      /<div class="tm-col"><div class="tm-bubble">[\s\S]*<\/div><div class="tm-hacts"><span class="tm-time"[^>]*>\d\d:\d\d<\/span>/.test(
+      /<div class="doi-cot"><div class="doi-bubble">[\s\S]*<\/div><div class="doi-hacts"><span class="doi-gio"[^>]*>\d\d:\d\d<\/span>/.test(
         x,
       ) &&
-      !/tm-foot[^>]*>[^<]*<button type="button" class="tm-hact"/.test(x) &&
+      !/doi-chan[^>]*>[^<]*<button type="button" class="doi-hact"/.test(x) &&
       x.includes('data-reply="7"') &&
       x.includes('data-copy="7"')
     );
@@ -1516,8 +1516,8 @@ check(
   'tin của chủ cũng có hàng thao tác dưới bong bóng, dồn về bên phải',
   (function (x) {
     return (
-      x.includes('<div class="tm-col"><div class="tm-bubble">') &&
-      x.indexOf('tm-bubble') < x.indexOf('tm-hacts')
+      x.includes('<div class="doi-cot"><div class="doi-bubble">') &&
+      x.indexOf('doi-bubble') < x.indexOf('doi-hacts')
     );
   })(
     TM.messageHtml(
@@ -1525,17 +1525,17 @@ check(
       { members: members },
     ),
   ) &&
-    /\.tm-msg-owner \.tm-col \{ align-items: flex-end;/.test(css) &&
-    /\.tm-msg-agent \.tm-col \{ align-items: flex-start;/.test(css),
+    /\.tm-msg-owner \.doi-cot \{ align-items: flex-end;/.test(css) &&
+    /\.tm-msg-agent \.doi-cot \{ align-items: flex-start;/.test(css),
 );
 check(
   'tin không có mốc giờ thì không bịa giờ',
-  !TM.messageHtml(Object.assign({}, am, { ts: 0 }), { members: members }).includes('tm-time'),
+  !TM.messageHtml(Object.assign({}, am, { ts: 0 }), { members: members }).includes('doi-gio'),
 );
 check(
   'T5 nhấn giữ mở bảng cho mọi tin (cả tin của chủ)',
-  /state\.unpress = MSG_PRESS\.bind\(node, \{\s*selector: '\.tm-msg',/.test(teamsJs) &&
-    /state\.unswipe = SWIPE\.bind\(node, \{\s*selector: '\.tm-msg',/.test(teamsJs),
+  /state\.unpress = MSG_PRESS\.bind\(node, \{\s*selector: '\.doi-tin',/.test(teamsJs) &&
+    /state\.unswipe = SWIPE\.bind\(node, \{\s*selector: '\.doi-tin',/.test(teamsJs),
 );
 
 // Trang chiếm trọn chiều cao, khung soạn một hàng ở đáy.
@@ -1555,66 +1555,66 @@ check(
 );
 check(
   'T5 khung soạn một hàng: nút +, ô chữ, mic, nút gửi; ô chữ không còn chiếm trọn hàng',
-  /class="tm-plus" aria-haspopup="menu"/.test(teamsJs) &&
-    /textarea class="tm-input" rows="1"/.test(teamsJs) &&
-    !/\.tm-input \{ flex-basis: 100%; \}/.test(css) &&
-    /\.tm-row \{ display: flex; align-items: flex-end;/.test(css),
+  /class="doi-cong2" aria-haspopup="menu"/.test(teamsJs) &&
+    /textarea class="doi-o" rows="1"/.test(teamsJs) &&
+    !/\.doi-o \{ flex-basis: 100%; \}/.test(css) &&
+    /\.doi-hang \{ display: flex; align-items: flex-end;/.test(css),
 );
 // on a phone the box takes its own line on top, "+" left and mic and send right on the line below
 // (the same two rows as the main chat). A computer keeps the one row above.
-const tmPhone = (css.match(/@media \(max-width: 760px\) \{\n  \.tm-page, [\s\S]*?\n\}/) || [''])[0];
+const tmPhone = (css.match(/@media \(max-width: 760px\) \{\n  \.doi-trang, [\s\S]*?\n\}/) || [''])[0];
 check(
   'T5 điện thoại: khung soạn hai dòng, ô chữ trọn dòng trên, + bên trái và mic, gửi bên phải dòng dưới',
-  tmPhone.includes('.tm-row { flex-wrap: wrap; align-items: center; }') &&
-    tmPhone.includes('.tm-row .tm-input { order: -1; flex-basis: 100%; }') &&
-    tmPhone.includes('.tm-row .tm-mic { margin-left: auto; }') &&
-    !/^\.tm-row \{[^}]*flex-wrap/m.test(css),
+  tmPhone.includes('.doi-hang { flex-wrap: wrap; align-items: center; }') &&
+    tmPhone.includes('.doi-hang .doi-o { order: -1; flex-basis: 100%; }') &&
+    tmPhone.includes('.doi-hang .doi-mic { margin-left: auto; }') &&
+    !/^\.doi-hang \{[^}]*flex-wrap/m.test(css),
 );
 check(
   'T5 ô chữ tự cao tới khoảng năm dòng',
   /Math\.min\(inputEl\.scrollHeight \|\| 0, INPUT_MAX_HEIGHT\)/.test(teamsJs) &&
-    /\.tm-input \{[^}]*max-height: 132px/.test(css),
+    /\.doi-o \{[^}]*max-height: 132px/.test(css),
 );
 check(
   'T5 khung soạn chừa vùng an toàn đáy máy',
-  /\.tm-composer \{[^}]*env\(safe-area-inset-bottom/.test(css),
+  /\.doi-composer \{[^}]*env\(safe-area-inset-bottom/.test(css),
 );
 check(
   'T5 lọc tin theo việc là một băng có nút Xem tất cả (bỏ ô chọn)',
   !teamsJs.includes('tm-filter"') &&
-    teamsJs.includes('tm-filter-clear') &&
+    teamsJs.includes('doi-loc-xoa3') &&
     !teamsJs.includes('"teams.filter_all"'),
 );
 check(
   'T5 ngăn Việc | Nhóm đóng sẵn, mở từ chip việc hay nút ba chấm; Escape và nền mờ đóng được',
   /side: false/.test(teamsJs) &&
     /data\.openJobs/.test(teamsJs) &&
-    /tm-gear/.test(teamsJs) &&
+    /doi-gear/.test(teamsJs) &&
     /ev\.key === 'Escape' && state\.side/.test(teamsJs) &&
-    /\.tm-scrim \{ display: block; position: fixed;/.test(css),
+    /\.doi-man \{ display: block; position: fixed;/.test(css),
 );
 const t5Hidden = [
-  '.tm-jobs',
-  '.tm-jcard',
-  '.tm-filterbar',
-  '.tm-mact',
-  '.tm-mrow',
+  '.doi-cv3',
+  '.doi-jcard',
+  '.doi-filterbar',
+  '.doi-mact',
+  '.doi-mrow',
   '.tm-level',
-  '.tm-guide',
-  '.tm-banner',
-  '.tm-late',
-  '.tm-radios',
-  '.tm-plus-menu',
-  '.tm-replying',
-  '.tm-jobmode',
-  '.tm-hacts',
-  '.tm-sheet',
-  '.tm-composer',
-  '.tm-jobs-chip',
-  '.tm-scrim',
-  '.tm-hint',
-  '.tm-foot',
-  '.tm-msg',
+  '.doi-hdan',
+  '.doi-bang2',
+  '.doi-late',
+  '.doi-radios',
+  '.doi-cong2-bang',
+  '.doi-replying',
+  '.doi-jobmode',
+  '.doi-hacts',
+  '.doi-tam',
+  '.doi-composer',
+  '.doi-cv3-the',
+  '.doi-man',
+  '.doi-nhac',
+  '.doi-chan',
+  '.doi-tin',
 ];
 check(
   'T5 CSS: mọi lớp flex mới có luật [hidden] riêng',
@@ -1629,9 +1629,9 @@ check(
 );
 check(
   'T5 điện thoại: vùng chạm 44px cho nút mới',
-  /\.tm-jobs-chip,\s*\.tm-filter-clear, \.tm-banner \.ws-btn, \.tm-adv-sum, \.tm-decision, \.tm-jmore \{ min-height: 44px; \}/.test(
+  /\.doi-cv3-the,\s*\.doi-loc-xoa3, \.doi-bang2 \.kgian-nut, \.doi-nangcao-tong, \.doi-decision, \.doi-jmore \{ min-height: 44px; \}/.test(
     css,
-  ) && /\.tm-send \{ width: 44px; height: 44px; \}/.test(css),
+  ) && /\.doi-gui \{ width: 44px; height: 44px; \}/.test(css),
 );
 const t5keys = [
   'teams.needs_you',
@@ -1705,7 +1705,7 @@ check(
 );
 check(
   'review T5 I3: ngăn kéo bắt đầu dưới thanh trên toàn cục; trang trượt lên theo chiều cao khung nhìn thật',
-  /\.tm-side \{ position: fixed; top: var\(--topbar-h\);/.test(css) &&
+  /\.doi-ben \{ position: fixed; top: var\(--topbar-h\);/.test(css) &&
     /height: min\(88vh, calc\(var\(--vv-h, 100dvh\) - var\(--topbar-h\) - 12px\)\)/.test(css),
 );
 check(
@@ -1730,19 +1730,19 @@ check(
 h = TM.levelsHtml(Object.assign({}, team));
 check(
   'review T5: ba mức là một nhóm lựa chọn có tên (fieldset, legend)',
-  /<fieldset class="tm-levels"><legend class="tm-qhead">/.test(h),
+  /<fieldset class="doi-levels"><legend class="doi-qhead">/.test(h),
   h,
 );
 check(
   'review T5: nút mở ngăn có aria-expanded; đóng ngăn trả focus về đúng nút đã mở',
-  /tm-gear" aria-expanded=/.test(teamsJs) &&
+  /doi-gear" aria-expanded=/.test(teamsJs) &&
     /data-open-jobs="1" aria-expanded=/.test(teamsJs) &&
     /state\.sideOpener/.test(teamsJs) &&
     /role="tabpanel"/.test(teamsJs),
 );
 check(
   'review T5: nhãn việc dài cắt bằng dấu ba chấm ở phần chữ',
-  /class="tm-tag-text"/.test(
+  /class="doi-nhan-chu"/.test(
     TM.messageHtml(
       {
         id: 31,
@@ -1754,11 +1754,11 @@ check(
       },
       ctx,
     ),
-  ) && /\.tm-tag-text \{[^}]*text-overflow: ellipsis/.test(css),
+  ) && /\.doi-nhan-chu \{[^}]*text-overflow: ellipsis/.test(css),
 );
 check(
   'review T5: công tắc thành viên và nút chọn trạng thái đủ 44px trên điện thoại',
-  /\.tm-rs, \.tm-radio \{ min-height: 44px; \}/.test(css),
+  /\.doi-rs, \.doi-radio \{ min-height: 44px; \}/.test(css),
 );
 const dead = [
   'teams.empty',
@@ -1807,25 +1807,25 @@ const fz = function (n) {
 h = TM.teamAvatarHtml({ name: 'Nhóm', faces: fz(1), member_count: 1 });
 check(
   'ảnh nhóm một người: đúng ảnh trợ lý đó',
-  /tm-gava tm-gava-1/.test(h) && /data-slug="a0" data-shape="s0"/.test(h),
+  /doi-gava tm-gava-1/.test(h) && /data-slug="a0" data-shape="s0"/.test(h),
   h,
 );
 h = TM.teamAvatarHtml({ name: 'Nhóm', faces: fz(2), member_count: 2 });
 check(
   'ảnh nhóm hai người: hai ảnh chéo nhau',
-  /tm-gava tm-gava-2/.test(h) && (h.match(/fake-ava/g) || []).length === 2,
+  /doi-gava tm-gava-2/.test(h) && (h.match(/fake-ava/g) || []).length === 2,
   h,
 );
 h = TM.teamAvatarHtml({ name: 'Nhóm', faces: fz(3), member_count: 3 });
 check(
   'ảnh nhóm ba người: ba ảnh (kiểu tam giác)',
-  /tm-gava tm-gava-3/.test(h) && (h.match(/fake-ava/g) || []).length === 3,
+  /doi-gava tm-gava-3/.test(h) && (h.match(/fake-ava/g) || []).length === 3,
   h,
 );
 h = TM.teamAvatarHtml({ name: 'Nhóm', faces: fz(4), member_count: 4 });
 check(
   'ảnh nhóm bốn người: lưới 2x2 đủ bốn ảnh, không ô đếm',
-  /tm-gava tm-gava-4/.test(h) &&
+  /doi-gava tm-gava-4/.test(h) &&
     (h.match(/fake-ava/g) || []).length === 4 &&
     !h.includes('tm-gava-more'),
   h,
@@ -1847,7 +1847,7 @@ h = TM.teamAvatarHtml(
 );
 check(
   'ảnh nhóm tự tải lên: một ảnh tròn, không ghép gương mặt',
-  /tm-gava tm-gava-img/.test(h) &&
+  /doi-gava tm-gava-img/.test(h) &&
     h.includes('src="/avatars/0123456789abcdef0123.webp"') &&
     !h.includes('fake-ava') &&
     h.includes('--gava:56px'),
@@ -1916,12 +1916,12 @@ h = TM.teamListHtml(
 );
 check(
   'dòng nhóm: ảnh nhóm ghép và dấu ghim',
-  /tm-gava tm-gava-2/.test(h) && /class="tm-pinned"/.test(h) && h.includes(vi['teams.pinned']),
+  /doi-gava tm-gava-2/.test(h) && /class="doi-pinned"/.test(h) && h.includes(vi['teams.pinned']),
   h,
 );
 check(
   'dòng nhóm chưa ghim: không dấu ghim',
-  !/tm-pinned/.test(TM.teamListHtml([Object.assign({}, team, { faces: fz(1) })], '', now)),
+  !/doi-pinned/.test(TM.teamListHtml([Object.assign({}, team, { faces: fz(1) })], '', now)),
 );
 h = TM.teamTabHtml(Object.assign({}, team, { pinned_at: 1791900000 }), [], {});
 check(
@@ -1938,8 +1938,8 @@ check(
   ['.tm-gava-1', '.tm-gava-2', '.tm-gava-3', '.tm-gava-4', '.tm-gava-more'].every(function (c) {
     return css.includes(c);
   }) &&
-    css.includes('.tm-gava[hidden]') &&
-    css.includes('.tm-face[hidden]'),
+    css.includes('.doi-gava[hidden]') &&
+    css.includes('.doi-mat2[hidden]'),
 );
 // Review b93c46bd #2: tin cũ của trợ lý đã rời nhóm giữ đúng ảnh và tên (sổ tác giả theo agent_key)
 const ctxLeft = {
@@ -1990,27 +1990,27 @@ const shellSrc = teamsJs.slice(
 );
 check(
   '4f6268bd #2 vùng thông báo nằm ngoài khung chat (con trực tiếp của trang), là vùng đọc cho trình đọc màn hình',
-  /<div class="tm-scrim" hidden><\/div><div class="tm-note" role="status" aria-live="polite" hidden><\/div><\/div>/.test(
+  /<div class="doi-man" hidden><\/div><div class="doi-ghi" role="status" aria-live="polite" hidden><\/div><\/div>/.test(
     shellSrc,
-  ) && (shellSrc.match(/tm-note/g) || []).length === 1,
+  ) && (shellSrc.match(/doi-ghi/g) || []).length === 1,
   shellSrc,
 );
 check(
   '4f6268bd #2 CSS: thông báo là lớp nổi trên cả trang (không bị ẩn cùng khung chat ở danh sách điện thoại), có [hidden]',
-  /\.tm-page > \.tm-note \{[^}]*position: absolute;[^}]*z-index: 45/.test(css) &&
-    css.includes('.tm-note[hidden]') &&
-    !/data-view="list"\][^{]*\.tm-note/.test(css),
+  /\.doi-trang > \.doi-ghi \{[^}]*position: absolute;[^}]*z-index: 45/.test(css) &&
+    css.includes('.doi-ghi[hidden]') &&
+    !/data-view="list"\][^{]*\.doi-ghi/.test(css),
 );
 check(
   'thông báo kèm nút Thử lại và nút đóng, chữ được escape',
   (function (x) {
     return (
       x.includes('Lỗi &lt;b&gt;') &&
-      /class="ws-btn tm-note-retry"/.test(x) &&
-      /class="tm-note-close"/.test(x) &&
+      /class="kgian-nut doi-ghi-lai"/.test(x) &&
+      /class="doi-ghi-dong"/.test(x) &&
       x.includes(vi['teams.retry_action'])
     );
-  })(TM.noteHtml('Lỗi <b>', true)) && !TM.noteHtml('Đã lưu', false).includes('tm-note-retry'),
+  })(TM.noteHtml('Lỗi <b>', true)) && !TM.noteHtml('Đã lưu', false).includes('doi-ghi-lai'),
 );
 check(
   '4f6268bd #2 pinTeam của trang dùng pinTeamWith với setNote (vùng thông báo chung)',
@@ -2044,16 +2044,16 @@ check(
   'dòng nhóm vẫn là nút mở nhóm (đánh dấu nhóm đang mở) và có nút ... riêng bên cạnh, không lồng nút',
   /data-team="tm_1"[^>]*aria-current="true"/.test(h) &&
     /<div class="tm-team-wrap">/.test(h) &&
-    /<\/button><button type="button" class="tm-row-more" data-row-menu="tm_1" aria-haspopup="menu"/.test(
+    /<\/button><button type="button" class="doi-hang-them" data-row-menu="tm_1" aria-haspopup="menu"/.test(
       h,
     ) &&
-    /class="tm-row-more" data-row-menu="tm_2"/.test(h),
+    /class="doi-hang-them" data-row-menu="tm_2"/.test(h),
   h,
 );
 check(
   'nhóm đã ghim có dấu ghim nhỏ cạnh tên, nhóm chưa ghim thì không',
-  /data-team="tm_1"[\s\S]*?tm-team-name[^<]*<\/span><span class="tm-pinned"/.test(h) &&
-    !/data-team="tm_2"[\s\S]*?tm-pinned/.test(h.slice(h.indexOf('data-team="tm_2"'))),
+  /data-team="tm_1"[\s\S]*?tm-team-name[^<]*<\/span><span class="doi-pinned"/.test(h) &&
+    !/data-team="tm_2"[\s\S]*?doi-pinned/.test(h.slice(h.indexOf('data-team="tm_2"'))),
   h,
 );
 check(
@@ -2061,22 +2061,22 @@ check(
   TM.teamListHtml([tPin], '', now, 'tm_1').includes('data-pin-team="tm_1" data-on="0">') &&
     TM.teamListHtml([tPin], '', now, 'tm_1').includes(vi['teams.unpin_team']),
 );
-check('chưa mở menu: không có menu', !h.includes('tm-row-menu'));
+check('chưa mở menu: không có menu', !h.includes('doi-hang-bang'));
 h = TM.teamListHtml([tPin, tPlain], '', now, 'tm_2');
 check(
   'mở menu của một nhóm: đúng một menu, một mục Ghim nhóm',
-  (h.match(/class="tm-row-menu"/g) || []).length === 1 &&
+  (h.match(/class="doi-hang-bang"/g) || []).length === 1 &&
     /role="menu"[\s\S]*role="menuitem" data-pin-team="tm_2" data-on="1"/.test(h) &&
     h.includes(vi['teams.pin_team']),
   h,
 );
 check(
   'nhấn giữ dòng nhóm mở menu, chặn cú bấm mở nhóm ngay sau đó; chuột phải mở menu; Escape đóng menu',
-  /var rowEl = ev\.target\.closest && ev\.target\.closest\('\.tm-team'\);[\s\S]{0,400}state\.swallowClick = true;\s*showRowMenu\(rowEl\.getAttribute\('data-team'\)\)/.test(
+  /var rowEl = ev\.target\.closest && ev\.target\.closest\('\.doi-doi'\);[\s\S]{0,400}state\.swallowClick = true;\s*showRowMenu\(rowEl\.getAttribute\('data-team'\)\)/.test(
     teamsJs,
   ) &&
     /if \(data\.team && state\.swallowClick\) \{\s*state\.swallowClick = false;\s*return;\s*\}/.test(teamsJs) &&
-    /'contextmenu'[\s\S]{0,500}\.tm-team'\);\s*if \(rowEl\) \{\s*ev\.preventDefault\(\);\s*showRowMenu/.test(
+    /'contextmenu'[\s\S]{0,500}\.doi-doi'\);\s*if \(rowEl\) \{\s*ev\.preventDefault\(\);\s*showRowMenu/.test(
       teamsJs,
     ) &&
     /ev\.key === 'Escape' && state\.rowMenu/.test(teamsJs) &&
@@ -2089,11 +2089,11 @@ check(
 );
 check(
   'CSS: nút ... hiện khi rê chuột hay focus, máy chạm ẩn (dùng nhấn giữ); menu có [hidden], mục menu 44px',
-  /\.tm-team-wrap:hover \.tm-row-more, \.tm-row-more:focus-visible/.test(css) &&
-    /@media \(hover: none\) \{ \.tm-row-more \{ display: none; \}/.test(css) &&
-    css.includes('.tm-row-menu[hidden]') &&
+  /\.tm-team-wrap:hover \.doi-hang-them, \.doi-hang-them:focus-visible/.test(css) &&
+    /@media \(hover: none\) \{ \.doi-hang-them \{ display: none; \}/.test(css) &&
+    css.includes('.doi-hang-bang[hidden]') &&
     css.includes('.tm-team-wrap[hidden]') &&
-    /\.tm-row-menu:not\(\.tm-tag-menu\) button \{[^}]*min-height: 44px/.test(css),
+    /\.doi-hang-bang:not\(\.doi-nhan-bang\) button \{[^}]*min-height: 44px/.test(css),
 );
 check(
   'khoá chữ ghim có ở vi và en',
@@ -2351,7 +2351,7 @@ check(
     'GOAL T1 bảng giới hạn: giá trị đúng đơn vị, luật không có số thì chỉ có nhãn, Không giới hạn bằng chữ',
     lh.includes(vi['teams.limits.minutes'].replace('{n}', '30')) &&
       lh.includes(vi['teams.limits.minutes'].replace('{n}', '60')) &&
-      lh.includes(vi['teams.limits.running_jobs'] + '</span>: <span class="tm-limit-v">1</span>') &&
+      lh.includes(vi['teams.limits.running_jobs'] + '</span>: <span class="doi-limit-v">1</span>') &&
       lh.includes(vi['teams.limits.text_only'] + '</span></li>') &&
       lh.includes(vi['teams.limits.leader_max'].replace('{v}', vi['teams.auth.unlimited'])) &&
       lh.includes(vi['teams.limits.leader_locked']) &&
@@ -2385,7 +2385,7 @@ check(
       Object.assign({}, team, { authority: { authority: null, limits: limRows } }),
       [],
       {},
-    ).includes('class="tm-limits"'),
+    ).includes('class="doi-han"'),
   );
   check(
     'GOAL T1 bảng giới hạn không có chữ nào hứa bỏ mọi giới hạn',
@@ -2414,10 +2414,10 @@ check(
   );
   check(
     'GOAL T1 CSS: chữ bảng giới hạn và mục Nâng cao tối thiểu 16px',
-    /\.tm-limits \{[^}]*font-size: 16px/.test(css) &&
-      /\.tm-limits-list \{[^}]*font-size: 16px/.test(css) &&
-      /\.tm-adv \.tm-field, [^{]*\{ font-size: 16px; \}/.test(css) &&
-      /\.tm-limits\[hidden\]/.test(css),
+    /\.doi-han \{[^}]*font-size: 16px/.test(css) &&
+      /\.doi-han-ds \{[^}]*font-size: 16px/.test(css) &&
+      /\.doi-nangcao \.doi-truong, [^{]*\{ font-size: 16px; \}/.test(css) &&
+      /\.doi-han\[hidden\]/.test(css),
   );
   check(
     'GOAL T1 tích Không giới hạn ở trần của chủ thì ô số tắt (cùng nhánh với hộp Toàn quyền)',

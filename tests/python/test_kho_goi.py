@@ -534,15 +534,15 @@ def grid_layout():
     )
     # The page header (VIEW_META) already says "Naota Store"; the body must not repeat it.
     check('không lặp tiêu đề Naota Store trong thân trang', '◆ Naota Store' not in PACKS_JS)
-    check('thanh tab của kho cố định khi cuộn', '.kho-thanh { position: sticky;' in CONSOLE_CSS)
+    check('thanh tab của kho cố định khi cuộn', '.na-kho-thanh { position: sticky;' in CONSOLE_CSS)
     check('phân trang 18 mục một trang', 'const PAGE_SIZE = 18;' in PACKS_JS)
     # On phones the kind tabs become a dropdown in the pinned bar beside the group one. At most
     # three card columns, and a card keeps only the "runs code" chip.
     check('lưới kho tối đa 3 cột', 'calc((100% - 24px) / 3)' in CONSOLE_CSS)
     check(
         'thẻ kho không còn nhãn loại, chỉ chip chạy mã',
-        'kho-chip-ma' in PACKS_JS
-        and '\' <span class="prov-kind">\' + esc(tw(lo.nhan))' not in PACKS_JS,
+        'kho-the-ma' in PACKS_JS
+        and '\' <span class="nguon-kieu">\' + esc(tw(lo.nhan))' not in PACKS_JS,
     )
     check(
         'điện thoại chọn loại bằng ô thả xuống',
@@ -550,7 +550,7 @@ def grid_layout():
         and 'kindSelect.onchange' in PACKS_JS
         and PACKS_JS.index('id="pkLoai"')
         < PACKS_JS.index('id="pkNhom"')
-        < PACKS_JS.index('class="kho-than"'),
+        < PACKS_JS.index('class="na-kho-than"'),
     )
 
 

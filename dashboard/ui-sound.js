@@ -3,7 +3,7 @@
 // cần có volume chỉnh chỉ cần nút thôi".
 // Everything is synthesized with Web Audio, no sound files: a crisp click and a bright ding for a tick, a rising
 // sparkle for a priority, a whoosh into a warm chord when a habit lights up, cracking ice then glass chimes when it
-// thaws, a short fanfare for a celebration. The switch (#soundToggle, beside #themeToggle) is a single setting for
+// thaws, a short fanfare for a celebration. The switch (#tiengBat, beside #themeBat) is a single setting for
 // this device and off means silence everywhere. A hidden tab stays quiet; without Web Audio nothing plays.
 (() => {
 	'use strict';
@@ -152,7 +152,7 @@
 
 	// The button shows the state right NOW, like the light/dark one: a speaker with waves when on, crossed out when off.
 	function refreshButton() {
-		const button = document.getElementById('soundToggle');
+		const button = document.getElementById('tiengBat');
 		if (!button) return;
 		const enabled = isEnabled();
 		const key = enabled ? 'top.sound_on' : 'top.sound_off';
@@ -183,7 +183,7 @@
 	}
 
 	function init() {
-		const button = document.getElementById('soundToggle');
+		const button = document.getElementById('tiengBat');
 		if (button) button.addEventListener('click', toggle);
 		refreshButton();
 		window.addEventListener('naota:i18n', refreshButton);

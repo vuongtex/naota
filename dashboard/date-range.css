@@ -3,56 +3,56 @@
    Màu tím lấy từ biến --ib-ai của hộp thư; trang không có hộp thư thì dùng màu tím của tab Naota. */
 
 /* ---- Khung nổi: cột chọn nhanh bên trái, lịch bên phải ---- */
-.dr-pop { position: fixed; z-index: 3300; width: max-content; max-width: calc(100vw - 16px);
+.khoang-noi { position: fixed; z-index: 3300; width: max-content; max-width: calc(100vw - 16px);
   background: var(--panel-solid); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-2);
   color: var(--text); font-size: 16px; }
-.dr-body { display: flex; }
+.khoang-than { display: flex; }
 
 /* Các nút chọn nhanh (Hôm nay, 7 ngày...), nút đang chọn tô tím. */
-.dr-pre { display: flex; flex-direction: column; min-width: 190px; padding: 8px; border-right: 1px solid var(--hairline); }
-.dr-p { padding: 9px 12px; border: 0; background: none; border-radius: 10px;
+.khoang-pre { display: flex; flex-direction: column; min-width: 190px; padding: 8px; border-right: 1px solid var(--hairline); }
+.khoang-p { padding: 9px 12px; border: 0; background: none; border-radius: 10px;
   color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.dr-p:hover, .dr-d:hover:not(:disabled) { background: var(--surface-2); }
-.dr-p.on { background: var(--ib-ai-wash, rgba(124, 92, 245, 0.16)); color: var(--ib-ai-ink, #c9b8ff); font-weight: 600; }
+.khoang-p:hover, .khoang-d:hover:not(:disabled) { background: var(--surface-2); }
+.khoang-p.on { background: var(--ib-ai-wash, rgba(124, 92, 245, 0.16)); color: var(--ib-ai-ink, #c9b8ff); font-weight: 600; }
 
 /* ---- Lịch: hai ô hiện ngày đầu và ngày cuối ở trên, các tháng xếp ngang ---- */
-.dr-cal { padding: 10px 12px; }
-.dr-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--text3); }
-.dr-in { flex: 1 1 0; min-width: 120px; padding: 7px 10px;
+.khoang-cal { padding: 10px 12px; }
+.khoang-tren { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--text3); }
+.khoang-vao { flex: 1 1 0; min-width: 120px; padding: 7px 10px;
   border: 1px solid var(--border); border-radius: 10px; background: var(--bg3); color: var(--text); }
-.dr-ms { display: flex; gap: 18px; }
+.khoang-ms { display: flex; gap: 18px; }
 /* Đầu tháng: hai ô nút lùi, tên tháng ở giữa, hai ô nút tiến (ô trống khi tháng đó không cần nút). */
-.dr-mh { display: grid; grid-template-columns: 30px 30px 1fr 30px 30px; align-items: center; margin-bottom: 4px;
+.khoang-mh { display: grid; grid-template-columns: 30px 30px 1fr 30px 30px; align-items: center; margin-bottom: 4px;
   text-align: center; }
-.dr-nav { height: 32px; border: 0; background: none; border-radius: 8px;
+.khoang-dh { height: 32px; border: 0; background: none; border-radius: 8px;
   color: var(--text2); font: inherit; font-size: 18px; cursor: pointer; }
-.dr-nav:hover { background: var(--surface-2); color: var(--text); }
+.khoang-dh:hover { background: var(--surface-2); color: var(--text); }
 
 /* Lưới 7 cột ngày trong tuần. */
-.dr-grid { display: grid; grid-template-columns: repeat(7, 40px); gap: 2px 0; }
-.dr-wd { padding: 6px 0; text-align: center; color: var(--text3); }
-.dr-d { height: 38px; border: 0; background: none; border-radius: 8px; color: var(--text); font: inherit; cursor: pointer; }
+.khoang-luoi { display: grid; grid-template-columns: repeat(7, 40px); gap: 2px 0; }
+.khoang-wd { padding: 6px 0; text-align: center; color: var(--text3); }
+.khoang-d { height: 38px; border: 0; background: none; border-radius: 8px; color: var(--text); font: inherit; cursor: pointer; }
 /* Ngày của tháng bên cạnh mờ đi; ngày nằm trong khoảng tô nhạt liền một dải; hai đầu khoảng tô đậm;
    hôm nay có viền trong; ngày sau hôm nay không chọn được nên mờ hẳn. */
-.dr-d.out { opacity: .55; color: var(--text3); }
-.dr-d.in:not(.out) { background: var(--ib-ai-wash, rgba(124, 92, 245, 0.16)); border-radius: 0; }
-.dr-d.edge:not(.out), .dr-d.edge:not(.out):hover { background: var(--ib-ai, #7c5cf5); border-radius: 8px; color: #fff; }
-.dr-d.now { box-shadow: inset 0 0 0 1.5px var(--ib-ai, #7c5cf5); }
-.dr-d:disabled { opacity: .35; color: var(--text3); cursor: default; }
+.khoang-d.out { opacity: .55; color: var(--text3); }
+.khoang-d.in:not(.out) { background: var(--ib-ai-wash, rgba(124, 92, 245, 0.16)); border-radius: 0; }
+.khoang-d.edge:not(.out), .khoang-d.edge:not(.out):hover { background: var(--ib-ai, #7c5cf5); border-radius: 8px; color: #fff; }
+.khoang-d.now { box-shadow: inset 0 0 0 1.5px var(--ib-ai, #7c5cf5); }
+.khoang-d:disabled { opacity: .35; color: var(--text3); cursor: default; }
 
 /* ---- Chân khung: dòng gợi ý bên trái, các nút bên phải ---- */
-.dr-ft { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 12px;
+.khoang-ft { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 12px;
   border-top: 1px solid var(--hairline); }
-.dr-ft .s-btn, .dr-ft .s-btn-ghost { font-size: 16px; }
-.dr-hint { margin-right: auto; color: var(--text3); }
+.khoang-ft .s-btn, .khoang-ft .s-btn-ghost { font-size: 16px; }
+.khoang-nhac { margin-right: auto; color: var(--text3); }
 
 /* ---- Điện thoại: khung gần hết bề ngang, nút chọn nhanh thành hàng viên thuốc, lịch co theo màn hình ---- */
 @media (max-width: 640px) {
-  .dr-pop { left: 8px !important; right: 8px; width: auto; }
-  .dr-body { flex-direction: column; }
-  .dr-pre { flex-direction: row; flex-wrap: wrap; gap: 4px; min-width: 0;
+  .khoang-noi { left: 8px !important; right: 8px; width: auto; }
+  .khoang-than { flex-direction: column; }
+  .khoang-pre { flex-direction: row; flex-wrap: wrap; gap: 4px; min-width: 0;
     border-right: 0; border-bottom: 1px solid var(--hairline); }
-  .dr-p { padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; }
-  .dr-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .dr-ms, .dr-m { width: 100%; }
+  .khoang-p { padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; }
+  .khoang-luoi { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .khoang-ms, .khoang-m { width: 100%; }
 }

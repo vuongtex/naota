@@ -155,7 +155,7 @@
 	function frameDialogHtml(icon) {
 		const label = (key) => esc(t(key));
 		const zoomButton = (act, key, iconName) =>
-			'<button type="button" class="ws-btn" data-crop="' +
+			'<button type="button" class="kgian-nut" data-crop="' +
 			act +
 			'" title="' +
 			label(key) +
@@ -165,13 +165,13 @@
 			icon(iconName) +
 			'</button>';
 		return [
-			'<div class="aa-crop-card" tabindex="-1">',
-			'<div class="aa-crop-title">' + label('ws.crop_title') + '</div>',
-			'<div class="aa-crop-stage" tabindex="0" aria-label="' +
+			'<div class="anhdd-cat-the3" tabindex="-1">',
+			'<div class="anhdd-cat-tde">' + label('ws.crop_title') + '</div>',
+			'<div class="anhdd-cat-san" tabindex="0" aria-label="' +
 				label('ws.crop_hint') +
-				'"><span class="aa-crop-ring"></span></div>',
-			'<p class="aa-crop-hint">' + label('ws.crop_hint') + '</p>',
-			'<div class="aa-crop-zoom">',
+				'"><span class="anhdd-cat-vong2"></span></div>',
+			'<p class="anhdd-cat-nhac">' + label('ws.crop_hint') + '</p>',
+			'<div class="anhdd-cat-phong">',
 			zoomButton('out', 'ws.crop_zoom_out', 'minus'),
 			'<input type="range" min="1" max="' +
 				ZOOM_MAX +
@@ -180,11 +180,11 @@
 				'">',
 			zoomButton('in', 'ws.crop_zoom_in', 'plus'),
 			'</div>',
-			'<div class="aa-crop-acts">',
-			'<button type="button" class="ws-btn" data-crop="cancel">' +
+			'<div class="anhdd-cat-lam">',
+			'<button type="button" class="kgian-nut" data-crop="cancel">' +
 				label('common.cancel') +
 				'</button>',
-			'<button type="button" class="ws-btn primary" data-crop="ok">' +
+			'<button type="button" class="kgian-nut primary" data-crop="ok">' +
 				label('ws.crop_ok') +
 				'</button>',
 			'</div>',
@@ -199,12 +199,12 @@
 			const icon = (name) =>
 				typeof window.ic === 'function' ? window.ic(name) : name === 'plus' ? '+' : '-';
 			const dialog = document.createElement('div');
-			dialog.className = 'aa-crop';
+			dialog.className = 'anhdd-cat';
 			dialog.setAttribute('role', 'dialog');
 			dialog.setAttribute('aria-modal', 'true');
 			dialog.setAttribute('aria-label', t('ws.crop_title'));
 			dialog.innerHTML = frameDialogHtml(icon);
-			const stage = dialog.querySelector('.aa-crop-stage');
+			const stage = dialog.querySelector('.anhdd-cat-san');
 			const slider = dialog.querySelector('input[type="range"]');
 			// The picture is shown through a canvas drawn the same way as the saved avatar, so the frame shows exactly what
 			// is kept (same EXIF rotation) and a 50MP photo is never laid out at full size.

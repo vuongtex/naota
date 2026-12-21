@@ -86,7 +86,7 @@
 		const parts = tach(text);
 		if (!parts.quote) return esc(text);
 		const tip = esc(translate('cact.quote_jump'));
-		const open = `<span class="uquote" role="button" tabindex="0" data-i18n-title="cact.quote_jump" title="${tip}">`;
+		const open = `<span class="na-uquote" role="button" tabindex="0" data-i18n-title="cact.quote_jump" title="${tip}">`;
 		return `${open}${esc(parts.quote)}</span>${esc(parts.rest)}`;
 	}
 

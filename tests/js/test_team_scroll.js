@@ -122,7 +122,7 @@ const pictureLoaded = (area) => area.fire('load', { target: { tagName: 'IMG' } }
   const area = fakeMessageArea(messageRange(41, 80, 100));
   const scroller = chatScroll.attach(area, {
     buttonClass: 'nt-new-msg',
-    msg: '.tm-msg',
+    msg: '.doi-tin',
     key: 'data-mid',
     win: plainWindow,
   });
@@ -143,7 +143,7 @@ const pictureLoaded = (area) => area.fire('load', { target: { tagName: 'IMG' } }
 }
 {
   const area = fakeMessageArea(messageRange(41, 80, 100));
-  const scroller = chatScroll.attach(area, { msg: '.tm-msg', win: plainWindow });
+  const scroller = chatScroll.attach(area, { msg: '.doi-tin', win: plainWindow });
   area.scrollTop = 250;
   scroller.keep(() => area.set(messageRange(1, 40, 120).concat(messageRange(41, 80, 100))));
   check(
@@ -156,7 +156,7 @@ const pictureLoaded = (area) => area.fire('load', { target: { tagName: 'IMG' } }
 {
   const area = fakeMessageArea(messageRange(1, 20, 100));
   const scroller = chatScroll.attach(area, {
-    msg: '.tm-msg',
+    msg: '.doi-tin',
     key: 'data-mid',
     followLoads: true,
     win: plainWindow,
@@ -180,7 +180,7 @@ const pictureLoaded = (area) => area.fire('load', { target: { tagName: 'IMG' } }
 // ----- How teams.js wires it up -----
 check(
   'Team attaches the shared scroll to its list with its selectors, anchor key and picture follow',
-  /state\.scroll =\s*COLUMN_STATE && msgsEl\s*\? COLUMN_STATE\.attach\(msgsEl, \{\s*buttonClass: 'nt-new-msg tm-new-msg',\s*msg: '\.tm-msg',\s*hold: '\.tm-hacts:hover, \.tm-rx:hover',\s*key: 'data-mid',\s*followLoads: true,\s*\}\)\s*: null;/.test(
+  /state\.scroll =\s*COLUMN_STATE && msgsEl\s*\? COLUMN_STATE\.attach\(msgsEl, \{\s*buttonClass: 'nt-new-msg tm-new-msg',\s*msg: '\.doi-tin',\s*hold: '\.doi-hacts:hover, \.tm-rx:hover',\s*key: 'data-mid',\s*followLoads: true,\s*\}\)\s*: null;/.test(
     teamsSrc,
   ),
 );
@@ -212,8 +212,8 @@ check(
 );
 check(
   "CSS: the Team jump button is styled like the main chat's",
-  /#newMsgBtn, \.nt-new-msg \{ position: sticky;/.test(styleSrc) &&
-    /#newMsgBtn\.has-new, \.nt-new-msg\.has-new \{/.test(styleSrc),
+  /#moiTinNut, \.nt-new-msg \{ position: sticky;/.test(styleSrc) &&
+    /#moiTinNut\.has-new, \.nt-new-msg\.has-new \{/.test(styleSrc),
 );
 const scrollScriptAt = indexSrc.indexOf('/static/chat-scroll.js?v=');
 check(
@@ -241,7 +241,7 @@ check(
     },
   };
   const area = fakeMessageArea(messageRange(1, 20, 100));
-  const scroller = chatScroll.attach(area, { msg: '.tm-msg', win: resizeWindow });
+  const scroller = chatScroll.attach(area, { msg: '.doi-tin', win: resizeWindow });
   scrollToEnd(area);
   area.clientHeight = 339; // the composer grew by 61 px
   resizeCallback();

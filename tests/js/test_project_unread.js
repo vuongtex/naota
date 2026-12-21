@@ -29,7 +29,7 @@ const EXPOSE_INTERNALS = `
     };
   `;
 
-const UNREAD_DOT_HIDDEN = /cs-proj-unread[^>]*hidden/;
+const UNREAD_DOT_HIDDEN = /phien-duan-chuadoc[^>]*hidden/;
 
 // Project list with the given unread counts, keyed by project id.
 function projectList(counts) {
@@ -67,7 +67,7 @@ function buildPage() {
       this.html = markup;
       this.draws++;
     },
-    querySelector: (selector) => (selector === '.cs-proj-unread' ? selectorDot : {}),
+    querySelector: (selector) => (selector === '.phien-duan-chuadoc' ? selectorDot : {}),
   };
 
   const page = {

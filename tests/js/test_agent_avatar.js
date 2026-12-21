@@ -23,7 +23,7 @@ const petCatalog = petSource.slice(
 
 // Trang giả: chỉ đủ hai bộ chọn mà avatar dùng lúc đổi chủ đề, và nơi giữ listener của window.
 const windowListeners = {};
-const fakeQueryResults = { '.agent-avatar': [], '.aa-colors [data-palette]': [] };
+const fakeQueryResults = { '.agent-avatar': [], '.anhdd-mau [data-palette]': [] };
 const sandbox = {
   window: {
     addEventListener(eventName, handler) {
@@ -77,7 +77,7 @@ assert(
 );
 const countMatches = (text, pattern) => (text.match(pattern) || []).length;
 assert.equal(countMatches(thinkingMarkup, /<g\b/g), countMatches(thinkingMarkup, /<\/g>/g));
-assert(thinkingMarkup.includes('aa-eyes') && thinkingMarkup.includes('aa-gaze'));
+assert(thinkingMarkup.includes('anhdd-eyes') && thinkingMarkup.includes('anhdd-gaze'));
 
 // html() ai cũng gọi được, có thể truyền chuỗi bất kỳ, nên hai thuộc tính data-* phải qua esc().
 assert(/data-shape="' \+\s*esc\(identity\.shape\)/.test(avatarSource), 'data-shape chưa được escape');
@@ -105,7 +105,7 @@ fakeQueryResults['.agent-avatar'] = [
   avatarNode('la', 'khong-co'),
   avatarNode('square', 'jade'),
 ];
-fakeQueryResults['.aa-colors [data-palette]'] = [swatchNode('khong-co'), swatchNode('jade')];
+fakeQueryResults['.anhdd-mau [data-palette]'] = [swatchNode('khong-co'), swatchNode('jade')];
 assert.doesNotThrow(
   () => windowListeners['naota-theme-change']({}),
   'bảng màu lạ làm vòng vẽ lại ném lỗi',
@@ -263,7 +263,7 @@ assert.equal(swatchColors[1], '#112233');
   // Picker phải dùng bộ chỉnh của linh vật chứ không tự dựng bản khác.
   assert(
     /editor\.editorHtml\(value, \{\}\)/.test(avatarSource) &&
-      /editor\.editorBind\(\s*host\.querySelector\('\.aa-editor'\)/.test(avatarSource),
+      /editor\.editorBind\(\s*host\.querySelector\('\.anhdd-trinhsua'\)/.test(avatarSource),
     'cài đặt avatar không dùng bộ chỉnh chung NaotaPet.editorHtml/editorBind',
   );
 }

@@ -471,11 +471,11 @@ expect(
     '**self.usage_fields()' in MAIN_PY and MAIN_PY.count('t.respond(') >= 3,
 )
 expect('có cộng dồn token vào của lượt', MAIN_PY.count('t.tokens_in +=') >= 3)
-expect('giao diện có hàm vẽ dòng đó', 'function drawContextLine(' in APP_JS and 'msg-ctx' in APP_JS)
+expect('giao diện có hàm vẽ dòng đó', 'function drawContextLine(' in APP_JS and 'tin-canh2' in APP_JS)
 # The definition also contains "drawContextLine(msgNode, pkt", so the check looks for the CALL with
 # its semicolon; otherwise removing the call would stay green (verified by mutation, it slipped once).
 expect('CANARY: và THẬT SỰ gọi khi lượt kết thúc', 'drawContextLine(msgNode, pkt);' in APP_JS)
-expect('CSS cho dòng đó có thật', '.msg-ctx' in read_repo('dashboard', 'style.css'))
+expect('CSS cho dòng đó có thật', '.tin-canh2' in read_repo('dashboard', 'style.css'))
 expect('bấm vào dòng đó thì sang trang Mức dùng', "usageGoto = 'usage'" in APP_JS)
 
 # Section 7: the Usage panel in the chat view tells the same story.

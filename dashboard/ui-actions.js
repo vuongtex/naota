@@ -145,13 +145,13 @@
 
 	/* Khung cuộn của trang nội dung đang mở, null khi đang ở cockpit hay trang không cuộn được.
 	   (BUG-001: trước kia "cuộn xuống" luôn nhắm #chatArea, nên ở trang Tự học hay Việc định kỳ
-	   danh sách đứng im.) Mặc định là #cviewBody. Trang dán sát mép (.cview-flush: Terminal,
+	   danh sách đứng im.) Mặc định là #khungtrangThan. Trang dán sát mép (.cview-flush: Terminal,
 	   trình sửa file) tắt cuộn ở đó và cuộn bên trong, nên ta lấy khung con cuộn được cao nhất,
 	   tức khung chính, không phải một danh sách nhỏ. */
 	function pageScroller() {
 		const view = document.getElementById('cview');
 		if (!view || view.getClientRects().length === 0) return null;
-		const body = document.getElementById('cviewBody');
+		const body = document.getElementById('khungtrangThan');
 		if (canScroll(body)) return body;
 		let tallest = null;
 		for (const node of (body || view).querySelectorAll('*')) {

@@ -93,7 +93,7 @@ check('the name is escaped', html.includes('Kho &lt;A>') && !html.includes('Kho 
 check('a group without a name falls back to its id', rows[1].includes('cb.nhom -1002'));
 check(
   'a group where the bot was called says how often; a quiet one says nothing more',
-  rows[0].includes('cb.pd_called:3') && !rows[1].includes('cb-nhomcho-d'),
+  rows[0].includes('cb.pd_called:3') && !rows[1].includes('bot-nhomcho-d'),
 );
 check(
   'a person says how often they wrote, or that they just wrote',
@@ -133,7 +133,7 @@ check(
   check(
     'the popup has a select-all box, a counter and one Allow / Ignore bar',
     pop.includes('class="cb-pd-all"') &&
-      pop.includes('class="cb-pd-n"') &&
+      pop.includes('class="bot-pd-so"') &&
       pop.includes('class="s-btn cb-pd-ok"') &&
       pop.includes('class="s-btn-ghost cb-pd-skip"'),
   );
@@ -156,11 +156,11 @@ check(
   );
   check(
     'the select-all line hides when one row is left',
-    /\.cb-pd-pick'\)\.hidden = rows\.length < 2/.test(whole),
+    /\.bot-pd-chon'\)\.hidden = rows\.length < 2/.test(whole),
   );
   check(
     'settling does not close the popup while rows or other status blocks are left',
-    /if \(allRows\(\)\.length\) \{\s*refresh\(\);\s*\} else \{[\s\S]*?if \(!overlay\.querySelector\('\.cb-st-body'\)\.children\.length\) \{\s*close\(\);\s*return;\s*\}/.test(
+    /if \(allRows\(\)\.length\) \{\s*refresh\(\);\s*\} else \{[\s\S]*?if \(!overlay\.querySelector\('\.bot-st-than'\)\.children\.length\) \{\s*close\(\);\s*return;\s*\}/.test(
       whole,
     ) && !/onclick = \(\) => \{\s*close\(\);/.test(whole),
   );
@@ -180,20 +180,20 @@ check(
   check(
     'a row is at least 48px tall and the buttons 44px',
     /label\.cb-nhomcho \{[^}]*min-height: 48px/.test(CSS) &&
-      /\.cb-pd-bar \.s-btn, \.cb-pd-bar \.s-btn-ghost \{ min-height: 44px/.test(CSS),
+      /\.bot-pd-thanh \.s-btn, \.bot-pd-thanh \.s-btn-ghost \{ min-height: 44px/.test(CSS),
   );
   check(
     'the action bar sticks to the bottom of the popup',
-    /\.cb-pd-bar \{ position: sticky; bottom: -18px/.test(CSS),
+    /\.bot-pd-thanh \{ position: sticky; bottom: -18px/.test(CSS),
   );
   check(
     'names are 16px and may wrap',
-    /\.cb-nhomcho-t \{ font-size: 16px/.test(CSS) &&
-      /\.cb-nhomcho-t, \.cb-nhomcho-d \{ overflow-wrap: anywhere/.test(CSS),
+    /\.bot-nhomcho-chu \{ font-size: 16px/.test(CSS) &&
+      /\.bot-nhomcho-chu, \.bot-nhomcho-d \{ overflow-wrap: anywhere/.test(CSS),
   );
   check(
     'on a phone the two buttons share the row without wrapping',
-    /@media \(max-width: 600px\) \{[\s\S]*?\.cb-pd-bar \.s-btn, \.cb-pd-bar \.s-btn-ghost \{ flex: 1 1 0/.test(
+    /@media \(max-width: 600px\) \{[\s\S]*?\.bot-pd-thanh \.s-btn, \.bot-pd-thanh \.s-btn-ghost \{ flex: 1 1 0/.test(
       CSS,
     ) && /white-space: nowrap; \}/.test(CSS),
   );

@@ -100,13 +100,13 @@
 		var sentTrim = String(sentText || '').trim();
 		if (!boxKey || !sentTrim) return;
 		if (String(_boxText[boxKey] || '').trim() === sentTrim) delete _boxText[boxKey];
-		var area = _host && _host.querySelector('.ht-thread .ib-cin textarea');
+		var area = _host && _host.querySelector('.hthoai-luong .hthu-cin textarea');
 		if (area && area.getAttribute('data-box') === boxKey && area.value.trim() === sentTrim)
 			area.value = '';
 	}
 	// Save the visible box before it is swapped for a loading line.
 	function stashBox() {
-		var area = _host && _host.querySelector('.ht-thread .ib-cin textarea');
+		var area = _host && _host.querySelector('.hthoai-luong .hthu-cin textarea');
 		var boxAttr = area && area.getAttribute('data-box');
 		if (boxAttr && area.value) _boxText[boxAttr] = area.value;
 	}
@@ -228,7 +228,7 @@
 	}
 	function infoBody(markup) {
 		var info = typeof window !== 'undefined' && window.NaotaInfo;
-		return info ? info.body(markup) : '<div class="info-body">' + markup + '</div>';
+		return info ? info.body(markup) : '<div class="chuthich-than">' + markup + '</div>';
 	}
 	async function api(path, init) {
 		var resp = await fetch(path, init || {});
@@ -295,7 +295,7 @@
 	}
 	function channelChip(channelId) {
 		return (
-			'<span class="ht-chip">' +
+			'<span class="hthoai-the">' +
 			channelLogo(channelId) +
 			' ' +
 			esc(channelLabel(channelId)) +
@@ -330,28 +330,28 @@
 		var link = /^https:\/\//.test(String(post.url || '')) ? String(post.url) : '';
 		var image = /^https:\/\//.test(String(post.image || '')) ? String(post.image) : '';
 		var cardBody =
-			'<span class="ib-post-img">' +
+			'<span class="hthu-bai-anh">' +
 			ic('file-text') +
 			(image
 				? '<img src="' + esc(image) + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
 				: '') +
 			'</span>' +
-			'<span class="ib-post-t"><small>' +
+			'<span class="hthu-bai-chu"><small>' +
 			esc(window.t('ht.post_under')) +
 			'</small>' +
-			'<span class="ib-post-x">' +
+			'<span class="hthu-bai-x">' +
 			esc(post.text || window.t('ht.post_open')) +
 			'</span></span>' +
-			(link ? '<span class="ib-post-go">' + ic('external-link') + '</span>' : '');
+			(link ? '<span class="hthu-bai-di">' + ic('external-link') + '</span>' : '');
 		return link
-			? '<a class="ib-post" href="' +
+			? '<a class="hthu-bai" href="' +
 					esc(link) +
 					'" target="_blank" rel="noopener noreferrer" title="' +
 					esc(window.t('ht.post_open')) +
 					'">' +
 					cardBody +
 					'</a>'
-			: '<div class="ib-post">' + cardBody + '</div>';
+			: '<div class="hthu-bai">' + cardBody + '</div>';
 	}
 	// Card for the ad that started a Messenger chat (metadata.ad): picture and post text link to
 	// the post; the comment button lists that post's comment threads here.
@@ -363,31 +363,31 @@
 		var adPostId = /^\d+_\d+$/.test(String(ad.id || '')) ? String(ad.id) : '';
 		var heading = window.t('ht.ad_from') + (ad.title ? ' · ' + ad.title : '');
 		var cardBody =
-			'<span class="ib-post-img">' +
+			'<span class="hthu-bai-anh">' +
 			ic('image') +
 			(image
 				? '<img src="' + esc(image) + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
 				: '') +
 			'</span>' +
-			'<span class="ib-post-t"><small>' +
+			'<span class="hthu-bai-chu"><small>' +
 			esc(heading) +
 			'</small>' +
-			'<span class="ib-post-x">' +
+			'<span class="hthu-bai-x">' +
 			esc(ad.text || ad.title || window.t('ht.ad_open')) +
 			'</span></span>';
 		return (
-			'<div class="ib-post ib-ad">' +
+			'<div class="hthu-bai hthu-ad">' +
 			(link
-				? '<a class="ib-post-a" href="' +
+				? '<a class="hthu-bai-a" href="' +
 					esc(link) +
 					'" target="_blank" rel="noopener noreferrer" title="' +
 					esc(window.t('ht.ad_open')) +
 					'">' +
 					cardBody +
 					'</a>'
-				: '<span class="ib-post-a">' + cardBody + '</span>') +
+				: '<span class="hthu-bai-a">' + cardBody + '</span>') +
 			(adPostId
-				? '<button type="button" class="ib-post-go ib-ad-cmt" data-post="' +
+				? '<button type="button" class="hthu-bai-di ib-ad-cmt" data-post="' +
 					esc(adPostId) +
 					'" aria-label="' +
 					esc(window.t('ht.ad_comments')) +
@@ -398,7 +398,7 @@
 					'</button>'
 				: '') +
 			(link
-				? '<a class="ib-post-go" href="' +
+				? '<a class="hthu-bai-di" href="' +
 					esc(link) +
 					'" target="_blank" rel="noopener noreferrer" aria-label="' +
 					esc(window.t('ht.ad_open')) +
@@ -414,7 +414,7 @@
 	// List the chats tied to one post by putting its id in the search box; clearing it goes back.
 	function filterToPost(adPostId) {
 		_q = adPostId;
-		var search = _host && _host.querySelector('.ht-search');
+		var search = _host && _host.querySelector('.hthoai-tim');
 		if (search) search.value = _q;
 		if (window.matchMedia && window.matchMedia('(max-width: 860px)').matches) closeThread();
 		onFilterChange();
@@ -451,7 +451,7 @@
 		var kind = chatKind(conv);
 		if (kind === 'fbc' || kind === 'igc' || kind === 'thc')
 			return (
-				'<span class="ht-chip">' +
+				'<span class="hthoai-the">' +
 				commentBadge('13px', conv) +
 				' ' +
 				esc(
@@ -462,7 +462,7 @@
 				'</span>'
 			);
 		if (kind === 'ig')
-			return '<span class="ht-chip">' + badgeOf(conv, '13px') + ' Instagram</span>';
+			return '<span class="hthoai-the">' + badgeOf(conv, '13px') + ' Instagram</span>';
 		return channelChip(conv.channel);
 	}
 	function canDo(channelId, capKey) {
@@ -475,10 +475,10 @@
 		if (_pendingOpen && _pendingOpen.tab && TABS.indexOf(normalizeTab(_pendingOpen.tab)) >= 0)
 			_tab = normalizeTab(_pendingOpen.tab);
 		mount.innerHTML =
-			'<div class="cview-section ht-page">' +
+			'<div class="khungtrang-phan hthoai-trang">' +
 			// Hide the shared page header here; the title sits in the tab row.
-			'<div class="ht-top">' +
-			'<div class="ht-title">' +
+			'<div class="hthoai-tren">' +
+			'<div class="hthoai-tde">' +
 			ic('messages-square') +
 			' <span>' +
 			esc(window.t('page.conversations.label')) +
@@ -514,7 +514,7 @@
 			if (tab === 'kenh' && window.NaotaInboxChannels)
 				needsWork = window.NaotaInboxChannels.jobs(_accounts);
 			var unread = needsWork
-				? '<span class="ht-badge" title="' +
+				? '<span class="hthoai-huy" title="' +
 					esc(window.t(tab === 'kenh' ? 'ib.kn_jobs' : 'ib.who_you')) +
 					'">' +
 					needsWork +
@@ -523,7 +523,7 @@
 			// Icons only on phones, so the label doubles as tooltip and aria label.
 			var caption = window.t(LABELS[tab][0]);
 			return (
-				'<button type="button" class="ht-tab' +
+				'<button type="button" class="hthoai-the2' +
 				(tab === _tab ? ' on' : '') +
 				'" data-t="' +
 				tab +
@@ -540,7 +540,7 @@
 				'</button>'
 			);
 		}).join('');
-		bar.querySelectorAll('.ht-tab').forEach(function (tabEl) {
+		bar.querySelectorAll('.hthoai-the2').forEach(function (tabEl) {
 			tabEl.onclick = function () {
 				selectTab(tabEl.dataset.t);
 			};
@@ -581,7 +581,7 @@
 				dropMic();
 				return;
 			}
-			if (document.hidden || document.querySelector('.ht-modal')) return;
+			if (document.hidden || document.querySelector('.hthoai-hop2')) return;
 			if (_tab === 'inbox') {
 				// No socket: reload every tick. Socket up: only the slow safety refresh.
 				if (Date.now() - _safetyAt >= (socketUp() ? SAFETY_MS : TICK_MS)) {
@@ -636,7 +636,7 @@
 			!document.body.contains(_host)
 		)
 			return;
-		if (document.hidden || document.querySelector('.ht-modal') || _tab !== 'inbox') return;
+		if (document.hidden || document.querySelector('.hthoai-hop2') || _tab !== 'inbox') return;
 		var needList = _pendingWork.list,
 			needThread = _pendingWork.thread && !!_chon;
 		_pendingWork.list = false;
@@ -673,11 +673,11 @@
 			try {
 				draw(slot);
 			} catch (err) {
-				slot.innerHTML = '<div class="ht-empty">' + esc(err.message) + '</div>';
+				slot.innerHTML = '<div class="hthoai-trong">' + esc(err.message) + '</div>';
 			}
 		} else
 			slot.innerHTML =
-				'<div class="ht-empty">' +
+				'<div class="hthoai-trong">' +
 				esc(window.t('cs.mod_not_ready', { ten: 'chatbots.js' })) +
 				'</div>';
 	}
@@ -687,7 +687,7 @@
 	function renderSub(pane, moduleName, scriptFile) {
 		if (!moduleName) {
 			pane.innerHTML =
-				'<div class="ht-empty">' +
+				'<div class="hthoai-trong">' +
 				esc(window.t('cs.mod_not_ready', { ten: scriptFile })) +
 				'</div>';
 			return;
@@ -695,7 +695,7 @@
 		try {
 			moduleName.render(pane, subPageContext());
 		} catch (err) {
-			pane.innerHTML = '<div class="ht-empty">' + esc(err.message) + '</div>';
+			pane.innerHTML = '<div class="hthoai-trong">' + esc(err.message) + '</div>';
 		}
 	}
 
@@ -838,57 +838,57 @@
 		_fm = false;
 		_wm = false;
 		pane.innerHTML =
-			'<div class="ht-wrap ib-v5">' +
-			'<div class="ht-body">' +
-			'<div class="ht-listcol">' +
+			'<div class="hthoai-bao hthu-v5">' +
+			'<div class="hthoai-than">' +
+			'<div class="hthoai-listcol">' +
 			// Search box with the Filter button, then the "who" and channel dropdowns on one row.
-			'<div class="ib-lhead">' +
-			'<div class="ib-srow"><span class="ib-swrap">' +
+			'<div class="hthu-lhead">' +
+			'<div class="hthu-srow"><span class="hthu-swrap">' +
 			ic('search') +
-			'<input class="ht-search" type="search" placeholder="' +
+			'<input class="hthoai-tim" type="search" placeholder="' +
 			esc(window.t('ib.search_ph')) +
 			'" aria-label="' +
 			esc(window.t('ib.search_ph')) +
 			'">' +
-			'<button type="button" class="ib-fbtn" aria-haspopup="dialog" aria-expanded="false" aria-label="' +
+			'<button type="button" class="hthu-fbtn" aria-haspopup="dialog" aria-expanded="false" aria-label="' +
 			esc(window.t('ib.f_aria')) +
 			'" title="' +
 			esc(window.t('ib.f_aria')) +
 			'">' +
 			ic('sliders-horizontal') +
-			'<span class="ib-fbtn-n" hidden></span></button></span></div>' +
-			'<div class="ib-lrow">' +
-			'<button type="button" class="ib-whobtn" aria-haspopup="menu" aria-expanded="false" aria-label="' +
+			'<span class="hthu-fbtn-so" hidden></span></button></span></div>' +
+			'<div class="hthu-lrow">' +
+			'<button type="button" class="hthu-whobtn" aria-haspopup="menu" aria-expanded="false" aria-label="' +
 			esc(window.t('ib.quick_aria')) +
 			'"></button>' +
-			'<button type="button" class="ib-picker" aria-haspopup="dialog" aria-expanded="false"></button>' +
+			'<button type="button" class="hthu-picker" aria-haspopup="dialog" aria-expanded="false"></button>' +
 			'</div>' +
-			'<div class="ib-activef"></div>' +
-			'<div class="ib-pop ib-wm" role="menu" aria-label="' +
+			'<div class="hthu-activef"></div>' +
+			'<div class="hthu-noi hthu-wm" role="menu" aria-label="' +
 			esc(window.t('ib.quick_aria')) +
 			'" hidden></div>' +
-			'<div class="ib-pop ib-pk" role="dialog" aria-label="' +
+			'<div class="hthu-noi hthu-pk" role="dialog" aria-label="' +
 			esc(window.t('ib.pk_aria')) +
 			'" hidden></div>' +
-			'<div class="ib-pop ib-fm" role="dialog" aria-label="' +
+			'<div class="hthu-noi hthu-fm" role="dialog" aria-label="' +
 			esc(window.t('ib.f_title')) +
 			'" hidden></div>' +
 			'</div>' +
-			'<div class="ht-sdt" role="status" hidden></div>' +
-			'<div class="ht-list"><div class="ht-empty">' +
+			'<div class="hthoai-sdt" role="status" hidden></div>' +
+			'<div class="ht-list"><div class="hthoai-trong">' +
 			esc(window.t('common.loading')) +
 			'</div></div>' +
 			'</div>' +
-			'<div class="ht-thread"><div class="ht-empty ht-thread-empty">' +
+			'<div class="hthoai-luong"><div class="hthoai-trong hthoai-luong-trong">' +
 			ic('messages-square') +
 			'<div>' +
 			esc(window.t('ht.chon_mot')) +
 			'</div></div></div>' +
-			'<div class="ht-info" hidden></div>' +
+			'<div class="hthoai-tin2" hidden></div>' +
 			'</div>' +
 			'</div>';
-		if (_chon) pane.querySelector('.ht-wrap').classList.add('thread-on'); // chat requested by another tab
-		var search = pane.querySelector('.ht-search');
+		if (_chon) pane.querySelector('.hthoai-bao').classList.add('thread-on'); // chat requested by another tab
+		var search = pane.querySelector('.hthoai-tim');
 		// The search text sits in _q and outlives this input (the inbox is rebuilt on each tab
 		// switch); restore it, or the list stays filtered by an invisible query.
 		search.value = _q;
@@ -896,31 +896,31 @@
 			_q = search.value.trim();
 			load();
 		};
-		pane.querySelector('.ib-picker').onclick = function () {
+		pane.querySelector('.hthu-picker').onclick = function () {
 			setPop(_pick ? '' : 'pick');
 		};
-		pane.querySelector('.ib-fbtn').onclick = function () {
+		pane.querySelector('.hthu-fbtn').onclick = function () {
 			setPop(_fm ? '' : 'fm');
 		};
-		pane.querySelector('.ib-whobtn').onclick = function () {
+		pane.querySelector('.hthu-whobtn').onclick = function () {
 			setPop(_wm ? '' : 'who');
 		};
-		pane.querySelector('.ib-wm').onclick = function (evt) {
-			var option = evt.target.closest && evt.target.closest('.ib-wm-o');
+		pane.querySelector('.hthu-wm').onclick = function (evt) {
+			var option = evt.target.closest && evt.target.closest('.hthu-wm-o5');
 			if (!option) return;
 			_who = option.dataset.who || '';
 			setPop('');
 			onFilterChange();
-			focusOpener('.ib-whobtn');
+			focusOpener('.hthu-whobtn');
 		};
-		pane.querySelector('.ib-activef').onclick = function (evt) {
+		pane.querySelector('.hthu-activef').onclick = function (evt) {
 			var chipBtn = evt.target.closest && evt.target.closest('button[data-k]');
 			if (!chipBtn) return;
 			dropFilter(chipBtn.dataset.k, chipBtn.dataset.v);
 			onFilterChange();
 		};
-		var pickerEl = pane.querySelector('.ib-pk'),
-			filterMenu = pane.querySelector('.ib-fm');
+		var pickerEl = pane.querySelector('.hthu-pk'),
+			filterMenu = pane.querySelector('.hthu-fm');
 		pickerEl.addEventListener('input', pickerTyped);
 		pickerEl.addEventListener('change', pickerToggled);
 		pickerEl.addEventListener('click', pickerClicked);
@@ -1001,7 +1001,7 @@
 		if (!_host || !view) return;
 		var accounts = accList();
 		var summary = view.pickerSummary(accounts, _accs);
-		var pickBtn = _host.querySelector('.ib-picker');
+		var pickBtn = _host.querySelector('.hthu-picker');
 		if (pickBtn) {
 			var channelIds = summary.channels.length ? summary.channels : [];
 			if (!channelIds.length)
@@ -1011,7 +1011,7 @@
 			var subtitle = summary.one ? channelLabel(summary.one.channel) : summary.sub;
 			// Single line; the full set of picked names goes in the tooltip.
 			var placeholderHtml =
-				'<span class="ib-stack">' +
+				'<span class="hthu-stack">' +
 				channelIds
 					.slice(0, 3)
 					.map(function (channelId) {
@@ -1019,7 +1019,7 @@
 					})
 					.join('') +
 				'</span>' +
-				'<span class="ib-pk-tt"><b>' +
+				'<span class="hthu-pk-tt"><b>' +
 				esc(summary.title) +
 				'</b></span>' +
 				ic('chevron-down');
@@ -1029,7 +1029,7 @@
 			}
 			pickBtn.title = subtitle ? summary.title + ': ' + subtitle : summary.title;
 		}
-		var whoBtn = _host.querySelector('.ib-whobtn');
+		var whoBtn = _host.querySelector('.hthu-whobtn');
 		if (whoBtn) {
 			var whoHtml = view.whoButtonHtml(_who, _whoCounts, ic);
 			if (whoBtn.dataset.sig !== whoHtml) {
@@ -1042,12 +1042,12 @@
 		var chipList = view.activeChips(state, _tags, _botList);
 		if (_channelFilter)
 			chipList.unshift({ k: 'channel', v: '', text: channelLabel(_channelFilter) });
-		var activeBar = _host.querySelector('.ib-activef');
+		var activeBar = _host.querySelector('.hthu-activef');
 		if (activeBar)
 			activeBar.innerHTML = chipList
 				.map(function (chip) {
 					return (
-						'<span class="ib-fchip"><span>' +
+						'<span class="hthu-fchip"><span>' +
 						esc(chip.text) +
 						'</span><button type="button" data-k="' +
 						esc(chip.k) +
@@ -1062,10 +1062,10 @@
 				})
 				.join('');
 		var activeCount = filters ? filters.activeCount(state) : 0;
-		var filterBtn = _host.querySelector('.ib-fbtn');
+		var filterBtn = _host.querySelector('.hthu-fbtn');
 		if (filterBtn) {
 			filterBtn.classList.toggle('on', activeCount > 0);
-			var countEl = filterBtn.querySelector('.ib-fbtn-n');
+			var countEl = filterBtn.querySelector('.hthu-fbtn-so');
 			if (countEl) {
 				countEl.textContent = String(activeCount);
 				countEl.hidden = !activeCount;
@@ -1103,11 +1103,11 @@
 		if (_pick) _pickerQuery = '';
 		paintPops();
 		var focusSel = _pick
-			? _host.querySelector('.ib-pk .ib-pk-q')
+			? _host.querySelector('.hthu-pk .hthu-pk-q')
 			: _fm
-				? _host.querySelector('.ib-fm .ib-fm-cat.on')
+				? _host.querySelector('.hthu-fm .hthu-fm-loai.on')
 				: _wm
-					? _host.querySelector('.ib-wm .ib-wm-o.on')
+					? _host.querySelector('.hthu-wm .hthu-wm-o5.on')
 					: null;
 		if (focusSel) focusSel.focus();
 	}
@@ -1116,12 +1116,12 @@
 		var view = window.NaotaInboxV5,
 			filters = window.NaotaConvFilters;
 		if (!_host || !view) return;
-		var pickerEl = _host.querySelector('.ib-pk'),
-			filterMenu = _host.querySelector('.ib-fm'),
-			whoMenu = _host.querySelector('.ib-wm');
-		var pickBtn = _host.querySelector('.ib-picker'),
-			filterBtn = _host.querySelector('.ib-fbtn'),
-			whoBtn = _host.querySelector('.ib-whobtn');
+		var pickerEl = _host.querySelector('.hthu-pk'),
+			filterMenu = _host.querySelector('.hthu-fm'),
+			whoMenu = _host.querySelector('.hthu-wm');
+		var pickBtn = _host.querySelector('.hthu-picker'),
+			filterBtn = _host.querySelector('.hthu-fbtn'),
+			whoBtn = _host.querySelector('.hthu-whobtn');
 		if (pickBtn) pickBtn.setAttribute('aria-expanded', String(_pick));
 		if (filterBtn) filterBtn.setAttribute('aria-expanded', String(_fm));
 		if (whoBtn) whoBtn.setAttribute('aria-expanded', String(_wm));
@@ -1155,11 +1155,11 @@
 	}
 
 	function pickerTyped(evt) {
-		if (!evt.target.classList.contains('ib-pk-q')) return;
+		if (!evt.target.classList.contains('hthu-pk-q')) return;
 		_pickerQuery = evt.target.value;
 		var caret = evt.target.selectionStart;
 		paintPops();
-		var queryEl = _host && _host.querySelector('.ib-pk .ib-pk-q');
+		var queryEl = _host && _host.querySelector('.hthu-pk .hthu-pk-q');
 		if (queryEl) {
 			queryEl.focus();
 			try {
@@ -1216,7 +1216,7 @@
 			paintPops();
 		} else if (btn.classList.contains('ib-pk-done')) {
 			setPop('');
-			focusOpener('.ib-picker');
+			focusOpener('.hthu-picker');
 		} else if (btn.classList.contains('ib-pk-manage')) {
 			setPop('');
 			selectTab('bot');
@@ -1252,19 +1252,19 @@
 						? '.ib-fm-pinned'
 						: '.ib-fm-contact';
 		paintPops();
-		var refocusEl = _host && _host.querySelector('.ib-fm ' + refocusSel);
+		var refocusEl = _host && _host.querySelector('.hthu-fm ' + refocusSel);
 		if (refocusEl) refocusEl.focus();
 	}
 
 	function filterMenuClicked(evt) {
 		var btn = evt.target.closest && evt.target.closest('button');
 		if (!btn) return;
-		if (btn.classList.contains('ib-fm-cat')) {
+		if (btn.classList.contains('hthu-fm-loai')) {
 			_filterMenuTab = btn.dataset.cat;
 			paintPops();
-			var activeCat = _host.querySelector('.ib-fm-cat[data-cat="' + _filterMenuTab + '"]');
+			var activeCat = _host.querySelector('.hthu-fm-loai[data-cat="' + _filterMenuTab + '"]');
 			if (activeCat) activeCat.focus();
-		} else if (btn.classList.contains('ib-fm-cal')) {
+		} else if (btn.classList.contains('hthu-fm-cal')) {
 			// Custom day range (date-range.js) opens on top of the Filter menu.
 			if (window.NaotaDateRange)
 				window.NaotaDateRange.open(
@@ -1282,7 +1282,7 @@
 			paintPops();
 		} else if (btn.classList.contains('ib-fm-done')) {
 			setPop('');
-			focusOpener('.ib-fbtn');
+			focusOpener('.hthu-fbtn');
 		}
 	}
 
@@ -1320,23 +1320,23 @@
 			var target = evt.target;
 			if (
 				target.closest &&
-				(target.closest('.ib-pop') ||
-					target.closest('.ib-picker') ||
-					target.closest('.ib-fbtn') ||
-					target.closest('.ib-whobtn') ||
-					target.closest('.dr-pop'))
+				(target.closest('.hthu-noi') ||
+					target.closest('.hthu-picker') ||
+					target.closest('.hthu-fbtn') ||
+					target.closest('.hthu-whobtn') ||
+					target.closest('.khoang-noi'))
 			)
 				return;
 			setPop('');
 		});
 		document.addEventListener('keydown', function (evt) {
-			if (evt.key !== 'Escape' || !_host || document.querySelector('.dr-pop')) return;
+			if (evt.key !== 'Escape' || !_host || document.querySelector('.khoang-noi')) return;
 			if (_msheet) {
 				setSheet(false);
 				return;
 			}
 			if (!_pick && !_fm && !_wm) return;
-			var openerSel = _pick ? '.ib-picker' : _wm ? '.ib-whobtn' : '.ib-fbtn';
+			var openerSel = _pick ? '.hthu-picker' : _wm ? '.hthu-whobtn' : '.hthu-fbtn';
 			setPop('');
 			focusOpener(openerSel);
 		});
@@ -1352,7 +1352,7 @@
 	// Hint under the search box when it holds a phone number: whose Zalo it is, no chat yet, or
 	// Zalo did not answer. Nothing when the matching chat is already in the list.
 	function drawPhoneHint(payload, searching) {
-		var slot = _host && _host.querySelector('.ht-sdt');
+		var slot = _host && _host.querySelector('.hthoai-sdt');
 		if (!slot) return;
 		var lines = [];
 		if (searching) {
@@ -1443,7 +1443,7 @@
 			if (!quiet) drawPhoneHint(null, false);
 			if (!quiet)
 				listEl.innerHTML =
-					'<div class="ht-empty">' +
+					'<div class="hthoai-trong">' +
 					esc(window.t('ht.loi_tai')) +
 					' ' +
 					esc(err.message) +
@@ -1512,11 +1512,11 @@
 				.toUpperCase() || '?';
 		var isGroup = conv.chat_type === 'group';
 		return (
-			'<span class="ht-item-ava' +
+			'<span class="hthoai-muc-anhdd2' +
 			(isGroup ? ' g' : '') +
 			'" aria-hidden="true">' +
 			(isGroup ? ic('users') : esc(initial)) +
-			'<span class="ib-kl">' +
+			'<span class="hthu-kl">' +
 			badgeOf(conv, '21px') +
 			'</span>' +
 			(conv.unread_count ? '<span class="ht-item-ava-dot"></span>' : '') +
@@ -1558,7 +1558,7 @@
 					: hasSource)
 			) {
 				listEl.innerHTML =
-					'<div class="ht-empty">' +
+					'<div class="hthoai-trong">' +
 					ic(_who === 'you' ? 'circle-check' : 'messages-square') +
 					'<b>' +
 					esc(window.t(EMPTY_WHO[_who] || 'ib.empty_you')) +
@@ -1576,7 +1576,7 @@
 			var menuFiltered =
 				window.NaotaConvFilters.activeCount(Object.assign(filterState(), { channel: '' })) > 0;
 			listEl.innerHTML =
-				'<div class="ht-empty">' +
+				'<div class="hthoai-trong">' +
 				ic('messages-square') +
 				'<b>' +
 				esc(filtered || _who ? window.t('ht.khong_khop') : window.t('ht.chua_co')) +
@@ -1610,14 +1610,14 @@
 		var active = document.activeElement,
 			focusKeep = null;
 		if (active && listEl.contains(active) && active.closest) {
-			var rowEl = active.closest('.ht-item');
+			var rowEl = active.closest('.hthoai-muc');
 			if (rowEl)
 				focusKeep = {
 					id: rowEl.dataset.id,
-					sel: active.classList.contains('ht-rmore')
-						? '.ht-rmore'
-						: active.classList.contains('ht-pin')
-							? '.ht-pin'
+					sel: active.classList.contains('hthoai-rmore')
+						? '.hthoai-rmore'
+						: active.classList.contains('hthoai-ghim')
+							? '.hthoai-ghim'
 							: '',
 				};
 		}
@@ -1641,7 +1641,7 @@
 			var tagChips = filters && conv.tags && conv.tags.length ? filters.tagChips(conv.tags, 2) : '';
 			var accountName = multiAccount ? accLabel(conv) : '';
 			return (
-				'<button type="button" class="ht-item w-' +
+				'<button type="button" class="hthoai-muc w-' +
 				whoKey +
 				(conv.id === _chon ? ' on' : '') +
 				(conv.unread_count ? ' unread' : '') +
@@ -1654,26 +1654,26 @@
 				esc(accountName ? accountName + ' · ' + sentence : sentence) +
 				'">' +
 				avatarMarkup(conv, name) +
-				'<span class="ht-item-text">' +
-				'<span class="ht-item-top"><strong>' +
+				'<span class="hthoai-muc-chu">' +
+				'<span class="hthoai-muc-tren"><strong>' +
 				esc(name) +
 				'</strong>' +
 				(conv.contact
-					? '<span class="ht-has-contact" title="' +
+					? '<span class="hthoai-has-contact" title="' +
 						esc(window.t('ht.contact_left', { v: conv.contact })) +
 						'">' +
 						ic(conv.contact.indexOf('@') > 0 ? 'mail' : 'phone') +
 						'</span>'
 					: '') +
 				(conv.hidden
-					? '<span class="ht-hid-mark" title="' +
+					? '<span class="hthoai-hid-dau2" title="' +
 						esc(window.t('ht.rm_hidden_mark')) +
 						'">' +
 						ic('eye-off') +
 						'</span>'
 					: '') +
 				(conv.pinned
-					? '<span class="ht-pin on" role="button" tabindex="0" title="' +
+					? '<span class="hthoai-ghim on" role="button" tabindex="0" title="' +
 						esc(window.t('proj.pin_off')) +
 						'" aria-label="' +
 						esc(window.t('proj.pin_off')) +
@@ -1681,10 +1681,10 @@
 						ic('pin') +
 						'</span>'
 					: '') +
-				'<small class="ht-item-time">' +
+				'<small class="hthoai-muc-gio">' +
 				esc(timeLabel(conv.last_message_at)) +
 				'</small>' +
-				'<span class="ht-rmore" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="' +
+				'<span class="hthoai-rmore" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="' +
 				!!(_rm && _rm.id === conv.id) +
 				'" aria-label="' +
 				esc(window.t('ht.rm_more', { name: name })) +
@@ -1693,9 +1693,9 @@
 				'">' +
 				ic('ellipsis') +
 				'</span></span>' +
-				'<span class="ht-item-sub">' +
+				'<span class="hthoai-muc-duoi">' +
 				'<small>' +
-				(prefix ? '<span class="ib-pre">' + esc(prefix) + ' </span>' : '') +
+				(prefix ? '<span class="hthu-pre">' + esc(prefix) + ' </span>' : '') +
 				esc(
 					window.NaotaHtMedia
 						? window.NaotaHtMedia.tomTat(conv.last_message || '', window.t)
@@ -1704,26 +1704,26 @@
 				'</small>' +
 				// Grey total of messages; the red number counts unread only.
 				(conv.message_count
-					? '<span class="ht-count" title="' +
+					? '<span class="hthoai-dem" title="' +
 						esc(window.t('ht.so_tin_title', { count: conv.message_count })) +
 						'">' +
 						esc(window.t('sess.msgs', { count: conv.message_count })) +
 						'</span>'
 					: '') +
 				(conv.unread_count
-					? '<span class="ht-badge" title="' +
+					? '<span class="hthoai-huy" title="' +
 						esc(window.t('ht.chua_doc_title', { count: conv.unread_count })) +
 						'">' +
 						conv.unread_count +
 						'</span>'
 					: '') +
 				'</span>' +
-				(tagChips ? '<span class="ht-item-utags">' + tagChips + '</span>' : '') +
+				(tagChips ? '<span class="hthoai-muc-utags">' + tagChips + '</span>' : '') +
 				'</span></button>'
 			);
 		});
 		var footer = _listHasMore
-			? '<div class="ht-more"><button type="button" class="s-btn-ghost ht-more-b">' +
+			? '<div class="hthoai-them"><button type="button" class="s-btn-ghost ht-more-b">' +
 				esc(window.t('ht.xem_them')) +
 				'</button></div>'
 			: '';
@@ -1754,14 +1754,14 @@
 			}
 		} else {
 			listEl.innerHTML = rowHtml.join('') + footer;
-			listEl.querySelectorAll('.ht-item').forEach(wireRow);
+			listEl.querySelectorAll('.hthoai-muc').forEach(wireRow);
 		}
 		_rowIds = rowIds;
 		_rowHtml = rowHtml;
 		_rowFoot = footer;
 		// More pages: a "More" button and auto loading near the bottom. Scroll events are used rather
 		// than IntersectionObserver because they always fire and are testable.
-		var moreEl = listEl.querySelector('.ht-more');
+		var moreEl = listEl.querySelector('.hthoai-them');
 		if (moreEl) moreEl.querySelector('.ht-more-b').onclick = loadMore;
 		listEl.onscroll = function () {
 			if (_listHasMore && listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 240)
@@ -1770,7 +1770,7 @@
 		if (_listHasMore && listEl.clientHeight > 0 && listEl.scrollHeight <= listEl.clientHeight + 40)
 			loadMore(); // first page too short to scroll: load more; height 0 means hidden, not measured yet
 		if (focusKeep) {
-			var keptRow = listEl.querySelector('.ht-item[data-id="' + focusKeep.id + '"]');
+			var keptRow = listEl.querySelector('.hthoai-muc[data-id="' + focusKeep.id + '"]');
 			var keptTarget = keptRow && (focusKeep.sel ? keptRow.querySelector(focusKeep.sel) : keptRow);
 			if (keptTarget) {
 				try {
@@ -1790,20 +1790,20 @@
 	// Event handlers for one row, attached again whenever the row is rebuilt.
 	function wireRow(row) {
 		row.onclick = function (evt) {
-			if (evt.target && evt.target.closest && evt.target.closest('.ht-pin')) {
+			if (evt.target && evt.target.closest && evt.target.closest('.hthoai-ghim')) {
 				evt.stopPropagation();
 				togglePin(row);
 				return;
 			}
 			// "..." opens the menu, never the chat.
-			if (evt.target && evt.target.closest && evt.target.closest('.ht-rmore')) {
+			if (evt.target && evt.target.closest && evt.target.closest('.hthoai-rmore')) {
 				evt.stopPropagation();
 				toggleRowMenu(row, false);
 				return;
 			}
 			openConv(parseInt(row.dataset.id, 10));
 		};
-		var pinBtn = row.querySelector('.ht-pin');
+		var pinBtn = row.querySelector('.hthoai-ghim');
 		if (pinBtn)
 			pinBtn.onkeydown = function (evt) {
 				if (evt.key === 'Enter' || evt.key === ' ') {
@@ -1812,7 +1812,7 @@
 					togglePin(row);
 				}
 			};
-		var moreBtn = row.querySelector('.ht-rmore');
+		var moreBtn = row.querySelector('.hthoai-rmore');
 		if (moreBtn)
 			moreBtn.onkeydown = function (evt) {
 				if (evt.key === 'Enter' || evt.key === ' ' || evt.key === 'ArrowDown') {
@@ -1881,8 +1881,8 @@
 		return document.getElementById('htRowMenu');
 	}
 	function rmAnchor() {
-		var rowEl = _host && _rm && _host.querySelector('.ht-item[data-id="' + _rm.id + '"]');
-		return rowEl ? rowEl.querySelector('.ht-rmore') || rowEl : null;
+		var rowEl = _host && _rm && _host.querySelector('.hthoai-muc[data-id="' + _rm.id + '"]');
+		return rowEl ? rowEl.querySelector('.hthoai-rmore') || rowEl : null;
 	}
 
 	function toggleRowMenu(rowEl, byKeyboard) {
@@ -1917,10 +1917,10 @@
 	// Keep the open row's "..." visible and its time hidden while the menu is up.
 	function flagMenuRow() {
 		if (!_host) return;
-		_host.querySelectorAll('.ht-item').forEach(function (rowEl) {
+		_host.querySelectorAll('.hthoai-muc').forEach(function (rowEl) {
 			var isOpen = !!(_rm && String(_rm.id) === rowEl.dataset.id);
 			rowEl.classList.toggle('menu-on', isOpen);
-			var moreBtn = rowEl.querySelector('.ht-rmore');
+			var moreBtn = rowEl.querySelector('.hthoai-rmore');
 			if (moreBtn) moreBtn.setAttribute('aria-expanded', String(isOpen));
 		});
 	}
@@ -1941,7 +1941,7 @@
 		if (onPhone && !document.getElementById('htRowMenuBg')) {
 			var backdrop = document.createElement('div');
 			backdrop.id = 'htRowMenuBg';
-			backdrop.className = 'ht-rsheet-bg';
+			backdrop.className = 'hthoai-rsheet-nen';
 			backdrop.onclick = function () {
 				closeRowMenu(false);
 			};
@@ -1953,10 +1953,10 @@
 		else if (_rm.view === 'copy') {
 			// No clipboard (plain http): show the value selected for manual copy.
 			items =
-				'<div class="ht-rm-copy"><div>' +
+				'<div class="hthoai-xoa-chep"><div>' +
 				esc(window.t('ht.rm_copy_manual')) +
 				'</div>' +
-				'<input class="ht-rm-copyval" readonly value="' +
+				'<input class="hthoai-xoa-copyval" readonly value="' +
 				esc(conv.contact || '') +
 				'" aria-label="' +
 				esc(
@@ -1966,32 +1966,32 @@
 				) +
 				'"></div>';
 		} else items = filters.rowMenuHtml(filters.rowMenuItems(conv), ic, _rm.done);
-		menu.className = 'ht-rmenu' + (onPhone ? ' ht-rsheet' : '');
+		menu.className = 'hthoai-rmenu' + (onPhone ? ' ht-rsheet' : '');
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', window.t('ht.rm_menu', { name: name }));
 		menu.innerHTML =
 			(onPhone
-				? '<div class="ht-rsheet-h"><span class="ht-rsheet-grip" aria-hidden="true"></span><b>' +
+				? '<div class="hthoai-rsheet-dauh"><span class="hthoai-rsheet-cam" aria-hidden="true"></span><b>' +
 					esc(name) +
 					'</b></div>'
 				: '') +
 			items +
 			(_rm.err
-				? '<div class="ht-rm-err" role="alert">' +
+				? '<div class="hthoai-xoa-loi" role="alert">' +
 					ic('triangle-alert') +
 					' <span>' +
 					esc(_rm.err) +
 					'</span></div>'
 				: '');
 		placeRowMenu();
-		var copyEl = menu.querySelector('.ht-rm-copyval');
+		var copyEl = menu.querySelector('.hthoai-xoa-copyval');
 		if (copyEl) {
 			copyEl.focus();
 			copyEl.select();
 			return;
 		}
 		if (focusFirstItem) {
-			var firstItem = menu.querySelector('.ht-rm-it');
+			var firstItem = menu.querySelector('.hthoai-xoa-it');
 			// Mouse opens leave focus alone; keyboard and touch move focus into the menu.
 			if (firstItem && (_rm.kb || onPhone)) firstItem.focus();
 			else if (menu.focus) {
@@ -2035,11 +2035,11 @@
 				var menu = menuNode();
 				if (menu && menu.contains(evt.target)) return;
 				// the row's own "..." closes it through its click handler
-				var moreBtn = evt.target.closest && evt.target.closest('.ht-rmore');
+				var moreBtn = evt.target.closest && evt.target.closest('.hthoai-rmore');
 				if (
 					moreBtn &&
-					moreBtn.closest('.ht-item') &&
-					moreBtn.closest('.ht-item').dataset.id === String(_rm.id)
+					moreBtn.closest('.hthoai-muc') &&
+					moreBtn.closest('.hthoai-muc').dataset.id === String(_rm.id)
 				)
 					return;
 				if (evt.target.id === 'htRowMenuBg') return;
@@ -2072,7 +2072,7 @@
 			closeRowMenu(false);
 			return;
 		}
-		var items = [].slice.call(menu.querySelectorAll('.ht-rm-it'));
+		var items = [].slice.call(menu.querySelectorAll('.hthoai-xoa-it'));
 		if (!items.length) return;
 		var pos = items.indexOf(document.activeElement);
 		if (evt.key === 'ArrowDown') {
@@ -2103,7 +2103,7 @@
 	}
 
 	function rowMenuClick(evt) {
-		var item = evt.target.closest && evt.target.closest('.ht-rm-it');
+		var item = evt.target.closest && evt.target.closest('.hthoai-xoa-it');
 		if (!item || !_rm) return;
 		evt.stopPropagation();
 		var action = item.dataset.act,
@@ -2217,15 +2217,15 @@
 	async function openProfileSheet(convId) {
 		var conv = menuConv(convId) || (_conv && _conv.id === convId ? _conv : null) || { id: convId };
 		var sheet = el(
-			'<div class="ht-modal"><div class="ht-form ht-prof" role="dialog" aria-label="' +
+			'<div class="hthoai-hop2"><div class="hthoai-phieu hthoai-prof" role="dialog" aria-label="' +
 				esc(window.t('ht.rm_profile')) +
 				'">' +
-				'<div class="ht-prof-body">' +
+				'<div class="hthoai-prof-than">' +
 				spin() +
 				' ' +
 				esc(window.t('ht.prof_loading')) +
 				'</div>' +
-				'<div class="ht-form-acts"><button class="s-btn-ghost ht-close" type="button">' +
+				'<div class="hthoai-phieu-lam"><button class="s-btn-ghost ht-close" type="button">' +
 				esc(window.t('common.close')) +
 				'</button></div>' +
 				'</div></div>',
@@ -2238,21 +2238,21 @@
 			if (evt.target === sheet) close();
 		};
 		sheet.querySelector('.ht-close').onclick = close;
-		var bodyEl = sheet.querySelector('.ht-prof-body');
+		var bodyEl = sheet.querySelector('.hthoai-prof-than');
 		try {
 			var profile = await api('/conversations/' + convId + '/profile');
 			var displayName = profile.name || displayNameOf(conv);
 			bodyEl.innerHTML =
 				(profile.picture
-					? '<img class="ht-prof-pic" alt="" src="' + esc(profile.picture) + '">'
-					: '<span class="ht-prof-pic ht-prof-none">' +
+					? '<img class="hthoai-prof-pic" alt="" src="' + esc(profile.picture) + '">'
+					: '<span class="hthoai-prof-pic hthoai-prof-khong">' +
 						esc(
 							String(displayName || '?')
 								.charAt(0)
 								.toUpperCase(),
 						) +
 						'</span>') +
-				'<div class="ht-prof-name"><b>' +
+				'<div class="hthoai-prof-ten"><b>' +
 				esc(displayName) +
 				'</b>' +
 				(profile.username
@@ -2262,10 +2262,10 @@
 					: '') +
 				'</div>' +
 				(profile.phone
-					? '<div class="ht-prof-row">' + ic('phone') + ' ' + esc(profile.phone) + '</div>'
+					? '<div class="hthoai-prof-hang">' + ic('phone') + ' ' + esc(profile.phone) + '</div>'
 					: '') +
 				(profile.url
-					? '<a class="s-btn ht-prof-open" href="' +
+					? '<a class="s-btn hthoai-prof-mo" href="' +
 						esc(profile.url) +
 						'" target="_blank" rel="noopener">' +
 						ic('external-link') +
@@ -2273,10 +2273,10 @@
 						esc(window.t('ht.prof_open')) +
 						'</a>'
 					: '') +
-				(profile.note ? '<div class="ht-prof-note">' + esc(profile.note) + '</div>' : '');
+				(profile.note ? '<div class="hthoai-prof-ghi">' + esc(profile.note) + '</div>' : '');
 		} catch (err) {
 			bodyEl.innerHTML =
-				'<div class="ht-prof-note">' + ic('triangle-alert') + ' ' + esc(err.message) + '</div>';
+				'<div class="hthoai-prof-ghi">' + ic('triangle-alert') + ' ' + esc(err.message) + '</div>';
 		}
 	}
 
@@ -2507,7 +2507,7 @@
 			var tagAttr = sourceBtn && sourceBtn.dataset.tag;
 			drawRowMenu(false);
 			var refocus =
-				tagAttr && menuNode() && menuNode().querySelector('.ht-rm-tag[data-tag="' + tagAttr + '"]');
+				tagAttr && menuNode() && menuNode().querySelector('.hthoai-xoa-nhan[data-tag="' + tagAttr + '"]');
 			if (refocus) refocus.focus();
 		}
 		_listSig = '';
@@ -2569,7 +2569,7 @@
 		}
 		_rm.done = 'copy';
 		drawRowMenu(false);
-		var item = menuNode() && menuNode().querySelector('.ht-rm-it[data-act="copy"]');
+		var item = menuNode() && menuNode().querySelector('.hthoai-xoa-it[data-act="copy"]');
 		if (item) item.focus();
 		setTimeout(function () {
 			if (_rm && _rm.id === convId && _rm.done === 'copy') closeRowMenu(true);
@@ -2601,7 +2601,7 @@
 		_olderLeft = false;
 		_olderLoading = false;
 		_headSig = ''; // other chat: start again from the newest messages
-		_host.querySelector('.ht-wrap').classList.add('thread-on');
+		_host.querySelector('.hthoai-bao').classList.add('thread-on');
 		// React at once: move the highlight instead of redrawing the list and show the cached copy
 		// (or a loading line); only newer messages are fetched.
 		markRow(convId);
@@ -2619,10 +2619,10 @@
 		} else {
 			_pins = [];
 			stashBox();
-			var threadEl = _host.querySelector('.ht-thread');
+			var threadEl = _host.querySelector('.hthoai-luong');
 			if (threadEl)
 				threadEl.innerHTML =
-					'<div class="ht-empty ht-thread-empty pg-loading">' +
+					'<div class="hthoai-trong hthoai-luong-trong pg-loading">' +
 					esc(window.t('common.loading')) +
 					'</div>';
 		}
@@ -2635,9 +2635,9 @@
 	function markRow(convId) {
 		var listEl = _host && _host.querySelector('.ht-list');
 		if (!listEl) return;
-		var prevRow = listEl.querySelector('.ht-item.on');
+		var prevRow = listEl.querySelector('.hthoai-muc.on');
 		if (prevRow) prevRow.classList.remove('on');
-		var rowEl = listEl.querySelector('.ht-item[data-id="' + convId + '"]');
+		var rowEl = listEl.querySelector('.hthoai-muc[data-id="' + convId + '"]');
 		if (rowEl) rowEl.classList.add('on');
 	}
 
@@ -2676,13 +2676,13 @@
 		_msheet = false;
 		_privFor = null;
 		_cmtReply = null;
-		var wrap = _host.querySelector('.ht-wrap');
+		var wrap = _host.querySelector('.hthoai-bao');
 		if (wrap) wrap.classList.remove('thread-on');
 		stashBox();
-		var threadEl = _host.querySelector('.ht-thread');
+		var threadEl = _host.querySelector('.hthoai-luong');
 		if (threadEl)
 			threadEl.innerHTML =
-				'<div class="ht-empty ht-thread-empty">' +
+				'<div class="hthoai-trong hthoai-luong-trong">' +
 				ic('messages-square') +
 				'<div>' +
 				esc(window.t('ht.chon_mot')) +
@@ -2695,7 +2695,7 @@
 	async function loadThread(quiet, markRead, waitFor) {
 		if (!_chon) return;
 		var convId = _chon;
-		var threadEl = _host.querySelector('.ht-thread');
+		var threadEl = _host.querySelector('.hthoai-luong');
 		if (!threadEl) return;
 		// Empty thread: fetch the newest page. Otherwise ask only for messages after the last one,
 		// so the reader is not pulled away and the thread is not redrawn.
@@ -2767,7 +2767,7 @@
 			if (markRead) forgetThread(convId);
 			if (!quiet && firstLoad)
 				threadEl.innerHTML =
-					'<div class="ht-empty">' +
+					'<div class="hthoai-trong">' +
 					esc(window.t('ht.loi_tai')) +
 					' ' +
 					esc(err.message) +
@@ -2777,7 +2777,7 @@
 		// Redraw the head (name, switches, status, actions, silence reason) only when its inputs
 		// change or _threadSig is cleared; otherwise append new messages.
 		var metaNow = metaSig();
-		if (firstLoad || !_threadSig || metaNow !== _headSig || !threadEl.querySelector('.ht-msgs')) {
+		if (firstLoad || !_threadSig || metaNow !== _headSig || !threadEl.querySelector('.hthoai-cactin')) {
 			_headSig = metaNow;
 			_threadSig = 'x';
 			drawThread();
@@ -2828,11 +2828,11 @@
 
 	// Append messages before the silence line. Follow them down if at the bottom; stay put if reading.
 	function appendMessages(incoming) {
-		var msgsEl = _host && _host.querySelector('.ht-thread .ht-msgs');
+		var msgsEl = _host && _host.querySelector('.hthoai-luong .hthoai-cactin');
 		if (!msgsEl) return drawThread();
 		var atBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
 		var markup = incoming.map(renderMessage).join('');
-		var silentLine = msgsEl.querySelector('.ht-silent');
+		var silentLine = msgsEl.querySelector('.hthoai-silent');
 		if (silentLine) silentLine.insertAdjacentHTML('beforebegin', markup);
 		else msgsEl.insertAdjacentHTML('beforeend', markup);
 		if (atBottom) msgsEl.scrollTop = msgsEl.scrollHeight;
@@ -2840,7 +2840,7 @@
 
 	function olderBtnHtml() {
 		return _olderLeft
-			? '<button type="button" class="ht-older">' + esc(window.t('ht.tin_cu')) + '</button>'
+			? '<button type="button" class="hthoai-cu">' + esc(window.t('ht.tin_cu')) + '</button>'
 			: '';
 	}
 
@@ -2849,10 +2849,10 @@
 	async function loadOlder() {
 		if (_olderLoading || !_olderLeft || !_chon || !_msgs.length || !_host) return;
 		var convId = _chon;
-		var msgsEl = _host.querySelector('.ht-thread .ht-msgs');
+		var msgsEl = _host.querySelector('.hthoai-luong .hthoai-cactin');
 		if (!msgsEl) return;
 		_olderLoading = true;
-		var olderBtn = msgsEl.querySelector('.ht-older');
+		var olderBtn = msgsEl.querySelector('.hthoai-cu');
 		if (olderBtn) {
 			olderBtn.disabled = true;
 			olderBtn.classList.add('busy');
@@ -2870,11 +2870,11 @@
 			}
 			var older = data.messages || [];
 			_olderLeft = !!data.has_more && older.length > 0;
-			var msgsNow = _host.querySelector('.ht-thread .ht-msgs');
+			var msgsNow = _host.querySelector('.hthoai-luong .hthoai-cactin');
 			if (older.length && msgsNow) {
 				_msgs = older.concat(_msgs);
 				var fromBottom = msgsNow.scrollHeight - msgsNow.scrollTop;
-				var oldBtn = msgsNow.querySelector('.ht-older');
+				var oldBtn = msgsNow.querySelector('.hthoai-cu');
 				if (oldBtn) oldBtn.parentNode.removeChild(oldBtn);
 				msgsNow.insertAdjacentHTML(
 					'afterbegin',
@@ -2903,7 +2903,7 @@
 	}
 
 	function wireOlderBtn(msgsEl) {
-		var olderBtn = msgsEl.querySelector('.ht-older');
+		var olderBtn = msgsEl.querySelector('.hthoai-cu');
 		if (olderBtn) olderBtn.onclick = loadOlder;
 	}
 
@@ -2915,18 +2915,18 @@
 	// modes, or the allow/let A.I. actions) with one status sentence, the messages, the draft
 	// box and the composer with an A.I. reply button next to Send.
 	function drawThread() {
-		var threadEl = _host.querySelector('.ht-thread');
+		var threadEl = _host.querySelector('.hthoai-luong');
 		if (!threadEl) return;
 		var view = window.NaotaInboxV5;
 		var conv = _conv || {};
 		var name = conv.title || conv.customer_name || conv.external_chat_id;
 		var canSend = canDo(conv.channel, 'tra_loi_tu_naota');
-		var scroller = threadEl.querySelector('.ht-msgs');
+		var scroller = threadEl.querySelector('.hthoai-cactin');
 		var atBottom =
 			!scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
 		var fromBottom = scroller ? scroller.scrollHeight - scroller.scrollTop : 0; // redraw while reading mid thread: keep the spot, measured from the bottom
 		// Keep half typed text and the caret through the redraw.
-		var prevInput = threadEl.querySelector('.ib-cin textarea');
+		var prevInput = threadEl.querySelector('.hthu-cin textarea');
 		var typedText = prevInput ? prevInput.value : '',
 			wasTyping = !!(prevInput && document.activeElement === prevInput);
 		// A different box (public reply, private message or another chat): typed words stay with
@@ -2942,7 +2942,7 @@
 			typedText = _boxText[nextKey] || '';
 			delete _boxText[nextKey];
 		}
-		var prevDraft = threadEl.querySelector('.ib-draft-t'),
+		var prevDraft = threadEl.querySelector('.hthu-nhap-chu'),
 			wasEditing = !!(prevDraft && document.activeElement === prevDraft);
 		var whoKey = view && view.WHO.indexOf(conv.who) >= 0 ? conv.who : 'log';
 		var modeBar = view ? view.modeBarHtml(conv, ic) : '';
@@ -2961,19 +2961,19 @@
 		var priv = privOn(conv);
 		threadEl.innerHTML = priv
 			? privateViewHtml(conv, priv) + composeHtml(conv)
-			: '<div class="ht-head">' +
-				'<button type="button" class="s-btn-ghost ht-back" aria-label="' +
+			: '<div class="hthoai-dau">' +
+				'<button type="button" class="s-btn-ghost hthoai-lui" aria-label="' +
 				esc(window.t('ib.back')) +
 				'">' +
 				ic('arrow-left') +
 				'</button>' +
 				avatarMarkup(conv, name) +
-				'<div class="ht-head-text"><span class="ib-hname"><strong>' +
+				'<div class="hthoai-dau-chu"><span class="hthu-hname"><strong>' +
 				esc(name) +
 				'</strong>' +
-				'<span class="ib-htags">' +
+				'<span class="hthu-htags">' +
 				tagChips +
-				'<button type="button" class="ib-htag-add" aria-label="' +
+				'<button type="button" class="hthu-htag-them2" aria-label="' +
 				esc(window.t('ht.tag_title')) +
 				'">' +
 				ic('plus') +
@@ -2987,7 +2987,7 @@
 				(msgCount ? ' · ' + esc(window.t('sess.msgs', { count: msgCount })) : '') +
 				'</small></div>' +
 				(hasThreeModes
-					? '<span class="ib-hmode" title="' +
+					? '<span class="hthu-hmode" title="' +
 						esc(sentence) +
 						'">' +
 						modeBar +
@@ -2995,7 +2995,7 @@
 						(view ? view.modeChipHtml(conv, ic) : '')
 					: '') +
 				(conv.bot_id
-					? '<button type="button" class="s-btn-ghost ib-agent-btn" aria-expanded="' +
+					? '<button type="button" class="s-btn-ghost hthu-troly-nut" aria-expanded="' +
 						(infoOpen() && _infoTab === 'agent') +
 						'" aria-label="' +
 						esc(window.t('ib.ag_open')) +
@@ -3005,7 +3005,7 @@
 						ic('messages-square') +
 						'</button>'
 					: '') +
-				'<button type="button" class="s-btn-ghost ib-info-btn" aria-expanded="' +
+				'<button type="button" class="s-btn-ghost hthu-tin2-nut" aria-expanded="' +
 				(infoOpen() && _infoTab !== 'agent') +
 				'" aria-label="' +
 				esc(window.t('ib.info_t')) +
@@ -3016,12 +3016,12 @@
 				'</button>' +
 				'</div>' +
 				postPreviewHtml(conv) +
-				'<div class="ib-aibar w-' +
+				'<div class="hthu-aibar w-' +
 				whoKey +
 				'"' +
 				(quietMode ? ' hidden' : '') +
 				'>' +
-				'<span class="ib-say"><span class="ib-dot w-' +
+				'<span class="hthu-say"><span class="hthu-cham w-' +
 				whoKey +
 				'"></span><span><b>' +
 				esc(view ? view.whoLabel(whoKey) : '') +
@@ -3030,29 +3030,29 @@
 				'</span></span>' +
 				(hasThreeModes
 					? conv.mode === 'human'
-						? '<button type="button" class="ib-link ib-back-ai">' +
+						? '<button type="button" class="hthu-lk ib-back-ai">' +
 							esc(window.t('ib.back_ai')) +
 							'</button>'
 						: ''
 					: modeBar) +
 				'</div>' +
 				pinBarSlot() +
-				'<div class="ht-msgs">' +
+				'<div class="hthoai-cactin">' +
 				olderBtnHtml() +
 				_msgs.map(renderMessage).join('') +
 				renderSilenceLine(conv) +
 				'</div>' +
 				(canSend
 					? composeHtml(conv)
-					: '<div class="ht-foot">' +
+					: '<div class="hthoai-chan">' +
 						esc(window.t('ht.kenh_khong_gui', { kenh: channelLabel(conv.channel) })) +
 						'</div>') +
-				'<div class="ib-msheet"' +
+				'<div class="hthu-msheet"' +
 				(_msheet && hasThreeModes ? '' : ' hidden') +
 				'>' +
 				(_msheet && hasThreeModes && view ? view.modeSheetHtml(conv, ic) : '') +
 				'</div>';
-		var postImage = threadEl.querySelector('.ib-post-img img');
+		var postImage = threadEl.querySelector('.hthu-bai-anh img');
 		if (postImage)
 			postImage.onerror = function () {
 				postImage.remove();
@@ -3063,18 +3063,18 @@
 				filterToPost(adCommentsBtn.dataset.post);
 			};
 		// Back from the private view returns to the comment thread.
-		threadEl.querySelector('.ht-back').onclick = priv ? closePrivate : closeThread;
-		var infoBtn = threadEl.querySelector('.ib-info-btn');
+		threadEl.querySelector('.hthoai-lui').onclick = priv ? closePrivate : closeThread;
+		var infoBtn = threadEl.querySelector('.hthu-tin2-nut');
 		if (infoBtn)
 			infoBtn.onclick = function () {
 				openPanel('info');
 			};
-		var agentBtn = threadEl.querySelector('.ib-agent-btn');
+		var agentBtn = threadEl.querySelector('.hthu-troly-nut');
 		if (agentBtn)
 			agentBtn.onclick = function () {
 				openPanel('agent');
 			};
-		var tagAddBtn = threadEl.querySelector('.ib-htag-add');
+		var tagAddBtn = threadEl.querySelector('.hthu-htag-them2');
 		if (tagAddBtn)
 			tagAddBtn.onclick = function () {
 				_tagPop = true;
@@ -3083,24 +3083,24 @@
 				_infoTab = 'info';
 				setInfo(true);
 			};
-		var modeChip = threadEl.querySelector('.ib-mchip');
+		var modeChip = threadEl.querySelector('.hthu-mchip');
 		if (modeChip)
 			modeChip.onclick = function () {
 				setSheet(true);
 			};
-		var modeSheet = threadEl.querySelector('.ib-msheet');
+		var modeSheet = threadEl.querySelector('.hthu-msheet');
 		if (modeSheet)
 			modeSheet.onclick = function (evt) {
-				var hit = evt.target.closest && evt.target.closest('[data-close], .ib-mso, .ib-mso-info');
+				var hit = evt.target.closest && evt.target.closest('[data-close], .hthu-mso, .hthu-mso-tin2');
 				if (!hit) return;
 				setSheet(false);
-				if (hit.classList.contains('ib-mso')) setWho(conv, hit.dataset.m);
-				else if (hit.classList.contains('ib-mso-info')) {
+				if (hit.classList.contains('hthu-mso')) setWho(conv, hit.dataset.m);
+				else if (hit.classList.contains('hthu-mso-tin2')) {
 					_infoTab = 'info';
 					setInfo(true);
 				}
 			};
-		threadEl.querySelectorAll('.ib-m').forEach(function (modeBtn) {
+		threadEl.querySelectorAll('.hthu-m').forEach(function (modeBtn) {
 			modeBtn.onclick = function () {
 				setWho(conv, modeBtn.dataset.m);
 			};
@@ -3124,18 +3124,18 @@
 			makeBotBtn.onclick = function () {
 				openBotMaker(conv);
 			};
-		var silentWhy = threadEl.querySelector('.ht-silent-why');
+		var silentWhy = threadEl.querySelector('.hthoai-silent-lydo');
 		if (silentWhy)
 			silentWhy.onclick = function () {
 				if (window.NaotaReplyPolicy)
 					window.NaotaReplyPolicy.openPanel({ id: conv.bot_id, name: conv.bot_name || '' });
 			};
-		var askNowBtn = threadEl.querySelector('.ib-silent-ask');
+		var askNowBtn = threadEl.querySelector('.hthu-silent-hoi');
 		if (askNowBtn)
 			askNowBtn.onclick = function () {
 				askNow(conv);
 			};
-		var msgsEl = threadEl.querySelector('.ht-msgs');
+		var msgsEl = threadEl.querySelector('.hthoai-cactin');
 		// Delegated comment actions so messages added later work too.
 		msgsEl.onclick = function (evt) {
 			var hit =
@@ -3162,13 +3162,13 @@
 			if (_olderLeft && msgsEl.clientHeight > 0 && msgsEl.scrollHeight <= msgsEl.clientHeight + 40)
 				loadOlder(); // short thread: keep loading older messages until it can scroll
 		}
-		var draftEl = threadEl.querySelector('.ib-draft-t');
+		var draftEl = threadEl.querySelector('.hthu-nhap-chu');
 		if (draftEl) {
 			var draft = conv.draft || {};
 			if (_draftEdit && _draftEdit.ts === draft.ts) draftEl.value = _draftEdit.text;
 			// "Learn this reply" shows when a person shaped the draft (an order or an edit).
 			var learnBox = threadEl.querySelector('.ib-dr-learn-c'),
-				learnRow = threadEl.querySelector('.ib-dr-learn');
+				learnRow = threadEl.querySelector('.hthu-dr-learn');
 			var syncLearn = function () {
 				if (learnRow)
 					learnRow.hidden = !(
@@ -3198,7 +3198,7 @@
 				sendDraft(conv);
 			};
 		}
-		var input = threadEl.querySelector('.ib-cin textarea');
+		var input = threadEl.querySelector('.hthu-cin textarea');
 		if (input) {
 			input.value = typedText;
 			if (wasTyping) {
@@ -3233,10 +3233,10 @@
 			};
 			input.oninput = autoGrow;
 			if (typedText) autoGrow();
-			threadEl.querySelector('.ht-send').onclick = function () {
+			threadEl.querySelector('.hthoai-gui').onclick = function () {
 				sendReply(conv);
 			};
-			var plusBtn = threadEl.querySelector('.ib-plus'),
+			var plusBtn = threadEl.querySelector('.hthu-cong2'),
 				fileInput = threadEl.querySelector('.ib-plus-in');
 			if (plusBtn && fileInput) {
 				plusBtn.onclick = function () {
@@ -3246,26 +3246,26 @@
 					addFiles(conv, fileInput.files);
 				};
 				// Pasted or dropped files join the + button queue.
-				wireFileDrop(conv, threadEl.querySelector('.ht-compose'));
+				wireFileDrop(conv, threadEl.querySelector('.hthoai-compose'));
 			}
 			threadEl.querySelectorAll('.ib-file-x').forEach(function (removeBtn) {
 				removeBtn.onclick = function () {
 					unqueueFile(conv, Number(removeBtn.getAttribute('data-i')) || 0);
 				};
 			});
-			var cmtClose = threadEl.querySelector('.ht-cmt-x');
+			var cmtClose = threadEl.querySelector('.hthoai-binhluan-x');
 			if (cmtClose)
 				cmtClose.onclick = function () {
 					_privFor = null;
 					_cmtReply = null;
 					focusComposer();
 				};
-			var askBtn = threadEl.querySelector('.ib-ask');
+			var askBtn = threadEl.querySelector('.hthu-hoi');
 			if (askBtn)
 				askBtn.onclick = function () {
 					aiReply(conv, input.value.trim(), 'ask');
 				};
-			var micBtn = threadEl.querySelector('.ib-mic');
+			var micBtn = threadEl.querySelector('.hthu-mic');
 			if (micBtn)
 				micBtn.onclick = function () {
 					toggleMic(conv);
@@ -3281,11 +3281,11 @@
 	function setSheet(open) {
 		_msheet = !!open;
 		var view = window.NaotaInboxV5,
-			sheetEl = _host && _host.querySelector('.ht-thread .ib-msheet');
+			sheetEl = _host && _host.querySelector('.hthoai-luong .hthu-msheet');
 		if (!sheetEl || !view) return;
 		sheetEl.hidden = !_msheet;
 		sheetEl.innerHTML = _msheet ? view.modeSheetHtml(_conv || {}, ic) : '';
-		var focusEl = _msheet ? sheetEl.querySelector('.ib-mso.on') : _host.querySelector('.ib-mchip');
+		var focusEl = _msheet ? sheetEl.querySelector('.hthu-mso.on') : _host.querySelector('.hthu-mchip');
 		if (focusEl) focusEl.focus();
 	}
 
@@ -3315,7 +3315,7 @@
 		var markup = pinStripHtml();
 		_pinSig = pinSig();
 		return (
-			'<div class="ht-pinbar' +
+			'<div class="hthoai-pinbar' +
 			(_pinsOpen && _pins.length > 1 ? ' open' : '') +
 			'"' +
 			(markup ? '' : ' hidden') +
@@ -3334,7 +3334,7 @@
 	function pinButtonHtml(msgId, pinned) {
 		var labelKey = pinned ? 'pin.unpin' : 'pin.pin';
 		return (
-			'<button type="button" class="ht-mpin" data-mpin="' +
+			'<button type="button" class="hthoai-mpin" data-mpin="' +
 			esc(msgId) +
 			'" aria-pressed="' +
 			(pinned ? 'true' : 'false') +
@@ -3349,9 +3349,9 @@
 	}
 	// Redraw only the bar and the pin marks that changed; a reader at the bottom stays there.
 	function drawPins() {
-		var barEl = _host && _host.querySelector('.ht-thread .ht-pinbar');
+		var barEl = _host && _host.querySelector('.hthoai-luong .hthoai-pinbar');
 		if (!barEl) return;
-		var msgsEl = _host.querySelector('.ht-thread .ht-msgs');
+		var msgsEl = _host.querySelector('.hthoai-luong .hthoai-cactin');
 		var atBottom = !!(msgsEl && msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80);
 		var markup = pinStripHtml();
 		_pinSig = pinSig();
@@ -3360,11 +3360,11 @@
 		barEl.classList.toggle('open', _pinsOpen && _pins.length > 1);
 		if (!msgsEl) return;
 		var pinnedMap = pinIdMap();
-		msgsEl.querySelectorAll('.ht-msg[data-mid]').forEach(function (msgEl) {
+		msgsEl.querySelectorAll('.hthoai-tin[data-mid]').forEach(function (msgEl) {
 			var isPinned = !!pinnedMap[msgEl.dataset.mid];
 			if (msgEl.classList.contains('pinned') === isPinned) return;
 			msgEl.classList.toggle('pinned', isPinned);
-			var pinBtn = msgEl.querySelector('.ht-mpin');
+			var pinBtn = msgEl.querySelector('.hthoai-mpin');
 			if (pinBtn) pinBtn.outerHTML = pinButtonHtml(msgEl.dataset.mid, isPinned);
 		});
 		if (atBottom) msgsEl.scrollTop = msgsEl.scrollHeight;
@@ -3405,7 +3405,7 @@
 		})[0];
 		if (pin && pin.gone) return toast(window.t('pin.gone'));
 		var locate = function () {
-			return _host && _host.querySelector('.ht-thread .ht-msgs .ht-msg[data-mid="' + msgId + '"]');
+			return _host && _host.querySelector('.hthoai-luong .hthoai-cactin .hthoai-tin[data-mid="' + msgId + '"]');
 		};
 		var target = locate();
 		if (!target && _olderLeft) toast(window.t('pin.finding'));
@@ -3437,7 +3437,7 @@
 		if (!menuId) _pinsOpen = false;
 		drawPins();
 		var focusEl =
-			menuId && _host && _host.querySelector('.ht-pinbar [data-pin-menu="' + menuId + '"]');
+			menuId && _host && _host.querySelector('.hthoai-pinbar [data-pin-menu="' + menuId + '"]');
 		if (focusEl) focusEl.focus();
 	}
 
@@ -3450,7 +3450,7 @@
 			var target =
 				evt.target.closest &&
 				evt.target.closest(
-					'[data-pin-go],.pb-more,.pb-less,[data-pin-menu],[data-pin-act],[data-mpin]',
+					'[data-pin-go],.ghim-them,.ghim-less,[data-pin-menu],[data-pin-act],[data-mpin]',
 				);
 			if (!target || !threadEl.contains(target)) return;
 			evt.preventDefault();
@@ -3463,21 +3463,21 @@
 			if (target.hasAttribute('data-pin-menu')) {
 				_pinMenu = _pinMenu === target.dataset.pinMenu ? '' : target.dataset.pinMenu;
 				drawPins();
-				var firstItem = _pinMenu && threadEl.querySelector('.pb-menu .pb-mi');
+				var firstItem = _pinMenu && threadEl.querySelector('.ghim-bang .ghim-mi');
 				if (firstItem && evt.detail === 0) firstItem.focus(); // keyboard open: focus the menu
 				return;
 			}
-			if (target.classList.contains('pb-more')) {
+			if (target.classList.contains('ghim-them')) {
 				_pinsOpen = !_pinsOpen;
 				_pinMenu = '';
 				drawPins();
 				return;
 			}
-			if (target.classList.contains('pb-less')) {
+			if (target.classList.contains('ghim-less')) {
 				_pinsOpen = false;
 				_pinMenu = '';
 				drawPins();
-				var moreBtn = threadEl.querySelector('.pb-more');
+				var moreBtn = threadEl.querySelector('.ghim-them');
 				if (moreBtn) moreBtn.focus();
 				return;
 			}
@@ -3494,7 +3494,7 @@
 				evt.key === 'Escape' &&
 				(_pinMenu || _pinsOpen) &&
 				evt.target.closest &&
-				evt.target.closest('.ht-pinbar')
+				evt.target.closest('.hthoai-pinbar')
 			) {
 				evt.preventDefault();
 				evt.stopPropagation();
@@ -3507,11 +3507,11 @@
 				'mousedown',
 				function (evt) {
 					if (!(_pinMenu || _pinsOpen) || !_host) return;
-					var barEl = _host.querySelector('.ht-thread .ht-pinbar');
+					var barEl = _host.querySelector('.hthoai-luong .hthoai-pinbar');
 					if (barEl && barEl.contains(evt.target)) {
 						if (
 							_pinMenu &&
-							!(evt.target.closest && evt.target.closest('.pb-menu, [data-pin-menu]'))
+							!(evt.target.closest && evt.target.closest('.ghim-bang, [data-pin-menu]'))
 						) {
 							_pinMenu = '';
 							drawPins();
@@ -3527,10 +3527,10 @@
 		var press = window.NaotaMsgPress;
 		if (press)
 			press.bind(threadEl, {
-				selector: '.ht-msg[data-mid]',
-				bubble: '.ht-bubble',
+				selector: '.hthoai-tin[data-mid]',
+				bubble: '.hthoai-bubble',
 				accept: function (node) {
-					return !node.classList.contains('ht-react') && !node.classList.contains('hethong');
+					return !node.classList.contains('hthoai-camxuc') && !node.classList.contains('hethong');
 				},
 				actions: function (node) {
 					var msgId = Number(node.dataset.mid);
@@ -3589,19 +3589,19 @@
 				// storage blocked: keep it for this visit
 			}
 		}
-		var infoBtn = _host && _host.querySelector('.ib-info-btn');
+		var infoBtn = _host && _host.querySelector('.hthu-tin2-nut');
 		if (infoBtn) infoBtn.setAttribute('aria-expanded', String(infoOpen() && _infoTab !== 'agent'));
-		var agentBtn = _host && _host.querySelector('.ib-agent-btn');
+		var agentBtn = _host && _host.querySelector('.hthu-troly-nut');
 		if (agentBtn)
 			agentBtn.setAttribute('aria-expanded', String(infoOpen() && _infoTab === 'agent'));
 		paintInfo();
 		if (infoOpen()) {
-			var closeBtn = _host && _host.querySelector('.ht-info .ib-x');
+			var closeBtn = _host && _host.querySelector('.hthoai-tin2 .hthu-x');
 			if (closeBtn && narrow()) closeBtn.focus();
 		} else if (narrow()) {
 			// On phones the Info button hides behind the mode chip; focus whichever is visible.
 			var returnTo =
-				infoBtn && infoBtn.offsetParent ? infoBtn : _host && _host.querySelector('.ib-mchip');
+				infoBtn && infoBtn.offsetParent ? infoBtn : _host && _host.querySelector('.hthu-mchip');
 			if (returnTo) returnTo.focus();
 		}
 	}
@@ -3615,7 +3615,7 @@
 		_infoTab = tabId;
 		setInfo(true);
 		if (tabId === 'agent') {
-			var input = _host && _host.querySelector('.ht-info .ag-pane .ib-cin textarea');
+			var input = _host && _host.querySelector('.hthoai-tin2 .trolyc-o2 .hthu-cin textarea');
 			if (input && !narrow()) {
 				try {
 					input.focus();
@@ -3632,7 +3632,7 @@
 		var t = window.t;
 		var tabHtml = function (key, glyph, caption) {
 			return (
-				'<button type="button" class="ib-ptab" role="tab" data-tab="' +
+				'<button type="button" class="hthu-ptab" role="tab" data-tab="' +
 				key +
 				'" aria-selected="' +
 				(active === key) +
@@ -3644,16 +3644,16 @@
 			);
 		};
 		return (
-			'<div class="ib-ih ib-ih-tabs">' +
+			'<div class="hthu-ih hthu-ih-cacthe">' +
 			(conv && conv.bot_id
-				? '<div class="ib-ptabs" role="tablist" aria-label="' +
+				? '<div class="hthu-ptabs" role="tablist" aria-label="' +
 					esc(t('ib.info_t')) +
 					'">' +
 					tabHtml('info', 'user-round', t('ib.info')) +
 					tabHtml('agent', 'messages-square', t('ib.ag_tab')) +
 					'</div>'
 				: ic('user-round') + ' <span>' + esc(t('ib.info')) + '</span>') +
-			'<button type="button" class="s-btn-ghost ib-x" aria-label="' +
+			'<button type="button" class="s-btn-ghost hthu-x" aria-label="' +
 			esc(t('common.close')) +
 			'">' +
 			ic('x') +
@@ -3661,10 +3661,10 @@
 		);
 	}
 	function wirePanelTabs(panel) {
-		panel.querySelector('.ib-x').onclick = function () {
+		panel.querySelector('.hthu-x').onclick = function () {
 			setInfo(false);
 		};
-		panel.querySelectorAll('.ib-ptab').forEach(function (tabEl) {
+		panel.querySelectorAll('.hthu-ptab').forEach(function (tabEl) {
 			tabEl.onclick = function () {
 				if (_infoTab === tabEl.dataset.tab) return;
 				_infoTab = tabEl.dataset.tab;
@@ -3676,14 +3676,14 @@
 	// only the agent module repaints it.
 	function paintAgentTab(panel, conv) {
 		var agentApi = window.NaotaInboxAgent;
-		var existing = panel.querySelector('.ag-pane[data-conv="' + conv.id + '"]');
+		var existing = panel.querySelector('.trolyc-o2[data-conv="' + conv.id + '"]');
 		if (existing) {
 			agentApi.refresh(conv);
 			return;
 		}
-		panel.innerHTML = panelTabsMarkup(conv, 'agent') + '<div class="ag-pane"></div>';
+		panel.innerHTML = panelTabsMarkup(conv, 'agent') + '<div class="trolyc-o2"></div>';
 		wirePanelTabs(panel);
-		agentApi.mount(panel.querySelector('.ag-pane'), conv, {
+		agentApi.mount(panel.querySelector('.trolyc-o2'), conv, {
 			host: function () {
 				return _host;
 			},
@@ -3726,7 +3726,7 @@
 		);
 	}
 	function paintInfo() {
-		var panel = _host && _host.querySelector('.ht-info');
+		var panel = _host && _host.querySelector('.hthoai-tin2');
 		if (!panel) return;
 		var conv = _conv;
 		var isOpen = !!(_chon && conv && conv.id === _chon && infoOpen());
@@ -3752,18 +3752,18 @@
 		var orderFocus = orderInput
 			? [orderInput, document.activeElement.getAttribute('data-i') || '']
 			: null;
-		var contactInput = panel.querySelector('.ib-ct-in'),
+		var contactInput = panel.querySelector('.hthu-ct-vao'),
 			contactCaret =
 				contactInput && document.activeElement === contactInput
 					? [contactInput.selectionStart, contactInput.selectionEnd]
 					: null;
 		var selectHtml = function (setting, caption, choices, current, helpText) {
 			return (
-				'<div class="ib-fld"><label for="ibSet-' +
+				'<div class="hthu-fld"><label for="datHthu-' +
 				setting +
 				'">' +
 				esc(caption) +
-				'</label><select id="ibSet-' +
+				'</label><select id="datHthu-' +
 				setting +
 				'" data-set="' +
 				setting +
@@ -3782,7 +3782,7 @@
 					})
 					.join('') +
 				'</select>' +
-				(helpText ? '<p class="ib-hint">' + esc(helpText) + '</p>' : '') +
+				(helpText ? '<p class="hthu-nhac">' + esc(helpText) + '</p>' : '') +
 				'</div>'
 			);
 		};
@@ -3797,7 +3797,7 @@
 			if (conv.yield_min != null && YIELD_STEPS.indexOf(conv.yield_min) < 0)
 				yieldOptions.push([String(conv.yield_min), t('ib.i_yield_n', { n: conv.yield_min })]);
 			aiSec =
-				'<div class="ib-sec"><h4>' +
+				'<div class="hthu-sec"><h4>' +
 				ic('sparkles') +
 				' ' +
 				esc(t('ib.i_ai')) +
@@ -3840,22 +3840,22 @@
 							yieldOptions,
 							conv.yield_min == null ? '' : String(conv.yield_min),
 						) +
-						'<p class="ib-hint">' +
+						'<p class="hthu-nhac">' +
 						esc(t('ib.i_botwide', { bot: botName })) +
 						'</p>'
 					: '') +
-				'<button type="button" class="ib-link ib-open-bot">' +
+				'<button type="button" class="hthu-lk ib-open-bot">' +
 				ic('settings') +
 				' ' +
 				esc(t('ib.i_open_bot', { bot: botName })) +
 				'</button></div>';
 		} else {
 			aiSec =
-				'<div class="ib-sec"><h4>' +
+				'<div class="hthu-sec"><h4>' +
 				ic('sparkles') +
 				' ' +
 				esc(t('ib.i_ai')) +
-				'</h4><p class="ib-muted">' +
+				'</h4><p class="hthu-nhat">' +
 				esc(t('ib.i_nobot')) +
 				'</p>' +
 				'<button type="button" class="s-btn ib-make-bot">' +
@@ -3885,7 +3885,7 @@
 			'"></textarea>';
 		var profileHtml = !hasProf
 			? ''
-			: '<div class="ib-sec ib-prof"><h4>' +
+			: '<div class="hthu-sec ib-prof"><h4>' +
 				ic('brain') +
 				' <span>' +
 				esc(t('ib.i_profile')) +
@@ -3895,7 +3895,7 @@
 				(info ? info.body(esc(t('ib.i_profile_info'))) : '') +
 				noteHtml +
 				(conv.profile_at
-					? '<p class="ib-hint ib-prof-at">' +
+					? '<p class="hthu-nhac hthu-prof-at">' +
 						esc(t('ib.i_profile_at', { time: timeLabel(conv.profile_at) })) +
 						'</p>'
 					: '') +
@@ -3906,18 +3906,18 @@
 		});
 		var rulesHtml = !taught.length
 			? ''
-			: '<div class="ib-sec ib-rules"><h4>' +
+			: '<div class="hthu-sec ib-rules"><h4>' +
 				ic('lightbulb') +
 				' <span>' +
 				esc(t('ib.i_rules')) +
 				'</span></h4>' +
-				'<ul class="ib-rule-list">' +
+				'<ul class="hthu-rule-ds">' +
 				taught
 					.map(function (rule, idx) {
 						return (
 							'<li><span>' +
 							esc(rule.text) +
-							'</span><button type="button" class="s-btn-ghost ib-rule-x" data-i="' +
+							'</span><button type="button" class="s-btn-ghost hthu-rule-x" data-i="' +
 							idx +
 							'" title="' +
 							esc(t('ib.i_rule_rm')) +
@@ -3932,7 +3932,7 @@
 				'</ul></div>';
 		panel.innerHTML =
 			panelTabsMarkup(conv, 'info') +
-			'<div class="ib-sec"><div class="ib-kh">' +
+			'<div class="hthu-sec"><div class="hthu-kh">' +
 			avatarMarkup(conv, name) +
 			'<span><b>' +
 			esc(name) +
@@ -3941,7 +3941,7 @@
 			' ' +
 			esc(accLabel(conv) || channel.nhan) +
 			'</small></span>' +
-			'<button type="button" class="s-btn-ghost ib-rename" title="' +
+			'<button type="button" class="s-btn-ghost hthu-rename" title="' +
 			esc(t('ht.rm_rename')) +
 			'" aria-label="' +
 			esc(t('ht.rm_rename')) +
@@ -3951,18 +3951,18 @@
 			// Groups have no single customer: show contact lines only when something was left.
 			(conv.chat_type !== 'group' || phoneNo ? contactLine(conv, 'phone', phoneNo) : '') +
 			(conv.chat_type !== 'group' || mail ? contactLine(conv, 'email', mail) : '') +
-			'<div class="ht-tagrow"></div>' +
+			'<div class="hthoai-tagrow"></div>' +
 			(hasProf ? '' : noteHtml) +
 			'</div>' +
 			profileHtml +
 			rulesHtml +
 			orderSectionHtml(conv) +
 			aiSec +
-			'<div class="ib-sec"><h4>' +
+			'<div class="hthu-sec"><h4>' +
 			ic('plug') +
 			' ' +
 			esc(t('ib.i_channel')) +
-			'</h4><div class="ib-line">' +
+			'</h4><div class="hthu-dong">' +
 			channelLogo(conv.channel) +
 			' <span>' +
 			esc(channel.nhan) +
@@ -4004,12 +4004,12 @@
 			makeBotBtn.onclick = function () {
 				openBotMaker(conv);
 			};
-		var renameBtn = panel.querySelector('.ib-rename');
+		var renameBtn = panel.querySelector('.hthu-rename');
 		if (renameBtn)
 			renameBtn.onclick = function () {
 				renameConv(conv.id);
 			};
-		panel.querySelectorAll('.ib-rule-x').forEach(function (removeBtn) {
+		panel.querySelectorAll('.hthu-rule-x').forEach(function (removeBtn) {
 			removeBtn.onclick = async function () {
 				var rule = taught[Number(removeBtn.getAttribute('data-i')) || 0];
 				if (!rule) return;
@@ -4026,7 +4026,7 @@
 				refreshChat();
 			};
 		});
-		panel.querySelectorAll('.ib-acts .ht-rm-it').forEach(function (actBtn) {
+		panel.querySelectorAll('.hthu-lam .hthoai-xoa-it').forEach(function (actBtn) {
 			actBtn.onclick = function () {
 				var action = actBtn.dataset.act;
 				if (action === 'block') menuBlock(conv.id);
@@ -4044,7 +4044,7 @@
 		var entries = filters && filters.infoActItems ? filters.infoActItems(conv) : [];
 		if (!entries.length) return '';
 		return (
-			'<div class="ib-sec ib-acts">' +
+			'<div class="hthu-sec hthu-lam">' +
 			filters.rowMenuHtml(entries, ic).replace(/ role="menuitem[a-z]*"/g, '') +
 			'</div>'
 		);
@@ -4055,15 +4055,15 @@
 	function contactLine(conv, field, current) {
 		var t = window.t,
 			editing = _ctEdit && _ctEdit.id === conv.id && _ctEdit.f === field ? _ctEdit : null;
-		var glyph = field === 'phone' ? ic('phone') : '<span class="ib-at" aria-hidden="true">@</span>';
+		var glyph = field === 'phone' ? ic('phone') : '<span class="hthu-at" aria-hidden="true">@</span>';
 		var caption = t(field === 'phone' ? 'ib.i_phone_edit' : 'ib.i_email_edit');
 		if (editing) {
 			return (
-				'<div class="ib-line ib-ct is-edit" data-f="' +
+				'<div class="hthu-dong hthu-ct is-edit" data-f="' +
 				field +
 				'">' +
 				glyph +
-				'<input class="ib-ct-in" type="' +
+				'<input class="hthu-ct-vao" type="' +
 				(field === 'phone' ? 'tel' : 'email') +
 				'" inputmode="' +
 				(field === 'phone' ? 'tel' : 'email') +
@@ -4074,7 +4074,7 @@
 				'"' +
 				(editing.busy ? ' disabled' : '') +
 				'>' +
-				'<button type="button" class="s-btn-ghost ib-ct-ok" title="' +
+				'<button type="button" class="s-btn-ghost hthu-ct-on" title="' +
 				esc(t('common.save')) +
 				'" aria-label="' +
 				esc(t('common.save')) +
@@ -4086,16 +4086,16 @@
 			);
 		}
 		return (
-			'<div class="ib-line ib-ct" data-f="' +
+			'<div class="hthu-dong hthu-ct" data-f="' +
 			field +
 			'">' +
 			glyph +
 			(current
-				? '<span class="ib-ct-v">' + esc(current) + '</span>'
-				: '<span class="ib-muted">' +
+				? '<span class="hthu-ct-v">' + esc(current) + '</span>'
+				: '<span class="hthu-nhat">' +
 					esc(t(field === 'phone' ? 'ib.i_no_phone' : 'ib.i_no_email')) +
 					'</span>') +
-			'<button type="button" class="s-btn-ghost ib-ct-edit" title="' +
+			'<button type="button" class="s-btn-ghost hthu-ct-sua" title="' +
 			esc(caption) +
 			'" aria-label="' +
 			esc(caption) +
@@ -4105,9 +4105,9 @@
 		);
 	}
 	function wireContact(panel, conv, caret) {
-		panel.querySelectorAll('.ib-ct-edit').forEach(function (editBtn) {
+		panel.querySelectorAll('.hthu-ct-sua').forEach(function (editBtn) {
 			editBtn.onclick = function () {
-				var field = editBtn.closest('.ib-ct').getAttribute('data-f');
+				var field = editBtn.closest('.hthu-ct').getAttribute('data-f');
 				var contact = String(conv.contact || '');
 				var current =
 					field === 'phone'
@@ -4117,7 +4117,7 @@
 						: String(conv.email || '') || (contact.indexOf('@') > 0 ? contact : '');
 				_ctEdit = { id: conv.id, f: field, text: current, was: current };
 				paintInfo();
-				var inputEl = _host && _host.querySelector('.ht-info .ib-ct-in');
+				var inputEl = _host && _host.querySelector('.hthoai-tin2 .hthu-ct-vao');
 				if (inputEl) {
 					inputEl.focus();
 					try {
@@ -4128,7 +4128,7 @@
 				}
 			};
 		});
-		var input = panel.querySelector('.ib-ct-in');
+		var input = panel.querySelector('.hthu-ct-vao');
 		if (!input || !_ctEdit) return;
 		input.value = _ctEdit.text;
 		if (caret) {
@@ -4157,19 +4157,19 @@
 			if (
 				evt.relatedTarget &&
 				evt.relatedTarget.classList &&
-				evt.relatedTarget.classList.contains('ib-ct-ok')
+				evt.relatedTarget.classList.contains('hthu-ct-on')
 			)
 				return;
 			setTimeout(function () {
 				if (
 					_ctEdit &&
 					!_ctEdit.busy &&
-					document.activeElement !== _host.querySelector('.ht-info .ib-ct-in')
+					document.activeElement !== _host.querySelector('.hthoai-tin2 .hthu-ct-vao')
 				)
 					saveContact(conv.id);
 			}, 0);
 		};
-		var okBtn = panel.querySelector('.ib-ct-ok');
+		var okBtn = panel.querySelector('.hthu-ct-on');
 		if (okBtn)
 			okBtn.onclick = function () {
 				saveContact(conv.id);
@@ -4202,7 +4202,7 @@
 			toast(err.message);
 		}
 		paintInfo();
-		var input = _ctEdit && _host && _host.querySelector('.ht-info .ib-ct-in');
+		var input = _ctEdit && _host && _host.querySelector('.hthoai-tin2 .hthu-ct-vao');
 		if (input) input.focus();
 	}
 
@@ -4245,12 +4245,12 @@
 	function orderOrigin(origin) {
 		var t = window.t;
 		if (!origin) return '';
-		if (origin.edited) return '<p class="ib-hint od-src">' + esc(t('ib.od_edited')) + '</p>';
+		if (origin.edited) return '<p class="hthu-nhac od-src">' + esc(t('ib.od_edited')) + '</p>';
 		if (origin.from_contact)
-			return '<p class="ib-hint od-src">' + esc(t('ib.od_from_contact')) + '</p>';
+			return '<p class="hthu-nhac od-src">' + esc(t('ib.od_from_contact')) + '</p>';
 		if (!origin.quote) return '';
 		return (
-			'<p class="ib-hint od-src">' +
+			'<p class="hthu-nhac od-src">' +
 			esc(t(origin.who === 'customer' ? 'ib.od_said_customer' : 'ib.od_said_shop')) +
 			' <q>' +
 			esc(origin.quote) +
@@ -4274,7 +4274,7 @@
 			(info ? info.body(esc(t('ib.od_info'))) : '');
 		if (!draft) {
 			return (
-				'<div class="ib-sec ib-od">' +
+				'<div class="hthu-sec ib-od">' +
 				headHtml +
 				'<button type="button" class="s-btn od-make"' +
 				(working ? ' disabled' : '') +
@@ -4291,7 +4291,7 @@
 			var origin = (draft.fields || {})[field];
 			var wide = field === 'address' || field === 'note';
 			return (
-				'<div class="ib-fld"><label for="od-' +
+				'<div class="hthu-fld"><label for="od-' +
 				field +
 				'">' +
 				esc(t(ORDER_LABELS[field])) +
@@ -4332,7 +4332,7 @@
 					'" type="number" min="1" max="9999" inputmode="numeric" aria-label="' +
 					esc(t('ib.od_qty')) +
 					'">' +
-					'<button type="button" class="s-btn-ghost ib-rule-x od-rm" data-i="' +
+					'<button type="button" class="s-btn-ghost hthu-rule-x od-rm" data-i="' +
 					idx +
 					'" title="' +
 					esc(t('ib.od_item_rm')) +
@@ -4347,7 +4347,7 @@
 			})
 			.join('');
 		return (
-			'<div class="ib-sec ib-od">' +
+			'<div class="hthu-sec ib-od">' +
 			headHtml +
 			(approved
 				? '<p class="od-ok">' +
@@ -4355,19 +4355,19 @@
 					' ' +
 					esc(t('ib.od_approved', { time: timeLabel(draft.approved_at) })) +
 					'</p>'
-				: '<p class="ib-hint">' +
+				: '<p class="hthu-nhac">' +
 					esc(
 						t(draft.auto ? 'ib.od_made_auto' : 'ib.od_made', { time: timeLabel(draft.made_at) }),
 					) +
 					'</p>') +
 			orderPosHtml(conv, draft, working) +
 			fieldRows +
-			'<div class="ib-fld"><label>' +
+			'<div class="hthu-fld"><label>' +
 			esc(t('ib.od_items')) +
 			'</label><ul class="od-items">' +
 			itemRows +
 			'</ul>' +
-			'<button type="button" class="ib-link od-add">' +
+			'<button type="button" class="hthu-lk od-add">' +
 			ic('plus') +
 			' ' +
 			esc(t('ib.od_item_add')) +
@@ -4438,7 +4438,7 @@
 		}
 		var pickHtml =
 			preview.tools.length > 1
-				? '<div class="ib-fld"><label for="od-pos-tool">' +
+				? '<div class="hthu-fld"><label for="od-pos-tool">' +
 					esc(t('ib.od_pos_tool')) +
 					'</label>' +
 					'<select id="od-pos-tool" class="od-pos-tool">' +
@@ -4473,7 +4473,7 @@
 			warnHtml +
 			'<div class="od-pos-box">' +
 			pickHtml +
-			'<p class="ib-hint">' +
+			'<p class="hthu-nhac">' +
 			esc(t('ib.od_pos_head', { tool: preview.tool })) +
 			'</p><ul class="od-pos-rows">' +
 			lineHtml +
@@ -4555,7 +4555,7 @@
 				view.items.push({ name: '', qty: 1 });
 				markDirty();
 				paintInfo();
-				var itemInputs = orderEl.ownerDocument.querySelectorAll('.ht-info [data-od="item"]');
+				var itemInputs = orderEl.ownerDocument.querySelectorAll('.hthoai-tin2 [data-od="item"]');
 				if (itemInputs.length) itemInputs[itemInputs.length - 1].focus();
 			};
 		var copyBtn = orderEl.querySelector('.od-copy');
@@ -4860,15 +4860,15 @@
 	// Result line under the composer (error, or "the A.I. chose to stay silent").
 	function setNote(message, isError) {
 		_actNote = message ? { text: message, err: !!isError } : null;
-		var composeEl = _host && _host.querySelector('.ht-thread .ht-compose');
+		var composeEl = _host && _host.querySelector('.hthoai-luong .hthoai-compose');
 		if (!composeEl) return;
-		var prevNote = composeEl.querySelector('.ib-note');
+		var prevNote = composeEl.querySelector('.hthu-ghi');
 		if (prevNote) prevNote.parentNode.removeChild(prevNote);
 		if (_actNote) composeEl.insertAdjacentHTML('afterbegin', noteHtml());
 	}
 	function noteHtml() {
 		return _actNote
-			? '<div class="ib-note' +
+			? '<div class="hthu-ghi' +
 					(_actNote.err ? ' err' : '') +
 					'" role="status">' +
 					ic(_actNote.err ? 'triangle-alert' : 'info') +
@@ -4886,7 +4886,7 @@
 		clearTimeout(_toastTimer);
 		var toastEl = document.createElement('div');
 		toastEl.id = 'ibToast';
-		toastEl.className = 'ib-toast';
+		toastEl.className = 'hthu-bao2';
 		toastEl.setAttribute('role', 'status');
 		toastEl.innerHTML =
 			'<span>' +
@@ -4919,7 +4919,7 @@
 			(filters ? filters.TAG_COLORS : [])
 				.map(function (color, idx) {
 					return (
-						'<button type="button" class="ht-sw' +
+						'<button type="button" class="hthoai-cong' +
 						(color === current ? ' on' : '') +
 						'" data-c="' +
 						color +
@@ -4941,7 +4941,7 @@
 			.map(function (tag) {
 				if (_tagEdit === tag.id) {
 					return (
-						'<div class="ht-tagpop-edit" data-id="' +
+						'<div class="hthoai-tagpop-sua" data-id="' +
 						tag.id +
 						'">' +
 						'<input class="ht-tagpop-ename" maxlength="40" value="' +
@@ -4950,14 +4950,14 @@
 						esc(window.t('ht.tag_name')) +
 						'">' +
 						palette(_editTagColor || tag.color) +
-						'<span class="ht-tagpop-eacts">' +
+						'<span class="hthoai-tagpop-eacts">' +
 						'<button type="button" class="s-btn ht-tag-save">' +
 						esc(window.t('common.save')) +
 						'</button>' +
 						'<button type="button" class="s-btn-ghost ht-tag-cancel">' +
 						esc(window.t('common.cancel')) +
 						'</button>' +
-						'<button type="button" class="s-btn-ghost ht-tag-del">' +
+						'<button type="button" class="s-btn-ghost hthoai-nhan-xoa2">' +
 						ic('trash-2') +
 						' ' +
 						esc(window.t('common.delete')) +
@@ -4966,20 +4966,20 @@
 					);
 				}
 				return (
-					'<div class="ht-tagpop-row">' +
-					'<button type="button" class="ht-tag-pick' +
+					'<div class="hthoai-tagpop-hang">' +
+					'<button type="button" class="hthoai-nhan-chon' +
 					(activeTags[tag.id] ? ' on' : '') +
 					'" data-id="' +
 					tag.id +
 					'" aria-pressed="' +
 					!!activeTags[tag.id] +
 					'">' +
-					'<span class="ht-tag-check">' +
+					'<span class="hthoai-nhan-kiem">' +
 					(activeTags[tag.id] ? ic('check') : '') +
 					'</span>' +
 					filters.tagChip(tag) +
 					'</button>' +
-					'<button type="button" class="ht-tag-edit" data-id="' +
+					'<button type="button" class="hthoai-nhan-sua" data-id="' +
 					tag.id +
 					'" aria-label="' +
 					esc(window.t('ht.tag_edit', { name: tag.name })) +
@@ -4992,37 +4992,37 @@
 			})
 			.join('');
 		return (
-			'<div class="ht-tagpop" role="dialog" aria-label="' +
+			'<div class="hthoai-tagpop" role="dialog" aria-label="' +
 			esc(window.t('ht.tag_title')) +
 			'">' +
-			'<div class="ht-tagpop-h"><b>' +
+			'<div class="hthoai-tagpop-dauh"><b>' +
 			esc(window.t('ht.tag_title')) +
 			'</b>' +
 			infoBtn() +
-			'<button type="button" class="ht-tag-close" aria-label="' +
+			'<button type="button" class="hthoai-nhan-dong" aria-label="' +
 			esc(window.t('common.close')) +
 			'">' +
 			ic('x') +
 			'</button></div>' +
 			infoBody(esc(window.t('ht.tag_info'))) +
 			(rowHtml
-				? '<div class="ht-tagpop-list">' + rowHtml + '</div>'
-				: '<div class="ht-tagpop-none">' + esc(window.t('ht.tag_none')) + '</div>') +
-			'<div class="ht-tagpop-new">' +
+				? '<div class="hthoai-tagpop-ds">' + rowHtml + '</div>'
+				: '<div class="hthoai-tagpop-khong">' + esc(window.t('ht.tag_none')) + '</div>') +
+			'<div class="hthoai-tagpop-moi">' +
 			'<input class="ht-tagpop-nname" maxlength="40" placeholder="' +
 			esc(window.t('ht.tag_new_ph')) +
 			'" aria-label="' +
 			esc(window.t('ht.tag_new_ph')) +
 			'">' +
 			palette(_newTagColor) +
-			'<button type="button" class="s-btn ht-tag-create">' +
+			'<button type="button" class="s-btn hthoai-nhan-tao">' +
 			ic('plus') +
 			' ' +
 			esc(window.t('ht.tag_add')) +
 			'</button>' +
 			'</div>' +
 			(_tagErr
-				? '<div class="ht-tagpop-err">' +
+				? '<div class="hthoai-tagpop-loi">' +
 					ic('triangle-alert') +
 					' <span>' +
 					esc(_tagErr) +
@@ -5037,11 +5037,11 @@
 		_editTagText = null; // colour being edited and typed names, kept across redraws
 	// Keep the tag chips in the chat head in sync with Info without redrawing the thread.
 	function paintHeadTags() {
-		var holder = _host && _host.querySelector('.ht-thread .ib-htags'),
+		var holder = _host && _host.querySelector('.hthoai-luong .hthu-htags'),
 			filters = window.NaotaConvFilters;
 		if (!holder || !_conv || !filters) return;
-		var addBtn = holder.querySelector('.ib-htag-add');
-		holder.querySelectorAll('.ht-tag, .ht-tag-more').forEach(function (chip) {
+		var addBtn = holder.querySelector('.hthu-htag-them2');
+		holder.querySelectorAll('.hthoai-nhan, .hthoai-nhan-them').forEach(function (chip) {
 			chip.remove();
 		});
 		if (addBtn && _conv.tags && _conv.tags.length)
@@ -5050,7 +5050,7 @@
 
 	function drawTagRow() {
 		paintHeadTags();
-		var tagRow = _host && _host.querySelector('.ht-info .ht-tagrow');
+		var tagRow = _host && _host.querySelector('.hthoai-tin2 .hthoai-tagrow');
 		var filters = window.NaotaConvFilters;
 		if (!tagRow || !_conv || !filters) return;
 		var conv = _conv,
@@ -5064,14 +5064,14 @@
 			(conv.tags || [])
 				.map(function (tag) {
 					return (
-						'<span class="ht-tag ht-tag-on" data-c="' +
+						'<span class="hthoai-nhan hthoai-nhan-bat2" data-c="' +
 						filters.tagColor(tag.color) +
 						'" title="' +
 						esc(tag.name) +
-						'"><span class="ht-tag-name">' +
+						'"><span class="hthoai-nhan-ten">' +
 						esc(tag.name) +
 						'</span>' +
-						'<button type="button" class="ht-tag-x" data-id="' +
+						'<button type="button" class="hthoai-nhan-x" data-id="' +
 						tag.id +
 						'" aria-label="' +
 						esc(window.t('ht.tag_remove', { name: tag.name })) +
@@ -5083,7 +5083,7 @@
 					);
 				})
 				.join('') +
-			'<button type="button" class="ht-tag-add' +
+			'<button type="button" class="hthoai-nhan-them2' +
 			(_tagPop ? ' on' : '') +
 			'" aria-expanded="' +
 			_tagPop +
@@ -5132,15 +5132,15 @@
 			var btn = evt.target.closest && evt.target.closest('button');
 			if (!btn || !tagRow.contains(btn)) return;
 			var tagId = parseInt(btn.dataset.id || '0', 10);
-			if (btn.classList.contains('ht-tag-add')) {
+			if (btn.classList.contains('hthoai-nhan-them2')) {
 				_tagPop = !_tagPop;
 				_tagEdit = 0;
 				_tagErr = '';
 				drawTagRow();
-			} else if (btn.classList.contains('ht-tag-close')) hideTagPicker();
-			else if (btn.classList.contains('ht-tag-x')) setTag(conv.id, tagId, false);
-			else if (btn.classList.contains('ht-tag-pick')) setTag(conv.id, tagId, !hasTag[tagId]);
-			else if (btn.classList.contains('ht-tag-edit')) {
+			} else if (btn.classList.contains('hthoai-nhan-dong')) hideTagPicker();
+			else if (btn.classList.contains('hthoai-nhan-x')) setTag(conv.id, tagId, false);
+			else if (btn.classList.contains('hthoai-nhan-chon')) setTag(conv.id, tagId, !hasTag[tagId]);
+			else if (btn.classList.contains('hthoai-nhan-sua')) {
 				var tag = _tags.filter(function (entry) {
 					return entry.id === tagId;
 				})[0];
@@ -5156,12 +5156,12 @@
 				_tagErr = '';
 				drawTagRow();
 			} else if (btn.classList.contains('ht-tag-save')) renameTag(_tagEdit);
-			else if (btn.classList.contains('ht-tag-del')) removeTag(_tagEdit);
-			else if (btn.classList.contains('ht-tag-create')) addTag(conv.id);
-			else if (btn.classList.contains('ht-sw')) {
-				if (btn.closest('.ht-tagpop-edit')) _editTagColor = btn.dataset.c;
+			else if (btn.classList.contains('hthoai-nhan-xoa2')) removeTag(_tagEdit);
+			else if (btn.classList.contains('hthoai-nhan-tao')) addTag(conv.id);
+			else if (btn.classList.contains('hthoai-cong')) {
+				if (btn.closest('.hthoai-tagpop-sua')) _editTagColor = btn.dataset.c;
 				else _newTagColor = btn.dataset.c;
-				btn.parentNode.querySelectorAll('.ht-sw').forEach(function (swatch) {
+				btn.parentNode.querySelectorAll('.hthoai-cong').forEach(function (swatch) {
 					swatch.classList.toggle('on', swatch === btn);
 					swatch.setAttribute('aria-pressed', String(swatch === btn));
 				});
@@ -5174,7 +5174,7 @@
 		_tagEdit = 0;
 		_tagErr = '';
 		drawTagRow();
-		var addBtn = _host && _host.querySelector('.ht-tag-add');
+		var addBtn = _host && _host.querySelector('.hthoai-nhan-them2');
 		if (addBtn) addBtn.focus();
 	}
 
@@ -5185,7 +5185,7 @@
 		_tagWatchOn = true;
 		document.addEventListener('mousedown', function (evt) {
 			if (!_tagPop || !_host) return;
-			var tagRow = _host.querySelector('.ht-info .ht-tagrow');
+			var tagRow = _host.querySelector('.hthoai-tin2 .hthoai-tagrow');
 			if (tagRow && !tagRow.contains(evt.target)) {
 				_tagPop = false;
 				_tagEdit = 0;
@@ -5314,15 +5314,15 @@
 
 	// ---- resizable list column
 	// Shared col-resize.js handle on the list's right edge: width remembered, double click resets,
-	// past the fold it snaps into an initials strip (.ht-mini) with a hover card. Wide screens only.
+	// past the fold it snaps into an initials strip (.hthoai-nho) with a hover card. Wide screens only.
 	var LIST_MIN_W = 260,
 		LIST_MINI_W = 72;
 	function attachListResize(pane) {
 		var resizer = window.NaotaColResize,
-			wrapEl = pane.querySelector('.ht-wrap'),
-			listCol = pane.querySelector('.ht-listcol');
+			wrapEl = pane.querySelector('.hthoai-bao'),
+			listCol = pane.querySelector('.hthoai-listcol');
 		if (!resizer || !wrapEl || !listCol) return;
-		var bodyEl = wrapEl.querySelector('.ht-body');
+		var bodyEl = wrapEl.querySelector('.hthoai-than');
 		var options = {
 			host: wrapEl,
 			varName: '--ht-list-w',
@@ -5339,7 +5339,7 @@
 				below: resizer.FOLD_AT(LIST_MIN_W),
 				to: LIST_MINI_W,
 				onSnap: function (snapped) {
-					wrapEl.classList.toggle('ht-mini', !!snapped);
+					wrapEl.classList.toggle('hthoai-nho', !!snapped);
 					if (!snapped) resizer.miniTip.hide();
 				},
 			},
@@ -5348,17 +5348,17 @@
 		resizer.attach(listCol, options);
 		var listEl = listCol.querySelector('.ht-list');
 		var setPeek = function (rowEl) {
-			if (!wrapEl.classList.contains('ht-mini')) return;
+			if (!wrapEl.classList.contains('hthoai-nho')) return;
 			var textOf = function (selector) {
 				var found = rowEl.querySelector(selector);
 				return found ? found.textContent.trim() : '';
 			};
-			var badgeEl = rowEl.querySelector('.ht-item-sub .ht-badge');
+			var badgeEl = rowEl.querySelector('.hthoai-muc-duoi .hthoai-huy');
 			resizer.miniTip.show(rowEl, {
-				ava: '<span class="ht-item-ava">' + esc(textOf('.ht-item-ava').charAt(0)) + '</span>',
-				name: textOf('.ht-item-top strong'),
-				time: textOf('.ht-item-time'),
-				sub: textOf('.ht-item-sub small'),
+				ava: '<span class="hthoai-muc-anhdd2">' + esc(textOf('.hthoai-muc-anhdd2').charAt(0)) + '</span>',
+				name: textOf('.hthoai-muc-tren strong'),
+				time: textOf('.hthoai-muc-gio'),
+				sub: textOf('.hthoai-muc-duoi small'),
 				stText: badgeEl ? badgeEl.getAttribute('title') : '',
 				st: badgeEl ? 'need' : '',
 			});
@@ -5367,15 +5367,15 @@
 			resizer.miniTip.hide();
 		};
 		listEl.addEventListener('mouseover', function (evt) {
-			var rowEl = evt.target.closest && evt.target.closest('.ht-item');
+			var rowEl = evt.target.closest && evt.target.closest('.hthoai-muc');
 			if (rowEl && !rowEl.contains(evt.relatedTarget)) setPeek(rowEl);
 		});
 		listEl.addEventListener('mouseout', function (evt) {
-			var rowEl = evt.target.closest && evt.target.closest('.ht-item');
+			var rowEl = evt.target.closest && evt.target.closest('.hthoai-muc');
 			if (rowEl && !rowEl.contains(evt.relatedTarget)) clearPeek();
 		});
 		listEl.addEventListener('focusin', function (evt) {
-			if (evt.target.classList && evt.target.classList.contains('ht-item')) setPeek(evt.target);
+			if (evt.target.classList && evt.target.classList.contains('hthoai-muc')) setPeek(evt.target);
 		});
 		listEl.addEventListener('focusout', clearPeek);
 		listEl.addEventListener('click', clearPeek);
@@ -5422,7 +5422,7 @@
 		stopAiTick();
 		_aiBusy = '';
 		if (!failText && !result.silent) {
-			var input = origin === 'ask' && _host && _host.querySelector('.ht-thread .ib-cin textarea');
+			var input = origin === 'ask' && _host && _host.querySelector('.hthoai-luong .hthu-cin textarea');
 			var sameBox = !!(input && input.getAttribute('data-box') === boxKey);
 			if (result.private) {
 				// Same private composer still open: fill it. Otherwise keep the words for that box.
@@ -5519,12 +5519,12 @@
 	}
 	// Repaint only the progress box; the owner may be typing in the reply box.
 	function paintAiWork() {
-		var workEl = _host && _host.querySelector('.ht-thread .ib-aiw');
+		var workEl = _host && _host.querySelector('.hthoai-luong .hthu-aiw');
 		if (!workEl) return;
 		var view = aiWorkView();
-		var stageEl = workEl.querySelector('.ib-aiw-st'),
-			secsEl = workEl.querySelector('.ib-aiw-s'),
-			slowEl = workEl.querySelector('.ib-aiw-slow');
+		var stageEl = workEl.querySelector('.hthu-aiw-st'),
+			secsEl = workEl.querySelector('.hthu-aiw-s'),
+			slowEl = workEl.querySelector('.hthu-aiw-cham2');
 		if (stageEl && stageEl.textContent !== view.stage) stageEl.textContent = view.stage;
 		if (secsEl) secsEl.textContent = view.secs;
 		if (slowEl) slowEl.hidden = !view.slow;
@@ -5540,11 +5540,11 @@
 	}
 
 	async function sendDraft(conv) {
-		var draftEl = _host && _host.querySelector('.ht-thread .ib-draft-t');
+		var draftEl = _host && _host.querySelector('.hthoai-luong .hthu-nhap-chu');
 		var draftText = draftEl ? draftEl.value.trim() : '';
 		if (!draftText || _aiBusy) return;
-		var learnBox = _host.querySelector('.ht-thread .ib-dr-learn-c'),
-			learnRow = _host.querySelector('.ht-thread .ib-dr-learn');
+		var learnBox = _host.querySelector('.hthoai-luong .ib-dr-learn-c'),
+			learnRow = _host.querySelector('.hthoai-luong .hthu-dr-learn');
 		var learnFlag = learnBox && learnRow && !learnRow.hidden && learnBox.checked ? '1' : '0';
 		_aiBusy = 'send';
 		drawThread();
@@ -5627,7 +5627,7 @@
 				? { text: window.t('ib.ai_silent'), err: false }
 				: null;
 		if (failText && result.text) {
-			var input = _host && _host.querySelector('.ht-thread .ib-cin textarea');
+			var input = _host && _host.querySelector('.hthoai-luong .hthu-cin textarea');
 			if (input && input.getAttribute('data-box') === boxKey) input.value = result.text;
 			else _boxText[boxKey] = String(result.text);
 		} else if (!failText && !result.silent)
@@ -5662,18 +5662,18 @@
 			lastMsg &&
 			lastMsg.sender_type === 'customer';
 		return (
-			'<div class="ht-silent">' +
+			'<div class="hthoai-silent">' +
 			ic('info') +
 			' <span>' +
 			esc(window.t('ht.silent', { why: reason + point })) +
 			'</span>' +
 			(policy
-				? ' <button type="button" class="ht-silent-why">' +
+				? ' <button type="button" class="hthoai-silent-lydo">' +
 					esc(window.t('ht.silent_why')) +
 					'</button>'
 				: '') +
 			(askable
-				? ' <button type="button" class="ib-silent-ask"' +
+				? ' <button type="button" class="hthu-silent-hoi"' +
 					(_aiBusy ? ' disabled' : '') +
 					'>' +
 					(_aiBusy === 'now' ? spin() + ' ' : '') +
@@ -5713,7 +5713,7 @@
 					tagName === 'BODY' ||
 					tagName === 'HTML' ||
 					target === replyBox() ||
-					!!(target.classList && target.classList.contains('ib-mic'));
+					!!(target.classList && target.classList.contains('hthu-mic'));
 				if (!inBox) return;
 				evt.preventDefault();
 				evt.stopPropagation();
@@ -5729,7 +5729,7 @@
 			state === 'idle' ? 'ib.mic' : state === 'transcribing' ? 'ib.mic_busy' : 'ib.mic_stop',
 		);
 		return (
-			'<button type="button" class="s-btn-ghost ib-mic' +
+			'<button type="button" class="s-btn-ghost hthu-mic' +
 			(state !== 'idle' ? ' is-rec' : '') +
 			'" aria-pressed="' +
 			(state === 'listening' ? 'true' : 'false') +
@@ -5746,13 +5746,13 @@
 	}
 
 	function replyBox() {
-		return _host && _host.querySelector('.ht-thread .ib-cin textarea');
+		return _host && _host.querySelector('.hthoai-luong .hthu-cin textarea');
 	}
 
 	function paintMic() {
-		var micBtn = _host && _host.querySelector('.ht-thread .ib-mic');
+		var micBtn = _host && _host.querySelector('.hthoai-luong .hthu-mic');
 		if (micBtn && _conv) micBtn.outerHTML = micHtml(_conv);
-		var micNow = _host && _host.querySelector('.ht-thread .ib-mic');
+		var micNow = _host && _host.querySelector('.hthoai-luong .hthu-mic');
 		if (micNow && _conv) {
 			var conv = _conv;
 			micNow.onclick = function () {
@@ -5774,9 +5774,9 @@
 	// Recent messages of the open chat, used to polish the dictated sentence (dictate.js).
 	function dictContext() {
 		var dictate = window.NaotaDictate;
-		var msgsEl = _host && _host.querySelector('.ht-thread .ht-msgs');
+		var msgsEl = _host && _host.querySelector('.hthoai-luong .hthoai-cactin');
 		return dictate && dictate.recentMessages
-			? dictate.recentMessages(msgsEl, '.ht-msg:not(.ht-react) .ht-bubble', 4)
+			? dictate.recentMessages(msgsEl, '.hthoai-tin:not(.hthoai-camxuc) .hthoai-bubble', 4)
 			: [];
 	}
 
@@ -5923,7 +5923,7 @@
 				.map(function (entry, idx) {
 					var preview = /^image\//.test(entry.file.type || '') && entry.url;
 					return (
-						'<span class="ib-file" title="' +
+						'<span class="hthu-tep" title="' +
 						esc(entry.file.name) +
 						'">' +
 						(preview
@@ -6095,19 +6095,19 @@
 			placeholder = t('ht.cmt_reply_ph', { name: replyTarget.name || t('ht.cmt_someone') });
 		var mode = fileMode(conv, privTarget);
 		return (
-			'<div class="ht-compose' +
+			'<div class="hthoai-compose' +
 			(draftObj || aiWriting ? ' has-draft' : '') +
 			'">' +
 			noteHtml() +
 			(privTarget ? '' : cmtTargetHtml(conv, replyTarget)) +
-			'<div class="ib-cbox">' +
+			'<div class="hthu-cbox">' +
 			(aiWriting && view
 				? view.workingHtml(aiWorkView(), ic)
 				: draftObj && view
 					? view.draftHtml(draftObj, busyKind || (_aiBusy ? 'x' : ''), ic)
 					: '') +
 			queuedFilesHtml(conv) +
-			'<div class="ib-cin">' +
+			'<div class="hthu-cin">' +
 			'<textarea rows="1" placeholder="' +
 			esc(placeholder) +
 			'" aria-label="' +
@@ -6117,7 +6117,7 @@
 			'"></textarea>' +
 			micHtml(conv) +
 			(mode
-				? '<button type="button" class="s-btn-ghost ib-plus" title="' +
+				? '<button type="button" class="s-btn-ghost hthu-cong2" title="' +
 					esc(t(mode === 'image' ? 'ht.file_add_img' : 'ht.file_add')) +
 					'" aria-label="' +
 					esc(t(mode === 'image' ? 'ht.file_add_img' : 'ht.file_add')) +
@@ -6131,7 +6131,7 @@
 			// Icon buttons with the name as tooltip and aria label. The A.I. button also works in the
 			// private composer, where its text is sent through the private path.
 			(hasBot
-				? '<button type="button" class="s-btn-ghost ib-ask ib-icon-btn"' +
+				? '<button type="button" class="s-btn-ghost hthu-hoi hthu-hinh-nut"' +
 					(_aiBusy ? ' disabled' : '') +
 					' title="' +
 					esc(
@@ -6145,7 +6145,7 @@
 					(_aiBusy === 'ask' ? spin() : ic('sparkles')) +
 					'</button>'
 				: '') +
-			'<button type="button" class="s-btn ht-send ib-icon-btn" title="' +
+			'<button type="button" class="s-btn hthoai-gui hthu-hinh-nut" title="' +
 			esc(t('ht.gui')) +
 			'" aria-label="' +
 			esc(t('ht.gui')) +
@@ -6190,15 +6190,15 @@
 		var pieces = esc(t('ht.cmt_reply_to', { name: '\u0001' })).split('\u0001');
 		var quote = quoteSnippet(target.text);
 		return (
-			'<div class="ht-cmt-target">' +
+			'<div class="hthoai-binhluan-target">' +
 			ic('reply') +
-			'<span class="ht-cmt-tt">' +
+			'<span class="hthoai-binhluan-tt">' +
 			pieces[0] +
 			nameHtml +
 			(pieces[1] || '') +
 			(quote ? ' <i>“' + esc(quote) + '”</i>' : '') +
 			'</span>' +
-			'<button type="button" class="s-btn-ghost ht-cmt-x" aria-label="' +
+			'<button type="button" class="s-btn-ghost hthoai-binhluan-x" aria-label="' +
 			esc(t('common.close')) +
 			'" title="' +
 			esc(t('common.close')) +
@@ -6222,8 +6222,8 @@
 		};
 		var quote = quoteSnippet(target.text);
 		return (
-			'<div class="ht-head ht-priv-head">' +
-			'<button type="button" class="s-btn-ghost ht-back" aria-label="' +
+			'<div class="hthoai-dau hthoai-priv-dau">' +
+			'<button type="button" class="s-btn-ghost hthoai-lui" aria-label="' +
 			esc(t('ht.priv_back')) +
 			'" title="' +
 			esc(t('ht.priv_back')) +
@@ -6231,7 +6231,7 @@
 			ic('arrow-left') +
 			'</button>' +
 			avatarMarkup(dmConv, personName) +
-			'<div class="ht-head-text"><span class="ib-hname"><strong>' +
+			'<div class="hthoai-dau-chu"><span class="hthu-hname"><strong>' +
 			esc(personName) +
 			'</strong></span>' +
 			'<small>' +
@@ -6241,14 +6241,14 @@
 			infoBtn() +
 			infoBody(esc(t('ht.priv_how'))) +
 			'</div>' +
-			'<div class="ht-msgs ht-priv-msgs">' +
-			'<div class="ht-priv-from">' +
+			'<div class="hthoai-cactin ht-priv-msgs">' +
+			'<div class="hthoai-priv-tu">' +
 			commentBadge('16px', conv) +
 			'<span>' +
 			esc(t('ht.priv_from', { name: personName })) +
 			(quote ? ' <i>“' + esc(quote) + '”</i>' : '') +
 			'</span></div>' +
-			'<div class="ht-empty ht-priv-empty">' +
+			'<div class="hthoai-trong hthoai-priv-trong">' +
 			dmBadge(conv, '30px') +
 			'<b>' +
 			esc(t('ht.priv_none', { name: personName })) +
@@ -6321,7 +6321,7 @@
 	function focusComposer() {
 		_threadSig = '';
 		drawThread();
-		var input = _host && _host.querySelector('.ht-thread .ib-cin textarea');
+		var input = _host && _host.querySelector('.hthoai-luong .hthu-cin textarea');
 		if (input) input.focus();
 	}
 	// Older private message stored in the comment thread: its line opens the private chat.
@@ -6344,9 +6344,9 @@
 			if (_dictState === 'listening') _dict.stop();
 			return;
 		}
-		var threadEl = _host.querySelector('.ht-thread');
-		var input = threadEl && threadEl.querySelector('.ib-cin textarea');
-		var sendBtn = threadEl && threadEl.querySelector('.ht-send');
+		var threadEl = _host.querySelector('.hthoai-luong');
+		var input = threadEl && threadEl.querySelector('.hthu-cin textarea');
+		var sendBtn = threadEl && threadEl.querySelector('.hthoai-gui');
 		if (!input || _sending) return;
 		var text = input.value.trim();
 		var fromBox = input.getAttribute('data-box') || ''; // source box of these words, cleared later if left
@@ -6412,7 +6412,7 @@
 		_threadSig = '';
 		await loadThread(false);
 		load(true);
-		var inputNow = threadEl && threadEl.querySelector('.ib-cin textarea');
+		var inputNow = threadEl && threadEl.querySelector('.hthu-cin textarea');
 		if (inputNow) inputNow.focus();
 	}
 
@@ -6465,20 +6465,20 @@
 	function senderHtml(msg, align, label) {
 		if (align === 'bot') {
 			return (
-				'<span class="ht-who ai" title="' +
+				'<span class="hthoai-ai ai" title="' +
 				esc(window.t('ht.who_ai_tip')) +
 				'">' +
 				botIconHtml(msg) +
 				'<b>' +
 				esc(label) +
-				'</b><span class="ht-who-tag">' +
+				'</b><span class="hthoai-ai-nhan">' +
 				esc(window.t('ht.who_ai')) +
 				'</span></span>'
 			);
 		}
 		if (align === 'nguoi') {
 			return (
-				'<span class="ht-who human" title="' +
+				'<span class="hthoai-ai human" title="' +
 				esc(window.t('ht.who_human_tip')) +
 				'">' +
 				ic('user-round') +
@@ -6517,7 +6517,7 @@
 		if (mediaShown) {
 			bodyHtml =
 				window.NaotaHtMedia.html(mediaInfo, esc, ic, window.t) +
-				(mediaInfo.chu ? '<div class="ht-chu-thich">' + esc(mediaInfo.chu) + '</div>' : '');
+				(mediaInfo.chu ? '<div class="hthoai-chu2-thich">' + esc(mediaInfo.chu) + '</div>' : '');
 		} else if (msg.sender_type === 'ai' && window.mdToHtml) {
 			try {
 				bodyHtml = window.mdToHtml(msg.text || '', '');
@@ -6529,7 +6529,7 @@
 		}
 		var typeHtml =
 			msg.message_type && msg.message_type !== 'text' && !mediaShown
-				? '<span class="ht-loai">' +
+				? '<span class="hthoai-loai">' +
 					ic(
 						msg.message_type === 'image'
 							? 'image'
@@ -6583,7 +6583,7 @@
 			// Older private messages copied into the comment thread: one line that opens the private chat.
 			var igChat = onInstagram(_conv);
 			return (
-				'<div class="ht-msg hethong ht-priv-old"><button type="button" class="ht-priv-open" data-cmt-open="' +
+				'<div class="hthoai-tin hethong hthoai-priv-old"><button type="button" class="hthoai-priv-mo" data-cmt-open="' +
 				esc(msg.metadata.private_reply_to) +
 				'">' +
 				(igChat
@@ -6601,7 +6601,7 @@
 		}
 		if (msg.metadata && msg.metadata.reply_to_comment) {
 			typeHtml =
-				'<span class="ht-loai ht-reply-tag">' +
+				'<span class="hthoai-loai hthoai-dap-nhan">' +
 				ic('reply') +
 				' ' +
 				esc(
@@ -6626,13 +6626,13 @@
 				return pin.message_id === msg.id;
 			});
 		return (
-			'<div class="ht-msg ' +
+			'<div class="hthoai-tin ' +
 			align +
 			(isPinned ? ' pinned' : '') +
 			'"' +
 			(canPin ? ' data-mid="' + esc(msg.id) + '"' : '') +
 			'>' +
-			'<div class="ht-bubble">' +
+			'<div class="hthoai-bubble">' +
 			typeHtml +
 			bodyHtml +
 			'</div>' +
@@ -6655,7 +6655,7 @@
 		var tr = window.t,
 			meta = msg.metadata || {};
 		var markup =
-			'<div class="ht-cmt-acts"><button type="button" class="ht-cmt-act" data-cmt-reply="' +
+			'<div class="hthoai-binhluan-lam"><button type="button" class="hthoai-binhluan-lam1" data-cmt-reply="' +
 			esc(msg.id) +
 			'">' +
 			ic('reply') +
@@ -6665,7 +6665,7 @@
 		if (allowsPrivateReply(_conv)) {
 			var privDone = !!(meta.private_dm || meta.private_sent);
 			markup +=
-				'<button type="button" class="ht-cmt-act" data-cmt-priv="' +
+				'<button type="button" class="hthoai-binhluan-lam1" data-cmt-priv="' +
 				esc(msg.id) +
 				'">' +
 				dmBadge(_conv, '15px') +
@@ -6701,7 +6701,7 @@
 				? window.t('ht.react_on', { who: actor, quote: '“' + targetText + '”' })
 				: window.t('ht.react_any', { who: actor });
 		return (
-			'<div class="ht-msg ht-react ' +
+			'<div class="hthoai-tin hthoai-camxuc ' +
 			align +
 			(reaction.removed ? ' off' : '') +
 			'">' +
@@ -6796,16 +6796,16 @@
 						'</b>' +
 						(account.bot_enabled
 							? ''
-							: ' <span class="ht-warn">(' + esc(window.t('ht.bot_tat')) + ')</span>') +
+							: ' <span class="hthoai-canh">(' + esc(window.t('ht.bot_tat')) + ')</span>') +
 						'</span>'
-					: '<span class="ht-warn">' +
+					: '<span class="hthoai-canh">' +
 						ic('triangle-alert') +
 						' ' +
 						esc(window.t('ht.tk_chua_bot')) +
 						'</span>'
 				: '<span>' + ic('user-round') + ' ' + esc(window.t('ht.tk_cua_ban')) + '</span>';
 		if (brainTag)
-			botLine += '<span class="ht-nhe">' + ic('brain') + ' ' + esc(brainTag) + '</span>';
+			botLine += '<span class="hthoai-nhe">' + ic('brain') + ' ' + esc(brainTag) + '</span>';
 		var countLine =
 			'<span>' +
 			ic('messages-square') +
@@ -6821,7 +6821,7 @@
 		// Wrap the error in a span so CSS can let it wrap (MCP errors are often one long JSON token);
 		// the full text stays in the title.
 		var errorLine = account.loi
-			? '<div class="ht-acc-loi" title="' +
+			? '<div class="hthoai-tk-loi3" title="' +
 				esc(account.loi) +
 				'">' +
 				ic('triangle-alert') +
@@ -6831,7 +6831,7 @@
 			: '';
 		var switchHtml =
 			account.kind === 'account'
-				? '<label class="ht-switch"><input type="checkbox" class="ht-watch"' +
+				? '<label class="hthoai-cong4"><input type="checkbox" class="ht-watch"' +
 					(account.watch ? ' checked' : '') +
 					'>' +
 					'<span>' +
@@ -6839,40 +6839,40 @@
 					'</span></label>'
 				: '';
 		var card = el(
-			'<div class="ht-acc" data-id="' +
+			'<div class="hthoai-tk" data-id="' +
 				esc(account.id) +
 				'">' +
-				'<div class="ht-acc-head">' +
-				'<span class="ht-acc-logo" style="--kenh:' +
+				'<div class="hthoai-tk-dau">' +
+				'<span class="hthoai-tk-logo" style="--kenh:' +
 				esc(account.mau || 'var(--accent)') +
 				'">' +
 				channelLogo(account.channel, '22px') +
 				'</span>' +
-				'<span class="ht-acc-title"><strong>' +
+				'<span class="hthoai-tk-tde"><strong>' +
 				esc(account.label) +
 				'</strong>' +
 				'<small>' +
 				esc(channel.nhan) +
 				(handle ? ' · ' + esc(handle) : '') +
 				'</small></span>' +
-				'<span class="cb-dot ' +
+				'<span class="bot-cham ' +
 				stateInfo[1] +
 				'" title="' +
 				esc(account.loi || window.t(stateInfo[0])) +
 				'"></span>' +
-				'<span class="cb-state">' +
+				'<span class="bot-trthai">' +
 				esc(window.t(stateInfo[0])) +
 				'</span>' +
 				'</div>' +
-				'<div class="ht-acc-meta">' +
+				'<div class="hthoai-tk-phu">' +
 				botLine +
 				'</div>' +
-				'<div class="ht-acc-meta">' +
+				'<div class="hthoai-tk-phu">' +
 				countLine +
 				lastSeen +
 				'</div>' +
 				(chipList.length
-					? '<div class="ht-acc-nl">' +
+					? '<div class="hthoai-tk-nl">' +
 						chipList
 							.map(function (chip) {
 								return '<span>' + chip + '</span>';
@@ -6881,7 +6881,7 @@
 						'</div>'
 					: '') +
 				errorLine +
-				'<div class="ht-acc-acts">' +
+				'<div class="hthoai-tk-lam">' +
 				switchHtml +
 				// import old messages (personal Zalo keeps about two weeks); only on click, not fed to the bot, not unread
 				(caps.nhap_lich_su && account.kind === 'account'
@@ -7033,7 +7033,7 @@
 			.map(function (field) {
 				var inputId = 'htF_' + field.key;
 				var optionHtml =
-					'<div class="ht-ftk" data-k="' +
+					'<div class="hthoai-ftk" data-k="' +
 					esc(field.key) +
 					'"><label for="' +
 					inputId +
@@ -7044,7 +7044,7 @@
 					(field.hint ? infoBody(esc(field.hint)) : '');
 				if (field.type === 'select') {
 					optionHtml +=
-						'<div class="cb-row"><select id="' +
+						'<div class="bot-hang"><select id="' +
 						inputId +
 						'"></select>' +
 						(field.options.from.length
@@ -7065,11 +7065,11 @@
 								'</button>'
 							: '') +
 						'</div>' +
-						'<div class="cb-hint" data-st="' +
+						'<div class="bot-nhac" data-st="' +
 						esc(field.key) +
 						'" role="status"></div>' +
 						(field.options.network
-							? '<div class="ht-dup" data-dup="' + esc(field.key) + '" role="alert" hidden></div>'
+							? '<div class="hthoai-dup" data-dup="' + esc(field.key) + '" role="alert" hidden></div>'
 							: '');
 				} else {
 					var inputHtml =
@@ -7082,7 +7082,7 @@
 						'">';
 					// generate: a secret we create, for the owner to paste at the provider.
 					optionHtml += field.generate
-						? '<div class="cb-row">' +
+						? '<div class="bot-hang">' +
 							inputHtml +
 							'<button type="button" class="s-btn-ghost" data-gen="' +
 							esc(field.key) +
@@ -7094,7 +7094,7 @@
 							'">' +
 							esc(window.t('ht.form_copy')) +
 							'</button>' +
-							'</div><div class="cb-hint" data-st="' +
+							'</div><div class="bot-nhac" data-st="' +
 							esc(field.key) +
 							'" role="status"></div>'
 						: inputHtml;
@@ -7121,7 +7121,7 @@
 		function syncHidden() {
 			spec.fields.forEach(function (field) {
 				if (!field.hidden_when) return;
-				var wrap = mount.querySelector('.ht-ftk[data-k="' + field.key + '"]');
+				var wrap = mount.querySelector('.hthoai-ftk[data-k="' + field.key + '"]');
 				var hidden = !!fieldValue(field.hidden_when);
 				if (wrap) wrap.hidden = hidden;
 				if (hidden && fieldEl(field.key)) fieldEl(field.key).value = '';
@@ -7169,12 +7169,12 @@
 			dupEl._net = network;
 			var netName = network.charAt(0).toUpperCase() + network.slice(1);
 			dupEl.innerHTML =
-				'<div class="ht-dup-title">' +
+				'<div class="hthoai-dup-tde">' +
 				esc(window.t('ht.dup_title', { network: netName, channel: coveredNets[network] })) +
 				'</div><div>' +
 				esc(window.t('ht.dup_body')) +
 				'</div>' +
-				'<label class="ht-dup-ack"><input type="checkbox" data-ack="' +
+				'<label class="hthoai-dup-nhan4"><input type="checkbox" data-ack="' +
 				esc(field.key) +
 				'"> ' +
 				esc(window.t('ht.dup_ack', { network: netName })) +
@@ -7311,7 +7311,7 @@
 				var connBtn = mount.querySelector('[data-conn="' + field.key + '"]');
 				if (connBtn)
 					connBtn.onclick = function () {
-						var dialog = mount.closest('.ht-modal');
+						var dialog = mount.closest('.hthoai-hop2');
 						if (dialog && dialog.parentNode) dialog.parentNode.removeChild(dialog);
 						try {
 							window.NaotaNav.go('mcp');
@@ -7379,7 +7379,7 @@
 				var value = fieldValue(field.key);
 				var required =
 					field.required || (field.required_unless && !fieldValue(field.required_unless));
-				var wrap = mount.querySelector('.ht-ftk[data-k="' + field.key + '"]');
+				var wrap = mount.querySelector('.hthoai-ftk[data-k="' + field.key + '"]');
 				if (required && !value && !(wrap && wrap.hidden)) absent.push(field.label);
 				if (field.send && value) values[field.key] = value;
 			});
@@ -7434,23 +7434,23 @@
 			formApi = null,
 			notice = null;
 		var dialog = el(
-			'<div class="ht-modal"><div class="ht-form">' +
+			'<div class="hthoai-hop2"><div class="hthoai-phieu">' +
 				'<h3>' +
 				esc(window.t('ht.them_tk')) +
 				'</h3>' +
 				'<label>' +
 				esc(window.t('ht.lb_loai_kenh')) +
 				'</label>' +
-				'<div class="cb-kenh">' +
+				'<div class="bot-kenh">' +
 				botChannels
 					.map(function (channel) {
 						return (
-							'<button class="cb-kenh-o' +
+							'<button class="bot-kenh-o5' +
 							(channel.id === picked ? ' on' : '') +
 							'" data-k="' +
 							esc(channel.id) +
 							'" type="button">' +
-							'<span class="cb-kenh-logo">' +
+							'<span class="bot-kenh-logo">' +
 							(Icons.kenh ? Icons.kenh(channel.logo, { size: '26px' }) : '') +
 							'</span>' +
 							'<b>' +
@@ -7463,14 +7463,14 @@
 					.join('') +
 				'</div>' +
 				(otherChannels.length
-					? '<div class="ht-kenh-khac">' +
+					? '<div class="hthoai-kenh-khac">' +
 						otherChannels
 							.map(function (channel) {
 								return (
-									'<div class="ht-src"><span class="ht-src-ic">' +
+									'<div class="hthoai-nguon"><span class="hthoai-nguon-hinh">' +
 									(Icons.kenh ? Icons.kenh(channel.logo, { size: '18px' }) : '') +
 									'</span>' +
-									'<span class="ht-src-text"><strong>' +
+									'<span class="hthoai-nguon-chu"><strong>' +
 									esc(channel.nhan) +
 									'</strong><small>' +
 									esc(channel.tom_tat || '') +
@@ -7492,11 +7492,11 @@
 							.join('') +
 						'</div>'
 					: '') +
-				'<div class="cb-hint ht-card-hint" id="htCardHint" hidden></div>' +
-				'<div id="htTokenPart">' +
+				'<div class="bot-nhac hthoai-the3-nhac" id="htCardHint" hidden></div>' +
+				'<div id="hthoaiTokenPart">' +
 				'<label id="htTokenLabel"></label>' +
 				'<div id="htFormTK" hidden></div>' +
-				'<div class="cb-row" id="htTokenRow"><input id="htToken" ' +
+				'<div class="bot-hang" id="hthoaiTokenHang"><input id="htToken" ' +
 				SECRET +
 				' placeholder="' +
 				esc(window.t('cb.ph_token')) +
@@ -7504,8 +7504,8 @@
 				'<button class="s-btn-ghost" id="htCheck" type="button">' +
 				esc(window.t('cb.kiem_tra')) +
 				'</button></div>' +
-				'<div class="cb-hint" id="htTokenNote"></div>' +
-				'<div class="cb-hint ht-webhook" id="htWebhook" hidden></div>' +
+				'<div class="bot-nhac" id="htTokenNote"></div>' +
+				'<div class="bot-nhac ht-webhook" id="htWebhook" hidden></div>' +
 				'<label>' +
 				esc(window.t('ht.lb_nhan_tk')) +
 				'</label>' +
@@ -7513,11 +7513,11 @@
 				esc(window.t('ht.ph_nhan_tk')) +
 				'">' +
 				'</div>' +
-				'<div class="ht-form-acts">' +
+				'<div class="hthoai-phieu-lam">' +
 				'<button class="s-btn-ghost ht-close" type="button">' +
 				esc(window.t('common.cancel')) +
 				'</button>' +
-				'<button class="s-btn ht-save" type="button">' +
+				'<button class="s-btn hthoai-luu" type="button">' +
 				esc(window.t('common.save')) +
 				'</button>' +
 				'</div></div></div>',
@@ -7567,7 +7567,7 @@
 						' ↗</a>',
 				);
 			// Internal API: the key is generated on save, nothing to paste.
-			dialog.querySelector('#htTokenRow').hidden =
+			dialog.querySelector('#hthoaiTokenHang').hidden =
 				!!channel.khoa_tu_sinh || !!(channel.token_form && channel.token_form.fields);
 			// Declared form replaces the token input; the hint stays.
 			var formHost = dialog.querySelector('#htFormTK');
@@ -7611,13 +7611,13 @@
 			hintEl.hidden = !channel.the_ket_noi;
 			hintEl.innerHTML = channel.the_ket_noi
 				? esc(window.t('ht.the_ket_noi', { kenh: channel.nhan })) +
-					' <button type="button" class="s-btn ht-mo-the">' +
+					' <button type="button" class="s-btn hthoai-mo4-the">' +
 					esc(window.t('ht.mo_the', { kenh: channel.nhan })) +
 					'</button>'
 				: '';
-			dialog.querySelector('#htTokenPart').hidden = !!channel.the_ket_noi;
-			dialog.querySelector('.ht-save').hidden = !!channel.the_ket_noi;
-			var openBtn = hintEl.querySelector('.ht-mo-the');
+			dialog.querySelector('#hthoaiTokenPart').hidden = !!channel.the_ket_noi;
+			dialog.querySelector('.hthoai-luu').hidden = !!channel.the_ket_noi;
+			var openBtn = hintEl.querySelector('.hthoai-mo4-the');
 			if (openBtn)
 				openBtn.onclick = function () {
 					close();
@@ -7639,7 +7639,7 @@
 						} catch (err) {}
 					}, 400);
 				};
-			dialog.querySelectorAll('.cb-kenh-o').forEach(function (option) {
+			dialog.querySelectorAll('.bot-kenh-o5').forEach(function (option) {
 				option.classList.toggle('on', option.dataset.k === channelId);
 			});
 			showWebhook(channel);
@@ -7690,18 +7690,18 @@
 						: '') +
 					(resp.https
 						? ''
-						: '<br><span class="cb-warn">' +
+						: '<br><span class="bot-canh">' +
 							esc(window.t(resp.site_verify ? 'ht.zo_can_https' : 'ht.wh_can_https')) +
 							'</span>') +
 					// Server worded warning for channels whose rule is not plain HTTPS.
-					(resp.warning ? '<br><span class="cb-warn">' + esc(resp.warning) + '</span>' : '') +
+					(resp.warning ? '<br><span class="bot-canh">' + esc(resp.warning) + '</span>' : '') +
 					(resp.site_verify ? siteCodesHtml(resp.site_codes || []) : '') +
 					(resp.oauth_redirect ? oauthHtml(resp.oauth_redirect) : '');
 				slot.hidden = false;
 				if (resp.site_verify) wireSiteCodes(slot);
 				if (resp.oauth_redirect) wireOauth(slot);
 			} catch (err) {
-				slot.innerHTML = '<span class="cb-warn">' + esc(err.message) + '</span>';
+				slot.innerHTML = '<span class="bot-canh">' + esc(err.message) + '</span>';
 				slot.hidden = false;
 			}
 		}
@@ -7712,7 +7712,7 @@
 				'<div class="ht-zo-site"><b>' +
 				esc(window.t('ht.zo_site_lb')) +
 				'</b>' +
-				'<div class="cb-row"><input id="htZoSite" placeholder="' +
+				'<div class="bot-hang"><input id="htZoSite" placeholder="' +
 				esc(window.t('ht.zo_site_ph')) +
 				'">' +
 				'<button class="s-btn-ghost" id="htZoSiteLuu" type="button">' +
@@ -7740,7 +7740,7 @@
 					});
 					noteEl.textContent = window.t('ht.zo_site_da', { file: resp.file || '' });
 				} catch (err) {
-					noteEl.innerHTML = '<span class="cb-warn">' + esc(err.message) + '</span>';
+					noteEl.innerHTML = '<span class="bot-canh">' + esc(err.message) + '</span>';
 				}
 			};
 		}
@@ -7748,7 +7748,7 @@
 		// app keys and the account saves itself on return.
 		function oauthHtml(redirect) {
 			return (
-				'<div class="ht-zo-oauth"><b>' +
+				'<div class="hthoai-zo-oauth"><b>' +
 				esc(window.t('ht.zo_oauth_cb')) +
 				'</b> <code>' +
 				esc(redirect) +
@@ -7791,7 +7791,7 @@
 				});
 			};
 		}
-		dialog.querySelectorAll('.cb-kenh-o').forEach(function (option) {
+		dialog.querySelectorAll('.bot-kenh-o5').forEach(function (option) {
 			option.onclick = function () {
 				applyChannel(option.dataset.k);
 			};
@@ -7815,7 +7815,7 @@
 				username = resp.username || '';
 				extra = { vao_duoc_nhom: resp.vao_duoc_nhom, account_type: resp.account_type || '' };
 				noteEl.innerHTML =
-					ic('check', { cls: 'ic-ok' }) +
+					ic('check', { cls: 'hinh-on' }) +
 					' ' +
 					esc(window.t('cb.dung_bot')) +
 					' <b>' +
@@ -7825,7 +7825,7 @@
 					')' +
 					// Group opt out applies only to a basic Zalo Bot; other channels have no groups.
 					(resp.vao_duoc_nhom === false && picked === 'zalo'
-						? '<br><span class="cb-warn">' +
+						? '<br><span class="bot-canh">' +
 							esc(
 								window.t('cb.zalo_khong_nhom', {
 									goi: resp.account_type || window.t('cb.goi_co_ban'),
@@ -7836,10 +7836,10 @@
 				var labelEl = dialog.querySelector('#htLabel');
 				if (labelEl && !labelEl.value.trim()) labelEl.value = resp.bot_name || username;
 			} catch (err) {
-				noteEl.innerHTML = '<span class="cb-warn">' + esc(err.message) + '</span>';
+				noteEl.innerHTML = '<span class="bot-canh">' + esc(err.message) + '</span>';
 			}
 		};
-		dialog.querySelector('.ht-save').onclick = async function () {
+		dialog.querySelector('.hthoai-luu').onclick = async function () {
 			var token,
 				ackFlag = '';
 			try {
@@ -7895,7 +7895,7 @@
 		var noteEl = ctx.note,
 			button = ctx.btn;
 		function showWarn(message) {
-			noteEl.innerHTML = '<span class="cb-warn">' + esc(message) + '</span>';
+			noteEl.innerHTML = '<span class="bot-canh">' + esc(message) + '</span>';
 			button.disabled = false;
 		}
 		var popup = null;
@@ -7983,20 +7983,20 @@
 	// Generated key shown once; Naota stores only its hash.
 	function showSecretKey(secret) {
 		var dialog = el(
-			'<div class="ht-modal"><div class="ht-form">' +
+			'<div class="hthoai-hop2"><div class="hthoai-phieu">' +
 				'<h3>' +
 				esc(window.t('ht.khoa_moi')) +
 				'</h3>' +
-				'<div class="cb-row"><input id="htKhoa" readonly value="' +
+				'<div class="bot-hang"><input id="htKhoa" readonly value="' +
 				esc(secret) +
 				'">' +
 				'<button class="s-btn-ghost" id="htKhoaCopy" type="button">' +
 				esc(window.t('ht.khoa_chep')) +
 				'</button></div>' +
-				'<div class="cb-hint cb-warn">' +
+				'<div class="bot-nhac bot-canh">' +
 				esc(window.t('ht.khoa_mot_lan')) +
 				'</div>' +
-				'<div class="ht-form-acts"><button class="s-btn ht-close" type="button">' +
+				'<div class="hthoai-phieu-lam"><button class="s-btn ht-close" type="button">' +
 				esc(window.t('ht.khoa_da_luu')) +
 				'</button></div>' +
 				'</div></div>',
@@ -8048,13 +8048,13 @@
 				? '<label>' +
 					esc(window.t('ht.khoa_lb')) +
 					'</label>' +
-					'<div class="cb-row"><code id="htKhoaDau">' +
+					'<div class="bot-hang"><code id="htKhoaDau">' +
 					esc((meta.key_prefix || '') + '…') +
 					'</code>' +
 					'<button class="s-btn-ghost" id="htXoayKhoa" type="button">' +
 					esc(window.t('ht.khoa_xoay')) +
 					'</button></div>' +
-					'<div class="cb-hint">' +
+					'<div class="bot-nhac">' +
 					esc(window.t('ht.khoa_tran')) +
 					'</div>' +
 					accountOptionsHtml(channel, meta)
@@ -8063,7 +8063,7 @@
 					' ' +
 					esc(window.t('cb.token_de_trong')) +
 					'</label>' +
-					'<div class="cb-row"><input id="htToken" ' +
+					'<div class="bot-hang"><input id="htToken" ' +
 					SECRET +
 					' placeholder="' +
 					esc(window.t('cb.ph_token')) +
@@ -8071,7 +8071,7 @@
 					'<button class="s-btn-ghost" id="htCheck" type="button">' +
 					esc(window.t('cb.kiem_tra')) +
 					'</button></div>' +
-					'<div class="cb-hint" id="htTokenNote">' +
+					'<div class="bot-nhac" id="htTokenNote">' +
 					(account.external_id
 						? esc(window.t('cb.dang_dung')) +
 							' ' +
@@ -8080,7 +8080,7 @@
 					'</div>' +
 					// Zalo OA: fix a dead refresh token by granting again with the saved keys.
 					(account.channel === 'zalo_oa'
-						? '<div class="cb-hint ht-zo-oauth"><div>' +
+						? '<div class="bot-nhac hthoai-zo-oauth"><div>' +
 							'<button class="s-btn-ghost" id="htZoOauth" type="button">' +
 							esc(window.t('ht.zo_oauth_lai')) +
 							'</button> ' +
@@ -8091,7 +8091,7 @@
 						: '') +
 					accountOptionsHtml(channel, meta);
 		var dialog = el(
-			'<div class="ht-modal"><div class="ht-form">' +
+			'<div class="hthoai-hop2"><div class="hthoai-phieu">' +
 				'<h3>' +
 				esc(window.t('ht.sua_tk')) +
 				' - ' +
@@ -8105,7 +8105,7 @@
 				'">' +
 				keyHtml +
 				(account.bot_id
-					? '<div class="cb-hint">' +
+					? '<div class="bot-nhac">' +
 						esc(window.t('ht.tk_doi_token_bot', { bot: account.bot_name })) +
 						'</div>'
 					: '') +
@@ -8115,11 +8115,11 @@
 						esc(window.t('ht.lb_brain_tk')) +
 						'</label>' +
 						'<select id="htBrain"></select>' +
-						'<div class="cb-hint">' +
+						'<div class="bot-nhac">' +
 						esc(window.t('ht.hint_brain_tk')) +
 						'</div>'
 					: '') +
-				'<div class="ht-form-acts">' +
+				'<div class="hthoai-phieu-lam">' +
 				// Accounts with a bot have no card, so their delete button lives here.
 				(account.kind === 'bot'
 					? '<button class="s-btn-ghost ht-xoa-tk" type="button">' +
@@ -8129,7 +8129,7 @@
 				'<button class="s-btn-ghost ht-close" type="button">' +
 				esc(window.t('common.cancel')) +
 				'</button>' +
-				'<button class="s-btn ht-save" type="button">' +
+				'<button class="s-btn hthoai-luu" type="button">' +
 				esc(window.t('common.save')) +
 				'</button>' +
 				'</div></div></div>',
@@ -8211,7 +8211,7 @@
 					});
 					username = resp.username || '';
 					noteEl.innerHTML =
-						ic('check', { cls: 'ic-ok' }) +
+						ic('check', { cls: 'hinh-on' }) +
 						' ' +
 						esc(window.t('cb.dung_bot')) +
 						' <b>' +
@@ -8220,10 +8220,10 @@
 						esc(resp.bot_name || '') +
 						')';
 				} catch (err) {
-					noteEl.innerHTML = '<span class="cb-warn">' + esc(err.message) + '</span>';
+					noteEl.innerHTML = '<span class="bot-canh">' + esc(err.message) + '</span>';
 				}
 			};
-		dialog.querySelector('.ht-save').onclick = async function () {
+		dialog.querySelector('.hthoai-luu').onclick = async function () {
 			try {
 				var brainSel = dialog.querySelector('#htBrain');
 				var tokenInput = dialog.querySelector('#htToken');

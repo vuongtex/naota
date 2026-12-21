@@ -377,7 +377,7 @@ function sourceStaysWithinConventions() {
   );
   check(
     'reuses the .folder-modal/.fm-* classes from style.css',
-    /class="folder-modal"/.test(code) &&
+    /class="thumuc-hop2"/.test(code) &&
       /class="fm-head"/.test(code) &&
       /class="fm-list"/.test(code) &&
       /class="fm-foot"/.test(code),

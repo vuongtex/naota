@@ -2,7 +2,7 @@
 
        node tests/js/test_chat_search_no_autofill.js
 
-   The bug: <input class="cside-search"> had no type, so Chrome treated it as a username
+   The bug: <input class="benphien-tim"> had no type, so Chrome treated it as a username
    field and filled in the login it had saved for the Naota site. The search box reacts
    to input, filters the list by that text, and each row then shows a matching excerpt
    in place of the conversation title. The user had typed nothing, so it looked as if
@@ -63,7 +63,7 @@ check(
 
 // One shared builder makes the search box for both the Chat page and the compact history
 // column of a teammate. It must use that attribute set, and both column modes go through it.
-const searchInputLines = sessionsUiJs.match(/<input class="cside-search"[^\n]*/g) || [];
+const searchInputLines = sessionsUiJs.match(/<input class="benphien-tim"[^\n]*/g) || [];
 check('exactly one shared place builds a search box', searchInputLines.length === 1);
 check(
   'that place inserts searchInputAttributes()',

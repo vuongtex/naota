@@ -36,7 +36,7 @@
   // Nút "i" và khung giải thích dùng chung (NaotaInfo); chưa nạp thì vẫn có khung chữ thường.
   const info = () => { const w = win(); return w && w.NaotaInfo; };
   const infoBtn = () => (info() ? info().btn(tw('info.more')) : '');
-  const infoBody = (html) => (info() ? info().body(html) : `<div class="info-body">${html}</div>`);
+  const infoBody = (html) => (info() ? info().body(html) : `<div class="chuthich-than">${html}</div>`);
 
   // Giờ:phút ngày/tháng theo giờ máy; chưa canh lần nào thì "-".
   const two = (n) => String(n).padStart(2, '0');
@@ -63,45 +63,45 @@
     if (w.login_id) meta.push(`${ic('key')} ${say('ww.login')}`);
     const url = esc(w.url);
     const parts = [
-      `<div class="wf-card ww-card" data-id="${esc(w.id)}">`,
+      `<div class="quytrinh-the3 canh-the3" data-id="${esc(w.id)}">`,
       `<b>${ic(paused ? 'circle-stop' : 'eye')} ${esc(w.title)}</b>`,
-      `<div class="ww-url"><a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a></div>`,
-      `<div class="ww-meta">${meta.join(' · ')}</div>`,
+      `<div class="canh-diachi"><a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a></div>`,
+      `<div class="canh-phu">${meta.join(' · ')}</div>`,
     ];
-    if (w.last_alert) parts.push(`<div class="ww-alert">${esc(String(w.last_alert).slice(0, 300))}</div>`);
-    if (w.last_error) parts.push(`<div class="ww-err">${say('ww.last_error')} ${esc(String(w.last_error).slice(0, 200))}</div>`);
+    if (w.last_alert) parts.push(`<div class="canh-bao">${esc(String(w.last_alert).slice(0, 300))}</div>`);
+    if (w.last_error) parts.push(`<div class="canh-loi">${say('ww.last_error')} ${esc(String(w.last_error).slice(0, 200))}</div>`);
     parts.push(
-      '<div class="wf-actions ww-actions">',
+      '<div class="quytrinh-lam canh-lam">',
       ghost('check_now', say('ww.check_now')),
       ghost(paused ? 'resume' : 'pause', say(paused ? 'ww.resume' : 'ww.pause')),
-      ghost('delete', say('ww.delete'), ' ww-del'),
+      ghost('delete', say('ww.delete'), ' canh-xoa2'),
       '</div></div>',
     );
     return parts.join('');
   }
 
-  const field = (label, inner) => `<div class="si-field"><label>${label}</label>${inner}</div>`;
-  const chip = (c, key, on) => `<button class="si-chip${on ? ' sel' : ''}" data-c="${c}">${say(key)}</button>`;
+  const field = (label, inner) => `<div class="dong-truong"><label>${label}</label>${inner}</div>`;
+  const chip = (c, key, on) => `<button class="dong-the${on ? ' sel' : ''}" data-c="${c}">${say(key)}</button>`;
   const noLogin = () => `<option value="">${say('ww.login_none')}</option>`;
 
   function formHtml() {
     return [
-      '<div class="ww-form">',
+      '<div class="canh-phieu">',
       field(say('ww.url'), `<input id="wwUrl" type="url" placeholder="${say('ww.url_ph')}">`),
       // Trang cần đăng nhập thì chọn một tài khoản trong Kho đăng nhập. Ô này chỉ hiện khi kho có tài khoản.
-      `<div class="si-field" id="wwLoginWrap" hidden><label>${say('ww.login')}</label>`,
-      `<select id="wwLogin" class="ww-login">${noLogin()}</select></div>`,
-      field(say('ww.cond'), '<div class="si-row" id="wwCond">' + chip('change', 'ww.cond_change', true)
+      `<div class="dong-truong" id="wwLoginWrap" hidden><label>${say('ww.login')}</label>`,
+      `<select id="wwLogin" class="canh-login">${noLogin()}</select></div>`,
+      field(say('ww.cond'), '<div class="dong-hang" id="wwCond">' + chip('change', 'ww.cond_change', true)
         + chip('contains', 'ww.cond_contains') + chip('price_below', 'ww.cond_price') + '</div>'),
-      `<div class="si-field" id="wwValWrap" hidden><label id="wwValLabel">${say('ww.value_text')}</label>`,
+      `<div class="dong-truong" id="wwValWrap" hidden><label id="wwValLabel">${say('ww.value_text')}</label>`,
       '<input id="wwVal"></div>',
-      '<div class="si-row ww-row">',
+      '<div class="dong-hang canh-hang">',
       field(say('ww.title'), `<input id="wwTitle" placeholder="${say('ww.title_ph')}">`),
       field(say('ww.interval'), '<input id="wwEvery" type="number" min="5" max="10080" value="60">'),
       '</div>',
-      `<label class="ww-check"><input type="checkbox" id="wwAi"> ${say('ww.ai')}</label>`,
-      `<div class="si-actions"><button class="s-btn" id="wwSave">${say('ww.save')}</button>`,
-      '<span class="ww-msg" id="wwMsg"></span></div>',
+      `<label class="canh-kiem"><input type="checkbox" id="wwAi"> ${say('ww.ai')}</label>`,
+      `<div class="dong-lam"><button class="s-btn" id="wwSave">${say('ww.save')}</button>`,
+      '<span class="canh-tin" id="wwMsg"></span></div>',
       '</div>',
     ].join('');
   }
@@ -131,10 +131,10 @@
     box.innerHTML = (o.formOnly
       ? ['<div class="ww-sheet">', `<p class="ww-intro">${say('ww.intro')}</p>`]
       : ['<div class="lp-group">',
-        `<div class="ww-head"><span>${ic('eye')} ${say('ww.head')}${infoBtn()}</span></div>`,
+        `<div class="canh-dau"><span>${ic('eye')} ${say('ww.head')}${infoBtn()}</span></div>`,
         infoBody(say('ww.intro'))]
     ).concat([
-      '<div class="ww-warn" id="wwWarn" hidden></div>',
+      '<div class="canh-canh" id="wwWarn" hidden></div>',
       formHtml(),
       o.formOnly ? '' : '<div id="wwList"></div>',
       '</div>',
@@ -143,13 +143,13 @@
     // Chọn điều kiện: "trang đổi" không cần ô giá trị, hai loại kia cần chữ hoặc giá.
     const pickCond = (btn) => {
       cond = btn.dataset.c;
-      box.querySelectorAll('#wwCond .si-chip').forEach((other) => other.classList.toggle('sel', other === btn));
+      box.querySelectorAll('#wwCond .dong-the').forEach((other) => other.classList.toggle('sel', other === btn));
       const price = cond === 'price_below';
       q('#wwValWrap').hidden = cond === 'change';
       q('#wwValLabel').textContent = tw(price ? 'ww.value_price' : 'ww.value_text');
       q('#wwVal').placeholder = price ? tw('ww.value_price_ph') : tw('ww.value_text_ph');
     };
-    box.querySelectorAll('#wwCond .si-chip').forEach((btn) => { btn.onclick = () => pickCond(btn); });
+    box.querySelectorAll('#wwCond .dong-the').forEach((btn) => { btn.onclick = () => pickCond(btn); });
 
     const runAction = async (btn) => {
       const act = btn.dataset.act;
@@ -173,7 +173,7 @@
       if (!list) return;
       const watches = data.watches || [];
       list.innerHTML = watches.length ? watches.map(watchHtml).join('') : `<div class="empty">${say('ww.empty')}</div>`;
-      list.querySelectorAll('.ww-actions button[data-act]').forEach((btn) => { btn.onclick = () => runAction(btn); });
+      list.querySelectorAll('.canh-lam button[data-act]').forEach((btn) => { btn.onclick = () => runAction(btn); });
     }
 
     // Tài khoản trong Kho đăng nhập mà chủ cho AI dùng. /logins cần phiên đăng nhập dashboard;

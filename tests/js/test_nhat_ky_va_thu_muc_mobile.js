@@ -5,8 +5,8 @@
    They are unrelated:
 
    1. The "Thư mục" tab on the Chat page showed a blank area: no error, no message. The tab
-      does not build its own tree; it BORROWS the main screen's .hud-left node, and
-      console.css hides .hud-left entirely on phones. The hiding rule travelled with the node.
+      does not build its own tree; it BORROWS the main screen's .man-trai node, and
+      console.css hides .man-trai entirely on phones. The hiding rule travelled with the node.
       That is the price of borrowing a node: every CSS rule attached to it comes along.
 
    2. The changelog page printed raw "**Bấm vào link...**", asterisks and backticks around
@@ -38,14 +38,14 @@ function escapeHtml(value) {
 
 // ---- 1. The folder tab must show up on a phone ----
 
-// The bug only exists because console.css hides .hud-left on narrow screens. If that rule is
+// The bug only exists because console.css hides .man-trai on narrow screens. If that rule is
 // ever removed the checks below stop meaning anything, so guard the premise as well.
 check(
-  'điều kiện gốc: console.css vẫn ẩn .hud-left ở màn hẹp',
-  /\.hud-left \{ display: none;/.test(consoleCss),
+  'điều kiện gốc: console.css vẫn ẩn .man-trai ở màn hẹp',
+  /\.man-trai \{ display: none;/.test(consoleCss),
 );
 
-const borrowedPaneRule = /\.cside-pane > \.hud-left \{([^}]*)\}/.exec(styleCss);
+const borrowedPaneRule = /\.benphien-o2 > \.man-trai \{([^}]*)\}/.exec(styleCss);
 check('tìm ra luật cho panel Vault khi node bị mượn', !!borrowedPaneRule);
 check(
   'CANARY: node mượn được bật hiện lại, không thì cả tab trắng trơn',
@@ -55,10 +55,10 @@ check(
 // Drop it to one class and the hiding rule wins again: a blank tab, and the code looks fine.
 check(
   'CANARY: bộ chọn dùng hai lớp để thắng luật một lớp trong media query',
-  /\.cside-pane > \.hud-left/.test(styleCss),
+  /\.benphien-o2 > \.man-trai/.test(styleCss),
 );
 // An inactive pane must still be display:none, or the folder tree drops under the chat list.
-check('pane không được chọn vẫn bị ẩn', /\.cside-pane \{ display: none;/.test(styleCss));
+check('pane không được chọn vẫn bị ẩn', /\.benphien-o2 \{ display: none;/.test(styleCss));
 
 // ---- 2. The changelog must render markdown, not raw symbols ----
 

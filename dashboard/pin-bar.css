@@ -5,80 +5,80 @@
    Màu lấy hết từ biến của giao diện, không ghi mã màu cứng. */
 
 /* ---- Thanh và một dòng tin ghim ---- */
-.pb-bar, .pb-panel {
+.ghim-thanh, .ghim-khung {
   background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-1); }
-.pb-bar { padding: 2px 6px 2px 4px; }
-.pb-row { display: flex; gap: var(--gap-sm); align-items: center; position: relative; min-width: 0; }
+.ghim-thanh { padding: 2px 6px 2px 4px; }
+.ghim-hang { display: flex; gap: var(--gap-sm); align-items: center; position: relative; min-width: 0; }
 /* Cả dòng là một nút bấm để nhảy tới tin đó. */
-.pb-go {
+.ghim-di {
   display: flex; flex: 1 1 auto; gap: var(--gap-lg); align-items: center;
   min-width: 0; min-height: 48px; padding: var(--pad-xs-sm); font: inherit; color: var(--text);
   text-align: left; background: none; border: 0; border-radius: 9px;
   cursor: pointer; }
-.pb-go:hover { background: var(--surface-2); }
-.pb-ic { display: inline-flex; flex: none; color: var(--accent); }
-.pb-ic svg { width: 22px; height: 22px; }
-.pb-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
-.pb-t b { font-size: 14px; font-weight: 600; }
-.pb-line { font-size: 14px; overflow: hidden; text-overflow: ellipsis; color: var(--text2);
+.ghim-di:hover { background: var(--surface-2); }
+.ghim-hinh { display: inline-flex; flex: none; color: var(--accent); }
+.ghim-hinh svg { width: 22px; height: 22px; }
+.ghim-chu { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.ghim-chu b { font-size: 14px; font-weight: 600; }
+.ghim-dong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; color: var(--text2);
   white-space: nowrap; }
 /* Tin ghim là tin thoại: thêm hình micro nhỏ trước dòng chữ. */
-.pb-mic { display: inline-flex; margin-right: 3px; color: var(--text3); vertical-align: -2px; }
-.pb-mic svg { width: 14px; height: 14px; }
+.ghim-mic { display: inline-flex; margin-right: 3px; color: var(--text3); vertical-align: -2px; }
+.ghim-mic svg { width: 14px; height: 14px; }
 /* Tin gốc đã bị xoá: dòng chữ nhạt đi. */
-.pb-row.gone .pb-line { color: var(--text3); }
+.ghim-hang.gone .ghim-dong { color: var(--text3); }
 
 /* ---- Nút "+N tin ghim" và nút "..." ---- */
-.pb-more {
+.ghim-them {
   display: inline-flex; flex: none; gap: var(--gap-xs); align-items: center;
   height: 34px; padding: 0 8px 0 12px; font: inherit; font-size: var(--fs-md); color: var(--text);
   white-space: nowrap; background: var(--bg2); border: 1px solid var(--border);
   border-radius: var(--radius-sm); cursor: pointer; }
-.pb-more:hover, .pb-more[aria-expanded="true"] {
+.ghim-them:hover, .ghim-them[aria-expanded="true"] {
   background: var(--accent-wash); border-color: var(--accent-line); }
-:is(.pb-more, .pb-less) svg { width: 16px; height: 16px; }
-.pb-dots {
+:is(.ghim-them, .ghim-less) svg { width: 16px; height: 16px; }
+.ghim-chams {
   display: inline-flex; flex: none; align-items: center; justify-content: center;
   width: 36px; height: 36px; color: var(--text2); background: none; border: 0;
   border-radius: var(--radius-sm); cursor: pointer; }
-.pb-dots:hover, .pb-dots[aria-expanded="true"] { color: var(--text); background: var(--surface-2); }
-.pb-dots svg { width: 18px; height: 18px; }
+.ghim-chams:hover, .ghim-chams[aria-expanded="true"] { color: var(--text); background: var(--surface-2); }
+.ghim-chams svg { width: 18px; height: 18px; }
 
 /* ---- Menu của nút "...": mỗi mục cao 44px cho dễ bấm bằng ngón tay ---- */
-.pb-menu {
+.ghim-bang {
   display: flex; flex-direction: column; position: absolute; right: 0; top: calc(100% - 2px); z-index: 7;
   min-width: 180px; padding: var(--pad-xs); background: var(--bg2); border: 1px solid var(--border);
   border-radius: var(--radius-lg); box-shadow: var(--shadow-2); }
-.pb-mi { min-height: 44px; padding: var(--pad-0-xl); font: inherit; font-size: var(--fs-ui);
+.ghim-mi { min-height: 44px; padding: var(--pad-0-xl); font: inherit; font-size: var(--fs-ui);
   color: var(--text); text-align: left; background: none; border: 0; border-radius: var(--radius-sm);
   cursor: pointer; }
-.pb-mi + .pb-mi { border-top: 1px solid var(--hairline); border-radius: 0 0 8px 8px; }
-.pb-mi:hover, .pb-mi:focus-visible { background: var(--surface-2); outline: none; }
-.pb-mi.danger { color: var(--danger-ink); }
+.ghim-mi + .ghim-mi { border-top: 1px solid var(--hairline); border-radius: 0 0 8px 8px; }
+.ghim-mi:hover, .ghim-mi:focus-visible { background: var(--surface-2); outline: none; }
+.ghim-mi.danger { color: var(--danger-ink); }
 
 /* ---- Danh sách mở ra: nằm đè lên tin nhắn (tin nhắn không bị đẩy xuống), đúng chỗ và đúng bề ngang thanh ---- */
-.pb-panel { position: absolute; display: flex; flex-direction: column; top: 8px; left: var(--pin-x, 0);
+.ghim-khung { position: absolute; display: flex; flex-direction: column; top: 8px; left: var(--pin-x, 0);
   right: var(--pin-x, 0); z-index: 5; max-height: min(60vh, 440px); box-shadow: var(--shadow-2); }
-.pb-head {
+.ghim-dau {
   display: flex; flex: none; gap: var(--gap-md); align-items: center; justify-content: space-between;
   padding: 6px 6px 6px 14px; background: var(--surface-2); border-bottom: 1px solid var(--hairline);
   border-radius: 12px 12px 0 0; }
-.pb-head b { font-size: var(--fs-ui); font-weight: 600; }
-.pb-less {
+.ghim-dau b { font-size: var(--fs-ui); font-weight: 600; }
+.ghim-less {
   display: inline-flex; gap: var(--gap-xs); align-items: center; min-height: 36px;
   padding: var(--pad-0-md); font: inherit; font-size: var(--fs-md); color: var(--text2);
   background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; }
-.pb-less:hover { color: var(--text); background: var(--bg2); }
-.pb-list { padding: 2px 6px 2px 4px; overflow: auto; }
-.pb-list .pb-row + .pb-row { border-top: 1px solid var(--hairline); }
+.ghim-less:hover { color: var(--text); background: var(--bg2); }
+.ghim-ds { padding: 2px 6px 2px 4px; overflow: auto; }
+.ghim-ds .ghim-hang + .ghim-hang { border-top: 1px solid var(--hairline); }
 /* Có menu đang mở thì bỏ cuộn, để menu của dòng cuối không bị cắt mất. */
-.pb-panel:has(.pb-menu), .pb-list:has(.pb-menu) { max-height: none; overflow: visible; }
-@media (max-width: 640px) { .pb-more { padding: 0 6px 0 9px; } }
+.ghim-khung:has(.ghim-bang), .ghim-ds:has(.ghim-bang) { max-height: none; overflow: visible; }
+@media (max-width: 640px) { .ghim-them { padding: 0 6px 0 9px; } }
 
 /* ---- Khung chat chính (chat-pins.js): thanh là con đầu tiên của #chatArea, dính trên đầu khi cuộn ---- */
-.chat-pinbar { position: sticky; top: 0; --pin-x: 0px; flex: none; z-index: 5; }
-.chat-pinbar .pb-panel { top: 0; }
+.tro-pinbar { position: sticky; top: 0; --pin-x: 0px; flex: none; z-index: 5; }
+.tro-pinbar .ghim-khung { top: 0; }
 
 /* Bấm vào tin ghim: tin đó sáng viền lên một lúc ở chỗ vừa nhảy tới (cả hai nơi dùng).
    Máy đặt chế độ giảm chuyển động thì chỉ giữ viền, không nhấp nháy. */

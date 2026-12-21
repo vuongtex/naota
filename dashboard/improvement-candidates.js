@@ -58,12 +58,12 @@
 	}
 	function explain(parent, text) {
 		const toggle = control(tr('explanation'), 'explanation', null);
-		toggle.className = 'info-i with-text';
+		toggle.className = 'chuthich-i with-text';
 		toggle.setAttribute('aria-expanded', 'false');
 		const detail = el('div', text);
-		detail.className = 'info-body';
+		detail.className = 'chuthich-than';
 		detail.hidden = true;
-		// No handler here: info-tip.js opens and closes every .info-i through one delegated listener.
+		// No handler here: info-tip.js opens and closes every .chuthich-i through one delegated listener.
 		parent.append(toggle, detail);
 	}
 	function section(action, titleKey, hintKey) {
@@ -590,7 +590,7 @@
 		const id = row.activation_id;
 		const value = (await call(s, at('/improvement-canaries/', id))).canary;
 		if (!live(s, version)) return;
-		card.querySelector('[data-action="canary-panel-' + id + '"]')?.remove();
+		card.querySelector('[data-action="thuKhung-' + id + '"]')?.remove();
 		const box = el('div', null, 'canary-panel-' + id);
 		card.append(box);
 		const seen = value.observation;
@@ -1036,7 +1036,7 @@
 	function shell(brain, slug, isCurrent) {
 		dispose();
 		const panel = el('section');
-		panel.className = 'improvement-candidate-panel';
+		panel.className = 'caitien-candidate-khung';
 		panel.setAttribute('role', 'dialog');
 		panel.setAttribute('aria-modal', 'true');
 		panel.setAttribute('aria-label', tr('title'));

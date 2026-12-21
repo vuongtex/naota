@@ -330,7 +330,7 @@ async function main() {
   const rowUntouched = () => buttonRow.children.length === 1 && buttonRow.children[0] === rowGap;
   // Layer right after the box: [typed part (invisible), rest minus last word, tail [last word, ">"]].
   const ghost = () =>
-    card.children.find((node) => String(node.className).split(' ').includes('sug-ghost')) || null;
+    card.children.find((node) => String(node.className).split(' ').includes('goiy-mo2')) || null;
   const greyRest = () => {
     const layer = ghost();
     if (!layer || layer.hidden) return null;
@@ -437,9 +437,9 @@ async function main() {
   // ngay sau chữ 'luôn nhé >' thì có nút đấy".
   check(
     'the > of a touch screen stands right after the last word, tied to it',
-    ghostTail().className === 'sug-ghost-tail' &&
+    ghostTail().className === 'goiy-mo2-tail' &&
       ghostTail().children[0].textContent === 'nhé' &&
-      goButton().className === 'sug-go' &&
+      goButton().className === 'goiy-di' &&
       ghost().children[1].textContent === 'Em sửa kỹ năng nối hạ tầng luôn ',
   );
   check(
@@ -800,35 +800,35 @@ function checkWiring() {
   );
   check(
     'main chat: the buttons of the composer row are all still there',
-    ['plusBtn', 'cpChips', 'mbOpen', 'cpRight', 'cpUnder'].every((id) =>
+    ['plusBtn', 'hopcCacthe2', 'mbOpen', 'hopcPhai', 'hopcUnder'].every((id) =>
       indexHtml.includes('id="' + id + '"'),
     ),
   );
   // Later still: "ở phiên bản máy tính ... không có mũi tên >". The ">" is for every screen.
-  const goRules = styleCss.slice(styleCss.indexOf('\n.sug-go { display: inline-flex;'));
+  const goRules = styleCss.slice(styleCss.indexOf('\n.goiy-di { display: inline-flex;'));
   check(
     'the > shows on a computer too (no media query hides it), with no border and no background, and takes a click',
-    !/\.sug-go \{[^}]*display: none/.test(styleCss) &&
-      /^\n\.sug-go \{ display: inline-flex;[^}]*pointer-events: auto;[^}]*border: 0; background: none;/.test(
+    !/\.goiy-di \{[^}]*display: none/.test(styleCss) &&
+      /^\n\.goiy-di \{ display: inline-flex;[^}]*pointer-events: auto;[^}]*border: 0; background: none;/.test(
         goRules,
       ) &&
       suggestSrc.includes("arrowBtn.title = label('sug.use');"),
   );
   check(
     'the > is darker than the grey text and drawn with a heavy stroke',
-    /\.sug-go \{[^}]*color: var\(--text2\);/.test(goRules) &&
+    /\.goiy-di \{[^}]*color: var\(--text2\);/.test(goRules) &&
       /stroke-width="3\.2"/.test(suggestSrc) &&
       suggestSrc.includes('<path d="M9 5l7 7-7 7"/>'),
   );
   check(
     'the > is no taller than a line of text (the lines keep their height), with a little room for a mouse and more for a finger',
-    /\.sug-go \{[^}]*width: 1em; height: 1em;/.test(goRules) &&
-      /\.sug-go::after \{ content: ""; position: absolute; inset: -4px -6px; \}/.test(goRules) &&
-      goRules.includes('@media (pointer: coarse) { .sug-go::after { inset: -8px -10px; } }'),
+    /\.goiy-di \{[^}]*width: 1em; height: 1em;/.test(goRules) &&
+      /\.goiy-di::after \{ content: ""; position: absolute; inset: -4px -6px; \}/.test(goRules) &&
+      goRules.includes('@media (pointer: coarse) { .goiy-di::after { inset: -8px -10px; } }'),
   );
   check(
     'the > never wraps onto a line of its own',
-    styleCss.includes('.sug-ghost-tail { white-space: nowrap; }'),
+    styleCss.includes('.goiy-mo2-tail { white-space: nowrap; }'),
   );
 
   const keydownPart = appJs.slice(appJs.indexOf("chatInput.addEventListener('keydown'"));
@@ -872,8 +872,8 @@ function checkWiring() {
   );
   check(
     'the grey rest is a layer that never takes a click, its typed part unseen',
-    /\.sug-ghost \{[^}]*position: absolute;[^}]*pointer-events: none;/.test(styleCss) &&
-      /\.sug-ghost-typed \{ visibility: hidden; \}/.test(styleCss),
+    /\.goiy-mo2 \{[^}]*position: absolute;[^}]*pointer-events: none;/.test(styleCss) &&
+      /\.goiy-mo2-typed \{ visibility: hidden; \}/.test(styleCss),
   );
   check(
     "a suggestion in an empty box is drawn by the layer (it wraps), the box's own placeholder text unseen",
@@ -884,8 +884,8 @@ function checkWiring() {
     !/setInterval|requestAnimationFrame/.test(suggestSrc),
   );
   check(
-    'Teams: attached to .tm-input, the mic row left alone',
-    /window\.NaotaSuggest\.attach\(\{\s*input: function \(\) \{\s*return state && state\.el \? state\.el\.querySelector\('\.tm-input'\)/.test(
+    'Teams: attached to .doi-o, the mic row left alone',
+    /window\.NaotaSuggest\.attach\(\{\s*input: function \(\) \{\s*return state && state\.el \? state\.el\.querySelector\('\.doi-o'\)/.test(
       teamsJs,
     ),
   );

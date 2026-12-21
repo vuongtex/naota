@@ -34,7 +34,7 @@
 	}
 	function infoBody(markup) {
 		var tips = typeof window !== 'undefined' && window.NaotaInfo;
-		return tips ? tips.body(markup) : '<div class="info-body">' + markup + '</div>';
+		return tips ? tips.body(markup) : '<div class="chuthich-than">' + markup + '</div>';
 	}
 
 	var IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico'];
@@ -131,24 +131,24 @@
 		'.jvfe-btn.icon{width:32px;height:32px;padding:0;font-size:14px}',
 		'.jvfe-btn.saved{color:var(--green);border-color:var(--green)}',
 		// The share bar wraps on a phone, and the link box takes the free width so the whole URL shows.
-		'.jvfe-share{padding:10px 14px;border-bottom:1px solid var(--border);background:var(--bg3);font-size:13px;color:var(--text2)}',
+		'.sotep-chia{padding:10px 14px;border-bottom:1px solid var(--border);background:var(--bg3);font-size:13px;color:var(--text2)}',
 		'.jvfe-share-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}',
 		'.jvfe-share-url{flex:1 1 220px;min-width:0;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text-hi);font-size:13px}',
-		'.jvfe-body{flex:1;min-height:0;overflow:auto;background:var(--bg);display:flex;flex-direction:column}',
+		'.sotep-than{flex:1;min-height:0;overflow:auto;background:var(--bg);display:flex;flex-direction:column}',
 		// .html: the preview (a white page) or the code, one at a time.
 		'.jvfe-html{flex:1;min-height:52vh;display:flex;flex-direction:column}',
 		'.jvfe-html-prev,.jvfe-html-src{flex:1;min-height:0;display:flex;flex-direction:column}',
 		'.jvfe-html.mode-preview .jvfe-html-src,.jvfe-html.mode-code .jvfe-html-prev{display:none}',
-		'.jvfe-html-src .jvhl{flex:1;display:flex;flex-direction:column}',
+		'.jvfe-html-src .tomau{flex:1;display:flex;flex-direction:column}',
 		'.nt-html-frame{flex:1;width:100%;min-height:52vh;border:0;background:#fff;display:block}',
 		'.jvfe-text{flex:1;min-height:52vh;width:100%;box-sizing:border-box;border:0;outline:none;resize:none;background:var(--bg);color:var(--text);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.6;padding:16px}',
-		'.jvfe-prev{padding:16px 20px;color:var(--text);line-height:1.7;overflow:auto}',
-		'.jvfe-prev h1,.jvfe-prev h2,.jvfe-prev h3,.jvfe-prev h4{margin:.7em 0 .35em;line-height:1.3}',
-		'.jvfe-prev pre{background:var(--bg2);padding:10px 12px;border-radius:8px;overflow:auto}',
-		'.jvfe-prev code{background:var(--bg2);padding:1px 5px;border-radius:4px;font-size:.92em}',
-		'.jvfe-prev pre code{background:none;padding:0}',
-		'.jvfe-prev img{max-width:100%;height:auto;border-radius:8px}',
-		'.jvfe-prev table{border-collapse:collapse}.jvfe-prev th,.jvfe-prev td{border:1px solid var(--border);padding:5px 9px}',
+		'.sotep-truoc{padding:16px 20px;color:var(--text);line-height:1.7;overflow:auto}',
+		'.sotep-truoc h1,.sotep-truoc h2,.sotep-truoc h3,.sotep-truoc h4{margin:.7em 0 .35em;line-height:1.3}',
+		'.sotep-truoc pre{background:var(--bg2);padding:10px 12px;border-radius:8px;overflow:auto}',
+		'.sotep-truoc code{background:var(--bg2);padding:1px 5px;border-radius:4px;font-size:.92em}',
+		'.sotep-truoc pre code{background:none;padding:0}',
+		'.sotep-truoc img{max-width:100%;height:auto;border-radius:8px}',
+		'.sotep-truoc table{border-collapse:collapse}.sotep-truoc th,.sotep-truoc td{border:1px solid var(--border);padding:5px 9px}',
 		'.jvfe-note{padding:18px;color:var(--text3);font-size:14px;line-height:1.6}',
 		'.jvfe-note a{color:var(--accent-ink)}',
 		'.jvfe-img{padding:16px;text-align:center;overflow:auto}',
@@ -247,15 +247,15 @@
 		modal.innerHTML = [
 			'<div class="jvfe-card" role="dialog" aria-modal="true">',
 			'<div class="jvfe-head"><span class="jvfe-title"></span><span class="jvfe-actions"></span></div>',
-			'<div class="jvfe-share" hidden></div>',
-			'<div class="jvfe-body"></div>',
+			'<div class="sotep-chia" hidden></div>',
+			'<div class="sotep-than"></div>',
 			'</div>',
 		].join('');
 		document.body.append(modal);
 		elTitle = modal.querySelector('.jvfe-title');
 		elActions = modal.querySelector('.jvfe-actions');
-		elBody = modal.querySelector('.jvfe-body');
-		elShareModal = modal.querySelector('.jvfe-share');
+		elBody = modal.querySelector('.sotep-than');
+		elShareModal = modal.querySelector('.sotep-chia');
 		// A tap on the backdrop closes. Both events are heard: iOS does not always fire mousedown on
 		// a plain <div>.
 		function onBackdrop(ev) {
@@ -388,7 +388,7 @@
 		tools.push(closeBtn());
 		addActions.apply(null, tools);
 		var floating = closeBtn();
-		floating.className = 'pdf-float-close';
+		floating.className = 'pdf-noi3-dong';
 		floating.setAttribute('aria-label', tw('fedit.close_esc'));
 		var frame = '<iframe class="jvfe-frame" src="' + esc(pdfUrl) + '"></iframe>';
 		elBody.innerHTML = '<div class="jvfe-pdf">' + frame + '</div>';
@@ -398,7 +398,7 @@
 	function showReadOnly(brainName, filePath, relPath, data) {
 		addActions(openLink(brainName, filePath), dlLink(brainName, filePath), closeBtn());
 		var text = '<pre style="white-space:pre-wrap;margin:0">' + esc(data.content || '') + '</pre>';
-		elBody.innerHTML = '<div class="jvfe-prev">' + text + '</div>';
+		elBody.innerHTML = '<div class="sotep-truoc">' + text + '</div>';
 	}
 
 	function showReadError(brainName, filePath, relPath, message) {
@@ -709,7 +709,7 @@
 
 	// ------------------------------------------------------------------ Save, Share, Open, Download, Close
 	var SAVE_LOOK = {
-		saved: ['check', { cls: 'ic-ok' }, 'fedit.saved'],
+		saved: ['check', { cls: 'hinh-on' }, 'fedit.saved'],
 		saving: ['save', undefined, 'cs.ne_saving'],
 		error: ['triangle-alert', { cls: 'ic-warn' }, 'cs.ne_save_err'],
 	};
@@ -944,17 +944,17 @@
 	function showMarkdown(brainName, filePath, data) {
 		var NE = window.NaotaNoteEditor;
 		elActions.innerHTML = '';
-		var rendered = '<div class="ne-prev ne-wys" contenteditable="true" spellcheck="false"></div>';
-		var source = '<div class="ne-src"><textarea spellcheck="false"></textarea></div>';
-		var panes = '<div class="ne-panes">' + rendered + source + '</div>';
+		var rendered = '<div class="sua-truoc sua-wys" contenteditable="true" spellcheck="false"></div>';
+		var source = '<div class="sua-nguon"><textarea spellcheck="false"></textarea></div>';
+		var panes = '<div class="sua-panes">' + rendered + source + '</div>';
 		elBody.innerHTML =
-			'<div class="ne-body ne-md mode-source" id="jvfeNe"><div class="ne-fmt"></div>' +
+			'<div class="sua-than ne-md mode-source" id="jvfeNe"><div class="sua-fmt"></div>' +
 			panes +
 			'</div>';
 		var neBody = elBody.querySelector('#jvfeNe');
-		var toolbarHost = neBody.querySelector('.ne-fmt');
-		var wys = neBody.querySelector('.ne-wys');
-		var ta = neBody.querySelector('.ne-src textarea');
+		var toolbarHost = neBody.querySelector('.sua-fmt');
+		var wys = neBody.querySelector('.sua-wys');
+		var ta = neBody.querySelector('.sua-nguon textarea');
 		ta.value = data.content || '';
 		// Relative paths inside a .md count from the file's own folder, not the brain root (see the
 		// image lookup in chat-render.js).
@@ -980,7 +980,7 @@
 		}
 
 		var seg = document.createElement('span');
-		seg.className = 'ne-seg';
+		seg.className = 'sua-khuc';
 		var bWys = document.createElement('button');
 		bWys.className = 'jvfe-btn';
 		bWys.textContent = tw('common.edit');
@@ -993,7 +993,7 @@
 			var md = next === 'source' ? markdownOfView() : null;
 			if (md != null) ta.value = md;
 			curMode = next;
-			neBody.className = 'ne-body ne-md ' + (next === 'wys' ? 'mode-wys' : 'mode-source');
+			neBody.className = 'sua-than ne-md ' + (next === 'wys' ? 'mode-wys' : 'mode-source');
 			if (recount) recount();
 			bWys.classList.toggle('active', next === 'wys');
 			bSrc.classList.toggle('active', next === 'source');

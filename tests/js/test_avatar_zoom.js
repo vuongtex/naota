@@ -59,7 +59,7 @@ function makeCropDialog(doc, docHandlers) {
   dialog.remove = () => {
     dialog.removed = true;
   };
-  dialog.querySelector = (selector) => (selector === '.aa-crop-stage' ? stage : zoomRange);
+  dialog.querySelector = (selector) => (selector === '.anhdd-cat-san' ? stage : zoomRange);
   dialog.querySelectorAll = () => dialog.buttons;
   dialog.addEventListener = handlerStore(dialog.h);
   dialog.press = (action) =>
@@ -387,7 +387,7 @@ function checkZoomViewer() {
 
   const buttonHtml = env.A.zoomButtonHtml('<span>face</span>');
   assert(
-    /^<button type="button" class="aa-zoom" data-aa-zoom title="ws\.avatar_zoom" aria-label="ws\.avatar_zoom">/.test(
+    /^<button type="button" class="anhdd-phong" data-aa-zoom title="ws\.avatar_zoom" aria-label="ws\.avatar_zoom">/.test(
       buttonHtml,
     ),
     buttonHtml,
@@ -478,9 +478,9 @@ function checkWiring(env) {
   assert(/\.uploadImage\(file, \(\) => say\(tr\('ws\.avatar_uploading'/.test(petSrc));
 
   const consoleCss = readRepoFile('dashboard/console.css');
-  assert(/\.aa-crop-stage \{[^}]*touch-action:none/.test(consoleCss), 'the stage owns its touches');
+  assert(/\.anhdd-cat-san \{[^}]*touch-action:none/.test(consoleCss), 'the stage owns its touches');
   assert(
-    /\.aa-crop \.ws-btn \{ min-height:44px; min-width:44px;[^}]*font-size:16px/.test(consoleCss),
+    /\.anhdd-cat \.kgian-nut \{ min-height:44px; min-width:44px;[^}]*font-size:16px/.test(consoleCss),
   );
 
   const chatRenderSrc = readRepoFile('dashboard/chat-render.js');
@@ -495,8 +495,8 @@ function checkWiring(env) {
   );
 
   const styleCss = readRepoFile('dashboard/style.css');
-  assert(/\.aa-zoom \{[^}]*cursor:zoom-in/.test(consoleCss));
-  assert(/\.aa-zoom:focus-visible \{ outline:2px solid var\(--accent\)/.test(consoleCss));
+  assert(/\.anhdd-phong \{[^}]*cursor:zoom-in/.test(consoleCss));
+  assert(/\.anhdd-phong:focus-visible \{ outline:2px solid var\(--accent\)/.test(consoleCss));
   assert(/\.nt-lb-note \{[^}]*font-size: 15px/.test(styleCss), 'note readable on a phone');
 
   const neededKeys = [

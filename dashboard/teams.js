@@ -42,7 +42,7 @@
 	}
 	function infoBlock(htmlText) {
 		var info = typeof window !== 'undefined' && window.NaotaInfo;
-		return info ? info.body(htmlText) : '<div class="info-body">' + htmlText + '</div>';
+		return info ? info.body(htmlText) : '<div class="chuthich-than">' + htmlText + '</div>';
 	}
 	// Lucide icon from the dashboard, or an empty string under node.
 	var iconSvg = function (iconId, iconOpts) {
@@ -264,7 +264,7 @@
 			Number(msg.ts) > 0 ? (Number(msg.ts) < 1e12 ? Number(msg.ts) * 1000 : Number(msg.ts)) : 0;
 		var tm = acts && millis ? acts.fmtTime(millis) : '';
 		return tm
-			? '<span class="tm-time" title="' +
+			? '<span class="doi-gio" title="' +
 					escapeHtml(acts.fmtTimeFull(millis)) +
 					'">' +
 					escapeHtml(tm) +
@@ -275,9 +275,9 @@
 	function hoverActsHtml(msg) {
 		var ident = escapeHtml(msg.id);
 		return (
-			'<div class="tm-hacts">' +
+			'<div class="doi-hacts">' +
 			timeMarkup(msg) +
-			'<button type="button" class="tm-hact" data-reply="' +
+			'<button type="button" class="doi-hact" data-reply="' +
 			ident +
 			'" aria-label="' +
 			escapeHtml(tr('teams.msg_reply')) +
@@ -286,7 +286,7 @@
 			'">' +
 			iconSvg('quote') +
 			'</button>' +
-			'<button type="button" class="tm-hact" data-copy="' +
+			'<button type="button" class="doi-hact" data-copy="' +
 			ident +
 			'" aria-label="' +
 			escapeHtml(tr('teams.copy')) +
@@ -297,7 +297,7 @@
 			'</button>' +
 			((msg.meta || {}).decision
 				? ''
-				: '<button type="button" class="tm-hact" data-decision="' +
+				: '<button type="button" class="doi-hact" data-decision="' +
 					ident +
 					'" data-on="1" aria-label="' +
 					escapeHtml(tr('teams.decision_pin')) +
@@ -316,7 +316,7 @@
 		var current = msg.reaction && msg.reaction.value !== 'none' ? msg.reaction.value : '';
 		var button = function (attrText, iconName, keyName) {
 			return (
-				'<button type="button" class="tm-sheet-act" ' +
+				'<button type="button" class="doi-tam-lam1" ' +
 				attrText +
 				'>' +
 				iconSvg(iconName) +
@@ -326,13 +326,13 @@
 			);
 		};
 		return (
-			'<div class="tm-sheet" data-panel="' +
+			'<div class="doi-tam" data-panel="' +
 			ident +
 			'" role="dialog" aria-label="' +
 			escapeHtml(tr('teams.msg_more')) +
 			'">' +
 			(isMine ? '' : reactBarHtml(msg, current)) +
-			'<div class="tm-sheet-acts">' +
+			'<div class="doi-tam-lam">' +
 			button('data-reply="' + ident + '"', 'reply', 'teams.msg_reply') +
 			button('data-copy="' + ident + '"', 'copy', 'teams.copy') +
 			((msg.meta || {}).decision
@@ -367,12 +367,12 @@
 		var part = splitQuote(qv);
 		// The quote is a button that scrolls back to the quoted message, like in the main chat.
 		return (
-			'<button type="button" class="tm-quote tm-quote-src" data-quote-src="1" title="' +
+			'<button type="button" class="doi-quote tm-quote-src" data-quote-src="1" title="' +
 			escapeHtml(tr('cact.quote_jump')) +
 			'">' +
-			'<span class="tm-quote-ico" aria-hidden="true">' +
+			'<span class="doi-quote-hinh" aria-hidden="true">' +
 			iconSvg('quote') +
-			'</span><span class="tm-quote-body">' +
+			'</span><span class="doi-quote-than">' +
 			(part.who
 				? '<b>' + escapeHtml(part.who) + '</b>' + escapeHtml(part.words)
 				: escapeHtml(part.words)
@@ -400,16 +400,16 @@
 					: tm.author_ref
 				: tr('teams.system');
 		return (
-			'<button type="button" class="tm-quote tm-quote-ref" data-jump="' +
+			'<button type="button" class="doi-quote tm-quote-ref" data-jump="' +
 			escapeHtml(tm.id) +
 			'" data-ts="' +
 			escapeHtml(tm.ts) +
 			'" title="' +
 			escapeHtml(tr('teams.quote_open')) +
-			'"><span class="tm-quote-ico" aria-hidden="true">' +
+			'"><span class="doi-quote-hinh" aria-hidden="true">' +
 			iconSvg('quote') +
 			'</span>' +
-			'<span class="tm-quote-body"><b>' +
+			'<span class="doi-quote-than"><b>' +
 			escapeHtml(whoVal) +
 			'</b>' +
 			escapeHtml(plainPreview(tm.content, 140)) +
@@ -467,7 +467,7 @@
 					});
 					if (isOwnerMsg) meVal = true;
 					return (
-						'<span class="tm-at' + (isOwnerMsg ? ' tm-at-me' : '') + '">' + everything + '</span>'
+						'<span class="doi-at' + (isOwnerMsg ? ' tm-at-me' : '') + '">' + everything + '</span>'
 					);
 				});
 			})
@@ -520,7 +520,7 @@
 			// messages instead of a cached copy.
 			try {
 				return (
-					'<div class="tm-text msg-naota tm-mdwrap"><div class="bubble">' +
+					'<div class="tm-text msg-naota doi-mdwrap"><div class="bubble">' +
 					mandate(textVal, currentBrain(), msg.ts ? { anhV: String(msg.ts) } : undefined) +
 					'</div></div>'
 				);
@@ -540,7 +540,7 @@
 		var nameText = fileObj.name || fileObj.path;
 		if (imageEl) {
 			return (
-				'<a class="tm-file is-img nt-img-link" href="' +
+				'<a class="doi-tep is-img nt-img-link" href="' +
 				escapeHtml(urlText) +
 				'" data-img-ten="' +
 				escapeHtml(nameText) +
@@ -556,7 +556,7 @@
 			);
 		}
 		return (
-			'<a class="tm-file" href="' +
+			'<a class="doi-tep" href="' +
 			escapeHtml(urlText) +
 			'" target="_blank" rel="noopener" title="' +
 			escapeHtml(nameText) +
@@ -603,7 +603,7 @@
 	}
 	function skillChipMarkup(slugVal) {
 		return slugVal
-			? '<span class="tm-skill-chip" title="' +
+			? '<span class="doi-kynang-the" title="' +
 					escapeHtml(tr('teams.skill_used', { name: slugVal })) +
 					'">' +
 					iconSvg('sparkles') +
@@ -667,7 +667,7 @@
 		// slug that may now belong to someone else.
 		if (avatarUi && avatarUi.html && msg.slug) {
 			return (
-				'<span class="tm-face" aria-hidden="true">' +
+				'<span class="doi-mat2" aria-hidden="true">' +
 				avatarUi.html(
 					{ slug: msg.avatar_seed || msg.slug, avatar: msg.avatar || undefined },
 					sizeVal || 28,
@@ -708,7 +708,7 @@
 		boxEl = boxEl || 44;
 		if (typeof tm.avatar_image === 'string' && OWNER_NAMES.test(tm.avatar_image)) {
 			return (
-				'<span class="tm-gava tm-gava-img" style="--gava:' +
+				'<span class="doi-gava tm-gava-img" style="--gava:' +
 				boxEl +
 				'px" aria-hidden="true"><img src="/avatars/' +
 				escapeHtml(tm.avatar_image) +
@@ -722,7 +722,7 @@
 		var cnt = hasMore ? 4 : shownList.length;
 		var sizeVal = Math.round(boxEl * [1, 1, 0.64, 0.56, 0.5][cnt]);
 		return (
-			'<span class="tm-gava tm-gava-' +
+			'<span class="doi-gava tm-gava-' +
 			cnt +
 			'" style="--gava:' +
 			boxEl +
@@ -775,7 +775,7 @@
 
 	function guideMarkup() {
 		return (
-			'<div class="tm-guide"><strong>' +
+			'<div class="doi-hdan"><strong>' +
 			escapeHtml(tr('teams.guide_title')) +
 			'</strong><ol>' +
 			['teams.guide_1', 'teams.guide_2', 'teams.guide_3']
@@ -783,7 +783,7 @@
 					return '<li>' + escapeHtml(tr(key)) + '</li>';
 				})
 				.join('') +
-			'</ol><button type="button" class="ws-btn tm-primary tm-new">' +
+			'</ol><button type="button" class="kgian-nut tm-primary doi-moi">' +
 			iconSvg('plus') +
 			escapeHtml(tr('teams.create_title')) +
 			'</button></div>'
@@ -793,16 +793,16 @@
 	function teamBadgeMarkup(tm) {
 		var ctr = tm.counts || {};
 		if (tm.status === 'archived')
-			return '<span class="tm-badge">' + escapeHtml(tr('teams.status_archived')) + '</span>';
+			return '<span class="doi-huy">' + escapeHtml(tr('teams.status_archived')) + '</span>';
 		if (ctr.blocked)
 			return (
-				'<span class="tm-badge tm-badge-owner">' + escapeHtml(tr('teams.needs_you')) + '</span>'
+				'<span class="doi-huy doi-huy-chu2">' + escapeHtml(tr('teams.needs_you')) + '</span>'
 			);
 		if (tm.status === 'paused')
-			return '<span class="tm-badge">' + escapeHtml(tr('teams.status_paused')) + '</span>';
+			return '<span class="doi-huy">' + escapeHtml(tr('teams.status_paused')) + '</span>';
 		if (ctr.running)
 			return (
-				'<span class="tm-badge tm-badge-run">' + escapeHtml(tr('teams.badge_running')) + '</span>'
+				'<span class="doi-huy doi-huy-chay">' + escapeHtml(tr('teams.badge_running')) + '</span>'
 			);
 		return '';
 	}
@@ -823,7 +823,7 @@
 	}
 	function unreadHtml(tm, currentId) {
 		var unreadObj = unreadFor(tm, currentId);
-		// Separate class from the in-message "tm-at" so the round badge style does not squash mentions.
+		// Separate class from the in-message "doi-at" so the round badge style does not squash mentions.
 		return (
 			(unreadObj.at
 				? '<span class="tm-at-badge" title="' +
@@ -833,7 +833,7 @@
 					'">@</span>'
 				: '') +
 			(unreadObj.n
-				? '<span class="notification-badge tm-unread' +
+				? '<span class="thongbao-huy doi-chuadoc' +
 					(tm.muted ? ' is-muted' : '') +
 					'" title="' +
 					escapeHtml(tr('teams.unread_n', { n: unreadObj.n })) +
@@ -874,7 +874,7 @@
 	// Inline rename box: Enter saves, Escape cancels, blur saves.
 	function renameInputMarkup(tm) {
 		return (
-			'<input class="tm-rename-input" data-rename-for="' +
+			'<input class="doi-rename-o" data-rename-for="' +
 			escapeHtml(tm.team_id) +
 			'" value="' +
 			escapeHtml(tm.name) +
@@ -1090,14 +1090,14 @@
 				var ident = escapeHtml(tm.team_id);
 				if (isRenaming === tm.team_id) {
 					return (
-						'<div class="tm-team-wrap"><div class="tm-team tm-team-edit">' +
+						'<div class="tm-team-wrap"><div class="doi-doi tm-team-edit">' +
 						teamAvatarHtml(tm, 44) +
 						renameInputMarkup(tm) +
 						'</div></div>'
 					);
 				}
 				var pinVal = isPinned
-					? '<span class="tm-pinned" title="' +
+					? '<span class="doi-pinned" title="' +
 						escapeHtml(tr('teams.pinned')) +
 						'" aria-label="' +
 						escapeHtml(tr('teams.pinned')) +
@@ -1106,7 +1106,7 @@
 						'</span>'
 					: '';
 				var muted = tm.muted
-					? '<span class="tm-muted" title="' +
+					? '<span class="doi-nhat" title="' +
 						escapeHtml(tr('teams.muted')) +
 						'" aria-label="' +
 						escapeHtml(tr('teams.muted')) +
@@ -1121,7 +1121,7 @@
 				var menuEl = !open
 					? ''
 					: pickerObj
-						? '<div class="tm-row-menu tm-tag-menu" role="menu" aria-label="' +
+						? '<div class="doi-hang-bang doi-nhan-bang" role="menu" aria-label="' +
 							escapeHtml(tr('ws.tag_menu')) +
 							'">' +
 							// Suggestions span all teams, not just the filtered ones.
@@ -1132,7 +1132,7 @@
 								),
 							) +
 							'</div>'
-						: '<div class="tm-row-menu" role="menu" aria-label="' +
+						: '<div class="doi-hang-bang" role="menu" aria-label="' +
 							escapeHtml(tr('teams.row_menu')) +
 							'">' +
 							'<button type="button" role="menuitem" data-pin-team="' +
@@ -1171,7 +1171,7 @@
 							iconSvg('share-2') +
 							escapeHtml(tr('teams.share_team')) +
 							'</button>' +
-							'<button type="button" role="menuitem" class="tm-danger" data-delete-team="' +
+							'<button type="button" role="menuitem" class="doi-nguy" data-delete-team="' +
 							ident +
 							'">' +
 							iconSvg('trash-2') +
@@ -1185,7 +1185,7 @@
 				return (
 					'<div class="tm-team-wrap' +
 					(open ? ' is-menu' : '') +
-					'"><button type="button" class="tm-team' +
+					'"><button type="button" class="doi-doi' +
 					(unreadVal ? ' has-unread' : '') +
 					'" data-team="' +
 					ident +
@@ -1194,7 +1194,7 @@
 					tagTipText +
 					'>' +
 					teamAvatarHtml(tm, 44) +
-					(unreadVal ? '<span class="tm-mini-unread">' + unreadVal + '</span>' : '') +
+					(unreadVal ? '<span class="doi-nho-chuadoc">' + unreadVal + '</span>' : '') +
 					'<span class="tm-team-main"><span class="tm-team-top"><span class="tm-team-name">' +
 					escapeHtml(tm.name) +
 					'</span>' +
@@ -1209,7 +1209,7 @@
 					teamBadgeMarkup(tm) +
 					unreadVal +
 					'</span></span></button>' +
-					'<button type="button" class="tm-row-more" data-row-menu="' +
+					'<button type="button" class="doi-hang-them" data-row-menu="' +
 					ident +
 					'" aria-haspopup="menu" aria-expanded="' +
 					(open ? 'true' : 'false') +
@@ -1277,7 +1277,7 @@
 		return result
 			.map(function (item) {
 				return (
-					'<button type="button" class="ws-btn tm-reply-act" data-reply-act="' +
+					'<button type="button" class="kgian-nut tm-reply-act" data-reply-act="' +
 					escapeHtml(item.act) +
 					'"' +
 					(item.slug ? ' data-slug="' + escapeHtml(item.slug) + '"' : '') +
@@ -1297,7 +1297,7 @@
 		if (!rowList.length) return '';
 		var isRetrying = (context && context.retrying) || {};
 		return (
-			'<div class="tm-replies">' +
+			'<div class="doi-replies">' +
 			rowList
 				.map(function (it) {
 					var slotVal = it.agent_key === LEADER_POSITION;
@@ -1316,7 +1316,7 @@
 							);
 					var isBusy = isRetrying[msg.id + '|' + it.agent_key];
 					var retryButton =
-						'<button type="button" class="ws-btn tm-reply-retry" data-retry="' +
+						'<button type="button" class="kgian-nut tm-reply-retry" data-retry="' +
 						escapeHtml(msg.id) +
 						'" data-retry-key="' +
 						escapeHtml(it.agent_key) +
@@ -1339,7 +1339,7 @@
 						// A departed member cannot be retried.
 						var retryAllowed = it.reason !== 'member_left';
 						return (
-							'<div class="tm-reply tm-reply-error" role="status">' +
+							'<div class="doi-dap tm-reply-error" role="status">' +
 							faceEl +
 							'<span class="tm-reply-main"><b>' +
 							escapeHtml(whoVal) +
@@ -1357,7 +1357,7 @@
 					}
 					if (it.status === 'done') {
 						return (
-							'<div class="tm-reply tm-reply-merged" role="status">' +
+							'<div class="doi-dap tm-reply-merged" role="status">' +
 							faceEl +
 							'<span class="tm-reply-main"><b>' +
 							escapeHtml(whoVal) +
@@ -1375,7 +1375,7 @@
 						Date.now() / 1000 - Number(it.updated_at) > STUCK_QUEUE_SECONDS;
 					if (isStuck) {
 						return (
-							'<div class="tm-reply tm-reply-error" role="status">' +
+							'<div class="doi-dap tm-reply-error" role="status">' +
 							faceEl +
 							'<span class="tm-reply-main"><b>' +
 							escapeHtml(whoVal) +
@@ -1396,7 +1396,7 @@
 									: tr('teams.reply.waiting_busy')
 								: tr('teams.reply.queued');
 					return (
-						'<div class="tm-reply tm-reply-' +
+						'<div class="doi-dap tm-reply-' +
 						(isAnswering ? 'answering' : 'queued') +
 						'" role="status">' +
 						faceEl +
@@ -1404,7 +1404,7 @@
 						escapeHtml(whoVal) +
 						'</b> ' +
 						escapeHtml(labelText) +
-						'<span class="tm-dots" aria-hidden="true"><i></i><i></i><i></i></span></span></div>'
+						'<span class="doi-chams" aria-hidden="true"><i></i><i></i><i></i></span></span></div>'
 					);
 				})
 				.join('') +
@@ -1449,7 +1449,7 @@
 		}
 		if (msg.author_kind !== 'owner' && msg.author_kind !== 'agent') {
 			return (
-				'<div class="tm-sys' +
+				'<div class="doi-sys' +
 				(match ? ' tm-msg-hit' : '') +
 				'" data-mid="' +
 				escapeHtml(msg.id) +
@@ -1472,25 +1472,25 @@
 				? authorMember.name || authorMember.slug || msg.author_ref
 				: msg.author_ref;
 		var headEl = [];
-		if (!isMine) headEl.push('<span class="tm-who">' + escapeHtml(whoVal) + '</span>');
+		if (!isMine) headEl.push('<span class="doi-ai">' + escapeHtml(whoVal) + '</span>');
 		if (!isMine && metaObj.role && ROLE_LABEL_KEYS[metaObj.role])
 			headEl.push(
-				'<span class="tm-role">' + escapeHtml(tr(ROLE_LABEL_KEYS[metaObj.role])) + '</span>',
+				'<span class="doi-vaitro">' + escapeHtml(tr(ROLE_LABEL_KEYS[metaObj.role])) + '</span>',
 			);
 		if (msg.task_id) {
 			var titleText = (context.taskTitles || {})[msg.task_id] || msg.task_title || msg.task_id;
 			headEl.push(
-				'<button type="button" class="tm-tag" data-task="' +
+				'<button type="button" class="doi-nhan" data-task="' +
 					escapeHtml(msg.task_id) +
 					'">' +
 					iconSvg('list-todo') +
-					'<span class="tm-tag-text">' +
+					'<span class="doi-nhan-chu">' +
 					escapeHtml(tr('teams.job_tag', { title: titleText })) +
 					'</span></button>',
 			);
 		} else if (isMine && metaObj.as_job) {
 			headEl.push(
-				'<span class="tm-tag tm-tag-new">' +
+				'<span class="doi-nhan doi-nhan-moi">' +
 					iconSvg('list-todo') +
 					escapeHtml(tr('teams.as_job')) +
 					'</span>',
@@ -1498,9 +1498,9 @@
 		}
 		// job handed over by Naota Core for the owner (naota_team op=dispatch)
 		if (isMine && metaObj.via_core)
-			headEl.push('<span class="tm-role">' + escapeHtml(tr('teams.via_core')) + '</span>');
+			headEl.push('<span class="doi-vaitro">' + escapeHtml(tr('teams.via_core')) + '</span>');
 		if (metaObj.job_result)
-			headEl.push('<span class="tm-result">' + escapeHtml(tr('teams.job_result')) + '</span>');
+			headEl.push('<span class="doi-kq2">' + escapeHtml(tr('teams.job_result')) + '</span>');
 		var lateList = !isMine && LATE_STATUSES.indexOf(metaObj.status) >= 0;
 		var bodyEl = bodyHtml(msg, isMine, !!(context.unclamped && context.unclamped[msg.id]));
 		var asksOwner = false;
@@ -1510,7 +1510,7 @@
 			asksOwner = makeEl.me || !!metaObj.asks_owner;
 			if (asksOwner)
 				headEl.push(
-					'<span class="tm-asks">' +
+					'<span class="doi-asks">' +
 						iconSvg('at-sign') +
 						escapeHtml(tr('teams.asks_you')) +
 						'</span>',
@@ -1518,21 +1518,21 @@
 		}
 		// Only flag replies that were not applied; "done" is the norm.
 		var lateLineMarkup = lateList
-			? '<div class="tm-late">' +
+			? '<div class="doi-late">' +
 				iconSvg('triangle-alert') +
 				escapeHtml(tr(STATUS_LABEL_KEYS[metaObj.status])) +
 				'</div>'
 			: '';
 		var noteList = (metaObj.notes || [])
 			.map(function (cnt) {
-				return '<div class="tm-note-line">' + escapeHtml(cnt) + '</div>';
+				return '<div class="doi-ghi-dong2">' + escapeHtml(cnt) + '</div>';
 			})
 			.join('');
 		// Judge hint: the server only suggests the latest silent decision; clicking opens the decision history.
 		if (isMine && metaObj.judge_hint && metaObj.judge_hint.agent_key) {
 			var hourMin = findMember(context.members, metaObj.judge_hint.agent_key);
 			noteList +=
-				'<button type="button" class="tm-note-line tm-judge-hint" data-judge-hint="' +
+				'<button type="button" class="doi-ghi-dong2 doi-judge-nhac" data-judge-hint="' +
 				escapeHtml(metaObj.judge_hint.agent_key) +
 				'">' +
 				escapeHtml(
@@ -1553,16 +1553,16 @@
 						? tr('teams.proposal_rejected')
 						: '';
 			propName =
-				'<div class="tm-proposal"><div>' +
+				'<div class="doi-proposal"><div>' +
 				escapeHtml(tr('teams.proposal', { name: whoVal, title: metaObj.proposal.title })) +
 				'</div>' +
 				(pickState
-					? '<div class="tm-proposal-state">' + escapeHtml(pickState) + '</div>'
-					: '<div class="tm-actions"><button type="button" class="ws-btn tm-primary" data-accept="' +
+					? '<div class="doi-proposal-trthai">' + escapeHtml(pickState) + '</div>'
+					: '<div class="doi-lam"><button type="button" class="kgian-nut tm-primary" data-accept="' +
 						escapeHtml(msg.id) +
 						'">' +
 						escapeHtml(tr('teams.proposal_create')) +
-						'</button><button type="button" class="ws-btn" data-skip="' +
+						'</button><button type="button" class="kgian-nut" data-skip="' +
 						escapeHtml(msg.id) +
 						'">' +
 						escapeHtml(tr('teams.proposal_skip')) +
@@ -1572,7 +1572,7 @@
 		// A pinned decision's label doubles as the unpin button; unpinned messages offer Pin in hover actions and
 		// the sheet.
 		var decisionMeta = metaObj.decision
-			? '<button type="button" class="tm-decision" data-decision="' +
+			? '<button type="button" class="doi-decision" data-decision="' +
 				escapeHtml(msg.id) +
 				'" data-on="0" title="' +
 				escapeHtml(tr('teams.decision_unpin')) +
@@ -1594,7 +1594,7 @@
 						Number(context.lastAgent) === Number(msg.id),
 				);
 		var className =
-			'tm-msg' +
+			'doi-tin' +
 			(isMine ? ' tm-msg-owner' : ' tm-msg-agent') +
 			(lateList ? ' tm-msg-late' : '') +
 			(asksOwner ? ' tm-msg-asks' : '') +
@@ -1602,13 +1602,13 @@
 			(match ? ' tm-msg-hit' : '') +
 			(open ? ' is-sheet' : '');
 		var bubbleEl =
-			'<div class="tm-bubble">' +
-			(headEl.length ? '<div class="tm-head">' + headEl.join('') + '</div>' : '') +
+			'<div class="doi-bubble">' +
+			(headEl.length ? '<div class="doi-dau">' + headEl.join('') + '</div>' : '') +
 			bodyEl +
 			lateLineMarkup +
 			noteList +
 			propName +
-			(footer ? '<div class="tm-foot">' + footer + '</div>' : '') +
+			(footer ? '<div class="doi-chan">' + footer + '</div>' : '') +
 			agentPattern +
 			cornerEl +
 			'</div>';
@@ -1617,7 +1617,7 @@
 		if (!isMine) {
 			var slugVal = authorMember && !authorMember.avatar_seed ? authorMember.slug : '';
 			faceEl = slugVal
-				? '<button type="button" class="tm-face-btn" data-agent-edit="' +
+				? '<button type="button" class="doi-mat2-nut" data-agent-edit="' +
 					escapeHtml(slugVal) +
 					'" aria-label="' +
 					escapeHtml(tr('teams.agent_settings', { name: whoVal })) +
@@ -1629,7 +1629,7 @@
 				: agentAvatarMarkup(authorMember || { name: whoVal }, 28);
 		}
 		// Bubble and action row share one column so the row hugs the bubble's side.
-		var column = '<div class="tm-col">' + bubbleEl + hoverActsHtml(msg) + '</div>';
+		var column = '<div class="doi-cot">' + bubbleEl + hoverActsHtml(msg) + '</div>';
 		return (
 			'<div class="' +
 			className +
@@ -1670,7 +1670,7 @@
 		var labelText = escapeHtml(tr(item.key));
 		if (item.act === 'extend')
 			return (
-				'<button type="button" class="ws-btn tm-primary" data-extend="' +
+				'<button type="button" class="kgian-nut tm-primary" data-extend="' +
 				escapeHtml(tm.id) +
 				'">' +
 				labelText +
@@ -1678,13 +1678,13 @@
 			);
 		if (item.act === 'leader')
 			return (
-				'<button type="button" class="ws-btn tm-primary" data-open-team="1">' +
+				'<button type="button" class="kgian-nut tm-primary" data-open-team="1">' +
 				labelText +
 				'</button>'
 			);
 		if (item.act === 'view')
 			return (
-				'<button type="button" class="ws-btn tm-primary" data-view-task="' +
+				'<button type="button" class="kgian-nut tm-primary" data-view-task="' +
 				escapeHtml(tm.id) +
 				'">' +
 				labelText +
@@ -1692,14 +1692,14 @@
 			);
 		if (item.act === 'amend')
 			return (
-				'<button type="button" class="ws-btn tm-primary" data-amend="' +
+				'<button type="button" class="kgian-nut tm-primary" data-amend="' +
 				escapeHtml(tm.id) +
 				'">' +
 				labelText +
 				'</button>'
 			);
 		return (
-			'<button type="button" class="ws-btn tm-primary" data-unblock="' +
+			'<button type="button" class="kgian-nut tm-primary" data-unblock="' +
 			escapeHtml(tm.id) +
 			'" data-action="' +
 			item.act +
@@ -1740,9 +1740,9 @@
 	}
 
 	function stateIconMarkup(stateVal) {
-		if (stateVal === 'wait') return '<span class="tm-jb-ring" aria-hidden="true"></span>';
+		if (stateVal === 'wait') return '<span class="doi-cv4-vong2" aria-hidden="true"></span>';
 		return (
-			'<span class="tm-jb-s tm-jb-s-' +
+			'<span class="doi-cv4-s doiVs-' +
 			stateVal +
 			'" aria-hidden="true">' +
 			iconSvg(STATE_ICONS[stateVal] || STATE_ICONS.off) +
@@ -1752,7 +1752,7 @@
 
 	function jobIconMarkup(nameText, attrList, labelText, extraInfo) {
 		return (
-			'<button type="button" class="tm-jb-ic' +
+			'<button type="button" class="doi-cv4-hinh' +
 			(extraInfo ? ' ' + extraInfo : '') +
 			'" ' +
 			attrList +
@@ -1799,7 +1799,7 @@
 	function faceLabel(memberList, keyName) {
 		var msg = findMember(memberList, keyName) || { name: keyName };
 		return (
-			'<span class="tm-jb-m">' +
+			'<span class="doi-cv4-m">' +
 			agentAvatarMarkup(msg, 16) +
 			'<span>' +
 			escapeHtml(msg.name || msg.slug || keyName) +
@@ -1809,7 +1809,7 @@
 
 	function metaGiven(tm) {
 		return tm.created_at
-			? '<span class="tm-jb-m">' +
+			? '<span class="doi-cv4-m">' +
 					iconSvg('clock') +
 					escapeHtml(tr('teams.jb.given', { t: shortTime(tm.created_at) })) +
 					'</span>'
@@ -1830,7 +1830,7 @@
 		}).length;
 		var labelText = tr('teams.jb.fold', { a: isDone, b: stepList.length });
 		return (
-			'<button type="button" class="tm-jb-fold" data-job-fold="' +
+			'<button type="button" class="doi-cv4-gap" data-job-fold="' +
 			escapeHtml(tm.id) +
 			'" data-open="' +
 			(open ? '1' : '0') +
@@ -1854,19 +1854,19 @@
 	function jobStepsMarkup(stepList, memberList, fallbackText) {
 		if (!stepList || !stepList.length) return '';
 		return (
-			'<div class="tm-jb-steps">' +
+			'<div class="doi-cv4-cacbuoc">' +
 			stepList
 				.map(function (stateObj) {
 					var msg = findMember(memberList, stateObj.agent_key) || { name: stateObj.agent_key };
 					var stateVal = stepStateOf(stateObj.status, fallbackText);
 					return (
-						'<div class="tm-jb-step tm-jb-step-' +
+						'<div class="doi-cv4-buoc tm-jb-step-' +
 						stateVal +
-						'"><span class="tm-jb-lead" title="' +
+						'"><span class="doi-cv4-lead" title="' +
 						escapeHtml(tr(STATE_LABEL_KEYS[stateVal])) +
 						'">' +
 						stateIconMarkup(stateVal) +
-						'</span><div class="tm-jb-stext"><span class="tm-jb-who">' +
+						'</span><div class="doi-cv4-stext"><span class="doi-cv4-ai">' +
 						agentAvatarMarkup(msg, 20) +
 						'<span>' +
 						escapeHtml(msg.name || msg.slug || stateObj.agent_key) +
@@ -1874,7 +1874,7 @@
 						escapeHtml(tr(ROLE_LABEL_KEYS[stateObj.kind] || 'teams.role.work')) +
 						'</small></span>' +
 						(stateObj.brief
-							? '<span class="tm-jb-what">' + escapeHtml(stateObj.brief) + '</span>'
+							? '<span class="doi-cv4-what">' + escapeHtml(stateObj.brief) + '</span>'
 							: '') +
 						'</div></div>'
 					);
@@ -1888,20 +1888,20 @@
 	// (icons included). That split keeps icons out of escaping functions (tests/python/test_icons.py).
 	function jobCardMarkup(titleText, opt) {
 		return (
-			'<div class="tm-jb ' +
+			'<div class="doi-cv4 ' +
 			opt.cls +
-			'"><div class="tm-jb-head"><span class="tm-jb-lead">' +
+			'"><div class="doi-cv4-dau"><span class="doi-cv4-lead">' +
 			opt.lead +
 			'</span>' +
-			'<button type="button" class="tm-jb-title" ' +
+			'<button type="button" class="doi-cv4-tde" ' +
 			opt.titleAttr +
 			'>' +
 			escapeHtml(titleText) +
 			'</button>' +
-			'<span class="tm-jb-acts">' +
+			'<span class="doi-cv4-lam">' +
 			(opt.icons || '') +
 			'</span></div>' +
-			(opt.meta ? '<div class="tm-jb-meta">' + opt.meta + '</div>' : '') +
+			(opt.meta ? '<div class="doi-cv4-phu">' + opt.meta + '</div>' : '') +
 			(opt.below || '') +
 			'</div>'
 		);
@@ -1947,7 +1947,7 @@
 
 	function jobReplyButtonMarkup(tm, open) {
 		return (
-			'<button type="button" class="ws-btn tm-jr-open' +
+			'<button type="button" class="kgian-nut doi-jr-mo' +
 			(open ? ' tm-ap-reply-on' : '') +
 			'" data-jr-open="' +
 			escapeHtml(tm.id) +
@@ -1995,22 +1995,22 @@
 			name: whoVal ? whoVal.name || whoVal.slug : tr('teams.jr.member'),
 		});
 		return (
-			'<div class="tm-ap-rp tm-jr-rp" data-jr-rp="' +
+			'<div class="tm-ap-rp doi-jr-rp" data-jr-rp="' +
 			escapeHtml(tm.id) +
-			'"><div class="tm-ap-seg tm-jr-seg" role="radiogroup" aria-label="' +
+			'"><div class="tm-ap-seg doi-jr-khuc" role="radiogroup" aria-label="' +
 			escapeHtml(tr('teams.jr.reply')) +
 			'">' +
 			segment +
-			'</div><textarea class="tm-jr-ta" rows="3" placeholder="' +
+			'</div><textarea class="doi-jr-ta" rows="3" placeholder="' +
 			escapeHtml(placeholder) +
 			'" aria-label="' +
 			escapeHtml(placeholder) +
 			'"></textarea><div class="tm-ap-sugs">' +
 			suggestionList +
 			'</div><div class="tm-ap-rp-foot"><button type="button" ' +
-			'class="ws-btn tm-ap-cancel" data-jr-open="">' +
+			'class="kgian-nut tm-ap-cancel" data-jr-open="">' +
 			escapeHtml(tr('teams.cancel')) +
-			'</button><button type="button" class="ws-btn tm-ap-send" ' +
+			'</button><button type="button" class="kgian-nut tm-ap-send" ' +
 			'data-jr-send="' +
 			modeVal.id +
 			'" data-jr-task="' +
@@ -2066,7 +2066,7 @@
 		var canBeAnswered = canAnswer(tm);
 		var isReplying = canBeAnswered && viewObj.reply && viewObj.reply.id === tm.id;
 		return jobCardMarkup(tm.title, {
-			cls: 'tm-jb-ask',
+			cls: 'doi-cv4-hoi',
 			lead: stateIconMarkup('ask'),
 			titleAttr: 'data-view-task="' + escapeHtml(tm.id) + '"',
 			icons:
@@ -2087,9 +2087,9 @@
 				(viewObj.leaderKey ? faceLabel(viewObj.members, viewObj.leaderKey) : '') +
 				jobFoldMarkup(tm, open),
 			below:
-				'<div class="tm-jb-why">' +
+				'<div class="doi-cv4-lydo">' +
 				escapeHtml(tm.block_reason || tr(BLOCK_REASON_KEYS[kindName] || BLOCK_REASON_KEYS.failed)) +
-				'</div><div class="tm-jb-go">' +
+				'</div><div class="doi-cv4-di">' +
 				(canBeAnswered ? jobReplyButtonMarkup(tm, isReplying) : '') +
 				blockedButtonMarkup(tm) +
 				'</div>' +
@@ -2130,7 +2130,7 @@
 		var labelText = tr(starEl ? 'teams.unprioritize' : 'teams.prioritize');
 		return jobCardMarkup(tm.title, {
 			cls: 'tm-jb-wait',
-			lead: '<span class="tm-jb-pos">' + position + '</span>',
+			lead: '<span class="doi-cv4-vitri">' + position + '</span>',
 			titleAttr: 'data-view-task="' + escapeHtml(tm.id) + '"',
 			icons:
 				jobIconMarkup(
@@ -2144,7 +2144,7 @@
 					tr('teams.jb.cancel'),
 					'tm-jb-bad',
 				) +
-				'<button type="button" class="tm-jb-ic tm-jb-star' +
+				'<button type="button" class="doi-cv4-hinh doi-cv4-sao' +
 				(starEl ? ' is-on' : '') +
 				'" data-prio="' +
 				escapeHtml(tm.id) +
@@ -2212,11 +2212,11 @@
 	function acceptEditorMarkup(tm, viewObj) {
 		if (!viewObj || viewObj.accEdit !== tm.id) return '';
 		return (
-			'<form class="tm-form tm-acc-form" data-acc-task="' +
+			'<form class="doi-phieu tm-acc-form" data-acc-task="' +
 			escapeHtml(tm.id) +
 			'" onsubmit="return false">' +
 			// for= ties the label to the textarea; otherwise the leading (i) button would become the label's control.
-			'<label class="tm-field" for="tm-acc-' +
+			'<label class="doi-truong" for="tm-acc-' +
 			escapeHtml(tm.id) +
 			'"><span>' +
 			escapeHtml(tr('teams.acc.criteria')) +
@@ -2225,16 +2225,16 @@
 			'<textarea id="tm-acc-' +
 			escapeHtml(tm.id) +
 			'" name="tm-acc-text" rows="4"></textarea></label>' +
-			infoBlock('<div class="tm-sub">' + escapeHtml(tr('teams.acc.help')) + '</div>') +
-			'<div class="tm-sub">' +
+			infoBlock('<div class="doi-duoi">' + escapeHtml(tr('teams.acc.help')) + '</div>') +
+			'<div class="doi-duoi">' +
 			escapeHtml(tr('teams.acc.replace')) +
 			'</div>' +
-			'<label class="tm-field tm-cap"><span>' +
+			'<label class="doi-truong tm-cap"><span>' +
 			escapeHtml(tr('teams.acc.rounds')) +
 			'</span><input type="number" min="0" max="5" name="tm-acc-rounds" value="2"></label>' +
-			'<div class="tm-actions"><button type="button" class="ws-btn tm-primary tm-acc-save">' +
+			'<div class="doi-lam"><button type="button" class="kgian-nut tm-primary tm-acc-save">' +
 			escapeHtml(tr('teams.save')) +
-			'</button><button type="button" class="ws-btn" data-acc-edit="">' +
+			'</button><button type="button" class="kgian-nut" data-acc-edit="">' +
 			escapeHtml(tr('teams.cancel')) +
 			'</button></div></form>'
 		);
@@ -2266,7 +2266,7 @@
 			.join('');
 		var isWaiting = item.status === 'review';
 		return (
-			'<div class="tm-ap tm-acc tm-ap-' +
+			'<div class="doi-ap doi-tk tm-ap-' +
 			escapeHtml(item.status || '') +
 			'" data-mid="' +
 			escapeHtml(msg.id) +
@@ -2279,10 +2279,10 @@
 			rowList +
 			'</ul>' +
 			((item.stale || []).length
-				? '<div class="tm-note-line">' + escapeHtml(tr('teams.acc.stale')) + '</div>'
+				? '<div class="doi-ghi-dong2">' + escapeHtml(tr('teams.acc.stale')) + '</div>'
 				: '') +
 			(isWaiting
-				? '<div class="tm-actions"><button type="button" class="ws-btn tm-primary" data-acc-decide="accept" data-acc="' +
+				? '<div class="doi-lam"><button type="button" class="kgian-nut tm-primary" data-acc-decide="accept" data-acc="' +
 					escapeHtml(item.task_id) +
 					'" data-acc-rev="' +
 					escapeHtml(item.revision) +
@@ -2294,7 +2294,7 @@
 					escapeHtml(item.output_manifest_hash || '') +
 					'">' +
 					escapeHtml(tr('teams.acc.accept')) +
-					'</button><button type="button" class="ws-btn" data-acc-decide="reject" data-acc="' +
+					'</button><button type="button" class="kgian-nut" data-acc-decide="reject" data-acc="' +
 					escapeHtml(item.task_id) +
 					'" data-acc-rev="' +
 					escapeHtml(item.revision) +
@@ -2387,17 +2387,17 @@
 					.join('\n')
 			: 'confirm-message:';
 		return (
-			'<section class="tm-sec"><div class="tm-qhead">' +
+			'<section class="doi-sec"><div class="doi-qhead">' +
 			escapeHtml(tr('teams.quality.title')) +
 			infoButton() +
 			'</div>' +
 			infoBlock(escapeHtml(tr('teams.quality.explain'))) +
-			'<form class="tm-form tm-quality-form" onsubmit="return false"><label class="tm-radio"><input type="checkbox" class="tm-quality-enabled"' +
+			'<form class="doi-phieu doi-quality-phieu" onsubmit="return false"><label class="doi-radio"><input type="checkbox" class="tm-quality-enabled"' +
 			(part.enabled ? ' checked' : '') +
 			'><span>' +
 			escapeHtml(tr('teams.quality.enable')) +
 			'</span></label>' +
-			'<label class="tm-field"><span>' +
+			'<label class="doi-truong"><span>' +
 			escapeHtml(tr('teams.quality.limit_choice')) +
 			'</span><select class="tm-quality-migration">' +
 			[
@@ -2419,25 +2419,25 @@
 				})
 				.join('') +
 			'</select></label>' +
-			'<label class="tm-field"><span>' +
+			'<label class="doi-truong"><span>' +
 			escapeHtml(tr('teams.quality.reference')) +
 			'</span><input class="tm-quality-reference" type="number" min="0" step="any" value="' +
 			escapeHtml(part.reference_usd == null ? '' : part.reference_usd) +
-			'"></label><button type="button" class="ws-btn tm-quality-save">' +
+			'"></label><button type="button" class="kgian-nut tm-quality-save">' +
 			escapeHtml(tr('teams.save')) +
 			'</button></form>' +
 			'<details><summary>' +
 			escapeHtml(tr('teams.quality.template')) +
-			'</summary><form class="tm-form tm-template-form" data-template-version="' +
+			'</summary><form class="doi-phieu doi-template-phieu" data-template-version="' +
 			escapeHtml(templateObj ? templateObj.version : 0) +
-			'" onsubmit="return false"><label class="tm-field"><span>' +
+			'" onsubmit="return false"><label class="doi-truong"><span>' +
 			escapeHtml(tr('teams.quality.criteria')) +
 			infoButton() +
 			'</span>' +
 			infoBlock(escapeHtml(tr('teams.acc.help'))) +
 			'<textarea class="tm-template-criteria" rows="5">' +
 			escapeHtml(lineList) +
-			'</textarea></label><button type="button" class="ws-btn tm-template-save">' +
+			'</textarea></label><button type="button" class="kgian-nut tm-template-save">' +
 			escapeHtml(tr('teams.save')) +
 			'</button></form></details></section>'
 		);
@@ -2459,7 +2459,7 @@
 			['teams.quality.subscription', moneyVal.subscription_equivalent_usd],
 		];
 		var markup =
-			'<section class="tm-sec"><div class="tm-qhead">' +
+			'<section class="doi-sec"><div class="doi-qhead">' +
 			escapeHtml(tr('teams.quality.usage')) +
 			infoButton() +
 			'</div>' +
@@ -2489,13 +2489,13 @@
 				'</div>';
 		});
 		if (covered.status !== 'observed')
-			markup += '<div class="tm-note-line">' + escapeHtml(tr('teams.quality.partial')) + '</div>';
+			markup += '<div class="doi-ghi-dong2">' + escapeHtml(tr('teams.quality.partial')) + '</div>';
 		var measuredW =
 			(knownSet(moneyVal.reported_usd) ? Number(moneyVal.reported_usd) : 0) +
 			(knownSet(moneyVal.estimated_usd) ? Number(moneyVal.estimated_usd) : 0);
 		if (knownSet(refText) && measuredW > Number(refText))
 			markup +=
-				'<div class="tm-note-line">' + escapeHtml(tr('teams.quality.above_reference')) + '</div>';
+				'<div class="doi-ghi-dong2">' + escapeHtml(tr('teams.quality.above_reference')) + '</div>';
 		var roleList = unreadObj.roles || {};
 		if (Object.keys(roleList).length)
 			markup +=
@@ -2533,14 +2533,14 @@
 			detailText.task.status === 'done' &&
 			(!detailText.acceptance || acceptInfo.verification === 'legacy_unverified');
 		return (
-			'<details class="tm-task-quality"><summary>' +
+			'<details class="doi-viec-quality"><summary>' +
 			escapeHtml(tr('teams.quality.task_usage')) +
 			'</summary>' +
 			(notVerified
-				? '<div class="tm-note-line">' + escapeHtml(tr('teams.quality.unverified')) + '</div>'
+				? '<div class="doi-ghi-dong2">' + escapeHtml(tr('teams.quality.unverified')) + '</div>'
 				: '') +
 			(isStale
-				? '<div class="tm-note-line">' + escapeHtml(tr('teams.quality.stale')) + '</div>'
+				? '<div class="doi-ghi-dong2">' + escapeHtml(tr('teams.quality.stale')) + '</div>'
 				: '') +
 			qualityUsageHtml(detailText.usage) +
 			'</details>'
@@ -2582,7 +2582,7 @@
 	function atJumpHtml(cnt) {
 		return cnt
 			? iconSvg('chevrons-up') +
-					'<span class="notification-badge tm-at-n">@' +
+					'<span class="thongbao-huy tm-at-n">@' +
 					(cnt > 99 ? '99+' : cnt) +
 					'</span>'
 			: '';
@@ -2604,9 +2604,9 @@
 	function askRowMarkup(tm) {
 		var kindName = tm.block_kind || 'failed';
 		return (
-			'<li class="bg-row tm-sr tm-sr-ask"><div class="tm-sr-head">' +
+			'<li class="bg-row doi-sr doi-sr-hoi"><div class="doi-sr-dau">' +
 			stateIconMarkup('ask') +
-			'<button type="button" class="tm-sr-title" data-view-task="' +
+			'<button type="button" class="doi-sr-tde" data-view-task="' +
 			escapeHtml(tm.id) +
 			'">' +
 			escapeHtml(tm.title) +
@@ -2618,10 +2618,10 @@
 				'tm-jb-bad',
 			) +
 			'</div>' +
-			'<div class="tm-sr-why">' +
+			'<div class="doi-sr-lydo">' +
 			escapeHtml(tm.block_reason || tr(BLOCK_REASON_KEYS[kindName] || BLOCK_REASON_KEYS.failed)) +
 			'</div>' +
-			'<div class="tm-sr-go">' +
+			'<div class="doi-sr-di">' +
 			(canAnswer(tm) ? jobReplyButtonMarkup(tm, false) : '') +
 			blockedButtonMarkup(tm) +
 			'</div></li>'
@@ -2637,9 +2637,9 @@
 			return it.status === 'done';
 		}).length;
 		return (
-			'<li class="bg-row tm-sr"><div class="tm-sr-head">' +
+			'<li class="bg-row doi-sr"><div class="doi-sr-dau">' +
 			stateIconMarkup('run') +
-			'<button type="button" class="tm-sr-title" data-view-task="' +
+			'<button type="button" class="doi-sr-tde" data-view-task="' +
 			escapeHtml(tm.id) +
 			'">' +
 			escapeHtml(tm.title) +
@@ -2653,7 +2653,7 @@
 			) +
 			'</div>' +
 			(nowMs.length || stepList.length
-				? '<div class="tm-sr-meta">' +
+				? '<div class="doi-sr-phu">' +
 					nowMs
 						.slice(0, 3)
 						.map(function (it) {
@@ -2661,7 +2661,7 @@
 						})
 						.join('') +
 					(stepList.length
-						? '<span class="tm-jb-m">' +
+						? '<span class="doi-cv4-m">' +
 							iconSvg('list-checks') +
 							isDone +
 							'/' +
@@ -2748,7 +2748,7 @@
 		return ['jobs', 'info', 'team']
 			.map(function (key) {
 				return (
-					'<button type="button" class="tm-tab" role="tab" data-tab="' +
+					'<button type="button" class="doi-the2" role="tab" data-tab="' +
 					key +
 					'" aria-selected="' +
 					(tabName === key ? 'true' : 'false') +
@@ -2757,7 +2757,7 @@
 					'<span>' +
 					escapeHtml(tr(TAB_LABEL_KEYS[key])) +
 					'</span>' +
-					(key === 'jobs' && open ? '<span class="tm-tab-n">' + open + '</span>' : '') +
+					(key === 'jobs' && open ? '<span class="doi-the2-so">' + open + '</span>' : '') +
 					'</button>'
 				);
 			})
@@ -2766,11 +2766,11 @@
 
 	function groupHeader(keyName, cnt, extraInfo) {
 		return (
-			'<div class="tm-qhead tm-jb-h' +
+			'<div class="doi-qhead doi-cv4-dauh' +
 			(extraInfo ? ' ' + extraInfo : '') +
 			'">' +
 			escapeHtml(tr(keyName)) +
-			' <span class="tm-qn">' +
+			' <span class="doi-qn">' +
 			cnt +
 			'</span></div>'
 		);
@@ -2788,7 +2788,7 @@
 			return (
 				(finishedAt
 					? ''
-					: '<div class="tm-empty">' + escapeHtml(tr('teams.queue_empty')) + '</div>') + finishedAt
+					: '<div class="doi-trong">' + escapeHtml(tr('teams.queue_empty')) + '</div>') + finishedAt
 			);
 		}
 		var markup = '';
@@ -2832,7 +2832,7 @@
 		if (pageCount < 2) return '';
 		var arrowMark = function (iconName, labelText, folder, isOff) {
 			return (
-				'<button type="button" class="tm-jb-ic" data-job-page="' +
+				'<button type="button" class="doi-cv4-hinh" data-job-page="' +
 				keyName +
 				'" data-dir="' +
 				folder +
@@ -2848,9 +2848,9 @@
 			);
 		};
 		return (
-			'<span class="tm-jb-pg">' +
+			'<span class="doi-cv4-pg">' +
 			arrowMark('chevron-left', tr('teams.jb.prev'), -1, pageEl <= 0) +
-			'<span class="tm-jb-pgn">' +
+			'<span class="doi-cv4-pgn">' +
 			(pageEl + 1) +
 			'/' +
 			pageCount +
@@ -2887,8 +2887,8 @@
 		var labelText = tr(open ? 'teams.fin_close' : 'teams.fin_open');
 		return jobCardMarkup(jobRec.title, {
 			cls:
-				'tm-jb-done' +
-				(archivedList ? ' tm-jb-arch' : '') +
+				'doi-cv4-xong' +
+				(archivedList ? ' doi-cv4-arch' : '') +
 				(jobRec.cancelled ? ' is-cancelled' : '') +
 				(open ? ' is-open' : ''),
 			lead: stateIconMarkup(jobRec.cancelled ? 'off' : 'done'),
@@ -2926,15 +2926,15 @@
 					})
 					.join('') +
 				(jobRec.updated_at
-					? '<span class="tm-jb-m">' +
+					? '<span class="doi-cv4-m">' +
 						iconSvg('clock') +
 						escapeHtml(shortTime(jobRec.updated_at)) +
 						'</span>'
 					: '') +
 				(jobRec.cancelled
-					? '<span class="tm-jb-m">' + escapeHtml(tr('teams.jb.cancelled')) + '</span>'
+					? '<span class="doi-cv4-m">' + escapeHtml(tr('teams.jb.cancelled')) + '</span>'
 					: '') +
-				'<button type="button" class="tm-jb-fold" ' +
+				'<button type="button" class="doi-cv4-gap" ' +
 				toggleFn +
 				' aria-label="' +
 				escapeHtml(labelText) +
@@ -2949,7 +2949,7 @@
 
 	function archiveListMarkup(listEl, pageEl, viewObj) {
 		if (!listEl.length)
-			return '<div class="tm-jb-note">' + escapeHtml(tr('teams.jb.no_match')) + '</div>';
+			return '<div class="doi-cv4-ghi">' + escapeHtml(tr('teams.jb.no_match')) + '</div>';
 		return listEl
 			.slice(pageEl * JOB_PAGE_SIZE, pageEl * JOB_PAGE_SIZE + JOB_PAGE_SIZE)
 			.map(function (jobRec) {
@@ -2963,9 +2963,9 @@
 		if (finishedAt.length) {
 			var filePath = clampPageNo(viewObj.finPage, finishedAt.length);
 			markup +=
-				'<div class="tm-qhead tm-qhead-done tm-jb-h">' +
+				'<div class="doi-qhead doi-qhead-xong doi-cv4-dauh">' +
 				escapeHtml(tr('teams.queue_finished')) +
-				' <span class="tm-qn">' +
+				' <span class="doi-qn">' +
 				finishedAt.length +
 				'</span>' +
 				pagerMarkup('fin', filePath, finishedAt.length) +
@@ -2982,11 +2982,11 @@
 			var listEl = jobsFiltered(archivedRows, viewObj.archQuery);
 			var approval = clampPageNo(viewObj.archPage, listEl.length);
 			markup +=
-				'<div class="tm-qhead tm-qhead-arch tm-jb-h"><button type="button" class="tm-arch-toggle" aria-expanded="' +
+				'<div class="doi-qhead doi-qhead-arch doi-cv4-dauh"><button type="button" class="doi-arch-bat" aria-expanded="' +
 				(apIsOpen ? 'true' : 'false') +
 				'">' +
 				escapeHtml(tr('teams.archive')) +
-				' <span class="tm-qn">' +
+				' <span class="doi-qn">' +
 				archivedRows.length +
 				'</span>' +
 				iconSvg(apIsOpen ? 'chevron-down' : 'chevron-right') +
@@ -2996,7 +2996,7 @@
 			if (apIsOpen) {
 				if (archivedRows.length > JOB_PAGE_SIZE) {
 					markup +=
-						'<label class="tm-jb-search">' +
+						'<label class="doi-cv4-tim">' +
 						iconSvg('search') +
 						'<input type="search" class="tm-jb-q" value="' +
 						escapeHtml(viewObj.archQuery || '') +
@@ -3009,7 +3009,7 @@
 				markup +=
 					'<div class="tm-jb-archive">' + archiveListMarkup(listEl, approval, viewObj) + '</div>';
 				markup +=
-					'<div class="tm-jb-danger"><button type="button" class="tm-jb-delall" data-job-delete-all="1">' +
+					'<div class="doi-cv4-nguy"><button type="button" class="doi-cv4-delall" data-job-delete-all="1">' +
 					iconSvg('trash-2') +
 					escapeHtml(tr('teams.archive_clear')) +
 					'</button></div>';
@@ -3025,13 +3025,13 @@
 		var data = jobRec.result !== undefined ? jobRec : (viewObj.details || {})[jobRec.task_id];
 		if (data === 'error')
 			return (
-				'<div class="tm-report"><div class="tm-jb-note">' +
+				'<div class="doi-bc"><div class="doi-cv4-ghi">' +
 				escapeHtml(tr('teams.jb.load_err')) +
 				'</div></div>'
 			);
 		if (!data || data === 'loading')
 			return (
-				'<div class="tm-report"><div class="tm-jb-note">' +
+				'<div class="doi-bc"><div class="doi-cv4-ghi">' +
 				escapeHtml(tr('teams.jb.loading')) +
 				'</div></div>'
 			);
@@ -3042,7 +3042,7 @@
 				? (function () {
 						try {
 							return (
-								'<div class="msg-naota tm-mdwrap"><div class="bubble">' +
+								'<div class="msg-naota doi-mdwrap"><div class="bubble">' +
 								mandate(result0, currentBrain()) +
 								'</div></div>'
 							);
@@ -3051,7 +3051,7 @@
 						}
 					})()
 				: escapeHtml(result0).replace(/\n/g, '<br>')
-			: '<p class="tm-sub">' + escapeHtml(tr('teams.fin_no_result')) + '</p>';
+			: '<p class="doi-duoi">' + escapeHtml(tr('teams.fin_no_result')) + '</p>';
 		var hasEnded = data.updated_at || jobRec.updated_at;
 		var whenVal = hasEnded ? endedAtText(hasEnded) : '';
 		var tookMs =
@@ -3062,30 +3062,30 @@
 		var isFull = !!(viewObj.fullReport || {})[jobRec.id];
 		var stepList = data.steps || [];
 		return (
-			'<div class="tm-report">' +
-			'<div class="tm-report-meta"><span class="tm-jb-m">' +
+			'<div class="doi-bc">' +
+			'<div class="doi-bc-phu"><span class="doi-cv4-m">' +
 			iconSvg(jobRec.cancelled ? 'circle-x' : 'circle-check') +
 			escapeHtml(
 				tr(jobRec.cancelled ? 'teams.fin_cancelled_at' : 'teams.fin_done_at', { when: whenVal }),
 			) +
 			'</span>' +
 			(tookMs
-				? '<span class="tm-jb-m">' +
+				? '<span class="doi-cv4-m">' +
 					iconSvg('hourglass') +
 					escapeHtml(tr('teams.jb.took', { n: tookMs })) +
 					'</span>'
 				: '') +
 			'</div>' +
-			'<div class="tm-jb-sub">' +
+			'<div class="doi-cv4-duoi">' +
 			escapeHtml(tr('teams.jb.result')) +
 			'</div>' +
-			'<div class="tm-report-body' +
+			'<div class="doi-bc-than' +
 			(isLong && !isFull ? ' is-clamped' : '') +
 			'">' +
 			resultMarkup +
 			'</div>' +
 			(isLong
-				? '<button type="button" class="tm-jb-more" data-rep-more="' +
+				? '<button type="button" class="doi-cv4-them" data-rep-more="' +
 					escapeHtml(jobRec.id) +
 					'" aria-expanded="' +
 					(isFull ? 'true' : 'false') +
@@ -3095,7 +3095,7 @@
 					'</button>'
 				: '') +
 			(stepList.length
-				? '<div class="tm-jb-sub">' +
+				? '<div class="doi-cv4-duoi">' +
 					escapeHtml(tr('teams.jb.who')) +
 					'</div>' +
 					jobStepsMarkup(stepList, viewObj.members || [], 'done')
@@ -3327,16 +3327,16 @@
 		if (everything) {
 			// @all gets a single chip whose x removes "@all" from the text.
 			return (
-				'<span class="tm-calls-label">' +
+				'<span class="doi-calls-nhan2">' +
 				escapeHtml(tr('teams.calls')) +
-				'</span><span class="tm-call">' +
+				'</span><span class="doi-goi">' +
 				'<span class="tm-sug-all" aria-hidden="true">' +
 				iconSvg('users') +
 				'</span><span class="tm-call-name">@' +
 				EVERYONE_TOKEN +
 				' (' +
 				keyList.length +
-				')</span><button type="button" class="tm-call-x" data-unmention="*all" aria-label="' +
+				')</span><button type="button" class="doi-goi-x" data-unmention="*all" aria-label="' +
 				escapeHtml(tr('teams.uncall', { name: '@' + EVERYONE_TOKEN })) +
 				'">' +
 				iconSvg('x') +
@@ -3344,18 +3344,18 @@
 			);
 		}
 		return (
-			'<span class="tm-calls-label">' +
+			'<span class="doi-calls-nhan2">' +
 			escapeHtml(tr('teams.calls')) +
 			'</span>' +
 			keyList
 				.map(function (key) {
 					var msg = findMember(memberList, key) || { name: key };
 					return (
-						'<span class="tm-call">' +
+						'<span class="doi-goi">' +
 						agentAvatarMarkup(msg, 20) +
 						'<span class="tm-call-name">@' +
 						escapeHtml(msg.name || msg.slug || key) +
-						'</span><button type="button" class="tm-call-x" data-unmention="' +
+						'</span><button type="button" class="doi-goi-x" data-unmention="' +
 						escapeHtml(key) +
 						'" aria-label="' +
 						escapeHtml(tr('teams.uncall', { name: msg.name || msg.slug || key })) +
@@ -3439,21 +3439,21 @@
 				if (msg.resonance_enabled) subText.push(resetLabel(true));
 				var modelName = memberModelText(msg);
 				return (
-					'<div class="tm-mrow' +
+					'<div class="doi-mrow' +
 					(leaderMember ? ' tm-mrow-lead' : '') +
-					'"><button type="button" class="tm-mhead" data-expand="' +
+					'"><button type="button" class="doi-mhead" data-expand="' +
 					escapeHtml(msg.agent_key) +
 					'" aria-expanded="' +
 					(open ? 'true' : 'false') +
 					'">' +
 					agentAvatarMarkup(msg, 34) +
-					'<span class="tm-mtext"><span class="tm-mname">' +
+					'<span class="doi-mtext"><span class="doi-mname">' +
 					escapeHtml(msg.name || msg.slug) +
-					'</span><span class="tm-mrole">' +
+					'</span><span class="doi-mrole">' +
 					escapeHtml(subText.join(' · ')) +
 					'</span>' +
 					(modelName
-						? '<span class="tm-mmodel" title="' +
+						? '<span class="doi-mmodel" title="' +
 							escapeHtml(modelName) +
 							'">' +
 							iconSvg('cpu') +
@@ -3463,19 +3463,19 @@
 						: '') +
 					'</span>' +
 					(leaderMember
-						? '<span class="tmp-badge tm-lead-badge">' +
+						? '<span class="chondoi-huy doi-lead-huy">' +
 							iconSvg('star') +
 							'<span>' +
 							escapeHtml(tr('teams.leader')) +
 							'</span></span>'
 						: '') +
-					'<span class="tm-chev" aria-hidden="true">' +
+					'<span class="doi-mui" aria-hidden="true">' +
 					iconSvg('chevron-down') +
 					'</span></button>' +
-					'<div class="tm-mact"' +
+					'<div class="doi-mact"' +
 					(open ? '' : ' hidden') +
 					'>' +
-					'<label class="tm-rs"><input type="checkbox" class="tm-rs-toggle" data-slug="' +
+					'<label class="doi-rs"><input type="checkbox" class="tm-rs-toggle" data-slug="' +
 					escapeHtml(msg.slug) +
 					'"' +
 					(msg.resonance_enabled ? ' checked' : '') +
@@ -3484,22 +3484,22 @@
 					'"><span>' +
 					escapeHtml(resetLabel(msg.resonance_enabled)) +
 					'</span></label>' +
-					'<label class="tm-rs"><input type="checkbox" class="tm-managed-toggle" data-key="' +
+					'<label class="doi-rs"><input type="checkbox" class="tm-managed-toggle" data-key="' +
 					escapeHtml(msg.agent_key) +
 					'"' +
 					(msg.managed ? ' checked' : '') +
 					'><span>' +
 					escapeHtml(tr('teams.managed')) +
 					'</span></label>' +
-					'<span class="tm-actions">' +
+					'<span class="doi-lam">' +
 					(msg.slug
-						? '<button type="button" class="ws-btn" data-agent-chat="' +
+						? '<button type="button" class="kgian-nut" data-agent-chat="' +
 							escapeHtml(msg.slug) +
 							'">' +
 							iconSvg('message-circle') +
 							escapeHtml(tr('teams.chat_private')) +
 							'</button>' +
-							'<button type="button" class="ws-btn" data-agent-edit="' +
+							'<button type="button" class="kgian-nut" data-agent-edit="' +
 							escapeHtml(msg.slug) +
 							'">' +
 							iconSvg('settings') +
@@ -3507,22 +3507,22 @@
 							'</button>'
 						: '') +
 					(leaderMember
-						? '<button type="button" class="ws-btn" data-leader="">' +
+						? '<button type="button" class="kgian-nut" data-leader="">' +
 							escapeHtml(tr('teams.remove_leader')) +
 							'</button>'
-						: '<button type="button" class="ws-btn" data-leader="' +
+						: '<button type="button" class="kgian-nut" data-leader="' +
 							escapeHtml(msg.agent_key) +
 							'">' +
 							escapeHtml(tr('teams.make_leader')) +
 							'</button>') +
-					'<button type="button" class="ws-btn" data-remove="' +
+					'<button type="button" class="kgian-nut" data-remove="' +
 					escapeHtml(msg.agent_key) +
 					'">' +
 					escapeHtml(tr('teams.remove')) +
 					'</button></span>' +
 					// per-team proactive pulse, filled in by agent-pulse.js after render
 					(open && msg.slug
-						? '<div class="tm-pulse" data-pulse-slug="' +
+						? '<div class="doi-nhip" data-pulse-slug="' +
 							escapeHtml(msg.slug) +
 							'" data-pulse-ctx="team:' +
 							escapeHtml(teamObj.team_id) +
@@ -3531,7 +3531,7 @@
 					// the assistant's speak / wait / stay-silent decisions in this team; agent-judge-ui.js renders them when
 					// the row opens
 					(open && msg.slug
-						? '<div class="agj-host" data-judge-slug="' +
+						? '<div class="cham-chua" data-judge-slug="' +
 							escapeHtml(msg.slug) +
 							'" data-judge-ctx="team:' +
 							escapeHtml(teamObj.team_id || '') +
@@ -3543,7 +3543,7 @@
 			.join('');
 		// Add people: the multi-select picker with accent-free search and tag filter.
 		var addition =
-			'<div class="tm-add"><button type="button" class="ws-btn tm-add-open">' +
+			'<div class="doi-them2"><button type="button" class="kgian-nut doi-them2-mo">' +
 			iconSvg('users') +
 			escapeHtml(tr('teams.pick.add_open')) +
 			'</button></div>';
@@ -3552,15 +3552,15 @@
 		var crumb = (teamObj && teamObj.creator) || {};
 		var ownerName = tr('teams.pick.you') + (crumb.name ? ' (' + crumb.name + ')' : '');
 		var youVal =
-			'<div class="tm-mrow tm-mrow-you"><div class="tm-mhead tm-mhead-static">' +
-			'<span class="tmp-face tmp-initial tmp-you" aria-hidden="true">' +
+			'<div class="doi-mrow tm-mrow-you"><div class="doi-mhead doi-mhead-static">' +
+			'<span class="chondoi-mat2 chondoi-initial chondoi-you" aria-hidden="true">' +
 			escapeHtml(tr('teams.pick.you').charAt(0)) +
 			'</span>' +
-			'<span class="tm-mtext"><span class="tm-mname">' +
+			'<span class="doi-mtext"><span class="doi-mname">' +
 			escapeHtml(ownerName) +
-			'</span><span class="tm-mrole">' +
+			'</span><span class="doi-mrole">' +
 			escapeHtml(tr('teams.pick.you_role')) +
-			'</span></span><span class="tmp-badge">' +
+			'</span></span><span class="chondoi-huy">' +
 			escapeHtml(tr('teams.pick.owner_badge')) +
 			'</span></div></div>';
 		return youVal + rowList + addition;
@@ -3617,12 +3617,12 @@
 	// A named radio group (fieldset + legend) so screen readers read the question with every option.
 	function levelsHtml(teamObj) {
 		var legendMarkup =
-			'<legend class="tm-qhead">' + escapeHtml(tr('teams.level_title')) + '</legend>';
+			'<legend class="doi-qhead">' + escapeHtml(tr('teams.level_title')) + '</legend>';
 		if (!teamObj.leader_key) {
 			return (
-				'<fieldset class="tm-levels">' +
+				'<fieldset class="doi-levels">' +
 				legendMarkup +
-				'<div class="tm-note-line">' +
+				'<div class="doi-ghi-dong2">' +
 				escapeHtml(tr('teams.level_need_leader')) +
 				'</div></fieldset>'
 			);
@@ -3630,7 +3630,7 @@
 		var levelNo = levelOf(teamObj);
 		// the (i) in the legend explains each level; options keep short names
 		legendMarkup =
-			'<legend class="tm-qhead">' +
+			'<legend class="doi-qhead">' +
 			escapeHtml(tr('teams.level_title')) +
 			infoButton() +
 			'</legend>' +
@@ -3646,7 +3646,7 @@
 				}).join(''),
 			);
 		return (
-			'<fieldset class="tm-levels">' +
+			'<fieldset class="doi-levels">' +
 			legendMarkup +
 			LEVEL_LIST.map(function (LIMITS) {
 				return (
@@ -3654,13 +3654,13 @@
 					LIMITS.n +
 					'"' +
 					(levelNo === LIMITS.n ? ' checked' : '') +
-					'><span class="tm-level-body"><strong>' +
+					'><span class="doi-level-than"><strong>' +
 					escapeHtml(tr(LIMITS.key)) +
 					'</strong></span></label>'
 				);
 			}).join('') +
 			(levelNo === 'custom'
-				? '<div class="tm-sub">' + escapeHtml(tr('teams.level_custom')) + '</div>'
+				? '<div class="doi-duoi">' + escapeHtml(tr('teams.level_custom')) + '</div>'
 				: '') +
 			'</fieldset>'
 		);
@@ -3670,7 +3670,7 @@
 		var unreadObj = teamObj.usage;
 		if (!unreadObj) return '';
 		return (
-			'<div class="tm-usage">' +
+			'<div class="doi-usage">' +
 			escapeHtml(
 				unreadObj.cap === null || unreadObj.cap === undefined
 					? tr('teams.usage_today_unl', { n: unreadObj.today })
@@ -3696,33 +3696,33 @@
 			faceEl = avatarUi.zoomButtonHtml(faceEl);
 		var avatarEl =
 			avatarUi && avatarUi.uploadRowHtml
-				? '<div class="tm-field tm-ava-set"><span>' +
+				? '<div class="doi-truong tm-ava-set"><span>' +
 					escapeHtml(tr('teams.avatar')) +
-					'</span><div class="tm-ava-row">' +
+					'</span><div class="doi-anhdd2-hang">' +
 					faceEl +
-					'<div class="tm-ava-acts">' +
+					'<div class="doi-anhdd2-lam">' +
 					avatarUi.uploadRowHtml(!!teamObj.avatar_image, tr('teams.avatar_use_faces')) +
 					'</div></div></div>'
 				: '';
 		var isOff = teamObj.status === 'archived' ? ' disabled' : '';
 		return (
-			'<form class="tm-form" onsubmit="return false">' +
+			'<form class="doi-phieu" onsubmit="return false">' +
 			avatarEl +
-			'<label class="tm-field"><span>' +
+			'<label class="doi-truong"><span>' +
 			escapeHtml(tr('teams.name')) +
 			'</span><input name="tm-set-name" data-team-field="name" value="' +
 			escapeHtml(teamObj.name) +
 			'"' +
 			isOff +
 			'></label>' +
-			'<label class="tm-field"><span>' +
+			'<label class="doi-truong"><span>' +
 			escapeHtml(tr('teams.description')) +
 			'</span><textarea name="tm-set-desc" data-team-field="description" rows="2"' +
 			isOff +
 			'>' +
 			escapeHtml(teamObj.description) +
 			'</textarea></label>' +
-			'<label class="tm-rs tm-pause-row"><input type="checkbox" class="tm-pause-toggle"' +
+			'<label class="doi-rs doi-pause-hang"><input type="checkbox" class="tm-pause-toggle"' +
 			(teamObj.status === 'paused' ? ' checked' : '') +
 			isOff +
 			'><span>' +
@@ -3735,19 +3735,19 @@
 	function dangerZoneHtml(teamObj) {
 		var archivedRows = teamObj.status === 'archived';
 		return (
-			'<section class="tm-sec tm-danger-zone" aria-label="' +
+			'<section class="doi-sec doi-nguy-zone" aria-label="' +
 			escapeHtml(tr('teams.danger_zone')) +
-			'"><div class="tm-actions">' +
+			'"><div class="doi-lam">' +
 			(archivedRows
-				? '<button type="button" class="ws-btn" data-team-unarchive="1">' +
+				? '<button type="button" class="kgian-nut" data-team-unarchive="1">' +
 					iconSvg('archive-restore') +
 					escapeHtml(tr('teams.unarchive_team')) +
 					'</button>'
-				: '<button type="button" class="ws-btn tm-danger" data-team-archive="1">' +
+				: '<button type="button" class="kgian-nut doi-nguy" data-team-archive="1">' +
 					iconSvg('archive') +
 					escapeHtml(tr('teams.archive_team')) +
 					'</button>') +
-			'<button type="button" class="ws-btn tm-danger" data-delete-team="' +
+			'<button type="button" class="kgian-nut doi-nguy" data-delete-team="' +
 			escapeHtml(teamObj.team_id) +
 			'">' +
 			iconSvg('trash-2') +
@@ -3764,7 +3764,7 @@
 			var isUnlimited = unlimited && capMap[key] === null;
 			// Caps that can be unlimited have their own checkbox; null means unlimited rather than a huge number.
 			return (
-				'<div class="tm-field tm-cap"><label class="tm-cap-num"><span>' +
+				'<div class="doi-truong tm-cap"><label class="tm-cap-num"><span>' +
 				escapeHtml(tr(CAP_LABEL_KEYS[key])) +
 				'</span><input type="number" min="0" name="tm-cap-' +
 				key +
@@ -3788,7 +3788,7 @@
 		capLines += CAP_MODE_FIELDS.map(function (key) {
 			var current = capMap[key] === 0 ? '0' : '1';
 			return (
-				'<label class="tm-field tm-cap"><span>' +
+				'<label class="doi-truong tm-cap"><span>' +
 				escapeHtml(tr(CAP_LABEL_KEYS[key])) +
 				'</span><select name="tm-cap-' +
 				key +
@@ -3807,13 +3807,13 @@
 			);
 		}).join('');
 		return (
-			'<form class="tm-form tm-caps-form" onsubmit="return false"><div class="tm-qhead">' +
+			'<form class="doi-phieu tm-caps-form" onsubmit="return false"><div class="doi-qhead">' +
 			escapeHtml(tr('teams.caps')) +
 			'</div>' +
 			(teamObj.quality_policy &&
 			teamObj.quality_policy.enabled &&
 			teamObj.quality_policy.limit_migration === 'observe'
-				? '<div class="tm-qhead">' +
+				? '<div class="doi-qhead">' +
 					escapeHtml(tr('teams.quality.observe')) +
 					infoButton() +
 					'</div>' +
@@ -3821,10 +3821,10 @@
 				: '') +
 			// While the leader has autonomy, the grant's numbers win; say so instead of showing "Saved" with no effect.
 			(teamObj.authority && teamObj.authority.authority
-				? '<div class="tm-note-line">' + escapeHtml(tr('teams.caps_full_note')) + '</div>'
+				? '<div class="doi-ghi-dong2">' + escapeHtml(tr('teams.caps_full_note')) + '</div>'
 				: '') +
 			capLines +
-			'<button type="button" class="ws-btn tm-caps-save">' +
+			'<button type="button" class="kgian-nut doi-caps-luu">' +
 			escapeHtml(tr('teams.save')) +
 			'</button></form>'
 		);
@@ -3892,30 +3892,30 @@
 						'<li class="tm-limit"><span class="tm-limit-k">' +
 						escapeHtml(labelText) +
 						'</span>' +
-						(val ? ': <span class="tm-limit-v">' + escapeHtml(val) + '</span>' : '') +
+						(val ? ': <span class="doi-limit-v">' + escapeHtml(val) + '</span>' : '') +
 						escapeHtml(unlimited) +
 						'</li>'
 					);
 				})
 				.join('');
 			return (
-				'<div class="tm-limits-cat"><div class="tm-limits-head">' +
+				'<div class="doi-han-loai"><div class="doi-han-dau">' +
 				escapeHtml(tr(category.key)) +
 				(modelNoteText ? infoButton() : '') +
 				'</div>' +
 				(isOff
-					? '<div class="tm-limits-note">' + escapeHtml(tr('teams.limits.leader_off')) + '</div>'
+					? '<div class="doi-han-ghi">' + escapeHtml(tr('teams.limits.leader_off')) + '</div>'
 					: '') +
 				(modelNoteText ? infoBlock(escapeHtml(tr('teams.limits.leader_model_note'))) : '') +
-				'<ul class="tm-limits-list">' +
+				'<ul class="doi-han-ds">' +
 				itemList +
 				'</ul></div>'
 			);
 		}).join('');
 		return (
-			'<section class="tm-limits" aria-label="' +
+			'<section class="doi-han" aria-label="' +
 			escapeHtml(tr('teams.limits.title')) +
-			'"><div class="tm-qhead">' +
+			'"><div class="doi-qhead">' +
 			escapeHtml(tr('teams.limits.title')) +
 			infoButton() +
 			'</div>' +
@@ -3978,15 +3978,15 @@
 		var rowList = AUTHORITY_CAPS.concat(AUTHORITY_JUDGE_CAPS)
 			.map(function (key) {
 				return (
-					'<div class="tm-field tm-auth-cap"><span>' +
+					'<div class="doi-truong doi-dnhap-cap"><span>' +
 					escapeHtml(tr(AUTHORITY_CAP_KEYS[key])) +
 					'</span>' +
-					'<span class="tm-auth-pair"><span class="tm-auth-lbl">' +
+					'<span class="doi-dnhap-pair"><span class="doi-dnhap-nhan2">' +
 					escapeHtml(tr('teams.auth.cap_value')) +
 					'</span>' +
 					capFields('tm-auth-cap-' + key, (grantObj.caps || {})[key], key === 'volunteer_k') +
 					'</span>' +
-					'<span class="tm-auth-pair"><span class="tm-auth-lbl">' +
+					'<span class="doi-dnhap-pair"><span class="doi-dnhap-nhan2">' +
 					escapeHtml(tr('teams.auth.cap_ceiling')) +
 					'</span>' +
 					capFields('tm-auth-ceil-' + key, (grantObj.ceilings || {})[key], key === 'volunteer_k') +
@@ -4012,7 +4012,7 @@
 		var billing = ['subscription', 'api']
 			.map(function (other) {
 				return (
-					'<label class="tm-radio"><input type="radio" name="tm-auth-bill" value="' +
+					'<label class="doi-radio"><input type="radio" name="tm-auth-bill" value="' +
 					other +
 					'"' +
 					((grantObj.billing || 'subscription') === other ? ' checked' : '') +
@@ -4027,47 +4027,47 @@
 		}).join('');
 		if (!teamObj.leader_key) {
 			return (
-				'<section class="tm-auth"><div class="tm-qhead">' +
+				'<section class="doi-dnhap"><div class="doi-qhead">' +
 				escapeHtml(tr('teams.auth.title')) +
 				'</div>' +
-				'<div class="tm-note-line">' +
+				'<div class="doi-ghi-dong2">' +
 				escapeHtml(tr('teams.auth.need_leader')) +
 				'</div></section>'
 			);
 		}
 		return (
-			'<section class="tm-auth" aria-label="' +
+			'<section class="doi-dnhap" aria-label="' +
 			escapeHtml(tr('teams.auth.title')) +
-			'"><div class="tm-qhead">' +
+			'"><div class="doi-qhead">' +
 			escapeHtml(tr('teams.auth.title')) +
 			infoButton() +
 			'</div>' +
 			infoBlock(escapeHtml(tr('teams.auth.scope'))) +
-			'<div class="tm-auth-status' +
+			'<div class="doi-dnhap-tthai' +
 			(authority ? ' tm-auth-on' : '') +
 			'">' +
 			escapeHtml(statusVal) +
 			'</div>' +
-			'<div class="tm-react-sub">' +
+			'<div class="doi-camxuc-duoi">' +
 			escapeHtml(tr('teams.auth.now', { caps: nowMs })) +
 			'</div>' +
-			'<div class="tm-react-sub">' +
+			'<div class="doi-camxuc-duoi">' +
 			escapeHtml(
 				isManaged.length
 					? tr('teams.auth.managed', { names: isManaged.join(', ') })
 					: tr('teams.auth.managed_none'),
 			) +
 			'</div>' +
-			'<div class="tm-qhead">' +
+			'<div class="doi-qhead">' +
 			escapeHtml(tr('teams.auth.caps_head')) +
 			'</div>' +
 			rowList +
-			'<div class="tm-field"><span>' +
+			'<div class="doi-truong"><span>' +
 			escapeHtml(tr('teams.auth.providers')) +
 			'</span>' +
 			provider +
 			'</div>' +
-			'<div class="tm-field"><span>' +
+			'<div class="doi-truong"><span>' +
 			escapeHtml(tr('teams.auth.billing')) +
 			'</span>' +
 			billing +
@@ -4077,16 +4077,16 @@
 			'> ' +
 			escapeHtml(tr('teams.auth.interrupt')) +
 			'</label>' +
-			'<div class="tm-react-sub">' +
+			'<div class="doi-camxuc-duoi">' +
 			escapeHtml(tr('teams.auth.fixed')) +
-			'</div><ul class="tm-auth-fixed">' +
+			'</div><ul class="doi-dnhap-codinh">' +
 			isFixed +
 			'</ul>' +
-			'<div class="tm-actions"><button type="button" class="ws-btn tm-auth-save">' +
+			'<div class="doi-lam"><button type="button" class="kgian-nut tm-auth-save">' +
 			escapeHtml(tr(authority ? 'teams.auth.update' : 'teams.auth.grant')) +
 			'</button>' +
 			(authority
-				? '<button type="button" class="ws-btn tm-auth-revoke">' +
+				? '<button type="button" class="kgian-nut tm-auth-revoke">' +
 					escapeHtml(tr('teams.auth.revoke')) +
 					'</button>'
 				: '') +
@@ -4133,12 +4133,12 @@
 		if (resultList === null || resultList === undefined) return '';
 		if (!resultList.length)
 			return (
-				'<div class="tm-search-none">' +
+				'<div class="doi-tim-khong">' +
 				escapeHtml(tr('teams.search_none', { q: queryText || '' })) +
 				'</div>'
 			);
 		return (
-			'<div class="tm-search-count">' +
+			'<div class="doi-tim-dem">' +
 			escapeHtml(tr('teams.search_results', { n: resultList.length })) +
 			'</div>' +
 			resultList
@@ -4150,15 +4150,15 @@
 								? displayName(memberList, it.author_ref)
 								: tr('teams.system');
 					return (
-						'<button type="button" class="tm-search-hit" data-jump="' +
+						'<button type="button" class="doi-tim-hit" data-jump="' +
 						escapeHtml(it.id) +
 						'" data-ts="' +
 						escapeHtml(it.ts) +
 						'">' +
-						'<span class="tm-who">' +
+						'<span class="doi-ai">' +
 						escapeHtml(whoVal) +
 						'</span> ' +
-						'<span class="tm-search-snip">' +
+						'<span class="doi-tim-snip">' +
 						escapeHtml(it.snippet) +
 						'</span></button>'
 					);
@@ -4195,7 +4195,7 @@
 				.join(' · ');
 		};
 		return (
-			'<div class="tm-turns"><div class="tm-qhead">' +
+			'<div class="doi-turns"><div class="doi-qhead">' +
 			escapeHtml(
 				tr('teams.turns_today', { n: todayStart, cap: capLabel((teamObj.caps || {}).daily_turns) }),
 			) +
@@ -4272,7 +4272,7 @@
 		// (i) does not take the click.
 		var textArea = function (nameText, keyName, readValue, rowList, helpText) {
 			return (
-				'<label class="tm-field" for="' +
+				'<label class="doi-truong" for="' +
 				nameText +
 				'"><span>' +
 				escapeHtml(tr(keyName)) +
@@ -4291,7 +4291,7 @@
 		};
 		var numVal = function (nameText, keyName, readValue) {
 			return (
-				'<label class="tm-field tm-cap"><span>' +
+				'<label class="doi-truong tm-cap"><span>' +
 				escapeHtml(tr(keyName)) +
 				'</span><input type="number" min="0" name="' +
 				nameText +
@@ -4303,7 +4303,7 @@
 		var levelList = MANDATE_KINDS.map(function (key) {
 			var current = mandateLevelOf(msg, key);
 			return (
-				'<label class="tm-field tm-cap"><span>' +
+				'<label class="doi-truong tm-cap"><span>' +
 				escapeHtml(tr(MANDATE_KIND_KEYS[key])) +
 				'</span><select name="tm-md-lvl-' +
 				key +
@@ -4323,7 +4323,7 @@
 			);
 		}).join('');
 		return (
-			'<form class="tm-form tm-md-form" onsubmit="return false">' +
+			'<form class="doi-phieu tm-md-form" onsubmit="return false">' +
 			textArea('tm-md-outcome', 'teams.md.outcome', msg.outcome, 2) +
 			textArea('tm-md-metrics', 'teams.md.metrics', (msg.metrics || []).join('\n'), 3) +
 			textArea(
@@ -4346,13 +4346,13 @@
 				other.jobs_per_day == null ? 3 : other.jobs_per_day,
 			) +
 			numVal('tm-md-maxopen', 'teams.md.max_open', (msg.stop || {}).max_open_jobs) +
-			'<div class="tm-qhead">' +
+			'<div class="doi-qhead">' +
 			escapeHtml(tr('teams.md.autonomy')) +
 			'</div>' +
 			levelList +
-			'<div class="tm-actions"><button type="button" class="ws-btn tm-primary tm-md-save">' +
+			'<div class="doi-lam"><button type="button" class="kgian-nut tm-primary tm-md-save">' +
 			escapeHtml(tr('teams.save')) +
-			'</button><button type="button" class="ws-btn" data-mandate-edit="0">' +
+			'</button><button type="button" class="kgian-nut" data-mandate-edit="0">' +
 			escapeHtml(tr('teams.cancel')) +
 			'</button></div></form>'
 		);
@@ -4360,18 +4360,18 @@
 
 	function mandateHtml(teamObj, isEditing) {
 		var msg = teamObj.mandate;
-		var headEl = '<div class="tm-qhead">' + escapeHtml(tr('teams.md.title')) + '</div>';
+		var headEl = '<div class="doi-qhead">' + escapeHtml(tr('teams.md.title')) + '</div>';
 		if (isEditing)
-			return '<section class="tm-sec tm-md">' + headEl + mandateFormMarkup(msg) + '</section>';
+			return '<section class="doi-sec doi-md">' + headEl + mandateFormMarkup(msg) + '</section>';
 		if (!msg) {
 			// No mandate yet: title, (i) explaining mandates, and the Set button.
 			return (
-				'<section class="tm-sec tm-md"><div class="tm-qhead">' +
+				'<section class="doi-sec doi-md"><div class="doi-qhead">' +
 				escapeHtml(tr('teams.md.title')) +
 				infoButton() +
 				'</div>' +
 				infoBlock(escapeHtml(tr('teams.md.none'))) +
-				'<div class="tm-actions"><button type="button" class="ws-btn" data-mandate-edit="1">' +
+				'<div class="doi-lam"><button type="button" class="kgian-nut" data-mandate-edit="1">' +
 				escapeHtml(tr('teams.md.set')) +
 				'</button></div></section>'
 			);
@@ -4400,7 +4400,7 @@
 		}).join(' · ');
 		var button = function (statusVal, keyName) {
 			return (
-				'<button type="button" class="ws-btn" data-mandate-status="' +
+				'<button type="button" class="kgian-nut" data-mandate-status="' +
 				statusVal +
 				'">' +
 				escapeHtml(tr(keyName)) +
@@ -4414,7 +4414,7 @@
 						? button('paused', 'teams.md.pause')
 						: button('active', 'teams.md.start')) + button('revoked', 'teams.md.revoke');
 		return (
-			'<section class="tm-sec tm-md">' +
+			'<section class="doi-sec doi-md">' +
 			headEl +
 			'<div class="tm-md-status tm-md-' +
 			escapeHtml(stateObj) +
@@ -4435,20 +4435,20 @@
 						.join('') +
 					'</ul>'
 				: '') +
-			'<div class="tm-sub">' +
+			'<div class="doi-duoi">' +
 			escapeHtml(tr('teams.md.sources')) +
 			'</div><ul class="tm-md-srcs">' +
 			sourceList +
 			'</ul>' +
-			'<div class="tm-sub">' +
+			'<div class="doi-duoi">' +
 			lvl0 +
 			'</div>' +
 			(msg.observing === false
-				? '<div class="tm-note-line">' + escapeHtml(tr('teams.md.not_observing')) + '</div>'
+				? '<div class="doi-ghi-dong2">' + escapeHtml(tr('teams.md.not_observing')) + '</div>'
 				: '') +
-			'<div class="tm-actions">' +
+			'<div class="doi-lam">' +
 			actList +
-			'<button type="button" class="ws-btn" data-mandate-edit="1">' +
+			'<button type="button" class="kgian-nut" data-mandate-edit="1">' +
 			escapeHtml(tr('teams.md.edit')) +
 			'</button></div></section>'
 		);
@@ -4465,11 +4465,11 @@
 			.join('');
 		var footer =
 			stateObj === 'proposed' || stateObj === 'open'
-				? '<div class="tm-actions"><button type="button" class="ws-btn tm-primary" data-opp-decide="accept" data-opp="' +
+				? '<div class="doi-lam"><button type="button" class="kgian-nut tm-primary" data-opp-decide="accept" data-opp="' +
 					escapeHtml(opt.opp_id) +
 					'">' +
 					escapeHtml(tr('teams.md.accept')) +
-					'</button><button type="button" class="ws-btn" data-opp-decide="reject" data-opp="' +
+					'</button><button type="button" class="kgian-nut" data-opp-decide="reject" data-opp="' +
 					escapeHtml(opt.opp_id) +
 					'">' +
 					escapeHtml(tr('teams.md.reject')) +
@@ -4478,7 +4478,7 @@
 					escapeHtml(tr(OPPORTUNITY_STATE_KEYS[stateObj] || OPPORTUNITY_STATE_KEYS.proposed)) +
 					'</div>';
 		return (
-			'<div class="tm-ap tm-opp tm-ap-' +
+			'<div class="doi-ap doi-opp tm-ap-' +
 			escapeHtml(stateObj) +
 			'" data-mid="' +
 			escapeHtml(msg.id) +
@@ -4504,7 +4504,7 @@
 					evt +
 					'</ul>'
 				: '') +
-			'<div class="tm-sub"><code>' +
+			'<div class="doi-duoi"><code>' +
 			escapeHtml((opt.source || '') + ':' + (opt.ref || '') + ' @ ' + (opt.version_key || '')) +
 			'</code></div>' +
 			footer +
@@ -4568,9 +4568,9 @@
 		var isFull = teamObj.work_mode === 'full';
 		// the (i) next to the title explains each choice
 		return (
-			'<section class="tm-sec tm-wm" aria-label="' +
+			'<section class="doi-sec tm-wm" aria-label="' +
 			escapeHtml(tr('teams.wm.title')) +
-			'"><div class="tm-qhead">' +
+			'"><div class="doi-qhead">' +
 			escapeHtml(tr('teams.wm.title')) +
 			infoButton() +
 			'</div>' +
@@ -4590,7 +4590,7 @@
 			['gated', 'full']
 				.map(function (msg) {
 					return (
-						'<label class="tm-radio"><input type="radio" name="tm-wm" value="' +
+						'<label class="doi-radio"><input type="radio" name="tm-wm" value="' +
 						msg +
 						'" data-work-mode="' +
 						msg +
@@ -4704,7 +4704,7 @@
 		}).join('');
 		var qv = rowList[uiObj.quote];
 		var quoteObj = qv
-			? '<div class="tm-ap-qchip"><span class="tm-quote-ico" aria-hidden="true">' +
+			? '<div class="tm-ap-qchip"><span class="doi-quote-hinh" aria-hidden="true">' +
 				iconSvg('quote') +
 				'</span><span class="tm-ap-qbody"><b>' +
 				escapeHtml(tr(qv[0])) +
@@ -4745,9 +4745,9 @@
 			'"></textarea>' +
 			'<div class="tm-ap-sugs">' +
 			suggestionList +
-			'</div><div class="tm-ap-rp-foot"><button type="button" class="ws-btn tm-ap-cancel" data-ap-close="1">' +
+			'</div><div class="tm-ap-rp-foot"><button type="button" class="kgian-nut tm-ap-cancel" data-ap-close="1">' +
 			escapeHtml(tr('teams.cancel')) +
-			'</button><button type="button" class="ws-btn tm-ap-send' +
+			'</button><button type="button" class="kgian-nut tm-ap-send' +
 			(modeVal.id === 'reject' ? ' tm-ap-send-rej' : '') +
 			'" data-ap-send="' +
 			modeVal.id +
@@ -4828,7 +4828,7 @@
 		var footer;
 		if (pendingVal) {
 			footer =
-				'<div class="tm-ap-acts"><button type="button" class="ws-btn tm-ap-ok" data-ap-decide="approve" data-ap="' +
+				'<div class="tm-ap-acts"><button type="button" class="kgian-nut tm-ap-ok" data-ap-decide="approve" data-ap="' +
 				escapeHtml(approval.approval_id) +
 				'" data-ap-rev="' +
 				escapeHtml(approval.team_rev) +
@@ -4836,7 +4836,7 @@
 				iconSvg('check') +
 				'<span>' +
 				escapeHtml(tr('teams.ap.approve')) +
-				'</span></button><button type="button" class="ws-btn tm-ap-reply' +
+				'</span></button><button type="button" class="kgian-nut tm-ap-reply' +
 				(open ? ' tm-ap-reply-on' : '') +
 				'" data-ap-reply="' +
 				escapeHtml(approval.approval_id) +
@@ -4860,7 +4860,7 @@
 					: '') +
 				'</div>' +
 				(stateObj === 'approved'
-					? '<div class="tm-actions"><button type="button" class="ws-btn" data-ap-decide="revoke" data-ap="' +
+					? '<div class="doi-lam"><button type="button" class="kgian-nut" data-ap-decide="revoke" data-ap="' +
 						escapeHtml(approval.approval_id) +
 						'">' +
 						escapeHtml(tr('teams.ap.revoke')) +
@@ -4889,7 +4889,7 @@
 			(proseText ? infoButton() : '') +
 			'</div>';
 		return (
-			'<div class="tm-ap tm-ap-' +
+			'<div class="doi-ap tm-ap-' +
 			escapeHtml(stateObj) +
 			'" data-mid="' +
 			escapeHtml(msg.id) +
@@ -4914,7 +4914,7 @@
 			return !msg.status || msg.status === 'active';
 		}).length;
 		return (
-			'<section class="tm-sec"><div class="tm-qhead">' +
+			'<section class="doi-sec"><div class="doi-qhead">' +
 			escapeHtml(tr('teams.tab_members')) +
 			' · ' +
 			escapeHtml(tr('teams.head_people', { n: actCount })) +
@@ -4922,14 +4922,14 @@
 			membersHtml(teamObj, agentList, uiObj.openMember) +
 			'</section>' +
 			mandateHtml(teamObj, uiObj.mandateEdit) +
-			'<section class="tm-sec">' +
+			'<section class="doi-sec">' +
 			levelsHtml(teamObj) +
 			'</section>' +
 			workModeHtml(teamObj) +
-			'<section class="tm-sec"><div class="tm-qhead">' +
+			'<section class="doi-sec"><div class="doi-qhead">' +
 			escapeHtml(tr('teams.tab_team')) +
 			'</div>' +
-			'<label class="tm-rs tm-pin-row"><input type="checkbox" class="tm-pin-toggle"' +
+			'<label class="doi-rs doi-ghim-hang"><input type="checkbox" class="tm-pin-toggle"' +
 			(teamObj.pinned_at ? ' checked' : '') +
 			'><span>' +
 			escapeHtml(tr('teams.pin_top')) +
@@ -4947,7 +4947,7 @@
 		var result = [];
 		var byIdEl = function (textVal, button) {
 			return (
-				'<div class="tm-banner"><span>' +
+				'<div class="doi-bang2"><span>' +
 				escapeHtml(textVal) +
 				'</span>' +
 				(button || '') +
@@ -4959,7 +4959,7 @@
 			result.push(
 				byIdEl(
 					tr('teams.paused_banner'),
-					'<button type="button" class="ws-btn" data-team-resume="1">' +
+					'<button type="button" class="kgian-nut" data-team-resume="1">' +
 						escapeHtml(tr('teams.resume_team')) +
 						'</button>',
 				),
@@ -4969,7 +4969,7 @@
 			result.push(
 				byIdEl(
 					tr('teams.no_leader'),
-					'<button type="button" class="ws-btn" data-open-team="1">' +
+					'<button type="button" class="kgian-nut" data-open-team="1">' +
 						escapeHtml(tr('teams.pick')) +
 						'</button>',
 				),
@@ -5005,7 +5005,7 @@
 		var ctr = jobsChip(qv);
 		if (!ctr) return '';
 		return (
-			'<button type="button" class="tm-jobs-chip' +
+			'<button type="button" class="doi-cv3-the' +
 			(ctr.warn ? ' tm-jobs-chip-warn' : '') +
 			'" data-open-jobs="1" aria-expanded="' +
 			(open ? 'true' : 'false') +
@@ -5022,7 +5022,7 @@
 		);
 	}
 
-	// ---- browser-only part ---- A file opened from the chat covers the chat column (.tm-edit). Switching team
+	// ---- browser-only part ---- A file opened from the chat covers the chat column (.doi-sua). Switching team
 	// closes it first so the new team shows; closeNote saves pending edits.
 	function closeFileDock() {
 		var editorEl = typeof document !== 'undefined' ? document.getElementById('noteEditor') : null;
@@ -5180,15 +5180,15 @@
 	// Page-wide notice (visible even from the list view): text, optional Retry, close.
 	function noteHtml(textVal, retryFn) {
 		return (
-			'<span class="tm-note-text">' +
+			'<span class="doi-ghi-chu">' +
 			escapeHtml(textVal) +
 			'</span>' +
 			(retryFn
-				? '<button type="button" class="ws-btn tm-note-retry">' +
+				? '<button type="button" class="kgian-nut doi-ghi-lai">' +
 					escapeHtml(tr('teams.retry_action')) +
 					'</button>'
 				: '') +
-			'<button type="button" class="tm-note-close" aria-label="' +
+			'<button type="button" class="doi-ghi-dong" aria-label="' +
 			escapeHtml(tr('teams.close')) +
 			'" title="' +
 			escapeHtml(tr('teams.close')) +
@@ -5204,7 +5204,7 @@
 		state.note = textVal || '';
 		state.noteRetry = state.note && typeof retryFn === 'function' ? retryFn : null;
 		clearTimeout(noteDelay);
-		var cnt = state.el.querySelector('.tm-note');
+		var cnt = state.el.querySelector('.doi-ghi');
 		if (!cnt) return;
 		cnt.innerHTML = state.note ? noteHtml(state.note, !!state.noteRetry) : '';
 		cnt.hidden = !state.note;
@@ -5225,37 +5225,37 @@
 
 	function shellEl() {
 		state.el.innerHTML =
-			'<div class="tm-page" data-view="' +
+			'<div class="doi-trang" data-view="' +
 			state.view +
 			'" data-side="0">' +
-			'<aside class="tm-list"><div class="tm-bar tm-list-bar"><strong class="tm-list-title">' +
+			'<aside class="tm-list"><div class="doi-thanh doi-ds-thanh"><strong class="doi-ds-tde">' +
 			escapeHtml(tr('page.teams.label')) +
 			'</strong>' +
-			'<button type="button" class="ws-btn tm-new" title="' +
+			'<button type="button" class="kgian-nut doi-moi" title="' +
 			escapeHtml(tr('teams.create')) +
 			'">' +
 			iconSvg('plus') +
 			escapeHtml(tr('teams.create')) +
 			'</button>' +
-			'<button type="button" class="ws-btn tm-import" title="' +
+			'<button type="button" class="kgian-nut doi-import" title="' +
 			escapeHtml(tr('teams.import_title')) +
 			'">' +
 			iconSvg('upload-cloud') +
 			escapeHtml(tr('teams.import')) +
 			'</button></div>' +
-			'<div class="cside-proj ws-nhom-bar tm-tagbar" hidden></div>' +
-			'<div class="tm-teams"></div><button type="button" class="ws-btn tm-more-teams" hidden>' +
+			'<div class="benphien-duan kgian-nhom-thanh doi-tagbar" hidden></div>' +
+			'<div class="tm-teams"></div><button type="button" class="kgian-nut doi-them-cacdoi" hidden>' +
 			escapeHtml(tr('teams.next_page')) +
 			'</button></aside>' +
-			'<section class="tm-chat"><div class="tm-bar tm-chat-head"></div><div class="tm-search" hidden></div>' +
+			'<section class="doi-tro"><div class="doi-thanh doi-tro-dau"></div><div class="doi-tim" hidden></div>' +
 			'<div class="tm-banners"></div>' +
-			'<div class="tm-filterbar" hidden></div><div class="tm-pinbar" hidden></div><div class="tm-msgs" aria-live="polite"></div>' +
-			'<div class="tm-jobs bg-strip" hidden></div><div class="tm-composer"></div>' +
+			'<div class="doi-filterbar" hidden></div><div class="doi-pinbar" hidden></div><div class="tm-msgs" aria-live="polite"></div>' +
+			'<div class="doi-cv3 bg-strip" hidden></div><div class="doi-composer"></div>' +
 			// Frame the file editor docks into when a file link in the chat is opened; it takes the whole chat column
-			// while open (console.css .tm-chat.edit-on). console.js finds it by data-ne-host.
-			'<div class="tm-edit" data-ne-host></div></section>' +
+			// while open (console.css .doi-tro.edit-on). console.js finds it by data-ne-host.
+			'<div class="doi-sua" data-ne-host></div></section>' +
 			// Notice area outside the chat column, because on a phone the chat is hidden while the list shows.
-			'<aside class="tm-side" hidden></aside><div class="tm-scrim" hidden></div><div class="tm-note" role="status" aria-live="polite" hidden></div></div>';
+			'<aside class="doi-ben" hidden></aside><div class="doi-man" hidden></div><div class="doi-ghi" role="status" aria-live="polite" hidden></div></div>';
 	}
 
 	function renderList() {
@@ -5271,7 +5271,7 @@
 		) {
 			applyTagFilter('');
 		}
-		var tbVal = state.el.querySelector('.tm-tagbar');
+		var tbVal = state.el.querySelector('.doi-tagbar');
 		// The bar only appears once some team has a tag or a filter is active.
 		if (tbVal) {
 			tbVal.innerHTML =
@@ -5285,7 +5285,7 @@
 			boxEl.innerHTML =
 				state.loaded || state.teams.length
 					? state.tagFilter && !shownList.length
-						? '<p class="tm-empty">' + escapeHtml(tr('teams.tags_none')) + '</p>'
+						? '<p class="doi-trong">' + escapeHtml(tr('teams.tags_none')) + '</p>'
 						: teamListHtml(
 								shownList,
 								state.activeId,
@@ -5299,27 +5299,27 @@
 		if (state.renaming) focusRenameInput(boxEl, readMap);
 		if (boxEl && state.rowMenu && state.focusRowMenu) {
 			state.focusRowMenu = false;
-			var listItem = boxEl.querySelector('.tm-row-menu [role="menuitem"]');
+			var listItem = boxEl.querySelector('.doi-hang-bang [role="menuitem"]');
 			if (listItem) listItem.focus();
 		}
-		var hasMore = state.el.querySelector('.tm-more-teams');
+		var hasMore = state.el.querySelector('.doi-them-cacdoi');
 		if (hasMore) hasMore.hidden = !state.next;
-		var barEl = state.el.querySelector('.tm-list-bar');
+		var barEl = state.el.querySelector('.doi-ds-thanh');
 		// With no team yet the guide card already offers Create, so the top bar does not repeat it.
-		if (barEl) barEl.classList.toggle('tm-list-bar-empty', state.loaded && !state.teams.length);
+		if (barEl) barEl.classList.toggle('doi-ds-thanh-trong', state.loaded && !state.teams.length);
 	}
 
 	function renderPageBody() {
-		var pageEl = state.el.querySelector('.tm-page');
+		var pageEl = state.el.querySelector('.doi-trang');
 		if (pageEl) pageEl.setAttribute('data-view', state.view);
 	}
 
 	function renderHeader() {
-		var headEl = state.el.querySelector('.tm-chat-head');
+		var headEl = state.el.querySelector('.doi-tro-dau');
 		if (!headEl) return;
 		var readMap = renameText(headEl);
 		var goBack =
-			'<button type="button" class="ws-btn tm-back" aria-label="' +
+			'<button type="button" class="kgian-nut doi-lui" aria-label="' +
 			escapeHtml(tr('teams.back')) +
 			'" title="' +
 			escapeHtml(tr('teams.back')) +
@@ -5335,19 +5335,19 @@
 			headEl.hidden = false;
 			// The name is a button that renames the team in place.
 			var titleText = state.renamingHead
-				? '<div class="tm-title">' + renameInputMarkup(tm) + '</div>'
-				: '<button type="button" class="tm-title tm-title-btn" data-rename-head="1" title="' +
+				? '<div class="doi-tde">' + renameInputMarkup(tm) + '</div>'
+				: '<button type="button" class="doi-tde doi-tde-nut" data-rename-head="1" title="' +
 					escapeHtml(tr('teams.rename_head')) +
 					'">' +
 					'<strong>' +
 					escapeHtml(tm.name) +
-					'</strong><span class="tm-sub">' +
+					'</strong><span class="doi-duoi">' +
 					escapeHtml(leaderMember) +
 					'</span></button>';
 			// The team picture opens the info panel (members, files, links, working folder).
 			headEl.innerHTML =
 				goBack +
-				'<button type="button" class="tm-ava-btn" data-team-info="1" aria-label="' +
+				'<button type="button" class="doi-anhdd2-nut" data-team-info="1" aria-label="' +
 				escapeHtml(tr('teams.info_open')) +
 				'" title="' +
 				escapeHtml(tr('teams.info_open')) +
@@ -5356,7 +5356,7 @@
 				'</button>' +
 				titleText +
 				jobsChipHtml(state.queue, state.side && state.tab === 'jobs') +
-				'<button type="button" class="ws-btn tm-icon tm-search-btn" aria-label="' +
+				'<button type="button" class="kgian-nut doi-hinh doi-tim-nut" aria-label="' +
 				escapeHtml(tr('teams.search')) +
 				'" title="' +
 				escapeHtml(tr('teams.search')) +
@@ -5365,7 +5365,7 @@
 				'>' +
 				iconSvg('search') +
 				'</button>' +
-				'<button type="button" class="ws-btn tm-icon tm-gear" aria-expanded="' +
+				'<button type="button" class="kgian-nut doi-hinh doi-gear" aria-expanded="' +
 				(state.side && state.tab === 'team' ? 'true' : 'false') +
 				'" aria-label="' +
 				escapeHtml(tr('teams.settings_btn')) +
@@ -5384,26 +5384,26 @@
 
 	// Search bar and results below the header, in their own area that new messages do not redraw.
 	function renderSearch() {
-		var barEl = state.el.querySelector('.tm-search');
+		var barEl = state.el.querySelector('.doi-tim');
 		if (!barEl) return;
 		barEl.hidden = !state.searchOpen || !state.team;
 		if (barEl.hidden) {
 			barEl.innerHTML = '';
 			return;
 		}
-		if (!barEl.querySelector('.tm-search-input')) {
+		if (!barEl.querySelector('.doi-tim-o')) {
 			barEl.innerHTML =
-				'<div class="tm-search-row"><input type="search" class="tm-search-input" maxlength="100" placeholder="' +
+				'<div class="doi-tim-hang"><input type="search" class="doi-tim-o" maxlength="100" placeholder="' +
 				escapeHtml(tr('teams.search_ph')) +
 				'" aria-label="' +
 				escapeHtml(tr('teams.search')) +
 				'">' +
-				'<button type="button" class="ws-btn tm-search-go">' +
+				'<button type="button" class="kgian-nut doi-tim-di">' +
 				escapeHtml(tr('teams.search')) +
 				'</button></div>' +
-				'<div class="tm-search-list" role="list"></div>';
+				'<div class="doi-tim-ds" role="list"></div>';
 		}
-		var listEl = barEl.querySelector('.tm-search-list');
+		var listEl = barEl.querySelector('.doi-tim-ds');
 		if (listEl)
 			listEl.innerHTML = searchResultsHtml(
 				state.searchResults,
@@ -5418,16 +5418,16 @@
 		var usageObj = tr('teams.quality.task_usage'),
 			everything = tr('teams.filter_clear');
 		return (
-			'<span class="tm-fb-ic" aria-hidden="true">' +
+			'<span class="doi-fb-hinh" aria-hidden="true">' +
 			iconSvg('message-circle') +
 			'</span>' +
-			'<span class="tm-fb-text" title="' +
+			'<span class="doi-fb-chu" title="' +
 			escapeHtml(tr('teams.filter_on', { title: titleText })) +
 			'">' +
 			escapeHtml(tr('teams.filter_short', { title: titleText })) +
 			'</span>' +
 			(qualityInfo
-				? '<button type="button" class="tm-jb-ic tm-fb-q" data-fb-quality="1" aria-expanded="' +
+				? '<button type="button" class="doi-cv4-hinh tm-fb-q" data-fb-quality="1" aria-expanded="' +
 					(open ? 'true' : 'false') +
 					'" aria-label="' +
 					escapeHtml(usageObj) +
@@ -5437,7 +5437,7 @@
 					iconSvg('chart-column') +
 					'</button>'
 				: '') +
-			'<button type="button" class="tm-jb-ic tm-filter-clear" aria-label="' +
+			'<button type="button" class="doi-cv4-hinh doi-loc-xoa3" aria-label="' +
 			escapeHtml(everything) +
 			'" title="' +
 			escapeHtml(everything) +
@@ -5445,10 +5445,10 @@
 			iconSvg('x') +
 			'</button>' +
 			(qualityInfo && open
-				? '<div class="tm-fb-panel">' +
+				? '<div class="doi-fb-khung">' +
 					qualityInfo.replace(
-						'<details class="tm-task-quality">',
-						'<details class="tm-task-quality" open>',
+						'<details class="doi-viec-quality">',
+						'<details class="doi-viec-quality" open>',
 					) +
 					'</div>'
 				: '')
@@ -5456,7 +5456,7 @@
 	}
 
 	function renderFilterbar() {
-		var barEl = state.el.querySelector('.tm-filterbar');
+		var barEl = state.el.querySelector('.doi-filterbar');
 		if (!barEl) return;
 		barEl.hidden = !state.filterTask || !state.team;
 		if (barEl.hidden) {
@@ -5476,7 +5476,7 @@
 	}
 
 	function doSearch() {
-		var field = state.el.querySelector('.tm-search-input');
+		var field = state.el.querySelector('.doi-tim-o');
 		var quoteItem = field ? field.value.trim() : '';
 		if (quoteItem.length < 2) {
 			showNote(tr('teams.search_short'));
@@ -5544,11 +5544,11 @@
 
 	// A redraw must not wipe a half-typed name: read the box first, then restore text and caret.
 	function renameText(rootEl) {
-		var field = rootEl && rootEl.querySelector('.tm-rename-input');
+		var field = rootEl && rootEl.querySelector('.doi-rename-o');
 		return field ? { v: field.value, a: field.selectionStart, b: field.selectionEnd } : null;
 	}
 	function focusRenameInput(rootEl, draftText) {
-		var field = rootEl && rootEl.querySelector('.tm-rename-input');
+		var field = rootEl && rootEl.querySelector('.doi-rename-o');
 		if (!field) return;
 		if (draftText) field.value = draftText.v;
 		if (field === document.activeElement) return;
@@ -5700,9 +5700,9 @@
 				key: 'jumped',
 				html:
 					state.jumped !== null && state.jumped !== undefined
-						? '<div class="tm-jumped">' +
+						? '<div class="doi-jumped">' +
 							escapeHtml(tr('teams.search_viewing')) +
-							' <button type="button" class="ws-btn tm-jump-back">' +
+							' <button type="button" class="kgian-nut doi-jump-lui">' +
 							iconSvg('chevrons-down') +
 							escapeHtml(tr('teams.search_back')) +
 							'</button></div>'
@@ -5713,9 +5713,9 @@
 			{
 				key: 'older',
 				html: state.hasMore
-					? '<button type="button" class="ws-btn tm-older"><span class="tm-older-idle">' +
+					? '<button type="button" class="kgian-nut doi-cu"><span class="doi-cu-ranh">' +
 						escapeHtml(tr('teams.older')) +
-						'</span><span class="tm-older-wait">' +
+						'</span><span class="doi-cu-cho">' +
 						escapeHtml(tr('teams.older_loading')) +
 						'</span></button>'
 					: '',
@@ -5727,7 +5727,7 @@
 					!listEl.length && !state.hasMore
 						? state.msgsFor !== state.activeId
 							? loadingMarkup('teams.loading_chat')
-							: '<div class="tm-empty tm-empty-chat">' +
+							: '<div class="doi-trong doi-trong-tro">' +
 								escapeHtml(tr(state.filterTask ? 'teams.chat_empty_job' : 'teams.chat_empty')) +
 								'</div>'
 						: '',
@@ -5846,7 +5846,7 @@
 		var boxEl = state.el.querySelector('.tm-msgs'),
 			ident = (state.atPend || [])[0];
 		var node =
-			ident != null && boxEl ? boxEl.querySelector('.tm-msg[data-mid="' + ident + '"]') : null;
+			ident != null && boxEl ? boxEl.querySelector('.doi-tin[data-mid="' + ident + '"]') : null;
 		if (!node) return refreshAtJump(true);
 		if (state.scroll) state.scroll.setStuck(false);
 		if (node.scrollIntoView) node.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -5873,7 +5873,7 @@
 				state.activeId || !state.loaded
 					? loadingMarkup(state.activeId ? 'teams.loading_chat' : 'teams.loading_list')
 					: state.teams.length
-						? '<div class="tm-empty tm-empty-chat">' + escapeHtml(tr('teams.pick_team')) + '</div>'
+						? '<div class="doi-trong doi-trong-tro">' + escapeHtml(tr('teams.pick_team')) + '</div>'
 						: '';
 			return;
 		}
@@ -5908,7 +5908,7 @@
 		});
 		var lastPattern =
 			lastAgentName !== null
-				? boxEl.querySelector('.tm-msg[data-mid="' + lastAgentName + '"] .tm-rx')
+				? boxEl.querySelector('.doi-tin[data-mid="' + lastAgentName + '"] .tm-rx')
 				: null;
 		if (lastPattern) lastPattern.classList.add('is-last');
 		// chat-scroll.js's jump-to-latest button must stay the last child so it sticks to the bottom.
@@ -5939,13 +5939,13 @@
 			// it.
 			state.focusPicker = false;
 			var firstEl =
-				boxEl.querySelector('.tm-sheet .tm-rx-pick') || boxEl.querySelector('.tm-sheet button');
+				boxEl.querySelector('.doi-tam .tm-rx-pick') || boxEl.querySelector('.doi-tam button');
 			if (firstEl) firstEl.focus();
 		}
 		if (state.focusBack !== null && state.focusBack !== undefined) {
 			var goBack =
 				boxEl.querySelector('.tm-rx-btn[data-rx-toggle="' + state.focusBack + '"]') ||
-				boxEl.querySelector('.tm-hact[data-reply="' + state.focusBack + '"]');
+				boxEl.querySelector('.doi-hact[data-reply="' + state.focusBack + '"]');
 			state.focusBack = null;
 			if (goBack) goBack.focus();
 		}
@@ -5961,7 +5961,7 @@
 	}
 
 	function renderJobs() {
-		var barEl = state.el.querySelector('.tm-jobs');
+		var barEl = state.el.querySelector('.doi-cv3');
 		if (!barEl) return;
 		// Newest owner message seen in this team; while one job is filtered, an owner message in the full chat
 		// still counts.
@@ -5973,7 +5973,7 @@
 			: '';
 		barEl.hidden = !markup;
 		barEl.className =
-			'tm-jobs bg-strip' +
+			'doi-cv3 bg-strip' +
 			(stateObj.tone ? ' bg-' + (stateObj.tone === 'ask' ? 'stall' : 'run') : '');
 		if (barEl.innerHTML !== markup) barEl.innerHTML = markup;
 	}
@@ -5985,14 +5985,14 @@
 	}
 
 	function renderComposer() {
-		var boxEl = state.el.querySelector('.tm-composer');
+		var boxEl = state.el.querySelector('.doi-composer');
 		if (!boxEl) return;
 		boxEl.hidden = !state.team;
 		if (boxEl.hidden) {
 			boxEl.innerHTML = '';
 			return;
 		}
-		var oldVal = boxEl.querySelector('.tm-input');
+		var oldVal = boxEl.querySelector('.doi-o');
 		var draftText = state.pending
 			? state.pending.typed || state.pending.text
 			: oldVal
@@ -6000,14 +6000,14 @@
 				: '';
 		var isOff = state.team.status === 'archived';
 		boxEl.innerHTML =
-			'<div class="tm-typing" role="status" aria-live="polite" hidden></div>' +
-			'<div class="tm-sug" role="listbox" id="tm-sug" aria-label="' +
+			'<div class="doi-go2" role="status" aria-live="polite" hidden></div>' +
+			'<div class="doi-sug" role="listbox" id="doi-sug" aria-label="' +
 			escapeHtml(tr('teams.mention_list')) +
 			'" hidden></div>' +
 			composerTopMarkup() +
-			'<div class="tm-calls" hidden></div><div class="tm-hint" hidden></div>' +
+			'<div class="doi-calls" hidden></div><div class="doi-nhac" hidden></div>' +
 			plusMenuMarkup(isOff) +
-			'<div class="tm-row"><button type="button" class="tm-plus" aria-haspopup="menu" aria-expanded="' +
+			'<div class="doi-hang"><button type="button" class="doi-cong2" aria-haspopup="menu" aria-expanded="' +
 			(state.plusOpen ? 'true' : 'false') +
 			'" aria-label="' +
 			escapeHtml(tr('teams.plus')) +
@@ -6018,14 +6018,14 @@
 			'>' +
 			iconSvg('plus') +
 			'</button>' +
-			'<textarea class="tm-input" rows="1" aria-autocomplete="list" aria-controls="tm-sug" placeholder="' +
+			'<textarea class="doi-o" rows="1" aria-autocomplete="list" aria-controls="doi-sug" placeholder="' +
 			escapeHtml(tr(state.asJob ? 'teams.placeholder_job' : 'teams.placeholder')) +
 			'"' +
 			(isOff ? ' disabled' : '') +
 			'>' +
 			escapeHtml(draftText) +
 			'</textarea>' +
-			'<button type="button" class="tm-mic' +
+			'<button type="button" class="doi-mic' +
 			(state.dictState !== 'idle' ? ' is-rec' : '') +
 			'" aria-pressed="' +
 			(state.dictState === 'listening' ? 'true' : 'false') +
@@ -6038,21 +6038,21 @@
 			'>' +
 			iconSvg(state.dictState === 'idle' ? 'mic' : 'square') +
 			'</button>' +
-			'<button type="button" class="tm-send" aria-label="' +
+			'<button type="button" class="doi-gui" aria-label="' +
 			escapeHtml(tr('teams.send')) +
 			'" title="' +
 			escapeHtml(tr('teams.send')) +
 			'">' +
 			iconSvg('send') +
 			'</button></div>';
-		autoGrow(boxEl.querySelector('.tm-input'));
+		autoGrow(boxEl.querySelector('.doi-o'));
 		renderHint();
 		renderTyping();
 		if (state.plusOpen) positionPlusMenu(boxEl);
 		if (suggestTeams) suggestTeams.refresh();
 		if (state.focusComposer && !isOff) {
 			state.focusComposer = false;
-			var field = boxEl.querySelector('.tm-input');
+			var field = boxEl.querySelector('.doi-o');
 			if (field) {
 				try {
 					field.focus();
@@ -6066,13 +6066,13 @@
 		var markup = '';
 		if (state.replyTo) {
 			markup +=
-				'<div class="tm-replying"><span class="tm-replying-ico" aria-hidden="true">' +
+				'<div class="doi-replying"><span class="doi-replying-hinh" aria-hidden="true">' +
 				iconSvg('quote') +
-				'</span><div class="tm-replying-main"><b>' +
+				'</span><div class="doi-replying-chinh"><b>' +
 				escapeHtml(tr('teams.replying', { name: state.replyTo.who })) +
-				'</b><span class="tm-replying-text">' +
+				'</b><span class="doi-replying-chu">' +
 				escapeHtml(state.replyTo.preview) +
-				'</span></div><button type="button" class="tm-bar-x" data-reply-cancel="1" aria-label="' +
+				'</span></div><button type="button" class="doi-thanh-x" data-reply-cancel="1" aria-label="' +
 				escapeHtml(tr('teams.reply_cancel')) +
 				'" title="' +
 				escapeHtml(tr('teams.reply_cancel')) +
@@ -6083,11 +6083,11 @@
 		markup += chipMarkup();
 		if (state.asJob) {
 			markup +=
-				'<div class="tm-jobmode">' +
+				'<div class="doi-jobmode">' +
 				iconSvg('list-todo') +
-				'<span class="tm-replying-main">' +
+				'<span class="doi-replying-chinh">' +
 				escapeHtml(tr('teams.as_job_on')) +
-				'</span><button type="button" class="tm-bar-x tm-asjob" aria-label="' +
+				'</span><button type="button" class="doi-thanh-x tm-asjob" aria-label="' +
 				escapeHtml(tr('teams.as_job_off')) +
 				'" title="' +
 				escapeHtml(tr('teams.as_job_off')) +
@@ -6108,14 +6108,14 @@
 	// The + menu and its panels sit right above the + button, not above the whole composer, which can grow
 	// tall.
 	function positionPlusMenu(boxEl) {
-		var menuEl = boxEl.querySelector('.tm-plus-menu'),
-			progressBar = boxEl.querySelector('.tm-plus');
+		var menuEl = boxEl.querySelector('.doi-cong2-bang'),
+			progressBar = boxEl.querySelector('.doi-cong2');
 		if (!menuEl || !progressBar || progressBar.offsetParent !== boxEl) return;
 		menuEl.style.bottom = Math.max(0, boxEl.clientHeight - progressBar.offsetTop + 6) + 'px';
 	}
 	function positionAbovePlus(popEl, composerEl) {
 		var resp = composerEl.getBoundingClientRect(),
-			progressBar = composerEl.querySelector('.tm-plus');
+			progressBar = composerEl.querySelector('.doi-cong2');
 		var topVal =
 			progressBar && progressBar.offsetParent ? progressBar.getBoundingClientRect().top : resp.top;
 		popEl.style.left = Math.max(8, resp.left + 8) + 'px';
@@ -6134,12 +6134,12 @@
 				'<span>' +
 				escapeHtml(labelText) +
 				'</span>' +
-				(isChecked ? '<span class="tm-plus-on">' + iconSvg('check') + '</span>' : '') +
+				(isChecked ? '<span class="doi-cong2-bat2">' + iconSvg('check') + '</span>' : '') +
 				'</button>'
 			);
 		};
 		return (
-			'<div class="tm-plus-menu" role="menu" aria-label="' +
+			'<div class="doi-cong2-bang" role="menu" aria-label="' +
 			escapeHtml(tr('teams.plus')) +
 			'">' +
 			listItem('role="menuitem" data-plus-attach="1"', 'paperclip', tr('teams.attach')) +
@@ -6166,7 +6166,7 @@
 		state.plusOpen = open;
 		renderComposer();
 		if (open) {
-			var firstEl = state.el.querySelector('.tm-plus-menu button');
+			var firstEl = state.el.querySelector('.doi-cong2-bang button');
 			if (firstEl) firstEl.focus();
 		}
 	}
@@ -6177,7 +6177,7 @@
 		var DICTATE = typeof window !== 'undefined' && window.NaotaDictate;
 		var boxEl = state.el && state.el.querySelector('.tm-msgs');
 		return DICTATE && DICTATE.recentMessages
-			? DICTATE.recentMessages(boxEl, '.tm-msg .tm-text', 4)
+			? DICTATE.recentMessages(boxEl, '.doi-tin .tm-text', 4)
 			: [];
 	}
 
@@ -6192,7 +6192,7 @@
 			return;
 		}
 		if (state.dictState === 'transcribing') return;
-		var inputEl = state.el.querySelector('.tm-input');
+		var inputEl = state.el.querySelector('.doi-o');
 		state.dictBase = inputEl ? inputEl.value : '';
 		state.dictSend = false;
 		var teamAtStart = state.activeId,
@@ -6211,7 +6211,7 @@
 					state.activeId !== teamAtStart
 				)
 					return;
-				var boxEl = state.el.querySelector('.tm-input');
+				var boxEl = state.el.querySelector('.doi-o');
 				if (boxEl) {
 					boxEl.value = DICTATE.joinText(state.dictBase, wasHeard);
 					autoGrow(boxEl);
@@ -6225,7 +6225,7 @@
 				var sendImmediately = stateObj === 'idle' && wasVal !== 'idle' && state.dictSend;
 				if (stateObj === 'idle') state.dictSend = false;
 				if (state.activeId !== teamAtStart) return;
-				var field0 = stateObj === 'idle' && wasHeard ? state.el.querySelector('.tm-input') : null;
+				var field0 = stateObj === 'idle' && wasHeard ? state.el.querySelector('.doi-o') : null;
 				if (field0) {
 					field0.value = DICTATE.joinText(state.dictBase, wasHeard);
 					wasHeard = '';
@@ -6233,7 +6233,7 @@
 					autoGrow(field0);
 					renderHint();
 				}
-				var button = state.el.querySelector('.tm-mic');
+				var button = state.el.querySelector('.doi-mic');
 				if (!button) return;
 				button.classList.toggle('is-rec', stateObj !== 'idle');
 				button.setAttribute('aria-pressed', stateObj === 'listening' ? 'true' : 'false');
@@ -6254,7 +6254,7 @@
 					return;
 				}
 				if (stateObj === 'idle') {
-					var field = state.el.querySelector('.tm-input');
+					var field = state.el.querySelector('.doi-o');
 					if (field) field.focus();
 				}
 			},
@@ -6324,7 +6324,7 @@
 
 	// A NAOTA_CARD button inside an assistant message sends its words as the owner's reply in this team.
 	function sendReplyFromCard(button, textVal) {
-		var hostEl = button && button.closest && button.closest('.tm-msg');
+		var hostEl = button && button.closest && button.closest('.doi-tin');
 		var targetEl = hostEl ? replyTo(findMsg(Number(hostEl.getAttribute('data-mid'))), '') : null;
 		textVal = String(textVal || '').trim();
 		if (!targetEl || !textVal || state.team.status === 'archived') return;
@@ -6359,7 +6359,7 @@
 		if (!msg || !state.team) return;
 		// Quote only the selected part, read before the redraw clears the selection.
 		var acts = msgActions();
-		var node = state.el.querySelector('.tm-msg[data-mid="' + Number(msg.id) + '"]');
+		var node = state.el.querySelector('.doi-tin[data-mid="' + Number(msg.id) + '"]');
 		state.replyTo = replyTo(msg, acts && acts.selectedIn && node ? acts.selectedIn(node) : '');
 		if (!state.replyTo) return;
 		state.picker = null;
@@ -6368,7 +6368,7 @@
 		renderComposer();
 		// The reply bar makes the composer taller; keep the latest message visible if it was.
 		if (!state.scroll || state.scroll.stuck()) scrollToLatest(false);
-		var field = state.el.querySelector('.tm-input');
+		var field = state.el.querySelector('.doi-o');
 		if (field) {
 			try {
 				field.focus();
@@ -6381,7 +6381,7 @@
 	// is looked up again after each redraw.
 	function gotoQuoted(button) {
 		var quoteJump = typeof window !== 'undefined' && window.NaotaQuoteJump;
-		var hostEl = button && button.closest && button.closest('.tm-msg');
+		var hostEl = button && button.closest && button.closest('.doi-tin');
 		if (!quoteJump || !hostEl || !state) return;
 		var msgId = hostEl.getAttribute('data-mid'),
 			clientId = hostEl.getAttribute('data-cid');
@@ -6410,7 +6410,7 @@
 			quote: splitQuote(quoteObj).words,
 			candidates: function () {
 				var boxEl = state.el.querySelector('.tm-msgs');
-				return boxEl ? quoteJump.before(boxEl.querySelectorAll('.tm-msg[data-mid]'), selfEl()) : [];
+				return boxEl ? quoteJump.before(boxEl.querySelectorAll('.doi-tin[data-mid]'), selfEl()) : [];
 			},
 			roots: function (node) {
 				return Array.prototype.slice.call(node.querySelectorAll('.tm-text'));
@@ -6579,7 +6579,7 @@
 	}
 
 	function scanNow() {
-		var inputEl = state.el.querySelector('.tm-input');
+		var inputEl = state.el.querySelector('.doi-o');
 		return state.team
 			? mentionScan(inputEl ? inputEl.value : '', state.team.members, state.picked)
 			: { keys: [], ambiguous: [] };
@@ -6630,9 +6630,9 @@
 			return;
 		}
 		var blockList = revealChunks(node);
-		node.classList.add('tm-rv-on');
+		node.classList.add('doi-rv-bat2');
 		blockList.forEach(function (other, idx) {
-			other.classList.toggle('tm-rv-hide', idx >= rvVal.shown);
+			other.classList.toggle('doi-rv-an2', idx >= rvVal.shown);
 		});
 		if (!rvVal.timer) {
 			rvVal.timer = setTimeout(function () {
@@ -6641,9 +6641,9 @@
 				// Cap the number of steps so long answers still finish quickly.
 				rvVal.shown += Math.max(1, Math.ceil(blockList.length / REVEAL_STEP_LIMIT));
 				if (rvVal.shown >= blockList.length) {
-					node.classList.remove('tm-rv-on');
+					node.classList.remove('doi-rv-bat2');
 					blockList.forEach(function (other) {
-						other.classList.remove('tm-rv-hide');
+						other.classList.remove('doi-rv-an2');
 					});
 					nextRevealStep();
 					return;
@@ -6727,14 +6727,14 @@
 
 	// Typing in the archive search redraws only rows and pager, so the box keeps focus and caret.
 	function renderArchive() {
-		var rowList = state.el.querySelector('.tm-side-body .tm-jb-archive');
+		var rowList = state.el.querySelector('.doi-ben-than .tm-jb-archive');
 		if (!rowList) return;
 		var viewObj = jobView();
 		var listEl = jobsFiltered((state.queue || {}).archived || [], viewObj.archQuery);
 		var pageEl = clampPageNo(viewObj.archPage, listEl.length);
 		rowList.innerHTML = archiveListMarkup(listEl, pageEl, viewObj);
-		var headEl = state.el.querySelector('.tm-side-body .tm-qhead-arch');
-		var oldVal = headEl && headEl.querySelector('.tm-jb-pg');
+		var headEl = state.el.querySelector('.doi-ben-than .doi-qhead-arch');
+		var oldVal = headEl && headEl.querySelector('.doi-cv4-pg');
 		if (oldVal) oldVal.parentNode.removeChild(oldVal);
 		if (headEl) headEl.insertAdjacentHTML('beforeend', pagerMarkup('arch', pageEl, listEl.length));
 	}
@@ -6769,7 +6769,7 @@
 		};
 		var pinRowMarkup = function (part, it) {
 			return (
-				'<div class="tm-pin-row"><button type="button" class="tm-pin-go" data-jump="' +
+				'<div class="doi-ghim-hang"><button type="button" class="doi-ghim-di" data-jump="' +
 				escapeHtml(part.id) +
 				'" data-ts="' +
 				escapeHtml(part.ts) +
@@ -6781,7 +6781,7 @@
 				escapeHtml(plainPreview(part.content, 160)) +
 				'</button>' +
 				(it
-					? '<button type="button" class="tm-bar-x" data-decision="' +
+					? '<button type="button" class="doi-thanh-x" data-decision="' +
 						escapeHtml(part.id) +
 						'" data-on="0" aria-label="' +
 						escapeHtml(tr('teams.decision_unpin')) +
@@ -6795,16 +6795,16 @@
 			);
 		};
 		var pinToTop =
-			'<div class="tm-pin-head"><span class="tm-pin-ico" aria-hidden="true">' +
+			'<div class="doi-ghim-dau"><span class="doi-ghim-hinh" aria-hidden="true">' +
 			iconSvg('pin') +
 			'</span>' +
-			'<span class="tm-pin-title">' +
+			'<span class="doi-ghim-tde">' +
 			escapeHtml(tr('teams.pins_title', { n: pinList.length })) +
 			'</span>' +
-			'<span class="tm-pin-note">' +
+			'<span class="doi-ghim-ghi">' +
 			escapeHtml(tr('teams.pins_note')) +
 			'</span>' +
-			'<button type="button" class="tm-bar-x tm-pin-toggle" aria-expanded="' +
+			'<button type="button" class="doi-thanh-x tm-pin-toggle" aria-expanded="' +
 			(open ? 'true' : 'false') +
 			'" aria-label="' +
 			escapeHtml(tr(open ? 'teams.pins_close' : 'teams.pins_open')) +
@@ -6827,7 +6827,7 @@
 		);
 	}
 	function renderPins() {
-		var node = state && state.el && state.el.querySelector('.tm-pinbar');
+		var node = state && state.el && state.el.querySelector('.doi-pinbar');
 		if (!node) return;
 		var markup =
 			state.team && !state.filterTask
@@ -6854,15 +6854,15 @@
 	function typingHtml(listEl, memberList, open) {
 		var rowList = typingLines(listEl);
 		if (!rowList.length) return '';
-		var dotsEl = '<span class="tm-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+		var dotsEl = '<span class="doi-chams" aria-hidden="true"><i></i><i></i><i></i></span>';
 		function lineText(tm) {
 			var msg = findMember(memberList, tm.agent_key) || { name: tm.agent_key };
 			var nameText = msg.name || msg.slug || tm.agent_key;
 			var replyObj = /reply|volunteer/.test(String(tm.role || ''));
 			return (
-				'<span class="tm-typing-who">' +
+				'<span class="doi-go2-ai">' +
 				agentAvatarMarkup(msg, 18) +
-				'<span class="tm-typing-text">' +
+				'<span class="doi-go2-chu">' +
 				escapeHtml(tr(replyObj ? 'teams.typing_reply' : 'teams.typing_work', { name: nameText })) +
 				'</span>' +
 				dotsEl +
@@ -6881,30 +6881,30 @@
 				})
 				.join('') +
 			(rowList.length > TYPING_FACE_LIMIT
-				? '<span class="tm-typing-plus">+' + (rowList.length - TYPING_FACE_LIMIT) + '</span>'
+				? '<span class="doi-go2-cong2">+' + (rowList.length - TYPING_FACE_LIMIT) + '</span>'
 				: '');
 		var labelText = tr(open ? 'teams.typing_fold' : 'teams.typing_unfold');
 		return (
-			(open ? '<div class="tm-typing-list">' + rowList.map(lineText).join('') + '</div>' : '') +
-			'<button type="button" class="tm-typing-sum" data-typing-toggle="1" aria-expanded="' +
+			(open ? '<div class="doi-go2-ds">' + rowList.map(lineText).join('') + '</div>' : '') +
+			'<button type="button" class="doi-go2-tong" data-typing-toggle="1" aria-expanded="' +
 			(open ? 'true' : 'false') +
 			'" aria-label="' +
 			escapeHtml(labelText) +
 			'" title="' +
 			escapeHtml(labelText) +
-			'"><span class="tm-typing-faces" aria-hidden="true">' +
+			'"><span class="doi-go2-faces" aria-hidden="true">' +
 			faceList +
-			'</span><span class="tm-typing-text">' +
+			'</span><span class="doi-go2-chu">' +
 			escapeHtml(tr('teams.typing_many', { n: rowList.length })) +
 			'</span>' +
 			dotsEl +
-			'<span class="tm-typing-chev" aria-hidden="true">' +
+			'<span class="doi-go2-mui" aria-hidden="true">' +
 			iconSvg(open ? 'chevron-down' : 'chevron-up') +
 			'</span></button>'
 		);
 	}
 	function renderTyping() {
-		var node = state && state.el && state.el.querySelector('.tm-typing');
+		var node = state && state.el && state.el.querySelector('.doi-go2');
 		if (!node) return;
 		// Down to one or zero workers: the next crowd starts folded.
 		if (typingLines(state.typing).length < 2) state.typingOpen = false;
@@ -6915,7 +6915,7 @@
 	}
 
 	function renderHint() {
-		var hintNode = state.el.querySelector('.tm-hint');
+		var hintNode = state.el.querySelector('.doi-nhac');
 		if (!hintNode || !state.team) return;
 		var scanRes = scanNow();
 		var markup = composerHint({
@@ -6929,14 +6929,14 @@
 		});
 		hintNode.textContent = markup.text;
 		hintNode.hidden = !markup.text;
-		var callList = state.el.querySelector('.tm-calls');
+		var callList = state.el.querySelector('.doi-calls');
 		if (callList) {
 			var character = callsHtml(scanRes.keys, state.team.members, scanRes.all);
 			callList.innerHTML = character;
 			callList.hidden = !character;
 		}
-		hintNode.classList.toggle('tm-hint-bad', !markup.ok);
-		var sendFn = state.el.querySelector('.tm-send');
+		hintNode.classList.toggle('doi-nhac-xau', !markup.ok);
+		var sendFn = state.el.querySelector('.doi-gui');
 		if (sendFn) sendFn.disabled = !markup.ok || state.team.status === 'archived';
 	}
 
@@ -6950,19 +6950,19 @@
 	}
 
 	function renderSide(forced) {
-		var sidePanel = state.el.querySelector('.tm-side');
+		var sidePanel = state.el.querySelector('.doi-ben');
 		if (!sidePanel) return;
 		if (!forced && state.side && !sidePanel.hidden && typingTimer(sidePanel)) return;
 		sidePanel.hidden = !state.side || !state.team;
-		var pageEl = state.el.querySelector('.tm-page');
+		var pageEl = state.el.querySelector('.doi-trang');
 		if (pageEl) pageEl.setAttribute('data-side', sidePanel.hidden ? '0' : '1');
-		var scrimEl = state.el.querySelector('.tm-scrim');
+		var scrimEl = state.el.querySelector('.doi-man');
 		if (scrimEl) scrimEl.hidden = sidePanel.hidden;
 		if (sidePanel.hidden) {
 			sidePanel.innerHTML = '';
 			return;
 		}
-		var kept = sidePanel.querySelector('.tm-side-body');
+		var kept = sidePanel.querySelector('.doi-ben-than');
 		var topVal = kept ? kept.scrollTop : 0;
 		// Forced redraw while typing in the archive search restores the caret.
 		var typingList =
@@ -6987,21 +6987,21 @@
 							mandateEdit: state.mandateEdit,
 						});
 		sidePanel.innerHTML =
-			'<div class="tm-bar tm-side-bar"><div class="tm-tabs" role="tablist">' +
+			'<div class="doi-thanh doi-ben-thanh"><div class="doi-cacthe" role="tablist">' +
 			tabList +
 			'</div>' +
-			'<button type="button" class="ws-btn tm-icon tm-close" aria-label="' +
+			'<button type="button" class="kgian-nut doi-hinh doi-dong" aria-label="' +
 			escapeHtml(tr('teams.close')) +
 			'" title="' +
 			escapeHtml(tr('teams.close')) +
 			'">' +
 			iconSvg('x') +
-			'</button></div><div class="tm-side-body" role="tabpanel" aria-label="' +
+			'</button></div><div class="doi-ben-than" role="tabpanel" aria-label="' +
 			escapeHtml(tr(TAB_LABEL_KEYS[state.tab])) +
 			'">' +
 			bodyEl +
 			'</div>';
-		var nbVal = sidePanel.querySelector('.tm-side-body');
+		var nbVal = sidePanel.querySelector('.doi-ben-than');
 		if (nbVal && kept) nbVal.scrollTop = topVal;
 		var qualityBox = typingList >= 0 ? sidePanel.querySelector('.tm-as-q') : null;
 		if (qualityBox) {
@@ -7015,7 +7015,7 @@
 		wireSideResize(sidePanel);
 		if (window.NaotaPulse) {
 			Array.prototype.forEach.call(
-				sidePanel.querySelectorAll('.tm-pulse[data-pulse-slug]'),
+				sidePanel.querySelectorAll('.doi-nhip[data-pulse-slug]'),
 				function (node) {
 					var nameList = {};
 					nameList[state.team.team_id] = state.team.name || '';
@@ -7046,12 +7046,12 @@
 	// Remember which control opened the panel so closing returns focus to it.
 	function showSidePanel(tabName, openerEl) {
 		if (openerEl && openerEl.matches)
-			state.sideOpener = openerEl.matches('.tm-jobs-chip')
-				? '.tm-jobs-chip'
-				: openerEl.matches('.tm-gear')
-					? '.tm-gear'
-					: openerEl.matches('.tm-ava-btn')
-						? '.tm-ava-btn'
+			state.sideOpener = openerEl.matches('.doi-cv3-the')
+				? '.doi-cv3-the'
+				: openerEl.matches('.doi-gear')
+					? '.doi-gear'
+					: openerEl.matches('.doi-anhdd2-nut')
+						? '.doi-anhdd2-nut'
 						: null;
 		state.side = true;
 		state.tab = tabName;
@@ -7067,7 +7067,7 @@
 			fetchInfo();
 			fetchFolder();
 		}
-		var firstEl = state.el.querySelector('.tm-side .tm-tab[aria-selected="true"]');
+		var firstEl = state.el.querySelector('.doi-ben .doi-the2[aria-selected="true"]');
 		if (firstEl) firstEl.focus();
 	}
 
@@ -7102,7 +7102,7 @@
 		renderSide(true);
 		renderHeader();
 		var goBack =
-			state.el.querySelector(state.sideOpener || '.tm-gear') || state.el.querySelector('.tm-gear');
+			state.el.querySelector(state.sideOpener || '.doi-gear') || state.el.querySelector('.doi-gear');
 		if (goBack) goBack.focus();
 	}
 
@@ -7471,7 +7471,7 @@
 		hideFolderPanel();
 		hideGithubPanel();
 		endMic();
-		var inputEl = state.el.querySelector('.tm-input');
+		var inputEl = state.el.querySelector('.doi-o');
 		if (inputEl) inputEl.value = '';
 		showNote('');
 		applyTeam(ident);
@@ -7595,7 +7595,7 @@
 	// changes.
 	function wireTagPicker(boxEl) {
 		var tagUi = tagPickerModule();
-		var msg = boxEl && state.tagMenu ? boxEl.querySelector('.tm-tag-menu') : null;
+		var msg = boxEl && state.tagMenu ? boxEl.querySelector('.doi-nhan-bang') : null;
 		if (!tagUi || !msg) return;
 		var ident = state.tagMenu;
 		tagUi.bind(
@@ -7728,7 +7728,7 @@
 	function renderAttachStatus(item) {
 		var idx = state.atts.indexOf(item);
 		var stateObj =
-			idx >= 0 && state.el.querySelector('.tm-chip[data-att="' + idx + '"] .tm-chip-st');
+			idx >= 0 && state.el.querySelector('.doi-the[data-att="' + idx + '"] .tm-chip-st');
 		if (stateObj) stateObj.textContent = item.status || tr('teams.uploading');
 	}
 
@@ -7838,7 +7838,7 @@
 			state &&
 			state.team &&
 			state.team.status !== 'archived' &&
-			state.el.querySelector('.tm-input')
+			state.el.querySelector('.doi-o')
 		);
 	}
 	function attachDropped(listEl) {
@@ -7865,7 +7865,7 @@
 		// Text within the shared limit pastes normally; beyond it the owner picks inline, attach as .txt or cancel
 		// (chat-paste.js).
 		var inputEl = ev.target;
-		if (!(inputEl && inputEl.classList && inputEl.classList.contains('tm-input'))) return;
+		if (!(inputEl && inputEl.classList && inputEl.classList.contains('doi-o'))) return;
 		var pasteText = typeof window !== 'undefined' ? window.NaotaPaste : null;
 		var txtVal = (countdown && countdown.getData('text/plain')) || '';
 		if (!pasteText || !pasteText.isLong(txtVal)) return;
@@ -7889,7 +7889,7 @@
 		);
 	}
 	function setDropState(isOn) {
-		var boxEl = state && state.el && state.el.querySelector('.tm-composer');
+		var boxEl = state && state.el && state.el.querySelector('.doi-composer');
 		if (boxEl) boxEl.classList.toggle('is-drop', !!isOn);
 	}
 	function handleDragEnter(ev) {
@@ -7933,7 +7933,7 @@
 		var markup = '';
 		if (state.folder) {
 			markup +=
-				'<span class="tm-chip tm-chip-folder" title="' +
+				'<span class="doi-the tm-chip-folder" title="' +
 				escapeHtml(state.folder.path || state.folder.name) +
 				'">' +
 				iconSvg('folder') +
@@ -7961,7 +7961,7 @@
 					? tr('gh.remove_all', { n: nameList.length })
 					: tr('gh.remove_chat', { name: nameList[0] });
 			markup +=
-				'<span class="tm-chip tm-chip-gh' +
+				'<span class="doi-the tm-chip-gh' +
 				(state.ghBusy ? ' is-busy' : '') +
 				'" title="' +
 				escapeHtml(tr('gh.chip_label', { names: nameList.join(', ') })) +
@@ -7985,7 +7985,7 @@
 		}
 		state.atts.forEach(function (item, idx) {
 			markup +=
-				'<span class="tm-chip' +
+				'<span class="doi-the' +
 				(item.err ? ' is-err' : '') +
 				(item.url ? ' has-thumb' : '') +
 				'" data-att="' +
@@ -8026,7 +8026,7 @@
 				iconSvg('x') +
 				'</button></span>';
 		});
-		return markup ? '<div class="tm-attach-chips">' + markup + '</div>' : '';
+		return markup ? '<div class="doi-dinh-cacthe2">' + markup + '</div>' : '';
 	}
 
 	function currentSession() {
@@ -8072,14 +8072,14 @@
 		if (state.side && state.tab === 'info') renderSide(true);
 	}
 	function hideGithubPanel() {
-		var popEl = document.querySelector('.tm-gh-pop');
+		var popEl = document.querySelector('.doi-gh-noi');
 		if (popEl) popEl.remove();
 		document.removeEventListener('mousedown', onGithubOutside, true);
 		document.removeEventListener('keydown', onGithubEscape, true);
 	}
 	// The (i) help opens its own popup (info-tip.js); reading it must not close the picker.
 	function onGithubOutside(ev) {
-		if (!(ev.target.closest && ev.target.closest('.tm-gh-pop, .info-pop, .info-pop-bg')))
+		if (!(ev.target.closest && ev.target.closest('.doi-gh-noi, .chuthich-noi, .chuthich-noi-nen')))
 			hideGithubPanel();
 	}
 	function onGithubEscape(ev) {
@@ -8119,20 +8119,20 @@
 	}
 	function showGithubPanel(askItem) {
 		var GITHUB = window.NaotaTeamGithub;
-		var composerEl = state.el.querySelector('.tm-composer');
+		var composerEl = state.el.querySelector('.doi-composer');
 		if (!GITHUB || !composerEl || !state.team || !currentSession()) return;
 		hideGithubPanel();
 		hideFolderPanel();
 		var popEl = document.createElement('div');
-		popEl.className = 'cp-menu tm-folder-pop tm-gh-pop';
+		popEl.className = 'hopc-bang doi-thumuc-noi doi-gh-noi';
 		positionAbovePlus(popEl, composerEl);
 		popEl.innerHTML =
-			'<div class="cp-mi cp-back">' +
+			'<div class="hopc-mi hopc-lui">' +
 			escapeHtml(tr('gh.menu')) +
 			infoButton() +
 			'</div>' +
 			infoBlock(escapeHtml(tr('teams.gh_how'))) +
-			'<div class="cp-sep"></div><div class="tm-gh-body"></div>';
+			'<div class="hopc-ngan"></div><div class="tm-gh-body"></div>';
 		document.body.appendChild(popEl);
 		var sessId = currentSession();
 		GITHUB.panel(popEl.querySelector('.tm-gh-body'), {
@@ -8196,29 +8196,29 @@
 
 	// Folder picker from the main chat (composer-folder.js) in a small popup above the team composer.
 	function hideFolderPanel() {
-		var popEl = document.querySelector('.tm-folder-pop');
+		var popEl = document.querySelector('.doi-thumuc-noi');
 		if (popEl) popEl.remove();
 		document.removeEventListener('mousedown', onFolderOutside, true);
 		document.removeEventListener('keydown', onFolderEscape, true);
 	}
 	function onFolderOutside(ev) {
-		if (!(ev.target.closest && ev.target.closest('.tm-folder-pop'))) hideFolderPanel();
+		if (!(ev.target.closest && ev.target.closest('.doi-thumuc-noi'))) hideFolderPanel();
 	}
 	function onFolderEscape(ev) {
 		if (ev.key === 'Escape') hideFolderPanel();
 	}
 	function showFolderPanel() {
 		var folderPanelFor = window.NaotaPinnedFolder && window.NaotaPinnedFolder.panelFor;
-		var composerEl = state.el.querySelector('.tm-composer');
+		var composerEl = state.el.querySelector('.doi-composer');
 		if (!folderPanelFor || !composerEl || !state.team) return;
 		hideFolderPanel();
 		var popEl = document.createElement('div');
-		popEl.className = 'cp-menu tm-folder-pop';
+		popEl.className = 'hopc-bang doi-thumuc-noi';
 		positionAbovePlus(popEl, composerEl);
 		popEl.innerHTML =
-			'<div class="cp-mi cp-back">' +
+			'<div class="hopc-mi hopc-lui">' +
 			escapeHtml(tr('cp.pin_folder')) +
-			'</div><div class="cp-sep"></div><div class="tm-folder-body"></div>';
+			'</div><div class="hopc-ngan"></div><div class="tm-folder-body"></div>';
 		document.body.appendChild(popEl);
 		folderPanelFor({
 			brain: currentBrain,
@@ -8227,7 +8227,7 @@
 			},
 			pin: pinFolderForTeam,
 			focus: function () {
-				var idx = state.el.querySelector('.tm-input');
+				var idx = state.el.querySelector('.doi-o');
 				if (idx) idx.focus();
 			},
 		})(popEl.querySelector('.tm-folder-body'), { close: hideFolderPanel });
@@ -8290,16 +8290,16 @@
 		if (!findState || !String(findState.q || '').trim()) return '';
 		if (findState.state === 'searching')
 			return (
-				'<p class="tm-sub" role="status">' + escapeHtml(tr('teams.pick.doc_searching')) + '</p>'
+				'<p class="doi-duoi" role="status">' + escapeHtml(tr('teams.pick.doc_searching')) + '</p>'
 			);
 		if (!(findState.items || []).length)
-			return '<p class="tm-sub">' + escapeHtml(tr('teams.pick.doc_none')) + '</p>';
+			return '<p class="doi-duoi">' + escapeHtml(tr('teams.pick.doc_none')) + '</p>';
 		var haveSet = {};
 		((state.info && state.info.files) || []).forEach(function (fileObj) {
 			haveSet[fileObj.path] = true;
 		});
 		return (
-			'<ul class="tm-info-list tm-info-found">' +
+			'<ul class="doi-tin2-ds doi-tin2-found">' +
 			findState.items
 				.map(function (entryItem, idx) {
 					var isOn = !!haveSet[entryItem.path] || !!(findState.added || {})[entryItem.path];
@@ -8311,7 +8311,7 @@
 						'">' +
 						escapeHtml(entryItem.name) +
 						'</span></span>' +
-						'<button type="button" class="ws-btn" data-info-pick="' +
+						'<button type="button" class="kgian-nut" data-info-pick="' +
 						idx +
 						'"' +
 						(isOn ? ' disabled' : '') +
@@ -8462,7 +8462,7 @@
 	// and the owner edits it with the pencil. Only documents with an id can be described.
 	function describeLine(it) {
 		return it.description
-			? '<span class="tm-info-desc">' + escapeHtml(it.description) + '</span>'
+			? '<span class="doi-tin2-mta">' + escapeHtml(it.description) + '</span>'
 			: '';
 	}
 	function describeBtn(it, kindName) {
@@ -8696,8 +8696,8 @@
 		var whereVal = fileObj.brain_path || fileObj.path;
 		var extension = extOf(fileObj.name || fileObj.label || whereVal);
 		var tileEl = fileObj.dir
-			? '<span class="tm-as-type" data-ft="dir">' + iconSvg('folder') + '</span>'
-			: '<span class="tm-as-type" data-ft="' +
+			? '<span class="doi-as-type" data-ft="dir">' + iconSvg('folder') + '</span>'
+			: '<span class="doi-as-type" data-ft="' +
 				(ACCEPT_FILE_TYPES[extension] || 'other') +
 				'"' +
 				(extension.length > 3 ? ' data-long="1"' : '') +
@@ -8708,7 +8708,7 @@
 		if (fileObj.size) metaObj.push(escapeHtml(sizeText(fileObj.size)));
 		if (fileObj.exists === false)
 			metaObj.push(
-				'<span class="tm-as-gone">' +
+				'<span class="doi-as-gone">' +
 					iconSvg('circle-alert') +
 					escapeHtml(tr('teams.storage_gone')) +
 					'</span>',
@@ -8717,14 +8717,14 @@
 		// Folder documents open on the Files page; there is no raw file. It is a <button> because the page click
 		// handler only looks at buttons.
 		var nameText = fileObj.dir
-			? '<button type="button" class="tm-info-dir tm-as-name" data-info-open-dir="' +
+			? '<button type="button" class="doi-tin2-dir doi-as-ten" data-info-open-dir="' +
 				escapeHtml(whereVal) +
 				'" title="' +
 				escapeHtml(whereVal) +
 				'"><span>' +
 				escapeHtml(fileObj.label || fileObj.name) +
 				'</span></button>'
-			: '<a class="tm-as-name" href="' +
+			: '<a class="doi-as-ten" href="' +
 				escapeHtml(fileRawUrl(whereVal)) +
 				'" target="_blank" rel="noopener" title="' +
 				escapeHtml(whereVal) +
@@ -8732,12 +8732,12 @@
 				escapeHtml(fileObj.label || fileObj.name) +
 				'</span></a>';
 		return (
-			'<li class="tm-as-row">' +
+			'<li class="doi-as-hang">' +
 			tileEl +
-			'<span class="tm-as-main">' +
+			'<span class="doi-as-chinh">' +
 			nameText +
 			(metaObj.length
-				? '<span class="tm-as-meta">' + metaObj.join('<span class="tm-as-dot">·</span>') + '</span>'
+				? '<span class="doi-as-phu">' + metaObj.join('<span class="doi-as-cham">·</span>') + '</span>'
 				: '') +
 			describeLine(fileObj) +
 			'</span>' +
@@ -8764,10 +8764,10 @@
 		if (hostEl && ln.label) metaObj.push(escapeHtml(hostEl));
 		if (withDayLabel && ln.ts) metaObj.push(escapeHtml(shortTime(ln.ts)));
 		return (
-			'<li class="tm-as-row"><span class="tm-as-type" data-ft="link">' +
+			'<li class="doi-as-hang"><span class="doi-as-type" data-ft="link">' +
 			iconSvg('globe') +
-			'</span><span class="tm-as-main">' +
-			'<a class="tm-as-name" href="' +
+			'</span><span class="doi-as-chinh">' +
+			'<a class="doi-as-ten" href="' +
 			escapeHtml(ln.url) +
 			'" target="_blank" rel="noopener" title="' +
 			escapeHtml(ln.url) +
@@ -8775,7 +8775,7 @@
 			escapeHtml(ln.label || prettyUrl(ln.url)) +
 			'</span></a>' +
 			(metaObj.length
-				? '<span class="tm-as-meta">' + metaObj.join('<span class="tm-as-dot">·</span>') + '</span>'
+				? '<span class="doi-as-phu">' + metaObj.join('<span class="doi-as-cham">·</span>') + '</span>'
 				: '') +
 			describeLine(ln) +
 			'</span>' +
@@ -8814,7 +8814,7 @@
 	function seeAllHtml(kindName, totalVal) {
 		if (totalVal <= PREVIEW[kindName]) return '';
 		return (
-			'<button type="button" class="ws-btn tm-info-all" data-as-open="' +
+			'<button type="button" class="kgian-nut doi-tin2-all" data-as-open="' +
 			kindName +
 			'">' +
 			escapeHtml(tr('teams.storage_see_all')) +
@@ -8828,14 +8828,14 @@
 		var tabList = ASSET_KIND_LIST.map(function (key) {
 			var cnt = key === 'image' ? tally.images : key === 'file' ? tally.files : tally.links;
 			return (
-				'<button type="button" class="tm-tab" role="tab" data-as-kind="' +
+				'<button type="button" class="doi-the2" role="tab" data-as-kind="' +
 				key +
 				'" aria-selected="' +
 				(assetView.kind === key ? 'true' : 'false') +
 				'"><span>' +
 				escapeHtml(tr(ASSET_TAB_KEYS[key])) +
 				'</span>' +
-				(cnt ? '<span class="tm-tab-n">' + cnt + '</span>' : '') +
+				(cnt ? '<span class="doi-the2-so">' + cnt + '</span>' : '') +
 				'</button>'
 			);
 		}).join('');
@@ -8847,8 +8847,8 @@
 					: 'teams.storage_search_files',
 		);
 		return (
-			'<div class="tm-as"><div class="tm-as-head">' +
-			'<button type="button" class="tm-as-back" data-as-back="1" aria-label="' +
+			'<div class="tm-as"><div class="doi-as-dau">' +
+			'<button type="button" class="doi-as-lui" data-as-back="1" aria-label="' +
 			escapeHtml(tr('teams.storage_back')) +
 			'" title="' +
 			escapeHtml(tr('teams.storage_back')) +
@@ -8857,10 +8857,10 @@
 			'<span>' +
 			escapeHtml(tr('teams.storage_title')) +
 			'</span></button>' +
-			'<div class="tm-as-tabs" role="tablist">' +
+			'<div class="doi-as-cacthe" role="tablist">' +
 			tabList +
 			'</div>' +
-			'<div class="tm-as-tools"><label class="tm-jb-search tm-as-search">' +
+			'<div class="doi-as-congcu"><label class="doi-cv4-tim doi-as-tim">' +
 			iconSvg('search') +
 			'<input type="search" class="tm-as-q" value="' +
 			escapeHtml(assetView.q || '') +
@@ -8869,7 +8869,7 @@
 			'" aria-label="' +
 			escapeHtml(placeholder) +
 			'" enterkeyhint="search"></label>' +
-			'<span class="tm-as-pg">' +
+			'<span class="doi-as-pg">' +
 			assetPagerMarkup(assetView) +
 			'</span></div></div>' +
 			// data-lb-scope lets the viewer page through every picture on this page across days.
@@ -8887,12 +8887,12 @@
 
 	function assetsBodyHtml(assetView) {
 		if (assetView.state === 'error')
-			return '<p class="tm-sub">' + escapeHtml(assetView.err || tr('teams.err_network')) + '</p>';
+			return '<p class="doi-duoi">' + escapeHtml(assetView.err || tr('teams.err_network')) + '</p>';
 		if (!assetView.items)
-			return '<p class="tm-sub pg-loading">' + escapeHtml(tr('common.loading')) + '</p>';
+			return '<p class="doi-duoi pg-loading">' + escapeHtml(tr('common.loading')) + '</p>';
 		if (!assetView.items.length)
 			return (
-				'<p class="tm-sub tm-as-empty">' +
+				'<p class="doi-duoi doi-as-trong">' +
 				escapeHtml(
 					tr(
 						String(assetView.q || '').trim()
@@ -8906,8 +8906,8 @@
 			.map(function (grp) {
 				var rowList =
 					assetView.kind === 'image'
-						? '<div class="tm-as-imgs">' + grp.items.map(imageTileMarkup).join('') + '</div>'
-						: '<ul class="tm-info-list tm-as-list">' +
+						? '<div class="doi-as-imgs">' + grp.items.map(imageTileMarkup).join('') + '</div>'
+						: '<ul class="doi-tin2-ds doi-as-ds">' +
 							grp.items
 								.map(function (it) {
 									return assetView.kind === 'link' ? linkRowHtml(it) : fileRowHtml(it);
@@ -8915,7 +8915,7 @@
 								.join('') +
 							'</ul>';
 				return (
-					'<section class="tm-as-day"><h5>' +
+					'<section class="doi-as-ngay"><h5>' +
 					escapeHtml(grp.label) +
 					'</h5>' +
 					rowList +
@@ -8928,7 +8928,7 @@
 	// Open the archive on a tab or switch tabs: back to page one, search kept while open.
 	function showAssets(kindName) {
 		if (ASSET_KIND_LIST.indexOf(kindName) < 0) kindName = 'file';
-		var bodyEl = state.el && state.el.querySelector('.tm-side-body');
+		var bodyEl = state.el && state.el.querySelector('.doi-ben-than');
 		var kept = state.assets ? state.assets.infoTop : bodyEl ? bodyEl.scrollTop : 0;
 		state.assets = {
 			kind: kindName,
@@ -8941,7 +8941,7 @@
 			infoTop: kept,
 		};
 		renderSide(true);
-		var nbVal = state.el && state.el.querySelector('.tm-side-body');
+		var nbVal = state.el && state.el.querySelector('.doi-ben-than');
 		if (nbVal) nbVal.scrollTop = 0;
 		fetchAssets();
 	}
@@ -8951,9 +8951,9 @@
 		state.assets = null;
 		clearTimeout(assetSearchTimer);
 		renderSide(true);
-		var nbVal = state.el && state.el.querySelector('.tm-side-body');
+		var nbVal = state.el && state.el.querySelector('.doi-ben-than');
 		if (nbVal) nbVal.scrollTop = topVal || 0;
-		var goBack = state.el && state.el.querySelector('.tm-info-all');
+		var goBack = state.el && state.el.querySelector('.doi-tin2-all');
 		if (goBack && typeof goBack.focus === 'function') {
 			try {
 				goBack.focus({ preventScroll: true });
@@ -9020,22 +9020,22 @@
 	// Redraw rows, pager and totals in place; the search box stays so focus and phone keyboard remain.
 	function renderAssets() {
 		var assetView = state.assets,
-			sidePanel = state.el && state.el.querySelector('.tm-side');
+			sidePanel = state.el && state.el.querySelector('.doi-ben');
 		var boxEl = sidePanel && sidePanel.querySelector('.tm-as');
 		if (!assetView || !boxEl || !(state.side && state.tab === 'info')) {
 			if (state.side && state.tab === 'info') renderSide(true);
 			return;
 		}
 		boxEl.querySelector('.tm-as-body').innerHTML = assetsBodyHtml(assetView);
-		boxEl.querySelector('.tm-as-pg').innerHTML = assetPagerMarkup(assetView);
+		boxEl.querySelector('.doi-as-pg').innerHTML = assetPagerMarkup(assetView);
 		var ctr = (state.info && state.info.counts) || {};
 		Array.prototype.forEach.call(boxEl.querySelectorAll('[data-as-kind]'), function (other) {
 			var key = other.getAttribute('data-as-kind'),
 				cnt = key === 'image' ? ctr.images : key === 'file' ? ctr.files : ctr.links;
 			if (key === assetView.kind && !String(assetView.q || '').trim()) cnt = assetView.total; // the freshly read total is authoritative
-			var spanEl = other.querySelector('.tm-tab-n');
+			var spanEl = other.querySelector('.doi-the2-so');
 			if (cnt && !spanEl)
-				other.insertAdjacentHTML('beforeend', '<span class="tm-tab-n">' + cnt + '</span>');
+				other.insertAdjacentHTML('beforeend', '<span class="doi-the2-so">' + cnt + '</span>');
 			else if (spanEl && cnt) spanEl.textContent = cnt;
 			else if (spanEl) spanEl.parentNode.removeChild(spanEl);
 		});
@@ -9058,7 +9058,7 @@
 		if (nextVal === assetView.page) return;
 		assetView.page = nextVal;
 		fetchAssets().then(function () {
-			var nbVal = state.el && state.el.querySelector('.tm-side-body');
+			var nbVal = state.el && state.el.querySelector('.doi-ben-than');
 			if (nbVal) nbVal.scrollTop = 0;
 		});
 	}
@@ -9072,9 +9072,9 @@
 		});
 		// description goes into the (i) beside the name to keep the head short
 		var markup =
-			'<div class="tm-info-head">' +
+			'<div class="doi-tin2-dau">' +
 			teamAvatarHtml(tm, 64) +
-			'<div class="tm-info-name"><span class="tm-info-title"><strong>' +
+			'<div class="doi-tin2-ten"><span class="doi-tin2-tde"><strong>' +
 			escapeHtml(tm.name) +
 			'</strong>' +
 			(tm.description ? infoButton() : '') +
@@ -9082,17 +9082,17 @@
 			(tm.description ? infoBlock(escapeHtml(tm.description).replace(/\n/g, '<br>')) : '') +
 			'</div></div>';
 		markup +=
-			'<section class="tm-info-sec"><h4>' +
+			'<section class="doi-tin2-sec"><h4>' +
 			escapeHtml(tr('teams.info_members', { n: memberList.length + 1 })) +
-			'</h4><ul class="tm-info-members">' +
+			'</h4><ul class="doi-tin2-tvien2">' +
 			// The empty slot for the private-chat button keeps both badges aligned.
 			'<li>' +
 			avatarMarkup(tr('teams.you')) +
 			'<span>' +
 			escapeHtml(tr('teams.you')) +
-			'</span><span class="tm-info-badge tm-info-lead">' +
+			'</span><span class="doi-tin2-huy tm-info-lead">' +
 			escapeHtml(tr('teams.lead_badge')) +
-			'</span><span class="tm-bar-x tm-info-chat tm-info-gap" aria-hidden="true"></span></li>' +
+			'</span><span class="doi-thanh-x doi-tin2-tro tm-info-gap" aria-hidden="true"></span></li>' +
 			memberList
 				.map(function (msg) {
 					return (
@@ -9102,10 +9102,10 @@
 						escapeHtml(msg.name || msg.slug) +
 						'</span>' +
 						(msg.agent_key && msg.agent_key === tm.leader_key
-							? '<span class="tm-info-badge">' + escapeHtml(tr('teams.leader_badge')) + '</span>'
+							? '<span class="doi-tin2-huy">' + escapeHtml(tr('teams.leader_badge')) + '</span>'
 							: '') +
 						(msg.slug
-							? '<button type="button" class="tm-bar-x tm-info-chat" data-agent-chat="' +
+							? '<button type="button" class="doi-thanh-x doi-tin2-tro" data-agent-chat="' +
 								escapeHtml(msg.slug) +
 								'" aria-label="' +
 								escapeHtml(tr('teams.chat_private')) +
@@ -9121,57 +9121,57 @@
 				.join('') +
 			'</ul></section>';
 		markup +=
-			'<section class="tm-info-sec"><h4>' +
+			'<section class="doi-tin2-sec"><h4>' +
 			escapeHtml(tr('teams.info_folder')) +
 			'</h4>' +
 			(state.folder
-				? '<div class="tm-info-row">' +
+				? '<div class="doi-tin2-hang">' +
 					iconSvg('folder') +
-					'<span class="tm-info-grow" title="' +
+					'<span class="doi-tin2-gian" title="' +
 					escapeHtml(state.folder.path) +
 					'">' +
 					escapeHtml(state.folder.name) +
-					'</span><button type="button" class="ws-btn" data-folder-open="1">' +
+					'</span><button type="button" class="kgian-nut" data-folder-open="1">' +
 					escapeHtml(tr('teams.change')) +
 					'</button></div>'
-				: '<button type="button" class="ws-btn" data-folder-open="1">' +
+				: '<button type="button" class="kgian-nut" data-folder-open="1">' +
 					iconSvg('folder') +
 					' ' +
 					escapeHtml(tr('cp.pin_folder')) +
 					'</button>') +
 			'</section>';
 		markup +=
-			'<section class="tm-info-sec"><h4>' +
+			'<section class="doi-tin2-sec"><h4>' +
 			escapeHtml(tr('gh.menu')) +
 			'</h4>' +
 			(state.repos.length
 				? state.repos
 						.map(function (resp) {
 							return (
-								'<div class="tm-info-row">' +
+								'<div class="doi-tin2-hang">' +
 								githubLogo() +
-								'<span class="tm-info-grow" title="' +
+								'<span class="doi-tin2-gian" title="' +
 								escapeHtml(resp.worktree || resp.full_name) +
 								'">' +
 								escapeHtml(resp.full_name) +
 								(resp.branch
-									? ' <span class="tm-sub">' + escapeHtml(resp.branch) + '</span>'
+									? ' <span class="doi-duoi">' + escapeHtml(resp.branch) + '</span>'
 									: '') +
 								'</span></div>'
 							);
 						})
 						.join('') +
-					'<button type="button" class="ws-btn" data-gh-open="1">' +
+					'<button type="button" class="kgian-nut" data-gh-open="1">' +
 					escapeHtml(tr('teams.change')) +
 					'</button>'
-				: '<button type="button" class="ws-btn" data-gh-open="1">' +
+				: '<button type="button" class="kgian-nut" data-gh-open="1">' +
 					githubLogo() +
 					' ' +
 					escapeHtml(tr('teams.gh_attach')) +
 					'</button>') +
 			'</section>';
 		if (!INFO)
-			return markup + '<p class="tm-sub pg-loading">' + escapeHtml(tr('common.loading')) + '</p>';
+			return markup + '<p class="doi-duoi pg-loading">' + escapeHtml(tr('common.loading')) + '</p>';
 		var imageList = sortNewest(
 			INFO.files.filter(function (fileObj) {
 				return fileObj.image;
@@ -9191,9 +9191,9 @@
 		};
 		if (ctr.images) {
 			markup +=
-				'<section class="tm-info-sec"><h4>' +
+				'<section class="doi-tin2-sec"><h4>' +
 				escapeHtml(tr('teams.info_images', { n: ctr.images })) +
-				'</h4><div class="tm-info-imgs">' +
+				'</h4><div class="doi-tin2-imgs">' +
 				imageList.slice(0, PREVIEW.image).map(imageTileMarkup).join('') +
 				'</div>' +
 				seeAllHtml('image', ctr.images) +
@@ -9201,17 +9201,17 @@
 		}
 		// the (i) by each heading explains access and sources; empty lines stay short
 		markup +=
-			'<section class="tm-info-sec"><div class="tm-info-sechead"><h4>' +
+			'<section class="doi-tin2-sec"><div class="doi-tin2-sechead"><h4>' +
 			escapeHtml(tr('teams.info_files', { n: ctr.files })) +
 			infoButton() +
 			'</h4>' +
-			'<button type="button" class="ws-btn" data-info-add-file="1">' +
+			'<button type="button" class="kgian-nut" data-info-add-file="1">' +
 			iconSvg('plus') +
 			' ' +
 			escapeHtml(tr('teams.info_add_file')) +
 			'</button></div>' +
 			infoBlock(escapeHtml(tr('teams.info_files_help'))) +
-			'<div class="tm-info-addlink"><input type="search" class="tm-info-fsearch" value="' +
+			'<div class="doi-tin2-addlink"><input type="search" class="doi-tin2-fsearch" value="' +
 			escapeHtml((state.infoFind && state.infoFind.q) || '') +
 			'" placeholder="' +
 			escapeHtml(tr('teams.pick.doc_search_ph')) +
@@ -9222,7 +9222,7 @@
 			infoFindLines() +
 			'</div>' +
 			(docList.length
-				? '<ul class="tm-info-list tm-as-list">' +
+				? '<ul class="doi-tin2-ds doi-as-ds">' +
 					docList
 						.slice(0, PREVIEW.file)
 						.map(function (fileObj) {
@@ -9231,22 +9231,22 @@
 						.join('') +
 					'</ul>' +
 					seeAllHtml('file', ctr.files)
-				: '<p class="tm-sub">' + escapeHtml(tr('teams.info_no_files')) + '</p>') +
+				: '<p class="doi-duoi">' + escapeHtml(tr('teams.info_no_files')) + '</p>') +
 			'</section>';
 		markup +=
-			'<section class="tm-info-sec"><h4>' +
+			'<section class="doi-tin2-sec"><h4>' +
 			escapeHtml(tr('teams.info_links', { n: ctr.links })) +
 			infoButton() +
 			'</h4>' +
 			infoBlock(escapeHtml(tr('teams.info_links_help'))) +
-			'<div class="tm-info-addlink"><input type="url" class="tm-info-link" placeholder="' +
+			'<div class="doi-tin2-addlink"><input type="url" class="tm-info-link" placeholder="' +
 			escapeHtml(tr('teams.info_link_ph')) +
 			'">' +
-			'<button type="button" class="ws-btn" data-info-add-link="1">' +
+			'<button type="button" class="kgian-nut" data-info-add-link="1">' +
 			escapeHtml(tr('teams.info_add')) +
 			'</button></div>' +
 			(linkList.length
-				? '<ul class="tm-info-list tm-as-list">' +
+				? '<ul class="doi-tin2-ds doi-as-ds">' +
 					linkList
 						.slice(0, PREVIEW.link)
 						.map(function (ln) {
@@ -9255,9 +9255,9 @@
 						.join('') +
 					'</ul>' +
 					seeAllHtml('link', ctr.links)
-				: '<p class="tm-sub">' + escapeHtml(tr('teams.info_no_links')) + '</p>') +
+				: '<p class="doi-duoi">' + escapeHtml(tr('teams.info_no_links')) + '</p>') +
 			'</section>';
-		if (INFO.err) markup += '<p class="tm-sub">' + escapeHtml(INFO.err) + '</p>';
+		if (INFO.err) markup += '<p class="doi-duoi">' + escapeHtml(INFO.err) + '</p>';
 		return markup;
 	}
 
@@ -9417,15 +9417,15 @@
 
 	function jobReplyBox() {
 		return JOB_REPLY_DRAFT.id && state.el
-			? state.el.querySelector('.tm-jr-rp[data-jr-rp="' + JOB_REPLY_DRAFT.id + '"]')
+			? state.el.querySelector('.doi-jr-rp[data-jr-rp="' + JOB_REPLY_DRAFT.id + '"]')
 			: null;
 	}
 	function keepJobReplyDraft() {
-		var areaEl = jobReplyBox() && jobReplyBox().querySelector('.tm-jr-ta');
+		var areaEl = jobReplyBox() && jobReplyBox().querySelector('.doi-jr-ta');
 		if (areaEl) JOB_REPLY_DRAFT.draft = areaEl.value;
 	}
 	function restoreJobReplyDraft(focusEl) {
-		var areaEl = jobReplyBox() && jobReplyBox().querySelector('.tm-jr-ta');
+		var areaEl = jobReplyBox() && jobReplyBox().querySelector('.doi-jr-ta');
 		if (!areaEl) return;
 		if (!areaEl.value && JOB_REPLY_DRAFT.draft) areaEl.value = JOB_REPLY_DRAFT.draft;
 		if (
@@ -9446,7 +9446,7 @@
 	// Opens the reply box of job `ident`; the same id or "" closes it. From the composer pill, the Jobs tab
 	// opens with the box ready.
 	function jobReplyOpen(ident, button) {
-		var viaStrip = !!(button && button.closest && button.closest('.tm-jobs'));
+		var viaStrip = !!(button && button.closest && button.closest('.doi-cv3'));
 		var nextVal = ident && (viaStrip || ident !== JOB_REPLY_DRAFT.id) ? ident : '';
 		if (nextVal !== JOB_REPLY_DRAFT.id) {
 			JOB_REPLY_DRAFT.draft = '';
@@ -9468,7 +9468,7 @@
 	}
 
 	function sendJobReply(button, data) {
-		var areaEl = jobReplyBox() && jobReplyBox().querySelector('.tm-jr-ta');
+		var areaEl = jobReplyBox() && jobReplyBox().querySelector('.doi-jr-ta');
 		var wordList = areaEl ? areaEl.value.trim() : '';
 		if (!wordList) {
 			if (areaEl) areaEl.focus();
@@ -9512,7 +9512,7 @@
 	}
 
 	function sendFn() {
-		var inputEl = state.el.querySelector('.tm-input');
+		var inputEl = state.el.querySelector('.doi-o');
 		if (!inputEl || !state.team) return;
 		// While recording: stop, wait for the final words, then send them.
 		if (state.dict && state.dictState !== 'idle') {
@@ -9611,7 +9611,7 @@
 		inputEl.value = '';
 		state.atts = [];
 		renderComposer();
-		var retryAgain = state.el.querySelector('.tm-input');
+		var retryAgain = state.el.querySelector('.doi-o');
 		if (retryAgain) retryAgain.focus();
 		renderMessages(true);
 		sendOutboxEntry(outboxEntry);
@@ -9656,7 +9656,7 @@
 					fetchQueue();
 					return;
 				}
-				var field = state.el.querySelector('.tm-input');
+				var field = state.el.querySelector('.doi-o');
 				if (
 					resp.code >= 400 &&
 					resp.code < 500 &&
@@ -9725,7 +9725,7 @@
 		var fileList = (part.atts || [])
 			.map(function (item) {
 				return (
-					'<span class="tm-file' +
+					'<span class="doi-tep' +
 					(item.url ? ' is-img' : '') +
 					'">' +
 					(item.url ? '<img src="' + escapeHtml(item.url) + '" alt="">' : iconSvg('file-text')) +
@@ -9743,11 +9743,11 @@
 				'">' +
 				escapeHtml(tr('teams.send_failed')) +
 				'</span>' +
-				'<button type="button" class="ws-btn tm-pending-retry" data-out-retry="' +
+				'<button type="button" class="kgian-nut tm-pending-retry" data-out-retry="' +
 				escapeHtml(part.cid) +
 				'">' +
 				escapeHtml(tr('teams.retry_action')) +
-				'</button><button type="button" class="tm-bar-x" data-out-drop="' +
+				'</button><button type="button" class="doi-thanh-x" data-out-drop="' +
 				escapeHtml(part.cid) +
 				'" aria-label="' +
 				escapeHtml(tr('teams.send_remove')) +
@@ -9761,15 +9761,15 @@
 				escapeHtml(tr(part.state === 'sent' ? 'teams.sent_ok' : 'app.sending')) +
 				'</span>';
 		return (
-			'<div class="tm-msg tm-msg-owner tm-msg-pending' +
+			'<div class="doi-tin tm-msg-owner tm-msg-pending' +
 			(hasFailed ? ' is-failed' : '') +
 			'" data-cid="' +
 			escapeHtml(part.cid) +
 			'">' +
-			'<div class="tm-col"><div class="tm-bubble">' +
+			'<div class="doi-cot"><div class="doi-bubble">' +
 			bodyHtml(fakeEl, true) +
 			(fileList ? '<div class="tm-files">' + fileList + '</div>' : '') +
-			'</div><div class="tm-pending-st" role="status">' +
+			'</div><div class="doi-cho2-st" role="status">' +
 			stateObj +
 			'</div></div></div>'
 		);
@@ -9871,7 +9871,7 @@
 		else inputEl.removeAttribute('aria-activedescendant');
 	}
 	function chooseSkill(slugVal) {
-		var inputEl = state.el.querySelector('.tm-input');
+		var inputEl = state.el.querySelector('.doi-o');
 		if (!inputEl || !slugVal) return;
 		var position = inputEl.selectionStart || inputEl.value.length;
 		var beforeVal = inputEl.value
@@ -9889,8 +9889,8 @@
 	}
 
 	function suggestFn() {
-		var inputEl = state.el.querySelector('.tm-input');
-		var boxEl = state.el.querySelector('.tm-sug');
+		var inputEl = state.el.querySelector('.doi-o');
+		var boxEl = state.el.querySelector('.doi-sug');
 		if (!inputEl || !boxEl || !state.team) return;
 		var EXTRA = window.NaotaSlash;
 		var token =
@@ -9965,11 +9965,11 @@
 	}
 
 	function hideSuggestions() {
-		var boxEl = state.el.querySelector('.tm-sug');
+		var boxEl = state.el.querySelector('.doi-sug');
 		if (boxEl) boxEl.hidden = true;
 		state.sugKeys = [];
 		state.sugIdx = 0;
-		var inputEl = state.el.querySelector('.tm-input');
+		var inputEl = state.el.querySelector('.doi-o');
 		if (inputEl) {
 			inputEl.setAttribute('aria-expanded', 'false');
 			inputEl.removeAttribute('aria-activedescendant');
@@ -9979,7 +9979,7 @@
 	// Keys while suggestions are open: up/down move, Enter or Tab insert, Escape closes. Returns true when
 	// handled. IME composition is left alone.
 	function handleSuggestKey(ev) {
-		var boxEl = state.el.querySelector('.tm-sug');
+		var boxEl = state.el.querySelector('.doi-sug');
 		if (
 			!boxEl ||
 			boxEl.hidden ||
@@ -10010,7 +10010,7 @@
 
 	function chooseMention(keyName) {
 		if (String(keyName || '').charAt(0) === '/') return chooseSkill(String(keyName).slice(1));
-		var inputEl = state.el.querySelector('.tm-input');
+		var inputEl = state.el.querySelector('.doi-o');
 		if (inputEl && keyName === '*all') {
 			// @all is read straight from the text (mentionScan), no pick needed.
 			var atPos = inputEl.selectionStart || inputEl.value.length;
@@ -10058,7 +10058,7 @@
 	}
 
 	function dropMention(keyName) {
-		var inputEl = state.el.querySelector('.tm-input');
+		var inputEl = state.el.querySelector('.doi-o');
 		if (!inputEl || !state.team) return;
 		if (keyName === '*all') {
 			inputEl.value = inputEl.value.replace(
@@ -10138,7 +10138,7 @@
 		state.tagMenu = null;
 		renderList();
 		if (focusListRow && ident) {
-			var rowEl = state.el.querySelector('.tm-team[data-team="' + ident + '"]');
+			var rowEl = state.el.querySelector('.doi-doi[data-team="' + ident + '"]');
 			if (rowEl) rowEl.focus();
 		}
 	}
@@ -10379,7 +10379,7 @@
 		if (piece === 'all' || !hostEl.firstChild) {
 			hostEl.innerHTML = PICK.html(stateObj, rosterList);
 			var firstEl = hostEl.querySelector(
-				stateObj.mode === 'create' ? '.tmp-name-input' : '.tmp-search-input',
+				stateObj.mode === 'create' ? '.tmp-name-input' : '.chondoi-tim-o',
 			);
 			if (firstEl && !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches))
 				firstEl.focus();
@@ -10396,7 +10396,7 @@
 		putFn('.tmp-selected-box', PICK.selectedHtml(rosterList, stateObj));
 		putFn('.tmp-preview-box', PICK.previewHtml(rosterList, stateObj));
 		putFn('.tmp-foot-box', PICK.footerHtml(stateObj));
-		var errObj = hostEl.querySelector('.tmp-error');
+		var errObj = hostEl.querySelector('.chondoi-loi2');
 		if (errObj && !stateObj.error) errObj.remove();
 	}
 
@@ -10412,9 +10412,9 @@
 		var goBack =
 			hostEl &&
 			(viaChip
-				? hostEl.querySelector('.tmp-search-input')
+				? hostEl.querySelector('.chondoi-tim-o')
 				: hostEl.querySelector(
-						'.tmp-check[data-pick-slug="' +
+						'.chondoi-kiem[data-pick-slug="' +
 							(window.CSS && CSS.escape ? CSS.escape(slugVal) : slugVal) +
 							'"]',
 					));
@@ -10448,7 +10448,7 @@
 			putFn('.tmp-docs-box', PICK.docsHtml(stateObj));
 			pickerMountRepos();
 		} else {
-			putFn('.tmp-docs-chips', PICK.docChipsHtml(stateObj));
+			putFn('.chondoi-tlieu-cacthe2', PICK.docChipsHtml(stateObj));
 			putFn('.tmp-doc-results', PICK.docResultsHtml(stateObj));
 			putFn('.tmp-docs-sum', PICK.docsSummaryHtml(stateObj));
 		}
@@ -10462,8 +10462,8 @@
 		if (!stateObj) return;
 		stateObj.repoOpen = !stateObj.repoOpen;
 		var hostEl = state.pickHost,
-			boxEl = hostEl && hostEl.querySelector('.tmp-repo-box'),
-			button = hostEl && hostEl.querySelector('.tmp-repo-open');
+			boxEl = hostEl && hostEl.querySelector('.chondoi-kho-hop'),
+			button = hostEl && hostEl.querySelector('.chondoi-kho-mo');
 		if (button) button.setAttribute('aria-expanded', stateObj.repoOpen ? 'true' : 'false');
 		if (boxEl) {
 			boxEl.hidden = !stateObj.repoOpen;
@@ -10475,7 +10475,7 @@
 		var stateObj = state.pickSt,
 			hostEl = state.pickHost,
 			GITHUB = window.NaotaTeamGithub;
-		var boxEl = hostEl && hostEl.querySelector('.tmp-repo-box');
+		var boxEl = hostEl && hostEl.querySelector('.chondoi-kho-hop');
 		if (!stateObj || !stateObj.repoOpen || !boxEl || !GITHUB || stateObj.mode !== 'create') return;
 		boxEl.hidden = false;
 		GITHUB.panel(boxEl, {
@@ -10741,12 +10741,12 @@
 
 	function handleClick(ev) {
 		var tm = ev.target.closest
-			? ev.target.closest('button, [data-team], summary, .tm-scrim, .tmp-scrim')
+			? ev.target.closest('button, [data-team], summary, .doi-man, .chondoi-man')
 			: null;
 		// Any click outside the pin menu closes it.
 		if (
 			state.rowMenu &&
-			!(ev.target.closest && ev.target.closest('.tm-row-menu')) &&
+			!(ev.target.closest && ev.target.closest('.doi-hang-bang')) &&
 			!(tm && tm.dataset && tm.dataset.pinTeam)
 		) {
 			if (!(tm && tm.dataset && tm.dataset.team && state.swallowClick)) hideRowMenu();
@@ -10755,7 +10755,7 @@
 		var isInside = function (selector) {
 			return !!(ev.target.closest && ev.target.closest(selector));
 		};
-		if (state.stripOpen && !isInside('.tm-jobs')) applyStrip(false);
+		if (state.stripOpen && !isInside('.doi-cv3')) applyStrip(false);
 		if (tm && tm.dataset && tm.dataset.strip) {
 			applyStrip(!state.stripOpen);
 			return;
@@ -10767,15 +10767,15 @@
 			tm &&
 			tm.dataset &&
 			(tm.dataset.openJobs || tm.dataset.viewTask || tm.dataset.jrOpen) &&
-			isInside('.tm-jobs')
+			isInside('.doi-cv3')
 		) {
 			state.stripOpen = false;
 			setTimeout(renderJobs, 0);
 		}
-		if (state.plusOpen && !isInside('.tm-plus-menu') && !isInside('.tm-plus')) setPlusMenu(false);
+		if (state.plusOpen && !isInside('.doi-cong2-bang') && !isInside('.doi-cong2')) setPlusMenu(false);
 		if (
 			state.picker !== null &&
-			!isInside('.tm-sheet') &&
+			!isInside('.doi-tam') &&
 			Date.now() - (state.sheetAt || 0) > 600
 		) {
 			state.picker = null;
@@ -10785,8 +10785,8 @@
 		// NAOTA_CARD buttons also carry data-reply (their words); chat-card.js sends them.
 		if (tm.classList && tm.classList.contains('nt-card-btn')) return;
 		// "Show more" on an owner message is toggled by chat-acts.js; remember it so redraws keep it open.
-		if (tm.classList && tm.classList.contains('clamp-more')) {
-			var colMark = tm.closest('.tm-msg');
+		if (tm.classList && tm.classList.contains('gon2-them')) {
+			var colMark = tm.closest('.doi-tin');
 			var currentUnit = colMark && colMark.querySelector('.utext');
 			if (colMark && currentUnit)
 				state.unclamped[colMark.getAttribute('data-mid')] =
@@ -10810,7 +10810,7 @@
 			renderList();
 			return;
 		}
-		if (tm.classList && tm.classList.contains('cs-proj-cur') && tm.closest('.tm-tagbar')) {
+		if (tm.classList && tm.classList.contains('phien-duan-cur') && tm.closest('.doi-tagbar')) {
 			var colStyle = typeof window !== 'undefined' && window.NaotaChatSide;
 			if (colStyle && colStyle.menu)
 				colStyle.menu(
@@ -10822,7 +10822,7 @@
 				);
 			return;
 		}
-		if (tm.classList && tm.classList.contains('cs-proj-x') && tm.closest('.tm-tagbar')) {
+		if (tm.classList && tm.classList.contains('phien-duan-x') && tm.closest('.doi-tagbar')) {
 			applyTagFilter('');
 			renderList();
 			return;
@@ -10844,7 +10844,7 @@
 			typedText !== tm &&
 			typedText.classList &&
 			typedText.classList.contains('tm-jb-q') &&
-			tm.closest('.tm-side-body')
+			tm.closest('.doi-ben-than')
 		)
 			typedText.blur();
 		if (data.finOpen) {
@@ -10879,7 +10879,7 @@
 			renderSide(true);
 			return;
 		}
-		if (tm.classList.contains('tm-arch-toggle')) {
+		if (tm.classList.contains('doi-arch-bat')) {
 			state.archOpen = !state.archOpen;
 			renderSide(true);
 			return;
@@ -10930,11 +10930,11 @@
 			state.replyTo = null;
 			state.pending = null;
 			renderComposer();
-			var rowIdx = state.el.querySelector('.tm-input');
+			var rowIdx = state.el.querySelector('.doi-o');
 			if (rowIdx) rowIdx.focus();
 			return;
 		}
-		if (tm.classList.contains('tm-plus')) return setPlusMenu(!state.plusOpen);
+		if (tm.classList.contains('doi-cong2')) return setPlusMenu(!state.plusOpen);
 		if (data.teamInfo)
 			return state.side && state.tab === 'info' ? hideSidePanel() : showSidePanel('info', tm);
 		if (data.plusAttach) {
@@ -10978,7 +10978,7 @@
 			})[0];
 			if (!openDetails) return;
 			discardEntry(openDetails, false);
-			var optIdx = state.el.querySelector('.tm-input');
+			var optIdx = state.el.querySelector('.doi-o');
 			if (optIdx && !optIdx.value.trim() && !state.atts.length && !state.replyTo) {
 				optIdx.value = openDetails.typed;
 				state.atts = openDetails.atts;
@@ -11014,10 +11014,10 @@
 		if (data.infoDelLink) return postAsset('/links/' + qv(data.infoDelLink) + '/delete');
 		if (data.infoDesc) return explainDoc(data.infoDesc, data.ref || '', data.desc || '');
 		if (data.infoAddLink) return saveTeamLink();
-		if (tm.classList.contains('tm-mic')) return switchMic();
+		if (tm.classList.contains('doi-mic')) return switchMic();
 		if (data.insertAt) {
 			setPlusMenu(false);
-			var indexA = state.el.querySelector('.tm-input');
+			var indexA = state.el.querySelector('.doi-o');
 			if (indexA) {
 				var position = indexA.selectionStart != null ? indexA.selectionStart : indexA.value.length;
 				var prefix = indexA.value.slice(0, position);
@@ -11037,7 +11037,7 @@
 			setPlusMenu(false);
 			state.searchOpen = true;
 			renderHeader();
-			var pStr = state.el.querySelector('.tm-search-input');
+			var pStr = state.el.querySelector('.doi-tim-o');
 			if (pStr) pStr.focus();
 			return;
 		}
@@ -11059,27 +11059,27 @@
 			return exportTeam(data.shareTeam);
 		}
 		if (data.team) return selectTeam(data.team);
-		if (tm.classList.contains('tm-scrim')) return hideSidePanel();
-		if (tm.classList.contains('tm-note-close')) {
+		if (tm.classList.contains('doi-man')) return hideSidePanel();
+		if (tm.classList.contains('doi-ghi-dong')) {
 			showNote('');
 			return;
 		}
-		if (tm.classList.contains('tm-note-retry')) {
+		if (tm.classList.contains('doi-ghi-lai')) {
 			var runFn = state.noteRetry;
 			showNote('');
 			if (runFn) runFn();
 			return;
 		}
-		if (tm.classList.contains('tm-adv-sum')) {
+		if (tm.classList.contains('doi-nangcao-tong')) {
 			// Remember the open Advanced block across redraws; opening it loads the turn log.
 			var detailsEl = tm.parentNode;
 			state.advOpen = !(detailsEl && detailsEl.open);
 			if (state.advOpen) fetchTurns();
 			return;
 		}
-		if (tm.classList.contains('tm-new')) return showPicker('create', tm);
-		if (tm.classList.contains('tm-import')) return importTeamFile();
-		if (tm.classList.contains('tm-add-open')) return showPicker('add', tm);
+		if (tm.classList.contains('doi-moi')) return showPicker('create', tm);
+		if (tm.classList.contains('doi-import')) return importTeamFile();
+		if (tm.classList.contains('doi-them2-mo')) return showPicker('add', tm);
 		if (data.pickTag !== undefined) {
 			state.pickSt.tag = data.pickTag;
 			renderPicker('filter');
@@ -11128,7 +11128,7 @@
 			}
 			return;
 		}
-		if (tm.classList.contains('tmp-repo-open')) return pickerToggleRepos();
+		if (tm.classList.contains('chondoi-kho-mo')) return pickerToggleRepos();
 		if (data.repoDel !== undefined) {
 			if (state.pickSt) {
 				state.pickSt = tagPickerApi().removeRepo(state.pickSt, data.repoDel);
@@ -11138,16 +11138,16 @@
 			return;
 		}
 		if (tm.classList.contains('tmp-cancel')) return hidePicker();
-		if (tm.classList.contains('tmp-submit')) return submitPickerForm();
-		if (tm.classList.contains('tm-more-teams')) return fetchTeams(true);
-		if (tm.classList.contains('tm-back')) {
+		if (tm.classList.contains('chondoi-gui2')) return submitPickerForm();
+		if (tm.classList.contains('doi-them-cacdoi')) return fetchTeams(true);
+		if (tm.classList.contains('doi-lui')) {
 			state.view = 'list';
 			state.side = false;
 			if (!state.team) state.activeId = '';
 			renderAll(false);
 			return;
 		}
-		if (tm.classList.contains('tm-gear')) {
+		if (tm.classList.contains('doi-gear')) {
 			if (state.side && state.tab === 'team') return hideSidePanel();
 			return showSidePanel('team', tm);
 		}
@@ -11156,7 +11156,7 @@
 			return showSidePanel('jobs', tm);
 		}
 		if (data.openTeam) return showSidePanel('team', tm);
-		if (tm.classList.contains('tm-close')) return hideSidePanel();
+		if (tm.classList.contains('doi-dong')) return hideSidePanel();
 		if (data.tab) {
 			// Pressing Info from the archive returns to Info itself.
 			if (data.tab === 'info') state.assets = null;
@@ -11190,27 +11190,27 @@
 			state.pending = null;
 			state.plusOpen = false;
 			renderComposer();
-			var field = state.el.querySelector('.tm-input');
+			var field = state.el.querySelector('.doi-o');
 			if (field) field.focus();
 			return;
 		}
-		if (tm.classList.contains('tm-send')) return sendFn();
-		if (tm.classList.contains('tm-older')) return fetchOlder();
+		if (tm.classList.contains('doi-gui')) return sendFn();
+		if (tm.classList.contains('doi-cu')) return fetchOlder();
 		if (data.mention) return chooseMention(data.mention);
 		if (data.skill) return chooseSkill(data.skill);
 		if (data.unmention) return dropMention(data.unmention);
-		if (tm.classList.contains('tm-search-btn')) {
+		if (tm.classList.contains('doi-tim-nut')) {
 			state.searchOpen = !state.searchOpen;
 			if (!state.searchOpen) {
 				state.searchResults = null;
 				state.searchQuery = '';
 			}
 			renderHeader();
-			var sIdx = state.el.querySelector('.tm-search-input');
+			var sIdx = state.el.querySelector('.doi-tim-o');
 			if (sIdx && state.searchOpen) sIdx.focus();
 			return;
 		}
-		if (tm.classList.contains('tm-search-go')) return doSearch();
+		if (tm.classList.contains('doi-tim-di')) return doSearch();
 		if (data.quoteSrc) return gotoQuoted(tm);
 		if (data.jump) {
 			var hereEl = state.el.querySelector('.tm-msgs [data-mid="' + Number(data.jump) + '"]');
@@ -11224,13 +11224,13 @@
 			}
 			return scrollToMsg(data.jump, data.ts);
 		}
-		if (tm.classList.contains('tm-jump-back')) {
+		if (tm.classList.contains('doi-jump-lui')) {
 			state.jumped = null;
 			fetchMessages(false);
 			return;
 		}
 		if (tm.classList.contains('tm-at-jump')) return jumpBtn();
-		if (tm.classList.contains('tm-filter-clear')) {
+		if (tm.classList.contains('doi-loc-xoa3')) {
 			state.filterTask = '';
 			renderFilterbar();
 			fetchMessages(false);
@@ -11247,7 +11247,7 @@
 			renderMessages(false);
 			return;
 		}
-		if ((data.task && tm.classList.contains('tm-tag')) || data.viewTask) {
+		if ((data.task && tm.classList.contains('doi-nhan')) || data.viewTask) {
 			state.filterTask = data.task || data.viewTask;
 			if (data.viewTask && window.matchMedia && window.matchMedia('(max-width: 1060px)').matches)
 				state.side = false;
@@ -11450,7 +11450,7 @@
 				});
 		}
 		if (tm.classList.contains('tm-quality-save')) {
-			var qualityForm = tm.closest('.tm-quality-form');
+			var qualityForm = tm.closest('.doi-quality-phieu');
 			var qualityPolicy = qualityPolicyPayload({
 				enabled: qualityForm.querySelector('.tm-quality-enabled').checked,
 				limit_migration: qualityForm.querySelector('.tm-quality-migration').value,
@@ -11473,7 +11473,7 @@
 				});
 		}
 		if (tm.classList.contains('tm-template-save')) {
-			var teamForm = tm.closest('.tm-template-form');
+			var teamForm = tm.closest('.doi-template-phieu');
 			var parsedVal = parseCriteria(teamForm.querySelector('.tm-template-criteria').value);
 			if (parsedVal.bad.length || !parsedVal.criteria.length) return showNote(tr('teams.acc.bad'));
 			tm.disabled = true;
@@ -11552,7 +11552,7 @@
 			return;
 		}
 		if (data.jrSug) {
-			var jobTextArea = jobReplyBox() && jobReplyBox().querySelector('.tm-jr-ta');
+			var jobTextArea = jobReplyBox() && jobReplyBox().querySelector('.doi-jr-ta');
 			if (jobTextArea) {
 				jobTextArea.value =
 					(jobTextArea.value.trim() ? jobTextArea.value.trim() + ' ' : '') + tr(data.jrSug);
@@ -11642,9 +11642,9 @@
 		}
 		if (data.teamArchive) return changeTeamStatus('archived', tm);
 		if (data.teamUnarchive) return changeTeamStatus('active', tm);
-		if (tm.classList.contains('tm-caps-save')) return storeCaps();
+		if (tm.classList.contains('doi-caps-luu')) return storeCaps();
 		if (tm.classList.contains('tm-auth-save')) {
-			var seconds = state.el.querySelector('.tm-auth');
+			var seconds = state.el.querySelector('.doi-dnhap');
 			return request('POST', teamPath('/authority'), {
 				mode: 'full',
 				grant: readGrant(seconds),
@@ -11829,7 +11829,7 @@
 			return boxEl && boxEl.querySelector(selector);
 		};
 		var sayText = function (textVal, invalid) {
-			var msgText = node('.aa-upload-msg');
+			var msgText = node('.anhdd-tailen-tin');
 			if (msgText) {
 				msgText.textContent = textVal;
 				msgText.classList.toggle('loi', !!invalid);
@@ -11887,11 +11887,11 @@
 			uploadAvatar(ev.target);
 			return;
 		}
-		if (state.pickSt && ev.target.classList && ev.target.classList.contains('tmp-check')) {
+		if (state.pickSt && ev.target.classList && ev.target.classList.contains('chondoi-kiem')) {
 			pickerToggle(ev.target.getAttribute('data-pick-slug'));
 			return;
 		}
-		if (state.pickSt && ev.target.classList && ev.target.classList.contains('tmp-leader-pick')) {
+		if (state.pickSt && ev.target.classList && ev.target.classList.contains('chondoi-leader-chon')) {
 			state.pickSt = Object.assign({}, state.pickSt, {
 				leader: ev.target.value,
 				leaderTouched: true,
@@ -11978,7 +11978,7 @@
 		if (!suggestTeams && typeof window !== 'undefined' && window.NaotaSuggest) {
 			suggestTeams = window.NaotaSuggest.attach({
 				input: function () {
-					return state && state.el ? state.el.querySelector('.tm-input') : null;
+					return state && state.el ? state.el.querySelector('.doi-o') : null;
 				},
 				composing: function () {
 					return !!(state && state.composing && state.composing());
@@ -12038,7 +12038,7 @@
 
 	function handleKey(ev) {
 		// Job reply box: Ctrl/Cmd+Enter sends, Escape closes.
-		if (ev.target.classList && ev.target.classList.contains('tm-jr-ta')) {
+		if (ev.target.classList && ev.target.classList.contains('doi-jr-ta')) {
 			if (ev.key === 'Escape') {
 				ev.preventDefault();
 				jobReplyOpen('');
@@ -12070,13 +12070,13 @@
 		}
 		if (ev.key === 'Escape' && state.stripOpen) {
 			applyStrip(false);
-			var pillEl = state.el.querySelector('.tm-jobs .bg-pill');
+			var pillEl = state.el.querySelector('.doi-cv3 .bg-pill');
 			if (pillEl) pillEl.focus();
 			return;
 		}
 		if (
 			ev.target.classList &&
-			ev.target.classList.contains('tm-search-input') &&
+			ev.target.classList.contains('doi-tim-o') &&
 			ev.key === 'Enter'
 		) {
 			ev.preventDefault();
@@ -12106,11 +12106,11 @@
 				return;
 			}
 		}
-		if (ev.target.classList && ev.target.classList.contains('tm-input') && handleSuggestKey(ev))
+		if (ev.target.classList && ev.target.classList.contains('doi-o') && handleSuggestKey(ev))
 			return;
 		if (
 			ev.target.classList &&
-			ev.target.classList.contains('tm-input') &&
+			ev.target.classList.contains('doi-o') &&
 			suggestTeams &&
 			suggestTeams.onKeydown(ev)
 		)
@@ -12139,7 +12139,7 @@
 			ev.key === 'Enter'
 		) {
 			ev.preventDefault();
-			var searchVal = state.pickHost && state.pickHost.querySelector('.tmp-search-input');
+			var searchVal = state.pickHost && state.pickHost.querySelector('.chondoi-tim-o');
 			if (searchVal) searchVal.focus();
 			return;
 		}
@@ -12147,7 +12147,7 @@
 			hideRowMenu(true);
 			return;
 		}
-		if (ev.target.classList && ev.target.classList.contains('tm-rename-input')) {
+		if (ev.target.classList && ev.target.classList.contains('doi-rename-o')) {
 			if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
 				ev.preventDefault();
 				storeRename(ev.target.getAttribute('data-rename-for'), ev.target.value);
@@ -12162,7 +12162,7 @@
 		}
 		if (ev.key === 'Escape' && state.plusOpen) {
 			setPlusMenu(false);
-			var progressBar = state.el.querySelector('.tm-plus');
+			var progressBar = state.el.querySelector('.doi-cong2');
 			if (progressBar) progressBar.focus();
 			return;
 		}
@@ -12176,12 +12176,12 @@
 			ev.key === 'Escape' &&
 			state.replyTo &&
 			ev.target.classList &&
-			ev.target.classList.contains('tm-input')
+			ev.target.classList.contains('doi-o')
 		) {
 			state.replyTo = null;
 			state.pending = null;
 			renderComposer();
-			var rowIdx = state.el.querySelector('.tm-input');
+			var rowIdx = state.el.querySelector('.doi-o');
 			if (rowIdx) rowIdx.focus();
 			return;
 		}
@@ -12193,10 +12193,10 @@
 		var acts = msgActions();
 		// While recording, focus usually sits on the mic button; Enter there sends too.
 		var handleMic =
-			state.dictState !== 'idle' && ev.target.classList && ev.target.classList.contains('tm-mic');
+			state.dictState !== 'idle' && ev.target.classList && ev.target.classList.contains('doi-mic');
 		if (
 			ev.target.classList &&
-			(handleMic || ev.target.classList.contains('tm-input')) &&
+			(handleMic || ev.target.classList.contains('doi-o')) &&
 			acts &&
 			acts.enterSends(ev, state.composing && state.composing())
 		) {
@@ -12210,7 +12210,7 @@
 			APPROVAL_DRAFT.draft = ev.target.value;
 			return;
 		}
-		if (ev.target.classList.contains('tm-jr-ta')) {
+		if (ev.target.classList.contains('doi-jr-ta')) {
 			JOB_REPLY_DRAFT.draft = ev.target.value;
 			return;
 		}
@@ -12220,7 +12220,7 @@
 			renderArchive();
 			return;
 		}
-		if (state.pickSt && ev.target.classList.contains('tmp-search-input')) {
+		if (state.pickSt && ev.target.classList.contains('chondoi-tim-o')) {
 			state.pickSt.query = ev.target.value;
 			renderPicker('filter');
 			return;
@@ -12241,7 +12241,7 @@
 			state.pickSt.linkDraft = ev.target.value;
 			return;
 		}
-		if (ev.target.classList.contains('tm-info-fsearch')) {
+		if (ev.target.classList.contains('doi-tin2-fsearch')) {
 			infoQuery(ev.target.value);
 			return;
 		}
@@ -12249,7 +12249,7 @@
 			assetQuery(ev.target.value);
 			return;
 		}
-		if (ev.target.classList.contains('tm-input')) {
+		if (ev.target.classList.contains('doi-o')) {
 			state.pending =
 				state.pending && (state.pending.typed || state.pending.text) === ev.target.value.trim()
 					? state.pending
@@ -12392,7 +12392,7 @@
 	function listResizeConfig(pageEl) {
 		var COL_RESIZE = columnResize();
 		var sidePanel = function () {
-			var it = pageEl.querySelector('.tm-side');
+			var it = pageEl.querySelector('.doi-ben');
 			return it && !it.hidden ? it.getBoundingClientRect().width : 0;
 		};
 		return {
@@ -12449,7 +12449,7 @@
 
 	function wireListResize() {
 		var COL_RESIZE = columnResize(),
-			pageEl = state.el.querySelector('.tm-page'),
+			pageEl = state.el.querySelector('.doi-trang'),
 			listEl = state.el.querySelector('.tm-list');
 		if (!COL_RESIZE || !pageEl || !listEl) return;
 		var opt = listResizeConfig(pageEl);
@@ -12461,7 +12461,7 @@
 	// duplicates).
 	function wireSideResize(sidePanel) {
 		var COL_RESIZE = columnResize(),
-			pageEl = state.el.querySelector('.tm-page');
+			pageEl = state.el.querySelector('.doi-trang');
 		if (!COL_RESIZE || !pageEl || !sidePanel || sidePanel.hidden) return;
 		var opt = sideResizeConfig(pageEl);
 		COL_RESIZE.apply(opt);
@@ -12471,24 +12471,24 @@
 	// Card beside a team picture in strip mode: name, time, last line and badge.
 	function miniCardMarkup(rowEl) {
 		var COL_RESIZE = columnResize(),
-			pageEl = state.el.querySelector('.tm-page');
+			pageEl = state.el.querySelector('.doi-trang');
 		if (!COL_RESIZE || !pageEl || !pageEl.classList.contains('tm-mini')) return;
-		var avatarEl = rowEl.querySelector('.tm-gava, .tm-ava');
+		var avatarEl = rowEl.querySelector('.doi-gava, .tm-ava');
 		var txtVal = function (selector) {
 			var it = rowEl.querySelector(selector);
 			return it ? it.textContent.trim() : '';
 		};
-		var badgeEl = rowEl.querySelector('.tm-team-bottom .tm-badge');
+		var badgeEl = rowEl.querySelector('.tm-team-bottom .doi-huy');
 		// Same job-state colours as elsewhere (needs you red, running blue).
 		var stateObj = badgeEl
-			? badgeEl.classList.contains('tm-badge-owner')
+			? badgeEl.classList.contains('doi-huy-chu2')
 				? 'need'
-				: badgeEl.classList.contains('tm-badge-run')
+				: badgeEl.classList.contains('doi-huy-chay')
 					? 'run'
 					: ''
 			: '';
 		// without a job state the card shows the unread count
-		var unVal = rowEl.querySelector('.tm-team-bottom .tm-unread');
+		var unVal = rowEl.querySelector('.tm-team-bottom .doi-chuadoc');
 		COL_RESIZE.miniTip.show(rowEl, {
 			ava: avatarEl ? avatarEl.outerHTML : '',
 			name: txtVal('.tm-team-name'),
@@ -12503,7 +12503,7 @@
 	// and shows icons only (title keeps the name). Measured at runtime because font and language decide the
 	// width.
 	function fitTagBar() {
-		var barEl = state && state.el && state.el.querySelector('.tm-list-bar');
+		var barEl = state && state.el && state.el.querySelector('.doi-ds-thanh');
 		if (!barEl) return;
 		barEl.classList.remove('tm-chi-icon');
 		if (barEl.clientWidth && barEl.scrollWidth > barEl.clientWidth + 1)
@@ -12531,8 +12531,8 @@
 			COLUMN_STATE && msgsEl
 				? COLUMN_STATE.attach(msgsEl, {
 						buttonClass: 'nt-new-msg tm-new-msg',
-						msg: '.tm-msg',
-						hold: '.tm-hacts:hover, .tm-rx:hover',
+						msg: '.doi-tin',
+						hold: '.doi-hacts:hover, .tm-rx:hover',
 						key: 'data-mid',
 						followLoads: true,
 					})
@@ -12544,19 +12544,19 @@
 		state.atBtn.className = 'tm-at-jump';
 		wireListResize();
 		node.addEventListener('mouseover', function (ev) {
-			var rowEl = ev.target.closest && ev.target.closest('.tm-team');
+			var rowEl = ev.target.closest && ev.target.closest('.doi-doi');
 			if (rowEl && !rowEl.contains(ev.relatedTarget)) miniCardMarkup(rowEl);
 		});
 		node.addEventListener('mouseout', function (ev) {
-			var rowEl = ev.target.closest && ev.target.closest('.tm-team');
+			var rowEl = ev.target.closest && ev.target.closest('.doi-doi');
 			if (rowEl && !rowEl.contains(ev.relatedTarget) && columnResize())
 				columnResize().miniTip.hide();
 		});
 		node.addEventListener('focusin', function (ev) {
-			if (ev.target.classList && ev.target.classList.contains('tm-team')) miniCardMarkup(ev.target);
+			if (ev.target.classList && ev.target.classList.contains('doi-doi')) miniCardMarkup(ev.target);
 		});
 		node.addEventListener('focusout', function (ev) {
-			if (ev.target.classList && ev.target.classList.contains('tm-team') && columnResize())
+			if (ev.target.classList && ev.target.classList.contains('doi-doi') && columnResize())
 				columnResize().miniTip.hide();
 		});
 		node.addEventListener('click', handleClick);
@@ -12576,7 +12576,7 @@
 		// Leaving an inline rename saves it (unless a redraw already removed the box).
 		node.addEventListener('focusout', function (ev) {
 			var it = ev.target;
-			if (!it.classList || !it.classList.contains('tm-rename-input')) return;
+			if (!it.classList || !it.classList.contains('doi-rename-o')) return;
 			setTimeout(function () {
 				if (!it.isConnected || it === document.activeElement) return;
 				if (state.renaming || state.renamingHead)
@@ -12597,7 +12597,7 @@
 			state.swallowClick = false;
 			if (ev.pointerType === 'mouse') return; // mice have hover buttons; a held mouse selects text
 			// Long press a row: open its pin menu and swallow the click fired on release.
-			var rowEl = ev.target.closest && ev.target.closest('.tm-team');
+			var rowEl = ev.target.closest && ev.target.closest('.doi-doi');
 			if (!rowEl) return;
 			cancelHold();
 			hoverX = ev.clientX;
@@ -12617,7 +12617,7 @@
 				return;
 			}
 			// Right click on a row (desktop): pin menu instead of the browser menu.
-			var rowEl = ev.target.closest && ev.target.closest('.tm-team');
+			var rowEl = ev.target.closest && ev.target.closest('.doi-doi');
 			if (rowEl) {
 				ev.preventDefault();
 				showRowMenu(rowEl.getAttribute('data-team'));
@@ -12641,8 +12641,8 @@
 		var SWIPE = typeof window !== 'undefined' && window.NaotaMsgSwipe;
 		if (SWIPE) {
 			state.unswipe = SWIPE.bind(node, {
-				selector: '.tm-msg',
-				bubble: '.tm-bubble',
+				selector: '.doi-tin',
+				bubble: '.doi-bubble',
 				can: function (msg) {
 					return !msg.classList.contains('is-sheet') && !msg.classList.contains('tm-msg-pending');
 				},
@@ -12655,8 +12655,8 @@
 		var MSG_PRESS = typeof window !== 'undefined' && window.NaotaMsgPress;
 		if (MSG_PRESS) {
 			state.unpress = MSG_PRESS.bind(node, {
-				selector: '.tm-msg',
-				bubble: '.tm-bubble',
+				selector: '.doi-tin',
+				bubble: '.doi-bubble',
 				holdOn: '.tm-rx-btn',
 				emoji: REACTIONS,
 				canReact: function (msg) {

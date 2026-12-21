@@ -54,7 +54,7 @@ check(
   /<script src="\/static\/app\.js\?v=/.test(html) &&
     !all.some((u) => /\/app\.js/.test(u)) &&
     /window\.openStudio = /.test(read('dashboard/app.js')) &&
-    /getElementById\('studioOpenBtn'\)/.test(read('dashboard/app.js')) &&
+    /getElementById\('xuong2MoNut'\)/.test(read('dashboard/app.js')) &&
     !/window\.openStudio = /.test(read('dashboard/studio.js')),
 );
 check(

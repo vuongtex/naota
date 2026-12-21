@@ -65,7 +65,7 @@ check(
 const html = TM.bodyHtml({ content: sent, meta: {}, ts: 1 }, true);
 check(
   "the owner's bubble shows a /skill chip and the words, not the block",
-  html.indexOf('tm-skill-chip') >= 0 &&
+  html.indexOf('doi-kynang-the') >= 0 &&
     html.indexOf('/viet-email') >= 0 &&
     html.indexOf('[SKILL') < 0 &&
     html.indexOf('gửi khách sỉ') >= 0,
@@ -106,8 +106,8 @@ check(
 check(
   'the chip and the picker have styles',
   css.indexOf('.tm-chip-gh') >= 0 &&
-    css.indexOf('.tm-skill-chip') >= 0 &&
-    css.indexOf('.tm-gh-pop') >= 0,
+    css.indexOf('.doi-kynang-the') >= 0 &&
+    css.indexOf('.doi-gh-noi') >= 0,
 );
 
 // ───────────── team-github.js pure helpers ─────────────

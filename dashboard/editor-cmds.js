@@ -1,7 +1,7 @@
 /* editor-cmds.js - the one command table of the .md editor (file tree editor and chat edit panel).
 
    CMDS drives the toolbar buttons (console.js _neBuildToolbar), the keyboard shortcuts and the "/"
-   menu of the render pane .ne-wys. Each command has an action per mode: wys (contenteditable,
+   menu of the render pane .sua-wys. Each command has an action per mode: wys (contenteditable,
    document.execCommand) and src (the raw markdown textarea); ctx.mode() says which runs.
    DOM code sits inside `if (typeof document !== 'undefined')`; the pure logic runs under node. */
 (function () {
@@ -548,10 +548,10 @@
 	// The DOM part
 	if (typeof document !== 'undefined') {
 		// Work out which editor an event happened in. Listening on document (as task-suggest.js
-		// does) means no editor needs its own setup: anything using the .ne-wys / .ne-src classes works.
+		// does) means no editor needs its own setup: anything using the .sua-wys / .sua-nguon classes works.
 		function editorContext(target) {
 			if (!target || !target.closest) return null;
-			var richPane = target.closest('.ne-wys');
+			var richPane = target.closest('.sua-wys');
 			if (richPane) {
 				var host = richPane.parentElement;
 				return {
@@ -559,17 +559,17 @@
 						return 'wys';
 					},
 					wys: richPane,
-					ta: host ? host.querySelector('.ne-src textarea') : null,
+					ta: host ? host.querySelector('.sua-nguon textarea') : null,
 				};
 			}
-			if (!target.closest('.ne-src') || target.tagName !== 'TEXTAREA') return null;
-			var panes = target.closest('.ne-panes');
+			if (!target.closest('.sua-nguon') || target.tagName !== 'TEXTAREA') return null;
+			var panes = target.closest('.sua-panes');
 			return {
 				mode: function () {
 					return 'source';
 				},
 				ta: target,
-				wys: panes ? panes.querySelector('.ne-wys') : null,
+				wys: panes ? panes.querySelector('.sua-wys') : null,
 			};
 		}
 		// note-images.js uses this same lookup rather than keeping a copy of its own.
@@ -604,20 +604,20 @@
 		}
 
 		function menuRow(cmd, index) {
-			var cls = index === menu.picked ? 'ec-item sel' : 'ec-item';
+			var cls = index === menu.picked ? 'lenh-muc sel' : 'lenh-muc';
 			return (
 				'<div class="' +
 				cls +
 				'" data-i="' +
 				index +
 				'">' +
-				'<span class="ec-ic">' +
+				'<span class="lenh-hinh">' +
 				api.btnHtml(cmd) +
 				'</span>' +
-				'<span class="ec-lb">' +
+				'<span class="lenh-lb">' +
 				escapeHtml(labelOf(cmd)) +
 				'</span>' +
-				'<span class="ec-key">' +
+				'<span class="lenh-khoa">' +
 				escapeHtml(keyLabel(cmd)) +
 				'</span></div>'
 			);
@@ -628,21 +628,21 @@
 			// The menu can be taller than its box: keep the highlighted row in view, otherwise
 			// arrowing down past the edge leaves the user unable to see where they are.
 			try {
-				var current = popup.querySelector('.ec-item.sel');
+				var current = popup.querySelector('.lenh-muc.sel');
 				if (current && current.scrollIntoView) current.scrollIntoView({ block: 'nearest' });
 			} catch {}
 		}
 
 		function createPopup() {
 			popup = document.createElement('div');
-			popup.className = 'ec-pop';
+			popup.className = 'lenh-noi';
 			document.body.appendChild(popup);
 			// Keep the caret in the editor while clicking the menu.
 			popup.addEventListener('mousedown', function (ev) {
 				ev.preventDefault();
 			});
 			popup.addEventListener('click', function (ev) {
-				var row = ev.target.closest('.ec-item');
+				var row = ev.target.closest('.lenh-muc');
 				if (row) pickItem(+row.dataset.i);
 			});
 		}
@@ -798,7 +798,7 @@
 		);
 
 		document.addEventListener('mousedown', function (ev) {
-			if (popup && !ev.target.closest('.ec-pop')) closeMenu();
+			if (popup && !ev.target.closest('.lenh-noi')) closeMenu();
 		});
 
 		// Enter continues list / task lines, Tab indents, typing "- " makes a list. The render pane
@@ -1000,7 +1000,7 @@
 		// or the "/" menu or the task suggestion menu being open.
 		function yieldKey(ev) {
 			if (ev.isComposing || ev.keyCode === 229) return true;
-			return Boolean(popup || document.querySelector('.ts-pop'));
+			return Boolean(popup || document.querySelector('.soviec-noi'));
 		}
 
 		function enterInSource(ev, sourceArea) {
@@ -1017,7 +1017,7 @@
 				if (ev.key !== 'Enter' || ev.defaultPrevented) return;
 				var withModifier = ev.shiftKey || ev.ctrlKey || ev.metaKey || ev.altKey;
 				if (ev.isComposing || ev.keyCode === 229 || withModifier) return;
-				if (popup || document.querySelector('.ts-pop')) return;
+				if (popup || document.querySelector('.soviec-noi')) return;
 				var editCtx = editorContext(ev.target);
 				if (!editCtx) return;
 				if (editCtx.mode() === 'source') {

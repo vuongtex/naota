@@ -46,21 +46,21 @@ const C = { you: 3, ai: 9, owner: 2, log: 6 };
 const wb = V.whoButtonHtml('you', C, I);
 check(
   'the button shows the current view, its count and a chevron',
-  /ib-dot w-you"><\/span><span class="ib-who-t">ib\.wq_you<\/span><span class="ib-qn you">3<\/span>\[chevron-down\]/.test(
+  /hthu-cham w-you"><\/span><span class="ib-who-t">ib\.wq_you<\/span><span class="hthu-qn you">3<\/span>\[chevron-down\]/.test(
     wb,
   ),
 );
 check(
   "'All' counts every chat, logged ones included",
-  /\[inbox\]<span class="ib-who-t">ib\.wq_all<\/span><span class="ib-qn">20/.test(
+  /\[inbox\]<span class="ib-who-t">ib\.wq_all<\/span><span class="hthu-qn">20/.test(
     V.whoButtonHtml('', C, I),
   ),
 );
 check('an unknown view falls back to All', /ib\.wq_all/.test(V.whoButtonHtml('x', C, I)));
 check(
   'no counts yet (first paint): no numbers',
-  V.whoButtonHtml('', null, I).indexOf('ib-qn') < 0 &&
-    V.whoMenuHtml('', null, I).indexOf('ib-qn') < 0,
+  V.whoButtonHtml('', null, I).indexOf('hthu-qn') < 0 &&
+    V.whoMenuHtml('', null, I).indexOf('hthu-qn') < 0,
 );
 const wm = V.whoMenuHtml('ai', C, I);
 check(
@@ -70,11 +70,11 @@ check(
 check(
   'each option says what it means and how many',
   ['you', 'ai', 'owner', 'all'].every((w) => wm.indexOf('ib.wq_' + w + '_d') > 0) &&
-    /ib\.wq_owner<\/b><small>ib\.wq_owner_d<\/small><\/span><span class="ib-qn">2/.test(wm),
+    /ib\.wq_owner<\/b><small>ib\.wq_owner_d<\/small><\/span><span class="hthu-qn">2/.test(wm),
 );
 check(
   'the current option is checked, the others not',
-  /class="ib-wm-o on" role="menuitemradio" aria-checked="true" data-who="ai"/.test(wm) &&
+  /class="hthu-wm-o5 on" role="menuitemradio" aria-checked="true" data-who="ai"/.test(wm) &&
     (wm.match(/aria-checked="false"/g) || []).length === 3 &&
     /\[check\]/.test(wm),
 );
@@ -113,11 +113,11 @@ const pk = V.pickerHtml(
 );
 check(
   "picker: search box, 'All channels' with the total 'Needs you', then each channel with its real logo",
-  /class="ib-pk-q"/.test(pk) &&
-    /ib-pk-all"> ?<span class="ib-pk-logo">\[layers\]/.test(pk.replace(' checked', '')) &&
-    /<span class="ib-cnt">5<\/span>/.test(pk) &&
-    /<span class="ib-pk-glogo"><zalo><\/span><span class="ib-pk-gname">N:zalo<\/span>/.test(pk) &&
-    /<span class="ib-pk-glogo"><telegram><\/span><span class="ib-pk-gname">N:telegram<\/span>/.test(
+  /class="hthu-pk-q"/.test(pk) &&
+    /ib-pk-all"> ?<span class="hthu-pk-logo">\[layers\]/.test(pk.replace(' checked', '')) &&
+    /<span class="hthu-cnt">5<\/span>/.test(pk) &&
+    /<span class="hthu-pk-glogo"><zalo><\/span><span class="hthu-pk-gname">N:zalo<\/span>/.test(pk) &&
+    /<span class="hthu-pk-glogo"><telegram><\/span><span class="hthu-pk-gname">N:telegram<\/span>/.test(
       pk,
     ),
 );
@@ -125,9 +125,9 @@ check(
 // the right end (after the name and the count), never first like an account row's.
 check(
   'a channel title: logo, name, how many accounts, then its tick at the right end',
-  /<label class="ib-pk-grp" title="ib\.pk_grp_all#N:telegram">[\s\S]*?<span class="ib-pk-gn">2<\/span><input type="checkbox" class="ib-pk-ch" aria-label="ib\.pk_grp_all#N:telegram" data-ch="telegram"/.test(
+  /<label class="hthu-pk-grp" title="ib\.pk_grp_all#N:telegram">[\s\S]*?<span class="hthu-pk-gn">2<\/span><input type="checkbox" class="ib-pk-ch" aria-label="ib\.pk_grp_all#N:telegram" data-ch="telegram"/.test(
     pk,
-  ) && !/<label class="ib-pk-grp"[^>]*><input/.test(pk),
+  ) && !/<label class="hthu-pk-grp"[^>]*><input/.test(pk),
 );
 check(
   "each nick or Page has a checkbox, its bot (or 'no A.I. yet') and its own 'Needs you' count",
@@ -135,7 +135,7 @@ check(
     /data-k="zalo:1">/.test(pk) &&
     /ib\.pk_ai#CSKH/.test(pk) &&
     /ib\.pk_no_ai/.test(pk) &&
-    /data-k="telegram:a" checked><span class="ib-pk-logo"><telegram><\/span><span class="ib-pk-t"><b>Nước mắm &lt;Cô Ba&gt;/.test(
+    /data-k="telegram:a" checked><span class="hthu-pk-logo"><telegram><\/span><span class="hthu-pk-chu"><b>Nước mắm &lt;Cô Ba&gt;/.test(
       pk,
     ),
 );
@@ -198,14 +198,14 @@ check(
 // ---- 4. conversations.js: layout, Info panel ----
 check(
   'three columns: list | chat | Info',
-  /<div class="ht-listcol">[\s\S]*<div class="ht-thread">[\s\S]*<div class="ht-info" hidden><\/div>/.test(
+  /<div class="hthoai-listcol">[\s\S]*<div class="hthoai-luong">[\s\S]*<div class="hthoai-tin2" hidden><\/div>/.test(
     CV,
   ),
 );
 check(
   "rows: coloured edge by who, avatar with the channel logo (a comment or an Instagram chat gets its own), 'A.I.:' or 'You:' before the last message",
-  /'<button type="button" class="ht-item w-' \+\s*whoKey/.test(CV) &&
-    /'<span class="ib-kl">' \+\s*badgeOf\(conv, '21px'\)/.test(CV) &&
+  /'<button type="button" class="hthoai-muc w-' \+\s*whoKey/.test(CV) &&
+    /'<span class="hthu-kl">' \+\s*badgeOf\(conv, '21px'\)/.test(CV) &&
     /return channelLogo\(conv\.channel, px\);/.test(CV) &&
     /conv\.last_sender_type === 'ai'\s*\? window\.t\('ib\.pre_ai'\)/.test(CV),
 );
@@ -227,10 +227,10 @@ const PI = CV.slice(
 );
 check(
   'Info: customer, phone and email (private chats), tags, note, A.I. in this chat, channel',
-  /ib-kh/.test(PI) &&
+  /hthu-kh/.test(PI) &&
     /conv\.chat_type !== 'group' \|\| phoneNo \? contactLine\(conv, 'phone', phoneNo\)/.test(PI) &&
     /conv\.chat_type !== 'group' \|\| mail \? contactLine\(conv, 'email', mail\)/.test(PI) &&
-    /class="ht-tagrow"/.test(PI) &&
+    /class="hthoai-tagrow"/.test(PI) &&
     /class="ib-notebox"/.test(PI) &&
     /ib\.i_ai/.test(PI) &&
     /ib\.i_channel/.test(PI),
@@ -258,7 +258,7 @@ check(
   'Info: a private chat shows the customer profile in its own section, a group or a comment thread keeps the plain note',
   /var hasProf = hasProfile\(conv\)/.test(PI) &&
     /function hasProfile\(conv\) \{\s*return !!\(conv && conv\.profile_chat\);\s*\}/.test(CV) &&
-    /class="ib-sec ib-prof"/.test(PI) &&
+    /class="hthu-sec ib-prof"/.test(PI) &&
     /\(hasProf \? '' : noteHtml\)/.test(PI) &&
     /t\(hasProf \? 'ib\.i_profile_ph' : isGroup \? 'ib\.i_note_group_ph' : 'ib\.i_note_ph'\)/.test(
       PI,
@@ -277,7 +277,7 @@ check(
 check(
   "the profile's explanation sits behind the (i) button, and the panel says when the A.I. last wrote it",
   /info\.body\(esc\(t\('ib\.i_profile_info'\)\)\)/.test(PI) &&
-    /conv\.profile_at\s*\? '<p class="ib-hint ib-prof-at">'/.test(PI) &&
+    /conv\.profile_at\s*\? '<p class="hthu-nhac hthu-prof-at">'/.test(PI) &&
     /conv\.note \|\| '',\s*conv\.profile_at \|\| 0/.test(CV),
 );
 check(
@@ -315,8 +315,8 @@ check(
 // ---- 5. CSS ----
 check(
   'CSS: Info is a third column on wide screens and slides over the chat below 1200px, inside the page box',
-  /\.ht-info \{ width: 320px; flex: none;/.test(CSS) &&
-    /@media \(max-width: 1200px\) \{\s*\.ib-v5 \.ht-info \{ position: absolute;/.test(CSS),
+  /\.hthoai-tin2 \{ width: 320px; flex: none;/.test(CSS) &&
+    /@media \(max-width: 1200px\) \{\s*\.hthu-v5 \.hthoai-tin2 \{ position: absolute;/.test(CSS),
 );
 check(
   'CSS: the four who colours have light-theme values too',

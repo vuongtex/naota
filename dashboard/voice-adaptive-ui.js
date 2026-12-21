@@ -131,7 +131,7 @@
 
 		function buildPanel() {
 			const panel = document.createElement('div');
-			Object.assign(panel, { id: BOX_ID, className: 'adaptive-draft-controls', hidden: true });
+			Object.assign(panel, { id: BOX_ID, className: 'thichung-nhap-dieukhien', hidden: true });
 			const status = document.createElement('span');
 			status.dataset.status = '';
 			status.setAttribute('role', 'status');

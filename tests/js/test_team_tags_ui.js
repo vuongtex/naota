@@ -48,7 +48,7 @@ check(
   ws.includes('window.NaotaTagPicker.barHtml({') &&
     ws.includes('menuEl.innerHTML = picker.pickerHtml(pickerRows(entry, currentList()))') &&
     /picker\.bind\(\s*menuEl,\s*\{/.test(ws) &&
-    !ws.includes('class="ws-tag-new"'),
+    !ws.includes('class="kgian-nhan-moi"'),
 );
 check(
   'the Teams page uses the same module and the shared dropdown (NaotaChatSide.menu)',
@@ -87,14 +87,14 @@ check(
 
 let h = TM.tagBarHtml(teams, 'q4');
 check(
-  'filter bar: the Partners bar (cs-proj-cur) with the chosen tag and the clear button',
-  h.includes('class="cs-proj-cur"') && h.includes('Q4') && h.includes('class="cs-proj-x"'),
+  'filter bar: the Partners bar (phien-duan-cur) with the chosen tag and the clear button',
+  h.includes('class="phien-duan-cur"') && h.includes('Q4') && h.includes('class="phien-duan-x"'),
   h,
 );
 check(
   'filter bar with no filter: All teams, no clear button',
   TM.tagBarHtml(teams, '').includes(vi['teams.tags_all']) &&
-    !TM.tagBarHtml(teams, '').includes('cs-proj-x'),
+    !TM.tagBarHtml(teams, '').includes('phien-duan-x'),
 );
 const picked = [];
 const rows = TM.tagMenuRows(teams, '', (k) => picked.push(k));
@@ -123,9 +123,9 @@ check(
 h = TM.teamListHtml([teams[0]], '', 400, 'a', '', 'a');
 check(
   'row menu in tag mode shows the Partners picker (back, new tag box, check rows)',
-  h.includes('tm-tag-menu') &&
+  h.includes('doi-nhan-bang') &&
     h.includes('data-act="quay"') &&
-    h.includes('class="ws-tag-new"') &&
+    h.includes('class="kgian-nhan-moi"') &&
     /role="menuitemcheckbox" aria-checked="true"[^>]*data-tag="Web bán hàng"/.test(h),
   h,
 );

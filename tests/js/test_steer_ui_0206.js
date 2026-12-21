@@ -44,7 +44,7 @@ check(
 check(
   'the message shows at once with a status line, input cleared',
   /appendUserMessage\(note, fileAtts\)/.test(g) &&
-    /steer-note/.test(g) &&
+    /lai-ghi/.test(g) &&
     /chatInput\.value = '';/.test(g),
 );
 check('files attached go along as their paths', /'\\uD83D\\uDCCE ' \+ item\.path/.test(g));

@@ -196,11 +196,11 @@
 		const brain = currentBrain();
 		const known = counts[brain.value];
 		const size = known ? nodeCount(known) : brain.notes;
-		const sizeHtml = size ? `<span class="bp-btn-n">${esc(size)}</span>` : '';
+		const sizeHtml = size ? `<span class="chonnao-nut-so">${esc(size)}</span>` : '';
 		button.innerHTML =
-			`<span class="bp-btn-name">${esc(brain.label)}</span>` +
+			`<span class="chonnao-nut-ten">${esc(brain.label)}</span>` +
 			sizeHtml +
-			`<span class="bp-btn-chev">${icon('chevron-down')}</span>`;
+			`<span class="chonnao-nut-mui">${icon('chevron-down')}</span>`;
 		button.title = size ? brain.label + ' · ' + rowCountText(brain) : brain.label;
 		button.setAttribute(
 			'aria-label',
@@ -243,11 +243,11 @@
 	function onDragOver(e) {
 		if (panel.view !== 'import') return;
 		e.preventDefault();
-		const zone = dom.list.querySelector('.bp-drop');
+		const zone = dom.list.querySelector('.chonnao-tha');
 		if (zone) zone.classList.add('over');
 	}
 	function onDragLeave() {
-		const zone = dom.list.querySelector('.bp-drop');
+		const zone = dom.list.querySelector('.chonnao-tha');
 		if (zone) zone.classList.remove('over');
 	}
 	function onDrop(e) {
@@ -265,7 +265,7 @@
 			focusRow(0);
 		}
 		if (e.key === 'Enter') {
-			const firstRow = dom.list.querySelector('.bp-row');
+			const firstRow = dom.list.querySelector('.chonnao-hang');
 			if (firstRow) {
 				e.preventDefault();
 				pick(firstRow.dataset.value);
@@ -276,29 +276,29 @@
 	function build() {
 		if (dom.pop) return;
 		const shade = document.createElement('div');
-		shade.className = 'bp-shade';
+		shade.className = 'chonnao-bong';
 		shade.addEventListener('click', closePanel);
 		const pop = document.createElement('div');
 		pop.className = 'bp-pop';
 		pop.setAttribute('role', 'dialog');
 		pop.setAttribute('aria-modal', 'true');
 		pop.innerHTML = [
-			'<div class="bp-head"><span class="bp-title"></span><button type="button" class="bp-head-btn"></button></div>',
-			`<div class="bp-search-wrap"><span class="bp-search-ic">${icon('search')}</span>`,
-			'<input type="search" class="bp-search" autocomplete="off" spellcheck="false"></div>',
-			'<div class="bp-hint" hidden></div><div class="bp-err" hidden></div>',
+			'<div class="chonnao-dau"><span class="chonnao-tde"></span><button type="button" class="chonnao-dau-nut"></button></div>',
+			`<div class="chonnao-tim-bao"><span class="chonnao-tim-hinh">${icon('search')}</span>`,
+			'<input type="search" class="chonnao-tim" autocomplete="off" spellcheck="false"></div>',
+			'<div class="chonnao-nhac" hidden></div><div class="chonnao-loi" hidden></div>',
 			'<div class="bp-list" role="listbox"></div>',
-			'<div class="bp-foot"></div>',
+			'<div class="chonnao-chan"></div>',
 		].join('');
 		Object.assign(dom, {
 			shade: shade,
 			pop: pop,
 			list: pop.querySelector('.bp-list'),
-			foot: pop.querySelector('.bp-foot'),
-			search: pop.querySelector('.bp-search'),
-			headBtn: pop.querySelector('.bp-head-btn'),
-			hint: pop.querySelector('.bp-hint'),
-			err: pop.querySelector('.bp-err'),
+			foot: pop.querySelector('.chonnao-chan'),
+			search: pop.querySelector('.chonnao-tim'),
+			headBtn: pop.querySelector('.chonnao-dau-nut'),
+			hint: pop.querySelector('.chonnao-nhac'),
+			err: pop.querySelector('.chonnao-loi'),
 		});
 		dom.search.addEventListener('input', () => {
 			panel.query = dom.search.value;
@@ -340,7 +340,7 @@
 	function drawHead() {
 		const { reorder, view, note } = panel;
 		const importing = view === 'import';
-		dom.pop.querySelector('.bp-title').textContent = headTitle();
+		dom.pop.querySelector('.chonnao-tde').textContent = headTitle();
 		dom.headBtn.innerHTML = reorder
 			? esc(t('bpick.done', null, 'Done'))
 			: icon('arrow-up-down') + ' ' + esc(t('bpick.reorder', null, 'Reorder'));
@@ -348,7 +348,7 @@
 		dom.headBtn.disabled = panel.saving;
 		dom.headBtn.hidden = importing || (!reorder && movableBrains().length < 2);
 		const longList = listBrains().length > 6;
-		dom.pop.querySelector('.bp-search-wrap').hidden = reorder || importing || !longList;
+		dom.pop.querySelector('.chonnao-tim-bao').hidden = reorder || importing || !longList;
 		dom.search.placeholder = t('bpick.search', null, 'Find a brain');
 		dom.hint.hidden = !reorder && !(note && view === 'list');
 		dom.hint.textContent = reorder
@@ -363,10 +363,10 @@
 		if (!dom.foot.firstChild) {
 			dom.foot.innerHTML = FOOT_BUTTONS.map(
 				([kind, glyph]) =>
-					`<button type="button" class="bp-fbtn" data-foot="${kind}">${icon(glyph)}<span></span></button>`,
+					`<button type="button" class="chonnao-fbtn" data-foot="${kind}">${icon(glyph)}<span></span></button>`,
 			).join('');
 		}
-		const labels = dom.foot.querySelectorAll('.bp-fbtn span');
+		const labels = dom.foot.querySelectorAll('.chonnao-fbtn span');
 		FOOT_BUTTONS.forEach(([, , key, english], i) => {
 			labels[i].textContent = t(key, null, english);
 		});
@@ -376,19 +376,19 @@
 
 	function nameHtml(brain) {
 		const sub = rowCountText(brain);
-		const subSpan = sub ? `<span class="bp-sub">${esc(sub)}</span>` : '';
-		return `<span class="bp-name"><span class="bp-label">${esc(brain.label)}</span>${subSpan}</span>`;
+		const subSpan = sub ? `<span class="chonnao-duoi">${esc(sub)}</span>` : '';
+		return `<span class="chonnao-ten"><span class="chonnao-nhan2">${esc(brain.label)}</span>${subSpan}</span>`;
 	}
 	function arrowHtml(step, labelKey, english, glyph, disabled) {
 		const label = esc(t(labelKey, null, english));
 		const off = disabled ? ' disabled' : '';
-		return `<button type="button" class="bp-arrow" data-move="${step}" aria-label="${label}"${off}>${icon(glyph)}</button>`;
+		return `<button type="button" class="chonnao-muiten" data-move="${step}" aria-label="${label}"${off}>${icon(glyph)}</button>`;
 	}
 	function reorderRowHtml(brain, index, total) {
 		const gripTitle = esc(t('bpick.drag', null, 'Drag to move'));
 		return (
-			`<div class="bp-row bp-move" data-i="${index}" data-value="${esc(brain.value)}">` +
-			`<span class="bp-grip" title="${gripTitle}">${icon('arrow-up-down')}</span>` +
+			`<div class="chonnao-hang chonnao-move" data-i="${index}" data-value="${esc(brain.value)}">` +
+			`<span class="chonnao-cam" title="${gripTitle}">${icon('arrow-up-down')}</span>` +
 			nameHtml(brain) +
 			arrowHtml(-1, 'bpick.up', 'Move up', 'arrow-up', index === 0) +
 			arrowHtml(1, 'bpick.down', 'Move down', 'arrow-down', index === total - 1) +
@@ -399,8 +399,8 @@
 		const chosen = brain.value === select.value;
 		const initial = (brain.label || '?').trim().charAt(0).toUpperCase();
 		return (
-			`<div class="bp-row${chosen ? ' on' : ''}" role="option" tabindex="0" aria-selected="${chosen}" data-value="${esc(brain.value)}">` +
-			`<span class="bp-dot">${esc(initial)}</span>` +
+			`<div class="chonnao-hang${chosen ? ' on' : ''}" role="option" tabindex="0" aria-selected="${chosen}" data-value="${esc(brain.value)}">` +
+			`<span class="chonnao-cham">${esc(initial)}</span>` +
 			nameHtml(brain) +
 			`<span class="bp-acts">${actionsHtml(brain)}</span></div>` +
 			rowFormHtml(brain)
@@ -411,7 +411,7 @@
 		const danger = act === 'delete' || act === 'forget' ? ' bp-act-del' : '';
 		const text = esc(label);
 		const off = disabled ? ' disabled' : '';
-		return `<button type="button" class="bp-act${danger}" data-act="${act}" title="${text}" aria-label="${text}"${off}>${icon(glyph)}</button>`;
+		return `<button type="button" class="chonnao-lam1${danger}" data-act="${act}" title="${text}" aria-label="${text}"${off}>${icon(glyph)}</button>`;
 	}
 	// A managed brain gets Export, Rename, Default and Delete; an outside folder only "remove from the list".
 	// The default brain wears a filled star; every other brain has a star button that makes it the default. That is
@@ -423,7 +423,7 @@
 		let star;
 		if (isDefault) {
 			const label = esc(t('bpick.is_default', null, 'Default brain'));
-			star = `<span class="bp-act bp-act-star on" role="img" title="${label}" aria-label="${label}">${icon('star', { cls: 'ic-fill' })}</span>`;
+			star = `<span class="chonnao-lam1 bp-act-star on" role="img" title="${label}" aria-label="${label}">${icon('star', { cls: 'hinh-to2' })}</span>`;
 		} else {
 			star = actBtn(
 				'default',
@@ -446,7 +446,7 @@
 		);
 	}
 	const messageHtml = (text, extraClass) =>
-		`<div class="bp-form-msg${extraClass ? ' ' + extraClass : ''}">${esc(text)}</div>`;
+		`<div class="chonnao-phieu-tin${extraClass ? ' ' + extraClass : ''}">${esc(text)}</div>`;
 	// What deleting this brain would also stop (GET /brains/ties); appears in the delete form once the server answers.
 	function tiesHtml(ties) {
 		if (!ties) return '';
@@ -476,13 +476,13 @@
 		const cancel = esc(t('bpick.cancel', null, 'Cancel'));
 		const off = goDisabled ? ' disabled' : '';
 		return (
-			'<div class="bp-form-btns">' +
-			`<button type="button" class="bp-ibtn" data-act="${cancelAct}">${cancel}</button>` +
-			`<button type="button" class="bp-ibtn ${goClass}" data-act="${goAct}"${off}>${esc(goLabel)}</button>` +
+			'<div class="chonnao-phieu-cacnut">' +
+			`<button type="button" class="chonnao-ibtn" data-act="${cancelAct}">${cancel}</button>` +
+			`<button type="button" class="chonnao-ibtn ${goClass}" data-act="${goAct}"${off}>${esc(goLabel)}</button>` +
 			'</div>'
 		);
 	}
-	const errorHtml = (form) => (form.err ? `<div class="bp-form-err">${esc(form.err)}</div>` : '');
+	const errorHtml = (form) => (form.err ? `<div class="chonnao-phieu-loi">${esc(form.err)}</div>` : '');
 
 	// The form under a row (rename, default, delete, forget). It is drawn from `panel.edit`, so a redraw (say, a count
 	// arriving) keeps whatever was typed.
@@ -494,8 +494,8 @@
 		switch (form.kind) {
 			case 'rename':
 				return (
-					'<div class="bp-form">' +
-					`<input class="bp-in" data-in="rename" maxlength="60" value="${esc(form.text)}" aria-label="${esc(t('bpick.rename', null, 'Rename'))}">` +
+					'<div class="chonnao-phieu">' +
+					`<input class="chonnao-vao" data-in="rename" maxlength="60" value="${esc(form.text)}" aria-label="${esc(t('bpick.rename', null, 'Rename'))}">` +
 					messageHtml(
 						t(
 							'bpick.rename_hint',
@@ -515,7 +515,7 @@
 					'{name} becomes the default brain: work that names no brain runs there. {old} becomes an ordinary brain you can delete.',
 				);
 				return (
-					'<div class="bp-form">' +
+					'<div class="chonnao-phieu">' +
 					messageHtml(text) +
 					err +
 					btnPair(
@@ -538,11 +538,11 @@
 				);
 				const ask = esc(t('bpick.delete_type', null, 'Type the folder name to confirm:'));
 				return (
-					'<div class="bp-form danger">' +
+					'<div class="chonnao-phieu danger">' +
 					messageHtml(warning) +
 					tiesHtml(form.ties) +
-					`<div class="bp-form-msg">${ask} <b>${folder}</b></div>` +
-					`<input class="bp-in" data-in="confirm" autocomplete="off" spellcheck="false" placeholder="${folder}" value="${esc(form.text)}">` +
+					`<div class="chonnao-phieu-tin">${ask} <b>${folder}</b></div>` +
+					`<input class="chonnao-vao" data-in="confirm" autocomplete="off" spellcheck="false" placeholder="${folder}" value="${esc(form.text)}">` +
 					err +
 					btnPair(
 						'cancel',
@@ -561,7 +561,7 @@
 					'Remove {name} from the list? The files in the folder stay where they are.',
 				);
 				return (
-					'<div class="bp-form danger">' +
+					'<div class="chonnao-phieu danger">' +
 					messageHtml(text) +
 					err +
 					btnPair(
@@ -584,8 +584,8 @@
 		const placeholder = esc(t('bpick.new_ph', null, 'New brain name'));
 		const blocked = !!form.busy || !form.text.trim();
 		return (
-			'<div class="bp-form bp-form-new">' +
-			`<input class="bp-in" data-in="new" maxlength="60" placeholder="${placeholder}" value="${esc(form.text)}">` +
+			'<div class="chonnao-phieu chonnao-phieu-moi">' +
+			`<input class="chonnao-vao" data-in="new" maxlength="60" placeholder="${placeholder}" value="${esc(form.text)}">` +
 			errorHtml(form) +
 			btnPair('cancel', 'create', t('bpick.create', null, 'Create'), 'primary', blocked) +
 			'</div>'
@@ -599,23 +599,23 @@
 			'Choose a .zip exported by Naota, on this machine or another. Naota makes a NEW brain from it and never touches the brains you have.',
 		);
 		const chosen = file
-			? `<span class="bp-file">${esc(file.name)} · ${esc(sizeText(file.size))}</span>`
+			? `<span class="chonnao-tep">${esc(file.name)} · ${esc(sizeText(file.size))}</span>`
 			: '';
 		const status = upload.msg
-			? `<div class="${upload.err ? 'bp-form-err' : 'bp-form-msg bp-progress'}">${esc(upload.msg)}</div>`
+			? `<div class="${upload.err ? 'chonnao-phieu-loi' : 'chonnao-phieu-tin chonnao-tien2'}">${esc(upload.msg)}</div>`
 			: '';
 		const namePlaceholder = esc(
 			t('bpick.import_name_ph', null, 'Leave empty to keep the name in the file'),
 		);
 		return (
-			'<div class="bp-import">' +
-			`<p class="bp-form-msg">${esc(lead)}</p>` +
-			`<label class="bp-drop">${icon('upload-cloud')}` +
+			'<div class="chonnao-import">' +
+			`<p class="chonnao-phieu-tin">${esc(lead)}</p>` +
+			`<label class="chonnao-tha">${icon('upload-cloud')}` +
 			`<span>${esc(t('bpick.import_drop', null, 'Drop the file here or tap to choose'))}</span>` +
 			chosen +
 			`<input type="file" class="bp-file-in" accept=".zip,application/zip"${upload.busy ? ' disabled' : ''}></label>` +
-			`<label class="bp-field"><span>${esc(t('bpick.import_name', null, 'New brain name'))}</span>` +
-			`<input class="bp-in" data-in="import-name" maxlength="60" placeholder="${namePlaceholder}" value="${esc(upload.name)}"></label>` +
+			`<label class="chonnao-truong"><span>${esc(t('bpick.import_name', null, 'New brain name'))}</span>` +
+			`<input class="chonnao-vao" data-in="import-name" maxlength="60" placeholder="${namePlaceholder}" value="${esc(upload.name)}"></label>` +
 			status +
 			btnPair(
 				'import-cancel',
@@ -671,12 +671,12 @@
 		let lastGroup = '';
 		for (const brain of shown) {
 			if (brain.group && brain.group !== lastGroup) {
-				html += `<div class="bp-group">${esc(brain.group)}</div>`;
+				html += `<div class="chonnao-nhom">${esc(brain.group)}</div>`;
 				lastGroup = brain.group;
 			}
 			html += rowHtml(brain);
 		}
-		const empty = `<div class="bp-empty">${esc(t('bpick.empty', null, 'No brain matches.'))}</div>`;
+		const empty = `<div class="chonnao-trong">${esc(t('bpick.empty', null, 'No brain matches.'))}</div>`;
 		dom.list.innerHTML = newFormHtml() + (html || empty);
 	}
 
@@ -718,14 +718,14 @@
 		root.addEventListener('resize', place);
 		// Focus the search box on a long list, else the current brain; never on a phone, where focus raises the keyboard.
 		if (!isPhone()) {
-			if (!dom.pop.querySelector('.bp-search-wrap').hidden) {
+			if (!dom.pop.querySelector('.chonnao-tim-bao').hidden) {
 				dom.search.focus();
 			} else {
-				const row = dom.list.querySelector('.bp-row.on') || dom.list.querySelector('.bp-row');
+				const row = dom.list.querySelector('.chonnao-hang.on') || dom.list.querySelector('.chonnao-hang');
 				if (row) row.focus();
 			}
 		}
-		const currentRow = dom.list.querySelector('.bp-row.on');
+		const currentRow = dom.list.querySelector('.chonnao-hang.on');
 		if (currentRow && currentRow.scrollIntoView) currentRow.scrollIntoView({ block: 'nearest' });
 		// Counts: the current brain first, then the rest; each answer redraws the list.
 		const others = listBrains().filter((b) => b.value !== select.value);
@@ -774,7 +774,7 @@
 			closePanel();
 		}
 	}
-	const focusableRows = () => dom.list.querySelectorAll('.bp-row[tabindex]');
+	const focusableRows = () => dom.list.querySelectorAll('.chonnao-hang[tabindex]');
 	function focusRow(index) {
 		const row = focusableRows()[index];
 		if (row) row.focus();
@@ -796,7 +796,7 @@
 			if (go && !go.disabled) go.click();
 			return;
 		}
-		const row = e.target.closest && e.target.closest('.bp-row[tabindex]');
+		const row = e.target.closest && e.target.closest('.chonnao-hang[tabindex]');
 		if (!row || e.target !== row) return;
 		const rows = Array.from(focusableRows());
 		const at = rows.indexOf(row);
@@ -807,7 +807,7 @@
 				break;
 			case 'ArrowUp':
 				e.preventDefault();
-				if (at === 0 && !dom.pop.querySelector('.bp-search-wrap').hidden) dom.search.focus();
+				if (at === 0 && !dom.pop.querySelector('.chonnao-tim-bao').hidden) dom.search.focus();
 				else focusRow(Math.max(0, at - 1));
 				break;
 			case 'Enter':
@@ -819,15 +819,15 @@
 	}
 	function onListClick(e) {
 		const closest = (selector) => e.target.closest && e.target.closest(selector);
-		const arrow = closest('.bp-arrow');
+		const arrow = closest('.chonnao-muiten');
 		if (arrow && panel.reorder) {
-			const from = +arrow.closest('.bp-row').dataset.i;
+			const from = +arrow.closest('.chonnao-hang').dataset.i;
 			const to = from + +arrow.dataset.move;
 			panel.draftOrder = moveItem(panel.draftOrder, from, to);
 			drawList();
 			// Keep focus on the same arrow of the moved row, so it can be pressed again.
 			const same = dom.list.querySelector(
-				`.bp-row[data-i="${to}"] .bp-arrow[data-move="${arrow.dataset.move}"]`,
+				`.chonnao-hang[data-i="${to}"] .chonnao-muiten[data-move="${arrow.dataset.move}"]`,
 			);
 			if (same && !same.disabled) same.focus();
 			return;
@@ -836,11 +836,11 @@
 		const action = closest('[data-act]');
 		if (action) {
 			e.stopPropagation();
-			if (!action.disabled) onAct(action.getAttribute('data-act'), action.closest('.bp-row'));
+			if (!action.disabled) onAct(action.getAttribute('data-act'), action.closest('.chonnao-hang'));
 			return;
 		}
-		if (closest('.bp-form, .bp-import')) return;
-		const row = closest('.bp-row');
+		if (closest('.chonnao-phieu, .chonnao-import')) return;
+		const row = closest('.chonnao-hang');
 		if (row) pick(row.dataset.value);
 	}
 
@@ -936,7 +936,7 @@
 		dom.err.hidden = true;
 		drawList();
 		if (!panel.edit) return;
-		const formEl = dom.list.querySelector('.bp-form');
+		const formEl = dom.list.querySelector('.chonnao-phieu');
 		if (formEl && formEl.scrollIntoView) formEl.scrollIntoView({ block: 'nearest' });
 		const box = formEl && formEl.querySelector('input');
 		if (!box || isPhone()) return;
@@ -1012,7 +1012,7 @@
 		} else if (kind === 'folder') {
 			// The outside-folder browser is in app.js behind its old, now hidden, button: open it the same way.
 			closePanel();
-			const legacy = document.getElementById('pickFolderBtn');
+			const legacy = document.getElementById('chonThumucNut');
 			if (legacy) legacy.click();
 		}
 	}
@@ -1309,11 +1309,11 @@
 	// using each row's midpoint as the switch line.
 	function onGrab(e) {
 		if (!panel.reorder) return;
-		const grip = e.target.closest && e.target.closest('.bp-grip');
+		const grip = e.target.closest && e.target.closest('.chonnao-cam');
 		if (!grip) return;
-		const dragged = grip.closest('.bp-row');
+		const dragged = grip.closest('.chonnao-hang');
 		e.preventDefault();
-		const rows = Array.from(dom.list.querySelectorAll('.bp-row'));
+		const rows = Array.from(dom.list.querySelectorAll('.chonnao-hang'));
 		const from = rows.indexOf(dragged);
 		let to = from;
 		const startY = e.clientY;

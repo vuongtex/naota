@@ -96,13 +96,13 @@
 		for (const rowEl of chatRows()) {
 			if (rowEl.getAttribute('data-sid') !== sid) continue;
 			rowEl.classList.remove('has-unread');
-			const dotEl = rowEl.querySelector('.ci-unread');
+			const dotEl = rowEl.querySelector('.muc-chuadoc');
 			if (dotEl) dotEl.remove();
 		}
 	}
 	// Chat rows currently drawn in the history list (none before the column is mounted).
 	function chatRows() {
-		return historyList ? Array.from(historyList.querySelectorAll('.cside-item[data-sid]')) : [];
+		return historyList ? Array.from(historyList.querySelectorAll('.benphien-muc[data-sid]')) : [];
 	}
 
 	const twoDigits = (n) => String(n).padStart(2, '0');
@@ -207,17 +207,17 @@
 	function unreadDotHtml(unread) {
 		const caption = escapeHtml(window.t('sess.proj_unread'));
 		const hidden = unread ? '' : ' hidden';
-		return `<span class="cs-proj-unread" role="img" title="${caption}" aria-label="${caption}"${hidden}></span>`;
+		return `<span class="phien-duan-chuadoc" role="img" title="${caption}" aria-label="${caption}"${hidden}></span>`;
 	}
 	function syncUnreadDots() {
 		if (projectBar) {
-			const dotEl = projectBar.querySelector('.cs-proj-unread');
+			const dotEl = projectBar.querySelector('.phien-duan-chuadoc');
 			if (dotEl) dotEl.hidden = !someFolderUnread();
 		}
 		// Update an open picker in place so it keeps focus.
 		if (popoverEl)
 			for (const rowEl of popoverEl.querySelectorAll('[data-unread-project]')) {
-				let dotEl = rowEl.querySelector('.cs-proj-unread');
+				let dotEl = rowEl.querySelector('.phien-duan-chuadoc');
 				if (dotEl) dotEl.hidden = !pickerRowHasNews(rowEl.getAttribute('data-unread-project'));
 			}
 	}
@@ -281,7 +281,7 @@
 		// Usually only counts changed: keep the picker button (and its focus) unless the label moved.
 		if (
 			labelBefore !== pickerLabelHtml() ||
-			(projectBar && !projectBar.querySelector('.cs-proj-cur'))
+			(projectBar && !projectBar.querySelector('.phien-duan-cur'))
 		)
 			drawProjectBar();
 		drawChatChips();
@@ -294,12 +294,12 @@
 	function projectTagHtml(pid) {
 		const proj = findProject(pid);
 		return proj
-			? `${projectIcon(proj)}<span class="ci-proj-name">${escapeHtml(proj.name || '')}</span>`
+			? `${projectIcon(proj)}<span class="muc-duan-ten">${escapeHtml(proj.name || '')}</span>`
 			: '';
 	}
 	function paintProjectTags() {
 		if (!historyList) return;
-		for (const tagEl of historyList.querySelectorAll('.ci-proj[data-pid]')) {
+		for (const tagEl of historyList.querySelectorAll('.muc-duan[data-pid]')) {
 			let proj = findProject(tagEl.getAttribute('data-pid'));
 			tagEl.innerHTML = projectTagHtml(tagEl.getAttribute('data-pid'));
 			tagEl.title = proj ? window.t('sess.proj_tag_title', { ten: proj.name || '' }) : '';
@@ -310,21 +310,21 @@
 		if (!projectBar) return;
 		const current = pickedProject();
 		projectBar.innerHTML = [
-			`<button class="cs-proj-cur" type="button" title="`,
-			`${escapeHtml(window.t('sess.proj_pick_title'))}"><span class="cs-proj-name">`,
+			`<button class="phien-duan-cur" type="button" title="`,
+			`${escapeHtml(window.t('sess.proj_pick_title'))}"><span class="phien-duan-ten">`,
 			`${pickerLabelHtml()}</span>${unreadDotHtml(someFolderUnread())}`,
-			`<span class="cs-proj-caret">${ic('chevron-down')}</span></button>`,
-			`${current ? `<button class="cs-proj-x" type="button" title="${escapeHtml(window.t('sess.proj_clear_title'))}">${ic('x')}</button>` : ''}`,
-			`<button class="cs-proj-add" type="button" title="`,
+			`<span class="phien-duan-mui2">${ic('chevron-down')}</span></button>`,
+			`${current ? `<button class="phien-duan-x" type="button" title="${escapeHtml(window.t('sess.proj_clear_title'))}">${ic('x')}</button>` : ''}`,
+			`<button class="phien-duan-them2" type="button" title="`,
 			`${escapeHtml(window.t('sess.proj_add_title'))}">${ic('folder-plus')}</button>`,
 		].join('');
-		projectBar.querySelector('.cs-proj-cur').onclick = (evt) => {
+		projectBar.querySelector('.phien-duan-cur').onclick = (evt) => {
 			showProjectPicker(evt.currentTarget);
 		};
-		projectBar.querySelector('.cs-proj-add').onclick = () => {
+		projectBar.querySelector('.phien-duan-them2').onclick = () => {
 			createProject();
 		};
-		const clearBtn = projectBar.querySelector('.cs-proj-x');
+		const clearBtn = projectBar.querySelector('.phien-duan-x');
 		if (clearBtn)
 			clearBtn.onclick = () => {
 				selectProject('');
@@ -510,7 +510,7 @@
 		await postForm(pinUrl('projects', proj.id), { pinned: flag(!proj.pinned) });
 		await fetchProjects();
 		// drawProjectBar() replaced the old anchor, so look it up again.
-		const anchorBtn = projectBar && projectBar.querySelector('.cs-proj-cur');
+		const anchorBtn = projectBar && projectBar.querySelector('.phien-duan-cur');
 		// Pinning changes the order, so show the reordered list next.
 		if (anchorBtn) showProjectPicker(anchorBtn);
 	}
@@ -614,15 +614,15 @@
 	// Partners page visible with an assistant column mounted.
 	function projectChipHtml(proj) {
 		const counts = [
-			proj.file_count ? `<span class="pc-n">${ic('file-text')}${proj.file_count}</span>` : '',
-			proj.link_count ? `<span class="pc-n">${ic('link')}${proj.link_count}</span>` : '',
+			proj.file_count ? `<span class="duan-so">${ic('file-text')}${proj.file_count}</span>` : '',
+			proj.link_count ? `<span class="duan-so">${ic('link')}${proj.link_count}</span>` : '',
 		].join('');
 		// A dot marks a project that already feeds the chat something.
 		const feeds = proj.has_instructions || proj.file_count || proj.link_count;
-		const name = `<span class="pc-name">${escapeHtml(proj.name)}</span>`;
-		const meta = counts ? `<span class="pc-meta">${counts}</span>` : '';
+		const name = `<span class="duan-ten">${escapeHtml(proj.name)}</span>`;
+		const meta = counts ? `<span class="duan-phu">${counts}</span>` : '';
 		const title = escapeHtml(phrase('proj.chip_title'));
-		return `<button class="proj-chip${feeds ? ' co-gi' : ''}" type="button" title="${title}"><span class="pc-ico">${projectIcon(proj)}</span>${name}${meta}<span class="pc-dot"></span></button>`;
+		return `<button class="duan2-the${feeds ? ' co-gi' : ''}" type="button" title="${title}"><span class="duan-hinh">${projectIcon(proj)}</span>${name}${meta}<span class="duan-cham"></span></button>`;
 	}
 	function onPartnersPage() {
 		const chipHost = document.querySelector('.proj-chip-host[data-proj-only]');
@@ -673,8 +673,8 @@
 		// Paperclip (documents of this chat) and share buttons, whenever the chat is saved.
 		let markup = openChatId()
 			? [
-					`<button class="cts-btn" type="button" title="${escapeHtml(phrase('cts.open'))}">`,
-					`${ic('paperclip')}</button><button class="cts-btn cts-share" type="button" title="`,
+					`<button class="chiaphien-nut" type="button" title="${escapeHtml(phrase('cts.open'))}">`,
+					`${ic('paperclip')}</button><button class="chiaphien-nut cts-share" type="button" title="`,
 					`${escapeHtml(phrase('cts.share'))}" aria-label="${escapeHtml(phrase('cts.share'))}">`,
 					`${ic('share-2')}</button>`,
 				].join('')
@@ -686,7 +686,7 @@
 		const sidOpen = openChatId();
 		if (sidOpen && chatMeta.sid === sidOpen && chatMeta.archived) {
 			markup = [
-				`<button class="cs-arch-chip" type="button" title="`,
+				`<button class="phien-arch-the" type="button" title="`,
 				`${escapeHtml(phrase('sess.arch_back'))}">${ic('archive')}<span>`,
 				`${escapeHtml(phrase('sess.arch_chip'))}</span><b>`,
 				`${escapeHtml(phrase('sess.arch_back'))}</b></button>${markup}`,
@@ -695,17 +695,17 @@
 		// The Partners page bar has its own paperclip, so hosts marked data-proj-only get the project chip alone.
 		for (const host of hostEls) {
 			host.innerHTML = host.hasAttribute('data-proj-only') ? chipHtml : markup;
-			let archBtn = host.querySelector('.cs-arch-chip');
+			let archBtn = host.querySelector('.phien-arch-the');
 			if (archBtn)
 				archBtn.onclick = () => {
 					setArchived({ id: sidOpen }, false);
 				};
-			let btn = host.querySelector('.proj-chip');
+			let btn = host.querySelector('.duan2-the');
 			if (btn)
 				btn.onclick = () => {
 					showProjectDrawer(pid);
 				};
-			let clipBtn = host.querySelector('.cts-btn:not(.cts-share)');
+			let clipBtn = host.querySelector('.chiaphien-nut:not(.cts-share)');
 			if (clipBtn)
 				clipBtn.onclick = () => {
 					showChatDrawer();
@@ -760,12 +760,12 @@
 		closeSharePopup();
 		const popup = htmlToNode(
 			[
-				`<div class="cts-share-pop" role="dialog" aria-label="`,
-				`${escapeHtml(phrase('cts.share_head'))}"><div class="csp-head"><b>`,
+				`<div class="chiaphien-chia-noi" role="dialog" aria-label="`,
+				`${escapeHtml(phrase('cts.share_head'))}"><div class="bangphien-dau"><b>`,
 				`${escapeHtml(phrase('cts.share_head'))}</b>`,
-				`<button class="csp-x" type="button" aria-label="`,
+				`<button class="bangphien-x" type="button" aria-label="`,
 				`${escapeHtml(phrase('common.close'))}">${ic('x')}</button></div>`,
-				`<div class="csp-body">${ic('loader', { cls: 'ic-spin' })}</div></div>`,
+				`<div class="bangphien-than">${ic('loader', { cls: 'ic-spin' })}</div></div>`,
 			].join(''),
 		);
 		document.body.appendChild(popup);
@@ -776,9 +776,9 @@
 			popup.style.top = `${Math.round(rect.bottom + 8)}px`;
 			popup.style.left = `${Math.round(Math.max(12, Math.min(window.innerWidth - 372, rect.right - 360)))}px`;
 		} catch (failure) {}
-		popup.querySelector('.csp-x').onclick = closeSharePopup;
+		popup.querySelector('.bangphien-x').onclick = closeSharePopup;
 		document.addEventListener('keydown', onSharePopupKey, true);
-		const bodyEl = popup.querySelector('.csp-body');
+		const bodyEl = popup.querySelector('.bangphien-than');
 		let share;
 		try {
 			share = await createShareLink(sid);
@@ -789,21 +789,21 @@
 		if (sharePopup !== popup) return;
 		const address = location.origin + share.path;
 		bodyEl.innerHTML = [
-			`<p class="csp-note">${escapeHtml(phrase('cts.share_note'))}</p>`,
-			`<input class="csp-url" type="text" readonly value="${escapeHtml(address)}">`,
-			`<div class="csp-acts"><button class="gcard-btn" type="button" data-csp="copy">`,
+			`<p class="bangphien-ghi">${escapeHtml(phrase('cts.share_note'))}</p>`,
+			`<input class="bangphien-diachi" type="text" readonly value="${escapeHtml(address)}">`,
+			`<div class="bangphien-lam"><button class="gcard-btn" type="button" data-csp="copy">`,
 			`${ic('copy')} ${escapeHtml(phrase('cts.share_copy'))}</button>`,
 			`<a class="gcard-btn ghost" href="${escapeHtml(address)}`,
 			`" target="_blank" rel="noopener">${ic('external-link')} `,
-			`${escapeHtml(phrase('cts.share_open'))}</a></div><div class="csp-acts">`,
+			`${escapeHtml(phrase('cts.share_open'))}</a></div><div class="bangphien-lam">`,
 			`<button class="gcard-btn ghost" type="button" data-csp="update">${ic('rotate-cw')} `,
 			`${escapeHtml(phrase('cts.share_update'))}</button>`,
-			`<button class="gcard-btn ghost csp-danger" type="button" data-csp="revoke">`,
+			`<button class="gcard-btn ghost bangphien-nguy" type="button" data-csp="revoke">`,
 			`${escapeHtml(phrase('cts.share_revoke'))}</button></div>`,
-			`<a class="csp-manage" href="#" data-csp="manage">`,
+			`<a class="bangphien-manage" href="#" data-csp="manage">`,
 			`${escapeHtml(phrase('cts.share_manage'))} →</a>`,
 		].join('');
-		const urlBox = bodyEl.querySelector('.csp-url');
+		const urlBox = bodyEl.querySelector('.bangphien-diachi');
 		urlBox.onclick = () => {
 			urlBox.select();
 		};
@@ -860,29 +860,29 @@
 	];
 	function drawerShellHtml() {
 		const headButtons = DRAWER_HEAD_BUTTONS.map(
-			([cls]) => `<button class="pd-hbtn ${cls}" type="button"></button>`,
+			([cls]) => `<button class="ngan-hbtn ${cls}" type="button"></button>`,
 		).join('');
 		// Order inside the panel: grip, header, tabs, scope switch (hidden on the Learned tab), body.
 		const panelInner = [
-			'<div class="pd-grip"></div>',
-			`<div class="pd-head"><span class="pd-ico"></span><span class="pd-name"></span>${headButtons}</div>`,
-			'<div class="pd-tabs"></div><div class="pd-scope" hidden></div><div class="pd-body"></div>',
+			'<div class="ngan-cam"></div>',
+			`<div class="ngan-dau"><span class="ngan-hinh"></span><span class="ngan-ten"></span>${headButtons}</div>`,
+			'<div class="pd-tabs"></div><div class="ngan-scope" hidden></div><div class="ngan-than"></div>',
 		].join('');
-		return `<div class="pd-wrap" id="projDrawer"><div class="pd-scrim"></div><div class="pd-panel" role="dialog" aria-modal="true">${panelInner}</div></div>`;
+		return `<div class="ngan-bao" id="projDrawer"><div class="ngan-man"></div><div class="ngan-khung" role="dialog" aria-modal="true">${panelInner}</div></div>`;
 	}
 	// Built on first use and kept attached to <body> afterwards.
 	function ensureDrawer() {
 		if (drawerEl) return drawerEl;
 		drawerEl = htmlToNode(drawerShellHtml());
 		document.body.appendChild(drawerEl);
-		enableDropZone(drawerEl.querySelector('.pd-panel'));
+		enableDropZone(drawerEl.querySelector('.ngan-khung'));
 		for (const [cls, icon, tip] of DRAWER_HEAD_BUTTONS) {
 			if (!icon) continue;
 			const btn = drawerEl.querySelector(`.${cls}`);
 			btn.innerHTML = ic(icon);
 			btn.title = phrase(tip);
 		}
-		drawerEl.querySelector('.pd-scrim').onclick = closeDrawer;
+		drawerEl.querySelector('.ngan-man').onclick = closeDrawer;
 		drawerEl.querySelector('.pd-x').onclick = closeDrawer;
 		drawerEl.querySelector('.pd-ren').onclick = renameFromDrawer;
 		return drawerEl;
@@ -933,7 +933,7 @@
 		addMode = 'upload';
 		paintDrawer();
 		const paneEl = drawerEl.querySelector('[data-pane="files"]');
-		const dropBtn = paneEl && paneEl.querySelector('.pd-drop');
+		const dropBtn = paneEl && paneEl.querySelector('.ngan-tha');
 		if (dropBtn) await uploadAll(incoming, dropBtn);
 	}
 
@@ -1019,13 +1019,13 @@
 		hostEl.innerHTML = tabs
 			.map((tab) =>
 				[
-					`<button class="pd-tab${tab.k === drawerTab ? ' on' : ''}" data-tab="${tab.k}`,
+					`<button class="ngan-the2${tab.k === drawerTab ? ' on' : ''}" data-tab="${tab.k}`,
 					`" type="button">${ic(tab.ico)} ${escapeHtml(tab.nhan)}`,
 					`${tab.n ? ` <span class="pd-tab-n">${tab.n}</span>` : ''}</button>`,
 				].join(''),
 			)
 			.join('');
-		for (const btn of hostEl.querySelectorAll('.pd-tab')) {
+		for (const btn of hostEl.querySelectorAll('.ngan-the2')) {
 			btn.onclick = () => {
 				selectDrawerTab(btn.dataset.tab);
 			};
@@ -1060,7 +1060,7 @@
 	}
 
 	function chatFootnote() {
-		return `<div class="pd-note">${ic('info')}<span>${escapeHtml(phrase('cts.note'))}</span></div>`;
+		return `<div class="ngan-ghi">${ic('info')}<span>${escapeHtml(phrase('cts.note'))}</span></div>`;
 	}
 
 	// Assistant mode: documents stored in the assistant's own file (server/agent_assets.py), seen in every run
@@ -1112,7 +1112,7 @@
 	}
 
 	function assistantFootnote() {
-		return `<div class="pd-note">${ic('info')}<span>${escapeHtml(phrase('ags.note'))}</span></div>`;
+		return `<div class="ngan-ghi">${ic('info')}<span>${escapeHtml(phrase('ags.note'))}</span></div>`;
 	}
 
 	// Partners page: one drawer with a switch between the assistant's documents and this chat's.
@@ -1160,7 +1160,7 @@
 
 	function paintScopeSwitch() {
 		if (!drawerEl) return;
-		const hostEl = drawerEl.querySelector('.pd-scope');
+		const hostEl = drawerEl.querySelector('.ngan-scope');
 		if (!hostEl) return;
 		if (!partnerContext || !(inAssistantMode() || inChatMode()) || drawerTab === 'learned') {
 			hostEl.hidden = true;
@@ -1192,7 +1192,7 @@
 		);
 		const hint = escapeHtml(phrase(inAssistantMode() ? 'pds.hint_agent' : 'pds.hint_chat'));
 		hostEl.innerHTML = `<div class="pd-sc-row" role="group">${agentHalf}${chatHalf}</div><div class="pd-sc-hint">${hint}</div>`;
-		for (const btn of hostEl.querySelectorAll('.pd-sc'))
+		for (const btn of hostEl.querySelectorAll('.ngan-sc'))
 			btn.onclick = () => switchScope(btn.dataset.pv);
 	}
 	// One half of the scope switch: icon, caption with the document count, and a one-line explanation.
@@ -1201,7 +1201,7 @@
 		const lock = disabled ? ` disabled title="${escapeHtml(phrase('pds.chat_none'))}"` : '';
 		const badge = count != null ? ` <span class="pd-sc-n">${count}</span>` : '';
 		const text = `<span class="pd-sc-txt"><b>${escapeHtml(caption)}${badge}</b><small>${escapeHtml(sub)}</small></span>`;
-		return `<button type="button" class="pd-sc${on ? ' on' : ''}" data-pv="${scope}"${lock} aria-pressed="${on}"><span class="pd-sc-ico">${ic(iconName)}</span>${text}</button>`;
+		return `<button type="button" class="ngan-sc${on ? ' on' : ''}" data-pv="${scope}"${lock} aria-pressed="${on}"><span class="pd-sc-ico">${ic(iconName)}</span>${text}</button>`;
 	}
 
 	async function showProjectDrawer(pid) {
@@ -1270,15 +1270,15 @@
 		const data = drawerData();
 		if (!data) return;
 		// Every mode accepts drops.
-		drawerEl.querySelector('.pd-panel').setAttribute('data-localdrop', '1');
-		drawerEl.querySelector('.pd-ico').innerHTML = chatMode
+		drawerEl.querySelector('.ngan-khung').setAttribute('data-localdrop', '1');
+		drawerEl.querySelector('.ngan-hinh').innerHTML = chatMode
 			? ic('files')
 			: inAssistantMode()
 				? ic('bot')
 				: projectIcon(findProject(data.id) || data);
 		// From the Partners page the header always shows the assistant.
-		if (partnerContext) drawerEl.querySelector('.pd-ico').innerHTML = ic('bot');
-		drawerEl.querySelector('.pd-name').textContent = partnerContext
+		if (partnerContext) drawerEl.querySelector('.ngan-hinh').innerHTML = ic('bot');
+		drawerEl.querySelector('.ngan-ten').textContent = partnerContext
 			? partnerContext.name
 			: chatMode
 				? phrase('cts.title')
@@ -1288,25 +1288,25 @@
 		paintTabBar();
 		paintScopeSwitch(); // after the tabs: may change drawerTab
 		paintChatPinButton();
-		const bodyEl = drawerEl.querySelector('.pd-body');
+		const bodyEl = drawerEl.querySelector('.ngan-than');
 		if (drawerTab === 'learned' && showsAssistantLessons()) {
 			bodyEl.innerHTML = lessonsPaneHtml();
 			wireLessonsPane();
 			return;
 		}
 		if (data.dangTai) {
-			bodyEl.innerHTML = `<div class="pd-empty pg-loading">${escapeHtml(phrase('proj.loading'))}…</div>`;
+			bodyEl.innerHTML = `<div class="ngan-trong pg-loading">${escapeHtml(phrase('proj.loading'))}…</div>`;
 			return;
 		}
 		if (data.loi) {
-			bodyEl.innerHTML = `<div class="pd-empty">${escapeHtml(phrase(modeKey('err_load')))}</div>`;
+			bodyEl.innerHTML = `<div class="ngan-trong">${escapeHtml(phrase(modeKey('err_load')))}</div>`;
 			return;
 		}
 		bodyEl.innerHTML =
 			(showWelcome
 				? [
-						`<div class="pd-onboard">${ic('sparkles')}<span>${escapeHtml(phrase('proj.onboard'))}`,
-						`</span><button class="pd-ob-x" type="button">`,
+						`<div class="ngan-onboard">${ic('sparkles')}<span>${escapeHtml(phrase('proj.onboard'))}`,
+						`</span><button class="ngan-ob-x" type="button">`,
 						`${escapeHtml(phrase('proj.onboard_close'))}</button></div>`,
 					].join('')
 				: '') +
@@ -1315,7 +1315,7 @@
 				: drawerTab === 'instr'
 					? instructionsPaneHtml(data)
 					: documentsPaneHtml(data));
-		const dismissBtn = bodyEl.querySelector('.pd-ob-x');
+		const dismissBtn = bodyEl.querySelector('.ngan-ob-x');
 		if (dismissBtn)
 			dismissBtn.onclick = () => {
 				showWelcome = false;
@@ -1353,16 +1353,16 @@
 	function instructionsPaneHtml(data) {
 		const text = data.instructions || '';
 		return [
-			`<div class="pd-pane"><textarea class="pd-instr" maxlength="`,
+			`<div class="ngan-o2"><textarea class="ngan-instr" maxlength="`,
 			`${INSTRUCTIONS_CHAR_LIMIT}" placeholder="${escapeHtml(phrase('proj.instr_ph'))}">`,
-			`${escapeHtml(text)}</textarea><div class="pd-instr-foot"><span class="pd-hint">`,
-			`${escapeHtml(phrase('proj.instr_hint'))}</span><span class="pd-save"></span></div>`,
-			`<div class="pd-count"></div></div>`,
+			`${escapeHtml(text)}</textarea><div class="ngan-instr-chan"><span class="ngan-nhac">`,
+			`${escapeHtml(phrase('proj.instr_hint'))}</span><span class="ngan-luu"></span></div>`,
+			`<div class="ngan-dem"></div></div>`,
 		].join('');
 	}
 
 	function wireInstructions() {
-		const ta = drawerEl.querySelector('.pd-instr');
+		const ta = drawerEl.querySelector('.ngan-instr');
 		if (ta === null) return;
 		updateCharCount();
 		ta.oninput = () => {
@@ -1375,12 +1375,12 @@
 	}
 
 	function updateCharCount() {
-		const ta = drawerEl && drawerEl.querySelector('.pd-instr');
-		const boxEl = drawerEl && drawerEl.querySelector('.pd-count');
+		const ta = drawerEl && drawerEl.querySelector('.ngan-instr');
+		const boxEl = drawerEl && drawerEl.querySelector('.ngan-dem');
 		if (!ta || !boxEl) return;
 		const length = ta.value.length;
 		const full = length >= INSTRUCTIONS_CHAR_LIMIT;
-		boxEl.className = `pd-count${full ? ' day' : ''}`;
+		boxEl.className = `ngan-dem${full ? ' day' : ''}`;
 		boxEl.textContent = full ? phrase('proj.instr_full') : `${length}/${INSTRUCTIONS_CHAR_LIMIT}`;
 	}
 
@@ -1389,14 +1389,14 @@
 		if (!instructionsTimer) return;
 		clearTimeout(instructionsTimer);
 		instructionsTimer = null;
-		const ta = drawerEl && drawerEl.querySelector('.pd-instr');
+		const ta = drawerEl && drawerEl.querySelector('.ngan-instr');
 		if (ta) saveInstructions(ta.value);
 	}
 
 	function setSaveState(deco) {
-		const badge = drawerEl && drawerEl.querySelector('.pd-save');
+		const badge = drawerEl && drawerEl.querySelector('.ngan-luu');
 		if (!badge) return;
-		badge.className = `pd-save ${deco}`;
+		badge.className = `ngan-luu ${deco}`;
 		badge.textContent =
 			deco === 'saved'
 				? phrase('proj.instr_saved')
@@ -1460,12 +1460,12 @@
 	function pagerButtonsHtml(span) {
 		if (span.pages <= 1) return '';
 		return [
-			`<div class="pd-pager"><button class="pd-pg" type="button" data-step="-1" title="`,
+			`<div class="ngan-pager"><button class="ngan-pg" type="button" data-step="-1" title="`,
 			`${escapeHtml(phrase('proj.page_prev'))}" aria-label="`,
 			`${escapeHtml(phrase('proj.page_prev'))}"${span.page > 0 ? '' : ' disabled'}>`,
-			`${ic('chevron-left')}</button><span class="pd-pg-n">`,
+			`${ic('chevron-left')}</button><span class="ngan-pg-so">`,
 			`${escapeHtml(phrase('proj.page_of', { page: span.page + 1, pages: span.pages }))}`,
-			`</span><button class="pd-pg" type="button" data-step="1" title="`,
+			`</span><button class="ngan-pg" type="button" data-step="1" title="`,
 			`${escapeHtml(phrase('proj.page_next'))}" aria-label="`,
 			`${escapeHtml(phrase('proj.page_next'))}"`,
 			`${span.page < span.pages - 1 ? '' : ' disabled'}>${ic('chevron-right')}</button></div>`,
@@ -1476,22 +1476,22 @@
 	}
 	function searchBoxHtml(key, count, hint) {
 		return [
-			`<label class="pd-find"${searchBoxVisible(key, count) ? '' : ' hidden'}>`,
-			`${ic('search')}<input class="pd-find-in" type="search" enterkeyhint="search" value="`,
+			`<label class="ngan-tim3"${searchBoxVisible(key, count) ? '' : ' hidden'}>`,
+			`${ic('search')}<input class="ngan-tim3-vao" type="search" enterkeyhint="search" value="`,
 			`${escapeHtml(pagerFor(key).q)}" placeholder="${escapeHtml(hint)}" aria-label="`,
 			`${escapeHtml(hint)}"></label>`,
 		].join('');
 	}
 	// Search box and add button above a list.
 	function toolbarHtml(search, addBtn) {
-		return `<div class="pd-ltools">${search}${addBtn}</div>`;
+		return `<div class="ngan-ltools">${search}${addBtn}</div>`;
 	}
 	function toggleSearchBox(paneEl, key, count) {
-		const boxEl = paneEl && paneEl.querySelector('.pd-find');
+		const boxEl = paneEl && paneEl.querySelector('.ngan-tim3');
 		if (boxEl) boxEl.hidden = !searchBoxVisible(key, count);
 	}
 	function wirePager(paneEl, key, repaint) {
-		const searchInput = paneEl.querySelector('.pd-find-in');
+		const searchInput = paneEl.querySelector('.ngan-tim3-vao');
 		if (searchInput)
 			searchInput.oninput = () => {
 				const view = pagerFor(key);
@@ -1499,17 +1499,17 @@
 				view.page = 0;
 				repaint();
 			};
-		for (const btn of paneEl.querySelectorAll('.pd-pg')) {
+		for (const btn of paneEl.querySelectorAll('.ngan-pg')) {
 			btn.onclick = () => {
 				pagerFor(key).page += Number(btn.dataset.step) || 0;
 				repaint();
-				const bodyEl = drawerEl && drawerEl.querySelector('.pd-body');
+				const bodyEl = drawerEl && drawerEl.querySelector('.ngan-than');
 				if (bodyEl) bodyEl.scrollTop = 0;
 			};
 		}
 	}
 	function emptySearchHtml() {
-		return `<div class="pd-empty">${escapeHtml(phrase('proj.find_none'))}</div>`;
+		return `<div class="ngan-trong">${escapeHtml(phrase('proj.find_none'))}</div>`;
 	}
 
 	// Text edit dialog (text-edit-dialog.js), falling back to prompt().
@@ -1555,12 +1555,12 @@
 	// One learned row (project note or assistant lesson).
 	function learnedItemHtml(id, textMarkup, metaMarkup, editLabel, removeLabel) {
 		return [
-			`<div class="pd-nrow" data-id="${escapeHtml(id)}"><span class="pd-nbody" title="`,
-			`${escapeHtml(editLabel)}"><span class="pd-ntext">${textMarkup}</span>`,
-			`<span class="pd-nmeta">${metaMarkup}</span></span>`,
+			`<div class="ngan-nrow" data-id="${escapeHtml(id)}"><span class="ngan-nbody" title="`,
+			`${escapeHtml(editLabel)}"><span class="ngan-ntext">${textMarkup}</span>`,
+			`<span class="ngan-nmeta">${metaMarkup}</span></span>`,
 			`<button class="pd-row-act pd-nedit" type="button" title="${escapeHtml(editLabel)}`,
 			`" aria-label="${escapeHtml(editLabel)}">${ic('pencil')}</button>`,
-			`<button class="pd-row-act pd-go pd-ndel" type="button" title="`,
+			`<button class="pd-row-act ngan-di pd-ndel" type="button" title="`,
 			`${escapeHtml(removeLabel)}" aria-label="${escapeHtml(removeLabel)}">${ic('x')}</button></div>`,
 		].join('');
 	}
@@ -1578,7 +1578,7 @@
 		const chipFor = (kind, caption, count) => {
 			const on = (view.kind || '') === kind;
 			return [
-				`<button class="pd-chip${on ? ' on' : ''}${kind ? ` k-${kind}` : ''}`,
+				`<button class="ngan-the${on ? ' on' : ''}${kind ? ` k-${kind}` : ''}`,
 				`" type="button" data-kind="${kind}" aria-pressed="${on}">${escapeHtml(caption)} `,
 				`<span class="pd-chip-n">${count}</span></button>`,
 			].join('');
@@ -1593,7 +1593,7 @@
 	function projectNotesHtml(data) {
 		const list = notesInOrder(data);
 		if (!list.length)
-			return `<div class="pd-empty">${escapeHtml(phrase('proj.learned_empty'))}</div>`;
+			return `<div class="ngan-trong">${escapeHtml(phrase('proj.learned_empty'))}</div>`;
 		const view = pagerFor('learned');
 		if (view.kind && !list.some((note) => kindOfNote(note) === view.kind)) view.kind = '';
 		const visible = list.filter(
@@ -1612,8 +1612,8 @@
 								note.id,
 								escapeHtml(note.text),
 								[
-									`<span class="pd-ntag k-${kind}">${escapeHtml(phrase(LEARNED_KIND_LABELS[kind]))}`,
-									`</span><span class="pd-nsrc${note.source === 'owner' ? ' own' : ''}">`,
+									`<span class="ngan-ntag k-${kind}">${escapeHtml(phrase(LEARNED_KIND_LABELS[kind]))}`,
+									`</span><span class="ngan-nsrc${note.source === 'owner' ? ' own' : ''}">`,
 									`${escapeHtml(phrase(note.source === 'owner' ? 'proj.src_owner' : 'proj.src_naota'))}</span>`,
 								].join(''),
 								phrase('proj.note_edit'),
@@ -1630,16 +1630,16 @@
 		const infoKit = window.NaotaInfo;
 		const about = escapeHtml(phrase('proj.learned_info'));
 		return [
-			`<div class="pd-pane" data-pane="learned"><div class="pd-learn-head">`,
-			`<span class="pd-hint">${escapeHtml(phrase('proj.learned_hint'))}</span>`,
+			`<div class="ngan-o2" data-pane="learned"><div class="ngan-learn-dau">`,
+			`<span class="ngan-nhac">${escapeHtml(phrase('proj.learned_hint'))}</span>`,
 			`${infoKit ? infoKit.btn(phrase('info.more')) : ''}</div>`,
-			`${infoKit ? infoKit.body(about) : `<div class="pd-note">${ic('info')}<span>${about}</span></div>`}`,
+			`${infoKit ? infoKit.body(about) : `<div class="ngan-ghi">${ic('info')}<span>${about}</span></div>`}`,
 			`${toolbarHtml(
 				searchBoxHtml('learned', (data.notes || []).length, phrase('proj.find_notes')),
-				`<button class="pd-add pd-nadd" type="button">${ic('plus')} ${escapeHtml(phrase('proj.note_add'))}</button>`,
+				`<button class="ngan-them2 pd-nadd" type="button">${ic('plus')} ${escapeHtml(phrase('proj.note_add'))}</button>`,
 			)}`,
 			`<div class="pd-list">${projectNotesHtml(data)}</div>`,
-			`<div class="pd-fmsg pd-nmsg" role="status" hidden></div></div>`,
+			`<div class="ngan-fmsg pd-nmsg" role="status" hidden></div></div>`,
 		].join('');
 	}
 
@@ -1647,7 +1647,7 @@
 		const boxEl = drawerEl && drawerEl.querySelector('.pd-nmsg');
 		if (!boxEl) return;
 		boxEl.hidden = !text;
-		boxEl.className = `pd-fmsg pd-nmsg${text ? ' loi' : ''}`;
+		boxEl.className = `ngan-fmsg pd-nmsg${text ? ' loi' : ''}`;
 		boxEl.textContent = text || '';
 	}
 
@@ -1688,10 +1688,10 @@
 
 	function bindNoteRows(paneEl) {
 		const list = (projectDetail || {}).notes || [];
-		for (const rowEl of paneEl.querySelectorAll('.pd-nrow')) {
+		for (const rowEl of paneEl.querySelectorAll('.ngan-nrow')) {
 			let note = list.filter((other) => other.id === rowEl.dataset.id)[0];
 			if (!note) continue;
-			rowEl.querySelector('.pd-nbody').onclick = () => {
+			rowEl.querySelector('.ngan-nbody').onclick = () => {
 				reviseProjectNote(note);
 			};
 			rowEl.querySelector('.pd-nedit').onclick = () => {
@@ -1701,7 +1701,7 @@
 				deleteProjectNote(note);
 			};
 		}
-		for (const btn of paneEl.querySelectorAll('.pd-chip')) {
+		for (const btn of paneEl.querySelectorAll('.ngan-the')) {
 			btn.onclick = () => {
 				const view = pagerFor('learned');
 				view.kind = btn.dataset.kind || '';
@@ -1730,7 +1730,7 @@
 		const view = pagerFor('learned');
 		view.page = 0;
 		view.q = '';
-		const input = drawerEl && drawerEl.querySelector('[data-pane="learned"] .pd-find-in');
+		const input = drawerEl && drawerEl.querySelector('[data-pane="learned"] .ngan-tim3-vao');
 		if (input) input.value = '';
 		showLearnedMessage('');
 	}
@@ -1853,8 +1853,8 @@
 		const source = phrase(LESSON_SOURCE_KEYS[lesson.source] || 'ags.src_learnt');
 		const scope = phrase(LESSON_SCOPE_KEYS[lesson.where] || 'ags.where_all');
 		const tags = [
-			`<span class="pd-nsrc${lesson.source === 'owner' ? ' own' : ''}">${escapeHtml(source)}</span>`,
-			lesson.source === 'legacy' ? '' : `<span class="pd-nsrc">${escapeHtml(scope)}</span>`,
+			`<span class="ngan-nsrc${lesson.source === 'owner' ? ' own' : ''}">${escapeHtml(source)}</span>`,
+			lesson.source === 'legacy' ? '' : `<span class="ngan-nsrc">${escapeHtml(scope)}</span>`,
 		].join('');
 		const editLabel = phrase('ags.lesson_edit');
 		return learnedItemHtml(
@@ -1867,7 +1867,7 @@
 	}
 	function lessonRowsHtml(lessons) {
 		if (!lessons.lessons.length)
-			return `<div class="pd-empty">${escapeHtml(phrase('ags.learned_empty'))}</div>`;
+			return `<div class="ngan-trong">${escapeHtml(phrase('ags.learned_empty'))}</div>`;
 		const view = pagerFor('learned');
 		const visible = lessons.lessons.filter((lesson) => textMatches(view.q, [lesson.text]));
 		const span = pageWindow(visible.length, view.page);
@@ -1879,34 +1879,34 @@
 	function lessonsPaneHtml() {
 		const lessons = lessonsOnScreen();
 		if (!lessons)
-			return `<div class="pd-empty pg-loading">${escapeHtml(phrase('proj.loading'))}…</div>`;
-		if (lessons.loi) return `<div class="pd-empty">${escapeHtml(phrase('ags.err_learned'))}</div>`;
+			return `<div class="ngan-trong pg-loading">${escapeHtml(phrase('proj.loading'))}…</div>`;
+		if (lessons.loi) return `<div class="ngan-trong">${escapeHtml(phrase('ags.err_learned'))}</div>`;
 		const infoKit = window.NaotaInfo;
 		const about = escapeHtml(phrase('ags.learned_info'));
 		return [
-			`<div class="pd-pane" data-pane="learned"><div class="pd-learn-head">`,
-			`<span class="pd-hint">${escapeHtml(phrase('ags.learned_hint'))}</span>`,
+			`<div class="ngan-o2" data-pane="learned"><div class="ngan-learn-dau">`,
+			`<span class="ngan-nhac">${escapeHtml(phrase('ags.learned_hint'))}</span>`,
 			`${infoKit ? infoKit.btn(phrase('info.more')) : ''}</div>`,
-			`${infoKit ? infoKit.body(about) : `<div class="pd-note">${ic('info')}<span>${about}</span></div>`}`,
+			`${infoKit ? infoKit.body(about) : `<div class="ngan-ghi">${ic('info')}<span>${about}</span></div>`}`,
 			`${window.NaotaMemStrip ? window.NaotaMemStrip(lessons.memory) : ''}`,
 			`${toolbarHtml(
 				searchBoxHtml('learned', lessons.lessons.length, phrase('proj.find_notes')),
-				`<button class="pd-add pd-nadd" type="button">${ic('plus')} ${escapeHtml(phrase('ags.lesson_add'))}</button>`,
+				`<button class="ngan-them2 pd-nadd" type="button">${ic('plus')} ${escapeHtml(phrase('ags.lesson_add'))}</button>`,
 			)}`,
 			`<div class="pd-list">${lessonRowsHtml(lessons)}</div>`,
-			`<div class="pd-fmsg pd-nmsg" role="status" hidden></div></div>`,
+			`<div class="ngan-fmsg pd-nmsg" role="status" hidden></div></div>`,
 		].join('');
 	}
 
 	function wireLessonRows(paneEl) {
 		const lessons = lessonsOnScreen();
 		if (!lessons) return;
-		for (const rowEl of paneEl.querySelectorAll('.pd-nrow')) {
+		for (const rowEl of paneEl.querySelectorAll('.ngan-nrow')) {
 			const lesson = lessons.lessons.find((other) => other.id === rowEl.dataset.id);
 			if (!lesson) continue;
 			// The text itself opens the editor too.
 			const edit = () => reviseLesson(lesson);
-			rowEl.querySelector('.pd-nbody').onclick = edit;
+			rowEl.querySelector('.ngan-nbody').onclick = edit;
 			rowEl.querySelector('.pd-nedit').onclick = edit;
 			rowEl.querySelector('.pd-ndel').onclick = () => deleteLesson(lesson);
 		}
@@ -2025,7 +2025,7 @@
 		if (!spec.sao) return '';
 		const label = spec.saoTitle || phrase('common.copy_path');
 		return [
-			`<button class="pd-row-act pd-sao" type="button" data-sao="${escapeHtml(spec.sao)}`,
+			`<button class="pd-row-act ngan-sao" type="button" data-sao="${escapeHtml(spec.sao)}`,
 			`" title="${escapeHtml(`${label}: ${spec.sao}`)}">${ic('copy')}</button>`,
 		].join('');
 	}
@@ -2058,16 +2058,16 @@
 		const actions = [
 			copyButtonHtml(spec),
 			spec.descEditable
-				? rowActButton(`pd-desc${spec.desc ? ' on' : ''}`, phrase('proj.desc_edit'), 'pencil')
+				? rowActButton(`ngan-mta${spec.desc ? ' on' : ''}`, phrase('proj.desc_edit'), 'pencil')
 				: '',
 			rowActButton(
-				`pd-ghim${spec.pinned ? ' on' : ''}`,
+				`ngan-ghim${spec.pinned ? ' on' : ''}`,
 				spec.pinned ? phrase('proj.pin_off') : spec.ghimTitle,
 				'pin',
 			),
-			rowActButton('pd-go', phrase(modeKey('remove')), 'x'),
+			rowActButton('ngan-di', phrase(modeKey('remove')), 'x'),
 			// Delete-from-brain exists for files only.
-			spec.xoaDuoc ? rowActButton('pd-xoa', phrase('proj.delete_file'), 'trash-2') : '',
+			spec.xoaDuoc ? rowActButton('ngan-xoa', phrase('proj.delete_file'), 'trash-2') : '',
 		].join('');
 		const head = `<div class="pd-row${spec.mat ? ' mat' : ''}" data-id="${escapeHtml(spec.id)}" data-kind="${kind}">`;
 		return `${head}${rowIconHtml(spec)}${body}${actions}</div>`;
@@ -2200,7 +2200,7 @@
 		const repoHtml = repoListHtml(data);
 		if (!fileList.length && !linkList.length)
 			return (
-				repoHtml || `<div class="pd-empty">${escapeHtml(phrase(modeKey('files_empty')))}</div>`
+				repoHtml || `<div class="ngan-trong">${escapeHtml(phrase(modeKey('files_empty')))}</div>`
 			);
 		// Flatten every row with its group, so search and paging cut one list and a page repeats its group title.
 		const fileWords = (file) => [
@@ -2287,7 +2287,7 @@
 	}
 
 	function groupTitleHtml(caption) {
-		return `<div class="pd-group">${escapeHtml(caption)}</div>`;
+		return `<div class="ngan-nhom">${escapeHtml(caption)}</div>`;
 	}
 
 	// GitHub repos of a project or an assistant (team-github.js picker, saved to assetBase() + "/repos").
@@ -2312,11 +2312,11 @@
 				.map((repo) => {
 					const pieces = String(repo).split('/');
 					return [
-						`<div class="pd-row pd-repo-row" data-kind="repo" data-repo="${escapeHtml(repo)}">`,
+						`<div class="pd-row ngan-kho-hang" data-kind="repo" data-repo="${escapeHtml(repo)}">`,
 						`<span class="pd-row-ico">${githubMark()}</span><span class="pd-row-body">`,
 						`<span class="pd-row-name">${escapeHtml(pieces[1] || repo)}</span>`,
 						`<span class="pd-row-sub">${escapeHtml(pieces[0])}</span></span>`,
-						`<button class="pd-row-act pd-go pd-repo-x" type="button" title="`,
+						`<button class="pd-row-act ngan-di pd-repo-x" type="button" title="`,
 						`${escapeHtml(phrase(modeKey('repo_remove')))}">${ic('x')}</button></div>`,
 					].join('');
 				})
@@ -2337,7 +2337,7 @@
 	function wireRepoRows(paneEl) {
 		for (const btn of paneEl.querySelectorAll('.pd-repo-x')) {
 			btn.onclick = async () => {
-				const rowEl = btn.closest('.pd-repo-row');
+				const rowEl = btn.closest('.ngan-kho-hang');
 				const repo = rowEl && rowEl.dataset.repo;
 				if (!repo) return;
 				btn.disabled = true;
@@ -2354,18 +2354,18 @@
 	}
 
 	async function mountRepoPicker(paneEl) {
-		const boxEl = paneEl.querySelector('.pd-repo-box');
+		const boxEl = paneEl.querySelector('.ngan-kho-hop');
 		if (!boxEl) return;
 		// team-github.js is loaded lazily with the "teams" group.
 		if (!window.NaotaTeamGithub && window.NaotaNapCham) {
-			boxEl.innerHTML = `<div class="pd-empty pg-loading">${escapeHtml(phrase('proj.loading'))}…</div>`;
+			boxEl.innerHTML = `<div class="ngan-trong pg-loading">${escapeHtml(phrase('proj.loading'))}…</div>`;
 			await Promise.resolve()
 				.then(() => window.NaotaNapCham.cho('teams'))
 				.catch(() => {});
 		}
 		if (!boxEl.isConnected) return;
 		if (!window.NaotaTeamGithub) {
-			boxEl.innerHTML = `<div class="pd-empty">${escapeHtml(phrase('proj.err_repo'))}</div>`;
+			boxEl.innerHTML = `<div class="ngan-trong">${escapeHtml(phrase('proj.err_repo'))}</div>`;
 			return;
 		}
 		window.NaotaTeamGithub.panel(boxEl, {
@@ -2396,16 +2396,16 @@
 	function documentsPaneHtml(data) {
 		// The list has its own box so adding redraws only the list, not the add form.
 		return [
-			`<div class="pd-pane" data-pane="files">`,
+			`<div class="ngan-o2" data-pane="files">`,
 			`${toolbarHtml(
 				searchBoxHtml('files', documentTotal(data), phrase('proj.find_docs')),
-				`<button class="pd-add" type="button">${ic('plus')} ${escapeHtml(phrase('proj.add_doc'))}</button>`,
+				`<button class="ngan-them2" type="button">${ic('plus')} ${escapeHtml(phrase('proj.add_doc'))}</button>`,
 			)}`,
 			`${addFormOpen ? addFormHtml() : ''}<div class="pd-list">${documentListHtml(data)}`,
 			`</div>`,
 			`${
 				hasPinnableRows(data)
-					? `<div class="pd-note">${ic('info')}<span>${escapeHtml(phrase(modeKey('pin_note')))}</span></div>`
+					? `<div class="ngan-ghi">${ic('info')}<span>${escapeHtml(phrase(modeKey('pin_note')))}</span></div>`
 					: ''
 			}`,
 			`${drawerFootnote()}</div>`,
@@ -2431,7 +2431,7 @@
 
 	function paintTabCounts() {
 		const counts = drawerTabs().map((tab) => tab.n || '');
-		drawerEl.querySelectorAll('.pd-tab').forEach((btn, pos) => {
+		drawerEl.querySelectorAll('.ngan-the2').forEach((btn, pos) => {
 			const badge = btn.querySelector('.pd-tab-n');
 			if (!counts[pos]) {
 				if (badge) badge.remove();
@@ -2453,7 +2453,7 @@
 			if (rowEl.dataset.kind === 'repo') return; // handled by wireRepoRows
 			const isFile = rowEl.dataset.kind !== 'link';
 			// Copy button first: auto rows return early below.
-			const copyBtn = rowEl.querySelector('.pd-sao');
+			const copyBtn = rowEl.querySelector('.ngan-sao');
 			if (copyBtn) {
 				copyBtn.onclick = (evt) => {
 					evt.stopPropagation();
@@ -2477,18 +2477,18 @@
 				openBtn.onclick = () => {
 					openDocument(asset);
 				};
-			const descBtn = rowEl.querySelector('.pd-desc');
+			const descBtn = rowEl.querySelector('.ngan-mta');
 			if (descBtn)
 				descBtn.onclick = () => {
 					describeAsset(asset, isFile);
 				};
-			rowEl.querySelector('.pd-ghim').onclick = () => {
+			rowEl.querySelector('.ngan-ghim').onclick = () => {
 				isFile ? toggleFilePin(asset) : toggleLinkPin(asset);
 			};
-			rowEl.querySelector('.pd-go').onclick = () => {
+			rowEl.querySelector('.ngan-di').onclick = () => {
 				isFile ? detachFile(asset) : detachLink(asset);
 			};
-			const wipeBtn = rowEl.querySelector('.pd-xoa');
+			const wipeBtn = rowEl.querySelector('.ngan-xoa');
 			if (wipeBtn)
 				wipeBtn.onclick = () => {
 					deleteFileForever(asset);
@@ -2497,34 +2497,34 @@
 	}
 
 	const upNoteHtml = (text) =>
-		`<div class="pd-note pd-up-note">${ic('info')}<span>${escapeHtml(text)}</span></div>`;
+		`<div class="ngan-ghi ngan-len-ghi">${ic('info')}<span>${escapeHtml(text)}</span></div>`;
 	const inputHtml = (cls, placeholderKey) =>
-		`<input class="pd-in ${cls}" placeholder="${escapeHtml(phrase(placeholderKey))}">`;
+		`<input class="ngan-vao ${cls}" placeholder="${escapeHtml(phrase(placeholderKey))}">`;
 	// Body of each add mode: brain search, upload, link, GitHub repo.
 	const ADD_MODE_BODIES = {
 		search: () =>
 			inputHtml('pd-fsearch', 'proj.search_ph') +
-			`<div class="pd-results"><div class="pd-empty">${escapeHtml(phrase('proj.search_hint'))}</div></div>`,
+			`<div class="ngan-results"><div class="ngan-trong">${escapeHtml(phrase('proj.search_hint'))}</div></div>`,
 		link: () => {
-			const buttons = `<button class="pd-ok" type="button">${escapeHtml(phrase('proj.add'))}</button><button class="pd-huy" type="button">${escapeHtml(phrase('proj.cancel'))}</button>`;
+			const buttons = `<button class="ngan-on" type="button">${escapeHtml(phrase('proj.add'))}</button><button class="ngan-huy" type="button">${escapeHtml(phrase('proj.cancel'))}</button>`;
 			return [
 				inputHtml('pd-lurl', 'proj.link_url_ph'),
 				inputHtml('pd-llabel', 'proj.link_label_ph'),
-				'<div class="pd-fmsg" role="status" hidden></div>',
-				`<div class="pd-frow">${buttons}</div>`,
+				'<div class="ngan-fmsg" role="status" hidden></div>',
+				`<div class="ngan-frow">${buttons}</div>`,
 				upNoteHtml(phrase('proj.link_note')),
 			].join('');
 		},
 		upload: () =>
-			`<input type="file" class="pd-file" multiple hidden><button class="pd-drop" type="button">${ic('upload-cloud')} ${escapeHtml(phrase('proj.dropzone'))}</button>${upNoteHtml(phrase('proj.upload_dest'))}`,
-		repo: () => `<div class="pd-repo-box"></div>${upNoteHtml(phrase(modeKey('repo_note')))}`,
+			`<input type="file" class="pd-file" multiple hidden><button class="ngan-tha" type="button">${ic('upload-cloud')} ${escapeHtml(phrase('proj.dropzone'))}</button>${upNoteHtml(phrase('proj.upload_dest'))}`,
+		repo: () => `<div class="ngan-kho-hop"></div>${upNoteHtml(phrase(modeKey('repo_note')))}`,
 	};
 	// The add form: a row of mode buttons (a fourth, GitHub, where the drawer keeps repos) and the body of the
 	// picked mode. An unknown mode, or repo where repos do not apply, shows the upload body.
 	function addFormHtml() {
 		const withRepos = drawerHasRepos();
 		const modeButton = (mode, iconHtml, labelKey) =>
-			`<button class="pd-mode${addMode === mode ? ' on' : ''}" data-mode="${mode}" type="button">${iconHtml} ${escapeHtml(phrase(labelKey))}</button>`;
+			`<button class="ngan-chedo${addMode === mode ? ' on' : ''}" data-mode="${mode}" type="button">${iconHtml} ${escapeHtml(phrase(labelKey))}</button>`;
 		const buttons = [
 			modeButton('search', ic('search'), 'proj.mode_search'),
 			modeButton('upload', ic('upload-cloud'), 'proj.mode_upload'),
@@ -2533,19 +2533,19 @@
 		].join('');
 		const usable = (addMode !== 'repo' || withRepos) && ADD_MODE_BODIES[addMode];
 		const body = (usable || ADD_MODE_BODIES.upload)();
-		return `<div class="pd-form"><div class="pd-modes${withRepos ? ' four' : ''}">${buttons}</div>${body}</div>`;
+		return `<div class="ngan-phieu"><div class="pd-modes${withRepos ? ' four' : ''}">${buttons}</div>${body}</div>`;
 	}
 
 	function wireDocumentsPane() {
 		const paneEl = drawerEl.querySelector('[data-pane="files"]');
 		if (!paneEl) return;
-		paneEl.querySelector('.pd-add').onclick = () => {
+		paneEl.querySelector('.ngan-them2').onclick = () => {
 			addFormOpen = !addFormOpen;
 			paintDrawer();
 		};
 		wireDocumentRows(paneEl);
 		wirePager(paneEl, 'files', repaintDocuments);
-		for (const btn of paneEl.querySelectorAll('.pd-mode')) {
+		for (const btn of paneEl.querySelectorAll('.ngan-chedo')) {
 			btn.onclick = () => {
 				addMode = btn.dataset.mode;
 				paintDrawer();
@@ -2563,7 +2563,7 @@
 				delay = setTimeout(() => findFiles(query, paneEl), 280);
 			};
 		}
-		const dropBtn = paneEl.querySelector('.pd-drop');
+		const dropBtn = paneEl.querySelector('.ngan-tha');
 		const input = paneEl.querySelector('.pd-file');
 		if (dropBtn && input) {
 			// Drops are handled by the panel; this button only opens the picker.
@@ -2584,24 +2584,24 @@
 		const pathText = isDir ? asFolderPath(item.path) : item.path;
 		const icon = ic(isDir ? 'folder' : fileIconName(item.name));
 		const name = escapeHtml(item.name);
-		const text = `<span class="pd-res-n"><b>${name}</b><i>${escapeHtml(pathText)}</i></span>`;
-		return `<div class="pd-res" data-path="${escapeHtml(pathText)}" data-name="${name}"><span class="pd-res-ico">${icon}</span>${text}<button class="pd-res-add" type="button"></button></div>`;
+		const text = `<span class="ngan-kq-so"><b>${name}</b><i>${escapeHtml(pathText)}</i></span>`;
+		return `<div class="ngan-kq" data-path="${escapeHtml(pathText)}" data-name="${name}"><span class="ngan-kq-hinh">${icon}</span>${text}<button class="ngan-kq-them2" type="button"></button></div>`;
 	}
 	async function findFiles(query, paneEl) {
-		const boxEl = paneEl.querySelector('.pd-results');
+		const boxEl = paneEl.querySelector('.ngan-results');
 		if (!boxEl) return;
 		if (!query) {
-			boxEl.innerHTML = `<div class="pd-empty">${escapeHtml(phrase('proj.search_hint'))}</div>`;
+			boxEl.innerHTML = `<div class="ngan-trong">${escapeHtml(phrase('proj.search_hint'))}</div>`;
 			return;
 		}
-		boxEl.innerHTML = `<div class="pd-empty">${escapeHtml(phrase('proj.searching'))}…</div>`;
+		boxEl.innerHTML = `<div class="ngan-trong">${escapeHtml(phrase('proj.searching'))}…</div>`;
 		// Search by name; folders can be attached too, so they come back as well.
 		const brainArg = encodeURIComponent(activeBrain());
 		const url = `/files/search?brain=${brainArg}&mode=name&include_dirs=true&limit=20&q=${encodeURIComponent(query)}`;
 		const reply = await getJson(url).catch(() => null);
 		const rows = (reply && reply.items) || [];
 		if (!rows.length) {
-			boxEl.innerHTML = `<div class="pd-empty">${escapeHtml(phrase('proj.search_none'))}</div>`;
+			boxEl.innerHTML = `<div class="ngan-trong">${escapeHtml(phrase('proj.search_none'))}</div>`;
 			return;
 		}
 		boxEl.innerHTML = rows.map(searchResultHtml).join('');
@@ -2611,15 +2611,15 @@
 	// Each search result offers Add or Remove, read from the loaded data.
 	function paintResultButtons() {
 		const data = drawerData();
-		const boxEl = drawerEl && drawerEl.querySelector('.pd-results');
+		const boxEl = drawerEl && drawerEl.querySelector('.ngan-results');
 		if (!boxEl || !data) return;
 		const byPath = {};
 		// Only attached files can be matched.
 		for (const file of data.files || []) {
 			if (file.id) byPath[file.path] = file;
 		}
-		for (const resultRow of boxEl.querySelectorAll('.pd-res')) {
-			let btn = resultRow.querySelector('.pd-res-add');
+		for (const resultRow of boxEl.querySelectorAll('.ngan-kq')) {
+			let btn = resultRow.querySelector('.ngan-kq-them2');
 			if (!btn) continue;
 			let file = byPath[resultRow.dataset.path];
 			btn.disabled = false;
@@ -2731,8 +2731,8 @@
 		const submit = () => {
 			attachLink(urlBox.value, labelInput.value);
 		};
-		paneEl.querySelector('.pd-ok').onclick = submit;
-		paneEl.querySelector('.pd-huy').onclick = () => {
+		paneEl.querySelector('.ngan-on').onclick = submit;
+		paneEl.querySelector('.ngan-huy').onclick = () => {
 			addFormOpen = false;
 			paintDrawer();
 		};
@@ -2749,7 +2749,7 @@
 
 	// Status line inside the link form.
 	function showLinkFormMessage(text, isError) {
-		const line = drawerEl && drawerEl.querySelector('[data-pane="files"] .pd-fmsg');
+		const line = drawerEl && drawerEl.querySelector('[data-pane="files"] .ngan-fmsg');
 		if (!line) return;
 		line.textContent = text || '';
 		line.hidden = !text;
@@ -2769,7 +2769,7 @@
 			const view = pagerFor('files');
 			if (visibleDocIds.indexOf(id) < 0 && view.q) {
 				view.q = '';
-				const input = drawerEl.querySelector('[data-pane="files"] .pd-find-in');
+				const input = drawerEl.querySelector('[data-pane="files"] .ngan-tim3-vao');
 				if (input) input.value = '';
 				repaintDocuments();
 			}
@@ -2865,18 +2865,18 @@
 			? ` data-unread-project="${escapeHtml(item.projectId)}"`
 			: '';
 		const parts = [
-			iconSvg && `<span class="cs-menu-ico">${iconSvg}</span>`,
-			`<span class="cs-menu-lbl${item.wrap ? ' nhieu-dong' : ''}">${escapeHtml(item.label)}</span>`,
-			item.pinIcon && `<span class="cs-menu-pin">${ic(item.pinIcon)}</span>`,
+			iconSvg && `<span class="phien-bang-hinh">${iconSvg}</span>`,
+			`<span class="phien-bang-nhan2${item.wrap ? ' nhieu-dong' : ''}">${escapeHtml(item.label)}</span>`,
+			item.pinIcon && `<span class="phien-bang-ghim">${ic(item.pinIcon)}</span>`,
 			item.projectId && unreadDotHtml(item.unread),
-			item.right && `<span class="cs-menu-right">${escapeHtml(item.right)}</span>`,
+			item.right && `<span class="phien-bang-phai">${escapeHtml(item.right)}</span>`,
 		];
-		return `<div class="cs-menu-row${item.on ? ' on' : ''}"${projectAttr}><button class="cs-menu-main" type="button">${parts.filter(Boolean).join('')}</button><span class="cs-menu-acts"></span></div>`;
+		return `<div class="phien-bang-hang${item.on ? ' on' : ''}"${projectAttr}><button class="phien-bang-chinh" type="button">${parts.filter(Boolean).join('')}</button><span class="phien-bang-lam"></span></div>`;
 	}
 	// A small action button on a row; it closes the popover unless the action asks to keep it open (giuMo).
 	function popoverActionButton(action) {
 		const btn = htmlToNode(
-			`<button class="cs-menu-act" type="button" title="${escapeHtml(action.title)}">${ic(action.icon)}</button>`,
+			`<button class="phien-bang-lam1" type="button" title="${escapeHtml(action.title)}">${ic(action.icon)}</button>`,
 		);
 		btn.onclick = (ev) => {
 			ev.stopPropagation();
@@ -2889,18 +2889,18 @@
 	function showPopover(anchorEl, entries) {
 		dismissPopover();
 		popoverEl = document.createElement('div');
-		popoverEl.className = 'cs-menu';
+		popoverEl.className = 'phien-bang';
 		for (const item of entries) {
 			if (item.sep) {
-				popoverEl.appendChild(htmlToNode('<div class="cs-menu-sep"></div>'));
+				popoverEl.appendChild(htmlToNode('<div class="phien-bang-ngan"></div>'));
 				continue;
 			}
 			const rowEl = htmlToNode(popoverRowHtml(item));
-			rowEl.querySelector('.cs-menu-main').onclick = () => {
+			rowEl.querySelector('.phien-bang-chinh').onclick = () => {
 				dismissPopover();
 				item.run();
 			};
-			const actsEl = rowEl.querySelector('.cs-menu-acts');
+			const actsEl = rowEl.querySelector('.phien-bang-lam');
 			for (const action of item.acts || []) actsEl.appendChild(popoverActionButton(action));
 			popoverEl.appendChild(rowEl);
 		}
@@ -2919,15 +2919,15 @@
 	function showIconPicker(anchorEl, selected, choose) {
 		dismissPopover();
 		popoverEl = document.createElement('div');
-		popoverEl.className = 'cs-menu cs-ico';
+		popoverEl.className = 'phien-bang phien-hinh';
 		const headEl = htmlToNode(
 			[
-				`<div class="cs-ico-head"><input class="cs-ico-in" placeholder="`,
-				`${escapeHtml(window.t('sess.icon_ph'))}"><button class="cs-ico-clear" type="button">`,
+				`<div class="phien-hinh-dau"><input class="phien-hinh-vao" placeholder="`,
+				`${escapeHtml(window.t('sess.icon_ph'))}"><button class="phien-hinh-xoa3" type="button">`,
 				`${escapeHtml(window.t('sess.icon_clear'))}</button></div>`,
 			].join(''),
 		);
-		const gridEl = htmlToNode('<div class="cs-ico-grid"></div>');
+		const gridEl = htmlToNode('<div class="phien-hinh-luoi"></div>');
 		const every = allIconNames();
 
 		function paintGrid(filter) {
@@ -2939,7 +2939,7 @@
 			if (!names.length) {
 				gridEl.appendChild(
 					htmlToNode(
-						`<div class="cs-ico-empty">${escapeHtml(window.t('sess.icon_none', { q: query }))}</div>`,
+						`<div class="phien-hinh-trong">${escapeHtml(window.t('sess.icon_none', { q: query }))}</div>`,
 					),
 				);
 				return;
@@ -2947,7 +2947,7 @@
 			for (const iconName of names) {
 				let btn = htmlToNode(
 					[
-						`<button class="cs-ico-b${iconName === selected ? ' on' : ''}" type="button" title="`,
+						`<button class="phien-hinh-b${iconName === selected ? ' on' : ''}" type="button" title="`,
 						`${escapeHtml(iconName)}">${ic(iconName)}</button>`,
 					].join(''),
 				);
@@ -2959,10 +2959,10 @@
 			}
 		}
 
-		headEl.querySelector('.cs-ico-in').oninput = (ev) => {
+		headEl.querySelector('.phien-hinh-vao').oninput = (ev) => {
 			paintGrid(ev.currentTarget.value);
 		};
-		headEl.querySelector('.cs-ico-clear').onclick = () => {
+		headEl.querySelector('.phien-hinh-xoa3').onclick = () => {
 			dismissPopover();
 			choose('');
 		};
@@ -2970,7 +2970,7 @@
 		popoverEl.appendChild(gridEl);
 		paintGrid('');
 		placePopover(anchorEl);
-		attempt(() => headEl.querySelector('.cs-ico-in').focus());
+		attempt(() => headEl.querySelector('.phien-hinh-vao').focus());
 	}
 
 	// Close on outside press, in the capture phase so the row underneath does not open.
@@ -3038,15 +3038,15 @@
 				proj.session_count = null;
 			}
 		}
-		columnEl.classList.toggle('cside-gon', compact);
+		columnEl.classList.toggle('benphien-gon', compact);
 		columnEl.innerHTML = compact
 			? chatPaneHtml(true, 'on')
 			: sideTabsHtml() + chatPaneHtml(false, '');
-		historyList = columnEl.querySelector('.cside-list');
+		historyList = columnEl.querySelector('.benphien-ds');
 		enableHoverPrefetch(historyList);
 		attachArchivedFooter();
-		searchBox = columnEl.querySelector('.cside-search');
-		projectBar = columnEl.querySelector('.cside-proj');
+		searchBox = columnEl.querySelector('.benphien-tim');
+		projectBar = columnEl.querySelector('.benphien-duan');
 		treePane = compact ? null : columnEl.querySelector('[data-pane="files"]');
 		wireSearchAndNew();
 		if (compact) {
@@ -3057,7 +3057,7 @@
 			reloadHistory();
 			return;
 		}
-		for (const btn of columnEl.querySelectorAll('.cside-tab')) {
+		for (const btn of columnEl.querySelectorAll('.benphien-the2')) {
 			btn.onclick = () => {
 				switchSideTab(btn.dataset.tab);
 			};
@@ -3074,16 +3074,16 @@
 	// searches only that channel, so it has its own placeholder.
 	function chatPaneHtml(compact, extraClass) {
 		const phKey = compact ? 'sess.search_ph_kenh' : 'sess.search_ph';
-		const projectSlot = usesProjects() ? '<div class="cside-proj"></div>' : '';
+		const projectSlot = usesProjects() ? '<div class="benphien-duan"></div>' : '';
 		const newLabel = escapeHtml(window.t('sess.new_chat'));
-		const search = `<input class="cside-search"${searchInputAttributes()} data-i18n-ph="${phKey}" placeholder="${escapeHtml(window.t(phKey))}">`;
-		return `<div class="cside-pane${extraClass ? ` ${extraClass}` : ''}" data-pane="chat"><button class="cside-new" type="button" data-i18n="sess.new_chat">${newLabel}</button>${projectSlot}${search}<div class="cside-list"></div></div>${compact ? '' : '<div class="cside-pane" data-pane="files"></div>'}`;
+		const search = `<input class="benphien-tim"${searchInputAttributes()} data-i18n-ph="${phKey}" placeholder="${escapeHtml(window.t(phKey))}">`;
+		return `<div class="benphien-o2${extraClass ? ` ${extraClass}` : ''}" data-pane="chat"><button class="benphien-moi" type="button" data-i18n="sess.new_chat">${newLabel}</button>${projectSlot}${search}<div class="benphien-ds"></div></div>${compact ? '' : '<div class="benphien-o2" data-pane="files"></div>'}`;
 	}
 	// Tab row of the full column; the icons match the rail.
 	function sideTabsHtml() {
 		const tab = (key, icon, labelKey) =>
-			`<button class="cside-tab" data-tab="${key}" type="button">${ic(icon)} <span data-i18n="${labelKey}">${escapeHtml(window.t(labelKey))}</span></button>`;
-		return `<div class="cside-tabs">${tab('chat', 'message-circle', 'sess.tab_chat')}${tab('files', 'folder-tree', 'sess.tab_files')}</div>`;
+			`<button class="benphien-the2" data-tab="${key}" type="button">${ic(icon)} <span data-i18n="${labelKey}">${escapeHtml(window.t(labelKey))}</span></button>`;
+		return `<div class="benphien-cacthe">${tab('chat', 'message-circle', 'sess.tab_chat')}${tab('files', 'folder-tree', 'sess.tab_files')}</div>`;
 	}
 
 	// Keep password managers from autofilling the chat search box.
@@ -3100,7 +3100,7 @@
 	}
 
 	function wireSearchAndNew() {
-		const newBtn = columnEl.querySelector('.cside-new');
+		const newBtn = columnEl.querySelector('.benphien-moi');
 		if (newBtn)
 			newBtn.onclick = () => {
 				if (newChatHandler) {
@@ -3122,13 +3122,13 @@
 
 	// Switch side tab. The Folders tab borrows the main Vault panel node and gives it back when leaving.
 	function switchSideTab(tab) {
-		if (!columnEl || !columnEl.querySelector('.cside-tab')) return; // compact mode has no tabs
+		if (!columnEl || !columnEl.querySelector('.benphien-the2')) return; // compact mode has no tabs
 		sideTab = tab === 'files' ? 'files' : 'chat';
 		attempt(() => localStorage.setItem(SIDE_TAB_KEY, sideTab));
-		for (const btn of columnEl.querySelectorAll('.cside-tab')) {
+		for (const btn of columnEl.querySelectorAll('.benphien-the2')) {
 			btn.classList.toggle('active', btn.dataset.tab === sideTab);
 		}
-		for (const paneEl of columnEl.querySelectorAll('.cside-pane')) {
+		for (const paneEl of columnEl.querySelectorAll('.benphien-o2')) {
 			paneEl.classList.toggle('on', paneEl.dataset.pane === sideTab);
 		}
 		if (!window.NaotaVaultPanel) return;
@@ -3230,11 +3230,11 @@
 	async function reloadHistory() {
 		if (!historyList) return;
 		// Empty list: paint from the prefetched cache if it matches, otherwise a loading line.
-		if (!historyList.querySelector('.cside-item')) {
+		if (!historyList.querySelector('.benphien-muc')) {
 			if (cacheMatchesView()) {
 				drawHistory(listCache.items.slice(0, shownCount), listCache.items.length > shownCount);
 			} else
-				historyList.innerHTML = `<div class="cside-empty pg-loading">${escapeHtml(window.t('sess.loading'))}</div>`;
+				historyList.innerHTML = `<div class="benphien-trong pg-loading">${escapeHtml(window.t('sess.loading'))}</div>`;
 		}
 		try {
 			// one extra row tells whether more exist
@@ -3242,8 +3242,8 @@
 			drawHistory(fresh.items.slice(0, shownCount), fresh.items.length > shownCount);
 		} catch (failure) {
 			// keep the old rows on a network error
-			if (!historyList.querySelector('.cside-item'))
-				historyList.innerHTML = `<div class="cside-empty">${escapeHtml(window.t('sess.load_err'))}</div>`;
+			if (!historyList.querySelector('.benphien-muc'))
+				historyList.innerHTML = `<div class="benphien-trong">${escapeHtml(window.t('sess.load_err'))}</div>`;
 		}
 	}
 
@@ -3288,16 +3288,16 @@
 		const tip = proj
 			? ` title="${escapeHtml(window.t('sess.proj_tag_title', { ten: proj.name || '' }))}"`
 			: '';
-		return `<span class="ci-proj" data-pid="${escapeHtml(pid)}"${tip}>${projectTagHtml(pid)}</span>`;
+		return `<span class="muc-duan" data-pid="${escapeHtml(pid)}"${tip}>${projectTagHtml(pid)}</span>`;
 	}
-	const badgeHtml = (text) => (text ? `<span class="ci-badge">${escapeHtml(text)}</span>` : '');
+	const badgeHtml = (text) => (text ? `<span class="muc-huy">${escapeHtml(text)}</span>` : '');
 	const joinParts = (parts) => parts.filter(Boolean).join('');
 
 	// Markup of one history row. state: active, busy (spinner), showDot (unread), deco ({dau, meta} HTML from
 	// the host page).
 	function chatRowHtml(chat, state) {
 		const classes = [
-			'cside-item',
+			'benphien-muc',
 			state.active && 'active',
 			state.busy && 'running',
 			chat.pinned && 'ghim',
@@ -3308,11 +3308,11 @@
 		const spinner = ic('loader', { cls: 'ic-spin' });
 		const title = [
 			state.showDot &&
-				`<span class="ci-unread" role="img" title="${unreadLabel}" aria-label="${unreadLabel}"></span>`,
+				`<span class="muc-chuadoc" role="img" title="${unreadLabel}" aria-label="${unreadLabel}"></span>`,
 			state.busy &&
 				`<span class="ci-run" title="${escapeHtml(window.t('sess.running'))}">${spinner}</span> `,
 			chat.pinned &&
-				`<span class="ci-pin" title="${escapeHtml(window.t('sess.grp_pinned'))}">${ic('pin')}</span>`,
+				`<span class="muc-ghim" title="${escapeHtml(window.t('sess.grp_pinned'))}">${ic('pin')}</span>`,
 			state.deco.dau,
 			escapeHtml(chat.title || chat.preview || window.t('sess.untitled')),
 		];
@@ -3326,16 +3326,16 @@
 			`<span>${escapeHtml(window.t('sess.msgs', { count: chat.msg_count || 0 }))}</span>`,
 			moreButtonHtml(),
 		];
-		return `<div class="${classes.filter(Boolean).join(' ')}"><div class="ci-title">${joinParts(title)}</div><div class="ci-meta">${joinParts(meta)}</div></div>`;
+		return `<div class="${classes.filter(Boolean).join(' ')}"><div class="muc-tde">${joinParts(title)}</div><div class="muc-phu">${joinParts(meta)}</div></div>`;
 	}
 
 	function drawHistory(rows, moreLeft) {
 		paintArchivedFooter();
 		if (!rows.length) {
 			historyList.innerHTML = showingArchived
-				? `<div class="cside-empty">${escapeHtml(window.t('sess.arch_empty'))}</div>`
+				? `<div class="benphien-trong">${escapeHtml(window.t('sess.arch_empty'))}</div>`
 				: [
-						`<div class="cside-empty">${escapeHtml(window.t('sess.empty1'))}<br>`,
+						`<div class="benphien-trong">${escapeHtml(window.t('sess.empty1'))}<br>`,
 						`${escapeHtml(window.t('sess.empty2'))}</div>`,
 					].join('');
 			if (showingArchived) historyList.insertBefore(archivedHeader(), historyList.firstChild);
@@ -3367,11 +3367,11 @@
 					? window.t('sess.unread')
 					: dayBucket(chat.updated_at || 0);
 			if (groupName !== prevGroup) {
-				const headEl = htmlToNode(`<div class="cside-group">${groupName}</div>`);
+				const headEl = htmlToNode(`<div class="benphien-nhom">${groupName}</div>`);
 				if (chat.pinned && pinnedList.length > 1 && window.NaotaReorder) {
 					const sortBtn = htmlToNode(
 						[
-							`<button type="button" class="cside-reorder" title="`,
+							`<button type="button" class="benphien-reorder" title="`,
 							`${escapeHtml(window.t('reorder.title_pins'))}" aria-label="`,
 							`${escapeHtml(window.t('reorder.title_pins'))}">${ic('arrow-up-down')}</button>`,
 						].join(''),
@@ -3407,7 +3407,7 @@
 		// Endless list: a loading line that pulls the next rows when seen.
 		if (moreLeft) {
 			const tail = htmlToNode(
-				`<div class="cside-more pg-loading" data-boot-skip>${escapeHtml(window.t('sess.loading_more'))}</div>`,
+				`<div class="benphien-them pg-loading" data-boot-skip>${escapeHtml(window.t('sess.loading_more'))}</div>`,
 			);
 			historyList.appendChild(tail);
 			watchListEnd(tail);
@@ -3426,19 +3426,19 @@
 		const snippet = escapeHtml(hit.snippet || '')
 			.replace(/&gt;&gt;&gt;/g, '<b>')
 			.replace(/&lt;&lt;&lt;/g, '</b>');
-		const classes = ['cside-item', hit.pinned && 'ghim', hit.archived && 'archived'];
+		const classes = ['benphien-muc', hit.pinned && 'ghim', hit.archived && 'archived'];
 		const title = [
 			hit.pinned &&
-				`<span class="ci-pin" title="${escapeHtml(window.t('sess.grp_pinned'))}">${ic('pin')}</span>`,
+				`<span class="muc-ghim" title="${escapeHtml(window.t('sess.grp_pinned'))}">${ic('pin')}</span>`,
 			escapeHtml(hit.title || window.t('sess.untitled')),
 		];
 		const meta = [
 			`<span>${shortStamp(hit.ts)}</span>`,
 			hit.archived &&
-				`<span class="ci-arch-tag">${ic('archive')}${escapeHtml(window.t('sess.arch_title'))}</span>`,
+				`<span class="muc-arch-nhan">${ic('archive')}${escapeHtml(window.t('sess.arch_title'))}</span>`,
 			moreButtonHtml(),
 		];
-		return `<div class="${classes.filter(Boolean).join(' ')}"><div class="ci-title">${joinParts(title)}</div><div class="ci-snip">${snippet}</div><div class="ci-meta">${joinParts(meta)}</div></div>`;
+		return `<div class="${classes.filter(Boolean).join(' ')}"><div class="muc-tde">${joinParts(title)}</div><div class="muc-snip">${snippet}</div><div class="muc-phu">${joinParts(meta)}</div></div>`;
 	}
 	// Opens a search hit at the matching message (chat-search-jump.js, loaded on demand). A hit without a time,
 	// or a page without the loader, just opens the chat.
@@ -3453,7 +3453,7 @@
 	// Click on a row. The "..." button is found with closest(), because the target is often its svg, and
 	// toggles the row menu; the touch that ends a long press is swallowed; anything else runs open().
 	function onRowClick(evt, rowEl, chat, open) {
-		const menuHit = evt.target && evt.target.closest ? evt.target.closest('.ci-more') : null;
+		const menuHit = evt.target && evt.target.closest ? evt.target.closest('.muc-them') : null;
 		if (menuHit) {
 			evt.stopPropagation();
 			toggleRowMenu(rowEl, chat, false);
@@ -3483,7 +3483,7 @@
 		};
 	}
 	function listNotice(key) {
-		historyList.innerHTML = `<div class="cside-empty">${escapeHtml(window.t(key))}</div>`;
+		historyList.innerHTML = `<div class="benphien-trong">${escapeHtml(window.t(key))}</div>`;
 	}
 	async function searchChats(query) {
 		if (!historyList) return;
@@ -3574,7 +3574,7 @@
 	}
 	function moreButtonHtml() {
 		return [
-			`<button class="ci-more" type="button" aria-haspopup="menu" aria-expanded="false" title="`,
+			`<button class="muc-them" type="button" aria-haspopup="menu" aria-expanded="false" title="`,
 			`${escapeHtml(window.t('sess.more_acts'))}" aria-label="`,
 			`${escapeHtml(window.t('sess.more_acts'))}">${ic('ellipsis')}</button>`,
 		].join('');
@@ -3585,10 +3585,10 @@
 	}
 	function markMenuRow() {
 		if (!historyList) return;
-		for (const entryEl of historyList.querySelectorAll('.cside-item')) {
+		for (const entryEl of historyList.querySelectorAll('.benphien-muc')) {
 			let on = !!(rowMenu && entryEl.getAttribute('data-sid') === rowMenu.s.id);
 			entryEl.classList.toggle('menu-on', on);
-			let btn = entryEl.querySelector('.ci-more');
+			let btn = entryEl.querySelector('.muc-them');
 			if (btn) btn.setAttribute('aria-expanded', String(on));
 		}
 	}
@@ -3612,7 +3612,7 @@
 		const rowEl = restoreFocus ? rowOfMenu() : null;
 		rowMenu = null;
 		markMenuRow();
-		const btn = rowEl && rowEl.querySelector('.ci-more');
+		const btn = rowEl && rowEl.querySelector('.muc-them');
 		if (btn && btn.focus) btn.focus();
 	}
 	function bindRowMenu(rowEl, chat) {
@@ -3639,7 +3639,7 @@
 		for (const type of ['touchmove', 'touchend', 'touchcancel']) {
 			rowEl.addEventListener(type, () => clearTimeout(pending), { passive: true });
 		}
-		const btn = rowEl.querySelector('.ci-more');
+		const btn = rowEl.querySelector('.muc-them');
 		if (btn)
 			btn.onkeydown = (evt) => {
 				if (evt.key === 'Enter' || evt.key === ' ' || evt.key === 'ArrowDown') {
@@ -3652,16 +3652,16 @@
 	function rowMenuItem(action, iconName, key, extra) {
 		extra = extra || {};
 		return [
-			`<button type="button" class="ht-rm-it${extra.on ? ' on' : ''}`,
+			`<button type="button" class="hthoai-xoa-it${extra.on ? ' on' : ''}`,
 			`${extra.danger ? ' danger' : ''}" role="menuitem" data-act="${escapeHtml(action)}"`,
-			`${extra.more ? ' aria-haspopup="menu"' : ''}><span class="ht-rm-ic">${ic(iconName)}`,
-			`</span><span class="ht-rm-t"><span>${escapeHtml(extra.label || window.t(key))}`,
+			`${extra.more ? ' aria-haspopup="menu"' : ''}><span class="hthoai-xoa-hinh">${ic(iconName)}`,
+			`</span><span class="hthoai-xoa-chu"><span>${escapeHtml(extra.label || window.t(key))}`,
 			`</span></span>`,
-			`${extra.more ? `<span class="ht-rm-end">${ic('chevron-right')}</span>` : extra.on ? `<span class="ht-rm-end">${ic('check')}</span>` : ''}</button>`,
+			`${extra.more ? `<span class="hthoai-xoa-end">${ic('chevron-right')}</span>` : extra.on ? `<span class="hthoai-xoa-end">${ic('check')}</span>` : ''}</button>`,
 		].join('');
 	}
 	function rowMenuDivider() {
-		return '<div class="ht-rm-sep" role="separator"></div>';
+		return '<div class="hthoai-xoa-ngan" role="separator"></div>';
 	}
 	function rowMenuBody(chat) {
 		const screen = rowMenu.view;
@@ -3684,13 +3684,13 @@
 		}
 		if (screen === 'del') {
 			return [
-				`<div class="cs-rm-del"><p>`,
+				`<div class="phien-xoa-xoa2"><p>`,
 				`${escapeHtml(window.t('sess.del_ask', { ten: chat.title || chat.preview || window.t('sess.untitled') }))}`,
-				`</p><div class="cs-rm-btns">`,
-				`<button type="button" class="ht-rm-it cs-rm-b" data-act="del_no">`,
+				`</p><div class="phien-xoa-cacnut">`,
+				`<button type="button" class="hthoai-xoa-it phien-xoa-b" data-act="del_no">`,
 				`${escapeHtml(window.t('common.cancel'))}</button>`,
-				`${chat.archived ? '' : `<button type="button" class="ht-rm-it cs-rm-b" data-act="archive">${escapeHtml(window.t('sess.archive'))}</button>`}`,
-				`<button type="button" class="ht-rm-it cs-rm-b cs-rm-red" data-act="del_yes">`,
+				`${chat.archived ? '' : `<button type="button" class="hthoai-xoa-it phien-xoa-b" data-act="archive">${escapeHtml(window.t('sess.archive'))}</button>`}`,
+				`<button type="button" class="hthoai-xoa-it phien-xoa-b phien-xoa-red" data-act="del_yes">`,
 				`${escapeHtml(window.t('sess.del_forever'))}</button></div></div>`,
 			].join('');
 		}
@@ -3736,33 +3736,33 @@
 		if (narrow && !document.getElementById('csRowMenuBg')) {
 			const bg = document.createElement('div');
 			bg.id = 'csRowMenuBg';
-			bg.className = 'ht-rsheet-bg';
+			bg.className = 'hthoai-rsheet-nen';
 			bg.onclick = () => {
 				closeRowMenu(false);
 			};
 			document.body.insertBefore(bg, menu);
 		}
 		const heading = chat.title || chat.preview || window.t('sess.untitled');
-		menu.className = `ht-rmenu cs-rmenu${narrow ? ' ht-rsheet' : ''}`;
+		menu.className = `hthoai-rmenu phien-rmenu${narrow ? ' ht-rsheet' : ''}`;
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', heading);
 		menu.innerHTML =
 			(narrow
 				? [
-						`<div class="ht-rsheet-h"><span class="ht-rsheet-grip" aria-hidden="true"></span><b>`,
+						`<div class="hthoai-rsheet-dauh"><span class="hthoai-rsheet-cam" aria-hidden="true"></span><b>`,
 						`${escapeHtml(heading)}</b></div>`,
 					].join('')
 				: '') +
 			rowMenuBody(chat) +
 			(rowMenu.err
 				? [
-						`<div class="ht-rm-err" role="alert">${ic('triangle-alert')} <span>`,
+						`<div class="hthoai-xoa-loi" role="alert">${ic('triangle-alert')} <span>`,
 						`${escapeHtml(rowMenu.err)}</span></div>`,
 					].join('')
 				: '');
 		positionRowMenu();
 		if (focusTop) {
-			const firstItem = menu.querySelector('.ht-rm-it');
+			const firstItem = menu.querySelector('.hthoai-xoa-it');
 			if (firstItem && (rowMenu.kb || narrow)) firstItem.focus();
 			else {
 				menu.tabIndex = -1;
@@ -3779,7 +3779,7 @@
 			return;
 		}
 		const menuRowEl = rowOfMenu();
-		const anchorEl = menuRowEl ? menuRowEl.querySelector('.ci-more') || menuRowEl : null;
+		const anchorEl = menuRowEl ? menuRowEl.querySelector('.muc-them') || menuRowEl : null;
 		if (!anchorEl) return;
 		const rect = anchorEl.getBoundingClientRect(),
 			viewW = window.innerWidth,
@@ -3803,8 +3803,8 @@
 				if (!rowMenu) return;
 				const menu = rowMenuNode();
 				if (menu && menu.contains(ev.target)) return;
-				const moreBtn = ev.target.closest && ev.target.closest('.ci-more');
-				const rowEl = moreBtn && moreBtn.closest('.cside-item');
+				const moreBtn = ev.target.closest && ev.target.closest('.muc-them');
+				const rowEl = moreBtn && moreBtn.closest('.benphien-muc');
 				if (rowEl && rowEl.getAttribute('data-sid') === rowMenu.s.id) return; // its own button toggles it
 				if (ev.target.id === 'csRowMenuBg') return;
 				closeRowMenu(false);
@@ -3834,7 +3834,7 @@
 			closeRowMenu(false);
 			return;
 		}
-		const entries = [].slice.call(menu.querySelectorAll('.ht-rm-it'));
+		const entries = [].slice.call(menu.querySelectorAll('.hthoai-xoa-it'));
 		if (!entries.length) return;
 		const idx = entries.indexOf(document.activeElement);
 		if (evt.key === 'ArrowDown') {
@@ -3864,7 +3864,7 @@
 		}
 	}
 	async function handleRowMenuClick(evt) {
-		const btn = evt.target.closest && evt.target.closest('.ht-rm-it');
+		const btn = evt.target.closest && evt.target.closest('.hthoai-xoa-it');
 		if (!btn || !rowMenu) return;
 		evt.stopPropagation();
 		const action = btn.dataset.act,
@@ -3892,7 +3892,7 @@
 		if (lasting) return settle(await lasting(chat));
 		// The rest close the menu first; the share popup still needs the row's button as its anchor.
 		const menuRowEl = rowOfMenu();
-		const trigger = (menuRowEl && menuRowEl.querySelector('.ci-more')) || document.body;
+		const trigger = (menuRowEl && menuRowEl.querySelector('.muc-them')) || document.body;
 		const quick = action.indexOf('move:') === 0 ? () => assignProject(chat, action.slice(5)) : null;
 		const run = quick || ROW_MENU_QUICK[action];
 		if (!run) return;
@@ -3949,23 +3949,23 @@
 	function renameInline(chat) {
 		let rowEl = null;
 		if (historyList)
-			for (const candidate of historyList.querySelectorAll('.cside-item[data-sid]')) {
+			for (const candidate of historyList.querySelectorAll('.benphien-muc[data-sid]')) {
 				if (candidate.getAttribute('data-sid') === chat.id) rowEl = candidate;
 			}
 		if (!rowEl) return promptRename(chat);
 		const oldTitle = chat.title || chat.preview || '';
 		rowEl.classList.add('renaming');
 		rowEl.innerHTML = [
-			`<div class="ci-ren"><input class="ci-ren-in" maxlength="120" value="`,
+			`<div class="muc-ren"><input class="muc-ren-vao" maxlength="120" value="`,
 			`${escapeHtml(oldTitle)}" aria-label="${escapeHtml(window.t('sess.rename'))}">`,
-			`<button type="button" class="ci-ren-b" data-ren="x">`,
+			`<button type="button" class="muc-ren-b" data-ren="x">`,
 			`${escapeHtml(window.t('common.cancel'))}</button>`,
-			`<button type="button" class="ci-ren-b ci-ren-ok" data-ren="ok">`,
+			`<button type="button" class="muc-ren-b muc-ren-on" data-ren="ok">`,
 			`${escapeHtml(window.t('sess.save'))}</button></div>`,
 		].join('');
 		rowEl.onclick = (evt) => evt.stopPropagation();
 		rowEl.oncontextmenu = null;
-		const input = rowEl.querySelector('.ci-ren-in');
+		const input = rowEl.querySelector('.muc-ren-vao');
 		let done = false;
 		const cancel = () => {
 			if (done) return;
@@ -4003,7 +4003,7 @@
 		if (!paneEl) return;
 		archivedFooter = htmlToNode(
 			[
-				`<button class="cside-arch" type="button" hidden>${ic('archive')}<span class="t">`,
+				`<button class="benphien-arch" type="button" hidden>${ic('archive')}<span class="t">`,
 				`${escapeHtml(window.t('sess.arch_title'))}</span><span class="n"></span>`,
 				`${ic('chevron-right')}</button>`,
 			].join(''),
@@ -4022,13 +4022,13 @@
 	function archivedHeader() {
 		const header = htmlToNode(
 			[
-				`<div class="cside-arch-top"><button class="cside-arch-back" type="button" title="`,
+				`<div class="benphien-arch-tren"><button class="benphien-arch-lui" type="button" title="`,
 				`${escapeHtml(window.t('sess.arch_leave'))}" aria-label="`,
 				`${escapeHtml(window.t('sess.arch_leave'))}">${ic('chevron-left')}</button><b>`,
 				`${escapeHtml(window.t('sess.arch_title'))}</b><span class="n">${archivedTotal || ''}</span></div>`,
 			].join(''),
 		);
-		header.querySelector('.cside-arch-back').onclick = () => {
+		header.querySelector('.benphien-arch-lui').onclick = () => {
 			toggleArchivedView(false);
 		};
 		return header;
@@ -4221,7 +4221,7 @@
 		historyBtn.onclick = () => {
 			if (window.NaotaChatStage) window.NaotaChatStage.showSide();
 		};
-		const hostEl = document.querySelector('.hud-actions');
+		const hostEl = document.querySelector('.man-lam');
 		(hostEl || document.body).appendChild(historyBtn);
 		// Warm the list and projects once the page settles.
 		const warmUp = () => {

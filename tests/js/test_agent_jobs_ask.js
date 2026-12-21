@@ -119,7 +119,7 @@ check(
 check(
   'câu hỏi: ô trả lời ngay trên thẻ, nút Gửi trả lời là nút chính',
   /<textarea id="ajAsk-kanban_k1" class="aj-ask-ta" data-aj-ask-ta="kanban:k1"/.test(h) &&
-    /class="ws-btn primary aj-ask-send" data-aj-ask-send="kanban:k1"/.test(h) &&
+    /class="kgian-nut primary aj-ask-send" data-aj-ask-send="kanban:k1"/.test(h) &&
     h.includes(T('ajobs.ask.send_answer')),
   h,
 );
@@ -171,7 +171,7 @@ check(
 );
 check(
   'kiểm chưa qua: Sửa lại là nút chính, Nhận như vậy bên cạnh, chưa mở ô',
-  /class="ws-btn primary aj-ask-fix" data-aj-ask-box="kanban:k1"/.test(h) &&
+  /class="kgian-nut primary aj-ask-fix" data-aj-ask-box="kanban:k1"/.test(h) &&
     /data-aj-ask-accept="kanban:k1"/.test(h) &&
     !h.includes('aj-ask-ta'),
   h,
@@ -201,7 +201,7 @@ h = AJ.jobHtml(base({ ask: { kind: 'review', task_id: 'k1', did: 'Bài viết xo
 check(
   'chờ duyệt: Duyệt là nút chính, Yêu cầu sửa bên cạnh, thấy kết quả',
   h.includes(T('ajobs.ask.k.review')) &&
-    /class="ws-btn primary aj-ask-approve"/.test(h) &&
+    /class="kgian-nut primary aj-ask-approve"/.test(h) &&
     /data-aj-ask-box="kanban:k1"/.test(h) &&
     h.includes(T('ajobs.ask.change')) &&
     h.includes('Bài viết xong'),
@@ -221,7 +221,7 @@ check(
 h = AJ.jobHtml(base({ ask: { kind: 'permission', task_id: 'k1' } }), UI);
 check(
   'xin quyền: nói rõ sẽ làm thật ra ngoài, nút Cho phép',
-  h.includes(T('ajobs.ask.permission_body')) && /class="ws-btn primary aj-ask-grant"/.test(h),
+  h.includes(T('ajobs.ask.permission_body')) && /class="kgian-nut primary aj-ask-grant"/.test(h),
   h,
 );
 h = AJ.jobHtml(base({ ask: { kind: 'stuck', task_id: 'k1', text: '' } }), UI);
@@ -257,7 +257,7 @@ h = AJ.jobHtml(
 check(
   'kẹt bộ não việc nền: nhãn Đổi bộ não, nút Đổi bộ não là nút chính rồi Thử lại',
   h.includes(T('ajobs.ask.k.engine')) &&
-    /class="ws-btn primary aj-fix"/.test(h) &&
+    /class="kgian-nut primary aj-fix"/.test(h) &&
     /data-aj-resume="goal:g7"/.test(h) &&
     h.includes(T('ajobs.next.engine')),
   h,
@@ -278,7 +278,7 @@ h = AJ.jobHtml(
 check(
   'việc nhóm không có nút riêng: lý do là thân thẻ, Mở là nút ở hàng hành động, vai nhóm vẫn hiện',
   h.includes('>Thiếu ảnh<') &&
-    /<div class="aj-acts aj-ask-acts"><button type="button" class="ws-btn aj-open"/.test(h) &&
+    /<div class="aj-acts aj-ask-acts"><button type="button" class="kgian-nut aj-open"/.test(h) &&
     h.includes(T('ajobs.role.helper')),
   h,
 );
@@ -297,9 +297,9 @@ h = AJ.jobHtml(
 );
 check(
   'việc nhóm kẹt có nút Ưu tiên: Mở vẫn đứng đầu hàng, Ưu tiên không thành nút chính',
-  /<div class="aj-acts aj-ask-acts"><button type="button" class="ws-btn aj-open"/.test(h) &&
+  /<div class="aj-acts aj-ask-acts"><button type="button" class="kgian-nut aj-open"/.test(h) &&
     /data-aj-prio="team:t2"/.test(h) &&
-    !/ws-btn primary[^"]*" data-aj-prio/.test(h),
+    !/kgian-nut primary[^"]*" data-aj-prio/.test(h),
   h,
 );
 h = AJ.jobHtml(
@@ -350,7 +350,7 @@ check(
 check(
   'việc chờ: chân thẻ có vào hàng bao lâu, Mở rồi Huỷ việc; không hàng nút to',
   h.includes(T('ajobs.wait.since', { when: T('noti.ago_min', { count: 5 }) })) &&
-    /aj-ask-more"><button type="button" class="ws-btn aj-open"[^]*data-aj-cancel="kanban:w1"/.test(
+    /aj-ask-more"><button type="button" class="kgian-nut aj-open"[^]*data-aj-cancel="kanban:w1"/.test(
       h,
     ) &&
     !h.includes('aj-ask-acts') &&
@@ -373,7 +373,7 @@ check(
   'AI tự vận hành tắt: thẻ chuyển vàng, nói việc không tự chạy, nút Bật là nút chính và nút Chạy riêng việc này',
   h.includes('aj-wait-stuck') &&
     h.includes(T('ajobs.board_off')) &&
-    /class="ws-btn primary aj-orch-on" data-aj-orch-on="kanban:w1"/.test(h) &&
+    /class="kgian-nut primary aj-orch-on" data-aj-orch-on="kanban:w1"/.test(h) &&
     /data-aj-start="kanban:w1"/.test(h) &&
     !h.includes(T('ajobs.wait.queued')),
   h,
@@ -390,7 +390,7 @@ h = AJ.jobHtml(
 );
 check(
   'mục tiêu Auto đang dừng: giữ nút Tiếp tục làm nút chính, nói cập nhật lúc nào (không phải vào hàng)',
-  /class="ws-btn primary aj-resume" data-aj-resume="goal:g1"/.test(h) &&
+  /class="kgian-nut primary aj-resume" data-aj-resume="goal:g1"/.test(h) &&
     h.includes(T('ajobs.updated', { when: T('noti.ago_min', { count: 5 }) })),
   h,
 );
@@ -459,13 +459,13 @@ const css = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8')
 check(
   'điện thoại: chữ đọc và ô nhập 16px, nút chính rộng hết thẻ và cao 44px',
   /\.aj-ask \.aj-title, \.aj-ask-q, \.aj-ask-pts, \.aj-ask-ta \{ font-size: 16px; \}/.test(css) &&
-    /\.aj \.aj-ask \.aj-acts \.ws-btn \{ flex: 1 1 0; justify-content: center; min-height: 44px;/.test(
+    /\.aj \.aj-ask \.aj-acts \.kgian-nut \{ flex: 1 1 0; justify-content: center; min-height: 44px;/.test(
       css,
     ),
 );
 check(
   'nút chính nền đặc, chữ theo token tương phản; Huỷ màu đỏ',
-  /\.aj \.aj-ask \.ws-btn\.primary \{ background: var\(--accent-solid\);[^}]*color: var\(--on-accent\)/.test(
+  /\.aj \.aj-ask \.kgian-nut\.primary \{ background: var\(--accent-solid\);[^}]*color: var\(--on-accent\)/.test(
     css,
   ) && /\.aj \.aj-ask-more \.aj-cancel \{[^}]*color: var\(--danger-ink\)/.test(css),
 );

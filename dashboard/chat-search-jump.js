@@ -23,7 +23,7 @@
 	const ROUNDING = 0.0005;
 	const SAME_INSTANT = 1e-6;
 	const NOT_TEXT =
-		'button, script, style, svg, input, textarea, select, .code-head, [aria-hidden="true"]';
+		'button, script, style, svg, input, textarea, select, .ma-dau, [aria-hidden="true"]';
 	const FLASH_CLASS = 'quote-flash';
 	const FLASH_FOR_MS = 2600;
 	const MARKED = />>>([\s\S]*?)<<</;

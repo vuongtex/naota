@@ -114,12 +114,12 @@ const typeIntoSearch = (text) => {
   searchBox.oninput({ isComposing: false });
 };
 const openStore = (kind) => packs.veKho({}, storeHost, false, kind);
-const allTabActive = (markup) => /class="kho-tab on" data-kho-loai="all"/.test(markup);
+const allTabActive = (markup) => /class="kho-the22 on" data-kho-loai="all"/.test(markup);
 
 // Markup of one card: from its opening div up to the "<id> ·" line inside it.
 function cardMarkup(markup, packId) {
   const idAt = markup.indexOf(packId + ' ·');
-  return markup.slice(markup.lastIndexOf('<div class="cat-card', idAt), idAt);
+  return markup.slice(markup.lastIndexOf('<div class="loai-the3', idAt), idAt);
 }
 
 async function main() {
@@ -140,7 +140,7 @@ async function main() {
   check(
     'the All tab counts every pack',
     new RegExp(
-      'data-kho-loai="all">[^<]*<span class="kho-dem">' + everyPack.length + '</span>',
+      'data-kho-loai="all">[^<]*<span class="na-kho-dem">' + everyPack.length + '</span>',
     ).test(firstView),
   );
   check(
@@ -235,7 +235,7 @@ async function main() {
   );
   check(
     'the All tab shows the new-version badge',
-    /data-kho-loai="all">[\s\S]*?kho-dem moi/.test(updateView.split('data-kho-loai="repo"')[0]),
+    /data-kho-loai="all">[\s\S]*?na-kho-dem moi/.test(updateView.split('data-kho-loai="repo"')[0]),
   );
 
   // ----- 6. An empty catalog still draws All and opens on it -----

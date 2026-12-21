@@ -268,7 +268,7 @@ function checkWiring() {
   );
   check(
     'page: the Older button and the quote jump go through the same loader',
-    src.includes("if (tm.classList.contains('tm-older')) return fetchOlder();") &&
+    src.includes("if (tm.classList.contains('doi-cu')) return fetchOlder();") &&
       /loadOlder: function \(\) \{\s*return fetchOlder\(\);\s*\},/.test(src) &&
       !src.includes('return fetchMessages(true)'),
   );
@@ -281,16 +281,16 @@ function checkWiring() {
   );
   check(
     "page: the button holds both labels, so a reused node never keeps 'Loading'",
-    /<span class="tm-older-idle">' \+\s*escapeHtml\(tr\('teams\.older'\)\)/.test(src) &&
-      /<span class="tm-older-wait">' \+\s*escapeHtml\(tr\('teams\.older_loading'\)\)/.test(src),
+    /<span class="doi-cu-ranh">' \+\s*escapeHtml\(tr\('teams\.older'\)\)/.test(src) &&
+      /<span class="doi-cu-cho">' \+\s*escapeHtml\(tr\('teams\.older_loading'\)\)/.test(src),
   );
   check(
     "CSS: the list's busy class swaps the label for a spinner line and blocks a second press",
-    /\.tm-older-wait \{ display: none; \}/.test(css) &&
-      /\.tm-msgs\.tm-older-busy \.tm-older \{ pointer-events: none;/.test(css) &&
-      /\.tm-msgs\.tm-older-busy \.tm-older-idle \{ display: none; \}/.test(css) &&
-      /\.tm-msgs\.tm-older-busy \.tm-older-wait \{ display: inline; \}/.test(css) &&
-      /\.tm-older-wait::before \{[^}]*animation: tm-spin/.test(css),
+    /\.doi-cu-cho \{ display: none; \}/.test(css) &&
+      /\.tm-msgs\.tm-older-busy \.doi-cu \{ pointer-events: none;/.test(css) &&
+      /\.tm-msgs\.tm-older-busy \.doi-cu-ranh \{ display: none; \}/.test(css) &&
+      /\.tm-msgs\.tm-older-busy \.doi-cu-cho \{ display: inline; \}/.test(css) &&
+      /\.doi-cu-cho::before \{[^}]*animation: tm-spin/.test(css),
   );
   const viLabel = vi['teams.older_loading'];
   const enLabel = en['teams.older_loading'];

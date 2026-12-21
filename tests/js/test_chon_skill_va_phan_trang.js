@@ -90,11 +90,11 @@ check(
 );
 check(
   'there is CSS for the skill groups',
-  /\.sp-g-head \{/.test(styleCss) && /\.sp-groups \{/.test(styleCss),
+  /\.sp-g-head \{/.test(styleCss) && /\.xuong-groups \{/.test(styleCss),
 );
 check(
   'the skill list has a height cap (55+ skills do not push Save off the screen)',
-  /\.sp-groups \{[^}]*max-height:/.test(styleCss),
+  /\.xuong-groups \{[^}]*max-height:/.test(styleCss),
 );
 
 // ---------------------------------------------------------------------------------------------

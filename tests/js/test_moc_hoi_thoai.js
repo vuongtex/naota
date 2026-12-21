@@ -35,7 +35,7 @@ function railGutter() {
     /\.transcript\.cm-co-thanh \{ padding-right: (\d+)px;(?: overflow-x: hidden;)? \}/,
   );
   const pullBackMatch = CSS.match(
-    /\.transcript\.cm-co-thanh > #chatMarks \{ margin-right: -(\d+)px; \}/,
+    /\.transcript\.cm-co-thanh > #troMarks \{ margin-right: -(\d+)px; \}/,
   );
   return {
     padding: paddingMatch ? paddingMatch[1] : undefined,
@@ -79,17 +79,17 @@ const GROUPS = [
     [
       'CANARY: định vị sticky chứ không fixed',
       () =>
-        inCss(/#chatMarks \{[^}]*position: sticky/) && !inCss(/#chatMarks \{[^}]*position: fixed/),
+        inCss(/#troMarks \{[^}]*position: sticky/) && !inCss(/#troMarks \{[^}]*position: fixed/),
     ],
     // .transcript là flex dọc: một ô flex bình thường sẽ chiếm trọn một hàng và đẩy tin nhắn
     // xuống, nên cần height:0 cùng align-self:flex-end.
     [
       'CANARY: cao 0, không chiếm hàng, tin nhắn không bị đẩy',
-      () => inCss(/#chatMarks \{[^}]*height: 0/),
+      () => inCss(/#troMarks \{[^}]*height: 0/),
     ],
     // (c) Chỉ chèn khi cần. `.transcript:empty::after` là câu mời "Nói hoặc gõ để bắt đầu"; có một
     //     node con thường trực thì khung hết :empty và câu mời biến mất mà không ai hay. app.js đã
-    //     ghi lại đúng cái bẫy này cho #newMsgBtn.
+    //     ghi lại đúng cái bẫy này cho #moiTinNut.
     ['CANARY: CSS vẫn giữ câu mời khi khung trống', () => inCss(/\.transcript:empty::after/)],
     ['CANARY: có hàm gỡ node khi không đủ mốc', () => inJs(/function detach\(/)],
     [
@@ -128,19 +128,19 @@ const GROUPS = [
   [
     // Bản đầu bị chê: "hover vào nó đang bị hiện hơi xa trỏ nên không trỏ được". Hộp neo ở đỉnh
     // khung, chùm vạch ở giữa, khoảng trống giữa hai thứ không thuộc vùng hover nên chuột đi chéo
-    // là rời vùng và hộp tắt trước khi tới. Gốc rễ: #chatMarks cao 0 thì mọi phần trăm dọc đều ra
-    // 0; đặt hộp vào trong .cm-ray (có chiều cao thật) thì top:50% mới có nghĩa.
+    // là rời vùng và hộp tắt trước khi tới. Gốc rễ: #troMarks cao 0 thì mọi phần trăm dọc đều ra
+    // 0; đặt hộp vào trong .dau-ray (có chiều cao thật) thì top:50% mới có nghĩa.
     [
-      'CANARY: hộp nằm trong .cm-ray để căn giữa theo phần trăm',
-      () => inJs(/rail\.innerHTML = ticks \+ '<div class="cm-hop"/),
+      'CANARY: hộp nằm trong .dau-ray để căn giữa theo phần trăm',
+      () => inJs(/rail\.innerHTML = ticks \+ '<div class="dau-hop3"/),
     ],
     [
       'CANARY: hộp căn giữa theo chiều dọc, ngang tầm chùm vạch',
-      () => inCss(/\.cm-hop \{[^}]*top: 50%[^}]*transform: translateY\(-50%\)/),
+      () => inCss(/\.dau-hop3 \{[^}]*top: 50%[^}]*transform: translateY\(-50%\)/),
     ],
     [
       'CANARY: hộp áp sát dãy vạch, không có khe (right:100%)',
-      () => inCss(/\.cm-hop \{[^}]*right: 100%/),
+      () => inCss(/\.dau-hop3 \{[^}]*right: 100%/),
     ],
     [
       'hộp không vượt ra ngoài khung chat',
@@ -155,19 +155,19 @@ const GROUPS = [
     // Hộp giờ cũng là con của ray; đếm theo ray.children thì đếm lẫn cả hộp và lệch chỉ số.
     [
       'CANARY: đếm vạch theo class, không theo ray.children',
-      () => inJs(/rail\.querySelectorAll\(["']\.cm-vach["']\)/) && !inJs(/= rail\.children/),
+      () => inJs(/rail\.querySelectorAll\(["']\.dau-vach["']\)/) && !inJs(/= rail\.children/),
     ],
   ],
 
   // ---- 5. Hội thoại dài ----
   [
     ['vạch xích lại gần nhau khi có nhiều câu hỏi', () => inJs(/MIN_GAP/) && inJs(/MAX_GAP/)],
-    ['danh sách tự có thanh cuộn', () => inCss(/\.cm-hop \{[^}]*overflow-y: auto/)],
+    ['danh sách tự có thanh cuộn', () => inCss(/\.dau-hop3 \{[^}]*overflow-y: auto/)],
     [
       'câu dài trong danh sách cắt bằng dấu ba chấm',
-      () => inCss(/\.cm-muc \{[^}]*text-overflow: ellipsis/),
+      () => inCss(/\.dau-muc3 \{[^}]*text-overflow: ellipsis/),
     ],
-    // Lỗi này đã tới tay người dùng: hội thoại dài thì danh sách thành một dải vệt mờ. .cm-hop là
+    // Lỗi này đã tới tay người dùng: hội thoại dài thì danh sách thành một dải vệt mờ. .dau-hop3 là
     // flex column có max-height, con flex mặc định được phép co, nên nhiều mốc hơn chỗ chứa thì
     // mọi dòng bị ép mỏng thay vì hộp cuộn. Đo trên Chromium: 5 câu mỗi dòng 30.8px, 60 câu chỉ
     // còn 12px (bằng đúng phần đệm, chữ còn 0); thêm flex:none thì dòng nào cũng 30.8px.
@@ -176,7 +176,7 @@ const GROUPS = [
     // một lượt thử bằng trình duyệt thật.
     [
       'CANARY: dòng trong danh sách không được co, kẻo hội thoại dài mất chữ',
-      () => inCss(/\.cm-muc \{[^}]*flex: none/),
+      () => inCss(/\.dau-muc3 \{[^}]*flex: none/),
     ],
   ],
 
@@ -188,14 +188,14 @@ const GROUPS = [
     // từ đáy lên, mỗi dòng đủ to để chạm.
     [
       'CANARY: màn hẹp dựng một nút, không gỡ bỏ tính năng',
-      () => inJs(/host\.querySelector\('\.cm-nut'\)\.onclick = openSheet/),
+      () => inJs(/host\.querySelector\('\.dau-nut2'\)\.onclick = openSheet/),
     ],
     [
       'CANARY: CSS đổi cách hiện, không giấu cả khối',
       () =>
         inCss(
-          /@media \(max-width: 860px\) \{\s*\.cm-ray \{ display: none; \}\s*\.cm-nut \{ display: inline-flex; \}\s*\}/,
-        ) && !inCss(/#chatMarks \{ display: none; \}/),
+          /@media \(max-width: 860px\) \{\s*\.dau-ray \{ display: none; \}\s*\.dau-nut2 \{ display: inline-flex; \}\s*\}/,
+        ) && !inCss(/#troMarks \{ display: none; \}/),
     ],
     ['ngưỡng màn hẹp trùng với trang Trò chuyện (860px)', () => inJs(/NARROW_BELOW = 860/)],
     // Không có dãy vạch để chỉ vị trí bằng hình, nên nút phải ghi bằng số.
@@ -213,16 +213,16 @@ const GROUPS = [
     ],
     [
       'tấm trượt bám đáy màn hình',
-      () => inCss(/\.cm-tam-lop \{[^}]*position: fixed[^}]*\}/) && inCss(/align-items: flex-end/),
+      () => inCss(/\.dau-tam-lop \{[^}]*position: fixed[^}]*\}/) && inCss(/align-items: flex-end/),
     ],
     // Phải có đủ ba lối ra: nút X, chạm nền mờ, phím Esc. Thiếu một lối là bẫy trên màn nhỏ.
-    ['đóng được bằng nút X', () => inJs(/cm-tam-dong/)],
+    ['đóng được bằng nút X', () => inJs(/dau-tam-dong2/)],
     ['CANARY: chạm vào nền mờ cũng đóng', () => inJs(/e\.target === sheet/)],
     ['CANARY: phím Esc cũng đóng', () => inJs(/e\.key === 'Escape' && sheet/)],
     // Ngón tay cần một đích chạm thật, không phải một dòng chữ mảnh.
     [
       'mỗi dòng cao ít nhất 44px cho vừa ngón tay',
-      () => inCss(/\.cm-tam \.cm-muc \{[^}]*min-height: 44px/),
+      () => inCss(/\.dau-tam \.dau-muc3 \{[^}]*min-height: 44px/),
     ],
     ['chừa vùng an toàn ở đáy (thanh vuốt Home)', () => inCss(/env\(safe-area-inset-bottom/)],
     // Xoay máy là đổi cách hiện giữa chừng; hai cách có cấu trúc node khác nhau nên phải dựng lại.
@@ -242,17 +242,17 @@ const GROUPS = [
   [
     // Dải mốc nằm đè mép phải vùng chữ: quét chuột chọn một câu cũ là đi vào dải, danh sách bung
     // ra che mất và cắt ngang thao tác. Có ba lớp chắn; bỏ một lớp thì lỗi quay lại dưới dạng khác.
-    ['dải mốc nằm sát mép phải, không lùi vào đè chữ', () => inCss(/\.cm-ray \{[^}]*right: 0;/)],
+    ['dải mốc nằm sát mép phải, không lùi vào đè chữ', () => inCss(/\.dau-ray \{[^}]*right: 0;/)],
     [
       'dải rộng đúng bằng vạch dài nhất (20px), không phải 22px như bản đầu',
-      () => inCss(/\.cm-ray \{[^}]*width: 20px;/),
+      () => inCss(/\.dau-ray \{[^}]*width: 20px;/),
     ],
     [
       'khung chat chừa lề phải cho dải mốc để hai vùng không chồng lên nhau',
       () => inCss(/\.transcript\.cm-co-thanh \{ padding-right: \d+px;( overflow-x: hidden;)? \}/),
     ],
     // Chừa lề vẫn chưa đủ (câu mình nhắn sát mục lục, rê tới cuối câu là bung danh sách):
-    // #chatMarks căn flex-end nên đứng ở mép nội dung, dải vẫn phủ 20px cuối của bong bóng (đo
+    // #troMarks căn flex-end nên đứng ở mép nội dung, dải vẫn phủ 20px cuối của bong bóng (đo
     // trên Chromium). Phải có lề âm đúng bằng padding-right thì dải mới ra hẳn phần lề trống.
     [
       'CANARY: dải mốc nằm trong lề phải (lề âm bằng đúng padding), không phủ cuối bong bóng',
@@ -271,7 +271,7 @@ const GROUPS = [
     ],
     [
       'CANARY: đang giữ chuột kéo thì dải mốc không bắt chuột',
-      () => inCss(/\.transcript\.cm-dang-chon \.cm-ray[^{]*\{[^}]*pointer-events: none/),
+      () => inCss(/\.transcript\.cm-dang-chon \.dau-ray[^{]*\{[^}]*pointer-events: none/),
     ],
     [
       'CANARY: trước khi mở danh sách phải xét có đang bôi đen không',
@@ -300,19 +300,19 @@ const GROUPS = [
   [
     // Bản đầu để nút sticky ở góc trên phải bên trong khung cuộn. Bong bóng của mình căn phải nên
     // cuộn tới đâu nút đè chữ tới đó, trong khi hàng nhãn ngay phía trên còn trống. Nay JS cắm nút
-    // vào .panel-acts (màn Naota), .chatpage-bar (trang Trò chuyện) hoặc cuối hàng tên đối tác
-    // (.ws-marks-host, trang Cộng sự), chọn theo khung đang chứa #chatArea vì node chat bị mượn.
+    // vào .panel-acts (màn Naota), .trangtro-thanh (trang Trò chuyện) hoặc cuối hàng tên đối tác
+    // (.kgian-marks-chua, trang Cộng sự), chọn theo khung đang chứa #chatArea vì node chat bị mượn.
     ['có hàm tìm chỗ đứng cho nút trên điện thoại', () => inJs(/function phoneSlot\(\)/)],
     [
       'chọn chỗ theo khung đang chứa #chatArea, không theo một id cố định',
       () =>
-        inJs(/closest\('\.hud-right, \.chatpage-main, \.ws-main'\)/) &&
-        inJs(/querySelector\('\.panel-label \.panel-acts, \.chatpage-bar, \.ws-marks-host'\)/),
+        inJs(/closest\('\.man-phai, \.trangtro-chinh, \.kgian-chinh'\)/) &&
+        inJs(/querySelector\('\.panel-label \.panel-acts, \.trangtro-thanh, \.kgian-marks-chua'\)/),
     ],
     [
       'trang Cộng sự có chỗ cắm nút ở cuối hàng tên, ngoài #wsIdentity (ô đó vẽ lại mỗi lần mở chat)',
       () =>
-        /`<div class="ws-idrow"><div class="ws-id" id="wsIdentity">\$\{loadingHtml\('ws\.loading_chat'\)\}<\/div><span class="ws-marks-host"><\/span><\/div>`/.test(
+        /`<div class="kgian-idrow"><div class="kgian-id" id="wsIdentity">\$\{loadingHtml\('ws\.loading_chat'\)\}<\/div><span class="kgian-marks-chua"><\/span><\/div>`/.test(
           WORKSPACE_JS,
         ),
     ],
@@ -340,17 +340,17 @@ const GROUPS = [
     ],
     // Trong hàng nhãn, khối bọc là một ô thường (không sticky, không cao 0) và nút không tuyệt đối.
     [
-      'CSS: #chatMarks ở hàng nhãn là ô thường, không sticky cao 0',
+      'CSS: #troMarks ở hàng nhãn là ô thường, không sticky cao 0',
       () =>
         inCss(
-          /\.panel-acts > #chatMarks, \.chatpage-bar > #chatMarks, \.ws-marks-host > #chatMarks \{\s*position: static; height: auto; width: auto;/,
+          /\.panel-acts > #troMarks, \.trangtro-thanh > #troMarks, \.kgian-marks-chua > #troMarks \{\s*position: static; height: auto; width: auto;/,
         ),
     ],
     [
       'CSS: nút ở hàng nhãn không còn định vị tuyệt đối',
       () =>
         inCss(
-          /\.panel-acts > #chatMarks \.cm-nut, \.chatpage-bar > #chatMarks \.cm-nut, \.ws-marks-host > #chatMarks \.cm-nut \{\s*position: static;/,
+          /\.panel-acts > #troMarks \.dau-nut2, \.trangtro-thanh > #troMarks \.dau-nut2, \.kgian-marks-chua > #troMarks \.dau-nut2 \{\s*position: static;/,
         ),
     ],
     [

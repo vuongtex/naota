@@ -212,8 +212,8 @@ for (const key of ['app.att_wait_send', 'app.att_failed_send']) {
   check('en.json has ' + key, hasText(enStrings, key));
 }
 check(
-  'the attachment bar can draw a hint line (.attach-note)',
-  /className = 'attach-note'/.test(appJs) && /\.attach-note\b/.test(styleCss),
+  'the attachment bar can draw a hint line (.dinh-ghi)',
+  /className = 'dinh-ghi'/.test(appJs) && /\.dinh-ghi\b/.test(styleCss),
 );
 check(
   'removing a file or uploading a new one clears the old hint',

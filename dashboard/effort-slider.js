@@ -85,22 +85,22 @@
 		// "Recommended" sits in the head next to the level: as a row under the track it left a
 		// blank line whenever another level was chosen.
 		var head =
-			'<div class="eff-head"><span class="eff-lbl"></span><span class="eff-val"></span>' +
-			(locked ? '' : '<span class="eff-rec"></span>') +
+			'<div class="suc-dau"><span class="suc-nhan2"></span><span class="suc-gtri2"></span>' +
+			(locked ? '' : '<span class="suc-ghiam"></span>') +
 			(withFast
-				? '<button type="button" class="eff-fast" aria-label="Fast mode">' + BOLT + '</button>'
+				? '<button type="button" class="suc-nhanh2" aria-label="Fast mode">' + BOLT + '</button>'
 				: '') +
 			'</div>';
-		if (locked) return head + '<p class="eff-locked"></p>';
+		if (locked) return head + '<p class="suc-khoa2"></p>';
 		var ticks = new Array(LEVELS.length + 1).join('<i></i>');
 		return (
 			head +
-			'<div class="eff-ends"><span class="eff-faster"></span><span class="eff-smarter"></span></div>' +
-			'<div class="eff-track" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="5">' +
-			'<canvas class="eff-cv" aria-hidden="true"></canvas>' +
-			'<div class="eff-ticks" aria-hidden="true">' +
+			'<div class="suc-dau4"><span class="eff-faster"></span><span class="eff-smarter"></span></div>' +
+			'<div class="suc-track" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="5">' +
+			'<canvas class="suc-cv" aria-hidden="true"></canvas>' +
+			'<div class="suc-ticks" aria-hidden="true">' +
 			ticks +
-			'</div><div class="eff-thumb" aria-hidden="true"></div></div>'
+			'</div><div class="suc-anhnho" aria-hidden="true"></div></div>'
 		);
 	}
 
@@ -125,10 +125,10 @@
 		var value = LEVELS.indexOf(opt.value) === -1 ? 'off' : opt.value;
 		var fast = opt.fast || null;
 		el.innerHTML = popoverHtml(opt.locked, !!fast);
-		el.querySelector('.eff-lbl').textContent = tw('eff.head');
-		var levelText = el.querySelector('.eff-val');
+		el.querySelector('.suc-nhan2').textContent = tw('eff.head');
+		var levelText = el.querySelector('.suc-gtri2');
 		var fastOn = !!(fast && fast.supported && fast.on);
-		var fastBtn = el.querySelector('.eff-fast');
+		var fastBtn = el.querySelector('.suc-nhanh2');
 		var redraw = function () {};
 
 		function paintFast() {
@@ -154,7 +154,7 @@
 		}
 
 		if (opt.locked) {
-			el.querySelector('.eff-locked').textContent = tw('eff.locked');
+			el.querySelector('.suc-khoa2').textContent = tw('eff.locked');
 			levelText.textContent = tw(LABEL_KEY[opt.lockedValue] || LABEL_KEY[value]);
 			return {
 				set: function () {},
@@ -171,11 +171,11 @@
 
 		el.querySelector('.eff-faster').textContent = tw('eff.faster');
 		el.querySelector('.eff-smarter').textContent = tw('eff.smarter');
-		var recommended = el.querySelector('.eff-rec');
+		var recommended = el.querySelector('.suc-ghiam');
 		recommended.textContent = tw('eff.recommended');
-		var track = el.querySelector('.eff-track');
-		var thumb = el.querySelector('.eff-thumb');
-		var canvas = el.querySelector('.eff-cv');
+		var track = el.querySelector('.suc-track');
+		var thumb = el.querySelector('.suc-anhnho');
+		var canvas = el.querySelector('.suc-cv');
 		var pen = canvas.getContext && canvas.getContext('2d');
 		var specks = makeSpecks();
 		var frame = 0;

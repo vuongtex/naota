@@ -112,7 +112,7 @@ check('nowIn formats as HH:MM', /^\d{2}:\d{2}$/.test(picker.nowIn('Asia/Ho_Chi_M
 // --- First-run wizard fills its list lazily ---
 {
   const appJs = fs.readFileSync(path.join(dashboardDir, 'app.js'), 'utf8');
-  const blockStart = appJs.indexOf("const selection = document.getElementById('wzTz');");
+  const blockStart = appJs.indexOf("const selection = document.getElementById('dau2Tz');");
   const wizardBlock = appJs.slice(blockStart, appJs.indexOf('})();', blockStart));
   check(
     'the wizard builds its zone list only once it is visible, not on every start-up',

@@ -112,7 +112,7 @@ check(
   h.includes(vi['pulse.ctx_dm']) &&
     h.includes('Ra mắt &lt;b&gt;') &&
     !h.includes('<b>') &&
-    (h.match(/class="pulse-ctx"/g) || []).length === 3,
+    (h.match(/class="nhip-canh2"/g) || []).length === 3,
   h,
 );
 check(
@@ -186,7 +186,7 @@ check(
 const only = P.panelHtml(view, { only: 'team:tm_a', teamNames: names, registry: [] });
 check(
   'dòng thành viên nhóm: chỉ đúng ngữ cảnh của nhóm đó, không lộ chat riêng',
-  (only.match(/class="pulse-ctx"/g) || []).length === 1 &&
+  (only.match(/class="nhip-canh2"/g) || []).length === 1 &&
     !only.includes(vi['pulse.ctx_dm']) &&
     !only.includes('pulse-max-sel'),
   only,
@@ -382,12 +382,12 @@ function fakeTimers() {
   const box = { getAttribute: (k) => (k === 'data-seen-team' ? 'tm_a' : null) };
   check(
     'contextOf: tin trợ lý trong khung nhóm',
-    JSON.stringify(SEEN.contextOf(el('tm-msg tm-msg-agent', { 'data-mid': 9 }, box))) ===
+    JSON.stringify(SEEN.contextOf(el('doi-tin tm-msg-agent', { 'data-mid': 9 }, box))) ===
       JSON.stringify({ ctx: 'team:tm_a', mid: 9, sid: '' }),
   );
   check(
     'contextOf: tin của chủ trong nhóm không theo dõi',
-    SEEN.contextOf(el('tm-msg tm-msg-owner', { 'data-mid': 9 }, box)) === null,
+    SEEN.contextOf(el('doi-tin tm-msg-owner', { 'data-mid': 9 }, box)) === null,
   );
   check(
     'contextOf: bong bóng trả lời chat riêng',
@@ -395,7 +395,7 @@ function fakeTimers() {
   );
   check(
     'contextOf: phần tử khác không theo dõi',
-    SEEN.contextOf(el('msg-user', { 'data-mid': 4, 'data-sid': 's9' })) === null,
+    SEEN.contextOf(el('tin-nguoi2', { 'data-mid': 4, 'data-sid': 's9' })) === null,
   );
 
   // ═════ đề xuất: bảng Nhịp và thẻ trong nhóm ═════
@@ -497,9 +497,9 @@ function fakeTimers() {
   );
   check(
     'CSS: chữ 16px, nút 44px, xuống dòng ở màn hẹp, màu theo token',
-    /\.pulse-panel \{ font-size: 16px; \}/.test(css) &&
-      /\.pulse-acts \.ws-btn, \.pulse-list \.ws-btn \{ min-height: 44px/.test(css) &&
-      /\.pulse-acts \{ display: flex; flex-wrap: wrap/.test(css) &&
+    /\.nhip-khung \{ font-size: 16px; \}/.test(css) &&
+      /\.nhip-lam \.kgian-nut, \.pulse-list \.kgian-nut \{ min-height: 44px/.test(css) &&
+      /\.nhip-lam \{ display: flex; flex-wrap: wrap/.test(css) &&
       !/\.pulse-[a-z-]+ \{[^}]*#[0-9a-f]{3,6}/i.test(css),
   );
   const pulseSrc = read('agent-pulse.js') + read('pulse-seen.js');

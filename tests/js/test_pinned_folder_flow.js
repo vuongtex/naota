@@ -88,8 +88,8 @@ function makeNodeFactory(byId) {
 function loadModule() {
   const byId = {};
   const createNode = makeNodeFactory(byId);
-  // The chip goes into the row under the composer card (#cpCtx), ahead of any GitHub repo chip.
-  const tray = createNode('cpCtx');
+  // The chip goes into the row under the composer card (#hopcCanh2), ahead of any GitHub repo chip.
+  const tray = createNode('hopcCanh2');
   tray.hidden = true;
   tray.insertBefore(createNode('ghChip'), null);
 
@@ -167,7 +167,7 @@ async function heldPinIsClaimedOnFirstSend() {
     'pin on an empty chat is held: chip shows, no request sent',
     chip && /shop/.test(chip.innerHTML) && page.calls.length === 0,
   );
-  // The tray (#cpCtx, sitting on top of the composer card) lists the folder before the GitHub
+  // The tray (#hopcCanh2, sitting on top of the composer card) lists the folder before the GitHub
   // repos, and with both present it carries .is-two.
   const [firstChip, secondChip] = page.host.children;
   check(
@@ -282,18 +282,18 @@ function panelRows(page) {
     innerHTML: '',
     addEventListener() {},
     querySelector: (selector) =>
-      selector === '.cp-search' ? searchInput : { innerHTML: '', textContent: '' },
+      selector === '.hopc-tim' ? searchInput : { innerHTML: '', textContent: '' },
   };
   page.registered.panel(panelBox, { close() {} });
   const markup = panelBox.innerHTML;
   check(
     'panel shows the current folder as its own row',
-    /class="cp-mi cp-pin-current"[^>]*>[\s\S]*app/.test(markup),
+    /class="hopc-mi hopc-ghim-current"[^>]*>[\s\S]*app/.test(markup),
     markup.slice(0, 300),
   );
   check(
     'panel keeps Unpin as a separate button',
-    /<button type="button" class="cp-mi" data-unpin="1">/.test(markup),
+    /<button type="button" class="hopc-mi" data-unpin="1">/.test(markup),
   );
   check(
     'folder search asks the server for folders only',

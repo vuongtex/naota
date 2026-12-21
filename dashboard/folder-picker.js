@@ -3,7 +3,7 @@
    The brain chooser in app.js (#folderModal) is hard-wired to one job: its confirm button
    adds a brain and reloads the graph. Reusing that dialog for the Coding page would switch
    the user's brain every time they picked a code folder. So this file only reuses the CSS
-   classes (.folder-modal, .fm-*) and the GET /browse endpoint, and hands the chosen path to
+   classes (.thumuc-hop2, .fm-*) and the GET /browse endpoint, and hands the chosen path to
    a callback.
 
    Usage:
@@ -65,7 +65,7 @@
 			'</button>';
 		var closeButton = '<button type="button" class="fm-close" data-dong>' + icon('x') + '</button>';
 		var parts = [
-			'<div class="folder-modal" role="dialog" aria-modal="true">',
+			'<div class="thumuc-hop2" role="dialog" aria-modal="true">',
 			'<div class="fm-head">',
 			'<span>' + icon('folder-open') + ' ' + escapeHtml(title) + '</span>',
 			'<span class="fp-nut">' + homeButton + closeButton + '</span>',
@@ -99,7 +99,7 @@
 		var cachedStarts = null;
 
 		var overlay = document.createElement('div');
-		overlay.className = 'modal-overlay open';
+		overlay.className = 'hop-phu2 open';
 		overlay.id = 'fpModal';
 		overlay.innerHTML = buildShell(
 			opts.tieuDe || translate('fp.title'),

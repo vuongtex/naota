@@ -112,15 +112,15 @@ for (const [file, dictionary] of DICTIONARIES) {
 // JS_OWNED_IDS: nút có nhãn HAI TRẠNG THÁI thì JS phải đặt nhãn. Gắn thêm data-i18n tĩnh sẽ hỏng,
 // vì applyDom() quét lại DOM mỗi lần đổi ngôn ngữ và đè nhãn động bằng nhãn tĩnh, làm nút nói sai
 // một nửa thời gian.
-//   - themeToggle: theme.js đặt title theo tông sáng hay tối.
-//   - sslToggle:   branding.js đặt "Bật SSL" hay "Kích hoạt lại" theo trạng thái chứng chỉ.
+//   - themeBat: theme.js đặt title theo tông sáng hay tối.
+//   - sslBat:   branding.js đặt "Bật SSL" hay "Kích hoạt lại" theo trạng thái chứng chỉ.
 {
   const markup = readText('dashboard', 'index.html').replace(
     /<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g,
     '',
   );
   const FREE_TEXT = ['by NAOTA', '1.10×'];
-  const JS_OWNED_IDS = ['themeToggle', 'sslToggle'];
+  const JS_OWNED_IDS = ['themeBat', 'sslBat'];
   const ownedByJs = (attrs) => JS_OWNED_IDS.some((id) => attrs.includes(`id="${id}"`));
 
   const untaggedText = [];

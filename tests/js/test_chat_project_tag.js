@@ -31,14 +31,14 @@ check(
 );
 check(
   'tag sits in the meta line with the project id',
-  rl.includes('<span class="ci-proj" data-pid="${escapeHtml(pid)}"${tip}>') &&
+  rl.includes('<span class="muc-duan" data-pid="${escapeHtml(pid)}"${tip}>') &&
     rl.includes('pid && projectTagSpan(pid),'),
 );
 check('tag content comes from projectTagHtml', rl.includes('${projectTagHtml(pid)}</span>`'));
 check(
   'project name is escaped',
   SRC.includes(
-    '`${projectIcon(proj)}<span class="ci-proj-name">${escapeHtml(proj.name || \'\')}</span>`',
+    '`${projectIcon(proj)}<span class="muc-duan-ten">${escapeHtml(proj.name || \'\')}</span>`',
   ),
 );
 
@@ -59,7 +59,7 @@ const tags = [{ pid: 'p1' }, { pid: 'gone' }].map(function (o) {
   return { innerHTML: 'x', title: 'x', getAttribute: (k) => (k === 'data-pid' ? o.pid : null) };
 });
 const env = {
-  historyList: { querySelectorAll: (q) => (q === '.ci-proj[data-pid]' ? tags : []) },
+  historyList: { querySelectorAll: (q) => (q === '.muc-duan[data-pid]' ? tags : []) },
   findProject: (id) => (id === 'p1' ? { id: 'p1', name: 'Kho <DISON>' } : null),
   projectIcon: () => '<svg></svg>',
   escapeHtml: (s) => String(s).replace(/</g, '&lt;').replace(/>/g, '&gt;'),
@@ -69,7 +69,7 @@ const run = new Function(...Object.keys(env), helpers + '\npaintProjectTags();')
 run(...Object.values(env));
 check(
   'known project gets icon and escaped name',
-  tags[0].innerHTML === '<svg></svg><span class="ci-proj-name">Kho &lt;DISON&gt;</span>',
+  tags[0].innerHTML === '<svg></svg><span class="muc-duan-ten">Kho &lt;DISON&gt;</span>',
 );
 check('known project gets a tooltip', tags[0].title === 'sess.proj_tag_title:Kho <DISON>');
 check(
@@ -84,14 +84,14 @@ check(
     vi['sess.proj_tag_title'].includes('{ten}') &&
     en['sess.proj_tag_title'].includes('{ten}'),
 );
-check('empty tag takes no room', STYLE.includes('.ci-proj:empty { display: none; }'));
+check('empty tag takes no room', STYLE.includes('.muc-duan:empty { display: none; }'));
 check(
   'long project name ends in ellipsis',
-  /\.ci-proj-name \{[^}]*text-overflow: ellipsis/.test(STYLE),
+  /\.muc-duan-ten \{[^}]*text-overflow: ellipsis/.test(STYLE),
 );
 check(
   'the tag is the meta item that shrinks',
-  /\.ci-meta > \.ci-proj \{ flex: 0 1 auto; min-width: 0;/.test(STYLE),
+  /\.muc-phu > \.muc-duan \{ flex: 0 1 auto; min-width: 0;/.test(STYLE),
 );
 
 if (fails) {

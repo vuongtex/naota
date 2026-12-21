@@ -138,7 +138,7 @@ check(
 )
 check(
     'màn chào mừng vẫn có ô tên và mật khẩu',
-    'id="wzUser"' in index_html and 'id="wzPass"' in index_html,
+    'id="dau2Nguoi"' in index_html and 'id="wzPass"' in index_html,
 )
 check('app.js không còn gửi hay kiểm mã', 'setup_token' not in app_js and 'wzToken' not in app_js)
 for lang in ('vi', 'en'):

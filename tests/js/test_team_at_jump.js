@@ -78,7 +78,7 @@ check(
 let h = TM.atJumpHtml(3);
 check(
   "an up arrow in the button, '@' and the count in a badge under it",
-  h.includes('<span class="notification-badge tm-at-n">@3</span>') && teamsSrcIcon(),
+  h.includes('<span class="thongbao-huy tm-at-n">@3</span>') && teamsSrcIcon(),
   h,
 );
 check('a large count is cut to 99+', TM.atJumpHtml(140).includes('>@99+<'));
