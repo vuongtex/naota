@@ -1,34 +1,39 @@
 #!/bin/bash
 # ============================================================
-# Build dist/Naota-macOS.dmg: "NAOTA.app" plus a shortcut to Applications, so the
-# person drags the app across like any other Mac app.
+# Makes dist/Naota-macOS.dmg. The disk holds "NAOTA.app" and a link to Applications, so
+# installing is the usual Mac gesture: drag the app onto Applications.
 #
-#   bash packaging/macos/build-dmg.sh          # needs macOS (hdiutil)
-#   NO_DMG=1 bash packaging/macos/build-dmg.sh # any OS: only assemble the .app (tests use it)
+#   bash packaging/macos/build-dmg.sh          # macOS only (uses hdiutil)
+#   NO_DMG=1 bash packaging/macos/build-dmg.sh # any OS: build the .app folder only (the tests do this)
 #
-# The app stays tiny: launcher.sh + bootstrap.sh + icon. The first launch clones the newest
-# Naota into ~/Naota (see bootstrap.sh), so this .dmg never goes stale.
-# Not signed with an Apple Developer ID: macOS asks once to allow it under
-# System Settings > Privacy & Security > Open Anyway (QUICKSTART explains it).
+# The app itself is small: launcher.sh, bootstrap.sh and the icon. On first launch it clones
+# the current Naota into ~/Naota (bootstrap.sh does that), so a .dmg never ships old code.
+# There is no Apple Developer ID signature. macOS asks once, and the person allows it under
+# System Settings > Privacy & Security > Open Anyway (QUICKSTART walks through it).
 # ============================================================
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HERE="${ROOT}/packaging/macos"
+ICON="${ROOT}/packaging/assets/naota.icns"
 DIST="${ROOT}/dist"
 VERSION="$(tr -d ' \r\n' < "${ROOT}/VERSION")"
 STAGE="${DIST}/dmg-stage"
 APP="${STAGE}/NAOTA.app"
+CONTENTS="${APP}/Contents"
+DMG="${DIST}/Naota-macOS.dmg"
+RW="${DIST}/rw.dmg"
 
+# --- 1. The .app folder -------------------------------------
 rm -rf "${STAGE}"
-mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
+mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
 
-cp "${HERE}/launcher.sh" "${APP}/Contents/MacOS/naota"
-cp "${HERE}/bootstrap.sh" "${APP}/Contents/Resources/bootstrap.sh"
-cp "${ROOT}/packaging/assets/naota.icns" "${APP}/Contents/Resources/naota.icns"
-chmod +x "${APP}/Contents/MacOS/naota" "${APP}/Contents/Resources/bootstrap.sh"
+cp "${HERE}/launcher.sh" "${CONTENTS}/MacOS/naota"
+cp "${HERE}/bootstrap.sh" "${CONTENTS}/Resources/bootstrap.sh"
+cp "${ICON}" "${CONTENTS}/Resources/naota.icns"
+chmod +x "${CONTENTS}/MacOS/naota" "${CONTENTS}/Resources/bootstrap.sh"
 
-cat > "${APP}/Contents/Info.plist" <<PLIST
+cat > "${CONTENTS}/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -53,25 +58,28 @@ if [ "${NO_DMG:-0}" = "1" ]; then
   exit 0
 fi
 
-# Ad-hoc signature: not a Developer ID, but it gives the bundle a valid seal so macOS reports
-# "unidentified developer" (allowed once in Settings) instead of "damaged".
+# --- 2. Seal it ---------------------------------------------
+# An ad-hoc signature is no Developer ID, but a bundle with a valid seal makes macOS say
+# "unidentified developer" (allowed once in Settings) rather than "damaged".
 codesign --force --deep --sign - "${APP}" || echo "codesign skipped"
 
+# --- 3. The disk image --------------------------------------
+# The mounted disk shows the Naota icon in Finder's sidebar and on the desktop, not the plain
+# drive picture. That needs the volume's custom-icon flag, and the flag can only be set while
+# the image is writable: make it read-write, set the flag, then compress. Without SetFile the
+# disk only keeps the plain picture, nothing else breaks.
 ln -s /Applications "${STAGE}/Applications"
-# The Naota star as the icon of the mounted disk (Finder sidebar and desktop) instead of the
-# generic drive. Needs the volume's "custom icon" flag, which can only be set on a writable
-# image: build read-write, flag it, then compress. Missing SetFile only loses the icon.
-cp "${ROOT}/packaging/assets/naota.icns" "${STAGE}/.VolumeIcon.icns"
-rm -f "${DIST}/Naota-macOS.dmg" "${DIST}/rw.dmg"
-hdiutil create -volname "NAOTA" -srcfolder "${STAGE}" -ov -format UDRW "${DIST}/rw.dmg"
-MNT="$(hdiutil attach -nobrowse -readwrite "${DIST}/rw.dmg" | awk -F'\t' '/\/Volumes\//{print $NF}')"
+cp "${ICON}" "${STAGE}/.VolumeIcon.icns"
+rm -f "${DMG}" "${RW}"
+hdiutil create -volname "NAOTA" -srcfolder "${STAGE}" -ov -format UDRW "${RW}"
+MNT="$(hdiutil attach -nobrowse -readwrite "${RW}" | awk -F'\t' '/\/Volumes\//{print $NF}')"
 if SETFILE="$(xcrun --find SetFile 2>/dev/null)" && [ -n "${MNT}" ]; then
   "${SETFILE}" -a C "${MNT}" && echo "Volume icon set"
 else
   echo "SetFile not found: disk image keeps the generic icon"
 fi
-[ -n "${MNT}" ] && hdiutil detach "${MNT}"
-hdiutil convert "${DIST}/rw.dmg" -format UDZO -o "${DIST}/Naota-macOS.dmg"
-rm -f "${DIST}/rw.dmg"
+if [ -n "${MNT}" ]; then hdiutil detach "${MNT}"; fi
+hdiutil convert "${RW}" -format UDZO -o "${DMG}"
+rm -f "${RW}"
 rm -rf "${STAGE}"
-echo "Built ${DIST}/Naota-macOS.dmg"
+echo "Built ${DMG}"
