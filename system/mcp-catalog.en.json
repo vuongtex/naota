@@ -49,17 +49,17 @@
    "guide": "Press Connect, sign in to your Cloudflare account, then choose what to grant Naota on Cloudflare's page.\n\nNaota registers itself with the OAuth standard that Cloudflare's MCP supports. There is no token to make and no key to paste. Cloudflare recommends this way.\n\nThe permissions you tick at sign-in are the fence. To only view numbers, tick read permissions only. If something is missing later, press Reconnect and tick more.\n\nIf you have several Cloudflare accounts, say in chat which one to work on.\n\nThe Cloudflare Deploy (Wrangler) pack cannot use this connection yet. That pack needs the Paste API token way."
   },
   "zalo": {
-   "description": "The naota-zalo MCP (Naota's own Zalo CLI): read new messages and history, find chats, see who joined a group and when, approve join requests, read the tags (labels) set on chats, view media and send messages from a personal Zalo account.",
-   "risk": "This connector defaults to FULL ACCESS, which means the send tool is on. To block sending, lower it to Draft or Read-only.\n\nnaota-zalo uses Zalo's unofficial API through zca-js. The account MAY be restricted or LOCKED; use a secondary account and do not auto-send in bulk.",
-   "guide": "Needs Node.js 20+. Press Connect, scan the QR code with the Zalo app, then use the 13 MCP tools of naota-zalo directly. There is no separate Naota listener, webhook or Zalo rules file any more."
+   "description": "The naota-zalo MCP, a Zalo CLI that Naota builds itself. Read new and old messages, find chats, see who joined a group and when, approve join requests, read the tags (labels) on chats, view images and files, and send messages from a personal Zalo account.",
+   "risk": "This connector is set to FULL ACCESS BY DEFAULT, which means the send tool is on. If you do not want Naota to send, lower it to Draft or Read-only.\n\nnaota-zalo goes through Zalo's unofficial API (the zca-js library). The account MAY be limited or LOCKED. Use a spare account and do not let it send in bulk on its own.",
+   "guide": "The machine needs Node.js 20 or newer. Press Connect, scan the QR code with the Zalo app, and the naota-zalo MCP tools are ready to use. Naota no longer has its own Zalo listener, webhook or rules file."
   },
   "botcake": {
-   "description": "Customers, tags, flows and sending messages from a Botcake chatbot (through the Public API: Naota builds the bridge itself, nothing else to install).",
-   "risk": "Read-only (the default) only views customers, tags and flows.\n\nFull access lets Naota SEND REAL MESSAGES to customers through the chatbot, using an existing flow or text it writes. A sent message cannot be recalled.\n\nIf you only need to look at the data, keep Read-only.",
-   "guide": "Open Botcake > Settings > Integrations > Public API > Create API Key.\n\nNote: refreshing or deleting the key disables existing connections.",
+   "description": "Customers, tags and flows from a Botcake chatbot, plus sending messages through it. Naota connects through Botcake's Public API on its own, so there is nothing to install.",
+   "risk": "Read-only is the default: Naota only views customers, tags and flows.\n\nFull access lets Naota SEND REAL MESSAGES to customers through the chatbot, with an existing flow or words Naota writes. A sent message cannot be taken back.\n\nIf you only need to look at the numbers, keep Read-only.",
+   "guide": "In Botcake, open Settings, choose Integrations, then Public API, and press Create API Key.\n\nNote: if you refresh or delete the key, connections still using the old key stop working.",
    "fields": {
-    "page_id": {"label": "Page ID (the Facebook page linked to Botcake)", "placeholder": "e.g. 1234567890..."},
-    "api_key": {"label": "The page's API key", "placeholder": "Paste the Botcake API key..."}
+    "page_id": {"label": "Page ID (the Facebook page tied to Botcake)", "placeholder": "e.g. 1234567890..."},
+    "api_key": {"label": "The page's API key", "placeholder": "Paste the API key from Botcake..."}
    }
   },
   "google-sheets": {

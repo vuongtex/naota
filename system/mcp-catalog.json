@@ -149,7 +149,7 @@
       "name": "Zalo Agent MCP",
       "icon": "/static/logos/zalo.png",
       "category": "Nhắn tin",
-      "description": "MCP của naota-zalo (bản CLI Zalo riêng của Naota): đọc tin mới/lịch sử, tìm cuộc chat, biết ai vừa vào nhóm và vào lúc nào, duyệt người xin vào nhóm, đọc tag (thẻ phân loại) của cuộc chat, xem media và gửi tin bằng tài khoản Zalo cá nhân.",
+      "description": "MCP của naota-zalo, bản CLI Zalo do Naota tự làm. Đọc tin mới và tin cũ, tìm cuộc chat, biết ai vừa vào nhóm và vào lúc nào, duyệt người xin vào nhóm, đọc tag (nhãn phân loại) của cuộc chat, xem ảnh và file, gửi tin bằng tài khoản Zalo cá nhân.",
       "status": "beta",
       "transport": "stdio",
       "command": "npx",
@@ -171,13 +171,13 @@
         { "command": "npx", "args": ["-y", "--prefer-offline", "https://codeload.github.com/vuongtex/naota-zalo/tar.gz/refs/tags/v1.9.1", "mcp", "start"] },
         { "command": "npx", "args": ["-y", "--prefer-offline", "https://codeload.github.com/vuongtex/naota-zalo/tar.gz/refs/tags/v1.10.0", "mcp", "start"] }
       ],
-      "ngoai_le_ban_chinh_thuc": "Zalo KHÔNG đi theo bản gốc nữa: Naota chạy bản CLI riêng naota-zalo (github.com/vuongtex/naota-zalo), cài từ tarball của tag phát hành, chỉ thư viện zca-js bên dưới đi theo bản chính thức trên npm. Ghim theo tag vì đăng nhập QR (zalo_login.py), gửi ảnh/tag/ghi chú nhóm (zalo_cli.py) và gói naota.zalo đọc thẳng định dạng của đúng bản đó. Ba chỗ ghim (ở đây, zalo_cli.py, zalo_login.py) phải luôn trùng nhau; --prefer-offline vì tag không đổi nên khỏi hỏi lại GitHub mỗi lần khởi động.",
+      "ngoai_le_ban_chinh_thuc": "Zalo KHÔNG đi theo bản gốc nữa. Naota chạy bản CLI riêng là naota-zalo (github.com/vuongtex/naota-zalo), cài từ tarball của một tag phát hành. Chỉ có thư viện zca-js bên dưới là theo bản chính thức trên npm. Phải ghim đúng tag vì ba chỗ đọc thẳng định dạng của bản đó: đăng nhập QR (zalo_login.py), gửi ảnh, tag và ghi chú nhóm (zalo_cli.py), và gói naota.zalo. Ba chỗ ghim (file này, zalo_cli.py, zalo_login.py) luôn phải cùng một tag. Dùng --prefer-offline vì tag không bao giờ đổi, nên mỗi lần khởi động khỏi phải hỏi lại GitHub.",
       "requires": { "node": ">=20" },
       "isolate_home": true,
       "auth": {
         "type": "qr",
         "fields": [],
-        "guide": "Cần Node.js 20+. Bấm Kết nối, quét QR bằng app Zalo rồi dùng trực tiếp các tool MCP của naota-zalo. Không còn listener/webhook/luật Zalo riêng của Naota.",
+        "guide": "Máy cần Node.js 20 trở lên. Bấm Kết nối, mở app Zalo quét mã QR, xong là dùng được ngay các tool MCP của naota-zalo. Naota không còn listener, webhook hay file luật Zalo riêng nào nữa.",
         "guide_url": "https://github.com/vuongtex/naota/blob/main/docs/12-zalo.md"
       },
       "tool_meta": {
@@ -197,8 +197,8 @@
       },
       "default_perm": "full",
       "companion_pack": "naota.zalo",
-      "purge_warning": "Xoá kết nối này là mất luôn phiên đăng nhập QR. Muốn dùng lại phải mở app Zalo trên điện thoại quét mã một lần nữa.",
-      "risk": "Connector này MẶC ĐỊNH ở mức TOÀN QUYỀN, tức tool gửi tin đang bật. Muốn chặn gửi, hãy hạ xuống Ghi nháp hoặc Chỉ đọc.\n\nnaota-zalo dùng API Zalo không chính thức qua zca-js. Tài khoản CÓ THỂ bị hạn chế hoặc KHOÁ; khuyến nghị dùng tài khoản phụ và không tự động gửi hàng loạt.",
+      "purge_warning": "Xoá kết nối này là mất luôn phiên đăng nhập QR. Muốn dùng lại, bạn phải mở app Zalo trên điện thoại và quét mã lại từ đầu.",
+      "risk": "Connector này để MẶC ĐỊNH ở mức TOÀN QUYỀN, nghĩa là công cụ gửi tin đang bật. Không muốn Naota gửi tin thì hạ xuống Ghi nháp hoặc Chỉ đọc.\n\nnaota-zalo đi qua API Zalo không chính thức (thư viện zca-js). Tài khoản CÓ THỂ bị hạn chế hoặc bị KHOÁ. Nên dùng tài khoản phụ và đừng cho tự gửi hàng loạt.",
       "rate_limit": { "calls_per_min": 20 }
     },
             {
@@ -206,7 +206,7 @@
       "name": "Botcake",
       "icon": "/static/logos/botcake.png",
       "category": "Nhắn tin",
-      "description": "Khách hàng, tag, flow và gửi tin từ chatbot Botcake (qua Public API - Naota tự dựng cầu nối, không cần cài gì thêm).",
+      "description": "Xem khách hàng, tag, flow và gửi tin qua chatbot Botcake. Naota tự nối qua Public API của Botcake, bạn không phải cài thêm gì.",
       "status": "beta",
       "transport": "internal",
       "internal": "botcake",
@@ -215,16 +215,16 @@
         "fields": [
           {
             "key": "page_id",
-            "label": "Page ID (trang Facebook gắn với Botcake)",
+            "label": "Page ID (trang Facebook đang gắn với Botcake)",
             "placeholder": "Ví dụ: 1234567890..."
           },
           {
             "key": "api_key",
-            "label": "API Key của page",
-            "placeholder": "Dán API key Botcake..."
+            "label": "API Key của trang",
+            "placeholder": "Dán API key lấy từ Botcake..."
           }
         ],
-        "guide": "Mở Botcake > Cấu hình > Tích hợp > Public API > Tạo API Key.\n\nLưu ý: làm mới hoặc xoá key sẽ vô hiệu các kết nối cũ.",
+        "guide": "Vào Botcake, mở Cấu hình, chọn Tích hợp, rồi Public API, bấm Tạo API Key.\n\nLưu ý: nếu làm mới hay xoá key, các kết nối đang dùng key cũ sẽ ngừng chạy.",
         "guide_url": "https://docs.pancake.biz/botcake/st-f2/st-p10/st-s2?lang=vi"
       },
       "validate": {
@@ -236,7 +236,7 @@
         "write": ["botcake_send_flow", "botcake_send_content", "botcake_keyword_create", "botcake_keyword_update", "botcake_customer_fields_set", "botcake_upload_media"],
         "danger": ["botcake_send_flow", "botcake_send_content"]
       },
-      "risk": "Mức Chỉ đọc (mặc định) chỉ xem khách hàng, tag và flow.\n\nMức Toàn quyền cho phép Naota GỬI TIN THẬT tới khách hàng qua chatbot, bằng flow có sẵn hoặc nội dung tự soạn. Tin đã gửi không rút lại được.\n\nChỉ cần xem dữ liệu thì giữ mức Chỉ đọc.",
+      "risk": "Mức Chỉ đọc là mặc định: Naota chỉ xem khách hàng, tag và flow.\n\nMức Toàn quyền cho Naota GỬI TIN THẬT tới khách qua chatbot, bằng flow có sẵn hoặc lời Naota tự viết. Tin đã gửi thì không thu hồi được.\n\nNếu chỉ cần xem số liệu, cứ để mức Chỉ đọc.",
       "default_perm": "readonly"
     },
     {
