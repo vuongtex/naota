@@ -1,65 +1,78 @@
-# Auto: trợ lý có file trở lại, khi nào hỏi và khi nào không (2026-11-11)
+# Trợ lý mất file rồi có lại: lúc nào Auto tự nối tiếp, lúc nào phải hỏi (11/11/2026)
 
-Bổ sung cho hợp đồng A1 (`missing` cần chủ dự án xác nhận). Mã: `server/agent_presence.py`,
-`GoalStore.agent_restore` / `agent_set_origin` / `agent_origins` trong `server/resonance_store.py`,
-`pack_vault.agent_packs`. Test: `tests/python/test_pack_reinstall_auto.py`, `tests/js/test_pack_confirm_ui.js`.
+Tài liệu này nói thêm về hợp đồng A1, chỗ quy định mã `missing` phải được chủ dự án xác nhận.
 
-## Báo lỗi
+Mã nằm ở:
 
-Brain PSC Advisor, gói "ECC: Đội lập trình" (17 trợ lý). Gỡ gói rồi cài lại từ Store: cả 17 thẻ báo
-"Auto: Cần xác nhận", phải mở từng thẻ bấm "Đúng trợ lý cũ". Lần cài lại sau lại y như vậy.
+- `server/agent_presence.py`;
+- `server/resonance_store.py`, các hàm `GoalStore.agent_restore`, `agent_set_origin`, `agent_origins`;
+- `pack_vault.agent_packs`.
 
-Nguyên nhân: gỡ gói xoá file trợ lý thẳng trên đĩa, sổ Auto thấy file mất thì chuyển mã sang `missing`. File
-có lại cùng tên không tự mở, vì theo A1 một file khác đội tên cũ không được thừa hưởng Auto đang chạy. Luật đó
-đúng, nhưng không phân biệt được "gói đặt lại đúng trợ lý của nó" với "một file lạ trùng tên".
+Test đi kèm: `tests/python/test_pack_reinstall_auto.py` và `tests/js/test_pack_confirm_ui.js`.
 
-## Luật mới
+## Chuyện gì đã xảy ra
 
-Host tự đưa mã `missing` về `active`, GIỮ NGUYÊN mã (như chủ bấm "Đúng trợ lý cũ"), trong đúng hai trường hợp
-không có gì để quyết:
+Ở brain PSC Advisor có gói "ECC: Đội lập trình", gồm 17 trợ lý. Người dùng gỡ gói, rồi cài lại từ Store.
+Kết quả: cả 17 thẻ đều hiện "Auto: Cần xác nhận". Họ phải mở từng thẻ và bấm "Đúng trợ lý cũ". Cài lại lần
+nữa thì lại phải bấm đủ 17 lần.
 
-1. **Cùng nguồn gốc.** Lúc mã còn `active`, host ghi nguồn gốc file của nó: `pack:<mã gói>` khi file do gói đặt
-   vào và chưa ai sửa, rỗng khi là file của người dùng. Mã `missing` có file trở lại, file đó là file nguyên bản
-   của ĐÚNG gói đã ghi, thì nhận lại. Công tắc, mục tiêu, cuộc trò chuyện đi tiếp; mục tiêu được hẹn thức như
-   sau khi chủ xác nhận.
-2. **Không có gì đang mở.** Auto của mã đang tắt và mã không có mục tiêu nào đang mở: xác nhận kiểu nào cũng
-   không có gì tự chạy, và bật Auto sau đó là quyết định của chính chủ về file đang có.
+Vì sao? Khi gỡ gói, file trợ lý bị xoá trên đĩa. Sổ Auto thấy file biến mất nên đổi mã sang `missing`. Khi file
+cùng tên quay lại, mã không tự mở ra. Lý do là luật A1: một file khác mang tên cũ không được hưởng Auto đang chạy.
+Luật này đúng. Chỗ thiếu là nó không tách được hai chuyện: gói đặt lại chính trợ lý của nó, và một file lạ tình
+cờ trùng tên.
 
-Vẫn hỏi như cũ: Auto đang bật hoặc còn mục tiêu mở, mà file trở lại KHÔNG phải file nguyên bản của gói đã ghi
-(file người dùng tự viết, file gói đã bị sửa, file của một gói khác, hay gói đặt file lên tên của một trợ lý
-vốn là của người dùng).
+## Cách làm bây giờ
 
-Mỗi lần nhận lại ghi một sự kiện `restored` (lý do `same_origin` hay `nothing_open`) và tăng `config_version`,
-nên mọi cổng đang giữ version cũ vẫn thấy thay đổi. Nguồn gốc là sự kiện `origin`, không đổi version.
+Có hai trường hợp không cần ai quyết. Khi đó host tự chuyển mã `missing` về `active` và GIỮ NGUYÊN mã, y như chủ
+vừa bấm "Đúng trợ lý cũ".
 
-## Chạy ở đâu
+1. **File đến từ đúng nguồn cũ.** Khi mã còn `active`, host ghi lại file đó từ đâu ra. Nếu gói đặt file vào và
+   chưa ai sửa thì ghi `pack:<mã gói>`. Nếu là file người dùng viết thì để rỗng. Sau này mã `missing` thấy file
+   quay lại, và file đó đúng là bản gốc của chính gói đã ghi, thì nhận lại luôn. Công tắc, mục tiêu và cuộc trò
+   chuyện chạy tiếp. Mục tiêu được hẹn giờ thức dậy như lúc chủ đã xác nhận.
+2. **Không có gì đang mở.** Auto của mã đang tắt, và mã không còn mục tiêu nào mở. Xác nhận cách nào thì cũng
+   chẳng có gì tự chạy. Sau đó nếu chủ bật Auto thì đó là chủ tự quyết với file đang có.
 
-`agent_presence.sync(store, root, slugs)` là chỗ DUY NHẤT làm ba việc: chốt `missing`, ghi nguồn gốc, nhận lại.
+Những trường hợp còn lại vẫn hỏi như trước. Cụ thể là khi Auto đang bật hoặc còn mục tiêu mở, mà file quay lại
+KHÔNG phải bản gốc của gói đã ghi. Ví dụ: file người dùng tự viết, file của gói nhưng đã bị sửa, file của một gói
+khác, hoặc gói đặt file đè lên tên một trợ lý vốn do người dùng viết.
 
-- `GET /resonance/agents` (trang Cộng sự, trang Cài đặt): như trước đã chốt `missing` ở đây.
-- `POST /packs/install`: ngay sau khi gói đặt file, để nhóm và mục tiêu dùng lại được trợ lý mà không cần ai
-  mở trang Cộng sự.
-- `POST /packs/uninstall`: một lần TRƯỚC khi xoá file (ghi nguồn gốc cho mã chưa kịp ghi), một lần sau.
+Mỗi lần nhận lại, host ghi một sự kiện `restored`, kèm lý do `same_origin` hoặc `nothing_open`, và tăng
+`config_version`. Nhờ vậy cổng nào đang giữ version cũ cũng thấy có thay đổi. Việc ghi nguồn gốc là sự kiện
+`origin`, sự kiện này không làm đổi version.
 
-Hai route gói báo các tab đang mở bằng gói WS `resonance_agents` khi có trạng thái đổi.
+## Mã chạy ở đâu
 
-## Nút xác nhận cả gói
+Chỉ có MỘT chỗ làm cả ba việc (chốt `missing`, ghi nguồn gốc, nhận lại): `agent_presence.sync(store, root, slugs)`.
+Nó được gọi ở ba nơi:
 
-Máy nâng cấp từ bản cũ có thể đang giữ các mã `missing` chưa từng được ghi nguồn gốc. Mã nào Auto tắt và không
-có mục tiêu mở thì tự về theo luật 2. Mã còn lại vẫn phải hỏi, nhưng hỏi một lần cho cả gói:
+- `GET /resonance/agents`, dùng cho trang Cộng sự và trang Cài đặt. Trước đây chỗ này đã chốt `missing` rồi.
+- `POST /packs/install`, gọi ngay sau khi gói đặt file xong. Nhờ vậy nhóm và mục tiêu dùng lại được trợ lý mà
+  không cần ai mở trang Cộng sự.
+- `POST /packs/uninstall`, gọi hai lần: một lần TRƯỚC khi xoá file (để ghi nguồn gốc cho mã nào chưa có), một lần
+  sau khi xoá.
 
-- `GET /resonance/agents` trả thêm `pack` và `pack_name` cho trợ lý có file nguyên bản của một gói.
-- Trang Cộng sự: gói có từ hai trợ lý đang chờ thì dưới thanh lọc hiện một dòng "N trợ lý của gói X cần xác nhận
-  Auto" kèm nút "Đúng trợ lý cũ, xác nhận tất cả". Một trợ lý lẻ thì trả lời trên thẻ của nó như cũ.
-- Nút gửi `POST /resonance/agents/confirm` với `{pack, same: true}`. Server tự tính tập mã (đang `missing`, file
-  có lại, là file nguyên bản của gói đó), không nhận danh sách từ trình duyệt. Chỉ có "đúng trợ lý cũ"; coi là
-  trợ lý mới vẫn là quyết định từng trợ lý, trên bảng của trợ lý đó.
+Khi trạng thái thay đổi, hai route của gói báo cho các tab đang mở qua gói WS `resonance_agents`.
 
-Sau lần xác nhận này nguồn gốc được ghi, nên các lần cài lại sau không hỏi nữa.
+## Xác nhận một lần cho cả gói
 
-## Giới hạn
+Máy nâng cấp từ bản cũ có thể còn giữ mã `missing` chưa bao giờ được ghi nguồn gốc. Mã nào Auto tắt và không còn
+mục tiêu mở thì tự quay về theo trường hợp 2 ở trên. Các mã khác vẫn phải hỏi, nhưng chỉ hỏi một lần cho cả gói:
 
-- Gói đổi mã (`replaces`): gỡ gói mã cũ rồi cài thẳng gói mã mới thì nguồn gốc không khớp, vẫn hỏi (một lần, có
-  nút cả gói). Cập nhật tại chỗ qua `replaces` thì file không hề mất nên không có gì để hỏi.
-- File gói mà người dùng đã sửa không được tính là "của gói": gỡ gói giữ lại file đó (mã vẫn `active`), và nếu
-  nó mất rồi có lại thì hỏi như file của người dùng.
+- `GET /resonance/agents` trả thêm hai trường `pack` và `pack_name` cho trợ lý nào đang có file bản gốc của một gói.
+- Trên trang Cộng sự, gói nào có từ hai trợ lý đang chờ thì ngay dưới thanh lọc hiện một dòng "N trợ lý của gói X
+  cần xác nhận Auto", kèm nút "Đúng trợ lý cũ, xác nhận tất cả". Nếu chỉ có một trợ lý chờ thì vẫn trả lời ngay
+  trên thẻ của nó.
+- Nút này gửi `POST /resonance/agents/confirm` với `{pack, same: true}`. Server tự tìm các mã cần xác nhận (đang
+  `missing`, file đã có lại, và là bản gốc của gói đó). Server không nhận danh sách mã từ trình duyệt. Nút chỉ có
+  một nghĩa là "đúng trợ lý cũ". Muốn coi là trợ lý mới thì phải quyết riêng từng trợ lý, trên bảng của trợ lý đó.
+
+Bấm xác nhận xong, nguồn gốc đã được ghi. Những lần cài lại sau sẽ không hỏi nữa.
+
+## Chưa làm được
+
+- Gói đổi mã (`replaces`): nếu gỡ gói mã cũ rồi cài thẳng gói mã mới, nguồn gốc sẽ không khớp nên vẫn hỏi. Chỉ hỏi
+  một lần và có nút cho cả gói. Còn nếu cập nhật tại chỗ qua `replaces` thì file không hề mất, nên chẳng có gì để
+  hỏi.
+- File của gói mà người dùng đã sửa thì không còn tính là "của gói". Khi gỡ gói, file đó được giữ lại và mã vẫn
+  `active`. Nếu sau này file đó mất rồi có lại, host hỏi như với file của người dùng.
