@@ -333,7 +333,7 @@ body.ord-is-dragging, body.ord-is-dragging * { cursor: grabbing !important; user
   .ord-sheet { left: 50%; right: auto; width: min(480px, calc(100vw - 32px)); border-bottom: 0;
     transform: translateX(-50%); animation-name: ordSheetUpC; }
   @keyframes ordSheetUpC { 0% { transform: translate(-50%, 100%); } 100% { transform: translateX(-50%); } }
-} /* end @media (min-width: 601px) */
+}
 @media (prefers-reduced-motion: reduce) { .ord-sheet { animation: none; } }
 .ord-cmenu { flex: none; margin-left: 2px; }
 .ord-limit {
@@ -494,7 +494,7 @@ button.ord-mi:hover, button.ord-mi:focus-visible { background: var(--bg3); }
   /* Section title: the info icon stays beside the name; the sub-label takes a full line of its own. */
   .cview-section h3 > .info-i { order: 1; margin-left: 0; }
   .cview-section h3 > span { order: 2; flex-basis: 100%; }
-} /* end @media (max-width: 600px) */
+}
 /* Messages under a provider card's buttons. They used to live inside the button row, so a long CLI
    message turned into a thin column and stretched the buttons. Now they span the card and disappear
    when empty. */
@@ -525,7 +525,7 @@ button.ord-mi:hover, button.ord-mi:focus-visible { background: var(--bg3); }
 @media (max-width: 520px) {
   .prov-action.muse-form { grid-template-columns: minmax(0, 1fr); }
   .muse-form .gcard-btn { justify-self: start; }
-} /* end @media (max-width: 520px) */
+}
 .prov-card .prov-help + .prov-help { margin-top: 2px; }
 .muse-steps { margin: 6px 0 0; padding-left: 22px; color: var(--text2); }
 .muse-steps li { margin: 2px 0; }
@@ -636,7 +636,7 @@ button.ord-mi:hover, button.ord-mi:focus-visible { background: var(--bg3); }
   .seg-btn { flex-basis: 70px; padding: 7px 6px; }
   .seg-d { display: none; }
   /* Narrow screens: keep the label, drop the second line so the row does not break. */
-} /* end @media (max-width: 640px) */
+}
 
 /* Model picker (SET MAIN MODEL) */
 .mp-overlay {
@@ -709,7 +709,7 @@ button.ord-mi:hover, button.ord-mi:focus-visible { background: var(--bg3); }
 @media (max-width: 860px) {
   .mp-body { grid-template-columns: 1fr; }
   .mp-provs { max-height: 140px; border-right: 0; border-bottom: 1px solid var(--glass-brd); }
-} /* end @media (max-width: 860px) */
+}
 
 /* Skills page: skills in groups */
 .sk-group { margin-bottom: 22px; }
@@ -821,7 +821,7 @@ button.ord-mi:hover, button.ord-mi:focus-visible { background: var(--bg3); }
   /* Collapsed: the account box shrinks to the round avatar, above the collapse button. */
   .rail.collapsed .rail-foot { flex-direction: column; justify-content: center; }
   /* The menu keeps its full labels and opens to the right of the icon strip. */
-} /* end @media (min-width: 861px) */
+}
 
 /* ===== Layout: Push the cockpit right to make room for the rail ===== */
 body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-w); }
@@ -930,7 +930,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   .fm-edit > .ne-location-side {
     position: absolute; inset: 0 auto 0 0; z-index: 5; width: 280px;
     background: var(--bg); }
-} /* end @media (max-width: 700px) */
+}
 /* Notice shown while the server zips a folder (folder-download.js). Looks like every short notice
    (.mp-toast) plus a spinning ring; a tap dismisses it. */
 .mp-toast.dl-note { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; text-align: left; width: max-content; max-width: calc(100vw - 32px); border-radius: 14px; pointer-events: auto;
@@ -964,7 +964,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 @media (max-width: 700px) {
   .settings-tabs { margin-bottom: 12px; }
   .settings-tabs [role="tab"] { padding: var(--pad-lg-xl); font-size: var(--fs-sm); }
-} /* end @media (max-width: 700px) */
+}
 .settings-group {
   overflow: hidden; background: var(--glass); border: 1px solid var(--glass-brd);
   border-radius: var(--radius-2xl); box-shadow: var(--shadow-1); }
@@ -1157,7 +1157,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   .share-qr-img { width: min(72vw, 300px); height: min(72vw, 300px); }
 
   .share-dlg-acts .gcard-btn { padding: 10px 16px; font-size: var(--fs-body); }
-} /* end @media (max-width: 900px) */
+}
 .settings-card-head {
   display: flex; gap: var(--gap-lg); align-items: center; justify-content: space-between; }
 .settings-card p { margin: 8px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text2); }
@@ -1270,7 +1270,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   /* Narrow screens: leave room for the two buttons. */
   .term-tabs { padding: 6px 8px 0; }
   .term-host { padding: 6px 2px 6px 8px; }
-} /* end @media (max-width: 860px) */
+}
 
 /* ===== Rail: RESPONSIVE: on phones the rail becomes a drawer ===== */
 /* These two buttons exist on mobile only (hidden on desktop). */
@@ -1538,7 +1538,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   body.kb-open .cview :is(.chatpage-main, .ws-main) { padding-bottom: 6px; }
   .cview-head { padding: var(--pad-2xl-3xl); }
   .cview-title { font-size: var(--fs-body); }
-} /* end @media (max-width: 860px) */
+}
 
 @media (max-width: 860px) and (max-height: 620px) {
   .hud-center { height: clamp(160px, 27dvh, 210px); }
@@ -1547,7 +1547,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
      tighter. */
   .graph-timelapse-btn { top: 42px; }
   .brain-max-btn { top: 77px; }
-} /* end @media (max-width: 860px) and (max-height: 620px) */
+}
 
 /* ===== Pages: Connections page (connector store and multiple accounts) ===== */
 .conn-card .conn-ico { flex-shrink: 0; width: 40px; font-size: 26px; text-align: center; }
@@ -1662,14 +1662,14 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 .gate-brain-msg { margin-top: 8px; }
 @media (max-width: 600px) {
   .gate-brain-row .gate-brain-sel { flex-basis: 100%; max-width: 100%; }
-} /* end @media (max-width: 600px) */
+}
 .amb-off { opacity: .7; }
 @media (max-width: 700px) {
   .cat-grid { grid-template-columns: 1fr; }
   .conn-accounts { flex-wrap: wrap; }
   .conn-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .reuse-row select { max-width: 100%; }
-} /* end @media (max-width: 700px) */
+}
 .perm-chip {
   padding: 1px 7px; font-size: var(--fs-2xs); border: 1px solid; border-radius: var(--radius-md); opacity: .9; }
 .cat-tools { display: flex; flex-wrap: wrap; gap: var(--gap-lg); align-items: center; margin: 10px 0 4px; }
@@ -1789,7 +1789,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 .ac-forgot-steps li + li { margin-top: 6px; }
 @media (max-width: 600px) {
   .ac-forgot-row, .ac-forgot-btn, .ac-forgot .info-i.with-text { min-height: 44px; }
-} /* end @media (max-width: 600px) */
+}
 
 /* Two-factor sign-in (Account page) */
 .tfa-card .tfa-warn { font-weight: 600; color: var(--warn-ink); }
@@ -1983,12 +1983,12 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 @media (max-width: 1360px) {
   .kho-thanh > .kho-hd .kho-hd-btn { justify-content: center; width: 40px; height: 40px; padding: 0; }
   .kho-thanh > .kho-hd .kho-hd-btn span { display: none; }
-} /* end @media (max-width: 1360px) */
+}
 @media (min-width: 861px) and (max-width: 1100px) {
   .kho-than { gap: 18px; }
   .kho-cot { width: 170px; }
   .kho-thanh .kho-tab { padding: 11px 10px; font-size: var(--fs-md); }
-} /* end @media (min-width: 861px) and (max-width: 1100px) */
+}
 /* The text next to the search box is for phones; the navbar keeps the computer version. */
 .kho-hd-dt { display: none; }
 /* `font: inherit` is REQUIRED on every button: form elements do not inherit the page font and get
@@ -2188,7 +2188,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   .kho-trang-so { justify-content: center; margin: 0 auto; }
   .kho-so { min-width: 40px; height: 40px; }
   .kho-quaylai { min-height: 40px; }
-} /* end @media (max-width: 860px) */
+}
 
 /* Very narrow screens: a single column of cards. */
 @media (max-width: 480px) { .cat-grid, .kho-chinh .cat-grid { grid-template-columns: 1fr; } }
@@ -2412,7 +2412,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   .mcpf-dong { grid-template-columns: minmax(0, 1fr) 40px; }
   .mcpf-dong .mcpf-gt { grid-column: 1 / 2; }
   .mcpf-ds { gap: 16px; }
-} /* end @media (max-width: 520px) */
+}
 
 /* ===== Store: Phones: the dialog becomes a SHEET SLIDING UP FROM THE BOTTOM =====
 
@@ -2437,7 +2437,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   .pkm-chan .mp-btn { min-height: 46px; margin-left: 0; }
   .pkm-chan .mp-note { margin-right: 0; text-align: center; }
   .pkm-tha { padding: 24px 16px; }
-} /* end @media (max-width: 860px) */
+}
 @keyframes pkmLen { 0% { opacity: 0; transform: translateY(26px); } 100% { opacity: 1; transform: none; } }
 
 /* ===== Partners: PARTNERS PAGE (workspace.js): three columns, list | borrowed chat | right column
@@ -2557,7 +2557,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
   .ws-nhom-bar .cs-proj-cur, .ws-item-text strong { font-size: var(--fs-body); }
   .ws-item-text small { font-size: var(--fs-md); }
   .ws-glabel, .ws-grp-tog { font-size: var(--fs-sm); }
-} /* end @media (max-width: 900px) */
+}
 .ws-filters .ws-search-btn { flex: none; }
 .ws-filters .ws-search { flex: 1 0 100%; }
 .ws-search[hidden] { display: none; }
@@ -2605,7 +2605,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 .ws-pack-confirm-btn { flex: none; min-height: 32px; }
 @media (max-width: 600px) {
   .ws-pack-confirm-btn { min-height: 44px; flex: 1 1 100%; justify-content: center; }
-} /* end @media (max-width: 600px) */
+}
 .ws-tag-new { display: flex; gap: var(--gap-sm); padding: 4px 6px 6px; }
 .ws-tag-new .ws-tag-in {
   flex: 1 1 auto; min-width: 0; padding: var(--pad-sm-md); font: inherit; font-size: var(--fs-sm);
@@ -2721,7 +2721,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 @media (max-width: 760px) {
   .boot-text { font-size: var(--fs-lg); }
   .boot-sub { font-size: var(--fs-body); }
-} /* end @media (max-width: 760px) */
+}
 @media (prefers-reduced-motion: reduce) { .boot-spin { animation: none; } .boot-splash { transition: none; } }
 .ws-form label { display: block; margin: 8px 0 3px; font-size: var(--fs-xs); color: var(--text3); }
 .ws-form :is(input, select, textarea) { box-sizing: border-box; width: 100%; }
@@ -2781,7 +2781,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
 @media (max-width: 1240px) {
   .ws-left { width: 210px; }
   .ws-right { width: 272px; }
-} /* end @media (max-width: 1240px) */
+}
 .ws-left, .ws-right { transition: transform var(--dur-base) ease; }
 /* The `left-open` and `right-open` classes mean "THE OPPOSITE OF THE DEFAULT for this screen size",
    not "open". On wide screens the column shows by default, so the button hides it to give the chat
@@ -2794,20 +2794,20 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
     position: absolute; top: 0; bottom: 0; right: 0; z-index: 6; width: min(84vw, 300px);
     background: var(--bg); transform: translateX(105%); }
   .wspage.right-open .ws-right { box-shadow: 0 0 40px var(--shadow-veil); transform: none; }
-} /* end @media (max-width: 1060px) */
+}
 @media (max-width: 900px) {
   .ws-left {
     position: absolute; top: 0; bottom: 0; left: 0; z-index: 6; width: min(84vw, 300px);
     background: var(--bg); transform: translateX(-105%); }
   .wspage.left-open .ws-left { box-shadow: 0 0 40px var(--shadow-veil); transform: none; }
   .ws-main { padding: 12px 12px 14px; }
-} /* end @media (max-width: 900px) */
+}
 /* DIM BACKDROP: it tells the eye "tap outside to close" and is also what catches that tap (same
    lesson as the Chat page drawer: with no backdrop the drawer covers every way to close it). */
 @media (max-width: 1060px) {
   .wspage.left-open::before, .wspage.right-open::before {
     content: ""; position: absolute; inset: 0; z-index: 5; background: var(--c-shade-38); }
-} /* end @media (max-width: 1060px) */
+}
 
 /* Partners: the same face in the list, the editor and every workflow step. */
 .agent-avatar {
@@ -3113,7 +3113,7 @@ body.aa-crop-open { overflow: hidden; }
   .ws-bar #wsNewChat { display:none; }
   .ws-bar #wsFiles { padding-left: 9px; padding-right: 9px; }
   .ws-bar #wsFiles .ws-files-lbl { display:none; }
-} /* end @media (max-width:860px) */
+}
 @media (max-width:600px) {
   .ws-right { width: min(350px,90vw); }
   /* On failure the error text and the Retry button are placed inside the name cell itself (see
@@ -3121,7 +3121,7 @@ body.aa-crop-open { overflow: hidden; }
      mid-word and the button label broke onto two lines, so both move to their own line. */
   .ws-id .ws-err { flex:1 0 100%; }
   .ws-id #wsRetry { flex: none; }
-} /* end @media (max-width:600px) */
+}
 @media (prefers-reduced-motion:reduce) { .agent-avatar *, .agent-avatar svg { transition: none !important; animation: none !important; } }
 
 .ws-run-avatars { display: inline-flex; flex: none; }
@@ -3285,7 +3285,7 @@ body.aa-crop-open { overflow: hidden; }
     border: 1px solid var(--border); opacity: 0; transform: translateY(-50%); }
   :is(.ht-item:hover, .ht-item:focus-within, .ht-item.menu-on) .ht-rmore { opacity: 1; }
   .ht-item:hover .ht-item-time, .ht-item:focus-within .ht-item-time, .ht-item.menu-on .ht-item-time { visibility: hidden; }
-} /* end @media (hover: hover) and (min-width: 641px) */
+}
 .ht-item.menu-on { color: var(--text); background: var(--surface-2); }
 .ht-item.hid { opacity: .75; }
 .ht-hid-mark { display: inline-flex; flex: none; color: var(--text3); }
@@ -3470,7 +3470,7 @@ body.aa-crop-open { overflow: hidden; }
   .ht-item-ava-dot {
     position: absolute; top: 0; right: 0; width: 11px; height: 11px;
     background: var(--accent); border: 2px solid var(--surface-1); border-radius: var(--radius-round); }
-} /* end @media (min-width: 901px) */
+}
 .ws-mini-tip-ava > .ht-item-ava {
   display: inline-flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; font-weight: 700; color: var(--accent-ink);
@@ -3488,7 +3488,7 @@ body.aa-crop-open { overflow: hidden; }
   :is(.ht-item-sub, .ht-head-text, .ht-src-text) small, .ht-foot, .ht-switch, .ht-count {
     font-size: var(--fs-md); }
   .ht-msg { max-width: 88%; }
-} /* end @media (max-width: 900px) */
+}
 
 /* ===== Conversations: Conversations page: three tabs (Inbox | Channels | Chatbot), channel account
    cards and the reply box ===== */
@@ -3604,7 +3604,7 @@ body.aa-crop-open { overflow: hidden; }
   .ht-ftk .cb-row { flex-wrap: wrap; }
   .ht-ftk .cb-row > select { flex: 1 1 100%; }
   .ht-ftk .cb-row > [data-load] { order: -1; }
-} /* end @media (max-width: 600px) */
+}
 .ht-form .cb-kenh-o { background: var(--surface-1); }
 .ht-form-acts { gap: var(--gap-md); }
 /* Reply box: shown only when the channel can send from Naota. */
@@ -3625,7 +3625,7 @@ body.aa-crop-open { overflow: hidden; }
   .ht-tab { padding: var(--pad-lg-xl); font-size: var(--fs-body); }
   .ht-acc-title strong, .ht-compose textarea, .ht-form input, .ht-form select { font-size: 16px; }
   .ht-acc-meta, .ht-acc-title small, .ht-compose-note, .ht-form label { font-size: var(--fs-md); }
-} /* end @media (max-width: 900px) */
+}
 
 /* ===== Pages: CODING PAGE (coding.js): only what is SPECIFIC to it =====
 
@@ -3751,7 +3751,7 @@ body.aa-crop-open { overflow: hidden; }
   /* A finger, not a pointer, and small text on a narrow screen is tiring to read. */
   .cd-menu button { font-size: 16px; padding: 9px 10px; }
   .cd-menu button small { font-size: var(--fs-md); }
-} /* end @media (max-width: 900px) */
+}
 
 /* ChatGPT Live: the voice select and the sample play button share one row. */
 .v2-voice-row { display: flex; gap: var(--gap-md); align-items: center; }
@@ -3893,7 +3893,7 @@ body.aa-crop-open { overflow: hidden; }
 @media (max-width: 700px) {
   .sec-val { text-align: left; }
   .sec-item { align-items: flex-start; }
-} /* end @media (max-width: 700px) */
+}
 .sec-item .gcard-btn {
   flex: none; width: auto; margin-top: 0; padding: var(--pad-sm-xl);
   font-size: var(--fs-md); }
@@ -3960,7 +3960,7 @@ body.aa-crop-open { overflow: hidden; }
   .ach-tabs [role="tab"] { padding: var(--pad-md-lg); font-size: var(--fs-sm); }
   .ach-actions .gcard-btn { flex: 1 1 auto; }
   .ach-actions { justify-content: stretch; }
-} /* end @media (max-width: 700px) */
+}
 
 /* Teams page (team chat groups; teams.js)
 
@@ -4008,7 +4008,7 @@ body.on-teams .cview-head { display: none; }
 @media (min-width: 761px) {
   .tm-list-title { display: none; }
   .tm-list-bar .tm-new { margin-left: auto; }
-} /* end @media (min-width: 761px) */
+}
 .tm-list-bar-empty .tm-new { display: none; }
 
 /* Avatar: the initial on a fixed colour picked from the name. */
@@ -4320,7 +4320,7 @@ body.on-teams .cview-head { display: none; }
 .tm-rx-bar::before { content: ""; position: absolute; inset: -18px -22px -4px; z-index: -1; }
 @media (hover: hover) {
   .tm-rx:hover .tm-rx-bar { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-} /* end @media (hover: hover) */
+}
 .tm-rx:has(:focus-visible) .tm-rx-bar { opacity: 1; visibility: visible; transform: none;
   transition-delay: 0s; }
 @keyframes tm-pop {
@@ -4355,7 +4355,7 @@ body.on-teams .cview-head { display: none; }
 @media (hover: none) {
   .tm-hacts { display: none; }
   .tm-msg { -webkit-touch-callout: none; }
-} /* end @media (hover: none) */
+}
 /* Swipe left to reply: msg-swipe.js adds the main chat's quote mark (.msg-swipe-mark, style.css) on
    the right. */
 /* Long-press sheet under a message. */
@@ -4396,7 +4396,7 @@ body.on-teams .cview-head { display: none; }
 .tm-quote b { display: block; font-weight: 600; color: var(--text); }
 @media (hover: hover) {
   :is(.tm-team-wrap:hover, .tm-team-wrap.is-menu) .tm-team-time { visibility: hidden; }
-} /* end @media (hover: hover) */
+}
 /* Assistant reactions, as in Zalo: one pill on the bottom edge of the bubble with the emoji and the
    count; hover (a tap on a phone) opens a plain card of who reacted. An assistant bubble keeps the
    owner's like corner on its right, so the pill sits just left of it, as in Zalo. */
@@ -4427,7 +4427,7 @@ body.on-teams .cview-head { display: none; }
 @media (hover: hover) {
   .tm-react-agent:hover .tm-react-who {
     opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-} /* end @media (hover: hover) */
+}
 .tm-react-agent:focus .tm-react-who {
   opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 .tm-react-row { display: flex; gap: var(--gap-md); align-items: flex-start; overflow-wrap: anywhere; }
@@ -4681,7 +4681,7 @@ body.kb-open .tm-composer { padding-bottom: 8px; }
     box-shadow: 0 0 24px rgba(0, 0, 0, .25); background: var(--bg); animation: tm-in-right .18s ease; }
   .tm-scrim { display: block; position: fixed; inset: 0; z-index: 39; background: var(--c-shade-35); }
   .tm-scrim[hidden] { display: none; }
-} /* end @media (max-width: 1060px) */
+}
 @media (max-width: 760px) {
   .tm-page, .tm-page[data-side="0"], .tm-page[data-side="1"] { grid-template-columns: minmax(0, 1fr); }
   .tm-list { border-right: none; }
@@ -4948,7 +4948,7 @@ span.tmp-lead { cursor: default; }
   /* Small buttons inside chips (deselect, Coordinate, remove call): 44px tap target on phones. */
   .tmp-sel-x, .tm-call-x { min-width: 44px; min-height: 44px; }
   .tmp-lead { min-height: 44px; }
-} /* end @media (max-width: 640px) */
+}
 /* @ suggestions: picture, name, an id when names collide, role; the item selected by keyboard has
    its own background. The "Call:" row holds the tokens. */
 .tm-sug-item.is-active {
@@ -5097,7 +5097,7 @@ span.tmp-lead { cursor: default; }
 @media (hover: none), (max-width: 600px) {
   .ws-item-tt { font-size: var(--fs-md); }
   .ws-item-end > .ws-auto::after, .ws-item-end > .ws-rs-confirm::after { content: ""; position: absolute; inset: -12px -6px; }
-} /* end @media (hover: none), (max-width: 600px) */
+}
 .rsa-desc { color: var(--text2); }
 /* An assistant card shows only its name, on the top line beside the avatar. The role opens in full
    from an info icon in the top-right corner, on the name row and just above the Auto switch,
@@ -5142,7 +5142,7 @@ span.tmp-lead { cursor: default; }
 .aj .aj-more { align-self: center; min-height: 32px; padding: var(--pad-0-3xl); font-size: var(--fs-sm); }
 @media (pointer: coarse) {
   .aj-sel, .aj-chip, .aj-head > .ws-btn, .aj .aj-acts .ws-btn, .aj .aj-link .aj-link-open, .aj .aj-more { min-height: 44px; }
-} /* end @media (pointer: coarse) */
+}
 
 /* Job status line on an assistant card: text in a small pill, no icon. "Needs you" in warning
    colour comes first because that work is waiting for a person; "Working" is grey. */
@@ -5163,12 +5163,12 @@ span.tmp-lead { cursor: default; }
    there are no handles. */
 @media (min-width: 901px) {
   .wspage > .ws-left { width: var(--ws-left-w, clamp(240px, 24vw, 320px)); position: relative; }
-} /* end @media (min-width: 901px) */
+}
 @media (min-width: 1061px) { .wspage > .ws-right { width: var(--ws-right-w, 350px); position: relative; } }
 /* Narrow laptops (1061-1240px): keep the old default width of the right column until it is dragged. */
 @media (min-width: 1061px) and (max-width: 1240px) {
   .wspage > .ws-right { width: var(--ws-right-w, 272px); }
-} /* end @media (min-width: 1061px) and (max-width: 1240px) */
+}
 /* The 120ch widening for a hidden right column is gone: answers keep the main chat's 72ch measure,
    so they never run up to the outline bar. */
 .ws-resize { display: none; }
@@ -5176,12 +5176,12 @@ span.tmp-lead { cursor: default; }
   .ws-resize-left {
     display: block; position: absolute; top: 0; bottom: 0; right: -4px; z-index: 4;
     width: 8px; cursor: col-resize; touch-action: none; }
-} /* end @media (min-width: 901px) */
+}
 @media (min-width: 1061px) {
   .ws-resize-right {
     display: block; position: absolute; top: 0; bottom: 0; left: -4px; z-index: 4;
     width: 8px; cursor: col-resize; touch-action: none; }
-} /* end @media (min-width: 1061px) */
+}
 .ws-resize::after {
   content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px;
   background: transparent; transition: background var(--dur-snap); }
@@ -5217,7 +5217,7 @@ span.tmp-lead { cursor: default; }
 .ws-item-sub.measure .ws-tag:first-child { flex: none; }
 @media (max-width: 900px) {
   .ws-item-sub .ws-sys, .ws-item-sub .ws-tag { font-size: 14px; line-height: 20px; }
-} /* end @media (max-width: 900px) */
+}
 .ws-item-time { flex: none; font-size: 12px; color: var(--text3); font-variant-numeric: tabular-nums; }
 
 /* Column resize handles (col-resize.js) on the graph page (Vault and chat columns) and the Chat
@@ -5235,7 +5235,7 @@ span.tmp-lead { cursor: default; }
   .col-resize-left { left: 0; }
   body.vault-thu .hud-body > .hud-left > .col-resize, body.chatcol-thu .hud-body > .hud-right > .col-resize,
   .chatpage.side-thu .chatpage-side > .col-resize { display: none; }
-} /* end @media (min-width: 861px) */
+}
 /* The Chat page's Folder tab borrows the .hud-left node; the graph page handle does not come with
    it. */
 .cside-pane .col-resize { display: none !important; }
@@ -5349,7 +5349,7 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .ws-right .rs-title, .tm-side .rs-title { font-size: 14.5px; }
 @media (pointer: coarse) {
   .ws-right select, .tm-side select { font-size: 16px; }
-} /* end @media (pointer: coarse) */
+}
 
 /* Pictures and files that customers send in the bot inbox (ht-media.js). Pictures show directly and
    open full size in a new tab on click. When a Zalo picture link expires it is replaced by a line
@@ -5457,7 +5457,7 @@ button.tm-gh-st {
 @media (hover: none), (pointer: coarse) {
   .tm-skill-chip { font-size: var(--fs-md-h); }
   button.tm-gh-st { min-height: 28px; font-size: var(--fs-md); }
-} /* end @media (hover: none), (pointer: coarse) */
+}
 .tm-ava-btn {
   display: inline-flex; flex: none; padding: 0; background: none; border: 0;
   border-radius: var(--radius-round); cursor: pointer; }
@@ -5516,7 +5516,7 @@ button.tm-gh-st {
 @media (pointer: coarse) {
   .tm-chip-x { width: 36px; height: 36px; }
   .tm-info-addlink input { font-size: var(--fs-body); }
-} /* end @media (pointer: coarse) */
+}
 /* 19/11/2026 (owner asked for paging "like Zalo: see all, then into storage"): Info shows the
    newest few and "See all" opens the storage view in the same panel. A file row: a tile with its
    extension in the colour of its kind, the name, and one line with the size (plus the day on Info). */
@@ -5604,7 +5604,7 @@ button.tm-gh-st {
   .wspage.ws-mini .ws-more { padding: var(--pad-sm-0); font-size: 0; }
   .wspage.ws-mini .ws-more::before {
     content: "\2022\2022\2022"; font-size: var(--fs-md); letter-spacing: 2px; }
-} /* end @media (min-width: 901px) */
+}
 /* Solid card (the see-through one let the chat behind show through the words). */
 .ws-mini-tip {
   position: fixed; z-index: 60; max-width: 300px; padding: var(--pad-lg-xl);
@@ -5895,7 +5895,7 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
   .aj-ask-did { font-size: var(--fs-ui); }
   .aj .aj-ask .aj-acts .ws-btn { flex: 1 1 0; justify-content: center; min-height: 44px;
     font-size: var(--fs-md); }
-} /* end @media (max-width: 860px) */
+}
 @media (pointer: coarse) { .aj .aj-ask-more .ws-btn { min-height: 44px; } }
 /* Waiting card: nothing is asked of the owner, so it stays calm: grey edge, no badge, one plain
    line about what it waits for, a quiet footer. It turns amber only when AI self-running is off
@@ -5919,7 +5919,7 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
   .aj-wait-why, .aj-wait-off { font-size: var(--fs-ui); }
   .aj .aj-wait .aj-acts .ws-btn {
     flex: 1 1 100%; justify-content: center; min-height: 44px; font-size: var(--fs-md); }
-} /* end @media (max-width: 860px) */
+}
 /* Team tags: the filter bar and the row-menu tag picker are the Partners page's own (tag-picker.js,
    .cs-proj-* and .ws-menu-it / .ws-tag-new). Only their placement is set here: the bar under the
    list title, the picker inside the team row menu. */
@@ -5953,10 +5953,10 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
   .tm-page.tm-mini .tm-list-bar { justify-content: center; padding: 2px 0 8px; }
   .tm-page.tm-mini .tm-new { gap: 0; padding: var(--pad-md); font-size: 0; }
   .tm-page.tm-mini .tm-team { gap: 0; justify-content: center; padding: var(--pad-sm-0); }
-} /* end @media (min-width: 1061px) */
+}
 @media (min-width: 1061px) {
   .tm-page.tm-mini .tm-new svg, .tm-page.tm-mini .tm-new .ic { width: 18px; height: 18px; }
-} /* end @media (min-width: 1061px) */
+}
 /* A team picture made of member faces (44px) shrinks to the card's 22px avatar spot. */
 .ws-mini-tip-ava:has(> .tm-gava) { overflow: hidden; }
 .ws-mini-tip-ava > .tm-gava {
@@ -5999,7 +5999,7 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
 @media (min-width: 1061px) {
   .tm-page.tm-mini .tm-mini-unread { display: flex; gap: 2px; position: absolute; top: 0; right: 2px;
     pointer-events: none; }
-} /* end @media (min-width: 1061px) */
+}
 
 /* Approval request card in the team chat (teams.js approvalCardHtml). */
 .tm-ap { align-self: stretch; max-width: 640px; margin: 6px auto; padding: 14px 14px 12px; border: 1px solid var(--hairline);
@@ -6395,7 +6395,7 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
   .tm-sr-meta,
   .tm-sr-go .ws-btn {
     font-size: var(--fs-body); }
-} /* end @media (max-width: 760px) */
+}
 
 /* a calmer Team chat on a phone. Fewer
    boxes and lines, more width for the words, rich answers read as a chat message instead of a document. Text stays 16px. */
@@ -6437,7 +6437,7 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
     letter-spacing: 0; color: var(--text2); }
   .tm-side .tm-add-open { margin-bottom: 4px; }
   .tm-side .tm-close { background: none; border-color: transparent; }
-} /* end @media (max-width: 760px) */
+}
 
 /* Recommended tab (renamed): the "Updated from the author" line on a Store card, and the tab's
    intro line. */
@@ -6469,7 +6469,7 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
   .ro-box .bp-grip { width: 38px; height: 44px; }
   .ro-hint { font-size: 17px; }
   .cside-reorder { width: 34px; height: 30px; }
-} /* end @media (hover: none), (pointer: coarse) */
+}
 
 /* 17/11/2026: the Team tab without Advanced (teams.js teamTabHtml). Every field saves itself;
    Archive and Delete stand apart at the end in a red-edged box (design-style rule 9: the danger
@@ -6505,4 +6505,4 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
   .tm-page.tm-mini .tm-new, .tm-page.tm-mini .tm-import { font-size: 0; gap: 0; margin-left: 0;
     padding: var(--pad-md); }
   .tm-page.tm-mini .tm-import svg, .tm-page.tm-mini .tm-import .ic { width: 18px; height: 18px; }
-} /* end @media (min-width: 1061px) */
+}

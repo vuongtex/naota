@@ -661,7 +661,7 @@ h2, h3, .fm-head { font-family: var(--font-head); font-weight: 600; letter-spaci
   .noti-more { width: 40px; height: 36px; }
   .noti-filter { font-size: var(--fs-ui); }
   .noti-fg select { height: 40px; font-size: var(--fs-ui); }
-} /* end @media (pointer: coarse) */
+}
 @media (prefers-reduced-motion: reduce) { .noti-menu, .noti-pop { animation: none; } }
 /* Push notification switch, right above the panel foot, visible while reading. */
 .noti-push { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: var(--gap-md); align-items: center;
@@ -679,7 +679,7 @@ h2, h3, .fm-head { font-family: var(--font-head); font-weight: 600; letter-spaci
   .notification-badge {
     position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px;
     padding: var(--pad-0-xs); }
-} /* end @media (min-width: 861px) */
+}
 .hud-actions { display: flex; gap: var(--gap-md); align-items: center; justify-content: flex-end; }
 .hud-icon-btn {
   display: flex; align-items: center; justify-content: center; width: 34px; height: 34px;
@@ -700,7 +700,7 @@ h2, h3, .fm-head { font-family: var(--font-head); font-weight: 600; letter-spaci
 @media (max-width: 1180px) {
   .install-app-label { display: none; }
   .install-app-btn { justify-content: center; width: 34px; padding: 0; }
-} /* end @media (max-width: 1180px) */
+}
 /* Theme button: a moon while dark, a sun while light. It shows the CURRENT theme (not the one it
    will switch to), matching the tooltip set by theme.js. */
 .theme-toggle .ic-sun, :root[data-theme="light"] .theme-toggle .ic-moon { display: none; }
@@ -768,7 +768,7 @@ body.vault-thu .hud-body > .hud-left > .vault-expand:hover { color: var(--accent
     border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
   body.chatcol-thu .hud-body > .hud-right > .chatcol-expand:hover { color: var(--accent-ink);
     border-color: var(--accent); }
-} /* end @media (min-width: 861px) */
+}
 
 .hud-left::-webkit-scrollbar, .hud-right::-webkit-scrollbar, .transcript::-webkit-scrollbar { width: 4px; }
 .hud-left::-webkit-scrollbar-thumb,
@@ -1379,7 +1379,7 @@ li.task-done > .dv-ttext { text-decoration: line-through; text-decoration-color:
 .jr-rx-bar::before { content: ""; position: absolute; inset: -18px -22px -4px; z-index: -1; }
 @media (hover: hover) {
   .jr-rx:hover .jr-rx-bar { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
-} /* end @media (hover: hover) */
+}
 /* Keyboard focus only (:focus-visible), not the focus a tap or click gives the button: on a phone,
    tapping Like used to pop the pill up under the finger and leave it open. On a phone, the
    long-press menu is how you pick an emoji. */
@@ -1426,7 +1426,7 @@ li.task-done > .dv-ttext { text-decoration: line-through; text-decoration-color:
 @media (hover: hover) {
   .jr-react-agent:hover .jr-react-who {
     opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-} /* end @media (hover: hover) */
+}
 .jr-react-agent:focus .jr-react-who { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 .jr-react-row { display: flex; gap: var(--gap-md); align-items: flex-start; overflow-wrap: anywhere; }
 .jr-react-row .jr-react-emoji {
@@ -1444,11 +1444,11 @@ li.task-done > .dv-ttext { text-decoration: line-through; text-decoration-color:
 @media (hover: none) {
   .jr-rx-btn { min-width: 36px; height: 36px; }
   .jr-react-err .ws-btn { min-height: 44px; }
-} /* end @media (hover: none) */
+}
 @media (max-width: 480px) {
   /* 375px: six emoji fit inside the pill, which opens toward the left from the corner. */
   .jr-rx-pick { width: 40px; height: 40px; font-size: 28px; }
-} /* end @media (max-width: 480px) */
+}
 
 /* Copy code block (the floating button in the block's corner). */
 .code-copy {
@@ -1688,7 +1688,7 @@ li.task-done > .dv-ttext { text-decoration: line-through; text-decoration-color:
 @media (min-width: 861px) { .cm-tam-lop { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .msg-user.cm-vua-nhay .bubble { animation: none; }
-} /* end @media (prefers-reduced-motion: reduce) */
+}
 
 /* Activity chip in the transcript: "thinking / calling a tool / writing the answer". It replaces
    the old .tool-bar, which lived outside #chatArea and vanished when the workspace chat was
@@ -1967,7 +1967,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 @keyframes fastZap { 50% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) {
   .eff-fast[aria-pressed="true"], .eff-fast[aria-pressed="true"] svg { animation: none; }
-} /* end @media (prefers-reduced-motion: reduce) */
+}
 /* Pinned working folder chip, right after the usage ring (composer-folder.js). */
 /* The chip is a group: .cp-pin-open (icon and name) opens the panel and .cp-pin-x at the far end
    removes the pin; the repo chip keeps its status icon between them. */
@@ -2005,7 +2005,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 @media (max-width: 860px) {
   .cp-pin { max-width: 120px; }
   .cp-pin-open { padding: 0 3px 0 8px; }
-} /* end @media (max-width: 860px) */
+}
 .mic-big {
   display: flex; flex-shrink: 0; align-items: center; justify-content: center;
   width: 34px; height: 34px; color: var(--text2); background: transparent; border: 1px solid transparent;
@@ -2072,12 +2072,12 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 @media (max-width: 860px) {
   .dict-cancel, .dict-stop { width: 40px; height: 40px; }
   .dict-bar { height: 40px; }
-} /* end @media (max-width: 860px) */
+}
 /* On a touch screen the box is display-only while recording; tapping it must not focus it and bring
    back the keyboard (and the iOS AutoFill bubble) (composer-dictate.js). */
 @media (pointer: coarse) {
   .hud-voice.dictating .voice-input { pointer-events: none; }
-} /* end @media (pointer: coarse) */
+}
 .voice-input {
   flex: none; background: transparent; border: none; border-radius: 0;
   color: var(--text); font-size: 16px; padding: 6px 6px 8px; resize: none; outline: none;
@@ -2196,7 +2196,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 @keyframes cps-up { 0% { opacity: 0; transform: translateY(28px); } }
 @media (prefers-reduced-motion: reduce) {
   .cp-sheet.is-open, .cp-sheet.is-open .cp-sheet-card { animation: none; transition: none; }
-} /* end @media (prefers-reduced-motion: reduce) */
+}
 
 .stop-btn {
   display: flex; flex-shrink: 0; align-items: center; justify-content: center;
@@ -2285,7 +2285,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 @media (max-width: 860px) {
   .bg-strip { margin: 0 12px 6px; }
   .bg-pill { max-width: 100%; }
-} /* end @media (max-width: 860px) */
+}
 
 /* ===== Cockpit: Header status line (owner: "the empty strip at the top, like a phone's status
    bar") =====
@@ -2438,7 +2438,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .status-notice { transition: opacity var(--dur-base); }
   .status-notice.show .stl-bar, .notification-badge.bump, .status-line .bg-pop { animation: none; }
-} /* end @media (prefers-reduced-motion: reduce) */
+}
 @media (max-width: 860px) {
   .status-line { height: 36px; margin: 0; font-size: var(--fs-md); }
   .status-line .bg-pill {
@@ -2463,7 +2463,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
      too narrow to read. */
   .status-notice { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 4px); left: 6px; right: 6px;
     z-index: 60; height: 38px; padding-left: 12px; }
-} /* end @media (max-width: 860px) */
+}
 
 /* 0.64.48: background-work strip text raised from 11-13px to 14-16px so it reads on a phone. */
 /* Attachment chips */
@@ -2931,7 +2931,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
      as tall as its content. */
   .qs-field > .v2-voice-row { flex: 0 0 auto; }
   .qs-field > .toggle { align-self: flex-end; }
-} /* end @media (max-width: 700px) */
+}
 
 /* Small line under each answer: which route this turn took and how many input tokens it used.
    Deliberately FAINT and small: background information that must not compete with the answer. But
@@ -3027,7 +3027,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 @media (max-width: 900px) {
   .cs-menu-main { font-size: var(--fs-body); }
   .ci-meta { font-size: var(--fs-sm); }
-} /* end @media (max-width: 900px) */
+}
 .cs-menu-row { display: flex; gap: 2px; align-items: center; border-radius: 7px; }
 .cs-menu-row:hover { background: var(--info-wash); }
 .cs-menu-row.on .cs-menu-lbl { font-weight: 600; color: var(--accent-ink); }
@@ -3138,7 +3138,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 @media (hover: none) {
   .ci-more { opacity: 1; width: 34px; height: 30px; }
   .code-wrap .code-copy { opacity: .75; }
-} /* end @media (hover: none) */
+}
 .ci-arch-tag { display: inline-flex; gap: 3px; align-items: center; color: var(--text3); }
 .ci-arch-tag .ic, .ci-arch-tag svg { width: 12px; height: 12px; }
 /* Rename directly on the row. */
@@ -3201,7 +3201,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
   .cs-arch-chip { height: 30px; font-size: var(--fs-md); }
   .ci-ren-in { height: 40px; font-size: var(--fs-body); }
   .ci-ren-b { height: 40px; font-size: var(--fs-ui); }
-} /* end @media (max-width: 860px) */
+}
 .ci-snip { margin-top: 2px; font-size: var(--fs-xs-h); color: var(--text2); }
 .ci-snip b { color: var(--warn-ink); }
 .cside-empty { padding: 26px 8px; font-size: var(--fs-sm-h); color: var(--text3); text-align: center; }
@@ -3501,7 +3501,7 @@ body.nt-lb-open { overflow: hidden; }
 @media (max-width: 700px) {
   .nt-lb-bar { padding: var(--pad-md-lg); }
   .nt-lb-nut button { padding: 6px 9px; }
-} /* end @media (max-width: 700px) */
+}
 /* A gallery of every picture in the chat. A "2 / 4" counter in the bar and round arrows at the
    sides (a swipe does the same on a phone); on the first and last picture the arrow that leads
    nowhere is dimmed. */
@@ -3522,7 +3522,7 @@ body.nt-lb-open { overflow: hidden; }
   .nt-lb-di { width: 44px; height: 44px; background: rgba(0, 0, 0, 0.3); }
   .nt-lb-truoc { left: calc(4px + env(safe-area-inset-left, 0px)); }
   .nt-lb-sau { right: calc(4px + env(safe-area-inset-right, 0px)); }
-} /* end @media (max-width: 700px) */
+}
 
 /* Code block: language label header, Copy button and syntax colours */
 .code-wrap { position: relative; margin: 8px 0; }
@@ -3634,7 +3634,7 @@ a.nt-mt-open:hover { color: var(--accent); background: var(--surface-3); }
 a.nt-mt-open .ic { width: 17px; height: 17px; }
 @media (prefers-reduced-motion: no-preference) {
   .nt-mt.on .nt-mt-flame { animation: jvMtPop .3s cubic-bezier(.3,1.6,.5,1) both; }
-} /* end @media (prefers-reduced-motion: no-preference) */
+}
 @keyframes jvMtPop { 0% { transform: scale(.4); } 100% { transform: scale(1); } }
 a.nt-fcode { text-decoration: none; }
 a.nt-fcode code { transition: color var(--dur-snap); cursor: pointer; }
@@ -3756,7 +3756,7 @@ body.nt-artpanel-open { overflow: hidden; }
   .nt-ap-head { flex-wrap: wrap; gap: var(--gap-md); }
   .nt-ap-meta { flex: 1 1 100%; order: -1; }
   .nt-ap-code { padding: 13px 14px; font-size: var(--fs-sm); }
-} /* end @media (max-width: 760px) */
+}
 
 /* ===== Vault: VAULT EXPLORER (left column): an Obsidian-style folder tree plus note search ===== */
 .hud-left { padding: 12px 0 0; overflow: hidden; }
@@ -3889,7 +3889,7 @@ body.ne-full-on .cview { z-index: 250; }
   .ne-bar { flex-wrap: wrap; padding: var(--pad-md-lg); }
   .ne-title { order: -1; flex: 1 0 100%; }
   .ne-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
-} /* end @media (max-width: 700px) */
+}
 .ne-actions button {
   padding: var(--pad-xs-lg); font-size: var(--fs-sm); color: var(--text2); white-space: nowrap;
   background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-xs);
@@ -4003,7 +4003,7 @@ body.ni-dragging, body.ni-dragging * { cursor: ew-resize !important; user-select
     background: rgba(20, 20, 28, .82); color: #fff; border: 1px solid rgba(255, 255, 255, .35);
     box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
   .pdf-float-close .ic, .pdf-float-close svg { width: 24px; height: 24px; }
-} /* end @media (max-width: 860px), (pointer: coarse) */
+}
 .ne-dl {
   display: flex; flex: 1; flex-direction: column; gap: 14px; align-items: center; justify-content: center;
   padding: var(--pad-5xl); color: var(--text2); text-align: center; }
@@ -4143,7 +4143,7 @@ body.ni-dragging, body.ni-dragging * { cursor: ew-resize !important; user-select
   .slash-text { white-space: normal; }
   .slash-name, .slash-desc {
     display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-} /* end @media (max-width: 520px) */
+}
 
 /* A command typed in the input is highlighted (chat-slash.js syncHl): the mirror layer .ci-hl sits
    UNDER the input with identical text, and only the command token is wrapped in <mark>. Meanwhile
@@ -4259,7 +4259,7 @@ body.ni-dragging, body.ni-dragging * { cursor: ew-resize !important; user-select
      it out in words. */
   .gb-lbl { display: none; }
   .gb-detail { padding-left: 14px; }
-} /* end @media (max-width: 860px) */
+}
 
 /* ===== Icons: ICONS (Lucide): dashboard/icons.js builds <svg class="ic"> elements =====
 
@@ -4458,7 +4458,7 @@ div.cb-quyen > svg { flex: none; margin-top: 2px; }
   .cb-form.cb-st-form { padding: 16px 14px 18px; }
   .cb-pd-bar .s-btn, .cb-pd-bar .s-btn-ghost { flex: 1 1 0; justify-content: center; padding-left: 8px; padding-right: 8px; }
   .cb-pd-msg { flex: 1 1 100%; }
-} /* end @media (max-width: 600px) */
+}
 .cb-acts { display: flex; gap: var(--gap-sm); margin-top: 2px; }
 /* A long error (a raw API reply, a Google link) used to run out of the card. It now wraps anywhere. */
 .cb-err, .cb-quyen-t, .cb-nhomcho-t, .cb-nhomcho-d { overflow-wrap: anywhere; word-break: break-word; }
@@ -5086,7 +5086,7 @@ div.cb-quyen > svg { flex: none; margin-top: 2px; }
   .pd-chip { padding: var(--pad-sm-xl); font-size: var(--fs-md); }
   .pd-pg { width: 44px; height: 44px; }
   .pd-pg-n { font-size: var(--fs-md); }
-} /* end @media (max-width: 600px) */
+}
 
 /* Edit box (text-edit-dialog.js, 2026-11-19, owner: "redo the popup when editing so it opens wider
    and is easier to edit"). Above the project drawer (z-index 5000). Desktop: centred, 640px wide,
@@ -5160,7 +5160,7 @@ div.cb-quyen > svg { flex: none; margin-top: 2px; }
   body.kb-open .ted-wrap { top: var(--vv-top, 0px); bottom: auto; height: var(--vv-h, 100dvh); }
   body.kb-open .ted-box { max-height: 100%; padding-bottom: 10px; }
   body.kb-open .ted-in { max-height: 34dvh; min-height: 96px; }
-} /* end @media (max-width: 600px) */
+}
 
 .pd-add {
   display: inline-flex; gap: var(--gap-sm); align-self: flex-start; align-items: center;
@@ -5257,7 +5257,7 @@ div.cb-quyen > svg { flex: none; margin-top: 2px; }
     background: var(--border); border-radius: 2px; }
   .pd-head { padding: 8px 12px 12px; }
   .pd-instr { min-height: 160px; }
-} /* end @media (max-width: 860px) */
+}
 
 /* Button that opens the "files and links of this conversation" frame. It sits next to the project
    chip in the same right corner of the title bar: both answer "what is this chat about". */
@@ -5723,7 +5723,7 @@ div.cb-quyen > svg { flex: none; margin-top: 2px; }
   :is(.pm-row, .pm-opt) .bp-label { font-size: var(--fs-lg); }
   .pm-opt { min-height: 58px; }
   .pm-why, .pm-sub, .pm-tag { font-size: var(--fs-ui); }
-} /* end @media (hover: none), (pointer: coarse) */
+}
 /* translateY(-50%) must live INSIDE the keyframes: the animation overrides the whole transform
    property, so leaving it only in the static rule makes the menu drop by half its height while the
    animation runs. */
@@ -5813,10 +5813,10 @@ div.cb-quyen > svg { flex: none; margin-top: 2px; }
 @media (max-width: 700px) {
   .pet { width: min(var(--pet-size, 72px), 100px); height: min(var(--pet-size, 72px), 100px); }
   .pet-menu button { font-size: var(--fs-sm); }
-} /* end @media (max-width: 700px) */
+}
 @media (prefers-reduced-motion: reduce) {
   .pet-body, .pet-menu, .pet-body svg { transition: none !important; animation: none !important; }
-} /* end @media (prefers-reduced-motion: reduce) */
+}
 
 /* The brand mark tile when it carries the mascot face (pet.js -> veDauAn). The old logo was a
    rounded square <img>; the mark is now an SVG face, so the orange glow of .brand-mark is removed,
@@ -5967,7 +5967,7 @@ div.cb-quyen > svg { flex: none; margin-top: 2px; }
 @media (max-width: 600px) {
   .call-bar { gap: var(--gap-md); padding: 6px 6px 6px 10px; }
   .call-bar .call-engine { display: none; }
-} /* end @media (max-width: 600px) */
+}
 /* The mic button during a call becomes a red Hang up button. */
 .mic-big.in-call {
   color: var(--c-white) !important; background: var(--c-red-bright) !important;
@@ -6081,7 +6081,7 @@ div.cb-quyen > svg { flex: none; margin-top: 2px; }
 @media (max-width: 600px) {
   .info-pop-bg { background: var(--scrim, var(--c-shade-45)); }
   .info-pop-x { width: 40px; height: 40px; }
-} /* end @media (max-width: 600px) */
+}
 div.info-body > * { margin: 0; font-size: inherit; }
 /* Block, not flex: a folded sentence often mixes <b>, <code> and <a> with text, and flex turned
    each of those into its own stacked line. Block children (one line per div, p or list) still get a
@@ -6160,7 +6160,7 @@ div.info-body > * { margin: 0; font-size: inherit; }
     width: auto; max-width: none; padding-bottom: env(safe-area-inset-bottom);
     font-size: var(--fs-body); border-radius: 16px 16px 0 0; }
   .cts-share-pop :is(.csp-note, .csp-url, .csp-manage) { font-size: var(--fs-body); }
-} /* end @media (max-width: 640px) */
+}
 
 /* Long press on a message on a touch screen (msg-press.js), in the main chat and Teams. The screen
    dims, six emoji pop up above the finger (slide across: the one under the finger grows and shows
@@ -6184,7 +6184,7 @@ div.info-body > * { margin: 0; font-size: inherit; }
   .mp-host .ht-msg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent; }
   .mp-host .tm-msg :is(input, textarea, [contenteditable]) { -webkit-user-select: text; user-select: text; }
-} /* end @media (hover: none), (pointer: coarse) */
+}
 .mp-layer, .mp-layer *, html.mp-holding, html.mp-holding * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent; }
 .mp-layer { position: fixed; inset: 0; z-index: 3200; }
@@ -6262,7 +6262,7 @@ div.info-body > * { margin: 0; font-size: inherit; }
 @media (pointer: coarse) {
   .nt-brain-note { font-size: var(--fs-body); }
   .nt-brain-note-btn { min-height: 36px; font-size: var(--fs-ui); }
-} /* end @media (pointer: coarse) */
+}
 
 /* The Jobs filter list opened white with pale words: a native dropdown list takes the select's
    background, and most selects here have a see-through one, so Windows draws the list white under
@@ -6522,7 +6522,7 @@ select option, select optgroup { background-color: var(--bg2); color: var(--text
   .gh-sheet {
     top: auto; bottom: 0; width: 100vw; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     border-radius: 18px 18px 0 0; transform: translateX(-50%); }
-} /* end @media (max-width: 600px) */
+}
 /* Repo and branch picker in the + menu (modelled on Claude Code's picker): sections, grouped rows,
    two-line names. */
 .gh-sec { padding: 10px 10px 4px; font-size: var(--fs-xs-h); font-weight: 600; color: var(--text3); }
@@ -6592,7 +6592,7 @@ a.cp-mi.gh-more-conn { color: inherit; text-decoration: none; }
 @media (max-width: 860px) {
   .cp-pin.gh-chip { max-width: 200px; }
   .gh-chip-br { max-width: 64px; }
-} /* end @media (max-width: 860px) */
+}
 .gh-checks-box {
   width: 100%; min-height: 160px; font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--fs-body); line-height: 1.45; resize: vertical; }
@@ -6698,7 +6698,7 @@ a.cp-mi.gh-more-conn { color: inherit; text-decoration: none; }
   .nt-paste-dialog { padding: var(--pad-2xl); }
   .nt-paste-preview { font-size: var(--fs-body); }
   .nt-paste-actions .gcard-btn { flex: 1 1 auto; }
-} /* end @media (max-width: 520px) */
+}
 
 /* .html in the brain editor (html-preview.js): the page itself fills the editor, white like a
    browser tab. */
@@ -6910,7 +6910,7 @@ a.cp-mi.gh-more-conn { color: inherit; text-decoration: none; }
   .bp-pop.sheet .bp-in { height: 46px; font-size: var(--fs-body); }
   .bp-pop.sheet .bp-ibtn { height: 42px; padding: 0 18px; font-size: var(--fs-body); }
   .bp-pop.sheet .bp-fbtn { height: 48px; font-size: var(--fs-body); }
-} /* end @media (max-width: 860px) */
+}
 
 /* Meta connection card: the apps one connection covers, and Disconnect on each Page. */
 .msc-apps { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 4px 0 2px; }
