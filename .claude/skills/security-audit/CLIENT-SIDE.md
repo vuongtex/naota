@@ -21,8 +21,11 @@ worker, trang nhúng iframe, hoặc dùng `postMessage`, `localStorage`, Indexed
   nhưng đặt vào thuộc tính, URL hay script).
 - Nguồn nguy hiểm: `location.hash`, `location.search`, `document.referrer`, `window.name`, dữ liệu
   từ API do người khác viết, tin `postMessage`.
-- `href`, `src`, `action` nhận `javascript:` hay `data:`; template phía máy khách biên dịch chuỗi của
+- `href`, `src`, `action` nhận `javascript:` (hay `data:` trong `iframe`, `object`; trình duyệt mới
+  đã chặn mở `data:` ở cửa sổ chính); template phía máy khách biên dịch chuỗi của
   người dùng; thư viện làm sạch HTML cấu hình cho phép thẻ nguy hiểm.
+- DOM clobbering: HTML do người dùng đưa (đã qua làm sạch) có `id` hay `name` trùng biến toàn cục,
+  làm mã sau đó đọc nhầm phần tử thay cho cấu hình.
 - Ô nhiễm prototype: gộp object sâu từ JSON hay query (`__proto__`, `constructor.prototype`) làm đổi
   cờ cấu hình hay đường đi của mã sau đó.
 
@@ -30,7 +33,8 @@ worker, trang nhúng iframe, hoặc dùng `postMessage`, `localStorage`, Indexed
 - Nghe `message` mà không kiểm `event.origin` hoặc kiểm bằng `includes`, `startsWith`, regex lỏng.
 - Gửi `postMessage(dữ liệu, '*')` kèm token hay dữ liệu riêng.
 - Gọi API bằng URL ghép từ tham số trang, gửi kèm cookie hay token tới đích do kẻ tấn công chọn.
-- JSONP, `window.opener` không bị cắt (`noopener`) khi mở link ngoài.
+- JSONP; `window.open()` tới trang ngoài mà không có `noopener`, hay link ghi `rel="opener"`, để trang
+  ngoài đổi được địa chỉ của trang gốc (link `target=_blank` thường đã mặc định `noopener`).
 
 ### Service worker và bộ nhớ trình duyệt
 - Service worker đăng ký từ đường dẫn mà người dùng tải file lên được; phạm vi quá rộng.
