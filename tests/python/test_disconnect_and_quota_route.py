@@ -186,9 +186,9 @@ check(
 # Part 5: wiring in main.py.
 main_source = main_family_source()
 ENDPOINTS = (
-    '@app.post("/antigravity/logout")',
-    '@app.post("/antigravity/reconnect")',
-    '@app.post("/routing/retry")',
+    '@router.post("/antigravity/logout")',
+    '@router.post("/antigravity/reconnect")',
+    '@router.post("/routing/retry"',
 )
 check(
     'the disconnect and retry endpoints exist',
