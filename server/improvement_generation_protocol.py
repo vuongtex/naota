@@ -1,7 +1,7 @@
 """Renders the proposer's input and checks its closed body-patch output; it can execute nothing."""
 
-# The proposal method is written for Naota in its own words: diagnose the earliest observed
-# failure, make the smallest edit, and tie every claimed effect to evidence the run really showed.
+# The proposal method is written for Naota in its own words: find the first failure the evidence
+# shows, make the smallest edit, and tie every claimed effect to evidence the run really showed.
 from json import loads
 
 import evidence_store
@@ -31,21 +31,24 @@ def input_bytes(data):
 def _diagnosis():
     lenses = dict(
         execution=(
-            'Find the earliest observed divergence in procedure, tool inputs, reading, checks or'
-            ' completion. Distinguish a target defect from missing capability, permission,'
-            ' timeout or unread output.'
+            'Find the first point where the run went off course: a procedure step, a tool input,'
+            ' something read, a check, or how the work was finished. Tell a fault in the target'
+            ' skill apart from causes outside it, such as a tool or a right the run did not have,'
+            ' a time limit, or output that nobody read.'
         ),
         domain_process=(
-            'Identify the practitioner operation, authorized controlling source, artifact'
-            ' requirement or consistency check the target procedure lacks. Never invent domain'
-            ' authority or facts.'
+            'Name what the target procedure leaves out that a skilled person in this field would'
+            ' do: a working step, the authorized source that governs it, a requirement the'
+            ' produced artifact must meet, or a cross-check for consistency. Do not make up'
+            ' domain rules, authorities or facts.'
         ),
     )
     sequence = (
-        'Locate the earliest supported failure in supplied evidence; prefer an observed run'
-        ' divergence, then a repeated concrete failure. A visible but unrealized risk stays a'
-        ' hypothesis. Choose the smallest defensible body change; do not duplicate correct'
-        ' existing guidance.'
+        'Start from the first failure the supplied evidence really supports. A moment in a run'
+        ' where things visibly went off course ranks first, a concrete failure that repeats'
+        ' ranks next; a risk that can be seen but never happened remains a hypothesis. Then make'
+        ' the smallest body change you can defend, and do not repeat guidance the skill already'
+        ' gets right.'
     )
     return dict(lenses=lenses, sequence=sequence)
 
