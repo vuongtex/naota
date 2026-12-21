@@ -1,42 +1,54 @@
 @echo off
 chcp 65001 >nul
 title Chuan hoa cau truc Brain Default
-cd /d "%~dp0"
-echo.
-echo  ==========================================
-echo   Chuan hoa cau truc project brain
-echo   brain  ->  Brain Default  (phang: agents/ workflows/ memory/ skills/)
-echo  ==========================================
-echo.
-echo  [!] Hay chac chan da TAT server (stop-naota.bat) truoc khi chay.
-echo.
+pushd "%~dp0"
+
+REM Dua bo nao kieu cu ve cach xep moi: thu muc "brain" doi ten thanh "Brain Default", cac thu muc
+REM con nam sat goc (agents, workflows, memory, skills). Moi buoc chi lam khi cho dich con trong,
+REM nen chay lai bao nhieu lan cung khong de mat gi.
+
+set "BD=Brain Default"
+
+echo(
+echo  ------------------------------------------
+echo   Sap xep lai thu muc bo nao
+echo   brain  -^>  Brain Default  (agents/ workflows/ memory/ skills/ nam o goc)
+echo  ------------------------------------------
+echo(
+echo  [!] Tat server truoc khi chay (stop-naota.bat).
+echo(
 pause
 
-REM 1. Doi ten brain -> Brain Default (chi khi chua co Brain Default)
-if exist "brain" if not exist "Brain Default" (
-  echo   - Doi ten: brain  ->  Brain Default
-  ren "brain" "Brain Default"
-)
+call :doi_ten
 
-REM 2. Lam phang cau truc ben trong (chi move khi dich chua ton tai)
-if exist "Brain Default\Naota\agents" if not exist "Brain Default\agents" (
-  echo   - Move: Naota\agents  ->  agents
-  move "Brain Default\Naota\agents" "Brain Default\agents" >nul
-)
-if exist "Brain Default\Naota\workflows" if not exist "Brain Default\workflows" (
-  echo   - Move: Naota\workflows  ->  workflows
-  move "Brain Default\Naota\workflows" "Brain Default\workflows" >nul
-)
-if exist "Brain Default\Memory" if not exist "Brain Default\memory" (
-  echo   - Move: Memory  ->  memory
-  move "Brain Default\Memory" "Brain Default\memory" >nul
-)
-if not exist "Brain Default\skills" (
-  echo   - Tao: skills\  ^(noi dat skill chia nhom^)
-  mkdir "Brain Default\skills"
-)
+REM Moi cap: cho cu, cho moi (ca hai tinh tu trong "Brain Default"), khong co dau cach.
+for %%c in ("Naota\agents agents" "Naota\workflows workflows" "Memory memory") do call :chuyen %%~c
 
-echo.
-echo  Xong. Bay gio chay setup.bat de bat lai server.
-echo.
+if not exist "%BD%\skills" call :tao_skills
+
+echo(
+echo  Xong. Gio chay setup.bat de bat lai server.
+echo(
 pause
+exit /b 0
+
+REM ---------------------------------------------------------------- ham phu
+
+:doi_ten
+if exist "%BD%" exit /b
+if not exist brain exit /b
+echo   - Doi ten: brain  -^>  Brain Default
+ren brain "%BD%"
+exit /b
+
+:chuyen
+if exist "%BD%\%2" exit /b
+if not exist "%BD%\%1" exit /b
+echo   - Chuyen: %1  -^>  %2
+move "%BD%\%1" "%BD%\%2" >nul
+exit /b
+
+:tao_skills
+echo   - Tao thu muc skills\  (cho de skill theo nhom)
+md "%BD%\skills"
+exit /b

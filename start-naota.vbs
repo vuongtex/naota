@@ -1,79 +1,145 @@
-' ============================================
-'  NAOTA - chạy NGẦM (ẩn cửa sổ cmd)
-'  Double-click file này (hoặc start-naota.bat) để bật server ở chế độ nền.
-'  Log ghi vào server\naota.log. Dừng bằng stop-naota.bat.
-' ============================================
-Set fso = CreateObject("Scripting.FileSystemObject")
-root = fso.GetParentFolderName(WScript.ScriptFullName)
-Set sh = CreateObject("WScript.Shell")
+' ----------------------------------------------------------------------------
+' start-naota.vbs: runs the NAOTA server in the background with no console window.
+'
+'   wscript start-naota.vbs          start the server only (the Update button and
+'                                    start-naota.bat call it like this)
+'   wscript start-naota.vbs /open    start it, wait until /health answers, then open the
+'                                    dashboard (used at sign-in and right after install)
+'
+' Steps, in order: stop the copy that is running (stop-naota.bat), drop the
+' "stopped on purpose" marker, keep the last five logs, launch server\main.py, and only
+' then, with /open, open the dashboard.
+' Server log: server\naota.log. To stop it: stop-naota.bat.
+'
+' ASCII only: wscript reads this file in the machine's ANSI code page.
+' ----------------------------------------------------------------------------
+Option Explicit
+Const LOG_COPIES = 5
+Dim fso, sh, root
+Set fso = WScript.CreateObject("Scripting.FileSystemObject")
+Set sh = WScript.CreateObject("WScript.Shell")
+root = fso.GetFile(WScript.ScriptFullName).ParentFolder.Path
 
-' QUAN TRỌNG: mọi lệnh đều cd /d vào root trước - KHÔNG dựa vào working directory
-' kế thừa (CurrentDirectory không đáng tin tuỳ nơi gọi, từng làm bước stop chết
-' im lặng với lỗi 'stop-naota.bat is not recognized').
+Main
 
-' Tắt instance cũ trước (ẩn, chờ xong). Output ghi server\stop-last.log để soi khi trục trặc.
-' GỌI BẰNG ĐƯỜNG DẪN TUYỆT ĐỐI: tên trần "stop-naota.bat" bị cmd từ chối tìm theo thư mục
-' hiện tại khi môi trường có NoDefaultCurrentDirectoryInExePath (đường dẫn có "\" thì không sao).
-sh.Run "cmd /c cd /d """ & root & """ && call """ & root & "\stop-naota.bat"" > server\stop-last.log 2>&1", 0, True
+Sub Main()
+  Dim marker
+  ' Wait for the stop step (True) and keep what it printed in server\stop-last.log. It is
+  ' called by its full path: with NoDefaultCurrentDirectoryInExePath set, cmd will not find
+  ' a bare name in the current folder.
+  InstallDirCmd "call " & Quoted(fso.BuildPath(root, "stop-naota.bat")) & " > server\stop-last.log 2>&1", True
 
-' stop-naota.bat just left server\stopped-on-purpose for the watchdog (naota-watchdog.ps1).
-' This is a START, so take it away again or the watchdog would stay silent forever.
-marker = root & "\server\stopped-on-purpose"
-If fso.FileExists(marker) Then fso.DeleteFile marker, True
+  ' stop-naota.bat has just left the marker that tells the watchdog to stay away. This is a
+  ' START, so the marker has to go, or the watchdog would never restart the server again.
+  marker = fso.BuildPath(root, "server\stopped-on-purpose")
+  If fso.FileExists(marker) Then
+    fso.DeleteFile marker, True
+  End If
 
-' Keep the last 5 logs (naota-1.log is the newest): the redirect below overwrites naota.log.
-On Error Resume Next
-logBase = root & "\server\naota"
-If fso.FileExists(logBase & ".log") Then
-  If fso.FileExists(logBase & "-5.log") Then fso.DeleteFile logBase & "-5.log", True
-  For n = 4 To 1 Step -1
-    If fso.FileExists(logBase & "-" & n & ".log") Then fso.MoveFile logBase & "-" & n & ".log", logBase & "-" & (n + 1) & ".log"
-  Next
-  fso.MoveFile logBase & ".log", logBase & "-1.log"
-End If
-Err.Clear
-On Error GoTo 0
+  RotateLogs fso.BuildPath(root, "server\naota")
 
-' Chạy server ẩn (0 = cửa sổ ẩn, False = không chờ). Output -> server\naota.log
-sh.Run "cmd /c cd /d """ & root & """ && .venv\Scripts\python.exe server\main.py > server\naota.log 2>&1", 0, False
+  ' Do not wait (False): the server keeps running and this script carries on.
+  InstallDirCmd ".venv\Scripts\python.exe server\main.py > server\naota.log 2>&1", False
 
-' /open = cho server len roi MO dashboard (luc dang nhap may, luc cai xong). Yeu cau:
-' "cai naota tren win hoac mac thi cai khoi dong cung trinh duyet". Khong co /open (nut Cap nhat, start-naota.bat)
-' thi van chay ngam nhu cu, khong bat cua so nao. Mo dang cua so app giong NAOTA.bat; chu trong file nay chi
-' dung ASCII vi wscript doc file theo ANSI codepage.
-If WScript.Arguments.Count > 0 Then
+  If WScript.Arguments.Count = 0 Then Exit Sub
   If LCase(WScript.Arguments(0)) = "/open" Then MoDashboard
-End If
+End Sub
 
+' Every command first changes into the install folder: the caller's working folder is not
+' to be trusted (it once made the stop step fail with "stop-naota.bat is not recognized").
+' The cmd window stays hidden (0).
+Sub InstallDirCmd(tail, untilDone)
+  Dim full
+  full = "cmd /c cd /d " & Quoted(root) & " && " & tail
+  sh.Run full, 0, untilDone
+End Sub
+
+Function Quoted(text)
+  Quoted = Chr(34) & text & Chr(34)
+End Function
+
+Function Numbered(base, n)
+  Numbered = base & "-" & n & ".log"
+End Function
+
+' The start command overwrites naota.log, so the previous one is moved aside first:
+' naota-1.log is the newest, at most LOG_COPIES are kept. A file that cannot be moved
+' (still open, for instance) is simply skipped.
+Sub RotateLogs(base)
+  Dim n
+  If Not fso.FileExists(base & ".log") Then Exit Sub
+  On Error Resume Next
+  If fso.FileExists(Numbered(base, LOG_COPIES)) Then fso.DeleteFile Numbered(base, LOG_COPIES), True
+  For n = LOG_COPIES - 1 To 1 Step -1
+    If fso.FileExists(Numbered(base, n)) Then fso.MoveFile Numbered(base, n), Numbered(base, n + 1)
+  Next
+  fso.MoveFile base & ".log", Numbered(base, 1)
+  Err.Clear
+  On Error GoTo 0
+End Sub
+
+' Asks /health once a second, 60 times at most, then opens the dashboard whether
+' or not the server came up in time.
 Sub MoDashboard()
-  Dim port, url, i, http, ok, cands, c
-  port = sh.ExpandEnvironmentStrings("%NAOTA_PORT%")
-  If port = "%NAOTA_PORT%" Or port = "" Then port = "7777"
-  url = "http://127.0.0.1:" & port
-  ok = False
+  Dim url, i
+  url = "http://127.0.0.1:" & PortSetting("%NAOTA_PORT%", "7777")
   For i = 1 To 60
     WScript.Sleep 1000
-    On Error Resume Next
-    Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
-    http.setTimeouts 2000, 2000, 2000, 2000
-    http.Open "GET", url & "/health", False
-    http.Send
-    If Err.Number = 0 Then
-      If http.Status = 200 Then ok = True
-    End If
-    Err.Clear
-    On Error GoTo 0
-    If ok Then Exit For
+    If Answered(url & "/health") Then Exit For
   Next
-  cands = Array(sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\Microsoft\Edge\Application\msedge.exe", _
-                sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\Microsoft\Edge\Application\msedge.exe", _
-                sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\Google\Chrome\Application\chrome.exe", _
-                sh.ExpandEnvironmentStrings("%LocalAppData%") & "\Google\Chrome\Application\chrome.exe")
-  For Each c In cands
-    If fso.FileExists(c) Then
-      sh.Run """" & c & """ --app=" & url, 1, False
-      Exit Sub
+  ShowAppWindow url
+End Sub
+
+' The variable token comes back unchanged when it is not set.
+Function PortSetting(token, fallback)
+  Dim value
+  value = sh.ExpandEnvironmentStrings(token)
+  If value = token Or Len(value) = 0 Then value = fallback
+  PortSetting = value
+End Function
+
+' True only for a 200; a refused connection or a timeout is an error and counts as no.
+Function Answered(target)
+  Dim req
+  Answered = False
+  On Error Resume Next
+  Set req = CreateObject("WinHttp.WinHttpRequest.5.1")
+  ' 1 = HTTPREQUEST_PROXYSETTING_DIRECT: 127.0.0.1 never goes through a proxy. Without it a
+  ' machine-wide WinHTTP proxy (netsh winhttp set proxy) would get this request and the
+  ' local server would never count as up.
+  req.SetProxy 1
+  req.SetTimeouts 2000, 2000, 2000, 2000
+  req.Open "GET", target, False
+  req.Send
+  If Err.Number = 0 Then Answered = (req.Status = 200)
+  Err.Clear
+  On Error GoTo 0
+End Function
+
+' The first browser found, Edge before Chrome, or "" when neither is installed.
+Function BrowserExe()
+  Dim spot, candidate
+  BrowserExe = ""
+  For Each spot In Array("%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", _
+                         "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe", _
+                         "%ProgramFiles%\Google\Chrome\Application\chrome.exe", _
+                         "%LocalAppData%\Google\Chrome\Application\chrome.exe")
+    candidate = sh.ExpandEnvironmentStrings(spot)
+    If fso.FileExists(candidate) Then
+      BrowserExe = candidate
+      Exit Function
     End If
   Next
-  sh.Run url, 1, False
+End Function
+
+' An app-style window (--app=, no address bar) like NAOTA.bat opens; with no Edge and no
+' Chrome the default browser gets the plain address.
+Sub ShowAppWindow(url)
+  Dim exe
+  exe = BrowserExe()
+  If Len(exe) = 0 Then
+    sh.Run url, 1, False
+  Else
+    sh.Run Quoted(exe) & " --app=" & url, 1, False
+  End If
 End Sub

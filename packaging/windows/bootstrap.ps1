@@ -1,193 +1,209 @@
 # ============================================================
-# NAOTA - the script Naota-Setup.exe runs once it has copied its handful of files.
+# bootstrap.ps1: what Naota-Setup.exe runs after copying its few files.
 #
 #   powershell -ExecutionPolicy Bypass -File bootstrap.ps1 [-Dir <folder>] [-LogFile <path>]
 #
-# What it does: makes sure Git is there (winget, or else the official Git for Windows
-# installer), clones Naota into %USERPROFILE%\Naota (an existing clone is kept), then hands
-# over to install.ps1 -NoStart for Python, Node, the four CLI brains, the venv, .env and
-# starting at login. The wizard's last page opens the app.
+#   [A] Git: present already, else winget, else the official Git for Windows installer.
+#   [B] Naota: git clone into %USERPROFILE%\Naota (a clone already there is left alone).
+#   [C] everything else: install.ps1 -NoStart (Python, Node, the four CLI brains, the venv,
+#       .env, start with Windows). The last wizard page opens the app.
 #
-# Why a GIT CLONE rather than unpacking files carried in the .exe: the app's Update button
-# runs server/updater.py, which updates with git fetch + merge and undoes with git reset.
-# Unpacked files would install fine and then never update again. Cloning also keeps the .exe
-# from aging: it always installs the current release.
+# A git clone, not files unpacked from the .exe, because the Update button in the app runs
+# server/updater.py, which moves forward with git fetch + merge and back with git reset.
+# Unpacked files would install and then never update. And the .exe never goes stale: it
+# always installs the current release.
 #
-# Why %USERPROFILE%\Naota rather than Program Files: the brain (notes, memory, settings) lives
-# in that folder. It has to be writable without admin rights, easy to find, and it has to
-# outlive an uninstall.
+# %USERPROFILE%\Naota, not Program Files, because the brain (notes, memory, settings) lives
+# in that folder: it must be writable without admin rights, easy to find, and it must stay
+# after an uninstall.
 #
-# NO WINDOW OF ITS OWN: the wizard runs this file hidden and shows each printed line in the
-# Setup window (naota-setup.iss, ExecAndLogOutput). So nothing here may wait for a key (the
-# wizard passes -NoPause and stdin is empty), and every outside program goes through
-# Invoke-Capped, which waits for that single process and stops it after a time limit. Before
-# that, an error sat waiting for Enter in a black window behind the wizard, and the wizard
-# seemed frozen forever.
+# No console of its own: the wizard runs this script hidden and shows each line it prints
+# (naota-setup.iss, ExecAndLogOutput). So nothing may wait for a key (the wizard passes
+# -NoPause, and stdin is empty) and every outside program runs through Invoke-Capped, which
+# waits for that one process and stops it at a time limit. Earlier, an error waited for Enter
+# in a black window behind the wizard, and the wizard looked frozen for ever.
 #
-# Plain ASCII only: Windows PowerShell 5.1 reads a file with no BOM in the ANSI code page.
+# ASCII only: Windows PowerShell 5.1 reads a file without a BOM in the ANSI code page.
 # ============================================================
 param(
   [string]$Dir = (Join-Path $env:USERPROFILE "Naota"),
   [string]$Repo = "https://github.com/vuongtex/naota.git",
-  [string]$Branch = "main",
-  [string]$LogFile = "",
-  [switch]$SkipCli,   # handed on to install.ps1 (the CI smoke test skips third-party CLI installers)
-  [switch]$NoPause    # never wait for Enter (CI); a wizard run waits, so errors stay on screen
+  [string]$Branch = 'main',
+  [string]$LogFile,
+  [switch]$SkipCli,   # handed to install.ps1 (the CI smoke test leaves the third-party CLIs out)
+  [switch]$NoPause    # CI and the wizard: never stop for Enter; a manual run keeps errors on screen
 )
 
-$ErrorActionPreference = "Continue"
-# Windows PowerShell 5.1 draws a progress bar that slows Invoke-WebRequest about ten times,
-# and the 65 MB Git download then looked like it had stopped.
+# Errors keep the default action (Continue): every step checks its own result below.
+# Windows PowerShell 5.1 draws a progress bar that slows Invoke-WebRequest about tenfold; the
+# 65 MB Git download used to look stuck.
 $ProgressPreference = "SilentlyContinue"
-# UTF-8 with no BOM: the wizard reads these lines as UTF-8, and a BOM would put a stray
-# character at the top of its log.
-try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
-try { $Host.UI.RawUI.WindowTitle = "NAOTA - cai dat" } catch { }
-if ($LogFile) { try { Start-Transcript -Path $LogFile -Force | Out-Null } catch { } }
 
-function Line($t) { Write-Host $t }
-function Step($n, $t) { Write-Host "" ; Write-Host "[$n] $t" -ForegroundColor Cyan }
-function Ok($t) { Write-Host "    OK  $t" -ForegroundColor Green }
-function Warn($t) { Write-Host "    [!] $t" -ForegroundColor Yellow }
-function Err($t) { Write-Host "    [LOI] $t" -ForegroundColor Red }
-function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
+# Console setup, each part allowed to fail on its own: UTF-8 without a BOM (the wizard decodes
+# the lines as UTF-8 and a BOM would put a stray mark on its first line), a window title, and
+# the transcript when a log file was asked for.
+function Invoke-Quietly([scriptblock]$Work) { try { & $Work } catch { } }
+Invoke-Quietly { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
+Invoke-Quietly { $Host.UI.RawUI.WindowTitle = 'NAOTA - cai dat' }
+if ($LogFile) { Invoke-Quietly { Start-Transcript -Path $LogFile -Force | Out-Null } }
 
-function Refresh-Path {
-  $m = [Environment]::GetEnvironmentVariable("Path", "Machine")
-  $u = [Environment]::GetEnvironmentVariable("Path", "User")
-  $env:PATH = (@($m, $u) | Where-Object { $_ }) -join ";"
-  # A per-user Git for Windows lands in one of these folders, which are not always on PATH yet.
-  foreach ($g in @((Join-Path $env:ProgramFiles "Git\cmd"), (Join-Path $env:LOCALAPPDATA "Programs\Git\cmd"))) {
-    if ((Test-Path $g) -and ($env:PATH -notlike "*$g*")) { $env:PATH = "$env:PATH;$g" }
-  }
+# One printer for every kind of line. The wizard matches the "[A]", "[B]" and "[LOI]" marks,
+# so those prefixes stay exactly as they are.
+$Marks = @{ ok = @('    OK  ', 'Green'); warn = @('    [!] ', 'Yellow'); err = @('    [LOI] ', 'Red') }
+function Say([string]$Kind, [string]$Text) {
+  if (-not $Marks.ContainsKey($Kind)) { Write-Host $Text; return }
+  $prefix, $color = $Marks[$Kind]
+  Write-Host ($prefix + $Text) -ForegroundColor $color
+}
+function Step([string]$Mark, [string]$Title) {
+  Write-Host
+  Write-Host "[$Mark] $Title" -ForegroundColor Cyan
+}
+function Test-Tool([string]$Name) { $null -ne (Get-Command $Name -ErrorAction SilentlyContinue) }
+
+# Rebuilds PATH from the registry (Machine, then User), then appends the two folders a per-user
+# Git for Windows uses when they exist and PATH does not mention them yet.
+function Update-Path {
+  $fromRegistry = 'Machine', 'User' | ForEach-Object { [Environment]::GetEnvironmentVariable('Path', $_) }
+  $env:PATH = @($fromRegistry | Where-Object { $_ }) -join ';'
+  $gitHomes = "$env:ProgramFiles\Git\cmd", "$env:LOCALAPPDATA\Programs\Git\cmd"
+  $missing = @($gitHomes | Where-Object { (Test-Path $_) -and ($env:PATH -notlike "*$_*") })
+  if ($missing.Count) { $env:PATH = (@($env:PATH) + $missing) -join ';' }
 }
 
 # Starts one outside program and waits for that process alone, for at most $Minutes.
-#   - `tool | Out-Null` and `-Wait` would also wait for any helper the tool leaves running
-#     (it keeps the output pipe open), and one such helper once froze the whole setup.
-#   - With no limit, an installer stuck on a question no one can see would never return.
-# -Quiet sends the output to temp files instead: winget repaints its progress bar thousands of times.
-# Gives back the exit code, -1 if the program would not start, -2 if it ran out of time.
+# Piping into Out-Null or using Start-Process -Wait would also wait for any helper the program
+# leaves holding the output pipe (one such helper once froze the whole setup), and without a
+# limit an installer asking an invisible question would never return.
+# -Quiet sends the output to two temp files (winget redraws its progress bar thousands of
+# times). Gives back the exit code, -1 if the program did not start, -2 if time ran out.
+# install.ps1 carries its own copy of this function.
 function Invoke-Capped {
-  param([string]$File, [string]$Arguments, [int]$Minutes = 20, [switch]$Quiet)
-  $sp = @{ FilePath = $File; ArgumentList = $Arguments; NoNewWindow = $true; PassThru = $true }
-  $tmp = @()
-  if ($Quiet) {
-    $tmp = @([IO.Path]::GetTempFileName(), [IO.Path]::GetTempFileName())
-    $sp.RedirectStandardOutput = $tmp[0]
-    $sp.RedirectStandardError = $tmp[1]
-  }
-  $code = -1
+  param([string]$File, [string]$Arguments, [switch]$Quiet, [int]$Minutes = 20)
+  $how = @{ FilePath = $File; ArgumentList = $Arguments; PassThru = $true; NoNewWindow = $true }
+  $spill = @(if ($Quiet) { 1..2 | ForEach-Object { [IO.Path]::GetTempFileName() } })
+  if ($spill.Count) { $how.RedirectStandardOutput, $how.RedirectStandardError = $spill }
   try {
-    $p = Start-Process @sp
-    $null = $p.Handle   # PS 5.1 only fills ExitCode if the handle was read before the process exited
-    if ($p.WaitForExit($Minutes * 60000)) {
-      $code = $p.ExitCode
-    } else {
+    $p = Start-Process @how
+    $null = $p.Handle   # Windows PowerShell 5.1 only fills ExitCode if the handle was read first
+    $code = if ($p.WaitForExit($Minutes * 60000)) { $p.ExitCode } else {
       & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null
-      Warn "Qua $Minutes phut chua xong, da dung buoc nay: $File"
-      $code = -2
+      Say warn "Da dung buoc nay vi chay qua $Minutes phut: $File"
+      -2
     }
   } catch {
-    Warn "Khong chay duoc $File ($($_.Exception.Message))"
+    Say warn "Khong mo duoc $File ($($_.Exception.Message))"
+    $code = -1
+  } finally {
+    $spill | ForEach-Object { Remove-Item $_ -Force -ErrorAction SilentlyContinue }
   }
-  foreach ($t in $tmp) { Remove-Item $t -Force -ErrorAction SilentlyContinue }
-  return $code
+  $code
 }
 
-function Finish($code) {
-  if ($LogFile) { try { Stop-Transcript | Out-Null } catch { } }
-  if ($code -ne 0) {
-    Line ""
-    Err "Cai dat chua xong. Doc cac dong mau do o tren de biet thieu gi."
-    if ($LogFile) { Line "    Nhat ky: $LogFile" }
-    Line "    Sua xong thi chay lai Naota-Setup.exe, cac buoc da xong se duoc bo qua."
-    if (-not $NoPause) { Read-Host "Nhan Enter de dong cua so nay" | Out-Null }
-  } else {
-    Line ""
-    Ok "Xong. Lan sau mo Naota bang bieu tuong NAOTA tren Desktop hoac Start menu."
+# The only way out: closes the transcript, prints the verdict and, unless -NoPause, gives a
+# person time to read it (a short sleep on success, Enter on failure).
+function Exit-Setup([int]$Code) {
+  if ($LogFile) { Invoke-Quietly { Stop-Transcript | Out-Null } }
+  Say plain ''
+  if ($Code -eq 0) {
+    Say ok "Xong. Lan sau mo Naota bang bieu tuong NAOTA tren Desktop hoac trong Start menu."
     if (-not $NoPause) { Start-Sleep -Seconds 3 }
+    exit 0
   }
-  exit $code
+  Say err "Cai dat chua xong. Xem cac dong mau do phia tren de biet con thieu gi."
+  if ($LogFile) { Say plain "    Nhat ky: $LogFile" }
+  Say plain "    Sua xong thi chay lai Naota-Setup.exe, buoc nao xong roi se duoc bo qua."
+  if (-not $NoPause) { Read-Host "Bam Enter de dong cua so nay" | Out-Null }
+  exit $Code
 }
 
-Line ""
-Line " =========================================="
-Line "  NAOTA - kiem tra va cai nhung gi may con thieu"
-Line "  Thu muc cai: $Dir"
-Line " =========================================="
-
-# ---------------------------------------------------------------- [A] Git
-Step "A" "Kiem tra Git (de nut Cap nhat trong app hoat dong)"
-Refresh-Path
-if (-not (Have "git")) {
-  if (Have "winget") {
-    Line "    Chua co Git, dang cai bang winget (1-3 phut)..."
-    Line "    Neu Windows hien bang hoi quyen thi bam Yes."
-    Invoke-Capped -File (Get-Command winget).Source -Quiet -Arguments "install -e --id Git.Git --source winget --accept-source-agreements --accept-package-agreements" | Out-Null
-    Refresh-Path
-  }
+# Fallback when there is no winget (an older Windows 10 without App Installer): the newest
+# official 64-bit Git installer, run silently for this user only, so no admin rights.
+# A failed download or install throws; the caller turns that into a warning.
+function Install-GitFromGitHub {
+  Say plain "    Dang tai Git for Windows (chung 65 MB)..."
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]'Tls12'
+  $latest = Invoke-RestMethod -UseBasicParsing -TimeoutSec 60 -Uri 'https://api.github.com/repos/git-for-windows/git/releases/latest'
+  $asset = @($latest.assets | Where-Object name -Match '^Git-[0-9.]+-64-bit\.exe$')[0]
+  if ($null -eq $asset) { return }
+  $installer = "$env:TEMP\$($asset.name)"
+  Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $installer
+  Say plain "    Dang cai Git..."
+  $null = Invoke-Capped -File $installer -Arguments '/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES /CURRENTUSER'
+  Update-Path
 }
-if (-not (Have "git")) {
-  # No winget (an older Windows 10 without App Installer): take the latest official 64-bit
-  # installer and run it silently, per user, so no admin rights are needed.
-  try {
-    Line "    Dang tai Git for Windows (khoang 65 MB)..."
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/git-for-windows/git/releases/latest" -UseBasicParsing -TimeoutSec 60
-    $asset = $rel.assets | Where-Object { $_.name -match "^Git-[0-9.]+-64-bit\.exe$" } | Select-Object -First 1
-    if ($asset) {
-      $out = Join-Path $env:TEMP $asset.name
-      Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $out -UseBasicParsing
-      Line "    Dang cai Git..."
-      Invoke-Capped -File $out -Arguments "/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES /CURRENTUSER" | Out-Null
-      Refresh-Path
+
+function Install-WingetGit {
+  Say plain "    Chua co Git, dang cai qua winget (1-3 phut)..."
+  Say plain "    Windows hoi quyen thi bam Yes."
+  $winget = (Get-Command winget).Source
+  $null = Invoke-Capped -File $winget -Quiet -Arguments "install -e --id Git.Git --source winget --accept-source-agreements --accept-package-agreements"
+  Update-Path
+}
+
+# [A] Each way of getting Git is tried in turn, and only while git is still missing.
+function Confirm-Git {
+  Step "A" "Kiem tra Git (nut Cap nhat trong app can no)"
+  Update-Path
+  $ways = @(
+    @{ Usable = { Test-Tool winget }; Run = { Install-WingetGit } },
+    @{ Usable = { $true }; Run = { try { Install-GitFromGitHub } catch { Say warn "Tai Git khong duoc: $($_.Exception.Message)" } } }
+  )
+  foreach ($way in $ways) {
+    if (Test-Tool git) { break }
+    if (& $way.Usable) { & $way.Run }
+  }
+  if (-not (Test-Tool git)) {
+    Say err "Van chua co Git. Cai Git tu https://git-scm.com/download/win roi chay lai Naota-Setup.exe."
+    Exit-Setup 1
+  }
+  Say ok "$(git --version 2>&1)"
+}
+
+# [B] What the target folder holds decides the step: our clone (kept as it is, because the
+# brain lives inside and updates come through the Update button), someone else's files (stop,
+# never clone over them), or nothing yet (clone).
+function Confirm-Clone {
+  Step "B" "Tai Naota ve may"
+  $found = 'nothing'
+  if (Test-Path (Join-Path $Dir '.git')) { $found = 'clone' }
+  elseif (Get-ChildItem -Force $Dir -ErrorAction SilentlyContinue | Select-Object -First 1) { $found = 'files' }
+  switch ($found) {
+    'clone' {
+      Say ok "Da co ban Naota o $Dir, giu nguyen (cap nhat bang nut Cap nhat trong app)"
+      return
     }
-  } catch {
-    Warn "Khong tai duoc Git: $($_.Exception.Message)"
+    'files' {
+      Say err "Thu muc $Dir da co file, nhung khong phai ban Naota tai bang git."
+      Say plain "    Doi ten thu muc do hoac chuyen no di cho khac, roi chay lai Naota-Setup.exe."
+      Exit-Setup 1
+    }
   }
-}
-if (-not (Have "git")) {
-  Err "Chua co Git. Cai Git o https://git-scm.com/download/win roi chay lai Naota-Setup.exe."
-  Finish 1
-}
-Ok ((git --version) 2>&1)
-
-# ---------------------------------------------------------------- [B] source code
-Step "B" "Tai Naota ve may"
-if (Test-Path (Join-Path $Dir ".git")) {
-  # Running setup again (to repair, or after a step failed) must leave an existing clone alone:
-  # the user's brain is in it, and updates come through the Update button.
-  Ok "Da co ban Naota o $Dir, giu nguyen (cap nhat bang nut Cap nhat trong app)"
-} else {
-  if ((Test-Path $Dir) -and (Get-ChildItem -Force $Dir | Select-Object -First 1)) {
-    Err "Thu muc $Dir da co file nhung khong phai ban Naota tai bang git."
-    Line "    Doi ten hoac chuyen thu muc do di cho khac, roi chay lai Naota-Setup.exe."
-    Finish 1
-  }
-  # blob:none brings every commit but fetches file contents only as needed. The updater merges
-  # and rolls back on that history, which a --depth clone may refuse.
-  Line "    Dang tai ma nguon Naota (1-2 phut)..."
+  # blob:none brings every commit and fetches file contents on demand. The updater merges and
+  # rolls back over that history, which a --depth clone may refuse.
+  Say plain "    Dang tai ma nguon Naota (1-2 phut)..."
   git clone --filter=blob:none --branch $Branch $Repo $Dir
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $Dir "install.ps1"))) {
-    Err "Khong tai duoc Naota tu $Repo (kiem tra mang Internet)."
-    Finish 1
+  $cloned = ($LASTEXITCODE -eq 0) -and (Test-Path (Join-Path $Dir 'install.ps1'))
+  if (-not $cloned) {
+    Say err "Tai Naota tu $Repo khong duoc (xem lai mang Internet)."
+    Exit-Setup 1
   }
-  Ok "Da tai ve $Dir"
+  Say ok "Da tai ve $Dir"
 }
 
-# ---------------------------------------------------------------- [C] install
+$rule = ' ' + ('=' * 42)
+'', $rule, '  NAOTA - kiem tra may va cai phan con thieu', "  Thu muc cai: $Dir", $rule | ForEach-Object { Write-Host $_ }
+
+Confirm-Git
+Confirm-Clone
+
+# [C] The installer runs through Invoke-Capped rather than `& powershell ... | Out-Host`: a
+# pipe would wait for the last helper it left running, while Invoke-Capped waits for the
+# installer alone. Its lines still reach the wizard, the child shares this output.
 Step "C" "Cai Python, Node, cac bo nao AI va thu vien (vai phut, lan dau lau hon)"
 $inst = Join-Path $Dir "install.ps1"
 $instArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$inst`" -NoStart"
-if ($SkipCli) { $instArgs += " -SkipCli" }
-# Not `& powershell ... | Out-Host`: a pipeline keeps waiting until the last helper process
-# install.ps1 left behind lets go of the pipe. Invoke-Capped waits for install.ps1 alone, and
-# its lines still reach the wizard, since the child writes to the same output.
-$instCode = Invoke-Capped -File (Join-Path $PSHOME "powershell.exe") -Arguments $instArgs -Minutes 120
-if ($instCode -ne 0) {
-  Err "Buoc cai dat bao loi (ma $instCode)."
-  Finish 1
-}
-
-Finish 0
+if ($SkipCli) { $instArgs = "$instArgs -SkipCli" }
+$instCode = Invoke-Capped -File "$PSHOME\powershell.exe" -Arguments $instArgs -Minutes 120
+if ($instCode -ne 0) { Say err "Buoc cai dat bao loi (ma $instCode)." }
+Exit-Setup ([int]($instCode -ne 0))

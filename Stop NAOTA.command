@@ -1,6 +1,6 @@
 #!/bin/bash
-# Double-click in Finder to stop NAOTA.
-cd "$(dirname "$0")" || exit 1
+# Finder runs this on a double click: stop NAOTA through bin/naota-stop.sh.
+here="$(dirname "$0")"
+cd "$here" || exit 1
 bash "bin/naota-stop.sh"
-echo ""
-echo "You can close this window."
+printf '\n%s\n' "You can close this window."

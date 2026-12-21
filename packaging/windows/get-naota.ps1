@@ -1,37 +1,42 @@
 # ============================================================
-# NAOTA - install on Windows with one line, without the red SmartScreen page
+# get-naota.ps1: one-line NAOTA install for Windows, no red SmartScreen page.
 #
 #   irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-naota.ps1 | iex
 #
-# Fetches the same Naota-Setup.exe the website offers and opens its wizard.
-# Why "Windows protected your PC" does not appear: SmartScreen inspects files a BROWSER saved
-# (those carry a "came from the Internet" mark), and the .exe has no code signature yet. A file
-# PowerShell downloads on its own gets no mark. Claude Code, Antigravity and Grok install the
-# same way. Once the .exe is signed (desktop-installers.yml, WINDOWS_CERT_*), the normal
-# download stops warning as well, and this script stays as a shortcut.
+# It downloads the Naota-Setup.exe the website links to and starts its wizard.
+# SmartScreen ("Windows protected your PC") only looks at files a BROWSER saved: those carry
+# a "downloaded from the Internet" mark, and the .exe is not code-signed yet. A download made
+# by PowerShell itself gets no such mark, which is also how Claude Code, Antigravity and Grok
+# install. When the .exe gets signed (desktop-installers.yml, WINDOWS_CERT_*), the browser
+# download stops warning too, and this script remains a shortcut.
 #
-# All of it runs inside & { } so nothing is left behind in the person's PowerShell session.
-# Plain ASCII only: Windows PowerShell 5.1 reads text with no BOM in the ANSI code page.
+# The body is wrapped in & { } so the person's PowerShell session keeps none of its settings.
+# ASCII only: Windows PowerShell 5.1 reads text without a BOM in the ANSI code page.
 # ============================================================
 & {
-  $ErrorActionPreference = "Stop"
-  $ProgressPreference = "SilentlyContinue"   # PS 5.1 draws a progress bar that slows downloads about ten times
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  $url = "https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe"
-  $out = Join-Path $env:TEMP "Naota-Setup.exe"
-  Write-Host ""
-  Write-Host "  NAOTA: dang tai bo cai... (downloading the installer)" -ForegroundColor Cyan
-  try {
-    Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
+  # No progress bar (in PowerShell 5.1 it slows a download about tenfold), and TLS 1.2 for GitHub.
+  $ProgressPreference = 'SilentlyContinue'
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]'Tls12'
+  # Prints each text as its own indented line in one colour.
+  $tell = { param([string]$Colour, [string[]]$Text) foreach ($t in $Text) { Write-Host "  $t" -ForegroundColor $Colour } }
+  $out = "$env:TEMP\Naota-Setup.exe"
+
+  Write-Host
+  & $tell Cyan 'NAOTA: dang tai bo cai dat... (downloading the installer)'
+  # The download is the one step that may fail for an ordinary reason (no Internet). It reports
+  # that and stops; anything else that goes wrong stops the block with PowerShell's own error.
+  $saved = try {
+    $null = Invoke-WebRequest -UseBasicParsing -OutFile $out -ErrorAction Stop -Uri 'https://github.com/vuongtex/naota/releases/download/desktop/Naota-Setup.exe'
+    $true
   } catch {
-    Write-Host "  Khong tai duoc bo cai: $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host "  Kiem tra mang Internet roi chay lai lenh." -ForegroundColor Red
-    return
+    & $tell Red "Tai bo cai dat khong duoc: $($_.Exception.Message)", 'Xem lai mang Internet roi chay lai lenh nay.'
+    $false
   }
-  Write-Host "  Da tai xong, dang mo trinh cai dat NAOTA... (opening the setup wizard)" -ForegroundColor Green
-  Start-Process -FilePath $out
-  # From here on everything, progress included, happens in the NAOTA Setup window. Say so, or
-  # people keep staring at this console and think the install has hung.
-  Write-Host "  Moi thu tiep theo hien trong cua so NAOTA Setup. Co the dong cua so nay." -ForegroundColor Cyan
-  Write-Host "  (Everything else shows in the NAOTA Setup window. You can close this one.)" -ForegroundColor Cyan
+  if (-not $saved) { return }
+
+  & $tell Green 'Tai xong, dang mo trinh cai dat NAOTA... (opening the setup wizard)'
+  Start-Process -FilePath $out -ErrorAction Stop
+  # From here on everything, progress included, shows in the NAOTA Setup window. Saying so keeps
+  # people from watching this console and thinking the install hangs.
+  & $tell Cyan 'Phan con lai hien trong cua so NAOTA Setup. Cua so nay dong duoc roi.', '(The rest happens in the NAOTA Setup window. You can close this one.)'
 }

@@ -1,134 +1,129 @@
 @echo off
 chcp 65001 >nul
 title NAOTA
-echo.
-echo  ==========================================
-echo   NAOTA
-echo  ==========================================
-echo   Muon cai MOT LUOT ca 4 bo nao CLI
-echo   (claude, codex, agy, grok) thi chay:
+
+REM setup.bat: cai va chay NAOTA trong mot cua so cmd hien tren man hinh.
+REM Thu tu: Python, venv, thu vien, bon bo nao CLI, tu khoi dong, don cong 7777, chay server.
+REM Ban cai mot lenh day du hon la install.ps1 (ban nay chi khac o cho hien cua so).
+REM Moi loi dung giua chung deu di qua nhan :ket_thuc (giu cua so de doc, roi tra ma thoat).
+
+echo(
+call :vach
+echo   NAOTA - cai dat va chay
+call :vach
+echo   Muon cai luon ca bon bo nao CLI
+echo   (claude, codex, agy, grok) thi dung lenh mot lan:
 echo     powershell -ExecutionPolicy Bypass -File install.ps1
-echo  ==========================================
-echo.
+call :vach
+echo(
 
-cd /d "%~dp0"
+pushd "%~dp0"
 
-REM Check Python
-python --version >nul 2>&1
-if errorlevel 1 (
-  echo [LOI] Python chua cai. Tai tai python.org roi tick "Add to PATH".
-  echo.
-  pause
-  exit /b 1
+python --version 1>nul 2>nul || goto :khong_co_python
+if not exist .venv call :tao_venv
+
+REM Phai dung lai khi pip loi. Chay tiep thi server van bat len, roi chet vi khong co
+REM claude-agent-sdk, va nguoi dung chi thay loi "thieu SDK" o trang dang nhap, khong biet
+REM goc la buoc cai thu vien nay (da gap that tren Windows).
+REM --prefer-binary: goi nao khong co ban dung san cho Python nay thi lay ban moi nhat con co,
+REM khong tu dich tu ma nguon.
+echo [2/4] Dang cai thu vien Python...
+call ".venv\Scripts\activate.bat"
+pip install -r requirements.txt -q --prefer-binary || goto :pip_loi
+
+REM Bon bo nao chay bang goi tra phi nguoi dung dang co (khong can mua API key). App khong tu
+REM cai duoc chung, nen cai o day; cai nao hong thi bao mot dong roi di tiep, Naota van chay
+REM bang bo nao dung API key. Hai cai dau di qua npm, hai cai sau la script rieng cua tung hang.
+echo [3/4] Dang kiem bon bo nao CLI...
+where /q npm && (
+  call :mot_cli claude "Claude Code" npm @anthropic-ai/claude-code
+  call :mot_cli codex "Codex - goi ChatGPT" npm @openai/codex
+) || (
+  echo     [!] Chua thay Node.js nen bo qua Claude Code va Codex.
+  echo         Can hai bo nao nay thi cai Node LTS tu nodejs.org roi chay lai file nay.
 )
+call :mot_cli agy "Antigravity CLI cua Google" script https://antigravity.google/cli/install.ps1
+call :mot_cli grok "Grok Build cua xAI" script https://x.ai/cli/install.ps1
 
-REM Tao venv neu chua co
-if not exist ".venv" (
-  echo [1/4] Tao virtual environment...
-  python -m venv .venv
-)
-
-REM Cai dependencies. KIEM MA LOI: pip hong ma di tiep thi server bat len roi moi chet vi
-REM thieu claude-agent-sdk, va nguoi dung doc duoc mot loi "thieu SDK" o tan man dang nhap
-REM chu khong biet goc benh nam o buoc cai nay (loi that tren Windows).
-echo [2/4] Kiem tra dependencies...
-call .venv\Scripts\activate.bat
-REM --prefer-binary: a package with no wheel for this Python takes its newest release that has one, not a source build.
-pip install -r requirements.txt -q --prefer-binary
-if errorlevel 1 (
-  echo.
-  echo  [LOI] Cai thu vien Python THAT BAI - Naota se thieu claude-agent-sdk va khong chay duoc.
-  echo        Chay tay de doc loi day du:
-  echo          .venv\Scripts\python.exe -m pip install -r requirements.txt
-  echo.
-  pause
-  exit /b 1
-)
-
-REM ---- BON bo nao CLI chay bang GOI DANG DANG NHAP (khong can mua API key) ----
-REM Bon engine nay can binary tren may moi hien o trang Models, va trong app KHONG cai ho duoc.
-REM Hai cai dau cai bang npm, hai cai sau bang script cua nha cung cap.
-REM BEST-EFFORT het: chua co Node thi bo qua hai cai dau, Naota van chay bang engine dung API key.
-echo [3/4] Kiem tra cac bo nao CLI...
-where npm >nul 2>&1
-if errorlevel 1 (
-  echo     [!] Chua co Node.js nen bo qua buoc nay.
-  echo         Muon dung Claude Code hay Codex: cai Node LTS o nodejs.org roi chay lai file nay.
-) else (
-  call :cai_cli @anthropic-ai/claude-code claude "Claude Code"
-  call :cai_cli @openai/codex codex "Codex - goi ChatGPT"
-)
-REM Hai engine con lai KHONG cai bang npm: moi nha mot script rieng. Best-effort, va KHONG
-REM bao "cai hong" khi khong thay binary - PATH cua cua so cmd nay khong tu cap nhat sau khi
-REM script cai ghi vao registry, nen "chua thay" o day khong co nghia la chua cai duoc.
-call :cai_script agy "Antigravity CLI cua Google" https://antigravity.google/cli/install.ps1
-call :cai_script grok "Grok Build cua xAI" https://x.ai/cli/install.ps1
-
-REM bat tu khoi dong cung Windows (dang nhap may la Naota tu chay va tu mo dashboard).
-REM Khong muon thi dat NAOTA_NO_AUTOSTART=1 truoc khi chay, hoac tat trong trang Cai dat sau.
+REM Mac dinh bat tu khoi dong cung Windows: dang nhap may la Naota tu chay va tu mo dashboard.
+REM Muon bo thi dat NAOTA_NO_AUTOSTART=1 truoc khi chay, hoac tat o trang Cai dat.
 if not "%NAOTA_NO_AUTOSTART%"=="1" (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0naota-autostart.ps1" install >nul 2>&1
-  if not errorlevel 1 echo     OK  Tu khoi dong cung Windows: BAT
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0naota-autostart.ps1" install >nul 2>&1 && echo     OK  Tu khoi dong cung Windows: DA BAT
 )
 
-REM Giai phong port 7777 neu dang bi chiem
-echo [4/4] Giai phong port 7777...
-for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":7777" ^| findstr "LISTENING"') do (
-  echo     Dang tat tien trinh cu PID %%a
-  taskkill /F /PID %%a >nul 2>&1
-)
+echo [4/4] Don cong 7777...
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":7777" ^| findstr "LISTENING"') do call :tat_pid %%p
 
-echo.
-echo  ==========================================
-echo   NAOTA dang chay tai: http://localhost:7777
-echo   (Chon bo nao o trang Models - khong bat buoc mua API key)
-echo   Nhan Ctrl+C de dung.
-echo  ==========================================
-echo.
+echo(
+call :vach
+echo   NAOTA dang chay o: http://localhost:7777
+echo   Chon bo nao o trang Models, khong bat buoc co API key.
+echo   Bam Ctrl+C de dung server.
+call :vach
+echo(
 
-cd server
+pushd server
 python main.py
 
-REM Neu python thoat (loi), giu cua so de doc loi
-echo.
-echo  [!] Server da dung. Xem loi o tren (neu co).
+REM Toi dong nay la server da thoat: giu cua so lai de doc loi.
+echo(
+echo  [!] Server da dung. Loi neu co nam o phia tren.
+set "_ma=0"
+goto :ket_thuc
+
+:khong_co_python
+echo [LOI] May chua co Python. Tai o python.org, nho tick "Add to PATH" khi cai.
+set "_ma=1"
+goto :ket_thuc
+
+:pip_loi
+echo(
+echo  [LOI] Khong cai duoc thu vien Python, Naota se thieu claude-agent-sdk va khong chay.
+echo        Chay lenh nay de xem loi day du:
+echo          .venv\Scripts\python.exe -m pip install -r requirements.txt
+set "_ma=1"
+
+:ket_thuc
+echo(
 pause
+exit /b %_ma%
+
+REM ---------------------------------------------------------------- ham phu
+
+:vach
+echo  ------------------------------------------
+exit /b
+
+:tao_venv
+echo [1/4] Dang tao moi truong Python rieng .venv ...
+python -m venv .venv
+exit /b
+
+:tat_pid
+echo     Tat tien trinh dang giu cong, PID %1
+taskkill /F /PID %1 >nul 2>&1
+exit /b
+
+REM :mot_cli  ten_lenh  "ten hien thi"  npm-hoac-script  goi_npm-hoac-url_script_cai
+REM Da co lenh thi thoi. Cai hong thi bao mot dong, khong chan cac buoc sau; ham luon tra 0
+REM de khoi "where npm && ( ... ) || ( ... )" o tren khong nhay nham sang nhanh "chua co Node".
+REM Ten hien thi khong duoc co dau ngoac: no duoc echo trong khoi ( ... ), ma cmd thay %~2
+REM truoc khi doc khoi, nen mot dau ")" se dong khoi qua som.
+REM Nhanh script khong bao "hong" khi chua thay lenh: script cai ghi PATH vao registry, ma cua
+REM so cmd nay khong doc lai PATH, nen chua thay chua chac la chua cai.
+:mot_cli
+where /q %1 && (
+  echo     - %~2: da co
+  exit /b 0
+)
+if /i "%3"=="script" goto :cai_script
+echo     - %~2: dang cai bang npm install -g %4 ...
+call npm install -g %4 >nul 2>&1 && (echo       OK) || echo       [!] Cai chua duoc. Luc khac cai tay: npm install -g %4
 exit /b 0
 
-REM ============================ Ham phu ============================
-REM %1 = goi npm, %2 = ten binary, %3 = ten hien thi. Da co thi bo qua, hong thi chi bao mot
-REM dong roi di tiep - mot engine cai hong khong duoc chan ca lan cai.
-REM LUU Y khi them dong goi moi: ten hien thi KHONG duoc chua dau ngoac don. No bi echo ben
-REM trong khoi if(...) duoi day, ma batch bung %~3 luc phan tich khoi, nen mot dau ')' trong
-REM ten se dong khoi som va lam hong ca ham.
-:cai_cli
-where %2 >nul 2>&1
-if not errorlevel 1 (
-  echo     - %~3: da co san
-  goto :eof
-)
-echo     - %~3: dang cai (npm install -g %1)...
-call npm install -g %1 >nul 2>&1
-if errorlevel 1 (
-  echo       [!] Chua cai duoc. Cai tay khi ranh: npm install -g %1
-) else (
-  echo       OK
-)
-goto :eof
-
-REM %1 = ten binary, %2 = ten hien thi, %3 = URL script cai cua nha cung cap.
-REM Cung luat dat ten nhu :cai_cli - ten hien thi KHONG duoc chua dau ngoac don.
 :cai_script
-where %1 >nul 2>&1
-if not errorlevel 1 (
-  echo     - %~2: da co san
-  goto :eof
-)
-echo     - %~2: dang cai tu %3 ...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try { irm %3 -UseBasicParsing | iex } catch { exit 1 }" >nul 2>&1
-if errorlevel 1 (
-  echo       [!] Chua cai duoc. Cai tay: irm %3 ^| iex
-) else (
-  echo       Da chay script cai. Neu trang Models van bao chua cai thi khoi dong lai Naota.
-)
-goto :eof
+echo     - %~2: dang chay script cai %4 ...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { irm %4 -UseBasicParsing | iex } catch { exit 1 }" >nul 2>&1 && (
+  echo       Script cai da chay xong. Trang Models van bao chua co thi khoi dong lai Naota.
+) || echo       [!] Cai chua duoc. Cai tay: irm %4 ^| iex
+exit /b 0

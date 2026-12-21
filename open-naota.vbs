@@ -1,24 +1,21 @@
-' ============================================
-'  NAOTA - open like an app (what the Desktop and Start menu shortcuts run)
+' ----------------------------------------------------------------------------
+' open-naota.vbs: the target of the NAOTA icons on the Desktop and in the Start menu.
 '
-'  Naota already running: only opens the window. Not running: starts it hidden through
-'  start-naota.vbs /open, which waits for the server and then opens the window.
+' A server that already answers /health only gets its app window opened. Otherwise
+' start-naota.vbs /open is run hidden: it starts the server, waits and opens the window.
 '
-'  Why not point the shortcut straight at start-naota.vbs: that script ALWAYS stops the old
-'  instance first, so clicking the icon a second time would restart the server and kill every
-'  job running in the background. Same rule as "NAOTA.bat", minus the black console window.
+' Why the icons never run start-naota.vbs themselves: that script stops the running
+' server first, so clicking the icon a second time would kill every background job.
+' NAOTA.bat keeps to the same rule with a console window; this script shows none.
 '
-'  ASCII only: wscript reads this file with the ANSI codepage.
-' ============================================
+' ASCII only: wscript reads this file in the ANSI code page.
+' ----------------------------------------------------------------------------
 Option Explicit
-Dim fso, sh, root, port, url
-Set fso = CreateObject("Scripting.FileSystemObject")
-Set sh = CreateObject("WScript.Shell")
-root = fso.GetParentFolderName(WScript.ScriptFullName)
-
-port = sh.ExpandEnvironmentStrings("%NAOTA_PORT%")
-If port = "%NAOTA_PORT%" Or port = "" Then port = "7777"
-url = "http://127.0.0.1:" & port
+Dim fso, sh, root, url, http
+Set fso = WScript.CreateObject("Scripting.FileSystemObject")
+Set sh = WScript.CreateObject("WScript.Shell")
+root = fso.GetFile(WScript.ScriptFullName).ParentFolder.Path
+url = "http://127.0.0.1:" & ChosenPort()
 
 If ServerUp() Then
   OpenWindow
@@ -26,34 +23,61 @@ Else
   sh.Run "wscript.exe //nologo """ & root & "\start-naota.vbs"" /open", 0, False
 End If
 
-Function ServerUp()
-  Dim http
-  ServerUp = False
-  On Error Resume Next
-  Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
-  http.setTimeouts 2000, 2000, 2000, 2000
-  http.Open "GET", url & "/health", False
-  http.Send
-  If Err.Number = 0 Then
-    If http.Status = 200 Then ServerUp = True
-  End If
-  Err.Clear
-  On Error GoTo 0
+' NAOTA_PORT when it is set and not empty, 7777 otherwise.
+Function ChosenPort()
+  ChosenPort = sh.Environment("PROCESS").Item("NAOTA_PORT")
+  If Len(ChosenPort) = 0 Then ChosenPort = "7777"
 End Function
 
-Sub OpenWindow()
-  ' App window (no address bar, own taskbar entry): Edge ships with every Windows 10/11,
-  ' then Chrome, then whatever the default browser is.
-  Dim cands, c
-  cands = Array(sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\Microsoft\Edge\Application\msedge.exe", _
-                sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\Microsoft\Edge\Application\msedge.exe", _
-                sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\Google\Chrome\Application\chrome.exe", _
-                sh.ExpandEnvironmentStrings("%LocalAppData%") & "\Google\Chrome\Application\chrome.exe")
-  For Each c In cands
-    If fso.FileExists(c) Then
-      sh.Run """" & c & """ --app=" & url, 1, False
-      Exit Sub
+' Up means a 200 from /health. Refused, timed out or anything else means down.
+Function ServerUp()
+  Dim answered
+  Set http = Reply(url & "/health")
+  answered = Not (http Is Nothing)
+  If answered Then answered = (http.Status = 200)
+  ServerUp = answered
+End Function
+
+' The finished request, or Nothing when it could not be sent at all. The error trap is
+' local to this function and ends with it.
+Function Reply(target)
+  Dim req
+  Set Reply = Nothing
+  On Error Resume Next
+  Set req = CreateObject("WinHttp.WinHttpRequest.5.1")
+  ' 1 = HTTPREQUEST_PROXYSETTING_DIRECT: 127.0.0.1 never goes through a proxy. Without it a
+  ' machine-wide WinHTTP proxy (netsh winhttp set proxy) would get this request and the
+  ' local server would never count as up.
+  req.SetProxy 1
+  req.SetTimeouts 2000, 2000, 2000, 2000
+  req.Open "GET", target, False
+  req.Send
+  If Err.Number = 0 Then Set Reply = req
+End Function
+
+' Where Edge and Chrome install themselves; the first one present wins, "" for none.
+Function FirstBrowser()
+  Dim spot
+  FirstBrowser = ""
+  For Each spot In Array("%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", _
+                         "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe", _
+                         "%ProgramFiles%\Google\Chrome\Application\chrome.exe", _
+                         "%LocalAppData%\Google\Chrome\Application\chrome.exe")
+    If fso.FileExists(sh.ExpandEnvironmentStrings(spot)) Then
+      FirstBrowser = sh.ExpandEnvironmentStrings(spot)
+      Exit Function
     End If
   Next
-  sh.Run url, 1, False
+End Function
+
+' An app window has no address bar and a taskbar button of its own. Every Windows 10 and
+' 11 ships Edge, Chrome comes second, and the default browser is the last resort.
+Sub OpenWindow()
+  Dim exe
+  exe = FirstBrowser()
+  If Len(exe) > 0 Then
+    sh.Run Chr(34) & exe & Chr(34) & " --app=" & url, 1, False
+  Else
+    sh.Run url, 1, False
+  End If
 End Sub

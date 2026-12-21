@@ -1,25 +1,33 @@
-# Dung NAOTA - giet theo DUNG python cua venv nay (moi tien trinh cha/con), khong dua vao port/tieu de.
-$killed = $false
-# LUU Y: python cua venv chi la LAUNCHER - no re-exec Python goc lam tien trinh CON
-# (con nay moi giu port). Vi vay chi loc theo COMMANDLINE, KHONG loc theo duong dan exe
-# (se bo sot thang con vi exe cua no la Python goc, khong phai venv).
-Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue | Where-Object {
-  $_.CommandLine -like '*server\main.py*'
-} | ForEach-Object {
-  Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
-  Write-Host "  - Da tat python PID $($_.ProcessId)"
-  $killed = $true
+# stop-naota.ps1: tat server NAOTA. Goi qua stop-naota.bat.
+#
+# Nhan dien server theo dong lenh "server\main.py", khong theo duong dan file exe: python.exe
+# trong .venv chi la lop mo dau, no chay Python goc thanh mot tien trinh CON, va chinh tien
+# trinh con do giu cong. Loc theo exe cua venv se bo sot no.
+# Sau do tat them ai con giu cong 7777 (Naota chay bang python khac, hoac ban cai khac).
+
+$stoppedAny = $false
+
+$servers = Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -like '*server\main.py*' }
+foreach ($proc in $servers) {
+  Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
+  Write-Host "  - Da tat python PID $($proc.ProcessId)"
+  $stoppedAny = $true
 }
-# Phong ho: ai dang giu port 7777 (truong hop chay bang python khac / cai dat khac)
-Get-NetTCPConnection -LocalPort 7777 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
-  Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
-  Write-Host "  - Da tat PID $($_.OwningProcess) (chu port 7777)"
-  $killed = $true
+
+$listeners = Get-NetTCPConnection -LocalPort 7777 -State Listen -ErrorAction SilentlyContinue
+foreach ($conn in $listeners) {
+  Stop-Process -Id $conn.OwningProcess -Force -ErrorAction SilentlyContinue
+  Write-Host "  - Da tat PID $($conn.OwningProcess) (dang giu cong 7777)"
+  $stoppedAny = $true
 }
-if (-not $killed) { Write-Host '  (Khong thay server nao dang chay)' }
-# Stopped on purpose: tell naota-watchdog.ps1 to leave it down. start-naota.vbs removes this file right
-# after its own stop step, so a restart through start-naota.vbs never leaves the watchdog silenced.
-$stateDir = $env:NAOTA_STATE_DIR
-if (-not $stateDir) { $stateDir = Join-Path $PSScriptRoot "server" }
-try { Set-Content -Path (Join-Path $stateDir "stopped-on-purpose") -Value (Get-Date -Format s) -Encoding ASCII -ErrorAction Stop } catch { }
+
+if (-not $stoppedAny) { Write-Host '  (Khong co server nao dang chay)' }
+
+# De lai dau "co y tat" cho naota-watchdog.ps1, de no khong bat lai. start-naota.vbs xoa dau nay
+# ngay sau buoc tat cua chinh no, nen bat lai bang start-naota.vbs khong lam watchdog im luon.
+$markerDir = if ($env:NAOTA_STATE_DIR) { $env:NAOTA_STATE_DIR } else { Join-Path $PSScriptRoot "server" }
+try {
+  Set-Content -Path (Join-Path $markerDir "stopped-on-purpose") -Value (Get-Date -Format s) -Encoding ASCII -ErrorAction Stop
+} catch { }
 exit 0

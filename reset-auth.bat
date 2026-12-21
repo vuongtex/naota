@@ -2,14 +2,16 @@
 chcp 65001 >nul
 title Xoa mat khau Naota
 cd /d "%~dp0"
-REM Bo mat khau dang nhap Naota de dat lai tu trang Tai khoan. Viec that do tools\reset_auth.py lam,
-REM reset-auth.command tren macOS cung goi file do. setup_done duoc giu, nen bo cai dat lan dau khong hien lai.
-if not exist ".venv\Scripts\python.exe" (
-  echo Khong thay .venv\Scripts\python.exe - hay cai Naota xong truoc.
-  echo .venv\Scripts\python.exe not found - finish installing Naota first.
-  pause
-  exit /b 1
-)
+REM Quen mat khau Naota: chay file nay roi dat mat khau moi o trang Tai khoan.
+REM Viec xoa do tools\reset_auth.py lam (reset-auth.command tren Mac goi cung file). Cai dat lan
+REM dau (setup_done) van giu, nen trang chon bo nao khong hien lai.
+if exist ".venv\Scripts\python.exe" goto :xoa
+echo Chua co .venv\Scripts\python.exe - cai Naota cho xong roi chay lai file nay.
+echo No .venv\Scripts\python.exe yet - finish installing Naota, then run this again.
+pause
+exit /b 1
+
+:xoa
 ".venv\Scripts\python.exe" "tools\reset_auth.py"
 echo.
 pause

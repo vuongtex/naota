@@ -4,6 +4,20 @@
 
 NAOTA release history. Newest first.
 
+## [1.164.0] - 2026-12-22
+### Added
+- **Add a page watch right from the Tasks page, with a sign-in.** On the **Tasks** page, in **Recurring**, press **Web page watch**. Paste the page, pick when to be told, and press **Start watching**. Before, this needed the chat.
+- For a page behind a login, pick an account in the **Sign-in** box. It lists only the sign-ins in the login vault that you let Naota use.
+
+### Fixed
+- **The hand cursor now shows on file links in chat.** Links to files used to show the plain cursor, so they did not look clickable.
+- **Windows PCs with a proxy no longer restart Naota by mistake.** On a PC set up with a proxy, Naota used to think its server was down and restart it, or make you wait a full minute on open. It now asks the server on the same PC directly, never through the proxy.
+- **Running migrate-brain.bat no longer leaves junk files.** The tool that moves an old brain to the new layout used to leave two stray files named `agents` and `workflows` in the Naota folder and lose some progress lines. The folder now stays clean and every step is shown.
+
+### Improved
+- **Interface text in Vietnamese and English was reviewed.** Instructions name the buttons exactly as they appear, and sentences that said the wrong thing were fixed.
+- Naota's insides were reorganised to be lighter and easier to maintain. Nothing changes in how you use it.
+
 ## [1.163.0] - 2026-12-22
 ### Fixed
 - **Opening the Code tab (terminal) can no longer freeze all of Naota.** Before, opening the terminal at a busy moment could stop the server answering at all: pages did not load, bots stopped replying to customers, and only a restart helped. The terminal now starts in a way that cannot get stuck, and on a slow machine only the person opening it waits while everything else keeps running.
