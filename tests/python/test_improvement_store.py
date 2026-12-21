@@ -1,14 +1,13 @@
-"""The M0 improvement history is append-only and lives in the real shared SQLite store;
-no engine is involved.
+"""Append-only M0 improvement history, stored in the real shared SQLite store, with no engine.
 
-Other test files borrow ImprovementStoreTests.setUp (it must only set attributes: root,
-rs, blobs, store, owner, other) and read the module names TEST_ROOT and RS.
+This module doubles as a fixture. Other test files call ImprovementStoreTests.setUp directly, so
+setUp may only assign attributes (root, rs, blobs, store, owner, other), and they also read the
+module level names TEST_ROOT and RS.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
 
 import hashlib
-import importlib.util
 import os
 import sqlite3
 import tempfile
@@ -20,25 +19,31 @@ from pathlib import Path
 from unittest.mock import patch
 
 TEST_ROOT = Path(tempfile.mkdtemp(prefix='imp-store-'))
-# resonance_store reads these at import, so they go first.
-for env_name, folder in (
-    ('NAOTA_STATE_DIR', 'state'),
-    ('BRAINS_DIR', 'brains'),
-    ('OBSIDIAN_VAULT_PATH', 'vault'),
-):
-    os.environ[env_name] = str(TEST_ROOT / folder)
+# The environment must be ready before resonance_store is imported: it reads it at import time.
+os.environ.update(
+    {
+        'NAOTA_STATE_DIR': str(TEST_ROOT / 'state'),
+        'BRAINS_DIR': str(TEST_ROOT / 'brains'),
+        'OBSIDIAN_VAULT_PATH': str(TEST_ROOT / 'vault'),
+    }
+)
 
 import resonance_store as RS  # noqa: E402
 
-if importlib.util.find_spec('improvement_store'):
+try:
     import improvement_store as IM
     from improvement_blobs import RevisionBlobs
-else:
+except ModuleNotFoundError:
     IM = None
 
 SKILL_BYTES = b'---\nname: Report\n---\nKeep owner rules.\r\n'
 SKILL_REF = 'skills/report/SKILL.md'
 WRITE_LEFTOVERS = '.write-*'
+CORRUPT_BLOB = 'enc:corrupted'
+
+
+def sha(content):
+    return hashlib.sha256(content).hexdigest()
 
 
 class ImprovementStoreTests(unittest.TestCase):
@@ -52,21 +57,23 @@ class ImprovementStoreTests(unittest.TestCase):
         self.store = IM.ImprovementStore(self.rs, self.blobs)
 
     def source(self, content=SKILL_BYTES, identity='inode-1'):
-        """A skill snapshot whose hashes match content, returned with the content itself."""
-        digest = hashlib.sha256(content).hexdigest()
-        snapshot = IM.SourceSnapshot(
-            'skill', SKILL_REF, digest, digest, True, 'user_protected', identity
+        """Snapshot of the skill whose two hashes agree with content, paired with that content."""
+        return (
+            IM.SourceSnapshot(
+                'skill', SKILL_REF, sha(content), sha(content), True, 'user_protected', identity
+            ),
+            content,
         )
-        return snapshot, content
 
-    def capture(self, key='capture-0001', **kwargs):
-        snapshot, content = self.source(**kwargs)
+    def capture(self, key='capture-0001', **source_args):
+        snapshot, content = self.source(**source_args)
         return self.store.capture(self.owner, snapshot, content, event_key=key)
 
     def capture_bytes(self, content, key, generation=None, store=None):
-        snapshot, raw = self.source(content)
-        return (store or self.store).capture(
-            self.owner, snapshot, raw, event_key=key, expected_generation=generation
+        snapshot, payload = self.source(content)
+        target_store = store if store is not None else self.store
+        return target_store.capture(
+            self.owner, snapshot, payload, event_key=key, expected_generation=generation
         )
 
     def stored_files(self):
@@ -75,297 +82,314 @@ class ImprovementStoreTests(unittest.TestCase):
     def original_bytes_of(self, revision_id):
         return self.store.read_revision(self.owner, revision_id)
 
+    def assert_no_targets(self, store=None):
+        self.assertEqual((store or self.store).targets(self.owner), [])
+
+    def assert_unreadable(self, revision_id):
+        self.assertRaises(IM.AssetUnavailable, self.original_bytes_of, revision_id)
+
+    def tables_matching(self, query):
+        with self.rs._conn() as db:
+            return db.execute(query).fetchall()
+
+    def blob_path_for(self, content):
+        return self.blobs._path(self.owner.brain_id, sha(content))
+
+    def assert_no_write_leftovers(self, blob_path):
+        self.assertEqual(list(blob_path.parent.glob(WRITE_LEFTOVERS)), [])
+
+    def run_in_parallel(self, job):
+        """Run job(1) and job(2) on two threads and return their results in order."""
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            return list(pool.map(job, (1, 2)))
+
     def test_reading_defaults_creates_no_schema_and_no_blob_folder(self):
         self.assertEqual(self.store.get_policy(self.owner), {'mode': 'suggest', 'version': 0})
-        self.assertEqual(self.store.targets(self.owner), [])
+        self.assert_no_targets()
         self.assertFalse((self.root / 'assets').exists())
-        table_lookup = "SELECT name FROM sqlite_master WHERE name='improvement_targets'"
-        with self.rs._conn() as db:
-            self.assertIsNone(db.execute(table_lookup).fetchone())
+        rows = self.tables_matching(
+            "SELECT name FROM sqlite_master WHERE name='improvement_targets'"
+        )
+        self.assertIsNone(rows[0] if rows else None)
 
     def test_read_only_opener_never_creates_or_writes_a_database(self):
-        absent = self.root / 'missing.sqlite3'
-        self.assertIsNone(IM.read_existing(absent, self.blobs))
-        self.assertFalse(absent.exists())
-        database = self.root / 'resonance.sqlite3'
-        self.assertIsNone(IM.read_existing(database, self.blobs))
-        captured = self.capture()
-        reader = IM.read_existing(database, self.blobs)
-        self.assertEqual(reader.read_revision(self.owner, captured['revision_id']), SKILL_BYTES)
+        missing_db = self.root / 'missing.sqlite3'
+        self.assertIsNone(IM.read_existing(missing_db, self.blobs))
+        self.assertFalse(missing_db.exists())
+        live_db = self.root / 'resonance.sqlite3'
+        self.assertIsNone(IM.read_existing(live_db, self.blobs))
+        revision_id = self.capture()['revision_id']
+        reader = IM.read_existing(live_db, self.blobs)
+        self.assertEqual(reader.read_revision(self.owner, revision_id), SKILL_BYTES)
         with reader.store._conn() as db, self.assertRaises(sqlite3.OperationalError):
             db.execute('CREATE TABLE forbidden_write(value TEXT)')
 
     def test_capture_keeps_exact_bytes_and_a_replay_returns_the_same_record(self):
-        captured = self.capture()
-        self.assertEqual(captured, self.capture())
-        self.assertEqual(captured['revision_id'], self.capture('capture-0002')['revision_id'])
-        self.assertEqual(len(self.store.revisions(self.owner, captured['target_id'])), 1)
-        self.assertEqual(self.original_bytes_of(captured['revision_id']), SKILL_BYTES)
-        self.assertEqual(captured['generation'], 1)
-        for blob_file in self.stored_files():
-            stored_text = blob_file.read_text()
-            self.assertTrue(stored_text.startswith('enc:'))
-            self.assertNotIn('Keep owner rules', stored_text)
+        first = self.capture()
+        self.assertEqual(first, self.capture())
+        self.assertEqual(first['revision_id'], self.capture('capture-0002')['revision_id'])
+        self.assertEqual(len(self.store.revisions(self.owner, first['target_id'])), 1)
+        self.assertEqual(self.original_bytes_of(first['revision_id']), SKILL_BYTES)
+        self.assertEqual(first['generation'], 1)
+        for path in self.stored_files():
+            on_disk = path.read_text()
+            self.assertTrue(on_disk.startswith('enc:'))
+            self.assertNotIn('Keep owner rules', on_disk)
 
     def test_reusing_an_event_key_with_new_content_is_a_conflict(self):
         self.capture()
-        with self.assertRaises(IM.ConflictError):
-            self.capture_bytes(b'Changed content', 'capture-0001', generation=1)
+        self.assertRaises(
+            IM.ConflictError, self.capture_bytes, b'Changed content', 'capture-0001', generation=1
+        )
         self.assertEqual(len(self.store.events(self.owner)), 1)
 
     def test_new_bytes_need_the_current_generation_and_old_revisions_stay(self):
-        captured = self.capture()
-        newer = b'Different bytes, same source incarnation'
-        with self.assertRaises(IM.ConflictError):
-            self.capture_bytes(newer, 'refresh-0001')
-        refreshed = self.capture_bytes(newer, 'refresh-0002', generation=1)
-        self.assertEqual(refreshed['target_id'], captured['target_id'])
-        self.assertEqual(refreshed['generation'], 2)
-        self.assertNotEqual(refreshed['revision_id'], captured['revision_id'])
-        self.assertEqual(len(self.store.revisions(self.owner, captured['target_id'])), 2)
-        self.assertEqual(self.original_bytes_of(captured['revision_id']), SKILL_BYTES)
+        first = self.capture()
+        changed = b'Different bytes, same source incarnation'
+        self.assertRaises(IM.ConflictError, self.capture_bytes, changed, 'refresh-0001')
+        second = self.capture_bytes(changed, 'refresh-0002', generation=1)
+        self.assertEqual(second['target_id'], first['target_id'])
+        self.assertEqual(second['generation'], 2)
+        self.assertNotEqual(second['revision_id'], first['revision_id'])
+        self.assertEqual(len(self.store.revisions(self.owner, first['target_id'])), 2)
+        self.assertEqual(self.original_bytes_of(first['revision_id']), SKILL_BYTES)
 
     def test_other_brains_and_agents_can_neither_read_nor_change_assets(self):
-        captured = self.capture()
+        mine = self.capture()
         self.assertEqual(self.store.targets(self.other), [])
-        outsiders = (self.other, RS.Principal('agent', 'pretend-owner', 'brain-a'))
-        for outsider in outsiders:
-            with self.assertRaises(PermissionError):
-                self.store.read_revision(outsider, captured['revision_id'])
-            with self.assertRaises(PermissionError):
-                self.store.retire(
-                    outsider, captured['target_id'], expected_generation=1, event_key='retire-other'
-                )
-        with self.assertRaises(PermissionError):
-            self.store.create_bundle(
-                self.other, [captured['revision_id']], event_key='bundle-other'
+        impostor = RS.Principal('agent', 'pretend-owner', 'brain-a')
+        for stranger in (self.other, impostor):
+            self.assertRaises(
+                PermissionError, self.store.read_revision, stranger, mine['revision_id']
             )
+            self.assertRaises(
+                PermissionError,
+                self.store.retire,
+                stranger,
+                mine['target_id'],
+                expected_generation=1,
+                event_key='retire-other',
+            )
+        self.assertRaises(
+            PermissionError,
+            self.store.create_bundle,
+            self.other,
+            [mine['revision_id']],
+            event_key='bundle-other',
+        )
 
     def test_a_retired_target_is_never_reused_by_a_later_capture(self):
-        captured = self.capture()
-
-        def retire_once():
-            return self.store.retire(
-                self.owner, captured['target_id'], expected_generation=1, event_key='retire-0001'
-            )
-
-        retired = retire_once()
+        original = self.capture()
+        retire_args = dict(expected_generation=1, event_key='retire-0001')
+        retired = self.store.retire(self.owner, original['target_id'], **retire_args)
         self.assertEqual(retired['status'], 'retired')
-        self.assertEqual(retired, retire_once())
-        recreated = self.capture('capture-new', identity='inode-2')
-        self.assertNotEqual(recreated['target_id'], captured['target_id'])
-        self.assertEqual(self.original_bytes_of(captured['revision_id']), SKILL_BYTES)
+        self.assertEqual(
+            retired, self.store.retire(self.owner, original['target_id'], **retire_args)
+        )
+        fresh = self.capture('capture-new', identity='inode-2')
+        self.assertNotEqual(fresh['target_id'], original['target_id'])
+        self.assertEqual(self.original_bytes_of(original['revision_id']), SKILL_BYTES)
 
     def test_a_replaced_file_starts_a_new_target(self):
-        captured = self.capture()
-        snapshot, raw = self.source(identity='replacement-inode')
-        replacement = self.store.capture(
-            self.owner, snapshot, raw, event_key='replace-0001', expected_generation=1
+        original = self.capture()
+        snapshot, payload = self.source(identity='replacement-inode')
+        swapped = self.store.capture(
+            self.owner, snapshot, payload, event_key='replace-0001', expected_generation=1
         )
-        self.assertNotEqual(captured['target_id'], replacement['target_id'])
+        self.assertNotEqual(original['target_id'], swapped['target_id'])
         self.assertEqual(len(self.store.targets(self.owner)), 1)
 
     def test_revision_and_bundle_rows_cannot_be_updated(self):
-        captured = self.capture()
-        revision_ids = [captured['revision_id']]
-        bundle = self.store.create_bundle(self.owner, revision_ids, event_key='bundle-0001')
-        self.assertEqual(
-            bundle, self.store.create_bundle(self.owner, revision_ids, event_key='bundle-0001')
-        )
-        forbidden_updates = (
-            ('improvement_revisions', 'content_hash', captured['revision_id']),
+        revision_id = self.capture()['revision_id']
+
+        def make_bundle():
+            return self.store.create_bundle(self.owner, [revision_id], event_key='bundle-0001')
+
+        bundle = make_bundle()
+        self.assertEqual(bundle, make_bundle())
+        frozen_cells = [
+            ('improvement_revisions', 'content_hash', revision_id),
             ('improvement_bundles', 'manifest_hash', bundle['bundle_id']),
-        )
+        ]
         with self.rs._Tx(self.rs) as tx:
-            for table, column, row_id in forbidden_updates:
-                with self.assertRaises(sqlite3.IntegrityError):
-                    tx.execute(f'UPDATE {table} SET {column}=? WHERE id=?', ('bad', row_id))
+            for table, column, row_id in frozen_cells:
+                self.assertRaises(
+                    sqlite3.IntegrityError,
+                    tx.execute,
+                    f'UPDATE {table} SET {column}=? WHERE id=?',
+                    ('bad', row_id),
+                )
 
     def test_policy_off_stops_capture_and_no_mode_grants_execution(self):
-        def switch_off():
-            return self.store.set_policy(
-                self.owner, 'off', expected_version=0, event_key='policy-0001'
-            )
+        def set_mode(mode, version, key):
+            return self.store.set_policy(self.owner, mode, expected_version=version, event_key=key)
 
-        policy = switch_off()
-        self.assertEqual(policy, {'mode': 'off', 'version': 1})
-        self.assertEqual(policy, switch_off())
-        with self.assertRaises(PermissionError):
-            self.capture()
-        with self.assertRaises(ValueError):
-            self.store.set_policy(
-                self.owner, 'auto_scoped', expected_version=1, event_key='policy-0002'
-            )
-        with self.assertRaises(IM.ConflictError):
-            self.store.set_policy(
-                self.owner, 'suggest', expected_version=0, event_key='policy-0003'
-            )
+        turned_off = set_mode('off', 0, 'policy-0001')
+        self.assertEqual(turned_off, {'mode': 'off', 'version': 1})
+        self.assertEqual(turned_off, set_mode('off', 0, 'policy-0001'))
+        self.assertRaises(PermissionError, self.capture)
+        self.assertRaises(ValueError, set_mode, 'auto_scoped', 1, 'policy-0002')
+        self.assertRaises(IM.ConflictError, set_mode, 'suggest', 0, 'policy-0003')
         self.assertFalse((self.root / 'assets').exists())
 
     def test_two_parallel_refreshes_produce_one_winner(self):
-        captured = self.capture()
-        both_ready = threading.Barrier(2)
+        first = self.capture()
+        gate = threading.Barrier(2)
 
-        def refresh(number):
-            separate_store = IM.ImprovementStore(self.rs, self.blobs)
-            snapshot, raw = self.source(f'change-{number}'.encode())
-            both_ready.wait()
+        def refresh(worker):
+            own_store = IM.ImprovementStore(self.rs, self.blobs)
+            snapshot, payload = self.source(f'change-{worker}'.encode())
+            gate.wait()
             try:
-                return separate_store.capture(
-                    self.owner, snapshot, raw, event_key=f'race-000{number}', expected_generation=1
+                return own_store.capture(
+                    self.owner,
+                    snapshot,
+                    payload,
+                    event_key=f'race-000{worker}',
+                    expected_generation=1,
                 )
             except IM.ConflictError:
                 return None
 
-        with ThreadPoolExecutor(max_workers=2) as workers:
-            outcomes = list(workers.map(refresh, (1, 2)))
-        self.assertEqual(sum(outcome is not None for outcome in outcomes), 1)
-        self.assertEqual(len(self.store.revisions(self.owner, captured['target_id'])), 2)
+        winners = [result for result in self.run_in_parallel(refresh) if result is not None]
+        self.assertEqual(len(winners), 1)
+        self.assertEqual(len(self.store.revisions(self.owner, first['target_id'])), 2)
 
     def test_damaged_or_missing_blob_is_never_returned(self):
-        captured = self.capture()
-        blob_file = self.stored_files()[0]
-        blob_file.write_text('enc:corrupted', encoding='utf-8')
-        with self.assertRaises(IM.AssetUnavailable):
-            self.original_bytes_of(captured['revision_id'])
-        blob_file.unlink()
-        with self.assertRaises(IM.AssetUnavailable):
-            self.original_bytes_of(captured['revision_id'])
+        revision_id = self.capture()['revision_id']
+        path = self.stored_files()[0]
+        path.write_text(CORRUPT_BLOB, encoding='utf-8')
+        self.assert_unreadable(revision_id)
+        path.unlink()
+        self.assert_unreadable(revision_id)
 
     def test_sharing_conflict_on_publish_accepts_a_verified_competitor(self):
         content = b'Same authorized content from concurrent publishers.\r\n'
-        digest = hashlib.sha256(content).hexdigest()
-        final_path = self.blobs._path(self.owner.brain_id, digest)
-        competitor_bytes = []
+        expected_path = self.blob_path_for(content)
+        written_by_rival = []
 
-        def competitor_wins(temporary, destination):
-            self.assertEqual(Path(destination), final_path)
-            sealed = Path(temporary).read_bytes()
-            final_path.write_bytes(sealed)
-            competitor_bytes.append(sealed)
+        def rival_publishes_first(temp_file, target):
+            self.assertEqual(Path(target), expected_path)
+            sealed = Path(temp_file).read_bytes()
+            expected_path.write_bytes(sealed)
+            written_by_rival.append(sealed)
             raise PermissionError('Synthetic Windows sharing conflict at atomic replace')
 
-        with patch('improvement_blobs.os.replace', side_effect=competitor_wins):
-            self.assertEqual(self.blobs.write(self.owner.brain_id, content), digest)
-        self.assertEqual(self.blobs.read(self.owner.brain_id, digest), content)
-        self.assertEqual(final_path.read_bytes(), competitor_bytes[0])
-        self.assertEqual(list(final_path.parent.glob(WRITE_LEFTOVERS)), [])
+        with patch('improvement_blobs.os.replace', side_effect=rival_publishes_first):
+            self.assertEqual(self.blobs.write(self.owner.brain_id, content), sha(content))
+        self.assertEqual(self.blobs.read(self.owner.brain_id, sha(content)), content)
+        self.assertEqual(expected_path.read_bytes(), written_by_rival[0])
+        self.assert_no_write_leftovers(expected_path)
 
     def test_sharing_conflict_never_accepts_or_overwrites_a_corrupt_competitor(self):
         content = b'Corrupt competitor must remain unavailable.'
-        final_path = self.blobs._path(self.owner.brain_id, hashlib.sha256(content).hexdigest())
-        corrupt = b'enc:corrupt-competing-history'
+        expected_path = self.blob_path_for(content)
+        garbage = b'enc:corrupt-competing-history'
 
-        def corrupt_competitor_wins(temporary, destination):
-            final_path.write_bytes(corrupt)
+        def rival_leaves_garbage(temp_file, target):
+            expected_path.write_bytes(garbage)
             raise PermissionError('Synthetic Windows sharing conflict')
 
-        with (
-            patch('improvement_blobs.os.replace', side_effect=corrupt_competitor_wins),
-            self.assertRaises(IM.AssetUnavailable),
-        ):
-            self.blobs.write(self.owner.brain_id, content)
-        self.assertEqual(final_path.read_bytes(), corrupt)
-        self.assertEqual(list(final_path.parent.glob(WRITE_LEFTOVERS)), [])
+        with patch('improvement_blobs.os.replace', side_effect=rival_leaves_garbage):
+            self.assertRaises(IM.AssetUnavailable, self.blobs.write, self.owner.brain_id, content)
+        self.assertEqual(expected_path.read_bytes(), garbage)
+        self.assert_no_write_leftovers(expected_path)
 
     def test_permission_denied_with_no_competitor_is_still_an_error(self):
         content = b'No existing content means permission denial is not success.'
-        final_path = self.blobs._path(self.owner.brain_id, hashlib.sha256(content).hexdigest())
-        denied = PermissionError('Synthetic denial')
-        with (
-            patch('improvement_blobs.os.replace', side_effect=denied),
-            self.assertRaises(PermissionError),
-        ):
-            self.blobs.write(self.owner.brain_id, content)
-        self.assertFalse(final_path.exists())
-        self.assertEqual(list(final_path.parent.glob(WRITE_LEFTOVERS)), [])
+        expected_path = self.blob_path_for(content)
+        refusal = PermissionError('Synthetic denial')
+        with patch('improvement_blobs.os.replace', side_effect=refusal):
+            self.assertRaises(PermissionError, self.blobs.write, self.owner.brain_id, content)
+        self.assertFalse(expected_path.exists())
+        self.assert_no_write_leftovers(expected_path)
 
     def test_empty_revision_still_fails_when_its_blob_is_damaged(self):
-        captured = self.capture(content=b'')
-        self.assertEqual(self.original_bytes_of(captured['revision_id']), b'')
-        self.stored_files()[0].write_text('enc:corrupted', encoding='ascii')
-        with self.assertRaises(IM.AssetUnavailable):
-            self.original_bytes_of(captured['revision_id'])
+        revision_id = self.capture(content=b'')['revision_id']
+        self.assertEqual(self.original_bytes_of(revision_id), b'')
+        self.stored_files()[0].write_text(CORRUPT_BLOB, encoding='ascii')
+        self.assert_unreadable(revision_id)
 
     def test_migration_can_repeat_and_refuses_a_newer_schema(self):
         self.capture()
-        for _ in range(2):
-            IM.ensure(self.rs)
+        IM.ensure(self.rs)
+        IM.ensure(self.rs)
         self.assertEqual(len(self.store.events(self.owner)), 1)
         with self.rs._Tx(self.rs) as tx:
             tx.execute('UPDATE improvement_schema SET version=999 WHERE id=1')
-        with self.assertRaises(IM.SchemaError):
-            IM.ensure(self.rs)
+        self.assertRaises(IM.SchemaError, IM.ensure, self.rs)
 
     def test_two_first_migrations_take_only_one_backup(self):
-        both_ready = threading.Barrier(2)
-        backup_calls = []
-        real_backup = self.rs._backup_before
+        gate = threading.Barrier(2)
+        backups_taken = []
+        original_backup = self.rs._backup_before
 
-        def slow_backup(*args):
-            backup_calls.append(args)
+        def delayed_backup(*args):
+            backups_taken.append(args)
             time.sleep(0.1)
-            return real_backup(*args)
+            return original_backup(*args)
 
-        def migrate(_worker):
-            both_ready.wait()
+        def first_migration(_worker):
+            gate.wait()
             try:
                 IM.ensure(self.rs)
-            except Exception as error:
-                return type(error).__name__
+            except Exception as problem:
+                return type(problem).__name__
             return None
 
-        with (
-            patch.object(self.rs, '_backup_before', side_effect=slow_backup),
-            ThreadPoolExecutor(max_workers=2) as workers,
-        ):
-            errors = list(workers.map(migrate, (1, 2)))
-        self.assertEqual(errors, [None, None])
-        self.assertEqual(len(backup_calls), 1)
-        self.assertEqual(self.store.targets(self.owner), [])
+        with patch.object(self.rs, '_backup_before', side_effect=delayed_backup):
+            problems = self.run_in_parallel(first_migration)
+        self.assertEqual(problems, [None, None])
+        self.assertEqual(len(backups_taken), 1)
+        self.assert_no_targets()
 
     def test_bytes_that_do_not_match_the_digest_write_nothing(self):
-        snapshot, raw = self.source()
-        with self.assertRaises(ValueError):
-            self.store.capture(self.owner, snapshot, raw + b'tampered', event_key='tamper-0001')
-        self.assertEqual(self.store.targets(self.owner), [])
+        snapshot, payload = self.source()
+        self.assertRaises(
+            ValueError,
+            self.store.capture,
+            self.owner,
+            snapshot,
+            payload + b'tampered',
+            event_key='tamper-0001',
+        )
+        self.assert_no_targets()
 
     def test_a_failing_migration_step_rolls_back_every_new_table(self):
-        broken_schema = (*IM._SCHEMA, 'INVALID MIGRATION STATEMENT')
-        with (
-            patch.object(IM, '_SCHEMA', broken_schema),
-            self.assertRaises(sqlite3.OperationalError),
-        ):
-            IM.ensure(self.rs)
-        table_lookup = "SELECT name FROM sqlite_master WHERE name LIKE 'improvement_%'"
-        with self.rs._conn() as db:
-            self.assertEqual(db.execute(table_lookup).fetchall(), [])
+        with patch.object(IM, '_SCHEMA', (*IM._SCHEMA, 'INVALID MIGRATION STATEMENT')):
+            self.assertRaises(sqlite3.OperationalError, IM.ensure, self.rs)
+        leftovers = self.tables_matching(
+            "SELECT name FROM sqlite_master WHERE name LIKE 'improvement_%'"
+        )
+        self.assertEqual(leftovers, [])
         IM.ensure(self.rs)
-        self.assertEqual(self.store.targets(self.owner), [])
+        self.assert_no_targets()
 
     def test_an_encryption_failure_leaves_no_partial_metadata(self):
-        plaintext_blobs = RevisionBlobs(
-            self.root / 'failed-assets', encrypt=lambda value: 'plain:' + value
+        no_cipher = RevisionBlobs(self.root / 'failed-assets', encrypt=lambda text: 'plain:' + text)
+        broken_store = IM.ImprovementStore(self.rs, no_cipher)
+        self.assertRaises(
+            IM.AssetUnavailable,
+            self.capture_bytes,
+            SKILL_BYTES,
+            'encrypt-failure',
+            store=broken_store,
         )
-        leaky_store = IM.ImprovementStore(self.rs, plaintext_blobs)
-        with self.assertRaises(IM.AssetUnavailable):
-            self.capture_bytes(SKILL_BYTES, 'encrypt-failure', store=leaky_store)
-        self.assertEqual(leaky_store.targets(self.owner), [])
-        self.assertEqual(leaky_store.events(self.owner), [])
+        self.assert_no_targets(broken_store)
+        self.assertEqual(broken_store.events(self.owner), [])
 
     def test_reverting_to_earlier_bytes_points_back_at_the_earlier_revision(self):
-        captured = self.capture()
+        first = self.capture()
         self.capture_bytes(b'Second version', 'second-version', generation=1)
-        restored = self.capture_bytes(SKILL_BYTES, 'restore-source', generation=2)
-        self.assertEqual(restored['revision_id'], captured['revision_id'])
-        self.assertEqual(
-            self.store.targets(self.owner)[0].get('current_revision_id'), captured['revision_id']
-        )
+        back = self.capture_bytes(SKILL_BYTES, 'restore-source', generation=2)
+        self.assertEqual(back['revision_id'], first['revision_id'])
+        target_row = self.store.targets(self.owner)[0]
+        self.assertEqual(target_row.get('current_revision_id'), first['revision_id'])
         self.assertEqual(self.store.targets(self.owner)[0]['generation'], 3)
 
     def test_kind_must_agree_with_the_file_location(self):
-        snapshot, raw = self.source()
-        mislabelled = IM.SourceSnapshot(
+        snapshot, payload = self.source()
+        wrong_kind = IM.SourceSnapshot(
             'agent',
             snapshot.canonical_ref,
             snapshot.source_hash,
@@ -374,35 +398,41 @@ class ImprovementStoreTests(unittest.TestCase):
             snapshot.ownership,
             snapshot.identity,
         )
-        with self.assertRaises(ValueError):
-            self.store.capture(self.owner, mislabelled, raw, event_key='wrong-source-kind')
+        self.assertRaises(
+            ValueError,
+            self.store.capture,
+            self.owner,
+            wrong_kind,
+            payload,
+            event_key='wrong-source-kind',
+        )
 
     def test_after_a_revert_the_next_revision_has_the_reverted_parent(self):
-        captured = self.capture()
+        first = self.capture()
         self.capture_bytes(b'Version B', 'parent-second', generation=1)
         self.capture_bytes(SKILL_BYTES, 'parent-restore', generation=2)
-        latest = self.capture_bytes(b'Version C', 'parent-third', generation=3)
-        by_id = {row['id']: row for row in self.store.revisions(self.owner, captured['target_id'])}
-        self.assertEqual(by_id[latest['revision_id']]['parent_id'], captured['revision_id'])
+        newest = self.capture_bytes(b'Version C', 'parent-third', generation=3)
+        parents = {
+            row['id']: row['parent_id']
+            for row in self.store.revisions(self.owner, first['target_id'])
+        }
+        self.assertEqual(parents[newest['revision_id']], first['revision_id'])
 
     def test_policy_off_blocks_new_bundles_yet_replays_old_ones(self):
         revision_ids = [self.capture()['revision_id']]
-        earlier = self.store.create_bundle(
-            self.owner, revision_ids, event_key='bundle-before-disabled'
-        )
+
+        def bundle(key):
+            return self.store.create_bundle(self.owner, revision_ids, event_key=key)
+
+        before_off = bundle('bundle-before-disabled')
         self.store.set_policy(
             self.owner, 'off', expected_version=0, event_key='disable-before-bundle'
         )
-        events_before = self.store.events(self.owner)
-        replayed = self.store.create_bundle(
-            self.owner, revision_ids, event_key='bundle-before-disabled'
-        )
-        self.assertEqual(replayed, earlier)
+        history = self.store.events(self.owner)
+        self.assertEqual(bundle('bundle-before-disabled'), before_off)
         with self.assertRaisesRegex(PermissionError, 'improvement_disabled'):
-            self.store.create_bundle(
-                self.owner, revision_ids, event_key='new-bundle-while-disabled'
-            )
-        self.assertEqual(self.store.events(self.owner), events_before)
+            bundle('new-bundle-while-disabled')
+        self.assertEqual(self.store.events(self.owner), history)
 
 
 if __name__ == '__main__':

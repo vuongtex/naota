@@ -1,197 +1,190 @@
-/* vault-pins.js - folders pinned in the Vault tree, and folders the tree opens by itself (asked for on 2026-11-11).
- *
- * The request: pin a folder, and choose folders that start unfolded, so the wiki folder is pinned and stays open.
- * Each brain keeps two lists on the server (GET/POST /files/tree-prefs, server/vault_tree_prefs.py), which is why
- * the phone and the laptop draw the same tree:
- *   - pinned: listed first, above the rest of the tree, wherever they live inside the brain;
- *   - open:   already unfolded when the tree loads.
- * Both lists hold paths relative to the BRAIN ROOT. The tree uses paths relative to the browse ceiling instead
- * (`home` is where the brain root sits in those terms, "" when the ceiling is the brain itself), so toTree and
- * toBrain translate at the boundary.
- * console.js draws the rows and the menu. This file keeps the lists and the pure rules, exported for node tests.
- */
-(function () {
+// vault-pins.js: pinned folders in the Vault tree, and folders the tree unfolds on its own
+// (requested 2026-11-11).
+//
+// The owner wanted to pin a folder and to pick folders that start open, so that the wiki folder
+// is pinned and already unfolded. The server keeps two lists per brain (GET/POST
+// /files/tree-prefs, server/vault_tree_prefs.py), so the phone and the laptop draw the same tree:
+//   - pinned: shown first, above the rest of the tree, wherever they sit inside the brain;
+//   - open:   unfolded as soon as the tree loads.
+// Paths in both lists are relative to the BRAIN ROOT. Tree paths are relative to the browse
+// ceiling instead (`home` is the brain root seen from that ceiling, "" when the ceiling is the
+// brain), and toTree / toBrain convert between the two.
+// console.js draws the rows and the menu; this file only holds the lists and the pure rules,
+// which node tests import directly.
+(() => {
 	'use strict';
 
-	var EMPTY = { pinned: [], open: [] };
+	const NO_PREFS = { pinned: [], open: [] };
 
-	function normalPath(entry) {
-		var text = entry == null ? '' : String(entry);
+	// Forward slashes only, no slash at either end.
+	function tidyPath(value) {
+		const text = value == null ? '' : String(value);
 		return text.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
 	}
 
-	function cleanList(list) {
-		var kept = [];
-		var known = {};
-		if (!Array.isArray(list)) return kept;
-		list.forEach(function (entry) {
-			var folder = normalPath(entry);
-			if (folder && !known[folder]) {
-				known[folder] = true;
-				kept.push(folder);
-			}
-		});
-		return kept;
+	// Tidy every entry, drop empty ones and repeats, keep the first-seen order.
+	function uniqueFolders(list) {
+		if (!Array.isArray(list)) return [];
+		const seen = {};
+		const result = [];
+		for (const entry of list) {
+			const folder = tidyPath(entry);
+			if (!folder || seen[folder]) continue;
+			seen[folder] = true;
+			result.push(folder);
+		}
+		return result;
 	}
 
 	function clean(prefs) {
-		var source = prefs || EMPTY;
-		return { pinned: cleanList(source.pinned), open: cleanList(source.open) };
+		const { pinned, open } = prefs || NO_PREFS;
+		return { pinned: uniqueFolders(pinned), open: uniqueFolders(open) };
 	}
 
-	// A tree path (relative to the browse ceiling) turned into a brain path; null for the brain root itself or for
-	// anything outside the brain.
+	// Tree path (from the browse ceiling) to brain path. null means the brain root itself or a
+	// place outside the brain.
 	function toBrain(rel, home) {
-		var treePath = String(rel || '');
+		const treePath = String(rel || '');
 		if (!home) return treePath || null;
-		var prefix = home + '/';
-		return treePath.indexOf(prefix) === 0 ? treePath.slice(prefix.length) : null;
+		const inside = `${home}/`;
+		if (!treePath.startsWith(inside)) return null;
+		return treePath.slice(inside.length);
 	}
 
-	function toTree(path, home) {
-		if (!home) return path;
-		return home + '/' + path;
-	}
+	const toTree = (path, home) => (home ? `${home}/${path}` : path);
 
 	function has(list, path) {
 		if (!path) return false;
-		return (list || []).indexOf(path) !== -1;
+		const entries = list || [];
+		return entries.indexOf(path) !== -1;
 	}
 
-	// A copy of the prefs where `path` is added to, or removed from, one list ("pinned" or "open").
+	// New prefs with `path` added to one list ("pinned" or "open"), or taken out when already there.
+	// The prefs passed in are left untouched.
 	function toggled(prefs, field, path) {
-		var copy = clean(prefs);
-		var bucket = copy[field];
-		var index = bucket.indexOf(path);
-		if (index === -1) bucket.push(path);
-		else bucket.splice(index, 1);
-		return copy;
+		const updated = clean(prefs);
+		const list = updated[field];
+		const at = list.indexOf(path);
+		if (at === -1) {
+			list.push(path);
+		} else {
+			list.splice(at, 1);
+		}
+		return updated;
 	}
 
-	// The root listing in two parts. First the pinned folders, in pin order, each as a row `_vtRowEl` can draw under
-	// `parent`; then the root entries that are not already shown as a pin.
+	// The root listing split in two. `pinned` comes first, in pin order, each entry a row that
+	// `_vtRowEl` can draw under `parent`. `rest` is the root listing minus folders already pinned.
 	function splitRoot(items, prefs, home) {
-		var topLevelPins = {};
-		var pinned = cleanList(prefs && prefs.pinned).map(function (folder) {
-			var slash = folder.lastIndexOf('/');
-			var atRoot = slash === -1;
-			if (atRoot) topLevelPins[folder] = true;
-			return {
-				path: folder,
-				parent: atRoot ? home || '' : toTree(folder.slice(0, slash), home),
-				item: { name: folder.slice(slash + 1), type: 'dir', ext: '' },
-			};
+		const pinnedAtRoot = {};
+		const pinned = uniqueFolders(prefs && prefs.pinned).map((folder) => {
+			const cut = folder.lastIndexOf('/');
+			const name = folder.slice(cut + 1);
+			let parent;
+			if (cut === -1) {
+				pinnedAtRoot[folder] = true;
+				parent = home || '';
+			} else {
+				parent = toTree(folder.slice(0, cut), home);
+			}
+			return { path: folder, parent, item: { name, type: 'dir', ext: '' } };
 		});
-		var rest = (items || []).filter(function (entry) {
-			var shownAsPin = entry && entry.type === 'dir' && topLevelPins[entry.name];
-			return !shownAsPin;
-		});
-		return { pinned: pinned, rest: rest };
+		const isPinnedRootDir = (entry) => entry && entry.type === 'dir' && pinnedAtRoot[entry.name];
+		const rest = (items || []).filter((entry) => !isPinnedRootDir(entry));
+		return { pinned, rest };
 	}
 
-	// The tree paths to click open, shallow first, so that `path` (a brain path) becomes visible. The walk restarts at
-	// the deepest pinned folder along the way: a pin is its own row at the top, so nothing above it needs unfolding.
+	// Tree paths to unfold, top first, so that the brain path `path` comes into view. The list
+	// starts over at each pinned folder on the way down: a pin has its own row at the top, so
+	// nothing above it has to open.
 	function chain(path, prefs, home) {
-		var steps = [];
-		var walked = '';
-		String(path || '')
+		const pins = prefs && prefs.pinned;
+		const parts = String(path || '')
 			.split('/')
-			.filter(Boolean)
-			.forEach(function (part) {
-				walked = walked ? walked + '/' + part : part;
-				if (has(prefs && prefs.pinned, walked)) steps = [];
-				steps.push(toTree(walked, home));
-			});
+			.filter(Boolean);
+		let steps = [];
+		let sofar = '';
+		for (const part of parts) {
+			sofar = sofar === '' ? part : `${sofar}/${part}`;
+			if (has(pins, sofar)) steps = [];
+			steps.push(toTree(sofar, home));
+		}
 		return steps;
 	}
 
-	function depth(treePath) {
-		return treePath.split('/').length;
-	}
+	const levels = (treePath) => treePath.split('/').length;
 
-	// Every folder the tree unfolds on load, once each, parents ahead of their children.
+	// Each folder the tree opens on load, listed once, parents before children.
 	function openPlan(prefs, home) {
-		var plan = [];
-		var queued = {};
-		cleanList(prefs && prefs.open).forEach(function (folder) {
-			chain(folder, prefs, home).forEach(function (treePath) {
-				if (queued[treePath]) return;
-				queued[treePath] = true;
+		const listed = {};
+		const plan = [];
+		for (const folder of uniqueFolders(prefs && prefs.open)) {
+			for (const treePath of chain(folder, prefs, home)) {
+				if (listed[treePath]) continue;
+				listed[treePath] = true;
 				plan.push(treePath);
-			});
-		});
-		return plan.sort(function (a, b) {
-			return depth(a) - depth(b);
-		});
+			}
+		}
+		return plan.sort((left, right) => levels(left) - levels(right));
 	}
 
-	var pure = {
-		clean: clean,
-		toBrain: toBrain,
-		toTree: toTree,
-		has: has,
-		toggled: toggled,
-		splitRoot: splitRoot,
-		chain: chain,
-		openPlan: openPlan,
-	};
+	const pure = { clean, toBrain, toTree, has, toggled, splitRoot, chain, openPlan };
 	if (typeof module !== 'undefined' && module.exports) module.exports = pure;
 	if (typeof window === 'undefined') return;
 
-	var known = {}; // brain -> prefs as last read from, or saved to, the server
-	var inFlight = {}; // brain -> the read under way, so two renders of one tree share a request
+	const savedLists = {}; // brain -> the lists as last read from or saved to the server
+	const pending = {}; // brain -> read in progress, shared by every draw of that tree
 
-	function okJson(response) {
+	async function bodyOf(responsePromise) {
+		const response = await responsePromise;
 		return response.ok ? response.json() : null;
 	}
 
 	function current(brain) {
-		return known[brain] || clean(EMPTY);
+		return savedLists[brain] || clean(NO_PREFS);
 	}
 
-	// The saved lists of this brain, fetched once per page load; `force` fetches again (Refresh, after a rename).
-	// A failed read returns what is already known, or empty lists, because the tree must still draw.
+	async function readFromServer(brain) {
+		try {
+			const body = await bodyOf(fetch('/files/tree-prefs?brain=' + encodeURIComponent(brain)));
+			if (body && body.ok) savedLists[brain] = clean(body);
+		} catch (err) {
+			// Offline, or a server without this route yet: keep whatever is cached.
+		}
+		delete pending[brain];
+		return current(brain);
+	}
+
+	// This brain's saved lists, read once per page load; `force` reads again (Refresh, after a
+	// rename). A failed read answers with what is cached, or empty lists, so the tree still draws.
 	function load(brain, force) {
-		if (known[brain] && !force) return Promise.resolve(known[brain]);
-		if (inFlight[brain]) return inFlight[brain];
-		var request = fetch('/files/tree-prefs?brain=' + encodeURIComponent(brain))
-			.then(okJson)
-			.then(function (body) {
-				if (body && body.ok) known[brain] = clean(body);
-			})
-			.catch(function () {
-				/* offline, or a server too old for this route: keep what is known */
-			})
-			.then(function () {
-				delete inFlight[brain];
-				return current(brain);
-			});
-		inFlight[brain] = request;
-		return request;
+		if (savedLists[brain] && !force) return Promise.resolve(savedLists[brain]);
+		if (!pending[brain]) pending[brain] = readFromServer(brain);
+		return pending[brain];
 	}
 
-	// Store both lists. Resolves true once the server accepts them; if it refuses, the lists return to their old value.
-	function save(brain, prefs) {
-		var previous = current(brain);
-		var wanted = clean(prefs);
-		known[brain] = wanted;
-		var form = new FormData();
+	// Save both lists. The new lists show at once; resolves true when the server keeps them, and
+	// puts the old lists back (resolving false) when it does not.
+	async function save(brain, prefs) {
+		const earlier = current(brain);
+		const lists = clean(prefs);
+		savedLists[brain] = lists;
+		const form = new FormData();
 		form.append('brain', brain);
-		form.append('pinned', JSON.stringify(wanted.pinned));
-		form.append('open', JSON.stringify(wanted.open));
-		var undo = function () {
-			known[brain] = previous;
-			return false;
-		};
-		return fetch('/files/tree-prefs', { method: 'POST', body: form })
-			.then(okJson)
-			.then(function (body) {
-				if (!(body && body.ok)) return undo();
-				known[brain] = clean(body);
+		form.append('pinned', JSON.stringify(lists.pinned));
+		form.append('open', JSON.stringify(lists.open));
+		try {
+			const body = await bodyOf(fetch('/files/tree-prefs', { method: 'POST', body: form }));
+			if (body && body.ok) {
+				savedLists[brain] = clean(body);
 				return true;
-			})
-			.catch(undo);
+			}
+		} catch (err) {
+			// Treated like a refusal below.
+		}
+		savedLists[brain] = earlier;
+		return false;
 	}
 
-	window.NaotaVaultPins = Object.assign({}, pure, { load: load, current: current, save: save });
+	window.NaotaVaultPins = { ...pure, load, current, save };
 })();

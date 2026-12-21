@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """The real shell behind the dashboard's Code tab.
 
 Most Naota installs live on a VPS, and the owner still needs a shell there for small chores:
@@ -51,15 +50,15 @@ import localefmt
 
 IS_WINDOWS = os.name == 'nt'
 
-# The pty helpers exist on POSIX only; on Windows the import fails and the pipe mode is used.
-try:
+# The pty helpers exist on POSIX only. On Windows `fcntl` is missing, the import stops there and
+# the pipe mode is used.
+CO_PTY = False
+with contextlib.suppress(ImportError):
     import fcntl
     import pty
     import struct
     import termios
-except ImportError:  # pragma: no cover - Windows
-    CO_PTY = False
-else:
+
     CO_PTY = not IS_WINDOWS
 
 # Characters of output kept to repaint the screen for a returning viewer. 200k is a few thousand
@@ -124,10 +123,8 @@ def _khong_co_trinh_duyet():
     forced = _env_word('NAOTA_TERMINAL_REMOTE').lower()
     if forced in _ON_WORDS or forced in _OFF_WORDS:
         return forced in _ON_WORDS
-    if IS_WINDOWS or sys.platform == 'darwin':
-        return False
-    has_screen = os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY')
-    return not has_screen
+    own_machine = IS_WINDOWS or sys.platform == 'darwin'
+    return not (own_machine or os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY'))
 
 
 def _patched_path(current: str) -> str:
@@ -138,15 +135,14 @@ def _patched_path(current: str) -> str:
     typed `agy` in this terminal, got "command not found" and could not sign in. Only folders
     that exist and are missing are added; nothing else about PATH changes."""
     entries = [part for part in (current or '').split(os.pathsep) if part]
-    home = Path.home()
-    candidates = [home / '.local' / 'bin', home / '.antigravity' / 'bin']
+    user_home = Path.home()
+    folders = [user_home / '.local' / 'bin', user_home / '.antigravity' / 'bin']
     if IS_WINDOWS:
-        local_app = Path(os.environ.get('LOCALAPPDATA', ''))
-        candidates.append(local_app / 'Programs' / 'antigravity')
-    for folder in candidates:
-        text = str(folder)
-        if folder.is_dir() and text not in entries:
-            entries.insert(0, text)
+        # The Windows installer of Antigravity puts agy under %LOCALAPPDATA%\Programs.
+        folders.append(Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs' / 'antigravity')
+    for folder in folders:
+        if folder.is_dir() and str(folder) not in entries:
+            entries.insert(0, str(folder))
     return os.pathsep.join(entries)
 
 
@@ -155,7 +151,7 @@ def _env(extra=None) -> dict:
     # TERM above tells programs this terminal does colour and cursor movement.
     env.setdefault('COLORTERM', 'truecolor')
     # Containers often leave LANG unset, and then `ls` in a Vietnamese brain prints question
-    # marks. Only a default: a machine with its own locale keeps it.
+    # marks. Only a default: a machine with its own locale keeps it. Windows has no LANG.
     if not IS_WINDOWS:
         env.setdefault('LANG', 'C.UTF-8')
     # Lets scripts see they run inside Naota's terminal (for example to skip a self-update).
@@ -229,7 +225,8 @@ class Phien:
         self.ma_thoat = None
         self.screen = ''
         self.argv = shell_argv()
-        self._loop = loop
+        # The server's event loop: viewer queues live there, so the reader thread posts to it.
+        self._event_loop = loop
         self._viewers = []
         self._decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
         # Master end of the pty; -1 in pipe mode and once closed.
@@ -251,21 +248,22 @@ class Phien:
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
-        std = dict(stdin=slave_fd, stdout=slave_fd, stderr=slave_fd)
+        # The slave end becomes the shell's stdin, stdout and stderr all at once.
+        stdio = {name: slave_fd for name in ('stdin', 'stdout', 'stderr')}
         child = subprocess.Popen(
             self.argv,
             cwd=self.cwd,
             env=env,
             preexec_fn=become_session_leader,
             close_fds=True,
-            **std,
+            **stdio,
             **winproc.kwargs_no_window(),
         )
-        # The server side only needs the master end.
+        # Only the master end stays open on the server side.
         os.close(slave_fd)
         # Non-blocking master: no read or write on it may ever sleep inside the kernel. The flag
         # belongs to the file description, so it covers the reader and the writer thread alike;
-        # both wait in select() instead (see _vong_doc and _vong_go). This matters: Linux does
+        # both wait in select() instead (_read_loop, _write_loop). This matters: Linux does
         # not wake a write sleeping on a full slave input buffer even after the shell dies and
         # the fd is closed, so that thread would hang forever (a test reproduced it).
         os.set_blocking(master_fd, False)
@@ -278,24 +276,18 @@ class Phien:
         #   creationflags is passed only on Windows: POSIX raises ValueError for it, and this
         # branch is also exercised on Linux by tests forcing CO_PTY=False, since nobody can try
         # it by hand there. CREATE_NEW_PROCESS_GROUP is what lets us send Ctrl-Break later.
-        kwargs = {}
-        if IS_WINDOWS:
-            flags = winproc.no_window() | winproc.CREATE_NEW_PROCESS_GROUP
-            kwargs['creationflags'] = flags
-        pipe = subprocess.PIPE
-        return subprocess.Popen(
-            self.argv,
-            cwd=self.cwd,
-            env=env,
-            stdin=pipe,
-            stdout=pipe,
-            stderr=subprocess.STDOUT,
-            bufsize=0,
-            close_fds=True,
+        options = {
+            'stdin': subprocess.PIPE,
+            'stdout': subprocess.PIPE,
+            'stderr': subprocess.STDOUT,
+            'bufsize': 0,
+            'close_fds': True,
             # POSIX: its own group, so closing the session never touches the server's group.
-            start_new_session=True,
-            **kwargs,
-        )
+            'start_new_session': True,
+        }
+        # Zero is the one value POSIX accepts.
+        flags = winproc.no_window() | winproc.CREATE_NEW_PROCESS_GROUP if IS_WINDOWS else 0
+        return subprocess.Popen(self.argv, cwd=self.cwd, env=env, creationflags=flags, **options)
 
     def _launch_thread(self, work, label: str) -> threading.Thread:
         worker = threading.Thread(target=work, name=f'{label}-{self.id[:6]}', daemon=True)
@@ -304,16 +296,15 @@ class Phien:
 
     def _start(self):
         shell_env = _env(self.extra_env)
-        if CO_PTY:
-            self.proc = self._spawn_pty(shell_env)
-            self._dat_co(self.cols, self.rows)
-        else:
-            self.proc = self._spawn_pipe(shell_env)
-        self._doc_thread = self._launch_thread(self._vong_doc, 'term')
-        self._go_thread = self._launch_thread(self._vong_go, 'term-go')
-        first_line = _startup_command()
-        if first_line:
-            self.go(f'{first_line}\n')
+        spawn = self._spawn_pty if CO_PTY else self._spawn_pipe
+        self.proc = spawn(shell_env)
+        # A no-op in pipe mode, which has no window size.
+        self._apply_size(self.cols, self.rows)
+        self._doc_thread = self._launch_thread(self._read_loop, 'term')
+        self._go_thread = self._launch_thread(self._write_loop, 'term-go')
+        setup = _startup_command()
+        if setup:
+            self.go(setup + '\n')
 
     # ---- state ----
     def song(self):
@@ -323,22 +314,24 @@ class Phien:
         return len(self._viewers)
 
     def summary(self) -> dict:
-        return dict(
-            id=self.id,
-            cwd=self.cwd,
-            che_do=self.che_do,
-            song=self.song(),
-            nguoi_xem=self.viewer_count(),
-            tao_luc=self.created_at,
-            ma_thoat=self.ma_thoat,
-        )
+        """One row of the session list the Code tab shows."""
+        return {
+            'id': self.id,
+            'cwd': self.cwd,
+            'che_do': self.che_do,
+            'song': self.song(),
+            'nguoi_xem': self.viewer_count(),
+            'tao_luc': self.created_at,
+            'ma_thoat': self.ma_thoat,
+        }
 
     # ---- output from the shell ----
     def _output_fd(self) -> int:
-        if CO_PTY:
-            return self._fd
-        out = self.proc.stdout if self.proc else None
-        return out.fileno() if out else -1
+        """The fd the reader thread reads: the pty master, or the pipe's stdout; -1 for none."""
+        if not CO_PTY:
+            stream = self.proc.stdout if self.proc else None
+            return stream.fileno() if stream else -1
+        return self._fd
 
     def _collect_exit_code(self) -> int:
         # Polled here on the reader thread, never on the loop: a shell can close its output a
@@ -349,64 +342,67 @@ class Phien:
         # Popen. The loser raises TimeoutExpired although the process is dead, and the exit
         # code came out as a wrong -1 every few test runs. poll() takes no such lock and sees
         # returncode as soon as the other side has reaped it.
-        attempts = 20
-        while attempts:
-            code = None if self.proc is None else self.proc.poll()
+        for _attempt in range(20):
+            code = self.proc.poll() if self.proc is not None else None
             if code is not None:
                 return code
-            attempts -= 1
             time.sleep(0.05)
         return -1
+
+    @staticmethod
+    def _wait_readable(fd: int) -> bool:
+        """Sleep in select until `fd` has data or hangs up; False when the fd is already gone."""
+        try:
+            select.select([fd], [], [], 30)
+        except (OSError, ValueError):
+            return False
+        return True
 
     def _read_chunk(self, fd: int):
         """Next bytes from the shell, b'' at the end, None when only a wait was needed."""
         try:
             return os.read(fd, READ_CHUNK)
         except BlockingIOError:
-            pass
+            # The master is non-blocking (for the writer's sake, see _spawn_pty). With nothing
+            # to read yet, wait in select and let the caller try again. A dead shell makes the
+            # fd readable (hang-up), so this wakes on time; the timeout only covers an fd closed
+            # behind select's back.
+            return None if self._wait_readable(fd) else b''
         except (OSError, ValueError):
             # The shell exited and the master is closed or returns EIO.
             return b''
-        # The master is non-blocking (for the writer's sake, see _spawn_pty). With nothing to
-        # read yet, wait in select and try again. A dead shell makes the fd readable (hang-up),
-        # so we wake on time; the timeout only covers an fd closed behind select's back.
-        try:
-            select.select([fd], [], [], 30)
-        except (OSError, ValueError):
-            return b''
-        return None
 
-    def _vong_doc(self):
+    def _read_loop(self):
+        """The reader thread: shell output to the viewers until the end, then the exit code."""
         fd = self._output_fd()
-        while fd >= 0:
+        chunk = None
+        while fd >= 0 and chunk != b'':
             chunk = self._read_chunk(fd)
-            if chunk is None:
-                continue
-            if not chunk:
-                break
-            text = self._decoder.decode(chunk)
-            if text and not self._to_loop(self._phat, text):
+            text = self._decoder.decode(chunk) if chunk else ''
+            if text and not self._to_loop(self._publish, text):
                 # The loop is already closed: the server is shutting down.
-                break
+                fd = -1
         self._to_loop(self._het, self._collect_exit_code())
 
     def _to_loop(self, callback, argument) -> bool:
+        """Run callback(argument) on the event loop; False once that loop has closed."""
         # Asyncio queues belong to the loop, so work from this thread is handed over to it.
-        try:
-            self._loop.call_soon_threadsafe(callback, argument)
-        except RuntimeError:
-            return False
-        return True
+        handed = False
+        with contextlib.suppress(RuntimeError):
+            self._event_loop.call_soon_threadsafe(callback, argument)
+            handed = True
+        return handed
 
-    def _phat(self, text: str):
+    def _publish(self, text: str):
         self.screen = _cat_dem(self.screen + text)
-        for viewer in self._viewers[:]:
-            _day(viewer, {'type': 'out', 'data': text})
+        packet = {'type': 'out', 'data': text}
+        for viewer in list(self._viewers):
+            _day(viewer, dict(packet))
 
     def _het(self, ma=-1):
-        if self.ma_thoat is None:
-            self.ma_thoat = ma
-        for viewer in self._viewers[:]:
+        # The first exit code reported wins.
+        self.ma_thoat = ma if self.ma_thoat is None else self.ma_thoat
+        for viewer in list(self._viewers):
             _day(viewer, {'type': 'exit', 'code': self.ma_thoat})
         self._dong_fd()
 
@@ -417,7 +413,7 @@ class Phien:
         Writing to the pty master right here, on the event loop, blocks once the slave input
         buffer is full and the foreground program is not reading stdin; pasting several lines
         into a busy command is enough, and the whole loop then waits for that program. All real
-        writes happen on the _vong_go thread, and since the master is non-blocking even that
+        writes happen on the _write_loop thread, and since the master is non-blocking even that
         thread never sleeps in the kernel; it waits in a bounded select that always returns
         once the session closes.
 
@@ -430,89 +426,88 @@ class Phien:
 
     def _write_pty(self, fd: int, payload: bytes) -> bool:
         """Push one packet into the master. False means the session closed under us."""
-        while payload:
-            # _dong_fd clears _fd before closing, so still seeing our number here means it has
-            # not been handed out to anything else yet.
-            if fd != self._fd:
-                return False
+        # _dong_fd clears _fd before closing, so as long as it still holds our number the fd
+        # has not been handed to anything else.
+        while payload and fd == self._fd:
             try:
-                payload = payload[os.write(fd, payload) :]
+                written = os.write(fd, payload)
             except BlockingIOError:
-                # The slave input buffer is full. Wait briefly for room so the outer loop soon
-                # notices a closed session and leaves.
+                # The slave input buffer is full. Wait a moment for room, so a closed session
+                # is noticed soon and the loop ends.
                 select.select([], [fd], [], 0.2)
-        return True
+            else:
+                payload = payload[written:]
+        return not payload
 
     def _write_pipe(self, payload: bytes) -> bool:
         stdin = self.proc.stdin if self.proc else None
-        if not stdin:
-            return False
-        stdin.write(payload)
-        stdin.flush()
-        return True
+        if stdin:
+            stdin.write(payload)
+            stdin.flush()
+        return bool(stdin)
 
-    def _vong_go(self):
+    def _write_loop(self):
         """The session's own writer thread: drains the queue into the shell.
 
         With a non-blocking master, os.write either takes what fits or raises BlockingIOError;
         it never sleeps in the kernel. That matters because Linux does not wake a write sleeping
         on the master even when the shell dies and the fd closes, so a blocking writer would
         leak one stuck thread for every big paste into a busy command followed by a close.
-        The thread ends on a None sentinel (from _dung_go), on a write or select error, or when
-        it finds self._fd cleared between two waits.
+        The thread ends on a None sentinel (from _release_writer), on a write or select error,
+        or when it finds self._fd cleared between two waits.
 
         The pipe branch (Windows) keeps blocking writes: closing the read end wakes a pipe
         writer with EPIPE/BrokenPipeError, so there is no forever-stuck case there."""
-        # Taken once; _dong_fd resets self._fd to -1 on close.
+        # Read once; _dong_fd sets self._fd to -1 on close.
         fd = self._fd
-        keep_going = True
-        while keep_going:
-            payload = self._go_doi.get()
-            if payload is None:
-                break
+        while (payload := self._go_doi.get()) is not None:
             try:
-                keep_going = self._write_pty(fd, payload) if CO_PTY else self._write_pipe(payload)
+                sent = self._write_pty(fd, payload) if CO_PTY else self._write_pipe(payload)
             except (OSError, ValueError, BrokenPipeError):
-                keep_going = False
+                sent = False
+            if not sent:
+                return
 
-    def _dung_go(self):
+    def _release_writer(self):
         """Wake the writer thread so it exits. If the queue is full, throw pending input away:
         the session is closing and that text has nowhere to go."""
-        delivered = False
-        while not delivered:
-            try:
+        queued = False
+        while not queued:
+            with contextlib.suppress(queue.Full):
                 self._go_doi.put_nowait(None)
-                delivered = True
-            except queue.Full:
-                # If the writer emptied it in between, the next attempt gets in.
+                queued = True
+            if not queued:
+                # Make room; if the writer emptied the queue meanwhile, the next try gets in.
                 with contextlib.suppress(queue.Empty):
                     self._go_doi.get_nowait()
 
     def ngat(self):
         """Ctrl-C. In pty mode the \\x03 byte already travels through go(); this path is for the
         pipe mode, where no tty driver turns the key into a signal."""
-        if self.song():
-            with contextlib.suppress(Exception):
-                if CO_PTY:
-                    self.go('\x03')
-                elif IS_WINDOWS:
-                    self.proc.send_signal(signal.CTRL_BREAK_EVENT)  # type: ignore[attr-defined]
-                else:
-                    # Pipe mode on POSIX only happens under tests.
-                    self.proc.send_signal(signal.SIGINT)
+        if not self.song():
+            return
+        with contextlib.suppress(Exception):
+            if CO_PTY:
+                self.go('\x03')
+            else:
+                # Ctrl-Break for the Windows process group; SIGINT for pipe mode on POSIX,
+                # which only happens under tests.
+                windows_break = getattr(signal, 'CTRL_BREAK_EVENT', None)
+                self.proc.send_signal(windows_break if IS_WINDOWS else signal.SIGINT)
 
     def doi_co(self, cols, rows):
-        low, high, _ = COLS_RANGE
-        self.cols = _clamp_int(cols, low, high, self.cols)
-        low, high, _ = ROWS_RANGE
-        self.rows = _clamp_int(rows, low, high, self.rows)
-        self._dat_co(self.cols, self.rows)
+        """Resize the terminal; a value the client got wrong keeps the current size."""
+        self.cols = _clamp_int(cols, COLS_RANGE[0], COLS_RANGE[1], self.cols)
+        self.rows = _clamp_int(rows, ROWS_RANGE[0], ROWS_RANGE[1], self.rows)
+        self._apply_size(self.cols, self.rows)
 
-    def _dat_co(self, cols, rows):
-        # The pipe mode has no window size to report.
-        if CO_PTY and self._fd >= 0:
-            with contextlib.suppress(OSError):
-                fcntl.ioctl(self._fd, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+    def _apply_size(self, cols, rows):
+        # Only a pty has a window size to report; pipe mode skips this.
+        if not (CO_PTY and self._fd >= 0):
+            return
+        winsize = struct.pack('HHHH', rows, cols, 0, 0)
+        with contextlib.suppress(OSError):
+            fcntl.ioctl(self._fd, termios.TIOCSWINSZ, winsize)
 
     # ---- viewers ----
     def gan(self):
@@ -522,15 +517,18 @@ class Phien:
         self.roi_luc = 0.0
         if self.screen:
             viewer.put_nowait({'type': 'out', 'data': self.screen})
-        if not self.song():
+        finished = not self.song()
+        if finished:
             viewer.put_nowait({'type': 'exit', 'code': self.ma_thoat})
         return viewer
 
     def go_ra(self, q):
-        if q in self._viewers:
+        """Detach a viewer; when it was the last one, start the unwatched clock."""
+        with contextlib.suppress(ValueError):
             self._viewers.remove(q)
-        if not self._viewers:
-            self.roi_luc = time.time()
+        if self._viewers:
+            return
+        self.roi_luc = time.time()
 
     # ---- closing ----
     def dong(self):
@@ -543,13 +541,11 @@ class Phien:
         loop callbacks). Killing the shell first makes the read fail with EIO, so close has
         nothing to wait for; and if something still hangs (a grandchild that called setsid and
         holds the slave), only this background thread is stuck, never the loop."""
-        closer = threading.Thread(target=self._giet_va_dong, args=(self.proc,), daemon=True)
-        closer.start()
+        threading.Thread(target=self._kill_then_close, args=(self.proc,), daemon=True).start()
 
-    def _giet_va_dong(self, p):
-        still_running = p is not None and p.poll() is None
-        if still_running:
-            self._kill(p)
+    def _kill_then_close(self, proc):
+        if proc is not None and proc.poll() is None:
+            self._kill(proc)
         self._dong_fd()
 
     def _leads_own_group(self, proc) -> bool:
@@ -559,33 +555,35 @@ class Phien:
         Linux, killpg sent SIGHUP to the caller's own group and took the whole test run down.
         In real Naota the POSIX branch always calls setsid, but a wrong "cannot happen" here
         would kill the server, so a check beats trust."""
-        try:
-            group = os.getpgid(proc.pid)
-        except (AttributeError, OSError):
-            return False
-        return group == proc.pid
+        # Windows has no getpgid (AttributeError); a process already gone raises OSError.
+        with contextlib.suppress(AttributeError, OSError):
+            return os.getpgid(proc.pid) == proc.pid
+        return False
 
     def _kill(self, proc):
         # Kill the whole group when possible: setsid gave the shell its own group, which also
         # holds whatever it started (npm, python...). Killing only the shell leaves orphans.
         whole_group = not IS_WINDOWS and self._leads_own_group(proc)
 
-        def send(signal_name, fallback):
-            # Looked up by name only on the group path: Windows has no SIGHUP or SIGKILL.
-            if whole_group:
-                os.killpg(proc.pid, getattr(signal, signal_name))
-            else:
-                fallback()
+        def send(signal_name, fallback) -> bool:
+            """Deliver one signal; False when the process is already gone."""
+            try:
+                if whole_group:
+                    # Looked up by name on this path only: Windows has no SIGHUP or SIGKILL.
+                    os.killpg(proc.pid, getattr(signal, signal_name))
+                else:
+                    fallback()
+            except (ProcessLookupError, OSError):
+                return False
+            return True
 
-        try:
-            send('SIGHUP', proc.terminate)
-        except (ProcessLookupError, OSError):
+        if not send('SIGHUP', proc.terminate):
             return
         try:
             proc.wait(timeout=3)
         except Exception:
-            with contextlib.suppress(ProcessLookupError, OSError):
-                send('SIGKILL', proc.kill)
+            # Still alive after three seconds of SIGHUP: no more asking.
+            send('SIGKILL', proc.kill)
 
     def _dong_fd(self):
         # Two paths end here: the killer thread from dong(), and _het() on the loop when the
@@ -597,7 +595,11 @@ class Phien:
             with contextlib.suppress(OSError):
                 os.close(taken)
         # Every close path passes here, so the writer thread is released here too.
-        self._dung_go()
+        self._release_writer()
+
+
+# How often the store looks for dead or abandoned sessions while any are open.
+_SWEEP_EVERY_S = 60
 
 
 class Kho:
@@ -621,43 +623,47 @@ class Kho:
             'Close one and try again.',
         )
 
+    def _live_count(self) -> int:
+        return sum(1 for session in self._phien.values() if session.song())
+
     def mo(self, sid, cwd, cols, rows, loop, extra_env=None):
         """Re-attach to session `sid` while it lives, otherwise open a new one.
 
         Raises RuntimeError at the session cap; the caller shows that message instead of
         quietly opening more."""
         self.don()
-        existing = self.lay(sid)
-        if existing is not None and existing.song():
-            existing.doi_co(cols, rows)
-            return existing
-        if existing is not None:
-            self._drop(existing)
-        alive = sum(1 for session in self._phien.values() if session.song())
+        current = self.lay(sid)
+        if current is not None:
+            if current.song():
+                current.doi_co(cols, rows)
+                return current
+            self._drop(current)
+        alive = self._live_count()
         if alive >= MAX_PHIEN:
             raise RuntimeError(self._cap_message(alive))
-        fresh = Phien(uuid.uuid4().hex[:12], cwd, cols, rows, loop, extra_env=extra_env)
-        self._phien[fresh.id] = fresh
+        session = Phien(uuid.uuid4().hex[:12], cwd, cols, rows, loop, extra_env=extra_env)
+        self._phien[session.id] = session
         self._ensure_sweeper(loop)
-        return fresh
+        return session
 
     def dong(self, sid):
         session = self.lay(sid)
-        if session:
-            self._drop(session)
-            return True
-        return False
+        if not session:
+            return False
+        self._drop(session)
+        return True
 
     def dong_het(self):
-        for session in [*self._phien.values()]:
+        for session in list(self._phien.values()):
             self._drop(session)
 
     def don(self):
         """Drop sessions whose shell died and sessions nobody watched for too long."""
-        for session in [*self._phien.values()]:
-            dead_and_unwatched = not session.song() and not session.viewer_count()
-            left_at = session.roi_luc
-            if dead_and_unwatched or (left_at and time.time() - left_at > REAP_GIAY):
+        for session in list(self._phien.values()):
+            abandoned = not session.song() and not session.viewer_count()
+            unwatched_since = session.roi_luc
+            stale = unwatched_since and time.time() - unwatched_since > REAP_GIAY
+            if abandoned or stale:
                 self._drop(session)
 
     def _drop(self, session):
@@ -665,17 +671,16 @@ class Kho:
         session.dong()
 
     def _ensure_sweeper(self, loop):
-        running = self._sweeper is not None and not self._sweeper.done()
-        if running:
+        if self._sweeper is not None and not self._sweeper.done():
             return
-        try:
+        # No running loop to hold the task (RuntimeError): then there is simply no sweeper.
+        self._sweeper = None
+        with contextlib.suppress(RuntimeError):
             self._sweeper = loop.create_task(self._sweep_forever())
-        except RuntimeError:
-            self._sweeper = None
 
     async def _sweep_forever(self):
         while self._phien:
-            await asyncio.sleep(60)
+            await asyncio.sleep(_SWEEP_EVERY_S)
             with contextlib.suppress(Exception):
                 self.don()
         self._sweeper = None
@@ -686,49 +691,47 @@ KHO = Kho()
 
 def trang_thai(cwd):
     """Payload of GET /terminal/status: enough for the UI to tell the truth about the mode."""
-    argv = shell_argv()
-    shell_name = Path(argv[0]).name if argv else ''
-    return dict(
-        bat=bat(),
-        che_do=che_do(),
-        shell=shell_name,
-        cwd=str(cwd),
-        phien=KHO.danh_sach(),
-        max_phien=MAX_PHIEN,
-        reap_phut=REAP_GIAY // 60,
-    )
+    command = shell_argv()
+    return {
+        'bat': bat(),
+        'che_do': che_do(),
+        'shell': Path(command[0]).name if command else '',
+        'cwd': str(cwd),
+        'phien': KHO.danh_sach(),
+        'max_phien': MAX_PHIEN,
+        'reap_phut': REAP_GIAY // 60,
+    }
 
 
 # ---- small helpers ----
 def _clamp_int(value, low: int, high: int, fallback: int) -> int:
-    try:
-        number = int(value)
-    except (ValueError, TypeError):
-        return fallback
-    return min(high, max(low, number))
+    """int(value) kept within [low, high], or `fallback` when it is not a number."""
+    with contextlib.suppress(ValueError, TypeError):
+        return min(high, max(low, int(value)))
+    return fallback
 
 
-def _cat_dem(s):
+def _cat_dem(text):
     """Keep the tail of the screen within MAN_TOI_DA, starting at a line boundary.
 
     Cutting through an ANSI escape sequence would paint junk like `[38;5;` on the next repaint.
     Moving forward to the next newline (when one is close) avoids that in practice."""
-    if len(s) > MAN_TOI_DA:
-        tail = s[-MAN_TOI_DA:]
-        newline_at = tail.find('\n')
-        near_start = -1 < newline_at < 4096
-        return tail[newline_at + 1 :] if near_start else tail
-    return s
+    if len(text) <= MAN_TOI_DA:
+        return text
+    tail = text[-MAN_TOI_DA:]
+    cut = tail.find('\n')
+    # Only a newline within the first 4 KiB is worth losing that much screen for.
+    return tail[cut + 1 :] if -1 < cut < 4096 else tail
 
 
-def _day(q, goi):
+def _day(viewer, packet):
     """Give a packet to a viewer; when its queue is full, drop the OLDEST packet.
 
     A slow viewer (frozen tab, poor network) must never stall the shell; losing a few old lines
     is better than freezing the whole session."""
-    with contextlib.suppress(asyncio.QueueFull):
-        q.put_nowait(goi)
-        return
-    with contextlib.suppress(Exception):
-        q.get_nowait()
-        q.put_nowait(goi)
+    try:
+        viewer.put_nowait(packet)
+    except asyncio.QueueFull:
+        with contextlib.suppress(Exception):
+            viewer.get_nowait()
+            viewer.put_nowait(packet)

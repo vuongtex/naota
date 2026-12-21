@@ -1,8 +1,9 @@
-"""The workspace and journal of one real operation id; holding its brain lock is what holds the solver lock.
+"""Private folders and journals for each attempt of a real operation id.
 
-Each attempt of an operation gets a private folder `<root>/<operation id>/attempt-<n>` with a read-only `input.json`
-and an `outputs` folder, plus a journal under `<root>/.journal` that proves what was prepared there. Nothing is
-removed unless the journal (or the caller's receipt) proves it belongs to that operation.
+An attempt lives at `<root>/<operation id>/attempt-<n>`: a read-only `input.json` next to an
+`outputs` folder. A journal kept in `<root>/.journal` records what was laid out there, and the
+brain lock taken through this object doubles as the solver lock. A folder is only ever removed
+when the journal (or a receipt handed back by the caller) shows it belongs to that operation.
 """
 
 from __future__ import annotations
@@ -26,31 +27,32 @@ from improvement_sandbox import (
 )
 from improvement_store import _hash, _json
 
-# The keys of a receipt, exactly.
-_RECEIPT = {
-    'operation_id',
-    'attempt',
-    'role',
-    'purpose',
-    'path',
-    'input_path',
-    'output_root',
-    'input_hash',
-    'request_hash',
-}
-_JOURNAL_KEYS = {'state', 'input_hash', 'receipt'}
-_JOURNAL_STATES = ('preparing', 'prepared', 'cleaned')
-# The (role, purpose) pairs an operation may run as.
-_ROLES = (
+_INPUT_NAME = 'input.json'
+_OUTPUT_NAME = 'outputs'
+_LIFETIME_SPACE = '.lifetimes'
+_JOURNAL_LIMIT = 16384
+_VALID_ATTEMPTS = (1, 2)
+_STATES = ('preparing', 'prepared', 'cleaned')
+_RECORD_FIELDS = frozenset(('state', 'input_hash', 'receipt'))
+_RECEIPT_FIELDS = frozenset(
+    (
+        'operation_id',
+        'attempt',
+        'role',
+        'purpose',
+        'path',
+        'input_path',
+        'output_root',
+        'input_hash',
+        'request_hash',
+    )
+)
+# Each operation runs as exactly one of these role and purpose pairs.
+_ALLOWED_RUNS = (
     ('improver', 'improve_propose'),
     ('semantic_reviewer', 'improve_evaluate'),
     ('composer', 'improve_compose'),
 )
-_ATTEMPTS = (1, 2)
-_MAX_JOURNAL_BYTES = 16384
-_INPUT = 'input.json'
-_OUTPUTS = 'outputs'
-_LIFETIMES = '.lifetimes'
 
 
 class OperationWorkspaceCleanupError(RuntimeError):
@@ -58,251 +60,257 @@ class OperationWorkspaceCleanupError(RuntimeError):
         super().__init__('operation_workspace_cleanup_failed')
 
 
-def _slot(identifier, attempt):
-    """The lock name of one attempt."""
-    return f'{identifier}:{attempt}'
+def _lock_key(op_id, n):
+    return f'{op_id}:{n}'
 
 
-def _is_receipt(value):
-    return type(value) is dict and set(value) == _RECEIPT
+def _receipt_shaped(candidate):
+    return type(candidate) is dict and candidate.keys() == _RECEIPT_FIELDS
 
 
-def _inside(child, root):
-    return child.resolve().is_relative_to(root.resolve())
+def _within(child, parent):
+    return child.resolve().is_relative_to(parent.resolve())
+
+
+def _layout(folder):
+    """The three locations a receipt names for an attempt folder, as strings."""
+    return str(folder), str(folder / _INPUT_NAME), str(folder / _OUTPUT_NAME)
+
+
+def _describes(entry, op_id, n, folder, wanted):
+    """True when a journal entry is about this very attempt and agrees with `wanted` if given."""
+    ticket = entry['receipt']
+    checks = (
+        lambda: _receipt_shaped(ticket) and entry['state'] in _STATES,
+        lambda: ticket['operation_id'] == op_id and type(ticket['attempt']) is int,
+        lambda: ticket['attempt'] == n
+        and (ticket['path'], ticket['input_path'], ticket['output_root']) == _layout(folder),
+        lambda: ticket['input_hash'] == entry['input_hash'],
+        lambda: (ticket['role'], ticket['purpose']) in _ALLOWED_RUNS,
+    )
+    if not all(check() for check in checks):
+        return False
+    if wanted is None:
+        return True
+    return _receipt_shaped(wanted) and _json(ticket) == _json(wanted)
+
+
+def _read_capped(path, cap, error):
+    check_ancestry(path)
+    with path.open('rb') as stream:
+        blob = stream.read(cap + 1)
+    if len(blob) > cap:
+        raise ValueError(error)
+    return blob
+
+
+def _unlock_inside(real):
+    """An rmtree error hook: make a child writable (input.json is read-only) and retry it."""
+
+    def retry(action, name, _error):
+        child = Path(name)
+        check_ancestry(child)
+        if not child.resolve().is_relative_to(real):
+            raise ValueError('invalid_operation_cleanup_child')
+        child.chmod(stat.S_IREAD | stat.S_IWRITE)
+        action(name)
+
+    return retry
 
 
 class OperationWorkspace:
     def __init__(self, root, *, brain_barrier):
         if type(brain_barrier) is not TrialWorkspace:
             raise TypeError('concrete_solver_brain_barrier_required')
-        self.root = Path(root).absolute()
-        # The operations live beside the trials of the same brain, under the same barrier.
-        if self.root != brain_barrier.root.parent / 'operations':
+        base = Path(root).absolute()
+        self.root = base
+        # Operations sit next to the trials of the same brain and share that barrier.
+        if base != brain_barrier.root.parent / 'operations':
             raise ValueError('operation_workspace_root_mismatch')
-        check_ancestry(self.root)
+        check_ancestry(base)
         self.brain_barrier = brain_barrier
-        # id(handles) -> (handles, identifier, attempt) for each execution this object granted.
-        self._granted = {}
-        self._granted_lock = threading.RLock()
+        # Keyed by id(pair): (pair, op_id, n) for every execution this object handed out.
+        self._issued = {}
+        self._issued_guard = threading.RLock()
 
     def _paths(self, identifier, attempt):
-        """(attempt folder, journal file) of one attempt, after checking both are safe to use."""
+        """The attempt folder and its journal file, once both are checked safe."""
         _id(identifier)
-        if type(attempt) is not int or attempt not in _ATTEMPTS:
+        if type(attempt) is not int or attempt not in _VALID_ATTEMPTS:
             raise ValueError('invalid_operation_attempt')
-        folder = self.root / identifier / f'attempt-{attempt}'
-        journal_name = _bytes_hash(_slot(identifier, attempt).encode()) + '.json'
-        journal = self.root / '.journal' / journal_name
-        check_ancestry(folder)
-        check_ancestry(journal)
-        if folder == self.root or not _inside(folder, self.root):
+        spot = self.root / identifier / f'attempt-{attempt}'
+        digest = _bytes_hash(_lock_key(identifier, attempt).encode())
+        log = self.root / '.journal' / f'{digest}.json'
+        for each in (spot, log):
+            check_ancestry(each)
+        if spot == self.root or not _within(spot, self.root):
             raise ValueError('invalid_operation_workspace')
-        return folder, journal
+        return spot, log
 
-    def _lifetime_lock(self, identifier, attempt):
-        return _try_workspace_lifetime_lock(self.root, _LIFETIMES, _slot(identifier, attempt))
+    def _try_lifetime(self, op_id, n):
+        return _try_workspace_lifetime_lock(self.root, _LIFETIME_SPACE, _lock_key(op_id, n))
+
+    def _change_lock(self, op_id, n):
+        return _workspace_mutation_lock(self.root, _lock_key(op_id, n))
 
     def acquire_execution(self, brain, identifier, attempt):
-        """Both locks of one execution (the brain's, then the attempt's lifetime), or None when either is taken."""
+        """The brain lock and then the attempt lifetime lock, or None if either is busy."""
         self._paths(identifier, attempt)
-        brain_handle = self.brain_barrier.acquire_brain_execution(brain)
-        if brain_handle is None:
-            return None
-        try:
-            lifetime = self._lifetime_lock(identifier, attempt)
-            if lifetime is None:
-                brain_handle.close()
-                return None
-            handles = brain_handle, lifetime
-            with self._granted_lock:
-                self._granted[id(handles)] = (handles, identifier, attempt)
-            return handles
-        except BaseException:
-            brain_handle.close()
-            raise
+        brain_lock = self.brain_barrier.acquire_brain_execution(brain)
+        if brain_lock is not None:
+            try:
+                life = self._try_lifetime(identifier, attempt)
+                if life is not None:
+                    pair = brain_lock, life
+                    with self._issued_guard:
+                        self._issued[id(pair)] = (pair, identifier, attempt)
+                    return pair
+                brain_lock.close()
+            except BaseException:
+                brain_lock.close()
+                raise
+        return None
 
-    def _grant_of(self, handles):
-        grant = self._granted.get(id(handles))
-        if grant is None or grant[0] is not handles:
-            return None
-        return grant
+    def _lookup(self, pair):
+        found = self._issued.get(id(pair))
+        return found if found is not None and found[0] is pair else None
 
     def release_execution(self, handles):
-        with self._granted_lock:
-            if self._grant_of(handles) is None:
+        with self._issued_guard:
+            if self._lookup(handles) is None:
                 raise ValueError('operation_lifetime_unowned')
             TrialWorkspace.release_execution(handles)
-            del self._granted[id(handles)]
+            self._issued.pop(id(handles))
 
     def cleanup_owned(self, identifier, attempt, expected, handles):
-        """Called by the runner only once worker and checker are closed, while both locks are still held."""
-        with self._granted_lock:
-            grant = self._grant_of(handles)
-            still_held = grant is not None and not any(handle.closed for handle in handles)
-            if not still_held or grant[1:] != (identifier, attempt):
+        """For the runner, after worker and checker closed but with both locks still held."""
+        with self._issued_guard:
+            found = self._lookup(handles)
+            live = found is not None and all(not h.closed for h in handles)
+            if not live or found[1:] != (identifier, attempt):
                 raise ValueError('operation_lifetime_unowned')
             if expected is None:
-                folder, journal = self._paths(identifier, attempt)
-                record = self._read_journal(identifier, attempt, folder, journal)
-                expected = None if record is None else record['receipt']
-            return self._remove(identifier, attempt, expected)
+                spot, log = self._paths(identifier, attempt)
+                entry = self._load_entry(identifier, attempt, spot, log)
+                if entry is not None:
+                    expected = entry['receipt']
+            return self._erase(identifier, attempt, expected)
 
-    def _mutation_lock(self, identifier, attempt):
-        return _workspace_mutation_lock(self.root, _slot(identifier, attempt))
-
-    @staticmethod
-    def _receipt_matches(record, identifier, attempt, folder, expected):
-        """Whether a journal record describes exactly this attempt (and `expected`, when given)."""
-        receipt = record['receipt']
-        if not _is_receipt(receipt) or record['state'] not in _JOURNAL_STATES:
-            return False
-        if receipt['operation_id'] != identifier or type(receipt['attempt']) is not int:
-            return False
-        where = (receipt['path'], receipt['input_path'], receipt['output_root'])
-        if receipt['attempt'] != attempt or where != (
-            str(folder),
-            str(folder / _INPUT),
-            str(folder / _OUTPUTS),
-        ):
-            return False
-        if receipt['input_hash'] != record['input_hash']:
-            return False
-        if (receipt['role'], receipt['purpose']) not in _ROLES:
-            return False
-        if expected is None:
-            return True
-        return _is_receipt(expected) and _json(receipt) == _json(expected)
-
-    def _read_journal(self, identifier, attempt, folder, journal, expected=None):
-        """The journal record of one attempt, None when there is none; anything malformed raises."""
-        if not journal.exists():
+    def _load_entry(self, op_id, n, spot, log, wanted=None):
+        """The journal entry of an attempt or None if absent; anything malformed raises."""
+        if not log.exists():
             return None
-        check_ancestry(journal)
-        with journal.open('rb') as source:
-            raw = source.read(_MAX_JOURNAL_BYTES + 1)
-        if len(raw) > _MAX_JOURNAL_BYTES:
-            raise ValueError('invalid_operation_journal')
-        record = json.loads(raw)
-        if type(record) is not dict or set(record) != _JOURNAL_KEYS:
-            raise ValueError('invalid_operation_journal')
-        if not self._receipt_matches(record, identifier, attempt, folder, expected):
+        entry = json.loads(_read_capped(log, _JOURNAL_LIMIT, 'invalid_operation_journal'))
+        well_formed = type(entry) is dict and entry.keys() == _RECORD_FIELDS
+        if not well_formed or not _describes(entry, op_id, n, spot, wanted):
             raise ValueError('invalid_operation_journal')
         from improvement_experiment_protocol import _digest
 
-        receipt = record['receipt']
-        _digest(receipt['input_hash'])
-        _digest(receipt['request_hash'])
-        return record
+        for field in ('input_hash', 'request_hash'):
+            _digest(entry['receipt'][field])
+        return entry
+
+    def _write_entry(self, log, entry):
+        _atomic(log, _json(entry).encode())
 
     def prepare(self, identifier, attempt, value):
-        """Lay out one attempt's folder and input, journaled, and give its receipt. Preparing twice is a no-op."""
+        """Lay out an attempt and journal it, returning the receipt; a repeat call changes nothing."""
         manifest = operation_materialization(value)
         if manifest['operation_id'] != identifier:
             raise ValueError('operation_identity_changed')
-        payload = _json(manifest).encode('utf-8')
-        payload_hash = _bytes_hash(payload)
-        folder, journal = self._paths(identifier, attempt)
-        with self._mutation_lock(identifier, attempt):
-            earlier = self._read_journal(identifier, attempt, folder, journal)
-            if earlier is not None:
-                if earlier['state'] != 'prepared' or earlier['input_hash'] != payload_hash:
-                    raise ValueError('operation_workspace_conflict')
-                self.validate(earlier['receipt'])
-                return earlier['receipt']
-            # A folder with no journal was left by something this workspace cannot vouch for.
-            if folder.exists():
-                raise ValueError('operation_workspace_orphaned')
-            _private_directory(folder)
-            (folder / _OUTPUTS).mkdir(mode=0o700)
-            request = manifest['request']
-            receipt = {
-                'operation_id': identifier,
-                'attempt': attempt,
-                'role': request['role'],
-                'purpose': request['purpose'],
-                'path': str(folder),
-                'input_path': str(folder / _INPUT),
-                'output_root': str(folder / _OUTPUTS),
-                'input_hash': payload_hash,
-                'request_hash': _hash(request),
-            }
-            journal.parent.mkdir(exist_ok=True)
-            # The journal says "preparing" before the input exists and "prepared" only once it is written.
-            record = {'state': 'preparing', 'input_hash': payload_hash, 'receipt': receipt}
-            _atomic(journal, _json(record).encode())
-            _atomic(folder / _INPUT, payload)
-            (folder / _INPUT).chmod(0o400)
-            record['state'] = 'prepared'
-            _atomic(journal, _json(record).encode())
-            return receipt
+        body = _json(manifest).encode('utf-8')
+        body_hash = _bytes_hash(body)
+        spot, log = self._paths(identifier, attempt)
+        with self._change_lock(identifier, attempt):
+            prior = self._load_entry(identifier, attempt, spot, log)
+            if prior is None:
+                return self._lay_out(identifier, attempt, spot, log, manifest, body, body_hash)
+            if prior['state'] != 'prepared' or prior['input_hash'] != body_hash:
+                raise ValueError('operation_workspace_conflict')
+            self.validate(prior['receipt'])
+            return prior['receipt']
+
+    def _lay_out(self, op_id, n, spot, log, manifest, body, body_hash):
+        # Without a journal this folder came from something we cannot vouch for.
+        if spot.exists():
+            raise ValueError('operation_workspace_orphaned')
+        _private_directory(spot)
+        (spot / _OUTPUT_NAME).mkdir(mode=0o700)
+        req = manifest['request']
+        where, input_at, outputs_at = _layout(spot)
+        ticket = dict(
+            operation_id=op_id,
+            attempt=n,
+            role=req['role'],
+            purpose=req['purpose'],
+            path=where,
+            input_path=input_at,
+            output_root=outputs_at,
+            input_hash=body_hash,
+            request_hash=_hash(req),
+        )
+        log.parent.mkdir(exist_ok=True)
+        # "preparing" is journaled before input.json exists, "prepared" only after it is in place.
+        entry = dict(state='preparing', input_hash=body_hash, receipt=ticket)
+        self._write_entry(log, entry)
+        frozen = spot / _INPUT_NAME
+        _atomic(frozen, body)
+        frozen.chmod(0o400)
+        entry['state'] = 'prepared'
+        self._write_entry(log, entry)
+        return ticket
 
     def validate(self, receipt):
-        """The manifest of a prepared attempt, after checking its input and receipt are unchanged."""
-        if not _is_receipt(receipt):
+        """Check a prepared attempt's input and receipt are untouched and return its manifest."""
+        if not _receipt_shaped(receipt):
             raise ValueError('invalid_operation_receipt')
-        identifier, attempt = receipt['operation_id'], receipt['attempt']
-        folder, journal = self._paths(identifier, attempt)
-        record = self._read_journal(identifier, attempt, folder, journal, receipt)
-        if record is None or record['state'] != 'prepared':
+        op_id, n = receipt['operation_id'], receipt['attempt']
+        spot, log = self._paths(op_id, n)
+        entry = self._load_entry(op_id, n, spot, log, receipt)
+        if entry is None or entry['state'] != 'prepared':
             raise ValueError('operation_workspace_unprepared')
-        input_file = folder / _INPUT
-        check_ancestry(input_file)
-        limit = 2 * MAX_ASSET_BYTES
-        with input_file.open('rb') as source:
-            raw = source.read(limit + 1)
-        if len(raw) > limit or _bytes_hash(raw) != receipt['input_hash']:
+        blob = _read_capped(spot / _INPUT_NAME, MAX_ASSET_BYTES * 2, 'operation_input_changed')
+        if _bytes_hash(blob) != receipt['input_hash']:
             raise ValueError('operation_input_changed')
-        manifest = operation_materialization(json.loads(raw))
-        request = manifest['request']
-        same = (
-            manifest['operation_id'] == identifier
-            and _hash(request) == receipt['request_hash']
-            and request['role'] == receipt['role']
-            and request['purpose'] == receipt['purpose']
-        )
-        if not same:
+        manifest = operation_materialization(json.loads(blob))
+        req = manifest['request']
+        if not (
+            manifest['operation_id'] == op_id
+            and _hash(req) == receipt['request_hash']
+            and req['role'] == receipt['role']
+            and req['purpose'] == receipt['purpose']
+        ):
             raise ValueError('operation_receipt_changed')
         return manifest
 
     def cleanup_proven(self, identifier, attempt, expected):
-        """Remove an attempt nobody is running (its lifetime lock is free); False when it is still in use."""
+        """Remove an attempt no one runs (its lifetime lock is free); False while still in use."""
         self._paths(identifier, attempt)
-        lifetime = self._lifetime_lock(identifier, attempt)
-        if lifetime is None:
+        life = self._try_lifetime(identifier, attempt)
+        if life is None:
             return False
         try:
-            return self._remove(identifier, attempt, expected)
+            return self._erase(identifier, attempt, expected)
         finally:
-            lifetime.close()
+            life.close()
 
-    def _remove(self, identifier, attempt, expected):
-        folder, journal = self._paths(identifier, attempt)
-        with self._mutation_lock(identifier, attempt):
-            record = self._read_journal(identifier, attempt, folder, journal, expected)
-            check_ancestry(folder)
-            # Removal needs proof on both sides: a journal and a receipt that agree.
-            proven = (record is None) == (expected is None)
-            if not proven or (record is None and folder.exists()):
+    def _erase(self, op_id, n, wanted):
+        spot, log = self._paths(op_id, n)
+        with self._change_lock(op_id, n):
+            entry = self._load_entry(op_id, n, spot, log, wanted)
+            check_ancestry(spot)
+            # Both sides must agree: a journal entry exactly when a receipt was given.
+            if (entry is None) != (wanted is None) or (entry is None and spot.exists()):
                 raise ValueError('operation_cleanup_unproven')
-            target = folder.resolve()
-            if target == self.root.resolve() or not _inside(target, self.root):
+            real = spot.resolve()
+            if real == self.root.resolve() or not _within(real, self.root):
                 raise ValueError('invalid_operation_cleanup_target')
-
-            def make_writable(function, name, error):
-                # input.json is read-only; every child is checked to stay inside the target first.
-                child = Path(name)
-                check_ancestry(child)
-                if not child.resolve().is_relative_to(target):
-                    raise ValueError('invalid_operation_cleanup_child')
-                child.chmod(stat.S_IREAD | stat.S_IWRITE)
-                function(name)
-
-            if folder.exists():
-                shutil.rmtree(folder, onexc=make_writable)
-            if record is not None:
-                record['state'] = 'cleaned'
-                _atomic(journal, _json(record).encode())
-            after = self._read_journal(identifier, attempt, folder, journal, expected)
-            if folder.exists() or (after is not None and after['state'] != 'cleaned'):
+            if spot.exists():
+                shutil.rmtree(spot, onexc=_unlock_inside(real))
+            if entry is not None:
+                entry['state'] = 'cleaned'
+                self._write_entry(log, entry)
+            after = self._load_entry(op_id, n, spot, log, wanted)
+            if spot.exists() or (after is not None and after['state'] != 'cleaned'):
                 raise ValueError('operation_cleanup_incomplete')
             return True

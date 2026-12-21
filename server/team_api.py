@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import re
 import sys
 import threading
@@ -64,18 +65,13 @@ _CARD_STEP_LIMIT = 20
 
 def _step_cards(steps: list) -> list:
     """Per step of a job card: member, kind, status and the opening words of the brief."""
-    cards = []
-    for step in steps[:_CARD_STEP_LIMIT]:
-        brief = ' '.join(str(step.get('brief') or '').split())
-        cards.append(
-            {
-                'agent_key': step.get('agent_key') or '',
-                'kind': step.get('kind') or '',
-                'status': step.get('status') or '',
-                'brief': brief[:STEP_BRIEF_MAX],
-            }
-        )
-    return cards
+
+    def card(step: dict) -> dict:
+        shown = {name: step.get(name) or '' for name in ('agent_key', 'kind', 'status')}
+        shown['brief'] = ' '.join(str(step.get('brief') or '').split())[:STEP_BRIEF_MAX]
+        return shown
+
+    return [card(step) for step in steps[:_CARD_STEP_LIMIT]]
 
 
 # ---- Usage figures of a team ----
@@ -100,55 +96,58 @@ _usage_lock = threading.Lock()
 
 
 def _usage_ttl(took_s: float) -> float:
-    scaled = float(took_s) * _USAGE_COST_FACTOR
-    return min(_USAGE_TTL_MAX_S, max(_USAGE_TTL_S, scaled))
+    """How long figures that took `took_s` to sum stay fresh (see the rules above)."""
+    return max(_USAGE_TTL_S, min(_USAGE_TTL_MAX_S, float(took_s) * _USAGE_COST_FACTOR))
 
 
 def _trim_usage_cache() -> None:
     """Drop the older half once the cache passes its cap. Caller holds _usage_lock."""
-    if len(_usage_cache) <= _USAGE_CACHE_CAP:
-        return
-    by_age = sorted(_usage_cache, key=lambda tid: _usage_cache[tid][0])
-    for stale in by_age[: _USAGE_CACHE_CAP // 2]:
-        _usage_cache.pop(stale, None)
+    if len(_usage_cache) > _USAGE_CACHE_CAP:
+        oldest_first = sorted(_usage_cache.items(), key=lambda item: item[1][0])
+        for team_key, _ in oldest_first[: _USAGE_CACHE_CAP // 2]:
+            _usage_cache.pop(team_key, None)
 
 
 def _team_usage_cached(team_id: str) -> dict:
+    """The usage figures of a team through the cache, summing them at most once at a time."""
     import team_usage
 
-    ticket = None
-    waited_once = False
-    while ticket is None:
-        with _usage_lock:
-            entry = _usage_cache.get(team_id)
-            if entry and time.monotonic() - entry[0] < entry[2]:
-                return entry[1]
-            pending = _usage_flights.get(team_id)
-            if pending is None or waited_once:
-                # Nobody is summing this team, or the call we waited for stored nothing: do it here.
-                ticket = threading.Event()
-                _usage_flights[team_id] = ticket
-            elif entry:
-                return entry[1]
-        if ticket is None:
-            pending.wait(_USAGE_FIRST_WAIT_S)
-            waited_once = True
-    began = time.monotonic()
+    claimed, figures = _claim_usage(team_id)
+    if claimed is None:
+        return figures
+    started = time.monotonic()
     try:
         figures = team_usage.team_usage(team_id)
         with _usage_lock:
-            _usage_cache[team_id] = (
-                time.monotonic(),
-                figures,
-                _usage_ttl(time.monotonic() - began),
-            )
+            finished = time.monotonic()
+            _usage_cache[team_id] = (finished, figures, _usage_ttl(finished - started))
             _trim_usage_cache()
         return figures
     finally:
         with _usage_lock:
-            if _usage_flights.get(team_id) is ticket:
-                del _usage_flights[team_id]
-        ticket.set()
+            if _usage_flights.get(team_id) is claimed:
+                _usage_flights.pop(team_id)
+        claimed.set()
+
+
+def _claim_usage(team_id: str):
+    """(None, figures) when cached figures will do; otherwise (event, None) with this call now the
+    one summing the team, the event set once it is done."""
+    has_waited = False
+    while True:
+        with _usage_lock:
+            cached = _usage_cache.get(team_id)
+            if cached and time.monotonic() - cached[0] < cached[2]:
+                return None, cached[1]
+            other = _usage_flights.get(team_id)
+            if other is None or has_waited:
+                # Nobody is summing this team, or the call we waited for stored nothing: do it here.
+                mine = _usage_flights[team_id] = threading.Event()
+                return mine, None
+            if cached:
+                return None, cached[1]
+        other.wait(_USAGE_FIRST_WAIT_S)
+        has_waited = True
 
 
 @dataclass
@@ -218,17 +217,14 @@ class TeamApiDeps:
 
 
 async def _json_body(request: Request) -> dict:
-    try:
+    parsed = None
+    with contextlib.suppress(Exception):
         parsed = await request.json()
-    except Exception:  # noqa: BLE001
-        return {}
     return parsed if isinstance(parsed, dict) else {}
 
 
 def _refusal(code: int, vi: str, en: str, **extra) -> JSONResponse:
-    payload = {'ok': False, 'error': localefmt.chu(vi, en)}
-    payload.update(extra)
-    return JSONResponse(payload, status_code=code)
+    return JSONResponse({'ok': False, 'error': localefmt.chu(vi, en), **extra}, status_code=code)
 
 
 def _store_refusal(ex: Exception, code: int = 400) -> JSONResponse:
@@ -238,51 +234,77 @@ def _store_refusal(ex: Exception, code: int = 400) -> JSONResponse:
 def _regs_of(rs, root: str, members) -> dict:
     """Registry rows of `members` keyed by agent_key: one query via agents_by_keys when the store
     has it, otherwise a lookup per member."""
-    wanted = [member['agent_key'] for member in members or []]
-    in_one_query = getattr(rs, 'agents_by_keys', None)
-    if not callable(in_one_query):
-        return {key: rs.agent_by_key(root, key) for key in wanted}
-    return in_one_query(root, wanted)
+    keys = [member['agent_key'] for member in members or []]
+    batch = getattr(rs, 'agents_by_keys', None)
+    if callable(batch):
+        return batch(root, keys)
+    return {key: rs.agent_by_key(root, key) for key in keys}
 
 
 def _queue_counts(queue: dict) -> dict:
     return {name: len(queue[name]) for name in ('running', 'waiting', 'blocked')}
 
 
+def _notify_with_ref(notify, session_id: str, text: str, ref: str):
+    """The host's notify, passing `ref` only when there is one and the host takes it."""
+    try:
+        return notify(session_id, text, ref=ref) if ref else notify(session_id, text)
+    except TypeError:  # a host notify that takes no `ref` (older hosts, tests)
+        return notify(session_id, text)
+
+
+async def _settled(outcome):
+    """`outcome`, awaited first when a host callback handed back a coroutine."""
+    return await outcome if asyncio.iscoroutine(outcome) else outcome
+
+
+def _mandate_module():
+    """team_mandate, imported on first use (it is only needed once a team has a mandate)."""
+    import team_mandate
+
+    return team_mandate
+
+
 def _warn(message: str) -> None:
     print(message, file=sys.stderr)
+
+
+@contextlib.contextmanager
+def _logged(label: str):
+    """Swallow an Exception raised inside, noting `label Type: message` on stderr."""
+    try:
+        yield
+    except Exception as ex:  # noqa: BLE001
+        _warn(f'{label} {type(ex).__name__}: {ex}')
 
 
 class TeamApi:
     def __init__(self, deps: TeamApiDeps):
         self.deps = deps
-        self._teams = None
-        self._runner = None
-        self._loop_task = None
-        self._loop = None
-        self._loop_thread = None
+        # Built lazily: the store, the runner, the background loop and where it runs.
+        self._teams = self._runner = self._loop_task = None
+        self._loop = self._loop_thread = None
         self._init_lock = threading.RLock()
         self._bg: set = set()
 
     def path(self) -> Path:
-        if not self.deps.store_path:
-            import config as cfgmod
+        if self.deps.store_path:
+            return Path(self.deps.store_path)
+        import config as cfgmod
 
-            return Path(cfgmod.STATE_DIR) / 'team.sqlite3'
-        return Path(self.deps.store_path)
+        return Path(cfgmod.STATE_DIR) / 'team.sqlite3'
 
     def exists(self) -> bool:
-        if self._teams is not None:
-            return True
-        return self.path().is_file()
+        return self._teams is not None or self.path().is_file()
 
     def teams(self) -> team_store.TeamStore:
         # Created lazily from worker threads (routes run through run_io): the lock keeps it to one
         # store, one runner and one accept_lock.
         with self._init_lock:
-            if self._teams is None:
-                self._teams = team_store.TeamStore(self.path())
-        return self._teams
+            store = self._teams
+            if store is None:
+                store = self._teams = team_store.TeamStore(self.path())
+        return store
 
     def _spawn(self, value: Any) -> None:
         if not asyncio.iscoroutine(value):
@@ -291,24 +313,26 @@ class TeamApi:
         # loop; a recheck scheduled there never ran and the job sat in acceptance_checking. Such
         # work is handed over to the main loop instead.
         loop = self._loop
-        foreign_thread = threading.get_ident() != self._loop_thread
-        if loop is not None and foreign_thread and not loop.is_closed():
-            try:
+        elsewhere = threading.get_ident() != self._loop_thread
+        if loop is not None and elsewhere and not loop.is_closed():
+            # Closed in the meantime (RuntimeError): schedule it here and report below.
+            with contextlib.suppress(RuntimeError):
                 loop.call_soon_threadsafe(self._spawn, value)
                 return
-            except RuntimeError:  # closed in the meantime: schedule it here and report below
-                pass
         try:
-            task = self.deps.spawn(value)
+            started = self.deps.spawn(value)
         except Exception as ex:  # noqa: BLE001
             value.close()
             _warn(f'[team] không tạo được việc nền: {type(ex).__name__}: {ex}')
-            return
-        # The loop keeps only weak references; hold background work (reply turns, WS packets, inbox
-        # messages) until it finishes so it cannot be garbage collected halfway.
-        if isinstance(task, asyncio.Future):
-            self._bg.add(task)
-            task.add_done_callback(self._bg.discard)
+        else:
+            if isinstance(started, asyncio.Future):
+                self._hold(started)
+
+    def _hold(self, future: asyncio.Future) -> None:
+        """The loop keeps only weak references; hold background work (reply turns, WS packets,
+        inbox messages) until it finishes so it cannot be garbage collected halfway."""
+        self._bg.add(future)
+        future.add_done_callback(self._bg.discard)
 
     def runner(self) -> TeamRunner:
         with self._init_lock:
@@ -325,31 +349,20 @@ class TeamApi:
         async def deliver():
             team = await asyncio.to_thread(self.teams().get, team_id)
             # A muted team never reaches the owner's inbox or devices, even when it tags the owner.
-            if not team or team.get('muted'):
-                return
-            session_id = team['session_id']
-            try:
-                if ref:
-                    outcome = self.deps.notify(session_id, text, ref=ref)
-                else:
-                    outcome = self.deps.notify(session_id, text)
-            except TypeError:  # a host notify that takes no `ref` (older hosts, tests)
-                outcome = self.deps.notify(session_id, text)
-            if asyncio.iscoroutine(outcome):
-                await outcome
+            if team and not team.get('muted'):
+                await _settled(_notify_with_ref(self.deps.notify, team['session_id'], text, ref))
 
         self._spawn(deliver())
 
     def _notice_handled(self, ref: str) -> None:
         # The request a notice was about got handled (an approval answered): stop the bell.
-        if self.deps.notice_done is None:
-            return
-        outcome = self.deps.notice_done(ref)
-        if asyncio.iscoroutine(outcome):
-            self._spawn(outcome)
+        if self.deps.notice_done is not None:
+            outcome = self.deps.notice_done(ref)
+            if asyncio.iscoroutine(outcome):
+                self._spawn(outcome)
 
     def _optional(self, factory):
-        return factory() if factory is not None else None
+        return None if factory is None else factory()
 
     def _make_runner(self) -> TeamRunner:
         if self._runner is not None:
@@ -387,22 +400,19 @@ class TeamApi:
 
     def mandates(self):
         """The department mandate store, kept in the team store's file."""
-        if getattr(self, '_mandates', None) is None:
-            import team_mandate
-
-            self._mandates = team_mandate.MandateStore(self.teams().path)
-        return self._mandates
+        store = getattr(self, '_mandates', None)
+        if store is None:
+            store = self._mandates = _mandate_module().MandateStore(self.teams().path)
+        return store
 
     def mandate_engine(self):
-        if self.deps.mandate_deps is None:
-            return None
-        if getattr(self, '_mandate_engine', None) is None:
-            import team_mandate
-
-            self._mandate_engine = team_mandate.MandateEngine(
-                self.mandates(), self.runner(), self.deps.mandate_deps()
+        """The engine that observes mandates, built once; None when the host gave no mandate deps."""
+        wiring = self.deps.mandate_deps
+        if wiring is not None and getattr(self, '_mandate_engine', None) is None:
+            self._mandate_engine = _mandate_module().MandateEngine(
+                self.mandates(), self.runner(), wiring()
             )
-        return self._mandate_engine
+        return None if wiring is None else self._mandate_engine
 
     def kick(self) -> None:
         """Wake the dispatcher now instead of at the next 5-second beat. Safe from any thread."""
@@ -412,16 +422,14 @@ class TeamApi:
     def guard(self):
         """The runner's output-acceptance lock (R3), for outside changes that invalidate team output
         (deleting an agent). With no team store there are no team turns, so nothing to lock."""
-        if not self.exists():
-            return contextlib.nullcontext()
-        return self.runner().accept_lock
+        return self.runner().accept_lock if self.exists() else contextlib.nullcontext()
 
     async def io(self, fn: Callable, *args, **kwargs) -> Any:
         """Run a writing route's body on a worker thread (R5), cancelled the same way as the runner."""
-        self._loop = asyncio.get_running_loop()
-        self._loop_thread = threading.get_ident()
-        if self._runner is not None:
-            self._runner._bind_loop()
+        self._loop, self._loop_thread = asyncio.get_running_loop(), threading.get_ident()
+        bound = self._runner
+        if bound is not None:
+            bound._bind_loop()
         return await run_io(fn, *args, **kwargs)
 
     # ---- views ----
@@ -437,33 +445,25 @@ class TeamApi:
         """
         slug = reg.get('slug') or m['slug_at_join']
         confirmed = by_slug.get(slug) if reg.get('status') == 'active' else None
-        if confirmed:
-            current = {
-                'slug': slug,
-                'name': confirmed.get('name') or slug,
-                'avatar': confirmed.get('avatar'),
-            }
-            if m.get('identity') != current:
-                self.teams().set_identity(team['team_id'], m['agent_key'], current)
-            return current
-        if m.get('identity'):
-            return dict(m['identity'])
-        return {
-            'slug': slug,
-            'name': m['slug_at_join'] or slug,
-            'avatar': None,
-            'avatar_seed': m['agent_key'],
-        }
+        snapshot = m.get('identity')
+        if not confirmed:
+            if snapshot:
+                return dict(snapshot)
+            name = m['slug_at_join'] or slug
+            return dict(slug=slug, name=name, avatar=None, avatar_seed=m['agent_key'])
+        live = dict(slug=slug, name=confirmed.get('name') or slug, avatar=confirmed.get('avatar'))
+        if snapshot != live:
+            self.teams().set_identity(team['team_id'], m['agent_key'], live)
+        return live
 
     @staticmethod
     def _model_badge(info: dict) -> Optional[dict]:
-        if not info.get('model_label'):
+        label = info.get('model_label')
+        if not label:
             return None
-        return {
-            'model': str(info.get('model') or ''),
-            'label': str(info.get('model_label') or ''),
-            'main': bool(info.get('model_main')),
-        }
+        return dict(
+            model=str(info.get('model') or ''), label=str(label), main=bool(info.get('model_main'))
+        )
 
     def member_views(
         self,
@@ -476,37 +476,38 @@ class TeamApi:
         none chosen the dashboard derives one from the slug, as on the Partners page). Identity
         follows the agent_key (`_identity`)."""
         root = team['brain_id']
-        if meta is None:
-            meta = self.deps.agents_meta(root)
-        by_slug = {entry['slug']: entry for entry in (meta or [])}
+        by_slug = self._files_by_slug(root, meta)
         rs = self.deps.resonance_store()
         # The Teams list passes `members` and `regs` already read for many teams at once.
-        if members is None:
-            members = self.teams().members(team['team_id'])
-        if regs is None:
-            regs = _regs_of(rs, root, members)
-        views = []
-        for m in members:
+        members = self.teams().members(team['team_id']) if members is None else members
+        regs = _regs_of(rs, root, members) if regs is None else regs
+
+        def view_of(m: dict) -> dict:
             reg = regs.get(m['agent_key']) or {}
             ident = self._identity(team, m, reg, by_slug)
-            active = reg.get('status') == 'active'
             # The member's model and title come from its file only while that file is confirmed.
-            info = (by_slug.get(ident.get('slug')) or {}) if active else {}
-            views.append(
-                dict(
-                    ident,
-                    agent_key=m['agent_key'],
-                    model=self._model_badge(info),
-                    title=str(info.get('title') or '') if active else '',
-                    role=m['role'],
-                    status=m['status'],
-                    agent_status=reg.get('status') or '',
-                    resonance_enabled=bool(reg.get('enabled')),
-                    joined_at=m['joined_at'],
-                    managed=bool(m.get('managed_by_team')),
-                )
-            )
-        return views
+            info = {}
+            if reg.get('status') == 'active':
+                info = by_slug.get(ident.get('slug')) or {}
+            extra = {
+                'agent_key': m['agent_key'],
+                'model': self._model_badge(info),
+                'title': str(info.get('title') or ''),
+                'role': m['role'],
+                'status': m['status'],
+                'agent_status': reg.get('status') or '',
+                'resonance_enabled': bool(reg.get('enabled')),
+                'joined_at': m['joined_at'],
+                'managed': bool(m.get('managed_by_team')),
+            }
+            return {**ident, **extra}
+
+        return [view_of(m) for m in members]
+
+    def _files_by_slug(self, root: str, meta: Optional[list]) -> dict:
+        """Assistant files of a brain keyed by slug (`meta` when the caller read them already)."""
+        listed = self.deps.agents_meta(root) if meta is None else meta
+        return {entry['slug']: entry for entry in (listed or [])}
 
     def authors(self, team: dict, meta: Optional[list] = None) -> dict:
         """{agent_key: {slug, name, avatar}} for EVERY assistant ever in the team, departed ones too,
@@ -514,27 +515,30 @@ class TeamApi:
         agent_key rather than slug (review 4f6268bd #1). The team picture and @ suggestions use
         only active members, not this."""
         root = team['brain_id']
-        if meta is None:
-            meta = self.deps.agents_meta(root)
-        by_slug = {entry['slug']: entry for entry in (meta or [])}
+        by_slug = self._files_by_slug(root, meta)
         rs = self.deps.resonance_store()
         everyone = self.teams().members(team['team_id'], include_removed=True)
         regs = _regs_of(rs, root, everyone)
-        book = {}
-        for m in everyone:
-            book[m['agent_key']] = self._identity(team, m, regs.get(m['agent_key']) or {}, by_slug)
-        return book
+        return {
+            m['agent_key']: self._identity(team, m, regs.get(m['agent_key']) or {}, by_slug)
+            for m in everyone
+        }
 
     def faces(
         self, team: dict, meta: list, members: Optional[list] = None, regs: Optional[dict] = None
     ) -> dict:
         """List picture of a team: up to four active faces, leader first, plus the head count."""
-        views = self.member_views(team, meta, members, regs)
-        active = [view for view in views if view['status'] == 'active']
         leader = team.get('leader_key')
-        active.sort(key=lambda view: (view['agent_key'] != leader, view['joined_at']))
-        shown = [{'slug': v['slug'], 'name': v['name'], 'avatar': v['avatar']} for v in active[:4]]
-        return {'faces': shown, 'member_count': len(active)}
+        active = sorted(
+            (
+                one
+                for one in self.member_views(team, meta, members, regs)
+                if one['status'] == 'active'
+            ),
+            key=lambda one: (one['agent_key'] != leader, one['joined_at']),
+        )
+        faces = [{key: one[key] for key in ('slug', 'name', 'avatar')} for one in active[:4]]
+        return {'faces': faces, 'member_count': len(active)}
 
     def counts(self, team_id: str) -> dict:
         return _queue_counts(self.deps.task_store().team_queue(team_id))
@@ -542,19 +546,15 @@ class TeamApi:
     def last_message(self, team: dict) -> Optional[dict]:
         """Preview line of the team list (T5): sender kind, name, first 120 characters, time."""
         page = self.deps.session_store().get_team_messages_page(team['session_id'], limit=1)
-        messages = page.get('messages') or []
-        if not messages:
+        newest = (page.get('messages') or [None])[-1]
+        if newest is None:
             return None
-        latest = messages[-1]
-        author = ''
-        if latest.get('author_kind') == 'agent' and latest.get('author_ref'):
-            author = self.runner()._name(team, latest['author_ref'])
-        preview = ' '.join(str(latest.get('content') or '').split())
+        kind, ref = newest.get('author_kind'), newest.get('author_ref')
         return {
-            'author_kind': latest.get('author_kind') or '',
-            'author': author,
-            'text': preview[:120],
-            'ts': latest.get('ts') or 0,
+            'author_kind': kind or '',
+            'author': self.runner()._name(team, ref) if kind == 'agent' and ref else '',
+            'text': ' '.join(str(newest.get('content') or '').split())[:120],
+            'ts': newest.get('ts') or 0,
         }
 
     def unread(self, team: dict) -> dict:
@@ -585,29 +585,26 @@ class TeamApi:
 
     def mandate_summary(self, team_id: str) -> Optional[dict]:
         """The team's mandate for its Team tab, with each source's last state; None without one."""
-        import team_mandate
-
+        mandates_mod = _mandate_module()
         store = self.mandates()
-        mandate = store.get(team_id)
-        if not mandate:
-            return None
-        return dict(
-            mandate,
-            sources_state=team_mandate.sources_view(store, mandate),
-            observing=self.deps.mandate_deps is not None,
-        )
+        found = store.get(team_id)
+        if found:
+            return {
+                **found,
+                'sources_state': mandates_mod.sources_view(store, found),
+                'observing': self.deps.mandate_deps is not None,
+            }
+        return None
 
     def creator(self, team: dict) -> dict:
         """Who made and runs the team: a person, not an assistant. Naota has a single owner account,
         so every team, older ones included, belongs to it; the name comes from the server's login
         settings, never from the client."""
-        name = ''
+        login = ''
         if self.deps.owner_name is not None:
-            try:
-                name = str(self.deps.owner_name() or '')[:80]
-            except Exception:  # noqa: BLE001
-                name = ''
-        return {'kind': str(team.get('created_by') or 'owner'), 'you': True, 'name': name}
+            with contextlib.suppress(Exception):
+                login = str(self.deps.owner_name() or '')[:80]
+        return {'kind': str(team.get('created_by') or 'owner'), 'you': True, 'name': login}
 
     def register_agent(self, root: str, slug: str) -> dict:
         owner = RS.Principal('owner', 'owner', root)
@@ -620,19 +617,19 @@ class TeamApi:
         install there is nothing to recover, and recovering a store created a moment ago would
         wrongly block running jobs and refund turns that are holding seats."""
         self._recovered = not self.exists()
-        self._last_remind = 0.0
-        self._last_reconcile = 0.0
+        self._last_remind = self._last_reconcile = 0.0
 
     async def _recover_once(self, runner) -> None:
         self._recovered = True
         await runner._io(runner.archive_orphans)
-        report = await runner._io(runner.recover)
-        if report['resumed']:
-            self._spawn(runner.resume_jobs(report['resumed']))
-        if report.get('replies'):
-            self._spawn(runner.retry_cut_replies(report['replies']))
-        for task_id in report.get('rechecks') or []:
-            self._spawn(runner.recheck(task_id))
+        found = await runner._io(runner.recover)
+        resumed, cut = found['resumed'], found.get('replies')
+        if resumed:
+            self._spawn(runner.resume_jobs(resumed))
+        if cut:
+            self._spawn(runner.retry_cut_replies(cut))
+        for job in found.get('rechecks') or ():
+            self._spawn(runner.recheck(job))
 
     def _start_mandate_watch(self, runner) -> None:
         # Mandates look at their granted sources when due (plain code, no model), in the background
@@ -642,18 +639,17 @@ class TeamApi:
         if engine is None:
             return
         now = asyncio.get_running_loop().time()
-        started = getattr(self, '_mandate_busy_at', 0.0)
-        if getattr(self, '_mandate_busy', False) and now - started <= 900:
+        still_busy = getattr(self, '_mandate_busy', False)
+        if still_busy and now - getattr(self, '_mandate_busy_at', 0.0) <= 900:
             return
-        self._mandate_busy = True
-        self._mandate_busy_at = now
+        self._mandate_busy, self._mandate_busy_at = True, now
 
         async def watch():
             try:
-                if await runner._io(engine.tick):
-                    self.kick()
-            except Exception as ex:  # noqa: BLE001 - one broken source must not stop the team loop
-                _warn(f'[team mandate] {type(ex).__name__}: {ex}')
+                # One broken source must not stop the team loop.
+                with _logged('[team mandate]'):
+                    if await runner._io(engine.tick):
+                        self.kick()
             finally:
                 self._mandate_busy = False
 
@@ -674,20 +670,18 @@ class TeamApi:
         await runner._io(runner.expire_approvals)
         self._start_mandate_watch(runner)
         # Jobs blocked by a passing error whose retry time came go back in the queue before dispatch.
-        try:
+        with _logged('[team retry]'):  # one broken retry must not stop the team loop
             await runner._io(runner.retry_due)
-        except Exception as ex:  # noqa: BLE001 - one broken retry must not stop the team loop
-            _warn(f'[team retry] {type(ex).__name__}: {ex}')
         await runner.dispatch_once(wait=False)
         # T3 part J: judge waits older than 30 minutes expire (teams and private chats), in the background.
         await runner._io(runner.judge_tick)
-        now = asyncio.get_running_loop().time()
-        reconcile_due = now - getattr(self, '_last_reconcile', 0.0) >= RECONCILE_EVERY_S
-        if runner.ceiling is not None and reconcile_due:
-            self._last_reconcile = now
+        beat = asyncio.get_running_loop().time()
+        since_reconcile = beat - getattr(self, '_last_reconcile', 0.0)
+        if runner.ceiling is not None and since_reconcile >= RECONCILE_EVERY_S:
+            self._last_reconcile = beat
             await runner._io(runner.reconcile_ceiling)
-        if now - self._last_remind >= REMIND_EVERY_S:
-            self._last_remind = now
+        if beat - self._last_remind >= REMIND_EVERY_S:
+            self._last_remind = beat
             await runner._io(runner.remind_blocked)
         await self.core_reports()
 
@@ -701,50 +695,41 @@ class TeamApi:
 
         delivered = 0
         for item in await self.io(team_dispatch.due_reports, self):
-            try:
-                outcome = self.deps.report(
-                    item['report_to'],
-                    item['text'],
-                    kind='report',
-                    label=localefmt.chu('Team', 'Team'),
-                    source='team',
-                    ngan=item['short'],
-                    brain=item['brain'],
-                    dedup=item['dedup'],
+            accepted = False
+            with _logged('[team core report]'):  # one bad channel never stops the team loop
+                said = await _settled(
+                    self.deps.report(
+                        item['report_to'],
+                        item['text'],
+                        kind='report',
+                        label=localefmt.chu('Team', 'Team'),
+                        source='team',
+                        ngan=item['short'],
+                        brain=item['brain'],
+                        dedup=item['dedup'],
+                    )
                 )
-                if asyncio.iscoroutine(outcome):
-                    outcome = await outcome
-            except Exception as ex:  # noqa: BLE001 - one bad channel never stops the team loop
-                _warn(f'[team core report] {type(ex).__name__}: {ex}')
-                continue
-            refused = isinstance(outcome, tuple) and outcome and not outcome[0]
-            if refused:
-                continue
-            tasks = self.deps.task_store()
-            await self.io(tasks.team_core_said, item['task_id'], item['key'], item['closed'])
-            delivered += 1
+                # A host answering (False, why) refused it: tried again next beat.
+                accepted = not (isinstance(said, tuple) and said and not said[0])
+            if accepted:
+                store = self.deps.task_store()
+                await self.io(store.team_core_said, item['task_id'], item['key'], item['closed'])
+                delivered += 1
         return delivered
 
     async def _judge_tick_without_teams(self) -> None:
         """No team store yet (private chats only): still expire proactive-message waits on time."""
-        if self.deps.judge is None:
-            return
-        judge = self.deps.judge()
-        if judge is None:
-            return
-        released = await asyncio.to_thread(judge.tick)
+        judge = self._optional(self.deps.judge)
+        released = await asyncio.to_thread(judge.tick) if judge is not None else None
         if released:
             self._spawn(judge.process_released(released))
 
     async def loop(self) -> None:
         """The dispatch loop, every 5 seconds (spec 8.3)."""
         while True:
-            try:
+            # A cancelled loop stops here: CancelledError is no Exception, _logged lets it through.
+            with _logged('[team loop]'):
                 await self.tick()
-            except asyncio.CancelledError:
-                raise
-            except Exception as ex:  # noqa: BLE001
-                _warn(f'[team loop] {type(ex).__name__}: {ex}')
             await asyncio.sleep(LOOP_EVERY_S)
 
 
@@ -754,10 +739,7 @@ class OpError(Exception):
 
     def __init__(self, code: int, vi: str, en: str, **extra):
         super().__init__(vi)
-        self.code = code
-        self.vi = vi
-        self.en = en
-        self.extra = extra
+        self.code, self.vi, self.en, self.extra = code, vi, en, extra
 
 
 _ARCHIVED_REASON = 'nhóm đã lưu trữ'
@@ -772,8 +754,11 @@ class TeamOps:
     store's `TeamError`."""
 
     def __init__(self, api: 'TeamApi'):
-        self.api = api
-        self.deps = api.deps
+        self.api, self.deps = api, api.deps
+
+    def _locked(self):
+        """The runner's accept_lock, held around changes that invalidate team output (R3)."""
+        return self.api.runner().accept_lock
 
     # ---- lookups ----
 
@@ -795,14 +780,13 @@ class TeamOps:
     def member_key(self, team: dict, who: str) -> str:
         """agent_key of a current or former member named by agent_key or by slug."""
         wanted = str(who or '').strip()
-        for member in self.api.teams().members(team['team_id'], include_removed=True):
-            if wanted == member['agent_key'] or wanted == member.get('slug_at_join'):
-                return member['agent_key']
-        if wanted:
-            registered = self.deps.resonance_store().agent(team['brain_id'], wanted)
-            if registered:
-                return registered['agent_key']
-        raise OpError(404, f'Không có thành viên: {wanted}', f'No such member: {wanted}')
+        everyone = self.api.teams().members(team['team_id'], include_removed=True)
+        hit = next((m for m in everyone if wanted in (m['agent_key'], m.get('slug_at_join'))), None)
+        if hit is None and wanted:
+            hit = self.deps.resonance_store().agent(team['brain_id'], wanted) or None
+        if hit is None:
+            raise OpError(404, f'Không có thành viên: {wanted}', f'No such member: {wanted}')
+        return hit['agent_key']
 
     # ---- changes ----
 
@@ -838,9 +822,9 @@ class TeamOps:
         earlier = store.find_by_request(root, request_id) if request_id else None
         if earlier is not None:
             return {'team': earlier, 'duplicate': True}
-        keys = {}
-        for slug in dict.fromkeys(picked):
-            keys[slug] = self.api.register_agent(root, slug)['agent_key']
+        keys = {
+            slug: self.api.register_agent(root, slug)['agent_key'] for slug in dict.fromkeys(picked)
+        }
         team_id = team_store.new_team_id()
         session_id = self.deps.session_store().create_session(
             brain=brain, channel=f'team:{team_id}', title=title[:120]
@@ -885,77 +869,86 @@ class TeamOps:
         Archiving cancels waiting and blocked jobs; reopening resumes. Returns the updated row."""
         before = self.team(root, team_id)
         changes = {
-            key: value
-            for key, value in fields.items()
-            if key in _EDITABLE_TEAM_FIELDS and value is not None
+            name: value
+            for name, value in fields.items()
+            if value is not None and name in _EDITABLE_TEAM_FIELDS
         }
-        if not changes:
-            return before
-        runner = self.api.runner()
-        with runner.accept_lock:
-            after = self.api.teams().update(team_id, **changes)
-        new_status = changes.get('status')
-        if new_status == 'archived':
-            queue = self.deps.task_store().team_queue(team_id)
-            for job in queue['waiting'] + queue['blocked']:
+        if changes:
+            runner = self.api.runner()
+            with runner.accept_lock:
+                updated = self.api.teams().update(team_id, **changes)
+            self._after_status(runner, team_id, changes.get('status'), before)
+            runner._state(team_id)
+            return updated
+        return before
+
+    def _after_status(self, runner, team_id: str, status: Optional[str], before: dict) -> None:
+        """Archiving cancels the team's open work; reopening a team that was not active resumes."""
+        if status == 'archived':
+            open_jobs = self.deps.task_store().team_queue(team_id)
+            for job in [*open_jobs['waiting'], *open_jobs['blocked']]:
                 runner.cancel_job(job['id'], _ARCHIVED_REASON)
             runner.cancel_idle_running(team_id, _ARCHIVED_REASON)
-        elif new_status == 'active' and before['status'] != 'active':
+        elif status == 'active' and before['status'] != 'active':
             runner._on_loop(lambda: self.api._spawn(runner.resume_team(team_id)))
             self.api.kick()
-        runner._state(team_id)
-        return after
 
     def add_member(self, root: str, team_id: str, slug: str) -> dict:
         self.team(root, team_id)
-        wanted = str(slug or '').strip()
-        if wanted not in self.slugs(root):
-            raise OpError(400, f'Không có trợ lý: {wanted}', f'No such assistant: {wanted}')
-        registered = self.api.register_agent(root, wanted)
-        self.api.teams().add_member(team_id, registered['agent_key'], wanted)
-        self.api.runner()._state(team_id)
-        return self.api.teams().get(team_id)
+        chosen = str(slug or '').strip()
+        if chosen not in self.slugs(root):
+            raise OpError(400, f'Không có trợ lý: {chosen}', f'No such assistant: {chosen}')
+        key = self.api.register_agent(root, chosen)['agent_key']
+        self.api.teams().add_member(team_id, key, chosen)
+        return self._refreshed(team_id)
 
     def remove_member(self, root: str, team_id: str, agent_key: str) -> dict:
         self.team(root, team_id)
-        with self.api.runner().accept_lock:
-            left = self.api.teams().remove_member(team_id, agent_key)
-        if not left:
-            raise OpError(404, 'Không phải thành viên đang hoạt động', 'Not an active member')
+        with self._locked():
+            removed = self.api.teams().remove_member(team_id, agent_key)
+        if removed:
+            return self._refreshed(team_id)
+        raise OpError(404, 'Không phải thành viên đang hoạt động', 'Not an active member')
+
+    def _refreshed(self, team_id: str) -> dict:
+        """Tell open pages the team changed, then the row as it is now."""
         self.api.runner()._state(team_id)
         return self.api.teams().get(team_id)
 
     def set_leader(self, root: str, team_id: str, agent_key: Optional[str]) -> dict:
         self.team(root, team_id)
-        new_leader = str(agent_key) if agent_key else None
-        with self.api.runner().accept_lock:
-            after = self.api.teams().set_leader(team_id, new_leader)
-        if after['leader_key']:
+        with self._locked():
+            row = self.api.teams().set_leader(team_id, str(agent_key) if agent_key else None)
+        if row['leader_key']:
+            # A job that stopped for want of a leader can go on now.
             self.api.runner().resume_no_leader(team_id)
             self.api.kick()
         self.api.runner()._state(team_id)
-        return after
+        return row
 
     def delete(self, root: str, team_id: str) -> dict:
         """Remove an ARCHIVED team for good: its row in the team store and its chat session. Returns
         the removed row."""
         self.team(root, team_id)
-        with self.api.runner().accept_lock:
-            removed = self.api.teams().delete_team(team_id)
-        self._drop_session(removed['session_id'])
+        with self._locked():
+            row = self.api.teams().delete_team(team_id)
+        self._drop_session(row['session_id'])
         self.api.runner()._publish({'type': 'team_state', 'team_id': team_id, 'deleted': True})
-        return removed
+        return row
 
     def _drop_session(self, sid: str) -> None:
-        with contextlib.suppress(Exception):
-            self.deps.session_store().delete(sid)
-        # The chat's GitHub worktrees go too, except one still holding unsaved or unpushed work.
-        with contextlib.suppress(Exception):  # cleanup is best effort
-            import github_repos
-            import github_store
+        def forget_github() -> None:
+            from github_repos import forget_session
+            from github_store import store
 
-            github_repos.forget_session(sid)
-            github_store.store().delete_session(sid)
+            forget_session(sid)
+            store().delete_session(sid)
+
+        # The chat's GitHub worktrees go too, except one still holding unsaved or unpushed work.
+        # Cleanup is best effort: each part may fail on its own.
+        for cleanup in (lambda: self.deps.session_store().delete(sid), forget_github):
+            with contextlib.suppress(Exception):
+                cleanup()
 
 
 _ACTIVE_OPS: list = [None]
@@ -972,11 +965,13 @@ async def _described_then(api: 'TeamApi', team: dict, pics: list, caption: str, 
     slow or failed description never stops the turns; the documents block then says the picture
     could not be read."""
     try:
-        await asyncio.wait_for(api.deps.describe(team, pics, caption), DESCRIBE_TIMEOUT_S)
+        describing = api.deps.describe(team, pics, caption)
+        await asyncio.wait_for(describing, DESCRIBE_TIMEOUT_S)
     except Exception as ex:  # noqa: BLE001 - timeouts and engine errors alike
         _warn(f'[team] không tả được ảnh: {type(ex).__name__}: {str(ex)[:200]}')
-    if then is not None:
-        await then()
+    if then is None:
+        return
+    await then()
 
 
 _BRAIN_MISSING = ('Không tìm thấy brain', 'Brain not found')
@@ -1014,34 +1009,36 @@ _ACCEPTANCE_ERRORS = {
     'bad_decision': ('Quyết định không hợp lệ', 'Invalid decision'),
 }
 _UNDECIDED = ('Không quyết được', 'Could not decide')
+# The system line posted when the owner switches a team's work mode.
+_WORK_MODE_NOTICES = {
+    'full': 'Chủ nhóm cho nhóm tự làm hành động ra ngoài, không cần hỏi từng bước.',
+    'gated': 'Chủ nhóm đặt lại: hành động ra ngoài của nhóm phải chờ duyệt.',
+}
 _MANDATE_STATUS_WORDS = {'active': 'bật', 'paused': 'tạm dừng', 'off': 'tắt', 'revoked': 'thu hồi'}
 
 
 def _int_or_none(value):
-    if value in (None, ''):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
+    """int(value), or None for an empty or non-numeric value."""
+    with contextlib.suppress(TypeError, ValueError):
+        return None if value in (None, '') else int(value)
+    return None
 
 
 def _dicts_only(items) -> list:
-    return [item for item in list(items or []) if isinstance(item, dict)]
+    return list(filter(lambda item: isinstance(item, dict), list(items or [])))
 
 
 def register(app, deps: TeamApiDeps) -> TeamApi:
     """Mount the `/teams/*` routes. Call AFTER main.py's last route so the older route table keeps
     its order."""
     api = TeamApi(deps)
-    ops = TeamOps(api)
-    api.ops = ops
+    api.ops = ops = TeamOps(api)
     _ACTIVE_OPS[0] = ops
 
     def _op_refusal(ex: Exception) -> JSONResponse:
-        if not isinstance(ex, OpError):
-            return _store_refusal(ex)
-        return _refusal(ex.code, ex.vi, ex.en, **ex.extra)
+        if isinstance(ex, OpError):
+            return _refusal(ex.code, ex.vi, ex.en, **ex.extra)
+        return _store_refusal(ex)
 
     @app.on_event('startup')
     async def _team_loop_start():
@@ -1060,15 +1057,14 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         if root is None:
             return None, _refusal(404, *_BRAIN_MISSING)
         found = api.teams().get(team_id) if api.exists() else None
-        if not found or found['brain_id'] != root:
-            return None, _refusal(404, *_TEAM_MISSING)
-        return found, None
+        if found and found['brain_id'] == root:
+            return found, None
+        return None, _refusal(404, *_TEAM_MISSING)
 
     def _own_task(team_id: str, task_id: str) -> Optional[dict]:
-        task = deps.task_store().get_task(task_id)
-        if task and task.get('lane') == 'team' and task.get('team_id') == team_id:
-            return task
-        return None
+        job = deps.task_store().get_task(task_id)
+        ours = bool(job) and job.get('lane') == 'team' and job.get('team_id') == team_id
+        return job if ours else None
 
     # Review T1, R5: the whole body of EVERY route (team lookup and every read of the session, task
     # and team stores or agent files included) runs on a worker thread through `api.io`; the event
@@ -1082,9 +1078,7 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
 
         def body():
             team, refusal = _resolve_team(team_id, brain)
-            if refusal is not None:
-                return refusal
-            return work(team)
+            return work(team) if refusal is None else refusal
 
         return api.io(body)
 
@@ -1092,44 +1086,63 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         """Like `_in_team`, for a job that must belong to the team: `work(team, task)`."""
 
         def per_team(team):
-            task = _own_task(team_id, task_id)
-            if not task:
-                return _refusal(404, *_JOB_MISSING)
-            return work(team, task)
+            job = _own_task(team_id, task_id)
+            return work(team, job) if job else _refusal(404, *_JOB_MISSING)
 
         return _in_team(team_id, brain, per_team)
 
     def _attempt(action, code: int = 400):
         """(result, None) for a store call, or (None, refusal) when it raises TeamError."""
         try:
-            return action(), None
+            result = action()
         except TeamError as ex:
             return None, _store_refusal(ex, code)
+        return result, None
+
+    def _op(action):
+        """(result, None) for a team operation, or (None, refusal) when it raises OpError or the
+        store's TeamError."""
+        try:
+            result = action()
+        except (OpError, TeamError) as ex:
+            return None, _op_refusal(ex)
+        return result, None
 
     def _team_after(change) -> Any:
         """The team view after `change()`, or the refusal for a failed operation."""
-        try:
-            return {'ok': True, 'team': api.view(change())}
-        except (OpError, TeamError) as ex:
-            return _op_refusal(ex)
+        changed, refusal = _op(change)
+        return refusal if refusal is not None else {'ok': True, 'team': api.view(changed)}
 
     def _pictures_of(files: list) -> list:
-        if api.deps.describe is None:
-            return []
-        return [item for item in files if item.get('image')]
+        described = api.deps.describe is not None
+        return [item for item in files if item.get('image')] if described else []
 
     def _add_reactions(team: dict, message: dict, owner_marks: dict, agent_marks: dict) -> None:
-        message_id = int(message['id'])
-        message['reaction'] = owner_marks.get(message_id)
-        message['agent_reactions'] = api.runner().agent_reactions_view(
-            team, agent_marks.get(message_id)
-        )
+        mid = int(message['id'])
+        message['reaction'] = owner_marks.get(mid)
+        message['agent_reactions'] = api.runner().agent_reactions_view(team, agent_marks.get(mid))
+
+    def _mark_reactions(team: dict, sid: str, messages: list) -> None:
+        """Owner and assistant reactions on each message of `messages` (one query each)."""
+        ids = [m['id'] for m in messages]
+        mine = api.teams().reactions_for(sid, ids)
+        theirs = api.teams().agent_reactions_for(sid, ids)
+        for message in messages:
+            _add_reactions(team, message, mine, theirs)
+
+    def _wake(team_id: str) -> None:
+        """Start the dispatcher now and tell open pages the team changed."""
+        api.kick()
+        api.runner()._state(team_id)
+
+    def _team_now(team_id: str) -> dict:
+        return {'ok': True, 'team': api.view(api.teams().get(team_id))}
 
     def _job_steps(task_id: str) -> list:
-        try:
-            return _step_cards(api.teams().steps(task_id))
-        except Exception:  # noqa: BLE001 - a broken step list never hides the job
-            return []
+        cards: list = []
+        with contextlib.suppress(Exception):  # a broken step list never hides the job
+            cards = _step_cards(api.teams().steps(task_id))
+        return cards
 
     @app.get('/teams')
     async def teams_list(brain: str = 'brain', before: Optional[float] = None, limit: int = 50):
@@ -1144,26 +1157,28 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
             listed = store.list_teams(root, limit=limit, before=before)
             # Members of every listed team, with all their registry rows read in ONE query rather
             # than a connection per member (225 for 15 teams, most of the list's time).
-            members_by_team = {row['team_id']: store.members(row['team_id']) for row in listed}
-            everyone = [member for group in members_by_team.values() for member in group]
-            regs = _regs_of(deps.resonance_store(), root, everyone)
-            rows = []
-            for row in listed:
-                own_members = members_by_team[row['team_id']]
-                rows.append(
-                    dict(
-                        row,
-                        counts=api.counts(row['team_id']),
-                        last=api.last_message(row),
-                        unread=api.unread(row),
-                        **api.faces(row, meta, own_members, regs),
-                    )
-                )
+            roster = {row['team_id']: store.members(row['team_id']) for row in listed}
+            regs = _regs_of(deps.resonance_store(), root, list(itertools.chain(*roster.values())))
+
+            def list_row(row: dict) -> dict:
+                own_members = roster[row['team_id']]
+                return {
+                    **row,
+                    'counts': api.counts(row['team_id']),
+                    'last': api.last_message(row),
+                    'unread': api.unread(row),
+                    **api.faces(row, meta, own_members, regs),
+                }
+
+            rows = [list_row(row) for row in listed]
             # Only unpinned teams move the cursor: pinned ones always sit on the first page.
             unpinned = [row for row in rows if not row.get('pinned_at')]
-            page_size = max(1, min(int(limit), 200))
-            cursor = unpinned[-1]['updated_at'] if len(unpinned) >= page_size else None
-            return {'ok': True, 'teams': rows, 'next': cursor}
+            full_page = len(unpinned) >= max(1, min(int(limit), 200))
+            return {
+                'ok': True,
+                'teams': rows,
+                'next': unpinned[-1]['updated_at'] if full_page else None,
+            }
 
         return await api.io(listing)
 
@@ -1176,9 +1191,12 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
             root = _brain_root(brain)
             if root is None or not api.exists():
                 return {'ok': True, 'teams': 0}
-            listed = api.teams().list_teams(root, limit=200)
-            with_unread = sum(1 for row in listed if (api.unread(row) or {}).get('n'))
-            return {'ok': True, 'teams': with_unread}
+            unread_teams = [
+                row
+                for row in api.teams().list_teams(root, limit=200)
+                if (api.unread(row) or {}).get('n')
+            ]
+            return {'ok': True, 'teams': len(unread_teams)}
 
         return await api.io(tally)
 
@@ -1187,19 +1205,19 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         body = await _json_body(request)
 
         def make():
-            try:
-                root = ops.root(brain)
-                made = ops.create(
+            made, refusal = _op(
+                lambda: ops.create(
                     brain,
-                    root,
+                    ops.root(brain),
                     body.get('name'),
                     list(body.get('members') or []),
                     body.get('leader_slug') or '',
                     body.get('description') or '',
                     body.get('client_req_id') or '',
                 )
-            except (OpError, TeamError) as ex:
-                return _op_refusal(ex)
+            )
+            if refusal is not None:
+                return refusal
             answer = {'ok': True, 'team': api.view(made['team'])}
             if made['duplicate']:
                 answer['duplicate'] = True
@@ -1220,23 +1238,21 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         import sessions as _sessions
 
         cap = _sessions.SESSION_ASSETS_MAX
-        try:
-            held = deps.session_store().list_session_files(team.get('session_id') or '')
-            full = len(held) >= cap
-        except Exception:  # noqa: BLE001 - the note must never fail the send
-            full = False
-        if not full:
+        full = False
+        with contextlib.suppress(Exception):  # the note must never fail the send
+            full = len(deps.session_store().list_session_files(team.get('session_id') or '')) >= cap
+        if full:
             return (
-                f'{n} file chưa vào được team (file không còn ở chỗ tải lên). '
-                'Chọn lại file rồi gửi lại.',
-                f'{n} file(s) did not get into the team (the upload is no longer there). '
-                'Pick the file again and resend.',
+                f'{n} file chưa vào được team: team đã đủ {cap} tài liệu. '
+                'Gỡ bớt tài liệu ở tab Thông tin rồi gửi lại.',
+                f'{n} file(s) did not get into the team: it already holds {cap} documents. '
+                'Remove some in the Info tab, then send again.',
             )
         return (
-            f'{n} file chưa vào được team: team đã đủ {cap} tài liệu. '
-            'Gỡ bớt tài liệu ở tab Thông tin rồi gửi lại.',
-            f'{n} file(s) did not get into the team: it already holds {cap} documents. '
-            'Remove some in the Info tab, then send again.',
+            f'{n} file chưa vào được team (file không còn ở chỗ tải lên). '
+            'Chọn lại file rồi gửi lại.',
+            f'{n} file(s) did not get into the team (the upload is no longer there). '
+            'Pick the file again and resend.',
         )
 
     def _add_files(team: dict, attachments: Any) -> list:
@@ -1244,45 +1260,42 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         described."""
         if api.deps.attach is None:
             return []
-        files = api.deps.attach(team, _dicts_only(attachments))
-        pictures = _pictures_of(files)
+        kept = api.deps.attach(team, _dicts_only(attachments))
+        pictures = _pictures_of(kept)
         if pictures:
             api.runner()._on_loop(
                 lambda: api._spawn(_described_then(api, team, pictures, '', None))
             )
-        return files
+        return kept
 
     def _add_documents(team: dict, attachments: Any, links: Any) -> dict:
-        asked_files = _dicts_only(attachments)[:CREATE_DOCS_MAX]
-        cleaned = (str(url or '').strip() for url in list(links or []))
-        asked_links = [url for url in cleaned if url][:CREATE_DOCS_MAX]
-        files = _add_files(team, asked_files) if asked_files else []
-        session_id = team.get('session_id') or ''
-        distinct = list(dict.fromkeys(asked_links))
-        added = 0
-        for url in distinct:
-            # http and https only, as POST /sessions/{id}/assets/links: nothing else becomes a link.
-            if not session_id or not re.match(r'^https?://', url, re.I):
-                continue
-            if deps.session_store().add_session_link(session_id, url, ''):
-                added += 1
-        failed = (len(asked_files) - len(files)) + (len(distinct) - added)
-        return {'files': files, 'links': added, 'failed': failed}
+        wanted_files = _dicts_only(attachments)[:CREATE_DOCS_MAX]
+        stripped = [str(url or '').strip() for url in list(links or [])]
+        wanted_links = list(dict.fromkeys([url for url in stripped if url][:CREATE_DOCS_MAX]))
+        kept = _add_files(team, wanted_files) if wanted_files else []
+        sid = team.get('session_id') or ''
+        # http and https only, as POST /sessions/{id}/assets/links: nothing else becomes a link.
+        linked = sum(
+            1
+            for url in wanted_links
+            if sid
+            and re.match(r'^https?://', url, re.I)
+            and deps.session_store().add_session_link(sid, url, '')
+        )
+        missed = len(wanted_files) - len(kept) + len(wanted_links) - linked
+        return {'files': kept, 'links': linked, 'failed': missed}
 
     @app.get('/teams/{team_id}')
     async def teams_get(team_id: str, brain: str = 'brain'):
         def show(team):
             # Pinned messages for the strip above the chat (the list member turns follow).
-            decisions = deps.session_store().team_decisions(team['session_id'], PINNED_SHOWN)
+            pins = deps.session_store().team_decisions(team['session_id'], PINNED_SHOWN)
             pinned = [
                 {
-                    'id': m['id'],
-                    'ts': m['ts'],
-                    'author_kind': m['author_kind'],
-                    'author_ref': m['author_ref'],
-                    'content': str(m.get('content') or '')[:400],
+                    **{key: pin[key] for key in ('id', 'ts', 'author_kind', 'author_ref')},
+                    'content': str(pin.get('content') or '')[:400],
                 }
-                for m in decisions
+                for pin in pins
             ]
             # No usage block (2026-11-18): nothing on the page reads it and summing it slowed every
             # open. `typing` feeds the "is typing" strip when the chat opens or reconnects.
@@ -1300,21 +1313,16 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
             fields = {key: body[key] for key in _EDITABLE_TEAM_FIELDS if key in body}
             # Team picture: '' removes it (back to the members' collage); a name must be one of the
             # uploaded pictures.
-            if 'avatar_image' in fields:
-                picture = fields['avatar_image']
-                if picture is None:
-                    fields['avatar_image'] = ''
-                elif picture != '' and not avatar_upload.hop_le(picture):
-                    return _refusal(
-                        400,
-                        'Ảnh team không hợp lệ, tải lại ảnh.',
-                        'Invalid team picture, upload it again.',
-                    )
-            try:
-                updated = ops.update(team['brain_id'], team_id, **fields)
-            except (OpError, TeamError) as ex:
-                return _op_refusal(ex)
-            return {'ok': True, 'team': api.view(updated)}
+            picture = fields.get('avatar_image', '')
+            if picture is None:
+                fields['avatar_image'] = ''
+            elif picture != '' and not avatar_upload.hop_le(picture):
+                return _refusal(
+                    400,
+                    'Ảnh team không hợp lệ, tải lại ảnh.',
+                    'Invalid team picture, upload it again.',
+                )
+            return _team_after(lambda: ops.update(team['brain_id'], team_id, **fields))
 
         return await _in_team(team_id, brain, edit)
 
@@ -1323,11 +1331,8 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         """Delete an archived team for good. A team not archived yet: 400 asking to archive first."""
 
         def remove(team):
-            try:
-                removed = ops.delete(team['brain_id'], team_id)
-            except (OpError, TeamError) as ex:
-                return _op_refusal(ex)
-            return {'ok': True, 'deleted': removed['team_id']}
+            gone, refusal = _op(lambda: ops.delete(team['brain_id'], team_id))
+            return refusal if refusal is not None else {'ok': True, 'deleted': gone['team_id']}
 
         return await _in_team(team_id, brain, remove)
 
@@ -1367,25 +1372,21 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         caps = body.get('caps') or {}
 
         def set_caps(team):
-            updated, refusal = _attempt(lambda: api.teams().set_caps(team_id, caps))
-            if refusal is not None:
-                return refusal
-            return {'ok': True, 'team': api.view(updated)}
+            capped, refusal = _attempt(lambda: api.teams().set_caps(team_id, caps))
+            return {'ok': True, 'team': api.view(capped)} if refusal is None else refusal
 
         return await _in_team(team_id, brain, set_caps)
 
     @app.get('/teams/{team_id}/queue')
     async def teams_queue(team_id: str, brain: str = 'brain'):
         def queue_view(team):
-            answer = dict(
-                deps.task_store().team_queue(team_id), ok=True, busy=api.runner().busy_view(team_id)
-            )
+            queue = deps.task_store().team_queue(team_id)
+            reply = {**queue, 'ok': True, 'busy': api.runner().busy_view(team_id)}
             # Owner, 2026-11-16: "anh cần biết các agent đang có những nhiệm vụ gì". Jobs running or
             # waiting for the owner carry their steps, so the card lists every member on the job.
-            for job in answer['running'] + answer['blocked']:
+            for job in [*reply['running'], *reply['blocked']]:
                 job['steps'] = _job_steps(job['id'])
-            answer.update(_finished(team))
-            return answer
+            return {**reply, **_finished(team)}
 
         return await _in_team(team_id, brain, queue_view)
 
@@ -1397,92 +1398,78 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         import job_marks
 
         history = deps.task_store().team_history(team['team_id'], ARCHIVE_SHOWN)
-        results = {}
-        jobs = []
-        for row in history:
-            task_id = row['id']
-            results[task_id] = str(row.get('result') or '')[:4000]
-            status = row.get('status') or ''
-            jobs.append(
-                {
-                    'id': f'team:{task_id}',
-                    'task_id': task_id,
-                    'title': row.get('title') or '',
-                    'bucket': 'done',
-                    'status': status,
-                    'cancelled': row.get('status') == 'cancelled',
-                    'created_at': row.get('created_at'),
-                    'updated_at': row.get('updated_at'),
-                }
+        results = {row['id']: str(row.get('result') or '')[:4000] for row in history}
+        jobs = [
+            {
+                'id': f'team:{row["id"]}',
+                'task_id': row['id'],
+                'title': row.get('title') or '',
+                'bucket': 'done',
+                'status': row.get('status') or '',
+                'cancelled': row.get('status') == 'cancelled',
+                'created_at': row.get('created_at'),
+                'updated_at': row.get('updated_at'),
+            }
+            for row in history
+        ]
+        split = (jobs, [])
+        with contextlib.suppress(Exception):
+            split = job_marks.split(
+                jobs, job_marks.marks(team['brain_id']), archive_max=ARCHIVE_SHOWN
             )
-        try:
-            marks = job_marks.marks(team['brain_id'])
-            open_jobs, archived = job_marks.split(jobs, marks, archive_max=ARCHIVE_SHOWN)
-        except Exception:  # noqa: BLE001
-            open_jobs, archived = jobs, []
-        open_jobs = open_jobs[:FINISHED_SHOWN]
-        for job in open_jobs:
-            job['result'] = results.get(job['task_id'], '')
-            job['steps'] = _job_steps(job['task_id'])
-        try:
+        shown, archived = split[0][:FINISHED_SHOWN], split[1]
+        for job in shown:
+            job.update(result=results.get(job['task_id'], ''), steps=_job_steps(job['task_id']))
+        who: dict = {}
+        with contextlib.suppress(Exception):
             who = api.teams().step_agents([job['task_id'] for job in archived])
-        except Exception:  # noqa: BLE001
-            who = {}
         for job in archived:
             job['agents'] = who.get(job['task_id'], [])
-        return {'finished': open_jobs, 'archived': archived}
+        return {'finished': shown, 'archived': archived}
 
     @app.post('/teams/{team_id}/queue/{task_id}/priority')
     async def teams_priority(team_id: str, task_id: str, request: Request, brain: str = 'brain'):
         body = await _json_body(request)
 
         def reorder(team, task):
+            on = bool(body.get('on', True))
             try:
-                queue = deps.task_store().team_priority(
-                    task_id,
-                    bool(body.get('on', True)),
-                    int(body.get('expected_queue_version') or 0),
+                order = deps.task_store().team_priority(
+                    task_id, on, int(body.get('expected_queue_version') or 0)
                 )
             except task_store.QueueConflict as ex:
-                conflict = {
-                    'ok': False,
-                    'code': 'queue_changed',
-                    'queue': ex.queue,
-                    'error': localefmt.chu('Hàng đợi vừa thay đổi', 'The queue just changed'),
-                }
-                return JSONResponse(conflict, status_code=409)
+                said = localefmt.chu('Hàng đợi vừa thay đổi', 'The queue just changed')
+                return JSONResponse(
+                    {'ok': False, 'code': 'queue_changed', 'queue': ex.queue, 'error': said},
+                    status_code=409,
+                )
             except task_store.QueueError:
                 return _refusal(
                     409, 'Việc này không còn ở hàng chờ', 'This job is no longer waiting'
                 )
             api.runner()._state(team_id)
-            return {'ok': True, 'queue': queue}
+            return {'ok': True, 'queue': order}
 
         return await _in_job(team_id, task_id, brain, reorder)
 
     @app.get('/teams/{team_id}/tasks/{task_id}')
     async def teams_task(team_id: str, task_id: str, brain: str = 'brain'):
         def detail(team, task):
-            session_id = team['session_id']
-            messages = deps.session_store().team_messages_of_task(session_id, task_id)
-            # The job filter uses this list: without the reactions, an emoji clicked there would wipe
-            # the reason and the comment (review T2).
-            ids = [m['id'] for m in messages]
-            owner_marks = api.teams().reactions_for(session_id, ids)
-            agent_marks = api.teams().agent_reactions_for(session_id, ids)
-            for message in messages:
-                _add_reactions(team, message, owner_marks, agent_marks)
             import team_usage
 
-            acceptance = api.runner().acceptance_view(team, task_id)
-            valid = acceptance.get('completion_valid', False) if acceptance else False
+            sid = team['session_id']
+            thread = deps.session_store().team_messages_of_task(sid, task_id)
+            # The job filter uses this list: without the reactions, an emoji clicked there would wipe
+            # the reason and the comment (review T2).
+            _mark_reactions(team, sid, thread)
+            check = api.runner().acceptance_view(team, task_id)
             return {
                 'ok': True,
                 'task': task,
                 'steps': api.teams().steps(task_id),
-                'messages': messages,
-                'acceptance': acceptance,
-                'completion_valid': valid,
+                'messages': thread,
+                'acceptance': check,
+                'completion_valid': bool(check) and check.get('completion_valid', False),
                 'usage': team_usage.task_usage(team_id, task_id),
             }
 
@@ -1491,11 +1478,11 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
     @app.post('/teams/{team_id}/tasks/{task_id}/cancel')
     async def teams_task_cancel(team_id: str, task_id: str, brain: str = 'brain'):
         def cancel(team, task):
-            previous = api.runner().cancel_job(task_id, owner_cancel=True)
-            if previous is None:
-                return _refusal(409, *_JOB_ENDED)
-            api.kick()
-            return {'ok': True, 'previous': previous}
+            was = api.runner().cancel_job(task_id, owner_cancel=True)
+            if was is not None:
+                api.kick()
+                return {'ok': True, 'previous': was}
+            return _refusal(409, *_JOB_ENDED)
 
         return await _in_job(team_id, task_id, brain, cancel)
 
@@ -1507,21 +1494,22 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         def amend(team, task):
             if not change:
                 return _refusal(400, 'Thiếu nội dung sửa', 'The change is empty')
-            runner = api.runner()
-            tasks = deps.task_store()
+            runner, store = api.runner(), deps.task_store()
             with runner.accept_lock:
-                shares = runner.result_shares(tasks.get_task(task_id))
-                revision = tasks.team_amend(task_id, change)
-                if revision is not None:
+                shares = runner.result_shares(store.get_task(task_id))
+                rev = store.team_amend(task_id, change)
+                ended = rev is None
+                if not ended:
                     runner.on_job_amended(task_id)
-            if revision is None:
+            if ended:
                 return _refusal(409, *_JOB_ENDED)
             runner._state(team_id)
             # T3 (6.1): amending AFTER a result exists costs its submitters -0.4, split per 6.5 when
             # there was a summary (review T3 P P3).
-            source = f'revise:{task_id}:{revision}'
-            runner.pulse_task_event('revise', team_id, list(shares), source, shares=shares)
-            return {'ok': True, 'revision': revision}
+            runner.pulse_task_event(
+                'revise', team_id, list(shares), f'revise:{task_id}:{rev}', shares=shares
+            )
+            return {'ok': True, 'revision': rev}
 
         return await _in_job(team_id, task_id, brain, amend)
 
@@ -1538,16 +1526,16 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
             if not answer:
                 return _refusal(400, 'Gõ câu trả lời trước khi gửi', 'Type your answer first')
             runner = api.runner()
-            resumed = runner.answer_blocked(task_id, answer, text=text, client_msg_id=client_msg_id)
-            if resumed is None:
-                return _refusal(
-                    409,
-                    'Việc này không còn chờ câu trả lời; tải lại để xem trạng thái mới',
-                    'This job no longer waits for an answer; reload to see where it stands',
-                )
-            api.kick()
-            api.runner()._state(team_id)
-            return {'ok': True, **resumed}
+            outcome = runner.answer_blocked(task_id, answer, text=text, client_msg_id=client_msg_id)
+            if outcome is not None:
+                api.kick()
+                runner._state(team_id)
+                return {'ok': True, **outcome}
+            return _refusal(
+                409,
+                'Việc này không còn chờ câu trả lời; tải lại để xem trạng thái mới',
+                'This job no longer waits for an answer; reload to see where it stands',
+            )
 
         return await _in_job(team_id, task_id, brain, reply)
 
@@ -1562,18 +1550,17 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
             if action not in ('retry', 'resume'):
                 return _refusal(400, 'Thao tác không hợp lệ', 'Invalid action')
             runner = api.runner()
-            current_state = deps.task_store().get_task(task_id) or {}
-            if current_state.get('block_kind') in runner.APPROVAL_BLOCKS:
+            latest = deps.task_store().get_task(task_id) or {}
+            if latest.get('block_kind') in runner.APPROVAL_BLOCKS:
                 return _refusal(
                     409,
                     'Việc này đang chờ quyết định trên thẻ duyệt; hãy duyệt, sửa yêu cầu hay huỷ việc',
                     'This job waits for a decision on its approval card; decide, edit or cancel the job',
                 )
-            if not runner.unblock(task_id, action):
-                return _refusal(409, 'Việc không ở trạng thái bị chặn', 'The job is not blocked')
-            api.kick()
-            api.runner()._state(team_id)
-            return {'ok': True}
+            if runner.unblock(task_id, action):
+                _wake(team_id)
+                return {'ok': True}
+            return _refusal(409, 'Việc không ở trạng thái bị chặn', 'The job is not blocked')
 
         return await _in_job(team_id, task_id, brain, unblock)
 
@@ -1584,7 +1571,7 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
 
         def pin(team):
             api.teams().set_pinned(team_id, on)
-            return {'ok': True, 'pinned': on}
+            return dict(ok=True, pinned=on)
 
         return await _in_team(team_id, brain, pin)
 
@@ -1593,25 +1580,26 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         """The "Cho thêm lượt" button (T5): raise the limit the job just hit by one notch and go on."""
 
         def extend(team, task):
-            raised = api.runner().extend_job(task_id)
-            if raised is None:
-                return _refusal(
-                    409, 'Việc không bị chặn vì hết lượt', 'The job is not blocked by a limit'
-                )
-            api.kick()
-            return dict(raised, ok=True)
+            bumped = api.runner().extend_job(task_id)
+            if bumped is not None:
+                api.kick()
+                return {**bumped, 'ok': True}
+            return _refusal(
+                409, 'Việc không bị chặn vì hết lượt', 'The job is not blocked by a limit'
+            )
 
         return await _in_job(team_id, task_id, brain, extend)
 
     def _task_titles(team_id: str, messages: list) -> dict:
         """Titles of the jobs messages point at. Finished jobs left the queue, so after a reload the
         label would show only an id; read the records, for this team's jobs only."""
-        titles = {}
-        for task_id in {m.get('task_id') for m in messages if m.get('task_id')}:
-            record = deps.task_store().get_task(task_id)
-            if record and record.get('team_id') == team_id:
-                titles[task_id] = record.get('title') or ''
-        return titles
+        pointed = {m.get('task_id') for m in messages if m.get('task_id')}
+        records = ((job_id, deps.task_store().get_task(job_id)) for job_id in pointed)
+        return {
+            job_id: record.get('title') or ''
+            for job_id, record in records
+            if record and record.get('team_id') == team_id
+        }
 
     @app.get('/teams/{team_id}/messages')
     async def teams_messages(
@@ -1622,28 +1610,29 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         limit: int = 30,
     ):
         def history(team):
-            cursor = None
-            if before_ts is not None and before_id is not None:
-                cursor = (before_ts, before_id)
-            session_id = team['session_id']
-            page = deps.session_store().get_team_messages_page(session_id, limit, cursor)
-            messages = page['messages']
+            both = before_ts is not None and before_id is not None
+            sid = team['session_id']
+            page = deps.session_store().get_team_messages_page(
+                sid, limit, (before_ts, before_id) if both else None
+            )
+            shown = page['messages']
             # The owner's reactions (T2) ride along with each message, read once for the page.
-            ids = [m['id'] for m in messages]
-            owner_marks = api.teams().reactions_for(session_id, ids)
-            agent_marks = api.teams().agent_reactions_for(session_id, ids)
+            ids = [m['id'] for m in shown]
+            mine = api.teams().reactions_for(sid, ids)
+            theirs = api.teams().agent_reactions_for(sid, ids)
             # How the reply turns to the owner's messages ended, so a reload still shows waiting,
             # answering or failed.
-            outcomes = api.teams().replies_for(team_id, ids)
-            titles = _task_titles(team_id, messages)
-            for message in messages:
-                if message.get('task_id') in titles:
-                    message['task_title'] = titles[message['task_id']]
-                _add_reactions(team, message, owner_marks, agent_marks)
-                replies = outcomes.get(int(message['id']))
-                if replies:
-                    message['replies'] = replies
-            return dict(page, ok=True)
+            ended = api.teams().replies_for(team_id, ids)
+            names = _task_titles(team_id, shown)
+            for message in shown:
+                job_id = message.get('task_id')
+                if job_id in names:
+                    message['task_title'] = names[job_id]
+                _add_reactions(team, message, mine, theirs)
+                turns = ended.get(int(message['id']))
+                if turns:
+                    message['replies'] = turns
+            return {**page, 'ok': True}
 
         return await _in_team(team_id, brain, history)
 
@@ -1656,10 +1645,10 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
 
         def react(team):
             reasons = body.get('reasons')
-            if reasons is not None and not isinstance(reasons, list):
+            if not (reasons is None or isinstance(reasons, list)):
                 return _refusal(400, 'Lý do phải là danh sách', 'Reasons must be a list')
             try:
-                state = api.runner().react(
+                now = api.runner().react(
                     team_id,
                     message_id,
                     body.get('value'),
@@ -1669,11 +1658,10 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
                     axis=str(body.get('axis') or ''),
                     seen_sha=body.get('seen_sha') or None,
                 )
-            except team_store.NonceConflict as ex:
-                return _store_refusal(ex, 409)
             except TeamError as ex:
-                return _store_refusal(ex)
-            return {'ok': True, 'reaction': state}
+                # A nonce already used on another message: 409; any other store refusal: 400.
+                return _store_refusal(ex, 409 if isinstance(ex, team_store.NonceConflict) else 400)
+            return {'ok': True, 'reaction': now}
 
         return await _in_team(team_id, brain, react)
 
@@ -1688,7 +1676,7 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
             # The owner works here now: the Teams page opens this team next time, on any device.
             api.teams().mark_owner(team_id)
             text = str(body.get('text') or '').strip()
-            files = []
+            files: list = []
             left_out = 0
             if body.get('attachments') and api.deps.attach is not None:
                 # The files become team documents (text ones are read by every member turn); the
@@ -1697,8 +1685,8 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
                 files = api.deps.attach(team, asked)
                 left_out = max(0, len(asked) - len(files))
                 if files:
-                    names = ', '.join(item['name'] for item in files)
-                    text = (text + '\n\n' if text else '') + '📎 ' + names
+                    clip = '📎 ' + ', '.join(item['name'] for item in files)
+                    text = f'{text}\n\n{clip}' if text else clip
                 elif left_out and not text:
                     # Nothing left to send: say why instead of "the message is empty".
                     vi, en = _left_out_note(team, left_out)
@@ -1715,34 +1703,38 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
                 )
             except TeamError as ex:
                 return _store_refusal(ex)
-            if body.get('approval_id'):
+            approval = body.get('approval_id')
+            if approval:
                 # A Reply (Ask) on an approval card (2026-11-18): the owner has seen the request,
                 # so its notice stops ringing.
-                runner.approval_answered(team_id, str(body.get('approval_id') or '')[:80])
-            # Turns for the @-mentioned members, then the judge for the others (T3 part J), all in
-            # the background. Attached pictures are described into text FIRST, because member
-            # turns read text only.
-            turns = None
-            if submitted['replies'] or submitted.get('judge'):
-                turns = lambda: runner.run_message(submitted)  # noqa: E731 - started after describing
-            pictures = _pictures_of(files)
-            if pictures:
-                runner._on_loop(
-                    lambda: api._spawn(_described_then(api, team, pictures, text, turns))
-                )
-            elif turns is not None:
-                runner._on_loop(lambda: api._spawn(turns()))
+                runner.approval_answered(team_id, str(approval or '')[:80])
+            _start_turns(runner, team, submitted, files, text)
             if submitted.get('task_id') and submitted['created']:
                 api.kick()
-            answer = dict(submitted, ok=True)
+            answer = {**submitted, 'ok': True}
             if left_out:
                 # A file the team could not keep used to vanish silently (a customer, 2026-11-12:
                 # pictures stopped uploading after a while). The page shows a readable note.
-                vi, en = _left_out_note(team, left_out)
-                answer['notes'] = list(answer.get('notes') or []) + [localefmt.chu(vi, en)]
+                note = localefmt.chu(*_left_out_note(team, left_out))
+                answer['notes'] = [*(answer.get('notes') or []), note]
             return answer
 
         return await _in_team(team_id, brain, send)
+
+    def _start_turns(runner, team: dict, submitted: dict, files: list, text: str) -> None:
+        """Turns for the @-mentioned members, then the judge for the others (T3 part J), all in the
+        background. Attached pictures are described into text FIRST: member turns read text only."""
+        wanted = bool(submitted['replies'] or submitted.get('judge'))
+
+        def turns():
+            return runner.run_message(submitted)
+
+        pictures = _pictures_of(files)
+        if pictures:
+            then = turns if wanted else None
+            runner._on_loop(lambda: api._spawn(_described_then(api, team, pictures, text, then)))
+        elif wanted:
+            runner._on_loop(lambda: api._spawn(turns()))
 
     @app.post('/teams/{team_id}/files')
     async def teams_add_files(team_id: str, request: Request, brain: str = 'brain'):
@@ -1756,10 +1748,10 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
                     'Máy chủ chưa hỗ trợ tài liệu nhóm',
                     'Team documents are not supported here',
                 )
-            files = _add_files(team, body.get('attachments'))
-            if not files:
-                return _refusal(400, 'Không thêm được file nào', 'No file could be added')
-            return {'ok': True, 'files': files, 'session_id': team['session_id']}
+            added = _add_files(team, body.get('attachments'))
+            if added:
+                return {'ok': True, 'files': added, 'session_id': team['session_id']}
+            return _refusal(400, 'Không thêm được file nào', 'No file could be added')
 
         return await _in_team(team_id, brain, add)
 
@@ -1772,15 +1764,19 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
 
         def retry(team):
             runner = api.runner()
-            again, refusal = _attempt(
+            restarted, refusal = _attempt(
                 lambda: runner.retry_reply(team_id, message_id, agent_key), 409
             )
             if refusal is not None:
                 return refusal
-            if again is not None:
-                runner._on_loop(lambda: api._spawn(runner.run_replies(again)))
-            replies = api.teams().replies_of(team_id, message_id)
-            return {'ok': True, 'retried': again is not None, 'replies': replies}
+            started = restarted is not None
+            if started:
+                runner._on_loop(lambda: api._spawn(runner.run_replies(restarted)))
+            return {
+                'ok': True,
+                'retried': started,
+                'replies': api.teams().replies_of(team_id, message_id),
+            }
 
         return await _in_team(team_id, brain, retry)
 
@@ -1791,11 +1787,11 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
                 return _refusal(
                     409, 'Nhóm đã lưu trữ, không tạo việc mới được', 'The team is archived'
                 )
-            new_task, refusal = _attempt(lambda: api.runner().accept_proposal(team_id, message_id))
-            if refusal is not None:
-                return refusal
-            api.kick()
-            return {'ok': True, 'task_id': new_task}
+            made, refusal = _attempt(lambda: api.runner().accept_proposal(team_id, message_id))
+            if refusal is None:
+                api.kick()
+                return {'ok': True, 'task_id': made}
+            return refusal
 
         return await _in_team(team_id, brain, accept)
 
@@ -1805,12 +1801,14 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         card changes state in every tab."""
 
         def reject(team):
-            changed, refusal = _attempt(
+            flipped, refusal = _attempt(
                 lambda: api.runner().reject_proposal(team_id, message_id), 409
             )
-            if refusal is not None:
-                return refusal
-            return {'ok': True, 'rejected': True, 'changed': changed}
+            return (
+                refusal
+                if refusal is not None
+                else {'ok': True, 'rejected': True, 'changed': flipped}
+            )
 
         return await _in_team(team_id, brain, reject)
 
@@ -1819,26 +1817,21 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         on = bool((await _json_body(request)).get('on', True))
 
         def mark(team):
-            sessions = deps.session_store()
-            session_id = team['session_id']
-            if not sessions.update_team_message_meta(session_id, message_id, {'decision': on}):
+            store, sid = deps.session_store(), team['session_id']
+            if not store.update_team_message_meta(sid, message_id, {'decision': on}):
                 return _refusal(404, 'Không có tin này trong nhóm', 'No such message in this team')
-            message = sessions.team_message(session_id, message_id)
+            pinned = store.team_message(sid, message_id)
             runner = api.runner()
-            runner._publish({'type': 'team_message', 'team_id': team_id, 'message': message})
+            runner._publish({'type': 'team_message', 'team_id': team_id, 'message': pinned})
             # T3 (6.1): pinning a decision on an agent's message counts as useful evidence (+0.6);
             # unpinning sends a `void` signal.
-            source = f'decision:{team_id}:{int(message_id)}'
-            if not on:
-                runner._pulse('void_task_event', source)
-            elif (message or {}).get('author_kind') == 'agent':
-                runner.pulse_task_event(
-                    'decision',
-                    team_id,
-                    [message.get('author_ref') or ''],
-                    source,
-                    f'team:{session_id}:{int(message_id)}',
-                )
+            mid = int(message_id)
+            signal = f'decision:{team_id}:{mid}'
+            if on and (pinned or {}).get('author_kind') == 'agent':
+                writer = [pinned.get('author_ref') or '']
+                runner.pulse_task_event('decision', team_id, writer, signal, f'team:{sid}:{mid}')
+            elif not on:
+                runner._pulse('void_task_event', signal)
             return {'ok': True}
 
         return await _in_team(team_id, brain, mark)
@@ -1846,8 +1839,10 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
     @app.get('/teams/{team_id}/turns')
     async def teams_turns(team_id: str, brain: str = 'brain', since: float = 0, limit: int = 500):
         def turns(team):
-            capped = max(1, min(int(limit), 2000))
-            return {'ok': True, 'turns': api.teams().turns(team_id, since, capped)}
+            return {
+                'ok': True,
+                'turns': api.teams().turns(team_id, since, max(1, min(int(limit), 2000))),
+            }
 
         return await _in_team(team_id, brain, turns)
 
@@ -1863,20 +1858,21 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         def authority(team):
             mode = str(body.get('mode') or '')
             runner = api.runner()
-            try:
+            if mode not in ('full', 'limited'):
+                return _refusal(400, 'Chế độ không hợp lệ', 'Invalid mode')
+            grant = body.get('grant')
+            if mode == 'full' and not isinstance(grant, dict):
+                return _refusal(400, 'Thiếu hộp cấp quyền', 'Missing grant')
+
+            def apply_mode():
                 if mode == 'full':
-                    grant = body.get('grant')
-                    if not isinstance(grant, dict):
-                        return _refusal(400, 'Thiếu hộp cấp quyền', 'Missing grant')
                     runner.grant_authority(team_id, grant, by='owner')
-                elif mode == 'limited':
-                    reason = str(body.get('reason') or 'chủ thu hồi')[:200]
-                    runner.revoke_authority(team_id, by='owner', reason=reason)
                 else:
-                    return _refusal(400, 'Chế độ không hợp lệ', 'Invalid mode')
-            except TeamError as ex:
-                return _store_refusal(ex)
-            return {'ok': True, 'team': api.view(api.teams().get(team_id))}
+                    why = str(body.get('reason') or 'chủ thu hồi')[:200]
+                    runner.revoke_authority(team_id, by='owner', reason=why)
+
+            _, refusal = _attempt(apply_mode)
+            return refusal if refusal is not None else _team_now(team_id)
 
         return await _in_team(team_id, brain, authority)
 
@@ -1892,9 +1888,7 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
             _, refusal = _attempt(
                 lambda: api.runner().set_managed(team_id, agent_key, on, by='owner'), 409
             )
-            if refusal is not None:
-                return refusal
-            return {'ok': True, 'team': api.view(api.teams().get(team_id))}
+            return refusal if refusal is not None else _team_now(team_id)
 
         return await _in_team(team_id, brain, managed)
 
@@ -1905,12 +1899,10 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         """Search messages of THIS team only: case and accent blind, newest first, with snippets."""
 
         def search(team):
-            found, refusal = _attempt(
+            hits, refusal = _attempt(
                 lambda: api.runner().search(team_id, q, max(1, min(int(limit), 200)))
             )
-            if refusal is not None:
-                return refusal
-            return {'ok': True, 'results': found}
+            return {'ok': True, 'results': hits} if refusal is None else refusal
 
         return await _in_team(team_id, brain, search)
 
@@ -1922,8 +1914,8 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         def opened(team):
             api.teams().mark_owner(team_id)
             # Read now: other open pages and devices clear its unread badge.
-            api.runner()._publish({'type': 'team_read', 'team_id': team_id})
-            return {'ok': True}
+            api.runner()._publish(dict(type='team_read', team_id=team_id))
+            return dict(ok=True)
 
         return await _in_team(team_id, brain, opened)
 
@@ -1932,7 +1924,8 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         """The team's approval requests to the owner, newest first, or one job's with `task_id`."""
 
         def approvals(team):
-            return {'ok': True, 'approvals': api.runner().approvals_view(team_id, task_id or None)}
+            listed = api.runner().approvals_view(team_id, task_id or None)
+            return dict(ok=True, approvals=listed)
 
         return await _in_team(team_id, brain, approvals)
 
@@ -1971,18 +1964,18 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
                 expected_rev=expected_rev,
                 by='owner',
             )
-            if not outcome.get('ok'):
-                failure = outcome.get('error')
-                vi, en = _APPROVAL_ERRORS.get(failure or '', _UNDECIDED)
-                status = 404 if failure == 'not_found' else 409
-                return _refusal(status, vi, en, error=failure, approval=outcome.get('approval'))
-            api.kick()
-            return {
-                'ok': True,
-                'status': outcome.get('status'),
-                'replay': bool(outcome.get('replay')),
-                'approval': outcome.get('approval'),
-            }
+            card = outcome.get('approval')
+            if outcome.get('ok'):
+                api.kick()
+                return {
+                    'ok': True,
+                    'status': outcome.get('status'),
+                    'replay': bool(outcome.get('replay')),
+                    'approval': card,
+                }
+            why = outcome.get('error')
+            words = _APPROVAL_ERRORS.get(why or '', _UNDECIDED)
+            return _refusal(404 if why == 'not_found' else 409, *words, error=why, approval=card)
 
         return await _in_team(team_id, brain, decide)
 
@@ -1995,22 +1988,17 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         def switch(team):
             if mode not in ('gated', 'full'):
                 return _refusal(400, 'Quyền làm việc không hợp lệ', 'Invalid work mode')
-            previous = team.get('work_mode') or 'gated'
+            was = team.get('work_mode') or 'gated'
             api.teams().set_work_mode(team_id, mode)
-            if previous == mode:
-                return {'ok': True, 'work_mode': mode}
-            if mode == 'full':
-                notice = 'Chủ nhóm cho nhóm tự làm hành động ra ngoài, không cần hỏi từng bước.'
-            else:
-                notice = 'Chủ nhóm đặt lại: hành động ra ngoài của nhóm phải chờ duyệt.'
-            runner = api.runner()
-            runner._post(
-                api.teams().get(team_id),
-                notice,
-                author_kind='system',
-                meta={'kind': 'work_mode', 'work_mode': mode},
-            )
-            runner._publish({'type': 'team_state', 'team_id': team_id})
+            if was != mode:
+                runner = api.runner()
+                runner._post(
+                    api.teams().get(team_id),
+                    _WORK_MODE_NOTICES[mode],
+                    author_kind='system',
+                    meta={'kind': 'work_mode', 'work_mode': mode},
+                )
+                runner._publish({'type': 'team_state', 'team_id': team_id})
             return {'ok': True, 'work_mode': mode}
 
         return await _in_team(team_id, brain, switch)
@@ -2018,9 +2006,8 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
     # The quality policy and the default acceptance template are owner settings, never directives.
     def _quality_error(ex: ValueError) -> JSONResponse:
         code = getattr(ex, 'code', 'invalid_quality_setting')
-        status = 409 if code in ('version_conflict', 'stale_version') else 400
         return _refusal(
-            status,
+            409 if code in ('version_conflict', 'stale_version') else 400,
             'Thiết lập chất lượng chưa hợp lệ',
             'The quality setting is invalid',
             quality_code=code,
@@ -2029,11 +2016,11 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
 
     def _save_quality(team_id: str, setter, payload: dict, key: str):
         try:
-            saved = setter(team_id, payload)
+            stored = setter(team_id, payload)
         except ValueError as ex:
             return _quality_error(ex)
         api.runner()._state(team_id)
-        return {'ok': True, key: saved}
+        return {'ok': True, key: stored}
 
     @app.get('/teams/{team_id}/quality-policy')
     async def teams_quality_policy_get(team_id: str, brain: str = 'brain'):
@@ -2093,12 +2080,8 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
     async def teams_acceptance_get(team_id: str, task_id: str, brain: str = 'brain'):
         def acceptance(team, task):
             runner = api.runner()
-            past = runner.acceptance.history(task_id) if runner.acceptance is not None else []
-            return {
-                'ok': True,
-                'acceptance': runner.acceptance_view(team, task_id),
-                'history': past,
-            }
+            checks = [] if runner.acceptance is None else runner.acceptance.history(task_id)
+            return dict(ok=True, acceptance=runner.acceptance_view(team, task_id), history=checks)
 
         return await _in_job(team_id, task_id, brain, acceptance)
 
@@ -2148,44 +2131,40 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
                 output_manifest_hash=str(manifest) if manifest is not None else None,
                 decision_key=str(body.get('decision_key') or '')[:200],
             )
-            if not outcome.get('ok'):
-                failure = outcome.get('error')
-                vi, en = _ACCEPTANCE_ERRORS.get(failure or '', _UNDECIDED)
-                status = 404 if failure == 'not_found' else 409
-                return _refusal(status, vi, en, error=failure)
-            api.kick()
-            return outcome
+            if outcome.get('ok'):
+                api.kick()
+                return outcome
+            why = outcome.get('error')
+            words = _ACCEPTANCE_ERRORS.get(why or '', _UNDECIDED)
+            return _refusal(404 if why == 'not_found' else 409, *words, error=why)
 
         return await _in_team(team_id, brain, decide)
 
     # ---- department mandate ----
 
     def _mandate_view(team_id: str) -> dict:
-        import team_mandate
-
+        mandates_mod = _mandate_module()
         store = api.mandates()
-        mandate = store.get(team_id)
-        found = store.opportunities(team_id, limit=30)
-        history = [
-            {'version': v['version'], 'by': v['by'], 'at': v['at']} for v in store.versions(team_id)
+        current_mandate = store.get(team_id)
+        spotted = store.opportunities(team_id, limit=30)
+        edits = [
+            {key: row[key] for key in ('version', 'by', 'at')} for row in store.versions(team_id)
         ]
-        return {
-            'ok': True,
-            'mandate': mandate,
-            'sources': team_mandate.sources_view(store, mandate),
-            'opportunities': [team_mandate.view(item) for item in found],
-            'versions': history,
-            'observing': api.deps.mandate_deps is not None,
-        }
+        return dict(
+            ok=True,
+            mandate=current_mandate,
+            sources=mandates_mod.sources_view(store, current_mandate),
+            opportunities=list(map(mandates_mod.view, spotted)),
+            versions=edits,
+            observing=api.deps.mandate_deps is not None,
+        )
 
     def _mandate_engine_any():
         """The observing engine, or a bare one (no host deps) for decisions and traces."""
-        import team_mandate
-
-        engine = api.mandate_engine()
-        if engine:
-            return engine
-        return team_mandate.MandateEngine(api.mandates(), api.runner(), None)
+        mandates_mod = _mandate_module()
+        return api.mandate_engine() or mandates_mod.MandateEngine(
+            api.mandates(), api.runner(), None
+        )
 
     @app.get('/teams/{team_id}/mandate')
     async def teams_mandate_get(team_id: str, brain: str = 'brain'):
@@ -2197,18 +2176,17 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         body = await _json_body(request)
 
         def write(team):
-            import team_mandate
-
+            mandates_mod = _mandate_module()
             try:
                 api.mandates().put(team_id, body, by='owner', status=body.get('status') or None)
-            except team_mandate.MandateError as ex:
+            except mandates_mod.MandateError as ex:
                 return _refusal(
                     400, f'Mục tiêu chưa hợp lệ: {ex}', f'The mandate is not valid: {ex}'
                 )
-            version = api.mandates().get(team_id)['version']
+            edition = api.mandates().get(team_id)['version']
             api.runner()._system(
                 api.teams().get(team_id),
-                f'Chủ nhóm đã cập nhật mục tiêu phòng ban (bản {version}).',
+                f'Chủ nhóm đã cập nhật mục tiêu phòng ban (bản {edition}).',
                 'mandate_edited',
             )
             api.runner()._state(team_id)
@@ -2222,26 +2200,24 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         status = str((await _json_body(request)).get('status') or '').strip().lower()
 
         def set_status(team):
-            import team_mandate
-
-            if status not in team_mandate.STATUSES:
+            mandates_mod = _mandate_module()
+            if status not in mandates_mod.STATUSES:
                 return _refusal(400, 'Trạng thái không hợp lệ', 'Invalid status')
+            result: dict = {}
             try:
-                if status == 'revoked':
-                    outcome = _mandate_engine_any().revoke(team_id, by='owner')
-                else:
+                if status != 'revoked':
                     api.mandates().set_status(team_id, status, by='owner')
-                    outcome = {}
-            except team_mandate.MandateError as ex:
+                else:
+                    result = _mandate_engine_any().revoke(team_id, by='owner')
+            except mandates_mod.MandateError as ex:
                 return _refusal(409, str(ex), str(ex))
-            word = _MANDATE_STATUS_WORDS[status]
             api.runner()._system(
                 api.teams().get(team_id),
-                f'Chủ nhóm đã {word} mục tiêu phòng ban.',
+                f'Chủ nhóm đã {_MANDATE_STATUS_WORDS[status]} mục tiêu phòng ban.',
                 'mandate_status',
             )
             api.runner()._state(team_id)
-            return dict(_mandate_view(team_id), cancelled=outcome.get('cancelled', []))
+            return {**_mandate_view(team_id), 'cancelled': result.get('cancelled', [])}
 
         return await _in_team(team_id, brain, set_status)
 
@@ -2257,17 +2233,17 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
                 return _refusal(
                     409, 'Máy chủ chưa bật quan sát mục tiêu', 'Mandate observation is not enabled'
                 )
-            outcome = engine.decide(team_id, opp_id, decision, by='owner')
-            if not outcome.get('ok'):
-                status = 404 if outcome.get('error') == 'not_found' else 409
-                return _refusal(
-                    status,
-                    'Không quyết được cơ hội này',
-                    'Could not decide this opportunity',
-                    error=outcome.get('error'),
-                )
-            api.kick()
-            return outcome
+            verdict = engine.decide(team_id, opp_id, decision, by='owner')
+            if verdict.get('ok'):
+                api.kick()
+                return verdict
+            why = verdict.get('error')
+            return _refusal(
+                404 if why == 'not_found' else 409,
+                'Không quyết được cơ hội này',
+                'Could not decide this opportunity',
+                error=why,
+            )
 
         return await _in_team(team_id, brain, decide)
 
@@ -2277,10 +2253,10 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
         (-> acceptance)."""
 
         def trace(team):
-            chain = _mandate_engine_any().trace(team_id, opp_id)
-            if chain is None:
-                return _refusal(404, 'Không có cơ hội này', 'No such opportunity')
-            return {'ok': True, 'trace': chain}
+            steps = _mandate_engine_any().trace(team_id, opp_id)
+            if steps is not None:
+                return {'ok': True, 'trace': steps}
+            return _refusal(404, 'Không có cơ hội này', 'No such opportunity')
 
         return await _in_team(team_id, brain, trace)
 
@@ -2293,8 +2269,8 @@ def register(app, deps: TeamApiDeps) -> TeamApi:
 
         def mute(team):
             api.teams().set_muted(team_id, on)
-            api.runner()._publish({'type': 'team_state', 'team_id': team_id})
-            return {'ok': True, 'muted': on}
+            api.runner()._publish(dict(type='team_state', team_id=team_id))
+            return dict(ok=True, muted=on)
 
         return await _in_team(team_id, brain, mute)
 

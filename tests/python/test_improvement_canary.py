@@ -1,22 +1,26 @@
-"""M3 canary: session arms, owner verdicts, suspension after two failures, the promotion gate, grants.
+"""M3 canary: per-session arms, owner verdicts, suspension after two failures, the promotion gate
+and grants.
 
-A fake clock drives the 7-day window here. It is a technical check of the rule, never a live canary:
-a real promotion needs real days and real owner verdicts.
+The 7-day window is driven by a fake clock. This checks the rule technically and is never a live
+canary: a real promotion takes real days and real verdicts from the owner.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import sqlite3
+import time
 import unittest
-import unittest.mock
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
+from unittest import mock
 
-import improvement_canary as CN
-import improvement_store as IM
-import test_improvement_activation as base
+import improvement_canary as canary
+import improvement_store
+import test_improvement_activation as activation_tests
 import turn_context
 
-DAY = 86400
+ConflictError = improvement_store.ConflictError
+IA = activation_tests.IA
+DAY = 24 * 60 * 60
 ACCOUNTANT = 'ke-toan'
 SALES = 'ban-hang'
 REPORT_ID = 'icr_' + '1' * 32
@@ -26,6 +30,7 @@ CANARY_TABLES = (
     'improvement_canary_verdicts',
     'improvement_auto_scopes',
 )
+# Added by later schema versions; they go first when the store is taken back to version 11.
 LATER_TABLES = (
     'improvement_imports',
     'improvement_refinements',
@@ -43,91 +48,96 @@ LATER_TABLES = (
 
 @contextmanager
 def owner_turn(session, message, agent=ACCOUNTANT):
-    """Run the block inside a dashboard owner turn for one assistant."""
-    token = turn_context.bind(
-        turn_context.make(
-            'dashboard',
-            la_chu=True,
-            session_id=session,
-            message_id=message,
-            agent={'key': base.AGENTS[agent], 'slug': agent},
-        )
+    """Run the block as a dashboard owner turn talking to one assistant."""
+    turn = turn_context.make(
+        'dashboard',
+        la_chu=True,
+        session_id=session,
+        message_id=message,
+        agent={'key': activation_tests.AGENTS[agent], 'slug': agent},
     )
-    try:
+    with ExitStack() as stack:
+        stack.callback(turn_context.reset, turn_context.bind(turn))
         yield
-    finally:
-        turn_context.reset(token)
 
 
 def verdict_rows(prefix, arm, count):
+    """`count` passing verdicts of `arm`, one per session named prefix0, prefix1 ..."""
     return [
-        {'session_id': f'{prefix}{n}', 'message_id': 1, 'arm': arm, 'verdict': 'pass'}
-        for n in range(count)
+        {'session_id': f'{prefix}{index}', 'message_id': 1, 'arm': arm, 'verdict': 'pass'}
+        for index in range(count)
     ]
 
 
 class PureCanaryTests(unittest.TestCase):
     def test_bucket_is_stable_and_allocation_bounds_the_arm(self):
-        self.assertEqual(CN.bucket('salt', 's1'), CN.bucket('salt', 's1'))
-        self.assertEqual(CN.arm(10, 'salt', ''), 'control')
-        population = [f'session-{n}' for n in range(2000)]
-        in_canary = sum(1 for session in population if CN.arm(10, 'salt', session) == 'canary')
-        share = in_canary / len(population)
-        self.assertGreater(share, 0.06)
-        self.assertLess(share, 0.14)
-        for invalid in (0, 100, 10.0, True):
-            with self.subTest(bad=invalid), self.assertRaises(ValueError):
-                CN.allocation(invalid)
+        self.assertEqual(canary.bucket('salt', 's1'), canary.bucket('salt', 's1'))
+        self.assertEqual(canary.arm(10, 'salt', ''), 'control')
+        sessions = [f'session-{index}' for index in range(2000)]
+        arms = [canary.arm(10, 'salt', session) for session in sessions]
+        canary_share = arms.count('canary') / len(sessions)
+        # 10 percent asked for; the hash split lands within a few points of it.
+        self.assertGreater(canary_share, 0.06)
+        self.assertLess(canary_share, 0.14)
+        for bad in (0, 100, 10.0, True):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                canary.allocation(bad)
 
     def test_observation_needs_seven_days_and_ten_canary_verdicts(self):
-        ten = verdict_rows('s', 'canary', 10)
+        ten_passes = verdict_rows('s', 'canary', 10)
 
-        def sufficient(rows, now):
-            return CN.observation([], rows, started_at=0, now=now)['sufficient']
+        def enough(rows, now):
+            return canary.observation([], rows, started_at=0, now=now)['sufficient']
 
-        self.assertFalse(sufficient(ten, 6.9 * DAY))
-        self.assertFalse(sufficient(ten[:9], 30 * DAY))
-        self.assertTrue(sufficient(ten, 7 * DAY))
-        self.assertFalse(sufficient(verdict_rows('c', 'control', 20), 30 * DAY))
+        self.assertFalse(enough(ten_passes, 6.9 * DAY))
+        self.assertFalse(enough(ten_passes[:9], 30 * DAY))
+        self.assertTrue(enough(ten_passes, 7 * DAY))
+        self.assertFalse(enough(verdict_rows('c', 'control', 20), 30 * DAY))
 
     def test_pilot_conclusion_is_honest(self):
-        def conclusion(report, split):
-            return CN.pilot_conclusion(report, split)['conclusion']
+        def label(report, split):
+            return canary.pilot_conclusion(report, split)['conclusion']
+
+        def tally(win, loss, tie):
+            return {'win': win, 'loss': loss, 'tie': tie, 'unknown': 0}
 
         qualified = {
             'mechanical_verdict': 'eligible',
             'complete': True,
             'pilot': {'numeric_gate': True},
-            'outcomes': {'qualification': {'win': 6, 'loss': 0, 'tie': 14, 'unknown': 0}},
+            'outcomes': {'qualification': tally(6, 0, 14)},
             'statistics': {'p_value': 0.015625},
         }
-        self.assertEqual(conclusion(qualified, 'final'), 'improved_in_scope')
-        only_tuning = dict(qualified)
-        only_tuning['outcomes'] = {'tuning': {'win': 3, 'loss': 0, 'tie': 3, 'unknown': 0}}
-        self.assertEqual(conclusion(only_tuning, 'tuning'), 'insufficient_evidence')
-        all_ties = {
+        self.assertEqual(label(qualified, 'final'), 'improved_in_scope')
+        tuning_only = {**qualified, 'outcomes': {'tuning': tally(3, 0, 3)}}
+        self.assertEqual(label(tuning_only, 'tuning'), 'insufficient_evidence')
+        ties = {
             'mechanical_verdict': 'inconclusive',
             'complete': True,
-            'outcomes': {'tuning': {'win': 0, 'loss': 0, 'tie': 6, 'unknown': 0}},
+            'outcomes': {'tuning': tally(0, 0, 6)},
         }
-        self.assertEqual(conclusion(all_ties, 'tuning'), 'equivalent')
-        self.assertEqual(
-            conclusion({**all_ties, 'mechanical_verdict': 'rejected'}, 'tuning'), 'worse'
-        )
-        self.assertEqual(CN.wilson(5, 5)[1], 1.0)
-        self.assertIsNone(CN.wilson(0, 0))
+        self.assertEqual(label(ties, 'tuning'), 'equivalent')
+        rejected = {**ties, 'mechanical_verdict': 'rejected'}
+        self.assertEqual(label(rejected, 'tuning'), 'worse')
+        _low, high = canary.wilson(5, 5)
+        self.assertEqual(high, 1.0)
+        self.assertIsNone(canary.wilson(0, 0))
 
 
-class CanaryBase(base.ActivationBase):
+class CanaryBase(activation_tests.ActivationBase):
     def setUp(self):
         super().setUp()
+        # A clock the tests move by hand; both services read the same value.
         self.now = [1_000_000.0]
 
-        def clock():
+        def fake_clock():
             return self.now[0]
 
-        self.activations.clock = clock
-        self.canaries = CN.Canaries(self.activations, clock=clock)
+        self.activations.clock = fake_clock
+        self.canaries = canary.Canaries(self.activations, clock=fake_clock)
+
+    def advance(self, days):
+        self.now[0] += days * DAY
 
     def start(self, allocation=50, key='canary-start'):
         return self.activations.apply(
@@ -138,54 +148,54 @@ class CanaryBase(base.ActivationBase):
             allocation_pct=allocation,
         )
 
-    def query(self, sql, params=()):
-        with closing(sqlite3.connect(self.store.path)) as connection:
-            return connection.execute(sql, params).fetchall()
+    def rows(self, sql, params=()):
+        with closing(sqlite3.connect(self.store.path)) as db:
+            return db.execute(sql, params).fetchall()
 
-    def salt(self, activation_id):
-        return self.query(
+    def canary_salt(self, activation_id):
+        found = self.rows(
             'SELECT salt FROM improvement_canaries WHERE activation_id=?', (activation_id,)
-        )[0][0]
+        )
+        return found[0][0]
 
     def sessions(self, activation, wanted, count=1):
-        salt = self.salt(activation['activation_id'])
-        share = activation['canary']['allocation_pct']
-        picked = []
-        for n in range(10_000):
-            candidate = f'conv-{n}'
-            if CN.arm(share, salt, candidate) != wanted:
-                continue
-            picked.append(candidate)
-            if len(picked) == count:
-                return picked
-        raise AssertionError('no session in arm')
+        """The first `count` made-up conversation ids that the canary puts in the `wanted` arm."""
+        salt = self.canary_salt(activation['activation_id'])
+        allocation = activation['canary']['allocation_pct']
+        names = (f'conv-{index}' for index in range(10_000))
+        matching = [name for name in names if canary.arm(allocation, salt, name) == wanted]
+        if len(matching) < count:
+            raise AssertionError('no session in arm')
+        return matching[:count]
+
+    def first_session(self, running, arm):
+        return self.sessions(running, arm)[0]
 
     def read(self, session, message=1, agent=ACCOUNTANT):
         with owner_turn(session, message, agent):
-            return base.IA.effective_skill_asset(self.root, self.slug).content
+            return IA.effective_skill_asset(self.root, self.slug).content
 
     def exposures(self):
-        return self.query(
+        return self.rows(
             'SELECT session_id,message_id,arm FROM improvement_canary_exposures ORDER BY session_id,message_id'
         )
 
     def candidate_row(self):
-        with closing(self.store._conn()) as connection:
-            return connection.execute(
-                'SELECT * FROM improvement_skill_candidates WHERE id=?',
-                (self.candidate['candidate_id'],),
-            ).fetchone()
+        sql = 'SELECT * FROM improvement_skill_candidates WHERE id=?'
+        with closing(self.store._conn()) as db:
+            return db.execute(sql, (self.candidate['candidate_id'],)).fetchone()
 
 
 class CanaryTests(CanaryBase):
     def verdict(self, running, conversation, verdict, message=1, key=None):
+        event_key = key or f'verdict-{conversation}-{message}-{verdict}'
         return self.canaries.verdict(
             self.owner,
             running['activation_id'],
             conversation,
             message,
             verdict,
-            event_key=key or f'verdict-{conversation}-{message}-{verdict}',
+            event_key=event_key,
         )
 
     def promote(self, running, generation, key):
@@ -206,225 +216,230 @@ class CanaryTests(CanaryBase):
     def test_session_arm_is_pinned_and_both_arms_are_recorded_once(self):
         running = self.start()
         self.assertEqual(running['canary']['state'], 'canary')
-        canary_session = self.sessions(running, 'canary')[0]
-        control_session = self.sessions(running, 'control')[0]
-        for _repeat in range(3):
-            self.assertEqual(self.read(canary_session), self.overlay())
-            self.assertEqual(self.read(control_session), self.canonical)
-        expected = [(canary_session, 1, 'canary'), (control_session, 1, 'control')]
-        self.assertEqual(sorted(self.exposures()), sorted(expected))
-        self.read(canary_session, message=2)
-        self.assertEqual(len(self.exposures()), 3)
-        # Other assistants never join this canary.
-        self.assertEqual(self.read(canary_session, agent=SALES), self.canonical)
-        self.assertEqual(len(self.exposures()), 3)
+        in_canary = self.first_session(running, 'canary')
+        in_control = self.first_session(running, 'control')
+        for _again in range(3):
+            self.assertEqual(self.read(in_canary), self.overlay())
+            self.assertEqual(self.read(in_control), self.canonical)
+        both = [(in_canary, 1, 'canary'), (in_control, 1, 'control')]
+        self.assertEqual(sorted(self.exposures()), sorted(both))
+        self.read(in_canary, message=2)
+        exposure_count = len(self.exposures())
+        self.assertEqual(exposure_count, 3)
+        # A different assistant never takes part in this canary.
+        self.assertEqual(self.read(in_canary, agent=SALES), self.canonical)
+        self.assertEqual(len(self.exposures()), exposure_count)
 
     def test_verdict_requires_an_exposure_and_is_recorded_once(self):
         running = self.start()
-        conversation = self.sessions(running, 'canary')[0]
+        conversation = self.first_session(running, 'canary')
         with self.assertRaises(PermissionError):
             self.verdict(running, conversation, 'pass')
         self.read(conversation)
-        recorded = self.verdict(running, conversation, 'pass')
-        self.assertEqual(recorded['arm'], 'canary')
-        self.assertEqual(self.verdict(running, conversation, 'pass'), recorded)
-        with self.assertRaisesRegex(IM.ConflictError, 'recorded'):
+        stored = self.verdict(running, conversation, 'pass')
+        self.assertEqual(stored['arm'], 'canary')
+        self.assertEqual(self.verdict(running, conversation, 'pass'), stored)
+        with self.assertRaisesRegex(ConflictError, 'recorded'):
             self.verdict(running, conversation, 'fail', key='second-verdict')
 
     def test_two_failing_canary_sessions_suspend_and_control_failures_do_not(self):
         running = self.start()
-        first_canary, second_canary = self.sessions(running, 'canary', 2)
-        for conversation in self.sessions(running, 'control', 3):
+
+        def fail_after_read(conversation):
             self.read(conversation)
-            self.assertFalse(self.verdict(running, conversation, 'fail')['suspended'])
-        self.read(first_canary)
-        self.assertFalse(self.verdict(running, first_canary, 'fail')['suspended'])
-        self.read(second_canary)
-        self.assertTrue(self.verdict(running, second_canary, 'fail')['suspended'])
-        listed = self.activations.list(self.owner)[0]
-        self.assertEqual((listed['state'], listed['reason']), ('suspended', 'canary_regression'))
-        self.assertEqual(listed['canary']['state'], 'ended')
-        self.assertEqual(self.read(first_canary, message=9), self.canonical)
+            return self.verdict(running, conversation, 'fail')['suspended']
+
+        first, second = self.sessions(running, 'canary', 2)
+        for conversation in self.sessions(running, 'control', 3):
+            self.assertFalse(fail_after_read(conversation))
+        self.assertFalse(fail_after_read(first))
+        self.assertTrue(fail_after_read(second))
+        latest = self.activations.list(self.owner)[0]
+        self.assertEqual((latest['state'], latest['reason']), ('suspended', 'canary_regression'))
+        self.assertEqual(latest['canary']['state'], 'ended')
+        self.assertEqual(self.read(first, message=9), self.canonical)
 
     def test_promotion_needs_the_full_window_then_serves_everyone(self):
         running = self.start()
-        control_session = self.sessions(running, 'control')[0]
+        in_control = self.first_session(running, 'control')
         self.pass_ten_canary_sessions(running)
         generation = self.canaries.summary(self.owner, running['activation_id'])['generation']
         with self.assertRaisesRegex(PermissionError, 'insufficient'):
             self.promote(running, generation, 'promote-early')
-        self.now[0] += 7 * DAY
-        with self.assertRaisesRegex(IM.ConflictError, 'stale'):
+        self.advance(7)
+        with self.assertRaisesRegex(ConflictError, 'stale'):
             self.promote(running, generation + 5, 'promote-stale')
-        promoted = self.promote(running, generation, 'promote-after-window')
-        self.assertEqual(promoted['state'], 'promoted')
-        self.assertEqual(self.read(control_session, message=5), self.overlay())
+        result = self.promote(running, generation, 'promote-after-window')
+        self.assertEqual(result['state'], 'promoted')
+        self.assertEqual(self.read(in_control, message=5), self.overlay())
 
     def test_promotion_refuses_after_the_owner_edited_the_skill(self):
         running = self.start()
         self.pass_ten_canary_sessions(running)
-        self.now[0] += 8 * DAY
+        self.advance(8)
         self.skill.write_bytes(self.canonical + b'\nOwner edit during canary.\n')
-        with self.assertRaises(IM.ConflictError):
+        with self.assertRaises(ConflictError):
             self.promote(running, 1, 'promote-drift')
 
     def test_unjudgeable_turns_fail_closed_to_control(self):
         running = self.start()
-        canary_session = self.sessions(running, 'canary')[0]
-        # Steer follow-ups carry no message id.
-        self.assertEqual(self.read(canary_session, message=0), self.canonical)
+        in_canary = self.first_session(running, 'canary')
+        # Follow-up steering turns have no message id.
+        self.assertEqual(self.read(in_canary, message=0), self.canonical)
         self.assertEqual(self.read('', message=3), self.canonical)
-        with owner_turn(canary_session, 4), base.IA.cli_transport():
-            served = base.IA.effective_skill_asset(self.root, self.slug).content
-            self.assertEqual(served, self.canonical)
+        with owner_turn(in_canary, 4), IA.cli_transport():
+            over_cli = IA.effective_skill_asset(self.root, self.slug)
+            self.assertEqual(over_cli.content, self.canonical)
         self.assertEqual(self.exposures(), [])
 
     def test_exposure_rides_the_callers_open_transaction(self):
-        import time
-
         running = self.start()
-        canary_session = self.sessions(running, 'canary')[0]
-        with owner_turn(canary_session, 7):
-            began = time.monotonic()
-            with self.store._Tx(self.store) as transaction:
-                served = base.IA.effective_skill_asset(self.root, self.slug, connection=transaction)
-            self.assertLess(time.monotonic() - began, 2.0)
-        self.assertEqual(served.content, self.overlay())
-        self.assertEqual(self.exposures(), [(canary_session, 7, 'canary')])
+        in_canary = self.first_session(running, 'canary')
+        with owner_turn(in_canary, 7):
+            started = time.monotonic()
+            with self.store._Tx(self.store) as tx:
+                asset = IA.effective_skill_asset(self.root, self.slug, connection=tx)
+            # Writing the exposure on the open transaction must not wait for a second lock.
+            self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual(asset.content, self.overlay())
+        self.assertEqual(self.exposures(), [(in_canary, 7, 'canary')])
 
     def test_lost_exposure_never_serves_the_candidate(self):
         running = self.start()
-        canary_session = self.sessions(running, 'canary')[0]
-        with closing(sqlite3.connect(self.store.path, timeout=5)) as writer_lock:
-            writer_lock.execute('BEGIN IMMEDIATE')
-            try:
-                self.assertEqual(self.read(canary_session, message=8), self.canonical)
-            finally:
-                writer_lock.rollback()
+        in_canary = self.first_session(running, 'canary')
+        with closing(sqlite3.connect(self.store.path, timeout=5)) as blocker:
+            # Another writer holds the lock, so the exposure cannot be written down.
+            blocker.execute('BEGIN IMMEDIATE')
+            with ExitStack() as cleanup:
+                cleanup.callback(blocker.rollback)
+                self.assertEqual(self.read(in_canary, message=8), self.canonical)
         self.assertEqual(self.exposures(), [])
 
     def test_verdicts_only_while_the_canary_runs(self):
         running = self.start()
-        conversation = self.sessions(running, 'canary')[0]
+        conversation = self.first_session(running, 'canary')
         self.read(conversation)
         self.revert(running, 'revert-before-verdict')
-        with self.assertRaisesRegex(IM.ConflictError, 'not_running'):
+        with self.assertRaisesRegex(ConflictError, 'not_running'):
             self.verdict(running, conversation, 'pass')
 
     def test_promotion_rechecks_the_skill_inside_the_transaction(self):
         running = self.start()
         self.pass_ten_canary_sessions(running)
-        self.now[0] += 8 * DAY
-        real_read = base.SR.read_skill_asset
-        reads = []
+        self.advance(8)
+        read_skill = activation_tests.SR.read_skill_asset
+        calls = []
 
-        def edit_after_first_read(*args, **kwargs):
-            asset = real_read(*args, **kwargs)
-            reads.append(1)
-            if len(reads) == 1:
-                self.skill.write_bytes(
-                    self.canonical + b'\nEdited between the read and the transaction.\n'
-                )
-            return asset
+        def read_then_edit_once(*args, **kwargs):
+            result = read_skill(*args, **kwargs)
+            calls.append(None)
+            if len(calls) == 1:
+                late_edit = b'\nEdited between the read and the transaction.\n'
+                self.skill.write_bytes(self.canonical + late_edit)
+            return result
 
-        with (
-            unittest.mock.patch.object(
-                base.SR, 'read_skill_asset', side_effect=edit_after_first_read
-            ),
-            self.assertRaisesRegex(IM.ConflictError, 'basis_changed'),
-        ):
+        racing = mock.patch.object(
+            activation_tests.SR, 'read_skill_asset', side_effect=read_then_edit_once
+        )
+        with racing, self.assertRaisesRegex(ConflictError, 'basis_changed'):
             self.promote(running, 1, 'promote-race')
 
     def test_grant_opens_nothing_when_the_assistant_identity_changed(self):
-        self.canaries.grant(
-            self.owner, self.candidate['target_id'], ACCOUNTANT, 10, event_key='grant-identity'
-        )
-        candidate = self.candidate_row()
+        target = self.candidate['target_id']
+        self.canaries.grant(self.owner, target, ACCOUNTANT, 10, event_key='grant-identity')
+        row = self.candidate_row()
 
-        def recreated_key(brain, slug):
+        def key_after_recreation(brain, slug):
             return 'agent-recreated-2' if slug == ACCOUNTANT else ''
 
-        self.activations.agent_key = recreated_key
-        opened = self.canaries.open_granted(self.owner, candidate)
-        self.assertEqual(opened[0]['skipped'], 'auto_scope_identity_changed')
+        self.activations.agent_key = key_after_recreation
+        skipped = self.canaries.open_granted(self.owner, row)
+        self.assertEqual(skipped[0]['skipped'], 'auto_scope_identity_changed')
         self.assertEqual(self.activations.list(self.owner), [])
 
     def test_revert_ends_the_canary(self):
         running = self.start()
         self.revert(running, 'revert-canary')
-        summary = self.canaries.summary(self.owner, running['activation_id'])
-        self.assertEqual(summary['state'], 'ended')
+        state = self.canaries.summary(self.owner, running['activation_id'])['state']
+        self.assertEqual(state, 'ended')
 
     def test_grants_open_canaries_only_for_qualified_candidates(self):
         target = self.candidate['target_id']
         grant = self.canaries.grant(self.owner, target, ACCOUNTANT, 10, event_key='grant-auto')
-        with self.assertRaisesRegex(IM.ConflictError, 'exists'):
+        with self.assertRaisesRegex(ConflictError, 'exists'):
             self.canaries.grant(self.owner, target, ACCOUNTANT, 20, event_key='grant-again')
-        candidate = self.candidate_row()
-        self.assertEqual(self.canaries.auto_apply_for_report(self.owner, 'icr_' + '0' * 32), [])
-        opened = self.canaries.open_granted(self.owner, candidate)
-        self.assertEqual(opened[0]['canary']['allocation_pct'], 10)
-        # The same key replays.
-        self.assertEqual(self.canaries.open_granted(self.owner, candidate)[0]['state'], 'active')
+        row = self.candidate_row()
+        unknown_report = 'icr_' + '0' * 32
+        self.assertEqual(self.canaries.auto_apply_for_report(self.owner, unknown_report), [])
+        first_open = self.canaries.open_granted(self.owner, row)
+        self.assertEqual(first_open[0]['canary']['allocation_pct'], 10)
+        # Opening again with the same key replays the first result.
+        replay = self.canaries.open_granted(self.owner, row)
+        self.assertEqual(replay[0]['state'], 'active')
         self.canaries.revoke_grant(
             self.owner, grant['grant_id'], expected_generation=1, event_key='revoke-auto'
         )
-        self.assertEqual(self.canaries.open_granted(self.owner, candidate), [])
-        # The canary the grant already opened stays (spec 18.2).
+        after_revoke = self.canaries.open_granted(self.owner, row)
+        self.assertEqual(after_revoke, [])
+        # A canary the grant opened before it was revoked keeps running (spec 18.2).
         self.assertEqual(self.activations.list(self.owner)[0]['state'], 'active')
 
     def test_schema_twelve_from_eleven_adds_tables_once(self):
         import improvement_canary_schema as canary_schema
 
-        def object_kind(name):
+        def kind_of(name):
             if name in CANARY_TABLES:
                 return 'TABLE'
             return 'INDEX' if name.endswith('_live') else 'TRIGGER'
 
-        IM.ensure(self.store)
-        with self.store._Tx(self.store) as connection:
+        improvement_store.ensure(self.store)
+        with self.store._Tx(self.store) as tx:
             for table in LATER_TABLES:
-                connection.execute(f'DROP TABLE IF EXISTS {table}')
+                tx.execute(f'DROP TABLE IF EXISTS {table}')
             for name in reversed(canary_schema._NAMES):
-                connection.execute(f'DROP {object_kind(name)} IF EXISTS {name}')
-            connection.execute('UPDATE improvement_schema SET version=11 WHERE id=1')
-        IM.ensure(self.store)
-        self.assertEqual(IM._schema_version(self.store), IM.SCHEMA_VERSION)
-        pattern = self.store.path.name + '.pre-improvement-m3-canaries.bak'
-        backups = list(self.store.path.parent.glob(pattern))
-        self.assertEqual(len(backups), 1)
-        with closing(sqlite3.connect(backups[0])) as connection:
-            backed_up = connection.execute('SELECT version FROM improvement_schema').fetchone()[0]
-            self.assertEqual(backed_up, 11)
-        no_second = AssertionError('no second backup')
-        with unittest.mock.patch.object(self.store, '_backup_before', side_effect=no_second):
-            IM.ensure(self.store)
+                tx.execute(f'DROP {kind_of(name)} IF EXISTS {name}')
+            tx.execute('UPDATE improvement_schema SET version=11 WHERE id=1')
+        improvement_store.ensure(self.store)
+        upgraded = improvement_store._schema_version(self.store)
+        self.assertEqual(upgraded, improvement_store.SCHEMA_VERSION)
+        backup_glob = self.store.path.name + '.pre-improvement-m3-canaries.bak'
+        made = list(self.store.path.parent.glob(backup_glob))
+        self.assertEqual(len(made), 1)
+        with closing(sqlite3.connect(made[0])) as backup:
+            (version,) = backup.execute('SELECT version FROM improvement_schema').fetchone()
+            self.assertEqual(version, 11)
+        second_backup = AssertionError('no second backup')
+        with mock.patch.object(self.store, '_backup_before', side_effect=second_backup):
+            improvement_store.ensure(self.store)
 
 
 class CanaryApiTests(CanaryBase):
-    """Owner routes over the same service; writes need the browser session."""
+    """The owner routes on top of the same service; writes need a browser session."""
 
     def client(self, denied=False):
-        from fastapi import FastAPI
-        from fastapi.responses import JSONResponse
-        from fastapi.testclient import TestClient
+        import fastapi
+        import fastapi.responses
+        import fastapi.testclient
+
         import improvement_activation_api as activation_api
 
-        def refuse(request):
-            return JSONResponse({'ok': False}, status_code=403)
+        def no_session(request):
+            return fastapi.responses.JSONResponse({'ok': False}, status_code=403)
 
-        def allow(request):
+        def signed_in(request):
             return None
 
-        app = FastAPI()
-        deps = activation_api.ActivationApiDeps(
-            activations=lambda: self.activations,
-            resolve_brain=lambda value: self.owner.brain_id,
-            canaries=lambda: self.canaries,
-            owner_session=refuse if denied else allow,
+        routes_app = fastapi.FastAPI()
+        activation_api.register(
+            routes_app,
+            activation_api.ActivationApiDeps(
+                activations=lambda: self.activations,
+                resolve_brain=lambda value: self.owner.brain_id,
+                canaries=lambda: self.canaries,
+                owner_session=no_session if denied else signed_in,
+            ),
         )
-        activation_api.register(app, deps)
-        return TestClient(app)
+        return fastapi.testclient.TestClient(routes_app)
 
     def apply_body(self, agent, allocation, key):
         return {
@@ -443,55 +458,55 @@ class CanaryApiTests(CanaryBase):
         }
 
     def test_http_canary_apply_summary_verdict_and_grants(self):
-        http = self.client()
-        applied = http.post(
-            '/improvement-activations', json=self.apply_body(ACCOUNTANT, 50, 'http-canary-apply')
-        )
-        running = applied.json()['activation']
+        api = self.client()
+
+        def apply(agent, allocation, key):
+            return api.post(
+                '/improvement-activations', json=self.apply_body(agent, allocation, key)
+            )
+
+        running = apply(ACCOUNTANT, 50, 'http-canary-apply').json()['activation']
         self.assertEqual(running['canary']['allocation_pct'], 50)
-        canary_path = f"/improvement-canaries/{running['activation_id']}"
-        conversation = self.sessions(running, 'canary')[0]
+        base_url = f'/improvement-canaries/{running["activation_id"]}'
+        conversation = self.first_session(running, 'canary')
         self.read(conversation)
-        summary = http.get(canary_path).json()['canary']
-        self.assertEqual(summary['exposures'][0]['session_id'], conversation)
-        self.assertFalse(summary['observation']['sufficient'])
-        verdict_body = {
+        overview = api.get(base_url).json()['canary']
+        self.assertEqual(overview['exposures'][0]['session_id'], conversation)
+        self.assertFalse(overview['observation']['sufficient'])
+        verdict = {
             'session_id': conversation,
             'message_id': 1,
             'verdict': 'pass',
             'event_key': 'http-canary-verdict',
         }
-        recorded = http.post(canary_path + '/verdicts', json=verdict_body)
-        self.assertEqual(recorded.json()['verdict']['arm'], 'canary')
-        too_early = http.post(
-            canary_path + '/promote',
+        saved = api.post(f'{base_url}/verdicts', json=verdict)
+        self.assertEqual(saved.json()['verdict']['arm'], 'canary')
+        early = api.post(
+            f'{base_url}/promote',
             json={'expected_generation': 1, 'event_key': 'http-canary-promote'},
         )
-        self.assertEqual(too_early.status_code, 403)
-        everyone = http.post(
-            '/improvement-activations', json=self.apply_body(SALES, 100, 'http-canary-bad')
-        )
-        self.assertEqual(everyone.status_code, 422)
-        grant = http.post(
-            '/improvement-auto-scopes', json=self.grant_body(SALES, 'http-grant')
-        ).json()['grant']
-        listed = http.get('/improvement-auto-scopes').json()['grants']
-        self.assertEqual(listed[0]['grant_id'], grant['grant_id'])
-        revoked = http.post(
-            f"/improvement-auto-scopes/{grant['grant_id']}/revoke",
+        self.assertEqual(early.status_code, 403)
+        full_allocation = apply(SALES, 100, 'http-canary-bad')
+        self.assertEqual(full_allocation.status_code, 422)
+        granted = api.post('/improvement-auto-scopes', json=self.grant_body(SALES, 'http-grant'))
+        grant = granted.json()['grant']
+        grants = api.get('/improvement-auto-scopes').json()['grants']
+        self.assertEqual(grants[0]['grant_id'], grant['grant_id'])
+        revoked = api.post(
+            f'/improvement-auto-scopes/{grant["grant_id"]}/revoke',
             json={'expected_generation': 1, 'event_key': 'http-grant-revoke'},
         )
         self.assertEqual(revoked.json()['grant']['status'], 'revoked')
 
     def test_http_canary_writes_need_browser_session(self):
         running = self.start()
-        http = self.client(denied=True)
-        promote = http.post(
-            f"/improvement-canaries/{running['activation_id']}/promote",
+        api = self.client(denied=True)
+        promote = api.post(
+            f'/improvement-canaries/{running["activation_id"]}/promote',
             json={'expected_generation': 1, 'event_key': 'denied-promote'},
         )
         self.assertEqual(promote.status_code, 403)
-        grant = http.post(
+        grant = api.post(
             '/improvement-auto-scopes', json=self.grant_body(ACCOUNTANT, 'denied-grant')
         )
         self.assertEqual(grant.status_code, 403)
@@ -500,37 +515,42 @@ class CanaryApiTests(CanaryBase):
 
 class AfterReportHookTests(unittest.TestCase):
     def test_report_publication_calls_hook_and_survives_its_failure(self):
-        from fastapi import FastAPI
-        from fastapi.testclient import TestClient
+        import fastapi
+        import fastapi.testclient
+
         import improvement_experiment_api as experiment_api
-        from improvement_experiment_service import ExperimentService
+        import improvement_experiment_service
 
-        service = object.__new__(ExperimentService)
-        service.control = unittest.mock.AsyncMock(
-            return_value={'report_id': REPORT_ID, 'complete': True}
-        )
-        hook_calls = []
+        stub = object.__new__(improvement_experiment_service.ExperimentService)
+        stub.control = mock.AsyncMock(return_value={'report_id': REPORT_ID, 'complete': True})
+        calls = []
 
-        def failing_hook(principal, report_id):
-            hook_calls.append((principal.brain_id, report_id))
+        def broken_hook(principal, report_id):
+            calls.append((principal.brain_id, report_id))
             raise RuntimeError('canary store down')
 
-        app = FastAPI()
+        routes_app = fastapi.FastAPI()
         experiment_api.register(
-            app,
+            routes_app,
             experiment_api.ExperimentApiDeps(
                 read_store=lambda: None,
                 resolve_brain=lambda value: 'brain-root',
                 owner_session=lambda request: None,
-                service=lambda: service,
-                after_report=failing_hook,
+                service=lambda: stub,
+                after_report=broken_hook,
             ),
         )
-        body = {'comparison_id': 'cmp-1', 'expected_generation': 1, 'event_key': 'report-hook-key'}
-        response = TestClient(app).post('/improvement-experiments/exp-1/report', json=body)
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()['result']['report_id'], REPORT_ID)
-        self.assertEqual(hook_calls, [('brain-root', REPORT_ID)])
+        payload = {
+            'comparison_id': 'cmp-1',
+            'expected_generation': 1,
+            'event_key': 'report-hook-key',
+        }
+        reply = fastapi.testclient.TestClient(routes_app).post(
+            '/improvement-experiments/exp-1/report', json=payload
+        )
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reply.json()['result']['report_id'], REPORT_ID)
+        self.assertEqual(calls, [('brain-root', REPORT_ID)])
 
 
 if __name__ == '__main__':

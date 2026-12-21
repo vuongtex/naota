@@ -34,12 +34,12 @@ Behaviour settled in the 2026-11-20 review, to match Messenger, Telegram and Sla
   - Rate limit refusals (HTTP 429 and codes 130429, 131056, 80007) are retried after a pause.
     Meta refused them outright, so a retry can never deliver a message twice.
   - Videos go out as playable videos, and an image over WhatsApp's image size limit is sent
-    as a document instead of failing.
-"""
+    as a document instead of failing."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import mimetypes
@@ -116,8 +116,7 @@ def split_credentials(raw) -> dict:
 
     The channel-account store holds a single encrypted secret per account, hence one string.
     Each part is recognised by its shape: digits only is the phone number id, exactly 32 hex
-    characters is the app secret, and any longer token (EAA...) is the access token.
-    """
+    characters is the app secret, and any longer token (EAA...) is the access token."""
     found = {'phone_number_id': '', 'access_token': '', 'app_secret': ''}
     for piece in _PART_SEPARATORS.split(str(raw or '').strip()):
         slot = _credential_slot(piece)
@@ -155,33 +154,32 @@ def _chunks(text: str, size: int = MAX_MSG) -> list:
 
 
 def _as_int(value):
-    try:
+    """int(value), or None when it is not a number."""
+    with contextlib.suppress(TypeError, ValueError):
         return int(value)
-    except (TypeError, ValueError):
-        return None
+    return None
 
 
 def _unit_price(item: dict) -> float:
-    try:
+    with contextlib.suppress(TypeError, ValueError):
         return float(item.get('item_price') or 0)
-    except (TypeError, ValueError):
-        return 0.0
+    return 0.0
 
 
 def order_text(order: dict) -> str:
     """Describe a catalog order (the cart's "Send to business" button), one line per item.
 
-    Until 2026-11-20 these orders were thrown away and the shop never learned of them.
-    """
+    Until 2026-11-20 these orders were thrown away and the shop never learned of them."""
     item_lines = []
-    total = 0.0
+    subtotals = []
     currency = ''
     for item in order.get('product_items') or []:
         quantity = _as_int(item.get('quantity')) or 1
         currency = str(item.get('currency') or currency)
-        total += quantity * _unit_price(item)
+        subtotals.append(quantity * _unit_price(item))
         listed = f'- {item.get("product_retailer_id")} x{quantity} @ {item.get("item_price")}'
         item_lines.append(f'{listed} {currency}'.rstrip())
+    total = sum(subtotals, 0.0)
     heading = localefmt.chu(
         '[Khách đặt hàng qua catalog WhatsApp',
         '[The customer placed an order from the WhatsApp catalog',
@@ -224,18 +222,16 @@ def context_notes(msg: dict) -> str:
     """Notes on where a message came from, when WhatsApp tells us.
 
     Two kinds ride along with an ordinary message: the catalog product the customer is asking
-    about, and the click-to-WhatsApp ad they tapped to start the chat.
-    """
-    notes = []
+    about, and the click-to-WhatsApp ad they tapped to start the chat."""
     product = (msg.get('context') or {}).get('referred_product') or {}
     product_id = product.get('product_retailer_id')
+    found = []
     if product_id:
-        notes.append(
-            localefmt.chu(
-                f'[Khách hỏi về sản phẩm {product_id} trong catalog]',
-                f'[The customer asks about product {product_id} from the catalog]',
-            )
+        asked = localefmt.chu(
+            f'[Khách hỏi về sản phẩm {product_id} trong catalog]',
+            f'[The customer asks about product {product_id} from the catalog]',
         )
+        found.append(asked)
     referral = msg.get('referral') or {}
     if referral:
         headline = str(referral.get('headline') or '')
@@ -247,8 +243,8 @@ def context_notes(msg: dict) -> str:
             note += f': {summary}'
         if source:
             note += f' ({source})'
-        notes.append(note + ']')
-    return '\n'.join(notes)
+        found.append(note + ']')
+    return '\n'.join(found)
 
 
 def _squashed(value, limit: int) -> str:
@@ -265,21 +261,19 @@ def ad_card(msg: dict) -> dict:
 
     It is the shape `messenger_bot.ad_card_of` produces, read by the inbox card and the bot's
     prompt alike. {} means the message did not come from an ad. WhatsApp ships the ad's own
-    wording with the message, so Graph is never asked.
-    """
+    wording with the message, so Graph is never asked."""
     referral = (msg or {}).get('referral') or {}
     if not referral or not isinstance(referral, dict):
         return {}
-    fields = {
-        'title': _squashed(referral.get('headline'), 200),
-        'text': _squashed(referral.get('body'), 500),
-        'url': _https_or_blank(referral.get('source_url')),
-        'image': _https_or_blank(referral.get('image_url') or referral.get('thumbnail_url')),
-    }
-    card = {key: value for key, value in fields.items() if value}
-    if card:
-        card['at'] = time.time()
-    return card
+    picture = referral.get('image_url') or referral.get('thumbnail_url')
+    fields = (
+        ('title', _squashed(referral.get('headline'), 200)),
+        ('text', _squashed(referral.get('body'), 500)),
+        ('url', _https_or_blank(referral.get('source_url'))),
+        ('image', _https_or_blank(picture)),
+    )
+    card = {key: value for key, value in fields if value}
+    return {**card, 'at': time.time()} if card else card
 
 
 def verify_signature(raw_body: bytes, header: str, secrets_list) -> bool:
@@ -287,22 +281,20 @@ def verify_signature(raw_body: bytes, header: str, secrets_list) -> bool:
 
     Anyone on the internet can reach the webhook URL, and this check is all that stops a
     forged "message from the owner". The comparison runs in constant time, and a blank secret
-    is skipped rather than allowed to match.
-    """
+    is skipped rather than allowed to match."""
     prefix = 'sha256='
     signature = str(header or '')
     if not signature.startswith(prefix):
         return False
     claimed = signature[len(prefix) :].strip()
     body = raw_body or b''
-    for secret in secrets_list or []:
-        key = str(secret or '')
-        if not key:
-            continue
-        expected = hmac.new(key.encode(), body, hashlib.sha256).hexdigest()
-        if hmac.compare_digest(expected, claimed):
-            return True
-    return False
+
+    def signed_with(key: str) -> bool:
+        digest = hmac.new(key.encode(), body, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(digest, claimed)
+
+    keys = (str(secret or '') for secret in secrets_list or [])
+    return any(signed_with(key) for key in keys if key)
 
 
 def registered() -> dict:
@@ -311,17 +303,17 @@ def registered() -> dict:
 
 def _note_failed_deliveries(change_value: dict, bot) -> None:
     """Log delivery failures from the status updates; sent, delivered and read are ignored."""
-    for status in change_value.get('statuses') or []:
-        if status.get('status') != 'failed':
-            continue
+    statuses = change_value.get('statuses') or []
+    failures = (item for item in statuses if item.get('status') == 'failed')
+    for status in failures:
         first_error = (status.get('errors') or [{}])[0]
+        code, title = first_error.get('code'), first_error.get('title')
         print(
-            f'[whatsapp] delivery failed to {status.get("recipient_id")}: '
-            f'{first_error.get("code")} {first_error.get("title")}',
+            f'[whatsapp] delivery failed to {status.get("recipient_id")}: {code} {title}',
             file=sys.stderr,
         )
         if bot:
-            bot.last_error = _describe_error(first_error.get('code'), first_error.get('title'))
+            bot.last_error = _describe_error(code, title)
 
 
 def _sender_names(change_value: dict) -> dict:
@@ -336,8 +328,7 @@ def _sender_names(change_value: dict) -> dict:
 async def handle_webhook(payload: dict) -> int:
     """Hand each message of a verified webhook payload to the bot of its phone number.
 
-    Returns the number of messages handed over.
-    """
+    Returns the number of messages handed over."""
     handed_over = 0
     for entry in (payload or {}).get('entry') or []:
         for change in entry.get('changes') or []:
@@ -346,17 +337,16 @@ async def handle_webhook(payload: dict) -> int:
             bot = _REGISTRY.get(number_id)
             _note_failed_deliveries(change_value, bot)
             messages = change_value.get('messages') or []
-            if not bot:
-                if messages:
-                    print(
-                        f'[whatsapp] message for phone number id {number_id} but no bot runs for it',
-                        file=sys.stderr,
-                    )
-                continue
-            names = _sender_names(change_value)
-            for message in messages:
-                asyncio.create_task(bot._safe_message(message, names))
-                handed_over += 1
+            if bot:
+                names = _sender_names(change_value)
+                for message in messages:
+                    asyncio.create_task(bot._safe_message(message, names))
+                handed_over += len(messages)
+            elif messages:
+                print(
+                    f'[whatsapp] message for phone number id {number_id} but no bot runs for it',
+                    file=sys.stderr,
+                )
     return handed_over
 
 
@@ -394,6 +384,13 @@ def _interactive_text(interactive: dict) -> str:
         )
     choice = interactive.get('button_reply') or interactive.get('list_reply') or {}
     return str(choice.get('title') or '').strip()
+
+
+def _file_and_caption(item) -> tuple:
+    """An entry of a reply's `files`: either a bare path or {path, caption}."""
+    if isinstance(item, dict):
+        return item.get('path'), item.get('caption', '')
+    return item, ''
 
 
 class WhatsAppBot(HangLuot):
@@ -453,8 +450,7 @@ class WhatsAppBot(HangLuot):
         """POST a JSON body to Graph and return its answer with an `ok` flag.
 
         A rate limit refusal is retried after a growing pause: Meta did not accept the message,
-        so sending it again cannot produce a duplicate. Any other failure comes back at once.
-        """
+        so sending it again cannot produce a duplicate. Any other failure comes back at once."""
         url = f'{GRAPH}/{path}'
         attempt = 0
         while attempt <= RATE_LIMIT_RETRIES:
@@ -462,10 +458,9 @@ class WhatsAppBot(HangLuot):
                 response = await client.post(url, json=payload, headers=self._auth_headers())
             except Exception as exc:
                 return {'ok': False, 'error': f'{type(exc).__name__}: {exc}', 'net_error': True}
-            try:
+            answer = {}
+            with contextlib.suppress(Exception):
                 answer = response.json() or {}
-            except Exception:
-                answer = {}
             if response.status_code < 300 and not answer.get('error'):
                 answer['ok'] = True
                 return answer
@@ -502,11 +497,11 @@ class WhatsAppBot(HangLuot):
         outgoing = text or localefmt.chu('(không có nội dung)', '(no content)')
         for piece in _chunks(outgoing):
             result = await self._send_one(client, chat, piece)
-            if result.get('ok'):
-                continue
-            self.last_error = result.get('error', '')
-            print(f'[whatsapp send] {result.get("error")}', file=sys.stderr)
-            return
+            if not result.get('ok'):
+                # Stop at the first refused piece; the rest would arrive out of context.
+                self.last_error = result.get('error', '')
+                print(f'[whatsapp send] {result.get("error")}', file=sys.stderr)
+                break
 
     async def send_text(self, chat, text):
         body = str(text or '').strip()
@@ -555,8 +550,7 @@ class WhatsAppBot(HangLuot):
                 reason = problem.get('message') or 'upload failed'
                 return False, _describe_error(problem.get('code'), reason)
             attachment = {'id': media_id}
-            if caption:
-                attachment['caption'] = md_to_whatsapp(str(caption))[:1000]
+            attachment.update({'caption': md_to_whatsapp(str(caption))[:1000]} if caption else {})
             if kind == 'document':
                 attachment['filename'] = file_path.name
             message = {
@@ -573,27 +567,23 @@ class WhatsAppBot(HangLuot):
     async def _mark_read(self, client, message_id, typing=True):
         """Send the read receipt, with the typing indicator attached when `typing` is set.
 
-        Since 2025 the Cloud API only offers the indicator as part of a read receipt.
-        """
-        if not message_id:
-            return
-        receipt = {'messaging_product': 'whatsapp', 'status': 'read', 'message_id': message_id}
-        if typing:
-            receipt['typing_indicator'] = {'type': 'text'}
-        await self._post_json(client, f'{self.phone_number_id}/messages', receipt)
+        Since 2025 the Cloud API only offers the indicator as part of a read receipt."""
+        if message_id:
+            receipt = {'messaging_product': 'whatsapp', 'status': 'read', 'message_id': message_id}
+            receipt.update({'typing_indicator': {'type': 'text'}} if typing else {})
+            await self._post_json(client, f'{self.phone_number_id}/messages', receipt)
 
     # Incoming messages
 
     def _seen_before(self, mid) -> bool:
+        """True for a message id already handled; a new id is remembered on the way."""
         message_id = str(mid or '')
-        if not message_id:
-            return False
-        if message_id in self._recent_ids:
-            return True
-        self._recent_ids[message_id] = None
-        if len(self._recent_ids) > MAX_DEDUPE:
-            del self._recent_ids[next(iter(self._recent_ids))]
-        return False
+        repeat = bool(message_id) and message_id in self._recent_ids
+        if message_id and not repeat:
+            self._recent_ids[message_id] = None
+            if len(self._recent_ids) > MAX_DEDUPE:
+                del self._recent_ids[next(iter(self._recent_ids))]
+        return repeat
 
     async def _fetch_media(self, client, media_id) -> tuple:
         """Download an attachment: Graph first gives a short-lived URL, then the bytes."""
@@ -630,8 +620,7 @@ class WhatsAppBot(HangLuot):
         Review of 2026-11-05: the customer's own file name used to be written as is, so a
         second file with the same name (even from another customer, the inbox folder is
         shared) replaced the first. Like Telegram, a numbered name is chosen until a free one
-        turns up, and a name made only of dots ("..") can never point at the folder itself.
-        """
+        turns up, and a name made only of dots ("..") can never point at the folder itself."""
         setting = self.download_dir(chat) if callable(self.download_dir) else self.download_dir
         folder = Path(setting) if setting else Path('whatsapp-inbox')
         folder.mkdir(parents=True, exist_ok=True)
@@ -696,32 +685,39 @@ class WhatsAppBot(HangLuot):
         except Exception as exc:
             print(f'[whatsapp message] {type(exc).__name__}: {exc}', file=sys.stderr)
 
+    def _allowed(self, chat) -> bool:
+        """An empty allowlist lets everyone in; otherwise only the listed chats."""
+        return not self.chat_ids or chat in self.chat_ids
+
+    def _turn_meta(self, chat, sender, message_id, msg) -> dict:
+        """The context the gateway hands to the answering turn for one message."""
+        return dict(
+            platform='whatsapp',
+            chat_id=chat,
+            chat_type='private',
+            chat_title='',
+            user_name=sender,
+            username=sender,
+            user_id=chat,
+            message_id=message_id,
+            bot_username=self.bot_username,
+            mentioned=False,
+            reply_to_bot=bool(msg.get('context')),
+        )
+
     async def _on_message(self, msg, contacts):
-        if self._stop or self._seen_before(msg.get('id')):
-            return
-        chat = str(msg.get('from') or '')
+        # A stopped bot and a message seen before both get the empty sender, so they are dropped.
+        skip = self._stop or self._seen_before(msg.get('id'))
+        chat = '' if skip else str(msg.get('from') or '')
         if not chat:
             return
         self.last_inbound = time.time()
         if not self._client:
             self._client = httpx.AsyncClient(timeout=httpx.Timeout(60.0))
         client = self._client
-        sender = contacts.get(chat, '')
         message_id = msg.get('id')
-        meta = {
-            'platform': 'whatsapp',
-            'chat_id': chat,
-            'chat_type': 'private',
-            'chat_title': '',
-            'user_name': sender,
-            'username': sender,
-            'user_id': chat,
-            'message_id': message_id,
-            'bot_username': self.bot_username,
-            'mentioned': False,
-            'reply_to_bot': bool(msg.get('context')),
-        }
-        if self.chat_ids and chat not in self.chat_ids:
+        meta = self._turn_meta(chat, contacts.get(chat, ''), message_id, msg)
+        if not self._allowed(chat):
             refusal = localefmt.chu(
                 'Bạn không có quyền dùng bot Naota này.',
                 'You are not allowed to use this Naota bot.',
@@ -734,12 +730,10 @@ class WhatsAppBot(HangLuot):
         origin = context_notes(msg)
         if origin:
             text = f'{origin}\n{text}'
+        # An ad card is stored with the conversation: the inbox pins it above the chat and the
+        # bot sees it on every turn.
         card = ad_card(msg)
-        if card:
-            # Stored with the conversation: the inbox pins it above the chat and the bot sees it
-            # on every turn.
-            meta['ad'] = card
-            meta['conversation_metadata'] = {'ad': card}
+        meta.update({'ad': card, 'conversation_metadata': {'ad': card}} if card else {})
         # Only the read receipt for now. Typing waits for `_handle_turn`, because a paused bot or
         # a chat the owner took over must not show "typing..." and then stay silent.
         await self._mark_read(client, message_id, typing=False)
@@ -785,15 +779,13 @@ class WhatsAppBot(HangLuot):
             has_words = bool(str(reply or '').strip())
             if quiet and not has_words and not files:
                 return
-            if not self.giau_trang_thai:
-                reply = with_trace(reply, tools, time.monotonic() - started)
+            # The owner's own bot shows which tools ran and how long it took; customers never do.
+            elapsed = time.monotonic() - started
+            reply = reply if self.giau_trang_thai else with_trace(reply, tools, elapsed)
             if str(reply or '').strip() or not files:
                 await self._send(client, chat, reply)
             for item in files:
-                if isinstance(item, dict):
-                    file_path, file_caption = item.get('path'), item.get('caption', '')
-                else:
-                    file_path, file_caption = item, ''
+                file_path, file_caption = _file_and_caption(item)
                 ok, err = await self.send_file(file_path, file_caption, chat=chat)
                 if not ok and not self.giau_trang_thai:
                     await self._send(client, chat, f'⚠ {Path(str(file_path)).name}: {err}')
@@ -802,25 +794,29 @@ class WhatsAppBot(HangLuot):
 
     # Start and stop
 
+    def _failed_start(self, reason: str, identity_problem: bool = False) -> None:
+        self.status = 'error'
+        self.last_error = reason
+        if identity_problem:
+            # Kept apart so the account screen can say the credentials themselves are wrong.
+            self.loi_danh_tinh = reason
+
     async def _stay_registered(self):
         """Check the credentials once, then keep this bot listed for the webhook.
 
         There is no connection to hold because Meta pushes to us. The task exists so that
-        supervisors, which treat a live `_task` as a running bot, see it as up.
-        """
+        supervisors, which treat a live `_task` as a running bot, see it as up."""
         if not self.token or not self.phone_number_id:
-            self.status = 'error'
-            self.last_error = localefmt.chu(
+            missing = localefmt.chu(
                 'Thiếu phone number id hoặc access token.',
                 'Missing the phone number id or access token.',
             )
+            self._failed_start(missing)
             return
         async with httpx.AsyncClient(timeout=httpx.Timeout(20.0)) as client:
             identity = await whoami(client, self.phone_number_id, self.token)
         if not identity.get('ok'):
-            self.status = 'error'
-            self.last_error = identity.get('error', '')
-            self.loi_danh_tinh = self.last_error
+            self._failed_start(identity.get('error', ''), identity_problem=True)
             return
         self.bot_username = identity.get('username', '')
         previous = _REGISTRY.get(self.phone_number_id)
@@ -863,17 +859,15 @@ class WhatsAppBot(HangLuot):
             self._task = None
         client, self._client = self._client, None
         if client:
-            try:
+            # Outside a running loop there is nothing to schedule the close on; let it go.
+            with contextlib.suppress(Exception):
                 asyncio.get_event_loop().create_task(client.aclose())
-            except Exception:
-                pass
 
 
 async def whoami(client, phone_number_id, token) -> dict:
     """Ask Graph which phone number an id belongs to.
 
-    Gives {"ok": True, "username", "bot_name"} or {"ok": False, "error"}.
-    """
+    Gives {"ok": True, "username", "bot_name"} or {"ok": False, "error"}."""
     try:
         response = await client.get(
             f'{GRAPH}/{phone_number_id}',
@@ -956,10 +950,9 @@ _ERROR_TEXT = {code: (vi, en) for code, vi, en in _FIXABLE_ERRORS}
 
 def _describe_error(code, fallback='') -> str:
     """A plain-language error for a Graph code, or the raw message with its code attached."""
-    try:
+    number = None
+    with contextlib.suppress(Exception):
         number = int(code)
-    except Exception:
-        number = None
     known = _ERROR_TEXT.get(number)
     if not known:
         suffix = f' ({code})' if code else ''

@@ -1,80 +1,76 @@
-"""Mã hoá các bí mật lúc lưu (API key, token MCP) bằng Fernet (AES128-CBC kèm HMAC).
+"""Mã hoá bí mật trước khi ghi xuống đĩa (API key, token MCP...) bằng Fernet (AES128-CBC + HMAC).
 
-- Khoá của máy nằm ở STATE_DIR/.secret_key: sinh một lần, không bao giờ commit (STATE_DIR đã
-  gitignore).
-- Giá trị đã mã hoá mang tiền tố "enc:". Máy thiếu thư viện cryptography thì lưu "plain:" và cảnh
-  báo, không chặn người dùng (cài `pip install cryptography` để bật mã hoá).
-- Mất file khoá thì giải mã ra "" và người dùng nhập lại bí mật cho kết nối đó: chấp nhận được, an
-  toàn hơn để lộ khoá."""
+- Mỗi máy có một khoá riêng ở STATE_DIR/.secret_key, sinh ra một lần và không bao giờ vào git
+  (STATE_DIR nằm trong gitignore).
+- Giá trị đã mã hoá bắt đầu bằng "enc:". Máy chưa cài thư viện cryptography thì giá trị được lưu
+  dạng "plain:" kèm cảnh báo, người dùng vẫn làm tiếp được (`pip install cryptography` để bật mã hoá).
+- Mất file khoá thì giải mã cho ra "" và người dùng nhập lại bí mật của kết nối đó. Chấp nhận như
+  vậy còn an toàn hơn để lộ khoá."""
 
-import contextlib
 import os
 import sys
+from contextlib import suppress
 
 from config import STATE_DIR
 
 _KEY_PATH = STATE_DIR / '.secret_key'
-# None: chưa khởi tạo; False: thiếu thư viện hoặc khoá hỏng; còn lại: đối tượng Fernet dùng được.
-# Test đặt lại về None để giả lập khởi động lại.
+# Trạng thái bộ mã hoá: None là chưa dựng; False là không dựng được (thiếu thư viện hoặc khoá hỏng);
+# còn lại là đối tượng Fernet. Test gán lại None để giả như vừa khởi động lại.
 _fernet = None
 
 _ENC = 'enc:'
 _PLAIN = 'plain:'
+_TAGGED = (_ENC, _PLAIN)
 
 
-def _warn(text: str) -> None:
-    print(f'[secrets] {text}', file=sys.stderr)
+def _warn(message: str) -> None:
+    print('[secrets]', message, file=sys.stderr)
 
 
-def _load_or_create_key(fernet_cls) -> bytes:
+def _machine_key(fernet_cls) -> bytes:
+    """Đọc khoá của máy; chưa có thì sinh khoá mới, ghi xuống và khoá quyền đọc lại."""
     if not _KEY_PATH.exists():
-        fresh = fernet_cls.generate_key()
-        _KEY_PATH.write_bytes(fresh)
-        # Hệ tệp không hỗ trợ quyền kiểu Unix (Windows...) thì thôi, khoá vẫn dùng được.
-        with contextlib.suppress(Exception):
+        new_key = fernet_cls.generate_key()
+        _KEY_PATH.write_bytes(new_key)
+        # Windows và các hệ tệp không có quyền kiểu Unix: bỏ qua, khoá vẫn dùng bình thường.
+        with suppress(Exception):
             os.chmod(_KEY_PATH, 0o600)
-        return fresh
+        return new_key
     return _KEY_PATH.read_bytes().strip()
 
 
-def _cipher():
-    """Đối tượng Fernet của máy, khởi tạo ở lần gọi đầu; None khi không mã hoá được."""
-    global _fernet
-    if _fernet is None:
-        _fernet = _build_fernet()
-    return _fernet if _fernet else None
-
-
-def _build_fernet():
+def _make_fernet():
+    """Dựng Fernet từ khoá của máy; trả False (kèm cảnh báo) khi không dựng được."""
     try:
         from cryptography.fernet import Fernet
     except ImportError:
         _warn("thiếu lib cryptography - secret lưu 'plain:' (chạy: pip install cryptography)")
         return False
     try:
-        return Fernet(_load_or_create_key(Fernet))
-    except Exception as err:
-        _warn(f'không init được key: {err}')
+        key = _machine_key(Fernet)
+        return Fernet(key)
+    except Exception as exc:
+        _warn(f'không init được key: {exc}')
         return False
 
 
-def _seal(cipher, text: str) -> str:
-    return _ENC + cipher.encrypt(text.encode('utf-8')).decode('ascii')
+def _cipher():
+    """Fernet của máy, chỉ dựng ở lần gọi đầu tiên; None khi máy này không mã hoá được."""
+    global _fernet
+    if _fernet is None:
+        _fernet = _make_fernet()
+    return _fernet if _fernet else None
 
 
-def encrypt(value):
-    """Mã hoá một chuỗi. Gọi lại nhiều lần vẫn vậy: chuỗi rỗng, không phải chuỗi, hay đã mang tiền
-    tố 'enc:' / 'plain:' thì trả nguyên."""
-    is_text = isinstance(value, str)
-    if not is_text or not value or value.startswith((_ENC, _PLAIN)):
-        return value
+def _wrap(cipher, plain_text: str) -> str:
+    sealed = cipher.encrypt(plain_text.encode('utf-8'))
+    return _ENC + sealed.decode('ascii')
+
+
+def _unwrap(token: str) -> str:
+    """Giải phần sau "enc:". Không có khoá hoặc khoá không khớp thì cảnh báo và trả ""."""
     cipher = _cipher()
-    return _seal(cipher, value) if cipher else _PLAIN + value
-
-
-def _open_sealed(token: str) -> str:
-    cipher = _cipher()
-    if not cipher:
+    if cipher is None:
         _warn('gặp giá trị enc: nhưng thiếu cryptography/key - trả rỗng')
         return ''
     try:
@@ -84,35 +80,51 @@ def _open_sealed(token: str) -> str:
         return ''
 
 
+def encrypt(value):
+    """Mã hoá một chuỗi. Gọi lại bao nhiêu lần cũng vậy: giá trị không phải chuỗi, chuỗi rỗng, hoặc
+    đã có tiền tố 'enc:' / 'plain:' thì trả lại y nguyên."""
+    if isinstance(value, str) and value and not value.startswith(_TAGGED):
+        cipher = _cipher()
+        if cipher is None:
+            return _PLAIN + value
+        return _wrap(cipher, value)
+    return value
+
+
 def decrypt(value):
-    """Giải mã. Giá trị cũ không có tiền tố (registry đời trước chưa mã hoá) thì trả nguyên văn."""
-    if not (isinstance(value, str) and value):
+    """Giải mã. Giá trị cũ chưa có tiền tố (registry từ thời chưa mã hoá) được trả nguyên văn."""
+    if not isinstance(value, str) or value == '':
         return value or ''
+    if value.startswith(_ENC):
+        return _unwrap(value[len(_ENC) :])
     if value.startswith(_PLAIN):
         return value[len(_PLAIN) :]
-    if not value.startswith(_ENC):
-        return value
-    return _open_sealed(value[len(_ENC) :])
+    return value
 
 
 def encryption_available() -> bool:
-    """Bằng chứng và tệp công cụ cần chắc chắn được mã hoá; bản lưu ``plain:`` không tính."""
+    """Có mã hoá thật hay không. Dùng cho bằng chứng và tệp công cụ phải được mã hoá; lưu
+    ``plain:`` không tính là có."""
     return _cipher() is not None
 
 
 def encrypt_required(value: str) -> str:
-    """Mã hoá bắt buộc: máy chưa có Fernet hay khoá hợp lệ thì ném lỗi thay vì lưu trần."""
-    if not isinstance(value, str):
-        raise TypeError('value_must_be_text')
-    cipher = _cipher()
-    if cipher is None:
-        raise RuntimeError('encryption_unavailable')
-    return _seal(cipher, value)
+    """Như `encrypt` nhưng bắt buộc: không có Fernet hay khoá hợp lệ thì báo lỗi, không lưu trần."""
+    if isinstance(value, str):
+        cipher = _cipher()
+        if cipher is None:
+            raise RuntimeError('encryption_unavailable')
+        return _wrap(cipher, value)
+    raise TypeError('value_must_be_text')
+
+
+def _each_value(d, convert) -> dict:
+    return {key: convert(val) for key, val in (d or {}).items()}
 
 
 def encrypt_map(d):
-    return {name: encrypt(item) for name, item in (d or {}).items()}
+    return _each_value(d, encrypt)
 
 
 def decrypt_map(d):
-    return {name: decrypt(item) for name, item in (d or {}).items()}
+    return _each_value(d, decrypt)

@@ -1,17 +1,15 @@
-"""Claude in Chrome cho chat của chủ trên engine Claude Code.
+"""Bật Claude in Chrome cho lượt chat của chủ khi engine là Claude Code.
 
-Claude Code chỉ thêm các tool `mcp__claude-in-chrome__*` vào một lần chạy print-mode (thứ Agent SDK
-khởi động) khi nhận `--chrome` hoặc CLAUDE_CODE_ENABLE_CFC=1: lựa chọn "Enabled by default" của
-`/chrome` (`claudeInChromeDefaultEnabled` trong `.claude.json`) chỉ có tác dụng với `claude` chạy
-tương tác. Vì thế chủ đã ghép extension và bật lựa chọn đó vẫn không có tool trình duyệt trong chat
-Naota. Giờ Naota truyền `--chrome` cho lượt chat của chủ khi lựa chọn đó bật và `claude` này biết cờ
-đó. Đo trên Claude Code 2.1.340, không trình duyệt, không extension: 20 tool xuất hiện, khởi động
-không lâu hơn, còn với khoá API hay đăng nhập `setup-token` thì CLI lặng lẽ không thêm gì.
+Ở print-mode (cách Agent SDK gọi `claude`), CLI chỉ nạp nhóm tool `mcp__claude-in-chrome__*` khi có
+cờ `--chrome` hoặc biến CLAUDE_CODE_ENABLE_CFC=1. Công tắc "Enabled by default" trong `/chrome`
+(khoá `claudeInChromeDefaultEnabled` của `.claude.json`) chỉ có hiệu lực khi chạy tương tác, nên
+chủ đã nối extension mà chat Naota vẫn thiếu tool trình duyệt. Module này đọc công tắc đó và, nếu
+CLI hiểu `--chrome`, gắn cờ vào lượt chat của chủ. Thử trên Claude Code 2.1.340 không mở trình duyệt:
+có 20 tool, khởi động không chậm hơn; dùng khoá API hay `setup-token` thì CLI im lặng bỏ qua cờ.
 
-Cố ý nằm trong module riêng: `claude_sdk_engine.py` bị ghim từng byte vào đúng mã nguồn mà đường
-trial native đã được kiểm định, nên giống claude_secret_hook.py, ở đây bọc `ClaudeSDK._options` từ bên
-ngoài. Chỉ `main._cli_chrome` bật `chrome`; bot khách, lần chạy có cổng và trial kiểm định không bao
-giờ mang cờ này."""
+Để riêng một file vì `claude_sdk_engine.py` phải giữ nguyên từng byte như bản đã kiểm định cho
+trial native. Vì vậy, cũng như claude_secret_hook.py, ta bọc `ClaudeSDK._options` từ ngoài vào.
+Chỉ `main._cli_chrome` đặt `chrome`; bot khách, lượt có cổng tool và trial kiểm định không có cờ."""
 
 from __future__ import annotations
 
@@ -24,74 +22,89 @@ _SETTING = 'claudeInChromeDefaultEnabled'
 
 
 def _config_file() -> Path:
-    custom = (os.environ.get('CLAUDE_CONFIG_DIR') or '').strip()
-    folder = Path(custom).expanduser() if custom else Path.home()
-    return folder / '.claude.json'
+    """Đường dẫn `.claude.json`, theo CLAUDE_CONFIG_DIR nếu có đặt."""
+    override = os.environ.get('CLAUDE_CONFIG_DIR') or ''
+    override = override.strip()
+    base = Path.home() if not override else Path(override).expanduser()
+    return base.joinpath('.claude.json')
+
+
+def _setting_enabled() -> bool:
+    """Công tắc "Enabled by default" có đang là true trong file cấu hình không."""
+    try:
+        loaded = json.loads(_config_file().read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        loaded = None
+    return isinstance(loaded, dict) and loaded.get(_SETTING) is True
 
 
 def default_on() -> bool:
-    """ "Enabled by default" trong `/chrome` của Claude Code có bật không, và `claude` này có biết
-    `--chrome` không. Tắt khi file cấu hình không có hay không đọc được, nên máy chưa từng cài Chrome
-    không thấy gì khác."""
-    try:
-        settings = json.loads(_config_file().read_text(encoding='utf-8')) or {}
-        enabled = settings.get(_SETTING) is True
-    except (OSError, ValueError, AttributeError):
-        return False
-    if not enabled:
-        return False
-    import claude_cli
+    """True khi chủ đã bật "Enabled by default" của `/chrome` và bản `claude` đang cài nhận cờ
+    `--chrome`. Thiếu file hay file hỏng thì coi là tắt, nên máy chưa dùng Chrome không đổi gì."""
+    enabled = _setting_enabled()
+    if enabled:
+        import claude_cli
 
-    return claude_cli.co_co('--chrome')
+        enabled = claude_cli.co_co('--chrome')
+    return enabled
 
 
 def _wants_chrome(eng, opts) -> bool:
-    if not getattr(eng, 'chrome', False) or getattr(eng, 'allowed_tools', None):
+    """Lượt này có được mang `--chrome` không: chủ bật, không bị cổng tool, quyền đầy đủ."""
+    blocked = (
+        not getattr(eng, 'chrome', False)
+        or bool(getattr(eng, 'allowed_tools', None))
+        or not hasattr(opts, 'extra_args')
+    )
+    if blocked:
         return False
-    if not hasattr(opts, 'extra_args'):
-        return False
-    return (getattr(eng, 'naota_mode', None) or 'full') == 'full'
+    mode = getattr(eng, 'naota_mode', None) or 'full'
+    return mode == 'full'
 
 
 def add_to_options(eng, opts):
-    """Thêm `--chrome` vào options đã dựng khi `eng.chrome` bật, lượt chạy ở quyền đầy đủ và không có
-    cổng. Tool trình duyệt không phải tool của hub, nên lượt "suggest" hay "auto" không được có.
-    Trả lại `opts`."""
+    """Gắn `--chrome` vào `opts` khi `_wants_chrome` đồng ý rồi trả lại chính `opts`. Tool trình
+    duyệt nằm ngoài hub, nên lượt "suggest" hay "auto" không bao giờ nhận cờ này."""
     if _wants_chrome(eng, opts):
-        flags = dict(getattr(opts, 'extra_args', None) or {})
-        flags['chrome'] = None
-        opts.extra_args = flags
+        merged = {}
+        merged.update(getattr(opts, 'extra_args', None) or {})
+        merged['chrome'] = None
+        opts.extra_args = merged
     return opts
 
 
 def _already_wrapped(method) -> bool:
-    layer = method
-    while layer is not None:
-        if getattr(layer, _MARK, False):
+    """Dò theo chuỗi `__wrapped__` xem lớp bọc của module này đã có chưa."""
+    current = method
+    while current is not None:
+        if getattr(current, _MARK, False):
             return True
-        layer = getattr(layer, '__wrapped__', None)
+        current = getattr(current, '__wrapped__', None)
     return False
 
 
+def _make_wrapper(original):
+    """Dựng hàm thay cho `ClaudeSDK._options`, gọi bản gốc rồi gắn cờ."""
+
+    def wrapped_options(self):
+        result = original(self)
+        if getattr(self, 'trial_profile', None) is None:
+            try:
+                result = add_to_options(self, result)
+            except Exception:  # noqa: BLE001 - lỗi gắn cờ không được làm hỏng lượt chạy
+                pass
+        return result
+
+    setattr(wrapped_options, _MARK, True)
+    wrapped_options.__wrapped__ = original
+    return wrapped_options
+
+
 def install() -> bool:
-    """Bọc ClaudeSDK._options một lần; gọi lại cũng không sao."""
-    import claude_sdk_engine as eng
+    """Bọc `ClaudeSDK._options` đúng một lần; gọi nhiều lần vẫn an toàn."""
+    import claude_sdk_engine
 
-    sdk = eng.ClaudeSDK
-    if _already_wrapped(sdk._options):
-        return True
-    inner = sdk._options
-
-    def _options(self):
-        built = inner(self)
-        if getattr(self, 'trial_profile', None) is not None:
-            return built
-        try:
-            return add_to_options(self, built)
-        except Exception:  # noqa: BLE001 - tool trình duyệt không bao giờ được chặn một lượt bắt đầu
-            return built
-
-    setattr(_options, _MARK, True)
-    _options.__wrapped__ = inner
-    sdk._options = _options
+    target = claude_sdk_engine.ClaudeSDK
+    if not _already_wrapped(target._options):
+        target._options = _make_wrapper(target._options)
     return True

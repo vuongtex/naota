@@ -1,9 +1,10 @@
-"""Chụp một bản trước khi phần chat team thêm cột vào một kho đã có (spec team-chat-design mục 18).
+"""Keep one pre-upgrade copy of a store before team chat adds its columns (team-chat-design, section 18).
 
-`task_store.TaskStore` (cột làn `team` của bảng `tasks`) và `sessions.SessionStore` (cột người gửi
-của `messages`) gọi `snapshot_once` TRƯỚC khi mở kết nối và chạy migration. Lần đầu mã mới gặp một kho
-cũ (có bảng mà chưa có cột đánh dấu), kho được chép nguyên ra `<tên>.pre-<mốc>` bằng backup API của
-SQLite (lấy luôn phần còn nằm trong WAL). Đã có bản chụp thì không ghi đè; kho mới tinh thì không chép."""
+`task_store.TaskStore` (the `team` lane column on `tasks`) and `sessions.SessionStore` (the sender
+column on `messages`) call `snapshot_once` BEFORE they connect and migrate. The first time new code
+meets an old store (the table is there, the marker is not) the whole file is copied to
+`<name>.pre-<tag>` through SQLite's backup API, which also picks up pages still waiting in the WAL.
+A copy that already exists is never overwritten, and a brand new store is never copied."""
 
 from __future__ import annotations
 
@@ -17,54 +18,59 @@ from typing import Callable, Optional
 SNAPSHOT_SUFFIX = '.pre-team-chat'
 
 
+def _worth_copying(store: Path, backup: Path) -> bool:
+    """A copy is only made once, and only of a store file that has some content."""
+    return not backup.exists() and store.is_file() and store.stat().st_size > 0
+
+
 def _snapshot_if(path, suffix: str, is_old: Callable, label: str) -> Optional[Path]:
-    """Chép kho `path` ra `<tên><suffix>` khi `is_old(kết nối)` đúng; lỗi chỉ in ra, không chặn mở kho."""
-    source_path = Path(path)
-    copy_path = source_path.with_name(source_path.name + suffix)
+    """Copy `path` to `<name><suffix>` when `is_old(connection)` says so.
+
+    Any failure is printed and swallowed: opening the store matters more than the copy."""
+    store = Path(path)
+    backup = store.with_name(f'{store.name}{suffix}')
+    made = None
     try:
-        nothing_to_do = (
-            copy_path.exists() or not source_path.is_file() or source_path.stat().st_size == 0
-        )
-        if nothing_to_do:
-            return None
-        with closing(sqlite3.connect(str(source_path), timeout=10)) as source:
-            if not is_old(source):
-                return None
-            partial = copy_path.with_name(copy_path.name + '.tmp')
-            with closing(sqlite3.connect(str(partial))) as target:
-                source.backup(target)
-            os.replace(partial, copy_path)
-        return copy_path
-    except Exception as error:  # noqa: BLE001 - mất bản chụp còn hơn kho không mở được
-        reason = f'{type(error).__name__}: {error}'
-        print(f'[{label}] không chụp được {source_path.name}: {reason}', file=sys.stderr)
-        return None
+        if _worth_copying(store, backup):
+            with closing(sqlite3.connect(str(store), timeout=10)) as live:
+                if is_old(live):
+                    staging = backup.with_name(f'{backup.name}.tmp')
+                    with closing(sqlite3.connect(str(staging))) as copy:
+                        live.backup(copy)
+                    os.replace(staging, backup)
+                    made = backup
+    except Exception as exc:  # noqa: BLE001 - a lost snapshot beats a store that will not open
+        detail = f'{store.name}: {type(exc).__name__}: {exc}'
+        print(f'[{label}] không chụp được {detail}', file=sys.stderr)
+        made = None
+    return made
 
 
 def snapshot_once(
     path: Path, table: str, marker_column: str, suffix: str = SNAPSHOT_SUFFIX
 ) -> Optional[Path]:
-    """Chép kho `path` ra `<tên><suffix>` (mặc định `SNAPSHOT_SUFFIX`) khi bảng `table` có mà chưa có cột
-    `marker_column`. Trả đường dẫn bản vừa chụp, hay None. T2 dùng `suffix` riêng cho `team.sqlite3`
-    (cột mới của reaction)."""
+    """Snapshot `path` when `table` exists but has no `marker_column` yet.
 
-    def lacks_marker(connection) -> bool:
-        columns = {row[1] for row in connection.execute(f'PRAGMA table_info({table})').fetchall()}
-        return bool(columns) and marker_column not in columns
+    Returns the new copy or None. The default suffix is `SNAPSHOT_SUFFIX`; T2 passes its own for
+    `team.sqlite3` (the new reaction column)."""
 
-    return _snapshot_if(path, suffix, lacks_marker, 'team migration')
+    def column_missing(db) -> bool:
+        names = {info[1] for info in db.execute(f'PRAGMA table_info({table})').fetchall()}
+        return marker_column not in names if names else False
+
+    return _snapshot_if(path, suffix, column_missing, 'team migration')
 
 
 def snapshot_before_table(
     path: Path, base_table: str, marker_table: str, suffix: str
 ) -> Optional[Path]:
-    """Chép kho `path` ra `<tên><suffix>` lần đầu mã mới gặp kho cũ: có bảng `base_table` mà chưa có
-    bảng `marker_table` (T2 dùng cho `conversations.db`, bảng `dm_reactions`). Cùng luật với
-    `snapshot_once`."""
+    """Snapshot `path` when `base_table` exists and `marker_table` does not yet.
 
-    def lacks_table(connection) -> bool:
-        query = "SELECT name FROM sqlite_master WHERE type='table'"
-        tables = {row[0] for row in connection.execute(query).fetchall()}
-        return base_table in tables and marker_table not in tables
+    T2 uses it for `conversations.db` (table `dm_reactions`); the rules match `snapshot_once`."""
 
-    return _snapshot_if(path, suffix, lacks_table, 'migration')
+    def table_missing(db) -> bool:
+        rows = db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        present = {name for (name,) in rows}
+        return base_table in present and marker_table not in present
+
+    return _snapshot_if(path, suffix, table_missing, 'migration')

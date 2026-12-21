@@ -19,10 +19,10 @@ import unittest
 from unittest.mock import patch
 
 from improvement_store import _hash
-import test_improvement_manifest5 as baseline_fixture
-import test_improvement_native_skill_reads as legacy
-import test_improvement_trial_profile4 as view
-import test_improvement_native_profile as native
+import test_improvement_manifest5 as manifest5
+import test_improvement_native_skill_reads as skill_reads
+import test_improvement_trial_profile4 as profile4
+import test_improvement_native_profile as native_suite
 
 OWNER_RULES = 'Retain exact authorized owner rules. Café 日本語.\n'
 BASELINE_SESSION = 'engineering-baseline-session'
@@ -33,6 +33,8 @@ BASELINE_IDENTITY = {'trial_id': 'baseline-owned', 'attempt': 1, 'input_hash': I
 # The dispatcher starts the CLI with CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP.
 WINDOWS_CREATION_FLAGS = 0x08000006
 UNBOUND = 'native.*unbound'
+POLICY_DRIFT = 'native_profile_query_policy_drift'
+FIXTURE_ONLY = [profile4.F.FIXTURE]
 
 
 def text_digest(text):
@@ -56,15 +58,13 @@ class TrialProfileFiveTests(unittest.TestCase):
     # Other suites build this class and call `installation`; `bind` and `handlers` come from
     # the profile4 suite. Keep all three names.
     def installation(self):
-        manifest = baseline_fixture.baseline()
+        manifest = manifest5.baseline()
         manifest['assets'][0].update(content=OWNER_RULES, hash=text_digest(OWNER_RULES))
-        with patch.object(legacy, 'make_manifest', return_value=manifest):
-            return legacy.NativeSkillProfileTests.installation(self, 5)
+        with patch.object(skill_reads, 'make_manifest', return_value=manifest):
+            return skill_reads.NativeSkillProfileTests.installation(self, 5)
 
-    profile_four = view.TrialProfileFourTests
-    bind = profile_four.bind
-    handlers = profile_four.handlers
-    del profile_four
+    bind = profile4.TrialProfileFourTests.bind
+    handlers = profile4.TrialProfileFourTests.handlers
 
     def test_unbound_profile_offers_no_options_query_or_client(self):
         unbound, engine, _manifest, _workspace = self.installation()
@@ -75,42 +75,42 @@ class TrialProfileFiveTests(unittest.TestCase):
         self.assertFalse(hasattr(unbound, 'create_client'))
 
     def test_bound_profile_keeps_only_the_fixture_tool_and_a_frozen_environment(self):
-        profile, engine, manifest, workspace = self.installation()
-        binding, frozen_env = self.bind(profile)
-        arguments = binding.arguments
+        trial_profile, engine, manifest, workspace = self.installation()
+        fake, frozen_env = self.bind(trial_profile)
+        arguments = fake.arguments
         query_policy = arguments['query_policy']
         self.assertEqual(query_policy['tool_policy'], BASELINE_POLICY)
-        self.assertEqual(query_policy['tools'], [view.F.FIXTURE])
+        self.assertEqual(query_policy['tools'], FIXTURE_ONLY)
         expected_identity = {key: workspace[key] for key in ('trial_id', 'attempt', 'input_hash')}
         self.assertEqual(arguments['identity'], expected_identity)
         self.assertEqual(arguments['data_hash'], workspace['input_hash'])
 
-        sdk_options = profile.options(engine)
-        self.assertEqual(sdk_options.allowed_tools, [view.F.FIXTURE])
+        sdk_options = trial_profile.options(engine)
+        self.assertEqual(sdk_options.allowed_tools, FIXTURE_ONLY)
         self.assertEqual(set(sdk_options.mcp_servers), {'fixture'})
         self.assertEqual(sdk_options.env, frozen_env)
         # The options keep a private copy; editing the caller's dict must not leak into them.
         frozen_env['HOME'] = 'caller mutation'
         self.assertNotEqual(sdk_options.env['HOME'], frozen_env['HOME'])
-        self.assertIs(profile.create_client(sdk_options), binding)
-        self.assertRaises(ValueError, self.bind, profile)
+        self.assertIs(trial_profile.create_client(sdk_options), fake)
+        self.assertRaises(ValueError, self.bind, trial_profile)
         self.assertNotIn('effective_view', manifest)
 
     def test_receipt_records_absent_delivery_and_never_guesses_reads_or_reasoning(self):
         from claude_agent_sdk import SystemMessage
 
-        profile, engine, manifest, _workspace = self.installation()
-        self.bind(profile)
-        profile.options(engine)
-        profile.observe(
-            SystemMessage('init', {'tools': [view.F.FIXTURE], 'session_id': BASELINE_SESSION})
-        )
+        trial_profile, engine, manifest, _workspace = self.installation()
+        self.bind(trial_profile)
+        trial_profile.options(engine)
+        init = SystemMessage('init', {'tools': list(FIXTURE_ONLY), 'session_id': BASELINE_SESSION})
+        trial_profile.observe(init)
 
-        receipt = profile.installation_receipt(BASELINE_SESSION)
+        receipt = trial_profile.installation_receipt(BASELINE_SESSION)
         self.assertEqual(receipt['version'], 5)
-        self.assertEqual(set(receipt), view.BASE | {'native_input_delivery'})
+        self.assertEqual(set(receipt), profile4.BASE | {'native_input_delivery'})
         for unset in ('native_input_delivery', 'actual_reasoning'):
             self.assertIsNone(receipt[unset])
+        # Nothing was observed, so both the reasoning and the skill use stay unknown.
         self.assertEqual(receipt['coverage']['reasoning'], 'unknown')
         self.assertEqual(receipt['asset_revisions'][0]['observed_use'], 'unknown')
         self.assertEqual(receipt['bundle_hash'], manifest['bundle_hash'])
@@ -123,15 +123,15 @@ class TrialProfileFiveTests(unittest.TestCase):
     def test_real_sdk_command_line_passes_only_the_baseline_policy(self):
         from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 
-        profile, engine, _manifest, _workspace = self.installation()
-        binding, _env = self.bind(profile)
-        sdk_options = replace(profile.options(engine), permission_prompt_tool_name='stdio')
+        trial_profile, engine, _manifest, _workspace = self.installation()
+        fake, _env = self.bind(trial_profile)
+        sdk_options = replace(trial_profile.options(engine), permission_prompt_tool_name='stdio')
         command = SubprocessCLITransport(prompt='', options=sdk_options)._build_command()
-        query_policy = binding.arguments['query_policy']
+        query_policy = fake.arguments['query_policy']
 
         accepted = check_dispatch(command, engine, query_policy)
         self.assertEqual(accepted['tool_policy'], BASELINE_POLICY)
-        self.assertEqual(accepted['tools'], [view.F.FIXTURE])
+        self.assertEqual(accepted['tools'], FIXTURE_ONLY)
 
         # Slipping the skill reader into --allowedTools has to be rejected.
         smuggled = list(command)
@@ -145,7 +145,7 @@ class TrialProfileFiveTests(unittest.TestCase):
 )
 class NativeBaselineBindingTests(unittest.IsolatedAsyncioTestCase):
     # Setup, teardown and transport helpers are taken from the native profile suite by name.
-    donor = native.NativeProfileTests
+    donor = native_suite.NativeProfileTests
     asyncSetUp = donor.asyncSetUp
     asyncTearDown = donor.asyncTearDown
     preflight = donor.preflight
@@ -161,6 +161,7 @@ class NativeBaselineBindingTests(unittest.IsolatedAsyncioTestCase):
         return merged
 
     def make_binding(self, kind, identity, user_prompt):
+        """A real NativeProfileBinding carrying the baseline policy; call after preflight."""
         from improvement_native_profile import NativeProfileBinding
 
         return NativeProfileBinding(
@@ -175,15 +176,15 @@ class NativeBaselineBindingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_first_sdk_write_records_the_trial_identity_and_nothing_more(self):
         await self.preflight()
-        binding = self.make_binding(
+        native_binding = self.make_binding(
             'trial', dict(BASELINE_IDENTITY), 'Exact wrapper \u0111\u1ed1i so\u00e1t\r\n'
         )
-        transport = binding.create_client(self.options())._custom_transport
+        transport = native_binding.create_client(self.options())._custom_transport
         await self.connect(transport)
-        self.assertIsNone(binding.completed_delivery)
+        self.assertIsNone(native_binding.completed_delivery)
         await transport.write(self.frame())
 
-        delivery = binding.completed_delivery
+        delivery = native_binding.completed_delivery
         for field, expected in (
             ('kind', 'trial'),
             ('identity', BASELINE_IDENTITY),
@@ -204,7 +205,7 @@ class NativeBaselineBindingTests(unittest.IsolatedAsyncioTestCase):
             purpose='improve_propose',
             input_hash=INPUT_HASH,
         )
-        with self.assertRaisesRegex(ValueError, 'native_profile_query_policy_drift'):
+        with self.assertRaisesRegex(ValueError, POLICY_DRIFT):
             self.make_binding('operation', operation_identity, 'Exact wrapper')
 
 

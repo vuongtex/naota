@@ -4,7 +4,7 @@ A rebuilt service may swap in a fresh view resolver only when every earlier life
 the old one is fully and successfully closed. Anything less keeps the old resolver bound.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import asyncio
 import unittest
@@ -19,116 +19,123 @@ import test_improvement_view_next as next_fixtures
 import test_improvement_view_sources as sources
 
 SUPPORTED_PROBE = {'supported': True, 'capability_hash': 'c' * 64}
+STILL_BOUND = 'already_bound'
+LIFETIME_BUSY = 'view_lifetime_unavailable'
 
 
-def _supported_native_probe():
+def native_probe_says_supported():
     return patch.object(ClaudeTrialAdapter, 'verify', return_value=SUPPORTED_PROBE)
 
 
+def forbidden(target, attribute, message):
+    """Patch ``attribute`` so touching it fails the test with ``message``."""
+    return patch.object(target, attribute, side_effect=AssertionError(message))
+
+
 class ViewLifespanTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-    owned_service = next_fixtures.ViewNextTests.owned_service
-    admit = next_fixtures.ViewNextTests.admit
+    _donor = next_fixtures.ViewNextTests
+    owned_service = _donor.owned_service
+    admit = _donor.admit
 
     def _rebuild_service(self):
-        trial_service = OwnerTrialService(self.host)
-        self.addAsyncCleanup(trial_service.close)
-        experiments = ExperimentService(self.f.plans, trial_service)
-        self.addAsyncCleanup(experiments.close)
-        return experiments
+        """A brand new owner trial service plus experiment service on the same host."""
+        owner = OwnerTrialService(self.host)
+        self.addAsyncCleanup(owner.close)
+        rebuilt_service = ExperimentService(self.f.plans, owner)
+        self.addAsyncCleanup(rebuilt_service.close)
+        return rebuilt_service
 
     async def _fully_closed_previous(self):
-        previous, metadata = self.owned_service()
-        await previous.close()
-        await previous.trial_service.close()
-        return previous, metadata
+        old_service, view_metadata = self.owned_service()
+        await old_service.close()
+        await old_service.trial_service.close()
+        return old_service, view_metadata
 
     def _admit_with_probe(self, experiments, event_key):
-        with _supported_native_probe():
+        with native_probe_says_supported():
             return self.admit(experiments, key=event_key)
 
+    def assert_admitted_on_frozen_view(self, service, event_key, view_metadata):
+        admission = self._admit_with_probe(service, event_key)
+        self.assertEqual(admission.request['view']['binding_hash'], view_metadata['binding_hash'])
+
     def _assert_old_resolver_still_bound(self, previous):
+        admission_trials = self.f.plans.admission.trials
         self.assertIs(self.host._views, previous.views)
-        self.assertIs(self.f.plans.admission.trials._views, previous.views)
-        fresh_views = EffectiveViews(self.f.plans, previous.semantic)
-        with self.assertRaisesRegex(IM.ConflictError, 'already_bound'):
-            self.host.bind_views(fresh_views)
-        with self.assertRaisesRegex(IM.ConflictError, 'already_bound'):
-            self.f.plans.admission.trials.bind_views(fresh_views)
+        self.assertIs(admission_trials._views, previous.views)
+        replacement = EffectiveViews(self.f.plans, previous.semantic)
+        with self.assertRaisesRegex(IM.ConflictError, STILL_BOUND):
+            self.host.bind_views(replacement)
+        with self.assertRaisesRegex(IM.ConflictError, STILL_BOUND):
+            admission_trials.bind_views(replacement)
 
     async def test_rebuilt_owner_can_use_frozen_views_after_both_prior_lifetimes_close(self):
-        previous, metadata = await self._fully_closed_previous()
-        rebuilt = self._rebuild_service()
-        admitted = self._admit_with_probe(rebuilt, 'view-lifetime-rebuilt-current-admission')
-        self.assertEqual(admitted.request['view']['binding_hash'], metadata['binding_hash'])
-        self.assertIsNot(rebuilt.views, previous.views)
-        self.assertIs(rebuilt.views.semantic, rebuilt.semantic)
-        self.assertIs(rebuilt.trials._views, rebuilt.views)
-        self.assertIs(self.host._views, rebuilt.views)
+        old_service, view_metadata = await self._fully_closed_previous()
+        fresh = self._rebuild_service()
+        self.assert_admitted_on_frozen_view(
+            fresh, 'view-lifetime-rebuilt-current-admission', view_metadata
+        )
+        self.assertIsNot(fresh.views, old_service.views)
+        self.assertIs(fresh.views.semantic, fresh.semantic)
+        self.assertIs(fresh.trials._views, fresh.views)
+        self.assertIs(self.host._views, fresh.views)
 
     async def test_closed_role_with_live_owner_cannot_replace_its_bound_resolver(self):
-        previous, metadata = self.owned_service()
-        await previous.close()
-        self.assertFalse(previous.trial_service._closed)
-        counts_before = self.counts()
+        old_service, view_metadata = self.owned_service()
+        await old_service.close()
+        self.assertFalse(old_service.trial_service._closed)
+        rows_at_start = self.counts()
         with (
-            patch.object(
-                self.assets.blobs,
-                'read',
-                side_effect=AssertionError('Busy construction cannot decrypt'),
-            ),
-            patch.object(
-                ClaudeTrialAdapter,
-                'verify',
-                side_effect=AssertionError('Busy construction cannot probe'),
-            ),
-            self.assertRaisesRegex(IM.ConflictError, 'view_lifetime_unavailable'),
+            forbidden(self.assets.blobs, 'read', 'Busy construction cannot decrypt'),
+            forbidden(ClaudeTrialAdapter, 'verify', 'Busy construction cannot probe'),
+            self.assertRaisesRegex(IM.ConflictError, LIFETIME_BUSY),
         ):
             self._rebuild_service()
-        # The refused rebuild left no trace behind.
-        self.assertEqual(self.counts(), counts_before)
-        self._assert_old_resolver_still_bound(previous)
+        # Being refused must not have written anything.
+        self.assertEqual(self.counts(), rows_at_start)
+        self._assert_old_resolver_still_bound(old_service)
 
-        # Once the owner closes too, the rebuild goes through.
-        await previous.trial_service.close()
-        rebuilt = self._rebuild_service()
-        admitted = self._admit_with_probe(rebuilt, 'view-lifetime-admit-after-explicit-refusal')
-        self.assertEqual(admitted.request['view']['binding_hash'], metadata['binding_hash'])
-        self.assertIs(rebuilt.views.semantic, rebuilt.semantic)
+        # When the owner service closes as well, rebuilding is allowed.
+        await old_service.trial_service.close()
+        fresh = self._rebuild_service()
+        self.assert_admitted_on_frozen_view(
+            fresh, 'view-lifetime-admit-after-explicit-refusal', view_metadata
+        )
+        self.assertIs(fresh.views.semantic, fresh.semantic)
 
     async def test_missing_pending_cancelled_or_failed_owner_close_never_allows_rebinding(self):
-        previous, _ = await self._fully_closed_previous()
-        owner_service = previous.trial_service
-        successful_close = owner_service._closing
+        old_service, _view_metadata = await self._fully_closed_previous()
+        owner = old_service.trial_service
+        real_closing = owner._closing
         loop = asyncio.get_running_loop()
-        pending_close = loop.create_future()
-        cancelled_close = loop.create_future()
-        cancelled_close.cancel()
-        failed_close = loop.create_future()
-        failed_close.set_exception(
+        never_done, was_cancelled, blew_up = (loop.create_future() for _ in range(3))
+        was_cancelled.cancel()
+        blew_up.set_exception(
             RuntimeError('Synthetic incomplete cleanup; never a successful close')
         )
         try:
-            # Pretend the owner's close is in each unfinished or unsuccessful state in turn.
-            for close_state in (None, pending_close, cancelled_close, failed_close):
-                with self.subTest(closing=close_state):
-                    owner_service._closing = close_state
-                    with self.assertRaisesRegex(IM.ConflictError, 'view_lifetime_unavailable'):
+            # Walk the owner close through every state that is unfinished or unsuccessful.
+            for state in (None, never_done, was_cancelled, blew_up):
+                with self.subTest(closing=state):
+                    owner._closing = state
+                    with self.assertRaisesRegex(IM.ConflictError, LIFETIME_BUSY):
                         self._rebuild_service()
-                    self._assert_old_resolver_still_bound(previous)
+                    self._assert_old_resolver_still_bound(old_service)
         finally:
-            owner_service._closing = successful_close
-            pending_close.cancel()
-            failed_close.exception()
+            owner._closing = real_closing
+            never_done.cancel()
+            blew_up.exception()
 
     async def test_live_semantic_remains_usable_when_only_original_owner_is_closed(self):
-        previous, metadata = self.owned_service()
-        await previous.trial_service.close()
-        self.assertFalse(previous.semantic._closed)
-        rebuilt = self._rebuild_service()
-        # The semantic service is still alive, so the rebuild reuses its resolver.
-        self.assertIs(rebuilt.views, previous.views)
-        admitted = self._admit_with_probe(rebuilt, 'view-lifetime-live-semantic-new-owner')
-        self.assertEqual(admitted.request['view']['binding_hash'], metadata['binding_hash'])
+        old_service, view_metadata = self.owned_service()
+        await old_service.trial_service.close()
+        self.assertFalse(old_service.semantic._closed)
+        fresh = self._rebuild_service()
+        # The semantic service never closed, so its resolver is carried over as is.
+        self.assertIs(fresh.views, old_service.views)
+        self.assert_admitted_on_frozen_view(
+            fresh, 'view-lifetime-live-semantic-new-owner', view_metadata
+        )
 
 
 if __name__ == '__main__':

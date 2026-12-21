@@ -24,6 +24,7 @@ Standard library only.
 from __future__ import annotations
 
 import ast
+import contextlib
 import difflib
 import fnmatch
 import json
@@ -52,11 +53,15 @@ DOC_KY_TU_TOI_DA = 50_000
 _NUMBERED_LINE = re.compile(r'^\s*\d+\|')
 
 
-def _to_int(value, fallback: int) -> int:
+def _bounded_int(value, fallback: int, low: int, high: Optional[int] = None) -> int:
+    """`value` as an int kept inside [low, high]; `fallback` when it is empty or not a number."""
     try:
-        return int(value or fallback)
+        number = int(value or fallback)
     except (TypeError, ValueError):
         return fallback
+    if high is not None:
+        number = min(number, high)
+    return max(low, number)
 
 
 def doc_theo_dong(
@@ -70,11 +75,8 @@ def doc_theo_dong(
     if text.endswith('\n'):
         rows.pop()  # the empty piece after the final newline is not a line
     total = len(rows)
-    try:
-        first = max(1, int(offset or 1))
-    except (TypeError, ValueError):
-        first = 1
-    count = max(1, min(_to_int(limit, DOC_DONG_MAC_DINH), DOC_DONG_MAC_DINH))
+    first = _bounded_int(offset, 1, 1)
+    count = _bounded_int(limit, DOC_DONG_MAC_DINH, 1, DOC_DONG_MAC_DINH)
     if total == 0:
         return '(file rỗng)', 0, 0
     if first > total:
@@ -123,31 +125,33 @@ def _read_key(sid: str, path) -> Tuple[str, str]:
 def ghi_nhan_doc(sid: str, p: Path, den_dong: int, tong: int, offset: int = 1) -> None:
     """Record how far session `sid` has read `p`. Reading on from line 1 to the end without a gap
     counts as a full read."""
-    if not sid:
-        return
-    key = _read_key(sid, p)
-    with _READS_LOCK:
-        entry = _READS.get(key) or {}
-        stamp = _modified_ns(Path(p))
-        if entry.get('mtime') != stamp:
-            entry = {'mtime': stamp, 'toi': 0}  # the file changed: earlier reads no longer count
-        reached = int(entry.get('toi') or 0)
-        # Contiguous: this read starts no later than one line past what was already covered.
-        if offset <= reached + 1:
-            entry['toi'] = max(reached, int(den_dong))
-        entry['tong'] = int(tong)
-        _READS[key] = entry
-        while len(_READS) > _READS_CAP:
-            del _READS[next(iter(_READS))]
+    if sid:
+        key = _read_key(sid, p)
+        with _READS_LOCK:
+            _note_read(key, _modified_ns(Path(p)), den_dong, tong, offset)
+            while len(_READS) > _READS_CAP:
+                del _READS[next(iter(_READS))]
+
+
+def _note_read(key: Tuple[str, str], stamp: int, last_line, total, offset: int) -> None:
+    """Fold one read into the entry of `key`. The caller holds `_READS_LOCK`."""
+    entry = _READS.get(key) or {}
+    if entry.get('mtime') != stamp:
+        entry = {'mtime': stamp, 'toi': 0}  # the file changed: earlier reads no longer count
+    reached = int(entry.get('toi') or 0)
+    # Contiguous: this read starts no later than one line past what was already covered.
+    if offset <= reached + 1:
+        entry['toi'] = max(reached, int(last_line))
+    entry['tong'] = int(total)
+    _READS[key] = entry
 
 
 def ghi_nhan_ghi(sid: str, p: Path) -> None:
     """Just written or edited: the model knows the current content, so treat it as fully read."""
-    if not sid:
-        return
-    key = _read_key(sid, p)
-    with _READS_LOCK:
-        _READS[key] = {'mtime': _modified_ns(Path(p)), 'toi': 10**9, 'tong': 0}
+    if sid:
+        key = _read_key(sid, p)
+        with _READS_LOCK:
+            _READS[key] = {'mtime': _modified_ns(Path(p)), 'toi': 10**9, 'tong': 0}
 
 
 def chan_ghi_de(sid: str, p: Path) -> str:
@@ -184,18 +188,16 @@ def chan_ghi_de(sid: str, p: Path) -> str:
 def giong_output_doc(content: str) -> bool:
     """Is this text naota_read_file output ("N|...") pasted back?"""
     sample = [line for line in str(content or '').split('\n') if line.strip()][:8]
-    if len(sample) < 3:
-        return False
     numbered = sum(1 for line in sample if _NUMBERED_LINE.match(line))
-    return numbered >= max(3, len(sample) - 1)
+    return len(sample) >= 3 and numbered >= max(3, len(sample) - 1)
 
 
-def _strip_line_numbers(text: str) -> str:
+def _strip_line_numbers(pasted: str) -> str:
     """Drop the "N|" prefixes when EVERY non-blank line has one (copied straight from a read)."""
-    rows = text.split('\n')
+    rows = pasted.split('\n')
     filled = [row for row in rows if row.strip()]
     if not filled or not all(_NUMBERED_LINE.match(row) for row in filled):
-        return text
+        return pasted
     return '\n'.join(_NUMBERED_LINE.sub('', row, count=1) if row.strip() else row for row in rows)
 
 
@@ -205,7 +207,7 @@ def _strip_line_numbers(text: str) -> str:
 # strict to loose recovers nearly all of these without guessing. The FIRST strategy with a result
 # wins, so an exact match always takes precedence.
 # (Written as escapes on purpose: the source itself must not contain these dash characters.)
-_UNICODE_MAP = {
+_LOOKALIKES = {
     '\u201c': '"',
     '\u201d': '"',
     '\u2018': "'",
@@ -221,7 +223,7 @@ _UNICODE_MAP = {
     '\u202f': ' ',
     '\u3000': ' ',
 }
-_UNICODE_TABLE = str.maketrans(_UNICODE_MAP)
+_UNICODE_TABLE = str.maketrans(_LOOKALIKES)
 
 # The two similarity strategies run only on files of reasonable length: they compare every window
 # of lines with SequenceMatcher, so the cost grows with file lines times old_string lines.
@@ -230,6 +232,10 @@ _FUZZY_MAX_LINES = 20_000
 
 def _plain_unicode(text: str) -> str:
     return text.translate(_UNICODE_TABLE)
+
+
+def _folded_and_trimmed(row: str) -> str:
+    return _plain_unicode(row).strip()
 
 
 def _pattern_lines(pattern: str) -> List[str]:
@@ -253,15 +259,13 @@ def _window_span(starts: List[int], first: int, count: int) -> Span:
     return begin, max(begin, starts[first + count] - 1)
 
 
-def _exact(content: str, pattern: str) -> List[Span]:
+def _exact(content: str, needle: str) -> List[Span]:
     spans: List[Span] = []
-    if not pattern:
-        return spans
-    at = content.find(pattern)
+    at = content.find(needle) if needle else -1
     while at >= 0:
-        end = at + len(pattern)
+        end = at + len(needle)
         spans.append((at, end))
-        at = content.find(pattern, end)
+        at = content.find(needle, end)
     return spans
 
 
@@ -270,12 +274,12 @@ def _scan_windows(rows: List[str], width: int, fits: Callable[[int], bool]) -> L
     starts = _line_starts(rows)
     spans: List[Span] = []
     index = 0
-    while index <= len(rows) - width:
-        if fits(index):
+    last_start = len(rows) - width
+    while index <= last_start:
+        hit = fits(index)
+        if hit:
             spans.append(_window_span(starts, index, width))
-            index += width
-        else:
-            index += 1
+        index += width if hit else 1
     return spans
 
 
@@ -314,17 +318,14 @@ def _double_escaped(content, pattern):
 
 def _outer_whitespace(content, pattern):
     core = pattern.strip()
-    if not core or core == pattern:
-        return []
-    return _exact(content, core)
+    return _exact(content, core) if core and core != pattern else []
 
 
 def _unicode_folded(content, pattern):
-    if _plain_unicode(content) == content and _plain_unicode(pattern) == pattern:
-        return []
+    nothing_to_fold = _plain_unicode(content) == content and _plain_unicode(pattern) == pattern
     # Compared line by line after folding: a replacement may change the length ("…" becomes "..."),
     # so character offsets in the folded text are useless, while lines still pair up one to one.
-    return _by_lines(content, pattern, lambda row: _plain_unicode(row).strip())
+    return [] if nothing_to_fold else _by_lines(content, pattern, _folded_and_trimmed)
 
 
 def _similarity(a: str, b: str) -> float:
@@ -343,10 +344,9 @@ def _anchored_block(content, pattern):
     middle = '\n'.join(row.strip() for row in wanted[1:-1])
     candidates = []
     for index in range(len(rows) - width + 1):
-        if rows[index].strip() != head or rows[index + width - 1].strip() != tail:
-            continue
-        inner = '\n'.join(row.strip() for row in rows[index + 1 : index + width - 1])
-        candidates.append((index, _similarity(middle, inner)))
+        if rows[index].strip() == head and rows[index + width - 1].strip() == tail:
+            inner = '\n'.join(row.strip() for row in rows[index + 1 : index + width - 1])
+            candidates.append((index, _similarity(middle, inner)))
     if not candidates:
         return []
     # A lone candidate only has to be half alike; among several, the bar is higher.
@@ -362,14 +362,13 @@ def _close_context(content, pattern):
     if width < 2 or width > len(rows) or len(rows) > _FUZZY_MAX_LINES:
         return []
 
+    def alike(expected, actual):
+        # A blank line in old_string matches anything.
+        return not expected or expected == actual or _similarity(expected, actual) >= 0.80
+
     def fits(index):
-        for expected, actual in zip(wanted, rows[index : index + width]):
-            if not expected:
-                continue  # a blank line in old_string matches anything
-            actual = actual.strip()
-            if expected != actual and _similarity(expected, actual) < 0.80:
-                return False
-        return True
+        window = rows[index : index + width]
+        return all(alike(expected, actual.strip()) for expected, actual in zip(wanted, window))
 
     return _scan_windows(rows, width, fits)
 
@@ -396,14 +395,13 @@ def tim_khop(
 ) -> Tuple[List[Tuple[int, int]], str]:
     """(match spans, strategy name), or ([], '') when no strategy matches."""
     for name, strategy in CHIEN_LUOC:
-        if replace_all and name in TUONG_TU:
-            continue
-        try:
-            found = strategy(content, pattern)
-        except Exception:
-            found = []
-        if found:
-            return found, name
+        if not (replace_all and name in TUONG_TU):
+            try:
+                found = strategy(content, pattern)
+            except Exception:
+                found = []
+            if found:
+                return found, name
     return [], ''
 
 
@@ -411,7 +409,7 @@ def _indent_of(line: str) -> str:
     return line[: len(line) - len(line.lstrip())]
 
 
-def _reindent(new: str, old: str, matched: str) -> str:
+def _reindent(replacement: str, old: str, matched: str) -> str:
     """After a line-based fuzzy match the file's indentation may differ from old_string's; shift
     new_string the same way.
 
@@ -424,24 +422,21 @@ def _reindent(new: str, old: str, matched: str) -> str:
         if typed.strip() and actual.strip():
             mapping.setdefault(_indent_of(typed), _indent_of(actual))
     if all(typed == actual for typed, actual in mapping.items()):
-        return new
+        return replacement
     ratios = set()
     for typed, actual in mapping.items():
         if typed and not typed.strip(' ') and not actual.strip(' '):
             ratios.add(len(actual) / len(typed))
     ratio = next(iter(ratios)) if len(ratios) == 1 else None
     shifted = []
-    for line in new.split('\n'):
+    for line in replacement.split('\n'):
         indent = _indent_of(line)
-        rest = line[len(indent) :]
-        if not line.strip():
-            shifted.append(line)
-        elif indent in mapping:
-            shifted.append(mapping[indent] + rest)
-        elif ratio and indent and not indent.strip(' '):
-            shifted.append(' ' * int(round(len(indent) * ratio)) + rest)
-        else:
-            shifted.append(line)
+        if line.strip():
+            if indent in mapping:
+                line = mapping[indent] + line[len(indent) :]
+            elif ratio and indent and not indent.strip(' '):
+                line = ' ' * int(round(len(indent) * ratio)) + line[len(indent) :]
+        shifted.append(line)
     return '\n'.join(shifted)
 
 
@@ -451,11 +446,7 @@ def _line_number_at(content: str, position: int) -> int:
 
 def _nearest_lines(content: str, pattern: str, wanted: int = 3) -> str:
     rows = content.split('\n')
-    probe = ''
-    for row in _pattern_lines(pattern):
-        if row.strip():
-            probe = row.strip()
-            break
+    probe = next((row.strip() for row in _pattern_lines(pattern) if row.strip()), '')
     if not probe or not rows:
         return ''
     stripped = [row.strip() for row in rows]
@@ -503,22 +494,22 @@ def thay_the(content: str, old: str, new: str, replace_all: bool = False) -> dic
 
     Returns a dict with: ok, content (the new text), so_cho, chien_luoc, loi, khong_doi (the edit
     was already applied)."""
-    old = _strip_line_numbers(str(old or ''))
-    new = _strip_line_numbers(str(new or ''))
-    if not old.strip():
+    wanted = _strip_line_numbers(str(old or ''))
+    replacement = _strip_line_numbers(str(new or ''))
+    if not wanted.strip():
         return _refusal('old_string rỗng. Truyền đúng đoạn chữ đang có trong file cần thay.')
-    if old == new:
+    if wanted == replacement:
         return _refusal(
             'old_string và new_string giống hệt nhau nên không có gì để sửa. '
             'old_string là đoạn đang có, new_string là đoạn muốn thay vào.'
         )
-    spans, strategy = tim_khop(content, old, replace_all)
-    if not spans:
+    hits, strategy = tim_khop(content, wanted, replace_all)
+    if not hits:
         # The edit landed on an earlier turn and the model sent it again: new_string is already in
         # the file, so call it done.
-        if new.strip() and new in content:
+        if replacement.strip() and replacement in content:
             return _unchanged(content)
-        hint = _nearest_lines(content, old)
+        hint = _nearest_lines(content, wanted)
         message = (
             'Không tìm thấy old_string trong file. Kiểm tra lại từng ký tự '
             '(thụt lề, dấu nháy, khoảng trắng), hoặc đọc lại đúng đoạn đó bằng naota_read_file '
@@ -528,35 +519,36 @@ def thay_the(content: str, old: str, new: str, replace_all: bool = False) -> dic
     # old_string lies inside new_string and new_string already covers every match: the edit was
     # applied before (say, a line added after an existing one). Applying it again would duplicate
     # the added line.
-    if strategy == 'exact' and old in new:
-        covering = _exact(content, new)
+    if strategy == 'exact' and wanted in replacement:
+        covering = _exact(content, replacement)
         if covering and all(
             any(outer_start <= start and end <= outer_end for outer_start, outer_end in covering)
-            for start, end in spans
+            for start, end in hits
         ):
             return _unchanged(content)
-    if len(spans) > 1 and not replace_all:
+    if len(hits) > 1 and not replace_all:
         places = '\n'.join(
             f'  L{_line_number_at(content, start)}: '
             + content[start:end].split('\n')[0].strip()[:120]
-            for start, end in spans[:5]
+            for start, end in hits[:5]
         )
         return _refusal(
-            f'old_string khớp {len(spans)} chỗ nên không biết sửa chỗ nào. '
+            f'old_string khớp {len(hits)} chỗ nên không biết sửa chỗ nào. '
             'Thêm vài dòng xung quanh vào old_string cho nó chỉ khớp một chỗ, '
             f'hoặc truyền replace_all=true nếu muốn sửa tất cả.\n{places}'
         )
     pieces = []
     cursor = 0
-    for start, end in spans:
+    for start, end in hits:
+        found = content[start:end]
         pieces.append(content[cursor:start])
-        pieces.append(new if strategy == 'exact' else _reindent(new, old, content[start:end]))
+        pieces.append(replacement if strategy == 'exact' else _reindent(replacement, wanted, found))
         cursor = end
     pieces.append(content[cursor:])
     return {
         'ok': True,
         'content': ''.join(pieces),
-        'so_cho': len(spans),
+        'so_cho': len(hits),
         'chien_luoc': strategy,
         'khong_doi': False,
     }
@@ -602,12 +594,10 @@ def _parser_for(suffix: str):
 def _syntax_error(suffix: str, text: str, name: str) -> Optional[str]:
     """The syntax error of `text` for its file type, or None."""
     parse = _parser_for(suffix)
-    if parse is None:
-        return None
     try:
         if parse is ast.parse:
             ast.parse(text, filename=name)
-        else:
+        elif parse is not None:
             parse(text)
     except SyntaxError as exc:
         return f'dòng {exc.lineno}: {exc.msg}'
@@ -645,10 +635,8 @@ def _node_error(text: str) -> Optional[str]:
     except Exception:
         return None
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(scratch)
-        except OSError:
-            pass
 
 
 def kiem_loi_moi(p: Path, truoc: str, sau: str) -> str:
@@ -657,14 +645,10 @@ def kiem_loi_moi(p: Path, truoc: str, sau: str) -> str:
     An error that was already there is not reported: pointing at someone else's old mistake sends
     the model off fixing what nobody asked for and away from its actual task."""
     suffix = p.suffix.lower()
-    if suffix in ('.js', '.mjs', '.cjs'):
+    through_node = suffix in ('.js', '.mjs', '.cjs')
 
-        def check(text):
-            return _node_error(text)
-    else:
-
-        def check(text):
-            return _syntax_error(suffix, text, p.name)
+    def check(text):
+        return _node_error(text) if through_node else _syntax_error(suffix, text, p.name)
 
     after = check(sau)
     if not after:
@@ -721,18 +705,16 @@ def _walk_files(root: Path):
 
 
 def _glob_matches(rel: str, glob: str) -> bool:
-    if not glob:
-        return True
     base = rel.rsplit('/', 1)[-1]
-    return fnmatch.fnmatch(base, glob) or fnmatch.fnmatch(rel, glob)
+    return not glob or fnmatch.fnmatch(base, glob) or fnmatch.fnmatch(rel, glob)
 
 
-def _compile_search(pattern: str):
+def _compile_search(source: str):
     """The pattern as a regex; text that is not a valid regex is searched literally."""
     try:
-        return re.compile(pattern)
+        return re.compile(source)
     except re.error:
-        return re.compile(re.escape(pattern))
+        return re.compile(re.escape(source))
 
 
 def _name_matches(rel: str, pattern: str, regex) -> bool:
@@ -742,7 +724,7 @@ def _name_matches(rel: str, pattern: str, regex) -> bool:
     return bool(regex.search(rel))
 
 
-def _rg_command(rg: str, pattern: str, target: str, glob: str, context: int) -> List[str]:
+def _rg_command(rg: str, pattern: str, target: str, file_glob: str, around: int) -> List[str]:
     # rg skips node_modules by itself only inside a git repository with a .gitignore. Excluding the
     # same folders as the Python walk, explicitly, makes both paths give the same result.
     excluded = []
@@ -752,10 +734,10 @@ def _rg_command(rg: str, pattern: str, target: str, glob: str, context: int) -> 
         return [rg, '--files', '--hidden', *excluded]
     command = [rg, '--line-number', '--no-heading', '--color', 'never', '--hidden']
     command += ['--max-filesize', '2M', *excluded]
-    if context:
-        command += ['-C', str(context)]
-    if glob:
-        command += ['--glob', glob]
+    if around:
+        command += ['-C', str(around)]
+    if file_glob:
+        command += ['--glob', file_glob]
     return command + ['-e', pattern]
 
 
@@ -792,35 +774,32 @@ def _tim_rg(
             return _tim_rg(rg, goc, re.escape(pattern), target, glob, context, hien_thi)
         return None
     results = []
-    for line in (done.stdout or '').splitlines():
-        if not line:
-            continue
-        if line.startswith('./'):
-            line = line[2:]
+    for line in filter(None, (done.stdout or '').splitlines()):
+        line = line.removeprefix('./')
         if os.sep == '\\':
             # Only the path part gets forward slashes; the matched text keeps its backslashes.
-            if target == 'files':
-                line = line.replace('\\', '/')
-            else:
-                path_part, colon, rest = line.partition(':')
-                line = path_part.replace('\\', '/') + colon + rest
+            path_part, colon, rest = (line, '', '') if target == 'files' else line.partition(':')
+            line = path_part.replace('\\', '/') + colon + rest
         results.append(line)
     if target == 'files':
         regex = None if any(char in pattern for char in _GLOB_CHARS) else _compile_search(pattern)
-        results = [rel for rel in results if _name_matches(rel, pattern, regex)]
-        if glob:
-            results = [rel for rel in results if _glob_matches(rel, glob)]
+        results = [
+            rel
+            for rel in results
+            if _name_matches(rel, pattern, regex) and _glob_matches(rel, glob)
+        ]
     return results
 
 
-def _bounded_int(value, fallback: int, low: int, high: Optional[int] = None) -> int:
-    try:
-        number = int(value or fallback)
-    except (TypeError, ValueError):
-        return fallback
-    if high is not None:
-        number = min(number, high)
-    return max(low, number)
+def _hit_rows(rel: str, rows: List[str], index: int, context: int) -> List[str]:
+    """The output rows for the match on line `index`: one row, or its context block."""
+    if not context:
+        return [f'{rel}:{index + 1}:{rows[index][:300]}']
+    block = []
+    for near in range(max(0, index - context), min(len(rows), index + context + 1)):
+        mark = ':' if near == index else '-'
+        block.append(f'{rel}{mark}{near + 1}{mark}{rows[near][:300]}')
+    return block + ['--']
 
 
 def _grep_file(path: Path, rel: str, regex, context: int) -> List[str]:
@@ -834,15 +813,8 @@ def _grep_file(path: Path, rel: str, regex, context: int) -> List[str]:
         return []
     hits: List[str] = []
     for index, row in enumerate(rows):
-        if not regex.search(row):
-            continue
-        if not context:
-            hits.append(f'{rel}:{index + 1}:{row[:300]}')
-            continue
-        for near in range(max(0, index - context), min(len(rows), index + context + 1)):
-            mark = ':' if near == index else '-'
-            hits.append(f'{rel}{mark}{near + 1}{mark}{rows[near][:300]}')
-        hits.append('--')
+        if regex.search(row):
+            hits.extend(_hit_rows(rel, rows, index, context))
     return hits
 
 
@@ -861,8 +833,8 @@ def tim(
 
     `hien_thi`: the folder paths are printed relative to (paths the model can reuse with the other
     tools)."""
-    pattern = str(pattern or '')
-    if not pattern:
+    query = str(pattern or '')
+    if not query:
         return 'ERROR: thiếu pattern.'
     by_name = str(target or '').lower() in ('files', 'file', 'ten', 'name')
     target = 'files' if by_name else 'content'
@@ -871,21 +843,19 @@ def tim(
     context = _bounded_int(context, 0, 0, 10)
     root = Path(goc)
     shown_from = Path(hien_thi or root)
-    if root.is_file():
-        single = [root]
-    elif root.is_dir():
-        single = None
-    else:
+    one_file = root.is_file()
+    if not one_file and not root.is_dir():
         return f"ERROR: không có thư mục hay file '{root.name}'."
+    single = [root] if one_file else None
 
     found: Optional[List[str]] = None
     rg = shutil.which('rg') if dung_rg else None
     if rg and single is None:
-        found = _tim_rg(rg, root, pattern, target, file_glob, context, shown_from)
+        found = _tim_rg(rg, root, query, target, file_glob, context, shown_from)
 
     if found is None:
         found = []
-        regex = _compile_search(pattern)
+        regex = _compile_search(query)
         # Enough rows for this page and one more (with context each hit takes several rows).
         enough = (offset + limit + 1) * (2 * context + 2 if context else 1)
         for path in single if single is not None else _walk_files(root):
@@ -895,11 +865,10 @@ def tim(
                 rel = str(path)
             if not _glob_matches(rel, file_glob):
                 continue
-            if target == 'files':
-                if _name_matches(rel, pattern, regex):
-                    found.append(rel)
-            else:
+            if target != 'files':
                 found.extend(_grep_file(path, rel, regex, context))
+            elif _name_matches(rel, query, regex):
+                found.append(rel)
             if len(found) >= enough:
                 break
 
@@ -924,16 +893,12 @@ def _write_atomically(path: Path, text: str) -> None:
     try:
         with open(scratch, 'w', encoding='utf-8', newline='') as sink:
             sink.write(text)
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(scratch, path.stat().st_mode)
-        except OSError:
-            pass
         os.replace(scratch, path)
     except OSError:
-        try:
+        with contextlib.suppress(Exception):
             scratch.unlink()
-        except Exception:
-            pass
         raise
 
 
@@ -983,13 +948,12 @@ def sua_file(
     strategy = outcome['chien_luoc']
     report = [f"Đã sửa '{label}': {outcome['so_cho']} chỗ."]
     if strategy != 'exact':
+        caution = '.'
         if strategy in TUONG_TU:
             caution = (
                 ': XEM KỸ diff dưới đây, chỗ được sửa là chỗ GIỐNG NHẤT '
                 'chứ không phải chắc chắn đúng chỗ.'
             )
-        else:
-            caution = '.'
         report.append(f"(Khớp kiểu '{strategy}', không phải khớp nguyên văn{caution})")
     report.append(diff_ngan(working, updated, label))
     report.append(kiem_loi_moi(path, working, updated))

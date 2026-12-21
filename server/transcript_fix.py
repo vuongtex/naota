@@ -41,8 +41,7 @@ Quick path: when a speech MODEL did the hearing (ChatGPT plan, Groq, OpenAI, Gem
 is already spelled and punctuated, which is all the ChatGPT and Claude apps do on stop. The
 browser then sends `quick`, and only models that answer in about a second are asked (main
 brain on an API key, the quick API key), never a subscription CLI; with none of those the
-rules answer at once. Text from the browser's own recognizer still gets the full rewrite.
-"""
+rules answer at once. Text from the browser's own recognizer still gets the full rewrite."""
 
 from __future__ import annotations
 
@@ -51,6 +50,7 @@ import re
 import sys
 import time
 import unicodedata
+from contextlib import suppress
 
 import httpx
 
@@ -177,254 +177,255 @@ _SENTENCE_TAG = re.compile(r'</?cau_may_chep>')
 _QUOTES = '"\'“”'
 
 
-def _rules_only(text: str) -> dict:
+def _rules_answer(text: str) -> dict:
+    """The reply when no model is used: the text after the word rules."""
     return {'text': text, 'source': 'rules', 'ai': False}
 
 
-def _remember(cache: dict, key, value: dict) -> None:
+def _cache_put(cache: dict, key, value: dict) -> None:
+    """Store one answer; a full cache is emptied in one go rather than trimmed."""
     if len(cache) >= _CACHE_LIMIT:
         cache.clear()
     cache[key] = value
 
 
-def _api_key(model_cfg: dict, provider: str) -> str:
-    return model_cfg.get(aux_engine._KEY_FIELD.get(provider, '')) or ''
+def _key_for(model_cfg: dict, provider: str) -> str:
+    field = aux_engine._KEY_FIELD.get(provider, '')
+    return model_cfg.get(field) or ''
 
 
-def _pick(provider: str, key: str, model: str = '') -> tuple:
-    url, default_model = _ENDPOINTS[provider]
-    return (provider, key, model or default_model, url)
+def _endpoint_pick(provider: str, key: str, model: str = '') -> tuple:
+    """(provider, key, model, url) with the provider's default model when none is given."""
+    url, fallback_model = _ENDPOINTS[provider]
+    return provider, key, model or fallback_model, url
 
 
 def pick_model(cfg: dict):
     """(provider, api_key, model, url) for the word-level pass, or None to use rules only."""
     model_cfg = (cfg or {}).get('model') or {}
-    groq_key = model_cfg.get('groq_api_key')
-    if groq_key:
-        return _pick('groq', groq_key)
-    spec = model_routing.background_spec(model_cfg)
-    provider = spec.get('provider') or ''
-    if provider not in _ENDPOINTS:
+    if model_cfg.get('groq_api_key'):
+        return _endpoint_pick('groq', model_cfg['groq_api_key'])
+    background = model_routing.background_spec(model_cfg)
+    vendor = background.get('provider') or ''
+    key = _key_for(model_cfg, vendor) if vendor in _ENDPOINTS else ''
+    if not key:
         return None
-    key = _api_key(model_cfg, provider)
-    return _pick(provider, key, spec.get('model') or '') if key else None
+    return _endpoint_pick(vendor, key, background.get('model') or '')
 
 
 def is_safe_fix(original: str, fixed: str) -> bool:
     """A fix, not a rewrite: something came back and the word count moved by a third at most."""
-    if not fixed:
-        return False
-    before = len(original.split())
-    drift = abs(len(fixed.split()) - before)
-    return drift <= max(1, before // 3)
+    if fixed:
+        count = len(original.split())
+        return abs(len(fixed.split()) - count) <= max(1, count // 3)
+    return False
 
 
-def _fraction_with(text: str, pattern) -> float:
-    normalized = unicodedata.normalize('NFC', str(text or '')).lower()
-    words = _LETTER_RUN.findall(normalized)
-    if not words:
-        return 0.0
-    hits = sum(1 for word in words if pattern.search(word))
-    return hits / len(words)
+def _share_matching(text: str, pattern) -> float:
+    """Share of the letter runs in `text` (NFC, lower case) that `pattern` finds something in."""
+    folded = unicodedata.normalize('NFC', str(text or '')).lower()
+    words = _LETTER_RUN.findall(folded)
+    hits = sum(bool(pattern.search(word)) for word in words)
+    return hits / len(words) if words else 0.0
 
 
 def not_vietnamese(text: str) -> bool:
     """True when (almost) no word carries a Vietnamese accent: English, German, Japanese...
 
-    A name or two with accents does not turn an English sentence into Vietnamese.
-    """
-    return _fraction_with(text, _VI_ACCENTED) <= VI_NONE
+    A name or two with accents does not turn an English sentence into Vietnamese."""
+    return _share_matching(text, _VI_ACCENTED) <= VI_NONE
 
 
 def keeps_language(original: str, fixed: str) -> bool:
     """False when a non-Vietnamese sentence came back Vietnamese, i.e. it was translated.
 
     Only that direction is refused. A recognizer set to Vietnamese spells English words with
-    Vietnamese sounds ("lót code"), and turning those back into English is the point.
-    """
-    if not not_vietnamese(original):
-        return True
-    return _fraction_with(fixed, _VI_SPECIFIC) < VI_CLEAR
+    Vietnamese sounds ("lót code"), and turning those back into English is the point."""
+    return not not_vietnamese(original) or _share_matching(fixed, _VI_SPECIFIC) < VI_CLEAR
 
 
-def _tidy(text: str) -> str:
+def _unwrap(text: str) -> str:
     """Trim, drop one pair of matching outer quotes, and collapse runs of whitespace."""
-    body = (text or '').strip()
-    quoted = len(body) >= 2 and body[0] == body[-1] and body[0] in _QUOTES
-    if quoted:
-        body = body[1:-1].strip()
-    return ' '.join(body.split())
+    inner = (text or '').strip()
+    if len(inner) >= 2 and inner[0] == inner[-1] and inner[0] in _QUOTES:
+        inner = inner[1:-1].strip()
+    return ' '.join(inner.split())
 
 
-async def _post_chat(url: str, key: str, payload: dict, timeout: float) -> dict:
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        reply = await client.post(url, json=payload, headers={'Authorization': 'Bearer ' + key})
-        reply.raise_for_status()
-        return reply.json()
+async def _chat_completion(url: str, key: str, payload: dict, timeout: float) -> dict:
+    """POST one chat/completions request and return the decoded JSON; HTTP errors raise."""
+    headers = {'Authorization': 'Bearer ' + key}
+    async with httpx.AsyncClient(timeout=timeout) as http:
+        response = await http.post(url, json=payload, headers=headers)
+        response.raise_for_status()
+        return response.json()
 
 
 async def _ask_model(pick, sentence: str, terms: list) -> str:
-    _, key, model, url = pick
-    question = (
-        'Danh sách tên và thuật ngữ đúng chính tả: '
-        + ', '.join(terms)
-        + '\nCâu nghe được: '
-        + sentence
-    )
-    payload = {
+    _vendor, key, model, url = pick
+    vocabulary = ', '.join(terms)
+    user_text = f'Danh sách tên và thuật ngữ đúng chính tả: {vocabulary}\nCâu nghe được: {sentence}'
+    request = {
         'model': model,
         'temperature': 0,
-        'max_tokens': min(400, 3 * len(sentence.split()) + 30),
+        'max_tokens': min(400, 30 + 3 * len(sentence.split())),
         'messages': [
             {'role': 'system', 'content': SYSTEM_PROMPT},
-            {'role': 'user', 'content': question},
+            {'role': 'user', 'content': user_text},
         ],
     }
-    data = await _post_chat(url, key, payload, TIMEOUT_S)
-    return _tidy(data['choices'][0]['message']['content'])
+    reply = await _chat_completion(url, key, request, TIMEOUT_S)
+    return _unwrap(reply['choices'][0]['message']['content'])
 
 
 async def fix_transcript(cfg: dict, text) -> dict:
     """Word-level fix. Returns {"text", "source": "rules" or a provider, "ai": bool}.
 
-    Never raises; whatever goes wrong, the rules' result is returned.
-    """
+    Never raises; whatever goes wrong, the rules' result is returned."""
     heard = str(text or '').strip()
-    if not heard:
-        return _rules_only('')
-    if len(heard) > 4 * MAX_REWRITE_CHARS:  # too big to be a dictation: return it untouched
-        return _rules_only(heard)
+    # Nothing heard, or far too big to be a dictation: hand it back untouched.
+    if not heard or len(heard) > 4 * MAX_REWRITE_CHARS:
+        return _rules_answer(heard)
     vocabulary = nghe_sua.fix_vocabulary(cfg or {})
     after_rules = nghe_sua.sua(heard, vocabulary)
     pick = pick_model(cfg or {})
     # Long text gets only the rules: the model's answer budget is small.
     if pick is None or len(heard) > WORD_FIX_MAX_CHARS:
-        return _rules_only(after_rules)
+        return _rules_answer(after_rules)
 
-    provider, model = pick[0], pick[2]
-    key = (after_rules, provider, model)
-    cached = _word_fix_cache.get(key)
-    if cached is not None:
-        return dict(cached)
+    vendor = pick[0]
+    cache_key = (after_rules, vendor, pick[2])
+    remembered = _word_fix_cache.get(cache_key)
+    if remembered is not None:
+        return dict(remembered)
+    problem = ''
     try:
         candidate = await _ask_model(pick, after_rules, vocabulary)
-    except Exception as exc:  # network, timeout, bad key, odd JSON: keep the bubble working
-        print(f'[transcript_fix] model {provider} failed: {type(exc).__name__}', file=sys.stderr)
-        return _rules_only(after_rules)
-    if not (is_safe_fix(after_rules, candidate) and keeps_language(after_rules, candidate)):
-        print(
-            f'[transcript_fix] model {provider} rewrote the sentence, kept the rules '
-            f'({len(after_rules)} chars)',
-            file=sys.stderr,
-        )
-        return _rules_only(after_rules)
-    fixed = {'text': candidate, 'source': provider, 'ai': True}
-    _remember(_word_fix_cache, key, fixed)
-    return dict(fixed)
+    except Exception as exc:  # network, timeout, bad key, odd JSON: the bubble keeps working
+        problem = f'failed: {type(exc).__name__}'
+    else:
+        if not (is_safe_fix(after_rules, candidate) and keeps_language(after_rules, candidate)):
+            problem = f'rewrote the sentence, kept the rules ({len(after_rules)} chars)'
+    if problem:
+        _log(f'model {vendor} {problem}')
+        return _rules_answer(after_rules)
+    answer = {'text': candidate, 'source': vendor, 'ai': True}
+    _cache_put(_word_fix_cache, cache_key, answer)
+    return dict(answer)
 
 
 def wire(*, ask) -> None:
+    """Install the main-brain caller (main.py does this once at startup)."""
     global _ASK
     _ASK = ask
 
 
 def main_is_cli(cfg: dict) -> bool:
     """Whether the main brain on the Models page is a subscription CLI, not an API key."""
-    try:
-        spec = aux_engine.main_spec(cfg or {})
-        return (spec.get('provider') or aux_engine.CLAUDE) in _CLI_PROVIDERS
-    except Exception:
-        return True
+    # Settings that cannot be read count as Claude Code, i.e. a CLI.
+    provider = aux_engine.CLAUDE
+    with suppress(Exception):
+        provider = aux_engine.main_spec(cfg or {}).get('provider') or aux_engine.CLAUDE
+    return provider in _CLI_PROVIDERS
 
 
 def pick_quick_api(cfg: dict):
     """(provider, key, model, url) of the fastest API key here for a rewrite, or None.
 
-    Order: Groq, then the background model if it is an API with a key, then any other key.
-    """
-    preferred = pick_model(cfg)
-    if preferred is not None:
-        return preferred
+    Order: Groq, then the background model if it is an API with a key, then any other key."""
+    first_choice = pick_model(cfg)
+    if first_choice is not None:
+        return first_choice
     model_cfg = (cfg or {}).get('model') or {}
-    for provider in _QUICK_ORDER:
-        key = _api_key(model_cfg, provider)
-        if key:
-            return _pick(provider, key)
-    return None
+    candidates = ((name, _key_for(model_cfg, name)) for name in _QUICK_ORDER)
+    spare = next((pair for pair in candidates if pair[1]), None)
+    return _endpoint_pick(*spare) if spare else None
+
+
+def _terms_section(terms: list) -> str:
+    if not terms:
+        return ''
+    return 'Tên riêng và thuật ngữ hay gặp (viết đúng chính tả): ' + ', '.join(terms)
+
+
+def _context_section(context: list) -> str:
+    lines = [str(line).strip() for line in (context or []) if str(line or '').strip()]
+    if not lines:
+        return ''
+    listing = '\n'.join(f'- {line}' for line in lines)
+    return 'Hội thoại gần đây (chỉ để hiểu ngữ cảnh, không viết lại):\n' + listing
 
 
 def build_rewrite_prompt(sentence: str, terms: list, context: list) -> str:
-    sections = [REWRITE_RULES]
-    if terms:
-        sections.append('Tên riêng và thuật ngữ hay gặp (viết đúng chính tả): ' + ', '.join(terms))
-    recent = [str(line).strip() for line in (context or []) if str(line or '').strip()]
-    if recent:
-        bullets = '\n'.join('- ' + line for line in recent)
-        sections.append('Hội thoại gần đây (chỉ để hiểu ngữ cảnh, không viết lại):\n' + bullets)
-    if not_vietnamese(sentence):
-        sections.append(KEEP_LANGUAGE_NOTE)
-    sections.append(f'Câu máy chép được:\n<cau_may_chep>\n{sentence}\n</cau_may_chep>')
-    return '\n\n'.join(sections)
+    """The rewrite prompt: rules, vocabulary, recent chat, a language note if needed, sentence."""
+    parts = (
+        REWRITE_RULES,
+        _terms_section(terms),
+        _context_section(context),
+        KEEP_LANGUAGE_NOTE if not_vietnamese(sentence) else '',
+        f'Câu máy chép được:\n<cau_may_chep>\n{sentence}\n</cau_may_chep>',
+    )
+    return '\n\n'.join(part for part in parts if part)
 
 
 def clean_rewrite(text: str) -> str:
-    answer = str(text or '').strip()
-    for pattern in (_CODE_FENCE, _SENTENCE_TAG, _LEAD):
-        answer = pattern.sub('', answer).strip()
-    return _tidy(answer)
+    """A model's rewrite without code fences, the sentence tags or a lead-in like "Kết quả:"."""
+    cleaned = str(text or '').strip()
+    for wrapper in (_CODE_FENCE, _SENTENCE_TAG, _LEAD):
+        cleaned = wrapper.sub('', cleaned).strip()
+    return _unwrap(cleaned)
 
 
 def is_safe_rewrite(original: str, rewritten: str) -> bool:
     """A rewrite, not an answer to the sentence.
 
     Not empty; between half and 1.6 times the words (plus a little slack for short
-    sentences); and not much longer in characters.
-    """
-    if not rewritten:
-        return False
-    words_before = len(original.split())
-    words_after = len(rewritten.split())
-    if not max(1, words_before // 2) <= words_after <= int(words_before * 1.6) + 4:
-        return False
-    return len(rewritten) <= int(len(original) * 1.8) + 40
+    sentences); and not much longer in characters."""
+    if rewritten:
+        n_before, n_after = len(original.split()), len(rewritten.split())
+        words_fit = max(1, n_before // 2) <= n_after <= int(n_before * 1.6) + 4
+        return words_fit and len(rewritten) <= int(len(original) * 1.8) + 40
+    return False
 
 
 def _prompt_terms(cfg: dict) -> list:
     """Vocabulary for the rewrite prompt: the rule words plus the voice ear's names."""
     terms = list(nghe_sua.fix_vocabulary(cfg or {}))
-    try:
+    with suppress(Exception):
         import voice_ear
 
-        known = {term.lower() for term in terms}
-        for extra in voice_ear.vocab(cfg or {}):
-            folded = extra.lower()
-            if folded in known:
-                continue
-            known.add(folded)
-            terms.append(extra)
-    except Exception:
-        pass
+        seen = {term.lower() for term in terms}
+        for name in voice_ear.vocab(cfg or {}):
+            if name.lower() not in seen:
+                seen.add(name.lower())
+                terms.append(name)
     return terms[:90]
 
 
 def quick_timeout(sentence: str) -> float:
     """Seconds the quick key gets: 5 for a short sentence, more for a long dictation."""
-    words = len(str(sentence or '').split())
-    return min(QUICK_TIMEOUT_MAX_S, FALLBACK_TIMEOUT_S + words / 50.0)
+    word_count = len(str(sentence or '').split())
+    return min(QUICK_TIMEOUT_MAX_S, FALLBACK_TIMEOUT_S + word_count / 50.0)
+
+
+# Per provider, in order: model name fragments -> (reasoning_effort, whether it still thinks).
+_THINKING_SWITCHES = {
+    'groq': (
+        (('gpt-oss',), ('low', True)),
+        (('qwen3', 'qwen-3'), ('none', False)),
+    ),
+    'gemini': (
+        (('2.5-flash',), ('none', False)),
+        (('2.5', 'gemini-3', 'thinking'), ('low', True)),
+    ),
+}
 
 
 def _reasoning_switch(provider: str, model: str):
     """(reasoning_effort or None, whether the model still thinks) for Groq and Gemini."""
-    if provider == 'groq':
-        if 'gpt-oss' in model:
-            return 'low', True
-        if 'qwen3' in model or 'qwen-3' in model:
-            return 'none', False
-    elif provider == 'gemini':
-        if '2.5-flash' in model:
-            return 'none', False
-        if '2.5' in model or 'gemini-3' in model or 'thinking' in model:
-            return 'low', True
+    for fragments, switch in _THINKING_SWITCHES.get(provider, ()):
+        if any(fragment in model for fragment in fragments):
+            return switch
     return None, False
 
 
@@ -437,57 +438,53 @@ def quick_api_body(provider: str, model: str, system: str, prompt: str, sentence
     Groq gpt-oss `reasoning_effort` low (its floor), Groq qwen3 none; Gemini 2.5 flash none,
     other thinking Gemini low; DeepSeek `thinking` disabled (as engine.py sends); OpenAI
     o-series and gpt-5 low, without `temperature` (they reject 0) and with
-    `max_completion_tokens`. Vietnamese costs two or three tokens a word, so six per word.
-    """
-    budget = min(3000, 6 * len(str(sentence or '').split()) + 200)
-    name = (model or '').lower()
-    body = {
-        'model': model,
-        'temperature': 0,
-        'messages': [
-            {'role': 'system', 'content': system},
-            {'role': 'user', 'content': prompt},
-        ],
-    }
-    if provider == 'openai' and (name.startswith(('o1', 'o3', 'o4')) or 'gpt-5' in name):
-        body['reasoning_effort'] = 'low'
-        del body['temperature']
-        body['max_completion_tokens'] = budget + 1000
-        return body
+    `max_completion_tokens`. Vietnamese costs two or three tokens a word, so six per word."""
+    budget = min(3000, 200 + 6 * len(str(sentence or '').split()))
+    lowered = (model or '').lower()
+    messages = [
+        {'role': 'system', 'content': system},
+        {'role': 'user', 'content': prompt},
+    ]
+    openai_reasoner = lowered.startswith(('o1', 'o3', 'o4')) or 'gpt-5' in lowered
+    if provider == 'openai' and openai_reasoner:
+        return {
+            'model': model,
+            'messages': messages,
+            'reasoning_effort': 'low',
+            'max_completion_tokens': budget + 1000,
+        }
+    request = {'model': model, 'temperature': 0, 'messages': messages}
     if provider == 'deepseek':
-        body['thinking'] = {'type': 'disabled'}
-    effort, still_thinks = _reasoning_switch(provider, name)
+        request['thinking'] = {'type': 'disabled'}
+    effort, still_thinks = _reasoning_switch(provider, lowered)
     if effort is not None:
-        body['reasoning_effort'] = effort
-    body['max_tokens'] = budget + 1000 if still_thinks else budget
-    return body
+        request['reasoning_effort'] = effort
+    request['max_tokens'] = budget + (1000 if still_thinks else 0)
+    return request
 
 
 async def _ask_quick_api(pick, prompt: str, sentence: str) -> str:
-    provider, key, model, url = pick
-    payload = quick_api_body(provider, model, REWRITE_SYSTEM, prompt, sentence)
-    data = await _post_chat(url, key, payload, QUICK_TIMEOUT_MAX_S)
-    choice = data['choices'][0]
-    # Cut at the token limit means the end of the sentence is missing. It would pass the
-    # size check and silently drop part of what was said, so treat it as a failure.
-    if choice.get('finish_reason') == 'length':
+    vendor, key, model, url = pick
+    request = quick_api_body(vendor, model, REWRITE_SYSTEM, prompt, sentence)
+    reply = await _chat_completion(url, key, request, QUICK_TIMEOUT_MAX_S)
+    first = reply['choices'][0]
+    # Stopping at the token limit means the end of the sentence is gone. Such an answer would
+    # pass the size check and quietly lose part of what was said, so it counts as a failure.
+    if first.get('finish_reason') == 'length':
         raise RuntimeError('answer cut at the token limit')
-    return choice['message']['content'] or ''
+    return first['message']['content'] or ''
 
 
 def rewrite_tries(cfg: dict, quick: bool = False) -> list:
     """Which models a rewrite asks, in order: "main" and/or the quick key's provider.
 
     A main brain on an API key comes first; with a CLI main brain the quick key goes first
-    and the CLI after it. `quick` (text from a speech model) leaves the CLI out. Pure.
-    """
-    cli_main = main_is_cli(cfg or {})
-    quick_pick = pick_quick_api(cfg or {})
-    order = []
-    if _ASK is not None and not (quick and cli_main):
-        order.append('main')
-    if quick_pick is not None and _ask_quick_api is not None:
-        order.insert(0 if cli_main else len(order), quick_pick[0])
+    and the CLI after it. `quick` (text from a speech model) leaves the CLI out. Pure."""
+    on_cli = main_is_cli(cfg or {})
+    fast = pick_quick_api(cfg or {})
+    order = ['main'] if _ASK is not None and not (quick and on_cli) else []
+    if fast is not None and _ask_quick_api is not None:
+        order = [fast[0], *order] if on_cli else [*order, fast[0]]
     return order
 
 
@@ -495,86 +492,93 @@ def _log(line: str) -> None:
     print(f'[transcript_fix] {line}', file=sys.stderr)
 
 
+def _recent_context(context) -> list:
+    """The last six non-empty chat lines, whitespace collapsed and each cut at 300 characters."""
+    kept = [
+        ' '.join(str(item).split())[:300] for item in (context or []) if str(item or '').strip()
+    ]
+    return kept[-6:]
+
+
+async def _attempt(source: str, call, cap: float, deadline: float, after_rules: str):
+    """One model's turn at the rewrite: (note for the log, the usable answer or None)."""
+    left = deadline - time.monotonic()
+    if left < 1.0:
+        return f'{source} skipped (out of time)', None
+    began = time.monotonic()
+    try:
+        answer = clean_rewrite(await asyncio.wait_for(call(), min(cap, left)))
+    except Exception as exc:  # timeout, signed out, network, odd JSON: the next model goes
+        return f'{source} failed {time.monotonic() - began:.1f}s ({type(exc).__name__})', None
+    took = f'{time.monotonic() - began:.1f}s'
+    if not is_safe_rewrite(after_rules, answer):
+        return f'{source} {took} not a rewrite ({len(answer)} chars)', None
+    if not keeps_language(after_rules, answer):
+        return f'{source} {took} changed the language', None
+    return f'{source} ok {took}', answer
+
+
 async def rewrite_transcript(cfg: dict, text, context=None, quick: bool = False) -> dict:
     """End-of-dictation rewrite: {"text", "source": "main", a provider or "rules", "ai"}.
 
     Tries the models from `rewrite_tries` in order and falls back to the word rules when
-    none gives a usable rewrite. Never raises.
-    """
+    none gives a usable rewrite. Never raises."""
     heard = ' '.join(str(text or '').split())
-    if not heard:
-        return _rules_only('')
-    if len(heard) > 4 * MAX_REWRITE_CHARS:  # too big to be a dictation: return it untouched
-        return _rules_only(heard)
+    # Nothing heard, or far too big to be a dictation: hand it back untouched.
+    if not heard or len(heard) > 4 * MAX_REWRITE_CHARS:
+        return _rules_answer(heard)
 
     started = time.monotonic()
-    # The fuzzy rules only see the owner's words and the AI terms; connection names reach
-    # the model prompt but never the rules.
+    # The fuzzy rules see only the owner's words and the AI terms; connection names go into
+    # the model prompt, never into the rules.
     after_rules = nghe_sua.sua(heard, nghe_sua.fix_vocabulary(cfg or {}))
     rules_took = time.monotonic() - started
     if len(heard) > MAX_REWRITE_CHARS:
         _log(f'{len(heard)} chars is too long to rewrite, kept every word (rules only)')
-        return _rules_only(after_rules)
+        return _rules_answer(after_rules)
 
     order = rewrite_tries(cfg, quick)
     if not order:
-        # Nobody to ask (in quick mode: nobody who answers within a second).
-        elapsed = time.monotonic() - started
+        # No one to ask (in quick mode: no one who answers within about a second).
         how = ' quickly' if quick else ''
         _log(
-            f'rewrite {len(after_rules)} chars in {elapsed:.1f}s: rules {rules_took:.2f}s, '
-            f'no model to ask{how} -> kept the rules'
+            f'rewrite {len(after_rules)} chars in {time.monotonic() - started:.1f}s: '
+            f'rules {rules_took:.2f}s, no model to ask{how} -> kept the rules'
         )
-        return _rules_only(after_rules)
+        return _rules_answer(after_rules)
 
     terms = _prompt_terms(cfg)
-    recent = [' '.join(str(c).split())[:300] for c in (context or []) if str(c or '').strip()]
-    recent = recent[-6:]
-    key = (after_rules, tuple(recent))
-    cached = _rewrite_cache.get(key)
-    if cached is not None:
-        return dict(cached)
+    recent = _recent_context(context)
+    cache_key = (after_rules, tuple(recent))
+    remembered = _rewrite_cache.get(cache_key)
+    if remembered is not None:
+        return dict(remembered)
 
     prompt = build_rewrite_prompt(after_rules, terms, recent)
-    quick_pick = pick_quick_api(cfg or {})
+    fast = pick_quick_api(cfg or {})
     callers = {'main': (lambda: _ASK(prompt), MAIN_TIMEOUT_S)}
-    if quick_pick is not None:
-        callers[quick_pick[0]] = (
-            lambda: _ask_quick_api(quick_pick, prompt, after_rules),
+    if fast is not None:
+        callers[fast[0]] = (
+            lambda: _ask_quick_api(fast, prompt, after_rules),
             quick_timeout(after_rules),
         )
 
     deadline = started + BUDGET_S
-    notes = ['rules ' + f'{rules_took:.2f}s' + (', quick' if quick else '')]
+    notes = [f'rules {rules_took:.2f}s' + (', quick' if quick else '')]
     chosen = None
-    for source in order:
-        if source not in callers:
-            continue
+    for source in [name for name in order if name in callers]:
         call, cap = callers[source]
-        remaining = deadline - time.monotonic()
-        if remaining < 1.0:
-            notes.append(f'{source} skipped (out of time)')
-            continue
-        began = time.monotonic()
-        try:
-            answer = clean_rewrite(await asyncio.wait_for(call(), min(cap, remaining)))
-        except Exception as exc:  # timeout, signed out, network, odd JSON: next one
-            notes.append(f'{source} failed {time.monotonic() - began:.1f}s ({type(exc).__name__})')
-            continue
-        took = f'{time.monotonic() - began:.1f}s'
-        if not is_safe_rewrite(after_rules, answer):
-            notes.append(f'{source} {took} not a rewrite ({len(answer)} chars)')
-        elif not keeps_language(after_rules, answer):
-            notes.append(f'{source} {took} changed the language')
-        else:
-            notes.append(f'{source} ok {took}')
+        note, answer = await _attempt(source, call, cap, deadline, after_rules)
+        notes.append(note)
+        if answer is not None:
             chosen = {'text': answer, 'source': source, 'ai': True}
             break
 
     # Sizes and timings only, never the words: this is how a slow rewrite gets traced.
-    summary = f'rewrite {len(after_rules)} chars in {time.monotonic() - started:.1f}s: '
-    _log(summary + ', '.join(notes) + ('' if chosen else ' -> kept the rules'))
+    elapsed = time.monotonic() - started
+    tail = '' if chosen else ' -> kept the rules'
+    _log(f'rewrite {len(after_rules)} chars in {elapsed:.1f}s: ' + ', '.join(notes) + tail)
     if chosen is None:
-        return _rules_only(after_rules)
-    _remember(_rewrite_cache, key, chosen)
+        return _rules_answer(after_rules)
+    _cache_put(_rewrite_cache, cache_key, chosen)
     return dict(chosen)

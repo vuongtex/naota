@@ -1,140 +1,151 @@
-/* boot-splash.js - the start-up screen.
-
-   Goal: a single start-up screen from the first paint until the whole interface is loaded. The splash (#bootSplash)
-   is plain HTML at the top of <body>, so it shows from the very first paint, before any script runs. This file
-   removes it once the app can really be used:
-
-   - console.js calls NaotaBoot.pageStarted() as soon as it has opened the first page;
-   - after that, the splash waits until no "Loading..." line (.pg-loading) can be seen anywhere: the page then has its
-     own data, not just its frame;
-   - that wait has its own cap, DATA_MAX_MS (2026-11-12). A machine with slow lists used to stay behind the splash for
-     the full MAX_MS, which read as "Naota loads slowly"; now the app appears after a few seconds and the slow list
-     shows its own "Loading..." line, like on any later page;
-   - whatever happens (a script error, a page that never starts), it never stays past MAX_MS;
-   - only a loader that is actually on screen counts (2026-11-12): the "Loading more..." line at the end of the endless
-     chat list sits below the fold of its list and used to hold the splash for the full DATA_MAX_MS on every start;
-   - the dictionary belongs to the first page (2026-11-12): within the same DATA_MAX_MS the splash also waits for the
-     words, so an app that shows early never shows bare keys.
-
-   How fast the hand-over is (2026-11-12, on a local server: data ready at 0.29 s, splash gone at 0.70 s): the page is
-   checked every CHECK_MS, the splash leaves after QUIET_MS with no loader (it was two 120 ms checks in a row), and the
-   fade lasts FADE_MS (it was 250 ms; console.css uses the same number).
-
-   If the server started less than JUST_STARTED_S ago (an update, a restart: `up` in the naota-fresh block), a second
-   line explains that the first open takes a little longer while the server warms up. Pure helpers are exported for
-   tests. */
-(function () {
+// boot-splash.js: the screen shown while Naota starts.
+//
+// One start-up screen from the first paint until the interface is ready to use. #bootSplash is
+// plain HTML at the top of <body>, so it is there before any script runs; this file only decides
+// when to take it away:
+//
+// - console.js calls NaotaBoot.pageStarted() once the first page is open;
+// - from then on the splash stays while a "Loading..." line (.pg-loading) is visible, so the page
+//   shows with its data and not just its frame;
+// - that wait is capped at DATA_MAX_MS (2026-11-12). Slow lists used to keep the splash up for the
+//   whole MAX_MS and Naota looked slow; now the app comes up within seconds and the slow list keeps
+//   its own "Loading..." line, as on any later page;
+// - nothing (a script error, a page that never starts) keeps it past MAX_MS;
+// - only a loader really in view counts (2026-11-12): the "Loading more..." line at the bottom of
+//   the endless chat list sits below its list's fold and held every start for DATA_MAX_MS;
+// - the dictionary is part of the first page (2026-11-12): within the same DATA_MAX_MS the splash
+//   also waits for the words, so an early app never shows raw keys.
+//
+// Timing of the hand-over (2026-11-12, local server: data in at 0.29 s, splash gone at 0.70 s):
+// the page is looked at every CHECK_MS, the splash goes after QUIET_MS without a loader (it used to
+// be two 120 ms looks in a row), and the fade takes FADE_MS (it was 250 ms; console.css matches).
+//
+// When the server has been up for less than JUST_STARTED_S (after an update or a restart: `up` in
+// the naota-fresh block) a second line says the first open is a little slower while it warms up.
+// The pure helpers are exported so tests can call them.
+(() => {
 	'use strict';
 
-	var MAX_MS = 12000; // the longest the splash may ever hide the app
-	var DATA_MAX_MS = 4000; // after the first page opens, its data gets this long before the app shows regardless
-	var CHECK_MS = 40; // how often to look for a visible "Loading..." line
-	var QUIET_MS = 80; // time with no visible loader before the splash leaves (two lists may load back to back)
-	var FADE_MS = 150; // the fade, equal to the .boot-splash transition in console.css
-	var JUST_STARTED_S = 120;
+	const MAX_MS = 12000; // hard limit on how long the splash can cover the app
+	const DATA_MAX_MS = 4000; // once the first page is open, how long its data may hold the splash
+	const CHECK_MS = 40; // interval between looks for a visible "Loading..." line
+	const QUIET_MS = 80; // loader-free time needed before leaving (lists can load one after another)
+	const FADE_MS = 150; // same as the .boot-splash transition in console.css
+	const JUST_STARTED_S = 120;
 
-	function viewport(env, key, fallback) {
+	// Screen size from the test environment when given, otherwise from the window.
+	function screenSize(env, key, windowKey) {
 		if (env[key] != null) return env[key];
-		return typeof window !== 'undefined' ? window[fallback] : 0;
+		if (typeof window === 'undefined') return 0;
+		return window[windowKey];
 	}
 
-	function scrolls(node) {
+	// Does this element cut off what overflows it (a scrolling or clipping box)?
+	function clipsContent(element) {
 		try {
-			var style = getComputedStyle(node);
-			return style.overflowY !== 'visible' || style.overflowX !== 'visible';
-		} catch (e) {
+			const { overflowX, overflowY } = getComputedStyle(element);
+			return overflowY !== 'visible' || overflowX !== 'visible';
+		} catch (err) {
 			return false;
 		}
 	}
 
-	function apart(a, b) {
-		return a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right;
-	}
+	const noOverlap = (inner, outer) =>
+		inner.bottom <= outer.top ||
+		inner.top >= outer.bottom ||
+		inner.right <= outer.left ||
+		inner.left >= outer.right;
 
-	// Is the node truly visible? (2026-11-12) A loader can have a box and still be out of sight: a line below the fold
-	// of its scrolling list is not something the owner is waiting on. `env` is for tests: { w, h, clips(el) }. A node
-	// whose geometry cannot be read counts as visible.
-	function onScreen(n, env) {
-		if (!n.getBoundingClientRect) return true;
-		var box = n.getBoundingClientRect();
-		if (!box) return true;
-		var opts = env || {};
-		var width = viewport(opts, 'w', 'innerWidth');
-		var height = viewport(opts, 'h', 'innerHeight');
-		if (width && height && apart(box, { top: 0, left: 0, bottom: height, right: width }))
-			return false;
-		var clips = opts.clips || scrolls;
-		for (var parent = n.parentElement; parent; parent = parent.parentElement) {
-			if (
-				parent.getBoundingClientRect &&
-				clips(parent) &&
-				apart(box, parent.getBoundingClientRect())
-			) {
-				return false;
-			}
+	// Can the owner actually see this element? (2026-11-12) Having a box is not enough: a line below
+	// the fold of its scrolling list is not something anyone waits for. Tests pass `env` as
+	// { w, h, clips(el) }. When the geometry cannot be read, the element counts as visible.
+	function onScreen(element, env) {
+		if (!element.getBoundingClientRect) return true;
+		const rect = element.getBoundingClientRect();
+		if (!rect) return true;
+		const settings = env || {};
+		const width = screenSize(settings, 'w', 'innerWidth');
+		const height = screenSize(settings, 'h', 'innerHeight');
+		const viewportBox = { top: 0, left: 0, bottom: height, right: width };
+		if (width && height && noOverlap(rect, viewportBox)) return false;
+		const cutsOff = settings.clips || clipsContent;
+		let ancestor = element.parentElement;
+		while (ancestor) {
+			const hiddenHere =
+				ancestor.getBoundingClientRect &&
+				cutsOff(ancestor) &&
+				noOverlap(rect, ancestor.getBoundingClientRect());
+			if (hiddenHere) return false;
+			ancestor = ancestor.parentElement;
 		}
 		return true;
 	}
 
-	// Is any "Loading..." line visible outside the splash? `nodes` is a list of elements. A line marked data-boot-skip
-	// is meant to stay forever (the "Loading more..." line at the end of an endless list), so nobody waits for it.
-	function ignored(n) {
-		return !!(n.closest && (n.closest('#bootSplash') || n.closest('[data-boot-skip]')));
+	// Loaders nobody waits for: the ones inside the splash, and lines marked data-boot-skip that are
+	// meant to stay (the "Loading more..." line closing an endless list).
+	function skipped(n) {
+		if (!n.closest) return false;
+		return Boolean(n.closest('#bootSplash') || n.closest('[data-boot-skip]'));
 	}
+
+	// Is any "Loading..." line in sight outside the splash? `nodes` is a list of elements.
 	function loaderVisible(nodes, env) {
-		for (var i = 0; i < nodes.length; i++) {
-			var n = nodes[i];
-			if (ignored(n)) continue;
-			if (n.getClientRects && n.getClientRects().length && onScreen(n, env)) return true;
+		for (const node of nodes) {
+			if (skipped(node)) continue;
+			const hasBox = node.getClientRects && node.getClientRects().length;
+			if (hasBox && onScreen(node, env)) return true;
 		}
 		return false;
 	}
 
 	function justStarted(fresh) {
-		var uptime = fresh && Number(fresh.up);
-		return isFinite(uptime) && uptime >= 0 && uptime < JUST_STARTED_S;
+		const uptime = fresh ? Number(fresh.up) : fresh;
+		if (!isFinite(uptime)) return false;
+		return uptime >= 0 && uptime < JUST_STARTED_S;
 	}
 
-	// Is it time for the splash to go? `startedAt` is when the first page opened (0 = not yet), `quietSince` is since
-	// when no loader has been visible (0 = one is visible now). All three are milliseconds on one clock.
+	// Should the splash leave now? `startedAt` is when the first page opened (0 means not yet) and
+	// `quietSince` is when the last loader went away (0 means one is showing). All on one ms clock.
 	function shouldHide(now, startedAt, quietSince) {
 		if (!startedAt) return false;
-		if (now - startedAt >= DATA_MAX_MS) return true;
-		return quietSince ? now - quietSince >= QUIET_MS : false;
+		const dataWaitOver = now - startedAt >= DATA_MAX_MS;
+		if (dataWaitOver) return true;
+		if (!quietSince) return false;
+		return now - quietSince >= QUIET_MS;
 	}
 
-	// Have the words loaded? Without the dictionary every label a script draws is a bare key (`page.chat.label`).
-	// Unknown (no i18n module) counts as loaded; like the wait for the lists, this wait is capped by DATA_MAX_MS.
+	// Is the dictionary in? Without it every label a script draws is a raw key (`page.chat.label`).
+	// No i18n module, or one that fails, counts as ready; DATA_MAX_MS caps this wait as well.
 	function wordsReady(w) {
 		try {
-			var i18n = w && w.NaotaI18n;
-			if (!i18n || typeof i18n.ready !== 'function') return true;
-			return !!i18n.ready();
-		} catch (e) {
+			const dictionary = w && w.NaotaI18n;
+			const canAsk = Boolean(dictionary) && typeof dictionary.ready === 'function';
+			return canAsk ? Boolean(dictionary.ready()) : true;
+		} catch (err) {
 			return true;
 		}
 	}
 
-	var api = {
-		loaderVisible: loaderVisible,
-		onScreen: onScreen,
-		wordsReady: wordsReady,
-		justStarted: justStarted,
-		shouldHide: shouldHide,
-		MAX_MS: MAX_MS,
-		DATA_MAX_MS: DATA_MAX_MS,
-		QUIET_MS: QUIET_MS,
-		FADE_MS: FADE_MS,
-		JUST_STARTED_S: JUST_STARTED_S,
+	const api = {
+		loaderVisible,
+		onScreen,
+		wordsReady,
+		justStarted,
+		shouldHide,
+		MAX_MS,
+		DATA_MAX_MS,
+		QUIET_MS,
+		FADE_MS,
+		JUST_STARTED_S,
 	};
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 	if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-	var splash = document.getElementById('bootSplash');
-	var finished = !splash;
-	var openedAt = 0;
-	var calmSince = 0;
-	var ticker = 0;
+	const splash = document.getElementById('bootSplash');
+	let finished = !splash;
+	let openedAt = 0;
+	let calmSince = 0;
+	let ticker = 0;
 
 	function hide() {
 		if (finished) return;
@@ -142,9 +153,11 @@
 		clearInterval(ticker);
 		splash.classList.add('boot-out');
 		splash.setAttribute('aria-busy', 'false');
-		setTimeout(function () {
-			if (splash.parentNode) splash.parentNode.removeChild(splash);
-		}, FADE_MS + 10);
+		const removeLater = () => {
+			const parent = splash.parentNode;
+			if (parent) parent.removeChild(splash);
+		};
+		setTimeout(removeLater, FADE_MS + 10);
 	}
 
 	function busy() {
@@ -153,31 +166,37 @@
 
 	function check() {
 		if (finished || !openedAt) return;
-		var now = Date.now();
+		const now = Date.now();
 		if (busy()) calmSince = 0;
-		else if (!calmSince) calmSince = now;
+		else calmSince = calmSince || now;
 		if (shouldHide(now, openedAt, calmSince)) hide();
 	}
 
-	api.pageStarted = function () {
+	api.pageStarted = () => {
 		if (finished || openedAt) return;
 		openedAt = Date.now();
-		check(); // if the page opened with nothing to load, the quiet time starts now
+		// Look once right away: a page with nothing to load starts its quiet time now.
+		check();
 		ticker = setInterval(check, CHECK_MS);
 	};
 	api.hide = hide;
 	window.NaotaBoot = api;
 
+	// Tell the owner the server has only just started, if the fingerprint block says so.
+	function noteFreshStart() {
+		try {
+			const fingerprint = document.getElementById('naota-fresh') || {};
+			const info = JSON.parse(fingerprint.textContent || '{}');
+			if (!justStarted(info)) return;
+			const secondLine = document.getElementById('bootSub');
+			if (secondLine) secondLine.hidden = false;
+		} catch (err) {
+			// No readable block: nothing extra to show.
+		}
+	}
+
 	if (!finished) {
 		setTimeout(hide, MAX_MS);
-		try {
-			var block = document.getElementById('naota-fresh') || {};
-			if (justStarted(JSON.parse(block.textContent || '{}'))) {
-				var subLine = document.getElementById('bootSub');
-				if (subLine) subLine.hidden = false;
-			}
-		} catch (e) {
-			/* no fingerprint block: nothing more to say */
-		}
+		noteFreshStart();
 	}
 })();

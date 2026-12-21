@@ -17,6 +17,7 @@ no longer lists every route; the docstring of `moi_route` explains why.
 import atexit
 import contextlib
 import os
+import os as _os
 import shutil
 import stat
 import sys
@@ -39,12 +40,10 @@ def _front_of_path(folder: Path) -> None:
 
 _front_of_path(SERVER)
 
-# Environment every test process runs with. Under test the server may never construct a real
-# judge, review or team engine: one group message can fan out into several background model calls,
-# and a harness that replaced only the group-turn engine would still end up at a real model. A
-# test that wants a judge plugs in its own fake.
-import os as _os  # noqa: E402
-
+# Switches every test process runs with. No test may let the server build a real judge, review
+# or team engine: a single group message can trigger several model calls in the background, so a
+# harness that swaps out only the group-turn engine would still reach a real model somewhere. A
+# test that needs a judge brings its own fake one.
 _NO_REAL_SERVICES = {
     'NAOTA_NO_REAL_JUDGE_ENGINE': '1',
     'NAOTA_NO_REAL_REVIEW_ENGINE': '1',
@@ -61,13 +60,14 @@ _NO_REAL_SERVICES = {
 }
 _os.environ.update(_NO_REAL_SERVICES)
 
-# Inside a live Naota container the test must not inherit the state folder, the brains or the admin
-# password (2026-11-22, see _live_env.py). Scrubbing happens before the temp folder is moved, so a
-# folder that an outer process made under the system temp dir is still recognised as temporary.
+# A test started inside a live Naota container must not pick up its state folder, its brains or
+# the admin password (2026-11-22, details in _live_env.py). This runs before the temp folder is
+# redirected, so a folder an outer process created under the system temp dir still counts as
+# temporary.
 _front_of_path(HERE)
-import _live_env  # noqa: E402
+from _live_env import scrub as _scrub_live_env  # noqa: E402
 
-_live_env.scrub()
+_scrub_live_env()
 
 
 # Private temp folder
@@ -76,7 +76,6 @@ _live_env.scrub()
 # about 1200 folders in %TEMP%; over time that reached 50k folders (~30 GB) and filled drive C.
 # Fixing every caller is not realistic, so the whole process is pointed at one parent folder that
 # is deleted on exit. That only works because every test imports this module before tempfile.
-#
 # How it behaves:
 # - both `tempfile.tempdir` and TMP/TEMP/TMPDIR are set, so child processes (a real server, git,
 #   node, fake CLIs) write to the same place;
@@ -119,11 +118,10 @@ def _rmtree_quietly(path) -> None:
 def _posix_pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        # Typically EPERM: the process is there but belongs to another user.
-        pass
+    except OSError as error:
+        # Only "no such process" means it is gone. Any other refusal (normally EPERM) comes from a
+        # process that exists but is owned by another user.
+        return not isinstance(error, ProcessLookupError)
     return True
 
 
@@ -171,10 +169,9 @@ def _sweep_dead_folders(parent: str) -> None:
 
 def _test_folders_in(parent: str) -> list:
     """Entries of `parent` whose name carries the test prefix; nothing if it cannot be read."""
-    try:
+    with contextlib.suppress(OSError):
         return [item for item in os.scandir(parent) if item.name.startswith(_PREFIX)]
-    except OSError:
-        return []
+    return []
 
 
 def _claim_temp_folder():
@@ -201,13 +198,14 @@ def _claim_temp_folder():
 TEST_TMP, _OWNS_TEMP = _claim_temp_folder()
 
 
+@atexit.register
 def don_thu_muc_tam() -> None:
-    """Remove the temp folder, but only when this process made it. Registered with atexit."""
+    """Delete the temp folder at exit, and only if this process is the one that created it."""
     if _OWNS_TEMP:
         _rmtree_quietly(TEST_TMP)
 
 
-atexit.register(don_thu_muc_tam)
+_NO_MORE = object()
 
 
 def moi_route(app):
@@ -220,24 +218,24 @@ def moi_route(app):
     an endpoint exists fails for nothing, and a check that an endpoint was removed passes for
     nothing.
     """
-    collected = []
-    expanded = set()
-    pending = [list(getattr(app, 'routes', []) or [])]
-    # Depth-first walk that keeps the same order as a recursive visit would.
-    while pending:
-        level = pending[-1]
-        if level:
-            route = level.pop(0)
-            collected.append(route)
-            nested = getattr(route, 'routes', None) or getattr(
-                getattr(route, 'original_router', None), 'routes', None
-            )
-            if nested and id(route) not in expanded:
-                expanded.add(id(route))
-                pending.append(list(nested))
-        else:
-            pending.pop()
-    return collected
+    found = []
+    opened = set()
+    # Depth first with an explicit stack of iterators, which yields the order a recursive visit
+    # would. Each router's children are read into a list when the router is opened.
+    stack = [iter(list(getattr(app, 'routes', []) or []))]
+    while stack:
+        route = next(stack[-1], _NO_MORE)
+        if route is _NO_MORE:
+            stack.pop()
+            continue
+        found.append(route)
+        children = getattr(route, 'routes', None) or getattr(
+            getattr(route, 'original_router', None), 'routes', None
+        )
+        if children and id(route) not in opened:
+            opened.add(id(route))
+            stack.append(iter(list(children)))
+    return found
 
 
 def moi_duong_dan(app):

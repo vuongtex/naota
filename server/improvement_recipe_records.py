@@ -1,6 +1,6 @@
-"""Owner-facing view of archived recipes: metadata and the revocable state, nothing more.
+"""What the owner may see of archived recipes: their metadata and revocable state, nothing else.
 
-No recipe body, source text or native artefact is reachable from here.
+Recipe bodies, source text and native artefacts cannot be reached through this module.
 """
 
 from __future__ import annotations
@@ -8,11 +8,11 @@ from __future__ import annotations
 import time
 from contextlib import closing
 
-import improvement_store as IM
+import improvement_store as istore
 from improvement_experiments import _generation, _identifier
 from improvement_trial_records import _brain
 
-# Recipe columns copied as-is into every public description.
+# Columns of a recipe row that every public description carries unchanged.
 _EXPOSED_COLUMNS = (
     'manifest_hash',
     'experiment_id',
@@ -31,172 +31,163 @@ _EXPOSED_COLUMNS = (
     'expires_at',
     'created_at',
 )
-# A successor must serve exactly the same slot as the recipe it replaces.
-_SAME_SLOT_COLUMNS = (
-    'target_id',
-    'scope_hash',
-    'engine_config_hash',
-    'language',
-    'owner_rule_hash',
-)
+# A successor has to fill the very same slot as the recipe it takes over from.
+_SLOT_KEYS = ('target_id', 'scope_hash', 'engine_config_hash', 'language', 'owner_rule_hash')
 _FINAL_STATUSES = ('revoked', 'expired', 'superseded', 'erased')
-# Schema versions that carry the recipe tables (9 introduced them).
+# Schema versions that hold the recipe tables (they arrived in 9).
 _RECIPE_SCHEMAS = frozenset(range(9, 18))
+_STATE_FIELDS = ('generation', 'reason', 'successor_id')
 
+_RECIPE_SQL = 'SELECT * FROM improvement_recipes WHERE id=? AND brain_id=?'
+_PAGE_SQL = 'SELECT * FROM improvement_recipes WHERE brain_id=? AND id>? ORDER BY id LIMIT ?'
 _STATE_SQL = 'SELECT * FROM improvement_recipe_states WHERE recipe_id=? AND brain_id=?'
 _GRANT_SQL = 'SELECT * FROM improvement_trial_context_grants WHERE context_id=? AND brain_id=?'
 _ADVANCE_SQL = (
     'UPDATE improvement_recipe_states SET status=?,generation=generation+1,reason=?,'
     'successor_id=?,changed_at=? WHERE recipe_id=? AND brain_id=? AND generation=?'
 )
+_UNCHECKED = {'authority_status': 'not_checked', 'business_proof': False}
 
 
-def _unavailability(row, status, source_status):
-    """Why the recipe cannot be used right now, or None when it can."""
+def _blocked_because(row, status, grant_status):
+    """The reason the recipe is unusable at this moment, or None if it is usable."""
     if status == 'unavailable':
         return 'source_revoked'
     if status in _FINAL_STATUSES:
         return status
     if row['expires_at'] <= time.time():
         return 'expired'
-    if source_status != 'active':
-        return 'source_revoked'
-    return None
+    return None if grant_status == 'active' else 'source_revoked'
+
+
+def _one(db, sql, params):
+    return db.execute(sql, params).fetchone()
+
+
+def _load_recipe(db, owner_brain, recipe_id):
+    recipe = _one(db, _RECIPE_SQL, (recipe_id, owner_brain))
+    if recipe is None:
+        raise PermissionError('recipe_unavailable')
+    return recipe
+
+
+def _summary(db, recipe):
+    """The public description of one recipe row."""
+    home = recipe['brain_id']
+    state = _one(db, _STATE_SQL, (recipe['id'], home))
+    grant = _one(db, _GRANT_SQL, (recipe['context_id'], home))
+    known = state is not None and grant is not None
+    status = state['status'] if known else 'unavailable'
+    grant_status = grant['status'] if known else 'unavailable'
+    shown = {'recipe_id': recipe['id']}
+    for column in _EXPOSED_COLUMNS:
+        shown[column] = recipe[column]
+    shown['record_status'] = status
+    shown.update((name, None if state is None else state[name]) for name in _STATE_FIELDS)
+    shown['source_grant_status'] = grant_status
+    shown['unavailability_reason'] = _blocked_because(recipe, status, grant_status)
+    shown.update(_UNCHECKED)
+    return shown
+
+
+def _vet_successor(db, owner_brain, recipe, recipe_id, successor_id):
+    heir = _load_recipe(db, owner_brain, successor_id)
+    seen = _summary(db, heir)
+    if (
+        successor_id == recipe_id
+        or seen['record_status'] != 'active'
+        or seen['unavailability_reason'] is not None
+        or any(recipe[key] != heir[key] for key in _SLOT_KEYS)
+    ):
+        raise PermissionError('recipe_successor_unavailable')
+
+
+def _apply_move(db, owner_brain, recipe_id, successor_id, expected_generation):
+    """Advance one recipe's state inside the open transaction and return the outcome."""
+    recipe = _load_recipe(db, owner_brain, recipe_id)
+    state = _one(db, _STATE_SQL, (recipe_id, owner_brain))
+    current = (
+        state is not None
+        and state['generation'] == expected_generation
+        and state['status'] == 'active'
+    )
+    if not current:
+        raise istore.ConflictError('recipe_generation_stale')
+    swap = successor_id is not None
+    if swap:
+        _vet_successor(db, owner_brain, recipe, recipe_id, successor_id)
+    status, reason = ('superseded', 'superseded') if swap else ('revoked', 'owner_revoked')
+    when = max(time.time(), recipe['created_at'])
+    db.execute(
+        _ADVANCE_SQL,
+        (status, reason, successor_id, when, recipe_id, owner_brain, expected_generation),
+    )
+    outcome = {'recipe_id': recipe_id, 'generation': expected_generation + 1, 'status': status}
+    outcome.update(_UNCHECKED)
+    if swap:
+        outcome['successor_id'] = successor_id
+    return outcome
 
 
 class RecipeRecords:
     def __init__(self, assets):
-        if type(assets) is not IM.ImprovementStore:
+        if type(assets) is not istore.ImprovementStore:
             raise TypeError('concrete_recipe_assets_required')
         self.assets = assets
         self.store = assets.store
 
-    def _schema_ready(self):
-        return IM._schema_version(self.store) in _RECIPE_SCHEMAS
-
-    @staticmethod
-    def _fetch_recipe(connection, brain, recipe_id):
-        found = connection.execute(
-            'SELECT * FROM improvement_recipes WHERE id=? AND brain_id=?', (recipe_id, brain)
-        ).fetchone()
-        if found is None:
-            raise PermissionError('recipe_unavailable')
-        return found
-
-    @staticmethod
-    def _describe(connection, row):
-        owner = row['brain_id']
-        state = connection.execute(_STATE_SQL, (row['id'], owner)).fetchone()
-        grant = connection.execute(_GRANT_SQL, (row['context_id'], owner)).fetchone()
-        complete = state is not None and grant is not None
-        status = state['status'] if complete else 'unavailable'
-        source_status = grant['status'] if complete else 'unavailable'
-        description = {'recipe_id': row['id']}
-        description.update((column, row[column]) for column in _EXPOSED_COLUMNS)
-        description['record_status'] = status
-        for field in ('generation', 'reason', 'successor_id'):
-            description[field] = state[field] if state is not None else None
-        description['source_grant_status'] = source_status
-        description['unavailability_reason'] = _unavailability(row, status, source_status)
-        description['authority_status'] = 'not_checked'
-        description['business_proof'] = False
-        return description
+    def _tables_exist(self):
+        return istore._schema_version(self.store) in _RECIPE_SCHEMAS
 
     def get(self, principal, recipe_id):
-        brain = _brain(principal)
+        owner_brain = _brain(principal)
         _identifier(recipe_id)
-        if not self._schema_ready():
+        if not self._tables_exist():
             raise PermissionError('recipe_unavailable')
-        with closing(self.store._conn()) as connection:
-            recipe = self._fetch_recipe(connection, brain, recipe_id)
-            return self._describe(connection, recipe)
+        with closing(self.store._conn()) as db:
+            return _summary(db, _load_recipe(db, owner_brain, recipe_id))
 
     def list(self, principal, *, cursor=None, limit=50):
-        brain = _brain(principal)
-        valid_limit = type(limit) is int and 1 <= limit <= 100
-        if not valid_limit:
+        owner_brain = _brain(principal)
+        if not (type(limit) is int and 1 <= limit <= 100):
             raise ValueError('invalid_recipe_limit')
         if cursor is not None:
             _identifier(cursor)
-        if not self._schema_ready():
+        if not self._tables_exist():
             return {'items': [], 'next_cursor': None}
-        with closing(self.store._conn()) as connection:
-            # One extra row tells whether another page exists.
-            page = connection.execute(
-                'SELECT * FROM improvement_recipes WHERE brain_id=? AND id>? ORDER BY id LIMIT ?',
-                (brain, cursor or '', limit + 1),
-            ).fetchall()
-            items = [self._describe(connection, recipe) for recipe in page[:limit]]
-        has_more = len(page) > limit
-        return {'items': items, 'next_cursor': items[-1]['recipe_id'] if has_more else None}
+        with closing(self.store._conn()) as db:
+            # Fetching one row past the page shows whether there is a next one.
+            fetched = db.execute(_PAGE_SQL, (owner_brain, cursor or '', limit + 1)).fetchall()
+            shown = [_summary(db, recipe) for recipe in fetched[:limit]]
+        more = len(fetched) > limit
+        return {'items': shown, 'next_cursor': shown[-1]['recipe_id'] if more else None}
 
-    @classmethod
-    def _check_successor(cls, connection, brain, recipe, recipe_id, successor_id):
-        successor = cls._fetch_recipe(connection, brain, successor_id)
-        view = cls._describe(connection, successor)
-        usable = (
-            successor_id != recipe_id
-            and view['record_status'] == 'active'
-            and view['unavailability_reason'] is None
-            and all(recipe[column] == successor[column] for column in _SAME_SLOT_COLUMNS)
-        )
-        if not usable:
-            raise PermissionError('recipe_successor_unavailable')
+    def _move(self, principal, recipe_id, successor_id, expected_generation, event_key):
+        from resonance_store import GoalStore as writer_type
 
-    def _change_state(self, principal, recipe_id, successor_id, expected_generation, event_key):
-        from resonance_store import GoalStore
-
-        brain = _brain(principal)
+        owner_brain = _brain(principal)
         _identifier(recipe_id)
         _generation(expected_generation)
-        replacing = successor_id is not None
-        if replacing:
+        swap = successor_id is not None
+        if swap:
             _identifier(successor_id)
-        if type(self.store) is not GoalStore or not self._schema_ready():
+        if type(self.store) is not writer_type or not self._tables_exist():
             raise PermissionError('recipe_writer_unavailable')
-        operation = 'recipe_supersede' if replacing else 'recipe_revoke'
-        payload = {'recipe_id': recipe_id, 'expected_generation': expected_generation}
-        if replacing:
-            payload['successor_id'] = successor_id
-        with self.store._Tx(self.store) as connection:
-            earlier = self.assets._replay(connection, brain, event_key, operation, payload)
-            if earlier is not None:
-                return earlier
-            recipe = self._fetch_recipe(connection, brain, recipe_id)
-            state = connection.execute(_STATE_SQL, (recipe_id, brain)).fetchone()
-            fresh = (
-                state is not None
-                and state['generation'] == expected_generation
-                and state['status'] == 'active'
-            )
-            if not fresh:
-                raise IM.ConflictError('recipe_generation_stale')
-            if replacing:
-                self._check_successor(connection, brain, recipe, recipe_id, successor_id)
-            new_status, why = (
-                ('superseded', 'superseded') if replacing else ('revoked', 'owner_revoked')
-            )
-            changed_at = max(time.time(), recipe['created_at'])
-            connection.execute(
-                _ADVANCE_SQL,
-                (new_status, why, successor_id, changed_at, recipe_id, brain, expected_generation),
-            )
-            outcome = {
-                'recipe_id': recipe_id,
-                'generation': expected_generation + 1,
-                'status': new_status,
-                'authority_status': 'not_checked',
-                'business_proof': False,
-            }
-            if replacing:
-                outcome['successor_id'] = successor_id
-            self.assets._event(connection, principal, event_key, operation, payload, outcome)
-            return outcome
+        action = 'recipe_supersede' if swap else 'recipe_revoke'
+        request = {'recipe_id': recipe_id, 'expected_generation': expected_generation}
+        if swap:
+            request['successor_id'] = successor_id
+        with self.store._Tx(self.store) as db:
+            replayed = self.assets._replay(db, owner_brain, event_key, action, request)
+            if replayed is None:
+                replayed = _apply_move(
+                    db, owner_brain, recipe_id, successor_id, expected_generation
+                )
+                self.assets._event(db, principal, event_key, action, request, replayed)
+            return replayed
 
     def revoke(self, principal, recipe_id, *, expected_generation, event_key):
-        return self._change_state(principal, recipe_id, None, expected_generation, event_key)
+        return self._move(principal, recipe_id, None, expected_generation, event_key)
 
     def supersede(self, principal, recipe_id, successor_id, *, expected_generation, event_key):
-        return self._change_state(
-            principal, recipe_id, successor_id, expected_generation, event_key
-        )
+        return self._move(principal, recipe_id, successor_id, expected_generation, event_key)

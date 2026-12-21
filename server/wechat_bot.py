@@ -45,13 +45,13 @@ Platform rules the code follows:
   6. Text messages hold at most 2048 BYTES and no markdown. JSON is sent as raw UTF-8 because
      WeChat would show \\uXXXX escapes as they are.
   7. Followers' nicknames cannot be read since 2021 (removed from user/info), so a customer is
-     only an OpenID.
-"""
+     only an OpenID."""
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
@@ -120,18 +120,16 @@ def split_credentials(raw) -> dict[str, str]:
 
     The account store keeps one encrypted secret per account, hence a single string. Bare parts
     are recognised by their shape (wx..., 32 hex, 43 letters and digits, gh_...); `key=value`
-    parts by their name.
-    """
+    parts by their name."""
     parsed = dict.fromkeys(_CREDENTIAL_KEYS, '')
-    for part in re.split(r'[\s,;|]+', str(raw or '').strip()):
-        if not part:
-            continue
+    for part in filter(None, re.split(r'[\s,;|]+', str(raw or '').strip())):
         if '=' in part[:20]:
-            name, _, value = part.partition('=')
-            name = name.strip().lower().replace('-', '_')
-            name = _KEY_SYNONYMS.get(name, name)
-            if name in _CREDENTIAL_KEYS:
-                parsed[name] = value.strip()
+            label, _, value = part.partition('=')
+            label = label.strip().lower().replace('-', '_')
+            label = _KEY_SYNONYMS.get(label, label)
+            if label in _CREDENTIAL_KEYS:
+                parsed[label] = value.strip()
+            # A named part is never also matched by shape.
             continue
         for shape, field, replaces in _CREDENTIAL_SHAPES:
             if shape.fullmatch(part) and (replaces or not parsed[field]):
@@ -152,13 +150,10 @@ def missing_parts(cr: dict[str, str]) -> list[str]:
 
 def aes_key_bytes(aes_key: str) -> bytes | None:
     """The 32-byte key behind an EncodingAESKey, or None if it does not decode to one."""
-    try:
-        raw_key = base64.b64decode(f'{aes_key or ""}=')
-    except Exception:
-        return None
-    if len(raw_key) != 32:
-        return None
-    return raw_key
+    decoded = b''
+    with contextlib.suppress(Exception):
+        decoded = base64.b64decode(f'{aes_key or ""}=')
+    return decoded if len(decoded) == 32 else None
 
 
 # ---- Signatures and AES ----------------------------------------------------------------------
@@ -173,8 +168,7 @@ def check_signature(
     """Whether `signature` equals sha1 over the sorted token, timestamp, nonce (and Encrypt).
 
     Without `encrypt` it checks the URL test and plaintext messages (`signature`); with it, an
-    encrypted message's `msg_signature`. Compared in constant time; an empty token never passes.
-    """
+    encrypted message's `msg_signature`. Compared in constant time; an empty token never passes."""
     secret = str(token or '')
     claimed = str(signature or '').strip().lower()
     if not (secret and claimed and str(timestamp or '') and str(nonce or '')):
@@ -186,30 +180,30 @@ def check_signature(
 
 
 def fresh_timestamp(timestamp, now: float | None = None) -> bool:
-    try:
+    """Whether a request's timestamp is close enough to now to be accepted (no replays)."""
+    sent_at = None
+    with contextlib.suppress(Exception):
         sent_at = int(str(timestamp or '').strip())
-    except Exception:
+    if sent_at is None:
         return False
-    current = time.time() if now is None else now
-    return abs(current - sent_at) <= MAX_SKEW
+    reference = time.time() if now is None else now
+    return abs(reference - sent_at) <= MAX_SKEW
 
 
 def _cipher_for(aes_key: str):
     """AES-256-CBC for an EncodingAESKey (the IV is the key's first 16 bytes)."""
-    key = aes_key_bytes(aes_key)
-    if key is None:
+    if (secret := aes_key_bytes(aes_key)) is None:
         raise ValueError('bad EncodingAESKey')
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-    return Cipher(algorithms.AES(key), modes.CBC(key[:16]))
+    return Cipher(algorithms.AES(secret), modes.CBC(secret[:16]))
 
 
 def decrypt(aes_key: str, encrypted: str) -> tuple[str, str]:
     """Open one `Encrypt` value into (xml text, app id); ValueError when it cannot be opened.
 
     Layout after decryption, padded PKCS#7 style to a multiple of 32: 16 random bytes, the message
-    length as 4 big-endian bytes, the message, then the AppID.
-    """
+    length as 4 big-endian bytes, the message, then the AppID."""
     cipher = _cipher_for(aes_key)
     try:
         sealed = base64.b64decode(str(encrypted or ''), validate=False)
@@ -257,49 +251,47 @@ def parse_xml(raw) -> dict[str, str]:
     """WeChat's flat `<xml><Tag>value</Tag>...</xml>` as {Tag: value}; {} for anything else.
 
     Anyone can reach the URL, so a document declaring a DTD (entity expansion, external entities)
-    is refused before the parser sees it. WeChat itself never sends one.
-    """
+    is refused before the parser sees it. WeChat itself never sends one."""
+    root = _xml_root(raw)
+    if root is None or root.tag != 'xml':
+        return {}
+    return {
+        str(child.tag): (child.text or '').strip() for child in root if isinstance(child.tag, str)
+    }
+
+
+def _xml_root(raw):
+    """The parsed root element of a body we are willing to parse, else None."""
     if isinstance(raw, bytes):
-        try:
+        with contextlib.suppress(UnicodeDecodeError):
             raw = raw.decode('utf-8')
-        except UnicodeDecodeError:
-            return {}
+        if isinstance(raw, bytes):
+            return None
     document = str(raw or '').strip()
-    shouting = document.upper()
-    if (
-        not document
-        or len(document) > MAX_BODY
-        or '<!DOCTYPE' in shouting
-        or '<!ENTITY' in shouting
-    ):
-        return {}
-    try:
-        root = ElementTree.fromstring(document)
-    except Exception:
-        return {}
-    if root.tag != 'xml':
-        return {}
-    fields = {}
-    for child in root:
-        if isinstance(child.tag, str):
-            fields[str(child.tag)] = (child.text or '').strip()
-    return fields
+    upper = document.upper()
+    refused = '<!DOCTYPE' in upper or '<!ENTITY' in upper
+    if not document or len(document) > MAX_BODY or refused:
+        return None
+    with contextlib.suppress(Exception):
+        return ElementTree.fromstring(document)
+    return None
 
 
 def _menu_tap(msg: dict) -> bool:
     """A tap on a custom-menu button of type "click" (whose key menu/create defined)."""
-    if msg.get('MsgType') != 'event':
-        return False
-    if str(msg.get('Event') or '').upper() != 'CLICK':
-        return False
-    return bool(str(msg.get('EventKey') or '').strip())
+    is_click = msg.get('MsgType') == 'event' and str(msg.get('Event') or '').upper() == 'CLICK'
+    return is_click and bool(str(msg.get('EventKey') or '').strip())
 
 
 def _json_or_empty(resp) -> dict:
-    try:
+    with contextlib.suppress(Exception):
         return resp.json() or {}
-    except Exception:
-        return {}
+    return {}
+
+
+def _secret_fingerprint(cr: dict) -> str:
+    """A hash of the AppSecret, so a token is tied to the secret that obtained it."""
+    return hashlib.sha256(str(cr.get('app_secret') or '').encode()).hexdigest()
 
 
 # ---- Access tokens -----------------------------------------------------------------------------
@@ -316,10 +308,6 @@ class TokenCache:
         if key not in self._lock_by_app:
             self._lock_by_app[key] = asyncio.Lock()
         return self._lock_by_app[key]
-
-    @staticmethod
-    def _secret_print(cr: dict) -> str:
-        return hashlib.sha256(str(cr.get('app_secret') or '').encode()).hexdigest()
 
     def drop(self, app_id: str) -> None:
         self._tokens.pop(str(app_id or ''), None)
@@ -341,14 +329,13 @@ class TokenCache:
         `rejected` is a token WeChat has just refused: it is never handed out again, and if WeChat
         returns that same token, one forced refresh is requested. `fresh` skips the cache (used
         when checking pasted credentials). A token obtained with a different AppSecret is never
-        served, so correcting a wrong secret cannot be answered with "it works".
-        """
+        served, so correcting a wrong secret cannot be answered with "it works"."""
         absent = missing_parts(cr)
         if absent:
             listed = ', '.join(absent)
             return '', localefmt.chu('Còn thiếu: ' + listed, 'Missing: ' + listed)
         app_id = str(cr.get('app_id') or '')
-        fingerprint = self._secret_print(cr)
+        fingerprint = _secret_fingerprint(cr)
         async with self._guard(app_id):
             cached = self._tokens.get(app_id)
             if not fresh and self._still_good(cached, fingerprint, rejected):
@@ -365,12 +352,12 @@ class TokenCache:
 async def fetch_token(client, cr: dict, force: bool = False) -> dict:
     """Ask `stable_token` once: {"ok", "access_token", "expires_at"} or {"ok": False, "code",
     "error"}."""
-    request = {
-        'grant_type': 'client_credential',
-        'appid': str(cr.get('app_id') or ''),
-        'secret': str(cr.get('app_secret') or ''),
-        'force_refresh': bool(force),
-    }
+    request = dict(
+        grant_type='client_credential',
+        appid=str(cr.get('app_id') or ''),
+        secret=str(cr.get('app_secret') or ''),
+        force_refresh=bool(force),
+    )
     try:
         resp = await client.post(f'{API}/cgi-bin/stable_token', json=request)
         answer = _json_or_empty(resp)
@@ -384,10 +371,9 @@ async def fetch_token(client, cr: dict, force: bool = False) -> dict:
         code = answer.get('errcode') or resp.status_code
         reason = answer.get('errmsg') or f'HTTP {resp.status_code}'
         return {'ok': False, 'code': code, 'error': _explain_error(code, reason)}
-    try:
+    lifetime = 7200.0
+    with contextlib.suppress(Exception):
         lifetime = float(answer.get('expires_in') or 7200)
-    except Exception:
-        lifetime = 7200.0
     return {'ok': True, 'access_token': str(issued), 'expires_at': time.time() + lifetime}
 
 
@@ -408,8 +394,7 @@ def _plain_owner(original_id: str):
 
     Plaintext messages only name the Original ID, and no API maps that to an AppID. The mapping is
     either pasted with the credentials or learned: the first message is bound to the single running
-    account that does not know its Original ID yet.
-    """
+    account that does not know its Original ID yet."""
     known = _ORIGINAL.get(original_id)
     if known and known in _REGISTRY:
         return _REGISTRY[known], ''
@@ -436,19 +421,25 @@ def _open_sealed(sealed: str):
     """(bot, message) for the running account whose EncodingAESKey opens `sealed` and whose AppID
     is inside it, or (None, {})."""
     for bot in list(_REGISTRY.values()):
-        if not bot.aes_key:
-            continue
-        try:
-            xml_text, sender_app = decrypt(bot.aes_key, sealed)
-        except ValueError:
-            continue
-        if sender_app != bot.app_id:
+        xml_text = _opened_by(bot, sealed)
+        if xml_text is None:
             continue
         message = parse_xml(xml_text)
         if message.get('ToUserName'):
             bot._remember_original(message['ToUserName'])
         return bot, message
     return None, {}
+
+
+def _opened_by(bot, sealed: str):
+    """The XML inside `sealed` when this bot's key opens it and its own AppID is inside, else
+    None."""
+    if not bot.aes_key:
+        return None
+    with contextlib.suppress(ValueError):
+        xml_text, sender_app = decrypt(bot.aes_key, sealed)
+        return xml_text if sender_app == bot.app_id else None
+    return None
 
 
 def _report_unopened(addressee: str) -> None:
@@ -474,8 +465,7 @@ async def handle_webhook(raw: bytes, query: dict, token: str) -> tuple[int, str]
 
     Nothing is believed before the signature checks out. Every valid request is answered
     "success", even with no bot running for the account: anything else makes WeChat tell the
-    follower the service is down, and retry three times.
-    """
+    follower the service is down, and retry three times."""
     params = {key: str(value or '') for key, value in (query or {}).items()}
     stamp, nonce = params.get('timestamp', ''), params.get('nonce', '')
     if not fresh_timestamp(stamp):
@@ -560,10 +550,10 @@ def chunks_by_bytes(text: str, size: int = MAX_BYTES) -> list[str]:
 
 
 def _errcode(answer: dict) -> int:
-    try:
+    """WeChat's errcode as an int: 0 when absent, -1 when it is not a number."""
+    with contextlib.suppress(Exception):
         return int(answer.get('errcode') or 0)
-    except Exception:
-        return -1
+    return -1
 
 
 _IMAGE_EXT_BY_MIME = {
@@ -574,6 +564,16 @@ _IMAGE_EXT_BY_MIME = {
 }
 _SENDABLE_IMAGE_MIMES = ('image/jpeg', 'image/png', 'image/gif')
 _MEDIA_ERROR_MIMES = ('application/json', 'text/plain')
+
+
+def _body_options(json_body, files) -> dict:
+    """The request body arguments for httpx: a JSON payload, a multipart upload, or neither."""
+    extra = {}
+    if json_body is not None:
+        # Rule 6: send real UTF-8, never \uXXXX escapes.
+        extra['content'] = json.dumps(json_body, ensure_ascii=False).encode('utf-8')
+        extra['headers'] = {'Content-Type': 'application/json; charset=utf-8'}
+    return extra if files is None else {**extra, 'files': files}
 
 
 # ---- Transport ---------------------------------------------------------------------------------
@@ -643,12 +643,7 @@ class WeChatBot(HangLuot):
         if not access:
             return {'ok': False, 'error': err}
         options = {'params': {**(params or {}), 'access_token': access}}
-        if json_body is not None:
-            # Rule 6: send real UTF-8, never \uXXXX escapes.
-            options['content'] = json.dumps(json_body, ensure_ascii=False).encode('utf-8')
-            options['headers'] = {'Content-Type': 'application/json; charset=utf-8'}
-        if files is not None:
-            options['files'] = files
+        options.update(_body_options(json_body, files))
         try:
             resp = await client.request(method, f'{API}{path}', **options)
             answer = _json_or_empty(resp)
@@ -681,11 +676,11 @@ class WeChatBot(HangLuot):
         plain = md_to_plain(text or localefmt.chu('(không có nội dung)', '(no content)'))
         for piece in chunks_by_bytes(plain):
             answer = await self._post_text(client, chat, piece)
-            if answer.get('ok'):
-                continue
-            self.last_error = answer.get('error', '')
-            print(f'[wechat send] {answer.get("error")}', file=sys.stderr)
-            break
+            if not answer.get('ok'):
+                # The rest would read out of context once one piece is refused.
+                self.last_error = answer.get('error', '')
+                print(f'[wechat send] {answer.get("error")}', file=sys.stderr)
+                return
 
     async def send_text(self, chat, text):
         plain = md_to_plain(str(text or '').strip())
@@ -757,11 +752,10 @@ class WeChatBot(HangLuot):
         await self._request(client, 'POST', '/cgi-bin/message/custom/typing', json_body=indicator)
 
     async def _typing_loop(self, client, chat):
+        # The indicator is a nicety: a turn never fails because it could not be shown.
         while True:
-            try:
+            with contextlib.suppress(Exception):
                 await self._typing(client, chat)
-            except Exception:  # noqa: BLE001 - the indicator is a nicety; a turn never fails on it
-                pass
             await asyncio.sleep(TYPING_EVERY)
 
     # ---- Incoming messages -------------------------------------------------------------------
@@ -775,12 +769,15 @@ class WeChatBot(HangLuot):
             return
         self.original_id = gh_id
         self._cr['original_id'] = gh_id
-        if not self.account_id:
-            return
-        try:
-            import channel_accounts
+        if self.account_id:
+            self._save_credentials()
 
-            channel_accounts.update_account(self.account_id, {'token': dump_credentials(self._cr)})
+    def _save_credentials(self) -> None:
+        """Write the credentials, now with the learned Original ID, back to the account store."""
+        try:
+            from channel_accounts import update_account
+
+            update_account(self.account_id, {'token': dump_credentials(self._cr)})
         except Exception as exc:
             print(
                 f'[wechat] could not save the Original ID of {self.app_id}: '
@@ -789,16 +786,15 @@ class WeChatBot(HangLuot):
             )
 
     def _duplicate(self, mid) -> bool:
+        """Whether this message id was handled already; a new one is noted for next time."""
         key = str(mid or '')
-        if not key:
-            return False
-        if key in self._handled_ids:
-            return True
-        self._handled_ids.add(key)
-        self._handled_order.append(key)
-        while len(self._handled_order) > MAX_DEDUPE:
-            self._handled_ids.discard(self._handled_order.popleft())
-        return False
+        seen = bool(key) and key in self._handled_ids
+        if key and not seen:
+            self._handled_ids.add(key)
+            self._handled_order.append(key)
+            while len(self._handled_order) > MAX_DEDUPE:
+                self._handled_ids.discard(self._handled_order.popleft())
+        return seen
 
     async def _fetch_media(self, client, media_id) -> tuple:
         """(bytes, content type) of a follower's temporary media (WeChat keeps it 3 days)."""
@@ -924,23 +920,25 @@ class WeChatBot(HangLuot):
             )
             await self._send(client, chat, refusal)
             return
-        text = await self._turn_text(client, msg, chat)
-        if not text:
-            return
-        meta = {
-            'platform': CHANNEL,
-            'chat_id': chat,
-            'chat_type': 'private',
-            'chat_title': '',
-            'user_name': '',
-            'username': '',
-            'user_id': chat,
-            'message_id': str(msg.get('MsgId') or ''),
-            'bot_username': self.bot_username,
-            'mentioned': False,
-            'reply_to_bot': False,
-        }
-        await self._dispatch(client, chat, text, meta)
+        opening = await self._turn_text(client, msg, chat)
+        if opening:
+            await self._dispatch(client, chat, opening, self._turn_meta(chat, msg))
+
+    def _turn_meta(self, chat, msg) -> dict:
+        """Context for the answering turn. Followers have no readable name (rule 7)."""
+        return dict(
+            platform=CHANNEL,
+            chat_id=chat,
+            chat_type='private',
+            chat_title='',
+            user_name='',
+            username='',
+            user_id=chat,
+            message_id=str(msg.get('MsgId') or ''),
+            bot_username=self.bot_username,
+            mentioned=False,
+            reply_to_bot=False,
+        )
 
     # ---- One turn --------------------------------------------------------------------------------
     async def _handle_turn(self, client, chat, text, meta=None):
@@ -967,8 +965,8 @@ class WeChatBot(HangLuot):
                 reply = reply.get('text') or ''
             if silent and not files and not str(reply or '').strip():
                 return
-            if not self.giau_trang_thai:
-                reply = with_trace(reply, tools, time.monotonic() - started)
+            elapsed = time.monotonic() - started
+            reply = reply if self.giau_trang_thai else with_trace(reply, tools, elapsed)
             indicator.cancel()  # the typing dots stop before the answer goes out
             if not files or str(reply or '').strip():
                 await self._send(client, chat, reply)
@@ -1018,14 +1016,11 @@ class WeChatBot(HangLuot):
         token now and then, so trouble shows on the bot card before a customer writes."""
         problem = self._config_problem()
         if problem:
-            self.status = 'error'
-            self.last_error = problem
+            self._mark_failed(problem)
             return
         access, err = await self._current_token()
         if not access:
-            self.status = 'error'
-            self.last_error = err
-            self.loi_danh_tinh = err
+            self._mark_failed(err, credentials=True)
             return
         self.loi_danh_tinh = ''
         previous = _REGISTRY.get(self.app_id)
@@ -1047,12 +1042,17 @@ class WeChatBot(HangLuot):
         finally:
             self._unregister()
 
+    def _mark_failed(self, reason: str, credentials: bool = False) -> None:
+        self.status = 'error'
+        self.last_error = reason
+        if credentials:
+            self.loi_danh_tinh = reason
+
     async def _renew_token(self):
         access, err = await self._current_token()
-        if access:
-            return
-        self.last_error = err
-        print(f'[wechat] access token of {self.app_id}: {err}', file=sys.stderr)
+        if not access:
+            self.last_error = err
+            print(f'[wechat] access token of {self.app_id}: {err}', file=sys.stderr)
 
     def _unregister(self):
         if _REGISTRY.get(self.app_id) is self:
@@ -1077,10 +1077,9 @@ class WeChatBot(HangLuot):
             watcher.cancel()
         http, self._client = self._client, None
         if http:
-            try:
+            # With no running loop the close cannot be scheduled; the client is simply dropped.
+            with contextlib.suppress(Exception):
                 asyncio.get_event_loop().create_task(http.aclose())
-            except Exception:
-                pass
 
 
 async def check_credentials(raw: str) -> dict[str, object]:

@@ -1,65 +1,65 @@
-"""Bản đồ phiên -> bộ não, để trang Token gọi đúng TÊN DỰ ÁN.
+"""Ghi lại mỗi phiên chat thuộc bộ não nào, để trang Token hiện đúng tên dự án.
 
-Vì sao cần: engine Claude nào cũng chạy với cwd là gốc project (CLAUDE_CWD), không phải thư mục bộ
-não, cả chat lẫn Telegram. Log thô của Claude Code chỉ ghi `cwd`, nên trang Token gộp mọi phiên vào
-MỘT dự án ("naota" khi chạy trên máy, "app" khi chạy trong Docker), dù thật ra mỗi phiên làm việc
-trên một bộ não khác nhau.
+Mọi engine Claude đều chạy với thư mục làm việc là gốc project (CLAUDE_CWD) chứ không phải thư mục
+bộ não, ở chat web cũng như Telegram. Log gốc của Claude Code chỉ có `cwd`, nên nếu chỉ dựa vào đó
+thì trang Token dồn hết phiên vào một dự án duy nhất ("naota" trên máy, "app" trong Docker).
 
-Đổi cwd sang thư mục bộ não thì sửa được nhãn nhưng làm hỏng chỗ khác (dò .claude/skills, vault_root
-của plugin, xem chú thích ở `_apply_mcp` trong main.py), nên thay vào đó ghi riêng ra đây phiên nào
-thuộc bộ não nào. Engine gọi `record()` ngay khi biết session_id, usage_index đọc `mapping()` lúc
-lập chỉ mục log.
+Không đổi cwd sang thư mục bộ não được, vì việc dò .claude/skills và vault_root của plugin cần cwd
+như hiện tại (xem `_apply_mcp` trong main.py). Vì thế engine gọi `record()` khi vừa có session_id,
+còn usage_index gọi `mapping()` khi lập chỉ mục log để lấy tên bộ não làm nhãn.
 
-Chỉ có tác dụng với phiên chạy TỪ bản này trở đi: phiên cũ không có gì để tra nên vẫn mang nhãn theo
-cwd như trước."""
+Phiên chạy trước khi có file này thì không có dòng nào ở đây, nên vẫn mang nhãn theo cwd."""
 
 import os
 import sqlite3
 import threading
-from contextlib import closing
+from contextlib import closing, suppress
 
 from config import STATE_DIR
 
 DB_PATH = STATE_DIR / 'session_brain.db'
-_LOCK = threading.Lock()
 
-_CREATE = 'CREATE TABLE IF NOT EXISTS session_brain(session_id TEXT PRIMARY KEY, brain TEXT)'
-_UPSERT = (
+# Chỉ một luồng ghi vào file sqlite tại một thời điểm.
+_write_guard = threading.Lock()
+
+_TABLE_SQL = 'CREATE TABLE IF NOT EXISTS session_brain(session_id TEXT PRIMARY KEY, brain TEXT)'
+_SAVE_SQL = (
     'INSERT INTO session_brain(session_id, brain) VALUES(?,?) '
     'ON CONFLICT(session_id) DO UPDATE SET brain=excluded.brain'
 )
+_LIST_SQL = 'SELECT session_id, brain FROM session_brain'
 
 
-def _connect() -> sqlite3.Connection:
-    connection = sqlite3.connect(str(DB_PATH), timeout=5)
-    connection.execute(_CREATE)
-    return connection
+def _open_for_write() -> sqlite3.Connection:
+    db = sqlite3.connect(str(DB_PATH), timeout=5)
+    db.execute(_TABLE_SQL)
+    return db
+
+
+def _open_read_only() -> sqlite3.Connection:
+    return sqlite3.connect(f'file:{DB_PATH}?mode=ro', uri=True, timeout=5)
 
 
 def record(session_id: str, brain: str) -> None:
-    """Nhớ phiên này chạy trên bộ não nào. Lỗi thì lặng lẽ bỏ qua: đây chỉ là nhãn thống kê, không
-    được làm hỏng một lượt chat."""
-    if not (session_id and brain):
-        return
-    try:
-        with _LOCK, closing(_connect()) as connection:
-            connection.execute(_UPSERT, (str(session_id), str(brain)))
-            connection.commit()
-    except Exception:
-        return
+    """Lưu cặp phiên -> bộ não (ghi đè nếu phiên đã có).
+
+    Mọi lỗi đều bị nuốt: đây chỉ là nhãn cho thống kê, không được làm hỏng lượt chat đang chạy."""
+    if session_id and brain:
+        with suppress(Exception), _write_guard, closing(_open_for_write()) as db:
+            db.execute(_SAVE_SQL, (str(session_id), str(brain)))
+            db.commit()
 
 
 def mapping() -> dict:
-    """{session_id: đường dẫn bộ não}. Không có file hay lỗi thì {} (không chặn việc lập chỉ mục)."""
-    found: dict = {}
+    """Trả {session_id: đường dẫn bộ não}.
+
+    Chưa có file thì trả {}; đọc giữa chừng mà lỗi thì trả phần đã đọc được, để việc lập chỉ mục
+    không bao giờ bị chặn."""
+    pairs: dict = {}
     if not os.path.exists(DB_PATH):
-        return found
-    try:
-        reader = sqlite3.connect(f'file:{DB_PATH}?mode=ro', uri=True, timeout=5)
-        with closing(reader):
-            for session_id, brain in reader.execute('SELECT session_id, brain FROM session_brain'):
-                if session_id and brain:
-                    found[session_id] = brain
-    except Exception:
-        return found
-    return found
+        return pairs
+    with suppress(Exception), closing(_open_read_only()) as db:
+        for sid, brain_path in db.execute(_LIST_SQL):
+            if sid and brain_path:
+                pairs[sid] = brain_path
+    return pairs

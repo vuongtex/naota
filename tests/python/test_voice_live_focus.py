@@ -1,204 +1,219 @@
-"""Offline: restoring history speaks nothing, and a wake phrase is passed on as plain text."""
+"""Live voice, offline: putting old turns back makes no sound, and a wake phrase reaches the
+model as ordinary text. The /voice/live route is also driven once with stand-ins to prove a
+reply that never got its "done" frame is still saved when the call is closed.
+"""
 
-from _paths import ROOT, SERVER  # noqa: F401
-import json
+from _paths import SERVER  # noqa: F401
 import ast
 import asyncio
+import json
 import tempfile
 import types
-from pathlib import Path
 import unittest
-import voice_live as vl
+from pathlib import Path
+
 import sessions
+import voice_live as vl
 
 WAKE_REQUEST = 'Naota tìm thông tin dự án Alpha'
-PAST_TURNS = (
+EARLIER_CHAT = (
     {'role': 'user', 'content': 'tên dự án là Alpha'},
     {'role': 'assistant', 'content': 'Em nhớ rồi.'},
 )
+UNFINISHED_LINE = {
+    'type': 'transcript',
+    'role': 'assistant',
+    'text': 'Latest answer',
+    'final': False,
+}
 
 
-def record_outgoing(provider):
-    """Replace the provider's socket send with a list collector and give that list back."""
-    sent = []
+def capture_sends(provider):
+    """Swap the provider's websocket `_send` for one that only records; return the record."""
+    outbox = []
 
-    async def keep(message):
-        sent.append(message)
+    async def collect(message):
+        outbox.append(message)
 
-    provider._send = keep
-    return sent
+    provider._send = collect
+    return outbox
 
 
-def compile_live_route(scope):
-    """Pull `voice_live_ws` out of main.py, drop its FastAPI decorator, and build it in `scope`."""
-    tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
-    for node in tree.body:
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == 'voice_live_ws':
-            route = node
-            break
+def load_live_route(namespace):
+    """Compile `voice_live_ws` from server/main.py into `namespace`, minus its FastAPI decorator."""
+    module = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+    route = next(
+        node
+        for node in module.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == 'voice_live_ws'
+    )
     route.decorator_list = []
-    exec(compile(ast.Module(body=[route], type_ignores=[]), 'live-route', 'exec'), scope)
-    return scope['voice_live_ws']
+    code = compile(ast.Module(body=[route], type_ignores=[]), 'live-route', 'exec')
+    exec(code, namespace)
+    return namespace['voice_live_ws']
 
 
-class OneLineProvider:
-    """Speaks a single unfinished assistant line and then keeps the call open forever."""
+class SingleLineProvider:
+    """Says one assistant line that never finishes, then holds the call open indefinitely."""
 
     name = 'gpt-live'
     model = 'test'
     wants_reconnect = False
 
-    def __init__(self, log):
-        self.log = log
+    def __init__(self, calls):
+        self.calls = calls
 
     async def connect(self):
-        self.log.append('connect')
+        self.calls.append('connect')
 
     async def restore_history(self, history):
-        self.log.append('history')
+        self.calls.append('history')
         self.history = history
 
     def supports_async_tools(self):
         return True
 
     async def close(self):
-        self.log.append('close')
+        self.calls.append('close')
 
     async def events(self):
-        yield {'type': 'transcript', 'role': 'assistant', 'text': 'Latest answer', 'final': False}
+        yield dict(UNFINISHED_LINE)
         await asyncio.Event().wait()
 
 
-def make_socket_type(log, frames, transcript_sent):
-    """A WebSocket double that asks to stop right after the first transcript frame."""
+class StopAfterTranscriptSocket:
+    """Browser-side socket stand-in: it asks to stop as soon as one transcript frame arrives."""
 
-    class HangUpSocket:
-        async def accept(self):
-            pass
+    def __init__(self, calls):
+        self.calls = calls
+        self.frames = []
+        self.transcript_seen = asyncio.Event()
 
-        async def send_text(self, text):
-            frame = json.loads(text)
-            frames.append(frame)
-            kind = frame['type']
-            if kind == 'ready':
-                log.append('ready')
-            if kind == 'transcript':
-                transcript_sent.set()
+    async def accept(self):
+        return None
 
-        async def receive(self):
-            await transcript_sent.wait()
-            return {'text': '{"type":"stop"}'}
+    async def send_text(self, text):
+        frame = json.loads(text)
+        self.frames.append(frame)
+        if frame['type'] == 'ready':
+            self.calls.append('ready')
+        if frame['type'] == 'transcript':
+            self.transcript_seen.set()
 
-        async def close(self):
-            pass
+    async def receive(self):
+        await self.transcript_seen.wait()
+        return {'text': '{"type":"stop"}'}
 
-    return HangUpSocket
+    async def close(self):
+        return None
 
 
-def route_scope(socket_type, provider, store):
-    """The module globals voice_live_ws expects, each replaced by a small stand-in."""
+def stand_in_globals(provider, store):
+    """What voice_live_ws looks up in main.py's globals, each one replaced by a tiny fake."""
+    settings = types.SimpleNamespace(gate_active=lambda: False, read_settings=lambda: {})
+    call_engine = types.SimpleNamespace(
+        live_settings=lambda config: config,
+        select_call_engine=lambda config: {'engine': 'live'},
+    )
     return {
         'asyncio': asyncio,
         'json': json,
-        'WebSocket': socket_type,
-        'Query': lambda x: x,
-        'cfgmod': types.SimpleNamespace(gate_active=lambda: False, read_settings=lambda: {}),
-        'voice_live': types.SimpleNamespace(make_provider=lambda *a, **k: provider),
-        'voice_call': types.SimpleNamespace(
-            live_settings=lambda c: c, select_call_engine=lambda c: {'engine': 'live'}
-        ),
+        'WebSocket': StopAfterTranscriptSocket,
+        'Query': lambda default: default,
+        'cfgmod': settings,
+        'voice_live': types.SimpleNamespace(make_provider=lambda *args, **kwargs: provider),
+        'voice_call': call_engine,
         'get_store': lambda: store,
-        '_brain_key': lambda b: b,
+        '_brain_key': lambda brain: brain,
     }
 
 
 class LiveFocusTests(unittest.IsolatedAsyncioTestCase):
-    async def test_gpt_wake_text_is_the_tool_request(self):
-        live = vl.GPTLive('unused')
-        await live.send_text(WAKE_REQUEST)
-        created = {
-            'type': 'session.delegation.created',
-            'delegation': {'target': 'client', 'id': 'task'},
-        }
-        self.assertEqual(live.translate(created)[-1]['args']['request'], WAKE_REQUEST)
-
-    async def test_focus_close_persists_final_reply_without_provider_turn_done(self):
+    async def test_closing_saves_the_unfinished_reply(self):
         with tempfile.TemporaryDirectory() as folder:
             store = sessions.SessionStore(str(Path(folder) / 'sessions.db'))
             session_id = store.get_or_create(None, brain='brain', engine='test', model='test')
             store.append_message(session_id, 'user', 'Câu hỏi trước')
-            log = []
-            socket_type = make_socket_type(log, [], asyncio.Event())
-            route = compile_live_route(route_scope(socket_type, OneLineProvider(log), store))
+            calls = []
+            route = load_live_route(stand_in_globals(SingleLineProvider(calls), store))
             try:
-                await route(socket_type(), session_id, 'brain', 'vi-VN')
-                self.assertEqual(log[:3], ['connect', 'history', 'ready'])
-                stored = [item['content'] for item in store.get_messages(session_id)]
-                self.assertEqual(stored, ['Câu hỏi trước', 'Latest answer'])
+                await route(StopAfterTranscriptSocket(calls), session_id, 'brain', 'vi-VN')
+                self.assertEqual(calls[:3], ['connect', 'history', 'ready'])
+                saved = [message['content'] for message in store.get_messages(session_id)]
+                self.assertEqual(saved, ['Câu hỏi trước', 'Latest answer'])
             finally:
                 store._conn.close()
 
-    async def test_openai_wake_text_requests_exactly_one_response(self):
-        live = vl.OpenAIRealtime('unused')
-        sent = record_outgoing(live)
-        await live.send_text('Naota, nói tiếp nhé')
-        self.assertEqual(
-            [item['type'] for item in sent], ['conversation.item.create', 'response.create']
-        )
-        self.assertEqual(sent[0]['item']['content'][0]['text'], 'Naota, nói tiếp nhé')
-
-    async def test_restore_does_not_create_response_or_repeat_the_last_request(self):
-        def gemini_frames_ok(sent):
-            self.assertFalse(sent[0]['clientContent']['turnComplete'])
-            self.assertEqual(sent[0]['clientContent']['turns'][1]['role'], 'model')
-
-        def openai_frames_ok(sent):
-            self.assertEqual(sent[1]['item']['role'], 'assistant')
-            self.assertEqual(sent[1]['item']['content'][0]['type'], 'output_text')
-
-        def gpt_frames_ok(sent):
-            self.assertEqual(sent[0]['type'], 'session.thinking.append')
-
-        per_provider = (
-            (vl.GeminiLive, gemini_frames_ok),
-            (vl.OpenAIRealtime, openai_frames_ok),
-            (vl.GPTLive, gpt_frames_ok),
-        )
-        for provider_type, frames_ok in per_provider:
-            with self.subTest(provider=provider_type.name):
-                live = provider_type('unused')
-                sent = record_outgoing(live)
-                await live.restore_history(list(PAST_TURNS))
-                as_text = json.dumps(sent, ensure_ascii=False)
-                self.assertIn('Alpha', as_text)
-                self.assertNotIn('response.create', as_text)
-                frames_ok(sent)
-
-    async def test_history_budget_and_roles(self):
-        live = vl.OpenAIRealtime('unused')
-        sent = record_outgoing(live)
-        history = [{'role': 'system', 'content': 'not history'}]
-        history += [{'role': 'user', 'content': 'x' * 3000}] * 30
-        await live.restore_history(history)
-        self.assertLessEqual(len(sent), 12)
-        total_chars = sum(len(item['item']['content'][0]['text']) for item in sent)
-        self.assertLessEqual(total_chars, 8000)
-        self.assertTrue(all(item['item']['role'] == 'user' for item in sent))
-
-    async def test_gpt_history_keeps_latest_turn_and_valid_bounded_frames(self):
+    async def test_gpt_history_frames_stay_bounded(self):
         live = vl.GPTLive('unused')
-        frames = live.history_messages(
-            [
-                {'role': 'user', 'content': 'old ' * 500},
-                {'role': 'assistant', 'content': 'LATEST_CONTEXT'},
-            ]
-        )
+        long_old_turn = {'role': 'user', 'content': 'old ' * 500}
+        latest_turn = {'role': 'assistant', 'content': 'LATEST_CONTEXT'}
+        frames = live.history_messages([long_old_turn, latest_turn])
         self.assertIn('LATEST_CONTEXT', frames[-1]['content'])
         for frame in frames:
-            self.assertLessEqual(len(frame['content']), vl.GPT_LIVE_APPEND_MAX)
-            # A frame is one header line, then a single turn as JSON.
-            _header, body = frame['content'].split('\n', 1)
+            content = frame['content']
+            self.assertLessEqual(len(content), vl.GPT_LIVE_APPEND_MAX)
+            # Each frame: a header line first, then exactly one turn encoded as JSON.
+            body = content.split('\n', 1)[1]
             self.assertIn(json.loads(body)['role'], ('user', 'assistant'))
+
+    async def test_gpt_wake_phrase_becomes_request(self):
+        live = vl.GPTLive('unused')
+        await live.send_text(WAKE_REQUEST)
+        delegation = {
+            'type': 'session.delegation.created',
+            'delegation': {'target': 'client', 'id': 'task'},
+        }
+        tool_call = live.translate(delegation)[-1]
+        self.assertEqual(tool_call['args']['request'], WAKE_REQUEST)
+
+    async def test_history_trimmed_to_budget_user_only(self):
+        live = vl.OpenAIRealtime('unused')
+        outbox = capture_sends(live)
+        oversized = [{'role': 'user', 'content': 'x' * 3000}] * 30
+        await live.restore_history([{'role': 'system', 'content': 'not history'}] + oversized)
+        self.assertLessEqual(len(outbox), 12)
+        texts = [message['item']['content'][0]['text'] for message in outbox]
+        self.assertLessEqual(sum(map(len, texts)), 8000)
+        self.assertTrue(all(message['item']['role'] == 'user' for message in outbox))
+
+    async def test_openai_wake_phrase_asks_one_response(self):
+        live = vl.OpenAIRealtime('unused')
+        outbox = capture_sends(live)
+        await live.send_text('Naota, nói tiếp nhé')
+        kinds = [message['type'] for message in outbox]
+        self.assertEqual(kinds, ['conversation.item.create', 'response.create'])
+        first_part = outbox[0]['item']['content'][0]
+        self.assertEqual(first_part['text'], 'Naota, nói tiếp nhé')
+
+    async def test_restore_is_silent_for_each_provider(self):
+        def check_gemini(outbox):
+            content = outbox[0]['clientContent']
+            self.assertFalse(content['turnComplete'])
+            self.assertEqual(content['turns'][1]['role'], 'model')
+
+        def check_openai(outbox):
+            assistant_item = outbox[1]['item']
+            self.assertEqual(assistant_item['role'], 'assistant')
+            self.assertEqual(assistant_item['content'][0]['type'], 'output_text')
+
+        def check_gpt(outbox):
+            self.assertEqual(outbox[0]['type'], 'session.thinking.append')
+
+        checks = (
+            (vl.GeminiLive, check_gemini),
+            (vl.OpenAIRealtime, check_openai),
+            (vl.GPTLive, check_gpt),
+        )
+        for provider_class, provider_check in checks:
+            with self.subTest(provider=provider_class.name):
+                live = provider_class('unused')
+                outbox = capture_sends(live)
+                await live.restore_history(list(EARLIER_CHAT))
+                dumped = json.dumps(outbox, ensure_ascii=False)
+                self.assertIn('Alpha', dumped)
+                self.assertNotIn('response.create', dumped)
+                provider_check(outbox)
 
 
 if __name__ == '__main__':

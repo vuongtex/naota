@@ -1,10 +1,9 @@
-"""Recipes: procedures the owner writes down after a tuning experiment, stored encrypted.
+"""Recipes: the procedures an owner writes down once a tuning experiment is over, kept encrypted.
 
-A recipe is only guidance. Outcomes of trials never isolate a procedure that would carry over
-to another place, so every recipe stays untrusted: whoever uses one later needs fresh
-controlling sources and its own transfer authority. What this module guarantees is the
-publication fence: a recipe is recorded only while the sources and evidence it cites are still
-exactly the ones that were checked.
+A recipe guides, nothing more. No trial outcome isolates a procedure that would hold somewhere
+else, so a recipe is never trusted: a later user needs fresh controlling sources and a transfer
+authority of its own. The guarantee here is the publication fence: a recipe gets recorded only
+while every source and every piece of evidence it cites is still exactly what was checked.
 """
 
 from __future__ import annotations
@@ -90,6 +89,16 @@ _BASIS_CONTEXT_FIELDS = (
     'policy_version',
     'engine_config_hash',
 )
+# Error codes raised from more than one place.
+_BAD_DECISION = 'invalid_recipe_decision'
+_INCOMPLETE_CAPTURE = 'recipe_complete_semantic_capture_required'
+_NO_COMPOSITION = 'recipe_composition_unavailable'
+_REPORT_REF_CHANGED = 'recipe_composed_report_ref_changed'
+_CONFLICTING_PINS = 'recipe_conflicting_trial_pins'
+_COMPARISON_CHANGED = 'recipe_comparison_changed'
+_SCOPE_CHANGED = 'recipe_candidate_scope_changed'
+_AUTHORITY_CHANGED = 'recipe_authority_changed'
+_EXPIRED = 'recipe_source_expired'
 _RECIPE_ROW_SCOPE = ('experiment_id', 'context_id', 'target_id', 'base_revision_id', 'candidate_id')
 _RECIPE_ROW_FACTS = (
     'source_basis_hash',
@@ -117,16 +126,17 @@ _COMPOSITION_TABLES = (
 
 
 def _check_owner_text(text, limit):
-    if type(text) is not str or not text.strip() or '\0' in text:
+    usable = type(text) is str and text.strip() and '\0' not in text
+    if not usable:
         raise ValueError('invalid_recipe_text')
     try:
-        encoded = text.encode('utf-8', errors='strict')
+        size = len(text.encode('utf-8', errors='strict'))
     except UnicodeError as exc:
         raise ValueError('invalid_recipe_utf8') from exc
-    if len(encoded) > limit:
+    if size > limit:
         raise ValueError('recipe_text_too_large')
-    # Look at the owner's raw text before any redaction or JSON encoding could hide a credential
-    # or a grader marker copied from upstream.
+    # The raw owner text is inspected first: redaction or JSON encoding could otherwise hide a
+    # credential, or a grader marker copied in from upstream.
     if redact(text) != text:
         raise ValueError('recipe_contains_credentials')
     assert_tree_has_no_grader_verdicts({'procedure.md': text})
@@ -135,20 +145,20 @@ def _check_owner_text(text, limit):
 def _normalized_decision(decision):
     """The owner's decision, checked: either NO_ENTRY or a complete procedure."""
     if type(decision) is not dict:
-        raise ValueError('invalid_recipe_decision')
+        raise ValueError(_BAD_DECISION)
     if decision == _NO_ENTRY:
         return dict(decision)
     if set(decision) != _PROCEDURE_FIELDS or decision['kind'] != 'procedure':
-        raise ValueError('invalid_recipe_decision')
-    _check_owner_text(decision['cue'], 1000)
-    _check_owner_text(decision['procedure'], 16384)
-    for list_name in _GUIDANCE_LISTS:
-        entries = decision[list_name]
-        if type(entries) is not list or len(entries) > 8:
+        raise ValueError(_BAD_DECISION)
+    for field, limit in (('cue', 1000), ('procedure', 16384)):
+        _check_owner_text(decision[field], limit)
+    for field in _GUIDANCE_LISTS:
+        items = decision[field]
+        if type(items) is not list or len(items) > 8:
             raise ValueError('invalid_recipe_guidance')
-        for entry in entries:
-            _check_owner_text(entry, 512)
-        if len(set(entries)) != len(entries):
+        for item in items:
+            _check_owner_text(item, 512)
+        if len(set(items)) != len(items):
             raise ValueError('duplicate_recipe_guidance')
     expiry = decision['expires_at']
     if type(expiry) not in (int, float) or not math.isfinite(expiry):
@@ -180,18 +190,19 @@ def _composed_basis_ok(basis, raw, composition, definition, provenance) -> bool:
 
 def _trace_matches(report, result, records) -> bool:
     """The stored trace rows are exactly the ones the trial report counted and hashed."""
-    trace = report.get('trace')
-    if IM._hash(report) != result['result_hash'] or type(trace) is not dict:
+    counted = report.get('trace')
+    if IM._hash(report) != result['result_hash'] or type(counted) is not dict:
         return False
-    if not records or len(records) != trace.get('count'):
+    total = len(records)
+    if not records or total != counted.get('count') or counted.get('last_sequence') != total:
         return False
-    if trace.get('last_sequence') != len(records):
+    in_order = all(
+        not row['late'] and row['sequence'] == number for number, row in enumerate(records, 1)
+    )
+    if not in_order:
         return False
-    for expected_sequence, stored in enumerate(records, 1):
-        if stored['late'] or stored['sequence'] != expected_sequence:
-            return False
-    chain = [[stored['sequence'], stored['payload_hash']] for stored in records]
-    return IM._hash(chain) == trace.get('hash')
+    chain = [[row['sequence'], row['payload_hash']] for row in records]
+    return IM._hash(chain) == counted.get('hash')
 
 
 class RecipeArchive:
@@ -225,9 +236,10 @@ class RecipeArchive:
             "WHERE brain_id=? AND experiment_id=? AND ordinal=? AND kind='tuning')",
             (brain, brain, experiment_id, ordinal),
         ).fetchone()
-        if has_report is None and has_publication is None:
-            return None
-        return self.plans._latest_tuning_report(connection, brain, experiment_id, ordinal)
+        if has_report is not None or has_publication is not None:
+            plans = self.plans
+            return plans._latest_tuning_report(connection, brain, experiment_id, ordinal)
+        return None
 
     def _trial_rows(self, connection, brain, trial_id, attempt, result_id):
         """Trial, result, attempt and trace rows of one pinned result; refuses a missing one."""
@@ -263,41 +275,46 @@ class RecipeArchive:
         ]
 
     @staticmethod
-    def _composition_snapshot(connection, brain, composition_id):
-        if composition_id is None:
-            return None
-        composition = connection.execute(
+    def _composition_row(connection, brain, composition_id):
+        found = connection.execute(
             'SELECT * FROM improvement_compositions WHERE id=? AND brain_id=?',
             (composition_id, brain),
         ).fetchone()
-        if composition is None:
-            raise PermissionError('recipe_composition_unavailable')
-        snapshot = {'composition': dict(composition)}
-        for table, column, source in _COMPOSITION_TABLES:
-            snapshot[table] = _all_rows(
-                connection,
-                f'SELECT * FROM {table} WHERE {column}=? AND brain_id=? ORDER BY rowid',
-                (composition[source], brain),
-            )
-        return snapshot
+        if found is None:
+            raise PermissionError(_NO_COMPOSITION)
+        return found
+
+    @classmethod
+    def _composition_snapshot(cls, connection, brain, composition_id):
+        if composition_id is not None:
+            row = cls._composition_row(connection, brain, composition_id)
+            snapshot = {'composition': dict(row)}
+            for table, column, source in _COMPOSITION_TABLES:
+                query = f'SELECT * FROM {table} WHERE {column}=? AND brain_id=? ORDER BY rowid'
+                snapshot[table] = _all_rows(connection, query, (row[source], brain))
+            return snapshot
+        return None
 
     def _contribution_snapshot(self, connection, brain, contribution):
-        saved = contribution['saved']
+        report_id = contribution['saved']['id']
+        publication_id = contribution['saved']['publication_id']
         report_rows = _all_rows(
             connection,
             'SELECT * FROM improvement_comparison_reports WHERE id=? AND brain_id=?',
-            (saved['id'], brain),
+            (report_id, brain),
         )
         publication_rows = _all_rows(
             connection,
             'SELECT * FROM improvement_events WHERE id=? AND brain_id=?',
-            (saved['publication_id'], brain),
+            (publication_id, brain),
         )
+        cells = self.comparisons._snapshot(connection, brain, contribution['metadata'])
+        trials = self._pinned_rows(connection, brain, contribution['refs'])
         return {
             'report': report_rows,
             'publication': publication_rows,
-            'captured': self.comparisons._snapshot(connection, brain, contribution['metadata']),
-            'trials': self._pinned_rows(connection, brain, contribution['refs']),
+            'captured': cells,
+            'trials': trials,
         }
 
     @staticmethod
@@ -318,32 +335,29 @@ class RecipeArchive:
     def _composed_refs(self, connection, principal, captured, provenance):
         """Trial pins of the two original reports that a composed candidate's provenance names,
         and nothing else: each report is re-authenticated before its pins are taken."""
-        brain = _brain(principal)
-        composition = connection.execute(
-            'SELECT * FROM improvement_compositions WHERE id=? AND brain_id=?',
-            (provenance['composition_id'], brain),
-        ).fetchone()
-        if composition is None:
-            raise PermissionError('recipe_composition_unavailable')
-        raw = self.blobs.read(brain, composition['basis_hash'])
-        basis = json.loads(raw)
+        owner = _brain(principal)
+        composition = self._composition_row(connection, owner, provenance['composition_id'])
+        stored = self.blobs.read(owner, composition['basis_hash'])
+        basis = json.loads(stored)
         definition = captured['prepared'][0]
-        if not _composed_basis_ok(basis, raw, composition, definition, provenance):
+        if not _composed_basis_ok(basis, stored, composition, definition, provenance):
             raise AssetUnavailable('recipe_composed_basis_changed')
-        pins, seen_reports = {}, set()
-        for ref in basis['report_refs']:
-            well_formed = type(ref) is dict and set(ref) == {'id', 'report_hash', 'publication_id'}
-            if not well_formed or ref['id'] in seen_reports:
-                raise AssetUnavailable('recipe_composed_report_ref_changed')
-            seen_reports.add(ref['id'])
-            for pin in self._authenticated_report_pins(
-                connection, principal, brain, captured, definition, ref
-            ):
-                if pin['trial_id'] in pins and pins[pin['trial_id']] != pin:
-                    raise IM.ConflictError('recipe_conflicting_trial_pins')
-                pins[pin['trial_id']] = pin
-        captured['composition_id'] = composition['id']
-        return pins
+        by_trial, reports_seen = {}, set()
+        for listed in basis['report_refs']:
+            shaped = type(listed) is dict and set(listed) == {'id', 'report_hash', 'publication_id'}
+            if not shaped or listed['id'] in reports_seen:
+                raise AssetUnavailable(_REPORT_REF_CHANGED)
+            reports_seen.add(listed['id'])
+            taken = self._authenticated_report_pins(
+                connection, principal, owner, captured, definition, listed
+            )
+            for pin in taken:
+                known = by_trial.get(pin['trial_id'])
+                if known is not None and known != pin:
+                    raise IM.ConflictError(_CONFLICTING_PINS)
+                by_trial[pin['trial_id']] = pin
+        captured.update(composition_id=composition['id'])
+        return by_trial
 
     def _authenticated_report_pins(self, connection, principal, brain, captured, definition, ref):
         """Yield the trial pins of one source report of a composition, recording it as a
@@ -356,8 +370,9 @@ class RecipeArchive:
             'SELECT * FROM improvement_events WHERE id=? AND brain_id=?',
             (ref['publication_id'], brain),
         ).fetchone()
-        if saved is None or publication is None or saved['report_hash'] != ref['report_hash']:
-            raise AssetUnavailable('recipe_composed_report_ref_changed')
+        missing = saved is None or publication is None
+        if missing or saved['report_hash'] != ref['report_hash']:
+            raise AssetUnavailable(_REPORT_REF_CHANGED)
         announced = json.loads(publication['result_json'])
         if (
             publication['operation'] != 'comparison_report'
@@ -367,53 +382,51 @@ class RecipeArchive:
             or announced.get('comparison_id') != saved['comparison_id']
         ):
             raise AssetUnavailable('recipe_composed_publication_changed')
-        metadata = self.comparisons._metadata(connection, brain, saved['comparison_id'])
-        comparison = metadata['comparison']
+        comparisons = self.comparisons
+        meta = comparisons._metadata(connection, brain, saved['comparison_id'])
+        kind, ordinal = meta['comparison']['kind'], meta['comparison']['ordinal']
         if (
-            comparison['kind'] != 'tuning'
-            or comparison['ordinal'] not in (1, 2)
-            or metadata['definition'] != definition
+            kind != 'tuning'
+            or ordinal not in (1, 2)
+            or meta['definition'] != definition
             or saved['experiment_id'] != definition['experiment_id']
         ):
             raise PermissionError('recipe_composed_report_scope_changed')
-        cells = self.comparisons._snapshot(connection, brain, metadata)
-        report = self.comparisons.read(principal, ref['id'])
-        result_refs, summary = self.comparisons._evidence(
-            principal, metadata, cells, refs=report['result_refs']
+        cells = comparisons._snapshot(connection, brain, meta)
+        published = comparisons.read(principal, ref['id'])
+        result_refs, summary = comparisons._evidence(
+            principal, meta, cells, refs=published['result_refs']
         )
         if (
-            IM._hash(report) != ref['report_hash']
-            or report['summary'] != summary
-            or report['policy'] != self.comparisons._policy(metadata['definition'])
+            IM._hash(published) != ref['report_hash']
+            or published['summary'] != summary
+            or published['policy'] != comparisons._policy(meta['definition'])
         ):
             raise AssetUnavailable('recipe_composed_report_changed')
-        contribution = {
-            'saved': {**dict(saved), 'publication_id': ref['publication_id']},
-            'metadata': metadata,
-            'refs': [],
-        }
-        captured['contributions'].append(contribution)
+        taken = []
+        saved_row = dict(saved)
+        saved_row['publication_id'] = ref['publication_id']
+        captured['contributions'].append({'saved': saved_row, 'metadata': meta, 'refs': taken})
         for position, result_id, digest in result_refs:
-            if result_id is None:
-                continue
-            pin = self._result_pin(connection, brain, cells[position], result_id, digest)
-            self._pin_trial(connection, principal, captured, pin)
-            contribution['refs'].append(pin)
-            yield pin
+            if result_id is not None:
+                pin = self._result_pin(connection, brain, cells[position], result_id, digest)
+                self._pin_trial(connection, principal, captured, pin)
+                taken.append(pin)
+                yield pin
 
     @staticmethod
     def _view_snapshot(connection, brain, comparison_id):
         # TrialResults owns the validation of encrypted historical v4 results. Only the SQL rows
         # it depends on are kept here, for the final compare-and-set after the slow callbacks;
         # this neither resolves a view nor grants any current execution.
-        binding = connection.execute(
+        view_row = connection.execute(
             'SELECT * FROM improvement_comparison_views WHERE comparison_id=? AND brain_id=?',
             (comparison_id, brain),
         ).fetchone()
-        if binding is None:
+        if view_row is None:
             return None
-        receipt_id = binding['semantic_receipt_id']
-        snapshot = {'binding': dict(binding)}
+        receipt_id = view_row['semantic_receipt_id']
+        snapshot = {'binding': dict(view_row)}
         snapshot['comparison'] = _all_rows(
             connection,
             'SELECT * FROM improvement_comparisons WHERE id=? AND brain_id=?',
@@ -459,126 +472,123 @@ class RecipeArchive:
     def _sql_snapshot(self, connection, principal, captured):
         """Every SQL fact the capture relied on, read again with no blob or source callback, so
         the last check before publishing is a pure SQL comparison."""
-        brain = _brain(principal)
-        candidate = captured['candidate']
+        owner = _brain(principal)
+        candidate_id, ordinal = captured['candidate']['id'], captured['candidate']['ordinal']
         definition = captured['prepared'][0]
         experiment_id = definition['experiment_id']
         records = self.plans.records
-        self.inputs._holdout(connection, brain, definition['case_set_id'])
-        records._bound_in(connection, brain, definition, definition['context_generation'])
-        records._public(records._row(connection, brain, experiment_id))
+        self.inputs._holdout(connection, owner, definition['case_set_id'])
+        records._bound_in(connection, owner, definition, definition['context_generation'])
+        records._public(records._row(connection, owner, experiment_id))
         state = self._suggest_state(connection, principal, experiment_id, definition)
-        experiment = dict(records._row(connection, brain, experiment_id))
-        if (
-            experiment['generation'] != captured['generation']
-            or state['grant']['generation'] != captured['context_generation']
-        ):
+        experiment = dict(records._row(connection, owner, experiment_id))
+        moved = experiment['generation'] != captured['generation']
+        if moved or state['grant']['generation'] != captured['context_generation']:
             raise IM.ConflictError('recipe_generation_stale')
         preparation = _all_rows(
             connection,
             'SELECT * FROM improvement_preparations WHERE experiment_id=? AND brain_id=?',
-            (experiment_id, brain),
+            (experiment_id, owner),
         )
         completions = _all_rows(
             connection,
             "SELECT * FROM improvement_events WHERE brain_id=? AND operation='preparation_complete' "
             "AND json_extract(result_json,'$.experiment_id')=? ORDER BY id",
-            (brain, experiment_id),
+            (owner, experiment_id),
         )
-        latest = self._latest_report(connection, brain, experiment_id, candidate['ordinal'])
-        frozen_metadata = captured['comparison_metadata']
-        comparison = None
-        if latest is not None:
-            if (
-                frozen_metadata is None
-                or latest['comparison_id'] != frozen_metadata['comparison']['id']
-            ):
-                raise IM.ConflictError('recipe_comparison_changed')
-            comparison = self.comparisons._snapshot(connection, brain, frozen_metadata)
+        latest = self._latest_report(connection, owner, experiment_id, ordinal)
+        frozen = captured['comparison_metadata']
+        frozen_id = None if frozen is None else frozen['comparison']['id']
+        if latest is None:
+            comparison = None
+        elif frozen is None or latest['comparison_id'] != frozen_id:
+            raise IM.ConflictError(_COMPARISON_CHANGED)
+        else:
+            comparison = self.comparisons._snapshot(connection, owner, frozen)
         cited = {entry['metadata']['comparison']['id'] for entry in captured['contributions']}
-        if frozen_metadata is not None:
-            cited.add(frozen_metadata['comparison']['id'])
+        if frozen is not None:
+            cited.add(frozen_id)
+        candidate_row = self.authoring.records._row(connection, owner, candidate_id)
         snapshot = {
             'state': state,
             'experiment': experiment,
-            'candidate': dict(self.authoring.records._row(connection, brain, candidate['id'])),
+            'candidate': dict(candidate_row),
             'preparation': preparation,
             'completions': completions,
         }
         snapshot['preparation_links'] = _all_rows(
             connection,
             'SELECT * FROM improvement_preparation_trial_links WHERE experiment_id=? AND brain_id=? ORDER BY cell_position',
-            (experiment_id, brain),
+            (experiment_id, owner),
         )
         snapshot['latest'] = latest
         snapshot['comparison'] = comparison
         snapshot['views'] = {
-            comparison_id: self._view_snapshot(connection, brain, comparison_id)
+            comparison_id: self._view_snapshot(connection, owner, comparison_id)
             for comparison_id in sorted(cited)
         }
         snapshot['composition'] = self._composition_snapshot(
-            connection, brain, captured['composition_id']
+            connection, owner, captured['composition_id']
         )
         snapshot['contributions'] = [
-            self._contribution_snapshot(connection, brain, entry)
+            self._contribution_snapshot(connection, owner, entry)
             for entry in captured['contributions']
         ]
-        snapshot['trials'] = self._pinned_rows(connection, brain, captured['refs'])
+        snapshot['trials'] = self._pinned_rows(connection, owner, captured['refs'])
         return snapshot
 
     def _pin_trial(self, connection, principal, captured, ref, *, sealed=False):
         """Check one trial result against the experiment and its stored trace.
 
         Returns (normalized pin, whether the trial ran the candidate variant)."""
-        brain = _brain(principal)
+        owner = _brain(principal)
         rows = self._trial_rows(
-            connection, brain, ref['trial_id'], ref['attempt'], ref['result_id']
+            connection, owner, ref['trial_id'], ref['attempt'], ref['result_id']
         )
         trial, result = rows['trial'], rows['result']
         attempt_row, records = rows['attempt'], rows['trace']
-        request = json.loads(trial['request_json'])
+        sent = json.loads(trial['request_json'])
         definition = captured['prepared'][0]
-        request_pins = request['pins']
+        sent_pins = sent['pins']
         case = connection.execute(
             'SELECT split FROM improvement_cases WHERE id=? AND brain_id=? AND case_set_id=?',
-            (request['case_id'], brain, request['case_set_id']),
+            (sent['case_id'], owner, sent['case_set_id']),
         ).fetchone()
-        fallback_context = request.get('preparation', {}).get('context_id')
-        context_id = request.get('lineage', {}).get('context_id', fallback_context)
+        fallback_context = sent.get('preparation', {}).get('context_id')
+        context_id = sent.get('lineage', {}).get('context_id', fallback_context)
         if (
             case is None
             or case['split'] != 'tuning'
             or context_id != definition['context_id']
-            or request_pins['experiment_id'] != definition['experiment_id']
-            or trial['request_hash'] != IM._hash(request)
+            or sent_pins['experiment_id'] != definition['experiment_id']
+            or trial['request_hash'] != IM._hash(sent)
             or ref.get('request_hash', trial['request_hash']) != trial['request_hash']
-            or any(request_pins[name] != definition[name] for name in _PIN_FIELDS)
+            or any(sent_pins[name] != definition[name] for name in _PIN_FIELDS)
             or result['result_hash'] != ref['result_hash']
             or result['blob_hash'] != ref['result_hash']
         ):
             raise PermissionError('recipe_trial_scope_changed')
         if sealed:
-            pointer = {
-                'result_id': result['id'],
-                'result_hash': result['result_hash'],
-                'blob_hash': result['blob_hash'],
-            }
-            if (
-                json.loads(attempt_row['result_json']) != pointer
-                or ref['blob_hash'] != result['blob_hash']
-            ):
+            pointer = dict(
+                result_id=result['id'],
+                result_hash=result['result_hash'],
+                blob_hash=result['blob_hash'],
+            )
+            moved = json.loads(attempt_row['result_json']) != pointer
+            if moved or ref['blob_hash'] != result['blob_hash']:
                 raise IM.ConflictError('recipe_sealed_result_changed')
-        report = self.results.read(
+        trial_report = self.results.read(
             principal, trial['id'], result['attempt'], result_id=result['id']
         )
-        require_product_report(report)
-        if not _trace_matches(report, result, records):
+        require_product_report(trial_report)
+        if not _trace_matches(trial_report, result, records):
             raise IM.ConflictError('recipe_trace_changed')
-        for stored in records:
-            decode_trace(self.blobs, brain, stored)
-        captured['times'].append(result['created_at'])
-        captured['times'].extend(stored['created_at'] for stored in records)
-        trace = report['trace']
+        for row in records:
+            decode_trace(self.blobs, owner, row)
+        times = captured['times']
+        times.append(result['created_at'])
+        times.extend(row['created_at'] for row in records)
+        trace = trial_report['trace']
         pin = {
             'trial_id': trial['id'],
             'attempt': result['attempt'],
@@ -588,17 +598,17 @@ class RecipeArchive:
             'trace_count': trace['count'],
             'request_hash': trial['request_hash'],
         }
-        return pin, request['variant'] == 'candidate'
+        return pin, sent['variant'] == 'candidate'
 
     # Capture -----------------------------------------------------------------
 
     def _candidate_and_state(self, connection, principal, brain, experiment_id, candidate_id):
         # The candidate, its context grant and the current target rights are filtered in SQL
         # before the plan owner decrypts its frozen binding or any source.
-        candidate = dict(self.authoring.records._row(connection, brain, candidate_id))
-        if candidate['experiment_id'] != experiment_id:
-            raise PermissionError('recipe_candidate_scope_changed')
-        return candidate, self._suggest_state(connection, principal, experiment_id, candidate)
+        row = dict(self.authoring.records._row(connection, brain, candidate_id))
+        if row['experiment_id'] != experiment_id:
+            raise PermissionError(_SCOPE_CHANGED)
+        return row, self._suggest_state(connection, principal, experiment_id, row)
 
     def _suggest_state(self, connection, principal, experiment_id, source):
         """Authoring state for the target that `source` names; recipes exist only in suggest mode."""
@@ -610,7 +620,8 @@ class RecipeArchive:
             source['base_revision_id'],
             source['base_hash'],
         )
-        if state['policy']['mode'] != 'suggest':
+        mode = state['policy']['mode']
+        if mode != 'suggest':
             raise PermissionError('recipe_suggest_required')
         return state
 
@@ -624,31 +635,31 @@ class RecipeArchive:
         ):
             raise PermissionError('recipe_source_lifetime_unsupported')
         raw_capture = binding['capture']
-        if type(raw_capture.get('version')) is not int or raw_capture['version'] != 2:
-            raise PermissionError('recipe_complete_semantic_capture_required')
+        version = raw_capture.get('version')
+        if type(version) is not int or raw_capture['version'] != 2:
+            raise PermissionError(_INCOMPLETE_CAPTURE)
         semantic = validate_capture(raw_capture)
         language = semantic['surface'].get('language')
-        complete = semantic['baseline_context']['coverage'] == 'complete'
-        if not complete or language not in ('vi', 'en'):
-            raise PermissionError('recipe_complete_semantic_capture_required')
+        if semantic['baseline_context']['coverage'] != 'complete' or language not in ('vi', 'en'):
+            raise PermissionError(_INCOMPLETE_CAPTURE)
         return semantic, language
 
     def _latest_comparison(self, connection, principal, brain, latest, captured, references):
-        """Authenticate the latest tuning report and add its trial pins.
+        """Authenticate the newest tuning report, then add the trial pins it cites.
 
         Returns (comparison summary for the recipe, summary, pins by trial id)."""
-        metadata = self.comparisons._metadata(connection, brain, latest['comparison_id'])
-        cells = self.comparisons._snapshot(connection, brain, metadata)
-        report = self.comparisons.read(principal, latest['id'])
-        result_refs, summary = self.comparisons._evidence(principal, metadata, cells)
+        meta = self.comparisons._metadata(connection, brain, latest['comparison_id'])
+        cells = self.comparisons._snapshot(connection, brain, meta)
+        published = self.comparisons.read(principal, latest['id'])
+        result_refs, summary = self.comparisons._evidence(principal, meta, cells)
         if (
-            IM._hash(report) != latest['report_hash']
-            or report['result_refs'] != result_refs
-            or report['summary'] != summary
-            or report['policy'] != self.comparisons._policy(metadata['definition'])
+            IM._hash(published) != latest['report_hash']
+            or published['result_refs'] != result_refs
+            or published['summary'] != summary
+            or published['policy'] != self.comparisons._policy(meta['definition'])
         ):
-            raise IM.ConflictError('recipe_comparison_changed')
-        captured['comparison_metadata'] = metadata
+            raise IM.ConflictError(_COMPARISON_CHANGED)
+        captured['comparison_metadata'] = meta
         comparison = {
             'report_id': latest['id'],
             'report_hash': latest['report_hash'],
@@ -658,24 +669,25 @@ class RecipeArchive:
         }
         by_trial = {}
         for position, result_id, digest in result_refs:
-            if result_id is None:
-                continue
-            pin = self._result_pin(connection, brain, cells[position], result_id, digest)
-            references.append((pin, False))
-            by_trial[pin['trial_id']] = pin
+            if result_id is not None:
+                pin = self._result_pin(connection, brain, cells[position], result_id, digest)
+                references.append((pin, False))
+                by_trial[pin['trial_id']] = pin
         return comparison, summary, by_trial
 
     def _source_basis(self, candidate, state, definition, history, evidence_refs, latest, proposal):
         context = {'context_id': state['context']['id']}
         context.update({name: definition[name] for name in _BASIS_CONTEXT_FIELDS})
-        comparison_ref = None
-        if latest is not None:
-            comparison_ref = {
+        comparison_ref = (
+            None
+            if latest is None
+            else {
                 'report_id': latest['id'],
                 'report_hash': latest['report_hash'],
                 'comparison_id': latest['comparison_id'],
                 'publication_id': latest['publication_id'],
             }
+        )
         basis_candidate = {name: candidate[name] for name in _BASIS_CANDIDATE_FIELDS}
         basis_candidate['source_authority_hash'] = proposal['provenance']['source_authority_hash']
         return {
@@ -690,10 +702,10 @@ class RecipeArchive:
     def _capture(
         self, connection, principal, experiment_id, candidate_id, generation, context_generation
     ):
-        brain = _brain(principal)
+        owner = _brain(principal)
         require_product_store(self.assets, principal, connection=connection)
         candidate, state = self._candidate_and_state(
-            connection, principal, brain, experiment_id, candidate_id
+            connection, principal, owner, experiment_id, candidate_id
         )
         if context_generation != state['grant']['generation']:
             raise IM.ConflictError('recipe_context_generation_stale')
@@ -703,13 +715,13 @@ class RecipeArchive:
         definition, binding = prepared[:2]
         semantic, language = self._checked_capture(binding)
         if any(candidate[name] != definition[name] for name in _CANDIDATE_SCOPE):
-            raise PermissionError('recipe_candidate_scope_changed')
-        observed, raw = self.authoring.observe(principal, state['target'])
+            raise PermissionError(_SCOPE_CHANGED)
+        observed, source_bytes = self.authoring.observe(principal, state['target'])
         proposal = self.authoring.read_proposal(
-            connection, principal, candidate, state, observed, raw
+            connection, principal, candidate, state, observed, source_bytes
         )
         evidence_refs = self.authoring._evidence(
-            connection, brain, state['context'], proposal['provenance']['evidence_refs']
+            connection, owner, state['context'], proposal['provenance']['evidence_refs']
         )
         captured = {
             'prepared': prepared,
@@ -726,43 +738,39 @@ class RecipeArchive:
         }
         prepared_row = connection.execute(
             'SELECT 1 FROM improvement_preparations WHERE experiment_id=? AND brain_id=?',
-            (experiment_id, brain),
+            (experiment_id, owner),
         ).fetchone()
         completed_event = connection.execute(
             "SELECT 1 FROM improvement_events WHERE brain_id=? AND operation='preparation_complete' "
             "AND json_extract(result_json,'$.experiment_id')=?",
-            (brain, experiment_id),
+            (owner, experiment_id),
         ).fetchone()
-        history = None
-        if prepared_row is not None or completed_event is not None:
-            history = sealed_history(self.inputs, connection, principal, experiment_id, generation)
-        # (pin, sealed) pairs; preparation results are sealed, report results are not.
-        references = []
-        if history is not None:
-            references = [(pin, True) for pin in history['completion']['result_refs']]
-        latest = self._latest_report(connection, brain, experiment_id, candidate['ordinal'])
+        was_prepared = prepared_row is not None or completed_event is not None
+        history = (
+            sealed_history(self.inputs, connection, principal, experiment_id, generation)
+            if was_prepared
+            else None
+        )
+        sealed_refs = [] if history is None else history['completion']['result_refs']
+        # (pin, sealed) pairs: what preparation produced is sealed, what a report cites is not.
+        references = [(pin, True) for pin in sealed_refs]
+        preparation_pins = {pin['trial_id']: pin for pin in sealed_refs}
+        latest = self._latest_report(connection, owner, experiment_id, candidate['ordinal'])
         comparison, summary, report_pins = None, None, {}
         if latest is not None:
             comparison, summary, report_pins = self._latest_comparison(
-                connection, principal, brain, latest, captured, references
+                connection, principal, owner, latest, captured, references
             )
-        preparation_pins = {}
-        if history is not None:
-            preparation_pins = {
-                pin['trial_id']: pin for pin in history['completion']['result_refs']
-            }
         composed_pins = {}
         if candidate['ordinal'] == 3:
             composed_pins = self._composed_refs(
                 connection, principal, captured, proposal['provenance']
             )
-        # Trials known only through the composition's provenance do not count as the candidate
-        # having been observed.
+        # A trial that only the composition's provenance knows about does not show that the
+        # candidate itself was observed.
         provenance_only = set()
-        for evidence in evidence_refs:
-            if evidence['kind'] != 'tuning_trial':
-                continue
-            trial_id = evidence['id']
+        tuning = (entry['id'] for entry in evidence_refs if entry['kind'] == 'tuning_trial')
+        for trial_id in tuning:
             chosen = (
                 preparation_pins.get(trial_id)
                 or report_pins.get(trial_id)
@@ -775,26 +783,29 @@ class RecipeArchive:
                 provenance_only.add(trial_id)
         by_attempt = {}
         candidate_seen = False
-        for ref, sealed in references:
+        for pinned, sealed in references:
             pin, ran_candidate = self._pin_trial(
-                connection, principal, captured, ref, sealed=sealed
+                connection, principal, captured, pinned, sealed=sealed
             )
             slot = (pin['trial_id'], pin['attempt'])
-            if slot in by_attempt and by_attempt[slot] != pin:
-                raise IM.ConflictError('recipe_conflicting_trial_pins')
+            known = by_attempt.get(slot)
+            if known is not None and known != pin:
+                raise IM.ConflictError(_CONFLICTING_PINS)
             by_attempt[slot] = pin
-            if not candidate_seen:
-                candidate_seen = ran_candidate and pin['trial_id'] not in provenance_only
-        captured['refs'] = [by_attempt[slot] for slot in sorted(by_attempt)]
+            candidate_seen = candidate_seen or (
+                ran_candidate and pin['trial_id'] not in provenance_only
+            )
+        captured['refs'] = [by_attempt[key] for key in sorted(by_attempt)]
         if len(captured['refs']) > _MAX_TRIAL_REFS:
             raise ValueError('recipe_trial_limit')
         basis = self._source_basis(
             candidate, state, definition, history, evidence_refs, latest, proposal
         )
-        if summary is None:
-            outcome, evidence_class = 'unobserved', 'technical'
-        else:
-            outcome, evidence_class = summary['mechanical_verdict'], summary['evidence_class']
+        outcome, evidence_class = (
+            ('unobserved', 'technical')
+            if summary is None
+            else (summary['mechanical_verdict'], summary['evidence_class'])
+        )
         captured.update(
             basis=basis,
             comparison=comparison,
@@ -816,12 +827,13 @@ class RecipeArchive:
         # Two real observations in a row: the second brackets any source change made while the
         # first observer was busy with slow blob reads. The SQL fence below closes publication.
         binding = before['prepared'][1]
-        for _round in range(2):
-            self.authoring._guard(connection, principal, before['state'], before['observed'])
+        state, observed = before['state'], before['observed']
+        for _round in (1, 2):
+            self.authoring._guard(connection, principal, state, observed)
             self.host._snapshot_observe(principal, binding)
         require_product_store(self.assets, principal, connection=connection)
         if self._sql_snapshot(connection, principal, before) != before['sql']:
-            raise IM.ConflictError('recipe_authority_changed')
+            raise IM.ConflictError(_AUTHORITY_CHANGED)
 
     def _capture_authenticated(self, connection, principal, *scope):
         """_capture, with a failed decryption reported as unavailable evidence."""
@@ -928,10 +940,10 @@ class RecipeArchive:
         from resonance_store import GoalStore
 
         brain = _brain(principal)
-        _identifier(experiment_id)
-        _identifier(candidate_id)
-        _generation(expected_generation)
-        _generation(expected_context_generation)
+        for identifier in (experiment_id, candidate_id):
+            _identifier(identifier)
+        for expected in (expected_generation, expected_context_generation):
+            _generation(expected)
         decision = _normalized_decision(decision)
         payload = {
             'experiment_id': experiment_id,
@@ -940,21 +952,21 @@ class RecipeArchive:
             'expected_generation': expected_generation,
             'expected_context_generation': expected_context_generation,
         }
-        if (
-            type(self.store) is not GoalStore
-            or IM._schema_version(self.store) not in _WRITER_SCHEMAS
-        ):
+        store = self.store
+        writable = type(store) is GoalStore and IM._schema_version(store) in _WRITER_SCHEMAS
+        if not writable:
             raise PermissionError('recipe_writer_unavailable')
         scope = (experiment_id, candidate_id, expected_generation, expected_context_generation)
-        with closing(self.store._conn()) as connection:
-            if (replay := self._replay(connection, brain, event_key, payload)) is not None:
+        with closing(store._conn()) as db:
+            replay = self._replay(db, brain, event_key, payload)
+            if replay is not None:
                 return replay
-            before = self._capture_authenticated(connection, principal, *scope)
-        checked_at = min(before['times'])
-        now = time.time()
-        source_deadline = checked_at + _SOURCE_LIFETIME_SECONDS
-        if not 0 <= checked_at <= now or source_deadline <= now:
-            raise PermissionError('recipe_source_expired')
+            before = self._capture_authenticated(db, principal, *scope)
+        oldest = min(before['times'])
+        stamp = time.time()
+        source_deadline = oldest + _SOURCE_LIFETIME_SECONDS
+        if not 0 <= oldest <= stamp or source_deadline <= stamp:
+            raise PermissionError(_EXPIRED)
         result = {
             'kind': 'NO_ENTRY',
             'experiment_id': experiment_id,
@@ -963,11 +975,12 @@ class RecipeArchive:
             'authority_status': 'not_checked',
             'business_proof': False,
         }
-        manifest = None
-        if decision['kind'] == 'procedure':
+        manifest = digest = None
+        procedure = decision['kind'] == 'procedure'
+        if procedure:
             expires = min(decision['expires_at'], source_deadline)
-            if expires <= now:
-                raise PermissionError('recipe_source_expired')
+            if expires <= stamp:
+                raise PermissionError(_EXPIRED)
             manifest = self._manifest(
                 principal,
                 brain,
@@ -975,7 +988,7 @@ class RecipeArchive:
                 candidate_id,
                 decision,
                 before,
-                (checked_at, expires, now),
+                (oldest, expires, stamp),
             )
             encoded = IM._json(manifest).encode('utf-8')
             if len(encoded) > _MAX_MANIFEST_BYTES:
@@ -993,19 +1006,19 @@ class RecipeArchive:
                 'authority_status': 'not_checked',
                 'business_proof': False,
             }
-        with self.store._Tx(self.store) as connection:
-            if (replay := self._replay(connection, brain, event_key, payload)) is not None:
+        with store._Tx(store) as db:
+            replay = self._replay(db, brain, event_key, payload)
+            if replay is not None:
                 return replay
-            # The manifest write was slow: authenticate the encrypted sources, proposal and
-            # evidence again, then finish with the SQL-only compare-and-set of the final guard.
-            again = self._capture_authenticated(connection, principal, *scope)
-            if again != before:
-                raise IM.ConflictError('recipe_authority_changed')
-            self._final_guard(connection, principal, before)
-            expired = checked_at + _SOURCE_LIFETIME_SECONDS <= time.time()
-            if expired or (manifest is not None and manifest['expires_at'] <= time.time()):
-                raise PermissionError('recipe_source_expired')
-            if manifest is not None:
-                self._insert_recipe(connection, brain, manifest, digest, before['refs'], now)
-            self.assets._event(connection, principal, event_key, 'recipe_capture', payload, result)
+            # Writing the manifest took time, so the encrypted sources, the proposal and the
+            # evidence are authenticated once more before the SQL-only compare-and-set.
+            if self._capture_authenticated(db, principal, *scope) != before:
+                raise IM.ConflictError(_AUTHORITY_CHANGED)
+            self._final_guard(db, principal, before)
+            lapsed = oldest + _SOURCE_LIFETIME_SECONDS <= time.time()
+            if lapsed or (procedure and manifest['expires_at'] <= time.time()):
+                raise PermissionError(_EXPIRED)
+            if procedure:
+                self._insert_recipe(db, brain, manifest, digest, before['refs'], stamp)
+            self.assets._event(db, principal, event_key, 'recipe_capture', payload, result)
             return result

@@ -1,20 +1,35 @@
-"""Facebook Messenger channel on Meta's official Messenger Platform. A dedicated bot answers a Facebook Page's
-inbox through ``messenger_bot.MessengerBot``, fed by the ``/messenger/webhook`` route.
+"""Messenger channel: a Facebook Page inbox answered by a dedicated bot over Meta's Messenger Platform.
 
-The account secret packs one Page's three credentials into one string, "<page id> <page access token> <app
-secret>", because the channel-account store keeps a single encrypted secret per account.
-``messenger_bot.split_credentials`` recognises each part by its shape.
+Incoming events reach ``messenger_bot.MessengerBot`` through the ``/messenger/webhook`` route.
+The channel-account store holds one encrypted secret per account, so a Page's three credentials
+travel as one space-separated string, "<page id> <page access token> <app secret>", which
+``messenger_bot.split_credentials`` takes apart by the shape of each piece.
 """
 
 from __future__ import annotations
 
-from channels import KenhSpec
+import channels
 import localefmt
 
-# the connected Pages' inbox, plus Instagram DMs and comments
+# Networks answered here: the Pages' own inbox, plus Instagram DMs and comments.
 NETWORKS = ('facebook', 'instagram')
 
-SPEC = KenhSpec(
+_ENGLISH = {
+    'lay_token': (
+        'Naota needs an HTTPS domain. On developers.facebook.com create an app, add the '
+        'Messenger product, connect your Facebook Page, set the webhook with the address and '
+        'verify token shown below (tick messages, messaging_postbacks, message_echoes and feed), '
+        'then paste three things separated by spaces: the Page ID, the Page token, the App '
+        'secret.'
+    ),
+    'tom_tat': (
+        'Your Facebook Page inbox and comments. Private chats only; no message once 24 hours '
+        "have passed since the customer's last one. Replying to the public needs the Meta app "
+        'switched to Live.'
+    ),
+}
+
+SPEC = channels.KenhSpec(
     id='messenger',
     nhan='Messenger',
     kind='bot',
@@ -31,36 +46,23 @@ SPEC = KenhSpec(
         'thì không nhắn lại được. Trả lời người ngoài cần chuyển app Meta sang chế độ Live.'
     ),
     nang_luc={'nhom': False, 'gui_chu': True, 'gui_file': True},
-    en={
-        'lay_token': (
-            'Naota needs an HTTPS domain. On developers.facebook.com create an app, add the '
-            'Messenger product, connect your Facebook Page, set the webhook with the address and '
-            'verify token shown below (tick messages, messaging_postbacks, message_echoes and feed), '
-            'then paste three things separated by spaces: the Page ID, the Page token, the App '
-            'secret.'
-        ),
-        'tom_tat': (
-            'Your Facebook Page inbox and comments. Private chats only; no message once 24 hours '
-            "have passed since the customer's last one. Replying to the public needs the Meta app "
-            'switched to Live.'
-        ),
-    },
+    en=_ENGLISH,
 )
 
-# Meta calls this route; the Channels form shows it next to the verify token (GET /channels/webhook-info).
+# Route Meta posts to; GET /channels/webhook-info shows it on the Channels form beside the token.
 WEBHOOK_PATH = '/messenger/webhook'
-# the step-by-step guide linked from the add-account form, by file name under docs/ and docs/en/
+# Step-by-step guide behind the add-account form: a file name under docs/ (vi) and docs/en/ (en).
 GUIDE = {'vi': '31-messenger-tung-buoc.md', 'en': '31-messenger-step-by-step.md'}
-# A Connections page card links a Page through Facebook Login and sets up the webhook. The add-account form
-# points to it, and a Page connected there already counts as a channel here.
+# Pages are linked by Facebook Login on a Connections card, which also installs the webhook; the
+# add-account form sends owners there, and a Page linked that way is already a channel here.
 CONNECT_CARD = True
-# One bot may serve up to 100 Pages (other channels allow 20). Meta delivers every Page to the same webhook route,
-# so a Page costs no connection or poller while the bot runs. A Page's linked Instagram account shares the same
-# channel account, so this limit covers Instagram as well.
+# Every Page arrives on the same webhook route, so a running bot spends no connection or poller on
+# each one; that lets one bot hold 100 Pages instead of the usual 20. Instagram rides on its Page's
+# channel account and falls under the same limit.
 MAX_ACCOUNTS_PER_BOT = 100
 
-# (label shown when missing, key in split_credentials' result)
-_REQUIRED_PARTS = (
+# Each credential piece as (name in the "missing" message, key returned by split_credentials).
+_CREDENTIAL_PIECES = (
     ('Page ID', 'page_id'),
     ('Page access token', 'access_token'),
     ('App secret', 'app_secret'),
@@ -68,13 +70,13 @@ _REQUIRED_PARTS = (
 
 
 def _bot_class():
-    from messenger_bot import MessengerBot
+    import messenger_bot
 
-    return MessengerBot
+    return messenger_bot.MessengerBot
 
 
 class _DeferredBot:
-    """Callable stand-in for the bot class, so messenger_bot is imported only when a bot is built."""
+    """Acts like the bot class but imports messenger_bot only once a bot is actually built."""
 
     def __call__(self, *args, **kwargs):
         return _bot_class()(*args, **kwargs)
@@ -85,56 +87,56 @@ Transport = _DeferredBot()
 
 async def verify_token(token: str) -> dict:
     import httpx
-    from messenger_bot import split_credentials, whoami
+    import messenger_bot
 
-    parts = split_credentials(token)
-    missing = [label for label, key in _REQUIRED_PARTS if not parts.get(key)]
-    if missing:
-        listed = ', '.join(missing)
-        return {'ok': False, 'error': localefmt.chu('Còn thiếu: ' + listed, 'Missing: ' + listed)}
-    async with httpx.AsyncClient(timeout=15) as http:
-        page = await whoami(http, parts['page_id'], parts['access_token'], parts['app_secret'])
-    if not page.get('ok'):
-        return {'ok': False, 'error': page.get('error', '')}
-    return {
-        'ok': True,
-        'username': page.get('username', ''),
-        'bot_name': page.get('bot_name', ''),
-        'vao_duoc_nhom': False,
-        'account_type': '',
-    }
+    creds = messenger_bot.split_credentials(token)
+    absent = ', '.join(name for name, key in _CREDENTIAL_PIECES if not creds.get(key))
+    if absent:
+        return {'ok': False, 'error': localefmt.chu('Còn thiếu: ' + absent, 'Missing: ' + absent)}
+    async with httpx.AsyncClient(timeout=15) as client:
+        info = await messenger_bot.whoami(
+            client, creds['page_id'], creds['access_token'], creds['app_secret']
+        )
+    if info.get('ok'):
+        return {
+            'ok': True,
+            'username': info.get('username', ''),
+            'bot_name': info.get('bot_name', ''),
+            'vao_duoc_nhom': False,
+            'account_type': '',
+        }
+    return {'ok': False, 'error': info.get('error', '')}
 
 
 def _account_bot(tk: dict):
-    """(bot, None) for the account, or (None, refusal) when it holds no credentials yet."""
-    secret = str(tk.get('token') or '').strip()
-    if not secret:
-        refusal = localefmt.chu(
-            'tài khoản Messenger này chưa có thông tin đăng nhập',
-            'this Messenger account has no credentials yet',
-        )
-        return None, (False, refusal)
-    return _bot_class()(secret, '', None, giau_trang_thai=True), None
+    """Return (bot, None), or (None, failure tuple) if the account has no credentials stored."""
+    stored = str(tk.get('token') or '').strip()
+    if stored:
+        return _bot_class()(stored, '', None, giau_trang_thai=True), None
+    reason = localefmt.chu(
+        'tài khoản Messenger này chưa có thông tin đăng nhập',
+        'this Messenger account has no credentials yet',
+    )
+    return None, (False, reason)
 
 
 async def gui(
     tk: dict, chat_id: str, text: str, chat_type: str = 'private', reply_comment: dict = None
 ):
-    """Send a text. With ``reply_comment`` ({"id", "name"}, added 2026-11-30) the answer goes under that one
-    comment of a comment thread."""
-    bot, refusal = _account_bot(tk)
-    if refusal:
-        return refusal
-    if not reply_comment:
-        return await bot.send_text(chat_id, text)
-    return await bot.send_text(chat_id, text, reply_comment=reply_comment)
+    """Send text to a chat. Given ``reply_comment`` ({"id", "name"}, since 2026-11-30), the reply is
+    posted under that single comment in a comment thread instead."""
+    bot, failure = _account_bot(tk)
+    if failure:
+        return failure
+    extra = {'reply_comment': reply_comment} if reply_comment else {}
+    return await bot.send_text(chat_id, text, **extra)
 
 
 async def send_file(
     tk: dict, chat_id: str, path: str, caption: str = '', chat_type: str = 'private'
 ):
-    """Send one image or file the owner chose in the inbox; returns ``(ok, error)`` like ``gui``."""
-    bot, refusal = _account_bot(tk)
-    if refusal:
-        return refusal
+    """Send one image or file picked by the owner in the inbox; ``(ok, error)`` as with ``gui``."""
+    bot, failure = _account_bot(tk)
+    if failure:
+        return failure
     return await bot.send_file(path, caption, chat=chat_id)

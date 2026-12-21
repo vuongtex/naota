@@ -25,6 +25,7 @@ NAOTA_ALLOWED_HOSTS environment variable.
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import os
 import time
@@ -106,12 +107,12 @@ def _port(value, drop_default: bool) -> str:
     """Port of an Origin ("http://h:p") or a Host header ("h:p"); "" when absent, or when it is the
     scheme's default and `drop_default` is set."""
     scheme, authority = _authority(value)
+    port = ''
     if authority.startswith('['):
-        port = authority.split(']', 1)[1].lstrip(':') if ']' in authority else ''
+        if ']' in authority:
+            port = authority.split(']', 1)[1].lstrip(':')
     elif authority.count(':') == 1:
         port = authority.split(':', 1)[1]
-    else:
-        port = ''
     is_default = port and _DEFAULT_PORTS.get(scheme) == port
     return '' if drop_default and is_default else port
 
@@ -127,21 +128,22 @@ def _loopback_other_port(origin_header, host_header) -> bool:
     both_loopback = (
         host_only(origin_header) in _LOOPBACK_NAMES and host_only(host_header) in _LOOPBACK_NAMES
     )
-    if not both_loopback:
-        return False
-    return _port(origin_header, True) != _port(host_header, False)
+    return both_loopback and _port(origin_header, True) != _port(host_header, False)
 
 
 def _as_ip(text: str):
     """The parsed IP address, or None when `text` is a name."""
-    try:
+    with contextlib.suppress(ValueError):
         return ipaddress.ip_address(text)
-    except ValueError:
-        return None
+    return None
 
 
-def _is_ip(h: str) -> bool:
-    return _as_ip(h) is not None
+def _nearby_address(name: str) -> bool:
+    """A private, loopback or link-local IP; False for public addresses and for names."""
+    address = _as_ip(name)
+    if address is None:
+        return False
+    return address.is_private or address.is_loopback or address.is_link_local
 
 
 def host_kieu_local(h: str) -> bool:
@@ -153,12 +155,7 @@ def host_kieu_local(h: str) -> bool:
     For warnings and UX ONLY: it is a guess from a header the client sent, never a ground for rights
     (those must follow the real request.client.host, see external_base)."""
     name = host_only(h)
-    if name in _LOOPBACK_NAMES or name.endswith('.local'):
-        return True
-    address = _as_ip(name)
-    if address is None:
-        return False
-    return address.is_private or address.is_loopback or address.is_link_local
+    return name in _LOOPBACK_NAMES or name.endswith('.local') or _nearby_address(name)
 
 
 def _custom_domain() -> str:
@@ -198,11 +195,9 @@ def navigation_decision(path: str, sec_fetch_site):
     'cross-site' and 'same-site' are refused: both mean some other page started it.
 
     Known trade-off: a very old browser that sends no Sec-Fetch-Site gets through. Accepted, because
-    requiring the header would also lock out curl and the CLIs that the whole system relies on.
-    """
-    if path not in SIDE_EFFECT_GET:
-        return None
-    if (sec_fetch_site or '').strip().lower() in _OWN_NAVIGATION:
+    requiring the header would also lock out curl and the CLIs that the whole system relies on."""
+    started_by_owner = (sec_fetch_site or '').strip().lower() in _OWN_NAVIGATION
+    if path not in SIDE_EFFECT_GET or started_by_owner:
         return None
     return 403, localefmt.chu(
         'lệnh có tác dụng phụ chỉ chạy được từ chính dashboard',
@@ -224,9 +219,8 @@ def host_hop_le(host_header) -> bool:
 
 def _rebinding_suspect(host: str, gate_active: bool) -> bool:
     """With no sign-in gate, a host NAME (not an IP) outside the allow-list points to DNS rebinding."""
-    if gate_active or not host or _is_ip(host):
-        return False
-    return host not in allowed_web_hosts()
+    exempt = gate_active or not host or _as_ip(host) is not None
+    return not exempt and host not in allowed_web_hosts()
 
 
 def ws_decision(host_header: str, origin_header, gate_active: bool):
@@ -242,15 +236,12 @@ def ws_decision(host_header: str, origin_header, gate_active: bool):
     if not host_hop_le(host_header):
         return 400, 'invalid host header'
     host = host_only(host_header)
-    if origin_header:
-        origin_host = host_only(origin_header)
-        if _loopback_other_port(origin_header, host_header):
-            return 403, 'cross-origin websocket blocked'
-        if not origin_host or (origin_host != host and origin_host not in allowed_web_hosts()):
-            return 403, 'cross-origin websocket blocked'
-    if _rebinding_suspect(host, gate_active):
-        return 403, 'host not allowed'
-    return None
+    # An Origin with no host in it is refused as well: no real page sends one.
+    if origin_header and (
+        not host_only(origin_header) or _foreign_origin(origin_header, host_header, host)
+    ):
+        return 403, 'cross-origin websocket blocked'
+    return (403, 'host not allowed') if _rebinding_suspect(host, gate_active) else None
 
 
 class WebSocketGuard:
@@ -262,10 +253,10 @@ class WebSocketGuard:
         self.gate_active = gate_active
 
     def _gate_on(self) -> bool:
-        try:
+        # A callable that fails leaves the state unknown: count it as no gate, the stricter case.
+        with contextlib.suppress(Exception):
             return bool(self.gate_active())
-        except Exception:  # noqa: BLE001 - unknown state counts as no gate, the stricter case
-            return False
+        return False
 
     async def __call__(self, scope, receive, send):
         if scope.get('type') == 'websocket':
@@ -280,23 +271,24 @@ class WebSocketGuard:
         await self.app(scope, receive, send)
 
 
-def _cross_origin_blocked():
-    return 403, localefmt.chu('cross-origin request bị chặn', 'cross-origin request blocked')
+def _foreign_origin(origin_header, host_header, host: str) -> bool:
+    """An Origin that is neither this server (same host, same loopback port) nor allow-listed."""
+    origin_host = host_only(origin_header)
+    return _loopback_other_port(origin_header, host_header) or (
+        origin_host != host and origin_host not in allowed_web_hosts()
+    )
 
 
 def csrf_decision(method: str, host_header: str, origin_header, gate_active: bool):
     """None lets the request through; (status_code, message) refuses it. Pure, so easy to test."""
     if not host_hop_le(host_header):
         return 400, localefmt.chu('host header không hợp lệ', 'invalid host header')
-    host = host_only(host_header)
+    target = host_only(host_header)
     # CSRF: a write carrying a foreign Origin (another host, outside the allow-list).
-    if origin_header and method.upper() in MUTATING:
-        if _loopback_other_port(origin_header, host_header):
-            return _cross_origin_blocked()
-        origin_host = host_only(origin_header)
-        if origin_host != host and origin_host not in allowed_web_hosts():
-            return _cross_origin_blocked()
+    is_write = origin_header and method.upper() in MUTATING
+    if is_write and _foreign_origin(origin_header, host_header, target):
+        return 403, localefmt.chu('cross-origin request bị chặn', 'cross-origin request blocked')
     # DNS rebinding: Host is only tightened with no sign-in gate, the case that is really open.
-    if _rebinding_suspect(host, gate_active):
+    if _rebinding_suspect(target, gate_active):
         return 403, localefmt.chu('host không được phép', 'host not allowed')
     return None

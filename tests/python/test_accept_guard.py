@@ -1,18 +1,19 @@
-"""After a dropped connection on Windows, the server has to go on answering.
+"""The server must keep answering on Windows after a connection is dropped.
 
-    python tests/run.py accept_guard        (no network, no grok binary needed)
+    python tests/run.py accept_guard        (offline; works without a grok binary)
 
-One incident with two halves. The event loop stalled for a few seconds, a browser abandoned a
-connection that was still waiting, accept failed with WinError 64, and asyncio shut the listening
-port. The process stayed alive yet turned away every new connection until it was restarted.
+A single incident, in two parts. The event loop froze for a few seconds, a browser gave up on a
+connection that was still queued, accept failed with WinError 64 and asyncio closed the listening
+port. The process kept running but refused every new connection until someone restarted it.
 
-1. `accept_guard`: a single failed accept must leave the listener open (Windows only).
-2. `GrokCLI.query`: `grok --help` has to run on a worker thread, never on the event loop.
+1. `accept_guard`: one failed accept must not close the listener (Windows only).
+2. `GrokCLI.query`: `grok --help` must run on a worker thread, never on the event loop itself.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER  # noqa: F401 - puts server/ on sys.path
 import asyncio
 import contextlib
+import dataclasses
 import inspect
 import io
 import os
@@ -20,6 +21,7 @@ import sys
 import tempfile
 import threading
 from asyncio import base_events, proactor_events
+from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-accepttest-')
 
@@ -41,13 +43,13 @@ WINERROR_64 = OSError(22, 'The specified network name is no longer available', N
 
 
 async def _fetch_reply(port):
-    """Open one connection and say whether the server answered b'ok'."""
-    try:
+    """Make one connection and report whether the server replied b'ok'. Any error counts as no."""
+    answer = None
+    with contextlib.suppress(Exception):
         reader, writer = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', port), 2)
-        answer = await asyncio.wait_for(reader.read(2), 2)
+        received = await asyncio.wait_for(reader.read(2), 2)
         writer.close()
-    except Exception:  # noqa: BLE001
-        return False
+        answer = received
     return answer == b'ok'
 
 
@@ -73,8 +75,7 @@ async def serve_across_one_failed_accept():
         failed.set_exception(WINERROR_64)
         return failed
 
-    proactor.accept = second_accept_fails
-    try:
+    with mock.patch.object(proactor, 'accept', second_accept_fails):
         server = await asyncio.start_server(_say_ok, '127.0.0.1', 0)
         port = server.sockets[0].getsockname()[1]
         replies = []
@@ -84,8 +85,6 @@ async def serve_across_one_failed_accept():
         listening = bool(server.sockets) and server.sockets[0].fileno() != -1
         server.close()
         return replies, listening
-    finally:
-        proactor.accept = stock_accept
 
 
 if sys.platform != 'win32':
@@ -104,7 +103,6 @@ class SpawnReached(Exception):
 
 async def thread_of_help_probe():
     probed_on = []
-    stock_help = grok_cli._help_text
 
     def note_thread():
         probed_on.append(threading.current_thread())
@@ -116,13 +114,10 @@ async def thread_of_help_probe():
     grok = grok_cli.GrokCLI(cwd=tempfile.gettempdir())
     grok.cli_path = 'grok-not-installed'
     grok._build_args = refuse_to_spawn
-    grok_cli._help_text = note_thread
-    try:
+    with mock.patch.object(grok_cli, '_help_text', note_thread):
         with contextlib.suppress(SpawnReached):
             async for _event in grok.query('hi'):
                 pass
-    finally:
-        grok_cli._help_text = stock_help
     return probed_on[0] if probed_on else None
 
 
@@ -136,15 +131,15 @@ record(
 
 
 # --- Part 3: a failed accept FUTURE backs off, like a synchronous failure --------------------
-# The guard once accepted again straight away. A listener that is itself broken fails every
-# future at once, so that became a busy loop eating CPU. The fakes below cover just enough of
-# the proactor loop for `_start_serving` (accept, call_soon/call_later, transports) to run on any
-# platform.
+# An older guard retried the accept immediately. When the listener itself is broken, every future
+# fails at once, and that turned into a busy loop burning CPU. The fakes below imitate just enough
+# of the proactor loop (accept, call_soon/call_later, transports) for `_start_serving` to run on
+# any platform.
+@dataclasses.dataclass(eq=False)
 class FakeFuture:
-    def __init__(self):
-        self.error = None
-        self.value = None
-        self.done_callbacks = []
+    error: object = None
+    value: object = None
+    done_callbacks: list = dataclasses.field(default_factory=list)
 
     def result(self):
         if self.error is None:
@@ -277,8 +272,8 @@ try:
     positional = (loop, lambda: object(), FakeListenSocket(), None, None, 100, None, None)
     accept_guard._start_serving(*positional, **context_kwarg)
     call_outcome = len(loop.soon) == 1
-except TypeError as exc:
-    call_outcome = exc
+except TypeError as error:
+    call_outcome = error
 record("the guard accepts the call this Python's Server makes", call_outcome is True, call_outcome)
 record(
     'the guard accepts context= (3.15) on every Python',
@@ -310,16 +305,12 @@ record(
 
 @contextlib.contextmanager
 def pretend_windows_with(serving):
-    """Make the platform look like Windows and swap the proactor's accept loop for a while."""
-    real_platform = sys.platform
-    real_serving = proactor_events.BaseProactorEventLoop._start_serving
-    sys.platform = 'win32'
-    proactor_events.BaseProactorEventLoop._start_serving = serving
-    try:
-        yield
-    finally:
-        sys.platform = real_platform
-        proactor_events.BaseProactorEventLoop._start_serving = real_serving
+    """For the duration, the platform reads as Windows and the proactor's accept loop is
+    `serving`; both are restored afterwards."""
+    loop_class = proactor_events.BaseProactorEventLoop
+    with mock.patch.object(sys, 'platform', 'win32'):
+        with mock.patch.object(loop_class, '_start_serving', serving):
+            yield
 
 
 # install() on a Windows Python whose asyncio has a parameter the guard does not know: the guard
@@ -344,9 +335,9 @@ try:
         with contextlib.redirect_stderr(io.StringIO()):
             install_result = accept_guard.install()
     install_error = None
-except Exception as exc:  # noqa: BLE001
+except Exception as error:  # noqa: BLE001
     install_result = None
-    install_error = exc
+    install_error = error
 record(
     'install() never raises',
     install_error is None and install_result is False,

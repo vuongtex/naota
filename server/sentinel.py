@@ -18,8 +18,10 @@ import json
 import re
 import sqlite3
 import time
+from collections import Counter
+from contextlib import closing
 from pathlib import Path
-from typing import Iterable, List, Optional
+from typing import Iterable, Iterator, Optional
 
 WINDOW_S = 24 * 3600
 EXAMPLES_PER_ISSUE = 3
@@ -41,17 +43,15 @@ _EXAMPLE_FIELDS = ('source', 'ref', 'brain', 'title', 'at')
 
 def signature(error: str) -> str:
     """Grouping key for an error: first line, ids and numbers masked, lower case, trimmed."""
-    text = str(error or '').strip()
-    head = text.splitlines()[0] if text else ''
-    head = _DIGITS.sub('#', _VOLATILE_ID.sub('*', head))
-    key = _WHITESPACE.sub(' ', head).strip().lower()[:SIGNATURE_CHARS]
-    return key if key else '(no error text)'
+    first_line = (str(error or '').strip().splitlines() or [''])[0]
+    masked = _DIGITS.sub('#', _VOLATILE_ID.sub('*', first_line))
+    return _WHITESPACE.sub(' ', masked).strip().lower()[:SIGNATURE_CHARS] or '(no error text)'
 
 
 def _load_json(path: Path) -> Optional[object]:
+    """Parsed content of a JSON file; None when it cannot be read or parsed."""
     try:
-        raw = path.read_text(encoding='utf-8')
-        return json.loads(raw)
+        return json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
 
@@ -59,170 +59,158 @@ def _load_json(path: Path) -> Optional[object]:
 def _list_in(path: Path, key: str) -> list:
     """`data[key]` of a JSON object file, or [] when the file is missing or not an object."""
     data = _load_json(path)
-    if not isinstance(data, dict):
-        return []
-    return data.get(key, [])
+    return data.get(key, []) if isinstance(data, dict) else []
 
 
 def _failure(source, ref, brain, title, error, at) -> dict:
-    return {
-        'source': source,
-        'ref': ref,
-        'brain': brain,
-        'title': title,
-        'error': error,
-        'at': float(at or 0),
-    }
+    return dict(source=source, ref=ref, brain=brain, title=title, error=error, at=float(at or 0))
 
 
-def kanban_failures(state_dir: Path, since: float) -> List[dict]:
-    db_path = Path(state_dir) / 'kanban.sqlite3'
-    if not db_path.exists():
+def kanban_failures(state_dir: Path, since: float) -> list[dict]:
+    """Kanban jobs blocked or failed for a real fault since `since`."""
+    db_file = Path(state_dir) / 'kanban.sqlite3'
+    if not db_file.exists():
         return []
     try:
-        conn = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True, timeout=2)
-        try:
-            rows = conn.execute(_KANBAN_QUERY, (since,)).fetchall()
-        finally:
-            conn.close()
+        with closing(sqlite3.connect(f'file:{db_file}?mode=ro', uri=True, timeout=2)) as db:
+            rows = db.execute(_KANBAN_QUERY, (since,)).fetchall()
     except sqlite3.Error:
         return []
-    return [
-        _failure('kanban', task_id, brain, title, reason or kind or '', updated)
-        for task_id, brain, title, kind, reason, updated in rows
-    ]
-
-
-def reminder_failures(brains: Iterable[Path], since: float) -> List[dict]:
     found = []
-    for brain in brains:
-        for item in _list_in(Path(brain) / 'Naota' / 'reminders.json', 'reminders'):
-            if not item.get('error'):
-                continue
-            fired = float(item.get('fired_at') or 0)
-            if fired < since:
-                continue
-            title = item.get('label') or str(item.get('text') or '')[:80]
-            found.append(
-                _failure('reminder', item.get('id'), str(brain), title, item.get('error'), fired)
-            )
+    for task_id, brain, title, kind, reason, updated in rows:
+        found.append(_failure('kanban', task_id, brain, title, reason or kind or '', updated))
     return found
+
+
+def _errored_reminders(brain, since: float) -> Iterator[dict]:
+    for reminder in _list_in(Path(brain) / 'Naota' / 'reminders.json', 'reminders'):
+        # The error check comes first: a reminder that never failed may have no fired_at at all.
+        if reminder.get('error'):
+            fired = float(reminder.get('fired_at') or 0)
+            if fired >= since:
+                label = reminder.get('label') or str(reminder.get('text') or '')[:80]
+                yield _failure(
+                    'reminder', reminder.get('id'), str(brain), label, reminder.get('error'), fired
+                )
+
+
+def reminder_failures(brains: Iterable[Path], since: float) -> list[dict]:
+    return [hit for brain in brains for hit in _errored_reminders(brain, since)]
 
 
 def _loop_error(state: dict) -> str:
     return state.get('auto_paused_reason') or state.get('last_summary') or 'loop failed'
 
 
-def loop_failures(brains: Iterable[Path]) -> List[dict]:
+def _is_troubled(state: dict) -> bool:
+    """A loop that paused itself, or one whose last runs failed in a row."""
+    return bool(state.get('auto_paused_reason') or int(state.get('fail_streak') or 0) > 0)
+
+
+def loop_failures(brains: Iterable[Path]) -> list[dict]:
     found = []
     for brain in brains:
         states = _load_json(Path(brain) / 'Naota' / 'loop-state.json')
-        if not isinstance(states, dict):
-            continue
-        for slug, state in states.items():
-            if not isinstance(state, dict):
-                continue
-            troubled = state.get('auto_paused_reason') or int(state.get('fail_streak') or 0) > 0
-            if troubled:
+        if isinstance(states, dict):
+            found.extend(
+                _failure('loop', slug, str(brain), slug, _loop_error(st), st.get('last_run'))
+                for slug, st in states.items()
+                if isinstance(st, dict) and _is_troubled(st)
+            )
+    return found
+
+
+def webhook_failures(state_dir: Path, since: float) -> list[dict]:
+    found = []
+    for hook in _list_in(Path(state_dir) / 'webhooks.json', 'hooks'):
+        for attempt in hook.get('history') or []:
+            failed_recently = (
+                attempt.get('status') == 'failed' and float(attempt.get('at') or 0) >= since
+            )
+            if failed_recently:
                 found.append(
                     _failure(
-                        'loop', slug, str(brain), slug, _loop_error(state), state.get('last_run')
+                        'webhook',
+                        hook.get('id'),
+                        hook.get('brain', ''),
+                        hook.get('name', ''),
+                        attempt.get('result', ''),
+                        attempt.get('at'),
                     )
                 )
     return found
 
 
-def webhook_failures(state_dir: Path, since: float) -> List[dict]:
-    found = []
-    for hook in _list_in(Path(state_dir) / 'webhooks.json', 'hooks'):
-        for run in hook.get('history') or []:
-            if run.get('status') != 'failed':
-                continue
-            if float(run.get('at') or 0) < since:
-                continue
-            found.append(
-                _failure(
-                    'webhook',
-                    hook.get('id'),
-                    hook.get('brain', ''),
-                    hook.get('name', ''),
-                    run.get('result', ''),
-                    run.get('at'),
-                )
-            )
-    return found
+def open_incidents(state_dir: Path) -> list[dict]:
+    """Incidents still waiting on a retry or on the owner."""
+    live = []
+    for incident in _list_in(Path(state_dir) / 'incidents.json', 'incidents'):
+        if incident.get('status') in _LIVE_INCIDENT:
+            live.append(incident)
+    return live
 
 
-def open_incidents(state_dir: Path) -> List[dict]:
-    incidents = _list_in(Path(state_dir) / 'incidents.json', 'incidents')
-    return [entry for entry in incidents if entry.get('status') in _LIVE_INCIDENT]
-
-
-def _group(failures: List[dict]) -> List[dict]:
+def _group(failures: list[dict]) -> list[dict]:
     """Fold failures by signature; most frequent first, then most recent."""
-    by_key: dict = {}
-    for item in failures:
-        key = signature(item['error'])
-        issue = by_key.get(key)
-        if issue is None:
-            issue = by_key[key] = {
+    issues: dict = {}
+    for failure in failures:
+        key = signature(failure['error'])
+        when = failure['at']
+        bucket = issues.setdefault(
+            key,
+            {
                 'signature': key,
                 'count': 0,
                 'sources': set(),
                 'examples': [],
-                'first_at': item['at'],
-                'last_at': item['at'],
-                'error': str(item['error'])[:300],
-            }
-        issue['count'] += 1
-        issue['sources'].add(item['source'])
-        issue['first_at'] = min(issue['first_at'], item['at'])
-        issue['last_at'] = max(issue['last_at'], item['at'])
-        if len(issue['examples']) < EXAMPLES_PER_ISSUE:
-            issue['examples'].append({field: item[field] for field in _EXAMPLE_FIELDS})
-    ranked = sorted(by_key.values(), key=lambda issue: (-issue['count'], -issue['last_at']))
-    for issue in ranked:
-        issue['sources'] = sorted(issue['sources'])
-    return ranked
+                'first_at': when,
+                'last_at': when,
+                'error': str(failure['error'])[:300],
+            },
+        )
+        bucket['count'] += 1
+        bucket['sources'].add(failure['source'])
+        bucket['first_at'] = min(bucket['first_at'], when)
+        bucket['last_at'] = max(bucket['last_at'], when)
+        if len(bucket['examples']) < EXAMPLES_PER_ISSUE:
+            bucket['examples'].append({name: failure[name] for name in _EXAMPLE_FIELDS})
+    for bucket in issues.values():
+        bucket['sources'] = sorted(bucket['sources'])
+    return sorted(issues.values(), key=lambda b: (-b['count'], -b['last_at']))
 
 
 def scan(
     state_dir: Path, brains: Iterable[Path], now: Optional[float] = None, window_s: float = WINDOW_S
 ) -> dict:
     """Run one scan: {"scanned_at", "window_h", "issues", "counts", "incidents"}."""
-    moment = time.time() if now is None else float(now)
+    moment = float(now) if now is not None else time.time()
     since = moment - window_s
-    brain_paths = [Path(item) for item in brains]
-    failures = [
-        *kanban_failures(state_dir, since),
-        *reminder_failures(brain_paths, since),
-        *loop_failures(brain_paths),
-        *webhook_failures(state_dir, since),
-    ]
-    per_source: dict = {}
-    for item in failures:
-        per_source[item['source']] = per_source.get(item['source'], 0) + 1
-    return {
+    folders = [Path(entry) for entry in brains]
+    failures = kanban_failures(state_dir, since)
+    failures += reminder_failures(folders, since)
+    failures += loop_failures(folders)
+    failures += webhook_failures(state_dir, since)
+    report = {
         'scanned_at': moment,
         'window_h': round(window_s / 3600, 1),
         'issues': _group(failures),
-        'counts': per_source,
-        'incidents': len(open_incidents(state_dir)),
+        'counts': dict(Counter(failure['source'] for failure in failures)),
     }
+    report['incidents'] = len(open_incidents(state_dir))
+    return report
 
 
 def to_markdown(report: dict) -> str:
-    stamp = time.strftime('%Y-%m-%d %H:%M', time.localtime(report['scanned_at']))
-    out = [f'# Naota health scan ({stamp})', '']
-    issues = report['issues']
-    if not issues:
-        out.append(f'No failures in the last {report["window_h"]} hours.')
-    for issue in issues:
-        out.append(f'- **{issue["count"]}x** [{", ".join(issue["sources"])}] {issue["error"]}')
-        out.extend(
-            f'  - {sample["source"]} {sample["ref"]}: {sample["title"]}'
-            for sample in issue['examples']
-        )
+    """The scan as a short Markdown note for people."""
+    when = time.localtime(report['scanned_at'])
+    lines = ['# Naota health scan (%s)' % time.strftime('%Y-%m-%d %H:%M', when), '']
+    if not report['issues']:
+        lines.append('No failures in the last %s hours.' % (report['window_h'],))
+    for issue in report['issues']:
+        origin = ', '.join(issue['sources'])
+        lines.append('- **%sx** [%s] %s' % (issue['count'], origin, issue['error']))
+        for sample in issue['examples']:
+            lines.append('  - %s %s: %s' % (sample['source'], sample['ref'], sample['title']))
     if report.get('incidents'):
-        out.extend(['', f'Open incidents: {report["incidents"]}'])
-    return '\n'.join(out) + '\n'
+        lines += ['', 'Open incidents: %s' % (report['incidents'],)]
+    return '\n'.join(lines) + '\n'

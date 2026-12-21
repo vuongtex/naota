@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import socket
@@ -33,8 +34,8 @@ def retry_after(header, default: float) -> float:
     try:
         seconds = float(str(header).strip())
     except (TypeError, ValueError):
-        return default
-    return max(0.5, min(5.0, seconds))
+        seconds = None
+    return default if seconds is None else max(0.5, min(5.0, seconds))
 
 
 def _as_dict(value) -> dict:
@@ -50,8 +51,7 @@ def normalize(msg: dict) -> dict:
     """Pull {url, name, size} out of a naota-zalo message.
 
     naota-zalo 1.2.0 maps content.href to attachment.url and content.title to
-    attachment.description; history messages carry no attachment at all.
-    """
+    attachment.description; history messages carry no attachment at all."""
     attachment = _as_dict(msg.get('attachment'))
     content = _as_dict(msg.get('content'))
     link = _first_set(
@@ -73,12 +73,13 @@ def normalize(msg: dict) -> dict:
 
 def _size(declared):
     """A non-negative byte count, or None when absent or not a number."""
-    if declared is None:
-        return None
-    try:
-        return max(0, int(declared))
-    except (TypeError, ValueError, OverflowError):
-        return None
+    count = None
+    if declared is not None:
+        try:
+            count = max(0, int(declared))
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return count
 
 
 def safe_name(name: str) -> str:
@@ -109,66 +110,61 @@ async def _save_body(response, folder: Path, original_name: str, cap: int, overs
     stored_name = f'zalo_{uuid.uuid4().hex[:12]}_{safe_name(original_name)}'
     final_path = folder / stored_name
     partial = folder / f'{stored_name}.part'
-    try:
-        received = 0
+    received = 0
+    with contextlib.ExitStack() as cleanup:
+        # Whatever happens, no half-written `.part` file is left behind.
+        cleanup.callback(partial.unlink, missing_ok=True)
         with partial.open('xb') as sink:
             async for chunk in response.aiter_bytes():
                 received += len(chunk)
                 if received > cap:
                     return None, oversize
                 sink.write(chunk)
-        if received == 0:
+        if not received:
             return None, 'file rỗng'
         partial.replace(final_path)
-        return final_path, ''
-    finally:
-        partial.unlink(missing_ok=True)
+    return final_path, ''
 
 
 async def _download(client, url: str, folder: Path, original_name: str, cap: int, oversize: str):
     """Follow redirects by hand, pinning each hop to a checked public IP."""
-    redirects = 0
-    not_ready_waits = 0
-    while redirects <= image_vision.MAX_REDIRECTS:
+    redirect_count = 0
+    not_ready_count = 0
+    while redirect_count <= image_vision.MAX_REDIRECTS:
         hostname, address = await public_target(url)
         requested = httpx.URL(url)
+        pause = None
         # SNI and certificate checks keep using the real hostname (httpcore reads sni_hostname).
-        request_headers = {'Host': hostname, 'Accept-Encoding': 'identity'}
         async with client.stream(
             'GET',
             requested.copy_with(host=address),
-            headers=request_headers,
+            headers={'Host': hostname, 'Accept-Encoding': 'identity'},
             extensions={'sni_hostname': hostname},
         ) as response:
-            status = response.status_code
+            status, headers = response.status_code, response.headers
             if status in _REDIRECT_STATUSES:
-                next_hop = response.headers.get('location')
-                if not next_hop:
+                if not headers.get('location'):
                     return None, 'link file chuyển hướng thiếu địa chỉ'
-                url = str(requested.join(next_hop))
-                redirects += 1
-                continue
-            if status == 202:
+                url = str(requested.join(headers.get('location')))
+                redirect_count += 1
+            elif status == 202:
                 # Seen live: right after a file is sent, Zalo's servers answer 202 with an empty
                 # body for a moment. Ask a few more times, still inside the overall TIMEOUT.
-                if not_ready_waits >= len(ACCEPTED_BACKOFF):
+                if not_ready_count >= len(ACCEPTED_BACKOFF):
                     return None, 'file server returned HTTP 202 (file not ready on Zalo server)'
-                pause = retry_after(
-                    response.headers.get('retry-after'), ACCEPTED_BACKOFF[not_ready_waits]
-                )
-                not_ready_waits += 1
-                await response.aclose()
-                await asyncio.sleep(pause)
-                continue
-            if status != 200:
+                pause = retry_after(headers.get('retry-after'), ACCEPTED_BACKOFF[not_ready_count])
+                not_ready_count += 1
+            elif status != 200:
                 return None, f'máy chủ file trả HTTP {status} (link có thể đã hết hạn)'
-            encoding = response.headers.get('content-encoding', 'identity')
-            if encoding.lower() != 'identity':
+            elif headers.get('content-encoding', 'identity').lower() != 'identity':
                 return None, 'file có mã hóa nén không được hỗ trợ'
-            declared = response.headers.get('content-length')
-            if declared and int(declared) > cap:
+            elif headers.get('content-length') and int(headers.get('content-length')) > cap:
                 return None, oversize
-            return await _save_body(response, folder, original_name, cap, oversize)
+            else:
+                return await _save_body(response, folder, original_name, cap, oversize)
+        # Leaving the block above already closed the 202 response; now wait and ask again.
+        if pause is not None:
+            await asyncio.sleep(pause)
     return None, 'link file chuyển hướng quá nhiều lần'
 
 
@@ -180,37 +176,37 @@ async def fetch_file(info: dict, inbox: Path, max_bytes: int = 0) -> tuple:
     module's own downloader only takes images and does not pin DNS.
 
     `max_bytes` replaces the 20 MB cap when non-zero (customer videos can be larger than documents).
-    Returns (saved path, '') or (None, reason in Vietnamese for the customer).
-    """
+    Returns (saved path, '') or (None, reason in Vietnamese for the customer)."""
     limit = int(max_bytes or MAX_BYTES)
     oversize = f'file lớn hơn {limit // (1024 * 1024)}MB nên không tải'
     try:
-        declared = info.get('size')
-        if declared is not None and info['size'] > limit:
-            return None, oversize
-        link = str(info.get('url') or '')
-        if not link:
-            return None, 'MCP không cung cấp link tải file; hãy gửi lại file mới'
-        folder = Path(inbox).absolute()
-        # `inbox` or `inbox/khach` being a symlink would let a file land outside the brain.
-        if folder.is_symlink() or folder.parent.is_symlink():
-            return None, 'thư mục nhận file không an toàn'
-        client_options = dict(
-            timeout=httpx.Timeout(20, connect=10),
-            follow_redirects=False,
-            trust_env=False,
-            limits=httpx.Limits(max_keepalive_connections=0),
-        )
-        async with asyncio.timeout(TIMEOUT):
-            async with httpx.AsyncClient(**client_options) as client:
-                return await _download(
-                    client, link, folder, info.get('name') or 'file', limit, oversize
-                )
-    except asyncio.CancelledError:
-        raise
+        return await _fetch_checked(info, Path(inbox), limit, oversize)
     except Exception as error:
+        # CancelledError is not an Exception, so a cancel still propagates.
         # Never show a customer signed URLs, TLS paths or network details.
         return None, f'tải file lỗi: {type(error).__name__}'
+
+
+async def _fetch_checked(info: dict, inbox: Path, limit: int, oversize: str) -> tuple:
+    """The checks and the download behind `fetch_file`; may raise, the caller reports it."""
+    if info.get('size') is not None and info['size'] > limit:
+        return None, oversize
+    link = str(info.get('url') or '')
+    if not link:
+        return None, 'MCP không cung cấp link tải file; hãy gửi lại file mới'
+    folder = inbox.absolute()
+    # `inbox` or `inbox/khach` being a symlink would let a file land outside the brain.
+    if folder.is_symlink() or folder.parent.is_symlink():
+        return None, 'thư mục nhận file không an toàn'
+    timeout = httpx.Timeout(20, connect=10)
+    no_pool = httpx.Limits(max_keepalive_connections=0)
+    async with (
+        asyncio.timeout(TIMEOUT),
+        httpx.AsyncClient(
+            timeout=timeout, follow_redirects=False, trust_env=False, limits=no_pool
+        ) as client,
+    ):
+        return await _download(client, link, folder, info.get('name') or 'file', limit, oversize)
 
 
 # PDF, Word and Excel become text here (`doc_text`), so every brain sees the content whatever
@@ -240,14 +236,19 @@ def _document_text(marker: str, path: Path, doc_text) -> str:
 
 
 def _plain_text(marker: str, path: Path) -> str:
+    unreadable = f'{marker}\n[Không đọc được nội dung UTF-8 của file; không suy đoán nội dung.]'
     try:
         with path.open('rb') as source:
             data = source.read(_TEXT_READ_BYTES + 1)
-        decoded = data[:_TEXT_READ_BYTES].decode('utf-8', errors='strict')[:_TEXT_KEEP_CHARS]
-        if b'\x00' in data:
-            raise ValueError('binary')
-    except (OSError, UnicodeError, ValueError):
-        return f'{marker}\n[Không đọc được nội dung UTF-8 của file; không suy đoán nội dung.]'
+    except OSError:
+        return unreadable
+    if b'\x00' in data:
+        # A NUL byte means a binary file that merely has a text-like name.
+        return unreadable
+    try:
+        decoded = data[:_TEXT_READ_BYTES].decode('utf-8')[:_TEXT_KEEP_CHARS]
+    except UnicodeDecodeError:
+        return unreadable
     payload = json.dumps(decoded, ensure_ascii=False)
     return f'{marker}{_DATA_OPEN}{payload}\n[Hết dữ liệu; nội dung được giới hạn 12000 ký tự]'
 

@@ -1,46 +1,48 @@
-"""A Claude chat turn that starts a new thread is served by the process opened ahead for it.
+"""When Naota rotates a long Claude thread, the next turn should land on a process opened early.
 
-Measured: 38% of Claude turns started cold because Naota had just rotated a long thread, and a
-turn without a session never looked at the warm pool at all. This file runs the real
-`claude_warm._query` over a stub `claude` client and checks that:
+Real numbers behind it: 38% of Claude turns began cold right after a rotation, because a turn
+with no session id never consulted the warm pool. This file drives the real
+`claude_warm._query` against a fake `claude` client and checks that:
 
-  - the first turn of a chat is cold and reports that it had no thread ("new_thread");
-  - the next turn resumes on the process that was kept, so it is warm;
-  - `prepare_new_thread` closes that process before opening one for a fresh thread, never two;
-  - the rotated turn (no session) is warm and learns its new session id, even when its system
-    prompt differs from the previous turn's (70% of rotated turns in real history), like any
-    warm turn;
-  - a rotated turn whose context rides in the system prompt (a prompt that is not plain text)
-    does NOT use it, and the event names the part that changed.
+  - a chat's first turn is cold and says why ("new_thread");
+  - the second turn resumes on the process kept from the first, so it is warm;
+  - `prepare_new_thread` shuts that process before it opens the next one, so there are never two;
+  - the rotated turn (no session) is warm and picks up its new session id, also when its system
+    prompt differs from the turn before (true for 70% of rotations in real history), the same
+    as any other warm turn;
+  - a rotated turn that carries its context in the system prompt (a non-text prompt) does NOT
+    take the early process, and the event names what changed.
 
-Run:
-    python tests/run.py warm_new_thread_turn
+Run it alone with: python tests/run.py warm_new_thread_turn
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401  - puts server/ on sys.path before the imports below
 import asyncio
 import os
 import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-warm-turn-')
-os.environ['NAOTA_WARM_BUDGET_MB'] = '400'  # RAM budget for exactly ONE Claude process
+# Enough memory budget for one Claude process and no more.
+os.environ['NAOTA_WARM_BUDGET_MB'] = '400'
 
 import claude_warm  # noqa: E402
 import warm_pool  # noqa: E402
 from claude_cli import claude_engine  # noqa: E402
 
-fails = []
-CHAT = 'conv-1'
-COLD_NEW_THREAD = {'type': 'warm', 'warm': False, 'cold': 'new_thread'}
+CHAT_ID = 'conv-1'
+COLD_BECAUSE_NEW = {'type': 'warm', 'warm': False, 'cold': 'new_thread'}
 WARM = {'type': 'warm', 'warm': True}
-WARM_OPENED_AHEAD = {'type': 'warm', 'warm': True, 'opened_ahead': True}
+WARM_FROM_EARLY_OPEN = {'type': 'warm', 'warm': True, 'opened_ahead': True}
+
+failed_labels = []
 
 
-def check(name, cond, detail=None):
-    shown = '' if cond or detail is None else f'  -> {detail!r}'
-    print(('ok   ' if cond else 'FAIL ') + name + shown)
-    if not cond:
-        fails.append(name)
+def report(label, passed, seen=None):
+    """Print one ok/FAIL line; on failure also show what was actually observed."""
+    suffix = f'  -> {seen!r}' if not passed and seen is not None else ''
+    print(f'{"ok  " if passed else "FAIL"} {label}{suffix}')
+    if not passed:
+        failed_labels.append(label)
 
 
 engine = claude_engine(system_prompt='rules v1', cwd=tempfile.mkdtemp(), tag='chat:abc:1')
@@ -50,29 +52,32 @@ if type(engine).__name__ != 'ClaudeSDK':
 
 from claude_agent_sdk import ResultMessage  # noqa: E402
 
-lifecycle = []  # "open ..." and "close ..." lines of the stub processes, oldest first
-new_session_ids = iter(f'S{n}' for n in range(1, 50))
+# Lines like "open p1 resume=-" and "close p1", in the order the fake processes did them.
+process_log = []
+fresh_session_ids = iter(f'S{number}' for number in range(1, 50))
 
 
-def processes_opened():
-    return sum(1 for line in lifecycle if line.startswith('open'))
+def opened_count():
+    return len([line for line in process_log if line.startswith('open')])
 
 
-class StubClaudeClient:
+class FakeClaudeProcess:
+    """Enough of ClaudeSDKClient for the warm pool: query, one result per turn, disconnect."""
+
     def __init__(self, options):
-        self.name = f'p{processes_opened() + 1}'
+        self.name = f'p{opened_count() + 1}'
         self.resume = getattr(options, 'resume', None)
+        # Without --resume the thread only gets an id once the first turn runs.
         self.session = self.resume or None
-        self.open = True
+        self.accepting = True
 
     async def query(self, prompt):
-        if not self.open:
+        if not self.accepting:
             raise RuntimeError('closed')
 
     async def receive_response(self):
         if self.session is None:
-            # A process started without --resume creates its thread on the first turn.
-            self.session = next(new_session_ids)
+            self.session = next(fresh_session_ids)
         yield ResultMessage(
             subtype='success',
             duration_ms=1,
@@ -84,171 +89,174 @@ class StubClaudeClient:
         )
 
     async def disconnect(self):
-        self.open = False
-        lifecycle.append('close ' + self.name)
+        self.accepting = False
+        process_log.append(f'close {self.name}')
 
     async def interrupt(self):
-        pass
+        """Nothing is ever running long enough to interrupt."""
 
 
-async def open_stub(options, handle):
-    client = StubClaudeClient(options)
-    lifecycle.append(f'open {client.name} resume={client.resume or "-"}')
-    handle.client = client
+async def open_fake_process(options, handle):
+    process = FakeClaudeProcess(options)
+    process_log.append(f'open {process.name} resume={process.resume or "-"}')
+    handle.client = process
     return handle
 
 
-claude_warm._open = open_stub
+claude_warm._open = open_fake_process
 
 
-def warm_info(events):
+def warm_event(events):
     return next(event for event in events if event['type'] == 'warm')
 
 
-async def chat_turn(prompt='hi'):
-    events = [event async for event in claude_warm._query(engine, prompt, CHAT, allow_warm=True)]
-    return warm_info(events), events
+async def send_turn(prompt='hi'):
+    """Run one owner-chat turn; return its warm event and the full event list."""
+    stream = claude_warm._query(engine, prompt, CHAT_ID, allow_warm=True)
+    events = [event async for event in stream]
+    return warm_event(events), events
 
 
-async def rotate():
-    """Mirror main before a rotated turn: request the new thread's process and let it start."""
-    requested = await claude_warm.prepare_new_thread(CHAT)
+async def rotate_thread():
+    """What main does before a rotated turn: ask for the next thread's process, let it boot."""
+    asked = await claude_warm.prepare_new_thread(CHAT_ID)
     await asyncio.sleep(0.05)
-    return requested
+    return asked
 
 
-def forget_session():
-    engine.session_id = None  # main drops the session id when it rotates the thread
+async def rotate_without_session():
+    # main forgets the session id when it rotates the thread.
+    await rotate_thread()
+    engine.session_id = None
 
 
-async def opening_turns():
-    info, events = await chat_turn()
-    check('turn 1 (new chat) is cold and says it had no thread', info == COLD_NEW_THREAD, info)
-    check('turn 1 learned its session', engine.session_id == 'S1', engine.session_id)
-    kinds = [event['type'] for event in events]
-    check('turn 1 answered', 'final' in kinds, kinds)
+async def first_two_turns():
+    warm, events = await send_turn()
+    report('turn 1 (new chat) is cold and says it had no thread', warm == COLD_BECAUSE_NEW, warm)
+    report('turn 1 learned its session', engine.session_id == 'S1', engine.session_id)
+    event_types = [event['type'] for event in events]
+    report('turn 1 answered', 'final' in event_types, event_types)
 
-    info, _ = await chat_turn()
-    check('turn 2 resumes on the kept process', info == WARM, info)
-    check('still one process', lifecycle == ['open p1 resume=-'], lifecycle)
+    warm = (await send_turn())[0]
+    report('turn 2 resumes on the kept process', warm == WARM, warm)
+    report('still one process', process_log == ['open p1 resume=-'], process_log)
 
 
-async def rotation_served_warm():
-    check("the next turn will rotate: the new thread's process is asked for", await rotate())
-    check(
+async def rotated_turn_is_warm():
+    report(
+        "the next turn will rotate: the new thread's process is asked for", await rotate_thread()
+    )
+    report(
         'the old process closed BEFORE the new one opened, and the new one resumes nothing',
-        lifecycle == ['open p1 resume=-', 'close p1', 'open p2 resume=-'],
-        lifecycle,
+        process_log == ['open p1 resume=-', 'close p1', 'open p2 resume=-'],
+        process_log,
     )
-    status = warm_pool.POOL.status()
-    check('one slot, same RAM', status['used_mb'] == 300, status)
+    pool = warm_pool.POOL.status()
+    report('one slot, same RAM', pool['used_mb'] == 300, pool)
 
-    forget_session()
-    info, _ = await chat_turn()
-    check(
+    engine.session_id = None
+    warm = (await send_turn())[0]
+    report(
         'the rotated turn is served warm, and says a process was opened ahead for it',
-        info == WARM_OPENED_AHEAD,
-        info,
+        warm == WARM_FROM_EARLY_OPEN,
+        warm,
     )
-    check('no third process was started for it', processes_opened() == 2, lifecycle)
-    check('the rotated turn learned the NEW session', engine.session_id == 'S2', engine.session_id)
+    report('no third process was started for it', opened_count() == 2, process_log)
+    report('the rotated turn learned the NEW session', engine.session_id == 'S2', engine.session_id)
 
-    info, _ = await chat_turn()
-    check(
+    warm = (await send_turn())[0]
+    report(
         'the turn after resumes the new thread on the same process',
-        info['warm'] is True and processes_opened() == 2,
-        (info, lifecycle),
+        warm['warm'] is True and opened_count() == 2,
+        (warm, process_log),
     )
 
 
-async def rotation_edge_cases():
-    # Changing the system prompt on a rotated turn is fine, just as on any warm turn.
-    await rotate()
-    forget_session()
+async def rotation_corner_cases():
+    # A new system prompt on a rotated turn is allowed, exactly like on any warm turn.
+    await rotate_without_session()
     engine.system_prompt = 'rules v2'
-    info, _ = await chat_turn()
-    check(
+    warm = (await send_turn())[0]
+    report(
         'another system prompt on the rotated turn: still served by the process opened ahead',
-        info.get('warm') is True and info.get('opened_ahead') is True,
-        info,
+        warm.get('warm') is True and warm.get('opened_ahead') is True,
+        warm,
     )
 
-    # A structured prompt moves its context into the system prompt, so it needs its own process.
-    await rotate()
-    forget_session()
-    count_before = processes_opened()
-    info, _ = await chat_turn([{'type': 'text', 'text': 'hi'}])
-    check(
+    # A structured prompt puts its context into the system prompt, so it needs a fresh process.
+    await rotate_without_session()
+    opened_before = opened_count()
+    warm = (await send_turn([{'type': 'text', 'text': 'hi'}]))[0]
+    report(
         'a prompt that is not plain text: the process opened ahead is not used, and the event'
         ' says which part',
-        info.get('warm') is False
-        and info.get('cold') == 'config_changed'
-        and info.get('cold_parts') == ['new_thread_prompt'],
-        info,
+        warm.get('warm') is False
+        and warm.get('cold') == 'config_changed'
+        and warm.get('cold_parts') == ['new_thread_prompt'],
+        warm,
     )
-    check(
-        'that turn ran on a process of its own', processes_opened() == count_before + 1, lifecycle
+    report(
+        'that turn ran on a process of its own', opened_count() == opened_before + 1, process_log
     )
 
-    # When the guess is wrong and the turn resumes after all, it costs a single cold start.
-    await rotate()
-    info, _ = await chat_turn()
-    check(
+    # If the forecast was wrong and the turn resumes after all, the price is one cold start.
+    await rotate_thread()
+    warm = (await send_turn())[0]
+    report(
         'a wrong forecast: the resumed turn runs cold and says the process was opened for a new'
         ' thread',
-        info.get('warm') is False
-        and info.get('cold') == 'config_changed'
-        and 'resume' in info.get('cold_parts', []),
-        info,
+        warm.get('warm') is False
+        and warm.get('cold') == 'config_changed'
+        and 'resume' in warm.get('cold_parts', []),
+        warm,
     )
 
 
-async def refused_send_goes_cold():
-    slot = warm_pool.POOL.peek(CHAT)
-    slot.handle.client.open = False
+async def refused_message_reruns_cold():
+    warm_pool.POOL.peek(CHAT_ID).handle.client.accepting = False
     try:
-        await chat_turn()
-        check('a refused message raises for the cold rerun', False)
+        await send_turn()
+        report('a refused message raises for the cold rerun', False)
     except claude_warm._WarmStartFailed:
-        events = [event async for event in claude_warm._query(engine, 'hi', CHAT, allow_warm=False)]
-        info = warm_info(events)
-        check(
+        rerun = claude_warm._query(engine, 'hi', CHAT_ID, allow_warm=False)
+        warm = warm_event([event async for event in rerun])
+        report(
             'the cold rerun says the warm start failed',
-            info.get('cold') == 'warm_start_failed',
-            info,
+            warm.get('cold') == 'warm_start_failed',
+            warm,
         )
     await warm_pool.POOL.close_all()
 
 
-async def scenario():
-    await opening_turns()
-    await rotation_served_warm()
-    await rotation_edge_cases()
-    await refused_send_goes_cold()
+async def whole_chat():
+    await first_two_turns()
+    await rotated_turn_is_warm()
+    await rotation_corner_cases()
+    await refused_message_reruns_cold()
 
 
-asyncio.run(scenario())
+asyncio.run(whole_chat())
 
-# An engine that can never get a warm process says why before anything else.
+# A background engine can never own a warm process, and it says so in its very first event.
 engine.tag = 'loop:x'
 
 
-async def background_turn_events():
-    async def silent_cold_query(cli, prompt):
+async def background_events():
+    async def cold_query_with_no_output(cli, prompt):
         return
         yield
 
-    claude_warm.cold_query = silent_cold_query
+    claude_warm.cold_query = cold_query_with_no_output
     return [event async for event in claude_warm.query(engine, 'hi', 'conv-2')]
 
 
-leading = asyncio.run(background_turn_events())
-check(
+first_events = asyncio.run(background_events())
+report(
     'background work is told apart from a pool miss',
-    leading[:1] == [{'type': 'warm', 'warm': False, 'cold': 'not_owner_chat'}],
-    leading,
+    first_events[:1] == [{'type': 'warm', 'warm': False, 'cold': 'not_owner_chat'}],
+    first_events,
 )
 
 print()
-print('FAIL' if fails else 'PASS', f'({len(fails)} failed)')
-raise SystemExit(1 if fails else 0)
+print('FAIL' if failed_labels else 'PASS', f'({len(failed_labels)} failed)')
+raise SystemExit(1 if failed_labels else 0)

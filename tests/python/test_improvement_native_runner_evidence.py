@@ -1,9 +1,11 @@
-"""Native evidence ownership by the trial and operation runners, on real SQL and usage files.
+"""Who owns native evidence in the trial and operation runners, checked on real SQL and usage
+files.
 
-The observation2 adapter is the one scripted part. Other suites borrow pieces of
+Only the observation2 adapter is scripted. Other suites copy parts of
 ``RunnerEvidenceCases`` onto their own classes (``setUp``, ``guard``, ``recorder``,
-``adapter``, ``run_attempt``, ``rows``, ``read``, ``call`` and three tests), so a
-borrowed method may lean only on those same methods and on module-level helpers.
+``adapter``, ``run_attempt``, ``rows``, ``read``, ``call`` and three of the tests). A copied
+method can therefore rely only on that same set of methods and on module-level helpers,
+never on another method of this class.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -14,17 +16,17 @@ import unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_store as IM
+import improvement_store as store_module
 from improvement_operation_runner import OperationRunner
 from improvement_telemetry import NativeUsageRecorder
 from improvement_trial_runner import TrialRunner
 from improvement_claude import ClaudeTrialAdapter
 from improvement_operation_adapter import ClaudeOperationAdapter
-import test_improvement_trials as T
-import test_improvement_operation_execution as O
-import test_improvement_native_observation as G
-import usage_store as US
-import usage_index as UI
+import test_improvement_trials as trial_store_tests
+import test_improvement_operation_execution as operation_execution_tests
+import test_improvement_native_observation as observation_fixture
+import usage_store
+import usage_index
 
 CAPABILITY = 'c' * 64
 SUPPORTED = {'supported': True, 'capability_hash': CAPABILITY}
@@ -33,7 +35,7 @@ IDENTITY_KEYS = {
     'operation': ('operation_id', 'attempt', 'role', 'purpose', 'input_hash'),
 }
 VIEW_PIN = {'view_id': 'engineering-view', 'view_hash': '8' * 64, 'binding_hash': '9' * 64}
-# Sequences 5..8 all arrive in the closing batch; once authority is gone they are late.
+# The closing batch carries sequences 5 to 8; without authority each one is stored as late.
 CLOSING_ALL_LATE = [(sequence, 1) for sequence in range(5, 9)]
 DRAINED = {
     'type': 'drained',
@@ -43,57 +45,63 @@ DRAINED = {
     'guards_closed': True,
     'reason': 'completed',
 }
+LIVE_REQUEST_FIELDS = ('baseline_context_hash', 'target_generations')
+LIVE_PIN_FIELDS = ('scope_hash', 'grant_hash', 'engine_config_hash')
+WAIT = 15
 
 
 def _redirect_usage_state(case, root):
-    """Point every usage file and native log lookup at the fixture directory."""
-    events = root / 'native-runner-events.jsonl'
-    redirects = (
-        (US, '_PATH', root / 'native-runner-usage.json'),
-        (US, '_EVENTS_PATH', events),
-        (US, '_TELEMETRY_ERRORS', {}),
-        (UI, '_EVENTS_PATH', events),
-        (UI, 'DB_PATH', root / 'native-runner-index.db'),
-        (UI, '_claude_dir', lambda: str(root / 'empty-native')),
-        (UI, '_codex_dir', lambda: str(root / 'empty-codex')),
-    )
-    for module, name, value in redirects:
+    """Send every usage file and native log lookup into the fixture folder."""
+    events_file = root / 'native-runner-events.jsonl'
+    for module, name, value in (
+        (usage_store, '_PATH', root / 'native-runner-usage.json'),
+        (usage_store, '_EVENTS_PATH', events_file),
+        (usage_store, '_TELEMETRY_ERRORS', {}),
+        (usage_index, '_EVENTS_PATH', events_file),
+        (usage_index, 'DB_PATH', root / 'native-runner-index.db'),
+        (usage_index, '_claude_dir', lambda: str(root / 'empty-native')),
+        (usage_index, '_codex_dir', lambda: str(root / 'empty-codex')),
+    ):
         case.enterContext(patch.object(module, name, value))
 
 
 def _bump_manifest(case, target, method, extra):
-    """Wrap ``target.method`` so every manifest it returns carries ``extra`` on top."""
-    real = getattr(target, method)
+    """Wrap ``target.method`` so each manifest it hands back also carries ``extra``."""
+    genuine = getattr(target, method)
+    case.enterContext(
+        patch.object(target, method, side_effect=lambda *a, **kw: {**genuine(*a, **kw), **extra})
+    )
 
-    def bumped(*args, **kwargs):
-        return {**real(*args, **kwargs), **extra}
 
-    case.enterContext(patch.object(target, method, side_effect=bumped))
+def _borrow(case, fixture_cls):
+    fixture = fixture_cls()
+    fixture.setUp()
+    case.addCleanup(fixture.doCleanups)
+    case.fixture = fixture
+    return fixture
 
 
 def _open_subject(case):
-    """Build the fixture for ``case.kind`` and reserve one subject on it."""
+    """Create the fixture that matches ``case.kind`` and reserve one subject on it."""
     if case.kind == 'trial':
-        case.fixture = T.TrialStoreTests()
-        case.fixture.setUp()
-        case.addCleanup(case.fixture.doCleanups)
-        case.execution = case.fixture.trials
-        case.row = case.fixture.reserve()
-        # Present the trial as a version-4 view materialization.
-        extra = {'version': 4, 'effective_view': dict(VIEW_PIN)}
-        _bump_manifest(case, case.execution, '_materialization', extra)
-    else:
-        case.fixture = O.OperationExecutionTests()
-        case.fixture.setUp()
-        case.addCleanup(case.fixture.doCleanups)
-        case.execution = case.fixture.execution()
-        case.row = case.fixture.reserve(case.execution)
-        _bump_manifest(case, case.execution, 'materialize', {'version': 2})
+        fixture = _borrow(case, trial_store_tests.TrialStoreTests)
+        case.execution = fixture.trials
+        case.row = fixture.reserve()
+        # Make the trial look like a version 4 view materialization.
+        view_extra = {'version': 4, 'effective_view': dict(VIEW_PIN)}
+        _bump_manifest(case, case.execution, '_materialization', view_extra)
+        return
+    fixture = _borrow(case, operation_execution_tests.OperationExecutionTests)
+    case.execution = fixture.execution()
+    case.row = fixture.reserve(case.execution)
+    _bump_manifest(case, case.execution, 'materialize', {'version': 2})
 
 
 def _reset_script_state(case):
-    """Flags and logs shared between the scripted adapter, the spy recorder and the tests."""
-    case.observed, case.finished, case.sent = [], [], []
+    """State shared by the scripted adapter, the spying recorder and the tests."""
+    case.observed = []
+    case.finished = []
+    case.sent = []
     case.mode = 'normal'
     case.revoked = False
     case.mutate_interpretation = False
@@ -105,35 +113,55 @@ def _reset_script_state(case):
     case.closed = False
 
 
+def _build_runner(case):
+    factories = {'adapter_factory': case.adapter, 'recorder_factory': case.recorder}
+    if case.kind != 'trial':
+        return OperationRunner(case.execution, **factories)
+    return TrialRunner(
+        case.execution,
+        context_loader=lambda principal, request: copy.deepcopy(case.fixture.context),
+        live_guard=case.guard,
+        **factories,
+    )
+
+
 def _usage(input_tokens):
-    counts = {
-        'input_tokens': input_tokens,
-        'output_tokens': None,
-        'cache_read_input_tokens': 0,
-        'cache_creation_input_tokens': 0,
+    return {
+        'type': 'usage',
+        'usage': {
+            'input_tokens': input_tokens,
+            'output_tokens': None,
+            'cache_read_input_tokens': 0,
+            'cache_creation_input_tokens': 0,
+        },
+        'session_id': 'runner-session',
     }
-    return {'type': 'usage', 'usage': counts, 'session_id': 'runner-session'}
 
 
 def _terminal(transient):
-    if transient:
+    if not transient:
         return {
             'type': 'terminal',
-            'is_error': True,
-            'api_error_status': 503,
-            'subtype': 'error_during_execution',
+            'is_error': False,
+            'api_error_status': None,
+            'subtype': 'success',
         }
-    return {'type': 'terminal', 'is_error': False, 'api_error_status': None, 'subtype': 'success'}
+    return {
+        'type': 'terminal',
+        'is_error': True,
+        'api_error_status': 503,
+        'subtype': 'error_during_execution',
+    }
 
 
 class _PacketMaker:
-    """Worker packets stamped with the attempt identity taken from the receipt."""
+    """Builds worker packets stamped with the attempt identity read from the receipt."""
 
     def __init__(self, kind, receipt):
         self.identity = {key: receipt[key] for key in IDENTITY_KEYS[kind]}
 
     def worker(self, sequence, source_sequence, body):
-        return G.packet(
+        return observation_fixture.packet(
             {**self.identity, **body},
             sequence=sequence,
             source='worker',
@@ -148,7 +176,7 @@ class _PacketMaker:
 
 
 def _closing_batch(case, make):
-    """The full closing batch of a run that reached its terminal event."""
+    """Everything a run that got to its terminal event sends while closing."""
     complete = {'type': 'worker_complete', 'tool_denials': []}
     if case.kind == 'trial':
         complete['fixture_events'] = []
@@ -156,68 +184,58 @@ def _closing_batch(case, make):
         make.closing_usage(),
         make.engine_event(6, 5, _terminal(case.mode == 'transient')),
         make.worker(7, 6, complete),
-        G.packet(dict(DRAINED), sequence=8, source_sequence=2),
+        observation_fixture.packet(dict(DRAINED), sequence=8, source_sequence=2),
     ]
 
 
 def _observed_order(case):
-    return [sequence for sequence, _ in case.observed]
+    return [sequence for sequence, _event in case.observed]
 
 
 def _packet_sent(case, sequence):
-    return next(item for item in case.sent if item['sequence'] == sequence)
+    return next(packet for packet in case.sent if packet['sequence'] == sequence)
 
 
 def _late_from(case, first):
-    """(sequence, late) for each stored observation at or after ``first``."""
-    return [(row['sequence'], row['late']) for row in case.rows() if row['sequence'] >= first]
+    """(sequence, late) of every stored observation from ``first`` onwards."""
+    stored = case.rows()
+    return [(row['sequence'], row['late']) for row in stored if row['sequence'] >= first]
 
 
 class RunnerEvidenceCases:
     def setUp(self):
         _open_subject(self)
         self.owner = self.fixture.owner
-        self.identifier = self.row[self.kind + '_id']
+        self.identifier = self.row[f'{self.kind}_id']
         self.assets = self.execution.assets
         _reset_script_state(self)
         _redirect_usage_state(self, self.assets.store.path.parent)
-        factories = {'adapter_factory': self.adapter, 'recorder_factory': self.recorder}
-        if self.kind == 'trial':
-            self.runner = TrialRunner(
-                self.execution,
-                context_loader=lambda principal, request: copy.deepcopy(self.fixture.context),
-                live_guard=self.guard,
-                **factories,
-            )
-        else:
-            self.runner = OperationRunner(self.execution, **factories)
+        self.runner = _build_runner(self)
 
     def guard(self, principal, request):
-        """Echo the request hashes back; once revoked, report somebody else's grant."""
-        live = {name: request[name] for name in ('baseline_context_hash', 'target_generations')}
+        """Return the request hashes as the live view; after a revoke, a foreign grant."""
         pins = request['pins']
-        live.update(
-            {name: pins[name] for name in ('scope_hash', 'grant_hash', 'engine_config_hash')}
-        )
+        live = {name: request[name] for name in LIVE_REQUEST_FIELDS}
+        live.update((name, pins[name]) for name in LIVE_PIN_FIELDS)
         if self.revoked:
             live['grant_hash'] = 'f' * 64
         return live
 
     def recorder(self, *args, **kwargs):
-        inner = NativeUsageRecorder(*args, **kwargs)
+        genuine = NativeUsageRecorder(*args, **kwargs)
         case = self
 
         class SpyRecorder:
             def observe(self, event, *, sequence):
-                inner.observe(event, sequence=sequence)
-                # The real recorder has already seen the event; scribbling now must not
-                # reach anything the runner stores.
+                genuine.observe(event, sequence=sequence)
+                # The genuine recorder saw the event first. Changing it afterwards must not
+                # leak into anything the runner keeps.
                 if case.mutate_interpretation and event.get('type') == 'usage':
                     event['usage']['input_tokens'] = 999
                 case.observed.append((sequence, copy.deepcopy(event)))
 
             def finish(self, status):
-                inner.finish(status)
+                genuine.finish(status)
                 case.finished.append(status)
 
         return SpyRecorder()
@@ -226,7 +244,7 @@ class RunnerEvidenceCases:
         case = self
 
         class ScriptedAdapter:
-            """Replays one fixed packet script; ``case.mode`` decides how it ends."""
+            """Plays one fixed packet script; ``case.mode`` picks the ending."""
 
             def verify(self):
                 return dict(SUPPORTED)
@@ -236,48 +254,47 @@ class RunnerEvidenceCases:
                     callable(on_closing_observations), 'native closing evidence callback missing'
                 )
                 make = _PacketMaker(case.kind, receipt)
-                anchored = case.mode != 'missing_anchor'
-                batch = []
+                has_anchor = case.mode != 'missing_anchor'
+                closing_batch = []
 
-                def sent(packet):
+                def record(packet):
                     case.sent.append(packet)
                     return packet
 
                 try:
-                    if anchored:
-                        yield sent(G.offer())
-                        yield sent(
-                            make.worker(
-                                2, 1, {'type': 'worker_ready', 'capability_hash': CAPABILITY}
-                            )
-                        )
+                    if has_anchor:
+                        yield record(observation_fixture.offer())
+                        ready = {'type': 'worker_ready', 'capability_hash': CAPABILITY}
+                        yield record(make.worker(2, 1, ready))
                     await before_engine_start()
                     case.entered.set()
-                    if not anchored:
-                        batch = [make.closing_usage(9, 7)]
+                    if not has_anchor:
+                        closing_batch = [make.closing_usage(9, 7)]
                         return
-                    yield sent(make.worker(3, 2, {'type': 'engine_start_requested'}))
-                    yield sent(make.engine_event(4, 3, _usage(11)))
-                    if case.mode == 'cancel':
+                    yield record(make.worker(3, 2, {'type': 'engine_start_requested'}))
+                    yield record(make.engine_event(4, 3, _usage(11)))
+                    mode = case.mode
+                    if mode == 'cancel':
                         await case.release.wait()
-                    if case.mode == 'timeout':
-                        batch = [make.closing_usage()]
+                    if mode == 'timeout':
+                        closing_batch = [make.closing_usage()]
                         raise TimeoutError('controlled adapter deadline')
-                    if case.mode in ('revoked', 'policy_off'):
-                        case.revoked = case.mode == 'revoked'
+                    if mode in ('revoked', 'policy_off'):
+                        case.revoked = mode == 'revoked'
                         case.assets.set_policy(
                             case.owner, 'off', expected_version=0, event_key='native-runner-off'
                         )
-                    batch = _closing_batch(case, make)
+                    closing_batch = _closing_batch(case, make)
                 finally:
-                    # However the script stopped, one closing batch goes out once allowed.
-                    if not batch and anchored:
-                        batch = [make.closing_usage()]
+                    # Whichever way the script ended, a single closing batch follows once the
+                    # test lets it through.
+                    if has_anchor and not closing_batch:
+                        closing_batch = [make.closing_usage()]
                     case.closing_joined.set()
                     await case.closing_release.wait()
-                    case.sent.extend(copy.deepcopy(batch))
+                    case.sent.extend(copy.deepcopy(closing_batch))
                     case.closed = True
-                    await on_closing_observations(tuple(batch))
+                    await on_closing_observations(tuple(closing_batch))
 
         return ScriptedAdapter()
 
@@ -285,21 +302,18 @@ class RunnerEvidenceCases:
         return await self.runner.run(self.owner, self.identifier)
 
     def rows(self):
-        sql = 'SELECT * FROM improvement_%s_observations WHERE %s_id=? ORDER BY sequence' % (
-            self.kind,
-            self.kind,
-        )
+        kind = self.kind
+        query = f'SELECT * FROM improvement_{kind}_observations WHERE {kind}_id=? ORDER BY sequence'
         with closing(self.execution.store._conn()) as connection:
-            return connection.execute(sql, (self.identifier,)).fetchall()
+            return connection.execute(query, (self.identifier,)).fetchall()
 
     def read(self, sequence):
-        if self.kind != 'trial':
-            return self.runner.evidence.read(self.owner, self.identifier, 1, sequence)
-        return self.execution.read_observation(self.owner, self.identifier, 1, sequence)
+        if self.kind == 'trial':
+            return self.execution.read_observation(self.owner, self.identifier, 1, sequence)
+        return self.runner.evidence.read(self.owner, self.identifier, 1, sequence)
 
     def call(self):
-        first_call = self.row['attempts'][0]['call_id']
-        return self.execution.ledger.get(first_call)
+        return self.execution.ledger.get(self.row['attempts'][0]['call_id'])
 
     async def test_active_raw_envelopes_and_closing_terminal_use_original_global_sequence(self):
         outcome = await self.run_attempt()
@@ -308,32 +322,32 @@ class RunnerEvidenceCases:
         self.assertIn(
             'completed', self.finished, 'closing terminal was not consumed before evaluation'
         )
-        stored = self.rows()
-        self.assertEqual([row['sequence'] for row in stored], list(range(1, 9)))
-        self.assertTrue(all(row['late'] == 0 for row in stored))
+        observations = self.rows()
+        self.assertEqual([row['sequence'] for row in observations], list(range(1, 9)))
+        self.assertTrue(all(row['late'] == 0 for row in observations))
         self.assertEqual(self.read(5), _packet_sent(self, 5))
-        self.assertEqual(self.read(5)['body']['event']['usage']['output_tokens'], None)
+        closing_usage = self.read(5)['body']['event']['usage']
+        self.assertEqual(closing_usage['output_tokens'], None)
         result = outcome.get('result')
-        verdict = result.get('verdict') if result else None
-        self.assertNotEqual(verdict, 'pass')
+        self.assertNotEqual(result.get('verdict') if result else None, 'pass')
 
     async def test_cancel_waits_for_closing_callback_and_keeps_usage_before_lock_release(self):
         self.mode = 'cancel'
         self.closing_release.clear()
-        task = asyncio.create_task(self.run_attempt())
+        attempt = asyncio.create_task(self.run_attempt())
         try:
-            await asyncio.wait_for(self.entered.wait(), 15)
-            task.cancel()
-            await asyncio.wait_for(self.closing_joined.wait(), 15)
-            task.cancel()
+            await asyncio.wait_for(self.entered.wait(), WAIT)
+            attempt.cancel()
+            await asyncio.wait_for(self.closing_joined.wait(), WAIT)
+            attempt.cancel()
             await asyncio.sleep(0.05)
-            # Two cancellations in, the closing callback still keeps the run alive.
-            self.assertFalse(task.done())
+            # Even after a second cancel the closing callback holds the run open.
+            self.assertFalse(attempt.done())
         finally:
             self.closing_release.set()
-            await asyncio.gather(task, return_exceptions=True)
+            await asyncio.gather(attempt, return_exceptions=True)
         with self.assertRaises(asyncio.CancelledError):
-            await task
+            await attempt
         self.assertIn(5, _observed_order(self))
         self.assertIsNotNone(self.call()['engine_at'])
         self.assertEqual(self.call()['counted'], 1)
@@ -360,25 +374,26 @@ class RunnerEvidenceCases:
 
     async def test_active_storage_failure_retains_packet_and_all_closing_usage_then_late(self):
         if self.kind == 'trial':
-            writer, method = self.execution, 'append_observation'
+            writer, method_name = self.execution, 'append_observation'
         else:
-            writer, method = self.runner.evidence, 'append'
-        real_append = getattr(writer, method)
-        failed = []
+            writer, method_name = self.runner.evidence, 'append'
+        genuine_append = getattr(writer, method_name)
+        dropped = []
 
-        def drop_first_live_packet_four(principal, identifier, value, **kwargs):
-            if value['sequence'] == 4 and not kwargs.get('late') and not failed:
-                failed.append(True)
+        def lose_first_live_packet_four(principal, identifier, value, **kwargs):
+            is_target = value['sequence'] == 4 and not kwargs.get('late')
+            if is_target and not dropped:
+                dropped.append(True)
                 raise OSError('controlled actual writer unavailable')
-            return real_append(principal, identifier, value, **kwargs)
+            return genuine_append(principal, identifier, value, **kwargs)
 
-        with patch.object(writer, method, side_effect=drop_first_live_packet_four):
+        with patch.object(writer, method_name, side_effect=lose_first_live_packet_four):
             outcome = await self.run_attempt()
-        self.assertEqual(failed, [True])
+        self.assertEqual(dropped, [True])
         self.assertNotEqual(outcome['status'], 'completed')
         for sequence in (4, 5):
             self.assertIn(sequence, _observed_order(self))
-        # The packet that failed to store is kept as sent and lands later as late history.
+        # The packet that could not be stored is kept as sent and arrives later as late history.
         self.assertEqual(self.read(4), _packet_sent(self, 4))
         self.assertEqual(_late_from(self, 4), [(4, 1), (5, 1)])
 
@@ -387,8 +402,10 @@ class RunnerEvidenceCases:
         outcome = await self.run_attempt()
         self.assertEqual(self.rows(), [])
         self.assertNotEqual(outcome['status'], 'completed')
-        tokens = [(sequence, event['usage']['input_tokens']) for sequence, event in self.observed]
-        self.assertEqual(tokens, [(9, 19)])
+        input_counts = [
+            (sequence, event['usage']['input_tokens']) for sequence, event in self.observed
+        ]
+        self.assertEqual(input_counts, [(9, 19)])
         self.assertEqual(self.call()['counted'], 1)
         self.assertEqual(self.call()['status'], 'interrupted')
 
@@ -407,66 +424,70 @@ class RunnerEvidenceCases:
 
     async def test_concrete_adapter_uses_same_loop_async_verify_and_real_active_authority(self):
         concrete = ClaudeTrialAdapter if self.kind == 'trial' else ClaudeOperationAdapter
-        seen = {}
-        loop = asyncio.get_running_loop()
+        captured = {}
+        test_loop = asyncio.get_running_loop()
         store = self.execution.store
         case = self
 
-        def bind(adapter, assets, principal, *, scope_hash, current, lock=None):
-            seen.update(
+        def capture_binding(adapter, assets, principal, *, scope_hash, current, lock=None):
+            captured.update(
                 assets=assets, principal=principal, scope=scope_hash, current=current, lock=lock
             )
 
-        async def verify_async(adapter):
-            case.assertIs(asyncio.get_running_loop(), loop)
-            seen['same_loop'] = True
-            async with seen['lock']:
+        async def checking_verify_async(adapter):
+            case.assertIs(asyncio.get_running_loop(), test_loop)
+            captured['same_loop'] = True
+            authority = captured['current']
+            async with captured['lock']:
                 with store._Tx(store) as connection:
-                    seen['decision'] = seen['current'](connection, None)
-                # After the policy goes off, the very same callback has to refuse.
+                    captured['decision'] = authority(connection, None)
+                # Once the policy is switched off, that same callback must say no.
                 case.assets.set_policy(
                     case.owner, 'off', expected_version=0, event_key='native-callback-policy-off'
                 )
                 with store._Tx(store) as connection:
                     try:
-                        seen['current'](connection, {'engineering': 'host validated elsewhere'})
-                    except (PermissionError, IM.ConflictError):
-                        seen['revoked_refused'] = True
+                        authority(connection, {'engineering': 'host validated elsewhere'})
+                    except (PermissionError, store_module.ConflictError):
+                        captured['revoked_refused'] = True
             raise OSError('stop after actual authority callback contract')
 
         self.runner.adapter_factory = lambda *args, **kwargs: concrete(*args, **kwargs)
-        sync_verify = AssertionError('concrete runner used sync verifier')
+        sync_refusal = AssertionError('concrete runner used sync verifier')
         with (
-            patch.object(concrete, 'bind_native_authority', bind, create=True),
-            patch.object(concrete, 'verify_async', verify_async, create=True),
-            patch.object(concrete, 'verify', side_effect=sync_verify),
+            patch.object(concrete, 'bind_native_authority', capture_binding, create=True),
+            patch.object(concrete, 'verify_async', checking_verify_async, create=True),
+            patch.object(concrete, 'verify', side_effect=sync_refusal),
         ):
             outcome = await self.run_attempt()
-        self.assertTrue(seen.get('same_loop'), 'concrete adapter async verification not used')
-        self.assertIs(seen['assets'], self.assets)
-        self.assertIs(seen['principal'], self.owner)
-        self.assertEqual(seen['decision'], 'allow')
-        self.assertTrue(seen.get('revoked_refused'))
+        self.assertTrue(captured.get('same_loop'), 'concrete adapter async verification not used')
+        self.assertIs(captured['assets'], self.assets)
+        self.assertIs(captured['principal'], self.owner)
+        self.assertEqual(captured['decision'], 'allow')
+        self.assertTrue(captured.get('revoked_refused'))
 
-        table = 'improvement_trials' if self.kind == 'trial' else 'improvement_operations'
+        is_trial = self.kind == 'trial'
+        subject_table = 'improvement_trials' if is_trial else 'improvement_operations'
         with closing(store._conn()) as connection:
-            subject = connection.execute(
-                'SELECT request_hash FROM ' + table + ' WHERE id=?', (self.identifier,)
+            (request_hash,) = connection.execute(
+                'SELECT request_hash FROM ' + subject_table + ' WHERE id=?', (self.identifier,)
             ).fetchone()
-        if self.kind == 'trial':
+        if is_trial:
             engine = self.fixture.request['engine_config']
         else:
             engine = self.execution.host.selected_engine()
-        scope_fields = {
-            'version': 1,
-            'kind': self.kind,
-            'brain_id': self.owner.brain_id,
-            'subject_id': self.identifier,
-            'attempt': 1,
-            'request_hash': subject['request_hash'],
-            'engine_config_hash': IM._hash(engine),
-        }
-        self.assertEqual(seen['scope'], IM._hash(scope_fields))
+        expected_scope = store_module._hash(
+            {
+                'version': 1,
+                'kind': self.kind,
+                'brain_id': self.owner.brain_id,
+                'subject_id': self.identifier,
+                'attempt': 1,
+                'request_hash': request_hash,
+                'engine_config_hash': store_module._hash(engine),
+            }
+        )
+        self.assertEqual(captured['scope'], expected_scope)
         self.assertEqual(outcome['status'], 'not_run')
         self.assertEqual(self.call()['status'], 'refunded')
 

@@ -1,340 +1,282 @@
-/* chat-pins.js - the pinned-messages bar above the main chat (Partners / Cộng sự, and Chat).
+/* chat-pins.js - pinned answers shown as a bar over the main chat (Partners / Cộng sự, and Chat).
 
-   It is the same bar the Chatbot page shows over customer chats (pin-bar.js), placed above the
-   main chat so a pinned answer is one tap away. Answers could already be pinned (the pin under an
-   answer, app.js doiGhim) but only showed as marks in the outline rail (chat-marks.js); the bar
-   gives them the Zalo layout: the newest pin, "+N pinned" to list them all, "..." with "Move to
-   top" and "Unpin", and a tap that jumps to the answer, loading older pages if it is not shown yet.
+   The Chatbot page already puts this bar over customer chats (pin-bar.js); here the same bar sits
+   over the main chat so a pinned answer is a single tap away. Pinning existed before (the pin under
+   an answer, app.js doiGhim), yet pins only appeared as ticks in the outline rail (chat-marks.js).
+   The bar adds the Zalo layout: the latest pin, "+N pinned" opening the full list, "..." holding
+   "Move to top" and "Unpin", and a tap that scrolls to the answer, paging back if it is not loaded.
 
-   The list comes from GET /sessions/<id>/pins (newest first), so pins older than the loaded part
-   of the chat appear too. It is fetched again when the open chat changes and when a pin is saved
-   (app.js dispatches "nt-pins-saved" on #chatArea).
+   GET /sessions/<id>/pins gives the list newest first, so pins further back than the loaded part
+   of the chat are listed as well. It is read again whenever another chat opens and whenever a pin
+   is saved (app.js fires "nt-pins-saved" on #chatArea).
 
-   Placement: INSIDE #chatArea, sticky at the top, like the outline rail (chat-marks.js decision 2).
-   #chatArea is the one chat node Partners and Chat hand to each other, so the bar moves with it and
-   never needs moving back. It is inserted only when the chat has a pin, because
-   `.transcript:empty::after` is the "type to start" hint and any permanent child would hide it
-   (the same trap as #newMsgBtn). app.js shares what only it knows via window.NaotaChatPinHost. */
-(function () {
+   Where it lives: INSIDE #chatArea, sticky at the top, the same spot as the outline rail
+   (chat-marks.js decision 2). Partners and Chat pass that one node between them, so the bar travels
+   along and is never put back by hand. It is only added while the chat has a pin: the empty-chat
+   prompt is `.transcript:empty::after`, and a child that is always there would hide it (the same
+   catch as #newMsgBtn). What only app.js knows arrives through window.NaotaChatPinHost. */
+(() => {
 	'use strict';
 
-	var started = false;
-	var state = { sid: null, pins: [], open: false, menu: '', seq: 0, sig: null };
-	var STICK_PX = 80; // closer than this to the bottom counts as "reading the newest"
-	var MAX_PAGE_TRIES = 60;
-	var FLASH_MS = 2000;
-	var CLICKABLE = '[data-pin-go],.pb-more,.pb-less,[data-pin-menu],[data-pin-act]';
+	const NEAR_BOTTOM_PX = 80; // nearer than this to the end means the reader follows the newest
+	const PAGE_LIMIT = 60;
+	const GLOW_MS = 2000;
+	const TARGETS = '[data-pin-go],.pb-more,.pb-less,[data-pin-menu],[data-pin-act]';
+	const state = { sid: null, pins: [], open: false, menu: '', seq: 0, sig: null };
+	let started = false;
+	let mutateTimer = null;
 
-	function tw(key, vars) {
-		return window.t ? window.t(key, vars) : key;
-	}
+	const tw = (key, vars) => (window.t ? window.t(key, vars) : key);
+	const icon = (name) => (window.ic ? window.ic(name) : '');
+	const pinHost = () => window.NaotaChatPinHost || null;
+	const chatArea = () => document.getElementById('chatArea');
+	const pinBar = () => {
+		const area = chatArea();
+		return area && area.querySelector(':scope > .chat-pinbar');
+	};
+	const hostSid = () => (pinHost() ? pinHost().sid() : null);
+	const nearest = (target, selector) => (target.closest ? target.closest(selector) : null);
 
-	function icon(name) {
-		return window.ic ? window.ic(name) : '';
-	}
-
-	function pinHost() {
-		return window.NaotaChatPinHost || null;
-	}
-
-	function chatArea() {
-		return document.getElementById('chatArea');
-	}
-
-	function pinBar() {
-		var area = chatArea();
-		return area ? area.querySelector(':scope > .chat-pinbar') : null;
-	}
-
-	function hostSid() {
-		var host = pinHost();
-		return host ? host.sid() : null;
-	}
-
-	function closest(target, selector) {
-		return target.closest ? target.closest(selector) : null;
-	}
-
-	// The author of a pin: the partner open on the Partners page, otherwise Naota.
-	function who(pin) {
+	// Who wrote the pin: the partner open on the Partners page, else Naota.
+	const who = (pin) => {
 		if (pin.role === 'user') return tw('ht.ban');
-		var workspace = window.NaotaWorkspace;
-		var name = workspace && workspace.currentName ? workspace.currentName() : '';
-		return name || 'Naota';
-	}
+		const ws = window.NaotaWorkspace;
+		return (ws && ws.currentName && ws.currentName()) || 'Naota';
+	};
 
-	function preview(pin) {
-		var bars = window.NaotaPinBar;
-		return { icon: '', text: bars ? bars.plain(pin.text) : String(pin.text || '') };
-	}
+	const preview = (pin) => ({
+		icon: '',
+		text: window.NaotaPinBar ? window.NaotaPinBar.plain(pin.text) : String(pin.text || ''),
+	});
 
-	function signature() {
-		var bars = window.NaotaPinBar;
-		var pinsSig = bars ? bars.sig(state.pins) : '';
-		return [pinsSig, state.open ? 1 : 0, state.menu, who({})].join('|');
-	}
+	const signature = () => {
+		const pb = window.NaotaPinBar;
+		return [pb ? pb.sig(state.pins) : '', state.open ? 1 : 0, state.menu, who({})].join('|');
+	};
 
-	function closeAll() {
+	const collapse = () => {
 		state.open = false;
 		state.menu = '';
-	}
+	};
 
-	// Draw or remove the bar; someone reading at the bottom of the chat stays there.
-	function draw(force) {
-		var area = chatArea();
-		var bars = window.NaotaPinBar;
-		if (!area || !bars) return;
-		var bar = pinBar();
+	const redraw = () => draw(true);
+
+	const makeBar = (area) => {
+		const bar = document.createElement('div');
+		bar.className = 'chat-pinbar';
+		bar.addEventListener('click', onClick);
+		bar.addEventListener('keydown', onKey);
+		area.insertBefore(bar, area.firstChild);
+		return bar;
+	};
+
+	// Paint the bar, or take it away; a reader parked at the bottom of the chat stays parked.
+	const draw = (force) => {
+		const area = chatArea();
+		const pb = window.NaotaPinBar;
+		if (!area || !pb) return;
+		let bar = pinBar();
 		if (!state.pins.length) {
 			if (bar) bar.remove();
 			state.sig = null;
 			return;
 		}
 		if (bar && !force && state.sig === signature()) return;
-		var stuckToBottom = area.scrollHeight - area.scrollTop - area.clientHeight < STICK_PX;
-		if (!bar) {
-			bar = document.createElement('div');
-			bar.className = 'chat-pinbar';
-			bar.addEventListener('click', onClick);
-			bar.addEventListener('keydown', onKey);
-			area.insertBefore(bar, area.firstChild);
-		}
+		const parked = area.scrollHeight - area.scrollTop - area.clientHeight < NEAR_BOTTOM_PX;
+		bar = bar || makeBar(area);
 		state.sig = signature();
-		bar.innerHTML = bars.barHtml(state.pins, {
-			open: state.open,
-			menu: state.menu,
-			ic: icon,
-			who: who,
-			preview: preview,
-		});
+		const opts = { open: state.open, menu: state.menu, ic: icon, who, preview };
+		bar.innerHTML = pb.barHtml(state.pins, opts);
 		bar.classList.toggle('open', state.open && state.pins.length > 1);
-		if (stuckToBottom) area.scrollTop = area.scrollHeight;
-	}
+		if (parked) area.scrollTop = area.scrollHeight;
+	};
 
-	function pinsUrl(sid) {
-		return '/sessions/' + encodeURIComponent(sid) + '/pins';
-	}
-
-	// Fetch the open chat's pins; a later fetch (another chat opened meanwhile) takes precedence.
-	function load() {
-		var sid = hostSid();
-		state.seq += 1;
-		var ticket = state.seq;
-		if (sid !== state.sid) closeAll();
+	// Read the open chat's pins; if another chat opened in the meantime its newer read wins.
+	const load = () => {
+		const sid = hostSid();
+		const ticket = ++state.seq;
+		if (sid !== state.sid) collapse();
 		state.sid = sid;
 		if (!sid) {
 			state.pins = [];
 			draw();
 			return Promise.resolve();
 		}
-		return fetch(pinsUrl(sid))
-			.then(function (resp) {
-				return resp.ok ? resp.json() : { pins: [] };
-			})
-			.then(function (data) {
-				if (ticket !== state.seq) return;
-				state.pins = (data && data.pins) || [];
-				if (state.pins.length < 2) state.open = false;
-				draw();
-			})
-			.catch(function () {
-				/* offline: leave the current bar as it is */
+		const listed = (data) => {
+			if (ticket !== state.seq) return;
+			state.pins = (data && data.pins) || [];
+			if (state.pins.length < 2) state.open = false;
+			draw();
+		};
+		return fetch('/sessions/' + encodeURIComponent(sid) + '/pins')
+			.then((resp) => (resp.ok ? resp.json() : { pins: [] }))
+			.then(listed)
+			.catch(() => {
+				/* offline: the bar on screen stays as it is */
 			});
-	}
+	};
 
-	function savePin(mid, body) {
-		var url =
-			'/sessions/' +
-			encodeURIComponent(state.sid) +
-			'/messages/' +
-			encodeURIComponent(mid) +
-			'/pin';
-		return fetch(url, {
+	async function savePin(mid, body) {
+		const route =
+			`/sessions/${encodeURIComponent(state.sid)}` + `/messages/${encodeURIComponent(mid)}/pin`;
+		const resp = await fetch(route, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(body),
-		}).then(function (resp) {
-			var parsed = resp.json().catch(function () {
-				return {};
-			});
-			return parsed.then(function (data) {
-				if (resp.ok && data.ok) return data;
-				return Promise.reject(data.error || resp.status);
-			});
 		});
+		const data = await resp.json().catch(() => ({}));
+		if (resp.ok && data.ok) return data;
+		throw data.error || resp.status;
 	}
 
-	function act(mid, what) {
-		var host = pinHost();
-		var unpin = what === 'unpin';
+	const act = (mid, what) => {
+		const host = pinHost();
+		const unpin = what === 'unpin';
 		state.menu = '';
-		savePin(mid, unpin ? { pinned: false } : { pinned: true, top: true }).then(
-			function () {
-				if (host && unpin) host.mark(mid, false);
-				return load();
-			},
-			function (err) {
-				draw(true);
-				try {
-					alert(tw('pin.err', { err: String(err) }));
-				} catch (e) {
-					/* dialogs blocked */
-				}
-			},
-		);
-	}
+		const saved = () => {
+			if (host && unpin) host.mark(mid, false);
+			return load();
+		};
+		const failed = (err) => {
+			redraw();
+			try {
+				alert(tw('pin.err', { err: String(err) }));
+			} catch (e) {
+				/* dialogs are blocked */
+			}
+		};
+		savePin(mid, unpin ? { pinned: false } : { pinned: true, top: true }).then(saved, failed);
+	};
 
-	function messageNode(mid) {
-		var area = chatArea();
+	const messageNode = (mid) => {
+		const area = chatArea();
 		if (!area) return null;
-		var nodes = area.querySelectorAll('.msg[data-mid]');
-		for (var n = 0; n < nodes.length; n += 1) {
-			if (String(nodes[n].dataset.mid) === String(mid)) return nodes[n];
-		}
-		return null;
-	}
+		const wanted = String(mid);
+		const found = Array.from(area.querySelectorAll('.msg[data-mid]')).find(
+			(el) => String(el.dataset.mid) === wanted,
+		);
+		return found || null;
+	};
 
-	function flash(node) {
+	const glow = (node) => {
 		node.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		node.classList.remove('pin-flash');
-		void node.offsetWidth; // restarts the glow when the same pin is tapped again
+		void node.offsetWidth; // tapping the same pin again restarts the glow
 		node.classList.add('pin-flash');
-		setTimeout(function () {
-			node.classList.remove('pin-flash');
-		}, FLASH_MS);
-	}
+		setTimeout(() => node.classList.remove('pin-flash'), GLOW_MS);
+	};
 
-	// Jump to a pinned answer: load older pages until it is in the chat, then centre and light it.
-	function goTo(mid) {
-		var host = pinHost();
-		var sid = state.sid;
-		var tries = 0;
-		function attempt() {
+	const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+	// Go to a pinned answer: page back through older messages until it shows, then centre and glow.
+	const goTo = (mid) => {
+		const host = pinHost();
+		const sid = state.sid;
+		let tries = 0;
+		const attempt = () => {
 			if (state.sid !== sid) return;
-			var node = messageNode(mid);
-			if (node) {
-				flash(node);
-				return;
-			}
-			if (!host || !host.hasOlder() || tries > MAX_PAGE_TRIES) return;
+			const node = messageNode(mid);
+			if (node) return glow(node);
+			if (!host || !host.hasOlder() || tries > PAGE_LIMIT) return;
 			tries += 1;
-			var next = host.busy()
-				? new Promise(function (done) {
-						setTimeout(done, 150);
-					})
-				: Promise.resolve(host.loadOlder());
-			next.then(attempt, attempt);
-		}
+			const step = host.busy() ? pause(150) : Promise.resolve(host.loadOlder());
+			step.then(attempt, attempt);
+		};
 		attempt();
-	}
+	};
 
-	function toggleMenu(target, e) {
-		var id = target.dataset.pinMenu;
+	const firstIn = (selector) => {
+		const bar = pinBar();
+		return bar && bar.querySelector(selector);
+	};
+
+	const toggleMenu = (target, e) => {
+		const id = target.dataset.pinMenu;
 		state.menu = state.menu === id ? '' : id;
-		draw(true);
-		var bar = pinBar();
-		var firstItem = state.menu && bar && bar.querySelector('.pb-menu .pb-mi');
-		// Keyboard activation (detail 0) moves focus into the menu.
-		if (firstItem && e.detail === 0) firstItem.focus();
-	}
+		redraw();
+		const entry = state.menu && firstIn('.pb-menu .pb-mi');
+		// Opened from the keyboard (detail 0): focus goes into the menu.
+		if (entry && e.detail === 0) entry.focus();
+	};
 
-	function onClick(e) {
-		var target = closest(e.target, CLICKABLE);
+	const onClick = (e) => {
+		const target = nearest(e.target, TARGETS);
 		if (!target) return;
 		e.preventDefault();
-		if (target.hasAttribute('data-pin-act')) {
-			act(target.dataset.mid, target.dataset.pinAct);
-			return;
-		}
-		if (target.hasAttribute('data-pin-menu')) {
-			toggleMenu(target, e);
-			return;
-		}
-		if (target.classList.contains('pb-more')) {
+		if (target.hasAttribute('data-pin-act')) return act(target.dataset.mid, target.dataset.pinAct);
+		if (target.hasAttribute('data-pin-menu')) return toggleMenu(target, e);
+		const list = target.classList;
+		if (list.contains('pb-more')) {
 			state.open = !state.open;
 			state.menu = '';
-			draw(true);
-			return;
+			return redraw();
 		}
-		if (target.classList.contains('pb-less')) {
-			closeAll();
-			draw(true);
-			var bar = pinBar();
-			var more = bar && bar.querySelector('.pb-more');
+		if (list.contains('pb-less')) {
+			collapse();
+			redraw();
+			const more = firstIn('.pb-more');
 			if (more) more.focus();
 			return;
 		}
 		if (state.open || state.menu) {
-			closeAll();
-			draw(true);
+			collapse();
+			redraw();
 		}
 		goTo(target.dataset.pinGo);
-	}
+	};
 
-	function onKey(e) {
+	const onKey = (e) => {
 		if (e.key !== 'Escape' || !(state.menu || state.open)) return;
 		e.preventDefault();
 		e.stopPropagation();
-		var menuWas = state.menu;
+		const openMenu = state.menu;
 		state.menu = '';
-		if (!menuWas) state.open = false;
-		draw(true);
-		var bar = pinBar();
-		var trigger = menuWas && bar && bar.querySelector('[data-pin-menu="' + menuWas + '"]');
-		if (trigger) trigger.focus();
-	}
+		if (!openMenu) state.open = false;
+		redraw();
+		const opener = openMenu && firstIn('[data-pin-menu="' + openMenu + '"]');
+		if (opener) opener.focus();
+	};
 
-	// Clicking anywhere else closes the menu and the expanded list.
-	function onOutside(ev) {
+	// A press anywhere outside shuts the menu and the opened list.
+	const onOutside = (ev) => {
 		if (!(state.menu || state.open)) return;
-		var bar = pinBar();
+		const bar = pinBar();
 		if (!bar || !bar.contains(ev.target)) {
-			closeAll();
-			draw(true);
-			return;
-		}
-		if (state.menu && !closest(ev.target, '.pb-menu, [data-pin-menu]')) {
+			collapse();
+			redraw();
+		} else if (state.menu && !nearest(ev.target, '.pb-menu, [data-pin-menu]')) {
 			state.menu = '';
-			draw(true);
+			redraw();
 		}
-	}
+	};
 
-	// #chatArea's children change when a chat opens, clears or redraws: a different chat is fetched
-	// afresh, and the same chat gets its bar back if a redraw removed it.
-	var mutateTimer = null;
-	function onMutate() {
+	// The children of #chatArea change when a chat opens, empties or repaints: another chat is
+	// read fresh, while the same chat gets its bar back after a repaint dropped it.
+	const onMutate = () => {
 		clearTimeout(mutateTimer);
-		mutateTimer = setTimeout(function () {
+		mutateTimer = setTimeout(() => {
 			if (hostSid() !== state.sid) load();
-			else if (state.pins.length && !pinBar()) draw(true);
+			else if (state.pins.length && !pinBar()) redraw();
 		}, 120);
-	}
+	};
 
-	function start() {
-		var area = chatArea();
+	const start = () => {
+		const area = chatArea();
 		if (!area || started) return;
 		started = true;
 		try {
 			new MutationObserver(onMutate).observe(area, { childList: true });
 		} catch (err) {
-			/* old browser: no bar */
+			/* old browser: no bar at all */
 		}
-		area.addEventListener('nt-pins-saved', function () {
-			load();
-		});
+		area.addEventListener('nt-pins-saved', () => load());
 		document.addEventListener('mousedown', onOutside, true);
 		load();
-	}
+	};
 
 	if (typeof document !== 'undefined') {
 		if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
 		else start();
 	}
-	if (typeof window !== 'undefined') {
-		window.NaotaChatPins = {
-			reload: function () {
-				return load();
-			},
-		};
-	}
+	if (typeof window !== 'undefined') window.NaotaChatPins = { reload: () => load() };
 })();

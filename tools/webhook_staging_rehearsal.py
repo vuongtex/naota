@@ -20,10 +20,10 @@ Passing here does not make any adapter "production verified".
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sqlite3
-import signal
 import socket
 import subprocess
 import sys
@@ -55,9 +55,12 @@ def refuse_model(*args, **kwargs):
 import main
 import uvicorn
 
-main.webhook_feature.deps.run_task = refuse_model
-main.webhook_feature.deps.run_workflow = refuse_model
-main.incident_desk.deps.ask = refuse_model
+for deps, name in (
+    (main.webhook_feature.deps, "run_task"),
+    (main.webhook_feature.deps, "run_workflow"),
+    (main.incident_desk.deps, "ask"),
+):
+    setattr(deps, name, refuse_model)
 uvicorn.run(
     main.app,
     host="127.0.0.1",
@@ -108,6 +111,10 @@ FINAL = (
 )
 
 results: list = []
+# Pauses the scenarios rely on, in seconds.
+_SLOW_REPLY = 6  # the /slow receiver, long enough to kill the host mid-delivery
+_QUOTA_WINDOW = 62  # one per-minute quota window plus a margin
+_BREAKER_SETTLE = 3  # lets the last failed deliveries land before reading health
 
 
 def check(name: str, ok: bool, detail='') -> None:
@@ -119,47 +126,58 @@ def check(name: str, ok: bool, detail='') -> None:
 
 # Local receivers
 
-LOG: list = []
-LOG_LOCK = threading.Lock()
+
+class _DeliveryLog:
+    """Every POST the receivers got, shared by the server threads."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._entries: list = []
+
+    def add(self, entry: dict) -> None:
+        with self._lock:
+            self._entries.append(entry)
+
+    def under(self, prefix: str) -> list:
+        with self._lock:
+            return [entry for entry in self._entries if entry['path'].startswith(prefix)]
+
+
+_DELIVERIES = _DeliveryLog()
 
 
 class Receiver(BaseHTTPRequestHandler):
     def log_message(self, *a):
-        pass
+        """Keep the rehearsal output to PASS/FAIL lines only."""
 
     def do_POST(self):
         length = int(self.headers.get('content-length') or 0)
         payload = self.rfile.read(length) if length else b''
         event_id = self.headers.get('X-Naota-Event-Id') or ''
-        delivery_id = self.headers.get('X-Naota-Delivery-Id') or event_id
-        with LOG_LOCK:
-            LOG.append(
-                {
-                    'path': self.path,
-                    'delivery': delivery_id,
-                    'event': event_id,
-                    'at': time.time(),
-                    'len': len(payload),
-                }
-            )
+        _DELIVERIES.add(
+            {
+                'path': self.path,
+                'delivery': self.headers.get('X-Naota-Delivery-Id') or event_id,
+                'event': event_id,
+                'at': time.time(),
+                'len': len(payload),
+            }
+        )
         if self.path.startswith('/slow'):
-            time.sleep(6)
+            time.sleep(_SLOW_REPLY)
         status = 500 if self.path.startswith('/fail') else 200
         reply = json.dumps({'ok': status == 200}).encode()
         self.send_response(status)
         self.send_header('content-type', 'application/json')
         self.send_header('content-length', str(len(reply)))
         self.end_headers()
-        try:
+        # The host may be killed during the call (part 1.2), which is exactly what is tested.
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
             self.wfile.write(reply)
-        except (BrokenPipeError, ConnectionResetError):
-            # The host was killed during the call (part 1.2), which is exactly what is tested.
-            pass
 
 
 def hits(prefix: str) -> list:
-    with LOG_LOCK:
-        return [entry for entry in LOG if entry['path'].startswith(prefix)]
+    return _DELIVERIES.under(prefix)
 
 
 def free_port() -> int:
@@ -206,16 +224,23 @@ class Host:
             stdout=subprocess.DEVNULL,
             stderr=open(self.state / 'host.log', 'ab'),
         )
-        # Up to about a minute for the app to answer.
-        for _ in range(300):
-            if self._ready():
-                return
+        # Up to about a minute for the app to answer: 300 tries, 0.2 s apart.
+        tries_left = 300
+        while tries_left and not self._ready():
+            tries_left -= 1
             time.sleep(0.2)
-        raise RuntimeError('the host did not start (see host.log)')
+        if not tries_left:
+            raise RuntimeError('the host did not start (see host.log)')
 
     def kill9(self) -> None:
-        self.proc.send_signal(signal.SIGKILL)
+        # Popen.kill() is SIGKILL on POSIX: no shutdown hook of the app gets to run.
+        self.proc.kill()
         self.proc.wait(timeout=10)
+
+    def crash_and_restart(self) -> None:
+        """A hard kill, then a fresh host on the SAME state folder."""
+        self.kill9()
+        self.start()
 
     def stop(self) -> None:
         if not self.proc or self.proc.poll() is not None:
@@ -240,8 +265,7 @@ class Host:
 
     def send(self, hid: str, token: str, doc, key: str = '') -> tuple:
         headers = {'X-Naota-Token': token, 'content-type': 'application/json'}
-        if key:
-            headers['Idempotency-Key'] = key
+        headers.update({'Idempotency-Key': key} if key else {})
         response = httpx.post(
             f'{self.base}/hooks/{hid}',
             content=json.dumps(doc).encode(),
@@ -303,8 +327,7 @@ def _part1_burst(host: Host, rport: int) -> None:
     accepted = []
     for number in range(20):
         if number == 10:
-            host.kill9()
-            host.start()
+            host.crash_and_restart()
         status, body = host.send(hid, token, {'n': number})
         if status == 202:
             accepted.append(body['event_id'])
@@ -338,8 +361,7 @@ def _part1_slow_kill(host: Host, rport: int, state: Path) -> None:
     status, body = host.send(hid, token, {'n': 'slow'})
     eid = body.get('event_id') if isinstance(body, dict) else ''
     _wait_until(lambda: hits('/slow'), 30, 0.1)
-    host.kill9()
-    host.start()
+    host.crash_and_restart()
     event = _wait_one(host, eid, timeout=400, want=('unknown', 'done', 'failed'))
     branch = (event.get('branches') or [{}])[0]
     slow_sends = len(hits('/slow'))
@@ -354,10 +376,12 @@ def _part1_slow_kill(host: Host, rport: int, state: Path) -> None:
         },
     )
     notices = []
-    deadline = time.time() + 60
-    while time.time() < deadline and not notices:
-        notices = _owner_notices(state, eid)
-        time.sleep(1)
+
+    def notice_queued():
+        notices[:] = _owner_notices(state, eid)
+        return bool(notices)
+
+    _wait_until(notice_queued, 60, 1)
     check(
         '1.2 the owner is told (a notice queued and sent for that event)',
         bool(notices) and notices[0][0] == 'sent',
@@ -374,7 +398,7 @@ def _part1_quota(host: Host, rport: int) -> None:
     )
     first, _ = host.send(hid, token, {'n': 1}, key='k-1')
     second, _ = host.send(hid, token, {'n': 2}, key='k-2')
-    time.sleep(62)
+    time.sleep(_QUOTA_WINDOW)
     resent, resent_body = host.send(hid, token, {'n': 2}, key='k-2')
     duplicate = isinstance(resent_body, dict) and resent_body.get('duplicate')
     check(
@@ -435,7 +459,7 @@ def _part4_breaker(host: Host, rport: int) -> None:
     for number in range(7):
         _, body = host.send(hid, token, {'n': number})
         host.wait([body['event_id']], timeout=60, want=FINAL + ('retry', 'queued'))
-    time.sleep(3)
+    time.sleep(_BREAKER_SETTLE)
     _, health = host.api('GET', '/webhooks/health')
     failures = len(hits('/fail'))
     check(
@@ -518,33 +542,37 @@ def _arguments():
     return parser.parse_args()
 
 
+def _run_parts(app: Host, receiver_port: int, state: Path, marker: Path) -> None:
+    app.start()
+    _part1_burst(app, receiver_port)
+    _part1_slow_kill(app, receiver_port, state)
+    _part1_quota(app, receiver_port)
+    rules_hook = _part2_rules(app, receiver_port)
+    _part4_breaker(app, receiver_port)
+    _part4_ai_budget(app, marker)
+    _part4_export(app, rules_hook)
+    _part4_narrow_ui(app, state)
+    check(
+        'no model path reached in the whole run',
+        not marker.exists(),
+        marker.read_text() if marker.exists() else '',
+    )
+
+
 def main() -> int:
     args = _arguments()
-    rport = free_port()
-    receivers = ThreadingHTTPServer(('127.0.0.1', rport), Receiver)
+    receiver_port = free_port()
+    receivers = ThreadingHTTPServer(('127.0.0.1', receiver_port), Receiver)
     threading.Thread(target=receivers.serve_forever, daemon=True).start()
     state = Path(tempfile.mkdtemp(prefix='naota-rehearsal-'))
     marker = state / 'model-calls.txt'
-    host = Host(state, marker)
     began = time.time()
-    try:
-        host.start()
-        _part1_burst(host, rport)
-        _part1_slow_kill(host, rport, state)
-        _part1_quota(host, rport)
-        rules_hook = _part2_rules(host, rport)
-        _part4_breaker(host, rport)
-        _part4_ai_budget(host, marker)
-        _part4_export(host, rules_hook)
-        _part4_narrow_ui(host, state)
-        check(
-            'no model path reached in the whole run',
-            not marker.exists(),
-            marker.read_text() if marker.exists() else '',
-        )
-    finally:
-        host.stop()
-        receivers.shutdown()
+    with contextlib.ExitStack() as cleanup:
+        # Unwound last in, first out: the host stops before the receivers do.
+        cleanup.callback(receivers.shutdown)
+        app = Host(state, marker)
+        cleanup.callback(app.stop)
+        _run_parts(app, receiver_port, state, marker)
     report = {
         'sha': _short_sha(),
         'seconds': round(time.time() - began),
@@ -552,9 +580,8 @@ def main() -> int:
         'results': results,
     }
     if args.out:
-        Path(args.out).write_text(
-            json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8'
-        )
+        text = json.dumps(report, ensure_ascii=False, indent=2)
+        Path(args.out).write_text(text, encoding='utf-8')
     failed = [entry['step'] for entry in results if not entry['pass']]
     keep_state = bool(failed) or args.keep
     if not keep_state:

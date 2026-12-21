@@ -20,158 +20,148 @@ const SHELL_PREFIX = 'naota-khung-';
 const DICTIONARY = /^\/static\/i18n\/[a-z]{2,3}\.json$/;
 const ICON = '/static/icon-192.png';
 const ASK_TIMEOUT_MS = 600;
+// Answers that only say "nothing is serving yet": the gateway codes, and Cloudflare's 520 to 530.
+const GATEWAY_DOWN = [502, 503, 504];
 
-// statuses that mean "the server is not up yet", as opposed to a real answer
-function serverDown(status) {
-	return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
-}
+const serverDown = (status) => GATEWAY_DOWN.includes(status) || (status >= 520 && status <= 530);
 
-// The cache key of a request the fallback covers, or "" for any request it must leave alone.
+// Cache key for a request the fallback looks after. Anything else gets "" and is not touched.
 function shellKey(req) {
-	if (req.method !== 'GET') return '';
-	const u = new URL(req.url);
-	if (u.origin !== self.location.origin) return '';
+	const u = req.method === 'GET' ? new URL(req.url) : null;
+	if (!u || u.origin !== self.location.origin) return '';
 	if (req.mode === 'navigate' && u.pathname === '/') return u.origin + '/';
 	if (DICTIONARY.test(u.pathname)) return u.origin + u.pathname;
 	return '';
 }
 
+// A rename of SHELL_CACHE leaves the previous version's cache behind; clear those out.
 async function dropOldShells() {
-	// caches left by an earlier version (SHELL_CACHE renamed) are removed
-	const names = await caches.keys();
-	for (const name of names) {
-		if (name.indexOf(SHELL_PREFIX) === 0 && name !== SHELL_CACHE) await caches.delete(name);
-	}
+	const stale = (await caches.keys()).filter(
+		(name) => name.startsWith(SHELL_PREFIX) && name !== SHELL_CACHE,
+	);
+	for (const name of stale) await caches.delete(name);
 }
 
 async function networkFirst(request, key) {
 	let fresh;
+	let failure;
 	try {
 		fresh = await fetch(request);
 	} catch (offline) {
-		const kept = await caches.match(key);
-		if (kept) return kept;
-		throw offline;
+		failure = offline;
 	}
-	if (fresh.ok && !fresh.redirected) {
+	if (fresh && fresh.ok && !fresh.redirected) {
 		const shell = await caches.open(SHELL_CACHE);
 		await shell.put(key, fresh.clone()).catch(() => {});
 		return fresh;
 	}
-	if (serverDown(fresh.status)) {
-		const kept = await caches.match(key);
-		if (kept) return kept;
-	}
+	// From here the server either did not answer or answered with something not worth keeping.
+	const unreachable = !fresh || serverDown(fresh.status);
+	const kept = unreachable ? await caches.match(key) : undefined;
+	if (kept) return kept;
+	if (!fresh) throw failure;
 	return fresh;
 }
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => {
-	event.waitUntil(dropOldShells().then(() => self.clients.claim()));
-});
+self.addEventListener('activate', (event) =>
+	event.waitUntil(dropOldShells().then(() => self.clients.claim())),
+);
 
 self.addEventListener('fetch', (event) => {
 	const key = shellKey(event.request);
-	// no respondWith: the browser carries on as if there were no service worker
+	// Without respondWith the browser behaves exactly as if no service worker existed.
 	if (key) event.respondWith(networkFirst(event.request, key));
 });
 
-// The chat a tab is showing (push.js replies); null when no reply comes within ASK_TIMEOUT_MS.
-function askSession(client) {
-	return new Promise((resolve) => {
-		let settled = false;
-		const settle = (value) => {
-			if (settled) return;
-			settled = true;
-			resolve(value);
-		};
-		const channel = new MessageChannel();
-		channel.port1.onmessage = (msg) => settle(String((msg.data && msg.data.session_id) || ''));
-		setTimeout(() => settle(null), ASK_TIMEOUT_MS);
-		try {
-			client.postMessage({ type: 'naota-which-session' }, [channel.port2]);
-		} catch (e) {
-			settle(null);
-		}
+// Which chat a tab has on screen (push.js answers). null if nothing comes back within ASK_TIMEOUT_MS.
+const askSession = (client) => {
+	const channel = new MessageChannel();
+	const answered = new Promise((resolve) => {
+		channel.port1.onmessage = (msg) => resolve(String((msg.data && msg.data.session_id) || ''));
 	});
-}
-
-function windows() {
-	return self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-}
-
-function readPush(data) {
+	const gaveUp = new Promise((resolve) => setTimeout(resolve, ASK_TIMEOUT_MS, null));
 	try {
-		return data ? data.json() : {};
-	} catch (e) {
-		return { body: (data && data.text()) || '' };
+		client.postMessage({ type: 'naota-which-session' }, [channel.port2]);
+	} catch (unreachable) {
+		return Promise.resolve(null);
 	}
-}
+	return Promise.race([answered, gaveUp]);
+};
 
-// quiet_if_visible: the server sets it for something the owner may already be watching (a long chat turn that has
-// just ended). A device where Naota is open and in front of them needs no notification: the answer is on screen.
+const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+// A push that is not JSON is shown as plain text.
+const readPush = (data) => {
+	if (!data) return {};
+	try {
+		return data.json();
+	} catch (notJson) {
+		return { body: data.text() || '' };
+	}
+};
+
+// quiet_if_visible comes from the server for things the owner is probably looking at already, such as a long chat
+// turn that just finished. With Naota open and in front on this device the answer is on screen, so stay silent.
 async function ownerIsWatching(d) {
 	if (!d.quiet_if_visible) return false;
 	const front = (await windows()).filter((c) => c.visibilityState === 'visible' && c.focused);
-	if (!front.length) return false;
-	// session_id (2026-11-17): only a tab showing THAT chat counts as watching, so another chat on screen still gets
-	// the notice. A tab that does not reply (an older page) keeps the old rule: in front means watching.
-	if (!d.session_id) return true;
-	const shown = await Promise.all(front.map(askSession));
-	return shown.some((sid) => sid === null || sid === d.session_id);
+	// session_id (2026-11-17): watching means a tab showing THAT chat; with a different chat on screen the notice
+	// still goes out. A tab that never replies (an older page) falls back to the old rule, in front = watching.
+	if (!front.length || !d.session_id) return front.length > 0;
+	const replies = await Promise.all(front.map((tab) => askSession(tab)));
+	return replies.some((sid) => sid === null || sid === d.session_id);
 }
 
 self.addEventListener('push', (event) => {
 	const d = readPush(event.data);
-	const options = {
-		body: d.body || '',
-		icon: ICON,
-		badge: ICON,
-		// a notification with the same tag REPLACES the older one instead of stacking; the server tags by inbox item,
-		// so every result is one line and a resend never doubles it
-		tag: d.tag || 'naota',
-		data: { url: d.url || '/', nid: d.nid || '' },
-		renotify: true,
-	};
-	event.waitUntil(
-		ownerIsWatching(d).then((watching) => {
-			if (!watching) return self.registration.showNotification(d.title || 'Naota', options);
-		}),
-	);
+	const show = () =>
+		self.registration.showNotification(d.title || 'Naota', {
+			body: d.body || '',
+			icon: ICON,
+			badge: ICON,
+			renotify: true,
+			// Same tag = the new notification REPLACES the old one, no stacking. The server tags per inbox item, so
+			// each result stays one line and sending it again never doubles it.
+			tag: d.tag || 'naota',
+			data: { url: d.url || '/', nid: d.nid || '' },
+		});
+	event.waitUntil(ownerIsWatching(d).then((watching) => (watching ? undefined : show())));
 });
 
-// What the owner did with a push: taps and swipes teach Naota which kinds deserve a buzz (server/push_policy.py).
-// Fire and forget; a lost report is only one data point fewer.
-function engage(notification, ev) {
-	const nid = notification && notification.data && notification.data.nid;
-	if (!nid) return Promise.resolve();
-	return fetch('/push/engage', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ nid: nid, ev: ev }),
-	}).catch(() => {});
-}
+// Reports what the owner did with a push. Taps and swipes are how Naota learns which kinds are worth a buzz
+// (server/push_policy.py). Nobody waits on the result: one lost report is one data point less.
+const engage = (notification, ev) => {
+	const nid = ((notification && notification.data) || {}).nid;
+	return nid
+		? fetch('/push/engage', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ nid, ev }),
+			}).catch(() => {})
+		: Promise.resolve();
+};
 
-self.addEventListener('notificationclose', (event) => {
-	event.waitUntil(engage(event.notification, 'close'));
-});
+self.addEventListener('notificationclose', (event) =>
+	event.waitUntil(engage(event.notification, 'close')),
+);
 
 async function openFrom(notification, url) {
 	await engage(notification, 'open');
-	// If Naota is already open somewhere, FOCUS that tab and tell it to open the inbox item. A second tab would leave
-	// the owner with two copies of Naota side by side, each on its own chat, and no idea why.
-	for (const c of await windows()) {
-		if (!c.url || new URL(c.url).origin !== self.location.origin) continue;
-		try {
-			c.postMessage({ type: 'naota-open-inbox', url: url });
-		} catch (e) {}
-		return c.focus();
+	// Naota already open somewhere: FOCUS that tab and have it open the inbox item. Opening a second tab would give
+	// the owner two Naotas next to each other, each in a different chat, with no clue how that happened.
+	const c = (await windows()).find((w) => w.url && new URL(w.url).origin === self.location.origin);
+	if (!c) return self.clients.openWindow(url);
+	try {
+		c.postMessage({ type: 'naota-open-inbox', url });
+	} catch (closing) {
+		// the tab is going away; focusing it below is still worth a try
 	}
-	return self.clients.openWindow(url);
+	return c.focus();
 }
 
 self.addEventListener('notificationclick', (event) => {
-	const note = event.notification;
-	note.close();
-	event.waitUntil(openFrom(note, (note.data && note.data.url) || '/'));
+	const { notification } = event;
+	notification.close();
+	event.waitUntil(openFrom(notification, (notification.data && notification.data.url) || '/'));
 });

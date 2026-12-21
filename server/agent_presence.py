@@ -1,21 +1,19 @@
-"""Giữ sổ Auto khớp với những file trợ lý thật sự đang có trong bộ não.
+"""Đối chiếu sổ Auto của host với các file trợ lý đang thật sự nằm trong bộ não.
 
-Chỉ một hàm, `sync`, cho mọi chỗ host nhìn vào các trợ lý của một bộ não (danh sách Auto ở trang
-Partners, lúc cài hay gỡ một gói). Nó làm ba việc, đều là sổ sách riêng của host:
+Mọi chỗ host xem danh sách trợ lý của một bộ não (danh sách Auto ở trang Partners, lúc cài hay gỡ
+gói) đều đi qua một hàm duy nhất là `sync`. Hàm này chỉ sửa sổ sách của host, gồm ba việc:
 
-1. Khoá `active` mà file đã mất thì thành `missing` (như trước: mọi cổng của khoá đó đóng lại).
-2. Khoá `active` còn file thì được ghi nguồn gốc: gói Store đã đặt file đó (chưa ai sửa), hoặc để
-   trống khi file là của chính người dùng.
-3. Khoá `missing` mà file đã trở lại thì được nhận lại không cần hỏi khi chẳng có gì phải quyết
-   (`GoalStore.agent_restore`): cùng gói đặt lại đúng file của nó, hoặc Auto đang tắt và không có
-   mục tiêu nào mở.
+1. Trợ lý đang `active` mà file không còn: chuyển sang `missing`, mọi cổng của khoá đó đóng lại.
+2. Trợ lý đang `active` còn file: ghi lại nguồn gốc, là gói Store đã đặt file (khi file chưa bị
+   sửa) hoặc để trống khi file do người dùng tự viết.
+3. Trợ lý đang `missing` mà file đã quay lại: tự nhận lại khi chẳng có gì cần chủ quyết
+   (`GoalStore.agent_restore`), tức là đúng gói cũ đặt lại đúng file của nó, hoặc Auto đang tắt
+   và không còn mục tiêu nào mở.
 
-Vì sao (chủ báo 11/11/2026): gỡ rồi cài lại một gói Store làm cả 17 trợ lý của nó nằm ở "Auto: cần
-xác nhận", bấm từng thẻ một, lần cài lại nào cũng vậy. Câu hỏi đó có để một file khác mang tên cũ
-không thừa hưởng được Auto đang chạy. Gói đặt lại trợ lý của chính nó không phải trường hợp ấy, trợ
-lý tắt Auto mà không có gì đang mở cũng không phải."""
-
-from __future__ import annotations
+Lý do (chủ báo 11/11/2026): mỗi lần gỡ rồi cài lại một gói Store, cả 17 trợ lý của gói đều rơi vào
+"Auto: cần xác nhận" và chủ phải bấm từng thẻ. Câu hỏi xác nhận có để chặn một file lạ trùng tên
+thừa hưởng Auto đang chạy; gói đặt lại trợ lý của chính nó, hay trợ lý tắt Auto mà không có việc
+gì đang mở, không thuộc trường hợp đó."""
 
 import sys
 
@@ -23,66 +21,86 @@ ORIGIN_PACK = 'pack:'
 
 
 def pack_map(root: str) -> dict:
-    """{slug: id gói} của các trợ lý gói chưa bị sửa trong bộ não này; rỗng khi không đọc được sổ gói."""
+    """Trả {slug: id gói} cho các trợ lý của gói còn nguyên trong bộ não; {} khi sổ gói không đọc được."""
     try:
         import pack_vault
 
-        return pack_vault.agent_packs(root)
-    except Exception as error:  # noqa: BLE001 - sổ gói hỏng không được làm hỏng danh sách Auto
-        print(f'[agent presence] pack ledger: {type(error).__name__}: {error}', file=sys.stderr)
-        return {}
+        owners = pack_vault.agent_packs(root)
+    except Exception as exc:  # noqa: BLE001 - sổ gói hỏng thì danh sách Auto vẫn phải hiện
+        print(f'[agent presence] pack ledger: {type(exc).__name__}: {exc}', file=sys.stderr)
+        owners = {}
+    return owners
+
+
+def _manifest_names(packs_mod, folder, pack_id: str) -> dict:
+    """Đọc manifest đầu tiên có trong thư mục gói và trả bảng tên theo ngôn ngữ."""
+    manifest_path = None
+    for file_name in packs_mod.MANIFEST_TEN:
+        candidate = folder / file_name
+        if candidate.is_file():
+            manifest_path = candidate
+            break
+    doc = packs_mod._doc_file(manifest_path) if manifest_path else {}
+    name_field = doc.get('name') if isinstance(doc, dict) else None
+    return packs_mod._ngon_ngu(name_field, pack_id)
 
 
 def pack_name(pack_id: str) -> str:
-    """Tên gói đúng như thẻ Store hiện, theo ngôn ngữ người đọc; trả id khi không đọc được gói.
+    """Tên gói như thẻ Store hiện, theo ngôn ngữ người đọc; không đọc được gói thì trả lại id.
 
-    Đọc từ manifest chứ không từ `packs.installed()`: gói đang tắt nằm trong đó mà không có tên,
-    trong khi trợ lý của nó vẫn ở trong bộ não và có thể vẫn đang chờ."""
-    fallback = str(pack_id)
+    Tên lấy từ manifest chứ không từ `packs.installed()`, vì gói đang tắt có mặt ở đó mà không có
+    tên, trong khi trợ lý của nó vẫn ở trong bộ não và có thể đang chờ xác nhận."""
+    as_text = str(pack_id)
     try:
         import localefmt
-        import packs
+        import packs as packs_mod
 
-        folder = packs.PACKS_DIR / fallback
-        if packs.PACKS_DIR.resolve() not in folder.resolve().parents:
-            return fallback
-        candidates = (folder / filename for filename in packs.MANIFEST_TEN)
-        manifest = next((path for path in candidates if path.is_file()), None)
-        data = packs._doc_file(manifest) if manifest else {}
-        raw_name = data.get('name') if isinstance(data, dict) else None
-        names = packs._ngon_ngu(raw_name, fallback)
-        vietnamese = packs._chon(names, 'vi') or fallback
-        return localefmt.chu(vietnamese, names.get('en') or vietnamese)
+        base = packs_mod.PACKS_DIR
+        folder = base / as_text
+        # Chặn id kiểu "../x" trỏ ra ngoài thư mục gói.
+        if base.resolve() in folder.resolve().parents:
+            by_lang = _manifest_names(packs_mod, folder, as_text)
+            vi_name = packs_mod._chon(by_lang, 'vi') or as_text
+            return localefmt.chu(vi_name, by_lang.get('en') or vi_name)
     except Exception:  # noqa: BLE001
-        return fallback
+        pass
+    return as_text
+
+
+def _revive(store, root: str, agent_key, origin: str) -> bool:
+    """Thử nhận lại một trợ lý `missing` vừa có file. Nhận được mà Auto đang bật thì đánh thức mục
+    tiêu của nó. Trả True khi đã nhận lại."""
+    revived = store.agent_restore(root, agent_key, origin=origin)
+    if revived is None:
+        return False
+    if revived['enabled']:
+        store.wake_agent_goals(root, agent_key, 'trợ lý có file trở lại')
+    return True
 
 
 def sync(store, root: str, slugs, packs=None) -> dict:
-    """Đưa sổ của bộ não `root` về khớp với `slugs`, các trợ lý đang có file ngay lúc này.
+    """Cho sổ của bộ não `root` khớp với `slugs`, danh sách trợ lý đang có file lúc này.
 
-    `packs` là `pack_map(root)` khi nơi gọi đã có sẵn. Trả {"missing": [slug], "restored": [slug]}
-    để nơi gọi biết có gì đổi không. Trợ lý được nhận lại mà Auto đang bật thì mục tiêu của nó được
-    đánh thức, giống như khi chủ tự bấm "cùng trợ lý"."""
-    present = {str(slug) for slug in slugs or ()}
-    owners = pack_map(root) if packs is None else packs
-    recorded = store.agent_origins(root)
-    changes = {'missing': [], 'restored': []}
-    for entry in store.agents(root):
-        key = entry['agent_key']
-        slug = entry['slug']
-        status = entry['status']
-        origin = ORIGIN_PACK + owners[slug] if slug in owners else ''
-        on_disk = slug in present
-        if status == 'active' and not on_disk:
-            store.agent_mark_missing(root, key)
-            changes['missing'].append(slug)
+    `packs` là kết quả `pack_map(root)` nếu nơi gọi đã có. Trả {"missing": [slug], "restored": [slug]}
+    để nơi gọi biết có gì thay đổi. Trợ lý vừa được nhận lại mà Auto đang bật thì mục tiêu của nó
+    được đánh thức, như khi chủ tự bấm "cùng trợ lý"."""
+    on_disk = set()
+    for slug in slugs or ():
+        on_disk.add(str(slug))
+    pack_of = packs if packs is not None else pack_map(root)
+    known_origin = store.agent_origins(root)
+    gone = []
+    back = []
+    for row in store.agents(root):
+        agent_key, slug, status = row['agent_key'], row['slug'], row['status']
+        origin = (ORIGIN_PACK + pack_of[slug]) if slug in pack_of else ''
+        has_file = slug in on_disk
+        if status == 'active' and not has_file:
+            store.agent_mark_missing(root, agent_key)
+            gone.append(slug)
         elif status == 'active':
-            if recorded.get(key, '') != origin:
-                store.agent_set_origin(root, key, origin)
-        elif status == 'missing' and on_disk:
-            restored = store.agent_restore(root, key, origin=origin)
-            if restored is not None:
-                changes['restored'].append(slug)
-                if restored['enabled']:
-                    store.wake_agent_goals(root, key, 'trợ lý có file trở lại')
-    return changes
+            if known_origin.get(agent_key, '') != origin:
+                store.agent_set_origin(root, agent_key, origin)
+        elif status == 'missing' and has_file and _revive(store, root, agent_key, origin):
+            back.append(slug)
+    return {'missing': gone, 'restored': back}

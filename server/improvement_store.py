@@ -1,7 +1,7 @@
-"""Owner-only, append-only history of improvable assets (M0), kept in the resonance database.
+"""History of the assets an owner can improve (M0): owner only, append only, in the resonance DB.
 
-Nothing here runs an engine, edits a canonical file or activates a revision. Reading never
-creates the improvement tables and never writes a default policy.
+No engine runs from here, no canonical file is edited and no revision gets activated. A read
+never creates the improvement tables, and it never writes a default policy either.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -120,16 +120,17 @@ def _brain(principal) -> str:
 
 def _schema_version(store) -> int:
     with closing(store._conn()) as db:
-        if db.execute(_FIND_SCHEMA_TABLE_SQL).fetchone() is None:
-            return 0
-        row = db.execute(_READ_VERSION_SQL).fetchone()
-        if not row or row['version'] not in _KNOWN_VERSIONS:
-            raise SchemaError('unsupported_improvement_schema')
-        return row['version']
+        version = 0
+        if db.execute(_FIND_SCHEMA_TABLE_SQL).fetchone() is not None:
+            found = db.execute(_READ_VERSION_SQL).fetchone()
+            if not found or found['version'] not in _KNOWN_VERSIONS:
+                raise SchemaError('unsupported_improvement_schema')
+            version = found['version']
+        return version
 
 
 def has_schema(store) -> bool:
-    return bool(_schema_version(store))
+    return _schema_version(store) != 0
 
 
 class _ReadDatabase:
@@ -140,19 +141,18 @@ class _ReadDatabase:
         self.uri = f'{path.resolve().as_uri()}?mode=ro'
 
     def _conn(self):
-        handle = sqlite3.connect(self.uri, uri=True, timeout=10)
-        handle.row_factory = sqlite3.Row
-        return handle
+        link = sqlite3.connect(self.uri, uri=True, timeout=10)
+        link.row_factory = sqlite3.Row
+        return link
 
 
 def read_existing(path: Path, blobs: RevisionBlobs, *, qualification_anchor=None):
-    """A metadata reader, or None unless a compatible schema is already installed."""
-    if not path.is_file():
-        return None
-    database = _ReadDatabase(path)
-    if not has_schema(database):
-        return None
-    return ImprovementStore(database, blobs, qualification_anchor=qualification_anchor)
+    """A metadata reader when a compatible schema is installed already, otherwise None."""
+    if path.is_file():
+        reader = _ReadDatabase(path)
+        if has_schema(reader):
+            return ImprovementStore(reader, blobs, qualification_anchor=qualification_anchor)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -190,20 +190,19 @@ def _schema_module(name: str):
 def _verify_installed(db, version: int, modules: dict) -> None:
     """Re-check every feature that `version` is supposed to contain, oldest first."""
     modules['compose'].assert_installed(db)
-    if version == 9:
-        modules['recipe'].assert_installed(db)
-        return
-    for produced, name, _marker, _suffix in _LADDER:
-        if produced <= version:
-            modules[name].assert_installed(db)
+    names = ['recipe'] if version == 9 else [step[1] for step in _LADDER if step[0] <= version]
+    for name in names:
+        modules[name].assert_installed(db)
 
 
 def _climb(db, start: int, modules: dict) -> None:
     """Apply every ladder step above `start`, recording the version after each."""
-    for produced, name, _marker, _suffix in _LADDER:
-        if produced > start:
-            modules[name].migrate(db)
-            db.execute(_SET_VERSION_SQL, (produced,))
+    for step in _LADDER:
+        produced, name = step[0], step[1]
+        if produced <= start:
+            continue
+        modules[name].migrate(db)
+        db.execute(_SET_VERSION_SQL, (produced,))
 
 
 def _build_from_scratch_or_legacy(store, db, exists: bool, installed, modules) -> None:
@@ -216,75 +215,90 @@ def _build_from_scratch_or_legacy(store, db, exists: bool, installed, modules) -
     if version == 7:
         # A same-numbered draft of unknown shape must be refused before even the backup.
         compose.assert_historical(db)
-    # The backup runs inside the migration so two first writers cannot race on its .tmp file.
-    if version == 8:
-        store._backup_before('improvement_recipes', '.pre-improvement-m2-recipes.bak')
-    elif exists:
-        store._backup_before('improvement_compositions', '.pre-improvement-m2-compose.bak')
-        if version < 5:
-            store._backup_before('improvement_experiments', '.pre-improvement-m2-experiments.bak')
-        if version < 6:
-            store._backup_before('improvement_preparations', '.pre-improvement-m2-generated.bak')
-        store._backup_before('improvement_effective_views', '.pre-improvement-m2-views.bak')
-    else:
-        store._backup_before('improvement_schema', '.pre-improvement-m0.bak')
-    if not exists:
-        for statement in _SCHEMA:
-            db.execute(statement)
+    # Backups are taken inside the migration, so two first writers never race on the .tmp file.
+    for marker, suffix in _legacy_backups(version, exists):
+        store._backup_before(marker, suffix)
+    fresh = not exists
+    if fresh:
+        _run_all(db, _SCHEMA)
         _immutable_triggers(db, _M0_HISTORY_TABLES)
     for introduced_in, block_name in _LEGACY_BLOCKS:
-        if installed and version >= introduced_in:
-            continue
-        block = _schema_module(block_name)
-        for statement in block.SCHEMA:
-            db.execute(statement)
-        _immutable_triggers(db, block.IMMUTABLE)
+        if not installed or version < introduced_in:
+            block = _schema_module(block_name)
+            _run_all(db, block.SCHEMA)
+            _immutable_triggers(db, block.IMMUTABLE)
     if not installed or version < 8:
         compose.migrate(db)
     modules['recipe'].migrate(db)
-    if exists:
-        db.execute('UPDATE improvement_schema SET version=9 WHERE id=1')
-    else:
-        db.execute('INSERT INTO improvement_schema(id,version) VALUES(1,9)')
+    db.execute(
+        'INSERT INTO improvement_schema(id,version) VALUES(1,9)'
+        if fresh
+        else 'UPDATE improvement_schema SET version=9 WHERE id=1'
+    )
+
+
+def _legacy_backups(version, exists):
+    """(marker table, suffix) of each backup a pre-9 climb takes, in the order they are taken."""
+    if version == 8:
+        return [('improvement_recipes', '.pre-improvement-m2-recipes.bak')]
+    if not exists:
+        return [('improvement_schema', '.pre-improvement-m0.bak')]
+    taken = [('improvement_compositions', '.pre-improvement-m2-compose.bak')]
+    if version < 5:
+        taken.append(('improvement_experiments', '.pre-improvement-m2-experiments.bak'))
+    if version < 6:
+        taken.append(('improvement_preparations', '.pre-improvement-m2-generated.bak'))
+    taken.append(('improvement_effective_views', '.pre-improvement-m2-views.bak'))
+    return taken
+
+
+def _run_all(db, statements):
+    for sql in statements:
+        db.execute(sql)
 
 
 def ensure(store) -> None:
     current = _schema_version(store)
-    modules = {'compose': _schema_module('compose'), 'recipe': _schema_module('recipe')}
-    for _produced, name, _marker, _suffix in _LADDER:
-        modules[name] = _schema_module(name)
-    if current == SCHEMA_VERSION:
-        with closing(store._conn()) as db:
-            _verify_installed(db, SCHEMA_VERSION, modules)
+    modules = {name: _schema_module(name) for name in ('compose', 'recipe')}
+    modules.update((step[1], _schema_module(step[1])) for step in _LADDER)
+    if current != SCHEMA_VERSION:
+        with modules['compose'].migration_transaction(store) as db:
+            _migrate_open(store, db, modules)
         return
-    with modules['compose'].migration_transaction(store) as db:
-        exists = db.execute(_FIND_SCHEMA_TABLE_SQL).fetchone()
-        installed = db.execute(_READ_VERSION_SQL).fetchone() if exists else None
-        if exists and (not installed or installed['version'] not in _KNOWN_VERSIONS):
-            raise SchemaError('unsupported_improvement_schema')
-        start = installed['version'] if installed else 0
-        if start >= 9:
-            _verify_installed(db, start, modules)
-            if start == SCHEMA_VERSION:
-                return
-            for produced, _name, marker, suffix in _LADDER:
-                if produced == start + 1:
-                    # The exact authenticated namespace reserves this marker; for a step that
-                    # only adds triggers no authority table backs it up.
-                    store._backup_before(marker, suffix)
-            _climb(db, start, modules)
-            return
+    with closing(store._conn()) as db:
+        _verify_installed(db, SCHEMA_VERSION, modules)
+
+
+def _migrate_open(store, db, modules) -> None:
+    """The body of `ensure` that runs inside the migration transaction."""
+    exists = db.execute(_FIND_SCHEMA_TABLE_SQL).fetchone()
+    installed = db.execute(_READ_VERSION_SQL).fetchone() if exists else None
+    if exists and (not installed or installed['version'] not in _KNOWN_VERSIONS):
+        raise SchemaError('unsupported_improvement_schema')
+    start = installed['version'] if installed else 0
+    if start < 9:
         _build_from_scratch_or_legacy(store, db, bool(exists), installed, modules)
         _climb(db, 9, modules)
+    if start >= 9:
+        _resume(store, db, start, modules)
+
+
+def _resume(store, db, start, modules) -> None:
+    """Version 9 or later: audit what is there, back up before the next step, then climb."""
+    _verify_installed(db, start, modules)
+    # This marker is reserved by the exact authenticated namespace; a step that only adds
+    # triggers has no authority table behind it to back up. At the top there is no next step.
+    for _produced, _name, marker, suffix in [step for step in _LADDER if step[0] == start + 1]:
+        store._backup_before(marker, suffix)
+    _climb(db, start, modules)
 
 
 def _immutable_triggers(db, tables):
     """Forbid UPDATE and DELETE on each table: history is append-only."""
-    for table in tables:
+    for name in tables:
         for verb in ('UPDATE', 'DELETE'):
-            trigger = f'{table}_{verb.lower()}'
             db.execute(
-                f'CREATE TRIGGER {trigger} BEFORE {verb} ON {table} '
+                f'CREATE TRIGGER {name}_{verb.lower()} BEFORE {verb} ON {name} '
                 "BEGIN SELECT RAISE(ABORT,'immutable_improvement_history'); END"
             )
 
@@ -316,9 +330,9 @@ def _snapshot_is_valid(source, content, expected_generation) -> bool:
 def _checked_anchor(anchor):
     """Reject a malformed qualification anchor before a store is built around it."""
     if anchor is not None:
-        from improvement_native_protocol import _digest
+        import improvement_native_protocol
 
-        _digest(anchor)
+        improvement_native_protocol._digest(anchor)
     return anchor
 
 
@@ -337,10 +351,8 @@ class ImprovementStore:
     def _owner_reader(self, principal):
         """Yield (brain id, read connection); the connection is None while no schema exists."""
         brain_id = _brain(principal)
-        if not has_schema(self.store):
-            yield brain_id, None
-            return
-        with closing(self.store._conn()) as db:
+        opened = closing(self.store._conn()) if has_schema(self.store) else nullcontext()
+        with opened as db:
             yield brain_id, db
 
     def _once(self, principal, brain_id, event_key, operation, payload, apply):
@@ -359,16 +371,18 @@ class ImprovementStore:
     @staticmethod
     def _replay(connection, brain: str, key: str, operation: str, payload):
         """Earlier result of the same idempotent request, None when it is new."""
-        if not isinstance(key, str) or not 8 <= len(key) <= 160:
+        sized = isinstance(key, str) and 8 <= len(key) <= 160
+        if not sized:
             raise ValueError('invalid_event_key')
-        earlier = connection.execute(
+        logged = connection.execute(
             'SELECT * FROM improvement_events WHERE brain_id=? AND event_key=?', (brain, key)
         ).fetchone()
-        if not earlier:
-            return None
-        if earlier['operation'] != operation or earlier['request_hash'] != _hash(payload):
+        mismatch = logged and (
+            logged['operation'] != operation or logged['request_hash'] != _hash(payload)
+        )
+        if mismatch:
             raise ConflictError('event_payload_conflict')
-        return json.loads(earlier['result_json'])
+        return json.loads(logged['result_json']) if logged else None
 
     @staticmethod
     def _event(connection, principal, key: str, operation: str, payload, result):
@@ -417,9 +431,10 @@ class ImprovementStore:
         version_ok = type(expected_version) is int and expected_version >= 0
         if mode not in ('off', 'suggest') or not version_ok:
             raise ValueError('unsupported_improvement_policy')
-        # Switching off has to work even if a later guard drifted. A database already at the
-        # current version skips the full definition audit; policy rows touch no guarded table.
-        if _schema_version(self.store) != SCHEMA_VERSION:
+        # Turning it off must still work after a later guard drifted. At the current version the
+        # full definition audit is skipped, since policy rows touch no guarded table.
+        behind = _schema_version(self.store) != SCHEMA_VERSION
+        if behind:
             ensure(self.store)
 
         def apply(tx):
@@ -439,14 +454,14 @@ class ImprovementStore:
     # -- targets and revisions ------------------------------------------------------------
     def targets(self, principal) -> list:
         with self._owner_reader(principal) as (brain_id, db):
-            if db is None:
-                return []
-            cursor = db.execute(
-                "SELECT * FROM improvement_targets WHERE brain_id=? AND status='live' "
-                'ORDER BY created_at,id',
-                (brain_id,),
-            )
-            return [dict(row) for row in cursor]
+            rows = []
+            if db is not None:
+                rows = db.execute(
+                    "SELECT * FROM improvement_targets WHERE brain_id=? AND status='live' "
+                    'ORDER BY created_at,id',
+                    (brain_id,),
+                )
+            return [dict(row) for row in rows]
 
     def capture(
         self,
@@ -461,7 +476,7 @@ class ImprovementStore:
         if not _snapshot_is_valid(source, content, expected_generation):
             raise ValueError('invalid_source_snapshot')
         ensure(self.store)
-        manifest = asdict(source)
+        snapshot = asdict(source)
 
         def apply(tx):
             self._require_enabled(tx, brain_id)
@@ -490,6 +505,8 @@ class ImprovementStore:
                     (stamp, live['id']),
                 )
                 live = None
+            if live is not None:
+                target_id, generation = live['id'], live['generation'] + int(changed)
             if live is None:
                 target_id, generation = 'it_' + secrets.token_hex(12), 1
                 tx.execute(
@@ -510,30 +527,27 @@ class ImprovementStore:
                         None,
                     ),
                 )
-            else:
-                target_id, generation = live['id'], live['generation'] + int(changed)
-                if changed:
-                    tx.execute(
-                        'UPDATE improvement_targets SET source_hash=?,protected_hash=?,'
-                        'ownership=?,generation=?,updated_at=? WHERE id=?',
-                        (
-                            source.source_hash,
-                            source.protected_hash,
-                            source.ownership,
-                            generation,
-                            stamp,
-                            target_id,
-                        ),
-                    )
+            if live is not None and changed:
+                tx.execute(
+                    'UPDATE improvement_targets SET source_hash=?,protected_hash=?,'
+                    'ownership=?,generation=?,updated_at=? WHERE id=?',
+                    (
+                        source.source_hash,
+                        source.protected_hash,
+                        source.ownership,
+                        generation,
+                        stamp,
+                        target_id,
+                    ),
+                )
             content_digest = self.blobs.write(brain_id, content)
-            manifest_digest = _hash(manifest)
+            manifest_digest = _hash(snapshot)
             same_manifest = tx.execute(
                 'SELECT id FROM improvement_revisions WHERE target_id=? AND manifest_hash=?',
                 (target_id, manifest_digest),
             ).fetchone()
-            if same_manifest:
-                revision_id = same_manifest['id']
-            else:
+            revision_id = same_manifest['id'] if same_manifest else None
+            if revision_id is None:
                 revision_id = 'ir_' + secrets.token_hex(12)
                 tx.execute(
                     'INSERT INTO improvement_revisions VALUES(?,?,?,?,?,?,?,?)',
@@ -543,7 +557,7 @@ class ImprovementStore:
                         brain_id,
                         live['current_revision_id'] if live else None,
                         manifest_digest,
-                        _json(manifest),
+                        _json(snapshot),
                         content_digest,
                         stamp,
                     ),
@@ -560,7 +574,7 @@ class ImprovementStore:
                 'manifest_hash': manifest_digest,
             }
 
-        request = {'manifest': manifest, 'expected_generation': expected_generation}
+        request = {'manifest': snapshot, 'expected_generation': expected_generation}
         return self._once(principal, brain_id, event_key, 'capture', request, apply)
 
     def revisions(self, principal, target_id: str) -> list:
@@ -624,7 +638,7 @@ class ImprovementStore:
 
         def apply(tx):
             self._require_enabled(tx, brain_id)
-            manifest = []
+            listing = []
             for member_id in members:
                 member = tx.execute(
                     'SELECT id,target_id,manifest_hash,content_hash FROM improvement_revisions '
@@ -635,21 +649,19 @@ class ImprovementStore:
                     raise PermissionError('revision_unavailable')
                 # Proves the content is still present and intact before it joins a bundle.
                 self.blobs.read(brain_id, member['content_hash'])
-                manifest.append(dict(member))
-            if len({entry['target_id'] for entry in manifest}) != len(manifest):
+                listing.append(dict(member))
+            if len({entry['target_id'] for entry in listing}) != len(listing):
                 raise ValueError('multiple_revisions_of_target')
-            manifest_digest = _hash(manifest)
+            manifest_digest = _hash(listing)
             known = tx.execute(
                 'SELECT id FROM improvement_bundles WHERE brain_id=? AND manifest_hash=?',
                 (brain_id, manifest_digest),
             ).fetchone()
-            if known:
-                bundle_id = known['id']
-            else:
-                bundle_id = 'ib_' + secrets.token_hex(12)
+            bundle_id = known['id'] if known else 'ib_' + secrets.token_hex(12)
+            if not known:
                 tx.execute(
                     'INSERT INTO improvement_bundles VALUES(?,?,?,?,?)',
-                    (bundle_id, brain_id, manifest_digest, _json(manifest), time.time()),
+                    (bundle_id, brain_id, manifest_digest, _json(listing), time.time()),
                 )
                 for member_id in members:
                     tx.execute(
@@ -666,9 +678,9 @@ class ImprovementStore:
 
     def events(self, principal) -> list:
         with self._owner_reader(principal) as (brain_id, db):
-            if db is None:
-                return []
-            cursor = db.execute(
-                'SELECT * FROM improvement_events WHERE brain_id=? ORDER BY id', (brain_id,)
-            )
-            return [dict(row) for row in cursor]
+            logged = ()
+            if db is not None:
+                logged = db.execute(
+                    'SELECT * FROM improvement_events WHERE brain_id=? ORDER BY id', (brain_id,)
+                )
+            return [dict(row) for row in logged]

@@ -162,32 +162,98 @@ _QUIET_SPEC = re.compile(r'^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$')
 def _quiet_at(spec: str, hour: int) -> bool:
     """'23-07' means silent from 23h to 7h local time. Bad, empty or equal bounds: never silent."""
     found = _QUIET_SPEC.match(spec or '')
-    if found is None:
-        return False
-    start, end = (int(part) % 24 for part in found.groups())
-    if start == end:
-        return False
+    start, end = (int(part) % 24 for part in found.groups()) if found else (0, 0)
     if start < end:
         return start <= hour < end
-    return hour >= start or hour < end
+    # A window across midnight; equal bounds (or no window at all) silence nothing.
+    return start != end and (hour >= start or hour < end)
 
 
 def _takes_keyword(fn, name: str) -> bool:
     """Whether `fn` accepts keyword `name` (or **kwargs), so report hooks can grow without breaking fakes."""
-    import inspect
+    from inspect import Parameter, signature
 
-    try:
-        params = inspect.signature(fn).parameters.values()
-    except (TypeError, ValueError):
-        return False
-    return any(p.kind is p.VAR_KEYWORD or p.name == name for p in params)
+    with contextlib.suppress(TypeError, ValueError):
+        return any(
+            param.kind is Parameter.VAR_KEYWORD or param.name == name
+            for param in signature(fn).parameters.values()
+        )
+    return False
 
 
 def _int_at_least(raw, floor: int, fallback: int) -> int:
-    try:
+    """int(raw) raised to at least `floor`; `fallback` when raw is not a number."""
+    with contextlib.suppress(TypeError, ValueError):
         return max(floor, int(raw))
-    except (TypeError, ValueError):
-        return fallback
+    return fallback
+
+
+def _entries_of(text: str, marker: str) -> List[str]:
+    """The '## [...]' entries of one day's log, in file order; with `marker`, only the entries
+    whose heading line contains it."""
+    pieces = (piece.strip() for piece in re.split(r'(?=^## \[)', text, flags=re.MULTILINE))
+    return [
+        piece
+        for piece in pieces
+        if piece.startswith('## [') and (not marker or marker in piece.split('\n', 1)[0])
+    ]
+
+
+def _round_digest(entries) -> List[str]:
+    """Sections for the earlier-rounds block, newest first: rounds that did not fail, each cut to
+    PREV_ROUND_CHARS, at most PREV_ROUNDS_MAX of them and PREV_ROUNDS_TOTAL_CHARS in all."""
+    sections: List[str] = []
+    used = 0
+    for entry in entries:
+        heading, _, text = entry.partition('\n')
+        text = text.strip()
+        if not text or text.startswith(_ERROR_PREFIX):
+            continue  # an error line says nothing about what was already done
+        when = re.match(r'## \[([^\]]+)\]', heading)
+        if len(text) > PREV_ROUND_CHARS:
+            text = text[:PREV_ROUND_CHARS].rstrip() + ' [...]'
+        section = f'### Vòng {when.group(1) if when else ""}\n{text}'
+        used += len(section)
+        if used > PREV_ROUNDS_TOTAL_CHARS:
+            break
+        sections.append(section)
+        if len(sections) == PREV_ROUNDS_MAX:
+            break
+    return sections
+
+
+def _read_verdict(text: str) -> Tuple[str, bool]:
+    """(verify line, failed) from the checker's last answer; ('', False) without a JSON object."""
+    found = re.search(r'\{.*\}', text, re.DOTALL)
+    try:
+        verdict = json.loads(found.group(0)) if found else None
+    except json.JSONDecodeError:
+        return 'Kiểm chứng: không parse được', False
+    if verdict is None:
+        return '', False
+    passed = bool(verdict.get('pass'))
+    return f'{"✓ Đạt" if passed else "✗ Chưa đạt"}: {verdict.get("reason", "")}', not passed
+
+
+def _grade_round(verify_failed: bool, failed: bool, verify_line: str, summary: str) -> None:
+    """Tell the job scorecard how the round went, when one is open."""
+    _score = job_scorecard.active()
+    if not _score:
+        return
+    if verify_failed:
+        # The work did not pass its own check: the model's doing.
+        _score.fail(job_scorecard.CAUSE_MODEL, verify_line[:120])
+    elif failed:
+        _score.fail(job_scorecard.CAUSE_OTHER, (summary or 'không phản hồi')[:120])
+    else:
+        _score.ok()
+
+
+def _form_int(raw, floor: int, fallback: int) -> int:
+    """A number typed into the loop form, at least `floor`; `fallback` when it is not a number."""
+    with contextlib.suppress(ValueError):
+        return max(floor, int(raw))
+    return fallback
 
 
 def _text_field(fm: dict, key: str, default: str = '') -> str:
@@ -299,9 +365,8 @@ class LoopFeature:
     def _worth_migrating(cfg: dict) -> bool:
         """Does the old config hold anything real? register_brain() also writes that file just
         to remember brains, so the file existing does not mean an old loop is waiting."""
-        if str(cfg.get('custom_goal') or '').strip() or cfg.get('enabled'):
-            return True
-        return float(cfg.get('last_run') or 0) > 0
+        has_goal = bool(str(cfg.get('custom_goal') or '').strip())
+        return has_goal or bool(cfg.get('enabled')) or float(cfg.get('last_run') or 0) > 0
 
     def read_config(self) -> dict:
         """The legacy shape (Telegram reads 'brain', the old /loop/config reads all of it), with
@@ -312,41 +377,40 @@ class LoopFeature:
             legacy = self.get_loop(brain, LEGACY_SLUG)
             if legacy:
                 runtime = self.read_state(brain).get(LEGACY_SLUG, {})
-                cfg['enabled'] = legacy['enabled']
-                cfg['mode'] = legacy['mode']
-                cfg['goal'] = legacy['goal']
-                cfg['interval_min'] = legacy['interval_min']
-                cfg['custom_goal'] = legacy['body']
-                cfg['last_run'] = float(runtime.get('last_run', 0))
-                cfg['last_summary'] = runtime.get('last_summary', '')
-                cfg['last_status'] = runtime.get('last_status', '')
+                cfg.update({field: legacy[field] for field in ('enabled', 'mode', 'goal')})
+                cfg.update(
+                    interval_min=legacy['interval_min'],
+                    custom_goal=legacy['body'],
+                    last_run=float(runtime.get('last_run', 0)),
+                    last_summary=runtime.get('last_summary', ''),
+                    last_status=runtime.get('last_status', ''),
+                )
         return cfg
 
     def write_config(self, cfg: dict) -> None:
         """Legacy write: store the old json (backup, keeps 'brain'), then copy the loop fields
         into vong-lap-goc.md so the two never disagree."""
-        try:
-            self._save_legacy_file(cfg)
-        except Exception as exc:
-            print(f'[loop config write] {exc}', file=sys.stderr)
-        try:
-            brain = cfg.get('brain') or 'brain'
-            self.ensure_migrated()
-            current = self.get_loop(brain, LEGACY_SLUG)
-            # The owner deleted the legacy loop and this write carries nothing: do not bring
-            # back an empty loop. Only an old client that really enables it or sends content may.
-            if current is None:
-                if not self._worth_migrating(cfg):
-                    return
-                current = _legacy_loop_shell()
-            current['enabled'] = bool(cfg.get('enabled'))
-            current['mode'] = cfg.get('mode', 'full')
-            current['goal'] = cfg.get('goal', 'business')
-            current['interval_min'] = max(5, int(cfg.get('interval_min', 60) or 60))
-            current['body'] = cfg.get('custom_goal', current.get('body', ''))
-            self.save_loop(brain, current)
-        except Exception as exc:
-            print(f'[loop legacy sync] {exc}', file=sys.stderr)
+        self._write_quietly('loop config write', lambda: self._save_legacy_file(cfg))
+        self._write_quietly('loop legacy sync', lambda: self._sync_legacy_loop(cfg))
+
+    def _sync_legacy_loop(self, cfg: dict) -> None:
+        """Copy the loop fields of a legacy config into vong-lap-goc.md."""
+        brain = cfg.get('brain') or 'brain'
+        self.ensure_migrated()
+        current = self.get_loop(brain, LEGACY_SLUG)
+        # The owner deleted the legacy loop and this write carries nothing: do not bring back an
+        # empty loop. Only an old client that really enables it or sends content may.
+        if current is None and not self._worth_migrating(cfg):
+            return
+        target = current if current is not None else _legacy_loop_shell()
+        target.update(
+            enabled=bool(cfg.get('enabled')),
+            mode=cfg.get('mode', 'full'),
+            goal=cfg.get('goal', 'business'),
+            interval_min=max(5, int(cfg.get('interval_min', 60) or 60)),
+        )
+        target['body'] = cfg.get('custom_goal', target.get('body', ''))
+        self.save_loop(brain, target)
 
     def _mirror_legacy_state(self, patch: dict) -> None:
         """After a legacy round, keep last_* in the old json in step (a coherent backup)."""
@@ -367,11 +431,10 @@ class LoopFeature:
         directly in Naota/loops ('../' is refused). None means the slug is not acceptable."""
         folder = self._loops_dir(brain)
         candidate = folder / f'{slug}.md'
-        try:
-            inside = candidate.resolve().parent == folder.resolve()
-        except Exception:
-            return None
-        return candidate if inside else None
+        with contextlib.suppress(Exception):
+            if candidate.resolve().parent == folder.resolve():
+                return candidate
+        return None
 
     def _state_file(self, brain: str) -> Path:
         return Path(self.deps.brain_root(brain)) / 'Naota' / 'loop-state.json'
@@ -422,26 +485,26 @@ class LoopFeature:
     def list_loops(self, brain: str) -> List[dict]:
         """Every loop of a brain. A broken file is skipped with a note on stderr, never fatal."""
         folder = self._loops_dir(brain)
-        if not folder.is_dir():
-            return []
-        loops: List[dict] = []
-        for path in sorted(folder.glob('*.md')):
-            try:
-                parts = _FM_RE.match(path.read_text(encoding='utf-8'))
-                if parts is None:
-                    print(f'[loops] skipped {path.name}: no frontmatter', file=sys.stderr)
-                    continue
-                meta = fastyaml.safe_load(parts.group(1))
-                if not isinstance(meta, dict):
-                    print(
-                        f'[loops] skipped {path.name}: frontmatter is not a mapping',
-                        file=sys.stderr,
-                    )
-                    continue
-                loops.append(self._norm_loop(meta, parts.group(2), path.stem))
-            except Exception as exc:
-                print(f'[loops] skipped {path.name}: {type(exc).__name__}: {exc}', file=sys.stderr)
-        return loops
+        files = sorted(folder.glob('*.md')) if folder.is_dir() else []
+        found = (self._parse_loop_file(path) for path in files)
+        return [loop for loop in found if loop is not None]
+
+    def _parse_loop_file(self, path: Path) -> Optional[dict]:
+        """One loop file as a normalized loop, or None (with the reason on stderr)."""
+        problem = ''
+        try:
+            parts = _FM_RE.match(path.read_text(encoding='utf-8'))
+            meta = fastyaml.safe_load(parts.group(1)) if parts is not None else None
+            if parts is None:
+                problem = 'no frontmatter'
+            elif not isinstance(meta, dict):
+                problem = 'frontmatter is not a mapping'
+            else:
+                return self._norm_loop(meta, parts.group(2), path.stem)
+        except Exception as exc:
+            problem = f'{type(exc).__name__}: {exc}'
+        print(f'[loops] skipped {path.name}: {problem}', file=sys.stderr)
+        return None
 
     def get_loop(self, brain: str, slug: str) -> Optional[dict]:
         return next((item for item in self.list_loops(brain) if item['slug'] == slug), None)
@@ -492,14 +555,14 @@ class LoopFeature:
 
     def delete_loop(self, brain: str, slug: str) -> bool:
         target = self._loop_path(brain, slug)  # only a file directly inside loops/
-        if target is None or not target.exists():
-            return False
-        target.unlink()
-        state = self.read_state(brain)
-        if slug in state:
-            del state[slug]
-            self._store_state(brain, state)
-        return True
+        found = target is not None and target.exists()
+        if found:
+            target.unlink()
+            leftover = self.read_state(brain)
+            if slug in leftover:
+                del leftover[slug]
+                self._store_state(brain, leftover)
+        return found
 
     def move_loop(self, from_brain: str, to_brain: str, slug: str) -> dict:
         """Move one loop file to another brain, same file name, same bytes, same runtime state.
@@ -513,17 +576,21 @@ class LoopFeature:
         def refuse(vi: str, en: str) -> dict:
             return {'ok': False, 'error': localefmt.chu(vi, en)}
 
+        def root_of(name: str) -> str:
+            return str(Path(self.deps.brain_root(name)).resolve())
+
         source = self._loop_path(from_brain, slug)
         if source is None or not source.exists():
             return refuse('không thấy việc ở brain nguồn', 'job not found in the source brain')
         target = self._loop_path(to_brain, slug)
         if target is None:
             return refuse('tên việc không hợp lệ', 'invalid job name')
-        try:
-            source_root = str(Path(self.deps.brain_root(from_brain)).resolve())
-            target_root = str(Path(self.deps.brain_root(to_brain)).resolve())
-        except Exception:
+        roots = None
+        with contextlib.suppress(Exception):
+            roots = (root_of(from_brain), root_of(to_brain))
+        if roots is None:
             return refuse('brain không hợp lệ', 'invalid brain')
+        source_root, target_root = roots
         if source_root == target_root:
             return refuse('brain nguồn và đích trùng nhau', 'source and target brain are the same')
         # Never pull the file out from under the round that is running it.
@@ -534,14 +601,11 @@ class LoopFeature:
                 f"brain đích đã có việc '{slug}' - đổi tên hoặc xoá bên đó trước",
                 f"the target brain already has a job '{slug}' - rename or delete it there first",
             )
-        try:
-            content = source.read_text(encoding='utf-8')
-            target.parent.mkdir(parents=True, exist_ok=True)
-            # Target first: a power cut in between leaves the source intact.
-            self.deps.atomic_write_text(target, content)
-        except Exception as exc:
-            why = f'{type(exc).__name__}: {exc}'
-            return refuse(f'ghi file đích lỗi: {why}', f'could not write the target file: {why}')
+        copy_error = self._copy_loop_file(source, target)
+        if copy_error:
+            return refuse(
+                f'ghi file đích lỗi: {copy_error}', f'could not write the target file: {copy_error}'
+            )
         # Carry last_run/runs_today/fail_streak along so the target does not fire right away.
         # The state is disposable: if this fails the target simply starts like a new loop.
         with contextlib.suppress(Exception):
@@ -554,40 +618,59 @@ class LoopFeature:
         self.register_brain(to_brain)
         return {'ok': True}
 
+    def _copy_loop_file(self, source: Path, target: Path) -> str:
+        """Copy a loop file byte for byte; '' when done, else the error text."""
+        try:
+            content = source.read_text(encoding='utf-8')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            # Target first: a power cut in between leaves the source intact.
+            self.deps.atomic_write_text(target, content)
+        except Exception as exc:
+            return f'{type(exc).__name__}: {exc}'
+        return ''
+
     # ---------------- runtime state: Naota/loop-state.json ----------------
 
     def read_state(self, brain: str) -> dict:
+        """The runtime state of every loop of a brain; {} when missing or unreadable."""
+        data = None
         with contextlib.suppress(Exception):
-            path = self._state_file(brain)
-            if path.exists():
-                data = json.loads(path.read_text(encoding='utf-8'))
-                if isinstance(data, dict):
-                    return data
-        return {}
+            state_path = self._state_file(brain)
+            if state_path.exists():
+                data = json.loads(state_path.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
 
     def _store_state(self, brain: str, state: dict) -> None:
-        try:
+        def write():
             payload = json.dumps(state, ensure_ascii=False, indent=2)
             self.deps.atomic_write_text(self._state_file(brain), payload)
+
+        self._write_quietly('loop state write', write)
+
+    @staticmethod
+    def _write_quietly(label: str, write) -> None:
+        """Run `write()`; a failure is noted on stderr as `[label] error` and goes no further."""
+        try:
+            write()
         except Exception as exc:
-            print(f'[loop state write] {exc}', file=sys.stderr)
+            print(f'[{label}] {exc}', file=sys.stderr)
 
     def _update_state(self, brain: str, slug: str, **patch) -> dict:
         state = self.read_state(brain)
-        entry = state.setdefault(slug, {})
-        entry.update(patch)
+        state.setdefault(slug, {}).update(patch)
         self._store_state(brain, state)
-        return entry
+        return state[slug]
 
     # ---------------- one-time migration from loop_config.json ----------------
 
     def _stamp_migrated(self, cfg: dict) -> None:
         """Record in loop_config.json that the migration is done, for good."""
-        try:
+
+        def stamp():
             cfg[MIGRATED_KEY] = True
             self._save_legacy_file(cfg)
-        except Exception as exc:
-            print(f'[loops migrate mark] {exc}', file=sys.stderr)
+
+        self._write_quietly('loops migrate mark', stamp)
 
     def ensure_migrated(self) -> None:
         """Idempotent. When loop_config.json still holds a real old loop, write vong-lap-goc.md
@@ -602,23 +685,25 @@ class LoopFeature:
              remember brains for the scheduler, so even a fresh install has one, and the old
              code planted a blank "Vòng lặp tự cải thiện" on every fork.
         """
-        if self._migrated:
-            return
+        first_call = not self._migrated
         self._migrated = True
-        try:
-            if not self.config_path.exists():
-                return
-            cfg = self._load_legacy_file()
-            if cfg.get(MIGRATED_KEY):
-                return
-            if self._migrate_into_vault(cfg):
-                print(
-                    f'[loops] migrated loop_config.json -> Naota/loops/{LEGACY_SLUG}.md',
-                    file=sys.stderr,
-                )
-            self._stamp_migrated(cfg)
-        except Exception as exc:
-            print(f'[loops migrate] {type(exc).__name__}: {exc}', file=sys.stderr)
+        if first_call:
+            try:
+                self._migrate_once()
+            except Exception as exc:
+                print(f'[loops migrate] {type(exc).__name__}: {exc}', file=sys.stderr)
+
+    def _migrate_once(self) -> None:
+        """The body of ensure_migrated: only an unstamped loop_config.json is looked at."""
+        cfg = self._load_legacy_file() if self.config_path.exists() else None
+        if cfg is None or cfg.get(MIGRATED_KEY):
+            return
+        if self._migrate_into_vault(cfg):
+            print(
+                f'[loops] migrated loop_config.json -> Naota/loops/{LEGACY_SLUG}.md',
+                file=sys.stderr,
+            )
+        self._stamp_migrated(cfg)
 
     def _migrate_into_vault(self, cfg: dict) -> bool:
         """Write the legacy loop if there is an honest place for it; True when it was written."""
@@ -664,44 +749,48 @@ class LoopFeature:
         or toggled elsewhere, and the default brain, deduplicated by resolved root."""
         cfg = self._load_legacy_file()
         candidates = [*(cfg.get('brains') or []), cfg.get('brain') or 'brain', 'brain']
-        picked: List[str] = []
-        roots: set = set()
+        by_root: dict = {}
+        unresolved = object()
         for name in candidates:
-            try:
+            root = unresolved
+            with contextlib.suppress(Exception):
                 # Cached resolution, safe on the event loop (kept.py).
                 root = kept.resolved(self.deps.brain_root(name))
-            except Exception:
-                continue
-            if root not in roots:
-                roots.add(root)
-                picked.append(name)
-        return picked
+            if root is not unresolved:
+                by_root.setdefault(root, name)  # the first name seen for a root wins
+        return list(by_root.values())
 
     def register_brain(self, brain: str) -> None:
         """Remember a brain that has loops so the scheduler visits it (create, toggle, run now)."""
+
+        def resolved(name: str) -> str:
+            return str(Path(self.deps.brain_root(name)).resolve())
+
         with contextlib.suppress(Exception):
-            root = str(Path(self.deps.brain_root(brain)).resolve())
-            cfg = self._load_legacy_file()
-            visited = {
-                str(Path(self.deps.brain_root(name)).resolve()) for name in self.scheduler_brains()
-            }
-            if root not in visited:
-                cfg['brains'] = [*(cfg.get('brains') or []), brain]
-                self._save_legacy_file(cfg)
+            root = resolved(brain)
+            legacy = self._load_legacy_file()
+            if all(resolved(name) != root for name in list(self.scheduler_brains())):
+                legacy['brains'] = [*(legacy.get('brains') or []), brain]
+                self._save_legacy_file(legacy)
 
     def _overdue_seconds(
         self, loop: dict, entry: dict, now_ts: float, hour: int
     ) -> Optional[float]:
         """None when the loop may not run now; otherwise how many seconds past due it is (>= 0)."""
-        if not loop['enabled'] or entry.get('auto_paused_reason'):
-            return None
-        if _quiet_at(loop['quiet_hours'], hour):
-            return None
-        cap = loop['max_runs_per_day']
-        if cap > 0 and self._runs_today(entry) >= cap:
+        blocked = (
+            not loop['enabled']
+            or entry.get('auto_paused_reason')
+            or _quiet_at(loop['quiet_hours'], hour)
+            or self._daily_cap_reached(loop, entry)
+        )
+        if blocked:
             return None
         late = now_ts - float(entry.get('last_run', 0)) - loop['interval_min'] * 60
         return None if late < 0 else late
+
+    def _daily_cap_reached(self, loop: dict, entry: dict) -> bool:
+        cap = loop['max_runs_per_day']  # 0 means no cap
+        return cap > 0 and self._runs_today(entry) >= cap
 
     @staticmethod
     def _runs_today(entry: dict) -> int:
@@ -711,50 +800,45 @@ class LoopFeature:
         now_ts, hour = time.time(), _local_now().hour
         winner: Optional[Tuple[str, dict]] = None
         worst = -1.0
-        for brain in self.scheduler_brains():
-            try:
-                loops = self.list_loops(brain)
-                if not loops:
-                    continue
-                state = self.read_state(brain)
-            except Exception:
-                continue
+        for brain, loops, state in self._loops_with_state():
             for loop in loops:
                 late = self._overdue_seconds(loop, state.get(loop['slug'], {}), now_ts, hour)
                 if late is not None and (winner is None or late > worst):
                     winner, worst = (brain, loop), late
         return winner
 
+    def _loops_with_state(self):
+        """(brain, loops, state) for every scheduler brain that has loops and reads cleanly."""
+        for brain in self.scheduler_brains():
+            found = None
+            with contextlib.suppress(Exception):
+                loops = self.list_loops(brain)
+                found = (brain, loops, self.read_state(brain)) if loops else None
+            if found is not None:
+                yield found
+
     async def tick(self) -> None:
         """Called every ~30 s by the scheduler: start at most one loop, the most overdue."""
         self.ensure_migrated()
-        if self.lock.locked():
-            return
-        due = self._most_overdue()
-        if due is None:
-            return
-        # In the background: a round with its check can take 20-30 minutes, and awaiting it
-        # here would hold the whole scheduler (7am reminders, Kanban). run_cycle's lock still
-        # keeps one round at a time; the next tick sees it busy and moves on.
-        brain, loop = due
-        self._start_background(brain, loop['slug'], 'scheduled')
+        due = None if self.lock.locked() else self._most_overdue()
+        if due is not None:
+            # In the background: a round with its check can take 20-30 minutes, and awaiting it
+            # here would hold the whole scheduler (7am reminders, Kanban). run_cycle's lock still
+            # keeps one round at a time; the next tick sees it busy and moves on.
+            self._start_background(due[0], due[1]['slug'], 'scheduled')
 
     async def run_due(self, reason: str = 'scheduled') -> dict:
         """main.py's run_loop_cycle shim: run the most overdue loop, if any."""
         self.ensure_migrated()
         if self.lock.locked():
-            return {
-                'ok': False,
-                'error': localefmt.chu('Đang chạy một vòng khác', 'Another cycle is running'),
-            }
+            return self._busy_reply()
         due = self._most_overdue()
-        if due is None:
-            return {
-                'ok': True,
-                'summary': localefmt.chu('Không có loop nào đến hạn.', 'No loop is due.'),
-            }
-        brain, loop = due
-        return await self.run_cycle(brain, loop['slug'], reason)
+        if due is not None:
+            return await self.run_cycle(due[0], due[1]['slug'], reason)
+        return {
+            'ok': True,
+            'summary': localefmt.chu('Không có loop nào đến hạn.', 'No loop is due.'),
+        }
 
     # ---------------- round log: Naota/loop-log/<day>.md ----------------
 
@@ -762,15 +846,14 @@ class LoopFeature:
         return Path(self.deps.brain_root(brain)) / 'Naota' / 'loop-log'
 
     def _append_log(self, brain: str, title: str, body: str) -> None:
-        try:
+        def append():
             folder = self._log_folder(brain)
             folder.mkdir(parents=True, exist_ok=True)
             stamp = _local_now()
-            day_file = folder / f'{stamp:%Y-%m-%d}.md'
-            with open(day_file, 'a', encoding='utf-8') as handle:
-                handle.write(f'\n## [{stamp:%Y-%m-%d %H:%M}] {title}\n{body}\n')
-        except Exception as exc:
-            print(f'[loop log] {exc}', file=sys.stderr)
+            with open(folder / f'{stamp:%Y-%m-%d}.md', 'a', encoding='utf-8') as day_log:
+                day_log.write(f'\n## [{stamp:%Y-%m-%d %H:%M}] {title}\n{body}\n')
+
+        self._write_quietly('loop log', append)
 
     def _log_entries(self, brain: str, slug: str = '', limit: int = 10) -> List[str]:
         """Log entries, newest first, optionally only one loop's.
@@ -780,28 +863,18 @@ class LoopFeature:
         (the dashboard pages through them), not a fixed number of files.
         """
         folder = self._log_folder(brain)
-        if not folder.is_dir():
-            return []
-        collected: List[str] = []
+        day_files = sorted(folder.glob('*.md'), reverse=True) if folder.is_dir() else []
         # Entries written since multi-loop start "] <slug> · loop (...)"; older ones carry no slug.
         marker = f'] {slug} · ' if slug else ''
-        for day_file in sorted(folder.glob('*.md'), reverse=True):
+        collected: List[str] = []
+        for day_file in day_files:
             if len(collected) >= limit:
                 break
-            try:
+            text = None
+            with contextlib.suppress(Exception):
                 text = day_file.read_text(encoding='utf-8')
-            except Exception:
-                continue
-            in_file = []
-            for piece in re.split(r'(?=^## \[)', text, flags=re.MULTILINE):
-                piece = piece.strip()
-                if not piece.startswith('## ['):
-                    continue
-                if marker and marker not in piece.split('\n', 1)[0]:
-                    continue
-                in_file.append(piece)
-            in_file.reverse()
-            collected += in_file
+            if text is not None:
+                collected += reversed(_entries_of(text, marker))
         return collected[:limit]
 
     def _previous_rounds_block(self, brain: str, slug: str) -> str:
@@ -816,27 +889,10 @@ class LoopFeature:
         PREV_ROUND_CHARS each and PREV_ROUNDS_TOTAL_CHARS overall. Failed rounds are left out:
         an error line says nothing about what was already suggested or done.
         """
-        try:
+        candidates: List[str] = []
+        with contextlib.suppress(Exception):
             candidates = self._log_entries(brain, slug, PREV_ROUNDS_MAX * 3)
-        except Exception:
-            candidates = []
-        rounds: List[str] = []
-        size = 0
-        for entry in candidates:
-            heading, _, text = entry.partition('\n')
-            text = text.strip()
-            if not text or text.startswith(_ERROR_PREFIX):
-                continue
-            when = re.match(r'## \[([^\]]+)\]', heading)
-            if len(text) > PREV_ROUND_CHARS:
-                text = text[:PREV_ROUND_CHARS].rstrip() + ' [...]'
-            section = f'### Vòng {when.group(1) if when else ""}\n{text}'
-            if size + len(section) > PREV_ROUNDS_TOTAL_CHARS:
-                break
-            rounds.append(section)
-            size += len(section)
-            if len(rounds) == PREV_ROUNDS_MAX:
-                break
+        rounds = _round_digest(candidates)
         if not rounds:
             entry = self.read_state(brain).get(slug) or {}
             last = str(entry.get('last_summary') or '').strip()
@@ -860,27 +916,38 @@ class LoopFeature:
     async def _build_prompt(self, loop: dict) -> Tuple[str, str]:
         """(prompt, skip_reason); a non-empty skip_reason skips this round."""
         writes = loop['mode'] in _WRITING_MODES  # auto/full may write, suggest only reads
+        scope = _LIGHT_LEVEL_NOTE
         if loop['tools_profile'] == 'code':
             scope = _CODE_SCOPE_NOTE
         elif loop['mode'] == 'full':
             scope = _FULL_LEVEL_NOTE
-        else:
-            scope = _LIGHT_LEVEL_NOTE
-        compose = {
-            'business': _business_prompt,
-            'product': _product_prompt,
-            'custom': _custom_prompt,
-        }.get(loop['goal'], _brain_prompt)
+        compose = _GOAL_PROMPTS.get(loop['goal'], _brain_prompt)
         return compose(loop, scope, writes), ''
 
     def _hook_mcp(self, cli, hub_mode: str, brain: str) -> None:
         # The hub learns the level through the X-Naota-Mode header. brain must be passed so
         # cli.naota_vault names the running brain: without it an in-process plugin (e.g.
         # naota_generate_image) cannot find its vault and falls back to Brain Default.
+        apply = self.deps.apply_mcp
         try:
-            self.deps.apply_mcp(cli, mode=hub_mode, brain=brain)
+            apply(cli, mode=hub_mode, brain=brain)
         except TypeError:
-            self.deps.apply_mcp(cli)  # older deps (tests) take no mode
+            apply(cli)  # older deps (tests) take no mode
+
+    def _hook_if_wired(self, cli, hub_mode: str, brain: str) -> bool:
+        """Attach the managed MCP servers when main wired apply_mcp; False when it did not."""
+        if not self.deps.apply_mcp:
+            return False
+        self._hook_mcp(cli, hub_mode, brain)
+        return True
+
+    def _mcp_patterns(self) -> list:
+        """'mcp__<server>' allowlist patterns, so MCP tools are callable; Bash/Web/Task are not."""
+        patterns: list = []
+        if self.deps.mcp_allow_patterns:
+            with contextlib.suppress(Exception):
+                patterns = list(self.deps.mcp_allow_patterns() or [])
+        return patterns
 
     def _base_tools(self, mode: str, for_verify: bool) -> list:
         if not for_verify and mode in _WRITING_MODES:
@@ -914,10 +981,9 @@ class LoopFeature:
             empty_cfg = _empty_mcp_file()
             if not empty_cfg:
                 return None  # Bash with ambient MCP is too dangerous: refuse the round
-            if for_verify:
-                tools = self._base_tools(mode, True) + ['Bash']  # for py_compile / node --check
-            else:
-                tools = self._base_tools(mode, False) + ['Bash', 'WebFetch', 'WebSearch']
+            # The check only needs Bash, for py_compile / node --check.
+            extra = ['Bash'] if for_verify else ['Bash', 'WebFetch', 'WebSearch']
+            tools = self._base_tools(mode, for_verify) + extra
             cli = claude_engine(system_prompt=sysprompt, cwd=cwd, tag='loop', allowed_tools=tools)
             cli.mcp_config = empty_cfg
             cli.mcp_strict = True
@@ -930,34 +996,27 @@ class LoopFeature:
             # claude_sdk_engine._mcp_servers load the in-process plugins. Without apply_mcp
             # (tests) it stays an ungated engine.
             cli = claude_engine(system_prompt=sysprompt, cwd=cwd, tag='loop', allowed_tools=None)
-            if self.deps.apply_mcp:
-                self._hook_mcp(cli, 'full', brain)
+            self._hook_if_wired(cli, 'full', brain)
         elif not for_verify and loop.get('ambient_mcp'):
             # The owner opted in: the SDK engine loads setting_sources, so the machine's
             # connectors show up as with the old Popen engine. Money/order tools through the hub
             # still follow the level; connectors called directly rely on the prompt, a trade
             # the owner chose, never the default.
             cli = claude_engine(system_prompt=sysprompt, cwd=cwd, tag='loop', allowed_tools=None)
-            if self.deps.apply_mcp:
-                self._hook_mcp(cli, 'auto' if mode == 'auto' else 'suggest', brain)
-            extra = [name for name in (cli.disallowed_tools or []) if name not in _NO_ACCESS_TOOLS]
-            cli.disallowed_tools = list(_NO_ACCESS_TOOLS) + extra
+            self._hook_if_wired(cli, 'auto' if mode == 'auto' else 'suggest', brain)
+            kept_denials = [n for n in (cli.disallowed_tools or []) if n not in _NO_ACCESS_TOOLS]
+            cli.disallowed_tools = list(_NO_ACCESS_TOOLS) + kept_denials
         else:
-            tools = self._base_tools(mode, for_verify)
-            # MCP patterns join the allowlist so MCP tools are callable; Bash/Web/Task are not.
-            if self.deps.mcp_allow_patterns:
-                with contextlib.suppress(Exception):
-                    tools += list(self.deps.mcp_allow_patterns() or [])
+            tools = self._base_tools(mode, for_verify) + self._mcp_patterns()
             cli = claude_engine(system_prompt=sysprompt, cwd=cwd, tag='loop', allowed_tools=tools)
-            if self.deps.apply_mcp:
-                # The hub enforces the level as a hard layer on top of allowlist and prompt:
-                # suggest is read-only, auto blocks dangerous calls, the check counts as
-                # suggest. This branch is gated, so in-process plugins do not load; brain is
-                # passed anyway in case the allowlist ever opens plugin patterns.
-                hub_mode = 'auto' if (mode == 'auto' and not for_verify) else 'suggest'
-                self._hook_mcp(cli, hub_mode, brain)
-            else:
-                _lock_down(cli)  # no hook (unit tests): stay at zero MCP
+            # The hub enforces the level as a hard layer on top of allowlist and prompt: suggest
+            # is read-only, auto blocks dangerous calls, the check counts as suggest. This branch
+            # is gated, so in-process plugins do not load; brain is passed anyway in case the
+            # allowlist ever opens plugin patterns. Without a hook (unit tests) the engine stays
+            # at zero MCP.
+            hub_mode = 'auto' if (mode == 'auto' and not for_verify) else 'suggest'
+            if not self._hook_if_wired(cli, hub_mode, brain):
+                _lock_down(cli)
         if agent_spec and not for_verify and self.deps.aux_swap_spec:
             # The assistant's own model and effort first, then the usual fallbacks.
             return self.deps.aux_swap_spec(cli, mode, 'loop', agent_spec)
@@ -966,21 +1025,19 @@ class LoopFeature:
 
     async def _assistant_engine_spec(self, brain: str, slug: str) -> Optional[dict]:
         """{provider, model, reasoning} of the assistant a round runs as, None for the background model."""
-        if not slug or not self.deps.agent_job_spec or not self.deps.aux_swap_spec:
-            return None
-        try:
-            # It reads the assistant's file, so off the event loop like build_agent_prompt.
-            spec = await asyncio.to_thread(self.deps.agent_job_spec, brain, slug)
-        except Exception as exc:  # noqa: BLE001 - the round still runs, on the background model
-            print(
-                f"[loops] assistant '{slug}' model unreadable, background model: "
-                f'{type(exc).__name__}: {exc}',
-                file=sys.stderr,
-            )
-            return None
-        if isinstance(spec, dict) and spec.get('provider'):
-            return spec
-        return None
+        spec = None
+        if slug and self.deps.agent_job_spec and self.deps.aux_swap_spec:
+            try:
+                # It reads the assistant's file, so off the event loop like build_agent_prompt.
+                spec = await asyncio.to_thread(self.deps.agent_job_spec, brain, slug)
+            except Exception as exc:  # noqa: BLE001 - the round still runs, on the background model
+                print(
+                    f"[loops] assistant '{slug}' model unreadable, background model: "
+                    f'{type(exc).__name__}: {exc}',
+                    file=sys.stderr,
+                )
+        usable = isinstance(spec, dict) and spec.get('provider')
+        return spec if usable else None
 
     def _start_background(self, brain: str, slug: str, reason: str) -> None:
         async def guarded():
@@ -1005,10 +1062,7 @@ class LoopFeature:
         """One round of one loop: prompt by goal, isolated engine run, independent check at the
         writing levels, then log and state. Keeps the original frame."""
         if self.lock.locked():
-            return {
-                'ok': False,
-                'error': localefmt.chu('Đang chạy một vòng khác', 'Another cycle is running'),
-            }
+            return self._busy_reply()
         async with self.lock:
             loop = self.get_loop(brain, slug)
             if not loop:
@@ -1018,35 +1072,37 @@ class LoopFeature:
                         f"Không tìm thấy loop '{slug}'", f"Loop '{slug}' not found"
                     ),
                 }
-            vault = self.deps.brain_root(brain)
-            self._running = (str(Path(vault).resolve()), slug)
+            self._running = (str(Path(self.deps.brain_root(brain)).resolve()), slug)
             self._running_since = time.time()
-            score_label = str(loop.get('name') or slug)[:80]
             try:
                 # Memories this round writes are not stamped as coming from a chat open meanwhile.
                 with memory_control.background_writer(
                     self.deps.brain_root(brain), loop.get('mode') or 'full'
                 ):
-                    # Scored per loop (job_scorecard.py): the check tells a model too weak for
-                    # THIS loop apart from one that is enough.
-                    with job_scorecard.run(f'loop:{slug}@{brain}', 'loop', score_label):
-                        # Background work, never the owner's chat, even when Run now started it:
-                        # owner-only tools such as the Mine tab look at the turn.
-                        token = turn_context.bind(turn_context.make('loop'))
-                        try:
-                            return await self._run_cycle_inner(brain, slug, loop, reason)
-                        finally:
-                            turn_context.reset(token)
+                    return await self._scored_round(brain, slug, loop, reason)
             finally:
-                self._running = None
-                self._running_since = 0.0
+                self._running, self._running_since = None, 0.0
+
+    async def _scored_round(self, brain: str, slug: str, loop: dict, reason: str) -> dict:
+        """One round with its scorecard, as a loop turn."""
+        score_label = str(loop.get('name') or slug)[:80]
+        # Scored per loop (job_scorecard.py): the check tells a model too weak for THIS loop
+        # apart from one that is enough.
+        with job_scorecard.run(f'loop:{slug}@{brain}', 'loop', score_label):
+            # Background work, never the owner's chat, even when Run now started it: owner-only
+            # tools such as the Mine tab look at the turn.
+            turn = turn_context.bind(turn_context.make('loop'))
+            try:
+                return await self._run_cycle_inner(brain, slug, loop, reason)
+            finally:
+                turn_context.reset(turn)
 
     def running_now(self, brain: str) -> dict:
         """The loop of this brain running right now: {"slug", "since"}, or {} when none is."""
-        current = self._running
-        if current and current[0] == str(Path(self.deps.brain_root(brain)).resolve()):
-            return {'slug': current[1], 'since': self._running_since}
-        return {}
+        held = self._running
+        if not held or held[0] != str(Path(self.deps.brain_root(brain)).resolve()):
+            return {}
+        return {'slug': held[1], 'since': self._running_since}
 
     async def _run_cycle_inner(self, brain: str, slug: str, loop: dict, reason: str) -> dict:
         vault_root = self.deps.brain_root(brain)
@@ -1104,34 +1160,28 @@ class LoopFeature:
             engine.max_wall_s = aux_engine.bg_max_wall_s()
 
         summary = await self._collect_answer(engine, prompt)
-        if (
-            assistant
-            and summary
-            and not summary.startswith(_ERROR_PREFIX)
-            and self.deps.finish_agent_run
-        ):
-            try:
-                summary = self.deps.finish_agent_run(
-                    brain, assistant, str(loop.get('body') or ''), summary
-                )
-            except Exception as exc:
-                print(
-                    f'[loops] {slug}: assistant run log failed: {type(exc).__name__}: {exc}',
-                    file=sys.stderr,
-                )
+        if assistant and summary and not summary.startswith(_ERROR_PREFIX):
+            summary = self._as_assistant_output(brain, slug, assistant, loop, summary)
 
         verify_line, verify_failed = await self._check_round(loop, cwd, brain, summary)
         failed = verify_failed or not summary or summary.startswith(_ERROR_PREFIX)
-        _score = job_scorecard.active()
-        if _score:
-            if verify_failed:
-                # The work did not pass its own check: the model's doing.
-                _score.fail(job_scorecard.CAUSE_MODEL, verify_line[:120])
-            elif failed:
-                _score.fail(job_scorecard.CAUSE_OTHER, (summary or 'không phản hồi')[:120])
-            else:
-                _score.ok()
+        _grade_round(verify_failed, failed, verify_line, summary)
         return close(summary or f'{_ERROR_PREFIX} fork không phản hồi', verify_line, failed)
+
+    def _as_assistant_output(self, brain: str, slug: str, assistant: str, loop: dict, summary):
+        """The round's answer after the assistant's run log took its NAOTA_LESSON lines."""
+        if not self.deps.finish_agent_run:
+            return summary
+        try:
+            return self.deps.finish_agent_run(
+                brain, assistant, str(loop.get('body') or ''), summary
+            )
+        except Exception as exc:
+            print(
+                f'[loops] {slug}: assistant run log failed: {type(exc).__name__}: {exc}',
+                file=sys.stderr,
+            )
+        return summary
 
     async def _round_system_prompt(self, brain: str, slug: str, loop: dict) -> Tuple[str, str]:
         """(system prompt, assistant slug or '') for a round."""
@@ -1159,13 +1209,12 @@ class LoopFeature:
         answer = ''
         try:
             async for event in engine.query(prompt):
-                kind = event['type']
-                if kind == 'final':
-                    answer = event.get('content', '') or answer
-                elif kind == 'error':
+                if event['type'] == 'error':
                     answer = f'{_ERROR_PREFIX} ' + event['content'][:200]
+                elif event['type'] == 'final':
+                    answer = event.get('content', '') or answer
         except Exception as exc:
-            answer = f'{_ERROR_PREFIX} {type(exc).__name__}: {exc}'[:200]
+            return f'{_ERROR_PREFIX} {type(exc).__name__}: {exc}'[:200]
         return answer
 
     async def _check_round(
@@ -1187,20 +1236,11 @@ class LoopFeature:
         if checker is None:
             return '', False
         focus = verify_rubric.loop_focus(loop['tools_profile'], loop['goal'], loop['mode'])
-        verdict_text = ''
+        last_final = ''
         async for event in checker.query(verify_rubric.loop_verifier(summary, focus)):
             if event['type'] == 'final':
-                verdict_text = event.get('content', '') or verdict_text
-        blob = re.search(r'\{.*\}', verdict_text, re.DOTALL)
-        if blob is None:
-            return '', False
-        try:
-            verdict = json.loads(blob.group(0))
-        except json.JSONDecodeError:
-            return 'Kiểm chứng: không parse được', False
-        passed = bool(verdict.get('pass'))
-        label = '✓ Đạt' if passed else '✗ Chưa đạt'
-        return f'{label}: {verdict.get("reason", "")}', not passed
+                last_final = event.get('content', '') or last_final
+        return _read_verdict(last_final)
 
     def _close_round(
         self,
@@ -1217,32 +1257,31 @@ class LoopFeature:
         slug = loop['slug']
         before = self.read_state(brain).get(slug, {})
         streak = int(before.get('fail_streak', 0)) + 1 if failed else 0
-        patch = {
-            'last_run': time.time(),
-            'last_summary': summary[:1000],
-            'last_status': verify_line or ('lỗi' if failed else 'ok'),
-            'runs_today': (int(before.get('runs_today', 0)) if before.get('day') == day else 0) + 1,
-            'day': day,
-            'fail_streak': streak,
-        }
+        same_day_runs = int(before.get('runs_today', 0)) if before.get('day') == day else 0
+        patch = dict(
+            last_run=time.time(),
+            last_summary=summary[:1000],
+            last_status=verify_line or ('lỗi' if failed else 'ok'),
+            runs_today=same_day_runs + 1,
+            day=day,
+            fail_streak=streak,
+        )
         paused_now = streak >= 3 and not before.get('auto_paused_reason')
+        notes = [summary]
+        if verify_line:
+            notes.append(f'**Kiểm chứng:** {verify_line}')
         if paused_now:
             patch['auto_paused_reason'] = (
                 f'Tự tạm dừng {_local_now():%d/%m %H:%M}: 3 lần lỗi/kiểm chứng không đạt liên tiếp'
             )
+            notes.append(
+                f'⚠ **{patch["auto_paused_reason"]}** - bật lại hoặc bấm Chạy ngay để tiếp tục.'
+            )
         self._update_state(brain, slug, **patch)
         if slug == LEGACY_SLUG:
             self._mirror_legacy_state(patch)
-
-        log_body = summary
-        if verify_line:
-            log_body += f'\n\n**Kiểm chứng:** {verify_line}'
-        if paused_now:
-            log_body += (
-                f'\n\n⚠ **{patch["auto_paused_reason"]}** - bật lại hoặc bấm Chạy ngay để tiếp tục.'
-            )
         self._append_log(
-            brain, f'{slug} · loop ({loop["goal"]}/{loop["mode"]}) - {reason}', log_body
+            brain, f'{slug} · loop ({loop["goal"]}/{loop["mode"]}) - {reason}', '\n\n'.join(notes)
         )
 
         # Report every round to whoever asked for the loop (Naota's default; notify: false in
@@ -1390,23 +1429,28 @@ class LoopFeature:
 
     def toggle(self, brain: str, slug: str) -> Optional[dict]:
         loop = self.get_loop(brain, slug)
-        if loop is None:
-            return None
-        loop['enabled'] = not loop['enabled']
-        if loop['enabled']:  # switched on by the owner: clear any auto-pause
-            self._update_state(brain, slug, auto_paused_reason='', fail_streak=0)
-        self.save_loop(brain, loop)
-        self.register_brain(brain)
+        if loop is not None:
+            loop['enabled'] = not loop['enabled']
+            if loop['enabled']:  # switched on by the owner: clear any auto-pause
+                self._update_state(brain, slug, auto_paused_reason='', fail_streak=0)
+            self.save_loop(brain, loop)
+            self.register_brain(brain)
         return loop
 
     def _is_running(self, brain: str, slug: str) -> bool:
-        current = self._running
-        if not current or current[1] != slug:
-            return False
-        return current[0] == str(Path(self.deps.brain_root(brain)).resolve())
+        held = self._running
+        return (
+            bool(held)
+            and held[1] == slug
+            and (held[0] == str(Path(self.deps.brain_root(brain)).resolve()))
+        )
 
     def _running_slug(self) -> str:
         return self._running[1] if self._running else ''
+
+    def _progress(self) -> dict:
+        """Whether a round is running, and which loop it is, for the list and log replies."""
+        return {'running': self.lock.locked(), 'running_slug': self._running_slug()}
 
     def _busy_reply(self) -> dict:
         return {
@@ -1430,11 +1474,7 @@ class LoopFeature:
                 # The brain has loops (a chat may have written the file directly): let the
                 # scheduler know about it.
                 self.register_brain(brain)
-            return {
-                'loops': views,
-                'running': self.lock.locked(),
-                'running_slug': self._running_slug(),
-            }
+            return {'loops': views, **self._progress()}
 
         @router.post('/loops')
         async def loops_save(
@@ -1474,17 +1514,15 @@ class LoopFeature:
         @router.post('/loops/toggle')
         async def loops_toggle(slug: str = Form(...), brain: str = Form('brain')):
             self.ensure_migrated()
-            loop = self.toggle(brain, slug)
-            if not loop:
-                return {'ok': False, 'error': 'not found'}
-            on = loop['enabled']
-            return {'ok': True, 'enabled': on, 'status': 'active' if on else 'paused'}
+            flipped = self.toggle(brain, slug)
+            if flipped:
+                status = 'active' if flipped['enabled'] else 'paused'
+                return {'ok': True, 'enabled': flipped['enabled'], 'status': status}
+            return _NOT_FOUND.copy()
 
         @router.post('/loops/delete')
         async def loops_delete(slug: str = Form(...), brain: str = Form('brain')):
-            if self.delete_loop(brain, slug):
-                return {'ok': True}
-            return {'ok': False, 'error': 'not found'}
+            return {'ok': True} if self.delete_loop(brain, slug) else _NOT_FOUND.copy()
 
         @router.post('/loops/move')
         async def loops_move(
@@ -1497,22 +1535,20 @@ class LoopFeature:
         async def loops_run_now(slug: str = Form(...), brain: str = Form('brain')):
             if self.lock.locked():
                 return self._busy_reply()
-            if not self.get_loop(brain, slug):
-                return {'ok': False, 'error': 'not found'}
-            self.register_brain(brain)
-            asyncio.create_task(self.run_cycle(brain, slug, 'manual'))
-            return {'ok': True, 'started': True}
+            known = self.get_loop(brain, slug) is not None
+            if known:
+                self.register_brain(brain)
+                asyncio.create_task(self.run_cycle(brain, slug, 'manual'))
+            return {'ok': True, 'started': True} if known else _NOT_FOUND.copy()
 
         @router.get('/loops/log')
         async def loops_log(
             brain: str = Query('brain'), slug: str = Query(''), limit: int = Query(10)
         ):
             # Reading the log files happens on a worker thread, not on the event loop.
-            entries = await asyncio.to_thread(self._log_entries, brain, slug, limit)
             return {
-                'entries': entries,
-                'running': self.lock.locked(),
-                'running_slug': self._running_slug(),
+                'entries': await asyncio.to_thread(self._log_entries, brain, slug, limit),
+                **self._progress(),
             }
 
         @router.post('/loops/stop')
@@ -1525,11 +1561,9 @@ class LoopFeature:
         async def loop_config_get():
             self.ensure_migrated()
             cfg = self.read_config()
-            next_run = 0
-            if cfg.get('enabled'):
-                next_run = cfg['last_run'] + max(5, int(cfg.get('interval_min', 60))) * 60
-            cfg['next_run'] = next_run
-            cfg['running'] = self.lock.locked()
+            every_s = max(5, int(cfg.get('interval_min', 60))) * 60 if cfg.get('enabled') else 0
+            cfg.update(next_run=cfg['last_run'] + every_s if every_s else 0)
+            cfg.update(running=self.lock.locked())
             return cfg
 
         @router.post('/loop/config')
@@ -1542,21 +1576,18 @@ class LoopFeature:
             custom_goal: str = Form(None),
         ):
             cfg = self.read_config()
+            changes: dict = {}
             if custom_goal is not None:
-                cfg['custom_goal'] = custom_goal
+                changes['custom_goal'] = custom_goal
             if enabled is not None:
-                cfg['enabled'] = enabled in _TRUTHY_FORM
-            if mode in _MODES:
-                cfg['mode'] = mode
-            if goal in GOALS:
-                cfg['goal'] = goal
+                changes['enabled'] = enabled in _TRUTHY_FORM
+            changes.update({k: v for k, v in (('mode', mode), ('goal', goal)) if v in _CHOICES[k]})
             if interval_min is not None:
-                try:
-                    cfg['interval_min'] = max(5, int(interval_min))
-                except ValueError:
-                    pass
+                with contextlib.suppress(ValueError):
+                    changes['interval_min'] = max(5, int(interval_min))
             if brain:
-                cfg['brain'] = brain
+                changes['brain'] = brain
+            cfg.update(changes)
             self.write_config(cfg)
             return {'ok': True, 'config': cfg}
 
@@ -1639,24 +1670,18 @@ class LoopFeature:
         cap_raw = form['max_runs_per_day']
         if cap_raw is None:
             cap_raw = str(old['max_runs_per_day']) if old else '0'
-        try:
-            interval = max(5, int(form['interval_min'] or 60))
-        except ValueError:
-            interval = 60
-        try:
-            cap = max(0, int(cap_raw or 0))
-        except ValueError:
-            cap = 0
-        if form['enabled'] is not None:
-            enabled = form['enabled'] in _TRUTHY_FORM
-        else:
-            enabled = bool(old and old['enabled'])
+        interval = _form_int(form['interval_min'] or 60, 5, 60)
+        cap = _form_int(cap_raw or 0, 0, 0)
+        enabled_raw, notify_raw = form['enabled'], form['notify']
+        enabled = (
+            bool(old and old['enabled']) if enabled_raw is None else enabled_raw in _TRUTHY_FORM
+        )
         # The web form sends no owner_chat: keep the old loop's, or '' (reports go to Naota Core).
         owner = keep(form['owner_chat'], 'owner_chat', '')
-        if form['notify'] is not None:
-            notify = form['notify'] in (*_TRUTHY_FORM, 'yes')
-        else:
+        if notify_raw is None:
             notify = bool(old['notify']) if old else True
+        else:
+            notify = notify_raw in (*_TRUTHY_FORM, 'yes')
         slug = old['slug'] if old else _slugify(typed)
         saved = self.save_loop(
             brain,
@@ -1772,6 +1797,20 @@ def _brain_prompt(loop: dict, scope: str, writes: bool) -> str:
         + scope
         + "Báo cáo NGẮN: làm gì, chạm file nào. Nếu không có việc → 'Không có việc mới'."
     )
+
+
+# The values the legacy /loop/config accepts for its two choice fields.
+_CHOICES = {'mode': _MODES, 'goal': GOALS}
+
+# A missing loop, as /loops/toggle, /loops/delete and /loops/run-now report it (copied per reply).
+_NOT_FOUND = {'ok': False, 'error': 'not found'}
+
+# Goal -> prompt builder; any other goal ('brain') thickens the second brain.
+_GOAL_PROMPTS = {
+    'business': _business_prompt,
+    'product': _product_prompt,
+    'custom': _custom_prompt,
+}
 
 
 def register(app, deps: LoopDeps) -> LoopFeature:

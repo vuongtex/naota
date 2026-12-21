@@ -1,5 +1,4 @@
-"""
-How every Naota brain talks to MCP servers, whichever engine it runs on.
+"""How every Naota brain talks to MCP servers, whichever engine it runs on.
 
 Sessions live in one pool and survive from one chat message to the next, so a tool call reuses
 an open connection instead of paying for a new handshake each time. Three kinds of server:
@@ -11,8 +10,7 @@ an open connection instead of paying for a new handshake each time. Three kinds 
 - internal   : a Python module shipped in this repo (see `_INTERNAL`).
 
 When a call fails, the session is thrown away and rebuilt, and the call is tried exactly once
-more before the caller gets an "ERROR: ..." string back.
-"""
+more before the caller gets an "ERROR: ..." string back."""
 
 import asyncio
 import contextlib
@@ -51,7 +49,7 @@ _IDLE_TTL = 900
 # several times an hour at over a second each. A server's tools only change with a new process or
 # config (both mean a new session) or when it sends `notifications/tools/list_changed`. Health
 # checks and the Test button bypass this and ask for real.
-_TOOLS_TTL = 600
+_TOOLS_TTL = 10 * 60
 
 # Seconds during which a source whose start just failed is answered with an error at once,
 # without spawning it again (see SessionPool.call_tool).
@@ -127,25 +125,45 @@ def _owner_tz_env(own_env) -> dict:
     that clock is UTC: "orders today" asked at 6am in Vietnam returned yesterday's orders. Giving it
     the owner's zone lines its days up with Naota's. A connector with its own `TZ` keeps it.
     Skipped on Windows, whose C runtime expects the POSIX "EST5EDT" form and would misread an IANA
-    name, which is worse than leaving the machine's local time alone.
-    """
-    if os.name == 'nt' or 'TZ' in (own_env or {}):
-        return {}
-    zone = ''
-    # A missing or broken setting must never keep an MCP server from starting.
-    with contextlib.suppress(Exception):
-        import localefmt
-
-        zone = localefmt.valid_tz(localefmt.ten_tz())
+    name, which is worse than leaving the machine's local time alone."""
+    zone = '' if os.name == 'nt' or 'TZ' in (own_env or {}) else _settings_zone()
     return {'TZ': zone} if zone else {}
+
+
+def _settings_zone() -> str:
+    """The IANA zone picked in Settings, '' when none is set or the setting cannot be read (a
+    broken setting must never keep an MCP server from starting)."""
+    zone = ''
+    with contextlib.suppress(Exception):
+        from localefmt import ten_tz, valid_tz
+
+        zone = valid_tz(ten_tz())
+    return zone
+
+
+def _attempt(work, fallback, errors=Exception):
+    """`work()`, or `fallback` when it raises one of `errors`."""
+    try:
+        return work()
+    except errors:
+        return fallback
+
+
+@contextlib.contextmanager
+def _logged(prefix):
+    """Run the block; an Exception it raises is printed after `prefix` and goes no further.
+
+    For the side jobs (orphan cleanup, exit listeners, an OAuth refresh, argument tidying) whose
+    failure must never break the session or the call they serve."""
+    try:
+        yield
+    except Exception as err:  # noqa: BLE001
+        print(f'{prefix} {type(err).__name__}: {err}', file=sys.stderr)
 
 
 def _env_number(variable, fallback, cast=float):
     """`cast` of an environment variable (or of `fallback` when unset); None when unreadable."""
-    try:
-        return cast(os.getenv(variable, fallback))
-    except (TypeError, ValueError):
-        return None
+    return _attempt(lambda: cast(os.getenv(variable, fallback)), None, (TypeError, ValueError))
 
 
 def _env_seconds(variable, fallback):
@@ -169,17 +187,11 @@ def _mark_exception_seen(future):
 
 
 def _running_loop_or_none():
-    try:
-        return asyncio.get_running_loop()
-    except RuntimeError:
-        return None
+    return _attempt(asyncio.get_running_loop, None, RuntimeError)
 
 
 def _json_or(text, fallback):
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return fallback
+    return _attempt(lambda: json.loads(text), fallback, json.JSONDecodeError)
 
 
 def _initialize_params():
@@ -192,12 +204,12 @@ def _initialize_params():
 
 def _build_message(method, params, request_id):
     """A JSON-RPC message; `request_id` None makes it a notification."""
-    message = {'jsonrpc': '2.0', 'method': method}
-    if request_id is not None:
-        message['id'] = request_id
-    if params is not None:
-        message['params'] = params
-    return message
+    optional = {'id': request_id, 'params': params}
+    return {
+        'jsonrpc': '2.0',
+        'method': method,
+        **{field: value for field, value in optional.items() if value is not None},
+    }
 
 
 def _call_params(name, arguments):
@@ -226,8 +238,7 @@ def _mk_fn(namespace, tool_name, taken):
     The limit is 64 characters, and simply cutting `ns__tool` at 64 let a long namespace swallow
     the tool part, so every tool of that connection ended up with the same name. The tool part is
     kept whole instead; the namespace is shortened and tagged with 4 hex characters of its hash.
-    A name already taken gets a numeric suffix.
-    """
+    A name already taken gets a numeric suffix."""
     tool_part = _UNSAFE_FN_CHARS.sub('_', str(tool_name))
     ns_part = _UNSAFE_FN_CHARS.sub('_', str(namespace))
     name = f'{ns_part}__{tool_part}'
@@ -273,8 +284,7 @@ class McpHttpError(Exception):
     This has to be an exception and not a quiet empty answer: everything above decides from
     "did it raise" whether to rebuild the session, report the source as missing and paint the
     health light red. Turning an HTTP error into an empty tool list hides a loud failure behind a
-    green light; `_la_phien_chet` tells what that cost once.
-    """
+    green light; `_la_phien_chet` tells what that cost once."""
 
 
 def _error_sentence(body):
@@ -294,48 +304,40 @@ def _error_sentence(body):
 
 def _match_sse(text, wanted_id):
     """The event-stream message answering request `wanted_id` ({} when none does)."""
-    for row in (text or '').splitlines():
-        row = row.strip()
-        if not row.startswith('data:'):
-            continue
-        event = _json_or(row[5:].strip(), _NOISE)
-        if event is not _NOISE and event.get('id') == wanted_id:
-            return event
-    return {}
+    rows = (row.strip() for row in (text or '').splitlines())
+    events = (_json_or(row[5:].strip(), _NOISE) for row in rows if row.startswith('data:'))
+    return next((ev for ev in events if ev is not _NOISE and ev.get('id') == wanted_id), {})
 
 
 def _read_http_reply(response, wanted_id):
     kind = (response.headers.get('content-type') or '').lower()
     if 'text/event-stream' in kind:
         return _match_sse(response.text, wanted_id)
-    try:
-        return response.json()
-    except Exception:
+    parsed = _attempt(response.json, _NOISE)
+    if parsed is _NOISE:
         return {'error': {'code': response.status_code, 'message': (response.text or '')[:300]}}
+    return parsed
 
 
 class McpHttpSession:
     """One HTTP MCP server: a long-lived httpx client plus the session id the server gave us."""
 
     def __init__(self, endpoint, headers=None):
-        self.url = endpoint
-        self.base_headers = dict(headers or {})
-        self.session_id = None
-        self._seq = 0
+        self.url, self.base_headers = endpoint, dict(headers or {})
+        # Handed out by the server in its first answer; `_init_done` once initialize succeeded.
+        self.session_id, self._init_done, self._seq = None, False, 0
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10))
-        self._init_done = False
         self._lock = asyncio.Lock()
 
     def _request_headers(self):
-        headers = {
+        sent = {
             'Content-Type': 'application/json',
             'Accept': 'application/json, text/event-stream',
             **self.base_headers,
         }
         if self.session_id:
-            headers['Mcp-Session-Id'] = self.session_id
-            headers['MCP-Protocol-Version'] = PROTOCOL
-        return headers
+            sent.update({'Mcp-Session-Id': self.session_id, 'MCP-Protocol-Version': PROTOCOL})
+        return sent
 
     def _la_phien_chet(self, response) -> bool:
         """Does this error status mean "shake hands again" rather than a real failure?
@@ -352,34 +354,26 @@ class McpHttpSession:
             froze an incomplete tool list for a minute at a time.
           - the health check saw no exception and showed the connection green with 0 tools.
         The user saw a green connection, full permissions, no POS tools in any brain, and the
-        problem "fixing itself" after 15 to 20 minutes, when the idle sweep finally closed it.
-        """
+        problem "fixing itself" after 15 to 20 minutes, when the idle sweep finally closed it."""
         # Without a session a 404 means a wrong URL, not a dropped session.
-        held = bool(self.session_id)
         status = response.status_code
-        if not held or status not in (400, 404):
+        if not self.session_id or status not in (400, 404):
             return False
-        if status == 404:
-            return True
-        body = (response.text or '').lower()
-        return any(hint in body for hint in _DEAD_SESSION_HINTS)
+        body = (response.text or '').lower() if status == 400 else ''
+        return status == 404 or any(hint in body for hint in _DEAD_SESSION_HINTS)
 
     @staticmethod
     def _tom_tat_loi(response) -> str:
         """A short reason for a person: the JSON-RPC message if there is one, else the raw body."""
-        try:
-            reason = _error_sentence(response.json())
-        except Exception:
-            reason = ''
-        return reason[:300] if reason else (response.text or '').strip()[:300]
+        reason = _attempt(lambda: _error_sentence(response.json()), '')
+        return (reason or (response.text or '').strip())[:300]
 
     async def _handshake(self):
         """`initialize` then `notifications/initialized`. Takes no lock and never reopens.
 
         `_init_done` is set only once initialize really succeeded. Setting it regardless meant one
         failed initialize (a wrong key, a 5xx while the server was booting) marked the session as
-        ready for good, and every later request was sent into a session that never existed.
-        """
+        ready for good, and every later request was sent into a session that never existed."""
         reply = await self._rpc('initialize', _initialize_params(), allow_reopen=False)
         if isinstance(reply, dict) and reply.get('error'):
             detail = json.dumps(reply['error'], ensure_ascii=False)[:300]
@@ -392,11 +386,9 @@ class McpHttpSession:
         held when the error came back; if another caller already replaced it, there is nothing
         left to do."""
         async with self._lock:
-            if self._init_done and self.session_id != seen_session:
-                return
-            self.session_id = None
-            self._init_done = False
-            await self._handshake()
+            if not self._init_done or self.session_id == seen_session:
+                self.session_id, self._init_done = None, False
+                await self._handshake()
 
     async def _rpc(self, method, params=None, notify=False, allow_reopen=True):
         self._seq += 1
@@ -443,8 +435,7 @@ def npx_node_argv(launcher_path) -> list | None:
     died with "'C:\\Program' is not recognized". Node installs into Program Files by default, so
     any argument with a space broke, and cmd also expands `% ^ & |`. zalo_cli.npx_command does
     the same thing. None when the path is not npx.cmd or npm is not where Node puts it; the
-    caller then keeps the cmd.exe route.
-    """
+    caller then keeps the cmd.exe route."""
     launcher = Path(str(launcher_path))
     if launcher.name.lower() not in ('npx.cmd', 'npx.bat'):
         return None
@@ -455,19 +446,18 @@ def npx_node_argv(launcher_path) -> list | None:
         if on_path:
             yield Path(on_path)
 
-    for node in node_candidates():
-        npx_cli = node.parent / 'node_modules' / 'npm' / 'bin' / 'npx-cli.js'
-        if node.is_file() and npx_cli.is_file():
-            return [str(node), str(npx_cli)]
-    return None
+    pairs = (
+        (node, node.parent / 'node_modules' / 'npm' / 'bin' / 'npx-cli.js')
+        for node in node_candidates()
+    )
+    usable = ([str(node), str(cli)] for node, cli in pairs if node.is_file() and cli.is_file())
+    return next(usable, None)
 
 
 async def _run_cleanup(fn, *args):
     """Run an orphan cleanup in a thread. A failing cleanup must never block a session."""
-    try:
+    with _logged('[mcp orphans]'):
         await asyncio.to_thread(fn, *args)
-    except Exception as err:  # noqa: BLE001
-        print(f'[mcp orphans] {type(err).__name__}: {err}', file=sys.stderr)
 
 
 def _parse_frame(raw):
@@ -485,18 +475,15 @@ class McpStdioSession:
         # The pool key (connection id). The process is recorded under it (mcp_orphans) so a later
         # server lifetime can kill it if this one dies without closing it.
         self.key = str(key or '')
-        self.proc = None
-        self._closed = False
+        # The child process, the task copying its stderr, and the handshake task.
+        self.proc = self._stderr_task = self._init_task = None
+        self._closed = self._init_done = self._cold_start = False
         self._seq = 0
         # Requests and answers share one pipe, one at a time.
         self._lock = asyncio.Lock()
         # Set when the server sends notifications/tools/list_changed after our last tools/list.
         self.tools_changed = False
         self._stderr = deque(maxlen=_STDERR_KEPT)
-        self._stderr_task = None
-        self._init_done = False
-        self._init_task = None
-        self._cold_start = False
         # What npx_cache.prepare found before the last spawn. It picks the handshake budget and
         # which npx folder this session claims while it starts.
         self.npx_check = {}
@@ -536,18 +523,17 @@ class McpStdioSession:
         return own or f'{self.command} ' + ' '.join(str(part) for part in self.args)
 
     async def _copy_stderr_lines(self):
-        while self.proc and self.proc.stderr:
+        chunk = b'x'
+        while chunk and self.proc and self.proc.stderr:
             chunk = await self.proc.stderr.readline()
-            if not chunk:
-                return
-            self._stderr.append(chunk.decode('utf-8', 'replace').rstrip())
+            if chunk:
+                self._stderr.append(chunk.decode('utf-8', 'replace').rstrip())
 
     def _tell_exit_listeners(self):
         for listener in list(STDIO_EXIT_LISTENERS):
-            try:
+            # A listener must never break the session.
+            with _logged('[mcp stdio exit] listener:'):
                 listener(self.key)
-            except Exception as err:  # noqa: BLE001 - a listener must never break the session
-                print(f'[mcp stdio exit] listener: {type(err).__name__}: {err}', file=sys.stderr)
 
     async def _pump_stderr(self):
         try:
@@ -579,7 +565,7 @@ class McpStdioSession:
     # asyncio caps a StreamReader line at 64 KB by default, and the tools/list answer of
     # workspace-mcp is a single NDJSON line of several hundred KB: readline() failed with
     # LimitOverrun (a ValueError in disguise). 16 MB leaves plenty of room.
-    _STREAM_LIMIT = 16 * 1024 * 1024
+    _STREAM_LIMIT = 16 << 20
 
     async def _reap_leftovers(self):
         # The first stdio start of this server lifetime kills whatever an earlier lifetime left
@@ -606,11 +592,10 @@ class McpStdioSession:
         return env
 
     def _refuse_if_closed(self, kill_first=False):
-        if not self._closed:
-            return
-        if kill_first:
-            self._kill_tree()
-        raise ConnectionError('phiên đã đóng')
+        if self._closed:
+            if kill_first:
+                self._kill_tree()
+            raise ConnectionError('phiên đã đóng')
 
     async def start(self):
         self._refuse_if_closed()
@@ -618,14 +603,14 @@ class McpStdioSession:
         env = self._child_environment()
         pipe = asyncio.subprocess.PIPE
         argv = self._argv()
-        kwargs = {}
-        if os.name == 'nt':
-            kwargs['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-        else:
-            # A process group of its own for the whole child tree, so `_kill_tree` can reach the
-            # grandchildren too: killing only uvx once left the real server orphaned, and 96 of them ate
-            # a VPS's memory.
-            kwargs['start_new_session'] = True
+        # Elsewhere than Windows: a process group of its own for the whole child tree, so
+        # `_kill_tree` can reach the grandchildren too. Killing only uvx once left the real server
+        # orphaned, and 96 of them ate a VPS's memory.
+        kwargs = (
+            {'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0)}
+            if os.name == 'nt'
+            else {'start_new_session': True}
+        )
         self.proc = await asyncio.create_subprocess_exec(
             *argv,
             stdin=pipe,
@@ -643,8 +628,6 @@ class McpStdioSession:
 
     def _err_tail(self, lines=8, limit=900):
         useful = [line for line in self._stderr if line.strip()]
-        if not useful:
-            return ''
         joined = ' | '.join(useful[-lines:])
         # A Python traceback names the cause on its LAST line ("ModuleNotFoundError: ..."), so
         # the end is what must survive the cut; the start is mostly long uv cache paths.
@@ -672,30 +655,26 @@ class McpStdioSession:
         writer = self.proc.stdin
         writer.write((json.dumps(message, ensure_ascii=False) + '\n').encode('utf-8'))
         await writer.drain()
-        if notify:
-            return None
-        return await self._await_reply(message['id'], timeout)
+        return None if notify else await self._await_reply(message['id'], timeout)
 
     async def _await_reply(self, wanted, timeout):
         give_up_at = time.time() + timeout
-        while True:
-            left = give_up_at - time.time()
-            if left <= 0:
-                raise TimeoutError(f'tool không phản hồi sau {timeout}s')
-            raw = await asyncio.wait_for(self.proc.stdout.readline(), timeout=left)
+        remaining = timeout
+        while remaining > 0:
+            raw = await asyncio.wait_for(self.proc.stdout.readline(), timeout=remaining)
             if not raw:
                 await self._await_stderr_drain()
                 reason = self._err_tail() or 'exit?'
                 raise RuntimeError(f'process đóng stdout ({reason})')
             frame = _parse_frame(raw)
-            if frame is _NOISE:
-                continue
-            if frame.get('id') == wanted:
+            if frame is not _NOISE and frame.get('id') == wanted:
                 return frame
-            if frame.get('method') == 'notifications/tools/list_changed':
+            if frame is not _NOISE and frame.get('method') == 'notifications/tools/list_changed':
                 # The pool's copy of the tool list is out of date (SessionPool.cached_tools).
                 self.tools_changed = True
             # Other notifications and server requests are ignored: Naota does no sampling.
+            remaining = give_up_at - time.time()
+        raise TimeoutError(f'tool không phản hồi sau {timeout}s')
 
     async def ensure_init(self):
         """Do the MCP handshake once per process, in a task of its own.
@@ -708,8 +687,7 @@ class McpStdioSession:
         (mcp-server-gsc failed with MODULE_NOT_FOUND on every start).
         As a separate task the handshake outlives a caller that stops waiting, the next caller
         waits on the same task, and the session's own budget still stops a server that never
-        answers.
-        """
+        answers."""
         if not self._init_done:
             job = self._init_task
             if job is None or job.done():
@@ -763,25 +741,21 @@ class McpStdioSession:
         self._stderr.clear()
         env = {**child_env.for_mcp(), **self.env}
         try:
-            self.npx_check = await asyncio.to_thread(
-                npx_cache.prepare, self.command, self.args, env
-            )
+            found = await asyncio.to_thread(npx_cache.prepare, self.command, self.args, env)
         except Exception as err:  # noqa: BLE001 - the check must never block a session
-            self.npx_check = {'state': 'error', 'error': f'{type(err).__name__}: {err}'}
-        self._cold_start = self.npx_check.get('state') in ('absent', 'repaired')
+            found = {'state': 'error', 'error': f'{type(err).__name__}: {err}'}
+        self.npx_check = found
+        self._cold_start = found.get('state') in ('absent', 'repaired')
 
     async def _end_process(self, wait_limit=None):
         """Kill the process tree, wait for it (best effort) and strike it from mcp_orphans."""
         process = self.proc
-        if process is None:
-            return
-        with contextlib.suppress(Exception):
-            self._kill_tree()
-            finished = process.wait()
-            await (
-                finished if wait_limit is None else asyncio.wait_for(finished, timeout=wait_limit)
-            )
-        mcp_orphans.forget(self.key, process.pid)
+        if process is not None:
+            with contextlib.suppress(Exception):
+                self._kill_tree()
+                ended = process.wait()
+                await (ended if wait_limit is None else asyncio.wait_for(ended, timeout=wait_limit))
+            mcp_orphans.forget(self.key, process.pid)
 
     async def _discard_process(self):
         """Kill the process tree but keep the session usable for a fresh start. Best effort,
@@ -812,8 +786,7 @@ class McpStdioSession:
         and killing that group also reaches grandchildren, even after the launcher itself died
         (a group lives as long as any member does). winproc.kill_tree never touches the server's
         own group, and when the child is not a group leader (a process from before sessions were
-        separated) it reports failure and only the launcher is killed, as before.
-        """
+        separated) it reports failure and only the launcher is killed, as before."""
         if not winproc.kill_tree(self.proc.pid):
             with contextlib.suppress(Exception):
                 self.proc.kill()
@@ -833,15 +806,13 @@ class McpInternalSession:
         self.spec = spec
 
     async def list_tools(self):
-        lister = self.module.list_tools
-        return await lister(self.spec)
+        return await self.module.list_tools(self.spec)
 
     async def call_tool(self, name, arguments):
-        invoke = self.module.call
-        return await invoke(name, arguments or {}, self.spec)
+        return await self.module.call(name, arguments or {}, self.spec)
 
     async def close(self):
-        pass
+        """Nothing to close: the module lives as long as the server does."""
 
 
 def _sorted_items(mapping):
@@ -883,8 +854,7 @@ class SessionPool:
 
     Each entry is a dict: `obj` the session, `hash` its spec fingerprint, `last` its last use,
     `epoch` its number, `ban` how many tool calls are running on it, `stale` when it waits to be
-    replaced, and `tools` / `tools_at` its last tool list.
-    """
+    replaced, and `tools` / `tools_at` its last tool list."""
 
     def __init__(self):
         self._sessions = {}
@@ -910,44 +880,42 @@ class SessionPool:
         `naota-zalo mcp start` kept running outside the pool while the read loop started a second
         one on the same HOME, and the two kept pushing each other out. Windows and macOS never
         reaped the leftover (`mcp_orphans.reap_same_home` relies on /proc). Now the close is sent
-        to the sessions' own loop, and with no loop known the process tree is killed right here.
-        """
+        to the sessions' own loop, and with no loop known the process tree is killed right here."""
         current = _running_loop_or_none()
         home = self._home_loop
         if current is not None and (home is None or home is current or home.is_closed()):
             closing = current.create_task(obj.close())
             self._pending_closes.add(closing)
             closing.add_done_callback(self._pending_closes.discard)
-            return
-        if _loop_accepts_work(home):
-            try:
-                asyncio.run_coroutine_threadsafe(obj.close(), home)
-                return
-            except RuntimeError:
-                pass  # that loop shut down in between: kill below
-        self._kill_now(obj)
+        elif not (_loop_accepts_work(home) and self._send_close(obj, home)):
+            self._kill_now(obj)
+
+    @staticmethod
+    def _send_close(obj, home) -> bool:
+        """Hand `obj.close()` to the sessions' own loop; False when that loop shut down meanwhile."""
+        try:
+            asyncio.run_coroutine_threadsafe(obj.close(), home)
+        except RuntimeError:
+            return False
+        return True
 
     @staticmethod
     def _kill_now(obj):
         killer = getattr(obj, '_kill_tree', None)
-        if not callable(killer) or getattr(obj, 'proc', None) is None:
-            return
-        try:
-            killer()
-        except Exception as err:  # noqa: BLE001 - closing must never raise into the caller
-            print(f'[mcp_client] close from a thread: {type(err).__name__}: {err}', file=sys.stderr)
+        if callable(killer) and getattr(obj, 'proc', None) is not None:
+            # Closing must never raise into the caller.
+            with _logged('[mcp_client] close from a thread:'):
+                killer()
 
     def _should_reap(self, key, entry, checked_at):
         # Never while a tool call runs on it: closing a stdio session SIGKILLs its whole process
         # tree (`McpStdioSession.close`), and the order or message being sent with it. A call
         # longer than _IDLE_TTL is rare but real.
-        if entry.get('ban'):
-            return False
-        if checked_at - entry['last'] > _IDLE_TTL:
-            return True
-        # Marked stale while it was still starting (see `invalidate`): closed as soon as the
-        # handshake is over, used or not, since a disabled connection is never used again.
-        return bool(entry.get('stale')) and not self.is_starting_key(key)
+        # An entry marked stale while it was still starting (see `invalidate`) is closed as soon
+        # as the handshake is over, used or not, since a disabled connection is never used again.
+        idle = checked_at - entry['last'] > _IDLE_TTL
+        finished_stale = idle or (bool(entry.get('stale')) and not self.is_starting_key(key))
+        return not entry.get('ban') and finished_stale
 
     def _sweep(self):
         checked_at = time.time()
@@ -957,9 +925,13 @@ class SessionPool:
             if self._should_reap(key, entry, checked_at)
         ]
         for key in expired:
-            dropped = self._sessions.pop(key, None)
-            if dropped:
-                self._close_later(dropped['obj'])
+            self._forget(key)
+
+    def _forget(self, key):
+        """Take the session under `key` out of the pool and close it in the background."""
+        dropped = self._sessions.pop(key, None)
+        if dropped:
+            self._close_later(dropped['obj'])
 
     def _make(self, spec):
         transport = spec.get('transport') or 'http'
@@ -980,9 +952,10 @@ class SessionPool:
         while starting and now that its handshake is over no tool call runs on it (closing it
         then would kill that call). Changing env or token during a first install still closes the
         starting process; the npx repair (`npx_cache`) cleans the half-installed folder later."""
-        if entry['hash'] != fingerprint:
-            return True
-        return bool(entry.get('stale')) and not entry.get('ban') and not self.is_starting_key(key)
+        changed = entry['hash'] != fingerprint
+        return changed or (
+            bool(entry.get('stale')) and not entry.get('ban') and not self.is_starting_key(key)
+        )
 
     def _get(self, spec):
         current = _running_loop_or_none()
@@ -992,8 +965,7 @@ class SessionPool:
         key, fingerprint = _pool_key(spec), _spec_hash(spec)
         entry = self._sessions.get(key)
         if entry and self._outdated(key, entry, fingerprint):
-            self._close_later(entry['obj'])
-            self._sessions.pop(key, None)
+            self._close_later(self._sessions.pop(key)['obj'])
             entry = None
         if not entry:
             entry = {
@@ -1033,8 +1005,7 @@ class SessionPool:
         It changes whenever the session is rebuilt (process died, config changed, idle close).
         Servers that keep state inside their process need it: naota-zalo numbers its message
         buffer from 1 after every start, so a read cursor carried across a rebuild would skip
-        new messages.
-        """
+        new messages."""
         entry = self._entry(spec)
         return int(entry.get('epoch') or 0) if entry else 0
 
@@ -1054,15 +1025,15 @@ class SessionPool:
 
     @staticmethod
     def _answer_still_good(entry, spec):
-        if not entry or entry.get('stale') or entry['hash'] != _spec_hash(spec):
+        current = bool(entry) and not entry.get('stale') and entry['hash'] == _spec_hash(spec)
+        recent = (
+            current and entry.get('tools') and time.time() - entry.get('tools_at', 0) <= _TOOLS_TTL
+        )
+        session = entry['obj'] if recent else None
+        if session is None or getattr(session, 'tools_changed', False):
             return False
-        if not entry.get('tools') or time.time() - entry.get('tools_at', 0) > _TOOLS_TTL:
-            return False
-        session = entry['obj']
-        if getattr(session, 'tools_changed', False):
-            return False
-        alive = getattr(session, 'alive', None)
-        return not (callable(alive) and not alive())
+        probe = getattr(session, 'alive', None)
+        return not callable(probe) or bool(probe())
 
     def cached_tools(self, spec):
         """The live session's last tools/list answer while it is recent, else None.
@@ -1072,10 +1043,10 @@ class SessionPool:
         _TOOLS_TTL. A hit counts as use of the session, as the real request would have, so the
         idle sweep still sees discovery as activity."""
         entry = self._entry(spec)
-        if not self._answer_still_good(entry, spec):
-            return None
-        entry['last'] = time.time()
-        return entry['tools']
+        if self._answer_still_good(entry, spec):
+            entry['last'] = time.time()
+            return entry['tools']
+        return None
 
     def tool_da_biet(self, spec):
         """Tool list from the last successful discovery on this session (None if there was none)."""
@@ -1117,10 +1088,8 @@ class SessionPool:
         )
         if postpone:
             self._sessions[key]['stale'] = True
-            return
-        dropped = self._sessions.pop(key, None)
-        if dropped:
-            self._close_later(dropped['obj'])
+        else:
+            self._forget(key)
 
     def dang_ban_theo_key(self, key) -> bool:
         """`dang_goi_tool` by key instead of spec.
@@ -1138,31 +1107,26 @@ class SessionPool:
         it, so deleting fails on Windows and, worse, half succeeds on POSIX. True if there was a
         session to close."""
         entry = self._sessions.pop(key, None)
-        if not entry:
-            return False
-        try:
-            await entry['obj'].close()
-        except Exception as err:
-            print(f'[mcp_client] close_now {key}: {type(err).__name__}: {err}', file=sys.stderr)
-        return True
+        if entry:
+            with _logged(f'[mcp_client] close_now {key}:'):
+                await entry['obj'].close()
+        return bool(entry)
 
     async def close_all(self):
-        for key in [*self._sessions]:
-            entry = self._sessions.pop(key, None)
-            if entry:
+        for key in list(self._sessions):
+            leaving = self._sessions.pop(key, None)
+            if leaving:
                 with contextlib.suppress(Exception):
-                    await entry['obj'].close()
+                    await leaving['obj'].close()
 
     def _drop_failed(self, key, session):
         # Drop the session that failed, not whatever sits under the key by now: several callers
         # share one handshake task and fail together, and the first one's retry may already have
         # put a fresh session (often mid-install) there.
-        if self._session_obj(key) is not session:
-            return
-        failure = getattr(session, 'last_init_error', '')
-        if failure:
-            self._handshake_errors[key] = session.last_init_error
-        self.invalidate(key)
+        if self._session_obj(key) is session:
+            if getattr(session, 'last_init_error', ''):
+                self._handshake_errors[key] = session.last_init_error
+            self.invalidate(key)
 
     async def _retry(self, spec, action, idempotent=True, busy=False):
         """Run action(session); on failure rebuild the session and run it once more.
@@ -1172,25 +1136,25 @@ class SessionPool:
         through is not repeated, so nobody receives a message twice and no order is duplicated.
         `busy=True` marks the session as running a tool while the action runs, so discovery and
         the idle sweep leave it alone."""
-        key, session = self._get(spec)
-        try:
-            return await self._chay(key, session, action, busy)
-        except Exception as err:
-            self._drop_failed(key, session)
-            if not (idempotent or isinstance(err, _UNSENT_ERRORS)):
-                raise
-        key, session = self._get(spec)
-        # A second failure goes to the caller.
-        return await self._chay(key, session, action, busy)
+        for second_try in (False, True):
+            key, session = self._get(spec)
+            try:
+                return await self._chay(key, session, action, busy)
+            except Exception as err:
+                if second_try:
+                    raise  # a second failure goes to the caller
+                self._drop_failed(key, session)
+                if not (idempotent or isinstance(err, _UNSENT_ERRORS)):
+                    raise
 
     async def _chay(self, key, session, action, busy):
-        if busy:
-            self._adjust_busy(key, 1)
-            try:
-                return await action(session)
-            finally:
-                self._adjust_busy(key, -1)
-        return await action(session)
+        if not busy:
+            return await action(session)
+        self._adjust_busy(key, 1)
+        try:
+            return await action(session)
+        finally:
+            self._adjust_busy(key, -1)
 
     @staticmethod
     async def _with_current_bearer(spec, force=False, rejected=''):
@@ -1203,18 +1167,15 @@ class SessionPool:
         conn_id = spec.get('oauth_conn_id')
         fresh_headers = None
         if conn_id:
-            try:
+            with _logged(f"[mcp oauth] {spec.get('label') or conn_id}:"):
                 import oauth_mcp
 
                 fresh_headers = await oauth_mcp.auth_headers(
                     conn_id, force=force, rejected=rejected
                 )
-            except Exception as err:
-                label = spec.get('label') or conn_id
-                print(f'[mcp oauth] {label}: {type(err).__name__}: {err}', file=sys.stderr)
-        if not fresh_headers:
-            return spec
-        return {**spec, 'headers': {**(spec.get('headers') or {}), **fresh_headers}}
+        if fresh_headers:
+            return {**spec, 'headers': {**(spec.get('headers') or {}), **fresh_headers}}
+        return spec
 
     @staticmethod
     def _bearer_of(spec):
@@ -1268,22 +1229,17 @@ class SessionPool:
         # healthy connection. Whatever the model passed wins.
         extra = spec.get('inject_args') or {}
         if extra:
-            try:
-                import mcp_catalog
+            with _logged(f"[mcp] inject_args {spec.get('label')}:"):
+                from mcp_catalog import merge_inject_args
 
-                args = mcp_catalog.merge_inject_args(args, extra)
-            except Exception as err:
-                label = spec.get('label')
-                print(f'[mcp] inject_args {label}: {type(err).__name__}: {err}', file=sys.stderr)
+                args = merge_inject_args(args, extra)
         # Zalo tag markup must never be sent as text. A model may call a Zalo send tool directly
         # (owner chat, reminders, loops), outside the bot's own send path that already cleans it.
         if str(tool or '').startswith('zalo_send'):
-            try:
+            with _logged('[mcp] zalo markup:'):
                 import zalo_markup
 
                 args = zalo_markup.clean_send_args(tool, args)
-            except Exception as err:
-                print(f'[mcp] zalo markup: {type(err).__name__}: {err}', file=sys.stderr)
         return args
 
     def _recent_start_failure(self, spec, key, fingerprint):
@@ -1294,11 +1250,10 @@ class SessionPool:
         minutes burning tokens. Only start failures are remembered (nothing was sent); a failure
         halfway through may just be a slow server. The mark is tied to the spec fingerprint, so a
         new token or config is tried right away, and a successful tools/list clears it."""
-        failure = self._failed_starts.get(key)
-        if not failure:
+        when, failed_fingerprint, reason = self._failed_starts.get(key) or (0, None, '')
+        if failed_fingerprint is None or failed_fingerprint != fingerprint:
             return ''
-        when, failed_fingerprint, reason = failure
-        if failed_fingerprint != fingerprint or time.time() - when >= _DOWN_TTL:
+        if time.time() - when >= _DOWN_TTL:
             return ''
         return (
             f"ERROR: nguồn {spec.get('label') or key} vừa không khởi động được "
@@ -1380,30 +1335,30 @@ def co_server_de_dial(conn) -> bool:
     in `connect_health`. Each used to test url-or-command by hand, and an internal connection has
     neither, so **Substack and Botcake were treated as having no server**: discovery dropped
     them and no brain could call their tools, while the other two places reported "fine" without
-    trying anything. Green on the Connections page, an empty tool box, and not one error line.
-    """
-    if any((conn.get(field) or '').strip() for field in ('url', 'command')):
-        return True
-    if (conn.get('transport') or '') != 'internal':
-        return False
-    # Only a known module name counts. An internal record with an empty name is broken, and
-    # letting it through only swaps a silent failure for a KeyError every round.
-    return (conn.get('internal') or '').strip() in _INTERNAL
+    trying anything. Green on the Connections page, an empty tool box, and not one error line."""
+    reachable = any((conn.get(field) or '').strip() for field in ('url', 'command'))
+    # Otherwise only an internal record with a known module name counts. One with an empty name
+    # is broken, and letting it through only swaps a silent failure for a KeyError every round.
+    return reachable or (
+        (conn.get('transport') or '') == 'internal'
+        and (conn.get('internal') or '').strip() in _INTERNAL
+    )
 
 
 async def _oauth_headers(conn):
     """Headers carrying the token oauth_mcp holds for an auth=oauth connection (imported late to
     avoid an import cycle)."""
+    headers = {}
     if conn.get('auth') == 'oauth':
         try:
             import oauth_mcp
 
-            return await oauth_mcp.auth_headers(conn['id'])
+            headers = await oauth_mcp.auth_headers(conn['id'])
         except ImportError:
-            pass
+            pass  # a build without oauth_mcp sends no token
         except Exception as err:
             print(f'[mcp oauth] {err}', file=sys.stderr)
-    return {}
+    return headers
 
 
 def _usable_tools(tools, blocked):
@@ -1444,14 +1399,20 @@ async def discover(servers):
     catalog = _ToolCatalog()
     for server in servers:
         blocked = set(server.get('deny_tools') or [])
-        legacy = _legacy_server_spec(server)
-        try:
-            offered = await pool.list_tools(legacy)
-        except Exception:
+        offered = await _list_or_missed(_legacy_server_spec(server))
+        if offered is _MISSED:
             continue
         for name, tool in _usable_tools(offered, blocked):
             catalog.add(server['name'], name, tool, {'server': server, 'tool': name})
     return catalog.result()
+
+
+async def _list_or_missed(spec):
+    """`pool.list_tools(spec)`, or `_MISSED` when the server cannot be listed."""
+    try:
+        return await pool.list_tools(spec)
+    except Exception:  # noqa: BLE001 - an old-style source that fails is simply left out
+        return _MISSED
 
 
 def tran_dial():
@@ -1463,8 +1424,7 @@ def tran_dial():
     90 s for a stdio handshake) used up the whole turn; users saw a long wait ending in "Control
     request timeout: initialize".
     Skipping a slow source for one round loses nothing lasting: the hub cache expires after a
-    minute and asks again, and healthy sources still bring all their tools in this round.
-    """
+    minute and asks again, and healthy sources still bring all their tools in this round."""
     return _optional_cap('NAOTA_MCP_DISCOVER_TIMEOUT', _DISCOVER_CAP_DEFAULT)
 
 
@@ -1476,17 +1436,14 @@ def tran_warm():
     runs a few seconds after the server comes up only to have sessions ready. Cutting it at 20
     seconds would cut exactly the work it exists for: `npx -y` / `uvx` downloading a package for
     the first time (the Docker image loses its npm and uv caches on every new image) and HTTP
-    services building a session from scratch.
-    """
+    services building a session from scratch."""
     return _optional_cap('NAOTA_MCP_WARM_TIMEOUT', _WARM_CAP_DEFAULT)
 
 
 def warm_parallel() -> int:
     """How many connections the start-up warm pass opens at the same time (see `_WARM_DEFAULT`)."""
     wanted = _env_number('NAOTA_MCP_WARM_PARALLEL', _WARM_DEFAULT, int)
-    if wanted is None:
-        wanted = int(_WARM_DEFAULT)
-    return min(max(wanted, 1), _DIAL_SONG_SONG)
+    return min(max(int(_WARM_DEFAULT) if wanted is None else wanted, 1), _DIAL_SONG_SONG)
 
 
 async def _fetch_tools(conn, conn_spec, cap):
@@ -1497,9 +1454,7 @@ async def _fetch_tools(conn, conn_spec, cap):
         conn_spec['headers'].update(await _oauth_headers(conn))
         return await pool.list_tools(conn_spec)
 
-    if cap is None:
-        return await ask()
-    return await asyncio.wait_for(ask(), timeout=cap)
+    return await (ask() if cap is None else asyncio.wait_for(ask(), timeout=cap))
 
 
 def _after_timeout(conn_spec):
@@ -1515,8 +1470,7 @@ def _after_timeout(conn_spec):
       (McpStdioSession.ensure_init), so nothing is half read, and killing it here is what left
       half-installed npx folders behind. The process is kept installing.
     - 'stuck': the server hung inside a request. Cancelling from outside leaves half an answer in
-      the pipe and every later read would be out of step, so the session is thrown away.
-    """
+      the pipe and every later read would be out of step, so the session is thrown away."""
     if pool.dang_goi_tool(conn_spec):
         return 'busy'
     if pool.is_starting(conn_spec):
@@ -1539,14 +1493,16 @@ _DISCOVER_TIMEOUT_NOTES = {
 
 async def _warm_one(conn, conn_spec, cap) -> bool:
     label = conn.get('label')
+    note = ''
     try:
         await _fetch_tools(conn, conn_spec, cap)
-        return True
     except _TIMEOUT_ERRORS:
-        print(_WARM_TIMEOUT_NOTES[_after_timeout(conn_spec)].format(label=label), file=sys.stderr)
+        note = _WARM_TIMEOUT_NOTES[_after_timeout(conn_spec)].format(label=label)
     except Exception as err:
-        print(f'[mcp warm] {label}: {type(err).__name__}: {err}', file=sys.stderr)
-    return False
+        note = f'[mcp warm] {label}: {type(err).__name__}: {err}'
+    if note:
+        print(note, file=sys.stderr)
+    return not note
 
 
 async def warm_pool(conns):
@@ -1560,8 +1516,7 @@ async def warm_pool(conns):
     Why it exists: after every update the pool is empty and the Docker image has lost its npm
     and uv caches. A source that needed more than 20 seconds fell out of the first discovery, and
     CLI engines read that cached tool list once when their session opens, so the source was
-    missing from the tool box for the whole chat even though the connection was fine.
-    """
+    missing from the tool box for the whole chat even though the connection was fine."""
     cap = tran_warm()
     gate = asyncio.Semaphore(warm_parallel())
     warmed, cold = [], []
@@ -1574,8 +1529,7 @@ async def warm_pool(conns):
             ready = await _warm_one(conn, target, cap)
         (warmed if ready else cold).append(conn['id'])
 
-    if conns:
-        await asyncio.gather(*(open_one(conn) for conn in conns))
+    await asyncio.gather(*(open_one(conn) for conn in conns or ()))
     return warmed, cold
 
 
@@ -1644,8 +1598,7 @@ async def discover_resolved(conns, bo_qua=None):
     Connections are listed in parallel, so a round takes about as long as its SLOWEST source
     rather than the sum of all of them: seconds instead of minutes on a machine with a dozen
     connectors. Results keep the order of `conns`, so the names `_mk_fn` hands out (with
-    suffixes on clashes) stay the same from one round to the next.
-    """
+    suffixes on clashes) stay the same from one round to the next."""
     cap = tran_dial()
     gate = asyncio.Semaphore(_DIAL_SONG_SONG)
     skipped = bo_qua if bo_qua is not None else set()
@@ -1695,13 +1648,17 @@ async def call_route(route, fn, arguments):
             return await lazy['call']({'name': fn, 'args': payload})
         return f"ERROR: tool '{fn}' không tồn tại"
     try:
-        if entry.get('call'):
-            return await entry['call'](payload)
-        if entry.get('spec') is not None:
-            return await pool.call_tool(entry['spec'], entry['tool'], payload)
-        if entry.get('server') is not None:
-            legacy = _legacy_server_spec(entry['server'])
-            return await pool.call_tool(legacy, entry['tool'], payload)
+        return await _dispatch(entry, fn, payload)
     except Exception as err:
         return f'ERROR: gọi tool lỗi: {type(err).__name__}: {err}'
-    return f"ERROR: route entry hỏng cho '{fn}'"
+
+
+async def _dispatch(entry, fn, payload):
+    """Run one route entry: the hub's own wrapper, a pooled spec, or an old-style server."""
+    if entry.get('call'):
+        return await entry['call'](payload)
+    if entry.get('spec') is not None:
+        return await pool.call_tool(entry['spec'], entry['tool'], payload)
+    if entry.get('server') is None:
+        return f"ERROR: route entry hỏng cho '{fn}'"
+    return await pool.call_tool(_legacy_server_spec(entry['server']), entry['tool'], payload)

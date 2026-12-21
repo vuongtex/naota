@@ -3,7 +3,7 @@
 No native query runs: the dummy executable is only read and hashed, never started.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import hashlib
 from pathlib import Path
@@ -12,76 +12,82 @@ import unittest
 from unittest.mock import patch
 
 import improvement_trial_selection as selection
+import improvement_views as view_module
 import test_improvement_view_sources as sources
+
+
+DUMMY_CLI_BYTES = b'Synthetic binary observer; never execute'
+CHANGED_CLI_BYTES = b'Changed after all ordinary source capture checks'
 
 
 class ViewSightingTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
     def _frozen_service(self):
-        service = self.views_service()
-        self.freeze(service)
-        return service
+        frozen = self.views_service()
+        self.freeze(frozen)
+        return frozen
 
     def _observe_dummy_cli(self):
-        """Make every engine selection also read a dummy CLI file; return that file's path."""
-        # Put the dummy in its own temp folder. Creating it beside the pinned skill sources would
-        # bump the folder ctime on Linux and look like the skill authority had changed.
-        folder = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='view-runtime-')))
-        dummy_cli = folder / 'inert-runtime.exe'
-        dummy_cli.write_bytes(b'Synthetic binary observer; never execute')
-        real_selected_engine = self.host.selected_engine
+        """Have each engine selection also read a dummy CLI file, and hand back its path."""
+        # The dummy gets a temp folder of its own. Writing it next to the pinned skill
+        # sources would change that folder's ctime on Linux, which reads as a change of
+        # skill authority.
+        scratch = self.enterContext(tempfile.TemporaryDirectory(prefix='view-runtime-'))
+        cli_path = Path(scratch) / 'inert-runtime.exe'
+        cli_path.write_bytes(DUMMY_CLI_BYTES)
+        original = self.host.selected_engine
 
-        def selected_engine_with_read():
-            # Pins and frozen bindings stay as the fixture made them. The extra read only adds
-            # observation I/O; it does not make anything natively ready.
-            selection._read_binary(dummy_cli, selection.MAX_BINARY_BYTES)
-            return real_selected_engine()
+        def select_and_read_cli():
+            # Fixture pins and frozen bindings are left untouched. This read is extra
+            # observation I/O only and cannot make anything natively ready.
+            selection._read_binary(cli_path, selection.MAX_BINARY_BYTES)
+            return original()
 
         self.enterContext(
-            patch.object(self.host, 'selected_engine', side_effect=selected_engine_with_read)
+            patch.object(self.host, 'selected_engine', side_effect=select_and_read_cli)
         )
-        return dummy_cli
+        return cli_path
 
     def _load_baseline(self, service):
         return service.load_current(self.owner, self.comparison['id'], 'baseline')
 
     async def test_real_current_view_bounds_all_twelve_nested_binary_observations(self):
-        service = self._frozen_service()
-        dummy_cli = self._observe_dummy_cli()
-        with patch.object(selection, '_read_stable', wraps=selection._read_stable) as stable_read:
-            resolved = self._load_baseline(service)
-        digest_reads_of_cli = [
-            call
-            for call in stable_read.call_args_list
-            if call.args[0] == dummy_cli and call.kwargs.get('digest')
+        frozen = self._frozen_service()
+        cli_path = self._observe_dummy_cli()
+        spy = patch.object(selection, '_read_stable', wraps=selection._read_stable)
+        with spy as stable_reads:
+            view = self._load_baseline(frozen)
+        hashed_cli_reads = [
+            recorded
+            for recorded in stable_reads.call_args_list
+            if recorded.args[0] == cli_path and recorded.kwargs.get('digest')
         ]
-        self.assertEqual(len(digest_reads_of_cli), 2)
-        self.assertEqual(self.host.selected_engine.call_count, 12)
-        self.assertEqual(hashlib.sha256(resolved.content).hexdigest(), self.proposal['base_hash'])
+        self.assertEqual(len(hashed_cli_reads), 2)
+        selections = self.host.selected_engine.call_count
+        self.assertEqual(selections, 12)
+        content_hash = hashlib.sha256(view.content).hexdigest()
+        self.assertEqual(content_hash, self.proposal['base_hash'])
 
     async def test_binary_change_after_last_capture_cannot_escape_as_a_resolved_view(self):
-        service = self._frozen_service()
-        dummy_cli = self._observe_dummy_cli()
-        import improvement_views as views
+        frozen = self._frozen_service()
+        cli_path = self._observe_dummy_cli()
+        original_capture = view_module.capture_sources
+        passes = []
 
-        real_capture = views.capture_sources
-        capture_count = 0
-
-        def capture_then_edit_cli_on_second_pass(*args, **kwargs):
-            nonlocal capture_count
-            result = real_capture(*args, **kwargs)
-            capture_count += 1
-            if capture_count == 2:
-                dummy_cli.write_bytes(b'Changed after all ordinary source capture checks')
-            return result
+        def capture_and_edit_cli_on_pass_two(*args, **kwargs):
+            captured = original_capture(*args, **kwargs)
+            passes.append(None)
+            if len(passes) == 2:
+                cli_path.write_bytes(CHANGED_CLI_BYTES)
+            return captured
 
         with (
             patch.object(
-                views, 'capture_sources', side_effect=capture_then_edit_cli_on_second_pass
+                view_module, 'capture_sources', side_effect=capture_and_edit_cli_on_pass_two
             ),
             self.assertRaisesRegex(ValueError, 'source_changed'),
         ):
-            self._load_baseline(service)
-        self.assertEqual(capture_count, 2)
+            self._load_baseline(frozen)
+        self.assertEqual(len(passes), 2)
 
 
 if __name__ == '__main__':

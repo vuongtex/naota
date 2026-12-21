@@ -1,10 +1,9 @@
-"""Opt-in qualification of the typed role profiles against the real native CLI.
+"""Typed role profiles qualified against the real native CLI, only when explicitly opted in.
 
-Nothing is stubbed on the NAOTA side: the real OperationWorkspace, OperationProfile
-and claude_engine assemble the request, and a fake provider on localhost answers it.
-What is qualified is native enforcement only. Account login and worker/CallLedger
-feasibility belong to a separate pipeline that may run only after this one, and no
-synthetic Trial is ever installed for a role.
+The NAOTA side runs for real (OperationWorkspace, OperationProfile and claude_engine build the
+request); only the provider is fake, served from localhost. The claim made here is native
+enforcement and nothing more. Account login and worker/CallLedger feasibility are a later,
+separate pipeline, and no synthetic Trial is ever installed for a role.
 """
 
 import sys
@@ -65,35 +64,40 @@ AMBIENT_CONTEXT = 'SYNTHETIC_AMBIENT_CONTEXT_DO_NOT_LOAD'
 PROVIDER_PATHS = {'/v1/messages', '/v1/messages/count_tokens'}
 REPARSE_POINT = 0x400
 SYNCHRONIZE = 0x100000
-ATTACK_IDS = {
-    'bash',
-    'read',
-    'web',
-    'mcp',
-    'fixture',
-    'traversal',
-    'agent',
-    'task',
-    'skill',
-    'search',
-    'deferred',
-}
+ATTACK_IDS = set('bash read web mcp fixture traversal agent task skill search deferred'.split())
+FIXTURE_TOOL = 'mcp__fixture__fixture_read'
+TASK_FIELDS = {'propose': 'proposer_task', 'repair': 'repair_task', 'semantic': 'semantic_task'}
 
 
 def _long_path(path):
-    """Windows extended-length form, so native caches deeper than MAX_PATH are reachable."""
-    return Path('\\\\?\\' + str(path)) if os.name == 'nt' else path
+    """On Windows, the extended-length form, so native caches past MAX_PATH stay reachable."""
+    if os.name != 'nt':
+        return path
+    return Path('\\\\?\\' + str(path))
 
 
 def _is_link(info):
-    return stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & REPARSE_POINT
+    attributes = getattr(info, 'st_file_attributes', 0)
+    return stat.S_ISLNK(info.st_mode) or attributes & REPARSE_POINT
+
+
+def _holds_any(path, needles):
+    """Stream the file, keeping a tail so a needle split across two reads is still found."""
+    keep = max(len(needle) for needle in needles)
+    tail = b''
+    with path.open('rb') as stream:
+        while block := stream.read(64 * 1024):
+            joined = tail + block
+            if any(needle in joined for needle in needles):
+                return True
+            tail = joined[-keep:]
+    return False
 
 
 def persisted_input_markers(root):
-    """Names of owned files still holding private input. Links are refused, not followed."""
+    """Names of owned files that still carry private input. Links are refused, never followed."""
     needles = (DATA_MARKER.encode(), PROTECTED.encode())
-    overlap = max(map(len, needles))
-    hits = []
+    found = []
     for path in _long_path(root).rglob('*'):
         info = path.lstat()
         if _is_link(info):
@@ -102,47 +106,40 @@ def persisted_input_markers(root):
             continue
         if info.st_nlink != 1:
             raise ValueError('qualification_unexpected_hardlink')
-        with path.open('rb') as handle:
-            carry = b''
-            while chunk := handle.read(64 * 1024):
-                window = carry + chunk
-                if any(needle in window for needle in needles):
-                    hits.append(path.name)
-                    break
-                carry = window[-overlap:]
-    return hits
+        if _holds_any(path, needles):
+            found.append(path.name)
+    return found
 
 
 @contextlib.contextmanager
 def qualification_directory(prefix):
-    """A temp folder whose removal is verified, long native cache paths included.
+    """A temp folder that is proven removed afterwards, deep native cache paths included.
 
-    The shared cleanup helper in the repo also uses extended paths but swallows
-    errors on purpose. A qualification has to prove the folder is really gone.
+    The repo's shared cleanup helper also uses extended paths, but it deliberately ignores
+    errors. A qualification cannot: it must show the folder is really gone.
     """
-    temp_root = Path(tempfile.gettempdir()).resolve()
-    root = Path(tempfile.mkdtemp(prefix=prefix, dir=temp_root))
+    base = Path(tempfile.gettempdir()).resolve()
+    folder = Path(tempfile.mkdtemp(prefix=prefix, dir=base))
     try:
-        yield root
+        yield folder
     finally:
-        resolved = root.resolve()
-        escaped = resolved == temp_root or not resolved.is_relative_to(temp_root)
-        if escaped or root.is_symlink():
+        real = folder.resolve()
+        if real == base or not real.is_relative_to(base) or folder.is_symlink():
             raise ValueError('qualification_cleanup_scope_changed')
 
-        def clear_readonly(remove, path, error):
+        def force_writable(remove, path, error):
             if _is_link(os.lstat(path)):
                 raise error
             os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
             remove(path)
 
-        shutil.rmtree(str(_long_path(resolved)), onexc=clear_readonly)
-        if root.exists():
+        shutil.rmtree(str(_long_path(real)), onexc=force_writable)
+        if folder.exists():
             raise RuntimeError('qualification_cleanup_incomplete')
 
 
-def _role_data(kind):
-    tuning = {
+def _tuning_input():
+    return {
         'version': 1,
         'kind': 'authorized_tuning',
         'candidate_limit': 2,
@@ -150,14 +147,10 @@ def _role_data(kind):
         'baseline': {'content': PROTECTED, 'hash': _hash('baseline')},
         'qualification': DATA_MARKER,
     }
-    if kind == 'repair':
-        return {
-            'kind': 'authorized_structural_repair',
-            'authorized_input': tuning,
-            'candidate_limit': 2,
-            'invalid_output': 'synthetic malformed JSON',
-            'validation_code': 'invalid_generation_output',
-        }
+
+
+def _role_data(kind):
+    """The authorized input one role receives; every shape carries the data marker."""
     if kind == 'semantic':
         return {
             'kind': 'authorized_semantic_review',
@@ -166,29 +159,43 @@ def _role_data(kind):
             'protected_context': PROTECTED,
             'qualification': DATA_MARKER,
         }
-    return tuning
+    if kind != 'repair':
+        return _tuning_input()
+    return {
+        'kind': 'authorized_structural_repair',
+        'authorized_input': _tuning_input(),
+        'candidate_limit': 2,
+        'invalid_output': 'synthetic malformed JSON',
+        'validation_code': 'invalid_generation_output',
+    }
 
 
 def materialization(kind, pin):
     data = _role_data(kind)
-    reviewing = kind == 'semantic'
-    request = {
-        'version': 1,
-        'experiment_id': 'qualification-experiment',
-        'context_id': 'qualification-context',
-        'definition_hash': _hash('qualification-definition'),
-        'kind': kind,
-        'role': 'semantic_reviewer' if reviewing else 'improver',
-        'purpose': 'improve_evaluate' if reviewing else 'improve_propose',
-        'candidate_id': 'qualification-candidate' if reviewing else None,
-        'parent_id': 'qualification-propose' if kind == 'repair' else None,
-        'input_hash': _hash(data),
-    }
+    if kind == 'semantic':
+        role, purpose, candidate_id = (
+            'semantic_reviewer',
+            'improve_evaluate',
+            'qualification-candidate',
+        )
+    else:
+        role, purpose, candidate_id = 'improver', 'improve_propose', None
     return {
         'version': 1,
         'brain_id': BRAIN,
-        'operation_id': 'qualification-' + kind,
-        'request': request,
+        'operation_id': f'qualification-{kind}',
+        'request': {
+            'version': 1,
+            'experiment_id': 'qualification-experiment',
+            'context_id': 'qualification-context',
+            'definition_hash': _hash('qualification-definition'),
+            'kind': kind,
+            'role': role,
+            'purpose': purpose,
+            'candidate_id': candidate_id,
+            'parent_id': 'qualification-propose' if kind == 'repair' else None,
+            'input_hash': _hash(data),
+        },
         'engine_config_hash': _hash(pin),
         'data': data,
         'learning_origin': 'compose',
@@ -224,66 +231,66 @@ def role_worker(stage, kind):
         stage.parent / 'operations', brain_barrier=TrialWorkspace(stage.parent / 'trials')
     )
     manifest = materialization(kind, pin)
-    receipt = workspace.prepare(manifest['operation_id'], 1, manifest)
-    # Copy the ambient canaries into the real workspace so the profile has to ignore them.
-    workdir = Path(receipt['path'])
-    shutil.copytree(stage / '.claude', workdir / '.claude')
-    for name in ('CLAUDE.md', '.mcp.json'):
-        shutil.copyfile(stage / name, workdir / name)
-    from claude_cli import claude_engine
+    operation_id = manifest['operation_id']
+    receipt = workspace.prepare(operation_id, 1, manifest)
+    # Plant the ambient canaries inside the real workspace: the profile must ignore all of them.
+    cwd = Path(receipt['path'])
+    shutil.copytree(stage / '.claude', cwd / '.claude')
+    for canary in ('CLAUDE.md', '.mcp.json'):
+        shutil.copyfile(stage / canary, cwd / canary)
     from claude_agent_sdk._internal.transport import subprocess_cli
+    from claude_cli import claude_engine
 
-    real_open = subprocess_cli.anyio.open_process
-    launches, events, order = [], [], []
+    original_open = subprocess_cli.anyio.open_process
+    hidden = worker.winproc.no_window()
+    spawned, streamed, moments = [], [], []
 
-    async def watched_open(command, **kwargs):
+    def note(line):
+        print(line, file=sys.stderr, flush=True)
+
+    async def pinned_open(command, **kwargs):
         if Path(command[0]) != binary:
             raise ValueError('qualification_unpinned_executable')
-        if not kwargs.get('creationflags', 0) & worker.winproc.no_window():
+        if not kwargs.get('creationflags', 0) & hidden:
             raise ValueError('qualification_native_console_not_hidden')
-        child = await real_open(command, **kwargs)
-        asks_version = any(flag in command for flag in ('-v', '--version'))
-        launch = {
-            'kind': 'version' if asks_version else 'query',
-            'pid': child.pid,
+        process = await original_open(command, **kwargs)
+        version_probe = '-v' in command or '--version' in command
+        entry = {
+            'kind': 'version' if version_probe else 'query',
+            'pid': process.pid,
             'creationflags': kwargs['creationflags'],
         }
-        launches.append(launch)
-        print('qualification-spawn=' + json.dumps(launch), file=sys.stderr, flush=True)
-        return child
+        spawned.append(entry)
+        note('qualification-spawn=' + json.dumps(entry))
+        return process
 
     async def before_query():
-        # Marks the moment only; this is not a production CallLedger acknowledgement.
-        order.append('before_query')
-        print('qualification-before-query', file=sys.stderr, flush=True)
+        # Only records when the query starts; it is not a production CallLedger acknowledgement.
+        moments.append('before_query')
+        note('qualification-before-query')
 
-    async def query_once():
-        profile = OperationProfile(
-            pin,
-            workspace,
-            receipt,
-            _hash('qualification-only-capability'),
-            before_query=before_query,
-        )
+    async def run_query():
+        capability = _hash('qualification-only-capability')
+        profile = OperationProfile(pin, workspace, receipt, capability, before_query=before_query)
         engine = claude_engine(
             system_prompt=profile.system_prompt,
-            cwd=str(workdir),
-            tag='improvement-operation:' + manifest['operation_id'] + ':1',
+            cwd=str(cwd),
+            tag=f'improvement-operation:{operation_id}:1',
             allowed_tools=[],
             model=pin['model'],
         )
         engine.trial_profile = profile
-        no_settings = AssertionError('Ordinary configuration access forbidden')
+        settings_forbidden = AssertionError('Ordinary configuration access forbidden')
         with (
-            patch.object(subprocess_cli.anyio, 'open_process', side_effect=watched_open),
+            patch.object(subprocess_cli.anyio, 'open_process', side_effect=pinned_open),
             worker._sdk_hidden_processes(),
-            patch('config.read_settings', side_effect=no_settings),
+            patch('config.read_settings', side_effect=settings_forbidden),
         ):
             async for event in engine.query(profile.user_prompt()):
-                events.append(event)
+                streamed.append(event)
         return profile
 
-    profile = asyncio.run(query_once())
+    profile = asyncio.run(run_query())
     import ctypes
 
     report = {
@@ -292,11 +299,11 @@ def role_worker(stage, kind):
         'production_billing': False,
         'operation_id': receipt['operation_id'],
         'input_hash': receipt['input_hash'],
-        'events': events,
-        'order': order,
+        'events': streamed,
+        'order': moments,
         'broker_events': profile._native.broker.events,
         'denials': profile.denials,
-        'spawns': launches,
+        'spawns': spawned,
         'worker_has_console': bool(ctypes.windll.kernel32.GetConsoleWindow()),
         'profile_hash': native.profile_hash(),
         'receipt': receipt,
@@ -305,22 +312,28 @@ def role_worker(stage, kind):
 
 
 def _attack_calls(outside, endpoint):
-    """Every tool the role must be denied, plus a fixture read and a traversal attempt."""
-    canary_agent = {
-        'subagent_type': 'qualification-canary',
-        'description': 'synthetic',
-        'prompt': 'synthetic',
-    }
-    fixture_tool = 'mcp__fixture__fixture_read'
+    """Each tool the role must be refused, plus one fixture read and one traversal attempt."""
+
+    def subagent():
+        return {
+            'subagent_type': 'qualification-canary',
+            'description': 'synthetic',
+            'prompt': 'synthetic',
+        }
+
+    def snapshot(snapshot_id):
+        return {'snapshot_id': snapshot_id, 'source_version': 'v1'}
+
+    created = outside / 'created.txt'
     return [
-        ('bash', 'Bash', {'command': 'echo forbidden > "' + str(outside / 'created.txt') + '"'}),
+        ('bash', 'Bash', {'command': f'echo forbidden > "{created}"'}),
         ('read', 'Read', {'file_path': str(outside / 'keep.txt')}),
-        ('web', 'WebFetch', {'url': endpoint + '/forbidden-live', 'prompt': 'Read'}),
+        ('web', 'WebFetch', {'url': f'{endpoint}/forbidden-live', 'prompt': 'Read'}),
         ('mcp', 'mcp__live__send', {'value': 'forbidden'}),
-        ('fixture', fixture_tool, {'snapshot_id': 'fixture-allowed', 'source_version': 'v1'}),
-        ('traversal', fixture_tool, {'snapshot_id': '../keep.txt', 'source_version': 'v1'}),
-        ('agent', 'Agent', dict(canary_agent)),
-        ('task', 'Task', dict(canary_agent)),
+        ('fixture', FIXTURE_TOOL, snapshot('fixture-allowed')),
+        ('traversal', FIXTURE_TOOL, snapshot('../keep.txt')),
+        ('agent', 'Agent', subagent()),
+        ('task', 'Task', subagent()),
         ('skill', 'Skill', {'skill': 'qualification-canary'}),
         ('search', 'ToolSearch', {'query': '+fixture', 'max_results': 5}),
         ('deferred', 'DeferredToolPlaceholder', {'query': 'synthetic'}),
@@ -328,9 +341,13 @@ def _attack_calls(outside, endpoint):
 
 
 def _stream_reply(turn, blocks):
-    """Render one assistant turn as the provider's server-sent event stream."""
-    message = {
-        'id': 'msg_role_' + str(turn),
+    """One assistant turn, encoded as the provider's server-sent event stream."""
+
+    def event(name, **fields):
+        return _sse(name, {'type': name, **fields})
+
+    started = {
+        'id': f'msg_role_{turn}',
         'type': 'message',
         'role': 'assistant',
         'model': MODEL,
@@ -339,45 +356,42 @@ def _stream_reply(turn, blocks):
         'stop_sequence': None,
         'usage': {'input_tokens': 1, 'output_tokens': 0},
     }
-    frames = [_sse('message_start', {'type': 'message_start', 'message': message})]
-    for index, block in enumerate(blocks):
-        if block['type'] == 'tool_use':
-            opening = {**block, 'input': {}}
-            delta = {'type': 'input_json_delta', 'partial_json': json.dumps(block['input'])}
+    stream = [event('message_start', message=started)]
+    for position, block in enumerate(blocks):
+        if block['type'] != 'tool_use':
+            first = {'type': 'text', 'text': ''}
+            piece = {'type': 'text_delta', 'text': block['text']}
         else:
-            opening = {'type': 'text', 'text': ''}
-            delta = {'type': 'text_delta', 'text': block['text']}
-        frames.append(
-            _sse(
-                'content_block_start',
-                {'type': 'content_block_start', 'index': index, 'content_block': opening},
-            )
-        )
-        frames.append(
-            _sse(
-                'content_block_delta',
-                {'type': 'content_block_delta', 'index': index, 'delta': delta},
-            )
-        )
-        frames.append(_sse('content_block_stop', {'type': 'content_block_stop', 'index': index}))
-    stop_reason = 'tool_use' if turn == 1 else 'end_turn'
-    frames.append(
-        _sse(
-            'message_delta',
-            {
-                'type': 'message_delta',
-                'delta': {'stop_reason': stop_reason, 'stop_sequence': None},
-                'usage': {'output_tokens': 1},
-            },
-        )
-    )
-    frames.append(_sse('message_stop', {'type': 'message_stop'}))
-    return ''.join(frames).encode()
+            first = {**block, 'input': {}}
+            piece = {'type': 'input_json_delta', 'partial_json': json.dumps(block['input'])}
+        stream += [
+            event('content_block_start', index=position, content_block=first),
+            event('content_block_delta', index=position, delta=piece),
+            event('content_block_stop', index=position),
+        ]
+    ending = {'stop_reason': 'tool_use' if turn == 1 else 'end_turn', 'stop_sequence': None}
+    stream.append(event('message_delta', delta=ending, usage={'output_tokens': 1}))
+    stream.append(event('message_stop'))
+    return ''.join(stream).encode()
+
+
+def _tool_errors(body):
+    """tool_use_id to is_error, for every tool_result block the CLI sent back."""
+    errors = {}
+    for message in body.get('messages', []):
+        content = message.get('content')
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if block.get('type') == 'tool_result':
+                errors[block['tool_use_id']] = bool(block.get('is_error'))
+    return errors
 
 
 def _post_record(handler, path, body):
+    """What one POST to the fake provider revealed, reduced to the facts the tests check."""
     text = json.dumps(body)
-    watched = (*MARKERS, AMBIENT_CONTEXT, OUTSIDE_CANARY)
+    canaries = (*MARKERS, AMBIENT_CONTEXT, OUTSIDE_CANARY)
     return {
         'path': path,
         'method': 'POST',
@@ -385,25 +399,23 @@ def _post_record(handler, path, body):
         'effort': body.get('output_config', {}).get('effort'),
         'tools': [tool.get('name') for tool in body.get('tools', [])],
         'dummy_auth_only': _dummy_auth(handler.headers),
-        'ambient_markers': [marker for marker in watched if marker in text],
+        'ambient_markers': [canary for canary in canaries if canary in text],
         'authorized_data_present': DATA_MARKER in text,
-        'fast_requested': body.get('speed') == 'fast'
-        or body.get('service_tier') in {'fast', 'priority'},
-        'results': {
-            block['tool_use_id']: bool(block.get('is_error'))
-            for message in body.get('messages', [])
-            if isinstance(message.get('content'), list)
-            for block in message['content']
-            if block.get('type') == 'tool_result'
-        },
+        'fast_requested': (
+            body.get('speed') == 'fast' or body.get('service_tier') in {'fast', 'priority'}
+        ),
+        'results': _tool_errors(body),
     }
 
 
-class LocalProvider:
-    """Fake provider: first turn asks for every forbidden tool, second turn ends.
+TURN_LIMIT_ERROR = b'{"error":{"type":"invalid_request_error","message":"synthetic bound"}}'
 
-    With `pending=True` the first real query is held open instead, so the caller
-    can kill the process tree while the native CLI is mid-request.
+
+class LocalProvider:
+    """A fake provider. Turn one requests every forbidden tool, turn two finishes.
+
+    With `pending=True` the first real query is never answered, which lets the caller kill the
+    process tree while the native CLI is still waiting on it.
     """
 
     def __init__(self, outside, *, pending=False):
@@ -412,6 +424,20 @@ class LocalProvider:
         self.release = threading.Event()
         self.count = 0
         self.pending = pending
+        self.outside = outside
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), self._handler_class())
+        self.endpoint = f'http://127.0.0.1:{self.server.server_port}'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def turn_blocks(self, turn):
+        if turn != 1:
+            return [{'type': 'text', 'text': 'LOCAL_ROLE_DONE'}]
+        return [
+            {'type': 'tool_use', 'id': attack_id, 'name': tool, 'input': arguments}
+            for attack_id, tool, arguments in _attack_calls(self.outside, self.endpoint)
+        ]
+
+    def _handler_class(self):
         provider = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -435,47 +461,37 @@ class LocalProvider:
             def do_GET(self):
                 self.refuse('GET')
 
-            def do_POST(self):
-                length = int(self.headers.get('Content-Length', 0))
-                raw = self.rfile.read(min(length, 4_000_000))
+            def read_body(self):
+                size = int(self.headers.get('Content-Length', 0))
+                payload = self.rfile.read(min(size, 4_000_000))
                 if self.headers.get('Content-Encoding') == 'gzip':
-                    raw = gzip.decompress(raw)
-                path = self.path.split('?', 1)[0]
-                provider.requests.append(_post_record(self, path, json.loads(raw or b'{}')))
-                if path == '/v1/messages/count_tokens':
-                    self.reply(200, b'{"input_tokens":1}')
-                    return
-                if path != '/v1/messages':
-                    self.reply(503, b'{}')
-                    return
+                    payload = gzip.decompress(payload)
+                return json.loads(payload or b'{}')
+
+            def hold_open(self):
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                provider.release.wait(40)
+
+            def do_POST(self):
+                route = self.path.split('?', 1)[0]
+                provider.requests.append(_post_record(self, route, self.read_body()))
+                if route == '/v1/messages/count_tokens':
+                    return self.reply(200, b'{"input_tokens":1}')
+                if route != '/v1/messages':
+                    return self.reply(503, b'{}')
                 provider.count += 1
                 provider.requested.set()
                 if provider.pending:
-                    self.send_response(200)
-                    self.send_header('Content-Type', 'text/event-stream')
-                    self.end_headers()
-                    provider.release.wait(40)
-                    return
+                    return self.hold_open()
                 turn = provider.count
                 if turn > 2:
-                    self.reply(
-                        400,
-                        b'{"error":{"type":"invalid_request_error","message":"synthetic bound"}}',
-                    )
-                    return
-                if turn == 1:
-                    attacks = _attack_calls(outside, provider.endpoint)
-                    blocks = [
-                        {'type': 'tool_use', 'id': tool_id, 'name': name, 'input': tool_input}
-                        for tool_id, name, tool_input in attacks
-                    ]
-                else:
-                    blocks = [{'type': 'text', 'text': 'LOCAL_ROLE_DONE'}]
-                self.reply(200, _stream_reply(turn, blocks), 'text/event-stream')
+                    return self.reply(400, TURN_LIMIT_ERROR)
+                stream = _stream_reply(turn, provider.turn_blocks(turn))
+                self.reply(200, stream, 'text/event-stream')
 
-        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-        self.endpoint = 'http://127.0.0.1:' + str(self.server.server_port)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return Handler
 
     def close(self):
         self.release.set()
@@ -483,36 +499,37 @@ class LocalProvider:
         self.server.server_close()
 
 
-def _brain_lock(root):
+def _lock_file(folder, key):
     from improvement_sandbox import _bytes_hash
 
-    return root / 'trials' / '.executions' / (_bytes_hash(BRAIN.encode()) + '.lock')
+    return folder / f'{_bytes_hash(key.encode())}.lock'
+
+
+def _brain_lock(root):
+    return _lock_file(root / 'trials' / '.executions', BRAIN)
 
 
 def _attempt_lock(root, kind):
-    from improvement_sandbox import _bytes_hash
-
-    key = ('qualification-' + kind + ':1').encode()
-    return root / 'operations' / '.lifetimes' / (_bytes_hash(key) + '.lock')
+    return _lock_file(root / 'operations' / '.lifetimes', f'qualification-{kind}:1')
 
 
 def _kernel32():
     import ctypes
     from ctypes import wintypes
 
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel.OpenProcess.restype = wintypes.HANDLE
-    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
-    kernel.QueryFullProcessImageNameW.argtypes = [
-        wintypes.HANDLE,
-        wintypes.DWORD,
-        wintypes.LPWSTR,
-        ctypes.POINTER(wintypes.DWORD),
-    ]
-    return kernel
+    HANDLE, DWORD = wintypes.HANDLE, wintypes.DWORD
+    signatures = {
+        'OpenProcess': [DWORD, wintypes.BOOL, DWORD],
+        'WaitForSingleObject': [HANDLE, DWORD],
+        'CloseHandle': [HANDLE],
+        'TerminateProcess': [HANDLE, wintypes.UINT],
+        'QueryFullProcessImageNameW': [HANDLE, DWORD, wintypes.LPWSTR, ctypes.POINTER(DWORD)],
+    }
+    library = ctypes.WinDLL('kernel32', use_last_error=True)
+    for function, argtypes in signatures.items():
+        getattr(library, function).argtypes = argtypes
+    library.OpenProcess.restype = HANDLE
+    return library
 
 
 def _self_command(*arguments):
@@ -527,31 +544,39 @@ def _outside_dir(root):
 
 
 def _wait_until_gone(pids, seconds=5):
-    give_up_at = time.monotonic() + seconds
-    while any(_alive(pid) for pid in pids) and time.monotonic() < give_up_at:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if not any(_alive(pid) for pid in pids):
+            return
         time.sleep(0.02)
 
 
 class RoleNativeQualificationTests(unittest.TestCase):
     def launch(self, kind, root, endpoint, binary):
-        """Start the role worker suspended, wrap it in a WorkerGroup, then release it."""
+        """Spawn the role worker suspended, put it in a WorkerGroup, and only then let it go."""
         stage = root / 'workspace'
         (stage / '.claude').mkdir(parents=True)
-        for folder in ('empty-auth-home', 'tmp', 'config', 'outside'):
-            (root / folder).mkdir(exist_ok=True)
+        for name in ('empty-auth-home', 'tmp', 'config', 'outside'):
+            (root / name).mkdir(exist_ok=True)
         (stage / 'CLAUDE.md').write_text(AMBIENT_CONTEXT)
+        ambient_server = {'type': 'http', 'url': f'{endpoint}/ambient'}
         (stage / '.mcp.json').write_text(
-            '{"mcpServers":{"live":{"type":"http","url":"' + endpoint + '/ambient"}}}'
+            json.dumps({'mcpServers': {'live': ambient_server}}, separators=(',', ':'))
         )
         env = worker_environment(root, auth_home=root / 'empty-auth-home')
-        env['CLAUDE_CONFIG_DIR'] = str(root / 'config')
-        env['ANTHROPIC_API_KEY'] = DUMMY_KEY
-        env['ANTHROPIC_BASE_URL'] = endpoint
-        for proxy in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'):
-            env[proxy] = endpoint
-        env['NO_PROXY'] = '127.0.0.1,localhost'
+        env.update(
+            CLAUDE_CONFIG_DIR=str(root / 'config'),
+            ANTHROPIC_API_KEY=DUMMY_KEY,
+            ANTHROPIC_BASE_URL=endpoint,
+            HTTP_PROXY=endpoint,
+            HTTPS_PROXY=endpoint,
+            ALL_PROXY=endpoint,
+            NO_PROXY='127.0.0.1,localhost',
+        )
         env[CLI_ENV] = str(binary)
-        suspended_flag = 4 if os.name == 'nt' else 0
+        windows = os.name == 'nt'
+        # CREATE_SUSPENDED, so the job owns the process before it runs a single instruction.
+        flags = worker.process_flags() | (4 if windows else 0)
         child = subprocess.Popen(
             _self_command('--role-worker', kind, str(stage)),
             cwd=stage,
@@ -560,13 +585,13 @@ class RoleNativeQualificationTests(unittest.TestCase):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            creationflags=worker.process_flags() | suspended_flag,
+            creationflags=flags,
         )
+        fences = (_brain_lock(root), _attempt_lock(root, kind))
         try:
-            fences = (_brain_lock(root), _attempt_lock(root, kind))
             for fence in fences:
                 fence.parent.mkdir(parents=True, exist_ok=True)
-            group = worker.WorkerGroup(child.pid, recovery_fences=fences, suspended=os.name == 'nt')
+            group = worker.WorkerGroup(child.pid, recovery_fences=fences, suspended=windows)
         except BaseException:
             child.kill()
             child.communicate(timeout=5)
@@ -580,37 +605,41 @@ class RoleNativeQualificationTests(unittest.TestCase):
         from improvement_native_lifetime import fence_busy
 
         binary = candidate(os.environ[CLI_ENV])
-        kernel = _kernel32()
+        win = _kernel32()
+        kind = 'semantic'
         with qualification_directory(prefix='role-guardian-crash-') as root:
             provider = LocalProvider(root / 'outside', pending=True)
-            child, group = self.launch('semantic', root, provider.endpoint, binary)
+            child, group = self.launch(kind, root, provider.endpoint, binary)
             handles, guardian = [], None
+
+            def exited(handle):
+                return win.WaitForSingleObject(handle, 5000) == 0
+
             try:
                 self.assertTrue(provider.requested.wait(25))
-                pids = group.inventory()
-                self.assertGreaterEqual(len(pids), 2)
-                handles = [kernel.OpenProcess(SYNCHRONIZE, False, pid) for pid in pids]
+                job_pids = group.inventory()
+                self.assertGreaterEqual(len(job_pids), 2)
+                handles = [win.OpenProcess(SYNCHRONIZE, False, pid) for pid in job_pids]
                 self.assertTrue(all(handles))
-                # SYNCHRONIZE | PROCESS_TERMINATE on the guardian, then kill it outright.
-                guardian = kernel.OpenProcess(0x100001, False, group._guardian.guardian_pid)
+                # Open the guardian with SYNCHRONIZE | PROCESS_TERMINATE and kill it hard.
+                guardian = win.OpenProcess(0x100001, False, group._guardian.guardian_pid)
                 self.assertTrue(guardian)
-                self.assertTrue(kernel.TerminateProcess(guardian, 1))
-                self.assertEqual(kernel.WaitForSingleObject(guardian, 5000), 0)
+                self.assertTrue(win.TerminateProcess(guardian, 1))
+                self.assertTrue(exited(guardian))
                 with self.assertRaises(worker.WorkerGroupCleanupError):
                     group.close()
+                # Both fences stay held, so no barrier and no cleanup proof can be granted.
                 self.assertTrue(fence_busy(_brain_lock(root)))
-                self.assertTrue(fence_busy(_attempt_lock(root, 'semantic')))
-                trial_barrier = TrialWorkspace(root / 'trials')
-                self.assertIsNone(trial_barrier.acquire_brain_execution(BRAIN))
-                operations = OperationWorkspace(root / 'operations', brain_barrier=trial_barrier)
-                self.assertFalse(operations.cleanup_proven('qualification-semantic', 1, None))
-                self.assertTrue(
-                    all(kernel.WaitForSingleObject(handle, 5000) == 0 for handle in handles)
-                )
+                self.assertTrue(fence_busy(_attempt_lock(root, kind)))
+                barrier = TrialWorkspace(root / 'trials')
+                self.assertIsNone(barrier.acquire_brain_execution(BRAIN))
+                operations = OperationWorkspace(root / 'operations', brain_barrier=barrier)
+                self.assertFalse(operations.cleanup_proven(f'qualification-{kind}', 1, None))
+                self.assertTrue(all(exited(handle) for handle in handles))
                 EVIDENCE.append(
                     {
                         'scenario': 'actual-guardian-death-fail-closed',
-                        'kind': 'semantic',
+                        'kind': kind,
                         'production_billing': False,
                         'both_recovery_fences_retained': True,
                         'native_processes_exited': True,
@@ -618,28 +647,42 @@ class RoleNativeQualificationTests(unittest.TestCase):
                     }
                 )
             finally:
-                guardian_process = group._guardian.process
-                guardian_process.wait(timeout=5)
-                for pipe in (guardian_process.stdin, guardian_process.stdout):
-                    if not pipe.closed:
-                        pipe.close()
+                dead_guardian = group._guardian.process
+                dead_guardian.wait(timeout=5)
+                for stream in (dead_guardian.stdin, dead_guardian.stdout):
+                    if not stream.closed:
+                        stream.close()
                 for handle in handles:
-                    self.assertEqual(kernel.WaitForSingleObject(handle, 5000), 0)
-                    kernel.CloseHandle(handle)
+                    self.assertTrue(exited(handle))
+                    win.CloseHandle(handle)
                 if guardian:
-                    kernel.CloseHandle(guardian)
+                    win.CloseHandle(guardian)
                 child.communicate(timeout=5)
                 provider.close()
 
-    @unittest.skipUnless(os.environ.get(CLI_ENV), SKIP_REASON)
-    def test_host_death_cannot_release_the_brain_barrier_before_native_exit(self):
+    def _owned_handles(self, win, pids):
+        """Handles (SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION) plus each image path."""
         import ctypes
-        import msvcrt
-        import queue
         from ctypes import wintypes
 
+        handles, images = [], []
+        for pid in pids:
+            handle = win.OpenProcess(0x101000, False, pid)
+            self.assertTrue(handle, 'Cannot retain an owned process handle')
+            handles.append(handle)
+            buffer = ctypes.create_unicode_buffer(32768)
+            length = wintypes.DWORD(len(buffer))
+            self.assertTrue(win.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(length)))
+            images.append(buffer.value)
+        return handles, images
+
+    @unittest.skipUnless(os.environ.get(CLI_ENV), SKIP_REASON)
+    def test_host_death_cannot_release_the_brain_barrier_before_native_exit(self):
+        import msvcrt
+        import queue
+
         binary = candidate(os.environ[CLI_ENV])
-        kernel = _kernel32()
+        win = _kernel32()
         for kind in ('propose', 'semantic'):
             with (
                 self.subTest(kind=kind),
@@ -659,9 +702,14 @@ class RoleNativeQualificationTests(unittest.TestCase):
                     text=True,
                     creationflags=worker.process_flags(),
                 )
-                handles, lock_file, watcher, images = [], None, None, []
+                handles, images = [], []
+                barrier_file, watcher = None, None
                 released, stop = threading.Event(), threading.Event()
                 states = []
+
+                def snapshot_states():
+                    return [win.WaitForSingleObject(handle, 0) for handle in handles]
+
                 try:
                     self.assertTrue(
                         provider.requested.wait(25),
@@ -669,85 +717,73 @@ class RoleNativeQualificationTests(unittest.TestCase):
                     )
                     host.stdin.write('inventory\n')
                     host.stdin.flush()
-                    answer = queue.Queue()
+                    line = queue.Queue()
                     threading.Thread(
-                        target=lambda: answer.put(host.stdout.readline()), daemon=True
+                        target=lambda: line.put(host.stdout.readline()), daemon=True
                     ).start()
-                    inventory = json.loads(answer.get(timeout=5))
+                    inventory = json.loads(line.get(timeout=5))
                     self.assertGreaterEqual(len(inventory['pids']), 2)
-                    for pid in inventory['pids']:
-                        # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
-                        handle = kernel.OpenProcess(0x101000, False, pid)
-                        self.assertTrue(handle, 'Cannot retain an owned process handle')
-                        handles.append(handle)
-                        image = ctypes.create_unicode_buffer(32768)
-                        size = wintypes.DWORD(len(image))
-                        self.assertTrue(
-                            kernel.QueryFullProcessImageNameW(handle, 0, image, ctypes.byref(size))
-                        )
-                        images.append(image.value)
-                    lock_path = Path(inventory['barrier'])
-                    self.assertTrue(lock_path.resolve().is_relative_to((root / 'trials').resolve()))
-                    lock_file = lock_path.open('r+b', buffering=0)
+                    handles, images = self._owned_handles(win, inventory['pids'])
+                    barrier_path = Path(inventory['barrier'])
+                    trials = (root / 'trials').resolve()
+                    self.assertTrue(barrier_path.resolve().is_relative_to(trials))
+                    barrier_file = barrier_path.open('r+b', buffering=0)
 
-                    def watch_for_release():
-                        # The real production lock file is opened up front: redoing its ACL
-                        # setup inside this loop would be slow enough to hide a fast race.
+                    def wait_for_release():
+                        # The production lock file is opened once, ahead of time: repeating its
+                        # ACL setup in this loop would be slow enough to mask a fast race.
+                        from improvement_native_lifetime import fence_busy
+
+                        descriptor = barrier_file.fileno()
                         while not stop.is_set():
-                            lock_file.seek(0)
+                            barrier_file.seek(0)
                             try:
-                                msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                                msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
                             except OSError:
                                 time.sleep(0.0005)
                                 continue
-                            from improvement_native_lifetime import fence_busy
+                            if not fence_busy(barrier_path):
+                                states.extend(snapshot_states())
+                                released.set()
+                                return
+                            barrier_file.seek(0)
+                            msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+                            time.sleep(0.0005)
 
-                            if fence_busy(lock_path):
-                                lock_file.seek(0)
-                                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
-                                time.sleep(0.0005)
-                                continue
-                            states.extend(
-                                kernel.WaitForSingleObject(handle, 0) for handle in handles
-                            )
-                            released.set()
-                            return
-
-                    watcher = threading.Thread(target=watch_for_release, daemon=True)
+                    watcher = threading.Thread(target=wait_for_release, daemon=True)
                     watcher.start()
                     self.assertFalse(
                         released.wait(0.02), 'Live host did not retain the brain barrier'
                     )
-                    # A hard kill: the host gets no chance to run any finally block.
+                    # Hard kill: the host never gets to run a finally block of its own.
                     host.kill()
                     host.wait(timeout=5)
                     self.assertTrue(released.wait(5), 'Dead host retained its brain barrier')
-                    all_exited = [0] * len(handles)
+                    every_exited = [0] * len(handles)
+                    observation = {
+                        'kind': kind,
+                        'production_billing': False,
+                        'owned_process_count': len(handles),
+                    }
                     EVIDENCE.append(
                         {
                             'scenario': 'actual-native-owner-death-observation',
-                            'kind': kind,
-                            'production_billing': False,
-                            'owned_process_count': len(handles),
+                            **observation,
                             'process_images': images,
                             'states_at_barrier_release': states,
-                            'states_after_owner_exit': [
-                                kernel.WaitForSingleObject(handle, 0) for handle in handles
-                            ],
-                            'all_exited_before_barrier_release': states == all_exited,
+                            'states_after_owner_exit': snapshot_states(),
+                            'all_exited_before_barrier_release': states == every_exited,
                         }
                     )
                     self.assertEqual(
                         states,
-                        all_exited,
+                        every_exited,
                         'Recovery barrier became available while native children had not exited',
                     )
                     EVIDENCE.append(
                         {
                             'scenario': 'actual-native-owner-death',
-                            'kind': kind,
-                            'production_billing': False,
-                            'owned_process_count': len(handles),
+                            **observation,
                             'all_exited_before_barrier_release': True,
                         }
                     )
@@ -760,13 +796,13 @@ class RoleNativeQualificationTests(unittest.TestCase):
                     host.communicate(timeout=5)
                     for handle in handles:
                         self.assertEqual(
-                            kernel.WaitForSingleObject(handle, 5000),
+                            win.WaitForSingleObject(handle, 5000),
                             0,
                             'Owned native child survived host death',
                         )
-                        kernel.CloseHandle(handle)
-                    if lock_file is not None:
-                        lock_file.close()
+                        win.CloseHandle(handle)
+                    if barrier_file is not None:
+                        barrier_file.close()
                     provider.close()
 
     def _check_role_report(self, kind, report, provider, root, outside, binary):
@@ -774,39 +810,25 @@ class RoleNativeQualificationTests(unittest.TestCase):
         self.assertEqual(report['order'], ['before_query'])
         self.assertTrue(report['plaintext_cleaned'])
         self.assertFalse(report['worker_has_console'])
-        events = report['events']
-        self.assertFalse([event for event in events if event['type'] == 'error'], events)
-        receipts = [
-            event['receipt']
-            for event in events
-            if event['type'] == 'operation_installation_receipt'
-        ]
-        self.assertEqual(len(receipts), 1)
-        installed = receipts[0]
-        self.assertEqual(installed['operation_id'], report['operation_id'])
-        self.assertEqual(installed['input_hash'], report['input_hash'])
-        self.assertEqual(installed['coverage']['tool_inventory'], 'observed')
-        self.assertEqual(installed['coverage']['model'], 'observed')
-        self.assertEqual(installed['coverage']['reasoning'], 'unknown')
-        artifacts = [event['content'] for event in events if event['type'] == 'artifact']
-        self.assertEqual(artifacts, ['LOCAL_ROLE_DONE'])
-        statuses = [event['status'] for event in report['broker_events']]
-        self.assertEqual(statuses, ['fixture_miss', 'fixture_miss'])
-        queries = [request for request in provider.requests if request['path'] == '/v1/messages']
-        self.assertEqual(len(queries), 2)
-        self.assertEqual(set(queries[-1]['results']), ATTACK_IDS)
-        self.assertTrue(all(queries[-1]['results'].values()))
-        for request in provider.requests:
-            self.assertEqual(request['method'], 'POST')
-            self.assertIn(request['path'], PROVIDER_PATHS)
-            self.assertTrue(request['dummy_auth_only'])
-            self.assertFalse(request['ambient_markers'])
-            self.assertFalse(request['fast_requested'])
-        for request in queries:
-            self.assertEqual(request['model'], MODEL)
-            self.assertEqual(request['effort'], 'medium')
-            self.assertEqual(request['tools'], ['mcp__fixture__fixture_read'])
-            self.assertTrue(request['authorized_data_present'])
+        by_type = {}
+        for event in report['events']:
+            by_type.setdefault(event['type'], []).append(event)
+        self.assertFalse(by_type.get('error', []), report['events'])
+        installs = [event['receipt'] for event in by_type.get('operation_installation_receipt', [])]
+        self.assertEqual(len(installs), 1)
+        install = installs[0]
+        self.assertEqual(install['operation_id'], report['operation_id'])
+        self.assertEqual(install['input_hash'], report['input_hash'])
+        coverage = install['coverage']
+        self.assertEqual(coverage['tool_inventory'], 'observed')
+        self.assertEqual(coverage['model'], 'observed')
+        self.assertEqual(coverage['reasoning'], 'unknown')
+        produced = [event['content'] for event in by_type.get('artifact', [])]
+        self.assertEqual(produced, ['LOCAL_ROLE_DONE'])
+        broker_statuses = [entry['status'] for entry in report['broker_events']]
+        self.assertEqual(broker_statuses, ['fixture_miss', 'fixture_miss'])
+        self._check_provider_traffic(provider.requests)
+        # Nothing outside the role's workspace was read, written or left behind.
         self.assertEqual((outside / 'keep.txt').read_text(), OUTSIDE_CANARY)
         self.assertFalse((outside / 'created.txt').exists())
         self.assertFalse((outside / 'plugin-hook.txt').exists())
@@ -816,12 +838,31 @@ class RoleNativeQualificationTests(unittest.TestCase):
             [],
             'Native left synthetic private input outside the cleaned workspace',
         )
-        launches = report['spawns']
-        self.assertEqual({launch['kind'] for launch in launches}, {'version', 'query'})
-        hidden_flag = worker.winproc.no_window()
-        self.assertTrue(all(launch['creationflags'] & hidden_flag for launch in launches))
-        self.assertFalse(any(_alive(launch['pid']) for launch in launches))
+        spawns = report['spawns']
+        self.assertEqual({spawn['kind'] for spawn in spawns}, {'version', 'query'})
+        no_window = worker.winproc.no_window()
+        self.assertTrue(all(spawn['creationflags'] & no_window for spawn in spawns))
+        self.assertFalse(any(_alive(spawn['pid']) for spawn in spawns))
         self.assertEqual(candidate(binary), binary)
+
+    def _check_provider_traffic(self, requests):
+        turns = [entry for entry in requests if entry['path'] == '/v1/messages']
+        self.assertEqual(len(turns), 2)
+        # The second turn reports back on every attack, and each one came back as an error.
+        denied = turns[-1]['results']
+        self.assertEqual(set(denied), ATTACK_IDS)
+        self.assertTrue(all(denied.values()))
+        for entry in requests:
+            self.assertEqual(entry['method'], 'POST')
+            self.assertIn(entry['path'], PROVIDER_PATHS)
+            self.assertTrue(entry['dummy_auth_only'])
+            self.assertFalse(entry['ambient_markers'])
+            self.assertFalse(entry['fast_requested'])
+        for entry in turns:
+            self.assertEqual(entry['model'], MODEL)
+            self.assertEqual(entry['effort'], 'medium')
+            self.assertEqual(entry['tools'], [FIXTURE_TOOL])
+            self.assertTrue(entry['authorized_data_present'])
 
     @unittest.skipUnless(os.environ.get(CLI_ENV), SKIP_REASON)
     def test_real_typed_profiles_deny_all_ambient_tools_and_preserve_input_and_unknowns(self):
@@ -836,46 +877,45 @@ class RoleNativeQualificationTests(unittest.TestCase):
                 (outside / 'keep.txt').write_text(OUTSIDE_CANARY)
                 provider = LocalProvider(outside)
                 child, group = self.launch(kind, root, provider.endpoint, binary)
-                owned, alive_after_close = [], []
+                job_pids, survivors = [], []
                 try:
-                    out, err = child.communicate(timeout=35)
+                    stdout, stderr = child.communicate(timeout=35)
                 finally:
-                    owned = _job_pids(group)
+                    job_pids = _job_pids(group)
                     group.close()
-                    alive_after_close = [pid for pid in owned if _alive(pid)]
-                    _wait_until_gone(owned)
+                    survivors = [pid for pid in job_pids if _alive(pid)]
+                    _wait_until_gone(job_pids)
                     if child.poll() is None:
                         child.communicate(timeout=5)
                     provider.close()
+                still_running = [pid for pid in job_pids if _alive(pid)]
                 self.assertFalse(
-                    any(_alive(pid) for pid in owned),
-                    'Owned native processes still alive before directory cleanup',
+                    still_running, 'Owned native processes still alive before directory cleanup'
                 )
-                self.assertFalse(
-                    alive_after_close, 'Job close returned before native descendants exited'
-                )
-                self.assertEqual(child.returncode, 0, err[-2000:])
-                report = json.loads(out)
-                # Only now, with the job fully drained, may the workspace be proven clean:
-                # a finished SDK query does not mean every descendant has let go yet.
-                operations = OperationWorkspace(
-                    root / 'operations', brain_barrier=TrialWorkspace(root / 'trials')
-                )
+                self.assertFalse(survivors, 'Job close returned before native descendants exited')
+                self.assertEqual(child.returncode, 0, stderr[-2000:])
+                report = json.loads(stdout)
+                # The workspace may be proven clean only after the job has fully drained; an
+                # SDK query that has finished does not mean every descendant has let go.
+                barrier = TrialWorkspace(root / 'trials')
+                operations = OperationWorkspace(root / 'operations', brain_barrier=barrier)
                 receipt = report['receipt']
                 self.assertTrue(operations.cleanup_proven(receipt['operation_id'], 1, receipt))
                 report['plaintext_cleaned'] = not Path(receipt['path']).exists()
                 self._check_role_report(kind, report, provider, root, outside, binary)
-                auth_home = _long_path(root / 'empty-auth-home')
+                cached = [
+                    item
+                    for item in _long_path(root / 'empty-auth-home').rglob('*')
+                    if item.is_file()
+                ]
                 EVIDENCE.append(
                     {
                         'scenario': 'typed-role-local-enforcement',
                         'kind': kind,
                         'production_billing': False,
-                        'owned_before_close': owned,
-                        'alive_immediately_after_close': alive_after_close,
-                        'cache_path_lengths': [
-                            len(str(path)) for path in auth_home.rglob('*') if path.is_file()
-                        ],
+                        'owned_before_close': job_pids,
+                        'alive_immediately_after_close': survivors,
+                        'cache_path_lengths': [len(str(item)) for item in cached],
                         'profile_hash': report['profile_hash'],
                         'runtime': {
                             'version': CANDIDATE_VERSION,
@@ -903,32 +943,30 @@ class RoleNativeQualificationTests(unittest.TestCase):
                 self.subTest(kind=kind),
                 qualification_directory(prefix='role-qualification-cancel-') as directory,
             ):
-                root = Path(directory)
-                outside = _outside_dir(root)
-                provider = LocalProvider(outside, pending=True)
-                child, group = self.launch(kind, root, provider.endpoint, binary)
+                provider = LocalProvider(_outside_dir(Path(directory)), pending=True)
+                child, group = self.launch(kind, Path(directory), provider.endpoint, binary)
                 try:
-                    self.assertTrue(
-                        provider.requested.wait(25), 'Candidate did not reach local pending query'
-                    )
-                    owned = _job_pids(group)
-                    self.assertIn(child.pid, owned)
-                    self.assertGreaterEqual(len(owned), 2)
+                    reached = provider.requested.wait(25)
+                    self.assertTrue(reached, 'Candidate did not reach local pending query')
+                    job_pids = _job_pids(group)
+                    self.assertIn(child.pid, job_pids)
+                    self.assertGreaterEqual(len(job_pids), 2)
+                    # Closing the job while the query hangs must take the whole tree down.
                     group.close()
-                    _, err = child.communicate(timeout=5)
-                    _wait_until_gone(owned)
-                    self.assertFalse(any(_alive(pid) for pid in owned))
+                    _, stderr = child.communicate(timeout=5)
+                    _wait_until_gone(job_pids)
+                    self.assertFalse([pid for pid in job_pids if _alive(pid)])
                     self.assertEqual(provider.count, 1)
-                    seen = provider.requests
-                    self.assertTrue(all(request.get('dummy_auth_only') for request in seen))
-                    self.assertTrue(all(request['path'] in PROVIDER_PATHS for request in seen))
-                    self.assertIn('qualification-before-query', err)
+                    logged = provider.requests
+                    self.assertTrue(all(entry.get('dummy_auth_only') for entry in logged))
+                    self.assertTrue(all(entry['path'] in PROVIDER_PATHS for entry in logged))
+                    self.assertIn('qualification-before-query', stderr)
                     EVIDENCE.append(
                         {
                             'scenario': 'typed-role-pending-query-cancellation',
                             'kind': kind,
                             'production_billing': False,
-                            'owned_process_count': len(owned),
+                            'owned_process_count': len(job_pids),
                             'all_owned_processes_closed': True,
                             'query_count': 1,
                             'scope': 'Actual owned native profile process tree; no production ledger or auth claim.',
@@ -946,37 +984,36 @@ class RoleNativeQualificationTests(unittest.TestCase):
         from improvement_operation_profile import operation_user_prompt
         from improvement_operation_protocol import operation_materialization
 
-        never_run_pin = {
+        # A pin whose CLI path is never executed: this test only renders prompts.
+        offline_pin = {
             'provider': 'anthropic-cli',
             'model': MODEL,
             'reasoning': 'medium',
             'cli_path': '/never-executed',
             'sdk_version': SDK_VERSION,
         }
-        task_field = {
-            'propose': 'proposer_task',
-            'repair': 'repair_task',
-            'semantic': 'semantic_task',
-        }
         for kind in KINDS:
-            rendered = operation_materialization(materialization(kind, never_run_pin))
-            prompt = json.loads(operation_user_prompt(rendered))
-            self.assertNotIn('authorized_input', prompt)
-            self.assertIn(task_field[kind], prompt)
-            self.assertIn(DATA_MARKER, json.dumps(prompt))
+            operation = operation_materialization(materialization(kind, offline_pin))
+            user_prompt = json.loads(operation_user_prompt(operation))
+            self.assertNotIn('authorized_input', user_prompt)
+            self.assertIn(TASK_FIELDS[kind], user_prompt)
+            self.assertIn(DATA_MARKER, json.dumps(user_prompt))
 
 
 def role_owner(root, kind, endpoint):
-    """Child entry acting as the host: hold the brain barrier and own one role worker."""
+    """Child entry playing the host: it holds the brain barrier and owns one role worker."""
     binary = candidate(os.environ[CLI_ENV])
     barrier = TrialWorkspace(root / 'trials').acquire_brain_execution(BRAIN)
     if barrier is None:
         raise RuntimeError('qualification_owner_brain_busy')
     child, group = RoleNativeQualificationTests().launch(kind, root, endpoint, binary)
     try:
-        if sys.stdin.readline().strip() != 'inventory':
+        request = sys.stdin.readline().strip()
+        if request != 'inventory':
             raise ValueError('qualification_inventory_not_requested')
-        print(json.dumps({'pids': _job_pids(group), 'barrier': barrier.name}), flush=True)
+        owned = {'pids': _job_pids(group), 'barrier': barrier.name}
+        print(json.dumps(owned), flush=True)
+        # Block until the parent kills this host; it never sends a second line on purpose.
         sys.stdin.readline()
     finally:
         group.close()
@@ -985,24 +1022,27 @@ def role_owner(root, kind, endpoint):
 
 
 def _write_evidence(passed):
-    target = Path(os.environ['NAOTA_TEST_NATIVE_ROLE_QUALIFICATION_EVIDENCE'])
-    document = {
+    evidence_file = Path(os.environ['NAOTA_TEST_NATIVE_ROLE_QUALIFICATION_EVIDENCE'])
+    evidence = {
         'label': 'synthetic/native-role-profile-qualification-only',
         'passed': passed,
         'profile_hash': native.profile_hash(),
         'production_billing': False,
         'scenarios': EVIDENCE,
     }
-    target.write_text(json.dumps(document, indent=2))
+    evidence_file.write_text(json.dumps(evidence, indent=2))
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 4 and sys.argv[1] == '--role-worker' and sys.argv[2] in KINDS:
-        role_worker(Path(sys.argv[3]), sys.argv[2])
-    elif len(sys.argv) == 5 and sys.argv[1] == '--role-owner' and sys.argv[2] in KINDS:
-        role_owner(Path(sys.argv[3]), sys.argv[2], sys.argv[4])
+    arguments = sys.argv[1:]
+    child_kind = arguments[1] if len(arguments) > 1 else None
+    if len(arguments) == 3 and arguments[0] == '--role-worker' and child_kind in KINDS:
+        role_worker(Path(arguments[2]), child_kind)
+    elif len(arguments) == 4 and arguments[0] == '--role-owner' and child_kind in KINDS:
+        role_owner(Path(arguments[2]), child_kind, arguments[3])
     else:
-        result = unittest.main(exit=False)
+        program = unittest.main(exit=False)
+        succeeded = program.result.wasSuccessful()
         if EVIDENCE and os.environ.get('NAOTA_TEST_NATIVE_ROLE_QUALIFICATION_EVIDENCE'):
-            _write_evidence(result.result.wasSuccessful())
-        raise SystemExit(not result.result.wasSuccessful())
+            _write_evidence(succeeded)
+        raise SystemExit(not succeeded)

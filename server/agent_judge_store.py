@@ -24,9 +24,10 @@ import json
 import sqlite3
 import threading
 import time
+from collections.abc import Iterable
 from contextlib import closing
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any
 
 STORE_NAME = 'agent_judge.sqlite3'
 OFFSET_LIMIT = 0.25
@@ -96,68 +97,105 @@ _OFFSET_WRITE_SQL = (
 )
 
 
+_dump = json.JSONEncoder(ensure_ascii=False, sort_keys=True).encode
+
+
 def _j(v: Any) -> str:
-    """JSON for a stored column: None becomes {}, keys sorted, non-ASCII kept readable."""
-    payload = {} if v is None else v
-    return json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    """A stored JSON column: None is written as {}, keys come out sorted, accents stay readable."""
+    return _dump({} if v is None else v)
 
 
-def _now(now: Optional[float]) -> float:
-    if now is None:
-        return time.time()
-    return float(now)
+def _now(now: float | None) -> float:
+    return time.time() if now is None else float(now)
 
 
 def _parsed(text, fallback_text: str, fallback):
-    """Decode a JSON column; an empty value reads as `fallback_text`, broken JSON gives `fallback`."""
+    """Read a JSON column back. Empty means `fallback_text`; text that will not parse means
+    `fallback`."""
+    source = text or fallback_text
     try:
-        return json.loads(text or fallback_text)
+        value = json.loads(source)
     except ValueError:
-        return fallback
+        value = fallback
+    return value
 
 
 def _placeholders(count: int) -> str:
-    return ','.join('?' * count)
+    return ','.join(['?'] * count)
 
 
 def decay(value: float, updated_at: float, now: float) -> float:
-    """Shrink an offset toward zero with a 14 day half-life measured from its last update.
+    """Let an offset fade toward zero: it halves every 14 days counted from its last update.
 
-    A negative age (the clock went backwards) counts as zero.
+    With the clock running backwards the age is taken as zero.
     """
-    elapsed = float(now) - float(updated_at)
-    if elapsed < 0.0:
-        elapsed = 0.0
-    return float(value) * (0.5 ** (elapsed / OFFSET_HALF_LIFE_S))
+    age = max(0.0, float(now) - float(updated_at))
+    return float(value) * 0.5 ** (age / OFFSET_HALF_LIFE_S)
 
 
 def clamp_offset(v: float) -> float:
-    return min(OFFSET_LIMIT, max(-OFFSET_LIMIT, float(v)))
+    value = float(v)
+    return max(-OFFSET_LIMIT, min(OFFSET_LIMIT, value))
 
 
 def _row_offset(row, now: float) -> float:
+    """The faded value of a stored offsets row."""
     return decay(float(row['offset']), float(row['updated_at']), now)
+
+
+def _filters(where: str, params: list, pairs) -> tuple:
+    """Add ` AND <column>=?` for each (column, value) pair to a WHERE clause and its params."""
+    for column, value in pairs:
+        where += f' AND {column}=?'
+        params = [*params, value]
+    return where, params
+
+
+def _without_suffix(column: str) -> str:
+    return column.removesuffix('_json')
+
+
+# What `profile` reports for an agent that has no row yet (after its `agent_key`).
+_BLANK_PROFILE = dict(
+    role_text='', eagerness=DEFAULT_EAGERNESS, role_hash='', eagerness_source='', updated_at=None
+)
+
+# Each entry: (column, text that empty reads as, maker of the value broken JSON gives).
+_DECISION_JSON = (('wait_until_json', '{}', dict), ('features_json', '{}', dict))
+_CASE_JSON = (('features_json', '{}', dict),)
+_WAIT_JSON = (('job_refs_json', '[]', list), ('payload_json', '{}', dict))
+_CHANGE_JSON = (('before_json', '{}', dict), ('after_json', '{}', dict))
+
+
+def _decode_columns(record: dict, columns) -> dict:
+    """Swap each `<name>_json` column for `<name>`, decoded (empty or broken gives the default)."""
+    for column, empty_text, make_empty in columns:
+        stored = record.pop(column, None)
+        record[_without_suffix(column)] = _parsed(stored, empty_text, make_empty())
+    return record
 
 
 class JudgeStore:
     """Reads and writes `agent_judge.sqlite3`. Every write runs inside `_Tx` (BEGIN IMMEDIATE)."""
 
     def __init__(self, path: Path):
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        folder = Path(path)
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        self.path = folder
         self._lock = threading.RLock()
         with closing(self._conn()) as conn:
             conn.executescript(_SCHEMA)
 
     def _conn(self) -> sqlite3.Connection:
-        """A fresh autocommit connection in WAL mode, rows readable by column name."""
-        conn = sqlite3.connect(str(self.path), timeout=10, isolation_level=None)
-        conn.row_factory = sqlite3.Row
-        conn.execute('PRAGMA journal_mode=WAL')
-        return conn
+        """A new connection in autocommit and WAL mode whose rows index by column name."""
+        link = sqlite3.connect(str(self.path), timeout=10, isolation_level=None)
+        link.row_factory = sqlite3.Row
+        link.execute('PRAGMA journal_mode=WAL')
+        return link
 
     class _Tx:
-        """One write transaction on its own connection: COMMIT on success, ROLLBACK on error."""
+        """A write transaction on a connection of its own; commits when the block ends cleanly and
+        rolls back when it raises."""
 
         def __init__(self, store: 'JudgeStore'):
             self.c = store._conn()
@@ -167,20 +205,29 @@ class JudgeStore:
             return self.c
 
         def __exit__(self, et, ev, tb):
-            ending = 'ROLLBACK' if et else 'COMMIT'
+            link = self.c
             try:
-                self.c.execute(ending)
+                link.execute('COMMIT' if et is None else 'ROLLBACK')
             finally:
-                self.c.close()
+                link.close()
             return False
 
-    def _fetch_one(self, sql: str, params):
+    def _query(self, sql: str, params, many: bool):
         with closing(self._conn()) as conn:
-            return conn.execute(sql, params).fetchone()
+            cursor = conn.execute(sql, params)
+            return cursor.fetchall() if many else cursor.fetchone()
+
+    def _write(self, sql: str, params) -> sqlite3.Cursor:
+        """Run one statement in its own write transaction; the cursor still carries `rowcount` and
+        `lastrowid` afterwards."""
+        with self._Tx(self) as conn:
+            return conn.execute(sql, params)
+
+    def _fetch_one(self, sql: str, params):
+        return self._query(sql, params, many=False)
 
     def _fetch_all(self, sql: str, params) -> list:
-        with closing(self._conn()) as conn:
-            return conn.execute(sql, params).fetchall()
+        return self._query(sql, params, many=True)
 
     # Agent profiles
 
@@ -188,26 +235,17 @@ class JudgeStore:
         """The agent's profile, or the defaults when it has none yet (nothing is written)."""
         key = str(agent_key)
         row = self._fetch_one('SELECT * FROM profiles WHERE agent_key=?', (key,))
-        if row is not None:
-            return dict(row)
-        return {
-            'agent_key': key,
-            'role_text': '',
-            'eagerness': DEFAULT_EAGERNESS,
-            'role_hash': '',
-            'eagerness_source': '',
-            'updated_at': None,
-        }
+        return {'agent_key': key, **_BLANK_PROFILE} if row is None else dict(row)
 
     def upsert_profile(
         self,
         agent_key: str,
         *,
-        role_text: Optional[str] = None,
-        role_hash: Optional[str] = None,
-        eagerness: Optional[str] = None,
+        role_text: str | None = None,
+        role_hash: str | None = None,
+        eagerness: str | None = None,
         source: str = '',
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> dict:
         """Change only the fields given; the rest keep their stored (or default) values."""
         stamp = _now(now)
@@ -219,31 +257,27 @@ class JudgeStore:
             raise ValueError('eagerness không hợp lệ')
         # The source only changes together with the eagerness it explains.
         new_source = current['eagerness_source'] if eagerness is None else str(source or '')
-        with self._Tx(self) as conn:
-            conn.execute(
-                'INSERT INTO profiles(agent_key,role_text,eagerness,role_hash,eagerness_source,updated_at) '
-                'VALUES(?,?,?,?,?,?) ON CONFLICT(agent_key) DO UPDATE SET '
-                'role_text=excluded.role_text, eagerness=excluded.eagerness, role_hash=excluded.role_hash, '
-                'eagerness_source=excluded.eagerness_source, updated_at=excluded.updated_at',
-                (str(agent_key), new_role, new_eagerness, new_hash, new_source, stamp),
-            )
+        self._write(
+            'INSERT INTO profiles(agent_key,role_text,eagerness,role_hash,eagerness_source,updated_at) '
+            'VALUES(?,?,?,?,?,?) ON CONFLICT(agent_key) DO UPDATE SET '
+            'role_text=excluded.role_text, eagerness=excluded.eagerness, role_hash=excluded.role_hash, '
+            'eagerness_source=excluded.eagerness_source, updated_at=excluded.updated_at',
+            (str(agent_key), new_role, new_eagerness, new_hash, new_source, stamp),
+        )
         return self.profile(agent_key)
 
     # Decisions
 
     @staticmethod
-    def _decision(r) -> Optional[dict]:
-        """A decisions row as a dict, with its JSON columns decoded and `volunteer` as a bool."""
-        if r is None:
-            return None
-        record = dict(r)
-        for column in ('wait_until_json', 'features_json'):
-            stored = record.pop(column)
-            record[column[: -len('_json')]] = _parsed(stored, '{}', {})
-        record['volunteer'] = bool(record.get('volunteer'))
-        return record
+    def _decision(r) -> dict | None:
+        """One decisions row as a dict: JSON columns decoded, `volunteer` turned into a bool."""
+        if r is not None:
+            record = _decode_columns(dict(r), _DECISION_JSON)
+            record['volunteer'] = bool(record.get('volunteer'))
+            return record
+        return None
 
-    def add_decision(self, d: dict, now: Optional[float] = None) -> int:
+    def add_decision(self, d: dict, now: float | None = None) -> int:
         """Record one decision and return its id.
 
         `direct`, `message` and `related` decisions exist at most once per (agent, context, source event,
@@ -291,11 +325,11 @@ class JudgeStore:
             )
             return int(inserted.lastrowid)
 
-    def get_decision(self, decision_id: int) -> Optional[dict]:
+    def get_decision(self, decision_id: int) -> dict | None:
         row = self._fetch_one('SELECT * FROM decisions WHERE id=?', (int(decision_id),))
         return self._decision(row)
 
-    def decision_by_message(self, message_ref: str) -> Optional[dict]:
+    def decision_by_message(self, message_ref: str) -> dict | None:
         """The newest decision that produced message `message_ref`."""
         row = self._fetch_one(
             'SELECT * FROM decisions WHERE message_ref=? ORDER BY id DESC LIMIT 1',
@@ -305,7 +339,7 @@ class JudgeStore:
 
     def find_decision(
         self, agent_key: str, context_ref: str, source_event: str, kind: str
-    ) -> Optional[dict]:
+    ) -> dict | None:
         row = self._fetch_one(
             'SELECT * FROM decisions WHERE agent_key=? AND context_ref=? AND source_event=? AND kind=? '
             'ORDER BY id DESC LIMIT 1',
@@ -315,27 +349,27 @@ class JudgeStore:
 
     def decisions(
         self,
-        agent_key: Optional[str] = None,
-        context_ref: Optional[str] = None,
+        agent_key: str | None = None,
+        context_ref: str | None = None,
         limit: int = 50,
-        kinds: Optional[Iterable[str]] = None,
+        kinds: Iterable[str] | None = None,
     ) -> list:
-        """Newest decisions first, optionally narrowed by agent, context and kinds (1 to 500 rows)."""
-        conditions = ['1=1']
-        params = []
-        if agent_key is not None:
-            conditions.append('agent_key=?')
-            params.append(str(agent_key))
-        if context_ref is not None:
-            conditions.append('context_ref=?')
-            params.append(str(context_ref))
+        """Newest decisions first, narrowed by agent, context and kinds when given (1 to 500 rows)."""
+        pairs = [
+            (column, str(value))
+            for column, value in (('agent_key', agent_key), ('context_ref', context_ref))
+            if value is not None
+        ]
+        where, params = _filters('1=1', [], pairs)
         if kinds:
             wanted = list(kinds)
-            conditions.append(f'kind IN ({_placeholders(len(wanted))})')
-            params.extend(wanted)
-        params.append(max(1, min(500, int(limit))))
-        sql = f'SELECT * FROM decisions WHERE {" AND ".join(conditions)} ORDER BY id DESC LIMIT ?'
-        return [self._decision(row) for row in self._fetch_all(sql, params)]
+            where += f' AND kind IN ({_placeholders(len(wanted))})'
+            params += wanted
+        rows = self._fetch_all(
+            f'SELECT * FROM decisions WHERE {where} ORDER BY id DESC LIMIT ?',
+            [*params, max(1, min(500, int(limit)))],
+        )
+        return [self._decision(row) for row in rows]
 
     def root_decisions(self, context_ref: str, root_ref: str, kinds: Iterable[str]) -> list:
         wanted = list(kinds)
@@ -347,34 +381,32 @@ class JudgeStore:
         return [self._decision(row) for row in rows]
 
     def latest_silent(
-        self, context_ref: str, agent_key: Optional[str] = None, since: float = 0.0
-    ) -> Optional[dict]:
+        self, context_ref: str, agent_key: str | None = None, since: float = 0.0
+    ) -> dict | None:
         """The newest unaddressed silent or wait decision in a context since `since`."""
-        sql = (
-            "SELECT * FROM decisions WHERE context_ref=? AND verdict IN ('silent','wait') "
-            "AND address='none' AND created_at>=?"
+        where, params = _filters(
+            "context_ref=? AND verdict IN ('silent','wait') AND address='none' AND created_at>=?",
+            [context_ref, float(since)],
+            [('agent_key', agent_key)] if agent_key else [],
         )
-        params: list = [context_ref, float(since)]
-        if agent_key:
-            sql += ' AND agent_key=?'
-            params.append(agent_key)
-        sql += ' ORDER BY id DESC LIMIT 1'
-        return self._decision(self._fetch_one(sql, params))
+        row = self._fetch_one(
+            f'SELECT * FROM decisions WHERE {where} ORDER BY id DESC LIMIT 1', params
+        )
+        return self._decision(row)
 
     def set_message(self, decision_id: int, message_ref: str) -> None:
-        with self._Tx(self) as conn:
-            conn.execute(
-                'UPDATE decisions SET message_ref=? WHERE id=?',
-                (str(message_ref), int(decision_id)),
-            )
+        self._write(
+            'UPDATE decisions SET message_ref=? WHERE id=?',
+            (str(message_ref), int(decision_id)),
+        )
 
     def set_outcome(
         self,
         decision_id: int,
         verdict: str,
         silence_code: str = '',
-        reason: Optional[str] = None,
-        volunteer: Optional[bool] = None,
+        reason: str | None = None,
+        volunteer: bool | None = None,
     ) -> None:
         """Downgrade a decision to what really happened (say a volunteer turn that got blocked).
 
@@ -383,22 +415,18 @@ class JudgeStore:
         if verdict not in VERDICTS:
             raise ValueError('verdict không hợp lệ')
         new_reason = None if reason is None else str(reason)[:300]
-        if volunteer is None:
-            new_volunteer = None
-        else:
-            new_volunteer = 1 if volunteer else 0
-        with self._Tx(self) as conn:
-            conn.execute(
-                'UPDATE decisions SET verdict=?, silence_code=?, reason=COALESCE(?, reason), '
-                'volunteer=COALESCE(?, volunteer) WHERE id=?',
-                (
-                    verdict,
-                    str(silence_code or '')[:40],
-                    new_reason,
-                    new_volunteer,
-                    int(decision_id),
-                ),
-            )
+        new_volunteer = None if volunteer is None else int(bool(volunteer))
+        self._write(
+            'UPDATE decisions SET verdict=?, silence_code=?, reason=COALESCE(?, reason), '
+            'volunteer=COALESCE(?, volunteer) WHERE id=?',
+            (
+                verdict,
+                str(silence_code or '')[:40],
+                new_reason,
+                new_volunteer,
+                int(decision_id),
+            ),
+        )
 
     def merge_features(self, decision_id: int, extra: dict) -> None:
         """Add keys to a decision's `features`, for instance `volunteer_origin` when a volunteer turn is
@@ -407,13 +435,12 @@ class JudgeStore:
             row = conn.execute(
                 'SELECT features_json FROM decisions WHERE id=?', (int(decision_id),)
             ).fetchone()
-            if row is None:
-                return
-            features = _parsed(row['features_json'], '{}', {})
-            features.update(extra or {})
-            conn.execute(
-                'UPDATE decisions SET features_json=? WHERE id=?', (_j(features), int(decision_id))
-            )
+            if row is not None:
+                merged = {**_parsed(row['features_json'], '{}', {}), **(extra or {})}
+                conn.execute(
+                    'UPDATE decisions SET features_json=? WHERE id=?',
+                    (_j(merged), int(decision_id)),
+                )
 
     def set_label(
         self, decision_id: int, label: str, source: str, at: float, effect: str, delta: float
@@ -426,12 +453,11 @@ class JudgeStore:
             float(delta),
             int(decision_id),
         )
-        with self._Tx(self) as conn:
-            conn.execute(
-                'UPDATE decisions SET label=?, label_source=?, label_at=?, label_effect=?, label_delta=? '
-                'WHERE id=?',
-                values,
-            )
+        self._write(
+            'UPDATE decisions SET label=?, label_source=?, label_at=?, label_effect=?, label_delta=? '
+            'WHERE id=?',
+            values,
+        )
 
     def count_labels_after(self, agent_key: str, since: float) -> int:
         """How many labels on this agent's decisions took effect at or after `since`."""
@@ -442,64 +468,56 @@ class JudgeStore:
         )
         return int(row[0])
 
-    def prune(self, max_age_s: float = 90 * 86400.0, now: Optional[float] = None) -> int:
+    def prune(self, max_age_s: float = 90 * 86400.0, now: float | None = None) -> int:
         """Delete old silent decisions that carry nothing worth keeping.
 
         A row survives when it has a label, produced a message, or still backs an open wait.
         Returns how many rows went.
         """
         cutoff = _now(now) - float(max_age_s)
-        with self._Tx(self) as conn:
-            deleted = conn.execute(
-                "DELETE FROM decisions WHERE created_at<? AND label='' AND message_ref='' "
-                "AND id NOT IN (SELECT decision_id FROM waits WHERE status='waiting')",
-                (cutoff,),
-            )
-            return deleted.rowcount
+        return self._write(
+            "DELETE FROM decisions WHERE created_at<? AND label='' AND message_ref='' "
+            "AND id NOT IN (SELECT decision_id FROM waits WHERE status='waiting')",
+            (cutoff,),
+        ).rowcount
 
     # Threshold offsets
 
-    def get_offset(self, agent_key: str, context_ref: str, now: Optional[float] = None) -> float:
+    def get_offset(self, agent_key: str, context_ref: str, now: float | None = None) -> float:
         row = self._fetch_one(_OFFSET_ROW_SQL, (str(agent_key), str(context_ref)))
-        if row is None:
-            return 0.0
-        return _row_offset(row, _now(now))
+        return 0.0 if row is None else _row_offset(row, _now(now))
 
     def adjust_offset(
-        self, agent_key: str, context_ref: str, delta: float, now: Optional[float] = None
+        self, agent_key: str, context_ref: str, delta: float, now: float | None = None
     ) -> tuple:
         """Add `delta` to the offset after letting it fade, clamp to +-0.25, return (before, after)."""
         stamp = _now(now)
         key = (str(agent_key), str(context_ref))
         with self._Tx(self) as conn:
             row = conn.execute(_OFFSET_ROW_SQL, key).fetchone()
-            before = _row_offset(row, stamp) if row else 0.0
-            after = clamp_offset(before + float(delta))
-            conn.execute(_OFFSET_WRITE_SQL, (*key, after, stamp))
-        return before, after
+            old = _row_offset(row, stamp) if row else 0.0
+            new = clamp_offset(old + float(delta))
+            conn.execute(_OFFSET_WRITE_SQL, (*key, new, stamp))
+        return old, new
 
     def set_offset(
-        self, agent_key: str, context_ref: str, value: float, now: Optional[float] = None
+        self, agent_key: str, context_ref: str, value: float, now: float | None = None
     ) -> tuple:
         """Overwrite the offset (clamped). Returns (faded value before, value now)."""
         stamp = _now(now)
-        before = self.get_offset(agent_key, context_ref, stamp)
-        after = clamp_offset(value)
-        with self._Tx(self) as conn:
-            conn.execute(_OFFSET_WRITE_SQL, (str(agent_key), str(context_ref), after, stamp))
-        return before, after
+        old = self.get_offset(agent_key, context_ref, stamp)
+        new = clamp_offset(value)
+        self._write(_OFFSET_WRITE_SQL, (str(agent_key), str(context_ref), new, stamp))
+        return old, new
 
-    def offsets(self, agent_key: str, now: Optional[float] = None) -> dict:
+    def offsets(self, agent_key: str, now: float | None = None) -> dict:
         """context_ref -> faded offset, for every context this agent has one in."""
         stamp = _now(now)
         rows = self._fetch_all(
             'SELECT context_ref, offset, updated_at FROM offsets WHERE agent_key=?',
             (str(agent_key),),
         )
-        result = {}
-        for row in rows:
-            result[row['context_ref']] = _row_offset(row, stamp)
-        return result
+        return {row['context_ref']: _row_offset(row, stamp) for row in rows}
 
     # Learned cases
 
@@ -512,12 +530,12 @@ class JudgeStore:
         features: dict,
         label: str,
         weight: float,
-        decision_id: Optional[int],
+        decision_id: int | None,
         source: str,
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> int:
-        with self._Tx(self) as conn:
-            inserted = conn.execute(
+        return int(
+            self._write(
                 'INSERT INTO cases(agent_key,context_ref,text_sha,features_json,label,weight,decision_id,'
                 'source,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
                 (
@@ -531,8 +549,8 @@ class JudgeStore:
                     str(source or ''),
                     _now(now),
                 ),
-            )
-            return int(inserted.lastrowid)
+            ).lastrowid
+        )
 
     def delete_cases_by_decision(self, decision_id: int) -> int:
         with self._Tx(self) as conn:
@@ -545,28 +563,19 @@ class JudgeStore:
             'SELECT * FROM cases WHERE agent_key=? AND context_ref=? ORDER BY id DESC LIMIT ?',
             (str(agent_key), str(context_ref), max(1, int(limit))),
         )
-        found = []
-        for row in rows:
-            record = dict(row)
-            record['features'] = _parsed(record.pop('features_json'), '{}', {})
-            found.append(record)
-        return found
+        return [_decode_columns(dict(row), _CASE_JSON) for row in rows]
 
     # Waits
 
     @staticmethod
-    def _wait(r) -> Optional[dict]:
-        """A waits row as a dict with `until_kinds`, `job_refs` and `payload` decoded."""
-        if r is None:
-            return None
-        record = dict(r)
-        # until_kinds is decoded where it stands; the *_json columns move to their short name.
-        record['until_kinds'] = _parsed(record.get('until_kinds'), '[]', [])
-        for column, empty_text, empty in (('job_refs_json', '[]', []), ('payload_json', '{}', {})):
-            decoded = _parsed(record.get(column), empty_text, empty)
-            record[column[: -len('_json')]] = decoded
-            record.pop(column, None)
-        return record
+    def _wait(r) -> dict | None:
+        """One waits row as a dict; `until_kinds` is decoded in place, `job_refs` and `payload`
+        replace their *_json columns."""
+        if r is not None:
+            record = dict(r)
+            record['until_kinds'] = _parsed(record.get('until_kinds'), '[]', [])
+            return _decode_columns(record, _WAIT_JSON)
+        return None
 
     def add_wait(
         self,
@@ -581,7 +590,7 @@ class JudgeStore:
         job_refs: list,
         payload: dict,
         rejudged: bool = False,
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> int:
         """Open a wait for a decision and return its id; a decision that already has one gets that id."""
         stamp = _now(now)
@@ -612,33 +621,29 @@ class JudgeStore:
             )
             return int(inserted.lastrowid)
 
-    def get_wait(self, wait_id: int) -> Optional[dict]:
+    def get_wait(self, wait_id: int) -> dict | None:
         return self._wait(self._fetch_one('SELECT * FROM waits WHERE id=?', (int(wait_id),)))
 
-    def open_waits(self, context_ref: Optional[str] = None) -> list:
+    def open_waits(self, context_ref: str | None = None) -> list:
         """Waits still pending, oldest first; '*' or nothing means every context."""
-        sql = "SELECT * FROM waits WHERE status='waiting'"
-        params = []
-        if context_ref and context_ref != '*':
-            sql += ' AND context_ref=?'
-            params.append(context_ref)
-        return [self._wait(row) for row in self._fetch_all(sql + ' ORDER BY id', params)]
+        narrow = context_ref and context_ref != '*'
+        return self._waits_where(
+            "status='waiting'", [], [('context_ref', context_ref)] if narrow else []
+        )
 
     def stale_released(self, before: float) -> list:
         """Waits released before `before` that were never re-judged."""
-        rows = self._fetch_all(
-            "SELECT * FROM waits WHERE status='released' AND updated_at<? ORDER BY id",
-            (float(before),),
-        )
-        return [self._wait(row) for row in rows]
+        return self._waits_where("status='released' AND updated_at<?", [float(before)], [])
 
-    def waits_of(self, agent_key: str, context_ref: Optional[str] = None) -> list:
-        sql = 'SELECT * FROM waits WHERE agent_key=?'
-        params = [agent_key]
-        if context_ref:
-            sql += ' AND context_ref=?'
-            params.append(context_ref)
-        return [self._wait(row) for row in self._fetch_all(sql + ' ORDER BY id', params)]
+    def waits_of(self, agent_key: str, context_ref: str | None = None) -> list:
+        extra = [('context_ref', context_ref)] if context_ref else []
+        return self._waits_where('agent_key=?', [agent_key], extra)
+
+    def _waits_where(self, where: str, params: list, pairs) -> list:
+        """Waits matching the clause, oldest first."""
+        clause, values = _filters(where, params, pairs)
+        rows = self._fetch_all(f'SELECT * FROM waits WHERE {clause} ORDER BY id', values)
+        return [self._wait(row) for row in rows]
 
     def move_wait(
         self,
@@ -647,8 +652,8 @@ class JudgeStore:
         *,
         frm: str = 'waiting',
         release_event: str = '',
-        reason_id: Optional[int] = None,
-        now: Optional[float] = None,
+        reason_id: int | None = None,
+        now: float | None = None,
     ) -> bool:
         """Compare-and-set a wait's status from `frm`. True only for the one caller that made the move.
 
@@ -656,16 +661,15 @@ class JudgeStore:
         """
         if status not in WAIT_STATUSES:
             raise ValueError('trạng thái chờ không hợp lệ')
-        with self._Tx(self) as conn:
-            moved = conn.execute(
-                'UPDATE waits SET status=?, '
-                "release_event=CASE WHEN ?='' THEN release_event ELSE ? END, "
-                'reason_id=COALESCE(?, reason_id), updated_at=? WHERE id=? AND status=?',
-                (status, release_event, release_event, reason_id, _now(now), int(wait_id), frm),
-            )
-            return moved.rowcount == 1
+        moved = self._write(
+            'UPDATE waits SET status=?, '
+            "release_event=CASE WHEN ?='' THEN release_event ELSE ? END, "
+            'reason_id=COALESCE(?, reason_id), updated_at=? WHERE id=? AND status=?',
+            (status, release_event, release_event, reason_id, _now(now), int(wait_id), frm),
+        )
+        return moved.rowcount == 1
 
-    def wait_by_reason(self, reason_id: int) -> Optional[dict]:
+    def wait_by_reason(self, reason_id: int) -> dict | None:
         row = self._fetch_one(
             'SELECT * FROM waits WHERE reason_id=? ORDER BY id DESC LIMIT 1', (int(reason_id),)
         )
@@ -682,7 +686,7 @@ class JudgeStore:
         after: Any,
         source: str,
         source_ref: str = '',
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> int:
         record = (
             agent_key,
@@ -693,13 +697,13 @@ class JudgeStore:
             str(source or ''),
             str(source_ref or ''),
         )
-        with self._Tx(self) as conn:
-            inserted = conn.execute(
+        return int(
+            self._write(
                 'INSERT INTO changes(agent_key,context_ref,kind,before_json,after_json,source,source_ref,'
                 'created_at) VALUES(?,?,?,?,?,?,?,?)',
                 (*record, _now(now)),
-            )
-            return int(inserted.lastrowid)
+            ).lastrowid
+        )
 
     def changes(self, agent_key: str, limit: int = 20) -> list:
         """The agent's newest policy changes, with `before` and `after` decoded."""
@@ -707,17 +711,11 @@ class JudgeStore:
             'SELECT * FROM changes WHERE agent_key=? ORDER BY id DESC LIMIT ?',
             (agent_key, max(1, int(limit))),
         )
-        history = []
-        for row in rows:
-            record = dict(row)
-            for column in ('before_json', 'after_json'):
-                record[column[: -len('_json')]] = _parsed(record.pop(column), '{}', {})
-            history.append(record)
-        return history
+        return [_decode_columns(dict(row), _CHANGE_JSON) for row in rows]
 
     # Self-review bookkeeping (part L)
 
-    def last_review_at(self, agent_key: str) -> Optional[float]:
+    def last_review_at(self, agent_key: str) -> float | None:
         row = self._fetch_one(
             'SELECT last_review_at FROM review_state WHERE agent_key=?', (agent_key,)
         )
@@ -725,13 +723,12 @@ class JudgeStore:
             return None
         return float(row['last_review_at'])
 
-    def set_review_at(self, agent_key: str, at: Optional[float] = None) -> None:
-        with self._Tx(self) as conn:
-            conn.execute(
-                'INSERT INTO review_state(agent_key,last_review_at) VALUES(?,?) '
-                'ON CONFLICT(agent_key) DO UPDATE SET last_review_at=excluded.last_review_at',
-                (agent_key, _now(at)),
-            )
+    def set_review_at(self, agent_key: str, at: float | None = None) -> None:
+        self._write(
+            'INSERT INTO review_state(agent_key,last_review_at) VALUES(?,?) '
+            'ON CONFLICT(agent_key) DO UPDATE SET last_review_at=excluded.last_review_at',
+            (agent_key, _now(at)),
+        )
 
     # Message chains inside a group
 
@@ -743,19 +740,18 @@ class JudgeStore:
         depth: int,
         author_key: str = '',
         via_key: str = '',
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> None:
         """Remember where a group message sits in its chain; the first record of a message wins."""
         link = (context_ref, int(message_id), root_ref, int(depth), author_key, via_key)
-        with self._Tx(self) as conn:
-            conn.execute(
-                'INSERT OR IGNORE INTO chains'
-                '(context_ref,message_id,root_ref,depth,author_key,via_key,created_at) '
-                'VALUES(?,?,?,?,?,?,?)',
-                (*link, _now(now)),
-            )
+        self._write(
+            'INSERT OR IGNORE INTO chains'
+            '(context_ref,message_id,root_ref,depth,author_key,via_key,created_at) '
+            'VALUES(?,?,?,?,?,?,?)',
+            (*link, _now(now)),
+        )
 
-    def chain(self, context_ref: str, message_id: int) -> Optional[dict]:
+    def chain(self, context_ref: str, message_id: int) -> dict | None:
         row = self._fetch_one(
             'SELECT * FROM chains WHERE context_ref=? AND message_id=?',
             (context_ref, int(message_id)),

@@ -1,28 +1,32 @@
-"""Self-learning can now EDIT an existing skill in place (op=update), not only create new ones.
+"""Self-learning may now EDIT a skill that already exists (op=update), not just add new ones.
 
-`_promote_sync` used to reject any skill whose slug already existed ("exists,
-will not overwrite"). So when a chat exposed a mistake in a skill, the learning
-pass was stuck: it either dropped the fix or spawned a near-duplicate slug next
-to the original. Agents and workflows already had `op=update` behind four
-guards enforced in Python; this brings the same pattern to skills and adds TWO
-guards that only skills need:
+`_promote_sync` once refused every skill whose slug was taken ("exists, will not overwrite").
+When a conversation revealed a mistake in a skill, the learning pass therefore had two bad
+options: drop the fix, or create a near-identical slug beside the original. Agents and workflows
+already supported `op=update` behind four guards checked in Python. Skills now follow the same
+pattern, plus TWO guards that only skills need:
 
-  5. SYSTEM skills shipped with the app are off limits. Editing one makes the
-     app stop updating it, which quietly loses a built-in capability.
-  6. Skills the user has DISABLED are off limits, for both create and update.
+  5. SYSTEM skills that ship with the app may not be touched. Editing one stops the app from
+     updating it, and a built-in capability is silently lost.
+  6. Skills the user has DISABLED may not be touched, neither by create nor by update.
 
-Each guard breaks something different when it goes missing, so each has its own test.
+Removing any one guard breaks something different, so every guard gets a test of its own.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401
+
+import importlib.util
+import sys
 from pathlib import Path
 
 import yaml
 
+import skill_router
+import system_sync
 from learn import LearnDeps
 from learn import LearnFeature
 
-# Only skill promotion is switched on for these tests.
+# These tests switch on skill promotion and nothing else.
 SKILL_ONLY_CAPS = {
     'memory': False,
     'wiki': False,
@@ -35,46 +39,49 @@ SKILL_ONLY_CAPS = {
 ORIGINAL_BODY = '## Khi nào dùng\nKhi cần chốt đơn.\n\n## Quy trình\n1. Bước cũ.'
 IMPROVED_BODY = ORIGINAL_BODY + '\n2. Bước còn thiếu.'
 ADDED_STEP = 'Bước còn thiếu'
+SKILL_FRONTMATTER = (
+    'name: Chốt đơn\n'
+    'description: Chốt đơn cho khách đã hỏi giá.\n'
+    'group: Sales\n'
+    'status: active\n'
+    'created: 2026-01-01\n'
+    'model: sonnet\n'
+)
 
 
 def _write_file(path, text):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(text, encoding='utf-8')
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding='utf-8')
 
 
-def build_learner(tmp_path):
-    deps = LearnDeps(
-        build_system_prompt=lambda name: '',
-        brain_root=lambda name: str(tmp_path),
-        brain_memory_dir=lambda name: tmp_path / 'memory',
-        resolve_subfolder=lambda root, key, default: str(tmp_path / 'Wiki'),
-        aux_model=lambda: None,
-        atomic_write_text=_write_file,
-        sessions_store=None,
-        state_dir=tmp_path,
-        readonly_tools=['Read'],
+def build_learner(brain_dir):
+    """A LearnFeature whose brain, memory, wiki and state all live under `brain_dir`."""
+    return LearnFeature(
+        LearnDeps(
+            build_system_prompt=lambda _name: '',
+            brain_root=lambda _name: str(brain_dir),
+            brain_memory_dir=lambda _name: brain_dir / 'memory',
+            resolve_subfolder=lambda _root, _key, _default: str(brain_dir / 'Wiki'),
+            aux_model=lambda: None,
+            atomic_write_text=_write_file,
+            sessions_store=None,
+            state_dir=brain_dir,
+            readonly_tools=['Read'],
+        )
     )
-    return LearnFeature(deps)
 
 
-def write_existing_skill(tmp_path, slug='chot-don', extra_frontmatter='', body=ORIGINAL_BODY):
-    skill_file = tmp_path / 'skills' / slug / 'SKILL.md'
-    frontmatter = (
-        'name: Chốt đơn\n'
-        'description: Chốt đơn cho khách đã hỏi giá.\n'
-        'group: Sales\n'
-        'status: active\n'
-        'created: 2026-01-01\n'
-        'model: sonnet\n'
-        f'{extra_frontmatter}'
-    )
-    _write_file(skill_file, f'---\n{frontmatter}---\n{body}\n')
+def write_existing_skill(brain_dir, slug='chot-don', extra_frontmatter='', body=ORIGINAL_BODY):
+    """Write skills/<slug>/SKILL.md with the standard frontmatter plus `extra_frontmatter`."""
+    skill_file = brain_dir / 'skills' / slug / 'SKILL.md'
+    _write_file(skill_file, f'---\n{SKILL_FRONTMATTER}{extra_frontmatter}---\n{body}\n')
     return skill_file
 
 
 def proposal(**overrides):
-    """A skill proposal as the learning fork would return it; update by default."""
-    return {
+    """What the learning fork would hand back for one skill; an update unless overridden."""
+    suggested = {
         'op': 'update',
         'slug': 'chot-don',
         'name': 'Chốt đơn',
@@ -83,31 +90,34 @@ def proposal(**overrides):
         'body': IMPROVED_BODY,
         'reason': 'Làm theo skill cũ bị sót bước xác nhận địa chỉ',
         'confidence': 3,
-        **overrides,
     }
+    suggested.update(overrides)
+    return suggested
 
 
 def promote(learner, *proposals, allow_write=True):
-    return learner._promote_sync(
-        'brain',
-        {'skills': list(proposals)},
-        learner.read_config(),
-        SKILL_ONLY_CAPS,
-        allow_write=allow_write,
-    )
+    batch = {'skills': list(proposals)}
+    config = learner.read_config()
+    return learner._promote_sync('brain', batch, config, SKILL_ONLY_CAPS, allow_write=allow_write)
+
+
+def file_text(skill_file):
+    return skill_file.read_text(encoding='utf-8')
 
 
 def read_skill(skill_file):
-    """Return (parsed frontmatter, stripped body)."""
-    _, frontmatter, body = skill_file.read_text(encoding='utf-8').split('---\n', 2)
+    """Split a SKILL.md into (frontmatter as a dict, body without surrounding whitespace)."""
+    _before, frontmatter, body = file_text(skill_file).split('---\n', 2)
     return yaml.safe_load(frontmatter), body.strip()
 
 
+def blocked_for(report, phrase):
+    return any(phrase in reason for reason in report['blocked'])
+
+
 def was_refused(report, skill_file, phrase):
-    """The file kept its old body and the report names the reason."""
-    untouched = ADDED_STEP not in skill_file.read_text(encoding='utf-8')
-    explained = any(phrase in reason for reason in report['blocked'])
-    return untouched and explained
+    """True when the skill still has its old body and the report gives `phrase` as the reason."""
+    return ADDED_STEP not in file_text(skill_file) and blocked_for(report, phrase)
 
 
 # Updating works, and in place -----------------------------------------------
@@ -138,7 +148,7 @@ def test_giu_nguyen_thu_cua_chu(tmp_path):
     assert meta['status'] == 'active'
     # Checked on the raw text: PyYAML turns an unquoted date into datetime.date,
     # while what must survive is the exact line on disk.
-    assert 'created: 2026-01-01' in skill_file.read_text(encoding='utf-8')
+    assert 'created: 2026-01-01' in file_text(skill_file)
     assert meta['model'] == 'sonnet'
     assert meta['uu_tien'] == 'cao'
     assert meta['learned_updated']
@@ -168,13 +178,11 @@ def test_description_co_dau_hai_cham_van_doc_lai_duoc(tmp_path):
     forgiving router then returns {} and the skill silently loses ALL of its frontmatter.
     The update path goes through `dump_fm`, not `_skill_frontmatter`, so it needs its own
     check."""
-    import skill_router
-
     learner = build_learner(tmp_path)
     skill_file = write_existing_skill(tmp_path)
     with_colon = 'Chốt đơn: khách đã hỏi giá nhưng chưa chốt'
     promote(learner, proposal(description=with_colon))
-    meta = skill_router.split_frontmatter(skill_file.read_text(encoding='utf-8'))[0]
+    meta = skill_router.split_frontmatter(file_text(skill_file))[0]
     assert meta.get('description') == with_colon
 
 
@@ -185,7 +193,7 @@ def test_rao1_khong_co_file_thi_khong_am_tham_tao_moi(tmp_path):
     learner = build_learner(tmp_path)
     report = promote(learner, proposal(slug='chua-ton-tai'))
     assert not (tmp_path / 'skills' / 'chua-ton-tai').exists()
-    assert any('chưa có skill' in reason for reason in report['blocked']), report['blocked']
+    assert blocked_for(report, 'chưa có skill'), report['blocked']
 
 
 def test_rao2_sua_ma_khong_neu_ly_do_thi_chan(tmp_path):
@@ -206,8 +214,6 @@ def test_rao5_skill_he_thong_la_cam(tmp_path):
     """naota-builder ships with the app and updates itself. Editing it would turn that copy
     into the user's own, the app would stop updating it, and a default capability would
     quietly go stale."""
-    import system_sync
-
     assert system_sync.is_system_skill('naota-builder')
     learner = build_learner(tmp_path)
     skill_file = write_existing_skill(tmp_path, slug='naota-builder')
@@ -222,7 +228,7 @@ def test_rao6_skill_user_da_tat_thi_khong_hoi_sinh(tmp_path):
     )
     report = promote(learner, proposal())
     assert not (tmp_path / 'skills' / 'chot-don').exists()
-    assert any('đã tắt' in reason for reason in report['blocked']), report['blocked']
+    assert blocked_for(report, 'đã tắt'), report['blocked']
 
 
 def test_op_create_van_khong_bao_gio_de_skill_da_co(tmp_path):
@@ -249,7 +255,7 @@ def test_dry_run_khong_ghi_gi(tmp_path):
     skill_file = write_existing_skill(tmp_path)
     report = promote(learner, proposal(), allow_write=False)
     assert report['skills_updated'] == ['chot-don']
-    assert ADDED_STEP not in skill_file.read_text(encoding='utf-8')
+    assert ADDED_STEP not in file_text(skill_file)
 
 
 # The prompt must SHOW which skills can be edited ----------------------------
@@ -266,11 +272,9 @@ def test_prompt_liet_ke_skill_da_co_va_dan_nhan_cam(tmp_path):
 
 
 if __name__ == '__main__':
-    import sys
-
-    try:
-        import pytest
-    except ImportError:
+    if importlib.util.find_spec('pytest') is None:
         print('bỏ qua: chưa cài pytest')
         sys.exit(0)
+    import pytest
+
     sys.exit(pytest.main([__file__, '-q']))

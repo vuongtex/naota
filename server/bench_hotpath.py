@@ -1,140 +1,145 @@
-"""Time the hot spots that used to block the event loop; run it BEFORE and AFTER stage 1.
+"""Hand-run stopwatch for the code paths that once blocked the event loop (compare before/after stage 1).
 
     cd server && python bench_hotpath.py                  # default brain
     cd server && python bench_hotpath.py "D:\\path\\brain" # a specific brain
 
-This is the yardstick of the server restructuring (tai-cau-truc-server). Stage 1 is accepted when
-build_system_prompt stays under 40 ms, GET /brains under 10 ms and import main under 1400 ms.
+These numbers are the yardstick for the server restructuring (tai-cau-truc-server). Stage 1 counts as
+done once build_system_prompt runs under 40 ms, GET /brains under 10 ms and import main under 1400 ms.
 
-It is NOT a test: there is no pass or fail, which is why the file name does not start with test_ and CI never
-picks it up. Run it by hand when you need the numbers.
+Nothing here passes or fails, so it is deliberately not named test_* and CI never collects it.
+Launch it yourself whenever the figures are wanted.
 
-Only real data (NAOTA_STATE_DIR left alone) gives meaningful numbers. Everything is a read, except that
-build_system_prompt lets system_sync mirror skills into .claude/skills; the app does that on every chat turn
-anyway, so it is not a side effect of the bench.
-"""
+The figures only mean something against real data (leave NAOTA_STATE_DIR unset). All of it reads,
+apart from build_system_prompt letting system_sync mirror skills into .claude/skills, which every chat
+turn already does, so the bench adds no side effect of its own."""
 
 import contextlib
-import os
-import statistics
 import subprocess
 import sys
-import time
 from pathlib import Path
+from statistics import median
+from time import perf_counter
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = str(Path(__file__).absolute().parent)
 sys.path.insert(0, HERE)
 
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
 REPEAT = 5
-_LABEL_WIDTH = 42
+_COL = 42
 
 
-def _elapsed_ms(started: float) -> float:
-    return (time.perf_counter() - started) * 1000
+def _ms_since(t0: float) -> float:
+    return (perf_counter() - t0) * 1000
 
 
-def _report_failure(label: str, exc: Exception) -> None:
-    print(f'  {label:<{_LABEL_WIDTH}} LỖI: {type(exc).__name__}: {exc}')
+def _row(label: str, rest: str) -> None:
+    print(f'  {label:<{_COL}} {rest}')
 
 
-def bench(label, fn, repeat=REPEAT):
-    """Run once to warm the OS cache, then time `repeat` runs and print the median (None if a run fails)."""
-    samples = []
-    for attempt in range(repeat + 1):
-        started = time.perf_counter()
-        try:
-            fn()
-        except Exception as exc:
-            _report_failure(label, exc)
-            return None
-        if attempt:
-            samples.append(_elapsed_ms(started))
-    middle = statistics.median(samples)
-    spread = f'(min {min(samples):.1f} / max {max(samples):.1f})'
-    print(f'  {label:<{_LABEL_WIDTH}} {middle:8.1f} ms   {spread}')
-    return middle
+def _timed(fn) -> float:
+    t0 = perf_counter()
+    fn()
+    return _ms_since(t0)
 
 
-def _child_run_ms(code: str) -> float:
-    started = time.perf_counter()
-    subprocess.run([sys.executable, '-c', code], cwd=HERE, capture_output=True)
-    return _elapsed_ms(started)
+def bench(label, fn, repeat=REPEAT) -> float | None:
+    """One untimed warm-up pass (OS cache), then `repeat` timed passes; prints and returns the median.
+    Any exception aborts the measurement and gives None."""
+    timings = []
+    try:
+        _timed(fn)
+        for _ in range(repeat):
+            timings.append(_timed(fn))
+    except Exception as exc:
+        _row(label, f'LỖI: {type(exc).__name__}: {exc}')
+        return None
+    mid = median(timings)
+    _row(label, f'{mid:8.1f} ms   (min {min(timings):.1f} / max {max(timings):.1f})')
+    return mid
 
 
-def bench_import_main():
-    """Timed in a child process, since this process has already imported main. The bare interpreter start-up is
-    subtracted so only the real import cost remains."""
-    bare = statistics.median(_child_run_ms('pass') for _ in range(3))
-    loaded = statistics.median(_child_run_ms('import main') for _ in range(3))
-    cost = loaded - bare
-    label = 'import main (trừ khởi động interpreter)'
-    print(f'  {label:<{_LABEL_WIDTH}} {cost:8.1f} ms   (interpreter trần {bare:.0f} ms)')
-    return cost
+def _spawn_ms(snippet: str) -> float:
+    return _timed(
+        lambda: subprocess.run([sys.executable, '-c', snippet], cwd=HERE, capture_output=True)
+    )
+
+
+def bench_import_main() -> float:
+    """Runs in fresh child processes (this one already holds main) and subtracts a bare interpreter
+    start, leaving only what `import main` itself costs."""
+    bare = median(_spawn_ms('pass') for _ in range(3))
+    full = median(_spawn_ms('import main') for _ in range(3))
+    _row(
+        'import main (trừ khởi động interpreter)',
+        f'{full - bare:8.1f} ms   (interpreter trần {bare:.0f} ms)',
+    )
+    return full - bare
 
 
 def _print_size(root, skill_router) -> None:
     try:
-        markdown_files = sum(1 for _ in Path(root).rglob('*.md'))
-        skills = len(skill_router.list_skills(root))
+        md_count = sum(1 for _ in Path(root).rglob('*.md'))
+        skill_count = len(skill_router.list_skills(root))
     except Exception as exc:
         print(f'Quy mô: không đếm được ({exc})\n')
-        return
-    print(f'Quy mô: {markdown_files} file .md, {skills} skill\n')
+    else:
+        print(f'Quy mô: {md_count} file .md, {skill_count} skill\n')
+
+
+_BASELINE_NOTE = (
+    '  Số dưới đây là thời gian CPU/đĩa của từng hàm. Với các hàm đã chuyển sang',
+    '  to_thread thì con số này KHÔNG còn là thời gian chặn event loop - phần đó',
+    '  được đo riêng bằng độ trễ nhịp tim trong test_brains_dem và test_kanban_snapshot.',
+)
 
 
 def _print_baseline(prompt_ms) -> None:
     print('\n== Đối chiếu với baseline giai đoạn 1 (brain 623 md / 30 skill) ==')
-    for line in (
-        '  Số dưới đây là thời gian CPU/đĩa của từng hàm. Với các hàm đã chuyển sang',
-        '  to_thread thì con số này KHÔNG còn là thời gian chặn event loop - phần đó',
-        '  được đo riêng bằng độ trễ nhịp tim trong test_brains_dem và test_kanban_snapshot.',
-    ):
-        print(line)
-    if prompt_ms is None:
-        print('  build_system_prompt: không đo được')
-    else:
-        print(f'  build_system_prompt   baseline 150,8 ms -> nay {prompt_ms:.1f} ms   (đích < 60)')
+    print('\n'.join(_BASELINE_NOTE))
+    print(
+        '  build_system_prompt: không đo được'
+        if prompt_ms is None
+        else f'  build_system_prompt   baseline 150,8 ms -> nay {prompt_ms:.1f} ms   (đích < 60)'
+    )
     print('  GET /brains           baseline 136,1 ms  (nay chạy trong thread)')
     print('  import main           baseline 2.263 ms  (đích < 1.400)')
 
 
-def main_():
-    brain = sys.argv[1] if len(sys.argv) > 1 else 'brain'
+def _main() -> None:
+    brain_name = sys.argv[1] if len(sys.argv) > 1 else 'brain'
 
     print('Nạp main...', flush=True)
-    started = time.perf_counter()
-    import main  # noqa: E402
-    import plugins_host  # noqa: E402
-    import skill_router  # noqa: E402
-    import usage_index  # noqa: E402
+    t0 = perf_counter()
+    import main
+    import plugins_host
+    import skill_router
+    import usage_index
 
-    print(f'  (lần nạp trong tiến trình này: {_elapsed_ms(started):.0f} ms)\n')
+    print(f'  (lần nạp trong tiến trình này: {_ms_since(t0):.0f} ms)\n')
 
-    root = main._brain_root(brain)
-    print(f'Brain: {root}')
-    _print_size(root, skill_router)
+    brain_dir = main._brain_root(brain_name)
+    print(f'Brain: {brain_dir}')
+    _print_size(brain_dir, skill_router)
 
     print(
         '== Đường nóng system prompt (chạy mỗi lượt chat, mỗi task, mỗi nhắc hẹn, mỗi tick loop) =='
     )
-    prompt_ms = bench('build_system_prompt()', lambda: main.build_system_prompt(brain))
-    prompt_parts = (
-        ('  skill_router.list_skills()', lambda: skill_router.list_skills(root)),
-        ('  plugins_host.describe()', lambda: plugins_host.describe(str(root))),
-        ('  _gather_capabilities()', lambda: main._gather_capabilities(root)),
-        ('  _naota_capability_summary()', lambda: main._naota_capability_summary(brain)),
-        ('  _skill_router_block()', lambda: main._skill_router_block(brain, root)),
-    )
-    for label, step in prompt_parts:
+    prompt_ms = bench('build_system_prompt()', lambda: main.build_system_prompt(brain_name))
+    for label, step in (
+        ('  skill_router.list_skills()', lambda: skill_router.list_skills(brain_dir)),
+        ('  plugins_host.describe()', lambda: plugins_host.describe(str(brain_dir))),
+        ('  _gather_capabilities()', lambda: main._gather_capabilities(brain_dir)),
+        ('  _naota_capability_summary()', lambda: main._naota_capability_summary(brain_name)),
+        ('  _skill_router_block()', lambda: main._skill_router_block(brain_name, brain_dir)),
+    ):
         bench(label, step)
 
     print('\n== Endpoint dashboard gọi lúc boot ==')
-    # The bare core is timed, not the route handler. A handler is only a shell around `await to_thread(core)`, so
-    # calling it here would add event-loop set-up and a thread hop to the number, and would bring back the
-    # handler-called-as-a-function pattern an earlier fix removed (see test_handler_khong_goi_truc_tiep).
+    # Time the plain core rather than the route handler: the handler only wraps
+    # `await to_thread(core)`, so going through it would fold loop set-up and a thread hop into the
+    # figure and revive the call-the-handler-directly habit that test_handler_khong_goi_truc_tiep guards.
     bench('GET /brains (_list_brains_sync)', lambda: main._list_brains_sync())
 
     print('\n== Truy vấn usage (chạy trong to_thread, KHÔNG còn chặn loop) ==')
@@ -148,4 +153,4 @@ def main_():
 
 
 if __name__ == '__main__':
-    main_()
+    _main()

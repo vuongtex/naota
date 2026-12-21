@@ -11,16 +11,14 @@ make a missing jsonschema look like a bad schema, a gate that seems checked but 
 Outside the try an ImportError surfaces, just as a top-of-file import would.
 """
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
+import dataclasses
 import hashlib
 import json
 import math
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from typing import Any
 
 import context_runtime
@@ -33,102 +31,114 @@ _COMPACT = (',', ':')
 _READ_EFFECTS = frozenset({'none', 'read'})
 _MAX_SCHEMA_DEPTH = 64
 _MAX_SCHEMA_CHARS = 262_144
+# What _nesting_depth reports once it gives up descending: always above _MAX_SCHEMA_DEPTH.
+_DEPTH_GAVE_UP = 66
 _MSG_BAD_LEASE = 'ERROR: capability lease không hợp lệ hoặc đã hết hạn.'
 _MSG_REVISION = 'ERROR: capability revision đã thay đổi; cần resolve lại.'
 _MSG_CLAIM = 'ERROR: capability lease đã dùng hoặc không còn hợp lệ.'
 _MSG_SCHEMA = 'ERROR: arguments không đạt JSON Schema của capability.'
+_MSG_UNFINALIZED = 'ERROR: evidence đã lưu tại {ref} nhưng invocation ledger chưa chốt.'
 _EVIDENCE_HINT = 'Chỉ dùng excerpt này cho dữ liệu live và phải dẫn evidence_ref.'
 
 
 def _canonical_sha256(value: Any) -> str:
-    text = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=_COMPACT, default=str)
-    return hashlib.sha256(text.encode('utf-8', errors='replace')).hexdigest()
+    canonical = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=_COMPACT, default=str
+    )
+    return hashlib.sha256(canonical.encode('utf-8', errors='replace')).hexdigest()
 
 
 def arguments_hash(value: Any) -> str:
-    """Canonical hash of the arguments for checkpoints and reuse; the raw arguments are not kept."""
+    """Stable hash of a call's arguments, used by checkpoints and reuse instead of the raw values."""
     return _canonical_sha256(value)
 
 
 def idempotency_key(
     task_id: str, logical_action_id: str, capability_id: str, capability_revision: str, args: Any
 ) -> str:
-    """Duplicate-run guard (spec 14.2), computed over the normalised arguments.
+    """Key that stops the same write from running twice (spec 14.2), over normalised arguments.
 
-    Every part comes from durable state, never from process memory, so the same write intent in
-    the same task always yields the same key, even after a restart.
+    It is built only from durable state, never from anything held in memory, so one write intent
+    inside one task maps to one key, restarts included.
     """
-    parts = {
-        'task_id': task_id,
-        'logical_action_id': logical_action_id,
-        'capability_id': capability_id,
-        'capability_revision': capability_revision,
-    }
-    keyed = {name: str(part or '') for name, part in parts.items()}
-    keyed['args'] = args
-    return _canonical_sha256(keyed)
+    fields = (
+        ('task_id', task_id),
+        ('logical_action_id', logical_action_id),
+        ('capability_id', capability_id),
+        ('capability_revision', capability_revision),
+    )
+    material = {name: str(value or '') for name, value in fields}
+    material['args'] = args
+    return _canonical_sha256(material)
 
 
 def resource_lock_key(capability_id: str, args: Any, lock_fields: tuple[str, ...]) -> str:
-    """Lock name for the touched resource; with no lock_fields the whole capability is locked."""
-    if not lock_fields:
-        return f'cap:{capability_id}'
-    picked = {
-        name: args.get(name) if isinstance(args, dict) else None for name in sorted(lock_fields)
-    }
-    return f'cap:{capability_id}:{_canonical_sha256(picked)[:32]}'
+    """Name of the lock on the resource a call touches; no lock_fields locks the whole capability."""
+    if lock_fields:
+        source = args if isinstance(args, dict) else {}
+        chosen = {field: source.get(field) for field in sorted(lock_fields)}
+        return f'cap:{capability_id}:{_canonical_sha256(chosen)[:32]}'
+    return f'cap:{capability_id}'
 
 
 def _refers_outside(value: Any) -> bool:
-    """True when a schema refers to anything outside itself ($ref not starting with '#/')."""
-    if isinstance(value, dict):
-        ref = value.get('$ref')
-        outside = isinstance(ref, str) and bool(ref) and not ref.startswith('#/')
-        return outside or any(_refers_outside(item) for item in value.values())
-    if isinstance(value, list):
-        return any(_refers_outside(item) for item in value)
-    return False
+    """Whether a schema points anywhere outside itself (a $ref that does not start with '#/')."""
+    match value:
+        case dict():
+            target = value.get('$ref')
+            if isinstance(target, str) and target and not target.startswith('#/'):
+                return True
+            children = value.values()
+        case list():
+            children = value
+        case _:
+            return False
+    return any(_refers_outside(child) for child in children)
 
 
 def _nesting_depth(value: Any, limit: int = 65) -> int:
-    """Nesting depth of dicts and lists; stops descending (and reports 66) past limit."""
+    """How deeply dicts and lists nest; past `limit` it stops looking and reports 66."""
     if limit < 1:
-        return 66
-    if isinstance(value, (dict, list)):
-        children = value.values() if isinstance(value, dict) else value
-        return 1 + max((_nesting_depth(child, limit - 1) for child in children), default=0)
-    return 1
+        return _DEPTH_GAVE_UP
+    match value:
+        case dict():
+            children = list(value.values())
+        case list():
+            children = value
+        case _:
+            return 1
+    return 1 + max((_nesting_depth(child, limit - 1) for child in children), default=0)
 
 
 _BAD_NUMBER = (TypeError, ValueError, OverflowError)
 
 
 def _as_int(value: Any, default: int) -> int:
-    """int(value), or int(default) when value is not a usable integer."""
+    """int(value); int(default) when value does not convert."""
+    parsed = None
     with contextlib.suppress(*_BAD_NUMBER):
-        return int(value)
-    return int(default)
+        parsed = int(value)
+    return int(default) if parsed is None else parsed
 
 
 def _as_float(value: Any, default: float) -> float:
-    """A finite float(value), or float(default)."""
-    number = None
+    """float(value) when that is finite, else float(default)."""
+    converted = math.nan
     with contextlib.suppress(*_BAD_NUMBER):
-        number = float(value)
-    if number is None or not math.isfinite(number):
-        return float(default)
-    return number
+        converted = float(value)
+    return converted if math.isfinite(converted) else float(default)
 
 
 def _clamped_int(profile: dict, key: str, default: int, low: int, high: int) -> int:
-    return max(low, min(_as_int(profile.get(key), default), high))
+    wanted = _as_int(profile.get(key), default)
+    return max(low, min(wanted, high))
 
 
 def _dict_or_empty(value) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class CapabilityLease:
     lease_id: str
     capability_id: str
@@ -150,7 +160,7 @@ class CapabilityLease:
     profile_id: str
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class InvocationResult:
     status: str
     model_payload: str
@@ -164,23 +174,93 @@ def _refused(message: str, code: str) -> InvocationResult:
 
 
 def _schema_accepted(validator_cls, schema_error, schema) -> bool:
-    try:
+    with contextlib.suppress(schema_error):
         validator_cls.check_schema(schema)
-    except schema_error:
-        return False
-    return True
+        return True
+    return False
 
 
 def _effect_allowed(effect: str, mode: str, allow_write: bool) -> bool:
-    if allow_write:
-        return effect == 'write' and mode == 'safe'
-    return effect in _READ_EFFECTS and mode == 'readonly'
+    permitted, wanted_mode = ({'write'}, 'safe') if allow_write else (_READ_EFFECTS, 'readonly')
+    return effect in permitted and mode == wanted_mode
 
 
 def _schema_too_risky(schema: dict) -> bool:
-    if _refers_outside(schema) or _nesting_depth(schema) > _MAX_SCHEMA_DEPTH:
+    too_deep = _refers_outside(schema) or _nesting_depth(schema) > _MAX_SCHEMA_DEPTH
+    if too_deep:
         return True
-    return len(json.dumps(schema, ensure_ascii=False, separators=_COMPACT)) > _MAX_SCHEMA_CHARS
+    size = len(json.dumps(schema, ensure_ascii=False, separators=_COMPACT))
+    return size > _MAX_SCHEMA_CHARS
+
+
+def _lease_scope(schema: dict, pinned_args: dict, profile: dict) -> dict:
+    return {
+        'argument_keys': sorted(map(str, _dict_or_empty(schema.get('properties')))),
+        # A key the schema does not list is REFUSED unless the tool says additionalProperties
+        # true. Plain JSON Schema accepts extra keys, and the model could slip parameters past the
+        # contract that way (for phase 9 writes it would also bend the idempotency hash).
+        'additional_properties': schema.get('additionalProperties') is True,
+        'argument_constraints': pinned_args,
+        'max_argument_bytes': _clamped_int(profile, 'max_argument_bytes', 131_072, 1024, 1_000_000),
+    }
+
+
+def _payload_for(lease: CapabilityLease, evidence: Evidence) -> str:
+    """What the model reads: where the stored evidence lives, plus its inline excerpt."""
+    pointer = dict(
+        evidence_ref=evidence.ref,
+        source_type=evidence.source_type,
+        capability_id=lease.capability_id,
+        capability_name=lease.capability_name,
+        capability_revision=lease.revision,
+        content_hash=evidence.content_hash,
+        excerpt=evidence.inline_excerpt,
+        instruction=_EVIDENCE_HINT,
+    )
+    return json.dumps(pointer, ensure_ascii=False, separators=_COMPACT)
+
+
+def _succeeded(lease: CapabilityLease, evidence: Evidence, invocation: str) -> InvocationResult:
+    return InvocationResult(
+        'SUCCEEDED', _payload_for(lease, evidence), invocation_id=invocation, evidence=evidence
+    )
+
+
+def _shape_problem(args: Any, scope: dict) -> str:
+    if not isinstance(args, dict):
+        return 'arguments_not_object'
+    try:
+        compact = json.dumps(args, ensure_ascii=False, sort_keys=True, separators=_COMPACT)
+    except _BAD_NUMBER:
+        return 'arguments_not_json'
+    byte_limit = int(scope.get('max_argument_bytes') or 131_072)
+    oversized = len(compact.encode('utf-8', errors='replace')) > byte_limit
+    return 'arguments_too_large' if oversized else ''
+
+
+def _schema_problem(schema: dict, args: dict, validator_cls, schema_error) -> str:
+    if _refers_outside(schema):
+        return 'external_schema_ref_blocked'
+    try:
+        found = list(validator_cls(schema).iter_errors(args))
+        found.sort(key=lambda error: list(error.absolute_path))
+    except (schema_error, TypeError, ValueError):
+        return 'schema_invalid'
+    if not found:
+        return ''
+    first = found[0]
+    return f"json_schema:{first.validator or 'invalid'}:depth_{len(list(first.absolute_path))}"
+
+
+def _scope_problem(scope: dict, args: dict) -> str:
+    if not scope.get('additional_properties', True):
+        allowed_keys = set(scope.get('argument_keys') or [])
+        if not all(str(key) in allowed_keys for key in args):
+            return 'resource_scope_argument_key'
+    for key, expected in (scope.get('argument_constraints') or {}).items():
+        if not (key in args and args.get(key) == expected):
+            return 'resource_scope_argument_constraint'
+    return ''
 
 
 class CapabilityExecutor:
@@ -196,8 +276,8 @@ class CapabilityExecutor:
 
     @staticmethod
     def actor_hash(actor_id: str) -> str:
-        who = str(actor_id or 'anonymous')
-        return hashlib.sha256(who.encode('utf-8', errors='replace')).hexdigest()
+        actor = str(actor_id or 'anonymous').encode('utf-8', errors='replace')
+        return hashlib.sha256(actor).hexdigest()
 
     def issue_lease(
         self,
@@ -208,68 +288,68 @@ class CapabilityExecutor:
         profile: dict,
         allow_write: bool = False,
     ) -> CapabilityLease | None:
-        """Issue a one-use lease, or None when the capability may not be leased here.
+        """Grant a single-use lease, or None when this capability cannot be leased here.
 
-        allow_write=True may only come from the phase 9 write path after its full admission;
-        the default stays read-only so no older path can hand out a write lease by accident.
-        A `dangerous` effect never gets a lease in this phase.
+        Only the phase 9 write path passes allow_write=True, and only once it has fully admitted
+        the call; the read-only default means no older path can grant a write lease by mistake.
+        In this phase a `dangerous` effect is never leased.
         """
         from jsonschema import Draft202012Validator  # lazy, see the module docstring
-        from jsonschema.exceptions import SchemaError
+        from jsonschema import exceptions as schema_exceptions
 
-        effect = str(capability.get('side_effect') or 'read')
+        side_effect = str(capability.get('side_effect') or 'read')
         mode = str(capability.get('required_mode') or 'readonly')
-        if not _effect_allowed(effect, mode, allow_write):
-            return None
-        schema = _dict_or_empty(capability.get('schema'))
-        if _schema_too_risky(schema):
-            return None
-        if not _schema_accepted(Draft202012Validator, SchemaError, schema):
-            return None
-        who = self.actor_hash(actor_id)
-        declared = _dict_or_empty(schema.get('properties'))
-        pinned_args = _dict_or_empty(profile.get('argument_constraints'))
-        # A multiplexed tool does many things behind one name; without pinned arguments the
-        # lease would cover all of them.
-        if (capability.get('metadata') or {}).get('multiplexed') and not pinned_args:
-            return None
-        lease_scope = {
-            'argument_keys': sorted(str(key) for key in declared),
-            # Unknown keys are DENIED unless the tool explicitly declares additionalProperties
-            # true. Plain JSON Schema lets extra keys through, which would let the model smuggle
-            # parameters outside the contract (and, for phase 9 writes, skew the idempotency hash).
-            'additional_properties': schema.get('additionalProperties') is True,
-            'argument_constraints': pinned_args,
-            'max_argument_bytes': _clamped_int(
-                profile, 'max_argument_bytes', 131_072, 1024, 1_000_000
-            ),
-        }
-        ttl = _clamped_int(profile, 'lease_ttl_seconds', 120, 5, 900)
-        cap_id = capability['capability_id']
-        revision = capability['capability_revision']
-        schema_hash = capability['schema_hash']
-        new_id = self.runtime.create_capability_lease(
-            trace, cap_id, revision, schema_hash, who, effect, lease_scope, ttl
+        checked_schema = _dict_or_empty(capability.get('schema'))
+        usable = (
+            _effect_allowed(side_effect, mode, allow_write)
+            and not _schema_too_risky(checked_schema)
+            and _schema_accepted(
+                Draft202012Validator, schema_exceptions.SchemaError, checked_schema
+            )
         )
-        if not new_id:
+        if not usable:
             return None
-        fallback_profile = 'write-default' if allow_write else 'readonly-default'
-        timeout = max(1.0, min(_as_float(profile.get('timeout_seconds'), 30), 180.0))
+        actor = self.actor_hash(actor_id)
+        pinned_args = _dict_or_empty(profile.get('argument_constraints'))
+        # A multiplexed tool hides many actions behind one name; with no pinned arguments a
+        # single lease would allow every one of them.
+        multiplexed = (capability.get('metadata') or {}).get('multiplexed')
+        if multiplexed and not pinned_args:
+            return None
+        argument_scope = _lease_scope(checked_schema, pinned_args, profile)
+        lifetime = _clamped_int(profile, 'lease_ttl_seconds', 120, 5, 900)
+        capability_id = capability['capability_id']
+        pinned_revision = capability['capability_revision']
+        pinned_schema_hash = capability['schema_hash']
+        granted_id = self.runtime.create_capability_lease(
+            trace,
+            capability_id,
+            pinned_revision,
+            pinned_schema_hash,
+            actor,
+            side_effect,
+            argument_scope,
+            lifetime,
+        )
+        if not granted_id:
+            return None
+        default_profile = 'write-default' if allow_write else 'readonly-default'
+        seconds = _as_float(profile.get('timeout_seconds'), 30)
         return CapabilityLease(
-            lease_id=new_id,
-            capability_id=cap_id,
+            lease_id=granted_id,
+            capability_id=capability_id,
             capability_name=capability['name'],
-            revision=revision,
-            schema_hash=schema_hash,
-            schema=schema,
+            revision=pinned_revision,
+            schema_hash=pinned_schema_hash,
+            schema=checked_schema,
             task_id=trace.task_id,
             step_id=trace.step_id,
-            actor_hash=who,
-            allowed_effect=effect,
-            resource_scope=lease_scope,
-            expires_at=time.time() + ttl,
+            actor_hash=actor,
+            allowed_effect=side_effect,
+            resource_scope=argument_scope,
+            expires_at=lifetime + time.time(),
             brain=str(brain),
-            timeout_seconds=timeout,
+            timeout_seconds=min(max(seconds, 1.0), 180.0),
             excerpt_chars=_clamped_int(profile, 'excerpt_chars', 4000, 500, 20_000),
             max_artifact_bytes=_clamped_int(
                 profile, 'max_artifact_bytes', 5_000_000, 10_000, 25_000_000
@@ -277,110 +357,71 @@ class CapabilityExecutor:
             retention_seconds=_clamped_int(
                 profile, 'retention_seconds', 14 * 86400, 3600, 90 * 86400
             ),
-            profile_id=str(profile.get('id') or fallback_profile)[:120],
+            profile_id=str(profile.get('id') or default_profile)[:120],
         )
 
     def _validate(self, lease: CapabilityLease, args: Any) -> tuple[bool, str]:
-        """(True, '') when args satisfy the lease's schema and scope, else (False, reason)."""
+        """(True, '') when args fit the lease's schema and scope, otherwise (False, reason)."""
         from jsonschema import Draft202012Validator  # lazy, see the module docstring
-        from jsonschema.exceptions import SchemaError
+        from jsonschema import exceptions as schema_exceptions
 
-        if not isinstance(args, dict):
-            return False, 'arguments_not_object'
         scope = lease.resource_scope
-        try:
-            encoded = json.dumps(args, ensure_ascii=False, sort_keys=True, separators=_COMPACT)
-        except (TypeError, ValueError, OverflowError):
-            return False, 'arguments_not_json'
-        size_limit = int(scope.get('max_argument_bytes') or 131_072)
-        if len(encoded.encode('utf-8', errors='replace')) > size_limit:
-            return False, 'arguments_too_large'
-        if _refers_outside(lease.schema):
-            return False, 'external_schema_ref_blocked'
-        try:
-            checker = Draft202012Validator(lease.schema)
-            problems = sorted(checker.iter_errors(args), key=lambda err: list(err.absolute_path))
-        except (SchemaError, TypeError, ValueError):
-            return False, 'schema_invalid'
-        if problems:
-            worst = problems[0]
-            where = len(list(worst.absolute_path))
-            return False, f"json_schema:{worst.validator or 'invalid'}:depth_{where}"
-        if not scope.get('additional_properties', True):
-            known = set(scope.get('argument_keys') or [])
-            if any(str(key) not in known for key in args):
-                return False, 'resource_scope_argument_key'
-        pinned = scope.get('argument_constraints') or {}
-        for key, required_value in pinned.items():
-            if key not in args or args.get(key) != required_value:
-                return False, 'resource_scope_argument_constraint'
-        return True, ''
-
-    @staticmethod
-    def _model_payload(lease: CapabilityLease, evidence: Evidence) -> str:
-        """What the model sees: a pointer to the stored evidence plus its inline excerpt."""
-        view = {
-            'evidence_ref': evidence.ref,
-            'source_type': evidence.source_type,
-            'capability_id': lease.capability_id,
-            'capability_name': lease.capability_name,
-            'capability_revision': lease.revision,
-            'content_hash': evidence.content_hash,
-            'excerpt': evidence.inline_excerpt,
-            'instruction': _EVIDENCE_HINT,
-        }
-        return json.dumps(view, ensure_ascii=False, separators=_COMPACT)
+        reason = _shape_problem(args, scope) or _schema_problem(
+            lease.schema, args, Draft202012Validator, schema_exceptions.SchemaError
+        )
+        reason = reason or _scope_problem(scope, args)
+        return not reason, reason
 
     def _lease_matches(self, trace, actor_id, lease) -> bool:
-        if not trace or trace.task_id != lease.task_id or trace.step_id != lease.step_id:
+        same_step = (
+            bool(trace) and trace.task_id == lease.task_id and trace.step_id == lease.step_id
+        )
+        if not same_step:
             return False
         return self.actor_hash(actor_id) == lease.actor_hash and time.time() < lease.expires_at
 
     def _revision_drifted(self, trace, lease) -> bool:
-        """True (after revoking the lease) when the registry no longer has the pinned revision."""
-        current = self.registry.get_capabilities([lease.capability_id], lease.brain)
-        if len(current) == 1:
-            record = current[0]
-            if (
-                record.get('capability_revision') == lease.revision
-                and record.get('schema_hash') == lease.schema_hash
-            ):
+        """True, after revoking the lease, when the registry no longer holds the pinned revision."""
+        found = self.registry.get_capabilities([lease.capability_id], lease.brain)
+        if len(found) == 1:
+            entry = found[0]
+            unchanged = entry.get('capability_revision') == lease.revision
+            if unchanged and entry.get('schema_hash') == lease.schema_hash:
                 return False
         self.runtime.revoke_capability_lease(trace, lease.lease_id, 'capability_revision_mismatch')
-        now_revision = current[0].get('capability_revision') if current else 'missing'
-        details = {
+        mismatch = {
             'lease_id': lease.lease_id,
             'capability_id': lease.capability_id,
             'pinned_revision': lease.revision,
-            'current_revision': now_revision,
+            'current_revision': found[0].get('capability_revision') if found else 'missing',
         }
-        self.runtime.record_runtime_event(trace, 'lease.revision_mismatch', details)
+        self.runtime.record_runtime_event(trace, 'lease.revision_mismatch', mismatch)
         return True
 
-    def _reuse(self, trace, lease, args_hash) -> InvocationResult | None:
-        """An earlier successful read with the same arguments, if its evidence is still valid."""
-        earlier = self.runtime.find_reusable_read(
-            trace.task_id, lease.capability_id, lease.revision, args_hash
+    def _reuse(self, trace, lease, digest) -> InvocationResult | None:
+        """An earlier successful read with identical arguments whose evidence is still valid."""
+        previous = self.runtime.find_reusable_read(
+            trace.task_id, lease.capability_id, lease.revision, digest
         )
-        if not earlier:
-            return None
-        evidence = self.evidence_store.get_valid(str(earlier.get('id') or ''))
-        if evidence is None:
+        stored = self.evidence_store.get_valid(str(previous.get('id') or '')) if previous else None
+        if stored is None:
             return None
         self.runtime.revoke_capability_lease(trace, lease.lease_id, 'valid_evidence_reused')
-        details = {
-            'evidence_id': evidence.id,
+        reuse_note = {
+            'evidence_id': stored.id,
             'capability_id': lease.capability_id,
             'capability_revision': lease.revision,
-            'args_hash': args_hash,
+            'args_hash': digest,
         }
-        self.runtime.record_runtime_event(trace, 'evidence.reused', details)
-        return InvocationResult(
-            'SUCCEEDED',
-            self._model_payload(lease, evidence),
-            invocation_id=str(earlier.get('invocation_id') or ''),
-            evidence=evidence,
-        )
+        self.runtime.record_runtime_event(trace, 'evidence.reused', reuse_note)
+        return _succeeded(lease, stored, str(previous.get('invocation_id') or ''))
+
+    def _reject_arguments(self, trace, lease, reason) -> InvocationResult:
+        self.runtime.revoke_capability_lease(trace, lease.lease_id, reason)
+        rejection = {'lease_id': lease.lease_id, 'capability_id': lease.capability_id}
+        rejection['error_code'] = reason
+        self.runtime.record_runtime_event(trace, 'arguments.rejected', rejection)
+        return InvocationResult('FAILED_VALIDATION', _MSG_SCHEMA, error_code=reason)
 
     async def invoke(
         self,
@@ -392,98 +433,83 @@ class CapabilityExecutor:
     ) -> InvocationResult:
         if not self._lease_matches(trace, actor_id, lease):
             return _refused(_MSG_BAD_LEASE, 'lease_mismatch_or_expired')
-        accepted, reason = self._validate(lease, args)
-        if not accepted:
-            self.runtime.revoke_capability_lease(trace, lease.lease_id, reason)
-            details = {
-                'lease_id': lease.lease_id,
-                'capability_id': lease.capability_id,
-                'error_code': reason,
-            }
-            self.runtime.record_runtime_event(trace, 'arguments.rejected', details)
-            return InvocationResult('FAILED_VALIDATION', _MSG_SCHEMA, error_code=reason)
+        _valid, reason = self._validate(lease, args)
+        if reason:
+            return self._reject_arguments(trace, lease, reason)
         if self._revision_drifted(trace, lease):
             return _refused(_MSG_REVISION, 'capability_revision_mismatch')
-        args_hash = arguments_hash(args)
-        reused = self._reuse(trace, lease, args_hash)
-        if reused is not None:
-            return reused
-        invocation_id = self.runtime.claim_read_invocation(
+        digest = arguments_hash(args)
+        earlier = self._reuse(trace, lease, digest)
+        if earlier is not None:
+            return earlier
+        claimed = self.runtime.claim_read_invocation(
             trace,
             lease.lease_id,
             lease.capability_id,
             lease.revision,
             lease.schema_hash,
             lease.actor_hash,
-            args_hash,
+            digest,
         )
-        if not invocation_id:
+        if not claimed:
             return _refused(_MSG_CLAIM, 'lease_claim_failed')
+        ledger = self.runtime
 
-        def settle(status, code='', evidence_id=None):
-            if evidence_id is not None:
-                return self.runtime.finish_read_invocation(
-                    trace, invocation_id, lease.lease_id, status, evidence_id
+        def close_row(status, code='', evidence_id=None):
+            if evidence_id is None:
+                return ledger.finish_read_invocation(
+                    trace, claimed, lease.lease_id, status, error_code=code
                 )
-            return self.runtime.finish_read_invocation(
-                trace, invocation_id, lease.lease_id, status, error_code=code
+            return ledger.finish_read_invocation(
+                trace, claimed, lease.lease_id, status, evidence_id
             )
 
-        def failed(message, code, status='FAILED_FINAL'):
-            return InvocationResult(status, message, invocation_id=invocation_id, error_code=code)
+        def failure(message, code, status='FAILED_FINAL'):
+            close_row(status, code)
+            return InvocationResult(status, message, invocation_id=claimed, error_code=code)
 
         try:
             output = await asyncio.wait_for(route_call(args), timeout=lease.timeout_seconds)
-        except asyncio.CancelledError:
-            # The owner pressed stop: close the ledger row first, then let the cancel spread,
-            # so no RUNNING/INVOKING row is orphaned forever.
-            settle('FAILED_FINAL', 'cancelled')
-            raise
-        except TimeoutError:
-            settle('TIMEOUT', 'tool_timeout')
-            return failed(
-                'ERROR: capability read bị timeout; task state và invocation đã được lưu.',
-                'tool_timeout',
-                status='TIMEOUT',
+        except (asyncio.CancelledError, Exception) as problem:
+            if isinstance(problem, asyncio.CancelledError):
+                # The owner hit stop: the ledger row is closed first and the cancel then goes on,
+                # so no RUNNING/INVOKING row is left behind forever.
+                close_row('FAILED_FINAL', 'cancelled')
+                raise
+            if isinstance(problem, TimeoutError):
+                return failure(
+                    'ERROR: capability read bị timeout; task state và invocation đã được lưu.',
+                    'tool_timeout',
+                    status='TIMEOUT',
+                )
+            return failure(
+                'ERROR: capability read gặp lỗi thực thi.',
+                f'tool_exception:{type(problem).__name__}',
             )
-        except Exception as exc:
-            code = f'tool_exception:{type(exc).__name__}'
-            settle('FAILED_FINAL', code)
-            return failed('ERROR: capability read gặp lỗi thực thi.', code)
         if str(output).startswith('ERROR:'):
-            settle('FAILED_FINAL', 'tool_returned_error')
-            return failed(str(output)[:2000], 'tool_returned_error')
-        source_key = f'{lease.capability_id}:{lease.revision}'
-        limits = {
-            'excerpt_chars': lease.excerpt_chars,
-            'max_artifact_bytes': lease.max_artifact_bytes,
-            'retention_seconds': lease.retention_seconds,
-        }
-        tags = {
+            return failure(str(output)[:2000], 'tool_returned_error')
+        labels = {
             'capability_id': lease.capability_id,
             'capability_revision': lease.revision,
             'profile_id': lease.profile_id,
             'executor_policy': EXECUTOR_POLICY_VERSION,
         }
+        caps = {
+            'excerpt_chars': lease.excerpt_chars,
+            'max_artifact_bytes': lease.max_artifact_bytes,
+            'retention_seconds': lease.retention_seconds,
+        }
+        origin = f'{lease.capability_id}:{lease.revision}'
         try:
-            evidence = self.evidence_store.put(
-                trace, 'capability_read', source_key, output, metadata=tags, **limits
+            stored = self.evidence_store.put(
+                trace, 'capability_read', origin, output, metadata=labels, **caps
             )
-        except Exception as exc:
-            code = str(exc)[:120] or type(exc).__name__
-            settle('FAILED_FINAL', code)
-            return failed('ERROR: không thể lưu evidence an toàn.', code)
-        if not settle('SUCCEEDED', evidence_id=evidence.id):
-            return InvocationResult(
-                'FAILED_FINAL',
-                f'ERROR: evidence đã lưu tại {evidence.ref} nhưng invocation ledger chưa chốt.',
-                invocation_id=invocation_id,
-                evidence=evidence,
-                error_code='invocation_finalize_failed',
-            )
+        except Exception as problem:
+            reason_text = str(problem)[:120] or type(problem).__name__
+            return failure('ERROR: không thể lưu evidence an toàn.', reason_text)
+        if close_row('SUCCEEDED', evidence_id=stored.id):
+            return _succeeded(lease, stored, claimed)
+        message = _MSG_UNFINALIZED.format(ref=stored.ref)
         return InvocationResult(
-            'SUCCEEDED',
-            self._model_payload(lease, evidence),
-            invocation_id=invocation_id,
-            evidence=evidence,
+            'FAILED_FINAL', message, claimed, stored, 'invocation_finalize_failed'
         )

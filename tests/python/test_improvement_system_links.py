@@ -1,36 +1,38 @@
-"""The ancestry link check has to treat the test temp folder the same way on every OS.
+"""Symlink ancestry check versus the per-OS test temp folder.
 
-Improvement assets are refused when any folder above them is a symlink. On macOS the temp folder
-lives under /var, which is a link to /private/var, so `_paths` resolves it before tests run.
-Here the resolved folder must pass and a link planted on purpose must still be refused.
+Improvement assets are rejected when a folder above them is a symlink. macOS keeps its temp
+folder under /var, itself a link to /private/var, which is why `_paths` resolves that folder
+before any test starts. A file under the resolved folder must be accepted, while a link we
+create ourselves must still cause a rejection.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
 
 import os
-import tempfile
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from improvement_blobs import AssetUnavailable, check_ancestry
 
 
-def fresh_scratch():
-    return Path(tempfile.mkdtemp(prefix='syslink-'))
-
-
 class AncestryLinkTests(unittest.TestCase):
+    def scratch_dir(self):
+        holder = TemporaryDirectory(prefix='syslink-')
+        self.addCleanup(holder.cleanup)
+        return Path(holder.name)
+
     def test_a_file_under_the_resolved_temp_folder_passes(self):
-        check_ancestry(fresh_scratch() / 'brain' / 'file.md')
+        check_ancestry(self.scratch_dir() / 'brain' / 'file.md')
 
     @unittest.skipIf(os.name == 'nt', 'symlinks need extra rights on Windows')
     def test_a_file_behind_a_planted_symlink_is_refused(self):
-        scratch = fresh_scratch()
-        real_dir = scratch / 'real'
-        real_dir.mkdir()
-        link_dir = scratch / 'link'
-        link_dir.symlink_to(real_dir, target_is_directory=True)
-        self.assertRaises(AssetUnavailable, check_ancestry, link_dir / 'file.md')
+        root = self.scratch_dir()
+        target = root / 'real'
+        target.mkdir()
+        alias = root / 'link'
+        alias.symlink_to(target, target_is_directory=True)
+        self.assertRaises(AssetUnavailable, check_ancestry, alias / 'file.md')
 
 
 if __name__ == '__main__':

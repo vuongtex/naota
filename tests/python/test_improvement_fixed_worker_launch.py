@@ -1,6 +1,6 @@
-"""Fixed worker factory, exercised with engineering fixtures only.
+"""Tests for the fixed worker factory, driven only by engineering fixtures.
 
-Nothing here runs the SDK, the CLI or an account.
+No SDK, CLI or account is involved anywhere in this file.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -19,77 +19,77 @@ import unittest
 from unittest.mock import patch
 
 JOB_HANDLE = 10
+FACTORY_MODULE = 'improvement_fixed_worker_launch'
 
 
 def stdio_handles():
     return {'stdin': 11, 'stdout': 12, 'stderr': 13}
 
 
-def component(test):
-    test.assertIsNotNone(
-        importlib.util.find_spec('improvement_fixed_worker_launch'), 'fixed worker factory missing'
-    )
-    return importlib.import_module('improvement_fixed_worker_launch')
+def load_factory(case):
+    """Import the factory module, failing the calling test cleanly when it is absent."""
+    case.assertIsNotNone(importlib.util.find_spec(FACTORY_MODULE), 'fixed worker factory missing')
+    return importlib.import_module(FACTORY_MODULE)
 
 
-def policy():
-    executable_pin = {
-        'path': r'C:\Python\python.exe',
-        'sha256': 'a' * 64,
-        'volume_serial_64': 1,
-        'file_id_128': 'b' * 32,
-    }
-    dll_pin = {**executable_pin, 'path': r'C:\Python\python313.dll'}
-    source_files = {
-        'improvement_native_bootstrap.py': 'c' * 64,
-        'improvement_native_image.py': 'd' * 64,
-        'improvement_worker.py': 'e' * 64,
-    }
-    return {
+def file_pin(path):
+    return {'path': path, 'sha256': 'a' * 64, 'volume_serial_64': 1, 'file_id_128': 'b' * 32}
+
+
+def sample_policy():
+    """A well-formed launch policy whose pins point at made-up Windows paths."""
+    bootstrap = {
         'version': 1,
-        'scratch': r'C:\scratch',
-        'bootstrap': {
-            'version': 1,
-            'entrypoint': 'trial',
-            'runtime': {'executable': executable_pin, 'dll': dll_pin},
-            'source': {'root': r'C:\source', 'files': source_files},
-            'imports': {'site_packages': r'C:\packages', 'files': {}},
+        'entrypoint': 'trial',
+        'runtime': {
+            'executable': file_pin(r'C:\Python\python.exe'),
+            'dll': file_pin(r'C:\Python\python313.dll'),
         },
+        'source': {
+            'root': r'C:\source',
+            'files': {
+                'improvement_native_bootstrap.py': 'c' * 64,
+                'improvement_native_image.py': 'd' * 64,
+                'improvement_worker.py': 'e' * 64,
+            },
+        },
+        'imports': {'site_packages': r'C:\packages', 'files': {}},
     }
+    return {'version': 1, 'scratch': r'C:\scratch', 'bootstrap': bootstrap}
 
 
 class StrSubclass(str):
-    """Not the built-in str type the policy insists on."""
+    """A str look-alike; the policy accepts only the exact built-in type."""
 
 
 class FixedWorkerContractTests(unittest.TestCase):
-    def build(self, launch_policy=None, **options):
+    def make_launcher(self, launch_policy=None, **options):
         options.setdefault('job_handle', JOB_HANDLE)
         options.setdefault('stdio', stdio_handles())
-        return component(self).FixedWorkerLaunch(
-            policy() if launch_policy is None else launch_policy, **options
-        )
+        if launch_policy is None:
+            launch_policy = sample_policy()
+        return load_factory(self).FixedWorkerLaunch(launch_policy, **options)
 
-    def assert_refused(self, launch_policy=None, **options):
+    def assert_rejected(self, launch_policy=None, **options):
         with self.assertRaises((ValueError, TypeError)):
-            self.build(launch_policy, **options)
+            self.make_launcher(launch_policy, **options)
 
     def test_closed_policy_and_borrowed_capabilities_are_defensively_copied(self):
-        launch_policy = policy()
-        stdio = stdio_handles()
-        owner = self.build(launch_policy, stdio=stdio)
-        # Editing the caller's dicts afterwards cannot reach into the owner.
-        launch_policy['bootstrap']['entrypoint'] = 'operation'
-        stdio['stdin'] = 99
-        self.assertFalse(owner.created)
-        self.assertIsNone(owner.capabilities)
-        self.assertFalse(owner.temporary_duplicates_closed)
-        owner.close()
+        caller_policy = sample_policy()
+        caller_stdio = stdio_handles()
+        launcher = self.make_launcher(caller_policy, stdio=caller_stdio)
+        # Mutating what the caller passed in must not leak into the launcher.
+        caller_policy['bootstrap']['entrypoint'] = 'operation'
+        caller_stdio['stdin'] = 99
+        self.assertFalse(launcher.created)
+        self.assertIsNone(launcher.capabilities)
+        self.assertFalse(launcher.temporary_duplicates_closed)
+        launcher.close()
         with self.assertRaises((ValueError, OSError)):
-            owner.launch()
+            launcher.launch()
 
     def test_version_types_additional_authority_and_arbitrary_dispatch_refuse(self):
-        extra_authority = [
+        widened = (
             {'version': True},
             {'version': 2},
             {'argv': ['other.py']},
@@ -97,19 +97,19 @@ class FixedWorkerContractTests(unittest.TestCase):
             {'model': 'private'},
             {'cwd': r'C:\elsewhere'},
             {'parent_process': 20},
-        ]
-        for override in extra_authority:
-            with self.subTest(change=override):
-                self.assert_refused({**policy(), **override})
-        # Only the trial entrypoint may be launched by this factory.
+        )
+        for extra in widened:
+            with self.subTest(change=extra):
+                self.assert_rejected({**sample_policy(), **extra})
+        # The factory launches the trial entrypoint and nothing else.
         for entrypoint in ('guardian', 'other', True):
-            launch_policy = policy()
-            launch_policy['bootstrap']['entrypoint'] = entrypoint
             with self.subTest(entry=entrypoint):
-                self.assert_refused(launch_policy)
+                candidate = sample_policy()
+                candidate['bootstrap']['entrypoint'] = entrypoint
+                self.assert_rejected(candidate)
 
     def test_pin_file_paths_hashes_and_builtin_only_contract_refuse(self):
-        unsafe_roots = (
+        bad_roots = (
             'relative',
             r'\\server\share\file',
             r'C:\source\..\evil',
@@ -117,71 +117,91 @@ class FixedWorkerContractTests(unittest.TestCase):
             'C:\\bad\ud800',
             r'C:\source:stream',
         )
-        for root in unsafe_roots:
-            launch_policy = policy()
-            launch_policy['bootstrap']['source']['root'] = root
-            with self.subTest(path=repr(root)):
-                self.assert_refused(launch_policy)
+        for bad_root in bad_roots:
+            with self.subTest(path=repr(bad_root)):
+                candidate = sample_policy()
+                candidate['bootstrap']['source']['root'] = bad_root
+                self.assert_rejected(candidate)
 
-        def bad_hash(doc):
+        def uppercase_digest(doc):
             doc['bootstrap']['source']['files']['improvement_worker.py'] = 'X' * 64
 
-        def bool_identity(doc):
+        def boolean_serial(doc):
             doc['bootstrap']['runtime']['dll']['volume_serial_64'] = True
 
-        def subclassed_scratch(doc):
+        def str_subclass_scratch(doc):
             doc['scratch'] = StrSubclass(doc['scratch'])
 
-        for name, corrupt in (
-            ('hash', bad_hash),
-            ('identity', bool_identity),
-            ('subclass', subclassed_scratch),
-        ):
-            launch_policy = policy()
-            corrupt(launch_policy)
-            with self.subTest(mutation=name):
-                self.assert_refused(launch_policy)
+        damages = {
+            'hash': uppercase_digest,
+            'identity': boolean_serial,
+            'subclass': str_subclass_scratch,
+        }
+        for label, damage in damages.items():
+            candidate = sample_policy()
+            damage(candidate)
+            with self.subTest(mutation=label):
+                self.assert_rejected(candidate)
 
     def test_metadata_work_stdio_aliases_nonhandles_and_additional_roles_refuse(self):
-        bad_stdio_sets = (
-            {'stdin': 11, 'stdout': 12},
-            {'stdin': 11, 'stdout': 12, 'stderr': 13, 'control': 14},
-            {'stdin': True, 'stdout': 12, 'stderr': 13},
-            {'stdin': 11, 'stdout': 11, 'stderr': 13},
-            {'stdin': JOB_HANDLE, 'stdout': 12, 'stderr': 13},
-            {'stdin': -1, 'stdout': 12, 'stderr': 13},
+        def stdio(**changes):
+            return {**stdio_handles(), **changes}
+
+        missing_stderr = stdio()
+        del missing_stderr['stderr']
+        rejected_stdio = (
+            missing_stderr,
+            stdio(control=14),
+            stdio(stdin=True),
+            stdio(stdout=11),
+            stdio(stdin=JOB_HANDLE),
+            stdio(stdin=-1),
         )
-        for stdio in bad_stdio_sets:
-            with self.subTest(stdio=stdio):
-                self.assert_refused(stdio=stdio)
-        for metadata in ({'read': 14}, {'socket': 15}, [], True):
-            with self.subTest(metadata=metadata):
-                self.assert_refused(metadata=metadata)
+        for handles in rejected_stdio:
+            with self.subTest(stdio=handles):
+                self.assert_rejected(stdio=handles)
+        for extra_metadata in ({'read': 14}, {'socket': 15}, [], True):
+            with self.subTest(metadata=extra_metadata):
+                self.assert_rejected(metadata=extra_metadata)
 
     @unittest.skipIf(os.name == 'nt', 'Linux import/refusal contract')
     def test_linux_import_is_safe_and_launch_refuses_explicitly(self):
-        owner = self.build()
+        launcher = self.make_launcher()
         with self.assertRaises(OSError):
-            owner.launch()
-        owner.close()
+            launcher.launch()
+        launcher.close()
 
 
-# The worker stub the bootstrap slot is replaced with. It records how it was started and
-# confirms that neither the job handle nor the control pipe leaked into it.
-WORKER_STUB = """import ctypes,json,os,sys
-k=ctypes.WinDLL('kernel32',use_last_error=True)
-k.QueryInformationJobObject.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_void_p,ctypes.c_ulong,ctypes.c_void_p]
-k.QueryInformationJobObject.restype=ctypes.c_int
-k.GetNamedPipeInfo.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_void_p,ctypes.c_void_p,ctypes.c_void_p]
-k.GetNamedPipeInfo.restype=ctypes.c_int
-accounting=ctypes.create_string_buffer(48)
-probe=[bool(k.QueryInformationJobObject(EXPECT_ABSENT[0],1,accounting,len(accounting),None)),
- bool(k.GetNamedPipeInfo(EXPECT_ABSENT[1],None,None,None,None))]
-value={'isolated':sys.flags.isolated,'no_site':sys.flags.no_site,'no_bytecode':sys.dont_write_bytecode,
- 'site_loaded':'site' in sys.modules,'cwd':os.getcwd(),'home':os.environ.get('HOME'),
- 'private':os.environ.get('FIXED_FACTORY_SECRET'),'absent':probe}
-with open(os.path.join(os.path.dirname(__file__),'marker.json'),'w',encoding='utf-8') as f:json.dump(value,f)
-os.write(1,b'FIXED_WORKER_MARKER\\n')
+# Source that replaces the bootstrap slot. Once running it writes marker.json describing its
+# own interpreter flags and environment, and probes that the job handle and the control pipe
+# were not inherited.
+WORKER_STUB = """import ctypes
+import json
+import os
+import sys
+kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+kernel.QueryInformationJobObject.argtypes = [
+    ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
+kernel.QueryInformationJobObject.restype = ctypes.c_int
+kernel.GetNamedPipeInfo.argtypes = [ctypes.c_void_p] * 5
+kernel.GetNamedPipeInfo.restype = ctypes.c_int
+buffer = ctypes.create_string_buffer(48)
+job_visible = kernel.QueryInformationJobObject(EXPECT_ABSENT[0], 1, buffer, len(buffer), None)
+pipe_visible = kernel.GetNamedPipeInfo(EXPECT_ABSENT[1], None, None, None, None)
+report = {
+    'isolated': sys.flags.isolated,
+    'no_site': sys.flags.no_site,
+    'no_bytecode': sys.dont_write_bytecode,
+    'site_loaded': 'site' in sys.modules,
+    'cwd': os.getcwd(),
+    'home': os.environ.get('HOME'),
+    'private': os.environ.get('FIXED_FACTORY_SECRET'),
+    'absent': [bool(job_visible), bool(pipe_visible)],
+}
+marker_path = os.path.join(os.path.dirname(__file__), 'marker.json')
+with open(marker_path, 'w', encoding='utf-8') as out:
+    json.dump(report, out)
+os.write(1, b'FIXED_WORKER_MARKER\\n')
 """
 
 DBG_CONTINUE = 0x00010002
@@ -195,21 +215,60 @@ JOB_LIMIT_KILL_ON_CLOSE = 0x2000
 EXTENDED_LIMIT_INFO_CLASS = 9
 HANDLE_FLAG_INHERIT = 1
 HANDLE_FLAG_PROTECT_FROM_CLOSE = 2
+DRAIN_SECONDS = 8
+POLL_SECONDS = 0.002
 
 
 def kernel32():
-    from ctypes import wintypes as W
+    from ctypes import wintypes
 
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel.SetHandleInformation.argtypes = [W.HANDLE, W.DWORD, W.DWORD]
-    kernel.SetHandleInformation.restype = W.BOOL
-    return kernel
+    lib = ctypes.WinDLL('kernel32', use_last_error=True)
+    lib.SetHandleInformation.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD]
+    lib.SetHandleInformation.restype = wintypes.BOOL
+    return lib
+
+
+def extended_limits_type():
+    """Build ctypes mirrors of JOBOBJECT_EXTENDED_LIMIT_INFORMATION and its parts."""
+    from ctypes import wintypes
+
+    class BasicLimits(ctypes.Structure):
+        _fields_ = [
+            ('process', ctypes.c_longlong),
+            ('job', ctypes.c_longlong),
+            ('flags', wintypes.DWORD),
+            ('min', ctypes.c_size_t),
+            ('max', ctypes.c_size_t),
+            ('active', wintypes.DWORD),
+            ('affinity', ctypes.c_size_t),
+            ('priority', wintypes.DWORD),
+            ('scheduling', wintypes.DWORD),
+        ]
+
+    class IoCounters(ctypes.Structure):
+        _fields_ = [(field, ctypes.c_ulonglong) for field in 'abcdef']
+
+    class ExtendedLimits(ctypes.Structure):
+        _fields_ = [
+            ('basic', BasicLimits),
+            ('io', IoCounters),
+            ('process_mem', ctypes.c_size_t),
+            ('job_mem', ctypes.c_size_t),
+            ('peak_process', ctypes.c_size_t),
+            ('peak_job', ctypes.c_size_t),
+        ]
+
+    return ExtendedLimits
+
+
+def sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 @unittest.skipUnless(os.name == 'nt', 'Actual Windows CreateProcessW/JOB_LIST engineering fixture')
 class FixedWorkerWindowsTests(unittest.TestCase):
     def setUp(self):
-        self.mod = component(self)
+        self.mod = load_factory(self)
         from improvement_native_capture_win32 import backend
         from improvement_native_bootstrap import _runtime_paths
         import improvement_native_image as image
@@ -219,75 +278,78 @@ class FixedWorkerWindowsTests(unittest.TestCase):
         self.api = self.mod._backend()
         self.image = image
         self.msvcrt = msvcrt
+        self.launchers = []
+        self.debug_states = {}
 
-        # A short temp root keeps every guarded path under MAX_PATH.
-        local_appdata = os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData/Local'))
-        scratch_dir = tempfile.TemporaryDirectory(prefix='jf-', dir=Path(local_appdata) / 'Temp')
-        self.addCleanup(scratch_dir.cleanup)
-        self.root = Path(scratch_dir.name)
-        source = self.root / 's'
-        packages = self.root / 'p'
-        for folder in (source, packages, self.root / 'scratch'):
+        # Keep the temp root short so every guarded path fits under MAX_PATH.
+        appdata = os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData/Local'))
+        temp = tempfile.TemporaryDirectory(prefix='jf-', dir=Path(appdata) / 'Temp')
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        source_dir = self.root / 's'
+        packages_dir = self.root / 'p'
+        scratch_dir = self.root / 'scratch'
+        for folder in (source_dir, packages_dir, scratch_dir):
             folder.mkdir()
-        self.marker = source / 'marker.json'
+        self.marker = source_dir / 'marker.json'
 
         self.job = self.make_work()
-        self.control_r, self.control_w = os.pipe()
-        self.addCleanup(os.close, self.control_r)
-        self.addCleanup(os.close, self.control_w)
-        absent_handles = [self.job, msvcrt.get_osfhandle(self.control_w)]
-        stub = 'EXPECT_ABSENT=' + repr(absent_handles) + '\n' + WORKER_STUB
-        (source / 'improvement_native_bootstrap.py').write_text(stub, encoding='utf-8')
-        (source / 'improvement_native_image.py').write_bytes(
-            (SERVER / 'improvement_native_image.py').read_bytes()
+        self.control_r, self.control_w = self.open_pipe()
+        hidden = [self.job, msvcrt.get_osfhandle(self.control_w)]
+        (source_dir / 'improvement_native_bootstrap.py').write_text(
+            f'EXPECT_ABSENT={hidden!r}\n{WORKER_STUB}', encoding='utf-8'
         )
-        (source / 'improvement_worker.py').write_text('# fixed selected entry\n', encoding='utf-8')
+        image_source = (SERVER / 'improvement_native_image.py').read_bytes()
+        (source_dir / 'improvement_native_image.py').write_bytes(image_source)
+        (source_dir / 'improvement_worker.py').write_text(
+            '# fixed selected entry\n', encoding='utf-8'
+        )
 
-        def runtime_pin(path):
-            digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
-            with image.ImageReadGuard(path, digest) as guard, open(path, 'rb') as handle:
-                identity = guard.compare_file_handle(msvcrt.get_osfhandle(handle.fileno()))[
-                    'actual'
-                ]
-            pin = {key: identity[key] for key in ('sha256', 'volume_serial_64', 'file_id_128')}
-            pin['path'] = path
-            return pin
-
-        source_digests = {
-            item.name: hashlib.sha256(item.read_bytes()).hexdigest() for item in source.iterdir()
-        }
+        runtime = {role: self.pin_runtime(path) for role, path in _runtime_paths().items()}
         self.policy = {
             'version': 1,
-            'scratch': str(self.root / 'scratch'),
+            'scratch': str(scratch_dir),
             'bootstrap': {
                 'version': 1,
                 'entrypoint': 'trial',
-                'runtime': {name: runtime_pin(path) for name, path in _runtime_paths().items()},
-                'source': {'root': str(source), 'files': source_digests},
-                'imports': {'site_packages': str(packages), 'files': {}},
+                'runtime': runtime,
+                'source': {
+                    'root': str(source_dir),
+                    'files': {entry.name: sha256_file(entry) for entry in source_dir.iterdir()},
+                },
+                'imports': {'site_packages': str(packages_dir), 'files': {}},
             },
         }
 
-        self.input_r, self.input_w = os.pipe()
-        self.output_r, self.output_w = os.pipe()
-        self.error_r, self.error_w = os.pipe()
-        for fd in (
-            self.input_r,
-            self.input_w,
-            self.output_r,
-            self.output_w,
-            self.error_r,
-            self.error_w,
-        ):
-            self.addCleanup(os.close, fd)
+        self.input_r, self.input_w = self.open_pipe()
+        self.output_r, self.output_w = self.open_pipe()
+        self.error_r, self.error_w = self.open_pipe()
+        to_handle = msvcrt.get_osfhandle
         self.stdio = {
-            'stdin': msvcrt.get_osfhandle(self.input_r),
-            'stdout': msvcrt.get_osfhandle(self.output_w),
-            'stderr': msvcrt.get_osfhandle(self.error_w),
+            'stdin': to_handle(self.input_r),
+            'stdout': to_handle(self.output_w),
+            'stderr': to_handle(self.error_w),
         }
-        self.owners = []
-        self.debug_states = {}
-        self.addCleanup(self.tidy_owners)
+        self.addCleanup(self.tidy_launchers)
+
+    def open_pipe(self):
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        self.addCleanup(os.close, write_fd)
+        return read_fd, write_fd
+
+    def pin_runtime(self, path):
+        """Pin a runtime file by digest and by the volume/file identity Windows reports."""
+        digest = sha256_file(path)
+        with self.image.ImageReadGuard(path, digest) as guard, open(path, 'rb') as handle:
+            native = self.msvcrt.get_osfhandle(handle.fileno())
+            seen = guard.compare_file_handle(native)['actual']
+        return {
+            'sha256': seen['sha256'],
+            'volume_serial_64': seen['volume_serial_64'],
+            'file_id_128': seen['file_id_128'],
+            'path': path,
+        }
 
     @property
     def worker_file(self):
@@ -295,372 +357,354 @@ class FixedWorkerWindowsTests(unittest.TestCase):
 
     def make_work(self, *, kill=True, inherit=False):
         """Create a real job object, optionally kill-on-close and inheritable."""
-        from ctypes import wintypes as W
+        from ctypes import wintypes
 
-        class BasicLimits(ctypes.Structure):
-            _fields_ = [
-                ('process', ctypes.c_longlong),
-                ('job', ctypes.c_longlong),
-                ('flags', W.DWORD),
-                ('min', ctypes.c_size_t),
-                ('max', ctypes.c_size_t),
-                ('active', W.DWORD),
-                ('affinity', ctypes.c_size_t),
-                ('priority', W.DWORD),
-                ('scheduling', W.DWORD),
-            ]
-
-        class IoCounters(ctypes.Structure):
-            _fields_ = [(name, ctypes.c_ulonglong) for name in ('a', 'b', 'c', 'd', 'e', 'f')]
-
-        class ExtendedLimits(ctypes.Structure):
-            _fields_ = [
-                ('basic', BasicLimits),
-                ('io', IoCounters),
-                ('process_mem', ctypes.c_size_t),
-                ('job_mem', ctypes.c_size_t),
-                ('peak_process', ctypes.c_size_t),
-                ('peak_job', ctypes.c_size_t),
-            ]
-
-        kernel = kernel32()
-        kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, W.LPCWSTR]
-        kernel.CreateJobObjectW.restype = W.HANDLE
-        kernel.SetInformationJobObject.argtypes = [W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD]
-        kernel.SetInformationJobObject.restype = W.BOOL
-        job = kernel.CreateJobObjectW(None, None)
+        lib = kernel32()
+        lib.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+        lib.CreateJobObjectW.restype = wintypes.HANDLE
+        lib.SetInformationJobObject.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+        ]
+        lib.SetInformationJobObject.restype = wintypes.BOOL
+        job = lib.CreateJobObjectW(None, None)
         self.assertTrue(job)
         self.addCleanup(self.debug.close, job)
-        limits = ExtendedLimits()
+        limits = extended_limits_type()()
         limits.basic.flags = JOB_LIMIT_KILL_ON_CLOSE if kill else 0
-        self.assertTrue(
-            kernel.SetInformationJobObject(
-                job, EXTENDED_LIMIT_INFO_CLASS, ctypes.byref(limits), ctypes.sizeof(limits)
-            )
+        applied = lib.SetInformationJobObject(
+            job, EXTENDED_LIMIT_INFO_CLASS, ctypes.byref(limits), ctypes.sizeof(limits)
         )
-        self.assertTrue(kernel.SetHandleInformation(job, HANDLE_FLAG_INHERIT, int(inherit)))
+        self.assertTrue(applied)
+        self.assertTrue(lib.SetHandleInformation(job, HANDLE_FLAG_INHERIT, int(inherit)))
         return job
 
-    def owner(self, **options):
-        owner = self.mod.FixedWorkerLaunch(
-            self.policy,
-            job_handle=options.pop('job_handle', self.job),
-            stdio=options.pop('stdio', self.stdio),
-            **options,
-        )
-        self.owners.append(owner)
-        return owner
+    def launcher(self, **options):
+        job = options.pop('job_handle', self.job)
+        stdio = options.pop('stdio', self.stdio)
+        made = self.mod.FixedWorkerLaunch(self.policy, job_handle=job, stdio=stdio, **options)
+        self.launchers.append(made)
+        return made
 
-    def launch_refused(self, owner):
-        """Launch must fail; returns the raised error for further checks."""
-        with self.assertRaises(OSError) as caught:
-            owner.launch()
-        return caught.exception
+    def expect_launch_error(self, launcher):
+        """Assert that launch raises OSError and hand back that error."""
+        with self.assertRaises(OSError) as raised:
+            launcher.launch()
+        return raised.exception
 
-    def assert_refused_before_create(self, owner):
-        self.launch_refused(owner)
-        self.assertFalse(owner.created)
-        owner.close()
+    def assert_refused_before_create(self, launcher):
+        self.expect_launch_error(launcher)
+        self.assertFalse(launcher.created)
+        launcher.close()
 
-    def protect_close(self, handle, protected):
-        flag = HANDLE_FLAG_PROTECT_FROM_CLOSE
-        self.assertTrue(kernel32().SetHandleInformation(handle, flag, flag if protected else 0))
+    def set_close_protection(self, handle, protected):
+        mask = HANDLE_FLAG_PROTECT_FROM_CLOSE
+        self.assertTrue(kernel32().SetHandleInformation(handle, mask, mask if protected else 0))
 
-    def native_close_failure_once(self, real_close, failed_handles):
-        """A close replacement whose first call fails for real: the handle is protected."""
+    def close_failing_first_time(self, real_close, first_failures):
+        """Wrap close so its very first call fails natively, by protecting the handle."""
 
         def close(handle):
-            if failed_handles:
+            if first_failures:
                 return real_close(handle)
-            failed_handles.append(handle)
-            self.protect_close(handle, True)
+            first_failures.append(handle)
+            self.set_close_protection(handle, True)
             try:
                 return real_close(handle)
             finally:
-                self.protect_close(handle, False)
+                self.set_close_protection(handle, False)
 
         return close
 
-    def drain(self, owner, *, allow=False):
-        """Act as the debugger: resume the child, kill it unless allowed, and wait for exit."""
-        caps = owner.capabilities
-        if caps is None:
+    def drain(self, launcher, *, allow=False):
+        """Play debugger: resume the child, kill it unless allowed, and wait until it exits."""
+        granted = launcher.capabilities
+        if granted is None:
             return
-        state = self.debug_states.setdefault(
-            owner, {'resumed': False, 'terminated': False, 'exit': False}
+        progress = self.debug_states.setdefault(
+            launcher, {'resumed': False, 'terminated': False, 'exit': False}
         )
-        if not state['resumed']:
+        if not progress['resumed']:
             self.debug.enable_kill()
-            self.assertEqual(self.debug.resume(caps['thread_handle']), 1)
-            state['resumed'] = True
-        if not (allow or state['terminated'] or state['exit']):
-            self.debug.terminate(caps['process_handle'])
-            state['terminated'] = True
+            self.assertEqual(self.debug.resume(granted['thread_handle']), 1)
+            progress['resumed'] = True
+        if not (allow or progress['terminated'] or progress['exit']):
+            self.debug.terminate(granted['process_handle'])
+            progress['terminated'] = True
 
-        deadline = time.monotonic() + 8
-        while not state['exit']:
+        give_up_at = time.monotonic() + DRAIN_SECONDS
+        while not progress['exit']:
             event = self.debug.next_event()
             if event is None:
-                if time.monotonic() > deadline:
+                if time.monotonic() > give_up_at:
                     self.fail('test root debug drain deadline')
-                time.sleep(0.002)
+                time.sleep(POLL_SECONDS)
                 continue
-            self.assertEqual(event.pid, caps['pid'])
-            # File handles the debugger receives for the image and each DLL are ours to close.
-            if event.code == CREATE_PROCESS_EVENT and event.data.create.file:
-                self.debug.close(event.data.create.file)
-            if event.code == LOAD_DLL_EVENT and event.data.dll.file:
-                self.debug.close(event.data.dll.file)
-            is_breakpoint = (
-                event.code == EXCEPTION_EVENT
-                and event.data.exception.record.code in BREAKPOINT_CODES
-            )
-            unhandled = event.code == EXCEPTION_EVENT and not is_breakpoint
-            self.debug.continue_event(
-                event, DBG_EXCEPTION_NOT_HANDLED if unhandled else DBG_CONTINUE
-            )
-            state['exit'] = event.code == EXIT_PROCESS_EVENT
-        while not self.debug.wait(caps['process_handle']):
-            if time.monotonic() > deadline:
+            self.assertEqual(event.pid, granted['pid'])
+            self.close_event_file(event)
+            self.debug.continue_event(event, self.continue_status(event))
+            progress['exit'] = event.code == EXIT_PROCESS_EVENT
+        while not self.debug.wait(granted['process_handle']):
+            if time.monotonic() > give_up_at:
                 self.fail('test process object exit deadline')
-            time.sleep(0.002)
+            time.sleep(POLL_SECONDS)
 
-    def tidy_owners(self):
-        for owner in self.owners:
-            still_running = (
-                owner.created
-                and owner.capabilities is not None
-                and not self.debug.wait(owner.capabilities['process_handle'])
+    def close_event_file(self, event):
+        # The debugger owns the file handles it is given for the image and for each DLL.
+        if event.code == CREATE_PROCESS_EVENT and event.data.create.file:
+            self.debug.close(event.data.create.file)
+        if event.code == LOAD_DLL_EVENT and event.data.dll.file:
+            self.debug.close(event.data.dll.file)
+
+    @staticmethod
+    def continue_status(event):
+        if event.code != EXCEPTION_EVENT:
+            return DBG_CONTINUE
+        if event.data.exception.record.code in BREAKPOINT_CODES:
+            return DBG_CONTINUE
+        return DBG_EXCEPTION_NOT_HANDLED
+
+    def tidy_launchers(self):
+        for launcher in self.launchers:
+            alive = (
+                launcher.created
+                and launcher.capabilities is not None
+                and not self.debug.wait(launcher.capabilities['process_handle'])
             )
-            if still_running:
-                self.drain(owner)
-            owner.close()
+            if alive:
+                self.drain(launcher)
+            launcher.close()
 
     def interrupt_after(self, method_name, record=None):
-        """Patch an api method so the real call succeeds and then a KeyboardInterrupt lands."""
-        real_method = getattr(self.api, method_name)
+        """Patch an api method: the real call runs, then a KeyboardInterrupt is raised."""
+        original = getattr(self.api, method_name)
 
-        def succeed_then_interrupt(*args):
-            outcome = real_method(*args)
+        def run_then_interrupt(*args):
+            result = original(*args)
             if record is not None:
-                record(outcome, args)
-            raise KeyboardInterrupt('controlled ' + method_name + '-return interruption')
+                record(result, args)
+            raise KeyboardInterrupt(f'controlled {method_name}-return interruption')
 
-        return patch.object(self.api, method_name, side_effect=succeed_then_interrupt)
+        return patch.object(self.api, method_name, side_effect=run_then_interrupt)
+
+    def assert_child_in_job(self, launcher):
+        self.assertTrue(self.api.in_job(launcher.capabilities['process_handle'], self.job))
 
     def test_actual_work_membership_precedes_any_resume_and_fixed_stub_runs(self):
-        owner = self.owner()
+        launcher = self.launcher()
         with patch.dict(os.environ, {'FIXED_FACTORY_SECRET': 'never-copy'}):
-            owner.launch()
-        caps = owner.capabilities
-        self.assertEqual(
-            set(caps), {'process_handle', 'thread_handle', 'pid', 'tid', 'birth', 'thread_birth'}
-        )
-        # The child sits suspended inside the job: nothing has run yet.
-        self.assertTrue(self.api.in_job(caps['process_handle'], self.job))
+            launcher.launch()
+        granted = launcher.capabilities
+        expected_keys = {'process_handle', 'thread_handle', 'pid', 'tid', 'birth', 'thread_birth'}
+        self.assertEqual(set(granted), expected_keys)
+        # Still suspended inside the job, so the stub has not written anything yet.
+        self.assertTrue(self.api.in_job(granted['process_handle'], self.job))
         self.assertFalse(self.marker.exists())
-        self.assertTrue(owner.temporary_duplicates_closed)
-        handed_out = owner.capabilities
-        handed_out['pid'] = 1
-        self.assertEqual(owner.capabilities['pid'], caps['pid'])
+        self.assertTrue(launcher.temporary_duplicates_closed)
+        snapshot = launcher.capabilities
+        snapshot['pid'] = 1
+        self.assertEqual(launcher.capabilities['pid'], granted['pid'])
         with self.assertRaises(OSError):
-            owner.close()
+            launcher.close()
 
-        self.drain(owner, allow=True)
+        self.drain(launcher, allow=True)
         self.assertEqual(os.read(self.output_r, 4096), b'FIXED_WORKER_MARKER\n')
-        observed = json.loads(self.marker.read_text(encoding='utf-8'))
-        self.assertEqual(
-            observed,
-            {
-                'isolated': 1,
-                'no_site': 1,
-                'no_bytecode': True,
-                'site_loaded': False,
-                'cwd': self.policy['bootstrap']['source']['root'],
-                'home': self.policy['scratch'],
-                'private': None,
-                'absent': [False, False],
-            },
-        )
-        owner.close()
-        self.assertIsNone(owner.capabilities)
+        report = json.loads(self.marker.read_text(encoding='utf-8'))
+        bootstrap = self.policy['bootstrap']
+        expected_report = {
+            'isolated': 1,
+            'no_site': 1,
+            'no_bytecode': True,
+            'site_loaded': False,
+            'cwd': bootstrap['source']['root'],
+            'home': self.policy['scratch'],
+            'private': None,
+            'absent': [False, False],
+        }
+        self.assertEqual(report, expected_report)
+        launcher.close()
+        self.assertIsNone(launcher.capabilities)
         self.assertTrue(self.api.handle_flags(self.job) == 0)
-        # The borrowed stdio handles are still open after close.
-        for handle in self.stdio.values():
-            self.api.handle_flags(handle)
+        # Closing the launcher leaves the borrowed stdio handles open.
+        for borrowed in self.stdio.values():
+            self.api.handle_flags(borrowed)
 
     def test_non_kill_or_inheritable_or_nonempty_work_refuses_without_creation(self):
-        for job in (self.make_work(kill=False), self.make_work(inherit=True)):
-            owner = self.owner(job_handle=job)
-            error = self.launch_refused(owner)
-            self.assertIs(error.owner, owner)
-            self.assertFalse(owner.created)
-            owner.close()
+        unsuitable_jobs = (self.make_work(kill=False), self.make_work(inherit=True))
+        for job in unsuitable_jobs:
+            launcher = self.launcher(job_handle=job)
+            error = self.expect_launch_error(launcher)
+            self.assertIs(error.owner, launcher)
+            self.assertFalse(launcher.created)
+            launcher.close()
 
-        # A job that already holds a worker is not empty, so a second launch is refused.
-        first = self.owner()
-        first.launch()
-        second = self.owner()
-        self.launch_refused(second)
-        self.assertFalse(second.created)
-        self.drain(first)
-        first.close()
-        second.close()
+        # Once a worker lives in the job the job is no longer empty: a second launch fails.
+        occupant = self.launcher()
+        occupant.launch()
+        latecomer = self.launcher()
+        self.expect_launch_error(latecomer)
+        self.assertFalse(latecomer.created)
+        self.drain(occupant)
+        occupant.close()
+        latecomer.close()
 
     def test_disk_stdio_and_wrong_direction_pipe_refuse(self):
+        to_handle = self.msvcrt.get_osfhandle
         with open(self.marker, 'wb') as disk_file:
-            disk_stdin = {**self.stdio, 'stdin': self.msvcrt.get_osfhandle(disk_file.fileno())}
-            self.assert_refused_before_create(self.owner(stdio=disk_stdin))
-        write_end_as_stdin = {**self.stdio, 'stdin': self.msvcrt.get_osfhandle(self.input_w)}
-        self.assert_refused_before_create(self.owner(stdio=write_end_as_stdin))
+            file_as_stdin = {**self.stdio, 'stdin': to_handle(disk_file.fileno())}
+            self.assert_refused_before_create(self.launcher(stdio=file_as_stdin))
+        reversed_pipe = {**self.stdio, 'stdin': to_handle(self.input_w)}
+        self.assert_refused_before_create(self.launcher(stdio=reversed_pipe))
 
     def test_declared_bytes_and_runtime_identity_drift_refuse_before_create(self):
-        dll_pin = self.policy['bootstrap']['runtime']['dll']
-        real_file_id = dll_pin['file_id_128']
-        dll_pin['file_id_128'] = '0' * 32
-        self.assert_refused_before_create(self.owner())
-        dll_pin['file_id_128'] = real_file_id
+        dll = self.policy['bootstrap']['runtime']['dll']
+        genuine_id = dll['file_id_128']
+        dll['file_id_128'] = '0' * 32
+        self.assert_refused_before_create(self.launcher())
+        dll['file_id_128'] = genuine_id
 
         self.worker_file.write_text('drift\n', encoding='utf-8')
-        self.assert_refused_before_create(self.owner())
+        self.assert_refused_before_create(self.launcher())
 
     def test_native_attribute_failure_refuses_without_fallback_and_keeps_account_owner(self):
-        owner = self.owner()
-        with patch.object(self.api, 'attributes', side_effect=OSError('PRIVATE_ATTRIBUTE_FAILURE')):
-            error = self.launch_refused(owner)
-        self.assertIs(error.owner, owner)
+        launcher = self.launcher()
+        failure = OSError('PRIVATE_ATTRIBUTE_FAILURE')
+        with patch.object(self.api, 'attributes', side_effect=failure):
+            error = self.expect_launch_error(launcher)
+        self.assertIs(error.owner, launcher)
         self.assertNotIn('PRIVATE_ATTRIBUTE_FAILURE', str(error))
-        self.assertFalse(owner.created)
-        owner.close()
-        for handle in self.stdio.values():
-            self.api.handle_flags(handle)
+        self.assertFalse(launcher.created)
+        launcher.close()
+        for borrowed in self.stdio.values():
+            self.api.handle_flags(borrowed)
 
     def test_post_create_close_failure_retains_unparsed_root_and_retries_after_terminal(self):
-        owner = self.owner()
-        failing_close = self.native_close_failure_once(self.api.close, [])
-        with patch.object(self.api, 'close', side_effect=failing_close):
-            error = self.launch_refused(owner)
-        self.assertIs(error.owner, owner)
-        self.assertTrue(owner.created)
-        self.assertFalse(owner.temporary_duplicates_closed)
-        self.assertTrue(self.api.in_job(owner.capabilities['process_handle'], self.job))
+        launcher = self.launcher()
+        flaky_close = self.close_failing_first_time(self.api.close, [])
+        with patch.object(self.api, 'close', side_effect=flaky_close):
+            error = self.expect_launch_error(launcher)
+        self.assertIs(error.owner, launcher)
+        self.assertTrue(launcher.created)
+        self.assertFalse(launcher.temporary_duplicates_closed)
+        self.assert_child_in_job(launcher)
         self.assertFalse(self.marker.exists())
-        # The child is still alive, so close refuses until it has been drained.
+        # The child has not exited, so close keeps refusing until it is drained.
         with self.assertRaises(OSError):
-            owner.close()
-        self.drain(owner)
-        owner.close()
-        self.assertIsNone(owner.capabilities)
+            launcher.close()
+        self.drain(launcher)
+        launcher.close()
+        self.assertIsNone(launcher.capabilities)
 
     def test_failed_post_create_observation_keeps_root_and_guarded_bytes_until_terminal(self):
-        owner = self.owner()
+        launcher = self.launcher()
         with patch.object(self.api, 'in_job', return_value=False):
-            error = self.launch_refused(owner)
-        self.assertIs(error.owner, owner)
-        self.assertTrue(owner.created)
+            error = self.expect_launch_error(launcher)
+        self.assertIs(error.owner, launcher)
+        self.assertTrue(launcher.created)
         with self.assertRaises(PermissionError):
             self.worker_file.write_text('refused', encoding='utf-8')
-        self.assertTrue(self.api.in_job(owner.capabilities['process_handle'], self.job))
-        self.drain(owner)
-        owner.close()
+        self.assert_child_in_job(launcher)
+        self.drain(launcher)
+        launcher.close()
         self.worker_file.write_text('released', encoding='utf-8')
 
     def test_terminal_unparsed_handle_close_failure_can_retry_without_dropping_handle(self):
-        owner = self.owner()
-        owner.launch()
-        self.drain(owner)
-        failed_handles = []
-        failing_close = self.native_close_failure_once(self.api.close, failed_handles)
-        with patch.object(self.api, 'close', side_effect=failing_close):
-            with self.assertRaises(OSError) as caught:
-                owner.close()
-        self.assertIs(caught.exception.owner, owner)
-        self.assertEqual(owner.capabilities['thread_handle'], failed_handles[0])
-        owner.close()
-        self.assertIsNone(owner.capabilities)
+        launcher = self.launcher()
+        launcher.launch()
+        self.drain(launcher)
+        first_failures = []
+        flaky_close = self.close_failing_first_time(self.api.close, first_failures)
+        with patch.object(self.api, 'close', side_effect=flaky_close):
+            with self.assertRaises(OSError) as raised:
+                launcher.close()
+        self.assertIs(raised.exception.owner, launcher)
+        self.assertEqual(launcher.capabilities['thread_handle'], first_failures[0])
+        launcher.close()
+        self.assertIsNone(launcher.capabilities)
 
     def test_interrupted_native_success_adopts_populated_process_information(self):
-        owner = self.owner()
+        launcher = self.launcher()
         with self.interrupt_after('create'):
-            error = self.launch_refused(owner)
-        self.assertIs(error.owner, owner)
-        self.assertTrue(owner.created)
-        self.assertTrue(self.api.in_job(owner.capabilities['process_handle'], self.job))
-        self.drain(owner)
-        owner.close()
+            error = self.expect_launch_error(launcher)
+        self.assertIs(error.owner, launcher)
+        self.assertTrue(launcher.created)
+        self.assert_child_in_job(launcher)
+        self.drain(launcher)
+        launcher.close()
 
     def test_interrupted_duplicate_success_keeps_real_pipe_capability_for_close(self):
-        owner = self.owner()
-        duplicated = []
+        launcher = self.launcher()
+        copies = []
 
-        def record_handle(outcome, args):
-            duplicated.append(outcome if len(args) == 1 else args[1].value)
+        def remember_copy(result, args):
+            copies.append(result if len(args) == 1 else args[1].value)
 
-        with self.interrupt_after('duplicate', record_handle):
-            error = self.launch_refused(owner)
-        self.assertIs(error.owner, owner)
-        self.assertFalse(owner.created)
-        self.assertEqual(len(duplicated), 1)
-        self.assertEqual(self.api.handle_flags(duplicated[0]) & HANDLE_FLAG_INHERIT, 1)
-        owner.close()
-        # After close the duplicate must be gone; if it is still valid the owner leaked it.
+        with self.interrupt_after('duplicate', remember_copy):
+            error = self.expect_launch_error(launcher)
+        self.assertIs(error.owner, launcher)
+        self.assertFalse(launcher.created)
+        self.assertEqual(len(copies), 1)
+        self.assertEqual(self.api.handle_flags(copies[0]) & HANDLE_FLAG_INHERIT, 1)
+        launcher.close()
+        # A duplicate that is still valid after close means the launcher leaked it.
         try:
-            self.api.handle_flags(duplicated[0])
+            self.api.handle_flags(copies[0])
         except OSError:
-            pass
-        else:
-            self.api.close(duplicated[0])
-            self.fail('interrupted successful DuplicateHandle was not owned for close')
+            return
+        self.api.close(copies[0])
+        self.fail('interrupted successful DuplicateHandle was not owned for close')
 
     def test_interrupted_attribute_success_keeps_initialized_storage_for_remove(self):
-        owner = self.owner()
-        attribute_lists = []
+        launcher = self.launcher()
+        storages = []
 
-        def record_storage(outcome, args):
-            attribute_lists.append(outcome if len(args) == 2 else args[2])
+        def remember_storage(result, args):
+            storages.append(result if len(args) == 2 else args[2])
 
-        with self.interrupt_after('attributes', record_storage):
-            error = self.launch_refused(owner)
-        self.assertIs(error.owner, owner)
-        self.assertFalse(owner.created)
-        storage = attribute_lists[0]
+        with self.interrupt_after('attributes', remember_storage):
+            error = self.expect_launch_error(launcher)
+        self.assertIs(error.owner, launcher)
+        self.assertFalse(launcher.created)
+        storage = storages[0]
         self.assertTrue(storage.live)
-        owner.close()
+        launcher.close()
         if storage.live:
             storage.close()
             self.fail('interrupted initialized attributes were not owned for delete')
 
     def test_oserror_after_real_close_keeps_unknown_state_and_never_retries_handle(self):
-        owner = self.owner()
-        owner.launch()
-        self.drain(owner)
-        caps = owner.capabilities
-        real_close = self.api.close
-        closed_handles = []
+        launcher = self.launcher()
+        launcher.launch()
+        self.drain(launcher)
+        granted = launcher.capabilities
+        original_close = self.api.close
+        attempted = []
 
-        def close_then_raise(handle):
-            closed_handles.append(handle)
-            real_close(handle)
+        def close_then_fail(handle):
+            attempted.append(handle)
+            original_close(handle)
             raise OSError('controlled exception after successful native close')
 
         try:
-            with patch.object(self.api, 'close', side_effect=close_then_raise):
-                with self.assertRaises(OSError) as caught:
-                    owner.close()
-                self.assertIs(caught.exception.owner, owner)
+            with patch.object(self.api, 'close', side_effect=close_then_fail):
+                with self.assertRaises(OSError) as raised:
+                    launcher.close()
+                self.assertIs(raised.exception.owner, launcher)
                 with self.assertRaises(OSError):
-                    owner.close()
-            self.api.handle_flags(caps['process_handle'])
+                    launcher.close()
+            self.api.handle_flags(granted['process_handle'])
             self.assertEqual(
-                closed_handles.count(caps['thread_handle']),
+                attempted.count(granted['thread_handle']),
                 1,
                 'unknown close result must not be retried',
             )
         finally:
-            # Only this fixture knows the first real close worked and every source pin was
-            # closed before it; production code has no way to infer that.
-            real_close(caps['process_handle'])
-            self.owners.remove(owner)
+            # Only the fixture knows that the first native close succeeded and that every
+            # source pin had already been released; the production code cannot tell.
+            original_close(granted['process_handle'])
+            self.launchers.remove(launcher)
 
 
 if __name__ == '__main__':

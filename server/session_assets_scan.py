@@ -26,6 +26,7 @@ position inside the message), so one read or many give the same result.
 
 from __future__ import annotations
 
+import functools
 import os
 import threading
 import time
@@ -79,35 +80,27 @@ class _Entry:
 def _path_lookup(broot: Path, in_brain: Resolver) -> Callable[[str, str], Optional[Path]]:
     """Memoised resolver: one path tends to recur many times in a long conversation."""
     root_text = str(broot)
-    memo: Dict[Tuple[str, str], Optional[Path]] = {}
 
+    @functools.lru_cache(maxsize=None)
     def lookup(kind: str, raw: str) -> Optional[Path]:
-        slot = (kind, raw)
-        if slot in memo:
-            return memo[slot]
-        if kind == 'md':
-            candidate = channel_context._vault_markdown_candidate(raw, root_text)
-            found = in_brain(broot, Path(candidate)) if candidate else None
-        else:
-            found = in_brain(broot, Path(raw))
-        memo[slot] = found
-        return found
+        if kind != 'md':
+            return in_brain(broot, Path(raw))
+        candidate = channel_context._vault_markdown_candidate(raw, root_text)
+        return in_brain(broot, Path(candidate)) if candidate else None
 
     return lookup
 
 
 def _note_markdown(entry: _Entry, resolved: Path, order, target) -> None:
-    name = os.path.normcase(str(resolved))
-    known = entry.linked.get(name)
-    if known is None:
-        entry.linked[name] = {
-            'p': resolved,
-            'first': order,
-            'label': target['nhan'],
-            'image': target['hinh'],
-            'last': order,
-        }
-        return
+    """Record one markdown link to a file: the earliest mention names it, the latest dates it."""
+    first_sighting = {
+        'p': resolved,
+        'first': order,
+        'label': target['nhan'],
+        'image': target['hinh'],
+        'last': order,
+    }
+    known = entry.linked.setdefault(os.path.normcase(str(resolved)), first_sighting)
     if order < known['first']:
         known.update(first=order, label=target['nhan'], image=target['hinh'])
     if order > known['last']:
@@ -115,13 +108,38 @@ def _note_markdown(entry: _Entry, resolved: Path, order, target) -> None:
 
 
 def _note_bare(entry: _Entry, resolved: Path, order) -> None:
-    name = os.path.normcase(str(resolved))
-    known = entry.bare.get(name)
-    if known is None:
-        entry.bare[name] = {'p': resolved, 'first': order, 'last': order}
-        return
+    """Record one absolute path written in prose, widening its first-to-last span."""
+    first_sighting = {'p': resolved, 'first': order, 'last': order}
+    known = entry.bare.setdefault(os.path.normcase(str(resolved)), first_sighting)
     known['first'] = min(known['first'], order)
     known['last'] = max(known['last'], order)
+
+
+def _absorb_message(ent: _Entry, row, lookup) -> None:
+    """Fold what one message (id, role, content, ts) mentions into `ent`.
+
+    Markdown targets, then bare paths, then links share one running counter, so every mention in
+    the message has its own place in the ordering key."""
+    text = row[2]
+    message_id = int(row[0])
+    role = row[1] or ''
+    ts = row[3] or 0
+    slot = 0
+    for slot, target in enumerate(channel_context.markdown_targets(text), slot + 1):
+        raw = target['raw']
+        is_local = '://' not in raw and not raw.startswith(_SKIPPED_TARGETS)
+        resolved = lookup('md', raw) if is_local else None
+        if resolved:
+            _note_markdown(ent, resolved, (ts, message_id, slot), target)
+    for slot, raw in enumerate(channel_context.extract_paths(text), slot + 1):
+        resolved = lookup('bare', raw)
+        if resolved:
+            _note_bare(ent, resolved, (ts, message_id, slot))
+    for slot, url in enumerate(channel_context.extract_urls(text), slot + 1):
+        order = (ts, message_id, slot)
+        known = ent.links.get(url)
+        if known is None or order < known['first']:
+            ent.links[url] = {'url': url, 'first': order, 'ts': ts, 'role': role}
 
 
 def _absorb(ent: _Entry, rows, broot: Path, in_brain: Resolver) -> None:
@@ -130,32 +148,8 @@ def _absorb(ent: _Entry, rows, broot: Path, in_brain: Resolver) -> None:
     for index, row in enumerate(rows):
         if index and index % YIELD_EVERY == 0:
             time.sleep(YIELD_S)
-        text = row[2] or ''
-        if not text:
-            continue
-        message_id = int(row[0])
-        role = row[1] or ''
-        ts = row[3] or 0
-        position = 0
-        for target in channel_context.markdown_targets(text):
-            position += 1
-            raw = target['raw']
-            if '://' in raw or raw.startswith(_SKIPPED_TARGETS):
-                continue
-            resolved = lookup('md', raw)
-            if resolved:
-                _note_markdown(ent, resolved, (ts, message_id, position), target)
-        for raw in channel_context.extract_paths(text):
-            position += 1
-            resolved = lookup('bare', raw)
-            if resolved:
-                _note_bare(ent, resolved, (ts, message_id, position))
-        for url in channel_context.extract_urls(text):
-            position += 1
-            order = (ts, message_id, position)
-            known = ent.links.get(url)
-            if known is None or order < known['first']:
-                ent.links[url] = {'url': url, 'first': order, 'ts': ts, 'role': role}
+        if row[2]:
+            _absorb_message(ent, row, lookup)
 
 
 def _only_appended(store: Any, session_id: str, entry: Optional[_Entry], latest) -> bool:
@@ -167,6 +161,23 @@ def _only_appended(store: Any, session_id: str, entry: Optional[_Entry], latest)
     return tuple(store.messages_fingerprint(session_id, entry.fp[1])) == entry.fp
 
 
+def _brought_up_to(latest, entry: Optional[_Entry], store: Any, session_id: str, broot, in_brain):
+    """The entry matching fingerprint `latest`: `entry` as it is, `entry` extended with the newer
+    messages, or a new one read from the start. Counts which of the three happened."""
+    if entry is not None and entry.fp == latest:
+        _STATS['hits'] += 1
+        return entry
+    appended = _only_appended(store, session_id, entry, latest)
+    if not appended:
+        entry = _Entry()
+    _STATS['appends' if appended else 'full'] += 1
+    _absorb(entry, store.messages_after(session_id, entry.fp[1]), broot, in_brain)
+    # Keep the fingerprint taken BEFORE reading: a message that arrived mid-read was read as well
+    # and gets read once more next time, which is harmless, rather than skipped.
+    entry.fp = latest
+    return entry
+
+
 def mentions(store: Any, session_id: str, broot: Path, in_brain: Resolver) -> _Entry:
     """What the messages of `session_id` mention for the brain at `broot`, reading only changes.
 
@@ -176,20 +187,10 @@ def mentions(store: Any, session_id: str, broot: Path, in_brain: Resolver) -> _E
     """
     cache_key = (str(session_id), os.path.normcase(str(broot)))
     with _LOCK:
-        entry = _CACHE.get(cache_key)
+        cached = _CACHE.get(cache_key)
         latest = tuple(store.messages_fingerprint(session_id))
-        if entry is not None and entry.fp == latest:
-            _STATS['hits'] += 1
-        else:
-            appended = _only_appended(store, session_id, entry, latest)
-            if not appended:
-                entry = _Entry()
-            _STATS['appends' if appended else 'full'] += 1
-            _absorb(entry, store.messages_after(session_id, entry.fp[1]), broot, in_brain)
-            # Store the fingerprint taken BEFORE reading: a message that arrived mid-read was read
-            # as well and gets read once more next time, which is harmless, rather than skipped.
-            entry.fp = latest
-            _CACHE[cache_key] = entry
+        entry = _brought_up_to(latest, cached, store, session_id, broot, in_brain)
+        _CACHE[cache_key] = entry
         _CACHE.move_to_end(cache_key)
         while len(_CACHE) > MAX_SESSIONS:
             _CACHE.popitem(last=False)
@@ -203,10 +204,7 @@ def stats() -> dict:
 
 def forget(session_id: Optional[str] = None) -> None:
     """Drop what is kept for one conversation, or for all of them (tests)."""
+    everything = session_id is None
     with _LOCK:
-        if session_id is None:
-            _CACHE.clear()
-            return
-        doomed = [key for key in _CACHE if key[0] == str(session_id)]
-        for key in doomed:
+        for key in [key for key in _CACHE if everything or key[0] == str(session_id)]:
             del _CACHE[key]

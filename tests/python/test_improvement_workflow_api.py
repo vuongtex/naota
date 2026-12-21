@@ -1,14 +1,15 @@
-"""The owner's HTTP controls for improvement experiments, exercised against the real services.
+"""Owner HTTP controls of improvement experiments, driven against the real services.
 
-Each control has to turn away a bearer token or a foreign brain before reading the body or
-creating a service. Looking at history (preparations, operations, semantic receipts) has to stay
-cold: nothing is decrypted, no source is captured and no native probe runs.
+Every control must refuse a bearer token or a brain the caller does not own before it parses the
+body or builds a service. Reading history (preparations, operations, semantic receipts) must stay
+cold: no decryption, no source capture, no native probe.
 
-test_improvement_view_api.py reuses `WorkflowApiTests.mount` and the request helpers defined
-here, so those method names and the attributes they set form a contract with that file.
+test_improvement_view_api.py borrows `WorkflowApiTests.mount`, `owner_session`,
+`service_factory`, `read_store`, `request` and `post`. Those names, the attributes they set and the
+labels they record in `factory_calls` are therefore shared with that file.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401
 
 import asyncio
 import json
@@ -29,10 +30,10 @@ import test_improvement_preparation as fixtures
 import test_improvement_preparation_execution as execution
 import test_improvement_proposals as roles
 
-
 EXPERIMENT = 'association-experiment'
 EXPERIMENT_PATH = f'/improvement-experiments/{EXPERIMENT}'
-NEW_CONTROLS = (
+OPERATIONS_PATH = f'{EXPERIMENT_PATH}/operations'
+CONTROLS_UNDER_TEST = (
     'preparation-freeze',
     'preparation-next',
     'preparation-complete',
@@ -41,8 +42,9 @@ NEW_CONTROLS = (
     'semantic-arbitrate',
     'semantic-evidence',
 )
-# Fields a caller could add to skip the native steps; the closed request body rejects each one.
-SMUGGLED_FIELDS = {
+# Extra body fields that would let a caller claim native steps already happened. The request
+# models are closed, so each one must be refused.
+FORGED_FIELDS = {
     'event_key': 'caller-minted-native-proof',
     'expected_generation': 1,
     'ready': True,
@@ -50,120 +52,143 @@ SMUGGLED_FIELDS = {
     'cell_position': 0,
     'capability_hash': 'a' * 64,
 }
-ENGINE_OK = {'supported': True, 'capability_hash': 'c' * 64}
+CAPABILITY_OK = {'supported': True, 'capability_hash': 'c' * 64}
 TRIAL_VERIFY = 'improvement_preparation.ClaudeTrialAdapter.verify'
 ROLE_VERIFY = 'improvement_operation_adapter.ClaudeOperationAdapter.verify'
-OWNER_ARBITRATION_COUNT = (
+ARBITRATION_EVENTS_SQL = (
     "SELECT count(*) FROM improvement_events WHERE operation='semantic_owner_arbitration'"
 )
+OWNER_HEADERS = {'cookie': 'owner=yes'}
 
 
-def must_not_call(target, attribute, message):
-    """Replace target.attribute with something that fails, to prove the path never uses it."""
+def forbid(target, attribute, message):
+    """Patch `target.attribute` so any call fails with `message`: the path must not reach it."""
     return patch.object(target, attribute, side_effect=AssertionError(message))
 
 
-def owner_decides_reply(summary, rationale, candidate_id):
-    """What a reviewer answers when it hands the call to the owner."""
-    finding = {
+def note_call(case, label):
+    case.factory_calls.append((label, threading.get_ident()))
+
+
+def owner_required_answer(summary, rationale, candidate_id):
+    """A reviewer answer that leaves the decision to the owner."""
+    open_question = {
         'kind': 'uncertainty',
         'verdict': 'owner_required',
         'rationale': rationale,
         'source_refs': [{'kind': 'candidate', 'id': candidate_id}],
     }
-    return IM._json(
-        {'version': 1, 'verdict': 'owner_required', 'summary': summary, 'findings': [finding]}
-    )
+    answer = {
+        'version': 1,
+        'verdict': 'owner_required',
+        'summary': summary,
+        'findings': [open_question],
+    }
+    return IM._json(answer)
 
 
-def stored_experiment(case):
+def experiment_record(case):
     return case.f.plans.records.get(case.owner, EXPERIMENT)
 
 
-def acl_only(real):
-    """A side effect that lets only the Windows ACL commands through to the real function."""
+def pass_only_acl(real):
+    """Side effect that forwards Windows ACL commands to `real` and blocks everything else."""
 
-    def gate(*args, **kwargs):
+    def forward(*args, **kwargs):
         return execution._acl_only(real, *args, **kwargs)
 
-    return gate
+    return forward
+
+
+def borrow(base, *names):
+    """Class decorator that copies the attributes `names` from `base`."""
+
+    def install(cls):
+        for name in names:
+            setattr(cls, name, getattr(base, name))
+        return cls
+
+    return install
 
 
 class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
     factory = execution.PreparationExecutionTests.factory
 
     def setUp(self):
-        self.f = fixtures.PreparationTests()
-        self.f.setUp()
-        self.addCleanup(self.f.doCleanups)
-        # The fixture blocks native, auth and model commands. The real scratch workspace still
-        # needs its Windows ACL commands, so those alone are let through.
-        self.enterContext(patch('subprocess.run', side_effect=acl_only(execution._REAL_RUN)))
-        self.enterContext(patch('subprocess.Popen', side_effect=acl_only(execution._REAL_POPEN)))
-        self.owner = self.f.owner
-        self.assets = self.f.assets
-        self.host = self.f.host
-        usage = self.f.f.f.root / 'workflow-api-usage'
-        usage.mkdir()
-        redirects = {
-            (execution.US, '_PATH'): usage / 'usage.json',
-            (execution.US, '_EVENTS_PATH'): usage / 'events.jsonl',
-            (execution.US, '_TELEMETRY_ERRORS'): {},
-            (execution.UI, '_EVENTS_PATH'): usage / 'events.jsonl',
-            (execution.UI, 'DB_PATH'): usage / 'index.db',
-            (execution.UI, '_claude_dir'): lambda: str(usage / 'empty-native'),
-            (execution.UI, '_codex_dir'): lambda: str(usage / 'empty-codex'),
-        }
-        for (module, attribute), replacement in redirects.items():
-            self.enterContext(patch.object(module, attribute, replacement))
+        preparation = fixtures.PreparationTests()
+        preparation.setUp()
+        self.addCleanup(preparation.doCleanups)
+        self.f = preparation
+        # The fixture blocks native, auth and model commands; the scratch workspace still needs
+        # its Windows ACL commands, so only those get through.
+        for target, real in (
+            ('subprocess.run', execution._REAL_RUN),
+            ('subprocess.Popen', execution._REAL_POPEN),
+        ):
+            self.enterContext(patch(target, side_effect=pass_only_acl(real)))
+        self.owner, self.assets, self.host = preparation.owner, preparation.assets, preparation.host
+        usage_dir = preparation.f.f.root / 'workflow-api-usage'
+        usage_dir.mkdir()
+        events_file = usage_dir / 'events.jsonl'
+        replacements = (
+            (execution.US, '_PATH', usage_dir / 'usage.json'),
+            (execution.US, '_EVENTS_PATH', events_file),
+            (execution.US, '_TELEMETRY_ERRORS', {}),
+            (execution.UI, '_EVENTS_PATH', events_file),
+            (execution.UI, 'DB_PATH', usage_dir / 'index.db'),
+            (execution.UI, '_claude_dir', lambda: str(usage_dir / 'empty-native')),
+            (execution.UI, '_codex_dir', lambda: str(usage_dir / 'empty-codex')),
+        )
+        for module, attribute, value in replacements:
+            self.enterContext(patch.object(module, attribute, value))
         self.mount()
 
-    # ---- borrowed by test_improvement_view_api.py: keep names and attributes ----
+    # ---- shared with test_improvement_view_api.py (names, attributes and labels are fixed) ----
 
     def mount(self):
-        self.owner_calls = []
-        self.factory_calls = []
+        self.owner_calls, self.factory_calls = [], []
         self.loop_thread = threading.get_ident()
-        self.trial_service = OwnerTrialService(self.host)
-        self.addAsyncCleanup(self.trial_service.close)
-        self.service = ExperimentService(self.f.plans, self.trial_service)
-        self.addAsyncCleanup(self.service.close)
-        self.trials = self.service.trials
-        self.app = FastAPI()
-        deps = API.ExperimentApiDeps(
-            read_store=self.read_store,
-            resolve_brain=self.resolve_brain,
-            owner_session=self.owner_session,
-            service=self.service_factory,
+        trial_service = OwnerTrialService(self.host)
+        self.addAsyncCleanup(trial_service.close)
+        experiments = ExperimentService(self.f.plans, trial_service)
+        self.addAsyncCleanup(experiments.close)
+        self.trial_service, self.service = trial_service, experiments
+        self.trials = experiments.trials
+        self.app = app = FastAPI()
+        API.register(
+            app,
+            API.ExperimentApiDeps(
+                read_store=self.read_store,
+                resolve_brain=self.resolve_brain,
+                owner_session=self.owner_session,
+                service=self.service_factory,
+            ),
         )
-        API.register(self.app, deps)
-        transport = httpx.ASGITransport(app=self.app)
-        self.client = httpx.AsyncClient(transport=transport, base_url='http://test')
+        self.client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url='http://test'
+        )
         self.addAsyncCleanup(self.client.aclose)
 
     def owner_session(self, request):
         self.owner_calls.append(threading.get_ident())
-        if request.cookies.get('owner') == 'yes':
-            return None
-        return JSONResponse({'ok': False, 'reason': 'owner_session_required'}, status_code=403)
+        if request.cookies.get('owner') != 'yes':
+            return JSONResponse({'ok': False, 'reason': 'owner_session_required'}, status_code=403)
+        return None
 
     def service_factory(self):
-        self.factory_calls.append(('service', threading.get_ident()))
+        note_call(self, 'service')
         return self.service
 
     def read_store(self):
-        self.factory_calls.append(('read', threading.get_ident()))
+        note_call(self, 'read')
         return IM.read_existing(self.assets.store.path, self.assets.blobs)
 
     def resolve_brain(self, brain):
-        self.factory_calls.append(('brain', threading.get_ident()))
-        if brain == 'brain':
-            return self.owner.brain_id
-        return self.f.f.f.other.brain_id
+        note_call(self, 'brain')
+        return self.owner.brain_id if brain == 'brain' else self.f.f.f.other.brain_id
 
     async def request(self, method, path, **kwargs):
-        owner_cookie = {'cookie': 'owner=yes'}
-        return await self.client.request(method, path, headers=owner_cookie, **kwargs)
+        return await self.client.request(method, path, headers=OWNER_HEADERS, **kwargs)
 
     async def post(self, action, **data):
         return await self.request('POST', f'{EXPERIMENT_PATH}/{action}', json=data)
@@ -171,27 +196,33 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
     def expect_ok(self, response):
         self.assertEqual(response.status_code, 200, response.text)
 
-    # ---- helpers used only in this class ----
+    # ---- private to this class ----
+
+    def expect_status(self, response, code, note=None):
+        self.assertEqual(response.status_code, code, note)
 
     def service_was_built(self):
         return any(label == 'service' for label, _thread in self.factory_calls)
 
+    def assert_worker(self, *, starts):
+        """The parked worker started `starts` engines and was closed afterwards."""
+        self.assertEqual(self.starts, starts)
+        self.assertTrue(self.closed)
+
     def park_trial_before_engine(self, runner):
-        """Plug in the execution fixture adapter, whose worker waits before the engine marker."""
-        self.closed = False
-        self.starts = 0
+        """Install the execution fixture's adapter; its worker pauses before the engine marker."""
+        self.closed, self.starts = False, 0
         self.pause_before_start = True
-        self.start_entered = asyncio.Event()
-        self.start_release = asyncio.Event()
+        self.start_entered, self.start_release = asyncio.Event(), asyncio.Event()
         runner.adapter_factory = self.factory
 
     async def launch_parked_trial(self, event_key):
-        with patch(TRIAL_VERIFY, return_value=ENGINE_OK):
-            response = await self.post(
+        with patch(TRIAL_VERIFY, return_value=CAPABILITY_OK):
+            launched = await self.post(
                 'preparation-next', expected_generation=2, event_key=event_key
             )
-        self.expect_ok(response)
-        trial_id = response.json()['result']['trial_id']
+        self.expect_ok(launched)
+        trial_id = launched.json()['result']['trial_id']
         self.admitted = type('Identity', (), {'trial_id': trial_id})()
         await asyncio.wait_for(self.start_entered.wait(), 10)
         return trial_id
@@ -205,211 +236,208 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
     # ---- tests ----
 
     async def test_token_is_refused_before_brain_body_or_service_for_each_control(self):
-        token_header = {'authorization': 'Bearer synthetic-full-token'}
-        for action in NEW_CONTROLS:
+        bearer = {'authorization': 'Bearer synthetic-full-token'}
+        for control in CONTROLS_UNDER_TEST:
             self.factory_calls.clear()
-            response = await self.client.post(
-                f'/improvement-experiments/invalid/{action}?brain=foreign',
+            refused = await self.client.post(
+                f'/improvement-experiments/invalid/{control}?brain=foreign',
                 content=b'invalid',
-                headers=token_header,
+                headers=bearer,
             )
-            self.assertEqual(response.status_code, 403, action)
+            self.expect_status(refused, 403, control)
             self.assertEqual(self.factory_calls, [])
-        # One owner check per control, each on the event loop thread.
-        self.assertEqual(self.owner_calls, [self.loop_thread] * len(NEW_CONTROLS))
+        # Exactly one owner check per control, all of them on the event-loop thread.
+        self.assertEqual(self.owner_calls, [self.loop_thread] * len(CONTROLS_UNDER_TEST))
 
     async def test_smuggled_native_fields_are_refused_before_any_service_exists(self):
-        for action in NEW_CONTROLS:
+        for control in CONTROLS_UNDER_TEST:
             self.factory_calls.clear()
-            response = await self.post(action, **SMUGGLED_FIELDS)
-            self.assertEqual(response.status_code, 400, (action, response.text))
+            refused = await self.post(control, **FORGED_FIELDS)
+            self.expect_status(refused, 400, (control, refused.text))
             self.assertFalse(self.service_was_built())
 
     async def test_freeze_is_a_true_compare_and_swap_hidden_from_other_brains(self):
-        replay_key = 'http-freeze-real-preparation'
-        frozen = await self.freeze(replay_key)
-        self.expect_ok(frozen)
-        frozen_result = frozen.json()['result']
-        self.assertEqual(frozen_result['cell_count'], 1)
-        self.assertEqual(frozen_result['generation'], 2)
-        # Reusing the key replays; a fresh key at the old generation loses the swap.
-        self.assertEqual((await self.freeze(replay_key)).json(), frozen.json())
-        late = await self.freeze('http-stale-freeze-preparation')
-        self.assertEqual(late.status_code, 409)
-        other_brain = await self.request('GET', f'{EXPERIMENT_PATH}/preparation?brain=other')
-        self.assertEqual(other_brain.status_code, 403)
+        key = 'http-freeze-real-preparation'
+        first = await self.freeze(key)
+        self.expect_ok(first)
+        outcome = first.json()['result']
+        self.assertEqual(outcome['cell_count'], 1)
+        self.assertEqual(outcome['generation'], 2)
+        # The same key is a replay; a new key at the old generation loses the compare-and-swap.
+        self.assertEqual((await self.freeze(key)).json(), first.json())
+        self.expect_status(await self.freeze('http-stale-freeze-preparation'), 409)
+        foreign = await self.request('GET', f'{EXPERIMENT_PATH}/preparation?brain=other')
+        self.expect_status(foreign, 403)
         self.assertTrue(all(thread != self.loop_thread for _label, thread in self.factory_calls))
 
-        stopped = await self.stop(2, 'http-stop-before-freeze-replay')
-        self.expect_ok(stopped)
-        with must_not_call(self.assets.blobs, 'read', 'Stop replay cannot decrypt'):
-            replay_after_stop = await self.freeze(replay_key)
-        self.expect_ok(replay_after_stop)
-        self.assertEqual(replay_after_stop.json(), frozen.json())
+        self.expect_ok(await self.stop(2, 'http-stop-before-freeze-replay'))
+        with forbid(self.assets.blobs, 'read', 'Stop replay cannot decrypt'):
+            after_stop = await self.freeze(key)
+        self.expect_ok(after_stop)
+        self.assertEqual(after_stop.json(), first.json())
 
-        # After a restart the record still answers the replay, and new native work is refused.
-        fresh_trials = OwnerTrialService(self.host)
-        self.addAsyncCleanup(fresh_trials.close)
-        self.service = ExperimentService(self.f.plans, fresh_trials)
+        # Following a restart the stored record still serves the replay, and no new native work
+        # is accepted.
+        restarted_trials = OwnerTrialService(self.host)
+        self.addAsyncCleanup(restarted_trials.close)
+        self.service = ExperimentService(self.f.plans, restarted_trials)
         self.addAsyncCleanup(self.service.close)
-        with must_not_call(self.assets.blobs, 'read', 'Restart replay cannot decrypt'):
-            replay_after_restart = await self.freeze(replay_key)
-            proposal = await self.post(
+        with forbid(self.assets.blobs, 'read', 'Restart replay cannot decrypt'):
+            after_restart = await self.freeze(key)
+            fresh_work = await self.post(
                 'propose', expected_generation=2, event_key='http-no-new-native-work-after-stop'
             )
-        self.assertEqual(replay_after_restart.json(), frozen.json())
-        self.assertEqual(proposal.status_code, 409)
+        self.assertEqual(after_restart.json(), first.json())
+        self.expect_status(fresh_work, 409)
 
     async def test_history_reads_build_no_execution_and_decrypt_nothing(self):
         self.f.freeze()
         self.factory_calls.clear()
         with (
-            must_not_call(self.assets.blobs, 'read', 'Cold history cannot decrypt'),
-            must_not_call(self.host, '_snapshot_observe', 'Cold history cannot capture'),
-            must_not_call(self.service.execution, 'guard', 'Cold history cannot probe'),
+            forbid(self.assets.blobs, 'read', 'Cold history cannot decrypt'),
+            forbid(self.host, '_snapshot_observe', 'Cold history cannot capture'),
+            forbid(self.service.execution, 'guard', 'Cold history cannot probe'),
         ):
-            preparation = await self.request('GET', f'{EXPERIMENT_PATH}/preparation')
-            operations = await self.request('GET', f'{EXPERIMENT_PATH}/operations')
-            unknown_operation = await self.request('GET', '/improvement-operations/missing')
-            unknown_history = await self.request(
+            preparations = await self.request('GET', f'{EXPERIMENT_PATH}/preparation')
+            operation_list = await self.request('GET', OPERATIONS_PATH)
+            missing_operation = await self.request('GET', '/improvement-operations/missing')
+            missing_history = await self.request(
                 'GET', '/improvement-candidates/missing/semantic-history'
             )
-        self.expect_ok(preparation)
-        self.assertEqual(len(preparation.json()['preparations']), 1)
-        self.assertEqual(operations.json()['operations'], [])
-        self.assertEqual(unknown_operation.status_code, 403)
-        self.assertEqual(unknown_history.status_code, 403)
+        self.expect_ok(preparations)
+        self.assertEqual(len(preparations.json()['preparations']), 1)
+        self.assertEqual(operation_list.json()['operations'], [])
+        self.expect_status(missing_operation, 403)
+        self.expect_status(missing_history, 403)
         self.assertFalse(self.service_was_built())
-        responses = (preparation, operations, unknown_operation, unknown_history)
-        self.assertNotIn(self.owner.brain_id, ''.join(response.text for response in responses))
+        every_body = ''.join(
+            reply.text
+            for reply in (preparations, operation_list, missing_operation, missing_history)
+        )
+        self.assertNotIn(self.owner.brain_id, every_body)
 
     async def test_next_step_runs_on_the_real_trial_supervisor_and_stop_drains_it(self):
         self.f.freeze()
         self.park_trial_before_engine(self.trial_service.tasks.runner)
-        trial_id = await self.launch_parked_trial('http-real-preparation-next')
-        # The worker waits before its durable engine marker. The stop has to end that real,
-        # owned lifetime rather than some mocked start or readiness hook.
-        stopped = await self.stop(2, 'http-cancel-preparation-worker')
-        self.expect_ok(stopped)
-        self.assertEqual(stopped.json()['result']['current']['phase'], 'cancelled')
-        self.assertTrue(self.closed)
-        self.assertEqual(self.starts, 0)
+        key = 'http-real-preparation-next'
+        trial_id = await self.launch_parked_trial(key)
+        # The worker is held before its durable engine marker, so the stop must end that real,
+        # owned lifetime and not a mocked start or readiness hook.
+        cancelled = await self.stop(2, 'http-cancel-preparation-worker')
+        self.expect_ok(cancelled)
+        self.assertEqual(cancelled.json()['result']['current']['phase'], 'cancelled')
+        self.assert_worker(starts=0)
         self.assertNotIn((self.owner.brain_id, trial_id), self.service.tasks._tasks)
         with (
-            must_not_call(self.assets.blobs, 'read', 'Admission replay cannot decrypt'),
-            must_not_call(self.service.tasks, 'start', 'Replay cannot redispatch'),
+            forbid(self.assets.blobs, 'read', 'Admission replay cannot decrypt'),
+            forbid(self.service.tasks, 'start', 'Replay cannot redispatch'),
         ):
-            replay = await self.post(
-                'preparation-next', expected_generation=2, event_key='http-real-preparation-next'
-            )
-        self.expect_ok(replay)
-        replay_result = replay.json()['result']
-        self.assertEqual(replay_result['trial_id'], trial_id)
-        self.assertEqual(replay_result['status'], 'cancelled')
+            again = await self.post('preparation-next', expected_generation=2, event_key=key)
+        self.expect_ok(again)
+        replayed = again.json()['result']
+        self.assertEqual(replayed['trial_id'], trial_id)
+        self.assertEqual(replayed['status'], 'cancelled')
 
     async def test_complete_waits_for_and_seals_the_real_baseline_result(self):
-        frozen = await self.freeze('http-freeze-before-complete')
-        self.expect_ok(frozen)
+        self.expect_ok(await self.freeze('http-freeze-before-complete'))
         self.park_trial_before_engine(self.service.tasks.runner)
         trial_id = await self.launch_parked_trial('http-start-before-complete')
-        in_flight = self.service.tasks._tasks[(self.owner.brain_id, trial_id)][1]
+        running_job = self.service.tasks._tasks[(self.owner.brain_id, trial_id)][1]
 
         async def complete(event_key):
             return await self.post(
                 'preparation-complete', expected_generation=2, event_key=event_key
             )
 
-        premature = await complete('http-complete-before-terminal-result')
-        self.assertEqual(premature.status_code, 409)
+        self.expect_status(await complete('http-complete-before-terminal-result'), 409)
         self.start_release.set()
-        await self.service.tasks._join(in_flight)
+        await self.service.tasks._join(running_job)
         self.assertEqual(self.trials.get(self.owner, trial_id)['status'], 'completed')
-        completed = await complete('http-complete-after-terminal-result')
-        self.expect_ok(completed)
-        sealed = completed.json()['result']
+        sealed_reply = await complete('http-complete-after-terminal-result')
+        self.expect_ok(sealed_reply)
+        sealed = sealed_reply.json()['result']
         self.assertEqual(sealed['phase'], 'proposing')
         self.assertEqual(sealed['result_refs'][0]['trial_id'], trial_id)
-        self.assertEqual(self.starts, 1)
-        self.assertTrue(self.closed)
+        self.assert_worker(starts=1)
 
 
+@borrow(roles.ProposalTests, 'prepare', 'factory', 'adapter', 'body_patch')
+@borrow(
+    WorkflowApiTests,
+    'mount',
+    'owner_session',
+    'service_factory',
+    'read_store',
+    'resolve_brain',
+    'request',
+    'post',
+    'stop',
+    'expect_ok',
+    'expect_status',
+)
 class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
-    prepare = roles.ProposalTests.prepare
-    factory = roles.ProposalTests.factory
-    adapter = roles.ProposalTests.adapter
-    body_patch = roles.ProposalTests.body_patch
-    mount = WorkflowApiTests.mount
-    owner_session = WorkflowApiTests.owner_session
-    service_factory = WorkflowApiTests.service_factory
-    read_store = WorkflowApiTests.read_store
-    resolve_brain = WorkflowApiTests.resolve_brain
-    request = WorkflowApiTests.request
-    post = WorkflowApiTests.post
-    stop = WorkflowApiTests.stop
-    expect_ok = WorkflowApiTests.expect_ok
-
     def setUp(self):
         roles.ProposalTests.setUp(self)
         self.mount()
 
     def queue_role_reply(self, reply):
-        """Reset the proposal fixture adapter and give it `reply` as its next answer."""
-        self.acked = asyncio.Event()
-        self.closed = asyncio.Event()
+        """Reset the proposal fixture's adapter so its next answer is `reply`."""
+        self.acked, self.closed = asyncio.Event(), asyncio.Event()
         self.hang = False
         self.body = reply
         self.service.operation_tasks.runner.adapter_factory = self.adapter
 
     def stage(self, event_key):
-        return self.f.plans.authoring.stage(
-            self.owner, EXPERIMENT, self.body_patch(), event_key=event_key
-        )
+        authoring = self.f.plans.authoring
+        return authoring.stage(self.owner, EXPERIMENT, self.body_patch(), event_key=event_key)
 
-    def role_engine_ok(self):
-        return patch(ROLE_VERIFY, return_value=ENGINE_OK)
+    def role_capability_ok(self):
+        return patch(ROLE_VERIFY, return_value=CAPABILITY_OK)
 
-    def history_stays_cold(self, decrypt_message, capture_message):
+    def cold_history(self, decrypt_message, capture_message):
         return (
-            must_not_call(self.assets.blobs, 'read', decrypt_message),
-            must_not_call(self.host, '_snapshot_observe', capture_message),
+            forbid(self.assets.blobs, 'read', decrypt_message),
+            forbid(self.host, '_snapshot_observe', capture_message),
         )
+
+    def assert_native_queries(self, expected):
+        self.assertEqual(self.native_queries, expected)
 
     async def test_malformed_review_is_reported_and_replays_cold_after_stop(self):
         await self.prepare()
-        staged = self.stage('http-manual-invalid-semantic-candidate')
+        candidate = self.stage('http-manual-invalid-semantic-candidate')
         self.queue_role_reply(
             '```json\n{"version":1,"verdict":"pass","summary":"Synthetic assessment."}\n```'
         )
-        review_body = {
-            'candidate_id': staged['candidate_id'],
+        body = {
+            'candidate_id': candidate['candidate_id'],
             'expected_generation': 3,
             'event_key': 'http-invalid-semantic-output',
         }
-        with self.role_engine_ok():
-            response = await self.post('semantic-review', **review_body)
-        self.expect_ok(response)
-        verdict = response.json()['result']
-        self.assertEqual(verdict['status'], 'invalid_output')
-        self.assertNotIn('receipt_id', verdict)
-        self.assertEqual(self.native_queries, 1)
+        with self.role_capability_ok():
+            first = await self.post('semantic-review', **body)
+        self.expect_ok(first)
+        outcome = first.json()['result']
+        self.assertEqual(outcome['status'], 'invalid_output')
+        self.assertNotIn('receipt_id', outcome)
+        self.assert_native_queries(1)
 
-        generation = stored_experiment(self)['generation']
+        generation = experiment_record(self)['generation']
         self.host.revoke(
             self.owner, EXPERIMENT, expected_generation=1, event_key='http-invalid-output-revoke'
         )
         self.assets.set_policy(
             self.owner, 'off', expected_version=0, event_key='http-invalid-output-off'
         )
-        stopped = await self.stop(generation, 'http-invalid-output-stop')
-        self.expect_ok(stopped)
-        no_decrypt, no_capture = self.history_stays_cold(
+        self.expect_ok(await self.stop(generation, 'http-invalid-output-stop'))
+        guard_decrypt, guard_capture = self.cold_history(
             'Stopped invalid-output history stays cold', 'No source capture on replay'
         )
-        with no_decrypt, no_capture:
-            replay = await self.post('semantic-review', **review_body)
-        self.expect_ok(replay)
-        self.assertEqual(replay.json()['result'], verdict)
-        self.assertEqual(self.native_queries, 1)
+        with guard_decrypt, guard_capture:
+            again = await self.post('semantic-review', **body)
+        self.expect_ok(again)
+        self.assertEqual(again.json()['result'], outcome)
+        self.assert_native_queries(1)
 
     async def test_propose_review_owner_decision_then_revoked_history_over_http(self):
         await self.prepare()
@@ -430,23 +458,23 @@ class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
                 event_key='http-semantic-real-native-product',
             )
 
-        with self.role_engine_ok():
-            proposed = await propose()
-            self.expect_ok(proposed)
-            proposal = proposed.json()['result']
+        with self.role_capability_ok():
+            proposal_reply = await propose()
+            self.expect_ok(proposal_reply)
+            proposal = proposal_reply.json()['result']
             candidate_id = proposal['candidates'][0]['candidate_id']
-            self.body = owner_decides_reply(
+            self.body = owner_required_answer(
                 'Owner meaning needs confirmation.',
                 'Confirm the exact intended meaning.',
                 candidate_id,
             )
-            reviewed = await review(candidate_id, proposal['generation'])
-        self.expect_ok(reviewed)
-        receipt = reviewed.json()['result']
+            review_reply = await review(candidate_id, proposal['generation'])
+        self.expect_ok(review_reply)
+        receipt = review_reply.json()['result']
         self.assertEqual(receipt['verdict'], 'owner_required')
 
-        generation = stored_experiment(self)['generation']
-        cross_experiment = await self.request(
+        generation = experiment_record(self)['generation']
+        wrong_experiment = await self.request(
             'POST',
             '/improvement-experiments/another-experiment/semantic-evidence',
             json={
@@ -455,9 +483,9 @@ class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
                 'event_key': 'http-wrong-candidate-experiment',
             },
         )
-        self.assertEqual(cross_experiment.status_code, 403)
+        self.expect_status(wrong_experiment, 403)
 
-        decision = {
+        owner_decision = {
             'candidate_id': candidate_id,
             'receipt_id': receipt['receipt_id'],
             'verdict': 'pass',
@@ -468,7 +496,7 @@ class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         async def arbitrate(expected_generation, event_key):
             return await self.post(
                 'semantic-arbitrate',
-                **decision,
+                **owner_decision,
                 expected_generation=expected_generation,
                 event_key=event_key,
             )
@@ -481,20 +509,19 @@ class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
                 event_key=event_key,
             )
 
-        outdated = await arbitrate(generation - 1, 'http-stale-owner-semantic-cas')
-        self.assertEqual(outdated.status_code, 409)
-        decided = await arbitrate(generation, 'http-owner-semantic-cas')
-        self.expect_ok(decided)
-        current = await evidence('http-current-semantic-evidence')
-        self.expect_ok(current)
-        summary = current.json()['result']
-        # The owner's pass is kept as an assessment; it does not count as business proof.
-        self.assertEqual(summary['owner_assessment']['verdict'], 'pass')
-        self.assertEqual(summary['verdict'], 'unknown')
-        self.assertFalse(summary['business_proof'])
-        self.assertNotIn('engine_config', current.text)
-        self.assertNotIn('before', summary)
-        self.assertEqual(self.native_queries, 2)
+        self.expect_status(await arbitrate(generation - 1, 'http-stale-owner-semantic-cas'), 409)
+        decision_reply = await arbitrate(generation, 'http-owner-semantic-cas')
+        self.expect_ok(decision_reply)
+        evidence_reply = await evidence('http-current-semantic-evidence')
+        self.expect_ok(evidence_reply)
+        report = evidence_reply.json()['result']
+        # The owner's pass is recorded as an assessment, never as proof for the business.
+        self.assertEqual(report['owner_assessment']['verdict'], 'pass')
+        self.assertEqual(report['verdict'], 'unknown')
+        self.assertFalse(report['business_proof'])
+        self.assertNotIn('engine_config', evidence_reply.text)
+        self.assertNotIn('before', report)
+        self.assert_native_queries(2)
 
         self.host.revoke(
             self.owner,
@@ -502,71 +529,76 @@ class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
             expected_generation=1,
             event_key='http-revoke-after-role-evidence',
         )
-        with must_not_call(self.assets.blobs, 'read', 'Revoked history must not decrypt'):
-            history = await self.request(
+        with forbid(self.assets.blobs, 'read', 'Revoked history must not decrypt'):
+            receipts_reply = await self.request(
                 'GET', f'/improvement-candidates/{candidate_id}/semantic-history'
             )
-            operations = await self.request('GET', f'{EXPERIMENT_PATH}/operations')
-        self.expect_ok(history)
-        self.assertEqual(history.json()['receipts'][0]['receipt_id'], receipt['receipt_id'])
-        self.assertEqual(len(operations.json()['operations']), 2)
-        after_revoke = await evidence('http-revoked-semantic-evidence')
-        self.assertEqual(after_revoke.status_code, 403)
+            operation_list = await self.request('GET', OPERATIONS_PATH)
+        self.expect_ok(receipts_reply)
+        self.assertEqual(receipts_reply.json()['receipts'][0]['receipt_id'], receipt['receipt_id'])
+        self.assertEqual(len(operation_list.json()['operations']), 2)
+        self.expect_status(await evidence('http-revoked-semantic-evidence'), 403)
 
-        stopped = await self.stop(generation, 'http-stop-before-historical-role-retries')
-        self.expect_ok(stopped)
-        # Once stopped, each earlier request is answered from history with no new native work.
-        no_decrypt, no_capture = self.history_stays_cold(
+        self.expect_ok(await self.stop(generation, 'http-stop-before-historical-role-retries'))
+        # After the stop every earlier request is served from history, without new native work.
+        guard_decrypt, guard_capture = self.cold_history(
             'Historical role replay cannot decrypt', 'Historical replay cannot capture'
         )
-        with no_decrypt, no_capture:
-            proposed_again = await propose()
-            reviewed_again = await review(candidate_id, proposal['generation'])
-            decided_again = await arbitrate(generation, 'http-owner-semantic-cas')
-        self.assertEqual(proposed_again.json(), proposed.json())
-        self.assertEqual(reviewed_again.json(), reviewed.json())
-        self.assertEqual(decided_again.json(), decided.json())
-        self.assertEqual(self.native_queries, 2)
+        with guard_decrypt, guard_capture:
+            replays = (
+                (await propose(), proposal_reply),
+                (await review(candidate_id, proposal['generation']), review_reply),
+                (await arbitrate(generation, 'http-owner-semantic-cas'), decision_reply),
+            )
+        for replay, original in replays:
+            self.assertEqual(replay.json(), original.json())
+        self.assert_native_queries(2)
 
     async def test_stop_and_double_cancel_wait_for_the_owner_reason_writer(self):
         await self.prepare()
-        staged = self.stage('http-stage-candidate-for-owner-arbitration-stop')
+        candidate_id = self.stage('http-stage-candidate-for-owner-arbitration-stop')['candidate_id']
         self.queue_role_reply(
-            owner_decides_reply(
+            owner_required_answer(
                 'Confirm exact owner meaning.',
                 'Owner interpretation needed.',
-                staged['candidate_id'],
+                candidate_id,
             )
         )
-        with self.role_engine_ok():
-            response = await self.post(
+        with self.role_capability_ok():
+            review_reply = await self.post(
                 'semantic-review',
-                candidate_id=staged['candidate_id'],
+                candidate_id=candidate_id,
                 expected_generation=3,
                 event_key='http-semantic-before-arbitration-stop',
             )
-        self.expect_ok(response)
-        receipt = response.json()['result']
-        generation = stored_experiment(self)['generation']
+        self.expect_ok(review_reply)
+        receipt = review_reply.json()['result']
+        generation = experiment_record(self)['generation']
 
-        # Hold the thread that writes the owner's reason, so the stop lands in the middle of it.
+        # Block the thread writing the owner's reason so that the stop arrives halfway through.
         reason = 'Owner exact meaning while stopping.'
-        writer_waiting = threading.Event()
-        writer_may_go = threading.Event()
-        original_write = self.assets.blobs.write
+        writer_blocked = threading.Event()
+        writer_release = threading.Event()
+        real_write = self.assets.blobs.write
 
-        def held_write(brain, raw):
+        def blocking_write(brain, raw):
             if json.loads(raw) == {'reason': reason}:
-                writer_waiting.set()
-                if not writer_may_go.wait(10):
+                writer_blocked.set()
+                if not writer_release.wait(10):
                     raise AssertionError('Reason thread was not released')
-            return original_write(brain, raw)
+            return real_write(brain, raw)
 
-        with patch.object(self.assets.blobs, 'write', side_effect=held_write):
+        async def wait_for_stopping_phase():
+            for _poll in range(200):
+                if experiment_record(self)['phase'] == 'stopping':
+                    return
+                await asyncio.sleep(0.005)
+
+        with patch.object(self.assets.blobs, 'write', side_effect=blocking_write):
             arbitration = asyncio.create_task(
                 self.post(
                     'semantic-arbitrate',
-                    candidate_id=staged['candidate_id'],
+                    candidate_id=candidate_id,
                     receipt_id=receipt['receipt_id'],
                     expected_generation=generation,
                     expected_binding_hash=receipt['binding_hash'],
@@ -575,36 +607,33 @@ class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
                     event_key='http-owner-reason-before-stop',
                 )
             )
-            stopping = None
+            stop_task = None
             try:
-                self.assertTrue(await asyncio.to_thread(writer_waiting.wait, 10))
-                stopping = asyncio.create_task(
+                self.assertTrue(await asyncio.to_thread(writer_blocked.wait, 10))
+                stop_task = asyncio.create_task(
                     self.stop(generation, 'http-stop-owner-reason-thread')
                 )
-                for _attempt in range(200):
-                    if stored_experiment(self)['phase'] == 'stopping':
-                        break
-                    await asyncio.sleep(0.005)
-                self.assertEqual(stored_experiment(self)['phase'], 'stopping')
-                # A request cancelled twice must still not leave the held thread behind.
+                await wait_for_stopping_phase()
+                self.assertEqual(experiment_record(self)['phase'], 'stopping')
+                # Cancelling the request twice still must not abandon the blocked writer thread.
                 arbitration.cancel()
                 arbitration.cancel()
                 await asyncio.sleep(0.02)
                 self.assertFalse(arbitration.done())
-                self.assertFalse(stopping.done())
-                writer_may_go.set()
+                self.assertFalse(stop_task.done())
+                writer_release.set()
                 with self.assertRaises(asyncio.CancelledError):
                     await arbitration
-                stopped = await stopping
-                self.expect_ok(stopped)
-                self.assertEqual(stopped.json()['result']['current']['phase'], 'cancelled')
-                with closing(self.assets.store._conn()) as connection:
-                    (arbitrations,) = connection.execute(OWNER_ARBITRATION_COUNT).fetchone()
-                    self.assertEqual(arbitrations, 0)
+                stop_reply = await stop_task
+                self.expect_ok(stop_reply)
+                self.assertEqual(stop_reply.json()['result']['current']['phase'], 'cancelled')
+                with closing(self.assets.store._conn()) as reader:
+                    (arbitration_events,) = reader.execute(ARBITRATION_EVENTS_SQL).fetchone()
+                    self.assertEqual(arbitration_events, 0)
             finally:
-                writer_may_go.set()
-                pending = [arbitration] if stopping is None else [arbitration, stopping]
-                await asyncio.gather(*pending, return_exceptions=True)
+                writer_release.set()
+                tasks = [arbitration] if stop_task is None else [arbitration, stop_task]
+                await asyncio.gather(*tasks, return_exceptions=True)
 
 
 if __name__ == '__main__':

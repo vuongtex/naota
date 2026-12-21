@@ -1,10 +1,11 @@
-"""A chat turn keeps running in the background when the browser tab closes in the middle of it."""
+"""Closing the browser tab halfway through a chat turn must not stop it: the turn finishes in
+the background."""
 
 import _paths  # noqa: F401
 import asyncio
+import importlib.util
 import json
 import sys
-import time
 from types import SimpleNamespace
 
 from fastapi import WebSocketDisconnect
@@ -19,7 +20,7 @@ FAKE_PROVIDER = ('openrouter', 'api', 'test-key', 'test-model')
 
 
 class OneShotSocket:
-    """Client that sends exactly one frame and then hangs up."""
+    """A client that sends a single frame and disconnects right after."""
 
     cookies: dict = {}
 
@@ -61,17 +62,18 @@ async def slow_answer(*_args, **_kwargs):
 
 
 async def eventually(predicate, timeout=10.0):
-    """Keep asking `predicate` until it is true or `timeout` seconds have gone by.
+    """Poll `predicate` until it is true or `timeout` seconds have passed.
 
-    This used to be a flat 80 ms sleep, for a reply that sleeps 30 ms itself and then writes to
-    SQLite. A busy CI machine needed longer, so the test failed without any bug; that only came
-    to light once CI printed the name of the red test (test_ci_noi_ro_test_do.py). Polling stops
-    the moment the work is done, so the generous limit is free, and a turn that really dies still
+    It once was a fixed 80 ms sleep, while the reply itself sleeps 30 ms and then writes to SQLite.
+    On a loaded CI machine that was too short, so the test went red with no bug behind it; nobody
+    noticed until CI started naming the failing test (test_ci_noi_ro_test_do.py). Polling returns
+    as soon as the work is done, so the long limit costs nothing, and a turn that truly dies still
     fails after 10 seconds.
     """
-    stop_at = time.monotonic() + timeout
+    loop = asyncio.get_running_loop()
+    stop_at = loop.time() + timeout
     while not predicate():
-        if time.monotonic() >= stop_at:
+        if loop.time() >= stop_at:
             return predicate()
         await asyncio.sleep(0.010)
     return True
@@ -79,11 +81,11 @@ async def eventually(predicate, timeout=10.0):
 
 def install_fakes(monkeypatch, runtime, store) -> None:
     def nothing(*_args, **_kwargs):
-        return None
+        """Stand-in for the logging and usage writers, which this test does not care about."""
 
-    # build_system_prompt is called with a `lang` keyword as well. A stub taking only the brain
-    # would raise TypeError, the turn would quietly die and the test would cover the error path
-    # rather than the one it is about, so the stub accepts extra keywords.
+    # build_system_prompt also receives a `lang` keyword. A stub that took only the brain would
+    # raise TypeError, the turn would die silently, and the test would end up covering the error
+    # path instead of its own, hence the extra keywords.
     def system_prompt(_brain, **_kw):
         return 'system'
 
@@ -115,13 +117,13 @@ async def close_tab_mid_turn(monkeypatch, tmp_path) -> None:
 
     await main.websocket_endpoint(OneShotSocket(frame))
 
-    # The client has left, but the turn is still on the books and running.
+    # The client is gone, yet the turn is still registered and running.
     assert runtime.get_job(SESSION) is not None
 
-    done = await eventually(
-        lambda: runtime.get_job(SESSION) is None and len(store.get_messages(SESSION)) >= 2
-    )
-    assert done, 'việc nền không chạy xong trong 10 giây'
+    def finished():
+        return runtime.get_job(SESSION) is None and len(store.get_messages(SESSION)) >= 2
+
+    assert await eventually(finished), 'việc nền không chạy xong trong 10 giây'
 
     rows = store.get_messages(SESSION)
     assert [row['role'] for row in rows] == ['user', 'assistant']
@@ -134,12 +136,12 @@ def test_websocket_disconnect_does_not_cancel_turn(monkeypatch, tmp_path) -> Non
 
 
 if __name__ == '__main__':
-    # CI starts each file as a script, not through pytest. Without this block the file would just
-    # define its test and exit 0: green, with not one assert run. Seven files once sat like that,
-    # hiding four failing asserts (see CHANGELOG).
-    try:
-        import pytest
-    except ImportError:
+    # CI runs every file as a plain script, not under pytest. Without this block the file would
+    # only define its test and exit 0, green without running a single assert. Seven files were
+    # once in that state and hid four failing asserts (see CHANGELOG).
+    if importlib.util.find_spec('pytest') is None:
         print('bỏ qua: chưa cài pytest')
         sys.exit(0)
+    import pytest
+
     sys.exit(pytest.main([__file__, '-q']))

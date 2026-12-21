@@ -1,118 +1,122 @@
-"""The Files page scans a brain for "broken .md from an old release" only ONCE.
+"""On the Files page, the check for ".md damaged by an old release" runs at most ONCE per brain.
 
-    python tests/run.py vault_soi_md_mot_lan
+Run it with: python tests/run.py vault_soi_md_mot_lan
 
-Owner complaint: *"tìm kiếm trên cây thư mục ở phần naota load rất lâu và chậm"*.
+What the owner reported: *"tìm kiếm trên cây thư mục ở phần naota load rất lâu và chậm"*.
 
-The search box was not to blame. Every visit to the Files page made the dashboard call
-`/files/md-hong`, which READ EVERY .md in the brain and ran regexes over each one. A brain of a
-few thousand notes meant tens of MB re-read on every visit, fighting for disk and threads with
-the very search the owner had just typed.
+The search box itself was fine. Each time the Files page opened, the dashboard asked
+`/files/md-hong`, and that endpoint OPENED EVERY .md of the brain and ran regexes over it. With a
+few thousand notes that is tens of MB read again on each visit, competing for disk and threads
+with the search the owner had only just started.
 
-That scan is a ONE-OFF MIGRATION: it looks for damage left by a release that no longer exists.
-Once a brain comes back clean it cannot get dirty again on its own, so scanning it again is
-wasted work forever.
+The check is really a ONE-TIME MIGRATION, hunting for damage from a release nobody runs any
+more. A brain found clean cannot become damaged that way again, so each later scan is pure waste.
 
-Three behaviours are pinned: a clean result stops further scans, a dirty result keeps being
-rescanned (the owner has not fixed it yet), and `force=1` always rescans (for an old vault
-copied over from another machine).
+Three rules are locked in here: a clean result ends the scanning, a damaged result keeps being
+scanned (the owner has not repaired it yet), and `force=1` always scans again (useful for an old
+vault brought over from another computer).
 """
 
+import _paths  # noqa: F401 - puts server/ on sys.path and turns on the test switches
+import asyncio
 import os
+import sys
 import tempfile
-
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-mdhong-'))
 
-import asyncio  # noqa: E402
-import pathlib  # noqa: E402
-import sys  # noqa: E402
-
 import main  # noqa: E402
 
-failures = []
+red = []
+BROKEN_FINDING = {'path': 'hong.md', 'name': 'hong.md', 'van_de': ['fm'], 'mo_ta': 'x'}
 
 
 def check(label, passed, detail=''):
-    suffix = ('  [' + str(detail) + ']') if detail and not passed else ''
-    print(('ok   ' if passed else 'FAIL ') + label + suffix)
-    if not passed:
-        failures.append(label)
+    if passed:
+        print('ok   ' + label)
+        return
+    print('FAIL ' + label + (f'  [{detail}]' if detail else ''))
+    red.append(label)
 
 
-def make_brain(prefix, note_name, note_text):
-    folder = tempfile.mkdtemp(prefix=prefix)
-    pathlib.Path(folder, note_name).write_text(note_text, encoding='utf-8')
-    return folder
+def brain_with_note(prefix, file_name, text):
+    root = Path(tempfile.mkdtemp(prefix=prefix))
+    (root / file_name).write_text(text, encoding='utf-8')
+    return str(root)
 
 
-def open_files_page(brain, **query):
-    return asyncio.run(main.files_md_hong(brain=brain, **query))
+def visit(brain, **params):
+    """What the dashboard does when the Files page opens for `brain`."""
+    return asyncio.run(main.files_md_hong(brain=brain, **params))
 
 
-def marked_clean(brain):
-    return main._md_hong_da_sach(str(pathlib.Path(brain).resolve()))
+def has_clean_mark(brain):
+    return main._md_hong_da_sach(str(Path(brain).resolve()))
 
 
-class CountingScanner:
-    """Stands in for the real disk scan: counts calls and returns a canned list of findings."""
+class FakeScan:
+    """Takes the place of the disk scan: remembers how often it ran, answers with `findings`."""
 
     def __init__(self):
-        self.calls = 0
+        self.runs = 0
         self.findings = []
 
     def __call__(self, brain_arg, chi_path=None):
-        self.calls += 1
+        self.runs += 1
         return list(self.findings)
 
 
-clean_brain = make_brain('naota-brain-', 'ghi-chu.md', '# lành\n')
-scanner = CountingScanner()
-real_scanner = main._quet_md_hong
-main._quet_md_hong = scanner
-try:
-    # First visit: the scan really has to run.
-    first = open_files_page(clean_brain)
-    check('lần mở đầu tiên: có soi', scanner.calls == 1, scanner.calls)
-    check('brain sạch → không mời chữa gì', first.get('items') == [], first)
+def check_clean_brain(scan, brain):
+    first = visit(brain)
+    check('the first visit does scan', scan.runs == 1, scan.runs)
+    check('a clean brain gets no repair offer', first.get('items') == [], first)
 
-    # Later visits must leave the disk alone.
-    second = open_files_page(clean_brain)
-    check('lần mở thứ hai: KHÔNG soi lại (đây là cả cái sửa)', scanner.calls == 1, scanner.calls)
-    check('và nói rõ vì sao bỏ qua', second.get('bo_qua') == 'da-soi-sach', second)
-    for _ in range(5):
-        open_files_page(clean_brain)
-    check('mở thêm 5 lần nữa vẫn không soi lại', scanner.calls == 1, scanner.calls)
-
-    # force=1 still gets a fresh scan.
-    open_files_page(clean_brain, force='1')
-    check('force=1 thì soi lại', scanner.calls == 2, scanner.calls)
-
-    # A brain that STILL has broken files is rescanned every visit until the owner fixes it.
-    dirty_brain = make_brain('naota-brain-hong-', 'hong.md', '* * *\n')
-    scanner.findings = [{'path': 'hong.md', 'name': 'hong.md', 'van_de': ['fm'], 'mo_ta': 'x'}]
-    calls_before = scanner.calls
-    dirty_first = open_files_page(dirty_brain)
-    dirty_second = open_files_page(dirty_brain)
+    # From here on the disk must not be read again.
+    second = visit(brain)
     check(
-        'brain còn file hỏng thì VẪN soi lại lần sau',
-        scanner.calls == calls_before + 2,
-        scanner.calls,
+        'the second visit does NOT scan again (the whole point of the fix)',
+        scan.runs == 1,
+        scan.runs,
+    )
+    check('and the reply says why it skipped', second.get('bo_qua') == 'da-soi-sach', second)
+    for _visit in range(5):
+        visit(brain)
+    check('five more visits still do not scan', scan.runs == 1, scan.runs)
+
+    visit(brain, force='1')
+    check('force=1 does scan again', scan.runs == 2, scan.runs)
+
+
+def check_damaged_brain(scan, brain):
+    # Until the owner repairs it, a brain with damaged files is scanned on every visit.
+    scan.findings = [BROKEN_FINDING]
+    runs_so_far = scan.runs
+    replies = [visit(brain), visit(brain)]
+    check(
+        'a brain that is still damaged is scanned again next time',
+        scan.runs == runs_so_far + 2,
+        scan.runs,
     )
     check(
-        'và vẫn mời chữa như cũ',
-        len(dirty_first.get('items') or []) == 1 and len(dirty_second.get('items') or []) == 1,
+        'and it is still offered the repair',
+        all(len(reply.get('items') or []) == 1 for reply in replies),
     )
 
-    # The "clean" mark is stored per brain and never leaks onto another one.
-    check("dấu 'đã soi sạch' ghi riêng cho brain sạch", marked_clean(clean_brain) is True)
-    check('brain còn hỏng thì không mang dấu sạch', marked_clean(dirty_brain) is False)
-finally:
-    main._quet_md_hong = real_scanner
+
+clean = brain_with_note('naota-brain-', 'ghi-chu.md', '# lành\n')
+scan = FakeScan()
+with patch.object(main, '_quet_md_hong', scan):
+    check_clean_brain(scan, clean)
+    damaged = brain_with_note('naota-brain-hong-', 'hong.md', '* * *\n')
+    check_damaged_brain(scan, damaged)
+    # The clean mark belongs to one brain and never spreads to another.
+    check('the clean brain carries its own clean mark', has_clean_mark(clean) is True)
+    check('the damaged brain carries no clean mark', has_clean_mark(damaged) is False)
 
 print()
-if failures:
-    print(f'ĐỎ {len(failures)} mục: ' + '; '.join(failures[:4]))
+if red:
+    print(f'ĐỎ {len(red)} mục: ' + '; '.join(red[:4]))
     sys.exit(1)
 print('Tất cả xanh.')

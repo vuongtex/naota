@@ -11,6 +11,7 @@ not import mcp_client or mcp_hub: they import it, and the reverse would be a cyc
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import ipaddress
 import json
@@ -37,11 +38,11 @@ _IN_FLIGHT_SECONDS = 600
 
 def _load():
     """Every saved sign-in keyed by connection id; {} when the file is missing or unreadable."""
-    try:
-        text = _STORE_PATH.read_text(encoding='utf-8') if _STORE_PATH.exists() else ''
-        return json.loads(text) if text else {}
-    except Exception:
-        return {}
+    with contextlib.suppress(Exception):
+        if _STORE_PATH.exists():
+            text = _STORE_PATH.read_text(encoding='utf-8')
+            return json.loads(text) if text else {}
+    return {}
 
 
 def _save(d):
@@ -55,11 +56,28 @@ def _keep_entry(conn_id, ent):
     _save(saved)
 
 
+def _entry(conn_id) -> dict:
+    """The saved sign-in of one connection, {} when there is none."""
+    return _load().get(conn_id) or {}
+
+
+def _signed_in(conn_id):
+    """The saved sign-in when it holds an access token, else None."""
+    found = _load().get(conn_id)
+    return found if found and found.get('access_token') else None
+
+
+def _client(**options):
+    """The HTTP client every OAuth request uses.
+
+    `httpx` is looked up when called, so tests can swap it.
+    """
+    return httpx.AsyncClient(timeout=20, **options)
+
+
 def _conn(conn_id):
-    for candidate in mcp_store.resolved(enabled_only=False):
-        if candidate['id'] == conn_id:
-            return candidate
-    return None
+    matches = (c for c in mcp_store.resolved(enabled_only=False) if c['id'] == conn_id)
+    return next(matches, None)
 
 
 # ---- scopes actually granted (so "green but missing a permission" can be told apart) -------------
@@ -98,8 +116,8 @@ def granted_scopes(conn_id):
     [] means UNKNOWN: a token saved before this was recorded, or a provider that sends no scope field
     (Meta, for one).
     """
-    granted = str((_load().get(conn_id) or {}).get('scopes') or '')
-    return [_full_scope_name(s) for s in granted.split() if s.strip()]
+    listed = str(_entry(conn_id).get('scopes') or '')
+    return [_full_scope_name(s) for s in listed.split() if s.strip()]
 
 
 def scope_report(conn_id):
@@ -109,13 +127,12 @@ def scope_report(conn_id):
     than to send the owner through a pointless new sign-in). Identity scopes (openid, email) never count
     as missing, since they only fetch the account name and no tool fails without them.
     """
-    granted = granted_scopes(conn_id)
-    required = required_scopes(conn_id)
-    if not granted:
-        return {'known': False, 'granted': [], 'required': required, 'missing': []}
-    held = set(granted)
-    lacking = [s for s in required if s not in held and s not in _IDENTITY_SCOPES]
-    return {'known': True, 'granted': granted, 'required': required, 'missing': lacking}
+    have, need = granted_scopes(conn_id), required_scopes(conn_id)
+    report = {'known': bool(have), 'granted': have, 'required': need, 'missing': []}
+    if have:
+        held = set(have)
+        report['missing'] = [s for s in need if s not in held and s not in _IDENTITY_SCOPES]
+    return report
 
 
 def short_scopes(scopes):
@@ -136,12 +153,10 @@ def _meta_redirect(uri):
 
 def _meta_refusal(tk, redirect_uri=''):
     problem = (tk or {}).get('error') or {}
-    if problem.get('message'):
-        msg = problem.get('message')
-    elif tk:
-        msg = json.dumps(tk, ensure_ascii=False)[:200]
-    else:
-        msg = localefmt.chu('không rõ', 'unknown')
+    msg = problem.get('message')
+    if not msg:
+        unknown = localefmt.chu('không rõ', 'unknown')
+        msg = json.dumps(tk, ensure_ascii=False)[:200] if tk else unknown
     rd = redirect_uri or 'http://localhost:7777/connect/oauth/callback'
     return localefmt.chu(
         f"Facebook từ chối: {msg}. Kiểm tra: (1) 'Valid OAuth Redirect URIs' trong app khớp CHÍNH XÁC "
@@ -158,11 +173,10 @@ async def _meta_long_lived(token_endpoint, client_id, client_secret, token):
 
     Returns (token dict, '') or (None, Meta's reason), so a failed swap can be shown instead of hidden.
     """
-    if not (token_endpoint and client_id and client_secret and token):
-        missing = localefmt.chu(
+    if not all((token_endpoint, client_id, client_secret, token)):
+        return None, localefmt.chu(
             'thiếu App ID, App secret hoặc mã', 'App ID, App secret or token missing'
         )
-        return None, missing
     exchange = {
         'grant_type': 'fb_exchange_token',
         'client_id': client_id,
@@ -170,7 +184,7 @@ async def _meta_long_lived(token_endpoint, client_id, client_secret, token):
         'fb_exchange_token': token,
     }
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with _client() as client:
             r = await client.get(token_endpoint, params=exchange)
         reply = r.json()
         if isinstance(reply, dict) and reply.get('access_token'):
@@ -199,12 +213,11 @@ _OIDC_WELL_KNOWN = '/.well-known/openid-configuration'
 def _resource_metadata_urls(url):
     """RFC 9728 well-known addresses of a protected resource: the path-inserted one first, then the root."""
     parts = urllib.parse.urlparse(url)
-    if parts.scheme not in ('http', 'https') or not parts.netloc:
-        return []
-    origin = f'{parts.scheme}://{parts.netloc}'
-    path = parts.path.rstrip('/')
-    tried = [origin + _RESOURCE_WELL_KNOWN + path] if path else []
-    return tried + [origin + _RESOURCE_WELL_KNOWN]
+    if parts.scheme in ('http', 'https') and parts.netloc:
+        root = f'{parts.scheme}://{parts.netloc}{_RESOURCE_WELL_KNOWN}'
+        tail = parts.path.rstrip('/')
+        return ([root + tail] if tail else []) + [root]
+    return []
 
 
 async def _read_resource_metadata(client, metadata_url, **get_kw):
@@ -213,10 +226,8 @@ async def _read_resource_metadata(client, metadata_url, **get_kw):
     The issuer is '' when the document names no authorization server. `get_kw` is passed to the request
     (the cross-host hint passes follow_redirects=False).
     """
-    r = await client.get(metadata_url, **get_kw)
-    if r.status_code != 200:
-        return None
-    doc = r.json()
+    answer = await client.get(metadata_url, **get_kw)
+    doc = answer.json() if answer.status_code == 200 else None
     if not isinstance(doc, dict):
         return None
     servers = doc.get('authorization_servers') or []
@@ -233,8 +244,8 @@ _DEFAULT_PORTS = {'https': 443, 'http': 80}
 
 async def _resolve(host):
     """Addresses `host` resolves to (kept separate so tests can replace it)."""
-    infos = await asyncio.get_running_loop().getaddrinfo(host, 443)
-    return {str(info[4][0]) for info in infos}
+    loop = asyncio.get_running_loop()
+    return {str(info[4][0]) for info in await loop.getaddrinfo(host, 443)}
 
 
 def _is_public_address(addr):
@@ -244,11 +255,9 @@ def _is_public_address(addr):
 
 
 def _is_ip_literal(host):
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return True
+    with contextlib.suppress(ValueError):
+        return ipaddress.ip_address(host) is not None
+    return False
 
 
 async def _public_https_url(url):
@@ -261,34 +270,29 @@ async def _public_https_url(url):
     certificate. The issuer metadata `_discover` fetches afterwards is not checked here (that request is
     older than this guard).
     """
-    try:
+    with contextlib.suppress(Exception):
         parts = urllib.parse.urlsplit(str(url or ''))
         host = parts.hostname or ''
-        if parts.scheme != 'https' or not host or not host.isascii():
-            return False
-        if parts.username is not None or parts.password is not None:
-            return False
-        if parts.port not in (None, 443) or _is_ip_literal(host):
+        plain = parts.scheme == 'https' and host and host.isascii()
+        plain = plain and parts.username is None and parts.password is None
+        if not plain or parts.port not in (None, 443) or _is_ip_literal(host):
             return False
         addresses = await asyncio.wait_for(_resolve(host), _RESOLVE_TIMEOUT)
         return bool(addresses) and all(_is_public_address(a) for a in addresses)
-    except Exception:
-        return False
+    return False
 
 
 def _origins_match(a, b):
     """Scheme, host and port of two URLs are equal, with default ports filled in."""
-    try:
-        left = urllib.parse.urlsplit(str(a or ''))
-        right = urllib.parse.urlsplit(str(b or ''))
-        if not left.scheme or left.scheme != right.scheme:
+    with contextlib.suppress(ValueError):
+        one, two = urllib.parse.urlsplit(str(a or '')), urllib.parse.urlsplit(str(b or ''))
+        same_scheme = bool(one.scheme) and one.scheme == two.scheme
+        if not (same_scheme and one.hostname and one.hostname == two.hostname):
             return False
-        if not left.hostname or left.hostname != right.hostname:
-            return False
-        left_port = left.port or _DEFAULT_PORTS.get(left.scheme)
-        return left_port == (right.port or _DEFAULT_PORTS.get(right.scheme))
-    except ValueError:
-        return False
+        return (one.port or _DEFAULT_PORTS.get(one.scheme)) == (
+            two.port or _DEFAULT_PORTS.get(two.scheme)
+        )
+    return False
 
 
 def _names_resource(a, b):
@@ -298,19 +302,18 @@ def _names_resource(a, b):
     Scheme and host compare without case, one trailing slash is ignored, path parameters and query must
     be equal, the fragment does not matter.
     """
-    try:
-        left = urllib.parse.urlsplit(str(a or '').strip())
-        right = urllib.parse.urlsplit(str(b or '').strip())
-    except ValueError:
-        return False
-    if not (left.scheme and left.netloc and right.scheme and right.netloc):
-        return False
 
-    def comparable(parts):
+    def comparable(text):
+        parts = urllib.parse.urlsplit(str(text or '').strip())
+        if not (parts.scheme and parts.netloc):
+            return None
         path = parts.path[:-1] if parts.path.endswith('/') else parts.path
         return parts.scheme.lower(), parts.netloc.lower(), path, parts.query
 
-    return comparable(left) == comparable(right)
+    with contextlib.suppress(ValueError):
+        mine, theirs = comparable(a), comparable(b)
+        return mine is not None and mine == theirs
+    return False
 
 
 def _initialize_request():
@@ -376,61 +379,80 @@ def _authorization_metadata_urls(base):
     return inserted + [origin + path + _AS_WELL_KNOWN, origin + path + _OIDC_WELL_KNOWN]
 
 
+async def _challenge(client, url):
+    """Where the MCP url's answer to `initialize` points.
+
+    Returns (www scope, issuer, prm scopes, resource).
+
+    scope="..." in WWW-Authenticate is what the MCP server says it NEEDS (MCP spec: first choice). A
+    failed request, or a hint that cannot be used, leaves the issuer None.
+    """
+    www_scope, issuer, prm_scopes, prm_resource = '', None, [], ''
+    with contextlib.suppress(Exception):
+        reply = await client.post(
+            url,
+            json=_initialize_request(),
+            headers={'Accept': 'application/json, text/event-stream'},
+        )
+        header = reply.headers.get('www-authenticate') or ''
+        hint = _metadata_hint(header)
+        asked = re.search(r'scope="([^"]*)"', header)
+        if asked:
+            www_scope = asked.group(1).strip()
+        found = await _metadata_from_hint(client, reply, url, hint) if hint else None
+        if found:
+            named, prm_scopes, prm_resource = found
+            issuer = named or None
+    return www_scope, issuer, prm_scopes, prm_resource
+
+
+async def _probe_resource_metadata(client, url):
+    """First RFC 9728 well-known document of `url` that names an issuer, or None.
+
+    Used when there is no hint (CapCut answers `initialize` with 200 and no WWW-Authenticate) or
+    the hint failed, as the MCP auth spec (2025-06-18) asks of clients. The addresses are built from
+    the MCP url itself, so the request stays on the origin the owner typed.
+    """
+    for candidate in _resource_metadata_urls(url):
+        found = None
+        with contextlib.suppress(Exception):
+            found = await _read_resource_metadata(client, candidate)
+        if found and found[0]:
+            return found
+    return None
+
+
+async def _authorization_metadata(client, candidates):
+    """The first candidate that answers 200 with both an authorize and a token endpoint."""
+    for candidate in dict.fromkeys(candidates):
+        with contextlib.suppress(Exception):
+            answer = await client.get(candidate)
+            doc = answer.json() if answer.status_code == 200 else {}
+            if doc.get('authorization_endpoint') and doc.get('token_endpoint'):
+                return doc
+    return None
+
+
 async def _discover(url):
     """Authorization server metadata for one MCP url, as a dict, or None."""
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-        issuer = None
-        www_scope, prm_scopes, prm_resource = '', [], ''
-        try:
-            reply = await client.post(
-                url,
-                json=_initialize_request(),
-                headers={'Accept': 'application/json, text/event-stream'},
-            )
-            challenge = reply.headers.get('www-authenticate') or ''
-            hint = _metadata_hint(challenge)
-            # scope="..." in WWW-Authenticate is what the MCP server says it NEEDS (MCP spec: first choice).
-            asked = re.search(r'scope="([^"]*)"', challenge)
-            if asked:
-                www_scope = asked.group(1).strip()
-            if hint:
-                found = await _metadata_from_hint(client, reply, url, hint)
-                if found:
-                    issuer, prm_scopes, prm_resource = found
-                    issuer = issuer or None
-        except Exception:
-            pass
+    async with _client(follow_redirects=True) as client:
+        www_scope, issuer, prm_scopes, prm_resource = await _challenge(client, url)
         if not issuer:
-            # No hint (CapCut answers `initialize` with 200 and no WWW-Authenticate) or a hint that failed:
-            # probe the RFC 9728 well-known addresses, as the MCP auth spec (2025-06-18) asks of clients.
-            # They are built from the MCP url itself, so the request stays on the origin the owner typed.
-            for candidate in _resource_metadata_urls(url):
-                try:
-                    found = await _read_resource_metadata(client, candidate)
-                except Exception:
-                    continue
-                if found and found[0]:
-                    issuer, prm_scopes, prm_resource = found
-                    break
+            probed = await _probe_resource_metadata(client, url)
+            if probed:
+                issuer, prm_scopes, prm_resource = probed
         parts = urllib.parse.urlparse(url)
         origin = f'{parts.scheme}://{parts.netloc}'
+        # The issuer's documents first, then metadata hanging off the MCP url's own path (no
+        # issuer), then the bare origin.
         candidates = _authorization_metadata_urls(issuer) if issuer else []
-        # Then metadata hanging off the MCP url's own path (no issuer), then the bare origin.
         candidates += _authorization_metadata_urls(url)
         candidates += [origin + _AS_WELL_KNOWN, origin + _OIDC_WELL_KNOWN]
-        for candidate in dict.fromkeys(candidates):
-            try:
-                r = await client.get(candidate)
-                if r.status_code != 200:
-                    continue
-                md = r.json()
-                if md.get('authorization_endpoint') and md.get('token_endpoint'):
-                    md['_www_scope'], md['_prm_scopes'] = www_scope, prm_scopes
-                    md['_prm_resource'] = prm_resource
-                    return md
-            except Exception:
-                continue
-    return None
+        found = await _authorization_metadata(client, candidates)
+        if found is not None:
+            found['_www_scope'], found['_prm_scopes'] = www_scope, prm_scopes
+            found['_prm_resource'] = prm_resource
+        return found
 
 
 # ---- which scopes to ask for on the discovery path ----------------------------------------------
@@ -466,44 +488,40 @@ _SIGN_IN_SCOPES = {'openid', 'profile', 'email', 'offline_access'}
 
 def _scope_family(scope):
     """`perps.readonly` gives `perps`; a scope without a separator belongs to no family."""
-    if not _SCOPE_TAIL.search(scope):
-        return ''
-    return _SCOPE_TAIL.sub('', scope)
+    return _SCOPE_TAIL.sub('', scope) if _SCOPE_TAIL.search(scope) else ''
 
 
 def _read_side(picked):
     """The scopes kept for a read-only connection (rules in the comment above)."""
     read_families = {_scope_family(s) for s in picked if _READ_SCOPE.search(s)} - {''}
-    kept = []
-    for scope in picked:
+
+    def keeps(scope):
         if _WRITE_SCOPE.search(scope):
-            continue
+            return False
         reads = bool(_READ_SCOPE.search(scope)) or scope.lower() in _SIGN_IN_SCOPES
-        if reads or _scope_family(scope) not in read_families:
-            kept.append(scope)
-    return kept
+        return reads or _scope_family(scope) not in read_families
+
+    return [scope for scope in picked if keeps(scope)]
 
 
 def _pick_scopes(md, ent, perm=None):
-    ent = ent or {}
-    if ent.get('scope_omit'):
+    settings = ent or {}
+    if settings.get('scope_omit'):
         return []
-    blocked = {str(s) for s in (ent.get('blocked_scopes') or [])}
+    blocked = {str(s) for s in (settings.get('blocked_scopes') or [])}
     sources = (
         str(md.get('_www_scope') or '').split(),
         md.get('_prm_scopes') or [],
         md.get('scopes_supported') or [],
     )
-    for source in sources:
-        if not source:
-            continue
-        picked = [str(s) for s in source if str(s).strip() and str(s) not in blocked]
-        if perm == 'readonly':
-            narrowed = _read_side(picked)
-            if any(s.lower() not in _SIGN_IN_SCOPES for s in narrowed):
-                return narrowed
-        return picked
-    return []
+    # The first non-empty source wins; with none, nothing is picked.
+    source = next((s for s in sources if s), [])
+    picked = [str(s) for s in source if str(s).strip() and str(s) not in blocked]
+    if perm == 'readonly':
+        narrowed = _read_side(picked)
+        if any(s.lower() not in _SIGN_IN_SCOPES for s in narrowed):
+            return narrowed
+    return picked
 
 
 def _with_slash(path):
@@ -522,17 +540,16 @@ def canonical_resource(url, prm_resource=''):
     """
     url = str(url or '')
     declared = str(prm_resource or '').strip()
-    if not declared:
-        return url
-    try:
+    covered = None
+    with contextlib.suppress(Exception):
         called, named = urllib.parse.urlparse(url), urllib.parse.urlparse(declared)
-    except Exception:
-        return url
-    if named.scheme not in ('http', 'https') or named.scheme != called.scheme:
-        return url
-    if named.netloc.lower() != called.netloc.lower():
-        return url
-    if not _with_slash(called.path).startswith(_with_slash(named.path)):
+        covered = (
+            named.scheme in ('http', 'https')
+            and named.scheme == called.scheme
+            and named.netloc.lower() == called.netloc.lower()
+            and _with_slash(called.path).startswith(_with_slash(named.path))
+        )
+    if not (declared and covered):
         return url
     return urllib.parse.urlunparse(named._replace(fragment=''))
 
@@ -556,10 +573,9 @@ def _callback_not_listed(reg, redirect_uri):
 
 def is_loopback(uri) -> bool:
     """The callback points at the machine the browser runs on (http://localhost, 127.0.0.1 or [::1])."""
-    try:
+    host = ''
+    with contextlib.suppress(ValueError):
         host = urllib.parse.urlsplit(str(uri or '')).hostname or ''
-    except ValueError:
-        return False
     return host.lower() in ('localhost', '127.0.0.1', '::1')
 
 
@@ -570,14 +586,11 @@ def _reaches_loopback(redirect_uri, loop) -> bool:
     A dashboard reached through a tunnel on another port (ssh -L 8080:localhost:7777) is loopback too,
     but nothing answers on 127.0.0.1:7777 there, so it still needs the paste box.
     """
-    if not is_loopback(redirect_uri) or not is_loopback(loop):
-        return False
-    try:
-        mine = urllib.parse.urlsplit(str(redirect_uri)).port or 80
-        theirs = urllib.parse.urlsplit(str(loop)).port or 80
-    except ValueError:
-        return False
-    return mine == theirs
+    if is_loopback(redirect_uri) and is_loopback(loop):
+        with contextlib.suppress(ValueError):
+            ports = [urllib.parse.urlsplit(str(u)).port or 80 for u in (redirect_uri, loop)]
+            return ports[0] == ports[1]
+    return False
 
 
 def loopback_redirect() -> str:
@@ -597,9 +610,8 @@ def loopback_redirect() -> str:
 
 def _refusal_is_about_callback(error: str, detail: str) -> bool:
     """A DCR refusal aimed at the callback address itself, not at Naota registering at all."""
-    if str(error or '').lower() == 'invalid_redirect_uri':
-        return True
-    return 'redirect' in str(detail or '').lower()
+    named_field = str(error or '').lower() == 'invalid_redirect_uri'
+    return named_field or 'redirect' in str(detail or '').lower()
 
 
 async def _register_client(endpoint, redirect_uri):
@@ -615,23 +627,21 @@ async def _register_client(endpoint, redirect_uri):
         'token_endpoint_auth_method': 'none',
     }
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with _client() as client:
             r = await client.post(endpoint, json=request)
     except Exception as e:
         print(f'[oauth dcr] {e}', file=sys.stderr)
         return '', '', '', False
-    try:
+    answer = None
+    with contextlib.suppress(Exception):
         answer = r.json()
-    except Exception:
-        answer = None
-    if not isinstance(answer, dict):
-        answer = {}
+    body = answer if isinstance(answer, dict) else {}
     if r.status_code not in (200, 201):
-        refusal = str(answer.get('error') or '')
-        return '', refusal, str(answer.get('error_description') or ''), False
-    if _callback_not_listed(answer, redirect_uri):
+        reason = str(body.get('error_description') or '')
+        return '', str(body.get('error') or ''), reason, False
+    if _callback_not_listed(body, redirect_uri):
         return '', '', '', True
-    return str(answer.get('client_id') or ''), '', '', False
+    return str(body.get('client_id') or ''), '', '', False
 
 
 def _keyed_alternatives(conn) -> list:
@@ -639,22 +649,20 @@ def _keyed_alternatives(conn) -> list:
     in), found through the catalog `group` both cards share (the two Webcake Landing cards: "webcake")."""
     connector = (conn or {}).get('connector') or {}
     group = str(connector.get('group') or '').strip()
-    if not group:
-        return []
-    try:
-        import mcp_catalog
+    catalog = None
+    if group:
+        with contextlib.suppress(Exception):
+            import mcp_catalog
 
-        cards = mcp_catalog.load().values()
-    except Exception:
-        return []
-    names = []
-    for card in cards:
+            catalog = mcp_catalog.load().values()
+
+    def keyed_sibling(card):
         if card.get('group') != group or card.get('id') == connector.get('id'):
-            continue
-        if str((card.get('auth') or {}).get('type') or '').lower() == 'oauth':
-            continue
-        names.append(str(card.get('name') or card.get('id')))
-    return names
+            return False
+        return str((card.get('auth') or {}).get('type') or '').lower() != 'oauth'
+
+    siblings = [card for card in catalog or () if keyed_sibling(card)]
+    return [str(card.get('name') or card.get('id')) for card in siblings]
 
 
 def _sign_in_refused(conn, redirect_uri, redirect_refused, detail):
@@ -698,9 +706,8 @@ def _sign_in_refused(conn, redirect_uri, redirect_refused, detail):
             f' Use the {names} card instead: it runs on the machine with a pasted key and does not '
             'need this step.',
         )
-    if detail:
-        msg += localefmt.chu(f' (máy chủ báo: {detail})', f' (server says: {detail})')
-    return msg
+    tail = localefmt.chu(f' (máy chủ báo: {detail})', f' (server says: {detail})') if detail else ''
+    return msg + tail
 
 
 _QUOTED_NAME = re.compile(r'[\'"`]([A-Za-z0-9_.:/-]+)[\'"`]')
@@ -726,9 +733,9 @@ def _error(vi, en):
 def _declared_plan(conn_id, auth, redirect_uri):
     """Plan for a connector whose catalog entry declares authorize_url and token_url (Google, Slack...),
     using the client the owner created at the provider. Returns (plan, None) or (None, error reply)."""
-    creds = mcp_store.connection_secrets(conn_id)
-    client_id = (creds.get('client_id') or '').strip()
-    client_secret = creds.get('client_secret') or ''
+    owner_app = mcp_store.connection_secrets(conn_id)
+    client_id = (owner_app.get('client_id') or '').strip()
+    client_secret = owner_app.get('client_secret') or ''
     if not client_id:
         return None, _error(
             'Chưa có Client ID. Dán Client ID + Client Secret bạn tạo '
@@ -773,15 +780,11 @@ async def _discovered_plan(conn, ent, redirect_uri):
             'This server does not declare standard MCP OAuth (no '
             '.well-known metadata found). Use an API key if the provider offers one.',
         )
-    authorize_endpoint = md['authorization_endpoint']
-    token_endpoint = md['token_endpoint']
     client_id = ent.get('client_id', '')
-    # The provider sends the browser to a loopback address Naota does not serve here, so the owner
-    # pastes that page's address into Naota to finish (see loopback_redirect).
-    paste = False
-    refusal_detail = ''  # the server's error_description when DCR is refused, quoted to the owner
-    not_listed = False
-    callback_refused = False
+    # `paste`: the provider sends the browser to a loopback address Naota does not serve here, so
+    # the owner pastes that page's address into Naota to finish (see loopback_redirect).
+    # `refusal_detail` is the server's error_description when DCR is refused, quoted to the owner.
+    paste, refusal_detail, not_listed, callback_refused = False, '', False, False
     if client_id and ent.get('loopback_redirect'):
         # A client registered for the loopback callback only ever receives its code there.
         paste = not _reaches_loopback(redirect_uri, ent['loopback_redirect'])
@@ -795,13 +798,18 @@ async def _discovered_plan(conn, ent, redirect_uri):
         refused = not client_id and not not_listed
         callback_refused = refused and _refusal_is_about_callback(refusal, refusal_detail)
         if callback_refused and not is_loopback(redirect_uri):
-            loop = loopback_redirect()
-            loop_id, _, loop_detail, _ = await _register_client(registration, loop)
-            if loop_id:
-                client_id, redirect_uri, paste, callback_refused = loop_id, loop, True, False
-                ent['loopback_redirect'] = loop
+            fallback = loopback_redirect()
+            fallback_id, _, fallback_detail, _ = await _register_client(registration, fallback)
+            if fallback_id:
+                client_id, redirect_uri, paste, callback_refused = (
+                    fallback_id,
+                    fallback,
+                    True,
+                    False,
+                )
+                ent['loopback_redirect'] = fallback
             else:
-                refusal_detail = loop_detail or refusal_detail
+                refusal_detail = fallback_detail or refusal_detail
     if not_listed:
         return None, _error(
             'Nhà cung cấp trả về một ứng dụng đăng nhập dùng chung không chấp nhận địa chỉ quay về của Naota ('
@@ -823,8 +831,8 @@ async def _discovered_plan(conn, ent, redirect_uri):
         refused_text = _sign_in_refused(conn, redirect_uri, callback_refused, refusal_detail)
         return None, {'ok': False, 'error': refused_text}
     plan = {
-        'authorize_endpoint': authorize_endpoint,
-        'token_endpoint': token_endpoint,
+        'authorize_endpoint': md['authorization_endpoint'],
+        'token_endpoint': md['token_endpoint'],
         'client_id': client_id,
         'client_secret': '',
         'scopes': _pick_scopes(md, ent, conn.get('perm')),
@@ -848,6 +856,13 @@ def _forget_stale_sign_ins(now):
         _sign_ins_in_flight.pop(state, None)
 
 
+def _pkce_pair():
+    """(verifier, S256 challenge) for one sign-in."""
+    verifier = _secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return verifier, base64.urlsafe_b64encode(digest).rstrip(b'=').decode()
+
+
 async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
     """Start the OAuth sign-in of one connection. Returns {ok, url?} or {ok: False, error}.
 
@@ -860,29 +875,26 @@ async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
     "brain": str}`. A sign-in link sent in chat carries it, so the connection switches itself on and the
     chat that asked hears back.
     """
-    conn = _conn(conn_id)
-    if not conn:
+    target = _conn(conn_id)
+    if not target:
         return _error('Kết nối không tồn tại', 'Connection does not exist')
-    auth = (conn.get('connector') or {}).get('auth') or {}
+    auth = (target.get('connector') or {}).get('auth') or {}
     saved = _load()
     ent = saved.get(conn_id) or {}
     declared = bool(auth.get('authorize_url') and auth.get('token_url'))
     if declared:
         plan, refusal = _declared_plan(conn_id, auth, redirect_uri)
     else:
-        plan, refusal = await _discovered_plan(conn, ent, redirect_uri)
+        plan, refusal = await _discovered_plan(target, ent, redirect_uri)
     if refusal:
         return refusal
 
     provider = plan['provider']
-    is_meta = provider == 'meta'
-    redirect_uri = _meta_redirect(plan['redirect_uri']) if is_meta else plan['redirect_uri']
-    verifier = _secrets.token_urlsafe(48)
-    digest = hashlib.sha256(verifier.encode()).digest()
-    challenge = base64.urlsafe_b64encode(digest).rstrip(b'=').decode()
-    state = _secrets.token_urlsafe(24)
-    now = time.time()
-    _forget_stale_sign_ins(now)
+    via_meta = provider == 'meta'
+    redirect_uri = _meta_redirect(plan['redirect_uri']) if via_meta else plan['redirect_uri']
+    verifier, challenge = _pkce_pair()
+    state, started = _secrets.token_urlsafe(24), time.time()
+    _forget_stale_sign_ins(started)
     _sign_ins_in_flight[state] = {
         'conn_id': conn_id,
         'verifier': verifier,
@@ -891,7 +903,7 @@ async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
         'client_secret': plan['client_secret'],
         'redirect_uri': redirect_uri,
         'provider': provider,
-        'ts': now,
+        'ts': started,
         'discovery': not declared,
         'retry': _retry,
         'resource': plan['resource'],
@@ -903,7 +915,7 @@ async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
         'redirect_uri': redirect_uri,
         'state': state,
     }
-    if is_meta:
+    if via_meta:
         # Once permission was granted, Facebook takes the "Continue as X" shortcut and does NOT show the
         # "choose what you allow" screen again, so new Pages or accounts cannot be ticked. auth_type=
         # rerequest is Meta's documented way to force the full permission dialog back.
@@ -930,20 +942,18 @@ async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
         ent.pop('resource', None)
     saved[conn_id] = ent
     _save(saved)
-    reply = {'ok': True, 'url': plan['authorize_endpoint'] + '?' + urllib.parse.urlencode(query)}
-    if plan['paste']:
-        reply['paste'] = True
-    return reply
+    link = plan['authorize_endpoint'] + '?' + urllib.parse.urlencode(query)
+    return {'ok': True, 'url': link, 'paste': True} if plan['paste'] else {'ok': True, 'url': link}
 
 
 # A self-added (custom) connection answering 401 is usually an OAuth server, yet the form and the chat
 # tool both used to stop at "check your key". These two pieces let both offer the sign-in instead.
 async def offers_sign_in(url):
     """True when the MCP `url` publishes OAuth metadata Naota can sign in with (mcp_probe)."""
-    try:
-        return bool(await _discover(url))
-    except Exception:
-        return False
+    found = None
+    with contextlib.suppress(Exception):
+        found = await _discover(url)
+    return bool(found)
 
 
 _UNAUTHORIZED = re.compile(r'\b401\b|unauthori[sz]ed', re.IGNORECASE)
@@ -961,10 +971,10 @@ async def begin_custom_sign_in(conn_id, redirect_uri, after=None):
     On failure the connection returns to header auth unless it already holds a token, so the owner's URL
     and headers stay as typed and the edit form opens again (same rule as /connect/oauth/start).
     """
-    conn = mcp_store.get_connection(conn_id) or {}
-    if not conn:
+    record = mcp_store.get_connection(conn_id)
+    if not record:
         return _error('Kết nối không tồn tại', 'Connection does not exist')
-    earlier = conn.get('auth') or 'header'
+    earlier = record.get('auth') or 'header'
     mcp_store.update_connection(conn_id, {'auth': 'oauth'})
     answer = await start_auth(conn_id, redirect_uri, after=after)
     if not answer.get('ok') and not status(conn_id).get('connected'):
@@ -979,13 +989,11 @@ def _email_in_id_token(idt):
     """The email inside the id_token (a JWT) Google returns when the scopes include openid and email, used
     to name the account. Only the visible payload is read; the signature needs no check because the token
     came straight over TLS."""
-    try:
-        payload = (idt or '').split('.')[1]
-        payload += '=' * (-len(payload) % 4)
-        claims = json.loads(base64.urlsafe_b64decode(payload.encode()))
-        return claims.get('email') or ''
-    except Exception:
-        return ''
+    with contextlib.suppress(Exception):
+        middle = (idt or '').split('.')[1]
+        padded = middle + '=' * (-len(middle) % 4)
+        return json.loads(base64.urlsafe_b64decode(padded.encode())).get('email') or ''
+    return ''
 
 
 def parse_return_address(text):
@@ -995,10 +1003,8 @@ def parse_return_address(text):
     if '://' in pasted or pasted.startswith('/'):
         pasted = urllib.parse.urlsplit(pasted).query
     params = urllib.parse.parse_qs(pasted.lstrip('?'))
-    values = []
-    for name in ('state', 'code', 'error', 'error_description'):
-        values.append(str((params.get(name) or [''])[0]).strip())
-    return tuple(values)
+    names = ('state', 'code', 'error', 'error_description')
+    return tuple(str((params.get(name) or [''])[0]).strip() for name in names)
 
 
 def awaits_paste(state) -> bool:
@@ -1044,7 +1050,7 @@ async def _exchange_with_meta(pending, code):
         'redirect_uri': pending['redirect_uri'],
         'code': code,
     }
-    async with httpx.AsyncClient(timeout=20) as client:
+    async with _client() as client:
         r = await client.get(pending['token_endpoint'], params=swap)
     short = r.json()
     if not (isinstance(short, dict) and short.get('access_token')):
@@ -1079,7 +1085,7 @@ async def _exchange_code(pending, code):
         form['client_secret'] = pending['client_secret']
     if pending.get('resource'):
         form['resource'] = pending['resource']
-    async with httpx.AsyncClient(timeout=20) as client:
+    async with _client() as client:
         r = await client.post(
             pending['token_endpoint'], data=form, headers={'Accept': 'application/json'}
         )
@@ -1114,12 +1120,10 @@ async def handle_callback(state, code, error='', error_description=''):
             + '). Press Connect again to start over.',
         )
         return {'ok': False, 'conn_id': conn_id, 'error': refused['error']}
-    is_meta = pending.get('provider') == 'meta'
+    meta_app = pending.get('provider') == 'meta'
+    exchange = _exchange_with_meta if meta_app else _exchange_code
     try:
-        if is_meta:
-            token, failure = await _exchange_with_meta(pending, code)
-        else:
-            token, failure = await _exchange_code(pending, code)
+        token, failure = await exchange(pending, code)
     except Exception as e:
         return _error(
             f'Đổi code thất bại: {type(e).__name__}: {e}',
@@ -1132,7 +1136,7 @@ async def handle_callback(state, code, error='', error_description=''):
     # Only the FIRST sign-in (no token ever saved) names the account automatically.
     first_auth = not ent.get('access_token')
     # Facebook sends no refresh token; its ~60-day token is renewed with fb_exchange_token (see _refresh).
-    lifetime = token.get('expires_in') or (5184000 if is_meta else 3600)
+    lifetime = token.get('expires_in') or (5184000 if meta_app else 3600)
     ent.update(
         access_token=secrets_store.encrypt(token['access_token']),
         refresh_token=secrets_store.encrypt(token.get('refresh_token', '')),
@@ -1188,7 +1192,7 @@ async def _refresh(conn_id, ent):
             form['client_secret'] = secret
         if ent.get('resource'):
             form['resource'] = ent['resource']
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with _client() as client:
             r = await client.post(
                 ent['token_endpoint'], data=form, headers={'Accept': 'application/json'}
             )
@@ -1225,9 +1229,7 @@ def _gate(conn_id):
 
 def _bearer_header(ent) -> dict:
     token = secrets_store.decrypt((ent or {}).get('access_token', ''))
-    if not token:
-        return {}
-    return {'Authorization': f'Bearer {token}'}
+    return {'Authorization': f'Bearer {token}'} if token else {}
 
 
 def _expiring(ent):
@@ -1240,18 +1242,18 @@ async def auth_headers(conn_id, force=False, rejected=''):
     `force`: the server just answered 401 to the header `rejected` (the full "Bearer ..." value). Refresh
     even though `expires_at` says the token is fresh, unless another caller already replaced that token.
     """
-    ent = _load().get(conn_id)
-    if not ent or not ent.get('access_token'):
+    current = _signed_in(conn_id)
+    if current is None:
         return {}
-    if not force and not _expiring(ent):
-        return _bearer_header(ent)
+    if not force and not _expiring(current):
+        return _bearer_header(current)
     async with _gate(conn_id):
         # Someone may have refreshed while this caller waited for the lock.
-        ent = _load().get(conn_id) or ent
-        replaced = force and _bearer_header(ent).get('Authorization', '') != rejected
-        if _expiring(ent) or (force and not replaced):
-            ent = await _refresh(conn_id, ent) or ent
-    return _bearer_header(ent)
+        current = _load().get(conn_id) or current
+        replaced = force and _bearer_header(current).get('Authorization', '') != rejected
+        if _expiring(current) or (force and not replaced):
+            current = await _refresh(conn_id, current) or current
+    return _bearer_header(current)
 
 
 # ---- handing a sign-in to a local (stdio) connector ---------------------------------------------
@@ -1262,6 +1264,18 @@ def _client_pair(conn_id, ent):
     secrets_saved = mcp_store.connection_secrets(conn_id) or {}
     client_id = secrets_saved.get('client_id') or ent.get('client_id') or ''
     return client_id, secrets_saved.get('client_secret') or ''
+
+
+def _stdio_values(conn_id) -> dict:
+    """{client_id, client_secret, refresh_token} of a signed-in connection; {} if one is missing."""
+    ent = _entry(conn_id)
+    refresh_token = secrets_store.decrypt(ent.get('refresh_token', ''))
+    if not refresh_token:
+        return {}
+    client_id, client_secret = _client_pair(conn_id, ent)
+    if not (client_id and client_secret):
+        return {}
+    return {'client_id': client_id, 'client_secret': client_secret, 'refresh_token': refresh_token}
 
 
 def credentials_file(conn_id, fmt):
@@ -1275,22 +1289,11 @@ def credentials_file(conn_id, fmt):
     SYNCHRONOUS, no network: the ADC file holds the refresh token and the child process trades it for an
     access token itself, so nothing is refreshed here.
     """
-    if fmt != 'google_adc':
-        return ''
-    ent = _load().get(conn_id) or {}
-    refresh_token = secrets_store.decrypt(ent.get('refresh_token', ''))
-    if not refresh_token:
-        return ''
-    client_id, client_secret = _client_pair(conn_id, ent)
-    if not (client_id and client_secret):
+    values = _stdio_values(conn_id) if fmt == 'google_adc' else {}
+    if not values:
         return ''
     # Same layout as the file gcloud writes at ~/.config/gcloud/application_default_credentials.json.
-    adc = {
-        'type': 'authorized_user',
-        'client_id': client_id,
-        'client_secret': client_secret,
-        'refresh_token': refresh_token,
-    }
+    adc = {'type': 'authorized_user', **values}
     return json.dumps(adc, ensure_ascii=False, indent=2)
 
 
@@ -1311,26 +1314,15 @@ def credentials_env(conn_id, mapping):
     process starts unconfigured and says so instead of being half signed in. No network: the process
     refreshes its access token itself.
     """
-    if not isinstance(mapping, dict) or not mapping:
+    values = _stdio_values(conn_id) if isinstance(mapping, dict) and mapping else {}
+    if not values:
         return {}
-    ent = _load().get(conn_id) or {}
-    refresh_token = secrets_store.decrypt(ent.get('refresh_token', ''))
-    if not refresh_token:
-        return {}
-    client_id, client_secret = _client_pair(conn_id, ent)
-    if not (client_id and client_secret):
-        return {}
-    values = {
-        'client_id': client_id,
-        'client_secret': client_secret,
-        'refresh_token': refresh_token,
-    }
-    env = {}
-    for part, env_name in mapping.items():
-        if part not in OAUTH_ENV_PARTS or not isinstance(env_name, str) or not env_name.strip():
-            continue
-        env[env_name.strip()] = values[part]
-    return env
+    wanted = [
+        (part, name.strip())
+        for part, name in mapping.items()
+        if part in OAUTH_ENV_PARTS and isinstance(name, str) and name.strip()
+    ]
+    return {name: values[part] for part, name in wanted}
 
 
 # ---- expiry, status, removal --------------------------------------------------------------------
@@ -1353,8 +1345,8 @@ def expiry_info(conn_id) -> dict:
     Never contains a token. A renewable sign-in's `expires_at` is only its short access token (often one
     hour), not a date to show.
     """
-    ent = _load().get(conn_id) or {}
-    if not ent.get('access_token'):
+    ent = _signed_in(conn_id)
+    if ent is None:
         return {}
     return {'expires_at': float(ent.get('expires_at') or 0), 'renewable': renewable(ent)}
 
@@ -1380,8 +1372,8 @@ async def try_extend(conn_id) -> dict:
     Returns expiry_info afterwards. Shares the per-connection lock with auth_headers, so it never races a
     refresh.
     """
-    ent = _load().get(conn_id)
-    if not ent or not ent.get('access_token'):
+    ent = _signed_in(conn_id)
+    if ent is None:
         return {}
     async with _gate(conn_id):
         ent = _load().get(conn_id) or ent
@@ -1395,7 +1387,7 @@ async def try_extend(conn_id) -> dict:
 
 
 def status(conn_id):
-    ent = _load().get(conn_id) or {}
+    ent = _entry(conn_id)
     report = scope_report(conn_id)
     return {
         'connected': bool(ent.get('access_token')),

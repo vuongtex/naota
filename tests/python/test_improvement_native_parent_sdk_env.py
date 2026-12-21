@@ -1,6 +1,6 @@
-"""The real SDK builder and owned transport produce the parent's query environment.
+"""The parent's query environment as produced by the real SDK builder and owned transport.
 
-Capture and IO are faked; no native child process starts.
+Capture and IO are simulated, so no native child process is ever launched.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -21,7 +21,7 @@ async def _ignore_user_write(*_args, **_kwargs):
 
 @unittest.skipUnless(_RUNS_HERE, 'actual owned SDK builder requires isolated Windows driver')
 class ParentSDKEnvironmentTests(unittest.IsolatedAsyncioTestCase):
-    # Borrow the SDK fixture piece by piece so its own tests are not collected here.
+    # Take the SDK fixture's helpers one at a time so its tests are not collected again.
     _sdk_tests = sdk_fixture.NativeSDKTests
     asyncSetUp = _sdk_tests.asyncSetUp
     asyncTearDown = _sdk_tests.asyncTearDown
@@ -31,35 +31,41 @@ class ParentSDKEnvironmentTests(unittest.IsolatedAsyncioTestCase):
     connect = _sdk_tests.connect
 
     def query_entry(self):
-        return next(entry for entry in self.owner._entries if entry['purpose'] == 'query')
+        queries = [item for item in self.owner._entries if item['purpose'] == 'query']
+        return queries[0]
 
     async def test_actual_owned_sdk_query_dispatch_matches_purpose_specific_parent_environment(
         self,
     ):
-        from improvement_native_parent import _dispatch
+        import improvement_native_parent as native_parent
 
         await self.preflight()
-        transport = self.owner.transport(
+        owned = self.owner.transport(
             self.options(), query_policy=self.policy(), on_user_write=_ignore_user_write
         )
-        await self.connect(transport)
-        query = self.query_entry()
+        await self.connect(owned)
+        entry = self.query_entry()
 
-        # The borrowed fixture pins its source policy separately from its runtime pin,
-        # so only that one parent input is aligned here. The argv, environment and
-        # captured dispatch the SDK produced are passed through untouched.
-        pin = {**self.owner._pin, 'profile_hash': self.owner._source_hash}
-        observed = {
+        # The borrowed fixture keeps its source policy apart from its runtime pin, so that
+        # single parent input is lined up here. Everything the SDK produced (argv,
+        # environment and the captured dispatch) goes through as is.
+        parent_pin = dict(self.owner._pin)
+        parent_pin['profile_hash'] = self.owner._source_hash
+        selected = {'sha256': parent_pin['cli_hash']}
+        observation = {
             'purpose': 'query',
-            'dispatch': copy.deepcopy(query['dispatch']),
-            'image': {'comparison': {'selected': {'sha256': pin['cli_hash']}}},
+            'dispatch': copy.deepcopy(entry['dispatch']),
+            'image': {'comparison': {'selected': selected}},
         }
 
-        child_environment = query['environment']
-        self.assertNotEqual(query['dispatch']['environment_hash'], self.m._hash(self.env))
-        self.assertEqual(child_environment['CLAUDE_CODE_ENTRYPOINT'], 'sdk-py')
-        self.assertEqual(child_environment['PWD'], self.cwd)
-        self.assertIsNone(_dispatch(observed, pin, self.env, self.cwd, self.policy()))
+        env = entry['environment']
+        self.assertNotEqual(entry['dispatch']['environment_hash'], self.m._hash(self.env))
+        self.assertEqual(env['CLAUDE_CODE_ENTRYPOINT'], 'sdk-py')
+        self.assertEqual(env['PWD'], self.cwd)
+        verdict = native_parent._dispatch(
+            observation, parent_pin, self.env, self.cwd, self.policy()
+        )
+        self.assertIsNone(verdict)
 
 
 if __name__ == '__main__':

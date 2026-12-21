@@ -1,6 +1,6 @@
 """Throwaway integration of real file and owner authority over immutable skill views."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import json
 import os
@@ -26,7 +26,9 @@ UNPROTECTED_DACL = 0x20000000
 DACL_INFO = 4
 MAX_DESCRIPTOR_BYTES = 1048576
 
-SOURCE_DRIFT_ERRORS = (IM.ConflictError, PermissionError, IA.SourceError)
+ON_WINDOWS = os.name == 'nt'
+REFUSAL_ERRORS = (IM.ConflictError, PermissionError)
+SOURCE_DRIFT_ERRORS = (*REFUSAL_ERRORS, IA.SourceError)
 OWNER_REPORT_HEADER = b'---\nname: Owner report\n'
 CRLF_BOM_BODY = b'\xef\xbb\xbfOwner report description.\r\nRetain owner rules.\r\n'
 
@@ -84,13 +86,19 @@ def restore_native_dacl(path, original_hash):
     protection = PROTECTED_DACL if control.value & SE_DACL_PROTECTED else UNPROTECTED_DACL
     restore_flags = DACL_INFO | protection
 
-    def restore():
+    def put_dacl_back():
         if not set_security(str(path), restore_flags, descriptor):
             fail_with_last_error()
         if _acl_hash(path) != original_hash:
             raise AssertionError('Owned temporary DACL did not restore exactly')
 
-    return restore
+    return put_dacl_back
+
+
+def assert_freeze_denied(case, views, reason):
+    """Freezing ``views`` must fail with a PermissionError that mentions ``reason``."""
+    with case.assertRaisesRegex(PermissionError, reason):
+        case.freeze(views)
 
 
 def forbid_blob_reads(fixture, reason):
@@ -122,7 +130,7 @@ class FileAuthorityTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase
         views = self.frozen_views()
         skill = self.f.f.f.skill
         bytes_before = skill.read_bytes()
-        if os.name == 'nt':
+        if ON_WINDOWS:
             acl_before = _acl_hash(skill)
             self.addCleanup(restore_native_dacl(skill, acl_before))
             subprocess.run(
@@ -155,7 +163,7 @@ class FileAuthorityTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase
         skill.parent.mkdir()
         (parked / skill.name).rename(skill)
         self.assertEqual(skill.stat().st_ino, inode_before)
-        with self.assertRaises((IM.ConflictError, PermissionError)):
+        with self.assertRaises(REFUSAL_ERRORS):
             self.load_candidate(views)
 
     async def test_skill_directory_behind_a_symlink_or_junction_never_resolves(self):
@@ -171,13 +179,13 @@ class FileAuthorityTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase
             self.assertTrue(parked.resolve().is_relative_to(root))
             if skill_dir.is_symlink():
                 skill_dir.unlink()
-            elif os.name == 'nt' and skill_dir.is_junction():
+            elif ON_WINDOWS and skill_dir.is_junction():
                 os.rmdir(skill_dir)
             self.assertFalse(skill_dir.exists(), 'Unexpected real directory must not be removed')
             parked.rename(skill_dir)
 
         self.addCleanup(put_directory_back)
-        if os.name == 'nt':
+        if ON_WINDOWS:
             junction = ['cmd.exe', '/c', 'mklink', '/J', str(skill_dir), str(parked)]
             with patch.object(subprocess, 'Popen', _REAL_POPEN):
                 _REAL_RUN(junction, check=True, capture_output=True)
@@ -192,7 +200,7 @@ class FileAuthorityTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase
         views = self.frozen_views()
         own_brain = Path(self.owner.brain_id)
         lookalike = own_brain.with_name('Brain')
-        if os.name != 'nt':
+        if not ON_WINDOWS:
             # Case-sensitive file systems get a real second brain with the same skill bytes.
             lookalike.mkdir()
             copied_skill = lookalike / 'skills' / 'report' / 'SKILL.md'
@@ -202,35 +210,32 @@ class FileAuthorityTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase
         intruder = Principal('owner', 'owner', str(lookalike))
         with forbid_blob_reads(self, 'Foreign brain cannot decrypt'):
             self.assertIsNone(views.read_existing(intruder, self.comparison['id']))
-            with self.assertRaises(PermissionError):
-                self.load_candidate(views, intruder)
+            self.assertRaises(PermissionError, self.load_candidate, views, intruder)
 
     def deny_during_binding_write(self, interfere):
         """Run ``interfere`` right after the binding blob is written; the freeze must fail."""
         views = self.views_service()
-        snapshot = self.counts()
-        generation = self.generation()
-        real_write = self.assets.blobs.write
-        interfered = False
+        rows_at_start = self.counts()
+        start_generation = self.generation()
+        original_write = self.assets.blobs.write
+        fired = []
 
         def write_then_interfere(brain, raw):
-            nonlocal interfered
-            digest = real_write(brain, raw)
-            written = json.loads(raw)
-            is_binding = written.get('evidence_class') == 'technical' and 'views' in written
-            if is_binding and not interfered:
-                interfered = True
+            blob_ref = original_write(brain, raw)
+            payload = json.loads(raw)
+            if payload.get('evidence_class') == 'technical' and 'views' in payload and not fired:
+                fired.append(True)
                 interfere()
-            return digest
+            return blob_ref
 
         with (
             patch.object(self.assets.blobs, 'write', side_effect=write_then_interfere),
             self.assertRaises(SOURCE_DRIFT_ERRORS),
         ):
-            self.freeze(views, generation=generation)
-        self.assertTrue(interfered)
-        self.assertEqual(self.counts(), snapshot)
-        self.assertEqual(self.generation(), generation)
+            self.freeze(views, generation=start_generation)
+        self.assertTrue(fired)
+        self.assertEqual(self.counts(), rows_at_start)
+        self.assertEqual(self.generation(), start_generation)
 
     async def test_revoking_while_the_binding_is_written_leaves_no_pair_and_no_call(self):
         def revoke():
@@ -251,25 +256,24 @@ class FileAuthorityTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase
         views = self.frozen_views()
         stored = views.read_existing(self.owner, self.comparison['id'])
         baseline_manifest = stored['views']['baseline']['manifest_hash']
-        real_read = self.assets.blobs.read
-        edited = False
+        original_read = self.assets.blobs.read
+        edits = []
 
         def read_then_edit_protected(brain, reference):
-            nonlocal edited
-            raw = real_read(brain, reference)
-            if reference == baseline_manifest and not edited:
-                edited = True
+            plaintext = original_read(brain, reference)
+            if reference == baseline_manifest and not edits:
+                edits.append(reference)
                 self.f.f.f.protected.write_bytes(
                     b'Changed actual owner instructions during view read.\n'
                 )
-            return raw
+            return plaintext
 
         with (
             patch.object(self.assets.blobs, 'read', side_effect=read_then_edit_protected),
-            self.assertRaises((IM.ConflictError, PermissionError)),
+            self.assertRaises(REFUSAL_ERRORS),
         ):
             self.load_candidate(views)
-        self.assertTrue(edited)
+        self.assertTrue(edits)
 
     async def test_an_existing_legacy_trial_link_blocks_binding_views_afterwards(self):
         from improvement_claude import ClaudeTrialAdapter
@@ -295,12 +299,12 @@ class FileAuthorityTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase
                 expected_generation=self.generation(),
                 event_key='views-actual-legacy-baseline-slot',
             )
-        with closing(self.assets.store._conn()) as connection:
-            link = connection.execute(
+        with closing(self.assets.store._conn()) as db:
+            legacy_link = db.execute(
                 'SELECT 1 FROM improvement_experiment_trial_links WHERE trial_id=?',
                 (admitted.trial_id,),
             ).fetchone()
-            self.assertIsNotNone(link)
+            self.assertIsNotNone(legacy_link)
         views = self.views_service()
         snapshot = self.counts()
         with (
@@ -317,7 +321,7 @@ class MeaningFixture(sources.SourceFixture):
     assessment_verdict = 'owner_required'
 
     async def service(self):
-        return await sources.SourceFixture.service(self, verdict=self.assessment_verdict)
+        return await super().service(verdict=self.assessment_verdict)
 
     def owner_passes(self, reason, event_key):
         semantic_evidence = self.semantic_subject.current_evidence(self.owner, self.proposal['id'])
@@ -337,8 +341,7 @@ class OwnerMeaningTests(MeaningFixture, unittest.IsolatedAsyncioTestCase):
     async def test_open_meaning_question_blocks_freeze_until_the_owner_decides(self):
         views = self.views_service()
         snapshot = self.counts()
-        with self.assertRaisesRegex(PermissionError, 'owner_required'):
-            self.freeze(views)
+        assert_freeze_denied(self, views, 'owner_required')
         self.assertEqual(self.counts(), snapshot)
         owner_event_key = 'views-synthetic-exact-owner-meaning'
         self.owner_passes(
@@ -366,8 +369,7 @@ class NegativeMeaningTests(MeaningFixture, unittest.IsolatedAsyncioTestCase):
             'Synthetic disagreement cannot erase a negative model assessment.',
             'views-owner-cannot-erase-model-negative',
         )
-        with self.assertRaisesRegex(PermissionError, 'semantic_rejected'):
-            self.freeze(views)
+        assert_freeze_denied(self, views, 'semantic_rejected')
         self.assertEqual(self.counts(), snapshot)
 
 
@@ -379,7 +381,7 @@ class ByteFidelityFixture(sources.SourceFixture):
 
     def setUp(self):
         with patch_initial_skill_bytes(self.rewrite_skill):
-            sources.SourceFixture.setUp(self)
+            super().setUp()
 
     def load_both(self):
         views = self.views_service()
@@ -427,16 +429,20 @@ class DependencyFixture(sources.SourceFixture):
 
         real_capture = host.capture_source
 
+        def add_helper_once(root):
+            skill_md = Path(root) / 'skills/report/SKILL.md'
+            mention = f'Use {self.helper_ref}\n'.encode()
+            text = skill_md.read_bytes()
+            if mention in text:
+                return
+            helper_file = skill_md.parent / self.helper_ref
+            helper_file.parent.mkdir(parents=True)
+            helper_file.write_bytes(b'Declared helper data; never execute this fixture.\n')
+            skill_md.write_bytes(text + mention)
+
         def capture_with_helper(root, kind, slug, **kwargs):
-            if kind == 'skill' and slug == 'report':
-                skill = Path(root) / 'skills/report/SKILL.md'
-                mention = ('Use ' + self.helper_ref + '\n').encode()
-                current = skill.read_bytes()
-                if mention not in current:
-                    helper = skill.parent / self.helper_ref
-                    helper.parent.mkdir(parents=True)
-                    helper.write_bytes(b'Declared helper data; never execute this fixture.\n')
-                    skill.write_bytes(current + mention)
+            if (kind, slug) == ('skill', 'report'):
+                add_helper_once(root)
             return real_capture(root, kind, slug, **kwargs)
 
         def granted_context(fixture, principal, surface, targets):
@@ -450,12 +456,12 @@ class DependencyFixture(sources.SourceFixture):
 
         self.enterContext(patch.object(host, 'capture_source', side_effect=capture_with_helper))
         self.enterContext(patch.object(host.HostSnapshotTests, 'context_capture', granted_context))
-        sources.SourceFixture.setUp(self)
+        super().setUp()
 
     def body_patch(self, replacement=None):
         if replacement is None:
             replacement = f'Retain owner rules.\nCheck the subtotal.\nUse {self.helper_ref}\n'
-        return sources.SourceFixture.body_patch(self, replacement)
+        return super().body_patch(replacement)
 
     def helper_path(self):
         return self.f.f.f.skill.parent / self.helper_ref
@@ -475,7 +481,7 @@ class GrantedDependencyTests(DependencyFixture, unittest.IsolatedAsyncioTestCase
         self.assertEqual(len(resolved_view.manifest['assets']), 1)
         # Editing the granted helper after the freeze must break resolution.
         self.helper_path().write_bytes(b'Unreviewed dependency data change.\n')
-        with self.assertRaises((IM.ConflictError, PermissionError)):
+        with self.assertRaises(REFUSAL_ERRORS):
             views.load_current(self.owner, self.comparison['id'], 'candidate')
 
 
@@ -507,8 +513,7 @@ class ExecutableDependencyTests(DependencyFixture, unittest.IsolatedAsyncioTestC
     async def test_named_python_helper_blocks_even_a_body_only_change(self):
         views = self.views_service()
         snapshot = self.counts()
-        with self.assertRaisesRegex(PermissionError, 'dependencies_unresolved'):
-            self.freeze(views)
+        assert_freeze_denied(self, views, 'dependencies_unresolved')
         self.assertEqual(self.counts(), snapshot)
 
 

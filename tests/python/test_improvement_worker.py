@@ -1,18 +1,19 @@
-"""The isolated trial worker: its start protocol and how its process tree is cleaned up.
+"""Trial worker isolation: the start handshake and the cleanup of the worker's process tree.
 
-No provider or model is ever called; engines and adapters are local stand-ins.
-`WorkerProcessTests().payload()` is reused by the runtime qualification test, so it
-must keep working on an instance that never ran setUp.
+Nothing here reaches a provider or a model; every engine and adapter is a local fake. The
+runtime qualification test builds its input with `WorkerProcessTests().payload()`, on an
+instance whose setUp never ran, so `payload` must not depend on setUp.
 
-Run with `--crash-parent` the file acts as a helper parent that spawns a sleeping
-child, prints its pid and exits at once, leaving the child behind.
+Started with `--crash-parent`, this file turns into a throwaway parent process: it launches a
+sleeping child, prints that child's pid and exits immediately, orphaning the child.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import SERVER  # noqa: F401
 
-import importlib.util
 import asyncio
 import hashlib
+import importlib
+import importlib.util
 import io
 import json
 import os
@@ -22,72 +23,106 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
+# The worker and its dependencies read these at import time, so they are set first.
 SCRATCH_ROOT = Path(tempfile.mkdtemp(prefix='improvement-worker-'))
-os.environ['NAOTA_STATE_DIR'] = str(SCRATCH_ROOT / 'state')
-os.environ['BRAINS_DIR'] = str(SCRATCH_ROOT / 'brains')
-os.environ['OBSIDIAN_VAULT_PATH'] = str(SCRATCH_ROOT / 'vault')
-os.environ['BRAIN_PATH'] = str(SCRATCH_ROOT / 'brain')
-os.environ['SOURCES_PATH'] = str(SCRATCH_ROOT / 'sources')
+for variable, folder in (
+    ('NAOTA_STATE_DIR', 'state'),
+    ('BRAINS_DIR', 'brains'),
+    ('OBSIDIAN_VAULT_PATH', 'vault'),
+    ('BRAIN_PATH', 'brain'),
+    ('SOURCES_PATH', 'sources'),
+):
+    os.environ[variable] = str(SCRATCH_ROOT / folder)
 
-if importlib.util.find_spec('improvement_worker'):
-    import improvement_worker as IW
-else:
-    IW = None
+HAS_WORKER = importlib.util.find_spec('improvement_worker') is not None
+IW = importlib.import_module('improvement_worker') if HAS_WORKER else None
 
 EXACT_RESULT = 'Exact result\r\n'
 ACCURACY_RULE = 'Accuracy must be verified against the authorized fixture.'
-VERIFIED_CAPABILITY = {'supported': True, 'capability_hash': 'c' * 64}
+GOOD_CAPABILITY_HASH = 'c' * 64
+VERIFIED_CAPABILITY = {'supported': True, 'capability_hash': GOOD_CAPABILITY_HASH}
 SYNCHRONIZE = 0x100000
+WORKER_SCRIPT = 'improvement_worker.py'
+NO_EXECUTOR = 'Parent trial executor is missing'
+NO_PROTOCOL = 'Worker execution protocol is missing'
 
 
-def text_digest(text):
+def claude_module():
+    return importlib.import_module('improvement_claude')
+
+
+def sandbox_module():
+    return importlib.import_module('improvement_sandbox')
+
+
+def store_hash(value):
+    return importlib.import_module('improvement_store')._hash(value)
+
+
+def sha256_of(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def public_contract():
+def is_worker_command(command):
+    return str(command[-1]).endswith(WORKER_SCRIPT)
+
+
+def output_contract():
+    """Public contract: one file-exists gate plus one independently checked business rule."""
+    file_gate = {
+        'id': 'shape',
+        'category': 'mandatory',
+        'critical': True,
+        'description': 'Return the final artifact.',
+        'kind': 'file_exists',
+        'config': {'path': 'result.txt'},
+    }
+    accuracy_gate = {
+        'id': 'accuracy',
+        'category': 'business',
+        'critical': True,
+        'description': ACCURACY_RULE,
+        'kind': 'independent_check',
+    }
     return {
         'version': 1,
         'objective': 'Report input accurately.',
         'output': {'kind': 'text', 'path': 'result.txt', 'media_type': 'text/plain'},
-        'criteria': [
-            {
-                'id': 'shape',
-                'category': 'mandatory',
-                'critical': True,
-                'description': 'Return the final artifact.',
-                'kind': 'file_exists',
-                'config': {'path': 'result.txt'},
-            },
-            {
-                'id': 'accuracy',
-                'category': 'business',
-                'critical': True,
-                'description': ACCURACY_RULE,
-                'kind': 'independent_check',
-            },
-        ],
+        'criteria': [file_gate, accuracy_gate],
     }
 
 
-def start_ack(payload, trial_id='trial-a'):
+def host_ack(payload, trial_id='trial-a'):
+    receipt = payload['receipt']
     return {
         'type': 'engine_start_ack',
         'trial_id': trial_id,
         'attempt': 1,
-        'input_hash': payload['receipt']['input_hash'],
+        'input_hash': receipt['input_hash'],
+    }
+
+
+def execute_request(pin, deadline_at):
+    return {
+        'version': 1,
+        'trial_id': 'trial-a',
+        'attempt': 1,
+        'deadline_at': deadline_at,
+        'engine_config_hash': store_hash(pin),
+        'capability_hash': GOOD_CAPABILITY_HASH,
     }
 
 
 class CapabilityAdapter:
-    """Adapter stand-in that reports a fixed capability hash."""
+    """Fake adapter whose verification always reports `capability_hash`."""
 
-    capability_hash = 'c' * 64
+    capability_hash = GOOD_CAPABILITY_HASH
 
     def __init__(self, pin):
-        pass
+        self.pin = pin
 
     def verify(self):
         return {'supported': True, 'capability_hash': self.capability_hash}
@@ -97,32 +132,59 @@ class DriftedCapabilityAdapter(CapabilityAdapter):
     capability_hash = 'd' * 64
 
 
-def wait_until_gone_on_posix(pid, seconds=5):
-    """True once the pid is gone or a zombie; a reparented zombie is already dead."""
-    give_up_at = time.monotonic() + seconds
-    while time.monotonic() < give_up_at:
-        stat_file = Path(f'/proc/{pid}/stat')
-        if not stat_file.exists() or stat_file.read_text().split()[2] == 'Z':
+class ScriptedWorkerProcess:
+    """Popen look-alike whose stdout replays prepared worker packets and that exits cleanly."""
+
+    pid = 987654321
+
+    def __init__(self, stdout_bytes):
+        self.returncode = None
+        self.stdin, self.stdout, self.stderr = io.BytesIO(), io.BytesIO(stdout_bytes), io.BytesIO()
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        self.returncode = 0
+        return self.returncode
+
+
+def pipes_of(child):
+    return (child.stdin, child.stdout, child.stderr)
+
+
+def reap(process):
+    """Kill `process` if it is still running and collect its exit status."""
+    if process.poll() is None:
+        process.kill()
+    process.wait(timeout=5)
+
+
+def posix_process_ended(pid, seconds=5):
+    """Poll /proc until `pid` is gone or a zombie (an adopted zombie counts as dead)."""
+    stop_at = time.monotonic() + seconds
+    status_path = Path(f'/proc/{pid}/stat')
+    while time.monotonic() < stop_at:
+        if not status_path.exists() or status_path.read_text().split()[2] == 'Z':
             return True
         time.sleep(0.02)
     return False
 
 
-def trial_request(pin, deadline_at):
-    from improvement_store import _hash
+def windows_wait_for_exit(pid, close_group, case):
+    """Open `pid` with SYNCHRONIZE, run `close_group`, then require the process to end in 5s."""
+    import ctypes
+    from ctypes import wintypes
 
-    return {
-        'version': 1,
-        'trial_id': 'trial-a',
-        'attempt': 1,
-        'deadline_at': deadline_at,
-        'engine_config_hash': _hash(pin),
-        'capability_hash': 'c' * 64,
-    }
-
-
-def child_streams(child):
-    return (child.stdin, child.stdout, child.stderr)
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    raw_handle = kernel.OpenProcess(SYNCHRONIZE, False, pid)
+    case.assertTrue(raw_handle)
+    try:
+        close_group()
+        case.assertEqual(kernel.WaitForSingleObject(wintypes.HANDLE(raw_handle), 5000), 0)
+    finally:
+        kernel.CloseHandle(wintypes.HANDLE(raw_handle))
 
 
 class WorkerProcessTests(unittest.TestCase):
@@ -130,60 +192,68 @@ class WorkerProcessTests(unittest.TestCase):
         self.assertIsNotNone(IW, 'Fresh trial worker and process ownership are missing')
 
     def payload(self):
-        """A prepared workspace receipt plus the engine pin the worker will check."""
-        from improvement_sandbox import TrialWorkspace
-        from improvement_store import _hash
-        import improvement_claude as IC
-
-        workspace = Path(tempfile.mkdtemp(prefix='inputs-', dir=SCRATCH_ROOT))
-        engine_pin = {
+        """Prepare a trial workspace and return its receipt with the engine pin to verify."""
+        root = Path(tempfile.mkdtemp(prefix='inputs-', dir=SCRATCH_ROOT))
+        pin = {
             'version': 1,
             'provider': 'anthropic-cli',
             'engine_id': 'claude-sdk',
             'model': 'claude-opus-5-5',
             'reasoning': 'medium',
-            'cli_path': str(workspace / 'unused-native'),
+            'cli_path': str(root / 'unused-native'),
             'cli_hash': 'a' * 64,
             'cli_version': '2.1.304',
             'sdk_version': '0.2.116',
-            'profile_version': IC.PROFILE_VERSION,
+            'profile_version': claude_module().PROFILE_VERSION,
             'profile_hash': 'b' * 64,
         }
-        contract = public_contract()
-        skill_asset = {
-            'id': 'revision-a',
-            'path': 'skills/report/SKILL.md',
-            'hash': text_digest('Full skill'),
-            'content': 'Full skill',
-        }
-        input_manifest = {
+        contract = output_contract()
+        owner_rules = 'Full owner rules'
+        manifest = {
             'version': 1,
             'brain_id': 'brain-a',
-            'bundle_hash': text_digest('bundle'),
-            'engine_config_hash': _hash(engine_pin),
-            'contract_hash': text_digest('contract'),
-            'grant_hash': text_digest('grant'),
+            'bundle_hash': sha256_of('bundle'),
+            'engine_config_hash': store_hash(pin),
+            'contract_hash': sha256_of('contract'),
+            'grant_hash': sha256_of('grant'),
             'baseline_context': {
-                'content': 'Full owner rules',
-                'hash': text_digest('Full owner rules'),
+                'content': owner_rules,
+                'hash': sha256_of(owner_rules),
                 'coverage': 'complete',
             },
-            'public_contract': {'content': contract, 'hash': _hash(contract)},
-            'assets': [skill_asset],
+            'public_contract': {'content': contract, 'hash': store_hash(contract)},
+            'assets': [
+                {
+                    'id': 'revision-a',
+                    'path': 'skills/report/SKILL.md',
+                    'hash': sha256_of('Full skill'),
+                    'content': 'Full skill',
+                }
+            ],
             'case': {'id': 'case-a', 'task': 'Return final text', 'fixtures': []},
             'learning_origin': 'trial',
         }
-        receipt = TrialWorkspace(workspace).prepare('trial-a', 1, input_manifest)
         return {
             'version': 1,
-            'config_pin': engine_pin,
-            'workspace_root': str(workspace),
-            'receipt': receipt,
-            'capability_hash': 'c' * 64,
+            'config_pin': pin,
+            'workspace_root': str(root),
+            'receipt': sandbox_module().TrialWorkspace(root).prepare('trial-a', 1, manifest),
+            'capability_hash': GOOD_CAPABILITY_HASH,
         }
 
+    def run_worker(self, payload, acknowledge, emit, adapter, engine):
+        return asyncio.run(
+            IW.run_request(
+                payload, acknowledge, emit, adapter_factory=adapter, engine_factory=engine
+            )
+        )
+
+    def require_executor(self):
+        trial_adapter = claude_module().ClaudeTrialAdapter
+        self.assertTrue(hasattr(trial_adapter, 'execute'), NO_EXECUTOR)
+
     def test_orphaned_grandchild_dies_when_the_worker_group_closes(self):
-        helper_parent = subprocess.Popen(
+        parent = subprocess.Popen(
             [sys.executable, str(Path(__file__).resolve()), '--crash-parent'],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -192,129 +262,99 @@ class WorkerProcessTests(unittest.TestCase):
             start_new_session=os.name != 'nt',
             creationflags=IW.process_flags(),
         )
-        group = IW.WorkerGroup(helper_parent.pid)
+        worker_group = IW.WorkerGroup(parent.pid)
         try:
-            printed, errors = helper_parent.communicate('spawn\n', timeout=10)
-            self.assertEqual(helper_parent.returncode, 0, errors)
-            orphan_pid = int(printed.strip())
+            out_text, err_text = parent.communicate('spawn\n', timeout=10)
+            self.assertEqual(parent.returncode, 0, err_text)
+            grandchild = int(out_text.strip())
             if os.name == 'nt':
-                import ctypes
-                from ctypes import wintypes
-
-                kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-                kernel32.OpenProcess.restype = wintypes.HANDLE
-                handle = kernel32.OpenProcess(SYNCHRONIZE, False, orphan_pid)
-                self.assertTrue(handle)
-                try:
-                    group.close()
-                    wait_result = kernel32.WaitForSingleObject(wintypes.HANDLE(handle), 5000)
-                    self.assertEqual(wait_result, 0)
-                finally:
-                    kernel32.CloseHandle(wintypes.HANDLE(handle))
+                windows_wait_for_exit(grandchild, worker_group.close, self)
             else:
-                group.close()
-                if not wait_until_gone_on_posix(orphan_pid):
+                worker_group.close()
+                if not posix_process_ended(grandchild):
                     self.fail('Trial descendant survived group cleanup')
         finally:
-            group.close()
-            if helper_parent.poll() is None:
-                helper_parent.kill()
-            helper_parent.wait(timeout=5)
+            worker_group.close()
+            reap(parent)
 
     def test_engine_query_waits_for_the_matching_host_acknowledgement(self):
-        self.assertTrue(hasattr(IW, 'run_request'), 'Worker execution protocol is missing')
+        self.assertTrue(hasattr(IW, 'run_request'), NO_PROTOCOL)
         payload = self.payload()
-        emitted = []
-        steps = []
-        test = self
+        sent_events = []
+        timeline = []
+        case = self
 
-        class RecordingEngine:
+        class PromptCheckingEngine:
             def __init__(self, **kwargs):
-                prompt = kwargs['system_prompt']
-                test.assertIn('Full owner rules', prompt)
-                test.assertIn('Full skill', prompt)
-                test.assertIn(ACCURACY_RULE, prompt)
-                test.assertIn('"path":"result.txt"', prompt)
-                steps.append('engine_created')
+                system_prompt = kwargs['system_prompt']
+                for expected in ('Full owner rules', 'Full skill', ACCURACY_RULE):
+                    case.assertIn(expected, system_prompt)
+                case.assertIn('"path":"result.txt"', system_prompt)
+                timeline.append('engine_created')
 
             async def query(self, prompt):
                 await self.trial_profile.before_query()
-                steps.append('model_query')
+                timeline.append('model_query')
                 yield {'type': 'artifact', 'content': EXACT_RESULT}
 
-        async def emit(event):
-            emitted.append(event)
+        async def record_event(event):
+            sent_events.append(event)
 
-        async def matching_ack():
-            steps.append('host_ack')
-            return start_ack(payload)
+        async def ack_this_trial():
+            timeline.append('host_ack')
+            return host_ack(payload)
 
-        async def foreign_ack():
-            return start_ack(payload, trial_id='another-trial')
+        async def ack_other_trial():
+            return host_ack(payload, trial_id='another-trial')
 
-        def run_with(acknowledge):
-            return asyncio.run(
-                IW.run_request(
-                    payload,
-                    acknowledge,
-                    emit,
-                    adapter_factory=CapabilityAdapter,
-                    engine_factory=RecordingEngine,
-                )
+        def attempt(acknowledge):
+            return self.run_worker(
+                payload, acknowledge, record_event, CapabilityAdapter, PromptCheckingEngine
             )
 
-        run_with(matching_ack)
-        self.assertEqual(steps, ['engine_created', 'host_ack', 'model_query'])
+        attempt(ack_this_trial)
+        self.assertEqual(timeline, ['engine_created', 'host_ack', 'model_query'])
         self.assertEqual(
-            [event['type'] for event in emitted],
+            [event['type'] for event in sent_events],
             ['worker_ready', 'engine_start_requested', 'engine_event', 'worker_complete'],
         )
-        self.assertEqual(emitted[2]['event']['content'], EXACT_RESULT)
+        self.assertEqual(sent_events[2]['event']['content'], EXACT_RESULT)
 
-        steps.clear()
+        timeline.clear()
         with self.assertRaisesRegex(ValueError, 'trial_engine_start_not_acknowledged'):
-            run_with(foreign_ack)
-        self.assertEqual(steps, ['engine_created'])
+            attempt(ack_other_trial)
+        self.assertEqual(timeline, ['engine_created'])
 
     def test_bad_capability_or_tampered_input_stops_before_any_engine(self):
-        self.assertTrue(hasattr(IW, 'run_request'), 'Worker execution protocol is missing')
+        self.assertTrue(hasattr(IW, 'run_request'), NO_PROTOCOL)
         payload = self.payload()
 
-        def engine_must_not_exist(**kwargs):
+        def forbidden_engine(**_engine_kwargs):
             self.fail('Engine constructed with unverified input')
 
-        async def ignore(*args):
+        async def swallow(*args):
             return None
 
-        def run_with(adapter_class):
-            return asyncio.run(
-                IW.run_request(
-                    payload,
-                    ignore,
-                    ignore,
-                    adapter_factory=adapter_class,
-                    engine_factory=engine_must_not_exist,
-                )
+        def attempt():
+            return self.run_worker(
+                payload, swallow, swallow, DriftedCapabilityAdapter, forbidden_engine
             )
 
         with self.assertRaisesRegex(ValueError, 'trial_capability_drift'):
-            run_with(DriftedCapabilityAdapter)
-        input_file = Path(payload['receipt']['input_path'])
-        input_file.chmod(0o600)
-        input_file.write_text('{}')
-        with self.assertRaises(ValueError):
-            run_with(DriftedCapabilityAdapter)
+            attempt()
+        tampered = Path(payload['receipt']['input_path'])
+        tampered.chmod(0o600)
+        tampered.write_text('{}')
+        self.assertRaises(ValueError, attempt)
 
     def test_parent_saves_the_start_before_acking_and_launches_a_clean_child(self):
-        import improvement_claude as IC
-
-        self.assertTrue(
-            hasattr(IC.ClaudeTrialAdapter, 'execute'), 'Parent trial executor is missing'
-        )
+        IC = claude_module()
+        self.require_executor()
         payload = self.payload()
-        identity = {key: payload['receipt'][key] for key in ('trial_id', 'attempt', 'input_hash')}
-        worker_packets = [
-            {'type': 'worker_ready', **identity, 'capability_hash': 'c' * 64},
+        receipt = payload['receipt']
+        identity = {field: receipt[field] for field in ('trial_id', 'attempt', 'input_hash')}
+        packets = [
+            {'type': 'worker_ready', **identity, 'capability_hash': GOOD_CAPABILITY_HASH},
             {'type': 'engine_start_requested', **identity},
             {
                 'type': 'engine_event',
@@ -323,222 +363,199 @@ class WorkerProcessTests(unittest.TestCase):
             },
             {'type': 'worker_complete', **identity, 'fixture_events': [], 'tool_denials': []},
         ]
-        stdout_lines = [
-            json.dumps({'version': 1, 'sequence': number, **packet}).encode() + b'\n'
-            for number, packet in enumerate(worker_packets, 1)
-        ]
+        stream = b''.join(
+            json.dumps({'version': 1, 'sequence': index, **packet}).encode() + b'\n'
+            for index, packet in enumerate(packets, 1)
+        )
+        fake_worker = ScriptedWorkerProcess(stream)
+        persisted = []
+        seen_env = {}
+        original_popen = IC.subprocess.Popen
 
-        class ScriptedWorker:
-            pid = 987654321
-            returncode = None
-
-            def __init__(self):
-                self.stdin = io.BytesIO()
-                self.stdout = io.BytesIO(b''.join(stdout_lines))
-                self.stderr = io.BytesIO()
-
-            def poll(self):
-                return self.returncode
-
-            def wait(self, timeout=None):
-                self.returncode = 0
-                return 0
-
-        worker = ScriptedWorker()
-        saved_starts = []
-        child_environment = {}
-        real_popen = IC.subprocess.Popen
-
-        def popen_worker(*args, **kwargs):
+        def launch(*args, **kwargs):
             command = args[0]
-            if not str(command[-1]).endswith('improvement_worker.py'):
-                return real_popen(*args, **kwargs)
+            if not is_worker_command(command):
+                return original_popen(*args, **kwargs)
             self.assertIn(
                 '-I', command, 'Worker must ignore ambient Python paths and user startup modules'
             )
-            child_environment.update(kwargs['env'])
-            return worker
+            seen_env.update(kwargs['env'])
+            return fake_worker
 
-        async def save_start():
-            self.assertNotIn(b'engine_start_ack', worker.stdin.getvalue())
-            saved_starts.append('persisted')
+        async def record_start():
+            self.assertNotIn(b'engine_start_ack', fake_worker.stdin.getvalue())
+            persisted.append('persisted')
 
-        async def collect_events():
+        async def run_execute():
             adapter = IC.ClaudeTrialAdapter(
                 payload['config_pin'],
                 workspace_root=Path(payload['workspace_root']),
-                before_engine_start=save_start,
+                before_engine_start=record_start,
             )
-            request = trial_request(payload['config_pin'], time.time() + 20)
+            trial = execute_request(payload['config_pin'], time.time() + 20)
             with (
                 patch.object(adapter, 'verify', return_value=VERIFIED_CAPABILITY),
-                patch.object(IC.subprocess, 'Popen', side_effect=popen_worker),
-                patch.object(IW, 'WorkerGroup') as group_class,
+                patch.object(IC.subprocess, 'Popen', side_effect=launch),
+                patch.object(IW, 'WorkerGroup') as fake_group,
             ):
-                events = [event async for event in adapter.execute(request, payload['receipt'])]
-                group_class.return_value.close.assert_called_once()
-            return events
+                collected = [event async for event in adapter.execute(trial, receipt)]
+                fake_group.return_value.close.assert_called_once()
+            return collected
 
-        host_secrets = {
+        leaked_on_purpose = {
             'ANTHROPIC_API_KEY': 'do-not-pass-host-secret',
             'X_NAOTA_TURN': 'owner-turn',
         }
-        with patch.dict(os.environ, host_secrets):
-            events = asyncio.run(collect_events())
-        self.assertEqual(saved_starts, ['persisted'])
-        self.assertNotIn('ANTHROPIC_API_KEY', child_environment)
-        self.assertNotIn('X_NAOTA_TURN', child_environment)
-        engine_event = next(event for event in events if event['type'] == 'engine_event')
-        self.assertEqual(engine_event['event']['content'], EXACT_RESULT)
+        with patch.dict(os.environ, leaked_on_purpose):
+            events = asyncio.run(run_execute())
+        self.assertEqual(persisted, ['persisted'])
+        for secret_name in leaked_on_purpose:
+            self.assertNotIn(secret_name, seen_env)
+        first_engine_event = next(event for event in events if event['type'] == 'engine_event')
+        self.assertEqual(first_engine_event['event']['content'], EXACT_RESULT)
 
     def test_adapter_without_a_start_hook_refuses_to_launch(self):
-        import improvement_claude as IC
-
-        self.assertTrue(
-            hasattr(IC.ClaudeTrialAdapter, 'execute'), 'Parent trial executor is missing'
-        )
+        IC = claude_module()
+        self.require_executor()
         payload = self.payload()
 
-        async def try_execute():
-            adapter = IC.ClaudeTrialAdapter(payload['config_pin'])
-            with patch.object(
-                IC.subprocess, 'Popen', side_effect=AssertionError('Unbound worker launch')
-            ):
-                return [event async for event in adapter.execute({}, payload['receipt'])]
+        async def run_execute():
+            unbound = IC.ClaudeTrialAdapter(payload['config_pin'])
+            refuse_launch = AssertionError('Unbound worker launch')
+            with patch.object(IC.subprocess, 'Popen', side_effect=refuse_launch):
+                return [event async for event in unbound.execute({}, payload['receipt'])]
 
         with self.assertRaisesRegex(ValueError, 'trial_start_boundary_unbound'):
-            asyncio.run(try_execute())
+            asyncio.run(run_execute())
 
     def test_worker_entrypoint_does_not_load_python_files_from_the_workspace(self):
-        from improvement_sandbox import worker_environment
-
-        workspace = Path(tempfile.mkdtemp(prefix='python-isolation-', dir=SCRATCH_ROOT))
-        (workspace / 'tmp').mkdir()
-        canary = workspace / 'ambient-startup-ran'
-        (workspace / 'sitecustomize.py').write_text(
-            'from pathlib import Path\nPath(' + repr(str(canary)) + ").write_text('ambient')\n"
-        )
-        (workspace / 'winproc.py').write_text(
-            "raise RuntimeError('Loaded a workspace module instead of the host module')\n"
-        )
-        environment = worker_environment(workspace, auth_home=workspace / 'empty-auth')
-        # Point PYTHONPATH at the workspace on purpose, in case env filtering ever regresses.
-        environment['PYTHONPATH'] = str(workspace)
-        completed = subprocess.run(
-            [sys.executable, '-I', '-X', 'utf8', str(SERVER / 'improvement_worker.py')],
+        root = Path(tempfile.mkdtemp(prefix='python-isolation-', dir=SCRATCH_ROOT))
+        (root / 'tmp').mkdir()
+        marker = root / 'ambient-startup-ran'
+        planted = {
+            'sitecustomize.py': 'from pathlib import Path\nPath('
+            + repr(str(marker))
+            + ").write_text('ambient')\n",
+            'winproc.py': "raise RuntimeError('Loaded a workspace module instead of the host module')\n",
+        }
+        for name, source in planted.items():
+            (root / name).write_text(source)
+        env = sandbox_module().worker_environment(root, auth_home=root / 'empty-auth')
+        # Deliberately aim PYTHONPATH at the workspace so a lapse in env filtering would show.
+        env['PYTHONPATH'] = str(root)
+        result = subprocess.run(
+            [sys.executable, '-I', '-X', 'utf8', str(SERVER / WORKER_SCRIPT)],
             input=b'{"version":1}\n',
-            cwd=workspace,
-            env=environment,
+            cwd=root,
+            env=env,
             capture_output=True,
             timeout=15,
             creationflags=IW.process_flags(),
         )
-        self.assertEqual(completed.returncode, 1)
-        self.assertTrue(completed.stdout, completed.stderr.decode(errors='replace'))
-        self.assertEqual(json.loads(completed.stdout)['type'], 'worker_error')
-        self.assertFalse(canary.exists())
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stdout, result.stderr.decode(errors='replace'))
+        self.assertEqual(json.loads(result.stdout)['type'], 'worker_error')
+        self.assertFalse(marker.exists())
 
 
 class WorkerSpawnOwnershipTests(unittest.IsolatedAsyncioTestCase):
     async def cancel_twice(self, task):
-        for _ in range(2):
+        for _round in range(2):
             task.cancel()
             await asyncio.sleep(0.05)
 
     async def interrupt_spawn(self, *, timeout, interrupt_cleanup=False):
-        """Interrupt a trial while its worker is mid-spawn and check the child is still reaped.
+        """Interrupt a trial while its worker is being spawned; the child must still be reaped.
 
-        `timeout` lets the deadline expire instead of cancelling; `interrupt_cleanup`
-        also cancels again while the worker group is closing.
+        With `timeout` the deadline runs out instead of a cancel. With `interrupt_cleanup` the
+        task is cancelled once more while the worker group is shutting down.
         """
-        import improvement_claude as IC
-
+        IC = claude_module()
         payload = WorkerProcessTests().payload()
-        spawn_started = threading.Event()
-        let_spawn_finish = threading.Event()
-        close_started = threading.Event()
-        let_close_finish = threading.Event()
-        spawned_workers = []
-        real_popen = subprocess.Popen
-        real_group = IW.WorkerGroup
+        in_spawn = threading.Event()
+        spawn_gate = threading.Event()
+        in_close = threading.Event()
+        close_gate = threading.Event()
+        launched = []
+        original_popen = subprocess.Popen
+        real_group_class = IW.WorkerGroup
 
-        class SlowClosingGroup:
+        class GatedGroup:
             def __init__(self, pid, **kwargs):
-                self.inner = real_group(pid, **kwargs)
+                self.wrapped = real_group_class(pid, **kwargs)
 
             def close(self):
-                close_started.set()
-                if interrupt_cleanup and not let_close_finish.wait(10):
+                in_close.set()
+                if interrupt_cleanup and not close_gate.wait(10):
                     raise RuntimeError('test_close_barrier_expired')
-                self.inner.close()
+                self.wrapped.close()
 
-        def popen_and_pause(*args, **kwargs):
-            child = real_popen(*args, **kwargs)
-            if str(args[0][-1]).endswith('improvement_worker.py'):
-                spawned_workers.append(child)
-                spawn_started.set()
-                if not let_spawn_finish.wait(10):
+        def launch_and_hold(*args, **kwargs):
+            process = original_popen(*args, **kwargs)
+            if is_worker_command(args[0]):
+                launched.append(process)
+                in_spawn.set()
+                if not spawn_gate.wait(10):
                     raise RuntimeError('test_spawn_barrier_expired')
-            return child
+            return process
 
-        async def start_must_not_happen():
+        async def no_start_allowed():
             self.fail('An interrupted spawn must not release a query')
 
         adapter = IC.ClaudeTrialAdapter(
             payload['config_pin'],
             workspace_root=payload['workspace_root'],
-            before_engine_start=start_must_not_happen,
+            before_engine_start=no_start_allowed,
         )
-        request = trial_request(payload['config_pin'], time.time() + (0.6 if timeout else 20))
+        budget = 0.6 if timeout else 20
+        trial = execute_request(payload['config_pin'], time.time() + budget)
 
-        async def drain():
-            return [event async for event in adapter.execute(request, payload['receipt'])]
+        async def gather_events():
+            return [event async for event in adapter.execute(trial, payload['receipt'])]
 
-        task = None
+        running = None
         try:
             with (
                 patch.object(adapter, 'verify', return_value=VERIFIED_CAPABILITY),
-                patch.object(subprocess, 'Popen', side_effect=popen_and_pause),
-                patch.object(IW, 'WorkerGroup', side_effect=SlowClosingGroup) as group_class,
+                patch.object(subprocess, 'Popen', side_effect=launch_and_hold),
+                patch.object(IW, 'WorkerGroup', side_effect=GatedGroup) as group_spy,
             ):
-                task = asyncio.create_task(drain())
-                self.assertTrue(await asyncio.to_thread(spawn_started.wait, 5))
+                running = asyncio.create_task(gather_events())
+                self.assertTrue(await asyncio.to_thread(in_spawn.wait, 5))
                 if timeout:
-                    await asyncio.sleep(max(0, request['deadline_at'] - time.time()) + 0.1)
+                    await asyncio.sleep(max(0, trial['deadline_at'] - time.time()) + 0.1)
                 else:
-                    await self.cancel_twice(task)
+                    await self.cancel_twice(running)
                 self.assertFalse(
-                    task.done(), 'Cancellation returned before the spawned child was owned'
+                    running.done(), 'Cancellation returned before the spawned child was owned'
                 )
-                let_spawn_finish.set()
+                spawn_gate.set()
                 if interrupt_cleanup:
-                    self.assertTrue(await asyncio.to_thread(close_started.wait, 5))
-                    await self.cancel_twice(task)
+                    self.assertTrue(await asyncio.to_thread(in_close.wait, 5))
+                    await self.cancel_twice(running)
                     self.assertFalse(
-                        task.done(), 'Repeated cancellation interrupted owned worker cleanup'
+                        running.done(), 'Repeated cancellation interrupted owned worker cleanup'
                     )
-                    let_close_finish.set()
-                expected_error = TimeoutError if timeout else asyncio.CancelledError
-                with self.assertRaises(expected_error):
-                    await asyncio.wait_for(task, 5)
-                worker = spawned_workers[0]
-                group_class.assert_called_once()
-                self.assertEqual(group_class.call_args.args, (worker.pid,))
-                self.assertEqual(len(group_class.call_args.kwargs['recovery_fences']), 2)
-                self.assertEqual(group_class.call_args.kwargs['suspended'], sys.platform == 'win32')
-                self.assertIsNotNone(worker.poll(), 'Interrupted worker survived cleanup')
-                self.assertTrue(all(stream.closed for stream in child_streams(worker)))
+                    close_gate.set()
+                with self.assertRaises(TimeoutError if timeout else asyncio.CancelledError):
+                    await asyncio.wait_for(running, 5)
+                child = launched[0]
+                group_spy.assert_called_once()
+                call = group_spy.call_args
+                self.assertEqual(call.args, (child.pid,))
+                self.assertEqual(len(call.kwargs['recovery_fences']), 2)
+                self.assertEqual(call.kwargs['suspended'], sys.platform == 'win32')
+                self.assertIsNotNone(child.poll(), 'Interrupted worker survived cleanup')
+                self.assertTrue(all(pipe.closed for pipe in pipes_of(child)))
         finally:
-            let_spawn_finish.set()
-            let_close_finish.set()
-            if task is not None:
-                await asyncio.gather(task, return_exceptions=True)
-            for child in spawned_workers:
-                if child.poll() is None:
-                    child.kill()
-                child.wait(timeout=5)
-                for stream in child_streams(child):
-                    stream.close()
+            spawn_gate.set()
+            close_gate.set()
+            if running is not None:
+                await asyncio.gather(running, return_exceptions=True)
+            for process in launched:
+                reap(process)
+                for pipe in pipes_of(process):
+                    pipe.close()
 
     async def test_double_cancel_keeps_the_spawn_until_the_child_is_owned_and_closed(self):
         await self.interrupt_spawn(timeout=False)
@@ -550,23 +567,23 @@ class WorkerSpawnOwnershipTests(unittest.IsolatedAsyncioTestCase):
         await self.interrupt_spawn(timeout=False, interrupt_cleanup=True)
 
 
-def spawn_orphan_and_exit():
-    """Helper parent mode: start a long sleeper, print its pid, then die abruptly."""
+def crash_parent_mode():
+    """Throwaway parent: on 'spawn', start a long sleep, report its pid and exit abruptly."""
     if sys.stdin.readline().strip() != 'spawn':
         return
-    sleeper = subprocess.Popen(
+    orphan = subprocess.Popen(
         [sys.executable, '-c', 'import time; time.sleep(120)'],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
     )
-    print(sleeper.pid, flush=True)
+    print(orphan.pid, flush=True)
     os._exit(0)
 
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--crash-parent']:
-        spawn_orphan_and_exit()
+        crash_parent_mode()
     else:
         unittest.main()

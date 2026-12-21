@@ -1,16 +1,16 @@
-"""Version14 (M5): ứng viên quy trình cho agent và lớp phủ theo phạm vi. Chỉ thêm, không sửa gì của
-version13.
+"""Schema version 14 (M5): agent procedure candidates plus overlays scoped to chosen surfaces.
 
-- improvement_agent_procedures: một đoạn quy trình bất biến chủ đã duyệt, cho một danh tính trợ lý.
-- improvement_agent_overlays: con trỏ chủ áp cho các bề mặt đã chọn (dm, team, kanban, workflow).
-  Cột nội dung không bao giờ đổi; trạng thái đi active -> reverted|suspended, mỗi lần một thế hệ."""
+Purely additive on top of version 13.
 
-from __future__ import annotations
+- improvement_agent_procedures: an immutable, owner-approved procedure text for one assistant.
+- improvement_agent_overlays: the owner's pointer applying a procedure to the picked surfaces
+  (dm, team, kanban, workflow). Content columns are frozen; the state only moves from active to
+  reverted or suspended, and every move bumps the generation by one."""
 
 import re
 
 _IMMUTABLE = "BEGIN SELECT RAISE(ABORT,'immutable_improvement_history'); END"
-# Cột của lớp phủ không được đổi sau khi tạo, theo thứ tự trigger cũ kiểm.
+# Overlay columns that may never change after insert, listed in the order the trigger checks them.
 _OVERLAY_FROZEN = (
     'id',
     'brain_id',
@@ -45,12 +45,12 @@ _OVERLAYS = (
     'UNIQUE(id,brain_id),'
     'FOREIGN KEY(procedure_id,brain_id) REFERENCES improvement_agent_procedures(id,brain_id))'
 )
+_FROZEN_CHECKS = ''.join(f'OR NEW.{name} IS NOT OLD.{name} ' for name in _OVERLAY_FROZEN)
 _OVERLAY_UPDATE = (
     'CREATE TRIGGER improvement_agent_overlay_update BEFORE UPDATE ON improvement_agent_overlays '
     "WHEN OLD.state<>'active' OR NEW.state NOT IN ('reverted','suspended') "
-    'OR NEW.generation<>OLD.generation+1 '
-    + ''.join(f'OR NEW.{column} IS NOT OLD.{column} ' for column in _OVERLAY_FROZEN)
-    + "BEGIN SELECT RAISE(ABORT,'agent_overlay_transition_invalid'); END"
+    f'OR NEW.generation<>OLD.generation+1 {_FROZEN_CHECKS}'
+    "BEGIN SELECT RAISE(ABORT,'agent_overlay_transition_invalid'); END"
 )
 
 SCHEMA = (
@@ -58,7 +58,7 @@ SCHEMA = (
     _guard('BEFORE UPDATE', 'improvement_agent_procedures', 'improvement_agent_procedure_update'),
     _guard('BEFORE DELETE', 'improvement_agent_procedures', 'improvement_agent_procedure_delete'),
     _OVERLAYS,
-    # Mỗi trợ lý chỉ một quy trình đang sống; đổi bề mặt hay đổi chữ thì gỡ rồi áp lại.
+    # One live procedure per assistant: changing its surfaces or text means revert, then re-apply.
     'CREATE UNIQUE INDEX improvement_agent_overlay_live ON '
     "improvement_agent_overlays(brain_id,agent_key) WHERE state='active'",
     'CREATE TRIGGER improvement_agent_overlay_insert BEFORE INSERT ON improvement_agent_overlays '
@@ -68,41 +68,40 @@ SCHEMA = (
     _guard('BEFORE DELETE', 'improvement_agent_overlays', 'improvement_agent_overlay_delete'),
 )
 
-
-_OBJECT_NAME = re.compile(r'CREATE (?:UNIQUE )?(?:TABLE|TRIGGER|INDEX) ([^\s(]+)')
-_NAMES = tuple(_OBJECT_NAME.match(sql).group(1) for sql in SCHEMA)
-
-
-def _installed(connection) -> dict:
-    marks = ','.join('?' for _ in _NAMES)
-    rows = connection.execute(f'SELECT name,sql FROM sqlite_master WHERE name IN ({marks})', _NAMES)
-    return {name: sql for name, sql in rows}
+_CREATED_NAME = re.compile(r'CREATE (?:UNIQUE )?(?:TABLE|TRIGGER|INDEX) ([^\s(]+)')
+_NAMES = tuple(_CREATED_NAME.match(statement).group(1) for statement in SCHEMA)
+_LOOKUP = f'SELECT name,sql FROM sqlite_master WHERE name IN ({",".join("?" * len(_NAMES))})'
 
 
-def assert_absent(connection) -> None:
+def _schema_error(code):
     from improvement_store import SchemaError
 
-    if _installed(connection):
-        raise SchemaError('unexpected_agent_schema')
+    return SchemaError(code)
 
 
-def assert_installed(connection) -> None:
-    from improvement_store import SchemaError
-
-    expected = dict(zip(_NAMES, SCHEMA))
-    if _installed(connection) != expected:
-        raise SchemaError('agent_schema_changed')
+def _present(db):
+    """Map each of this layer's object names found in sqlite_master to its stored SQL."""
+    return dict(db.execute(_LOOKUP, _NAMES))
 
 
-def migrate(connection) -> None:
-    from improvement_store import SchemaError
+def assert_absent(db):
+    if _present(db):
+        raise _schema_error('unexpected_agent_schema')
 
-    row = connection.execute('SELECT version FROM improvement_schema WHERE id=1').fetchone()
-    if not (connection.in_transaction and row and row[0] == 13):
-        raise SchemaError('agent_migration_requires_owned_thirteen_transaction')
-    assert_absent(connection)
-    for sql in SCHEMA:
-        connection.execute(sql)
-    assert_installed(connection)
-    if connection.execute('PRAGMA foreign_key_check').fetchone():
-        raise SchemaError('agent_migration_foreign_key_violation')
+
+def assert_installed(db):
+    if _present(db) != dict(zip(_NAMES, SCHEMA)):
+        raise _schema_error('agent_schema_changed')
+
+
+def migrate(db):
+    version_row = db.execute('SELECT version FROM improvement_schema WHERE id=1').fetchone()
+    owns_thirteen = db.in_transaction and version_row and version_row[0] == 13
+    if not owns_thirteen:
+        raise _schema_error('agent_migration_requires_owned_thirteen_transaction')
+    assert_absent(db)
+    for statement in SCHEMA:
+        db.execute(statement)
+    assert_installed(db)
+    if db.execute('PRAGMA foreign_key_check').fetchone():
+        raise _schema_error('agent_migration_foreign_key_violation')

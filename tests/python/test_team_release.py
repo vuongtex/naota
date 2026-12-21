@@ -1,21 +1,21 @@
-"""Shipping team chat: a team store written by an earlier build (the T1 schema, before the later
-columns existed) is upgraded in place when the release code opens it, keeps its data, and accepts
-every new operation.
+"""Release check for team chat: a team database left behind by an older build (the T1 layout,
+before several columns were introduced) must be migrated where it sits as soon as the release
+code opens it. Nothing stored may be lost and every newer call must still work against it.
 
-    python tests/run.py team_release -v
+Run it with: python tests/run.py team_release -v
 
-Columns added after T1: `team_turns.committed_at` (a lesson is written once), `teams.pinned_at`
-(pinning), `team_members.identity_json` (historical identity per agent_key). The T1 schema is
-copied verbatim below so the test needs no git history. The database is a throwaway SQLite file.
+What came after T1: `teams.pinned_at` for pinning, `team_members.identity_json` for the identity
+an agent_key had when it joined, and `team_turns.committed_at` so a lesson is only written once.
+The old layout is pasted in below, which keeps the test independent of git history. Everything
+runs against a disposable SQLite file.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT  # noqa: E402
 import os
 import sqlite3
 import subprocess
 import tempfile
 import time
-from contextlib import closing
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-release-')
@@ -23,17 +23,19 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-release-')
 import team_store  # noqa: E402
 import ui_targets  # noqa: E402
 
-failures = []
+failed_names = []
 
 
 def check(name, cond, extra=''):
-    detail = f'  {str(extra)[:400]}' if extra and not cond else ''
-    print(('ok   ' if cond else 'FAIL ') + name + detail)
-    if not cond:
-        failures.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    tail = '  ' + str(extra)[:400] if extra else ''
+    print('FAIL ' + name + tail)
+    failed_names.append(name)
 
 
-# The team store schema as it was at T1, verbatim.
+# The T1 layout of the team store, copied exactly as it shipped.
 T1_SCHEMA = """
 CREATE TABLE IF NOT EXISTS teams(
   team_id TEXT PRIMARY KEY, brain_id TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
@@ -68,127 +70,150 @@ CREATE TABLE IF NOT EXISTS agent_busy(
   agent_key TEXT PRIMARY KEY, team_id TEXT NOT NULL, turn_id TEXT NOT NULL, lease_until REAL NOT NULL);
 """
 
-# One team from the T1 era: a leader, a member who left, one settled turn and its creation event.
-now = time.time()
-T1_ROWS = (
-    (
-        "INSERT INTO teams VALUES('tm_old','B','Nhóm cũ','mô tả','s1','ag_lan','limited','active',"
-        '\'{"daily_turns": 40, "task_turns": 30}\',?,?)',
-        (now - 100, now - 100),
-    ),
-    (
-        "INSERT INTO team_members VALUES('tm_old','ag_lan','lan','leader','active',0,?,NULL)",
-        (now - 100,),
-    ),
-    (
-        "INSERT INTO team_members VALUES('tm_old','ag_cu','cu','member','removed',0,?,?)",
-        (now - 100, now - 50),
-    ),
-    (
-        'INSERT INTO team_turns(turn_id,team_id,agent_key,role,status,created_at) '
-        "VALUES('tu_1','tm_old','ag_lan','leader_reply','ok',?)",
-        (now - 90,),
-    ),
-    (
-        "INSERT INTO team_events(team_id,kind,by,created_at) VALUES('tm_old','created','owner',?)",
-        (now - 100,),
-    ),
-)
 
-db_path = Path(tempfile.mkdtemp(prefix='naota-team-release-store-')) / 'team.sqlite3'
-with closing(sqlite3.connect(str(db_path))) as db:
-    db.executescript(T1_SCHEMA)
-    for sql, params in T1_ROWS:
-        db.execute(sql, params)
-    db.commit()
-
-teams = team_store.TeamStore(db_path)
-with closing(sqlite3.connect(str(db_path))) as db:
-    columns = {
-        table: {row[1] for row in db.execute(f'PRAGMA table_info({table})').fetchall()}
-        for table in ('teams', 'team_members', 'team_turns')
-    }
-check(
-    'a T1 store opened by the release code gains pinned_at, identity_json and committed_at',
-    'pinned_at' in columns['teams']
-    and 'identity_json' in columns['team_members']
-    and 'committed_at' in columns['team_turns'],
-    columns,
-)
-
-old_team = teams.get('tm_old')
-check(
-    'the old team is intact: name, leader, the changed cap, not pinned',
-    old_team
-    and old_team['name'] == 'Nhóm cũ'
-    and old_team['leader_key'] == 'ag_lan'
-    and old_team['caps']['task_turns'] == 30
-    and old_team['pinned_at'] is None,
-    old_team,
-)
-check(
-    'the stored daily cap of 40 no longer applies (17/11/2026): unlimited',
-    old_team['caps']['daily_turns'] is None,
-    old_team['caps'],
-)
-
-roster = teams.members('tm_old', include_removed=True)
-check(
-    'old members are intact (the one who left too), with no identity snapshot yet',
-    {m['agent_key']: m['status'] for m in roster} == {'ag_lan': 'active', 'ag_cu': 'removed'}
-    and all(m['identity'] is None for m in roster),
-    roster,
-)
-check('the old turn still counts (daily cap)', teams.count_team_turns('tm_old', now - 1000) == 1)
-check('the team list can be read', [x['team_id'] for x in teams.list_teams('B')] == ['tm_old'])
-
-teams.set_pinned('tm_old', True)
-teams.set_identity('tm_old', 'ag_cu', {'slug': 'cu', 'name': 'Cũ', 'avatar': None})
+def query(path, run):
+    """Open the SQLite file, hand the connection to `run`, close it whatever happens."""
+    conn = sqlite3.connect(str(path))
+    try:
+        return run(conn)
+    finally:
+        conn.close()
 
 
-def departed_member():
-    roster_now = teams.members('tm_old', include_removed=True)
-    return next(m for m in roster_now if m['agent_key'] == 'ag_cu')
+def seed_t1_store(path, stamp):
+    """Lay down a T1 database holding one team: its leader, a member who has since left, one
+    finished turn and the event that recorded the team being created."""
+    caps = '\'{"daily_turns": 40, "task_turns": 30}\''
+    inserts = [
+        (
+            "INSERT INTO teams VALUES('tm_old','B','Nhóm cũ','mô tả','s1','ag_lan','limited',"
+            f"'active',{caps},?,?)",
+            (stamp - 100, stamp - 100),
+        ),
+        (
+            "INSERT INTO team_members VALUES('tm_old','ag_lan','lan','leader','active',0,?,NULL)",
+            (stamp - 100,),
+        ),
+        (
+            "INSERT INTO team_members VALUES('tm_old','ag_cu','cu','member','removed',0,?,?)",
+            (stamp - 100, stamp - 50),
+        ),
+        (
+            'INSERT INTO team_turns(turn_id,team_id,agent_key,role,status,created_at) '
+            "VALUES('tu_1','tm_old','ag_lan','leader_reply','ok',?)",
+            (stamp - 90,),
+        ),
+        (
+            'INSERT INTO team_events(team_id,kind,by,created_at) '
+            "VALUES('tm_old','created','owner',?)",
+            (stamp - 100,),
+        ),
+    ]
+
+    def fill(conn):
+        conn.executescript(T1_SCHEMA)
+        for statement, args in inserts:
+            conn.execute(statement, args)
+        conn.commit()
+
+    query(path, fill)
 
 
-check(
-    'new operations work on the old store: pinning and the identity snapshot',
-    teams.get('tm_old')['pinned_at'] is not None and departed_member()['identity']['name'] == 'Cũ',
-)
-check(
-    'the per-job block record works on the old store (None when there is none)',
-    teams.cap_record('tm_old', 't_x') is None,
-)
-reopened = team_store.TeamStore(db_path)
-check(
-    'opening a second time: no error, the new data is there',
-    reopened.get('tm_old')['pinned_at'] is not None,
-)
+def column_names(path):
+    def read(conn):
+        found = {}
+        for table in ('teams', 'team_members', 'team_turns'):
+            rows = conn.execute(f'PRAGMA table_info({table})').fetchall()
+            found[table] = {row[1] for row in rows}
+        return found
 
-# Integration review: the snapshot and the kept copy of EVERY upgraded store (holding all chats
-# and jobs) must stay out of git when Naota runs with the default state folder server/ (a fork
-# has to stay clean).
-upgrade_leftovers = [
-    f'server/{base}{suffix}'
-    for base in ('conversations.db', 'kanban.sqlite3', 'team.sqlite3')
-    for suffix in ('.pre-team-chat', '.post-team-chat-20261014-120000')
-]
-tracked = [
-    name
-    for name in upgrade_leftovers
-    if subprocess.run(['git', 'check-ignore', '-q', name], cwd=str(ROOT)).returncode != 0
-]
-check(
-    'the .pre-team-chat snapshot and the .post-team-chat-* copy of all three stores are gitignored',
-    not tracked,
-    tracked,
-)
+    return query(path, read)
 
-# Integration review: a bare "nhom" alias for the Teams page matched as a sub-phrase and hijacked
-# phrases about sidebar GROUPS ("nhóm việc", "nhóm code"...). Those must land where they used to;
-# only phrases that really ask for the Teams page go there.
-# Kanban became the Tasks page, so "việc" now resolves to "tasks" (same place, new id).
-UNCHANGED_SINCE_0137 = {
+
+def check_upgrade(store, path, stamp):
+    cols = column_names(path)
+    added = (
+        'pinned_at' in cols['teams']
+        and 'identity_json' in cols['team_members']
+        and 'committed_at' in cols['team_turns']
+    )
+    check('the T1 file gains pinned_at, identity_json and committed_at on open', added, cols)
+
+    team = store.get('tm_old')
+    intact = (
+        team
+        and team['name'] == 'Nhóm cũ'
+        and team['leader_key'] == 'ag_lan'
+        and team['caps']['task_turns'] == 30
+        and team['pinned_at'] is None
+    )
+    check('the legacy team keeps its name, leader and edited cap, and is not pinned', intact, team)
+    check(
+        'the daily cap of 40 saved back then is dropped (17/11/2026), so it reads as unlimited',
+        team['caps']['daily_turns'] is None,
+        team['caps'],
+    )
+
+    people = store.members('tm_old', include_removed=True)
+    statuses = {person['agent_key']: person['status'] for person in people}
+    check(
+        'both legacy members survive, the departed one included, and neither has an identity yet',
+        statuses == {'ag_lan': 'active', 'ag_cu': 'removed'}
+        and all(person['identity'] is None for person in people),
+        people,
+    )
+    check(
+        'the legacy turn is still counted against the daily cap',
+        store.count_team_turns('tm_old', stamp - 1000) == 1,
+    )
+    listed = [row['team_id'] for row in store.list_teams('B')]
+    check('listing the teams of the brain works', listed == ['tm_old'])
+
+
+def check_new_operations(store, path):
+    store.set_pinned('tm_old', True)
+    store.set_identity('tm_old', 'ag_cu', {'slug': 'cu', 'name': 'Cũ', 'avatar': None})
+    gone = [p for p in store.members('tm_old', include_removed=True) if p['agent_key'] == 'ag_cu']
+    check(
+        'pinning and saving an identity both work on the migrated file',
+        store.get('tm_old')['pinned_at'] is not None and gone[0]['identity']['name'] == 'Cũ',
+    )
+    check(
+        'asking for the per-job block record on the migrated file gives None when none exists',
+        store.cap_record('tm_old', 't_x') is None,
+    )
+    second = team_store.TeamStore(path)
+    check(
+        'a second open raises nothing and sees the data written after the upgrade',
+        second.get('tm_old')['pinned_at'] is not None,
+    )
+
+
+def check_leftovers_ignored():
+    # Each upgraded store (every chat and every job lives in one) leaves a snapshot and a kept
+    # copy beside it. With the default state folder server/ those must never show up in git,
+    # otherwise a fork is dirty right after the first start.
+    candidates = []
+    for store_file in ('conversations.db', 'kanban.sqlite3', 'team.sqlite3'):
+        for tail in ('.pre-team-chat', '.post-team-chat-20261014-120000'):
+            candidates.append(f'server/{store_file}{tail}')
+    not_ignored = []
+    for name in candidates:
+        probe = subprocess.run(['git', 'check-ignore', '-q', name], cwd=str(ROOT))
+        if probe.returncode != 0:
+            not_ignored.append(name)
+    check(
+        'git ignores the .pre-team-chat snapshot and .post-team-chat-* copy of all three stores',
+        not not_ignored,
+        not_ignored,
+    )
+
+
+# A plain "nhom" alias for the Teams page once matched inside longer phrases and stole requests
+# meant for sidebar GROUPS ("nhóm việc", "nhóm code"...). Those still go where they always went;
+# only a real request for the Teams page lands there. "việc" now means "tasks", because the
+# Kanban page was renamed to Tasks (same screen, new id).
+SIDEBAR_GROUP_PAGES = {
     'nhóm việc': 'tasks',
     'nhóm code': 'terminal',
     'mở nhóm trợ lý': 'workspace',
@@ -198,17 +223,7 @@ UNCHANGED_SINCE_0137 = {
     'mở cộng sự': 'workspace',
     'trang việc': 'tasks',
 }
-resolved = {phrase: ui_targets.resolve_page(phrase) for phrase in UNCHANGED_SINCE_0137}
-check(
-    'voice: phrases about sidebar groups keep their old page',
-    resolved == UNCHANGED_SINCE_0137,
-    {
-        p: (resolved[p], UNCHANGED_SINCE_0137[p])
-        for p in resolved
-        if resolved[p] != UNCHANGED_SINCE_0137[p]
-    },
-)
-TEAMS_PAGE_PHRASES = [
+ASKS_FOR_TEAMS = (
     'nhóm',
     'mở trang nhóm',
     'trang nhóm',
@@ -217,13 +232,40 @@ TEAMS_PAGE_PHRASES = [
     'team',
     'teams',
     'mở trang teams',
-]
-resolved = {phrase: ui_targets.resolve_page(phrase) for phrase in TEAMS_PAGE_PHRASES}
-check(
-    'voice: asking for the Teams page lands on the Teams page',
-    all(page == 'teams' for page in resolved.values()),
-    resolved,
 )
 
-print(f'\n{"FAIL" if failures else "PASS"} - test_team_release: {len(failures)} lỗi')
-raise SystemExit(1 if failures else 0)
+
+def check_voice_targets():
+    got = {phrase: ui_targets.resolve_page(phrase) for phrase in SIDEBAR_GROUP_PAGES}
+    moved = {}
+    for phrase, page in got.items():
+        if page != SIDEBAR_GROUP_PAGES[phrase]:
+            moved[phrase] = (page, SIDEBAR_GROUP_PAGES[phrase])
+    check(
+        'voice: sidebar group phrases still open the page they used to',
+        got == SIDEBAR_GROUP_PAGES,
+        moved,
+    )
+
+    got = {phrase: ui_targets.resolve_page(phrase) for phrase in ASKS_FOR_TEAMS}
+    check(
+        'voice: a request for the Teams page opens the Teams page',
+        all(page == 'teams' for page in got.values()),
+        got,
+    )
+
+
+def main():
+    stamp = time.time()
+    path = Path(tempfile.mkdtemp(prefix='naota-team-release-store-')) / 'team.sqlite3'
+    seed_t1_store(path, stamp)
+    store = team_store.TeamStore(path)
+    check_upgrade(store, path, stamp)
+    check_new_operations(store, path)
+    check_leftovers_ignored()
+    check_voice_targets()
+    print(f'\n{"FAIL" if failed_names else "PASS"} - test_team_release: {len(failed_names)} lỗi')
+    raise SystemExit(1 if failed_names else 0)
+
+
+main()

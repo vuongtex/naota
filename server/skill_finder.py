@@ -46,7 +46,9 @@ import threading
 import time
 import unicodedata
 from collections import Counter
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
+from functools import wraps
 from pathlib import Path
 
 import section_select
@@ -247,6 +249,25 @@ _CONCEPT_ROWS = (
 )
 
 
+def _never_raises(label, fallback):
+    """Decorator: an exception inside the function becomes `fallback()`, logged on stderr under
+    `label` (a falsy label keeps it silent). Finding or learning a skill never breaks a turn."""
+
+    def decorate(fn):
+        @wraps(fn)
+        def guarded(*args, **kwargs):
+            try:
+                return fn(*args, **kwargs)
+            except Exception as exc:  # noqa: BLE001
+                if label:
+                    print(f'[skill_finder] {label}: {type(exc).__name__}: {exc}', file=sys.stderr)
+                return fallback()
+
+        return guarded
+
+    return decorate
+
+
 def _singular(word: str) -> str:
     """tool_finder.stem (drops a plural s) plus English -es and -ies plurals: "speeches" ->
     "speech", "boxes" -> "box", "summaries" -> "summary"."""
@@ -305,23 +326,20 @@ def _latin_tokens(text: str) -> list:
     The written form is kept only for words with marks ("bán"). Folded words are stemmed ("orders"
     -> "order"), and snake or kebab names come apart.
     """
-    tokens = []
     lowered = unicodedata.normalize('NFC', str(text or '').lower())
-    for raw in _WORD_RUN.findall(lowered):
-        plain = tool_finder.fold(raw)
-        if not plain.isascii():
-            continue  # another script, see _non_latin_words
-        if len(plain) < 2 and not plain.isdigit():
-            continue
-        tokens.append((raw if raw != plain else '', _singular(plain)))
-    return tokens
+    found = []
+    for written in _WORD_RUN.findall(lowered):
+        plain = tool_finder.fold(written)
+        # A word that folds to non-ASCII belongs to another script (see _non_latin_words); a lone
+        # letter says nothing, a lone digit may.
+        if plain.isascii() and (len(plain) >= 2 or plain.isdigit()):
+            found.append(('' if written == plain else written, _singular(plain)))
+    return found
 
 
 def _stopword(tok: tuple) -> bool:
     marked, plain = tok
-    if marked:
-        return marked in _MARKED_STOP
-    return plain in tool_finder._STOP
+    return marked in _MARKED_STOP if marked else plain in tool_finder._STOP
 
 
 def _non_latin_words(text: str) -> list:
@@ -334,18 +352,14 @@ def _index_terms(text: str) -> list:
     scripts."""
     toks = _latin_tokens(text)
     terms = []
-    for marked, plain in toks:
-        terms.append(plain)
-        if marked:
-            terms.append(marked)
+    for tok in toks:
+        terms.extend(form for form in (tok[1], tok[0]) if form)
     for left, right in zip(toks, toks[1:]):
-        if _stopword(left) and _stopword(right):
-            continue
-        terms.append(f'{left[1]} {right[1]}')
-        if left[0] or right[0]:
-            terms.append(f'{left[0] or left[1]} {right[0] or right[1]}')
-    terms.extend(_non_latin_words(text))
-    return terms
+        if not (_stopword(left) and _stopword(right)):
+            terms.append(f'{left[1]} {right[1]}')
+            if left[0] or right[0]:
+                terms.append(f'{left[0] or left[1]} {right[0] or right[1]}')
+    return terms + _non_latin_words(text)
 
 
 def _plain_terms(text: str) -> list:
@@ -378,7 +392,7 @@ def _request_groups(text: str, weight: float) -> list:
     they do not count towards how much of the request a skill covers.
     """
     text = str(text or '')
-    if not text.strip():
+    if text.isspace() or not text:
         return []
     toks = _latin_tokens(text)
     literal = {plain for _marked, plain in toks}
@@ -391,37 +405,40 @@ def _request_groups(text: str, weight: float) -> list:
             pair_extra.setdefault(start, []).extend(added)
             inside_phrase.update(range(start, start + size))
 
-    groups = []
-    for pos, tok in enumerate(toks):
-        if pos in inside_phrase or _stopword(tok) or tok[1].isdigit():
-            continue
-        alternatives = _word_alternatives(tok) + _weighted(
-            word_extra.get(pos, ()), _EXPANSION_WEIGHT
+    groups = [
+        (
+            _word_alternatives(tok) + _weighted(word_extra.get(pos, ()), _EXPANSION_WEIGHT),
+            weight,
+            True,
         )
-        groups.append((alternatives, weight, True))
+        for pos, tok in enumerate(toks)
+        if pos not in inside_phrase and not _stopword(tok) and not tok[1].isdigit()
+    ]
     for pos, (left, right) in enumerate(zip(toks, toks[1:])):
         filler = _stopword(left) and _stopword(right) and pos not in pair_extra
-        if filler or left[1].isdigit() or right[1].isdigit():
-            continue
-        plain_pair = f'{left[1]} {right[1]}'
-        if left[0] or right[0]:
-            written_pair = f'{left[0] or left[1]} {right[0] or right[1]}'
-            alternatives = ((written_pair, 1.0), (plain_pair, _FOLDED_WEIGHT))
-        else:
-            alternatives = ((plain_pair, 1.0),)
-        alternatives += _weighted(pair_extra.get(pos, ()), _EXPANSION_WEIGHT)
-        groups.append((alternatives, weight, True))
-    for word in _non_latin_words(text):
-        groups.append((((word, 1.0),), weight, True))
+        if not (filler or left[1].isdigit() or right[1].isdigit()):
+            groups.append((_pair_alternatives(left, right, pair_extra.get(pos, ())), weight, True))
+    groups.extend((((word, 1.0),), weight, True) for word in _non_latin_words(text))
 
     business, _loose = tool_finder.parse_query(text)
     for concept in business:
-        extra = _weighted(
-            [word for word in concept if word not in literal], _BUSINESS_EXPANSION_WEIGHT
-        )
-        if extra:
-            groups.append((extra, weight, False))
+        broader = [word for word in concept if word not in literal]
+        # Business concepts only nudge the score: never core.
+        if broader:
+            groups.append((_weighted(broader, _BUSINESS_EXPANSION_WEIGHT), weight, False))
     return groups
+
+
+def _pair_alternatives(left: tuple, right: tuple, extra) -> tuple:
+    """Ways a word pair can match: as written (when either word has marks), folded, and the
+    English words of a phrase concept starting here."""
+    plain_pair = f'{left[1]} {right[1]}'
+    if left[0] or right[0]:
+        written_pair = f'{left[0] or left[1]} {right[0] or right[1]}'
+        forms = ((written_pair, 1.0), (plain_pair, _FOLDED_WEIGHT))
+    else:
+        forms = ((plain_pair, 1.0),)
+    return forms + _weighted(extra, _EXPANSION_WEIGHT)
 
 
 def _squash(text: str, limit: int) -> str:
@@ -460,11 +477,10 @@ def _when_and_headings(body: str) -> tuple:
         if _CODE_FENCE.match(line):
             fenced = not fenced
             continue
-        if fenced:
-            continue
-        heading = _MARKDOWN_HEADING.match(line)
+        heading = None if fenced else _MARKDOWN_HEADING.match(line)
         if heading is None:
-            if when_level is not None:
+            # Plain text outside code blocks belongs to an open "When to use" section.
+            if when_level is not None and not fenced:
                 when_lines.append(line)
             continue
         title = heading.group(2).strip()
@@ -479,13 +495,13 @@ def _when_and_headings(body: str) -> tuple:
 
 
 def _skill_body(path: str) -> str:
-    try:
-        with open(path, 'rb') as fh:
-            head = fh.read(_BODY_READ_BYTES)
-    except (OSError, TypeError, ValueError):
+    """The body of a SKILL.md (frontmatter dropped) from its first _BODY_READ_BYTES; '' if unread."""
+    head = None
+    with suppress(OSError, TypeError, ValueError), open(path, 'rb') as fh:
+        head = fh.read(_BODY_READ_BYTES)
+    if head is None:
         return ''
-    _front, body = skill_router.split_frontmatter(head.decode('utf-8', errors='replace'))
-    return body
+    return skill_router.split_frontmatter(head.decode('utf-8', errors='replace'))[1]
 
 
 def _build_doc(meta: dict, body: str, learned: tuple) -> SkillDoc:
@@ -564,10 +580,8 @@ class SkillIndex:
         }
         # idf of a term found in exactly one skill: the unit every score is expressed in
         self.solo_idf = math.log(1 + (count - 0.5) / 1.5)
-        if self.docs:
-            self.mean_length = sum(doc.length for doc in self.docs) / len(self.docs)
-        else:
-            self.mean_length = 1.0
+        lengths = [doc.length for doc in self.docs]
+        self.mean_length = sum(lengths) / len(lengths) if lengths else 1.0
 
     def __len__(self):
         return len(self.docs)
@@ -575,9 +589,9 @@ class SkillIndex:
     def _best_alternative(self, doc: SkillDoc, alternatives, norm: float) -> tuple:
         """(best BM25 value, idf of that alternative, highest idf on offer) for one group."""
         best = best_idf = top_idf = 0.0
-        for term, term_weight in alternatives:
-            idf = self.idf_of.get(term)
-            if not idf:
+        known = ((term, weight, self.idf_of.get(term)) for term, weight in alternatives)
+        for term, term_weight, idf in known:
+            if not idf:  # a term no skill has, or one every skill has
                 continue
             weighted_idf = term_weight * idf
             top_idf = max(top_idf, weighted_idf)
@@ -654,6 +668,23 @@ def _index_signature(root: Path, learned: dict) -> tuple:
     return (skill_router.skill_manifest_signature(root), learned_key)
 
 
+def _with_description(manifest: dict, descriptions: dict | None) -> dict:
+    """A copy of a manifest, its description replaced when `descriptions` has one for its slug."""
+    meta = dict(manifest)
+    slug = str(meta.get('slug') or '')
+    if descriptions and slug in descriptions:
+        meta['description'] = descriptions[slug]
+    return meta
+
+
+def _keep_index(key: tuple, signature: tuple, index: SkillIndex) -> None:
+    with _INDEX_LOCK:
+        if len(_INDEXES) >= _INDEXES_KEPT:
+            _INDEXES.pop(next(iter(_INDEXES)))  # the oldest brain goes first
+        _INDEXES[key] = (signature, index)
+
+
+@_never_raises('index', lambda: SkillIndex([]))
 def index_for(root, lang: str = '', descriptions: dict | None = None) -> SkillIndex:
     """Index of one brain's enabled skills, rebuilt only when a skill file or the learned requests
     change.
@@ -662,38 +693,31 @@ def index_for(root, lang: str = '', descriptions: dict | None = None) -> SkillIn
     that replace the file's own for scoring. An unreadable brain gives an empty index; this never
     raises.
     """
-    try:
-        root = Path(root)
-        frozen = skill_router._task_metadata(root, lang)
-        key = (str(root.resolve()).casefold(), str(lang or ''))
-        learned = _learned_by_skill(root)
-        signature = None if frozen is not None else _index_signature(root, learned)
-        with _INDEX_LOCK:
-            cached = _INDEXES.get(key)
-        cacheable = signature is not None and not descriptions
-        if cached and cacheable and cached[0] == signature:
-            return cached[1]
-        manifests = frozen if frozen is not None else skill_router.list_enabled_meta(root, lang)
-        docs = []
-        for manifest in manifests:
-            slug = str(manifest.get('slug') or '')
-            # A bound improvement task works on a frozen projection of the skills, so it is
-            # ranked by that projection's descriptions alone, never by the files on disk.
-            body = '' if frozen is not None else _skill_body(manifest.get('path') or '')
-            meta = dict(manifest)
-            if descriptions and slug in descriptions:
-                meta['description'] = descriptions[slug]
-            docs.append(_build_doc(meta, body, learned.get(slug, ())))
-        index = SkillIndex(docs)
-        if cacheable:
-            with _INDEX_LOCK:
-                if len(_INDEXES) >= _INDEXES_KEPT:
-                    _INDEXES.pop(next(iter(_INDEXES)))
-                _INDEXES[key] = (signature, index)
-        return index
-    except Exception as exc:  # noqa: BLE001 - finding a skill never breaks a turn
-        print(f'[skill_finder] index: {type(exc).__name__}: {exc}', file=sys.stderr)
-        return SkillIndex([])
+    brain = Path(root)
+    frozen = skill_router._task_metadata(brain, lang)
+    key = (str(brain.resolve()).casefold(), str(lang or ''))
+    learned = _learned_by_skill(brain)
+    signature = _index_signature(brain, learned) if frozen is None else None
+    with _INDEX_LOCK:
+        cached = _INDEXES.get(key)
+    cacheable = signature is not None and not descriptions
+    if cacheable and cached and cached[0] == signature:
+        return cached[1]
+    if frozen is None:
+        manifests = skill_router.list_enabled_meta(brain, lang)
+    else:
+        manifests = frozen
+    built = []
+    for manifest in manifests:
+        meta = _with_description(manifest, descriptions)
+        # A bound improvement task works on a frozen projection of the skills, so it is ranked by
+        # that projection's descriptions alone, never by the files on disk.
+        body = _skill_body(manifest.get('path') or '') if frozen is None else ''
+        built.append(_build_doc(meta, body, learned.get(str(manifest.get('slug') or ''), ())))
+    index = SkillIndex(built)
+    if cacheable:
+        _keep_index(key, signature, index)
+    return index
 
 
 def clear_cache() -> None:
@@ -702,16 +726,14 @@ def clear_cache() -> None:
 
 
 # ---- Search and suggestions ------------------------------------------------------------------
+@_never_raises('search', list)
 def search(
     root, query: str, limit: int = 5, lang: str = '', min_units: float = SEARCH_MIN_UNITS
 ) -> list:
     """Skills for an explicit search by the model, as dicts, best first. Never raises."""
-    try:
-        hits = [m for m in index_for(root, lang).rank(query) if m.score >= min_units]
-        return [m.as_dict() for m in hits][: max(1, int(limit or 5))]
-    except Exception as exc:  # noqa: BLE001
-        print(f'[skill_finder] search: {type(exc).__name__}: {exc}', file=sys.stderr)
-        return []
+    ranked = index_for(root, lang).rank(query)
+    found = [hit.as_dict() for hit in ranked if hit.score >= min_units]
+    return found[: max(1, int(limit or 5))]
 
 
 def _apply_history(root, session: str, ranked: list) -> list:
@@ -751,14 +773,8 @@ def index_from_manifests(manifests, descriptions: dict | None = None) -> SkillIn
     (improvement_routing.route), where only the description may differ between the two views it
     compares. `descriptions` replaces some of them.
     """
-    docs = []
-    for manifest in manifests or []:
-        meta = dict(manifest)
-        slug = str(meta.get('slug') or '')
-        if descriptions and slug in descriptions:
-            meta['description'] = descriptions[slug]
-        docs.append(_build_doc(meta, '', ()))
-    return SkillIndex(docs)
+    metas = (_with_description(manifest, descriptions) for manifest in manifests or [])
+    return SkillIndex([_build_doc(meta, '', ()) for meta in metas])
 
 
 def _good_enough(match: Match, top: float) -> bool:
@@ -795,6 +811,7 @@ def choose(
     return picked
 
 
+@_never_raises('suggest', list)
 def suggest(
     root,
     query: str,
@@ -806,37 +823,40 @@ def suggest(
 ) -> list:
     """Skills worth showing the model this turn, best first (at most SUGGEST_MAX), or [] when none
     fits well enough. Never raises."""
-    try:
-        index = index_for(root, lang, descriptions)
-        return choose(index, query, recent, root=root, session=session, exclude=exclude)
-    except Exception as exc:  # noqa: BLE001
-        print(f'[skill_finder] suggest: {type(exc).__name__}: {exc}', file=sys.stderr)
-        return []
+    return choose(
+        index_for(root, lang, descriptions),
+        query,
+        recent,
+        root=root,
+        session=session,
+        exclude=exclude,
+    )
 
 
 def decision(matches: list) -> dict:
     """What the main chat does with a request, as data. `action` is "load" (the first skill's body
     is preloaded), "suggest" (skills are offered with their description and the model picks) or
     "none"; `slug` is the first skill."""
-    if not matches:
-        return {'action': 'none', 'slug': '', 'suggested': [], 'score': 0.0}
-    first = matches[0]
-    return {
-        'action': 'load' if confident(matches) else 'suggest',
-        'slug': first.slug,
-        'suggested': [m.slug for m in matches],
-        'score': round(first.score, 6),
-    }
+    if matches:
+        lead = matches[0]
+        action = 'load' if confident(matches) else 'suggest'
+        return dict(
+            action=action,
+            slug=lead.slug,
+            suggested=[m.slug for m in matches],
+            score=round(lead.score, 6),
+        )
+    return dict(action='none', slug='', suggested=[], score=0.0)
 
 
 def confident(matches: list) -> bool:
     """Is the first match clear enough to preload its body before the model asks (Phase 8)?"""
-    if not matches:
-        return False
-    first = matches[0]
-    if first.score < LOAD_MIN_UNITS or first.coverage < LOAD_MIN_COVERAGE:
-        return False
-    return first.margin == 0.0 or first.margin >= LOAD_MARGIN
+    lead = matches[0] if matches else None
+    sure = lead is not None and not (
+        lead.score < LOAD_MIN_UNITS or lead.coverage < LOAD_MIN_COVERAGE
+    )
+    # A margin of 0.0 means there was no second skill to compare with.
+    return sure and (lead.margin == 0.0 or lead.margin >= LOAD_MARGIN)
 
 
 SUGGESTIONS_HEAD = (
@@ -858,15 +878,16 @@ def render_suggestions(matches: list, head: str = SUGGESTIONS_HEAD) -> str:
     block is within budget; later ones are shortened past it."""
     if not matches:
         return ''
-    lines = [head]
-    spent = len(head)
+    block = [head]
+    used = len(head)
     for position, match in enumerate(matches):
-        line = _suggestion_line(match)
-        if position and spent + len(line) > SUGGEST_CHARS:
-            line = line[: max(200, SUGGEST_CHARS - spent)].rstrip() + '…'
-        lines.append(line)
-        spent += len(line) + 1
-    return '\n'.join(lines) + ']'
+        entry = _suggestion_line(match)
+        # The first suggestion always stays whole; later ones are cut to what the budget leaves.
+        if position and used + len(entry) > SUGGEST_CHARS:
+            entry = entry[: max(200, SUGGEST_CHARS - used)].rstrip() + '…'
+        block.append(entry)
+        used += len(entry) + 1
+    return '\n'.join(block) + ']'
 
 
 def strip_suggestions(text):
@@ -881,16 +902,13 @@ def strip_suggestions(text):
     return text[close + 3 :]
 
 
+@_never_raises('turn', str)
 def turn_block(root, query: str, recent=(), session: str = '', lang: str = '') -> str:
     """One owner turn's suggestions, ready for the head of the turn ("" when nothing fits), noted
     for learning. Never raises."""
-    try:
-        matches = suggest(root, query, recent, session, lang)
-        note_suggested(root, session, [m.slug for m in matches], query)
-        return render_suggestions(matches)
-    except Exception as exc:  # noqa: BLE001
-        print(f'[skill_finder] turn: {type(exc).__name__}: {exc}', file=sys.stderr)
-        return ''
+    offered = suggest(root, query, recent, session, lang)
+    note_suggested(root, session, [match.slug for match in offered], query)
+    return render_suggestions(offered)
 
 
 # ---- Learning ----------------------------------------------------------------------------------
@@ -915,40 +933,44 @@ def routing_path(root) -> Path:
 
 
 def _brain_key(root) -> str:
-    try:
+    """One spelling per brain folder: resolved and case folded, or as given when that fails."""
+    with suppress(OSError, RuntimeError, ValueError):
         return str(Path(root).resolve()).casefold()
-    except (OSError, RuntimeError, ValueError):
-        return str(root)
+    return str(root)
 
 
 def _file_stamp(path: Path):
-    try:
+    """(mtime in ns, size) of a file, None when it cannot be read."""
+    with suppress(OSError):
         info = path.stat()
-    except OSError:
-        return None
-    return (info.st_mtime_ns, info.st_size)
+        return (info.st_mtime_ns, info.st_size)
+    return None
+
+
+def _read_sidecar(path: Path, stamp) -> dict:
+    """The routing data saved at `path`, or a fresh empty one when it is missing or damaged."""
+    loaded = None
+    if stamp is not None:
+        with suppress(OSError, ValueError):
+            loaded = json.loads(path.read_text(encoding='utf-8'))
+    if isinstance(loaded, dict) and isinstance(loaded.get('skills'), dict):
+        return loaded
+    return {'version': 1, 'skills': {}}
 
 
 def _state_for(root) -> dict:
     """One brain's sidecar, read once and then kept. A file changed on disk is read again, and a
     damaged one starts empty."""
     key = _brain_key(root)
-    path = routing_path(root)
-    stamp = _file_stamp(path)
-    current = _STATE.get(key)
-    if current is not None and (current['dirty'] or current['sig'] == stamp):
-        return current
-    data = {}
-    if stamp is not None:
-        try:
-            data = json.loads(path.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            data = {}
-    if not (isinstance(data, dict) and isinstance(data.get('skills'), dict)):
-        data = {'version': 1, 'skills': {}}
-    current = {'data': data, 'dirty': False, 'flushed': time.time(), 'sig': stamp}
-    _STATE[key] = current
-    return current
+    sidecar = routing_path(root)
+    stamp = _file_stamp(sidecar)
+    kept = _STATE.get(key)
+    # Unsaved changes win over the file; otherwise the copy is good while the file is untouched.
+    if kept is not None and (kept['dirty'] or kept['sig'] == stamp):
+        return kept
+    fresh = dict(data=_read_sidecar(sidecar, stamp), dirty=False, flushed=time.time(), sig=stamp)
+    _STATE[key] = fresh
+    return fresh
 
 
 def _write_atomically(path: Path, data: dict) -> None:
@@ -961,25 +983,23 @@ def _write_atomically(path: Path, data: dict) -> None:
             json.dump(data, out, ensure_ascii=False, indent=1)
         os.replace(temp_name, path)
     except Exception:
-        try:
+        # Leave no half-written temp file behind, then let the caller see the failure.
+        with suppress(OSError):
             os.unlink(temp_name)
-        except OSError:
-            pass
         raise
 
 
+@_never_raises('write', lambda: None)  # learning is best effort
+def _flush(target: Path, cur: dict) -> None:
+    _write_atomically(target, cur['data'])
+    written = target.stat()
+    cur.update(dirty=False, flushed=time.time(), sig=(written.st_mtime_ns, written.st_size))
+
+
 def _save_state(root, cur: dict, force: bool = False) -> None:
-    if not cur['dirty']:
-        return
-    if not force and time.time() - cur['flushed'] < _FLUSH_EVERY:
-        return
-    path = routing_path(root)
-    try:
-        _write_atomically(path, cur['data'])
-        info = path.stat()
-        cur.update(dirty=False, flushed=time.time(), sig=(info.st_mtime_ns, info.st_size))
-    except Exception as exc:  # noqa: BLE001 - learning is best effort
-        print(f'[skill_finder] write: {type(exc).__name__}: {exc}', file=sys.stderr)
+    """Write a changed sidecar: at once when forced, else at most every _FLUSH_EVERY seconds."""
+    if cur['dirty'] and (force or not time.time() - cur['flushed'] < _FLUSH_EVERY):
+        _flush(routing_path(root), cur)
 
 
 def _skill_record(cur: dict, slug: str) -> dict:
@@ -992,13 +1012,12 @@ def _skill_record(cur: dict, slug: str) -> dict:
     return record
 
 
+@_never_raises(None, dict)
 def _skill_stats(root) -> dict:
-    try:
-        with _STATE_LOCK:
-            skills = _state_for(root)['data'].get('skills') or {}
-            return {slug: dict(rec) for slug, rec in skills.items() if isinstance(rec, dict)}
-    except Exception:  # noqa: BLE001
-        return {}
+    """A copy of every skill's counters and learned requests ({} when the state is unreadable)."""
+    with _STATE_LOCK:
+        skills = _state_for(root)['data'].get('skills') or {}
+        return {slug: dict(rec) for slug, rec in skills.items() if isinstance(rec, dict)}
 
 
 def _usable_items(record: dict) -> list:
@@ -1032,40 +1051,43 @@ def learned(root, slug: str) -> list:
 
 
 def _recent_loads(root, session: str) -> set:
-    if not session:
-        return set()
-    now = time.time()
-    with _STATE_LOCK:
-        loads = _LOADED.get((_brain_key(root), session)) or {}
-        return {slug for slug, at in loads.items() if now - at < _STICKY_TTL}
+    """Skills this chat loaded within the last _STICKY_TTL seconds."""
+    loads = {}
+    if session:
+        moment = time.time()
+        with _STATE_LOCK:
+            loads = _LOADED.get((_brain_key(root), session)) or {}
+            loads = {slug: at for slug, at in loads.items() if moment - at < _STICKY_TTL}
+    return set(loads)
 
 
+def _drop_oldest_pending() -> None:
+    """Keep _PENDING bounded: past _SESSIONS_KEPT chats, the 500 oldest suggestions go."""
+    if len(_PENDING) > _SESSIONS_KEPT:
+        by_age = sorted(_PENDING, key=lambda chat: _PENDING[chat]['at'])
+        for chat in by_age[:500]:
+            _PENDING.pop(chat, None)
+
+
+@_never_raises('note_suggested', lambda: None)
 def note_suggested(root, session: str, slugs, query: str) -> None:
     """Record this turn's suggestions so a following load can be told apart as hit or miss. Never
     raises."""
     if not session:
         return
-    try:
-        offered = [slug for slug in (slugs or []) if slug]
-        with _STATE_LOCK:
-            _PENDING[(_brain_key(root), session)] = {
-                'slugs': set(offered),
-                'query': _squash(query, LEARNED_CHARS),
-                'at': time.time(),
-            }
-            if len(_PENDING) > _SESSIONS_KEPT:
-                oldest = sorted(_PENDING, key=lambda k: _PENDING[k]['at'])[:500]
-                for stale in oldest:
-                    _PENDING.pop(stale, None)
-            if offered:
-                state = _state_for(root)
-                for slug in offered:
-                    record = _skill_record(state, slug)
-                    record['shown'] = int(record.get('shown') or 0) + 1
-                state['dirty'] = True
-                _save_state(root, state)
-    except Exception as exc:  # noqa: BLE001
-        print(f'[skill_finder] note_suggested: {type(exc).__name__}: {exc}', file=sys.stderr)
+    offered = [slug for slug in slugs or [] if slug]
+    with _STATE_LOCK:
+        _PENDING[(_brain_key(root), session)] = dict(
+            slugs=set(offered), query=_squash(query, LEARNED_CHARS), at=time.time()
+        )
+        _drop_oldest_pending()
+        if offered:
+            state = _state_for(root)
+            for slug in offered:
+                counters = _skill_record(state, slug)
+                counters['shown'] = int(counters.get('shown') or 0) + 1
+            state['dirty'] = True
+            _save_state(root, state)
 
 
 def _remember_request(record: dict, text: str, now: float) -> None:
@@ -1087,59 +1109,63 @@ def note_load(root, slug: str, session: str) -> str:
     """An owner turn loaded a skill. Returns "hit" when it had been suggested, "learned" when it had
     not and the request is now stored for it, or "" when there is nothing to learn. Never raises."""
     slug = str(slug or '').strip()
-    if not (slug and session):
-        return ''
-    try:
-        now = time.time()
-        with _STATE_LOCK:
-            key = (_brain_key(root), session)
-            _LOADED.setdefault(key, {})[slug] = now
-            if len(_LOADED) > _SESSIONS_KEPT:
-                _LOADED.pop(next(iter(_LOADED)))
-            pending = _PENDING.get(key)
-            if not pending or now - pending['at'] > _PENDING_TTL:
-                return ''
-            state = _state_for(root)
-            record = _skill_record(state, slug)
-            if slug in pending['slugs']:
-                pending['slugs'].discard(slug)
-                record['used'] = int(record.get('used') or 0) + 1
-                state['dirty'] = True
-                _save_state(root, state, force=True)
-                return 'hit'
-            request = pending.get('query') or ''
-            if len(_plain_terms(request)) < 2:
-                return ''
-            _remember_request(record, request, now)
-            pending['query'] = ''  # a request teaches one skill only
-            state['dirty'] = True
-            _save_state(root, state, force=True)
-            return 'learned'
-    except Exception as exc:  # noqa: BLE001
-        print(f'[skill_finder] note_load: {type(exc).__name__}: {exc}', file=sys.stderr)
-        return ''
+    return _learn_from_load(root, slug, session) if slug and session else ''
 
 
+def _outcome_of_load(root, slug: str, pending: dict, moment: float) -> str:
+    """Under _STATE_LOCK: count a suggested skill as used, or teach an unsuggested one the
+    request that led to it."""
+    state = _state_for(root)
+    record = _skill_record(state, slug)
+    if slug in pending['slugs']:
+        pending['slugs'].discard(slug)
+        record['used'] = int(record.get('used') or 0) + 1
+        outcome = 'hit'
+    else:
+        request = pending.get('query') or ''
+        if len(_plain_terms(request)) < 2:
+            return ''  # too little to learn from
+        _remember_request(record, request, moment)
+        pending['query'] = ''  # a request teaches one skill only
+        outcome = 'learned'
+    state['dirty'] = True
+    _save_state(root, state, force=True)
+    return outcome
+
+
+@_never_raises('note_load', str)
+def _learn_from_load(root, slug: str, session: str) -> str:
+    moment = time.time()
+    with _STATE_LOCK:
+        chat = (_brain_key(root), session)
+        _LOADED.setdefault(chat, {})[slug] = moment
+        if len(_LOADED) > _SESSIONS_KEPT:
+            _LOADED.pop(next(iter(_LOADED)))
+        pending = _PENDING.get(chat)
+        expired = not pending or moment - pending['at'] > _PENDING_TTL
+        return '' if expired else _outcome_of_load(root, slug, pending, moment)
+
+
+@_never_raises(None, lambda: False)
 def forget(root, slug: str, text: str = '') -> bool:
     """Drop one learned request of a skill, or all of them when `text` is empty. For the owner and
     for tests."""
-    try:
-        with _STATE_LOCK:
-            state = _state_for(root)
-            record = (state['data'].get('skills') or {}).get(slug)
-            if not isinstance(record, dict):
-                return False
-            before = list(record.get('learned') or [])
-            folded = tool_finder.fold(text)
-            kept = []
-            if text:
-                kept = [x for x in before if tool_finder.fold(str(x.get('text') or '')) != folded]
-            record['learned'] = kept
-            state['dirty'] = True
-            _save_state(root, state, force=True)
-            return len(kept) != len(before)
-    except Exception:  # noqa: BLE001
-        return False
+    with _STATE_LOCK:
+        state = _state_for(root)
+        record = (state['data'].get('skills') or {}).get(slug)
+        if not isinstance(record, dict):
+            return False
+        before = list(record.get('learned') or [])
+        target = tool_finder.fold(text)
+        remaining = []
+        if text:
+            remaining = [
+                item for item in before if tool_finder.fold(str(item.get('text') or '')) != target
+            ]
+        record['learned'] = remaining
+        state['dirty'] = True
+        _save_state(root, state, force=True)
+        return len(record['learned']) != len(before)
 
 
 def reset_memory() -> None:

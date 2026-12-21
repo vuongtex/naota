@@ -1,16 +1,17 @@
-"""The /health watchdog for a Mac running under launchd: the frozen-server case.
+"""The /health watchdog for Macs that run Naota under launchd, aimed at a server that froze.
 
-    python tests/run.py watchdog
+Run it with: python tests/run.py watchdog
 
-The nastiest hang: the process is ALIVE, the port still LISTENs, yet the event loop is frozen, so
-/health never answers and SIGTERM is ignored. launchd's KeepAlive only revives a dead process,
-hence watchdog.sh: after N consecutive /health failures it runs `launchctl kickstart -k`. This file
-drives the REAL `watchdog.sh check` and only swaps the kick command for `echo` (nobody wants a test
-kicking a live server on a dev machine). Counting, threshold, reset and staying out of the way
-during an update all run through the real script.
+The worst kind of hang: the process is still ALIVE and its port still LISTENs, but the event loop
+is stuck, so /health never replies and SIGTERM goes unanswered. launchd KeepAlive only restarts a
+process that died, which is why watchdog.sh exists: after N /health failures in a row it calls
+`launchctl kickstart -k`. These checks run the REAL `watchdog.sh check`; the only thing replaced
+is the kick command, which becomes `echo` (a test must never kick a running server on a dev
+box). Counting, the threshold, the reset and keeping quiet during an update all come from the
+actual script.
 """
 
-from _paths import ROOT  # noqa: E402,F401
+from _paths import ROOT  # noqa: E402
 import http.server
 import os
 import subprocess
@@ -19,50 +20,52 @@ import tempfile
 import threading
 from pathlib import Path
 
-_fails = []
+SCRIPT = ROOT / 'watchdog.sh'
+KICKED = 'DA_KICK'
+# Nothing listens on port 1: taking a port under 1024 needs root, and CI and dev boxes don't.
+CLOSED_PORT = 1
+NO_COUNTER = '(chưa có)'
 
-KICK_MARKER = 'DA_KICK'
-# Port 1 is certainly closed: binding below 1024 needs root, and nothing listens there on CI/dev.
-DEAD_PORT = 1
+failed = []
 
 
 def check(name, cond, detail=''):
-    note = '  [' + str(detail) + ']' if detail and not cond else ''
-    print(('ok   ' if cond else 'FAIL ') + name + note)
-    if not cond:
-        _fails.append(name)
+    if cond:
+        print('ok   ' + name)
+        return
+    print('FAIL ' + name + ('  [' + str(detail) + ']' if detail else ''))
+    failed.append(name)
 
 
-SCRIPT = ROOT / 'watchdog.sh'
-check('watchdog.sh sits at the repo root (next to install.sh, update.sh)', SCRIPT.exists())
-syntax = subprocess.run(['bash', '-n', str(SCRIPT)], capture_output=True, text=True)
-check('bash accepts the syntax', syntax.returncode == 0, syntax.stderr)
+def check_script_itself():
+    check('watchdog.sh lives at the repo root, beside install.sh and update.sh', SCRIPT.exists())
+    parsed = subprocess.run(['bash', '-n', str(SCRIPT)], capture_output=True, text=True)
+    check('bash finds no syntax error', parsed.returncode == 0, parsed.stderr)
+    body = SCRIPT.read_text(encoding='utf-8')
+    check(
+        'the kick is launchctl kickstart -k (launchd escalates to SIGKILL when SIGTERM is ignored)',
+        'kickstart -k' in body,
+    )
+    check(
+        'it has its own LaunchAgent com.naota.watchdog, apart from the main com.naota.os job',
+        'com.naota.watchdog' in body and 'StartInterval' in body,
+    )
+    check(
+        'NAOTA_LAUNCHD_LABEL can override the main job label (matching updater.py)',
+        'NAOTA_LAUNCHD_LABEL' in body,
+    )
 
-script_text = SCRIPT.read_text(encoding='utf-8')
-check(
-    'kicks with launchctl kickstart -k (launchd sends SIGKILL if SIGTERM is ignored)',
-    'kickstart -k' in script_text,
-)
-check(
-    'own LaunchAgent com.naota.watchdog, separate from the main com.naota.os job',
-    'com.naota.watchdog' in script_text and 'StartInterval' in script_text,
-)
-check(
-    'main job label can be overridden via NAOTA_LAUNCHD_LABEL (kept in step with updater.py)',
-    'NAOTA_LAUNCHD_LABEL' in script_text,
-)
 
-
-def run_check(state_dir: str, port: int):
-    """One `watchdog.sh check` pass with a fake kick and its own state dir; returns all output."""
-    env = {
-        **os.environ,
-        'NAOTA_PORT': str(port),
-        'NAOTA_STATE_DIR': state_dir,
-        'NAOTA_WATCHDOG_FAILS': '3',
-        'NAOTA_WATCHDOG_KICK_CMD': 'echo ' + KICK_MARKER,
-    }
-    result = subprocess.run(
+def one_pass(state_dir, port):
+    """Run `watchdog.sh check` once, kick faked, own state folder; give back stdout plus stderr."""
+    env = dict(os.environ)
+    env.update(
+        NAOTA_PORT=str(port),
+        NAOTA_STATE_DIR=state_dir,
+        NAOTA_WATCHDOG_FAILS='3',
+        NAOTA_WATCHDOG_KICK_CMD=f'echo {KICKED}',
+    )
+    proc = subprocess.run(
         ['bash', str(SCRIPT), 'check'],
         capture_output=True,
         text=True,
@@ -70,78 +73,77 @@ def run_check(state_dir: str, port: int):
         env=env,
         timeout=30,
     )
-    return (result.stdout or '') + (result.stderr or '')
+    return (proc.stdout or '') + (proc.stderr or '')
 
 
-def fail_count(state_dir: str) -> str:
-    counter = Path(state_dir) / 'watchdog-fails'
-    return counter.read_text(encoding='utf-8').strip() if counter.exists() else '(chưa có)'
+def counter(state_dir):
+    path = Path(state_dir) / 'watchdog-fails'
+    if not path.exists():
+        return NO_COUNTER
+    return path.read_text(encoding='utf-8').strip()
 
 
-def check_dead_port():
-    """Failures add up, the kick comes exactly at 3, then the count starts over."""
+def check_unreachable_server():
+    """Each failure is counted, the kick lands exactly on the third, and counting restarts."""
     with tempfile.TemporaryDirectory() as state_dir:
-        first_two = run_check(state_dir, DEAD_PORT) + run_check(state_dir, DEAD_PORT)
+        two = one_pass(state_dir, CLOSED_PORT) + one_pass(state_dir, CLOSED_PORT)
+        check('two /health failures are counted but do NOT kick yet', KICKED not in two, two)
         check(
-            'first 2 /health failures: counted, NOT kicked yet',
-            KICK_MARKER not in first_two,
-            first_two,
+            'after two failures the counter says 2', counter(state_dir) == '2', counter(state_dir)
         )
+        third = one_pass(state_dir, CLOSED_PORT)
+        check('the third failure in a row kicks', KICKED in third, third)
         check(
-            'the count reads 2 after two failures',
-            fail_count(state_dir) == '2',
-            fail_count(state_dir),
-        )
-        third = run_check(state_dir, DEAD_PORT)
-        check('3rd failure in a row → kick', KICK_MARKER in third, third)
-        check(
-            'count goes back to 0 after a kick (no kick storm every minute)',
-            fail_count(state_dir) == '0',
-            fail_count(state_dir),
+            'a kick puts the counter back to 0, so there is no kick every minute',
+            counter(state_dir) == '0',
+            counter(state_dir),
         )
 
-        # An update in progress (update_state.json is hot) means stand aside and count nothing.
-        (Path(state_dir) / 'update_state.json').write_text(
-            '{"phase": "restarting"}', encoding='utf-8'
-        )
-        during_update = run_check(state_dir, DEAD_PORT)
+        # While an update runs (update_state.json is live) the watchdog steps back and counts
+        # nothing, because a red /health is normal at that moment.
+        marker = Path(state_dir) / 'update_state.json'
+        marker.write_text('{"phase": "restarting"}', encoding='utf-8')
+        updating = one_pass(state_dir, CLOSED_PORT)
         check(
-            'updater running → watchdog stands aside (a red /health is expected then)',
-            'cập nhật' in during_update and fail_count(state_dir) == '0',
-            during_update,
+            'during an update the watchdog steps back (a red /health is expected then)',
+            'cập nhật' in updating and counter(state_dir) == '0',
+            updating,
         )
 
 
-class HealthyHandler(http.server.BaseHTTPRequestHandler):
+class HealthOk(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response(200 if self.path == '/health' else 404)
+        status = 200 if self.path == '/health' else 404
+        self.send_response(status)
         self.end_headers()
 
     def log_message(self, *args):
-        pass
+        """Keep request logging out of the test output."""
 
 
-def check_healthy_server():
-    """A 200 from /health clears the count and never kicks."""
-    server = http.server.HTTPServer(('127.0.0.1', 0), HealthyHandler)
+def check_answering_server():
+    """When /health answers 200 the counter is cleared and nothing is kicked."""
+    server = http.server.HTTPServer(('127.0.0.1', 0), HealthOk)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory() as state_dir:
-        # Pretend two failures just happened.
-        (Path(state_dir) / 'watchdog-fails').write_text('2', encoding='utf-8')
-        output = run_check(state_dir, server.server_address[1])
-        check(
-            'green /health → count reset, no kick',
-            KICK_MARKER not in output and fail_count(state_dir) == '0',
-            output,
-        )
-    server.shutdown()
+    try:
+        with tempfile.TemporaryDirectory() as state_dir:
+            # As if two failures had just been recorded.
+            (Path(state_dir) / 'watchdog-fails').write_text('2', encoding='utf-8')
+            reply = one_pass(state_dir, server.server_address[1])
+            check(
+                'a green /health clears the counter and does not kick',
+                KICKED not in reply and counter(state_dir) == '0',
+                reply,
+            )
+    finally:
+        server.shutdown()
 
 
-check_dead_port()
-check_healthy_server()
+check_script_itself()
+check_unreachable_server()
+check_answering_server()
 
-print()
-if _fails:
-    print(f'{len(_fails)} check(s) FAILED: ' + ', '.join(_fails))
+if failed:
+    print(f'\n{len(failed)} check(s) FAILED: ' + ', '.join(failed))
     sys.exit(1)
-print('All watchdog checks passed.')
+print('\nAll watchdog checks passed.')

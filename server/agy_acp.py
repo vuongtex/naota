@@ -69,6 +69,7 @@ import json
 import os
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import AsyncIterator, Optional
 
@@ -169,11 +170,9 @@ def _matching_server(name: str, servers) -> tuple:
     """(server, its lowercased `mcp_<server>_` prefix) for the first of `servers` whose prefix
     starts `name` with a tool name after it; (None, '') when none does."""
     lowered = name.lower()
-    for server in servers:
-        prefix = f'mcp_{server}_'.lower()
-        if len(name) > len(prefix) and lowered.startswith(prefix):
-            return server, prefix
-    return None, ''
+    pairs = ((server, f'mcp_{server}_'.lower()) for server in servers)
+    fitting = ((s, p) for s, p in pairs if len(name) > len(p) and lowered.startswith(p))
+    return next(fitting, (None, ''))
 
 
 def hub_call(name: str, args, servers=()) -> bool:
@@ -183,9 +182,8 @@ def hub_call(name: str, args, servers=()) -> bool:
     Native tools and everything else are not hub calls."""
     import antigravity_cli
 
+    # An empty name matches neither form below, so it is never a hub call.
     lowered = str(name or '').strip().lower()
-    if not lowered:
-        return False
     if lowered == antigravity_cli._MCP_CALL.lower():
         fields = (
             {str(key).lower(): value for key, value in args.items()}
@@ -234,11 +232,14 @@ def native_step(update, st: dict) -> str:
 
 
 def _first_option(options: list, kinds: tuple):
-    for kind in kinds:
-        for option in options:
-            if option.get('kind') == kind and option.get('optionId'):
-                return option.get('optionId')
-    return None
+    """The id of the first option of the earliest kind in `kinds` that has one."""
+    ids = (
+        option.get('optionId')
+        for kind in kinds
+        for option in options
+        if option.get('kind') == kind and option.get('optionId')
+    )
+    return next(ids, None)
 
 
 def answer_request(msg: dict, mode: Optional[str], hub_ids=(), servers=()) -> str:
@@ -251,18 +252,16 @@ def answer_request(msg: dict, mode: Optional[str], hub_ids=(), servers=()) -> st
         return _encode({'jsonrpc': '2.0', 'id': msg.get('id'), 'error': failure})
     params = _as_dict(msg.get('params'))
     options = [option for option in params.get('options') or [] if isinstance(option, dict)]
+    allowed = str(mode or '').strip().lower() in ('full', 'auto')
     if str(mode or '') == BOT_POLICY:
+        # A bot turn's own rule replaces the mode's: only calls into the hub go through.
         call = _as_dict(params.get('toolCall'))
         step_id, label, args = step_name({**call, 'sessionUpdate': 'tool_call'})
         allowed = bool(step_id and step_id in (hub_ids or ())) or hub_call(label, args, servers)
-    else:
-        allowed = str(mode or '').strip().lower() in ('full', 'auto')
     wanted = ('allow_once', 'allow_always') if allowed else ('reject_once', 'reject_always')
     chosen = _first_option(options, wanted)
-    if chosen:
-        outcome = {'outcome': 'selected', 'optionId': chosen}
-    else:
-        outcome = {'outcome': 'cancelled'}
+    # No option of the wanted kind: the request is cancelled rather than left waiting.
+    outcome = {'outcome': 'selected', 'optionId': chosen} if chosen else {'outcome': 'cancelled'}
     return _encode({'jsonrpc': '2.0', 'id': msg.get('id'), 'result': {'outcome': outcome}})
 
 
@@ -294,27 +293,25 @@ def effort_for(model, effort, config=None) -> str:
 
 
 def _name_value_list(mapping) -> list:
-    if not isinstance(mapping, dict):
-        return []
-    return [{'name': str(key), 'value': str(value)} for key, value in mapping.items()]
+    """A headers or env mapping as ACP's [{name, value}] list; nothing for a non-mapping."""
+    return [{'name': str(key), 'value': str(value)} for key, value in _as_dict(mapping).items()]
 
 
 def acp_server(name: str, entry) -> Optional[dict]:
     """One mcp_config entry in agy's schema (serverUrl/url plus headers, or command, args and env)
     as an ACP McpServer. None for a disabled or unusable entry."""
-    if not isinstance(entry, dict) or entry.get('disabled') is True:
-        return None
-    url = entry.get('serverUrl') or entry.get('url') or entry.get('httpUrl')
+    usable = isinstance(entry, dict) and entry.get('disabled') is not True
+    url = (entry.get('serverUrl') or entry.get('url') or entry.get('httpUrl')) if usable else None
     if isinstance(url, str) and url.strip():
         headers = _name_value_list(entry.get('headers'))
         return {'type': 'http', 'name': name, 'url': url.strip(), 'headers': headers}
-    command = entry.get('command')
-    if not (isinstance(command, str) and command.strip()):
-        return None
-    raw_args = entry.get('args')
-    arguments = [str(arg) for arg in raw_args] if isinstance(raw_args, list) else []
-    env = _name_value_list(entry.get('env'))
-    return {'name': name, 'command': command.strip(), 'args': arguments, 'env': env}
+    command = entry.get('command') if usable else None
+    if isinstance(command, str) and command.strip():
+        raw_args = entry.get('args')
+        arguments = [str(arg) for arg in raw_args] if isinstance(raw_args, list) else []
+        env = _name_value_list(entry.get('env'))
+        return {'name': name, 'command': command.strip(), 'args': arguments, 'env': env}
+    return None
 
 
 def null_server(name: str) -> dict:
@@ -333,10 +330,8 @@ def home_config_paths(cli=None) -> list:
     stops Naota writing them), plus the file NAOTA_AGY_MCP_CONFIG names."""
     import antigravity_cli
 
-    homes = []
-    if cli is not None and getattr(cli, 'agy_home', None):
-        homes.append(Path(cli.agy_home))
-    homes.append(antigravity_cli._home_dir())
+    extra_home = getattr(cli, 'agy_home', None) if cli is not None else None
+    homes = [*([Path(extra_home)] if extra_home else []), antigravity_cli._home_dir()]
     candidates = [
         home / '.gemini' / folder / 'mcp_config.json'
         for home in homes
@@ -349,21 +344,21 @@ def home_config_paths(cli=None) -> list:
 
 
 def home_server_names(cli=None) -> list:
-    """Names of the MCP servers listed in agy's HOME config files (home_config_paths)."""
-    names: list = []
-    for path in home_config_paths(cli):
-        try:
-            document = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
-        except Exception as exc:  # noqa: BLE001 - an unreadable file names nothing; the tripwire still holds
-            print(f'{_LOG} {path}: {type(exc).__name__}: {exc}', file=sys.stderr)
-            continue
-        listed = (document or {}).get('mcpServers') if isinstance(document, dict) else None
-        if not isinstance(listed, dict):
-            continue
-        for server in listed:
-            if str(server) and str(server) not in names:
-                names.append(str(server))
-    return names
+    """Names of the MCP servers listed in agy's HOME config files (home_config_paths), each once,
+    in the order the files list them."""
+    found = (name for path in home_config_paths(cli) for name in _config_server_names(path))
+    return list(dict.fromkeys(name for name in found if name))
+
+
+def _config_server_names(path: Path) -> list:
+    """The `mcpServers` names of one config file; none for a missing, unreadable or odd file."""
+    try:
+        document = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+    except Exception as exc:  # noqa: BLE001 - an unreadable file names nothing; the tripwire still holds
+        print(f'{_LOG} {path}: {type(exc).__name__}: {exc}', file=sys.stderr)
+        return []
+    listed = (document or {}).get('mcpServers') if isinstance(document, dict) else None
+    return [str(server) for server in listed] if isinstance(listed, dict) else []
 
 
 def _hub_server(cli) -> Optional[dict]:
@@ -435,13 +430,12 @@ def server_names(cli, servers: list) -> list:
     """Every server name a tool name may start with: the ones passed plus the HOME config's own,
     longest first. A bot turn's `hub_call` uses it too, so a HOME server "naota_x" is never taken
     for the hub."""
-    names = {
+    passed = {
         str(server.get('name'))
         for server in servers
         if isinstance(server, dict) and server.get('name')
     }
-    names.update(home_server_names(cli))
-    return sorted(names, key=len, reverse=True)
+    return sorted(passed.union(home_server_names(cli)), key=len, reverse=True)
 
 
 def unwrap_mcp_name(name: str, args: dict, servers: list) -> tuple:
@@ -479,27 +473,44 @@ def fingerprint(cli, argv: list, session_id: str, servers: Optional[list] = None
     return agy_warm.fingerprint(cli, spec, session_id)
 
 
-async def _send(process, line: str) -> None:
+async def _write(process, line: str) -> Optional[Exception]:
+    """Write one protocol line to agy's stdin. A closed or broken pipe comes back as its error."""
     try:
         await asyncio.to_thread(agy_warm._write, process, line)
     except (OSError, ValueError) as exc:
-        raise Fallback(f'stdin: {type(exc).__name__}: {exc}')
+        return exc
+    return None
+
+
+async def _send(process, line: str) -> None:
+    problem = await _write(process, line)
+    if problem is not None:
+        raise Fallback(f'stdin: {type(problem).__name__}: {problem}')
 
 
 async def _send_quietly(process, line: str) -> None:
-    try:
-        await asyncio.to_thread(agy_warm._write, process, line)
-    except (OSError, ValueError):
-        pass
+    await _write(process, line)  # a reply agy can no longer read changes nothing
 
 
-def _decode(line):
-    """A protocol line as a dict, or None for anything that is not a JSON object."""
-    try:
+def _decode(line) -> dict:
+    """A protocol line as a dict; an empty one for anything that is not a JSON object, which every
+    reader below skips because it has neither a method nor the id it waits for."""
+    with suppress(ValueError):
         message = json.loads(line)
-    except ValueError:
-        return None
-    return message if isinstance(message, dict) else None
+        if isinstance(message, dict):
+            return message
+    return {}
+
+
+_NO_LINE_YET = object()
+
+
+async def _next_line(reader, wait):
+    """The next line from agy (None once it exited), or _NO_LINE_YET when `wait` ran out first."""
+    try:
+        return await reader.get(wait)
+    except asyncio.TimeoutError:
+        return _NO_LINE_YET
 
 
 def _error_body(msg: dict) -> dict:
@@ -517,28 +528,21 @@ async def _call(
     give_up_at = time.monotonic() + timeout
     while True:
         remaining = give_up_at - time.monotonic()
-        if remaining <= 0:
-            raise Fallback(f'{method}: no answer')
-        try:
-            line = await reader.get(remaining)
-        except asyncio.TimeoutError:
+        line = await _next_line(reader, remaining) if remaining > 0 else _NO_LINE_YET
+        if line is _NO_LINE_YET:
             raise Fallback(f'{method}: no answer')
         if line is None:
             raise Fallback(f'{method}: agy exited ({reader.stderr_tail(2)[:200]})')
         message = _decode(line)
-        if message is None:
-            continue
         if message.get('method'):
+            # agy asking us something mid-setup gets its answer right away.
             if 'id' in message:
                 await _send(process, answer_request(message, mode))
-            continue
-        if message.get('id') != request_id:
-            continue
-        if 'error' in message:
-            body = _error_body(message)
-            raise AcpError(body.get('code'), str(body.get('message') or body))
-        result = message.get('result')
-        return result if isinstance(result, dict) else {}
+        elif message.get('id') == request_id:
+            if 'error' in message:
+                body = _error_body(message)
+                raise AcpError(body.get('code'), str(body.get('message') or body))
+            return _as_dict(message.get('result'))
 
 
 async def open_session(
@@ -557,9 +561,8 @@ async def open_session(
     be resumed) with `servers` as its MCP servers, then set the model and the effort. Returns
     (proc, lines, session_id, lost, last_id). With `lane`, its key rides on the hub entry as
     X-Naota-Turn (with_turn_key). Raises Fallback."""
-    servers = list(servers or [])
-    if lane is not None:
-        servers = with_turn_key(servers, lane.key)
+    listed = list(servers or [])
+    servers = listed if lane is None else with_turn_key(listed, lane.key)
     try:
         process = await asyncio.to_thread(agy_warm._spawn, argv, cwd, env)
     except Exception as exc:  # noqa: BLE001
@@ -611,13 +614,12 @@ async def open_session(
             except AcpError as exc:  # the turn still runs, at the model's default level
                 print(f'{_LOG} effort {level} not taken ({exc.message[:120]})', file=sys.stderr)
         return process, reader, session_id, lost, sent
-    except AcpError as exc:
+    except BaseException as exc:
+        # Whatever went wrong, a half-set-up process is never left running.
         reader.detach()
         agy_warm._stop(process)
-        raise Fallback(f'acp: {exc.message[:200]}')
-    except BaseException:
-        reader.detach()
-        agy_warm._stop(process)
+        if isinstance(exc, AcpError):
+            raise Fallback(f'acp: {exc.message[:200]}')
         raise
 
 
@@ -661,13 +663,11 @@ def tool_output(update: dict) -> str:
     """What a finished tool step printed: rawOutput's output for a command, otherwise the text items
     of `content`."""
     raw = update.get('rawOutput')
+    if isinstance(raw, dict):
+        named = map(raw.get, ('output', 'content', 'result', 'text'))
+        raw = next((value for value in named if isinstance(value, str) and value), None)
     if isinstance(raw, str):
         return raw
-    if isinstance(raw, dict):
-        for field in ('output', 'content', 'result', 'text'):
-            value = raw.get(field)
-            if isinstance(value, str) and value:
-                return value
     texts = [
         _text_part(item.get('content'))
         for item in update.get('content') or []
@@ -718,9 +718,8 @@ def _tool_events(update: dict, st: dict) -> list:
 def translate(update: dict, st: dict) -> list:
     """One session/update as Naota events. Answer text comes out as {'type': '_text'} pieces for the
     caller to assemble."""
-    if not isinstance(update, dict):
-        return []
-    kind = str(update.get('sessionUpdate') or '')
+    # Anything that is not an object has no kind, so it makes no events.
+    kind = str(update.get('sessionUpdate') or '') if isinstance(update, dict) else ''
     if kind == 'agent_message_chunk':
         piece = _text_part(update.get('content'))
         return [{'type': '_text', 'content': piece}] if piece else []
@@ -730,17 +729,17 @@ def translate(update: dict, st: dict) -> list:
     if kind in _TOOL_UPDATES:
         return _tool_events(update, st)
     if kind == 'usage_update':
-        try:
+        with suppress(TypeError, ValueError):  # an odd count keeps the last good one
             st['context'] = int(update.get('used') or 0) or st['context']
-        except (TypeError, ValueError):
-            pass
     return []
 
 
 def usage_event(usage, context: int) -> Optional[dict]:
     """This turn's own token counts from the reply, in the shape the other engines report."""
-    if not isinstance(usage, dict) or not usage:
+    usage = _as_dict(usage)
+    if not usage:
         return None
+
     fresh = int(usage.get('inputTokens') or 0)
     cached = int(usage.get('cachedReadTokens') or 0)
     written = int(usage.get('outputTokens') or 0)
@@ -850,20 +849,29 @@ class _Turn:
             agy_warm._stop(process)
             if pooled is not None:
                 pool.release(pooled, keep=False)
+        elif self.keep:
+            self._keep_warm(process, pooled, session_id, effort)
+        else:
+            self._let_go(process, pooled, session_id, effort)
+
+    def _keep_warm(self, process, pooled, session_id: str, effort) -> None:
+        """A healthy process stays warm: back into its pool slot, or into a new one."""
+        cli, pool = self.cli, warm_pool.POOL
+        current = fingerprint(cli, self.command_line, session_id, self.session_servers)
+        if pooled is not None:
+            pool.release(pooled, fingerprint=current)
             return
-        if self.keep:
-            current = fingerprint(cli, self.command_line, session_id, self.session_servers)
-            if pooled is not None:
-                pool.release(pooled, fingerprint=current)
-                return
-            admitted = pool.admit(
-                self.pool_key, KIND, current, self.handle, recipe=self._recipe(effort)
-            )
-            if admitted is None:
-                agy_warm._hand_back_after_turn(cli, process)
-            else:
-                pool.release(admitted)
-            return
+        admitted = pool.admit(
+            self.pool_key, KIND, current, self.handle, recipe=self._recipe(effort)
+        )
+        if admitted is not None:
+            pool.release(admitted)
+        else:
+            agy_warm._hand_back_after_turn(cli, process)
+
+    def _let_go(self, process, pooled, session_id: str, effort) -> None:
+        """The process is not kept; a thread that answered still gets the next one opened early."""
+        cli, pool = self.cli, warm_pool.POOL
         if pooled is not None:
             pool.detach(pooled)  # taken out of the pool; this turn closes the process below
         if self.pool_key and self.ok and session_id:
@@ -914,33 +922,29 @@ async def _deliver_prompt(
             turn.handle = AcpHandle(turn.process, turn.reader, turn.session_id, last_id, lane)
             if was_lost:
                 pool_note['cold'] = 'thread_lost'
-        if not resume_id or was_lost:
-            text = agy.first_message(cli.instructions, prompt)
-        elif cli.resume_prompt is not None:
+        new_thread = not resume_id or was_lost
+        text = agy.first_message(cli.instructions, prompt) if new_thread else prompt
+        if not new_thread and cli.resume_prompt is not None:
+            # A thread that really continues gets only what is new since its last turn.
             text = cli.resume_prompt
-        else:
-            text = prompt
         request_id = turn.handle.new_id()
         if turn.handle.lane is not None:
             turn.handle.lane.attach()  # hub calls are read as this turn until it ends
         message = {'sessionId': turn.session_id, 'prompt': [{'type': 'text', 'text': text}]}
-        try:
-            await asyncio.to_thread(
-                agy_warm._write, turn.process, request_line(request_id, 'session/prompt', message)
-            )
-        except (OSError, ValueError) as exc:
-            turn.reader.detach()
-            if turn.handle.lane is not None:
-                turn.handle.lane.detach()
-            if turn.pooled is None:
-                agy_warm._stop(turn.process)
-                raise Fallback(f'stdin: {type(exc).__name__}: {exc}')
-            # The warm process died between turns: open a new one on the same thread.
-            warm_pool.POOL.release(turn.pooled, keep=False)
-            turn.pooled = None
-            pool_note['cold'] = 'process_died'
-            continue
-        return request_id
+        line = request_line(request_id, 'session/prompt', message)
+        problem = await _write(turn.process, line)
+        if problem is None:
+            return request_id
+        turn.reader.detach()
+        if turn.handle.lane is not None:
+            turn.handle.lane.detach()
+        if turn.pooled is None:
+            agy_warm._stop(turn.process)
+            raise Fallback(f'stdin: {type(problem).__name__}: {problem}')
+        # The warm process died between turns: the next attempt opens a new one on the same thread.
+        warm_pool.POOL.release(turn.pooled, keep=False)
+        turn.pooled = None
+        pool_note['cold'] = 'process_died'
     raise Fallback('stdin closed twice')
 
 
@@ -951,17 +955,15 @@ def _final_errors(collected: list, status: str, timed_out: bool, reader, cap) ->
 
     found = list(collected)
     if not status and not timed_out:
-        # agy ended without answering the prompt: pass on what it said, if anything.
+        # agy ended without answering the prompt: pass on what it said, if anything. A sign-in
+        # failure is kept whole so the rewording below still recognises it.
         tail = reader.stderr_tail()
-        if agy._la_loi_chua_dang_nhap(tail):
-            found.append(tail)
-        else:
-            found.append(
-                tail[:_ERROR_TEXT_LIMIT]
-                or localefmt.chu(
-                    'Antigravity CLI dừng giữa lượt.', 'Antigravity CLI stopped mid-turn.'
-                )
-            )
+        stopped = localefmt.chu(
+            'Antigravity CLI dừng giữa lượt.', 'Antigravity CLI stopped mid-turn.'
+        )
+        found.append(
+            tail if agy._la_loi_chua_dang_nhap(tail) else (tail[:_ERROR_TEXT_LIMIT] or stopped)
+        )
     if timed_out:
         found.append(agy._cau_bao_het_gio('print timeout', cap))
     signed_out = localefmt.chu(
@@ -1015,14 +1017,12 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
 
     with cc._PROC_LOCK:
         cc._ACTIVE_PROCS[process] = cli.tag
-    try:
-        # A warm agy carries its conversation's mark from when it started; this turn still has to
-        # be found by it.
+    # A warm agy carries its conversation's mark from when it started; this turn still has to be
+    # found by it. Not finding the mark only costs the background-process list one entry.
+    with suppress(Exception):
         import tien_trinh_nen
 
         tien_trinh_nen.note_mark(cli.tag, tien_trinh_nen.mark_for(cli.tag))
-    except Exception:  # noqa: BLE001
-        pass
 
     warm = turn.pooled is not None
     try:
@@ -1039,16 +1039,11 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
         outcome = ''
         while True:
             wait = None if deadline is None else max(0.0, deadline - time.monotonic())
-            try:
-                line = await reader.get(wait)
-            except asyncio.TimeoutError:
-                turn.timed_out = True
-                break
-            if line is None:
+            line = await _next_line(reader, wait)
+            turn.timed_out = line is _NO_LINE_YET
+            if line is None or turn.timed_out:
                 break
             message = _decode(line)
-            if message is None:
-                continue
             method = message.get('method')
             if not method:
                 if message.get('id') != prompt_id:
@@ -1102,9 +1097,9 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
             if tool_just_ran and len(chunks) > first_new:
                 text_breaks.break_after_tool(chunks, first_new)
                 tool_just_ran = False
-            for piece in chunks[first_new:]:
-                if piece:
-                    yield {'type': 'delta', 'content': piece}
+            for piece in filter(None, chunks[first_new:]):
+                yield {'type': 'delta', 'content': piece}
+
         answer = ''.join(chunks).strip()
         turn.ok = outcome == 'success'
         error_texts = _final_errors(error_texts, outcome, turn.timed_out, reader, cap)

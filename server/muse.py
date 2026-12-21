@@ -67,7 +67,7 @@ _COOKIE_HELP = (
 
 
 class GatewayError(Exception):
-    """A sentence the owner can read: what went wrong and what to do."""
+    """Its text is shown to the owner as is: the problem, then the way out."""
 
 
 def _say(vi: str, en: str) -> str:
@@ -112,18 +112,38 @@ def gateway_config_path() -> Path:
     data_dir = os.getenv('MUSE_DATA_DIR')
     if data_dir:
         return Path(data_dir) / 'config.json'
+    return Path(_user_config_dir()) / 'MuseGateway' / 'config.json'
+
+
+def _user_config_dir() -> str:
+    """The per-user settings folder of this platform, as Go's os.UserConfigDir picks it."""
     home = Path.home()
     if sys.platform == 'win32':
-        folder = os.getenv('APPDATA') or str(home / 'AppData' / 'Roaming')
-    elif sys.platform == 'darwin':
-        folder = str(home / 'Library' / 'Application Support')
-    else:
-        folder = os.getenv('XDG_CONFIG_HOME') or str(home / '.config')
-    return Path(folder) / 'MuseGateway' / 'config.json'
+        return os.getenv('APPDATA') or str(home / 'AppData' / 'Roaming')
+    if sys.platform == 'darwin':
+        return str(home / 'Library' / 'Application Support')
+    return os.getenv('XDG_CONFIG_HOME') or str(home / '.config')
 
 
 def _read_gateway_config() -> dict:
     return json.loads(gateway_config_path().read_text(encoding='utf-8'))
+
+
+def _saved_settings() -> dict:
+    """The gateway's config.json, or {} when it is missing or is not a JSON object."""
+    try:
+        saved = _read_gateway_config()
+    except (OSError, ValueError):
+        return {}
+    return saved if isinstance(saved, dict) else {}
+
+
+def _decode_json(raw, fallback=None):
+    """`json.loads`, answering `fallback` for input that is not JSON."""
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return fallback
 
 
 def _config_base() -> str:
@@ -132,14 +152,14 @@ def _config_base() -> str:
     `muse serve --port 8090` records the new port there, so a gateway moved off
     a busy 8080 is found without anyone typing its address. Empty when unknown.
     """
+    saved = _saved_settings()
     try:
-        saved = _read_gateway_config()
         port = int(saved.get('port') or 0)
-        host = str(saved.get('host') or '').strip()
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (ValueError, TypeError):
         return ''
     if port <= 0 or port >= 65536:
         return ''
+    host = str(saved.get('host') or '').strip()
     if host in ('', '0.0.0.0', '::'):
         # Bound to every interface: loopback reaches it (the gateway's own LocalURL).
         host = '127.0.0.1'
@@ -189,10 +209,7 @@ def chat_url(mcfg: dict) -> str:
 
 
 def _config_key() -> str:
-    try:
-        return str(_read_gateway_config().get('admin_key') or '').strip()
-    except (OSError, ValueError, AttributeError):
-        return ''
+    return str(_saved_settings().get('admin_key') or '').strip()
 
 
 def admin_key(mcfg: dict) -> str:
@@ -227,10 +244,9 @@ def valid_cookie(text: str) -> bool:
 
 def _gateway_failure(status: int, payload: bytes) -> GatewayError:
     body = payload.decode('utf-8', 'replace')
-    try:
-        detail = (json.loads(body).get('error') or {}).get('message') or body
-    except (ValueError, AttributeError):
-        detail = body
+    parsed = _decode_json(body)
+    problem = parsed.get('error') if isinstance(parsed, dict) else None
+    detail = (problem.get('message') if isinstance(problem, dict) else None) or body
     if status in (401, 403):
         return GatewayError(
             _say(
@@ -252,8 +268,8 @@ def _request(mcfg: dict, method: str, path: str, body=None, timeout: float = 90)
         raise GatewayError(
             _say('Đường dẫn Muse Gateway không hợp lệ.', 'Invalid Muse Gateway path.')
         )
-    key = admin_key(mcfg)
-    if not key:
+    secret = admin_key(mcfg)
+    if not secret:
         raise GatewayError(
             _say(
                 'Chưa có khoá quản trị của Muse Gateway. Điền khoá ở mục Muse Gateway của thẻ Muse '
@@ -263,7 +279,7 @@ def _request(mcfg: dict, method: str, path: str, body=None, timeout: float = 90)
             )
         )
     encoded = None if body is None else json.dumps(body).encode('utf-8')
-    headers = {'Authorization': 'Bearer ' + key, 'Accept': 'application/json'}
+    headers = {'Authorization': 'Bearer ' + secret, 'Accept': 'application/json'}
     if encoded:
         headers['Content-Type'] = 'application/json'
     outgoing = urllib.request.Request(
@@ -301,24 +317,15 @@ def parse_models(raw) -> tuple:
     Input is a comma or newline separated string, or a list. The gateway can
     serve models it leaves off /v1/models (muse-wonder-1.0), hence the card.
     """
-    if isinstance(raw, (list, tuple)):
-        entries = raw
-    else:
-        entries = re.split(r'[,\n]', str(raw or ''))
+    entries = raw if isinstance(raw, (list, tuple)) else re.split(r'[,\n]', str(raw or ''))
     accepted, rejected = [], []
-    for entry in entries:
-        name = str(entry or '').strip()
-        if not name:
-            continue
-        if not _MODEL_ID.match(name):
-            rejected.append(name[:60])
-            continue
+    for name in filter(None, (str(entry or '').strip() for entry in entries)):
         if name in accepted:
             continue
-        if len(accepted) < MAX_TYPED_MODELS:
+        # A valid name past the cap is reported as rejected, never silently dropped.
+        if _MODEL_ID.match(name) and len(accepted) < MAX_TYPED_MODELS:
             accepted.append(name)
         else:
-            # Past the cap a name is reported as rejected, never silently dropped.
             rejected.append(name[:60])
     return accepted, rejected
 
@@ -398,13 +405,13 @@ def add_account(mcfg: dict, label: str, cookie: str) -> dict:
     if new_id and not check:
         passed, problem = test_account(mcfg, new_id)
         check = {'ok': passed, 'error': problem}
-    _forget_view()
+    _expire_card()
     return {'id': new_id, 'ok': bool(check.get('ok')), 'error': str(check.get('error') or '')[:200]}
 
 
 def set_enabled(mcfg: dict, aid: str, on: bool) -> None:
     _request(mcfg, 'PATCH', _account_path(aid), {'enabled': bool(on)})
-    _forget_view()
+    _expire_card()
 
 
 def replace_cookie(mcfg: dict, aid: str, cookie: str) -> dict:
@@ -414,13 +421,13 @@ def replace_cookie(mcfg: dict, aid: str, cookie: str) -> dict:
         mcfg, 'PATCH', _account_path(aid), {'credential': str(cookie).strip(), 'enabled': True}
     )
     passed, problem = test_account(mcfg, aid)
-    _forget_view()
+    _expire_card()
     return {'id': aid, 'ok': passed, 'error': problem}
 
 
 def remove_account(mcfg: dict, aid: str) -> None:
     _request(mcfg, 'DELETE', _account_path(aid))
-    _forget_view()
+    _expire_card()
 
 
 # State shown on the card ------------------------------------------------------
@@ -428,14 +435,14 @@ def remove_account(mcfg: dict, aid: str) -> None:
 # from this short-lived copy. A stale or empty copy is refreshed in a thread
 # while the page polls /provider/muse/status for the new one.
 
-_VIEW_TTL_S = 20
-_view_lock = threading.Lock()
-_view = {'at': 0.0, 'data': None, 'busy': False}
+_CARD_FRESH_S = 20
+_card_lock = threading.Lock()
+_card = {'at': 0.0, 'data': None, 'busy': False}
 
 
-def _forget_view() -> None:
-    with _view_lock:
-        _view['at'] = 0.0
+def _expire_card() -> None:
+    with _card_lock:
+        _card['at'] = 0.0
 
 
 def _card_shell(mcfg: dict) -> dict:
@@ -456,10 +463,10 @@ def view(mcfg: dict) -> dict:
     except GatewayError as err:
         state['ok'] = False
         state['error'] = str(err)
-    with _view_lock:
-        _view['at'] = time.time()
-        _view['data'] = state
-        _view['busy'] = False
+    with _card_lock:
+        _card['at'] = time.time()
+        _card['data'] = state
+        _card['busy'] = False
     return state
 
 
@@ -473,12 +480,12 @@ def cached_view(mcfg: dict) -> dict:
     """
     if not connected(mcfg):
         return {**_card_shell(mcfg), 'checking': False}
-    with _view_lock:
-        known = _view['data']
-        stale = time.time() - _view['at'] >= _VIEW_TTL_S
-        refresh = stale and not _view['busy']
+    with _card_lock:
+        known = _card['data']
+        stale = time.time() - _card['at'] >= _CARD_FRESH_S
+        refresh = stale and not _card['busy']
         if refresh:
-            _view['busy'] = True
+            _card['busy'] = True
     if refresh:
         worker = threading.Thread(
             target=view, args=(dict(mcfg or {}),), daemon=True, name='muse-view'
@@ -514,17 +521,13 @@ _PROTOCOL = (
 
 def _text(content) -> str:
     """Flatten message content (a string or OpenAI content parts) to text."""
-    if content is None:
-        return ''
-    if isinstance(content, str):
-        return content
-    if not isinstance(content, list):
-        return str(content)
-    parts = []
-    for part in content:
-        if isinstance(part, dict) and part.get('type') == 'text':
-            parts.append(str(part.get('text') or ''))
-    return '\n'.join(parts)
+    if isinstance(content, list):
+        return '\n'.join(
+            str(part.get('text') or '')
+            for part in content
+            if isinstance(part, dict) and part.get('type') == 'text'
+        )
+    return '' if content is None else str(content)
 
 
 def _schema(params) -> str:
@@ -565,12 +568,7 @@ def tools_prompt(tools, choice=None) -> str:
 
 
 def _args(raw) -> dict:
-    if isinstance(raw, dict):
-        return raw
-    try:
-        parsed = json.loads(raw or '{}')
-    except (TypeError, ValueError):
-        return {}
+    parsed = raw if isinstance(raw, dict) else _decode_json(raw or '{}')
     return parsed if isinstance(parsed, dict) else {}
 
 
@@ -595,9 +593,7 @@ def gateway_messages(messages, tools=None, choice=None) -> list:
     The gateway also wants the last message to be the user's, so system notes
     Naota appends at the end are merged into one user message.
     """
-    converted = []
-    if tools:
-        converted.append({'role': 'system', 'content': tools_prompt(tools, choice)})
+    converted = [{'role': 'system', 'content': tools_prompt(tools, choice)}] if tools else []
     names_by_id = {}
     for message in messages or []:
         role = (message or {}).get('role') or 'user'
@@ -634,20 +630,20 @@ def _trailing_json(text: str):
     keeps offered tools only, so JSON quoted mid-answer is never run.
     """
     body = text.rstrip()
-    if not body.endswith(('}', ']')):
-        return None
-    decoder = json.JSONDecoder()
-    total = len(body)
-    for start, char in enumerate(body):
-        if char != '[' and char != '{':
-            continue
-        try:
-            stop = decoder.raw_decode(body, start)[1]
-        except ValueError:
-            continue
-        if stop == total:
-            return body[start:], body[:start]
+    if body.endswith(('}', ']')):
+        for opening in re.finditer(r'[\[{]', body):
+            start = opening.start()
+            if _json_end(body, start) == len(body):
+                return body[start:], body[:start]
     return None
+
+
+def _json_end(body: str, start: int) -> int:
+    """Index just past the JSON value that begins at `start`, or -1 when none does."""
+    try:
+        return json.JSONDecoder().raw_decode(body, start)[1]
+    except ValueError:
+        return -1
 
 
 def _locate_calls(text: str):
@@ -681,30 +677,35 @@ def parse_tool_calls(text: str, names) -> tuple:
     ordinary answer is never mistaken for a call.
     """
     text = str(text or '')
-    found = _locate_calls(text)
-    if found is None:
-        return text, []
-    raw, before = found
-    try:
-        decoded = json.loads(raw)
-    except ValueError:
-        return text, []
-    if isinstance(decoded, dict):
-        decoded = decoded.get('tool_calls') or decoded.get('calls') or [decoded]
-    if not isinstance(decoded, list):
-        decoded = []
+    raw, before = _locate_calls(text) or (None, '')
     picked = []
-    for entry in decoded:
-        if not isinstance(entry, dict):
-            continue
+    for entry in _call_entries(raw):
         nested = entry.get('function')
         spec = nested if isinstance(nested, dict) else {}
         name = str(entry.get('name') or spec.get('name') or '')
         if name and name in names:
             picked.append({'name': name, 'arguments': _args(_call_arguments(entry, spec))})
-    if not picked:
-        return text, []
-    return before.strip(), picked
+    return (before.strip(), picked) if picked else (text, [])
+
+
+def _call_entries(raw) -> list:
+    """The dict entries of the located JSON: a list of calls, one call, or an
+    object that wraps the list under "tool_calls" or "calls"."""
+    decoded = None if raw is None else _decode_json(raw)
+    if isinstance(decoded, dict):
+        decoded = decoded.get('tool_calls') or decoded.get('calls') or [decoded]
+    if not isinstance(decoded, list):
+        return []
+    return [entry for entry in decoded if isinstance(entry, dict)]
+
+
+def _openai_call(call: dict) -> dict:
+    """One parsed call in OpenAI's shape, under a fresh id and with JSON text arguments."""
+    function = {
+        'name': call['name'],
+        'arguments': json.dumps(call['arguments'], ensure_ascii=False),
+    }
+    return {'id': 'call_' + uuid.uuid4().hex[:16], 'type': 'function', 'function': function}
 
 
 def openai_reply(data: dict, names, model: str = '') -> dict:
@@ -716,26 +717,13 @@ def openai_reply(data: dict, names, model: str = '') -> dict:
     data = data or {}
     first = (data.get('choices') or [{}])[0] or {}
     reply_text = _text((first.get('message') or {}).get('content'))
-    if names:
-        before, calls = parse_tool_calls(reply_text, names)
-    else:
-        before, calls = reply_text, []
+    before, calls = parse_tool_calls(reply_text, names) if names else (reply_text, [])
     message = {'role': 'assistant', 'content': reply_text}
     finish = first.get('finish_reason') or 'stop'
     if calls:
         finish = 'tool_calls'
         message['content'] = before or None
-        message['tool_calls'] = [
-            {
-                'id': 'call_' + uuid.uuid4().hex[:16],
-                'type': 'function',
-                'function': {
-                    'name': call['name'],
-                    'arguments': json.dumps(call['arguments'], ensure_ascii=False),
-                },
-            }
-            for call in calls
-        ]
+        message['tool_calls'] = [_openai_call(call) for call in calls]
     return {
         'id': data.get('id') or 'chatcmpl-muse',
         'object': 'chat.completion',
@@ -756,10 +744,7 @@ class ToolTextTransport(httpx.AsyncBaseTransport):
         self.timeout = float(timeout)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        try:
-            incoming = json.loads((await request.aread()) or b'{}')
-        except ValueError:
-            incoming = {}
+        incoming = _decode_json((await request.aread()) or b'{}', {})
         offered = incoming.get('tools') or []
         chosen_model = model_name(incoming.get('model'))
         forwarded = {

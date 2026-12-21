@@ -1,25 +1,25 @@
 """naota_run_tool must forward dynamic arguments intact and still go through the guarded call.
 
-The lazy tool router accepts three argument shapes (a dict, a JSON string in `args`, and a JSON
-string in `args_json`). Whatever the shape, the payload has to arrive at the granted tool
-unchanged, broken or ambiguous input must be refused before dispatch, and a tool that was never
-granted stays out of reach.
+The lazy tool router takes arguments in three shapes: a dict, a JSON string in `args`, or a JSON
+string in `args_json`. Whichever shape arrives, the granted tool has to receive the payload
+unchanged. Broken or doubled input is turned away before anything is dispatched, and a tool that
+was never granted cannot be reached at all.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
+import _paths  # noqa: F401
 import json
 import os
 import tempfile
 import unittest
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='lazy-json-test-'))
-import mcp_hub
+from mcp_hub import _lazy_tools_and_route  # noqa: E402
 
 FAKE_TOOL_NAME = 'synthetic_tool'
 
 
-def _fake_tool_spec():
+def fake_tool_spec():
+    """A fresh catalogue entry for the one synthetic tool, so no test sees another's copy."""
     return {
         'name': FAKE_TOOL_NAME,
         'fn': FAKE_TOOL_NAME,
@@ -28,47 +28,46 @@ def _fake_tool_spec():
     }
 
 
-class RunToolArgumentForwarding(unittest.TestCase):
-    def setUp(self):
+class RunToolArgumentForwarding(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        # Every payload that reaches the guarded call of the granted tool, in order.
         self.received = []
 
-        async def recording_guard(arguments):
+        async def guarded_call(arguments):
             self.received.append(arguments)
             return json.dumps(arguments)
 
-        granted = {FAKE_TOOL_NAME: {'call': recording_guard}}
-        _, self.route = mcp_hub._lazy_tools_and_route([], {}, [_fake_tool_spec()], granted, 8)
+        grants = {FAKE_TOOL_NAME: {'call': guarded_call}}
+        _tools, route = _lazy_tools_and_route([], {}, [fake_tool_spec()], grants, 8)
+        self.run_tool = route['naota_run_tool']['call']
 
-    def _run_tool(self, request):
-        runner = self.route['naota_run_tool']['call']
-        return asyncio.run(runner(request))
+    async def call_fake_tool(self, **fields):
+        return await self.run_tool({'name': FAKE_TOOL_NAME, **fields})
 
-    def _invoke_fake(self, **fields):
-        return self._run_tool({'name': FAKE_TOOL_NAME, **fields})
-
-    def test_json_string_with_nested_objects_is_forwarded_as_is(self):
+    async def test_json_string_with_nested_objects_is_forwarded_as_is(self):
         nested = {'op': 'ingest', 'event': {'sender_id': '123', 'ocr': {'bill_amount': 600000}}}
-        self._invoke_fake(args_json=json.dumps(nested))
+        await self.call_fake_tool(args_json=json.dumps(nested))
         self.assertEqual(self.received, [nested])
 
-    def test_dict_and_json_string_in_args_still_work(self):
-        self._invoke_fake(args={'op': 'pending'})
-        self._invoke_fake(args='{"op":"pending"}')
+    async def test_dict_and_json_string_in_args_still_work(self):
+        await self.call_fake_tool(args={'op': 'pending'})
+        await self.call_fake_tool(args='{"op":"pending"}')
         self.assertEqual(self.received, [{'op': 'pending'}, {'op': 'pending'}])
 
-    def test_bad_or_double_arguments_are_refused_before_dispatch(self):
-        rejected_requests = [
+    async def test_bad_or_double_arguments_are_refused_before_dispatch(self):
+        refused = (
             {'args_json': '{'},
             {'args_json': '[]'},
             {'args_json': 1},
             {'args': {'op': 'get'}, 'args_json': '{"op":"pending"}'},
-        ]
-        for request in rejected_requests:
-            self.assertTrue(self._invoke_fake(**request).startswith('ERROR:'))
+        )
+        for request in refused:
+            reply = await self.call_fake_tool(**request)
+            self.assertTrue(reply.startswith('ERROR:'))
         self.assertEqual(self.received, [])
 
-    def test_tool_outside_the_grant_is_refused(self):
-        reply = self._run_tool({'name': 'not_granted', 'args_json': '{"op":"pending"}'})
+    async def test_tool_outside_the_grant_is_refused(self):
+        reply = await self.run_tool({'name': 'not_granted', 'args_json': '{"op":"pending"}'})
         self.assertTrue(reply.startswith('ERROR:'))
         self.assertEqual(self.received, [])
 

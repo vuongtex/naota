@@ -15,14 +15,14 @@ Billable input is input + cache_read + cache_create.
 `turns` counts the MODEL CALLS the event covers, not the questions the owner asked (one question with
 tool use makes several calls). For Claude each assistant line is one call, so 1; a Codex rollout file
 covers a whole session, so it is the number of token_count records. It is the denominator of "tokens
-per turn", which is exactly what the context savings act on.
-"""
+per turn", which is exactly what the context savings act on."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+from contextlib import suppress
 from datetime import datetime, timezone
 
 import localefmt
@@ -58,6 +58,14 @@ _PRICED_FIELDS = (
     ('cache_write', 'cache_create'),
 )
 
+# Fields of a Claude `usage` object, in the order input, output, cache read, cache write.
+_CLAUDE_TOKEN_FIELDS = (
+    'input_tokens',
+    'output_tokens',
+    'cache_read_input_tokens',
+    'cache_creation_input_tokens',
+)
+
 
 def _local_zone():
     """The zone that cuts statistics into days, read from the settings on every call.
@@ -66,8 +74,7 @@ def _local_zone():
     restart. Changing the zone shifts the day boundary for NEW data only: a stored day string keeps
     the day it was given ("2026-08-14" written under UTC+7 stays that day after a move to UTC+9). That
     leaves one ripple in the series at the moment of the change, which is far better than rewriting
-    history to smooth it.
-    """
+    history to smooth it."""
     return localefmt.tz()
 
 
@@ -89,12 +96,11 @@ def load_prices(path: str = None) -> dict:
     """The `prices` table of usage_pricing.json: {model prefix: {in, out, cache_read, cache_write}}.
 
     A missing or broken file gives {}, which prices everything at 0 instead of blocking anything."""
-    try:
+    table = {}
+    with suppress(Exception):
         with open(path or _PRICING_PATH, encoding='utf-8') as handle:
-            document = json.load(handle) or {}
-        return document.get('prices', {}) or {}
-    except Exception:
-        return {}
+            table = (json.load(handle) or {}).get('prices', {}) or {}
+    return table
 
 
 # One-slot memo, model -> best price key, for the table it was built from. usage_index._group prices
@@ -110,8 +116,7 @@ def _khoa_gia(model: str, prices: dict) -> str:
     Two spellings are tried: the name as given ('claude-opus-5') and what follows the last '/'
     ('anthropic/claude-opus-4' -> 'claude-opus-4'). OpenRouter always names models '<vendor>/<model>',
     so matching the raw name alone would price every OpenRouter model at 0, on the one path where the
-    owner pays real cash.
-    """
+    owner pays real cash."""
     if _price_key_memo['table'] is not prices:
         _price_key_memo.update(table=prices, keys={})
     known = _price_key_memo['keys']
@@ -145,13 +150,14 @@ def _longest_key(model, prices: dict) -> str:
 def estimate_cost(ev: dict, prices: dict) -> float:
     """USD for one UsageEvent from the table (USD per million tokens); 0 when the model is not priced."""
     key = _khoa_gia(ev.get('model') or '', prices)
-    if not key:
-        return 0.0
-    rates = prices[key]
-    total = 0
-    for rate_field, event_field in _PRICED_FIELDS:
-        total = total + int(ev.get(event_field) or 0) * float(rates.get(rate_field) or 0)
-    return total / 1_000_000.0
+    if key:
+        rates = prices[key]
+        per_field = (
+            int(ev.get(event_field) or 0) * float(rates.get(rate_field) or 0)
+            for rate_field, event_field in _PRICED_FIELDS
+        )
+        return sum(per_field) / 1_000_000.0
+    return 0.0
 
 
 def cost_or_none(model: str, tin: int, tout: int, prices: dict):
@@ -159,25 +165,23 @@ def cost_or_none(model: str, tin: int, tout: int, prices: dict):
 
     None is deliberately not 0: an unknown price must not read as a free turn. An OpenRouter ':free'
     model really is free, so it gives 0.0."""
-    if _FREE_SUFFIX in str(model or ''):
-        return 0.0
-    if _khoa_gia(model or '', prices):
-        return estimate_cost({'model': model, 'input': tin, 'output': tout}, prices)
-    return None
+    free = _FREE_SUFFIX in str(model or '')
+    if free or not _khoa_gia(model or '', prices):
+        return 0.0 if free else None
+    return estimate_cost({'model': model, 'input': tin, 'output': tout}, prices)
 
 
 def _stamp(value):
     """ISO time (a trailing Z allowed) -> (epoch seconds, local day), or None when unreadable."""
-    if not value:
-        return None
-    try:
-        moment = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
-        if moment.tzinfo is None:
-            moment = moment.replace(tzinfo=timezone.utc)
-        day = moment.astimezone(_local_zone()).strftime('%Y-%m-%d')
-        return int(moment.timestamp()), day
-    except Exception:
-        return None
+    stamp = None
+    if value:
+        with suppress(Exception):
+            moment = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            day = moment.astimezone(_local_zone()).strftime('%Y-%m-%d')
+            stamp = (int(moment.timestamp()), day)
+    return stamp
 
 
 def _last_segment(path: str) -> str:
@@ -194,6 +198,11 @@ def _claude_activity(record: dict, source: str, session_id: str, chat_sessions: 
     return 'chat' if session_id in chat_sessions else 'background'
 
 
+def _claude_tokens(usage: dict) -> tuple:
+    """(input, output, cache read, cache write) of one `usage` object, absent fields as 0."""
+    return tuple(int(usage.get(field) or 0) for field in _CLAUDE_TOKEN_FIELDS)
+
+
 def parse_claude_line(obj: dict, chat_sessions: set, session_brains: dict = None) -> dict | None:
     """One decoded JSONL line of Claude Code -> UsageEvent, or None.
 
@@ -201,34 +210,29 @@ def parse_claude_line(obj: dict, chat_sessions: set, session_brains: dict = None
 
     session_brains maps session id -> brain path (session_brain.py). Naota runs every engine with the
     project root as cwd, so a project taken from cwd lumps everything together ('naota' / 'app'); when
-    the session's brain is known its name is the better label, otherwise cwd as before.
-    """
+    the session's brain is known its name is the better label, otherwise cwd as before."""
     if not isinstance(obj, dict) or obj.get('type') != 'assistant':
         return None
     message = obj.get('message') or {}
-    model = message.get('model')
-    usage = message.get('usage')
-    if not model or model == '<synthetic>' or not isinstance(usage, dict):
+    model, usage = message.get('model'), message.get('usage')
+    countable = model and model != '<synthetic>' and isinstance(usage, dict)
+    tokens = _claude_tokens(usage) if countable else ()
+    if sum(tokens) <= 0:
         return None
-    fresh = int(usage.get('input_tokens') or 0)
-    produced = int(usage.get('output_tokens') or 0)
-    cache_hit = int(usage.get('cache_read_input_tokens') or 0)
-    cache_write = int(usage.get('cache_creation_input_tokens') or 0)
-    if fresh + produced + cache_hit + cache_write <= 0:
-        return None
+    fresh, produced, cache_hit, cache_write = tokens
 
     entrypoint = obj.get('entrypoint') or ''
     source = 'naota' if entrypoint.startswith('sdk') else 'manual'
     session_id = obj.get('sessionId') or ''
     ts, day = _stamp(obj.get('timestamp')) or (0, '')
-    brain = (session_brains or {}).get(session_id)
+    brain_path = (session_brains or {}).get(session_id)
     return {
         'ts': ts,
         'day': day,
         'provider': 'claude',
         'engine': entrypoint or 'claude',
         'model': model,
-        'project': _last_segment(brain or obj.get('cwd') or ''),
+        'project': _last_segment(brain_path or obj.get('cwd') or ''),
         'session_id': session_id,
         'request_id': message.get('id') or obj.get('uuid'),
         'source': source,
@@ -241,19 +245,48 @@ def parse_claude_line(obj: dict, chat_sessions: set, session_brains: dict = None
     }
 
 
+def _json_or_none(text: str):
+    with suppress(Exception):
+        return json.loads(text)
+    return None
+
+
 def _rollout_records(path: str):
     """The JSON objects of a rollout file, skipping blank and undecodable lines."""
     with open(path, encoding='utf-8', errors='replace') as handle:
         for raw in handle:
-            raw = raw.strip()
-            if not raw:
-                continue
-            try:
-                record = json.loads(raw)
-            except Exception:
-                continue
+            record = _json_or_none(raw.strip())
             if isinstance(record, dict):
                 yield record
+
+
+def _token_totals(payload: dict) -> dict:
+    """The running totals a token_count payload carries, {} for any other payload."""
+    if payload.get('type') != 'token_count':
+        return {}
+    return (payload.get('info') or {}).get('total_token_usage') or {}
+
+
+def _scan_rollout(path: str):
+    """Read a whole rollout: (cwd, model, token_count records seen, fullest totals, its timestamp).
+
+    The last two are None when the file has no token_count record."""
+    cwd, model, calls = '', 'codex', 0
+    top, top_totals, top_time = None, None, None
+    for record in _rollout_records(path):
+        payload = record.get('payload')
+        if not isinstance(payload, dict):
+            payload = {}
+        if record.get('type') == 'session_meta':
+            cwd = payload.get('cwd') or cwd
+        model = record.get('model') or payload.get('model') or model
+        totals = _token_totals(payload)
+        if totals:
+            calls += 1
+            grand = int(totals.get('total_tokens') or 0)
+            if top is None or grand >= top:
+                top, top_totals, top_time = grand, totals, record.get('timestamp')
+    return cwd, model, calls, top_totals, top_time
 
 
 def parse_codex_file(path: str) -> dict | None:
@@ -267,35 +300,14 @@ def parse_codex_file(path: str) -> dict | None:
 
     `turns` is the number of token_count records: Codex writes one after each model call, so it is the
     real call count. Counting a 200-call session and a 2-call session both as one would put Codex's
-    "tokens per turn" off by a factor of a hundred.
-    """
-    cwd = ''
-    model = 'codex'
-    calls = 0
-    # (total_tokens, total_token_usage, timestamp) of the fullest record so far.
-    fullest = None
-    try:
-        for record in _rollout_records(path):
-            payload = record.get('payload')
-            if not isinstance(payload, dict):
-                payload = {}
-            if record.get('type') == 'session_meta':
-                cwd = payload.get('cwd') or cwd
-            model = record.get('model') or payload.get('model') or model
-            if payload.get('type') != 'token_count':
-                continue
-            totals = (payload.get('info') or {}).get('total_token_usage') or {}
-            if not totals:
-                continue
-            calls += 1
-            grand = int(totals.get('total_tokens') or 0)
-            if fullest is None or grand >= fullest[0]:
-                fullest = (grand, totals, record.get('timestamp'))
-    except Exception:
+    "tokens per turn" off by a factor of a hundred."""
+    scan = None
+    with suppress(Exception):
+        scan = _scan_rollout(path)
+    # An unreadable file and a session without a single token_count both count for nothing.
+    if scan is None or scan[3] is None:
         return None
-    if fullest is None:
-        return None
-    _grand, totals, when = fullest
+    cwd, model, calls, totals, when = scan
     cached = int(totals.get('cached_input_tokens') or 0)
     produced = int(totals.get('output_tokens') or 0)
     fresh = max(0, int(totals.get('input_tokens') or 0) - cached)

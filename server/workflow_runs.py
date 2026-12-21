@@ -1,24 +1,24 @@
-"""History of workflow runs, kept in SQLite under NAOTA_STATE_DIR.
+"""Every workflow run, recorded in a SQLite file under NAOTA_STATE_DIR.
 
-Before this store, pressing Run on the Workflows page streamed the result into a temporary
-drawer that vanished on close, and Naota had nowhere to look up how a workflow last went. Every
-run is recorded now, whether it started from the Partners page, Kanban, a reminder or a loop,
-because the recording wraps `execute_workflow` in main.py rather than each caller.
+Until this existed, pressing Run on the Workflows page streamed into a throwaway drawer that
+disappeared when closed, and Naota had no record of how a workflow went last time. Now each run
+is written down no matter who started it (Partners page, Kanban, a reminder, a loop), since the
+recording sits around `execute_workflow` in main.py instead of inside every caller.
 
-It is a separate file from kanban.sqlite3 on purpose: the task store is a queue with its own
-state transition rules, while run history is an append-only log. Keeping them apart means
-neither drags the other along.
-"""
+The data lives apart from kanban.sqlite3 by design. Tasks form a queue with its own rules for
+moving between states; run history is only ever appended to. Two files keep either one from
+pulling the other along."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from config import STATE_DIR
 import localefmt
@@ -32,16 +32,16 @@ NHAN_TRANG_THAI_EN = {
     'waiting': 'awaiting review',
 }
 
-# Character caps. Tool results go straight into the chat context (API engines cut at 8000), so
-# the store keeps enough to read back, not the full text.
+# Length caps in characters. Tool results are fed straight back into the chat context (API
+# engines stop at 8000), so only enough to read back is kept, never the whole text.
 TRAN_INPUT = 4000
 TRAN_TASK = 2000
-TRAN_OUT_BUOC = 4000  # per-step output and every error text
-TRAN_OUT_CUOI = 20000  # final output
-TRAN_TOM_TAT = 200  # output preview in lists
+TRAN_OUT_BUOC = 4000  # output of one step, and any error text
+TRAN_OUT_CUOI = 20000  # the run's final output
+TRAN_TOM_TAT = 200  # preview of the output shown in lists
 
 _TABLE = 'workflow_runs'
-# Kept as one literal: tests execute it directly to build a matching database.
+# One plain literal, because tests run it as is to create an identical database.
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS workflow_runs (
     id TEXT PRIMARY KEY, brain TEXT NOT NULL, slug TEXT NOT NULL,
@@ -73,7 +73,7 @@ _COLUMNS = (
     'task_id',
 )
 
-# Step fields ghi_buoc understands, with the cap applied to each (None = stored as given).
+# Text fields of a step that ghi_buoc accepts, each with its length cap.
 _STEP_TEXT_CAPS = {'task': TRAN_TASK, 'output': TRAN_OUT_BUOC, 'error': TRAN_OUT_BUOC}
 _STEP_IDENTITY_KEYS = ('agent_slug', 'agent_key')
 _OPEN_STATUSES = ('running', 'waiting')
@@ -84,258 +84,276 @@ def _clip(value: Any, limit: int) -> str:
     return str(value or '')[:limit]
 
 
-def _blank_step(index: int) -> Dict[str, Any]:
+def _blank_step(index: int) -> dict[str, Any]:
     return {'i': index, 'agent': '', 'task': '', 'output': '', 'verified': None, 'error': ''}
 
 
 def _like_literal(text: str) -> str:
-    """Escape LIKE wildcards so `text` matches only itself (with ESCAPE '\\')."""
+    """Escape the LIKE wildcards in `text` so it matches only itself (used with ESCAPE '\\')."""
     for special in ('\\', '%', '_'):
         text = text.replace(special, '\\' + special)
     return text
 
 
+def _status_label(status: str) -> str:
+    return localefmt.chu(
+        NHAN_TRANG_THAI.get(status, status), NHAN_TRANG_THAI_EN.get(status, status)
+    )
+
+
+def _step_summary(step: dict) -> dict[str, Any]:
+    return {
+        'i': step.get('i'),
+        'agent': step.get('agent'),
+        'verified': step.get('verified'),
+        'error': bool(step.get('error')),
+    }
+
+
+def _as_dict(r: sqlite3.Row, day_du: bool) -> dict[str, Any]:
+    """One row as a dict, either complete (`day_du`) or the short list form with a preview."""
+    record = {column: r[column] for column in _COLUMNS}
+    steps = json.loads(record.pop('steps_json') or '[]')
+    record['steps'] = steps
+    record['nhan'] = _status_label(record['status'])
+    if not day_du:
+        record['output_tom_tat'] = _clip(record.pop('output'), TRAN_TOM_TAT)
+        record['steps'] = [_step_summary(step) for step in steps]
+    return record
+
+
+def _merge_step(step: dict, fields: dict) -> None:
+    """Apply the fields ghi_buoc was given to one step dict, in a fixed order."""
+    if 'agent' in fields:
+        step['agent'] = str(fields['agent'] or '')
+    step.update({key: str(fields[key]) for key in _STEP_IDENTITY_KEYS if fields.get(key)})
+    step.update(
+        {key: _clip(fields[key], cap) for key, cap in _STEP_TEXT_CAPS.items() if key in fields}
+    )
+    if 'verified' in fields:
+        step['verified'] = fields['verified']
+
+
 class WorkflowRunStore:
     def __init__(self, path: Path):
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        location = Path(path)
+        location.parent.mkdir(parents=True, exist_ok=True)
+        self.path = location
         self._lock = threading.RLock()
-        connection = sqlite3.connect(str(self.path), check_same_thread=False)
-        connection.row_factory = sqlite3.Row
-        for pragma in ('journal_mode=WAL', 'busy_timeout=5000'):
-            connection.execute(f'PRAGMA {pragma}')
-        self._db = connection
+        db = sqlite3.connect(str(location), check_same_thread=False)
+        db.row_factory = sqlite3.Row
+        db.execute('PRAGMA journal_mode=WAL')
+        db.execute('PRAGMA busy_timeout=5000')
+        self._db = db
+        with self._session(commit=False) as conn:
+            conn.executescript(_SCHEMA)
+
+    @contextlib.contextmanager
+    def _session(self, commit: bool):
+        """The connection, held under the lock; committed afterwards when `commit` is set."""
         with self._lock:
-            connection.executescript(_SCHEMA)
+            yield self._db
+            if commit:
+                self._db.commit()
 
     def _write(self, sql: str, params) -> None:
-        with self._lock:
-            self._db.execute(sql, params)
-            self._db.commit()
+        with self._session(commit=True) as conn:
+            conn.execute(sql, params)
 
     def _fetch_one(self, sql: str, params):
-        with self._lock:
-            return self._db.execute(sql, params).fetchone()
+        with self._session(commit=False) as conn:
+            return conn.execute(sql, params).fetchone()
 
     def _fetch_all(self, sql: str, params) -> list:
-        with self._lock:
-            return self._db.execute(sql, params).fetchall()
+        with self._session(commit=False) as conn:
+            return conn.execute(sql, params).fetchall()
 
-    # ---- writing ----
+    def _one_full(self, sql: str, params) -> dict[str, Any] | None:
+        found = self._fetch_one(sql, params)
+        return _as_dict(found, True) if found is not None else None
+
+    # ---- writes ----
 
     def bat_dau(
         self, *, brain: str, slug: str, name: str, input: str, source: str, session_id: str = ''
     ) -> str:
-        """Open a new run in state `running`; returns its id."""
+        """Start a run in state `running` and return the new id."""
         run_id = uuid.uuid4().hex
-        values = (
-            run_id,
-            str(brain),
-            str(slug),
-            str(name or slug),
-            str(session_id or ''),
-            str(source or 'other'),
-            _clip(input, TRAN_INPUT),
-            'running',
-            time.time(),
-        )
-        self._write(
-            f'INSERT INTO {_TABLE} (id, brain, slug, name, session_id, source, input, status, '
-            'started_at) VALUES (?,?,?,?,?,?,?,?,?)',
-            values,
-        )
+        row = {
+            'id': run_id,
+            'brain': str(brain),
+            'slug': str(slug),
+            'name': str(name or slug),
+            'session_id': str(session_id or ''),
+            'source': str(source or 'other'),
+            'input': _clip(input, TRAN_INPUT),
+            'status': 'running',
+            'started_at': time.time(),
+        }
+        names = ', '.join(row)
+        marks = ','.join('?' * len(row))
+        self._write(f'INSERT INTO {_TABLE} ({names}) VALUES ({marks})', tuple(row.values()))
         return run_id
 
     def ghi_buoc(self, run_id: str, i: int, **fields: Any) -> None:
-        """Merge `fields` into step `i`, creating missing steps first.
+        """Fold `fields` into step `i`, adding any steps that do not exist yet.
 
-        Accepted fields: agent, agent_slug, agent_key, task, output, verified, error. `agent` is
-        the display name; `agent_slug` and `agent_key` identify WHICH assistant ran the step so
-        its Jobs tab on the Partners page can list the run (older runs only have the name).
-        """
+        Known fields: agent, agent_slug, agent_key, task, output, verified, error. `agent` is the
+        name shown on screen, while `agent_slug` and `agent_key` say WHICH assistant ran the step,
+        so the Jobs tab on the Partners page can list the run (old runs carry only the name)."""
         index = int(i)
-        with self._lock:
-            row = self._db.execute(
+        with self._session(commit=False) as conn:
+            found = conn.execute(
                 f'SELECT steps_json FROM {_TABLE} WHERE id=?', (run_id,)
             ).fetchone()
-            if not row:
+            if found is None:
                 return
-            steps = json.loads(row['steps_json'] or '[]')
-            steps.extend(_blank_step(n) for n in range(len(steps), index + 1))
-            step = steps[index]
-            if 'agent' in fields:
-                step['agent'] = str(fields['agent'] or '')
-            for key in _STEP_IDENTITY_KEYS:
-                if fields.get(key):
-                    step[key] = str(fields[key])
-            for key, limit in _STEP_TEXT_CAPS.items():
-                if key in fields:
-                    step[key] = _clip(fields[key], limit)
-            if 'verified' in fields:
-                step['verified'] = fields['verified']
-            self._db.execute(
-                f'UPDATE {_TABLE} SET steps_json=? WHERE id=?',
-                (json.dumps(steps, ensure_ascii=False), run_id),
-            )
-            self._db.commit()
+            steps = json.loads(found['steps_json'] or '[]')
+            while len(steps) <= index:
+                steps.append(_blank_step(len(steps)))
+            _merge_step(steps[index], fields)
+            encoded = json.dumps(steps, ensure_ascii=False)
+            self._write(f'UPDATE {_TABLE} SET steps_json=? WHERE id=?', (encoded, run_id))
 
     def ket_thuc(
         self, run_id: str, status: str, *, output: str = '', error: str = '', task_id: str = ''
     ) -> None:
-        """Close a run. An empty `output` or `task_id` leaves the stored value untouched."""
-        final_status = status if status in TRANG_THAI else 'error'
-        final_output = _clip(output, TRAN_OUT_CUOI)
-        linked_task = str(task_id or '')
-        self._write(
+        """Finish a run. Leaving `output` or `task_id` empty keeps what is already stored."""
+        text = _clip(output, TRAN_OUT_CUOI)
+        task = str(task_id or '')
+        params = (
+            status if status in TRANG_THAI else 'error',
+            time.time(),
+            text,
+            text,
+            _clip(error, TRAN_OUT_BUOC),
+            task,
+            task,
+            run_id,
+        )
+        sql = (
             f'UPDATE {_TABLE} SET status=?, finished_at=?, '
             "output=CASE WHEN ?<>'' THEN ? ELSE output END, error=?, "
-            "task_id=CASE WHEN ?<>'' THEN ? ELSE task_id END WHERE id=?",
-            (
-                final_status,
-                time.time(),
-                final_output,
-                final_output,
-                _clip(error, TRAN_OUT_BUOC),
-                linked_task,
-                linked_task,
-                run_id,
-            ),
+            "task_id=CASE WHEN ?<>'' THEN ? ELSE task_id END WHERE id=?"
         )
+        self._write(sql, params)
 
-    def close_cut(self, before: float, error: str) -> List[Dict[str, Any]]:
-        """Close as `error` every run still `running` that started before `before`.
+    def close_cut(self, before: float, error: str) -> list[dict[str, Any]]:
+        """Mark as `error` each run still `running` that began before `before`.
 
-        `before` is this process's start time: whoever ran those runs is gone, so instead of
-        showing "running" forever they get `error` with the reason. The closed rows come back
-        (full form) so the host can tell the owner. `waiting` runs (awaiting approval) are not
-        running and are left alone.
-        """
+        `before` is when this process started: whatever was running those runs no longer exists,
+        so rather than show "running" for ever they end as `error` with the reason. The rows that
+        were closed are returned in full so the host can tell the owner. `waiting` runs (held for
+        approval) are not running and stay as they are."""
         cutoff = float(before)
+        reason = _clip(error, TRAN_OUT_BUOC)
         with self._lock:
-            stale = self._db.execute(
-                f"SELECT * FROM {_TABLE} WHERE status='running' AND started_at<? "
-                'ORDER BY started_at',
-                (cutoff,),
-            ).fetchall()
-            closed = [self._row(row, True) for row in stale]
+            closed = [
+                _as_dict(row, True)
+                for row in self._fetch_all(
+                    f"SELECT * FROM {_TABLE} WHERE status='running' AND started_at<? "
+                    'ORDER BY started_at',
+                    (cutoff,),
+                )
+            ]
             if closed:
-                self._db.execute(
+                self._write(
                     f"UPDATE {_TABLE} SET status='error', finished_at=?, error=? "
                     "WHERE status='running' AND started_at<?",
-                    (time.time(), _clip(error, TRAN_OUT_BUOC), cutoff),
+                    (time.time(), reason, cutoff),
                 )
-                self._db.commit()
         return closed
 
-    # ---- reading ----
+    # ---- reads ----
 
-    @staticmethod
-    def _row(r: sqlite3.Row, day_du: bool) -> Dict[str, Any]:
-        """A row as a dict: full (`day_du`) or the short list form with an output preview."""
-        record = {column: r[column] for column in _COLUMNS}
-        steps = json.loads(record.pop('steps_json') or '[]')
-        status = record['status']
-        record['steps'] = steps
-        record['nhan'] = localefmt.chu(
-            NHAN_TRANG_THAI.get(status, status), NHAN_TRANG_THAI_EN.get(status, status)
-        )
-        if day_du:
-            return record
-        record['output_tom_tat'] = _clip(record.pop('output'), TRAN_TOM_TAT)
-        record['steps'] = [
-            {
-                'i': step.get('i'),
-                'agent': step.get('agent'),
-                'verified': step.get('verified'),
-                'error': bool(step.get('error')),
-            }
-            for step in steps
-        ]
-        return record
-
-    def lay(self, run_id: str) -> Optional[Dict[str, Any]]:
-        """One run in full form, or None."""
-        found = self._fetch_one(f'SELECT * FROM {_TABLE} WHERE id=?', (run_id,))
-        return None if found is None else self._row(found, True)
+    def lay(self, run_id: str) -> dict[str, Any] | None:
+        """A single run in full form, or None."""
+        return self._one_full(f'SELECT * FROM {_TABLE} WHERE id=?', (run_id,))
 
     def gan_nhat(
         self,
         brain: str,
         *,
-        slug: Optional[str] = None,
-        session_id: Optional[str] = None,
-        status: Optional[str] = None,
+        slug: str | None = None,
+        session_id: str | None = None,
+        status: str | None = None,
         limit: int = 20,
-    ) -> List[Dict[str, Any]]:
-        """Latest runs of a brain (short form), optionally filtered by slug, session or status."""
-        optional = (('slug', slug), ('session_id', session_id), ('status', status))
-        active = [('brain', str(brain))] + [(column, value) for column, value in optional if value]
-        clause = ' AND '.join(f'{column}=?' for column, _ in active)
-        params = [value for _, value in active] + [int(limit)]
-        found = self._fetch_all(
-            f'SELECT * FROM {_TABLE} WHERE {clause} ORDER BY started_at DESC, rowid DESC LIMIT ?',
-            params,
+    ) -> list[dict[str, Any]]:
+        """Most recent runs of one brain in short form, optionally narrowed by slug, session or
+        status."""
+        filters = {'brain': str(brain)}
+        filters.update(
+            (column, value)
+            for column, value in (('slug', slug), ('session_id', session_id), ('status', status))
+            if value
         )
-        return [self._row(row, False) for row in found]
+        where = ' AND '.join(f'{column}=?' for column in filters)
+        rows = self._fetch_all(
+            f'SELECT * FROM {_TABLE} WHERE {where} ORDER BY started_at DESC, rowid DESC LIMIT ?',
+            [*filters.values(), int(limit)],
+        )
+        return [_as_dict(row, False) for row in rows]
 
     def dem_theo_phien(self, session_id: str) -> int:
-        """How many runs a chat session started."""
-        found = self._fetch_one(f'SELECT COUNT(*) FROM {_TABLE} WHERE session_id=?', (session_id,))
-        return int(found[0]) if found else 0
+        """Number of runs started from one chat session."""
+        total = self._fetch_one(f'SELECT COUNT(*) FROM {_TABLE} WHERE session_id=?', (session_id,))
+        return int(total[0]) if total else 0
 
-    def tim_theo_task(self, task_id: str) -> Optional[Dict[str, Any]]:
-        """The newest run linked to a Kanban task (full form), or None."""
-        if not task_id:
-            return None
-        found = self._fetch_one(
-            f'SELECT * FROM {_TABLE} WHERE task_id=? ORDER BY started_at DESC LIMIT 1', (task_id,)
-        )
-        return None if found is None else self._row(found, True)
+    def tim_theo_task(self, task_id: str) -> dict[str, Any] | None:
+        """The latest run tied to a Kanban task, in full form, or None."""
+        sql = f'SELECT * FROM {_TABLE} WHERE task_id=? ORDER BY started_at DESC LIMIT 1'
+        return self._one_full(sql, (task_id,)) if task_id else None
 
     def runs_of_agent(
         self, brain: str, agent_slug: str, *, finished_limit: int = 30, open_limit: int = 50
-    ) -> List[Dict[str, Any]]:
-        """Runs in which `agent_slug` ran at least one step, full form, newest first.
+    ) -> list[dict[str, Any]]:
+        """Runs where `agent_slug` handled at least one step, full form, newest first.
 
-        Open runs (running, waiting) come first, up to `open_limit`, then at most
-        `finished_limit` finished ones (done, error). Used by the assistant's Jobs tab.
-        """
+        Open runs (running, waiting) are listed first, at most `open_limit`, followed by up to
+        `finished_limit` finished ones (done, error). The assistant's Jobs tab uses this."""
         slug = str(agent_slug or '')
-        if not slug:
+        groups = [
+            (statuses, cap)
+            for statuses, cap in (
+                (_OPEN_STATUSES, open_limit),
+                (_FINISHED_STATUSES, finished_limit),
+            )
+            if cap > 0
+        ]
+        if not slug or not groups:
             return []
         pattern = f'%"agent_slug": "{_like_literal(slug)}"%'
-        batches = ((_OPEN_STATUSES, open_limit), (_FINISHED_STATUSES, finished_limit))
-        collected: List[Dict[str, Any]] = []
+        sql = (
+            f'SELECT * FROM {_TABLE} WHERE brain=? AND status IN (?,?) '
+            "AND steps_json LIKE ? ESCAPE '\\' "
+            'ORDER BY started_at DESC, rowid DESC LIMIT ?'
+        )
+        out: list[dict[str, Any]] = []
         with self._lock:
-            for (first, second), cap in batches:
-                if cap <= 0:
-                    continue
-                found = self._db.execute(
-                    f'SELECT * FROM {_TABLE} WHERE brain=? AND status IN (?,?) '
-                    "AND steps_json LIKE ? ESCAPE '\\' "
-                    'ORDER BY started_at DESC, rowid DESC LIMIT ?',
-                    (str(brain), first, second, pattern, int(cap)),
-                ).fetchall()
-                collected.extend(self._row(row, True) for row in found)
-        return collected
+            for statuses, cap in groups:
+                rows = self._fetch_all(sql, (str(brain), *statuses, pattern, int(cap)))
+                out += [_as_dict(row, True) for row in rows]
+        return out
 
-    def moc_moi_nhat_theo_slug(self, brain: str) -> Dict[str, float]:
-        """Start time of the latest run of each workflow slug in a brain."""
-        found = self._fetch_all(
+    def moc_moi_nhat_theo_slug(self, brain: str) -> dict[str, float]:
+        """When the newest run of each workflow slug in a brain started."""
+        rows = self._fetch_all(
             f'SELECT slug, MAX(started_at) AS m FROM {_TABLE} WHERE brain=? GROUP BY slug',
             (str(brain),),
         )
-        return {row['slug']: float(row['m'] or 0) for row in found}
+        return {row['slug']: float(row['m'] or 0) for row in rows}
 
 
-_STORE: Optional[WorkflowRunStore] = None
-_STORE_LOCK = threading.Lock()
+# Module attribute on purpose: the trial service and its tests swap it for a store of their own.
+_STORE: WorkflowRunStore | None = None
+_open_lock = threading.Lock()
 
 
 def get_store() -> WorkflowRunStore:
-    """The process-wide store, opened on first use."""
+    """The single store for this process, opened the first time it is needed."""
     global _STORE
-    with _STORE_LOCK:
-        if _STORE is None:
-            _STORE = WorkflowRunStore(Path(STATE_DIR) / 'workflow_runs.sqlite3')
-        return _STORE
+    with _open_lock:
+        store = _STORE
+        if store is None:
+            store = _STORE = WorkflowRunStore(Path(STATE_DIR) / 'workflow_runs.sqlite3')
+        return store

@@ -1,6 +1,7 @@
-"""Chạy bước workflow bị giới hạn trên ChatGPT, việc ghi file giao cho hub có cổng kiểm làm."""
+"""Dựng tiến trình Codex (ChatGPT) cho bước workflow bị giới hạn tool.
 
-from __future__ import annotations
+Codex chạy trong sandbox chỉ đọc; mọi việc ghi file hay lên mạng phải đi qua hub Naota, nơi có
+cổng kiểm theo danh sách tool của bước."""
 
 import json
 import re
@@ -8,8 +9,9 @@ import re
 from claude_cli import CodexCLI, codex_sandbox_cho_mode
 
 HEADER = 'X-Naota-Tool-Allowlist'
-# Tool gốc của Claude Code -> tool tương ứng trên hub Naota.
-_FILE_TOOLS = {
+
+# Tên tool gốc của Claude Code và tool cùng việc trên hub Naota.
+_CLAUDE_TO_HUB = {
     'Read': ('naota_read_file',),
     'LS': ('naota_list_dir',),
     'Glob': ('naota_list_dir', 'naota_search_files'),
@@ -19,10 +21,14 @@ _FILE_TOOLS = {
     'WebFetch': ('naota_web_fetch',),
     'WebSearch': ('naota_web_search',),
 }
-_HUB_PREFIXES = ('mcp__naota__', 'mcp__naota-plugins__')
-_SAFE_SERVER_NAME = re.compile(r'[A-Za-z0-9_-]+')
-# Tắt mọi lối thoát native của Codex (shell, mạng, trình duyệt, máy tính, plugin...) cho tiến trình này.
-_LOCKDOWN = (
+# Tool đã mang tiền tố của chính hub: bỏ tiền tố, giữ tên tool.
+_OWN_HUB_PREFIXES = ('mcp__naota__', 'mcp__naota-plugins__')
+_MCP_PREFIX = 'mcp__'
+_SERVER_NAME_OK = re.compile(r'[A-Za-z0-9_-]+')
+
+# Khoá hết các lối riêng của Codex cho tiến trình này: shell, mạng, trình duyệt, điều khiển máy,
+# plugin, tác tử con, tạo ảnh...
+_NATIVE_OFF = (
     'features.shell_tool=false',
     'features.multi_agent=false',
     'features.plugins=false',
@@ -38,55 +44,66 @@ _LOCKDOWN = (
 )
 
 
-def _hub_names_for(name: str) -> tuple:
-    if name in _FILE_TOOLS:
-        return _FILE_TOOLS[name]
-    if name.startswith(_HUB_PREFIXES):
-        return (name.split('__', 2)[2],)
-    if name.startswith('mcp__') and len(name.split('__', 2)) == 3:
-        return (name[len('mcp__') :],)
-    raise ValueError('Restricted ChatGPT workflow cannot grant tool: ' + name)
+def _translate(tool: str) -> tuple:
+    """Một tool kiểu Claude thành các tên trên hub; tool không dịch được thì báo lỗi."""
+    mapped = _CLAUDE_TO_HUB.get(tool)
+    if mapped is not None:
+        return mapped
+    pieces = tool.split('__', 2)
+    if tool.startswith(_OWN_HUB_PREFIXES):
+        return (pieces[2],)
+    if tool.startswith(_MCP_PREFIX) and len(pieces) == 3:
+        return (tool[len(_MCP_PREFIX) :],)
+    raise ValueError('Restricted ChatGPT workflow cannot grant tool: ' + tool)
 
 
 def hub_allowlist(allowed):
-    """Dịch danh sách tool được phép kiểu Claude, không bao giờ cấp một bộ điều phối không giới hạn."""
-    granted = set()
-    for item in allowed:
-        granted.update(_hub_names_for(str(item)))
-    return sorted(granted)
+    """Đổi danh sách tool được phép kiểu Claude sang tên trên hub, đã sắp xếp.
+
+    Không bao giờ trả về quyền điều phối không giới hạn."""
+    names = set()
+    for entry in allowed:
+        names |= set(_translate(str(entry)))
+    return sorted(names)
 
 
-def _check_preconditions(extra_servers) -> None:
+def _ensure_safe(extra_servers) -> None:
     if codex_sandbox_cho_mode('suggest') != 'read-only':
         raise ValueError('Restricted ChatGPT workflow requires the read-only Codex sandbox')
-    if not all(_SAFE_SERVER_NAME.fullmatch(server) for server in extra_servers):
-        raise ValueError(
-            'Restricted ChatGPT workflow cannot safely disable an external MCP server name'
-        )
+    for server_name in extra_servers:
+        if not _SERVER_NAME_OK.fullmatch(server_name):
+            raise ValueError(
+                'Restricted ChatGPT workflow cannot safely disable an external MCP server name'
+            )
 
 
-def build(*, cwd, model, instructions, allowed, mode, apply_hub, extra_servers):
-    """Không lùi về Claude, và không có lối ghi hay mạng native nào thoát khỏi danh sách tool đã cho."""
-    _check_preconditions(extra_servers)
-    names = hub_allowlist(allowed)
-    cli = CodexCLI(cwd=cwd, tag='workflow', model=model, instructions=instructions)
-    if not cli.is_available():
-        raise ValueError('ChatGPT workflow requires the Codex CLI')
-    apply_hub(cli, cwd)
-    if not (cli.profile and cli.hub_turn):
-        raise ValueError('Restricted ChatGPT workflow requires the Naota MCP Hub')
+def _lock_down(config: list, mode, tool_names: list, extra_servers) -> None:
+    """Thêm vào cấu hình Codex mọi dòng giữ tiến trình trong đúng danh sách tool."""
     import mcp_hub
 
-    cli.sandbox = 'read-only'
-    config = cli.extra_config
     mcp_hub.dat_codex_mode(config, mode)
     mcp_hub.dat_codex_hub_bat_buoc(config)
     mcp_hub.dat_codex_tat_app(config)
-    allow_header = f'mcp_servers.naota.http_headers.{HEADER}={json.dumps(json.dumps(names))}'
-    config += [*_LOCKDOWN, allow_header]
-    # Cấu hình MCP lâu dài của chủ giữ nguyên. Server nằm ngoài hub có phân quyền chỉ bị tắt cho
-    # đúng tiến trình workflow bị giới hạn này.
-    config += [f'mcp_servers.{server}.enabled=false' for server in extra_servers]
-    if all('*' not in name for name in names):
-        config.append('mcp_servers.naota.enabled_tools=' + json.dumps(names))
-    return cli
+    header_value = json.dumps(json.dumps(tool_names))
+    config.extend(_NATIVE_OFF)
+    config.append(f'mcp_servers.naota.http_headers.{HEADER}={header_value}')
+    # Chỉ tắt server MCP ngoài hub cho riêng tiến trình này; cấu hình lâu dài của chủ không đổi.
+    config.extend(f'mcp_servers.{server_name}.enabled=false' for server_name in extra_servers)
+    if not any('*' in name for name in tool_names):
+        config.append('mcp_servers.naota.enabled_tools=' + json.dumps(tool_names))
+
+
+def build(*, cwd, model, instructions, allowed, mode, apply_hub, extra_servers):
+    """Trả CodexCLI đã khoá. Không bao giờ lùi về Claude, và không để lối ghi hay mạng riêng nào
+    của Codex vượt khỏi danh sách tool của bước."""
+    _ensure_safe(extra_servers)
+    tool_names = hub_allowlist(allowed)
+    codex = CodexCLI(cwd=cwd, tag='workflow', model=model, instructions=instructions)
+    if not codex.is_available():
+        raise ValueError('ChatGPT workflow requires the Codex CLI')
+    apply_hub(codex, cwd)
+    if not codex.profile or not codex.hub_turn:
+        raise ValueError('Restricted ChatGPT workflow requires the Naota MCP Hub')
+    codex.sandbox = 'read-only'
+    _lock_down(codex.extra_config, mode, tool_names, extra_servers)
+    return codex

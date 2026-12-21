@@ -1,7 +1,7 @@
-"""Cancelling an adapter call must not abandon a verification that is still running.
+"""A verification already running on its worker thread survives a cancelled adapter call.
 
-Verification happens on a worker thread. If the call gave up on it midway, the native
-launch could start while the check was only half done.
+The adapters run verify() off the event loop. Should the call drop that check when it is
+cancelled, the native launch could go ahead on a check that never finished.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -19,91 +19,99 @@ from improvement_operation_adapter import ClaudeOperationAdapter
 from improvement_store import _hash
 
 CAPABILITY = 'c' * 64
-WAIT_SECONDS = 10
+BARRIER_TIMEOUT = 10
+CANCEL_ROUNDS = 2
 
-TRIAL_IDENTITY = {'trial_id': 'synthetic-trial', 'attempt': 1}
-OPERATION_IDENTITY = {
-    'operation_id': 'synthetic-operation',
-    'attempt': 1,
-    'role': 'proposer',
-    'purpose': 'compose',
+# Each entry: the adapter class, the old manifest version that still goes through the
+# adapter's own verification (not the native parent), and the identity of one attempt.
+ADAPTER_CASES = {
+    'trial': (ClaudeTrialAdapter, 3, {'trial_id': 'synthetic-trial', 'attempt': 1}),
+    'operation': (
+        ClaudeOperationAdapter,
+        1,
+        {
+            'operation_id': 'synthetic-operation',
+            'attempt': 1,
+            'role': 'proposer',
+            'purpose': 'compose',
+        },
+    ),
 }
-# kind -> (adapter class, legacy manifest version that still takes the owned
-# verification path instead of the native parent, identity of one attempt)
-CASES = {
-    'trial': (ClaudeTrialAdapter, 3, TRIAL_IDENTITY),
-    'operation': (ClaudeOperationAdapter, 1, OPERATION_IDENTITY),
-}
 
 
-class _HeldVerification:
-    """A verify() that blocks on a thread until the test lets it return."""
+class BlockingVerify:
+    """Stands in for verify(): reports that it began, then waits for the test to free it."""
 
     def __init__(self):
-        self.started = threading.Event()
-        self.release = threading.Event()
+        self.entered = threading.Event()
+        self.gate = threading.Event()
 
     def __call__(self):
-        self.started.set()
-        if not self.release.wait(WAIT_SECONDS):
-            raise RuntimeError('synthetic verification barrier expired')
-        return {'supported': True, 'capability_hash': CAPABILITY}
+        self.entered.set()
+        if self.gate.wait(BARRIER_TIMEOUT):
+            return {'supported': True, 'capability_hash': CAPABILITY}
+        raise RuntimeError('synthetic verification barrier expired')
 
 
-def _adapter_without_init(cls, version, verify):
-    """Skip __init__: no native runtime, and a workspace nobody ever reads."""
-    adapter = object.__new__(cls)
-    adapter.pin = {'fixture': 'no native runtime'}
-    adapter.before_engine_start = lambda: None
+def bare_adapter(adapter_cls, manifest_version, verify):
+    """Build the adapter without running __init__, so there is no native runtime at all.
+
+    The workspace path is never touched; validate() simply hands back the manifest.
+    """
+    adapter = object.__new__(adapter_cls)
+    pin = {'fixture': 'no native runtime'}
     manifest = {
-        'version': version,
-        'engine_config_hash': _hash(adapter.pin),
+        'version': manifest_version,
+        'engine_config_hash': _hash(pin),
         'brain_id': 'synthetic',
     }
-    adapter._native_boundary = None
-    adapter._native = SimpleNamespace(_native_boundary=None)
-    root = Path('synthetic-unread-workspace')
-    adapter.workspace_root = root
-    adapter.workspace = SimpleNamespace(root=root, validate=lambda receipt: manifest)
-    adapter.verify = verify
+    workspace_dir = Path('synthetic-unread-workspace')
+    vars(adapter).update(
+        pin=pin,
+        before_engine_start=lambda: None,
+        _native_boundary=None,
+        _native=SimpleNamespace(_native_boundary=None),
+        workspace_root=workspace_dir,
+        workspace=SimpleNamespace(root=workspace_dir, validate=lambda receipt: manifest),
+        verify=verify,
+    )
     return adapter, manifest
 
 
 class OwnedVerificationTests(unittest.IsolatedAsyncioTestCase):
     async def cancel_during_verification(self, kind):
-        cls, version, identity = CASES[kind]
-        verify = _HeldVerification()
-        adapter, manifest = _adapter_without_init(cls, version, verify)
-        request = dict(
-            version=1,
+        adapter_cls, manifest_version, identity = ADAPTER_CASES[kind]
+        verify = BlockingVerify()
+        adapter, manifest = bare_adapter(adapter_cls, manifest_version, verify)
+        request = {
+            'version': 1,
             **identity,
-            deadline_at=time.time() + 30,
-            engine_config_hash=manifest['engine_config_hash'],
-            capability_hash=CAPABILITY,
+            'deadline_at': time.time() + 30,
+            'engine_config_hash': manifest['engine_config_hash'],
+            'capability_hash': CAPABILITY,
+        }
+        # The generator only gets as far as its preflight: nothing is written, the SDK is
+        # not loaded and no native process starts. Validation is out of scope here.
+        workspace_patch = patch(
+            'improvement_sandbox.TrialWorkspace', return_value=adapter.workspace
         )
-        # Only the preflight step of the generator runs: no files, no SDK, no native
-        # launch, so validation itself is not under test.
-        with (
-            patch('improvement_sandbox.TrialWorkspace', return_value=adapter.workspace),
-            patch('improvement_native_transport.execute_worker') as launch,
-        ):
+        with workspace_patch, patch('improvement_native_transport.execute_worker') as launch:
             stream = adapter.execute(request, dict(identity))
-            pending = asyncio.create_task(anext(stream))
+            first_item = asyncio.create_task(anext(stream))
             try:
-                started = await asyncio.to_thread(verify.started.wait, WAIT_SECONDS)
-                self.assertTrue(started)
-                for _ in range(2):
-                    pending.cancel()
+                self.assertTrue(await asyncio.to_thread(verify.entered.wait, BARRIER_TIMEOUT))
+                for _ in range(CANCEL_ROUNDS):
+                    first_item.cancel()
                     await asyncio.sleep(0.05)
-                self.assertFalse(pending.done(), 'adapter abandoned its running verification')
-                launch.assert_not_called()
+                self.assertFalse(first_item.done(), 'adapter abandoned its running verification')
+                self.assertEqual(launch.call_count, 0)
             finally:
-                verify.release.set()
-                await asyncio.gather(pending, return_exceptions=True)
+                verify.gate.set()
+                await asyncio.gather(first_item, return_exceptions=True)
                 await stream.aclose()
             with self.assertRaises(asyncio.CancelledError):
-                await pending
-            launch.assert_not_called()
+                await first_item
+            self.assertEqual(launch.call_count, 0)
 
     async def test_trial_adapter_repeated_cancel_waits_for_verification(self):
         await self.cancel_during_verification('trial')

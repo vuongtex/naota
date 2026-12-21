@@ -23,7 +23,9 @@ text is untrusted data: only people listed in `trainer_ids` can create rules.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -232,27 +234,32 @@ def _contains_phrase(normalized: str, phrases: List[str]) -> bool:
 _SHORT_MESSAGE_WORDS = 4
 
 
+def _re_ask_phrase_fits(normalized: str, words: List[str], phrase: str) -> bool:
+    """Apply the length rule above to one phrase; an empty phrase never fits."""
+    size = len((phrase or '').split())
+    if size == 1:
+        # The whole message must be that one word, possibly repeated.
+        return bool(words) and set(words) == {phrase}
+    too_long_for_pair = size == 2 and len(words) > _SHORT_MESSAGE_WORDS
+    return size > 0 and not too_long_for_pair and _contains_phrase(normalized, [phrase])
+
+
 def _is_re_ask(normalized: str, phrases: List[str]) -> bool:
     words = normalized.split()
-    for phrase in phrases:
-        size = len((phrase or '').split())
-        if size == 0:
-            continue
-        if size == 1:
-            hit = bool(words) and all(word == phrase for word in words)
-        elif size == 2:
-            hit = len(words) <= _SHORT_MESSAGE_WORDS and _contains_phrase(normalized, [phrase])
-        else:
-            hit = _contains_phrase(normalized, [phrase])
-        if hit:
-            return True
-    return False
+    return any(_re_ask_phrase_fits(normalized, words, phrase) for phrase in phrases)
 
 
 def jaccard(a: set, b: set) -> float:
-    if a and b:
-        return len(a & b) / len(a | b)
-    return 0.0
+    # Empty on either side means nothing in common.
+    return len(a & b) / len(a | b) if a and b else 0.0
+
+
+def _json_or(text: Any, fallback: Any) -> Any:
+    """`json.loads(text)`, or `fallback` when the text is not valid JSON."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return fallback
 
 
 # ---- one bot's configuration --------------------------------------------------------------------
@@ -260,16 +267,17 @@ def jaccard(a: set, b: set) -> float:
 
 def _distinct_strings(value: Any, max_items: int, max_chars: int) -> List[str]:
     """Up to `max_items` trimmed strings, duplicates (ignoring case) dropped, order kept."""
-    kept: List[str] = []
     seen_lower: set = set()
-    for item in value if isinstance(value, (list, tuple)) else []:
-        text = ' '.join(str(item or '').split())[:max_chars]
-        if text and text.lower() not in seen_lower:
-            seen_lower.add(text.lower())
-            kept.append(text)
-        if len(kept) >= max_items:
-            break
-    return kept
+
+    def first_sightings():
+        for item in value if isinstance(value, (list, tuple)) else []:
+            text = ' '.join(str(item or '').split())[:max_chars]
+            if text and text.lower() not in seen_lower:
+                seen_lower.add(text.lower())
+                yield text
+
+    # Callers always ask for at least one item, so stopping at the limit is all that is needed.
+    return list(itertools.islice(first_sightings(), max_items))
 
 
 def operator_mode() -> str:
@@ -345,12 +353,10 @@ class BotProfile:
         candidates += [(alias, False) for alias in self.auto_aliases]
         for alias, by_owner in candidates:
             name = norm(alias)
-            if not name or name in taken:
-                continue
-            if not by_owner and len(name) < _AUTO_ALIAS_MIN_CHARS:
-                continue
-            taken.add(name)
-            pairs.append((name, by_owner))
+            long_enough = by_owner or len(name) >= _AUTO_ALIAS_MIN_CHARS
+            if name and name not in taken and long_enough:
+                taken.add(name)
+                pairs.append((name, by_owner))
         return pairs
 
 
@@ -399,25 +405,38 @@ _MAX_CHATS = 2000
 _MAX_KNOWN = 20000  # rough cap on per-person memory; forgetting beats growing forever
 
 
+def _pair(first, second) -> Tuple[str, str]:
+    """Key of the in-memory tables: both halves as strings, so 12 and '12' meet."""
+    return str(first), str(second)
+
+
 def _evict_oldest_if_full(table: dict, key) -> None:
     if key not in table and len(table) >= _MAX_CHATS:
         table.pop(next(iter(table)), None)
 
 
 def push_message(bot_id: str, chat_id: str, msg: Message) -> None:
-    key = (str(bot_id), str(chat_id))
+    slot = _pair(bot_id, chat_id)
     # Rough cap: dropping the oldest chat is better than growing without end.
-    _evict_oldest_if_full(_recent_messages, key)
-    if key not in _recent_messages:
-        _recent_messages[key] = deque(maxlen=WINDOW_MAX + 1)
-    stored = Message(
-        ts=msg.ts,
-        sender_id=str(msg.sender_id),
-        name=clean_chat_text(msg.name, 60),
-        is_bot=bool(msg.is_bot),
-        text=clean_chat_text(msg.text, WINDOW_TEXT_MAX),
+    _evict_oldest_if_full(_recent_messages, slot)
+    history = _recent_messages.setdefault(slot, deque(maxlen=WINDOW_MAX + 1))
+    history.append(
+        Message(
+            ts=msg.ts,
+            sender_id=str(msg.sender_id),
+            name=clean_chat_text(msg.name, 60),
+            is_bot=bool(msg.is_bot),
+            text=clean_chat_text(msg.text, WINDOW_TEXT_MAX),
+        )
     )
-    _recent_messages[key].append(stored)
+
+
+def _remember_person(bot_id: str, person_id: str, when: float) -> None:
+    """Mark someone the bot answered as known; past the cap the older half is forgotten first."""
+    if len(_KNOWN) >= _MAX_KNOWN:
+        for stale in list(_KNOWN)[: _MAX_KNOWN // 2]:
+            _KNOWN.pop(stale, None)
+    _KNOWN[_pair(bot_id, person_id)] = when
 
 
 def note_bot_reply(
@@ -425,30 +444,24 @@ def note_bot_reply(
 ) -> None:
     """The bot just spoke in this chat: remember when, and to whom (feeds the `follow_up` signal)."""
     when = time.time() if ts is None else ts
-    key = (str(bot_id), str(chat_id))
-    _evict_oldest_if_full(_BOTCTX, key)
-    _BOTCTX[key] = {'ts': when, 'addressee': str(addressee_id or '')}
+    slot = _pair(bot_id, chat_id)
+    _evict_oldest_if_full(_BOTCTX, slot)
+    _BOTCTX[slot] = {'ts': when, 'addressee': str(addressee_id or '')}
     if addressee_id:
-        if len(_KNOWN) >= _MAX_KNOWN:
-            for stale in list(_KNOWN)[: _MAX_KNOWN // 2]:
-                _KNOWN.pop(stale, None)
-        _KNOWN[(str(bot_id), str(addressee_id))] = when
+        _remember_person(bot_id, addressee_id, when)
     push_message(bot_id, chat_id, Message(when, '__bot__', 'bot', True, text))
 
 
 def window_of(bot_id: str, chat_id: str, now: Optional[float] = None) -> List[Message]:
     moment = time.time() if now is None else now
-    history = _recent_messages.get((str(bot_id), str(chat_id)))
-    if not history:
-        return []
-    fresh = [item for item in history if moment - item.ts <= _WINDOW_TTL_S]
-    return fresh[-WINDOW_MAX:]
+    history = _recent_messages.get(_pair(bot_id, chat_id)) or ()
+    return [item for item in history if moment - item.ts <= _WINDOW_TTL_S][-WINDOW_MAX:]
 
 
 def bot_context(
     bot_id: str, chat_id: str, now: Optional[float] = None
 ) -> Tuple[Optional[float], str]:
-    last_turn = _BOTCTX.get((str(bot_id), str(chat_id)))
+    last_turn = _BOTCTX.get(_pair(bot_id, chat_id))
     moment = time.time() if now is None else now
     if not last_turn or moment - last_turn['ts'] > _WINDOW_TTL_S:
         return None, ''
@@ -483,22 +496,20 @@ def _alias_hit_kind(normalized: str, start: int, end: int, alias: str, raw, word
     """How one occurrence of an alias addresses the bot: an evidence word for `certain`, else None."""
     if start > 0 and normalized[start - 1] == '@':
         return 'tag_text'
-    words_after = normalized[end:].split()
+    next_plain = normalized[end:].split()[:1]
     count_before = len(normalized[:start].split())
-    alias_size = len(alias.split())
-    if raw is not None:
-        raw_before = raw[:count_before]
-        raw_after = raw[count_before + alias_size : count_before + alias_size + 1]
-    else:
-        raw_before, raw_after = [], []
-    if words_after and words_after[0] in words['vocatives']:
+    if next_plain and next_plain[0] in words['vocatives']:
         return 'vocative'
-    if raw_after and raw_after[0] in words['vocatives_raw']:
+    marked = raw or []
+    after_alias = count_before + len(alias.split())
+    next_marked = marked[after_alias : after_alias + 1]
+    if next_marked and next_marked[0] in words['vocatives_raw']:
         return 'vocative'
     if count_before == 0:
         return 'start'
-    if raw is not None and len(raw_before) <= 3:
-        if ' '.join(raw_before) in words['openers'] or raw_before[-1] in words['openers']:
+    lead_in = marked[:count_before]
+    if raw is not None and len(lead_in) <= 3:
+        if ' '.join(lead_in) in words['openers'] or lead_in[-1] in words['openers']:
             return 'opener'
     return None
 
@@ -512,10 +523,9 @@ def detect_address(ev: Event, profile: BotProfile) -> AddressResult:
     `possible`: the name in the middle or at the end without a particle ("hỏi nhi mai xem").
     The Agent's or bot's own name is NOT used to guess aliases: "Lan" in a group is usually a member.
     """
-    if ev.mentioned:
-        return AddressResult('certain', ['tag'])
-    if ev.reply_to_bot:
-        return AddressResult('certain', ['reply'])
+    flagged_by_channel = 'tag' if ev.mentioned else ('reply' if ev.reply_to_bot else '')
+    if flagged_by_channel:
+        return AddressResult('certain', [flagged_by_channel])
     lists = keywords()
     words = {group: set(lists[group]) for group in ('openers', 'vocatives', 'vocatives_raw')}
     normalized = norm(ev.text)
@@ -636,24 +646,16 @@ def asks_question(text: Any) -> bool:
     """True when the END of this message asks the person something (rules in the comment above)."""
     visible = _INVISIBLE.sub('', _LINK.sub(' ', str(text or '')))
     sentences = [part.strip() for part in _SENTENCE_BREAK.split(visible) if part and part.strip()]
-    if not sentences:
-        return False
-    ending = _TAIL_NOISE.sub('', sentences[-1])
-    if not ending:
-        return False
-    if ending.endswith(('?', '？')):
-        return True
-    tokens = raw_tokens(ending)
-    while len(tokens) > 1 and tokens[-1] in _POLITE_ENDINGS:
-        tokens.pop()
-    if not tokens:
-        return False
-    if len(tokens) >= 3 and tokens[-1] in _YES_NO_PARTICLES:
-        return True
-    joined = ' '.join(tokens)
-    if any(phrase in joined for phrase in _SET_PHRASES_NOT_ASKING):
-        return False
-    return len(tokens) >= 2 and any(token in _QUESTION_WORDS for token in tokens[-3:])
+    ending = _TAIL_NOISE.sub('', sentences[-1]) if sentences else ''
+    marked_as_question = ending.endswith(('?', '？'))
+    words = raw_tokens(ending)
+    # Drop trailing politeness ("ạ", "anh", "chị"...) but never the last remaining word.
+    while words[1:] and words[-1] in _POLITE_ENDINGS:
+        del words[-1]
+    yes_no_tail = len(words) >= 3 and words[-1] in _YES_NO_PARTICLES
+    asks_nothing = any(phrase in ' '.join(words) for phrase in _SET_PHRASES_NOT_ASKING)
+    question_word_near_end = len(words) >= 2 and not _QUESTION_WORDS.isdisjoint(words[-3:])
+    return marked_as_question or yes_no_tail or (not asks_nothing and question_word_near_end)
 
 
 @signal('follow_up')
@@ -773,9 +775,8 @@ _FEATURE_KEYS = ('address_level', 'follow_up', 'question')
 
 def _feature_overlap(left: dict, right: dict) -> float:
     shared = [key for key in _FEATURE_KEYS if key in left and key in right]
-    if not shared:
-        return 0.0
-    return sum(1 for key in shared if left[key] == right[key]) / len(shared)
+    agreeing = [key for key in shared if left[key] == right[key]]
+    return len(agreeing) / len(shared) if shared else 0.0
 
 
 def _fill_placeholders(text: str, bot_name: str, topic: str) -> str:
@@ -786,20 +787,19 @@ def _fill_placeholders(text: str, bot_name: str, topic: str) -> str:
 def _score_case(case: dict, query: set, chat_id: str, features: dict, now: float):
     """(rank, similarity) of one stored case against the message, or None when too far apart."""
     overlap = jaccard(query, set(str(case.get('tokens') or '').split()))
-    if overlap < 0.1:
-        return None
-    try:
-        feature_fit = _feature_overlap(features, json.loads(case.get('features_json') or '{}'))
-    except ValueError:
-        feature_fit = 0.0
-    same_chat = 1.0 if chat_id and str(case.get('chat_id') or '') == str(chat_id) else 0.0
-    sim = 0.6 * overlap + 0.25 * feature_fit + 0.15 * same_chat
-    if sim < 0.25:
-        return None
-    # Half-life of 30 days, weight capped at 2.
-    age_days = max(0.0, now - float(case['ts'])) / 86400.0
-    freshness = 0.5 ** (age_days / 30.0)
-    return sim * freshness * min(float(case.get('weight') or 1.0), 2.0), sim
+    sim = 0.0
+    if overlap >= 0.1:
+        # Unreadable stored features share nothing, which scores 0.0 like an empty set.
+        stored_features = _json_or(case.get('features_json') or '{}', {})
+        feature_fit = _feature_overlap(features, stored_features)
+        in_this_chat = bool(chat_id) and str(case.get('chat_id') or '') == str(chat_id)
+        sim = 0.6 * overlap + 0.25 * feature_fit + (0.15 if in_this_chat else 0.0)
+    if sim >= 0.25:
+        # Half-life of 30 days, weight capped at 2.
+        age_days = max(0.0, now - float(case['ts'])) / 86400.0
+        weight = min(float(case.get('weight') or 1.0), 2.0)
+        return sim * 0.5 ** (age_days / 30.0) * weight, sim
+    return None
 
 
 def find_cases(
@@ -835,14 +835,13 @@ def find_cases(
         }
         for _rank, sim, case in ranked[:k]
     ]
-    mechanic_room = min(_MECHANIC_SLOTS, max(0, k - len(picked)))
-    added = 0
-    for example in mechanics():
-        if added >= mechanic_room:
-            break
-        shape = {key: example.get(key) for key in _FEATURE_KEYS}
-        if _feature_overlap(features, shape) < 1.0:
-            continue
+    room = min(_MECHANIC_SLOTS, max(0, k - len(picked)))
+    fitting = (
+        example
+        for example in mechanics()
+        if _feature_overlap(features, {key: example.get(key) for key in _FEATURE_KEYS}) >= 1.0
+    )
+    for example in itertools.islice(fitting, room):
         picked.append(
             {
                 'id': None,
@@ -853,7 +852,6 @@ def find_cases(
                 'sim': 1.0,
             }
         )
-        added += 1
     return picked
 
 
@@ -862,14 +860,14 @@ TAG_CASE_SOURCES = ('owner', 'review')
 
 
 def has_positive(cases: List[dict], sources: Optional[Tuple[str, ...]] = None) -> bool:
-    for case in cases:
-        if case['verdict'] != 'reply' or case['source'] == 'mechanic':
-            continue
-        if case['sim'] < _POSITIVE_SIMILARITY:
-            continue
-        if sources is None or case['source'] in sources:
-            return True
-    return False
+    """A close enough real (not mechanic) `reply` case exists, optionally from one of `sources`."""
+    return any(
+        case['verdict'] == 'reply'
+        and case['source'] != 'mechanic'
+        and case['sim'] >= _POSITIVE_SIMILARITY
+        and (sources is None or case['source'] in sources)
+        for case in cases
+    )
 
 
 # ---- J: the judge -------------------------------------------------------------------------------
@@ -888,13 +886,10 @@ _UNKNOWN_SPEAKER = 'ai đó'
 
 def _window_lines(ev: Event) -> str:
     lines = []
-    for item in ev.window[-WINDOW_MAX:]:
-        if not item.text:
-            continue
+    for item in filter(lambda message: message.text, ev.window[-WINDOW_MAX:]):
         speaker = clean_chat_text(item.name, 40) or _UNKNOWN_SPEAKER
-        if item.is_bot:
-            speaker += ' (bot)'
-        lines.append(f'[{speaker}] {item.text}')
+        tag = ' (bot)' if item.is_bot else ''
+        lines.append(f'[{speaker}{tag}] {item.text}')
     return '\n'.join(lines) or '(chưa có tin trước đó)'
 
 
@@ -1005,28 +1000,30 @@ def _flat_json_objects(raw: str) -> List[str]:
     return re.findall(r'\{[^{}]*\}', raw or '', flags=re.S)
 
 
+def _verdict_from_object(chunk: str) -> Optional[Verdict]:
+    """One `{...}` candidate read as a verdict; None for broken JSON, an odd verdict or a bad score."""
+    try:
+        data = json.loads(chunk)
+        known_choice = data.get('verdict') in ('reply', 'silent')
+        # The score is only read for a known verdict; NaN marks "skip this object".
+        confidence = float(data.get('score')) if known_choice else math.nan
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(confidence):
+        return None
+    reaction = str(data.get('reaction') or '').strip().lower()
+    return Verdict(
+        data['verdict'],
+        max(0.0, min(1.0, confidence)),
+        clean_chat_text(data.get('reason'), 120),
+        reaction if reaction in bot_reaction.NAMES else '',
+    )
+
+
 def parse_verdict(raw: Any) -> Optional[Verdict]:
     """A well-formed verdict or None. No guessing: the wrong shape counts as a broken model."""
-    for chunk in _flat_json_objects(str(raw or '')):
-        try:
-            data = json.loads(chunk)
-        except ValueError:
-            continue
-        choice = data.get('verdict')
-        if choice not in ('reply', 'silent'):
-            continue
-        try:
-            confidence = float(data.get('score'))
-        except (TypeError, ValueError):
-            continue
-        if math.isnan(confidence):
-            continue
-        reaction = str(data.get('reaction') or '').strip().lower()
-        if reaction not in bot_reaction.NAMES:
-            reaction = ''
-        why = clean_chat_text(data.get('reason'), 120)
-        return Verdict(choice, max(0.0, min(1.0, confidence)), why, reaction)
-    return None
+    readings = map(_verdict_from_object, _flat_json_objects(str(raw or '')))
+    return next((found for found in readings if found is not None), None)
 
 
 _ask_model: Optional[Callable[..., Awaitable[str]]] = None
@@ -1048,26 +1045,24 @@ _slots_by_loop: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()
 
 def _judge_gate() -> asyncio.Semaphore:
     """One semaphore per running event loop, so a busy group cannot spawn dozens of engines at once."""
-    loop = asyncio.get_running_loop()
-    gate = _slots_by_loop.get(loop)
-    if gate is None:
-        gate = asyncio.Semaphore(JUDGE_CONCURRENCY)
-        _slots_by_loop[loop] = gate
-    return gate
+    current = asyncio.get_running_loop()
+    if current not in _slots_by_loop:
+        _slots_by_loop[current] = asyncio.Semaphore(JUDGE_CONCURRENCY)
+    return _slots_by_loop[current]
 
 
 async def run_judge(ask, prompt: str, timeout: float = JUDGE_TIMEOUT_S) -> Optional[Verdict]:
     """Ask the judge. A timeout, an engine error or malformed JSON give None (treated as `silent`)."""
-    if ask is None:
-        return None
-    try:
-        async with _judge_gate():
-            answer = await asyncio.wait_for(ask(prompt, 'judge'), timeout=timeout)
-    except Exception as exc:
-        # Timeout, engine failure, anything at all: the bot simply stays quiet.
-        detail = f'{type(exc).__name__}: {str(exc)[:120]}'
-        print(f'[reply_policy] người phán xử lỗi: {detail}', file=sys.stderr)
-        return None
+    answer = ''  # parses to None: no engine wired, or the call failed
+    if ask is not None:
+        try:
+            async with _judge_gate():
+                answer = await asyncio.wait_for(ask(prompt, 'judge'), timeout=timeout)
+        except Exception as exc:
+            # Timeout, engine failure, anything at all: the bot simply stays quiet.
+            detail = f'{type(exc).__name__}: {str(exc)[:120]}'
+            print(f'[reply_policy] người phán xử lỗi: {detail}', file=sys.stderr)
+            answer = ''
     return parse_verdict(answer)
 
 
@@ -1084,13 +1079,11 @@ def apply_tuning(profile: BotProfile, store) -> BotProfile:
     except Exception as exc:
         # A broken store keeps the defaults; it must not kill message delivery.
         print(f'[reply_policy] đọc nút lỗi: {type(exc).__name__}', file=sys.stderr)
-        return profile
-    eagerness = knobs.get('eagerness')
-    if eagerness in EAGERNESS:
-        profile.eagerness = eagerness
-    tagged = knobs.get('consider_tagged')
-    if tagged in ('0', '1'):
-        profile.consider_tagged = tagged == '1'
+        knobs = {}
+    if knobs.get('eagerness') in EAGERNESS:
+        profile.eagerness = knobs['eagerness']
+    if knobs.get('consider_tagged') in ('0', '1'):
+        profile.consider_tagged = knobs['consider_tagged'] == '1'
     return profile
 
 
@@ -1217,13 +1210,13 @@ def _topic_of(profile: BotProfile) -> str:
 
 
 async def _search_documents(doc_search, text: str) -> dict:
-    if doc_search is None:
-        return {}
-    try:
-        return await doc_search(text) or {}
-    except Exception as exc:
-        print(f'[reply_policy] tra tài liệu lỗi: {type(exc).__name__}', file=sys.stderr)
-        return {}
+    found = None
+    if doc_search is not None:
+        try:
+            found = await doc_search(text)
+        except Exception as exc:
+            print(f'[reply_policy] tra tài liệu lỗi: {type(exc).__name__}', file=sys.stderr)
+    return found or {}
 
 
 async def decide(
@@ -1310,10 +1303,7 @@ async def decide(
     decision.reaction = ruling.reaction if ev.can_react else ''
     if ruling.verdict == 'reply' and ruling.score >= threshold:
         return conclude('reply', '', ruling.reason, ruling.score, threshold)
-    if ruling.verdict == 'silent':
-        quiet_code = 'judge_silent'
-    else:
-        quiet_code = 'below_threshold'
+    quiet_code = 'judge_silent' if ruling.verdict == 'silent' else 'below_threshold'
     return conclude('silent', quiet_code, ruling.reason, ruling.score, threshold)
 
 
@@ -1330,21 +1320,22 @@ def _rate_ok(bot_id: str, sender: str, now: float) -> bool:
     stamps = _LABEL_RATE.setdefault(key, deque())
     while stamps and now - stamps[0] > 3600:
         stamps.popleft()
-    if len(stamps) < LABELS_PER_SENDER_HOUR:
+    has_room = len(stamps) < LABELS_PER_SENDER_HOUR
+    if has_room:
         stamps.append(now)
-        return True
-    return False
+    return has_room
 
 
 def _daily_case_slot(bot_id: str, now: float) -> bool:
-    key = (bot_id, time.strftime('%Y-%m-%d', time.gmtime(now)))
-    used = _cases_today.get(key, 0)
-    if used >= _NEW_CASES_DAILY_CAP:
-        return False
-    if len(_cases_today) > 200:
-        _cases_today.clear()
-    _cases_today[key] = used + 1
-    return True
+    """Take one of today's new-case slots for this bot (UTC day); False once the cap is reached."""
+    day = (bot_id, time.strftime('%Y-%m-%d', time.gmtime(now)))
+    taken = _cases_today.get(day, 0)
+    granted = taken < _NEW_CASES_DAILY_CAP
+    if granted:
+        if len(_cases_today) > 200:
+            _cases_today.clear()
+        _cases_today[day] = taken + 1
+    return granted
 
 
 def assign_label(
@@ -1373,19 +1364,20 @@ def assign_label(
         # on, so the owner's heart on a customer question looked like "the owner answered the same
         # topic", and two hearts in a row from one person looked like a re-ask (same template). 21 of
         # 23 `missed` labels of one group bot came from this, each one lowering that chat's threshold.
-        if msg.is_reaction:
-            return None
-        if same_person and (_is_re_ask(normalized, lists['re_ask']) or overlap >= 0.6):
-            return 'missed', 1.0
-        # Calling the bot right after MUST be about the same topic (spec 5.8). "Same person" alone
-        # misfires: they ask about something else after small talk, and the bot learns to barge into
-        # small talk.
-        if msg_level == 'certain' and (overlap >= 0.3 or (same_person and overlap >= 0.15)):
-            return 'missed', 0.8
-        # The owner answered the same topic properly themselves; could be mere convenience, so light.
-        if from_owner and not same_person and len(msg.text.strip()) >= 15 and overlap >= 0.15:
-            return 'missed', 0.5
-        return None
+        label = None
+        if not msg.is_reaction:
+            if same_person and (_is_re_ask(normalized, lists['re_ask']) or overlap >= 0.6):
+                label = ('missed', 1.0)
+            # Calling the bot right after MUST be about the same topic (spec 5.8). "Same person"
+            # alone misfires: they ask about something else after small talk, and the bot learns to
+            # barge into small talk.
+            elif msg_level == 'certain' and (overlap >= 0.3 or (same_person and overlap >= 0.15)):
+                label = ('missed', 0.8)
+            # The owner answered the same topic properly themselves; could be mere convenience, so
+            # light.
+            elif from_owner and not same_person and len(msg.text.strip()) >= 15 and overlap >= 0.15:
+                label = ('missed', 0.5)
+        return label
 
     unprompted = decision.get('address_level') in ('none', 'possible')
     if unprompted and _contains_phrase(normalized, lists['rejection']):
@@ -1412,16 +1404,13 @@ def _correct_verdict(label: str, earlier_verdict: str) -> str:
 
 def _features_from_logged(decision: dict) -> dict:
     """Rebuild the case features from the signal values logged with a decision."""
-    try:
-        logged = json.loads(decision.get('signals_json') or '{}')
-    except ValueError:
-        logged = {}
+    logged = _json_or(decision.get('signals_json') or '{}', {})
 
     def number(name: str) -> float:
         value = logged.get(name)
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            return 0.0
-        return float(value)
+        # True/False are ints to Python but carry no count here.
+        numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
+        return float(value) if numeric else 0.0
 
     return {
         'address_level': decision.get('address_level') or 'none',
@@ -1439,17 +1428,24 @@ def _undo_previous_label(store, profile: BotProfile, decision: dict, label, weig
     decision_id = int(decision['id'])
     current = store.get_decision(decision_id) or decision
     previous = current.get('label')
-    if not previous:
-        return False
-    previous_weight = float(current.get('label_weight') or 0.0)
-    if previous == label and abs(previous_weight - float(weight)) < 1e-9:
-        store.close_watch(decision_id)
-        return True
-    reverted = _OFFSET_PER_LABEL.get(previous, 0.0) * previous_weight
-    if reverted:
-        store.adjust_offset(profile.bot_id, current['chat_id'], -reverted, now)
-    store.delete_cases_by_decision(profile.bot_id, decision_id)
+    if previous:
+        previous_weight = float(current.get('label_weight') or 0.0)
+        if previous == label and abs(previous_weight - float(weight)) < 1e-9:
+            store.close_watch(decision_id)
+            return True
+        undo = -_OFFSET_PER_LABEL.get(previous, 0.0) * previous_weight
+        if undo:
+            store.adjust_offset(profile.bot_id, current['chat_id'], undo, now)
+        store.delete_cases_by_decision(profile.bot_id, decision_id)
     return False
+
+
+def _within_auto_limits(profile: BotProfile, sender: str, now: float) -> bool:
+    """Anti-spam for automatic labels: an hourly quota per sender (trainers exempt), then the daily
+    cap on new cases. The daily slot is only spent once the sender quota let the label through."""
+    from_stranger = bool(sender) and sender not in profile.trainer_ids
+    quota_ok = not from_stranger or _rate_ok(profile.bot_id, sender, now)
+    return quota_ok and _daily_case_slot(profile.bot_id, now)
 
 
 def apply_label(
@@ -1469,21 +1465,24 @@ def apply_label(
     `force` (owner pressed thumbs up/down) overwrites an earlier label and skips the anti-spam limits.
     """
     moment = time.time() if now is None else now
-    if not profile.learning_enabled:
+    # Limits are only consulted (and spent) for a bot that learns at all.
+    if not profile.learning_enabled or not (force or _within_auto_limits(profile, sender, moment)):
         return False
-    if not force:
-        rate_limited = sender and sender not in profile.trainer_ids
-        if rate_limited and not _rate_ok(profile.bot_id, sender, moment):
-            return False
-        if not _daily_case_slot(profile.bot_id, moment):
-            return False
+
     decision_id = int(decision['id'])
     if force and _undo_previous_label(store, profile, decision, label, weight, moment):
         return True
     write_label = store.force_label if force else store.set_label
-    if write_label(decision_id, label, weight, moment) is None:
-        store.close_watch(decision_id)
-        return False
+    stored = write_label(decision_id, label, weight, moment) is not None
+    if stored:
+        _learn_from_label(store, profile, decision, label, weight, source, moment)
+    store.close_watch(decision_id)
+    return stored
+
+
+def _learn_from_label(store, profile: BotProfile, decision: dict, label, weight, source, moment):
+    """What a stored label teaches: the threshold shift, a new case, and fading of similar seeds."""
+    decision_id = int(decision['id'])
     shift = _OFFSET_PER_LABEL.get(label, 0.0) * float(weight)
     if shift:
         store.adjust_offset(profile.bot_id, decision['chat_id'], shift, moment)
@@ -1503,12 +1502,9 @@ def apply_label(
     # real group, the made-up examples step back.
     query = set(store.tokens_of(decision.get('text') or ''))
     for case in store.candidate_cases(profile.bot_id, 600):
-        if case['source'] != 'bootstrap' or case['id'] == case_id:
-            continue
-        if jaccard(query, set(str(case['tokens']).split())) >= 0.5:
+        is_other_seed = case['source'] == 'bootstrap' and case['id'] != case_id
+        if is_other_seed and jaccard(query, set(str(case['tokens']).split())) >= 0.5:
             store.set_case_weight(case['id'], float(case['weight']) * 0.5)
-    store.close_watch(int(decision['id']))
-    return True
 
 
 def _level_with_follow_up(ev: Event, profile: BotProfile, now: float) -> str:
@@ -1532,12 +1528,14 @@ def observe(
     level = _level_with_follow_up(ev, profile, moment)
     for watch in store.open_watches(profile.bot_id, ev.chat_id, moment):
         store.tick_watch(int(watch['id']))
-        if float(watch['ts']) >= ev.ts:
-            continue
-        outcome = assign_label(watch, ev, level, profile)
+        # Only decisions taken BEFORE this message can be labelled by it.
+        earlier = float(watch['ts']) < ev.ts
+        outcome = assign_label(watch, ev, level, profile) if earlier else None
         if outcome is None:
             continue
+
         label, weight = outcome
+
         # `owner` is reserved for what the owner SAID to the bot (an explicit "stop" in the chat, a
         # thumb in the log). An owner case weighs 100 times an automatic one and is never purged
         # (store), so a `missed` or `correct` label merely inferred from an owner message stays `auto`
@@ -1556,35 +1554,28 @@ def owner_label(
 ) -> Optional[str]:
     """The owner pressed thumbs up (`up`) or down (`down`) on a logged decision. Heaviest label (1.5)."""
     row = store.get_decision(int(decision_id))
-    if not row or row['bot_id'] != profile.bot_id:
+    if not row or row['bot_id'] != profile.bot_id or thumb not in ('up', 'down'):
         return None
-    if thumb == 'down':
-        label = 'missed' if row['verdict'] == 'silent' else 'intruded'
-    elif thumb == 'up':
-        label = 'correct'
-    else:
-        return None
-    if apply_label(store, profile, row, label, 1.5, source='owner', now=now, force=True):
-        return label
-    return None
+    # Thumbs down flips the earlier choice: a silence was a miss, a reply an intrusion.
+    flipped = 'missed' if thumb == 'down' and row['verdict'] == 'silent' else 'intruded'
+    label = 'correct' if thumb == 'up' else flipped
+    applied = apply_label(store, profile, row, label, 1.5, source='owner', now=now, force=True)
+    return label if applied else None
 
 
 def note_takeover(store, profile: BotProfile, chat_id: str, now: Optional[float] = None) -> int:
     """The owner pressed Tiếp quản: the bot's recent unprompted replies count as intrusions (0.7)."""
     moment = time.time() if now is None else now
-    if profile.mode != 'on' or not profile.learning_enabled:
-        return 0
     marked = 0
-    recent = store.last_decisions_in_chat(profile.bot_id, chat_id, moment - _WATCH_SECONDS)
-    for row in recent:
-        if row['label'] is not None or row['verdict'] != 'reply':
-            continue
-        if row['address_level'] not in ('none', 'possible'):
-            continue
-        if apply_label(
-            store, profile, row, 'intruded', 0.7, source='owner', now=moment, force=True
-        ):
-            marked += 1
+    if profile.mode == 'on' and profile.learning_enabled:
+        since = moment - _WATCH_SECONDS
+        for row in store.last_decisions_in_chat(profile.bot_id, chat_id, since):
+            unasked = row['address_level'] in ('none', 'possible')
+            if row['label'] is None and row['verdict'] == 'reply' and unasked:
+                hit = apply_label(
+                    store, profile, row, 'intruded', 0.7, source='owner', now=moment, force=True
+                )
+                marked += 1 if hit else 0
     return marked
 
 
@@ -1607,20 +1598,19 @@ def build_teach_prompt(text: str, profile: BotProfile) -> str:
 
 
 def parse_teaching(raw: Any) -> Optional[dict]:
+    """The first usable lesson in the model's answer. An explicit `"is_teaching": false` ends the
+    search at once; objects that do not parse are passed over."""
     for chunk in _flat_json_objects(str(raw or '')):
-        try:
-            data = json.loads(chunk)
-        except ValueError:
-            continue
-        teaching = data.get('is_teaching')
-        if teaching is False:
-            return None
-        if teaching is not True or data.get('kind') not in _LESSON_KINDS:
-            continue
+        data = _json_or(chunk, {})
+        if data.get('is_teaching') is False:
+            break
         rule = clean_chat_text(data.get('rule'), 160)
-        if rule:
-            alias = clean_chat_text(data.get('alias'), 40)
-            return {'rule': rule, 'kind': data['kind'], 'alias': alias}
+        if data.get('is_teaching') is True and data.get('kind') in _LESSON_KINDS and rule:
+            return {
+                'rule': rule,
+                'kind': data['kind'],
+                'alias': clean_chat_text(data.get('alias'), 40),
+            }
     return None
 
 
@@ -1643,36 +1633,40 @@ async def maybe_teach(
         and level in ('certain', 'possible')
         and ask is not None
     )
-    if not allowed:
-        return None
-    try:
-        prompt = build_teach_prompt(ev.text, profile)
-        answer = await asyncio.wait_for(ask(prompt, 'teach'), timeout=JUDGE_TIMEOUT_S)
-    except Exception:
-        return None
-    lesson = parse_teaching(answer)
-    if not lesson:
-        return None
-    store.add_lesson(profile.bot_id, lesson['rule'], moment)
-    if lesson['kind'] == 'alias' and lesson['alias'] and add_alias:
+    answer = ''  # parses to no lesson
+    if allowed:
         try:
-            add_alias(lesson['alias'])
+            prompt = build_teach_prompt(ev.text, profile)
+            answer = await asyncio.wait_for(ask(prompt, 'teach'), timeout=JUDGE_TIMEOUT_S)
         except Exception:
-            pass
-    # Attach the lesson to the latest unlabelled decision: that is the case it talks about.
-    if lesson['kind'] in ('should_speak', 'alias'):
-        target_verdict, label = 'silent', 'missed'
-    else:
-        target_verdict, label = 'reply', 'intruded'
-    for row in store.last_decisions_in_chat(profile.bot_id, ev.chat_id, moment - _WATCH_SECONDS):
+            answer = ''  # a failed model call teaches nothing
+    lesson = parse_teaching(answer)
+    if lesson:
+        store.add_lesson(profile.bot_id, lesson['rule'], moment)
+        if lesson['kind'] == 'alias' and lesson['alias'] and add_alias:
+            # A failing alias hook must not lose the lesson that was just stored.
+            with contextlib.suppress(Exception):
+                add_alias(lesson['alias'])
+        # Attach the lesson to the latest unlabelled decision: that is the case it talks about.
+        speak_more = lesson['kind'] in ('should_speak', 'alias')
+        target_verdict = 'silent' if speak_more else 'reply'
         # Skip the teaching message itself (logged at the same moment) and every certain call: the
         # lesson is about an earlier time the bot stayed QUIET or SPOKE UNPROMPTED, not about being
         # called to listen to it.
-        if row['ts'] >= ev.ts or row['address_level'] == 'certain':
-            continue
-        if row['label'] is None and row['verdict'] == target_verdict:
-            apply_label(store, profile, row, label, 1.5, source='owner', now=moment, force=True)
-            break
+        matching = (
+            row
+            for row in store.last_decisions_in_chat(
+                profile.bot_id, ev.chat_id, moment - _WATCH_SECONDS
+            )
+            if row['ts'] < ev.ts
+            and row['address_level'] != 'certain'
+            and row['label'] is None
+            and row['verdict'] == target_verdict
+        )
+        target = next(matching, None)
+        if target is not None:
+            label = 'missed' if speak_more else 'intruded'
+            apply_label(store, profile, target, label, 1.5, source='owner', now=moment, force=True)
     return lesson
 
 
@@ -1696,18 +1690,16 @@ def list_doc_titles(root: str, limit: int = 40) -> List[str]:
             with os.scandir(folder) as listing:
                 children = sorted(listing, key=lambda entry: entry.name)
         except OSError:
-            return
-        for child in children:
+            children = []  # unreadable folder: nothing to list
+        shown = [child for child in children if not child.name.startswith(('.', '_'))]
+        for child in shown:
             if len(titles) >= limit:
-                return
-            if child.name.startswith(('.', '_')):
-                continue
+                break
+            lowered = child.name.lower()
             if child.is_dir(follow_symlinks=False):
-                if child.name.lower() != chatbot_grounding.SCOPED_DIR:
+                if lowered != chatbot_grounding.SCOPED_DIR:
                     visit(child.path, depth + 1)
-                continue
-            is_markdown = child.name.lower().endswith('.md')
-            if is_markdown and chatbot_grounding.file_scope(Path(child.path)) is None:
+            elif lowered.endswith('.md') and chatbot_grounding.file_scope(Path(child.path)) is None:
                 titles.append(os.path.splitext(child.name)[0])
 
     visit(root, 0)
@@ -1748,17 +1740,17 @@ def build_bootstrap_prompt(role_text: str, n: int = 12) -> str:
 
 def parse_bootstrap(raw: Any, limit: int = 14) -> List[dict]:
     bracketed = re.search(r'\[.*\]', str(raw or ''), flags=re.S)
-    if bracketed is None:
-        return []
-    try:
-        items = json.loads(bracketed.group(0))
-    except ValueError:
-        return []
+    # No array, or one that does not parse, yields no seeds.
+    items = _json_or(bracketed.group(0), []) if bracketed else []
     seeds: List[dict] = []
-    for item in items if isinstance(items, list) else []:
-        if not isinstance(item, dict) or item.get('verdict') not in ('reply', 'silent'):
-            continue
+    usable = (
+        item
+        for item in (items if isinstance(items, list) else [])
+        if isinstance(item, dict) and item.get('verdict') in ('reply', 'silent')
+    )
+    for item in usable:
         text = clean_chat_text(item.get('text'), 200)
+
         if len(text) >= 4:
             reason = clean_chat_text(item.get('reason'), 100)
             seeds.append({'text': text, 'verdict': item['verdict'], 'reason': reason})
@@ -1831,13 +1823,9 @@ def merge_config(old_raw: Any, patch: Any) -> dict:
     are cleaned of them.
     """
     merged = normalize_config(old_raw)
-    if isinstance(patch, str):
-        # An HTML form can only send strings, so `reply_policy` arrives as JSON text.
-        try:
-            patch = json.loads(patch)
-        except ValueError:
-            patch = {}
-    changes = patch if isinstance(patch, dict) else {}
+    # An HTML form can only send strings, so `reply_policy` arrives as JSON text.
+    decoded = _json_or(patch, {}) if isinstance(patch, str) else patch
+    changes = decoded if isinstance(decoded, dict) else {}
     if isinstance(changes.get('guidelines'), str):
         merged['guidelines'] = changes['guidelines'][:2000]
     if isinstance(changes.get('aliases'), list):
@@ -1852,12 +1840,9 @@ def merge_config(old_raw: Any, patch: Any) -> dict:
 
 def guideline_lines(text: str) -> List[str]:
     """Split the legacy one-block "Luật lên tiếng" into lines to merge into lessons (10 at most)."""
-    lines = []
-    for row in str(text or '').replace('\r', '\n').split('\n'):
-        line = clean_chat_text(row.strip(' -*•\t'), 200)
-        if len(line) >= 4:
-            lines.append(line)
-    return lines[:10]
+    rows = str(text or '').replace('\r', '\n').split('\n')
+    cleaned = (clean_chat_text(row.strip(' -*•\t'), 200) for row in rows)
+    return [line for line in cleaned if len(line) >= 4][:10]
 
 
 def log_called(

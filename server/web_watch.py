@@ -42,12 +42,14 @@ import sys
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
 import work_log  # every alert counts as finished work in the Tasks page statistics
-from typing import Any, Callable, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Body
@@ -101,7 +103,7 @@ _HIDDEN_TAGS = frozenset('script style noscript svg template iframe head'.split(
 class _TextCollector(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.pieces: list = []
+        self.pieces: list[str] = []
         self.hidden_depth = 0
         self.title = ''
         self._title_open = False
@@ -138,17 +140,16 @@ def html_to_text(html: str) -> tuple[str, str]:
     if '<' not in source:
         return '', source
     collector = _TextCollector()
-    try:
+    # Broken markup is normal on the web: whatever was read before the parser gave up is kept.
+    with suppress(Exception):
         collector.feed(source)
         collector.close()
-    except Exception:
-        pass
     return collector.title, ''.join(collector.pieces)
 
 
-def page_lines(text: str, limit: int = MAX_LINES) -> list:
+def page_lines(text: str, limit: int = MAX_LINES) -> list[str]:
     """The page's distinct lines, whitespace collapsed, each cut at 300 characters."""
-    distinct: dict = {}
+    distinct: dict[str, None] = {}
     for raw in str(text or '').splitlines():
         line = ' '.join(raw.split())[:300]
         if line:
@@ -181,6 +182,7 @@ _PLURAL_S = re.compile(r'(\w)s\b')
 
 
 def without_relative_times(text: str) -> str:
+    """The text with every ticking relative time replaced by one placeholder."""
     return _RELATIVE.sub('<t>', str(text or ''))
 
 
@@ -216,11 +218,14 @@ def _match_lines(older: list, newer: list, key: Callable[[str], str]) -> tuple:
     return matched, unmatched, leftover
 
 
-def diff_page(previous: list, current: list) -> dict:
+def diff_page(previous: list[str], current: list[str]) -> dict[str, list[str]]:
     """{added, updated, removed}. Lines whose only change is a relative time are dropped; lines
     whose only change is a number are "updated"."""
-    _unchanged, fresh, gone = _match_lines(previous, current, lambda line: line)
-    _retimed, fresh, gone = _match_lines(gone, fresh, without_relative_times)
+    fresh, gone = current, previous
+    # Exact matches first, then lines where only a clock moved; whatever pairs up after that
+    # by shape alone is a line whose numbers changed.
+    for key in (str, without_relative_times):
+        _paired, fresh, gone = _match_lines(gone, fresh, key)
     updated, added, removed = _match_lines(gone, fresh, _shape_of)
     return {'added': added, 'updated': updated, 'removed': removed}
 
@@ -237,6 +242,7 @@ def _diff_section(heading: str, lines: list, shown: int) -> list:
 
 
 def describe_diff(diff: dict) -> str:
+    """The diff as the bulleted text of an alert, each section capped at its own length."""
     sections = (
         (localefmt.chu('Mới', 'New'), 'added', LIST_NEW),
         (localefmt.chu('Cập nhật', 'Updated'), 'updated', LIST_UPD),
@@ -249,11 +255,7 @@ def describe_diff(diff: dict) -> str:
 
 
 def count_diff(diff: dict) -> int:
-    return (
-        len(diff.get('added') or [])
-        + len(diff.get('updated') or [])
-        + len(diff.get('removed') or [])
-    )
+    return sum(len(diff.get(part) or []) for part in ('added', 'updated', 'removed'))
 
 
 # ---------------------------------------------------------------- prices, Vietnamese style and USD
@@ -280,7 +282,7 @@ def _strip_separators(digits: str) -> float:
     return float(re.sub(r'[.,]', '', digits))
 
 
-def parse_prices(text: str) -> list:
+def parse_prices(text: str) -> list[tuple[float, str]]:
     """Every price in the text as (amount, 'vnd' or 'usd')."""
     source = str(text or '')
     prices = [(_strip_separators(hit.group(1)), 'vnd') for hit in _VND_PLAIN.finditer(source)]
@@ -296,12 +298,13 @@ def parse_prices(text: str) -> list:
     return prices
 
 
-def parse_threshold(value: str) -> Optional[tuple]:
+def parse_threshold(value: str) -> tuple | None:
     """(threshold, currency or None). A bare number ("1000000", "1.000.000") fits any currency."""
     text = str(value or '').strip()
     priced = parse_prices(text)
     if priced:
         return priced[0]
+    # No currency: the number alone, with thousands separators or two decimals.
     if re.fullmatch(r'\d{1,3}(?:[.,]\d{3})+|\d+', text):
         return _strip_separators(text), None
     if re.fullmatch(r'\d+[.,]\d{1,2}', text):
@@ -309,7 +312,7 @@ def parse_threshold(value: str) -> Optional[tuple]:
     return None
 
 
-def cheapest_below(text: str, threshold: tuple) -> Optional[tuple]:
+def cheapest_below(text: str, threshold: tuple) -> tuple | None:
     """The lowest price under the threshold in the same currency, or None."""
     limit, currency = threshold
     below = [
@@ -320,16 +323,14 @@ def cheapest_below(text: str, threshold: tuple) -> Optional[tuple]:
     return min(below) if below else None
 
 
-def fmt_price(value: float, cur: Optional[str]) -> str:
-    if cur == 'usd':
-        return f'${value:,.2f}'
-    grouped = f'{int(round(value)):,}'
-    return grouped.replace(',', '.') + 'đ'
+def fmt_price(value: float, cur: str | None) -> str:
+    """A price the way the owner writes it: $1,234.50 or 1.250.000đ."""
+    return f'${value:,.2f}' if cur == 'usd' else f'{int(round(value)):,}'.replace(',', '.') + 'đ'
 
 
 def _hash(s: str) -> str:
-    raw = str(s or '').encode('utf-8', errors='replace')
-    return hashlib.sha256(raw).hexdigest()[:32]
+    digest = hashlib.sha256(str(s or '').encode('utf-8', errors='replace'))
+    return digest.hexdigest()[:32]
 
 
 # ---------------------------------------------------------------- fetching (private networks blocked on every hop)
@@ -345,14 +346,16 @@ class FetchError(Exception):
 
 
 def _addr_blocked(ip: str) -> bool:
+    """Whether connecting to `ip` would reach a private network. The store pack's rule wins;
+    without it the core public-address check decides."""
     try:
-        import packs_fetch
+        from packs_fetch import _dia_chi_cam
 
-        return packs_fetch._dia_chi_cam(ip)
+        return _dia_chi_cam(ip)
     except Exception:
-        import ip_safety
+        from ip_safety import is_public_ip
 
-        return not ip_safety.is_public_ip(ip)
+        return not is_public_ip(ip)
 
 
 # DNS rebinding (audit of 2026-11-05): check_url used to resolve the name and httpx resolved it
@@ -360,7 +363,7 @@ def _addr_blocked(ip: str) -> bool:
 # connection 169.254.169.254 or a LAN host. check_url now remembers the address it approved and
 # the fetchers connect to exactly that address, while the Host header and the TLS name stay the
 # real host. When a test replaces check_url nothing is remembered and fetching works as before.
-_VETTED: dict = {}
+_VETTED: dict[str, str] = {}
 
 
 def vetted_ip(url: str) -> str:
@@ -369,11 +372,10 @@ def vetted_ip(url: str) -> str:
 
 
 def _is_ip_literal(host: str) -> bool:
-    try:
+    with suppress(ValueError):
         ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return True
+        return True
+    return False
 
 
 def pinned(url: str, ip: str):
@@ -445,7 +447,24 @@ async def _read_capped(response) -> bytes:
     return b''.join(chunks)
 
 
-async def fetch(url: str, cookies: Optional[list] = None) -> tuple[str, str, str]:
+def _cookie_headers(cookies: list | None, address: str) -> dict[str, str]:
+    """The Cookie header for this one hop, from the cookies that belong to its site."""
+    if not cookies:
+        return {}
+    from login_vault import cookie_header
+
+    line = cookie_header(cookies, address)
+    return {'Cookie': line} if line else {}
+
+
+def _http_error(exc) -> FetchError:
+    kind = type(exc).__name__
+    return FetchError(
+        localefmt.chu(f'Không tải được trang: {kind}', f'Could not load the page: {kind}')
+    )
+
+
+async def fetch(url: str, cookies: list | None = None) -> tuple[str, str, str]:
     """(final address, title, text). Raises FetchError.
 
     `cookies` is a sign-in from the login vault. The Cookie header is worked out again for every
@@ -456,24 +475,16 @@ async def fetch(url: str, cookies: Optional[list] = None) -> tuple[str, str, str
     shared_headers = {
         'User-Agent': BROWSER_UA if cookies else USER_AGENT,
         'Accept-Language': 'vi,en;q=0.8',
+        **(BROWSER_HEADERS if cookies else {}),
     }
-    if cookies:
-        shared_headers.update(BROWSER_HEADERS)
     limits = httpx.Timeout(30.0, connect=10.0)
     async with httpx.AsyncClient(
         follow_redirects=False, timeout=limits, headers=shared_headers
     ) as client:
         for _hop in range(MAX_REDIRECTS + 1):
             await asyncio.to_thread(check_url, cur)
-            hop_headers = {}
-            if cookies:
-                import login_vault
-
-                cookie_line = login_vault.cookie_header(cookies, cur)
-                if cookie_line:
-                    hop_headers['Cookie'] = cookie_line
             goi, them, ext = pinned(cur, vetted_ip(cur))
-            hop_headers.update(them)
+            hop_headers = {**_cookie_headers(cookies, cur), **them}
             try:
                 async with client.stream(
                     'GET', goi, headers=hop_headers, extensions=ext
@@ -499,15 +510,9 @@ async def fetch(url: str, cookies: Optional[list] = None) -> tuple[str, str, str
                         )
                     raw = await _read_capped(response)
                     page = raw.decode(response.charset_encoding or 'utf-8', errors='replace')
-                    title, text = html_to_text(page)
-                    return cur, title, text
+                    return (cur, *html_to_text(page))
             except httpx.HTTPError as exc:
-                kind = type(exc).__name__
-                raise FetchError(
-                    localefmt.chu(
-                        f'Không tải được trang: {kind}', f'Could not load the page: {kind}'
-                    )
-                ) from exc
+                raise _http_error(exc) from exc
     raise FetchError(
         localefmt.chu('Trang chuyển hướng quá nhiều lần', 'The page redirected too many times')
     )
@@ -599,22 +604,22 @@ class Store:
         self._db = _open_database(self.path)
         self._lock = threading.RLock()
 
-    def close(self):
+    def close(self) -> None:
         with self._lock:
             self._db.close()
 
-    def _rows(self, sql: str, params: tuple = ()) -> list:
+    def _rows(self, sql: str, params: tuple = ()) -> list[dict]:
         with self._lock:
-            found = self._db.execute(sql, params).fetchall()
-        return [dict(row) for row in found]
+            return [dict(row) for row in self._db.execute(sql, params).fetchall()]
 
     def _write(self, sql: str, params) -> int:
+        """Run one change and commit it; the number of rows it touched."""
         with self._lock:
-            changed = self._db.execute(sql, params).rowcount
+            touched = self._db.execute(sql, params).rowcount
             self._db.commit()
-        return changed
+            return touched
 
-    def add(self, row: dict) -> dict:
+    def add(self, row: dict) -> dict | None:
         columns = [name for name in _COLS if name in row]
         marks = ','.join('?' * len(columns))
         self._write(
@@ -623,11 +628,13 @@ class Store:
         )
         return self.get(row['id'])
 
-    def get(self, wid: str) -> Optional[dict]:
-        found = self._rows('SELECT * FROM watches WHERE id=?', (wid,))
-        return found[0] if found else None
+    def _first(self, sql: str, params: tuple) -> dict | None:
+        return next(iter(self._rows(sql, params)), None)
 
-    def update(self, wid: str, **cols) -> Optional[dict]:
+    def get(self, wid: str) -> dict | None:
+        return self._first('SELECT * FROM watches WHERE id=?', (wid,))
+
+    def update(self, wid: str, **cols) -> dict | None:
         if cols:
             assignments = ', '.join(f'{name}=?' for name in cols)
             self._write(f'UPDATE watches SET {assignments} WHERE id=?', (*cols.values(), wid))
@@ -636,23 +643,24 @@ class Store:
     def delete(self, wid: str) -> bool:
         return bool(self._write('DELETE FROM watches WHERE id=?', (wid,)))
 
-    def list(self, brain: str = '') -> list:
-        if not brain:
-            return self._rows('SELECT * FROM watches ORDER BY created_at DESC')
-        return self._rows('SELECT * FROM watches WHERE brain=? ORDER BY created_at DESC', (brain,))
+    def list(self, brain: str = '') -> list[dict]:
+        if brain:
+            return self._rows(
+                'SELECT * FROM watches WHERE brain=? ORDER BY created_at DESC', (brain,)
+            )
+        return self._rows('SELECT * FROM watches ORDER BY created_at DESC')
 
-    def due(self, now: float) -> list:
+    def due(self, now: float) -> list[dict]:
         return self._rows(
             "SELECT * FROM watches WHERE status='active' AND next_at<=? ORDER BY next_at", (now,)
         )
 
-    def find_same(self, brain: str, url: str, cond: str, value: str) -> Optional[dict]:
-        found = self._rows(
+    def find_same(self, brain: str, url: str, cond: str, value: str) -> dict | None:
+        return self._first(
             'SELECT * FROM watches WHERE brain=? AND url=? AND cond=? AND value=? '
             "AND status<>'stopped'",
             (brain, url, cond, value),
         )
-        return found[0] if found else None
 
 
 # ---------------------------------------------------------------- one round, pure (no network) so it can be tested
@@ -684,7 +692,29 @@ def _count(w: dict, column: str) -> int:
     return int(w.get(column) or 0)
 
 
-def observe(w: dict, title: str, text: str, url: str = '') -> tuple[dict, Optional[dict]]:
+def _alert_wording(w: dict, condition: str, detail: str, flat: str, best) -> tuple[str, str]:
+    """(headline, body) of the alert for a condition that was just met."""
+    name = w['title']
+    if condition == 'change':
+        headline = localefmt.chu(f'🔔 {name}: trang vừa thay đổi', f'🔔 {name}: the page changed')
+        return headline, detail or flat[:300]
+    if condition == 'contains':
+        phrase = w['value']
+        headline = localefmt.chu(
+            f'🔔 {name}: đã thấy "{phrase}" trên trang',
+            f'🔔 {name}: "{phrase}" appeared on the page',
+        )
+        return headline, f'...{detail}...'
+    price = fmt_price(*best)
+    limit = fmt_price(*parse_threshold(w.get('value') or ''))
+    headline = localefmt.chu(
+        f'🔔 {name}: có giá {price}, dưới ngưỡng {limit}',
+        f'🔔 {name}: price {price} is below {limit}',
+    )
+    return headline, ''
+
+
+def observe(w: dict, title: str, text: str, url: str = '') -> tuple[dict, dict | None]:
     """Compare a freshly downloaded page with the previous round.
 
     Returns (columns to save, alert to send or None)."""
@@ -705,13 +735,11 @@ def observe(w: dict, title: str, text: str, url: str = '') -> tuple[dict, Option
         matched = best is not None
         notify = matched and not w.get('matched')
         detail = ''
-    now = time.time()
-    sequence = _count(w, 'alert_seq')
-    if notify:
-        sequence += 1
+    checked_at = time.time()
+    sequence = _count(w, 'alert_seq') + (1 if notify else 0)
     cols = {
-        'last_at': now,
-        'next_at': now + int(w['interval_min']) * 60,
+        'last_at': checked_at,
+        'next_at': checked_at + int(w['interval_min']) * 60,
         'last_hash': current_hash,
         'timeless_hash': timeless,
         'lines_json': json.dumps(page, ensure_ascii=False) if condition == 'change' else '[]',
@@ -723,62 +751,40 @@ def observe(w: dict, title: str, text: str, url: str = '') -> tuple[dict, Option
     }
     if not notify:
         return cols, None
-    name = w['title']
-    if condition == 'change':
-        headline = localefmt.chu(f'🔔 {name}: trang vừa thay đổi', f'🔔 {name}: the page changed')
-        body = detail or flat[:300]
-    elif condition == 'contains':
-        phrase = w['value']
-        headline = localefmt.chu(
-            f'🔔 {name}: đã thấy "{phrase}" trên trang',
-            f'🔔 {name}: "{phrase}" appeared on the page',
-        )
-        body = f'...{detail}...'
-    else:
-        price = fmt_price(*best)
-        limit = fmt_price(*parse_threshold(w.get('value') or ''))
-        headline = localefmt.chu(
-            f'🔔 {name}: có giá {price}, dưới ngưỡng {limit}',
-            f'🔔 {name}: price {price} is below {limit}',
-        )
-        body = ''
-    alert = {
+    headline, body = _alert_wording(w, condition, detail, flat, best)
+    cols['last_alert'] = '\n'.join(filter(None, (headline, body)))[:1000]
+    cols['last_alert_at'] = checked_at
+    return cols, {
         'title': headline,
         'body': body,
         'url': page_url,
         'page_title': title,
         'key': f"watch:{w['id']}:{sequence}:{current_hash}",
     }
-    summary = headline + ('\n' + body if body else '')
-    cols['last_alert'] = summary[:1000]
-    cols['last_alert_at'] = now
-    return cols, alert
 
 
-def after_failure(w: dict, error: str) -> tuple[dict, Optional[dict]]:
+def after_failure(w: dict, error: str) -> tuple[dict, dict | None]:
     """A failed download: retry after 2, 4, 8... minutes (at most 60); after 5 failures in a row
     pause the watch and alert once.
 
     `fail_streak` only ever grows. It numbers the run of failures and is part of the alert key,
     so pausing again after a resume is reported instead of being taken for a repeat."""
     failures = _count(w, 'failures') + 1
-    streak = _count(w, 'fail_streak')
-    if failures == 1:
-        streak += 1  # a new run of failures starts
-    now = time.time()
-    wait_minutes = min(MAX_BACKOFF_MIN, 2**failures)
+    # The first failure of a run opens a new run of failures.
+    streak = _count(w, 'fail_streak') + (failures == 1)
+    failed_at = time.time()
     cols = {
         'failures': failures,
         'fail_streak': streak,
         'last_error': str(error)[:300],
-        'last_at': now,
-        'next_at': now + wait_minutes * 60,
+        'last_at': failed_at,
+        'next_at': failed_at + min(MAX_BACKOFF_MIN, 2**failures) * 60,
     }
     if failures < MAX_FAILURES:
         return cols, None
     cols['status'] = 'paused'
     name = w['title']
-    alert = {
+    return cols, {
         'title': localefmt.chu(
             f'⚠ {name}: tạm dừng theo dõi sau {failures} lần lỗi liền',
             f'⚠ {name}: watch paused after {failures} failures in a row',
@@ -792,10 +798,9 @@ def after_failure(w: dict, error: str) -> tuple[dict, Optional[dict]]:
         'key': f"watch-paused:{w['id']}:{streak}",
         'failed': True,
     }
-    return cols, alert
 
 
-def after_signed_out(w: dict, login_name: str, error: str) -> tuple[dict, Optional[dict]]:
+def after_signed_out(w: dict, login_name: str, error: str) -> tuple[dict, dict | None]:
     """The saved sign-in stopped working. Retrying cannot fix that, so pause straight away and
     say once what to do, instead of backing off five times first."""
     streak = _count(w, 'fail_streak') + 1
@@ -807,7 +812,7 @@ def after_signed_out(w: dict, login_name: str, error: str) -> tuple[dict, Option
         'last_at': time.time(),
         'status': 'paused',
     }
-    alert = {
+    return cols, {
         'title': localefmt.chu(
             f"⚠ {name}: đăng nhập '{login_name}' đã hết hạn, tạm dừng theo dõi",
             f"⚠ {name}: the sign-in '{login_name}' expired, watch paused",
@@ -823,7 +828,6 @@ def after_signed_out(w: dict, login_name: str, error: str) -> tuple[dict, Option
         'key': f"watch-signed-out:{w['id']}:{streak}",
         'failed': True,
     }
-    return cols, alert
 
 
 # ---------------------------------------------------------------- the feature: loop, routes, tool API
@@ -837,9 +841,9 @@ class WebWatchDeps:
     # async send(owner_chat, text, viec=..., web=..., brain=..., dedup=...) -> (ok, error)
     send: Callable
     # async summarize(prompt) -> str; None when no background model is available
-    summarize: Optional[Callable] = None
+    summarize: Callable | None = None
     # () -> (an outside channel exists, which channel is missing)
-    channels: Optional[Callable[[], tuple]] = None
+    channels: Callable[[], tuple] | None = None
 
 
 def _not_ready_message() -> str:
@@ -850,9 +854,33 @@ def _login_vault():
     """The running login vault feature, or None while the server is still starting.
 
     Imported on use, the same way login_vault imports this module."""
-    import login_vault
+    from login_vault import current as running_vault
 
-    return login_vault.current()
+    return running_vault()
+
+
+def _condition_problem(cond: str, value: str) -> str:
+    """Why this condition and value cannot make a watch, or '' when they can."""
+    if cond not in CONDITIONS:
+        return localefmt.chu(
+            'Điều kiện chỉ nhận: change, contains, price_below',
+            'Condition must be change, contains or price_below',
+        )
+    if cond == 'contains' and not value:
+        return localefmt.chu('Thiếu cụm chữ cần chờ xuất hiện', 'Missing the text to wait for')
+    if cond == 'price_below' and not parse_threshold(value):
+        return localefmt.chu(
+            'Ngưỡng giá chưa đọc được. Ví dụ: 1.500.000đ, 1,5 triệu, 250k, $20',
+            'Price threshold not understood. Examples: 1,500,000 VND, 250k, $20',
+        )
+    return ''
+
+
+def _interval_minutes(raw) -> int:
+    """Minutes between rounds, held inside the allowed range; unreadable means the default."""
+    with suppress(TypeError, ValueError):
+        return max(MIN_INTERVAL, min(MAX_INTERVAL, int(raw or DEFAULT_INTERVAL)))
+    return DEFAULT_INTERVAL
 
 
 class WebWatchFeature:
@@ -883,20 +911,9 @@ class WebWatchFeature:
         url = str(url or '').strip()
         cond = str(cond or 'change').strip().lower()
         value = str(value or '').strip()
-        if cond not in CONDITIONS:
-            return None, localefmt.chu(
-                'Điều kiện chỉ nhận: change, contains, price_below',
-                'Condition must be change, contains or price_below',
-            )
-        if cond == 'contains' and not value:
-            return None, localefmt.chu(
-                'Thiếu cụm chữ cần chờ xuất hiện', 'Missing the text to wait for'
-            )
-        if cond == 'price_below' and not parse_threshold(value):
-            return None, localefmt.chu(
-                'Ngưỡng giá chưa đọc được. Ví dụ: 1.500.000đ, 1,5 triệu, 250k, $20',
-                'Price threshold not understood. Examples: 1,500,000 VND, 250k, $20',
-            )
+        problem = _condition_problem(cond, value)
+        if problem:
+            return None, problem
         try:
             check_url(url)
         except FetchError as exc:
@@ -904,11 +921,7 @@ class WebWatchFeature:
         login_id, problem = self._resolve_login(url, login_id)
         if problem:
             return None, problem
-        try:
-            interval = int(interval_min or DEFAULT_INTERVAL)
-            interval = max(MIN_INTERVAL, min(MAX_INTERVAL, interval))
-        except (TypeError, ValueError):
-            interval = DEFAULT_INTERVAL
+        interval = _interval_minutes(interval_min)
         duplicate = self.store.find_same(root, url, cond, value)
         if duplicate:
             existing = duplicate['id']
@@ -917,7 +930,7 @@ class WebWatchFeature:
                 f'This page is already watched with the same condition (id {existing}).',
             )
         label = str(title or '').strip() or urlparse(url).hostname or url
-        now = time.time()
+        created = time.time()
         row = {
             'id': 'w_' + secrets.token_hex(5),
             'brain': root,
@@ -929,8 +942,8 @@ class WebWatchFeature:
             'owner_chat': str(owner_chat or '').strip(),
             'summarize': int(bool(summarize)),
             'status': 'active',
-            'next_at': now,
-            'created_at': now,
+            'next_at': created,
+            'created_at': created,
             'login_id': login_id,
         }
         return self.store.add(row), ''
@@ -945,9 +958,7 @@ class WebWatchFeature:
         if vault is None:
             return '', _not_ready_message()
         row, _cookies, error = vault.pick(url, wanted, only_allowed=True)
-        if error:
-            return '', error
-        return row['id'], ''
+        return ('', error) if error else (row['id'], '')
 
     def control(self, wid: str, action: str) -> tuple:
         if not self.store.get(wid):
@@ -983,8 +994,9 @@ class WebWatchFeature:
         self._task = asyncio.ensure_future(self._loop())
 
     async def stop(self) -> None:
-        if self._task:
-            self._task.cancel()
+        running = self._task
+        if running:
+            running.cancel()
 
     async def _loop(self) -> None:
         # CancelledError is not an Exception, so stop() still ends the loop through here.
@@ -1013,7 +1025,7 @@ class WebWatchFeature:
             return after_failure(watch, f'{type(exc).__name__}: {exc}')
         return observe(watch, title, text, final_url)
 
-    async def check(self, wid: str) -> Optional[dict]:
+    async def check(self, wid: str) -> dict | None:
         """Check one watch right now. Returns the alert that was sent, or None."""
         if wid in self._busy:
             return None
@@ -1058,10 +1070,8 @@ class WebWatchFeature:
         except Exception as exc:  # noqa: BLE001 - a failed summary still sends the raw alert
             print(f'[web_watch] tóm tắt lỗi: {type(exc).__name__}: {exc}', file=sys.stderr)
             return body
-        if not (summary and summary.strip()):
-            return body
-        lead = summary.strip()[:800]
-        return lead + '\n\n' + body if body else lead
+        lead = (summary or '').strip()[:800]
+        return '\n\n'.join(part for part in (lead, body) if part) if lead else body
 
     async def _send(self, w: dict, alert: dict) -> None:
         body = await self._summarised_body(w, alert)
@@ -1159,10 +1169,11 @@ class WebWatchFeature:
         return router
 
 
-_CURRENT: Optional[WebWatchFeature] = None
+_CURRENT: WebWatchFeature | None = None
 
 
-def current() -> Optional[WebWatchFeature]:
+def current() -> WebWatchFeature | None:
+    """The registered feature, or None before register() ran."""
     return _CURRENT
 
 

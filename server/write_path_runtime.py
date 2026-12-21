@@ -22,19 +22,15 @@ import math
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Optional
+from collections.abc import Awaitable, Callable
+from typing import Any, Optional
 
 import capability_resolver
 import context_compiler
 import context_runtime
 import fast_path_runtime
-from capability_executor import (
-    CapabilityExecutor,
-    CapabilityLease,
-    arguments_hash,
-    idempotency_key,
-    resource_lock_key,
-)
+from capability_executor import CapabilityExecutor, CapabilityLease, arguments_hash
+from capability_executor import idempotency_key, resource_lock_key
 
 WRITE_POLICY_VERSION = 'write-single-step-v1'
 Discoverer = Callable[[str, str], Awaitable[tuple[list[dict], dict]]]
@@ -58,19 +54,23 @@ _PROFILE_GLOBS = (
 )
 
 
-def _as_int(raw: Any, fallback: int = 0) -> int:
+def _coerce(cast, raw: Any, fallback):
+    """`cast(raw)`, or `cast(fallback)` when raw is junk (None, 'abc', inf for int)."""
     try:
-        return int(raw)
+        number = cast(raw)
     except (TypeError, ValueError, OverflowError):
-        return int(fallback)
+        return cast(fallback)
+    if cast is float and not math.isfinite(number):
+        return float(fallback)
+    return number
+
+
+def _as_int(raw: Any, fallback: int = 0) -> int:
+    return _coerce(int, raw, fallback)
 
 
 def _as_float(raw: Any, fallback: float = 0.0) -> float:
-    try:
-        number = float(raw)
-    except (TypeError, ValueError, OverflowError):
-        return float(fallback)
-    return number if math.isfinite(number) else float(fallback)
+    return _coerce(float, raw, fallback)
 
 
 def _clamp(number, low, high):
@@ -111,16 +111,16 @@ def _dict_or_empty(value) -> dict:
 
 @dataclass(frozen=True)
 class WritePolicy:
-    mode: str
-    allocation_basis_points: int
-    salt: str
+    mode: str  # off / shadow / canary / on, lowercased
+    allocation_basis_points: int  # share of sessions admitted, 0..10000
+    salt: str  # seeds both the session bucket and the confirmation code
     channels: tuple[str, ...]
     provider_kinds: tuple[str, ...]
-    registry_max_age_seconds: int
-    min_resolver_score: float
-    estimator_safety_factor: float
-    confirmation_ttl_seconds: int
-    capability_profiles: tuple[dict, ...]
+    registry_max_age_seconds: int  # older inventory forces a full refresh first
+    min_resolver_score: float  # 0..1, below it the resolver is not trusted
+    estimator_safety_factor: float  # multiplier on the input estimate, 1..3
+    confirmation_ttl_seconds: int  # how long a PREPARED proposal waits for its code
+    capability_profiles: tuple[dict, ...]  # enabled write groups only
     quota_policy: fast_path_runtime.CanaryPolicy
     version: str
 
@@ -163,7 +163,7 @@ class WritePolicy:
             version=str(cfg.get('policy_version') or WRITE_POLICY_VERSION)[:120],
         )
 
-    def profile_for(self, capability: dict) -> Optional[dict]:
+    def profile_for(self, capability: dict) -> dict | None:
         """Pick the enabled group covering this capability; None means no write."""
         observed = {key: str(read(capability) or '') for key, read in _PROFILE_GLOBS}
 
@@ -182,29 +182,27 @@ class WritePolicy:
                 str(group.get('id') or ''),
             )
 
-        candidates = [group for group in self.capability_profiles if covers(group)]
-        if not candidates:
-            return None
-        return dict(min(candidates, key=specificity))
+        best = min(filter(covers, self.capability_profiles), key=specificity, default=None)
+        return dict(best) if best is not None else None
 
 
 @dataclass(frozen=True)
 class WritePlan:
     # action is one of: not_applicable, legacy, reject, propose, execute
     action: str
-    reason: str
+    reason: str  # machine-readable cause, also written to the trace
     execution_path: str = 'unassigned'
     bucket: Optional[int] = None
-    messages: tuple[dict, ...] = ()
+    messages: tuple[dict, ...] = ()  # the compiled prompt for the proposal turn
     tool_spec: Optional[dict] = None
     lease: Optional[CapabilityLease] = None
     route_call: Optional[Callable[[dict], Awaitable[Any]]] = None
     compile_request: Optional[context_compiler.CompileRequest] = None
     reservation_id: str = ''
-    estimated_input_tokens: int = 0
-    reserved_input_tokens: int = 0
-    reserved_output_tokens: int = 0
-    policy_version: str = WRITE_POLICY_VERSION
+    estimated_input_tokens: int = 0  # compiler estimate before the safety factor
+    reserved_input_tokens: int = 0  # estimate times estimator_safety_factor
+    reserved_output_tokens: int = 0  # taken from the quota rule
+    policy_version: str = WRITE_POLICY_VERSION  # replaced by the live policy version
     rejection_message: str = ''
     profile: Optional[dict] = None
     logical_action_id: str = ''
@@ -215,6 +213,20 @@ class WritePlan:
 
 def _error_name(exc: BaseException) -> str:
     return type(exc).__name__
+
+
+def _plan(
+    action: str,
+    why: str,
+    rules: WritePolicy,
+    bucket: int | None = None,
+    path: str = 'unassigned',
+    rejection: str = '',
+    **extra,
+) -> WritePlan:
+    """Build a plan stamped with the live policy version."""
+    extra.update(bucket=bucket, policy_version=rules.version, rejection_message=rejection)
+    return WritePlan(action, why, path, **extra)
 
 
 class WritePathCanary:
@@ -238,45 +250,26 @@ class WritePathCanary:
 
     # Plan builders ---------------------------------------------------------
 
-    @staticmethod
-    def _plan(
-        action: str,
-        why: str,
-        rules: WritePolicy,
-        bucket: Optional[int] = None,
-        path: str = 'unassigned',
-        rejection: str = '',
-        **extra,
-    ) -> WritePlan:
-        return WritePlan(
-            action,
-            why,
-            path,
-            bucket=bucket,
-            policy_version=rules.version,
-            rejection_message=rejection,
-            **extra,
-        )
-
     def _pinned_path(self, trace, wanted: str, bucket, rules: WritePolicy, why: str) -> str:
-        if not trace:
-            return wanted
-        return self.runtime.pin_execution_path(trace, wanted, bucket, rules.version, why)
+        if trace:
+            return self.runtime.pin_execution_path(trace, wanted, bucket, rules.version, why)
+        return wanted
 
     def _legacy(self, trace, rules, bucket, why) -> WritePlan:
         path = self._pinned_path(trace, 'legacy', bucket, rules, why)
-        return self._plan('legacy', why, rules, bucket, path)
+        return _plan('legacy', why, rules, bucket, path)
 
     def _reject(self, trace, rules, bucket, why, notice) -> WritePlan:
         path = self._pinned_path(trace, 'write', bucket, rules, why)
-        return self._plan('reject', why, rules, bucket, path, notice)
+        return _plan('reject', why, rules, bucket, path, notice)
 
     def policy(self) -> WritePolicy:
+        """The policy read from live settings; unreadable settings mean the defaults."""
         try:
-            current = self.settings_reader() or {}
-            return WritePolicy.from_settings(current)
+            return WritePolicy.from_settings(self.settings_reader() or {})
         except Exception:
-            return WritePolicy.from_settings({})
+            pass
+        return WritePolicy.from_settings({})
 
     # Discovery and resolution ----------------------------------------------
 
@@ -285,9 +278,9 @@ class WritePathCanary:
             tools, route = await self.discoverer('refresh_full', brain)
             outcome = await asyncio.to_thread(self.registry.refresh_tools, brain, tools, route)
             latest = str(outcome.get('revision') or self.registry.revision(brain))
-            if latest == trace.registry_revision:
-                return True
-            return self.runtime.rebase_registry_revision(trace, latest, why)
+            # Same revision as the trace: nothing to rebase.
+            same = latest == trace.registry_revision
+            return same or self.runtime.rebase_registry_revision(trace, latest, why)
         except Exception as err:
             self.runtime.record_runtime_event(
                 trace, 'write.discovery_failed', {'mode': 'full', 'error_type': _error_name(err)}
@@ -364,11 +357,11 @@ class WritePathCanary:
         """Run every admission check before any model call; nothing here invokes a tool."""
         active = self.policy()
         if not trace:
-            return self._plan('not_applicable', 'trace_unavailable', active)
+            return _plan('not_applicable', 'trace_unavailable', active)
         bucket = fast_path_runtime.stable_bucket(trace.session_id, active.salt)
 
         def skip(reason: str) -> WritePlan:
-            return self._plan('not_applicable', reason, active, bucket)
+            return _plan('not_applicable', reason, active, bucket)
 
         def fallback(reason: str) -> WritePlan:
             return self._legacy(trace, active, bucket, reason)
@@ -381,13 +374,16 @@ class WritePathCanary:
             return skip('no_write_group_enabled')
         if channel not in active.channels or provider_kind not in active.provider_kinds:
             return skip('route_not_allowed')
-        if has_attachments:
-            return fallback('attachment_present')
-        quota_rule = active.quota_policy.quota_rule(provider, model)
-        if quota_rule is None:
-            return fallback('hard_quota_unknown')
-        if not self.executor.evidence_store.ready():
-            return fallback('evidence_store_unavailable')
+        # Each lookup below runs only when everything before it passed.
+        blocker = 'attachment_present' if has_attachments else ''
+        if not blocker:
+            quota_rule = active.quota_policy.quota_rule(provider, model)
+            if quota_rule is None:
+                blocker = 'hard_quota_unknown'
+            elif not self.executor.evidence_store.ready():
+                blocker = 'evidence_store_unavailable'
+        if blocker:
+            return fallback(blocker)
 
         if self._registry_is_stale(brain, trace, active):
             refreshed = await self._refresh_full(trace, brain, 'write_preflight_refresh')
@@ -456,30 +452,28 @@ class WritePathCanary:
             and summary.get('selected_count') == 1
             and summary.get('preflight_decision') == 'would_allow'
         )
+        refusal = None
         if not compiled_ok:
-            return self._reject(
-                trace,
-                active,
-                bucket,
+            refusal = (
                 'write_compile_rejected',
                 'Yêu cầu vượt context budget đã xác minh cho vòng lập tham số. '
                 'Naota chưa gửi model call và chưa gọi tool.',
             )
-        input_estimate = max(_as_int(summary.get('estimated_input_tokens'), 1), 1)
-        if input_estimate > quota_rule.hard_max_input_tokens:
-            return self._reject(
-                trace,
-                active,
-                bucket,
-                'hard_input_limit',
-                'Yêu cầu vượt hard context limit. Naota chưa gửi model call nào.',
-            )
+        else:
+            input_estimate = max(_as_int(summary.get('estimated_input_tokens'), 1), 1)
+            if input_estimate > quota_rule.hard_max_input_tokens:
+                refusal = (
+                    'hard_input_limit',
+                    'Yêu cầu vượt hard context limit. Naota chưa gửi model call nào.',
+                )
+        if refusal:
+            return self._reject(trace, active, bucket, *refusal)
         input_reserve = int(math.ceil(input_estimate * active.estimator_safety_factor))
         pinned = self.runtime.pin_execution_path(
             trace, 'write', bucket, active.version, 'write_admission_candidate'
         )
         if pinned != 'write':
-            return self._plan('legacy', 'task_already_pinned', active, bucket, pinned)
+            return _plan('legacy', 'task_already_pinned', active, bucket, pinned)
         quota = self.runtime.admit_quota(
             trace,
             provider,
@@ -490,7 +484,7 @@ class WritePathCanary:
             quota_rule.window_seconds,
         )
         if not quota.allowed:
-            return self._plan(
+            return _plan(
                 'reject',
                 quota.reason,
                 active,
@@ -503,7 +497,7 @@ class WritePathCanary:
         )
         if granted is None:
             self.runtime.release_quota(trace, quota.reservation_id, 'lease_issue_failed')
-            return self._plan(
+            return _plan(
                 'reject',
                 'lease_issue_failed',
                 active,
@@ -572,13 +566,13 @@ class WritePathCanary:
         active = self.policy()
         verdict, code = parse_confirmation(message)
         if verdict == 'cancel':
-            return self._plan('not_applicable', 'cancel_without_code', active)
+            return _plan('not_applicable', 'cancel_without_code', active)
         if verdict != 'confirm':
-            return self._plan('not_applicable', 'no_confirmation_token', active)
+            return _plan('not_applicable', 'no_confirmation_token', active)
         waiting = self.runtime.find_pending_write(session_id, code)
         if not waiting:
-            return self._plan('not_applicable', 'no_pending_write', active)
-        return self._plan(
+            return _plan('not_applicable', 'no_pending_write', active)
+        return _plan(
             'execute',
             'confirmed',
             active,

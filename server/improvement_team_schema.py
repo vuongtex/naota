@@ -7,22 +7,20 @@ gì của version15.
 - improvement_transfers: một công thức đề xuất cho trợ lý, team hay engine khác; ở nơi mới luôn là
   chưa thử."""
 
-from __future__ import annotations
-
 import re
 
 _HISTORY_TABLES = ('improvement_team_pins', 'improvement_team_trials', 'improvement_transfers')
 _VERDICTS = ('win', 'tie', 'loss', 'unknown', 'incomparable')
+_ABORT = "SELECT RAISE(ABORT,'immutable_improvement_history');"
 
 
 def _frozen_triggers():
-    """Hai trigger chặn sửa và xoá cho mỗi bảng lịch sử."""
-    for table in _HISTORY_TABLES:
-        for action in ('UPDATE', 'DELETE'):
-            yield (
-                f'CREATE TRIGGER {table}_{action.lower()} BEFORE {action} ON {table} '
-                "BEGIN SELECT RAISE(ABORT,'immutable_improvement_history'); END"
-            )
+    """Mỗi bảng lịch sử có hai trigger: một chặn UPDATE, một chặn DELETE."""
+    return tuple(
+        f'CREATE TRIGGER {table}_{verb.lower()} BEFORE {verb} ON {table} BEGIN {_ABORT} END'
+        for table in _HISTORY_TABLES
+        for verb in ('UPDATE', 'DELETE')
+    )
 
 
 _PINS = (
@@ -51,48 +49,46 @@ _TRANSFERS = (
     'FOREIGN KEY(recipe_id,brain_id) REFERENCES improvement_recipes(id,brain_id))'
 )
 
-SCHEMA = (
-    _PINS,
-    _TRIALS,
-    _TRANSFERS,
-    'CREATE INDEX improvement_transfer_scope ON improvement_transfers(brain_id,target_hash)',
-    *_frozen_triggers(),
+_SCOPE_INDEX = (
+    'CREATE INDEX improvement_transfer_scope ON improvement_transfers(brain_id,target_hash)'
 )
+SCHEMA = (_PINS, _TRIALS, _TRANSFERS, _SCOPE_INDEX) + _frozen_triggers()
 
 _OBJECT_NAME = re.compile(r'CREATE (?:UNIQUE )?(?:TABLE|TRIGGER|INDEX) ([^\s(]+)')
-_NAMES = tuple(_OBJECT_NAME.match(sql).group(1) for sql in SCHEMA)
+_NAMES = tuple(_OBJECT_NAME.match(statement).group(1) for statement in SCHEMA)
+_LOOKUP = 'SELECT name,sql FROM sqlite_master WHERE name IN ({})'.format(
+    ','.join('?' * len(_NAMES))
+)
 
 
-def _installed(connection) -> dict:
-    marks = ','.join('?' for _ in _NAMES)
-    rows = connection.execute(f'SELECT name,sql FROM sqlite_master WHERE name IN ({marks})', _NAMES)
-    return {name: sql for name, sql in rows}
-
-
-def assert_absent(connection) -> None:
+def _schema_error(code):
     from improvement_store import SchemaError
 
-    if _installed(connection):
-        raise SchemaError('unexpected_team_schema')
+    return SchemaError(code)
 
 
-def assert_installed(connection) -> None:
-    from improvement_store import SchemaError
-
-    expected = dict(zip(_NAMES, SCHEMA))
-    if _installed(connection) != expected:
-        raise SchemaError('team_schema_changed')
+def _present(db):
+    return dict(db.execute(_LOOKUP, _NAMES))
 
 
-def migrate(connection) -> None:
-    from improvement_store import SchemaError
+def assert_absent(connection):
+    if _present(connection):
+        raise _schema_error('unexpected_team_schema')
 
-    row = connection.execute('SELECT version FROM improvement_schema WHERE id=1').fetchone()
-    if not (connection.in_transaction and row and row[0] == 15):
-        raise SchemaError('team_migration_requires_owned_fifteen_transaction')
+
+def assert_installed(connection):
+    if _present(connection) != dict(zip(_NAMES, SCHEMA)):
+        raise _schema_error('team_schema_changed')
+
+
+def migrate(connection):
+    version = connection.execute('SELECT version FROM improvement_schema WHERE id=1').fetchone()
+    owned = connection.in_transaction and version and version[0] == 15
+    if not owned:
+        raise _schema_error('team_migration_requires_owned_fifteen_transaction')
     assert_absent(connection)
-    for sql in SCHEMA:
-        connection.execute(sql)
+    for statement in SCHEMA:
+        connection.execute(statement)
     assert_installed(connection)
     if connection.execute('PRAGMA foreign_key_check').fetchone():
-        raise SchemaError('team_migration_foreign_key_violation')
+        raise _schema_error('team_migration_foreign_key_violation')

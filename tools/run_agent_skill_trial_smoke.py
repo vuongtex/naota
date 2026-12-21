@@ -86,6 +86,8 @@ _CASE_TASK = (
     'without Markdown.'
 )
 _CASE_SEED = 20261023
+# A Ctrl+C or a cancelled run: reported as cancelled with exit code 130, never as a failure.
+_INTERRUPTED = (asyncio.CancelledError, KeyboardInterrupt)
 
 
 def _encryption_note():
@@ -252,66 +254,98 @@ def _inference_kind(marked, synthetic):
     return 'native' if marked else 'none'
 
 
+def _recovered_ledger(connection, report, synthetic):
+    calls = connection.execute(
+        'SELECT id,purpose,status,engine,model,attempt,engine_at FROM agent_calls ORDER BY id LIMIT 2'
+    )
+    report['ledger'] = [dict(call) for call in calls]
+    # The start marker lives in the ledger alone, apart from the trial and usage views.
+    marked = any(call['engine_at'] is not None for call in report['ledger'])
+    report.update(
+        engine_start_marked=marked,
+        inference_attempted=marked and not synthetic,
+        inference_kind=_inference_kind(marked, synthetic),
+    )
+    if marked:
+        report['status'] = 'harness_error'
+
+
+def _recovered_trial(connection, report):
+    """The first trial row with its request, after copying its facts into `report`; else None."""
+    row = connection.execute(
+        'SELECT id,status,attempt,request_json FROM improvement_trials LIMIT 1'
+    ).fetchone()
+    if not row:
+        return None
+    request = json.loads(row['request_json'])
+    report['trial'] = {
+        'trial_id': row['id'],
+        'status': row['status'],
+        'attempt': row['attempt'],
+        'variant': request['variant'],
+        'repeat': request['repeat'],
+    }
+    steps = connection.execute(
+        'SELECT sequence,kind,payload_hash FROM improvement_trial_observations WHERE trial_id=? ORDER BY sequence LIMIT 1000',
+        (row['id'],),
+    )
+    trace = [dict(step) for step in steps]
+    results = connection.execute(
+        'SELECT id,result_hash,blob_hash FROM improvement_trial_results WHERE trial_id=? ORDER BY created_at LIMIT 2',
+        (row['id'],),
+    )
+    report['evidence'] = {
+        'database': 'state/resonance.sqlite3',
+        'encrypted_blobs': 'state/assets',
+        'trace': trace,
+        'results': [dict(saved) for saved in results],
+    }
+    return row, request
+
+
 def _recover_report(root, report, *, synthetic_no_inference=False):
     """After a late failure, still show the durable engine-start and call facts."""
     database = root / 'state' / 'resonance.sqlite3'
-    if not database.is_file():
-        return
-    try:
-        read_only = database.as_uri() + '?mode=ro'
-        with contextlib.closing(sqlite3.connect(read_only, uri=True, timeout=1.0)) as connection:
-            connection.row_factory = sqlite3.Row
-            give_up_at = time.monotonic() + 2.0
-            connection.set_progress_handler(lambda: int(time.monotonic() > give_up_at), 1000)
-            calls = connection.execute(
-                'SELECT id,purpose,status,engine,model,attempt,engine_at FROM agent_calls ORDER BY id LIMIT 2'
-            )
-            report['ledger'] = [dict(call) for call in calls]
-            # The start marker lives in the ledger alone, apart from the trial and usage views.
-            marked = any(call['engine_at'] is not None for call in report['ledger'])
-            report.update(
-                engine_start_marked=marked,
-                inference_attempted=marked and not synthetic_no_inference,
-                inference_kind=_inference_kind(marked, synthetic_no_inference),
-            )
-            if marked:
-                report['status'] = 'harness_error'
-            row = connection.execute(
-                'SELECT id,status,attempt,request_json FROM improvement_trials LIMIT 1'
-            ).fetchone()
-            if row:
-                request = json.loads(row['request_json'])
-                report['trial'] = {
-                    'trial_id': row['id'],
-                    'status': row['status'],
-                    'attempt': row['attempt'],
-                    'variant': request['variant'],
-                    'repeat': request['repeat'],
-                }
-                steps = connection.execute(
-                    'SELECT sequence,kind,payload_hash FROM improvement_trial_observations WHERE trial_id=? ORDER BY sequence LIMIT 1000',
-                    (row['id'],),
-                )
-                trace = [dict(step) for step in steps]
-                results = connection.execute(
-                    'SELECT id,result_hash,blob_hash FROM improvement_trial_results WHERE trial_id=? ORDER BY created_at LIMIT 2',
-                    (row['id'],),
-                )
-                report['evidence'] = {
-                    'database': 'state/resonance.sqlite3',
-                    'encrypted_blobs': 'state/assets',
-                    'trace': trace,
-                    'results': [dict(saved) for saved in results],
-                }
-        if row:
-            try:
-                from improvement_usage import trial_usage
+    if database.is_file():
+        try:
+            _recover_from(database, report, synthetic_no_inference)
+        except Exception:
+            report['recovery_coverage'] = 'unknown'
 
-                report['usage'] = trial_usage(request['pins']['experiment_id'], row['id'])
-            except Exception:
-                report.update(usage=None, recovery_coverage='usage_unavailable')
-    except Exception:
-        report['recovery_coverage'] = 'unknown'
+
+def _recover_from(database, report, synthetic):
+    read_only = database.as_uri() + '?mode=ro'
+    with contextlib.closing(sqlite3.connect(read_only, uri=True, timeout=1.0)) as connection:
+        connection.row_factory = sqlite3.Row
+        # A locked or huge database must not hang the report: stop after two seconds.
+        give_up_at = time.monotonic() + 2.0
+        connection.set_progress_handler(lambda: int(time.monotonic() > give_up_at), 1000)
+        _recovered_ledger(connection, report, synthetic)
+        found = _recovered_trial(connection, report)
+    if found is not None:
+        row, request = found
+        try:
+            report['usage'] = _trial_usage()(request['pins']['experiment_id'], row['id'])
+        except Exception:
+            report.update(usage=None, recovery_coverage='usage_unavailable')
+
+
+def _trial_usage():
+    from improvement_usage import trial_usage
+
+    return trial_usage
+
+
+def _redact(value):
+    from evidence_store import redact
+
+    return redact(value)
+
+
+def _fernet():
+    from cryptography.fernet import Fernet
+
+    return Fernet
 
 
 def _checker(artifact, answer):
@@ -323,21 +357,18 @@ def _checker(artifact, answer):
 
 
 def _write_report(root, report):
-    from evidence_store import redact
-
     key_path = root / _KEY_FILE
     if key_path.is_file() and not report.get('encryption'):
         report = {**report, 'encryption': _encryption_note()}
-    public = redact(report)
-    if public != report:
-        public['redaction'] = 'sensitive_output_removed'
-    text = json.dumps(public, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
+    shown = _redact(report)
+    if shown != report:
+        shown['redaction'] = 'sensitive_output_removed'
+    text = json.dumps(shown, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
     with (root / 'report.json').open('x', encoding='utf-8') as plain:
         plain.write(text + '\n')
+    # A sealed twin of the report, readable only with the retained disposable key.
     if key_path.is_file():
-        from cryptography.fernet import Fernet
-
-        sealed = Fernet(key_path.read_bytes()).encrypt(text.encode('utf-8'))
+        sealed = _fernet()(key_path.read_bytes()).encrypt(text.encode('utf-8'))
         with (root / 'report.json.enc').open('xb') as copy:
             copy.write(b'enc:' + sealed)
     return text
@@ -347,14 +378,13 @@ def _write_report(root, report):
 
 
 def _new_codec(root):
-    from cryptography.fernet import Fernet
-
+    codec_type = _fernet()
     # The root already carries a private ACL (0700), which everything below it inherits.
-    key = Fernet.generate_key()
+    secret = codec_type.generate_key()
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
     with os.fdopen(os.open(root / _KEY_FILE, flags, 0o600), 'wb') as handle:
-        handle.write(key)
-    return Fernet(key)
+        handle.write(secret)
+    return codec_type(secret)
 
 
 def _contract(checker_hash, evaluator):
@@ -421,7 +451,6 @@ def _run_one(
     from improvement_trial_host import HostContextStore, TARGET_FIELDS
     from improvement_trial_runner import TrialRunner
     from improvement_trials import TrialStore
-    from improvement_usage import trial_usage
     from resonance_store import GoalStore, Principal
 
     root = options.output_root
@@ -607,16 +636,16 @@ def _run_one(
         target=target,
         snapshots=snapshots,
         case_counts=case_set['counts'],
-        usage=trial_usage(pins['experiment_id'], trial_id),
+        usage=_trial_usage()(pins['experiment_id'], trial_id),
         encryption=_encryption_note(),
     )
     report['ledger'] = [
         {field: call.get(field) for field in _LEDGER_FIELDS} for call in trial_store.ledger.rows()
     ]
-    try:
+    receipt = None
+    # A receipt the owner may not read simply leaves the observed values unknown.
+    with contextlib.suppress(PermissionError):
         receipt = trial_store.read_receipt(owner, trial_id, result['attempt'])
-    except PermissionError:
-        receipt = None
     report['observed'] = _observed(receipt)
 
     with contextlib.closing(store._conn()) as connection:
@@ -666,20 +695,23 @@ def _quietly(work, *args, **kwargs):
 
 def _selected_run(options, report, synthetic):
     """Fill `report` in place as each step lands, so a failure part way keeps what was learned."""
-    selection = _selection_module()
-    report['requested'] = selection.read_selection(options.settings)
-    from evidence_store import redact
-
-    if redact(report['requested']) != report['requested']:
+    chooser = _selection_module()
+    report['requested'] = chooser.read_selection(options.settings)
+    if _redact(report['requested']) != report['requested']:
         raise ValueError('sensitive_selection_unavailable')
-    pin = selection.create_pin(options.settings, options.cli)
+    pin = chooser.create_pin(options.settings, options.cli)
     report['pin'] = pin
-    if not options.live:
-        report.update(status='dry_run', reason='live_flag_required')
-        return report
-    adapter_type = _adapter_type()
+    if options.live:
+        return _live_run(options, report, chooser, pin, synthetic)
+    report.update(status='dry_run', reason='live_flag_required')
+    return report
+
+
+def _live_run(options, report, chooser, pin, synthetic):
+    """--live: verify the native runtime, then run the single baseline trial."""
+    adapter = _adapter_type()
     workspace = options.output_root / 'state' / 'trials'
-    capability = adapter_type(pin, workspace_root=workspace).verify()
+    capability = adapter(pin, workspace_root=workspace).verify()
     report['runtime_capability'] = _runtime_summary(capability, synthetic=synthetic)
     if capability.get('supported') is not True:
         report['reason'] = 'runtime_profile_unavailable'
@@ -689,51 +721,57 @@ def _selected_run(options, report, synthetic):
         options,
         pin,
         capability,
-        selected_engine=lambda: selection.create_pin(options.settings, options.cli),
-        adapter_factory=adapter_type,
+        selected_engine=lambda: chooser.create_pin(options.settings, options.cli),
+        adapter_factory=adapter,
         synthetic_no_inference=synthetic,
     )
     finished['requested'] = requested
     return finished
 
 
-def main(argv=None, *, _synthetic_no_inference=False):
-    """The CLI always runs natively; the private test label has no command-line flag."""
-    options = parser().parse_args(argv)
+def _preparation_failure(options):
+    """None once the fresh root is ready; otherwise the (report, exit code) to print instead."""
     try:
         _quietly(_prepare_root, options.output_root)
     except Exception as error:
-        too_long = str(error) == 'smoke_output_path_too_long'
-        reason = 'smoke_output_path_too_long' if too_long else 'fresh_private_output_required'
-        print(json.dumps({**_base_report(), 'reason': reason}))
-        return 2
-    except (asyncio.CancelledError, KeyboardInterrupt):
-        print(json.dumps(_cancelled_report('private_output_preparation_cancelled')))
-        return 130
+        known = str(error) == 'smoke_output_path_too_long'
+        reason = 'smoke_output_path_too_long' if known else 'fresh_private_output_required'
+        return {**_base_report(), 'reason': reason}, 2
+    except _INTERRUPTED:
+        return _cancelled_report('private_output_preparation_cancelled'), 130
+    return None
+
+
+def main(argv=None, *, _synthetic_no_inference=False):
+    """The CLI always runs natively; the private test label has no command-line flag."""
+    options = parser().parse_args(argv)
+    refused = _preparation_failure(options)
+    if refused is not None:
+        early, code = refused
+        print(json.dumps(early))
+        return code
     report = _base_report()
-    exit_code = 0
+
+    def recover():
+        _quietly(
+            _recover_report,
+            options.output_root,
+            report,
+            synthetic_no_inference=_synthetic_no_inference,
+        )
+
+    code = 0
     try:
         report = _quietly(_selected_run, options, report, _synthetic_no_inference)
-    except (asyncio.CancelledError, KeyboardInterrupt):
-        _quietly(
-            _recover_report,
-            options.output_root,
-            report,
-            synthetic_no_inference=_synthetic_no_inference,
-        )
+    except _INTERRUPTED:
+        recover()
         report.update(status='cancelled', reason='cancelled')
-        exit_code = 130
+        code = 130
     except Exception as error:
         report.update(status='unavailable', reason=_safe_reason(error))
-        _quietly(
-            _recover_report,
-            options.output_root,
-            report,
-            synthetic_no_inference=_synthetic_no_inference,
-        )
-    text = _write_report(options.output_root, report)
-    print(text)
-    return exit_code
+        recover()
+    print(_write_report(options.output_root, report))
+    return code
 
 
 if __name__ == '__main__':

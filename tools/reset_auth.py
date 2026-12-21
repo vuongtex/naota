@@ -24,8 +24,7 @@ account block changed outside the app and ends every signed-in session (config.a
 needed.
 
     python tools/reset_auth.py                  # settings.json in server/, or $NAOTA_STATE_DIR
-    python tools/reset_auth.py --state-dir /data/state
-"""
+    python tools/reset_auth.py --state-dir /data/state    # a Docker or custom state folder"""
 
 from __future__ import annotations
 
@@ -76,9 +75,10 @@ def _without_admin_lines(text: str) -> tuple[str, bool]:
 def _replace_file(path: Path, text: str) -> None:
     staging = path.with_name(f'.{path.name}.reset.{os.getpid()}.tmp')
     staging.write_text(text, encoding='utf-8')
-    os.replace(staging, path)
+    # Owner-only before it takes the real name, so the new file is never readable by others.
     with contextlib.suppress(OSError):
-        os.chmod(path, 0o600)
+        os.chmod(staging, 0o600)
+    os.replace(staging, path)
 
 
 def _open_account_form(settings: Path) -> None:
@@ -92,30 +92,32 @@ def _tell(vi: str, en: str) -> None:
 
 def _load_settings(path: Path):
     """The settings object, or None (after explaining why) when the file is missing or unreadable."""
-    if not path.is_file():
-        _tell(
-            f'Không thấy {path}. Naota đã chạy lần nào trên máy này chưa?',
-            f'{path} not found. Has Naota run on this computer yet?',
-        )
-        return None
-    try:
-        loaded = json.loads(path.read_text(encoding='utf-8'))
-        if not isinstance(loaded, dict):
-            raise ValueError('not an object')
-    except Exception as exc:  # noqa: BLE001 - a file that could not be read is never overwritten
-        _tell(
-            f'Không đọc được {path} ({exc}). Không sửa gì cả.',
-            f'Could not read {path} ({exc}). Nothing changed.',
-        )
-        return None
-    return loaded
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding='utf-8'))
+            if not isinstance(loaded, dict):
+                raise ValueError('not an object')
+        except Exception as exc:  # noqa: BLE001 - a file that could not be read is never overwritten
+            _tell(
+                f'Không đọc được {path} ({exc}). Không sửa gì cả.',
+                f'Could not read {path} ({exc}). Nothing changed.',
+            )
+            loaded = None
+        return loaded
+    _tell(
+        f'Không thấy {path}. Naota đã chạy lần nào trên máy này chưa?',
+        f'{path} not found. Has Naota run on this computer yet?',
+    )
+    return None
 
 
 def _clean_env_file(env: Path) -> None:
-    if not env.is_file():
-        return
+    """Drop the admin lines from the install's .env, if it exists and has any."""
     try:
-        text, changed = _without_admin_lines(env.read_text(encoding='utf-8'))
+        present = env.is_file()
+        text, changed = (
+            _without_admin_lines(env.read_text(encoding='utf-8')) if present else ('', False)
+        )
         if changed:
             _replace_file(env, text)
     except Exception as exc:  # noqa: BLE001 - the account is already gone; say what is still to do
@@ -125,17 +127,11 @@ def _clean_env_file(env: Path) -> None:
         )
 
 
-def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description='Forget the Naota login password on this machine.')
-    parser.add_argument('--state-dir', default='', help='folder that holds settings.json')
-    parser.add_argument('--env-file', default=str(ROOT / '.env'), help="the install's .env")
-    options = parser.parse_args(argv)
-    settings = _settings_file(options.state_dir)
-    for line in _BANNER:
-        print(line)
+def _reset(settings: Path, env: Path) -> bool:
+    """Every step of the reset, in order; False when settings.json could not be used."""
     data = _load_settings(settings)
     if data is None:
-        return 1
+        return False
     _replace_file(settings, json.dumps(clear_auth(data), ensure_ascii=False, indent=2))
     try:
         _open_account_form(settings)
@@ -144,7 +140,7 @@ def main(argv=None) -> int:
             f'Chưa mở được trang tạo tài khoản ({exc}). Hãy đặt mật khẩu mới ngay trên máy chủ (http://127.0.0.1).',
             f'Could not reopen the account form ({exc}). Set the new password on the server itself (http://127.0.0.1).',
         )
-    _clean_env_file(Path(options.env_file))
+    _clean_env_file(env)
     _tell(
         'Xong, mật khẩu cũ đã bị xoá. Mọi thiết bị đang đăng nhập bị đăng xuất.',
         'Done, the old password is gone. Every signed-in device is signed out.',
@@ -153,7 +149,17 @@ def main(argv=None) -> int:
         'Mở lại Naota rồi đặt mật khẩu mới trong vòng 24 giờ.',
         'Open Naota again and set a new password within 24 hours.',
     )
-    return 0
+    return True
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description='Forget the Naota login password on this machine.')
+    parser.add_argument('--state-dir', default='', help='folder that holds settings.json')
+    parser.add_argument('--env-file', default=str(ROOT / '.env'), help="the install's .env")
+    options = parser.parse_args(argv)
+    settings = _settings_file(options.state_dir)
+    print('\n'.join(_BANNER))
+    return 0 if _reset(settings, Path(options.env_file)) else 1
 
 
 if __name__ == '__main__':

@@ -3,17 +3,13 @@
 Chỉ trigger kiểm thành viên của trial thay đổi. Định nghĩa version9 vẫn là bản gốc lịch sử chính xác;
 việc kiểm dòng dõi mã hoá và kiểm trace vẫn thuộc các module chủ của chúng."""
 
-from __future__ import annotations
+import improvement_recipe_schema as nine
 
-from improvement_recipe_schema import (
-    _assert_expected,
-    assert_installed as assert_nine,
-    statements as nine_statements,
-)
-
-_TRIGGER = 'CREATE TRIGGER improvement_recipe_trial_scope '
-# Đoạn cuối của điều kiện trong trigger version9; được thay bằng điều kiện có thêm nhánh view.
-_TAIL = 'AND e.context_id=p.context_id AND c.experiment_id=p.experiment_id))) '
+_TRIGGER_NAME = 'improvement_recipe_trial_scope'
+_TRIGGER = f'CREATE TRIGGER {_TRIGGER_NAME} '
+_SAME_CONTEXT = 'AND e.context_id=p.context_id AND c.experiment_id=p.experiment_id'
+# Phần đuôi điều kiện của trigger version9; chỗ này đổi nó thành điều kiện có thêm nhánh view.
+_TAIL = _SAME_CONTEXT + '))) '
 
 # Mỗi cặp (đường dẫn JSON trong request của trial, biểu thức phải bằng), theo đúng thứ tự cũ.
 _REQUEST_PINS = (
@@ -77,50 +73,49 @@ _FREEZE_EVENT = (
 )
 
 
-def _view_branch() -> str:
-    joins = ''.join(f'JOIN {join} ' for join in _VIEW_JOINS)
-    pins = ''.join(
-        f"AND json_extract(t.request_json,'$.{path}')={expected} "
-        for path, expected in _REQUEST_PINS
+def _view_branch():
+    joined = ' '.join('JOIN ' + clause for clause in _VIEW_JOINS)
+    checks = ' '.join(
+        f"AND json_extract(t.request_json,'$.{path}')={value}" for path, value in _REQUEST_PINS
     )
-    rules = ' AND '.join(_LINK_RULES)
-    return (
-        'AND e.context_id=p.context_id AND c.experiment_id=p.experiment_id) OR '
-        f'EXISTS(SELECT 1 FROM improvement_view_trial_links l {joins}'
-        f'WHERE {rules} {pins}AND {_FREEZE_EVENT}))) '
-    )
+    where = ' AND '.join(_LINK_RULES)
+    linked = f'SELECT 1 FROM improvement_view_trial_links l {joined} WHERE {where} {checks}'
+    return f'{_SAME_CONTEXT}) OR EXISTS({linked} AND {_FREEZE_EVENT}))) '
 
 
 _VIEW = _view_branch()
 
 
-def statements() -> tuple[str, ...]:
-    historical = nine_statements()
-    guarded = next(sql for sql in historical if sql.startswith(_TRIGGER))
-    if guarded.count(_TAIL) != 1:
+def _is_trial_trigger(sql):
+    return sql.startswith(_TRIGGER)
+
+
+def statements():
+    original = nine.statements()
+    target = next(filter(_is_trial_trigger, original))
+    if target.count(_TAIL) != 1:
         raise RuntimeError('recipe_nine_trial_guard_changed')
-    return tuple(sql.replace(_TAIL, _VIEW) if sql == guarded else sql for sql in historical)
+    return tuple(sql.replace(_TAIL, _VIEW) if sql == target else sql for sql in original)
 
 
-def _trial_trigger() -> str:
-    return next(sql for sql in statements() if sql.startswith(_TRIGGER))
+def _trial_trigger():
+    return next(filter(_is_trial_trigger, statements()))
 
 
-def assert_installed(connection) -> None:
-    _assert_expected(connection, statements())
+def assert_installed(connection):
+    nine._assert_expected(connection, statements())
 
 
-def migrate(connection) -> None:
+def migrate(connection):
+    from improvement_compose_schema import assert_installed as compose_installed
     from improvement_store import SchemaError
-    from improvement_compose_schema import assert_installed as assert_compose
 
-    row = connection.execute('SELECT version FROM improvement_schema WHERE id=1').fetchone()
-    owned_nine = connection.in_transaction and row and row[0] == 9
-    if not owned_nine:
+    found = connection.execute('SELECT version FROM improvement_schema WHERE id=1').fetchone()
+    if not (connection.in_transaction and found and found[0] == 9):
         raise SchemaError('recipe_view_migration_requires_owned_nine_transaction')
-    assert_compose(connection)
-    assert_nine(connection)
-    connection.execute('DROP TRIGGER improvement_recipe_trial_scope')
+    compose_installed(connection)
+    nine.assert_installed(connection)
+    connection.execute(f'DROP TRIGGER {_TRIGGER_NAME}')
     connection.execute(_trial_trigger())
     assert_installed(connection)
     if connection.execute('PRAGMA foreign_key_check').fetchone():

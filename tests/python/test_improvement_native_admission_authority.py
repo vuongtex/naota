@@ -1,7 +1,8 @@
-"""Trial admission and operation reservation bind the live grant before native verification.
+"""Admitting a trial and reserving an operation both pin the live grant before native checks.
 
-Real admission SQL and source checks run; only the verifier is a stand-in, so no CLI or
-model starts. A replay of an earlier admission must come from history without probing.
+The admission SQL and the source checks are real. Only the verifier is replaced, so no
+CLI or model is ever started. Replaying an earlier admission must be served from history
+and must not probe the native side again.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -10,7 +11,7 @@ import unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_store as IM
+import improvement_store
 from improvement_claude import ClaudeTrialAdapter
 from improvement_operation_adapter import ClaudeOperationAdapter
 import test_improvement_trial_admission as trial_fixture
@@ -20,73 +21,88 @@ FAKE_CAPABILITY = {'supported': True, 'capability_hash': 'c' * 64}
 
 
 class _BoundAuthorityProbe:
-    """Builds a verify() stand-in that inspects the authority bound to the adapter.
+    """Shared flow: swap in a verify() that inspects the authority bound to the adapter.
 
-    The concrete class supplies self.base (the borrowed fixture), boundary_of(adapter)
-    and assert_nothing_reserved().
+    A concrete class provides ``base`` (the borrowed fixture case), ``adapter_class``,
+    ``bind_failure``, ``revoke_event``, plus the hooks ``boundary_of``, ``admit``,
+    ``verified``, ``revoked_refusal``, ``assert_first_admission`` and
+    ``assert_nothing_reserved``.
     """
 
-    def probing_verifier(self, *, failure_message, revoke, event_key, result):
-        scopes_seen = []
+    def probing_verifier(self, revoke):
+        bound_scopes = []
 
         def verify(adapter):
             boundary = self.boundary_of(adapter)
-            self.assertIsNotNone(boundary, failure_message)
+            self.assertIsNotNone(boundary, self.bind_failure)
             self.assertIs(boundary.assets, self.base.assets)
             self.assertIs(boundary.principal, self.base.owner)
             self.assert_nothing_reserved()
             self.assert_still_allowed(boundary)
             if revoke:
+                owner = self.base.owner
                 self.base.assets.set_policy(
-                    self.base.owner, 'off', expected_version=0, event_key=event_key
+                    owner, 'off', expected_version=0, event_key=self.revoke_event
                 )
-            # The bound snapshot keeps answering 'allow'; the revocation is caught later
-            # when the admission re-reads the policy.
+            # The pinned snapshot still says 'allow'; admission notices the revocation
+            # only when it reads the policy again afterwards.
             self.assert_still_allowed(boundary)
-            scopes_seen.append(boundary.scope_hash)
-            return result()
+            bound_scopes.append(boundary.scope_hash)
+            return self.verified()
 
-        return verify, scopes_seen
+        return verify, bound_scopes
 
     def assert_still_allowed(self, boundary):
-        with self.base.store._Tx(self.base.store) as connection:
-            self.assertEqual(boundary.current(connection, None), 'allow')
+        store = self.base.store
+        with store._Tx(store) as tx:
+            self.assertEqual(boundary.current(tx, None), 'allow')
+
+    def check(self, *, revoke=False):
+        verify, bound_scopes = self.probing_verifier(revoke)
+        with patch.object(self.adapter_class, 'verify', verify):
+            if revoke:
+                with self.revoked_refusal():
+                    self.admit()
+                self.assert_nothing_reserved()
+                return bound_scopes
+
+            first = self.admit()
+            self.assert_first_admission(first)
+            no_probe = AssertionError('historical replay probed')
+            with patch.object(self.adapter_class, 'verify', side_effect=no_probe):
+                self.assertEqual(self.admit(), first)
+        return bound_scopes
 
 
 class TrialAdmissionAuthorityTests(_BoundAuthorityProbe, unittest.TestCase):
+    adapter_class = ClaudeTrialAdapter
+    bind_failure = 'actual owner admission must bind before native verification'
+    revoke_event = 'native-admission-revoke'
+
     def setUp(self):
         self.base = trial_fixture.AdmissionTests()
         self.base.setUp()
         self.addCleanup(self.base.doCleanups)
-        # The fixture stubs verify() itself; this test installs its own.
+        # The borrowed fixture patches verify() on its own; this file needs its own probe.
         self.base.verify_patch.stop()
 
     def boundary_of(self, adapter):
         return adapter._native_boundary
 
+    def admit(self):
+        return self.base.admit()
+
+    def verified(self):
+        return self.base.verified
+
+    def revoked_refusal(self):
+        return self.assertRaisesRegex(ValueError, 'trial_native_unavailable')
+
+    def assert_first_admission(self, admitted):
+        self.assertEqual(self.base.count('agent_calls'), 1)
+
     def assert_nothing_reserved(self):
         self.base.assert_no_admission()
-
-    def check(self, *, revoke=False):
-        verify, scopes_seen = self.probing_verifier(
-            failure_message='actual owner admission must bind before native verification',
-            revoke=revoke,
-            event_key='native-admission-revoke',
-            result=lambda: self.base.verified,
-        )
-        with patch.object(ClaudeTrialAdapter, 'verify', verify):
-            if revoke:
-                with self.assertRaisesRegex(ValueError, 'trial_native_unavailable'):
-                    self.base.admit()
-                self.base.assert_no_admission()
-                return scopes_seen
-
-            admitted = self.base.admit()
-            self.assertEqual(self.base.count('agent_calls'), 1)
-            replay_probe = AssertionError('historical replay probed')
-            with patch.object(ClaudeTrialAdapter, 'verify', side_effect=replay_probe):
-                self.assertEqual(self.base.admit(), admitted)
-        return scopes_seen
 
     def test_actual_account_owner_admission_binds_fresh_authority_before_reservation_and_replay_stays_historical(
         self,
@@ -100,6 +116,10 @@ class TrialAdmissionAuthorityTests(_BoundAuthorityProbe, unittest.TestCase):
 
 
 class OperationAdmissionAuthorityTests(_BoundAuthorityProbe, unittest.TestCase):
+    adapter_class = ClaudeOperationAdapter
+    bind_failure = 'actual operation reserve must bind before native verification'
+    revoke_event = 'native-operation-revoke'
+
     def setUp(self):
         self.base = operation_fixture.OperationExecutionTests()
         self.base.setUp()
@@ -109,7 +129,7 @@ class OperationAdmissionAuthorityTests(_BoundAuthorityProbe, unittest.TestCase):
     def boundary_of(self, adapter):
         return adapter._native._native_boundary
 
-    def reserve(self, generation=1):
+    def admit(self, generation=1):
         return self.execution.reserve(
             self.base.owner,
             self.base.operation['operation_id'],
@@ -117,34 +137,22 @@ class OperationAdmissionAuthorityTests(_BoundAuthorityProbe, unittest.TestCase):
             event_key='native-operation-admission',
         )
 
-    def count_rows(self, connection, table):
-        return connection.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
+    def verified(self):
+        return FAKE_CAPABILITY
+
+    def revoked_refusal(self):
+        return self.assertRaises(PermissionError)
+
+    def assert_first_admission(self, reserved):
+        self.assertEqual(len(reserved['attempts']), 1)
 
     def assert_nothing_reserved(self):
-        with closing(self.base.store._conn()) as connection:
-            self.assertEqual(self.count_rows(connection, 'improvement_operation_attempts'), 0)
-            self.assertEqual(self.count_rows(connection, 'agent_calls'), 0)
+        def rows_in(conn, table):
+            return conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
 
-    def check(self, *, revoke=False):
-        verify, scopes_seen = self.probing_verifier(
-            failure_message='actual operation reserve must bind before native verification',
-            revoke=revoke,
-            event_key='native-operation-revoke',
-            result=lambda: FAKE_CAPABILITY,
-        )
-        with patch.object(ClaudeOperationAdapter, 'verify', verify):
-            if revoke:
-                with self.assertRaises(PermissionError):
-                    self.reserve()
-                self.assert_nothing_reserved()
-                return scopes_seen
-
-            reserved = self.reserve()
-            self.assertEqual(len(reserved['attempts']), 1)
-            replay_probe = AssertionError('historical replay probed')
-            with patch.object(ClaudeOperationAdapter, 'verify', side_effect=replay_probe):
-                self.assertEqual(self.reserve(), reserved)
-        return scopes_seen
+        with closing(self.base.store._conn()) as conn:
+            self.assertEqual(rows_in(conn, 'improvement_operation_attempts'), 0)
+            self.assertEqual(rows_in(conn, 'agent_calls'), 0)
 
     def test_actual_operation_reservation_binds_fresh_authority_before_attempt_and_call(self):
         self.assertEqual(len(self.check()), 1)
@@ -153,10 +161,12 @@ class OperationAdmissionAuthorityTests(_BoundAuthorityProbe, unittest.TestCase):
         self.assertEqual(self.check(revoke=True), [])
 
     def test_stale_operation_generation_refuses_before_any_native_preflight(self):
-        stale_probe = AssertionError('stale generation probed native')
-        with patch.object(ClaudeOperationAdapter, 'verify', side_effect=stale_probe):
-            with self.assertRaisesRegex(IM.ConflictError, 'operation_state_stale'):
-                self.reserve(generation=2)
+        probe_guard = AssertionError('stale generation probed native')
+        with (
+            patch.object(ClaudeOperationAdapter, 'verify', side_effect=probe_guard),
+            self.assertRaisesRegex(improvement_store.ConflictError, 'operation_state_stale'),
+        ):
+            self.admit(generation=2)
         self.assert_nothing_reserved()
 
 

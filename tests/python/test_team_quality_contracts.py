@@ -6,15 +6,14 @@ and kill the process at every commit point of each verdict path to prove that re
 posts a message twice, never opens a second repair step and never calls an engine.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401 - puts server/ on sys.path and turns on the test switches
 import asyncio
 import os
-import tempfile
 import sqlite3
-from contextlib import closing
+import tempfile
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='quality-state-')
 import sessions
@@ -27,6 +26,24 @@ FAKE_DELIVERABLE = 'Actual stored deliverable'
 MAKER = 'ag_maker'
 
 
+def sql_rows(db_file, statements):
+    """Run (sql, params) pairs on a raw SQLite file, commit, and return the rows of the last one."""
+    conn = sqlite3.connect(db_file)
+    try:
+        rows = []
+        for sql, params in statements:
+            rows = conn.execute(sql, params).fetchall()
+        conn.commit()
+        return rows
+    finally:
+        conn.close()
+
+
+def passing_check(cmd, root):
+    """Stand-in for the command checker that reports a clean run without running anything."""
+    return {'ran': True, 'exit': 0}
+
+
 def owner_confirm(label=None, **extra):
     """An "owner confirms the result message" criterion, with an optional label."""
     criterion = {'kind': 'owner_confirm', 'target': 'message'}
@@ -37,17 +54,21 @@ def owner_confirm(label=None, **extra):
 
 
 def interrupting(original, message, after=False, status_filter=None):
-    """Replacement for `original` that raises RuntimeError(message) to fake a dying process.
+    """Wrap `original` so that it raises RuntimeError(message), as if the process died there.
 
-    `after=True` lets the real call commit first. With `status_filter`, only calls whose
-    `status` keyword equals it are interrupted; any other call goes through untouched.
+    With `after=True` the real call runs and commits before the error. Given `status_filter`,
+    only a call whose `status` keyword matches is cut short; every other call is passed on.
     """
 
     def stand_in(*args, **kwargs):
-        if status_filter and kwargs.get('status') != status_filter:
+        def real():
             return original(*args, **kwargs)
+
+        spared = status_filter and kwargs.get('status') != status_filter
+        if spared:
+            return real()
         if after:
-            original(*args, **kwargs)
+            real()
         raise RuntimeError(message)
 
     return stand_in
@@ -115,13 +136,19 @@ class QualityContracts(unittest.TestCase):
         )
         return job_id
 
-    def run_until_idle(self):
-        async def drain():
-            for _ in range(5):
-                await self.runner.dispatch_once()
-                await self.runner.wait_background()
+    @staticmethod
+    def await_in_order(*steps):
+        """Await each coroutine factory in `steps` one after another inside one event loop."""
 
-        asyncio.run(drain())
+        async def chain():
+            for step in steps:
+                await step()
+
+        asyncio.run(chain())
+
+    def run_until_idle(self):
+        one_round = (self.runner.dispatch_once, self.runner.wait_background)
+        self.await_in_order(*one_round * 5)
 
     def run_one_job(self):
         """Quality on, one job submitted and run to rest; gives back (task id, review view)."""
@@ -139,8 +166,13 @@ class QualityContracts(unittest.TestCase):
     def contract_of(self, job_id):
         return self.runner.acceptance.get(job_id)
 
-    def review_of(self, task):
-        return self.runner.acceptance_view(self.team, task)
+    def review_of(self, job_id):
+        return self.runner.acceptance_view(self.team, job_id)
+
+    def write_brain_file(self, name, text):
+        target = self.brain / name
+        target.write_text(text, encoding='utf-8')
+        return target
 
     def owner_decides(self, task, review, key='decision-one', decision='accept'):
         return self.runner.decide_acceptance(
@@ -169,15 +201,19 @@ class QualityContracts(unittest.TestCase):
         Given a result message, the contract is updated before the task is blocked, which is
         the order a finished maker turn follows. Without one, the task is blocked first.
         """
-        acceptance = self.runner.acceptance
-        if message_id is None:
+
+        def block():
             self.kanban.team_block(job_id, 'acceptance_checking', 'Checking')
-            acceptance.set_state(job_id, status='checking', revision=task['team_rev'])
-        else:
-            acceptance.set_state(
-                job_id, status='checking', revision=task['team_rev'], result_msg_id=message_id
+
+        def mark_checking():
+            linked = {} if message_id is None else {'result_msg_id': message_id}
+            self.runner.acceptance.set_state(
+                job_id, status='checking', revision=task['team_rev'], **linked
             )
-            self.kanban.team_block(job_id, 'acceptance_checking', 'Checking')
+
+        order = (block, mark_checking) if message_id is None else (mark_checking, block)
+        for step in order:
+            step()
         return self.contract_of(job_id)
 
     @staticmethod
@@ -204,11 +240,10 @@ class QualityContracts(unittest.TestCase):
 
     def restart_runner(self):
         """A brand new runner over the same stores, as after a restart, then its recovery pass."""
-        previous = self.runner
-        self.runner = self.make_runner(
-            previous.engine_for, previous.agent_info, previous._notify_fn
-        )
-        return self.runner.recover()
+        old = self.runner
+        fresh = self.make_runner(old.engine_for, old.agent_info, old._notify_fn)
+        self.runner = fresh
+        return fresh.recover()
 
     def make_runner(self, engine_for, agent_info, notify):
         return team_runner.TeamRunner(
@@ -231,6 +266,12 @@ class QualityContracts(unittest.TestCase):
     def decided_cards(self, job_id):
         return self.job_cards(job_id, 'acceptance_decided')
 
+    def save_decision_fails(self):
+        """Patch under which writing the verdict result raises, as a crash mid-decision would."""
+        return patch.object(
+            self.runner.acceptance, 'save_decision', side_effect=RuntimeError('result not written')
+        )
+
     # Turning the feature on, and how a contract is born
 
     def test_feature_off_is_legacy(self):
@@ -244,7 +285,8 @@ class QualityContracts(unittest.TestCase):
         self.switch_quality_on()
         job_id = self.submit_job()
         contract = self.contract_of(job_id)
-        self.assertEqual('message', contract['criteria'][0]['target'])
+        only_criterion = contract['criteria'][0]
+        self.assertEqual('message', only_criterion['target'])
         self.assertTrue(self.kanban.get_task(job_id)['acceptance_ready'])
         self.assertEqual('fallback', contract['origin'])
         self.run_until_idle()
@@ -263,12 +305,7 @@ class QualityContracts(unittest.TestCase):
         # Turning Quality off once the contract exists must not let this job slip past review.
         self.runner.quality.set_policy(self.team_id, {'enabled': False})
         self.runner.start_job_steps(job_id)
-
-        async def run_claimed_job():
-            await self.runner.run_job(job_id)
-            await self.runner.wait_background()
-
-        asyncio.run(run_claimed_job())
+        self.await_in_order(lambda: self.runner.run_job(job_id), self.runner.wait_background)
         self.assertEqual('acceptance_review', self.stop_kind(job_id))
 
     def test_template_snapshot_and_compare_and_swap(self):
@@ -279,9 +316,8 @@ class QualityContracts(unittest.TestCase):
         # The job holds on to the template as it was when the job was made.
         self.assertEqual('Original', self.contract_of(job_id)['criteria'][0]['label'])
         self.assertEqual(template['version'], self.contract_of(job_id)['template_version'])
-        # An out of date expected_version is turned down.
-        with self.assertRaises(ValueError):
-            self.save_template([{'kind': 'owner_confirm'}])
+        # Saving against a stale expected_version is refused.
+        self.assertRaises(ValueError, self.save_template, [{'kind': 'owner_confirm'}])
 
     def test_decision_replay_and_changed_message(self):
         job_id, review = self.run_one_job()
@@ -296,11 +332,11 @@ class QualityContracts(unittest.TestCase):
         self.assertEqual('done', self.task_status(job_id))
 
     def test_policy_requires_migration_and_valid_reference(self):
-        with self.assertRaises(ValueError):
-            self.runner.quality.set_policy(self.team_id, {'enabled': True})
+        set_policy = self.runner.quality.set_policy
+        self.assertRaises(ValueError, set_policy, self.team_id, {'enabled': True})
         for bad_reference in [float('nan'), float('inf'), -1, True, '3', 10**1000]:
-            with self.assertRaises(ValueError):
-                self.runner.quality.set_policy(self.team_id, {'reference_usd': bad_reference})
+            with self.subTest(reference_usd=bad_reference), self.assertRaises(ValueError):
+                set_policy(self.team_id, {'reference_usd': bad_reference})
 
     # Limits, and how they migrate when Quality is switched on
 
@@ -372,7 +408,8 @@ class QualityContracts(unittest.TestCase):
         self.switch_quality_on()
         self.kanban.quality_prepare_task = None
         job_id = self.enqueue_direct('Raw', 'crash:1')
-        # Without the quality hook nothing can be claimed; with it back, the task is repaired and claimed.
+        # With the quality hook missing nothing is claimable; once it is back the task gets its
+        # contract repaired and can be claimed.
         self.kanban.quality_prepare = None
         self.assertIsNone(self.kanban.claim_team_next(self.team_id, 'before-recovery'))
         self.kanban.quality_prepare = self.runner._prepare_quality_queue
@@ -395,10 +432,9 @@ class QualityContracts(unittest.TestCase):
 
     def test_template_pins_checker_and_fixture_at_contract_creation(self):
         self.switch_quality_on()
-        (self.brain / 'checker.py').write_text('print("first")', encoding='utf-8')
-        fixture = self.brain / 'fixture.json'
-        fixture.write_text('{"value":1}', encoding='utf-8')
-        self.runner.check_command = lambda cmd, root: {'ran': True, 'exit': 0}
+        self.write_brain_file('checker.py', 'print("first")')
+        fixture = self.write_brain_file('fixture.json', '{"value":1}')
+        self.runner.check_command = passing_check
         self.save_template(
             [{'kind': 'command_ok', 'command': 'python checker.py'}],
             source_refs=[{'path': 'fixture.json'}],
@@ -411,16 +447,17 @@ class QualityContracts(unittest.TestCase):
 
     def test_changed_checker_is_unknown_without_executing_replacement(self):
         self.switch_quality_on()
-        checker = self.brain / 'checker.py'
-        checker.write_text('print("trusted")', encoding='utf-8')
+        self.write_brain_file('checker.py', 'print("trusted")')
         self.save_template([{'kind': 'command_ok', 'command': 'python checker.py'}])
         job_id = self.submit_job()
-        checker.write_text('print("tampered")', encoding='utf-8')
+        self.write_brain_file('checker.py', 'print("tampered")')
         executed = []
-        self.runner.check_command = lambda cmd, root: executed.append(cmd) or {
-            'ran': True,
-            'exit': 0,
-        }
+
+        def recording_check(cmd, root):
+            executed.append(cmd)
+            return passing_check(cmd, root)
+
+        self.runner.check_command = recording_check
         self.run_until_idle()
         self.assertFalse(executed)
         self.assertEqual('acceptance_review', self.stop_kind(job_id))
@@ -493,33 +530,42 @@ class QualityContracts(unittest.TestCase):
         self.switch_quality_on()
         job_id = self.submit_job()
         self.runner.quality.set_policy(self.team_id, {'enabled': False})
-        with closing(sqlite3.connect(self.team_db.path)) as db:
-            db.execute('DELETE FROM team_acceptance WHERE task_id=?', (job_id,))
-            db.commit()
+        sql_rows(self.team_db.path, [('DELETE FROM team_acceptance WHERE task_id=?', (job_id,))])
         self.run_until_idle()
         self.assertNotEqual('done', self.task_status(job_id))
 
     def test_schema_upgrade_snapshots_legacy_acceptance_once(self):
         legacy_db = self.work_dir / 'legacy.db'
-        with closing(sqlite3.connect(legacy_db)) as db:
-            db.executescript(team_acceptance.SCHEMA)
-            db.execute(
-                'INSERT INTO team_acceptance(task_id,team_id,criteria_json,status,created_at,updated_at) '
-                "VALUES('old','old-team','[]','accepted',1,1)"
-            )
-            db.commit()
-        store = team_acceptance.AcceptanceStore(legacy_db)
+        conn = sqlite3.connect(legacy_db)
+        try:
+            conn.executescript(team_acceptance.SCHEMA)
+        finally:
+            conn.close()
+        sql_rows(
+            legacy_db,
+            [
+                (
+                    'INSERT INTO team_acceptance'
+                    '(task_id,team_id,criteria_json,status,created_at,updated_at) '
+                    "VALUES('old','old-team','[]','accepted',1,1)",
+                    (),
+                )
+            ],
+        )
+        upgraded = team_acceptance.AcceptanceStore(legacy_db)
         backup = legacy_db.with_name(legacy_db.name + '.pre-acceptance')
         self.assertTrue(backup.exists())
-        backup_bytes = backup.read_bytes()
-        self.assertEqual('accepted', store.get('old')['status'])
-        self.assertEqual('', store.get('old')['output_manifest_hash'])
-        # A second open leaves the first backup exactly as it was.
+        saved_copy = backup.read_bytes()
+        old_row = upgraded.get('old')
+        self.assertEqual('accepted', old_row['status'])
+        self.assertEqual('', old_row['output_manifest_hash'])
+        # Opening it once more must not touch the backup taken the first time.
         team_acceptance.AcceptanceStore(legacy_db)
-        self.assertEqual(backup_bytes, backup.read_bytes())
-        with closing(sqlite3.connect(backup)) as db:
-            columns = {row[1] for row in db.execute('PRAGMA table_info(team_acceptance)')}
-        self.assertNotIn('contract_version', columns)
+        self.assertEqual(saved_copy, backup.read_bytes())
+        backup_columns = {
+            row[1] for row in sql_rows(backup, [('PRAGMA table_info(team_acceptance)', ())])
+        }
+        self.assertNotIn('contract_version', backup_columns)
 
     # An owner verdict cut short at each of its commit points
 
@@ -531,17 +577,16 @@ class QualityContracts(unittest.TestCase):
         crashing_stand_in = interrupting(
             getattr(target, method), 'simulated process interruption', after, status_filter
         )
-        with patch.object(target, method, crashing_stand_in):
-            with self.assertRaises(RuntimeError):
-                self.owner_decides(job_id, review, decision=decision)
+        with patch.object(target, method, crashing_stand_in), self.assertRaises(RuntimeError):
+            self.owner_decides(job_id, review, decision=decision)
         engine_calls_before = len(self.engine_requests)
         self.restart_runner()
         self.assertEqual(
             engine_calls_before, len(self.engine_requests), 'recovery never calls an engine'
         )
-        replay = self.owner_decides(job_id, review, decision=decision)
-        self.assertTrue(replay['ok'], replay)
-        self.assertEqual(replay, self.owner_decides(job_id, review, decision=decision))
+        retried = self.owner_decides(job_id, review, decision=decision)
+        self.assertTrue(retried['ok'], retried)
+        self.assertEqual(retried, self.owner_decides(job_id, review, decision=decision))
         self.restart_runner()
         self.assertEqual(1, len(self.decided_cards(job_id)))
         self.assertEqual(
@@ -549,16 +594,20 @@ class QualityContracts(unittest.TestCase):
             len(self.owner_pings),
             'reconciliation never resends owner notifications',
         )
-        if decision == 'accept':
-            self.assertEqual('done', self.task_status(job_id))
-            self.assertEqual('accepted', self.contract_of(job_id)['status'])
-            self.assertTrue(self.review_of(job_id)['completion_valid'])
-        else:
-            self.assertEqual('team_queued', self.task_status(job_id))
-            repair_steps = [s for s in self.team_db.steps(job_id) if 'Please improve' in s['brief']]
-            self.assertEqual(1, len(repair_steps))
-            self.assertEqual('fixing', self.contract_of(job_id)['status'])
+        settled = {'accept': self.assert_accepted, 'reject': self.assert_one_repair_queued}
+        settled[decision](job_id)
         return job_id, review
+
+    def assert_accepted(self, job_id):
+        self.assertEqual('done', self.task_status(job_id))
+        self.assertEqual('accepted', self.contract_of(job_id)['status'])
+        self.assertTrue(self.review_of(job_id)['completion_valid'])
+
+    def assert_one_repair_queued(self, job_id):
+        self.assertEqual('team_queued', self.task_status(job_id))
+        repairs = [step for step in self.team_db.steps(job_id) if 'Please improve' in step['brief']]
+        self.assertEqual(1, len(repairs))
+        self.assertEqual('fixing', self.contract_of(job_id)['status'])
 
     def test_accept_recovers_when_acceptance_state_write_fails(self):
         self.replay_decision_after_crash(
@@ -599,9 +648,11 @@ class QualityContracts(unittest.TestCase):
         crashing_stand_in = interrupting(
             self.runner.acceptance.begin_decision, 'intent committed', after=True
         )
-        with patch.object(self.runner.acceptance, 'begin_decision', crashing_stand_in):
-            with self.assertRaises(RuntimeError):
-                self.owner_decides(job_id, review)
+        with (
+            patch.object(self.runner.acceptance, 'begin_decision', crashing_stand_in),
+            self.assertRaises(RuntimeError),
+        ):
+            self.owner_decides(job_id, review)
         # The result is edited after the intent was saved but before the task commit.
         self.edit_stored_message(self.contract_of(job_id)['result_msg_id'], 'Changed after intent')
         self.restart_runner()
@@ -612,13 +663,11 @@ class QualityContracts(unittest.TestCase):
     def test_rejected_repair_cap_recovers_without_duplicate_records(self):
         self.team_db.set_caps(self.team_id, {'task_steps': 1})
         job_id, review = self.run_one_job()
-        unsaved = RuntimeError('result not written')
-        with patch.object(self.runner.acceptance, 'save_decision', side_effect=unsaved):
-            with self.assertRaises(RuntimeError):
-                self.owner_decides(job_id, review, decision='reject')
+        with self.save_decision_fails(), self.assertRaises(RuntimeError):
+            self.owner_decides(job_id, review, decision='reject')
         self.restart_runner()
-        replay = self.owner_decides(job_id, review, decision='reject')
-        self.assertTrue(replay['ok'])
+        retried = self.owner_decides(job_id, review, decision='reject')
+        self.assertTrue(retried['ok'])
         self.assertEqual('cap_reached', self.stop_kind(job_id))
         self.assertEqual(1, len(self.team_db.steps(job_id)))
         cap_events = [e for e in self.team_db.events(self.team_id) if e['kind'] == 'cap_blocked']
@@ -627,10 +676,8 @@ class QualityContracts(unittest.TestCase):
 
     def test_same_process_retry_finishes_pending_decision(self):
         job_id, review = self.run_one_job()
-        unsaved = RuntimeError('result not written')
-        with patch.object(self.runner.acceptance, 'save_decision', side_effect=unsaved):
-            with self.assertRaises(RuntimeError):
-                self.owner_decides(job_id, review)
+        with self.save_decision_fails(), self.assertRaises(RuntimeError):
+            self.owner_decides(job_id, review)
         self.assertTrue(self.owner_decides(job_id, review)['ok'])
         self.assertEqual(1, len(self.decided_cards(job_id)))
 
@@ -646,10 +693,10 @@ class QualityContracts(unittest.TestCase):
         # Old rows carry no manifest, yet the verdict still has to compare the round's file hashes.
         self.runner.acceptance.set_state(job_id, output_manifest=[], output_manifest_hash='')
         product_file.write_text('Edited', encoding='utf-8')
-        result = self.runner.decide_acceptance(
+        verdict = self.runner.decide_acceptance(
             self.team_id, job_id, 'accept', decision_key='legacy-key'
         )
-        self.assertEqual('product_changed', result.get('error'))
+        self.assertEqual('product_changed', verdict.get('error'))
         self.assertNotEqual('done', self.task_status(job_id))
 
     # An automatic objective pass cut short at each of its commit points
@@ -661,7 +708,7 @@ class QualityContracts(unittest.TestCase):
         self.runner.set_acceptance(
             self.team_id, job_id, [{'kind': 'file_exists', 'path': 'objective.txt'}]
         )
-        (self.brain / 'objective.txt').write_text('Checked product', encoding='utf-8')
+        self.write_brain_file('objective.txt', 'Checked product')
         message_id = self.post_result_message(job_id, 'Objective result')
         contract = self.enter_checking(job_id, task, message_id)
         snapshot = self.apply_snapshot(task, contract, message_id)
@@ -669,9 +716,8 @@ class QualityContracts(unittest.TestCase):
         crashing_stand_in = interrupting(
             getattr(target, method), 'automatic pass interrupted', after, status_filter
         )
-        with patch.object(target, method, crashing_stand_in):
-            with self.assertRaises(RuntimeError):
-                self.runner._apply_checks(self.team_id, job_id, snapshot, results)
+        with patch.object(target, method, crashing_stand_in), self.assertRaises(RuntimeError):
+            self.runner._apply_checks(self.team_id, job_id, snapshot, results)
         # A second recovery must change nothing more.
         self.restart_runner()
         self.restart_runner()
@@ -679,11 +725,11 @@ class QualityContracts(unittest.TestCase):
         self.assertEqual('passed', self.contract_of(job_id)['status'])
         self.assertTrue(self.review_of(job_id)['completion_valid'])
         self.assertEqual([], self.runner.acceptance.pending_decisions(job_id))
-        with closing(sqlite3.connect(self.team_db.path)) as db:
-            intents = db.execute(
-                'SELECT status FROM team_acceptance_intents WHERE task_id=?', (job_id,)
-            ).fetchall()
-        self.assertEqual([('complete',)], intents)
+        intent_rows = sql_rows(
+            self.team_db.path,
+            [('SELECT status FROM team_acceptance_intents WHERE task_id=?', (job_id,))],
+        )
+        self.assertEqual([('complete',)], intent_rows)
         self.assertEqual(1, len(self.runner.acceptance.history(job_id)))
         pass_messages = [
             m

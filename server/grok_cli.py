@@ -42,6 +42,7 @@ Still taken from the vendor docs and worth re-checking on a real build: `-p/--si
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import errno
 import json
 import os
@@ -88,24 +89,26 @@ _LUAT_CHAN = {
 
 def _config_dir(home=None) -> Path:
     """Grok's config folder: an extra plan account's folder, else GROK_HOME, else ~/.grok."""
-    if home:
-        return Path(home)
-    override = (os.environ.get('GROK_HOME') or '').strip()
-    return Path(override).expanduser() if override else _home_dir() / '.grok'
+    if not home:
+        override = (os.environ.get('GROK_HOME') or '').strip()
+        return Path(override).expanduser() if override else _home_dir() / '.grok'
+    return Path(home)
 
 
-def _load_json(path: Path):
+def _quietly(action, *args):
+    """`action(*args)`, or None when it raises: for calls whose failure changes nothing."""
     try:
-        return json.loads(path.read_text(encoding='utf-8'))
+        return action(*args)
     except Exception:
         return None
 
 
+def _load_json(path: Path):
+    return _quietly(lambda: json.loads(path.read_text(encoding='utf-8')))
+
+
 def _exists(path) -> bool:
-    try:
-        return Path(path).exists()
-    except Exception:
-        return False
+    return bool(_quietly(lambda: Path(path).exists()))
 
 
 def find_grok_cli() -> Optional[str]:
@@ -113,58 +116,49 @@ def find_grok_cli() -> Optional[str]:
     pinned = (os.environ.get('NAOTA_GROK_BIN') or '').strip()
     if pinned and _exists(pinned):
         return pinned
-    on_path = tim_binary('grok')
-    if on_path:
-        return on_path
-    # Where the official installers drop it, for a server started before PATH was refreshed.
-    home = _home_dir()
-    local_app_data = Path(os.environ.get('LOCALAPPDATA', ''))
-    for candidate in (
-        home / '.local' / 'bin' / 'grok',
-        home / '.grok' / 'bin' / 'grok',
-        home / '.grok' / 'bin' / 'grok.exe',
-        local_app_data / 'Programs' / 'grok' / 'grok.exe',
-    ):
-        if _exists(candidate):
-            return str(candidate)
-    return None
+    found = tim_binary('grok')
+    if found:
+        return found
+    # A server started before the installer refreshed PATH still finds it in the usual spots.
+    user_home = _home_dir()
+    programs = Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs'
+    spots = (
+        user_home / '.local' / 'bin' / 'grok',
+        user_home / '.grok' / 'bin' / 'grok',
+        user_home / '.grok' / 'bin' / 'grok.exe',
+        programs / 'grok' / 'grok.exe',
+    )
+    return next((str(spot) for spot in spots if _exists(spot)), None)
 
 
 def lenh_cai() -> str:
-    return INSTALL_COMMAND_WINDOWS if os.name == 'nt' else INSTALL_COMMAND_UNIX
-
-
-def _quietly(action, *args):
-    """Call `action(*args)` for its side effect; a failure is ignored and gives None."""
-    try:
-        return action(*args)
-    except Exception:
-        return None
+    on_windows = os.name == 'nt'
+    return INSTALL_COMMAND_WINDOWS if on_windows else INSTALL_COMMAND_UNIX
 
 
 def _not_installed_text() -> str:
+    command = lenh_cai()
     return localefmt.chu(
-        f'Chưa cài Grok CLI ({lenh_cai()}).', f'Grok CLI is not installed ({lenh_cai()}).'
+        f'Chưa cài Grok CLI ({command}).', f'Grok CLI is not installed ({command}).'
     )
 
 
 def _mark_env(env, tag):
-    """Add turn `tag`'s background-work mark (tien_trinh_nen); any failure keeps `env` as is."""
+    """Env with the tien_trinh_nen mark of turn `tag`; on any failure `env` comes back as is."""
     try:
-        import tien_trinh_nen
+        from tien_trinh_nen import mark_env
 
-        return tien_trinh_nen.mark_env(env, tag)
-    except Exception:  # noqa: BLE001
+        return mark_env(env, tag)
+    except Exception:  # the mark is a convenience, the turn must still start
         return env
 
 
 def _grok_env(home=None) -> dict:
     """Environment for one `grok` process: the server's (minus Naota secrets), no self-update.
 
-    A self-update in the middle of a headless turn can write to a read-only place or print into
-    the NDJSON stream. The env var is set here and the `--no-auto-update` flag is also passed when
-    `--help` lists it: an old build ignores the variable but would die on the flag, so the two
-    cover each other.
+    An update that starts mid-turn may write somewhere read-only or print into the NDJSON stream.
+    Both guards are used: this variable, and `--no-auto-update` when `--help` lists it. An old
+    build ignores the variable but dies on an unknown flag, so each covers the other's gap.
     """
     env = child_env.for_engine()
     env.setdefault('GROK_DISABLE_AUTOUPDATER', '1')
@@ -187,14 +181,14 @@ def _help_text() -> str:
     binary = find_grok_cli()
     if not binary:
         return ''
-    now = time.time()
-    cached = _HELP_CACHE
-    if cached['path'] == binary:
-        max_age = _HELP_FRESH_FOR if cached['text'] else _HELP_EMPTY_FRESH_FOR
-        if now - cached['ts'] < max_age:
-            return cached['text']
+    asked_at = time.time()
+    cache = _HELP_CACHE
+    if cache['path'] == binary:
+        ttl = _HELP_FRESH_FOR if cache['text'] else _HELP_EMPTY_FRESH_FOR
+        if asked_at - cache['ts'] < ttl:
+            return cache['text']
     try:
-        # No stdin: a CLI that drops into an interactive prompt exits instead of waiting.
+        # stdin is closed, so a CLI that opens an interactive prompt quits instead of hanging.
         done = subprocess.run(
             [binary, '--help'],
             capture_output=True,
@@ -206,10 +200,11 @@ def _help_text() -> str:
             env=_grok_env(),
             stdin=subprocess.DEVNULL,
         )
-        text = f'{done.stdout or ""}\n{done.stderr or ""}'
     except Exception:
         text = ''
-    cached.update(path=binary, text=text, ts=now)
+    else:
+        text = f'{done.stdout or ""}\n{done.stderr or ""}'
+    cache.update(path=binary, text=text, ts=asked_at)
     return text
 
 
@@ -248,15 +243,14 @@ def permission_cho_mode(mode: Optional[str]) -> list:
     the `X-Naota-Mode` header the MCP hub enforces; these flags only cover Grok's own native tools,
     which the hub cannot see.
     """
-    key = str(mode or '').strip().lower()
-    denied = _LUAT_CHAN[key] if key in _LUAT_CHAN else _LUAT_CHAN['suggest']
+    level = str(mode or '').strip().lower()
+    blocked = _LUAT_CHAN.get(level, _LUAT_CHAN['suggest'])
     flags: list = []
     if co_co('--permission-mode'):
-        # Headless: a run that stops to ask for approval hangs, so always say it explicitly.
-        flags.extend(['--permission-mode', 'bypassPermissions'])
+        # Nobody answers an approval prompt in a headless run, so the run would just hang.
+        flags += ['--permission-mode', 'bypassPermissions']
     if co_co('--deny'):
-        for rule in denied:
-            flags.extend(['--deny', rule])
+        flags += [part for rule in blocked for part in ('--deny', rule)]
     return flags
 
 
@@ -270,7 +264,8 @@ def turn_cap_seconds() -> float:
     try:
         seconds = float(raw)
     except ValueError:
-        return 0.0
+        seconds = 0.0
+    # NaN fails this comparison too, so it also means "no cap".
     return seconds if seconds > 0 else 0.0
 
 
@@ -323,12 +318,12 @@ def _toml_render(table: dict, path: tuple = ()) -> str:
     return text
 
 
-def _doc_toml(p: Path) -> dict:
-    """Read TOML where a broken file may be treated like a missing one (listing, status).
+def _doc_toml(path: Path) -> dict:
+    """TOML for reading only (listings, status), where a broken file reads as an empty one.
 
-    Anything about to overwrite the file must use `_read_toml_for_write` instead."""
-    readable, data = _read_toml_for_write(p)
-    return data if readable else {}
+    Code about to overwrite the file goes through `_read_toml_for_write` instead."""
+    # An unsafe file always comes back with {}, so the data half is enough here.
+    return _read_toml_for_write(path)[1]
 
 
 def _read_toml_for_write(path: Path) -> tuple:
@@ -339,34 +334,31 @@ def _read_toml_for_write(path: Path) -> tuple:
     silently wipe a user's whole Grok config the first time it had a typo, or syntax newer than
     `tomllib` understands.
     """
-    try:
-        if not path.exists():
-            return True, {}
-    except Exception:
+    present = _quietly(path.exists)
+    if present is False:
+        return True, {}
+    parsed = None
+    if present and tomllib is not None:
+        try:
+            with open(path, 'rb') as handle:
+                parsed = tomllib.load(handle)
+        except Exception as exc:
+            print(
+                f'[grok mcp settings] cannot parse `{path}`, left untouched: {exc}', file=sys.stderr
+            )
+    if parsed is None:
+        # Existence unknown, no parser, or a parse error: in every case, not safe to overwrite.
         return False, {}
-    if tomllib is None:  # pragma: no cover
-        return False, {}
-    try:
-        with open(path, 'rb') as handle:
-            data = tomllib.load(handle)
-    except Exception as exc:
-        print(f'[grok mcp settings] cannot parse `{path}`, left untouched: {exc}', file=sys.stderr)
-        return False, {}
-    return True, data if isinstance(data, dict) else {}
+    return True, parsed if isinstance(parsed, dict) else {}
 
 
 # ---- MCP: point the brain's own .grok/config.toml at Naota's hub -----------------------------
 def hub_entry(url: str, headers: Optional[dict] = None) -> dict:
-    """One HTTP MCP entry the way Grok reads it.
-
-    Built here, next to the engine, rather than by hand in main.py: each CLI wants a different key
-    (Grok `url`, agy `serverUrl`, Gemini `httpUrl`) and the wrong one is ignored without a word,
-    leaving the engine with none of Naota's tools.
-    """
-    entry: dict = {'url': url}
-    if headers:
-        entry['headers'] = dict(headers)
-    return entry
+    """One HTTP MCP entry in the shape Grok reads (`url`, optional `headers`)."""
+    # Made here beside the engine, not by hand in main.py: each CLI names the key differently (agy
+    # `serverUrl`, Gemini `httpUrl`) and a wrong key is ignored silently, leaving no Naota tools.
+    extra = {'headers': dict(headers)} if headers else {}
+    return {'url': url, **extra}
 
 
 def mcp_config_path(vault_root) -> Path:
@@ -383,49 +375,47 @@ def ghi_mcp_settings(vault_root, hub: Optional[dict]) -> Optional[str]:
     try:
         path = mcp_config_path(vault_root)
         safe, config = _read_toml_for_write(path)
-        if not safe:
-            # Running without Naota's tools beats deleting the user's config. `trang_thai_mcp`
-            # will report co_naota=False, so the Models page can say the hub is missing.
-            return None
-        servers = config.get('mcp_servers')
-        servers = servers if isinstance(servers, dict) else {}
-        if hub:
-            servers['naota'] = hub
-        else:
-            servers.pop('naota', None)
-        if not servers:
-            config.pop('mcp_servers', None)
-        else:
-            config['mcp_servers'] = servers
-        path.parent.mkdir(parents=True, exist_ok=True)
-        # Marked as the server's own write so a gated team step is not blamed for the change.
-        with own_writes.server_write(path):
-            path.write_text(_toml_render(config), encoding='utf-8')
-            _quietly(os.chmod, path, 0o600)  # the file carries the hub token
-        return str(path)
+        if safe:
+            servers = config.get('mcp_servers')
+            if not isinstance(servers, dict):
+                servers = {}
+            if hub:
+                servers['naota'] = hub
+            else:
+                servers.pop('naota', None)
+            if servers:
+                config['mcp_servers'] = servers
+            else:
+                config.pop('mcp_servers', None)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Flagged as the server's own write, so no gated team step gets blamed for it.
+            with own_writes.server_write(path):
+                path.write_text(_toml_render(config), encoding='utf-8')
+                _quietly(os.chmod, path, 0o600)  # the hub token lives in this file
+            return str(path)
+        # A config that will not parse is the user's: losing Naota's tools beats wiping it, and
+        # `trang_thai_mcp` then reports co_naota=False so the Models page shows the hub missing.
     except Exception as exc:
         print(f'[grok mcp settings] {exc}', file=sys.stderr)
-        return None
+    return None
 
 
 def trang_thai_mcp(vault_root) -> dict:
     """Read back the file just written: "the write succeeded" proves nothing, the content does."""
     path = mcp_config_path(vault_root)
     status = {'file': str(path), 'ton_tai': False, 'co_naota': False, 'url': '', 'so_header': 0}
-    try:
-        status['ton_tai'] = path.exists()
-    except Exception:
+    present = _quietly(path.exists)
+    if not present:
         return status
-    if status['ton_tai']:
-        servers = _doc_toml(path).get('mcp_servers') or {}
-        entry = servers.get('naota')
-        if isinstance(entry, dict):
-            headers = entry.get('headers')
-            status.update(
-                co_naota=True,
-                url=str(entry.get('url') or ''),
-                so_header=len(headers) if isinstance(headers, dict) else 0,
-            )
+    status['ton_tai'] = present
+    entry = (_doc_toml(path).get('mcp_servers') or {}).get('naota')
+    if isinstance(entry, dict):
+        headers = entry.get('headers')
+        status.update(
+            co_naota=True,
+            url=str(entry.get('url') or ''),
+            so_header=len(headers) if isinstance(headers, dict) else 0,
+        )
     return status
 
 
@@ -471,66 +461,56 @@ def _token_key(node, depth: int = 0) -> str:
         return ''
     if isinstance(node, dict):
         for key, value in node.items():
-            normalized = str(key).lower().replace('-', '_')
-            if (
-                normalized in _KHOA_TOKEN
-                and isinstance(value, str)
-                and len(value.strip()) >= _TOKEN_DAI_TOI_THIEU
-            ):
+            if _holds_token(key, value):
                 return str(key)
-            found = _token_key(value, depth + 1)
-            if found:
-                return found
-    elif isinstance(node, list):
-        for item in node[:_MAX_LIST_ITEMS]:
-            found = _token_key(item, depth + 1)
-            if found:
-                return found
-    return ''
+            deeper = _token_key(value, depth + 1)
+            if deeper:
+                return deeper
+        return ''
+    items = node[:_MAX_LIST_ITEMS] if isinstance(node, list) else ()
+    hits = (_token_key(item, depth + 1) for item in items)
+    return next((hit for hit in hits if hit), '')
+
+
+def _holds_token(key, value) -> bool:
+    """A token-sounding key ('Access-Token' counts as access_token) with a long enough string."""
+    name = str(key).lower().replace('-', '_')
+    if name not in _KHOA_TOKEN or not isinstance(value, str):
+        return False
+    return len(value.strip()) >= _TOKEN_DAI_TOI_THIEU
 
 
 def _first_string(node, keys, depth: int = 0) -> str:
     """First non-blank string under any of `keys`, this level before deeper ones; '' if none."""
     if depth > _MAX_DEPTH:
         return ''
-    if isinstance(node, dict):
+    if isinstance(node, list):
+        children = node[:_MAX_LIST_ITEMS]
+    elif isinstance(node, dict):
         for key, value in node.items():
             if str(key).lower() in keys and isinstance(value, str) and value.strip():
                 return value.strip()
         children = list(node.values())
-    elif isinstance(node, list):
-        children = node[:_MAX_LIST_ITEMS]
     else:
         return ''
-    for child in children:
-        found = _first_string(child, keys, depth + 1)
-        if found:
-            return found
-    return ''
+    hits = (_first_string(child, keys, depth + 1) for child in children)
+    return next((hit for hit in hits if hit), '')
 
 
 def _session_candidates(folder: Path) -> list:
-    paths = [folder / name for name in _SESSION_FILE_NAMES]
-    try:
-        # The CLI may rename its file one day; any other json there is worth a look too.
-        extra = [f for f in sorted(folder.glob('*.json'))[:20] if f.name not in _SESSION_FILE_NAMES]
-    except Exception:
-        extra = []
-    return paths + extra
+    known = [folder / name for name in _SESSION_FILE_NAMES]
+    # Should the CLI rename its file one day, any other json in the folder still gets a look.
+    listing = _quietly(lambda: sorted(folder.glob('*.json'))[:20]) or []
+    return known + [path for path in listing if path.name not in _SESSION_FILE_NAMES]
 
 
 def _doc_phien(home=None) -> tuple:
     """(path, parsed) of the first file in Grok's folder that holds a token, else (None, None)."""
     for candidate in _session_candidates(_config_dir(home)):
-        try:
-            usable = candidate.is_file() and candidate.stat().st_size <= 4_000_000
-        except Exception:
-            usable = False
-        if not usable:
-            continue
-        data = _load_json(candidate)
-        if isinstance(data, (dict, list)) and _token_key(data):
-            return candidate, data
+        small_file = _quietly(lambda: candidate.is_file() and candidate.stat().st_size <= 4_000_000)
+        parsed = _load_json(candidate) if small_file else None
+        if isinstance(parsed, (dict, list)) and _token_key(parsed):
+            return candidate, parsed
     return None, None
 
 
@@ -548,23 +528,24 @@ def auth_status(home=None) -> dict:
         return _signed_out(_not_installed_text())
     session_file, session = _doc_phien(home)
     if session is not None:
-        return {
-            'connected': True,
-            'method': _first_string(session, ('issuer', 'method', 'provider')) or 'oauth',
-            'account': _first_string(
-                session, ('email', 'account', 'username', 'handle', 'user', 'name')
-            ),
-            'plan': _first_string(session, ('plan', 'subscription', 'tier')),
-            'error': '',
-            'file': str(session_file),
-        }
+        method = _first_string(session, ('issuer', 'method', 'provider')) or 'oauth'
+        account = _first_string(session, ('email', 'account', 'username', 'handle', 'user', 'name'))
+        plan = _first_string(session, ('plan', 'subscription', 'tier'))
+        return dict(
+            connected=True,
+            method=method,
+            account=account,
+            plan=plan,
+            error='',
+            file=str(session_file),
+        )
     if home:
-        # An extra plan account counts only through its own sign-in file, never the server's key.
+        # A second plan account is signed in only by its own file, never by the server's key.
         return _signed_out()
     if (os.environ.get('XAI_API_KEY') or '').strip():
-        return {'connected': True, 'method': 'xai-api-key', 'account': '', 'plan': '', 'error': ''}
-    # Files present but no recognisable token is a different problem from never signing in, and
-    # needs a different action, so say which one it is.
+        return {**_signed_out(), 'connected': True, 'method': 'xai-api-key'}
+    # "Files but no token we recognise" and "never signed in" call for different fixes, so the
+    # message names the one that applies.
     names = [item['ten'] for item in _list_config_dir()]
     if names:
         folder = str(_config_dir())
@@ -587,18 +568,13 @@ def auth_status(home=None) -> dict:
 
 def _list_config_dir() -> list:
     """Name and size of each entry in Grok's config folder (-1 for folders); contents unread."""
-    entries = []
-    try:
-        children = sorted(_config_dir().iterdir())[:40]
-    except Exception:
-        return entries
-    for child in children:
-        try:
-            size = child.stat().st_size if child.is_file() else -1
-        except Exception:
-            size = -1
-        entries.append({'ten': child.name, 'bytes': size})
-    return entries
+    children = _quietly(lambda: sorted(_config_dir().iterdir())[:40]) or []
+    return [{'ten': child.name, 'bytes': _entry_size(child)} for child in children]
+
+
+def _entry_size(child) -> int:
+    size = _quietly(lambda: child.stat().st_size if child.is_file() else -1)
+    return -1 if size is None else size
 
 
 def chan_doan() -> dict:
@@ -623,17 +599,17 @@ def chan_doan() -> dict:
     report['home_ton_tai'] = bool(_quietly(folder.is_dir))
     report['files'] = _list_config_dir()
     session_file, session = _doc_phien()
-    if session_file is not None:
-        report.update(file_phien=str(session_file), co_token=True, khoa_token=_token_key(session))
-        if isinstance(session, dict):
-            report['khoa_cap_cao'] = [str(k) for k in list(session)[:40]]
+    if session_file is None:
+        # No token found: the top-level keys of each json show how this CLI lays out its files.
+        for item in report['files']:
+            name = item['ten']
+            parsed = _load_json(folder / name) if name.endswith('.json') else None
+            if isinstance(parsed, dict):
+                report['khoa_cap_cao'] += [f'{name}:{k}' for k in list(parsed)[:20]]
         return report
-    # No token anywhere: list each json file's top-level keys to learn how the CLI writes them.
-    for item in report['files']:
-        if item['ten'].endswith('.json'):
-            data = _load_json(folder / item['ten'])
-            if isinstance(data, dict):
-                report['khoa_cap_cao'] += [f'{item["ten"]}:{k}' for k in list(data)[:20]]
+    report.update(file_phien=str(session_file), co_token=True, khoa_token=_token_key(session))
+    if isinstance(session, dict):
+        report['khoa_cap_cao'] = [str(k) for k in list(session)[:40]]
     return report
 
 
@@ -673,47 +649,36 @@ _DEVICE_CODE_PATTERN = re.compile(r'\b[A-Z0-9]{4,}(?:-[A-Z0-9]{4,})+\b')
 _SECRET_PATTERN = re.compile(r'\b(?![A-Z0-9]{4,}-)[A-Za-z0-9_\-]{32,}\b')
 
 
-def _che_bi_mat(dong: str) -> str:
-    """Mask token-like strings before a line goes into the on-screen log.
-
-    That log ends up in screenshots. The device link must stay whole (the user clicks it), but
-    the CLI may also print a token once the exchange is done.
-    """
-    if '://' in dong:
-        return dong
-    return _SECRET_PATTERN.sub('[đã che]', dong)
+def _che_bi_mat(line: str) -> str:
+    """Hide token-like runs in a line before it reaches the on-screen log."""
+    # People screenshot that log. A line with the device link stays whole, since the user has to
+    # click it, but once the exchange is done the CLI may print a token too.
+    return line if '://' in line else _SECRET_PATTERN.sub('[đã che]', line)
 
 
-def _ghi_nhat_ky(dong: str) -> None:
+def _ghi_nhat_ky(line: str) -> None:
     log = _LOGIN.get('log')
-    if log is None:
-        return
-    masked = _che_bi_mat(dong.strip())
+    masked = '' if log is None else _che_bi_mat(line.strip())
     if masked:
         log.append(masked)
 
 
 def nhat_ky_dang_nhap() -> list:
-    """Lines `grok login` printed so far, masked; [] before the first run.
-
-    The first version threw the output away after taking the link, so a login stuck after the
-    user confirmed left nothing to look at.
-    """
-    log = _LOGIN.get('log')
-    return list(log) if log else []
+    """What `grok login` has printed so far, masked; [] before any run."""
+    # Kept because the first version dropped the output once it had the link, and a login that
+    # stalled after the user confirmed then left nothing to look at.
+    return list(_LOGIN.get('log') or ())
 
 
-def _bat_url_code(dong: str) -> None:
-    """Take the first link and the first device code seen in the CLI output, wherever they are."""
-    if not _LOGIN['url']:
-        link = _LINK_PATTERN.search(dong)
-        if link:
-            _LOGIN['url'] = link.group(0).rstrip('.,);')
-    if not _LOGIN['code']:
-        # Also inside the link (`?user_code=N3FJ-B2J7`): showing it helps when the page asks again.
-        code = _DEVICE_CODE_PATTERN.search(dong)
-        if code:
-            _LOGIN['code'] = code.group(0)
+def _bat_url_code(line: str) -> None:
+    """Keep the first link and the first device code the CLI prints, wherever they appear."""
+    link = None if _LOGIN['url'] else _LINK_PATTERN.search(line)
+    if link:
+        _LOGIN['url'] = link.group(0).rstrip('.,);')
+    # The code is also looked for inside the link (`?user_code=N3FJ-B2J7`): the page may ask again.
+    code = None if _LOGIN['code'] else _DEVICE_CODE_PATTERN.search(line)
+    if code:
+        _LOGIN['code'] = code.group(0)
 
 
 def _take_line(text: str) -> None:
@@ -727,27 +692,28 @@ def _follow_login_output(proc) -> None:
     Spinners redraw with a bare \\r, and `readline` would sit on the line holding the link until
     the next \\n. The output of a login is tiny, so per-character reads cost nothing.
     """
-    pending = ''
+    chars: list = []
+
+    def flush():
+        text = ''.join(chars)
+        chars.clear()
+        if text.strip():
+            _take_line(text)
+
     try:
         for char in iter(lambda: proc.stdout.read(1), ''):
-            if char in '\r\n':
-                if pending.strip():
-                    _take_line(pending)
-                pending = ''
-                continue
-            pending += char
-            if len(pending) > 4000:  # a line that never ends: flush it rather than grow
-                _take_line(pending)
-                pending = ''
+            if char not in '\r\n':
+                chars.append(char)
+                if len(chars) <= 4000:
+                    continue
+            # End of a line, or a line so long it is cut here instead of growing without end.
+            flush()
     except Exception as exc:
-        _ghi_nhat_ky(f'[Naota đọc output lỗi] {type(exc).__name__}: {exc}')
-    if pending.strip():
-        _take_line(pending)
-    try:
+        _ghi_nhat_ky(f'[Naota đọc output lỗi] {_describe(exc)}')
+    flush()
+    with contextlib.suppress(Exception):
         _LOGIN['ma_thoat'] = proc.wait(timeout=5)
         _ghi_nhat_ky(f'[grok login kết thúc, mã thoát {_LOGIN["ma_thoat"]}]')
-    except Exception:
-        pass
 
 
 def login_start(cho_giay: float = 30.0, home=None) -> dict:
@@ -760,9 +726,8 @@ def login_start(cho_giay: float = 30.0, home=None) -> dict:
     if not binary:
         return {'ok': False, 'error': _not_installed_text()}
     logout_huy_tien_trinh()
-    command = [binary, 'login']
-    if co_co('--device-auth', '--device-code'):
-        command.append('--device-auth')
+    device_flow = co_co('--device-auth', '--device-code')
+    command = [binary, 'login', *(['--device-auth'] if device_flow else [])]
     try:
         proc = subprocess.Popen(
             command,
@@ -778,79 +743,50 @@ def login_start(cho_giay: float = 30.0, home=None) -> dict:
             start_new_session=(os.name != 'nt'),
         )
     except Exception as exc:
-        return {'ok': False, 'error': f'{type(exc).__name__}: {exc}'}
-    _LOGIN.update(
-        proc=proc,
-        url='',
-        code='',
-        loi='',
-        bat_dau=time.time(),
-        log=deque(maxlen=NHAT_KY_TOI_DA),
-        ma_thoat=None,
-    )
-    # Record the command: a bare `grok login` (no --device-auth on this build) fails differently.
+        return {'ok': False, 'error': _describe(exc)}
+    fresh_log = deque(maxlen=NHAT_KY_TOI_DA)
+    _LOGIN.update(proc=proc, url='', code='', loi='', bat_dau=time.time(), log=fresh_log)
+    _LOGIN['ma_thoat'] = None
+    # The command goes in the log: on a build without --device-auth a bare `grok login` fails
+    # in its own way.
     _ghi_nhat_ky('[Naota chạy] ' + ' '.join(command[1:]))
-    threading.Thread(
+    reader = threading.Thread(
         target=_follow_login_output, args=(proc,), name='naota-grok-login', daemon=True
-    ).start()
-    deadline = time.time() + cho_giay
-    while time.time() < deadline and not _LOGIN['url'] and proc.poll() is None:
+    )
+    reader.start()
+    give_up_at = time.time() + cho_giay
+    while time.time() < give_up_at and not _LOGIN['url'] and proc.poll() is None:
         time.sleep(0.2)
-    if _LOGIN['url']:
-        return {
-            'ok': True,
-            'xong': False,
-            'url': _LOGIN['url'],
-            'code': _LOGIN['code'],
-            'nhat_ky': nhat_ky_dang_nhap(),
-        }
+    link = _LOGIN['url']
+    if link:
+        return dict(ok=True, xong=False, url=link, code=_LOGIN['code'], nhat_ky=nhat_ky_dang_nhap())
     if proc.poll() is not None and auth_status(home).get('connected'):
-        return {'ok': True, 'xong': True, 'url': '', 'code': ''}
-    seconds = int(cho_giay)
-    return {
-        'ok': False,
-        'error': localefmt.chu(
-            f'Grok CLI không in ra link đăng nhập trong {seconds}s. '
-            'Thử chạy `grok login --device-auth` trong terminal của máy chủ.',
-            f'Grok CLI printed no sign-in link within {seconds}s. '
-            "Try running `grok login --device-auth` in the server's terminal.",
-        ),
-        'nhat_ky': nhat_ky_dang_nhap(),
-    }
+        return dict(ok=True, xong=True, url='', code='')
+    waited = int(cho_giay)
+    message = localefmt.chu(
+        f'Grok CLI không in ra link đăng nhập trong {waited}s. '
+        'Thử chạy `grok login --device-auth` trong terminal của máy chủ.',
+        f'Grok CLI printed no sign-in link within {waited}s. '
+        "Try running `grok login --device-auth` in the server's terminal.",
+    )
+    return {'ok': False, 'error': message, 'nhat_ky': nhat_ky_dang_nhap()}
 
 
 def login_trang_thai(home=None) -> dict:
-    """Progress of the sign-in started by `login_start`, polled by the UI.
-
-    Carries the CLI's own lines (`nhat_ky`), so a CLI that froze or died is visible instead of a
-    spinner that never stops.
-    """
+    """Where the sign-in begun by `login_start` stands; the UI polls this."""
+    # The CLI's own lines travel along (`nhat_ky`), so a CLI that froze or died shows up as such
+    # rather than as a spinner that never stops.
     proc = _LOGIN.get('proc')
     running = bool(proc and proc.poll() is None)
     status = auth_status(home)
     if not status.get('connected') and proc is not None and not running:
-        # It just exited and may still be writing the session file: look once more before failing.
+        # A process that has just quit may still be writing its session file: check again.
         time.sleep(0.6)
         status = auth_status(home)
-    error = ''
-    if not status.get('connected') and not running:
-        error = status.get('error') or localefmt.chu(
-            'Đăng nhập chưa xong.', 'Sign-in not finished.'
-        )
-        exit_code = _LOGIN.get('ma_thoat')
-        if exit_code not in (None, 0):
-            error = (
-                localefmt.chu(
-                    f'`grok login` thoát với mã {exit_code}. ',
-                    f'`grok login` exited with code {exit_code}. ',
-                )
-                + error
-            )
-        cli_lines = [line for line in nhat_ky_dang_nhap() if not line.startswith('[')]
-        if cli_lines:
-            error += localefmt.chu(' CLI nói: ', ' CLI says: ') + cli_lines[-1][:200]
+    connected = bool(status.get('connected'))
+    error = '' if connected or running else _login_failure_text(status)
     return {
-        'connected': bool(status.get('connected')),
+        'connected': connected,
         'dang_cho': running,
         'url': _LOGIN.get('url', ''),
         'code': _LOGIN.get('code', ''),
@@ -862,10 +798,25 @@ def login_trang_thai(home=None) -> dict:
     }
 
 
+def _login_failure_text(status: dict) -> str:
+    """Why a sign-in that is no longer running did not succeed, with the CLI's last word."""
+    text = status.get('error') or localefmt.chu('Đăng nhập chưa xong.', 'Sign-in not finished.')
+    code = _LOGIN.get('ma_thoat')
+    if code not in (None, 0):
+        prefix = localefmt.chu(
+            f'`grok login` thoát với mã {code}. ', f'`grok login` exited with code {code}. '
+        )
+        text = prefix + text
+    said = [line for line in nhat_ky_dang_nhap() if not line.startswith('[')]
+    if said:
+        text += localefmt.chu(' CLI nói: ', ' CLI says: ') + said[-1][:200]
+    return text
+
+
 def logout_huy_tien_trinh() -> None:
-    proc = _LOGIN.get('proc')
-    if proc and proc.poll() is None:
-        _quietly(proc.kill)
+    running = _LOGIN.get('proc')
+    if running is not None and running.poll() is None:
+        _quietly(running.kill)
     _LOGIN.update(proc=None, url='', code='', loi='', bat_dau=0.0)
 
 
@@ -874,10 +825,8 @@ def logout() -> dict:
     logout_huy_tien_trinh()
     binary = find_grok_cli()
     if not binary:
-        return {
-            'ok': False,
-            'error': localefmt.chu('Chưa cài Grok CLI.', 'Grok CLI is not installed.'),
-        }
+        missing = localefmt.chu('Chưa cài Grok CLI.', 'Grok CLI is not installed.')
+        return {'ok': False, 'error': missing}
     try:
         done = subprocess.run(
             [binary, 'logout'],
@@ -891,21 +840,19 @@ def logout() -> dict:
             stdin=subprocess.DEVNULL,
         )
     except Exception as exc:
-        return {'ok': False, 'error': f'{type(exc).__name__}: {exc}'}
-    if done.returncode == 0:
+        return {'ok': False, 'error': _describe(exc)}
+    code = done.returncode
+    if code == 0:
         return {'ok': True}
     said = (done.stderr or done.stdout or '').strip()[:300]
-    return {
-        'ok': False,
-        'error': said
-        or localefmt.chu(f'Thoát mã {done.returncode}', f'Exit code {done.returncode}'),
-    }
+    return {'ok': False, 'error': said or localefmt.chu(f'Thoát mã {code}', f'Exit code {code}')}
 
 
 def _models_from_cli(binary: str) -> list:
     """Model ids reported by `grok models --json`; [] on any problem."""
-    found: list = []
-    try:
+    ids: list = []
+    # Any failure keeps whatever was collected so far.
+    with contextlib.suppress(Exception):
         done = subprocess.run(
             [binary, 'models', '--json'],
             capture_output=True,
@@ -917,35 +864,30 @@ def _models_from_cli(binary: str) -> list:
             env=_grok_env(),
             stdin=subprocess.DEVNULL,
         )
-        if done.returncode != 0:
-            return found
-        payload = json.loads((done.stdout or '').strip() or '[]')
-        if isinstance(payload, dict):
-            payload = payload.get('models') or payload.get('data') or []
-        for item in payload if isinstance(payload, list) else []:
-            model_id = (item.get('id') or item.get('name')) if isinstance(item, dict) else item
-            if isinstance(model_id, str) and model_id.strip() and model_id not in found:
-                found.append(model_id.strip())
-    except Exception:
-        pass
-    return found
+        listed = json.loads((done.stdout or '').strip() or '[]') if done.returncode == 0 else []
+        if isinstance(listed, dict):
+            listed = listed.get('models') or listed.get('data') or []
+        for item in listed if isinstance(listed, list) else []:
+            name = (item.get('id') or item.get('name')) if isinstance(item, dict) else item
+            if isinstance(name, str) and name.strip() and name not in ids:
+                ids.append(name.strip())
+    return ids
 
 
 def list_models() -> Optional[list]:
-    """Models for the picker: the CLI's own list when it has one, else the fallback table.
-
-    The default model set in ~/.grok/config.toml goes first, so a machine given a preview model
-    still sees the name it uses.
-    """
+    """Picker models: the CLI's own list if it gives one, else FALLBACK_MODELS; None if absent."""
+    # The default from ~/.grok/config.toml is put first, so a machine set to a preview model
+    # still finds the name it runs on.
     binary = find_grok_cli()
     if not binary:
         return None
-    ids = (_models_from_cli(binary) if co_co('models') else []) or list(FALLBACK_MODELS)
-    config = _doc_toml(_config_dir() / 'config.toml')
-    default = str((config.get('models') or {}).get('default') or '').strip()
-    if default and default not in ids:
-        ids.insert(0, default)
-    return ids
+    live = _models_from_cli(binary) if co_co('models') else []
+    names = live or list(FALLBACK_MODELS)
+    settings = _doc_toml(_config_dir() / 'config.toml')
+    preferred = str((settings.get('models') or {}).get('default') or '').strip()
+    if preferred and preferred not in names:
+        names.insert(0, preferred)
+    return names
 
 
 # ---- Per-turn diagnostics --------------------------------------------------------------------
@@ -969,23 +911,22 @@ def _flags_for_display(argv: list) -> list:
     replaced by '<prompt>' whatever its length, since a short prompt is still a prompt.
     """
     shown: list = []
-    previous = ''
+    flag = ''  # the flag right before this token, '' when the token before was a value
     for token in map(str, argv[1:]):
-        if token.startswith('-'):
+        is_flag = token.startswith('-')
+        if is_flag:
             shown.append(token)
-            previous = token
-            continue
-        if previous in _PROMPT_FLAGS:
+        elif flag in _PROMPT_FLAGS:
             shown.append('<prompt>')
-        elif (
-            previous
-            and len(token) <= 40
-            and '\n' not in token
-            and not token.startswith(('/', '\\'))
-        ):
+        elif flag and _short_plain_value(token):
             shown.append(token)
-        previous = ''
+        flag = token if is_flag else ''
     return shown[:16]
+
+
+def _short_plain_value(token: str) -> bool:
+    """One short line that does not look like a path."""
+    return len(token) <= 40 and '\n' not in token and not token.startswith(('/', '\\'))
 
 
 def _chan_moi() -> dict:
@@ -1047,8 +988,6 @@ def _salvage_text(event) -> list:
     Used for event types `_doi_su_kien` does not know. Matching on shape instead of type names
     keeps working when xAI adds a type.
     """
-    if _is_not_answer(event or {}):
-        return []
     found: list = []
 
     def walk(node, depth):
@@ -1057,16 +996,17 @@ def _salvage_text(event) -> list:
         if isinstance(node, list):
             for item in node[:_MAX_LIST_ITEMS]:
                 walk(item, depth + 1)
-            return
-        if not isinstance(node, dict) or _is_not_answer(node):
-            return  # nested blocks carry a `type` too (a thought block, say)
-        for key, value in node.items():
-            if isinstance(value, str) and value.strip() and str(key).lower() in _TEXT_KEYS:
-                found.append(value)
-            else:
-                walk(value, depth + 1)
+        # Inner blocks have a `type` of their own (a thought block, for one): skip those too.
+        elif isinstance(node, dict) and not _is_not_answer(node):
+            for key, value in node.items():
+                readable = isinstance(value, str) and value.strip()
+                if readable and str(key).lower() in _TEXT_KEYS:
+                    found.append(value)
+                else:
+                    walk(value, depth + 1)
 
-    walk(event, 0)
+    if not _is_not_answer(event or {}):
+        walk(event, 0)
     return found
 
 
@@ -1080,10 +1020,8 @@ def _chan_dong(chan: dict) -> list:
 
 
 def _keep_salvage(diag: Optional[dict], event) -> None:
-    if diag is None:
-        return
-    bucket = diag.setdefault('vot', [])
-    if len(bucket) < _MAX_SALVAGED:
+    bucket = None if diag is None else diag.setdefault('vot', [])
+    if bucket is not None and len(bucket) < _MAX_SALVAGED:
         bucket.extend(_salvage_text(event))
 
 
@@ -1127,16 +1065,13 @@ class GrokCLI:
         self.grok_home = None
 
     def turn_cap(self) -> float:
-        """Cap this turn really runs under (0 = none).
-
-        Without `--permission-mode` no approval flag can be passed and a run that stops to ask
-        would hang forever, so that build alone keeps NO_PERMISSION_FLAG_CAP.
-        """
-        if self.timeout and self.timeout > 0:
-            return float(self.timeout)
-        if co_co('--permission-mode'):
-            return 0.0
-        return NO_PERMISSION_FLAG_CAP
+        """Seconds this turn may really run, 0 for no limit."""
+        # A build without `--permission-mode` cannot be told to skip approvals, and a run that
+        # waits for one never ends, so only such a build falls back to NO_PERMISSION_FLAG_CAP.
+        configured = self.timeout
+        if configured and configured > 0:
+            return float(configured)
+        return 0.0 if co_co('--permission-mode') else NO_PERMISSION_FLAG_CAP
 
     def is_available(self) -> bool:
         return self.cli_path is not None
@@ -1165,10 +1100,9 @@ class GrokCLI:
         argv.extend(self.extra_args)
         # The prompt goes in a file when possible: system prompt plus brain context easily passes
         # Windows' 32767-character command line (36k measured on an empty brain).
-        if prompt_file and co_co('--prompt-file'):
-            argv.extend(['--prompt-file', prompt_file])
-        else:
-            argv.extend(['-p', '' if prompt_argv is None else prompt_argv])
+        via_file = bool(prompt_file) and co_co('--prompt-file')
+        inline = '' if prompt_argv is None else prompt_argv
+        argv += ['--prompt-file', prompt_file] if via_file else ['-p', inline]
         return argv
 
     async def query(self, prompt: str) -> AsyncIterator[dict]:
@@ -1218,15 +1152,15 @@ class GrokCLI:
                 failed = failed or event.get('type') == 'error'
                 yield event
             answer = ''.join(retry_pieces).strip() or self._vot_chu(retry_diag)
+            if not answer:
+                # The error message then covers the event types of both attempts.
+                retry_diag['loai'] |= set(diag.get('loai') or ())
             if answer:
                 print(
                     '[grok] streaming-json gave no text but json on argv did: this build emits '
                     'events Naota does not map yet.',
                     file=sys.stderr,
                 )
-            else:
-                # Let the error describe both attempts.
-                retry_diag['loai'] |= set(diag.get('loai') or ())
             diag = retry_diag
 
         if answer:
@@ -1259,28 +1193,22 @@ class GrokCLI:
 
         import text_breaks
 
-        tool_seen = False  # a tool call since the last text: the next text opens a new paragraph
-        while True:
-            event = await inbox.get()
-            if event is finished:
-                break
-            before = len(cac_manh)
+        after_tool = False  # set by a tool call: the next text starts a new paragraph
+        while (event := await inbox.get()) is not finished:
+            start = len(cac_manh)
             for out in self._doi_su_kien(event, cac_manh, chan):
-                if out.get('type') == 'tool_call':
-                    tool_seen = True
+                after_tool = after_tool or out.get('type') == 'tool_call'
                 yield out
-            # Lines that were not JSON (`_raw`) may be stray logs, so they are not previewed.
-            new_text = len(cac_manh) > before and '_raw' not in event
-            if not new_text:
+            # Non-JSON lines (`_raw`) may be stray logs, so they never reach the live preview.
+            if len(cac_manh) <= start or '_raw' in event:
                 continue
-            if tool_seen:
-                # Text before and after a tool call used to arrive glued together (2026-11-16).
-                text_breaks.break_after_tool(cac_manh, before)
-                tool_seen = False
-            # Live preview, piece by piece; the real answer is still the `final` at the end.
-            for piece in cac_manh[before:]:
-                if piece:
-                    yield {'type': 'delta', 'content': piece}
+            if after_tool:
+                # Text on either side of a tool call once arrived glued together (2026-11-16).
+                text_breaks.break_after_tool(cac_manh, start)
+                after_tool = False
+            # Piece-by-piece preview only; the answer that counts is the `final` at the end.
+            for piece in filter(None, cac_manh[start:]):
+                yield {'type': 'delta', 'content': piece}
 
     def _pump(self, argv, diag, post, finished, prompt_path) -> None:
         """Worker thread: run the process, push each stdout line, then one closing marker."""
@@ -1302,23 +1230,23 @@ class GrokCLI:
                 env=_mark_env(_grok_env(getattr(self, 'grok_home', None)), self.tag),
                 start_new_session=(os.name != 'nt'),
             )
-            try:  # commands Grok leaves running are followed up after the turn
+            # Commands that Grok leaves running get followed up once the turn is over.
+            with contextlib.suppress(Exception):
                 import tien_trinh_nen
 
                 tien_trinh_nen.ghi_nhom(self.tag, proc.pid)
-            except Exception:
-                pass
 
             def kill_when_late():
-                # Killing is the only way out: a silent CLI keeps this thread inside readline(),
-                # where `proc.wait(timeout=...)` would never be reached.
-                if proc.poll() is None:
+                # Only a kill gets out: a silent CLI parks this thread in readline(), so a
+                # `proc.wait(timeout=...)` further down would never even start.
+                still_running = proc.poll() is None
+                if still_running:
                     timed_out.set()
                     _quietly(proc.kill)
 
             cap = self.turn_cap()
-            if cap > 0:
-                watchdog = threading.Timer(cap, kill_when_late)
+            watchdog = threading.Timer(cap, kill_when_late) if cap > 0 else None
+            if watchdog is not None:
                 watchdog.daemon = True
                 watchdog.start()
             for raw_line in iter(proc.stdout.readline, ''):
@@ -1330,10 +1258,7 @@ class GrokCLI:
                     except json.JSONDecodeError:
                         # An old build without streaming-json, or a warning on stdout: keep it.
                         post({'_raw': line})
-            try:
-                stderr_text = (proc.stderr.read() or '').strip()
-            except Exception:
-                stderr_text = ''
+            stderr_text = (_quietly(proc.stderr.read) or '').strip()
             exit_code = proc.wait()
             diag['ma_thoat'] = exit_code
             diag['stderr'] = stderr_text[:1000]
@@ -1374,11 +1299,9 @@ class GrokCLI:
         """
         salvaged = [piece for piece in chan.get('vot') or [] if str(piece).strip()]
         if not salvaged:
-            for line in list(chan.get('raw') or []) + list(chan.get('duoi') or []):
-                try:
-                    parsed = json.loads(line)
-                except Exception:
-                    continue
+            kept_lines = list(chan.get('raw') or []) + list(chan.get('duoi') or [])
+            # A line that is not JSON reads as None, and None holds no text.
+            for parsed in (_quietly(json.loads, line) for line in kept_lines):
                 salvaged.extend(_salvage_text(parsed))
         return '\n'.join(salvaged).strip()
 
@@ -1439,95 +1362,92 @@ class GrokCLI:
 
     # -- event translation -----------------------------------------------------------------
     @staticmethod
-    def _lay(ev: dict, *ten, default=''):
-        """First non-empty value among several plausible key names.
+    def _lay(event: dict, *names, default=''):
+        """First non-empty value among a few plausible key names, else `default`."""
+        # The field names are undocumented and change between builds. A wrong guess at a tool
+        # label costs only the label; missing the answer text would cost the whole turn.
+        return next((event[k] for k in names if event.get(k) not in (None, '')), default)
 
-        The stream's field names are not documented key by key and the CLI changes often. A
-        wrong guess about a tool label costs a label; missing the answer text costs the turn.
-        """
-        return next((ev[k] for k in ten if ev.get(k) not in (None, '')), default)
-
-    def _remember_session(self, ev: dict) -> None:
+    def _remember_session(self, event: dict) -> None:
         # The id may ride on several event types; any of them will do for the next `--resume`.
-        session = str(self._lay(ev, 'sessionId', 'session_id') or '').strip()
-        meta = ev.get('metadata')
+        session = str(self._lay(event, 'sessionId', 'session_id') or '').strip()
+        meta = event.get('metadata')
         if not session and isinstance(meta, dict):
             session = str(meta.get('sessionId') or meta.get('session_id') or '').strip()
         if session:
             self.session_id = session
 
     @staticmethod
-    def _exit_events(ev: dict) -> list:
-        message = str(ev.get('_err') or '').strip()
-        if ev.get('_exit') == 0 and not message:
+    def _exit_events(event: dict) -> list:
+        message = str(event.get('_err') or '').strip()
+        code = event.get('_exit')
+        if code == 0 and not message:
             return []
         if _looks_signed_out(message):
-            message = localefmt.chu(
+            hint = localefmt.chu(
                 'Grok CLI chưa đăng nhập. Mở trang Models bấm "Đăng nhập", '
                 'hoặc chạy `grok login --device-auth` trong terminal.',
                 'Grok CLI is not signed in. Open the Models page and click "Sign in", '
                 'or run `grok login --device-auth` in a terminal.',
             )
-            return [{'type': 'error', 'content': message}]
-        if not message:
-            message = localefmt.chu(
-                f'Grok CLI thoát với mã {ev.get("_exit")}.',
-                f'Grok CLI exited with code {ev.get("_exit")}.',
-            )
+            return [{'type': 'error', 'content': hint}]
+        message = message or localefmt.chu(
+            f'Grok CLI thoát với mã {code}.', f'Grok CLI exited with code {code}.'
+        )
         return [{'type': 'error', 'content': message[:1500]}]
 
-    def _doi_su_kien(self, ev: dict, cac_manh: list, chan: Optional[dict] = None) -> list:
+    def _doi_su_kien(self, event: dict, pieces: list, diag: Optional[dict] = None) -> list:
         """Translate one Grok NDJSON line into 0..n Naota events."""
-        if '_raw' in ev:
-            cac_manh.append(str(ev['_raw']))
+        if '_raw' in event:
+            pieces.append(str(event['_raw']))
             return []
-        if '_exit' in ev:
-            return self._exit_events(ev)
+        if '_exit' in event:
+            return self._exit_events(event)
 
-        kind = str(ev.get('type') or '')
-        if chan is not None and kind:
-            seen = chan.setdefault('loai', set())
+        kind = str(event.get('type') or '')
+        if diag is not None and kind:
+            seen = diag.setdefault('loai', set())
             if len(seen) < _MAX_EVENT_TYPES:
                 seen.add(kind)
-        self._remember_session(ev)
+        self._remember_session(event)
 
         if kind == 'text':
             # `data` first: that is the key measured on a real machine. Reading only text/content
             # once turned every correct answer into an empty box.
-            cac_manh.append(str(self._lay(ev, 'data', 'text', 'content', 'delta', 'value')))
+            pieces.append(str(self._lay(event, 'data', 'text', 'content', 'delta', 'value')))
             return []
         if kind == 'thought':
             return []  # internal reasoning, never part of the answer
-        call_id = str(self._lay(ev, 'id', 'tool_call_id', 'toolCallId'))
+        call_id = str(self._lay(event, 'id', 'tool_call_id', 'toolCallId'))
         if kind == 'tool_call':
             return [
                 {
                     'type': 'tool_call',
-                    'name': str(self._lay(ev, 'name', 'tool_name', 'tool')),
+                    'name': str(self._lay(event, 'name', 'tool_name', 'tool')),
                     'id': call_id,
-                    'input': self._lay(ev, 'input', 'parameters', 'arguments', default={}),
+                    'input': self._lay(event, 'input', 'parameters', 'arguments', default={}),
                 }
             ]
         if kind == 'tool_call_update':
-            state = str(self._lay(ev, 'status', 'state'))
+            state = str(self._lay(event, 'status', 'state'))
             if state not in _DONE_STATUSES:
                 return []  # progress of a running tool, not its result
-            output = str(self._lay(ev, 'output', 'result', 'content'))
+            output = str(self._lay(event, 'output', 'result', 'content'))
             return [
                 {'type': 'tool_result', 'id': call_id, 'status': state, 'content': output[:2000]}
             ]
-        usage = ev.get('usage')
+        usage = event.get('usage')
         if kind == 'usage':
             # The real stream nests the numbers: {"type":"usage","usage":{...}}.
-            return [self._usage(usage if isinstance(usage, dict) else ev)]
+            return [self._usage(usage if isinstance(usage, dict) else event)]
         if kind == 'end':
             events = [self._usage(usage)] if isinstance(usage, dict) else []
             # Some builds put the whole answer in the end event. It goes to the salvage pile, used
             # only if no `text` events came.
-            _keep_salvage(chan, ev)
-            reason = str(self._lay(ev, 'stopReason', 'stop_reason'))
+            _keep_salvage(diag, event)
+            reason = str(self._lay(event, 'stopReason', 'stop_reason'))
             if reason in ('error', 'max_turns'):
-                detail = str(self._lay(ev, 'error', 'message'))
+                detail = str(self._lay(event, 'error', 'message'))
                 events.append(
                     {
                         'type': 'error',
@@ -1540,7 +1460,7 @@ class GrokCLI:
                 )
             return events
         if kind == 'error':
-            detail = str(self._lay(ev, 'message', 'error', 'content'))
+            detail = str(self._lay(event, 'message', 'error', 'content'))
             return [
                 {
                     'type': 'error',
@@ -1550,19 +1470,17 @@ class GrokCLI:
         # Unknown type: never treated as the answer on the main path (every turn would carry junk),
         # but its text is salvaged now, while the line is at hand. The raw buffer is capped and the
         # answer sits at the end, exactly where an older cap cut it off.
-        _keep_salvage(chan, ev)
+        _keep_salvage(diag, event)
         return []
 
     @staticmethod
-    def _usage(u: dict) -> dict:
-        """Token counts of a turn, using the real stream's key names and the older guesses.
-
-        Real sample: {"input_tokens":9028,"output_tokens":54,"cache_read_input_tokens":4352,
-        "reasoning_tokens":32,"total_tokens":13434}
-        """
+    def _usage(numbers: dict) -> dict:
+        """Token counts of a turn, read under the measured key names and a few older guesses."""
+        # Measured: {"input_tokens":9028,"output_tokens":54,"cache_read_input_tokens":4352,
+        # "reasoning_tokens":32,"total_tokens":13434}
 
         def pick(*keys):
-            return next((u.get(k) for k in keys if u.get(k)), 0)
+            return next((numbers.get(k) for k in keys if numbers.get(k)), 0)
 
         tokens_in = int(pick('input_tokens', 'input', 'inputTokens'))
         tokens_out = int(pick('output_tokens', 'output', 'outputTokens'))
@@ -1579,26 +1497,26 @@ class GrokCLI:
 
 def _write_prompt_file(text: str) -> Optional[str]:
     """Put the prompt in a temp file for `--prompt-file`; None when that fails."""
-    try:
+
+    def write() -> str:
         handle, path = tempfile.mkstemp(prefix='naota-grok-', suffix='.txt')
         with os.fdopen(handle, 'w', encoding='utf-8') as out:
             out.write(text)
         return path
-    except Exception:
-        return None
+
+    return _quietly(write)
 
 
 def _record_line(diag: dict, line: str) -> None:
     diag['so_dong'] += 1
-    clipped = line[:1000]
-    if len(diag['raw']) < _CHAN_DAU_TOI_DA:
-        diag['raw'].append(clipped)
-    else:
-        diag['duoi'].append(clipped)
+    # The head fills up first; after that the tail deque keeps only the latest lines.
+    head_full = len(diag['raw']) >= _CHAN_DAU_TOI_DA
+    diag['duoi' if head_full else 'raw'].append(line[:1000])
 
 
 def _terminate_if_running(proc) -> None:
-    if proc.poll() is None:
+    exited = proc.poll() is not None
+    if not exited:
         proc.terminate()
 
 
@@ -1659,12 +1577,8 @@ def kiem_tra_nhanh(timeout: float = 30.0) -> dict:
             stdin=subprocess.DEVNULL,
         )
     except subprocess.TimeoutExpired:
-        return {
-            'ok': False,
-            'error': localefmt.chu(
-                'Grok CLI không trả lời kịp.', 'Grok CLI did not answer in time.'
-            ),
-        }
+        late = localefmt.chu('Grok CLI không trả lời kịp.', 'Grok CLI did not answer in time.')
+        return {'ok': False, 'error': late}
     except Exception as exc:
         return {'ok': False, 'error': _describe(exc)}
     if done.returncode != 0:

@@ -13,7 +13,7 @@ import fnmatch
 import math
 import unicodedata
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import capability_resolver
@@ -186,6 +186,12 @@ class ReadonlyPathPlan:
     rejection_message: str = ''
 
 
+def _plan(policy, action, reason, bucket=None, lane='unassigned', message='') -> ReadonlyPathPlan:
+    """A plan stamped with the policy version; every other field keeps its default."""
+    stamp = {'bucket': bucket, 'policy_version': policy.version, 'rejection_message': message}
+    return ReadonlyPathPlan(action, reason, lane, **stamp)
+
+
 def _schema_drifted(registry, tool, route_entry, capability) -> bool:
     """True when the live tool is gone or its schema no longer matches the registry record."""
     live_hash = registry.schema_hash((tool or {}).get('schema') or {})
@@ -194,20 +200,18 @@ def _schema_drifted(registry, tool, route_entry, capability) -> bool:
 
 def _round_fits(compiled, single_tool: bool) -> bool:
     """Did a compile pass preflight? The arguments round must also expose exactly one tool."""
-    if compiled.status != 'compiled' or compiled.capsule is None:
-        return False
-    facts = compiled.trace_report
-    if single_tool and (facts.get('path') != 'tool' or facts.get('selected_count') != 1):
-        return False
-    return facts.get('preflight_decision') == 'would_allow'
+    usable = compiled.status == 'compiled' and compiled.capsule is not None
+    facts = compiled.trace_report if usable else {}
+    lone_tool = facts.get('path') == 'tool' and facts.get('selected_count') == 1
+    shape_ok = lone_tool or not single_tool
+    return usable and shape_ok and facts.get('preflight_decision') == 'would_allow'
 
 
 def _route_is_readonly(route_entry: dict) -> bool:
     effect = str(route_entry.get('effect') or 'read')
     needed_mode = str(route_entry.get('required_mode') or 'readonly')
-    if effect not in _READ_EFFECTS or needed_mode != 'readonly':
-        return False
-    return callable(route_entry.get('call'))
+    read_only = effect in _READ_EFFECTS and needed_mode == 'readonly'
+    return read_only and callable(route_entry.get('call'))
 
 
 def _outside_canary(policy: ReadonlyPolicy, slot: int, channel: str, provider_kind: str) -> str:
@@ -220,90 +224,89 @@ def _outside_canary(policy: ReadonlyPolicy, slot: int, channel: str, provider_ki
     return '' if route_allowed else 'route_not_allowed'
 
 
+def _resolution_problem(resolution: dict, picked: list, min_score: float) -> str:
+    """Why the resolver output is not exactly one confident read capability, or ''."""
+    if not picked:
+        return 'no_read_capability'
+    if len(picked) > 1:
+        return 'read_capability_ambiguous'
+    if resolution.get('miss_class'):
+        return 'higher_ranked_capability_blocked'
+    if float(picked[0].get('score') or 0) < min_score:
+        return 'resolver_score_too_low'
+    return ''
+
+
+@dataclass(eq=False)
 class ReadonlyPathCanary:
-    def __init__(
-        self,
-        registry,
-        resolver,
-        compiler,
-        runtime,
-        executor: CapabilityExecutor,
-        settings_reader: Callable[[], dict],
-        discoverer: Discoverer,
-    ):
-        self.registry = registry
-        self.resolver = resolver
-        self.compiler = compiler
-        self.runtime = runtime
-        self.executor = executor
-        self.settings_reader = settings_reader
-        self.discoverer = discoverer
+    """Admission for the read-only path; arguments are positional in the order listed."""
 
-    # ---- plan builders ----
+    registry: Any
+    resolver: Any
+    compiler: Any
+    runtime: Any
+    executor: CapabilityExecutor
+    settings_reader: Callable[[], dict]
+    discoverer: Discoverer
 
-    @staticmethod
-    def _plan(
-        action: str,
-        reason: str,
-        policy: ReadonlyPolicy,
-        bucket: int | None = None,
-        path: str = 'unassigned',
-        rejection: str = '',
-    ) -> ReadonlyPathPlan:
-        extra = {'bucket': bucket, 'policy_version': policy.version, 'rejection_message': rejection}
-        return ReadonlyPathPlan(action, reason, path, **extra)
+    # ---- pinning ----
 
     def _pin(self, trace, lane, slot, policy, why) -> str:
         return self.runtime.pin_execution_path(trace, lane, slot, policy.version, why)
 
-    def _pinned(self, trace, policy, slot, why, lane, action, message=''):
+    def _pinned(self, trace, policy, slot, lane, action, why, message=''):
         """Pin the task to a lane (when there is a trace) and return a plan carrying that lane."""
         lane_taken = self._pin(trace, lane, slot, policy, why) if trace else lane
-        return self._plan(action, why, policy, slot, lane_taken, message)
-
-    def _legacy(self, trace, policy, slot, why) -> ReadonlyPathPlan:
-        return self._pinned(trace, policy, slot, why, 'legacy', 'legacy')
-
-    def _reject(self, trace, policy, slot, why, message) -> ReadonlyPathPlan:
-        return self._pinned(trace, policy, slot, why, 'readonly', 'reject', message)
+        return _plan(policy, action, why, slot, lane_taken, message)
 
     # ---- registry and discovery ----
 
-    def _discovery_failed(self, trace, mode: str, exc: Exception) -> None:
-        details = {'mode': mode, 'error_type': type(exc).__name__}
-        self.runtime.record_runtime_event(trace, 'readonly.discovery_failed', details)
+    async def _attempt(self, trace, mode: str, work):
+        """(True, await work()) or (False, None) once it raised.
 
-    async def _refresh_full(self, trace, brain: str, why: str) -> bool:
-        """Rediscover every tool and refresh the registry; False if that failed."""
+        The failure is recorded as a discovery event for mode; an empty mode records nothing.
+        """
         try:
+            return True, await work()
+        except Exception as exc:
+            if mode:
+                details = {'mode': mode, 'error_type': type(exc).__name__}
+                self.runtime.record_runtime_event(trace, 'readonly.discovery_failed', details)
+            return False, None
+
+    async def _refresh_full(self, trace, brain: str, why: str):
+        """Rediscover every tool and refresh the registry; False if that failed."""
+
+        async def work():
             tools, route = await self.discoverer('refresh_full', brain)
-            # refresh_tools holds the registry lock and writes SQLite, so it runs off the event
-            # loop; a large source change would otherwise stall every chat request.
+            # refresh_tools takes the registry lock and writes SQLite, so it is kept off the
+            # event loop; a big source change would otherwise freeze every chat request.
             outcome = await asyncio.to_thread(self.registry.refresh_tools, brain, tools, route)
             latest = str(outcome.get('revision') or self.registry.revision(brain))
             unchanged = latest == trace.registry_revision
             return unchanged or self.runtime.rebase_registry_revision(trace, latest, why)
-        except Exception as exc:
-            self._discovery_failed(trace, 'full', exc)
-            return False
+
+        done, result = await self._attempt(trace, 'full', work)
+        return result if done else False
 
     def _registry_stale(self, trace, brain: str, policy: ReadonlyPolicy) -> bool:
         status = self.registry.inventory_status(brain)
         age = status.get('age_seconds')
-        if not status.get('ready') or age is None:
-            return True
-        too_old = age > policy.registry_max_age_seconds
-        return too_old or status.get('revision') != trace.registry_revision
+        current = bool(status.get('ready')) and age is not None
+        current = current and not age > policy.registry_max_age_seconds
+        return not (current and status.get('revision') == trace.registry_revision)
 
-    async def _live_route(self, brain: str, capability: dict):
-        """The capability's tool entry and route entry as discovery reports them right now."""
-        tools, route = await self.discoverer('readonly', brain)
-        wanted = capability['name']
-        tool = None
-        for entry in tools:
-            if str(entry.get('fn') or entry.get('name') or '') == wanted:
-                tool = entry
-        return tool, route.get(wanted)
+    async def _live_route(self, trace, brain: str, capability: dict, mode: str):
+        """(ok, tool entry, route entry) for the capability as discovery reports it right now."""
+
+        async def work():
+            tools, route = await self.discoverer('readonly', brain)
+            name = capability['name']
+            same = [item for item in tools if str(item.get('fn') or item.get('name') or '') == name]
+            return (same[-1] if same else None), route.get(name)
+
+        done, pair = await self._attempt(trace, mode, work)
+        return (True, *pair) if done else (False, None, None)
 
     def _resolve_one(
         self, trace, objective: str, brain: str, channel: str, policy: ReadonlyPolicy
@@ -325,26 +328,17 @@ class ReadonlyPathCanary:
             'miss_class': resolution.get('miss_class') or '',
         }
         self.runtime.record_runtime_event(trace, 'resolver.readonly', summary)
-        if not picked:
-            problem = 'no_read_capability'
-        elif len(picked) > 1:
-            problem = 'read_capability_ambiguous'
-        elif resolution.get('miss_class'):
-            problem = 'higher_ranked_capability_blocked'
-        elif float(picked[0].get('score') or 0) < policy.min_resolver_score:
-            problem = 'resolver_score_too_low'
-        else:
-            problem = ''
+        problem = _resolution_problem(resolution, picked, policy.min_resolver_score)
         if problem:
             return None, resolution, problem
-        found = self.registry.get_capabilities([picked[0]['capability_id']], brain)
-        record = found[0] if len(found) == 1 else None
+        records = self.registry.get_capabilities([picked[0]['capability_id']], brain)
+        record = records[0] if len(records) == 1 else None
         if record is None:
             return None, resolution, 'registry_record_missing'
-        effect_ok = record.get('side_effect') in _READ_EFFECTS
-        if not effect_ok or record.get('required_mode') != 'readonly':
-            return None, resolution, 'capability_not_readonly'
-        return record, resolution, ''
+        readonly = record.get('side_effect') in _READ_EFFECTS
+        if readonly and record.get('required_mode') == 'readonly':
+            return record, resolution, ''
+        return None, resolution, 'capability_not_readonly'
 
     async def _resolve(self, trace, objective, brain, channel, policy):
         return await asyncio.to_thread(self._resolve_one, trace, objective, brain, channel, policy)
@@ -352,10 +346,9 @@ class ReadonlyPathCanary:
     # ---- admission ----
 
     def _load_policy(self) -> ReadonlyPolicy:
-        try:
+        with contextlib.suppress(Exception):
             return ReadonlyPolicy.from_settings(self.settings_reader() or {})
-        except Exception:
-            return ReadonlyPolicy.from_settings({})
+        return ReadonlyPolicy.from_settings({})
 
     async def _confirm_live_tool(self, query, found):
         """Make sure the live tool still matches the resolved capability.
@@ -366,10 +359,8 @@ class ReadonlyPathCanary:
         a non-empty reason means take the legacy path.
         """
         trace, brain, policy = query[0], query[2], query[4]
-        try:
-            tool, route_entry = await self._live_route(brain, found[0])
-        except Exception as exc:
-            self._discovery_failed(trace, 'readonly', exc)
+        ok, tool, route_entry = await self._live_route(trace, brain, found[0], 'readonly')
+        if not ok:
             return found, None, 'readonly_discovery_failed'
         if not _schema_drifted(self.registry, tool, route_entry, found[0]):
             return found, route_entry, ''
@@ -382,9 +373,9 @@ class ReadonlyPathCanary:
         if allowed is None:
             return found, None, 'reresolved_capability_not_allowlisted'
         found = (fresh, resolution, allowed)
-        try:
-            tool, route_entry = await self._live_route(brain, fresh)
-        except Exception:
+        # The second look records no discovery event, only its own fallback reason.
+        ok, tool, route_entry = await self._live_route(trace, brain, fresh, '')
+        if not ok:
             return found, None, 'readonly_rediscovery_failed'
         if _schema_drifted(self.registry, tool, route_entry, fresh):
             return found, None, 'schema_revision_unstable'
@@ -392,17 +383,19 @@ class ReadonlyPathCanary:
 
     def _placeholder_evidence(self, request, capability, excerpt_chars):
         """Compile the final round with a worst-case evidence capsule to size its budget."""
-        evidence = {
-            'evidence_ref': _PLACEHOLDER_REF,
-            'source_type': 'capability_read',
-            'capability_id': capability['capability_id'],
-            'capability_name': capability['name'],
-            'capability_revision': capability['capability_revision'],
-            'content_hash': '0' * 64,
-            # Backslashes double under JSON escaping, so they give a conservative reservation.
-            'excerpt': '\\' * excerpt_chars,
-        }
-        return self.compiler.compile_evidence_final(request, evidence)
+        return self.compiler.compile_evidence_final(
+            request,
+            {
+                'evidence_ref': _PLACEHOLDER_REF,
+                'source_type': 'capability_read',
+                'capability_id': capability['capability_id'],
+                'capability_name': capability['name'],
+                'capability_revision': capability['capability_revision'],
+                'content_hash': '0' * 64,
+                # JSON escaping doubles each backslash, so this over-reserves on purpose.
+                'excerpt': '\\' * excerpt_chars,
+            },
+        )
 
     async def prepare(
         self,
@@ -418,45 +411,44 @@ class ReadonlyPathCanary:
         lang: str = '',
     ) -> ReadonlyPathPlan:
         policy = self._load_policy()
-        if not trace:
-            return self._plan('not_applicable', 'trace_unavailable', policy)
-        slot = fast_path_runtime.stable_bucket(trace.session_id, policy.salt)
-        skip = _outside_canary(policy, slot, channel, provider_kind)
+        slot, skip = None, 'trace_unavailable'
+        if trace:
+            slot = fast_path_runtime.stable_bucket(trace.session_id, policy.salt)
+            skip = _outside_canary(policy, slot, channel, provider_kind)
         if skip:
-            return self._plan('not_applicable', skip, policy, slot)
+            return _plan(policy, 'not_applicable', skip, slot)
 
         def fallback(why):
-            return self._legacy(trace, policy, slot, why)
+            return self._pinned(trace, policy, slot, 'legacy', 'legacy', why)
 
         def refuse(why, message):
-            return self._reject(trace, policy, slot, why, message)
+            return self._pinned(trace, policy, slot, 'readonly', 'reject', why, message)
 
-        if has_attachments:
-            return fallback('attachment_present')
-        gate = _cong_chi_doc(_norm(objective), objective, lang)
+        gate = 'attachment_present'
+        if not has_attachments:
+            gate = _cong_chi_doc(_norm(objective), objective, lang)
         if gate:
             return fallback(gate)
         quota = policy.quota_policy.quota_rule(provider, model)
-        if quota is None:
-            return fallback('hard_quota_unknown')
-        if not self.executor.evidence_store.ready():
-            return fallback('evidence_store_unavailable')
+        if quota is None or not self.executor.evidence_store.ready():
+            return fallback('hard_quota_unknown' if quota is None else 'evidence_store_unavailable')
 
-        if self._registry_stale(trace, brain, policy):
-            if not await self._refresh_full(trace, brain, 'readonly_preflight_refresh'):
-                return fallback('registry_refresh_failed')
+        stale = self._registry_stale(trace, brain, policy)
+        if stale and not await self._refresh_full(trace, brain, 'readonly_preflight_refresh'):
+            return fallback('registry_refresh_failed')
 
         query = (trace, objective, brain, channel, policy)
-        first = await self._resolve(*query)
-        if first[2] == 'no_read_capability':
-            return self._plan('not_applicable', first[2], policy, slot)
-        if first[2]:
-            return fallback(first[2])
-        allowed = policy.profile_for(first[0])
+        capability, resolution, problem = await self._resolve(*query)
+        if problem == 'no_read_capability':
+            return _plan(policy, 'not_applicable', problem, slot)
+        if problem:
+            return fallback(problem)
+        allowed = policy.profile_for(capability)
         if allowed is None:
             return fallback('capability_not_allowlisted')
 
-        found, route_entry, problem = await self._confirm_live_tool(query, (*first[:2], allowed))
+        picked = (capability, resolution, allowed)
+        found, route_entry, problem = await self._confirm_live_tool(query, picked)
         if problem:
             return fallback(problem)
         capability, resolution, allowed = found
@@ -476,46 +468,41 @@ class ReadonlyPathCanary:
             hard_max_input_tokens=quota.hard_max_input_tokens,
             reserved_output_tokens=quota.reserved_output_tokens,
             execution_mode='canary',
-            # #1349: the owner profile belongs to the answer round, not the arguments round;
-            # the placeholder compile below reserves its budget.
+            # #1349: the owner profile is part of the answer round, not the arguments round;
+            # the placeholder compile below is what reserves room for it.
             profile=context_compiler.owner_profile(),
         )
         args_round = self.compiler.compile_canary(request, resolution)
-        args_report = args_round.trace_report
         if not _round_fits(args_round, single_tool=True):
             return refuse('readonly_compile_rejected', _MSG_ARGS_BUDGET)
-
         excerpt_chars = _bounded(_int(allowed.get('excerpt_chars'), 4000), 500, 20_000)
         answer_round = self._placeholder_evidence(request, capability, excerpt_chars)
-        answer_report = answer_round.trace_report
         if not _round_fits(answer_round, single_tool=False):
             return refuse('readonly_final_compile_rejected', _MSG_FINAL_BUDGET)
 
-        args_tokens = max(1, int(args_report.get('estimated_input_tokens') or 0))
-        answer_tokens = max(1, int(answer_report.get('estimated_input_tokens') or 0))
-        if max(args_tokens, answer_tokens) > quota.hard_max_input_tokens:
+        per_round = [
+            max(1, int(compiled.trace_report.get('estimated_input_tokens') or 0))
+            for compiled in (args_round, answer_round)
+        ]
+        if max(per_round) > quota.hard_max_input_tokens:
             return refuse('hard_input_limit', _MSG_HARD_LIMIT)
-        total_estimate = args_tokens + answer_tokens
+        total_estimate = sum(per_round)
         input_reserve = int(math.ceil(total_estimate * policy.estimator_safety_factor))
         output_reserve = 2 * quota.reserved_output_tokens
 
         lane = self._pin(trace, 'readonly', slot, policy, 'readonly_admission_candidate')
         if lane != 'readonly':
-            return self._plan('legacy', 'task_already_pinned', policy, slot, lane)
-        window = (quota.rolling_tpm, quota.window_seconds)
-        grant = self.runtime.admit_quota(
-            trace, provider, model, input_reserve, output_reserve, *window
-        )
+            return _plan(policy, 'legacy', 'task_already_pinned', slot, lane)
+        budget = (input_reserve, output_reserve, quota.rolling_tpm, quota.window_seconds)
+        grant = self.runtime.admit_quota(trace, provider, model, *budget)
         if not grant.allowed:
-            return self._plan('reject', grant.reason, policy, slot, 'readonly', _MSG_NO_QUOTA)
+            return _plan(policy, 'reject', grant.reason, slot, 'readonly', _MSG_NO_QUOTA)
         lease = self.executor.issue_lease(trace, actor_id, brain, capability, allowed)
         if lease is not None:
             prompt = args_round.capsule.rendered_request
-            return ReadonlyPathPlan(
-                'execute',
-                'admitted',
-                'readonly',
-                bucket=slot,
+            granted = _plan(policy, 'execute', 'admitted', slot, 'readonly')
+            return replace(
+                granted,
                 messages=tuple(prompt.get('messages') or []),
                 tool_spec=(prompt.get('tools') or [None])[0],
                 lease=lease,
@@ -525,7 +512,6 @@ class ReadonlyPathCanary:
                 estimated_input_tokens=total_estimate,
                 reserved_input_tokens=input_reserve,
                 reserved_output_tokens=output_reserve,
-                policy_version=policy.version,
             )
         self.runtime.release_quota(trace, grant.reservation_id, 'lease_issue_failed')
-        return self._plan('reject', 'lease_issue_failed', policy, slot, 'readonly', _MSG_LEASE)
+        return _plan(policy, 'reject', 'lease_issue_failed', slot, 'readonly', _MSG_LEASE)

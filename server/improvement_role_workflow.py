@@ -1,12 +1,13 @@
-"""Base for the owned role workflows plus the gates on a real native product; it offers no
-role dispatch API of its own."""
+"""Shared base of the owned role workflows and the gates a real native product must pass.
+
+It exposes no role dispatch API of its own."""
 
 from __future__ import annotations
 
 import asyncio
 from contextlib import closing
 
-import improvement_store as IM
+import improvement_store as store_module
 from improvement_operation_execution import OperationExecution
 from improvement_operation_results import OperationResults
 from improvement_operation_tasks import OperationTasks
@@ -14,19 +15,22 @@ from improvement_qualification_records import require_product_store
 from improvement_result_domain import NATIVE_GATES, require_product_report
 from improvement_trial_records import _brain
 
-# Checks a product report must carry with a "pass" verdict.
-_REQUIRED = {
-    'materialization',
-    'worker_protocol',
-    'installation',
-    'tool_inventory',
-    'side_effects',
-    'completion',
-    'actual_model',
-    'native_session',
-}
-# Checks the engine cannot observe; "pass" or "unknown" are both acceptable.
-_UNOBSERVED = {'actual_reasoning', 'actual_input_use'}
+# A product report has to carry each of these with the verdict "pass".
+_REQUIRED = frozenset(
+    (
+        'materialization',
+        'worker_protocol',
+        'installation',
+        'tool_inventory',
+        'side_effects',
+        'completion',
+        'actual_model',
+        'native_session',
+    )
+)
+# The engine has no way to observe these, so "unknown" is as good as "pass".
+_UNOBSERVED = frozenset(('actual_reasoning', 'actual_input_use'))
+_TOLERATED = ('pass', 'unknown')
 
 _NO_EVIDENCE = 'proposal_native_evidence_unavailable'
 _OWNER_CANCELLED = (
@@ -42,77 +46,78 @@ _TRACE_ROWS = (
 )
 
 
-def _product_checks(report):
-    """The report must list exactly the expected checks; reading the concrete result is what
-    vouches for its history."""
-    require_product_report(report)
+def _verdicts_hold(report):
+    """Whether the report names exactly the expected checks, each with an acceptable verdict."""
     version = report.get('version')
     if type(version) is not int or version not in (1, 2):
-        raise PermissionError(_NO_EVIDENCE)
-    must_pass = set(_REQUIRED)
-    if version == 2:
-        must_pass |= NATIVE_GATES
-    entries = report.get('checks')
-    if type(entries) is not list:
-        raise PermissionError(_NO_EVIDENCE)
-    for entry in entries:
-        if type(entry) is not dict or type(entry.get('id')) is not str:
-            raise PermissionError(_NO_EVIDENCE)
-    verdicts = {}
-    for entry in entries:
-        verdicts[entry['id']] = entry.get('verdict')
-    if len(verdicts) != len(entries) or set(verdicts) != must_pass | _UNOBSERVED:
-        raise PermissionError(_NO_EVIDENCE)
-    if any(verdicts[name] != 'pass' for name in must_pass):
-        raise PermissionError(_NO_EVIDENCE)
-    if any(verdicts[name] not in ('pass', 'unknown') for name in _UNOBSERVED):
-        raise PermissionError(_NO_EVIDENCE)
-
-
-def _owner_cancelled(connection, brain_id, operation_id) -> bool:
-    found = connection.execute(_OWNER_CANCELLED, (brain_id, operation_id)).fetchone()
-    return bool(found)
-
-
-def _rows(connection, query, operation_id, row):
-    cursor = connection.execute(query, (operation_id, row['brain_id'], row['attempt']))
-    return [dict(item) for item in cursor]
-
-
-def _call_matches(attempt, call, pin) -> bool:
-    if attempt['status'] != 'completed' or attempt['engine_at'] is None:
         return False
-    if call['engine_at'] != attempt['engine_at'] or call['status'] != 'ok':
+    strict = _REQUIRED | NATIVE_GATES if version == 2 else _REQUIRED
+    listed = report.get('checks')
+    if type(listed) is not list:
         return False
-    return call['engine'] == pin['provider'] and call['model'] == pin['model']
-
-
-def _report_matches(report, record, attempt, pin) -> bool:
-    return (
-        IM._hash(report) == record['result_hash']
-        and attempt['result_json'] == IM._json(report)
-        and report['materialization_hash'] == attempt['materialization_hash']
-        and report['engine_config_hash'] == IM._hash(pin)
+    if not all(type(item) is dict and type(item.get('id')) is str for item in listed):
+        return False
+    by_id = {item['id']: item.get('verdict') for item in listed}
+    if len(by_id) != len(listed) or by_id.keys() != strict | _UNOBSERVED:
+        return False
+    return all(by_id[key] == 'pass' for key in strict) and all(
+        by_id[key] in _TOLERATED for key in _UNOBSERVED
     )
 
 
-def _stale(code):
-    return IM.ConflictError(code)
+def _product_checks(report):
+    """Reject a report whose check list is off; the concrete result read vouches for history."""
+    require_product_report(report)
+    if not _verdicts_hold(report):
+        raise PermissionError(_NO_EVIDENCE)
+
+
+def _cancelled_by_owner(conn, brain, op_id):
+    return bool(conn.execute(_OWNER_CANCELLED, (brain, op_id)).fetchone())
+
+
+def _fetch(conn, sql, op_id, row):
+    return [dict(found) for found in conn.execute(sql, (op_id, row['brain_id'], row['attempt']))]
+
+
+def _engine_call_ok(attempt, call, pin):
+    finished = attempt['status'] == 'completed' and attempt['engine_at'] is not None
+    return (
+        finished
+        and call['engine_at'] == attempt['engine_at']
+        and call['status'] == 'ok'
+        and call['engine'] == pin['provider']
+        and call['model'] == pin['model']
+    )
+
+
+def _report_bound(report, record, attempt, pin):
+    if store_module._hash(report) != record['result_hash']:
+        return False
+    if attempt['result_json'] != store_module._json(report):
+        return False
+    if report['materialization_hash'] != attempt['materialization_hash']:
+        return False
+    return report['engine_config_hash'] == store_module._hash(pin)
+
+
+def _conflict(code):
+    raise store_module.ConflictError(code)
 
 
 class RoleWorkflow:
     _product_kinds = frozenset()
 
     def __init__(self, execution, tasks):
-        concrete = type(execution) is OperationExecution and type(tasks) is OperationTasks
-        if not concrete or tasks.execution is not execution:
+        if not (
+            type(execution) is OperationExecution
+            and type(tasks) is OperationTasks
+            and tasks.execution is execution
+        ):
             raise TypeError('concrete_role_workflow_dependencies_required')
-        self.execution = execution
-        self.tasks = tasks
-        self.plans = execution.plans
-        self.assets = execution.assets
-        self.store = execution.store
-        self.blobs = execution.blobs
+        self.execution, self.tasks = execution, tasks
+        for name in ('plans', 'assets', 'store', 'blobs'):
+            setattr(self, name, getattr(execution, name))
         self.products = OperationResults(execution)
         self._operations = {}
         self._closed = False
@@ -120,126 +125,130 @@ class RoleWorkflow:
         self._loop = None
 
     def _bind(self):
-        current = asyncio.get_running_loop()
-        if self._loop is None:
-            self._loop = current
-            return
-        if self._loop is not current:
+        here = asyncio.get_running_loop()
+        if self._loop is not None and self._loop is not here:
             raise RuntimeError('role_workflow_loop_changed')
+        self._loop = here
 
     def _open(self):
         if self._closed:
             raise RuntimeError('role_workflow_closed')
 
-    def _guard(self, principal, connection=None):
-        # The product store must still belong to this principal before and after each read.
-        if connection is None:
-            require_product_store(self.assets, principal)
-        else:
-            require_product_store(self.assets, principal, connection=connection)
+    def _guard(self, principal, conn=None):
+        # Before and after each read the product store must still be this principal's.
+        extra = {} if conn is None else {'connection': conn}
+        require_product_store(self.assets, principal, **extra)
+
+    def _engine_pin(self, conn, row):
+        host = self.plans.host
+        stored = host._row(conn, row['brain_id'], row['experiment_id'])
+        return host._decode(stored)['engine_config']
 
     def _product(self, connection, principal, identifier):
         self._guard(principal, connection)
-        execution = self.execution
-        row = execution._row(connection, principal, identifier)
-        if row['kind'] not in self._product_kinds or row['status'] != 'completed':
-            raise _stale('proposal_operation_incomplete')
-        if _owner_cancelled(connection, row['brain_id'], identifier):
-            raise _stale('proposal_operation_cancelled')
-        attempt = execution._attempt(connection, row)
-        call = execution.bound_call(connection, row, attempt)
-        host = self.plans.host
-        pin = host._decode(host._row(connection, row['brain_id'], row['experiment_id']))[
-            'engine_config'
-        ]
-        if not _call_matches(attempt, call, pin):
-            raise _stale('proposal_call_incomplete')
-        records = _rows(connection, _RESULT_ROWS, identifier, row)
-        if len(records) != 1:
-            raise _stale('proposal_result_unavailable')
-        record = records[0]
-        report = self.products.read(principal, identifier, row['attempt'])
-        if not _report_matches(report, record, attempt, pin):
-            raise _stale('proposal_result_changed')
+        runner = self.execution
+        row = runner._row(connection, principal, identifier)
+        wanted_kind = row['kind'] in self._product_kinds
+        if not wanted_kind or row['status'] != 'completed':
+            _conflict('proposal_operation_incomplete')
+        if _cancelled_by_owner(connection, row['brain_id'], identifier):
+            _conflict('proposal_operation_cancelled')
+        attempt = runner._attempt(connection, row)
+        call = runner.bound_call(connection, row, attempt)
+        pin = self._engine_pin(connection, row)
+        if not _engine_call_ok(attempt, call, pin):
+            _conflict('proposal_call_incomplete')
+        found = _fetch(connection, _RESULT_ROWS, identifier, row)
+        if len(found) != 1:
+            _conflict('proposal_result_unavailable')
+        (record,) = found
+        n = row['attempt']
+        report = self.products.read(principal, identifier, n)
+        if not _report_bound(report, record, attempt, pin):
+            _conflict('proposal_result_changed')
         _product_checks(report)
-        trace = _rows(connection, _TRACE_ROWS, identifier, row)
-        late = any(item['late'] for item in trace)
-        if late or [item['payload_hash'] for item in trace] != report['trace_hashes']:
-            raise _stale('proposal_native_trace_changed')
-        raw = self.products.artifact(principal, identifier, row['attempt']).decode('utf-8')
+        trace = _fetch(connection, _TRACE_ROWS, identifier, row)
+        hashes = [step['payload_hash'] for step in trace]
+        if any(step['late'] for step in trace) or hashes != report['trace_hashes']:
+            _conflict('proposal_native_trace_changed')
+        text = self.products.artifact(principal, identifier, n).decode('utf-8')
         self._guard(principal, connection)
-        return {
-            'row': dict(row),
-            'attempt': dict(attempt),
-            'call': call,
-            'record': record,
-            'report': report,
-            'trace': trace,
-            'raw': raw,
-        }
+        return dict(
+            row=dict(row),
+            attempt=dict(attempt),
+            call=call,
+            record=record,
+            report=report,
+            trace=trace,
+            raw=text,
+        )
 
     def _product_fence(self, connection, principal, product):
         self._guard(principal, connection)
-        execution = self.execution
-        row = execution._row(connection, principal, product['row']['id'])
-        attempt = execution._attempt(connection, row)
-        unchanged = dict(row) == product['row'] and dict(attempt) == product['attempt']
-        if not unchanged or execution.bound_call(connection, row, attempt) != product['call']:
-            raise _stale('proposal_operation_changed')
-        if _owner_cancelled(connection, row['brain_id'], row['id']):
-            raise _stale('proposal_operation_cancelled')
-        if _rows(connection, _TRACE_ROWS, row['id'], row) != product['trace']:
-            raise _stale('proposal_native_trace_changed')
+        runner = self.execution
+        op_id = product['row']['id']
+        row = runner._row(connection, principal, op_id)
+        attempt = runner._attempt(connection, row)
+        same = dict(row) == product['row'] and dict(attempt) == product['attempt']
+        if not (same and runner.bound_call(connection, row, attempt) == product['call']):
+            _conflict('proposal_operation_changed')
+        if _cancelled_by_owner(connection, row['brain_id'], row['id']):
+            _conflict('proposal_operation_cancelled')
+        if _fetch(connection, _TRACE_ROWS, row['id'], row) != product['trace']:
+            _conflict('proposal_native_trace_changed')
         self._guard(principal, connection)
 
     def _read_product(self, principal, identifier):
-        with closing(self.store._conn()) as connection:
-            return self._product(connection, principal, identifier)
+        with closing(self.store._conn()) as conn:
+            return self._product(conn, principal, identifier)
 
     async def _settled(self, principal, task):
         outcome = await self.tasks._join(task)
         self._guard(principal)
         return outcome
 
+    def _forget_when_done(self, key):
+        def finished(task):
+            entry = self._operations.get(key)
+            if entry is not None and entry[1] is task:
+                del self._operations[key]
+            self.tasks._consume(task)
+
+        return finished
+
     async def _run_owned(self, principal, scope_id, event_key, payload, factory):
         self._guard(principal)
         self._bind()
         self._open()
-        slot = (_brain(principal), event_key)
-        fingerprint = IM._hash(payload)
-        running = self._operations.get(slot)
-        if running is not None:
-            if running[0] != fingerprint:
-                raise _stale('role_workflow_event_conflict')
-            return await self._settled(principal, running[1])
-        task = asyncio.create_task(factory())
-        self._operations[slot] = fingerprint, task, scope_id, principal
-
-        def on_done(done):
-            current = self._operations.get(slot, (None, None))
-            if current[1] is done:
-                self._operations.pop(slot)
-            self.tasks._consume(done)
-
-        task.add_done_callback(on_done)
-        return await self._settled(principal, task)
+        key = (_brain(principal), event_key)
+        digest = store_module._hash(payload)
+        existing = self._operations.get(key)
+        if existing is None:
+            job = asyncio.create_task(factory())
+            self._operations[key] = digest, job, scope_id, principal
+            job.add_done_callback(self._forget_when_done(key))
+        elif existing[0] != digest:
+            _conflict('role_workflow_event_conflict')
+        else:
+            job = existing[1]
+        return await self._settled(principal, job)
 
     async def close(self):
         self._bind()
-        if self._closing is not None:
-            return await self.tasks._join(self._closing)
-        self._closed = True
-        self._closing = asyncio.create_task(self._close())
-        return await self.tasks._join(self._closing)
+        shutdown = self._closing
+        if shutdown is None:
+            self._closed = True
+            shutdown = self._closing = asyncio.create_task(self._close())
+        return await self.tasks._join(shutdown)
 
     async def _close(self):
-        problem = None
+        held_error = None
         try:
             await self.tasks.close()
-        except BaseException as error:
-            problem = error
-        pending = [entry[1] for entry in list(self._operations.values())]
-        await asyncio.gather(*pending, return_exceptions=True)
-        if problem is not None:
-            raise problem
+        except BaseException as caught:
+            held_error = caught
+        waiting = [entry[1] for entry in tuple(self._operations.values())]
+        await asyncio.gather(*waiting, return_exceptions=True)
+        if held_error is not None:
+            raise held_error
         return True

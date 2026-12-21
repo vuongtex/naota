@@ -10,6 +10,7 @@ certificate issuing on production would break.
 """
 
 import asyncio
+import contextlib
 import os
 import re
 import secrets
@@ -44,8 +45,9 @@ _DOMAIN_RE = re.compile(r'^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)
 # could not reach any of the IP services asked all three again on every dashboard load (three DNS
 # lookups plus a 4 second timeout each).
 _PUBLIC_IP_CACHE = {'ip': None, 'ts': 0.0, 'miss_ts': 0.0}
-PUBLIC_IP_TTL, PUBLIC_IP_MISS_TTL = 600.0, 120.0
-_PUBLIC_IP_LOCK = threading.Lock()
+_IP_HIT_TTL = 600.0
+_IP_MISS_TTL = 120.0
+_IP_LOOKUP_LOCK = threading.Lock()
 _IP_SERVICES = ('https://api.ipify.org', 'https://ifconfig.me/ip', 'https://icanhazip.com')
 
 _HOSTINGER_SUFFIX = '.hstgr.cloud'
@@ -53,9 +55,9 @@ _DEPLOY_TARGETS = ('hostinger', 'vps', 'native', 'windows')
 _TRUTHY = ('1', 'true', 'yes', 'on')
 
 
-def _norm_domain(d):
+def _norm_domain(raw):
     """A bare lowercase hostname: no scheme, path, port or surrounding dots."""
-    text = (d or '').strip().lower()
+    text = (raw or '').strip().lower()
     for scheme in ('https://', 'http://'):
         text = text.replace(scheme, '')
     host = text.split('/')[0].split(':')[0]
@@ -70,28 +72,28 @@ def _saved_domain() -> str:
     return _norm_domain((cfgmod.read_settings().get('domain') or {}).get('custom') or '')
 
 
-def _domain_deploy_target(request: Request = None):
+def _deploy_target(request: Request = None):
     """Tell Hostinger (Traefik run by hPanel) apart from a Docker/Caddy VPS and the native installs.
 
     On Hostinger a container cannot change the running Traefik labels, so the UI can only save
     the domain, check DNS and point to the Environment/Redeploy steps. Newer compose files set
     NAOTA_DEPLOY_TARGET; a `.hstgr.cloud` host header keeps older ones recognised.
     """
-    explicit = (os.getenv('NAOTA_DEPLOY_TARGET', '') or '').strip().lower()
-    if explicit in _DEPLOY_TARGETS:
-        return explicit
+    forced = (os.getenv('NAOTA_DEPLOY_TARGET', '') or '').strip().lower()
+    if forced in _DEPLOY_TARGETS:
+        return forced
     if request is not None and _request_host(request).endswith(_HOSTINGER_SUFFIX):
         return 'hostinger'
-    mode = _DEPS.deploy_mode()
-    return 'vps' if mode == 'docker' else mode
+    installed_as = _DEPS.deploy_mode()
+    return 'vps' if installed_as == 'docker' else installed_as
 
 
 def _cached_public_ip(now: float):
     """(known, ip) from the cache; known is False when the cache has nothing fresh to say."""
     cache = _PUBLIC_IP_CACHE
-    if cache['ip'] and now - cache['ts'] < PUBLIC_IP_TTL:
+    if cache['ip'] and now - cache['ts'] < _IP_HIT_TTL:
         return True, cache['ip']
-    if now - cache['miss_ts'] < PUBLIC_IP_MISS_TTL:
+    if now - cache['miss_ts'] < _IP_MISS_TTL:
         return True, None
     return False, None
 
@@ -104,38 +106,37 @@ def _detect_public_ip():
     server with slow DNS or outbound HTTPS froze for 12 to 24 seconds and every other live socket
     missed its pong ("Mất kết nối" as soon as someone else opened Naota).
     """
-    known, ip = _cached_public_ip(time.time())
-    if known:
-        return ip
-    # Pages opened together share one lookup instead of each tying up a worker thread.
-    with _PUBLIC_IP_LOCK:
-        now = time.time()
-        known, ip = _cached_public_ip(now)
-        if known:
-            return ip
-        ip = _lookup_public_ip()
-        if ip:
-            _PUBLIC_IP_CACHE.update(ip=ip, ts=now)
-        else:
-            _PUBLIC_IP_CACHE['miss_ts'] = now
-        return ip
-
-
-def _lookup_public_ip():
-    address = None
-    for service in _IP_SERVICES:
-        try:
-            with urllib.request.urlopen(service, timeout=4) as reply:
-                address = (reply.read().decode() or '').strip()
-        except Exception:
-            address = None
-            continue
-        if address:
-            break
+    known, address = _cached_public_ip(time.time())
+    if not known:
+        # Pages opened together share one lookup instead of each tying up a worker thread.
+        with _IP_LOOKUP_LOCK:
+            started = time.time()
+            known, address = _cached_public_ip(started)
+            if not known:
+                address = _ask_ip_services()
+                outcome = {'ip': address, 'ts': started} if address else {'miss_ts': started}
+                _PUBLIC_IP_CACHE.update(outcome)
     return address
 
 
-def _instance_label() -> str:
+def _ask_ip_services():
+    """The first non-empty answer from the IP services, else whatever the last one gave."""
+    answer = None
+    for service in _IP_SERVICES:
+        answer = _read_ip_from(service)
+        if answer:
+            return answer
+    return answer
+
+
+def _read_ip_from(service: str):
+    with contextlib.suppress(Exception):
+        with urllib.request.urlopen(service, timeout=4) as reply:
+            return (reply.read().decode() or '').strip()
+    return None
+
+
+def _instance_name() -> str:
     """The sub-name this instance uses under the VPS hostname: NAOTA_NAME, or "naota" when unset."""
     raw = (os.getenv('NAOTA_NAME', '') or 'naota').strip().lower()
     return re.sub(r'[^a-z0-9-]+', '-', raw).strip('-') or 'naota'
@@ -151,12 +152,12 @@ def hostinger_names(base: str, label: str) -> list:
     Ubuntu 26). The gateway now serves both; whichever one DNS sends here gets a certificate, and
     Naota tries them in this order.
     """
-    if not base:
-        return []
-    names = [f'{label}.{base}']
-    if label == 'naota':
-        names.append(base)
-    return [name for name in names if _DOMAIN_RE.match(name)]
+    offered = []
+    if base:
+        offered.append(f'{label}.{base}')
+        if label == 'naota':
+            offered.append(base)
+    return [name for name in offered if _DOMAIN_RE.match(name)]
 
 
 def _reverse_dns(address):
@@ -165,13 +166,10 @@ def _reverse_dns(address):
 
 def _hostinger_base(ip, ptr_lookup=None) -> str:
     """srv123.hstgr.cloud from Hostinger's reverse DNS of the VPS IP, or "" for anything else."""
-    if not ip:
-        return ''
-    lookup = ptr_lookup or _reverse_dns
-    try:
-        name = str(lookup(ip) or '').strip().lower().rstrip('.')
-    except Exception:
-        return ''
+    name = ''
+    if ip:
+        with contextlib.suppress(Exception):
+            name = str((ptr_lookup or _reverse_dns)(ip) or '').strip().lower().rstrip('.')
     return name if name.endswith(_HOSTINGER_SUFFIX) else ''
 
 
@@ -183,8 +181,8 @@ def hostinger_suggestion(ip, ptr_lookup=None) -> str:
     srv<id>.hstgr.cloud name out of hPanel. The reverse DNS of the VPS IP carries that name, so
     Naota can offer the exact line to paste.
     """
-    names = hostinger_names(_hostinger_base(ip, ptr_lookup), _instance_label())
-    return names[0] if names else ''
+    offered = hostinger_names(_hostinger_base(ip, ptr_lookup), _instance_name())
+    return offered[0] if offered else ''
 
 
 # The gateway service writes its state into a volume Naota mounts read-only
@@ -197,19 +195,18 @@ _GATEWAY_STATES = ('idle', 'busy', 'serving')
 
 def read_gateway_status(path=None) -> dict:
     where = path or os.getenv('NAOTA_GATEWAY_STATUS', '') or GATEWAY_STATUS_FILE
-    try:
+    text = None
+    with contextlib.suppress(Exception):
         text = Path(where).read_text(encoding='utf-8')
-    except Exception:
+    if text is None:
         return {}
-    fields = {}
-    for line in text.splitlines():
-        key, _, value = line.partition('=')
-        fields[key.strip()] = value.strip()
+    pairs = (row.partition('=') for row in text.splitlines())
+    fields = {key.strip(): value.strip() for key, _, value in pairs}
     state = fields.get('state', '')
-    if state not in _GATEWAY_STATES:
-        return {}
-    served = fields.get('names', '').lower().split()
-    return {'state': state, 'names': [name for name in served if _DOMAIN_RE.match(name)]}
+    if state in _GATEWAY_STATES:
+        served = fields.get('names', '').lower().split()
+        return {'state': state, 'names': [name for name in served if _DOMAIN_RE.match(name)]}
+    return {}
 
 
 def auto_candidates(ip, gateway=None) -> list:
@@ -224,7 +221,7 @@ def auto_candidates(ip, gateway=None) -> list:
     status = read_gateway_status() if gateway is None else gateway
     if status:
         return status['names'] if status['state'] == 'serving' else []
-    return hostinger_names(_hostinger_base(ip), _instance_label())
+    return hostinger_names(_hostinger_base(ip), _instance_name())
 
 
 # Who answers on a candidate link: a random id per server process. /domain/auto only sends the
@@ -232,22 +229,23 @@ def auto_candidates(ip, gateway=None) -> list:
 # another Naota on the same VPS.
 _WHOAMI = secrets.token_hex(12)
 _AUTO = {'url': '', 'ts': 0.0}
-AUTO_TTL_OK, AUTO_TTL_MISS = 300.0, 90.0
+# How long a found link, and a miss, stay cached.
+_AUTO_HIT_TTL = 300.0
+_AUTO_MISS_TTL = 90.0
 
 
 async def _answers_as_me(url: str) -> bool:
-    try:
+    with contextlib.suppress(Exception):
         async with httpx.AsyncClient(timeout=5, follow_redirects=False, trust_env=False) as client:
             reply = await client.get(url.rstrip('/') + '/domain/whoami')
         return reply.status_code == 200 and (reply.json() or {}).get('id') == _WHOAMI
-    except Exception:
-        return False
+    return False
 
 
-async def _auto_link() -> str:
+async def _own_https_link() -> str:
     """The first candidate link that answers as THIS Naota over valid https, or "" (cached a while)."""
     now = time.time()
-    lifetime = AUTO_TTL_OK if _AUTO['url'] else AUTO_TTL_MISS
+    lifetime = _AUTO_HIT_TTL if _AUTO['url'] else _AUTO_MISS_TTL
     if _AUTO['ts'] and now - _AUTO['ts'] < lifetime:
         return _AUTO['url']
     names = await asyncio.to_thread(lambda: auto_candidates(_detect_public_ip()))
@@ -264,7 +262,7 @@ async def _auto_link() -> str:
 def public_base_url() -> str:
     """This Naota's public https address when no request is at hand, or "" when unknown.
 
-    In order: the domain saved in Settings, DOMAIN_NAME, then the link `_auto_link` last found
+    In order: the domain saved in Settings, DOMAIN_NAME, then the link `_own_https_link` last found
     answering as this Naota (cached only, never fetched here). Used where a link has to leave the
     dashboard: the Naota Sync install command, or an OAuth sign-in link sent in chat.
     """
@@ -274,7 +272,7 @@ def public_base_url() -> str:
     return str(_AUTO.get('url') or '')
 
 
-def _req_is_secure(request: Request) -> bool:
+def _came_over_https(request: Request) -> bool:
     """Whether this request came over HTTPS, trusting a proxy's X-Forwarded-Proto first."""
     forwarded = (request.headers.get('x-forwarded-proto', '') or '').split(',')[0]
     forwarded = forwarded.strip().lower()
@@ -306,6 +304,9 @@ PROBE_CODES = (
 )
 
 
+_PROXY_CANNOT_REACH_APP = (502, 503, 504)
+
+
 def _classify_answer(status: int, body: str, verified: bool) -> str:
     """Code for one HTTP answer to /tls-check. Pure, so tests can feed it real answers."""
     text = (body or '').strip()
@@ -316,7 +317,7 @@ def _classify_answer(status: int, body: str, verified: bool) -> str:
         return 'other_naota'
     if status == 404 and text.lower().startswith('404 page not found'):
         return 'no_route'  # what Traefik itself says when no router matches the Host
-    if status in (502, 503, 504):
+    if status in _PROXY_CANNOT_REACH_APP:
         return 'bad_gateway'
     return 'other_site' if verified else 'cert_invalid'
 
@@ -378,13 +379,10 @@ _HOSTINGER_REASONS = {
 
 def _probe_reason(code: str, hostinger: bool) -> str:
     if hostinger and code == 'no_route':
-        pair = _HOSTINGER_REASONS['no_route']
-    elif code in _REASONS:
-        pair = _REASONS[code]
-    else:
-        # 'unreachable', and any code this table does not know
-        pair = _HOSTINGER_REASONS['unreachable'] if hostinger else _UNREACHABLE
-    return localefmt.chu(*pair)
+        return localefmt.chu(*_HOSTINGER_REASONS['no_route'])
+    # 'unreachable', and any code the table does not know, share one explanation
+    unknown = _HOSTINGER_REASONS['unreachable'] if hostinger else _UNREACHABLE
+    return localefmt.chu(*_REASONS.get(code, unknown))
 
 
 def _no_domain_text() -> str:
@@ -411,23 +409,26 @@ async def _probe_https(domain: str, hostinger: bool = False):
     used to say only "certificate not valid yet", even with DNS already right, which left a
     Hostinger owner whose Traefik route still held the old name with nothing to act on.
     """
-    if not domain:
-        return False, _no_domain_text(), ''
-    url = f'https://{domain}/tls-check?domain={domain}'
+    if domain:
+        code = await _probe_code(f'https://{domain}/tls-check?domain={domain}')
+        return code == 'ok', _probe_reason(code, hostinger), code
+    return False, _no_domain_text(), ''
+
+
+async def _probe_code(url: str) -> str:
+    """One probe code for the URL: a verified fetch first, an unverified one after a TLS failure."""
     try:
-        code = await _fetch_tls_check(url, verify=True)
+        return await _fetch_tls_check(url, verify=True)
     except Exception as err:
-        if not _looks_like_tls_failure(err):
-            code = 'unreachable'
-        else:
-            # Look behind the bad certificate: Traefik serves its default one both for "no
-            # route" and for "route exists, certificate not issued yet", and only the page
-            # behind it tells the two apart.
-            try:
-                code = await _fetch_tls_check(url, verify=False)
-            except Exception:
-                code = 'cert_invalid'
-    return code == 'ok', _probe_reason(code, hostinger), code
+        tls_failure = _looks_like_tls_failure(err)
+    if not tls_failure:
+        return 'unreachable'
+    # Look behind the bad certificate: Traefik serves its default one both for "no route" and
+    # for "route exists, certificate not issued yet", and only the page behind it tells the two
+    # apart.
+    with contextlib.suppress(Exception):
+        return await _fetch_tls_check(url, verify=False)
+    return 'cert_invalid'
 
 
 def _bad_request(vi: str, en: str) -> JSONResponse:
@@ -435,16 +436,15 @@ def _bad_request(vi: str, en: str) -> JSONResponse:
 
 
 async def _resolve(domain: str):
-    try:
+    with contextlib.suppress(Exception):
         return await asyncio.to_thread(socket.gethostbyname, domain)
-    except Exception:
-        return None
+    return None
 
 
-def _make_router() -> APIRouter:
-    router = APIRouter()
+def _build_router() -> APIRouter:
+    api = APIRouter()
 
-    @router.get('/tls-check')
+    @api.get('/tls-check')
     async def tls_check(domain: str = ''):
         """The gate for Caddy On-Demand TLS: 200 only when the hostname is the domain the admin
         saved, so someone pointing random DNS at this IP cannot make the server request
@@ -455,12 +455,12 @@ def _make_router() -> APIRouter:
             return JSONResponse({'ok': True})
         return JSONResponse({'ok': False}, status_code=403)
 
-    @router.get('/domain/whoami')
+    @api.get('/domain/whoami')
     async def domain_whoami():
         """Public: lets /domain/auto tell this Naota apart from anything else on a candidate link."""
         return JSONResponse({'id': _WHOAMI})
 
-    @router.get('/domain/auto')
+    @api.get('/domain/auto')
     async def domain_auto(request: Request):
         """Public: the https link a browser that opened Naota by IP should move to, or "".
 
@@ -470,11 +470,11 @@ def _make_router() -> APIRouter:
         once that link answers as THIS Naota over a valid certificate. Hostinger stacks only,
         cached a few minutes.
         """
-        if _domain_deploy_target(request) != 'hostinger':
+        if _deploy_target(request) != 'hostinger':
             return {'url': ''}
-        return {'url': await _auto_link()}
+        return {'url': await _own_https_link()}
 
-    @router.post('/domain')
+    @api.post('/domain')
     async def domain_set(domain: str = Form('')):
         cleaned = _norm_domain(domain)
         if cleaned and not _DOMAIN_RE.match(cleaned):
@@ -487,7 +487,7 @@ def _make_router() -> APIRouter:
         cfgmod.write_settings(settings)
         return {'ok': True, 'domain': cleaned}
 
-    @router.get('/domain/status')
+    @api.get('/domain/status')
     async def domain_status(request: Request):
         saved = cfgmod.read_settings().get('domain', {}) or {}
         custom = _norm_domain(saved.get('custom', ''))
@@ -497,8 +497,8 @@ def _make_router() -> APIRouter:
         dns_ip = await _resolve(custom) if custom else None
         dns_ok = bool(server_ip) and dns_ip == server_ip
         on_domain = bool(custom) and _request_host(request) == custom
-        secure_now = _req_is_secure(request)
-        target = _domain_deploy_target(request)
+        secure_now = _came_over_https(request)
+        target = _deploy_target(request)
         hostinger = target == 'hostinger'
 
         # Opening the domain itself over HTTPS proves it works; otherwise probe it.
@@ -518,7 +518,7 @@ def _make_router() -> APIRouter:
                 # What the gateway is doing and whether its link works yet, so Settings can
                 # name the step that is stuck.
                 gateway = read_gateway_status()
-                auto_url = await _auto_link()
+                auto_url = await _own_https_link()
 
         # Working HTTPS beats the env: owners without an Environment box edit the Host(...) line
         # in the YAML directly (as the compose comment says), so DOMAIN_NAME stays "localhost".
@@ -544,7 +544,7 @@ def _make_router() -> APIRouter:
             'requires_redeploy': needs_redeploy,
         }
 
-    @router.post('/domain/ssl')
+    @api.post('/domain/ssl')
     async def domain_ssl(request: Request, enabled: str = Form('1')):
         """Turn SSL for the domain on or off.
 
@@ -561,7 +561,7 @@ def _make_router() -> APIRouter:
                 'Hãy nhập và lưu tên miền trước khi bật SSL.',
                 'Enter and save a domain before turning on SSL.',
             )
-        if turn_on and _domain_deploy_target(request) == 'hostinger':
+        if turn_on and _deploy_target(request) == 'hostinger':
             message = localefmt.chu(
                 'Hostinger quản lý HTTPS bằng Traefik. Hãy đặt DOMAIN_NAME trong Docker Manager '
                 'rồi Redeploy; Naota không thể sửa route của hPanel từ bên trong container.',
@@ -581,27 +581,27 @@ def _make_router() -> APIRouter:
         if not turn_on:
             reason = localefmt.chu('Đã tắt SSL', 'SSL turned off')
             return {'ok': True, 'enabled': False, 'ssl_active': False, 'ssl_reason': reason}
-        active, reason, code = await _probe_https(custom)
+        works, why, code = await _probe_https(custom)
         result = {
             'ok': True,
             'enabled': True,
-            'ssl_active': active,
-            'ssl_reason': reason,
+            'ssl_active': works,
+            'ssl_reason': why,
             'ssl_code': code,
         }
-        if not active and _DEPS.deploy_mode() == 'docker':
+        if not works and _DEPS.deploy_mode() == 'docker':
             result['hint_cmd'] = (
                 'docker compose -f docker-compose.yml -f docker-compose.https.yml up -d'
             )
         return result
 
-    return router
+    return api
 
 
 def register(app, deps: DomainDeps):
     """Attach the router. main.py calls this exactly where the old inline routes stood."""
     global _DEPS
     _DEPS = deps
-    router = _make_router()
-    app.include_router(router)
-    return router
+    mounted = _build_router()
+    app.include_router(mounted)
+    return mounted

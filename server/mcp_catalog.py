@@ -11,6 +11,7 @@ A multi-action tool in the Pancake style (one tool, an argument action=list|crea
 by that ARGUMENT through arg_rules; the real enforcement happens at tools/call, once args exist.
 """
 
+import importlib
 import json
 import kept
 import re
@@ -64,42 +65,34 @@ def invalidate() -> None:
     _LOADED.drop()
 
 
-def _removed_core() -> set:
-    """The core connectors the owner REMOVED; empty when none were, or when that module fails.
+def _guarded(module_name, use, empty, complaint=''):
+    """`use(module)` with the module imported only now; `empty()` when the import or the use fails.
 
-    Imported lazily and wrapped on purpose: half the server leans on `mcp_catalog`, so a strange JSON
-    file in STATE_DIR must not stop it from loading. When something breaks it errs toward "every
-    capability is there", never toward an empty Naota."""
+    Half the server leans on `mcp_catalog`, so a strange file in STATE_DIR read by one of these
+    helper modules must never stop this one from loading. Failing errs toward "every capability is
+    there", never toward an empty Naota. `complaint` (when given) is logged with the error."""
     try:
-        import core_off
-
-        return core_off.da_go('connectors')
+        return use(importlib.import_module(module_name))
     except Exception as exc:
-        print(f'[catalog] không đọc được danh sách đã gỡ: {exc}', file=sys.stderr)
-        return set()
+        if complaint:
+            print(f'[catalog] {complaint}: {exc}', file=sys.stderr)
+        return empty()
+
+
+def _removed_core() -> set:
+    """The core connectors the owner REMOVED (`core_off`); empty when none were or on failure."""
+    return _guarded(
+        'core_off', lambda mod: mod.da_go('connectors'), set, 'không đọc được danh sách đã gỡ'
+    )
 
 
 def _pack_connectors() -> dict:
-    """Connectors provided by PACKS in STATE_DIR; empty with no pack installed, or when that fails.
-
-    Lazy and wrapped for the same reason as `_removed_core`: a strange folder in STATE_DIR must not
-    keep this base module from loading."""
-    try:
-        import packs
-
-        return packs.connector_layers()
-    except Exception as exc:
-        print(f'[catalog] không nạp được gói: {exc}', file=sys.stderr)
-        return {}
+    """Connectors that installed PACKS add; empty with no pack installed, or on failure."""
+    return _guarded('packs', lambda mod: mod.connector_layers(), dict, 'không nạp được gói')
 
 
 def _packs_signature():
-    try:
-        import packs
-
-        return packs.signature()
-    except Exception:
-        return None
+    return _guarded('packs', lambda mod: mod.signature(), lambda: None)
 
 
 def load():
@@ -133,6 +126,15 @@ def _read_core(removed=frozenset()) -> dict:
     }
 
 
+def _read_core_or_none(removed=frozenset()):
+    """`_read_core`, but a file that cannot be read is logged and gives None."""
+    try:
+        return _read_core(removed)
+    except Exception as exc:
+        print(f'[catalog] lỗi đọc {CATALOG_PATH.name}: {exc}', file=sys.stderr)
+        return None
+
+
 def _load_now():
     """The check itself: three signatures from the disk, and a fresh read only when one changed."""
     try:
@@ -143,10 +145,8 @@ def _load_now():
     signature = ((info.st_mtime_ns, info.st_size), tuple(sorted(removed)), _packs_signature())
     if _cache['sig'] == signature and _cache['path'] == str(CATALOG_PATH):
         return _cache['by_id']
-    try:
-        by_id = _read_core(removed)
-    except Exception as exc:
-        print(f'[catalog] lỗi đọc {CATALOG_PATH.name}: {exc}', file=sys.stderr)
+    by_id = _read_core_or_none(removed)
+    if by_id is None:
         return _cache['by_id']  # a broken file keeps the last good copy
     # Packs ADD, they never overwrite: `packs` already refuses any connector whose id is in the core
     # list, so setdefault is only a second lock. Being able to overwrite would let a pack redirect a
@@ -170,15 +170,13 @@ def tat_ca():
 
     Kept apart from `load()` so nobody reaches for it on a running path: whatever decides which
     tools reach an engine must go through `load()`."""
-    try:
-        return _read_core()
-    except Exception as exc:
-        print(f'[catalog] lỗi đọc {CATALOG_PATH.name}: {exc}', file=sys.stderr)
-        return {}
+    everything = _read_core_or_none()
+    return {} if everything is None else everything
 
 
 def get(cid):
-    return load().get(cid)
+    catalog = load()
+    return catalog.get(cid)
 
 
 _WEB_OR_ROOTED = ('http://', 'https://', '/')
@@ -337,49 +335,63 @@ def _pack_i18n(entries: list) -> list:
     write, so a pack carries them inside its connector instead. Only display text is taken (name,
     description, guide, risk, warnings). A language the pack lacks falls back to the dashboard's
     fallback language; the catalog's own language keeps the original."""
-    try:
-        import lang_registry
-        import localefmt
-
-        ui_lang = str(localefmt.ngon_ngu_giao_dien() or '')
-        lang = lang_registry.chuan_hoa(ui_lang) or lang_registry.MAC_DINH
-        source_lang, fallback_lang = lang_registry.MAC_DINH, lang_registry.DU_PHONG_GIAO_DIEN
-    except Exception:  # noqa: BLE001
-        return entries
-    catalog = load()
-    for entry in entries:
-        connector = catalog.get(entry.get('id')) or {}
-        translations = connector.get('i18n') if connector.get('_pack') else None
-        if not isinstance(translations, dict):
-            continue
-        # Store packs write the catalog's own language first (lang_registry.MAC_DINH): that language
-        # with no entry of its own keeps the original; any other falls back to the fallback language.
-        overlay = translations.get(lang)
-        if not overlay and lang != source_lang:
-            overlay = translations.get(fallback_lang)
-        if not isinstance(overlay, dict):
-            continue
-        for key in _PACK_I18N_KEYS:
-            text = overlay.get(key)
-            if isinstance(text, str) and text.strip():
-                entry[key] = text
-        warnings = overlay.get('warnings')
-        if isinstance(warnings, list) and _clean_warnings(warnings):
-            entry['warnings'] = _clean_warnings(warnings)
+    langs = _ui_langs()
+    if langs is not None:
+        catalog = load()
+        for entry in entries:
+            overlay = _pack_overlay(catalog.get(entry.get('id')) or {}, *langs)
+            if overlay is not None:
+                _apply_overlay(entry, overlay)
     return entries
+
+
+def _ui_langs():
+    """(interface language, the catalog's own language, fallback language), or None on failure."""
+    try:
+        from lang_registry import DU_PHONG_GIAO_DIEN, MAC_DINH, chuan_hoa
+        from localefmt import ngon_ngu_giao_dien
+
+        shown = chuan_hoa(str(ngon_ngu_giao_dien() or '')) or MAC_DINH
+        return shown, MAC_DINH, DU_PHONG_GIAO_DIEN
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _pack_overlay(connector, shown, source_lang, fallback_lang):
+    """The translated texts a PACK connector carries for `shown`, or None."""
+    translations = connector.get('i18n') if connector.get('_pack') else None
+    if not isinstance(translations, dict):
+        return None
+    # Store packs write the catalog's own language first (lang_registry.MAC_DINH): that language
+    # with no entry of its own keeps the original; any other falls back to the fallback language.
+    overlay = translations.get(shown)
+    if not overlay and shown != source_lang:
+        overlay = translations.get(fallback_lang)
+    return overlay if isinstance(overlay, dict) else None
+
+
+def _apply_overlay(entry, overlay) -> None:
+    for key in _PACK_I18N_KEYS:
+        text = overlay.get(key)
+        if isinstance(text, str) and text.strip():
+            entry[key] = text
+    warnings = overlay.get('warnings')
+    if isinstance(warnings, list) and _clean_warnings(warnings):
+        entry['warnings'] = _clean_warnings(warnings)
 
 
 def match_url(url):
     """Guess the connector from a URL (used when migrating the old registry): a prefix match once any
     trailing '/' is dropped."""
     wanted = (url or '').strip().rstrip('/')
-    if not wanted:
-        return None
-    for connector in load().values():
-        base = (connector.get('url') or '').strip().rstrip('/')
-        if base and (wanted == base or wanted.startswith(base + '/')):
-            return connector['id']
-    return None
+    found = (con['id'] for con in (load().values() if wanted else ()) if _serves(con, wanted))
+    return next(found, None)
+
+
+def _serves(connector, wanted) -> bool:
+    """`wanted` is the connector's fixed url or a path below it."""
+    base = (connector.get('url') or '').strip().rstrip('/')
+    return bool(base) and (wanted == base or wanted.startswith(base + '/'))
 
 
 def _auth_fields(connector):
@@ -392,17 +404,15 @@ def _placeholder(key) -> str:
 
 def build_headers(connector, secrets):
     """Real headers from the auth.fields templates (e.g. 'Authorization: Bearer {api_key}')."""
-    values = secrets or {}
-    headers = {}
+    typed = secrets or {}
+    out = {}
     for field in _auth_fields(connector):
         template, key = field.get('header'), field.get('key')
-        if not template or not key:
-            continue
-        name, _, value = template.partition(':')
-        name = name.strip()
-        if name:
-            headers[name] = value.strip().replace(_placeholder(key), str(values.get(key, '')))
-    return headers
+        if template and key:
+            head, _, tail = template.partition(':')
+            if head.strip():
+                out[head.strip()] = tail.strip().replace(_placeholder(key), str(typed.get(key, '')))
+    return out
 
 
 def build_url(connector, secrets):
@@ -420,19 +430,16 @@ def build_url(connector, secrets):
     if not template:
         return ''
     url = template
-    values = secrets or {}
+    typed = secrets or {}
     for field in _auth_fields(connector):
         key = field.get('key')
-        if not key or _placeholder(key) not in url:
-            continue
-        value = str(values.get(key, '')).strip()
-        if not value:
-            return ''  # a missing box must not produce a truncated URL
-        if field.get('url_base'):
-            value = normalize_base_url(value)
-            if not value:
-                return ''
-        url = url.replace(_placeholder(key), value)
+        if key and _placeholder(key) in url:
+            filled = str(typed.get(key, '')).strip()
+            if filled and field.get('url_base'):
+                filled = normalize_base_url(filled)
+            if not filled:
+                return ''  # a missing (or unusable) box must not produce a truncated URL
+            url = url.replace(_placeholder(key), filled)
     return '' if '{' in url else url
 
 
@@ -448,20 +455,25 @@ def normalize_base_url(raw):
     url = (raw or '').strip()
     if not url or re.search(r'\s', url):
         return ''  # whitespace means this is certainly not an address
-    if '://' not in url:
-        url = 'https://' + url
-    try:
-        parts = urlsplit(url)
-    except Exception:
-        return ''
-    if parts.scheme not in ('http', 'https') or not parts.hostname:
-        return ''
+    parts = _split_or_none(url if '://' in url else 'https://' + url, Exception)
     # urlsplit is lenient: almost any string yields a "hostname". Hold it to the characters of a
     # domain or IP (square brackets for IPv6), or a typo becomes a URL that only fails, obscurely,
     # at Test time.
-    if not _HOST_CHARS.fullmatch(parts.netloc):
-        return ''
-    return f'{parts.scheme}://{parts.netloc.lower()}'
+    usable = (
+        parts is not None
+        and parts.scheme in ('http', 'https')
+        and bool(parts.hostname)
+        and _HOST_CHARS.fullmatch(parts.netloc) is not None
+    )
+    return f'{parts.scheme}://{parts.netloc.lower()}' if usable else ''
+
+
+def _split_or_none(url, failure):
+    """urlsplit(url), or None when it raises `failure`."""
+    try:
+        return urlsplit(url)
+    except failure:
+        return None
 
 
 _TEMPLATE_KEY = re.compile(r'\{([A-Za-z0-9_]+)\}')
@@ -472,30 +484,30 @@ def _fill_tpl(node, vals):
 
     A string whose value is missing is DROPPED with its branch (an emptied dict or list goes too),
     rather than sending a raw "{profile}" to the server."""
-    missing = []
-    if isinstance(node, (dict, list)):
-        pairs = node.items() if isinstance(node, dict) else enumerate(node)
-        kept_items = []
-        for key, child in pairs:
-            filled, lacking = _fill_tpl(child, vals)
-            missing += lacking
-            if filled is not None:
-                kept_items.append((key, filled))
-        if isinstance(node, dict):
-            rebuilt = dict(kept_items)
-        else:
-            rebuilt = [filled for _, filled in kept_items]
-        return (rebuilt or None), missing
-    if not isinstance(node, str):
-        return node, missing
-    text = node
-    for key in _TEMPLATE_KEY.findall(node):
+    if isinstance(node, str):
+        return _fill_text(node, vals)
+    if not isinstance(node, (dict, list)):
+        return node, []
+    is_map = isinstance(node, dict)
+    survivors, missing = [], []
+    for slot, child in node.items() if is_map else enumerate(node):
+        filled, lacking = _fill_tpl(child, vals)
+        missing.extend(lacking)
+        if filled is not None:
+            survivors.append((slot, filled))
+    rebuilt = dict(survivors) if is_map else [filled for _, filled in survivors]
+    return (rebuilt or None), missing
+
+
+def _fill_text(text, vals):
+    """One template string filled: (text, []) or (None, [the first key with no value])."""
+    result = text
+    for key in _TEMPLATE_KEY.findall(text):
         value = str(vals.get(key, '') or '').strip()
         if not value:
-            missing.append(key)
-            return None, missing
-        text = text.replace(_placeholder(key), value)
-    return text, missing
+            return None, [key]
+        result = result.replace(_placeholder(key), value)
+    return result, []
 
 
 def build_inject_args(connector, secrets):
@@ -511,18 +523,16 @@ def build_inject_args(connector, secrets):
     Values come from the sign-in boxes the owner filled; an empty box falls back to the `default`
     declared in the catalog. A placeholder with no value DROPS its branch (no raw "{...}" is sent)."""
     template = (connector or {}).get('inject_args') or {}
-    if not template:
-        return {}
-    values = {}
-    typed = secrets or {}
-    for field in _auth_fields(connector):
-        key = field.get('key')
-        if not key:
-            continue
-        own = str(typed.get(key, '') or '').strip()
-        values[key] = own or str(field.get('default', '') or '').strip()
-    filled, _ = _fill_tpl(template, values)
-    return filled or {}
+    if template:
+        typed = secrets or {}
+        answers = {
+            field['key']: str(typed.get(field['key'], '') or '').strip()
+            or str(field.get('default', '') or '').strip()
+            for field in _auth_fields(connector)
+            if field.get('key')
+        }
+        template = _fill_tpl(template, answers)[0]
+    return template or {}
 
 
 def merge_inject_args(base, extra):
@@ -530,16 +540,17 @@ def merge_inject_args(base, extra):
 
     A deep merge over dicts, so the model can override one sub-branch (its own meta, say) without
     wiping the rest. Lists are left alone: replacing a whole list is a clear choice of the model."""
-    if not isinstance(extra, dict):
-        return base
-    merged = dict(base or {})
-    for key, default in extra.items():
-        if key not in merged:
-            merged[key] = default
-        elif isinstance(merged[key], dict) and isinstance(default, dict):
-            merged[key] = merge_inject_args(merged[key], default)
-        # otherwise the model already gave a value: keep it
-    return merged
+    if isinstance(extra, dict):
+        out = dict(base or {})
+        for key, default in extra.items():
+            mine = out.get(key)
+            if key not in out:
+                out[key] = default
+            elif isinstance(mine, dict) and isinstance(default, dict):
+                out[key] = merge_inject_args(mine, default)
+            # otherwise the model already gave a value: keep it
+        return out
+    return base
 
 
 def build_env(connector, secrets):
@@ -553,20 +564,21 @@ def build_env(connector, secrets):
     connection itself beats both (mcp_store.resolved sets the connection env first, then setdefault).
     This block spares the owner extra boxes asking for technical URLs, and spares them running a
     login command outside Naota."""
-    env = {}
     static_env = (connector or {}).get('env') or {}
-    for name, value in static_env.items():
-        if name and value not in (None, ''):
-            env[str(name)] = str(value)
+    result = {
+        str(name): str(value)
+        for name, value in static_env.items()
+        if name and value not in (None, '')
+    }
     typed = secrets or {}
     for field in _auth_fields(connector):
         env_name, key = field.get('env'), field.get('key')
-        if not env_name or not key or field.get('file'):
-            continue
-        value = str(typed.get(key, '') or '')
-        if value:
-            env[env_name] = value
-    return env
+        typed_value = (
+            str(typed.get(key, '') or '') if env_name and key and not field.get('file') else ''
+        )
+        if typed_value:
+            result[env_name] = typed_value
+    return result
 
 
 _MUC = {'read': 0, 'write': 1, 'danger': 2}
@@ -577,26 +589,19 @@ def _word_split(text) -> list:
 
 
 def _join_words(words, joined):
-    """Merge each multi-word app name of `joined` (e.g. "SHARE_POINT") into one word, left to right.
+    """`words` with every app name listed in `joined` (say "SHARE_POINT") glued into one word.
 
-    A tool slug is "<APP>_<VERB>_...", and an app name split on "_" can contain a verb: SharePoint
-    tools start with SHARE, a write verb, so every SharePoint read was classed danger. Merged, the
-    app name ("SHAREPOINT") matches no verb list. Only the exact consecutive words merge, so
-    SHARE_POINT_SHARE_FILE still keeps its own SHARE."""
+    Tool slugs read "<APP>_<VERB>_...", and an app name cut on "_" may hold a verb: each SharePoint
+    tool begins with SHARE, which is a write verb, so all SharePoint reads used to be classed
+    danger. Glued, "SHAREPOINT" sits in no verb list. Matching goes left to right over exact runs of
+    consecutive words only, so SHARE_POINT_SHARE_FILE keeps its second SHARE."""
     phrases = [parts for parts in (_word_split(name) for name in joined or []) if len(parts) > 1]
-    if not phrases:
-        return words
-    merged = []
-    at = 0
-    while at < len(words):
-        phrase = next((p for p in phrases if words[at : at + len(p)] == p), None)
-        if phrase is None:
-            merged.append(words[at])
-            at += 1
-        else:
-            merged.append(''.join(phrase))
-            at += len(phrase)
-    return merged
+    glued, at = [], 0
+    while phrases and at < len(words):
+        phrase = next((p for p in phrases if words[at : at + len(p)] == p), [words[at]])
+        glued.append(''.join(phrase))
+        at += len(phrase)
+    return glued if phrases else words
 
 
 def _matches_any(value: str, listed) -> bool:
@@ -642,11 +647,9 @@ def _class_by_call_rule(rule, args):
     type, or no list at all fails closed to the `else` level."""
     # A rule with no `items` is a gateway tool running ONE sub-action named at the top level of the
     # args (Hostinger 2.x `execute`: {"operation": ..., "params": ...}), so the args are the item.
-    items = _call_rule_items(rule, args)
-    if items is None:
-        return str(rule.get('else') or 'danger')
-    heaviest = 'read'
-    for item in items:
+    batch = _call_rule_items(rule, args)
+    heaviest = 'read' if batch is not None else str(rule.get('else') or 'danger')
+    for item in batch or ():
         level = _classify_sub_action(rule, item)
         if _MUC.get(level, 2) > _MUC.get(heaviest, 0):
             heaviest = level
@@ -655,10 +658,8 @@ def _class_by_call_rule(rule, args):
 
 def _call_rule_items(rule, args):
     """The sub-actions of one call under this rule, or None when the args have the wrong shape."""
-    items = args.get(rule['items']) if rule.get('items') else [args]
-    if isinstance(items, list) and items:
-        return items
-    return None
+    batch = args.get(rule['items']) if rule.get('items') else [args]
+    return batch if isinstance(batch, list) and batch else None
 
 
 def call_rule_floor(rule):
@@ -678,10 +679,7 @@ def call_rule(connector, tool):
     """The sub-action classing rule for a gateway tool, or None."""
     rules = (connector or {}).get('call_rules') or {}
     name = (tool or '').lower()
-    for pattern, rule in rules.items():
-        if fnmatch(name, str(pattern).lower()):
-            return rule
-    return None
+    return next((r for pattern, r in rules.items() if fnmatch(name, str(pattern).lower())), None)
 
 
 # ---- SQL reads on a server that enforces read-only itself --------------------------------
@@ -714,15 +712,10 @@ _DOLLAR_TAG = re.compile(r'\$([A-Za-z_][A-Za-z0-9_]*)?\$')
 def _closing_quote(sql: str, quote: str, start: int) -> int:
     """Index of the quote closing a literal opened just before `start` (a doubled quote is an escaped
     one), or -1 when it never closes."""
-    at = start
-    while True:
-        at = sql.find(quote, at)
-        if at < 0:
-            return -1
-        if at + 1 < len(sql) and sql[at + 1] == quote:
-            at += 2
-            continue
-        return at
+    at = sql.find(quote, start)
+    while at >= 0 and sql[at + 1 : at + 2] == quote:
+        at = sql.find(quote, at + 2)
+    return at
 
 
 def _sql_strip(sql: str) -> str:
@@ -770,36 +763,32 @@ def is_read_only_sql(sql) -> bool:
     """True only for ONE statement that reads: SELECT / WITH ... SELECT / EXPLAIN (not ANALYZE) /
     VALUES / TABLE, with no data-changing CTE, SELECT INTO, row lock or acting function. Anything
     unclear is False (fail closed)."""
-    body = _sql_strip(sql).strip()
-    while body.endswith(';'):
-        body = body[:-1].rstrip()
-    if not body or ';' in body or len(body) > 20000:
+    stmt = _sql_strip(sql).strip()
+    while stmt[-1:] == ';':
+        stmt = stmt[:-1].rstrip()
+    if not stmt or ';' in stmt or len(stmt) > 20000 or not _SQL_START.match(stmt):
         return False
-    if not _SQL_START.match(body):
-        return False
-    return not (_SQL_WRITE_WORDS.search(body) or _SQL_ACTING_FUNCS.search(body))
+    acts = _SQL_WRITE_WORDS.search(stmt) or _SQL_ACTING_FUNCS.search(stmt)
+    return acts is None
 
 
 def supabase_read_only(url) -> bool:
     """True when the URL is Supabase's official MCP server locked to read-only and to one project."""
-    try:
-        parts = urlsplit(str(url or '').strip())
-    except ValueError:
+    parts = _split_or_none(str(url or '').strip(), ValueError)
+    if parts is None or parts.scheme != 'https':
         return False
-    if parts.scheme != 'https' or (parts.hostname or '').lower() not in SUPABASE_MCP_HOSTS:
+    if (parts.hostname or '').lower() not in SUPABASE_MCP_HOSTS:
         return False
-    query = {name.lower(): values for name, values in parse_qs(parts.query).items()}
-    read_only = [str(v).strip().lower() for v in query.get('read_only', [])]
-    has_project = any(str(v).strip() for v in query.get('project_ref', []))
-    return read_only == ['true'] and has_project
+    params = {name.lower(): values for name, values in parse_qs(parts.query).items()}
+    lock = [str(v).strip().lower() for v in params.get('read_only', [])]
+    return lock == ['true'] and any(str(v).strip() for v in params.get('project_ref', []))
 
 
 def with_server_read_only(connector, conn):
     """`connector` plus `sql_read_tools` when this connection's server enforces read-only itself;
     otherwise unchanged."""
-    if not supabase_read_only((conn or {}).get('url')):
-        return connector
-    return {**(connector or {}), 'sql_read_tools': ['execute_sql']}
+    locked = supabase_read_only((conn or {}).get('url'))
+    return {**(connector or {}), 'sql_read_tools': ['execute_sql']} if locked else connector
 
 
 def classify(connector, tool, args=None):
@@ -807,66 +796,68 @@ def classify(connector, tool, args=None):
 
     With args=None (at tools/list) a multi-action tool counts as 'read' for now so it can still be
     LISTED; the real block happens at tools/call, once the args are there."""
-    c = connector or {}
-    meta = c.get('tool_meta') or {}
+    con = connector or {}
+    meta = con.get('tool_meta') or {}
     name = (tool or '').lower()
+    has_args = isinstance(args, dict)
 
     def listed(patterns):
         return any(fnmatch(name, str(p).lower()) for p in (patterns or []))
 
     if listed(meta.get('read')):
         return 'read'
-    if name in [str(x).lower() for x in (c.get('sql_read_tools') or [])]:
+    if name in [str(x).lower() for x in (con.get('sql_read_tools') or [])]:
         # Listed only when the server itself runs read-only (see `with_server_read_only`): listing it
         # is safe, and a call is a read only for one plain SELECT. Any other query keeps the old
         # class, so Read only still blocks it.
-        if not isinstance(args, dict) or is_read_only_sql(args.get('query', args.get('sql'))):
-            return 'read'
-        return 'write'
+        plain_select = not has_args or is_read_only_sql(args.get('query', args.get('sql')))
+        return 'read' if plain_select else 'write'
 
     # A GATEWAY tool (e.g. COMPOSIO_MULTI_EXECUTE_TOOL) runs a BATCH of sub-actions, each named in
     # the args (tools[].tool_slug). Classing it by the gateway's own name leaves two bad choices:
     # danger (Read only could read nothing: Naota was once left with only Composio's search and
     # could not read a connected calendar) or read (a send-mail slips through). `call_rules` classes
-    # EACH sub-action and takes the heaviest.
-    rule = call_rule(c, tool)
+    # EACH sub-action and takes the heaviest; while LISTING (no args) the lightest possible counts.
+    rule = call_rule(con, tool)
     if rule is not None:
-        if not isinstance(args, dict):
-            return call_rule_floor(
-                rule
-            )  # while LISTING: the lightest possible; the real block is at call
-        return _class_by_call_rule(rule, args)
+        return _class_by_call_rule(rule, args) if has_args else call_rule_floor(rule)
 
-    arg_rules = c.get('arg_rules') or {}
+    arg_rules = con.get('arg_rules') or {}
     param = arg_rules.get('param')
     # args=None (tools/list) falls through to the STATIC class (danger/write lists + heuristic). A
     # multi-action tool that wants listing at readonly has its schema checked by the hub (see
     # discover_all). A dict of args WITHOUT the param falls through as well (fail closed: pos_order
     # with no action is danger).
-    if param and isinstance(args, dict) and args.get(param) is not None:
-        action = str(args.get(param)).lower()
-        read_values = [str(x).lower() for x in arg_rules.get('read_values', [])]
-        read_prefixes = [str(x).lower() for x in arg_rules.get('read_prefixes', [])]
-        if action in read_values or any(action == p or action.startswith(p) for p in read_prefixes):
-            return 'read'
-        return 'danger' if listed(meta.get('danger')) else 'write'
+    if param and has_args and args.get(param) is not None:
+        return _class_by_arg(arg_rules, str(args.get(param)).lower(), listed(meta.get('danger')))
 
     if listed(meta.get('danger')):
         return 'danger'
     if listed(meta.get('write')):
         return 'write'
-    if param and not isinstance(args, dict):
+    if param and not has_args:
         return 'read'  # multi-action with no args yet: see the docstring
-    if any(hint in name for hint in WRITE_HINTS):
-        return 'write'
-    return 'read'
+    return 'write' if any(hint in name for hint in WRITE_HINTS) else 'read'
+
+
+def _class_by_arg(arg_rules, action, dangerous) -> str:
+    """Class of a multi-action tool from the value of its action argument."""
+
+    def lowered(key):
+        return [str(x).lower() for x in arg_rules.get(key, [])]
+
+    if action in lowered('read_values'):
+        return 'read'
+    if any(action == p or action.startswith(p) for p in lowered('read_prefixes')):
+        return 'read'
+    return 'danger' if dangerous else 'write'
 
 
 def effective_perm(perm, mode):
     """The EFFECTIVE permission: the stricter of the connection's perm and the mode's cap."""
-    perm = perm if perm in PERM_RANK else 'full'
+    own = perm if perm in PERM_RANK else 'full'
     cap = _MODE_CAP.get((mode or 'full').strip().lower(), 'full')
-    return perm if PERM_RANK[perm] <= PERM_RANK[cap] else cap
+    return min(own, cap, key=PERM_RANK.__getitem__)
 
 
 def _blocked_sub_actions(rule, args, effective) -> list:

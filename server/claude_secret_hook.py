@@ -1,93 +1,110 @@
-"""Hook PreToolUse giữ mọi lượt Claude Code tránh xa các file bí mật của Naota.
+"""Hook PreToolUse chặn mọi lượt Claude Code chạm vào file bí mật của Naota.
 
-Cố ý nằm ở module riêng: `claude_sdk_engine.py` bị ghim từng byte vào đúng mã nguồn mà đường trial
-native đã được kiểm định (docs/superpowers/evidence/2026-10-25-m5-native-qualification-cli310.json),
-nên giống claude_bg_wait.py và các lớp bọc trong claude_cli.py, file này bọc `ClaudeSDK._options` từ
-bên ngoài thay vì sửa nó. `claude_cli` cài nó ở chỗ dựng mọi engine Claude (chat, loop, nhắc việc, bot,
-Teams).
+Tách thành module riêng vì `claude_sdk_engine.py` phải giữ nguyên từng byte như mã nguồn mà
+đường trial native đã kiểm định
+(docs/superpowers/evidence/2026-10-25-m5-native-qualification-cli310.json). Vì thế, như
+claude_bg_wait.py và các lớp bọc trong claude_cli.py, ở đây bọc `ClaudeSDK._options` từ ngoài vào
+chứ không sửa nó. `claude_cli` cài lớp này ở nơi dựng mọi engine Claude (chat, loop, nhắc việc,
+bot, Teams).
 
-Hook hỏi secret_guard.check_tool ở mọi lời gọi tool (Bash, Read, Edit, Write, Grep, Glob...), ở mọi
-mức quyền, và từ chối lời gọi chạm tới settings.json trong thư mục trạng thái, .secret_key, phiên,
-token, nhật ký bảo mật hay đăng nhập gói. Mỗi lần từ chối được ghi vào nhật ký bảo mật. Bước Team có
-cổng giữ hook PreToolUse riêng của nó: hook này được thêm bên cạnh. Hồ sơ trial đã kiểm định
-(`trial_profile`) tự dựng options và không bị đụng tới."""
+Mỗi lời gọi tool (Bash, Read, Edit, Write, Grep, Glob...) ở mọi mức quyền đều được đưa qua
+secret_guard.check_tool; lời gọi đụng tới settings.json của thư mục trạng thái, .secret_key, phiên,
+token, nhật ký bảo mật hay thông tin đăng nhập gói bị từ chối và ghi vào nhật ký bảo mật. Bước Team
+có cổng vẫn giữ hook PreToolUse của nó, hook này chỉ đứng thêm phía trước. Hồ sơ trial đã kiểm định
+(`trial_profile`) tự dựng options nên không bị động tới."""
 
 from __future__ import annotations
 
 _MARK = '_naota_secret_hook'
+_EVENT = 'PreToolUse'
 
 
 def _deny(reason: str) -> dict:
-    decision = {
-        'hookEventName': 'PreToolUse',
-        'permissionDecision': 'deny',
-        'permissionDecisionReason': reason,
+    """Câu trả lời hook mang quyết định từ chối kèm lý do."""
+    return {
+        'hookSpecificOutput': dict(
+            hookEventName=_EVENT,
+            permissionDecision='deny',
+            permissionDecisionReason=reason,
+        )
     }
-    return {'hookSpecificOutput': decision}
 
 
-async def secret_guard_hook(input_data, tool_use_id, context):
-    """PreToolUse: từ chối lời gọi đọc hay ghi một file bí mật của Naota.
-
-    Chính bộ kiểm có lỗi thì cho qua: đây là dây báo động đặt thêm trên các rào khác, không bao giờ là
-    rào duy nhất."""
-    request = input_data or {}
+def _inspect(request):
+    """Hỏi secret_guard về lời gọi; trả (module, tên tool, đầu vào, kết quả) hoặc None khi lỗi."""
     try:
         import secret_guard
 
-        tool_name = str(request.get('tool_name') or '')
-        tool_input = request.get('tool_input') or {}
-        hit = secret_guard.check_tool(tool_name, tool_input)
-    except Exception:  # noqa: BLE001
+        name = str(request.get('tool_name') or '')
+        arguments = request.get('tool_input') or {}
+        verdict = secret_guard.check_tool(name, arguments)
+    except Exception:  # noqa: BLE001 - bộ kiểm hỏng thì cho qua
+        return None
+    return secret_guard, name, arguments, verdict
+
+
+async def secret_guard_hook(input_data, tool_use_id, context):
+    """PreToolUse: từ chối lời gọi đọc hoặc ghi file bí mật của Naota.
+
+    Khi chính bộ kiểm gặp lỗi thì để lời gọi đi qua: hook này là chuông báo đặt thêm trên các lớp
+    bảo vệ khác, không phải lớp duy nhất."""
+    inspected = _inspect(input_data or {})
+    if inspected is None or not inspected[3]:
         return {}
-    if not hit:
-        return {}
-    secret_guard.note_blocked(f'claude:{tool_name}', hit, str(tool_input)[:80])
-    return _deny(secret_guard.refusal(hit))
+    guard, name, arguments, verdict = inspected
+    guard.note_blocked(f'claude:{name}', verdict, str(arguments)[:80])
+    return _deny(guard.refusal(verdict))
 
 
 def _has_guard(matchers) -> bool:
-    return any(secret_guard_hook in (getattr(entry, 'hooks', None) or []) for entry in matchers)
+    """Danh sách matcher đã chứa hook này chưa."""
+    hook_lists = (getattr(matcher, 'hooks', None) or [] for matcher in matchers)
+    return any(secret_guard_hook in hooks for hooks in hook_lists)
 
 
 def add_to_options(opts):
-    """Thêm hook vào ClaudeAgentOptions đã dựng, đứng trước mọi hook PreToolUse đã có. Trả `opts`."""
-    if opts is None or not hasattr(opts, 'hooks'):
-        return opts
-    from claude_agent_sdk import HookMatcher
+    """Đặt hook lên đầu nhóm PreToolUse của ClaudeAgentOptions đã dựng; trả lại `opts`. Đã có thì
+    không đặt thêm."""
+    if opts is not None and hasattr(opts, 'hooks'):
+        from claude_agent_sdk import HookMatcher
 
-    hooks = dict(getattr(opts, 'hooks', None) or {})
-    existing = list(hooks.get('PreToolUse') or [])
-    if _has_guard(existing):
-        return opts
-    hooks['PreToolUse'] = [HookMatcher(matcher=None, hooks=[secret_guard_hook]), *existing]
-    opts.hooks = hooks
+        table = dict(getattr(opts, 'hooks', None) or {})
+        current = list(table.get(_EVENT) or [])
+        if not _has_guard(current):
+            table[_EVENT] = [HookMatcher(matcher=None, hooks=[secret_guard_hook])] + current
+            opts.hooks = table
     return opts
 
 
+def _build_wrapper(original):
+    """Hàm thay ClaudeSDK._options: gọi bản gốc rồi đặt hook, trừ khi đang chạy trial kiểm định."""
+
+    def wrapped_options(self):
+        result = original(self)
+        if getattr(self, 'trial_profile', None) is None:
+            try:
+                result = add_to_options(result)
+            except Exception:  # noqa: BLE001 - bộ kiểm không được làm hỏng lúc bắt đầu lượt
+                pass
+        return result
+
+    setattr(wrapped_options, _MARK, True)
+    wrapped_options.__wrapped__ = original
+    return wrapped_options
+
+
 def install() -> bool:
-    """Bọc ClaudeSDK._options một lần; gọi lại không sao. False khi SDK đã cài không có hook PreToolUse.
+    """Bọc ClaudeSDK._options một lần, gọi lại vẫn an toàn. Trả False khi SDK đang cài không hỗ trợ
+    hook PreToolUse.
 
-    Chỉ xét lớp ngoài cùng: lớp bọc nào khác cài sau thì hook này bọc lại lên trên, để luôn ở ngoài."""
-    import claude_sdk_engine as eng
+    Chỉ nhìn lớp ngoài cùng: lớp bọc khác cài sau sẽ bị hook này bọc thêm lên trên, để nó luôn
+    nằm ngoài cùng."""
+    import claude_sdk_engine
 
-    sdk = eng.ClaudeSDK
-    if getattr(sdk._options, _MARK, False):
+    target = claude_sdk_engine.ClaudeSDK
+    if getattr(target._options, _MARK, False):
         return True
-    if not sdk.pre_tool_hooks_supported():
-        return False
-    inner = sdk._options
-
-    def _options(self):
-        built = inner(self)
-        if getattr(self, 'trial_profile', None) is not None:
-            return built
-        try:
-            return add_to_options(built)
-        except Exception:  # noqa: BLE001 - bộ kiểm không bao giờ được chặn một lượt bắt đầu
-            return built
-
-    setattr(_options, _MARK, True)
-    _options.__wrapped__ = inner
-    sdk._options = _options
-    return True
+    supported = bool(target.pre_tool_hooks_supported())
+    if supported:
+        target._options = _build_wrapper(target._options)
+    return supported

@@ -4,7 +4,7 @@
 ``executed``, ``closed`` and ``workspaces`` on the test case, so callers set those first.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import asyncio
 import hashlib
@@ -53,7 +53,11 @@ def simulated_engine_events(pin, trial_id, receipt):
             'content': SIMULATED_ARTIFACT,
             'hash': hashlib.sha256(SIMULATED_ARTIFACT.encode()).hexdigest(),
         },
-        {'type': 'installation_receipt', 'receipt': receipt, 'hash': IM._hash(receipt)},
+        {
+            'type': 'installation_receipt',
+            'receipt': receipt,
+            'hash': IM._hash(receipt),
+        },
         {
             'type': 'terminal',
             'subtype': 'success',
@@ -61,6 +65,14 @@ def simulated_engine_events(pin, trial_id, receipt):
             'artifact_status': 'observed',
         },
     ]
+
+
+def worker_frame(identity, sequence, kind, **fields):
+    """One version 1 worker packet stamped with the workspace identity."""
+    packet = {'version': 1, 'sequence': sequence, 'type': kind}
+    packet.update(identity)
+    packet.update(fields)
+    return packet
 
 
 def mandatory_verdict(trial_report, check_id):
@@ -74,54 +86,60 @@ def history_cannot_warm(host, reason):
 
 
 class ViewExecutionTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-    owned_service = next_fixtures.ViewNextTests.owned_service
-    admit = next_fixtures.ViewNextTests.admit
+    # Borrowed from the next-cell tests; other suites read them off this class too.
+    _donor = next_fixtures.ViewNextTests
+    owned_service = _donor.owned_service
+    admit = _donor.admit
 
     def view_adapter_factory(self, pin, *, workspace_root, before_engine_start):
-        case = self
+        harness = self
+        profile_pin = {key: pin[key] for key in PIN_PROFILE_KEYS}
 
-        class SimulatedAdapter:
+        def installation_receipt(manifest, workspace):
+            broker = SB.FixtureBroker(manifest['case']['fixtures'], manifest['grant_hash'])
+            profile = native.TrialProfile(profile_pin, broker, SB.trial_system_prompt(manifest))
+            profile.bind_installation(manifest, workspace, CAPABILITY_HASH)
+            return profile.installation_receipt(f'simulated-view-{harness.executed}')
+
+        class ScriptedEngineAdapter:
+            """Plays a fixed, successful engine run; no model is ever contacted."""
+
             def verify(self):
                 return supported_capability()
 
             async def execute(self, native_request, workspace):
-                case.executed += 1
+                harness.executed += 1
                 trial_id = native_request['trial_id']
                 identity = {key: workspace[key] for key in WORKSPACE_IDENTITY_KEYS}
-
-                def frame(sequence, kind, **fields):
-                    return {'version': 1, 'sequence': sequence, 'type': kind, **identity, **fields}
-
+                trials = harness.trials
                 try:
-                    case.workspaces[trial_id] = workspace
-                    manifest = case.trials.workspace.validate(workspace)
-                    stored = case.trials.get(case.owner, trial_id)
-                    case.assertEqual(manifest['effective_view'], stored['request']['view'])
-                    profile = native.TrialProfile(
-                        {key: pin[key] for key in PIN_PROFILE_KEYS},
-                        SB.FixtureBroker(manifest['case']['fixtures'], manifest['grant_hash']),
-                        SB.trial_system_prompt(manifest),
-                    )
-                    profile.bind_installation(manifest, workspace, CAPABILITY_HASH)
-                    receipt = profile.installation_receipt('simulated-view-' + str(case.executed))
-                    yield frame(1, 'worker_ready', capability_hash=CAPABILITY_HASH)
+                    harness.workspaces[trial_id] = workspace
+                    manifest = trials.workspace.validate(workspace)
+                    request_view = trials.get(harness.owner, trial_id)['request']['view']
+                    harness.assertEqual(manifest['effective_view'], request_view)
+                    receipt = installation_receipt(manifest, workspace)
+                    yield worker_frame(identity, 1, 'worker_ready', capability_hash=CAPABILITY_HASH)
 
                     await before_engine_start()
-                    # The runner must have stamped engine_at on the ledger call before it
-                    # lets the engine start.
-                    stored = await asyncio.to_thread(case.trials.get, case.owner, trial_id)
-                    call_id = stored['attempts'][0]['call_id']
-                    case.assertIsNotNone(CallLedger(case.assets.store).get(call_id)['engine_at'])
-                    yield frame(2, 'engine_start_requested')
+                    # By now the runner has to have stamped engine_at on the ledger call;
+                    # starting the engine without it would be a bookkeeping hole.
+                    current = await asyncio.to_thread(trials.get, harness.owner, trial_id)
+                    ledger_call = CallLedger(harness.assets.store).get(
+                        current['attempts'][0]['call_id']
+                    )
+                    harness.assertIsNotNone(ledger_call['engine_at'])
+                    yield worker_frame(identity, 2, 'engine_start_requested')
 
-                    events = simulated_engine_events(pin, trial_id, receipt)
-                    for sequence, event in enumerate(events, 3):
-                        yield frame(sequence, 'engine_event', event=event)
-                    yield frame(8, 'worker_complete', fixture_events=[], tool_denials=[])
+                    scripted = simulated_engine_events(pin, trial_id, receipt)
+                    for offset, event in enumerate(scripted):
+                        yield worker_frame(identity, 3 + offset, 'engine_event', event=event)
+                    yield worker_frame(
+                        identity, 8, 'worker_complete', fixture_events=[], tool_denials=[]
+                    )
                 finally:
-                    case.closed += 1
+                    harness.closed += 1
 
-        return SimulatedAdapter()
+        return ScriptedEngineAdapter()
 
     def run_one_cell(self, service, position):
         with patch.object(native.ClaudeTrialAdapter, 'verify', return_value=supported_capability()):
@@ -137,7 +155,7 @@ class ViewExecutionTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase
     async def test_simulated_pair_runs_the_real_pipeline_but_never_earns_a_pass(
         self,
     ):
-        service, metadata = self.owned_service()
+        service, _metadata = self.owned_service()
         self.trials = service.trials
         self.executed = 0
         self.closed = 0

@@ -1,18 +1,19 @@
-/* voice-lang.js - the "Auto by language" Edge voice of the basic call path. A pure module.
-
-   The voice follows the language of the TEXT being read, recognised by its script: Vietnamese diacritics, kana,
-   Han, Hangul, Thai, Cyrillic, otherwise Latin. Whisper's language is no use here: recognition is pinned to the UI
-   language (vi-VN or en-US) so Whisper never mistranslates a short Vietnamese sentence, and so its "language" field
-   only ever repeats that hint. Besides, the speaker has to pronounce the reply, not the question.
-
-   Against flapping: a chunk of fewer than 3 words never changes the voice ("OK.", "Dạ."), and a new language has to
-   hold for 2 chunks in a row unless the chunk is long (6 words or more). */
-(function () {
+// Picks the Edge voice for the "Auto by language" option of the basic call path. No DOM here.
+//
+// What decides the voice is the script of the text about to be read aloud: Vietnamese tone marks,
+// kana, Han, Hangul, Thai, Cyrillic, and plain Latin for the rest. The language Whisper reports is
+// useless for this: recognition is locked to the UI language (vi-VN or en-US) so a short Vietnamese
+// sentence is never mistranslated, which means that field just echoes the lock. And the speaker
+// reads the reply, not the question, so the reply is what counts.
+//
+// To stop the voice jumping back and forth: a chunk under 3 words ("OK.", "Dạ.") never changes it,
+// and a new language must show up in 2 chunks running, unless one chunk is 6 words or longer.
+(() => {
 	'use strict';
 
-	// language -> Edge voice. Latin text that is not Vietnamese goes to Emma, a multilingual voice that also reads
-	// French, Spanish and German properly.
-	var VOICES = {
+	// Language code to Edge voice. Latin text that is not Vietnamese is read by Emma, a multilingual
+	// voice that handles French, Spanish and German well too.
+	const VOICES = {
 		vi: 'vi-VN-HoaiMyNeural',
 		en: 'en-US-EmmaMultilingualNeural',
 		ja: 'ja-JP-NanamiNeural',
@@ -21,138 +22,133 @@
 		th: 'th-TH-PremwadeeNeural',
 		ru: 'ru-RU-SvetlanaNeural',
 	};
-	var MIN_WORDS = 3;
-	var STRONG_WORDS = 6;
-	var VI_SHARE = 0.06;
+	const SHORT_CHUNK_WORDS = 3; // fewer words than this never move the voice
+	const LONG_CHUNK_WORDS = 6; // this many words move it straight away
+	const SHARED_MARK_RATIO = 0.06;
 
-	// letters no Latin-script language but Vietnamese uses (đ, ư, ơ and the stacked tone marks)
-	var VI_ONLY = /[đĐưƯơƠăĂ]|[ạảấầẩẫậắằẳẵặẹẻẽếềểễệỉĩịọỏốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]/i;
-	// marks Vietnamese has in common with French or Spanish ("Chào anh, em là Naota." carries only à); dense
-	// enough, and with no letter those languages have and Vietnamese lacks, they still point to Vietnamese
-	var VI_SHARED = /[àáâãèéêìíòóôõùúý]/gi;
-	var NOT_VI = /[çœëïÿñßüöä¿¡]/i;
-	var LATIN_LETTER = /[A-Za-z\u00c0-\u024f\u1e00-\u1eff]/g;
-	// script -> language, checked in this order; kana appears only in Japanese, so it goes before Han
-	var SCRIPTS = [
-		[/[぀-ヿ]/g, 'ja'],
-		[/[가-힯]/g, 'ko'],
-		[/[฀-๿]/g, 'th'],
-		[/[㐀-鿿]/g, 'zh'],
+	// Letters that, among Latin-script languages, only Vietnamese writes.
+	const VIETNAMESE_ONLY = /[đĐưƯơƠăĂ]|[ạảấầẩẫậắằẳẵặẹẻẽếềểễệỉĩịọỏốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]/i;
+	// Marks Vietnamese shares with French or Spanish. "Chào anh, em là Naota." has nothing but à, so
+	// when these are frequent enough and no letter foreign to Vietnamese appears, it is Vietnamese.
+	const SHARED_MARKS = /[àáâãèéêìíòóôõùúý]/gi;
+	const FOREIGN_LATIN =
+		/[\u00e7\u0153\u00eb\u00ef\u00ff\u00f1\u00df\u00fc\u00f6\u00e4\u00bf\u00a1]/i;
+	const ANY_LATIN = /[A-Za-z\u00c0-\u024f\u1e00-\u1eff]/g;
+	const ASCII_LETTER = /[A-Za-z]/g;
+	const CYRILLIC = /[\u0400-\u04ff]/g;
+	const DENSE_CHAR = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/g;
+	const WORD_RUN = /[A-Za-z\u00c0-\u024f\u1e00-\u1eff\u0400-\u04ff]+/g;
+	const LATIN_TOKEN = /[A-Za-z\u00c0-\u024f\u1e00-\u1eff]+(?:['\u2019][A-Za-z]+)*/g;
+	const NON_ASCII = /[\u0080-\uffff]/;
+
+	// Checked top to bottom. Kana is only ever Japanese, so it has to win over Han.
+	const SCRIPT_ORDER = [
+		['ja', /[\u3040-\u30ff]/],
+		['ko', /[\uac00-\ud7af]/],
+		['th', /[\u0e00-\u0e7f]/],
+		['zh', /[\u3400-\u9fff]/],
 	];
 
-	function count(re, text) {
-		var found = text.match(re);
-		return found ? found.length : 0;
-	}
+	const asText = (value) => String(value || '');
+	const hits = (pattern, text) => (text.match(pattern) || []).length;
 
-	// An estimate of spoken words: Latin words, plus CJK and Thai characters counted two to a word.
+	// Rough count of spoken words: each Latin or Cyrillic word is one, CJK and Thai characters go two
+	// to a word.
 	function words(text) {
-		var plain = String(text || '');
-		var dense = count(/[぀-ヿ㐀-鿿가-힯฀-๿]/g, plain);
-		var latin = count(/[A-Za-zÀ-ɏḀ-ỿЀ-ӿ]+/g, plain);
-		return latin + Math.ceil(dense / 2);
+		const source = asText(text);
+		return hits(WORD_RUN, source) + Math.ceil(hits(DENSE_CHAR, source) / 2);
 	}
 
 	function looksVietnamese(text) {
-		if (VI_ONLY.test(text)) return true;
-		var letters = count(LATIN_LETTER, text);
-		return !!letters && !NOT_VI.test(text) && count(VI_SHARED, text) / letters >= VI_SHARE;
+		if (VIETNAMESE_ONLY.test(text)) return true;
+		const latin = hits(ANY_LATIN, text);
+		if (latin === 0 || FOREIGN_LATIN.test(text)) return false;
+		return hits(SHARED_MARKS, text) / latin >= SHARED_MARK_RATIO;
 	}
 
 	function detect(text) {
-		var plain = String(text || '');
-		for (var i = 0; i < SCRIPTS.length; i++) {
-			if (count(SCRIPTS[i][0], plain)) return SCRIPTS[i][1];
-		}
-		if (count(/[Ѐ-ӿ]/g, plain) > count(/[A-Za-z]/g, plain)) return 'ru';
-		if (looksVietnamese(plain)) return 'vi';
-		return count(LATIN_LETTER, plain) ? 'en' : '';
+		const source = asText(text);
+		const script = SCRIPT_ORDER.find((entry) => entry[1].test(source));
+		if (script) return script[0];
+		if (hits(CYRILLIC, source) > hits(ASCII_LETTER, source)) return 'ru';
+		if (looksVietnamese(source)) return 'vi';
+		return hits(ANY_LATIN, source) > 0 ? 'en' : '';
 	}
 
-	// The language of a WHOLE message, for read aloud (owner): an answer written in English is read in English, one
-	// written in Vietnamese keeps the Vietnamese way of saying English words. The server applies the same rule
-	// (phien_am.is_english_text). Words missing from the list also stand alone in Vietnamese: "to", "in", "do",
-	// "so", "no", "an", "a", "me", "he".
-	var ENGLISH_MARKERS = {};
-	[
-		'the is are was were been will would can could should does did have has had not',
-		'of for with from and but if than then that this these those there here',
-		"you your yours we our they their them it's its i'm i've i'll don't doesn't can't",
-		'what when where why how who which please just also very about into over',
-	]
-		.join(' ')
-		.split(' ')
-		.forEach(function (word) {
-			ENGLISH_MARKERS[word] = 1;
-		});
+	// Short English words that give an English message away. Read aloud (owner) uses the language of
+	// the WHOLE message: an English answer is read as English, a Vietnamese one keeps the Vietnamese
+	// way of saying the English words in it. phien_am.is_english_text on the server follows the same
+	// rule. Left out on purpose because they are also Vietnamese words: to, in, do, so, no, an, a, me,
+	// he.
+	const ENGLISH_MARKERS = Object.fromEntries(
+		[
+			'the is are was were been will would can could should does did have has had not',
+			'of for with from and but if than then that this these those there here',
+			"you your yours we our they their them it's its i'm i've i'll don't doesn't can't",
+			'what when where why how who which please just also very about into over',
+		]
+			.flatMap((line) => line.split(' '))
+			.map((word) => [word, 1]),
+	);
 
 	function messageLang(text) {
-		var plain = String(text || '');
-		var tokens = plain.match(/[A-Za-z\u00c0-\u024f\u1e00-\u1eff]+(?:['\u2019][A-Za-z]+)*/g) || [];
-		var accented = 0;
-		var markers = 0;
-		tokens.forEach(function (token) {
-			if (/[^\x00-\x7f]/.test(token)) accented++;
-			if (ENGLISH_MARKERS[token.toLowerCase().replace('\u2019', "'")]) markers++;
-		});
-		if (markers >= 2 && markers >= accented) return 'en';
-		return accented && detect(plain) === 'vi' ? 'vi' : '';
-	}
-
-	// The `en` value read aloud sends to /tts: "1" for an English message, "0" for Vietnamese, "" when unsure.
-	var FLAGS = { en: '1', vi: '0' };
-	function englishFlag(text) {
-		return FLAGS[messageLang(text)] || '';
-	}
-
-	function voiceFor(lang, fallback) {
-		return VOICES[lang] || fallback || VOICES.en;
-	}
-
-	// One tracker per NaotaVoice. `start` is the language used until something is detected.
-	function Tracker(start) {
-		this.lang = VOICES[start] ? start : 'vi';
-		this.candidate = '';
-		// the same chunk is asked for twice in a row (preload, then play): work it out once
-		this._lastKey = null;
-		this._lastVoice = '';
-	}
-
-	Tracker.prototype.reset = function (start) {
-		if (VOICES[start]) this.lang = start;
-		this.candidate = '';
-		this._lastKey = null;
-	};
-
-	Tracker.prototype.pick = function (text) {
-		var key = String(text || '');
-		if (key === this._lastKey) return this._lastVoice;
-		var heard = detect(key);
-		var size = words(key);
-		if (heard === this.lang) {
-			this.candidate = '';
-		} else if (heard && size >= MIN_WORDS) {
-			if (size >= STRONG_WORDS || this.candidate === heard) {
-				this.lang = heard;
-				this.candidate = '';
-			} else {
-				this.candidate = heard;
-			}
+		const source = asText(text);
+		let marked = 0;
+		let english = 0;
+		for (const token of source.match(LATIN_TOKEN) || []) {
+			if (NON_ASCII.test(token)) marked += 1;
+			if (ENGLISH_MARKERS[token.toLowerCase().replace('\u2019', "'")]) english += 1;
 		}
-		this._lastKey = key;
-		this._lastVoice = voiceFor(this.lang);
-		return this._lastVoice;
-	};
+		if (english >= 2 && english >= marked) return 'en';
+		if (marked > 0 && detect(source) === 'vi') return 'vi';
+		return '';
+	}
 
-	var api = {
-		VOICES: VOICES,
-		detect: detect,
-		messageLang: messageLang,
-		englishFlag: englishFlag,
-		words: words,
-		voiceFor: voiceFor,
-		Tracker: Tracker,
-	};
+	// Value of the `en` parameter read aloud passes to /tts: "1" English, "0" Vietnamese, "" unsure.
+	const TTS_FLAG = { en: '1', vi: '0' };
+	const englishFlag = (text) => TTS_FLAG[messageLang(text)] || '';
+
+	const voiceFor = (lang, fallback) => VOICES[lang] || fallback || VOICES.en;
+
+	// Each NaotaVoice keeps one of these. `start` is the language spoken until a chunk says otherwise.
+	class Tracker {
+		constructor(start) {
+			this.lang = VOICES[start] ? start : 'vi';
+			this.candidate = '';
+			// Every chunk is asked for twice back to back (preload, then play), so remember the last one.
+			this._memoText = null;
+			this._memoVoice = '';
+		}
+
+		reset(start) {
+			if (VOICES[start]) this.lang = start;
+			this.candidate = '';
+			this._memoText = null;
+		}
+
+		_follow(heard, size) {
+			if (heard === this.lang) {
+				this.candidate = '';
+				return;
+			}
+			if (!heard || size < SHORT_CHUNK_WORDS) return;
+			const switchNow = size >= LONG_CHUNK_WORDS || heard === this.candidate;
+			if (switchNow) this.lang = heard;
+			this.candidate = switchNow ? '' : heard;
+		}
+
+		pick(text) {
+			const chunk = asText(text);
+			if (chunk !== this._memoText) {
+				this._follow(detect(chunk), words(chunk));
+				this._memoText = chunk;
+				this._memoVoice = voiceFor(this.lang);
+			}
+			return this._memoVoice;
+		}
+	}
+
+	const api = { VOICES, detect, messageLang, englishFlag, words, voiceFor, Tracker };
 	if (typeof window !== 'undefined') window.NaotaVoiceLang = api;
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

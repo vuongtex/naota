@@ -1,4 +1,6 @@
-"""Owner-scoped authoring metadata, read cold: no bodies, settings or engines are ever loaded."""
+"""Read-only authoring metadata scoped to one owner.
+
+Only ids, hashes and states are read here; candidate bodies, settings and engines stay untouched."""
 
 from __future__ import annotations
 
@@ -10,8 +12,8 @@ import improvement_cases as IC
 import improvement_store as IM
 from improvement_trial_records import _brain
 
-# Columns copied as they are into the public view of a candidate.
-_PUBLIC_FIELDS = (
+# Candidate columns that appear unchanged in the public view.
+_COPIED_FIELDS = (
     'context_id',
     'experiment_id',
     'target_id',
@@ -26,11 +28,11 @@ _PUBLIC_FIELDS = (
     'semantic_status',
     'created_at',
 )
-_AUTHORITY_COLUMNS = (
+_AUTHORITY_SELECT = (
     'SELECT a.*,g.generation,g.status,g.revoked_at FROM improvement_candidate_authorities a '
     'JOIN improvement_candidate_authority_grants g ON g.authority_id=a.id AND g.brain_id=a.brain_id '
 )
-_CONTEXTS_QUERY = (
+_CONTEXT_PAGE = (
     'SELECT c.*,g.generation AS grant_generation,g.status AS grant_status,'
     't.id AS target_id,t.generation AS current_generation '
     'FROM improvement_trial_contexts c '
@@ -41,14 +43,28 @@ _CONTEXTS_QUERY = (
     'AND EXISTS(SELECT 1 FROM json_each(c.target_generations_json) WHERE key=t.id) '
     'ORDER BY c.id LIMIT ?'
 )
-_REVOKE_EVENT = 'candidate_authority_revoke'
+_REVOKE_OPERATION = 'candidate_authority_revoke'
+
+
+_AUTHORITY_FIELDS = ('kind', 'generation', 'status', 'start', 'end', 'before_hash', 'after_hash')
+_MISSING_GRANT = {'generation': None, 'status': 'unavailable'}
+# Prefer the active grant; among the rest, the most recently created one.
+_BEST_AUTHORITY = (
+    _AUTHORITY_SELECT + 'WHERE a.brain_id=? AND (a.id=? OR a.candidate_id=?) '
+    "ORDER BY CASE g.status WHEN 'active' THEN 0 ELSE 1 END,a.created_at DESC,a.id DESC"
+)
 
 
 def identifier(value):
-    """Return `value` when it is a well-formed record id, else raise ValueError."""
-    if type(value) is str and IC._ID.fullmatch(value):
-        return value
-    raise ValueError('invalid_candidate_identifier')
+    """Give back `value` if it is a well-formed record id; anything else is a ValueError."""
+    well_formed = type(value) is str and IC._ID.fullmatch(value)
+    if not well_formed:
+        raise ValueError('invalid_candidate_identifier')
+    return value
+
+
+def _valid_skill_ref(ref):
+    return type(ref) is str and IM._SOURCE.fullmatch(ref) and ref.startswith('skills/')
 
 
 class CandidateRecords:
@@ -56,186 +72,170 @@ class CandidateRecords:
         if type(assets) is not IM.ImprovementStore:
             raise TypeError('concrete_candidate_records_required')
         self.assets = assets
-        self.store = assets.store
-        self.blobs = assets.blobs
+        self.store, self.blobs = assets.store, assets.blobs
 
     def _schema_at_least(self, version):
         return IM._schema_version(self.store) >= version
 
     def _reader(self):
-        """A connection with a read transaction open, closed when the block ends."""
-        connection = self.store._conn()
-        connection.execute('BEGIN')
-        return closing(connection)
+        """Open a connection inside a read transaction; leaving the `with` block closes it."""
+        db = self.store._conn()
+        db.execute('BEGIN')
+        return closing(db)
 
     @staticmethod
-    def _row(connection, brain, candidate_id):
-        found = connection.execute(
-            'SELECT * FROM improvement_skill_candidates WHERE id=? AND brain_id=?',
-            (candidate_id, brain),
-        ).fetchone()
-        if found is None:
+    def _row(db, brain_id, candidate_id):
+        query = 'SELECT * FROM improvement_skill_candidates WHERE id=? AND brain_id=?'
+        record = db.execute(query, (candidate_id, brain_id)).fetchone()
+        if record is None:
             raise PermissionError('candidate_unavailable')
-        return found
+        return record
 
     @staticmethod
-    def _authority(connection, brain, authority_id):
-        found = connection.execute(
-            _AUTHORITY_COLUMNS + 'WHERE a.id=? AND a.brain_id=?', (authority_id, brain)
-        ).fetchone()
-        if found is None:
+    def _authority(db, brain_id, authority_id):
+        query = _AUTHORITY_SELECT + 'WHERE a.id=? AND a.brain_id=?'
+        record = db.execute(query, (authority_id, brain_id)).fetchone()
+        if record is None:
             raise PermissionError('candidate_authority_unavailable')
-        return found
+        return record
 
     @staticmethod
-    def _authority_public(row):
-        view = {'authority_id': row['id']}
-        for key in ('kind', 'generation', 'status', 'start', 'end', 'before_hash', 'after_hash'):
-            view[key] = row[key]
-        return view
+    def _authority_public(record):
+        return {'authority_id': record['id'], **{name: record[name] for name in _AUTHORITY_FIELDS}}
 
-    def _public(self, connection, row):
-        view = {key: row[key] for key in _PUBLIC_FIELDS}
-        view['candidate_id'] = row['id']
-        view['keep_base'] = row['content_hash'] == row['base_hash']
-        # The active grant wins, then the newest one.
-        newest = connection.execute(
-            _AUTHORITY_COLUMNS + 'WHERE a.brain_id=? AND (a.id=? OR a.candidate_id=?) '
-            "ORDER BY CASE g.status WHEN 'active' THEN 0 ELSE 1 END,a.created_at DESC,a.id DESC",
-            (row['brain_id'], row['authority_id'], row['id']),
-        ).fetchone()
-        view['edit_authority'] = None if newest is None else self._authority_public(newest)
-        grant = connection.execute(
+    def _public(self, db, record):
+        brain_id = record['brain_id']
+        view = {name: record[name] for name in _COPIED_FIELDS}
+        view['candidate_id'] = record['id']
+        view['keep_base'] = record['content_hash'] == record['base_hash']
+        best = db.execute(_BEST_AUTHORITY, (brain_id, record['authority_id'], record['id']))
+        best = best.fetchone()
+        view['edit_authority'] = self._authority_public(best) if best is not None else None
+        context_grant = db.execute(
             'SELECT generation,status FROM improvement_trial_context_grants '
             'WHERE context_id=? AND brain_id=?',
-            (row['context_id'], row['brain_id']),
+            (record['context_id'], brain_id),
         ).fetchone()
-        if grant is None:
-            view['context_grant'] = {'generation': None, 'status': 'unavailable'}
-        else:
-            view['context_grant'] = dict(grant)
+        view['context_grant'] = dict(_MISSING_GRANT if context_grant is None else context_grant)
         return view
 
     def get(self, principal, candidate_id):
-        brain = _brain(principal)
+        owner_brain = _brain(principal)
         identifier(candidate_id)
         if not self._schema_at_least(4):
             raise PermissionError('candidate_unavailable')
-        with self._reader() as connection:
-            return self._public(connection, self._row(connection, brain, candidate_id))
+        with self._reader() as db:
+            record = self._row(db, owner_brain, candidate_id)
+            return self._public(db, record)
 
     def list(self, principal, experiment_id):
-        brain = _brain(principal)
+        owner_brain = _brain(principal)
         identifier(experiment_id)
         if not self._schema_at_least(4):
             return []
-        with self._reader() as connection:
-            ordered = connection.execute(
+        with self._reader() as db:
+            cursor = db.execute(
                 'SELECT * FROM improvement_skill_candidates WHERE brain_id=? AND experiment_id=? '
                 'ORDER BY ordinal',
-                (brain, experiment_id),
+                (owner_brain, experiment_id),
             )
-            return [self._public(connection, row) for row in ordered]
+            return [self._public(db, record) for record in cursor]
 
     @staticmethod
-    def _verified_contract(connection, brain, association, context):
-        """The contract manifest an association names, after checking it was not altered."""
-        stored = connection.execute(
+    def _verified_contract(db, brain_id, association, context):
+        """Load the contract manifest an association points at, refusing one that drifted."""
+        contract = db.execute(
             'SELECT contract_json,manifest_hash FROM improvement_contracts WHERE brain_id=? AND id=?',
-            (brain, association.get('contract_id')),
+            (brain_id, association.get('contract_id')),
         ).fetchone()
-        intact = (
-            stored is not None
-            and stored['manifest_hash'] == association.get('contract_hash')
-            and context['grant_hash'] == association.get('grant_hash')
-        )
-        if not intact:
+        if (
+            contract is None
+            or contract['manifest_hash'] != association.get('contract_hash')
+            or context['grant_hash'] != association.get('grant_hash')
+        ):
             raise IM.ConflictError('candidate_context_association_changed')
-        manifest = json.loads(stored['contract_json'])
-        if IM._hash(manifest) != stored['manifest_hash']:
-            raise IM.ConflictError('candidate_context_association_changed')
-        return manifest
+        manifest = json.loads(contract['contract_json'])
+        if IM._hash(manifest) == contract['manifest_hash']:
+            return manifest
+        raise IM.ConflictError('candidate_context_association_changed')
 
     @staticmethod
-    def _objectives(connection, brain, context):
-        """Public objective metadata only, read from the existing immutable association."""
-        by_contract = {}
-        events = connection.execute(
+    def _objectives(db, brain_id, context):
+        """Objective metadata of the context, taken from its immutable case-set associations."""
+        wanted = (context['id'], context['experiment_id'])
+        per_contract = {}
+        case_sets = db.execute(
             'SELECT result_json FROM improvement_events WHERE brain_id=? '
             "AND operation='owner_trial_case_set' ORDER BY id",
-            (brain,),
+            (brain_id,),
         )
-        for event in events:
-            association = json.loads(event[0])
-            same_context = association.get('context_id') == context['id']
-            same_experiment = association.get('experiment_id') == context['experiment_id']
-            if not (same_context and same_experiment):
+        for (result_json,) in case_sets:
+            association = json.loads(result_json)
+            if (association.get('context_id'), association.get('experiment_id')) != wanted:
                 continue
-            manifest = CandidateRecords._verified_contract(connection, brain, association, context)
-            contract_id = association['contract_id']
-            by_contract[contract_id] = {
-                'contract_id': contract_id,
-                'objective': manifest['objective'],
-            }
-        return list(by_contract.values())
+            manifest = CandidateRecords._verified_contract(db, brain_id, association, context)
+            key = association['contract_id']
+            per_contract[key] = {'contract_id': key, 'objective': manifest['objective']}
+        return list(per_contract.values())
 
-    def _context_item(self, connection, brain, row):
-        generations = json.loads(row['target_generations_json'])
+    def _context_item(self, db, brain_id, record):
+        target = record['target_id']
+        base_generations = json.loads(record['target_generations_json'])
         return {
-            'context_id': row['id'],
-            'experiment_id': row['experiment_id'],
-            'target_id': row['target_id'],
-            'created_at': row['created_at'],
-            'grant_status': row['grant_status'],
-            'generation': row['grant_generation'],
-            'base_generation': generations[row['target_id']],
-            'current_generation': row['current_generation'],
-            'objectives': self._objectives(connection, brain, row),
+            'context_id': record['id'],
+            'experiment_id': record['experiment_id'],
+            'target_id': target,
+            'created_at': record['created_at'],
+            'grant_status': record['grant_status'],
+            'generation': record['grant_generation'],
+            'base_generation': base_generations[target],
+            'current_generation': record['current_generation'],
+            'objectives': self._objectives(db, brain_id, record),
         }
 
     def contexts(self, principal, canonical_ref, *, cursor=None, limit=50):
-        brain = _brain(principal)
-        valid_ref = (
-            type(canonical_ref) is str
-            and IM._SOURCE.fullmatch(canonical_ref)
-            and canonical_ref.startswith('skills/')
-        )
-        valid_limit = type(limit) is int and 1 <= limit <= 100
-        if not (valid_ref and valid_limit):
+        owner_brain = _brain(principal)
+        limit_ok = type(limit) is int and 1 <= limit <= 100
+        if not (_valid_skill_ref(canonical_ref) and limit_ok):
             raise ValueError('invalid_candidate_context_request')
         if cursor is not None:
             identifier(cursor)
         if not self._schema_at_least(3):
             return {'items': [], 'next_cursor': None}
-        with self._reader() as connection:
-            page = connection.execute(
-                _CONTEXTS_QUERY, (canonical_ref, brain, cursor or '', limit + 1)
+        with self._reader() as db:
+            # One extra row tells whether another page follows.
+            fetched = db.execute(
+                _CONTEXT_PAGE, (canonical_ref, owner_brain, cursor or '', limit + 1)
             ).fetchall()
-            items = [self._context_item(connection, brain, row) for row in page[:limit]]
-            more = len(page) > limit
-            return {'items': items, 'next_cursor': items[-1]['context_id'] if more else None}
+            items = [self._context_item(db, owner_brain, record) for record in fetched[:limit]]
+            follow = items[-1]['context_id'] if len(fetched) > limit else None
+            return {'items': items, 'next_cursor': follow}
 
     def revoke_authority(self, principal, authority_id, *, expected_generation, event_key):
-        brain = _brain(principal)
+        owner_brain = _brain(principal)
         identifier(authority_id)
-        if type(expected_generation) is not int or expected_generation < 1:
+        generation_ok = type(expected_generation) is int and expected_generation >= 1
+        if not generation_ok:
             raise ValueError('invalid_candidate_generation')
         if not self._schema_at_least(4):
             raise PermissionError('candidate_authority_unavailable')
-        payload = {'authority_id': authority_id, 'expected_generation': expected_generation}
-        with self.store._Tx(self.store) as connection:
-            earlier = self.assets._replay(connection, brain, event_key, _REVOKE_EVENT, payload)
-            if earlier is not None:
-                return earlier
-            current = self._authority(connection, brain, authority_id)
-            if current['status'] != 'active' or current['generation'] != expected_generation:
+        request = {'authority_id': authority_id, 'expected_generation': expected_generation}
+        with self.store._Tx(self.store) as db:
+            replayed = self.assets._replay(db, owner_brain, event_key, _REVOKE_OPERATION, request)
+            if replayed is not None:
+                return replayed
+            authority = self._authority(db, owner_brain, authority_id)
+            still_current = (
+                authority['status'] == 'active' and authority['generation'] == expected_generation
+            )
+            if not still_current:
                 raise IM.ConflictError('candidate_authority_stale')
-            connection.execute(
+            db.execute(
                 'UPDATE improvement_candidate_authority_grants '
                 "SET status='revoked',generation=generation+1,revoked_at=? "
                 'WHERE authority_id=? AND brain_id=?',
-                (time.time(), authority_id, brain),
+                (time.time(), authority_id, owner_brain),
             )
-            outcome = self._authority_public(self._authority(connection, brain, authority_id))
-            self.assets._event(connection, principal, event_key, _REVOKE_EVENT, payload, outcome)
-            return outcome
+            revoked = self._authority_public(self._authority(db, owner_brain, authority_id))
+            self.assets._event(db, principal, event_key, _REVOKE_OPERATION, request, revoked)
+            return revoked

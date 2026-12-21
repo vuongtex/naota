@@ -18,6 +18,7 @@ with GitHub. Standard library only.
 from __future__ import annotations
 
 import contextlib
+import itertools
 import json
 import os
 import platform
@@ -28,7 +29,6 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import List, Optional
 
 
 def _say(vi: str, en: str) -> str:
@@ -55,9 +55,13 @@ BULK_GIT_TIMEOUT = 900
 
 
 def _hidden_console_flag() -> int:
-    if os.name != 'nt':
-        return 0
-    return subprocess.CREATE_NO_WINDOW
+    return subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+
+
+def _text_run(timeout: int) -> dict:
+    """subprocess.run options for a git call read back as text (the console flag is passed at each
+    call, where the Windows console check can see it)."""
+    return dict(capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
 
 
 def has_git() -> bool:
@@ -84,16 +88,11 @@ def _git_env() -> dict:
 
 def _git(root: str, *args, timeout: int = 30) -> subprocess.CompletedProcess:
     """`git -C <root> ...` as text. A failing git does not raise: read returncode and output."""
-    command = ['git', '-C', str(root), *args]
     return subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        encoding='utf-8',
-        errors='replace',
-        timeout=timeout,
-        creationflags=_hidden_console_flag(),
+        ['git', '-C', str(root), *args],
+        **_text_run(timeout),
         env=_git_env(),
+        creationflags=_hidden_console_flag(),
     )
 
 
@@ -103,13 +102,11 @@ def _out(proc) -> str:
 
 def is_git_checkout(root: str) -> bool:
     """True when <root> has a .git and git confirms it is inside a work tree."""
-    try:
-        if not (Path(root) / '.git').exists():
-            return False
-        probe = _git(root, 'rev-parse', '--is-inside-work-tree')
-    except Exception:
-        return False
-    return probe.returncode == 0 and 'true' in (probe.stdout or '').lower()
+    with contextlib.suppress(Exception):
+        if (Path(root) / '.git').exists():
+            probe = _git(root, 'rev-parse', '--is-inside-work-tree')
+            return probe.returncode == 0 and 'true' in (probe.stdout or '').lower()
+    return False
 
 
 # ------------------------------------------------------------------------------------------
@@ -152,13 +149,10 @@ ANH_MAX_MB_DEFAULT = 10  # cap per image; GitHub hard-blocks 100 MB, real photos
 
 def anh_max_bytes() -> int:
     """Largest single image (bytes) the image sync carries. NAOTA_SYNC_ANH_MAX_MB overrides it."""
-    megabytes = ANH_MAX_MB_DEFAULT
-    try:
+    override = 0
+    with contextlib.suppress(TypeError, ValueError):
         override = int(os.getenv('NAOTA_SYNC_ANH_MAX_MB', '') or 0)
-    except (TypeError, ValueError):
-        override = 0
-    if override > 0:
-        megabytes = override
+    megabytes = override if override > 0 else ANH_MAX_MB_DEFAULT
     return megabytes * 1024 * 1024
 
 
@@ -275,10 +269,10 @@ inbox/""".splitlines()
 )
 
 
-def _user_gitignore_lines(text: str) -> List[str]:
+def _user_gitignore_lines(text: str) -> list[str]:
     """The user's own lines of a .gitignore: Naota's block and any old template line removed,
     blank edges trimmed so the file does not grow a blank line on every rewrite."""
-    kept: List[str] = []
+    kept: list[str] = []
     inside_block = False
     for line in text.splitlines():
         marker = line.strip()
@@ -305,21 +299,22 @@ def _ensure_gitignore_lines(root) -> bool:
     Returns True when the file changed.
     """
     try:
-        path = Path(root) / '.gitignore'
-        current = path.read_text(encoding='utf-8') if path.exists() else ''
-        user_lines = _user_gitignore_lines(current)
-        wanted = _GITIGNORE
-        if user_lines:
-            wanted += '\n' + '\n'.join(user_lines) + '\n'
-        if wanted == current:
-            return False
+        return _rewrite_gitignore(Path(root) / '.gitignore')
+    except Exception as exc:
+        print(f'[gitignore] {root}: {type(exc).__name__}: {exc}', file=sys.stderr)
+    return False
+
+
+def _rewrite_gitignore(path: Path) -> bool:
+    current = path.read_text(encoding='utf-8') if path.exists() else ''
+    extra = _user_gitignore_lines(current)
+    wanted = _GITIGNORE + ('\n' + '\n'.join(extra) + '\n' if extra else '')
+    differs = wanted != current
+    if differs:
         # newline='\n' keeps LF on Windows; CRLF on a file committed as LF would show the whole
         # file as changed on a machine with core.autocrlf=false.
         path.write_text(wanted, encoding='utf-8', newline='\n')
-        return True
-    except Exception as exc:
-        print(f'[gitignore] {root}: {type(exc).__name__}: {exc}', file=sys.stderr)
-        return False
+    return differs
 
 
 # Same attachments-folder rule as media_gc.py and image_gen.py.
@@ -348,13 +343,11 @@ def untrack_media(root: str) -> int:
     untracked = 0
     try:
         for entry in sorted(os.listdir(root)):
-            if not os.path.isdir(os.path.join(root, entry)) or not _should_untrack(entry):
-                continue
+            candidate = os.path.isdir(os.path.join(root, entry)) and _should_untrack(entry)
             # Ask first: a folder with nothing tracked is skipped, so a clean brain counts 0.
-            if not _out(_git(root, 'ls-files', '--', entry)):
-                continue
-            _git(root, 'rm', '-r', '--cached', '--ignore-unmatch', '-q', '--', entry)
-            untracked += 1
+            if candidate and _out(_git(root, 'ls-files', '--', entry)):
+                _git(root, 'rm', '-r', '--cached', '--ignore-unmatch', '-q', '--', entry)
+                untracked += 1
     except Exception as exc:
         print(f'[untrack_media] {root}: {type(exc).__name__}: {exc}', file=sys.stderr)
     return untracked
@@ -385,8 +378,11 @@ def _refresh_existing_repo(root: str) -> None:
     rewrote = _ensure_gitignore_lines(root)
     gitignore_dirty = bool(_out(_git(root, 'status', '--porcelain', '--', '.gitignore')))
     inbox_tracked = bool(_out(_git(root, 'ls-files', '--', 'inbox')))
-    if not (rewrote or gitignore_dirty or inbox_tracked):
-        return
+    if rewrote or gitignore_dirty or inbox_tracked:
+        _commit_gitignore_fix(root)
+
+
+def _commit_gitignore_fix(root: str) -> None:
     with BrainLock(root, timeout=1.0) as lock:
         if getattr(lock, 'acquired', False):
             # Untrack right before the commit, inside the lock, so the staged removal is
@@ -426,10 +422,9 @@ def ensure_git_repo(root: str) -> dict:
 
 
 def working_tree_dirty(root: str) -> bool:
-    try:
+    with contextlib.suppress(Exception):
         return bool(_out(_git(root, 'status', '--porcelain')))
-    except Exception:
-        return False
+    return False
 
 
 def _porcelain_path(line: str) -> str:
@@ -440,21 +435,16 @@ def _porcelain_path(line: str) -> str:
     return path
 
 
-def changed_paths(root: str) -> List[str]:
+def changed_paths(root: str) -> list[str]:
     """Paths with uncommitted changes, for the learning diff-scope guard."""
-    try:
-        status = _git(root, 'status', '--porcelain')
-        found = []
-        for line in (status.stdout or '').splitlines():
-            path = _porcelain_path(line)
-            if path:
-                found.append(path.strip('"'))
-        return found
-    except Exception:
-        return []
+    with contextlib.suppress(Exception):
+        listing = (_git(root, 'status', '--porcelain').stdout or '').splitlines()
+        named = (_porcelain_path(line) for line in listing)
+        return [path.strip('"') for path in named if path]
+    return []
 
 
-def paths_within(paths: List[str], allowed_prefixes: List[str]) -> List[str]:
+def paths_within(paths: list[str], allowed_prefixes: list[str]) -> list[str]:
     """Paths that fall OUTSIDE every allowed prefix (empty list = all fine), compared as posix."""
     prefixes = [prefix.replace('\\', '/').rstrip('/') + '/' for prefix in allowed_prefixes]
 
@@ -465,22 +455,17 @@ def paths_within(paths: List[str], allowed_prefixes: List[str]) -> List[str]:
     return [path for path in paths if not allowed(path)]
 
 
-def commit_paths(root: str, paths: List[str], msg: str) -> Optional[str]:
+def commit_paths(root: str, paths: list[str], msg: str) -> str | None:
     """Stage exactly <paths> (never `add -A`) and commit. Short hash on success, else None."""
-    if not paths:
-        return None
-    try:
-        if _git(root, 'add', '--', *paths).returncode != 0:
-            return None
-        if _git(root, 'commit', '-m', msg).returncode != 0:
-            return None
-        short_hash = _out(_git(root, 'rev-parse', '--short', 'HEAD'))
-    except Exception:
-        return None
-    return short_hash or 'committed'
+    if paths:
+        with contextlib.suppress(Exception):
+            staged = _git(root, 'add', '--', *paths).returncode == 0
+            if staged and _git(root, 'commit', '-m', msg).returncode == 0:
+                return _out(_git(root, 'rev-parse', '--short', 'HEAD')) or 'committed'
+    return None
 
 
-def hard_reset_paths(root: str, paths: List[str]) -> List[str]:
+def hard_reset_paths(root: str, paths: list[str]) -> list[str]:
     """Put paths that exist in HEAD back to their HEAD version (a learning run wrote outside
     its scope). Returns the paths restored.
 
@@ -489,7 +474,7 @@ def hard_reset_paths(root: str, paths: List[str]) -> List[str]:
     learning run had added one entry to it, and one untracked path also made a single
     `git checkout HEAD -- a b c` fail for every path. So each path is restored on its own.
     """
-    restored: List[str] = []
+    restored: list[str] = []
     for path in paths or []:
         with contextlib.suppress(Exception):
             known = _git(root, 'cat-file', '-e', f'HEAD:{path}').returncode == 0
@@ -498,7 +483,7 @@ def hard_reset_paths(root: str, paths: List[str]) -> List[str]:
     return restored
 
 
-def _learn_commit_from_block(block: str) -> Optional[dict]:
+def _learn_commit_from_block(block: str) -> dict | None:
     lines = [line for line in block.splitlines() if line.strip()]
     if not lines:
         return None
@@ -516,23 +501,17 @@ def _learn_commit_from_block(block: str) -> Optional[dict]:
     }
 
 
-def list_learn_commits(root: str, n: int = 20) -> List[dict]:
+def list_learn_commits(root: str, n: int = 20) -> list[dict]:
     """Latest learning commits with the files each touched, for the Review page."""
-    if not is_git_checkout(root):
-        return []
-    try:
-        log = _git(root, 'log', '-n', str(n * 3), '--pretty=format:%h\x1f%ct\x1f%s', '--name-only')
-        commits: List[dict] = []
-        for block in (log.stdout or '').split('\n\n'):
-            entry = _learn_commit_from_block(block)
-            if entry is None:
-                continue
-            commits.append(entry)
-            if len(commits) >= n:
-                break
-        return commits
-    except Exception:
-        return []
+    if is_git_checkout(root):
+        with contextlib.suppress(Exception):
+            log = _git(
+                root, 'log', '-n', str(n * 3), '--pretty=format:%h\x1f%ct\x1f%s', '--name-only'
+            )
+            parsed = map(_learn_commit_from_block, (log.stdout or '').split('\n\n'))
+            # At least one is taken: the walk used to stop only once it had one.
+            return list(itertools.islice((entry for entry in parsed if entry), max(n, 1)))
+    return []
 
 
 def revert_last_learn(root: str) -> dict:
@@ -617,11 +596,7 @@ def remote_reachable(repo_url: str, token: str, timeout: int = 30) -> dict:
     try:
         probe = subprocess.run(
             ['git', 'ls-remote', _auth_url(repo_url, token), 'HEAD'],
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=timeout,
+            **_text_run(timeout),
             creationflags=_hidden_console_flag(),
         )
     except Exception as exc:
@@ -675,11 +650,9 @@ SCRATCH_DIR_NAMES = frozenset({'tmp', 'temp', '.tmp', '.temp', '.cache'})
 def _in_scratch_dir(rel: str) -> bool:
     *folders, leaf = rel.replace('\\', '/').split('/')
     lowered = [folder.lower() for folder in folders]
-    if any(folder in BUILD_DIR_NAMES for folder in lowered):
-        return True
-    if leaf.lower().endswith('.md'):
-        return False
-    return any(folder in SCRATCH_DIR_NAMES for folder in lowered)
+    in_build_output = any(folder in BUILD_DIR_NAMES for folder in lowered)
+    note = leaf.lower().endswith('.md')
+    return in_build_output or (not note and any(folder in SCRATCH_DIR_NAMES for folder in lowered))
 
 
 def _derived_skill_copy(rel: str, brains_root) -> bool:
@@ -693,15 +666,16 @@ def _derived_skill_copy(rel: str, brains_root) -> bool:
     keeps its own copy (rebuilt only when its skills/ changes).
     """
     parts = rel.replace('\\', '/').split('/')
-    for pos in range(len(parts) - 3):
-        if parts[pos] != '.claude' or parts[pos + 1] != 'skills':
-            continue
-        slug = parts[pos + 2]
-        if not slug or slug.startswith('.'):
-            return False
-        canonical = Path(brains_root).joinpath(*parts[:pos]) / 'skills' / slug / 'SKILL.md'
-        return canonical.is_file()
-    return False
+    starts = [pos for pos in range(len(parts) - 3) if parts[pos : pos + 2] == ['.claude', 'skills']]
+    if not starts:
+        return False
+    pos = starts[0]
+    slug = parts[pos + 2]
+    usable = bool(slug) and not slug.startswith('.')
+    return (
+        usable
+        and (Path(brains_root).joinpath(*parts[:pos]) / 'skills' / slug / 'SKILL.md').is_file()
+    )
 
 
 def _raw_kept_out(rel: str) -> bool:
@@ -719,11 +693,14 @@ def _raw_kept_out(rel: str) -> bool:
     if _in_scratch_dir(rel):
         return True
     *folders, leaf = rel.replace('\\', '/').split('/')
-    for pos in range(len(folders) - 3):
-        in_memory = folders[pos] in ('memory', 'Memory') and folders[pos + 1] == 'agents'
-        if in_memory and folders[pos + 3] == 'runs':
-            return True
-    return la_file_chu(leaf) and any(folder.lower().endswith('attachments') for folder in folders)
+    agent_runs = any(
+        folders[pos] in ('memory', 'Memory')
+        and folders[pos + 1] == 'agents'
+        and folders[pos + 3] == 'runs'
+        for pos in range(len(folders) - 3)
+    )
+    attached_text = la_file_chu(leaf) and any(f.lower().endswith('attachments') for f in folders)
+    return agent_runs or attached_text
 
 
 # Learned-knowledge files that carry customer chat text (server/learned_mirror.py) stay in the
@@ -747,10 +724,10 @@ def _backup_skip(rel: str, sync_images: bool = False) -> bool:
     """
     posix = rel.replace('\\', '/')
     wrapped = '/' + posix + '/'
-    if any(fragment in wrapped for fragment in _BACKUP_SKIP_SUBSTR) or _learned_private(rel):
-        return True
     name = posix.rsplit('/', 1)[-1]
-    if name == '.naota-learn.lock' or name.endswith('.tmp') or _raw_kept_out(rel):
+    private = any(fragment in wrapped for fragment in _BACKUP_SKIP_SUBSTR) or _learned_private(rel)
+    transient = name == '.naota-learn.lock' or name.endswith('.tmp')
+    if private or transient or _raw_kept_out(rel):
         return True
     if la_file_chu(name):
         return False
@@ -786,36 +763,45 @@ def _copy_into_mirror(src: Path, mirror: Path, sync_images: bool, report: dict) 
         for file_name in files:
             source = Path(folder) / file_name
             rel = str(source.relative_to(src))
-            if _derived_skill_copy(rel, src):
+            kind = _mirror_kind(src, source, rel, sync_images, image_cap, report)
+            if kind is None:
                 continue
-            if _backup_skip(rel, sync_images):
-                if not la_file_chu(file_name):
-                    _count_skipped_media(report, source)
-                continue
-            is_image = sync_images and la_anh(file_name) and not la_file_chu(file_name)
-            if is_image:
-                # The per-image cap can only be checked on the pushing side, where sizes are
-                # known. An image over it is treated like other media: skipped and counted.
-                try:
-                    too_big = source.stat().st_size > image_cap
-                except OSError:
-                    continue
-                if too_big:
-                    _count_skipped_media(report, source)
-                    continue
             posix_rel = rel.replace('\\', '/')
             kept.add(posix_rel)
-            if is_image:
+            if kind == 'image':
                 report['image_rels'].append(posix_rel)
-            target = mirror / rel
-            try:
-                if _mirror_copy_is_current(source, target):
-                    continue
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source, target)
-            except Exception as exc:
-                print(f'[backup sync copy] {rel}: {exc}', file=sys.stderr)
+            _refresh_mirror_copy(source, mirror / rel, rel)
     return kept
+
+
+def _mirror_kind(src: Path, source: Path, rel: str, sync_images: bool, image_cap: int, report):
+    """'file' or 'image' for a path the mirror carries, None for one it leaves out."""
+    if _derived_skill_copy(rel, src):
+        return None
+    name = source.name
+    if _backup_skip(rel, sync_images):
+        if not la_file_chu(name):
+            _count_skipped_media(report, source)
+        return None
+    if not (sync_images and la_anh(name) and not la_file_chu(name)):
+        return 'file'
+    # The per-image cap can only be checked on the pushing side, where sizes are known. An image
+    # over it is treated like other media: skipped and counted. One that cannot be measured is
+    # skipped without counting.
+    with contextlib.suppress(OSError):
+        if source.stat().st_size <= image_cap:
+            return 'image'
+        _count_skipped_media(report, source)
+    return None
+
+
+def _refresh_mirror_copy(source: Path, target: Path, rel: str) -> None:
+    try:
+        if not _mirror_copy_is_current(source, target):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+    except Exception as exc:
+        print(f'[backup sync copy] {rel}: {exc}', file=sys.stderr)
 
 
 def _prune_mirror(src: Path, mirror: Path, kept: set, sync_images: bool) -> None:
@@ -833,11 +819,10 @@ def _prune_mirror(src: Path, mirror: Path, kept: set, sync_images: bool) -> None
         for file_name in files:
             stale = Path(folder) / file_name
             rel = str(stale.relative_to(mirror)).replace('\\', '/')
-            if rel in kept or _raw_kept_out(rel) or _derived_skill_copy(rel, src):
+            out_of_scope = rel in kept or _raw_kept_out(rel) or _derived_skill_copy(rel, src)
+            image = la_anh(file_name) and not la_file_chu(file_name)
+            if out_of_scope or (image and (not sync_images or (src / rel).exists())):
                 continue
-            if la_anh(file_name) and not la_file_chu(file_name):
-                if not sync_images or (src / rel).exists():
-                    continue
             with contextlib.suppress(Exception):
                 stale.unlink()
 
@@ -881,12 +866,11 @@ _SYNC_GUARD = threading.Lock()  # one sync per process: the button and the sched
 
 def _machine_label() -> str:
     """Short host name for commit messages and conflict file names (which copy came from where)."""
-    try:
-        raw = (platform.node() or '').strip().lower()
-        cleaned = ''.join(ch if ch.isalnum() or ch == '-' else '-' for ch in raw)
-        return cleaned.strip('-')[:24] or 'may'
-    except Exception:
-        return 'may'
+    label = ''
+    with contextlib.suppress(Exception):
+        host = (platform.node() or '').strip().lower()
+        label = ''.join(ch if ch.isalnum() or ch == '-' else '-' for ch in host).strip('-')[:24]
+    return label or 'may'
 
 
 def _git_raw(root: str, *args, timeout: int = 30) -> subprocess.CompletedProcess:
@@ -897,24 +881,21 @@ def _git_raw(root: str, *args, timeout: int = 30) -> subprocess.CompletedProcess
     )
 
 
-def _git_paths_z(root: str, *args, timeout: int = 60) -> List[str]:
+def _git_paths_z(root: str, *args, timeout: int = 60) -> list[str]:
     """Paths from a `-z` git listing with quotepath off, so Vietnamese names come back verbatim."""
     listing = _git_raw(root, '-c', 'core.quotepath=false', *args, timeout=timeout)
-    if listing.returncode != 0:
-        return []
-    raw = listing.stdout or b''
+    raw = (listing.stdout or b'') if listing.returncode == 0 else b''
     return [chunk.decode('utf-8', 'replace') for chunk in raw.split(b'\0') if chunk]
 
 
 def _commit_time(root: str, ref: str, path: str) -> int:
-    try:
+    with contextlib.suppress(Exception):
         stamp = _git(root, 'log', '-1', '--format=%ct', ref, '--', path)
         return int((stamp.stdout or '0').strip() or 0)
-    except Exception:
-        return 0
+    return 0
 
 
-def _settle_conflict(root: str, path: str, ours, theirs, stamp: str) -> Optional[dict]:
+def _settle_conflict(root: str, path: str, ours, theirs, stamp: str) -> dict | None:
     """Resolve one conflicted path in place and stage it. Returns the report entry, if any."""
     local = ours.stdout if ours.returncode == 0 else None
     remote = theirs.stdout if theirs.returncode == 0 else None
@@ -995,7 +976,7 @@ def _merge_with_policy(root: str) -> dict:
     return {'merged': True, 'conflicts': conflicts}
 
 
-def _integrate_remote(root: str, pre_head: Optional[str]) -> dict:
+def _integrate_remote(root: str, pre_head: str | None) -> dict:
     """Bring FETCH_HEAD into the mirror. No local commit yet: take the remote as is (a restore).
     Remote already contained: nothing to do. Local contained in remote: fast-forward.
     Diverged: merge with the policy above."""
@@ -1032,26 +1013,24 @@ def _has_head(root: str) -> bool:
     return _git(root, 'rev-parse', '-q', '--verify', 'HEAD').returncode == 0
 
 
-def _changed_by_integration(root: str, pre_head: Optional[str]) -> set:
+def _changed_by_integration(root: str, pre_head: str | None) -> set:
     """Paths the integration step changed in the mirror (pre_head..HEAD): exactly what has to be
     applied back to the brains folder, no guessing from mtimes."""
     if not _has_head(root):
         return set()
-    if pre_head is None:
-        return set(_git_paths_z(root, 'ls-tree', '-r', '--name-only', '-z', 'HEAD'))
-    return set(_git_paths_z(root, 'diff', '--name-only', '-z', pre_head, 'HEAD'))
+    whole_tree = ('ls-tree', '-r', '--name-only', '-z', 'HEAD')
+    listing = whole_tree if pre_head is None else ('diff', '--name-only', '-z', pre_head, 'HEAD')
+    return set(_git_paths_z(root, *listing))
 
 
-def _lock_brains_for(brains: Path, rels: List[str]) -> list:
+def _lock_brains_for(brains: Path, rels: list[str]) -> list:
     """Take the BrainLock of every top-level brain the paths touch, so applying does not trample
     a learning run. A lock still busy after 30 s is skipped (learning holds it for seconds, so
     that long means a dead process) and the apply goes ahead."""
     held = []
-    for top in sorted({rel.split('/', 1)[0] for rel in rels if '/' in rel}):
-        brain = brains / top
-        if not brain.is_dir():
-            continue
-        lock = BrainLock(str(brain), timeout=30)
+    tops = sorted({rel.split('/', 1)[0] for rel in rels if '/' in rel})
+    for top in [name for name in tops if (brains / name).is_dir()]:
+        lock = BrainLock(str(brains / top), timeout=30)
         if lock.acquire():
             held.append(lock)
         else:
@@ -1101,25 +1080,29 @@ def _apply_back(
     held = _lock_brains_for(brains, pending)
     try:
         for rel in pending:
-            try:
-                outcome = _apply_one(mirror_path / rel, brains / rel, sync_start)
-            except Exception as exc:
-                report['failed'].append(rel)
-                print(f'[sync apply] {rel}: {type(exc).__name__}: {exc}', file=sys.stderr)
-                continue
-            if not outcome:
-                continue
-            report[outcome] += 1
-            sample = report[outcome + '_sample']
-            if len(sample) < 20:
-                sample.append(rel)
+            _apply_counted(mirror_path, brains, rel, sync_start, report)
     finally:
         for lock in held:
             lock.release()
     return report
 
 
-def _rollback_mirror(root: str, pre_head: Optional[str]) -> None:
+def _apply_counted(mirror_path: Path, brains: Path, rel: str, sync_start: float, report: dict):
+    """Apply one path and count the outcome in `report` (a failure is listed, not raised)."""
+    try:
+        outcome = _apply_one(mirror_path / rel, brains / rel, sync_start)
+    except Exception as exc:
+        report['failed'].append(rel)
+        print(f'[sync apply] {rel}: {type(exc).__name__}: {exc}', file=sys.stderr)
+        outcome = ''
+    if outcome:
+        report[outcome] += 1
+        sample = report[outcome + '_sample']
+        if len(sample) < 20:
+            sample.append(rel)
+
+
+def _rollback_mirror(root: str, pre_head: str | None) -> None:
     """Put the mirror back where it was before the remote came in (applying failed): nothing is
     pushed, the remote keeps its data, and the next round starts over."""
     with contextlib.suppress(Exception):
@@ -1135,12 +1118,17 @@ def _brains_has_content(brains_dir: str) -> bool:
     """Is there anything worth backing up? An empty folder (new machine, new volume) means
     restore mode: no snapshot, or the snapshot would record "everything deleted" and push it
     over the backup."""
-    for folder, subdirs, files in os.walk(brains_dir):
+    return any(
+        not _backup_skip(str(path.relative_to(brains_dir))) for path in _files_under(brains_dir)
+    )
+
+
+def _files_under(root: str):
+    """Every file below root, nested .git folders left out, walked lazily."""
+    for folder, subdirs, files in os.walk(root):
         subdirs[:] = [d for d in subdirs if d not in _NEVER_WALK]
         for file_name in files:
-            if not _backup_skip(str((Path(folder) / file_name).relative_to(brains_dir))):
-                return True
-    return False
+            yield Path(folder) / file_name
 
 
 def _restore_missing_brains(brains_dir: str, mirror_dir: str, protected_names) -> None:
@@ -1158,18 +1146,17 @@ def _restore_missing_brains(brains_dir: str, mirror_dir: str, protected_names) -
     protected = set(protected_names or ())
     tombstoned = {stone.get('name') for stone in _read_tombstones(brains_dir)}
     for child in Path(mirror_dir).iterdir():
-        name = child.name
-        if not child.is_dir() or name in ('.git', TOMBSTONE_DIR):
+        if not child.is_dir() or child.name in ('.git', TOMBSTONE_DIR):
             continue
-        if name in tombstoned and name not in protected:
-            continue  # a valid tombstone: _apply_tombstones deletes it, do not revive it
-        local_copy = Path(brains_dir) / name
-        if local_copy.exists():
+        # A valid tombstone: _apply_tombstones deletes it, do not revive it.
+        doomed = child.name in tombstoned and child.name not in protected
+        local_copy = Path(brains_dir) / child.name
+        if doomed or local_copy.exists():
             continue
         try:
             shutil.copytree(str(child), str(local_copy))
         except Exception as exc:
-            print(f'[sync restore] {name}: {type(exc).__name__}: {exc}', file=sys.stderr)
+            print(f'[sync restore] {child.name}: {type(exc).__name__}: {exc}', file=sys.stderr)
 
 
 def _withdraw_tombstone(brains_dir: str, mirror_dir: str, stone: dict) -> None:
@@ -1202,10 +1189,7 @@ def _apply_tombstones(brains_dir: str, mirror_dir: str, trash_dir: str, protecte
             continue
         local_brain = Path(brains_dir) / name
         mirrored_brain = Path(mirror_dir) / name
-        try:
-            if local_brain.resolve().parent != brains_root:
-                continue
-        except Exception:
+        if not _directly_in(local_brain, brains_root):
             continue
         if local_brain.is_dir() and _dir_newer_than(str(local_brain), deleted_at):
             _withdraw_tombstone(brains_dir, mirror_dir, stone)
@@ -1240,7 +1224,14 @@ def _apply_tombstones(brains_dir: str, mirror_dir: str, trash_dir: str, protecte
     return report
 
 
-def _force_add_anh(mirror_dir: str, rels: List[str], chunk: int = 100) -> None:
+def _directly_in(path: Path, root: Path) -> bool:
+    """True when `path` resolves to a direct child of `root`; False when it cannot resolve."""
+    with contextlib.suppress(Exception):
+        return path.resolve().parent == root
+    return False
+
+
+def _force_add_anh(mirror_dir: str, rels: list[str], chunk: int = 100) -> None:
     """`git add -f` exactly the images copied into the mirror, in batches that stay under the
     command-line limit (about 32k characters on Windows). Forced because each brain's
     .gitignore ignores images; naming files one by one is far safer than loosening the
@@ -1255,7 +1246,7 @@ def sync_brains(
     repo_url: str,
     token: str,
     branch: str = 'main',
-    trash_dir: Optional[str] = None,
+    trash_dir: str | None = None,
     protected_names=None,
     sync_images: bool = False,
 ) -> dict:
@@ -1331,7 +1322,7 @@ def _timeout_message(e: subprocess.TimeoutExpired, token: str = '') -> str:
     return _redact(message, token)
 
 
-def _prepare_mirror(mirror_dir: str) -> Optional[str]:
+def _prepare_mirror(mirror_dir: str) -> str | None:
     """Create the mirror repo if needed and configure it; returns an error text or None."""
     Path(mirror_dir).mkdir(parents=True, exist_ok=True)
     if not is_git_checkout(mirror_dir):
@@ -1382,7 +1373,7 @@ def _sync_brains_locked(
     repo_url: str,
     token: str,
     branch: str,
-    trash_dir: Optional[str] = None,
+    trash_dir: str | None = None,
     protected_names=None,
     sync_images: bool = False,
 ) -> dict:
@@ -1403,8 +1394,7 @@ def _sync_brains_locked(
         'media_bo_qua': 0,
         'media_bytes': 0,
     }
-    if not trash_dir:
-        trash_dir = str(Path(mirror_dir).parent / 'brain-trash')  # next to the mirror, in STATE_DIR
+    trash_dir = trash_dir or str(Path(mirror_dir).parent / 'brain-trash')  # beside the mirror
     gc_trash(trash_dir, 30)
     gc_tombstones(brains_dir, _TOMBSTONE_LIFETIME)
     problem = _prepare_mirror(mirror_dir)
@@ -1415,10 +1405,10 @@ def _sync_brains_locked(
     _restore_missing_brains(brains_dir, mirror_dir, protected_names)
 
     sync_start = time.time()
-    if _brains_has_content(brains_dir):
+    has_content = _brains_has_content(brains_dir)
+    report['restored'] = not has_content  # empty brains: only receive, never record deletions
+    if has_content:
         _snapshot_into_mirror(brains_dir, mirror_dir, sync_images, report)
-    else:
-        report['restored'] = True  # empty brains: only receive, never record deletions
 
     head_probe = _git(mirror_dir, 'rev-parse', '-q', '--verify', 'HEAD')
     pre_head = _out(head_probe) if head_probe.returncode == 0 else None
@@ -1531,24 +1521,21 @@ def write_tombstone(brains_dir: str, name: str) -> None:
 def clear_tombstone(brains_dir: str, name: str) -> None:
     """Withdraw brain <name>'s tombstone (a brain is created again under that name)."""
     try:
-        _tombstone_path(brains_dir, name).unlink()
-    except FileNotFoundError:
-        return
+        _tombstone_path(brains_dir, name).unlink(missing_ok=True)
     except Exception as exc:
         print(f'[tombstone clear] {name}: {exc}', file=sys.stderr)
 
 
-def _read_tombstones(root: str) -> List[dict]:
+def _read_tombstones(root: str) -> list[dict]:
     """Every readable tombstone under <root>/.naota-tombstones/, each tagged with `_file`."""
     folder = Path(root) / TOMBSTONE_DIR
     if not folder.is_dir():
         return []
-    stones: List[dict] = []
+    stones: list[dict] = []
     for path in sorted(folder.glob('*.json')):
-        try:
+        record = None  # an unreadable file is skipped
+        with contextlib.suppress(Exception):
             record = json.loads(path.read_text(encoding='utf-8'))
-        except Exception:
-            continue
         if isinstance(record, dict) and record.get('name'):
             record['_file'] = path.name
             stones.append(record)
@@ -1560,20 +1547,17 @@ def gc_tombstones(brains_dir: str, ttl: int = _TOMBSTONE_LIFETIME) -> int:
     now = int(time.time())
     removed = 0
     for stone in _read_tombstones(brains_dir):
-        if now - int(stone.get('deleted_at', now)) <= ttl:
-            continue
-        try:
-            (Path(brains_dir) / TOMBSTONE_DIR / stone['_file']).unlink()
-        except Exception:
-            continue
-        removed += 1
+        if now - int(stone.get('deleted_at', now)) > ttl:
+            with contextlib.suppress(Exception):
+                (Path(brains_dir) / TOMBSTONE_DIR / stone['_file']).unlink()
+                removed += 1
     return removed
 
 
 # ------------------------------------------------------------------------------------------
 # Local trash: deleted brains are kept 30 days for rescue. Outside the synced area, never in git.
 # ------------------------------------------------------------------------------------------
-def move_to_trash(brain_dir: str, trash_dir: str, name: str) -> Optional[str]:
+def move_to_trash(brain_dir: str, trash_dir: str, name: str) -> str | None:
     """Move a brain folder to <trash_dir>/<name>__<time>/ and return the new path, or None when
     the source is not a folder. shutil.move handles another drive. Three tries, because on
     Windows an engine may still hold a file open for a moment."""
@@ -1591,11 +1575,10 @@ def move_to_trash(brain_dir: str, trash_dir: str, name: str) -> Optional[str]:
     for _try in range(3):
         try:
             shutil.move(str(source), str(target))
+            return str(target)
         except Exception as exc:
             last_error = exc
             time.sleep(0.3)
-            continue
-        return str(target)
     raise last_error
 
 
@@ -1617,16 +1600,11 @@ def gc_trash(trash_dir: str, days: int = 30) -> int:
 def _dir_newer_than(root: str, ts: int) -> bool:
     """Does any file under root (nested .git aside) have an mtime past ts, with 1 s of slack?
     A brain rebuilt or edited after its tombstone must not be deleted."""
-    if ts <= 0:
-        return False
-    for folder, subdirs, files in os.walk(root):
-        subdirs[:] = [d for d in subdirs if d not in _NEVER_WALK]
-        for file_name in files:
-            try:
-                if os.path.getmtime(os.path.join(folder, file_name)) > ts + 1:
+    if ts > 0:
+        for path in _files_under(root):
+            with contextlib.suppress(Exception):
+                if os.path.getmtime(path) > ts + 1:
                     return True
-            except Exception:
-                continue
     return False
 
 
@@ -1674,24 +1652,31 @@ class BrainLock:
             self._handle.close()
         self._handle = None
 
-    def acquire(self) -> bool:
-        try:
+    def _open(self) -> bool:
+        with contextlib.suppress(Exception):
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._handle = open(self.path, 'a+')
-        except Exception:
+            return True
+        return False
+
+    def _attempt(self) -> bool:
+        """One try at the lock; False while another process holds it."""
+        with contextlib.suppress(OSError):
+            _try_lock(self._handle)
+            return True
+        return False
+
+    def acquire(self) -> bool:
+        if not self._open():
             return False
         give_up_at = time.time() + self.timeout
-        while True:
-            try:
-                _try_lock(self._handle)
-            except OSError:
-                if time.time() >= give_up_at:
-                    self._close()
-                    return False
-                time.sleep(0.25)
-                continue
-            self._held = True
-            return True
+        while not self._attempt():
+            if time.time() >= give_up_at:
+                self._close()
+                return False
+            time.sleep(0.25)
+        self._held = True
+        return True
 
     def release(self) -> None:
         if not self._handle:

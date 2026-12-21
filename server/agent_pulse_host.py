@@ -29,13 +29,14 @@ section of `GET /agents/{slug}/pulse`), `register_reason_handler(code, fn)` (ser
 from __future__ import annotations
 
 import asyncio
+import importlib
 import inspect
 import json
 import re
 import secrets
 import sys
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional
 
@@ -64,6 +65,27 @@ def _warn(prefix: str, ex: BaseException) -> None:
     print(f'{prefix} {type(ex).__name__}: {ex}', file=sys.stderr)
 
 
+def _quietly(label: str, fn: Callable[..., Any], *args, fallback: Any = None) -> Any:
+    """`fn(*args)`, or `fallback` when it raises. A non-empty `label` prints the error first.
+
+    Host hooks come from other parts of the server; one of them failing must cost one tick's
+    worth of that hook, never the tick itself."""
+    try:
+        return fn(*args)
+    except Exception as ex:  # noqa: BLE001 - every hook failure is reported, none is fatal
+        if label:
+            _warn(label, ex)
+        return fallback
+
+
+def _optional(module_name: str):
+    """A part that may not be installed (J's judge, L's allowance): the module, or None."""
+    try:
+        return importlib.import_module(module_name)
+    except ImportError:
+        return None
+
+
 def register_view_part(name: str, fn: Callable[[Any, str], Any]) -> None:
     """Let part J or L add its own section to `GET /agents/{slug}/pulse`: `fn(store, agent_key) -> dict`, registered
     when that part's module is imported. A section that fails shows {"error": ...} instead of breaking the page."""
@@ -86,21 +108,23 @@ def view_parts() -> dict:
 def view(store, agent_key: str, at: Optional[float] = None) -> dict:
     """The pulse frame of an agent with the sections parts J and L registered."""
     frame = AP.view(store, agent_key, at=at)
-    sections = {}
-    for name, build in list(_VIEW_PARTS.items()):
-        try:
-            sections[name] = build(store, agent_key)
-        except Exception as ex:  # noqa: BLE001
-            sections[name] = {'error': f'{type(ex).__name__}: {str(ex)[:200]}'}
-    frame['parts'] = sections
+    frame['parts'] = {
+        name: _view_section(build, store, agent_key) for name, build in list(_VIEW_PARTS.items())
+    }
     return frame
+
+
+def _view_section(build, store, agent_key: str) -> Any:
+    """One registered section; a part that breaks shows its error in place of its content."""
+    try:
+        return build(store, agent_key)
+    except Exception as ex:  # noqa: BLE001 - the rest of the page still renders
+        return {'error': f'{type(ex).__name__}: {str(ex)[:200]}'}
 
 
 async def _settle(value: Any) -> Any:
     """Await `value` when it is awaitable, so hooks may be plain functions or coroutines."""
-    if inspect.isawaitable(value):
-        return await value
-    return value
+    return await value if inspect.isawaitable(value) else value
 
 
 def _silent(reason: str) -> dict:
@@ -124,46 +148,44 @@ async def _judge_proactive(
     str`, the background model, with its own test hook). Before the T3 J P1 review fix the host passed a lambda with no
     arguments that returned (engine, model, run), the wrong signature, so every `say` went silent and still used up a
     turn. `payload` carries the team's `judge_daily` (contract section 2)."""
-    try:
-        import agent_judge  # noqa: WPS433
-    except ImportError:
-        return _silent('judge_unavailable')
-    judge_fn = getattr(agent_judge, 'judge_proactive', None)
+    judge_fn = getattr(_optional('agent_judge'), 'judge_proactive', None)
     if judge_fn is None:
         return _silent('judge_unavailable')
-    kwargs = {
-        'agent_key': agent_key,
-        'context_ref': context_ref,
-        'draft': draft,
-        'source_event': source_event,
-        'origin': origin,
-        'payload': payload,
-    }
-    if engine is not None:
-        kwargs['engine'] = engine
+    question = dict(
+        agent_key=agent_key,
+        context_ref=context_ref,
+        draft=draft,
+        source_event=source_event,
+        origin=origin,
+        payload=payload,
+    )
+    # Only an explicit engine is passed on; otherwise the judge picks its own model.
+    question.update({'engine': engine} if engine is not None else {})
     try:
-        decision = await _settle(judge_fn(**kwargs))
-    except Exception as ex:  # noqa: BLE001
+        decision = await _settle(judge_fn(**question))
+    except Exception as ex:  # noqa: BLE001 - a judge that breaks means silence, not a crash
         return _silent(f'judge_error: {type(ex).__name__}')
-    if isinstance(decision, dict) and decision.get('verdict') in ('speak', 'wait', 'silent'):
-        return decision
-    return _silent('judge_invalid')
+    understood = isinstance(decision, dict) and decision.get('verdict') in (
+        'speak',
+        'wait',
+        'silent',
+    )
+    return decision if understood else _silent('judge_invalid')
 
 
 def _spend_budget(agent_key: str, purpose: str, at: Optional[float] = None) -> tuple:
     """Adapter to `agent_budget.try_spend` (part L, the `agent_daily_calls` cap), imported only when needed. Without
     that module the call is allowed: the server-wide cap in the call ledger still applies, and self-started turns only
     ever use up to 80% of it."""
-    try:
-        import agent_budget  # noqa: WPS433
-    except ImportError:
+    budget = _optional('agent_budget')
+    if budget is None:
         return True, 'budget_unavailable'
     try:
-        answer = agent_budget.try_spend(agent_key, purpose, at=at)
-        if isinstance(answer, (tuple, list)):
-            return bool(answer[0]), str(answer[1] or '')
-        return bool(answer), ''
-    except Exception as ex:  # noqa: BLE001
+        answer = budget.try_spend(agent_key, purpose, at=at)
+        # A bare yes/no carries no reason; a pair is (allowed, why).
+        allowed_why = tuple(answer[:2]) if isinstance(answer, (tuple, list)) else (answer, '')
+        return bool(allowed_why[0]), str(allowed_why[1] or '')
+    except Exception as ex:  # noqa: BLE001 - an allowance that cannot be read is a refusal
         return False, f'budget_error: {type(ex).__name__}'
 
 
@@ -320,14 +342,38 @@ def parse_action(text: str) -> Optional[dict]:
     widest = re.search(r'\{.*\}', source, re.S)
     if not widest:
         return None
-    for candidate in [widest.group(0), *reversed(_balanced_objects(source))]:
-        try:
-            parsed = json.loads(candidate)
-        except Exception:  # noqa: BLE001
-            continue
-        if isinstance(parsed, dict) and parsed.get('action') in ACTIONS:
-            return parsed
+    candidates = [widest.group(0), *reversed(_balanced_objects(source))]
+    return next(filter(None, map(_action_block, candidates)), None)
+
+
+def _action_block(candidate: str) -> Optional[dict]:
+    """`candidate` as an action dict when it is JSON with a known `action`, else None."""
+    parsed = _quietly('', json.loads, candidate)
+    return parsed if isinstance(parsed, dict) and parsed.get('action') in ACTIONS else None
+
+
+def _no(*_args) -> bool:
+    return False
+
+
+def _yes(*_args) -> bool:
+    return True
+
+
+def _nothing(*_args) -> None:
     return None
+
+
+def _no_items(*_args) -> list:
+    return []
+
+
+def _no_text(*_args) -> str:
+    return ''
+
+
+def _no_fields(*_args) -> dict:
+    return {}
 
 
 @dataclass
@@ -339,39 +385,39 @@ class PulseHostDeps:
     # agent_key -> ["team:<id>", "dm:<agent_key>"]
     contexts: Callable[[str], list]
     # Whether a team or A2 turn, or queued team or goal work, holds the agent.
-    busy: Callable[[str], bool] = lambda key: False
+    busy: Callable[[str], bool] = _no
     # Once per tick: () -> a function agent_key -> busy, reading the store ONCE for every agent instead of a lookup per
     # agent. None: `busy` is asked per agent.
     busy_snapshot: Optional[Callable[[], Callable[[str], bool]]] = None
-    try_busy: Callable[[str, str], bool] = lambda key, tok: True
-    release_busy: Callable[[str, str], Any] = lambda key, tok: None
-    opportunities: Callable[[str, str, float], list] = lambda key, ctx, iv: []
-    persona: Callable[[str], str] = lambda key: ''
+    try_busy: Callable[[str, str], bool] = _yes
+    release_busy: Callable[[str, str], Any] = _nothing
+    opportunities: Callable[[str, str, float], list] = _no_items
+    persona: Callable[[str], str] = _no_text
     # (key, ctx, purpose) -> (engine, model, run)
     engine_for: Optional[Callable[[str, str, str], tuple]] = None
-    can_enqueue: Callable[[str, str], bool] = lambda key, ctx: False
+    can_enqueue: Callable[[str, str], bool] = _no
     enqueue: Optional[Callable[[str, str, dict, str], Any]] = None
     propose: Optional[Callable[[str, str, dict, str], Any]] = None
     # -> {"session_id", "message_id"} | None
     send: Optional[Callable[[str, str, str, dict], Any]] = None
     notify: Optional[Callable[[str, str, str], Any]] = None
-    interacted: Callable[[dict], bool] = lambda p: False
+    interacted: Callable[[dict], bool] = _no
     # ctx -> {"judge_daily": ...} for judging proactive messages in a team (the team's cap, even under Full access);
     # {} in a private chat.
-    judge_payload: Callable[[str], dict] = lambda ctx: {}
+    judge_payload: Callable[[str], dict] = _no_fields
     project_pending: Optional[Callable[[], Any]] = None
-    brain_of: Callable[[str], str] = lambda key: ''
+    brain_of: Callable[[str], str] = _no_text
     clock: Callable[[], float] = time.time
     spawn: Callable[[Any], Any] = field(default=asyncio.ensure_future)
     # Auto with full rights (2026-11-14). (key, ctx) -> whether this context's scan runs WITH TOOLS (MCP, web, files,
     # full rights): it scans on every wake, sets its own follow-ups and messages suggestions or reminders. False keeps
     # the text-only T3 scan.
-    tool_scan: Callable[[str, str], bool] = lambda key, ctx: False
+    tool_scan: Callable[[str, str], bool] = _no
     # (key, ctx, now) -> the CONTEXT block of a tool scan (owner's time, memory about the owner, recent talk, messages
     # already sent).
-    scan_context: Callable[[str, str, float], str] = lambda key, ctx, now: ''
+    scan_context: Callable[[str, str, float], str] = _no_text
     # The owner's time zone, used to read the follow-up times the agent writes.
-    tz: Callable[[], Any] = lambda: None
+    tz: Callable[[], Any] = _nothing
 
 
 def _always_busy(key: str) -> bool:
@@ -385,6 +431,41 @@ def _claim_sql(due_match: str) -> str:
         'UPDATE agent_pulse SET claim_token=?, claim_until=? WHERE agent_key=? AND context_ref=? '
         f'AND next_due_at {due_match} ? AND {_LIVE_STATES_SQL} AND (claim_until IS NULL OR claim_until<?)'
     )
+
+
+def _build_engine(engine_for, key: str, ctx: str) -> tuple:
+    """(engine, model, run) for a scan turn of `key` in `ctx`."""
+    if engine_for is None:
+        raise RuntimeError('no engine')
+    return engine_for(key, ctx, 'scan')
+
+
+def _reason_line(opportunity: dict) -> str:
+    """One line of a tool scan's "why this wake" list."""
+    summary = ' '.join(str(opportunity.get('summary') or '').split())[:400]
+    ref = opportunity['source_ref']
+    if opportunity.get('kind') == 'followup':
+        return f'- [{ref}] mốc bạn đã hẹn, nay tới giờ: {summary}'
+    return f'- [{ref}] ({opportunity.get("kind") or ""}) {summary}'
+
+
+def _claim_record(token, row: dict, due_field: str, agents: dict, followup: bool = False) -> list:
+    """The claim a won CAS hands to a wake, as a one-item list; an empty list when it was lost.
+
+    `due_field` names the row's time the wake is for, which also makes its turn id."""
+    if token is None:
+        return []
+    key = row['agent_key']
+    claim = {
+        'agent_key': key,
+        'context_ref': row['context_ref'],
+        'due_at': float(row[due_field]),
+        'token': token,
+        'brain_id': agents[key].get('brain_id') or '',
+    }
+    if followup:
+        claim['followup'] = True
+    return [claim]
 
 
 class PulseHost:
@@ -425,10 +506,10 @@ class PulseHost:
     def _spawn(self, coro) -> None:
         try:
             task = self.deps.spawn(coro)
-        except Exception as ex:  # noqa: BLE001
+        except Exception as ex:  # noqa: BLE001 - the coroutine is closed so it never warns unawaited
             coro.close()
             _warn('[pulse] không tạo được việc nền:', ex)
-            return
+            task = None
         if isinstance(task, asyncio.Future):
             self._background.add(task)
             task.add_done_callback(self._background.discard)
@@ -448,21 +529,26 @@ class PulseHost:
             return {'skipped': 'busy'}
         self._ticking = True
         try:
-            await self._run_project_pending()
-            if await asyncio.to_thread(self.deps.store) is None:
-                return {'skipped': 'no_store'}
-            now = float(self.deps.clock())
-            claims, reasons = await asyncio.to_thread(self._code_pass, now)
-            for claim in claims:
-                self._spawn(self.wake_step(claim))
-            for reason in reasons:
-                handler = _REASON_HANDLERS.get(reason['code'])
-                if handler is not None:
-                    self._reasons_in_flight.add(reason['id'])
-                    self._spawn(self._serve_reason(handler, reason))
-            return {'claims': len(claims), 'reasons': len(reasons)}
+            return await self._tick_once()
         finally:
             self._ticking = False
+
+    async def _tick_once(self) -> dict:
+        await self._run_project_pending()
+        store = await asyncio.to_thread(self.deps.store)
+        if store is None:
+            return {'skipped': 'no_store'}
+        claims, reasons = await asyncio.to_thread(self._code_pass, float(self.deps.clock()))
+        for claim in claims:
+            self._spawn(self.wake_step(claim))
+        for reason in reasons:
+            # A handler unregistered since the code pass leaves its reason pending.
+            handler = _REASON_HANDLERS.get(reason['code'])
+            if handler is None:
+                continue
+            self._reasons_in_flight.add(reason['id'])
+            self._spawn(self._serve_reason(handler, reason))
+        return {'claims': len(claims), 'reasons': len(reasons)}
 
     async def _run_project_pending(self) -> None:
         hook = self.deps.project_pending
@@ -489,13 +575,12 @@ class PulseHost:
         error): the row is then left alone this time rather than unscheduled."""
         scopes: dict = {}
 
+        def read_scope(key: str) -> set:
+            return set(self.deps.contexts(key) or [])
+
         def in_scope(key: str, ctx: str) -> Optional[bool]:
             if key not in scopes:
-                try:
-                    scopes[key] = set(self.deps.contexts(key) or [])
-                except Exception as ex:  # noqa: BLE001
-                    _warn(f'[pulse scope] {key}:', ex)
-                    scopes[key] = None
+                scopes[key] = _quietly(f'[pulse scope] {key}:', read_scope, key)
             known = scopes[key]
             return None if known is None else ctx in known
 
@@ -505,20 +590,16 @@ class PulseHost:
         """A per-tick, cached answer to "is this agent busy?". `needed` False skips building a snapshot."""
         lookup = self.deps.busy
         if self.deps.busy_snapshot is not None and needed:
-            try:
-                lookup = self.deps.busy_snapshot()
-            except Exception as ex:  # noqa: BLE001
-                _warn('[pulse busy]', ex)
-                lookup = _always_busy
-
+            lookup = _quietly('[pulse busy]', self.deps.busy_snapshot, fallback=_always_busy)
         answers: dict = {}
 
+        def held(key) -> bool:
+            return bool(lookup(key)) or key in self._scanning
+
         def is_busy(key):
+            # A lookup that fails counts as busy: that only delays the agent.
             if key not in answers:
-                try:
-                    answers[key] = bool(lookup(key)) or key in self._scanning
-                except Exception:  # noqa: BLE001
-                    answers[key] = True
+                answers[key] = _quietly('', held, key, fallback=True)
             return answers[key]
 
         return is_busy
@@ -527,12 +608,13 @@ class PulseHost:
         if now - self._scopes_seen_at < CONTEXT_REFRESH_S:
             return
         self._scopes_seen_at = now
+
+        def ensure_rows(key: str) -> None:
+            for ctx in self.deps.contexts(key) or []:
+                AP.ensure_row(store, key, ctx, at=now)
+
         for key in agents:
-            try:
-                for ctx in self.deps.contexts(key) or []:
-                    AP.ensure_row(store, key, ctx, at=now)
-            except Exception as ex:  # noqa: BLE001
-                _warn(f'[pulse contexts] {key}:', ex)
+            _quietly(f'[pulse contexts] {key}:', ensure_rows, key)
 
     def _schedule_unscheduled(self, store, agents: dict, in_scope, now: float) -> None:
         """Rows that should run on a schedule but have no due time yet (made by T2, or just resumed after a pause) get
@@ -600,9 +682,8 @@ class PulseHost:
         claims = []
         for row in due:
             key, ctx, due_at = row['agent_key'], row['context_ref'], row['next_due_at']
-            if key not in agents:
-                continue
-            scoped = in_scope(key, ctx)
+            # An agent no longer listed, or a scope that cannot be read now: left for a later tick.
+            scoped = in_scope(key, ctx) if key in agents else None
             if scoped is None:
                 continue
             if not scoped:
@@ -627,68 +708,40 @@ class PulseHost:
                     )
                 continue
             token = self._try_claim(store, key, ctx, due_at, '=', now)
-            if token is not None:
-                claims.append(
-                    {
-                        'agent_key': key,
-                        'context_ref': ctx,
-                        'due_at': float(due_at),
-                        'token': token,
-                        'brain_id': agents[key].get('brain_id') or '',
-                    }
-                )
+            claims += _claim_record(token, row, 'next_due_at', agents)
         return claims
 
     def _claim_followups(self, store, agents: dict, in_scope, is_busy, now: float) -> list:
         """Follow-ups the agent set for itself whose time has come (Auto with full rights) get a wake of their own
         instead of waiting for the tier schedule. A busy agent is left for a later tick (nothing is written). The claim
         is the same CAS; the wake's `due_at` is the follow-up's time, so its turn id is its own."""
-        try:
-            wakes = AP.followup_wakes(store, at=now)
-        except Exception as ex:  # noqa: BLE001
-            _warn('[pulse followups]', ex)
-            wakes = []
         claims = []
+        wakes = _quietly('[pulse followups]', lambda: AP.followup_wakes(store, at=now), fallback=[])
         for row in wakes:
             key, ctx = row['agent_key'], row['context_ref']
-            if key not in agents or is_busy(key) or not in_scope(key, ctx):
-                continue
-            token = self._try_claim(store, key, ctx, row['next_due_at'], 'IS', now)
-            if token is not None:
-                claims.append(
-                    {
-                        'agent_key': key,
-                        'context_ref': ctx,
-                        'due_at': float(row['followup_due']),
-                        'token': token,
-                        'brain_id': agents[key].get('brain_id') or '',
-                        'followup': True,
-                    }
-                )
+            if key in agents and not is_busy(key) and in_scope(key, ctx):
+                token = self._try_claim(store, key, ctx, row['next_due_at'], 'IS', now)
+                claims += _claim_record(token, row, 'followup_due', agents, True)
         return claims
 
     def _servable_reasons(self, pending: list, agents: dict, in_scope, is_busy) -> list:
-        servable = []
-        for reason in pending:
+        def servable(reason: dict) -> bool:
             key = reason['agent_key']
-            if reason['id'] in self._reasons_in_flight or key not in agents:
-                continue
-            if reason['code'] not in _REASON_HANDLERS:
-                continue
-            if reason.get('pulse_state') in ('paused', 'off') or is_busy(key):
-                continue
-            if not in_scope(key, reason['context_ref']):
-                continue  # outside the scope: the reason is kept as it is, not served
-            servable.append(reason)
-        try:
-            import agent_budget
+            # Outside the scope a reason is kept as it is, not served.
+            return bool(
+                reason['id'] not in self._reasons_in_flight
+                and key in agents
+                and reason['code'] in _REASON_HANDLERS
+                and reason.get('pulse_state') not in ('paused', 'off')
+                and not is_busy(key)
+                and in_scope(key, reason['context_ref'])
+            )
 
-            # Order in which the allowance is spent (section 9): reaction_review, then related_review, then
-            # wait_unblocked, oldest first within a kind.
-            servable = agent_budget.sort_by_priority(servable)
-        except ImportError:
-            pass
-        return servable
+        chosen = [reason for reason in pending if servable(reason)]
+        budget = _optional('agent_budget')
+        # Order in which the allowance is spent (section 9): reaction_review, then related_review,
+        # then wait_unblocked, oldest first within a kind.
+        return chosen if budget is None else budget.sort_by_priority(chosen)
 
     def _code_pass(self, now: float) -> tuple:
         store = self.deps.store()
@@ -697,15 +750,9 @@ class PulseHost:
         self._ensure_context_rows(store, agents, now)
         in_scope = self._scope_checker()
         self._schedule_unscheduled(store, agents, in_scope, now)
-        try:
-            AP.sweep_seen_ignored(store, self.deps.interacted, at=now)
-        except Exception as ex:  # noqa: BLE001
-            _warn('[pulse seen]', ex)
+        _quietly('[pulse seen]', lambda: AP.sweep_seen_ignored(store, self.deps.interacted, at=now))
         self._remind_waiting(store, now)
-        try:
-            AP.observe_policy_changes(store, at=now)
-        except Exception as ex:  # noqa: BLE001
-            _warn('[pulse policy]', ex)
+        _quietly('[pulse policy]', lambda: AP.observe_policy_changes(store, at=now))
         due, pending = self._read_due_and_pending(store, now)
         is_busy = self._busy_checker(bool(due or pending))
         claims = self._claim_scheduled(store, due, agents, in_scope, is_busy, now)
@@ -735,19 +782,17 @@ class PulseHost:
                 self._notify_waiting(key, ctx)
 
     def _notify_waiting(self, key: str, ctx: str) -> None:
-        fallback = 'Trợ lý đang chờ bạn quyết một việc từ hơn một ngày trước.'
-        try:
+        vietnamese = 'Trợ lý đang chờ bạn quyết một việc từ hơn một ngày trước.'
+
+        def in_owner_language():
             import localefmt
 
-            text = localefmt.chu(
-                fallback, 'An assistant has been waiting for your decision for over a day.'
+            return localefmt.chu(
+                vietnamese, 'An assistant has been waiting for your decision for over a day.'
             )
-        except Exception:  # noqa: BLE001
-            text = fallback
-        try:
-            self.deps.notify(key, ctx, text)
-        except Exception as ex:  # noqa: BLE001
-            _warn('[pulse remind]', ex)
+
+        text = _quietly('', in_owner_language, fallback=vietnamese)
+        _quietly('[pulse remind]', self.deps.notify, key, ctx, text)
 
     # ---------------------------------------------------------------- a wake
 
@@ -759,12 +804,9 @@ class PulseHost:
             if row is None or row.get('claim_token') != cl['token']:
                 return
             gap = AP.interval(int(row['tier']))
-            if defer is not None:
-                next_due = now + defer
-            elif row['state'] in AP.SCHEDULED and gap is not None:
-                next_due = now + gap
-            else:
-                next_due = None
+            on_schedule = row['state'] in AP.SCHEDULED and gap is not None
+            # A deferral wins; otherwise the tier sets the next time, and a stopped row gets none.
+            next_due = now + defer if defer is not None else (now + gap if on_schedule else None)
             c.execute(
                 "UPDATE agent_pulse SET next_due_at=?, claim_token='', claim_until=NULL, updated_at=? "
                 'WHERE agent_key=? AND context_ref=?',
@@ -777,11 +819,7 @@ class PulseHost:
         key, ctx = cl['agent_key'], cl['context_ref']
         row = AP.row(store, key, ctx)
         gap = AP.interval(int(row['tier'])) or AP.TIERS[AP.INIT_TIER]
-        try:
-            raw = self.deps.opportunities(key, ctx, gap)
-        except Exception as ex:  # noqa: BLE001
-            _warn('[pulse opportunities]', ex)
-            raw = []
+        raw = _quietly('[pulse opportunities]', self.deps.opportunities, key, ctx, gap, fallback=[])
         fresh = AP.fresh_opportunities(store, key, ctx, raw, now)
         tools = self._tool_scan(key, ctx)
         if tools:
@@ -820,12 +858,12 @@ class PulseHost:
     def _bounded_scan_due(row: dict, now: float) -> bool:
         """A periodic scan with nothing specific to look at: only for an active or awake row, after enough wakes, and
         not too soon after the last scan."""
-        if row['state'] not in ('active', 'awake'):
-            return False
-        if int(row.get('scan_counter') or 0) < AP.SCAN_EVERY:
-            return False
         last = row.get('last_scan_at')
-        return last is None or now - float(last) >= AP.SCAN_MIN_GAP_S
+        return (
+            row['state'] in ('active', 'awake')
+            and int(row.get('scan_counter') or 0) >= AP.SCAN_EVERY
+            and (last is None or now - float(last) >= AP.SCAN_MIN_GAP_S)
+        )
 
     @staticmethod
     def _due_followup_opportunities(store, key: str, ctx: str, now: float) -> list:
@@ -844,11 +882,10 @@ class PulseHost:
         ]
 
     def _tool_scan(self, key: str, ctx: str) -> bool:
-        try:
+        def wanted() -> bool:
             return bool(self.deps.tool_scan(key, ctx))
-        except Exception as ex:  # noqa: BLE001
-            _warn('[pulse tool_scan]', ex)
-            return False
+
+        return _quietly('[pulse tool_scan]', wanted, fallback=False)
 
     async def wake_step(self, cl: dict) -> dict:
         """One wake of an (agent, context) whose schedule was claimed: code first (estimate, tier, opportunities), a
@@ -866,13 +903,11 @@ class PulseHost:
             )
             outcome['eval'] = plan['eval']
             return outcome
-        except Exception as ex:  # noqa: BLE001
+        except Exception as ex:  # noqa: BLE001 - a broken wake still gives its schedule back
             _warn(f'[pulse wake] {key} {ctx}:', ex)
-            try:
-                if store is not None:
+            if store is not None:
+                with suppress(Exception):
                     await asyncio.to_thread(self._finish, store, cl, now)
-            except Exception:  # noqa: BLE001
-                pass
             return {'outcome': 'error', 'error': f'{type(ex).__name__}: {ex}'}
 
     def _due_ref(self, cl: dict) -> str:
@@ -964,10 +999,8 @@ class PulseHost:
             )
         finally:
             self._scanning.discard(key)
-            try:
+            with suppress(Exception):
                 await self._in_thread(self.deps.release_busy, key, token)
-            except Exception:  # noqa: BLE001
-                pass
 
     def _text_scan_prompt(self, ctx: str, fresh: list) -> str:
         lines = [
@@ -989,11 +1022,11 @@ class PulseHost:
         key, ctx = cl['agent_key'], cl['context_ref']
         marks = {'started': False}
         try:
-            if self.deps.engine_for is None:
-                raise RuntimeError('no engine')
             # Building the engine reads the assistant file and the store (brain, own model): worker thread.
-            engine, model, run = await self._in_thread(self.deps.engine_for, key, ctx, 'scan')
-        except Exception as ex:  # noqa: BLE001
+            engine, model, run = await self._in_thread(
+                _build_engine, self.deps.engine_for, key, ctx
+            )
+        except Exception as ex:  # noqa: BLE001 - no engine: the reservation is refunded
             await self._in_thread(ledger.refund, cid)
             await self._in_thread(
                 AP.record_event,
@@ -1098,18 +1131,13 @@ class PulseHost:
     def _tool_prompt(self, key: str, ctx: str, fresh: list, now: float) -> tuple:
         """(system, prompt) of a tool scan, built on a worker thread (it reads the assistant file, memory and talk)."""
         persona = self.deps.persona(key) or ''
-        try:
-            block = str(self.deps.scan_context(key, ctx, now) or '')
-        except Exception as ex:  # noqa: BLE001 - without the context block a tool scan still works
-            _warn('[pulse scan_context]', ex)
-            block = ''
-        lines = []
-        for o in fresh:
-            summary = ' '.join(str(o.get('summary') or '').split())[:400]
-            if o.get('kind') == 'followup':
-                lines.append(f'- [{o["source_ref"]}] mốc bạn đã hẹn, nay tới giờ: {summary}')
-            else:
-                lines.append(f'- [{o["source_ref"]}] ({o.get("kind") or ""}) {summary}')
+
+        def context_block() -> str:
+            return str(self.deps.scan_context(key, ctx, now) or '')
+
+        # Without the context block a tool scan still works.
+        block = _quietly('[pulse scan_context]', context_block, fallback='')
+        lines = [_reason_line(o) for o in fresh]
         why = '\n'.join(lines) if lines else 'Lần nhìn quanh định kỳ, không có mốc hay việc cụ thể.'
         context = block.strip() + '\n\n' if block.strip() else ''
         prompt = (
@@ -1121,19 +1149,12 @@ class PulseHost:
         return persona + TOOL_SCAN_RULES, prompt
 
     def _tz(self):
-        try:
-            return self.deps.tz()
-        except Exception:  # noqa: BLE001
-            return None
+        return _quietly('', self.deps.tz)
 
     def _judge_payload(self, ctx: str) -> dict:
         """What the judge needs (worker thread): the team's `judge_daily`. Empty on error, so the judge falls back to
         its default of 40."""
-        try:
-            extra = self.deps.judge_payload(ctx)
-        except Exception as ex:  # noqa: BLE001
-            _warn('[pulse judge payload]', ex)
-            return {}
+        extra = _quietly('[pulse judge payload]', self.deps.judge_payload, ctx)
         return dict(extra) if isinstance(extra, dict) else {}
 
     async def _act(
@@ -1220,17 +1241,17 @@ class PulseHost:
         refs = [o['source_ref'] for o in fresh]
         src = str(act.get('source_ref') or '')
         if src not in refs:
-            if not refs:
-                # A periodic scan with no opportunity: nothing is created without a source (no busywork).
-                return {'action': 'none', 'reason': 'no_source', 'wanted': action}
-            # The model named a made-up source. It is NOT swapped for the first opportunity, which would pin the
+            # With no opportunity at all (a periodic scan) nothing is created without a source: no
+            # busywork. A made-up source is NOT swapped for the first opportunity, which would pin the
             # proposal to the wrong source and lock that one; the action is dropped (review T3 P P3).
-            return {
+            dropped = {
                 'action': 'none',
-                'reason': 'bad_source',
+                'reason': 'bad_source' if refs else 'no_source',
                 'wanted': action,
-                'source_ref': src[:200],
             }
+            if refs:
+                dropped['source_ref'] = src[:200]
+            return dropped
         version = next((str(o.get('version') or '') for o in fresh if o['source_ref'] == src), '')
         if await self._in_thread(AP.proposal_blocked, store, key, ctx, src, version):
             # Already proposed (or rejected) for this exact source and version: not reopened without new facts.
@@ -1248,10 +1269,12 @@ class PulseHost:
             return {'action': 'none', 'reason': 'no_title', 'wanted': action}
         downgraded = ''
         if action == 'enqueue':
-            try:
-                may_enqueue = bool(await self._in_thread(self.deps.can_enqueue, key, ctx))
-            except Exception:  # noqa: BLE001
-                may_enqueue = False
+
+            def allowed() -> bool:
+                return bool(self.deps.can_enqueue(key, ctx))
+
+            # A permission check that fails is a "no": the work becomes a proposal.
+            may_enqueue = await self._in_thread(_quietly, '', allowed, fallback=False)
             if may_enqueue and self.deps.enqueue is not None:
                 task_id = await self._in_thread(self.deps.enqueue, key, ctx, item, src)
                 await self._in_thread(
@@ -1266,10 +1289,13 @@ class PulseHost:
                 )
                 return {'action': 'enqueue', 'task_id': task_id, 'source_ref': src}
             downgraded = 'no_permission'
-        posted = None
-        if self.deps.propose:
-            posted = await self._in_thread(self.deps.propose, key, ctx, item, src)
+        posted = (
+            await self._in_thread(self.deps.propose, key, ctx, item, src)
+            if self.deps.propose
+            else None
+        )
         if not isinstance(posted, dict):
+            # A bare reference (or nothing) from the proposer, in the shape used below.
             posted = {'ref': posted} if posted else {}
 
         def save_proposal():
@@ -1287,9 +1313,8 @@ class PulseHost:
             )
 
         proposal_id = await self._in_thread(save_proposal)
-        ref = posted.get('ref')
-        if not ref:
-            ref = f'msg:{posted["message_id"]}' if posted.get('message_id') is not None else None
+        message_id = posted.get('message_id')
+        ref = posted.get('ref') or (f'msg:{message_id}' if message_id is not None else None)
         await self._in_thread(
             AP.record_event,
             store,
@@ -1318,14 +1343,11 @@ class PulseHost:
     ) -> dict:
         key, ctx = cl['agent_key'], cl['context_ref']
         src = str(act.get('source_ref') or '')
-        text = str(act.get('text') or '').strip()[:4000]
-        if not text and did:
-            text = did_text(did)
+        # Work done without words of its own is reported in the standard wording.
+        text = str(act.get('text') or '').strip()[:4000] or (did_text(did) if did else '')
         if not text:
             return {'action': 'none', 'reason': 'empty_say'}
-        meta = {'source_ref': src or due_ref}
-        if kind:
-            meta['kind'] = kind
+        meta = {'source_ref': src or due_ref, **({'kind': kind} if kind else {})}
         if did:
             # The agent already did real work (Auto with full rights): the owner is ALWAYS told and the judge may not
             # choose silence. Skipping the judge also spends no judge call.
@@ -1343,24 +1365,17 @@ class PulseHost:
             payload=payload,
         )
         verdict = decision.get('verdict')
-        if verdict != 'speak':
-            return {
-                'action': 'say',
-                'verdict': verdict,
-                'reason': decision.get('reason') or '',
-                'decision_id': decision.get('decision_id'),
-            }
-        meta['decision_id'] = decision.get('decision_id')
-        return await self._deliver(
-            store,
-            key,
-            ctx,
-            text,
-            meta,
-            now,
-            verdict='speak',
-            decision_id=decision.get('decision_id'),
-        )
+        if verdict == 'speak':
+            meta['decision_id'] = decision.get('decision_id')
+            return await self._deliver(
+                store, key, ctx, text, meta, now, verdict='speak', decision_id=meta['decision_id']
+            )
+        return {
+            'action': 'say',
+            'verdict': verdict,
+            'reason': decision.get('reason') or '',
+            'decision_id': decision.get('decision_id'),
+        }
 
     async def _deliver(
         self,
@@ -1374,19 +1389,17 @@ class PulseHost:
         verdict: str,
         decision_id: Any,
     ) -> dict:
-        sent = None
-        if self.deps.send:
-            sent = await self._in_thread(self.deps.send, key, ctx, text, meta)
-        if not sent or sent.get('message_id') is None:
+        sent = (
+            await self._in_thread(self.deps.send, key, ctx, text, meta) if self.deps.send else None
+        )
+        message_id = sent.get('message_id') if sent else None
+        if message_id is None:
             return {'action': 'say', 'verdict': verdict, 'sent': False}
-        message_id = sent['message_id']
         await self._in_thread(
             AP.record_proactive, store, key, ctx, sent.get('session_id') or '', int(message_id), now
         )
         payload = {'message_id': message_id, 'decision_id': decision_id}
-        for extra in ('kind', 'did'):
-            if meta.get(extra):
-                payload[extra] = meta[extra]
+        payload.update({extra: meta[extra] for extra in ('kind', 'did') if meta.get(extra)})
         await self._in_thread(
             AP.record_event,
             store,
@@ -1406,6 +1419,14 @@ class PulseHost:
 
 
 # ---------------------------------------------------------------- routes
+
+
+def _message_ids(raw: list) -> Optional[list]:
+    """The distinct message ids, sorted; None when one of them is not a whole number."""
+    try:
+        return sorted({int(x) for x in raw})
+    except (TypeError, ValueError):
+        return None
 
 
 @dataclass
@@ -1440,15 +1461,21 @@ def register(app, deps: PulseRouteDeps) -> None:
     async def json_body(request) -> dict:
         try:
             data = await request.json()
-        except Exception:  # noqa: BLE001
-            return {}
+        except Exception:  # noqa: BLE001 - a body that is not JSON reads as empty
+            data = None
         return data if isinstance(data, dict) else {}
 
     def locate(slug: str, brain: str):
         root = deps.brain_key(brain)
         if not deps.agent_exists(root, slug):
-            return None, None, refuse(404, 'Không tìm thấy trợ lý', 'Assistant not found')
-        return root, deps.agent_key(root, slug), None
+            return None, refuse(404, 'Không tìm thấy trợ lý', 'Assistant not found')
+        return deps.agent_key(root, slug), None
+
+    async def find(slug: str, brain: str) -> tuple:
+        """(agent_key, store, refusal): the store is only read once the assistant is found."""
+        key, problem = await asyncio.to_thread(locate, slug, brain)
+        store = None if problem else await asyncio.to_thread(deps.store)
+        return key, store, problem
 
     def no_pulse_frame():
         return {
@@ -1467,10 +1494,9 @@ def register(app, deps: PulseRouteDeps) -> None:
 
     @app.get('/agents/{slug}/pulse')
     async def agent_pulse_view(slug: str, brain: str = 'brain'):
-        _root, key, problem = await asyncio.to_thread(locate, slug, brain)
+        key, store, problem = await find(slug, brain)
         if problem:
             return problem
-        store = await asyncio.to_thread(deps.store)
         if not key or store is None:
             return no_pulse_frame()
         frame = await asyncio.to_thread(view, store, key)
@@ -1478,10 +1504,9 @@ def register(app, deps: PulseRouteDeps) -> None:
         return frame
 
     async def change(slug: str, brain: str, request, apply):
-        _root, key, problem = await asyncio.to_thread(locate, slug, brain)
+        key, store, problem = await find(slug, brain)
         if problem:
             return problem
-        store = await asyncio.to_thread(deps.store)
         if not key or store is None:
             return refuse(
                 409,
@@ -1532,11 +1557,14 @@ def register(app, deps: PulseRouteDeps) -> None:
     def decide_proposal(decision, pid):
         def apply(store, key, body):
             proposal = AP.proposal(store, pid)
-            if proposal is None or proposal['agent_key'] != key or proposal['status'] != 'pending':
-                return None
-            if deps.proposal_action is None:
+            still_open = (
+                proposal is not None
+                and proposal['agent_key'] == key
+                and proposal['status'] == 'pending'
+            )
+            if still_open and deps.proposal_action is None:
                 raise ValueError('chưa nối thao tác đề xuất')
-            return deps.proposal_action(proposal, decision) or None
+            return (deps.proposal_action(proposal, decision) or None) if still_open else None
 
         return apply
 
@@ -1614,14 +1642,13 @@ def register(app, deps: PulseRouteDeps) -> None:
         agents inside Naota, recorded the first time. Nothing else is tracked."""
         body = await json_body(request)
         ctx = str(body.get('context_ref') or '').strip()
-        ids = body.get('message_ids')
-        if not ctx or not isinstance(ids, list) or not ids or len(ids) > SEEN_MAX_IDS:
+        raw_ids = body.get('message_ids')
+        if not (ctx and isinstance(raw_ids, list) and 0 < len(raw_ids) <= SEEN_MAX_IDS):
             return refuse(
                 400, 'Thiếu ngữ cảnh hay danh sách tin', 'Missing context or message list'
             )
-        try:
-            ids = sorted({int(x) for x in ids})
-        except (TypeError, ValueError):
+        ids = _message_ids(raw_ids)
+        if ids is None:
             return refuse(400, 'Mã tin không hợp lệ', 'Invalid message id')
         store = await asyncio.to_thread(deps.store)
         if store is None:

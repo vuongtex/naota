@@ -1,6 +1,7 @@
-"""Phần thuần dùng chung cho việc cập nhật: so phiên bản, đọc/ghi update_state.json, quyết định có lùi
-bản hay không. Không dựa vào FastAPI hay main, nên cả main.py lẫn updater.py đều import được."""
+"""Các hàm thuần cho việc cập nhật: so phiên bản, đọc và ghi update_state.json, quyết định có cần
+lùi bản không. Không phụ thuộc FastAPI hay main, nên main.py và updater.py đều import được."""
 
+import contextlib
 import json
 import re
 
@@ -8,63 +9,65 @@ import config as cfgmod
 
 STATE_DIR = cfgmod.STATE_DIR
 STATE_FILE = STATE_DIR / 'update_state.json'
+_PART_SPLIT = re.compile(r'[.\-]')
 
 
 def ver_tuple(s):
-    """'v1.2.3' thành (1, 2, 3); thiếu phần nào thì điền 0; chữ lạ thì None."""
-    try:
-        cleaned = (s or '').strip().lstrip('vV')
-        numbers = [int(part) for part in re.split(r'[.\-]', cleaned)[:3] if part.isdigit()]
-    except Exception:
-        return None
-    padded = numbers + [0] * (3 - len(numbers))
-    return tuple(padded[:3])
+    """Đổi 'v1.2.3' thành (1, 2, 3). Phần thiếu coi là 0; chuỗi không đọc được thì trả None."""
+    parsed = None
+    with contextlib.suppress(Exception):
+        text = (s or '').strip().lstrip('vV')
+        head = _PART_SPLIT.split(text)[:3]
+        parsed = [int(chunk) for chunk in head if chunk.isdigit()]
+    return None if parsed is None else tuple(parsed + [0] * (3 - len(parsed)))
 
 
 def ver_newer(latest, cur) -> bool:
-    """`latest` có MỚI HƠN `cur` theo semver không (tránh báo nhầm khi bản máy đi trước hay lệch định dạng)."""
-    newer, current = ver_tuple(latest), ver_tuple(cur)
-    if newer is None or current is None:
-        return False
-    return newer > current
+    """`latest` có mới hơn hẳn `cur` theo semver không. Chuỗi lạ thì trả False, để máy chạy bản
+    đi trước hay ghi phiên bản lệch kiểu không bị báo có bản mới."""
+    pair = (ver_tuple(latest), ver_tuple(cur))
+    return None not in pair and pair[0] > pair[1]
 
 
 def read_state() -> dict:
-    try:
-        if not STATE_FILE.exists():
-            return {}
-        return json.loads(STATE_FILE.read_text(encoding='utf-8'))
-    except Exception:
-        return {}
+    """Nội dung update_state.json; file chưa có hoặc hỏng thì trả dict rỗng."""
+    loaded = {}
+    with contextlib.suppress(Exception):
+        if STATE_FILE.exists():
+            loaded = json.loads(STATE_FILE.read_text(encoding='utf-8'))
+    return loaded
 
 
 def write_state(patch: dict) -> dict:
-    """Gộp `patch` vào trạng thái đang có rồi ghi; trả trạng thái sau khi ghi."""
-    merged = {**read_state(), **patch}
-    try:
+    """Ghi đè các khoá trong `patch` lên trạng thái hiện có, lưu lại và trả trạng thái mới. Lỗi ghi
+    đĩa bị bỏ qua, trạng thái vẫn được trả về."""
+    combined = {**read_state(), **patch}
+    with contextlib.suppress(Exception):
+        body = json.dumps(combined, ensure_ascii=False, indent=2)
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        STATE_FILE.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding='utf-8')
-    except Exception:
-        pass
-    return merged
+        STATE_FILE.write_text(body, encoding='utf-8')
+    return combined
 
 
 def record_boot_version(current: str) -> dict:
-    """Chạy mỗi lần khởi động: giữ last_good_version và previous_version để mọi chế độ biết "lùi về
-    đâu". Vừa lên bản mới hơn thì previous là last_good cũ."""
-    known_good = read_state().get('last_good_version')
-    moved_up = bool(known_good) and known_good != current and ver_newer(current, known_good)
-    patch = {'previous_version': known_good} if moved_up else {}
-    patch['last_good_version'] = current
-    return write_state(patch)
+    """Gọi mỗi lần khởi động để giữ last_good_version và previous_version, nhờ đó chế độ nào cũng
+    biết lùi về bản nào. Khi vừa lên một bản mới hơn, previous_version là last_good cũ."""
+    last_good = read_state().get('last_good_version')
+    upgraded = bool(last_good) and last_good != current and ver_newer(current, last_good)
+    changes = {}
+    if upgraded:
+        changes['previous_version'] = last_good
+    changes['last_good_version'] = current
+    return write_state(changes)
 
 
 def update_outcome(health_ok: bool, current: str, old: str, target=None) -> str:
-    """Kết quả sau khi thử bật bản mới; tách riêng để test được (việc hỏi health nằm ở updater)."""
-    if not health_ok:
-        return 'need_rollback'
-    running, wanted = ver_tuple(current), ver_tuple(target)
-    reached_target = bool(target and running and wanted and running >= wanted)
-    if reached_target or ver_newer(current, old):
-        return 'success'
-    return 'version_mismatch'
+    """Kết luận sau khi thử chạy bản mới; để riêng cho dễ test (việc hỏi health do updater làm)."""
+    if health_ok:
+        now_running = ver_tuple(current)
+        goal = ver_tuple(target)
+        hit_goal = bool(target and now_running and goal and now_running >= goal)
+        if hit_goal or ver_newer(current, old):
+            return 'success'
+        return 'version_mismatch'
+    return 'need_rollback'

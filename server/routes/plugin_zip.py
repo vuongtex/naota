@@ -1,16 +1,17 @@
-"""Install a single plugin from an uploaded .zip on the Plugins page.
+"""Plugins page: put one plugin onto the machine from a .zip the owner uploads.
 
-A plugin is foreign Python that will run inside the server, so the two rules of `routes/packs.py`
-apply here unchanged:
+What gets installed is someone else's Python running inside our server, so the same two guards as
+`routes/packs.py` hold here:
 
-- Every route demands a genuine signed-in session, whatever `gate_active()` says (it is False on a
-  local install with no password), and an API token never works: automation must not install code.
-- It takes two calls. `POST /plugins/inspect` validates and stages the zip, then answers with what
-  would happen and the `sha256`; `POST /plugins/install` will install only that exact sha256.
+- A real signed-in session is required on every route, even when `gate_active()` reports False
+  (a local install without a password). API tokens are refused outright, so no script can push
+  code onto the machine by itself.
+- Installing is a two step handshake. `POST /plugins/inspect` checks the zip, stages it and returns
+  the plan plus its `sha256`; `POST /plugins/install` then accepts only that very sha256.
 
-Dropping a whole store pack zip here still works: `inspect` hands back the PACK inspector's report
-marked `kind: "pack"`, the dashboard shows its pack confirmation and installs through
-`/packs/install`. A single pack installer means a single set of rules."""
+A whole store pack dropped on this page is still handled: `inspect` swaps in the report of the
+PACK inspector, tagged `kind: "pack"`, so the dashboard shows the pack confirmation and goes
+through `/packs/install`. Packs and plugins thereby share one installer and one rulebook."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,47 +23,51 @@ import localefmt
 import pack_install
 import plugin_install
 
-MAX_UPLOAD: int = pack_install.MAX_ZIP  # same ceiling as a store pack upload
+# Plugin uploads get exactly the size ceiling of store pack uploads.
+MAX_UPLOAD: int = pack_install.MAX_ZIP
 
-_CHUNK = 1 << 20
-_DEFAULT_BRAIN = 'brain'
+_READ_STEP = 1024 * 1024
+_FALLBACK_BRAIN = 'brain'
 
 
 @dataclass
 class PluginZipDeps:
     co_phien: Callable[[Request], bool]
     brain_root: Callable[[str], str]
-    # The refresh /plugins/toggle does too: hub route cache plus that brain's operations index.
+    # Same refresh as /plugins/toggle: drop the hub route cache and rebuild that brain's index.
     after_install: Callable[[str], None]
 
 
-def _not_signed_in() -> JSONResponse:
-    message = localefmt.chu(
-        'Cần đăng nhập vào Naota để cài plugin.', 'Sign in to Naota to install plugins.'
-    )
-    return JSONResponse({'ok': False, 'error': message}, status_code=401)
+def _refuse(status: int, vi: str, en: str, **extra) -> JSONResponse:
+    return JSONResponse({'ok': False, **extra, 'error': localefmt.chu(vi, en)}, status_code=status)
 
 
-def _too_large() -> JSONResponse:
-    limit_mb = MAX_UPLOAD // 1024 // 1024
-    message = localefmt.chu(
-        f'tệp quá lớn, trần {limit_mb}MB', f'file too large, limit {limit_mb}MB'
+def _login_required() -> JSONResponse:
+    return _refuse(
+        401, 'Cần đăng nhập vào Naota để cài plugin.', 'Sign in to Naota to install plugins.'
     )
-    return JSONResponse({'ok': False, 'stage': 'verify', 'error': message}, status_code=413)
+
+
+def _over_limit() -> JSONResponse:
+    megabytes = MAX_UPLOAD // 1024 // 1024
+    return _refuse(
+        413,
+        f'tệp quá lớn, trần {megabytes}MB',
+        f'file too large, limit {megabytes}MB',
+        stage='verify',
+    )
 
 
 async def read_capped(file: UploadFile) -> bytes | None:
-    """Read the upload a chunk at a time, giving up (None) once it passes MAX_UPLOAD.
+    """Pull the upload in steps and stop with None as soon as it grows past MAX_UPLOAD.
 
-    That way an oversized upload is never held in memory in full."""
-    chunks: list[bytes] = []
-    size = 0
-    while chunk := await file.read(_CHUNK):
-        size += len(chunk)
-        if size > MAX_UPLOAD:
-            return None
-        chunks.append(chunk)
-    return b''.join(chunks)
+    A huge upload is therefore never kept whole in memory."""
+    buffer = bytearray()
+    overflow = False
+    while not overflow and (piece := await file.read(_READ_STEP)):
+        buffer += piece
+        overflow = len(buffer) > MAX_UPLOAD
+    return None if overflow else bytes(buffer)
 
 
 def _build_router(deps: PluginZipDeps) -> APIRouter:
@@ -72,41 +77,44 @@ def _build_router(deps: PluginZipDeps) -> APIRouter:
     async def plugins_inspect(
         request: Request, file: UploadFile = File(...), brain: str = Form('brain')
     ):
-        """Validate and stage a plugin zip; the plugins folder is left untouched for now."""
+        """Check and stage the uploaded zip. Nothing in the plugins folder changes yet."""
         if not deps.co_phien(request):
-            return _not_signed_in()
-        archive = await read_capped(file)
-        if archive is None:
-            return _too_large()
-        filename = (file.filename or '').strip()
-        target_root = deps.brain_root(brain or _DEFAULT_BRAIN)
-        report = plugin_install.inspect(archive, filename, vault_root=target_root)
-        if report.get('ok') and report.get('kind') == 'pack':
-            # A full store pack: answer with the pack inspector so one installer handles it.
-            report = pack_install.soi(archive, filename)
-            report['kind'] = 'pack'
-        return report
+            return _login_required()
+        payload = await read_capped(file)
+        if payload is None:
+            return _over_limit()
+        name = (file.filename or '').strip()
+        verdict = plugin_install.inspect(
+            payload, name, vault_root=deps.brain_root(brain or _FALLBACK_BRAIN)
+        )
+        if not (verdict.get('ok') and verdict.get('kind') == 'pack'):
+            return verdict
+        # It is a full store pack, so the pack inspector speaks for it and one installer applies.
+        verdict = pack_install.soi(payload, name)
+        verdict['kind'] = 'pack'
+        return verdict
 
     @api.post('/plugins/install')
-    async def plugins_install(request: Request):
-        if not deps.co_phien(request):
-            return _not_signed_in()
-        body = await request.json()
-        outcome = plugin_install.install(
-            str(body.get('staging_id') or ''),
-            str(body.get('consent_sha256') or ''),
-            replace=body.get('replace') is True,
+    async def plugins_install(req: Request):
+        """Install the staged plugin whose sha256 the owner agreed to, then refresh the hub."""
+        if not deps.co_phien(req):
+            return _login_required()
+        data = await req.json()
+        result = plugin_install.install(
+            str(data.get('staging_id') or ''),
+            str(data.get('consent_sha256') or ''),
+            replace=data.get('replace') is True,
         )
-        if not outcome.get('ok'):
-            return JSONResponse(outcome, status_code=400)
-        deps.after_install(str(body.get('brain') or _DEFAULT_BRAIN))
-        return outcome
+        if result.get('ok'):
+            deps.after_install(str(data.get('brain') or _FALLBACK_BRAIN))
+            return result
+        return JSONResponse(result, status_code=400)
 
     return api
 
 
-def register(app, deps: PluginZipDeps):
-    """Attach the routes. main.py calls this at one fixed place, since route_table.json pins order."""
-    built = _build_router(deps)
-    app.include_router(built)
-    return built
+def register(app, deps: PluginZipDeps) -> APIRouter:
+    """Mount the routes. main.py calls this at one fixed spot because route_table.json pins order."""
+    mounted = _build_router(deps)
+    app.include_router(mounted)
+    return mounted

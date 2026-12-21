@@ -1,12 +1,12 @@
-"""Owner locale: clock zone, currency and number style, deliberately separate from UI language.
+"""The owner's locale (clock zone, currency, number style), kept apart from the UI language.
 
-People mix the two up, but they vary on their own. An owner may read every screen in English
-while living in Vietnam, on UTC+7, paying in VND; binding locale to language would make them
-choose between text they can read and clock times that are right. This module also replaced
-about a dozen copies of a hard-coded UTC+7 offset spread through the server.
+The two are easy to confuse but change independently. Someone can read every screen in English
+while living in Vietnam on UTC+7 and paying in VND; tying locale to language would force a choice
+between readable text and correct clock times. This module also replaced roughly a dozen
+hard-coded UTC+7 offsets that used to be scattered over the server.
 
-Keep the file name. Server modules are imported flat (`import config`), so calling this
-`locale.py` would hide the standard library `locale` from every module that imports it.
+Do not rename the file. Server modules are imported by bare name (`import config`), so a file
+called `locale.py` would shadow the standard `locale` module everywhere it is imported.
 """
 
 from __future__ import annotations
@@ -20,21 +20,20 @@ import config as cfgmod
 import lang_registry
 
 DEFAULT_ZONE_NAME = 'Asia/Ho_Chi_Minh'
-# Used when no zone is set or it cannot be loaded. Vietnam has no daylight saving time, so a
-# fixed +07:00 offset is exact and needs no tz database on the host.
+# Taken when no zone is configured or it fails to load. Vietnam has no daylight saving, so a
+# fixed +07:00 is exact and does not need the host's tz database.
 FALLBACK_ZONE = timezone(timedelta(hours=7))
 
-# Zones already built, keyed by name. Building one reads tz data from disk, and `now()` is called
-# on every chat turn.
+# Zones built so far, by name. Building one reads tz files from disk, and `now()` runs every turn.
 _CACHE: dict[str, tzinfo] = {}
 
-# UI language of the device behind the current request, taken from the `naota_lang` cookie by a
-# middleware in main.py. Settings keep a single machine-wide `ui_lang`, while each browser may
-# want its own. Outside a request (Telegram, background jobs) it stays empty.
+# UI language of the device making the current request, set from the `naota_lang` cookie by a
+# middleware in main.py. Settings hold one `ui_lang` for the whole machine, yet every browser may
+# want its own. Outside a request (Telegram, background jobs) the value stays empty.
 _UI_YEU_CAU: contextvars.ContextVar = contextvars.ContextVar('naota_ui_lang', default='')
 
-# code -> (symbol, symbol after the amount, digits after the point). Only the currencies Naota
-# really deals in; any other code is written after a two-decimal amount, plain but never wrong.
+# Currency code -> (symbol, whether the symbol follows the amount, decimals). Only currencies
+# Naota actually handles; any other code is printed after a two-decimal amount, plain but correct.
 _MONEY_STYLES = {
     'VND': ('đ', True, 0),
     'USD': ('$', False, 2),
@@ -43,84 +42,91 @@ _MONEY_STYLES = {
 
 
 def _load_zone(zone_name: str) -> tzinfo | None:
-    """Build the IANA zone, or give None when the name or the host tz data is unusable."""
-    zone = None
+    """The IANA zone object, or None if the name or the host's tz data is not usable."""
     with contextlib.suppress(Exception):
-        zone = zoneinfo.ZoneInfo(zone_name)
-    return zone
+        return zoneinfo.ZoneInfo(zone_name)
+    return None
 
 
 def _tu_ten(ten: str) -> tzinfo:
-    """Zone for a name (blank means the default). An unloadable name gives the fixed +07:00 zone,
-    so a typo in settings or a slim image without tzdata never breaks a reply."""
-    name = str(ten or '').strip() or DEFAULT_ZONE_NAME
-    if name not in _CACHE:
-        _CACHE[name] = _load_zone(name) or FALLBACK_ZONE
-    return _CACHE[name]
+    """Zone for a name, blank meaning the default; never raises.
+
+    A name that cannot be loaded maps to the fixed +07:00 zone, so a settings typo or a slim image
+    without tzdata cannot break a reply.
+    """
+    key = str(ten or '').strip() or DEFAULT_ZONE_NAME
+    zone = _CACHE.get(key)
+    if zone is None:
+        zone = _CACHE[key] = _load_zone(key) or FALLBACK_ZONE
+    return zone
 
 
 def _cau_hinh() -> dict:
-    """The `locale` block of settings; empty when settings cannot be read."""
-    block = None
+    """The `locale` section of settings, or {} if settings cannot be read."""
+    section = None
     with contextlib.suppress(Exception):
-        block = cfgmod.read_settings().get('locale')
-    return block or {}
+        section = cfgmod.read_settings().get('locale')
+    return section or {}
 
 
 def _setting_language(key: str) -> str:
-    return lang_registry.chuan_hoa(_cau_hinh().get(key) or '')
+    chosen = _cau_hinh().get(key) or ''
+    return lang_registry.chuan_hoa(chosen)
 
 
 def dat_ngon_ngu_yeu_cau(ma: str) -> contextvars.Token:
-    """Fix the UI language for the running request. Pass the returned token to
-    `bo_ngon_ngu_yeu_cau` when the request ends."""
+    """Pin the UI language for the request in progress; give the token to `bo_ngon_ngu_yeu_cau`."""
     return _UI_YEU_CAU.set(lang_registry.chuan_hoa(ma or ''))
 
 
 def bo_ngon_ngu_yeu_cau(token: contextvars.Token) -> None:
-    # A token made in another context (e.g. a child task) cannot be reset here; that context is
-    # dropped on its own, so the failure is safe to ignore.
+    # Resetting fails for a token made in another context (a child task, say). That context is
+    # thrown away anyway, so the failure is harmless.
     with contextlib.suppress(Exception):
         _UI_YEU_CAU.reset(token)
 
 
 def ngon_ngu_giao_dien() -> str:
-    """Language for on-screen words: the requesting device first, then the machine setting,
-    then the registry default."""
-    return _UI_YEU_CAU.get() or _setting_language('ui_lang') or lang_registry.MAC_DINH
+    """Language for on-screen words: requesting device, then machine setting, then default."""
+    requested = _UI_YEU_CAU.get()
+    return requested or _setting_language('ui_lang') or lang_registry.MAC_DINH
 
 
 def chu(vi: str, en: str, **bien) -> str:
-    """On-screen text for the current reader, e.g. `chu('Đã lưu {n} mục', 'Saved {n} items', n=3)`.
+    """Screen text for whoever is reading, e.g. `chu('Đã lưu {n} mục', 'Saved {n} items', n=3)`.
 
-    The Vietnamese and English versions are written side by side at each call site, since each
-    server string appears once and keeping the pair together stops them drifting. Any other
-    language uses the English text through `lang_registry.chon_ban_dich`. Placeholders are only
-    filled when keyword values are passed, so plain text with literal braces is left alone.
+    Both versions sit next to each other at the call site: every server string is used once, and
+    keeping the pair together stops them drifting apart. Other languages get the English text via
+    `lang_registry.chon_ban_dich`. Placeholders are filled only when keyword values are given, so
+    text with literal braces passes through untouched.
     """
-    picked = lang_registry.chon_ban_dich(ngon_ngu_giao_dien(), {'vi': vi, 'en': en})
-    if bien:
-        try:
-            picked = picked.format(**bien)
-        except (KeyError, IndexError, ValueError):
-            pass
-    return picked
+    text = lang_registry.chon_ban_dich(ngon_ngu_giao_dien(), {'vi': vi, 'en': en})
+    if not bien:
+        return text
+    with contextlib.suppress(KeyError, IndexError, ValueError):
+        text = text.format(**bien)
+    return text
 
 
 def ngon_ngu_tra_loi() -> str:
-    """Reply language from settings only; prefer `lang.resolve()` when the turn's text is known."""
-    # `reply_lang` defaults to "auto", which names no language, so `ui_lang` comes next. Without
-    # that step English machines described tools and picked voices in Vietnamese.
-    return _setting_language('reply_lang') or _setting_language('ui_lang') or lang_registry.MAC_DINH
+    """Reply language from settings alone; use `lang.resolve()` when the turn's text is known."""
+    # `reply_lang` is "auto" by default, which names no language, hence `ui_lang` next. Without
+    # that fallback, English machines described tools and chose voices in Vietnamese.
+    for key in ('reply_lang', 'ui_lang'):
+        found = _setting_language(key)
+        if found:
+            return found
+    return lang_registry.MAC_DINH
 
 
 def valid_tz(name: object) -> str:
-    """The IANA name when the local tz database can load it, else ""."""
-    # Checked on save because `_tu_ten` quietly falls back to +07:00: a misspelt zone would seem
-    # accepted and then be ignored.
-    wanted = str(name or '').strip()
-    usable = 0 < len(wanted) <= 64 and _load_zone(wanted) is not None
-    return wanted if usable else ''
+    """The IANA name if the local tz database loads it, otherwise ""."""
+    # Validated when saving, because `_tu_ten` falls back to +07:00 without a word: a misspelled
+    # zone would look accepted and then do nothing.
+    candidate = str(name or '').strip()
+    if not candidate or len(candidate) > 64:
+        return ''
+    return candidate if _load_zone(candidate) is not None else ''
 
 
 def ten_tz() -> str:
@@ -133,33 +139,35 @@ def tz() -> tzinfo:
 
 
 def tz_of(name: str = '') -> tzinfo:
-    """Zone for an IANA `name`, or the configured zone when `name` is blank. Never raises."""
-    return _tu_ten(name) if str(name or '').strip() else tz()
+    """Zone for the IANA `name`, or the configured one when `name` is blank; never raises."""
+    if str(name or '').strip():
+        return _tu_ten(name)
+    return tz()
 
 
 def now() -> datetime:
-    """The current moment on the owner's clock."""
+    """This moment on the owner's clock."""
     return datetime.now(tz=tz())
 
 
 def today_str() -> str:
-    return f'{now():%Y-%m-%d}'
+    return format(now(), '%Y-%m-%d')
 
 
 def format_ts(ts: float | str | None, fmt: str) -> str:
-    """Write an epoch time on the owner's clock instead of the server's; bad input gives ""."""
-    # Servers tend to run on UTC: a plain `fromtimestamp` once showed 14:47 on a notice read at
-    # 21:47 in Vietnam. A notice must never fail because of its timestamp.
+    """An epoch time written on the owner's clock, not the server's; "" for bad input."""
+    # Servers usually run on UTC: a bare `fromtimestamp` once printed 14:47 on a notice read at
+    # 21:47 in Vietnam. A bad timestamp must never make a notice fail.
     try:
-        local = datetime.fromtimestamp(float(ts), tz())
+        moment = datetime.fromtimestamp(float(ts), tz())
     except (TypeError, ValueError, OverflowError, OSError):
         return ''
-    return local.strftime(fmt)
+    return moment.strftime(fmt)
 
 
 def doi_mui(moc: datetime) -> datetime:
-    """Move a datetime onto the configured zone. A naive value counts as UTC, as in `usage_parsers`."""
-    aware = moc.replace(tzinfo=timezone.utc) if moc.tzinfo is None else moc
+    """Shift a datetime into the configured zone; a naive one is read as UTC (as usage_parsers)."""
+    aware = moc if moc.tzinfo is not None else moc.replace(tzinfo=timezone.utc)
     return aware.astimezone(tz())
 
 
@@ -170,29 +178,32 @@ def ma_tien() -> str:
     return str(_cau_hinh().get('currency') or 'VND').upper()
 
 
-def fmt_tien(so: float, ma: str = '') -> str:
-    """An amount written in its currency, the configured one when `ma` is blank."""
-    # Nothing is converted between currencies on purpose: that needs a real rate of the day. A fixed
-    # USD rate once shown on the Limits page was taken out because its figures matched no real bill.
-    currency = (ma or ma_tien()).upper()
+def _as_amount(so) -> float:
     try:
-        value = float(so)
+        return float(so)
     except (TypeError, ValueError):
-        value = 0.0
-    style = _MONEY_STYLES.get(currency)
-    if not style:
-        return f'{value:,.2f} {currency}'
-    symbol, after, places = style
-    number = format(value, f',.{places}f')
-    return number + symbol if after else symbol + number
+        return 0.0
+
+
+def fmt_tien(so: float, ma: str = '') -> str:
+    """An amount written in its currency; blank `ma` means the configured currency."""
+    # There is deliberately no conversion between currencies, which would need a real daily rate.
+    # A fixed USD rate on the Limits page was removed because its numbers matched no actual bill.
+    code = (ma or ma_tien()).upper()
+    amount = _as_amount(so)
+    if code not in _MONEY_STYLES:
+        return f'{amount:,.2f} {code}'
+    symbol, symbol_last, decimals = _MONEY_STYLES[code]
+    digits = f'{amount:,.{decimals}f}'
+    return f'{digits}{symbol}' if symbol_last else f'{symbol}{digits}'
 
 
 # Dashboard
 
 
 def cho_giao_dien() -> dict:
-    """Locale facts sent with /settings so the dashboard writes numbers and dates the owner's way."""
-    # The dashboard must not infer locale from language: they are independent (see the top of file).
+    """Locale facts sent with /settings, so the dashboard writes numbers and dates for the owner."""
+    # Locale is never guessed from language on the dashboard either (see the module docstring).
     ui_lang = _cau_hinh().get('ui_lang') or lang_registry.MAC_DINH
     offset_minutes = int(now().utcoffset().total_seconds() // 60)
     return dict(

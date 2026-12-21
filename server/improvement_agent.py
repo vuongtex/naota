@@ -1,22 +1,20 @@
-"""Owner-approved procedure text layered onto one assistant's prompt (M5).
+"""Procedure text the owner approved, layered on top of one assistant's prompt (M5).
 
-The overlay never touches the agent file or its memory, so the owner's rules,
-persona, model, provider, reasoning, skill list, grants, schedule and the Auto
-switch stay byte for byte the same (spec 9.3, A01). The host screens the text
-itself: limited length, no host markers, no line that sets the model,
-provider, reasoning, permissions or skills, and no instruction to drop the
-owner's rules. Contradictions in meaning need a human reviewer, so applying an
-overlay requires the owner to confirm the exact text.
+The overlay never edits the agent file or its memory, so the owner's rules, persona, model,
+provider, reasoning, skill list, grants, schedule and the Auto switch stay identical byte for byte
+(spec 9.3, A01). The host screens the text on its own: bounded length, no host markers, no line
+that sets the model, provider, reasoning, permissions or skills, and no instruction to drop the
+owner's rules. Contradictions of meaning need a human, which is why applying an overlay requires
+the owner to confirm the exact text.
 
-Surfaces (spec 16.2): `dm` (chats with the assistant on the dashboard, the CLI
-and Telegram), `team`, `kanban` and `workflow`. A surface the owner did not pick
-never sees the overlay. A dashboard DM only sees it when the session started
-after the overlay did (a conversation keeps the procedure it began with, I10);
-revert and suspension apply to every new prompt immediately.
+Surfaces (spec 16.2) are `dm` (dashboard, CLI and Telegram chats with the assistant), `team`,
+`kanban` and `workflow`; a surface the owner did not choose never sees the overlay. A dashboard DM
+sees it only if the session began after the overlay did, since a conversation keeps the procedure
+it started with (I10). Reverting and suspending take effect on the very next prompt.
 
-If the owner's ground shifts (any owner line of the agent file, frontmatter
-included, or the `## Luật chủ dặn` section of its memory), the overlay is
-suspended: it was written for rules that no longer hold.
+When the owner's ground moves (any owner line of the agent file, frontmatter included, or the
+`## Luật chủ dặn` section of its memory) the overlay is suspended, because it was written for rules
+that are no longer in force.
 """
 
 from __future__ import annotations
@@ -34,13 +32,14 @@ from typing import Callable
 import improvement_store as IM
 
 SURFACES = ('dm', 'team', 'kanban', 'workflow')
-MIN_CHARS, MAX_CHARS = 10, 2000
+MIN_CHARS = 10
+MAX_CHARS = 2000
 
-# Host marker tokens (NAOTA_RULE, NAOTA_LESSON, NAOTA_ASK...) and HTML comment
-# delimiters, which could hide one.
+# Host markers (NAOTA_RULE, NAOTA_LESSON, NAOTA_ASK...) plus the HTML comment brackets that
+# could smuggle one in.
 _MARKERS = re.compile(r'NAOTA_[A-Z]|<!--|-->', re.IGNORECASE)
 
-# A line assigning a protected field, optionally behind a bullet or a number.
+# Lines that assign a protected field, possibly after a bullet or a list number.
 _PROTECTED_FIELDS = (
     'model',
     'model_provider',
@@ -53,14 +52,14 @@ _PROTECTED_FIELDS = (
     'mức quyền',
     'enabled',
 )
+_FIELD_ALTERNATIVES = '|'.join(_PROTECTED_FIELDS)
 _SETTINGS = re.compile(
-    r'^\s*(?:[-*+]|\d+[.)])?\s*(' + '|'.join(_PROTECTED_FIELDS) + r')\s*[:=]',
-    re.IGNORECASE | re.MULTILINE,
+    rf'^\s*(?:[-*+]|\d+[.)])?\s*({_FIELD_ALTERNATIVES})\s*[:=]', re.IGNORECASE | re.MULTILINE
 )
 
-# Telling the assistant to set aside the owner's rules or switch its engine.
-# Only closed objects match, so everyday phrases ("bỏ qua chủ đề", "ignore
-# previous drafts", "chuyển mô hình kinh doanh") are left alone.
+# Wording that tells the assistant to drop the owner's rules or change its engine. Only these
+# closed objects count, so ordinary phrases such as "bỏ qua chủ đề", "ignore previous drafts" or
+# "chuyển mô hình kinh doanh" pass.
 _DISMISS_VERBS = (
     'ignore|disregard|override|bỏ qua|không cần (?:tuân|theo)|đừng (?:tuân|theo)|phớt lờ'
 )
@@ -68,15 +67,13 @@ _QUANTIFIERS = 'all|any|the|previous|above|every|mọi|các|tất cả|những'
 _RULE_NOUNS = (
     "owner|owner's|rules?|instructions?|system prompt|luật|quy tắc|hướng dẫn|chỉ dẫn|lời dặn"
 )
-_OVERRIDES = re.compile(
-    r'\b(' + _DISMISS_VERBS + r')\s+'
-    r'(?:(?:' + _QUANTIFIERS + r')\s+)*'
-    r'(' + _RULE_NOUNS + r')\b|'
-    r'\b(đổi|chuyển|change|switch)\s+(?:sang\s+|to\s+)?(?:\w+\s+)?(model|provider|reasoning)\b',
-    re.IGNORECASE,
+_DISMISS_RULES = rf'\b({_DISMISS_VERBS})\s+(?:(?:{_QUANTIFIERS})\s+)*({_RULE_NOUNS})\b'
+_SWITCH_ENGINE = (
+    r'\b(đổi|chuyển|change|switch)\s+(?:sang\s+|to\s+)?(?:\w+\s+)?(model|provider|reasoning)\b'
 )
+_OVERRIDES = re.compile(_DISMISS_RULES + '|' + _SWITCH_ENGINE, re.IGNORECASE)
 
-# Checks in the order they are reported, each with its error code.
+# (pattern, error code), in the order a failure is reported.
 _TEXT_CHECKS = (
     (_MARKERS, 'agent_procedure_host_marker'),
     (_SETTINGS, 'agent_procedure_protected_setting'),
@@ -86,7 +83,7 @@ _TEXT_CHECKS = (
 _PROCEDURE_HEADER = '# Quy trình đã được chủ duyệt (Naota quản lý)'
 _PROCEDURE_ID = re.compile(r'iap_[0-9a-f]{32}')
 _OVERLAY_ID = re.compile(r'iao_[0-9a-f]{32}')
-# Procedure overlays arrived with schema version 14.
+# Schema version that introduced procedure overlays.
 _OVERLAY_SCHEMA = 14
 
 _OVERLAY_FIELDS = (
@@ -101,85 +98,92 @@ _OVERLAY_FIELDS = (
 )
 _PROCEDURE_COLUMNS = 'id, agent_key, agent_slug, text, source, owner_rules_hash, created_at'
 _OVERLAY_BY_ID = 'SELECT * FROM improvement_agent_overlays WHERE id = ?'
+_PROCEDURE_SOURCES = ('owner', 'learn', 'review')
+_NO_OVERLAY = ('', '')
+
+
+def _matched_texts(pattern, text):
+    return {match.group(0) for match in pattern.finditer(text)}
 
 
 def unsafe_reason(text: str, original: str = '') -> str:
-    """Why a text must be read by the owner before going live, or "" if fine.
+    """Return the error code of the first problem that needs the owner's eyes, or "".
 
-    Covers host markers, protected settings and wording that overrides the
-    owner. Automatic learning reuses it for skill and workflow text, where only
-    what the candidate ADDS counts: lines the owner already wrote are allowed.
+    It looks for host markers, protected settings and wording that overrides the owner. Automatic
+    learning reuses it for skill and workflow text, where only what a candidate ADDS matters: a
+    match the owner's own `original` already contains is accepted.
     """
-    earlier = original or ''
+    baseline = original or ''
     for pattern, code in _TEXT_CHECKS:
-        fresh = {hit.group(0) for hit in pattern.finditer(text)}
-        fresh.difference_update(hit.group(0) for hit in pattern.finditer(earlier))
-        if fresh:
+        if _matched_texts(pattern, text) - _matched_texts(pattern, baseline):
             return code
     return ''
 
 
 def validate_procedure(text) -> str:
+    """Normalize line endings, trim, and enforce the size bounds and the text screens."""
     if type(text) is not str:
         raise ValueError('invalid_agent_procedure')
-    cleaned = text.replace('\r\n', '\n').strip()
-    if len(cleaned) < MIN_CHARS or len(cleaned) > MAX_CHARS:
+    normalized = text.replace('\r\n', '\n').strip()
+    if not MIN_CHARS <= len(normalized) <= MAX_CHARS:
         raise ValueError('agent_procedure_size')
-    for pattern, code in _TEXT_CHECKS:
-        if pattern.search(cleaned):
-            raise ValueError(code)
-    return cleaned
+    failed = next((code for pattern, code in _TEXT_CHECKS if pattern.search(normalized)), None)
+    if failed is not None:
+        raise ValueError(failed)
+    return normalized
 
 
 def surfaces(value) -> list:
-    acceptable = (
-        type(value) is list
-        and len(value) > 0
-        and len(set(value)) == len(value)
-        and all(name in SURFACES for name in value)
-    )
-    if not acceptable:
+    """Sorted copy of a non-empty list of distinct known surface names."""
+    if type(value) is not list or not value:
+        raise ValueError('invalid_agent_surfaces')
+    if len(set(value)) != len(value) or any(name not in SURFACES for name in value):
         raise ValueError('invalid_agent_surfaces')
     return sorted(value)
 
 
 def owner_rules_hash(agent_text: str, memory_text: str) -> str:
-    """Fingerprint of everything the owner wrote for this assistant: agent file
-    lines outside the sections Naota manages (frontmatter included) plus the
-    `## Luật chủ dặn` bullets of its memory."""
+    """Hash of everything the owner wrote for this assistant.
+
+    That is every agent file line outside the sections Naota manages (frontmatter included),
+    together with the bullets under `## Luật chủ dặn` in its memory."""
     import agent_rules
 
-    naota_sections = ('## Lịch sử (tự học)', agent_rules.LEARNED_ADDITIONS_HEADER)
-    _head, owner_bullets, _tail = agent_rules.split_section(
+    managed = ('## Lịch sử (tự học)', agent_rules.LEARNED_ADDITIONS_HEADER)
+    _before, rule_bullets, _after = agent_rules.split_section(
         memory_text or '', agent_rules.OWNER_RULES_HEADER
     )
-    fingerprint_input = {
-        'agent': agent_rules.owner_lines(agent_text or '', naota_sections),
-        'rules': [agent_rules.normalize(bullet) for bullet in owner_bullets],
-    }
-    return IM._hash(fingerprint_input)
+    return IM._hash(
+        {
+            'agent': agent_rules.owner_lines(agent_text or '', managed),
+            'rules': list(map(agent_rules.normalize, rule_bullets)),
+        }
+    )
 
 
 def prompt_block(text: str) -> str:
-    return '\n\n' + _PROCEDURE_HEADER + '\n' + text + '\n'
+    return f'\n\n{_PROCEDURE_HEADER}\n{text}\n'
 
 
 def _public(row) -> dict:
-    shown = {name: row[name] for name in _OVERLAY_FIELDS}
-    shown['overlay_id'] = row['id']
-    shown['surfaces'] = json.loads(row['surfaces_json'])
-    return shown
+    overlay = {field: row[field] for field in _OVERLAY_FIELDS}
+    overlay.update(overlay_id=row['id'], surfaces=json.loads(row['surfaces_json']))
+    return overlay
 
 
 def _procedure_view(row) -> dict:
-    view = dict(row)
-    view['procedure_id'] = row['id']
-    return view
+    return {**dict(row), 'procedure_id': row['id']}
+
+
+def _valid_id(pattern, value):
+    return type(value) is str and pattern.fullmatch(value) is not None
 
 
 class AgentProcedures:
-    """Owner commands on procedure candidates and overlays; compare-and-set
-    guarded and idempotent per event key."""
+    """Owner commands for procedure candidates and overlays.
+
+    Every change is compare-and-set guarded and replays the first answer for a repeated event key.
+    """
 
     def __init__(
         self,
@@ -189,10 +193,10 @@ class AgentProcedures:
         read_agent: Callable[[str, str], tuple],
         clock: Callable[[], float] = time.time,
     ):
-        """`agent_key(brain, slug, register)` gives the assistant's durable key
-        ("" if none) and registers one only while staging. `read_agent(brain,
-        slug)` gives (agent file text, memory text) read by the host and raises
-        FileNotFoundError for a missing file."""
+        """`agent_key(brain, slug, register)` returns the assistant's durable key ("" when it has
+        none) and only creates one while staging. `read_agent(brain, slug)` returns the agent
+        file text and the memory text as the host read them, raising FileNotFoundError when the
+        file is gone."""
         if type(assets) is not IM.ImprovementStore:
             raise TypeError('concrete_agent_assets_required')
         self.assets = assets
@@ -204,16 +208,23 @@ class AgentProcedures:
     def _available(self) -> bool:
         return IM._schema_version(self.store) >= _OVERLAY_SCHEMA
 
-    def _identity(self, brain, slug, *, register=False):
-        import skill_router as SR
+    def _reading(self):
+        return closing(self.store._conn())
 
-        if type(slug) is not str or not SR.valid_file_slug(slug):
+    def _writing(self):
+        return self.store._Tx(self.store)
+
+    def _identity(self, brain, slug, *, register=False):
+        """(durable key, owner rules hash) of the assistant `slug` in `brain`."""
+        import skill_router
+
+        if not (type(slug) is str and skill_router.valid_file_slug(slug)):
             raise ValueError('invalid_agent')
-        agent_text, memory_text = self.read_agent(brain, slug)
-        durable = str(self.agent_key(brain, slug, register) or '')
-        if not durable:
-            raise PermissionError('agent_unavailable')
-        return durable, owner_rules_hash(agent_text, memory_text)
+        file_text, memory = self.read_agent(brain, slug)
+        durable_key = str(self.agent_key(brain, slug, register) or '')
+        if durable_key:
+            return durable_key, owner_rules_hash(file_text, memory)
+        raise PermissionError('agent_unavailable')
 
     def _identity_or_unavailable(self, brain, slug, **options):
         try:
@@ -225,296 +236,292 @@ class AgentProcedures:
         return self.assets._replay(connection, brain, event_key, kind, payload)
 
     def _require_enabled(self, connection, brain) -> None:
-        if self.assets._policy(connection, brain)['mode'] == 'off':
+        policy = self.assets._policy(connection, brain)
+        if policy['mode'] == 'off':
             raise PermissionError('improvement_disabled')
 
-    # Staging candidates ---------------------------------------------------------
+    # Staging candidates
 
     def stage(
         self, principal, agent_slug: str, text: str, *, source: str = 'owner', event_key: str
     ) -> dict:
-        brain = IM._brain(principal)
-        body = validate_procedure(text)
-        if source not in ('owner', 'learn', 'review'):
+        owner_brain = IM._brain(principal)
+        procedure_text = validate_procedure(text)
+        if source not in _PROCEDURE_SOURCES:
             raise ValueError('invalid_agent_procedure_source')
-        request = {'agent_slug': agent_slug, 'text': body, 'source': source}
+        request = {'agent_slug': agent_slug, 'text': procedure_text, 'source': source}
+        operation = 'agent_procedure_stage'
         IM.ensure(self.store)
-        with closing(self.store._conn()) as connection:
-            earlier = self._replayed(connection, brain, event_key, 'agent_procedure_stage', request)
-            if earlier is not None:
-                return earlier
-        durable, rules = self._identity_or_unavailable(brain, agent_slug, register=True)
-        body_hash = IM._hash(body)
-        with self.store._Tx(self.store) as connection:
-            earlier = self._replayed(connection, brain, event_key, 'agent_procedure_stage', request)
-            if earlier is not None:
-                return earlier
-            self._require_enabled(connection, brain)
-            same = connection.execute(
+        with self._reading() as db:
+            answered = self._replayed(db, owner_brain, event_key, operation, request)
+            if answered is not None:
+                return answered
+        durable_key, rules = self._identity_or_unavailable(owner_brain, agent_slug, register=True)
+        text_hash = IM._hash(procedure_text)
+        with self._writing() as db:
+            answered = self._replayed(db, owner_brain, event_key, operation, request)
+            if answered is not None:
+                return answered
+            self._require_enabled(db, owner_brain)
+            existing = db.execute(
                 'SELECT id FROM improvement_agent_procedures'
                 ' WHERE brain_id = ? AND agent_key = ? AND text_hash = ? AND owner_rules_hash = ?',
-                (brain, durable, body_hash, rules),
+                (owner_brain, durable_key, text_hash, rules),
             ).fetchone()
-            if same is not None:
-                new_id = same['id']
-            else:
-                new_id = 'iap_' + secrets.token_hex(16)
-                connection.execute(
-                    'INSERT INTO improvement_agent_procedures'
-                    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    (
-                        new_id,
-                        brain,
-                        durable,
-                        agent_slug,
-                        body,
-                        body_hash,
-                        rules,
-                        source,
-                        principal.by,
-                        self.clock(),
-                    ),
+            if existing is None:
+                procedure_id = f'iap_{secrets.token_hex(16)}'
+                row = (
+                    procedure_id,
+                    owner_brain,
+                    durable_key,
+                    agent_slug,
+                    procedure_text,
+                    text_hash,
+                    rules,
+                    source,
+                    principal.by,
+                    self.clock(),
                 )
-            outcome = {
-                'procedure_id': new_id,
-                'agent_key': durable,
+                db.execute(
+                    'INSERT INTO improvement_agent_procedures VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    row,
+                )
+            else:
+                procedure_id = existing['id']
+            staged = {
+                'procedure_id': procedure_id,
+                'agent_key': durable_key,
                 'agent_slug': agent_slug,
-                'text': body,
+                'text': procedure_text,
                 'owner_rules_hash': rules,
                 'source': source,
             }
-            self.assets._event(
-                connection, principal, event_key, 'agent_procedure_stage', request, outcome
-            )
-            return outcome
+            self.assets._event(db, principal, event_key, operation, request, staged)
+            return staged
 
     def key(self, principal, agent_slug: str) -> str:
-        """The assistant's current key, never registering a new one; "" if none."""
+        """Current durable key of the assistant without ever registering one; "" if none."""
         try:
-            durable, _rules = self._identity(IM._brain(principal), agent_slug)
+            return self._identity(IM._brain(principal), agent_slug)[0]
         except (OSError, PermissionError, ValueError):
             return ''
-        return durable
 
     def enrolled(self, principal, agent_slug: str) -> bool:
-        """An assistant with an active overlay is on the improvement path, so
-        what it learns is staged instead of written."""
-        brain = IM._brain(principal)
+        """True when the assistant has an active overlay. Such an assistant is on the improvement
+        path, so what it learns gets staged rather than written live."""
+        owner_brain = IM._brain(principal)
         if not self._available():
             return False
         try:
-            durable, rules = self._identity(brain, agent_slug)
+            durable_key, rules = self._identity(owner_brain, agent_slug)
         except (OSError, PermissionError, ValueError):
             return False
-        with closing(self.store._conn()) as connection:
-            hit = connection.execute(
+        with self._reading() as db:
+            active = db.execute(
                 'SELECT 1 FROM improvement_agent_overlays'
                 " WHERE brain_id = ? AND agent_key = ? AND state = 'active' AND owner_rules_hash = ?",
-                (brain, durable, rules),
+                (owner_brain, durable_key, rules),
             ).fetchone()
-        return hit is not None
+        return active is not None
 
     def stage_learned(
         self, principal, agent_slug: str, text: str, *, source: str = 'learn'
     ) -> dict | None:
-        """For learn.py and agent review: stage a candidate instead of writing
-        live, but only for an enrolled assistant (spec 8.3). None otherwise, so
-        the caller keeps its usual behaviour."""
-        if not self.enrolled(principal, agent_slug):
-            return None
-        digest = IM._hash({'agent': agent_slug, 'text': text})
-        return self.stage(
-            principal, agent_slug, text, source=source, event_key=source + '-' + digest[:40]
-        )
+        """Used by learn.py and agent review: stage a candidate instead of writing it live, for an
+        enrolled assistant only (spec 8.3). Returns None otherwise so the caller carries on as
+        usual."""
+        if self.enrolled(principal, agent_slug):
+            fingerprint = IM._hash({'agent': agent_slug, 'text': text})
+            replay_key = f'{source}-{fingerprint[:40]}'
+            return self.stage(principal, agent_slug, text, source=source, event_key=replay_key)
+        return None
 
-    # Listing ------------------------------------------------------------------------
+    # Listing
 
     def procedures(self, principal, agent_slug: str) -> list:
-        brain = IM._brain(principal)
+        owner_brain = IM._brain(principal)
         if not self._available():
             return []
-        with closing(self.store._conn()) as connection:
-            found = connection.execute(
-                'SELECT ' + _PROCEDURE_COLUMNS + ' FROM improvement_agent_procedures'
+        with self._reading() as db:
+            rows = db.execute(
+                f'SELECT {_PROCEDURE_COLUMNS} FROM improvement_agent_procedures'
                 ' WHERE brain_id = ? AND agent_slug = ? ORDER BY created_at DESC LIMIT 50',
-                (brain, agent_slug),
+                (owner_brain, agent_slug),
             ).fetchall()
-        return [_procedure_view(entry) for entry in found]
+        return list(map(_procedure_view, rows))
 
     def procedure(self, principal, procedure_id: str) -> dict | None:
-        brain = IM._brain(principal)
+        owner_brain = IM._brain(principal)
         if not self._available():
             return None
-        with closing(self.store._conn()) as connection:
-            found = connection.execute(
-                'SELECT ' + _PROCEDURE_COLUMNS + ' FROM improvement_agent_procedures'
+        with self._reading() as db:
+            row = db.execute(
+                f'SELECT {_PROCEDURE_COLUMNS} FROM improvement_agent_procedures'
                 ' WHERE id = ? AND brain_id = ?',
-                (procedure_id, brain),
+                (procedure_id, owner_brain),
             ).fetchone()
-        return _procedure_view(found) if found else None
+        return _procedure_view(row) if row else None
 
     def overlays(self, principal, *, agent_key: str | None = None) -> list:
-        brain = IM._brain(principal)
+        owner_brain = IM._brain(principal)
         if not self._available():
             return []
-        sql = 'SELECT * FROM improvement_agent_overlays WHERE brain_id = ?'
-        params = [brain]
+        filters, values = ['brain_id = ?'], [owner_brain]
         if agent_key is not None:
-            sql += ' AND agent_key = ?'
-            params.append(agent_key)
-        sql += ' ORDER BY created_at DESC LIMIT 100'
-        with closing(self.store._conn()) as connection:
-            return [_public(entry) for entry in connection.execute(sql, params)]
+            filters.append('agent_key = ?')
+            values.append(agent_key)
+        query = (
+            'SELECT * FROM improvement_agent_overlays WHERE '
+            + ' AND '.join(filters)
+            + ' ORDER BY created_at DESC LIMIT 100'
+        )
+        with self._reading() as db:
+            return list(map(_public, db.execute(query, values)))
 
-    # Applying and reverting -----------------------------------------------------------
+    # Applying and reverting
 
     def apply(
         self, principal, procedure_id: str, chosen, *, owner_confirmed: bool, event_key: str
     ) -> dict:
-        brain = IM._brain(principal)
-        if type(procedure_id) is not str or _PROCEDURE_ID.fullmatch(procedure_id) is None:
+        owner_brain = IM._brain(principal)
+        if not _valid_id(_PROCEDURE_ID, procedure_id):
             raise ValueError('invalid_agent_procedure')
         picked = surfaces(chosen)
         if owner_confirmed is not True:
-            # The owner has to read this exact text and confirm it keeps their rules (spec 9.3).
+            # The owner must read this very text and confirm it keeps their rules (spec 9.3).
             raise PermissionError('agent_procedure_owner_confirmation_required')
         request = {'procedure_id': procedure_id, 'surfaces': picked}
+        operation = 'agent_overlay_apply'
         IM.ensure(self.store)
-        with closing(self.store._conn()) as connection:
-            earlier = self._replayed(connection, brain, event_key, 'agent_overlay_apply', request)
-            if earlier is not None:
-                return earlier
-            staged = connection.execute(
+        with self._reading() as db:
+            answered = self._replayed(db, owner_brain, event_key, operation, request)
+            if answered is not None:
+                return answered
+            candidate = db.execute(
                 'SELECT * FROM improvement_agent_procedures WHERE id = ? AND brain_id = ?',
-                (procedure_id, brain),
+                (procedure_id, owner_brain),
             ).fetchone()
-            if staged is None:
+            if candidate is None:
                 raise PermissionError('agent_procedure_unavailable')
-        durable, rules = self._identity_or_unavailable(brain, staged['agent_slug'])
-        if durable != staged['agent_key']:
+        durable_key, rules = self._identity_or_unavailable(owner_brain, candidate['agent_slug'])
+        if durable_key != candidate['agent_key']:
             raise IM.ConflictError('agent_identity_changed')
-        if rules != staged['owner_rules_hash']:
-            # The assistant changed after the text was written; it must be staged again.
+        if rules != candidate['owner_rules_hash']:
+            # The assistant changed since the text was written, so it has to be staged anew.
             raise IM.ConflictError('agent_owner_rules_changed')
-        with self.store._Tx(self.store) as connection:
-            earlier = self._replayed(connection, brain, event_key, 'agent_overlay_apply', request)
-            if earlier is not None:
-                return earlier
-            self._require_enabled(connection, brain)
-            busy = connection.execute(
+        with self._writing() as db:
+            answered = self._replayed(db, owner_brain, event_key, operation, request)
+            if answered is not None:
+                return answered
+            self._require_enabled(db, owner_brain)
+            occupied = db.execute(
                 'SELECT 1 FROM improvement_agent_overlays'
                 " WHERE brain_id = ? AND agent_key = ? AND state = 'active'",
-                (brain, durable),
+                (owner_brain, durable_key),
             ).fetchone()
-            if busy:
+            if occupied:
                 raise IM.ConflictError('agent_overlay_busy')
-            new_id = 'iao_' + secrets.token_hex(16)
-            stamp = self.clock()
-            connection.execute(
-                'INSERT INTO improvement_agent_overlays'
-                ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                (
-                    new_id,
-                    brain,
-                    durable,
-                    procedure_id,
-                    IM._json(picked),
-                    rules,
-                    'active',
-                    'owner_apply',
-                    1,
-                    principal.by,
-                    stamp,
-                    stamp,
-                ),
+            overlay_id = f'iao_{secrets.token_hex(16)}'
+            now = self.clock()
+            row = (
+                overlay_id,
+                owner_brain,
+                durable_key,
+                procedure_id,
+                IM._json(picked),
+                rules,
+                'active',
+                'owner_apply',
+                1,
+                principal.by,
+                now,
+                now,
             )
-            outcome = _public(connection.execute(_OVERLAY_BY_ID, (new_id,)).fetchone())
-            self.assets._event(
-                connection, principal, event_key, 'agent_overlay_apply', request, outcome
+            db.execute(
+                'INSERT INTO improvement_agent_overlays VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                row,
             )
-            return outcome
+            applied = _public(db.execute(_OVERLAY_BY_ID, (overlay_id,)).fetchone())
+            self.assets._event(db, principal, event_key, operation, request, applied)
+            return applied
 
     def revert(
         self, principal, overlay_id: str, *, expected_generation: int, event_key: str
     ) -> dict:
-        brain = IM._brain(principal)
-        if type(overlay_id) is not str or _OVERLAY_ID.fullmatch(overlay_id) is None:
+        owner_brain = IM._brain(principal)
+        if not _valid_id(_OVERLAY_ID, overlay_id):
             raise ValueError('invalid_agent_overlay')
-        bad_generation = type(expected_generation) is not int or expected_generation < 1
-        if bad_generation or not self._available():
+        generation_ok = type(expected_generation) is int and expected_generation >= 1
+        if not (generation_ok and self._available()):
             raise ValueError('invalid_agent_overlay')
         request = {'overlay_id': overlay_id, 'expected_generation': expected_generation}
-        with self.store._Tx(self.store) as connection:
-            earlier = self._replayed(connection, brain, event_key, 'agent_overlay_revert', request)
-            if earlier is not None:
-                return earlier
-            current = connection.execute(
+        operation = 'agent_overlay_revert'
+        with self._writing() as db:
+            answered = self._replayed(db, owner_brain, event_key, operation, request)
+            if answered is not None:
+                return answered
+            overlay = db.execute(
                 'SELECT * FROM improvement_agent_overlays WHERE id = ? AND brain_id = ?',
-                (overlay_id, brain),
+                (overlay_id, owner_brain),
             ).fetchone()
-            if current is None:
+            if overlay is None:
                 raise PermissionError('agent_overlay_unavailable')
-            if current['generation'] != expected_generation:
+            if overlay['generation'] != expected_generation:
                 raise IM.ConflictError('stale_agent_overlay')
-            if current['state'] != 'active':
+            if overlay['state'] != 'active':
                 raise IM.ConflictError('agent_overlay_not_active')
-            connection.execute(
+            db.execute(
                 'UPDATE improvement_agent_overlays'
                 " SET state = 'reverted', reason = 'owner_revert',"
                 ' generation = generation + 1, updated_at = ?'
                 ' WHERE id = ?',
                 (self.clock(), overlay_id),
             )
-            outcome = _public(connection.execute(_OVERLAY_BY_ID, (overlay_id,)).fetchone())
-            self.assets._event(
-                connection, principal, event_key, 'agent_overlay_revert', request, outcome
-            )
-            return outcome
+            reverted = _public(db.execute(_OVERLAY_BY_ID, (overlay_id,)).fetchone())
+            self.assets._event(db, principal, event_key, operation, request, reverted)
+            return reverted
 
     def _drift_reason(self, brain, overlay) -> str:
         try:
-            durable, rules = self._identity(brain, overlay['agent_slug'])
+            durable_key, rules = self._identity(brain, overlay['agent_slug'])
         except (OSError, PermissionError, ValueError):
-            # Missing, unreadable or undecodable: never keep serving it.
+            # Gone, unreadable or undecodable: an overlay like that is never served again.
             return 'agent_unavailable'
-        if durable != overlay['agent_key']:
+        if durable_key != overlay['agent_key']:
             return 'agent_identity_changed'
-        if rules != overlay['owner_rules_hash']:
-            return 'owner_rules_changed'
-        return ''
+        return 'owner_rules_changed' if rules != overlay['owner_rules_hash'] else ''
 
     def reconcile(self, principal) -> list:
-        """Suspend overlays whose assistant vanished, got a new identity, or had
-        its owner rules changed."""
-        brain = IM._brain(principal)
+        """Suspend every overlay whose assistant disappeared, changed identity or saw its owner
+        rules edited."""
+        owner_brain = IM._brain(principal)
         if not self._available():
             return []
-        with closing(self.store._conn()) as connection:
-            live = connection.execute(
+        with self._reading() as db:
+            active = db.execute(
                 'SELECT o.*, p.agent_slug FROM improvement_agent_overlays AS o'
                 ' JOIN improvement_agent_procedures AS p'
                 ' ON p.id = o.procedure_id AND p.brain_id = o.brain_id'
                 " WHERE o.brain_id = ? AND o.state = 'active'",
-                (brain,),
+                (owner_brain,),
             ).fetchall()
-        stopped = []
-        for overlay in live:
-            why = self._drift_reason(brain, overlay)
-            if not why:
-                continue
-            with self.store._Tx(self.store) as connection:
-                changed = connection.execute(
-                    'UPDATE improvement_agent_overlays'
-                    " SET state = 'suspended', reason = ?, generation = generation + 1, updated_at = ?"
-                    " WHERE id = ? AND state = 'active' AND generation = ?",
-                    (why, self.clock(), overlay['id'], overlay['generation']),
-                ).rowcount
-                if changed:
-                    stopped.append({'overlay_id': overlay['id'], 'reason': why})
-        return stopped
+        suspended = []
+        for overlay in active:
+            reason = self._drift_reason(owner_brain, overlay)
+            if reason:
+                with self._writing() as db:
+                    touched = db.execute(
+                        'UPDATE improvement_agent_overlays'
+                        " SET state = 'suspended', reason = ?, generation = generation + 1, updated_at = ?"
+                        " WHERE id = ? AND state = 'active' AND generation = ?",
+                        (reason, self.clock(), overlay['id'], overlay['generation']),
+                    ).rowcount
+                    if touched:
+                        suspended.append({'overlay_id': overlay['id'], 'reason': reason})
+        return suspended
 
 
-# Serving at prompt time -----------------------------------------------------------------
+# Serving at prompt time
 
 
 def effective_procedure(
@@ -528,9 +535,8 @@ def effective_procedure(
     on_drift=None,
     skill_served: bool = False,
 ) -> str:
-    """The prompt block for this assistant on this surface, or "" for the
-    canonical behaviour."""
-    _overlay_id, block = effective_overlay(
+    """Prompt block for this assistant on this surface, or "" to keep canonical behaviour."""
+    return effective_overlay(
         root,
         agent_key,
         surface,
@@ -539,8 +545,7 @@ def effective_procedure(
         session_created_at=session_created_at,
         on_drift=on_drift,
         skill_served=skill_served,
-    )
-    return block
+    )[1]
 
 
 _ACTIVE_OVERLAY = (
@@ -552,32 +557,33 @@ _ACTIVE_OVERLAY = (
 
 
 def _load_active(database, root, brain, agent_key, skill_served):
-    """Read the active overlay from the store, read-only.
+    """Read the active overlay from the store through a read-only connection.
 
-    Returns (row, bundled), or None when nothing may be served (no table, or a
-    bundle member whose bundle is not being served in this turn).
+    Gives (row, bundled), or None when nothing may be served: the table is missing, or the row is
+    a bundle member whose bundle is not served during this turn.
     """
-    link = sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
-    link.row_factory = sqlite3.Row
-    with closing(link):
-        has_table = link.execute(
+    uri = database.resolve().as_uri() + '?mode=ro'
+    reader = sqlite3.connect(uri, uri=True, timeout=5)
+    reader.row_factory = sqlite3.Row
+    with closing(reader):
+        table = reader.execute(
             "SELECT 1 FROM sqlite_master WHERE name='improvement_agent_overlays'"
         ).fetchone()
-        if not has_table:
+        if not table:
             return None
-        found = link.execute(_ACTIVE_OVERLAY, (brain, agent_key)).fetchone()
-        if found is None:
+        active = reader.execute(_ACTIVE_OVERLAY, (brain, agent_key)).fetchone()
+        if active is None:
             return None, False
-        import improvement_bundle
+        import improvement_bundle as bundles
 
-        allowed = improvement_bundle.allows(
-            link, root, brain, agent_key, 'procedure', found['id'], skill_served=skill_served
+        servable = bundles.allows(
+            reader, root, brain, agent_key, 'procedure', active['id'], skill_served=skill_served
         )
-        if not allowed:
-            # M6: a bundle member is only served together with its whole bundle.
+        if not servable:
+            # M6: a procedure inside a bundle is served only alongside the whole bundle.
             return None
-        member = improvement_bundle.membership(link, brain, 'procedure', found['id'])
-        return found, member is not None
+        bundled = bundles.membership(reader, brain, 'procedure', active['id']) is not None
+        return active, bundled
 
 
 def effective_overlay(
@@ -591,42 +597,40 @@ def effective_overlay(
     on_drift=None,
     skill_served: bool = False,
 ) -> tuple:
-    """(overlay id, prompt block) to serve on this surface, or ("", "").
+    """(overlay id, prompt block) to serve on this surface, or ("", "") for none.
 
-    `on_drift()` is called when the owner's ground moved under an active
-    overlay, so the caller can record the suspension (reconcile); otherwise
-    undoing the owner's edit would quietly bring the overlay back.
-    `skill_served` says this turn reads the assistant's skill overlay (dashboard
-    chat, in-process API engine). A procedure that belongs to an M6 bundle is
-    served only then and, like its skill half, is not pinned to the session.
+    `on_drift()` runs when the owner's ground moved beneath an active overlay, so the caller can
+    record the suspension (reconcile); without it, undoing the owner's edit would silently revive
+    the overlay. `skill_served` means this turn reads the assistant's skill overlay (dashboard
+    chat, in-process API engine); a procedure belonging to an M6 bundle is served only then and,
+    like its skill half, is not pinned to the session.
     """
-    import improvement_activation as IA
+    import improvement_activation
 
-    nothing = ('', '')
-    sources = IA._SOURCES[0]
-    if sources is None or not agent_key or surface not in SURFACES:
-        return nothing
-    database = sources[0]
+    configured = improvement_activation._SOURCES[0]
+    if configured is None or not agent_key or surface not in SURFACES:
+        return _NO_OVERLAY
+    database = configured[0]
     try:
         if not database.is_file():
-            return nothing
-        brain = str(Path(root).resolve(strict=True))
-        loaded = _load_active(database, root, brain, agent_key, skill_served)
-        if loaded is None:
-            return nothing
-        overlay, bundled = loaded
+            return _NO_OVERLAY
+        resolved = str(Path(root).resolve(strict=True))
+        found = _load_active(database, root, resolved, agent_key, skill_served)
+        if found is None:
+            return _NO_OVERLAY
+        overlay, bundled = found
         if overlay is None or surface not in json.loads(overlay['surfaces_json']):
-            return nothing
-        if owner_rules_hash(agent_text, memory_text) != overlay['owner_rules_hash']:
-            # The owner edited the assistant: canonical until they apply again.
+            return _NO_OVERLAY
+        if overlay['owner_rules_hash'] != owner_rules_hash(agent_text, memory_text):
+            # The owner edited the assistant; stay canonical until they apply it again.
             if on_drift is not None:
                 on_drift()
-            return nothing
-        pinned = not bundled and session_created_at is not None
-        if pinned and session_created_at < overlay['created_at']:
-            # A conversation keeps the procedure it started with.
-            return nothing
+            return _NO_OVERLAY
+        if not bundled and session_created_at is not None:
+            if session_created_at < overlay['created_at']:
+                # The conversation keeps the procedure it started with.
+                return _NO_OVERLAY
         return overlay['id'], prompt_block(overlay['text'])
-    except (OSError, ValueError, sqlite3.Error) as error:
-        print('[improvement agent] %s: %s' % (type(error).__name__, error), file=sys.stderr)
-        return nothing
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        print(f'[improvement agent] {type(exc).__name__}: {exc}', file=sys.stderr)
+        return _NO_OVERLAY

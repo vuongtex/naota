@@ -1,47 +1,52 @@
-"""Naota's store of MCP connections.
+"""The MCP connections Naota keeps, one per account.
 
-A connector is a template from the catalog (`mcp_catalog`); a connection is one account made from
-it. Everything lives in STATE_DIR/mcp_servers.json, format version 2:
+The catalog (`mcp_catalog`) holds connector templates; each connection here is an account made
+from one of them. The whole store is the single file STATE_DIR/mcp_servers.json, version 2:
 
     {"version": 2, "connections": [{...}, ...]}
 
-- A version 1 file (a flat "servers" list) is converted on first read; the original is kept as
-  mcp_servers.v1.bak.json so no data is lost.
-- Secrets (fields, headers, env values) are encrypted at rest through `secrets_store`.
-- The legacy functions (list_servers, add_server, ..., servers_for_client, rebuild_config,
-  disallowed_tools) stay so the old /mcp/* endpoints and the no-hub fallback keep working.
-"""
+- An old version 1 file (a flat "servers" list) is upgraded the first time it is read, and the
+  original is kept beside it as mcp_servers.v1.bak.json.
+- Secret values (fields, headers, env) are stored encrypted, through `secrets_store`.
+- The legacy calls (list_servers, add_server, ..., servers_for_client, rebuild_config,
+  disallowed_tools) remain for the old /mcp/* endpoints and for running without the hub."""
 
 import collections
 import contextlib
-import hashlib
+import functools
+import itertools
 import json
 import os
 import re
-import shutil
 import sys
-import threading
-import unicodedata
-import uuid
+from hashlib import sha256
 from pathlib import Path
+from shutil import rmtree
+from threading import RLock
+from unicodedata import category, normalize
+from uuid import uuid4
 
-import mcp_catalog
+import config
 import localefmt
+import mcp_catalog
 import secrets_store
-import config as cfgmod
-from config import STATE_DIR
 
-# The store is written from the event loop (endpoints) and from plain threads (zalo_login), so
-# every read-change-write cycle holds this lock. Re-entrant: locked functions may call each other.
-_LOCK = threading.RLock()
+STATE_DIR = config.STATE_DIR
+
+# Endpoints on the event loop and plain threads (zalo_login) both write the store, so each
+# read-change-write cycle runs under this lock. It is re-entrant, as locked calls nest.
+_LOCK = RLock()
 
 STORE = STATE_DIR / 'mcp_servers.json'
-_LEGACY_STORE = Path(__file__).parent / 'mcp_servers.json'  # where the store lived before STATE_DIR
+_LEGACY_STORE = Path(__file__).parent / 'mcp_servers.json'  # the location before STATE_DIR existed
 CONFIG = Path(__file__).parent / '.mcp_config.json'
 
-WRITE_HINTS = mcp_catalog.WRITE_HINTS  # older code imports it from here
+WRITE_HINTS = mcp_catalog.WRITE_HINTS  # kept for older code that imports it from this module
 
 _CUSTOM = 'custom'
+
+# Stored map of a connection, and the key of the same values in an edit patch.
+_SECRET_MAPS = (('secrets', 'fields'), ('headers', 'headers'), ('env', 'env'))
 
 
 def _warn(text: str) -> None:
@@ -52,238 +57,243 @@ def _describe(error: Exception) -> str:
     return f'{type(error).__name__}: {error}'
 
 
-def _slugify(s):
-    """ASCII slug of a label, at most 32 characters, 'acc' when nothing is left.
-
-    The slug becomes part of tool names (namespace__tool, 64 characters at most), so a long shop
-    name must not crowd out the tool name (see _mk_fn in mcp_client).
-    """
-    decomposed = unicodedata.normalize('NFD', str(s or ''))
-    plain = ''.join(ch for ch in decomposed if unicodedata.category(ch) != 'Mn')
-    plain = plain.replace('đ', 'd').replace('Đ', 'D')
-    dashed = re.sub(r'[^a-zA-Z0-9]+', '-', plain.strip().lower()).strip('-')
-    return dashed[:32].strip('-') or 'acc'
-
-
-def _first_free(base, is_taken):
-    """`base`, or `base-2`, `base-3`... whichever is not taken yet."""
-    name, suffix = base, 2
-    while is_taken(name):
-        name = f'{base}-{suffix}'
-        suffix += 1
-    return name
-
-
-def _command_text(command, args) -> str:
-    """Command and arguments as one lowercase string, to recognise a server by what it runs."""
-    return (str(command or '') + ' ' + ' '.join(str(arg) for arg in args)).lower()
-
-
-# ---- Reading, writing and converting the store ----
-def _locked(fn):
-    """Run `fn` while holding the store lock."""
-
-    def guarded(*args, **kwargs):
-        with _LOCK:
-            return fn(*args, **kwargs)
-
-    guarded.__name__ = fn.__name__
-    guarded.__doc__ = fn.__doc__
-    return guarded
-
-
-def _empty_store():
-    return dict(version=2, connections=[])
-
-
-def _read_json(path):
+def _attempt(work, complaint, detailed=True, errors=Exception):
+    """`work()`, or None after logging `complaint` when it raises one of `errors`."""
     try:
-        return json.loads(path.read_text(encoding='utf-8'))
-    except Exception as exc:
-        _warn(f'lỗi đọc {path.name}: {exc}')
-        return None
-
-
-@_locked
-def _load():
-    source = next((path for path in (STORE, _LEGACY_STORE) if path.exists()), None)
-    data = _read_json(source) if source else None
-    if not data:
-        return _empty_store()
-    is_current = data.get('version') == 2 and 'connections' in data
-    return data if is_current else _migrate_v1(data, source)
-
-
-def _connection_from_v1(server, connector_id, slug):
-    """A v2 connection built from one v1 server entry (keys in the order the store keeps)."""
-    perm = server.get('perm')
-    return dict(
-        id=server.get('id') or uuid.uuid4().hex[:12],
-        connector_id=connector_id,
-        label=server.get('name') or connector_id,
-        slug=slug,
-        transport=server.get('transport') or 'http',
-        url=(server.get('url') or '').strip(),
-        command=(server.get('command') or '').strip(),
-        args=server.get('args') or [],
-        headers=secrets_store.encrypt_map(server.get('headers') or {}),
-        env=secrets_store.encrypt_map(server.get('env') or {}),
-        secrets=dict(),
-        config=dict(),
-        auth=server.get('auth') or 'header',
-        enabled=bool(server.get('enabled')),
-        perm=perm if perm in mcp_catalog.PERM_RANK else 'full',
-        deny_tools=server.get('deny_tools') or [],
-        is_default=False,
-    )
-
-
-def _migrate_v1(raw, src_path):
-    """Turn a v1 store ({"servers": [...]}) into v2 connections, once, keeping a backup."""
-    connections = []
-    used = set()
-    for server in raw.get('servers', []) or []:
-        connector_id = mcp_catalog.match_url(server.get('url')) or _CUSTOM
-        slug = _first_free(
-            _slugify(server.get('name') or connector_id),
-            lambda name: (connector_id, name) in used,
-        )
-        used.add((connector_id, slug))
-        connections.append(_connection_from_v1(server, connector_id, slug))
-    # The first account of each connector becomes its default.
-    defaulted = set()
-    for conn in connections:
-        if conn['connector_id'] not in defaulted:
-            conn['is_default'] = True
-            defaulted.add(conn['connector_id'])
-    converted = _empty_store()
-    converted['connections'] = connections
-    backup = src_path.with_name('mcp_servers.v1.bak.json') if src_path else None
-    try:
-        if backup is not None and src_path.exists():
-            src_path.replace(backup)
-    except Exception as exc:
-        _warn(f'không backup được v1: {exc}')
-    _save(converted)
-    _warn(f'đã migrate {len(connections)} server v1 → connection v2')
-    return converted
-
-
-def _hub_on():
-    try:
-        return bool(cfgmod.read_settings().get('mcp', {}).get('hub', True))
-    except Exception:
-        return True
-
-
-# Called with no argument after every save of the store (a connection added, edited, switched).
-# They may run on a worker thread, so they must return quickly.
-ON_SAVE: list = []
-
-
-def _save(d):
-    with _LOCK:
-        STORE.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding='utf-8')
-    for listener in list(ON_SAVE):
-        try:
-            listener()
-        except Exception as exc:  # noqa: BLE001 - a listener must never break a save
-            _warn(f'on-save listener: {_describe(exc)}')
-    if not _hub_on():
-        rebuild_config()
-        return
-    # With the hub on, the fallback .mcp_config.json must not exist: it would hold decrypted
-    # headers and env values in plain text next to the encrypted store.
-    with contextlib.suppress(Exception):
-        CONFIG.unlink()
-
-
-def _find(d, cid):
-    for conn in d['connections']:
-        if conn.get('id') == cid:
-            return conn
+        return work()
+    except errors as exc:
+        _warn(f'{complaint}: {_describe(exc) if detailed else exc}')
     return None
 
 
-def _public(c):
-    """A connection as the dashboard may see it: secret names listed, values left out."""
-    return {
-        'id': c.get('id'),
-        'connector_id': c.get('connector_id', _CUSTOM),
-        'name': c.get('label'),
-        'label': c.get('label'),
-        'slug': c.get('slug', ''),
-        'transport': c.get('transport'),
-        'url': c.get('url'),
-        'auth': c.get('auth'),
-        'enabled': bool(c.get('enabled')),
-        'perm': c.get('perm') or 'full',
-        'deny_tools': c.get('deny_tools') or [],
-        'is_default': bool(c.get('is_default')),
-        'command': c.get('command', ''),
-        'args': c.get('args') or [],
-        'header_keys': list((c.get('headers') or {}).keys()),
-        'env_keys': list((c.get('env') or {}).keys()),
-        'secret_keys': list((c.get('secrets') or {}).keys()),
+def _slugify(text):
+    """A label as an ASCII slug of 32 characters or fewer; 'acc' if nothing survives.
+
+    Tool names are built as namespace__tool and capped at 64 characters, so a long shop name
+    must leave room for the tool part (see _mk_fn in mcp_client)."""
+    marks_split = normalize('NFD', str(text or ''))
+    bare = ''.join(ch for ch in marks_split if category(ch) != 'Mn')
+    bare = bare.replace('đ', 'd').replace('Đ', 'D').strip().lower()
+    slug = re.sub(r'[^a-zA-Z0-9]+', '-', bare).strip('-')[:32]
+    return slug.strip('-') or 'acc'
+
+
+def _first_free(base, is_taken):
+    """The first of `base`, `base-2`, `base-3`... that `is_taken` refuses."""
+    if not is_taken(base):
+        return base
+    numbered = (f'{base}-{n}' for n in itertools.count(2))
+    return next(name for name in numbered if not is_taken(name))
+
+
+def _command_text(command, args) -> str:
+    """What a server runs, lowercased into one string, so it can be recognised by its command."""
+    joined_args = ' '.join(map(str, args))
+    return f'{command or ""} {joined_args}'.lower()
+
+
+# ---- The file itself: read, write, upgrade ----
+def _under_lock(fn):
+    """Decorator: `fn` runs with the store lock held."""
+
+    @functools.wraps(fn)
+    def holding_lock(*args, **kwargs):
+        _LOCK.acquire()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _LOCK.release()
+
+    return holding_lock
+
+
+def _empty_store():
+    return {'version': 2, 'connections': []}
+
+
+def _read_json(path):
+    def parse():
+        return json.loads(path.read_text(encoding='utf-8'))
+
+    return _attempt(parse, f'lỗi đọc {path.name}', detailed=False)
+
+
+@_under_lock
+def _load():
+    candidates = [path for path in (STORE, _LEGACY_STORE) if path.exists()]
+    source = candidates[0] if candidates else None
+    data = None if source is None else _read_json(source)
+    if not data:
+        return _empty_store()
+    current = data.get('version') == 2 and 'connections' in data
+    return data if current else _upgrade_v1(data, source)
+
+
+def _connection_from_v1(server, connector_id, slug):
+    """One v1 server entry as a v2 connection, keys in the order the store writes them."""
+    old_perm = server.get('perm')
+    upgraded = {
+        'id': server.get('id') or uuid4().hex[:12],
+        'connector_id': connector_id,
+        'label': server.get('name') or connector_id,
+        'slug': slug,
+        'transport': server.get('transport') or 'http',
     }
+    for key in ('url', 'command'):
+        upgraded[key] = (server.get(key) or '').strip()
+    upgraded['args'] = server.get('args') or []
+    for key in ('headers', 'env'):
+        upgraded[key] = secrets_store.encrypt_map(server.get(key) or {})
+    upgraded.update(secrets={}, config={})
+    upgraded['auth'] = server.get('auth') or 'header'
+    upgraded['enabled'] = bool(server.get('enabled'))
+    upgraded['perm'] = old_perm if old_perm in mcp_catalog.PERM_RANK else 'full'
+    upgraded['deny_tools'] = server.get('deny_tools') or []
+    upgraded['is_default'] = False
+    return upgraded
+
+
+def _upgrade_v1(old, source):
+    """Upgrade a v1 store ({"servers": [...]}) to v2 connections once, keeping a backup."""
+    taken = set()
+    connections = []
+    for server in old.get('servers', []) or []:
+        connector_id = mcp_catalog.match_url(server.get('url')) or _CUSTOM
+        wanted = _slugify(server.get('name') or connector_id)
+        slug = _first_free(wanted, lambda name: (connector_id, name) in taken)
+        taken.add((connector_id, slug))
+        connections.append(_connection_from_v1(server, connector_id, slug))
+    # Each connector's first account is its default one.
+    seen_connectors = set()
+    for conn in connections:
+        first = conn['connector_id'] not in seen_connectors
+        seen_connectors.add(conn['connector_id'])
+        if first:
+            conn['is_default'] = True
+    upgraded = _empty_store()
+    upgraded['connections'] = connections
+
+    def keep_backup():
+        if source and source.exists():
+            source.replace(source.with_name('mcp_servers.v1.bak.json'))
+
+    _attempt(keep_backup, 'không backup được v1', detailed=False)
+    _save(upgraded)
+    _warn(f'đã migrate {len(connections)} server v1 → connection v2')
+    return upgraded
+
+
+def _hub_enabled():
+    hub = True
+    with contextlib.suppress(Exception):
+        hub = bool(config.read_settings().get('mcp', {}).get('hub', True))
+    return hub
+
+
+# Each is called without arguments after every save (a connection added, edited or switched).
+# A worker thread may be the caller, so they have to be quick.
+ON_SAVE: list = []
+
+
+def _drop_plain_config():
+    # The hub needs no .mcp_config.json, and that file would hold decrypted headers and env
+    # values in plain text beside the encrypted store, so it is removed.
+    with contextlib.suppress(Exception):
+        CONFIG.unlink(missing_ok=True)
+
+
+def _save(data):
+    document = json.dumps(data, ensure_ascii=False, indent=2)
+    with _LOCK:
+        STORE.write_text(document, encoding='utf-8')
+    for listener in list(ON_SAVE):
+        _attempt(listener, 'on-save listener')  # a listener must never break a save
+    if _hub_enabled():
+        _drop_plain_config()
+    else:
+        rebuild_config()
+
+
+def _by_id(store, cid):
+    return next((conn for conn in store['connections'] if conn.get('id') == cid), None)
+
+
+def _for_dashboard(conn):
+    """What the dashboard may know of a connection: names of secrets, never their values."""
+    shown = dict(id=conn.get('id'), connector_id=conn.get('connector_id', _CUSTOM))
+    shown['name'] = shown['label'] = conn.get('label')
+    shown['slug'] = conn.get('slug', '')
+    for key in ('transport', 'url', 'auth'):
+        shown[key] = conn.get(key)
+    shown['enabled'] = bool(conn.get('enabled'))
+    shown['perm'] = conn.get('perm') or 'full'
+    shown['deny_tools'] = conn.get('deny_tools') or []
+    shown['is_default'] = bool(conn.get('is_default'))
+    shown['command'] = conn.get('command', '')
+    shown['args'] = conn.get('args') or []
+    for listed, stored in (
+        ('header_keys', 'headers'),
+        ('env_keys', 'env'),
+        ('secret_keys', 'secrets'),
+    ):
+        shown[listed] = list((conn.get(stored) or {}).keys())
+    return shown
 
 
 # ---- Connections (v2) ----
 def list_connections():
-    return [_public(conn) for conn in _load()['connections']]
+    return list(map(_for_dashboard, _load()['connections']))
 
 
 def get_connection(cid):
-    conn = _find(_load(), cid)
-    return _public(conn) if conn else None
+    found = _by_id(_load(), cid)
+    return _for_dashboard(found) if found else None
 
 
 def connection_secrets(cid):
-    """The decrypted secret fields of one connection, for server code only (for example oauth_mcp
-    reading a bring-your-own client id and secret). Never send this to the dashboard."""
-    conn = _find(_load(), cid) or {}
-    return secrets_store.decrypt_map(conn.get('secrets') or {})
+    """One connection's secret fields, decrypted. Server code only (oauth_mcp reading a client id
+    and secret the user brought, for one); none of it may reach the dashboard."""
+    stored = (_by_id(_load(), cid) or {}).get('secrets') or {}
+    return secrets_store.decrypt_map(stored)
 
 
-# Sign-in keys one Google service can lend another: an OAuth client, or a service account file
-# (Sheets and Search Console both accept one). The dashboard offers a donor only when it holds a
-# whole set; console.js keeps the same list as REUSE_SETS.
+# Sign-in keys one Google service may lend another: an OAuth client or a service account file
+# (Sheets and Search Console both take one). A donor is offered only when it holds a complete
+# set; console.js mirrors this list as REUSE_SETS.
 REUSABLE_KEY_SETS = (('client_id', 'client_secret'), ('service_account',))
 
 
 def donor_connector(conn_id):
-    """The catalog connector behind a connection, or None. A function so tests can replace it."""
-    conn = _find(_load(), conn_id) if conn_id else None
-    if not conn:
-        return None
-    return mcp_catalog.get(conn.get('connector_id'))
+    """The catalog connector a connection was made from, or None. Tests swap this function."""
+    found = _by_id(_load(), conn_id) if conn_id else None
+    return mcp_catalog.get(found.get('connector_id')) if found else None
 
 
 def reuse_client_fields(target_con, fields, from_cid, keys=None):
-    """Fill sign-in keys from ANOTHER connection, entirely on the server.
+    """Copy sign-in keys over from ANOTHER connection, server side only.
 
-    Google connectors can share one OAuth client, so someone who made a key for Calendar can tell
-    Gmail to reuse it instead of repeating the setup. The browser only sends `reuse_from=<conn_id>`;
-    the secret values never travel through it. Only keys the TARGET connector asks for are copied,
-    and a value the user typed is never overwritten.
+    Google connectors can share an OAuth client: after making a key for Calendar the user can let
+    Gmail reuse it rather than set it up again. The browser sends only `reuse_from=<conn_id>`, so
+    secret values never pass through it. Only keys the TARGET connector asks for are taken, and
+    nothing the user typed is replaced.
 
-    The donor must belong to the target's key family (`mcp_catalog.key_family`); otherwise a crafted
-    request could pour, say, a Meta app secret into a Google form. `keys` defaults to every key of
-    `REUSABLE_KEY_SETS`, so a Search Console form can take the service account given to Sheets.
-    """
+    Donor and target must share a key family (`mcp_catalog.key_family`), or a forged request could
+    pour a Meta app secret into a Google form, say. `keys` defaults to every key in
+    `REUSABLE_KEY_SETS`, which lets a Search Console form take the service account Sheets got."""
     filled = dict(fields or {})
-    if not from_cid:
+    family = mcp_catalog.key_family(target_con) if from_cid else None
+    if not family or family != mcp_catalog.key_family(donor_connector(from_cid)):
         return filled
-    family = mcp_catalog.key_family(target_con)
-    if not family or mcp_catalog.key_family(donor_connector(from_cid)) != family:
-        return filled
-    wanted = {
-        field.get('key') for field in ((target_con or {}).get('auth') or {}).get('fields', [])
-    }
+    form_fields = ((target_con or {}).get('auth') or {}).get('fields', [])
+    asked = {field.get('key') for field in form_fields}
     donor = connection_secrets(from_cid)
-    for key in keys or [key for key_set in REUSABLE_KEY_SETS for key in key_set]:
-        if key in wanted and not filled.get(key) and donor.get(key):
-            filled[key] = donor[key]
+    candidates = keys or list(itertools.chain.from_iterable(REUSABLE_KEY_SETS))
+    copied = {
+        key: donor[key]
+        for key in candidates
+        if key in asked and not filled.get(key) and donor.get(key)
+    }
+    filled.update(copied)
     return filled
 
 
@@ -291,465 +301,505 @@ def _family_of(conn):
     return mcp_catalog.key_family(mcp_catalog.get(conn.get('connector_id')))
 
 
-def holds_last_key(conn_id):
-    """True when this connection holds a reusable sign-in key set (REUSABLE_KEY_SETS) that no other
-    connection of the same key family holds.
+def _full_sets(secrets):
+    """The REUSABLE_KEY_SETS of which `secrets` holds every key."""
+    return [key_set for key_set in REUSABLE_KEY_SETS if all(secrets.get(key) for key in key_set)]
 
-    Google shows a client secret or a service account key only once, when it is created. Deleting
-    the last connection that holds it loses it for good, so the delete dialog warns first
-    (purge.plan_connection). The values are compared here on the server; only yes or no leaves.
-    """
+
+def holds_last_key(conn_id):
+    """True when this connection holds a reusable sign-in key set (REUSABLE_KEY_SETS) that no
+    other connection of its key family has.
+
+    Google shows a client secret or a service account key a single time, when it is made. Delete
+    the last connection holding it and it is gone, so the delete dialog warns first
+    (purge.plan_connection). The comparison stays on the server; only a yes or no goes out."""
     store = _load()
-    conn = _find(store, conn_id)
-    if not conn:
-        return False
-    family = _family_of(conn)
+    conn = _by_id(store, conn_id)
+    family = _family_of(conn) if conn else None
     if not family:
         return False
     own = connection_secrets(conn_id)
-    alone = [key_set for key_set in REUSABLE_KEY_SETS if all(own.get(key) for key in key_set)]
-    for other in store['connections']:
-        if not alone:
+    unique = _full_sets(own)
+    relatives = (
+        other
+        for other in store['connections']
+        if other.get('id') != conn_id and _family_of(other) == family
+    )
+    for other in relatives:
+        if not unique:
             break
-        if other.get('id') == conn_id or _family_of(other) != family:
-            continue
         theirs = connection_secrets(other.get('id'))
-        alone = [
-            key_set
-            for key_set in alone
-            if not all(theirs.get(key) == own.get(key) for key in key_set)
-        ]
-    return bool(alone)
+        unique = [ks for ks in unique if any(theirs.get(key) != own.get(key) for key in ks)]
+    return bool(unique)
 
 
-@_locked
+def _cannot_add(connector_id, template):
+    """Why a connection to `connector_id` may not be made, or '' when it may."""
+    if not template and connector_id != _CUSTOM:
+        return localefmt.chu(
+            f"Không có connector '{connector_id}' trong kho",
+            f"There is no connector '{connector_id}' in the catalog",
+        )
+    if (template or {}).get('status') == 'soon':
+        return localefmt.chu(
+            'Connector này chưa mở (đang chờ xác minh endpoint)',
+            'This connector is not open yet (waiting for endpoint verification)',
+        )
+    return ''
+
+
+@_under_lock
 def add_connection(connector_id, data):
     """Add one account. data: {label?, fields{}, headers{}, env{}, url?, command?, args?, transport?,
     perm?, config{}, auth?, deny_tools?}. Returns (id, None) or (None, error message)."""
     connector_id = (connector_id or _CUSTOM).strip() or _CUSTOM
     template = mcp_catalog.get(connector_id)
-    if not template and connector_id != _CUSTOM:
-        return None, localefmt.chu(
-            f"Không có connector '{connector_id}' trong kho",
-            f"There is no connector '{connector_id}' in the catalog",
-        )
-    if template and template.get('status') == 'soon':
-        return None, localefmt.chu(
-            'Connector này chưa mở (đang chờ xác minh endpoint)',
-            'This connector is not open yet (waiting for endpoint verification)',
-        )
+    problem = _cannot_add(connector_id, template)
+    if problem:
+        return None, problem
     spec = template or {}
     store = _load()
     siblings = [conn for conn in store['connections'] if conn.get('connector_id') == connector_id]
     label = (data.get('label') or '').strip() or spec.get('name') or connector_id
-    used_slugs = {conn['slug'] for conn in siblings}
     fields = data.get('fields') or {}
-    if data.get('args') is not None:
-        args = data.get('args')
-    else:
-        args = list(spec.get('args') or [])
+    given_args = data.get('args')
+    args = list(spec.get('args') or []) if given_args is None else given_args
     perm = data.get('perm')
-    if perm not in mcp_catalog.PERM_RANK:
-        perm = spec.get('default_perm') or 'full'
-    # A url_template (self-hosted servers) wins over the template's fixed url.
+    perm = perm if perm in mcp_catalog.PERM_RANK else spec.get('default_perm') or 'full'
+    # A url_template (a self-hosted server) beats the fixed url of the template.
     url = data.get('url') or mcp_catalog.build_url(template, fields) or spec.get('url') or ''
-    created = {
-        'id': uuid.uuid4().hex[:12],
-        'connector_id': connector_id,
-        'label': label,
-        'slug': _first_free(_slugify(label), used_slugs.__contains__),
-        'transport': data.get('transport') or spec.get('transport') or 'http',
-        'url': url.strip(),
-        'command': (data.get('command') or spec.get('command') or '').strip(),
-        'args': args,
-        'headers': secrets_store.encrypt_map(data.get('headers') or {}),
-        'env': secrets_store.encrypt_map(data.get('env') or {}),
-        'secrets': secrets_store.encrypt_map(fields),
-        'config': data.get('config') or {},
-        'auth': data.get('auth') or (spec.get('auth') or {}).get('type') or 'header',
-        'enabled': True,
-        'perm': perm,
-        'deny_tools': data.get('deny_tools') or [],
-        'is_default': not siblings,
-    }
+    taken_slugs = {conn['slug'] for conn in siblings}
+    new_id = uuid4().hex[:12]
+    created = dict(
+        id=new_id,
+        connector_id=connector_id,
+        label=label,
+        slug=_first_free(_slugify(label), taken_slugs.__contains__),
+        transport=data.get('transport') or spec.get('transport') or 'http',
+        url=url.strip(),
+        command=(data.get('command') or spec.get('command') or '').strip(),
+        args=args,
+        headers=secrets_store.encrypt_map(data.get('headers') or {}),
+        env=secrets_store.encrypt_map(data.get('env') or {}),
+        secrets=secrets_store.encrypt_map(fields),
+        config=data.get('config') or {},
+        auth=data.get('auth') or (spec.get('auth') or {}).get('type') or 'header',
+        enabled=True,
+        perm=perm,
+        deny_tools=data.get('deny_tools') or [],
+        is_default=len(siblings) == 0,
+    )
     store['connections'].append(created)
     _save(store)
-    return created['id'], None
+    return new_id, None
 
 
 def _merge_secret_maps(conn, patch) -> bool:
-    """Write the new non-empty values of fields, headers and env into `conn`, encrypted.
+    """Encrypt the new non-empty values of fields, headers and env into `conn`.
 
-    An empty value keeps the old one, as the edit form promises. Returns True when a sign-in
-    field (a secret) really changed value.
-    """
+    An empty value keeps the old one, which is what the edit form promises. Returns True when a
+    sign-in field (a secret) actually took a different value."""
     sign_in_changed = False
-    for stored_key, patch_key in (('secrets', 'fields'), ('headers', 'headers'), ('env', 'env')):
+    for stored_key, patch_key in _SECRET_MAPS:
         incoming = patch.get(patch_key)
         if not incoming:
             continue
         merged = dict(conn.get(stored_key) or {})
-        for name, value in incoming.items():
-            if not value:
-                continue
-            if stored_key == 'secrets' and secrets_store.decrypt(merged.get(name, '')) != value:
-                sign_in_changed = True
-            merged[name] = secrets_store.encrypt(value)
+        given = {name: value for name, value in incoming.items() if value}
+        if stored_key == 'secrets' and any(
+            secrets_store.decrypt(merged.get(name, '')) != value for name, value in given.items()
+        ):
+            sign_in_changed = True
+        merged.update((name, secrets_store.encrypt(value)) for name, value in given.items())
         conn[stored_key] = merged
     return sign_in_changed
 
 
-@_locked
-def update_connection(cid, patch):
-    """Edit a connection. Secret values (fields, headers, env) are replaced only where a new value
-    is given. A new label keeps the old slug, so tool names stay stable."""
-    store = _load()
-    conn = _find(store, cid)
-    if not conn:
-        return False
-    for key in ('label', 'transport', 'url', 'command', 'auth'):
-        value = patch.get(key)
+def _apply_plain_fields(conn, patch):
+    """The non-secret part of an edit: text fields, the old `name`, perm, lists, the switch."""
+    texts = {key: patch.get(key) for key in ('label', 'transport', 'url', 'command', 'auth')}
+    for key, value in texts.items():
         if value is not None:
             conn[key] = value.strip() if isinstance(value, str) else value
-    if patch.get('name') is not None:  # older callers send the label as `name`
+    if patch.get('name') is not None:  # the label, as older callers name it
         conn['label'] = str(patch['name']).strip() or conn['label']
     if patch.get('perm') in mcp_catalog.PERM_RANK:
         conn['perm'] = patch['perm']
-    for key in ('args', 'deny_tools', 'config'):
-        if patch.get(key) is not None:
-            conn[key] = patch[key]
+    lists = {
+        key: patch[key] for key in ('args', 'deny_tools', 'config') if patch.get(key) is not None
+    }
+    conn.update(lists)
     if patch.get('enabled') is not None:
         conn['enabled'] = bool(patch['enabled'])
-    # `prune`: the edit form sends the FULL list of header and env names it keeps, so a missing
-    # name is a row the user deleted. Without it values are only added, and a mistyped header could
-    # never be removed short of deleting the whole connection.
-    if patch.get('prune'):
-        for key in ('headers', 'env'):
-            kept = patch.get(key)
-            if isinstance(kept, dict):
-                current = conn.get(key) or {}
-                conn[key] = {name: value for name, value in current.items() if name in kept}
-    # A connector that keeps its own OAuth token holds it for the OLD account or app; once a
-    # sign-in field (Google email, client id or secret) changes, that token has to go, or every
-    # tool keeps answering as the previous account.
+
+
+def _prune_maps(conn, patch):
+    """With `prune` the edit form sends EVERY header and env name it keeps, so a missing name is a
+    row the user deleted. Without it values can only be added, and a mistyped header would stay
+    until the whole connection was deleted."""
+    if not patch.get('prune'):
+        return
+    for key in ('headers', 'env'):
+        kept = patch.get(key)
+        if not isinstance(kept, dict):
+            continue
+        conn[key] = {name: value for name, value in (conn.get(key) or {}).items() if name in kept}
+
+
+@_under_lock
+def update_connection(cid, patch):
+    """Edit a connection. A secret value (field, header, env) changes only when a new one is given.
+    Renaming keeps the old slug, so tool names do not move."""
+    store = _load()
+    conn = _by_id(store, cid)
+    if not conn:
+        return False
+    _apply_plain_fields(conn, patch)
+    _prune_maps(conn, patch)
+    # A connector holding its own OAuth token holds it for the OLD account or app. When a sign-in
+    # field (Google email, client id or secret) changes, the token must go, or every tool keeps
+    # answering as the account before.
     if _merge_secret_maps(conn, patch):
         forget_cred_dir(conn)
     _save(store)
     return True
 
 
-# workspace-mcp running in Docker (see resolved()). Port 8000 is the package's own default.
-WORKSPACE_MCP_DOCKER_ENV = {
-    'WORKSPACE_MCP_BASE_URI': 'http://0.0.0.0',
-    'GOOGLE_OAUTH_REDIRECT_URI': 'http://localhost:8000/oauth2callback',
-    'WORKSPACE_EXTERNAL_URL': 'http://localhost:8000',
-}
+# workspace-mcp inside Docker (see resolved()). 8000 is the package's own default port.
+WORKSPACE_MCP_DOCKER_ENV = dict(
+    WORKSPACE_MCP_BASE_URI='http://0.0.0.0',
+    GOOGLE_OAUTH_REDIRECT_URI='http://localhost:8000/oauth2callback',
+    WORKSPACE_EXTERNAL_URL='http://localhost:8000',
+)
 
 
 def _cred_dir(conn, con=None):
-    """{env, path}: the token folder of ONE connection, or None when its connector names none.
+    """{env, path} of ONE connection's token folder; None when its connector declares no folder.
 
-    Some connectors run their own OAuth flow and cache tokens on disk outside Naota's reach
-    (workspace-mcp). A folder per connection keeps accounts from overwriting each other and gives
-    Naota a way to force a new sign-in: remove the folder.
-    """
+    A few connectors run their own OAuth and cache tokens on disk where Naota cannot see them
+    (workspace-mcp). One folder per connection stops accounts overwriting each other, and
+    removing the folder is how Naota forces a fresh sign-in."""
     template = con or mcp_catalog.get(conn.get('connector_id'))
-    declared = (template or {}).get('cred_dir') or {}
-    if not declared.get('env'):
-        return None
+    env_name = ((template or {}).get('cred_dir') or {}).get('env')
     owner = conn.get('slug') or conn.get('id') or ''
     folder = STATE_DIR / 'connector-cred' / f'{conn.get("connector_id")}-{owner}'
-    return {'env': declared['env'], 'path': folder}
+    return {'env': env_name, 'path': folder} if env_name else None
 
 
 def forget_cred_dir(conn):
-    """Delete a connection's own token folder, so the connector asks for a new sign-in next time.
+    """Remove a connection's private token folder, so its connector asks for a new sign-in.
 
-    Accepts a connection dict or None. Errors are logged and swallowed: a failed cleanup must not
-    block deleting the connection.
-    """
+    Takes a connection dict or None. A failure is logged and swallowed, since a failed cleanup
+    must never stop a connection being deleted."""
     cred = _cred_dir(conn) if conn else None
-    if not cred:
-        return False
-    try:
-        if cred['path'].is_dir():
-            shutil.rmtree(cred['path'])
-            return True
-    except OSError as exc:
-        _warn(f'dọn cred dir: {exc}')
-    return False
+    folder = cred['path'] if cred else None
+
+    def remove():
+        found = folder is not None and folder.is_dir()
+        if found:
+            rmtree(folder)
+        return found
+
+    return bool(_attempt(remove, 'dọn cred dir', detailed=False, errors=OSError))
 
 
-@_locked
+@_under_lock
 def forget_cred_dir_by_id(cid):
-    """For the 'sign in again' endpoint: keep the connection, drop only its token."""
-    return forget_cred_dir(_find(_load(), cid))
+    """For the 'sign in again' endpoint: the connection stays, only its token goes."""
+    return forget_cred_dir(_by_id(_load(), cid))
 
 
-@_locked
-def delete_connection(cid):
-    # Secret files written out for this connection (a service account JSON...) go first.
+def _drop_connection_files(cid):
+    """Delete the secret files written out for a connection (a service account JSON...)."""
     with contextlib.suppress(Exception):
         for leftover in (STATE_DIR / 'connector-files').glob(f'{cid}-*'):
             leftover.unlink()
+
+
+@_under_lock
+def delete_connection(cid):
+    _drop_connection_files(cid)
     store = _load()
-    count_before = len(store['connections'])
-    removed = _find(store, cid)
-    # A token the connector keeps outside Naota goes with the connection.
+    before = store['connections']
+    removed = _by_id(store, cid)
+    # Any token the connector keeps outside Naota leaves with the connection.
     forget_cred_dir(removed)
-    store['connections'] = [conn for conn in store['connections'] if conn.get('id') != cid]
+    remaining = [conn for conn in before if conn.get('id') != cid]
+    store['connections'] = remaining
     if removed and removed.get('is_default'):
-        # Another account of the same connector becomes the default.
-        heir = next(
-            (
-                conn
-                for conn in store['connections']
-                if conn.get('connector_id') == removed.get('connector_id')
-            ),
-            None,
-        )
+        # The connector's next account, if any, takes over as default.
+        same_kind = (c for c in remaining if c.get('connector_id') == removed.get('connector_id'))
+        heir = next(same_kind, None)
         if heir is not None:
             heir['is_default'] = True
     _save(store)
-    return len(store['connections']) < count_before
+    return len(remaining) < len(before)
 
 
-@_locked
+@_under_lock
 def toggle_connection(cid):
     store = _load()
-    conn = _find(store, cid)
+    conn = _by_id(store, cid)
     if not conn:
         return None
-    conn['enabled'] = not conn.get('enabled')
+    switched_on = not conn.get('enabled')
+    conn['enabled'] = switched_on
     _save(store)
-    return conn['enabled']
+    return switched_on
 
 
-@_locked
+@_under_lock
 def set_default(cid):
     store = _load()
-    chosen = _find(store, cid)
-    if not chosen:
-        return False
-    for conn in store['connections']:
-        if conn.get('connector_id') == chosen.get('connector_id'):
+    chosen = _by_id(store, cid)
+    if chosen:
+        kind = chosen.get('connector_id')
+        for conn in (c for c in store['connections'] if c.get('connector_id') == kind):
             conn['is_default'] = conn.get('id') == cid
-    _save(store)
-    return True
+        _save(store)
+    return bool(chosen)
 
 
 def _read_text(path):
-    """The file's text, or None when it cannot be read."""
-    try:
+    """Text of the file, None if it cannot be read."""
+    with contextlib.suppress(OSError):
         return path.read_text(encoding='utf-8')
-    except OSError:
-        return None
+    return None
 
 
 NOTEBOOKLM_ENV = 'NOTEBOOKLM_AUTH_JSON'
 NOTEBOOKLM_MARK = '.naota-paste.sha256'
 
 
-def notebooklm_session_file(env: dict, home: str) -> bool:
-    """Turn a pasted NotebookLM session into the session file the library keeps up to date.
+def _private_folders(*folders):
+    """Restrict folders to their owner (0700), as far as the system allows."""
+    for folder in folders:
+        with contextlib.suppress(OSError):
+            os.chmod(folder, 0o700)
 
-    notebooklm-py reads `NOTEBOOKLM_AUTH_JSON` before any file and never writes to it, so the
-    cookies Google rotates were lost and the connection signed out after a few hours. The paste is
-    written to `<HOME>/.notebooklm/profiles/default/storage_state.json` (inside the connection's own
-    HOME; file 0600, folders 0700) and the env value is dropped, so the library reads the file and
-    stores rotated cookies in it. The file is rewritten only for a NEW paste (its hash differs from
-    the one kept beside it), never over newer cookies the library saved. `NAOTA_NOTEBOOKLM_PASTE`
-    carries a hash prefix, so a new paste changes the spawn spec and restarts the server. On an
-    error the env value stays as it was. Returns True when the file is in use.
-    """
+
+def _write_owner_only(target: Path, text: str):
+    """Write `text` to `target` through a temporary file opened 0600, then swap it in."""
+    staging = target.with_name('.storage_state.json.naota-tmp')
+    handle = os.open(str(staging), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(handle, 'w', encoding='utf-8') as out:
+        out.write(text)
+    os.replace(staging, target)
+
+
+def notebooklm_session_file(env: dict, home: str) -> bool:
+    """Turn a pasted NotebookLM session into the session file the library keeps current.
+
+    notebooklm-py reads `NOTEBOOKLM_AUTH_JSON` ahead of any file and never writes back to it, so
+    the cookies Google rotates were lost and the connection signed out within hours. The paste goes
+    to `<HOME>/.notebooklm/profiles/default/storage_state.json` instead (in the connection's own
+    HOME; file 0600, folders 0700) and the env value is removed, so the library reads that file and
+    saves rotated cookies there. The file is written again only for a NEW paste (a hash that
+    differs from the one stored beside it), never over fresher cookies the library saved.
+    `NAOTA_NOTEBOOKLM_PASTE` carries a hash prefix, so a new paste alters the spawn spec and the
+    server restarts. On an error the env value is left alone. Returns True when the file is used."""
     pasted = str((env or {}).get(NOTEBOOKLM_ENV) or '')
-    if not (pasted.strip() and home):
-        return False
-    try:
-        digest = hashlib.sha256(pasted.encode('utf-8')).hexdigest()
-        base = Path(home) / '.notebooklm'
-        profile = base / 'profiles' / 'default'
+
+    def place_session():
+        digest = sha256(pasted.encode('utf-8')).hexdigest()
+        root = Path(home) / '.notebooklm'
+        profile = root / 'profiles' / 'default'
         profile.mkdir(parents=True, exist_ok=True)
-        for folder in (base, profile.parent, profile):
-            with contextlib.suppress(OSError):
-                os.chmod(folder, 0o700)
+        _private_folders(root, profile.parent, profile)
         session = profile / 'storage_state.json'
         marker = profile / NOTEBOOKLM_MARK
-        known_digest = (_read_text(marker) or '').strip()
-        if known_digest != digest or not session.is_file():
-            staging = profile / '.storage_state.json.naota-tmp'
-            handle = os.open(str(staging), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(handle, 'w', encoding='utf-8') as out:
-                out.write(pasted)
-            os.replace(staging, session)
+        fresh_paste = (_read_text(marker) or '').strip() != digest
+        if fresh_paste or not session.is_file():
+            _write_owner_only(session, pasted)
             marker.write_text(digest, encoding='utf-8')
-        env.pop(NOTEBOOKLM_ENV, None)
-        env['NAOTA_NOTEBOOKLM_PASTE'] = digest[:12]
-        return True
-    except OSError as exc:
-        _warn(f'notebooklm session file: {_describe(exc)}')
+        return digest
+
+    usable = bool(pasted.strip() and home)
+    digest = _attempt(place_session, 'notebooklm session file', errors=OSError) if usable else None
+    if digest is None:
         return False
+    del env[NOTEBOOKLM_ENV]
+    env['NAOTA_NOTEBOOKLM_PASTE'] = digest[:12]
+    return True
 
 
-# ---- Spawn specs for the hub (real secrets inside) ----
+# ---- What the hub spawns (real secrets inside) ----
 def _write_private_file(name: str, content: str) -> Path:
-    """Write `content` to STATE_DIR/connector-files/<name> (0600) unless it is already there."""
+    """STATE_DIR/connector-files/<name> holding `content` (0600), written only when it differs."""
     folder = STATE_DIR / 'connector-files'
-    folder.mkdir(parents=True, exist_ok=True)
+    os.makedirs(folder, exist_ok=True)
     target = folder / name
-    if _read_text(target) != content:
-        target.write_text(content, encoding='utf-8')
-        with contextlib.suppress(Exception):
-            os.chmod(target, 0o600)
+    if _read_text(target) == content:
+        return target
+    target.write_text(content, encoding='utf-8')
+    with contextlib.suppress(Exception):
+        os.chmod(target, 0o600)
     return target
 
 
 def _launch_command(conn, template):
-    """The command and arguments to run for a connection.
+    """The command and arguments a connection runs.
 
-    A connection stores the command it was created with, so a catalog update (a new official
-    package, an added fix flag) would never reach older connections. The catalog's `lenh_cu`
-    lists the default commands it once shipped: a connection still running exactly one of them
-    gets the current command, while a command the user edited matches none and is kept.
-    """
+    A connection keeps the command it was made with, so a catalog update (a new official package,
+    an extra fix flag) would never reach older connections. The catalog's `lenh_cu` lists the
+    default commands it shipped before: a connection still on exactly one of those runs the
+    current command, while a command the user edited matches none and stays."""
     command = conn.get('command', '')
     args = list(conn.get('args') or [])
-    for retired in (template or {}).get('lenh_cu') or []:
-        same = retired.get('command') == command and list(retired.get('args') or []) == args
-        if same and template.get('command'):
-            return template['command'], list(template.get('args') or [])
+    old_defaults = (template or {}).get('lenh_cu') or []
+    still_default = any(
+        old.get('command') == command and list(old.get('args') or []) == args
+        for old in old_defaults
+    )
+    if still_default and template.get('command'):
+        return template['command'], list(template.get('args') or [])
     return command, args
 
 
+def _setdefaults(env, values):
+    """Add each of `values` to `env` unless the connection already set it."""
+    for key, value in values.items():
+        env.setdefault(key, value)
+
+
 def _add_playwright_env(env, args):
-    # Playwright MCP must know where Naota downloaded the browser, and on a Linux server it has to
-    # drive Chromium (a Debian container has no Google Chrome, and its error says nothing useful).
-    try:
+    # Playwright MCP has to know where Naota put the browser, and on a Linux server it must drive
+    # Chromium (a Debian container has no Google Chrome, and its error explains nothing).
+    def fill():
         import optional_tools
 
         for key, value in optional_tools.env_playwright().items():
             env.setdefault(key, value)
-        # The MCP and Naota's download button use different Playwright versions that expect
-        # different browser builds, so point at the executable file itself.
-        for key, value in optional_tools.executable_env(env, args).items():
-            env.setdefault(key, value)
-    except Exception as exc:
-        _warn(f'env playwright: {_describe(exc)}')
+        # The MCP and Naota's download button pin different Playwright versions that want
+        # different browser builds, so the executable file itself is named.
+        _setdefaults(env, optional_tools.executable_env(env, args))
+
+    _attempt(fill, 'env playwright')
 
 
 def _add_workspace_docker_env(env):
-    # In Docker the OAuth callback of workspace-mcp would listen on the container's own loopback,
-    # which the browser on the host never reaches. Listen on every address and keep the redirect
-    # at http://localhost:8000 (a desktop OAuth client accepts any loopback port);
+    # Inside Docker the workspace-mcp OAuth callback would listen on the container's loopback,
+    # which the host's browser cannot reach. So it listens on every address while the redirect
+    # stays http://localhost:8000 (a desktop OAuth client takes any loopback port), and
     # docker-compose.google.yml publishes that port on the host's loopback only.
-    try:
-        import deploy_info
+    def in_docker():
+        from deploy_info import deploy_mode
 
-        if deploy_info.deploy_mode() == 'docker':
-            for key, value in WORKSPACE_MCP_DOCKER_ENV.items():
-                env.setdefault(key, value)
-    except Exception as exc:  # noqa: BLE001
-        _warn(f'env workspace-mcp: {_describe(exc)}')
+        return deploy_mode() == 'docker'
+
+    if _attempt(in_docker, 'env workspace-mcp'):
+        _setdefaults(env, WORKSPACE_MCP_DOCKER_ENV)
 
 
 def _add_field_files(env, conn, template, secrets):
-    # Fields marked as files (a Google service account JSON...) are pasted when connecting and
-    # kept encrypted; the child process gets them as a private file named by an env variable.
+    # A field marked as a file (a Google service account JSON...) is pasted at connect time and
+    # stored encrypted; the child process receives it as a private file named by an env variable.
     for field in ((template or {}).get('auth') or {}).get('fields') or []:
-        if not (field.get('file') and field.get('env') and field.get('key')):
-            continue
-        content = secrets.get(field['key'], '')
+        as_file = field.get('file') and field.get('env') and field.get('key')
+        content = secrets.get(field['key'], '') if as_file else ''
         if not content:
             continue
-        try:
-            name = f'{conn["id"]}-{field["key"]}{field.get("file_ext", ".json")}'
-            env[field['env']] = str(_write_private_file(name, content))
-        except Exception as exc:
-            _warn(f'field file {field["key"]}: {exc}')
+
+        def write_out():
+            file_name = f'{conn["id"]}-{field["key"]}{field.get("file_ext", ".json")}'
+            env[field['env']] = str(_write_private_file(file_name, content))
+
+        _attempt(write_out, f'field file {field["key"]}', detailed=False)
 
 
 def _add_oauth_file(env, conn, template):
-    # A stdio connector signed in with OAuth (google-ads...): the token lives in oauth_mcp but the
-    # process only reads credentials from a file named in an env variable. A file the user pasted
-    # by hand (above) wins.
-    spec = (template or {}).get('oauth_file') or {}
-    if not (spec.get('env') and spec.get('format')) or env.get(spec['env']):
+    # A stdio connector signed in through OAuth (google-ads...): oauth_mcp holds the token, but the
+    # process reads credentials only from a file named in an env variable. A file the user pasted
+    # by hand (above) takes priority.
+    wanted = (template or {}).get('oauth_file') or {}
+    target_env = wanted.get('env')
+    if not (target_env and wanted.get('format')) or env.get(target_env):
         return
-    try:
-        import oauth_mcp  # imported here: oauth_mcp imports this module at load time
 
-        blob = oauth_mcp.credentials_file(conn['id'], spec['format'])
+    def bridge():
+        import oauth_mcp  # late import: oauth_mcp imports this module while loading
+
+        blob = oauth_mcp.credentials_file(conn['id'], wanted['format'])
         if blob:
-            name = f'{conn["id"]}-oauth{spec.get("ext", ".json")}'
-            env[spec['env']] = str(_write_private_file(name, blob))
-    except Exception as exc:
-        _warn(f'oauth file {conn["id"]}: {exc}')
+            file_name = f'{conn["id"]}-oauth{wanted.get("ext", ".json")}'
+            env[target_env] = str(_write_private_file(file_name, blob))
+
+    _attempt(bridge, f'oauth file {conn["id"]}', detailed=False)
 
 
 def _add_oauth_env(env, conn, template):
-    # The same bridge for a stdio server that reads its sign-in from variables (Stape's Tag
-    # Manager MCP: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN). Values the
-    # connection set by hand win.
+    # The same bridge for a stdio server reading its sign-in from variables (Stape's Tag Manager
+    # MCP: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN). Values the connection set
+    # by hand win.
     mapping = (template or {}).get('oauth_env') or {}
-    if not mapping:
-        return
-    try:
-        import oauth_mcp  # imported here: oauth_mcp imports this module at load time
 
-        for key, value in oauth_mcp.credentials_env(conn['id'], mapping).items():
-            env.setdefault(key, value)
-    except Exception as exc:
-        _warn(f'oauth env {conn["id"]}: {_describe(exc)}')
+    def bridge():
+        import oauth_mcp  # late import: oauth_mcp imports this module while loading
+
+        _setdefaults(env, oauth_mcp.credentials_env(conn['id'], mapping))
+
+    if mapping:
+        _attempt(bridge, f'oauth env {conn["id"]}')
 
 
 def _add_zalo_push_env(env, conn):
-    # naota-zalo wakes Naota when a message arrives, so the read loop need not poll. Set here and
-    # not where the loop builds its spec: a session is identified by its env, and every caller of
-    # the connection (read loop, hub tools, health check) must pass the same one.
-    try:
+    # naota-zalo wakes Naota when a message comes in, so the read loop need not poll. It is set
+    # here rather than where the loop builds its spec: a session is told apart by its env, and
+    # every user of the connection (read loop, hub tools, health check) must pass the same one.
+    # Should that fail, the account is simply polled.
+    def fill():
         import zalo_push
 
-        for key, value in zalo_push.env_for(conn['id']).items():
-            env.setdefault(key, value)
-    except Exception as exc:  # noqa: BLE001 - without it the account is simply polled
-        _warn(f'zalo push env {conn["id"]}: {_describe(exc)}')
+        _setdefaults(env, zalo_push.env_for(conn['id']))
+
+    _attempt(fill, f'zalo push env {conn["id"]}')
+
+
+def _token_folder_env(env, conn, template):
+    # Connectors caching their OAuth token outside Naota (workspace-mcp keeps it under
+    # ~/.google_workspace_mcp/credentials) get one folder per connection. With a shared folder a
+    # deleted and re-added connection picked up the same token, so a missing scope stayed missing
+    # however often the user reconnected. Per connection, removing the folder makes the next tool
+    # call open Google's sign-in again with today's scopes.
+    cred = _cred_dir(conn, template)
+    if cred:
+        folder = cred['path']
+
+        def make_folder():
+            folder.mkdir(parents=True, exist_ok=True)
+
+        _attempt(make_folder, f'cred dir {folder}', detailed=False, errors=OSError)
+        env.setdefault(cred['env'], str(folder))
+
+
+def _own_home(conn):
+    """The private home folder of an isolated connection."""
+    chosen = (conn.get('config') or {}).get('home_dir')
+    folder = STATE_DIR / 'connector-home' / f'{conn["connector_id"]}-{conn.get("slug")}'
+    return chosen or str(folder)
 
 
 def _spawn_env(conn, template, secrets, command, args):
-    """Environment variables for the connection's server process, in order of precedence."""
+    """Environment of the connection's server process, strongest source first."""
     env = secrets_store.decrypt_map(conn.get('env') or {})
     if template:
-        for key, value in mcp_catalog.build_env(template, secrets).items():
-            env.setdefault(key, value)
-    # Recognised by command rather than id, so a copy from a store pack or one added by hand is
-    # treated the same way.
+        _setdefaults(env, mcp_catalog.build_env(template, secrets))
+    # Matched on the command, not the id, so a store pack's copy or a hand-made entry gets the
+    # same treatment.
     launch = _command_text(command, args)
     if 'playwright' in launch:
         _add_playwright_env(env, args)
     if 'workspace-mcp' in launch:
         _add_workspace_docker_env(env)
-    # Connectors that cache their OAuth token outside Naota (workspace-mcp keeps it under
-    # ~/.google_workspace_mcp/credentials) get a folder per connection. With one shared folder,
-    # deleting and re-adding a connection reused the same token, so a token missing a scope stayed
-    # missing however often the user reconnected. Per connection, deleting the folder makes the
-    # next tool call open Google's sign-in again with the current scopes.
-    cred = _cred_dir(conn, template)
-    if cred:
-        try:
-            cred['path'].mkdir(parents=True, exist_ok=True)
-        except OSError as exc:
-            _warn(f'cred dir {cred["path"]}: {exc}')
-        env.setdefault(cred['env'], str(cred['path']))
+    _token_folder_env(env, conn, template)
     if (template or {}).get('isolate_home'):
-        # Tools like zalo-agent-cli keep the active account per home folder, so every connection
-        # gets its own home and several accounts can run side by side.
-        home = (conn.get('config') or {}).get('home_dir') or str(
-            STATE_DIR / 'connector-home' / f'{conn["connector_id"]}-{conn.get("slug")}'
-        )
-        env.setdefault('HOME', home)
-        env.setdefault('USERPROFILE', home)
-        # NotebookLM keeps Google's rotated cookies only in a session file, so a session passed
-        # in the env died a few hours after each start.
+        # Tools such as zalo-agent-cli track the active account per home folder, so each
+        # connection gets a home of its own and several accounts run side by side.
+        home = _own_home(conn)
+        for home_var in ('HOME', 'USERPROFILE'):
+            env.setdefault(home_var, home)
+        # NotebookLM keeps Google's rotated cookies only in a session file; a session handed
+        # over in the env died a few hours after every start.
         if 'notebooklm-mcp' in launch:
             notebooklm_session_file(env, env.get('HOME') or home)
     _add_field_files(env, conn, template, secrets)
@@ -760,125 +810,123 @@ def _spawn_env(conn, template, secrets, command, args):
     return env
 
 
+def _namespace_for(conn, accounts_of):
+    """The tool namespace a connection wants, before clashes with others are settled."""
+    connector_id = conn['connector_id']
+    if connector_id == _CUSTOM:
+        return conn.get('slug') or _slugify(conn.get('label'))
+    if accounts_of[connector_id] > 1:
+        return f'{connector_id}-{conn.get("slug")}'
+    return connector_id
+
+
 def resolved(enabled_only=True):
     """Every connection in FULL, real decrypted secrets included, for the hub and server clients.
-    NEVER return this to the dashboard.
+    This must NEVER be handed to the dashboard.
 
     Each item: {id, connector_id, label, slug, namespace, transport, url, command, args, headers,
-    env, internal, inject_args, secrets, config, perm, deny_tools, is_default, auth, connector}.
-    """
-    chosen = [conn for conn in _load()['connections'] if conn.get('enabled') or not enabled_only]
-    per_connector = collections.Counter(conn['connector_id'] for conn in chosen)
-    namespaces = set()
+    env, internal, inject_args, secrets, config, perm, deny_tools, is_default, auth, connector}."""
+    chosen = [conn for conn in _load()['connections'] if not enabled_only or conn.get('enabled')]
+    accounts_of = collections.Counter(conn['connector_id'] for conn in chosen)
+    used_namespaces = set()
     specs = []
     for conn in chosen:
         connector_id = conn['connector_id']
         template = mcp_catalog.get(connector_id)
-        # Orphans: a connection whose connector no longer exists (the user removed it, or the app
-        # was downgraded) gets no spec at all. Running it anyway would drop its headers, env and
-        # injected args, and worse, mcp_hub._guard would call mcp_catalog.allowed(None, 'full'...),
-        # which allows every write: removing a connector must mean silence, not freedom.
-        # 'custom' is deliberate, not an orphan: a hand-made server is never in the catalog.
+        # An orphan (its connector is gone: the user removed it, or the app went back a version)
+        # gets no spec. Running it anyway would lose its headers, env and injected args, and
+        # mcp_hub._guard would then call mcp_catalog.allowed(None, 'full'...), which allows every
+        # write: a removed connector must mean silence, not freedom. 'custom' is on purpose, not
+        # an orphan: a hand-made server never appears in the catalog.
         if template is None and connector_id != _CUSTOM:
             continue
         secrets = secrets_store.decrypt_map(conn.get('secrets') or {})
         headers = dict(mcp_catalog.build_headers(template, secrets)) if template else {}
         headers.update(secrets_store.decrypt_map(conn.get('headers') or {}))
-        if connector_id == _CUSTOM:
-            namespace = conn.get('slug') or _slugify(conn.get('label'))
-        elif per_connector[connector_id] > 1:
-            namespace = f'{connector_id}-{conn.get("slug")}'
-        else:
-            namespace = connector_id
-        # A custom server may pick a name a catalog connector already uses; neither may shadow
-        # the other.
-        namespace = _first_free(namespace, namespaces.__contains__)
-        namespaces.add(namespace)
+        # A custom server may pick a name some catalog connector uses; neither may hide the other.
+        namespace = _first_free(_namespace_for(conn, accounts_of), used_namespaces.__contains__)
+        used_namespaces.add(namespace)
         command, args = _launch_command(conn, template)
-        spec = template or {}
-        # A url_template (a server on the user's own domain, such as a self-hosted n8n) is built
-        # again on every resolve, so editing the address field takes effect at once, like headers.
-        url = mcp_catalog.build_url(template, secrets) if spec.get('url_template') else ''
-        specs.append(
-            {
-                'id': conn['id'],
-                'connector_id': connector_id,
-                'label': conn.get('label'),
-                'slug': conn.get('slug'),
-                'namespace': namespace,
-                'transport': conn.get('transport') or 'http',
-                'url': url or conn.get('url', ''),
-                'command': command,
-                'args': args,
-                'headers': {name: value for name, value in headers.items() if value},
-                'env': _spawn_env(conn, template, secrets, command, args),
-                'internal': spec.get('internal') or '',
-                # Technical arguments the connector adds to EVERY tool call (meta['ucp-agent'] for
-                # Shopify/UCP), rebuilt here so an edited field applies right away.
-                'inject_args': mcp_catalog.build_inject_args(template, secrets),
-                'secrets': secrets if spec.get('internal') else {},
-                'config': conn.get('config') or {},
-                'perm': conn.get('perm') or 'full',
-                'deny_tools': conn.get('deny_tools') or [],
-                'is_default': bool(conn.get('is_default')),
-                'auth': conn.get('auth'),
-                'connector': template,
-            }
-        )
+        specs.append(_hub_spec(conn, template, secrets, headers, namespace, command, args))
     return specs
+
+
+def _hub_spec(conn, template, secrets, headers, namespace, command, args):
+    """One item of resolved()."""
+    spec = template or {}
+    # A url_template (a server on the user's own domain, such as a self-hosted n8n) is rebuilt on
+    # every resolve, so an edited address applies at once, as headers do.
+    url = mcp_catalog.build_url(template, secrets) if spec.get('url_template') else ''
+    out = dict(
+        id=conn['id'],
+        connector_id=conn['connector_id'],
+        label=conn.get('label'),
+        slug=conn.get('slug'),
+        namespace=namespace,
+        transport=conn.get('transport') or 'http',
+        url=url or conn.get('url', ''),
+        command=command,
+        args=args,
+        headers={name: value for name, value in headers.items() if value},
+        env=_spawn_env(conn, template, secrets, command, args),
+        internal=spec.get('internal') or '',
+    )
+    # Technical arguments the connector adds to EVERY tool call (meta['ucp-agent'] for
+    # Shopify/UCP), rebuilt each time so an edited field counts straight away.
+    out['inject_args'] = mcp_catalog.build_inject_args(template, secrets)
+    out['secrets'] = secrets if spec.get('internal') else {}
+    out['config'] = conn.get('config') or {}
+    out['perm'] = conn.get('perm') or 'full'
+    out['deny_tools'] = conn.get('deny_tools') or []
+    out['is_default'] = bool(conn.get('is_default'))
+    out['auth'] = conn.get('auth')
+    out['connector'] = template
+    return out
 
 
 def orphans():
     """Connections whose `connector_id` is neither in the catalog nor 'custom'.
 
-    `resolved()` skips them, so they stop working; this lets the interface say so instead of
-    leaving the user to guess why a connection went quiet. `co_trong_kho` tells the two causes
-    apart: the connector was removed by the user (install it again) or this app version does not
-    have it (upgrade, or delete the connection).
-    """
-    try:
+    `resolved()` leaves them out, so they stop working; this lets the interface say so rather than
+    have the user guess why a connection went quiet. `co_trong_kho` separates the two causes: the
+    user removed the connector (install it again) or this app version lacks it (upgrade, or delete
+    the connection)."""
+    whole_catalog = {}
+    with contextlib.suppress(Exception):
         whole_catalog = mcp_catalog.tat_ca()
-    except Exception:
-        whole_catalog = {}
     lost = []
     for conn in _load()['connections']:
         connector_id = conn.get('connector_id') or ''
         if connector_id == _CUSTOM or mcp_catalog.get(connector_id):
             continue
         lost.append(
-            {
-                'id': conn.get('id'),
-                'label': conn.get('label') or conn.get('id'),
-                'connector_id': connector_id,
-                'enabled': bool(conn.get('enabled')),
-                'co_trong_kho': connector_id in whole_catalog,
-            }
+            dict(
+                id=conn.get('id'),
+                label=conn.get('label') or conn.get('id'),
+                connector_id=connector_id,
+                enabled=bool(conn.get('enabled')),
+                co_trong_kho=connector_id in whole_catalog,
+            )
         )
     return lost
 
 
-# ---- Legacy API (old /mcp/* endpoints and the no-hub fallback), v1 shapes ----
+# ---- Legacy calls (old /mcp/* endpoints and the no-hub fallback), v1 shapes ----
 def list_servers():
     return list_connections()
 
 
 def add_server(data):
-    perm = data.get('perm')
-    new_id, error = add_connection(
-        _CUSTOM,
-        {
-            'label': (data.get('name') or '').strip(),
-            'transport': data.get('transport') or 'http',
-            'url': data.get('url'),
-            'command': data.get('command'),
-            'args': data.get('args'),
-            'headers': data.get('headers'),
-            'env': data.get('env'),
-            'auth': data.get('auth') or 'header',
-            'perm': perm if perm in mcp_catalog.PERM_RANK else 'full',
-            'deny_tools': data.get('deny_tools'),
-        },
-    )
+    asked_perm = data.get('perm')
+    payload = {
+        'label': (data.get('name') or '').strip(),
+        'transport': data.get('transport') or 'http',
+    }
+    payload.update({key: data.get(key) for key in ('url', 'command', 'args', 'headers', 'env')})
+    payload['auth'] = data.get('auth') or 'header'
+    payload['perm'] = asked_perm if asked_perm in mcp_catalog.PERM_RANK else 'full'
+    payload['deny_tools'] = data.get('deny_tools')
+    new_id, error = add_connection(_CUSTOM, payload)
     if error:
         _warn(f'add_server: {error}')
     return new_id
@@ -897,44 +945,41 @@ def toggle_server(sid):
 
 
 def _fallback_entry(spec):
-    """One mcpServers entry for the fallback config, or None when the spec cannot run."""
+    """The mcpServers entry of one spec for the fallback config, None when it cannot run."""
     transport = spec.get('transport') or 'http'
     if transport in ('http', 'sse'):
-        if not spec.get('url'):
-            return None
-        entry = {'type': transport, 'url': spec['url']}
-        if spec.get('headers'):
-            entry['headers'] = spec['headers']
-        return entry
-    if not spec.get('command'):
+        needed, extra = spec.get('url'), 'headers'
+        entry = {'type': transport, 'url': needed}
+    else:
+        needed, extra = spec.get('command'), 'env'
+        entry = {'type': 'stdio', 'command': needed, 'args': spec.get('args') or []}
+    if not needed:
         return None
-    entry = {'type': 'stdio', 'command': spec['command'], 'args': spec.get('args') or []}
-    if spec.get('env'):
-        entry['env'] = spec['env']
+    if spec.get(extra):
+        entry[extra] = spec[extra]
     return entry
 
 
 def rebuild_config():
-    """No-hub FALLBACK: write .mcp_config.json with one entry per connection (OAuth ones left out).
+    """No-hub FALLBACK: write .mcp_config.json with one entry per connection (OAuth ones skipped).
     With the hub on, main.py uses mcp_hub.claude_config_path() instead."""
-    servers = {}
-    for spec in resolved(enabled_only=True):
-        if spec.get('auth') == 'oauth' or not spec.get('namespace'):
-            continue
-        entry = _fallback_entry(spec)
-        if entry is not None:
-            servers[spec['namespace']] = entry
-    try:
+    runnable = (
+        (spec['namespace'], _fallback_entry(spec))
+        for spec in resolved(enabled_only=True)
+        if spec.get('auth') != 'oauth' and spec.get('namespace')
+    )
+    servers = {namespace: entry for namespace, entry in runnable if entry is not None}
+    # A read-only server/ (Docker) cannot hold the fallback; the hub still works then.
+    with contextlib.suppress(Exception):
         if not servers:
-            CONFIG.unlink()
+            CONFIG.unlink(missing_ok=True)
             return None
-        CONFIG.write_text(json.dumps({'mcpServers': servers}, ensure_ascii=False), encoding='utf-8')
+        document = json.dumps({'mcpServers': servers}, ensure_ascii=False)
+        CONFIG.write_text(document, encoding='utf-8')
         with contextlib.suppress(Exception):
-            os.chmod(CONFIG, 0o600)  # real decrypted keys inside: owner only
+            os.chmod(CONFIG, 0o600)  # holds real decrypted keys: owner only
         return str(CONFIG)
-    except Exception:
-        # server/ is read-only (Docker): the fallback cannot be written, the hub still works.
-        return None
+    return None
 
 
 def config_path():
@@ -942,30 +987,31 @@ def config_path():
 
 
 def servers_for_client():
-    """Legacy, for the HTTP MCP client: enabled http/sse connections with their real headers."""
-    servers = []
-    for spec in resolved(enabled_only=True):
-        transport = spec.get('transport') or 'http'
-        if spec.get('auth') == 'oauth' or transport not in ('http', 'sse') or not spec.get('url'):
-            continue
-        servers.append(
-            {
-                'name': spec['namespace'],
-                'url': spec['url'],
-                'headers': spec.get('headers') or {},
-                'transport': transport,
-                'deny_tools': spec.get('deny_tools') or [],
-            }
-        )
-    return servers
+    """Legacy, for the HTTP MCP client: the enabled http/sse connections with real headers."""
+    reachable = (
+        spec
+        for spec in resolved(enabled_only=True)
+        if spec.get('auth') != 'oauth'
+        and (spec.get('transport') or 'http') in ('http', 'sse')
+        and spec.get('url')
+    )
+    return [
+        {
+            'name': spec['namespace'],
+            'url': spec['url'],
+            'headers': spec.get('headers') or {},
+            'transport': spec.get('transport') or 'http',
+            'deny_tools': spec.get('deny_tools') or [],
+        }
+        for spec in reachable
+    ]
 
 
 def disallowed_tools():
-    """--disallowedTools patterns for the no-hub fallback (the hub blocks tools by itself)."""
-    patterns = []
-    for spec in resolved(enabled_only=True):
-        for tool in spec.get('deny_tools') or []:
-            tool = (tool or '').strip()
-            if tool:
-                patterns.append(f'mcp__{spec["namespace"]}__{tool}')
-    return patterns
+    """--disallowedTools patterns for the no-hub fallback (the hub blocks tools on its own)."""
+    return [
+        f'mcp__{spec["namespace"]}__{name}'
+        for spec in resolved(enabled_only=True)
+        for name in ((tool or '').strip() for tool in spec.get('deny_tools') or [])
+        if name
+    ]

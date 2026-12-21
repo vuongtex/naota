@@ -1,102 +1,120 @@
-"""Tên hiển thị của một bộ não, tách riêng khỏi thư mục của nó.
+"""Nhãn tên của một bộ não, độc lập với tên thư mục chứa nó.
 
-Mọi nơi gọi bộ não theo THƯ MỤC: "brain" là `<BRAINS_DIR>/Brain Default`, bộ não khác là
-`path:<thư mục tuyệt đối>`. Địa chỉ đó nằm trong trình duyệt, chatbot, lời nhắc, vòng lặp, việc
-Kanban, phiên chat, bản sao lưu git (bia mộ, đường dẫn gương) và trong các link Naota ghi vào note
-và chat (`/brains/<thư mục>/wiki/x.md`). Đổi tên thư mục sẽ âm thầm cắt đứt tất cả, nên dashboard
-chưa bao giờ cho đổi, và Brain Default thì không đổi tên được.
+Khắp nơi bộ não được gọi theo thư mục: "brain" là `<BRAINS_DIR>/Brain Default`, các bộ não khác là
+`path:<thư mục tuyệt đối>`. Địa chỉ ấy có mặt trong trình duyệt, chatbot, lời nhắc, vòng lặp, việc
+Kanban, phiên chat, bản sao lưu git (bia mộ, đường dẫn gương) và trong các link Naota chèn vào note
+hay chat (`/brains/<thư mục>/wiki/x.md`). Đổi tên thư mục là lặng lẽ làm gãy hết những chỗ đó, nên
+dashboard không bao giờ cho đổi, còn Brain Default thì không có cách nào đổi.
 
-Vì thế đổi tên chỉ đổi một NHÃN. Thư mục và mọi địa chỉ, link dựa trên nó giữ nguyên. Nhãn nằm
-ngay trong bộ não (`Naota/brain.json`), nên sao lưu git mang nó tới mọi máy dùng chung bộ não, và
-bộ não chép sang bản cài khác vẫn giữ tên."""
-
-from __future__ import annotations
+Vậy "đổi tên" ở đây chỉ là đặt một nhãn; thư mục, địa chỉ và link vẫn như cũ. Nhãn lưu ngay trong
+bộ não (`Naota/brain.json`), nên đi theo bản sao lưu git sang mọi máy dùng chung bộ não, và chép bộ
+não sang bản cài khác vẫn còn tên."""
 
 import json
 import os
+from contextlib import suppress
 from pathlib import Path
 
 MAX_LEN = 60
 FILE = Path('Naota') / 'brain.json'
+_NAME_KEY = 'name'
 
 
-def _label_file(root) -> Path:
+def _json_path(root) -> Path:
     return Path(root, FILE)
 
 
-def _folder_name(root) -> str:
+def _dir_name(root) -> str:
     return Path(str(root)).name
 
 
-def _load(path: Path) -> dict:
-    """Nội dung brain.json dạng dict; thiếu file, hỏng JSON hay không phải object thì {}."""
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+def _read_settings(json_file: Path) -> dict:
+    """Đọc brain.json thành dict. Không có file, JSON hỏng hay không phải object đều cho {}."""
+    parsed = None
+    with suppress(OSError, ValueError):
+        parsed = json.loads(json_file.read_text(encoding='utf-8'))
+    if isinstance(parsed, dict):
+        return parsed
+    return {}
+
+
+def _write_settings(json_file: Path, settings: dict) -> None:
+    """Ghi qua một file tạm rồi thay vào, để file đang đọc không bao giờ bị ghi dở."""
+    json_file.parent.mkdir(parents=True, exist_ok=True)
+    temp_file = json_file.with_name(json_file.name + '.tmp')
+    body = json.dumps(settings, ensure_ascii=False, indent=2)
+    temp_file.write_text(body + '\n', encoding='utf-8')
+    os.replace(temp_file, json_file)
 
 
 def clean(label) -> str:
-    """Một dòng, bỏ ký tự điều khiển, dài tối đa MAX_LEN ký tự."""
-    single_line = ' '.join(str(label or '').split())
-    printable = ''.join(filter(str.isprintable, single_line))
-    return printable[:MAX_LEN].strip()
+    """Gộp về một dòng, bỏ ký tự không in được, cắt còn MAX_LEN ký tự."""
+    words = str(label or '').split()
+    joined = ' '.join(words)
+    visible = ''.join(ch for ch in joined if ch.isprintable())
+    return visible[:MAX_LEN].strip()
 
 
 def read(root) -> str:
-    """Nhãn đặt cho bộ não này, hoặc "" khi chưa đặt (lúc đó tên thư mục là tên)."""
-    return clean(_load(_label_file(root)).get('name'))
+    """Nhãn đã đặt cho bộ não, hoặc "" nếu chưa đặt (khi đó tên thư mục chính là tên)."""
+    settings = _read_settings(_json_path(root))
+    return clean(settings.get(_NAME_KEY))
 
 
 def display(root) -> str:
-    """Tên để gọi bộ não: nhãn của nó, không có thì tên thư mục."""
-    return read(root) or _folder_name(root)
-
-
-def _save(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    staging = path.with_name(path.name + '.tmp')
-    staging.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    os.replace(staging, path)
+    """Tên hiện ra cho bộ não: nhãn nếu có, nếu không thì tên thư mục."""
+    label = read(root)
+    if label:
+        return label
+    return _dir_name(root)
 
 
 def write(root, label) -> str:
-    """Đặt nhãn rồi trả về tên đang hiện. Nhãn rỗng hoặc trùng tên thư mục thì xoá nhãn.
+    """Đặt nhãn và trả về tên sẽ hiện. Nhãn rỗng hoặc trùng tên thư mục nghĩa là bỏ nhãn.
 
-    Các khoá khác đã có trong file được giữ, để thiết lập nào lưu sau này ở đó không mất vì đổi tên."""
-    path = _label_file(root)
-    wanted = clean(label)
-    data = _load(path)
-    if wanted and wanted != _folder_name(root):
-        data['name'] = wanted
-    else:
-        data.pop('name', None)
-    if data:
-        _save(path, data)
-    elif path.exists():
-        path.unlink()
+    Những khoá khác trong file vẫn được giữ, để thiết lập nào sau này lưu chung file cũng không bị
+    mất khi đổi tên."""
+    json_file = _json_path(root)
+    new_label = clean(label)
+    settings = _read_settings(json_file)
+    keep_label = bool(new_label) and new_label != _dir_name(root)
+    if keep_label:
+        settings[_NAME_KEY] = new_label
+    elif _NAME_KEY in settings:
+        del settings[_NAME_KEY]
+    if settings:
+        _write_settings(json_file, settings)
+    elif json_file.exists():
+        json_file.unlink()
     return display(root)
 
 
-def _sibling_brains(brains_dir, except_root):
-    """Các thư mục bộ não trong `brains_dir`, bỏ thư mục ẩn và bỏ `except_root`."""
-    excluded = Path(str(except_root)).resolve() if except_root else None
-    for entry in Path(brains_dir).iterdir():
-        if entry.is_dir() and not entry.name.startswith('.'):
-            if excluded is None or entry.resolve() != excluded:
-                yield entry
+def _other_brains(brains_dir, except_root):
+    """Lần lượt các thư mục bộ não trong `brains_dir`, trừ thư mục ẩn và trừ `except_root`."""
+    skip = None
+    if except_root:
+        skip = Path(str(except_root)).resolve()
+    for folder in Path(brains_dir).iterdir():
+        listed = folder.is_dir() and not folder.name.startswith('.')
+        if listed and (skip is None or folder.resolve() != skip):
+            yield folder
 
 
 def taken_by(brains_dir, label, except_root=None) -> str | None:
-    """Thư mục của bộ não khác đang hiện dưới tên này (không phân biệt hoa thường), hoặc None.
+    """Tên thư mục của bộ não khác đang hiện đúng tên này (không phân biệt hoa thường), hoặc None.
 
-    Hai bộ não cùng tên trong ô chọn thì chỉ còn cách đoán mới phân biệt được."""
-    target = clean(label).casefold()
-    if not target:
-        return None
-    try:
-        siblings = _sibling_brains(brains_dir, except_root)
-        return next((entry.name for entry in siblings if display(entry).casefold() == target), None)
-    except OSError:
-        return None
+    Hai bộ não trùng tên trong ô chọn thì người dùng chỉ còn cách đoán."""
+    wanted = clean(label).casefold()
+    owner = None
+    if wanted:
+        # Không đọc được thư mục bộ não thì coi như chưa ai dùng tên này.
+        with suppress(OSError):
+            owner = next(
+                (
+                    f.name
+                    for f in _other_brains(brains_dir, except_root)
+                    if display(f).casefold() == wanted
+                ),
+                None,
+            )
+    return owner

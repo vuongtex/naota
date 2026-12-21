@@ -4,7 +4,7 @@ They only ever reveal metadata. Fresh evidence about the current sources is repo
 treated as permission, and every refusal happens before the service factory is touched.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import asyncio
 import json
@@ -33,183 +33,188 @@ HIDDEN_FROM_PROJECTION = (
 )
 
 
-def _forbid_decrypt(assets, message):
+def no_decrypt(assets, message):
+    """Patch the blob reader so any attempt to decrypt fails the test with ``message``."""
     return patch.object(assets.blobs, 'read', side_effect=AssertionError(message))
 
 
 class ViewApiTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-    # Borrowed HTTP harness; `mount` calls back into `resolve_brain` and fills `factory_calls`.
-    mount = api_fixtures.WorkflowApiTests.mount
-    owner_session = api_fixtures.WorkflowApiTests.owner_session
-    service_factory = api_fixtures.WorkflowApiTests.service_factory
-    read_store = api_fixtures.WorkflowApiTests.read_store
-    request = api_fixtures.WorkflowApiTests.request
-    post = api_fixtures.WorkflowApiTests.post
+    # The HTTP harness comes from the workflow API tests. Its `mount` calls our
+    # `resolve_brain` and records every factory it touches in `factory_calls`. The class is
+    # only referenced here, never bound at module level, so unittest does not run it twice.
+    _harness = api_fixtures.WorkflowApiTests
+    mount = _harness.mount
+    owner_session = _harness.owner_session
+    service_factory = _harness.service_factory
+    read_store = _harness.read_store
+    request = _harness.request
+    post = _harness.post
 
     def resolve_brain(self, brain):
         self.factory_calls.append(('brain', threading.get_ident()))
-        return self.owner.brain_id if brain == 'brain' else self.owner.brain_id + '-ungranted'
+        granted = self.owner.brain_id
+        return granted if brain == 'brain' else granted + '-ungranted'
 
     async def asyncSetUp(self):
-        await sources.SourceFixture.asyncSetUp(self)
+        await super().asyncSetUp()
         self.mount()
 
-    def _body(self, event_key, generation=None):
+    def view_body(self, event_key, generation=None):
+        expected = generation if generation is not None else self.generation()
         return {
             'comparison_id': self.comparison['id'],
-            'expected_generation': self.generation() if generation is None else generation,
+            'expected_generation': expected,
             'event_key': event_key,
         }
 
-    def _factories_used(self):
-        return [name for name, _ in self.factory_calls]
+    def restart_factory_log(self):
+        """Forget earlier factory calls so the next request is judged on its own."""
+        self.factory_calls.clear()
 
-    def _experiment_path(self, suffix):
-        return '/improvement-experiments/' + self.comparison['experiment_id'] + suffix
+    def factory_names(self):
+        return [name for name, _thread in self.factory_calls]
+
+    def experiment_url(self, suffix):
+        return f"/improvement-experiments/{self.comparison['experiment_id']}{suffix}"
+
+    def assert_status(self, response, expected, context=None):
+        self.assertEqual(response.status_code, expected, context or response.text)
 
     async def test_view_routes_deny_token_before_brain_body_or_service_factory(self):
-        routes = [('POST', '/improvement-experiments/invalid/' + action) for action in VIEW_ACTIONS]
-        routes.append(('GET', '/improvement-experiments/invalid/views/invalid'))
-        for method, path in routes:
-            self.factory_calls.clear()
-            response = await self.client.request(
-                method,
-                path + '?brain=foreign',
-                content=b'invalid',
-                headers={'authorization': 'Bearer synthetic-full-token'},
+        probes = [('POST', f'/improvement-experiments/invalid/{name}') for name in VIEW_ACTIONS]
+        probes += [('GET', '/improvement-experiments/invalid/views/invalid')]
+        token = {'authorization': 'Bearer synthetic-full-token'}
+        for method, url in probes:
+            self.restart_factory_log()
+            answer = await self.client.request(
+                method, f'{url}?brain=foreign', content=b'invalid', headers=token
             )
-            self.assertEqual(response.status_code, 403, (path, response.text))
+            self.assert_status(answer, 403, (url, answer.text))
             self.assertEqual(self.factory_calls, [])
 
     async def test_closed_view_controls_reject_caller_proofs_before_service(self):
         for action in VIEW_ACTIONS:
-            self.factory_calls.clear()
-            body = self._body('deny-view-caller-proof') | CALLER_PROOFS
-            response = await self.post(action, **body)
-            self.assertEqual(response.status_code, 400, response.text)
-            self.assertNotIn('service', self._factories_used())
+            self.restart_factory_log()
+            vouched = {**self.view_body('deny-view-caller-proof'), **CALLER_PROOFS}
+            self.assert_status(await self.post(action, **vouched), 400)
+            self.assertNotIn('service', self.factory_names())
 
     async def test_actual_publication_current_projection_and_cold_history_after_revoke_and_off(
         self,
     ):
         skill_file = self.f.f.f.skill
-        skill_bytes = skill_file.read_bytes()
-        counts_before = self.counts()
-        generation = self.generation()
-        freeze_body = self._body('http-publish-exact-views', generation)
+        original_skill = skill_file.read_bytes()
+        rows_at_start = self.counts()
+        start_generation = self.generation()
+        freeze_body = self.view_body('http-publish-exact-views', start_generation)
 
-        no_native = AssertionError('View controls cannot probe/query native')
-        with patch.object(ClaudeTrialAdapter, 'verify', side_effect=no_native):
+        native_probe = AssertionError('View controls cannot probe/query native')
+        with patch.object(ClaudeTrialAdapter, 'verify', side_effect=native_probe):
             frozen = await self.post('view-freeze', **freeze_body)
-            self.assertEqual(frozen.status_code, 200, frozen.text)
-            self.assertEqual(frozen.json()['result']['generation'], generation + 1)
-            self.assertEqual(self.counts(), (2, 2, 1, counts_before[-1]))
-            evidence_body = self._body('http-check-current-views')
+            self.assert_status(frozen, 200)
+            self.assertEqual(frozen.json()['result']['generation'], start_generation + 1)
+            self.assertEqual(self.counts(), (2, 2, 1, rows_at_start[-1]))
+            evidence_body = self.view_body('http-check-current-views')
             evidence = await self.post('view-evidence', **evidence_body)
-            self.assertEqual(evidence.status_code, 200, evidence.text)
+            self.assert_status(evidence, 200)
 
-        binding = self.service.views.read_existing(self.owner, self.comparison['id'])
-        projection = evidence.json()['result']
-        self.assertEqual(projection['view_binding'], binding)
-        self.assertEqual(projection['evidence_scope'], 'current_view_sources_and_semantics')
-        self.assertEqual(
-            set(projection['observational_unknowns']), {'actual_reasoning', 'actual_input_use'}
-        )
-        serialized = json.dumps(projection)
-        for hidden in HIDDEN_FROM_PROJECTION:
-            self.assertNotIn(hidden, serialized)
-        self.assertEqual(skill_file.read_bytes(), skill_bytes)
+        stored_binding = self.service.views.read_existing(self.owner, self.comparison['id'])
+        result = evidence.json()['result']
+        self.assertEqual(result['view_binding'], stored_binding)
+        self.assertEqual(result['evidence_scope'], 'current_view_sources_and_semantics')
+        unknowns = set(result['observational_unknowns'])
+        self.assertEqual(unknowns, {'actual_reasoning', 'actual_input_use'})
+        result_text = json.dumps(result)
+        for secret in HIDDEN_FROM_PROJECTION:
+            self.assertNotIn(secret, result_text)
+        self.assertEqual(skill_file.read_bytes(), original_skill)
 
-        # Withdraw the grant and switch the policy off; only history may still be read.
+        # Pull the grant back and turn the policy off. From here only history is readable.
+        experiment_id = self.comparison['experiment_id']
         self.host.revoke(
-            self.owner,
-            self.comparison['experiment_id'],
-            expected_generation=1,
-            event_key='http-revoke-view-grant',
+            self.owner, experiment_id, expected_generation=1, event_key='http-revoke-view-grant'
         )
         self.assets.set_policy(
             self.owner, 'off', expected_version=0, event_key='http-view-policy-off'
         )
-        with _forbid_decrypt(self.assets, 'Historical freeze replay cannot decrypt'):
-            replayed = await self.post('view-freeze', **freeze_body)
-            self.assertEqual(replayed.json(), frozen.json())
-        refused = await self.post('view-evidence', **evidence_body)
-        self.assertEqual(refused.status_code, 403, refused.text)
-        with _forbid_decrypt(self.assets, 'Cold metadata cannot decrypt'):
-            self.factory_calls.clear()
-            history = await self.request(
-                'GET', self._experiment_path('/views/' + self.comparison['id'])
-            )
-            self.assertEqual(history.status_code, 200, history.text)
-            self.assertEqual(history.json()['view_binding'], binding)
-            self.assertNotIn('service', self._factories_used())
+        with no_decrypt(self.assets, 'Historical freeze replay cannot decrypt'):
+            replay = await self.post('view-freeze', **freeze_body)
+            self.assertEqual(replay.json(), frozen.json())
+        self.assert_status(await self.post('view-evidence', **evidence_body), 403)
+        with no_decrypt(self.assets, 'Cold metadata cannot decrypt'):
+            self.restart_factory_log()
+            views_url = self.experiment_url(f"/views/{self.comparison['id']}")
+            cold = await self.request('GET', views_url)
+            self.assert_status(cold, 200)
+            self.assertEqual(cold.json()['view_binding'], stored_binding)
+            self.assertNotIn('service', self.factory_names())
 
     async def test_foreign_url_or_brain_cannot_freeze_a_valid_comparison(self):
-        counts_before = self.counts()
-        foreign_paths = (
+        rows_at_start = self.counts()
+        outside_urls = (
             '/improvement-experiments/missing-experiment/view-freeze',
-            self._experiment_path('/view-freeze?brain=other'),
+            self.experiment_url('/view-freeze?brain=other'),
         )
-        with _forbid_decrypt(self.assets, 'Foreign scope cannot decrypt'):
-            for path in foreign_paths:
-                response = await self.request(
-                    'POST', path, json=self._body('deny-foreign-view-scope')
-                )
-                self.assertEqual(response.status_code, 403, (path, response.text))
-        self.assertEqual(self.counts(), counts_before)
+        with no_decrypt(self.assets, 'Foreign scope cannot decrypt'):
+            for url in outside_urls:
+                body = self.view_body('deny-foreign-view-scope')
+                answer = await self.request('POST', url, json=body)
+                self.assert_status(answer, 403, (url, answer.text))
+        self.assertEqual(self.counts(), rows_at_start)
 
     async def test_cancelled_http_publication_stays_owned_and_stop_waits_for_source_thread(self):
-        freeze_entered = threading.Event()
-        release = threading.Event()
-        freeze_thread_done = threading.Event()
-        real_freeze = self.service.views.freeze_comparison
-        real_finish_stop = self.service._finish_stop
-        generation = self.generation()
+        inside_freeze = threading.Event()
+        let_go = threading.Event()
+        source_thread_over = threading.Event()
+        views = self.service.views
+        original_freeze = views.freeze_comparison
+        original_finish_stop = self.service._finish_stop
+        start_generation = self.generation()
 
-        def held_freeze(*args, **kwargs):
-            freeze_entered.set()
+        def blocking_freeze(*args, **kwargs):
+            inside_freeze.set()
             try:
-                if not release.wait(15):
+                if not let_go.wait(15):
                     raise AssertionError('Test source thread was not released')
-                return real_freeze(*args, **kwargs)
+                return original_freeze(*args, **kwargs)
             finally:
-                freeze_thread_done.set()
+                source_thread_over.set()
 
-        def finish_stop_after_thread(*args, **kwargs):
+        def finish_stop_checked(*args, **kwargs):
             self.assertTrue(
-                freeze_thread_done.is_set(),
+                source_thread_over.is_set(),
                 'Stop must join its owned view source thread before final settlement',
             )
-            return real_finish_stop(*args, **kwargs)
+            return original_finish_stop(*args, **kwargs)
 
+        stop_request = {
+            'expected_generation': start_generation,
+            'event_key': 'stop-during-owned-view-freeze',
+        }
         with (
-            patch.object(self.service.views, 'freeze_comparison', side_effect=held_freeze),
-            patch.object(self.service, '_finish_stop', side_effect=finish_stop_after_thread),
+            patch.object(views, 'freeze_comparison', side_effect=blocking_freeze),
+            patch.object(self.service, '_finish_stop', side_effect=finish_stop_checked),
         ):
-            freeze_body = self._body('http-owned-blocked-view-freeze', generation)
-            http_task = asyncio.create_task(self.post('view-freeze', **freeze_body))
-            stop_task = None
+            body = self.view_body('http-owned-blocked-view-freeze', start_generation)
+            http_call = asyncio.create_task(self.post('view-freeze', **body))
+            stop_call = None
             try:
-                self.assertTrue(await asyncio.to_thread(freeze_entered.wait, 5))
-                http_task.cancel()
-                stop_task = asyncio.create_task(
-                    self.service.cancel(
-                        self.owner,
-                        self.comparison['experiment_id'],
-                        expected_generation=generation,
-                        event_key='stop-during-owned-view-freeze',
-                    )
+                self.assertTrue(await asyncio.to_thread(inside_freeze.wait, 5))
+                http_call.cancel()
+                experiment_id = self.comparison['experiment_id']
+                stop_call = asyncio.create_task(
+                    self.service.cancel(self.owner, experiment_id, **stop_request)
                 )
-                # While the source thread is held, stop must keep waiting for it.
+                # The source thread is still blocked, so the stop has to keep waiting on it.
                 with self.assertRaises(asyncio.TimeoutError):
-                    await asyncio.wait_for(asyncio.shield(stop_task), 5)
+                    await asyncio.wait_for(asyncio.shield(stop_call), 5)
             finally:
-                release.set()
+                let_go.set()
             with self.assertRaises(asyncio.CancelledError):
-                await http_task
-            stopped = await stop_task
-            self.assertEqual(stopped['current']['phase'], 'cancelled')
-        self.assertTrue(freeze_thread_done.is_set())
+                await http_call
+            settled = await stop_call
+            self.assertEqual(settled['current']['phase'], 'cancelled')
+        self.assertTrue(source_thread_over.is_set())
         self.assertEqual(self.counts()[:3], (0, 0, 0))
 
 

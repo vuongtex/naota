@@ -1,16 +1,16 @@
-"""Version15 (M6): gói kỹ năng cho agent. Chỉ thêm, không sửa gì của version14.
+"""Schema version 15 (M6): skill bundles for agents, added without touching version 14.
 
-- improvement_bundle_activations: một con trỏ chủ áp lên một nhóm lớp phủ có sẵn của một trợ lý.
-  Cột nội dung không bao giờ đổi; trạng thái đi applying -> active|failed và active -> reverted|suspended.
-- improvement_bundle_members: con trỏ lớp phủ nào thuộc gói nào; mỗi thành viên ghi đúng một lần."""
-
-from __future__ import annotations
+- improvement_bundle_activations: the owner's pointer applying a set of existing overlays to one
+  assistant. Content columns are frozen; the state runs applying -> active or failed, then
+  active -> reverted or suspended.
+- improvement_bundle_members: which overlay pointer belongs to which bundle, each written once."""
 
 import re
 
 _IMMUTABLE = "BEGIN SELECT RAISE(ABORT,'immutable_improvement_history'); END"
 _STATES = ('applying', 'active', 'failed', 'reverted', 'suspended')
-# Cột của gói không được đổi sau khi tạo, theo thứ tự trigger cũ kiểm.
+_STATE_LIST = ','.join(f"'{state}'" for state in _STATES)
+# Bundle columns frozen after insert, in the order the update trigger compares them.
 _FROZEN = (
     'id',
     'brain_id',
@@ -31,22 +31,22 @@ _ACTIVATIONS = (
     'CREATE TABLE improvement_bundle_activations('
     'id TEXT PRIMARY KEY,brain_id TEXT NOT NULL,agent_key TEXT NOT NULL,agent_slug TEXT NOT NULL,'
     'manifest_json TEXT NOT NULL,manifest_hash TEXT NOT NULL,'
-    'state TEXT NOT NULL CHECK(state IN (' + ','.join(f"'{s}'" for s in _STATES) + ')),'
+    f'state TEXT NOT NULL CHECK(state IN ({_STATE_LIST})),'
     'reason TEXT NOT NULL,generation INTEGER NOT NULL CHECK(generation>0),actor TEXT NOT NULL,'
     'created_at REAL NOT NULL,updated_at REAL NOT NULL,'
     'UNIQUE(id,brain_id))'
 )
-# Chỉ hai đường đi: applying -> applying|active|failed, và active -> reverted|suspended.
+# The only legal moves: applying to applying, active or failed; active to reverted or suspended.
 _MOVE_ALLOWED = (
     "(OLD.state='applying' AND NEW.state IN ('applying','active','failed')) "
     "OR (OLD.state='active' AND NEW.state IN ('reverted','suspended'))"
 )
+_FROZEN_CHECKS = ''.join(f'OR NEW.{name} IS NOT OLD.{name} ' for name in _FROZEN)
 _ACTIVATION_UPDATE = (
     'CREATE TRIGGER improvement_bundle_update BEFORE UPDATE ON improvement_bundle_activations '
     f'WHEN NOT ({_MOVE_ALLOWED}) '
-    'OR NEW.generation<>OLD.generation+1 '
-    + ''.join(f'OR NEW.{column} IS NOT OLD.{column} ' for column in _FROZEN)
-    + "BEGIN SELECT RAISE(ABORT,'bundle_transition_invalid'); END"
+    f'OR NEW.generation<>OLD.generation+1 {_FROZEN_CHECKS}'
+    "BEGIN SELECT RAISE(ABORT,'bundle_transition_invalid'); END"
 )
 _MEMBERS = (
     'CREATE TABLE improvement_bundle_members('
@@ -58,7 +58,7 @@ _MEMBERS = (
 
 SCHEMA = (
     _ACTIVATIONS,
-    # Mỗi trợ lý chỉ một gói đang áp hoặc đang sống.
+    # At most one bundle per assistant may be applying or live at a time.
     'CREATE UNIQUE INDEX improvement_bundle_live ON '
     "improvement_bundle_activations(brain_id,agent_key) WHERE state IN ('applying','active')",
     'CREATE TRIGGER improvement_bundle_insert BEFORE INSERT ON improvement_bundle_activations '
@@ -72,40 +72,40 @@ SCHEMA = (
 )
 
 
-_OBJECT_NAME = re.compile(r'CREATE (?:UNIQUE )?(?:TABLE|TRIGGER|INDEX) ([^\s(]+)')
-_NAMES = tuple(_OBJECT_NAME.match(sql).group(1) for sql in SCHEMA)
+_CREATED_NAME = re.compile(r'CREATE (?:UNIQUE )?(?:TABLE|TRIGGER|INDEX) ([^\s(]+)')
+_NAMES = tuple(_CREATED_NAME.match(statement).group(1) for statement in SCHEMA)
+_LOOKUP = f'SELECT name,sql FROM sqlite_master WHERE name IN ({",".join("?" * len(_NAMES))})'
 
 
-def _installed(connection) -> dict:
-    marks = ','.join('?' for _ in _NAMES)
-    rows = connection.execute(f'SELECT name,sql FROM sqlite_master WHERE name IN ({marks})', _NAMES)
-    return {name: sql for name, sql in rows}
-
-
-def assert_absent(connection) -> None:
+def _schema_error(code):
     from improvement_store import SchemaError
 
-    if _installed(connection):
-        raise SchemaError('unexpected_bundle_schema')
+    return SchemaError(code)
 
 
-def assert_installed(connection) -> None:
-    from improvement_store import SchemaError
-
-    expected = dict(zip(_NAMES, SCHEMA))
-    if _installed(connection) != expected:
-        raise SchemaError('bundle_schema_changed')
+def _present(db):
+    """Map each of this layer's object names found in sqlite_master to its stored SQL."""
+    return dict(db.execute(_LOOKUP, _NAMES))
 
 
-def migrate(connection) -> None:
-    from improvement_store import SchemaError
+def assert_absent(db):
+    if _present(db):
+        raise _schema_error('unexpected_bundle_schema')
 
-    row = connection.execute('SELECT version FROM improvement_schema WHERE id=1').fetchone()
-    if not (connection.in_transaction and row and row[0] == 14):
-        raise SchemaError('bundle_migration_requires_owned_fourteen_transaction')
-    assert_absent(connection)
-    for sql in SCHEMA:
-        connection.execute(sql)
-    assert_installed(connection)
-    if connection.execute('PRAGMA foreign_key_check').fetchone():
-        raise SchemaError('bundle_migration_foreign_key_violation')
+
+def assert_installed(db):
+    if _present(db) != dict(zip(_NAMES, SCHEMA)):
+        raise _schema_error('bundle_schema_changed')
+
+
+def migrate(db):
+    version_row = db.execute('SELECT version FROM improvement_schema WHERE id=1').fetchone()
+    owns_fourteen = db.in_transaction and version_row and version_row[0] == 14
+    if not owns_fourteen:
+        raise _schema_error('bundle_migration_requires_owned_fourteen_transaction')
+    assert_absent(db)
+    for statement in SCHEMA:
+        db.execute(statement)
+    assert_installed(db)
+    if db.execute('PRAGMA foreign_key_check').fetchone():
+        raise _schema_error('bundle_migration_foreign_key_violation')

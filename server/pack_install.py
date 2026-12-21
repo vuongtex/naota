@@ -92,33 +92,59 @@ def _say(vi: str, en: str) -> str:
 
 def _failure(stage: str, error: str, **extra) -> dict:
     """The error reply every step of install and removal hands back."""
-    reply = {'ok': False, 'stage': stage, 'error': error}
-    reply.update(extra)
-    return reply
+    return {'ok': False, 'stage': stage, 'error': error, **extra}
 
 
 def _slash_path(name: str) -> str:
     return name.replace('\\', '/')
 
 
+def _path_parts(name: str) -> list:
+    """The non-empty pieces of a member name, with either kind of slash."""
+    return [piece for piece in _slash_path(name).split('/') if piece]
+
+
 def _manifest_file(folder: Path):
     """The pack manifest inside `folder`, under whichever accepted name it uses; None when absent."""
-    for name in packs.MANIFEST_TEN:
-        candidate = folder / name
-        if candidate.is_file():
-            return candidate
-    return None
+    candidates = (folder / name for name in packs.MANIFEST_TEN)
+    return next((path for path in candidates if path.is_file()), None)
 
 
 def _plugin_folders(pack_dir: Path) -> list:
     """Names of the folders under `<pack>/plugins`, sorted; [] when the pack has none."""
-    plugins_dir = pack_dir / 'plugins'
-    if not plugins_dir.is_dir():
-        return []
-    return sorted(entry.name for entry in plugins_dir.iterdir() if entry.is_dir())
+    root = pack_dir / 'plugins'
+    return sorted(sub.name for sub in root.iterdir() if sub.is_dir()) if root.is_dir() else []
+
+
+def _attempt(errors: list, work, describe, catch=Exception) -> None:
+    """Run one clean-up step; a failure of the `catch` kind goes into `errors` as `describe(exc)`.
+
+    Install and removal both carry on past a step that fails: the main job is already done, and
+    one missing piece is reported rather than undoing it.
+    """
+    try:
+        work()
+    except catch as exc:
+        errors.append(describe(exc))
+
+
+def _trash_path(pack_id: str) -> Path:
+    """A one-off folder name next to the packs, for a copy that is about to be deleted."""
+    return packs.PACKS_DIR / f'.trash-{pack_id}-{int(_now())}'
+
+
+def _inside(folder: Path, root: Path) -> bool:
+    return root.resolve() in folder.resolve().parents
 
 
 # ---------------------------------------------------------------- the install ledger
+
+
+def _ledger_backup():
+    """The .bak copy of the ledger, as written, or {} when it cannot be read either."""
+    with contextlib.suppress(Exception):
+        return json.loads(LEDGER.with_suffix('.json.bak').read_text(encoding='utf-8'))
+    return {}
 
 
 def doc_so() -> dict:
@@ -132,11 +158,15 @@ def doc_so() -> dict:
         # A broken ledger falls back to the .bak copy. Losing the ledger means losing the CONSENT
         # record of packs that run code, and the consequence points the safe way: such a pack asks
         # again instead of starting on its own.
-        try:
-            return json.loads(LEDGER.with_suffix('.json.bak').read_text(encoding='utf-8'))
-        except Exception:
-            return {}
+        return _ledger_backup()
     return data if isinstance(data, dict) else {}
+
+
+def _companion_state(pack_id: str, row) -> str:
+    if row:
+        return 'disabled' if row.get('enabled') is False else 'installed'
+    # Copied in by hand, so no ledger row: that counts as installed, the rule `packs.py` uses.
+    return 'installed' if (packs.PACKS_DIR / pack_id).is_dir() else 'missing'
 
 
 def companion_packs(catalog: dict, connector_ids) -> list:
@@ -150,29 +180,21 @@ def companion_packs(catalog: dict, connector_ids) -> list:
     disabled | missing."""
     ledger = doc_so()
     in_use = set(connector_ids or ())
-    found = []
-    for connector_id, entry in (catalog or {}).items():
-        entry = entry or {}
-        pack_id = str(entry.get('companion_pack') or '').strip()
-        if not pack_id or connector_id not in in_use:
-            continue
-        row = ledger.get(pack_id)
-        if row:
-            state = 'disabled' if row.get('enabled') is False else 'installed'
-        elif (packs.PACKS_DIR / pack_id).is_dir():
-            # Copied in by hand, so no ledger row: that counts as installed, the rule `packs.py` uses.
-            state = 'installed'
-        else:
-            state = 'missing'
-        found.append(
-            {
-                'connector_id': connector_id,
-                'name': entry.get('name') or connector_id,
-                'pack': pack_id,
-                'state': state,
-            }
-        )
-    return found
+    wanted = []
+    for connector_id, card in (catalog or {}).items():
+        card = card or {}
+        pack_id = str(card.get('companion_pack') or '').strip()
+        if pack_id and connector_id in in_use:
+            wanted.append((connector_id, card, pack_id))
+    return [
+        {
+            'connector_id': connector_id,
+            'name': card.get('name') or connector_id,
+            'pack': pack_id,
+            'state': _companion_state(pack_id, ledger.get(pack_id)),
+        }
+        for connector_id, card, pack_id in wanted
+    ]
 
 
 def _ghi_so(ledger: dict) -> None:
@@ -181,9 +203,9 @@ def _ghi_so(ledger: dict) -> None:
     if LEDGER.is_file():
         with contextlib.suppress(OSError):
             shutil.copy2(LEDGER, LEDGER.with_suffix('.json.bak'))
-    pending = LEDGER.with_suffix('.json.tmp')
-    pending.write_text(json.dumps(ledger, ensure_ascii=False, indent=1), encoding='utf-8')
-    pending.replace(LEDGER)
+    scratch = LEDGER.with_suffix('.json.tmp')
+    scratch.write_text(json.dumps(ledger, ensure_ascii=False, indent=1), encoding='utf-8')
+    scratch.replace(LEDGER)
     packs.invalidate()
 
 
@@ -191,8 +213,19 @@ def _ghi_so(ledger: dict) -> None:
 
 
 def _is_symlink(info: zipfile.ZipInfo) -> bool:
-    file_type = (info.external_attr >> 16) & 0o170000
-    return stat.S_ISLNK(file_type)
+    return stat.S_ISLNK((info.external_attr >> 16) & 0o170000)
+
+
+def _forbidden_piece(piece: str) -> str:
+    """Why one path piece is refused (a secret's name or a private key), '' when it is fine."""
+    lowered = piece.lower()
+    if lowered in _FORBIDDEN_NAMES or lowered.startswith('id_rsa'):
+        return _say(f'tên tệp không cho phép: {piece}', f'file name not allowed: {piece}')
+    if lowered.endswith(_FORBIDDEN_SUFFIXES):
+        return _say(
+            f'tệp khoá riêng không cho phép: {piece}', f'private key file not allowed: {piece}'
+        )
+    return ''
 
 
 def _member_problem(member_name: str) -> str:
@@ -200,18 +233,10 @@ def _member_problem(member_name: str) -> str:
     path = _slash_path(member_name)
     if path.startswith('/') or (len(path) > 1 and path[1] == ':'):
         return _say('đường dẫn tuyệt đối', 'absolute path')
-    parts = [part for part in path.split('/') if part]
-    if '..' in parts:
+    pieces = _path_parts(path)
+    if '..' in pieces:
         return _say('đường dẫn leo ra ngoài', 'path escapes the folder')
-    for part in parts:
-        lowered = part.lower()
-        if lowered in _FORBIDDEN_NAMES or lowered.startswith('id_rsa'):
-            return _say(f'tên tệp không cho phép: {part}', f'file name not allowed: {part}')
-        if lowered.endswith(_FORBIDDEN_SUFFIXES):
-            return _say(
-                f'tệp khoá riêng không cho phép: {part}', f'private key file not allowed: {part}'
-            )
-    return ''
+    return next((why for why in map(_forbidden_piece, pieces) if why), '')
 
 
 def _wrapper_folder(member_names) -> str:
@@ -220,12 +245,11 @@ def _wrapper_folder(member_names) -> str:
     A GitHub zipball and most hand-made zips put it all inside `<repo>-<sha>/`. Recognising that
     folder and peeling it off matters: otherwise the manifest is one level down and every such
     pack is reported as having none."""
-    tops = set()
-    for name in member_names:
-        parts = [part for part in _slash_path(name).split('/') if part]
-        if len(parts) < 2:
-            return ''  # a file at the top level: there is no wrapper
-        tops.add(parts[0])
+    split = [_path_parts(name) for name in member_names]
+    # A file at the top level means there is no wrapper.
+    if any(len(pieces) < 2 for pieces in split):
+        return ''
+    tops = {pieces[0] for pieces in split}
     return tops.pop() if len(tops) == 1 else ''
 
 
@@ -239,7 +263,8 @@ def _zip_rule_broken(info: zipfile.ZipInfo) -> str:
         return f'{problem} ({name})'
     if info.file_size > MAX_MOT_TEP:
         return _say(f'tệp quá lớn: {name}', f'file too large: {name}')
-    if info.compress_size and info.file_size / max(info.compress_size, 1) > MAX_TI_LE:
+    squeezed = info.compress_size and info.file_size / max(info.compress_size, 1) > MAX_TI_LE
+    if squeezed:
         return _say(f'tỉ lệ nén bất thường ở {name}', f'abnormal compression ratio in {name}')
     return ''
 
@@ -247,10 +272,10 @@ def _zip_rule_broken(info: zipfile.ZipInfo) -> str:
 def _check_members(zf: zipfile.ZipFile) -> tuple[list, str, str]:
     """Walk every member through every rule: (members to keep, wrapper folder, refusal reason)."""
     members = [info for info in zf.infolist() if not info.is_dir()]
-    if not members:
+    count = len(members)
+    if count == 0:
         return [], '', _say('tệp nén rỗng', 'the archive is empty')
-    if len(members) > MAX_SO_TEP:
-        count = len(members)
+    if count > MAX_SO_TEP:
         return (
             [],
             '',
@@ -259,21 +284,17 @@ def _check_members(zf: zipfile.ZipFile) -> tuple[list, str, str]:
                 f'too many files ({count} > {MAX_SO_TEP})',
             ),
         )
-    unpacked_total = 0
+    running = 0
     for info in members:
         reason = _zip_rule_broken(info)
+        running += info.file_size
+        if not reason and running > MAX_GIAI_NEN:
+            reason = _say(
+                'tổng dung lượng sau giải nén vượt trần',
+                'total size after extraction exceeds the limit',
+            )
         if reason:
             return [], '', reason
-        unpacked_total += info.file_size
-        if unpacked_total > MAX_GIAI_NEN:
-            return (
-                [],
-                '',
-                _say(
-                    'tổng dung lượng sau giải nén vượt trần',
-                    'total size after extraction exceeds the limit',
-                ),
-            )
     return members, _wrapper_folder([info.filename for info in members]), ''
 
 
@@ -285,16 +306,15 @@ def _extract_members(zf, members, wrapper: str, target: Path) -> None:
         relative = _slash_path(info.filename)
         if wrapper and relative.startswith(prefix):
             relative = relative[len(prefix) :]
-        if not relative:
-            continue
-        out_path = (target / relative).resolve()
-        if target_root not in out_path.parents:
-            raise ValueError(f'member thoát khỏi thư mục đích: {info.filename}')
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        with zf.open(info) as source, open(out_path, 'wb') as sink:
-            shutil.copyfileobj(source, sink, 64 * 1024)
-        with contextlib.suppress(OSError):
-            os.chmod(out_path, 0o644)
+        if relative:
+            out_path = (target / relative).resolve()
+            if target_root not in out_path.parents:
+                raise ValueError(f'member thoát khỏi thư mục đích: {info.filename}')
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info) as source, open(out_path, 'wb') as sink:
+                shutil.copyfileobj(source, sink, 64 * 1024)
+            with contextlib.suppress(OSError):
+                os.chmod(out_path, 0o644)
 
 
 # ---------------------------------------------------------------- inspect, then install
@@ -302,17 +322,17 @@ def _extract_members(zf, members, wrapper: str, target: Path) -> None:
 
 def zip_too_large(du_lieu: bytes) -> dict:
     """{} when the upload is within MAX_ZIP; otherwise the error dict both installers send back."""
-    if len(du_lieu) <= MAX_ZIP:
-        return {}
-    size_mb = len(du_lieu) // 1024 // 1024
-    cap_mb = MAX_ZIP // 1024 // 1024
-    return _failure(
-        'verify',
-        _say(
-            f'tệp quá lớn ({size_mb}MB, trần {cap_mb}MB)',
-            f'file too large ({size_mb}MB, limit {cap_mb}MB)',
-        ),
-    )
+    size = len(du_lieu)
+    if size > MAX_ZIP:
+        size_mb, cap_mb = size // 1024 // 1024, MAX_ZIP // 1024 // 1024
+        return _failure(
+            'verify',
+            _say(
+                f'tệp quá lớn ({size_mb}MB, trần {cap_mb}MB)',
+                f'file too large ({size_mb}MB, limit {cap_mb}MB)',
+            ),
+        )
+    return {}
 
 
 def extract_checked(du_lieu: bytes, kho: Path, tam_zip: Path) -> dict:
@@ -323,22 +343,25 @@ def extract_checked(du_lieu: bytes, kho: Path, tam_zip: Path) -> dict:
     off, or "">} or the error dict to hand straight back to the caller."""
     tam_zip.parent.mkdir(parents=True, exist_ok=True)
     tam_zip.write_bytes(du_lieu)
+    reply = None
     try:
         with zipfile.ZipFile(tam_zip) as zf:
             members, wrapper, reason = _check_members(zf)
             if reason:
-                return _failure('verify', reason)
-            kho.mkdir(parents=True, exist_ok=True)
-            _extract_members(zf, members, wrapper, kho)
+                reply = _failure('verify', reason)
+            else:
+                kho.mkdir(parents=True, exist_ok=True)
+                _extract_members(zf, members, wrapper, kho)
+                reply = {'ok': True, 'root': wrapper}
     except zipfile.BadZipFile:
-        return _failure('verify', _say('không phải tệp .zip hợp lệ', 'not a valid .zip file'))
+        reply = _failure('verify', _say('không phải tệp .zip hợp lệ', 'not a valid .zip file'))
     except Exception as exc:
         shutil.rmtree(kho, ignore_errors=True)
-        return _failure('extract', f'{type(exc).__name__}: {exc}')
+        reply = _failure('extract', f'{type(exc).__name__}: {exc}')
     finally:
         with contextlib.suppress(OSError):
             tam_zip.unlink()
-    return {'ok': True, 'root': wrapper}
+    return reply
 
 
 # A staging folder is named after the first 16 hex characters of the zip's sha256, not all 64.
@@ -352,7 +375,7 @@ STAGING_NAME_LEN = 16
 
 def is_sha256(value: str) -> bool:
     """True for a complete 64-character lowercase sha256 hex digest: the only staging_id cai() takes."""
-    return len(value) == 64 and all(c in '0123456789abcdef' for c in value)
+    return len(value) == 64 and set(value) <= set('0123456789abcdef')
 
 
 def staging_dir(root: Path, sha: str) -> Path:
@@ -360,31 +383,34 @@ def staging_dir(root: Path, sha: str) -> Path:
     return root / sha[:STAGING_NAME_LEN]
 
 
+def _clear_if_stale(entry: Path, cutoff: float) -> bool:
+    """Delete one staging entry older than `cutoff`; True when it went."""
+    if entry.stat().st_mtime >= cutoff:
+        return False
+    if entry.is_dir():
+        shutil.rmtree(entry, ignore_errors=True)
+    else:
+        entry.unlink()
+    return True
+
+
 def don_staging(ttl: int = STAGING_TTL, root: Path = None) -> int:
     """Clear what was inspected but never installed; returns how many entries went.
 
     `root` lets the plugin-zip installer (`plugin_install.py`) clean its own staging folder by the
     same rule; left out, it is the pack staging folder."""
-    base = STAGING if root is None else root
+    base = root if root is not None else STAGING
     if not base.is_dir():
         return 0
     # ttl <= 0 means "keep nothing", so even an entry made this very instant has to go. A strict
     # comparison with now - 0 would spare a folder created within the same clock tick, which is
     # precisely the one a caller of don_staging(0) wants gone.
     cutoff = _now() + 1 if ttl <= 0 else _now() - ttl
-    removed = 0
+    cleared = 0
     for entry in list(base.iterdir()):
-        try:
-            if entry.stat().st_mtime >= cutoff:
-                continue
-            if entry.is_dir():
-                shutil.rmtree(entry, ignore_errors=True)
-            else:
-                entry.unlink()
-            removed += 1
-        except OSError:
-            continue
-    return removed
+        with contextlib.suppress(OSError):
+            cleared += _clear_if_stale(entry, cutoff)
+    return cleared
 
 
 def _connectors_already_taken(pack_id: str, manifest: dict, ledger: dict) -> tuple[set, list]:
@@ -393,29 +419,46 @@ def _connectors_already_taken(pack_id: str, manifest: dict, ledger: dict) -> tup
     An upgrade of the same pack does not clash with its own old connectors, or every upgrade would
     report itself as a duplicate. The same goes for a pack it replaces under a new id (`replaces`):
     those connectors are its own too."""
-    try:
+    taken = set()
+    with contextlib.suppress(Exception):
         import mcp_catalog
 
         taken = set(mcp_catalog.tat_ca()) | set(packs.connector_layers())
-    except Exception:
-        taken = set()
-    current = ledger.get(pack_id)
-    if current:
-        taken -= set(current.get('connectors') or [])
     replaced = [old for old in packs.ma_thay_the(manifest, pack_id) if old in ledger]
-    for old in replaced:
-        taken -= set((ledger.get(old) or {}).get('connectors') or [])
+    own = [ledger.get(pack_id)] + [ledger.get(old) for old in replaced]
+    for row in own:
+        taken -= set((row or {}).get('connectors') or [])
     return taken, replaced
 
 
 def _bundled_name_clashes(plugin_slugs: list) -> list:
     """Plugins of the pack named like a plugin that ships with Naota."""
-    try:
+    with contextlib.suppress(Exception):
         import plugins_host
 
         return sorted(set(plugin_slugs) & plugins_host._slug_bundled())
-    except Exception:
+    return []
+
+
+def _staged_plugins(pack_dir: Path) -> list:
+    """Plugin folders of a staged pack that hold an entry file, in name order."""
+    root = pack_dir / 'plugins'
+    if not root.is_dir():
         return []
+    return [
+        sub.name
+        for sub in sorted(root.iterdir())
+        if sub.is_dir() and any((sub / f).is_file() for f in _PLUGIN_ENTRY_FILES)
+    ]
+
+
+def _installed_before(previous, replaced: list, ledger: dict):
+    """What the consent screen shows as installed now: this version, or the pack it replaces."""
+    if previous:
+        return {'version': previous.get('version')}
+    if replaced:
+        return {'version': (ledger.get(replaced[0]) or {}).get('version'), 'replaces': replaced}
+    return None
 
 
 def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
@@ -468,7 +511,6 @@ def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
     unpacked.replace(pack_dir)
 
     ledger = doc_so()
-    previous = ledger.get(pack_id)
     taken, replaced = _connectors_already_taken(pack_id, manifest, ledger)
     report = packs._nap_mot(pack_dir, taken)
     code_files = sorted(_slash_path(str(p.relative_to(pack_dir))) for p in pack_dir.rglob('*.py'))
@@ -477,12 +519,7 @@ def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
     # with the app is REFUSED. Here rather than at load time: a pack quietly replacing `naota_task`
     # or `naota_schedule` behind a screen that only says "this pack runs code" is exactly the kind
     # of surprise to avoid, and the owner has to see why BEFORE anything lands on disk.
-    plugin_slugs = []
-    plugins_dir = pack_dir / 'plugins'
-    if plugins_dir.is_dir():
-        for entry in sorted(plugins_dir.iterdir()):
-            if entry.is_dir() and any((entry / f).is_file() for f in _PLUGIN_ENTRY_FILES):
-                plugin_slugs.append(entry.name)
+    plugin_slugs = _staged_plugins(pack_dir)
     clashes = _bundled_name_clashes(plugin_slugs)
     if clashes:
         shutil.rmtree(wrapper_dir, ignore_errors=True)
@@ -497,21 +534,13 @@ def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
             ),
         )
 
-    if previous:
-        installed_before = {'version': previous.get('version')}
-    elif replaced:
-        installed_before = {
-            'version': (ledger.get(replaced[0]) or {}).get('version'),
-            'replaces': replaced,
-        }
-    else:
-        installed_before = None
     valid = report['ok']
+    problem = report['error']
     return {
         'ok': bool(valid),
-        'stage': '' if valid else 'validate',
-        'error': '' if valid else report['error'],
-        'warning': report['error'] if valid else '',
+        'stage': 'validate' if not valid else '',
+        'error': problem if not valid else '',
+        'warning': problem if valid else '',
         'staging_id': sha,
         'sha256': sha,
         'filename': ten_tep,
@@ -533,32 +562,44 @@ def soi(du_lieu: bytes, ten_tep: str = '') -> dict:
         'vault': _vault_contents(pack_dir),
         'py_files': code_files,
         'size': len(du_lieu),
-        'da_cai': installed_before,
+        'da_cai': _installed_before(ledger.get(pack_id), replaced, ledger),
         # Installed packs this one replaces (new id); the consent screen says the old one is removed.
         'replaces': replaced,
     }
 
 
+def _brain_step(work, complaint: str, fallback):
+    """Run a `pack_vault` step; a failure is logged and `fallback(exc)` is returned instead.
+
+    The brain part never blocks an install: the pack folder is the part that has to be right.
+    """
+    try:
+        return work()
+    except Exception as exc:
+        print(f'[packs] {complaint}: {exc}', file=sys.stderr)
+        return fallback(exc)
+
+
 def _vault_contents(folder):
     """What the pack would write into a brain; {} when that module fails, which never blocks install."""
-    try:
+
+    def listing():
         import pack_vault
 
         return pack_vault.liet_ke(folder)
-    except Exception as exc:
-        print(f'[packs] không đọc được năng lực brain của gói: {exc}', file=sys.stderr)
-        return {}
+
+    return _brain_step(listing, 'không đọc được năng lực brain của gói', lambda exc: {})
 
 
 def _write_to_brain(pack_id: str, pack_dir: Path, brain_root: str) -> dict:
     """Copy the pack's agents, workflows and skills into the brain; failures come back under 'loi'."""
-    try:
+
+    def placing():
         import pack_vault
 
         return pack_vault.cai_moi_brain(pack_id, pack_dir, brain_root)
-    except Exception as exc:
-        print(f'[packs] ghi năng lực vào brain: {exc}', file=sys.stderr)
-        return {'loi': [str(exc)]}
+
+    return _brain_step(placing, 'ghi năng lực vào brain', lambda exc: {'loi': [str(exc)]})
 
 
 def _swap_in(staged: Path, destination: Path, trash: Path, keep_old=None) -> str:
@@ -569,6 +610,7 @@ def _swap_in(staged: Path, destination: Path, trash: Path, keep_old=None) -> str
     copy is put back when it can be. Once the new one is in place the old copy is handed to
     `keep_old(trash)` (an update keeps it for pack_rollback) and deleted when that declines."""
     parked = False
+    problem = ''
     try:
         if destination.exists():
             destination.replace(trash)
@@ -578,12 +620,69 @@ def _swap_in(staged: Path, destination: Path, trash: Path, keep_old=None) -> str
         if parked and not destination.exists():
             with contextlib.suppress(OSError):
                 trash.replace(destination)
-        return f'{type(exc).__name__}: {exc}'
+        problem = f'{type(exc).__name__}: {exc}'
     finally:
-        if parked and trash.exists() and destination.exists():
-            if not (keep_old and keep_old(trash)):
-                shutil.rmtree(trash, ignore_errors=True)
-    return ''
+        both_there = parked and trash.exists() and destination.exists()
+        if both_there and not (keep_old and keep_old(trash)):
+            shutil.rmtree(trash, ignore_errors=True)
+    return problem
+
+
+def _staged_pack(sha: str, consent: str):
+    """(staged pack folder, wrapper folder, refusal) for a staging id handed back by the screen."""
+    wrapper_dir = staging_dir(STAGING, sha)
+    known = is_sha256(sha) and wrapper_dir.is_dir() and _inside(wrapper_dir, STAGING)
+    if not known:
+        return (
+            None,
+            wrapper_dir,
+            _say(
+                'bản soi đã hết hạn, hãy chọn lại tệp',
+                'the preview has expired, please choose the file again',
+            ),
+        )
+    if not consent or consent != sha:
+        # The heart of the two-step flow: what was shown is what gets installed.
+        return (
+            None,
+            wrapper_dir,
+            _say(
+                'nội dung gói đã đổi so với lúc xem, hãy xem lại',
+                'the pack changed since you previewed it, please review it again',
+            ),
+        )
+    staged = [sub for sub in wrapper_dir.iterdir() if sub.is_dir()]
+    if len(staged) != 1:
+        return (
+            None,
+            wrapper_dir,
+            _say(
+                'bản soi hỏng, hãy chọn lại tệp',
+                'the preview is broken, please choose the file again',
+            ),
+        )
+    return staged[0], wrapper_dir, ''
+
+
+def _ledger_row(installed: dict, enabled: bool, sha: str, source, pack_dir: Path, takeover):
+    row = {
+        'version': installed.get('version', ''),
+        'enabled': enabled,
+        'tier': installed.get('tier', 'data'),
+        'installed_at': _now(),
+        'sha256': sha,
+        'source': source or {'kind': 'zip'},
+        # Fingerprint of the code: a later stage checks it again at LOAD time, not only at install.
+        # Whoever can write plugin.py can write this ledger too, so the gate belongs at loading.
+        'code_digest': _digest_ma(pack_dir),
+        'connectors': installed.get('connectors') or [],
+        'plugins': _plugin_folders(pack_dir),
+    }
+    if takeover['aliases']:
+        row['plugin_aliases'] = takeover['aliases']
+    if takeover['ids']:
+        row['replaced'] = takeover['ids']
+    return row
 
 
 def cai(
@@ -596,39 +695,9 @@ def cai(
 ) -> dict:
     """Shelve an inspected pack. All or nothing: whichever step fails, things stay as they were."""
     sha = str(staging_id or '').strip()
-    wrapper_dir = staging_dir(STAGING, sha)
-    known = (
-        is_sha256(sha)
-        and wrapper_dir.is_dir()
-        and STAGING.resolve() in wrapper_dir.resolve().parents
-    )
-    if not known:
-        return _failure(
-            'commit',
-            _say(
-                'bản soi đã hết hạn, hãy chọn lại tệp',
-                'the preview has expired, please choose the file again',
-            ),
-        )
-    if not consent_sha256 or consent_sha256 != sha:
-        # The heart of the two-step flow: what was shown is what gets installed.
-        return _failure(
-            'commit',
-            _say(
-                'nội dung gói đã đổi so với lúc xem, hãy xem lại',
-                'the pack changed since you previewed it, please review it again',
-            ),
-        )
-    staged = [entry for entry in wrapper_dir.iterdir() if entry.is_dir()]
-    if len(staged) != 1:
-        return _failure(
-            'commit',
-            _say(
-                'bản soi hỏng, hãy chọn lại tệp',
-                'the preview is broken, please choose the file again',
-            ),
-        )
-    staged_dir = staged[0]
+    staged_dir, wrapper_dir, refusal = _staged_pack(sha, consent_sha256)
+    if refusal:
+        return _failure('commit', refusal)
     pack_id = staged_dir.name
     if not packs._ID_RE.match(pack_id):
         return _failure('commit', _say('id gói không hợp lệ', 'invalid pack id'))
@@ -640,19 +709,18 @@ def cai(
 
     packs.PACKS_DIR.mkdir(parents=True, exist_ok=True)
     pack_dir = packs.PACKS_DIR / pack_id
-    trash = packs.PACKS_DIR / f'.trash-{pack_id}-{int(_now())}'
     # The row of the version this install replaces: an update keeps that version aside so the
     # owner can go back to it from the Store (pack_rollback).
-    old_row = doc_so().get(pack_id)
+    previous_row = doc_so().get(pack_id)
     kept = []
 
     def keep_old(parked: Path) -> bool:
         import pack_rollback
 
-        kept.append(bool(pack_rollback.keep(pack_id, parked, old_row, sha)))
+        kept.append(bool(pack_rollback.keep(pack_id, parked, previous_row, sha)))
         return kept[-1]
 
-    error = _swap_in(staged_dir, pack_dir, trash, keep_old)
+    error = _swap_in(staged_dir, pack_dir, _trash_path(pack_id), keep_old)
     if error:
         return _failure('commit', error)
     shutil.rmtree(wrapper_dir, ignore_errors=True)
@@ -696,24 +764,7 @@ def cai(
     ledger = doc_so()
     for old in takeover['ids']:
         ledger.pop(old, None)
-    row = {
-        'version': installed.get('version', ''),
-        'enabled': enabled,
-        'tier': installed.get('tier', 'data'),
-        'installed_at': _now(),
-        'sha256': sha,
-        'source': nguon or {'kind': 'zip'},
-        # Fingerprint of the code: a later stage checks it again at LOAD time, not only at install.
-        # Whoever can write plugin.py can write this ledger too, so the gate belongs at loading.
-        'code_digest': _digest_ma(pack_dir),
-        'connectors': installed.get('connectors') or [],
-        'plugins': _plugin_folders(pack_dir),
-    }
-    if takeover['aliases']:
-        row['plugin_aliases'] = takeover['aliases']
-    if takeover['ids']:
-        row['replaced'] = takeover['ids']
-    ledger[pack_id] = row
+    ledger[pack_id] = _ledger_row(installed, enabled, sha, nguon, pack_dir, takeover)
     _ghi_so(ledger)
     return {
         'ok': True,
@@ -730,10 +781,9 @@ def cai(
 def _manifest(thu_muc: Path) -> dict:
     """The pack manifest of an installed folder as a dict; {} when missing or unreadable."""
     path = _manifest_file(thu_muc)
-    try:
+    data = None
+    with contextlib.suppress(Exception):
         data = packs._doc_file(path) if path else {}
-    except Exception:
-        return {}
     return data if isinstance(data, dict) else {}
 
 
@@ -743,35 +793,78 @@ def _ban_kho_chinh_thuc(pid: str, sha: str) -> bool:
     The index comes over HTTPS from the default store URL (a custom `store_url` does not count), so
     a pack id and hash found there were published by the Naota store, not picked by whoever built
     the zip."""
-    try:
+    with contextlib.suppress(Exception):
         import packs_store
 
         if packs_store.url_kho() != packs_store.STORE_MAC_DINH:
             return False
-        for listing in packs_store._doc_cache().get('packs') or []:
-            if not isinstance(listing, dict) or listing.get('id') != pid:
-                continue
-            listed_sha = str((listing.get('download') or {}).get('sha256') or '')
+        listings = [x for x in packs_store._doc_cache().get('packs') or [] if isinstance(x, dict)]
+        mine = next((x for x in listings if x.get('id') == pid), None)
+        if mine is not None:
+            listed_sha = str((mine.get('download') or {}).get('sha256') or '')
             return bool(sha) and listed_sha.lower() == sha.lower()
-    except Exception:  # noqa: BLE001
-        return False
     return False
 
 
 def _bat_sau_cai(enable, thay: dict, pid: str, sha: str) -> bool:
     """On/off for a freshly installed pack: what the owner chose, or the replaced pack's state when
     (and only when) this zip is the official store's release of that pack id."""
-    if enable:
-        return True
-    return bool(thay.get('enabled')) and _ban_kho_chinh_thuc(pid, sha)
+    return True if enable else bool(thay.get('enabled')) and _ban_kho_chinh_thuc(pid, sha)
 
 
 def _plugin_pairs(old_plugins: list, new_plugins: list) -> dict:
     """Old plugin slug -> new one: same name means the same plugin, and one on each side pair up."""
     pairs = {slug: slug for slug in old_plugins if slug in new_plugins}
-    if not pairs and len(old_plugins) == 1 and len(new_plugins) == 1:
-        pairs = {old_plugins[0]: new_plugins[0]}
-    return pairs
+    single = len(old_plugins) == 1 and len(new_plugins) == 1
+    return pairs if pairs or not single else {old_plugins[0]: new_plugins[0]}
+
+
+def _take_over_one(old_id: str, old_row: dict, pid: str, new_plugins: list, result: dict) -> None:
+    """Carry what one replaced pack left behind over to `pid`, then delete its folder."""
+    errors = result['errors']
+    old_plugins = [str(slug) for slug in (old_row.get('plugins') or [])]
+    pairs = _plugin_pairs(old_plugins, new_plugins)
+    # Aliases from an even older rename keep pointing on to the new name.
+    for alias, target in (old_row.get('plugin_aliases') or {}).items():
+        if target in pairs:
+            result['aliases'][str(alias)] = pairs[target]
+    plugin_data = STATE_DIR / 'plugin-data'
+    for old_slug, new_slug in pairs.items():
+        if old_slug != new_slug:
+            result['aliases'][old_slug] = new_slug
+            source, destination = plugin_data / old_slug, plugin_data / new_slug
+
+            def move_data():
+                if source.is_dir() and not destination.exists():
+                    source.replace(destination)
+
+            _attempt(errors, move_data, lambda exc: f'plugin-data {old_slug}: {exc}', OSError)
+
+    def unload_old():
+        import plugins_host
+
+        for slug in old_plugins:
+            plugins_host.unload(slug)
+
+    _attempt(errors, unload_old, lambda exc: f'unload {old_id}: {exc}')
+
+    def move_record():
+        import pack_vault
+
+        old_record, new_record = pack_vault._so_path(old_id), pack_vault._so_path(pid)
+        if old_record.is_file() and not new_record.exists():
+            old_record.replace(new_record)
+
+    _attempt(errors, move_record, lambda exc: f'packs-state {old_id}: {exc}', OSError)
+    old_dir = packs.PACKS_DIR / old_id
+    if old_dir.is_dir() and _inside(old_dir, packs.PACKS_DIR):
+        trash = _trash_path(old_id)
+
+        def drop_folder():
+            old_dir.replace(trash)
+            shutil.rmtree(trash, ignore_errors=True)
+
+        _attempt(errors, drop_folder, lambda exc: f'{old_id}: {exc}', OSError)
 
 
 def _thay_the(ma_cu: list, pid: str, dich: Path) -> dict:
@@ -785,63 +878,20 @@ def _thay_the(ma_cu: list, pid: str, dich: Path) -> dict:
     fail the whole install."""
     ledger = doc_so()
     result = {'ids': [], 'enabled': False, 'aliases': {}, 'errors': []}
-    errors = result['errors']
     new_plugins = _plugin_folders(dich)
-    plugin_data = STATE_DIR / 'plugin-data'
     for old_id in ma_cu:
         old_row = ledger.get(old_id)
-        if old_id == pid or not isinstance(old_row, dict):
-            continue
-        result['ids'].append(old_id)
-        result['enabled'] = result['enabled'] or bool(old_row.get('enabled', True))
-        old_plugins = [str(slug) for slug in (old_row.get('plugins') or [])]
-        pairs = _plugin_pairs(old_plugins, new_plugins)
-        # Aliases from an even older rename keep pointing on to the new name.
-        for alias, target in (old_row.get('plugin_aliases') or {}).items():
-            if target in pairs:
-                result['aliases'][str(alias)] = pairs[target]
-        for old_slug, new_slug in pairs.items():
-            if old_slug == new_slug:
-                continue
-            result['aliases'][old_slug] = new_slug
-            source, destination = plugin_data / old_slug, plugin_data / new_slug
-            try:
-                if source.is_dir() and not destination.exists():
-                    source.replace(destination)
-            except OSError as exc:
-                errors.append(f'plugin-data {old_slug}: {exc}')
-        try:
-            import plugins_host
-
-            for slug in old_plugins:
-                plugins_host.unload(slug)
-        except Exception as exc:
-            errors.append(f'unload {old_id}: {exc}')
-        try:
-            import pack_vault
-
-            old_record, new_record = pack_vault._so_path(old_id), pack_vault._so_path(pid)
-            if old_record.is_file() and not new_record.exists():
-                old_record.replace(new_record)
-        except OSError as exc:
-            errors.append(f'packs-state {old_id}: {exc}')
-        old_dir = packs.PACKS_DIR / old_id
-        if old_dir.is_dir() and packs.PACKS_DIR.resolve() in old_dir.resolve().parents:
-            trash = packs.PACKS_DIR / f'.trash-{old_id}-{int(_now())}'
-            try:
-                old_dir.replace(trash)
-                shutil.rmtree(trash, ignore_errors=True)
-            except OSError as exc:
-                errors.append(f'{old_id}: {exc}')
-    for message in errors:
+        if old_id != pid and isinstance(old_row, dict):
+            result['ids'].append(old_id)
+            result['enabled'] = result['enabled'] or bool(old_row.get('enabled', True))
+            _take_over_one(old_id, old_row, pid, new_plugins, result)
+    for message in result['errors']:
         print(f'[packs] thay gói cũ bằng {pid}: {message}', file=sys.stderr)
     if result['ids']:
-        try:
+        with contextlib.suppress(Exception):
             import plugins_host
 
             plugins_host.invalidate()
-        except Exception:
-            pass
         packs.invalidate()
     return result
 
@@ -854,32 +904,42 @@ def _digest_ma(thu_muc: Path) -> str:
     digest = hashlib.sha256()
     hashed_any = False
     for path in sorted(thu_muc.rglob('*.py')):
-        try:
-            relative = _slash_path(str(path.relative_to(thu_muc)))
-            digest.update(relative.encode('utf-8'))
+        # A file that cannot be read still leaves its path in the digest, as plugins_host does.
+        with contextlib.suppress(OSError):
+            digest.update(_slash_path(str(path.relative_to(thu_muc))).encode('utf-8'))
             digest.update(path.read_bytes())
-        except OSError:
-            continue
-        hashed_any = True
+            hashed_any = True
     return digest.hexdigest() if hashed_any else ''
 
 
 def dat_bat_tat(pid: str, bat: bool) -> dict:
     """Switch an installed pack on or off in the ledger."""
     ledger = doc_so()
-    if pid not in ledger:
-        return {
-            'ok': False,
-            'error': _say(
-                'gói này không có trong sổ cài đặt', 'this pack is not in the install ledger'
-            ),
-        }
-    ledger[pid]['enabled'] = bool(bat)
-    _ghi_so(ledger)
-    return {'ok': True, 'enabled': bool(bat)}
+    if pid in ledger:
+        ledger[pid]['enabled'] = bool(bat)
+        _ghi_so(ledger)
+        return {'ok': True, 'enabled': bool(bat)}
+    return {
+        'ok': False,
+        'error': _say(
+            'gói này không có trong sổ cài đặt', 'this pack is not in the install ledger'
+        ),
+    }
 
 
 # ---------------------------------------------------------------- removal
+
+# What _compat_range returns when there is no manifest to read a range from.
+_NO_RANGE = object()
+
+
+def _compat_range(pack_dir: Path):
+    """The pack's `compat.app` range, or _NO_RANGE when its manifest is missing or unreadable."""
+    manifest_path = _manifest_file(pack_dir)
+    if manifest_path is not None:
+        with contextlib.suppress(Exception):
+            return ((packs._doc_file(manifest_path) or {}).get('compat') or {}).get('app')
+    return _NO_RANGE
 
 
 def quet_tuong_thich() -> list:
@@ -891,39 +951,31 @@ def quet_tuong_thich() -> list:
 
     OFF rather than deleted, with the reason recorded: downgrade Naota and upgrade again, and the
     pack simply runs again."""
-    disabled = []
     ledger = doc_so()
-    changed = False
+    disabled = []
     for installed in packs.installed():
         pack_id = installed['id']
         row = ledger.get(pack_id)
-        if not row or not row.get('enabled', True):
-            continue
-        manifest_path = _manifest_file(Path(installed['dir']))
-        if manifest_path is None:
-            continue
-        try:
-            app_range = ((packs._doc_file(manifest_path) or {}).get('compat') or {}).get('app')
-        except Exception:
+        switched_on = row and row.get('enabled', True)
+        app_range = _compat_range(Path(installed['dir'])) if switched_on else _NO_RANGE
+        if app_range is _NO_RANGE:
             continue
         fits, why = packs._hop_compat(app_range)
-        if fits:
-            continue
-        row['enabled'] = False
-        row['disabled_reason'] = why
-        changed = True
-        disabled.append({'id': pack_id, 'reason': why})
-        print(f"[packs] tắt '{pack_id}': {why}", file=sys.stderr)
-    if changed:
+        if not fits:
+            row['enabled'] = False
+            row['disabled_reason'] = why
+            disabled.append({'id': pack_id, 'reason': why})
+            print(f"[packs] tắt '{pack_id}': {why}", file=sys.stderr)
+    if disabled:
         _ghi_so(ledger)
     return disabled
 
 
 def _folder_bytes(folder: Path) -> int:
-    try:
-        return sum(f.stat().st_size for f in folder.rglob('*') if f.is_file())
-    except OSError:
-        return 0
+    total = 0
+    with contextlib.suppress(OSError):
+        total = sum(f.stat().st_size for f in folder.rglob('*') if f.is_file())
+    return total
 
 
 def ke_hoach_go(pid: str) -> dict:
@@ -932,7 +984,8 @@ def ke_hoach_go(pid: str) -> dict:
     if installed is None:
         return {'ok': False, 'error': _say('không tìm thấy gói', 'pack not found')}
     pack_connectors = set(installed['connectors'])
-    try:
+    connections = []
+    with contextlib.suppress(Exception):
         import mcp_store
 
         connections = [
@@ -940,23 +993,22 @@ def ke_hoach_go(pid: str) -> dict:
             for c in mcp_store.list_connections()
             if c.get('connector_id') in pack_connectors
         ]
-    except Exception:
-        connections = []
     pack_dir = Path(installed['dir'])
     data_root = STATE_DIR / 'plugin-data'
-    plugin_data = []
-    if data_root.is_dir():
-        plugin_data = [
-            entry.name
-            for entry in data_root.iterdir()
-            if entry.is_dir() and (pack_dir / 'plugins' / entry.name).is_dir()
+    plugin_data = (
+        [
+            sub.name
+            for sub in data_root.iterdir()
+            if sub.is_dir() and (pack_dir / 'plugins' / sub.name).is_dir()
         ]
-    try:
+        if data_root.is_dir()
+        else []
+    )
+    vault = {'xoa': [], 'giu': []}
+    with contextlib.suppress(Exception):
         import pack_vault
 
         vault = pack_vault.ke_hoach_go(pid)
-    except Exception:
-        vault = {'xoa': [], 'giu': []}
     return {
         'ok': True,
         'id': pid,
@@ -991,35 +1043,42 @@ async def go(pid: str, *, purge_data: bool = False, purge_audit: bool = False) -
             outcome = await purge.purge_connection(
                 connection['id'], mode='trash', purge_audit=purge_audit
             )
-            if outcome.get('busy'):
-                return {
-                    'ok': False,
-                    'busy': True,
-                    'error': _say(
-                        f"Kết nối '{label}' đang chạy dở một việc. Chờ nó xong rồi gỡ.",
-                        f"Connection '{label}' is in the middle of a job. "
-                        'Wait for it to finish, then uninstall.',
-                    ),
-                }
-            report['connections_purged'].append(label)
+            busy = outcome.get('busy')
+            if not busy:
+                report['connections_purged'].append(label)
         except Exception as exc:
             errors.append(f'{label}: {exc}')
+            busy = False
+        if busy:
+            return {
+                'ok': False,
+                'busy': True,
+                'error': _say(
+                    f"Kết nối '{label}' đang chạy dở một việc. Chờ nó xong rồi gỡ.",
+                    f"Connection '{label}' is in the middle of a job. "
+                    'Wait for it to finish, then uninstall.',
+                ),
+            }
 
     # STOP the pack's plugins before touching the folder: `unload` runs on_unload and drops the
     # module from sys.modules. Skip it and the pack is gone while its code still lives in the
     # process, along with any thread or socket it opened.
-    try:
+    def stop_plugins():
         import plugins_host
 
         for slug in (doc_so().get(pid) or {}).get('plugins') or []:
             plugins_host.unload(slug)
         plugins_host.invalidate()
-    except Exception as exc:
-        errors.append(_say(f'dừng plugin của gói: {exc}', f'stopping the pack plugins: {exc}'))
+
+    _attempt(
+        errors,
+        stop_plugins,
+        lambda exc: _say(f'dừng plugin của gói: {exc}', f'stopping the pack plugins: {exc}'),
+    )
 
     pack_dir = packs.PACKS_DIR / pid
-    if pack_dir.is_dir() and packs.PACKS_DIR.resolve() in pack_dir.resolve().parents:
-        trash = packs.PACKS_DIR / f'.trash-{pid}-{int(_now())}'
+    if pack_dir.is_dir() and _inside(pack_dir, packs.PACKS_DIR):
+        trash = _trash_path(pid)
         try:
             pack_dir.replace(trash)
             shutil.rmtree(trash, ignore_errors=True)
@@ -1028,36 +1087,44 @@ async def go(pid: str, *, purge_data: bool = False, purge_audit: bool = False) -
 
     if purge_data:
         data_root = STATE_DIR / 'plugin-data'
-        for slug in plan.get('plugin_data') or []:
-            data_dir = data_root / slug
-            if data_dir.is_dir() and data_root.resolve() in data_dir.resolve().parents:
+        doomed = [data_root / slug for slug in plan.get('plugin_data') or []]
+        for data_dir in doomed:
+            if data_dir.is_dir() and _inside(data_dir, data_root):
                 shutil.rmtree(data_dir, ignore_errors=True)
 
     # Remove the brain capabilities, and ONLY those still untouched. Whatever the owner edited is
     # kept and reported: the pack reinstalls in three seconds, what they wrote does not.
-    try:
+    def clean_brain():
         import pack_vault
 
         report['vault'] = pack_vault.go(pid)
-    except Exception as exc:
-        errors.append(
-            _say(f'dọn năng lực trong brain: {exc}', f'cleaning capabilities in the brain: {exc}')
-        )
+
+    _attempt(
+        errors,
+        clean_brain,
+        lambda exc: _say(
+            f'dọn năng lực trong brain: {exc}', f'cleaning capabilities in the brain: {exc}'
+        ),
+    )
 
     ledger = doc_so()
     ledger.pop(pid, None)
     _ghi_so(ledger)
-    try:
+
+    def forget_previous():
         import pack_rollback
 
         pack_rollback.forget(pid)
-    except Exception as exc:
-        errors.append(f'packs-previous: {exc}')
 
-    try:
+    def refresh_hub():
         import mcp_hub
 
         mcp_hub.invalidate_cache()
-    except Exception as exc:
-        errors.append(_say(f'làm mới cache: {exc}', f'refreshing the cache: {exc}'))
+
+    _attempt(errors, forget_previous, lambda exc: f'packs-previous: {exc}')
+    _attempt(
+        errors,
+        refresh_hub,
+        lambda exc: _say(f'làm mới cache: {exc}', f'refreshing the cache: {exc}'),
+    )
     return report

@@ -1,70 +1,68 @@
-"""Every Claude Code turn starts with Naota's own secrets set to empty strings.
+"""Blank Naota's own secrets in the environment of every Claude Code turn.
 
-The Agent SDK launches `claude` with the whole server environment and only lets the options
-override individual names. Without this, a `printenv` run by the agent could read the admin
-password or a Naota token, and the value could end up in a transcript or a log. So each of those
-names (the list comes from `child_env.blanked()`, see Harness2#37) is added to the options' env
-with an empty value.
+The Agent SDK starts `claude` with the full server environment, and the options can only
+override single names. A `printenv` from the agent could otherwise print the admin password or a
+Naota token straight into a transcript or a log. Each such name (taken from
+`child_env.blanked()`, see Harness2#37) therefore goes into the options' env as an empty string.
 
-Why a separate module: `claude_sdk_engine.py` must stay byte for byte the source the native trial
-path was qualified with (docs/superpowers/evidence/2026-10-25-m5-native-qualification-cli310.json).
-Like claude_secret_hook.py, this therefore wraps `ClaudeSDK._options` from the outside.
-`claude_cli` installs it wherever it builds a Claude engine, before the secret hook, which has to
-remain the outermost wrapper. A qualified trial profile (`trial_profile`) builds its own options
-and is not touched.
+This lives in its own module because `claude_sdk_engine.py` has to stay identical to the source
+the native trial path was qualified against
+(docs/superpowers/evidence/2026-10-25-m5-native-qualification-cli310.json). So, like
+claude_secret_hook.py, it wraps `ClaudeSDK._options` from outside. `claude_cli` installs it
+wherever a Claude engine is built, ahead of the secret hook, which must stay the outermost layer.
+Options built for a qualified trial profile (`trial_profile`) are left alone.
 """
 
 from __future__ import annotations
+
+import contextlib
 
 _MARK = '_naota_env_scrub'
 
 
 def add_to_options(opts):
-    """Blank Naota's secrets in a built ClaudeAgentOptions, keeping all other overrides.
+    """Merge blanked Naota secrets into a built ClaudeAgentOptions over its existing env.
 
-    Returns the same `opts` object (None, or anything without an `env`, passes through as is).
+    The same `opts` comes back; None or an object with no `env` attribute is not touched.
     """
-    if opts is None or not hasattr(opts, 'env'):
-        return opts
-    import child_env
+    if opts is not None and hasattr(opts, 'env'):
+        import child_env
 
-    empties = child_env.blanked()
-    if not empties:
-        return opts
-    current = getattr(opts, 'env', None) or {}
-    opts.env = {**current, **empties}
+        blanks = child_env.blanked()
+        if blanks:
+            opts.env = {**(getattr(opts, 'env', None) or {}), **blanks}
     return opts
 
 
+def _layers(method):
+    """Yield `method` and every function under it along the `__wrapped__` chain."""
+    while method is not None:
+        yield method
+        method = getattr(method, '__wrapped__', None)
+
+
 def _already_wrapped(method) -> bool:
-    """True when this scrub sits anywhere in the `__wrapped__` chain of `method`."""
-    layer = method
-    while layer is not None:
-        if getattr(layer, _MARK, False):
-            return True
-        layer = getattr(layer, '__wrapped__', None)
-    return False
+    """Whether some layer of `method` already carries this module's mark."""
+    return any(getattr(layer, _MARK, False) for layer in _layers(method))
 
 
 def install() -> bool:
-    """Wrap `ClaudeSDK._options` with the scrub, at most once however often it is called."""
+    """Put the scrub around `ClaudeSDK._options`; repeated calls add no second layer."""
     import claude_sdk_engine
 
-    sdk = claude_sdk_engine.ClaudeSDK
-    if _already_wrapped(sdk._options):
-        return True
-    build_options = sdk._options
+    cls = claude_sdk_engine.ClaudeSDK
+    inner = cls._options
+    if not _already_wrapped(inner):
 
-    def scrubbed_options(self):
-        built = build_options(self)
-        if getattr(self, 'trial_profile', None) is not None:
-            return built
-        try:
-            return add_to_options(built)
-        except Exception:  # noqa: BLE001 - a failed scrub must never keep a turn from starting
-            return built
+        def scrubbed_options(self):
+            result = inner(self)
+            if getattr(self, 'trial_profile', None) is None:
+                # A scrub that breaks must never stop the turn from starting.
+                with contextlib.suppress(Exception):
+                    result = add_to_options(result)
+            return result
 
-    setattr(scrubbed_options, _MARK, True)
-    scrubbed_options.__wrapped__ = build_options
-    sdk._options = scrubbed_options
+        setattr(scrubbed_options, _MARK, True)
+        scrubbed_options.__wrapped__ = inner
+        cls._options = scrubbed_options
     return True

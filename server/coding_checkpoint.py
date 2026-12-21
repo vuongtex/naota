@@ -26,8 +26,6 @@ Nothing here may ever break a chat turn: every public function swallows errors a
 sentence that can be shown.
 """
 
-from __future__ import annotations
-
 import difflib
 import hashlib
 import json
@@ -37,8 +35,8 @@ import subprocess
 import threading
 import time
 import uuid
+from contextlib import suppress
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 import winproc
 from config import STATE_DIR
@@ -47,7 +45,7 @@ GOC = STATE_DIR / 'checkpoints'
 KHO = GOC / 'store'
 SO = GOC / 'so.json'
 
-GIU_MOC = 20  # restore points kept per working folder
+GIU_MOC = 20  # how many restore points one working folder keeps
 KHO_TOI_DA_MB = 500
 FILE_TOI_DA_MB = 10
 FILE_TOI_DA_SO = 50_000
@@ -73,154 +71,147 @@ _IGNORED = (
     '.worktrees/',
     '.DS_Store',
 )
-_SKIPPED_DIRS = {entry.rstrip('/') for entry in _IGNORED if entry.endswith('/')} | {'.git'}
+_SKIPPED_DIRS = {'.git'} | {pattern[:-1] for pattern in _IGNORED if pattern.endswith('/')}
+_NAOTA_NAME = 'Naota'
+_NAOTA_EMAIL = 'naota@localhost'
 _IDENTITY = {
-    'GIT_AUTHOR_NAME': 'Naota',
-    'GIT_AUTHOR_EMAIL': 'naota@localhost',
-    'GIT_COMMITTER_NAME': 'Naota',
-    'GIT_COMMITTER_EMAIL': 'naota@localhost',
+    'GIT_AUTHOR_NAME': _NAOTA_NAME,
+    'GIT_AUTHOR_EMAIL': _NAOTA_EMAIL,
+    'GIT_COMMITTER_NAME': _NAOTA_NAME,
+    'GIT_COMMITTER_EMAIL': _NAOTA_EMAIL,
     'GIT_TERMINAL_PROMPT': '0',
     'GIT_CONFIG_NOSYSTEM': '1',
     'LC_ALL': 'C',
 }
 
 _LOCK = threading.RLock()
-# The current turn number of each session, and which turn already has a point for which folder.
-_TURNS: Dict[str, int] = {}
-_TAKEN: Dict[Tuple[str, str], int] = {}
-# Content hashes of files the model wrote: {sid: {path: sha256}}.
-_WRITTEN: Dict[str, Dict[str, str]] = {}
-# When the model last did something that can change files in the session (write, edit, command).
-_LAST_ACTIVE: Dict[str, float] = {}
+# Turn counter per session, and the turn that already took a point for each (session, folder).
+_TURNS: dict[str, int] = {}
+_TAKEN: dict[tuple[str, str], int] = {}
+# What the model wrote, by content hash: {sid: {path: sha256}}.
+_WRITTEN: dict[str, dict[str, str]] = {}
+# Last moment the model did something able to change files in the session (write, edit, command).
+_LAST_ACTIVE: dict[str, float] = {}
 
 
 class LoiMoc(Exception):
-    pass
+    """A restore point could not be made, found or applied; the text is shown to the user."""
 
 
 def _git_binary() -> str:
-    found = shutil.which('git')
-    if not found:
-        raise LoiMoc('máy không có git')
-    return found
+    binary = shutil.which('git')
+    if binary:
+        return binary
+    raise LoiMoc('máy không có git')
 
 
-def _git_env(ws: str, index: Path) -> Dict[str, str]:
-    env = {name: value for name, value in os.environ.items() if not name.startswith('GIT_')}
-    env['GIT_DIR'] = str(KHO)
-    env['GIT_WORK_TREE'] = str(ws)
-    env['GIT_INDEX_FILE'] = str(index)
-    env.update(_IDENTITY)
-    return env
+def _git_env(ws: str, index: Path) -> dict[str, str]:
+    environment = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+    environment.update(GIT_DIR=str(KHO), GIT_WORK_TREE=str(ws), GIT_INDEX_FILE=str(index))
+    environment.update(_IDENTITY)
+    return environment
 
 
-def _git(
-    args: List[str], ws: str, index: Path, inp: Optional[bytes] = None, bytes_out: bool = False
-):
-    """Run git against the shadow store with `ws` as the work tree; LoiMoc on failure."""
-    command = [_git_binary(), '-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', *args]
-    done = subprocess.run(
-        command,
-        cwd=str(ws),
-        env=_git_env(ws, index),
-        input=inp,
-        capture_output=True,
-        timeout=GIT_TIMEOUT,
-        creationflags=winproc.no_window(),
+def _run_quietly(argv, *, timeout, **options):
+    return subprocess.run(
+        argv, capture_output=True, timeout=timeout, creationflags=winproc.no_window(), **options
     )
-    if done.returncode != 0:
-        complaint = (done.stderr or b'').decode('utf-8', 'replace').strip()[:300]
-        raise LoiMoc(complaint or f'git {args[0]} lỗi')
-    if bytes_out:
-        return done.stdout
-    return done.stdout.decode('utf-8', 'replace')
+
+
+def _git(args: list[str], ws: str, index: Path, inp: bytes | None = None, bytes_out: bool = False):
+    """Run git on the shadow store with `ws` as its work tree; raises LoiMoc when git fails."""
+    argv = [_git_binary(), '-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', *args]
+    finished = _run_quietly(
+        argv, timeout=GIT_TIMEOUT, cwd=str(ws), env=_git_env(ws, index), input=inp
+    )
+    if finished.returncode:
+        stderr_text = (finished.stderr or b'').decode('utf-8', 'replace').strip()[:300]
+        raise LoiMoc(stderr_text or f'git {args[0]} lỗi')
+    return finished.stdout if bytes_out else finished.stdout.decode('utf-8', 'replace')
 
 
 def _workspace_key(ws: str) -> str:
-    return hashlib.sha256(str(Path(ws).resolve()).encode('utf-8')).hexdigest()[:16]
+    resolved = str(Path(ws).resolve())
+    return hashlib.sha256(resolved.encode('utf-8')).hexdigest()[:16]
 
 
 def _index(ws: str, scratch: bool = False) -> Path:
-    """The git index file for `ws`; `scratch` gives a one-off file the caller removes."""
-    folder = GOC / 'index'
-    folder.mkdir(parents=True, exist_ok=True)
-    key = _workspace_key(ws)
-    return folder / (f'{key}-{uuid.uuid4().hex[:6]}.tmp' if scratch else key)
+    """The git index used for `ws`; with `scratch`, a one-off file the caller deletes."""
+    indexes = GOC / 'index'
+    indexes.mkdir(parents=True, exist_ok=True)
+    name = _workspace_key(ws)
+    if scratch:
+        name = f'{name}-{uuid.uuid4().hex[:6]}.tmp'
+    return indexes / name
 
 
 def _ensure_store() -> None:
-    if (KHO / 'HEAD').is_file():
-        return
-    KHO.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [_git_binary(), 'init', '--bare', '-q', str(KHO)],
-        capture_output=True,
-        timeout=GIT_TIMEOUT,
-        creationflags=winproc.no_window(),
-    )
-    info = KHO / 'info'
-    info.mkdir(exist_ok=True)
-    (info / 'exclude').write_text('\n'.join(_IGNORED) + '\n', encoding='utf-8')
+    if not (KHO / 'HEAD').is_file():
+        KHO.mkdir(parents=True, exist_ok=True)
+        _run_quietly([_git_binary(), 'init', '--bare', '-q', str(KHO)], timeout=GIT_TIMEOUT)
+        excludes = KHO / 'info'
+        excludes.mkdir(exist_ok=True)
+        (excludes / 'exclude').write_text('\n'.join(_IGNORED) + '\n', encoding='utf-8')
 
 
 def _load_ledger() -> dict:
-    try:
+    with suppress(Exception):
         return json.loads(SO.read_text(encoding='utf-8'))
-    except Exception:
-        return {}
+    return {}
 
 
 def _save_ledger(ledger: dict) -> None:
     GOC.mkdir(parents=True, exist_ok=True)
-    staging = SO.with_suffix('.tmp')
-    staging.write_text(json.dumps(ledger, ensure_ascii=False, indent=1), encoding='utf-8')
-    os.replace(staging, SO)
+    partial = SO.with_suffix('.tmp')
+    partial.write_text(json.dumps(ledger, ensure_ascii=False, indent=1), encoding='utf-8')
+    os.replace(partial, SO)
+
+
+def _size_or_zero(path: str) -> int:
+    with suppress(OSError):
+        return os.path.getsize(path)
+    return 0
 
 
 def _store_mb() -> float:
-    total = 0
-    for folder, _subdirs, names in os.walk(KHO):
-        for name in names:
-            try:
-                total += os.path.getsize(os.path.join(folder, name))
-            except OSError:
-                pass
-    return total / _MB
+    used = sum(
+        _size_or_zero(os.path.join(folder, name))
+        for folder, _subdirs, names in os.walk(KHO)
+        for name in names
+    )
+    return used / _MB
 
 
-def _quet(ws: str) -> Tuple[bool, List[str], str]:
-    """(may it be snapshotted, files too large to include, the reason when it may not)."""
+def _quet(ws: str) -> tuple[bool, list[str], str]:
+    """(whether it may be snapshotted, files too big to include, why not when it may not)."""
     root = Path(ws).resolve()
-    if str(root) in ('/', str(Path.home().resolve())) or len(root.parts) <= 1:
+    too_broad = str(root) in ('/', str(Path.home().resolve())) or len(root.parts) <= 1
+    if too_broad:
         return False, [], 'thư mục làm việc là gốc ổ đĩa hoặc thư mục home'
-    oversized, seen = [], 0
-    limit = FILE_TOI_DA_MB * _MB
+    big_files = []
+    counted = 0
+    byte_limit = FILE_TOI_DA_MB * _MB
     for folder, subdirs, names in os.walk(root):
-        subdirs[:] = [name for name in subdirs if name not in _SKIPPED_DIRS]
+        subdirs[:] = [sub for sub in subdirs if sub not in _SKIPPED_DIRS]
         for name in names:
-            seen += 1
-            if seen > FILE_TOI_DA_SO:
+            counted += 1
+            if counted > FILE_TOI_DA_SO:
                 return False, [], f'thư mục có hơn {FILE_TOI_DA_SO:,} file'
-            full = os.path.join(folder, name)
-            try:
-                if os.path.getsize(full) > limit:
-                    oversized.append(os.path.relpath(full, root).replace('\\', '/'))
-            except OSError:
-                pass
-    return True, oversized, ''
+            path = os.path.join(folder, name)
+            if _size_or_zero(path) > byte_limit:
+                big_files.append(os.path.relpath(path, root).replace('\\', '/'))
+    return True, big_files, ''
 
 
 def _snapshot(ws: str, index: Path) -> str:
-    """Record the current state of `ws` as a tree in the shadow store and return the tree id."""
-    allowed, oversized, reason = _quet(ws)
+    """Store the present state of `ws` as a tree in the shadow store; returns the tree id."""
+    allowed, big_files, reason = _quet(ws)
     if not allowed:
         raise LoiMoc(reason)
     _git(['add', '-A', '--ignore-errors', '--', '.'], ws, index)
-    if oversized:
-        try:
-            _git(['rm', '-q', '--cached', '--ignore-unmatch', '--', *oversized], ws, index)
-        except LoiMoc:
-            pass
+    if big_files:
+        with suppress(LoiMoc):
+            _git(['rm', '-q', '--cached', '--ignore-unmatch', '--', *big_files], ws, index)
     return _git(['write-tree'], ws, index).strip()
 
 
@@ -232,251 +223,264 @@ def _drop_ref(ref: str, ws: str, index: Path) -> None:
 
 
 def luot_moi(sid: str) -> None:
-    """A new chat turn started in the session, so the next change gets a fresh restore point."""
-    if not sid:
-        return
-    with _LOCK:
-        _TURNS[sid] = _TURNS.get(sid, 0) + 1
+    """A fresh chat turn began in the session, so the next change takes a new restore point."""
+    if sid:
+        with _LOCK:
+            _TURNS[sid] = 1 + _TURNS.get(sid, 0)
 
 
-def ghi_nhan_hoat_dong(sid: str, path: Optional[Path] = None) -> None:
-    """The model just did something that can change files: note the time, and hash the file if known."""
+def _file_digest(path) -> tuple[str, str] | None:
+    try:
+        content_hash = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        resolved = str(Path(path).resolve())
+    except OSError:
+        return None
+    return resolved, content_hash
+
+
+def ghi_nhan_hoat_dong(sid: str, path: Path | None = None) -> None:
+    """The model just did something that may change files: note when, and hash the file if given."""
     if not sid:
         return
     with _LOCK:
         _LAST_ACTIVE[sid] = time.time()
-        if path is None:
-            return
-        try:
-            digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
-            key = str(Path(path).resolve())
-        except OSError:
-            return
-        _WRITTEN.setdefault(sid, {})[key] = digest
+        recorded = None if path is None else _file_digest(path)
+        if recorded is not None:
+            where, content_hash = recorded
+            _WRITTEN.setdefault(sid, {})[where] = content_hash
 
 
 def tao_neu_can(sid: str, ws: str, ly_do: str = '') -> str:
-    """Take a restore point for `ws` unless this turn already has one.
+    """Make a restore point for `ws` unless this turn already made one.
 
-    Returns a warning sentence when it could not, "" when all is well. Never raises: a failed
-    restore point is only a warning and must not block what the model is doing.
+    Gives back a warning sentence when it could not and "" when all went well. It never raises:
+    a missing restore point is only a warning and must never stop what the model is doing.
     """
-    if not sid or not ws:
+    if not (sid and ws):
         return ''
     with _LOCK:
         turn = _TURNS.get(sid, 0)
         slot = (sid, str(Path(ws).resolve()))
-        if _TAKEN.get(slot) == turn:
-            return ''
+        already = _TAKEN.get(slot) == turn
         _TAKEN[slot] = turn
+    if already:
+        return ''
     try:
         tao(sid, ws, ly_do=ly_do, luot=turn)
-    except Exception as err:
+    except Exception as problem:
         return (
-            f'(Không tạo được mốc khôi phục trước thao tác này: {err}. '
+            f'(Không tạo được mốc khôi phục trước thao tác này: {problem}. '
             'Hoàn tác sẽ không có mốc của lượt này.)'
         )
     return ''
 
 
-def _trim(points: List[dict], ws: str, index: Path) -> List[dict]:
-    """Keep the newest GIU_MOC points of `ws` in the session, deleting the refs of the rest."""
-    mine = [point for point in points if point.get('ws') == ws]
-    surplus = mine[:-GIU_MOC] if len(mine) > GIU_MOC else []
-    for point in surplus:
-        try:
-            _drop_ref(point['ref'], ws, index)
-        except LoiMoc:
-            pass
-    return [point for point in points if point not in surplus]
+def _trim(points: list[dict], ws: str, index: Path) -> list[dict]:
+    """Keep only the newest GIU_MOC points of `ws` in the session; the older refs are deleted."""
+    in_folder = [point for point in points if point.get('ws') == ws]
+    excess = in_folder[:-GIU_MOC] if len(in_folder) > GIU_MOC else []
+    for old_point in excess:
+        with suppress(LoiMoc):
+            _drop_ref(old_point['ref'], ws, index)
+    return [point for point in points if point not in excess]
+
+
+def _make_room() -> None:
+    if _store_mb() <= KHO_TOI_DA_MB:
+        return
+    _prune(keep=5)
+    if _store_mb() > KHO_TOI_DA_MB:
+        raise LoiMoc(f'kho mốc đã quá {KHO_TOI_DA_MB} MB')
 
 
 def tao(sid: str, ws: str, ly_do: str = '', luot: int = 0) -> dict:
-    """Snapshot `ws` as a restore point of session `sid`. Raises LoiMoc when that fails."""
-    ws = str(Path(ws).resolve())
+    """Snapshot `ws` as a restore point of session `sid`. Raises LoiMoc when it cannot."""
+    folder = str(Path(ws).resolve())
     with _LOCK:
         _ensure_store()
-        if _store_mb() > KHO_TOI_DA_MB:
-            _prune(keep=5)
-            if _store_mb() > KHO_TOI_DA_MB:
-                raise LoiMoc(f'kho mốc đã quá {KHO_TOI_DA_MB} MB')
-        index = _index(ws)
-        tree = _snapshot(ws, index)
-        message = f'naota {sid} {ly_do}'[:200]
-        commit = _git(['commit-tree', tree, '-m', message], ws, index).strip()
-        point_id = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:6]
-        ref = f'refs/naota/{_workspace_key(ws)}/{point_id}'
-        _git(['update-ref', ref, commit], ws, index)
-        point = {
-            'id': point_id,
-            'ws': ws,
-            'ref': ref,
-            'commit': commit,
-            'luc': time.time(),
-            'luot': luot,
-            'ly_do': str(ly_do or '')[:120],
-        }
+        _make_room()
+        index = _index(folder)
+        tree = _snapshot(folder, index)
+        label = f'naota {sid} {ly_do}'[:200]
+        commit = _git(['commit-tree', tree, '-m', label], folder, index).strip()
+        stamp = f'{time.strftime("%Y%m%d-%H%M%S")}-{uuid.uuid4().hex[:6]}'
+        ref = f'refs/naota/{_workspace_key(folder)}/{stamp}'
+        _git(['update-ref', ref, commit], folder, index)
+        point = dict(
+            id=stamp,
+            ws=folder,
+            ref=ref,
+            commit=commit,
+            luc=time.time(),
+            luot=luot,
+            ly_do=str(ly_do or '')[:120],
+        )
         ledger = _load_ledger()
-        points = [*(ledger.get(sid) or []), point]
-        ledger[sid] = _trim(points, ws, index)
+        ledger[sid] = _trim([*(ledger.get(sid) or []), point], folder, index)
         _save_ledger(ledger)
         return point
 
 
+def _keep_newest(points: list, keep: int) -> list:
+    groups: dict[str, list] = {}
+    for point in points:
+        groups.setdefault(point.get('ws', ''), []).append(point)
+    survivors = []
+    for folder, group in groups.items():
+        for old_point in group[:-keep]:
+            with suppress(Exception):
+                _drop_ref(old_point['ref'], folder, _index(folder))
+        survivors.extend(group[-keep:])
+    return sorted(survivors, key=lambda point: point.get('luc', 0))
+
+
 def _prune(keep: int = 5) -> None:
-    """Cut every session down to its newest `keep` points per folder, then let git reclaim space."""
+    """Shrink every session to its newest `keep` points per folder, then let git free the space."""
     ledger = _load_ledger()
-    for sid, points in list(ledger.items()):
-        by_folder: Dict[str, list] = {}
-        for point in points:
-            by_folder.setdefault(point.get('ws', ''), []).append(point)
-        kept = []
-        for ws, group in by_folder.items():
-            for point in group[:-keep]:
-                try:
-                    _drop_ref(point['ref'], ws, _index(ws))
-                except Exception:
-                    pass
-            kept += group[-keep:]
-        ledger[sid] = sorted(kept, key=lambda point: point.get('luc', 0))
+    for session in list(ledger):
+        ledger[session] = _keep_newest(ledger[session], keep)
     _save_ledger(ledger)
-    git = shutil.which('git')
-    if not git:
-        return
-    subprocess.run(
-        [git, '--git-dir', str(KHO), 'gc', '--prune=now', '-q'],
-        capture_output=True,
-        timeout=120,
-        creationflags=winproc.no_window(),
-    )
+    binary = shutil.which('git')
+    if binary:
+        _run_quietly([binary, '--git-dir', str(KHO), 'gc', '--prune=now', '-q'], timeout=120)
 
 
-def danh_sach(sid: str) -> List[dict]:
-    """The session's restore points, newest first."""
-    return list(reversed(_load_ledger().get(str(sid)) or []))
+def danh_sach(sid: str) -> list[dict]:
+    """The restore points of the session, newest first."""
+    points = _load_ledger().get(str(sid)) or []
+    return list(reversed(points))
 
 
 def _find(sid: str, mid: str) -> dict:
-    for point in _load_ledger().get(str(sid)) or []:
-        if point.get('id') == mid:
-            return point
-    raise LoiMoc('không có mốc đó trong phiên này')
+    points = _load_ledger().get(str(sid)) or []
+    found = next((point for point in points if point.get('id') == mid), None)
+    if found is None:
+        raise LoiMoc('không có mốc đó trong phiên này')
+    return found
 
 
 def _show(point: dict, rel: str) -> bytes:
-    """The bytes of `rel` as stored in the restore point."""
-    ws = point['ws']
-    return _git(['show', f'{point["commit"]}:{rel}'], ws, _index(ws), bytes_out=True)
+    """The bytes `rel` had inside the restore point."""
+    folder = point['ws']
+    return _git(['show', f'{point["commit"]}:{rel}'], folder, _index(folder), bytes_out=True)
 
 
 # ---------------------------------------------------------------- inspect and restore
 
 
+def _parse_name_status(listing: str) -> list:
+    changes = []
+    for line in listing.splitlines():
+        status, tab, name = line.partition('\t')
+        if tab:
+            # Read from the point to now: A was created after the point, D was deleted after it.
+            changes.append({'trang_thai': status.strip()[:1], 'file': name})
+    return changes
+
+
 def thay_doi(sid: str, mid: str) -> dict:
     """Files that differ between the restore point and now: [{"trang_thai": A|M|D, "file": ...}]."""
     point = _find(sid, mid)
-    ws = point['ws']
-    if not Path(ws).is_dir():
+    folder = point['ws']
+    if not Path(folder).is_dir():
         raise LoiMoc('thư mục làm việc của mốc này không còn trên đĩa')
     with _LOCK:
-        scratch = _index(ws, scratch=True)
+        scratch = _index(folder, scratch=True)
         try:
-            current = _snapshot(ws, scratch)
+            now_tree = _snapshot(folder, scratch)
             listing = _git(
-                ['diff-tree', '-r', '--no-renames', '--name-status', point['commit'], current],
-                ws,
+                ['diff-tree', '-r', '--no-renames', '--name-status', point['commit'], now_tree],
+                folder,
                 scratch,
             )
         finally:
-            try:
+            with suppress(OSError):
                 scratch.unlink()
-            except OSError:
-                pass
-    changes = []
-    for line in listing.splitlines():
-        if '\t' not in line:
-            continue
-        status, name = line.split('\t', 1)
-        # Read from the point towards now: A = created after the point, D = deleted after it.
-        changes.append({'trang_thai': status.strip()[:1], 'file': name})
-    return {'moc': point, 'file': changes, 'tree_nay': current}
+    return {'moc': point, 'file': _parse_name_status(listing), 'tree_nay': now_tree}
+
+
+def _text_or_empty(read, tolerated) -> str:
+    try:
+        return read()
+    except tolerated:
+        return ''
 
 
 def diff_file(sid: str, mid: str, rel: str, tran: int = 60_000) -> str:
-    """A unified diff of one file from the restore point to now, cut at `tran` characters."""
+    """Unified diff of one file from the restore point to now, cut off at `tran` characters."""
     point = _find(sid, mid)
-    ws = point['ws']
-    target = (Path(ws) / rel).resolve()
-    if Path(ws).resolve() not in target.parents:
+    folder = Path(point['ws'])
+    target = (folder / rel).resolve()
+    if folder.resolve() not in target.parents:
         raise LoiMoc('đường dẫn nằm ngoài thư mục làm việc')
-    try:
-        before = _show(point, rel).decode('utf-8', 'replace')
-    except LoiMoc:
-        before = ''
-    try:
-        after = target.read_text(encoding='utf-8', errors='replace') if target.is_file() else ''
-    except OSError:
-        after = ''
-    lines = difflib.unified_diff(
-        before.splitlines(True),
-        after.splitlines(True),
-        fromfile=f'mốc/{rel}',
-        tofile=f'hiện tại/{rel}',
-        n=3,
+    old_text = _text_or_empty(lambda: _show(point, rel).decode('utf-8', 'replace'), LoiMoc)
+    new_text = _text_or_empty(
+        lambda: target.read_text(encoding='utf-8', errors='replace') if target.is_file() else '',
+        OSError,
     )
-    text = ''.join(lines)
-    if len(text) <= tran:
-        return text
-    return text[:tran] + f'\n… [diff dài {len(text):,} ký tự, đã cắt]'
+    rendered = ''.join(
+        difflib.unified_diff(
+            old_text.splitlines(True),
+            new_text.splitlines(True),
+            fromfile=f'mốc/{rel}',
+            tofile=f'hiện tại/{rel}',
+            n=3,
+        )
+    )
+    if len(rendered) > tran:
+        return rendered[:tran] + f'\n… [diff dài {len(rendered):,} ký tự, đã cắt]'
+    return rendered
 
 
 def _model_owns(sid: str, path: Path) -> bool:
-    """Whether the model was the last to touch this file (so a safe Undo may put it back)."""
+    """Whether the model touched this file last, so a safe Undo may restore it."""
     with _LOCK:
-        recorded = (_WRITTEN.get(sid) or {}).get(str(path.resolve()))
-        last_active = _LAST_ACTIVE.get(sid, 0.0)
-    if recorded is not None and path.is_file():
+        model_hash = (_WRITTEN.get(sid) or {}).get(str(path.resolve()))
+        active_at = _LAST_ACTIVE.get(sid, 0.0)
+    if model_hash is not None and path.is_file():
         try:
-            if hashlib.sha256(path.read_bytes()).hexdigest() == recorded:
-                return True
+            unchanged = hashlib.sha256(path.read_bytes()).hexdigest() == model_hash
         except OSError:
             return False
+        if unchanged:
+            return True
     if not path.exists():
         return True
+    # Untouched since the model was last active (2 s of slack for coarse mtimes).
     try:
-        # Not changed after the model was last active (2 seconds of slack for mtime resolution).
-        return path.stat().st_mtime <= last_active + 2.0
+        modified = path.stat().st_mtime
     except OSError:
         return False
+    return modified <= active_at + 2.0
 
 
 def _put_back(point: dict, change: dict, target: Path) -> None:
-    if change['trang_thai'] == 'A':
-        if target.is_file():
-            target.unlink()
-        return
-    data = _show(point, change['file'])
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
+    if change['trang_thai'] != 'A':
+        content = _show(point, change['file'])
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+    elif target.is_file():
+        target.unlink()
 
 
 def khoi_phuc(sid: str, mid: str, an_toan: bool = True, chi_file: str = '') -> dict:
-    """Bring the working folder back to restore point `mid`.
+    """Return the working folder to restore point `mid`.
 
-    an_toan=True: only files the model touched go back; files the user edited by hand afterwards
-    stay as they are. chi_file: restore exactly that one file (always done, since the user picked
-    it on purpose). The current state is snapshotted first, so the Undo itself can be undone.
+    an_toan=True: only files the model touched go back; files the user changed by hand later stay
+    put. chi_file: restore exactly that file (always, since the user chose it deliberately). The
+    present state is snapshotted first, so the Undo can itself be undone.
     """
     point = _find(sid, mid)
-    ws = point['ws']
-    changes = thay_doi(sid, mid)
+    folder = point['ws']
+    diff = thay_doi(sid, mid)
     try:
-        before_undo = tao(sid, ws, ly_do='trước khi hoàn tác')
+        safety = tao(sid, folder, ly_do='trước khi hoàn tác')
     except LoiMoc:
-        before_undo = None
-    restored, kept = [], []
-    root = Path(ws).resolve()
-    for change in changes['file']:
+        safety = None
+    restored = []
+    kept = []
+    root = Path(folder).resolve()
+    for change in diff['file']:
         rel = change['file']
         if chi_file and rel != chi_file:
             continue
@@ -488,33 +492,30 @@ def khoi_phuc(sid: str, mid: str, an_toan: bool = True, chi_file: str = '') -> d
             continue
         try:
             _put_back(point, change, target)
-        except (LoiMoc, OSError) as err:
-            kept.append(f'{rel} (lỗi: {err})')
-            continue
-        restored.append(rel)
+        except (LoiMoc, OSError) as problem:
+            kept.append(f'{rel} (lỗi: {problem})')
+        else:
+            restored.append(rel)
     with _LOCK:
-        written = _WRITTEN.get(sid) or {}
+        hashes = _WRITTEN.get(sid) or {}
         for rel in restored:
-            written.pop(str((root / rel).resolve()), None)
+            hashes.pop(str((root / rel).resolve()), None)
     return {
         'ok': True,
         'da_tra': restored,
         'giu_nguyen': kept,
-        'moc_truoc_khi_hoan_tac': (before_undo or {}).get('id', ''),
+        'moc_truoc_khi_hoan_tac': (safety or {}).get('id', ''),
     }
 
 
 def don_phien(sid: str) -> None:
-    """The session was deleted: drop all of its restore points."""
+    """The session was deleted, so all of its restore points go."""
     with _LOCK:
         ledger = _load_ledger()
         for point in ledger.pop(str(sid), []) or []:
-            ws = point.get('ws') or str(GOC)
-            try:
-                _drop_ref(point['ref'], ws, _index(ws))
-            except Exception:
-                pass
+            folder = point.get('ws') or str(GOC)
+            with suppress(Exception):
+                _drop_ref(point['ref'], folder, _index(folder))
         _save_ledger(ledger)
-        _WRITTEN.pop(sid, None)
-        _LAST_ACTIVE.pop(sid, None)
-        _TURNS.pop(sid, None)
+        for store in (_WRITTEN, _LAST_ACTIVE, _TURNS):
+            store.pop(sid, None)
