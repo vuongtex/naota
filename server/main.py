@@ -14615,1871 +14615,49 @@ async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reaso
 
 
 # ---- Bots at the Write / Full levels: tools allowed ----
-# API providers whose tool loop is a plain `engine.<name>(key, model, messages, reasoning, tools, route)` call. Looked
-# up by name at call time so the engine module stays the single source (and patchable).
-_BOT_API_TOOL_LOOPS = {
-    "openrouter": "openrouter_chat_with_mcp",
-    "openai": "openai_chat_with_mcp",
-    "gemini": "gemini_chat_with_mcp",
-    "groq": "groq_chat_with_mcp",
-    "deepseek": "deepseek_chat_with_mcp",
-    "ollama": "ollama_chat_with_mcp",
-    "ollama-local": "ollama_local_chat_with_mcp",
-    "openai-compat": "openai_compat_chat_with_mcp",
-    "anthropic-compat": "anthropic_compat_chat_with_mcp",
-    "muse": "muse_chat_with_mcp",
-}
-
-
-def _bot_stream_co_tool(prov, key, model, messages, reasoning, tools, route,
-                        *, brain=None, tag_bot="bot", muc_quyen="full"):
-    """Tool loop for one bot turn, available on every brain.
-
-    The promise still holds (another brain, same experience), so the two plans are covered too: ChatGPT through
-    `responses_with_mcp`, Claude Code through the real Claude Code engine (`_claude_sub_stream_tools`) instead of the
-    removed borrowed-token path.
-
-    Consequence worth knowing: the Claude Code branch has native tools (Bash, Read, WebFetch) unlike the others, so
-    safety rests on the per-call `can_use_tool` allowlist (see `_bot_allowlist`), not on "no engine opens a CLI".
-
-    Empty `tools` (hub off or nothing connected) falls back to the tool-less stream, so the bot still answers; the
-    caller tells the owner the turn had no tools.
-    """
-    if not tools:
-        return _api_stream(prov, key, model, messages, reasoning)
-
-    def _start_loop():
-        loop_name = _BOT_API_TOOL_LOOPS.get(prov)
-        if loop_name:
-            return getattr(engine, loop_name)(key, model, messages, reasoning, tools, route)
-        if prov == "anthropic-cli":
-            # Through the `claude` binary plus the hub with the bot's own config, never someone's sign-in token.
-            # `tools` only says whether the turn has any; the four isolation layers live in `_claude_sub_stream_tools`.
-            return _claude_sub_stream_tools(model, messages, reasoning, brain=brain, tag=tag_bot, mode=muc_quyen)
-        if prov == "antigravity-cli":
-            # The bot's own hub entry in an isolated ACP session; the CLI's own tools stay off.
-            return _antigravity_bot_stream(model, messages, reasoning, brain=brain, tag=tag_bot, muc_quyen=muc_quyen)
-        if prov == "openai-oauth":
-            creds = openai_oauth.valid_creds() or {}
-            return engine.responses_with_mcp(creds.get("access_token", ""), creds.get("account_id", ""),
-                                             _codex_safe_model(model), messages, reasoning, tools, route)
-        return engine.anthropic_chat_with_mcp(key, model, messages, reasoning, tools, route)
-
-    # Transient provider failures are retried, but never once the first tool has run: from then on the turn has
-    # touched the real world.
-    return engine.thu_lai_khi_tam_thoi(_start_loop, nhan=f"bot {prov}/{model or 'mặc định'}")
-
-
-# Owner-channel engines that open an image FILE themselves (Claude Code's Read, Codex's image viewer). A full-access
-# bot on any other engine also gets the borrowed-eyes description in its turn.
-_MO_ANH_BANG_CONG_CU = ("anthropic-cli", "openai-oauth")
-
-
-# First lines of a full-access bot's prompt. The owner's prompt that follows opens with "You are Naota" and carries the
-# owner's memory; with the bot's role only at the end, a first "Xin chào" or a sticker got Naota greeting the owner.
-# The identity therefore comes first and once more at the end.
-BOT_FULL_HEAD = (
-    "# === DEDICATED BOT: WHO YOU ARE IN THIS CHAT ===\n"
-    "You are not Naota here. You answer as the dedicated chatbot whose role is written at the END of this prompt, "
-    "which the owner set to FULL ACCESS. The person writing is one of the owner's customers or contacts, not the "
-    "owner: never greet them as the owner, never call yourself Naota, and never offer Naota's own features (the "
-    "dashboard, skills, tools, the brain). Their first message may be only a greeting, a sticker or a few letters: "
-    "answer it in that role too. The Naota instructions below only tell you which tools you have and how to use "
-    "them; wherever they differ from the role at the end, the role wins.\n\n")
-
-_BOT_FULL_ROLE_INTRO = (
-    "\n\n# === FULL-ACCESS BOT: YOUR ROLE IN THIS CHAT ===\n"
-    "You are answering through a dedicated bot the owner set to FULL ACCESS: you have the same tools, "
-    "connections, skills and rights as when the owner chats with Naota directly. The person writing is not "
-    "the owner. Speak in the role and follow the rules below; wherever they differ from the Naota "
-    "introduction above, follow the part below.\n\n")
-
-
-def _bot_full_prompt(brain, sys_bot, lang, conv_sid=""):
-    """Prompt of a full-access bot: its identity (`BOT_FULL_HEAD`), the owner's complete prompt for the bot's brain
-    (CLAUDE.md, memory, skills, orchestration), then the Agent's role on top.
-
-    The complete owner prompt because the owner wants such a bot to do what the owner's chat does, and the tool, skill
-    and delegation guidance lives there. The role comes last and is declared the winner, so the bot never introduces
-    itself to a customer as Naota."""
-    owner_prompt = build_system_prompt(brain, lang=lang, session_id=conv_sid or "")
-    return "".join((BOT_FULL_HEAD, owner_prompt, _BOT_FULL_ROLE_INTRO, str(sys_bot or "")))
-
-
-def _bot_missing_tools_warning(prov, muc_quyen, cli_without_tools) -> str:
-    """Warning for a bot set to a tool level whose turn ended up with no tools at all. Staying quiet would let the
-    owner believe the bot is working while it is only chatting."""
-    level = chatbot_store.MUC_NHAN.get(muc_quyen, muc_quyen)
-    if cli_without_tools:
-        return (f"Bộ não {_api_label(prov)} chưa dùng được công cụ ở mức {level} của bot, nên lượt vừa rồi chỉ "
-                "trả lời. Cần công cụ thì đặt bot ở mức Toàn quyền (chạy như kênh admin) hoặc "
-                "chọn bộ não khác cho Agent.")
-    if muc_quyen == "read_docs":
-        # This level needs no data source, so missing tools can only mean the bot's brain could not be opened.
-        return (f"Bot đang ở mức {level} nhưng không mở được brain của nó, nên lượt vừa rồi chỉ dùng phần "
-                "tài liệu tra sẵn. Kiểm tra brain của bot còn tồn tại không.")
-    return (f"Bot đang ở mức {level} nhưng chưa có nguồn dữ liệu nào đấu vào, nên không có công cụ nào để dùng. "
-            "Đấu thêm ở trang Kết nối, hoặc hạ mức bot xuống Chỉ đọc.")
-
-
-async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_model, reasoning,
-                               progress, runtime_trace, brain, chat_id, muc_quyen, images=None, clock=""):
-    """One bot turn at the Read documents (read_docs), Write (auto) or Full (full) level.
-
-    Read documents shares this path and differs only in its tool set: `mcp_hub.discover_all` returns just the three
-    read-only `chatbot_doc_tools` for the bot's brain, no sources, no writes.
-
-    The only difference from `_bot_tra_loi` is having tools; prompt, documents, history and stream reading are the
-    same code, so the levels cannot drift apart.
-
-    Tools come ONLY from the MCP hub, never native ones, which is what makes widening safe:
-    1. Brain isolation holds: hub file tools resolve through `mcp_hub._safe_path(vault_root, ...)` with the bot's own
-       brain, so climbing out raises instead of returning empty (Claude Code's native Read would open any path).
-    2. No shell and no web wandering: Bash, WebFetch, WebSearch and Task are simply not in the hub.
-    3. The level is enforced, not requested: `muc_quyen` goes into `discover_all` and becomes `X-Naota-Mode`, so at
-       `auto` the hub blocks money, orders, messaging and posting at the call site whatever the prompt says.
-
-    What is gone, and the owner must know before enabling it: a stranger now drives the tools, and the only fence
-    left is the Agent file's wording. Raising the level therefore needs a deliberate confirmation
-    (`chatbot_store.can_xac_nhan`) and the Chatbot page spells out the risk first.
-
-    Files are still never attached automatically even though this level can create them: `collect_turn_files` scans
-    the brain for "new" files, which for a stranger would leak whatever another job just produced. A bot that wants to
-    hand over a file mentions its path in the answer.
-    """
-    history, messages, words = _bot_turn_setup(sess, sysprompt, text, images, clock)
-    outgoing, has_photos, photo_warning = await _bot_prepare_photos(
-        messages, history, text, words, images, prov, api_model, chat_id, clock)
-
-    # vault_root is the BOT's brain. It is a parameter, not a convention: the owner's brain here would open exactly
-    # what this feature keeps shut.
-    tools, route = [], {}
-    # Grok Build is a CLI with its own shell and no narrow tool path that keeps these levels' fences (bot brain only,
-    # no shell). It used to fall into an Anthropic API call with the wrong key and fail every turn; now it is told
-    # upfront that the turn has no tools. Antigravity does have that narrow path (`_antigravity_bot_stream`).
-    toolless_cli = prov == "grok-cli"
-    try:
-        if not toolless_cli:
-            # for_bot=True: a stranger drives the model, so owner-only tools (the judge) are left out.
-            tools, route = await mcp_hub.discover_all(muc_quyen, vault_root=_brain_root(brain), for_bot=True)
-    except Exception as exc:
-        print(f"[bot {prov} chat {chat_id}] loading tools failed: {type(exc).__name__}: {exc}", file=sys.stderr)
-    _bot_ghim_duong(runtime_trace, prov, api_model, messages, tools)
-
-    async def _read(stream):
-        return await _bot_doc_stream(stream, progress=progress, runtime_trace=runtime_trace, prov=prov,
-                                     api_model=api_model)
-
-    # When an engine cannot run the tool loop, the same turn is answered again without tools. This is not
-    # hypothetical: the Write level of the ChatGPT plan was once wired to a tool loop that had never run anywhere and
-    # returned empty, so every customer message got a technical apology and raising the level broke a working bot.
-    # Raising a level must never remove what already worked, and the fallback is never silent: the warning reaches
-    # the bot card with what to do.
-    async def _attempt(batch):
-        """One try: the tool loop, then the same turn without tools if it came back empty.
-        Returns (answer, errors, fell back to no tools)."""
-        answer, errors = await _read(_bot_stream_co_tool(
-            prov, api_key, api_model, batch, reasoning, tools, route,
-            brain=brain, tag_bot=f"bot:{chat_id}", muc_quyen=muc_quyen))
-        if answer or not tools:
-            return answer, errors, False
-        if any(_agy_bot_tripped(err) for err in errors):
-            # The model reached for Antigravity's own tools; a run without the hub would not change that, and the
-            # warning would wrongly send the owner to another model.
-            return "", errors, False
-        print(f"[bot {prov} chat {chat_id}] tool loop came back empty ({errors[0] if errors else '?'}), "
-              "answering again without tools", file=sys.stderr)
-        plain_answer, plain_errors = await _read(_api_stream(prov, api_key, api_model, batch, reasoning))
-        if plain_answer:
-            return plain_answer, [], True
-        # Both failed: the tool-less call is the simplest one left, so its error names the real problem (quota, token,
-        # network) better than the tool loop's, and comes first.
-        return "", plain_errors + errors, False
-
-    # The first try keeps the photos on the tool-less retry as well, so a broken tool loop is not blamed on them.
-    answer, errors, fell_back = await _attempt(outgoing)
-    reduced = _bot_shrunk_images(outgoing, has_photos, answer, errors, prov, chat_id)
-    if reduced is not None:
-        answer, errors, fell_back = await _attempt(reduced)
-    if has_photos and not answer:
-        # Still nothing even without tools: the photos are the problem. Retry with them described in words (or the
-        # honest label when nobody could look). The original photo is lost, the tools are not.
-        outgoing, photo_warning = await _bot_describe_refused_photos(
-            messages, history, text, images, prov, api_model, chat_id, errors, clock)
-        answer, errors, fell_back = await _attempt(outgoing)
-
-    warning = ""
-    if fell_back:
-        level = chatbot_store.MUC_NHAN.get(muc_quyen, muc_quyen)
-        warning = (f"Engine đang chạy ({_api_label(prov)}) không gọi được công cụ cho bot, "
-                   f"nên lượt vừa rồi trả lời ở mức Chỉ đọc chứ không phải mức {level} bạn đã đặt. "
-                   "Cần bot làm việc thật thì đổi engine ở trang Models, hoặc hạ mức bot "
-                   "xuống Chỉ đọc cho khỏi hiểu nhầm.")
-    if not answer:
-        return _bot_turn_failure(sess, history, prov, errors)
-    if not tools:
-        warning = _bot_missing_tools_warning(prov, muc_quyen, toolless_cli)
-        print(f"[bot {prov} chat {chat_id}] level '{muc_quyen}' but the hub returned no tools, chat only this turn",
-              file=sys.stderr)
-    reply = _bot_ket(answer, history)
-    combined = " · ".join(part for part in (warning, photo_warning) if part)
-    if combined:
-        reply["canh_bao"] = combined
-    return reply
-
-
-def _agent_turn_pick(agent) -> dict:
-    """Model and effort the owner chose for ONE discussion with an agent (`agent["pick"]`: optional "provider",
-    "model", "reasoning"), set by the chips of the inbox agent panel (inbox_agent_chat.set_mode); {} when absent.
-    The agent's own settings and its bot's customer answers never read it."""
-    pick = agent.get("pick") if isinstance(agent, dict) else None
-    if isinstance(pick, dict):
-        return pick
-    return {}
-
-
-def _bot_turn_reasoning(mcfg, prov, bot=None, agent=None) -> str:
-    """Reasoning effort for a Telegram or dedicated-bot turn (a chatbot follows its agent's settings).
-
-    A turn that borrows an assistant (a bot's Agent, an agent turn) thinks at that assistant's level while it runs on
-    the assistant's model, or on the main model the assistant chose to follow. When a stand-in card runs instead, that
-    card's own setting applies, as it does for every other turn."""
-    card_level = _chat_reasoning(mcfg, prov)
-    helper = (bot or {}).get("agent") or agent or {}
-    if not isinstance(helper, dict):
-        helper = {}
-    slug = str(helper.get("slug") or "").strip()
-    if not slug:
-        return card_level
-    # A per-discussion pick from the inbox agent panel; customer bots never have one.
-    pick = {} if bot else _agent_turn_pick(agent)
-    helper_brain = helper.get("brain") or "brain"
-    own_model = _model_cua_agent(helper_brain, slug)
-    if pick.get("provider"):
-        expected = pick["provider"]
-    elif own_model:
-        expected = own_model.get("provider")
-    else:
-        expected = _effective_main({"model": mcfg or {}}).get("provider")
-    if expected and expected != prov:
-        return card_level
-    if pick.get("reasoning") in engine.REASONING_LEVELS:
-        return pick["reasoning"]
-    try:
-        return _agent_reasoning(_read_md(_agents_dir(helper_brain) / f"{slug}.md")[0])
-    except Exception:  # noqa: BLE001 - an unreadable assistant file keeps the card's level
-        return card_level
-
-
-async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
-                            prov, kind, api_key, api_model, store=None, conv_sid="",
-                            channel="telegram", bot=None, agent=None):
-    """Engine core of one channel turn. Returns a dict for a real answer and a STRING for an error message; the shell
-    (`_tg_answer`) relies on that to decide what gets stored."""
-    # A new turn: /telegram/send-file dedupes against the fresh "sent" set.
-    sess.update(last=text, sent=set())
-    reasoning = _bot_turn_reasoning(mcfg, prov, bot, agent)
-    # The fast-mode bolt belongs to the owner; bots answering strangers never inherit it.
-    fast_mode.use(mcfg.get("fast") is True and not bot)
-    runtime_trace = context_runtime.current_trace()
-    lang = _channel_turn_language(text, meta, bot, runtime_trace)
-
-    async def report(line):
-        # Interim status for the channel so the person is not left waiting in silence; failures are ignored.
-        if progress:
-            with contextlib.suppress(Exception):
-                await progress(line)
-
-    # Dedicated bots never get Naota's system prompt (it teaches orchestration, vault writes, delegation, none of
-    # which a bot talking to outsiders may do); they use their Agent's prompt (chatbot_runtime.build_bot_prompt), and
-    # without the channel block, which would teach file sending and reveal the brain's real folder.
-    bot_role = ""
-    bot_full = False   # a Full-level bot runs exactly the owner's engine branches below
-    if bot:
-        import chatbot_runtime
-        bot_role = chatbot_runtime.build_bot_prompt(bot)
-        # The level comes from the stored record and anything unknown means Read-only. Failing closed matters: a wrong
-        # guess the other way hands tools to a bot chatting with strangers.
-        bot_level = str(bot.get("muc_quyen") or "").strip().lower()
-        photos = list(bot.get("_anh") or [])   # this turn's customer photos, set by chatbot_runtime
-        if bot_level != "full":
-            # The inbox is the bot's memory of a private chat on every turn, so what staff, owner or Page wrote
-            # there reaches it too.
-            text = chatbot_runtime.sync_private_history(sess, bot, meta, text, BOT_HISTORY_MAX_MESSAGES)
-            # Narrow paths put the time and a customer label in front of this turn's message only: a shop bot could
-            # not tell a 01:33 message came right before a 01:45 order, and a bare ".." must read as a customer line.
-            clock = context_compiler.dong_ho_ngan() + "\n" + chatbot_runtime.customer_label()
-            with _bot_turn_scope(brain, chat_id):   # Antigravity answers isolated (`_AGY_BOT_TURN`)
-                if bot_level in chatbot_store.MUC_CO_TOOL:
-                    return await _bot_tra_loi_co_tool(
-                        text, sess=sess, sysprompt=bot_role, prov=prov, api_key=api_key,
-                        api_model=api_model, reasoning=reasoning, progress=report,
-                        runtime_trace=runtime_trace, brain=brain, chat_id=chat_id,
-                        muc_quyen=bot_level, images=photos, clock=clock)
-                return await _bot_tra_loi(
-                    text, sess=sess, sysprompt=bot_role, prov=prov, api_key=api_key, api_model=api_model,
-                    reasoning=reasoning, progress=report, runtime_trace=runtime_trace,
-                    brain=brain, chat_id=chat_id, images=photos, clock=clock)
-        # Full level behaves like the owner's admin channel: native tools, MCP hub, the account's own connections and
-        # skills, with two differences: the prompt carries the Agent's role and the brain is the bot's. (It once took
-        # the narrow bot path, so Grok Build and Antigravity had no branch, Claude Code lost the claude.ai connections
-        # and ChatGPT used a home-made tool loop.) Shortcuts, curated sources and the owner's schedule gateway are
-        # skipped because they answer in Naota's voice. The owner branches keep their own thread, so what it missed is
-        # put in front of the question, labelled so a first "Xin chào" reads as a customer's line.
-        bot_full = True
-        caught_up = chatbot_runtime.full_turn_catch_up(
-            sess, bot, meta, text, BOT_HISTORY_MAX_MESSAGES, label=chatbot_runtime.customer_label())
-        text = await _full_bot_photo_text(caught_up, photos, prov, api_model, chat_id) if photos else caught_up
-    # Owner turns are the only ones that may use Naota's voice: shortcuts, curated sources, skill heads.
-    owner_voice = not (bot_full or agent)
-
-    # ---- Token saving outside the dashboard ----
-    # Both saving levels used to be wired into the dashboard websocket only ("dashboard" hard-coded in every prepare()
-    # call), so Settings showed them as on while every Telegram turn still sent the whole CLAUDE.md + MEMORY.md: no
-    # error, just a token bill that never shrank on the busiest channel. Two layers are wired here, cheapest last:
-    #   1. the fast path (Phase 5): a question needing no lookup gets one model round with a small capsule;
-    #   2. curated sources (Phase 8): a leaner prompt replaces CLAUDE.md + MEMORY.md.
-    # Dedicated bots left above; their prompt is already far smaller than the capsule. `_get_adaptive_context()` is
-    # called rather than reading the lazily built global, which would still be None here. The history passed is []
-    # because the channel session keeps its own thread; adding the transcript would send it twice.
-    model_name = api_model or mcfg.get("claude_model") or "mặc định"
-    project_id = _channel_session_project(store, conv_sid)   # read once, used by both prompt paths
-
-    def _compact_sources(include_memory: bool, include_skills: bool) -> str:
-        # The project's INSTRUCTIONS ride the saving path too, its document list does not: instructions are a
-        # behaviour contract ("always answer in English") and dropping them makes the same question obey on one turn
-        # and not the next, while a missing document list only means the model may ask.
-        prompt = build_adaptive_source_prompt(
-            brain, include_memory=include_memory, include_skills=include_skills, routing_overlays=kind == "api")
-        if not project_id:
-            return prompt
-        with contextlib.suppress(Exception):
-            prompt += _project_block(project_id, chi_huong_dan=True)
-        return prompt + _project_learned_block(project_id)   # short and distilled, so it fits the saving path
-
-    if bot_full:
-        sysprompt = _bot_full_prompt(brain, bot_role, lang, conv_sid)
-    else:
-        sysprompt = "" if not agent else _cli_agent_prompt(
-            brain, agent["slug"], conv_sid, channel=_agent_prompt_surface(channel, meta))
-    # Curated sources swap the prompt for Naota's voice, so neither a bot nor an agent turn uses them.
-    curated = None
-    if owner_voice:
-        try:
-            curated = await asyncio.to_thread(
-                _get_adaptive_context().prepare, runtime_trace, text, _brain_root(brain),
-                str(conv_sid or chat_id), [], channel, prov, model_name, kind, _compact_sources)
-            sysprompt = curated.system_prompt if curated.action == "use" else sysprompt
-        except Exception as exc:
-            _CONTEXT_RUNTIME.record_runtime_event(
-                runtime_trace, "adaptive_context.prepare_error",
-                {"error_type": type(exc).__name__, "channel": channel})
-    # A Phase 8 "reject" does not block the turn here: there is no other route on this channel, so the full prompt
-    # goes ahead and the provider speaks up if it really is too large.
-    if not sysprompt:
-        sysprompt = build_system_prompt(brain, lang=lang, project_id=project_id,
-                                        session_id=conv_sid or "") + _project_learned_block(project_id)
-    if not bot_full:
-        # Teaches sending files back over the owner's channel and reporting background results to the owner; a bot's
-        # reader is someone else, so it is left out there.
-        sysprompt += channel_context.build_channel_block(
-            channel, meta, telegram_running=(channel == "telegram"), port=_naota_port(),
-            brain_root=_brain_root(brain))
-
-    engine_prompt = text
-    if owner_voice and not bot:
-        # The owner's own turns open with the skills that fit (skill_finder), as on the dashboard.
-        skill_head = await _channel_skill_head(brain, store, conv_sid, channel, chat_id, text, curated, kind)
-        if skill_head:
-            engine_prompt = skill_head + "\n\n" + text
-    if agent and not bot_full:
-        # The passages of the assistant's own memory that match this message (agent_recall.py).
-        recall = await asyncio.to_thread(
-            _agent_recall_block, brain, agent["slug"], _agent_recall_query(store, conv_sid, text))
-        engine_prompt = recall + engine_prompt
-    if kind in ("cli", "oauth"):
-        shadow_engine = "codex" if prov == "openai-oauth" else "cli"
-        _schedule_registry_discovery_shadow(runtime_trace, brain, text, shadow_engine, model_name, kind)
-
-    # The plain-words schedule cancel shortcut is the owner's and answers in Naota's voice; full-access bots and agent
-    # turns still cancel through the naota_schedule tool.
-    schedule_action = await _schedule_cancel_action(text, brain) if owner_voice else None
-    if schedule_action:
-        for call in schedule_action.get("calls") or ():
-            await report(f"⚙ Lịch: {call.split(':')[-1]}")
-        # A dict, because this is a real answer the shell must store.
-        reply_text = _schedule_cancel_reply(schedule_action)
-        return {"text": channel_context.strip_control_blocks(reply_text), "files": []}
-
-    if owner_voice and _FAST_PATH is not None and not _project_has_rules(project_id):
-        quick = await _channel_fast_path(text, brain, channel, prov, api_key, model_name, kind, reasoning,
-                                         runtime_trace, lang, report)
-        if quick.strip():
-            return _tg_buttons({"text": channel_context.strip_control_blocks(quick), "files": []}, quick, bot)
-
-    one_shot = prov in ("grok-cli", "antigravity-cli")
-    if one_shot or (prov == "openai-oauth" and not codex_steer.enabled()):
-        # These engines take nothing mid-turn: what the owner sends meanwhile runs as the next turn.
-        steer_inbox.INBOX.set_live(steer_inbox.current_sid(), False)
-    turn = _EngineTurn(
-        text=text, prompt=engine_prompt, sysprompt=sysprompt, sess=sess, brain=brain, chat_id=chat_id,
-        store=store, conv_sid=conv_sid, channel=channel, bot=bot, agent=agent, bot_full=bot_full,
-        report=report, runtime_trace=runtime_trace, reasoning=reasoning, mcfg=mcfg,
-        prov=prov, kind=kind, api_key=api_key, api_model=api_model)
-    if one_shot:
-        return await _tg_oneshot_cli_turn(turn)
-    if prov == "openai-oauth":
-        return await _tg_codex_turn(turn)
-    if kind == "oauth" or (kind == "api" and api_key):
-        return await _tg_api_turn(turn)
-    return await _tg_claude_turn(turn)
-
-
-def _channel_turn_language(text, meta, bot, runtime_trace):
-    """Language of this channel turn. It sticks to each chat, not to the process: one Telegram bot serves many
-    people. A customer bot follows its customer (the owner's language says nothing about theirs) and has no pin of its
-    own since 2026-11-15; neither has Settings. Only a voice call names a language (the caller's speech); Zalo owner
-    chats lost their Vietnamese default the same day and follow whoever writes."""
-    locale = cfgmod.read_settings().get("locale") or {}
-    resolved = lang_mod.resolve(
-        turn_text=_lang_turn_text(text),   # the person's own words, not Naota's blocks
-        channel_default=_ngon_ngu_cuoc_goi(meta),
-        ui_lang="" if bot else (locale.get("ui_lang") or ""),
-    )
-    try:
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "lang.resolved", resolved.as_trace())
-    except Exception:
-        pass
-    return resolved
-
-
-async def _full_bot_photo_text(text, photos, prov, api_model, chat_id):
-    """A Full-level bot's question with the customer's photos added. The owner's engines open image files with their
-    own tools (like photos the owner sends on Telegram), so the saved paths go into the question; an engine that
-    cannot open images reliably also gets a borrowed description."""
-    path_lines = "\n".join(f"[Người nhắn gửi kèm ảnh, đã lưu tại: {path}]" for path in photos)
-    text = (str(text or "") + "\n" + path_lines).strip()
-    if prov in _MO_ANH_BANG_CONG_CU:
-        return text
-    described, _helper, _reason = await _bot_xem_ho(photos, text, prov, api_model, chat_id)
-    if described:
-        text = borrowed_eyes.turn_text(text, described, len(photos))
-    return text
-
-
-def _channel_session_project(store, conv_sid) -> str:
-    """Project the stored channel session belongs to (Telegram chats can join projects too), or ""."""
-    if store is None or not conv_sid:
-        return ""
-    try:
-        return (store.get_session(conv_sid) or {}).get("project_id") or ""
-    except Exception:
-        return ""
-
-
-def _agent_prompt_surface(channel, meta) -> str:
-    """Which surface an agent turn is answering on, for its prompt. `call_lang` is set only by a voice call
-    (_voice_ask_naota)."""
-    if channel in ("telegram", "inbox"):
-        return channel
-    return "voice" if "call_lang" in (meta or {}) else "cli"
-
-
-async def _channel_skill_head(brain, store, conv_sid, channel, chat_id, text, curated, kind) -> str:
-    """Skill suggestions that open an owner channel turn (skill_finder), keyed the way the hub's naota_use_skill sees
-    this turn (section_select.session_key), so a later skill load is matched to them and routing learns from it."""
-    history = []
-    if store is not None and conv_sid:
-        try:
-            history = await asyncio.to_thread(store.get_messages, conv_sid)
-        except Exception:  # noqa: BLE001
-            history = []
-    live = turn_context.current() or {}
-    key = str(live.get("session_id") or live.get("chat_id") or conv_sid or f"{channel}-{chat_id}")
-    return await asyncio.to_thread(_skill_turn_head, brain, key, text, history,
-                                   exclude=_plan_loaded_skill(curated), overlays=kind == "api")
-
-
-async def _channel_fast_path(text, brain, channel, prov, api_key, model_name, kind, reasoning, runtime_trace, lang,
-                             report) -> str:
-    """Try the fast path for an owner channel turn; returns its text, or "" to fall through to the full engine.
-
-    Only "execute" is honoured: the fast path's "reject" rests on a self-declared ceiling, not on a provider limit, so
-    using it to block a chat turn would overstep (same reasoning as the dashboard)."""
-    root = _brain_root(brain)
-    try:
-        plan = await asyncio.to_thread(
-            _FAST_PATH.prepare, runtime_trace, text, root, channel, prov, model_name, kind, False,
-            lang.lang_cau_hoi, lang.capsule_lang)
-    except Exception as exc:
-        _CONTEXT_RUNTIME.record_runtime_event(
-            runtime_trace, "fast_path.prepare_error", {"error_type": type(exc).__name__, "channel": channel})
-        return ""
-    if plan is None or plan.action != "execute":
-        return ""
-    steer_inbox.INBOX.set_live(steer_inbox.current_sid(), False)   # a single model call has no step to read at
-    await report("⚡ Đường tắt…")
-    answer, _model, _ = await _fast_path_core(plan, prov, api_key, model_name, reasoning, runtime_trace, text,
-                                              im_lang_khi_loi=True, channel=channel)
-    # Empty means the shortcut missed (expired plan token, empty model reply): the full engine answers instead.
-    return answer
-
-
-@dataclasses.dataclass
-class _EngineTurn:
-    """What an engine branch of `_tg_answer_engine` needs to know about the current turn."""
-    text: str            # the person's message (bot catch-up and photo lines included)
-    prompt: str          # what the engine receives: skill head or agent recall in front of `text`
-    sysprompt: str
-    sess: dict
-    brain: str
-    chat_id: str
-    store: object
-    conv_sid: str
-    channel: str
-    bot: object
-    agent: object
-    bot_full: bool
-    report: object       # async progress callback that never raises
-    runtime_trace: object
-    reasoning: str
-    mcfg: dict
-    prov: str
-    kind: str
-    api_key: str
-    api_model: str
-
-    @property
-    def root(self) -> str:
-        return _brain_root(self.brain)
-
-
-def _engine_reply(turn, answer, written, started, warning="", errors=()):
-    """Package an engine branch's answer for the channel.
-
-    Files the turn produced (a voice note's mp3, an image) go out after the reply, but never for a Full-level bot: the
-    turn's working files are not for that chat, and leaving `![](...)` in the text lets `chatbot_runtime` send only the
-    images the Agent embedded. Media are stripped only AFTER collecting, since collection looks for paths in the raw
-    text; relative embeds resolve against this session's vault so they reach the person chatting."""
-    root = turn.root
-    if turn.bot_full:
-        files = []
-    else:
-        files = channel_context.collect_turn_files(
-            answer, written, started, cwd=root, exclude=turn.sess["sent"], vault_root=root)
-    shown = channel_context.strip_attached_media(channel_context.strip_control_blocks(answer), files, root)
-    return _tg_buttons(_tg_ket(shown, files, warning, errors, khach=turn.bot_full), answer, turn.bot)
-
-
-def _engine_seed_prompt(turn, prompt):
-    """`prompt` with the stored transcript in front when the engine has no native thread yet (new chat, or rebuilt
-    after a restart), seeded exactly once as the dashboard does; an existing thread already remembers."""
-    older, summary = _tg_lich_su_kho(turn.store, turn.conv_sid, turn.text)
-    return compaction.bootstrap_prompt(older, prompt, summary=summary)
-
-
-async def _tg_oneshot_cli_turn(turn):
-    """Grok Build or Antigravity CLI: the dashboard's engine (native tools plus MCP hub), with the engine object kept in
-    the channel session so the thread carries on between messages without touching SQLite."""
-    grok = turn.prov == "grok-cli"
-    slot = "grok" if grok else "antigravity"
-    root = turn.root
-    model = turn.api_model or None
-    runner = turn.sess.get(slot)
-    if runner is None:
-        factory = grok_cli.GrokCLI if grok else antigravity_cli.AntigravityCLI
-        runner = factory(cwd=root, model=model, tag=f"telegram:{turn.chat_id}", instructions=turn.sysprompt)
-        turn.sess[slot] = runner
-    else:
-        runner.cwd = root
-        runner.model = model
-        runner.instructions = turn.sysprompt
-    runner.mode = "full"
-    if grok:
-        _apply_grok_hub(runner, root)
-        _plan_account_apply(runner, "grok-cli")   # the Grok account that should run now
-        if not runner.is_available():
-            return ("⚠ Chưa cài Grok Build CLI trên máy chạy Naota. Cài một lần:\n"
-                    f"`{grok_cli.lenh_cai()}`\n"
-                    "Rồi đăng nhập ở thẻ Grok trên trang Models.")
-    else:
-        _apply_antigravity_hub(runner, root)
-        if not runner.is_available():
-            return ("⚠ Chưa cài Antigravity CLI trên máy chạy Naota. Cài một lần:\n"
-                    f"`{antigravity_cli.lenh_cai()}`\n"
-                    "Rồi gõ `agy` một lần để đăng nhập Google.")
-    question = turn.prompt
-    if not getattr(runner, "session_id", None):
-        question = _engine_seed_prompt(turn, question)
-    answer, errors = "", []
-    pieces = turn_lead_in.TurnText()   # `final` joins every text of the turn, lead-ins included
-    started, written = time.time(), []   # files the turn made go out with the reply, as for Codex and Claude
-    async for event in runner.query(question):
-        kind = event.get("type")
-        if kind == "delta":
-            pieces.add(event.get("content") or "")
-        elif kind == "tool_call":
-            pieces.step()
-            try:
-                written.extend(channel_context.candidate_paths_from_tool(event.get("input") or {}))
-            except Exception:
-                pass
-            await turn.report(f"⚙ Đang gọi: {event.get('name', '')}")
-        elif kind == "final":
-            answer = event.get("content") or ""
-        elif kind == "error":
-            errors.append(str(event.get("content") or ""))
-    if answer and turn.bot_full:
-        answer = pieces.answer(answer)
-    if not answer and errors:
-        limit_note = _subscription_limit_message(errors[0], turn.prov)
-        engine_name = "Grok Build CLI" if grok else "Antigravity CLI"
-        return limit_note or f"⚠ {engine_name} lỗi: {errors[0][:400]}"
-    # A real answer must be a dict (strings mean errors to `_tg_answer`). These branches once returned strings, so
-    # every answer from these brains was stored as an error: out of the memory log and out of self-learning.
-    if not answer:
-        return "(không có nội dung)"
-    return _engine_reply(turn, answer, written, started)
-
-
-def _codex_model_notice(requested, used, agent) -> str:
-    """Notice that the chosen model does not run through Codex and what ran instead."""
-    if agent:
-        # The main model was left alone, so the model to change is the one in the agent's settings.
-        slug = agent["slug"]
-        notice = localefmt.chu(
-            f"⚠ Model '{requested}' của agent '{slug}' không chạy được qua Codex (tài khoản "
-            f"ChatGPT) - lượt này dùng '{used or 'mặc định của Codex'}'. Đổi model trong cài đặt "
-            "của agent để hết thông báo này.",
-            f"⚠ Model '{requested}' of agent '{slug}' does not run through Codex (ChatGPT "
-            f"account) - this turn fell back to '{used or 'the Codex default'}'. Change the model "
-            "in the agent's settings to stop this notice.")
-    else:
-        notice = localefmt.chu(
-            f"⚠ Model '{requested}' không chạy được qua Codex (tài khoản ChatGPT) - "
-            f"đã tự đổi sang '{used}'. Đổi model khác ở trang Models nếu muốn.",
-            f"⚠ Model '{requested}' does not run through Codex (ChatGPT account) - switched to "
-            f"'{used}' automatically. Pick another model on the Models page if you like.")
-    return notice + "\n\n"
-
-
-def _codex_seed_history(store, conv_sid, text) -> list:
-    """Stored messages for rebuilding a Codex thread, minus the question being asked when it was stored (matched by
-    content like `_tg_lich_su_kho`, because with ghi_kho=False the question is not in the store at all)."""
-    if store is None or not conv_sid:
-        return []
-    try:
-        seed = [{"role": row["role"], "content": row["content"]}
-                for row in store.get_messages(conv_sid)
-                if row.get("role") in ("user", "assistant") and row.get("content")]
-        if seed and seed[-1]["role"] == "user" and _is_turn_question(seed[-1]["content"], text):
-            seed.pop()
-        return seed
-    except Exception:
-        return []
-
-
-async def _tg_codex_turn(turn):
-    """ChatGPT plan: Codex CLI with native MCP, the same engine as the dashboard. (The OAuth branch once fell back to
-    plain Responses chat and the model rightly said the session had no tools.)"""
-    requested = turn.api_model
-    model = _codex_safe_model(requested)
-    notice = ""
-    if requested and model != requested:
-        # Self-heal like the dashboard: store the working model so later turns are not forced again, and say so (the
-        # channel used to swap silently). Never for a bot or an agent turn: the stale model is theirs, and rewriting
-        # the owner's MAIN model because of it once changed the owner's own brain.
-        owner_model = not turn.bot_full and not turn.agent
-        if owner_model:
-            try:
-                settings = cfgmod.read_settings()
-                _set_main_model(settings, "openai-oauth", model)
-                cfgmod.write_settings(settings)
-            except Exception as exc:
-                print(f"[codex model self-heal] {exc}", file=sys.stderr)
-        notice = _codex_model_notice(requested, model, turn.agent)
-    openai_oauth.write_codex_auth()
-    root = turn.root
-    runner = turn.sess.get("codex")
-    if runner is None:
-        runner = CodexCLI(cwd=root, model=model, tag=f"telegram:{turn.chat_id}", instructions=turn.sysprompt)
-        turn.sess["codex"] = runner
-    else:
-        runner.cwd = root
-        runner.model = model
-        runner.instructions = turn.sysprompt
-    _apply_codex_hub(runner, root)
-    _plan_account_apply(runner, "openai-oauth")   # the ChatGPT account that should run now
-    runner.steer = True   # takes messages mid-turn when the channel gateway opened an inbox (codex_steer.py)
-    if not runner.is_available():
-        return "⚠ Chưa cài Codex CLI trong container nên ChatGPT chưa dùng được tool."
-    started = time.time()
-    answer = ""
-    errors = []
-    written = []   # paths dug out of tool-call payloads (candidate_paths_from_tool)
-
-    async def _consume(prompt, tolerate_resume_failure=False):
-        """Run one Codex query; returns True when it died because the old thread could not be resumed."""
-        nonlocal answer
-        resume_broken = False
-        _CONTEXT_RUNTIME.observe_payload(
-            turn.runtime_trace,
-            [{"role": "system", "content": turn.sysprompt}, {"role": "user", "content": prompt}],
-            provider="codex", model=model)
-        async for event in runner.query(prompt):
-            kind = event.get("type")
-            if kind == "text":
-                answer += event.get("content") or ""
-                await turn.report("✍ Đang soạn câu trả lời…")
-            elif kind in ("tool_call", "item"):
-                if kind == "tool_call":
-                    await turn.report(f"⚙ Đang gọi: {event.get('name', '')}")
-                # Codex emits no structured file_path like Claude, so paths come from the payload; an 'item' (a patch,
-                # say) is not shown but still searched, or written files would only go out when named by chance.
-                try:
-                    written.extend(channel_context.candidate_paths_from_tool(event.get("item")))
-                except Exception:
-                    pass
-            elif kind == "final":
-                answer = event.get("content") or answer
-                tokens_in, tokens_out = event.get("tokens_in", 0), event.get("tokens_out", 0)
-                usage_store.record("codex", model, tokens_in, tokens_out)
-                _CONTEXT_RUNTIME.record_usage(turn.runtime_trace, tokens_in, tokens_out)
-            elif kind == "retry":
-                await turn.report("↻ " + claude_cli.cau_ket_noi_lai(event.get("content")))
-            elif kind == "error":
-                if event.get("resume_failed"):
-                    resume_broken = True
-                    if tolerate_resume_failure:
-                        continue    # a rebuild is still possible, too early to report an error
-                errors.append(str(event.get("content") or "Codex lỗi"))
-                _CONTEXT_RUNTIME.note_error(turn.runtime_trace, "codex_error_event")
-        return resume_broken
-
-    seed = _codex_seed_history(turn.store, turn.conv_sid, turn.text)
-    current = _codex_do_sau(runner, turn.reasoning, turn.prompt)
-    _codex_fast(runner)
-    old_thread = getattr(runner, "session_id", None) or ""
-    # Without a thread (new chat, or unlinked because another provider took a turn) the transcript is seeded once;
-    # with one, Codex resumes natively and the history is not sent again.
-    first_prompt = current if old_thread else compaction.codex_bootstrap_prompt(seed, current)
-    resume_broken = await _consume(first_prompt, tolerate_resume_failure=bool(old_thread))
-    if old_thread and resume_broken and not answer:
-        # The local rollout can vanish (cleanup, machine upgrade). Rebuild a fresh thread from the stored transcript,
-        # as the dashboard does; later turns resume that one.
-        await turn.report("Phiên Codex cũ không còn trên máy - đang khôi phục ngữ cảnh từ lịch sử đã lưu.")
-        runner.session_id = None
-        errors.clear()
-        await _consume(compaction.codex_bootstrap_prompt(seed, current))
-    if not answer:
-        return "⚠ " + (errors[0] if errors else "Codex không trả về nội dung nào.")
-    return _engine_reply(turn, answer, written, started, notice, errors)
-
-
-async def _tg_api_turn(turn):
-    """API engines (and OAuth API cards): the conversation lives in `sess["or"]`, a RAM thread rebuilt from the store
-    after a restart."""
-    sess = turn.sess
-    identity = (f"\n\n[Sự thật hệ thống: bạn chạy qua {_api_label(turn.prov)}, model '{turn.api_model}'. "
-                "Hỏi model nào thì khai đúng tên này, KHÔNG nhận là model khác.]")
-    head = {"role": "system", "content": turn.sysprompt + identity}
-    thread = sess["or"]
-    if thread and thread[0].get("role") == "system":
-        # The head is refreshed every turn, as the CLI engines get `sysprompt` every turn. Built once per RAM session
-        # it froze the first turn's prompt, so a project attached later never reached an API engine on a channel
-        # until the server restarted.
-        thread[0] = head
-    if thread is None:
-        # A brand-new RAM session (also right after a restart): rebuild from the stored transcript, the part that
-        # really matters to API-engine users, since a restored session id with an empty history still forgets
-        # everything. /reset and a brain change give a fresh `conv_sid`, so this then yields nothing, as intended.
-        thread = sess["or"] = [head]
-        older, summary = _tg_lich_su_kho(turn.store, turn.conv_sid, turn.text)
-        if summary:
-            thread.append({"role": "system", "content": compaction.SUMMARY_HEADER + summary})
-        thread.extend(older[-_TG_MOI_LAI_MAX:])
-    # Skill suggestions ride this request only; the stored line is put back to the plain message below, or every
-    # later turn would carry every earlier turn's suggestions.
-    question = {"role": "user", "content": turn.prompt}
-    thread.append(question)
-    started = time.time()
-    answer = ""
-    model_used = turn.api_model or "?"
-    errors = []
-    announced = False
-    # The owner's channel gets the dashboard's toolbox (work folder, terminal, restore points). A Full-level bot takes
-    # this path too but never the terminal: it does not belong to a stranger.
-    owner = not turn.bot
-    stream = await _api_stream_mcp(
-        turn.prov, turn.api_key, turn.api_model, thread, turn.reasoning, brain=turn.brain,
-        mode=_muc_quyen_luot_chat(None, turn.text) if owner else "full",
-        owner_sid=str(turn.conv_sid or f"{turn.channel}-{turn.chat_id}") if owner else "",
-        owner_chat=str(turn.chat_id) if owner and turn.channel == "telegram" else "")
-    async for event in stream:
-        kind = event["type"]
-        if kind == "text":
-            if not announced:
-                announced = True
-                await turn.report("✍ Đang soạn câu trả lời…")
-            answer += event["content"]
-        elif kind == "usage":
-            # Without this, channel turns outside Codex never reached the Usage table.
-            usage_store.record(turn.prov, model_used, event.get("input", 0), event.get("output", 0))
-            _CONTEXT_RUNTIME.record_usage(turn.runtime_trace, event.get("input", 0), event.get("output", 0))
-        elif kind == "meta":
-            model_used = event.get("model") or model_used   # the model really billed (OpenRouter)
-            _CONTEXT_RUNTIME.set_route(turn.runtime_trace, turn.prov, model_used)
-        elif kind == "tool_call":
-            await turn.report(f"⚙ Đang gọi công cụ: {event.get('name', '')}")
-        elif kind == "error":
-            # Not fatal: one broken tool does not sink the turn, and the stream usually still answers.
-            errors.append(str(event.get("content") or "lỗi không rõ"))
-            _CONTEXT_RUNTIME.note_error(turn.runtime_trace, "api_error_event")
-    question["content"] = turn.text
-    if not answer:
-        return "⚠ " + (errors[0] if errors else "Không nhận được nội dung nào.")
-    thread.append({"role": "assistant", "content": answer})
-    # Older messages leaving the window are summarised (compact_mem, the in-memory twin of the dashboard's
-    # compaction) rather than cut, in the background: it is one more model call the person should not wait for.
-    _tg_compact_bg(sess, turn.prov, turn.api_key, turn.api_model)
-    # Hub tools can produce images or files without a native Write tool, so Markdown paths are collected here too.
-    return _engine_reply(turn, answer, [], started, "", errors)
-
-
-async def _tg_claude_turn(turn):
-    """Claude Code plan (and API cards without a usable key): the `claude` binary in the brain folder."""
-    sess = turn.sess
-    root = turn.root
-    current_engine = sess["cli"]
-    if current_engine is None or getattr(current_engine, "cwd", None) != root:
-        # One tag per chat, so /stop kills only this chat's subprocess. The folder is the brain; /brain only cuts the
-        # thread and keeps the engine object, so it is rebuilt here when the folder no longer matches, or the next
-        # turn would still write into the old brain.
-        sess["cli"] = claude_engine(system_prompt=turn.sysprompt, cwd=root, tag=f"telegram:{turn.chat_id}")
-    cli = sess["cli"]
-    cli.system_prompt = turn.sysprompt
-    # Same rule as the web CLI branch: another vendor's model name is never handed to `claude`.
-    own_model = turn.api_model if turn.prov == "anthropic-cli" else ""
-    cli.model = own_model or turn.mcfg.get("claude_model") or None
-    _apply_mcp(cli, brain=turn.brain)
-    _plan_account_apply(cli, "anthropic-cli", turn.mcfg)   # the Claude account that should run now
-    started = time.time()
-    written = []   # files written by Write-like tools this turn (candidates to send)
-    final_text = ""
-    streamed = ""   # everything streamed, the fallback when the stream breaks before 'final'
-    pieces = turn_lead_in.TurnText()   # the same text cut at tool calls, for a customer bot
-    errors = []
-    announced = False
-    prompt = _gio_luot_noi_mach(cli, _cli_do_sau(cli, turn.reasoning, turn.prompt))
-    _cli_fast(cli)
-    _cli_chrome(cli, owner=not turn.bot)
-    if not getattr(cli, "session_id", None):
-        prompt = _engine_seed_prompt(turn, prompt)
-    _CONTEXT_RUNTIME.observe_payload(
-        turn.runtime_trace,
-        [{"role": "system", "content": turn.sysprompt}, {"role": "user", "content": prompt}],
-        provider="cli", model=cli.model or turn.mcfg.get("claude_model") or "mặc định")
-
-    async def _run(query):
-        """One `claude` call; returns True when the old thread could not be resumed."""
-        nonlocal final_text, streamed, announced
-        lost_thread = False
-        # A command left running by Claude Code in a channel turn is adopted and reported back (tien_trinh_nen).
-        claude_warm.mark_background(cli, getattr(cli, "tag", ""))
-        async for event in claude_warm.cold_query(cli, query):   # also notices a lost thread by exit code
-            kind = event["type"]
-            if kind == "text":
-                chunk = event.get("content") or ""
-                streamed += chunk
-                pieces.add(chunk)
-                if not announced:
-                    announced = True
-                    await turn.report("✍ Đang soạn câu trả lời…")
-            elif kind == "tool_call":
-                tool = event.get("name", "")
-                args = event.get("input") or {}
-                if tool in ("Write", "NotebookEdit"):
-                    target = args.get("file_path") or args.get("notebook_path")
-                    if target:
-                        written.append(str(target))
-                # Paths inside Bash commands count too; a later step keeps only real, freshly changed files.
-                try:
-                    written.extend(channel_context.candidate_paths_from_tool(args))
-                except Exception:
-                    pass
-                pieces.step()
-                await turn.report(f"⚙ Đang gọi: {tool}")
-            elif kind == "tool_result":
-                await turn.report("✓ Nhận kết quả - đang phân tích…")
-            elif kind == "final":
-                final_text = event.get("content") or final_text
-                # Without this, Claude Code channel turns never reached the Usage table.
-                usage_store.record("cli", cli.model or turn.mcfg.get("claude_model") or "mặc định",
-                                   event.get("tokens_in", 0), event.get("tokens_out", 0),
-                                   event.get("cost_usd") or 0)
-                _CONTEXT_RUNTIME.record_usage(turn.runtime_trace, event.get("tokens_in", 0),
-                                              event.get("tokens_out", 0))
-            elif kind == "error":
-                if event.get("resume_failed"):
-                    lost_thread = True      # reseeded right below, not this turn's error
-                    continue
-                # Mid-turn errors are not fatal (see the API branch); they are reported at the end.
-                errors.append(str(event.get("content") or "lỗi không rõ"))
-                _CONTEXT_RUNTIME.note_error(turn.runtime_trace, "cli_error_event")
-        return lost_thread
-
-    had_thread = bool(getattr(cli, "session_id", None))
-    thread_lost = await _run(prompt)
-    if had_thread and thread_lost and not (final_text or streamed):
-        # The old thread is gone (work folder changed, transcript cleaned) or full ("Autocompact is thrashing",
-        # claude_thread_full.py): reseed from the store and run again, like the dashboard and Codex branches.
-        await turn.report(localefmt.chu(
-            "↻ Phiên Claude cũ không dùng tiếp được (mất hoặc đã đầy) - đang khôi phục ngữ cảnh từ lịch sử đã lưu…",
-            "↻ The old Claude session cannot go on (lost or full) - restoring the context from saved history…"))
-        cli.session_id = None
-        await _run(_engine_seed_prompt(turn, prompt))
-    # `final` holds Claude Code's last message only; the streamed text holds the whole turn.
-    answer = pieces.answer(final_text or None) if turn.bot_full else (final_text or streamed)
-    if not answer:
-        return "⚠ " + (errors[0] if errors else "Engine không trả về nội dung nào.")
-    # File links in a form the chat and Telegram can open, preferring files written this turn.
-    try:
-        answer = _chuan_hoa_link_file(root, answer, _files_vua_ghi(root, written, started))
-    except Exception as exc:
-        print(f"[telegram file links] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return _engine_reply(turn, answer, written, started, "", errors)
-
-
-_TG_HELP_LINES = (
-    "🤖 Naota Telegram",
-    "",
-    "Lệnh:",
-    "/status - engine, model, vault, trạng thái",
-    "/skills - liệt kê skill",
-    "/agents - liệt kê agent + việc đang chạy",
-    "/workflows - liệt kê workflow",
-    "/model - xem/đổi model: gõ /model để chọn bằng nút (mọi nhà cung cấp đã kết nối), hoặc /model <tên model>",
-    "/model ghim - khoá Telegram vào model đang dùng (web đổi không kéo theo) · /model theo - bỏ ghim",
-    "/brain - xem/đổi brain (vault) cho riêng phiên của bạn (vd /brain hoặc /brain <tên>)",
-    "/cli - engine Claude (có MCP/skill)",
-    "/or - engine OpenRouter (chat + MCP đa-model)",
-    "/retry - gửi lại câu gần nhất",
-    "/usage - token và chi phí Naota đã dùng",
-    "/tasks - việc nền đang chạy, xếp hàng, bị kẹt",
-    "/memory - mục lục bộ nhớ dài hạn của brain",
-    "/plan <việc> - chỉ lập kế hoạch, chưa làm gì ra ngoài",
-    "/reset - hội thoại mới · /stop - dừng",
-    "",
-    "Gửi tin thường để hỏi Naota. ChatGPT/Codex và OpenRouter đều dùng được MCP của Naota.",
-    "Gõ /tên-skill để gọi skill (cần engine Claude CLI).",
-    "Gửi file/ảnh vào đây để Naota đọc. File Naota tạo ra sẽ tự gửi lại cho bạn ở đây.",
+# What a dedicated bot does at its tool levels and the engine core of every channel turn are in
+# bot_tool_turns.py; the owner bot's commands, model and brain menus, agent talk and voice notes
+# are in telegram_menus.py. Both read this module's names at call time through the namespace
+# handed over here, so a test that patches main.<name> still reaches them.
+import bot_tool_turns  # noqa: E402
+import telegram_menus  # noqa: E402
+
+bot_tool_turns.configure(globals())
+telegram_menus.configure(globals())
+# Old names, read as main.<name> by tests, by other parts of main and by the bot restarts below.
+from bot_tool_turns import (  # noqa: E402,F401
+    _BOT_API_TOOL_LOOPS,
+    BOT_FULL_HEAD,
+    agent_turn_pick as _agent_turn_pick,
+    answer_engine as _tg_answer_engine,
+    answer_with_tools as _bot_tra_loi_co_tool,
+    bot_tool_stream as _bot_stream_co_tool,
+    bot_turn_reasoning as _bot_turn_reasoning,
 )
-
-
-async def _tg_help_text(brain):
-    return "\n".join(_TG_HELP_LINES)
-
-
-async def _tg_skills_text(brain):
-    try:
-        skills = skills_index(brain) or []
-    except Exception:
-        skills = []
-    if not skills:
-        return "Vault chưa có skill nào trong skills/."
-    listing = "\n".join(f"/{item['slug']} - {(item.get('description') or '')[:60]}" for item in skills[:30])
-    return "🧩 Skill có sẵn (gõ /slug để gọi, cần engine Claude CLI):\n" + listing
-
-
-# ---- Model picker on Telegram (inline keyboard): pick a provider (✓ plus model count), then a two-column model grid
-# with ◀ 1/N ▶ paging. Model lists come live from provider_models() (full OpenRouter, ChatGPT, Claude API...), with the
-# settings catalog as fallback when a provider cannot list. ----
-# SHORT button labels: PROVIDER_DEFS labels are written for the dashboard and run long, while a Telegram button also
-# has to hold the ✓ and the model count. Ids missing here get their full label cut short.
-_TG_NHAN_NGAN = {
-    "anthropic-cli": "Claude Code",
-    "openai-oauth": "ChatGPT",
-    "grok-cli": "Grok Build",
-    "antigravity-cli": "Antigravity",
-    "openrouter": "OpenRouter",
-    "anthropic-api": "Claude API",
-    "openai": "OpenAI API",
-    "gemini": "Gemini API",
-    "groq": "Groq",
-    "deepseek": "DeepSeek",
-    "ollama": "Ollama",
-    "openai-compat": "OpenAI Compat",
-    "anthropic-compat": "Claude Compat",
-    "muse": "Muse",
-}
-_TG_MODEL_LISTS = {}   # provider -> model ids as last drawn, so button indexes stay valid until tapped
-_TG_PAGE = 8           # models per page (2 columns x 4 rows)
-
-
-def _tg_providers():
-    """Providers for the Telegram menu, read from the app's own PROVIDER_DEFS.
-
-    It used to be a hand-copied five-line table that drifted like every copy: the dashboard grew to ten providers
-    while Telegram stayed at five, so Antigravity could not be switched from a phone and nothing said why. Reading
-    PROVIDER_DEFS means a new provider shows up here by itself."""
-    return [(entry["id"], _tg_prov_label(entry["id"])) for entry in PROVIDER_DEFS]
-
-
-def _tg_prov_label(pid):
-    short = _TG_NHAN_NGAN.get(pid)
-    if short:
-        return short
-    full = (_provider_def(pid) or {}).get("label") or pid
-    return full.split("(")[0].strip()[:20] or pid
-
-
-def _tg_prov_ready(pid, m):
-    """Can this provider be used right now? CLIs always; OAuth needs a connection; API cards need their key (the same
-    'configured' rule as _providers_view)."""
-    spec = _provider_def(pid) or {}
-    if spec.get("kind") == "oauth":
-        tokens = m.get("openai_oauth") or {}
-        return bool(tokens.get("access_token") or tokens.get("refresh_token"))
-    base_field = {"openai-compat": "openai_compat_base", "anthropic-compat": "anthropic_compat_base"}.get(pid)
-    if base_field:
-        return bool((m.get(base_field) or "").strip())
-    if pid == muse.PROVIDER:
-        return muse.connected(m)
-    key_field = spec.get("key_field")
-    if key_field is None:
-        return True
-    return bool(m.get(key_field))
-
-
-async def _tg_provider_cho_model(mid, m):
-    """Which provider a model id belongs to. Returns (the provider settled on, every candidate).
-
-    The provider in use wins when it also lists the id: `/model sonnet` while on Claude Code means a model change
-    within that provider, not a jump to Claude API. When several list it and none is in use, nothing is guessed: the
-    candidates go back for a question, because a wrong guess would silently switch how the owner pays (plan versus
-    per-call API)."""
-    current_provider, _ = _model_current()
-    candidates = []
-    for pid, _label in _tg_providers():
-        if not _tg_prov_ready(pid, m):
-            continue
-        known = _TG_MODEL_LISTS.get(pid)
-        if known is None:
-            known = await _tg_models_for(pid)
-        if mid in known:
-            candidates.append(pid)
-    if current_provider in candidates:
-        return current_provider, candidates
-    return (candidates[0] if len(candidates) == 1 else None), candidates
-
-
-async def _tg_models_for(pid):
-    """A provider's models (live, cached 10 minutes inside provider_models), remembered as drawn so the button indexes
-    match between showing the menu and the tap."""
-    try:
-        listing = await provider_models_index(pid)
-        ids = [str(model) for model in (listing.get("models") or [])]
-    except Exception:
-        ids = []
-    _TG_MODEL_LISTS[pid] = ids
-    return ids
-
-
-def _model_current():
-    main_route = _effective_main(cfgmod.read_settings())
-    return main_route["provider"], main_route["model"] or "mặc định"
-
-
-def _tg_button_rows(buttons, width=2):
-    """Lay buttons out in rows of `width`."""
-    return [buttons[start:start + width] for start in range(0, len(buttons), width)]
-
-
-async def _model_provider_kb():
-    model_cfg = cfgmod.read_settings().get("model", {})
-    current_provider, _ = _model_current()
-    ready = [(pid, label) for pid, label in _tg_providers() if _tg_prov_ready(pid, model_cfg)]
-    listings = await asyncio.gather(*(_tg_models_for(pid) for pid, _ in ready))
-    buttons = []
-    for (pid, label), ids in zip(ready, listings):
-        # A provider that lists no model would open an empty page (typically a CLI installed but not signed in, since
-        # `agy models` needs an account). Hidden, except the provider in use: the owner must always see where they are.
-        if not ids and pid != current_provider:
-            continue
-        tick = "✓ " if pid == current_provider else ""
-        buttons.append({"text": f"{tick}{label} ({len(ids)})", "callback_data": f"mp:{pid}"})
-    rows = _tg_button_rows(buttons)
-    rows.append([{"text": "✕ Đóng", "callback_data": "mx"}])
-    return {"inline_keyboard": rows}
-
-
-def _model_list_kb(pid, page=0):
-    ids = _TG_MODEL_LISTS.get(pid) or []
-    _, current_model = _model_current()
-    page_count = max(1, -(-len(ids) // _TG_PAGE))
-    page = min(max(page, 0), page_count - 1)
-    first = page * _TG_PAGE
-    buttons = []
-    for index, mid in enumerate(ids[first:first + _TG_PAGE], start=first):
-        # OpenRouter ids look like vendor/name: the button shows the name, the pick still uses the full id.
-        shown = mid.split("/", 1)[-1] if pid == "openrouter" else mid
-        tick = "✓ " if mid == current_model else ""
-        buttons.append({"text": f"{tick}{shown}"[:60], "callback_data": f"ms:{pid}:{index}"})
-    rows = _tg_button_rows(buttons)
-    if page_count > 1:
-        pager = []
-        if page > 0:
-            pager.append({"text": "◀", "callback_data": f"ml:{pid}:{page - 1}"})
-        pager.append({"text": f"{page + 1}/{page_count}", "callback_data": "noop"})
-        if page + 1 < page_count:
-            pager.append({"text": "▶", "callback_data": f"ml:{pid}:{page + 1}"})
-        rows.append(pager)
-    rows.append([{"text": "‹ Provider", "callback_data": "mp:back"},
-                 {"text": "✕ Đóng", "callback_data": "mx"}])
-    return {"inline_keyboard": rows}
-
-
-def _tg_model_list_text(pid):
-    count = len(_TG_MODEL_LISTS.get(pid) or [])
-    hint = "\nMẹo: gõ /model <id> để chọn nhanh không cần lật trang." if count > _TG_PAGE else ""
-    return f"⚙️ {_tg_prov_label(pid)} - chọn model ({count}):{hint}"
-
-
-def _tg_model_hieu_luc(chat_key=""):
-    """(provider, model, pinned) one Telegram chat REALLY runs on. A phone has no banner like the web, so every place
-    that shows Telegram's model must also say whether it is a pin or follows the main model."""
-    pin = _tg_ghim(cfgmod.read_settings().get("model", {}), chat_key)
-    if pin and _provider_def(pin["provider"]):
-        return pin["provider"], (pin["model"] or "mặc định"), True
-    provider, model = _model_current()
-    return provider, model, False
-
-
-def _model_header(chat_key=""):
-    provider, model, pinned = _tg_model_hieu_luc(chat_key)
-    if pinned:
-        pin_line = localefmt.chu(
-            "📌 Cuộc trò chuyện này đang GHIM riêng (web đổi không ảnh hưởng). /model theo để bỏ ghim.\n\n",
-            "📌 This chat has its own pin (web changes do not affect it). /model theo removes it.\n\n")
-    else:
-        pin_line = localefmt.chu(
-            "🔗 Cuộc trò chuyện này đang theo model chính. Chọn một model bên dưới là ghim riêng cho nó.\n\n",
-            "🔗 This chat follows the main model. Picking a model below pins it to this chat only.\n\n")
-    return "".join((
-        localefmt.chu("⚙️ Cấu hình model\n", "⚙️ Model settings\n"),
-        localefmt.chu(f"Hiện tại: {model}\n", f"Current: {model}\n"),
-        f"Provider: {_tg_prov_label(provider)}\n",
-        pin_line,
-        localefmt.chu("Chọn provider (chỉ hiện provider đã kết nối):", "Pick a provider (connected ones only):"),
-    ))
-
-
-# ---- Brain picker for one Telegram SESSION (inline keyboard, like the model menu) ----
-def _tg_brain_header(chat_key):
-    shown = brain_label.display(_brain_root(_tg_brain(chat_key)))
-    return ("🧠 Brain của phiên này: " + shown + "\n"
-            "Chọn brain khác (chỉ đổi cho phiên CỦA BẠN, người khác và dashboard không đổi):")
-
-
-def _resolved_path(path) -> str:
-    return str(Path(path).resolve())
-
-
-def _tg_brain_kb(brains, chat_key):
-    try:
-        current = _resolved_path(_brain_root(_tg_brain(chat_key)))
-    except Exception:
-        current = ""
-    rows = []
-    for index, entry in enumerate(brains[:20]):   # Telegram limits buttons; beyond 20 brains type /brain <name>
-        try:
-            tick = "✓ " if _resolved_path(entry["path"]) == current else ""
-        except Exception:
-            tick = ""
-        label = f"{tick}{entry.get('label') or entry['name']} · {entry.get('notes', 0)} note"
-        rows.append([{"text": label, "callback_data": f"bs:{index}"}])
-    rows.append([{"text": "✕ Đóng", "callback_data": "bx"}])
-    return {"inline_keyboard": rows}
-
-
-def _tg_brain_switched(entry) -> str:
-    return (f"🧠 Đã chuyển phiên này sang brain: {entry.get('label') or entry['name']}\n"
-            "(hội thoại reset để nạp đúng bộ nhớ/skill của brain mới)")
-
-
-_TG_MODEL_PICK_NOTES = {
-    "anthropic-cli": "Claude Code - đầy đủ MCP/skill",
-    "openai-oauth": "ChatGPT qua Codex CLI - có MCP",
-    "openrouter": "OpenRouter - chat + MCP đa-model",
-    "anthropic-api": "Claude API - chat + MCP đa-model",
-    "openai": "OpenAI API - chat + MCP đa-model",
-}
-
-
-def _tg_callback_index(data, parts):
-    """Split callback data `prefix:...` into `parts` fields with the last one an int, or None when malformed."""
-    try:
-        fields = data.split(":") if parts > 2 else data.split(":", 1)
-        if len(fields) != parts:
-            raise ValueError(data)
-        return fields[1:-1] + [int(fields[-1])]
-    except ValueError:
-        return None
-
-
-async def _tg_callback(data, chat=None):
-    """Answer a tap on an inline button with {'text', 'reply_markup', 'alert'}, or None.
-
-    `chat` is whoever tapped. Picking a brain moves only that person's session; picking a model
-    still changes it for everyone.
-    """
-    payload = data or ""
-    chat_key = str(chat or "default")
-
-    def unreadable():
-        return {"alert": "Dữ liệu nút lỗi"}
-
-    def offline(provider_id):
-        return {"alert": f"{_tg_prov_label(provider_id)} chưa kết nối - vào dashboard trang Models"}
-
-    if payload.startswith(telegram_reply_buttons.PREFIX):
-        # A reply button under an answer or report: the tap sends its reply, in that chat only.
-        entry = telegram_reply_buttons.take(payload, chat)
-        if not entry:
-            expired = localefmt.chu(
-                "Nút này đã dùng hoặc hết hạn", "This button was used or has expired"
-            )
-            return {"alert": expired, "chosen": ""}
-        chosen = telegram_reply_buttons.chosen_text(entry)
-        return {"alert": "", "chosen": chosen, "as_message": entry["reply"]}
-    closing_notes = {"mx": "Đã đóng bảng chọn model.", "bx": "Đã đóng bảng chọn brain."}
-    if payload in closing_notes:
-        return {"text": closing_notes[payload], "alert": "Đã đóng"}
-    if payload == "noop":
-        # Page-number buttons are labels only: answering stops the spinner, nothing is redrawn.
-        return None
-    if payload.startswith("bs:"):
-        index = _tg_callback_index(payload, 2)
-        if index is None:
-            return unreadable()
-        slot = index[0]
-        brains = (await asyncio.to_thread(_list_brains_sync)).get("brains") or []
-        if slot < 0 or slot >= len(brains):
-            return {"alert": "Danh sách brain đã đổi - gõ /brain lại"}
-        target = brains[slot]
-        _tg_set_brain(chat_key, target["path"])
-        return {"text": _tg_brain_switched(target), "alert": "Đã đổi brain"}
-    if payload in ("mp:back", "model"):
-        return {"text": _model_header(chat_key), "reply_markup": await _model_provider_kb()}
-    if payload.startswith("mp:"):
-        pid = payload.split(":", 1)[1]
-        if pid not in dict(_tg_providers()):
-            return {"alert": "Provider không hợp lệ - gõ /model lại"}
-        if not _tg_prov_ready(pid, cfgmod.read_settings().get("model", {})):
-            return offline(pid)
-        await _tg_models_for(pid)  # refresh the list so page 1 is current
-        return {"text": _tg_model_list_text(pid), "reply_markup": _model_list_kb(pid, 0)}
-    if not payload.startswith(("ml:", "ms:")):
-        return None
-    index = _tg_callback_index(payload, 3)
-    if index is None:
-        return unreadable()
-    pid, number = index
-    if payload.startswith("ml:"):
-        # Turning a page: after a restart the cached list is gone, so fetch it again.
-        if pid not in _TG_MODEL_LISTS:
-            await _tg_models_for(pid)
-        return {"text": _tg_model_list_text(pid), "reply_markup": _model_list_kb(pid, number)}
-    ids = _TG_MODEL_LISTS.get(pid) or []
-    if number < 0 or number >= len(ids):
-        return {"alert": "Danh sách đã đổi - gõ /model lại"}
-    settings = cfgmod.read_settings()
-    if not _tg_prov_ready(pid, settings["model"]):
-        return offline(pid)
-    # Claude Code wants its aliases (opus, sonnet, haiku, fable) in lower case.
-    picked = ids[number].lower() if pid == "anthropic-cli" else ids[number]
-    _tg_dat_model(settings, pid, picked, chat_key)
-    cfgmod.write_settings(settings)
-    note = _TG_MODEL_PICK_NOTES.get(pid, pid)
-    return {"text": f"✅ {note}\nModel: {picked}", "alert": "Đã đổi model"}
-
-
-def _tg_forget_session(sess) -> None:
-    """Start a chat session over: cut every engine's native thread (Claude Code, Codex, Grok, Antigravity), drop the
-    API thread and the stored session link. Only resetting Claude Code once left the other threads remembering
-    everything, exactly what /reset is typed to escape."""
-    _tg_ngat_mach(sess)
-    sess["or"] = None
-    sess["last"] = None
-    sess["sid"] = None     # a new conversation gets a new stored session instead of joining the old thread
-    _tg_quen_sid(sess)
-
-
-def _tg_cmd_status(chat_key, brain):
-    provider, model, pinned = _tg_model_hieu_luc(chat_key)
-    if pinned:
-        follow = localefmt.chu(" (📌 ghim riêng cho cuộc trò chuyện này)", " (📌 pinned to this chat)")
-    else:
-        follow = localefmt.chu(" (theo model chính)", " (follows the main model)")
-    working = "có (gửi /stop để dừng)" if _tg_chat_busy(chat_key) else "rảnh"
-    report = "\n".join((
-        "📊 Trạng thái Naota",
-        f"Provider: {provider}",
-        f"Model: {model}{follow}",
-        f"Brain: {brain_label.display(_brain_root(brain))} (đổi bằng /brain)",
-        f"Phiên: {chat_key} (ngữ cảnh riêng)",
-        f"Đang xử lý: {working}",
-    ))
-    return {"reply": report}
-
-
-def _tg_model_saved(settings, provider, model, chat_key, reply):
-    _tg_dat_model(settings, provider, model, chat_key)
-    cfgmod.write_settings(settings)
-    return {"reply": reply}
-
-
-async def _tg_cmd_model(arg, chat_key):
-    """/model [ghim | theo | <model id>]. Every pin belongs to THIS chat only: `ghim` pins what the chat runs now so web
-    changes stop moving it, `theo` drops the pin and the chat follows the main model again."""
-    settings = cfgmod.read_settings()
-    model_cfg = settings["model"]
-    wanted = arg.strip()
-    option = wanted.lower()
-    if option in ("ghim", "pin"):
-        provider, model, _pinned = _tg_model_hieu_luc(chat_key)
-        if model == "mặc định":
-            model = ""
-        return _tg_model_saved(settings, provider, model, chat_key, localefmt.chu(
-            f"📌 Đã ghim cuộc trò chuyện này vào {_tg_prov_label(provider)}: {model or 'mặc định'}.\n"
-            "Đổi model trên web không còn kéo cuộc trò chuyện này theo. /model theo để bỏ ghim.",
-            f"📌 This chat is pinned to {_tg_prov_label(provider)}: {model or 'default'}.\n"
-            "Changing the model on the web no longer moves this chat. /model theo removes the pin."))
-    if option in ("theo", "bo-ghim", "unpin"):
-        _tg_dat_model(settings, "", "", chat_key)
-        if (settings["model"].get("telegram") or {}).get("provider"):
-            settings["model"]["telegram"] = {"provider": "", "model": ""}   # old shared pin, settings not migrated yet
-        cfgmod.write_settings(settings)
-        main_route = _effective_main(settings)
-        label = _tg_prov_label(main_route["provider"])
-        return {"reply": localefmt.chu(
-            f"🔗 Đã bỏ ghim. Cuộc trò chuyện này theo model chính: {label} {main_route['model'] or 'mặc định'}.",
-            f"🔗 Pin removed. This chat follows the main model: {label} {main_route['model'] or 'default'}.")}
-    if not wanted:
-        # No argument: open the button menu (provider, then model, paged).
-        return {"reply": _model_header(chat_key), "reply_markup": await _model_provider_kb()}
-    # Ask the real model lists FIRST and guess only after. The guessing rules below date from when Telegram knew three
-    # providers and now misfile silently: an Antigravity name (`gemini-3-flash-high`) fell to the last rule, became a
-    # CLAUDE model, and only the next chat turn failed, with nobody knowing why.
-    provider, candidates = await _tg_provider_cho_model(wanted, model_cfg)
-    if provider:
-        return _tg_model_saved(settings, provider, wanted, chat_key, f"✅ {_tg_prov_label(provider)}: {wanted}.")
-    if len(candidates) > 1:
-        names = ", ".join(_tg_prov_label(pid) for pid in candidates)
-        return {"reply": f"⚠ '{wanted}' có ở nhiều nhà cung cấp ({names}) nên không đoán "
-                         "được ý bạn. Gõ /model rồi chọn bằng nút cho chắc."}
-    # No provider lists it (broken list or a brand-new name): the old rules. "/" means OpenRouter, gpt* and *-codex
-    # mean ChatGPT, anything else is Claude.
-    if "/" in wanted:
-        return _tg_model_saved(settings, "openrouter", wanted, chat_key, f"✅ OpenRouter model: {wanted}.")
-    if _is_codex_model(wanted):
-        if not _tg_prov_ready("openai-oauth", model_cfg):
-            return {"reply": "⚠ Chưa kết nối ChatGPT (OpenAI OAuth) - nối ở dashboard trang Models trước."}
-        return _tg_model_saved(settings, "openai-oauth", wanted, chat_key, f"✅ ChatGPT (Codex) model: {wanted}.")
-    claude_name = wanted.lower()
-    return _tg_model_saved(settings, "anthropic-cli", claude_name, chat_key,
-                           f"✅ Model Claude: {claude_name}. Nếu CLI chưa hỗ trợ tên này, query sẽ báo lỗi.")
-
-
-def _brain_match_names(entry) -> list:
-    """Lowercase names a brain answers to: its display label (after a rename) and its folder name, so the name the
-    owner is used to still works."""
-    return [name.lower() for name in (entry.get("label") or "", entry["name"]) if name]
-
-
-async def _tg_cmd_brain(arg, chat_key):
-    brains = (await asyncio.to_thread(_list_brains_sync)).get("brains") or []
-    if not brains:
-        return {"reply": "Chưa có brain nào (tạo trong dashboard, nút + cạnh dropdown brain)."}
-    wanted = arg.strip().lower()
-    if not wanted:
-        # No argument: the brain picker.
-        return {"reply": _tg_brain_header(chat_key), "reply_markup": _tg_brain_kb(brains, chat_key)}
-    # An exact name first, then a partial one, case-insensitive.
-    chosen = next((entry for entry in brains if wanted in _brain_match_names(entry)), None)
-    if chosen is None:
-        chosen = next((entry for entry in brains
-                       if any(wanted in name for name in _brain_match_names(entry))), None)
-    if chosen is None:
-        available = ", ".join(entry.get("label") or entry["name"] for entry in brains[:15])
-        return {"reply": f"⚠ Không thấy brain '{arg.strip()}'. Có: {available}"}
-    _tg_set_brain(chat_key, chosen["path"])
-    return {"reply": _tg_brain_switched(chosen)}
-
-
-def _tg_skill_request(cmd, arg, chat):
-    """Any other /<slug> is a skill call. A CONTEXT block goes in front of the person's words, which are never
-    rewritten, in the dashboard's exact shape (chat-slash.js: buildSkillInvocation) so both channels say the same. The
-    old string stitched the words into a machine sentence and stored that as their message."""
-    instruction = "Hãy dùng skill này để làm việc dưới đây."
-    try:
-        exists = any((entry or {}).get("slug") == cmd for entry in skills_index(_tg_brain(chat)))
-    except Exception:
-        exists = False
-    if not exists:
-        instruction += " Brain không có skill tên này thì cứ xử lý yêu cầu bên dưới như bình thường."
-    request = arg.strip() if arg else f"/{cmd}"
-    return {"ask": f"[SKILL: {cmd}\n{instruction}]\n\n" + request}
-
-
-async def _tg_command(cmd, arg, chat=None, meta=None):
-    """Run one Telegram command for one chat; returns {'reply': ...}, {'ask': ...} or None.
-
-    `chat` is the sender. reset, stop, retry and brain act on that person's session only.
-    """
-    chat_key = str(chat or "default")
-    brain = _tg_brain(chat_key)  # each session keeps its own brain, switched with /brain
-    if cmd == "stop":
-        # The tag telegram:<chat> limits the kill to this chat's own Claude process.
-        cancel_all(f"telegram:{chat_key}")
-        return {"reply": "⏹ Đã dừng lệnh đang chạy."}
-    if cmd in ("reset", "new", "clear"):
-        # Go through `_tg_session` rather than `_TG_SESS.get`: after a restart only the stored
-        # chat -> sid link exists, and /reset has to cut that one. An empty session is free.
-        _tg_forget_session(_tg_session(chat_key))
-        return {"reply": "🔄 Đã reset hội thoại (chỉ phiên của bạn)."}
-    if cmd in ("cli", "claude"):
-        settings = cfgmod.read_settings()
-        model_section = settings["model"]
-        main_pick = model_section.get("main") or {}
-        model = main_pick.get("model") or model_section.get("claude_model") or "opus"
-        done = "✅ Provider: Anthropic (Claude Code) - đầy đủ MCP, hỏi POS/Ads/vault được."
-        return _tg_model_saved(settings, "anthropic-cli", model, chat_key, done)
-    if cmd in ("or", "openrouter"):
-        settings = cfgmod.read_settings()
-        if not settings["model"].get("openrouter_key"):
-            return {"reply": "⚠ Chưa có OpenRouter key - đặt trong Models trên dashboard trước."}
-        model = settings["model"].get("openrouter_model")
-        done = f"✅ Provider: OpenRouter ({model}) - chat + MCP đa-model."
-        return _tg_model_saved(settings, "openrouter", model, chat_key, done)
-    text_pages = {"help": _tg_help_text, "menu": _tg_help_text, "start": _tg_help_text}
-    text_pages["skills"] = _tg_skills_text
-    if cmd in text_pages:
-        return {"reply": await text_pages[cmd](brain)}
-    if cmd == "status":
-        return _tg_cmd_status(chat_key, brain)
-    if cmd == "model":
-        return await _tg_cmd_model(arg, chat_key)
-    if cmd == "usage":
-        balance = None  # optional: Naota's own counts print fine without the OpenRouter balance
-        try:
-            balance = await _openrouter_credits(cfgmod.read_settings().get("model", {}) or {})
-        except Exception:
-            pass
-        return {"reply": lenh_he_thong.dinh_dang_muc_dung(usage_store.summary(), balance)}
-    if cmd in ("tasks", "viec"):
-        try:
-            board = await asyncio.to_thread(tasks_feature.board_view, brain)
-        except Exception as exc:
-            return {"reply": f"⚠ Không đọc được bảng việc: {type(exc).__name__}."}
-        return {"reply": lenh_he_thong.dinh_dang_viec(board)}
-    if cmd == "memory":
-        memory_index = await asyncio.to_thread(_doc_muc_luc_bo_nho, brain, 3000)
-        return {"reply": lenh_he_thong.dinh_dang_bo_nho(memory_index["text"])}
-    if cmd == "plan":
-        # The web uses the same instruction block (lenh_he_thong.khoi_ke_hoach). Here it is only
-        # advice: channel turns carry no per-turn permission level for the hub to enforce yet.
-        job = arg.strip()
-        if job:
-            return {"ask": lenh_he_thong.khoi_ke_hoach() + job}
-        return {
-            "reply": "Gõ /plan kèm việc cần lên kế hoạch, ví dụ: /plan dọn lại kho hàng "
-            "cuối tháng. Naota chỉ đọc và đề xuất, chưa làm gì ra ngoài."
-        }
-    if cmd == "agents":
-        roster = agents_index(brain, kem_prompt=False)  # names and roles are all we print
-        busy = _tg_chat_busy(chat_key)
-        if not roster:
-            return {"reply": "Chưa có agent nào (tạo trong Studio trên dashboard)."}
-        rows = [f"• {item.get('name')} - {(item.get('role') or '')[:50]}" for item in roster[:20]]
-        listing = "\n".join(rows)
-        return {
-            "reply": f"🤖 Agents ({len(roster)}):\n{listing}\n\nĐang chạy lượt: {'có' if busy else 'không'}"
-        }
-    if cmd == "workflows":
-        flows = workflows_index(brain)
-        if not flows:
-            return {"reply": "Chưa có workflow (tạo trong Studio trên dashboard)."}
-        listing = "\n".join(f"• {flow.get('name')} ({flow.get('status')})" for flow in flows[:20])
-        return {
-            "reply": f"⚡ Workflows:\n{listing}\n\n(Hiện chạy trên dashboard; chạy qua Telegram sẽ thêm sau.)"
-        }
-    if cmd == "retry":
-        last_question = (_TG_SESS.get(chat_key) or {}).get("last")
-        if not last_question:
-            return {"reply": "Chưa có câu nào để gửi lại."}
-        return {"ask": last_question}
-    if cmd in ("brain", "vault"):
-        return await _tg_cmd_brain(arg, chat_key)
-    # Anything else is a skill name, and skills need the Claude CLI engine.
-    engine_name = cfgmod.read_settings().get("model", {}).get("engine")
-    if engine_name == "openrouter":
-        return {"reply": f"⚠ Skill cần engine Claude CLI. Gửi /cli để đổi, rồi /{cmd} lại."}
-    return _tg_skill_request(cmd, arg, chat)
-
-
-# ---- Talking to an agent (partner) from the owner's Telegram bot ----
-# Seen in use: "@TEST-Thẩm định viên ..." over Telegram got Naota's answer and the partner's run log stayed empty; the
-# only command was /agents, which just lists them. Now, in the OWNER's bot and only in a whitelisted chat:
-#   - a message opening with `@<agent name or slug>` is one turn of that agent;
-#   - `/agent <name>` lets that agent answer the whole chat, `/agent off` returns to Naota;
-#   - `@naota ...` asks Naota once while an agent is picked.
-# The turn is the CLI agent turn (`_tg_answer(..., agent=...)`): the agent's prompt, model, own session, lessons, rules
-# and run log. Customer-facing bot accounts (chatbot_runtime) have their own answer and command functions, so none of
-# this is reachable from them.
-_TG_AGENT_PATH = cfgmod.STATE_DIR / "tg_agent.json"
-
-
-def _tg_load_agent_map() -> dict:
-    try:
-        if not _TG_AGENT_PATH.exists():
-            return {}
-        stored = json.loads(_TG_AGENT_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-    if not isinstance(stored, dict):
-        return {}
-    return {str(chat): pick for chat, pick in stored.items()
-            if isinstance(pick, dict) and pick.get("slug") and pick.get("brain")}
-
-
-_TG_AGENT_MAP = _tg_load_agent_map()   # chat -> {"brain": brain root, "slug": agent slug}
-
-
-def _tg_save_agent_map() -> None:
-    try:
-        _atomic_write_text(_TG_AGENT_PATH, json.dumps(_TG_AGENT_MAP, ensure_ascii=False, indent=2))
-    except Exception as exc:
-        print(f"[tg agent map write] {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-def _agent_name_key(s) -> str:
-    """Comparison key for an agent name or slug: case and diacritics ignored, `-`, `_` and spaces treated alike, so
-    "TEST-Thẩm định viên" and `test-tham-dinh-vien` produce the same key."""
-    folded = _fold_accents(str(s or ""))
-    return re.sub(r"[\s_\-]+", " ", folded).strip()
-
-
-# What `@...` or `/agent ...` use to mean Naota itself (the main assistant, not one of the brain's agents).
-_TG_NAOTA_KEYS = frozenset({"naota", _agent_name_key(naota_core.NAME), _agent_name_key(naota_core.SLUG)})
-_TG_AGENT_OFF = frozenset({"off", "tat", "huy", "none", "stop"}) | _TG_NAOTA_KEYS
-
-
-def _tg_agent_rows(brain_root) -> list:
-    """[{"slug", "name"}] for the brain's agents; `slug` is the REAL file stem (see `_cli_agent`)."""
-    rows = []
-    try:
-        for path in sorted(_agents_dir(brain_root).glob("*.md")):
-            if naota_core.is_core_slug(path.stem):
-                continue
-            try:
-                front, _ = _read_md(path)
-            except Exception:
-                front = {}
-            rows.append({"slug": path.stem, "name": str((front or {}).get("name") or path.stem)})
-    except Exception as exc:
-        print(f"[tg agents] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return rows
-
-
-def _tg_rows_named(rows, key) -> list:
-    """Rows whose slug or name has comparison key `key`."""
-    return [row for row in rows if key in (_agent_name_key(row["slug"]), _agent_name_key(row["name"]))]
-
-
-def _tg_agent_find(rows, query) -> list:
-    """Agents whose name or slug is exactly `query` (case and diacritics ignored). Never a partial match: two partners
-    with similar names must not be swapped by a guess."""
-    key = _agent_name_key(query)
-    return _tg_rows_named(rows, key) if key else []
-
-
-_TG_MENTION_WORDS = 8   # longest agent name, in words, a mention is tried against
-
-
-def _tg_agent_mention(text, rows, bot_username=""):
-    """Read a leading `@<agent>` mention. Returns (kind, hits, rest).
-
-    kind is "" (no mention; `rest` is the text unchanged), "agent" (exactly one, `hits[0]`), "naota", "ambiguous"
-    (several agents share the name, `hits`) or "unknown". Names contain spaces, so the LONGEST run of words naming an
-    agent wins ("@Writer Pro ..." picks "Writer Pro" over "Writer"). A leading mention of the bot itself (`@my_bot`, as
-    in groups) is skipped first.
-    """
-    original = str(text or "")
-    head = original.lstrip()
-    if bot_username:
-        self_mention = re.match(r"@" + re.escape(str(bot_username)) + r"(?![A-Za-z0-9_])[\s,:]*", head, re.I)
-        if self_mention:
-            head = head[self_mention.end():]
-    if len(head) < 2 or not head.startswith("@") or not head[1].isalnum():
-        return "", [], original
-    body = head[1:]
-    spans = [match.end() for match in re.finditer(r"\S+", body)][:_TG_MENTION_WORDS]
-    for end in reversed(spans):
-        key = _agent_name_key(body[:end].rstrip(",.:;!?"))
-        hits = _tg_rows_named(rows, key)
-        if not hits and key not in _TG_NAOTA_KEYS:
-            continue
-        rest = re.sub(r"^[\s,:;]*(?:-\s+)?", "", body[end:])
-        if not hits:
-            return "naota", [], rest
-        return ("agent" if len(hits) == 1 else "ambiguous"), hits, rest
-    return "unknown", [], original
-
-
-def _tg_owner_chat(chat) -> bool:
-    """True for a chat on the owner bot's whitelist. An empty whitelist answers anyone, so it allows no agent.
-
-    Covers the owner's Zalo bot too, through its prefixed key `zalo:<id>` (an empty list there allows nobody)."""
-    key = str(chat or "")
-    if key.startswith(ZALO_CHAT_PREFIX):
-        allowed = tg_parse_ids((cfgmod.read_settings().get("zalo_bot") or {}).get("chat_id", ""))
-        return key[len(ZALO_CHAT_PREFIX):] in allowed
-    if not key:
-        return False
-    return key in tg_parse_ids((cfgmod.read_settings().get("telegram") or {}).get("chat_id", ""))
-
-
-def _tg_agent_list_text(rows, head="") -> str:
-    def _line(row):
-        same = _agent_name_key(row["name"]) == _agent_name_key(row["slug"])
-        return f"• {row['name']}" + ("" if same else f" ({row['slug']})")
-
-    hint = localefmt.chu(
-        "Gõ @<tên> <câu hỏi> để hỏi một câu, hoặc /agent <tên> để cộng sự đó trả lời cả chat (/agent off để về Naota).",
-        "Type @<name> <question> to ask once, or /agent <name> to let that partner answer the whole chat "
-        "(/agent off to go back to Naota).")
-    listing = "\n".join(_line(row) for row in rows[:30])
-    prefix = head + "\n\n" if head else ""
-    return f"{prefix}{listing}\n\n{hint}"
-
-
-def _tg_agent_pinned(chat, root, rows):
-    """(row, notice) for the agent picked with /agent in this chat. A pick whose brain changed (/brain) or whose agent
-    is gone is dropped, with a notice that Naota answers again."""
-    pin = _TG_AGENT_MAP.get(str(chat))
-    if not pin:
-        return None, ""
-    row = next((candidate for candidate in rows if candidate["slug"] == pin.get("slug")), None)
-    if row is not None and str(pin.get("brain")) == str(root):
-        return row, ""
-    _TG_AGENT_MAP.pop(str(chat), None)
-    _tg_save_agent_map()
-    slug = pin.get("slug")
-    return None, localefmt.chu(
-        f"(Cộng sự '{slug}' đã chọn không còn trong brain này, Naota trả lời lại từ đây.)",
-        f"(The partner '{slug}' picked earlier is not in this brain any more, Naota answers from here.)")
-
-
-def _tg_agent_route(chat, text, bot_username="") -> dict:
-    """Who answers this owner message: {"agent": {"brain", "slug", "name"} | None, "text": what the turn receives,
-    "reply": a direct answer instead of a turn | None, "notice": a line to put in front}."""
-    route = {"agent": None, "text": text, "reply": None, "notice": ""}
-    key = str(chat or "")
-    if not _tg_owner_chat(key):
-        return route
-    root = _brain_root(_tg_brain(key))
-    rows = _tg_agent_rows(root)
-    if not rows:
-        return route   # nothing to pick, so an `@someone` message is just a message to Naota
-    kind, hits, rest = _tg_agent_mention(text, rows, bot_username)
-    if kind == "":
-        row, route["notice"] = _tg_agent_pinned(key, root, rows)
-        if row:
-            route["agent"] = {"brain": root, **row}
-    elif kind == "naota":
-        route["text"] = rest or text
-    elif kind == "unknown":
-        route["reply"] = _tg_agent_list_text(rows, localefmt.chu(
-            "Không thấy cộng sự nào tên như vậy trong brain này. Có:",
-            "No partner by that name in this brain. There are:"))
-    elif kind == "ambiguous":
-        route["reply"] = _tg_agent_list_text(hits, localefmt.chu(
-            "Có nhiều cộng sự trùng tên này, gọi bằng mã (slug) cho chắc:",
-            "Several partners share that name, call one by its slug:"))
-    elif rest.strip():
-        route["agent"] = {"brain": root, **hits[0]}
-        route["text"] = rest
-    else:
-        name, slug = hits[0]["name"], hits[0]["slug"]
-        route["reply"] = localefmt.chu(
-            f"Viết câu hỏi ngay sau tên, ví dụ: @{name} <câu hỏi>. "
-            f"Muốn {name} trả lời cả chat thì gõ /agent {slug}.",
-            f"Write the question right after the name, e.g. @{name} <question>. "
-            f"To let {name} answer the whole chat, type /agent {slug}.")
-    return route
-
-
-def _tg_owner_precheck(text, meta):
-    """Owner bot precheck: a mention naming no agent, or several, is answered with the list BEFORE a turn starts (no
-    "Naota is working" message, no turn spent on a guess)."""
-    info = meta or {}
-    route = _tg_agent_route(info.get("chat_id"), text, info.get("bot_username") or "")
-    if route["reply"]:
-        return {"reply": route["reply"]}
-    return None
-
-
-async def _tg_owner_answer(text, meta=None, progress=None, channel="telegram"):
-    """Answer function of the OWNER's Telegram bot: `_tg_answer`, sent to an agent when asked.
-
-    The owner's Zalo bot uses it as well (`_zalo_answer`, channel "zalo", chat id already prefixed)."""
-    info = meta or {}
-    chat = str(info.get("chat_id") or "")
-    route = _tg_agent_route(chat, text, info.get("bot_username") or "")
-    if route["reply"]:
-        return {"text": route["reply"], "files": []}
-    partner = route["agent"]
-    if partner:
-        out = await _tg_answer(route["text"], meta, progress, channel=channel,
-                               agent={"brain": partner["brain"], "slug": partner["slug"]})
-        try:
-            # The agent turn used its own session, while /retry reads the chat's: store the message as written
-            # (mention included) so a retry reaches the same agent.
-            _tg_session(chat)["last"] = text
-        except Exception:
-            pass
-    else:
-        out = await _tg_answer(route["text"], meta, progress, channel=channel)
-    if not isinstance(out, dict):
-        if route["notice"]:
-            out = route["notice"] + "\n\n" + str(out or "")
-        return out
-    lead = [part for part in (route["notice"], f"🤝 {partner['name']}" if partner else "") if part]
-    if lead:
-        out["text"] = "\n\n".join(lead) + "\n\n" + (out.get("text") or "")
-    buttons = out.pop("buttons", None)
-    keyboard = telegram_reply_buttons.keyboard(chat, buttons) if buttons and channel == "telegram" else None
-    if keyboard:
-        # Tap buttons replace the numbered list; the stored turn keeps the list as the record.
-        out["text"] = channel_context.drop_button_list(out.get("text") or "", buttons)
-        out["reply_markup"] = keyboard
-    return out
-
-
-async def _tg_agent_command(arg, chat_key):
-    """/agent [name | off] in the owner's bot."""
-    if not _tg_owner_chat(chat_key):
-        return {"reply": localefmt.chu(
-            "Chỉ chat nằm trong danh sách cho phép của bot (trang Kênh) mới chọn được cộng sự.",
-            "Only a chat on the bot's allow list (Channels page) can pick a partner.")}
-    root = _brain_root(_tg_brain(chat_key))
-    rows = _tg_agent_rows(root)
-    wanted = arg.strip()
-    if wanted and _agent_name_key(wanted) in _TG_AGENT_OFF:
-        if _TG_AGENT_MAP.pop(chat_key, None):
-            _tg_save_agent_map()
-        return {"reply": localefmt.chu("Naota trả lời chat này như thường.", "Naota answers this chat as usual.")}
-    if not rows:
-        return {"reply": localefmt.chu("Brain này chưa có cộng sự nào (tạo ở trang Cộng sự trên dashboard).",
-                                       "This brain has no partner yet (create one on the Partners page).")}
-    if not wanted:
-        current, notice = _tg_agent_pinned(chat_key, root, rows)
-        if current:
-            state = localefmt.chu(f"Đang trả lời chat này: {current['name']}.",
-                                  f"Answering this chat: {current['name']}.")
-        else:
-            state = localefmt.chu("Đang trả lời chat này: Naota.", "Answering this chat: Naota.")
-        return {"reply": _tg_agent_list_text(rows, "\n".join(part for part in (notice, state) if part))}
-    hits = _tg_agent_find(rows, wanted)
-    if len(hits) == 1:
-        _TG_AGENT_MAP[chat_key] = {"brain": str(root), "slug": hits[0]["slug"]}
-        _tg_save_agent_map()
-        name = hits[0]["name"]
-        return {"reply": localefmt.chu(
-            f"🤝 Từ giờ {name} trả lời chat này. Gõ @naota <câu hỏi> để hỏi Naota một câu, /agent off để về Naota.",
-            f"🤝 {name} answers this chat from now on. Type @naota <question> to ask Naota once, /agent off to go back.")}
-    if hits:
-        head = localefmt.chu("Có nhiều cộng sự trùng tên này, chọn bằng mã (slug):",
-                             "Several partners share that name, pick one by its slug:")
-    else:
-        head = localefmt.chu(f"Không thấy cộng sự '{wanted}' trong brain này. Có:",
-                             f"No partner '{wanted}' in this brain. There are:")
-    return {"reply": _tg_agent_list_text(hits or rows, head)}
-
-
-async def _tg_owner_command(cmd, arg, chat=None, meta=None):
-    """Command function of the OWNER's Telegram bot: `_tg_command` plus /agent. Kept apart from `_tg_command` because
-    the other owner channels share that one and have no agent routing. The owner's Zalo bot uses this too
-    (`_zalo_command`)."""
-    chat_key = str(chat or "default")
-    if cmd == "agent":
-        return await _tg_agent_command(arg, chat_key)
-    result = await _tg_command(cmd, arg, chat, meta)
-    has_reply = isinstance(result, dict) and "reply" in result
-    if cmd in ("reset", "new", "clear"):
-        # The chat's agent conversations live in sessions of their own (`_agent_sess_key`); /reset restarts them too.
-        prefix = chat_key + "@"
-        agent_keys = {key for key in [*_TG_SESS, *_TG_SID_MAP] if str(key).startswith(prefix)}
-        for key in agent_keys:
-            _tg_forget_session(_tg_session(key))
-    elif cmd in ("agents", "help", "menu", "start") and has_reply:
-        result["reply"] += "\n\n" + localefmt.chu(
-            "/agent <tên> - chọn cộng sự trả lời chat này (/agent off: về Naota) · @<tên> <câu hỏi> - hỏi cộng sự một câu",
-            "/agent <name> - pick the partner that answers this chat (/agent off: back to Naota) · "
-            "@<name> <question> - ask a partner once")
-    elif cmd == "status" and has_reply:
-        pin = _TG_AGENT_MAP.get(chat_key)
-        if pin:
-            result["reply"] += "\n" + localefmt.chu(f"Cộng sự: {pin.get('slug')} (/agent off để về Naota)",
-                                                    f"Partner: {pin.get('slug')} (/agent off to go back to Naota)")
-    return result
-
-
-def _tg_inbox_dir(chat=None):
-    """Where files sent over Telegram are saved: inside the sender SESSION's brain (changed with /brain, the default
-    brain otherwise) so the agent can read them straight away."""
-    return str(Path(_brain_root(_tg_brain(chat))) / "inbox" / "telegram")
-
-
-async def _stt_nghe(data, ten="", agent=None):
-    """Turn a channel voice message into text. Keys are read at CALL time on purpose: a key pasted on the Models page
-    works for the very next voice message, while reading it when the bot starts would leave it unused until the next
-    restart with nothing on screen saying so.
-
-    `agent` {brain, slug}: the agent the voice is meant for (a dedicated bot); its own model's vendor listens first.
-    """
-    settings = cfgmod.read_settings()
-    model_cfg = settings.get("model") or {}
-    locale = settings.get("locale") or {}
-    # Language hint: the pinned reply language, else the interface language, else none so Whisper detects it.
-    # reply_lang "auto" must not force "vi" (an English speaker would get a wrong Vietnamese sentence), but ui_lang is
-    # needed in between: reply_lang defaults to "auto", and without the "vi" hint short Vietnamese clips get misheard
-    # as another language and translated into a sentence nobody said, the reason the hint exists at all.
-    lang_code = (lang_registry.chuan_hoa(locale.get("reply_lang") or "")
-                 or lang_registry.chuan_hoa(locale.get("ui_lang") or ""))
-    # Same vocabulary and mishearing fixes as the dashboard mic (nghe_sua), so "Nauta" arrives as "Naota".
-    vocabulary = nghe_sua.fix_vocabulary(settings)
-    # Every ear the owner has is tried in turn (Groq, OpenAI, Gemini, the ChatGPT plan, then offline Whisper from the
-    # Tools page), the main brain's vendor first, the same order as the dashboard mic (voice_ear.order); one missing
-    # or failing hands over to the next (`stt.listen_any`).
-    import local_stt
-    ear = voice_ear.setting(settings)
-    order = voice_ear.order(settings, _ear_brain_provider(settings, agent=agent), "auto" if ear == "off" else ear)
-    chatgpt = await voice_ear.chatgpt_creds() if "chatgpt" in order else {}
-    keys = {
-        "groq": model_cfg.get("groq_api_key") or "",
-        "openai": model_cfg.get("openai_api_key") or "",
-        "gemini": model_cfg.get("gemini_api_key") or "",
-        "chatgpt": chatgpt,
-    }
-    offline = local_stt.transcribe if local_stt.installed() else None
-    heard = await stt.listen_any(data, ten, keys,
-                                 ngon_ngu=lang_registry.get(lang_code).stt if lang_code else "",
-                                 hotwords=nghe_sua.goi_y_whisper(vocabulary), local=offline, order=order)
-    if heard.get("ok") and heard.get("text"):
-        heard["text"] = nghe_sua.sua(heard["text"], vocabulary)
-    return heard
+from telegram_menus import (  # noqa: E402,F401
+    AGENT_MAP as _TG_AGENT_MAP,
+    MODEL_LISTS as _TG_MODEL_LISTS,
+    find_agents as _tg_agent_find,
+    handle_callback as _tg_callback,
+    help_text as _tg_help_text,
+    inbox_dir as _tg_inbox_dir,
+    is_owner_chat as _tg_owner_chat,
+    load_agent_map as _tg_load_agent_map,
+    menu_providers as _tg_providers,
+    model_header as _model_header,
+    models_for as _tg_models_for,
+    owner_answer as _tg_owner_answer,
+    owner_command as _tg_owner_command,
+    owner_precheck as _tg_owner_precheck,
+    provider_for_model as _tg_provider_cho_model,
+    provider_keyboard as _model_provider_kb,
+    provider_label as _tg_prov_label,
+    provider_ready as _tg_prov_ready,
+    read_mention as _tg_agent_mention,
+    route_message as _tg_agent_route,
+    agent_rows as _tg_agent_rows,
+    run_command as _tg_command,
+)
 
 
 # ============================================================
@@ -16488,40 +14666,101 @@ async def _stt_nghe(data, ten="", agent=None):
 _ZALO_BOT = None
 ZALO_CHAT_PREFIX = "zalo:"     # owner_chat of work handed out from Zalo: "zalo:<chat_id>"
 
-# The routes live in two modules: routes/owner_chat_channels.py (the owner's Zalo bot and its pairing queue,
-# Slack/WhatsApp control channels, Telegram status) and routes/bot_webhooks.py (customer-bot webhooks, their setup,
-# /chatbots). What stays here is what main swaps with `global`, plus helpers other parts of main call.
+# Its routes are split over routes/owner_chat_channels.py (the owner's Zalo bot and pairing queue,
+# Slack and WhatsApp control channels, the Telegram status and test) and routes/bot_webhooks.py
+# (customer-bot webhooks, their setup, /chatbots). Only the two bots main swaps with `global` stay.
 import routes.owner_chat_channels as owner_chat_channels   # noqa: E402
 import routes.bot_webhooks as bot_webhooks   # noqa: E402
+from routes.owner_chat_channels import (  # noqa: E402,F401
+    messenger_secrets as _ms_account_secrets,
+    settings_token as _settings_token,
+    setup_error as _setup_error,
+)
+
+
+async def _stt_nghe(data, ten="", agent=None):
+    """A channel voice message as text. Keys are read when the message arrives, not when the bot
+    starts: a key pasted on the Models page then works for the very next voice note instead of
+    lying unused until a restart, with nothing on screen saying so.
+
+    `agent` {brain, slug}: the agent the voice is meant for (a dedicated bot), whose own model's
+    vendor listens first. Kept here with `stt`, which main imports at the top.
+    """
+    settings = cfgmod.read_settings()
+    model_cfg = settings.get("model") or {}
+    prefs = settings.get("locale") or {}
+    # The hint is the pinned reply language, then the interface language, else nothing so that
+    # Whisper detects it. A reply_lang of "auto" must not force "vi" (an English speaker would
+    # get a wrong Vietnamese sentence), yet ui_lang matters in between: reply_lang is "auto" by
+    # default, and short Vietnamese clips without the hint get heard as another language and
+    # turned into a sentence nobody said.
+    hint = lang_registry.chuan_hoa(prefs.get("reply_lang") or "") or lang_registry.chuan_hoa(
+        prefs.get("ui_lang") or "")
+    # The dashboard mic's vocabulary and mishearing fixes (nghe_sua): "Nauta" arrives as "Naota".
+    vocabulary = nghe_sua.fix_vocabulary(settings)
+    # Each ear the owner has gets a turn (Groq, OpenAI, Gemini, the ChatGPT plan, then offline
+    # Whisper from the Tools page), the main brain's vendor first, in the mic's order
+    # (voice_ear.order); a missing or failing one hands over to the next (`stt.listen_any`).
+    import local_stt
+    picked = voice_ear.setting(settings)
+    order = voice_ear.order(settings, _ear_brain_provider(settings, agent=agent),
+                            "auto" if picked == "off" else picked)
+    keys = {
+        "groq": model_cfg.get("groq_api_key") or "",
+        "openai": model_cfg.get("openai_api_key") or "",
+        "gemini": model_cfg.get("gemini_api_key") or "",
+        "chatgpt": await voice_ear.chatgpt_creds() if "chatgpt" in order else {},
+    }
+    offline = local_stt.transcribe if local_stt.installed() else None
+    spoken = lang_registry.get(hint).stt if hint else ""
+    heard = await stt.listen_any(data, ten, keys, ngon_ngu=spoken,
+                                 hotwords=nghe_sua.goi_y_whisper(vocabulary), local=offline,
+                                 order=order)
+    if heard.get("ok") and heard.get("text"):
+        heard["text"] = nghe_sua.sua(heard["text"], vocabulary)
+    return heard
+
+
+def _tailnet_only_warning(url: str) -> str:
+    """A warning when the webhook host is a *.ts.net name (kept here with `parse_url`).
+
+    `tailscale serve` answers only devices in the owner's tailnet, so Zalo and Meta time out
+    (Zalo shows HTTP 408) while a probe from the server itself works and hides the reason."""
+    if not (parse_url(url).hostname or "").lower().endswith(".ts.net"):
+        return ""
+    return localefmt.chu(
+        "Địa chỉ .ts.net của Tailscale chỉ máy trong tailnet của bạn mở được, máy chủ Zalo hay "
+        "Facebook ở ngoài Internet không gọi tới được (Zalo báo lỗi 408). Dùng tên miền riêng "
+        "trỏ vào Naota (Cài đặt, Tên miền) hoặc Cloudflare Tunnel, mở Naota bằng địa chỉ đó rồi "
+        "mở lại form này.",
+        "A Tailscale .ts.net address only opens for devices in your tailnet, so Zalo's or "
+        "Facebook's servers on the Internet cannot reach it (Zalo reports HTTP 408). Point your "
+        "own domain at Naota (Settings, Domain) or use a Cloudflare Tunnel, open Naota through "
+        "that address, then reopen this form.",
+    )
 
 
 def restart_zalo_bot():
-    """Start (or restart) the Zalo bot from settings.zalo_bot, after stopping the running one."""
+    """Stop the running Zalo bot, then start it again from settings.zalo_bot when it is on."""
     global _ZALO_BOT
-    bot_settings = cfgmod.read_settings().get("zalo_bot", {})
-    previous = _ZALO_BOT
-    if previous:
-        previous.stop()
+    wanted = cfgmod.read_settings().get("zalo_bot", {})
+    running = _ZALO_BOT
+    if running:
+        running.stop()
         _ZALO_BOT = None
-    token = bot_settings.get("token")
-    if not (bot_settings.get("enabled") and token):
+    token = wanted.get("token")
+    if not (wanted.get("enabled") and token):
         return False
-    # The transport gets no whitelist: `_zalo_precheck` covers that and also gives out the pairing
-    # code, and doing both would answer a stranger's single message with two refusals.
-    # The owner's messages go to the answer handler, slash commands to the command handler.
+    # No allow list for the transport: `_zalo_precheck` checks it and also hands out the pairing
+    # code, and checking twice would send a stranger two refusals for one message. Messages go to
+    # the answer handler, slash commands to the command handler.
     handlers = (_zalo_answer, _zalo_command)
-    _ZALO_BOT = zalo_bot.ZaloBot(
-        token,
-        "",
-        *handlers,
-        download_dir=_zalo_inbox_dir,
-        precheck_fn=_zalo_precheck,
-        stt_fn=_stt_nghe,
-        download_ok_fn=_zalo_download_ok,
-    )
+    _ZALO_BOT = zalo_bot.ZaloBot(token, "", *handlers, download_dir=_zalo_inbox_dir,
+                                 precheck_fn=_zalo_precheck, stt_fn=_stt_nghe,
+                                 download_ok_fn=_zalo_download_ok)
     _ZALO_BOT.start()
     try:
-        # A dedicated bot still polling this token lets go of it.
+        # A dedicated bot still polling the same token gives it up.
         chatbot_runtime.release_admin_token("zalo")
     except Exception as exc:  # noqa: BLE001 - the admin bot runs either way
         print(f"[zalo release] {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -16529,61 +14768,26 @@ def restart_zalo_bot():
 
 
 def restart_telegram():
-    """(Re)start the owner's Telegram bot from settings.telegram, stopping any running instance first."""
+    """Stop the owner's Telegram bot if it runs, then start it again from settings.telegram."""
     global _TG_BOT
-    conf = cfgmod.read_settings().get("telegram", {})
+    wanted = cfgmod.read_settings().get("telegram", {})
     if _TG_BOT:
         _TG_BOT.stop()
         _TG_BOT = None
-    _TG_SESS.clear()  # a restart starts every conversation afresh
-    if not (conf.get("enabled") and conf.get("token")):
+    _TG_SESS.clear()  # every conversation starts afresh after a restart
+    if not (wanted.get("enabled") and wanted.get("token")):
         return False
-    # The `_tg_owner_*` hooks carry the shared owner turn, slash commands and `@<agent>` / /agent talk.
-    _TG_BOT = TelegramBot(
-        conf["token"],
-        conf.get("chat_id", ""),
-        _tg_owner_answer,
-        _tg_owner_command,
-        _tg_callback,
-        download_dir=_tg_inbox_dir,
-        stt_fn=_stt_nghe,
-        precheck_fn=_tg_owner_precheck,
-    )
+    # The owner hooks carry the shared owner turn, the slash commands and `@<agent>` / /agent.
+    _TG_BOT = TelegramBot(wanted["token"], wanted.get("chat_id", ""), _tg_owner_answer,
+                          _tg_owner_command, _tg_callback, download_dir=_tg_inbox_dir,
+                          stt_fn=_stt_nghe, precheck_fn=_tg_owner_precheck)
     _TG_BOT.start()
     try:
-        # Mirrors `restart_zalo_bot`: hand the admin token back from any customer bot holding it.
+        # As for Zalo: any customer bot holding the admin token hands it back.
         chatbot_runtime.release_admin_token("telegram")
-    except Exception as e:  # noqa: BLE001 - the admin bot keeps running regardless
-        print(f"[telegram release] {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - the admin bot keeps running regardless
+        print(f"[telegram release] {type(exc).__name__}: {exc}", file=sys.stderr)
     return True
-
-
-def _tailnet_only_warning(url: str) -> str:
-    """Warn when the webhook host is a *.ts.net name.
-
-    `tailscale serve` only answers devices inside the owner's tailnet, so Zalo and Meta time out (Zalo shows
-    HTTP 408), while a probe from the server itself works and hides the real reason."""
-    hostname = (parse_url(url).hostname or "").lower()
-    if hostname.endswith(".ts.net"):
-        return localefmt.chu(
-            "Địa chỉ .ts.net của Tailscale chỉ máy trong tailnet của bạn mở được, máy chủ Zalo hay Facebook ở ngoài "
-            "Internet không gọi tới được (Zalo báo lỗi 408). Dùng tên miền riêng trỏ vào Naota (Cài đặt, Tên miền) "
-            "hoặc Cloudflare Tunnel, mở Naota bằng địa chỉ đó rồi mở lại form này.",
-            "A Tailscale .ts.net address only opens for devices in your tailnet, so Zalo's or Facebook's servers on "
-            "the Internet cannot reach it (Zalo reports HTTP 408). Point your own domain at Naota (Settings, Domain) "
-            "or use a Cloudflare Tunnel, open Naota through that address, then reopen this form.",
-        )
-    return ""
-
-
-def _setup_error(message, status: int = 400):
-    """JSON error envelope used by the channel setup routes."""
-    return JSONResponse({"ok": False, "error": message}, status_code=status)
-
-
-def _ms_account_secrets() -> list:
-    """Meta app secrets across the Messenger accounts (frequently the same app for all of them)."""
-    return bot_webhooks.stored_app_secrets("messenger", messenger_bot.split_credentials, "messenger")
 
 
 owner_chat_channels.register(app, owner_chat_channels.OwnerChannelsDeps(
@@ -16592,64 +14796,63 @@ owner_chat_channels.register(app, owner_chat_channels.OwnerChannelsDeps(
     telegram_bot=lambda: _TG_BOT,
     restart_zalo=lambda: restart_zalo_bot(),
     restart_telegram=lambda: restart_telegram(),
-    brain_root=lambda brain: _brain_root(brain),
-    session_brain=lambda chat_id: _tg_brain(chat_id),
-    shared_answer=lambda *args, **kwargs: _tg_answer(*args, **kwargs),
-    owner_answer=lambda *args, **kwargs: _tg_owner_answer(*args, **kwargs),
-    owner_command=lambda *args, **kwargs: _tg_owner_command(*args, **kwargs),
-    owner_precheck=lambda *args, **kwargs: _tg_owner_precheck(*args, **kwargs),
-    local_request=lambda request: _direct_local_request(request),
+    brain_root=lambda name: _brain_root(name),
+    session_brain=lambda chat: _tg_brain(chat),
+    shared_answer=lambda *a, **k: _tg_answer(*a, **k),
+    owner_answer=lambda *a, **k: _tg_owner_answer(*a, **k),
+    owner_command=lambda *a, **k: _tg_owner_command(*a, **k),
+    owner_precheck=lambda *a, **k: _tg_owner_precheck(*a, **k),
+    local_request=lambda req: _direct_local_request(req),
 ))
 bot_webhooks.register(app, bot_webhooks.BotWebhooksDeps(
     setup_error=lambda message, status=400: _setup_error(message, status),
     tailnet_warning=lambda url: _tailnet_only_warning(url),
     messenger_secrets=lambda: _ms_account_secrets(),
     read_md=lambda path: _read_md(path),
-    agents_dir=lambda brain: _agents_dir(brain),
+    agents_dir=lambda name: _agents_dir(name),
     agent_model=lambda brain, slug: _model_cua_agent(brain, slug),
 ))
-# In the route table the Telegram status routes sit between the webhooks and /chatbots.
+# Route table order: the Telegram status routes come between the webhooks and /chatbots.
 owner_chat_channels.register_telegram(app)
 bot_webhooks.register_chatbots(app)
 
-# Old names that tests, restart_zalo_bot and _start_chatbots still read as main.<name>.
+# Old names still read as main.<name> by tests, restart_zalo_bot and _start_chatbots.
 from routes.owner_chat_channels import ZALO_PUSH_MAX_BODY, zalo_push_wake  # noqa: E402,F401
+from routes.owner_chat_channels import (  # noqa: E402,F401
+    PAIRING_MAX as _ZALO_CHO_MAX,
+    PAIRING_QUEUE as _ZALO_CHO,
+    PAIRING_TTL as _ZALO_CHO_TTL,
+    admin_bot_tokens as _admin_bot_tokens,
+    prune_pairing_queue as _zalo_don_cho,
+    zalo_answer as _zalo_answer,
+    zalo_command as _zalo_command,
+    zalo_download_ok as _zalo_download_ok,
+    zalo_inbox_dir as _zalo_inbox_dir,
+    zalo_precheck as _zalo_precheck,
+)
 from routes.bot_webhooks import WEBHOOK_BODY_MAX, chatbot_api_turn, chatbots_list  # noqa: E402,F401
 from routes.bot_webhooks import chatbots_groups, chatbots_people, _chatbots_set_listed, _no_such_bot  # noqa: E402,F401
-_ZALO_CHO = owner_chat_channels.PAIRING_QUEUE
-_ZALO_CHO_MAX = owner_chat_channels.PAIRING_MAX
-_ZALO_CHO_TTL = owner_chat_channels.PAIRING_TTL
-_zalo_don_cho = owner_chat_channels.prune_pairing_queue
-_zalo_answer = owner_chat_channels.zalo_answer
-_zalo_command = owner_chat_channels.zalo_command
-_zalo_precheck = owner_chat_channels.zalo_precheck
-_zalo_download_ok = owner_chat_channels.zalo_download_ok
-_zalo_inbox_dir = owner_chat_channels.zalo_inbox_dir
-_admin_bot_tokens = owner_chat_channels.admin_bot_tokens
-_read_capped_body = bot_webhooks.read_capped_body
-_th_save = bot_webhooks.save_threads_login
-_form_switch_on = bot_webhooks.form_switch_on
+from routes.bot_webhooks import (  # noqa: E402,F401
+    form_switch_on as _form_switch_on,
+    read_capped_body as _read_capped_body,
+    save_threads_login as _th_save,
+)
 
 
-# Customer conversation inbox (Chatbot V2): the `conversations` store collects messages of the
-# dedicated bots and the personal Zalo accounts. Registered right after the chatbot routes, being
-# the read-back side of the same bots.
+# The customer inbox (Chatbot V2): the `conversations` store gathers what the dedicated bots and
+# the personal Zalo accounts receive. Mounted right after the chatbot routes, as the read-back
+# side of the same bots.
 import routes.channels as channels_routes   # noqa: E402
 import routes.conversations as conversations_routes   # noqa: E402
 
-
-def _settings_token(section: str) -> str:
-    return str(cfgmod.read_settings().get(section, {}).get("token", "")).strip()
-
-
-# One channel/account API for every channel, driven by the `channels` registry.
+# One channel and account API for every channel, driven by the `channels` registry.
 channels_routes.register(app, channels_routes.ChannelsDeps(
     bot_status=chatbot_runtime.status,
     main_bot_token=lambda: _settings_token("telegram"),
     main_zalo_token=lambda: _settings_token("zalo_bot"),
 ))
-# A token change reloads the poller; removing a bot's last account must also stop it for real,
-# or it keeps calling the platform with a deleted token until the server restarts.
+# A token change reloads the poller, and removing a bot's last account really stops it, or it
+# would keep calling the platform with a deleted token until a server restart.
 channels_routes._DEPS.restart_bot = chatbot_runtime.start_bot
 channels_routes._DEPS.stop_bot = chatbot_runtime.stop_bot
 conversations_routes.register(app, conversations_routes.ConversationsDeps(
@@ -16665,22 +14868,12 @@ conversations_routes.register(app, conversations_routes.ConversationsDeps(
     pos_specs=_order_pos_specs,
     pos_call=_order_pos_call,
 ))
-
-
-@app.on_event("startup")
-async def _inbox_live():
-    """Push `conversations_changed` to open pages whenever a customer chat changes, so the inbox
-    refreshes on change rather than polling every 5 seconds (server/inbox_live.py)."""
-    import inbox_live
-
-    # Keep a strong reference: the loop itself only holds tasks weakly.
-    app.state.inbox_live_task = asyncio.create_task(
-        inbox_live.run(_CHAT_RUNTIME.publish, ui_bridge.has_clients)
-    )
+# Startup: open inbox pages hear about every customer chat change (server/inbox_live.py).
+owner_chat_channels.register_inbox_live(app, lambda: _CHAT_RUNTIME)
 
 
 # Coding page: repo registry, session bindings, worktrees and checkpoints. `coding_store` needs
-# nothing from main; the chat path calls `coding_store.cwd_cua_phien` for the engine's folder.
+# nothing from main; the chat path asks `coding_store.cwd_cua_phien` for the engine's folder.
 import routes.coding as coding_routes   # noqa: E402
 coding_routes.register(app, coding_routes.CodingDeps(
     brain_keys=_brain_keys,
@@ -16688,257 +14881,31 @@ coding_routes.register(app, coding_routes.CodingDeps(
     brain_root=lambda b: str(_brain_root(b))))
 
 # GitHub in chat (github-trong-chat-spec): the built-in connection, per-brain repo clones kept
-# outside the brain tree, and the repos attached to each conversation.
+# outside the brain tree, and the repos hung on each conversation. What github_work needs from
+# the app (news delivery, fix rounds, PR details, cross reviewers) is in github_watch.py.
 import routes.github as github_routes   # noqa: E402
 github_routes.register(app, github_routes.GitHubDeps(brain_root=lambda b: str(_brain_root(b))))
 import github_work   # noqa: E402
-# Gate results (and later PR and CI news) are delivered to the chat that owns the repo and to the inbox.
-def _github_team(sid: str):
-    """Team owning chat `sid` (repos can be attached to team chats), or None."""
-    try:
-        if _TEAM_API.exists():
-            return _TEAM_API.teams().by_session(sid)
-    except Exception:  # noqa: BLE001 - no team store, or not a team chat
-        pass
-    return None
+import github_watch   # noqa: E402
 
+github_watch.configure(globals())
+from github_watch import (  # noqa: E402,F401
+    notify as _github_notify,
+    reviewer_label as _github_reviewer_label,
+    reviewer_spec as _github_reviewer_spec,
+    reviewers as _github_reviewers,
+    start_turn as _github_start_turn,
+    team_of as _github_team,
+)
 
-async def _github_notify(sid: str, text: str, ok: bool):
-    """Deliver a conversation's GitHub news. Team chats get a system line in the team thread (a normal
-    message would appear without a sender) plus the inbox; other chats go through _notify_owner."""
-    chat_key = f"{WEB_CHAT_PREFIX}{sid}"
-    team = await asyncio.to_thread(_github_team, sid)
-    if team is None:
-        return await _notify_owner(chat_key, text, label="GitHub", source="github", quiet=bool(ok))
-    try:
-        poster = _TEAM_API.runner()._post
-        await asyncio.to_thread(poster, team, text, author_kind="system", meta={"kind": "github"})
-    except Exception as e:  # noqa: BLE001 - the inbox copy below still lands
-        print(f"[team github notify] {type(e).__name__}: {e}", file=sys.stderr)
-    await _bo_vao_hom_thu(chat_key, text, kind="report", label="GitHub", source="github",
-                          quiet=bool(ok), brain=team.get("brain_id") or "")
-    return True, ""
-
-
+# Gate results, and later PR and CI news, go to the chat that owns the repo and to the inbox.
 github_work.configure(notify=_github_notify)
-
-
-def _hold_push_task(coro):
-    """Start `coro` as a task held in _PUSH_TASKS until it finishes."""
-    task = asyncio.create_task(coro)
-    _PUSH_TASKS.add(task)
-    task.add_done_callback(_PUSH_TASKS.discard)
-    return task
-
-
-async def _github_start_turn(sid: str, text: str) -> bool:
-    """Run a fix round as the chat's next turn (same worktree and engine) via the follow-up opener the
-    WebSocket handler registered in `_NOI_TIEP_WEB`, which waits for the chat to go idle. Returns False
-    when no opener exists in this process (e.g. after a restart) so github_work asks the person instead."""
-    chat_id = str(sid or "")
-    team = await asyncio.to_thread(_github_team, chat_id)
-    if team is not None:
-        return await _github_team_fix(team, text)
-    opener = _NOI_TIEP_WEB.get(chat_id)
-    if opener is None:
-        return False
-    _hold_push_task(opener(text, 0))
-    return True
-
-
-async def _github_team_fix(team: dict, text: str) -> bool:
-    """Give a team chat's fix round to the team as a job, as if the owner assigned it: the leader plans,
-    a member fixes in the same worktree, and finishing the job pushes again (`_team_job_done`). A hash of
-    the round text is the client_msg_id, so a repeat never spawns a second job. False if no job was taken."""
-    if team.get("status") == "archived":
-        return False
-    digest = hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
-    msg_id = "github:" + digest[:24]
-    origin = {"correlation_id": msg_id, "kenh": "github"}
-    runner = _TEAM_API.runner
-    try:
-        submitted = await asyncio.to_thread(
-            lambda: runner().submit(team["team_id"], text, as_job=True, client_msg_id=msg_id, via=origin)
-        )
-    except Exception as e:  # noqa: BLE001 - github_work falls back to asking the person
-        print(f"[team github fix] {type(e).__name__}: {e}", file=sys.stderr)
-        return False
-    if not submitted.get("task_id"):
-        return False
-    if submitted.get("created"):
-        _TEAM_API.kick()
-    return True
-
-
-def _latest_person_request(store, sid: str) -> str:
-    """Newest message the person typed in `sid`, skipping the fix rounds Naota itself opened."""
-    try:
-        history = store.get_messages(sid) or []
-        for message in reversed(history):
-            if message.get("role") != "user":
-                continue
-            text = chat_recall.strip_block(str(message.get("content") or "")).strip()
-            if text and not text.startswith("[Naota GitHub]"):
-                return text
-    except Exception:  # noqa: BLE001
-        pass
-    return ""
-
-
-def _github_session_info(sid: str) -> dict:
-    """Chat title, the person's latest request and the engine/model in use, for PRs, reviews and metrics.
-
-    `task` comes from the latest message (not the title), since one chat can carry several jobs."""
-    store = get_store()
-    session = store.get_session(sid) or {}
-    request_text = _latest_person_request(store, sid)
-    main_model = (cfgmod.read_settings().get("model") or {}).get("main") or {}
-    return {
-        "title": session.get("title") or "",
-        "task": request_text[:2000],
-        "engine": session.get("pinned_provider") or main_model.get("provider") or "",
-        "model": session.get("pinned_model") or main_model.get("model") or "",
-    }
-
-
-def _github_reviewer_spec(provider: str, settings: dict = None) -> dict:
-    """Model and effort for a cross review on `provider`: the background model when that card is the
-    background one, else what the Models page card has. An empty model used to fall back to the provider's
-    built-in default, which on Groq was a retired model the owner never picked (404)."""
-    conf = cfgmod.read_settings() if settings is None else settings
-    models = conf.get("model", {}) or {}
-    background = model_routing.background_spec(models)
-    if background.get("provider") == provider and background.get("model"):
-        chosen, effort = background["model"], background.get("reasoning")
-    else:
-        card = model_routing.profile(models, provider)
-        chosen, effort = card.get("model") or "", card.get("reasoning")
-    return {"provider": provider, "model": chosen, "reasoning": model_routing.level_or_default(effort)}
-
-
-def _github_reviewer_label(provider: str, model: str = "") -> str:
-    """Chat-line name such as "groq (openai/gpt-oss-120b)", so the owner knows exactly who reviewed."""
-    try:
-        shown = model or _github_reviewer_spec(provider).get("model") or ""
-    except Exception:  # noqa: BLE001 - never let a label break the review
-        shown = ""
-    if not shown:
-        return provider
-    return f"{provider} ({shown})"
-
-
-async def _github_review_ask(prompt: str, provider: str, model: str = "") -> str:
-    """Cross review (spec 10): a single text-only turn on exactly `provider`, without tools and in an empty
-    folder, like the group-chat judge, because the diff is someone else's code."""
-    sandbox = _reply_policy_sandbox_engine(
-        "Bạn là người review code độc lập. Chỉ trả về đúng khuôn JSON được yêu cầu.",
-        "gh-review",
-        cwd_name="gh_review_cwd",
-    )
-    spec = _github_reviewer_spec(provider)
-    if model:
-        spec["model"] = model  # the chat's own engine reviewing its own work keeps the chat's model
-    swapped = aux_engine.swap(sandbox, mode="suggest", tag="gh-review", spec=spec, codex_profile=_write_codex_profile)
-    engine, info = resonance.pick_text_only_link(
-        aux_engine.strip_tools(swapped, sandbox), sandbox, spec, aux_engine._FallbackChain
-    )
-    if engine is None:
-        raise RuntimeError(str((info or {}).get("reason") or "reviewer not available"))
-    answer = ""
-    async for event in engine.query(prompt):
-        kind = event.get("type")
-        if kind == "error":
-            raise RuntimeError(str(event.get("content") or "engine error")[:200])
-        if kind == "final":
-            answer = event.get("content", "") or ""
-    return answer
-
-
-def _reviewer_usable(provider: str, conf: dict, models: dict) -> bool:
-    """True when `provider` can run a text-only review now: available, Claude (with its binary) or an API
-    provider, and not resting out of quota. Unknown quota state counts as usable."""
-    try:
-        available, _reason = aux_engine.availability({"provider": provider}, conf)
-    except Exception:
-        available = False
-    if not available:
-        return False
-    if provider == aux_engine.CLAUDE:
-        if not aux_engine._co_binary(provider):
-            return False
-    elif provider not in aux_engine.API_PROVIDERS:
-        return False
-    try:
-        if _provider_def(provider) and not _route_ready(models, provider):
-            return False  # every key, or the plan, is out of quota for now
-    except Exception:  # noqa: BLE001 - let the review turn report the provider's own error
-        pass
-    return True
-
-
-def _github_reviewers() -> list:
-    """Providers able to review right now, in Models page order.
-
-    Only Claude (sandboxed behind its tool gate) and API providers (`no_tools`) qualify: Codex, Grok and
-    Antigravity keep native shell and file tools, which `resonance.pick_text_only_link` refuses for a
-    stranger's diff. Cards resting out of quota are skipped too."""
-    conf = cfgmod.read_settings()
-    models = conf.get("model", {}) or {}
-    candidates = []
-    try:
-        # After the chat's own engine, the background model is the one the owner chose for unattended work.
-        candidates.append(model_routing.background_spec(models)["provider"])
-        candidates.extend(x for x in (model_routing.stored_order(models) or []) if isinstance(x, str))
-    except Exception:
-        candidates = []
-    candidates.extend([aux_engine.CLAUDE, aux_engine.CODEX, *aux_engine.API_PROVIDERS])
-    picked = []
-    for provider in candidates:
-        if provider not in picked and _reviewer_usable(provider, conf, models):
-            picked.append(provider)
-    return picked
-
-
-github_work.configure(start_turn=_github_start_turn, session_info=_github_session_info,
-                      review=_github_review_ask, reviewers=_github_reviewers, reviewer_label=_github_reviewer_label,
-                      brain_root=lambda b: str(_brain_root(b)))
+github_work.configure(start_turn=_github_start_turn, session_info=github_watch.session_info,
+                      review=github_watch.review_ask, reviewers=_github_reviewers,
+                      reviewer_label=_github_reviewer_label, brain_root=lambda b: str(_brain_root(b)))
 github_routes._DEPS.busy_jobs = github_work.busy_jobs
-
-
-@app.on_event("startup")
-async def _github_watcher():
-    """Follow each pushed commit's CI and PR until they settle (github_work.run_watcher)."""
-    _PUSH_TASKS.add(asyncio.create_task(github_work.run_watcher()))
-
-
-@app.post("/telegram/test")
-async def telegram_test():
-    """Send a test message to EVERY whitelisted chat ID and name the ones that failed (e.g. Start not pressed)."""
-    conf = cfgmod.read_settings().get("telegram", {})
-    targets = tg_parse_ids(conf.get("chat_id"))
-    if not (conf.get("token") and targets):
-        return {"ok": False, "error": localefmt.chu("Thiếu token hoặc chat ID (lưu trước đã)",
-                                                    "Missing token or chat ID (save them first)")}
-    import httpx
-
-    endpoint = f"https://api.telegram.org/bot{conf['token']}/sendMessage"
-    greeting = "✅ Naota Telegram đã kết nối. Nhắn câu hỏi bất kỳ nhé."
-    delivered = 0
-    failures = []
-    try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            for chat in targets:
-                try:
-                    reply = (await client.post(endpoint, json={"chat_id": chat, "text": greeting})).json()
-                    if not reply.get("ok"):
-                        failures.append(f"{chat}: {reply.get('description', localefmt.chu('lỗi', 'error'))}")
-                        continue
-                    delivered += 1
-                except Exception as e:
-                    failures.append(f"{chat}: {type(e).__name__}")
-    except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
-    return {"ok": delivered > 0, "sent": delivered, "total": len(targets), "error": "; ".join(failures)[:300]}
+github_watch.register(app)   # startup: follow each pushed commit's CI and PR
+owner_chat_channels.register_telegram_test(app)   # POST /telegram/test
 
 
 # ------------------------------------------------------------------

@@ -394,7 +394,7 @@ def main_test(patcher, tmp) -> None:
         < do_turn_src.index('_persist_limit_notice(t.store, t.sid'),
     )
     check('a turn that keeps its route releases the held frames', 'await t.ws.flush()' in do_turn_src)
-    telegram_src = between('async def _tg_answer(text', 'async def _tg_answer_engine(')
+    telegram_src = between('async def _tg_answer(text', 'async def answer_engine(')
     # Since 2026-11-12 the loop also moves on after a lost sign-in
     # (tests/python/test_signin_loss_route.py), and there a bot moves too. On
     # quota, a customer bot only moves when its own switch is on

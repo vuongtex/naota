@@ -119,8 +119,8 @@ def check_drop_engine_files():
 
 def check_engine_core():
     source = main_family_source()
-    start = source.index('async def _tg_answer_engine(')
-    core = source[start : source.index('async def _tg_help_text(')]
+    start = source.index('async def answer_engine(')
+    core = source[start : source.index('async def help_text(')]
     # Codex, Claude Code, the API engines and Antigravity CLI with Grok Build all answer through
     # `_engine_reply`, the single place where turn files are collected.
     collects = core.count('collect_turn_files(')

@@ -525,7 +525,7 @@ check(
     'lõi một lượt nhận tham số bot',
     'async def _tg_answer(text, meta=None, progress=None' in MAIN_SRC and 'bot=None' in MAIN_SRC,
 )
-check('có bot thì rẽ sang đường riêng', 'return await _bot_tra_loi(' in MAIN_SRC)
+check('có bot thì rẽ sang đường riêng', 'return await host._bot_tra_loi(' in MAIN_SRC)
 
 # A bot lives INSIDE one brain: the Agent it uses and the documents it reads are the same place.
 # The UI no longer asks for a brain (the page belongs to the open brain), so the server has to keep

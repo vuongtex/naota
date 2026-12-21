@@ -83,7 +83,7 @@ class CallLanguageTests(unittest.TestCase):
 
     def test_main_passes_the_call_language_through_meta(self):
         main_source = main_family_source()
-        self.assertIn('channel_default=_ngon_ngu_cuoc_goi(meta),', main_source)
+        self.assertIn('channel_default=host._ngon_ngu_cuoc_goi(meta),', main_source)
         # Since 2026-11-15 (owner) Zalo owner chats follow whoever writes instead of forcing Vietnamese.
         self.assertNotIn('"vi" if channel == "zalo"', main_source)
         self.assertIn('meta={"chat_id": circuit, "call_lang": call_lang}', main_source)

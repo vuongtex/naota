@@ -3,12 +3,14 @@
 - The Zalo Bot (official API). Its turns run through the same owner core as Telegram, under the
   key `zalo:<chat id>`, and a stranger who writes to it is parked in a pairing queue.
 - Slack and WhatsApp control channels (server/owner_channels.py holds their logic).
-- The status and restart routes of the Telegram and Zalo bots.
+- The status, restart and test routes of the Telegram and Zalo bots.
+- Small helpers main.py lends to the customer-bot setup routes, and the inbox's live push.
 
 The bot objects themselves live in main.py (`_TG_BOT`, `_ZALO_BOT`), because main swaps them with
 `global` in `restart_telegram` / `restart_zalo_bot`; this module only sees them through `deps`.
 """
 
+import asyncio
 import json
 import secrets
 import time
@@ -22,7 +24,9 @@ from fastapi.responses import JSONResponse
 
 import config as cfgmod
 import localefmt
+import messenger_bot
 import owner_channels
+import ui_bridge
 import zalo_personal_channel
 import zalo_push
 from routes import bot_webhooks
@@ -388,3 +392,86 @@ def register_telegram(app) -> None:
     """Mount the Telegram status routes. Kept apart from `register` because in the route table
     they sit after the customer-bot webhooks (routes/bot_webhooks.py)."""
     app.include_router(telegram_router)
+
+
+# ---- The Telegram test message ----
+TELEGRAM_API = 'https://api.telegram.org/bot{token}/sendMessage'
+TELEGRAM_GREETING = '✅ Naota Telegram đã kết nối. Nhắn câu hỏi bất kỳ nhé.'
+
+
+async def _telegram_greet(client, endpoint: str, chat: str) -> str:
+    """'' when Telegram took the greeting for `chat`, else "<chat>: <reason>"."""
+    try:
+        sent = await client.post(endpoint, json={'chat_id': chat, 'text': TELEGRAM_GREETING})
+        answer = sent.json()
+    except Exception as error:
+        return f'{chat}: {type(error).__name__}'
+    if answer.get('ok'):
+        return ''
+    return f"{chat}: {answer.get('description', localefmt.chu('lỗi', 'error'))}"
+
+
+async def send_test_message():
+    """Greet every chat ID on the allow list; the reply names the chats that failed."""
+    conf = cfgmod.read_settings().get('telegram', {})
+    chats = parse_chat_ids(conf.get('chat_id'))
+    if not (conf.get('token') and chats):
+        return {'ok': False, 'error': localefmt.chu('Thiếu token hoặc chat ID (lưu trước đã)',
+                                                    'Missing token or chat ID (save them first)')}
+    import httpx
+
+    endpoint = TELEGRAM_API.format(token=conf['token'])
+    problems = []
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            for chat in chats:
+                problem = await _telegram_greet(client, endpoint, chat)
+                if problem:
+                    problems.append(problem)
+    except Exception as error:
+        return {'ok': False, 'error': f'{type(error).__name__}: {error}'}
+    delivered = len(chats) - len(problems)
+    return {'ok': delivered > 0, 'sent': delivered, 'total': len(chats),
+            'error': '; '.join(problems)[:300]}
+
+
+def register_telegram_test(app) -> None:
+    """Mount POST /telegram/test; in the route table it comes after the GitHub routes."""
+
+    @app.post('/telegram/test')
+    async def telegram_test():
+        """Send a test message to EVERY whitelisted chat ID and name the ones that failed (e.g. Start not pressed)."""
+        return await send_test_message()
+
+
+# ---- Helpers for the customer-bot setup routes (main.py hands them to routes/bot_webhooks.py) ----
+def setup_error(message, status: int = 400):
+    """The JSON error envelope of the channel setup routes."""
+    return JSONResponse({'ok': False, 'error': message}, status_code=status)
+
+
+def messenger_secrets() -> list:
+    """Meta app secrets of every Messenger account (often one app for all of them)."""
+    return bot_webhooks.stored_app_secrets('messenger', messenger_bot.split_credentials,
+                                           'messenger')
+
+
+def settings_token(section: str) -> str:
+    """The saved bot token of a settings section ("telegram", "zalo_bot"), trimmed."""
+    return str(cfgmod.read_settings().get(section, {}).get('token', '')).strip()
+
+
+# ---- Live push of the customer inbox ----
+def register_inbox_live(app, chat_runtime: Callable[[], Any]) -> None:
+    """Add the startup hook that pushes `conversations_changed` to open pages whenever a
+    customer chat changes, so the inbox refreshes on change instead of polling every five
+    seconds (server/inbox_live.py). `chat_runtime` returns main's live chat runtime."""
+
+    @app.on_event("startup")
+    async def _inbox_live():
+        import inbox_live
+
+        # The loop only holds tasks weakly, so the app keeps a strong reference.
+        app.state.inbox_live_task = asyncio.create_task(
+            inbox_live.run(chat_runtime().publish, ui_bridge.has_clients))
+

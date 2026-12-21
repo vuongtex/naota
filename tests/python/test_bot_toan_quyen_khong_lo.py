@@ -78,7 +78,7 @@ check(
 # 2. The wiring inside the engine core.
 main_code = main_family_source()
 engine_core = main_code[
-    main_code.index('async def _tg_answer_engine(') : main_code.index('async def _tg_help_text(')
+    main_code.index('async def answer_engine(') : main_code.index('async def help_text(')
 ]
 # All branches (Codex, Claude Code, the API engines, Antigravity CLI, Grok Build) reply via one helper.
 reply_returns = engine_core.count('return _engine_reply(')

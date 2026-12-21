@@ -337,10 +337,10 @@ main._schedule_cancel_action = real_cancel_action
 # 4. The source: no place left that pins "dashboard" for other channels
 # ------------------------------------------------------------------
 main_source = main_family_source()
-outside_turn = main_source[main_source.index('async def _tg_answer_engine') :]
+outside_turn = main_source[main_source.index('async def answer_engine') :]
 check(
     'an outside-channel turn passes the channel VARIABLE to the shortcut',
-    'root = _brain_root(brain)' in outside_turn
+    'root = host._brain_root(brain)' in outside_turn
     and '_FAST_PATH.prepare, runtime_trace, text, root, channel, prov' in outside_turn,
 )
 check(

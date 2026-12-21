@@ -179,7 +179,7 @@ check(
     bot_branch in answer_src
     and '    return _chat_provider_kenh(mcfg, channel, str(chat_id))' in answer_src,
 )
-callback_src = main_src.split('async def _tg_callback(', 1)[1].split('\nasync def _tg_command(', 1)[
+callback_src = main_src.split('async def handle_callback(', 1)[1].split('\nasync def run_command(', 1)[
     0
 ]
 check(
