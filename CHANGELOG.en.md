@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.161.0] - 2026-12-21
+### Security
+- **Closer to Vietnamese law for bots and messages to customers.** Details in progress.
+
 ## [1.160.1] - 2026-12-19
 ### Fixed
 - **Share pages no longer hang when a note has a line starting with |.** That line now shows as plain text and the page opens normally.

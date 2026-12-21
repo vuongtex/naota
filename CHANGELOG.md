@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.161.0] - 2026-12-21
+### Bảo mật
+- **Đúng luật Việt Nam hơn cho bot và tin gửi khách.** Chi tiết đang viết.
+
 ## [1.160.1] - 2026-12-19
 ### Sửa lỗi
 - **Trang chia sẻ không còn bị treo khi ghi chú có dòng bắt đầu bằng dấu |.** Dòng đó giờ hiện như chữ thường, trang mở ra bình thường.
