@@ -33,6 +33,14 @@ dạng nhị phân (ảnh, âm thanh, nén, tài liệu), trình nạp plugin, m
 - Độ dài bộ đệm truyền qua FFI không khớp; ai giải phóng bộ nhớ không rõ.
 - Chuỗi từ ngôn ngữ cấp cao chứa byte 0 bị cắt khi sang C, làm lệch kiểm tra.
 - Gọi lại (callback) từ mã gốc khi đối tượng phía trên đã bị thu gom.
+- Ngoại lệ hay panic chạy xuyên qua ranh giới FFI (C++ ném qua C, Rust panic qua `extern "C"`):
+  hành vi không xác định, khoá hay bộ nhớ bỏ dở ở trạng thái hỏng.
+- Bộ đệm hay struct truyền sang phía bên kia mà chưa khởi tạo hết, làm lộ byte cũ trong bộ nhớ.
+
+### JIT và mã sinh lúc chạy
+- Trình biên dịch JIT, bộ dịch regex hay bytecode tự viết: kiểm biên ở trình thông dịch nhưng mã
+  máy sinh ra bỏ qua, hoặc ngược lại; hai đường cho kết quả khác nhau với cùng dữ liệu.
+- Vùng nhớ vừa ghi được vừa chạy được; mã sinh từ dữ liệu người dùng mà không kiểm lại sau tối ưu.
 
 ### Nạp file nhị phân và thời gian chạy
 - Nạp plugin, thư viện động theo đường dẫn người dùng ghi được.
