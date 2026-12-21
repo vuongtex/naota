@@ -1,7 +1,13 @@
 name: Build & Publish Docker image (GHCR)
 
-# Mỗi lần push lên main → build image Docker và đẩy lên GitHub Container Registry
+# Push lên main có SỐ PHIÊN BẢN MỚI → build image Docker và đẩy lên GitHub Container Registry
 # (ghcr.io/vuongtex/naota). Hostinger Docker Manager / VPS chỉ cần PULL image này.
+#
+# CHỈ XUẤT BẢN KHI CÓ BẢN MỚI (anh Vương chốt 21/12/2026): máy khách chỉ được lên bản mới khi
+# chính khách bấm Cập nhật. Trước đây mọi lần merge vào main đều đẩy lại :latest và GHI ĐÈ luôn
+# tag số phiên bản đang có, nên một máy khách dựng lại container (Redeploy, compose up) là nhận
+# mã mới mà vẫn mang số bản cũ. Giờ tag số phiên bản đã có trên GHCR thì bỏ qua cả lần build:
+# merge không tăng VERSION không đổi image nào cả.
 on:
   push:
     branches: [main]
@@ -32,13 +38,36 @@ jobs:
       - name: Read app version
         run: echo "APP_VERSION=$(cat VERSION | tr -d ' \n\r')" >> "$GITHUB_ENV"
 
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Số phiên bản này đã xuất bản rồi thì không build, không đẩy gì: :latest và tag số bản
+      # giữ nguyên image cũ, máy khách không nhận mã mới khi chưa có bản mới.
+      - name: Publish only a new version
+        shell: bash
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$APP_VERSION" > /dev/null 2>&1; then
+            echo "PUBLISH=false" >> "$GITHUB_ENV"
+            echo "Bản $APP_VERSION đã có trên GHCR: không xuất bản lại, máy khách giữ nguyên." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "PUBLISH=true" >> "$GITHUB_ENV"
+            echo "Xuất bản bản mới $APP_VERSION." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: docker/setup-buildx-action@v3
+        if: env.PUBLISH == 'true'
 
       - uses: actions/setup-node@v4
+        if: env.PUBLISH == 'true'
         with:
           node-version: '22'
 
       - name: Resolve current Codex CLI version
+        if: env.PUBLISH == 'true'
         shell: bash
         run: |
           version="$(npm view @openai/codex@latest version)"
@@ -50,6 +79,7 @@ jobs:
       # gha giữ nguyên lớp npm cũ mãi và ảnh mới vẫn mang Claude Code cũ. Model mới (Sonnet 5.5)
       # vì thế không bao giờ tới VPS. Truyền số phiên bản thật thì lớp đổi khi có bản mới.
       - name: Resolve current Claude Code version
+        if: env.PUBLISH == 'true'
         shell: bash
         run: |
           version="$(npm view @anthropic-ai/claude-code@latest version)"
@@ -57,14 +87,8 @@ jobs:
           echo "CLAUDE_CLI_VERSION=$version" >> "$GITHUB_ENV"
           echo "Claude Code: $version" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Login to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Build & push
+        if: env.PUBLISH == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
