@@ -24,6 +24,7 @@ Those five points, simulated:
 """
 
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 
 import os
 import re
@@ -374,7 +375,7 @@ check(
     all(f'{key}: lambda: _build_{builder}(' in aux_text for key, builder in LINK_BUILDERS)
     and STEP_LEVEL_CALL in aux_text,
 )
-main_text = server_source('main.py')
+main_text = main_family_source()
 check(
     "a workflow step on an API model carries the assistant's level (was always 'off')",
     '"reasoning": effort(reasoning)})' in main_text

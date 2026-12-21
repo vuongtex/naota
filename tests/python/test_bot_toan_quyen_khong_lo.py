@@ -12,7 +12,7 @@ path were built with only the owner in mind:
      changing the owner's own brain.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -76,7 +76,7 @@ check(
 )
 
 # 2. The wiring inside the engine core.
-main_code = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_code = main_family_source()
 engine_core = main_code[
     main_code.index('async def _tg_answer_engine(') : main_code.index('async def _tg_help_text(')
 ]

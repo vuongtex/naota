@@ -11,8 +11,7 @@ answers with an even bigger one, which the provider then rejects.
 That is the very case that stopped Naota on a 12,000 TPM Groq plan when a turn
 needed 21,446 tokens."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import inspect
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import shutil
 import sys
@@ -197,9 +196,9 @@ expect(
 
 # The caller in main must REALLY handle the reject action, or all of the above means nothing:
 # a plan returning reject while the caller still treats "anything but use" as legacy.
-import main  # noqa: E402
+import main  # noqa: E402,F401  (nạp main như trước)
 
-main_src = inspect.getsource(main)
+main_src = main_family_source()
 reject_at = main_src.find('await _gateway_refusal(t, plan.rejection_message, "quota.rejected"')
 use_at = main_src.find('system = (plan.system_prompt if plan.action == "use" and not t.persona')
 expect('main có nhánh riêng cho action reject', reject_at != -1)

@@ -17,7 +17,7 @@ Chạy: .venv/Scripts/python.exe tests/python/test_engine_ngang_quyen.py
 import contextlib
 import re
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - nạp server/ vào sys.path
 
 import config  # noqa: E402
 import connect_health as health  # noqa: E402
@@ -127,7 +127,7 @@ def read(*parts):
 CLAUDE_MD = read('CLAUDE.md')
 CONSOLE_JS = read('dashboard', 'console.js')
 INDEX = read('dashboard', 'index.html')
-MAIN_PY = read('server', 'main.py')
+MAIN_PY = main_family_source()
 README = read('docs', 'i18n', 'vi', 'README.md')
 DOC10 = read('docs', '10-models-va-engine.md')
 DOC01 = read('docs', '01-bat-dau-thiet-lap.md')

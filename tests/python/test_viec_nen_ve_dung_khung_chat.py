@@ -12,7 +12,7 @@ The audit (see test_viec_nen_khong_moc_lung_tung.py) left two items, done here:
    NAOTA_VIEC block like Kanban jobs so the chat box can draw a card.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import os
@@ -72,7 +72,7 @@ later = time.time() + ldc.TUOI_TOI_DA + 10
 check('a turn stuck too long is cleaned out', guess(BRAIN_A, now=later) == '' and not ldc._DANG)
 check('an empty chat_id is not recorded', ldc.bat_dau('', BRAIN_A) and not ldc._DANG)
 
-MAIN = server_file('main.py')
+MAIN = main_family_source()
 turn = between(MAIN, '        async def run_turn(', '        async def run_workflow_turn(')
 check(
     'run_turn records itself at the start',

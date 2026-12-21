@@ -21,7 +21,7 @@ What this file covers:
      to the main model.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -630,7 +630,7 @@ def _workflow_and_team(mp):
     _forget_marks()
 
     # Source wiring: both step runners build engines through `_step_run`; `_mk` reads the mark.
-    src = (SERVER / 'main.py').read_text(encoding='utf-8')
+    src = main_family_source()
     check(
         'wiring: both workflow step runners go through _step_run',
         src.count('async for ev in _step_run(') == 2,

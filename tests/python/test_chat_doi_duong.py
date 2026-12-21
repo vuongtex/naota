@@ -20,7 +20,7 @@ It also checks the next-route picker, the Telegram path, and the wiring in the
 source.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -368,7 +368,7 @@ def main_test(patcher, tmp) -> None:
     )
 
     # Part 6: wiring in the source.
-    main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_src = main_family_source()
 
     def between(start, end):
         return main_src[main_src.index(start) : main_src.index(end)]

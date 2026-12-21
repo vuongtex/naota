@@ -15,7 +15,7 @@ Khách -> Hội thoại -> Tin, và trang Hội thoại mở ra đọc lại đ�
    tên ở bảng thread, tin chính chủ gửi là tin người thật, con trỏ được nhớ và gửi lại.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - đưa server/ vào sys.path
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - đưa server/ vào sys.path
 import asyncio
 import os
 import sys
@@ -444,7 +444,7 @@ expect(
     'router có đủ đường: danh sách, tin, đã đọc, chế độ, kênh, bật Zalo',
     all(path in router_source for path in REQUIRED_PATHS) and not hasattr(rc, 'main'),
 )
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 expect(
     'main.py đăng ký router, bật vòng Zalo lúc khởi động và dừng lúc tắt',
     all(

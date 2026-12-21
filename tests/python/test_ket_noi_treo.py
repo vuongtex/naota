@@ -11,7 +11,7 @@ Three areas are covered:
   never leaves CONNECTING.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -223,7 +223,7 @@ check(
     'options = await asyncio.to_thread(self._options)' in sdk_source
     and 'options = self._options()' not in sdk_source,
 )
-main_source = read_source('server/main.py')
+main_source = main_family_source()
 check(
     'the chat socket hands chat_runtime a hook that closes it',
     '_CHAT_RUNTIME.add_client(client_id, send_client, _drop_client)' in main_source,

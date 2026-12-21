@@ -16,7 +16,7 @@ What must hold:
    (/auth/logout).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import os
 import tempfile
@@ -77,7 +77,7 @@ check(
 )
 
 # The HTTP auth guard in main.py does the renewing.
-main_source = open(os.path.join(SERVER, 'main.py'), encoding='utf-8').read()
+main_source = main_family_source()
 guard_body = main_source[
     main_source.index('async def _auth_guard') : main_source.index('def _bearer(')
 ]

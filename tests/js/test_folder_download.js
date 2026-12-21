@@ -11,6 +11,7 @@
    While waiting, the note also shows a true percentage: the page polls the server for the bytes
    packed so far and compares them with the measured folder size (part 7 below). */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const REPO = path.join(__dirname, '../..');
@@ -205,7 +206,7 @@ async function partNormalRun() {
   check(
     'the token fits the pattern the server checks',
     /^[a-z0-9]{4,16}$/.test(token) &&
-      /_ZIP_TOKEN_RE = re\.compile\(r"\[a-z0-9\]\{4,16\}"\)/.test(readRepoFile('server/main.py')),
+      /_ZIP_TOKEN_RE = re\.compile\(r"\[a-z0-9\]\{4,16\}"\)/.test(mainFamilySource()),
     token,
   );
   check(
@@ -595,7 +596,7 @@ async function partProgress(consoleCss) {
       /\.dl-note \.dl-bar \{[^}]*flex: 1;/.test(consoleCss) &&
       /\.dl-note \.dl-bar i \{[^}]*transition: width/.test(consoleCss),
   );
-  const mainPy = readRepoFile('server/main.py');
+  const mainPy = mainFamilySource();
   check(
     'the same server route answers the progress question',
     /progress: int = Query\(0\)/.test(mainPy) &&

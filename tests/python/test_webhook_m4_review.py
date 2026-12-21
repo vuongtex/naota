@@ -17,7 +17,7 @@ P3 vault failures surfaced as 500s; no lock across processes; simulate ignored t
    as action tools.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import contextlib
 import hashlib
@@ -514,7 +514,7 @@ def validation_details():
             msg,
         )
 
-    main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_src = main_family_source()
     check(
         'P2: a tool whose hook lost its brain folder does not run in the default brain',
         "the webhook's brain folder no longer exists" in main_src,

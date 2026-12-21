@@ -12,7 +12,7 @@ Guarded here:
      languages, no em dash.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import ast
 import asyncio
 import json
@@ -172,7 +172,7 @@ check(
 mr.save(zalo=False)
 
 # ---- 4. main.py's _owner_zalo_target, run on its own source with a fake settings reader
-main_src = src('server/main.py')
+main_src = main_family_source()
 tree = ast.parse(main_src)
 fn = next(
     (n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_owner_zalo_target'),

@@ -10,6 +10,7 @@
      4. app.js: chế độ live thì nút mic mở phiên Live, keep-alive không mở Web Speech.
      5. console.js có thẻ Giọng nói đọc /voice/options và tự lưu section voice; i18n đủ; index.html nạp voice-live.js. */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -20,7 +21,7 @@ const consoleJs = read('dashboard/console.js'),
   html = read('dashboard/index.html');
 const vi = JSON.parse(read('dashboard/i18n/vi.json')),
   en = JSON.parse(read('dashboard/i18n/en.json'));
-const main = read('server/main.py');
+const main = mainFamilySource();
 
 let fails = [];
 function check(name, cond) {

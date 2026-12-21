@@ -9,7 +9,7 @@ somebody does it by hand. Claude Code had the same illness and was cured in `cla
 one difference: this path also runs inside Docker, because `agy` lives in the home folder of the
 user that runs Naota."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import subprocess
@@ -146,7 +146,7 @@ try:
     record('NAOTA_AGY_AUTO_UPDATE=0 thì tắt', not update_mod.bat())
     os.environ.pop('NAOTA_AGY_AUTO_UPDATE', None)
     record('mặc định bật', update_mod.bat())
-    main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_src = main_family_source()
     record(
         'server có vòng tự cập nhật agy lúc khởi động, không chặn Docker',
         'async def _tu_cap_nhat_agy' in main_src

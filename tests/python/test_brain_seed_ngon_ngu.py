@@ -10,7 +10,7 @@ drifting away from the original constants in main.py / meta_tools.py: a single d
 and no file is recognised any more, without any error.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import re
 import sys
@@ -35,7 +35,7 @@ def check(label, passed, detail=''):
 
 # The original constants are read straight out of main.py's source; importing all of main just
 # for three strings would be far too heavy.
-main_code = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_code = main_family_source()
 
 
 def constant_in_main(name):

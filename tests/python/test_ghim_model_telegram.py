@@ -14,7 +14,7 @@ thoại không có banner như web, nên một ghim hỏng mà không ai báo l�
 chat and no longer touches the main model; chats with no pin follow the main model of the web.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -162,7 +162,7 @@ check('web đổi model chính thì chat chưa ghim đổi theo', route(cfg, 'te
 check('web đổi model chính thì chat đã ghim vẫn giữ', route(cfg, 'telegram', '1')[3] == 'haiku')
 
 # === 5. Ràng buộc trong code ===
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 answer_src = main_src.split('async def _tg_answer(', 1)[1].split('\ndef _tg_ket(', 1)[0]
 check(
     'CANARY: lượt của chủ trên Telegram đi qua _chat_provider_kenh kèm khoá của chat',

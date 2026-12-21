@@ -8,7 +8,7 @@ rings once; a stale catalog is never announced; the check keeps its own pace; an
 entry opens the Store.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -128,7 +128,7 @@ check(
 )
 
 # ---- wiring: no timer, the dashboard open triggers it, the bell opens the Store --------------
-main_source = read('server', 'main.py')
+main_source = main_family_source()
 check(
     'no scheduler timer runs the Store check',
     'pack_updates.tick' not in main_source and not hasattr(PU, 'tick'),

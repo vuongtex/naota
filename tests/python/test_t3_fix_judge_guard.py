@@ -11,6 +11,7 @@ turns this test red instead of reaching a real model.
 """
 
 import asyncio
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import json
 import os
 
@@ -187,7 +188,7 @@ check(
     'tests/run.py đặt NAOTA_NO_REAL_JUDGE_ENGINE=1 cho MỌI tiến trình test',
     'NAOTA_NO_REAL_JUDGE_ENGINE="1"' in runner and 'NAOTA_NO_REAL_REVIEW_ENGINE="1"' in runner,
 )
-server_main = source('server', 'main.py')
+server_main = main_family_source()
 ask_start = server_main.index('async def _agent_judge_ask')
 ask_end = server_main.index('def _agent_judge_engine_label')
 check(

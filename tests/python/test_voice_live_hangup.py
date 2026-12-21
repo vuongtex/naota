@@ -18,7 +18,7 @@ route cancel every handoff in flight. What this file pins down:
     `_voice_ask_naota`).
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 import ast
 import asyncio
 import os
@@ -48,7 +48,7 @@ def ask_naota(call_id, request):
 
 def load_main_function(name, **namespace):
     """Compile one top-level function of main.py into `namespace` and return it."""
-    tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+    tree = ast.parse(main_family_source())
     node = next(
         n
         for n in tree.body

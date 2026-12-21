@@ -4,7 +4,7 @@ Every tool a brain can reach is indexed by the registry. The resolver chooses to
 behind hard filters (mode, effect, source type, health), and it must never keep the query text.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 
 import json
 import sqlite3
@@ -205,7 +205,7 @@ def test_filters_on_health_effect_and_source_type(tmp_path) -> None:
 
 
 def test_shadow_refresh_stays_off_the_hot_path_and_is_fast(tmp_path) -> None:
-    main_py = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_py = main_family_source()
     for needle in ('_track_shadow_task(observe())', 'await asyncio.to_thread('):
         assert needle in main_py
 

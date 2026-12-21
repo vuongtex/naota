@@ -24,7 +24,7 @@ only the model engines faked:
   6. `naota --project X "..."` sends the `project` field; without the option no field is sent.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -361,7 +361,7 @@ check(
     'project without rules: the fast path is still offered', FAST_PATH.calls == 2, FAST_PATH.calls
 )
 
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'CANARY: the dashboard API Phase 8 base carries the project instructions',
     '(_project_block(project, chi_huong_dan=True) if project else "")' in main_src

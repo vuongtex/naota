@@ -14,7 +14,7 @@ The fake gateway mimics the services this is meant for:
 - a request carrying `thinking` gets a 400, as a gateway fronting a non-Claude model may answer.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 import asyncio
 import json
 import os
@@ -349,8 +349,7 @@ check(
     aux_engine.availability({'provider': 'anthropic-compat'})[0],
 )
 route_paths = [getattr(route, 'path', '') for route in main.app.routes]
-with open(os.path.join(SERVER, 'main.py'), encoding='utf-8') as handle:
-    main_source = handle.read()
+main_source = main_family_source()
 check(
     'connect route is registered',
     '/provider/anthropic-compat/connect' in route_paths

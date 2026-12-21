@@ -20,7 +20,7 @@ What this pins:
      scopes too.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import os
 import re
@@ -215,7 +215,7 @@ main._SIGNED_OUT.clear()
 # --- 5. what the card reads, and the ChatGPT browser sign-in
 forget_dead_login()
 sign_in()
-main_src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'the status the card reads says which one runs',
     all(

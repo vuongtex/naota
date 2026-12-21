@@ -21,7 +21,7 @@ This file guards the new route (`/auth/password`) and four easy mistakes around 
    owner's account.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import os
 import sys
@@ -167,7 +167,7 @@ check(
     c.verify_password(OLD_PW) is True and c.verify_password('cuasau123456') is False,
 )
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 refuse_block = between(main_source, 'def _refuse_password_settings(', '_SETTINGS_WRITERS = {')
 check('CANARY: that branch no longer hashes any password', 'hash_password' not in refuse_block)
 

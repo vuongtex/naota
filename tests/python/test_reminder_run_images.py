@@ -15,7 +15,7 @@ What has to hold:
 
     python tests/run.py reminder_run_images      (no network)"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
@@ -171,7 +171,7 @@ async def check_reminder_images():
 
 asyncio.run(check_reminder_images())
 
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 file_sender_src = main_src[
     main_src.index('async def _send_voice_file(') : main_src.index(
         'import my_tasks as my_tasks_mod'

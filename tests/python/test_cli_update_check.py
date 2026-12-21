@@ -10,7 +10,7 @@ installed version with npm's `latest`; with the switch on, the server updates st
 per new release, never in a loop). Codex gains an update button and a switch like Claude Code's.
 """
 
-from _paths import ROOT, SERVER
+from _paths import ROOT, main_family_source
 import json
 import os
 import re
@@ -254,7 +254,7 @@ def check_daily_pass():
         'due again a day later',
         codex_update.due(now=looked_at + codex_update.PERIOD_S + 1),
     )
-    main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     check(
         'CANARY: the daily loop updates Codex too',
         '_update_codex("auto"' in main_source and 'codex_update.mark_checked()' in main_source,
@@ -322,7 +322,7 @@ I18N_KEYS = (
 
 
 def check_page_wiring():
-    main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     check('GET /cli/updates exists', '@app.get("/cli/updates")' in main_source)
     check('POST /codex/update exists', '@app.post("/codex/update")' in main_source)
     saved_keys = '("fast", claude_update.SETTING_KEY, codex_update.SETTING_KEY)'

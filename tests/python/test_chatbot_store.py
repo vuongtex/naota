@@ -27,6 +27,7 @@ throw wide open:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - importing _paths puts server/ on sys.path
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import os
 import sys
@@ -519,7 +520,7 @@ check('bật bot đã xoá -> từ chối', started is False and reason)
 
 # ---------------------------------------------------------------- 12. bot turns take their own path, enforced in code
 # The details of that path (no tools, shared by all eight brains) are in test_chatbot_cach_ly.py.
-MAIN_SRC = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_SRC = main_family_source()
 check(
     'lõi một lượt nhận tham số bot',
     'async def _tg_answer(text, meta=None, progress=None' in MAIN_SRC and 'bot=None' in MAIN_SRC,

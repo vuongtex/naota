@@ -8,6 +8,7 @@
    PAGES / GROUPS trong server/ui_targets.py (bảng chung của tool naota_ui và lối tắt giọng nói),
    và bảng của ui-actions.js. Lệch nhau thì "mở trang X" được đầu này nhận mà đầu kia từ chối. */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const repoRoot = path.join(__dirname, '..', '..');
@@ -17,7 +18,7 @@ const UiActions = require(path.join(repoRoot, 'dashboard', 'ui-actions.js'));
 const consoleSource = readRepo('dashboard', 'console.js');
 const uiTargetsSource = readRepo('server', 'ui_targets.py');
 const appSource = readRepo('dashboard', 'app.js');
-const mainSource = readRepo('server', 'main.py');
+const mainSource = mainFamilySource();
 const tasksSource = readRepo('dashboard', 'tasks.js');
 const uiActionsSource = readRepo('dashboard', 'ui-actions.js');
 

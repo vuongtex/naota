@@ -30,6 +30,7 @@
    Chữ hiện ra nằm ở i18n nên mọi khẳng định về LỜI soi đủ hai vế: giao diện gọi đúng khoá, VÀ
    khoá đó mang đúng câu. */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -69,7 +70,7 @@ check(
 check(
   'server không đòi thư mục khi mở phiên coding',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     return (
       /kind == "coding"[\s\S]{0,700}create_session/.test(MAIN) &&
       !/kind == "coding"[\s\S]{0,400}status_code=404/.test(MAIN)
@@ -250,7 +251,7 @@ check(
 check(
   'the block is appended to the turn prompt (with the brain, for the pinned-folder block)',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     return (
       (MAIN.match(/\+ _khoi_coding\((?:self|t)\.row, (?:self|t)\.brain\)/g) || []).length >= 2 &&
       /def _khoi_coding\(/.test(MAIN)
@@ -345,7 +346,7 @@ check(
 check(
   'server có đường md=0 và báo thư mục nào là repo git',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     return (
       /def _browse_sync\(path: str, dem_md: bool = True\)/.test(MAIN) &&
       /def _la_repo\(/.test(MAIN) &&
@@ -389,7 +390,7 @@ check(
 check(
   'server trả điểm xuất phát: bộ não, thư mục chứa các bộ não, thư mục nhà',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     return (
       /@app\.get\("\/browse\/starts"\)/.test(MAIN) &&
       /_brain_root\(brain\)/.test(MAIN) &&
@@ -401,7 +402,7 @@ check(
 check(
   'chỉ trả chỗ CÓ THẬT và không trùng nhau',
   (() => {
-    const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+    const MAIN = mainFamilySource();
     const kh = (MAIN.match(/def browse_starts[\s\S]*?return await asyncio/) || [''])[0];
     return /os\.path\.isdir\(folder\)/.test(kh) && /normcase/.test(kh);
   })(),

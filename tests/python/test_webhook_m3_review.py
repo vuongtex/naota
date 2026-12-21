@@ -17,7 +17,7 @@ P3 late outcomes kept; a run that was given up on is stopped; [SILENT] text is n
    back the business key.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import contextlib
 import json
@@ -587,7 +587,7 @@ store_rules()
 business_key_release()
 asyncio.run(main())
 
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     "P3: when the brain folder is gone no brain's vault plugins are looked up (not even the"
     " default brain's)",

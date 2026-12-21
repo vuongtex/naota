@@ -3,7 +3,7 @@
 Run: python tests/run.py fast_mode_cli
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import contextlib
 import json
 import os
@@ -196,8 +196,7 @@ check(
 
 # 3. Wiring: both chat entry points set the per-turn choice right beside the thinking level, and
 # call the helpers.
-with open(os.path.join(SERVER, 'main.py'), encoding='utf-8') as handle:
-    src = handle.read()
+src = main_family_source()
 
 
 def uses(*snippets):

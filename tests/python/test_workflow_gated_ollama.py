@@ -12,7 +12,7 @@ silently lost. It now mirrors the ChatGPT branch:
   - a grant the tool list cannot express refuses the step rather than widening it.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
@@ -173,7 +173,7 @@ try:
 
     # Ungated runs and other providers keep their old route: ungated Ollama still goes through
     # aux_engine.swap.
-    main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     check(
         'only gated Ollama steps take the new branch',
         'if gated and prov in ("ollama", "ollama-local"):' in main_source,

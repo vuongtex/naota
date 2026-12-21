@@ -7,7 +7,7 @@ on two machines a job fired twice. The on/off flag therefore lives in settings.j
 is never synced: switching it off here keeps the schedule alive on every other machine.
 """
 
-from _paths import SERVER  # noqa: E402
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import os
 import sys
@@ -44,7 +44,7 @@ set_runs('1')
 check('switch back on', main.schedules_run_here() is True)
 
 # main.py: the reminder tick and the loop tick each look at the flag before they fire.
-source = (SERVER / 'main.py').read_text(encoding='utf-8')
+source = main_family_source()
 for label, owner in (
     ('reminder tick is gated', 'reminders_feature'),
     ('loop tick is gated', 'loop_feature'),

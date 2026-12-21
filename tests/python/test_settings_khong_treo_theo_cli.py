@@ -23,7 +23,7 @@ The fix has three layers and this test pins each one:
      an interactive prompt exits at once instead of waiting out its whole timeout for a keyboard.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import contextlib
 import io
 import os
@@ -145,7 +145,7 @@ with fake_agy_probe(crashing_probe):
 # Part 2: _providers_view has no remaining path to the BLOCKING auth_status.
 # Reading the source is enough here (importing main.py is heavy): the risk to guard is someone
 # switching auth_status_nen back to auth_status inside _providers_view, and a text check sees that.
-main_py = server_source('main.py')
+main_py = main_family_source()
 # _providers_view reads sign-in state through its helpers _card_signed_in and _card_extras, which sit
 # right above it, so the span checked runs from the first helper to the end of _providers_view.
 providers_view = main_py[main_py.index('def _card_signed_in(') :]

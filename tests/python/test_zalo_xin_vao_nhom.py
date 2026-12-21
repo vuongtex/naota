@@ -15,7 +15,7 @@ Covered here:
      name; a duplicate message does not trigger another notice.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -204,7 +204,7 @@ async def scenario():
 
 asyncio.run(scenario())
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'CANARY: main wires the owner notice into the Zalo channel before starting the read loop '
     '(without it nobody is told)',

@@ -22,7 +22,7 @@ Three layers are guarded, and the last one is the real one:
   3. Run a REAL Telegram turn and see whether it takes the shortcut and uses the slim prompt.
 """
 
-from _paths import SERVER  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import os
 import sys
@@ -336,7 +336,7 @@ main._schedule_cancel_action = real_cancel_action
 # ------------------------------------------------------------------
 # 4. The source: no place left that pins "dashboard" for other channels
 # ------------------------------------------------------------------
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 outside_turn = main_source[main_source.index('async def _tg_answer_engine') :]
 check(
     'an outside-channel turn passes the channel VARIABLE to the shortcut',

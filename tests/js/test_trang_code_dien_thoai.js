@@ -22,6 +22,7 @@
    3. The ChatGPT card carried too much text. The "ChatGPT Web" block was trimmed first and
       later removed along with that model. */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const repoRoot = path.join(__dirname, '..', '..');
@@ -30,7 +31,7 @@ const readRepoFile = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts)
 const codingJs = readRepoFile('dashboard', 'coding.js');
 const consoleJs = readRepoFile('dashboard', 'console.js');
 const consoleCss = readRepoFile('dashboard', 'console.css');
-const mainPy = readRepoFile('server', 'main.py');
+const mainPy = mainFamilySource();
 
 // Comments in coding.js mention `side-thu` while explaining the old bug. Strip them before
 // counting so the explanation of the fix is not mistaken for the bug itself.

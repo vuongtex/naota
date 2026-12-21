@@ -10,7 +10,7 @@ What must stay pinned: manifest v1 keeps its shape (primary + items), so a multi
 still opens in older Naota builds. `items` was always a list, so the importer needs nothing new.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import io
 import json
 import sys
@@ -147,7 +147,7 @@ with tempfile.TemporaryDirectory() as source_root:
         )
 
 # ---- 4. Endpoint and UI wiring ----
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     '/export takes a comma-separated slug list (multi-pick)',
     'str(slug or "").split(",")' in main_source,

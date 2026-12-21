@@ -21,7 +21,8 @@ What this test covers:
 3. CLAUDE.md no longer carries long file templates (moved into the naota-builder skill) but KEEPS every
    safety and behaviour rule."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import ROOT  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import os
 import re
 import sys
@@ -187,7 +188,7 @@ expect(
 )
 expect(
     'tran doc duoc tu bien moi truong',
-    'NAOTA_MEMORY_INDEX_MAX' in SERVER.joinpath('main.py').read_text(encoding='utf-8'),
+    'NAOTA_MEMORY_INDEX_MAX' in main_family_source(),
 )
 
 # ---- 3. CLAUDE.md: templates gone, rules KEPT ----

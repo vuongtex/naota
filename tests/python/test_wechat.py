@@ -17,7 +17,7 @@ would hurt:
   5. The channel is registered as a bot channel with a webhook, and its token is a stored secret.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import base64
 import hashlib
@@ -833,7 +833,7 @@ check(
 )
 register_only()
 
-main_source = read_file(SERVER, 'main.py')
+main_source = main_family_source()
 public_exact_block = main_source.split('_AUTH_PUBLIC_EXACT = (')[1].split('\n# Endpoint')[0]
 check('the webhook is an exact public path', '"/wechat/webhook",' in public_exact_block)
 import bot_shield  # noqa: E402

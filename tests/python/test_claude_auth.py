@@ -13,7 +13,7 @@ is the owner's call. In exchange two things must always hold, and this file guar
      stays quiet otherwise; a warning that flashes all the time teaches people to ignore it.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import re
 import sys
 
@@ -110,7 +110,7 @@ check('env được MERGE với os.environ, không thay thế', '{**os.environ, 
 check('có nhánh system prompt trần cho đường tiết kiệm', 'self.system_prompt_raw' in sdk_src)
 
 # --- 5. the server accepts and normalises the choice made on the Models page
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check('POST /settings nhận khoá claude_auth', '"claude_auth" in patch' in main_src)
 check(
     '/providers trả chế độ + cảnh báo cho thẻ Claude Code',

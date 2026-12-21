@@ -3,7 +3,7 @@
 python tests/run.py naota_workflow_plugin
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import os
@@ -82,7 +82,7 @@ check(
     d.startswith('Lần chạy quy trình gần nhất: Bản tin') and 'lỗi' in d and 'naota_workflow' in d,
 )
 check('brain chua chay -> rong', main._dong_lan_chay_gan_nhat('/khong-co') == '')
-src = (SERVER / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 than = src[src.index('def _naota_capability_summary(') : src.index('def _skill_router_block(')]
 check('capability summary goi dong lan chay', '_dong_lan_chay_gan_nhat(' in than)
 

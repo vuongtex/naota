@@ -27,6 +27,7 @@ launchd's minimal PATH, so `claude`/`codex` installed through Homebrew (Apple Si
 """
 
 from _paths import ROOT, SERVER  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import os
 import re
@@ -240,7 +241,7 @@ check(
 # The error must reach the interface, for the owner's bot and for dedicated bots.
 check(
     '/telegram/status reports the command menu error',
-    '"loi_menu_lenh"' in (SERVER / 'main.py').read_text(encoding='utf-8'),
+    '"loi_menu_lenh"' in main_family_source(),
 )
 check(
     'the Chatbot page reports it too',

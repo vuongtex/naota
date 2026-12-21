@@ -5,7 +5,7 @@ checks that a model's "echo" of what it heard can never overwrite, delete or act
 user's words unless the guard accepts it.
 """
 
-from _paths import SERVER  # noqa: F401
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import ast
 import asyncio
 import sys
@@ -35,7 +35,7 @@ class TurnOutcome(NamedTuple):
 
 def load_voice_handler(namespace):
     """Compile `run_voice_turn` (wherever it sits in server/main.py) into `namespace`."""
-    module = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+    module = ast.parse(main_family_source())
     for node in ast.walk(module):
         if not isinstance(node, ast.AsyncFunctionDef) or node.name != 'run_voice_turn':
             continue

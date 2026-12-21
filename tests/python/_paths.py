@@ -241,3 +241,24 @@ def moi_route(app):
 def moi_duong_dan(app):
     """The `path` of every route that moi_route() finds, as a set."""
     return {getattr(route, 'path', '') for route in moi_route(app)}
+
+
+# The main.py family
+# ------------------
+# server/main.py is being split into smaller modules. Tests that read the TEXT of main.py (to find
+# a route, a string or a function body) read the whole family instead, so a block that moves to a
+# module stays visible to them. A split adds its new file to MAIN_PARTS in the same commit that
+# creates it; tests/js/_main_source.js keeps the same list in the same order. Paths are relative to
+# server/, and a file that does not exist yet is skipped, so with only main.py present the result
+# is exactly the text of main.py.
+MAIN_PARTS = ('main.py',)
+
+
+def main_family_source() -> str:
+    """server/main.py, then every existing module of MAIN_PARTS, joined by newlines."""
+    texts = []
+    for part in MAIN_PARTS:
+        path = SERVER / part
+        if path.exists():
+            texts.append(path.read_text(encoding='utf-8'))
+    return '\n'.join(texts)

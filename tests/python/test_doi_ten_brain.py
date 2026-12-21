@@ -9,7 +9,7 @@ bot, nhắc việc, vòng lặp, việc nền, sao lưu git, cả link `/brains/
 (`Naota/brain.json`), còn thư mục vẫn giữ nguyên.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import contextlib
 import json
 import os
@@ -119,7 +119,7 @@ check(
     'ghi chú brain trong kết quả tool dùng tên mới',
     mcp_hub._ten_hien_brain(main._brain_root('brain')) == 'Kho Shopmau',
 )
-main_src = SERVER.joinpath('main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'Telegram /brain khớp cả tên mới lẫn tên thư mục',
     'return [name.lower() for name in (entry.get("label") or "", entry["name"]) if name]'

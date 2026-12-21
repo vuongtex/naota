@@ -6,7 +6,7 @@ Also covers the chat recall block: it goes in front of the message the engine se
 removed again before anything is stored.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import json
 
 import channel_context  # noqa: E402
@@ -88,7 +88,7 @@ check(
 untouched = '[SKILL: x]\n\nhỏi'
 check('plain message untouched by strip', chat_recall.strip_block(untouched) == untouched)
 
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'recall wired in front of the engine message',
     'user_message = chat_recall.block(related) + user_message' in main_src,

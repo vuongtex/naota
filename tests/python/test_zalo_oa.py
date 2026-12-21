@@ -16,7 +16,7 @@ most damaging breakage first:
   5. The registry lists the channel as a bot channel with a webhook; domain verification works.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import hashlib
 import hmac
@@ -623,7 +623,7 @@ check('a junk verifier code is refused', reply.status_code == 400)
 check(
     'the verifier path is public while nested paths are not',
     'path.startswith("/zalo_verifier")'
-    in open(os.path.join(SERVER, 'main.py'), encoding='utf-8').read(),
+    in main_family_source(),
 )
 
 print()

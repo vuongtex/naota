@@ -3,7 +3,7 @@
 Any handler that does sync file, SQLite, CPU or network work as `async def` stalls every other request, /health
 included; three missed health checks and Traefik drops the route. These pin the fixes found by the audit."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import ast
 import inspect
 import os
@@ -13,8 +13,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+def _text(path: Path) -> str:
+    if path == SERVER / 'main.py':
+        return main_family_source()
+    return path.read_text(encoding='utf-8')
+
+
 def _handler(path: Path, name: str):
-    tree = ast.parse(path.read_text(encoding='utf-8'))
+    tree = ast.parse(_text(path))
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
             return node
@@ -28,7 +34,7 @@ def test_tasks_bots_and_tasks_stats_run_on_a_worker_thread():
 
 
 def _src(path: Path, name: str) -> str:
-    return ast.get_source_segment(path.read_text(encoding='utf-8'), _handler(path, name))
+    return ast.get_source_segment(_text(path), _handler(path, name))
 
 
 def test_github_status_and_optional_tools_leave_the_loop():

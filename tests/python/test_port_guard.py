@@ -18,6 +18,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'server'))
 import _paths  # noqa: E402,F401
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-port-guard-')
 import port_guard as pg  # noqa: E402
@@ -58,7 +59,7 @@ def uvicorn_on(port):
 
 def guard_line_precedes_imports():
     """main.py must call the guard right before importing anything else of its own."""
-    source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+    source = main_family_source()
     head = source.split('import brain_seed_i18n')[0]
     return head.rstrip().endswith('port_guard.claim_port()')
 

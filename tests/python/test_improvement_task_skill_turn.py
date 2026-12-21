@@ -6,7 +6,7 @@ harmless _do_turn. That covers the owner wiring and the finally block. It says n
 engine selection, provider dispatch, native or HTTP propagation, or whether an account is ready.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import SERVER, main_family_source  # noqa: F401
 
 import ast
 import asyncio
@@ -64,7 +64,7 @@ def optional_module(name):
 
 def compile_run_turn():
     """Compile main.run_turn by itself, without decorators, for a namespace full of stubs."""
-    tree = ast.parse((ROOT / 'server' / 'main.py').read_text(encoding='utf-8'))
+    tree = ast.parse(main_family_source())
     found = [
         node
         for node in ast.walk(tree)

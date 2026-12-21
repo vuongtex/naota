@@ -14,7 +14,7 @@ Spec: naota-core-chi-huy-thong-bao sections 3 to 6. No network, no model.
 - routes /inbox/react and /notify/policy*, the `naota_notify` chat tool (owner only), the bell's filter UI.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import json
@@ -196,7 +196,7 @@ check(
     (it, pushes),
 )
 cau = 'Zalo (Shop): Lan asked to join the group'
-src = (SERVER / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 check(
     'CANARY: the engine down is urgent, broken connections after a restart are important',
     'connect_health.on_engine_down = _engine_down_notice' in src

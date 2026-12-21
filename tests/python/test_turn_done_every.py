@@ -12,7 +12,7 @@ import asyncio
 import os
 import tempfile
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-tde-')
 
@@ -91,7 +91,7 @@ check(
 service_worker = read_source(ROOT / 'dashboard' / 'sw.js')
 push_js = read_source(ROOT / 'dashboard' / 'push.js')
 notifications_js = read_source(ROOT / 'dashboard' / 'notifications.js')
-main_py = read_source(SERVER / 'main.py')
+main_py = main_family_source()
 check(
     'sw asks the tab which chat it shows',
     'naota-which-session' in service_worker and 'd.session_id' in service_worker,

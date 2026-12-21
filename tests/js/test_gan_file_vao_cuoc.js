@@ -16,13 +16,14 @@
  * - If Naota cannot see what was attached, the button is just a list to look at.
  */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const readDashboard = (rel) => fs.readFileSync(path.join(ROOT, 'dashboard', rel), 'utf8');
 const readServer = (rel) => fs.readFileSync(path.join(ROOT, 'server', rel), 'utf8');
 const SU = readDashboard('sessions-ui.js');
-const MAIN_PY = readServer('main.py');
+const MAIN_PY = mainFamilySource();
 const SESSIONS_PY = readServer('sessions.py');
 const VI = JSON.parse(readDashboard(path.join('i18n', 'vi.json')));
 const EN = JSON.parse(readDashboard(path.join('i18n', 'en.json')));

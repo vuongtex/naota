@@ -24,7 +24,7 @@ caps now default to NO LIMIT; the tool cap stays because it watches a child proc
 really alive.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import re
 import sys
@@ -104,7 +104,7 @@ for label, source in ENGINES:
     )
 
 # The tool cap is off by default as well, on every engine path.
-MAIN = server_source('main.py')
+MAIN = main_family_source()
 TOOL_DEFAULT_LINE = 'os.environ.setdefault("NAOTA_CLAUDE_TOOL_TIMEOUT", "0")'
 check(
     'main.py: the tool cap defaults to no limit before any engine runs',

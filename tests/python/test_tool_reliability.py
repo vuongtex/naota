@@ -4,7 +4,8 @@ Chạy:
     python tests/run.py tool_reliability
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  (đưa server/ vào sys.path, xem _paths.py)
+from _paths import ROOT  # noqa: E402,F401  (đưa server/ vào sys.path, xem _paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import json
 import os
@@ -428,7 +429,7 @@ check(
     '-c' in argv and ghi_de in argv and 'X-Naota-Vault' in ghi_de,
 )
 
-main_py = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 doan_telegram = main_py.split('async def _tg_answer', 1)[1].split('async def _tg_help_text', 1)[0]
 check(
     'ChatGPT trên Telegram đi qua CodexCLI chứ không chat thuần',

@@ -13,7 +13,7 @@ Found on a Mac mini:
      with `uname -m`, which an Intel Python under Rosetta reports as x86_64.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import io
 import os
@@ -49,7 +49,7 @@ def check(label, passed, detail=''):
 
 
 # Part 1: Ollama (Local) is handed the tools.
-main_py = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 function_start = main_py.index('async def _api_stream_mcp(')
 has_next = '\nasync def ' in main_py[function_start + 10 :]
 function_end = main_py.index('\nasync def ', function_start + 10) if has_next else len(main_py)

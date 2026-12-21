@@ -12,7 +12,7 @@ new contract:
 2. refused on a public bind and on a request that arrives through a tunnel or proxy;
 3. the 2FA config survives, and is back in force once a password is set again."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -192,7 +192,7 @@ record('totp_tat still turns 2FA off', not cfg_mod.totp_enabled() and cfg_mod.ke
 
 
 # Part 4: source canaries on the disable route.
-_main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+_main_src = main_family_source()
 _route_src = _main_src[_main_src.index('@app.post("/auth/disable")') :]
 _route_src = _route_src[: _route_src.index('\n@app.')]
 record('CANARY: /auth/disable asks for a browser session', '_doi_phien_that(request)' in _route_src)

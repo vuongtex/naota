@@ -26,7 +26,7 @@ What is held here:
      Live) pause the card on a lock, and while paused they refuse without calling any account.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 import asyncio
 import contextlib
 import json
@@ -108,7 +108,7 @@ def usable_ids(models, provider):
 
 
 def main_source():
-    return (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+    return main_family_source()
 
 
 # ---- 1. the detector -----------------------------------------------------------------------

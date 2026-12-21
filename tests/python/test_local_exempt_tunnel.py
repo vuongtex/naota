@@ -9,7 +9,7 @@ proxy on a VPS all connect from 127.0.0.1. Anyone holding the tunnel URL could t
 a task or script reminder at full permission without signing in. Caught in review; no network.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -80,7 +80,7 @@ def function_body(source, name):
     return source.split(marker, 1)[1].split('\ndef ', 1)[0]
 
 
-main_source = open(os.path.join(SERVER, 'main.py'), encoding='utf-8').read()
+main_source = main_family_source()
 # Since the 2026-11-05 audit _auth_guard goes through _local_tool_call, which adds the loopback
 # Host and no-browser-metadata checks against DNS rebinding (test_va_bao_mat_2026_11_05.py).
 # That helper still has to start from _direct_local_request.

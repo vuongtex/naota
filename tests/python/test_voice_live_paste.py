@@ -14,7 +14,7 @@ heard two answers at once. The behaviour pinned here:
   - a spoken line with no detectable language gets the configured reply language.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 import asyncio
 import unittest
 
@@ -133,7 +133,7 @@ class LivePasteRouteTests(LiveRouteMixin, unittest.IsolatedAsyncioTestCase):
         import ast
         import types
 
-        tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+        tree = ast.parse(main_family_source())
         helper = next(
             node
             for node in tree.body
@@ -164,7 +164,7 @@ class LivePasteRouteTests(LiveRouteMixin, unittest.IsolatedAsyncioTestCase):
 
 class WiringProbes(unittest.TestCase):
     def test_main_and_dashboard_route_pastes_through_ask(self):
-        main = (SERVER / 'main.py').read_text(encoding='utf-8')
+        main = main_family_source()
         self.assertIn('kind == "ask" and frame.get("text")', main)
         self.assertIn(
             '[voice live] dropped ask_naota about the file just sent',

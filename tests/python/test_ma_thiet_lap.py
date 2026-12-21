@@ -16,6 +16,7 @@ The endpoint is called for real in public mode to pin down that:
 """
 
 import _paths  # noqa: F401  (puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import json
 import os
 import tempfile
@@ -121,7 +122,7 @@ config.clear_setup_token()
 check('file .setup_token cũ bị dọn', not leftover.exists())
 
 config_py = read(_paths.SERVER / 'config.py')
-main_py = read(_paths.SERVER / 'main.py')
+main_py = main_family_source()
 check(
     'máy chủ không còn hàm kiểm/sinh mã',
     'def check_setup_token' not in config_py and 'def get_or_create_setup_token' not in config_py,

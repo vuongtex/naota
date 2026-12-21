@@ -1,6 +1,6 @@
 """A workflow step with limited rights may run on ChatGPT, yet never gets the whole hub or native tools."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 import asyncio
 import json
 import os
@@ -125,7 +125,7 @@ def check_fallback_to_gated_claude():
 
 
 def check_static_guards():
-    server_main = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+    server_main = main_family_source()
     assert (
         'return _step_engine(codex, "openai-oauth")' in server_main
     ), 'the restricted ChatGPT step lost its account rotation'

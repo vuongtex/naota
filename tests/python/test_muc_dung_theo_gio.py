@@ -12,7 +12,7 @@ series were added, each answering a question the old page could not:
 3. `nhiet_7`: average tokens per day for each hour of the day over the last 7 COMPLETE days (today
    is still in progress and would drag the average down), divided by the number of days WITH usage."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import os
 import re
 import tempfile
@@ -128,7 +128,7 @@ expect(
 )
 
 # ---- Route: the reference mark is the declared cap, else the highest peak, and says which ----
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 route_match = re.search(r'@app\.get\("/usage/theo-gio"\)[\s\S]{0,1400}?return view\n', main_src)
 expect('route /usage/theo-gio có', bool(route_match))
 route_src = route_match.group(0) if route_match else ''

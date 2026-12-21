@@ -15,7 +15,7 @@ repo under tests/naota.zalo/. The parts that remain in the app are pinned here:
      its own; it only reports the pack's state.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import json
@@ -348,7 +348,7 @@ check(
 )
 packs.PACKS_DIR = real_packs_dir
 
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the Connect catalog route includes the companion states',
     '"companions": _companion_packs()' in main_source,

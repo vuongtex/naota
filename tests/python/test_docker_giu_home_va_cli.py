@@ -16,7 +16,7 @@ Test này sinh ra từ hai báo cáo:
    trả thêm cli_found để cảnh báo ngay trên thẻ.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import contextlib
 import os
 import re
@@ -262,7 +262,7 @@ for name in ('.local', '.antigravity', '.config', '.gemini', '.grok', '.npm', '.
     check(f'CANARY: entrypoint còn giữ {name} trong danh sách', name in kept)
 
 # Trang Models phải nói thật khi máy thiếu binary.
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'CANARY: thẻ Codex lộ cli_found (OAuth xanh không còn che được máy thiếu binary)',
     all(

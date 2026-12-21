@@ -9,7 +9,7 @@ old) said "already on the latest version" with no update button, while the list 
 (reading CHANGELOG.md, already new) said a new version was out. Offline: httpx is faked.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
@@ -145,7 +145,7 @@ try:
     )
 
     # 7. The update button must take its target version from the same single source.
-    main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     expect(
         'main.py không còn tự đọc VERSION ở chỗ khác ngoài _latest_remote_version',
         main_source.count('/main/VERSION') == 1,

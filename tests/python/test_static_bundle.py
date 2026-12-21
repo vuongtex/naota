@@ -9,7 +9,7 @@ GIL. What is pinned here: which script tags get bundled; a bundle keeps file ord
 a broken file (through the inline fallback); the line table that error reports depend on; the
 naota-fresh swap; and the disk cache that lets a restart skip the minifier."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import ast
 import gzip
 import json
@@ -211,7 +211,7 @@ def test_disk_cache_outlives_a_restart_and_drops_unused_entries(tmp_path, monkey
 
 
 def test_main_py_uses_the_bundle_the_warm_up_and_precompressed_files():
-    source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    source = main_family_source()
     page_route = source.split('async def root()', 1)[1].split('\n@app.', 1)[0]
     assert 'to_thread(static_bundle.apply, html, DASHBOARD_PATH)' in page_route
     assert page_route.index('static_bundle.apply') < page_route.index('id="naota-fresh"')

@@ -1,0 +1,25 @@
+/*
+ * Text of server/main.py together with the modules split out of it.
+ *
+ * Mirrors main_family_source() in tests/python/_paths.py: MAIN_PARTS must list the same files in
+ * the same order. A file that does not exist yet is skipped, so with only main.py present the
+ * result is exactly the text of main.py.
+ *
+ * Not a test itself: without the `test_` prefix the CI loop skips it.
+ */
+const fs = require('fs');
+const path = require('path');
+
+const SERVER = path.join(__dirname, '..', '..', 'server');
+
+// Paths relative to server/. A split adds its new file here and in _paths.py.
+const MAIN_PARTS = ['main.py'];
+
+function mainFamilySource() {
+  return MAIN_PARTS.map((part) => path.join(SERVER, part))
+    .filter((file) => fs.existsSync(file))
+    .map((file) => fs.readFileSync(file, 'utf8'))
+    .join('\n');
+}
+
+module.exports = { MAIN_PARTS, mainFamilySource };

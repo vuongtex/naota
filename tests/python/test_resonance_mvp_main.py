@@ -5,7 +5,7 @@
 While the brain has Resonance off nothing runs, no store file appears and the prompt gains no text.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -410,7 +410,7 @@ check('M3 full loop: a later tick with nothing due never calls the engine', engi
 # from the AST instead.
 import ast  # noqa: E402
 
-main_tree = ast.parse(Path(main.__file__).read_text(encoding='utf-8'))
+main_tree = ast.parse(main_family_source())
 functions = {
     node.name: node
     for node in ast.walk(main_tree)

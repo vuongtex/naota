@@ -17,7 +17,7 @@ No engine, no network and no server: fakes simply record what reaches them.
     python tests/python/test_partner_jobs_report_home.py
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -376,7 +376,7 @@ check(
 )
 
 # ---- 5. host wiring, checked in the source (importing main is slow and pulls in everything) ----
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check('the agent chat prompt states its web:<id>', 'This chat is `web:{conv_sid}`' in main_source)
 check(
     'a dashboard turn is stamped with the session assistant',

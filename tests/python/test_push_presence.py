@@ -11,7 +11,7 @@ import asyncio
 import os
 import tempfile
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-presence-')
 
@@ -102,7 +102,7 @@ expect('once the owner leaves, the answer rings again', len(pushed_payloads) == 
 
 # ---- Wiring in the dashboard and the server ----
 push_js = (ROOT / 'dashboard' / 'push.js').read_text(encoding='utf-8')
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 expect('the tab reports presence', '/push/presence' in push_js and 'TAB_ID' in push_js)
 expect(
     'the tab says inactive when hidden',

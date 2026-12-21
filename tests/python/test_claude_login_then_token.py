@@ -12,7 +12,7 @@ the card runs one after the other (tests/js/test_claude_login_then_token.js), an
      still be in the middle of step 2.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import contextlib
 import itertools
 import json
@@ -230,7 +230,7 @@ check(
     ran == ['acc', 'backup'],
     ran,
 )
-server_src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+server_src = main_family_source()
 check(
     'the probe hook is the combined one',
     'connect_health.on_probe = _claude_probe_checks' in server_src,

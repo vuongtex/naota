@@ -8,7 +8,7 @@ then do the delete / delete-all buttons appear. Each assistant needs a reasoning
 Runs the real host, no model call.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 from pathlib import Path
@@ -310,7 +310,7 @@ check(
     (c.effort == 'medium' and out == 'câu hỏi') or (c.effort is None and out != 'câu hỏi'),
     (c.effort, out),
 )
-src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 # The chat turn reads its level through _session_reasoning (the window's own, then the assistant's or
 # Naota Core's); tests/python/test_model_effort_isolation.py runs it end to end.
 check(

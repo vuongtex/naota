@@ -20,7 +20,7 @@ still rolling out its beta. The checks:
   6. CANARY: a server that accepts the public callback signs in as before, with no paste step.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -358,7 +358,7 @@ def read(*parts):
         return handle.read()
 
 
-main_py = read(SERVER, 'main.py')
+main_py = main_family_source()
 endpoint = main_py[main_py.index('@app.post("/connect/oauth/paste")') :]
 endpoint = endpoint[: endpoint.index('\n\n\n')]
 check(

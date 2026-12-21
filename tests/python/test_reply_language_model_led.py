@@ -22,7 +22,7 @@ The fix went after everything that leaned on the model in Vietnamese:
 5. The usage line on the first turn was Vietnamese for everyone.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import inspect
 import os
 import sys
@@ -65,7 +65,7 @@ def server_source(file_name):
     return (Path(SERVER) / file_name).read_text(encoding='utf-8')
 
 
-MAIN_PY = server_source('main.py')
+MAIN_PY = main_family_source()
 
 # ---- 1. the server never pins a language from its own guess -----------------------------------
 

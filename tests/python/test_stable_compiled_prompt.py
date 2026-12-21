@@ -17,7 +17,7 @@ When `stable_system=True` the compiled prompt:
 4. looks exactly as before to every other caller (`stable_system=False` is the default).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -257,7 +257,7 @@ check(
 )
 
 # Part 4: the Claude Code lane in main.py uses both halves.
-main_text = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_text = main_family_source()
 check(
     'the subscription prompt asks the compiled path for a stable system prompt',
     'stable_system=stable,' in main_text,

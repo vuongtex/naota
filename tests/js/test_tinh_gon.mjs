@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mainFamilySource } from './_main_source.js';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const dashboardDir = path.join(repoRoot, 'dashboard');
@@ -143,7 +144,7 @@ for (const file of minifiedCss) {
 }
 
 // Server wiring: the cache key and the freshness guard hash the bytes actually SENT, not the file on disk.
-const mainPy = fs.readFileSync(path.join(repoRoot, 'server/main.py'), 'utf8');
+const mainPy = mainFamilySource();
 check(
   'static files go through _TinhGonStatic',
   /app\.mount\("\/static", _TinhGonStatic\(directory=str\(DASHBOARD_PATH\)\), name="static"\)/.test(

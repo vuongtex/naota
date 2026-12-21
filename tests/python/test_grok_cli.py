@@ -21,7 +21,7 @@ Bốn chỗ driver CLI nào cũng dễ gãy, thêm hai chỗ chỉ engine này c
 Test tự dựng một `grok` GIẢ bằng script Python, nên CI không có binary thật vẫn chạy được.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import glob
 import json
@@ -475,7 +475,7 @@ expect(
 )
 
 # ---------- 7. Đăng ký provider: thêm engine phải chạm đủ mọi chỗ, sót một chỗ là lỗi câm ----------
-main_src = Path(SERVER, 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 expect('có trong PROVIDER_DEFS', any(d['id'] == 'grok-cli' for d in main.PROVIDER_DEFS))
 entry = next(d for d in main.PROVIDER_DEFS if d['id'] == 'grok-cli')
 expect('kind=cli (đủ tư cách engine gói thuê bao có tool thật)', entry['kind'] == 'cli')

@@ -9,12 +9,11 @@ in `/sessions/{id}/meta`, in `/chat/route` for a chat with no turns yet, and in 
 the start of each turn. No saved setting changes, so the picked model returns once its quota does.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 import asyncio
 import os
 import tempfile
 import time
-from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-routechip-')
 
@@ -182,7 +181,7 @@ finally:
     main._PIN_LIMITED.clear()
 
 # Case 8: the wiring in main.py.
-main_source = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 start = main_source.index('class _TurnFrames:')
 turn_frames = main_source[start : main_source.index('        async def run_turn(')]
 route_at = turn_frames.find('"type": "route"')

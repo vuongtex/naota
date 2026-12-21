@@ -15,7 +15,7 @@ Three things used to go wrong, and each has checks here:
    shows on the bot card.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import contextlib
 import os
@@ -585,7 +585,7 @@ def check_reply_paths():
 
 def check_wiring_in_source():
     # Behaviour is covered above; here the source shows both bot paths call the same helpers.
-    source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    source = main_family_source()
     start = source.index('async def _bot_tra_loi_co_tool(')
     tool_path = source[start : source.index('async def _tg_answer_engine(')]
     report(

@@ -8,7 +8,7 @@ swap and disconnect leaves one security log line carrying the Naota account, the
 device, and the owner gets an alert. Renewing a token is not a change and stays quiet.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import os
 import sys
@@ -202,7 +202,7 @@ i18n_dir = ROOT / 'dashboard' / 'i18n'
 labels_vi = json.loads((i18n_dir / 'vi.json').read_text(encoding='utf-8'))
 labels_en = json.loads((i18n_dir / 'en.json').read_text(encoding='utf-8'))
 console_js = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 for event in GITHUB_EVENTS:
     key = f'sec.ev.{event}'
     check(f'{event} has a label in both languages', key in labels_vi and key in labels_en)

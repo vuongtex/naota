@@ -9,7 +9,7 @@ team of another brain are refused BEFORE any job exists, the report lands in the
 DONE is not PASSED, and the approval gate still belongs to the owner.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import json
@@ -464,7 +464,7 @@ check(
 check(
     'host nối báo về bằng _notify_owner',
     main._TEAM_API.deps.report is record_report
-    and 'report=_notify_owner' in (SERVER / 'main.py').read_text(encoding='utf-8'),
+    and 'report=_notify_owner' in main_family_source(),
 )
 
 print()

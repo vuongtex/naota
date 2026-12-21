@@ -15,14 +15,13 @@ Pinned here:
   4. The owner's API turn and both customer bot paths try one smaller copy before dropping or borrowing eyes.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import base64
 import io
 import os
 import random
 import sys
 import tempfile
-from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-shrink-'))
 try:
@@ -146,7 +145,7 @@ else:
 # ============================================================
 # 4. Wiring (source pins: the turns need a live socket and a provider)
 # ============================================================
-src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 check(
     'owner turn: smaller copy before dropping',
     src.index('vision_input.shrink_images(messages, problem)')

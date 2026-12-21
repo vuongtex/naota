@@ -22,7 +22,7 @@ is reported only where it should be; the regex accepts balanced parentheses; and
 tells the model plainly not to use file://.
 """
 
-import _paths  # noqa: F401  (puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import os
 import sys
 import tempfile
@@ -46,7 +46,7 @@ def check(label, passed, detail=''):
         failures.append(label)
 
 
-MAIN_SOURCE = (_paths.SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_SOURCE = main_family_source()
 WIKI_NAME = '30 Ngày Học Antigravity (Khoá Mẫu).md'
 
 BRAIN = Path(tempfile.mkdtemp(prefix='naota-brain-')).resolve()

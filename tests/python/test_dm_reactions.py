@@ -15,7 +15,7 @@ Các ca được kiểm:
 - mốc bật lại Cộng hưởng ở route của chủ và ở lệnh của trưởng nhóm.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import contextlib
 import os
@@ -300,7 +300,7 @@ check(
         for needle in ('await _CHAT_RUNTIME.publish(saved_frame)', '"type": "turn_saved"')
     ),
 )
-main_src = getsource(main)
+main_src = main_family_source()
 after_run_turn = main_src.index('async def run_turn(') + 10
 next_defs = [main_src.find(head, after_run_turn) for head in ('\nasync def ', '\ndef ')]
 # Đoạn từ _do_turn tới hết run_turn: _do_turn lưu lượt, run_turn gửi turn_done khi nó xong.

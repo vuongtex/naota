@@ -15,7 +15,7 @@ Naota, đăng nhập trong cmd của Naota cũng rất khó". Three problems sta
    seeing nothing. The instructions have to say so plainly and point to Naota's own Code page.
 """
 
-from _paths import SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import contextlib
 import os
 import sys
@@ -97,7 +97,7 @@ def brain_variable_cases():
     )
     check(
         'the terminal socket hands NAOTA_BRAIN to the shell (cd "$NAOTA_BRAIN" goes to the brain)',
-        '"NAOTA_BRAIN": str(_brain_root(brain))' in server_source('main.py'),
+        '"NAOTA_BRAIN": str(_brain_root(brain))' in main_family_source(),
     )
     session_code = server_source('terminal.py')
     check(

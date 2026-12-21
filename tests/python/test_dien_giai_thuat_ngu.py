@@ -12,7 +12,7 @@ fills the chat box with the right term from context, no explanation needed. The 
 block every rewrite that changes the meaning, as before.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 
@@ -82,7 +82,7 @@ check(
 )
 check('note: outside actions still ask for confirmation', 'xác nhận' in note)
 check('note: no long dash', chr(0x2014) not in note)
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 keep_original_src = main_src[
     main_src.index('async def fall_back_to_heard_words():') : main_src.index('async def accept_rewrite(')
 ]

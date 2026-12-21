@@ -21,7 +21,7 @@ endpoint and cannot be called on their own), plus a real run of the job ledger t
 crossing a job off twice does not break it.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import re
@@ -47,7 +47,7 @@ def found(pattern, text, flags=0):
     return re.search(pattern, text, flags) is not None
 
 
-src = Path(ROOT, 'server', 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 
 # --- 1. the background task is held by a strong reference ---
 check(

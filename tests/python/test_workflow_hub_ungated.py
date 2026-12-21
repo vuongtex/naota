@@ -18,7 +18,7 @@ Pinned here:
 import os
 import tempfile
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-wf-hub-'))
 
@@ -103,7 +103,7 @@ finally:
     for (owner, name), value in originals.items():
         setattr(owner, name, value)
 
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'the ungated branch attaches the hub',
     '_apply_mcp(claude, mode=ungated_mode, brain=vault_root)' in main_source,

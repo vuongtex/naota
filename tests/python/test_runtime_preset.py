@@ -11,7 +11,7 @@ What this file insists on: a level must REALLY change state, and may only includ
 run under the default settings, because switching on a path that fails closed only feels on.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import copy
 import os
@@ -176,7 +176,7 @@ check(
     'CANARY: bảng canary thô không còn trước mắt người dùng',
     'rt-adv' not in console_js and 'rt-bps' not in console_js and 'rt-adv' not in usage_js,
 )
-main_py = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 check('nhưng đường API cho người vận hành vẫn còn', '/runtime/canary' in main_py)
 check("tên trang không còn chung chung là 'Chẩn đoán'", '"Chẩn đoán"' not in console_js)
 

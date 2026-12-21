@@ -22,7 +22,7 @@ the anthropic-cli bootstrap condition must be "thread is empty", which covers al
 three cases at once.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import re
 import sys
 
@@ -36,7 +36,7 @@ def check(name, cond, detail='') -> None:
         _failed_names.append(name)
 
 
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 
 lane_start = main_src.find('PROVIDER anthropic-cli')
 check('the anthropic-cli branch is found', lane_start > 0)

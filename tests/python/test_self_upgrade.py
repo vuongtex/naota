@@ -24,7 +24,7 @@ below, with no model and no network:
 - The hub shows the tool to the owner only, and source and update need Full access.
 """
 
-from _paths import ROOT  # noqa: E402
+from _paths import ROOT, main_family_source  # noqa: E402
 import asyncio
 import importlib.util
 import os
@@ -527,7 +527,7 @@ check(
 )
 
 # Part 8: the wiring in main.py, the prompts, and no long dashes in the new files
-main_text = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_text = main_family_source()
 WIRE = (
     r'self_upgrade\.wire\(\s*start=_self_upgrade_start,\s*versions=_self_upgrade_versions,'
     r'\s*turn_busy=luot_dang_chay\.has_turn,?\s*\)'

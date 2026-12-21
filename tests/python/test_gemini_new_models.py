@@ -14,7 +14,7 @@ Run with: python tests/run.py gemini_new_models
 Offline: engine.httpx.AsyncClient becomes a fake that records every request.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import ast
 import asyncio
 import os
@@ -197,7 +197,7 @@ def literal_table(source, name):
     return None
 
 
-input_table = literal_table((SERVER / 'main.py').read_text(encoding='utf-8'), '_GIA_INPUT_1M')
+input_table = literal_table(main_family_source(), '_GIA_INPUT_1M')
 check('main._GIA_INPUT_1M was found', isinstance(input_table, dict))
 input_table = input_table or {}
 

@@ -8,7 +8,7 @@ Claude Code path (dedicated bots, `tiet_kiem=True`) used to pass the entire syst
 every turn with "[Errno 7] Argument list too long" and its customer never got an answer.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 
@@ -48,7 +48,7 @@ expect(
 
 expect('installed SDK supports the file type', main._sdk_has_system_prompt_file())
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 sub_stream = main_source[main_source.find('def _claude_sub_stream(') :]
 expect(
     'the chat-only path wraps its raw engine',

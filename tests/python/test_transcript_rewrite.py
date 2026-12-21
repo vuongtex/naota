@@ -19,7 +19,7 @@ is tried, and with none left the words stay as heard; Vietnamese sounds turned b
 English remain allowed.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
@@ -75,7 +75,7 @@ original_quick = transcript_fix._ask_quick_api
 
 # ---- main.py hands the job to the main brain ----
 check('main.py wires the main brain into the rewrite', original_ask is main._transcript_rewrite_ask)
-main_source = open(os.path.join(SERVER, 'main.py'), encoding='utf-8').read()
+main_source = main_family_source()
 ask_body = main_source[
     main_source.index('async def _transcript_rewrite_ask') : main_source.index(
         'transcript_fix.wire(ask=_transcript_rewrite_ask)'

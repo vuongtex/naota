@@ -6,10 +6,10 @@
 network dropped for a moment the start-up screen and the sidebar showed a broken image. The page now points at
 /brand-logo?v=<version>.<logo file time>, a URL that changes whenever the logo does, and that URL is kept 30 days."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import re
 
-MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN = main_family_source()
 
 
 def test_page_points_every_logo_at_a_stamped_url():

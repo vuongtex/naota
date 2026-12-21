@@ -22,6 +22,7 @@ Only scripted engines, no model is called.
 """
 
 from _paths import ROOT, SERVER  # also puts server/ on sys.path; must precede tempfile
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import json
 import os
@@ -286,7 +287,7 @@ def steer_section():
 
     # The Claude engine file is held to its native form (test_plan_limits CANARY), so the team step
     # turns the steer hook on per engine in main._team_engine_for, and the hook reads by tag.
-    main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     claude_source = (SERVER / 'claude_sdk_engine.py').read_text(encoding='utf-8')
     check(
         '3 the team step switches the Claude steer hook on for its own engine only',
@@ -401,7 +402,7 @@ def approval_section(script):
     )
     check('5 an empty key clears nothing', inbox.read_by_dedup('') == 0)
     check('5 the dashboard sends the card id with a Reply', 'approval_id: data.ap' in script)
-    main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     check(
         "5 the host wires notify(ref) to the bell's dedup and clears it",
         'dedup=str(ref or "")' in main_source and 'notice_done=_team_notice_done' in main_source,

@@ -15,7 +15,7 @@ Three layers, no model calls:
    side by side each see only their own agent.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import ast
 import asyncio
 import os
@@ -273,7 +273,7 @@ run_turn_globals = {
     '_engine_outcome_turn': ignore,
     '_engine_outcome_pop': lambda *args: {},
 }
-main_tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
+main_tree = ast.parse(main_family_source())
 run_turn_node = next(
     node
     for node in ast.walk(main_tree)

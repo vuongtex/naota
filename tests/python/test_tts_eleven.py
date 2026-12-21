@@ -7,7 +7,7 @@ The owner asked for ElevenLabs as a voice option. Nothing reaches the network: h
 is replaced by a fake that records what would have gone to api.elevenlabs.io.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -201,7 +201,7 @@ expect(
 )
 main.cfgmod.read_settings = real_read_settings
 
-main_py = open(os.path.join(SERVER, 'main.py'), encoding='utf-8').read()
+main_py = main_family_source()
 expect(
     'settings save accepts only a known ElevenLabs model',
     'if eleven_model in tts_eleven.MODELS:' in main_py,

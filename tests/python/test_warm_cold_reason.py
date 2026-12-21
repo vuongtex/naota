@@ -22,7 +22,7 @@ What this file holds the code to:
 Run the file directly or through tests/run.py.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import ast
 import asyncio
 import dataclasses
@@ -439,7 +439,7 @@ del os.environ['NAOTA_WARM_BUDGET_MB']
 
 
 # ---- wiring in the source ----
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 warm_source = (SERVER / 'claude_warm.py').read_text(encoding='utf-8')
 check(
     'claude_warm: a turn without a thread may use a process opened ahead',

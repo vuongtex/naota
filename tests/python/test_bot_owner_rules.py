@@ -4,7 +4,7 @@ become text the bot can read.
     python tests/run.py bot_owner_rules      (no network)
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import json
 import os
 import sys
@@ -93,7 +93,7 @@ for label, reader in (
     )
 
 # ---- Clock line for lower-level bots
-src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 # The clock rides on this turn's message (`clock=clock`), not in the prompt, so the stored history stays clean.
 check(
     'Reads documents and Can write bots get the clock',

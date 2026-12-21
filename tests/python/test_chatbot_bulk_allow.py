@@ -15,7 +15,7 @@ popup closes" nine times. The popup now has tick boxes and sends every ticked ro
      queue.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -142,7 +142,7 @@ check(
 )
 
 # --- 3. the two routes in main.py
-MAIN_PY = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+MAIN_PY = main_family_source()
 
 
 def route_signature(name):

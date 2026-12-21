@@ -20,7 +20,7 @@ hỏng không báo lỗi gì:
   4. Gọi không kèm brain (mã nội bộ, poller) thì vẫn nhận đủ mọi tài khoản như trước.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import json
 import os
 import sys
@@ -184,7 +184,7 @@ check('chạy lại di trú lần hai thì không còn gì để điền', secon
 
 # 6. Architecture canaries: the wiring in the routes and in main.py.
 channels_src = (SERVER / 'routes' / 'channels.py').read_text(encoding='utf-8')
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 for label, passed in (
     (
         'CANARY: route /channels/accounts nhận brain và cờ tat_ca',

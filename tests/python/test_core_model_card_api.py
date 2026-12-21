@@ -11,7 +11,7 @@ Offline, no model is called. What is covered:
 - A pin that cannot run (missing key) is flagged and the main model is reported as running.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -181,7 +181,7 @@ check(
 )
 cfgmod.update_settings({'model': {'core_provider': '', 'core_model': ''}})
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 single_writer = '{"model": {"core_provider": chosen_provider, "core_model": chosen_model}}'
 check(
     'one writer of the Core pin',

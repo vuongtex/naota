@@ -15,7 +15,7 @@ did that before, so an API engine inside a Coding session could not read a singl
 repo file), and the hub's tool cache is split per session (a terminal keeps the
 cwd, environment variables and background processes of ONE session)."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import sys
@@ -142,7 +142,7 @@ expect(
 expect('terminal ghi nhật ký kiểm toán', "'conn_id': 'naota-terminal'" in hub_src)
 
 # ---- main.py wires the Coding session into the hub ----
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 expect(
     'main truyền thư mục làm việc vào hub cho engine API',
     'workspace_root=list(work_ctx.workspace_roots)' in main_src

@@ -28,7 +28,7 @@ has four text/event-stream endpoints, so global compression would leave the chat
 whole answer is done, a far worse bug than the one it fixes.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import re
@@ -178,7 +178,7 @@ check(
 print('')
 
 # ---- 4. Part B: static files are compressed, gated by PATH ----
-main_source = read_text(SERVER / 'main.py')
+main_source = main_family_source()
 
 check('a compression middleware exists for static files', 'class _NenTinh' in main_source)
 # The most important canary here: "simplifying" this into a plain add_middleware call silences

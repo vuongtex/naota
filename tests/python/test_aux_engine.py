@@ -23,6 +23,7 @@ Covered here:
 """
 
 from _paths import SERVER  # noqa: E402  (also puts server/ on sys.path, see tests/python/_paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import os
 import re
@@ -219,7 +220,7 @@ check(
 for module_file in ('self_improve.py', 'tasks.py', 'reminders.py', 'learn.py'):
     module_src = (SERVER / module_file).read_text(encoding='utf-8')
     check(f'{module_file} calls aux_engine.apply', 'aux_engine.apply(' in module_src)
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 check(
     'main injects aux_swap into each background feature', main_src.count('aux_swap=_aux_swap,') == 4
 )

@@ -9,7 +9,7 @@ inbox draft was squeezed by the phone keyboard; the memory receipt listed other 
 page threw after leaving it during an undo countdown. Windows finding Claude Code has its own checks in test_cai_windows.py.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -33,7 +33,7 @@ def check(name, cond, extra=''):
         fails.append(name)
 
 
-MAIN_SRC = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_SRC = main_family_source()
 
 # ---- the run's brain goes to the hub, so its file tools stay in that brain.
 import main  # noqa: E402

@@ -18,7 +18,7 @@ What is guarded here, because each has a wrong version that looks reasonable:
 Runs the bundled plugin through the real host (`main` wires `project_context`), no model call.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import importlib.util
 import os
@@ -851,7 +851,7 @@ check(
 # ============================================================
 # 11. Where the block is wired, and what was left alone
 # ============================================================
-src = (SERVER / 'main.py').read_text(encoding='utf-8')
+src = main_family_source()
 import inspect  # noqa: E402
 
 body = inspect.getsource(main.build_system_prompt)

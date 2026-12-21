@@ -7,6 +7,7 @@ slow spots fall in the first minute), the Partners page's loading effect on ever
 waits, and the "N notes, M links" counter only on the neural graph screen."""
 
 from _paths import ROOT, SERVER  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import json
 import re
 import shutil
@@ -58,7 +59,7 @@ def test_the_splash_is_painted_first_and_leaves_after_the_first_page():
     )
     assert re.search(page_started, dashboard_file('console.js'))
     root_route = between(
-        (SERVER / 'main.py').read_text(encoding='utf-8'), 'async def root()', '\n@app.'
+        main_family_source(), 'async def root()', '\n@app.'
     )
     assert '"up": int(time.time() - _PROCESS_STARTED)' in root_route
 

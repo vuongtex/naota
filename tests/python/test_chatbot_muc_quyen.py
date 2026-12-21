@@ -32,7 +32,7 @@ careless edit would throw it wide open:
    does nothing.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import ROOT, main_family_source  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio
 import os
 import sys
@@ -608,7 +608,7 @@ check(
 check(
     "the bot card receives the last turn's warning",
     'card["canh_bao_luot"] = chatbot_log.canh_bao_gan_nhat(bot_id)'
-    in (SERVER / 'main.py').read_text(encoding='utf-8'),
+    in main_family_source(),
 )
 
 
@@ -676,7 +676,7 @@ check(
 
 # Part 7: the route blocks raising the level, and returns EVERYTHING the UI needs
 # to ask again.
-MAIN_SRC = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_SRC = main_family_source()
 check(
     'the create-bot route accepts a level and a confirmation',
     'muc_quyen: str = Form("")' in MAIN_SRC and 'xac_nhan_rui_ro: str = Form("")' in MAIN_SRC,

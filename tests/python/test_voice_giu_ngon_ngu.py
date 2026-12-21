@@ -16,7 +16,7 @@ language if any, otherwise the mic's recognition language), at the "channel defa
 explicit instruction in the sentence, or a language pinned in Settings, still wins.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import sys
 import unittest
@@ -82,7 +82,7 @@ class CallLanguageTests(unittest.TestCase):
         self.assertEqual(spoken_order.lang, 'en', 'lệnh thẳng trong câu vẫn thắng')
 
     def test_main_passes_the_call_language_through_meta(self):
-        main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+        main_source = main_family_source()
         self.assertIn('channel_default=_ngon_ngu_cuoc_goi(meta),', main_source)
         # Since 2026-11-15 (owner) Zalo owner chats follow whoever writes instead of forcing Vietnamese.
         self.assertNotIn('"vi" if channel == "zalo"', main_source)

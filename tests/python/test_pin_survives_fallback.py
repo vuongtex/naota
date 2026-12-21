@@ -10,7 +10,7 @@ right move for a brand new chat and for a pin that can no longer work (card
 deleted, key removed, card disconnected), but never for a card that is merely
 resting."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -203,7 +203,7 @@ with tempfile.TemporaryDirectory() as tmp_dir:
     )
 
 # ---- 5. main.py really routes its stamps through the helper ----
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 ws_src = main_src[main_src.index('async def websocket_endpoint(') :]
 expect(
     'the dashboard stamp goes through _pin_to_stamp',

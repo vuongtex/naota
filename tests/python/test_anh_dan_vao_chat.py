@@ -14,7 +14,7 @@ SERVER side: `/upload` returns that URL, `/upload/raw` serves the real file, blo
 path climbing, and answers 404 once `media_gc.sweep_staging` has cleaned the file. The 404 is the
 SIGNAL for the dashboard to draw an "expired" frame."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import os
 import tempfile
 
@@ -166,7 +166,7 @@ record(
 
 
 # Part 5, canary: nobody may remove `url` from /upload.
-_main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+_main_src = main_family_source()
 record('CANARY: /upload còn trả trường url', '"url": "/upload/raw?name="' in _main_src)
 record(
     'CANARY: /upload/raw còn kiểm lại thư mục cha sau khi resolve',

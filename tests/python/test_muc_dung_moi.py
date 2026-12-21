@@ -16,6 +16,7 @@ was reported: the usage page did not show the tokens really saved.
 """
 
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 
 import asyncio
 import importlib
@@ -56,7 +57,7 @@ def read_repo(*parts):
 
 
 USAGE_JS = read_repo('dashboard', 'usage.js')
-MAIN_PY = read_repo('server', 'main.py')
+MAIN_PY = main_family_source()
 # The dashboard's Vietnamese text moved into the i18n dictionary and the .js only calls
 # window.t("key"). So every "the page must say X" claim checks BOTH halves: usage.js uses the right
 # key, AND vi.json gives that key the right sentence. Missing either half leaves the test open.

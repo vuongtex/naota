@@ -15,7 +15,7 @@ the whole answer was written. This file covers:
 - the dashboard forwards `delta` and does not print an already shown answer a second time.
 """
 
-from _paths import ROOT  # noqa: E402
+from _paths import ROOT, main_family_source  # noqa: E402
 import asyncio
 import json
 import os
@@ -508,7 +508,7 @@ check(
 )
 
 # Case 11: the dashboard relays delta and skips a text it already showed.
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 delta_at = main_src.find('elif kind == "delta":', main_src.find('async def _api_attempts('))
 handler_snippet = main_src[delta_at : delta_at + 1400]
 delta_branch = handler_snippet.split('elif kind == "text"')[0]

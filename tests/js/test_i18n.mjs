@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mainFamilySource } from './_main_source.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const I18N = path.join(ROOT, 'dashboard', 'i18n');
@@ -195,7 +196,7 @@ for (const [ten, o] of [
     idx.includes('return text === name ? null : text;'),
   );
 
-  const mainPy = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
+  const mainPy = mainFamilySource();
   check(
     'server đóng dấu Cache-Control: no-cache cho /static/i18n/*.json',
     mainPy.includes('startswith("/static/i18n/")') &&

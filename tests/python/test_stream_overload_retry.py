@@ -14,7 +14,7 @@ Covered here:
      busy card's own accounts.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -219,7 +219,7 @@ check(
     (next_route or {}).get('status'),
 )
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'a customer bot hops on overload only when the owner allowed the next model',
     'bot_may_hop = not bot or chatbot_store.quota_fallback_on(bot)' in main_source

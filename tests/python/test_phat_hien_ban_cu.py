@@ -33,11 +33,11 @@ All four outcomes were tried in a real Chromium before committing: every file fr
 -> silence; one file held back -> it is named; still stale after a reload -> the
 message switches to plain instructions; server version changed -> offer to reload."""
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
+from _paths import ROOT, DASHBOARD, main_family_source  # noqa: E402,F401
 import re
 import zlib
 
-MAIN_SRC = (SERVER / 'main.py').read_text(encoding='utf-8')
+MAIN_SRC = main_family_source()
 FRESHNESS_JS = (DASHBOARD / 'freshness.js').read_text(encoding='utf-8')
 INDEX_HTML = (DASHBOARD / 'index.html').read_text(encoding='utf-8')
 

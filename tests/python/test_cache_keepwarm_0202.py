@@ -5,7 +5,7 @@ Run:
     python tests/run.py cache_keepwarm
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 
 import cache_keepwarm as ck  # noqa: E402
@@ -136,7 +136,7 @@ def source(name):
 
 # Since 2026-11-22 "subscription" also means a plan signed in with a long-lived token
 # (claude_auth.on_plan); a chat billed to an API key is still never kept warm.
-main_py = source('main.py')
+main_py = main_family_source()
 noted_on_plan = 'if claude_auth.on_plan():\n                cli.session_id = run.thread_id'
 check(
     'only subscription chats are noted',

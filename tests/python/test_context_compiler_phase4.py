@@ -1,6 +1,6 @@
 """Context compiler phase 4: capsules, token budgets and the quality gate, observed in shadow only."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 
 import json
 import sqlite3
@@ -276,7 +276,7 @@ def test_tokenizer_counts_final_rendered_payload_and_runtime_calibrates(tmp_path
 
 def test_phase4_is_shadow_only_by_construction():
     compiler_code = (SERVER / 'context_compiler.py').read_text(encoding='utf-8')
-    main_code = (SERVER / 'main.py').read_text(encoding='utf-8')
+    main_code = main_family_source()
     assert 'def generate(' not in compiler_code
     assert 'observe_only' in compiler_code
     assert '_CONTEXT_COMPILER.compile_shadow' in main_code

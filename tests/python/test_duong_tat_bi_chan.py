@@ -19,7 +19,7 @@ Two symptoms, two separate bugs, and neither one shows up on a dev machine.
    user described: some turns labelled, some with nothing.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER, main_family_source  # noqa: E402,F401
 import ast
 import os
 import sys
@@ -265,7 +265,7 @@ def check_repeated_reasons_are_ranked(main_source):
     expect('máy chủ có trả khối đó', '"vi_sao"' in main_source)
 
 
-main_py = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_py = main_family_source()
 check_admission_uses_score()
 check_every_reply_is_labelled(main_py)
 check_repeated_reasons_are_ranked(main_py)

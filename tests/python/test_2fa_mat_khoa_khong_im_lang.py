@@ -16,7 +16,7 @@ The test pins the four layers of the fix: totp_hong detects the state correctly;
 does not destroy the blob; the sign-in gate fails closed (recovery codes, which are hashed and not
 encrypted, still work); and the UI plus /auth/status tell the truth."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import os
 import sys
@@ -116,7 +116,7 @@ record("tắt xong thì hết hỏng, về 'chưa bật' thật", not settings_c
 
 
 # Wiring check: login gate, /auth/status and the UI must all react to the broken state.
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 record(
     'CANARY: cổng đăng nhập fail-closed (hỏi mã cả khi khoá hỏng)',
     'two_factor = key_broken or cfgmod.totp_enabled(settings)' in main_src,

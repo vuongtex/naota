@@ -20,7 +20,7 @@ Four things are guarded here, ordered by how much damage they could do.
    and `naota "..." > ghi-chu.md` gets a spinner spliced into the note.
 """
 
-from _paths import ROOT, SERVER, moi_duong_dan  # noqa: E402,F401
+from _paths import ROOT, SERVER, moi_duong_dan, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -43,7 +43,7 @@ def check(label, passed):
         failures.append(label)
 
 
-MAIN_SRC = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+MAIN_SRC = main_family_source()
 CLI_DIR = ROOT / 'cli'
 
 

@@ -14,7 +14,7 @@ Offline. Pinned from voice-call-spec part 3.1:
     while a hand-picked ChatGPT Live still runs on it.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import json
 import os
 import re
@@ -197,7 +197,7 @@ finally:
 main.cfgmod.read_settings = real_read
 
 # ---- /ws/voice-live builds its provider from the chosen path ----
-main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 # Take the whole handler, up to the next top-level definition.
 start = main_src.index('async def voice_live_ws')
 next_top = re.search(r'\n(?:@|async def |def )', main_src[start + 1 :]).start()

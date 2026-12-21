@@ -8,6 +8,7 @@ and background work shares the same default.
 """
 
 from _paths import ROOT  # noqa: E402  - before any tempfile use (see _paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import copy
 import sys
 
@@ -99,7 +100,7 @@ check(
 )
 
 # Part 3: hooked into the server and the dashboard.
-main_source = (ROOT / 'server/main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check('startup runs the one-time raise', 'model_routing.raise_default_reasoning(' in main_source)
 check(
     'assistants default to the same level',

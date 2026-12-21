@@ -11,7 +11,7 @@ work log, the agent file and the /tmp script the turn had produced. Had the turn
 pictures (a /tmp draft, a contract preview), they would have been delivered, and for a bot at "full"
 for everyone, delivered to customers as well."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -118,7 +118,7 @@ def check_drop_engine_files():
 
 
 def check_engine_core():
-    source = (SERVER / 'main.py').read_text(encoding='utf-8')
+    source = main_family_source()
     start = source.index('async def _tg_answer_engine(')
     core = source[start : source.index('async def _tg_help_text(')]
     # Codex, Claude Code, the API engines and Antigravity CLI with Grok Build all answer through

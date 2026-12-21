@@ -9,7 +9,7 @@ PostToolUse hook (main thread only); one-shot engines marked as "after"; and the
 Run with ``python tests/run.py steer``.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import tempfile
@@ -205,7 +205,7 @@ check(
 )
 
 # ==== how main.py is wired ====
-src = source('main.py')
+src = main_family_source()
 check(
     'websocket action steer stores the message and answers with steer_ack',
     'if action == "steer":' in src and '"type": "steer_ack"' in src,

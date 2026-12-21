@@ -9,6 +9,7 @@ said "sign-in is done", and still showed a version line with an Update button.
 """
 
 import json
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import re
 import sys
 from pathlib import Path
@@ -51,7 +52,7 @@ check(
     'npm install -g @anthropic-ai/claude-code' in status.get('error', ''),
 )
 
-main_text = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_text = main_family_source()
 check(
     'provider label no longer says OAuth (Naota never reads that token)',
     '_provider_card("anthropic-cli", "Claude Code", "cli"' in main_text,

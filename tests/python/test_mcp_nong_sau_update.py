@@ -23,11 +23,10 @@ Three fixes are locked here: the warm-up cap is far wider than the chat cap, `wa
 session for a source the chat probe dropped, and an INCOMPLETE probe is cached only briefly.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, main_family_source  # noqa: E402,F401
 import asyncio
 import os
 import time
-from pathlib import Path
 
 import mcp_client  # noqa: E402
 
@@ -234,7 +233,7 @@ finally:
 
 
 # == 4. Source CANARY: the startup warm-up must go through warm_pool ==
-main_source = Path(SERVER, 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 warm_body = main_source.split('async def _warm_mcp_hub', 1)[1].split('\n@app.on_event', 1)[0]
 check('CANARY: _warm_mcp_hub warms the pool before probing', 'mcp_client.warm_pool(' in warm_body)
 check(

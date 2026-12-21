@@ -8,7 +8,7 @@ real AntigravityCLI and agy_warm against _fake_agy_stream.py, which follows the 
 (init before any message, one `result` per stdin line, an unknown `--conversation` silently opens
 a new one, running-total usage)."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, main_family_source  # noqa: F401
 
 import asyncio
 import json
@@ -356,7 +356,7 @@ def test_sessions_keep_and_clear_the_conversation(tmp_path):
 
 
 def test_main_wires_the_chat_branch():
-    src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+    src = main_family_source()
     start = src.index('async def _turn_lane_antigravity(t):')
     code_branch = src[start : src.index('async def _codex_heal_model(', start)]
     assert 'agy.stream_turns = True' in code_branch and 'agy.warm_key = t.sid' in code_branch

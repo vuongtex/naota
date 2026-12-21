@@ -17,7 +17,8 @@ The real `_tg_answer` is called with fake engines, so behaviour is measured rath
 shape. The AST check at the end makes sure the dashboard branch uses the same save path.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import ROOT  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import ast
 import asyncio
 import os
@@ -302,7 +303,7 @@ if callable(getattr(main, '_persist_turn', None)):
 
 
 # == 4. AST: the dashboard branch goes through that SAME save path ==
-main_tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8', errors='replace'))
+main_tree = ast.parse(main_family_source())
 do_turn = next(
     (
         node

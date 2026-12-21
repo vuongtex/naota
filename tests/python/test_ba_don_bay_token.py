@@ -27,6 +27,7 @@ at the end. So the three remaining levers, by impact:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import json
 import os
@@ -480,7 +481,7 @@ check(
 )
 check('a junk summary breaks nothing', seed(history, 'x', summary='   ') == seed(history, 'x'))
 # And it has to be WIRED into the real rotation path, not just accept a parameter nobody passes.
-main_source = server_source('main.py')
+main_source = main_family_source()
 check(
     'CANARY: the re-seed path REALLY passes the summary in',
     main_source.count('summary=t.row.get("compact_summary")') >= 3,
@@ -558,7 +559,7 @@ check('a turn with no pinned path stays empty instead of inventing one', reason_
 # because task_id, execution_path and reason codes are an operator's language and that audience
 # was dropped. So make sure the way to fetch them is intact, or the reasons go down a well nobody
 # draws from.
-main_text = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_text = main_family_source()
 check('the API still hands the reason out', '"vi_sao"' in main_text)
 runtime_text = (ROOT / 'server' / 'context_runtime.py').read_text(encoding='utf-8')
 check('and the runtime still writes the reason code to the trace', 'ly_do' in runtime_text)

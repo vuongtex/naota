@@ -21,7 +21,8 @@ What is pinned here:
   the least guarded engine call in the codebase.
 """
 
-from _paths import ROOT, SERVER, moi_duong_dan  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import ROOT, moi_duong_dan  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import os
 import sys
 import tempfile
@@ -44,7 +45,7 @@ def gone_from_main(attr_name):
     return not hasattr(main, attr_name)
 
 
-main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 # Walk nested routers too. Since fastapi 0.141 a plain read of app.routes misses the endpoints
 # mounted through sub-routers, which would make every "route is gone" check below pass falsely.
 route_paths = moi_duong_dan(main.app)

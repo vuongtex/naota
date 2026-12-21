@@ -8,7 +8,7 @@ threw away every message kind except text, photo and file when merging a turn, a
 accepts video input at all.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import itertools
 import os
@@ -327,7 +327,7 @@ async def drive_transport():
 
 asyncio.run(drive_transport())
 
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 expect('main.py hooks speech-to-text up for videos', 'transcribe=_stt_nghe,' in main_src)
 for path in (Path(__file__), ROOT / 'server' / 'video_vision.py'):
     expect(f'no em dash in {path.name}', chr(0x2014) not in path.read_text(encoding='utf-8'))

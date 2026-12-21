@@ -21,7 +21,7 @@ again) rather than waiting for the real day. A migration that runs once in a
 lifetime and has no test is only found broken on the day it runs, by which time
 it has already shipped."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import copy
 import json
@@ -311,7 +311,7 @@ expect(
     and 'mặc định của bản này' in not_chosen_text
     and 'chưa tự chọn bao giờ' in not_chosen_text,
 )
-main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_src = main_family_source()
 expect(
     'máy chủ trả nguồn của mức cho giao diện',
     '"tu_chon"' in main_src and '"preset_nguon"' in main_src,

@@ -10,7 +10,7 @@ seven seconds. The step now puts the reset time it already parsed into its `erro
 queue keeps the job back until that time.
 """
 
-from _paths import SERVER  # noqa: E402
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import asyncio
 import importlib.util
 import time
@@ -136,7 +136,7 @@ MAIN_SNIPPETS = (
 
 
 def test_the_step_error_event_carries_the_reset_time():
-    main_source = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+    main_source = main_family_source()
     for snippet in MAIN_SNIPPETS:
         assert snippet in main_source, snippet
 

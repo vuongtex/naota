@@ -22,7 +22,7 @@ only drops history and returns without touching the system prompt, which is the 
 So "đã tự rút gọn" barely trimmed anything.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import os
 import sys
 import tempfile
@@ -182,7 +182,7 @@ check('[completely new] and still shows the original text', 'Some brand new erro
 check('no em dash is used', '\u2014' not in said)
 
 # 5. No retry when a retry certainly cannot help
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 loop_start = main_source.find('if not hit or attempt >= 2:')
 # Cut up to the END of the retry loop (the _shrink_messages call) rather than a fixed number of
 # characters: with a fixed count a few new lines slide the window off the code that matters and

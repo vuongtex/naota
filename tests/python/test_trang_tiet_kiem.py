@@ -17,7 +17,7 @@ whether a turn had really taken the cheap path or quietly fallen back to the old
 found out when the provider reported a blown quota, and by then it was too late.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import asyncio
 import json
 import os
@@ -63,7 +63,7 @@ def strip_js_comments(source):
 CONSOLE_JS = read_repo('dashboard', 'console.js')
 USAGE_JS = read_repo('dashboard', 'usage.js')
 APP_JS = read_repo('dashboard', 'app.js')
-MAIN_PY = read_repo('server', 'main.py')
+MAIN_PY = main_family_source()
 # The Vietnamese wording of the page now sits in the i18n dictionary and the .js files only call
 # window.t("key"). So every claim about what the page SAYS has two halves to check: the .js asks
 # for the right key, and vi.json gives that key the right sentence. Checking the key alone stays

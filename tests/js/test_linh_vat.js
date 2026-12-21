@@ -16,6 +16,7 @@
 
    Không dùng ký tự em dash. */
 const fs = require('fs');
+const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 
 const REPO = path.join(__dirname, '..', '..');
@@ -307,7 +308,7 @@ check(
     styleCss,
   ),
 );
-const serverMainPy = readRepo('server/main.py');
+const serverMainPy = mainFamilySource();
 check(
   'server nhận các khoá size, màu mắt và cỡ mắt',
   /_PET_WORD_FIELDS = \("shape", "palette", "side", "size", "eye", "eyeSize"\)/.test(serverMainPy),

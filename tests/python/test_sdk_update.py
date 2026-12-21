@@ -9,7 +9,7 @@ no other package can move along with it, that a release failing its smoke check 
 never retried, and that a Docker install is not touched at all.
 """
 
-from _paths import ROOT  # noqa: E402
+from _paths import ROOT, main_family_source  # noqa: E402
 import json
 import os
 import sys
@@ -244,7 +244,7 @@ check(
 )
 
 # Part 4: the rest of the app actually calls it
-main_text = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_text = main_family_source()
 check(
     'the daily loop calls it under its switch',
     'sdk_update.enabled() and sdk_update.due()' in main_text,

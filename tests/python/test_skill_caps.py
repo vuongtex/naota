@@ -8,6 +8,7 @@ boilerplate, valid, empty) and the _meta_of fallback sharing the same cap.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import ast
 import os
 import sys
@@ -31,6 +32,8 @@ def check(name, cond):
 
 
 def server_text(relative):
+    if relative == 'main.py':
+        return main_family_source()
     return (SERVER / relative).read_text(encoding='utf-8')
 
 

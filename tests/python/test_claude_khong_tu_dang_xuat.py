@@ -19,7 +19,7 @@ Both layers of the fix are pinned here:
    back.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import contextlib
 import json
 import os
@@ -136,7 +136,7 @@ else:
 # Is it wired into the server code?
 check(
     'server có vòng vệ sĩ định kỳ',
-    'giu_credentials' in (SERVER / 'main.py').read_text(encoding='utf-8'),
+    'giu_credentials' in main_family_source(),
 )
 cli_src = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
 check(

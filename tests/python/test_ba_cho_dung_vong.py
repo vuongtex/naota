@@ -14,6 +14,7 @@ What the /health/loop report still listed:
   (covered by test_zalo_history_catch_up.py)."""
 
 from _paths import ROOT  # noqa: E402  (also puts server/ on sys.path)
+from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
 import contextlib
 import importlib.util
 import json
@@ -76,7 +77,7 @@ check(
     elapsed < 0.5,
     round(elapsed, 3),
 )
-main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+main_source = main_family_source()
 check(
     'main.py installs ssl_shared on import and warms it on a worker thread at start-up',
     'ssl_shared.install()' in main_source
