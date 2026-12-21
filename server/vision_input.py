@@ -460,6 +460,18 @@ _THROTTLE = re.compile(
     r'rate[ _]limit|too many requests|requests per minute|\(rpm\)|try again in', re.I
 )
 
+# Adapted from Hermes Agent (MIT, Nous Research): agent/error_classifier.py (_RESPONSE_SIZE: a
+# response-size complaint never asks for a smaller request).
+# A cap on the REPLY: "response payload too large", "response body exceeds 50331648 bytes" from a
+# gateway or proxy. Smaller photos in the request cannot cure it, so retrying with them only spends
+# one more call. "tool response" and "function response" are request history, and
+# "request/response" names a cap both share; those stay request-side.
+_RESPONSE_SUBJECT = re.compile(
+    r'(?<!tool )(?<!function )(?<!request/)(?<!request and )(?<!request or )'
+    r'\bresponse(?:\s+|:\s*)(?:decoded\s+)?(?:size|body|payload|content[- ]length)\b',
+    re.I,
+)
+
 
 def is_size_error(text) -> bool:
     """Whether a provider error says the request, or an image in it, was too BIG in bytes.
@@ -468,6 +480,11 @@ def is_size_error(text) -> bool:
     would not cure.
     """
     message = str(text or '')
+    trimmed = _RESPONSE_SUBJECT.sub(' ', message)
+    if trimmed != message:
+        # The reply was too large. Only an explicit request-side cap in the same error still
+        # counts ("response payload too large; request body too large").
+        return _BODY_TOO_LARGE.search(trimmed) is not None
     if _SIZE_ERROR.search(message) is None:
         return False
     if _BYTE_QUANTITY.search(message) or _BODY_TOO_LARGE.search(message):
