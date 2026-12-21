@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.169.0] - 2026-12-22
+### Added
+- **The bot no longer quotes a wrong price.** The Chatbot page has a new **Check prices before sending** box (off by default). When on, every amount the bot is about to say (450,000 VND, 450k, 1tr2...) is compared with its documents, price sheets, POS results and earlier messages.
+- When an amount is not found, the reply is **not sent to the customer**: it waits as a draft in the Inbox for you to edit or send, and the bell names the doubtful amount. Quantities times a price, plus shipping, still count as found.
+- It costs no extra model turn.
+
 ## [1.168.0] - 2026-12-22
 ### Improved
 - **The dashboard's inner names were rewritten in NAOTA's own words.** More than 3,000 names used to colour and lay out buttons, tables and dialogs were renamed. The screen looks and works exactly as before, in light mode, dark mode and on phones.

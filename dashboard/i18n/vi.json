@@ -1715,6 +1715,8 @@
   "cb.hint_privacy_link": "Trang nói shop giữ thông tin của khách thế nào (Luật 19/2023, Điều 16). Có link thì câu báo trợ lý AI kèm link này, và khách hỏi về thông tin cá nhân hay muốn xoá dữ liệu thì bot gửi link. Để trống nếu chưa có.",
   "cb.privacy_link_sai": "Link chính sách phải bắt đầu bằng http:// hoặc https://",
   "cb.auto_order_draft": "Khách chốt đơn: tự tạo đơn nháp",
+  "cb.price_check": "Kiểm giá trước khi gửi",
+  "cb.hint_price_check": "Trước khi gửi, Naota so từng số tiền trong câu trả lời của bot (450.000đ, 450k, 1tr2...) với những gì bot thật sự có trong lượt đó: tài liệu của bot, hướng dẫn của vai, kết quả công cụ (POS, bảng giá) và các tin nhắn gần đây. Số nào không tìm thấy (kể cả tính ra từ số lượng nhân giá, cộng phí ship) thì câu trả lời KHÔNG được gửi: nó nằm thành bản nháp trong Hộp thư để bạn sửa hoặc bấm gửi, và chuông báo số tiền bị nghi. Không tốn thêm lượt model. Mặc định tắt vì khách sẽ phải chờ bạn duyệt những câu như vậy.",
   "cb.ph_bell_gap": "Mặc định 10",
   "cb.hint_bell_gap": "Khi bot để câu khó cho bạn trả lời, Naota báo chuông ngay lần đầu. Khách nhắn thêm câu khó trong quãng này thì không mất tin nào: hết quãng, Naota gom lại báo một lần, kèm số tin và tin mới nhất. Bạn đã trả lời khách trong lúc đó thì không báo nữa. Để trống là 10 phút, đặt 0 thì lần nào cũng báo.",
   "cb.bell_gap_sai": "Số phút rung chuông phải là số nguyên, từ 0 tới 240.",

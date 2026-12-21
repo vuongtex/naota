@@ -6,6 +6,12 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.169.0] - 2026-12-22
+### Thêm mới
+- **Bot không báo sai giá cho khách.** Trang Chatbot có ô mới **Kiểm giá trước khi gửi** (tắt sẵn). Bật lên thì mỗi số tiền bot định nói (450.000đ, 450k, 1tr2...) được so với tài liệu, bảng giá, kết quả POS và tin nhắn trước đó.
+- Số nào không tìm thấy thì câu trả lời **không gửi cho khách**: nó nằm thành bản nháp trong Hộp thư để bạn sửa hoặc bấm gửi, chuông báo rõ số tiền bị nghi. Tính ra từ số lượng nhân giá, cộng phí ship vẫn coi là đúng.
+- Không tốn thêm lượt model.
+
 ## [1.168.0] - 2026-12-22
 ### Cải thiện
 - **Bên trong giao diện được viết lại bằng tên riêng của NAOTA.** Hơn 3.000 tên dùng để tô màu và sắp xếp các nút, bảng, hộp thoại đã được đặt lại. Màn hình nhìn và bấm y hệt bản trước, ở cả nền sáng, nền tối và trên điện thoại.

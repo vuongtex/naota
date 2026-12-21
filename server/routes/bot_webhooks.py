@@ -1622,6 +1622,7 @@ async def chatbots_create(
     staff_contact: str = Form(''), escalate_private: str = Form(''),
     quiet_wait_s: str = Form(''), quota_fallback: str = Form(''),
     reply_delay_s: str = Form(''), auto_order_draft: str = Form(''),
+    price_check: str = Form(''),
 ):
     # A bot lives in one brain with its agent and its documents; either field name is accepted.
     home = (brain or agent_brain or '').strip()
@@ -1649,7 +1650,7 @@ async def chatbots_create(
         'bell_gap_min': bell_gap_min, 'staff_contact': staff_contact,
         'escalate_private': escalate_private, 'quiet_wait_s': quiet_wait_s,
         'reply_delay_s': reply_delay_s, 'quota_fallback': quota_fallback,
-        'auto_order_draft': auto_order_draft,
+        'auto_order_draft': auto_order_draft, 'price_check': price_check,
     }
     bot_id, problem = chatbot_store.create_bot(spec)
     if problem:
