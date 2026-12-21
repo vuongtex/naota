@@ -1,29 +1,32 @@
-# /etc/systemd/system/naota.service - native (non-Docker) systemd unit.
-# Install:
+# systemd unit for running NAOTA without Docker.
+# The placeholders __APP_DIR__ (the install folder) and __USER__ are filled in when it is copied:
+#
 #   sudo cp naota.service /etc/systemd/system/naota.service
 #   sudo sed -i "s|__APP_DIR__|$(pwd)|g; s|__USER__|$(whoami)|g" /etc/systemd/system/naota.service
 #   sudo systemctl daemon-reload && sudo systemctl enable --now naota
-#   journalctl -u naota -f
+#   journalctl -u naota -f            # follow the log
+
 [Unit]
 Description=NAOTA
-After=network-online.target
 Wants=network-online.target
+After=network-online.target
+# Never give up restarting, however often it crashes.
 StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 User=__USER__
 WorkingDirectory=__APP_DIR__/server
-Environment="NAOTA_HOST=127.0.0.1"
-Environment="NAOTA_PORT=7777"
-Environment="NAOTA_STATE_DIR=__APP_DIR__/server"
 Environment="PATH=__APP_DIR__/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+Environment="NAOTA_HOST=127.0.0.1" "NAOTA_PORT=7777" "NAOTA_STATE_DIR=__APP_DIR__/server"
 ExecStart=__APP_DIR__/.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 7777
+# Back 5 seconds after any exit. On stop: SIGTERM to the main process first, SIGKILL to the rest of the
+# group after 30 seconds if it is still there.
 Restart=always
-RestartSec=5
+RestartSec=5s
 KillMode=mixed
 KillSignal=SIGTERM
-TimeoutStopSec=30
+TimeoutStopSec=30s
 StandardOutput=journal
 StandardError=journal
 
