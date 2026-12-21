@@ -4,6 +4,11 @@
 
 NAOTA release history. Newest first.
 
+## [1.168.0] - 2026-12-22
+### Improved
+- **The dashboard's inner names were rewritten in NAOTA's own words.** More than 3,000 names used to colour and lay out buttons, tables and dialogs were renamed. The screen looks and works exactly as before, in light mode, dark mode and on phones.
+- If you made your own `theme.css` to restyle Naota: colour changes through variables (the `:root{--...}` lines) keep working. Rules that target a specific button or panel by name need updating to the new names.
+
 ## [1.166.0] - 2026-12-22
 ### Fixed
 - **No extra model call when the error is about the reply being too large.** When a provider or gateway said the RESPONSE was too large (for example "response payload too large"), Naota took it as a photo that was too heavy, shrank the photos and sent again, spending one more call for the same error. A response-size error no longer shrinks photos. A request that is too large still gets smaller photos and one retry as before.

@@ -6,6 +6,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.168.0] - 2026-12-22
+### Cải thiện
+- **Bên trong giao diện được viết lại bằng tên riêng của NAOTA.** Hơn 3.000 tên dùng để tô màu và sắp xếp các nút, bảng, hộp thoại đã được đặt lại. Màn hình nhìn và bấm y hệt bản trước, ở cả nền sáng, nền tối và trên điện thoại.
+- Ai đã tự làm file `theme.css` riêng để đổi giao diện: phần đổi màu bằng biến (dòng `:root{--...}`) vẫn chạy như cũ. Phần nào nhắm thẳng vào tên của từng nút hay từng khung thì cần sửa lại theo tên mới.
+
 ## [1.166.0] - 2026-12-22
 ### Sửa lỗi
 - **Không tốn thêm lượt model khi lỗi là do câu trả lời quá lớn.** Khi nhà cung cấp hay cổng trung gian báo câu TRẢ LỜI quá lớn (ví dụ "response payload too large"), Naota từng hiểu nhầm là ảnh gửi đi quá nặng, nên thu nhỏ ảnh rồi gửi lại, tốn một lượt mà vẫn lỗi y như cũ. Giờ lỗi về câu trả lời không còn làm thu nhỏ ảnh. Lỗi về yêu cầu gửi đi quá lớn vẫn được thu nhỏ ảnh và thử lại như trước.
