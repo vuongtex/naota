@@ -246,11 +246,11 @@
       "group_line": "Đọc và ghi bảng tính Google Sheets.",
       "icon": "/static/logos/google-sheets.png",
       "category": "Văn phòng",
-      "description": "Đọc/ghi bảng tính Google: đổ báo cáo doanh thu, tồn kho, công nợ ra Sheets tự động. Đấu bằng service account - không cần đăng nhập.",
+      "description": "Đọc và ghi bảng tính Google. Tự đổ báo cáo doanh thu, tồn kho, công nợ ra Sheets. Nối bằng service account nên không phải đăng nhập.",
       "status": "beta",
       "transport": "stdio",
       "command": "uvx",
-      "_args_doc": "Ghim mcp<2 vì mcp-google-sheets khai `mcp>=1.8.0` KHÔNG chặn trần, mà mcp 2.0 đã bỏ đường dẫn mcp.server.fastmcp → uvx giải phụ thuộc tươi mỗi lần chạy nên luôn kéo mcp 2.x và gói chết ngay dòng import đầu tiên (ModuleNotFoundError), trước cả khi nói gì qua stdout. Đã tái hiện và xác nhận fix 2026-08-16.",
+      "_args_doc": "Ghim mcp<2. Gói mcp-google-sheets chỉ khai `mcp>=1.8.0`, KHÔNG chặn trên, mà mcp 2.0 đã bỏ đường dẫn mcp.server.fastmcp. uvx giải phụ thuộc mới mỗi lần chạy nên luôn kéo mcp 2.x, và gói chết ngay dòng import đầu tiên (ModuleNotFoundError) trước khi kịp nói gì qua stdout. Đã tái hiện lỗi và xác nhận cách sửa ngày 2026-08-16.",
       "args": ["--with", "mcp<2", "mcp-google-sheets@latest"],
       "lenh_cu": [
         { "command": "uvx", "args": ["mcp-google-sheets@latest"] }
@@ -260,7 +260,7 @@
         "fields": [
           {
             "key": "service_account",
-            "label": "Service account JSON (dán TOÀN BỘ nội dung file key)",
+            "label": "Service account JSON (dán HẾT nội dung file key)",
             "placeholder": "Ví dụ: { \"type\": \"service_account\", \"project_id\": ... }",
             "file": true,
             "env": "SERVICE_ACCOUNT_PATH",
@@ -268,12 +268,12 @@
           },
           {
             "key": "folder_id",
-            "label": "ID thư mục Drive làm việc (đã share cho email service account)",
-            "placeholder": "Lấy từ URL thư mục, ví dụ 1AbCdEf...",
+            "label": "ID thư mục Drive để làm việc (đã share cho email service account)",
+            "placeholder": "Lấy trong đường dẫn thư mục, ví dụ 1AbCdEf...",
             "env": "DRIVE_FOLDER_ID"
           }
         ],
-        "guide": "Làm 1 lần:\n1. Vào console.cloud.google.com, tạo project.\n2. Bật Google Sheets API và Google Drive API.\n3. Vào IAM > Service Accounts, tạo tài khoản rồi tạo key JSON.\n4. Share thư mục Drive cho email của service account, quyền Editor.\n5. Dán nội dung file JSON + ID thư mục vào đây.\n\nThêm xong bấm Test để chắc chắn chạy.",
+        "guide": "Cài một lần:\n1. Vào console.cloud.google.com, tạo project.\n2. Bật Google Sheets API và Google Drive API.\n3. Mở IAM > Service Accounts, tạo một tài khoản, rồi tạo key dạng JSON cho nó.\n4. Share thư mục Drive cho email của service account, chọn quyền Editor.\n5. Dán nội dung file JSON và ID thư mục vào đây.\n\nXong thì bấm Test để chắc là đã chạy.",
         "guide_url": "https://github.com/xing5/mcp-google-sheets"
       },
       "tool_meta": {
@@ -289,7 +289,7 @@
           "*share*"
         ]
       },
-      "risk": "Mức Ghi nháp (mặc định) cho phép Naota TẠO và SỬA bảng tính thật trong Drive, kể cả ghi đè dữ liệu đang có.\n\nMức Toàn quyền thêm quyền CHIA SẺ bảng tính cho người khác. Chia sẻ là đẩy số liệu kinh doanh ra ngoài nên xếp mức nguy hiểm, giống việc chia sẻ ghi chú ở Google Keep.\n\nNaota chỉ đụng được thư mục Drive mà bạn đã share cho service account.",
+      "risk": "Mức Ghi nháp là mặc định: Naota được TẠO và SỬA bảng tính thật trong Drive, kể cả ghi đè dữ liệu đang có.\n\nMức Toàn quyền thêm quyền CHIA SẺ bảng tính cho người khác. Chia sẻ là đưa số liệu kinh doanh ra ngoài, nên được xếp vào mức nguy hiểm, giống chia sẻ ghi chú ở Google Keep.\n\nNaota chỉ đụng được thư mục Drive mà bạn đã share cho service account.",
       "default_perm": "safe"
     },
     {
@@ -298,7 +298,7 @@
       "icon": "search",
       "category": "Marketing",
       "key_family": "google",
-      "description": "Số liệu SEO website: khách tìm từ khoá gì ra trang của bạn, lượt hiển thị, lượt bấm, trang top.",
+      "description": "Số liệu SEO của website: khách gõ từ khoá gì thì ra trang của bạn, số lần hiện, số lần bấm, các trang đứng đầu.",
       "status": "beta",
       "transport": "stdio",
       "command": "npx",
@@ -312,14 +312,14 @@
         "fields": [
           {
             "key": "service_account",
-            "label": "Service account JSON (dán TOÀN BỘ nội dung file key)",
+            "label": "Service account JSON (dán HẾT nội dung file key)",
             "placeholder": "Ví dụ: { \"type\": \"service_account\", ... }",
             "file": true,
             "env": "GOOGLE_APPLICATION_CREDENTIALS",
             "multiline": true
           }
         ],
-        "guide": "Làm 1 lần:\n1. Tạo service account + key JSON trong Google Cloud Console, nhớ bật Search Console API.\n2. Vào Search Console > Cài đặt > Người dùng và quyền, thêm email của service account.\n3. Dán nội dung file JSON vào đây.",
+        "guide": "Cài một lần:\n1. Trong Google Cloud Console, tạo service account và key JSON. Nhớ bật Search Console API.\n2. Vào Search Console > Cài đặt > Người dùng và quyền, thêm email của service account.\n3. Dán nội dung file JSON vào đây.",
         "guide_url": "https://github.com/ahonn/mcp-server-gsc"
       },
       "default_perm": "readonly"
@@ -329,23 +329,23 @@
       "name": "Google Workspace (Gmail, Lịch, Drive, Docs)",
       "icon": "mail",
       "group": "google",
-      "group_line": "Gộp Gmail, Lịch, Drive, Docs, Sheets vào MỘT kết nối. Cần máy có màn hình; VPS thì dùng thẻ Lịch và Gmail riêng.",
+      "group_line": "Gmail, Lịch, Drive, Docs, Sheets chung MỘT kết nối. Cần máy có màn hình. Trên VPS thì dùng thẻ Lịch và Gmail riêng.",
       "category": "Văn phòng",
-      "description": "Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Tasks... trong MỘT kết nối. Tạo OAuth client 1 lần, khoảng 10 phút, có hướng dẫn từng bước. Lần đầu gọi tool Google, trình duyệt TRÊN MÁY CHẠY NAOTA mở ra để bấm đồng ý, nên máy phải có màn hình.",
+      "description": "Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Tasks... chung MỘT kết nối. Tạo OAuth client một lần, mất chừng 10 phút, có hướng dẫn từng bước. Lần đầu gọi tool Google, trình duyệt sẽ mở TRÊN MÁY CHẠY NAOTA để bạn bấm đồng ý, nên máy đó phải có màn hình.",
       "status": "beta",
       "transport": "stdio",
       "command": "uvx",
-      "_args_doc": "Tier 'complete', not 'core' (2026-11-14, a customer could not work on Forms, Drive and Sheets). Core carries 43 tools and leaves out exactly the everyday ones: editing a form's questions (batch_update_form) and reading its responses (list_form_responses), listing a Drive folder, renaming, moving or copying a file (list_drive_items, update_drive_file, copy_drive_file), and finding a spreadsheet's tabs, adding a tab or appending rows (get_spreadsheet_info, create_sheet, append_table_rows). The card promised Sheets, Forms and Drive, so the model was handed a job with no tool to do it. Complete carries 119 tools; the hub's lazy layer already hides a pool this size behind search (core's 43 was over the 40 threshold too), so the prompt does not grow. OAuth scopes are chosen per service, not per tier, so an existing sign-in keeps working. The old default sits in lenh_cu so connections made before this move to the new command.",
+      "_args_doc": "Tier 'complete' instead of 'core' since 2026-11-14, after a customer could not work on Forms, Drive or Sheets. Core has 43 tools and misses exactly the everyday ones: changing a form's questions (batch_update_form) and reading its answers (list_form_responses); listing a Drive folder and renaming, moving or copying a file (list_drive_items, update_drive_file, copy_drive_file); finding the tabs of a spreadsheet, adding a tab or appending rows (get_spreadsheet_info, create_sheet, append_table_rows). The card promised Sheets, Forms and Drive, so the model got jobs it had no tool for. Complete has 119 tools. The hub already hides a pool that big behind search (core, at 43, was past the 40 threshold too), so the prompt does not grow. OAuth scopes follow the services, not the tier, so an existing sign-in still works. The old default is kept in lenh_cu so older connections move to the new command.",
       "args": ["workspace-mcp@latest", "--tool-tier", "complete"],
       "lenh_cu": [
         { "command": "uvx", "args": ["workspace-mcp", "--tool-tier", "core"] },
         { "command": "uvx", "args": ["workspace-mcp@latest", "--tool-tier", "core"] }
       ],
-      "_env_doc": "workspace-mcp nhận Client ID + Secret nên chạy luồng OAuth 'confidential', mà chỗ nó hứng kết quả đăng nhập là http://localhost:8000/oauth2callback - HTTP trần. Thư viện oauthlib mặc định NÉM InsecureTransportError với http, nên thiếu biến này là bấm đồng ý xong quay về vẫn lỗi, không tài nào đăng nhập xong - đúng kiểu bế tắc mà hướng dẫn không nói ra được. README upstream khai biến này 'required'; đây là hằng số kỹ thuật của package, không phải thứ bắt user gõ. An toàn vì callback chỉ chạy trên loopback của chính máy đó.",
+      "_env_doc": "workspace-mcp nhận Client ID và Secret nên chạy luồng OAuth kiểu 'confidential', và nó hứng kết quả đăng nhập ở http://localhost:8000/oauth2callback, tức HTTP trần. Mặc định oauthlib NÉM InsecureTransportError khi gặp http. Thiếu biến này thì bấm đồng ý xong quay về vẫn lỗi, không cách nào đăng nhập xong, mà hướng dẫn cũng không giải thích được. README của bản gốc ghi biến này là 'required'. Đây là hằng số kỹ thuật của gói, người dùng không phải gõ. An toàn vì callback chỉ chạy trên loopback của chính máy đó.",
       "env": { "OAUTHLIB_INSECURE_TRANSPORT": "1" },
-      "_needs_local_browser_doc": "workspace-mcp tự chạy OAuth với callback CỨNG http://localhost:8000/oauth2callback - chỉ sống khi trình duyệt và server Naota là CÙNG MỘT MÁY. Truy cập Naota qua domain public là Google redirect về localhost CỦA NGƯỜI DÙNG rồi chết ERR_CONNECTION_REFUSED (issue #112). Cờ này cho /connect/add chặn kèm lời giải thích (can_force) thay vì để user đâm vào ngõ cụt; VPS thì chỉ sang thẻ Lịch và Gmail riêng - hai thẻ đó đi qua OAuth của chính Naota nên chạy được sau proxy.",
+      "_needs_local_browser_doc": "workspace-mcp tự chạy OAuth và luôn hứng kết quả ở http://localhost:8000/oauth2callback. Địa chỉ đó chỉ sống khi trình duyệt và server Naota nằm trên CÙNG MỘT MÁY. Nếu mở Naota qua tên miền public, Google trả về localhost CỦA NGƯỜI DÙNG và trang báo ERR_CONNECTION_REFUSED (issue #112). Cờ này giúp /connect/add chặn trước và giải thích (can_force), thay vì để người dùng đi vào ngõ cụt. Trên VPS thì chỉ sang thẻ Lịch và Gmail riêng: hai thẻ đó đăng nhập qua OAuth của chính Naota nên chạy được sau proxy.",
       "needs_local_browser": true,
-      "_cred_dir_doc": "workspace-mcp tự chạy luồng OAuth của nó và cache token ra đĩa, mặc định ~/.google_workspace_mcp/credentials - NGOÀI tầm với của Naota. Để mặc định thì mọi tài khoản dùng chung một kho và xoá kết nối trong Naota không dọn được gì: token thiếu quyền là thiếu vĩnh viễn, cài lại chục lần cũng đọc lại đúng file cũ. Trỏ mỗi connection vào một thư mục riêng để xoá kết nối là token đi theo, lần gọi tool sau server tự mở lại màn đăng nhập Google với đúng bộ quyền hiện hành.",
+      "_cred_dir_doc": "workspace-mcp tự lo OAuth và lưu token ra đĩa, mặc định ở ~/.google_workspace_mcp/credentials, NGOÀI chỗ Naota quản lý. Để mặc định thì mọi tài khoản dùng chung một kho, và xoá kết nối trong Naota không dọn được gì: token thiếu quyền sẽ thiếu mãi, cài lại bao nhiêu lần cũng đọc lại đúng file cũ. Vì vậy mỗi connection có một thư mục riêng. Xoá kết nối là token đi theo, lần gọi tool sau server tự mở lại trang đăng nhập Google với đúng bộ quyền hiện tại.",
       "cred_dir": { "env": "WORKSPACE_MCP_CREDENTIALS_DIR" },
       "auth": {
         "type": "apikey",
@@ -364,23 +364,23 @@
           },
           {
             "key": "user_email",
-            "label": "Email Google của bạn (nên điền - bỏ trống thì mỗi lần gọi tool lại phải khai email)",
+            "label": "Email Google của bạn (nên điền: để trống thì lần gọi tool nào cũng phải khai lại email)",
             "placeholder": "Ví dụ: ten@gmail.com",
             "env": "USER_GOOGLE_EMAIL",
             "optional": true
           }
         ],
-        "guide": "Kết nối này chạy TRÊN MÁY CÀI NAOTA: lần đầu gọi tool Google, trình duyệt của chính máy đó\nmở ra để bạn bấm đồng ý. Máy không có màn hình (VPS) thì dùng hai thẻ Lịch và Gmail riêng,\nhai thẻ đó đăng nhập gọn trong dashboard.\n\nLàm 1 lần, khoảng 10 phút:\n1. Vào console.cloud.google.com tạo project mới, hoặc dùng lại project đã tạo cho thẻ Lịch/Gmail.\n2. Bật API cho từng dịch vụ muốn dùng. Bốn cái cơ bản: Gmail API, Google Calendar API,\nGoogle Drive API, Google Docs API.\nMuốn Naota đụng tới Sheets, Slides, Forms, Danh bạ, Việc cần làm thì bật thêm Google Sheets API,\nGoogle Slides API, Google Forms API, People API, Google Tasks API.\nQuên bật cái nào thì đúng nhóm tool đó báo lỗi, phần còn lại vẫn chạy bình thường.\n3. Màn hình đồng ý OAuth: chọn External rồi thêm email Google của bạn vào Test users.\nBỏ bước này là Google chặn ngay lúc đăng nhập.\n4. Tạo OAuth client, chọn loại 'Ứng dụng dành cho máy tính' (Desktop app).\nLoại này KHÔNG phải khai URI chuyển hướng nào cả - khác thẻ Lịch/Gmail, thấy trống là đúng.\n5. Tải file JSON của client rồi kéo thả vào ô bên dưới (tự điền Client ID + Secret),\nhoặc copy tay hai giá trị đó.\n6. Điền luôn ô email Google rồi bấm Kết nối.\n\nLần đầu Naota gọi tool Google, trình duyệt trên máy chạy Naota mở ra. Gặp cảnh báo 'ứng dụng chưa\nđược xác minh' thì bấm Nâng cao rồi Tiếp tục, vì đây là app của chính bạn. Nhớ TICK HẾT các ô\nquyền: bỏ ô nào là đúng nhóm tool đó chết.",
+        "guide": "Kết nối này chạy TRÊN MÁY CÀI NAOTA. Lần đầu gọi tool Google, trình duyệt của chính máy đó mở ra để bạn bấm đồng ý.\nMáy không có màn hình (VPS) thì dùng hai thẻ Lịch và Gmail riêng. Hai thẻ đó đăng nhập ngay trong dashboard.\n\nCài một lần, mất chừng 10 phút:\n1. Vào console.cloud.google.com tạo project mới, hoặc dùng lại project đã tạo cho thẻ Lịch hay Gmail.\n2. Bật API cho từng dịch vụ muốn dùng. Bốn API cơ bản: Gmail API, Google Calendar API, Google Drive API, Google Docs API.\nMuốn Naota làm việc với Sheets, Slides, Forms, Danh bạ, Việc cần làm thì bật thêm Google Sheets API, Google Slides API,\nGoogle Forms API, People API, Google Tasks API.\nQuên bật API nào thì chỉ nhóm tool đó báo lỗi, phần còn lại vẫn chạy bình thường.\n3. Ở màn hình đồng ý OAuth, chọn External rồi thêm email Google của bạn vào Test users.\nBỏ bước này thì Google chặn ngay lúc đăng nhập.\n4. Tạo OAuth client loại 'Ứng dụng dành cho máy tính' (Desktop app).\nLoại này KHÔNG cần khai URI chuyển hướng nào. Thẻ Lịch và Gmail thì có, còn ở đây thấy trống là đúng.\n5. Tải file JSON của client rồi kéo thả vào ô bên dưới, Client ID và Secret sẽ tự điền.\nHoặc chép tay hai giá trị đó.\n6. Điền luôn ô email Google rồi bấm Kết nối.\n\nLần đầu Naota gọi tool Google, trình duyệt trên máy chạy Naota sẽ mở ra.\nNếu thấy cảnh báo 'ứng dụng chưa được xác minh', bấm Nâng cao rồi Tiếp tục, vì đây là app của chính bạn.\nNhớ TICK HẾT các ô quyền. Bỏ ô nào thì nhóm tool đó không chạy.",
         "guide_url": "https://github.com/taylorwilsdon/google_workspace_mcp",
         "steps": [
-          { "text": "TRƯỚC KHI LÀM: kết nối chạy trên chính máy cài Naota, lần đầu gọi tool nó mở trình duyệt CỦA MÁY ĐÓ để bạn bấm đồng ý. Naota trên VPS không màn hình thì bỏ thẻ này, dùng hai thẻ Google Calendar và Gmail riêng, hai thẻ đó đăng nhập gọn trong dashboard." },
-          { "text": "Vào Google Cloud tạo một project mới, hoặc dùng lại project bạn đã tạo cho thẻ Lịch/Gmail.", "link": "https://console.cloud.google.com/projectcreate", "link_label": "Tạo project" },
-          { "text": "Bật API cho từng dịch vụ bạn muốn dùng. Bốn cái cơ bản: Gmail API, Google Calendar API, Google Drive API, Google Docs API. Muốn Naota đụng tới Sheets, Slides, Forms, Danh bạ hay Việc cần làm thì bật thêm Google Sheets API, Google Slides API, Google Forms API, People API, Google Tasks API. Quên bật cái nào thì đúng nhóm tool đó báo lỗi, phần còn lại vẫn chạy.", "link": "https://console.cloud.google.com/apis/library", "link_label": "Mở thư viện API" },
-          { "text": "Màn hình đồng ý OAuth: chọn External rồi thêm email Google của bạn vào Test users. Bỏ bước này là Google chặn ngay lúc đăng nhập.", "link": "https://console.cloud.google.com/auth/audience", "link_label": "Mở màn hình đồng ý" },
-          { "text": "Tạo OAuth client, chọn loại 'Ứng dụng dành cho máy tính' (Desktop app). Loại này KHÔNG phải khai URI chuyển hướng nào cả - khác thẻ Lịch/Gmail, nên thấy phần đó trống là đúng, đừng đi tìm.", "link": "https://console.cloud.google.com/apis/credentials/oauthclient", "link_label": "Tạo OAuth client" },
-          { "text": "Tải file JSON của client rồi kéo thả vào ô bên dưới, Naota tự điền Client ID + Secret. Hoặc copy tay hai giá trị đó vào hai ô." },
-          { "text": "Điền luôn ô email Google rồi bấm Kết nối. Bỏ trống ô email thì mỗi lần gọi tool, server lại hỏi ngược xem dùng tài khoản nào." },
-          { "text": "Lần đầu Naota gọi tool Google, trình duyệt trên máy chạy Naota mở ra. Gặp cảnh báo 'ứng dụng chưa được xác minh' thì bấm Nâng cao rồi Tiếp tục, vì đây là app của chính bạn. Nhớ TICK HẾT các ô quyền, bỏ ô nào là đúng nhóm tool đó chết." }
+          { "text": "ĐỌC TRƯỚC: kết nối này chạy trên chính máy cài Naota. Lần đầu gọi tool, nó mở trình duyệt CỦA MÁY ĐÓ để bạn bấm đồng ý. Nếu Naota chạy trên VPS không có màn hình, hãy bỏ thẻ này và dùng hai thẻ Google Calendar và Gmail riêng. Hai thẻ đó đăng nhập ngay trong dashboard." },
+          { "text": "Vào Google Cloud tạo một project mới, hoặc dùng lại project đã tạo cho thẻ Lịch hay Gmail.", "link": "https://console.cloud.google.com/projectcreate", "link_label": "Tạo project" },
+          { "text": "Bật API cho từng dịch vụ bạn muốn dùng. Bốn API cơ bản: Gmail API, Google Calendar API, Google Drive API, Google Docs API. Muốn Naota làm việc với Sheets, Slides, Forms, Danh bạ hay Việc cần làm thì bật thêm Google Sheets API, Google Slides API, Google Forms API, People API, Google Tasks API. Quên bật API nào thì chỉ nhóm tool đó báo lỗi, phần còn lại vẫn chạy.", "link": "https://console.cloud.google.com/apis/library", "link_label": "Mở thư viện API" },
+          { "text": "Ở màn hình đồng ý OAuth, chọn External rồi thêm email Google của bạn vào Test users. Bỏ bước này thì Google chặn ngay lúc đăng nhập.", "link": "https://console.cloud.google.com/auth/audience", "link_label": "Mở màn hình đồng ý" },
+          { "text": "Tạo OAuth client loại 'Ứng dụng dành cho máy tính' (Desktop app). Loại này KHÔNG cần khai URI chuyển hướng nào. Thẻ Lịch và Gmail thì có, còn ở đây phần đó trống là đúng, đừng đi tìm.", "link": "https://console.cloud.google.com/apis/credentials/oauthclient", "link_label": "Tạo OAuth client" },
+          { "text": "Tải file JSON của client rồi kéo thả vào ô bên dưới, Naota tự điền Client ID và Secret. Hoặc chép tay hai giá trị đó vào hai ô." },
+          { "text": "Điền luôn ô email Google rồi bấm Kết nối. Nếu để trống ô email, lần gọi tool nào server cũng hỏi lại là dùng tài khoản nào." },
+          { "text": "Lần đầu Naota gọi tool Google, trình duyệt trên máy chạy Naota sẽ mở ra. Nếu thấy cảnh báo 'ứng dụng chưa được xác minh', bấm Nâng cao rồi Tiếp tục, vì đây là app của chính bạn. Nhớ TICK HẾT các ô quyền. Bỏ ô nào thì nhóm tool đó không chạy." }
         ]
       },
       "tool_meta": {
@@ -390,8 +390,8 @@
         "danger": ["*send*", "*delete*", "run_*",
                    "manage_drive_access", "set_drive_file_permissions", "manage_task_list", "manage_gmail_filter", "manage_deployment"]
       },
-      "_tool_meta_doc": "workspace-mcp 2.x thêm run_script_function (CHẠY một hàm Apps Script, tức làm được mọi thứ script đó làm) và import_to_google_*. Tên không chứa từ gợi ý ghi nào nên trước đây classify xếp cả hai vào nhóm ĐỌC. generate_trigger_code chỉ sinh đoạn code, không tạo trigger.",
-      "_tool_meta_complete_doc": "Tier complete (2026-11-14) brought tools whose names carry no write hint, so classify() put them in READ and a read-only connection could run them: copy_drive_file, export_doc_to_pdf (writes a PDF into Drive), append_table_rows, format_sheet_range, resize_sheet_dimensions. Two read tools went the other way on a hint word and were hidden at Read only: get_drive_shareable_link ('share') and list_script_deployments ('deploy'). Danger, same reasoning as the Sheets card: sharing a file or calendar pushes business data out (manage_drive_access also transfers ownership); a Gmail filter acts on every future mail and 'apply' rewrites old ones; manage_deployment publishes Apps Script as a web app; manage_task_list deletes a whole list, matching the Google Tasks card. call_rules keep the ordinary actions of a combined tool at Draft and lift only the one that loses a whole container (a sheet tab, a doc tab, a contact group, a batch of contacts) or shares a calendar. update_drive_file with trashed=true is the Drive delete.",
+      "_tool_meta_doc": "workspace-mcp 2.x thêm run_script_function (CHẠY một hàm Apps Script, tức làm được mọi việc script đó làm) và import_to_google_*. Tên của chúng không có chữ nào gợi ý ghi, nên trước đây classify xếp cả hai vào nhóm ĐỌC. generate_trigger_code chỉ sinh ra đoạn mã, không tạo trigger.",
+      "_tool_meta_complete_doc": "Tier complete (2026-11-14) brought tools whose names hold no write hint, so classify() filed them as READ and a read-only connection could run them: copy_drive_file, export_doc_to_pdf (writes a PDF into Drive), append_table_rows, format_sheet_range, resize_sheet_dimensions. Two read tools went the other way because of a hint word and were hidden at Read only: get_drive_shareable_link ('share') and list_script_deployments ('deploy'). Danger follows the Sheets card: sharing a file or a calendar sends business data out (manage_drive_access can also hand over ownership); a Gmail filter acts on every future mail and 'apply' rewrites old ones; manage_deployment publishes Apps Script as a web app; manage_task_list deletes a whole list, as on the Google Tasks card. call_rules keep the everyday actions of a combined tool at Draft and raise only the one that removes a whole container (a sheet tab, a doc tab, a contact group, a batch of contacts) or shares a calendar. update_drive_file with trashed=true is how Drive deletes.",
       "call_rules": {
         "manage_sheet_tab": { "key": "action", "else": "write", "danger_values": ["delete"] },
         "manage_doc_tab": { "key": "action", "else": "write", "danger_values": ["delete"] },
@@ -402,7 +402,7 @@
       },
       "ghi_da_can_nhac": ["generate_trigger_code", "start_google_auth", "download_chat_attachment", "get_gmail_attachment_content"],
       "default_perm": "safe",
-      "risk": "Mức Ghi nháp (mặc định) cho phép Naota soạn nháp thư, tạo lịch, tạo tài liệu, và cả SỬA tài liệu có sẵn lẫn DI CHUYỂN file trong Drive.\nNaota cũng sửa được câu hỏi Google Form, thêm hay đổi tên tab, ghi thêm dòng vào Sheets, đổi tên và sao chép file Drive.\nCác tool gộp (manage_event, manage_task...) cũng thuộc mức này, nên Naota sửa và xoá được từng sự kiện lịch hay việc cần làm lẻ.\n\nMức Toàn quyền thêm quyền GỬI EMAIL THẬT, XOÁ file, thư, và CHẠY hàm Apps Script bằng tài khoản Google của bạn.\nCũng ở mức này: CHIA SẺ file hay lịch cho người khác, xoá cả một tab, danh sách việc hay nhóm danh bạ, tạo bộ lọc Gmail, xuất bản Apps Script.\n\nChỉ cần đọc thì hạ xuống Chỉ đọc."
+      "risk": "Mức Ghi nháp là mặc định: Naota soạn thư nháp, tạo lịch, tạo tài liệu, và còn SỬA tài liệu có sẵn, DI CHUYỂN file trong Drive.\nNaota cũng sửa được câu hỏi của Google Form, thêm hay đổi tên tab, ghi thêm dòng vào Sheets, đổi tên và sao chép file Drive.\nCác tool gộp (manage_event, manage_task...) cũng nằm ở mức này, nên Naota sửa và xoá được từng sự kiện lịch hay từng việc lẻ.\n\nMức Toàn quyền thêm quyền GỬI EMAIL THẬT, XOÁ file và thư, CHẠY hàm Apps Script bằng tài khoản Google của bạn.\nCũng ở mức này: CHIA SẺ file hay lịch cho người khác, xoá cả một tab, một danh sách việc hay một nhóm danh bạ, tạo bộ lọc Gmail, xuất bản Apps Script.\n\nChỉ cần đọc thì hạ xuống Chỉ đọc."
     },
     {
       "id": "google-tasks",
@@ -411,20 +411,20 @@
       "group": "google",
       "group_line": "Việc cần làm: xem danh sách, thêm việc, đặt hạn, đánh dấu xong. Chỉ xin quyền Tasks.",
       "category": "Văn phòng",
-      "description": "Việc cần làm trong Google Tasks: xem danh sách, thêm việc, đặt hạn, đánh dấu xong. Chỉ xin quyền Tasks, không đụng Gmail hay Drive. Đăng nhập Google bằng OAuth client tự tạo (~10 phút, có hướng dẫn).",
+      "description": "Việc cần làm trong Google Tasks: xem danh sách, thêm việc, đặt hạn, đánh dấu xong. Chỉ xin quyền Tasks, không đụng tới Gmail hay Drive. Đăng nhập Google bằng OAuth client bạn tự tạo, mất chừng 10 phút, có hướng dẫn.",
       "status": "beta",
       "transport": "stdio",
       "command": "uvx",
-      "_args_doc": "Chạy chung server workspace-mcp với connector google-workspace nhưng chỉ nạp service tasks. Tier complete vì list_task_lists nằm ở tier complete - thiếu nó thì không biết ID danh sách để đọc việc.",
+      "_args_doc": "Dùng chung server workspace-mcp với connector google-workspace, nhưng chỉ nạp phần tasks. Phải chọn tier complete vì list_task_lists chỉ có ở tier đó. Thiếu nó thì không biết ID danh sách để đọc việc.",
       "args": ["workspace-mcp@latest", "--tools", "tasks", "--tool-tier", "complete"],
       "lenh_cu": [
         { "command": "uvx", "args": ["workspace-mcp", "--tools", "tasks", "--tool-tier", "complete"] }
       ],
-      "_env_doc": "Cùng server workspace-mcp với connector google-workspace nên dính y hệt: thiếu biến này là oauthlib chặn callback http://localhost, bấm đồng ý xong vẫn không đăng nhập được. Xem _env_doc của google-workspace.",
+      "_env_doc": "Chung server workspace-mcp với connector google-workspace nên gặp đúng lỗi đó: thiếu biến này thì oauthlib chặn callback http://localhost, bấm đồng ý xong vẫn không đăng nhập được. Xem _env_doc của google-workspace.",
       "env": { "OAUTHLIB_INSECURE_TRANSPORT": "1" },
-      "_needs_local_browser_doc": "workspace-mcp tự chạy OAuth với callback CỨNG http://localhost:8000/oauth2callback - chỉ sống khi trình duyệt và server Naota là CÙNG MỘT MÁY. Truy cập Naota qua domain public là Google redirect về localhost CỦA NGƯỜI DÙNG rồi chết ERR_CONNECTION_REFUSED (issue #112). Cờ này cho /connect/add chặn kèm lời giải thích (can_force) thay vì để user đâm vào ngõ cụt; VPS thì chỉ sang thẻ Lịch và Gmail riêng - hai thẻ đó đi qua OAuth của chính Naota nên chạy được sau proxy.",
+      "_needs_local_browser_doc": "workspace-mcp tự chạy OAuth và luôn hứng kết quả ở http://localhost:8000/oauth2callback. Địa chỉ đó chỉ sống khi trình duyệt và server Naota nằm trên CÙNG MỘT MÁY. Nếu mở Naota qua tên miền public, Google trả về localhost CỦA NGƯỜI DÙNG và trang báo ERR_CONNECTION_REFUSED (issue #112). Cờ này giúp /connect/add chặn trước và giải thích (can_force), thay vì để người dùng đi vào ngõ cụt. Trên VPS thì chỉ sang thẻ Lịch và Gmail riêng: hai thẻ đó đăng nhập qua OAuth của chính Naota nên chạy được sau proxy.",
       "needs_local_browser": true,
-      "_cred_dir_doc": "workspace-mcp tự chạy luồng OAuth của nó và cache token ra đĩa, mặc định ~/.google_workspace_mcp/credentials - NGOÀI tầm với của Naota. Để mặc định thì mọi tài khoản dùng chung một kho và xoá kết nối trong Naota không dọn được gì: token thiếu quyền là thiếu vĩnh viễn, cài lại chục lần cũng đọc lại đúng file cũ. Trỏ mỗi connection vào một thư mục riêng để xoá kết nối là token đi theo, lần gọi tool sau server tự mở lại màn đăng nhập Google với đúng bộ quyền hiện hành.",
+      "_cred_dir_doc": "workspace-mcp tự lo OAuth và lưu token ra đĩa, mặc định ở ~/.google_workspace_mcp/credentials, NGOÀI chỗ Naota quản lý. Để mặc định thì mọi tài khoản dùng chung một kho, và xoá kết nối trong Naota không dọn được gì: token thiếu quyền sẽ thiếu mãi, cài lại bao nhiêu lần cũng đọc lại đúng file cũ. Vì vậy mỗi connection có một thư mục riêng. Xoá kết nối là token đi theo, lần gọi tool sau server tự mở lại trang đăng nhập Google với đúng bộ quyền hiện tại.",
       "cred_dir": { "env": "WORKSPACE_MCP_CREDENTIALS_DIR" },
       "auth": {
         "type": "apikey",
@@ -443,23 +443,23 @@
           },
           {
             "key": "user_email",
-            "label": "Email Google của bạn (nên điền - bỏ trống thì mỗi lần gọi tool lại phải khai email)",
+            "label": "Email Google của bạn (nên điền: để trống thì lần gọi tool nào cũng phải khai lại email)",
             "placeholder": "Ví dụ: ten@gmail.com",
             "env": "USER_GOOGLE_EMAIL",
             "optional": true
           }
         ],
-        "guide": "Kết nối này chạy TRÊN MÁY CÀI NAOTA: lần đầu gọi tool Google Tasks, trình duyệt của chính\nmáy đó mở ra để bạn bấm đồng ý. Máy không có màn hình (VPS) thì đường này không đi được.\n\nLàm 1 lần, khoảng 10 phút. Đã đấu Google Workspace rồi thì dùng lại đúng Client ID + Secret cũ,\nchỉ cần làm thêm bước 2:\n1. Vào console.cloud.google.com tạo project, hoặc dùng project sẵn có.\n2. Bật Google Tasks API cho project đó.\n3. Màn hình đồng ý OAuth: chọn External rồi thêm email Google của bạn vào Test users.\nBỏ bước này là Google chặn ngay lúc đăng nhập.\n4. Tạo OAuth client, chọn loại 'Ứng dụng dành cho máy tính' (Desktop app).\nLoại này KHÔNG phải khai URI chuyển hướng nào cả, thấy phần đó trống là đúng.\n5. Tải file JSON của client rồi kéo thả vào ô bên dưới, hoặc copy tay Client ID + Secret.\n6. Điền luôn ô email Google rồi bấm Kết nối.\n\nLần đầu gọi tool, gặp cảnh báo 'ứng dụng chưa được xác minh' thì bấm Nâng cao rồi Tiếp tục,\nvì đây là app của chính bạn. Nhớ TICK HẾT các ô quyền.",
+        "guide": "Kết nối này chạy TRÊN MÁY CÀI NAOTA. Lần đầu gọi tool Google Tasks, trình duyệt của chính máy đó mở ra để bạn bấm đồng ý.\nMáy không có màn hình (VPS) thì không dùng được cách này.\n\nCài một lần, mất chừng 10 phút. Nếu đã nối Google Workspace, dùng lại đúng Client ID và Secret cũ, chỉ cần làm thêm bước 2:\n1. Vào console.cloud.google.com tạo project, hoặc dùng project đang có.\n2. Bật Google Tasks API cho project đó.\n3. Ở màn hình đồng ý OAuth, chọn External rồi thêm email Google của bạn vào Test users.\nBỏ bước này thì Google chặn ngay lúc đăng nhập.\n4. Tạo OAuth client loại 'Ứng dụng dành cho máy tính' (Desktop app).\nLoại này KHÔNG cần khai URI chuyển hướng nào, thấy phần đó trống là đúng.\n5. Tải file JSON của client rồi kéo thả vào ô bên dưới, hoặc chép tay Client ID và Secret.\n6. Điền luôn ô email Google rồi bấm Kết nối.\n\nLần đầu gọi tool, nếu thấy cảnh báo 'ứng dụng chưa được xác minh' thì bấm Nâng cao rồi Tiếp tục, vì đây là app của chính bạn.\nNhớ TICK HẾT các ô quyền.",
         "guide_url": "https://github.com/taylorwilsdon/google_workspace_mcp",
         "steps": [
-          { "text": "TRƯỚC KHI LÀM, đọc dòng này: kết nối này chạy trên chính máy cài Naota, và lần đầu gọi tool nó mở trình duyệt CỦA MÁY ĐÓ để bạn bấm đồng ý. Naota chạy trên VPS không màn hình thì đường này không đi được." },
-          { "text": "Đã đấu Google Workspace hoặc dịch vụ Google khác rồi thì DÙNG LẠI key của nó (ô Dùng lại key ở đầu khung này), chỉ cần làm thêm bước bật API." },
-          { "text": "Vào Google Cloud tạo project (hoặc dùng project sẵn có), bật Google Tasks API.", "link": "https://console.cloud.google.com/apis/library/tasks.googleapis.com", "link_label": "Bật Tasks API" },
-          { "text": "Màn hình đồng ý OAuth: chọn External rồi thêm email Google của bạn vào Test users. Bỏ bước này là Google chặn ngay lúc đăng nhập.", "link": "https://console.cloud.google.com/auth/audience", "link_label": "Mở màn hình đồng ý" },
-          { "text": "Tạo OAuth client, chọn loại 'Ứng dụng dành cho máy tính' (Desktop app). Loại này KHÔNG phải khai URI chuyển hướng nào cả, thấy phần đó trống là đúng.", "link": "https://console.cloud.google.com/apis/credentials/oauthclient", "link_label": "Tạo OAuth client" },
-          { "text": "Tải file JSON của client rồi kéo thả vào ô bên dưới, Naota tự điền Client ID + Secret. Hoặc copy tay hai giá trị đó vào hai ô." },
-          { "text": "Điền luôn ô email Google rồi bấm Kết nối. Bỏ trống ô email thì mỗi lần gọi tool, server lại hỏi ngược xem dùng tài khoản nào." },
-          { "text": "Lần đầu Naota gọi tool Google Tasks, trình duyệt trên máy chạy Naota mở ra. Gặp cảnh báo 'ứng dụng chưa được xác minh' thì bấm Nâng cao rồi Tiếp tục, vì đây là app của chính bạn. Nhớ TICK HẾT các ô quyền." }
+          { "text": "ĐỌC TRƯỚC: kết nối này chạy trên chính máy cài Naota. Lần đầu gọi tool, nó mở trình duyệt CỦA MÁY ĐÓ để bạn bấm đồng ý. Nếu Naota chạy trên VPS không có màn hình thì cách này không dùng được." },
+          { "text": "Nếu đã nối Google Workspace hay một dịch vụ Google khác, hãy DÙNG LẠI key đó (dòng Dùng lại key ở đầu khung này). Khi đó chỉ cần làm thêm bước bật API." },
+          { "text": "Vào Google Cloud tạo project (hoặc dùng project đang có), rồi bật Google Tasks API.", "link": "https://console.cloud.google.com/apis/library/tasks.googleapis.com", "link_label": "Bật Tasks API" },
+          { "text": "Ở màn hình đồng ý OAuth, chọn External rồi thêm email Google của bạn vào Test users. Bỏ bước này thì Google chặn ngay lúc đăng nhập.", "link": "https://console.cloud.google.com/auth/audience", "link_label": "Mở màn hình đồng ý" },
+          { "text": "Tạo OAuth client loại 'Ứng dụng dành cho máy tính' (Desktop app). Loại này KHÔNG cần khai URI chuyển hướng nào, thấy phần đó trống là đúng.", "link": "https://console.cloud.google.com/apis/credentials/oauthclient", "link_label": "Tạo OAuth client" },
+          { "text": "Tải file JSON của client rồi kéo thả vào ô bên dưới, Naota tự điền Client ID và Secret. Hoặc chép tay hai giá trị đó vào hai ô." },
+          { "text": "Điền luôn ô email Google rồi bấm Kết nối. Nếu để trống ô email, lần gọi tool nào server cũng hỏi lại là dùng tài khoản nào." },
+          { "text": "Lần đầu Naota gọi tool Google Tasks, trình duyệt trên máy chạy Naota sẽ mở ra. Nếu thấy cảnh báo 'ứng dụng chưa được xác minh', bấm Nâng cao rồi Tiếp tục, vì đây là app của chính bạn. Nhớ TICK HẾT các ô quyền." }
         ]
       },
       "tool_meta": {
@@ -468,7 +468,7 @@
         "danger": ["manage_task_list"]
       },
       "default_perm": "safe",
-      "risk": "Mức Ghi nháp (mặc định) cho phép Naota TẠO và SỬA việc thật trong Google Tasks: thêm việc, đổi hạn, đánh dấu xong, kể cả xoá một việc lẻ (tool gộp manage_task có hành động delete).\n\nMức Toàn quyền thêm quyền TẠO, ĐỔI TÊN và XOÁ cả DANH SÁCH việc. Xoá danh sách là mất toàn bộ việc bên trong, không hoàn tác được.\n\nKết nối này chỉ xin quyền Google Tasks, không đọc được Gmail, Drive hay Lịch."
+      "risk": "Mức Ghi nháp là mặc định: Naota được TẠO và SỬA việc thật trong Google Tasks. Thêm việc, đổi hạn, đánh dấu xong, và cả xoá một việc lẻ (tool gộp manage_task có hành động delete).\n\nMức Toàn quyền thêm quyền TẠO, ĐỔI TÊN và XOÁ cả một DANH SÁCH việc. Xoá danh sách là mất hết việc bên trong, không lấy lại được.\n\nKết nối này chỉ xin quyền Google Tasks. Nó không đọc được Gmail, Drive hay Lịch."
     },
                     {
       "id": "google-ads",
