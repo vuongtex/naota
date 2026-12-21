@@ -1,31 +1,31 @@
 name: Translation
-description: Offer or request a translation of Naota into a language.
+description: Ask for Naota in a new language, or offer to translate it yourself.
 title: "[Translation] "
 labels: ["translation"]
 body:
   - type: markdown
     attributes:
       value: |
-        Naota already replies in any language you write in. A translation adds the interface, the docs and the voice in that language.
-        The step-by-step guide is adding-a-language, and half-finished translations are welcome: anything not yet translated shows in English.
+        Naota already answers in whatever language you write to it. Translating adds the screens, the guides and the voice in that language too.
+        The guide to follow is adding-a-language. A partial translation is fine: any text you have not translated yet falls back to English.
   - type: input
-    id: language
+    id: locale
     attributes:
-      label: Language
+      label: Which language?
       placeholder: "Spanish (es)"
     validations:
       required: true
   - type: checkboxes
-    id: parts
+    id: scope
     attributes:
-      label: What would you like to translate?
+      label: Which parts?
       options:
-        - label: The README (docs/i18n/<code>/README.md)
-        - label: The dashboard interface (dashboard/i18n/<code>.json)
-        - label: The connection store (system/mcp-catalog.<code>.json)
-        - label: The user guides (docs/)
+        - label: README (docs/i18n/<code>/README.md)
+        - label: Dashboard screens (dashboard/i18n/<code>.json)
+        - label: Connection store (system/mcp-catalog.<code>.json)
+        - label: User guides (docs/)
   - type: textarea
-    id: notes
+    id: extra
     attributes:
-      label: Anything else?
-      description: Questions, regional variants (pt-BR or pt-PT, for example), or help you need.
+      label: Notes
+      description: Open questions, a regional variant such as pt-BR versus pt-PT, or the help you would need.

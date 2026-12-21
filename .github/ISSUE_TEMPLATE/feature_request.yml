@@ -1,34 +1,34 @@
 name: Feature request
-description: Suggest an idea or an improvement for Naota.
+description: Propose something new for Naota, or a way to make an existing part better.
 title: "[Feature] "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        English or Vietnamese are both fine. (Viết bằng tiếng Việt cũng được.)
-        Describe the problem first: a clear problem often leads to a better solution than the first idea.
+        Use English or Vietnamese, whichever is easier. (Bạn cứ viết tiếng Việt.)
+        Start with the problem. A problem told clearly usually leads somewhere better than the first fix that comes to mind.
   - type: textarea
-    id: problem
+    id: need
     attributes:
-      label: What problem would this solve?
-      description: What are you trying to do, and what gets in the way today?
+      label: The problem
+      description: What do you want to get done, and what stops you today?
     validations:
       required: true
   - type: textarea
-    id: idea
+    id: proposal
     attributes:
-      label: Your idea
-      description: How you imagine it working. Screens, examples and links are welcome.
+      label: How it could work
+      description: Your picture of the solution. Mockups, examples and links all help.
     validations:
       required: true
   - type: textarea
-    id: alternatives
+    id: other-options
     attributes:
-      label: Alternatives you considered
+      label: Other ways you thought about
   - type: checkboxes
-    id: help
+    id: contribute
     attributes:
-      label: Can you help build it?
+      label: Do you want to build it?
       options:
-        - label: I would like to open a pull request for this (see CONTRIBUTING.md)
+        - label: Yes, I would like to send a pull request (CONTRIBUTING.md has the steps)
