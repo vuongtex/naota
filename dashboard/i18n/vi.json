@@ -1711,6 +1711,7 @@
   "cb.ai_text_default": "Dạ em là trợ lý AI của {shop}, cần gặp trực tiếp chủ shop thì cứ nhắn em nhé.",
   "cb.ai_shop_word": "shop",
   "cb.privacy_link": "Link chính sách bảo vệ thông tin",
+  "cb.privacy_link_ph": "Ví dụ: https://shopcuaban.vn/chinh-sach-bao-mat",
   "cb.hint_privacy_link": "Trang nói shop giữ thông tin của khách thế nào (Luật 19/2023, Điều 16). Có link thì câu báo trợ lý AI kèm link này, và khách hỏi về thông tin cá nhân hay muốn xoá dữ liệu thì bot gửi link. Để trống nếu chưa có.",
   "cb.privacy_link_sai": "Link chính sách phải bắt đầu bằng http:// hoặc https://",
   "cb.auto_order_draft": "Khách chốt đơn: tự tạo đơn nháp",

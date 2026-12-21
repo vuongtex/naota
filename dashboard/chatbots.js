@@ -1543,7 +1543,7 @@
 			'</div>' +
 			'<div class="cb-gio-truc">' +
 			`<label for="cbPrivacyLink">${escHtml(window.t('cb.privacy_link'))}${infoToggle()}</label>` +
-			`<input type="url" id="cbPrivacyLink" maxlength="300" placeholder="https://" value="${escHtml((bot && bot.privacy_link) || '')}">` +
+			`<input type="url" id="cbPrivacyLink" maxlength="300" placeholder="${escHtml(window.t('cb.privacy_link_ph'))}" value="${escHtml((bot && bot.privacy_link) || '')}">` +
 			'</div>' +
 			infoPanel(escHtml(window.t('cb.hint_privacy_link'))) +
 			'</div>'

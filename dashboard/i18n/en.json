@@ -1711,6 +1711,7 @@
   "cb.ai_text_default": "Hi, I am the AI assistant of {shop}. If you would like to talk to the shop owner in person, just tell me.",
   "cb.ai_shop_word": "the shop",
   "cb.privacy_link": "Link to your data protection policy",
+  "cb.privacy_link_ph": "Example: https://yourshop.com/privacy",
   "cb.hint_privacy_link": "A page saying how the shop keeps customers' information (Vietnam's Law 19/2023, article 16). When set, the AI sentence carries this link, and the bot sends it when a customer asks about their personal data or wants it deleted. Leave empty if you have none yet.",
   "cb.privacy_link_sai": "The policy link must start with http:// or https://",
   "cb.auto_order_draft": "Customer settles an order: draft it automatically",

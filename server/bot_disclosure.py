@@ -29,20 +29,25 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Optional
 
+import lang_registry
+
 TEXT_LIMIT = 300
 LINK_LIMIT = 300
 NEW_CHAT_GAP_S = 30 * 86400  # a chat quiet for this long counts as a new chat
 _SEEN_KEEP_S = NEW_CHAT_GAP_S  # older records mean nothing and are dropped on write
 
-DEFAULT_TEXT_VI = (
-    'Dạ em là trợ lý AI của {shop}, cần gặp trực tiếp chủ shop thì cứ nhắn em nhé.'
-)
-DEFAULT_TEXT_EN = (
-    'Hi, I am the AI assistant of {shop}. If you would like to talk to the shop owner in person, '
-    'just tell me.'
-)
-LINK_LINE_VI = 'Cách shop giữ thông tin của anh chị: {link}'
-LINK_LINE_EN = 'How the shop protects your information: {link}'
+# Per-language data, picked through lang_registry (never by comparing a language code here).
+DEFAULT_TEXT = {
+    'vi': 'Dạ em là trợ lý AI của {shop}, cần gặp trực tiếp chủ shop thì cứ nhắn em nhé.',
+    'en': (
+        'Hi, I am the AI assistant of {shop}. If you would like to talk to the shop owner in person, '
+        'just tell me.'
+    ),
+}
+LINK_LINE = {
+    'vi': 'Cách shop giữ thông tin của anh chị: {link}',
+    'en': 'How the shop protects your information: {link}',
+}
 
 # Both patterns run on text folded to plain ASCII (`_fold`), so accents or none match alike.
 _END = r'\s*(khong|ko|k|ha|a|vay|nhi|chu|ak|z)?\s*(\?|!|\.|$)'
@@ -142,7 +147,7 @@ def language_of(bot: Optional[dict], customer_text: str = '') -> str:
 
 
 def default_text(bot: Optional[dict], lang: str = 'vi') -> str:
-    template = DEFAULT_TEXT_EN if lang == 'en' else DEFAULT_TEXT_VI
+    template = lang_registry.chon_ban_dich(lang, DEFAULT_TEXT)
     return template.replace('{shop}', shop_name(bot))
 
 
@@ -158,7 +163,7 @@ def sentence(bot: Optional[dict], customer_text: str = '') -> str:
 
 
 def link_line(link: str, lang: str = 'vi') -> str:
-    return (LINK_LINE_EN if lang == 'en' else LINK_LINE_VI).replace('{link}', link)
+    return lang_registry.chon_ban_dich(lang, LINK_LINE).replace('{link}', link)
 
 
 def _test_off() -> bool:
