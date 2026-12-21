@@ -1,61 +1,63 @@
-# 32 - Web page watch (no tokens spent)
+# 32 - Watching a web page (costs no tokens)
 
 *[Tiếng Việt](../32-theo-doi-trang.md) · **English***
 
-Naota can watch a web page on a schedule **without spending tokens**. Each check only loads the page and compares its text with the previous one, without calling AI. When something new happens, Naota reports it to the chat and the inbox.
+A page watch checks a web page on a timer and tells you when it changes. **No AI is called and no tokens are spent**: Naota downloads the page, compares its text with what it saw last time, and only speaks up when there is news. The news lands in the chat and in the inbox.
 
-Use it when the job is just keeping an eye on a page: a competitor's price, a new offer on WarriorPlus, an ad policy page, stock coming back. This used to need a loop, and every loop cycle was an AI call.
+Good uses: a rival's price, a fresh deal on WarriorPlus, an ad policy page, a product coming back in stock. Before this feature you needed a loop for that, and each turn of the loop was a paid AI call.
 
-| Alert when | Meaning |
+You choose one of three triggers:
+
+| Trigger | What fires it |
 |---|---|
-| **The page changes** | A new line, a line whose number changed (price, stock) or a removed line |
-| **Some text appears** | For example "In stock". Reported once when it appears, not again while it stays |
-| **A price drops below** | For example a threshold of "$20": reported when the page shows a lower price |
+| **The page changes** | A line is added, removed, or has a different number in it (a price, a stock count) |
+| **Some text appears** | A phrase such as "In stock" shows up. You hear about it once, not on every check while it stays |
+| **A price drops below** | The page shows a price lower than your threshold, for example "$20" |
 
-## Create it by asking in chat
+## Setting one up from chat
 
-Tell Naota something like "watch this page and tell me when the shirt drops below $20", with the link. Naota uses the `naota_watch` tool and replies with the watch id. Every engine can do this.
+Send the link and say what you want, for instance "watch this page and tell me when the shirt drops below $20". Naota calls the `naota_watch` tool and answers with the id of the new watch. This works on every engine.
 
-## Create it on the Recurring work page
+## Setting one up on the Recurring work page
 
-1. Open **Recurring work**, then the **Page watch** tab.
-2. Paste the **Page address**, pick **Alert when**, and fill in the text or price threshold if needed.
-3. Set **Check every** (5 minutes to 7 days, 60 minutes by default) and a name.
-4. Press **Start watching**. The first check runs within 30 seconds.
+1. Go to **Recurring work** and open the **Page watch** tab.
+2. Paste the link into **Page address** and choose a trigger under **Alert when**. Add the text or the price threshold when the trigger needs one.
+3. Pick a name and a pace in **Check every**: anything from 5 minutes to 7 days, 60 minutes if you leave it alone.
+4. Click **Start watching**. The first check happens within 30 seconds.
 
-Each watch has **Check now**, **Pause** / **Resume** and **Delete**. Its card shows how many checks ran, the last alert and the last error if any.
+Every watch card has the buttons **Check now**, **Pause** / **Resume** and **Delete**. The card also counts the checks done so far and shows the latest alert and the latest error, if there was one.
 
-## Prices Naota understands
+## Price formats it can read
 
-`1.250.000đ`, `990.000 ₫`, `2,000,000 VND`, `1,25 triệu`, `1tr2`, `250k`, `$12.99`, `1,299.00 USD`. The threshold can be written the same ways. A threshold in dong is only compared with dong prices, a dollar threshold only with dollar prices.
+`1.250.000đ`, `990.000 ₫`, `2,000,000 VND`, `1,25 triệu`, `1tr2`, `250k`, `$12.99`, `1,299.00 USD`. Your threshold may use any of these forms too. Currencies are kept apart: a dong threshold is only checked against dong prices, and a dollar threshold against dollar prices.
 
-## Why it does not cry wolf
+## How it avoids false alarms
 
-- **Times that tick on their own do not count:** "3 minutes ago", "posted 2 hours ago", "yesterday", and the Vietnamese equivalents.
-- **Lines where only a number changed** are listed as "Updated", apart from "New" and "Removed", so a price change stands out.
-- **Every alert has its own key:** a server restart never sends the same alert twice.
-- **The first check only records a baseline** for "The page changes"; alerts start from the next check.
+- Relative times that change by themselves are ignored: "3 minutes ago", "posted 2 hours ago", "yesterday", and the same phrases in Vietnamese.
+- When only the number inside a line moved, the line is reported under "Updated". New lines go under "New" and missing lines under "Removed", so a price change is easy to spot.
+- Each alert carries its own key, so restarting the server cannot send the same alert a second time.
+- With "The page changes", the very first check just saves a starting copy. Alerts begin from the second check.
 
-## When the page fails
+## When the page cannot be loaded
 
-Naota waits longer between tries: 2, 4, 8, 16 minutes, at most 60. After **5 failures in a row** the watch pauses itself and tells you **exactly once**. Press **Resume** once the page works again.
+The gap between retries grows: 2, 4, 8, then 16 minutes, never more than 60. After **5 failed checks in a row** the watch pauses on its own and tells you so **one time only**. When the page is back, click **Resume**.
 
-## AI summary (optional)
+## Optional AI summary
 
-Tick **Summarize changes with AI** and Naota calls the background model **once per change** to explain what it means. Off by default. The model gets text only, no tools, and is told to treat the page content as data, not instructions.
+If you tick **Summarize changes with AI**, Naota asks the background model to explain each change, **one call per change**. This is off unless you turn it on. The model receives plain text with no tools, and it is told that the page content is data to describe, never orders to follow.
 
-## Limits
+## What it cannot do
 
-- Naota reads the page text the way a browser first downloads it. Content that only appears after JavaScript runs (some marketplaces, pages behind a login) is not visible. Use a loop with browser tools for those.
-- Pages with clocks, anti-bot tokens or rotating ads may report "changed" often. Switch to **Some text appears** or **A price drops below** instead.
-- Only public pages on port 80 or 443 can be watched. Addresses that point into a private network (your server, router, cloud metadata) are blocked, even when a public page redirects there.
-- Alerts reach the web chat and the inbox. To get them on your phone, connect Telegram or Zalo, see [Telegram](11-telegram.md).
+- It sees the page as the server first receives it, before any JavaScript runs. Text that a script draws in later (some marketplaces) or text behind a login stays invisible. For those pages, use a loop with browser tools.
+- Pages full of clocks, anti-bot tokens or rotating ads can look "changed" almost every time. Pick **Some text appears** or **A price drops below** for them.
+- Only public pages on port 80 or 443 are allowed. Any address that leads into a private network (your own server, the router, cloud metadata) is refused, and that holds even when a public page redirects there.
+- Alerts go to the web chat and the inbox. If you want them on your phone, connect Telegram or Zalo: see [Telegram](11-telegram.md).
 
-## Where the data lives
+## Storage
 
-`web_watch.sqlite3` in the Naota state folder (`NAOTA_STATE_DIR`), next to `kanban.sqlite3`.
+Watches are kept in `web_watch.sqlite3`, inside the Naota state folder (`NAOTA_STATE_DIR`), beside `kanban.sqlite3`.
 
-## Related
+## See also
 
 - [Recurring jobs](08-recurring-jobs.md)
 - [Kanban work](21-kanban-work.md)
