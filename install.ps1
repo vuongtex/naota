@@ -1,382 +1,424 @@
 # ============================================================
-# NAOTA - one-time setup on Windows
+# install.ps1: set up NAOTA on Windows in one go.
 #
-#   powershell -ExecutionPolicy Bypass -File install.ps1
+#   powershell -ExecutionPolicy Bypass -File install.ps1 [-NoStart] [-NoAutostart] [-SkipCli]
 #
-# One pass does it all: the Python libraries (in a venv), the FOUR CLI brains that run on a
-# subscription the person already pays for (claude, codex, agy, grok), the .env file, freeing
-# port 7777, and then starting the server.
+# Steps, in order:
+#   [1] a usable Python (64-bit x86, 3.10 or newer, with the GIL)
+#   [2] the .venv and every library in requirements.txt
+#   [3] Node.js and the four CLI brains that run on a plan the person already pays for:
+#       claude and codex from npm, agy and grok from their vendors' own scripts
+#   [4] a .env copied from env.example when there is none
+#   [5] port 7777 freed from whatever still holds it
+#   then the brain summary, starting with Windows plus the watchdog, and [6] the server.
 #
-# Why this file exists: Windows users used to need four separate routes. setup.bat only set up
-# claude and codex, and agy and grok meant opening PowerShell and typing each vendor's command
-# by hand. Anyone not at home with that stopped at the Models page, facing two cards that said
-# the CLI was not installed.
+# Before this file, Windows needed four separate routes: setup.bat covered claude and codex
+# only, and agy and grok meant typing each vendor's command in PowerShell. People who did not
+# know how stopped at the Models page with two cards saying "not installed".
 #
-# Two traps, both handled below:
-#   1. A failed `pip install` that nobody checks. The server then starts and dies later because
-#      claude-agent-sdk is missing. Step [2] stops right there and says pip failed.
-#   2. A CLI that was just installed but is not on THIS session's PATH yet, so the summary calls
-#      it missing. Refresh-Path reads PATH again from the registry after every install.
+# Two mistakes this file guards against:
+#   - pip failing unnoticed. The server would start and then die for want of
+#     claude-agent-sdk, so step [2] stops on the spot and says that pip failed.
+#   - a CLI that is installed but missing from the PATH of this session, which would make the
+#     summary call it missing. Refresh-Path reads PATH back from the registry after each install.
+# Naota itself reads PATH once, at start. A CLI added while it runs needs a restart
+# (stop-naota.bat, then start-naota.vbs).
 #
-# IMPORTANT: Naota reads PATH once, when it starts. A CLI added while the server runs only shows
-# up after Naota is restarted (stop-naota.bat, then start-naota.vbs).
+# Nothing in here may wait for a key. Naota-Setup.exe runs this file without a console and
+# shows its output in the Setup window, so every outside program (winget, npm, pip, vendor
+# scripts) runs through Invoke-Capped: it waits for that one process, up to a time limit.
 #
-# NOTHING here may wait for a key press. Naota-Setup.exe runs this file HIDDEN (no console
-# window) and shows its lines inside the Setup screen. Every outside program (winget, npm, pip,
-# the vendor install scripts) goes through Invoke-Capped, which waits for that one process and
-# gives up after a time limit.
-#
-# Keep this file plain ASCII, no Vietnamese accents: Windows PowerShell reads a .ps1 without a
-# BOM in the ANSI code page, and accented letters would turn to garbage on the user's screen.
+# ASCII only, no Vietnamese accents: Windows PowerShell reads a BOM-less .ps1 in the ANSI
+# code page, and accented letters would come out garbled.
 # ============================================================
 param(
-  [switch]$NoStart,      # finish without starting the server
-  [switch]$NoAutostart,  # do not start with Windows (it does by default)
-  [switch]$SkipCli       # skip the 4 CLIs, set up the Python libraries only
+  [switch]$NoStart,      # stop after setup, do not start the server
+  [switch]$NoAutostart,  # do not register the start with Windows (on by default)
+  [switch]$SkipCli       # Python libraries only, leave the four CLIs alone
 )
 
 $ErrorActionPreference = "Continue"
-# Windows PowerShell 5.1 draws a progress bar that slows Invoke-WebRequest about ten times, so
-# on PCs without winget the Python and Node downloads below looked frozen.
+# The PS 5.1 progress bar makes Invoke-WebRequest about ten times slower; on a PC without
+# winget the Python and Node downloads below seemed to hang.
 $ProgressPreference = "SilentlyContinue"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
+# Output helpers. Naota-Setup.exe reads the "[n]" and "[LOI]" prefixes, keep them.
 function Line($t) { Write-Host $t }
-function Step($n, $t) { Write-Host "" ; Write-Host "[$n] $t" -ForegroundColor Cyan }
+function Step($n, $t) { Write-Host ""; Write-Host "[$n] $t" -ForegroundColor Cyan }
 function Ok($t) { Write-Host "    OK  $t" -ForegroundColor Green }
 function Warn($t) { Write-Host "    [!] $t" -ForegroundColor Yellow }
 function Err($t) { Write-Host "    [LOI] $t" -ForegroundColor Red }
+function Banner($t) {
+  Line ""
+  Line " =========================================="
+  Line "  $t"
+  Line " =========================================="
+}
+function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
-# A running session does NOT pick up PATH changes an installer writes to the registry. Read the
-# Machine and User values again, so the summary tells the truth and an `npm` that winget just
-# installed can be used later in this same run.
+# An installer writes PATH into the registry, but this session keeps its old copy. Rebuild it
+# from the Machine and User values, so a fresh `npm` works later in this run and the summary
+# is right. Then add the folders the vendor installers use when they leave PATH alone; the
+# server searches the same folders (antigravity_cli.py, grok_cli.py).
 function Refresh-Path {
-  $m = [Environment]::GetEnvironmentVariable("Path", "Machine")
-  $u = [Environment]::GetEnvironmentVariable("Path", "User")
-  $env:PATH = (@($m, $u) | Where-Object { $_ }) -join ";"
-  # The vendor installers put agy and grok in these folders when they do not write PATH (or
-  # have not yet). The server looks in the same places (antigravity_cli.py, grok_cli.py), so
-  # the summary must not report a CLI as missing when Naota will find it anyway.
-  foreach ($d in @((Join-Path $env:USERPROFILE ".local\bin"),
-                   (Join-Path $env:LOCALAPPDATA "agy\bin"),
-                   (Join-Path $env:LOCALAPPDATA "Programs\antigravity"),
-                   (Join-Path $env:LOCALAPPDATA "Programs\grok"),
-                   (Join-Path $env:USERPROFILE ".grok\bin"),
-                   (Join-Path $env:APPDATA "npm"))) {
-    if ((Test-Path $d) -and ($env:PATH -notlike "*$d*")) { $env:PATH = "$env:PATH;$d" }
+  $parts = @([Environment]::GetEnvironmentVariable("Path", "Machine"),
+             [Environment]::GetEnvironmentVariable("Path", "User"))
+  $env:PATH = ($parts | Where-Object { $_ }) -join ";"
+  $extra = @(
+    (Join-Path $env:USERPROFILE ".local\bin"),
+    (Join-Path $env:LOCALAPPDATA "agy\bin"),
+    (Join-Path $env:LOCALAPPDATA "Programs\antigravity"),
+    (Join-Path $env:LOCALAPPDATA "Programs\grok"),
+    (Join-Path $env:USERPROFILE ".grok\bin"),
+    (Join-Path $env:APPDATA "npm")
+  )
+  foreach ($dir in $extra) {
+    if ((Test-Path $dir) -and ($env:PATH -notlike "*$dir*")) { $env:PATH = "$env:PATH;$dir" }
   }
 }
 
-function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
-
-# Starts one outside program and waits for that process alone, for at most $Minutes.
-#   - `tool | Out-Null` and `-Wait` would also wait for any helper the tool leaves running
-#     (it keeps the output pipe open), and one such helper once froze the whole install.
-#   - With no limit, an installer stuck on a question no one can see would never return.
-#   - The program prints straight to the screen (or the Setup window), so its lines appear as
-#     they happen and its warnings do not come out as red PowerShell errors.
-# -Quiet sends the output to temp files instead: winget repaints its progress bar thousands of times.
-# Gives back the exit code, -1 if the program would not start, -2 if it ran out of time.
-# packaging/windows/bootstrap.ps1 carries the same function, because it runs before the clone exists.
+# Runs one outside program and waits for that process only, at most $Minutes.
+# Why not `tool | Out-Null` or Start-Process -Wait: both also wait for helpers the tool leaves
+# behind holding the output pipe, and one such helper once hung the whole install. Why a time
+# limit: an installer asking a question nobody can see would never come back.
+# The program writes straight to this console (or the Setup window), so lines show as they
+# come and its warnings do not turn into red PowerShell errors. With -Quiet the output goes to
+# temp files instead (winget redraws its progress bar thousands of times).
+# Returns the exit code; -1 when the program could not start, -2 when the time ran out.
+# packaging/windows/bootstrap.ps1 keeps a copy, since it runs before this repo is cloned.
 function Invoke-Capped {
   param([string]$File, [string]$Arguments, [int]$Minutes = 20, [switch]$Quiet)
-  $sp = @{ FilePath = $File; ArgumentList = $Arguments; NoNewWindow = $true; PassThru = $true }
-  $tmp = @()
+  $launch = @{ FilePath = $File; ArgumentList = $Arguments; NoNewWindow = $true; PassThru = $true }
+  $scratch = @()
   if ($Quiet) {
-    $tmp = @([IO.Path]::GetTempFileName(), [IO.Path]::GetTempFileName())
-    $sp.RedirectStandardOutput = $tmp[0]
-    $sp.RedirectStandardError = $tmp[1]
+    $scratch = @([IO.Path]::GetTempFileName(), [IO.Path]::GetTempFileName())
+    $launch.RedirectStandardOutput = $scratch[0]
+    $launch.RedirectStandardError = $scratch[1]
   }
-  $code = -1
+  $result = -1
   try {
-    $p = Start-Process @sp
-    $null = $p.Handle   # PS 5.1 only fills ExitCode if the handle was read before the process exited
-    if ($p.WaitForExit($Minutes * 60000)) {
-      $code = $p.ExitCode
-    } else {
+    $p = Start-Process @launch
+    $null = $p.Handle   # PS 5.1 fills ExitCode only when the handle was read before the exit
+    if (-not $p.WaitForExit($Minutes * 60000)) {
       & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null
-      Warn "Qua $Minutes phut chua xong, da dung buoc nay: $File"
-      $code = -2
+      Warn "Da dung buoc nay vi chay qua $Minutes phut: $File"
+      $result = -2
+    } else {
+      $result = $p.ExitCode
     }
   } catch {
-    Warn "Khong chay duoc $File ($($_.Exception.Message))"
+    Warn "Khong mo duoc $File ($($_.Exception.Message))"
   }
-  foreach ($t in $tmp) { Remove-Item $t -Force -ErrorAction SilentlyContinue }
-  return $code
+  $scratch | ForEach-Object { Remove-Item $_ -Force -ErrorAction SilentlyContinue }
+  return $result
 }
 
 function Winget-Install($id, $extra) {
-  Line "    Neu Windows hien bang hoi quyen thi bam Yes."
-  # --source winget: otherwise winget also queries the Microsoft Store source, which fails or
-  # asks to accept its terms on a PC where the Store was never opened.
-  $a = "install -e --id $id --source winget --accept-source-agreements --accept-package-agreements"
-  if ($extra) { $a = "$a $extra" }
-  Invoke-Capped -File (Get-Command winget).Source -Arguments $a -Quiet | Out-Null
+  Line "    Windows hoi quyen thi bam Yes."
+  # --source winget keeps the Microsoft Store source out: on a PC where the Store was never
+  # opened it fails or wants its terms accepted.
+  $wingetArgs = "install -e --id $id --source winget --accept-source-agreements --accept-package-agreements"
+  if ($extra) { $wingetArgs += " $extra" }
+  Invoke-Capped -File (Get-Command winget).Source -Arguments $wingetArgs -Quiet | Out-Null
   Refresh-Path
 }
 
-Line ""
-Line " =========================================="
-Line "  NAOTA - cai dat tren Windows"
-Line " =========================================="
-
 # ---------------------------------------------------------------- [1] Python
-# On a fresh Windows 10/11, `python` already answers: it is the Microsoft Store alias in
-# %LOCALAPPDATA%\Microsoft\WindowsApps, and it opens the Store instead of running code. The old
-# `Have "python"` test believed that stub was real, and `python -m venv` failed two lines later.
-# So every candidate below is RUN with a version check before it is used.
+# A fresh Windows 10/11 already answers to `python`: the Microsoft Store alias in
+# %LOCALAPPDATA%\Microsoft\WindowsApps, which opens the Store instead of running anything.
+# Trusting that name made `python -m venv` fail soon after, so every candidate is RUN with
+# the probe below before it is used.
 #
-# The check also insists on a 64-bit x86 build with the GIL. Without it, step 4 failed with
-# "Failed building wheel for cryptography": cryptography now ships Windows wheels for x64 only
-# (the last 32-bit wheel was 48.0.1, the last ARM64 one 46.0.3), so on a 32-bit or ARM64 Python
-# pip picks the newest release as source code, which needs Rust and OpenSSL to build, and Setup
-# always stopped there. Windows on ARM runs x64 Python through emulation, so such a PC gets its
-# own Python 3.12 x64 below rather than using the one it has.
+# The probe also wants a 64-bit x86 build with the GIL. cryptography publishes Windows wheels
+# for x64 only now (its last 32-bit wheel was 48.0.1, its last ARM64 wheel 46.0.3). On a 32-bit
+# or ARM64 Python, pip takes the newest release as source, building it needs Rust and OpenSSL,
+# and step [2] died with "Failed building wheel for cryptography". Windows on ARM runs x64
+# Python under emulation, so such a PC gets a separate Python 3.12 x64.
 $script:PyExe = $null
 $script:PyArgs = @()
 $script:PyWrongArch = $null
 $PyProbe = "import sys, sysconfig; ok = sys.version_info[:2] >= (3, 10) and sysconfig.get_platform() == 'win-amd64' and not sysconfig.get_config_var('Py_GIL_DISABLED'); sys.exit(0 if ok else 1)"
+
 function Test-Py($exe, $pre) {
   try {
     & $exe @pre -c $PyProbe 2>$null | Out-Null
     if ($LASTEXITCODE -eq 0) { return $true }
-    # Note a Python that is recent enough but the wrong build, so Setup can say why it installs another.
-    $plat = (& $exe @pre -c "import sys, sysconfig; print(sysconfig.get_platform() if sys.version_info[:2] >= (3, 10) else '')" 2>$null | Select-Object -First 1)
-    if ($plat -and -not $script:PyWrongArch) { $script:PyWrongArch = "$plat" }
+    # New enough but the wrong build: remember it, so the warning can say why another is installed.
+    $platform = & $exe @pre -c "import sys, sysconfig; print(sysconfig.get_platform() if sys.version_info[:2] >= (3, 10) else '')" 2>$null |
+      Select-Object -First 1
+    if ($platform -and -not $script:PyWrongArch) { $script:PyWrongArch = "$platform" }
     return $false
   } catch { return $false }
 }
+
 function Find-Python {
-  $cands = @(
-    @{ exe = "py"; pre = @("-3.12") },
-    @{ exe = "py"; pre = @("-3.12-64") },
-    @{ exe = "py"; pre = @("-3.11") },
-    @{ exe = "py"; pre = @("-3") },
-    @{ exe = "python"; pre = @() },
-    @{ exe = (Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"); pre = @() },
-    @{ exe = (Join-Path $env:ProgramFiles "Python312\python.exe"); pre = @() }
+  $tries = @(
+    @("py", @("-3.12")),
+    @("py", @("-3.12-64")),
+    @("py", @("-3.11")),
+    @("py", @("-3")),
+    @("python", @()),
+    @((Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"), @()),
+    @((Join-Path $env:ProgramFiles "Python312\python.exe"), @())
   )
-  foreach ($c in $cands) {
-    if (-not (Get-Command $c.exe -ErrorAction SilentlyContinue)) { continue }
-    if (Test-Py $c.exe $c.pre) { $script:PyExe = $c.exe; $script:PyArgs = $c.pre; return $true }
+  foreach ($try in $tries) {
+    $exe = $try[0]; $pre = $try[1]
+    if (-not (Get-Command $exe -ErrorAction SilentlyContinue)) { continue }
+    if (Test-Py $exe $pre) {
+      $script:PyExe = $exe
+      $script:PyArgs = $pre
+      return $true
+    }
   }
   return $false
 }
 
-Step 1 "Kiem tra Python"
-if (-not (Find-Python)) {
-  if ($script:PyWrongArch) {
-    Warn "Python dang co tren may la ban $($script:PyWrongArch), thu vien cua Naota can ban 64-bit (win-amd64). Cai them Python 3.12 64-bit rieng cho Naota, ban cu de nguyen."
-  }
-  if (Have "winget") {
-    Line "    Chua co Python 64-bit, dang cai bang winget (1-3 phut)..."
-    Winget-Install "Python.Python.3.12" "--scope user --architecture x64"
-  }
-}
-if (-not (Find-Python)) {
-  # Either there is no winget (an older Windows 10 without App Installer) or it failed. The
-  # official per-user installer needs no admin rights and adds python to the user PATH.
+function Install-PythonFromOrg {
+  # No winget (older Windows 10 without App Installer) or winget failed. The official per-user
+  # installer needs no admin rights and puts python on the user PATH.
   try {
-    Line "    Dang tai Python 3.12 tu python.org (khoang 27 MB)..."
-    $pyInst = Join-Path $env:TEMP "python-3.12-amd64.exe"
-    Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" -OutFile $pyInst -UseBasicParsing
+    Line "    Dang tai Python 3.12 tu python.org (chung 27 MB)..."
+    $setupExe = Join-Path $env:TEMP "python-3.12-amd64.exe"
+    Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" -OutFile $setupExe -UseBasicParsing
     Line "    Dang cai Python..."
-    Invoke-Capped -File $pyInst -Arguments "/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1" | Out-Null
+    Invoke-Capped -File $setupExe -Arguments "/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1" | Out-Null
     Refresh-Path
   } catch {
-    Warn "Khong tai duoc Python: $($_.Exception.Message)"
+    Warn "Tai Python khong duoc: $($_.Exception.Message)"
   }
 }
-if (-not (Find-Python)) {
-  Err "Chua co Python. Tai Python 3.12 o python.org, tick 'Add python.exe to PATH', roi chay lai file nay."
-  exit 1
+
+function Install-PythonStep {
+  Step 1 "Kiem tra Python"
+  if (-not (Find-Python)) {
+    if ($script:PyWrongArch) {
+      Warn "Python dang co tren may la ban $($script:PyWrongArch), con thu vien cua Naota can ban 64-bit (win-amd64). Se cai rieng Python 3.12 64-bit cho Naota, ban dang co van giu."
+    }
+    if (Have "winget") {
+      Line "    Chua co Python 64-bit, dang cai qua winget (1-3 phut)..."
+      Winget-Install "Python.Python.3.12" "--scope user --architecture x64"
+    }
+  }
+  if (-not (Find-Python)) { Install-PythonFromOrg }
+  if (-not (Find-Python)) {
+    Err "Van chua co Python. Tai Python 3.12 o python.org, tick 'Add python.exe to PATH' roi chay lai file nay."
+    exit 1
+  }
+  Ok "$(& $script:PyExe @script:PyArgs --version 2>&1)"
 }
-$pyv = (& $script:PyExe @script:PyArgs --version 2>&1)
-Ok "$pyv"
 
 # ---------------------------------------------------------------- [2] venv + libraries
-Step 2 "Cai thu vien Python (venv)"
-# A .venv made earlier on a 32-bit or ARM64 Python fails on the same wheel every time, and Setup
-# keeps saying "run me again". Rebuild it on the Python found above (install.sh does the same
-# for a .venv built on a Python that is too old).
-$oldVpy = Join-Path $Root ".venv\Scripts\python.exe"
-if ((Test-Path ".venv") -and -not ((Test-Path $oldVpy) -and (Test-Py $oldVpy @()))) {
-  Warn ".venv cu duoc tao bang Python khong dung duoc (32-bit, ARM hoac hong), dang tao lai."
-  Remove-Item -Recurse -Force ".venv" -ErrorAction SilentlyContinue
+function Install-LibrariesStep {
+  Step 2 "Cai thu vien Python (venv)"
+  # A .venv built earlier on a 32-bit or ARM64 Python fails on the same wheel at every run, and
+  # Setup keeps asking to be run again. Throw it away and build it on the Python found in [1]
+  # (install.sh does the same for a .venv on a Python that is too old).
+  $oldVpy = Join-Path $Root ".venv\Scripts\python.exe"
+  if ((Test-Path ".venv") -and -not ((Test-Path $oldVpy) -and (Test-Py $oldVpy @()))) {
+    Warn ".venv cu dung mot Python khong hop (32-bit, ARM hoac hong), dang dung lai tu dau."
+    Remove-Item -Recurse -Force ".venv" -ErrorAction SilentlyContinue
+  }
+  if (-not (Test-Path ".venv")) {
+    & $script:PyExe @script:PyArgs -m venv .venv
+    if ($LASTEXITCODE -ne 0) { Err "Tao .venv khong duoc"; exit 1 }
+  }
+  $script:Vpy = Join-Path $Root ".venv\Scripts\python.exe"
+  if (-not (Test-Path $script:Vpy)) { Err "Khong thay .venv\Scripts\python.exe - xoa thu muc .venv roi chay lai."; exit 1 }
+  Line "    Dang tai va cai thu vien, day la buoc lau nhat (2-5 phut)..."
+  Invoke-Capped -File $script:Vpy -Arguments "-m pip install --upgrade pip -q --disable-pip-version-check" -Minutes 15 | Out-Null
+  # --prefer-binary: when a newer release of some package has no wheel for this PC, use the
+  # newest one that does instead of compiling (there is no compiler on a normal PC).
+  $pipExit = Invoke-Capped -File $script:Vpy -Arguments "-m pip install -r requirements.txt --prefer-binary --disable-pip-version-check" -Minutes 60
+  if ($pipExit -ne 0) {
+    Err "pip install THAT BAI. Bo qua buoc nay thi server se bao 'thieu claude-agent-sdk'."
+    Line "    Chay lai bang tay: .venv\Scripts\python.exe -m pip install -r requirements.txt --prefer-binary"
+    Line "    Thay 'Failed building wheel': mot thu vien chua co ban dung san cho Python nay. Xoa thu muc .venv roi chay lai Setup."
+    Line "    Thay UnicodeDecodeError: may thieu Visual C++ Build Tools, hoac mang dang chan pypi."
+    exit 1
+  }
+  Ok "Thu vien da cai xong (co claude-agent-sdk)"
 }
-if (-not (Test-Path ".venv")) {
-  & $script:PyExe @script:PyArgs -m venv .venv
-  if ($LASTEXITCODE -ne 0) { Err "Khong tao duoc .venv"; exit 1 }
-}
-$vpy = Join-Path $Root ".venv\Scripts\python.exe"
-if (-not (Test-Path $vpy)) { Err "Thieu .venv\Scripts\python.exe - xoa thu muc .venv roi chay lai."; exit 1 }
-Line "    Dang tai va cai thu vien, buoc nay lau nhat (2-5 phut)..."
-Invoke-Capped -File $vpy -Arguments "-m pip install --upgrade pip -q --disable-pip-version-check" -Minutes 15 | Out-Null
-# --prefer-binary: if a later release of some package drops the wheel for this machine, pip uses
-# the newest release that still has one rather than compiling, which a PC with no compilers cannot do.
-$pipCode = Invoke-Capped -File $vpy -Arguments "-m pip install -r requirements.txt --prefer-binary --disable-pip-version-check" -Minutes 60
-if ($pipCode -ne 0) {
-  Err "pip install THAT BAI. Server se bao 'thieu claude-agent-sdk' neu bo qua buoc nay."
-  Line "    Thu lai: .venv\Scripts\python.exe -m pip install -r requirements.txt --prefer-binary"
-  Line "    Gap 'Failed building wheel': mot thu vien khong co ban dung san cho Python nay. Xoa thu muc .venv roi chay lai Setup."
-  Line "    Hay gap loi UnicodeDecodeError thi may dang thieu Visual C++ Build Tools / mang chan pypi."
-  exit 1
-}
-Ok "Da cai xong thu vien (gom claude-agent-sdk)"
 
 # ---------------------------------------------------------------- [3] Node + the 4 CLIs
-if ($SkipCli) {
-  Step 3 "Bo qua buoc cai CLI (-SkipCli)"
-} else {
-  Step 3 "Cai 4 bo nao CLI (chay bang goi thue bao, khong can mua API key)"
-  if (-not (Have "npm")) {
-    if (Have "winget") {
-      Line "    Chua co Node.js, dang cai bang winget (1-3 phut)..."
-      Winget-Install "OpenJS.NodeJS.LTS" ""
-    }
+function Install-NodeFromOrg {
+  # No winget: fetch the current 22 LTS MSI from nodejs.org. Its name carries the patch number,
+  # so look it up in SHASUMS256.txt instead of pinning a version that goes stale.
+  try {
+    Line "    Dang tai Node.js 22 LTS tu nodejs.org (chung 30 MB)..."
+    $dist = "https://nodejs.org/dist/latest-v22.x/"
+    $sums = (Invoke-WebRequest -Uri ($dist + "SHASUMS256.txt") -UseBasicParsing).Content
+    $msi = ([regex]::Match($sums, "node-v22\.[0-9]+\.[0-9]+-x64\.msi")).Value
+    if (-not $msi) { return }
+    $msiPath = Join-Path $env:TEMP $msi
+    Invoke-WebRequest -Uri ($dist + $msi) -OutFile $msiPath -UseBasicParsing
+    Line "    Dang cai Node.js (Windows hoi quyen thi bam Yes)..."
+    Invoke-Capped -File "msiexec.exe" -Arguments "/i `"$msiPath`" /passive /norestart" | Out-Null
+    Refresh-Path
+  } catch {
+    Warn "Tai Node.js khong duoc: $($_.Exception.Message)"
   }
-  if (-not (Have "npm")) {
-    # No winget: download the current 22 LTS MSI straight from nodejs.org. Its file name includes
-    # the patch number, so read it from SHASUMS256.txt rather than pinning one that goes out of date.
-    try {
-      Line "    Dang tai Node.js 22 LTS tu nodejs.org (khoang 30 MB)..."
-      $base = "https://nodejs.org/dist/latest-v22.x/"
-      $sums = (Invoke-WebRequest -Uri ($base + "SHASUMS256.txt") -UseBasicParsing).Content
-      $msi = ([regex]::Match($sums, "node-v22\.[0-9]+\.[0-9]+-x64\.msi")).Value
-      if ($msi) {
-        $out = Join-Path $env:TEMP $msi
-        Invoke-WebRequest -Uri ($base + $msi) -OutFile $out -UseBasicParsing
-        Line "    Dang cai Node.js (neu Windows hoi quyen thi bam Yes)..."
-        Invoke-Capped -File "msiexec.exe" -Arguments "/i `"$out`" /passive /norestart" | Out-Null
-        Refresh-Path
-      }
-    } catch {
-      Warn "Khong tai duoc Node.js: $($_.Exception.Message)"
-    }
-  }
-  if (Have "npm") {
-    foreach ($it in @(
-      @{ pkg = "@anthropic-ai/claude-code"; bin = "claude"; ten = "Claude Code" },
-      @{ pkg = "@openai/codex"; bin = "codex"; ten = "Codex - goi ChatGPT" }
-    )) {
-      if (Have $it.bin) { Ok "$($it.ten): da co san"; continue }
-      Line "    $($it.ten): dang cai (npm install -g $($it.pkg))..."
-      Invoke-Capped -File $env:ComSpec -Arguments "/d /c npm install -g $($it.pkg)" -Minutes 15 | Out-Null
-      Refresh-Path
-      if (Have $it.bin) { Ok "$($it.ten)" } else { Warn "$($it.ten) cai chua duoc. Cai tay: npm install -g $($it.pkg)" }
-    }
-  } else {
-    Warn "Chua co Node.js nen bo qua Claude Code + Codex. Cai Node LTS o nodejs.org roi chay lai file nay."
-  }
+}
 
-  # agy and grok are NOT npm packages; each vendor has its own install script. Each one is
-  # tried on its own, so one failure does not block the others.
-  foreach ($it in @(
+function Install-NpmBrains {
+  $brains = @(
+    @{ pkg = "@anthropic-ai/claude-code"; bin = "claude"; ten = "Claude Code" },
+    @{ pkg = "@openai/codex"; bin = "codex"; ten = "Codex - goi ChatGPT" }
+  )
+  foreach ($b in $brains) {
+    if (Have $b.bin) { Ok "$($b.ten): da co"; continue }
+    Line "    $($b.ten): dang cai (npm install -g $($b.pkg))..."
+    Invoke-Capped -File $env:ComSpec -Arguments "/d /c npm install -g $($b.pkg)" -Minutes 15 | Out-Null
+    Refresh-Path
+    if (Have $b.bin) { Ok "$($b.ten)" } else { Warn "$($b.ten) chua cai duoc. Cai tay: npm install -g $($b.pkg)" }
+  }
+}
+
+# agy and grok are not on npm: each vendor ships an install script, run one at a time so a
+# failure in one leaves the other alone.
+function Install-ScriptBrains {
+  $brains = @(
     @{ bin = "agy"; ten = "Antigravity CLI (Google)"; url = "https://antigravity.google/cli/install.ps1" },
     @{ bin = "grok"; ten = "Grok Build (xAI)"; url = "https://x.ai/cli/install.ps1" }
-  )) {
-    if (Have $it.bin) { Ok "$($it.ten): da co san"; continue }
-    Line "    $($it.ten): dang cai tu $($it.url) ..."
+  )
+  foreach ($b in $brains) {
+    if (Have $b.bin) { Ok "$($b.ten): da co"; continue }
+    Line "    $($b.ten): dang chay script cai $($b.url) ..."
     try {
-      # Run it in a CHILD PowerShell, not with Invoke-Expression here. A vendor script that ends
-      # with `exit` would otherwise end THIS script as well, and the steps after it (Python
-      # libraries, .env, starting at login) would quietly never happen. Invoke-Capped kills it,
-      # helpers included, after 10 minutes, so a script waiting on a prompt cannot stall setup.
-      $cmd = "`$ProgressPreference = 'SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm '$($it.url)' | iex"
-      # -EncodedCommand: Start-Process glues its arguments together without quoting, so a plain
-      # -Command string holding spaces, quotes and a pipe would arrive broken.
+      # The vendor script runs in a CHILD PowerShell. Run here, an `exit` at its end would end
+      # this file too, and the later steps (.env, start with Windows) would silently be skipped.
+      # Invoke-Capped kills it and its helpers after 10 minutes if it waits on a prompt.
+      $cmd = "`$ProgressPreference = 'SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm '$($b.url)' | iex"
+      # Base64 because Start-Process joins its arguments without quoting them, and a -Command
+      # string with spaces, quotes and a pipe would arrive in pieces.
       $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
-      # -OutputFormat Text: a child PowerShell given -EncodedCommand replies in CLIXML, which once
-      # printed "#< CLIXML" and a single 400,000 character line of XML on screen.
+      # -OutputFormat Text: with -EncodedCommand the child answers in CLIXML otherwise, which once
+      # filled the screen with "#< CLIXML" and one XML line 400,000 characters long.
       Invoke-Capped -File (Join-Path $PSHOME "powershell.exe") -Arguments "-NoProfile -ExecutionPolicy Bypass -OutputFormat Text -EncodedCommand $enc" -Minutes 10 | Out-Null
       Refresh-Path
-      if (Have $it.bin) { Ok "$($it.ten)" } else { Warn "$($it.ten): script chay xong nhung chua thay binary. Mo PowerShell moi roi thu: irm $($it.url) | iex" }
+      if (Have $b.bin) { Ok "$($b.ten)" } else { Warn "$($b.ten): script da chay nhung chua thay lenh. Mo cua so PowerShell moi roi thu: irm $($b.url) | iex" }
     } catch {
-      Warn "$($it.ten) cai chua duoc ($($_.Exception.Message)). Cai tay: irm $($it.url) | iex"
+      Warn "$($b.ten) chua cai duoc ($($_.Exception.Message)). Cai tay: irm $($b.url) | iex"
     }
   }
+}
+
+function Install-BrainsStep {
+  if ($SkipCli) {
+    Step 3 "Bo qua buoc cai CLI (-SkipCli)"
+    return
+  }
+  Step 3 "Cai 4 bo nao CLI (dung goi thue bao dang co, khong phai mua API key)"
+  if (-not (Have "npm") -and (Have "winget")) {
+    Line "    Chua co Node.js, dang cai qua winget (1-3 phut)..."
+    Winget-Install "OpenJS.NodeJS.LTS" ""
+  }
+  if (-not (Have "npm")) { Install-NodeFromOrg }
+  if (Have "npm") {
+    Install-NpmBrains
+  } else {
+    Warn "Khong co Node.js nen bo qua Claude Code va Codex. Cai Node LTS o nodejs.org roi chay lai file nay."
+  }
+  Install-ScriptBrains
 }
 
 # ---------------------------------------------------------------- [4] .env
-Step 4 "Kiem tra .env"
-if ((-not (Test-Path ".env")) -and (Test-Path "env.example")) {
-  Copy-Item "env.example" ".env"
-  Ok "Da tao .env tu env.example"
-} else {
-  Ok ".env da co"
+function Initialize-EnvStep {
+  Step 4 "Kiem tra .env"
+  if ((-not (Test-Path ".env")) -and (Test-Path "env.example")) {
+    Copy-Item "env.example" ".env"
+    Ok "Da chep env.example thanh .env"
+  } else {
+    Ok ".env da co"
+  }
 }
 
 # ---------------------------------------------------------------- [5] port 7777
-Step 5 "Giai phong port 7777"
-$conns = Get-NetTCPConnection -LocalPort 7777 -State Listen -ErrorAction SilentlyContinue
-if ($conns) {
-  foreach ($c in $conns) {
-    try { Stop-Process -Id $c.OwningProcess -Force -ErrorAction Stop; Ok "Da tat tien trinh cu PID $($c.OwningProcess)" }
-    catch { Warn "Khong tat duoc PID $($c.OwningProcess) - dong tay roi chay lai." }
+function Clear-PortStep {
+  Step 5 "Giai phong port 7777"
+  $holders = Get-NetTCPConnection -LocalPort 7777 -State Listen -ErrorAction SilentlyContinue
+  if (-not $holders) { Ok "Port 7777 dang trong"; return }
+  foreach ($h in $holders) {
+    try { Stop-Process -Id $h.OwningProcess -Force -ErrorAction Stop; Ok "Da tat tien trinh cu PID $($h.OwningProcess)" }
+    catch { Warn "Khong tat duoc PID $($h.OwningProcess) - tu dong no roi chay lai." }
   }
-} else {
-  Ok "Port 7777 dang trong"
 }
 
 # ---------------------------------------------------------------- summary
-Refresh-Path
-Line ""
-Line " =========================================="
-Line "  BO NAO SAN SANG (chon o trang Models)"
-Line " =========================================="
-foreach ($it in @(
-  @{ bin = "claude"; ten = "Claude Code    " },
-  @{ bin = "codex"; ten = "Codex (ChatGPT)" },
-  @{ bin = "agy"; ten = "Antigravity CLI" },
-  @{ bin = "grok"; ten = "Grok Build     " }
-)) {
-  if (Have $it.bin) {
-    $p = (Get-Command $it.bin).Source
-    Write-Host "  [x] $($it.ten)  $p" -ForegroundColor Green
-  } else {
-    Write-Host "  [ ] $($it.ten)  chua cai" -ForegroundColor Yellow
+function Show-Brains {
+  Refresh-Path
+  Banner "BO NAO SAN SANG (chon o trang Models)"
+  $rows = @(
+    @("claude", "Claude Code    "),
+    @("codex", "Codex (ChatGPT)"),
+    @("agy", "Antigravity CLI"),
+    @("grok", "Grok Build     ")
+  )
+  foreach ($row in $rows) {
+    if (Have $row[0]) {
+      Write-Host "  [x] $($row[1])  $((Get-Command $row[0]).Source)" -ForegroundColor Green
+    } else {
+      Write-Host "  [ ] $($row[1])  chua cai" -ForegroundColor Yellow
+    }
   }
+  Line ""
+  Line "  Dang nhap tung bo nao NGAY TREN trang Models cua dashboard, khong can go lenh."
+  Line "  Cai them CLI ve sau thi phai KHOI DONG LAI Naota (stop-naota.bat roi start-naota.vbs),"
+  Line "  vi server dang chay chi biet PATH tu luc no bat."
+  Line ""
 }
-Line ""
-Line "  Dang nhap tung bo nao NGAY TRONG trang Models cua dashboard - khong can go lenh."
-Line "  Cai them CLI sau nay thi phai KHOI DONG LAI Naota (stop-naota.bat roi start-naota.vbs),"
-Line "  vi tien trinh dang chay giu PATH cua luc no bat."
-Line ""
 
 # ---------------------------------------------------------------- [5b] start at login
-# By default, installing Naota on Windows or a Mac also makes it start with the computer:
-# signing in starts Naota, which then opens the dashboard by itself. To turn it off use
-# -NoAutostart, naota-autostart.bat uninstall, or the switch on the Settings page.
-# The watchdog (naota-watchdog.ps1) brings a server that died or hung back within about 3 minutes.
-# Both helpers are installed the same way, in this order; a helper file that is missing is skipped.
-if (-not $NoAutostart) {
-  foreach ($helper in @(
-    @{ file = "naota-autostart.ps1"; ok = "Tu khoi dong cung Windows: BAT (dang nhap may la Naota tu mo)"; fail = "Chua bat duoc tu khoi dong. Bat sau: naota-autostart.bat install" },
-    @{ file = "naota-watchdog.ps1"; ok = "Watchdog: BAT (server chet hoac treo thi tu bat lai)"; fail = "Chua bat duoc watchdog. Bat sau: naota-watchdog.bat install" }
-  )) {
-    $helperPath = Join-Path $Root $helper.file
-    if (-not (Test-Path $helperPath)) { continue }
-    $helperCode = Invoke-Capped -File (Join-Path $PSHOME "powershell.exe") -Arguments "-NoProfile -ExecutionPolicy Bypass -File `"$helperPath`" install" -Minutes 2 -Quiet
-    if ($helperCode -eq 0) { Ok $helper.ok } else { Warn $helper.fail }
+# Installing on Windows (or a Mac) also makes Naota start with the computer by default: sign in
+# and it starts, then opens the dashboard. Off: -NoAutostart, naota-autostart.bat uninstall, or
+# the switch on the Settings page. The watchdog (naota-watchdog.ps1) restarts a server that died
+# or hung within about 3 minutes. Both are installed the same way, in this order, and a helper
+# whose file is missing is skipped.
+function Install-Helpers {
+  $helpers = @(
+    @("naota-autostart.ps1", "Tu khoi dong cung Windows: DA BAT (dang nhap may la Naota tu mo)", "Chua bat duoc tu khoi dong. Bat sau bang: naota-autostart.bat install"),
+    @("naota-watchdog.ps1", "Watchdog: DA BAT (server chet hay treo thi tu bat lai)", "Chua bat duoc watchdog. Bat sau bang: naota-watchdog.bat install")
+  )
+  foreach ($h in $helpers) {
+    $helperFile = Join-Path $Root $h[0]
+    if (-not (Test-Path $helperFile)) { continue }
+    $code = Invoke-Capped -File (Join-Path $PSHOME "powershell.exe") -Arguments "-NoProfile -ExecutionPolicy Bypass -File `"$helperFile`" install" -Minutes 2 -Quiet
+    if ($code -eq 0) { Ok $h[1] } else { Warn $h[2] }
   }
 }
 
 # ---------------------------------------------------------------- [6] start the server
+function Start-Naota {
+  Step 6 "Bat Naota"
+  $vbs = Join-Path $Root "start-naota.vbs"
+  if (Test-Path $vbs) {
+    # /open: wait for the server, then open the dashboard.
+    Start-Process "wscript.exe" -ArgumentList "//nologo `"$vbs`" /open" -WorkingDirectory $Root
+    Ok "Server chay nen, dashboard se tu mo. Nhat ky: server\naota.log"
+  } else {
+    Start-Process $script:Vpy -ArgumentList "main.py" -WorkingDirectory (Join-Path $Root "server")
+    Ok "Server dang chay"
+  }
+  Line ""
+  Line "  Mo: http://localhost:7777"
+  Line ""
+}
+
+# ---------------------------------------------------------------- run
+Line ""
+Line " =========================================="
+Line "  NAOTA - cai dat tren Windows"
+Line " =========================================="
+Install-PythonStep
+Install-LibrariesStep
+Install-BrainsStep
+Initialize-EnvStep
+Clear-PortStep
+Show-Brains
+if (-not $NoAutostart) { Install-Helpers }
 if ($NoStart) {
-  Line "  Cai xong. Bat server: start-naota.vbs (chay nen) hoac setup.bat (hien cua so)."
+  Line "  Cai xong. Bat server bang start-naota.vbs (chay nen) hoac setup.bat (co cua so)."
   exit 0
 }
-Step 6 "Bat Naota"
-$vbs = Join-Path $Root "start-naota.vbs"
-if (Test-Path $vbs) {
-  # /open: wait until the server is up, then open the dashboard.
-  Start-Process "wscript.exe" -ArgumentList "//nologo `"$vbs`" /open" -WorkingDirectory $Root
-  Ok "Server dang chay nen, dashboard se tu mo. Log: server\naota.log"
-} else {
-  Start-Process $vpy -ArgumentList "main.py" -WorkingDirectory (Join-Path $Root "server")
-  Ok "Server dang chay"
-}
-Line ""
-Line "  Mo: http://localhost:7777"
-Line ""
+Start-Naota
