@@ -3586,8 +3586,8 @@ body.nt-lb-open { overflow: hidden; }
 
 /* Wikilinks [[..]] and file paths in inline code: click to open or go to the note (chat-render.js). */
 a.nt-wikilink { color: var(--accent-ink); text-decoration: none; cursor: pointer;
-a.nt-flocal:not(.nt-fcode) { cursor: pointer; }
   border-bottom: 1px dashed var(--accent-line); }
+a.nt-flocal:not(.nt-fcode) { cursor: pointer; }
 a.nt-wikilink:hover { filter: brightness(1.12); border-bottom-style: solid; }
 a.nt-wikilink.nt-wl-busy, .nt-mt-ck[aria-busy="true"] { opacity: .55; cursor: progress; }
 a.nt-wikilink.nt-wl-miss { color: var(--red); border-bottom-color: var(--red); }
