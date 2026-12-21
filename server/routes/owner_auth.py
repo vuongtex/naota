@@ -742,9 +742,9 @@ def _reissue_session(request, resp):
     The new session keeps this device's "Keep me signed in" choice, so a borrowed device does
     not come away with a month of access."""
     remember = cfgmod.session_remembered(request.cookies.get('naota_session', ''))
+    cfgmod.clear_sessions()   # every session ends first, then this device gets its new one
     where, browser = security_log.request_meta(request)
     token = cfgmod.new_session(where, browser, remember=remember)
-    cfgmod.clear_sessions(keep=token)   # every session but the one just made
     return _session_cookie(resp, token, request, remember=remember)
 
 
