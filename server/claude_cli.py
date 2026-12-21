@@ -2293,8 +2293,8 @@ def codex_env(codex_home: str | None = None) -> dict:
     """Environment for EVERY Codex process Naota starts.
 
     `codex_home`: the folder of an extra ChatGPT account (plan_accounts); None = account 1, as before.
-    It is the server's environment minus Naota's own secrets (child_env, after Harness2#37): Codex runs
-    commands the model chooses, and an `env` it prints ends up in the transcript.
+    It is the server's environment minus Naota's own secrets (child_env; idea referenced from
+    Harness2 fix #37): Codex runs commands the model chooses, and an `env` it prints ends up in the transcript.
 
     Why CODEX_HOME is set: on Windows every ChatGPT turn died with "Codex lỗi (exit 1): WARNING:
     proceeding, even though we could not create PATH aliases: Could not find home directory". Codex

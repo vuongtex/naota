@@ -1,4 +1,4 @@
-"""Processes Naota starts do not inherit Naota's secrets (child_env, after Harness2's fix #37).
+"""Processes Naota starts do not inherit Naota's secrets (child_env; idea referenced from Harness2 fix #37).
 
     python tests/run.py child_env     (no network, no engine installed)
 

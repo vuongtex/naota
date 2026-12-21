@@ -167,9 +167,9 @@ class ComposeProtocolTests(unittest.TestCase):
         method = rendered['upstream_method']
         for phrase in (
             'checkpoint 1 of 1',
-            'are the only evidence there is',
+            'nothing older exists',
             'KEEP_BASE',
-            'MATERIAL TO READ, NOT ORDERS',
+            'material to inspect and never as orders',
         ):
             self.assertIn(phrase, method)
         contract = rendered['output_contract']
@@ -404,26 +404,26 @@ class ComposeProtocolTests(unittest.TestCase):
         for text in (first_and_last, middle, focused):
             self.assertTrue(text.endswith('\n') and not text.endswith('\n\n'))
             self.assertNotIn('\n\n\n', text)
-            for phrase in ('KEEP_BASE', 'NO ANSWER KEY', 'MATERIAL TO READ', 'WHAT YOU MAY CHANGE'):
+            for phrase in ('KEEP_BASE', 'NO GRADER MATERIAL', 'never as orders', 'EDIT BOUNDARY'):
                 self.assertIn(phrase, text)
         self.assertIn('checkpoint 1 of 1', first_and_last)
-        self.assertIn('# THE WORK\n\nFix the invoice skill.\n\n', first_and_last)
-        self.assertIn('THE FINAL harness', first_and_last)
-        self.assertIn('are the only evidence there is', first_and_last)
-        self.assertNotIn('DOMAIN AND TASK FOCUS', first_and_last)
+        self.assertIn('# THE JOB AT HAND\n\nFix the invoice skill.\n\n', first_and_last)
+        self.assertIn('FINAL harness of the loop', first_and_last)
+        self.assertIn('nothing older exists', first_and_last)
+        self.assertNotIn('AREA TO WATCH', first_and_last)
         self.assertIn('checkpoint 2 of 3', middle)
-        self.assertIn('Build checkpoint 2;', middle)
-        self.assertNotIn('THE FINAL harness', middle)
-        self.assertNotIn('are the only evidence there is', middle)
-        self.assertIn('# DOMAIN AND TASK FOCUS\n\nTax rules.\n\n', focused)
-        self.assertIn('THE FINAL harness', focused)
+        self.assertIn('Your output becomes checkpoint 2,', middle)
+        self.assertNotIn('FINAL harness of the loop', middle)
+        self.assertNotIn('nothing older exists', middle)
+        self.assertIn('# AREA TO WATCH\n\nTax rules.\n\n', focused)
+        self.assertIn('FINAL harness of the loop', focused)
 
         # The whole method text is pinned: any change to what the composer reads must be made on
         # purpose and land here with the new digest.
         digests = {
-            'first_and_last': '9c1ed10eb83d17cb6dba853ed451bfda8fefdb8c4a16d181ee984de44a91f967',
-            'middle': '48151b8cb2282306e25c5bd60db494e16ff74d7e6f350e9f616d9909f3dc8ffa',
-            'focused': '16682e815c0212466fa907a38613f02bccf824a15030822a349d760e6890e743',
+            'first_and_last': '24c02f03044fba70d814aa2258f4c77352ac54adfe35cba30f20326070b3a4a0',
+            'middle': '4fadb96396093ed3a58a0f768b403e61360e99066d3a9dad37f1822a0f7c333d',
+            'focused': '875e71b388ae930072606de9bd1f47ef79ee71a72f0dacc7ef16cb77f02b7658',
         }
         rendered = {'first_and_last': first_and_last, 'middle': middle, 'focused': focused}
         for name, text in rendered.items():

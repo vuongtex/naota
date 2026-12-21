@@ -579,8 +579,8 @@ class McpStdioSession:
             await _run_cleanup(mcp_orphans.reap_same_home, home)
 
     def _child_environment(self):
-        # Third-party servers get none of the server's own credentials (child_env, after
-        # Harness2#37); a key this connection needs sits in its own env and goes back in here.
+        # Third-party servers get none of the server's own credentials (child_env; idea
+        # referenced from Harness2 fix #37); a key this connection needs sits in its own env and goes back in here.
         env = {**child_env.for_mcp(), **_owner_tz_env(self.env), **self.env}
         held_back = child_env.withheld_from_mcp(given=self.env)
         if held_back:
