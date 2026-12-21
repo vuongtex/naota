@@ -58,7 +58,7 @@ Với mỗi họ: **Tìm ở đâu**, **Dấu hiệu**, **Bằng chứng tối t
   lẽ phải chặn. Không bao giờ thử gọi địa chỉ siêu dữ liệu của mây thật.
 
 ### Giải tuần tự hoá không an toàn (`deserialization`)
-- Tìm ở đâu: `pickle`, `yaml.load` không `SafeLoader`, `marshal`, Java `ObjectInputStream`,
+- Tìm ở đâu: `pickle`, PyYAML với `Loader`, `UnsafeLoader`, `unsafe_load` (hoặc `FullLoader` trước bản 5.4), `marshal`, Java `ObjectInputStream`,
   `BinaryFormatter`, PHP `unserialize`, đối tượng lấy kiểu từ dữ liệu.
 - Bằng chứng: dữ liệu do người ngoài đưa tới được hàm giải mã đó (chứng minh đường đi là đủ, không
   cần dựng chuỗi khai thác).
