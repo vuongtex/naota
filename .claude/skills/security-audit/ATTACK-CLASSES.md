@@ -12,13 +12,17 @@ Với mỗi họ: **Tìm ở đâu**, **Dấu hiệu**, **Bằng chứng tối t
 - Tìm ở đâu: middleware đăng nhập, danh sách route "công khai", chỗ đọc token hay cookie.
 - Dấu hiệu: route mới không nằm sau middleware; so khớp đường dẫn bằng tiền tố hoặc regex lỏng
   (`/admin` khác `/admin/`, chữ hoa, `%2e`); token hết hạn hay chữ ký không được kiểm; JWT chấp nhận
-  `alg: none` hay đổi thuật toán; nhánh lỗi trả "cho qua".
+  `alg: none` hay đổi thuật toán; khoá kiểm chữ ký chọn theo `kid`, `jku`, `x5u` lấy từ chính token;
+  đọc token mà không kiểm chữ ký; không kiểm `aud`, nên token cấp cho dịch vụ khác vẫn qua; nhánh
+  lỗi trả "cho qua".
 - Bằng chứng: một request không có danh tính hợp lệ chạm tới hành động cần đăng nhập.
 
 ### Đụng bản ghi của người khác (`object-access`)
 - Tìm ở đâu: mọi chỗ lấy bản ghi theo id do người gọi đưa (URL, body, tên file, khoá bộ đệm).
 - Dấu hiệu: truy vấn chỉ lọc theo id, không lọc theo chủ hay tenant; kiểm quyền ở trang danh sách
-  nhưng quên ở trang chi tiết, xuất file, xoá, sửa; id tuần tự hoặc đoán được.
+  nhưng quên ở trang chi tiết, xuất file, xoá, sửa; thao tác hàng loạt (bulk, batch, nhập, xuất)
+  chỉ kiểm phần tử đầu hoặc không kiểm từng phần tử; chỉ kiểm "đã đăng nhập" mà không kiểm "có
+  được phép với bản ghi này"; id tuần tự hoặc đoán được.
 - Bằng chứng: tài khoản giả A đọc hoặc sửa được bản ghi giả của B.
 
 ### Leo quyền (`privilege`)
@@ -31,7 +35,8 @@ Với mỗi họ: **Tìm ở đâu**, **Dấu hiệu**, **Bằng chứng tối t
 
 ### Chèn lệnh, chèn truy vấn (`injection`)
 - Tìm ở đâu: SQL ghép chuỗi, truy vấn NoSQL nhận object từ người dùng, `subprocess` với
-  `shell=True`, `exec`, template dựng từ chuỗi người dùng, header và log ghép chuỗi.
+  `shell=True`, `exec`, template dựng từ chuỗi người dùng, truy vấn LDAP, XPath, header và log ghép
+  chuỗi. Nhớ cả tên trường, tên cột, khoá sắp xếp do người dùng chọn, không chỉ giá trị.
 - Dấu hiệu: f-string hay `+` dựng câu lệnh; tham số không qua placeholder; danh sách cho phép thiếu.
 - Bằng chứng: một dữ liệu vào làm đổi **cấu trúc** câu lệnh (thêm điều kiện, thêm lệnh), thấy
   được trong test cục bộ hoặc chắc chắn từ mã.
@@ -53,7 +58,8 @@ Với mỗi họ: **Tìm ở đâu**, **Dấu hiệu**, **Bằng chứng tối t
 ### Yêu cầu mạng bị điều khiển (`ssrf`)
 - Tìm ở đâu: tải ảnh từ URL, webhook, xem trước link, nhập dữ liệu từ URL, proxy.
 - Dấu hiệu: không chặn địa chỉ nội bộ (127.0.0.1, 169.254.169.254, mạng riêng, IPv6, tên miền trỏ
-  về nội bộ); chỉ kiểm trước khi theo chuyển hướng; kiểm tên rồi phân giải lại (DNS rebinding).
+  về nội bộ); chỉ kiểm trước khi theo chuyển hướng; kiểm tên rồi phân giải lại (DNS rebinding); IP viết kiểu lạ (thập phân, bát phân, `0x`, IPv4 lồng
+  trong IPv6); bộ kiểm URL và thư viện gửi yêu cầu hiểu cùng một URL khác nhau (`@`, `\`, `#`).
 - Bằng chứng: trong test cục bộ, hàm gửi yêu cầu tới một máy chủ giả trên 127.0.0.1 mà luật đáng
   lẽ phải chặn. Không bao giờ thử gọi địa chỉ siêu dữ liệu của mây thật.
 
@@ -100,6 +106,15 @@ Với mỗi họ: **Tìm ở đâu**, **Dấu hiệu**, **Bằng chứng tối t
 - Dấu hiệu: chế độ debug bật mặc định; khoá mặc định; cổng quản trị mở ra mọi địa chỉ; quyền file
   quá rộng.
 - Bằng chứng: cấu hình đó **có trong repo** và được dùng thật. Cấu hình ngoài repo thì `unproven`.
+
+### Lỗi bậc hai và lỗi ghép (`chain`)
+- Dấu hiệu: dữ liệu được lưu an toàn ở bước này rồi dùng nguy hiểm ở bước sau (tên hiển thị lưu đúng
+  nhưng ghép vào câu SQL của báo cáo, vào email, vào log quản trị); thành phần A tưởng B đã kiểm,
+  B tưởng A đã kiểm; hai lỗi nhỏ ghép lại thành một lần vượt rào.
+- Tìm thêm: API mà giao diện không gọi tới, tham số hay route không có trong tài liệu, bản sửa lỗi cũ
+  bị hoàn tác trong lịch sử git, chú thích `TODO`/`FIXME` cạnh chỗ kiểm quyền, route `/debug`,
+  `/env`, `/metrics`, tài khoản mẫu hay mật khẩu seed còn dùng được.
+- Bằng chứng: chỉ ra đủ từng mắt xích trong mã; thiếu một mắt xích thì `unproven`.
 
 ### Làm cạn tài nguyên (`resource`)
 Xem [RESOURCE-EXHAUSTION-AND-AVAILABILITY.md](RESOURCE-EXHAUSTION-AND-AVAILABILITY.md). Chỉ là lỗi
