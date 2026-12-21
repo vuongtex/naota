@@ -38,7 +38,7 @@ Naota also accepts a `cookies.txt` file or a `name=value; ...` string. For the s
 ## Where sign-ins are used
 
 - **In chat:** all engines have the `naota_login` tool. Send a link and say something like "check my Shopee orders page", and Naota opens it with the saved sign-in and reads it. If the sign-in has expired, Naota tells you so plainly and asks for an update rather than trying over and over.
-- **Page watches:** the form on the Page watch tab (Recurring work page) has a **Sign-in** field. Choose one and Naota can watch a page that requires signing in. When that session expires, the watch pauses and tells you once.
+- **Page watches:** a watch can carry a sign-in (the `login_id` field of `POST /watch`), so Naota can watch a page that requires signing in. The form with the **Sign-in** field sat on the old Recurring work page, which is gone, so the dashboard has no place to pick one at the moment; watches that already carry a sign-in keep running and show in the **Recurring** view of the **Tasks** page. When that session expires, the watch pauses and tells you once.
 - **Clicking and filling forms:** say "open my Shopee seller page and fill in the reply to this review". Naota loads the sign-in into the browser, opens the page and works on it like a person would.
 
 Reading (the first two cases) just downloads the page and keeps its text, so a page built entirely with JavaScript may give back very little. Whenever clicking or typing is required, or the page relies heavily on JavaScript, Naota switches to the browser.

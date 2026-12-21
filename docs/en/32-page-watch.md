@@ -18,14 +18,15 @@ You choose one of three triggers:
 
 Send the link and say what you want, for instance "watch this page and tell me when the shirt drops below $20". Naota calls the `naota_watch` tool and answers with the id of the new watch. This works on every engine.
 
-## Setting one up on the Recurring work page
+## Seeing and managing watches on the Tasks page
 
-1. Go to **Recurring work** and open the **Page watch** tab.
-2. Paste the link into **Page address** and choose a trigger under **Alert when**. Add the text or the price threshold when the trigger needs one.
-3. Pick a name and a pace in **Check every**: anything from 5 minutes to 7 days, 60 minutes if you leave it alone.
-4. Click **Start watching**. The first check happens within 30 seconds.
+The separate Recurring work page is gone, and so is the form for adding a watch that lived on it. You now set a watch up by asking Naota in the chat, as above. Say how often to check: anything from 5 minutes to 7 days, 60 minutes if you leave it out. The first check happens within 30 seconds of the watch being made.
 
-Every watch card has the buttons **Check now**, **Pause** / **Resume** and **Delete**. The card also counts the checks done so far and shows the latest alert and the latest error, if there was one.
+1. Open the **Work** group → **Tasks**, the **Recurring** view on **Naota's tasks**.
+2. Each watch is one row. Click its name and the **Kind** reads **Page watch**.
+3. The row has **Run now** to check at once without waiting, **Pause** / **Resume**, and **Delete**.
+
+A watch whose checks keep failing also shows in the **Run errors** view, with the reason.
 
 ## Price formats it can read
 

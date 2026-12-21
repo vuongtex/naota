@@ -32,7 +32,7 @@ Worker dùng chung **engine nền** với các tính năng chạy ngầm khác. 
 Có ba thứ tên na ná nhau, đừng nhầm:
 
 - **Việc** (trang này): hàng đợi việc làm MỘT LẦN, AI tự chạy ở nền.
-- **Việc định kỳ**: loop chạy lặp theo chu kỳ, và nhắc hẹn theo giờ. Xem [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md).
+- **Lặp lại** (mục trong trang **Việc cần làm**): loop chạy lặp theo chu kỳ, và nhắc hẹn theo giờ. Xem [Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md).
 - **Ô `- [ ]` trong note**: việc bạn tự tay tick trong file markdown. Xem [Task & Dataview trong note](19-task-va-dataview.md).
 
 ## Mở trang ở đâu
