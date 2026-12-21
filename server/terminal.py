@@ -204,6 +204,33 @@ def _startup_command() -> str:
     return ''
 
 
+# Run by a fresh interpreter right after exec, in the new session: adopt the pty on fd 0 as the
+# controlling terminal (without it Ctrl-C cannot stop the running command), then become the
+# shell. A shell that cannot start prints one plain line instead of a traceback.
+_CTTY_HELPER = (
+    'import fcntl, os, sys, termios\n'
+    'try:\n'
+    '    fcntl.ioctl(0, termios.TIOCSCTTY, 0)\n'
+    'except OSError:\n'
+    '    pass\n'
+    'try:\n'
+    '    os.execvp(sys.argv[1], sys.argv[1:])\n'
+    'except OSError as err:\n'
+    '    os.write(2, f"{sys.argv[1]}: {err.strerror}\\r\\n".encode())\n'
+    '    os._exit(127)\n'
+)
+
+
+def _pty_argv(argv) -> list:
+    """`argv` behind the controlling-tty helper; `argv` alone when no interpreter is at hand.
+
+    `-I -S` keeps the helper quick and immune to PYTHON* variables and stray site packages."""
+    python = sys.executable
+    if not python or not os.path.isfile(python):
+        return list(argv)
+    return [python, '-I', '-S', '-c', _CTTY_HELPER, *argv]
+
+
 class Phien:
     """One terminal session: the shell process, its reader and writer threads, the saved screen.
 
@@ -240,25 +267,26 @@ class Phien:
     # ---- starting the shell ----
     def _spawn_pty(self, env: dict) -> subprocess.Popen:
         master_fd, slave_fd = pty.openpty()
-
-        def become_session_leader():
-            # Runs in the child just before exec. setsid() leaves the server's session and
-            # TIOCSCTTY adopts the pty as controlling terminal. Without the second call the
-            # shell has no controlling tty and Ctrl-C cannot stop the running command.
-            os.setsid()
-            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-
         # The slave end becomes the shell's stdin, stdout and stderr all at once.
         stdio = {name: slave_fd for name in ('stdin', 'stdout', 'stderr')}
-        child = subprocess.Popen(
-            self.argv,
-            cwd=self.cwd,
-            env=env,
-            preexec_fn=become_session_leader,
-            close_fds=True,
-            **stdio,
-            **winproc.kwargs_no_window(),
-        )
+        # No preexec_fn: Python code between fork and exec can wait forever on a lock another
+        # server thread held at fork time, and Popen waits with it, freezing the whole server.
+        # setsid() is done in C (start_new_session); the controlling tty is taken after exec, by
+        # a small helper that then becomes the shell (see `_pty_argv`).
+        try:
+            child = subprocess.Popen(
+                _pty_argv(self.argv),
+                cwd=self.cwd,
+                env=env,
+                start_new_session=True,
+                close_fds=True,
+                **stdio,
+                **winproc.kwargs_no_window(),
+            )
+        except BaseException:
+            os.close(master_fd)
+            os.close(slave_fd)
+            raise
         # Only the master end stays open on the server side.
         os.close(slave_fd)
         # Non-blocking master: no read or write on it may ever sleep inside the kernel. The flag
@@ -608,6 +636,8 @@ class Kho:
     def __init__(self):
         self._phien = {}
         self._sweeper = None
+        # Sessions being started in a worker thread right now; they count toward MAX_PHIEN.
+        self._opening = 0
 
     def danh_sach(self):
         return [session.summary() for session in self._phien.values()]
@@ -638,13 +668,43 @@ class Kho:
                 current.doi_co(cols, rows)
                 return current
             self._drop(current)
-        alive = self._live_count()
+        self._check_cap()
+        session = Phien(uuid.uuid4().hex[:12], cwd, cols, rows, loop, extra_env=extra_env)
+        self._register(session, loop)
+        return session
+
+    async def open_async(self, sid, cwd, cols, rows, loop, extra_env=None):
+        """`mo` for the WebSocket handler: the shell starts in a worker thread.
+
+        Starting a process means fork and exec. However they are done, a slow or stuck one must
+        cost only the person opening the terminal a wait, never every other request (customer
+        bots included) the event loop serves. The store itself is only touched on the loop."""
+        self.don()
+        current = self.lay(sid)
+        if current is not None:
+            if current.song():
+                current.doi_co(cols, rows)
+                return current
+            self._drop(current)
+        self._check_cap()
+        self._opening += 1
+        try:
+            session = await asyncio.to_thread(
+                Phien, uuid.uuid4().hex[:12], cwd, cols, rows, loop, extra_env
+            )
+        finally:
+            self._opening -= 1
+        self._register(session, loop)
+        return session
+
+    def _check_cap(self):
+        alive = self._live_count() + self._opening
         if alive >= MAX_PHIEN:
             raise RuntimeError(self._cap_message(alive))
-        session = Phien(uuid.uuid4().hex[:12], cwd, cols, rows, loop, extra_env=extra_env)
+
+    def _register(self, session, loop):
         self._phien[session.id] = session
         self._ensure_sweeper(loop)
-        return session
 
     def dong(self, sid):
         session = self.lay(sid)

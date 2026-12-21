@@ -189,7 +189,7 @@ async def terminal_ws(
     env = {"NAOTA_BRAIN": str(_deps().brain_root(brain))}
     try:
         this_loop = asyncio.get_running_loop()
-        shell = terminal.KHO.mo(session, folder, cols, rows, this_loop, extra_env=env)
+        shell = await terminal.KHO.open_async(session, folder, cols, rows, this_loop, extra_env=env)
     except RuntimeError as refusal:
         # The store's own refusals (too many shells and so on) are already worded for the owner.
         return await hang_up(str(refusal))

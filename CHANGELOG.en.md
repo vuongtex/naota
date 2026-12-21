@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.163.0] - 2026-12-22
+### Fixed
+- **Opening the Code tab (terminal) can no longer freeze all of Naota.** Before, opening the terminal at a busy moment could stop the server answering at all: pages did not load, bots stopped replying to customers, and only a restart helped. The terminal now starts in a way that cannot get stuck, and on a slow machine only the person opening it waits while everything else keeps running.
+- Ctrl-C, Tab, colours and full-screen programs in the terminal work as before.
+- A shell that cannot start now shows one short, clear line instead of a long error.
+
 ## [1.162.0] - 2026-12-22
 ### Fixed
 - **Bots find the right product in a long price list.** A document pasted as one long block (a product catalog, a price list copied from elsewhere) used to reach the bot only from its start, so a customer asking about an item near the end heard that there was no information. The bot now reads the part holding that item, with its price and conditions next to it.
