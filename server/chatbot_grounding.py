@@ -557,6 +557,34 @@ def ds_tai_lieu(root: Any, chat_id: Any = None, files: Optional[Iterable[str]] =
         return []
 
 
+# Where a long line may be cut, best first: the end of a sentence or a list item before a comma,
+# and a comma before a bare space.
+_LINE_BREAKS = ('. ', '; ', ' | ', '\t', ' - ', ', ', ' ')
+
+
+def _split_long_line(line: str, limit: int) -> List[str]:
+    """Cut one line longer than `limit` into pieces of at most `limit` characters.
+
+    Each cut falls on the best break in the last 40% of the window, so a product and its price
+    stay together; only a line with no break at all is cut mid word."""
+    pieces = []
+    rest = line
+    while len(rest) > limit:
+        window = rest[:limit]
+        cut = 0
+        for mark in _LINE_BREAKS:
+            found = window.rfind(mark, int(limit * 0.6))
+            if found > 0:
+                cut = found + len(mark)
+                break
+        cut = cut or limit
+        pieces.append(rest[:cut].strip())
+        rest = rest[cut:]
+    if rest.strip():
+        pieces.append(rest.strip())
+    return [piece for piece in pieces if piece]
+
+
 def _split_passages(text: str, default_title: str) -> List[dict]:
     """Cut a document into passages at its markdown headings.
 
@@ -579,6 +607,17 @@ def _split_passages(text: str, default_title: str) -> List[dict]:
                 flush()
             buffer, buffered_chars = [], 0
             section_title = heading.group(2).strip() or default_title
+            continue
+        if len(line) > PASSAGE_CHARS:
+            # One giant line (a catalog pasted as a single paragraph, a sheet row with every
+            # product) would otherwise become one passage: it wins every search through sheer
+            # word count, and only its head would reach the prompt.
+            if any(row.strip() for row in buffer):
+                flush()
+            for piece in _split_long_line(line, PASSAGE_CHARS):
+                buffer = [piece]
+                flush()
+            buffer, buffered_chars = [], 0
             continue
         buffer.append(line)
         buffered_chars += len(line)
@@ -751,25 +790,103 @@ def tim(
     weights = {word: idf.get(word, average_idf) for word in query}
     weight_total = sum(weights.values()) or 1.0
 
+    needed = _needed_matches(cau_hoi)
     ranked = []
     for passage in index['manh']:
         score, matched_weight, real_matches = _score_passage(passage, query, weights)
         if score > 0:
-            ranked.append((score, matched_weight / weight_total, real_matches, passage))
-    ranked.sort(key=lambda row: -row[0])
-    results = []
-    for score, coverage, real_matches, passage in ranked[:k]:
-        results.append(
-            {
+            row = {
                 'diem': round(score, 3),
-                'phu': round(coverage, 3),
+                'phu': round(matched_weight / weight_total, 3),
                 'so_khop': real_matches,
-                'path': passage['path'],
-                'ten': passage['ten'],
-                'text': passage['text'],
             }
+            # Passages relevant on their own go first. Sorting by score alone let forty rows
+            # repeating "giá" outrank the one row holding the product code the customer asked
+            # about; the gate then judged that weak first row and the bot said it had nothing.
+            ranked.append((_clears_bar(row, needed), score, row, passage))
+    ranked.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
+    results = []
+    for relevant, _score, row, passage in ranked[:k]:
+        row.update(
+            relevant=relevant, path=passage['path'], ten=passage['ten'], text=passage['text']
         )
+        results.append(row)
     return results
+
+
+def _needed_matches(question: str) -> int:
+    # Only REAL matches are counted, so "long questions need two hits" means two real hits, not
+    # two words that merely collide once accents are gone.
+    return MIN_REAL_MATCHES if len(set(_tokens(question))) >= 3 else 1
+
+
+def _clears_bar(hit: dict, needed: int) -> bool:
+    return hit['phu'] >= MIN_COVERAGE and hit['diem'] >= MIN_SCORE and hit['so_khop'] >= needed
+
+
+# Share of the excerpt budget the matched words may spread over; the rest is context around them
+# (the price after a product code, the condition after a rule).
+_FOCUS_SPAN = 0.6
+
+
+def focus_excerpt(text: str, question: str, limit: int) -> str:
+    """At most `limit` characters of `text`, placed where the question's words are.
+
+    A passage longer than the budget used to lose its tail, matching line included. The window
+    chosen here holds the most question words, each weighted by how rare it is in this passage:
+    a product code met once outweighs "giá" met forty times. It starts at a line start when one is
+    close and ends on a line or word boundary, and "…" marks each side that was cut."""
+    text = unicodedata.normalize('NFC', str(text or ''))
+    if limit <= 0:
+        return ''
+    if len(text) <= limit:
+        return text
+    budget = max(1, limit - 2)  # room for the two cut marks
+    wanted = set(_tokens(question))
+    # NFC text folds character for character, so offsets in the folded copy fit the original.
+    found = [
+        (match.start(), match.end(), match.group(0))
+        for match in _TOKEN_RE.finditer(_bo_dau(text).lower())
+        if match.group(0) in wanted
+    ]
+    start = 0
+    must_keep = 0  # the end of the best match, which the final cut may not drop
+    if found:
+        counts: Dict[str, int] = {}
+        for _begin, _end, word in found:
+            counts[word] = counts.get(word, 0) + 1
+        weight = {word: 1.0 / count for word, count in counts.items()}
+        span = int(budget * _FOCUS_SPAN)
+        inside: Dict[str, int] = {}
+        best_value, best_pair, left = -1.0, (0, 0), 0
+        for right, (_begin, end, word) in enumerate(found):
+            inside[word] = inside.get(word, 0) + 1
+            while end - found[left][0] > span:
+                gone = found[left][2]
+                inside[gone] -= 1
+                if not inside[gone]:
+                    del inside[gone]
+                left += 1
+            value = sum(weight[name] for name in inside)
+            if value > best_value:
+                best_value, best_pair = value, (found[left][0], end)
+        middle = (best_pair[0] + best_pair[1]) // 2
+        must_keep = best_pair[1]
+        start = max(0, min(middle - budget // 2, len(text) - budget))
+        line_start = text.rfind('\n', 0, start) + 1
+        if start - line_start <= budget // 5:
+            start = line_start
+        elif start:
+            space = text.find(' ', start, best_pair[0] + 1)
+            start = space + 1 if space >= 0 else start
+    end = min(len(text), start + budget)
+    if end < len(text):
+        floor = max(start + budget // 2, must_keep)
+        line_end = text.rfind('\n', floor, end)
+        space = text.rfind(' ', floor, end)
+        end = line_end if line_end > 0 else (space if space > 0 else end)
+    body = text[start:end].strip()
+    return ('…' if start else '') + body + ('…' if end < len(text) else '')
 
 
 # Lines Naota itself adds to a customer's turn for the model: the hand-over note of a turn held
@@ -787,10 +904,7 @@ def customer_words(text: Any) -> str:
 
 def _passes_gate(best: dict, question: str) -> bool:
     """Whether the top passage is relevant enough on its own to ground an answer."""
-    # Only REAL matches are counted, so "long questions need two hits" means two real hits, not
-    # two words that merely collide once accents are gone.
-    needed = MIN_REAL_MATCHES if len(set(_tokens(question))) >= 3 else 1
-    return best['phu'] >= MIN_COVERAGE and best['diem'] >= MIN_SCORE and best['so_khop'] >= needed
+    return _clears_bar(best, _needed_matches(question))
 
 
 def thu_thap(
@@ -827,9 +941,7 @@ def thu_thap(
     sources = []
     budget = NGAN_SACH
     for hit in hits:
-        excerpt = hit['text'][:PASSAGE_CHARS]
-        if len(excerpt) > budget:
-            excerpt = excerpt[: max(0, budget)]
+        excerpt = focus_excerpt(hit['text'], cau_hoi, min(PASSAGE_CHARS, budget))
         if not excerpt.strip():
             break
         sections.append(f'### {hit["ten"]}\n(nguồn: {hit["path"]})\n\n{excerpt.strip()}')

@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.162.0] - 2026-12-22
+### Fixed
+- **Bots find the right product in a long price list.** A document pasted as one long block (a product catalog, a price list copied from elsewhere) used to reach the bot only from its start, so a customer asking about an item near the end heard that there was no information. The bot now reads the part holding that item, with its price and conditions next to it.
+- **A product code is no longer buried by the word "price".** A price list repeating "price" on every row used to push out the one row with the code the customer asked about, and the bot said it had nothing. A real match is now always weighed first.
+- When a bot searches its documents itself, results also show the matching row instead of the start of the document.
+
 ## [1.161.0] - 2026-12-21
 ### Security
 - **Bots say plainly that they are an AI assistant.** The first message of a new chat gets one short line, for example "I am the AI assistant of the shop, just tell me if you would like to talk to the owner". When a customer asks "are you a real person or a machine", the bot always tells the truth. This covers every channel: Zalo, Telegram, Facebook, Instagram, web. Why: Vietnam's AI Law 134/2025 (article 11) and Decree 356/2025 require people to know they are talking to an AI.
