@@ -80,7 +80,7 @@ Naota has two kinds of skill:
   | `lint-wiki` | Checks the wiki for problems and lists what it finds |
   | `notes` | Saves the current message word for word into `sources/` (pictures too), and adds it to the wiki when it is worth it |
   | `html-to-webcake` | Converts an HTML page into a `.pke` file you can open in the Webcake page builder |
-  | `security-audit` | Reviews source code for security following Cloudflare's process: findings backed by evidence, checked independently, with a report of fixes |
+  | `security-audit` | Reviews source code for security: findings backed by evidence, each re-checked by a second agent, with a report of fixes |
 
   The originals sit in the app's installation folder, not in the brain. So they **exist in every brain** and **are updated whenever you update NAOTA**. You cannot delete them from the dashboard (deleting the files by hand just makes them come back at the next start). To stop using one, **switch it off** like any other skill; that choice survives every update.
 - **Your own skills**: made with + Skill, through chat, imported from a `.zip`, or suggested by the Self-learning page. They are part of the brain's data, so a different brain means a different set of skills, and app updates never touch them.
