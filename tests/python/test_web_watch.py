@@ -364,6 +364,38 @@ def test_tool_naota_watch(tmp_path, monkeypatch):
     feature.store.close()
 
 
+def test_tool_nhan_dang_nhap_qua_login_hoac_login_id(tmp_path, monkeypatch):
+    """The tool takes the sign-in as `login` (its schema) or `login_id` (the POST /watch field)."""
+    feature, _ = _feature(tmp_path, monkeypatch)
+    monkeypatch.setattr(ww, '_CURRENT', feature)
+    asked = []
+
+    class FakeVault:
+        def pick(self, url, wanted, only_allowed=True):
+            asked.append((wanted, only_allowed))
+            if wanted in ('lg_1', 'Shop'):
+                return {'id': 'lg_1'}, [], ''
+            return None, [], 'Không thấy đăng nhập này'
+
+    monkeypatch.setattr(ww, '_login_vault', lambda: FakeVault())
+    plugin = _plugin()
+
+    class OwnBrain:
+        vault_root = str(tmp_path / 'brain')
+
+    def call(args):
+        return run(plugin._chay(args, OwnBrain()))
+
+    by_id = call({'op': 'create', 'url': 'https://shop.example/a', 'login_id': 'lg_1'})
+    by_name = call({'op': 'create', 'url': 'https://shop.example/b', 'login': 'Shop'})
+    assert 'có đăng nhập' in by_id and 'có đăng nhập' in by_name
+    assert asked == [('lg_1', True), ('Shop', True)]  # only sign-ins Naota may use
+    assert all(w['login_id'] == 'lg_1' for w in feature.store.list(feature.deps.brain_root(OwnBrain.vault_root)))
+    assert call({'op': 'create', 'url': 'https://shop.example/c', 'login': 'la'}).startswith('ERROR')
+    assert 'có đăng nhập' not in call({'op': 'create', 'url': 'https://shop.example/d'})
+    feature.store.close()
+
+
 def test_khach_cua_bot_khong_thay_tool():
     import mcp_hub
 

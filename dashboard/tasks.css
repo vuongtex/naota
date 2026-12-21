@@ -203,6 +203,22 @@
   border-radius: 16px; box-shadow: var(--shadow-3); transform: translate(-50%, -50%); }
 .nv-sheet-h b { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
 .nv-sheet-b { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+/* Page watch: the button in the Recurring view and the sheet holding the form from web-watch.js. */
+.nv-wwadd { margin: 8px 0 12px; }
+.nv-sheet:has(.nv-wwbox) { width: min(520px, calc(100vw - 32px)); }
+.nv-wwbox .ww-intro { margin: 0 0 8px; color: var(--text3); font-size: 14px; line-height: 1.45; }
+.nv-wwbox .ww-form { margin: 0; }
+/* The form's field, chip and action classes (si-*) lost their styles with the old Recurring work page. */
+.nv-wwbox .si-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.nv-wwbox .si-field[hidden] { display: none; } /* the value and sign-in fields hide until needed */
+.nv-wwbox .si-field label { color: var(--text2); font-size: 14px; font-weight: 600; }
+.nv-wwbox .si-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.nv-wwbox .si-chip { min-height: 34px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 999px;
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.nv-wwbox .si-chip.sel { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #1a0d05);
+  font-weight: 600; }
+.nv-wwbox .ww-check { margin: 2px 0 14px; }
+.nv-wwbox .si-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nv-mi { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px;
   border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left;
   cursor: pointer; }

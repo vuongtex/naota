@@ -2223,6 +2223,24 @@
 			`${on ? '0' : '1'}">${escapeHtml(phrase(on ? 'nv.here.stop' : 'nv.here.start'))}</button></div>`,
 		].join('');
 	}
+	// The Recurring view of Naota's tab opens the page watch form (dashboard/web-watch.js) in a sheet. The form
+	// has the Sign-in picker; the watches it makes then show as rows of this same view.
+	function watchAddHtml() {
+		if (typeof window === 'undefined' || !window.NaotaWebWatch) return '';
+		return [
+			`<div class="nv-wwadd"><button type="button" class="nv-btn sm" data-act="watchadd">`,
+			`${iconSvg('eye')}${escapeHtml(phrase('ww.head'))}</button></div>`,
+		].join('');
+	}
+	function mountWatchForm(layer) {
+		const box = layer.querySelector('.nv-wwbox');
+		if (!box || !window.NaotaWebWatch) return;
+		window.NaotaWebWatch.mountForm(box, activeBrain, () => {
+			state.sheet = null;
+			drawLayer();
+			runAction(Promise.resolve({ ok: true }), phrase('ww.saved'));
+		});
+	}
 	function listViewHtml(v) {
 		let markup = [
 			`<div class="nv-vh"><h2>${escapeHtml(viewHeading(v))}</h2>`,
@@ -2241,7 +2259,7 @@
 						!rec.habit && (!searchText() || rec.title.toLowerCase().indexOf(searchText()) >= 0),
 				),
 			);
-			if (!me) markup += currentRowHtml();
+			if (!me) markup += currentRowHtml() + watchAddHtml();
 			return markup + (R.length ? R.map((rec) => repeatRowHtml(rec)).join('') : empty);
 		}
 		if (v === 'habit') return markup + habitListHtml();
@@ -3213,6 +3231,8 @@
 		if (!sheet) return '';
 		if (sheet.kind === 'date') return sheetShell(phrase('nv.k.when'), datePanelHtml(sheet));
 		if (sheet.kind === 'rep') return sheetShell(phrase('nv.k.repeat'), repeatPanelHtml(sheet));
+		if (sheet.kind === 'watch')
+			return sheetShell(phrase('ww.head'), '<div class="nv-sheet-b nv-wwbox"></div>');
 		if (sheet.kind === 'project')
 			return sheetShell(
 				sheet.id ? phrase('nv.p.edit') : phrase('nv.p.new'),
@@ -5913,6 +5933,7 @@
 			sheetBodyHtml();
 		const te = bucket.querySelector('.nv-titleed');
 		if (te) fitTextarea(te);
+		if (state.sheet && state.sheet.kind === 'watch') mountWatchForm(bucket);
 	}
 	function fitTextarea(node) {
 		node.style.height = 'auto';
@@ -6003,6 +6024,11 @@
 			}
 			if (act_ === 'menu') {
 				state.sheet = { kind: 'menu', id: id };
+				drawLayer();
+				return;
+			}
+			if (act_ === 'watchadd') {
+				state.sheet = { kind: 'watch' };
 				drawLayer();
 				return;
 			}
