@@ -303,7 +303,7 @@ const themeAt = (saved, hour) => loadTheme(saved, { now: clockAt(hour) });
 // ---------- the inline pre-paint script in index.html ----------
 const indexHtml = readRepoFile('dashboard', 'index.html');
 const prePaintMatch = indexHtml.match(
-  /<script>(\(function\(\)\{try\{var m=localStorage\.getItem\('naota\.theme'\)[\s\S]*?)<\/script>/,
+  /<script id="themeBoot">([\s\S]*?)<\/script>/,
 );
 const prePaintSource = prePaintMatch ? prePaintMatch[1] : undefined;
 expect('pre-paint script located in index.html', !!prePaintSource);

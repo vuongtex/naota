@@ -4,6 +4,7 @@
 */
 const fs = require('fs');
 const path = require('path');
+const { khoiTheoId } = require('./_khoi_html');
 const ROOT = path.join(__dirname, '../..');
 const html = fs.readFileSync(path.join(ROOT, 'dashboard/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'dashboard/style.css'), 'utf8');
@@ -17,10 +18,8 @@ function check(name, cond) {
   if (!cond) fails.push(name);
 }
 
-const card = (html.match(/<div class="hud-voice" id="hudVoice">[\s\S]*?<!-- \/hudVoice -->/) || [
-  '',
-])[0];
-check('the #hudVoice card is found (ends with the <!-- /hudVoice --> marker)', !!card);
+const card = khoiTheoId(html, 'hudVoice');
+check('the #hudVoice card is found', !!card);
 [
   'voiceFocusResume',
   'attachBar',
