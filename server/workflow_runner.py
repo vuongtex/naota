@@ -1,11 +1,11 @@
 """The parts of a workflow run around its engines, and the prompts an assistant works with.
 
 A workflow is a list of steps, each handed to one assistant (an "agent" file under agents/),
-optionally checked by a second assistant and retried. main.py keeps the two runners themselves
-(`_execute_workflow_raw`, the linear one, and `execute_workflow_graph`) together with the engine
-builder `_workflow_agent_helpers`, because tests swap those as `main.<name>`. This module holds
-everything they lean on:
+optionally checked by a second assistant and retried. This module holds:
 
+- the two runners (`_execute_workflow_raw`, the linear one, and `execute_workflow_graph`), the
+  engine builder they share (`_workflow_agent_helpers`), the history-recording entry points.
+  Tests swap these as `main.<name>`, so they reach one another through `host`;
 - one graph step (`_run_workflow_step`), the verifier's verdict, model routing per step;
 - the assistant's prompt blocks: learning rule, toolkit rules, chat prompt, private-chat context;
 - the run history wrapper, closing runs a restart cut short, resuming an approved run;
@@ -32,6 +32,7 @@ import agent_review
 import agent_rules
 import agent_runtime
 import agent_tags
+import aux_engine
 import config as cfgmod
 import engine
 import feedback_projector
@@ -39,12 +40,15 @@ import localefmt
 import mcp_hub
 import memory_control
 import model_router
+import openai_oauth
 import plugins_host
 import project_context
 import reaction_values
 import resonance_store
 import system_sync
 import verify_rubric
+import workflow_graph
+import workflow_runtime
 
 
 @dataclass
@@ -1187,6 +1191,551 @@ async def _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tool
     if result.status == 'WAITING_USER':
         yield {'type': 'wait_user', 'node': result.pending_node_id, 'task_id': task_id,
                'reason': result.stop_reason}
+
+
+# ---- The runners themselves and the engine builder they share ----------------------------
+# Tests swap these as `main.<name>`, so every call from one of them to another goes through
+# `host`: the swap then reaches the other runner as well. The small wrappers below keep the
+# helper names readable in the source, where tests look for the calls.
+def _step_engine(step_engine, provider: str):
+    return host._step_engine(step_engine, provider)
+
+
+def _step_subscription_limit(output, engine_error, provider) -> dict:
+    return host._step_subscription_limit(output, engine_error, provider)
+
+
+def _session_block(conv_sid) -> str:
+    return host._session_block(conv_sid)
+
+
+def _workflow_agent_helpers(brain, tools, mode=None):
+    """(make_engine, agent_prompt, log_run, learn) shared by the linear runner and the graph path.
+
+    The two paths behave alike because they run this same code, not because one was copied
+    from the other; a change here applies to both.
+
+    `mode` is the run's permission level (e.g. a Kanban job's execution_mode). A GATED run
+    (tools is not None) checks the plugin tools a step declares against it, defaulting to "auto";
+    an UNGATED run gets the hub at that level, defaulting to "full".
+    """
+    vault_root = str(host._brain_root(brain))
+    gated = tools is not None
+    asked = str(mode or 'auto')
+    gated_mode = asked if asked in ('suggest', 'auto') else 'auto'
+    # Ungated: Kanban passes its execution_mode ("full" there); a run started from chat passes
+    # nothing and belongs to the owner, so it runs at "full" like a chat turn.
+    level = str(mode or 'full').strip().lower()
+    ungated_mode = level if level in ('suggest', 'auto', 'full') else 'suggest'
+
+    def effort(reasoning):
+        return reasoning if reasoning in engine.REASONING_LEVELS else "off"
+
+    def reroute_signed_out(prov):
+        """(model, provider) a chat turn would use right now, or None to keep the signed-out card.
+
+        Since 2026-11-12 an ungated step whose card lost its sign-in runs where a chat turn runs
+        (`_chat_provider`: MAIN, or the next usable card) instead of failing every run until the
+        owner signs in again. Nothing saved changes."""
+        try:
+            picked = host._chat_provider(cfgmod.read_settings().get('model', {}) or {})
+            if picked[0] and picked[0] != prov:
+                print(f'[workflow] {prov} is signed out: this step runs on {picked[0]}', file=sys.stderr)
+                return str(picked[3] or ''), picked[0]
+        except Exception as err:  # noqa: BLE001 - the step then reports the provider's own error
+            print(f'[workflow] signed-out route {prov}: {type(err).__name__}: {err}', file=sys.stderr)
+        return None
+
+    def gated_codex(model, system_text, extra_tools, reasoning):
+        """Gated step of an agent set to ChatGPT (owner, 2026-11-12): Codex with its rail.
+
+        Read-only sandbox, no native shell, web, sub-agent or app tools, and the hub answers only
+        the step's own tool list at the run's level (`workflow_codex`). None when that cannot be
+        built (no Codex CLI, no hub profile, a tool the list cannot express); the step then takes
+        the gated Claude Code path every such step used before."""
+        import workflow_codex
+
+        try:
+            granted = _step_grant(extra_tools)[0]
+            safe_model = host._codex_safe_model(model) if model else None
+            codex = workflow_codex.build(
+                cwd=vault_root, model=safe_model, instructions=system_text,
+                allowed=[*tools, *granted], mode=gated_mode, apply_hub=host._apply_codex_hub,
+                extra_servers=host._codex_user_mcp_servers())
+        except ValueError as err:
+            print(f'[workflow] restricted ChatGPT step runs on Claude Code instead: {err}',
+                  file=sys.stderr)
+            return None
+        openai_oauth.write_codex_auth()
+        host._apply_step_reasoning(codex, reasoning, codex=True)
+        return codex
+
+    def open_codex(model, system_text, reasoning):
+        """Ungated ChatGPT step: the Codex CLI with the Naota hub, on the normal service tier."""
+        openai_oauth.write_codex_auth()
+        codex = host.CodexCLI(cwd=vault_root, tag="workflow", model=host._codex_safe_model(model),
+                              instructions=system_text)
+        host._apply_codex_hub(codex, vault_root)
+        # Steps run in the background, so fast mode never applies to them.
+        kept = [item for item in codex.extra_config if not str(item).startswith('service_tier=')]
+        codex.extra_config[:] = kept + ['service_tier="default"']
+        host._apply_step_reasoning(codex, reasoning, codex=True)
+        return codex
+
+    def gated_ollama(prov, model, system_text, granted, reasoning):
+        """Gated step of an agent set to Ollama (local or cloud) runs on Ollama, not on Claude Code.
+
+        The rail moves with it: the hub answers only the step's own tools
+        (`workflow_codex.hub_allowlist`, Read -> naota_read_file...) at the run's level, there is
+        no terminal and no fallback chain, so an unreachable Ollama fails the step with its own
+        error. A grant the list cannot express refuses the step rather than widening it."""
+        import workflow_codex
+
+        runner = aux_engine._ApiAuxEngine(
+            prov, str(model or ''), system_prompt=system_text, vault_root=vault_root,
+            mode=gated_mode, tag='workflow', reasoning=effort(reasoning), terminal=False)
+        try:
+            runner.tool_allowlist = workflow_codex.hub_allowlist(granted)
+        except ValueError as err:
+            runner.tool_allowlist = []
+            runner.refuse = localefmt.chu(
+                f'Bước này chạy Ollama nhưng xin một công cụ Ollama không dùng được an toàn ({err}).',
+                f'This step runs on Ollama but asks for a tool Ollama cannot use safely ({err}).')
+        runner.max_wall_s = aux_engine.bg_max_wall_s()
+        return runner
+
+    def claude_step(prov, model, system_text, extra_tools, reasoning):
+        """The Claude Code engine of a step, fenced when gated, hub-connected when not."""
+        granted, natives = _step_grant(extra_tools) if gated else ([], [])
+        allowed = [*tools, *granted] if gated else None
+        claude = host.claude_engine(system_prompt=system_text, cwd=vault_root, tag='workflow',
+                                    allowed_tools=allowed)
+        # Only a real Claude Code model goes into this engine. Another vendor's model name here
+        # used to run Claude silently on a name it does not know.
+        claude.model = (model if prov == 'anthropic-cli' else '') or host._aux_model() or None
+        host._apply_step_reasoning(claude, reasoning)
+        if not gated:
+            # Ungated (a workflow from chat, a Kanban `wf:` job at full): the Naota hub at the
+            # run's level, as on the Codex branch. With only naota_vault set, plugins worked but no
+            # MCP registered in Naota did, and the step stopped at its acceptance check.
+            host._apply_mcp(claude, mode=ungated_mode, brain=vault_root)
+            claude.naota_vault = vault_root
+            return claude
+        no_servers = host._empty_mcp_file()
+        if no_servers:
+            claude.mcp_config, claude.mcp_strict = no_servers, True
+        claude.disallowed_tools = [t for t in ('Bash', 'WebFetch', 'WebSearch', 'Task') if t not in natives]
+        if plugins_host.granted_plugin_tools(allowed):
+            # A granted plugin tool needs the brain (images land in attachments/) and the level
+            # to check its min_mode against.
+            claude.naota_vault, claude.naota_mode = vault_root, gated_mode
+        # Shared wall-clock cap of background forks (env NAOTA_BG_MAX_WALL_S, unlimited by
+        # default): a step scanning real data may run past 300 s like a scheduled job.
+        claude.max_wall_s = aux_engine.bg_max_wall_s()
+        return claude
+
+    def make_engine(sysprompt, model=None, provider="", extra_tools=(), reasoning=""):
+        # An interactive step whose agent pins nothing runs on the owner's MAIN model, like a chat
+        # turn (it used to fall back to Claude whatever brain was chosen). A pinned agent keeps its
+        # pin. Gated runs stay on Claude Code by design except two vendors that bring their own
+        # rail: ChatGPT (Codex, 2026-11-12) and Ollama.
+        pinned = bool(str(model or '').strip() or str(provider or '').strip())
+        from_main = not gated and not pinned
+        if from_main:
+            chosen = host._effective_main(cfgmod.read_settings())
+            model, provider = str(chosen.get('model') or ''), str(chosen.get('provider') or '')
+        prov = host._agent_model_provider(model, provider)
+        signed_out = bool(host._signed_out_until(prov))
+        moved = reroute_signed_out(prov) if signed_out and not gated else None
+        if moved is not None:
+            model, provider = moved
+            from_main, signed_out = True, False
+            prov = host._agent_model_provider(model, provider)
+        if prov == 'openai-oauth':
+            if gated and not signed_out:
+                codex = gated_codex(model, sysprompt, extra_tools, reasoning)
+                if codex is not None:
+                    # The ChatGPT account with quota; the next one when it runs out.
+                    return _step_engine(codex, "openai-oauth")
+            elif not gated and (model or from_main) and host.find_codex_cli():
+                return _step_engine(open_codex(model, sysprompt, reasoning), 'openai-oauth')
+        if gated and prov in ("ollama", "ollama-local"):
+            allowed = [*tools, *_step_grant(extra_tools)[0]]
+            return gated_ollama(prov, model, sysprompt, allowed, reasoning)
+        claude = claude_step(prov, model, sysprompt, extra_tools, reasoning)
+        # A gated background step must stay on Claude Code: its safety rail is that CLI's own
+        # allowed/disallowed tools, which another vendor's engine (tools via the hub) cannot carry.
+        # This is the behaviour promised in docs/07; ChatGPT and Ollama above are the exceptions.
+        if not gated and prov not in ('anthropic-cli', 'openai-oauth'):
+            # Other vendors borrow the background engine builder instead of a second copy:
+            # aux_engine.swap handles keys, availability, hub tools and the fallback chain. It
+            # runs after naota_vault and the system prompt are set because it reads them back.
+            try:
+                return aux_engine.swap(claude, tag='workflow', codex_profile=host._write_codex_profile,
+                                       spec={'provider': prov, 'model': model or '',
+                                             "reasoning": effort(reasoning)})
+            except Exception as err:
+                print(f'[agent engine] {prov}: {type(err).__name__}: {err}', file=sys.stderr)
+        # Claude Code runs it, on whichever Claude account has quota; only the account moves.
+        return _step_engine(claude, 'anthropic-cli')
+
+    def agent_prompt(aslug, surface=None, agent_key=None, session_created_at=None, skill_served=False):
+        """(name, system prompt, model, provider) of one agent.
+
+        `surface` (dm, team, kanban, workflow) says where the prompt runs; only with it can an
+        owner-applied procedure overlay be added, narrowed by `agent_key`/`session_created_at`."""
+        meta, body = host._read_md(host._agents_dir(brain) / f'{aslug}.md')
+        memory = host._agent_memory(brain, aslug)
+        # A large memory becomes its rules plus a map; the rest is searched per message.
+        recall = host._agent_recall_prepare(brain, aslug, memory, meta)
+        if recall is not None:
+            memory = recall.memory_text
+        # The memory block and the learning rule go in even when memory is empty: an agent never
+        # told it HAS a memory never writes its first lesson. Learning happens during real work,
+        # never in a background sweep.
+        where = _brain_memory_dir(brain) / 'agents' / aslug / 'MEMORY.md'
+        shown = meta.get('name', aslug)
+        skill_names = ', '.join(meta.get('skills', []) or []) or '(không)'
+        text = [
+            f"Bạn là agent **{shown}**.\nVai trò: {meta.get('role', '')}\n{body}\n\n",
+            f'Skills khả dụng: {skill_names}. Dùng skill khi cần.\n',
+            host._agent_assets_block(brain, meta),
+            f"\n# Bộ nhớ của bạn (file: {where}):\n{memory or '(chưa có ký ức nào)'}\n",
+        ]
+        if recall is not None and recall.indexed:
+            text.append(host._AGENT_RECALL_NOTE.replace('{slug}', aslug))
+        text += [_LESSON_RULE.replace('{cap}', str(host._BAI_HOC_TRAN)), _owner_rule_note(), _TOOLKIT_RULES]
+        if surface:
+            text.append(_agent_procedure_block(brain, aslug, surface, agent_key, session_created_at,
+                                               skill_served))
+        text.append('\nLàm việc trong vault. Tập trung hoàn thành nhiệm vụ, trả kết quả rõ ràng, ngắn gọn.')
+        own_model = (meta.get('model') or '').strip() or None
+        return shown, ''.join(text), own_model, (meta.get('model_provider') or '').strip()
+
+    def own_reasoning(aslug):
+        try:
+            frontmatter = host._read_md(host._agents_dir(brain) / f'{aslug}.md')[0]
+            return host._agent_own_reasoning(frontmatter)
+        except Exception:  # noqa: BLE001 - an unreadable file means "no level set"
+            return ''
+
+    # Attributes rather than extra return values: the 4-tuple of agent_prompt is unpacked in many
+    # places (chat, team, Kanban) that have their own rules. `own_reasoning` is read by
+    # _step_reasoning_kw; `recall` gives the graph step runner, which knows the task but not the
+    # brain, the recalled-memory block of one agent for one task.
+    agent_prompt.own_reasoning = own_reasoning
+    agent_prompt.recall = lambda aslug, query: host._agent_recall_block(brain, aslug, query)
+
+    def log_run(aslug, task, out):
+        host._log_agent_run(brain, aslug, task, out)
+
+    def learn(aslug, out):
+        """Strip NAOTA_LESSON lines from a step's output into the agent's memory; return the clean
+        output so no marker reaches {{prev}} of the next step or the screen."""
+        # A NAOTA_RULE in a background step has no owner speaking behind it, so it is not an owner
+        # rule: it survives only as a lesson that passes the evidence gate. The owner chat path
+        # (_ket_luot_agent) strips NAOTA_RULE before it gets here.
+        rules, rest = agent_rules.extract_rules(out or '')
+        lessons, clean = host._boc_bai_hoc(rest or '')
+        lessons = [*lessons, *host._rules_without_owner(rules, f'workflow {aslug}')]
+        # Learning switched off means strip but do not write.
+        if lessons and memory_control.learning_enabled(_brain_memory_dir(brain)):
+            host._ghi_bai_hoc(brain, aslug, lessons)
+        return clean
+
+    return make_engine, agent_prompt, log_run, learn
+
+
+def _improvement_agents():
+    import improvement_agent
+
+    return improvement_agent.AgentProcedures(host._improvement_write_store(),
+                                             agent_key=_improvement_agent_key,
+                                             read_agent=_improvement_read_agent)
+
+
+def _agent_turn_system_prompt(brain, slug, conv_sid, channel='dashboard') -> str:
+    """System prompt of one private turn with an assistant (`agent:<slug>`): its chat prompt, the
+    chat's project block, the session block, the owner's recent reactions to THIS assistant, and
+    its private plus shared lessons.
+
+    `channel` as in `_agent_chat_prompt`; the CLI agent turn uses this same composition."""
+    parts = (
+        _agent_chat_prompt(brain, slug, channel, conv_sid),
+        _agent_project_block(slug, conv_sid),
+        _session_block(conv_sid),
+        _dm_feedback_prompt(brain, slug, conv_sid),
+        _dm_lessons_prompt(brain, slug, conv_sid),
+    )
+    return ''.join(parts)
+
+
+async def execute_workflow_graph(brain, slug, input='', tools=None, session_id='', mode=None):
+    """The Phase 10 path: the linear runner's engines and prompts, but with saved state.
+
+    Emits the events the dashboard already handles, plus `node` for tracing the graph. When the
+    run is not admitted nothing is emitted at all, and the caller falls back to the linear runner.
+    """
+    graph = host.load_workflow_graph(brain, slug)
+    if graph is None:
+        return
+    run_session = session_id or f'wf:{slug}'
+    trace = host._CONTEXT_RUNTIME.start_turn(run_session, host._brain_root(brain), 'workflow')
+    canary = host._get_workflow_canary(brain)
+    admission = canary.prepare(trace, graph, run_session)
+    if admission.action != 'execute':
+        host._CONTEXT_RUNTIME.finish(trace, 'COMPLETED', admission.reason)
+        return
+    helpers = host._workflow_agent_helpers(brain, tools, mode)
+    policy = agent_runtime.AgentPolicy.from_settings(cfgmod.read_settings() or {})
+    replanning = graph.allows_replan and policy.admits(graph.slug, run_session)[0]
+    events = asyncio.Queue()
+    # `events.put` is the sink: node events go straight onto the queue drained below.
+    sink = events.put
+    run_node = _graph_node_runner(helpers, sink, run_session)
+
+    async def run_capability(node, approved):
+        return await _run_capability_node(brain, node, approved)
+
+    async def run_graph():
+        # Both runners take the same leading arguments.
+        common = (trace, graph, input or '', run_session, run_node)
+        if not replanning:
+            return await canary.run(*common, sink, capability_runner=run_capability)
+        planner = agent_runtime.AgentRunner(canary, cfgmod.read_settings, host._QUALITY_GATE)
+        done = await planner.run(*common, _plan_extra_steps, sink, capability_runner=run_capability)
+        # Carry the true status over: waiting for approval or being handed to a person are
+        # ordinary endings, and squashing them into FAILED would put a lie in the trace.
+        return workflow_runtime.WorkflowRunResult(done.status, done.output, done.stop_reason,
+                                                  done.task_id, pending_node_id=done.output_node_id)
+
+    async def run_then_close():
+        try:
+            return await run_graph()
+        finally:
+            await sink(None)  # the reader stops on None, even after a crash
+
+    outcome = {}
+    runner = asyncio.create_task(run_then_close())
+    async for event in _graph_run_events(events, runner, canary, graph, outcome):
+        yield event
+    result = outcome['result']
+    status = _GRAPH_TRACE_STATUS.get(result.status, 'FAILED')
+    host._CONTEXT_RUNTIME.finish(trace, status, result.stop_reason)
+    if result.status == 'WAITING_USER':
+        yield {'type': 'wait_user', 'node': result.pending_node_id, 'task_id': result.task_id,
+               'reason': result.stop_reason}
+
+
+def _workflow_meta(source_file) -> dict:
+    """Frontmatter of one workflow file. The async runners read it inline as main.py did; it is
+    a small local file read, the same work the old code did on the loop."""
+    return host._read_md(source_file)[0]
+
+
+def _paused_run(task_id) -> dict:
+    """The history row of a run waiting for approval, {} when there is none."""
+    import workflow_runs
+
+    return workflow_runs.get_store().tim_theo_task(task_id) or {}
+
+
+_HALFWAY_STOP = (
+    'Workflow dừng giữa chừng ở đường mới. Không tự chạy lại để tránh làm hai lần; bạn chạy lại'
+    ' nếu cần.',
+    'The workflow stopped halfway on the new path. It will not rerun by itself to avoid doing the'
+    ' work twice; run it again if needed.',
+)
+
+
+async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id='', mode=None):
+    """Run a multi-agent workflow one step at a time, YIELDING plain event dicts (no SSE framing).
+
+    Two callers:
+      - /workflows/run, when the owner presses Run in Studio (full permissions, sent on as SSE);
+      - the Kanban dispatcher, unattended, with tools=SAFE_FILE_TOOLS so agents only touch files
+        and the MCP set is isolated (strict, empty); a job that needs outside action stops for review.
+    tools=None means full access; a list narrows the tools and isolates MCP for safe background runs."""
+    source_file = host._workflows_dir(brain) / f'{slug}.md'
+    if not source_file.exists():
+        yield {'type': 'error', 'content': 'workflow not found'}
+        return
+    # The Phase 10 canary has allocation 0 by default, so the linear loop is usually the only path.
+    # A failure on the graph path must not sink the run: the linear runner takes over.
+    spoke = False
+    try:
+        async for event in host.execute_workflow_graph(brain, slug, input, tools, session_id, mode):
+            spoke = True
+            yield event
+    except Exception as err:
+        print(f'[workflow graph] {type(err).__name__}', file=sys.stderr)
+        if spoke:
+            # The client already has events: running the linear path now would do the work a
+            # second time. Report and stop; the owner decides whether to run it again.
+            yield {'type': 'error', 'content': localefmt.chu(*_HALFWAY_STOP)}
+            return
+    else:
+        if spoke:
+            return
+    meta = _workflow_meta(source_file)
+    steps = meta.get('steps', []) or []
+    _prepare_vault_skills(str(host._brain_root(brain)))
+    make_engine, agent_prompt, log_run, learn = host._workflow_agent_helpers(brain, tools, mode)
+    yield {'type': 'start', 'workflow': meta.get('name', slug), 'steps': len(steps)}
+    handed_on = ''
+    for index, step in enumerate(steps):
+
+        def event(kind, **fields):
+            # Every step event carries the step index right after its type.
+            return {'type': kind, 'i': index, **fields}
+
+        agent_slug = step.get('agent', '')
+        verify_slug = (step.get('verify_agent') or '').strip()
+        retry_budget = int(step.get('max_retries', 1) or 0)
+        extra_tools = workflow_graph.step_tools(step)
+        agent_name, system_text, model, provider = agent_prompt(agent_slug, 'workflow')
+        task_text = step.get('task', '').replace('{{input}}', input or '').replace('{{prev}}', handed_on or '')
+        # The slug rides along so run history can tie the step to its agent.
+        opening = event('step_start', agent=agent_name)
+        opening.update({"agent_slug": agent_slug, "task": task_text})
+        yield opening
+
+        # Bits of the agent's own memory that fit this task (agent_recall.py).
+        recalled = await asyncio.to_thread(host._agent_recall_block, brain, agent_slug, task_text)
+        attempt_text = recalled + task_text
+        output, reason, failure = '', '', ''  # failure: why the step broke, "" while it works
+        verified, attempt = None, 0
+        plan_reset: dict = {}  # when the step ran into a used-up plan, the moment it resets
+        while True:
+            output, engine_error = '', ''
+
+            def build_engine():
+                # A test reads these two lines whole, so the formatter leaves them as written.
+                # fmt: off
+                return make_engine(system_text, model, provider, extra_tools,
+                                   **_step_reasoning_kw(agent_prompt, agent_slug))
+                # fmt: on
+
+            # The agent runs on its own model. `_step_run` builds the engine itself, so a plan card
+            # that lost its sign-in runs the step again somewhere else (2026-11-12).
+            async for ev in _step_run(build_engine, attempt_text):
+                kind = ev['type']
+                if kind == 'final':
+                    output = ev.get('content') or output
+                elif kind == 'text':
+                    yield event('step_text', content=ev['content'])
+                elif kind == 'tool_call':
+                    yield event('step_tool', tool=ev['name'])
+                elif kind == 'error':
+                    engine_error = ev['content'] or engine_error
+                    yield event('step_error', content=ev['content'])
+
+            # Settle here, before any check, whether the step broke. An engine error once slid on
+            # to `step_done`, so a dead step got a green tick and its raw error became the
+            # workflow's result; asking a verifier about a used-up plan also wasted a turn.
+            used_up = host._loi_het_luot_cua_buoc(output, engine_error, provider, agent_name)
+            failure = used_up or engine_error
+            if failure:
+                plan_reset = _step_subscription_limit(output, engine_error, provider)
+                break
+            if not verify_slug:
+                break
+
+            # A SECOND agent checks the result on its own model, assuming it is wrong.
+            checker_name, checker_body, checker_model, checker_provider = agent_prompt(verify_slug, 'workflow')
+            yield event('step_verify', agent=checker_name, attempt=attempt)
+            # The rubric text is shared with the graph path.
+            check_system, check_prompt = verify_rubric.step_verifier(checker_body, task_text, output)
+            # fmt: off
+            checker = make_engine(check_system, checker_model, checker_provider,
+                                  **_step_reasoning_kw(agent_prompt, verify_slug))
+            # fmt: on
+            check_answer, check_error = await _collect_verifier(checker, check_prompt)
+            passed, reason, fixes = _workflow_verdict(check_answer, check_error)
+            yield event('step_verify_result', passed=passed, reason=reason, attempt=attempt)
+            log_run(verify_slug, f'[kiểm chứng bước của {agent_name}] {task_text}', check_answer)
+            verified = passed
+            if passed or attempt >= retry_budget:
+                break
+            attempt += 1
+            yield event('step_retry', attempt=attempt)
+            # Evaluator-optimizer: the next try SEES the last result and the feedback and improves
+            # on it, rather than a blind redo that tends to make the same mistake again.
+            attempt_text = verify_rubric.step_retry(task_text, output, reason, fixes)
+
+        if failure:
+            # A broken step ends the WHOLE run: no `step_done`, no `done`, and nothing passed on as
+            # {{prev}}. `error` carries `i` and `agent` so the chat can name the broken step and
+            # who ran it. When the engine sent no `step_error` (the used-up plan case) one is sent
+            # first: it stores the reason on the step row of the run store and stops Studio's
+            # spinner for that step. Consumers overwrite a single field, so nothing counts twice.
+            if failure != engine_error:
+                yield event('step_error', content=failure)
+            closing = event('error', agent=agent_name, content=failure)
+            if plan_reset:
+                closing["limit"] = plan_reset  # the Kanban queue waits for this reset
+            yield closing
+            return
+        # Lessons come out of the text (into memory) before it is logged or passed on as {{prev}}.
+        output = learn(agent_slug, output)
+        if verified is False:
+            # The last retry still failed its check. This used to count as done, ending the run as
+            # "done" with the verdict lost; now the run stops and goes to a person.
+            log_run(agent_slug, task_text, output)
+            message = _verify_failed_message(index + 1, agent_name, attempt + 1, reason)
+            yield event('step_error', content=message)
+            yield event('error', agent=agent_name, content=message, needs_input=True)
+            return
+        handed_on = output
+        yield event('step_done', agent=agent_name, output=output, verified=verified)
+        log_run(agent_slug, task_text, output)
+    yield {'type': 'done', 'result': handed_on}
+
+
+async def run_and_record(brain, slug, input, tools, session_id, source, stored_input, mode):
+    """Run a workflow AND record its history (main.execute_workflow, every caller comes there).
+
+    `stored_input` is the text to RECORD when it differs from what the engine receives: automatic
+    context (documents attached to the chat, pinned file contents) must reach the engine but is not
+    what the user typed, and stored as-is the history would show a wall of documents instead of the
+    request. None records exactly what the engine got."""
+    source_file = host._workflows_dir(brain) / f'{slug}.md'
+    if not source_file.exists():
+        yield {'type': 'error', 'content': 'workflow not found'}
+        return
+    meta = _workflow_meta(source_file)
+    title = meta.get('name', slug)
+    if source in _WORKFLOW_UNATTENDED_SOURCES and workflow_graph.workflow_status(meta) != 'active':
+        # The status was never read here before, so a workflow the owner had switched off still
+        # ran from Kanban or a reminder.
+        refusal = localefmt.chu(
+            f"Quy trình '{title}' đang tắt nên không chạy nền. Bật nó ở trang Cộng sự rồi chạy lại"
+            ' việc này.',
+            f"The workflow '{title}' is switched off, so it does not run in the background. Switch"
+            ' it on in Studio, then rerun this job.')
+        yield {'type': 'error', 'needs_input': True, 'content': refusal}
+        return
+    events = host._execute_workflow_raw(brain, slug, input, tools, session_id, mode)
+    record = _record_run_history(events, brain=host._brain_key(brain), slug=slug, name=title,
+                                 input=input if stored_input is None else stored_input,
+                                 source=source, session_id=session_id)
+    async for ev in record:
+        yield ev
+
+
+async def execute_workflow_resume(brain, slug, task_id, node_id, code, tools=None,
+                                  session_id='', source='other', mode=None):
+    """Continue a run waiting for approval, recording into the SAME `waiting` history row."""
+    paused = _paused_run(task_id)
+    source_file = host._workflows_dir(brain) / f'{slug}.md'
+    meta = _workflow_meta(source_file) if source_file.exists() else {}
+    events = _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tools, session_id, mode)
+    record = _record_run_history(
+        events, brain=host._brain_key(brain), slug=slug, name=meta.get('name', slug),
+        input=paused.get('input', ''), source=source,
+        session_id=session_id or paused.get('session_id', ''), run_id=paused.get('id'))
+    async for ev in record:
+        yield ev
 
 
 # ---- Routes ---------------------------------------------------------------------------------

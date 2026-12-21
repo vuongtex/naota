@@ -35,6 +35,8 @@ const MAIN_PARTS = [
   'routes/owner_chat_channels.py',
   'routes/bot_webhooks.py',
   'team_host.py',
+  'brain_paths.py',
+  'routes/file_manager.py',
   'improvement_loops.py',
   'scheduler_glue.py',
   'chat_background.py',

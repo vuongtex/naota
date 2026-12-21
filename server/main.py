@@ -7889,316 +7889,164 @@ graph_routes.register(
 )
 
 
-def _sanitize_filename(name: str) -> str:
-    """A bare file name safe to write: folders stripped, odd characters turned into "_", "file" when empty."""
-    bare = os.path.basename(name or "").strip()
-    return re.sub(r"[^\w\-. ()À-ỹ]", "_", bare, flags=re.UNICODE) or "file"
+# Brain folders, notes with frontmatter, assistant files and the File Manager's path rules live in
+# brain_paths.py; the routes that move files in and out of a brain live in routes/file_manager.py.
+# Both read main.py's names through the lookup handed over here, and every function comes back
+# under the name it has always had (tests and other modules read main.<name>).
+import brain_paths  # noqa: E402
+
+brain_paths.wire(lambda name: globals()[name])
+from brain_paths import (  # noqa: E402,F401
+    _AGENT_META_LOCK, _BRAIN_IS_DIR, _DEFAULT_BRAIN_DIR, IMG_EXTS, STAGING, AgentGoneError,
+    _brain_paths_changed, agents_index, load_workflow_graph,
+)
+from urllib.parse import urlparse as parse_url  # noqa: E402  (host of a webhook address, _tailnet_only_warning)
+
+_sanitize_filename = brain_paths.clean_file_name
+_unique_path = brain_paths.free_path
+_default_brain_dir = brain_paths.default_brain_folder
+_brain_key = brain_paths.canonical_brain_key
+_brain_keys = brain_paths.brain_key_spellings
+_cung_brain = brain_paths.same_brain
+_brain_ui_value = brain_paths.picker_value
+_resolve_subfolder = brain_paths.find_or_make_subfolder
+_managed_brain_dir = brain_paths.managed_brain_folder
+_brain_error = brain_paths.brain_refusal
+_save_upload_stream = brain_paths.stream_upload_to_disk
+_inherited_repos = brain_paths.inherited_repo_names
+_seed_chat_repos = brain_paths.attach_inherited_repos
+_muc_quyen_luot_chat = brain_paths.turn_permission
+_slugify = brain_paths.slug_keeping_accents
+_ascii_slug = brain_paths.ascii_slug
+_read_md = brain_paths.read_note
+_write_md = brain_paths.write_note
+_today = brain_paths.today_iso
+NHOM_MAC_DINH = brain_paths.DEFAULT_GROUP
+_nhom_cua = brain_paths.group_of
+_agent_tag_fields = brain_paths.agent_tag_view
+_sua_meta_file = brain_paths.edit_note_meta
+_sua_meta_agent = brain_paths.edit_agent_meta
+_TAG_ERRORS = brain_paths.TAG_ERROR_TEXT
+_loi_tag = brain_paths.tag_refusal
+_agent_memory = brain_paths.agent_memory_text
+_agent_md_path = brain_paths.agent_file_path
+_agent_recall_block = brain_paths.recalled_memory_block
+_boc_bai_hoc = brain_paths.split_lessons
+_rules_without_owner = brain_paths.rules_as_lessons
+_log_agent_run = brain_paths.append_agent_run
+_form_flag_on = brain_paths.form_flag
+_app_version = brain_paths.app_version
+_TEXT_EXTS = brain_paths.TEXT_SUFFIXES
+_kept_files = brain_paths.attached_file_paths
+_path_within = brain_paths.inside_folder
+_outside_error = brain_paths.outside_area_error
+_safe_path = brain_paths.confined_path
+_files_rel = brain_paths.ceiling_rel
+_scan_note_md = brain_paths.scan_note
+
+# Imports at the top of main.py that only the code split out of this part still used. Named here so
+# pyflakes keeps quiet until the top of the file is tidied when the split is merged.
+_SPLIT_OUT_IMPORTS = (agent_runtime, brain_export, fastyaml, FileResponse, lesson_format, md_repair,
+                      vault_tree_prefs, verify_rubric, workflow_runtime, yaml)
 
 
-def _unique_path(folder: str, name: str) -> str:
-    """A path for `name` in `folder` that does not exist yet: name, then name_1, name_2... before the extension."""
-    stem, ext = os.path.splitext(name)
-    candidate = os.path.join(folder, name)
-    suffix = 0
-    while os.path.exists(candidate):
-        suffix += 1
-        candidate = os.path.join(folder, f"{stem}_{suffix}{ext}")
-    return candidate
-
-
-IMG_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp")
-# Uploads wait in a staging folder under STATE_DIR, the one place writable everywhere: /data/state on Docker or a
-# VPS, server/ when run locally. PROJECT_ROOT/.staging would not do: in the container the code tree /app is
-# read-only for the non-root user, makedirs raised PermissionError and every upload became an HTTP 500
-# (config.py follows the same rule for settings and branding).
-STAGING = cfgmod.STATE_DIR / ".staging"
-from urllib.parse import urlparse as parse_url  # host of a webhook address (_tailnet_only_warning)
-from urllib.parse import quote as urlquote  # builds /upload/raw links for names with diacritics
-
-
-def _default_brain_dir() -> Path:
-    """The default brain's folder.
-
-    BRAINS_DIR is the parent of every brain, one subfolder each: /brains on Docker (its own writable mount that
-    git backup covers), <project>/brains locally. Until the owner makes another brain the default (POST
-    /brains/default, server/default_brain.py, since 2026-11-09) this is `Brain Default`. Other brains, or any
-    outside folder through 'path:<folder>', can still be picked; no personal vault is hard-coded.
-
-    Almost every request asks for it, and each call used to stat the pointer file and mkdir on the event loop, so
-    the folder now comes from memory (kept.py, 2026-11-13) until `_brain_paths_changed()` drops it."""
-    return _DEFAULT_BRAIN_DIR.get()
-
-
-def _default_brain_dir_now() -> Path:
-    folder = default_brain.path(BRAINS_DIR)
-    with contextlib.suppress(Exception):
-        folder.mkdir(parents=True, exist_ok=True)
-    return folder
-
-
-_DEFAULT_BRAIN_DIR = kept.Value(lambda: _default_brain_dir_now(), key=lambda: str(BRAINS_DIR), name="default brain")
-# Whether a brain path is a folder, per path; kept in memory for the same reason, since nearly every request that
-# names a brain asked the disk.
-_BRAIN_IS_DIR = kept.Keyed(lambda b: os.path.isdir(b), name="brain folder")
-
-
-def _brain_paths_changed() -> None:
-    """Naota just created, deleted or re-defaulted a brain: forget the remembered folders now. Changes made
-    elsewhere (a restore, an import, by hand) show up within kept.RECHECK_S anyway."""
-    for remembered in (_DEFAULT_BRAIN_DIR, _BRAIN_IS_DIR):
-        remembered.drop()
-    kept.forget_resolved()
-
-
-brain_ident.set_default_dir(_default_brain_dir)
-
-
+# The trial dashboard (improvement_trial_dashboard._VERIFIED_HOST_FUNCTIONS) proves that these names are
+# plain functions compiled from main.py itself, so they stay small defs here instead of aliases.
 def _brain_root(brain: str) -> str:
-    """The folder of `brain`; the default brain for "", "brain" or a path that is not a folder."""
-    if brain and brain != "brain" and _BRAIN_IS_DIR.get(brain):
-        return brain
-    return str(_default_brain_dir())
-
-
-def _cwd_luot_chat(row, brain: str) -> str:
-    """The folder the engine runs in for one chat turn.
-
-    Normally the brain's root. A Coding page session (channel `coding:<repo id>`) runs in its repo or worktree
-    instead, since that page exists so the model works on the source tree. The folder comes from `coding_store`,
-    not the channel name: when the repo was removed from the list or the worktree deleted by hand,
-    `cwd_cua_phien` returns "" and the turn falls back to the brain rather than failing on a missing path."""
-    with contextlib.suppress(Exception):
-        session_id = (row or {}).get("id") or ""
-        folder = coding_store.cwd_cua_phien(session_id) if session_id else ""
-        if folder:
-            return folder
-    return _brain_root(brain)
-
-
-def _inherited_repos(row, persona, brain: str) -> list:
-    """Names of the GitHub repos a chat inherits (2026-11-15): its project's first, then its assistant's (a private
-    chat on the Partners page). github_repos.seed_session works out which ones the chat still lacks."""
-    inherited: list = []
-    project_id = (row or {}).get("project_id") or ""
-    if project_id:
-        try:
-            inherited.extend(get_store().project_repo_names(project_id))
-        except Exception as exc:  # noqa: BLE001 - this turn simply inherits nothing from the project
-            print(f"[repo seed] project {project_id}: {type(exc).__name__}: {exc}", file=sys.stderr)
-    if persona and persona[0] == "agent":
-        agent_slug = persona[1]
-        try:
-            meta = _read_md(_agents_dir(brain) / f"{agent_slug}.md")[0]
-            inherited.extend(agent_assets.repo_names(meta))
-        except Exception as exc:  # noqa: BLE001
-            print(f"[repo seed] agent {agent_slug}: {type(exc).__name__}: {exc}", file=sys.stderr)
-    return inherited
-
-
-async def _seed_chat_repos(ws, row, brain: str, persona) -> None:
-    """Attach the project's or assistant's repos BEFORE the engine starts, so the current turn already runs in them.
-
-    A repo is offered to a chat once (one detached from it stays detached). A failure costs one line in the chat,
-    never the turn, and is retried on the next turn."""
-    session_id = (row or {}).get("id") or ""
-    if not session_id:
-        return
-
-    async def say(kind, vi, en):
-        await ws.send_text(json.dumps({"type": kind, "content": localefmt.chu(vi, en)}))
-
-    try:
-        import github_repos
-
-        wanted = await asyncio.to_thread(_inherited_repos, row, persona, brain)
-        already = set(await asyncio.to_thread(github_repos.seeded, session_id)) if wanted else set()
-        if all(repo.lower() in already for repo in wanted):
-            return
-        await say("status", "Đang gắn repository GitHub vào cuộc này...", "Attaching the GitHub repositories to this chat...")
-        outcome = await asyncio.to_thread(github_repos.seed_session, session_id, brain, str(_brain_root(brain)), wanted)
-    except Exception as exc:  # noqa: BLE001 - an inherited repo never breaks the turn
-        print(f"[repo seed] {session_id[:12]}: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return
-    if outcome.get("attached"):
-        print(f"[repo seed] {session_id[:12]} attached {', '.join(outcome['attached'])}", file=sys.stderr)
-    for failed in outcome.get("failed") or []:
-        repo, reason = failed["full_name"], failed["error"]
-        await say(
-            "system",
-            f"Chưa gắn được repository {repo} vào cuộc này: {reason}. Lượt sau Naota thử lại.",
-            f"Could not attach {repo} to this chat: {reason}. Naota tries again next turn.",
-        )
-
-
-def _khoi_coding(row, brain: str = "") -> str:
-    """The prompt block for a session tied to code: working folder, branch, and what the permission level means.
-
-    A Coding page session gets the full block: setting `cwd` alone is not enough, the model still guesses paths
-    from memory, and in Plan mode it must be told to plan and stop. Any other session with a folder pinned from
-    the composer gets the short pinned-folder block (without a permission line, a normal chat stays at `full`).
-    Every other session gets "", so appending it to the prompt is harmless."""
-    try:
-        session = row or {}
-        session_id = session.get("id") or ""
-        if not session_id:
-            return ""
-        if str(session.get("channel") or "").startswith("coding:"):
-            block = coding_store.khoi_prompt(session_id)
-        else:
-            block = coding_store.pinned_folder_prompt(session_id, _brain_root(brain) if brain else "")
-        try:
-            import github_repos
-
-            block += github_repos.prompt_block(session_id, brain)
-        except Exception as exc:  # noqa: BLE001 - GitHub trouble never breaks the turn
-            print(f"[github prompt] {type(exc).__name__}: {exc}", file=sys.stderr)
-        return block
-    except Exception:
-        return ""
-
-
-def _muc_quyen_luot_chat(row, user_message="") -> str:
-    """The permission level of one turn.
-
-    Coding sessions follow the chip on their page; every other chat stays at `full`, which has always been the
-    default of `_apply_mcp`, so changing it here would quietly tighten every existing chat. The one per-turn
-    exception: a message opening with a `/plan` block runs at `suggest` (read and propose, the hub blocks outside
-    actions). `suggest` is the strictest of suggest < auto < full, so `/plan` can only ever tighten a turn."""
-    if lenh_he_thong.la_luot_ke_hoach(user_message):
-        return "suggest"
-    with contextlib.suppress(Exception):
-        session = row or {}
-        session_id = session.get("id") or ""
-        if session_id and str(session.get("channel") or "").startswith("coding:"):
-            return coding_store.muc_quyen_cua_phien(session_id)
-    return "full"
-
-
-def _brain_key(brain) -> str:
-    """The one spelling of a brain written to the session store: its resolved absolute path.
-
-    `sessions.brain` used to hold whatever the creating channel passed, and channels spell the same brain
-    differently (the dashboard sends the short name "brain" from app.js currentBrainPath, Telegram `/brain` and
-    loops an absolute path). Writing one spelling keeps new sessions of every channel under one key; older rows
-    are matched on read by `_brain_keys`."""
-    root = _brain_root(str(brain or ""))
-    try:
-        return kept.resolved(root)
-    except OSError:
-        return str(root)
-
-
-def _brain_keys(brain) -> list:
-    """Every spelling that means this brain, for filtering the session store; [] means no filter.
-
-    Besides the canonical form (`_brain_key`) it lists the older spellings still found in the database: the
-    caller's own string, the unresolved path, and the short name "brain" when this is the default brain. Chats
-    saved before the fix therefore still show up without any migration."""
-    given = str(brain or "").strip()
-    if not given:
-        return []
-    root = _brain_root(given)
-    try:
-        canonical = str(Path(root).resolve())
-    except OSError:
-        canonical = str(root)
-    spellings = [given]
-    for spelling in (str(root), canonical):
-        if spelling and spelling not in spellings:
-            spellings.append(spelling)
-    try:
-        is_default = canonical == str(_default_brain_dir().resolve())
-    except OSError:
-        is_default = False
-    if is_default and "brain" not in spellings:
-        spellings.append("brain")
-    return spellings
+    """Folder of a brain (brain_paths.brain_folder)."""
+    return brain_paths.brain_folder(brain)
 
 
 def _brain_sub(root, new_name: str, old_rel: str) -> Path:
-    """A brain subfolder in the current flat layout (<root>/<new_name>).
-
-    A brain not migrated yet keeps working through the old location (<root>/<old_rel>, e.g. Naota/agents or
-    Memory). When neither exists the new one is created."""
-    flat = Path(root) / new_name
-    legacy = Path(root) / old_rel
-    if flat.is_dir():
-        return flat
-    if legacy.is_dir():
-        return legacy
-    flat.mkdir(parents=True, exist_ok=True)
-    return flat
+    """A brain subfolder in the flat layout, or its legacy place (brain_paths.brain_subfolder)."""
+    return brain_paths.brain_subfolder(root, new_name, old_rel)
 
 
-def _resolve_subfolder(root: str, name_regex: str, default_name: str) -> str:
-    """The subfolder of `root` whose name matches `name_regex` (Sources, Attachments...), created when missing."""
-    if not os.path.isdir(root):
-        root = str(_default_brain_dir())
+def _agents_dir(brain):
+    return brain_paths.agents_folder(brain)
+
+
+def _workflows_dir(brain):
+    return brain_paths.workflows_folder(brain)
+
+
+def _skills_dir(brain):
+    return brain_paths.skills_folder(brain)
+
+
+def _files_ceiling(brain: str) -> Path:
+    """Highest folder the File Manager may reach (brain_paths.browse_ceiling)."""
+    return brain_paths.browse_ceiling(brain)
+
+
+def _files_root(brain: str) -> Path:
+    """Current browse ceiling, kept as an alias for old call sites."""
+    return _files_ceiling(brain)
+
+
+def _safe_serve_path(brain: str, rel: str) -> Path:
+    """`rel` resolved for reading or serving, confined to the ceiling (brain_paths.readable_path)."""
+    return brain_paths.readable_path(brain, rel)
+
+
+def skills_index(brain) -> list:
+    """Skill catalogue of a brain with the system flag and usage numbers (GET /skills, Telegram).
+    Kept in main.py: test_skill_usage reads this function's own code.
+
+    Read through skill_router, the reader the engine uses, so the list is what really runs:
+    <brain>/skills/<slug>/SKILL.md, then the legacy .claude/skills mirror and the old .agents
+    folder. A disabled skill sits in <base>/.disabled/<slug>."""
+    root = _brain_root(brain)
+    shipped = system_sync.system_skill_slugs()  # skills that come with the app version
+    counters = skill_usage.read_usage(root)  # positive signal only
+    checked_at = time.time()
+    catalogue = []
+    # Names and descriptions follow the interface language, falling back to the original.
+    for skill in skill_router.list_skills(root, localefmt.ngon_ngu_giao_dien()):
+        record = counters.get(skill['slug'])
+        record = record if isinstance(record, dict) else {}  # a damaged sidecar entry
+        catalogue.append({
+            **skill,
+            'system': skill['slug'] in shipped,
+            'use_count': brain_paths.use_count(record),
+            'last_used_at': record.get('last_used_at'),
+            'pinned': bool(record.get('pinned', False)),
+            # 'stale' means never used and old enough. Display only: skills Claude Code loads
+            # natively skip the counter, so zero uses does not mean useless and nothing is
+            # switched off for it.
+            'stale': skill_usage.is_stale(record, brain_paths.mtime_or_none(skill['path']), checked_at),
+        })
+    return catalogue
+
+
+brain_ident.set_default_dir(_default_brain_dir)
+naota_core.AGENTS_DIR = _agents_dir  # Naota Core keeps its own agent file wherever the brain keeps its agents
+
+
+def _cwd_luot_chat(row, brain: str) -> str:
+    """Folder the engine works in for one chat turn: the brain, except for a Coding page session
+    (channel `coding:<repo id>`), which runs in its repo or worktree so the model edits the source
+    tree. coding_store answers "" once that repo left the list or the worktree was deleted by hand,
+    and the turn then falls back to the brain instead of failing on a missing folder."""
+    folder = ""
     with contextlib.suppress(Exception):
-        for entry in os.listdir(root):
-            candidate = os.path.join(root, entry)
-            if os.path.isdir(candidate) and re.match(name_regex, entry.strip(), re.IGNORECASE):
-                return candidate
-    created = os.path.join(root, default_name)
-    os.makedirs(created, exist_ok=True)
-    return created
+        sid = (row or {}).get("id") or ""
+        folder = coding_store.cwd_cua_phien(sid) if sid else ""
+    if folder:
+        return folder
+    return _brain_root(brain)
 
 
-async def _save_upload_stream(upload: UploadFile, dest: str, chunk: int = 1024 * 1024):
-    """Write an upload to disk one 1 MB piece at a time, giving the event loop a turn between pieces.
-
-    Reading the whole file into RAM stalled the worker on big files, and the reverse proxy (Caddy, Hostinger)
-    then reset the connection, which the client saw as a network error."""
-    with open(dest, "wb") as sink:
-        while piece := await upload.read(chunk):
-            sink.write(piece)
+def _khoi_coding(row, brain=""):
+    """Prompt block of a chat tied to code (brain_paths.coding_prompt_block)."""
+    return brain_paths.coding_prompt_block(row, brain)
 
 
-_SOURCES_DIR_RE = r"^(\d+\s*[-_.]\s*)?sources$"
-_ATTACHMENTS_DIR_RE = r"^(\d+\s*[-_.]\s*)?attachments$"
+# POST /upload. The file routes are registered at four spots, each where its block used to be, so the
+# route table keeps its order (routes/__init__.py, rule 2).
+import routes.file_manager as file_manager_routes  # noqa: E402
 
-
-@app.post("/upload")
-async def upload(file: UploadFile = File(...), brain: str = Form("")):
-    """Accept a file into staging (not Sources yet); /ingest-upload later turns it into a .md note.
-
-    Any failure (staging folder not creatable, disk full, brain not writable...) is answered as JSON
-    {ok: false, error} with the traceback in the log, never as a bare HTTP 500, so the page can say "error:
-    <reason>" instead of "server error (500)"."""
-    try:
-        os.makedirs(STAGING, exist_ok=True)
-        given = file.filename or ""
-        if given in ("", "blob", "image.png"):
-            # A pasted image arrives nameless or with a generic name: give it a unique one.
-            given = f"paste-{int(time.time())}{os.path.splitext(given)[1] or '.png'}"
-        staged = _unique_path(str(STAGING), _sanitize_filename(given))
-        await _save_upload_stream(file, staged)
-        stored_name = os.path.basename(staged)
-        root = _brain_root(brain)
-        return {
-            "ok": True,
-            "staged": staged,
-            "name": stored_name,
-            "kind": "image" if os.path.splitext(staged)[1].lower() in IMG_EXTS else "file",
-            "size": os.path.getsize(staged),
-            "url": "/upload/raw?name=" + urlquote(stored_name),
-            "sources": _resolve_subfolder(root, _SOURCES_DIR_RE, "Sources"),
-            "attachments": _resolve_subfolder(root, _ATTACHMENTS_DIR_RE, "Attachments"),
-        }
-    except Exception as exc:
-        import traceback
-
-        traceback.print_exc(file=sys.stderr)
-        return {
-            "ok": False,
-            "error": localefmt.chu(f"Không lưu được file tạm: {exc}", f"Could not save the temporary file: {exc}"),
-        }
-
-
-
-def _brain_error(vi: str, en: str, status: int) -> JSONResponse:
-    return JSONResponse({"ok": False, "error": localefmt.chu(vi, en)}, status_code=status)
-
+file_manager_routes.register_upload(app)
 
 _BRAINS_MD_CAP = 5000  # the most .md files counted per brain for the brain picker
 
@@ -8249,308 +8097,8 @@ _safe_brain_name = brains_routes.clean_brain_name
 _sync_system_all_brains = brains_routes.sync_system_everywhere
 
 
-# ---- Export a whole brain as one .zip and import it back (server/brain_export.py) ----
-
-
-def _managed_brain_dir(brain: str):
-    """The folder of a brain Naota manages, named "brain", "path:<folder>", an absolute path or a folder name in
-    BRAINS_DIR; None otherwise. Only brains inside BRAINS_DIR qualify: an outside folder could be anything on disk."""
-    given = (brain or "").strip()
-    if not given or given == "brain":
-        root = _default_brain_dir()
-    elif given.startswith("path:"):
-        root = Path(given[5:])
-    elif os.path.isabs(given):
-        root = Path(given)
-    else:
-        root = Path(BRAINS_DIR) / _safe_brain_name(given)
-    try:
-        root = root.resolve()
-        managed = Path(BRAINS_DIR).resolve()
-    except OSError:
-        return None
-    if root == managed or managed not in root.parents or not root.is_dir():
-        return None
-    return root
-
-
-def _brain_zip_name(root) -> str:
-    """The download name of an exported brain: its display label without characters a file name cannot hold."""
-    shown = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "", brain_label.display(root)).strip()
-    return f"{shown or root.name or 'brain'}.zip"
-
-
-def _brain_io_dir(kind: str) -> Path:
-    return cfgmod.STATE_DIR / kind
-
-
-@app.post("/brains/export/start")
-async def brain_export_start(brain: str = Form("brain")):
-    """Pack a whole brain into one .zip in the background (Export on each row of the brain picker).
-
-    The page polls /brains/export/status and then downloads /brains/export/file: packing a big brain takes longer
-    than a proxy such as Cloudflare Tunnel waits for an answer, while a ready file downloads at once. Private files
-    stay out (brain_export.kept_out) and the disk must keep brain_export.KEEP_FREE free."""
-    root = _managed_brain_dir(brain)
-    if root is None:
-        return _brain_error("Chỉ xuất được bộ não Naota quản lý", "Only brains Naota manages can be exported", 404)
-    job = await asyncio.to_thread(
-        brain_export.export_start, root, _brain_io_dir("brain-export"), _brain_zip_name(root), _app_version()
-    )
-    return {"ok": True, **job}
-
-
-@app.get("/brains/export/status")
-def brain_export_status(id: str = Query("")):
-    job = brain_export.export_status(id)
-    if not job:
-        return _brain_error(
-            "Không thấy việc nén này (máy chủ vừa khởi động lại?)", "This export is gone (did the server restart?)", 404
-        )
-    return {"ok": True, **job}
-
-
-@app.get("/brains/export/file")
-def brain_export_file(id: str = Query("")):
-    ready = brain_export.export_file(id)
-    if not ready:
-        return _brain_error("File chưa sẵn sàng hoặc đã hết hạn", "The file is not ready or has expired", 404)
-    zip_path, download_name = ready[0], ready[1]
-    return FileResponse(zip_path, media_type="application/zip", filename=download_name)
-
-
-def _after_brain_import(res: dict) -> None:
-    # A brain deleted earlier under the same name left a tombstone that would sweep this one away again.
-    git_brain.clear_tombstone(BRAINS_DIR, res["name"])
-    _ensure_brain_scaffold(Path(res["path"]))
-
-
-def _brain_import_error(e: Exception):
-    """The HTTP answer for a failed import step."""
-    if isinstance(e, brain_export.Offset):
-        return JSONResponse({"ok": False, "received": e.received}, status_code=409)
-    if isinstance(e, brain_export.NoSpace):
-        reason, status = brain_export.no_space_text(e), 507
-    elif isinstance(e, brain_export.BadFile):
-        reason, status = brain_export.bad_file_text(), 400
-    else:
-        reason, status = localefmt.chu(f"Không nhập được: {e}", f"Could not import: {e}"), 500
-    return JSONResponse({"ok": False, "error": reason}, status_code=status)
-
-
-@app.post("/brains/import/start")
-async def brain_import_start(size: int = Form(0), name: str = Form("")):
-    """Open the upload of a brain file made by Export ("Upload a brain" in the brain picker).
-
-    The file follows in pieces of `chunk` bytes (POST /brains/import/chunk), far below the ~100MB a request may
-    carry through Cloudflare Tunnel, and /brains/import/finish unpacks it into a NEW brain in the background."""
-    try:
-        upload_job = await asyncio.to_thread(brain_export.upload_start, _brain_io_dir("brain-import"), size, name)
-    except Exception as exc:  # noqa: BLE001
-        return _brain_import_error(exc)
-    return {"ok": True, **upload_job}
-
-
-@app.post("/brains/import/chunk")
-async def brain_import_chunk(request: Request, id: str = Query(""), offset: int = Query(0)):
-    """One piece as raw bytes in the body, written at `offset`. A 409 carries `received`, where to resume from."""
-    piece = await request.body()
-    try:
-        received = await asyncio.to_thread(brain_export.upload_chunk, _brain_io_dir("brain-import"), id, offset, piece)
-    except Exception as exc:  # noqa: BLE001
-        return _brain_import_error(exc)
-    return {"ok": True, "received": received}
-
-
-@app.post("/brains/import/finish")
-async def brain_import_finish(id: str = Form(""), label: str = Form("")):
-    """Every piece has arrived: unpack in the background and poll /brains/import/status. Plugins, loops and pending
-    reminders in the file arrive switched off (brain_export.import_zip explains why)."""
-    try:
-        job = await asyncio.to_thread(
-            brain_export.upload_finish, _brain_io_dir("brain-import"), id, BRAINS_DIR, label, _after_brain_import
-        )
-    except Exception as exc:  # noqa: BLE001
-        return _brain_import_error(exc)
-    return {"ok": True, **job}
-
-
-@app.get("/brains/import/status")
-def brain_import_status(id: str = Query("")):
-    job = brain_export.import_status(id)
-    if not job:
-        return _brain_error(
-            "Không thấy việc nhập này (máy chủ vừa khởi động lại?)", "This import is gone (did the server restart?)", 404
-        )
-    return {"ok": True, **job}
-
-
-# ---- Studio: agents, skills and workflows ----
-
-
-def _slugify(s: str) -> str:
-    """A lowercase slug that keeps letters with diacritics: punctuation dropped, spaces and "_" turned into "-"."""
-    lowered = (s or "").strip().lower()
-    words_only = re.sub(r"[^\w\s-]", "", lowered, flags=re.UNICODE)
-    return re.sub(r"[\s_]+", "-", words_only)[:60] or "item"
-
-
-def _ascii_slug(s: str) -> str:
-    """A slug without diacritics (a-z0-9-), used for skill folder names since Claude Code loads ASCII names more
-    reliably."""
-    import unicodedata
-
-    decomposed = unicodedata.normalize("NFD", (s or "").replace("đ", "d").replace("Đ", "D"))
-    return _slugify("".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn"))
-
-
-def _read_md(path):
-    """(frontmatter dict, body) of a note. An unreadable file gives ({}, ""), a note without frontmatter ({}, text),
-    and frontmatter that is not a mapping an empty dict."""
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-    except Exception:
-        return {}, ""
-    split = fastyaml.split_frontmatter(text)
-    if not split:
-        return {}, text
-    header, body = split[0], split[1]
-    try:
-        meta = fastyaml.safe_load(header) or {}
-    except Exception:
-        meta = {}
-    return (meta if isinstance(meta, dict) else {}), body.strip()
-
-
-def _write_md(path, meta, body):
-    """Write a note with YAML frontmatter, atomically."""
-    header = yaml.safe_dump(meta, allow_unicode=True, sort_keys=False).strip()
-    _atomic_write_text(path, f"---\n{header}\n---\n\n{body}\n")
-
-
-def _today():
-    from datetime import date
-
-    return date.today().isoformat()
-
-
-# Skills, agents and workflows are grouped by one shared frontmatter field, `group`, with one shared default
-# group name. A long-used brain holds dozens of agents and workflows, too many to scan as a flat list; a single field
-# keeps the Studio page, the Naota/index.md index and the AI's own creations classifying things the same way.
-NHOM_MAC_DINH = "Chung"
-
-
-def _nhom_cua(meta) -> str:
-    """The group of a capability from its frontmatter; "Chung" for files that never declared one."""
-    declared = (meta or {}).get("group")
-    if declared is None:
-        return NHOM_MAC_DINH
-    return str(declared).strip() or NHOM_MAC_DINH
-
-
-def _agent_tag_fields(meta) -> dict:
-    """Agents are classified by several `tags` instead of `group` (see agent-tags); workflows and skills keep
-    `group`. `group` is still answered, as the first tag or "Chung", for pages an old browser cache still draws.
-
-    `tag_keys` runs parallel to `tags`: the identity the HOST assigns (agent_tags.tag_key, Unicode casefold), so the
-    page counts, filters and ticks tags exactly the way the server compares them rather than via toLowerCase
-    ("Straße" and "STRASSE" are one tag)."""
-    tags = agent_tags.tags_of(meta)
-    return {
-        "tags": tags,
-        "tag_keys": [agent_tags.tag_key(tag) for tag in tags],
-        "group": tags[0] if tags else NHOM_MAC_DINH,
-    }
-
-
-# One lock for every read-modify-write or deletion of an agent file: tags (/capability/meta, renaming or removing a
-# tag), the agent form, its documents and links, and deleting the agent. It is only ever taken in a worker
-# (asyncio.to_thread), never on the event loop. Without it a worker that had already read the file could write it
-# back after a deletion, and the agent would come back although the delete had answered 200.
-_AGENT_META_LOCK = __import__("threading").Lock()
-
-
-class AgentGoneError(Exception):
-    """The agent file disappeared before the write got the lock (deleted between lookup and write). Nothing is
-    written, since writing now would recreate the deleted agent."""
-
-
-def _sua_meta_file(path, sua, chi_ghi_khi=None) -> dict:
-    """Edit the frontmatter of an agent or workflow file in place and write it back atomically.
-
-    `sua(meta)` changes the dict; the prompt body and all other keys stay as they were. No lock is taken here (agent
-    files go through `_sua_meta_agent`). When `chi_ghi_khi()` returns False nothing is written, so an edit that
-    changed nothing leaves the file alone. Returns the edited meta."""
-    note = Path(path)
-    # Existence is checked here, after the caller holds the lock; checking earlier would let a deletion slip in.
-    if not note.is_file():
-        raise AgentGoneError(str(path))
-    meta, body = _read_md(path)
-    if not meta:
-        # Frontmatter that is present but unreadable (hand-edited YAML gone wrong) would lose every key if written
-        # back now, so the owner has to repair the file first.
-        split = fastyaml.split_frontmatter(note.read_text(encoding="utf-8"))
-        if split and split[0].strip():
-            raise ValueError("frontmatter_unreadable")
-    edited = dict(meta or {})
-    sua(edited)
-    if chi_ghi_khi is None or chi_ghi_khi():
-        _write_md(path, edited, body)
-    return edited
-
-
-def _sua_meta_agent(path, sua, chi_ghi_khi=None) -> dict:
-    """`_sua_meta_file` for an agent file, inside `_AGENT_META_LOCK`.
-
-    Two tag edits arriving together (two tabs) cannot overwrite each other, and a deletion cannot fall between the
-    read and the write. A deleted file raises `AgentGoneError` instead of being recreated. Workers only."""
-    with _AGENT_META_LOCK:
-        return _sua_meta_file(path, sua, chi_ghi_khi)
-
-
-_TAG_ERRORS = {
-    "tag_too_long": ("Tag dài quá 40 ký tự.", "A tag can be at most 40 characters."),
-    "too_many_tags": ("Một agent gắn tối đa 20 tag.", "An agent can carry at most 20 tags."),
-    "bad_tags": ("Danh sách tag không hợp lệ.", "The tag list is not valid."),
-    "stale_client": (
-        "Trang đã cũ so với dữ liệu (agent này có nhiều tag). Tải lại trang (F5) rồi thử lại.",
-        "This page is out of date (the agent has several tags). Reload the page (F5) and try again.",
-    ),
-    "group_and_tags": (
-        "Không gửi cùng lúc nhóm và tag cho agent.",
-        "Do not send a group and tags together for an agent.",
-    ),
-    "tags_not_for_kind": ("Chỉ agent mới có tag.", "Only agents have tags."),
-}
-_TAG_ERROR_FALLBACK = ("Không lưu được tag.", "The tags could not be saved.")
-
-
-def _loi_tag(code: str, status: int = 400):
-    """The JSON refusal for a tag edit, worded for the owner."""
-    wording = _TAG_ERRORS.get(code, _TAG_ERROR_FALLBACK)
-    return JSONResponse({"ok": False, "code": code, "error": localefmt.chu(*wording)}, status_code=status)
-
-
-def _agents_dir(brain):
-    return _brain_sub(_brain_root(brain), "agents", "Naota/agents")
-
-
-def _workflows_dir(brain):
-    return _brain_sub(_brain_root(brain), "workflows", "Naota/workflows")
-
-
-naota_core.AGENTS_DIR = _agents_dir  # Naota Core keeps its own agent file wherever the brain keeps its agents
-
-
-def _agent_memory(brain, slug):
-    """The text of an agent's memory/agents/<slug>/MEMORY.md, "" when missing or unreadable."""
-    memory_file = _brain_memory_dir(brain) / "agents" / slug / "MEMORY.md"
-    try:
-        if not memory_file.exists():
-            return ""
-        return memory_file.read_text(encoding="utf-8")
-    except Exception:
-        return ""
+# Export a whole brain as one .zip and import it back (server/brain_export.py).
+file_manager_routes.register_brain_transfer(app)
 
 
 # ---- Agent recall ----
@@ -8561,209 +8109,11 @@ _AGENT_RECALL = None
 
 
 def _agent_recall_engine():
-    """The shared AgentRecall, built on first use."""
+    """The shared AgentRecall, made the first time it is needed (kept here: it rebinds a global)."""
     global _AGENT_RECALL
     if _AGENT_RECALL is None:
         _AGENT_RECALL = agent_recall.AgentRecall(cfgmod.STATE_DIR)
     return _AGENT_RECALL
-
-
-def _agent_recall_block(brain, slug, query) -> str:
-    """The [RECALLED MEMORY] block, plus a blank line, for one message to assistant `slug`. "" when nothing
-    matches, the memory is small, or something failed."""
-    prepared = _agent_recall_prepare(brain, slug)
-    if prepared is None or not prepared.indexed:
-        return ""
-    try:
-        block, passages = _agent_recall_engine().recall(prepared, query)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[agent recall] {slug}: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return ""
-    # The turn's receipt: what was loaded compared with what preloading everything would have cost.
-    print(
-        f"[agent recall] {slug}: {len(passages)} passages, {len(block):,} chars recalled, "
-        f"{len(prepared.memory_text):,} in the prompt, memory {prepared.plan.total_chars:,}",
-        file=sys.stderr,
-    )
-    _agent_recall_enrich_soon()
-    return f"{block}\n\n" if block else ""
-
-
-def _boc_bai_hoc(out):
-    """Pull the NAOTA_LESSON lines out of an agent's output: (lessons, cleaned output).
-
-    They must leave the output because `out` flows on into the next step's {{prev}} and onto the screen. Every
-    marker line is removed, but only lessons naming their situation, action and evidence come back, in stored form
-    (lesson_format, after Harness2): a lesson with nothing observed behind it is a guess, and a stored guess misleads
-    every later run."""
-    if not out or "NAOTA_LESSON" not in out:
-        return [], out
-    proposed = [match.group(1).strip() for match in _BAI_HOC_RE.finditer(out)][:3]
-    cleaned = re.sub(r"\n{3,}", "\n\n", _BAI_HOC_RE.sub("", out)).strip()
-    return lesson_format.accept(lesson for lesson in proposed if lesson), cleaned
-
-
-def _rules_without_owner(rules, where):
-    """`NAOTA_RULE` lines from a turn the owner did not speak in, kept only if they qualify as lessons.
-
-    Such turns are a workflow step, a team turn that is not answering the owner, or a private chat turn without an
-    owner message. Nothing there proves the rule came from the owner: the agent may have read a customer's message,
-    a web page, an earlier step's output or another agent's reply, so a line that sounds like a standing order is not
-    one. It survives only through the evidence check NAOTA_LESSON lines get (lesson_format.accept); a one-sentence rule
-    has no situation or evidence and is dropped. Rules the owner states in their own message take another path:
-    `_ket_luot_agent` files them under the owner rules first."""
-    candidates = [rule for rule in rules or [] if rule]
-    kept = lesson_format.accept(iter(candidates))
-    dropped = len(candidates) - len(kept)
-    if dropped:
-        print(
-            f"[agent-memory] {where}: dropped {dropped} NAOTA_RULE line(s) from a turn without the owner "
-            "(no situation and evidence)",
-            file=sys.stderr,
-        )
-    return kept
-
-
-def _log_agent_run(brain, slug, task, out):
-    request = _agent_run_task_text(task)
-    try:
-        runs_dir = _brain_memory_dir(brain) / "agents" / slug / "runs"
-        runs_dir.mkdir(parents=True, exist_ok=True)
-        stamp = localefmt.now()
-        # The task is capped too: a workflow step retried with the previous output appended can be many KB long.
-        entry = (f"\n## {stamp.strftime('%H:%M')}\n"
-                 f"**Task:** {request[:2000]}\n\n"
-                 f"**Kết quả:** {out[:1500]}\n")
-        with open(runs_dir / f"{stamp.strftime('%Y-%m-%d')}.md", "a", encoding="utf-8") as log:
-            log.write(entry)
-    except Exception:
-        pass
-
-# ==== Agents ====
-# Route handlers below are thin HTTP shells over plain functions (agents_index, skills_index, ...). Telegram calls the
-# plain functions: calling a handler directly leaves fastapi Query objects in place of missing arguments, and a Query
-# object passed on as `brain` blows up deep inside path handling.
-
-def agents_index(brain: str, *, kem_prompt: bool = True) -> list:
-    """Every agent of a brain, for GET /agents and Telegram alike.
-
-    `kem_prompt=False` leaves out each system prompt. Prompts are almost the whole payload (hundreds of KB on a
-    brain with a dozen assistants) while the Partners list only shows name, role, group and face; the editor fetches
-    the one prompt it needs from GET /agents/get."""
-    rows = []
-    for md in sorted(_agents_dir(brain).glob("*.md")):
-        slug = md.stem
-        if naota_core.is_core_slug(slug):
-            continue  # the system assistant is prepended by GET /agents itself
-        meta, body = _read_md(md)
-        row = {
-            "slug": slug,
-            "name": meta.get("name", slug),
-            "role": meta.get("role", ""),
-            "skills": meta.get("skills", []) or [],
-            "model": meta.get("model", ""),
-            **_agent_tag_fields(meta),
-            "model_provider": meta.get("model_provider", ""),
-            "chatgpt_voice": meta.get("chatgpt_voice", ""),
-            "pinned": bool(meta.get("pinned")),
-            "avatar": agent_avatar.for_agent(meta, slug),
-        }
-        if kem_prompt:
-            row["prompt"] = body
-        rows.append(row)
-    # Last chat time per agent channel; an older session store without this helper just yields zeros.
-    try:
-        last_seen = get_store().moc_cap_nhat_theo_kenh(_brain_keys(brain), "agent:")
-    except Exception:
-        last_seen = {}
-    for row in rows:
-        row["last_chat_at"] = float(last_seen.get("agent:" + row["slug"], 0) or 0)
-    return rows
-
-
-def _brain_ui_value(brain_key: str) -> str:
-    """Map a stored brain key to the dashboard picker value: "brain" for the default brain, "path:<dir>" otherwise."""
-    key = str(brain_key or "")
-    try:
-        is_default = _cung_brain(key, str(_default_brain_dir()))
-    except Exception:
-        is_default = False
-    if is_default or not brain_key:
-        return "brain"
-    return f"path:{brain_key}"
-
-
-def _cung_brain(a: str, b: str) -> bool:
-    """True when two stored brain keys point at one brain ("brain" alias, relative or absolute path)."""
-    if a == b:
-        return True
-    try:
-        same = _brain_key(a) == _brain_key(b)
-    except Exception:
-        same = False
-    return same
-
-
-def _agent_md_path(brain: str, slug: str):
-    """The assistant's file, or None for an invalid slug or a missing file.
-
-    The slug arrives from the URL and is joined into a file name, so validating it is what stops `../../x` from
-    reaching outside the agents folder."""
-    if skill_router.valid_file_slug(slug):
-        return _agent_file(brain, slug)
-    return None
-
-
-def _form_flag_on(value) -> bool:
-    return str(value).strip() in ("1", "true", "True", "on")
-
-
-def skills_index(brain: str) -> list:
-    """Skill catalogue of a brain with the system flag and usage telemetry; shared by GET /skills and Telegram.
-
-    Skills are read through skill_router, the same reader the engine uses, so what is listed is what runs:
-    <brain>/skills/<slug>/SKILL.md first, then the legacy .claude/skills mirror and the very old .agents folder.
-    The group is the `group` frontmatter key ("Chung" by default); a disabled skill sits in <base>/.disabled/<slug>."""
-    root = _brain_root(brain)
-    system_slugs = system_sync.system_skill_slugs()  # skills that ship with the app version
-    usage = skill_usage.read_usage(root)  # one-way positive signal only
-    checked_at = time.time()
-
-    def _modified(path):
-        try:
-            return Path(path).stat().st_mtime
-        except OSError:
-            return None
-
-    def _count(record) -> int:
-        try:
-            return int(record.get("use_count", 0) or 0)
-        except (TypeError, ValueError):  # a hand-edited non-number counts as zero instead of breaking the page
-            return 0
-
-    # Names and descriptions follow the interface language (this is screen text), falling back to the original.
-    rows = []
-    for skill in skill_router.list_skills(root, localefmt.ngon_ngu_giao_dien()):
-        record = usage.get(skill["slug"])
-        if not isinstance(record, dict):  # a damaged sidecar entry
-            record = {}
-        rows.append({
-            **skill,
-            "system": skill["slug"] in system_slugs,
-            "use_count": _count(record),
-            "last_used_at": record.get("last_used_at"),
-            "pinned": bool(record.get("pinned", False)),
-            # "stale" = no recorded use and old enough. Display only: skills loaded natively from .claude/skills
-            # bypass the counter, so zero uses does not mean useless, and nothing is switched off because of it.
-            "stale": skill_usage.is_stale(record, _modified(skill["path"]), checked_at),
-        })
-    return rows
-
-
-def _skills_dir(brain):
-    """Canonical skill folder of the brain (<brain>/skills, flat like agents and workflows). The .claude/skills copy
-    used by native Claude Code is maintained by system_sync.mirror_skills."""
-    return skill_router.skills_base(_brain_root(brain), canonical=True)
 
 
 # Partners page, Naota Core card, an assistant's documents and links, skills (routes/studio.py).
@@ -8837,517 +8187,23 @@ _repos_prepare = studio_routes.prepare_repos
 from routes.studio import agent_get, list_agents, list_skills, save_agent  # noqa: E402,F401  (tests read main.<name>)
 
 
-# ============================================================
-# File Manager: browse, read, edit, download and delete files.
-# Browse ceiling (_files_ceiling): on localhost it is the drive holding the brain, so data outside the vault can be
-# reached; on a public bind (VPS, login) it is the brain itself. NAOTA_FILES_ROOT overrides it. Browsing always starts
-# at the brain, and _safe_path refuses anything above the ceiling (no ../ escapes).
-# ============================================================
-_TEXT_EXTS = {".md", ".txt", ".json", ".yaml", ".yml", ".csv", ".js", ".ts", ".py",
-              ".html", ".css", ".toml", ".ini", ".log", ".sh", ".bat", ".xml", ".svg", ".env"}
-
-
-def _files_ceiling(brain: str) -> Path:
-    """Highest folder the File Manager may reach; the brain is always inside it.
-
-    NAOTA_FILES_ROOT: `brain`/`vault` = the brain only, `drive`/`root` = the drive holding the brain, an absolute path
-    = that folder (it must contain the brain). Unset: localhost gets the drive (the owner's own machine), a public bind
-    gets the brain only, so a whole drive is never exposed over the web."""
-    brain_dir = Path(_brain_root(brain)).resolve()
-    drive = Path(brain_dir.anchor or brain_dir)
-    setting = os.getenv("NAOTA_FILES_ROOT", "").strip()
-    ceiling = None
-    if not setting:
-        if not cfgmod.require_login():
-            ceiling = drive
-    elif setting.lower() in ("brain", "vault"):
-        ceiling = brain_dir
-    elif setting.lower() in ("drive", "root"):
-        ceiling = drive
-    else:
-        custom = Path(setting).expanduser()
-        if custom.is_dir():
-            ceiling = custom.resolve()
-    if ceiling is None:
-        return brain_dir  # public bind or an unusable setting
-    try:
-        brain_dir.relative_to(ceiling)
-    except ValueError:
-        return brain_dir  # the ceiling must contain the brain
-    return ceiling
-
-
-def _files_root(brain: str) -> Path:
-    """Current browse ceiling; every relative File Manager path starts here (kept as an alias for old call sites)."""
-    return _files_ceiling(brain)
-
-
-def _kept_files(brain: str) -> set:
-    """Absolute paths of every file attached to a project or a chat in this brain.
-
-    The media sweeper never deletes these, and the Browser page's Downloads panel marks them as in use. Stored paths
-    are relative, so each one is joined with both the browse ceiling and the brain root: a spare candidate that does
-    not exist costs nothing, a missing one could cost a real file."""
-    try:
-        store = get_store()
-        relative = store.all_project_file_paths() | store.all_session_file_paths()
-    except Exception:  # noqa: BLE001 - no store yet means nothing is attached
-        return set()
-    if not relative:
-        return set()
-    bases = (str(_files_root(brain)), _brain_root(brain))
-    return {os.path.join(base, rel.replace("\\", "/")) for rel in relative for base in bases}
-
-
-def _clean_rel(rel: str) -> str:
-    return (rel or "").strip().replace("\\", "/").lstrip("/")
-
-
-def _path_within(folder: Path, target: Path) -> bool:
-    return target == folder or folder in target.parents
-
-
-def _outside_error() -> ValueError:
-    return ValueError(localefmt.chu("Đường dẫn ngoài phạm vi cho phép", "The path is outside the allowed area"))
-
-
-def _safe_path(brain: str, rel: str) -> Path:
-    """Resolve `rel` under the browse ceiling; ValueError if it climbs out (../)."""
-    ceiling = _files_root(brain)
-    resolved = (ceiling / _clean_rel(rel)).resolve()
-    if not _path_within(ceiling, resolved):
-        raise _outside_error()
-    return resolved
-
-
-def _safe_serve_path(brain: str, rel: str) -> Path:
-    """Resolve `rel` for reading or serving, accepting two path conventions.
-
-    First relative to the browse ceiling (paths from /files/list), then relative to the brain root (links and images
-    the AI writes in chat). When the ceiling sits above the brain (localhost: the whole drive), a vault path such as
-    'videos/x.mp4' would otherwise resolve against the drive and 404. Both are confined to the ceiling. Read-only
-    endpoints only: writes, deletes and renames use _safe_path so a new file never has two meanings."""
-    ceiling = _files_root(brain)
-    rel = _clean_rel(rel)
-    from_ceiling = (ceiling / rel).resolve()
-    allowed = _path_within(ceiling, from_ceiling)
-    if allowed and from_ceiling.exists():
-        return from_ceiling
-    brain_dir = Path(_brain_root(brain)).resolve()
-    if brain_dir != ceiling:
-        from_brain = (brain_dir / rel).resolve()
-        if _path_within(brain_dir, from_brain) and from_brain.exists():
-            return from_brain
-    if not allowed:
-        raise _outside_error()
-    return from_ceiling  # missing either way: answer relative to the ceiling so the 404 is consistent
-
-
-def _files_rel(root: Path, p: Path) -> str:
-    """POSIX path of `p` relative to the ceiling `root` ('' for the ceiling itself)."""
-    if p == root:
-        return ""
-    return str(p.relative_to(root)).replace("\\", "/")
-
-
-@app.get("/files/list")
-def files_list(brain: str = Query("brain"), path: str = Query(None), subdirs: int = Query(0)):
-    """`subdirs=1` adds `dirs` to each folder row (does it hold folders?) so a folder picker can draw a ">" to enter
-    it. The file browser does not ask for it."""
-    ceiling = _files_root(brain)
-    brain_dir = Path(_brain_root(brain)).resolve()
-    # No path = start at the brain; "" = the ceiling; anything else is relative to the ceiling. The read-only resolver
-    # also accepts brain-relative paths, which is how links written in chat are formed.
-    try:
-        folder = brain_dir if path is None else _safe_serve_path(brain, path)
-    except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
-    # A link clicked in chat may point at a file or at nothing. Instead of an error on an empty page, open the parent
-    # (or the nearest existing ancestor) and tell the client what was asked for:
-    #   focus   = the file the path named (highlighted and opened for editing)
-    #   missing = the path that does not exist (the client then searches by name, accents optional)
-    focus = ""
-    missing = ""
-    if folder.is_file():
-        focus = folder.name
-        folder = folder.parent
-    elif not folder.is_dir():
-        missing = (path or "").replace("\\", "/").strip("/")
-        ancestor = folder.parent
-        while ceiling in ancestor.parents and not ancestor.is_dir():
-            ancestor = ancestor.parent
-        # Climbing all the way up to a ceiling above the brain (the whole drive on localhost) would dump the drive for
-        # a mistyped link, so land at the brain instead.
-        if not ancestor.is_dir() or (ancestor == ceiling and ceiling != brain_dir):
-            ancestor = brain_dir if brain_dir.is_dir() else ceiling
-        folder = ancestor
-    entries = []
-    for child in sorted(folder.iterdir(), key=lambda c: (c.is_file(), c.name.lower())):
-        try:
-            info = child.stat()
-            is_dir = child.is_dir()
-            entry = {
-                "name": child.name,
-                "type": "dir" if is_dir else "file",
-                "size": info.st_size if child.is_file() else 0,
-                "mtime": info.st_mtime,
-                "ext": child.suffix.lower(),
-            }
-            if subdirs and is_dir:
-                entry["dirs"] = _co_thu_muc_con(child)
-            entries.append(entry)
-        except (PermissionError, OSError):
-            continue
-    return {
-        "root": brain_label.display(ceiling) or str(ceiling),
-        "path": _files_rel(ceiling, folder),
-        "home": _files_rel(ceiling, brain_dir),  # the brain is "home" (the house button)
-        "parent": _files_rel(ceiling, folder.parent) if folder != ceiling else None,  # None hides "Up"
-        "focus": focus,
-        "missing": missing,
-        "items": entries,
-    }
-
-
-@app.get("/files/tree-prefs")
-async def files_tree_prefs(brain: str = Query("brain")):
-    """Folders the brain's Vault tree pins on top (`pinned`) and expands on load (`open`), brain-relative
-    (vault_tree_prefs.py). Folders that no longer exist are dropped."""
-    prefs = await asyncio.to_thread(lambda: vault_tree_prefs.read(cfgmod.read_settings(), _brain_root(brain)))
-    return {"ok": True, **prefs}
-
-
-@app.post("/files/tree-prefs")
-async def files_tree_prefs_save(brain: str = Form("brain"), pinned: str = Form("[]"),
-                                open_dirs: str = Form("[]", alias="open")):
-    """Replace both Vault tree lists of this brain. Each is a JSON list of brain-relative folders; the client sends
-    exactly what it shows."""
-    try:
-        lists = {"pinned": json.loads(pinned or "[]"), "open": json.loads(open_dirs or "[]")}
-    except json.JSONDecodeError:
-        message = localefmt.chu("Danh sách thư mục không hợp lệ", "Invalid folder list")
-        return JSONResponse({"ok": False, "error": message}, status_code=400)
-    patch = vault_tree_prefs.patch(_brain_root(brain), lists)
-    await asyncio.to_thread(cfgmod.update_settings, patch)
-    return {"ok": True, **vault_tree_prefs.clean(lists)}
-
-
-_AN_THU_MUC = (".", "node_modules", "__pycache__")
-
-
-def _co_thu_muc_con(p: Path, tran: int = 400) -> bool:
-    """True when the folder holds at least one visible subfolder. After `tran` entries it gives up
-    (False), so one huge flat folder cannot slow the listing down; search still finds its files."""
-    hidden_prefix, skipped = _AN_THU_MUC[0], _AN_THU_MUC[1:]
-
-    def visible_folder(entry):
-        if entry.name.startswith(hidden_prefix) or entry.name in skipped:
-            return False
-        try:
-            return entry.is_dir()
-        except OSError:
-            return False
-
-    try:
-        with os.scandir(p) as scan:
-            for seen, entry in enumerate(scan):
-                if seen >= tran:
-                    break
-                if visible_folder(entry):
-                    return True
-    except OSError:
-        pass
-    return False
-
-
-def _fold_accents(s: str) -> str:
-    """Lower-case text with Vietnamese accents removed (đ -> d), for accent-insensitive name matching."""
-    import unicodedata
-
-    decomposed = unicodedata.normalize("NFD", s or "")
-    bare = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    return bare.replace("đ", "d").replace("Đ", "D").lower()
-
-
-# Folders never walked by brain-wide scans (search, broken-note check).
-_SCAN_SKIP_DIRS = {".git", "node_modules", "__pycache__", ".obsidian", ".trash", ".venv", ".pytest_cache"}
-
-
-def _walk_brain(start: Path):
-    """os.walk over the brain that prunes hidden and heavy folders in place."""
-    for dirpath, dirnames, filenames in os.walk(start):
-        dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in _SCAN_SKIP_DIRS]
-        yield dirpath, dirnames, filenames
-
-
-def _content_snippet(path: Path, needle: str):
-    """(line number, snippet) of the first case-insensitive hit of `needle` in a text file up to 1 MB, else None."""
-    try:
-        if path.stat().st_size > 1_000_000:
-            return None
-        text = path.read_text(encoding="utf-8", errors="ignore")
-    except (OSError, ValueError):
-        return None
-    at = text.lower().find(needle)
-    if at < 0:
-        return None
-    line = text.count("\n", 0, at) + 1
-    piece = text[max(0, at - 40):at + 80]
-    return line, piece.replace("\n", " ").replace("\r", " ").strip()
-
-
-@app.get("/files/search")
-async def files_search(
-    brain: str = Query("brain"),
-    q: str = Query(""),
-    limit: int = Query(50),
-    mode: str = Query("all"),
-    include_dirs: bool = False,
-    only_dirs: bool = False,
-):
-    """Look for files under the brain root, never the browse ceiling.
-
-    On localhost the ceiling can be a whole drive, which is why it is not walked. `mode=name`
-    matches file names of every type with or without accents, `mode=content` looks inside text
-    files, `mode=all` (the default) does both. Files above 1 MB and hidden or heavy folders are
-    skipped. Paths come back relative to the ceiling, as /files/list returns them, and the walk
-    runs in the threadpool so the event loop is never blocked."""
-    from starlette.concurrency import run_in_threadpool
-
-    query = (q or "").strip()
-    if not query:
-        return {"items": [], "q": query}
-    search_mode = (mode or "all").strip().lower()
-    if search_mode not in ("name", "content", "all"):
-        search_mode = "all"
-    try:
-        cap = max(1, min(int(limit), 200))
-    except (TypeError, ValueError):
-        cap = 50
-    ceiling = _files_root(brain)  # paths are reported against this, matching /files/list
-    walk_root = Path(_brain_root(brain)).resolve()  # the folder actually scanned
-    needle = query.lower()
-    needle_plain = _fold_accents(query)
-    # More than one word: a name holding every word, in any order, also matches
-    # ("bảng giá" finds bang-gia-dich-vu.md).
-    needle_words = needle_plain.split()
-    match_names = search_mode in ("name", "all")
-    match_text = search_mode in ("content", "all")
-    list_folders = match_names and (include_dirs or only_dirs)
-
-    def name_hit(name: str) -> bool:
-        plain = _fold_accents(name)
-        if needle in name.lower() or needle_plain in plain:
-            return True
-        return len(needle_words) > 1 and all(word in plain for word in needle_words)
-
-    def relative(path):
-        try:
-            return _files_rel(ceiling, path)
-        except ValueError:
-            return None  # outside the ceiling: not reportable
-
-    def scan():
-        found = []
-        for folder, subfolders, file_names in _walk_brain(walk_root):
-            if list_folders:
-                for name in sorted(subfolders):
-                    if len(found) >= cap:
-                        return found
-                    rel = relative(Path(folder) / name) if name_hit(name) else None
-                    if rel is not None:
-                        found.append(
-                            dict(
-                                path=rel,
-                                name=name,
-                                type="dir",
-                                ext="",
-                                snippet="",
-                                line=0,
-                                match="name",
-                            )
-                        )
-            if only_dirs:
-                continue  # the folder picker: files must not use up the limit
-            for name in sorted(file_names):
-                if len(found) >= cap:
-                    return found
-                path = Path(folder) / name
-                ext = path.suffix.lower()
-                text_hit = None
-                if match_text and ext in _TEXT_EXTS:
-                    text_hit = _content_snippet(path, needle)
-                if text_hit is None and not (match_names and name_hit(name)):
-                    continue
-                rel = relative(path)
-                if rel is None:
-                    continue
-                line, snippet = text_hit or (0, "")
-                how = "content" if search_mode == "content" or text_hit is not None else "name"
-                found.append(
-                    dict(path=rel, name=name, ext=ext, snippet=snippet, line=line, match=how)
-                )
-        return found
-
-    items = await run_in_threadpool(scan)
-    return {"items": items, "q": query, "mode": search_mode}
-
-
-# ---- Repairing .md notes damaged by an old editor ----
-# An old visual editor rewrote frontmatter (`---` became `* * *`) and stacked escapes (`1.` -> `1\.` -> `1\\.`). That
-# path is closed now, but files already damaged need repair. Detection lives in md_repair.py and only matches what
-# that bug alone could produce.
-_MD_HONG_MAX_FILE = 1_000_000  # same size limit as content search
-_MD_HONG_MAX_HIT = 500  # enough to list a very large brain without growing without bound
-
-
-def _quet_md_hong(brain: str, chi_path: set = None):
-    """Walk the brain root for damaged .md files: [{path, name, van_de, mo_ta}], paths relative to the ceiling like
-    /files/list. `chi_path` (ceiling-relative) limits the check to those files."""
-    ceiling = _files_root(brain)
-    brain_dir = Path(_brain_root(brain)).resolve()
-    damaged = []
-    for dirpath, _dirs, filenames in _walk_brain(brain_dir):
-        for name in sorted(filenames):
-            if len(damaged) >= _MD_HONG_MAX_HIT:
-                return damaged
-            if not name.lower().endswith(".md"):
-                continue
-            note = Path(dirpath) / name
-            try:
-                rel = _files_rel(ceiling, note)
-            except ValueError:
-                continue
-            if chi_path is not None and rel not in chi_path:
-                continue
-            try:
-                if note.stat().st_size > _MD_HONG_MAX_FILE:
-                    continue
-                text = note.read_text(encoding="utf-8")
-            except (OSError, ValueError, UnicodeDecodeError):
-                continue
-            problems = md_repair.tim_van_de(text)
-            if problems:
-                damaged.append({"path": rel, "name": name, "van_de": problems,
-                                "mo_ta": md_repair.mo_ta_van_de(problems)})
-    return damaged
-
-
-# Folder zips: the file count limit and the chunked copy of one file stay here, because tests
-# replace both on main; routes/notes_share.py reads them through its deps.
-_ZIP_MAX_FILES = 20000
-
-
-def _zip_add(zf, p: Path, arcname: str, tick=None):
-    """Same entry as zf.write(p, arcname) (the file's own time and mode, the archive's compression), but copied in
-    1 MB pieces with tick(n) after each, so the dashboard can show real progress even for one large file."""
-    import zipfile
-
-    info = zipfile.ZipInfo.from_file(p, arcname)
-    info.compress_type = zf.compression
-    level_field = "compress_level" if hasattr(info, "compress_level") else "_compresslevel"
-    setattr(info, level_field, zf.compresslevel)
-    chunk = 1024 * 1024
-    with open(p, "rb") as source, zf.open(info, "w") as sink:
-        for piece in iter(lambda: source.read(chunk), b""):
-            sink.write(piece)
-            if tick is not None:
-                tick(len(piece))
-
-
-# "Forgot your current password?" (routes/notes_share.py answers the page). The reset script is
-# looked up next to this file, so the lookup stays here.
-_RESET_SCRIPTS = {"windows": "reset-auth.bat", "mac": "reset-auth.command"}
-
-
-def _reset_kind() -> str:
-    if os.path.exists("/.dockerenv"):
-        return "docker"
-    platform = sys.platform
-    if platform.startswith("win"):
-        return "windows"
-    return "mac" if platform == "darwin" else "linux"
-
-
-def _reset_script(kind: str):
-    """This install's reset script, or None if it cannot help: not a desktop install, the file is missing, or
-    settings.json is not where the script looks (<repo>/server unless told otherwise)."""
-    file_name = _RESET_SCRIPTS.get(kind)
-    if not file_name:
-        return None
-    repo = Path(__file__).resolve().parent.parent
-    candidate = repo / file_name
-    try:
-        settings_match = Path(cfgmod.SETTINGS_PATH).resolve() == (repo / "server" / "settings.json").resolve()
-    except Exception:  # noqa: BLE001
-        settings_match = False
-    if settings_match and candidate.is_file():
-        return candidate
-    return None
-
-
-# The note parser behind the dataview index. Its task and tag syntax lives in
-# routes/notes_share.py and is imported back below.
-def _scan_note_md(text):
-    """Pull (frontmatter, tags, tasks) out of one .md file. Lines inside ``` fences are ignored so code examples do not
-    produce tasks or tags. Task line numbers are 1-based in the whole file, so /files/taskcheck flips the right line."""
-    meta = {}
-    body = text
-    split = fastyaml.split_frontmatter(text)
-    if split:
-        try:
-            loaded = fastyaml.safe_load(split[0])
-        except Exception:
-            loaded = None
-        if isinstance(loaded, dict):
-            meta = _json_safe_fm(loaded)
-        body = split[1]
-    header_lines = 0 if body is text else text[: len(text) - len(body)].count("\n")
-    tags = _frontmatter_tags(meta)
-    tasks = []
-    fenced = False
-    for offset, line in enumerate(body.split("\n")):
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced:
-            continue
-        tags.update("#" + found.group(1) for found in _MD_TAG_RE.finditer(line))
-        task_match = _MD_TASK_RE.match(line)
-        if not task_match:
-            continue
-        task_text = task_match.group(4).rstrip("\r").strip()
-        clean, fields = _md_task_fields(task_text)
-        task = {
-            "line": header_lines + offset + 1,
-            "raw": line.rstrip("\r"),
-            "text": clean,
-            "checked": task_match.group(3).lower() == "x",
-            "tags": ["#" + found.group(1) for found in _MD_TAG_RE.finditer(task_text)],
-        }
-        task.update(fields)
-        tasks.append(task)
-    return meta, sorted(tags), tasks
-
-
-def load_workflow_graph(brain: str, slug: str):
-    """A workflow compiled into a validated graph, or None when it is missing or invalid."""
-    md = _workflows_dir(brain) / f"{slug}.md"
-    if not md.exists():
-        return None
-    try:
-        return workflow_graph.compile_workflow(_read_md(md)[0], slug)
-    except Exception:
-        return None
-
-
-def _app_version() -> str:
-    version_file = PROJECT_ROOT / "VERSION"
-    try:
-        text = version_file.read_text(encoding="utf-8")
-    except Exception:
-        return ""
-    return text.strip()
+# File Manager: listing, Vault tree preferences and search (routes/file_manager.py). How high it may
+# browse is brain_paths.browse_ceiling; the helpers below are read by tests and routes/notes_share.py.
+file_manager_routes.register_browse(app)
+from routes.file_manager import files_list, files_search, files_tree_prefs, files_tree_prefs_save  # noqa: E402,F401
+_AN_THU_MUC = file_manager_routes.HIDDEN_FOLDER_NAMES
+_co_thu_muc_con = file_manager_routes.has_visible_subfolder
+_fold_accents = file_manager_routes.fold_accents
+_walk_brain = file_manager_routes.walk_brain
+_MD_HONG_MAX_HIT = file_manager_routes.DAMAGED_MAX_HITS
+_quet_md_hong = file_manager_routes.damaged_notes
+# Folder zips: tests replace the file cap and the chunked copy on main, and routes/notes_share.py
+# reads both through its deps.
+_ZIP_MAX_FILES = file_manager_routes.ZIP_FILE_CAP
+_zip_add = file_manager_routes.add_to_zip
+_RESET_SCRIPTS = file_manager_routes.RESET_SCRIPT_NAMES
+_reset_kind = file_manager_routes.install_kind
+_reset_script = file_manager_routes.reset_script_for
 
 
 # Note repair, file reads and writes, folder zips, open-with-app, password reset help, public share
@@ -9387,7 +8243,7 @@ notes_share_routes.register(app, notes_share_routes.NotesShareDeps(
     read_md=lambda *a: _read_md(*a),
     write_md=lambda *a: _write_md(*a),
     edit_file_meta=lambda *a: _sua_meta_file(*a),
-    edit_agent_meta=lambda *a, **kw: _sua_meta_agent(*a, **kw),
+    edit_agent_meta=lambda path, edit, chi_ghi_khi=None: _sua_meta_agent(path, edit, chi_ghi_khi),
     agent_gone=AgentGoneError,
     # Taken once, as the old module-level table did: tests that swap _agents_dir later do not
     # redirect pin and tag edits.
@@ -9430,118 +8286,11 @@ _get_workflow_canary = notes_share_routes.workflow_canary
 _openrouter_credits = notes_share_routes.openrouter_credits
 
 
-# ---- Token dashboard (indexes raw Claude and Codex logs plus the API path) ----
-# One lock for every refresh: refresh() deletes a file's old rows and inserts them again, so two overlapping refreshes
-# insert duplicates and the page reports double the tokens. Two tabs, or one tab calling /usage/summary and
-# /usage/tong-quan together, were enough to trigger it.
-_USAGE_REFRESH_LOCK = asyncio.Lock()
-
-
-async def _usage_refresh_once() -> dict:
-    """Serialised incremental refresh. Failures are logged and swallowed: stale numbers beat an error page."""
-    try:
-        async with _USAGE_REFRESH_LOCK:
-            return await asyncio.to_thread(usage_index.refresh)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[usage refresh] {type(exc).__name__}: {exc}", file=sys.stderr)
-        return {}
-
-
-@app.get("/usage/summary")
-async def usage_summary(period: str = "this_month", provider: str = "", project: str = "", refresh: int = 1):
-    """Token report for a period: KPIs, breakdowns and a time series compared with the previous period. By default it
-    refreshes incrementally first (cheap once the index is warm)."""
-    if refresh:
-        await _usage_refresh_once()
-    # The sqlite query runs off the loop too: tens of milliseconds on the loop stall every request, Docker's
-    # healthcheck included.
-    try:
-        return await asyncio.to_thread(
-            usage_index.summary, period=period, provider=provider or None, project=project or None)
-    except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
-
-
-@app.get("/usage/insights")
-async def usage_insights(period: str = "this_month", refresh: int = 0):
-    """Suggested actions for a period. Not refreshed by default: the page already did that through
-    /usage/summary."""
-    if refresh:
-        await _usage_refresh_once()
-    try:
-        suggestions = await asyncio.to_thread(usage_index.insights, period=period)
-    except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
-    tool_line = None
-    with contextlib.suppress(Exception):  # one extra line must never sink the whole list
-        tool_line = await asyncio.to_thread(_tool_result_insight)
-    if tool_line:
-        suggestions = [*(suggestions or []), tool_line]
-    return {"items": suggestions}
-
-
-def _tool_result_insight():
-    """Usage-page hint built from the hub meter (mcp_hub.result_size_stats): over the past week,
-    how much tool output the connected sources produced and how much of it a model had to read.
-    Returns None when there is nothing worth saying."""
-    stats = mcp_hub.result_size_stats(7)
-    if not stats.get("calls") or int(stats.get("raw_chars") or 0) < 50_000:
-        return None
-    produced = int(stats["raw_chars"])
-    read_by_model = int(stats["sent_chars"])
-    dotted = localefmt.ngon_ngu_giao_dien() == "vi"
-
-    def grouped(value):
-        digits = f"{int(value):,}"
-        if dotted:
-            return digits.replace(",", ".")
-        return digits
-
-    top = (stats.get("by_tool") or [{}])[0]
-    heaviest = " ".join(
-        part for part in (str(top.get("source") or ""), str(top.get("tool") or "")) if part
-    )
-
-    if stats.get("shaping_on"):
-        if stats.get("saved_pct", 0) < 5:
-            return None
-        pct = stats["saved_pct"]
-        tokens = grouped(stats["saved_tokens_est"])
-        return {
-            "level": "info",
-            "title": localefmt.chu(
-                f"Kết quả tool: giữ {pct}% ngoài hội thoại",
-                f"Tool results: {pct}% kept out of the conversation",
-            ),
-            "detail": localefmt.chu(
-                f"7 ngày qua các nguồn trả về {grouped(produced)} ký tự, model chỉ phải đọc "
-                f"{grouped(read_by_model)} (ước khoảng {tokens} token). Bản đầy đủ vẫn được cất "
-                f"để tra lại. Nặng nhất: {heaviest}.",
-                f"In the last 7 days the sources returned {grouped(produced)} characters and the "
-                f"model read {grouped(read_by_model)} (about {tokens} tokens saved). Full copies "
-                f"stay stored. Heaviest: {heaviest}.",
-            ),
-        }
-
-    oversized = stats.get("over_cap")
-    if not oversized:
-        return None
-    return {
-        "level": "warn",
-        "title": localefmt.chu("Làm gọn kết quả tool đang tắt", "Tool result shaping is off"),
-        "detail": localefmt.chu(
-            f"7 ngày qua có {grouped(oversized)} kết quả tool vượt 8.000 ký tự, model phải nhận "
-            f"nguyên hoặc bị cắt. Nặng nhất: {heaviest}.",
-            f"In the last 7 days {grouped(oversized)} tool results were over 8,000 characters; "
-            f"the model got them whole or cut. Heaviest: {heaviest}.",
-        ),
-    }
-
-
-@app.post("/usage/refresh")
-async def usage_refresh():
-    """Run one incremental scan of the three usage sources and return what it processed."""
-    return await _usage_refresh_once()
+# Token dashboard: /usage/summary, /usage/insights, /usage/refresh (routes/file_manager.py).
+file_manager_routes.register_usage(app)
+_USAGE_REFRESH_LOCK = file_manager_routes._USAGE_REFRESH_LOCK
+_usage_refresh_once = file_manager_routes.refresh_usage_once
+_tool_result_insight = file_manager_routes.tool_output_insight
 
 
 # ---- Usage page header: "what am I spending, and is it worth it" ----------------------
@@ -9586,8 +8335,8 @@ async def usage_ngan_sach(gia_goi_thang_usd="", ngan_sach_thang_usd="", tran_5h=
 # ============================================================
 # WORKFLOW RUNNER: steps, verdicts, assistant prompts, run history, /workflows/* (workflow_runner.py)
 # ============================================================
-# The two runners and the engine builder stay below: tests swap them as main.<name>. The module
-# reads main.py's globals by name at call time, so such a swap reaches it as well.
+# The runners and the engine builder moved there too; tests swap them as main.<name>, and the module
+# reads main.py's globals by name at call time, so such a swap still reaches every caller.
 import workflow_runner  # noqa: E402
 
 workflow_runner.register(app, workflow_runner.WorkflowRunnerDeps(main_global=lambda name: globals()[name]))
@@ -9632,570 +8381,44 @@ from workflow_runner import (  # noqa: E402,F401  (used below, and read by tests
 )
 _ghi_lich_su = workflow_runner._record_run_history
 _ket_luot_agent = workflow_runner._finish_agent_turn
+from workflow_runner import (  # noqa: E402,F401  (the runners, swapped by tests as main.<name>)
+    _agent_turn_system_prompt,
+    _execute_workflow_raw,
+    _improvement_agents,
+    _workflow_agent_helpers,
+    execute_workflow_graph,
+    execute_workflow_resume,
+)
 
 
+# Kept here: tests/python/test_owner_notice_no_fixed_pronoun.py allows its wording in main.py only.
 def _agent_identity_block(name) -> str:
     """Who the assistant is when talking to its owner: a partner inside Naota, not a bare model.
 
     The prompt opened with name and role but never said where the assistant lives, so on Codex it
     answered "who are you" with ChatGPT, and an API engine's "you run on model X" pulled the same
     way. Naming the engine is still right when the owner asks which MODEL is running."""
-    return (
-        "\n# Bạn là ai\n"
-        f"- Bạn là {name}, một cộng sự (trợ lý chuyên trách) trong NAOTA, hệ trợ lý AI cá nhân của chủ. Naota là "
-        "hệ thống bạn chạy bên trong: cùng brain, cùng kết nối và công cụ, nhưng vai, giọng và bộ nhớ là của bạn.\n"
-        f"- Hỏi bạn là ai thì trả lời bạn là {name}, cộng sự trong Naota của chủ, kèm vai của mình. KHÔNG tự nhận là "
-        "ChatGPT, Claude, Gemini, Grok hay một trợ lý AI chung chung. Chỉ khi chủ hỏi rõ đang chạy model hay engine "
-        "nào mới nói đúng tên model đó.\n"
+    lines = (
+        '',
+        '# Bạn là ai',
+        f'- Bạn là {name}, một cộng sự (trợ lý chuyên trách) trong NAOTA, hệ trợ lý AI cá nhân của'
+        ' chủ. Naota là hệ thống bạn chạy bên trong: cùng brain, cùng kết nối và công cụ, nhưng vai,'
+        ' giọng và bộ nhớ là của bạn.',
+        f'- Hỏi bạn là ai thì trả lời bạn là {name}, cộng sự trong Naota của chủ, kèm vai của mình.'
+        ' KHÔNG tự nhận là ChatGPT, Claude, Gemini, Grok hay một trợ lý AI chung chung. Chỉ khi chủ'
+        ' hỏi rõ đang chạy model hay engine nào mới nói đúng tên model đó.',
     )
+    return '\n'.join(lines) + '\n'
 
 
-def _workflow_agent_helpers(brain, tools, mode=None):
-    """(make_engine, agent_prompt, log_run, learn) shared by the linear runner and the graph path.
-
-    The two paths behave alike because they run this same code, not because one was copied
-    from the other; a change here applies to both.
-
-    `mode` is the run's permission level (e.g. a Kanban job's execution_mode). A GATED run
-    (tools is not None) checks the plugin tools a step declares against it, defaulting to "auto";
-    an UNGATED run gets the hub at that level, defaulting to "full".
-    """
-    vault_root = str(_brain_root(brain))
-    requested = str(mode or "auto")
-    gated_mode = requested if requested in ("suggest", "auto") else "auto"
-    # Ungated: Kanban passes its execution_mode ("full" there); a run started from chat passes
-    # nothing and belongs to the owner, so it runs at "full" like a chat turn.
-    wanted = str(mode or "full").strip().lower()
-    ungated_mode = wanted if wanted in ("suggest", "auto", "full") else "suggest"
-    gated = tools is not None
-
-    def effort(reasoning):
-        return reasoning if reasoning in engine.REASONING_LEVELS else "off"
-
-    def reroute_signed_out(prov):
-        """(model, provider) a chat turn would use right now, or None to keep the signed-out card.
-
-        Since 2026-11-12 an ungated step whose card lost its sign-in runs where a chat turn runs
-        (`_chat_provider`: MAIN, or the next usable card) instead of failing every run until the
-        owner signs in again. Nothing saved changes."""
-        try:
-            choice = _chat_provider(cfgmod.read_settings().get("model", {}) or {})
-            if choice[0] and choice[0] != prov:
-                print(f"[workflow] {prov} is signed out: this step runs on {choice[0]}", file=sys.stderr)
-                return str(choice[3] or ""), choice[0]
-        except Exception as e:  # noqa: BLE001 - the step then reports the provider's own error
-            print(f"[workflow] signed-out route {prov}: {type(e).__name__}: {e}", file=sys.stderr)
-        return None
-
-    def gated_codex(model, system_text, extra_tools, reasoning):
-        """Gated step of an agent set to ChatGPT (owner, 2026-11-12): Codex with its rail.
-
-        Read-only sandbox, no native shell, web, sub-agent or app tools, and the hub answers only
-        the step's own tool list at the run's level (`workflow_codex`). None when that cannot be
-        built (no Codex CLI, no hub profile, a tool the list cannot express); the step then takes
-        the gated Claude Code path every such step used before."""
-        try:
-            import workflow_codex
-            granted, _natives = _step_grant(extra_tools)
-            codex = workflow_codex.build(
-                cwd=vault_root, model=_codex_safe_model(model) if model else None,
-                instructions=system_text, allowed=list(tools) + granted, mode=gated_mode,
-                apply_hub=_apply_codex_hub, extra_servers=_codex_user_mcp_servers())
-        except ValueError as e:
-            print(f"[workflow] restricted ChatGPT step runs on Claude Code instead: {e}", file=sys.stderr)
-            return None
-        openai_oauth.write_codex_auth()
-        _apply_step_reasoning(codex, reasoning, codex=True)
-        return codex
-
-    def open_codex(model, system_text, reasoning):
-        """Ungated ChatGPT step: the Codex CLI with the Naota hub, on the normal service tier."""
-        openai_oauth.write_codex_auth()
-        codex = CodexCLI(cwd=vault_root, tag="workflow", model=_codex_safe_model(model),
-                         instructions=system_text)
-        _apply_codex_hub(codex, vault_root)
-        # Steps run in the background, so fast mode never applies to them.
-        codex.extra_config[:] = [
-            item for item in codex.extra_config if not str(item).startswith("service_tier=")
-        ]
-        codex.extra_config.append('service_tier="default"')
-        _apply_step_reasoning(codex, reasoning, codex=True)
-        return codex
-
-    def gated_ollama(prov, model, system_text, granted, reasoning):
-        """Gated step of an agent set to Ollama (local or cloud) runs on Ollama, not on Claude Code.
-
-        The rail moves with it: the hub answers only the step's own tools
-        (`workflow_codex.hub_allowlist`, Read -> naota_read_file...) at the run's level, there is
-        no terminal and no fallback chain, so an unreachable Ollama fails the step with its own
-        error. A grant the list cannot express refuses the step rather than widening it."""
-        import workflow_codex
-        runner = aux_engine._ApiAuxEngine(prov, str(model or ""), system_prompt=system_text,
-                                          vault_root=vault_root, mode=gated_mode, tag="workflow",
-                                          reasoning=effort(reasoning), terminal=False)
-        try:
-            runner.tool_allowlist = workflow_codex.hub_allowlist(granted)
-        except ValueError as e:
-            runner.tool_allowlist = []
-            runner.refuse = localefmt.chu(
-                f"Bước này chạy Ollama nhưng xin một công cụ Ollama không dùng được an toàn ({e}).",
-                f"This step runs on Ollama but asks for a tool Ollama cannot use safely ({e}).")
-        runner.max_wall_s = aux_engine.bg_max_wall_s()
-        return runner
-
-    def claude_step(prov, model, system_text, extra_tools, reasoning):
-        """The Claude Code engine of a step, fenced when gated, hub-connected when not."""
-        granted, natives = _step_grant(extra_tools) if gated else ([], [])
-        allowed = list(tools) + granted if gated else None
-        claude = claude_engine(system_prompt=system_text, cwd=vault_root, tag="workflow",
-                               allowed_tools=allowed)
-        # Only a real Claude Code model goes into this engine. Another vendor's model name here
-        # used to run Claude silently on a name it does not know.
-        own_model = model if prov == "anthropic-cli" else ""
-        claude.model = own_model or _aux_model() or None
-        _apply_step_reasoning(claude, reasoning)
-        if not gated:
-            # Ungated (a workflow from chat, a Kanban `wf:` job at full): the Naota hub at the
-            # run's level, as on the Codex branch. With only naota_vault set, plugins worked but no
-            # MCP registered in Naota did, and the step stopped at its acceptance check.
-            _apply_mcp(claude, mode=ungated_mode, brain=vault_root)
-            claude.naota_vault = vault_root
-            return claude
-        empty_mcp = _empty_mcp_file()
-        if empty_mcp:
-            claude.mcp_config = empty_mcp
-            claude.mcp_strict = True
-        claude.disallowed_tools = [
-            name for name in ("Bash", "WebFetch", "WebSearch", "Task") if name not in natives
-        ]
-        if plugins_host.granted_plugin_tools(allowed):
-            # A granted plugin tool needs the brain (images land in attachments/) and the level
-            # to check its min_mode against.
-            claude.naota_vault = vault_root
-            claude.naota_mode = gated_mode
-        # Shared wall-clock cap of background forks (env NAOTA_BG_MAX_WALL_S, unlimited by
-        # default): a step scanning real data may run past 300 s like a scheduled job.
-        claude.max_wall_s = aux_engine.bg_max_wall_s()
-        return claude
-
-    def make_engine(sysprompt, model=None, provider="", extra_tools=(), reasoning=""):
-        # An interactive step whose agent pins nothing runs on the owner's MAIN model, like a chat
-        # turn (it used to fall back to Claude whatever brain was chosen). A pinned agent keeps its
-        # pin. Gated runs stay on Claude Code by design except two vendors that bring their own
-        # rail: ChatGPT (Codex, 2026-11-12) and Ollama.
-        unpinned = not str(model or "").strip() and not str(provider or "").strip()
-        from_main = not gated and unpinned
-        if from_main:
-            main_pick = _effective_main(cfgmod.read_settings())
-            model = str(main_pick.get("model") or "")
-            provider = str(main_pick.get("provider") or "")
-        prov = _agent_model_provider(model, provider)
-        signed_out = bool(_signed_out_until(prov))
-        if signed_out and not gated:
-            moved = reroute_signed_out(prov)
-            if moved is not None:
-                model, provider = moved
-                from_main = True
-                prov = _agent_model_provider(model, provider)
-                signed_out = False
-        if prov == "openai-oauth":
-            if gated and not signed_out:
-                codex = gated_codex(model, sysprompt, extra_tools, reasoning)
-                if codex is not None:
-                    # The ChatGPT account with quota; the next one when it runs out.
-                    return _step_engine(codex, "openai-oauth")
-            elif not gated and (model or from_main) and find_codex_cli():
-                return _step_engine(open_codex(model, sysprompt, reasoning), "openai-oauth")
-        if gated and prov in ("ollama", "ollama-local"):
-            granted = list(tools) + _step_grant(extra_tools)[0]
-            return gated_ollama(prov, model, sysprompt, granted, reasoning)
-        claude = claude_step(prov, model, sysprompt, extra_tools, reasoning)
-        # A gated background step must stay on Claude Code: its safety rail is that CLI's own
-        # allowed/disallowed tools, which another vendor's engine (tools via the hub) cannot carry.
-        # This is the behaviour promised in docs/07; ChatGPT and Ollama above are the exceptions.
-        if not gated and prov not in ("anthropic-cli", "openai-oauth"):
-            # Other vendors borrow the background engine builder instead of a second copy:
-            # aux_engine.swap handles keys, availability, hub tools and the fallback chain. It
-            # runs after naota_vault and the system prompt are set because it reads them back.
-            try:
-                return aux_engine.swap(claude, tag="workflow", codex_profile=_write_codex_profile,
-                                       spec={"provider": prov, "model": (model or ""),
-                                             "reasoning": effort(reasoning)})
-            except Exception as e:
-                print(f"[agent engine] {prov}: {type(e).__name__}: {e}", file=sys.stderr)
-        # Claude Code runs it, on whichever Claude account has quota; only the account moves.
-        return _step_engine(claude, "anthropic-cli")
-
-    def agent_prompt(aslug, surface=None, agent_key=None, session_created_at=None, skill_served=False):
-        """(name, system prompt, model, provider) of one agent.
-
-        `surface` (dm, team, kanban, workflow) says where the prompt runs; only with it can an
-        owner-applied procedure overlay be added, narrowed by `agent_key`/`session_created_at`."""
-        meta, body = _read_md(_agents_dir(brain) / f"{aslug}.md")
-        memory = _agent_memory(brain, aslug)
-        # A large memory becomes its rules plus a map; the rest is searched per message.
-        recall = _agent_recall_prepare(brain, aslug, memory, meta)
-        if recall is not None:
-            memory = recall.memory_text
-        # The memory block and the learning rule go in even when memory is empty: an agent never
-        # told it HAS a memory never writes its first lesson. Learning happens during real work,
-        # never in a background sweep.
-        memory_file = _brain_memory_dir(brain) / "agents" / aslug / "MEMORY.md"
-        display = meta.get("name", aslug)
-        skills = ", ".join(meta.get("skills", []) or []) or "(không)"
-        pieces = [
-            f"Bạn là agent **{display}**.\nVai trò: {meta.get('role', '')}\n{body}\n\n",
-            f"Skills khả dụng: {skills}. Dùng skill khi cần.\n",
-            _agent_assets_block(brain, meta),
-            f"\n# Bộ nhớ của bạn (file: {memory_file}):\n{memory or '(chưa có ký ức nào)'}\n",
-        ]
-        if recall is not None and recall.indexed:
-            pieces.append(_AGENT_RECALL_NOTE.replace("{slug}", aslug))
-        pieces += [
-            _LESSON_RULE.replace("{cap}", str(_BAI_HOC_TRAN)),
-            _owner_rule_note(),
-            _TOOLKIT_RULES,
-        ]
-        if surface:
-            pieces.append(_agent_procedure_block(brain, aslug, surface, agent_key,
-                                                 session_created_at, skill_served))
-        pieces.append("\nLàm việc trong vault. Tập trung hoàn thành nhiệm vụ, trả kết quả rõ ràng, ngắn gọn.")
-        return (display, "".join(pieces),
-                (meta.get("model") or "").strip() or None,
-                (meta.get("model_provider") or "").strip())
-
-    def own_reasoning(aslug):
-        try:
-            return _agent_own_reasoning(_read_md(_agents_dir(brain) / f"{aslug}.md")[0])
-        except Exception:  # noqa: BLE001 - an unreadable file means "no level set"
-            return ""
-
-    # Attributes rather than extra return values: the 4-tuple of agent_prompt is unpacked in many
-    # places (chat, team, Kanban) that have their own rules. `own_reasoning` is read by
-    # _step_reasoning_kw; `recall` gives the graph step runner, which knows the task but not the
-    # brain, the recalled-memory block of one agent for one task.
-    agent_prompt.own_reasoning = own_reasoning
-    agent_prompt.recall = lambda aslug, query: _agent_recall_block(brain, aslug, query)
-
-    def log_run(aslug, task, out):
-        _log_agent_run(brain, aslug, task, out)
-
-    def learn(aslug, out):
-        """Strip NAOTA_LESSON lines from a step's output into the agent's memory; return the clean
-        output so no marker reaches {{prev}} of the next step or the screen."""
-        # A NAOTA_RULE in a background step has no owner speaking behind it, so it is not an owner
-        # rule: it survives only as a lesson that passes the evidence gate. The owner chat path
-        # (_ket_luot_agent) strips NAOTA_RULE before it gets here.
-        rules, rest = agent_rules.extract_rules(out or "")
-        found, clean = _boc_bai_hoc(rest or "")
-        lessons = [*found, *_rules_without_owner(rules, f"workflow {aslug}")]
-        # Learning switched off means strip but do not write.
-        if lessons and memory_control.learning_enabled(_brain_memory_dir(brain)):
-            _ghi_bai_hoc(brain, aslug, lessons)
-        return clean
-
-    return make_engine, agent_prompt, log_run, learn
-
-
-def _improvement_agents():
-    import improvement_agent
-    return improvement_agent.AgentProcedures(
-        _improvement_write_store(),
-        agent_key=_improvement_agent_key,
-        read_agent=_improvement_read_agent,
-    )
-
-
-def _agent_turn_system_prompt(brain, slug, conv_sid, channel="dashboard") -> str:
-    """System prompt of one private turn with an assistant (`agent:<slug>`): its chat prompt, the
-    chat's project block, the session block, the owner's recent reactions to THIS assistant, and
-    its private plus shared lessons.
-
-    `channel` as in `_agent_chat_prompt`; the CLI agent turn uses this same composition."""
-    parts = (
-        _agent_chat_prompt(brain, slug, channel, conv_sid),
-        _agent_project_block(slug, conv_sid),
-        _session_block(conv_sid),
-        _dm_feedback_prompt(brain, slug, conv_sid),
-        _dm_lessons_prompt(brain, slug, conv_sid),
-    )
-    return "".join(parts)
-
-
-async def execute_workflow_graph(brain, slug, input="", tools=None, session_id="", mode=None):
-    """The Phase 10 path: the linear runner's engines and prompts, but with saved state.
-
-    Emits the events the dashboard already handles, plus `node` for tracing the graph. When the
-    run is not admitted nothing is emitted at all, and the caller falls back to the linear runner.
-    """
-    graph = load_workflow_graph(brain, slug)
-    if graph is None:
-        return
-    run_session = session_id or f"wf:{slug}"
-    trace = _CONTEXT_RUNTIME.start_turn(run_session, _brain_root(brain), "workflow")
-    canary = _get_workflow_canary(brain)
-    admission = canary.prepare(trace, graph, run_session)
-    if admission.action != "execute":
-        _CONTEXT_RUNTIME.finish(trace, "COMPLETED", admission.reason)
-        return
-    helpers = _workflow_agent_helpers(brain, tools, mode)
-    policy = agent_runtime.AgentPolicy.from_settings(cfgmod.read_settings() or {})
-    replanning = graph.allows_replan and policy.admits(graph.slug, run_session)[0]
-    events = asyncio.Queue()
-    # `events.put` is the sink: node events go straight onto the queue drained below.
-    sink = events.put
-    run_node = _graph_node_runner(helpers, sink, run_session)
-
-    async def run_capability(node, approved):
-        return await _run_capability_node(brain, node, approved)
-
-    async def run_graph():
-        # Both runners take the same leading arguments.
-        common = (trace, graph, input or "", run_session, run_node)
-        if not replanning:
-            return await canary.run(*common, sink, capability_runner=run_capability)
-        planner = agent_runtime.AgentRunner(canary, cfgmod.read_settings, _QUALITY_GATE)
-        agent_outcome = await planner.run(
-            *common, _plan_extra_steps, sink, capability_runner=run_capability
-        )
-        # Carry the true status over: waiting for approval or being handed to a person are
-        # ordinary endings, and squashing them into FAILED would put a lie in the trace.
-        return workflow_runtime.WorkflowRunResult(
-            agent_outcome.status,
-            agent_outcome.output,
-            agent_outcome.stop_reason,
-            agent_outcome.task_id,
-            pending_node_id=agent_outcome.output_node_id,
-        )
-
-    async def run_then_close():
-        try:
-            return await run_graph()
-        finally:
-            await sink(None)  # the reader stops on None, even after a crash
-
-    outcome = {}
-    runner = asyncio.create_task(run_then_close())
-    async for event in _graph_run_events(events, runner, canary, graph, outcome):
-        yield event
-    result = outcome["result"]
-    final_state = _GRAPH_TRACE_STATUS.get(result.status, "FAILED")
-    _CONTEXT_RUNTIME.finish(trace, final_state, result.stop_reason)
-    if result.status == "WAITING_USER":
-        yield {
-            "type": "wait_user",
-            "node": result.pending_node_id,
-            "task_id": result.task_id,
-            "reason": result.stop_reason,
-        }
-
-
-async def _execute_workflow_raw(brain, slug, input="", tools=None, session_id="", mode=None):
-    """Run a multi-agent workflow one step at a time, YIELDING plain event dicts (no SSE framing).
-
-    Two callers:
-      - /workflows/run, when the owner presses Run in Studio (full permissions, sent on as SSE);
-      - the Kanban dispatcher, unattended, with tools=SAFE_FILE_TOOLS so agents only touch files
-        and the MCP set is isolated (strict, empty); a job that needs outside action stops for review.
-    tools=None means full access; a list narrows the tools and isolates MCP for safe background runs."""
-    workflow_file = _workflows_dir(brain) / f"{slug}.md"
-    if not workflow_file.exists():
-        yield {"type": "error", "content": "workflow not found"}
-        return
-    # The Phase 10 canary has allocation 0 by default, so the linear loop is usually the only path.
-    # A failure on the graph path must not sink the run: the linear runner takes over.
-    graph_spoke = False
-    try:
-        async for event in execute_workflow_graph(brain, slug, input, tools, session_id, mode):
-            graph_spoke = True
-            yield event
-    except Exception as exc:
-        print(f"[workflow graph] {type(exc).__name__}", file=sys.stderr)
-        if graph_spoke:
-            # The client already has events: running the linear path now would do the work a
-            # second time. Report and stop; the owner decides whether to run it again.
-            yield {
-                "type": "error",
-                "content": localefmt.chu(
-                    "Workflow dừng giữa chừng ở đường mới. Không tự chạy lại "
-                    "để tránh làm hai lần; bạn chạy lại nếu cần.",
-                    "The workflow stopped halfway on the new path. It will not rerun by itself "
-                    "to avoid doing the work twice; run it again if needed.",
-                ),
-            }
-            return
-    else:
-        if graph_spoke:
-            return
-    meta, _body = _read_md(workflow_file)
-    steps = meta.get("steps", []) or []
-    _prepare_vault_skills(str(_brain_root(brain)))
-    make_engine, agent_prompt, log_run, learn = _workflow_agent_helpers(brain, tools, mode)
-
-    yield {"type": "start", "workflow": meta.get("name", slug), "steps": len(steps)}
-    handed_on = ""
-    for index, step in enumerate(steps):
-
-        def event(kind, **fields):
-            # Every step event carries the step index right after its type.
-            return {"type": kind, "i": index, **fields}
-
-        agent_slug = step.get("agent", "")
-        verify_slug = (step.get("verify_agent") or "").strip()
-        retry_budget = int(step.get("max_retries", 1) or 0)
-        extra_tools = workflow_graph.step_tools(step)
-        agent_name, system_text, model, provider = agent_prompt(agent_slug, "workflow")
-        task_text = step.get("task", "")
-        task_text = task_text.replace("{{input}}", input or "").replace("{{prev}}", handed_on or "")
-        # The slug rides along so run history can tie the step to its agent.
-        opening = event("step_start", agent=agent_name)
-        opening.update({"agent_slug": agent_slug, "task": task_text})
-        yield opening
-
-        # Bits of the agent's own memory that fit this task (agent_recall.py).
-        recalled = await asyncio.to_thread(_agent_recall_block, brain, agent_slug, task_text)
-        attempt_text = recalled + task_text
-        output = ""
-        verified = None
-        attempt = 0
-        reason = ""
-        failure = ""  # why the step broke; stays "" while it works
-        plan_reset: dict = {}  # when the step ran into a used-up plan, the moment it resets
-        while True:
-            output = ""
-            engine_error = ""
-
-            def build_engine():
-                # A test reads these two lines whole, so the formatter leaves them as written.
-                # fmt: off
-                return make_engine(system_text, model, provider, extra_tools,
-                                   **_step_reasoning_kw(agent_prompt, agent_slug))
-                # fmt: on
-
-            # The agent runs on its own model. `_step_run` builds the engine itself, so a plan card
-            # that lost its sign-in runs the step again somewhere else (2026-11-12).
-            async for ev in _step_run(build_engine, attempt_text):
-                ev_kind = ev["type"]
-                if ev_kind == "final":
-                    output = ev.get("content") or output
-                elif ev_kind == "text":
-                    yield event("step_text", content=ev["content"])
-                elif ev_kind == "tool_call":
-                    yield event("step_tool", tool=ev["name"])
-                elif ev_kind == "error":
-                    engine_error = ev["content"] or engine_error
-                    yield event("step_error", content=ev["content"])
-
-            # Settle here, before any check, whether the step broke. An engine error once slid on
-            # to `step_done`, so a dead step got a green tick and its raw error became the
-            # workflow's result; asking a verifier about a used-up plan also wasted a turn.
-            exhausted = _loi_het_luot_cua_buoc(output, engine_error, provider, agent_name)
-            failure = exhausted or engine_error
-            if failure:
-                plan_reset = _step_subscription_limit(output, engine_error, provider)
-                break
-            if not verify_slug:
-                break
-
-            # A SECOND agent checks the result on its own model, assuming it is wrong.
-            checker_name, checker_body, checker_model, checker_provider = agent_prompt(
-                verify_slug, "workflow"
-            )
-            yield event("step_verify", agent=checker_name, attempt=attempt)
-            # The rubric text is shared with the graph path.
-            check_system, check_prompt = verify_rubric.step_verifier(
-                checker_body, task_text, output
-            )
-            # fmt: off
-            checker = make_engine(check_system, checker_model, checker_provider,
-                                  **_step_reasoning_kw(agent_prompt, verify_slug))
-            # fmt: on
-            check_answer, check_error = await _collect_verifier(checker, check_prompt)
-            passed, reason, fixes = _workflow_verdict(check_answer, check_error)
-            yield event("step_verify_result", passed=passed, reason=reason, attempt=attempt)
-            log_run(verify_slug, f"[kiểm chứng bước của {agent_name}] {task_text}", check_answer)
-            verified = passed
-            if passed or attempt >= retry_budget:
-                break
-            attempt += 1
-            yield event("step_retry", attempt=attempt)
-            # Evaluator-optimizer: the next try SEES the last result and the feedback and improves
-            # on it, rather than a blind redo that tends to make the same mistake again.
-            attempt_text = verify_rubric.step_retry(task_text, output, reason, fixes)
-
-        if failure:
-            # A broken step ends the WHOLE run: no `step_done`, no `done`, and nothing passed on as
-            # {{prev}}. `error` carries `i` and `agent` so the chat can name the broken step and
-            # who ran it. When the engine sent no `step_error` (the used-up plan case) one is sent
-            # first: it stores the reason on the step row of the run store and stops Studio's
-            # spinner for that step. Consumers overwrite a single field, so nothing counts twice.
-            if failure != engine_error:
-                yield event("step_error", content=failure)
-            closing = event("error", agent=agent_name, content=failure)
-            if plan_reset:
-                closing["limit"] = plan_reset  # the Kanban queue waits for this reset
-            yield closing
-            return
-        # Lessons come out of the text (into memory) before it is logged or passed on as {{prev}}.
-        output = learn(agent_slug, output)
-        if verified is False:
-            # The last retry still failed its check. This used to count as done, ending the run as
-            # "done" with the verdict lost; now the run stops and goes to a person.
-            log_run(agent_slug, task_text, output)
-            message = _verify_failed_message(index + 1, agent_name, attempt + 1, reason)
-            yield event("step_error", content=message)
-            yield event("error", agent=agent_name, content=message, needs_input=True)
-            return
-        handed_on = output
-        yield event("step_done", agent=agent_name, output=output, verified=verified)
-        log_run(agent_slug, task_text, output)
-    yield {"type": "done", "result": handed_on}
-
-
-async def execute_workflow(brain, slug, input="", tools=None, session_id="", source="other",
-                           input_luu=None, mode=None):
+async def execute_workflow(
+    brain, slug, input="", tools=None, session_id="", source="other", input_luu=None, mode=None
+):
     """Run a workflow AND record its history; every caller (Partners, Kanban, reminders) comes here.
-    `source` (web | kanban | reminder | loop | other) is only for filtering the history later.
-
-    `input_luu`: the text to RECORD when it differs from what the engine receives. Automatic
-    context (documents attached to the chat, pinned file contents) must reach the engine but is
-    not what the user typed; stored as-is, the history would show a wall of documents instead of
-    the request. None records exactly what the engine got."""
-    workflow_file = _workflows_dir(brain) / f"{slug}.md"
-    if not workflow_file.exists():
-        yield {"type": "error", "content": "workflow not found"}
-        return
-    meta, _body = _read_md(workflow_file)
-    title = meta.get("name", slug)
-    if source in _WORKFLOW_UNATTENDED_SOURCES and workflow_graph.workflow_status(meta) != "active":
-        # The status was never read here before, so a workflow the owner had switched off still
-        # ran from Kanban or a reminder.
-        yield {"type": "error", "needs_input": True,
-               "content": localefmt.chu(
-                   f"Quy trình '{title}' đang tắt nên không chạy nền. "
-                   "Bật nó ở trang Cộng sự rồi chạy lại việc này.",
-                   f"The workflow '{title}' is switched off, so it does not "
-                   "run in the background. Switch it on in Studio, then rerun this job.")}
-        return
-    recorded_input = input if input_luu is None else input_luu
-    events = _execute_workflow_raw(brain, slug, input, tools, session_id, mode)
-    async for ev in _ghi_lich_su(events, brain=_brain_key(brain), slug=slug, name=title,
-                                 input=recorded_input, source=source, session_id=session_id):
-        yield ev
-
-
-async def execute_workflow_resume(brain, slug, task_id, node_id, code, tools=None,
-                                  session_id="", source="other", mode=None):
-    """Continue a run waiting for approval, recording into the SAME `waiting` history row."""
-    import workflow_runs
-    waiting = workflow_runs.get_store().tim_theo_task(task_id) or {}
-    workflow_file = _workflows_dir(brain) / f"{slug}.md"
-    meta = _read_md(workflow_file)[0] if workflow_file.exists() else {}
-    events = _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tools, session_id, mode)
-    async for ev in _ghi_lich_su(events, brain=_brain_key(brain), slug=slug, name=meta.get("name", slug),
-                                 input=waiting.get("input", ""), source=source,
-                                 session_id=session_id or waiting.get("session_id", ""),
-                                 run_id=waiting.get("id")):
+    `source` (web | kanban | reminder | loop | other) only filters the history later. `input_luu` is the
+    text to record when it differs from what the engine receives (workflow_runner.run_and_record)."""
+    async for ev in workflow_runner.run_and_record(brain, slug, input, tools, session_id, source,
+                                                   input_luu, mode):
         yield ev
 
 
