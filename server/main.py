@@ -1728,424 +1728,49 @@ for _p in (BRAINS_DIR, OBSIDIAN_VAULT_PATH):
         pass
 
 
-# ---- Static file fingerprints: catching "new server, old browser" -------------------------------------------------
-# Real case: a fix for picking several files at once had shipped, yet the browser still ran the OLD sessions-ui.js
-# while the label beside it was NEW. The i18n dictionary is fetched with `cache: no-cache`, the JS files carry
-# `?v=<version>` with a one-year immutable cache, so any cache layer that ignores the query string freezes the JS
-# for good, and nothing tells the user. Comparing version numbers is not enough (they matched here); the content
-# itself has to be compared. The server hashes each file with crc32 and dashboard/freshness.js compares that with
-# what the browser actually runs.
-_ASSET_FP: dict = {}          # relative path -> {"khoa": cache key, "crc": "xxxxxxxx"}
+# ---- The page, /stop and sign-in: routes/owner_auth.py -----------------------------------------------------------
+# Static fingerprints, `/`, `/app-version`, `/stop`, `/auth/status`, `/auth/setup` and `/auth/login` live there. The
+# register call stands where those routes were (route order is pinned). The limit of the sign-in brake stays here:
+# tests lower it on main.
+import routes.owner_auth as owner_auth_routes  # noqa: E402
 
-
-def _asset_fp_one(rel: str) -> str:
-    """crc32 of one static file under dashboard/, "" when it cannot be read.
-
-    Cached per (mtime, size, minify switch), so repeated calls are cheap and a changed file is hashed again. The
-    bytes hashed are the ones the server SENDS (tinh_gon's minified copy, crc via zlib.crc32 there), because
-    freshness.js hashes what the browser received; hashing the disk file would flag every file as stale. A
-    comment-only edit therefore does not force a reload."""
-    try:
-        path = DASHBOARD_PATH / rel
-        st = path.stat()
-        key = (st.st_mtime_ns, st.st_size, tinh_gon.bat())
-        cached = _ASSET_FP.get(rel)
-        if cached and cached["khoa"] == key:
-            return cached["crc"]
-        crc = tinh_gon.ban_phuc_vu(path, rel)[1]
-        _ASSET_FP[rel] = {"khoa": key, "crc": crc}
-        return crc
-    except OSError:
-        return ""
-
-
-_STATIC_ASSET_RE = re.compile(r"/static/([\w./-]+\.(?:js|css))\?v=")
-
-
-def _asset_fps(html: str) -> dict:
-    """Map each .js/.css that index.html loads from /static/ to its crc32 (files that cannot be read are left out)."""
-    fingerprints = {}
-    for rel in sorted(set(_STATIC_ASSET_RE.findall(html))):
-        crc = _asset_fp_one(rel)
-        if crc:
-            fingerprints[rel] = crc
-    return fingerprints
-
-
-def _read_index_html() -> str:
-    return (DASHBOARD_PATH / "index.html").read_text(encoding="utf-8")
-
-
-@app.get("/app-version")
-async def app_version():
-    """App version plus static fingerprints, polled by freshness.js. Cheap and offline, unlike /version (which asks
-    GitHub with an 8-second timeout); keep the two separate."""
-    try:
-        html = _read_index_html()
-    except OSError:
-        html = ""
-    fingerprints = await asyncio.to_thread(_asset_fps, html)
-    return {"version": _app_version() or "0", "assets": fingerprints}
-
-
-def _stamp_asset_keys(html: str, fps: dict, ver: str) -> str:
-    """Rewrite each /static/ .js/.css URL's `?v=` to the file's fingerprint (see root()), or the app version when it
-    has none."""
-    def stamp(hit):
-        return hit.group(1) + "?v=" + (fps.get(hit.group(2)) or ver)
-
-    return re.sub(r'(/static/([\w./-]+\.(?:js|css)))\?v=[\w.]+', stamp, html)
-
-
-def _warm_bundle() -> None:
-    """Build the startup bundle exactly as root() will request it, so the first page load finds it ready
-    (static_bundle.py)."""
-    html = _read_index_html()
-    stamped = _stamp_asset_keys(html, _asset_fps(html), _app_version() or "0")
-    static_bundle.apply(stamped, DASHBOARD_PATH)
-
-
-@app.get("/")
-async def root():
-    html = _read_index_html()
-    ver = _app_version() or "0"
-    # Fingerprints first: they are found through `?v=`, which the stamping below rewrites. Worker thread, because the
-    # first call after start minifies every file (a few seconds on a one-core VPS).
-    fps = await asyncio.to_thread(_asset_fps, html)
-    # Cache keys per file fingerprint, not per app version. With one shared `?v=<version>` (and the one-year
-    # immutable header of the static middleware) every release made browsers fetch all ~42 assets again, which
-    # users felt as "slow after updating"; now only files that really changed get a new URL. The version is the
-    # fallback for files that cannot be hashed: a cache miss beats serving stale code. (Before that, hand-typed
-    # ?v=NN numbers were forgotten for dozens of releases and console.js stayed frozen in caches.)
-    html = _stamp_asset_keys(html, fps, ver)
-    # About 110 startup scripts go out as one bundle (static_bundle.py); naota-fresh then lists the bundle instead of
-    # the files inside it, so freshness.js checks exactly what the browser ran.
-    html, swap = await asyncio.to_thread(static_bundle.apply, html, DASHBOARD_PATH)
-    if swap:
-        fps = {path: crc for path, crc in {**fps, **swap}.items() if crc}
-    # /brand-logo is not under /static, so it is keyed here. Its key carries the version and the logo file's time:
-    # a new default logo or an uploaded one gets a new URL, and the long cache of /brand-logo?v=... means a reload on
-    # a shaky network no longer shows a broken logo. (The hand-typed number it replaced sat at 5 for dozens of
-    # releases.)
-    html = re.sub(r'/brand-logo(?:\?v=[\w.]+)?(?=")', "/brand-logo?v=" + _logo_stamp(ver), html)
-    # The mascot's picture as tab icon (dashboard.pet.image + favicon) is set in the page itself, so it shows from
-    # the first paint and on the login screen, not only once pet.js has run.
-    pet_icon = _pet_icon_file()
-    if pet_icon is not None:
-        html = re.sub(r'(<link rel="(?:icon|apple-touch-icon)" href=")/brand-logo\?v=[\w.]+',
-                      lambda hit: hit.group(1) + "/pet-icon?v=" + pet_icon.stem, html)
-    # Operator theme (STATE_DIR/branding/theme.css): kept outside the code tree, so it survives updates.
-    html = _inject_brand_theme(html)
-    # Version and fingerprints are embedded in the page itself. index.html is never cached, so this block is always
-    # right even when every script around it is stale, and that is what lets freshness.js notice. `up` is the
-    # server's age in seconds: the start-up screen warns that a fresh restart can take a little longer.
-    fresh = {"version": ver, "assets": fps, "up": int(time.time() - _PROCESS_STARTED)}
-    fresh_tag = ('<script id="naota-fresh" type="application/json">'
-                 + json.dumps(fresh, ensure_ascii=False) + "</script>\n</head>")
-    html = html.replace("</head>", fresh_tag, 1)
-    return HTMLResponse(html, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
-
-
-async def _stop_web_chat(session_id: str) -> "str | None":
-    """Stop one web chat (the dashboard's stopCurrent: the Stop button, /stop, a voice barge-in). The page sends it
-    over the socket and over HTTP, so the second call simply finds nothing left.
-
-    What it cancels:
-    - the running turn, marked as stopped, so messages typed during it do not start a turn of their own later
-      (`_start_steer_turn`), the way /stop on Telegram or Zalo drops the queue;
-    - this chat's pending naota_job op=then step and the follow-up of a background job started in the stopped turn
-      (tien_trinh_nen.drop_stopped_followups). Jobs of earlier turns, follow-up turns already queued and GitHub fix
-      rounds stay: Stop ends this turn, not the background work;
-    - a pending re-run after a quota reset, announced with the `resume` event a new message sends, so the
-      "will re-run at HH:MM" card goes away.
-
-    Returns the stopped turn's tag (for killing its engine processes), or None when nothing was running."""
-    sid = str(session_id or "").strip()
-    if not sid:
-        return None
-    running = _CHAT_RUNTIME.get_job(sid)
-    tag = _CHAT_RUNTIME.cancel_session(sid)
-    started = running.started if running else None
-    tien_trinh_nen.drop_stopped_followups(f"{WEB_CHAT_PREFIX}{sid}", since=started)
-    if limit_resume.REGISTRY.cancel(sid):
-        await _CHAT_RUNTIME.publish({"type": "resume", "session_id": sid, "state": "cancelled", "reason": "stopped"})
-    return tag
-
-
-@app.post("/stop")
-async def stop(payload: dict = Body(None)):
-    """The Stop button: end the running CHAT command, never metrics or background loops.
-
-    {"session_id": ...} is preferred and stops exactly that job, even one owned by an old web connection.
-    {"tag": "chat:..."} is still accepted for older clients; with neither, the whole "chat" family is stopped."""
-    body = payload or {}
-    session_id = str(body.get("session_id") or "").strip()
-    if session_id:
-        job_tag = await _stop_web_chat(session_id)
-        if not job_tag:
-            return {"ok": True, "cancelled": 0}
-        return {"ok": True, "cancelled": max(1, cancel_all(job_tag))}
-    # Only chat-family tags: this endpoint must not become a way to kill background loops or workflows.
-    requested = str(body.get("tag") or "").strip()
-    family = requested if requested.startswith("chat:") else "chat"
-    cancelled_jobs = _CHAT_RUNTIME.cancel_matching(family)
-    killed = cancel_all(family)
-    if cancelled_jobs:
-        killed = max(killed, len(cancelled_jobs))
-    return {"ok": True, "cancelled": killed}
-
-
-# ---- Sign-in: a single owner account, set on first use so a server on the Internet is not left open ---------------
-_TRUTHY_ENV = ("1", "true", "yes", "on")
-
-
-def _session_cookie(resp, token, request=None, remember=True):
-    """Attach the `naota_session` cookie. remember=False ("Keep me signed in" unticked) sends no max_age, so the
-    browser forgets it on close; the server-side half is config._SHORT_SESSION_IDLE.
-
-    Secure is off unless HTTPS is certain end to end. X-Forwarded-Proto is never trusted for it: some proxies
-    (Hostinger's http://host/PORT/ paths) serve plain HTTP, the browser would never send a Secure cookie back, and
-    the owner would loop on the sign-in page. Two things switch it on: NAOTA_SECURE_COOKIE=1, or a request whose Host
-    is the configured custom domain (that traffic only arrives through Caddy's on-demand TLS)."""
-    secure = os.getenv("NAOTA_SECURE_COOKIE", "").strip().lower() in _TRUTHY_ENV
-    if request is not None and not secure:
-        try:
-            req_host = (request.headers.get("host", "") or "").split(":")[0].strip().lower()
-            domain = (cfgmod.read_settings().get("domain", {}) or {}).get("custom", "").strip().lower()
-            secure = bool(domain) and req_host == domain
-        except Exception:
-            pass
-    lifetime = 30 * 86400 if remember else None
-    resp.set_cookie("naota_session", token, httponly=True, samesite="lax",
-                    secure=secure, max_age=lifetime, path="/")
-    return resp
-
-
-def _sec(request, event: str, **kw) -> None:
-    """Write one security_log entry, tagged with the caller's address and browser."""
-    try:
-        addr, agent = security_log.request_meta(request)
-        security_log.record(event, ip=addr, ua=agent, **kw)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[security_log] {event}: {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-def _new_login_session(request, user: str = "", how: str = "", remember: bool = True) -> str:
-    """Open a session after a successful sign-in and log the device; a network never seen before raises an alert."""
-    addr, agent = security_log.request_meta(request)
-    token = cfgmod.new_session(addr, agent, remember=remember)
-    try:
-        event = "login_new_network" if security_log.note_login_network(addr) else "login_ok"
-        security_log.record(event, ip=addr, ua=agent, user=user, detail=how)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[security_log] login: {type(exc).__name__}: {exc}", file=sys.stderr)
-    return token
-
-
-def _env_bat(ten: str) -> bool:
-    """True when an environment flag is set to 1/true/yes/on. Only used for UI hints, never as a guard."""
-    return (os.getenv(ten, "") or "").strip().lower() in _TRUTHY_ENV
-
-
-def _settings_with_env_admin():
-    """Current settings, after restoring the admin account from the environment when no password is on file."""
-    cfg = cfgmod.read_settings()
-    if not cfgmod.auth_enabled(cfg) and cfgmod.restore_admin_from_env():
-        cfg = cfgmod.read_settings()
-    return cfg
-
-
-def _auth_error(status: int, vi: str, en: str, **extra):
-    """A JSON refusal `{"ok": False, ...extra, "error": <localised text>}` with the given status."""
-    return JSONResponse({"ok": False, **extra, "error": localefmt.chu(vi, en)}, status_code=status)
-
-
-def _too_many_attempts():
-    return _auth_error(429, "Quá nhiều lần sai - thử lại sau ít phút.",
-                       "Too many failed attempts - try again in a few minutes.")
-
-
-def _wrong_current_password():
-    return _auth_error(401, "Sai mật khẩu hiện tại.", "Wrong current password.")
-
-
-def _password_too_short():
-    return _auth_error(400, "Mật khẩu tối thiểu 8 ký tự", "Password must be at least 8 characters")
-
-
-@app.get("/auth/status")
-async def auth_status(request: Request):
-    settings = _settings_with_env_admin()
-    has_password = cfgmod.auth_enabled(settings)
-    forced = cfgmod.require_login()
-    # Signed in means a real session, or a local install that neither forces login nor has a password yet.
-    authed = cfgmod.valid_session(request.cookies.get("naota_session", "")) or not (has_password or forced)
-    two_factor = cfgmod.totp_enabled(settings)
-    return {
-        "needs_setup": not has_password,
-        "auth_required": has_password or forced,
-        "require_login": forced,
-        "authed": authed,
-        # The password vanished after an owner existed: the account form is closed here (see auth_setup), so the
-        # dashboard shows sign-in with the way back rather than a form that can only refuse.
-        "setup_locked": not has_password and cfgmod.setup_locked(settings) and not _on_this_machine(request),
-        # Revealing 2FA is deliberate: the sign-in page must know whether to ask for a code, and anyone learns it
-        # after one password attempt anyway. Recovery codes left are only told to a signed-in owner.
-        "totp_enabled": two_factor,
-        # 2FA is on in the file but its secret cannot be decrypted (lost or changed .secret_key). Same reasoning;
-        # the owner must see it at once instead of thinking 2FA quietly switched itself off.
-        "totp_broken": cfgmod.totp_hong(settings),
-        "totp_recovery_left": cfgmod.totp_recovery_left(settings) if authed else None,
-        # install.sh may write NAOTA_SETUP_2FA=1 when the installer chose 2FA: a hint to open that screen, no more.
-        "totp_suggested": _env_bat("NAOTA_SETUP_2FA") and not two_factor,
-        "username": settings.get("auth", {}).get("username", "") if authed else "",
-    }
-
-
-@app.post("/auth/setup")
-async def auth_setup(request: Request, username: str = Form(...), password: str = Form(...),
-                     setup_token: str = Form("")):
-    settings = _settings_with_env_admin()
-    if cfgmod.auth_enabled(settings):
-        return _auth_error(400, "Đã có tài khoản - hãy đăng nhập.", "An account already exists - please sign in.")
-    owner = username.strip() or "admin"
-    # Happened twice in real use: the password disappeared from settings.json, this public form then looked like a
-    # fresh install, and a stranger made an account through Cloudflare. After an owner has existed, only a browser
-    # on the machine itself (no tunnel or proxy hop) may make the next one, or any device for 24 hours after the
-    # owner ran tools/reset_auth.py. A set NAOTA_ADMIN_PASSWORD has already restored the account above.
-    if cfgmod.setup_locked(settings) and not _on_this_machine(request):
-        _sec(request, "setup_blocked", user=(username or "").strip()[:80],
-             detail="no password on file but an owner account existed; the form only opens on the machine itself")
-        return _auth_error(
-            403,
-            "Máy này đã có chủ nhưng mật khẩu đang bị mất, nên không tạo tài khoản mới từ đây được. Chủ máy lấy lại "
-            "quyền bằng một trong hai cách: đặt NAOTA_ADMIN_PASSWORD (Environment của VPS hoặc tệp .env) rồi khởi "
-            "động lại Naota, hoặc chạy python tools/reset_auth.py trên máy chủ rồi đặt mật khẩu mới trong vòng 24 "
-            "giờ.",
-            "This Naota already has an owner but the password is missing, so a new account cannot be created from here. "
-            "The owner gets back in either way: set NAOTA_ADMIN_PASSWORD (the VPS Environment or the .env file) and "
-            "restart Naota, or run python tools/reset_auth.py on the server and set a new password within 24 hours.",
-            setup_locked=True)
-    # The first account needs only a name and password (the old setup code is gone; 2FA is the next layer).
-    # `setup_token` is still accepted and ignored so older clients do not break.
-    password = cfgmod.clean_password(password)
-    if len(password) < 8:
-        return _password_too_short()
-    pw_hash, salt = cfgmod.hash_password(password)
-    # A 2FA block kept by /auth/disable comes back into force with the new password.
-    settings["auth"] = {**cfgmod.kept_totp(settings), "username": owner, "password_hash": pw_hash, "salt": salt}
-    cfgmod.write_settings(settings)
-    cfgmod.clear_setup_reopen()
-    _sec(request, "setup", user=owner)
-    token = _new_login_session(request, owner, "setup")
-    return _session_cookie(JSONResponse({"ok": True}), token, request)
-
-
-# Brute-force brake on sign-in: failures are counted per address, which is locked for a while after too many.
-_LOGIN_FAILS = {}        # address -> [failures so far, locked until (epoch seconds)]
 _LOGIN_MAX_FAILS = 8
-_LOGIN_LOCK_SEC = 300
 
+owner_auth_routes.register(app, owner_auth_routes.OwnerAuthDeps(
+    dashboard_path=lambda: DASHBOARD_PATH,
+    app_version=lambda: _app_version(),
+    logo_stamp=lambda ver: _logo_stamp(ver),
+    pet_icon_file=lambda: _pet_icon_file(),
+    inject_brand_theme=lambda html: _inject_brand_theme(html),
+    process_started=lambda: _PROCESS_STARTED,
+    chat_runtime=lambda: _CHAT_RUNTIME,
+    cancel_all=lambda tag: cancel_all(tag),
+    web_chat_prefix=lambda: WEB_CHAT_PREFIX,
+    on_this_machine=lambda request: _on_this_machine(request),
+    login_max_fails=lambda: _LOGIN_MAX_FAILS,
+    browser_session_refusal=lambda request: _doi_phien_that(request),
+))
+# Read as main.<name> by tests, by the auth routes below and by code further down.
+from routes.owner_auth import (  # noqa: E402,F401
+    _LOGIN_FAILS,
+    _asset_fps,
+    _auth_error,
+    _check_second_factor,
+    _login_fail,
+    _login_locked,
+    _new_login_session,
+    _password_too_short,
+    _sec,
+    _session_cookie,
+    _stop_web_chat,
+    _too_many_attempts,
+    _warm_bundle,
+    _wrong_current_password,
+    auth_setup,
+    stop,
+)
 
-def _login_locked(visitor):
-    record = _LOGIN_FAILS.get(visitor)
-    return bool(record) and record[1] > time.time()
-
-
-def _login_fail(visitor):
-    count, until = _LOGIN_FAILS.get(visitor) or [0, 0.0]
-    count += 1
-    if count >= _LOGIN_MAX_FAILS:
-        count, until = 0, time.time() + _LOGIN_LOCK_SEC
-    _LOGIN_FAILS[visitor] = [count, until]
-
-
-def _check_second_factor(settings, code: str):
-    """Check a 6-digit code, then a recovery code. Returns "totp", "recovery" or None for a wrong code."""
-    step = totp.kiem(cfgmod.totp_secret(settings), code, buoc_da_dung=cfgmod.totp_last_step(settings))
-    if step is not None:
-        cfgmod.totp_ghi_buoc(step)
-        return "totp"
-    if cfgmod.totp_dung_ma_khoi_phuc(code):
-        return "recovery"
-    return None
-
-
-@app.post("/auth/login")
-async def auth_login(request: Request, username: str = Form(...), password: str = Form(...),
-                     code: str = Form(""), remember: str = Form("1")):
-    """Sign in. `code` is only needed with 2FA on, and may be a 6-digit code or a recovery code.
-
-    `remember` is the "Keep me signed in on this device" box: "0" makes a session that ends with the browser (see
-    _session_cookie and config._SHORT_SESSION_IDLE); a missing value means "1", so older clients keep 30 days.
-
-    The password is checked before the code on purpose: the other way round, the code box would tell someone without
-    the password which accounts have 2FA.
-    """
-    # Counted per visitor as seen through Cloudflare and local proxies: counting per edge address let one stranger
-    # guessing through an edge lock out the owner who came through the same edge.
-    visitor = security_log.client_ip(request) or "?"
-    if _login_locked(visitor):
-        _sec(request, "login_locked", user=username)
-        return _too_many_attempts()
-    settings = _settings_with_env_admin()
-    if not cfgmod.auth_enabled(settings):
-        return {"ok": True, "note": localefmt.chu("auth chưa bật", "auth is not enabled")}
-    name_ok = cfgmod.username_matches(username, settings)
-    if not (name_ok and cfgmod.verify_password(password, settings)):
-        _sec(request, "login_fail", user=username, detail="wrong password" if name_ok else "unknown username")
-        _login_fail(visitor)
-        await asyncio.sleep(0.5)   # slows online guessing down
-        message = localefmt.chu("Sai tài khoản hoặc mật khẩu.", "Wrong username or password.")
-        # On servers that set the account from the environment (Docker, Hostinger) a reset also renames the login to
-        # NAOTA_ADMIN_USER (default "admin"), easy to miss if the account began under another name. The default is
-        # in the public docs, so saying it gives nothing away.
-        if isinstance((settings.get("auth") or {}).get("env_applied"), dict):
-            message += " " + localefmt.chu(
-                "Máy chủ này đặt tài khoản qua biến môi trường: tên đăng nhập là NAOTA_ADMIN_USER (mặc định admin), "
-                "mật khẩu là NAOTA_ADMIN_PASSWORD của lần Redeploy gần nhất.",
-                "This server sets the account from its environment: the username is NAOTA_ADMIN_USER (default admin) "
-                "and the password is NAOTA_ADMIN_PASSWORD from the last redeploy.")
-        return JSONResponse({"ok": False, "error": message}, status_code=401)
-    # A broken 2FA key (on in the file, secret undecryptable) still asks for a code: failing closed, only hashed
-    # recovery codes can pass. This branch once failed open, so 2FA vanished exactly when the owner trusted it.
-    key_broken = cfgmod.totp_hong(settings)
-    two_factor = key_broken or cfgmod.totp_enabled(settings)
-    if two_factor:
-        typed = (code or "").strip()
-        if not typed:
-            # needs_2fa makes the page show the code box. Not a failed attempt: nothing was typed yet, and counting
-            # it would lock the owner out after opening the sign-in page a few times.
-            if key_broken:
-                return _auth_error(401, "Máy chủ không giải mã được khoá 2FA - nhập MÃ KHÔI PHỤC để vào.",
-                                   "The server cannot decrypt the 2FA key - enter a RECOVERY CODE to sign in.",
-                                   needs_2fa=True)
-            return _auth_error(401, "Nhập mã xác thực 2 lớp.", "Enter your two-factor code.", needs_2fa=True)
-        outcome = _check_second_factor(settings, typed)
-        if outcome == "recovery":
-            left = cfgmod.totp_recovery_left()
-            print(f"[auth] đăng nhập bằng MÃ KHÔI PHỤC, còn {left} mã", file=sys.stderr)
-            _sec(request, "login_recovery_code", user=username, detail=f"recovery codes left={left}")
-        elif outcome is None:
-            _sec(request, "login_2fa_fail", user=username)
-            _login_fail(visitor)
-            await asyncio.sleep(0.5)
-            if key_broken:
-                return _auth_error(
-                    401,
-                    "Khoá 2FA trên máy chủ không giải mã được (file .secret_key đổi/mất?) nên mã 6 số KHÔNG dùng được "
-                    "- chỉ MÃ KHÔI PHỤC vào được. Mất cả mã khôi phục thì SSH vào server xoá khối auth.totp trong "
-                    "settings.json.",
-                    "The 2FA key on the server cannot be decrypted (was the .secret_key file changed or lost?), so "
-                    "6-digit codes do NOT work - only a RECOVERY CODE gets you in. If the recovery codes are lost "
-                    "too, SSH into the server and delete the auth.totp block in settings.json.",
-                    needs_2fa=True)
-            return _auth_error(401, "Mã xác thực không đúng hoặc đã dùng rồi.",
-                               "The code is wrong or has already been used.", needs_2fa=True)
-    _LOGIN_FAILS.pop(visitor, None)
-    keep = str(remember or "").strip().lower() not in ("0", "false", "no", "off")
-    token = _new_login_session(request, username.strip(), "password+2fa" if two_factor else "password", keep)
-    return _session_cookie(JSONResponse({"ok": True}), token, request, remember=keep)
+root = owner_auth_routes.root   # the page route, called as main.root() by tests
 
 
 # ---- Two-factor sign-in: start / confirm / turn off ----
@@ -2463,1088 +2088,170 @@ async def auth_disable(request: Request, password: str = Form(""), code: str = F
     return {"ok": True}
 
 
-# ---- Security tab of the Account page ----
-# Browser session only, like /auth/2fa/*: a leaked API token must not list or sign out the owner's devices.
-_SIGN_IN_EVENTS = ("login_ok", "login_new_network")
-_FAILED_SIGN_IN_EVENTS = ("login_fail", "login_2fa_fail", "login_locked")
+# ---- Security tab of the Account page: the second router of routes/owner_auth.py ----------------------------------
+owner_auth_routes.register_security(app)
 
 
-@app.get("/auth/security")
-async def auth_security(request: Request, limit: int = 100):
-    """All the Security tab shows: account state, signed-in devices and the security log."""
-    if (refusal := _doi_phien_that(request)) is not None:
-        return refusal
-    settings = cfgmod.read_settings()
-    events = security_log.recent(max(1, min(int(limit or 100), 500)))
-    week_ago = time.time() - 7 * 86400
+# ---- Model providers, the cards of the Models page: provider_cards.py ------------------------------------------------
+import provider_cards  # noqa: E402
 
-    def first_of(kinds):
-        return next((ev for ev in events if ev.get("event") in kinds), None)
-
-    recent_failures = [ev for ev in events
-                       if ev.get("event") in _FAILED_SIGN_IN_EVENTS and float(ev.get("ts") or 0) >= week_ago]
-    return {
-        "ok": True,
-        "username": (settings.get("auth") or {}).get("username", ""),
-        "has_password": cfgmod.auth_enabled(settings),
-        "totp_enabled": cfgmod.totp_enabled(settings),
-        "totp_broken": cfgmod.totp_hong(settings),
-        "public": cfgmod.require_login(),
-        "env_password_set": bool(cfgmod.clean_password(os.getenv("NAOTA_ADMIN_PASSWORD", ""))),
-        "reset_2fa_env_set": bool(str(os.getenv("NAOTA_RESET_2FA", "") or "").strip()),
-        "tokens": len(cfgmod.list_api_tokens()),
-        "sessions": cfgmod.list_sessions(request.cookies.get("naota_session", "")),
-        "last_login": first_of(_SIGN_IN_EVENTS),
-        "fails_7d": len(recent_failures),
-        "outside_change": first_of(("auth_changed_outside",)),
-        "events": events,
-    }
-
-
-@app.post("/auth/sessions/revoke")
-async def auth_sessions_revoke(request: Request, id: str = Form(""), others: str = Form("")):
-    """Sign out one device (`id` from /auth/security) or, with `others=1`, every device except this one. No
-    password: ending sessions only removes access, it never grants any."""
-    if (refusal := _doi_phien_that(request)) is not None:
-        return refusal
-    current = request.cookies.get("naota_session", "")
-    if others:
-        ended = cfgmod.other_session_count(current)
-        cfgmod.clear_sessions(keep=current)
-        _sec(request, "sessions_revoked", detail=f"all other devices ({ended})")
-        return {"ok": True, "ended": ended}
-    if not id:
-        return _auth_error(400, "Thiếu thiết bị cần đăng xuất.", "No device given.")
-    if current and cfgmod.session_id(current) == id:
-        return _auth_error(400, "Đây là thiết bị đang dùng: bấm Đăng xuất.",
-                           "This is the device you are using: use Log out.")
-    dropped = cfgmod.drop_session_by_id(id)
-    if dropped:
-        _sec(request, "sessions_revoked", detail=f"one device ({id[:8]})")
-    return {"ok": dropped, "ended": 1 if dropped else 0}
-
-
-# ---- Model providers (the cards of the Models page) -----------------------------------------------------------------
-# Every provider gets the same Naota toolkit (hub MCP, brain file tools, skills). What differs is the road a turn
-# takes and whether it may run machine commands:
-#   kind "cli"    plan binaries (Claude Code, Grok Build, Antigravity): native MCP plus a shell
-#   kind "oauth"  ChatGPT through Codex: native MCP, Codex's own MCP store, a shell
-#   kind "api"    key-based endpoints: MCP through the hub inside the tool loop (_api_stream_mcp), vault tools
-# `kind` describes a capability, not a vendor: code asking "is this a plan brain with real tools?" tests
-# `kind in ("cli", "oauth")` (fast path, context budget, plan labels); code that needs one exact engine compares the
-# provider id, the way the chat branch does for openai-oauth.
-def _provider_card(pid, label, kind, key_field=None, catalog_key=None, models=()):
-    """One PROVIDER_DEFS row. The catalog key defaults to the provider id; `models` is the offline fallback list."""
-    return {"id": pid, "label": label, "kind": kind, "key_field": key_field,
-            "catalog_key": catalog_key or pid, "default_models": list(models)}
-
-
-# Newest Claude ids, shared by the plan card (after its aliases) and the Anthropic API card.
-_CLAUDE_FULL_IDS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
-                    "claude-fable-5-1", "claude-opus-5", "claude-sonnet-5",
-                    "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5")
-
-# Order here is the order of the cards on the Models page.
-PROVIDER_DEFS = [
-    # Claude Code. Its list is only used when the `claude` binary's own catalog cannot be read and there is no
-    # API key: aliases first (they always point at the newest model of a line), then full ids so
-    # `_claude_api_model` can translate an alias into a real name.
-    _provider_card("anthropic-cli", "Claude Code", "cli", catalog_key="claude",
-                   models=("fable", "opus", "sonnet", "haiku") + _CLAUDE_FULL_IDS),
-    # ChatGPT plan: the Codex app-server's model/list is the truth, so nothing is pinned here.
-    _provider_card("openai-oauth", "OpenAI OAuth (ChatGPT)", "oauth"),
-    # Grok Build runs on an existing SuperGrok / X Premium+ plan and signs in from the dashboard even on a VPS
-    # (`grok login --device-auth` prints a link and a code), so its card has a real sign-in button. Antigravity is
-    # Google's replacement for the retired Gemini CLI and offers the Antigravity IDE lineup (Claude included).
-    # Both lists stay empty on purpose: /provider/models asks the CLI, since a hand-copied table of model names
-    # goes stale without anyone noticing.
-    _provider_card("grok-cli", "xAI Grok Build CLI", "cli"),
-    _provider_card("antigravity-cli", "Google Antigravity CLI", "cli"),
-    _provider_card("openrouter", "OpenRouter", "api", "openrouter_key", models=("openai/gpt-4o-mini",)),
-    _provider_card("anthropic-api", "Anthropic (API)", "api", "anthropic_api_key", models=_CLAUDE_FULL_IDS),
-    _provider_card("openai", "OpenAI (ChatGPT API)", "api", "openai_api_key",
-                   models=("gpt-4o", "gpt-4o-mini", "o3-mini")),
-    _provider_card("gemini", "Google Gemini (API)", "api", "gemini_api_key",
-                   models=("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")),
-    _provider_card("groq", "Groq (API)", "api", "groq_api_key", models=("openai/gpt-oss-120b", "qwen3-32b")),
-    # OpenAI-compatible endpoint; this list is the offline fallback, /provider/models asks DeepSeek live.
-    _provider_card("deepseek", "DeepSeek (API)", "api", "deepseek_api_key",
-                   models=("deepseek-flash", "deepseek-v4-pro")),
-    # Ollama Cloud. The live list comes from /provider/models because Ollama's catalogue keeps moving.
-    _provider_card("ollama", "Ollama Cloud", "api", "ollama_key"),
-    # Ollama on the owner's own machine. What it needs is an address (`model.ollama_local_endpoint`), not a key,
-    # and its card lives on the Local Model tab rather than in the cloud grid.
-    _provider_card("ollama-local", "Ollama (Local)", "api"),
-    # Any OpenAI Chat Completions endpoint (LiteLLM, vLLM, key-rotating proxies). Address in
-    # `model.openai_compat_base`, the key may be empty, models are read live from {base}/models.
-    _provider_card("openai-compat", "OpenAI Compatible", "api", "openai_compat_key"),
-    # Gateways speaking the Anthropic Messages API (Claude resellers, the "anthropic" endpoints of DeepSeek, Kimi,
-    # MiniMax). Same Messages code as anthropic-api, sent to `model.anthropic_compat_base`; the list holds what
-    # /models returned or the names the owner typed, since many gateways have no /v1/models.
-    _provider_card("anthropic-compat", "Anthropic Compatible", "api", "anthropic_compat_key"),
-    # Muse (Meta, muse.ai), connected by pasting an account cookie. Requests go through Muse Gateway
-    # (server/muse.py), which keeps the accounts; Naota stores only its address and admin key.
-    _provider_card("muse", "Muse", "api", "muse_key", models=(muse.MODEL,)),
-]
-
-_PROVIDER_KEY_FIELDS = tuple(card["key_field"] for card in PROVIDER_DEFS if card.get("key_field"))
-# Cards reached through one endpoint rather than an account: at most one key, never an account list.
-_ROUTING_SINGLE_KEY = ("openai-compat", "anthropic-compat", "ollama-local", "muse")
-
-
-def _card_label(p: dict) -> str:
-    """The title of a card on the Models page. The Anthropic-compatible gateway card is shown as
-    "Claude Compatible"; every other card (the OpenAI-compatible one included) uses its own label."""
-    if p.get("id") == adv_keys.ANTHROPIC:
-        return "Claude Compatible"
-    return p.get("label") or p.get("id") or ""
-
-
-# Subscription plans: the quota belongs to the account, so the background order names each plan only once
-# (aux_engine follows the same rule).
-_ROUTING_PLAN_PROVIDERS = ("anthropic-cli", "openai-oauth", "grok-cli", "antigravity-cli")
-
-
-def _routing_key_fields() -> dict:
-    """Map provider id -> legacy key field, for the API cards that keep a list of keys (model_routing)."""
-    fields = {}
-    for card in PROVIDER_DEFS:
-        if card.get("key_field") and card["id"] not in _ROUTING_SINGLE_KEY:
-            fields[card["id"]] = card["key_field"]
-    return fields
-
-
-def _routing_defaults() -> dict:
-    """Starting settings of every card (spec 2.4.2). Plan and CLI cards keep the vendor's default model (""), an
-    API card starts on the first model shipped for it, OpenRouter on its free auto-pick (""). All start at
-    model_routing.DEFAULT_LEVEL; a model without reasoning levels still runs as "off"."""
-    def first_model(card):
-        if card["kind"] != "api" or card["id"] == "openrouter":
-            return ""
-        return (card.get("default_models") or [""])[0]
-
-    return {card["id"]: {"model": first_model(card), "reasoning": model_routing.DEFAULT_LEVEL}
-            for card in PROVIDER_DEFS}
-
-
-def _routing_connected_ids(cfg) -> list:
-    """Ids of the signed-in cards, in PROVIDER_DEFS order, using the flags the Models page shows. A plan card whose
-    binary is not installed is left out, since it could not run a turn."""
-    try:
-        view = _providers_view(cfg)
-    except Exception as exc:  # noqa: BLE001 - startup must survive a broken check
-        print(f"[routing] connected providers: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return []
-    return [card["id"] for card in view if card.get("configured") and card.get("cli_found") is not False]
-
-
-def _routing_order(mcfg, connected=None) -> list:
-    """Cards a turn tries in turn until one can run: the saved order, followed by any card signed in after it was
-    saved, exactly as the Models page draws it (`_routing_view`).
-
-    Why the tail matters: with Claude Code and ChatGPT signed out and only Antigravity signed in, bots and background
-    jobs never reached Antigravity, because only adding an API key extends the saved order and `agy` signs in
-    outside Naota. A missing or unknown signed-in list leaves the saved order untouched."""
-    return model_routing.order(mcfg or {}, connected or None)
-
+provider_cards.configure(provider_cards.ProviderCardsDeps(
+    providers_view=lambda cfg: _providers_view(cfg),
+    routing_connected_ids=lambda cfg: _routing_connected_ids(cfg),
+    set_main_model=lambda *a, **k: _set_main_model(*a, **k),
+    find_claude_cli=lambda: find_claude_cli(),
+    write_codex_profile=lambda *a, **k: _write_codex_profile(*a, **k),
+    agent_providers=lambda: AGENT_PROVIDERS,
+    telegram_sessions=lambda: _TG_SID_MAP,
+))
+from provider_cards import (  # noqa: E402,F401
+    PROVIDER_DEFS,
+    _PROVIDER_KEY_FIELDS,
+    _ROUTING_PLAN_PROVIDERS,
+    _ROUTING_SINGLE_KEY,
+    _aux_model,
+    _aux_swap,
+    _aux_swap_spec,
+    _card_label,
+    _effective_main,
+    _provider_def,
+    _providers_view,
+    _routing_connected_ids,
+    _routing_key_fields,
+    _routing_key_saved,
+    _routing_migrate,
+    _routing_order,
+    _set_main_model,
+    _side_work_paused,
+    _sync_legacy_engine,
+    _tg_dat_model,
+)
 
 # aux_engine cannot import main, so background swaps get these two hooks (same counting of new cards).
 aux_engine.CONNECTED_IDS = lambda cfg: _routing_connected_ids(cfg)
 aux_engine.LINK_EFFORT = lambda eng, prov, level: _link_effort(eng, prov, level)
 
 
-def _routing_telegram_chat_keys(cfg) -> list:
-    """The owner's Telegram chats: ids from the settings, then each chat the bot remembers, minus customer bots."""
-    configured = tg_parse_ids((cfg.get("telegram") or {}).get("chat_id", ""))
-    remembered = [str(key) for key in list(_TG_SID_MAP.keys())]
-    owner_chats = [key for key in remembered if not key.startswith("bot:") and "@" not in key]
-    return [str(chat) for chat in configured] + owner_chats
+# ---- Background brains and Resonance glue: resonance_glue.py ---------------------------------------------------------
+# The goal store (_RESONANCE_STORE, rebound by _resonance_store), the evidence gate instance and the import-time hooks
+# stay here, in their old order.
+import resonance_glue  # noqa: E402
 
-
-def _routing_migrate(cfg) -> bool:
-    """Bring old settings to the current routing layout once (model_routing.migrate); True if cfg was changed."""
-    mcfg = cfg.setdefault("model", {})
-    if int(mcfg.get("routing_version") or 0) >= model_routing.ROUTING_VERSION:
-        return False
-    return model_routing.migrate(
-        mcfg,
-        connected_ids=_routing_connected_ids(cfg),
-        defaults=_routing_defaults(),
-        key_fields=_routing_key_fields(),
-        telegram_chat_keys=_routing_telegram_chat_keys(cfg),
-    )
-
-
-def _provider_def(pid):
-    for card in PROVIDER_DEFS:
-        if card["id"] == pid:
-            return card
-    return None
-
-
-def _effective_main(cfg):
-    """The MAIN model really in force: `model.main` when set, otherwise worked out from the legacy engine field so an
-    older config without `main` still routes to the right provider."""
-    mcfg = cfg.get("model", {})
-    chosen = mcfg.get("main") or {}
-    # A provider that has since been removed counts as unset. config already repairs this on read, but cfg can
-    # also come from tests, dedicated bots or a hand edit; falling back to the default brain beats handing one
-    # vendor's model name to another vendor's engine and failing silently.
-    if chosen.get("provider") and _provider_def(chosen["provider"]):
-        return {"provider": chosen["provider"], "model": chosen.get("model") or ""}
-    legacy = mcfg.get("engine")
-    if legacy == "openrouter":
-        return {"provider": "openrouter", "model": mcfg.get("openrouter_model") or ""}
-    if legacy == "anthropic-api":
-        return {"provider": "anthropic-api", "model": mcfg.get("claude_model") or ""}
-    return {"provider": "anthropic-cli", "model": mcfg.get("claude_model") or "opus"}
-
-
-def _card_signed_in(card, mcfg, oauth_on) -> bool:
-    """Whether one card counts as connected, without ever waiting on a CLI."""
-    pid = card["id"]
-    if card["kind"] == "oauth":
-        return oauth_on
-    if pid == "grok-cli":
-        # ~/.grok/auth.json is a real file (mode 0600), so reading it is cheap.
-        return bool(grok_cli.auth_status().get("connected"))
-    if pid == "antigravity-cli":
-        # `agy` keeps its session in the OS keyring, so only the CLI can tell. This runs inside the async
-        # GET /settings handler, and an unsigned `agy` waits on a keyboard menu: asking it here once froze the whole
-        # dashboard. auth_status_nen answers from a cache and refreshes it on a worker thread.
-        return bool(antigravity_cli.auth_status_nen().get("connected"))
-    if pid == "ollama-local":
-        # Connected means an address was saved; treating "no key field" as connected would list an empty card.
-        return bool((mcfg.get("ollama_local_endpoint") or "").strip())
-    if pid in adv_keys.PROVIDERS:
-        return bool(adv_keys.gateways(mcfg, pid))
-    if pid == muse.PROVIDER:
-        # An account was connected on this page and not disconnected since. `muse_key` proves nothing, the
-        # admin key may come from the gateway's own config.json.
-        return muse.connected(mcfg)
-    if card["key_field"] is None:
-        return True
-    return bool(mcfg.get(card["key_field"]))
-
-
-def _install_hint(binary_found, install_cmd, env_name) -> dict:
-    """Fields a plan card uses to say its binary is missing and how to install it."""
-    return {"cli_found": bool(binary_found), "cai_lenh": install_cmd, "cli_env": env_name,
-            "docker": deploy_info.deploy_mode() == "docker"}
-
-
-def _card_extras(item, card, cfg, mcfg, oauth) -> None:
-    """Add the provider-specific fields of one card in place."""
-    import plan_limits
-
-    pid = card["id"]
-    if card["kind"] == "oauth":
-        # The plan code is named by naota-store's plan-name catalog (no table in this code). Naota runs the ChatGPT
-        # sign-in itself (device code into ~/.codex), so "connected" does not prove the `codex` binary exists; a new
-        # install once showed a green card while every chat failed.
-        item.update({"account": oauth.get("account_id", ""),
-                     "plan": plan_limits.ten_goi(oauth.get("plan", ""), "codex")})
-        item.update(_install_hint(find_codex_cli(), "npm install -g @openai/codex", "NAOTA_CODEX_BIN"))
-    if pid == muse.PROVIDER:
-        # From a short-lived copy, never the network: this runs inside the request drawing the page, which asks
-        # /provider/muse/status afterwards. muse_base is the address saved here ("" means the default).
-        item.update({"muse": muse.cached_view(mcfg), "muse_base": str(mcfg.get("muse_base") or ""),
-                     "muse_models": muse.typed_models(mcfg)})
-    if pid == "grok-cli":
-        grok = grok_cli.auth_status()
-        item.update({
-            "cli_found": bool(grok_cli.find_grok_cli()),
-            "auth_method": grok.get("method", ""),
-            "account": grok.get("account", ""),
-            "plan": plan_limits.ten_goi(grok.get("plan", ""), "grok"),
-            "auth_error": grok.get("error", ""),
-            "cai_lenh": grok_cli.lenh_cai(),
-            "tu_cai": cli_autoinstall.state("grok"),   # installed by the Docker image at start
-            "dang_nhap": grok_cli.login_huong_dan(),
-            # The CLI owns ~/.grok/auth.json, but `grok logout` exists, so the card keeps a Disconnect button.
-            "auth_by_naota": False,
-        })
-    if pid == "antigravity-cli":
-        agy = antigravity_cli.auth_status_nen()   # cached, for the reason given in _card_signed_in
-        item.update({
-            "cli_found": bool(antigravity_cli.find_antigravity_cli()),
-            "auth_method": agy.get("method", ""),
-            "auth_error": agy.get("error", ""),
-            "cai_lenh": antigravity_cli.lenh_cai(),
-            "tu_cai": cli_autoinstall.state("agy"),
-            # The token sits in the OS keyring, out of Naota's hands. Since 05/11/2026 Disconnect runs the CLI's own
-            # sign-out when it has one, otherwise it switches the card off inside Naota (`naota_off`).
-            "auth_by_naota": False,
-            "naota_off": bool(agy.get("naota_off")),
-            # Sign-in happens in a terminal (see antigravity_cli.login_huong_dan); the card only shows the command.
-            "dang_nhap": antigravity_cli.login_huong_dan(),
-        })
-    if pid == "anthropic-cli":
-        # How the Claude Code plan authenticates and whether it carries background work. The warning is computed
-        # here, since only the server knows where the background model points. auth_token describes the long-lived
-        # token without ever including it.
-        item.update({
-            "auth_mode": claude_auth.che_do(cfg),
-            "auth_api_key_set": bool(claude_auth.api_key(cfg)),
-            "auth_token": claude_auth.token_info(cfg),
-            "auth_token_auto": claude_setup_token.supported(),
-            "auth_warning": claude_auth.canh_bao_neu_can(cfg),
-        })
-        # Same trap as Codex: without the `claude` binary the first chat turn dies.
-        item.update(_install_hint(find_claude_cli(), "npm install -g @anthropic-ai/claude-code", "NAOTA_CLAUDE_BIN"))
-
-
-def _providers_view(cfg):
-    mcfg = cfg.get("model", {})
-    catalog = mcfg.get("catalog", {}) or {}
-    main_provider = _effective_main(cfg).get("provider")
-    oauth = mcfg.get("openai_oauth") or {}
-    oauth_on = bool(oauth.get("access_token") or oauth.get("refresh_token"))
-    cards = []
-    for card in PROVIDER_DEFS:
-        item = {
-            "id": card["id"],
-            "kind": card["kind"],
-            "label": _card_label(card),
-            "needs_key": card["key_field"] is not None,
-            "configured": _card_signed_in(card, mcfg, oauth_on),
-            "models": catalog.get(card["catalog_key"]) or card.get("default_models", []),
-            "is_main": main_provider == card["id"],
-            # The Studio page offers only providers an assistant can really run on (AGENT_PROVIDERS), so it never
-            # shows a choice the server would quietly turn back into Claude.
-            "agent_ok": card["id"] in AGENT_PROVIDERS,
-        }
-        _card_extras(item, card, cfg, mcfg, oauth)
-        cards.append(item)
-    return cards
-
-
-def _set_telegram_model(cfg, provider, model):
-    """Pin the model of the Telegram channel; MAIN and the legacy fields stay as they are."""
-    cfg["model"]["telegram"] = {"provider": provider, "model": model or ""}
-
-
-def _tg_dat_model(cfg, provider, model, chat_key):
-    """A model picked inside Telegram pins only that chat (spec 2.5); MAIN, the web and other Telegram chats keep
-    following MAIN."""
-    model_routing.set_telegram_pin(cfg["model"], chat_key, provider, model)
-
-
-# Providers whose legacy `engine` value is their own id. The rest (Claude Code, and anything unknown) use "cli".
-_SAME_NAME_ENGINES = ("openrouter", "anthropic-api", "openai", "openai-oauth", "gemini", "antigravity-cli",
-                      "grok-cli", "groq", "deepseek", "ollama", "openai-compat", "anthropic-compat", "muse")
-
-
-def _set_main_model(cfg, provider, model):
-    """Make `provider`/`model` MAIN and keep the legacy fields (engine, claude_model, openrouter_model) in step for
-    the older chat and Telegram code."""
-    mcfg = cfg["model"]
-    # Every change of MAIN goes through here, so this is where the usage log gets its milestone: a brain swap is
-    # the sharpest bend in the token chart and needs a label to be explained a month later.
-    before = mcfg.get("main") or {}
-    if (before.get("provider"), before.get("model")) != (provider, model):
-        old_name = f"{before.get('provider') or ''}/{before.get('model') or ''}"
-        usage_saving.ghi_moc("model", f"{provider}/{model}", old_name, f"Đổi bộ não sang {model or provider}")
-    # MAIN is the first card of the usage order: picking a provider anywhere (composer chip, Telegram fallbacks,
-    # disconnects) moves its card to the top and leaves the rest in order.
-    model_routing.promote(mcfg, provider, model)
-    mcfg["main"] = {"provider": provider, "model": model}
-    mcfg["engine"] = provider if provider in _SAME_NAME_ENGINES else "cli"
-    if provider == "openrouter":
-        mcfg["openrouter_model"] = model
-    elif provider == "anthropic-api" or mcfg["engine"] == "cli":
-        mcfg["claude_model"] = model
-
-
-def _sync_legacy_engine(m) -> None:
-    """Rewrite the legacy engine fields from MAIN after the usage order or MAIN's card changed."""
-    chosen = m.get("main") or {}
-    if chosen.get("provider") and _provider_def(chosen["provider"]):
-        _set_main_model({"model": m}, chosen["provider"], chosen.get("model") or "")
-
-
-def _routing_key_saved(m, key_field, label: str = "") -> None:
-    """A key typed into a card's single key box (connect, change key) becomes that card's first account, and a card
-    connected for the first time joins the end of the usage order (spec 2.1.5). `label` is the name typed beside
-    the key on first connect, so the account is not left as a bare "Key 1"."""
-    name = str(label or "").strip()[:60]
-    card = next((c for c in PROVIDER_DEFS if c.get("key_field") == key_field), None)
-    if card is None:
-        return
-    pid = card["id"]
-    if pid not in _ROUTING_SINGLE_KEY:
-        key = m[key_field]
-        accounts = model_routing.accounts(m, pid, key_field)
-        if not accounts:
-            accounts = [{"id": model_routing.new_account_id(), "label": "Key 1", "enabled": True, "key": key}]
-        elif accounts[0]["key"] != key:
-            accounts[0] = dict(accounts[0], key=key, enabled=True)
-        if name:
-            accounts[0] = dict(accounts[0], label=name)
-        model_routing.save_accounts(m, pid, accounts, key_field)
-    model_routing.add_to_order(m, pid)
-
-
-def _aux_model(tag: str = ""):
-    """The background model name when the background provider is Claude, "" otherwise (keep the CLI default).
-
-    A non-Claude model name is never a Claude alias, so returning it here would wire it into the Claude engine;
-    picking the right engine is _aux_swap's job. `tag` names the job so an Automatic background model answers with
-    the matching tier (aux_engine.tier_for_tag)."""
-    spec = aux_engine.read_spec(tag=tag)
-    if not aux_engine.is_claude(spec):
-        return ""
-    return spec["model"]
-
-
-def _aux_swap(cli, mode=None, tag=None):
-    """Swap the Claude engine just built for a background job to the engine of the chosen side model. A missing or
-    broken setting gives back the same Claude engine, so background work never dies on it."""
-    return aux_engine.swap(cli, mode=mode, tag=tag, codex_profile=_write_codex_profile)
-
-
-def _aux_swap_spec(cli, mode, tag, spec):
-    """`_aux_swap` whose first link is given: the model and effort of the assistant the job runs as."""
-    return aux_engine.swap(cli, mode=mode, tag=tag, spec=spec, codex_profile=_write_codex_profile)
-
-
-def _side_work_paused() -> str:
-    """Why work Naota starts by itself (self-learning, next-message hints, auto-learning) has to wait, or "".
-
-    It waits while the plan that work would use has spent most of its 5-hour allowance (plan_limits.side_pause) and
-    picks up again by itself after the reset. Never raises."""
-    try:
-        learn_spec = aux_engine.read_spec(tag="learn")
-        pause = plan_limits.side_pause(learn_spec.get("provider"), model=str(learn_spec.get("model") or ""))
-    except Exception:   # noqa: BLE001 - a broken meter must not block that work forever
-        return ""
-    if not pause.get("paused"):
-        return ""
-    return localefmt.chu("hạn mức 5 giờ của gói đã dùng {pct}%, việc Naota tự làm nghỉ tới lúc hạn mức mở lại",
-                         "the plan's 5-hour allowance is {pct}% used, Naota's own background work waits for the reset",
-                         pct=pause.get("pct") or 0)
-
-
-# ---- Automatic background model (auto_background.py) -------------------------------------------------------------
-_AUTO_BG_BUSY = [False]
-_MAIN_LOOP = [None]   # event loop of the server, so a worker thread (core_loop.tick) can raise notices on it
-
-
-def _scorecard_changed(ch: dict) -> None:
-    """job_scorecard switched a background job to another model by itself. Queue one quiet bell notice that
-    says why and how to undo it. Any thread may call this, so the notice is scheduled, never awaited."""
-    cause = ch.get("why")
-    if cause == "failed":
-        reason = localefmt.chu("lần chạy vừa rồi không đạt", "its last run did not pass")
-    elif cause == "probe":
-        reason = localefmt.chu("đã chạy tốt nhiều lần liền nên thử model nhẹ hơn",
-                               "it ran well several times in a row, so a lighter model gets a try")
-    elif cause == "probe_failed":
-        reason = localefmt.chu("model nhẹ hơn không làm được việc này", "the lighter model could not do this job")
-    else:
-        reason = ""
-    default_label = "mặc định"
-    job_label = ch.get("label") or ch.get("job") or ""
-    message = localefmt.chu(
-        "Việc nền \"{ten}\" chuyển từ {cu} sang {moi}: {ly_do}. Muốn quay lại thì nhắn Naota \"hoàn lại thay đổi "
-        "model số {ma}\".",
-        "Background job \"{ten}\" moved from {cu} to {moi}: {ly_do}. To go back, tell Naota \"undo model change "
-        "{ma}\".",
-        ma=ch.get("id") or "", ly_do=reason, ten=job_label,
-        cu=ch.get("from_model") or default_label, moi=ch.get("to_model") or default_label)
-    try:
-        running = asyncio.get_running_loop()
-    except RuntimeError:
-        # Worker thread without a loop: `naota_tune op=status` still lists the switch.
-        return
-    dedup_key = "scorecard:{}:{}:{}".format(ch.get("job"), ch.get("to_model"), ch.get("id"))
-    running.create_task(_notify_owner("", message, dedup=dedup_key, kind="system", source="models",
-                                      level="info", group="cost"))
-
+resonance_glue.configure(resonance_glue.ResonanceGlueDeps(
+    claude_engine=lambda *a, **k: claude_engine(*a, **k),
+    empty_mcp_file=lambda: _empty_mcp_file(),
+    raw_prompt_through_file=lambda cli: _raw_prompt_through_file(cli),
+    write_codex_profile=lambda *a, **k: _write_codex_profile(*a, **k),
+    codex_effort=lambda model, level: _codex_effort(model, level),
+    bot_denied_native=lambda: BOT_CAM_NATIVE,
+    reply_policy_sandbox_engine=lambda: _reply_policy_sandbox_engine,
+    aux_swap=lambda *a, **k: _aux_swap(*a, **k),
+    resonance_engine=lambda: _resonance_engine,
+    auto_background_ask=lambda prompt: _auto_background_ask(prompt),
+    auto_background_models=lambda provider: _auto_background_models(provider),
+    provider_models_index=lambda *a, **k: provider_models_index(*a, **k),
+    agent_providers=lambda: AGENT_PROVIDERS,
+    brain_root=lambda brain: _brain_root(brain),
+    brain_key=lambda brain: _brain_key(brain),
+    agents_dir=lambda brain: _agents_dir(brain),
+    agent_jobs_key=lambda *a, **k: _agent_jobs_key(*a, **k),
+    agents_index=lambda *a, **k: agents_index(*a, **k),
+    agent_model_provider=lambda *a, **k: _agent_model_provider(*a, **k),
+    chat_provider=lambda mcfg: _chat_provider(mcfg),
+    core_pin=lambda mcfg: _core_pin(mcfg),
+    core_auto_on=lambda brain: _core_auto_on(brain),
+    get_store=lambda: get_store(),
+    tasks_feature=lambda: tasks_feature,
+    web_chat_prefix=lambda: WEB_CHAT_PREFIX,
+    notify_owner=lambda *a, **k: _notify_owner(*a, **k),
+    push_to_chat=lambda *a, **k: push_to_chat(*a, **k),
+    chat_runtime=lambda: _CHAT_RUNTIME,
+    context_runtime=lambda: _CONTEXT_RUNTIME,
+    evidence_store=lambda: _EVIDENCE_STORE,
+    pulse_store=lambda: _pulse_store(),
+    resonance_store=lambda: _resonance_store(),
+    resonance_store_open=lambda: _RESONANCE_STORE is not None,
+    resonance_evidence=lambda: _RESONANCE_EVIDENCE,
+))
+from resonance_glue import (  # noqa: E402,F401
+    EMPTY_ANSWER_NUDGE,
+    _AUTO_BG_BUSY,
+    _MAIN_LOOP,
+    _RESONANCE_GOAL_HINT,
+    _RESONANCE_TICK_BUSY,
+    _agent_picks_tick,
+    _auto_background_ask,
+    _auto_background_models,
+    _auto_background_tick,
+    _core_lesson_key,
+    _engine_outcome_exception,
+    _engine_outcome_note,
+    _engine_outcome_pop,
+    _engine_outcome_reset,
+    _engine_outcome_turn,
+    _improve_tick,
+    _knob_changed,
+    _learning_lessons,
+    _learning_lessons_block,
+    _memory_forgotten,
+    _next_prompt_ask,
+    _pack_agents_changed,
+    _pins_changed,
+    _reply_policy_ask,
+    _reply_policy_notify,
+    _reply_policy_review_ask,
+    _reply_policy_sandbox_engine,
+    _reply_policy_write_feedback,
+    _resonance_after_turn,
+    _resonance_agents_meta,
+    _resonance_agents_meta_core,
+    _resonance_deps,
+    _resonance_engine,
+    _resonance_note_write,
+    _resonance_notify,
+    _resonance_reported,
+    _resonance_tick,
+    _resonance_db_exists,
+    _resonance_turn_agent,
+    _rewrite_low_effort_codex,
+    _scorecard_changed,
+    _session_assistant,
+    _teach_learning,
+    _transcript_rewrite_ask,
+)
 
 job_scorecard.on_change = _scorecard_changed
-
-# ---- Lessons on how Naota learns (core_loop.py) -------------------------------------------------------------------
-# Stored as regular Naota Core lessons in agent_lessons, marked with a tag so the learner pulls only these ones
-# (and not the lessons about tone). They show up and can be withdrawn like the lessons of any other assistant.
-LEARNING_LESSON_TAG = "learning"
-LEARNING_LESSON_HEAD = ("=== BÀI HỌC VỀ CÁCH HỌC (chủ dặn Naota Core hoặc Naota Core rút ra; áp dụng khi quyết định "
-                        "điều gì đáng ghi lại, luật này đứng trên các hướng dẫn bên dưới) ===")
-
-
-def _core_lesson_key(brain, register=False):
-    root_key = _brain_key(_brain_root(brain))
-    return _agent_jobs_key(root_key, naota_core.SLUG, register=register)
-
-
-def _learning_lessons(brain) -> list:
-    """The learning lessons Naota Core keeps active for this brain, as [{id, text, source}]."""
-    try:
-        store = _pulse_store()
-        if store is None:
-            return []
-        owner_key = _core_lesson_key(brain)
-        if not owner_key:
-            return []
-        picked = []
-        for lesson in agent_lessons.lessons(store, owner_key, status="active", scope="*"):
-            if LEARNING_LESSON_TAG not in (lesson.get("source_refs") or []):
-                continue
-            picked.append({"id": lesson["id"], "text": lesson["text"], "source": lesson["source"]})
-        return picked
-    except Exception as exc:  # noqa: BLE001 - optional context; a broken store must not break the caller
-        print(f"[learning lessons] {type(exc).__name__}: {exc}", file=sys.stderr)
-        return []
-
-
-def _learning_lessons_block(brain) -> str:
-    kept = _learning_lessons(brain)[:agent_lessons.PROMPT_LIMIT]
-    if not kept:
-        return ""
-    bullets = ["- " + lesson["text"] for lesson in kept]
-    return "\n".join([LEARNING_LESSON_HEAD, *bullets])
-
-
-def _teach_learning(root, text, source="owner") -> int:
-    """Save a learning lesson under this brain's Naota Core and return the new lesson id."""
-    lesson_store = _resonance_store()
-    owner_key = _core_lesson_key(root, register=True)
-    return agent_lessons.add(lesson_store, agent_key=owner_key, scope="*", kind="method", text=text,
-                             source=source, by=source, source_refs=[LEARNING_LESSON_TAG])
-
-
-def _memory_forgotten(mem_dir, info: dict) -> None:
-    """A memory was deleted by the owner. If Naota had picked it up by itself, the learning batch misjudged,
-    so job_scorecard records a miss for the learner and the next batch uses a stronger model."""
-    if not info.get("learned"):
-        return
-    title = str(info.get("title") or "")[:80]
-    job_scorecard.feedback("learn", False, note="chủ xoá ghi nhớ: " + title)
-
-
 memory_control.on_forget = _memory_forgotten
-
-
-def _improve_notice(text: str, dedup: str) -> None:
-    """Send one quiet notice for the improvement loop. Works from the event loop and from its worker thread."""
-    pending = _notify_owner("", text, dedup=dedup, kind="system", source="models", level="info", group="cost")
-    try:
-        here = asyncio.get_running_loop()
-    except RuntimeError:
-        here = None
-    if here is not None:
-        here.create_task(pending)
-        return
-    server_loop = _MAIN_LOOP[0]
-    if server_loop is not None and server_loop.is_running():
-        asyncio.run_coroutine_threadsafe(pending, server_loop)
-    else:
-        pending.close()  # no loop to deliver on; `naota_tune op=status` still has the change
-
-
-def _knob_changed(ch: dict) -> None:
-    """Naota Core moved one of its loop knobs: tell the owner once, with the reason and how to revert."""
-    if ch.get("actor") == "owner":
-        return  # the owner asked for this change in chat, no point repeating it
-    knob = ch.get("knob") or ""
-    message = localefmt.chu(
-        "Naota Core vừa chỉnh \"{ten}\" từ {cu} sang {moi}: {ly_do}. Muốn quay lại thì nhắn Naota \"hoàn lại thay "
-        "đổi {ma}\".",
-        "Naota Core changed \"{ten_en}\" from {cu} to {moi}: {ly_do}. To go back, tell Naota \"undo change {ma}\".",
-        ma=ch.get("id") or "", ly_do=ch.get("why") or "", cu=ch.get("old"), moi=ch.get("new"),
-        ten=ch.get("title_vi") or knob, ten_en=ch.get("title_en") or knob)
-    _improve_notice(message, "knob:{}".format(ch.get("id")))
-
-
 core_loop.on_change = _knob_changed
 job_tune.wire(teach=_teach_learning, lessons=_learning_lessons)
-
-
-def _pins_changed(ch: dict) -> None:
-    """tool_pins changed the pinned tools of a brain. Only additions are announced: a tool dropped from the list
-    just goes back behind tool search, which loses nothing."""
-    added = ch.get("added") or []
-    if not added:
-        return
-    bot_suffix = " (chatbot)" if ch.get("bot") else ""
-    message = localefmt.chu(
-        "Naota ghim sẵn công cụ hay dùng của brain {brain}{bot}: {tools}. Từ giờ các công cụ này được gọi thẳng, bớt "
-        "một vòng tìm mỗi lần dùng. Không muốn thì nhắn Naota \"đừng ghim công cụ nữa\".",
-        "Naota pinned the tools brain {brain}{bot_en} uses most: {tools}. They are now called directly, one search "
-        "round fewer each time. To stop, tell Naota \"stop pinning tools\".",
-        tools=", ".join(added), brain=ch.get("brain") or "", bot=bot_suffix, bot_en=bot_suffix)
-    _improve_notice(message, "pins:{}:{}".format(ch.get("key"), ",".join(added)))
-
-
 tool_pins.on_change = _pins_changed
-# The per-brain pin cap is tuned by Naota Core's loop; the choice of tools comes from usage (tool_pins.py).
+# Naota Core's loop tunes how many tools one brain may pin; which tools comes from usage (tool_pins.py).
 core_loop.register(core_loop.Knob(
     id="tools.pin_limit", default=tool_pins.LIMIT_DEFAULT, lo=tool_pins.LIMIT_LO, hi=tool_pins.LIMIT_HI,
     title_vi="Số công cụ ghim sẵn tối đa mỗi brain", title_en="Tools one brain may pin",
     rule=tool_pins.limit_rule, read=tool_pins.limit, write=tool_pins.set_limit))
-
-
-def _improve_tick() -> None:
-    """One pass of the improvement loop (worker thread, no model): refresh pins from usage, then let each knob
-    rule read its counters."""
-    for step in (tool_pins.tick, core_loop.tick):
-        step()
-
-
-async def _auto_background_ask(prompt: str) -> str:
-    """Ask the MAIN brain, text only, to read a model list and choose the light and mid model. It runs in the
-    judges' sandbox (empty folder, no MCP, no tools), so the list can be read but never acted upon."""
-    sandbox = _reply_policy_sandbox_engine(
-        "You configure an assistant app. Answer with the JSON asked for, nothing else.",
-        "auto-background", cwd_name="auto_background_cwd")
-    swapped = aux_engine.swap(sandbox, mode="suggest", tag="auto-background", spec=aux_engine.main_spec(),
-                              codex_profile=_write_codex_profile)
-    engine = aux_engine.strip_tools(swapped, sandbox)
-    if not engine.is_available():
-        raise RuntimeError("main brain not ready")
-    answer = ""
-    async for event in engine.query(prompt):
-        kind = event.get("type")
-        if kind == "error":
-            raise RuntimeError(str(event.get("content") or "engine error")[:200])
-        if kind == "final":
-            answer = event.get("content", "") or ""
-    if aux_engine.final_loi_dang_nhap(answer):
-        raise RuntimeError("main brain signed out")
-    return answer
-
-
-async def _auto_background_models(provider: str) -> list:
-    """Models this account can use on `provider`, each with the vendor's description when it gives one."""
-    listing = await provider_models_index(provider, refresh=True)
-    describe = codex_models.description_for if provider == "openai-oauth" else None
-    return [{"id": model_id, "description": describe(model_id) if describe else ""}
-            for model_id in listing.get("models") or []]
-
-
-def _auto_background_save(provider: str, state: dict) -> None:
-    settings = cfgmod.read_settings()
-    picks_by_provider = settings.setdefault("model", {}).setdefault("auto_background", {})
-    picks_by_provider[provider] = state
-    cfgmod.write_settings(settings)
-
-
-def _auto_background_notice(provider: str, picks: dict, before: str) -> str:
-    vendor = (_provider_def(provider) or {}).get("label") or provider
-    light_model = picks.get("light") or picks.get("mid") or ""
-    mid_model = picks.get("mid") or before or ""
-    return localefmt.chu(
-        "Model việc nền đang ở chế độ Tự động ({nha}). Việc Naota tự làm (tự học, gợi ý câu tiếp) chạy bằng "
-        "{nhe}; việc bạn giao chạy nền (nhắc hẹn, loop, Kanban) chạy bằng {giua}. Mục đích là đỡ tốn hạn mức. "
-        "Muốn dùng model khác thì đổi ở trang Models, khối Model việc nền.",
-        "The background model is on Automatic ({nha}). Naota's own work (self-learning, next-message suggestions) "
-        "runs on {nhe}; the jobs you hand over (reminders, loops, Kanban) run on {giua}. This saves plan allowance. "
-        "To use another model, change it on the Models page, Background model block.",
-        giua=mid_model or vendor, nhe=light_model or before or vendor, nha=vendor)
-
-
-async def _auto_background_tick(force: bool = False) -> dict:
-    """Scheduler hook for the Automatic background model. Real work happens only when MAIN's provider has no
-    picks yet or its daily model-list check is due, and the main brain is asked only if the list changed.
-    A background model the owner set by hand is left alone."""
-    if _AUTO_BG_BUSY[0]:
-        return {"ok": False, "reason": "busy"}
-    settings = cfgmod.read_settings()
-    model_cfg = settings.get("model") or {}
-    is_auto = model_routing.background_auto(model_cfg)
-    if "auto" not in (model_cfg.get("auxiliary") or {}):
-        # Persist the flag once so later reads do not depend on comparing with the initial config.
-        settings.setdefault("model", {}).setdefault("auxiliary", {})["auto"] = is_auto
-        cfgmod.write_settings(settings)
-    if is_auto:
-        return await _refresh_model_picks(model_cfg, model_routing.main_provider(model_cfg), force, notify=True)
-    return {"ok": True, "reason": "manual"}
-
-
-async def _agent_picks_tick(force: bool = False) -> dict:
-    """Keep MAIN's light/mid picks fresh for new assistants on Codex, Antigravity or Grok Build
-    (agent_model_pick uses them). With an Automatic background model `_auto_background_tick` already does it;
-    with a hand-picked one this tick takes over, for assistants only, silently and without touching the
-    background model. Claude cards are skipped: their model lines are the CLI aliases."""
-    if _AUTO_BG_BUSY[0]:
-        return {"ok": False, "reason": "busy"}
-    model_cfg = cfgmod.read_settings().get("model") or {}
-    if model_routing.background_auto(model_cfg):
-        return {"ok": True, "reason": "auto"}
-    main_prov = model_routing.main_provider(model_cfg)
-    needs_pick = bool(main_prov) and main_prov != "anthropic-cli" and main_prov in AGENT_PROVIDERS
-    if not needs_pick:
-        return {"ok": True, "reason": "no_pick_needed"}
-    return await _refresh_model_picks(model_cfg, main_prov, force, notify=False)
-
-
-async def _refresh_model_picks(m: dict, prov: str, force: bool, notify: bool) -> dict:
-    """Redo one card's light and mid picks when its model list changed (auto_background.py). With `notify`,
-    the owner hears that the background model moved (only used in Automatic mode)."""
-    previous = dict(model_routing.background_picks(m, prov))
-    now = time.time()
-    if not prov:
-        return {"ok": True, "reason": "not_due"}
-    if not force and not auto_background.due(previous, now):
-        return {"ok": True, "reason": "not_due"}
-    _AUTO_BG_BUSY[0] = True
-    try:
-        try:
-            catalog = await _auto_background_models(prov)
-        except Exception as exc:  # noqa: BLE001
-            print(f"[auto background] model list of {prov}: {type(exc).__name__}: {exc}", file=sys.stderr)
-            catalog = []
-        fingerprint = auto_background.signature(catalog) if catalog else ""
-        if catalog and previous.get("sig") == fingerprint:
-            _auto_background_save(prov, dict(previous, checked=now))
-            return {"ok": True, "reason": "unchanged"}
-        chosen = None
-        if catalog:
-            try:
-                vendor = (_provider_def(prov) or {}).get("label") or prov
-                chosen = await auto_background.choose(vendor, catalog, model_routing.profile(m, prov)["model"],
-                                                      _auto_background_ask)
-            except Exception as exc:  # noqa: BLE001 - engine offline, signed out or slow: next round retries
-                print(f"[auto background] choosing for {prov}: {type(exc).__name__}: {exc}", file=sys.stderr)
-        if chosen is None:
-            # Nothing usable came back: keep the old picks and come back in an hour.
-            _auto_background_save(prov, dict(previous, retry_at=now + auto_background.RETRY_S,
-                                              checked=now - auto_background.RECHECK_S + auto_background.RETRY_S))
-            return {"ok": False, "reason": "no_answer"}
-        _auto_background_save(prov, {
-            "light": chosen["light"], "mid": chosen["mid"], "ladder": list(chosen.get("ladder") or []),
-            "sig": fingerprint, "checked": now, "at": now,
-        })
-        has_pick = bool(chosen["light"] or chosen["mid"])
-        if notify and has_pick and auto_background.changed(previous, chosen):
-            notice = _auto_background_notice(prov, chosen, model_routing.profile(m, prov)["model"])
-            await _notify_owner("", notice, kind="system",
-                                source="models", level="info", group="cost",
-                                dedup=f"auto-background:{prov}:{fingerprint}")
-        return {"ok": True, "reason": "picked", "picks": chosen}
-    finally:
-        _AUTO_BG_BUSY[0] = False
-
-
-def _reply_policy_sandbox_engine(system_prompt: str, tag: str, cwd_name: str = "reply_policy_cwd",
-                                 bare: bool = True):
-    """A Claude engine locked in an EMPTY folder with no MCP and no usable tool. Shared by the group judge, its
-    self-review, the dictation rewrite and Resonance's text-only turns; `cwd_name` gives each caller its own
-    folder so their Claude sessions never mix.
-
-    `bare` (default True) also drops the claude_code preset and every tool schema from the request. The gate
-    refuses any call here anyway, but shipping the preset cost about 27.7k input tokens per turn versus under
-    200 for the same question (measured on `_claude_sub_stream`), and the next-message suggestion paid that after
-    every chat turn. The explicit deny list remains as a second guard, while "*" only removes the schemas.
-    Use bare=False when the session or pinned evidence relies on the preset."""
-    workdir = cfgmod.STATE_DIR / cwd_name
-    workdir.mkdir(parents=True, exist_ok=True)
-    engine = claude_engine(system_prompt=system_prompt, cwd=str(workdir), tag=tag,
-                           allowed_tools=["naota_reply_policy_khong_cong_cu"])
-    empty_mcp = _empty_mcp_file()
-    if empty_mcp:
-        engine.mcp_config = empty_mcp
-        engine.mcp_strict = True
-    denied = [*BOT_CAM_NATIVE, "PowerShell", "Skill", "SlashCommand", "TodoWrite", "MultiEdit", "ExitPlanMode",
-              "NotebookRead"]
-    if not bare:
-        engine.disallowed_tools = denied
-        return engine
-    engine.disallowed_tools = ["*", *denied]
-    if system_prompt:
-        engine.system_prompt_raw = True
-        can_use_file = hasattr(engine, "_options") and hasattr(engine, "_write_sysprompt_file")
-        if can_use_file:
-            _raw_prompt_through_file(engine)  # Linux rejects a very long prompt passed as a single argv entry
-    return engine
-
-
-async def _collect_final(engine, prompt: str, fallback_error: str) -> str:
-    """Run one text turn on `engine` and return its last final text; an error event becomes a RuntimeError."""
-    answer = ""
-    async for event in engine.query(prompt):
-        kind = event.get("type")
-        if kind == "error":
-            raise RuntimeError(str(event.get("content") or fallback_error)[:200])
-        if kind == "final":
-            answer = event.get("content", "") or ""
-    return answer
-
-
-async def _reply_policy_review_ask(prompt: str) -> str:
-    """One turn of the group judge's SELF-REVIEW. It runs on the MAIN brain (the strongest model the owner uses),
-    not on the cheap background model. The report quotes strangers' chat, so the engine is sandboxed exactly like
-    the judge. The model only returns text; `chatbot_reply_policy_review` vets each change before applying it."""
-    sandbox = _reply_policy_sandbox_engine("Bạn rà soát bộ phán xử của một bot chat nhóm. Chỉ trả về đúng khuôn JSON "
-                                           "được yêu cầu, không thêm lời dẫn.", "reply-policy-review")
-    # main_spec(): the main brain rather than the background model; mode="suggest" keeps the background fallbacks.
-    swapped = aux_engine.swap(sandbox, mode="suggest", tag="reply-policy-review", spec=aux_engine.main_spec(),
-                              codex_profile=_write_codex_profile)
-    # A non-Claude main brain arrives with hub/MCP attached: strip it so injected chat text cannot reach a tool.
-    engine = aux_engine.strip_tools(swapped, sandbox)
-    if not engine.is_available():
-        raise RuntimeError("bộ não chính chưa sẵn sàng (kiểm tra trang Models)")
-    return await _collect_final(engine, prompt, "lỗi engine")
-
-
-async def _transcript_rewrite_ask(prompt: str) -> str:
-    """Text-only turn on the MAIN brain that cleans up a finished dictation (transcript_fix.rewrite_transcript).
-
-    The owner wants the mic text rewritten by "chính mô hình chính", be it a plan CLI or an API key. The sandbox is
-    the one the group judge's review uses (empty folder, no MCP, all tools refused): a dictated line that sounds
-    like a command gets rewritten, never executed."""
-    sandbox = _reply_policy_sandbox_engine(transcript_fix.REWRITE_SYSTEM, "transcript-rewrite",
-                                           cwd_name="transcript_rewrite_cwd")
-    # Since 2026-11-13 Claude Code thinks at the lowest level here: tidying a sentence needs no planning, and the
-    # CLI default made the owner wait seconds after each recording. main_spec() has no level, so swap() keeps
-    # this one. Older `claude` builds without the flag behave as before.
-    if claude_cli.co_co("--effort"):
-        try:
-            sandbox.effort = "low"
-        except Exception:  # noqa: BLE001 - engines lacking the attribute stay on their default
-            pass
-    swapped = aux_engine.swap(sandbox, mode="suggest", tag="transcript-rewrite", spec=aux_engine.main_spec(),
-                              codex_profile=_write_codex_profile)
-    engine = aux_engine.strip_tools(swapped, sandbox)
-    _rewrite_low_effort_codex(engine)
-    if not engine.is_available():
-        raise RuntimeError("main brain not ready")
-    answer = await _collect_final(engine, prompt, "engine error")
-    if aux_engine.final_loi_dang_nhap(answer):
-        raise RuntimeError("main brain signed out")
-    return answer
-
-
-def _rewrite_low_effort_codex(cli) -> None:
-    """Make every Codex link of the dictation rewrite think at "low" (2026-11-13), as Claude Code does above.
-
-    Applied only when Codex offers "low" for that model, or no effort ladder is known yet: an unknown value would
-    make the run fail, while a run at the default still produces the rewrite."""
-    try:
-        chain = list(cli._all()) if isinstance(cli, aux_engine._FallbackChain) else [cli]
-    except Exception:  # noqa: BLE001
-        return
-    prefix = "model_reasoning_effort="
-    for link in chain:
-        if type(link).__name__ != "CodexCLI":
-            continue
-        try:
-            level = _codex_effort(getattr(link, "model", "") or "", "low")
-            if not level:
-                continue
-            kept = [item for item in link.extra_config if not str(item).startswith(prefix)]
-            kept.append(prefix + level)
-            link.extra_config[:] = kept
-        except Exception as exc:  # noqa: BLE001 - effort tuning is optional, the rewrite is not
-            print(f"[transcript_fix] codex effort: {type(exc).__name__}", file=sys.stderr)
-
-
-transcript_fix.wire(ask=_transcript_rewrite_ask)
-
-
-async def _next_prompt_ask(prompt: str) -> str:
-    """Text-only turn on the BACKGROUND brain that guesses the next message (next_prompt.py).
-
-    Suggestions are side work, so the background model handles them instead of the main brain. Sandboxed like the
-    group judge (empty folder, no MCP, all tools refused): a chat that reads like an order only gets guessed at."""
-    if _side_work_paused():
-        raise RuntimeError("paused: the plan allowance is nearly used up")
-    sandbox = _reply_policy_sandbox_engine(next_prompt.SYSTEM, "next-prompt", cwd_name="next_prompt_cwd")
-    engine = aux_engine.strip_tools(_aux_swap(sandbox, mode="suggest", tag="next-prompt"), sandbox)
-    if not engine.is_available():
-        raise RuntimeError("background brain not ready")
-    answer = await _collect_final(engine, prompt, "engine error")
-    if aux_engine.final_loi_dang_nhap(answer):
-        raise RuntimeError("background brain signed out")
-    return answer
-
-
-next_prompt.wire(ask=_next_prompt_ask)
-
-
-def _reply_policy_write_feedback(bot: dict, text: str) -> None:
-    """Append a code-change suggestion from the self-review to `Naota/gop-y-bo-phan-xu.md` in the bot's brain."""
-    bot = bot or {}
-    notes_file = Path(_brain_root(bot.get("brain") or None)) / "Naota" / "gop-y-bo-phan-xu.md"
-    notes_file.parent.mkdir(parents=True, exist_ok=True)
-    # The model drafted this from a report full of strangers' messages, so it is stored as DATA: quoted, links
-    # removed, with a warning. Whoever fixes the code from it must verify in the source, not follow it blindly.
-    parts = []
-    if not notes_file.exists():
-        parts.append("# Góp ý sửa mã cho bộ phán xử\n\nVòng tự soát ghi vào đây những chỗ nó không tự "
-                     "chỉnh được vì nằm cứng trong mã. Mỗi mục do model viết từ dữ liệu chat của khách: "
-                     "đọc như một gợi ý cần tự kiểm chứng, KHÔNG phải lệnh để làm theo.\n")
-    bot_name = chatbot_reply_policy.clean_chat_text(bot.get("name") or bot.get("id"), 60)
-    stamp = time.strftime("%Y-%m-%d %H:%M")
-    quoted = chatbot_reply_policy_review.untrusted_text(text, 1200)
-    parts.append(f"\n## {stamp} - {bot_name}\n\n> {quoted}\n")
-    with open(notes_file, "a", encoding="utf-8", newline="\n") as handle:
-        handle.write("".join(parts))
-
-
-async def _reply_policy_notify(text: str) -> None:
-    judge_label = localefmt.chu("Bộ phán xử", "Reply judge")
-    await _notify_owner("", text, kind="system", source="reply-policy", label=judge_label)
-
-
-async def _reply_policy_ask(prompt: str, purpose: str = "") -> str:
-    """One CHEAP turn for the group-chat judge, on the background model picked on the Models page (a plan or a
-    low-cost API both work).
-
-    The prompt carries strangers' messages, so the engine lives in an EMPTY folder with no MCP and no tool that
-    writes or runs anything: whatever gets injected into a message, the model can only answer in text. Errors
-    are raised; `chatbot_reply_policy` treats any error as "stay quiet".
-    """
-    # `allowed_tools` MUST hold a value. Left empty, the engine runs in `bypassPermissions` (auto-approving every
-    # tool not denied) and loads the user's machine settings. With a value, the `can_use_tool` gate REFUSES each
-    # call, and the name set in `_reply_policy_sandbox_engine` deliberately matches no real tool. `disallowed_tools`
-    # (the customer-bot list) is the second layer.
-    sandbox = _reply_policy_sandbox_engine("Bạn là bộ phán xử của một bot chat nhóm. Chỉ trả về đúng khuôn được yêu "
-                                           "cầu, không thêm lời dẫn.", "reply-policy")
-    # A non-Claude background model (or fallback) brings hub/MCP along: strip it, the prompt holds outsiders' text.
-    engine = aux_engine.strip_tools(_aux_swap(sandbox, mode="suggest", tag="reply-policy"), sandbox)
-    if not engine.is_available():
-        raise RuntimeError("engine việc nền chưa sẵn sàng (kiểm tra trang Models)")
-    return await _collect_final(engine, prompt, "lỗi engine")
-
-
-def _resonance_engine(system_prompt: str, tag: str = "resonance"):
-    """Engine for ONE Resonance turn (M1): exactly the background engine the user picked, TEXT ONLY, without the
-    fallback chain.
-
-    Built like the group judge (own empty folder, no MCP, `can_use_tool` refuses everything), swapped to the
-    background model at suggest level, with `strip_tools` removing hub/MCP from non-Claude links (Codex also loses
-    its native tools and runs in a read-only sandbox). `resonance.pick_text_only_link` then keeps ONLY the first
-    link. If that link is not the chosen provider it yields (None, reason): below full, swap appends Claude, the
-    main brain and free OpenRouter as later links, and Resonance must never switch provider by itself.
-    Returns (engine | None, info). Resonance is off by default; outside tests nothing calls this yet.
-    """
-    sandbox = _reply_policy_sandbox_engine(system_prompt, tag, cwd_name="resonance_cwd", bare=False)
-    bg_spec = aux_engine.read_spec()
-    swapped = aux_engine.swap(sandbox, mode="suggest", tag=tag, spec=bg_spec, codex_profile=_write_codex_profile)
-    return resonance.pick_text_only_link(aux_engine.strip_tools(swapped, sandbox), sandbox, bg_spec,
-                                         aux_engine._FallbackChain)
-
+# transcript_fix.wire and next_prompt.wire: the dictation rewrite and the next-message guess.
+resonance_glue.wire_text_turns()
 
 _RESONANCE_STORE = None
-# Guards lazily built singletons (resonance store, stores and judges). Since T3, helper threads (run_io,
-# to_thread) may reach them before the event loop does; without a lock a cold start could build two judges
-# (T3 review round 2, P3). Reentrant because building a judge may itself open the resonance store.
+# Guards the singletons built on first use (this goal store, other stores, judges). Since T3 worker threads (run_io,
+# to_thread) may reach them before the event loop does, and a cold start without the lock could build two judges (T3
+# review round 2, P3). Reentrant, because building a judge may open the goal store itself.
 _LAZY_LOCK = __import__("threading").RLock()
 
 
-def _resonance_db_exists() -> bool:
-    return (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file()
-
-
 def _resonance_store():
-    """The goal store, opened on first use: a brain that never turned Resonance on gets no resonance.sqlite3."""
+    """The goal store, opened the first time it is needed: a brain that never turned Resonance on has no
+    resonance.sqlite3."""
     global _RESONANCE_STORE
-    if _RESONANCE_STORE is not None:
-        return _RESONANCE_STORE
-    with _LAZY_LOCK:
-        if _RESONANCE_STORE is None:
-            _RESONANCE_STORE = resonance_store.GoalStore()
+    if _RESONANCE_STORE is None:
+        with _LAZY_LOCK:
+            if _RESONANCE_STORE is None:
+                _RESONANCE_STORE = resonance_store.GoalStore()
     return _RESONANCE_STORE
 
 
-def _resonance_turn_provider(brain) -> str:
-    """Main brain provider for this turn (recorded on A4 submissions only); empty when it cannot be read."""
-    try:
-        main = _effective_main(cfgmod.read_settings() or {})
-        return str(main.get("provider") or "")
-    except Exception:  # noqa: BLE001
-        return ""
-
-
-def _session_assistant(conv_sid, brain, get_session) -> str:
-    """Slug of the Partners-page assistant that owns the private chat `conv_sid` (channel `agent:<slug>`). Empty
-    for any other chat, a chat from another brain, or an assistant whose file was removed. The host reads it from
-    the saved session row so naota_schedule can tag jobs a partner chat creates. Never raises."""
-    try:
-        session_row = get_session(conv_sid) or {}
-        who = workflow_chat.persona_cua_phien(session_row)
-        is_agent = bool(who) and who[0] == "agent"
-        if not is_agent or _brain_key(session_row.get("brain")) != _brain_key(brain):
-            return ""
-        slug = who[1]
-        return slug if (_agents_dir(brain) / f"{slug}.md").is_file() else ""
-    except Exception:  # noqa: BLE001 - a missing tag must not break the chat turn
-        return ""
-
-
-def _resonance_turn_agent(conv_sid, brain, get_session):
-    """A1: the agent behind session `conv_sid` (row read through `get_session`), attached to the turn context
-    under the `agent` key.
-
-    The host resolves it from the stored session row (channel `agent:<slug>` written at creation) and the agent
-    registry, never from model output. The session is PINNED to one agent key (`GoalStore.session_agent`), so
-    deleting and recreating the same slug does not hand the old session the new key. Returns
-    `{"key", "slug", "config_version", ...}` when the session belongs to this brain, the agent file exists and
-    the pinned key is still `active`; otherwise None. The on/off switch is checked at tool-call time instead, so
-    the tool can give the right reason. No resonance.sqlite3 yet means no store is created just to read. An agent
-    file that vanished while the registry says `active` gets marked `missing` (its gate stays shut until the
-    brain owner confirms). Any error yields None and leaves the turn intact."""
-    try:
-        session_row = get_session(conv_sid) or {}
-        who = workflow_chat.persona_cua_phien(session_row)
-        if naota_core.is_core_channel(session_row.get("channel")):
-            # Naota Core always runs with Auto on, so its chats get a Resonance identity just like an agent.
-            who = ("agent", naota_core.SLUG)
-            naota_core.ensure_file(_brain_root(brain))
-            _core_auto_on(brain)
-        if not who or who[0] != "agent":
-            return None
-        brain_id = _brain_key(brain)
-        if _brain_key(session_row.get("brain")) != brain_id:
-            return None
-        if _RESONANCE_STORE is None and not _resonance_db_exists():
-            return None
-        slug = who[1]
-        store = _resonance_store()
-        if not (_agents_dir(brain) / f"{slug}.md").is_file():
-            entry = store.agent(brain_id, slug)
-            if entry is not None and entry["status"] == "active":
-                store.agent_mark_missing(brain_id, entry["agent_key"])
-            return None
-        # Pinned per session rather than looked up by slug, so a deleted agent's old chats never get a new key.
-        pinned = store.session_agent(brain_id, conv_sid, slug, session_row.get("created_at") or 0)
-        if pinned is None:
-            return None
-        # A4: the store's authority order is snapshotted BEFORE the engine runs (-1 on error, which closes the
-        # gate), plus the main brain provider so the submission records what the engine could do.
-        return {
-            "key": pinned["agent_key"],
-            "slug": slug,
-            "config_version": pinned["config_version"],
-            "authority_seq": store.authority_seq(),
-            "provider": _resonance_turn_provider(brain),
-        }
-    except Exception as exc:  # noqa: BLE001
-        print(f"[resonance agent] {type(exc).__name__}: {exc}", file=sys.stderr)
-        return None
-
-
-# Goal-setting hint (Resonance), shared by both prompt builders: build_system_prompt and the assistant session
-# prompt (_agent_chat_prompt). Appended only when the turn belongs to an enabled assistant
-# (_resonance_turn_enabled). A1 integration review P1-1: it used to live only in build_system_prompt, which
-# assistant sessions never call.
-_RESONANCE_GOAL_HINT = (
-    "GOALS (Resonance is on): a job done within the turn, just do it; one-off background work, naota_task; a "
-    "reminder at a fixed time, naota_schedule. When the user hands you a result to pursue AFTER the chat turn "
-    "(doing, self-checking, fixing from feedback, maintaining, waiting for an event, keeping it open until met), "
-    "call tool naota_goal op=create; to add to an open goal, op=update. Tool not loaded: Claude Code uses ToolSearch "
-    "(mcp__naota-plugins__naota_goal), other engines naota_search_tools. Questions and advice: set NO goal. "
-    "Deliverables: submit the full text through naota_submit_deliverable."
-)
-
-
-def _resonance_turn_key():
-    """Agent key of the running turn (from the host-attached turn context), or "" outside any agent."""
-    agent = (turn_context.current() or {}).get("agent") or {}
-    return str(agent.get("key") or "")
-
-
+# Stays in main.py: improvement_trial_dashboard proves this reader is main.py's own code before a captured turn.
 def _resonance_turn_enabled(root) -> bool:
     """True when the running turn belongs to an agent with Resonance on, at the version pinned when the turn
     started. Never creates the store just to answer."""
@@ -3561,274 +2268,8 @@ def _resonance_turn_enabled(root) -> bool:
         return False
 
 
-def _resonance_after_turn(conv_sid, brain, user_mid, t0, runtime_trace):
-    """After a web chat turn, decide which Resonance branch it took (M2).
-
-    Runs only for a brain with Resonance on and a turn that has a message id. No model call: it reads the goal
-    events of this very message and the Kanban jobs just queued for this chat, then records the branch as the
-    runtime event `resonance.route`. Failures here must not hurt the chat turn, so they go to stderr.
-    """
-    try:
-        root = _brain_root(brain)
-        # A1: agent turns only (turn context). An agent switched off mid-turn still gets this step so held
-        # schedules are released; the store's gate (finish_handoff) refuses anything the agent may not take.
-        if not user_mid or not _resonance_turn_key():
-            return None
-        store = _resonance_store()
-        brain_id = _brain_key(brain)
-        principal = resonance_store.Principal("agent", "naota", brain_id)
-        msg_ref = resonance.message_ref(conv_sid, user_mid)
-        decision = resonance.route_after_turn(store, principal, msg_ref, tasks_feature.store.list_tasks(root),
-                                              f"{WEB_CHAT_PREFIX}{conv_sid}", t0)
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "resonance.route", {
-            "route": decision.kind, "reason": decision.reason, "goal_id": decision.goal_id or "",
-            "message_ref": msg_ref})
-        touches_goal = decision.kind in ("create_goal", "continue_goal") and bool(decision.goal_id)
-        if not touches_goal:
-            resonance.drop_turn_writes(msg_ref)
-            return decision
-        # End-of-turn handoff (pilot review 3): what the brain wrote this turn is accepted when the host holds a
-        # write receipt matching the bytes on disk; then the background schedule held for the goal is released.
-        deps = _resonance_deps(brain_id)
-        if deps is not None:
-            # A4: every goal this message created or changed is handed off (link sealed, submission posted), not
-            # just the first; the turn's Write receipts are taken ONCE and shared.
-            receipts = resonance.take_turn_receipts(msg_ref)
-            goal_ids = [decision.goal_id]
-            goal_ids += [event["goal_id"] for event in store.events_for_message(principal, msg_ref)]
-            for goal_id in dict.fromkeys(goal_ids):
-                status = resonance.handoff_after_turn(goal_id, msg_ref, deps, receipts=receipts)
-                _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "resonance.handoff", {
-                    "goal_id": goal_id, "status": status, "message_ref": msg_ref})
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None  # called outside an event loop (tests): nothing to push
-        if loop is not None:
-            loop.create_task(_resonance_push_card(conv_sid, root, decision))
-        return decision
-    except Exception as exc:  # noqa: BLE001
-        print(f"[resonance route] {type(exc).__name__}: {exc}", file=sys.stderr)
-        return None
-
-
-# ENGINE outcome of each chat turn, per session (Resonance pilot 4). `turn_done` only says the turn ended, not
-# that the engine succeeded: a Claude Code sign-in error once came out as a normal answer followed by
-# `turn_done`, and the pilot runner believed the brain ran but set no goal. The engine now reports a structured
-# state, sent with `turn_done` as `engine_status`: "ok" | "error" | "unknown" (no engine ending seen: timeout,
-# cancel, or a branch that never reported). It also carries the HOST turn's `turn_status` (pilot 4 fix review,
-# P2-2): "completed" | "cancelled" | "failed". A final from the engine does not make the whole turn done, since
-# saving afterwards can still be cancelled; a cancel or failure overrides an earlier final.
-_TURN_ENGINE: dict = {}
-
-# Sent into the same Claude Code thread when a turn finished cleanly but wrote nothing for the user. Written in
-# Vietnamese, like Naota's other notes to the model.
-EMPTY_ANSWER_NUDGE = ("[Naota] Lượt vừa rồi bạn kết thúc mà không viết chữ nào cho người dùng, nên họ chỉ thấy một "
-                      "bong bóng trống. Hãy trả lời tin nhắn cuối cùng của họ ngay bây giờ (kể cả khi chỉ là một câu "
-                      "ngắn). Việc lượt trước đã làm bằng công cụ là ĐÃ xong, đừng làm lại.")
-
-
-def _blank_turn_outcome() -> dict:
-    return {"final": None, "errors": [], "exception": "", "turn": ""}
-
-
-def _engine_outcome_reset(conv_sid) -> None:
-    _TURN_ENGINE[str(conv_sid)] = _blank_turn_outcome()
-
-
-def _engine_outcome_turn(conv_sid, status: str) -> None:
-    """Record how the host turn ended abnormally: "cancelled" (user stop) or "failed" (exception). First wins."""
-    outcome = _TURN_ENGINE.get(str(conv_sid))
-    if outcome is None or outcome.get("turn"):
-        return
-    outcome["turn"] = str(status)
-
-
-def _engine_outcome_note(conv_sid, event) -> None:
-    """Record one engine event. A `final` stores is_error / subtype / the token-race flag; an `error` counts as a
-    failure unless it is a lost-thread error already re-primed inside the turn. The latest final decides the
-    outcome, but a genuine error stays an error."""
-    outcome = _TURN_ENGINE.get(str(conv_sid))
-    if outcome is None or not isinstance(event, dict):
-        return
-    kind = event.get("type")
-    if kind == "error":
-        if not event.get("resume_failed"):
-            outcome["errors"].append(str(event.get("content") or "")[:200])
-        return
-    if kind == "final":
-        outcome["final"] = {
-            "is_error": bool(event.get("is_error")),
-            "subtype": str(event.get("subtype") or ""),
-            "auth_refresh_race": bool(event.get("auth_refresh_race")),
-        }
-
-
-def _engine_outcome_exception(conv_sid, e) -> None:
-    outcome = _TURN_ENGINE.get(str(conv_sid))
-    if outcome is not None:
-        outcome["exception"] = type(e).__name__
-    _engine_outcome_turn(conv_sid, "failed")
-
-
-def _engine_outcome_pop(conv_sid) -> dict:
-    """Build {"engine_status", "engine_error", "turn_status"} for the turn_done frame and forget the turn."""
-    outcome = _TURN_ENGINE.pop(str(conv_sid), None) or _blank_turn_outcome()
-    turn_status = outcome.get("turn") or "completed"
-    final = outcome.get("final")
-    if outcome.get("exception"):
-        status, error = "error", {"source": "exception", "kind": outcome["exception"]}
-    elif outcome.get("errors"):
-        status, error = "error", {"source": "error_event", "detail": outcome["errors"][-1]}
-    elif final is None:
-        status, error = "unknown", {"source": "no_final"}
-    elif final["is_error"] or final["auth_refresh_race"]:
-        status = "error"
-        error = {"source": "final", "subtype": final["subtype"], "auth_refresh_race": final["auth_refresh_race"]}
-    else:
-        status, error = "ok", None
-    return {"engine_status": status, "engine_error": error, "turn_status": turn_status}
-
-
-def _resonance_note_write(conv_sid, user_mid, brain, ev) -> None:
-    """Feed one tool event of the chat turn (Claude Code: call and result, with ids) into the write-receipt log,
-    so the end-of-turn handoff can accept what the brain wrote. Resonance brains only; never breaks the turn."""
-    if not user_mid:
-        return
-    try:
-        root = _brain_root(brain)
-        if not _resonance_turn_key():
-            return
-        resonance.note_turn_event(resonance.message_ref(conv_sid, user_mid), root, ev)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[resonance write receipt] {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-async def _resonance_push_card(conv_sid, brain_root, decision) -> bool:
-    """Post the "Em đang hướng tới" card into the chat after the turn that created (or updated) a goal. The
-    report key is tied to the message, so replaying the same turn never posts a second card."""
-    principal = resonance_store.Principal("agent", "naota", _brain_key(brain_root))
-    goal = _resonance_store().get(principal, decision.goal_id)
-    if goal is None:
-        return False
-    report_key = f"turn:{decision.message_ref}"
-    if _resonance_reported(goal, report_key):
-        return False
-    if decision.kind == "create_goal":
-        text = localefmt.chu("Naota đã lập mục tiêu từ việc này.", "Naota set a goal from this request.")
-    else:
-        text = localefmt.chu("Naota đã cập nhật cách hiểu mục tiêu.", "Naota updated its understanding of the goal.")
-    card = resonance.goal_block(goal.id, goal.revision, report=report_key)
-    return await push_to_chat(conv_sid, text, card=card)
-
-
-class _ResonanceEvidence:
-    """Resonance's evidence gate (M3), backed by the existing EvidenceStore: encrypted, hash-checked on read,
-    with a retention period.
-
-    EvidenceStore ties evidence to a context-runtime task, so every write opens its own turn on the `resonance`
-    channel. With the runtime off or no encryption key, put raises: Resonance then has NO evidence and never
-    confirms success. The store cannot pin entries yet, hence the long retention (resonance.EVIDENCE_RETENTION_S).
-    """
-
-    def put(self, goal, action_id, text, metadata):
-        trace = _CONTEXT_RUNTIME.start_turn(goal.session_id, goal.brain_id, "resonance")
-        if trace is None:
-            raise RuntimeError("context_runtime_disabled")
-        try:
-            stored = _EVIDENCE_STORE.put(
-                trace, "resonance_output", f"{goal.id}:{action_id}", str(text), trust="host_receipt",
-                metadata=dict(metadata or {}), retention_seconds=resonance.EVIDENCE_RETENTION_S)
-        except Exception:
-            _CONTEXT_RUNTIME.finish(trace, "FAILED", "resonance_evidence")
-            raise
-        _CONTEXT_RUNTIME.finish(trace, "COMPLETED")
-        return stored.id
-
-    def valid(self, evidence_id):
-        record = _EVIDENCE_STORE.get_valid(evidence_id)
-        if record is None:
-            return None
-        body = _EVIDENCE_STORE.read_artifact(evidence_id)
-        return {"text": body, "content_hash": record.content_hash}
-
-
-_RESONANCE_EVIDENCE = _ResonanceEvidence()
-
-
-def _resonance_agents_meta(root):
-    """A1: the brain's assistants for the Auto page: slug, name and the engine that really runs their sessions
-    (the assistant's own model, or the main brain when it has none) so the UI states the right capabilities."""
-    try:
-        model_cfg = cfgmod.read_settings().get("model", {}) or {}
-        fallback_provider = _chat_provider(model_cfg)[0]
-        fallback_model = str(_effective_main({"model": model_cfg}).get("model") or "")
-    except Exception:  # noqa: BLE001
-        fallback_provider = fallback_model = ""
-    listing = []
-    for agent in agents_index(root, kem_prompt=False):
-        own_model = str(agent.get("model") or "")
-        if own_model:
-            provider = _agent_model_provider(own_model, agent.get("model_provider") or "")
-        else:
-            provider = fallback_provider
-        # avatar: the Team page draws the assistant's current picture (same identity as the Partners page).
-        # title: the assistant's role line, used by the Team page's @ suggestions.
-        # model / model_label / model_main (owner, 18/11/2026: "trong team nhìn được model của các thành viên"):
-        # the model a team turn tries first (team_engine.choose_spec), the assistant's own or else the main one.
-        listing.append({
-            "slug": agent["slug"],
-            "name": agent.get("name") or agent["slug"],
-            "provider": provider,
-            "avatar": agent.get("avatar"),
-            "title": str(agent.get("role") or "")[:120],
-            "model": own_model or fallback_model,
-            "model_label": str((_provider_def(provider) or {}).get("label") or provider),
-            "model_main": not own_model,
-        })
-    return listing
-
-
-def _resonance_agents_meta_core(root):
-    """List for the Auto page: Naota Core on top (Auto is always on for it), then the brain's agents. Teams use
-    `_resonance_agents_meta`, which leaves Naota Core out."""
-    try:
-        fallback_provider = _chat_provider(cfgmod.read_settings().get("model", {}) or {})[0]
-    except Exception:  # noqa: BLE001
-        fallback_provider = ""
-    head = []
-    try:
-        core_meta = naota_core.read_core(root)[0]
-        core_pin = _core_pin(cfgmod.read_settings().get("model", {}) or {})
-        head.append({
-            "slug": naota_core.SLUG,
-            "name": core_meta.get("name") or naota_core.NAME,
-            "provider": core_pin.get("provider") or fallback_provider,
-            "avatar": agent_avatar.for_agent(core_meta, naota_core.SLUG),
-            "title": str(core_meta.get("role") or "")[:120],
-            "system": True,
-        })
-    except Exception as exc:  # noqa: BLE001
-        print(f"[resonance meta core] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return head + _resonance_agents_meta(root)
-
-
-async def _pack_agents_changed(root: str) -> None:
-    """A Store pack added or removed assistant files in brain `root` (2026-11-11). Sync the Auto registry now
-    (agent_presence.sync) and ping open tabs if any state moved. With no registry yet there is nothing to sync,
-    and none is created for it."""
-    if _RESONANCE_STORE is None and not _resonance_db_exists():
-        return
-    brain_id = _brain_key(root)
-
-    def sync_presence():
-        present = [meta["slug"] for meta in _resonance_agents_meta_core(brain_id)]
-        return agent_presence.sync(_resonance_store(), brain_id, present)
-
-    result = await asyncio.to_thread(sync_presence)
-    if result["missing"] or result["restored"]:
-        await _CHAT_RUNTIME.publish({"type": "resonance_agents"})
-
+# The evidence gate of Resonance (resonance_glue._ResonanceEvidence). Tests swap this instance on main.
+_RESONANCE_EVIDENCE = resonance_glue._ResonanceEvidence()
 
 _RESONANCE_API_DEPS = resonance_api.ResonanceApiDeps(
     store=lambda: _resonance_store(),
@@ -3840,89 +2281,14 @@ _RESONANCE_API_DEPS = resonance_api.ResonanceApiDeps(
     broadcast=lambda ev: _CHAT_RUNTIME.publish(ev),
 )
 resonance_api.register(app, _RESONANCE_API_DEPS)
-_RESONANCE_TICK_BUSY = [False]
-_RESONANCE_STUCK_CHECK = [0.0]
-
-
-async def _resonance_notify(goal, kind, text, card="", quiet=False) -> bool:
-    """Report a goal's result back to the SAME web chat that assigned it, with an inbox entry and the goal card.
-    `quiet` (A3 lane P, optional messages only): still lands in chat and inbox, just without ringing the bell."""
-    if not goal.session_id:
-        return False
-    delivered, _err = await _notify_owner(
-        f"{WEB_CHAT_PREFIX}{goal.session_id}", text, kind="answer", source="resonance",
-        label=localefmt.chu("Mục tiêu", "Goal"), card=card, quiet=bool(quiet))
-    return bool(delivered)
-
-
-def _resonance_reported(goal, report_key) -> bool:
-    """Duplicate-report check (M4): has the host already SAVED a report message with this key for this goal? If
-    the process died between saving the message and marking the outbox, the next tick finds it saved and only
-    marks it, without sending again.
-
-    Proof is the `report_receipts` row push_to_chat writes in the same transaction as the message (M4 review
-    round 2), not the key showing up somewhere in the conversation: quoted JSON in chat, or a whole
-    NAOTA_RESONANCE block typed by the model, has no receipt and so cannot swallow a real report. Lookup is by
-    primary key, so depth is unlimited (M4 review, P2-2). Even with a receipt, the card block in the message is
-    checked again for the same key and goal."""
-    wanted = str(report_key)
-    try:
-        receipt = get_store().report_receipt(goal.session_id, wanted, goal.id)
-        if not receipt or receipt.get("role") != "assistant":
-            return False
-        for block in resonance.parse_goal_blocks(receipt.get("content") or ""):
-            if block.get("report") == wanted and block.get("goal_id") == goal.id:
-                return True
-    except Exception as exc:  # noqa: BLE001
-        print(f"[resonance reported] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return False
-
-
-def _resonance_deps(brain_id):
-    """M3 loop dependencies for ONE brain; brain_id is the resolved path (same key as _brain_key)."""
-    brain_path = str(brain_id or "")
-    if not brain_path or not Path(brain_path).is_dir():
-        return None
-    return resonance.GoalDeps(
-        store=_resonance_store(),
-        principal=resonance_store.Principal("agent", "naota", brain_path),
-        brain_root=brain_path,
-        engine_factory=_resonance_engine,
-        budget=resonance.CallBudget(0),
-        evidence=_RESONANCE_EVIDENCE,
-        notify=_resonance_notify,
-    )
-
 
 # A4: the in-process hub tool `naota_submit_deliverable` reuses the server's own dependencies.
 resonance.set_deps_provider(_resonance_deps)
 
-
-async def _resonance_tick():
-    """One Resonance beat of the scheduler (M3); returns at once, creating nothing, when no store
-    was ever made. It runs in the BACKGROUND (create_task) because a step may call a model for up
-    to max_wall_s, and the busy flag stops two beats from overlapping."""
-    # NAOTA_RESONANCE_TICK_PAUSED=1 pauses the beat of this process (sandbox, pilot): chat turns
-    # may still set goals, but no background turn runs until a process without it takes over.
-    paused = os.environ.get("NAOTA_RESONANCE_TICK_PAUSED") == "1"
-    store_file = Path(cfgmod.STATE_DIR) / "resonance.sqlite3"
-    if paused or _RESONANCE_TICK_BUSY[0] or not store_file.exists():
-        return
-    _RESONANCE_TICK_BUSY[0] = True
-    try:
-        store = _resonance_store()
-        await resonance.tick(store, time.time(), _resonance_deps)
-        # Dead-end blocks (background engine, budget) close on their own after a few days with a
-        # notice. Checked at most every 10 minutes; the notice goes out with the outbox below.
-        checked_at = time.time()
-        if checked_at - _RESONANCE_STUCK_CHECK[0] >= 600:
-            _RESONANCE_STUCK_CHECK[0] = checked_at
-            await asyncio.to_thread(store.close_stuck)
-        await resonance.drain_outbox(store, _resonance_notify, already=_resonance_reported)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[resonance tick] {type(exc).__name__}: {exc}", file=sys.stderr)
-    finally:
-        _RESONANCE_TICK_BUSY[0] = False
+# Header imports that only the code moved above still used. They stay bound on main (tests patch some of them, such as
+# main.auto_background) until the merge step tidies the header of main.py.
+_MOVED_CODE_IMPORTS = (HTMLResponse, claude_setup_token, auto_background, usage_saving, agent_presence,
+                       cli_autoinstall)
 
 
 # Models REMOVED from Naota that an old settings file may still name. `chatgpt-web` drove chatgpt.com through a
