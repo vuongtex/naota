@@ -191,6 +191,14 @@ else:
 cards_path = DASHBOARD / 'mine-cards.js'
 cards_src = cards_path.read_text(encoding='utf-8') if cards_path.exists() else ''
 index_html = (DASHBOARD / 'index.html').read_text(encoding='utf-8')
+
+
+def lazy_groups(html):
+    """The lazy groups of index.html (the JSON in <script id="naota-lazy">), or {} if absent."""
+    block = re.search(r'<script id="naota-lazy" type="application/json">(.*?)</script>', html, re.S)
+    return json.loads(block.group(1)) if block else {}
+
+
 check(
     'GUARD: the cards ask the store for their real state',
     "fetch('/my-tasks?brain=' + encodeURIComponent(brain))" in cards_src
@@ -203,7 +211,7 @@ check(
     and re.search(r"""(mineDo|callMineCards)\(["']hydrate["']\)""", renderer_src) is not None
     and re.search(r"""(mineDo|callMineCards)\(["']toggle["'], \w+\)""", renderer_src) is not None
     and re.search(r"""NaotaNapCham\.goi\(["']theviec["']""", renderer_src) is not None
-    and '"theviec": [\n  "/static/mine-cards.js' in index_html,
+    and lazy_groups(index_html).get('theviec', [''])[0].startswith('/static/mine-cards.js'),
 )
 save_tasks(
     [

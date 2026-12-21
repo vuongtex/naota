@@ -11,6 +11,7 @@ một chút ở điện thoại để có thêm thông tin", and the Effort fram
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { khoiTheoId } = require('./_khoi_html');
 const D = path.join(__dirname, '..', '..', 'dashboard');
 const html = fs.readFileSync(path.join(D, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(D, 'style.css'), 'utf8');
@@ -27,9 +28,7 @@ function check(name, cond, extra) {
 }
 
 // ---- markup ----
-const card = (html.match(/<div class="hud-voice" id="hudVoice">[\s\S]*?<!-- \/hudVoice -->/) || [
-  '',
-])[0];
+const card = khoiTheoId(html, 'hudVoice');
 const sheet = (card.match(
   /<div class="cp-sheet" id="cpSheet">[\s\S]*?<div class="cp-menu" id="plusMenu"/,
 ) || [''])[0];

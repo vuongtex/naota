@@ -6,6 +6,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { khoiTheoId } = require('./_khoi_html');
 const ROOT = path.join(__dirname, '../..');
 const readDashboard = (rel) => fs.readFileSync(path.join(ROOT, 'dashboard', rel), 'utf8');
 const html = readDashboard('index.html');
@@ -38,9 +39,7 @@ const DICTATE_KEYS = [
 ];
 
 function checkMarkup() {
-  const voiceCard = (html.match(
-    /<div class="hud-voice" id="hudVoice">[\s\S]*?<!-- \/hudVoice -->/,
-  ) || [''])[0];
+  const voiceCard = khoiTheoId(html, 'hudVoice');
   const row = voiceCard.slice(voiceCard.indexOf('id="cpRow"'));
   const at = (id) => row.indexOf(`id="${id}"`);
   check(
