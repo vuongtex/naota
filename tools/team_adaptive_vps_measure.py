@@ -16,12 +16,12 @@ Những gì script làm, tất cả chỉ đọc:
 
 Kết quả là một JSON: máy, phiên bản, số dòng từng kho, p50/p95 của từng route (thời gian vòng và Server-Timing),
 và độ trễ `/health` khi có tải đọc song song (dấu hiệu event loop bị giữ). Đem so với team-chat-t4-bench (máy
-local, engine giả).
-"""
+local, engine giả)."""
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -51,6 +51,8 @@ STORES = {
 LOCAL_HOSTS = ('127.0.0.1', 'localhost', '::1')
 TIMING_PREFIX = 'app;dur='
 SAMPLE_LIMIT = 30  # số nhóm tối đa phải dò trang tin khi không có kho để đếm
+_READER_BACKOFF = 0.2  # giây một luồng đọc nghỉ sau khi GET lỗi
+_HEALTH_GAP = 0.05  # giây giữa hai lần đo /health
 
 
 def _server_ms(header: str):
@@ -89,23 +91,23 @@ def _open_readonly(db: Path):
     return sqlite3.connect(f'file:{db.as_posix()}?mode=ro', uri=True, timeout=5)
 
 
+def _row_count(conn, table: str):
+    """Số dòng của một bảng, hoặc None khi bảng chưa có (kho cũ) hay đọc lỗi."""
+    try:
+        return conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+    except sqlite3.Error:
+        return None
+
+
 def count_stores(state: Path) -> dict:
     summary = {}
     for filename, tables in STORES.items():
         db = state / filename
-        if not db.is_file():
-            summary[filename] = {'present': False}
-            continue
-        entry = {'present': True, 'bytes': db.stat().st_size}
-        conn = _open_readonly(db)
-        try:
-            for table in tables:
-                try:
-                    entry[table] = conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
-                except sqlite3.Error:
-                    entry[table] = None
-        finally:
-            conn.close()
+        entry = {'present': db.is_file()}
+        if entry['present']:
+            entry['bytes'] = db.stat().st_size
+            with contextlib.closing(_open_readonly(db)) as conn:
+                entry.update((table, _row_count(conn, table)) for table in tables)
         summary[filename] = entry
     return summary
 
@@ -114,18 +116,16 @@ def count_messages(state: Path, session_ids: list) -> dict:
     """Số tin của mỗi phiên nhóm, đọc `conversations.db` chỉ đọc bằng một câu GROUP BY theo chỉ mục phiên."""
     db = state / 'conversations.db'
     wanted = [str(item) for item in session_ids if item]
-    if not db.is_file() or not wanted:
-        return {}
-    marks = ','.join('?' * len(wanted))
-    sql = (
-        f'SELECT session_id, COUNT(*) FROM messages WHERE session_id IN ({marks}) '
-        'GROUP BY session_id'
-    )
-    conn = _open_readonly(db)
-    try:
-        return {str(sid): int(total) for sid, total in conn.execute(sql, wanted)}
-    finally:
-        conn.close()
+    per_session = {}
+    if wanted and db.is_file():
+        marks = ','.join('?' * len(wanted))
+        sql = (
+            f'SELECT session_id, COUNT(*) FROM messages WHERE session_id IN ({marks}) '
+            'GROUP BY session_id'
+        )
+        with contextlib.closing(_open_readonly(db)) as conn:
+            per_session = {str(sid): int(total) for sid, total in conn.execute(sql, wanted)}
+    return per_session
 
 
 def _session_key(team) -> str:
@@ -211,8 +211,8 @@ def _health_under_load(opts, routes, cookie):
         while not halt.is_set():
             try:
                 fetch(opts.base_url, path, params, cookie)
-            except Exception:  # noqa: BLE001
-                time.sleep(0.2)
+            except Exception:  # noqa: BLE001 - một luồng đọc lỗi chỉ nghỉ một chút rồi đọc tiếp
+                time.sleep(_READER_BACKOFF)
 
     targets = [route for name, route in routes.items() if name != 'GET /health']
     workers = []
@@ -225,7 +225,7 @@ def _health_under_load(opts, routes, cookie):
     for _ in range(opts.runs * 2):
         elapsed, _, _ = fetch(opts.base_url, '/health', {}, cookie)
         samples.append(elapsed)
-        time.sleep(0.05)
+        time.sleep(_HEALTH_GAP)
     halt.set()
     return {
         'readers': len(workers),
@@ -271,27 +271,37 @@ def main(argv=None) -> int:
         method = 'trang 200 tin mới nhất qua GET (gần đúng, tối đa 30 nhóm)'
     routes = {'GET /health': ('/health', {}), 'GET /teams': ('/teams', scope)}
     if chosen:
-        team_id = chosen['team_id']
-        report['measured_team'] = {
-            'team_id': team_id,
-            'how': method,
-            'messages': counts.get(_session_key(chosen)) if counts else None,
-        }
-        routes['GET /teams/{id}'] = (f'/teams/{team_id}', scope)
-        routes['GET /teams/{id}/messages'] = (f'/teams/{team_id}/messages', scope)
-        slug = first_slug(chosen)
-        if slug:
-            report['measured_team']['pulse_slug'] = slug
-            routes['GET /agents/{slug}/pulse'] = (f'/agents/{slug}/pulse', scope)
+        report['measured_team'] = _team_routes(chosen, method, counts, scope, routes)
     report['routes'] = {
         name: _time_route(opts, path, params, cookie) for name, (path, params) in routes.items()
     }
     report['health_under_read_load'] = _health_under_load(opts, routes, cookie)
-    text = json.dumps(report, ensure_ascii=False, indent=2)
-    print(text)
-    if opts.out:
-        Path(opts.out).write_text(text + '\n', encoding='utf-8', newline='\n')
+    _publish(json.dumps(report, ensure_ascii=False, indent=2), opts.out)
     return 0
+
+
+def _team_routes(chosen: dict, method: str, counts: dict, scope: dict, routes: dict) -> dict:
+    """Thêm các route của nhóm được chọn vào `routes`; trả mục `measured_team` của báo cáo."""
+    team_id = chosen['team_id']
+    measured = {
+        'team_id': team_id,
+        'how': method,
+        'messages': counts.get(_session_key(chosen)) if counts else None,
+    }
+    routes['GET /teams/{id}'] = (f'/teams/{team_id}', scope)
+    routes['GET /teams/{id}/messages'] = (f'/teams/{team_id}/messages', scope)
+    pulse_owner = first_slug(chosen)
+    if pulse_owner:
+        measured['pulse_slug'] = pulse_owner
+        routes['GET /agents/{slug}/pulse'] = (f'/agents/{pulse_owner}/pulse', scope)
+    return measured
+
+
+def _publish(text: str, out: str) -> None:
+    """In báo cáo ra màn hình, và chép vào file `--out` khi có."""
+    print(text)
+    if out:
+        Path(out).write_text(text + '\n', encoding='utf-8', newline='\n')
 
 
 if __name__ == '__main__':

@@ -1,15 +1,16 @@
-"""Strict read-only selection capture; never load decrypted config or execute a runtime.
+"""Capture the model choice a trial will use, by reading files only.
 
-The ordinary Claude factory always uses the SDK. This reader deliberately rejects
-its implicit model/provider fallbacks: trials need an explicit persisted selection.
-Runtime versions below come from the verified hash allowlist, not a CLI invocation.
+Nothing here decrypts the config or starts a runtime. The normal Claude factory falls back to
+SDK defaults for model and provider; a trial may not, so a missing persisted choice is an error.
+Runtime versions are looked up in the verified hash allowlist instead of asking the CLI.
 """
 
 from __future__ import annotations
 
-import hashlib
 import ast
+import hashlib
 import importlib.metadata
+import inspect
 import json
 import math
 import os
@@ -17,9 +18,8 @@ import re
 import shutil
 import stat
 import sys
-import types
 import threading
-import inspect
+import types
 from functools import wraps
 from pathlib import Path
 
@@ -27,11 +27,18 @@ import improvement_claude as native
 
 MAX_SETTINGS_BYTES = 1024 * 1024
 MAX_BINARY_BYTES = 512 * 1024 * 1024
-_FIELDS = {'provider', 'model', 'reasoning', 'auth_mode', 'fast'}
-_binary_observation = threading.local()
+_SELECTION_KEYS = frozenset(('provider', 'model', 'reasoning', 'auth_mode', 'fast'))
+_TEXT_KEYS = ('provider', 'model', 'reasoning', 'auth_mode')
+_AUTH_MODES = ('subscription', 'api_key')
+_TRIAL_REASONING = ('low', 'medium', 'high', 'xhigh', 'max')
+_CHUNK = 1 << 20
+_REPARSE_POINT = 0x400
+# Per thread: while a bounded observation runs, maps each CLI path to (limit, digest result).
+_observation_state = threading.local()
 
-# Audited ordinary discovery semantics. Unknown source changes require another
-# parity review, rather than silently assigning the SDK a different executable.
+# AST digests of the discovery helpers whose behaviour was reviewed. When one of them changes,
+# review parity again and update the digest, so the SDK never quietly gets another executable.
+# The digests use the Python 3.12 form of ast.dump (empty fields listed); see _canonical_dump.
 _DISCOVERY_CODE = {
     'tim_binary': '297bce2c887b4933842b7b138e891ae08f1f125cbfc9fa2300081cce12f31352',
     '_duong_dan_tim_binary': '778dc4145d08aeeba99756272b1d2bd2b075bef9bf08d18d5060ee925f3eefd0',
@@ -44,165 +51,361 @@ _DISCOVERY_CODE = {
 }
 
 
-def _codes(code):
-    yield code
-    for value in code.co_consts:
-        if type(value) is types.CodeType:
-            yield from _codes(value)
+def _error(reason):
+    """Every refusal of this module is a ValueError whose code starts with trial_selection_."""
+    return ValueError(f'trial_selection_{reason}')
 
 
-def _discovery_source(module, name, functions):
-    """Validate loaded callable identities and audited source without executing it."""
-    error = 'trial_selection_discovery_changed'
-    path = Path(__file__).resolve().parent / (name + '.py')
-    if (
-        type(module) is not types.ModuleType
-        or sys.modules.get(name) is not module
-        or Path(module.__file__).resolve() != path
-    ):
-        raise ValueError(error)
-    raw, _ = _read_stable(path, 8 * MAX_SETTINGS_BYTES)
-    tree = ast.parse(raw)
-    compiled = None
-    for dotted in functions:
-        nodes, function = tree.body, module
-        for part in dotted.split('.'):
-            function = getattr(function, part, None)
-            node = next(
-                (
-                    item
-                    for item in nodes
-                    if isinstance(item, (ast.ClassDef, ast.FunctionDef)) and item.name == part
-                ),
-                None,
+# Strict JSON: a repeated key or a NaN/Infinity literal makes the whole document invalid.
+
+
+def _unique_object(items):
+    built = {}
+    for name, member in items:
+        if name in built:
+            raise _error('duplicate_key')
+        built[name] = member
+    return built
+
+
+def _finite_float(literal):
+    number = float(literal)
+    if math.isfinite(number):
+        return number
+    raise _error('nonfinite_json')
+
+
+def _reject_constant(literal):
+    raise _error('nonfinite_json')
+
+
+def _strict_json(payload):
+    return json.loads(
+        payload.decode('utf-8'),
+        object_pairs_hook=_unique_object,
+        parse_constant=_reject_constant,
+        parse_float=_finite_float,
+    )
+
+
+# File identity and reads that refuse links, swaps and growth while the bytes are taken.
+
+
+def _identity(stat_result):
+    # On Windows with Python 3.12, lstat reports creation time in ctime but fstat reports the
+    # change time, so st_birthtime_ns is the field both agree on. lstat also derives exec bits
+    # from a .exe name and fstat does not, which is why the mode is reduced to the file kind.
+    created = getattr(stat_result, 'st_birthtime_ns', stat_result.st_ctime_ns)
+    attributes = getattr(stat_result, 'st_file_attributes', 0)
+    kind = stat.S_IFMT(stat_result.st_mode)
+    return (
+        stat_result.st_dev,
+        stat_result.st_ino,
+        kind,
+        stat_result.st_size,
+        stat_result.st_mtime_ns,
+        created,
+        attributes,
+    )
+
+
+def _regular_file_info(location):
+    newest = None
+    # Walk from the root down so a linked ancestor is caught before the leaf is trusted.
+    for step in reversed((location, *location.parents)):
+        newest = step.lstat()
+        linked = stat.S_ISLNK(newest.st_mode)
+        if linked or getattr(newest, 'st_file_attributes', 0) & _REPARSE_POINT:
+            raise _error('linked_source')
+    if newest is None or not stat.S_ISREG(newest.st_mode):
+        raise _error('nonregular_source')
+    return newest
+
+
+def _open_readonly(location):
+    mode = os.O_RDONLY
+    for optional in ('O_BINARY', 'O_NOFOLLOW', 'O_NONBLOCK'):
+        mode |= getattr(os, optional, 0)
+    return os.open(location, mode)
+
+
+def _within_limit(info, limit):
+    if not 0 <= info.st_size <= limit:
+        raise _error('source_size')
+
+
+def _read_stable(path, limit, *, digest=False):
+    """Read a regular file whose identity must match before, during and after the read."""
+    try:
+        location = Path(path).absolute()
+        opened_as = _regular_file_info(location)
+        _within_limit(opened_as, limit)
+        with os.fdopen(_open_readonly(location), 'rb') as stream:
+            if _identity(os.fstat(stream.fileno())) != _identity(opened_as):
+                raise _error('source_changed')
+            sink = hashlib.sha256() if digest else bytearray()
+            append = sink.update if digest else sink.extend
+            consumed = 0
+            while chunk := stream.read(min(_CHUNK, limit - consumed + 1)):
+                consumed += len(chunk)
+                if consumed > limit:
+                    raise _error('source_size')
+                append(chunk)
+            finished = os.fstat(stream.fileno())
+            intact = _identity(finished) == _identity(opened_as) and consumed == opened_as.st_size
+            if not intact or _identity(_regular_file_info(location)) != _identity(opened_as):
+                raise _error('source_changed')
+        payload = sink.hexdigest() if digest else bytes(sink)
+        return payload, _identity(opened_as)
+    except (OSError, TypeError, OverflowError):
+        raise _error('source_unavailable') from None
+
+
+def _bounded_binary_reads(check):
+    """Let one synchronous view check hash each CLI binary once, then hash it again at the end.
+
+    Repeated observations inside the call still reopen the file and compare identity. Nothing
+    is returned until every binary seen has been read in full once more. Do not wrap writers,
+    async code or anything that runs the native CLI or a model.
+    """
+    unsupported = (
+        inspect.iscoroutinefunction(check)
+        or inspect.isgeneratorfunction(check)
+        or inspect.isasyncgenfunction(check)
+    )
+    if unsupported:
+        raise TypeError('trial_selection_observation_requires_sync')
+
+    @wraps(check)
+    def guarded(*call_args, **call_kwargs):
+        if getattr(_observation_state, 'values', None) is not None:
+            raise _error('observation_nested')
+        recorded = {}
+        _observation_state.values = recorded
+        try:
+            outcome = check(*call_args, **call_kwargs)
+            # Stop serving cached digests first; the final pass must read real bytes.
+            _observation_state.values = None
+            for location, (limit, earlier) in recorded.items():
+                if _read_stable(location, limit, digest=True) != earlier:
+                    raise _error('source_changed')
+            return outcome
+        finally:
+            _observation_state.values = None
+
+    return guarded
+
+
+def _read_binary(path, limit):
+    """Digest a CLI binary; only inside _bounded_binary_reads may a digest be reused."""
+    recorded = getattr(_observation_state, 'values', None)
+    if recorded is None:
+        return _read_stable(path, limit, digest=True)
+    try:
+        location = Path(path).absolute()
+        entry = recorded.get(location)
+        if entry is None:
+            fresh = _read_stable(location, limit, digest=True)
+            recorded[location] = (limit, fresh)
+            return fresh
+        earlier = entry[1]
+        expected = earlier[1]
+        current = _regular_file_info(location)
+        _within_limit(current, limit)
+        if _identity(current) != expected:
+            raise _error('source_changed')
+        handle_fd = _open_readonly(location)
+        try:
+            same = (
+                _identity(os.fstat(handle_fd)) == expected
+                and _identity(_regular_file_info(location)) == expected
+                and _identity(os.fstat(handle_fd)) == expected
             )
-            if node is None:
-                raise ValueError(error)
-            nodes = node.body
-        if (
-            type(function) is not types.FunctionType
-            or function.__globals__ is not module.__dict__
-            or function.__closure__
-            or function.__module__ != name
-            or Path(function.__code__.co_filename).resolve() != path
-            or hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
-            != _DISCOVERY_CODE[dotted]
-        ):
-            raise ValueError(error)
-        if compiled is None:
-            compiled = list(
-                _codes(compile(raw, function.__code__.co_filename, 'exec', dont_inherit=True))
-            )
-        if function.__code__ not in compiled:
-            raise ValueError(error)
-    return tree
+            if not same:
+                raise _error('source_changed')
+        finally:
+            os.close(handle_fd)
+        return earlier
+    except (OSError, TypeError, OverflowError):
+        raise _error('source_unavailable') from None
+
+
+# Audit of the ordinary discovery code, checked against source without running it.
+
+
+def _nested_code_objects(top):
+    yield top
+    for const in top.co_consts:
+        if type(const) is types.CodeType:
+            yield from _nested_code_objects(const)
+
+
+def _child_definition(body, wanted):
+    for item in body:
+        if isinstance(item, (ast.ClassDef, ast.FunctionDef)) and item.name == wanted:
+            return item
+    raise _error('discovery_changed')
+
+
+def _canonical_dump(node):
+    # Python 3.13 started leaving empty lists and None out of ast.dump unless show_empty is set,
+    # which changed every digest. Asking for them keeps one form from 3.12 onwards.
+    if sys.version_info >= (3, 13):
+        return ast.dump(node, include_attributes=False, show_empty=True)
+    return ast.dump(node, include_attributes=False)
+
+
+def _audited(function, node, module, module_name, source_path, dotted):
+    if type(function) is not types.FunctionType:
+        return False
+    if function.__globals__ is not module.__dict__ or function.__closure__:
+        return False
+    defined_in = Path(function.__code__.co_filename).resolve()
+    if function.__module__ != module_name or defined_in != source_path:
+        return False
+    dumped = _canonical_dump(node).encode()
+    return hashlib.sha256(dumped).hexdigest() == _DISCOVERY_CODE[dotted]
+
+
+def _verify_discovery_module(module, module_name, qualified_names):
+    """Confirm each loaded function is the audited one from the file on disk; run nothing."""
+    source_path = Path(__file__).resolve().parent / f'{module_name}.py'
+    loaded = (
+        type(module) is types.ModuleType
+        and sys.modules.get(module_name) is module
+        and Path(module.__file__).resolve() == source_path
+    )
+    if not loaded:
+        raise _error('discovery_changed')
+    source_bytes = _read_stable(source_path, 8 * MAX_SETTINGS_BYTES)[0]
+    syntax = ast.parse(source_bytes)
+    code_objects = None
+    for qualified in qualified_names:
+        target, body = module, syntax.body
+        for segment in qualified.split('.'):
+            target = getattr(target, segment, None)
+            node = _child_definition(body, segment)
+            body = node.body
+        if not _audited(target, node, module, module_name, source_path, qualified):
+            raise _error('discovery_changed')
+        if code_objects is None:
+            filename = target.__code__.co_filename
+            compiled = compile(source_bytes, filename, 'exec', dont_inherit=True)
+            code_objects = list(_nested_code_objects(compiled))
+        if target.__code__ not in code_objects:
+            raise _error('discovery_changed')
+    return syntax
+
+
+def _module_assignments(syntax):
+    found = {}
+    for statement in syntax.body:
+        if isinstance(statement, ast.Assign):
+            for name_node in statement.targets:
+                if isinstance(name_node, ast.Name):
+                    found[name_node.id] = statement.value
+    return found
 
 
 def _discovery_guard(cli, sdk, state_root):
-    error = 'trial_selection_discovery_changed'
-    tree = _discovery_source(cli, 'claude_cli', [key for key in _DISCOVERY_CODE if '.' not in key])
-    _discovery_source(sdk, 'claude_sdk_engine', ['ClaudeSDK._options'])
-    for name, value in (
+    top_level = [key for key in _DISCOVERY_CODE if '.' not in key]
+    syntax = _verify_discovery_module(cli, 'claude_cli', top_level)
+    _verify_discovery_module(sdk, 'claude_sdk_engine', ['ClaudeSDK._options'])
+    expected_modules = (
         ('os', os),
         ('sys', sys),
         ('shutil', shutil),
         ('Path', Path),
         ('re', re),
         ('json', json),
-    ):
-        if getattr(cli, name, None) is not value:
-            raise ValueError(error)
-    if (
-        sdk.os is not os
-        or sdk._SDK_OK is not True
-        or sdk._sdk is not sys.modules.get('claude_agent_sdk')
-    ):
-        raise ValueError(error)
-    options = getattr(sdk._sdk, 'ClaudeAgentOptions', None)
-    if 'cli_path' not in getattr(options, '__dataclass_fields__', {}):
-        raise ValueError('trial_selection_sdk_cli_unavailable')
-    assignments = {
-        target.id: node.value
-        for node in tree.body
-        if isinstance(node, ast.Assign)
-        for target in node.targets
-        if isinstance(target, ast.Name)
-    }
-    for name in ('_THU_MUC_BIN_THEM', '_THU_MUC_BIN_WINDOWS', '_BIN_NHO_FILE'):
-        if getattr(cli, name, None) != ast.literal_eval(assignments[name]):
-            raise ValueError(error)
-    expression = assignments['_RX_BIEN_WIN']
-    if (
-        type(cli._RX_BIEN_WIN) is not type(re.compile(''))
-        or cli._RX_BIEN_WIN.pattern != ast.literal_eval(expression.args[0])
-        or cli._RX_BIEN_WIN.flags != re.compile(ast.literal_eval(expression.args[0])).flags
-    ):
-        raise ValueError(error)
-    configured = (os.getenv('NAOTA_STATE_DIR', '') or '').strip()
-    expected = Path(configured) if configured else Path(cli.__file__).resolve().parent
-    if not state_root.is_absolute() or expected != state_root:
-        raise ValueError('trial_selection_discovery_state_unavailable')
+    )
+    for attr, module in expected_modules:
+        if getattr(cli, attr, None) is not module:
+            raise _error('discovery_changed')
+    sdk_ready = (
+        sdk.os is os and sdk._SDK_OK is True and sdk._sdk is sys.modules.get('claude_agent_sdk')
+    )
+    if not sdk_ready:
+        raise _error('discovery_changed')
+    option_type = getattr(sdk._sdk, 'ClaudeAgentOptions', None)
+    if 'cli_path' not in getattr(option_type, '__dataclass_fields__', {}):
+        raise _error('sdk_cli_unavailable')
+    literals = _module_assignments(syntax)
+    for constant in ('_THU_MUC_BIN_THEM', '_THU_MUC_BIN_WINDOWS', '_BIN_NHO_FILE'):
+        if getattr(cli, constant, None) != ast.literal_eval(literals[constant]):
+            raise _error('discovery_changed')
+    regex_source = literals['_RX_BIEN_WIN']
+    loaded_regex = cli._RX_BIEN_WIN
+    if type(loaded_regex) is not type(re.compile('')):
+        raise _error('discovery_changed')
+    pattern = ast.literal_eval(regex_source.args[0])
+    if loaded_regex.pattern != pattern or loaded_regex.flags != re.compile(pattern).flags:
+        raise _error('discovery_changed')
+    override = (os.getenv('NAOTA_STATE_DIR', '') or '').strip()
+    state_dir = Path(override) if override else Path(cli.__file__).resolve().parent
+    if not state_root.is_absolute() or state_dir != state_root:
+        raise _error('discovery_state_unavailable')
 
 
-def _remembered_cli(cli, state_root):
-    # The ordinary helper prefers its already-loaded cache, even if disk differs.
-    # Never call _doc_bin_nho: it warms mutable process state on a metadata read.
-    cache = cli._BIN_NHO
-    if type(cache) is not dict or set(cache) != {'data'}:
-        raise ValueError('trial_selection_discovery_changed')
-    data = cache['data']
-    if data is None:
-        path = state_root / cli._BIN_NHO_FILE
-        if not path.exists():
+# Resolving the executable the SDK would pick right now.
+
+
+def _cached_cli_path(cli, state_root):
+    # Like the ordinary helper, an already-loaded cache wins over what is on disk. _doc_bin_nho
+    # is never called: it would fill process state during what must stay a metadata read.
+    memo = cli._BIN_NHO
+    if type(memo) is not dict or set(memo) != {'data'}:
+        raise _error('discovery_changed')
+    remembered_map = memo['data']
+    if remembered_map is None:
+        stored = state_root / cli._BIN_NHO_FILE
+        if not stored.exists():
             return ''
-        raw, _ = _read_stable(path, MAX_SETTINGS_BYTES)
-        data = json.loads(
-            raw.decode('utf-8'),
-            object_pairs_hook=_pairs,
-            parse_constant=_constant,
-            parse_float=_finite,
-        )
-    if type(data) is not dict:
+        remembered_map = _strict_json(_read_stable(stored, MAX_SETTINGS_BYTES)[0])
+    if type(remembered_map) is not dict:
         return ''
-    value = data.get('claude') or ''
-    if type(value) is not str:
-        raise ValueError('trial_selection_discovery_unavailable')
-    return value if value and os.path.isfile(value) else ''
+    remembered = remembered_map.get('claude') or ''
+    if type(remembered) is not str:
+        raise _error('discovery_unavailable')
+    if remembered and os.path.isfile(remembered):
+        return remembered
+    return ''
 
 
-def _sdk_cli_path(cli, state_root):
-    override = (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip()
-    selected = (
-        override
+def _current_sdk_cli(cli, state_root):
+    chosen = (
+        (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip()
         or shutil.which('claude')
         or shutil.which('claude', path=cli._duong_dan_tim_binary())
+        or _cached_cli_path(cli, state_root)
     )
-    selected = selected or _remembered_cli(cli, state_root)
-    if not selected or '_bundled' in selected.replace('\\', '/'):
-        raise ValueError('trial_selection_sdk_cli_unavailable')
-    path = Path(selected)
-    if not path.is_absolute() or '..' in path.parts:
-        raise ValueError('trial_selection_sdk_cli_unavailable')
-    _path_info(path)
-    return path
+    if not chosen or '_bundled' in chosen.replace('\\', '/'):
+        raise _error('sdk_cli_unavailable')
+    candidate = Path(chosen)
+    if not candidate.is_absolute() or '..' in candidate.parts:
+        raise _error('sdk_cli_unavailable')
+    _regular_file_info(candidate)
+    return candidate
 
 
 def resolve_sdk_cli(claude_cli, claude_sdk_engine, state_root):
-    """Resolve the ordinary current SDK executable without cache writes or probes.
+    """Return the executable the SDK would use now, with no cache writes and no probes.
 
-    This returns the actual selected path, independent of the runtime allowlist.
-    Call create_pin separately; an unknown current binary must never select an old
-    qualified binary instead. Cold modules and SDK bundled fallback are unsupported.
+    The answer ignores the runtime allowlist; create_pin checks that separately, so an unknown
+    current binary can never be swapped for an older qualified one. Modules that were never
+    loaded, and the SDK's bundled fallback, are not supported.
     """
     try:
-        root = Path(state_root)
-        _discovery_guard(claude_cli, claude_sdk_engine, root)
-        first = _sdk_cli_path(claude_cli, root)
-        identity = _identity(_path_info(first))
-        _discovery_guard(claude_cli, claude_sdk_engine, root)
-        if _sdk_cli_path(claude_cli, root) != first or _identity(_path_info(first)) != identity:
-            raise ValueError('trial_selection_discovery_changed')
-        return first
+        state = Path(state_root)
+        _discovery_guard(claude_cli, claude_sdk_engine, state)
+        found = _current_sdk_cli(claude_cli, state)
+        found_identity = _identity(_regular_file_info(found))
+        _discovery_guard(claude_cli, claude_sdk_engine, state)
+        if _current_sdk_cli(claude_cli, state) != found:
+            raise _error('discovery_changed')
+        if _identity(_regular_file_info(found)) != found_identity:
+            raise _error('discovery_changed')
+        return found
     except (
         OSError,
         TypeError,
@@ -214,296 +417,143 @@ def resolve_sdk_cli(claude_cli, claude_sdk_engine, state_root):
         UnicodeError,
         RecursionError,
     ):
-        raise ValueError('trial_selection_discovery_unavailable') from None
+        raise _error('discovery_unavailable') from None
 
 
-def _identity(info):
-    # Python 3.12 Windows lstat still exposes creation time as ctime, while fstat
-    # exposes change time. birthtime is the comparable identity field on both.
-    # Windows lstat also infers executable permission bits from a .exe suffix;
-    # fstat does not. The file kind and Windows attributes remain comparable.
-    return (
-        info.st_dev,
-        info.st_ino,
-        stat.S_IFMT(info.st_mode),
-        info.st_size,
-        info.st_mtime_ns,
-        getattr(info, 'st_birthtime_ns', info.st_ctime_ns),
-        getattr(info, 'st_file_attributes', 0),
+# The persisted selection: five non-secret fields, never filled in with defaults on failure.
+
+
+def _field_text(candidate, max_length=512):
+    usable = (
+        isinstance(candidate, str)
+        and 1 <= len(candidate) <= max_length
+        and bool(candidate.strip())
+        and all(ord(char) >= 32 for char in candidate)
     )
-
-
-def _path_info(path):
-    info = None
-    for component in reversed((path, *path.parents)):
-        info = component.lstat()
-        if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
-            raise ValueError('trial_selection_linked_source')
-    if info is None or not stat.S_ISREG(info.st_mode):
-        raise ValueError('trial_selection_nonregular_source')
-    return info
-
-
-def _read_stable(path, limit, *, digest=False):
-    """Bind opened bytes to the same regular path identity before and after reading."""
+    if not usable:
+        raise _error('invalid_field')
     try:
-        path = Path(path).absolute()
-        before = _path_info(path)
-        if not 0 <= before.st_size <= limit:
-            raise ValueError('trial_selection_source_size')
-        flags = (
-            os.O_RDONLY
-            | getattr(os, 'O_BINARY', 0)
-            | getattr(os, 'O_NOFOLLOW', 0)
-            | getattr(os, 'O_NONBLOCK', 0)
-        )
-        descriptor = os.open(path, flags)
-        with os.fdopen(descriptor, 'rb') as handle:
-            if _identity(os.fstat(handle.fileno())) != _identity(before):
-                raise ValueError('trial_selection_source_changed')
-            result = hashlib.sha256() if digest else bytearray()
-            size = 0
-            while True:
-                block = handle.read(min(1024 * 1024, limit - size + 1))
-                if not block:
-                    break
-                size += len(block)
-                if size > limit:
-                    raise ValueError('trial_selection_source_size')
-                if digest:
-                    result.update(block)
-                else:
-                    result.extend(block)
-            after = os.fstat(handle.fileno())
-            if (
-                _identity(after) != _identity(before)
-                or size != before.st_size
-                or _identity(_path_info(path)) != _identity(before)
-            ):
-                raise ValueError('trial_selection_source_changed')
-        return (result.hexdigest() if digest else bytes(result)), _identity(before)
-    except (OSError, TypeError, OverflowError):
-        raise ValueError('trial_selection_source_unavailable') from None
-
-
-def _bounded_binary_reads(function):
-    """Only for synchronous view validation, without native execution/publication.
-
-    Intermediate CLI observations retain fresh open/identity/permission checks.
-    A result cannot leave this boundary until all CLI bytes are freshly rehashed.
-    Never apply this around a writer, async work or a native/model call.
-    """
-    if (
-        inspect.iscoroutinefunction(function)
-        or inspect.isgeneratorfunction(function)
-        or inspect.isasyncgenfunction(function)
-    ):
-        raise TypeError('trial_selection_observation_requires_sync')
-
-    @wraps(function)
-    def observed(*args, **kwargs):
-        if getattr(_binary_observation, 'values', None) is not None:
-            raise ValueError('trial_selection_observation_nested')
-        values = {}
-        _binary_observation.values = values
-        try:
-            result = function(*args, **kwargs)
-            # Disable reuse before the final independent full-byte observations.
-            _binary_observation.values = None
-            for path, (limit, expected) in values.items():
-                if _read_stable(path, limit, digest=True) != expected:
-                    raise ValueError('trial_selection_source_changed')
-            return result
-        finally:
-            _binary_observation.values = None
-
-    return observed
-
-
-def _read_binary(path, limit):
-    """CLI-only opt-in; ordinary digest/source callers remain entirely fresh."""
-    values = getattr(_binary_observation, 'values', None)
-    if values is None:
-        return _read_stable(path, limit, digest=True)
-    try:
-        path = Path(path).absolute()
-        cached = values.get(path)
-        if cached is None:
-            result = _read_stable(path, limit, digest=True)
-            values[path] = (limit, result)
-            return result
-        _, result = cached
-        before = _path_info(path)
-        if not 0 <= before.st_size <= limit:
-            raise ValueError('trial_selection_source_size')
-        if _identity(before) != result[1]:
-            raise ValueError('trial_selection_source_changed')
-        flags = (
-            os.O_RDONLY
-            | getattr(os, 'O_BINARY', 0)
-            | getattr(os, 'O_NOFOLLOW', 0)
-            | getattr(os, 'O_NONBLOCK', 0)
-        )
-        descriptor = os.open(path, flags)
-        try:
-            if (
-                _identity(os.fstat(descriptor)) != result[1]
-                or _identity(_path_info(path)) != result[1]
-                or _identity(os.fstat(descriptor)) != result[1]
-            ):
-                raise ValueError('trial_selection_source_changed')
-        finally:
-            os.close(descriptor)
-        return result
-    except (OSError, TypeError, OverflowError):
-        raise ValueError('trial_selection_source_unavailable') from None
-
-
-def _pairs(pairs):
-    value = {}
-    for key, item in pairs:
-        if key in value:
-            raise ValueError('trial_selection_duplicate_key')
-        value[key] = item
-    return value
-
-
-def _finite(value):
-    number = float(value)
-    if not math.isfinite(number):
-        raise ValueError('trial_selection_nonfinite_json')
-    return number
-
-
-def _constant(value):
-    raise ValueError('trial_selection_nonfinite_json')
-
-
-def _text(value, limit=512):
-    if (
-        not isinstance(value, str)
-        or not 1 <= len(value) <= limit
-        or not value.strip()
-        or any(ord(character) < 32 for character in value)
-    ):
-        raise ValueError('trial_selection_invalid_field')
-    try:
-        value.encode('utf-8')
+        candidate.encode('utf-8')
     except UnicodeError:
-        raise ValueError('trial_selection_invalid_field') from None
-    return value
+        raise _error('invalid_field') from None
+    return candidate
 
 
-def _closed(value):
-    if not isinstance(value, dict) or set(value) != _FIELDS:
-        raise ValueError('trial_selection_invalid_fields')
-    for field in ('provider', 'model', 'reasoning', 'auth_mode'):
-        _text(value[field])
-    if type(value['fast']) is not bool or value['auth_mode'] not in {'subscription', 'api_key'}:
-        raise ValueError('trial_selection_invalid_field')
-    return dict(value)
+def _closed_selection(fields):
+    if not isinstance(fields, dict) or set(fields) != _SELECTION_KEYS:
+        raise _error('invalid_fields')
+    for key in _TEXT_KEYS:
+        _field_text(fields[key])
+    if type(fields['fast']) is not bool or fields['auth_mode'] not in _AUTH_MODES:
+        raise _error('invalid_field')
+    return dict(fields)
 
 
-def _selection(settings_path):
+def _capture_selection(settings_path):
     content, identity = _read_stable(settings_path, MAX_SETTINGS_BYTES)
     try:
-        settings = json.loads(
-            content.decode('utf-8'),
-            object_pairs_hook=_pairs,
-            parse_constant=_constant,
-            parse_float=_finite,
-        )
+        settings = _strict_json(content)
     except (ValueError, UnicodeError, RecursionError):
-        raise ValueError('trial_selection_invalid_json') from None
-    if not isinstance(settings, dict) or not isinstance(settings.get('model'), dict):
-        raise ValueError('trial_selection_model_missing')
-    model = settings['model']
-    main = model.get('main')
-    if main is None:
-        main = {}
-    if not isinstance(main, dict):
-        raise ValueError('trial_selection_invalid_main')
-    provider, selected_model = main.get('provider', ''), main.get('model', '')
-    if provider == '' and selected_model == '':
-        if model.get('engine') != 'cli':
-            raise ValueError('trial_selection_legacy_engine_unsupported')
-        provider, selected_model = 'anthropic-cli', model.get('claude_model')
-    value = _closed(
-        {
-            'provider': provider,
-            'model': selected_model,
-            'reasoning': model.get('reasoning', 'off'),
-            'fast': model.get('fast', False),
-            'auth_mode': model.get('claude_auth', 'subscription'),
-        }
-    )
-    return value, identity
+        raise _error('invalid_json') from None
+    model_block = settings.get('model') if isinstance(settings, dict) else None
+    if not isinstance(model_block, dict):
+        raise _error('model_missing')
+    primary = model_block.get('main')
+    primary = {} if primary is None else primary
+    if not isinstance(primary, dict):
+        raise _error('invalid_main')
+    provider = primary.get('provider', '')
+    chosen_model = primary.get('model', '')
+    if provider == '' and chosen_model == '':
+        # Older settings stored only the CLI engine flag and a Claude model name.
+        if model_block.get('engine') != 'cli':
+            raise _error('legacy_engine_unsupported')
+        provider = 'anthropic-cli'
+        chosen_model = model_block.get('claude_model')
+    fields = {
+        'provider': provider,
+        'model': chosen_model,
+        'reasoning': model_block.get('reasoning', 'off'),
+        'fast': model_block.get('fast', False),
+        'auth_mode': model_block.get('claude_auth', 'subscription'),
+    }
+    return _closed_selection(fields), identity
 
 
 def read_selection(settings_path):
-    """Return only persisted nonsecret routing semantics; failures never become defaults."""
-    return _selection(settings_path)[0]
+    """The persisted routing choice only; any failure raises instead of becoming a default."""
+    return _capture_selection(settings_path)[0]
 
 
 def selection_hash(value):
-    """Hash exactly the five semantic fields, independent of unrelated secret changes."""
-    raw = json.dumps(
-        _closed(value), sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False
+    """Digest of the five selection fields alone, so secret edits elsewhere do not move it."""
+    canonical = json.dumps(
+        _closed_selection(value),
+        sort_keys=True,
+        separators=(',', ':'),
+        ensure_ascii=False,
+        allow_nan=False,
     )
-    return hashlib.sha256(raw.encode('utf-8')).hexdigest()
+    return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+
+
+def _supported_for_trial(selected):
+    return (
+        selected['provider'] == 'anthropic-cli'
+        and selected['auth_mode'] == 'subscription'
+        and not selected['fast']
+        and selected['reasoning'] in _TRIAL_REASONING
+    )
 
 
 def create_pin(settings_path, cli_path):
-    """Build the adapter's closed pin using a known binary hash; no auth or CLI probes."""
-    selected, source_identity = _selection(settings_path)
-    if (
-        selected['provider'] != 'anthropic-cli'
-        or selected['auth_mode'] != 'subscription'
-        or selected['fast']
-        or selected['reasoning'] not in {'low', 'medium', 'high', 'xhigh', 'max'}
-    ):
+    """Assemble the adapter's closed pin from a known binary digest; no auth or CLI probes."""
+    selected, settings_identity = _capture_selection(settings_path)
+    if not _supported_for_trial(selected):
         raise ValueError('unsupported_trial_configuration')
     try:
-        binary = Path(cli_path)
-        if not binary.is_absolute():
-            raise ValueError('trial_selection_binary_not_absolute')
-        digest, binary_identity = _read_binary(binary, MAX_BINARY_BYTES)
-        sdk_version = importlib.metadata.version('claude-agent-sdk')
-        matches = [
-            runtime
-            for runtime in native.VERIFIED_NATIVE_RUNTIMES
-            if runtime[0] == sys.platform and runtime[2:] == (digest, sdk_version)
+        executable = Path(cli_path)
+        if not executable.is_absolute():
+            raise _error('binary_not_absolute')
+        cli_digest, executable_identity = _read_binary(executable, MAX_BINARY_BYTES)
+        sdk_release = importlib.metadata.version('claude-agent-sdk')
+        wanted = (cli_digest, sdk_release)
+        known = [
+            entry
+            for entry in native.VERIFIED_NATIVE_RUNTIMES
+            if entry[0] == sys.platform and entry[2:] == wanted
         ]
-        if len(matches) != 1:
-            raise ValueError('trial_selection_runtime_unverified')
-        profile = native.profile_hash()
+        if len(known) != 1:
+            raise _error('runtime_unverified')
+        profile_digest = native.profile_hash()
         pin = {
             'version': 1,
             'provider': selected['provider'],
             'engine_id': 'claude-sdk',
             'model': selected['model'],
             'reasoning': selected['reasoning'],
-            'cli_path': str(binary),
-            'cli_hash': digest,
-            'cli_version': matches[0][1],
-            'sdk_version': sdk_version,
+            'cli_path': str(executable),
+            'cli_hash': cli_digest,
+            'cli_version': known[0][1],
+            'sdk_version': sdk_release,
             'profile_version': native.PROFILE_VERSION,
-            'profile_hash': profile,
+            'profile_hash': profile_digest,
         }
-        # Validate only the closed schema: verify() executes native version/auth probes.
+        # Constructing the adapter checks the schema only; verify() would run native probes.
         native.ClaudeTrialAdapter(pin)
+        drifted = (
+            importlib.metadata.version('claude-agent-sdk') != sdk_release
+            or native.profile_hash() != profile_digest
+        )
+        if drifted:
+            raise _error('capture_changed')
+        again, again_identity = _capture_selection(settings_path)
         if (
-            importlib.metadata.version('claude-agent-sdk') != sdk_version
-            or native.profile_hash() != profile
+            again != selected
+            or again_identity != settings_identity
+            or _identity(_regular_file_info(executable)) != executable_identity
         ):
-            raise ValueError('trial_selection_capture_changed')
-        current, current_identity = _selection(settings_path)
-        if (
-            current != selected
-            or current_identity != source_identity
-            or _identity(_path_info(binary)) != binary_identity
-        ):
-            raise ValueError('trial_selection_capture_changed')
+            raise _error('capture_changed')
         return pin
     except (OSError, TypeError, importlib.metadata.PackageNotFoundError):
-        raise ValueError('trial_selection_runtime_unavailable') from None
+        raise _error('runtime_unavailable') from None

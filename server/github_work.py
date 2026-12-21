@@ -30,11 +30,17 @@ main hands in notify / start_turn / session_info through `configure`; nothing he
 from __future__ import annotations
 
 import asyncio
-import hashlib
+import contextlib
+import itertools
+import json
 import re
+import subprocess
 import threading
 import time
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+import unicodedata
+from hashlib import sha256
+from pathlib import Path
+from typing import Any, Awaitable, Callable
 
 import github_gate
 import github_repos
@@ -65,28 +71,28 @@ SHIP_RETRY_MAX = 30  # roughly 13 hours; a reconnect or the button still retries
 
 Notify = Callable[[str, str, bool], Awaitable[Any]]
 StartTurn = Callable[[str, str], Awaitable[bool]]
-SessionInfo = Callable[[str], Dict[str, Any]]
+SessionInfo = Callable[[str], dict[str, Any]]
 # review(prompt, provider, model) -> raw text of a text-only turn on THAT provider (phase G5,
 # spec section 10). An empty model means the one chosen on the provider's Models page card.
 Review = Callable[[str, str, str], Awaitable[str]]
 
 # Hooks filled in by `configure`.
-_notify_chat: Optional[Notify] = None
-_start_turn: Optional[StartTurn] = None
-_chat_info_hook: Optional[SessionInfo] = None
-_review: Optional[Review] = None
-_reviewer_list: Optional[Callable[[], List[str]]] = None
+_notify_chat: Notify | None = None
+_start_turn: StartTurn | None = None
+_chat_info_hook: SessionInfo | None = None
+_review: Review | None = None
+_reviewer_list: Callable[[], list[str]] | None = None
 # "groq (openai/gpt-oss-120b)": the chat names the exact model behind a review, not just the provider.
 _label_hook: Callable[..., str] = lambda p, m='': f'{p} ({m})' if m else p
 _brain_dir: Callable[[str], str] = lambda b: b
 
 # Gate bookkeeping, shared between the event loop and worker threads.
-_last_gate: Dict[str, str] = {}  # chat:repo -> fingerprint the last gate ran on
-_gating: Dict[str, bool] = {}  # chat:repo -> a gate is running right now
+_last_gate: dict[str, str] = {}  # chat:repo -> fingerprint the last gate ran on
+_gating: dict[str, bool] = {}  # chat:repo -> a gate is running right now
 _gate_lock = threading.Lock()
 # The latest green gate per chat and repo, with the fingerprint it is valid for. Retrying a failed
 # push reuses it instead of rerunning every local check on code that did not change.
-_green_reports: Dict[str, Tuple[str, Dict[str, Any]]] = {}
+_green_reports: dict[str, tuple[str, dict[str, Any]]] = {}
 # chat+repo keys with a push under way. Everything runs on one event loop, so a plain set is
 # enough to stop two pushes racing.
 _PUSHES_IN_FLIGHT: set = set()
@@ -98,13 +104,13 @@ def _tr(vi: str, en: str) -> str:
 
 
 def configure(
-    notify: Optional[Notify] = None,
-    start_turn: Optional[StartTurn] = None,
-    session_info: Optional[SessionInfo] = None,
-    review: Optional[Review] = None,
-    reviewers: Optional[Callable[[], List[str]]] = None,
-    brain_root: Optional[Callable[[str], str]] = None,
-    reviewer_label: Optional[Callable[..., str]] = None,
+    notify: Notify | None = None,
+    start_turn: StartTurn | None = None,
+    session_info: SessionInfo | None = None,
+    review: Review | None = None,
+    reviewers: Callable[[], list[str]] | None = None,
+    brain_root: Callable[[str], str] | None = None,
+    reviewer_label: Callable[..., str] | None = None,
 ) -> None:
     """Install main's hooks; any argument left as None keeps what was there before."""
     global _notify_chat, _start_turn, _chat_info_hook, _review, _reviewer_list
@@ -126,15 +132,12 @@ async def _post(sid: str, text: str, ok: bool, once: str = '') -> None:
     """Write into the chat. With `once`, the same message is never posted twice, restarts included."""
     if once and not st().mark_step(f'notify:{once}'):
         return
-    if not text or _notify_chat is None:
-        return
-    try:
-        await _notify_chat(sid, text, ok)
-    except Exception:
-        pass
+    if text and _notify_chat is not None:
+        with contextlib.suppress(Exception):
+            await _notify_chat(sid, text, ok)
 
 
-def _pr_link_line(row: Dict[str, Any]) -> str:
+def _pr_link_line(row: dict[str, Any]) -> str:
     url = row.get('pr_url')
     return f'\n{url}' if url else ''
 
@@ -144,69 +147,67 @@ def _head_of(worktree: str) -> str:
 
 
 # ---- Local gate (phase G2) ----------------------------------------------------------------------
-def checks_for(rec: Dict[str, Any], worktree: str) -> List[Dict[str, str]]:
+def checks_for(rec: dict[str, Any], worktree: str) -> list[dict[str, str]]:
     """The repo's saved checks when it has a list, else what github_gate suggests for the tree."""
     stored = rec.get('checks')
-    if not isinstance(stored, list):
-        return github_gate.suggest_checks(worktree)
-    return [check for check in stored if isinstance(check, dict) and check.get('run')]
+    if isinstance(stored, list):
+        return [check for check in stored if isinstance(check, dict) and check.get('run')]
+    return github_gate.suggest_checks(worktree)
 
 
 def fingerprint(worktree: str) -> str:
-    parts = (
-        _head_of(worktree),
-        github_repos.git_out(['status', '--porcelain', '--untracked-files=all'], worktree),
-        github_repos.git_out(['diff', 'HEAD'], worktree),
-    )
-    return hashlib.sha256('\n'.join(parts).encode('utf-8', 'replace')).hexdigest()
+    head = _head_of(worktree)
+    status = github_repos.git_out(['status', '--porcelain', '--untracked-files=all'], worktree)
+    edits = github_repos.git_out(['diff', 'HEAD'], worktree)
+    return sha256(f'{head}\n{status}\n{edits}'.encode('utf-8', 'replace')).hexdigest()
 
 
-def _base_branch_of(repo: Dict[str, Any]) -> str:
+def _fingerprint_or_none(worktree: str) -> str | None:
+    """fingerprint(), or None when git cannot read the worktree."""
+    with contextlib.suppress(github_repos.RepoError):
+        return fingerprint(worktree)
+    return None
+
+
+def _base_branch_of(repo: dict[str, Any]) -> str:
     return repo.get('base_branch') or repo.get('default_branch') or 'main'
 
 
-def _remote_base(repo: Dict[str, Any]) -> str:
+def _remote_base(repo: dict[str, Any]) -> str:
     return 'origin/' + _base_branch_of(repo)
 
 
-def _has_work(repo: Dict[str, Any]) -> bool:
+def _has_work(repo: dict[str, Any]) -> bool:
     tree = repo['worktree']
     count = github_repos.git_out(['rev-list', '--count', f'{_remote_base(repo)}..HEAD'], tree)
     return (count or '0') != '0' or github_repos.is_dirty(tree)
 
 
-def _has_unpushed(repo: Dict[str, Any], row: Dict[str, Any]) -> bool:
+def _has_unpushed(repo: dict[str, Any], row: dict[str, Any]) -> bool:
     """Is there anything GitHub lacks: uncommitted edits, or a HEAD other than the pushed one?"""
     tree = repo['worktree']
-    if github_repos.is_dirty(tree):
-        return True
-    return _head_of(tree) != (row.get('head_sha') or '') and _has_work(repo)
+    return github_repos.is_dirty(tree) or (
+        _head_of(tree) != (row.get('head_sha') or '') and _has_work(repo)
+    )
 
 
 def gate_repo(
-    sid: str, brain: str, repo: Dict[str, Any], force: bool = False
-) -> Optional[Dict[str, Any]]:
+    sid: str, brain: str, repo: dict[str, Any], force: bool = False
+) -> dict[str, Any] | None:
     """Gate one attached repo when its worktree changed since the previous gate. None when there
     is nothing to do."""
     tree = repo.get('worktree') or ''
-    if not tree:
+    state = _fingerprint_or_none(tree) if tree else None
+    if state is None:
         return None
     slot = f"{sid}:{repo.get('full_name')}"
-    try:
-        state = fingerprint(tree)
-    except github_repos.RepoError:
-        return None
     with _gate_lock:
         unchanged = not force and _last_gate.get(slot) == state
         if _gating.get(slot) or unchanged:
             return None
         _gating[slot] = True
     try:
-        report = None
-        if _has_work(repo):
-            settings = github_repos.find(brain, repo['full_name']) or {}
-            report = github_gate.run_gate(tree, _remote_base(repo), checks_for(settings, tree))
-            report['full_name'] = repo['full_name']
+        report = _run_gate_for(brain, repo, tree) if _has_work(repo) else None
         with _gate_lock:
             _last_gate[slot] = state
         return report
@@ -215,10 +216,15 @@ def gate_repo(
             _gating.pop(slot, None)
 
 
+def _run_gate_for(brain: str, repo: dict[str, Any], tree: str) -> dict[str, Any]:
+    settings = github_repos.find(brain, repo['full_name']) or {}
+    report = github_gate.run_gate(tree, _remote_base(repo), checks_for(settings, tree))
+    report['full_name'] = repo['full_name']
+    return report
+
+
 # ---- Commit, push and PR (section 8) ------------------------------------------------------------
 def _slug(text: str) -> str:
-    import unicodedata
-
     # NFKD leaves the Vietnamese "d with stroke" whole, so it is mapped by hand first.
     plain = str(text or '').translate(str.maketrans({'đ': 'd', 'Đ': 'D'}))
     plain = unicodedata.normalize('NFKD', plain).encode('ascii', 'ignore').decode().lower()
@@ -226,24 +232,21 @@ def _slug(text: str) -> str:
     return '-'.join(words[:6])[:40].strip('-')
 
 
-def _committer_env() -> Dict[str, str]:
+def _committer_env() -> dict[str, str]:
     who = github_repos.identity()
-    env = {}
-    for role in ('AUTHOR', 'COMMITTER'):
-        env[f'GIT_{role}_NAME'] = who['name']
-        env[f'GIT_{role}_EMAIL'] = who['email']
-    return env
+    return {
+        f'GIT_{role}_{field.upper()}': who[field]
+        for role in ('AUTHOR', 'COMMITTER')
+        for field in ('name', 'email')
+    }
 
 
 def commit_all(worktree: str, message: str) -> str:
     """Commit everything in the worktree (.gitignore respected) and return the new HEAD."""
-    import subprocess
-
     import winproc
 
     github_repos.git(['add', '-A'], worktree)
-    staged = github_repos.git_out(['diff', '--cached', '--name-only'], worktree)
-    if staged:
+    if github_repos.git_out(['diff', '--cached', '--name-only'], worktree):
         result = subprocess.run(
             ['git', 'commit', '-q', '-F', '-'],
             cwd=worktree,
@@ -256,9 +259,8 @@ def commit_all(worktree: str, message: str) -> str:
             creationflags=winproc.no_window(),
         )
         if result.returncode != 0:
-            said = (result.stderr or result.stdout or '').strip().splitlines()
-            last = said[-1] if said else '?'
-            raise github_repos.RepoError(_tr('Không commit được: ', 'Commit failed: ') + last)
+            said = (result.stderr or result.stdout or '').strip().splitlines() or ['?']
+            raise github_repos.RepoError(_tr('Không commit được: ', 'Commit failed: ') + said[-1])
     return _head_of(worktree)
 
 
@@ -271,11 +273,11 @@ def _task_title(task: str) -> str:
     branch name already in use (owner/blog, 13/11/2026)."""
     in_block = False
     for line in (raw.strip() for raw in str(task or '').splitlines()):
-        if in_block or line.startswith('['):
+        opens_block = in_block or line.startswith('[')
+        if opens_block:
             # A block may span lines; it ends on the line closing the bracket.
             in_block = not line.endswith(']')
-            continue
-        if line and not line.startswith('\U0001f4ce'):  # skip "📎 /path" attachment lines
+        elif line and not line.startswith('\U0001f4ce'):  # skip "📎 /path" attachment lines
             return line
     return ''
 
@@ -292,23 +294,30 @@ def _branch_taken(wt: str, name: str, cur: str) -> bool:
     origin's branch of that name holds commits HEAD lacks (say an older job whose PR was squashed)."""
     if name != cur and _local_branch_exists(wt, name):
         return True
-    try:
+    remote_sha = _remote_branch_sha(wt, name)
+    # Usable only as a fast-forward, i.e. HEAD contains it. An unknown sha fails the check: taken.
+    return (
+        bool(remote_sha)
+        and github_repos.git(
+            ['merge-base', '--is-ancestor', remote_sha, 'HEAD'], wt, check=False
+        ).returncode
+        != 0
+    )
+
+
+def _remote_branch_sha(wt: str, name: str) -> str:
+    """origin's sha for branch `name`; empty when it has none, or when origin cannot be asked
+    (the push then reports whatever is really wrong)."""
+    with contextlib.suppress(github_repos.RepoError):
         listing = github_repos.git(
             ['ls-remote', 'origin', f'refs/heads/{name}'], wt, auth=True, check=False, timeout=60
         )
-    except github_repos.RepoError:
-        return False  # cannot ask; the push will report whatever is really wrong
-    remote = (listing.stdout or '').split() if listing.returncode == 0 else []
-    if not remote:
-        return False
-    # Usable only as a fast-forward, i.e. HEAD contains it. An unknown sha fails the check: taken.
-    contained = github_repos.git(
-        ['merge-base', '--is-ancestor', remote[0], 'HEAD'], wt, check=False
-    )
-    return contained.returncode != 0
+        found = (listing.stdout or '').split() if listing.returncode == 0 else []
+        return found[0] if found else ''
+    return ''
 
 
-def _pick_branch(sid: str, repo: Dict[str, Any], title: str) -> str:
+def _pick_branch(sid: str, repo: dict[str, Any], title: str) -> str:
     """Settle on `naota/<slug>-<id6>` at the first push (spec 6); the branch is fixed afterwards.
 
     The result is always a name Naota can push to without overwriting: if the wanted name is in use
@@ -319,19 +328,19 @@ def _pick_branch(sid: str, repo: Dict[str, Any], title: str) -> str:
     current = github_repos.git_out(['rev-parse', '--abbrev-ref', 'HEAD'], tree)
     session_branch = github_repos.session_branch(sid)
     slug = _slug(title)
-    if current == session_branch and slug:
-        wanted = f"naota/{slug}-{session_branch.split('/', 1)[1][:6]}"
-    else:
-        wanted = current
-    choice = wanted
-    suffix = 2
-    while suffix < 60 and _branch_taken(tree, choice, current):
-        choice = f'{wanted}-{suffix}'
-        suffix += 1
-    if choice == current:
-        return current
-    renamed = github_repos.git(['branch', '-m', choice], tree, check=False)
-    return choice if renamed.returncode == 0 else current
+    own_branch = current == session_branch and slug
+    wanted = f"naota/{slug}-{session_branch.split('/', 1)[1][:6]}" if own_branch else current
+    # Tried in turn up to -58; when all of those are taken, -59 is used unchecked.
+    candidates = itertools.chain([wanted], (f'{wanted}-{n}' for n in range(2, 59)))
+    choice = next(
+        (name for name in candidates if not _branch_taken(tree, name, current)), f'{wanted}-59'
+    )
+    if (
+        choice != current
+        and github_repos.git(['branch', '-m', choice], tree, check=False).returncode == 0
+    ):
+        return choice
+    return current
 
 
 class PushError(github_repos.RepoError):
@@ -408,14 +417,12 @@ def push_error(stderr: str, branch: str, full_name: str) -> PushError:
 def fail_kind(e: BaseException) -> str:
     if isinstance(e, PushError):
         return e.kind
-    if not isinstance(e, GitHubError):
-        return 'other' if github_repos.token() else 'auth'
-    if e.status == 401:
-        return 'auth'
-    return 'perm' if e.status in (403, 404) else 'other'
+    if isinstance(e, GitHubError):
+        return {401: 'auth', 403: 'perm', 404: 'perm'}.get(e.status, 'other')
+    return 'other' if github_repos.token() else 'auth'
 
 
-def push(repo: Dict[str, Any], branch: str) -> Tuple[str, bool]:
+def push(repo: dict[str, Any], branch: str) -> tuple[str, bool]:
     """Push HEAD to origin/<branch> without ever forcing. Returns (sha, pushed_now)."""
     tree, full_name = repo['worktree'], repo.get('full_name') or ''
     sha = _head_of(tree)
@@ -425,8 +432,7 @@ def push(repo: Dict[str, Any], branch: str) -> Tuple[str, bool]:
     listing = github_repos.git(['ls-remote', 'origin', ref], tree, auth=True, check=False)
     if listing.returncode != 0:
         raise push_error(listing.stderr or listing.stdout, branch, full_name)
-    remote = (listing.stdout or '').split()
-    if remote and remote[0] == sha:
+    if (listing.stdout or '').split()[:1] == [sha]:
         return sha, False
     sent = github_repos.git(
         ['push', 'origin', f'HEAD:{ref}'], tree, auth=True, check=False, timeout=300
@@ -444,21 +450,22 @@ _CHECK_WORDS = {
 }
 
 
-def pr_body(info: Dict[str, Any], report: Dict[str, Any], sid: str) -> str:
+def pr_body(info: dict[str, Any], report: dict[str, Any], sid: str) -> str:
     out = ['Opened by Naota from a chat.', '']
     task = info.get('task')
     if task:
         quoted = str(task)[:1500].replace('\n', '\n> ')
         out.extend(['**Task**', '', f'> {quoted}', ''])
     checks = report.get('checks') or []
-    if not checks:
-        out.extend(['No local check could run before push.', ''])
-    else:
-        out.extend(['**Local checks before push**', ''])
-        for check in checks:
-            command = check['run'].splitlines()[0][:100]
-            out.append(f"- `{command}`: {_CHECK_WORDS[check['status']]}")
+    if checks:
+        out += ['**Local checks before push**', '']
+        out += [
+            f"- `{check['run'].splitlines()[0][:100]}`: {_CHECK_WORDS[check['status']]}"
+            for check in checks
+        ]
         out.append('')
+    else:
+        out += ['No local check could run before push.', '']
     blocked = report.get('merge_block')
     if blocked:
         out.extend(['**Needs a person before merging**', ''])
@@ -474,7 +481,7 @@ def pr_body(info: Dict[str, Any], report: Dict[str, Any], sid: str) -> str:
     return '\n'.join(out)
 
 
-def ensure_pr(repo: Dict[str, Any], branch: str, title: str, body: str) -> Dict[str, Any]:
+def ensure_pr(repo: dict[str, Any], branch: str, title: str, body: str) -> dict[str, Any]:
     api = github_repos.client()
     full_name = repo['full_name']
     existing = api.find_pull(full_name, branch)
@@ -485,12 +492,10 @@ def ensure_pr(repo: Dict[str, Any], branch: str, title: str, body: str) -> Dict[
     )
 
 
-def _chat_info(sid: str) -> Dict[str, Any]:
-    try:
-        found = _chat_info_hook(sid) if _chat_info_hook else {}
-        return dict(found or {})
-    except Exception:
-        return {}
+def _chat_info(sid: str) -> dict[str, Any]:
+    with contextlib.suppress(Exception):
+        return dict((_chat_info_hook(sid) if _chat_info_hook else {}) or {})
+    return {}
 
 
 # Everything a new job starts from once the previous PR of the chat is merged.
@@ -509,7 +514,7 @@ _FRESH_JOB = dict(
 )
 
 
-def ship(sid: str, brain: str, repo: Dict[str, Any], report: Dict[str, Any]) -> Dict[str, Any]:
+def ship(sid: str, brain: str, repo: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
     """The gate passed: commit, push, open or reuse the PR, and record the pushed commit as CI
     pending."""
     full_name = repo['full_name']
@@ -586,15 +591,14 @@ _FIX_STEPS = (
 
 async def _open_turn(sid: str, prompt: str) -> bool:
     """Start the chat's next turn with `prompt`; False when no turn could be started."""
-    if _start_turn is None:
-        return False
-    try:
-        return bool(await _start_turn(sid, prompt))
-    except Exception:
-        return False
+    started = False
+    if _start_turn is not None:
+        with contextlib.suppress(Exception):
+            started = bool(await _start_turn(sid, prompt))
+    return started
 
 
-async def request_fix(row: Dict[str, Any], why: str, details: str, key: str) -> bool:
+async def request_fix(row: dict[str, Any], why: str, details: str, key: str) -> bool:
     """Have the chat's engine fix something in the chat's next turn. Rounds are counted; past the
     limit the row is marked stuck."""
     sid, full_name = row['sid'], row['full_name']
@@ -633,13 +637,14 @@ async def request_fix(row: Dict[str, Any], why: str, details: str, key: str) -> 
 
 
 # ---- After each turn -----------------------------------------------------------------------------
-async def after_turn(sid: str, brain: str, user_message: str = '') -> List[Dict[str, Any]]:
+async def after_turn(sid: str, brain: str, user_message: str = '') -> list[dict[str, Any]]:
     """Runs after each saved web turn. Costs one registry read when the chat has no GitHub repo."""
-    try:
-        attached = await asyncio.to_thread(github_repos.session_repos, sid, brain)
-    except Exception:
+    listed = None
+    with contextlib.suppress(Exception):
+        listed = await asyncio.to_thread(github_repos.session_repos, sid, brain)
+    if listed is None:
         return []
-    attached = [repo for repo in attached if repo.get('worktree')]
+    attached = [repo for repo in listed if repo.get('worktree')]
     if not attached:
         return []
     # A turn the person started (not a fix round) is a new instruction: the round count resets.
@@ -666,24 +671,23 @@ def _ship_key(sid: str, full_name: str) -> str:
     return f"{sid}:{str(full_name or '').lower()}"
 
 
-def ship_failed(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def ship_failed(row: dict[str, Any] | None) -> dict[str, Any]:
     """The retry owed for a push or PR that failed after a green gate; {} when none is owed."""
     gate = (row or {}).get('gate') or {}
     return dict(gate.get('ship_failed') or {})
 
 
 def _gate_before_ship(
-    sid: str, brain: str, repo: Dict[str, Any], retry: bool = False
-) -> Optional[Dict[str, Any]]:
+    sid: str, brain: str, repo: dict[str, Any], retry: bool = False
+) -> dict[str, Any] | None:
     """This turn's gate. With `retry` a failed push is owed, so an unchanged worktree does not mean
     "nothing to do" (it used to: the gate remembered the state and every later turn skipped it, so
     the push never happened again)."""
     if retry:
         # The commit made before the failed push changed the fingerprint; the plain gate would
         # rerun every check on code that already passed them.
-        try:
-            state = fingerprint(repo['worktree'])
-        except github_repos.RepoError:
+        state = _fingerprint_or_none(repo['worktree'])
+        if state is None:
             return None
         cached = _green_reports.get(_ship_key(sid, repo['full_name']))
         if cached and cached[0] == state:
@@ -698,15 +702,13 @@ def _gate_before_ship(
     return report
 
 
-def _keep_green_report(sid: str, repo: Dict[str, Any], report: Dict[str, Any]) -> None:
-    try:
-        state = fingerprint(repo['worktree'])
-    except github_repos.RepoError:
-        return
-    _green_reports[_ship_key(sid, repo['full_name'])] = (state, report)
+def _keep_green_report(sid: str, repo: dict[str, Any], report: dict[str, Any]) -> None:
+    state = _fingerprint_or_none(repo['worktree'])
+    if state is not None:
+        _green_reports[_ship_key(sid, repo['full_name'])] = (state, report)
 
 
-def _note_ship_failure(sid: str, fn: str, reason: str, kind: str) -> Dict[str, Any]:
+def _note_ship_failure(sid: str, fn: str, reason: str, kind: str) -> dict[str, Any]:
     row = st().get(sid, fn) or {}
     gate = dict(row.get('gate') or {})
     earlier = dict(gate.get('ship_failed') or {})
@@ -723,7 +725,7 @@ def _note_ship_failure(sid: str, fn: str, reason: str, kind: str) -> Dict[str, A
     return st().update(sid, fn, exec='stuck', stuck_reason=reason, gate=gate)
 
 
-def _without_ship_failure(row: Dict[str, Any]) -> Dict[str, Any]:
+def _without_ship_failure(row: dict[str, Any]) -> dict[str, Any]:
     gate = dict(row.get('gate') or {})
     gate.pop('ship_failed', None)
     return gate
@@ -763,8 +765,8 @@ async def _nothing_to_push(sid, row, full_name, owed, user_message) -> None:
 
 
 async def _handle_repo_turn(
-    sid: str, brain: str, repo: Dict[str, Any], user_message: str = '', retry: bool = False
-) -> Optional[Dict[str, Any]]:
+    sid: str, brain: str, repo: dict[str, Any], user_message: str = '', retry: bool = False
+) -> dict[str, Any] | None:
     full_name = repo['full_name']
     row = st().get(sid, full_name) or {}
     owed = bool(ship_failed(row))
@@ -775,11 +777,14 @@ async def _handle_repo_turn(
     st().update(sid, full_name, exec='running', stuck_reason='')
     report = await asyncio.to_thread(_gate_before_ship, sid, brain, repo, retry or owed)
     if report is None:
-        if owed:
-            # Nothing ran (another gate holds the repo): keep showing the failure, never a quiet "idle".
-            st().update(sid, full_name, exec='stuck', stuck_reason=row.get('stuck_reason') or '')
-        else:
-            st().update(sid, full_name, exec='done' if row.get('head_sha') else 'idle')
+        # Nothing ran (another gate holds the repo): an owed push keeps showing its failure, never a
+        # quiet "idle".
+        settle = (
+            {'exec': 'stuck', 'stuck_reason': row.get('stuck_reason') or ''}
+            if owed
+            else {'exec': 'done' if row.get('head_sha') else 'idle'}
+        )
+        st().update(sid, full_name, **settle)
         return None
     if report['ok']:
         return await _ship_and_report(sid, brain, repo, report, owed)
@@ -788,13 +793,14 @@ async def _handle_repo_turn(
         # Red now: nothing is owed to GitHub until the code is fixed, so the watcher stops retrying.
         row = st().update(sid, full_name, gate=_without_ship_failure(row))
     head = await asyncio.to_thread(_head_of, repo['worktree'])
-    if report['secrets']:
-        why = _tr(
+    why = (
+        _tr(
             'Diff có thứ giống thông tin bí mật, chưa commit',
             'The diff looks like it has a secret, not committed',
         )
-    else:
-        why = _tr('Kiểm tra ở máy đỏ trước khi đẩy lên', 'Local checks failed before push')
+        if report['secrets']
+        else _tr('Kiểm tra ở máy đỏ trước khi đẩy lên', 'Local checks failed before push')
+    )
     summary = github_gate.summary(report)
     await asyncio.to_thread(learn_from_gate, brain, full_name, report)
     await _post(sid, f'**{full_name}**\n{summary}', False)
@@ -809,8 +815,8 @@ async def _handle_repo_turn(
 
 
 async def _ship_and_report(
-    sid: str, brain: str, repo: Dict[str, Any], report: Dict[str, Any], owed: bool
-) -> Dict[str, Any]:
+    sid: str, brain: str, repo: dict[str, Any], report: dict[str, Any], owed: bool
+) -> dict[str, Any]:
     """Green gate: push, open the PR and tell the chat. A failure is stored and retried, not lost."""
     full_name = repo['full_name']
     try:
@@ -819,10 +825,7 @@ async def _ship_and_report(
         row = await asyncio.to_thread(ship, sid, brain, repo, report)
     except (github_repos.RepoError, GitHubError) as e:
         kind = fail_kind(e)
-        if isinstance(e, PushError) or kind != 'auth':
-            reason = str(e)
-        else:
-            reason = auth_message()
+        reason = auth_message() if kind == 'auth' and not isinstance(e, PushError) else str(e)
         # ship() may have committed before the push broke: remember the green gate for that state,
         # so the retry pushes straight away instead of running every check again.
         await asyncio.to_thread(_keep_green_report, sid, repo, report)
@@ -850,32 +853,35 @@ async def _ship_and_report(
     return report
 
 
-async def retry_ship(sid: str, full_name: str, by_person: bool = False) -> Dict[str, Any]:
+async def retry_ship(sid: str, full_name: str, by_person: bool = False) -> dict[str, Any]:
     """Push again a commit whose push or PR failed. With `by_person` (the "Push again" button) a
     persisting failure is raised as well, so the panel can show the reason."""
 
-    def refuse(vi: str, en: str) -> None:
-        raise github_repos.RepoError(_tr(vi, en))
+    def refuse(text: str):
+        """The button gets the reason as an error; the watcher just keeps the row."""
+        if by_person:
+            raise github_repos.RepoError(text)
+        return row
 
     row = st().get(sid, full_name)
     if not row:
-        refuse(
-            'Cuộc này chưa có việc GitHub nào cho repository đó.',
-            'This chat has no GitHub work for that repository.',
+        raise github_repos.RepoError(
+            _tr(
+                'Cuộc này chưa có việc GitHub nào cho repository đó.',
+                'This chat has no GitHub work for that repository.',
+            )
         )
     name = row['full_name']
     slot = _ship_key(sid, name)
     if slot in _PUSHES_IN_FLIGHT:
-        if by_person:
-            refuse(
+        return refuse(
+            _tr(
                 'Naota đang đẩy repository này rồi, chờ chút.',
                 'Naota is pushing this repository already.',
             )
-        return row
+        )
     if not await asyncio.to_thread(github_repos.token):
-        if by_person:
-            raise github_repos.RepoError(auth_message())
-        return row
+        return refuse(auth_message())
     brain = row.get('brain') or ''
     attached = await asyncio.to_thread(github_repos.session_repos, sid, brain)
     wanted = name.lower()
@@ -883,12 +889,12 @@ async def retry_ship(sid: str, full_name: str, by_person: bool = False) -> Dict[
         (r for r in attached if r.get('worktree') and r['full_name'].lower() == wanted), None
     )
     if repo is None:
-        if by_person:
-            refuse(
+        return refuse(
+            _tr(
                 'Repository này không còn gắn với cuộc trò chuyện.',
                 'This repository is no longer attached to the chat.',
             )
-        return row
+        )
     _PUSHES_IN_FLIGHT.add(slot)
     try:
         await _handle_repo_turn(sid, brain, repo, retry=True)
@@ -926,23 +932,19 @@ async def retry_due(force: bool = False) -> int:
 def on_connected() -> None:
     """GitHub got connected again (token, backup token or sign-in): push whatever failed for lack
     of it, right now."""
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return
-    job = loop.create_task(retry_due(force=True))
-    _BG_TASKS.add(job)
-    job.add_done_callback(_BG_TASKS.discard)
+    with contextlib.suppress(RuntimeError):  # no loop running: nothing to schedule on
+        job = asyncio.get_running_loop().create_task(retry_due(force=True))
+        _BG_TASKS.add(job)
+        job.add_done_callback(_BG_TASKS.discard)
 
 
-def _short_fingerprint(repo: Dict[str, Any]) -> str:
-    try:
+def _short_fingerprint(repo: dict[str, Any]) -> str:
+    with contextlib.suppress(Exception):
         return fingerprint(repo['worktree'])[:12]
-    except Exception:
-        return str(time.time())
+    return str(time.time())
 
 
-def _failed_output(report: Dict[str, Any]) -> str:
+def _failed_output(report: dict[str, Any]) -> str:
     blocks = [
         f"\nLệnh đỏ: `{failed['run']}`\n```\n{_scrub(failed.get('output') or '')[-LOG_TAIL:]}\n```"
         for failed in report.get('failed') or []
@@ -952,12 +954,11 @@ def _failed_output(report: Dict[str, Any]) -> str:
 
 def _scrub(text: str) -> str:
     """Remove tokens and other secrets from text bound for a chat or a model."""
-    try:
+    with contextlib.suppress(Exception):
         import secret_redact
 
         return secret_redact.redact_secrets(github_repos._redact(text))
-    except Exception:
-        return text
+    return text
 
 
 # ---- CI (section 9) ------------------------------------------------------------------------------
@@ -966,7 +967,7 @@ _PASS_CONCLUSIONS = {'success', 'neutral'}
 _STATUS_CONCLUSION = {'success': 'success', 'failure': 'failure', 'error': 'failure'}
 
 
-def _from_check_run(run: Dict[str, Any]) -> Dict[str, Any]:
+def _from_check_run(run: dict[str, Any]) -> dict[str, Any]:
     on_actions = (run.get('app') or {}).get('slug') == 'github-actions'
     return {
         'name': run.get('name') or '',
@@ -977,7 +978,7 @@ def _from_check_run(run: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _from_commit_status(status: Dict[str, Any]) -> Dict[str, Any]:
+def _from_commit_status(status: dict[str, Any]) -> dict[str, Any]:
     state = status.get('state') or ''
     return {
         'name': status.get('context') or '',
@@ -989,18 +990,15 @@ def _from_commit_status(status: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def normalize_runs(
-    runs: List[Dict[str, Any]], statuses: List[Dict[str, Any]]
-) -> List[Dict[str, Any]]:
+    runs: list[dict[str, Any]], statuses: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     """Check runs and commit statuses as one list of {name, status, conclusion, url, job_id}."""
     # A check shows up once per rerun: the last entry for each name wins.
-    latest: Dict[str, Dict[str, Any]] = {}
     merged = [_from_check_run(r) for r in runs] + [_from_commit_status(s) for s in statuses]
-    for item in merged:
-        latest[item['name']] = item
-    return list(latest.values())
+    return list({item['name']: item for item in merged}.values())
 
 
-def aggregate(items: List[Dict[str, Any]], required: Optional[List[str]]) -> str:
+def aggregate(items: list[dict[str, Any]], required: list[str] | None) -> str:
     """CI verdict for ONE commit: none, running, red, cancelled, no_ci or green (spec 9.2-9.3)."""
     if required:
         by_name = {item['name']: item for item in items}
@@ -1008,16 +1006,15 @@ def aggregate(items: List[Dict[str, Any]], required: Optional[List[str]]) -> str
         items = [by_name.get(name) or {'name': name, **placeholder} for name in required]
     if not items:
         return 'none'
-    conclusions = [item['conclusion'] for item in items]
-    if any(item['status'] != 'completed' for item in items):
-        return 'running'
-    if any(c in _RED_CONCLUSIONS for c in conclusions):
-        return 'red'
-    if 'cancelled' in conclusions:
-        return 'cancelled'
-    if any(c in _PASS_CONCLUSIONS for c in conclusions):
-        return 'green'
-    return 'no_ci'  # all skipped: nothing really checked this commit
+    seen = {item['conclusion'] for item in items}
+    verdicts = (
+        ('running', any(item['status'] != 'completed' for item in items)),
+        ('red', bool(seen & _RED_CONCLUSIONS)),
+        ('cancelled', 'cancelled' in seen),
+        ('green', bool(seen & _PASS_CONCLUSIONS)),
+    )
+    # The first that holds wins; all skipped means nothing really checked this commit.
+    return next((verdict for verdict, holds in verdicts if holds), 'no_ci')
 
 
 _RUNNER_TROUBLE = re.compile(
@@ -1028,23 +1025,26 @@ _RUNNER_TROUBLE = re.compile(
 )
 
 
-def _read_ci(row: Dict[str, Any]) -> Dict[str, Any]:
+def _read_ci(row: dict[str, Any]) -> dict[str, Any]:
     """Ask GitHub about a row: its PR, the checks of the PR's CURRENT head, the required checks."""
     api = github_repos.client()
     full_name = row['full_name']
     pr = api.pull(full_name, row['pr_number']) if row.get('pr_number') else {}
     head = (pr.get('head') or {}).get('sha') or row['head_sha']
     runs = api.check_runs(full_name, head)
-    try:
-        statuses = api.statuses(full_name, head)
-    except GitHubError:
-        statuses = []
     return {
         'pr': pr,
         'head': head,
-        'items': normalize_runs(runs, statuses),
+        'items': normalize_runs(runs, _statuses_or_empty(api, full_name, head)),
         'required': api.required_checks(full_name, row.get('base_branch') or 'main'),
     }
+
+
+def _statuses_or_empty(api, full_name: str, sha: str) -> list:
+    """Commit statuses of `sha`; an empty list when GitHub refuses to list them."""
+    with contextlib.suppress(GitHubError):
+        return api.statuses(full_name, sha)
+    return []
 
 
 # Why a red job came without a log. The fix turn used to receive just a link, and the engine hunted
@@ -1063,22 +1063,20 @@ NO_LOG_NEVER_RAN = (
 NO_LOG_UNREACHABLE = 'Không tải được log của job này ({error}).'
 
 
-def _job_log(api, full_name: str, job_id: int) -> Tuple[str, str, bool]:
+def _job_log(api, full_name: str, job_id: int) -> tuple[str, str, bool]:
     """(log, note, never_ran) for one Actions job."""
     try:
         log = api.job_log(full_name, job_id, strict=True)
     except GitHubError as e:
         if e.status in (401, 403):
             return '', NO_LOG_DENIED.format(status=e.status), False
-        if e.status in (404, 410):
-            return '', NO_LOG_NEVER_RAN, True
-        return '', NO_LOG_UNREACHABLE.format(error=e), False
-    if log.strip():
-        return log, '', False
-    return log, NO_LOG_NEVER_RAN, True
+        gone = e.status in (404, 410)
+        return '', NO_LOG_NEVER_RAN if gone else NO_LOG_UNREACHABLE.format(error=e), gone
+    empty = not log.strip()
+    return log, NO_LOG_NEVER_RAN if empty else '', empty
 
 
-def _collect_failure_logs(row: Dict[str, Any], failed: List[Dict[str, Any]]) -> Tuple[str, bool]:
+def _collect_failure_logs(row: dict[str, Any], failed: list[dict[str, Any]]) -> tuple[str, bool]:
     """Logs of the failed jobs for the fix turn, and whether every Actions job among them left no
     log at all (so it never ran, worth one rerun like a runner failure). When GitHub refuses or
     cannot send a log, the reason is given instead."""
@@ -1101,22 +1099,21 @@ def _collect_failure_logs(row: Dict[str, Any], failed: List[Dict[str, Any]]) -> 
     return '\n\n'.join(sections), jobs > 0 and silent == jobs
 
 
-def _base_fails_same(row: Dict[str, Any], failed_names: List[str]) -> bool:
+def _base_fails_same(row: dict[str, Any], failed_names: list[str]) -> bool:
     """Do the same checks fail on the base branch's head too? Then it is not this chat's
     failure (spec 9.3)."""
-    try:
+    with contextlib.suppress(Exception):
         api = github_repos.client()
         base_sha = api.branch_sha(row['full_name'], row.get('base_branch') or 'main')
-        if not base_sha:
-            return False
-        base_items = normalize_runs(api.check_runs(row['full_name'], base_sha), [])
+        base_items = (
+            normalize_runs(api.check_runs(row['full_name'], base_sha), []) if base_sha else []
+        )
         red_on_base = {i['name'] for i in base_items if i['conclusion'] in _RED_CONCLUSIONS}
-        return bool(failed_names) and set(failed_names) <= red_on_base
-    except Exception:
-        return False
+        return bool(base_sha) and bool(failed_names) and set(failed_names) <= red_on_base
+    return False
 
 
-async def _stuck_with(row: Dict[str, Any], reason: str, tag: str, **fields) -> Dict[str, Any]:
+async def _stuck_with(row: dict[str, Any], reason: str, tag: str, **fields) -> dict[str, Any]:
     """Mark the row stuck for `reason`, say it once under `tag`, and return the fresh row."""
     sid, full_name = row['sid'], row['full_name']
     st().update(sid, full_name, exec='stuck', stuck_reason=reason, **fields)
@@ -1129,7 +1126,7 @@ async def _stuck_with(row: Dict[str, Any], reason: str, tag: str, **fields) -> D
     return st().get(sid, full_name) or row
 
 
-async def check_row(row: Dict[str, Any]) -> Dict[str, Any]:
+async def check_row(row: dict[str, Any]) -> dict[str, Any]:
     """One watcher pass over one row; returns the row as it is afterwards."""
     sid, full_name = row['sid'], row['full_name']
     if row.get('integ') == 'merged':
@@ -1210,16 +1207,15 @@ async def check_row(row: Dict[str, Any]) -> Dict[str, Any]:
     return await on_green(row, pr)
 
 
-async def _rerun_runner_failures(row: Dict[str, Any], failed: List[Dict[str, Any]]) -> bool:
+async def _rerun_runner_failures(row: dict[str, Any], failed: list[dict[str, Any]]) -> bool:
     """Rerun the failed Actions jobs once for this head. True when the rerun was started."""
     sid, full_name = row['sid'], row['full_name']
     if not st().mark_step(f"rerun:{sid}:{full_name}:{row['head_sha']}"):
         return False
     try:
         api = github_repos.client()
-        for check in failed:
-            if check.get('job_id'):
-                await asyncio.to_thread(api.rerun_job, full_name, check['job_id'])
+        for job_id in [check['job_id'] for check in failed if check.get('job_id')]:
+            await asyncio.to_thread(api.rerun_job, full_name, job_id)
         st().update(sid, full_name, rerun_used=1, ci='running', pushed_at=time.time())
         await _post(
             sid,
@@ -1229,12 +1225,12 @@ async def _rerun_runner_failures(row: Dict[str, Any], failed: List[Dict[str, Any
             ),
             True,
         )
-        return True
     except (GitHubError, github_repos.RepoError):
         return False
+    return True
 
 
-async def on_red(row: Dict[str, Any], snap: Dict[str, Any]) -> Dict[str, Any]:
+async def on_red(row: dict[str, Any], snap: dict[str, Any]) -> dict[str, Any]:
     sid, full_name = row['sid'], row['full_name']
     failed = [i for i in snap['items'] if i['conclusion'] in _RED_CONCLUSIONS]
     required = snap.get('required')
@@ -1274,7 +1270,7 @@ async def on_red(row: Dict[str, Any], snap: Dict[str, Any]) -> Dict[str, Any]:
     return st().get(sid, full_name) or row
 
 
-def _why_not_merge(row: Dict[str, Any], pr: Dict[str, Any]) -> List[str]:
+def _why_not_merge(row: dict[str, Any], pr: dict[str, Any]) -> list[str]:
     """Reasons Naota must not merge this PR by itself right now (spec 11.1); empty means it may."""
     reasons = []
     settings = github_repos.find(row.get('brain') or '', row['full_name']) or {}
@@ -1307,12 +1303,12 @@ def _why_not_merge(row: Dict[str, Any], pr: Dict[str, Any]) -> List[str]:
     return reasons
 
 
-_REPO_MERGE_LOCKS: Dict[str, asyncio.Lock] = {}
+_REPO_MERGE_LOCKS: dict[str, asyncio.Lock] = {}
 
 
 async def merge_now(
-    row: Dict[str, Any], pr: Dict[str, Any], by_person: bool = False
-) -> Dict[str, Any]:
+    row: dict[str, Any], pr: dict[str, Any], by_person: bool = False
+) -> dict[str, Any]:
     """Merge the PR at exactly the head CI was green on, one merge per repo at a time (spec 11.1)."""
     sid, full_name, head = row['sid'], row['full_name'], row['head_sha']
     async with _REPO_MERGE_LOCKS.setdefault(full_name.lower(), asyncio.Lock()):
@@ -1343,10 +1339,7 @@ async def merge_now(
         if by_person and fresh.get('draft') and row.get('pr_node_id'):
             # Naota opens drafts and flips them to ready only on green CI (on_green). Without CI a
             # person's Merge on this head is that go-ahead; GitHub refuses to merge a draft.
-            try:
-                await asyncio.to_thread(api.mark_ready, full_name, row['pr_node_id'])
-            except (GitHubError, github_repos.RepoError):
-                pass
+            await _mark_ready(full_name, row['pr_node_id'], api)
         settings = github_repos.find(row.get('brain') or '', full_name) or {}
         last_error = ''
         for method in settings.get('merge_methods') or ['squash', 'merge', 'rebase']:
@@ -1376,7 +1369,7 @@ async def merge_now(
         return st().get(sid, full_name) or row
 
 
-async def _after_merge(row: Dict[str, Any], method: str, sha: str, by_person: bool):
+async def _after_merge(row: dict[str, Any], method: str, sha: str, by_person: bool):
     sid, full_name = row['sid'], row['full_name']
     row = st().update(
         sid,
@@ -1389,10 +1382,7 @@ async def _after_merge(row: Dict[str, Any], method: str, sha: str, by_person: bo
         stuck_reason='',
     )
     _log_metric(row, 'merged')
-    if by_person:
-        who = _tr('Đã merge', 'Merged')
-    else:
-        who = _tr('Đã tự merge', 'Auto-merged')
+    who = _tr('Đã merge', 'Merged') if by_person else _tr('Đã tự merge', 'Auto-merged')
     pr_ref = f"PR #{row['pr_number']} ({method})"
     base = row.get('base_branch')
     await _post(
@@ -1410,7 +1400,7 @@ async def _after_merge(row: Dict[str, Any], method: str, sha: str, by_person: bo
     return row
 
 
-def _prefetch_base(row: Dict[str, Any]) -> str:
+def _prefetch_base(row: dict[str, Any]) -> str:
     """Prepare the worktree so `git merge origin/<base>` works WITHOUT a credential. Returns "" when
     ready, else the reason it is not.
 
@@ -1449,7 +1439,7 @@ def _prefetch_base(row: Dict[str, Any]) -> str:
     return ''
 
 
-async def _handle_conflict(row: Dict[str, Any]) -> Dict[str, Any]:
+async def _handle_conflict(row: dict[str, Any]) -> dict[str, Any]:
     sid, full_name = row['sid'], row['full_name']
     key = f"{sid}:{full_name}:conflict:{row['head_sha']}"
     reason = _tr(
@@ -1494,32 +1484,35 @@ async def _handle_conflict(row: Dict[str, Any]) -> Dict[str, Any]:
     return st().get(sid, full_name) or row
 
 
-def _restart_branch(row: Dict[str, Any]) -> None:
+def _restart_branch(row: dict[str, Any]) -> None:
     """After a merge, put the chat's worktree on a fresh branch from the updated base, provided
     nothing is left on the old one. The next job then starts clean instead of piling onto a branch
     whose history was squashed into the base."""
     tree = row.get('worktree') or ''
-    try:
-        if not tree or github_repos.is_dirty(tree):
-            return
-        if _head_of(tree) != row.get('head_sha'):
-            return
-        github_repos.git(['fetch', 'origin'], tree, auth=True, timeout=300)
-        stem = github_repos.session_branch(row['sid'])
-        number = 2
-        while _local_branch_exists(tree, f'{stem}-r{number}'):
-            number += 1
-        start_point = f"origin/{row.get('base_branch') or 'main'}"
-        github_repos.git(
-            ['checkout', '-q', '-b', f'{stem}-r{number}', start_point],
-            tree,
-            **github_repos.CHECKOUT,
-        )
-    except github_repos.RepoError:
-        pass
+    with contextlib.suppress(github_repos.RepoError):
+        idle = bool(tree) and not github_repos.is_dirty(tree)
+        if idle and _head_of(tree) == row.get('head_sha'):
+            _branch_off_base(tree, row)
 
 
-async def on_green(row: Dict[str, Any], pr: Dict[str, Any]) -> Dict[str, Any]:
+def _branch_off_base(tree: str, row: dict[str, Any]) -> None:
+    github_repos.git(['fetch', 'origin'], tree, auth=True, timeout=300)
+    stem = github_repos.session_branch(row['sid'])
+    fresh = next(
+        f'{stem}-r{n}' for n in itertools.count(2) if not _local_branch_exists(tree, f'{stem}-r{n}')
+    )
+    start_point = f"origin/{row.get('base_branch') or 'main'}"
+    github_repos.git(['checkout', '-q', '-b', fresh, start_point], tree, **github_repos.CHECKOUT)
+
+
+async def _mark_ready(full_name: str, node_id: str, api=None) -> None:
+    """Flip a draft PR to ready; a refusal is left for the merge to report."""
+    with contextlib.suppress(GitHubError, github_repos.RepoError):
+        api = api or github_repos.client()
+        await asyncio.to_thread(api.mark_ready, full_name, node_id)
+
+
+async def on_green(row: dict[str, Any], pr: dict[str, Any]) -> dict[str, Any]:
     """Green CI on the current head: ready, and merged at once when nothing is in the way (11.1)."""
     sid, full_name = row['sid'], row['full_name']
     mergeable = pr.get('mergeable')
@@ -1549,10 +1542,7 @@ async def on_green(row: Dict[str, Any], pr: Dict[str, Any]) -> Dict[str, Any]:
         except (GitHubError, github_repos.RepoError):
             pass
     if pr.get('draft') and row.get('pr_node_id'):
-        try:
-            await asyncio.to_thread(github_repos.client().mark_ready, full_name, row['pr_node_id'])
-        except (GitHubError, github_repos.RepoError):
-            pass
+        await _mark_ready(full_name, row['pr_node_id'])
     row = st().update(sid, full_name, integ='ready')
     if repo_review(row)['on']:
         row = await cross_review(row)
@@ -1576,7 +1566,7 @@ async def on_green(row: Dict[str, Any], pr: Dict[str, Any]) -> Dict[str, Any]:
     return row
 
 
-async def on_no_ci(row: Dict[str, Any], pr: Dict[str, Any]) -> Dict[str, Any]:
+async def on_no_ci(row: dict[str, Any], pr: dict[str, Any]) -> dict[str, Any]:
     """No check ran on the commit. That is never green: a person merges by hand (spec 17)."""
     sid, full_name = row['sid'], row['full_name']
     if pr.get('mergeable') is False:
@@ -1598,7 +1588,7 @@ async def on_no_ci(row: Dict[str, Any], pr: Dict[str, Any]) -> Dict[str, Any]:
     return st().get(sid, full_name) or row
 
 
-async def on_merged(row: Dict[str, Any], pr: Dict[str, Any]) -> Dict[str, Any]:
+async def on_merged(row: dict[str, Any], pr: dict[str, Any]) -> dict[str, Any]:
     """The PR got merged on GitHub, by a person or by Naota on an earlier tick."""
     sid, full_name = row['sid'], row['full_name']
     if row.get('integ') == 'merged':
@@ -1630,13 +1620,13 @@ async def on_merged(row: Dict[str, Any], pr: Dict[str, Any]) -> Dict[str, Any]:
     return row
 
 
-async def _settle_post_merge(row: Dict[str, Any], outcome: str) -> Dict[str, Any]:
+async def _settle_post_merge(row: dict[str, Any], outcome: str) -> dict[str, Any]:
     row = st().update(row['sid'], row['full_name'], post_merge=outcome)
     await maybe_next(row['sid'])
     return row
 
 
-async def check_post_merge(row: Dict[str, Any]) -> Dict[str, Any]:
+async def check_post_merge(row: dict[str, Any]) -> dict[str, Any]:
     """The checks of the merge commit on the base branch (spec 11.2), which queued jobs wait for."""
     sid, full_name, sha = row['sid'], row['full_name'], row.get('merged_sha') or ''
     if not sha:
@@ -1644,10 +1634,7 @@ async def check_post_merge(row: Dict[str, Any]) -> Dict[str, Any]:
     try:
         api = github_repos.client()
         runs = await asyncio.to_thread(api.check_runs, full_name, sha)
-        try:
-            statuses = await asyncio.to_thread(api.statuses, full_name, sha)
-        except GitHubError:
-            statuses = []
+        statuses = await asyncio.to_thread(_statuses_or_empty, api, full_name, sha)
     except (GitHubError, github_repos.RepoError):
         return row
     verdict = aggregate(normalize_runs(runs, statuses), None)
@@ -1680,9 +1667,7 @@ async def maybe_next(sid: str) -> bool:
     def settled(r) -> bool:
         return r['integ'] == 'merged' and r.get('post_merge') in ('', 'green')
 
-    if not rows or not all(settled(r) for r in rows):
-        return False
-    job = st().queue_take(sid)
+    job = st().queue_take(sid) if rows and all(settled(r) for r in rows) else None
     if not job:
         return False
     prompt = (
@@ -1706,8 +1691,8 @@ async def maybe_next(sid: str) -> bool:
     return started
 
 
-def _log_metric(row: Dict[str, Any], outcome: str) -> None:
-    try:
+def _log_metric(row: dict[str, Any], outcome: str) -> None:
+    with contextlib.suppress(Exception):
         rounds = int(row.get('fix_rounds') or 0)
         st().add_metric(
             sid=row['sid'],
@@ -1720,8 +1705,6 @@ def _log_metric(row: Dict[str, Any], outcome: str) -> None:
             seconds=time.time() - float(row.get('created_at') or time.time()),
             outcome=outcome,
         )
-    except Exception:
-        pass
 
 
 # ---- Cross review (phase G5, spec section 10) ----------------------------------------------------
@@ -1755,12 +1738,10 @@ def _brief_error(e: BaseException) -> str:
     if isinstance(e, asyncio.TimeoutError):
         return _tr('quá thời gian chờ', 'timed out')
     text = ' '.join(str(e or '').split())
-    if len(text) > 160:
-        return text[:160] + '...'
-    return text or type(e).__name__
+    return text[:160] + '...' if len(text) > 160 else text or type(e).__name__
 
 
-def _clean_finding(item: Any) -> Optional[Dict[str, Any]]:
+def _clean_finding(item: Any) -> dict[str, Any] | None:
     if not isinstance(item, dict) or not str(item.get('problem') or '').strip():
         return None
     line = str(item.get('line') or '0')
@@ -1772,66 +1753,59 @@ def _clean_finding(item: Any) -> Optional[Dict[str, Any]]:
     }
 
 
-def parse_findings(raw: str) -> Optional[List[Dict[str, Any]]]:
+def parse_findings(raw: str) -> list[dict[str, Any]] | None:
     """Findings out of a reviewer's answer; None when it cannot be read (counts as no review)."""
-    import json
-
     block = re.search(r'\{.*\}', str(raw or ''), re.S)
-    if block is None:
-        return None
-    try:
-        parsed = json.loads(block.group(0))
-    except ValueError:
+    parsed = _UNREAD
+    with contextlib.suppress(ValueError):
+        parsed = json.loads(block.group(0)) if block else _UNREAD
+    if parsed is _UNREAD:
         return None
     listed = (parsed.get('findings') if isinstance(parsed, dict) else None) or []
     cleaned = [f for f in (_clean_finding(item) for item in listed) if f is not None]
     return cleaned[:10]
 
 
-def _diff_for_review(row: Dict[str, Any]) -> str:
+_UNREAD = object()  # parse_findings: no JSON could be read
+
+
+def _diff_for_review(row: dict[str, Any]) -> str:
     base = f"origin/{row.get('base_branch') or 'main'}"
     diff = github_repos.git_out(['diff', '--no-color', f'{base}...HEAD'], row.get('worktree') or '')
-    if len(diff) <= REVIEW_DIFF_MAX:
-        return diff
-    return diff[:REVIEW_DIFF_MAX] + '\n[... diff cắt bớt ...]'
+    cut = len(diff) > REVIEW_DIFF_MAX
+    return diff[:REVIEW_DIFF_MAX] + '\n[... diff cắt bớt ...]' if cut else diff
 
 
-def repo_review(row: Dict[str, Any]) -> Dict[str, Any]:
+def repo_review(row: dict[str, Any]) -> dict[str, Any]:
     """The repo's cross-review switch and pinned reviewer (github_repos.review_settings); off when
     the repo is unknown."""
-    try:
+    settings = {}
+    with contextlib.suppress(Exception):
         settings = github_repos.find(row.get('brain') or '', row['full_name']) or {}
-    except Exception:  # noqa: BLE001
-        settings = {}
     return github_repos.review_settings(settings)
 
 
-def open_findings(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+def open_findings(row: dict[str, Any]) -> list[dict[str, Any]]:
     """Findings still waiting on the person, for the commit they were raised on. Any newer commit
     (the fix or anything else) leaves them behind and they stop holding the merge."""
     gate = row.get('gate') or {}
-    pending = gate.get('review_open') or []
-    if not pending:
-        return []
     raised_on = gate.get('review_head')
-    if raised_on and raised_on != row.get('head_sha'):
-        return []
-    return list(pending)
+    left_behind = bool(raised_on) and raised_on != row.get('head_sha')
+    return [] if left_behind else list(gate.get('review_open') or [])
 
 
-def reviewer_options() -> List[Dict[str, str]]:
+def reviewer_options() -> list[dict[str, str]]:
     """Engines a person can pick as reviewer: text-only ones ready now, labelled with their model."""
     return [{'provider': p, 'label': _reviewer_name(p)} for p in _ready_reviewers()]
 
 
-def _ready_reviewers() -> List[str]:
-    try:
+def _ready_reviewers() -> list[str]:
+    with contextlib.suppress(Exception):
         return list(_reviewer_list() if _reviewer_list else [])
-    except Exception:  # noqa: BLE001
-        return []
+    return []
 
 
-def _reviewer_plan(row: Dict[str, Any], provider: str) -> Tuple[List[Dict[str, str]], str]:
+def _reviewer_plan(row: dict[str, Any], provider: str) -> tuple[list[dict[str, str]], str]:
     """Reviewers to try in order, as [{provider, model}], and the reason when nobody can.
 
     A provider the person named comes first, else the repo's pinned one. Otherwise the chat's own
@@ -1851,7 +1825,7 @@ def _reviewer_plan(row: Dict[str, Any], provider: str) -> Tuple[List[Dict[str, s
             )
         model = str(row.get('model') or '') if chosen == own else ''
         return [{'provider': chosen, 'model': model}], ''
-    plan: List[Dict[str, str]] = []
+    plan: list[dict[str, str]] = []
     if own and own in ready:
         plan.append({'provider': own, 'model': str(row.get('model') or '')})
     plan.extend({'provider': p, 'model': ''} for p in ready if p != own)
@@ -1867,7 +1841,7 @@ def _reviewer_plan(row: Dict[str, Any], provider: str) -> Tuple[List[Dict[str, s
     )
 
 
-async def _ask_reviewers(row, plan, prompt) -> Tuple[Optional[List[Dict[str, Any]]], str, str]:
+async def _ask_reviewers(row, plan, prompt) -> tuple[list[dict[str, Any]] | None, str, str]:
     """Try each planned reviewer until one gives readable findings. (findings, shown, why)."""
     full_name = row['full_name']
     findings, why = None, ''
@@ -1890,8 +1864,8 @@ async def _ask_reviewers(row, plan, prompt) -> Tuple[Optional[List[Dict[str, Any
 
 
 async def cross_review(
-    row: Dict[str, Any], provider: str = '', manual: bool = False
-) -> Dict[str, Any]:
+    row: dict[str, Any], provider: str = '', manual: bool = False
+) -> dict[str, Any]:
     """Have another engine review the head commit and show the person what it found.
 
     Runs only with the repo's switch on (once per commit, ahead of the merge) or when a person asks
@@ -1994,19 +1968,17 @@ async def cross_review(
     return st().get(sid, full_name) or row
 
 
-def _format_findings(findings: List[Dict[str, Any]]) -> List[str]:
-    lines = []
-    for item in findings:
-        line = f"- `{item['file']}:{item['line']}` {item['problem']}"
-        if item.get('scenario'):
-            line += f" (khi: {item['scenario']})"
-        lines.append(line)
-    return lines
+def _format_findings(findings: list[dict[str, Any]]) -> list[str]:
+    return [
+        f"- `{item['file']}:{item['line']}` {item['problem']}"
+        + (f" (khi: {item['scenario']})" if item.get('scenario') else '')
+        for item in findings
+    ]
 
 
 # Reviews a person started, by chat and repo. Each is its own task, so the request (or chat turn)
 # asking for it returns at once, and closing the panel does not cancel it.
-_PERSON_REVIEWS: Dict[str, 'asyncio.Task[Dict[str, Any]]'] = {}
+_PERSON_REVIEWS: dict[str, 'asyncio.Task[dict[str, Any]]'] = {}
 
 
 def _no_pr_error() -> github_repos.RepoError:
@@ -2015,7 +1987,7 @@ def _no_pr_error() -> github_repos.RepoError:
     )
 
 
-def _row_for_review(sid: str, full_name: str) -> Dict[str, Any]:
+def _row_for_review(sid: str, full_name: str) -> dict[str, Any]:
     row = st().get(sid, full_name)
     if not row or not row.get('pr_number'):
         raise _no_pr_error()
@@ -2026,20 +1998,18 @@ def _row_for_review(sid: str, full_name: str) -> Dict[str, Any]:
     return row
 
 
-def _finish_person_task(registry: Dict, key: str, task, tag: str, quiet=()) -> None:
+def _finish_person_task(registry: dict, key: str, task, tag: str, quiet=()) -> None:
     """Forget a finished person-started task and log its failure, unless it is of a `quiet` type.
     Reading the exception also stops asyncio warning that it was never retrieved."""
     if registry.get(key) is task:
         registry.pop(key, None)
-    if task.cancelled():
-        return
-    err = task.exception()
+    err = None if task.cancelled() else task.exception()
     if err is not None and not isinstance(err, quiet):
         repo = key.split('\n')[-1]
         print(f'[github {tag}] {repo}: {type(err).__name__}: {err}')
 
 
-async def _review_with_cleanup(row: Dict[str, Any], provider: str) -> Dict[str, Any]:
+async def _review_with_cleanup(row: dict[str, Any], provider: str) -> dict[str, Any]:
     try:
         return await cross_review(row, provider, manual=True)
     finally:
@@ -2050,7 +2020,7 @@ async def _review_with_cleanup(row: Dict[str, Any], provider: str) -> Dict[str, 
             st().update(row['sid'], row['full_name'], gate=gate)
 
 
-def _task_running(registry: Dict, sid: str, full_name: str) -> bool:
+def _task_running(registry: dict, sid: str, full_name: str) -> bool:
     task = registry.get(_person_key(sid, full_name))
     return task is not None and not task.done()
 
@@ -2059,7 +2029,7 @@ def reviewing(sid: str, full_name: str) -> bool:
     return _task_running(_PERSON_REVIEWS, sid, full_name)
 
 
-def review_now(sid: str, full_name: str, provider: str = '') -> Dict[str, Any]:
+def review_now(sid: str, full_name: str, provider: str = '') -> dict[str, Any]:
     """A person asked for a review (the Review now button, or the chat). Starts it and returns
     straight away; findings arrive in the chat. Call it on the event loop."""
     row = _row_for_review(sid, full_name)
@@ -2082,7 +2052,7 @@ def review_now(sid: str, full_name: str, provider: str = '') -> Dict[str, Any]:
     return {'started': True, 'reviewer': _reviewer_name(plan[0]['provider'], plan[0]['model'])}
 
 
-async def review_fix(sid: str, full_name: str) -> Dict[str, Any]:
+async def review_fix(sid: str, full_name: str) -> dict[str, Any]:
     """ "Fix them": the open findings go to the engine that wrote the code as one fix round."""
     row = _row_for_review(sid, full_name)
     pending = open_findings(row)
@@ -2113,7 +2083,7 @@ async def review_fix(sid: str, full_name: str) -> Dict[str, Any]:
     return {'row': _row_view(st().get(sid, full_name) or row)}
 
 
-async def review_skip(sid: str, full_name: str, merge: bool = True) -> Dict[str, Any]:
+async def review_skip(sid: str, full_name: str, merge: bool = True) -> dict[str, Any]:
     """ "Skip and merge": the findings stop holding the PR, which merges now if CI is green.
 
     "merge_failed" qualifies too: asking again after a refused merge (a draft marked ready since)
@@ -2149,7 +2119,7 @@ def _rerun_permission_text(status: int) -> str:
     )
 
 
-async def rerun_ci(sid: str, full_name: str) -> Dict[str, Any]:
+async def rerun_ci(sid: str, full_name: str) -> dict[str, Any]:
     """A person asked to rerun the failed CI of the chat's PR. The failed GitHub Actions jobs of
     the PR's current head run again; the watcher follows the result as usual, and a second red on
     the same commit gets its own notice and fix round."""
@@ -2230,17 +2200,14 @@ def _turn_is_review(user_message: str) -> bool:
 
 # ---- Lessons per repo (phase G5, spec 13.1) ------------------------------------------------------
 def lessons_path(brain: str, full_name: str):
-    from pathlib import Path
-
     folder = Path(_brain_dir(brain) or brain or '.') / 'Naota' / 'learned' / 'repos'
     return folder / (full_name.replace('/', '__') + '.md')
 
 
-def read_lessons(brain: str, full_name: str) -> List[str]:
-    try:
+def read_lessons(brain: str, full_name: str) -> list[str]:
+    text = ''
+    with contextlib.suppress(OSError):
         text = lessons_path(brain, full_name).read_text(encoding='utf-8')
-    except OSError:
-        return []
     return [line[2:].strip() for line in text.splitlines() if line.startswith('- ')]
 
 
@@ -2248,10 +2215,8 @@ def add_lesson(brain: str, full_name: str, lesson: str) -> bool:
     """Store one lesson line, skipping duplicates and keeping the newest LESSONS_MAX. Kept in the
     brain, never in the repo."""
     lesson = ' '.join(str(lesson or '').split())[:300]
-    if not lesson:
-        return False
-    known = read_lessons(brain, full_name)
-    if lesson.lower() in {k.lower() for k in known}:
+    known = read_lessons(brain, full_name) if lesson else []
+    if not lesson or lesson.lower() in {k.lower() for k in known}:
         return False
     kept = (known + [lesson])[-LESSONS_MAX:]
     path = lessons_path(brain, full_name)
@@ -2264,7 +2229,7 @@ def add_lesson(brain: str, full_name: str, lesson: str) -> bool:
     return True
 
 
-def learn_from_fix(row: Dict[str, Any], failed_before: List[Dict[str, Any]]) -> None:
+def learn_from_fix(row: dict[str, Any], failed_before: list[dict[str, Any]]) -> None:
     """CI turned green after fix rounds: note which checks broke so later turns run them first."""
     brain, full_name = row.get('brain') or '', row['full_name']
     for check in failed_before[:3]:
@@ -2276,7 +2241,7 @@ def learn_from_fix(row: Dict[str, Any], failed_before: List[Dict[str, Any]]) -> 
         )
 
 
-def learn_from_gate(brain: str, full_name: str, report: Dict[str, Any]) -> None:
+def learn_from_gate(brain: str, full_name: str, report: dict[str, Any]) -> None:
     for failed in (report.get('failed') or [])[:2]:
         command = failed['run'].splitlines()[0][:120]
         add_lesson(
@@ -2287,11 +2252,11 @@ def learn_from_gate(brain: str, full_name: str, report: Dict[str, Any]) -> None:
 
 
 # ---- Metrics (phase G5, spec 13.2) ---------------------------------------------------------------
-def metrics_summary(full_name: str = '') -> List[Dict[str, Any]]:
+def metrics_summary(full_name: str = '') -> list[dict[str, Any]]:
     """Per engine and model: jobs merged, share green on the first push, mean fix rounds, review
     findings and mean minutes."""
     # Grouped on the joined "engine|model" text; the first row of a group names it.
-    totals: Dict[str, Dict[str, Any]] = {}
+    totals: dict[str, dict[str, Any]] = {}
     for metric in st().metrics(full_name):
         bucket = totals.setdefault(
             f"{metric['engine']}|{metric['model']}",
@@ -2376,20 +2341,18 @@ async def _watch_once() -> float:
 
 
 async def run_watcher() -> None:
-    try:
+    with contextlib.suppress(Exception):
         await asyncio.to_thread(reconcile_on_start)
-    except Exception:
-        pass
     while True:
         await asyncio.sleep(await _watch_once())
 
 
 # ---- Views -------------------------------------------------------------------------------------------
-def _queue_view(sid: str) -> List[Dict[str, Any]]:
+def _queue_view(sid: str) -> list[dict[str, Any]]:
     return [{'id': job['id'], 'text': job['text']} for job in st().queue_list(sid)]
 
 
-def session_state(sid: str) -> Dict[str, Any]:
+def session_state(sid: str) -> dict[str, Any]:
     rows = st().for_session(sid)
     views = []
     for row in rows:
@@ -2405,7 +2368,7 @@ def session_state(sid: str) -> Dict[str, Any]:
     return {'icon': github_store.icon(rows), 'repos': views, 'queue': _queue_view(sid)}
 
 
-def queue_next(sid: str, text: str) -> Dict[str, Any]:
+def queue_next(sid: str, text: str) -> dict[str, Any]:
     text = str(text or '').strip()
     if not text:
         raise ValueError(_tr('Chưa có nội dung việc kế tiếp.', 'The next job has no text.'))
@@ -2420,7 +2383,7 @@ def queue_next(sid: str, text: str) -> Dict[str, Any]:
     return {'id': job_id, 'queue': _queue_view(sid)}
 
 
-def cancel_next(sid: str, qid: int) -> Dict[str, Any]:
+def cancel_next(sid: str, qid: int) -> dict[str, Any]:
     cancelled = st().queue_cancel(sid, qid)
     return {'cancelled': cancelled, 'queue': _queue_view(sid)}
 
@@ -2428,7 +2391,7 @@ def cancel_next(sid: str, qid: int) -> Dict[str, Any]:
 # Merges a person started, by chat and repo. Each runs as a task of its own, outside the HTTP
 # request: closing the panel, tab or phone app drops the request, and the server used to cancel
 # the merge along with it ("press Merge, close it, it should still merge in the background").
-_PERSON_MERGES: Dict[str, 'asyncio.Task[Dict[str, Any]]'] = {}
+_PERSON_MERGES: dict[str, 'asyncio.Task[dict[str, Any]]'] = {}
 
 
 def _person_key(sid: str, full_name: str) -> str:
@@ -2440,7 +2403,7 @@ def merging(sid: str, full_name: str) -> bool:
     return _task_running(_PERSON_MERGES, sid, full_name)
 
 
-async def merge_by_person(sid: str, full_name: str) -> Dict[str, Any]:
+async def merge_by_person(sid: str, full_name: str) -> dict[str, Any]:
     """A person pressed Merge. The merge runs detached and the caller just waits on it.
 
     If the request disappears (panel or tab closed, connection lost) the merge carries on and the
@@ -2459,7 +2422,7 @@ async def merge_by_person(sid: str, full_name: str) -> Dict[str, Any]:
     return await asyncio.shield(task)
 
 
-async def _run_person_merge(sid: str, full_name: str) -> Dict[str, Any]:
+async def _run_person_merge(sid: str, full_name: str) -> dict[str, Any]:
     row = st().get(sid, full_name)
     if not row or not row.get('pr_number'):
         raise _no_pr_error()
@@ -2470,10 +2433,9 @@ async def _run_person_merge(sid: str, full_name: str) -> Dict[str, Any]:
             _tr('CI chưa xanh trên commit hiện tại.', 'CI is not green on the current commit.')
         )
     pr = await asyncio.to_thread(github_repos.client().pull, full_name, row['pr_number'])
-    if pr.get('merged'):
-        finished = await on_merged(row, pr)
-    else:
-        finished = await merge_now(row, pr, by_person=True)
+    finished = await (
+        on_merged(row, pr) if pr.get('merged') else merge_now(row, pr, by_person=True)
+    )
     return {'row': _row_view(finished)}
 
 
@@ -2496,11 +2458,11 @@ _VIEW_FIELDS = (
 )
 
 
-def _row_view(r: Dict[str, Any]) -> Dict[str, Any]:
+def _row_view(r: dict[str, Any]) -> dict[str, Any]:
     return {field: r.get(field) for field in _VIEW_FIELDS}
 
 
-def busy_jobs(brain: str, full_name: str) -> List[str]:
+def busy_jobs(brain: str, full_name: str) -> list[str]:
     """Chats still working on a repo; removing it from the brain is refused while any is listed."""
     return [
         f"{row.get('title') or row['sid'][:8]}"

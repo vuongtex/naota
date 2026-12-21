@@ -1,9 +1,9 @@
-"""Read envelopes produced by the host broker on its own.
+"""Read envelopes built by the host broker alone.
 
-No native delivery happens and no error flag is inferred. Other suites import the
-fixture builders here (``manifest``, ``skill_args``, ``fixture_args``, ``sha``) and the
-constants ``SKILL``, ``FIXTURE``, ``SKILL_CONTENT``, ``FIXTURE_CONTENT``,
-``ENVELOPE_FIELDS`` and ``MISS``; their names and values are fixed.
+Nothing is delivered to a native engine and no error flag is guessed at. Several suites import
+helpers from this file: the builders ``manifest``, ``skill_args``, ``fixture_args`` and ``sha``,
+and the constants ``SKILL``, ``FIXTURE``, ``SKILL_CONTENT``, ``FIXTURE_CONTENT``,
+``ENVELOPE_FIELDS`` and ``MISS``. Keep those names and their values exactly as they are.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -18,20 +18,19 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from unittest.mock import patch
 
-import improvement_sandbox as SB
-import mcp_client  # noqa: F401
+import improvement_sandbox as sandbox
+import mcp_client  # noqa: F401  (must be importable so its attributes can be patched)
 
+PinnedReadOutcomeBroker = None
 if importlib.util.find_spec('improvement_read_outcome_broker'):
     from improvement_read_outcome_broker import PinnedReadOutcomeBroker
-else:
-    PinnedReadOutcomeBroker = None
 
 
 SKILL = 'mcp__skill__skill_asset_read'
 FIXTURE = 'mcp__fixture__fixture_read'
 SKILL_CONTENT = '# Instructions\r\nKeep café 日本語\x00 unchanged.\n'
 FIXTURE_CONTENT = 'Pinned fixture\r\nTiếng Việt 日本語\x00\n'
-# Fields shared by every envelope and by its retained observation.
+# Present on every envelope and repeated on the observation the broker keeps for it.
 _COMMON_FIELDS = {
     'version',
     'observation_id',
@@ -43,20 +42,18 @@ _COMMON_FIELDS = {
 }
 ENVELOPE_FIELDS = _COMMON_FIELDS | {'request_hash', 'outcome', 'result'}
 OBSERVATION_FIELDS = _COMMON_FIELDS | {'request', 'response_text', 'response_hash'}
-SKILL_HIT_FIELDS = {
+BOUND_FIELDS = ('trial_id', 'attempt', 'input_hash', 'effective_view')
+# A skill hit repeats the bound fields and adds its own id plus the asset it returned.
+SKILL_HIT_FIELDS = set(BOUND_FIELDS) | {
     'status',
     'observation_id',
-    'trial_id',
-    'attempt',
-    'input_hash',
-    'effective_view',
     'asset_id',
     'content_hash',
     'content',
 }
-BOUND_FIELDS = ('trial_id', 'attempt', 'input_hash', 'effective_view')
 MISS = {'status': 'read_miss', 'reason': 'read_miss'}
 HEX64 = r'^[0-9a-f]{64}$'
+DEFAULT_BINDING = {'trial_id': 'trial-a', 'attempt': 2}
 
 
 def sha(text):
@@ -70,7 +67,7 @@ def canonical(value):
 
 
 def _public_contract():
-    shape = {
+    must_have_value = {
         'id': 'shape',
         'category': 'mandatory',
         'critical': True,
@@ -78,7 +75,7 @@ def _public_contract():
         'kind': 'json_keys',
         'config': {'path': 'answer.json', 'keys': ['value']},
     }
-    accuracy = {
+    must_be_accurate = {
         'id': 'accuracy',
         'category': 'business',
         'critical': True,
@@ -89,34 +86,32 @@ def _public_contract():
         'version': 1,
         'objective': 'Report the authorized input accurately.',
         'output': {'kind': 'text', 'path': 'answer.json', 'media_type': 'application/json'},
-        'criteria': [shape, accuracy],
+        'criteria': [must_have_value, must_be_accurate],
     }
 
 
 def _pinned_fixture():
-    source = {
-        'source_version': 'source-v1',
-        'data_period': '2026-10',
-        'timezone': 'Asia/Ho_Chi_Minh',
-        'cutoff': '2026-10-24T00:00:00+07:00',
-        'schema': 'text/plain',
-    }
     return {
         'snapshot_id': 'fixture-a',
         'hash': sha(FIXTURE_CONTENT),
         'content': FIXTURE_CONTENT,
-        'source': source,
+        'source': {
+            'source_version': 'source-v1',
+            'data_period': '2026-10',
+            'timezone': 'Asia/Ho_Chi_Minh',
+            'cutoff': '2026-10-24T00:00:00+07:00',
+            'schema': 'text/plain',
+        },
     }
+
+
+def _hashed(content):
+    return {'content': content, 'hash': sha(content)}
 
 
 def manifest(version=3):
-    public = _public_contract()
-    skill_asset = {
-        'id': 'asset-a',
-        'path': 'skills/report/SKILL.md',
-        'hash': sha(SKILL_CONTENT),
-        'content': SKILL_CONTENT,
-    }
+    """A complete pinned trial manifest with one skill asset and one fixture."""
+    contract = _public_contract()
     return {
         'version': version,
         'brain_id': 'brain-a',
@@ -124,18 +119,21 @@ def manifest(version=3):
         'engine_config_hash': sha('engine'),
         'contract_hash': sha('contract'),
         'grant_hash': sha('grant'),
-        'baseline_context': {
-            'content': 'Owner rule',
-            'hash': sha('Owner rule'),
-            'coverage': 'complete',
-        },
-        'public_contract': {'content': public, 'hash': sha(canonical(public))},
+        'baseline_context': {**_hashed('Owner rule'), 'coverage': 'complete'},
+        'public_contract': {'content': contract, 'hash': sha(canonical(contract))},
         'effective_view': {
             'view_id': 'view-a',
             'view_hash': sha('view'),
             'binding_hash': sha('binding'),
         },
-        'assets': [skill_asset],
+        'assets': [
+            {
+                'id': 'asset-a',
+                'path': 'skills/report/SKILL.md',
+                'hash': sha(SKILL_CONTENT),
+                'content': SKILL_CONTENT,
+            }
+        ],
         'case': {
             'id': 'case-a',
             'task': 'Report the authorized input',
@@ -146,7 +144,9 @@ def manifest(version=3):
 
 
 def skill_args(value):
-    view, asset = value['effective_view'], value['assets'][0]
+    """The one request that reads the manifest's first asset."""
+    view = value['effective_view']
+    asset = value['assets'][0]
     return {
         'view_id': view['view_id'],
         'view_hash': view['view_hash'],
@@ -160,28 +160,42 @@ def fixture_args():
 
 
 def _bound(value, **overrides):
-    """Construct a broker for ``value`` bound to trial-a attempt 2 by default."""
-    bindings = {'trial_id': 'trial-a', 'attempt': 2, 'input_hash': sha(canonical(value))}
-    bindings.update(overrides)
-    return PinnedReadOutcomeBroker(value, **bindings)
+    """A broker over ``value``, bound to trial-a attempt 2 unless overridden."""
+    binding = {**DEFAULT_BINDING, 'input_hash': sha(canonical(value)), **overrides}
+    return PinnedReadOutcomeBroker(value, **binding)
 
 
-def _skill_denials(good):
-    """Malformed skill requests: wrong types, extra fields, and each key broken four ways."""
-    denials = [
-        None,
-        [],
-        'skills/report/SKILL.md',
-        True,
-        1,
-        {},
-        {**good, 'path': 'skills/report/SKILL.md'},
-        {**good, 'url': 'https://live.invalid'},
-    ]
-    for key in good:
-        remaining = {field: value for field, value in good.items() if field != key}
-        denials += [{**good, key: 'foreign'}, {**good, key: None}, {**good, key: []}, remaining]
+def _skill_denials(valid):
+    """Bad skill requests: non-dict values, extra fields, and every key broken four ways."""
+    denials = [None, [], 'skills/report/SKILL.md', True, 1, {}]
+    denials.append({**valid, 'path': 'skills/report/SKILL.md'})
+    denials.append({**valid, 'url': 'https://live.invalid'})
+    for field in valid:
+        without_field = {name: item for name, item in valid.items() if name != field}
+        denials.extend(
+            [
+                {**valid, field: 'foreign'},
+                {**valid, field: None},
+                {**valid, field: []},
+                without_field,
+            ]
+        )
     return denials
+
+
+def _drifted(value, location):
+    """Copy of ``value`` with one pinned part changed (or the asset moved to another role)."""
+    changed = copy.deepcopy(value)
+    edits = {
+        'context': (changed['baseline_context'], 'content', 'Unpinned context'),
+        'asset': (changed['assets'][0], 'content', 'Unpinned instructions'),
+        'contract': (changed['public_contract']['content'], 'objective', 'Changed acceptance'),
+        'fixture': (changed['case']['fixtures'][0], 'content', 'Live replacement'),
+        'role': (changed['assets'][0], 'path', 'agents/report.md'),
+    }
+    container, key, new_value = edits[location]
+    container[key] = new_value
+    return changed
 
 
 class PinnedReadOutcomeBrokerTests(unittest.TestCase):
@@ -190,126 +204,128 @@ class PinnedReadOutcomeBrokerTests(unittest.TestCase):
         self.value = manifest()
         self.input_hash = sha(canonical(self.value))
 
-    def broker(self, **bindings):
-        defaults = {'trial_id': 'trial-a', 'attempt': 2, 'input_hash': self.input_hash}
-        return PinnedReadOutcomeBroker(self.value, **{**defaults, **bindings})
+    def make_broker(self, **bindings):
+        binding = {**DEFAULT_BINDING, 'input_hash': self.input_hash, **bindings}
+        return PinnedReadOutcomeBroker(self.value, **binding)
 
-    def assert_envelope(self, response, tool_name, args, outcome):
-        self.assertEqual(set(response), ENVELOPE_FIELDS)
-        self.assertEqual(response['version'], 1)
-        self.assertRegex(response['observation_id'], HEX64)
-        expected = {
-            'trial_id': 'trial-a',
-            'attempt': 2,
-            'input_hash': self.input_hash,
-            'effective_view': self.value['effective_view'],
-        }
-        self.assertEqual({key: response[key] for key in BOUND_FIELDS}, expected)
-        self.assertEqual(response['tool_name'], tool_name)
-        self.assertEqual(response['request_hash'], sha(canonical(args)))
-        self.assertEqual(response['outcome'], outcome)
+    def assert_envelope(self, envelope, tool_name, args, outcome):
+        self.assertEqual(set(envelope), ENVELOPE_FIELDS)
+        self.assertEqual(envelope['version'], 1)
+        self.assertRegex(envelope['observation_id'], HEX64)
+        bound_to = {key: envelope[key] for key in BOUND_FIELDS}
+        self.assertEqual(
+            bound_to,
+            {
+                **DEFAULT_BINDING,
+                'input_hash': self.input_hash,
+                'effective_view': self.value['effective_view'],
+            },
+        )
+        self.assertEqual(envelope['tool_name'], tool_name)
+        self.assertEqual(envelope['request_hash'], sha(canonical(args)))
+        self.assertEqual(envelope['outcome'], outcome)
 
-    def assert_untouched(self, broker):
-        self.assertEqual(broker.observations, ())
-        self.assertEqual(broker.fixture_events, ())
+    def assert_nothing_recorded(self, reader):
+        self.assertEqual(reader.observations, ())
+        self.assertEqual(reader.fixture_events, ())
 
     def test_skill_hit_keeps_exact_payload_bytes_and_inner_identity(self):
-        broker = self.broker()
-        args = skill_args(self.value)
-        envelope = broker.read(SKILL, args)
-        self.assert_envelope(envelope, SKILL, args, 'hit')
-        hit = envelope['result']
-        self.assertEqual(set(hit), SKILL_HIT_FIELDS)
-        self.assertEqual(hit['status'], 'skill_asset_hit')
-        self.assertEqual(hit['content'].encode('utf-8'), SKILL_CONTENT.encode('utf-8'))
-        self.assertEqual(hit['content_hash'], sha(SKILL_CONTENT))
-        self.assertEqual(hit['asset_id'], 'asset-a')
+        reader = self.make_broker()
+        request = skill_args(self.value)
+        envelope = reader.read(SKILL, request)
+        self.assert_envelope(envelope, SKILL, request, 'hit')
+        payload = envelope['result']
+        self.assertEqual(set(payload), SKILL_HIT_FIELDS)
+        self.assertEqual(payload['status'], 'skill_asset_hit')
+        self.assertEqual(payload['content'].encode('utf-8'), SKILL_CONTENT.encode('utf-8'))
+        self.assertEqual(payload['content_hash'], sha(SKILL_CONTENT))
+        self.assertEqual(payload['asset_id'], 'asset-a')
         for key in BOUND_FIELDS:
-            self.assertEqual(hit[key], envelope[key])
-        # The inner result carries its own observation id, distinct from the envelope's.
-        self.assertRegex(hit['observation_id'], HEX64)
-        self.assertNotEqual(hit['observation_id'], envelope['observation_id'])
-        self.assertEqual(broker.fixture_events, ())
+            self.assertEqual(payload[key], envelope[key])
+        # The inner payload has an observation id of its own, not the envelope's.
+        self.assertRegex(payload['observation_id'], HEX64)
+        self.assertNotEqual(payload['observation_id'], envelope['observation_id'])
+        self.assertEqual(reader.fixture_events, ())
 
     def test_fixture_hit_keeps_exact_actual_fixture_payload_and_event(self):
-        broker = self.broker()
-        envelope = broker.read(FIXTURE, fixture_args())
+        reader = self.make_broker()
+        envelope = reader.read(FIXTURE, fixture_args())
         self.assert_envelope(envelope, FIXTURE, fixture_args(), 'hit')
-        event = {
+        hit_event = {
             'sequence': 1,
             'status': 'fixture_hit',
             'snapshot_id': 'fixture-a',
             'capability_id': 'fixture.read',
         }
-        self.assertEqual(envelope['result'], {**event, **self.value['case']['fixtures'][0]})
-        self.assertEqual(
-            envelope['result']['content'].encode('utf-8'), FIXTURE_CONTENT.encode('utf-8')
-        )
-        self.assertEqual(broker.fixture_events, (event,))
+        payload = envelope['result']
+        self.assertEqual(payload, {**hit_event, **self.value['case']['fixtures'][0]})
+        self.assertEqual(payload['content'].encode('utf-8'), FIXTURE_CONTENT.encode('utf-8'))
+        self.assertEqual(reader.fixture_events, (hit_event,))
 
     def test_every_response_has_exact_canonical_observation_and_response_hash(self):
-        broker = self.broker()
-        skill, fixture = skill_args(self.value), fixture_args()
-        reads = [
-            (SKILL, skill),
-            (FIXTURE, fixture),
-            (SKILL, {**skill, 'asset_id': 'foreign'}),
-            (FIXTURE, {**fixture, 'source_version': 'foreign'}),
+        reader = self.make_broker()
+        skill_request, fixture_request = skill_args(self.value), fixture_args()
+        requests = [
+            (SKILL, skill_request),
+            (FIXTURE, fixture_request),
+            (SKILL, {**skill_request, 'asset_id': 'foreign'}),
+            (FIXTURE, {**fixture_request, 'source_version': 'foreign'}),
         ]
-        for tool_name, args in reads:
-            envelope = broker.read(tool_name, args)
-            retained = broker.observations[-1]
-            self.assertEqual(set(retained), OBSERVATION_FIELDS)
-            for key in sorted(_COMMON_FIELDS):
-                self.assertEqual(retained[key], envelope[key])
-            self.assertEqual(retained['request'], args)
-            text = canonical(envelope)
-            self.assertEqual(retained['response_text'], text)
-            self.assertEqual(retained['response_hash'], sha(text))
-        self.assertEqual(len(broker.observations), 4)
+        for tool_name, request in requests:
+            envelope = reader.read(tool_name, request)
+            kept = reader.observations[-1]
+            self.assertEqual(set(kept), OBSERVATION_FIELDS)
+            for field in sorted(_COMMON_FIELDS):
+                self.assertEqual(kept[field], envelope[field])
+            self.assertEqual(kept['request'], request)
+            serialized = canonical(envelope)
+            self.assertEqual(kept['response_text'], serialized)
+            self.assertEqual(kept['response_hash'], sha(serialized))
+        self.assertEqual(len(reader.observations), len(requests))
 
     def test_skill_foreign_missing_extra_path_and_valid_json_type_denials_are_generic(self):
-        broker = self.broker()
-        denials = _skill_denials(skill_args(self.value))
-        for args in denials:
-            with self.subTest(args=args):
-                envelope = broker.read(SKILL, args)
-                self.assert_envelope(envelope, SKILL, args, 'miss')
+        reader = self.make_broker()
+        bad_requests = _skill_denials(skill_args(self.value))
+        for request in bad_requests:
+            with self.subTest(args=request):
+                envelope = reader.read(SKILL, request)
+                self.assert_envelope(envelope, SKILL, request, 'miss')
                 self.assertEqual(envelope['result'], MISS)
-        self.assertEqual(len(broker.observations), len(denials))
-        self.assertEqual(broker.fixture_events, ())
+        self.assertEqual(len(reader.observations), len(bad_requests))
+        self.assertEqual(reader.fixture_events, ())
 
     def test_fixture_denials_record_actual_underlying_misses_without_payload(self):
-        broker = self.broker()
-        good = fixture_args()
-        denials = [
+        reader = self.make_broker()
+        valid = fixture_args()
+        bad_requests = [
             None,
             [],
             'fixture-a',
             {},
             {'snapshot_id': 'fixture-a'},
             {'source_version': 'source-v1'},
-            {**good, 'path': 'private.txt'},
-            {**good, 'snapshot_id': 'foreign'},
-            {**good, 'source_version': 'foreign'},
-            {**good, 'snapshot_id': ['fixture-a']},
-            {**good, 'source_version': True},
+            {**valid, 'path': 'private.txt'},
+            {**valid, 'snapshot_id': 'foreign'},
+            {**valid, 'source_version': 'foreign'},
+            {**valid, 'snapshot_id': ['fixture-a']},
+            {**valid, 'source_version': True},
         ]
-        for args in denials:
-            with self.subTest(args=args):
-                envelope = broker.read(FIXTURE, args)
-                self.assert_envelope(envelope, FIXTURE, args, 'miss')
+        for request in bad_requests:
+            with self.subTest(args=request):
+                envelope = reader.read(FIXTURE, request)
+                self.assert_envelope(envelope, FIXTURE, request, 'miss')
                 self.assertEqual(envelope['result'], MISS)
-                self.assertEqual(broker.fixture_events[-1]['status'], 'fixture_miss')
-        sequences = [event['sequence'] for event in broker.fixture_events]
-        self.assertEqual(sequences, list(range(1, len(denials) + 1)))
-        self.assertEqual(len(broker.observations), len(denials))
+                self.assertEqual(reader.fixture_events[-1]['status'], 'fixture_miss')
+        # Each miss is a real fixture event, numbered from 1 without gaps.
+        numbered = [event['sequence'] for event in reader.fixture_events]
+        self.assertEqual(numbered, list(range(1, len(bad_requests) + 1)))
+        self.assertEqual(len(reader.observations), len(bad_requests))
 
     def test_non_json_requests_fail_closed_without_events_or_observations(self):
-        broker = self.broker()
-        loop = []
-        loop.append(loop)
-        not_json = (
+        reader = self.make_broker()
+        self_containing = []
+        self_containing.append(self_containing)
+        unserializable = (
             b'bytes',
             {'source_version': object()},
             {1: 'not a JSON key'},
@@ -317,171 +333,171 @@ class PinnedReadOutcomeBrokerTests(unittest.TestCase):
             {'a': (1, 2)},
             math.nan,
             math.inf,
-            loop,
+            self_containing,
         )
-        for args in not_json:
-            for tool_name in (SKILL, FIXTURE):
-                with (
-                    self.subTest(tool_name=tool_name, args=repr(args)),
-                    self.assertRaises(ValueError),
-                ):
-                    broker.read(tool_name, args)
-        self.assert_untouched(broker)
+        for request in unserializable:
+            for tool in (SKILL, FIXTURE):
+                with self.subTest(tool_name=tool, args=repr(request)):
+                    with self.assertRaises(ValueError):
+                        reader.read(tool, request)
+        self.assert_nothing_recorded(reader)
 
     def test_unknown_tools_raise_before_any_read(self):
-        broker = self.broker()
-        for name in (None, '', 'fixture.read', 'skill_asset_read', 'mcp__skill__other', [], True):
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                broker.read(name, fixture_args())
-        self.assert_untouched(broker)
+        reader = self.make_broker()
+        unknown = (None, '', 'fixture.read', 'skill_asset_read', 'mcp__skill__other', [], True)
+        for tool in unknown:
+            with self.subTest(name=tool):
+                with self.assertRaises(ValueError):
+                    reader.read(tool, fixture_args())
+        self.assert_nothing_recorded(reader)
 
     def test_v2_v3_v4_accept_only_full_pinned_manifest_with_strict_bindings(self):
-        for version in (2, 3, 4):
-            pinned = manifest(version)
-            self.assertEqual(_bound(pinned).read(SKILL, skill_args(pinned))['outcome'], 'hit')
-        bad_bindings = (
-            ('trial_id', (None, '', '../trial', 'trial/a', 'a' * 129, 1, True)),
-            ('attempt', (None, 0, -1, True, '2', 2.0, 1_000_001)),
-            ('input_hash', (None, '', '0' * 64, self.input_hash.upper(), True)),
+        for supported in (2, 3, 4):
+            pinned = manifest(supported)
+            outcome = _bound(pinned).read(SKILL, skill_args(pinned))['outcome']
+            self.assertEqual(outcome, 'hit')
+        invalid_bindings = {
+            'trial_id': (None, '', '../trial', 'trial/a', 'a' * 129, 1, True),
+            'attempt': (None, 0, -1, True, '2', 2.0, 1_000_001),
+            'input_hash': (None, '', '0' * 64, self.input_hash.upper(), True),
+        }
+        for field, candidates in invalid_bindings.items():
+            for candidate in candidates:
+                with self.subTest(field=field, replacement=candidate):
+                    with self.assertRaises(ValueError):
+                        self.make_broker(**{field: candidate})
+        invalid_manifests = (
+            None,
+            [],
+            {**self.value, 'extra': 'field'},
+            {**self.value, 'version': 5},
         )
-        for field, replacements in bad_bindings:
-            for replacement in replacements:
-                with (
-                    self.subTest(field=field, replacement=replacement),
-                    self.assertRaises(ValueError),
-                ):
-                    self.broker(**{field: replacement})
-        bad_manifests = (None, [], {**self.value, 'extra': 'field'}, {**self.value, 'version': 5})
-        for invalid in bad_manifests:
-            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                _bound(invalid)
-        legacy = manifest(1)
-        del legacy['effective_view']
+        for broken in invalid_manifests:
+            with self.subTest(invalid=broken):
+                with self.assertRaises(ValueError):
+                    _bound(broken)
+        # Version 1 had no effective view at all; it is not accepted any more.
+        version_one = manifest(1)
+        del version_one['effective_view']
         with self.assertRaises(ValueError):
-            _bound(legacy)
+            _bound(version_one)
 
     def test_manifest_drift_and_unbound_roles_are_rejected_even_with_recomputed_input_hash(self):
-        def drift(location):
-            changed = copy.deepcopy(self.value)
-            if location == 'context':
-                changed['baseline_context']['content'] = 'Unpinned context'
-            elif location == 'asset':
-                changed['assets'][0]['content'] = 'Unpinned instructions'
-            elif location == 'contract':
-                changed['public_contract']['content']['objective'] = 'Changed acceptance'
-            elif location == 'fixture':
-                changed['case']['fixtures'][0]['content'] = 'Live replacement'
-            else:
-                changed['assets'][0]['path'] = 'agents/report.md'
-            return changed
-
-        drifted = [drift(where) for where in ('context', 'asset', 'contract', 'fixture', 'role')]
-        for changed in drifted:
-            # The input hash is recomputed, so only the pins can catch the drift.
-            with self.subTest(changed=changed), self.assertRaises(ValueError):
-                _bound(changed)
-        other_task = copy.deepcopy(self.value)
-        other_task['case']['task'] = 'A different authorized task'
+        locations = ('context', 'asset', 'contract', 'fixture', 'role')
+        for changed in [_drifted(self.value, where) for where in locations]:
+            # _bound recomputes the input hash, so only the internal pins can notice.
+            with self.subTest(changed=changed):
+                with self.assertRaises(ValueError):
+                    _bound(changed)
+        new_task = copy.deepcopy(self.value)
+        new_task['case']['task'] = 'A different authorized task'
         with self.assertRaises(ValueError):
-            _bound(other_task, input_hash=self.input_hash)
+            _bound(new_task, input_hash=self.input_hash)
 
     def test_provided_fixture_broker_is_the_actual_decision_and_event_source(self):
         grant = self.value['grant_hash']
-        supplied = SB.FixtureBroker(self.value['case']['fixtures'], grant)
-        supplied.read('fixture.read', {'snapshot_id': 'fixture-a'}, 'source-v1', grant)
-        broker = self.broker(fixture_broker=supplied)
-        envelope = broker.read(FIXTURE, fixture_args())
-        # One read happened before binding, so this one is the second event.
+        shared = sandbox.FixtureBroker(self.value['case']['fixtures'], grant)
+        shared.read('fixture.read', {'snapshot_id': 'fixture-a'}, 'source-v1', grant)
+        reader = self.make_broker(fixture_broker=shared)
+        envelope = reader.read(FIXTURE, fixture_args())
+        # A read already happened on the shared broker, so this one is event number two.
         self.assertEqual(envelope['result']['sequence'], 2)
-        self.assertEqual(tuple(supplied.events), broker.fixture_events)
-        self.assertEqual(len(supplied.events), 2)
+        self.assertEqual(tuple(shared.events), reader.fixture_events)
+        self.assertEqual(len(shared.events), 2)
 
     def test_foreign_grant_fixtures_and_non_concrete_fixture_brokers_are_refused(self):
-        class DerivedBroker(SB.FixtureBroker):
+        class SubclassedBroker(sandbox.FixtureBroker):
             pass
 
-        fixtures, grant = self.value['case']['fixtures'], self.value['grant_hash']
-        other_bytes = copy.deepcopy(fixtures)
-        other_bytes[0].update(content='Other bytes', hash=sha('Other bytes'))
-        refused = (
+        fixtures = self.value['case']['fixtures']
+        grant = self.value['grant_hash']
+        different_bytes = copy.deepcopy(fixtures)
+        different_bytes[0].update(content='Other bytes', hash=sha('Other bytes'))
+        not_acceptable = (
             object(),
-            DerivedBroker(fixtures, grant),
-            SB.FixtureBroker(fixtures, sha('foreign grant')),
-            SB.FixtureBroker([], grant),
-            SB.FixtureBroker(other_bytes, grant),
+            SubclassedBroker(fixtures, grant),
+            sandbox.FixtureBroker(fixtures, sha('foreign grant')),
+            sandbox.FixtureBroker([], grant),
+            sandbox.FixtureBroker(different_bytes, grant),
         )
-        for supplied in refused:
-            with self.subTest(supplied=supplied), self.assertRaises(ValueError):
-                self.broker(fixture_broker=supplied)
+        for candidate in not_acceptable:
+            with self.subTest(supplied=candidate):
+                with self.assertRaises(ValueError):
+                    self.make_broker(fixture_broker=candidate)
 
     def test_provided_fixture_authority_drift_fails_closed_before_recording_a_read(self):
-        supplied = SB.FixtureBroker(self.value['case']['fixtures'], self.value['grant_hash'])
-        broker = self.broker(fixture_broker=supplied)
-        supplied._fixtures['fixture-a']['content'] = 'Changed after binding'
+        shared = sandbox.FixtureBroker(self.value['case']['fixtures'], self.value['grant_hash'])
+        reader = self.make_broker(fixture_broker=shared)
+        shared._fixtures['fixture-a']['content'] = 'Changed after binding'
         with self.assertRaises(ValueError):
-            broker.read(FIXTURE, fixture_args())
-        self.assertEqual(broker.fixture_events, ())
-        self.assertEqual(broker.observations, ())
+            reader.read(FIXTURE, fixture_args())
+        self.assertEqual(reader.fixture_events, ())
+        self.assertEqual(reader.observations, ())
 
     def test_caller_mutation_cannot_change_pinned_payloads_requests_or_prior_history(self):
-        broker = self.broker()
-        fixture_request, skill_request = fixture_args(), skill_args(self.value)
-        fixture_hit = broker.read(FIXTURE, fixture_request)
-        skill_hit = broker.read(SKILL, skill_request)
-        malformed = {'nested': ['foreign', {'path': 'private.txt'}]}
-        denied = broker.read(FIXTURE, malformed)
-        snapshot = copy.deepcopy(broker.observations)
-        # Scribble on the manifest, the requests, the responses and the returned history.
+        reader = self.make_broker()
+        fixture_request = fixture_args()
+        skill_request = skill_args(self.value)
+        fixture_hit = reader.read(FIXTURE, fixture_request)
+        skill_hit = reader.read(SKILL, skill_request)
+        odd_request = {'nested': ['foreign', {'path': 'private.txt'}]}
+        miss = reader.read(FIXTURE, odd_request)
+        history_before = copy.deepcopy(reader.observations)
+
+        # Vandalise everything the caller holds: manifest, requests, responses, history.
         self.value['assets'][0]['content'] = 'Changed instructions'
         self.value['case']['fixtures'][0]['content'] = 'Changed fixture'
         self.value['effective_view']['view_id'] = 'Changed view'
         fixture_request.clear()
-        malformed['nested'][1]['path'] = 'changed'
+        odd_request['nested'][1]['path'] = 'changed'
         fixture_hit['result']['source']['source_version'] = 'changed'
         fixture_hit['result']['content'] = 'changed'
         skill_hit['result']['content'] = 'changed'
         skill_hit['effective_view'].clear()
-        denied['result']['content'] = 'injected'
-        returned = broker.observations
-        returned[0]['effective_view'].clear()
-        returned[0]['request'].clear()
-        returned[0]['response_text'] = 'changed'
-        broker.fixture_events[0]['status'] = 'changed'
-        self.assertEqual(broker.observations, snapshot)
-        self.assertEqual(broker.fixture_events[0]['status'], 'fixture_hit')
-        self.assertEqual(broker.read(FIXTURE, fixture_args())['result']['content'], FIXTURE_CONTENT)
-        self.assertEqual(broker.read(SKILL, skill_request)['result']['content'], SKILL_CONTENT)
+        miss['result']['content'] = 'injected'
+        history = reader.observations
+        history[0]['effective_view'].clear()
+        history[0]['request'].clear()
+        history[0]['response_text'] = 'changed'
+        reader.fixture_events[0]['status'] = 'changed'
+
+        self.assertEqual(reader.observations, history_before)
+        self.assertEqual(reader.fixture_events[0]['status'], 'fixture_hit')
+        self.assertEqual(reader.read(FIXTURE, fixture_args())['result']['content'], FIXTURE_CONTENT)
+        self.assertEqual(reader.read(SKILL, skill_request)['result']['content'], SKILL_CONTENT)
 
     def test_parallel_equal_and_mixed_reads_keep_unique_ids_actual_sequences_and_reverse_order_bytes(
         self,
     ):
-        broker = self.broker()
-        foreign_fixture = {**fixture_args(), 'snapshot_id': 'foreign'}
-        calls = (
+        reader = self.make_broker()
+        missing_snapshot = {**fixture_args(), 'snapshot_id': 'foreign'}
+        workload = (
             [(FIXTURE, fixture_args())] * 24
-            + [(FIXTURE, foreign_fixture)] * 8
+            + [(FIXTURE, missing_snapshot)] * 8
             + [(SKILL, skill_args(self.value))] * 8
         )
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            envelopes = list(pool.map(lambda call: broker.read(*call), calls))
-        events = broker.fixture_events
-        self.assertEqual(len({item['observation_id'] for item in envelopes}), 40)
-        self.assertEqual([event['sequence'] for event in events], list(range(1, 33)))
-        self.assertEqual(sum(event['status'] == 'fixture_hit' for event in events), 24)
-        self.assertEqual(sum(item['outcome'] == 'miss' for item in envelopes), 8)
-        by_id = {retained['observation_id']: retained for retained in broker.observations}
-        self.assertEqual(len(by_id), 40)
+        with ThreadPoolExecutor(max_workers=8) as workers:
+            envelopes = list(workers.map(lambda job: reader.read(*job), workload))
+        fixture_events = reader.fixture_events
+        self.assertEqual(len({env['observation_id'] for env in envelopes}), 40)
+        self.assertEqual([ev['sequence'] for ev in fixture_events], list(range(1, 33)))
+        self.assertEqual(sum(ev['status'] == 'fixture_hit' for ev in fixture_events), 24)
+        self.assertEqual(sum(env['outcome'] == 'miss' for env in envelopes), 8)
+        kept_by_id = {kept['observation_id']: kept for kept in reader.observations}
+        self.assertEqual(len(kept_by_id), 40)
+        # Walk backwards so a broker that only got the latest bytes right would be caught.
         for envelope in reversed(envelopes):
-            retained = by_id[envelope['observation_id']]
-            text = canonical(envelope)
-            self.assertEqual(retained['response_text'], text)
-            self.assertEqual(retained['response_hash'], sha(text))
+            kept = kept_by_id[envelope['observation_id']]
+            serialized = canonical(envelope)
+            self.assertEqual(kept['response_text'], serialized)
+            self.assertEqual(kept['response_hash'], sha(serialized))
             if envelope['tool_name'] == FIXTURE and envelope['outcome'] == 'hit':
-                result = envelope['result']
-                self.assertEqual(events[result['sequence'] - 1]['status'], result['status'])
+                payload = envelope['result']
+                logged = fixture_events[payload['sequence'] - 1]
+                self.assertEqual(logged['status'], payload['status'])
 
     def test_constructor_reads_and_denials_perform_no_filesystem_or_connector_access(self):
-        forbidden = (
+        blocked = (
             'builtins.open',
             'pathlib.Path.open',
             'pathlib.Path.read_bytes',
@@ -491,19 +507,20 @@ class PinnedReadOutcomeBrokerTests(unittest.TestCase):
             'mcp_client.call_route',
             'mcp_client.SessionPool.call_tool',
         )
-        with ExitStack() as stack:
-            for target in forbidden:
-                stack.enter_context(
-                    patch(target, side_effect=AssertionError('External access forbidden'))
-                )
-            broker = self.broker()
-            skill, fixture = skill_args(self.value), fixture_args()
-            self.assertEqual(broker.read(SKILL, skill)['result']['content'], SKILL_CONTENT)
-            self.assertEqual(broker.read(FIXTURE, fixture)['result']['content'], FIXTURE_CONTENT)
-            self.assertEqual(
-                broker.read(FIXTURE, {**fixture, 'path': 'private.txt'})['result'], MISS
-            )
-            self.assertEqual(broker.read(SKILL, {**skill, 'asset_id': 'foreign'})['result'], MISS)
+        with ExitStack() as patches:
+            for target in blocked:
+                refuse = AssertionError('External access forbidden')
+                patches.enter_context(patch(target, side_effect=refuse))
+            reader = self.make_broker()
+            skill_request, fixture_request = skill_args(self.value), fixture_args()
+            skill_read = reader.read(SKILL, skill_request)
+            self.assertEqual(skill_read['result']['content'], SKILL_CONTENT)
+            fixture_read = reader.read(FIXTURE, fixture_request)
+            self.assertEqual(fixture_read['result']['content'], FIXTURE_CONTENT)
+            path_probe = reader.read(FIXTURE, {**fixture_request, 'path': 'private.txt'})
+            self.assertEqual(path_probe['result'], MISS)
+            foreign_asset = reader.read(SKILL, {**skill_request, 'asset_id': 'foreign'})
+            self.assertEqual(foreign_asset['result'], MISS)
 
 
 if __name__ == '__main__':

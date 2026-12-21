@@ -1,30 +1,39 @@
-// Rào chú ý miễn phí của trình duyệt. Nó không nhận ra ai đang nói và không lọc tạp âm.
+// Cổng nghe dùng bộ nhận giọng sẵn có của trình duyệt, không tốn tiền. Cổng này không biết ai đang
+// nói, cũng không khử tiếng ồn.
 //
-// Không có công tắc "Tập trung", cũng không có luật phải gọi tên. Rào chỉ bật ở đường Live (app.js
-// đặt enabled theo đường gọi): im lặng IDLE_MS thì ngắt nhà cung cấp cho đỡ tốn hạn mức, rồi CÂU NÓI
-// THẬT đầu tiên (wakes) thì nối lại. Đường Cơ bản không có gì để ngắt nên nghe suốt cuộc gọi. Không
-// dùng Groq: trình duyệt hay chép "Naota" thành "Nau ta", và việc bắt gọi tên chính là khâu từng làm
-// cuộc gọi không nối lại được.
-((root) => {
+// Không có nút "Tập trung" và không bắt phải gọi tên. app.js chỉ bật cổng (enabled) khi gọi theo
+// đường Live: im đủ lâu thì cắt nhà cung cấp để đỡ hao hạn mức, rồi câu nói thật đầu tiên (wakes)
+// thì nối lại. Đường Cơ bản không có gì để cắt nên nghe suốt. Không nhờ Groq bắt tên: trình duyệt
+// hay chép "Naota" thành "Nau ta", và chính bước bắt tên từng làm cuộc gọi không nối lại được.
+((host) => {
 	'use strict';
 
-	const GREETING = String.raw`(?:(?:hey|hi|hello|ê|này|alo|chào)\s+)?`;
-	const WORD_END = String.raw`(?=$|[\s,.!?:;])`;
-	const wake = new RegExp(`^${GREETING}(?:naota|nauta|naôta)${WORD_END}`, 'iu');
-	// Câu mở đầu GẦN GIỐNG tên mà Web Speech hay chép lệch ("Nau ta ơi", "Nota"). Cái này KHÔNG mở
-	// rào: nó chỉ cho đưa âm thanh sang tai nghe lại, rồi rào xét lần nữa trên chữ của tai.
-	const nearWake = new RegExp(
-		`^${GREETING}(?:nau\\s+ta|nota|nô\\s*ta|na\\s+ô\\s*ta|nao\\s+ta)${WORD_END}`,
-		'iu',
-	);
-	const IDLE_MS = 30000; // 20 giây thì hơi ít
-	const WAKE_MIN_WORDS = 2; // "ừ" hay tiếng ho không đủ; "mở lịch" là đủ
+	const SILENCE_LIMIT_MS = 30 * 1000; // 20 giây từng bị chê là ngắn
+	const CANDIDATE_LIMIT_MS = 2 * 60 * 1000;
+	const MIN_WORDS_TO_RESUME = 2; // tiếng "ừ" hay tiếng ho chưa tính, "mở lịch" thì tính
 
-	const clean = (text) => String(text || '').trim();
-	const calledByName = (text) => wake.test(clean(text));
+	const salutation = '(?:(?:hey|hi|hello|ê|này|alo|chào)\\s+)?';
+	const boundary = '(?=$|[\\s,.!?:;])';
+	const buildPattern = (names) =>
+		new RegExp('^' + salutation + '(?:' + names + ')' + boundary, 'iu');
+
+	// Tên gọi đúng.
+	const NAME_PATTERN = buildPattern('naota|nauta|naôta');
+	// Những cách Web Speech chép lệch tên ("Nau ta ơi", "Nota"). Khớp mẫu này KHÔNG mở cổng, chỉ cho
+	// gửi tiếng sang tai nghe chính để cổng xét lại trên chữ tai đó chép ra.
+	const NEAR_NAME_PATTERN = buildPattern('nau\\s+ta|nota|nô\\s*ta|na\\s+ô\\s*ta|nao\\s+ta');
+
+	const trimmed = (value) => String(value || '').trim();
+	const mentionsName = (value) => NAME_PATTERN.test(trimmed(value));
+	const countWords = (value) => (value.match(/\p{L}+/gu) || []).length;
 
 	class Attention {
-		constructor({ now = Date.now, idleMs = IDLE_MS, candidateMs = 120000 } = {}) {
+		constructor(options = {}) {
+			const {
+				now = Date.now,
+				idleMs = SILENCE_LIMIT_MS,
+				candidateMs = CANDIDATE_LIMIT_MS,
+			} = options;
 			this.now = now;
 			this.idleMs = idleMs;
 			this.candidateMs = candidateMs;
@@ -32,13 +41,14 @@
 			this.stop();
 		}
 
-		keepUntil() {
+		// Dời hạn im lặng ra thêm một khoảng idleMs tính từ bây giờ.
+		extendDeadline() {
 			this.until = this.now() + this.idleMs;
 		}
 
 		start() {
 			this.running = true;
-			this.keepUntil();
+			this.extendDeadline();
 			this.candidateUntil = 0;
 		}
 
@@ -48,74 +58,89 @@
 			this.candidateUntil = 0;
 		}
 
+		// Cổng đang đóng chờ người gọi: đã qua cả hạn im lặng lẫn hạn của câu đang nói dở.
 		waiting() {
-			if (!this.running || !this.enabled) return false;
-			return this.now() >= Math.max(this.until, this.candidateUntil);
+			if (this.running && this.enabled) {
+				const openUntil = Math.max(this.until, this.candidateUntil);
+				return this.now() >= openUntil;
+			}
+			return false;
 		}
 
 		keepActive() {
-			if (this.running && !this.waiting()) this.keepUntil();
+			if (!this.running) return;
+			if (this.waiting()) return;
+			this.extendDeadline();
 		}
 
 		preview(text) {
-			if (!clean(text)) {
+			if (trimmed(text) === '') {
 				this.candidateUntil = 0;
 				return false;
 			}
 			if (!this.running) return false;
-			// Đang chờ thì chữ tạm phải có tên gọi, và tên đó còn phải có lại trong chữ CHỐT mới mở rào.
-			if (this.waiting()) return calledByName(text);
-			// Chỉ chốt mốc lúc bắt đầu, không theo từng chữ tạm: bộ nhận giọng bị kẹt không giữ được mãi.
-			if (!this.candidateUntil) this.candidateUntil = this.now() + this.candidateMs;
+			// Cổng đóng thì chữ tạm phải gọi tên; chữ chốt sau đó vẫn bị xét tên lại trong accept.
+			if (this.waiting()) return mentionsName(text);
+			// Ghim hạn một lần lúc câu bắt đầu: bộ nhận giọng kẹt chữ tạm không giữ cổng mở mãi được.
+			if (this.candidateUntil === 0) this.candidateUntil = this.now() + this.candidateMs;
 			return true;
 		}
 
 		wakeCandidate(text) {
-			return this.running && nearWake.test(clean(text));
+			if (!this.running) return false;
+			return NEAR_NAME_PATTERN.test(trimmed(text));
 		}
 
-		// Có phải câu nói THẬT để nối lại phiên Live đã ngắt vì im lâu: gọi tên, hay ít nhất WAKE_MIN_WORDS chữ.
+		// Câu này có đủ thật để nối lại phiên Live đã cắt vì im lâu không: có gọi tên, hoặc đủ số chữ.
 		wakes(text) {
-			const said = clean(text);
-			if (wake.test(said)) return true;
-			const words = said.match(/\p{L}+/gu) || [];
-			return words.length >= WAKE_MIN_WORDS;
+			const sentence = trimmed(text);
+			return NAME_PATTERN.test(sentence) || countWords(sentence) >= MIN_WORDS_TO_RESUME;
 		}
 
 		accept(text) {
-			const heard = Boolean(clean(text));
-			const ok = this.running && heard && (!this.waiting() || calledByName(text));
+			let allowed = false;
+			if (this.running && trimmed(text) !== '') {
+				allowed = this.waiting() ? mentionsName(text) : true;
+			}
 			this.candidateUntil = 0;
-			if (ok) this.keepUntil();
-			return ok;
+			if (allowed) this.extendDeadline();
+			return allowed;
 		}
 	}
 
-	// Dự phòng khi máy không có bộ nhận giọng của trình duyệt (hay bị chặn): đo âm lượng mic, tiếng to
-	// hơn nền đủ lâu nghĩa là có người nói. Nền chỉ học từ mẫu YÊN và có trần: lấy mẫu đầu (lúc đang
-	// nói) làm nền thì bộ đo tê liệt, đúng cái bẫy đã gặp ở bộ rình ngắt lời.
+	// Phương án dự phòng khi trình duyệt không có (hoặc chặn) bộ nhận giọng: đo độ to của mic, to
+	// hơn tiếng nền đủ lâu thì coi là có người nói. Tiếng nền chỉ học từ lúc yên và bị giới hạn trên,
+	// vì học từ mẫu đầu (lúc người ta đang nói) sẽ làm bộ đo điếc luôn, như bộ bắt ngắt lời từng bị.
 	class SpeechLevel {
-		constructor({ now = Date.now, minRms = 0.02, ratio = 3, holdMs = 350, floorCap = 0.03 } = {}) {
-			Object.assign(this, { now, minRms, ratio, holdMs, floorCap });
+		constructor(options = {}) {
+			const { now = Date.now, minRms = 0.02, ratio = 3, holdMs = 350, floorCap = 0.03 } = options;
+			this.now = now;
+			this.minRms = minRms;
+			this.ratio = ratio;
+			this.holdMs = holdMs;
+			this.floorCap = floorCap;
 			this.floor = 0.004;
 			this.since = 0;
 		}
 
 		feed(rms) {
-			const moment = this.now();
-			const threshold = Math.max(this.minRms, this.floor * this.ratio);
-			if (rms > threshold) {
-				if (!this.since) this.since = moment;
-				return moment - this.since >= this.holdMs;
+			const at = this.now();
+			const loudEnough = rms > Math.max(this.minRms, this.ratio * this.floor);
+			if (!loudEnough) {
+				// Trượt tiếng nền về phía mẫu yên này, nhưng không vượt trần.
+				this.floor = Math.min(this.floorCap, 0.95 * this.floor + 0.05 * rms);
+				this.since = 0;
+				return false;
 			}
-			const learned = this.floor * 0.95 + rms * 0.05;
-			this.floor = Math.min(this.floorCap, learned);
-			this.since = 0;
-			return false;
+			if (this.since === 0) this.since = at;
+			return at - this.since >= this.holdMs;
 		}
 	}
 
-	const api = { Attention, SpeechLevel, IDLE_MS };
-	if (typeof module === 'object' && module.exports) module.exports = api;
-	else root.NaotaVoiceAttention = api;
+	const exported = { Attention, SpeechLevel, IDLE_MS: SILENCE_LIMIT_MS };
+	if (typeof module === 'object' && module.exports) {
+		module.exports = exported;
+	} else {
+		host.NaotaVoiceAttention = exported;
+	}
 })(typeof window !== 'undefined' ? window : globalThis);

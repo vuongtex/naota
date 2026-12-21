@@ -1,17 +1,17 @@
-"""Offline harness for the /ws/voice-live route: no network, no real Codex.
+"""Runs the /ws/voice-live route offline: no network and no real Codex.
 
-The route is one large async closure in server/main.py. Rather than boot the server, the harness
-lifts that single function (plus the helpers it calls) out of the module source and executes it in
-a namespace of doubles: a provider that records everything the route tells it, a brain
-(`_voice_ask_naota`) that answers only when the test lets it, a browser socket, and a real
-SessionStore in a temp folder.
+In server/main.py the route is one big async closure. Instead of starting the server, this harness
+cuts that function (and the helpers it calls) out of the module source and executes it among
+doubles: a provider that records every instruction from the route, a brain (`_voice_ask_naota`)
+that only answers once the test allows it, a browser socket, and a real SessionStore living in a
+temp folder.
 
     class CallTests(LiveRouteMixin, unittest.IsolatedAsyncioTestCase):
         async def test_answer_is_read(self):
             async def play(prov, h): ...
             prov, frames, asks, saved = await self.run_route(play, ['reply to brain call 0'])
 
-`script(prov, h)` acts out the call. What `h` provides:
+`script(prov, h)` plays the call. The handle `h` offers:
   until(cond, what)   wait until cond() holds, or fail the test
   release(n)          allow brain call number n to return its answer
   asks, keys          the request text and engine key of each brain call, in order
@@ -24,9 +24,10 @@ SessionStore in a temp folder.
   late_sends          frames sent after the route closed the socket (must stay empty)
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, SERVER  # noqa: F401 - SERVER locates main.py
 import ast
 import asyncio
+import contextlib
 import json
 import sys
 import tempfile
@@ -38,8 +39,8 @@ import localefmt
 import sessions
 import voice_live
 
-# What the route looks up on the `voice_live` module. Names the module lacks are passed as None,
-# so an outdated route fails by misbehaving instead of on an AttributeError raised here.
+# Names the route reads from the `voice_live` module. A name the module no longer has is handed
+# over as None, so a stale route shows up as wrong behaviour rather than an AttributeError here.
 _ROUTE_NAMES = (
     'is_followup_ack',
     'is_same_request',
@@ -58,12 +59,13 @@ _ROUTE_NAMES = (
     'ATTACHMENT_GUARD_S',
 )
 
-# Top-level functions of main.py the route depends on; they are compiled along with it.
+# Module-level functions of main.py that the route calls; they get compiled together with it.
 _ROUTE_HELPERS = ('_live_call_lang',)
 
 
 def route_tree():
-    """A module AST holding the needed helpers and the undecorated `voice_live_ws` route."""
+    """An AST module with the helpers the route needs followed by `voice_live_ws`, decorators
+    stripped."""
     module = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8'))
     route = next(
         node
@@ -75,18 +77,33 @@ def route_tree():
         for node in module.body
         if isinstance(node, ast.FunctionDef) and node.name in _ROUTE_HELPERS
     ]
-    route.decorator_list = []
+    route.decorator_list.clear()
     return ast.Module(body=helpers + [route], type_ignores=[])
 
 
+def _flags_use_after_close(method):
+    """Wrap a provider coroutine so a call made after close() is noted in `after_close`: the
+    route touching a provider it already closed is a bug the tests want to see."""
+
+    async def wrapped(provider, *args, **kwargs):
+        if provider.closed:
+            provider.after_close.append(method.__name__)
+        return await method(provider, *args, **kwargs)
+
+    return wrapped
+
+
 class FakeProvider:
-    """Provider shaped like ChatGPT Live. With `status_supported=False` it acts like the others
-    (Gemini, OpenAI Realtime), which cannot voice a status line themselves."""
+    """A provider that behaves like ChatGPT Live. Built with `status_supported=False` it behaves
+    like the rest (Gemini, OpenAI Realtime), which cannot speak a status line on their own."""
 
     name = 'chatgpt'
     model = ''
     transport = 'webrtc'
     wants_reconnect = False
+    # Start values; a test or the route overrides them per instance.
+    quiet = True
+    closed = False
 
     def __init__(self, status_supported=True):
         self.q = asyncio.Queue()
@@ -94,15 +111,8 @@ class FakeProvider:
         self.acks = []
         self.status_calls = []
         self.readbacks = []
-        self.status_supported = status_supported
-        self.quiet = True
-        self.closed = False
         self.after_close = []
-
-    def _log_if_closed(self, what):
-        # Anything the route does to a provider it already closed is a bug worth reporting.
-        if self.closed:
-            self.after_close.append(what)
+        self.speaks_status = status_supported
 
     async def connect(self):
         return None
@@ -116,8 +126,9 @@ class FakeProvider:
     async def close(self):
         self.closed = True
 
+    @_flags_use_after_close
     async def send_tool_running(self, call_id, name):
-        self._log_if_closed('send_tool_running')
+        return None
 
     async def send_context(self, text):
         return None
@@ -125,40 +136,39 @@ class FakeProvider:
     async def send_text(self, text):
         return None
 
+    @_flags_use_after_close
     async def send_tool_result(self, call_id, name, result):
-        self._log_if_closed('send_tool_result')
         self.results.append((call_id, result))
 
+    @_flags_use_after_close
     async def send_tool_ack(self, call_id, name, text):
-        self._log_if_closed('send_tool_ack')
         self.acks.append((call_id, text))
 
+    @_flags_use_after_close
     async def read_result(self, text):
-        self._log_if_closed('read_result')
         self.readbacks.append(text)
 
     async def wait_quiet(self, max_s):
         return True
 
+    @_flags_use_after_close
     async def say_status(self, text):
-        self._log_if_closed('say_status')
-        spoken = self.status_supported
-        if spoken:
+        if self.speaks_status:
             self.status_calls.append(text)
-        return spoken
+        return self.speaks_status
 
     def is_quiet(self):
         return self.quiet
 
     async def events(self):
-        # A None on the queue ends the stream.
+        # Putting None on the queue closes the event stream.
         while (event := await self.q.get()) is not None:
             yield event
 
 
 class DeferringProvider(FakeProvider):
-    """Provider shaped like Gemini 3.1: a tool call has to be answered immediately and the real
-    result is delivered later."""
+    """A provider that behaves like Gemini 3.1: every tool call needs an answer right away, and
+    the real result follows later."""
 
     name = 'gemini'
     transport = 'pcm'
@@ -176,12 +186,12 @@ class DeferringProvider(FakeProvider):
 
     async def wait_quiet(self, max_s):
         self.waits.append(max_s)
-        while not self.quiet:
+        while not self.is_quiet():
             await asyncio.sleep(0.01)
         return True
 
+    @_flags_use_after_close
     async def send_late_result(self, text):
-        self._log_if_closed('send_late_result')
         self.late.append(text)
 
 
@@ -225,28 +235,42 @@ class _Call:
         return True
 
     def socket_class(self):
+        """A browser-socket class bound to this call (the route only ever builds one socket)."""
         call = self
 
-        class Socket:
-            closed = False
+        class BrowserSocket(_SocketBase):
+            def __init__(self):
+                super().__init__(call)
 
-            async def accept(self):
-                return None
+        return BrowserSocket
 
-            async def send_text(self, text):
-                frame = json.loads(text)
-                if self.closed:
-                    call.late_sends.append(frame)
-                    raise RuntimeError('send on a closed websocket')
-                call.frames.append(frame)
 
-            async def receive(self):
-                return {'text': json.dumps(await call.inbox.get())}
+class _SocketBase:
+    """The browser end of the websocket: frames from the route land in `call.frames`, and what
+    the test puts on `call.inbox` is what the browser sends up."""
 
-            async def close(self):
-                self.closed = True
+    closed = False
 
-        return Socket
+    def __init__(self, call):
+        self._call = call
+
+    async def accept(self):
+        return None
+
+    async def send_text(self, text):
+        frame = json.loads(text)
+        if self.closed:
+            # Sending after the route closed the socket is a bug; record it, then fail like a
+            # real websocket would.
+            self._call.late_sends.append(frame)
+            raise RuntimeError('send on a closed websocket')
+        self._call.frames.append(frame)
+
+    async def receive(self):
+        return {'text': json.dumps(await self._call.inbox.get())}
+
+    async def close(self):
+        self.closed = True
 
 
 def _route_namespace(call, socket_class, provider, store, folder, overrides, bg_timeout):
@@ -299,7 +323,9 @@ class LiveRouteMixin:
     ):
         with tempfile.TemporaryDirectory() as directory:
             store = sessions.SessionStore(str(Path(directory) / 'sessions.db'))
-            try:
+            # The sqlite handle must be closed before the folder goes, or Windows refuses to
+            # delete it.
+            with contextlib.closing(store._conn):
                 return await self._run_in(
                     store,
                     directory,
@@ -309,8 +335,6 @@ class LiveRouteMixin:
                     live_overrides or {},
                     after_call_limit,
                 )
-            finally:
-                store._conn.close()
 
     async def _run_in(
         self,
@@ -335,10 +359,10 @@ class LiveRouteMixin:
         )
 
         async def until(cond, what, tries=300):
-            attempts = 0
+            misses = 0
             while not cond():
-                attempts += 1
-                if attempts >= tries:
+                misses += 1
+                if misses >= tries:
                     self.fail('waited too long for: ' + what)
                 await asyncio.sleep(0.01)
 

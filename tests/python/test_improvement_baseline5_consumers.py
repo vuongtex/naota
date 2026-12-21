@@ -1,67 +1,71 @@
-"""Native baseline5 consumers fed synthetic captures; nothing native or provider-side runs."""
+"""The native baseline5 consumers, fed with made-up captures; no native code and no provider runs."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import json
 import unittest
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest import mock
 
+import improvement_blobs
+import improvement_claude
+import improvement_native_decisions as native_decisions
+import improvement_native_trace_checks as trace_checks
+import improvement_sandbox as sandbox
 import improvement_store as IM
 import improvement_trial_checks as checks
-from improvement_blobs import AssetUnavailable
-from improvement_claude import TrialProfile
-from improvement_native_decisions import NativeImageDecisionStore, attempt_scope
-from improvement_native_trace_checks import validate_native_trace
-from improvement_sandbox import FixtureBroker, _effective_hash, trial_system_prompt
-from improvement_trial_evidence import TrialEvidence
-from improvement_trial_results import TrialResults
+import improvement_trial_evidence
+import improvement_trial_results as results_module
 import test_improvement_native_runner_evidence as runner_evidence
 import test_improvement_native_trace_checks as trace_fixture
 import test_improvement_trial_checks as checks_fixture
 import test_improvement_trial_profile4 as profile4
 import test_improvement_trials as trials_fixture
 
+AssetUnavailable = improvement_blobs.AssetUnavailable
 BASELINE_POLICY = 'baseline_inline'
 CAPABILITY = 'c' * 64
 SDK_MCP_CONFIG = {'mcpServers': {'fixture': {'type': 'sdk', 'name': 'fixture'}}}
 PIN_FIELDS = ('provider', 'model', 'reasoning', 'cli_path', 'sdk_version')
 
 
+def first_body(packets, wanted):
+    """Body of the first packet for which `wanted(body)` is true."""
+    return next(packet['body'] for packet in packets if wanted(packet['body']))
+
+
 def baseline_trace(workspace, pin, system_prompt, events=None):
-    packets = trace_fixture.trace('trial', workspace, pin, events, system_prompt)
-    query = next(
-        packet['body']
-        for packet in packets
-        if packet['body']['type'] == 'dispatch_observed' and packet['body']['purpose'] == 'query'
+    """A trial trace whose query dispatch was re-signed for the inline baseline tool policy."""
+    trace = trace_fixture.trace('trial', workspace, pin, events, system_prompt)
+    query = first_body(
+        trace, lambda body: body['type'] == 'dispatch_observed' and body['purpose'] == 'query'
     )
     inline_tools = trace_fixture.TOOLS[:1]
-    policy = dict(trace_fixture.query_policy('trial', pin, workspace, system_prompt))
-    policy['tool_policy'] = BASELINE_POLICY
-    policy['tools'] = inline_tools
+    expected_policy = {
+        **trace_fixture.query_policy('trial', pin, workspace, system_prompt),
+        'tool_policy': BASELINE_POLICY,
+        'tools': inline_tools,
+    }
     query['dispatch']['argument_consistency'].update(
         tool_policy=BASELINE_POLICY,
         tools=inline_tools,
-        expected_hash=IM._hash(policy),
+        expected_hash=IM._hash(expected_policy),
         mcp_config_hash=IM._hash(SDK_MCP_CONFIG),
     )
     query['dispatch_hash'] = IM._hash(query['dispatch'])
-    return packets
+    return trace
 
 
 def set_worker_capability(packets, capability):
-    ready = next(packet['body'] for packet in packets if packet['body']['type'] == 'worker_ready')
-    ready['capability_hash'] = capability
+    first_body(packets, lambda body: body['type'] == 'worker_ready')['capability_hash'] = capability
 
 
 def user_prompt_for(manifest):
     case = manifest['case']
-    sources = [
-        {'snapshot_id': item['snapshot_id'], 'source': item['source']} for item in case['fixtures']
-    ]
-    return IM._json({'task': case['task'], 'fixtures': sources})
+    fixtures = [{'snapshot_id': f['snapshot_id'], 'source': f['source']} for f in case['fixtures']]
+    return IM._json({'task': case['task'], 'fixtures': fixtures})
 
 
 def allow_everything(_):
@@ -70,66 +74,63 @@ def allow_everything(_):
 
 class BaselineRecordChecksTests(unittest.TestCase):
     def setUp(self):
-        fixture = checks_fixture.TrialChecksTests()
-        fixture.setUp()
-        self.fixture = fixture
-        fixture.manifest['version'] = 5
-        fixture.workspace.update(
-            input_hash=IM._hash(fixture.manifest), effective_hash=_effective_hash(fixture.manifest)
-        )
-        fixture.receipt.update(
+        base = checks_fixture.TrialChecksTests()
+        base.setUp()
+        self.fixture = base
+        manifest, workspace, receipt = base.manifest, base.workspace, base.receipt
+        manifest['version'] = 5
+        workspace['input_hash'] = IM._hash(manifest)
+        workspace['effective_hash'] = sandbox._effective_hash(manifest)
+        receipt.update(
             version=5,
-            input_hash=fixture.workspace['input_hash'],
-            effective_hash=fixture.workspace['effective_hash'],
+            input_hash=workspace['input_hash'],
+            effective_hash=workspace['effective_hash'],
         )
-        packets = baseline_trace(
-            fixture.workspace,
-            fixture.request['engine_config'],
-            trial_system_prompt(fixture.manifest),
-        )
-        fixture.receipt['native_input_delivery'] = trace_fixture.delivery(
-            'trial',
-            fixture.workspace,
-            packets,
-            user_prompt_for(fixture.manifest),
-            fixture.workspace['input_hash'],
+        system_prompt = sandbox.trial_system_prompt(manifest)
+        draft = baseline_trace(workspace, base.request['engine_config'], system_prompt)
+        receipt['native_input_delivery'] = trace_fixture.delivery(
+            'trial', workspace, draft, user_prompt_for(manifest), workspace['input_hash']
         )
         self.rebuild()
 
     def rebuild(self):
-        fixture = self.fixture
-        refreshed = []
-        for event in fixture.events:
-            if event['type'] == 'installation_receipt':
-                event = {**event, 'receipt': fixture.receipt, 'hash': IM._hash(fixture.receipt)}
-            refreshed.append(event)
-        fixture.events = refreshed
+        """Re-sign the receipt event and rebuild the trace after a test touched the receipt."""
+        base = self.fixture
+        receipt_event = {'receipt': base.receipt, 'hash': IM._hash(base.receipt)}
+        base.events = [
+            {**event, **receipt_event} if event['type'] == 'installation_receipt' else event
+            for event in base.events
+        ]
         self.packets = baseline_trace(
-            fixture.workspace,
-            fixture.request['engine_config'],
-            trial_system_prompt(fixture.manifest),
-            fixture.events,
+            base.workspace,
+            base.request['engine_config'],
+            sandbox.trial_system_prompt(base.manifest),
+            base.events,
         )
-        set_worker_capability(self.packets, fixture.capability)
+        set_worker_capability(self.packets, base.capability)
 
     def check(self, reader=allow_everything):
-        fixture = self.fixture
+        """Run the execution invariants and index the resulting rows by id."""
+        base = self.fixture
         invariants = checks.execution_invariants(
-            fixture.request,
-            fixture.manifest,
-            fixture.workspace,
+            base.request,
+            base.manifest,
+            base.workspace,
             self.packets,
-            fixture.capability,
-            contract=fixture.contract,
+            base.capability,
+            contract=base.contract,
             read_decision=reader,
         )
         return {row['id']: row for row in invariants}
 
+    def verdict(self, row_id, reader=allow_everything):
+        return self.check(reader)[row_id]['verdict']
+
     def test_baseline5_records_require_exact_receipt_and_delivery_without_claiming_read_or_reasoning(
         self,
     ):
-        rows = self.check()
-        passing = (
+        by_id = self.check()
+        must_pass = (
             'materialization',
             'workspace_binding',
             'installation',
@@ -139,63 +140,64 @@ class BaselineRecordChecksTests(unittest.TestCase):
             'native_input_delivery',
             'completion',
         )
-        for name in passing:
-            self.assertEqual(rows[name]['verdict'], 'pass', rows)
-        for name in ('asset_observed_use', 'actual_reasoning', 'native_qualification'):
-            self.assertEqual(rows[name]['verdict'], 'unknown')
-        delivery_evidence = rows['native_input_delivery']['evidence']
-        self.assertEqual(delivery_evidence['provider_acceptance'], 'unknown')
+        for row_id in must_pass:
+            self.assertEqual(by_id[row_id]['verdict'], 'pass', by_id)
+        # Baseline5 proves delivery, not that the model read or reasoned over the asset.
+        for row_id in ('asset_observed_use', 'actual_reasoning', 'native_qualification'):
+            self.assertEqual(by_id[row_id]['verdict'], 'unknown')
+        delivery = by_id['native_input_delivery']['evidence']
+        self.assertEqual(delivery['provider_acceptance'], 'unknown')
 
     def test_baseline_policy_requires_explicit_trial_selection_and_refuses_operation_or_pinned_default(
         self,
     ):
-        fixture = self.fixture
-        system_prompt = trial_system_prompt(fixture.manifest)
-        trace_args = {
+        base = self.fixture
+        system_prompt = sandbox.trial_system_prompt(base.manifest)
+        validate = trace_checks.validate_native_trace
+        common = {
             'kind': 'trial',
-            'receipt': fixture.workspace,
-            'pin': fixture.request['engine_config'],
-            'capability_hash': fixture.capability,
+            'receipt': base.workspace,
+            'pin': base.request['engine_config'],
+            'capability_hash': base.capability,
             'system_prompt': system_prompt,
             'user_prompt': 'unused',
-            'data_hash': fixture.workspace['input_hash'],
+            'data_hash': base.workspace['input_hash'],
         }
         with self.assertRaises(ValueError):
-            validate_native_trace(self.packets, **trace_args)
-        # Leaving out the installation event keeps a different delivery error from masking the
-        # policy validation.
-        bare = baseline_trace(fixture.workspace, fixture.request['engine_config'], system_prompt)
-        set_worker_capability(bare, fixture.capability)
-        validated = validate_native_trace(bare, **trace_args, tool_policy=BASELINE_POLICY)
-        self.assertEqual(len(validated['joins']), 4)
+            validate(self.packets, **common)
+        # Without the installation event no other delivery error can hide the policy check.
+        plain = baseline_trace(base.workspace, base.request['engine_config'], system_prompt)
+        set_worker_capability(plain, base.capability)
+        accepted = validate(plain, **common, tool_policy=BASELINE_POLICY)
+        self.assertEqual(len(accepted['joins']), 4)
+        as_operation = {**common, 'kind': 'operation'}
         with self.assertRaises(ValueError):
-            validate_native_trace(
-                bare, **{**trace_args, 'kind': 'operation'}, tool_policy=BASELINE_POLICY
-            )
+            validate(plain, **as_operation, tool_policy=BASELINE_POLICY)
         with self.assertRaises(ValueError):
-            validate_native_trace(bare, **trace_args, tool_policy='arbitrary')
+            validate(plain, **common, tool_policy='arbitrary')
 
     def test_rehashed_foreign_delivery_and_fake_view_receipts_cannot_pass(self):
         receipt = self.fixture.receipt
-        receipt['native_input_delivery']['native_birth'] += 1
+        delivery = receipt['native_input_delivery']
+        delivery['native_birth'] += 1
         self.rebuild()
-        self.assertEqual(self.check()['execution_records']['verdict'], 'fail')
-        receipt['native_input_delivery']['native_birth'] -= 1
-        for field, forged in (('effective_view', {}), ('read_outcome_proofs', [])):
-            receipt[field] = forged
+        self.assertEqual(self.verdict('execution_records'), 'fail')
+        delivery['native_birth'] -= 1
+        for field, fake in (('effective_view', {}), ('read_outcome_proofs', [])):
+            receipt[field] = fake
             self.rebuild()
-            self.assertEqual(self.check()['installation']['verdict'], 'fail')
-            receipt.pop(field)
+            self.assertEqual(self.verdict('installation'), 'fail')
+            del receipt[field]
 
     def test_missing_delivery_and_unread_decisions_remain_unknown_and_candidate5_refuses(self):
         self.fixture.receipt['native_input_delivery'] = None
         self.rebuild()
-        rows = self.check(reader=None)
-        self.assertEqual(rows['native_input_delivery']['verdict'], 'unknown')
-        self.assertEqual(rows['native_authorization']['verdict'], 'unknown')
-        self.assertEqual(rows['completion']['verdict'], 'unknown')
+        unread = self.check(reader=None)
+        self.assertEqual(unread['native_input_delivery']['verdict'], 'unknown')
+        self.assertEqual(unread['native_authorization']['verdict'], 'unknown')
+        self.assertEqual(unread['completion']['verdict'], 'unknown')
         self.fixture.request['variant'] = 'candidate'
-        self.assertEqual(self.check()['execution_records']['verdict'], 'fail')
+        self.assertEqual(self.verdict('execution_records'), 'fail')
 
 
 class BaselineResultTests(unittest.TestCase):
@@ -206,66 +208,75 @@ class BaselineResultTests(unittest.TestCase):
         self.f = store_case
         self.trials = store_case.trials
         self.owner = store_case.owner
-        real_materialization = self.trials._materialization
+        materialize = self.trials._materialization
 
         def as_version5(*args, **kwargs):
-            return {**real_materialization(*args, **kwargs), 'version': 5}
+            return {**materialize(*args, **kwargs), 'version': 5}
 
-        self.enterContext(patch.object(self.trials, '_materialization', side_effect=as_version5))
+        self.enterContext(
+            mock.patch.object(self.trials, '_materialization', side_effect=as_version5)
+        )
         self.row, self.token = store_case.prepared()
         self.identifier = self.row['trial_id']
-        with closing(self.trials.store._conn()) as connection:
-            raw_workspace = connection.execute(
-                'SELECT workspace_json FROM improvement_trial_attempts WHERE trial_id=? AND attempt=1',
-                (self.identifier,),
-            ).fetchone()[0]
-        self.workspace = json.loads(raw_workspace)
+        self.workspace = json.loads(self.stored_workspace())
         self.manifest = self.trials.workspace.validate(self.workspace)
         self.pin = store_case.request['engine_config']
-        self.profile = TrialProfile(
+        broker = sandbox.FixtureBroker(
+            self.manifest['case']['fixtures'], self.manifest['grant_hash']
+        )
+        self.profile = improvement_claude.TrialProfile(
             {field: self.pin[field] for field in PIN_FIELDS},
-            FixtureBroker(self.manifest['case']['fixtures'], self.manifest['grant_hash']),
-            trial_system_prompt(self.manifest),
+            broker,
+            sandbox.trial_system_prompt(self.manifest),
         )
         self.profile.bind_installation(self.manifest, self.workspace, CAPABILITY)
         self.prompt = user_prompt_for(self.manifest)
-        with patch('improvement_native_profile.NativeProfileBinding', profile4.EngineeringBinding):
-            self.profile.bind_native_runtime(object(), environment={}, user_prompt=self.prompt)
-        self.profile.options(
-            SimpleNamespace(cwd=self.workspace['path'], session_id=None, _on_stderr=lambda _: None)
+        engineering = mock.patch(
+            'improvement_native_profile.NativeProfileBinding', profile4.EngineeringBinding
         )
-        self.results = TrialResults(self.trials)
+        with engineering:
+            self.profile.bind_native_runtime(object(), environment={}, user_prompt=self.prompt)
+        cli_options = SimpleNamespace(
+            cwd=self.workspace['path'], session_id=None, _on_stderr=lambda _: None
+        )
+        self.profile.options(cli_options)
+        self.results = results_module.TrialResults(self.trials)
+
+    def stored_workspace(self):
+        sql = 'SELECT workspace_json FROM improvement_trial_attempts WHERE trial_id=? AND attempt=1'
+        with closing(self.trials.store._conn()) as db:
+            (raw,) = db.execute(sql, (self.identifier,)).fetchone()
+        return raw
 
     def lease(self):
         return {'expected_generation': self.row['generation'], 'lease_token': self.token}
 
     def observe_session(self):
+        """Feed the profile the three SDK messages of a short successful session."""
         from claude_agent_sdk import AssistantMessage, ResultMessage, SystemMessage
 
-        session = 'baseline-session'
-        events = self.profile.observe(
-            SystemMessage('init', {'session_id': session, 'tools': trace_fixture.TOOLS[:1]})
+        session_id = 'baseline-session'
+        messages = (
+            SystemMessage('init', {'session_id': session_id, 'tools': trace_fixture.TOOLS[:1]}),
+            AssistantMessage([], model=self.pin['model'], session_id=session_id),
+            ResultMessage('success', 1, 1, False, 1, session_id, result=self.content),
         )
-        events += self.profile.observe(
-            AssistantMessage([], model=self.pin['model'], session_id=session)
-        )
-        events += self.profile.observe(
-            ResultMessage('success', 1, 1, False, 1, session, result=self.content)
-        )
-        return events
+        observed = []
+        for message in messages:
+            observed += self.profile.observe(message)
+        return observed
 
     def prepare_trace(self, persist=True):
         system_prompt = self.profile.system_prompt
-        provisional = baseline_trace(self.workspace, self.pin, system_prompt)
+        first_pass = baseline_trace(self.workspace, self.pin, system_prompt)
         self.profile._native_binding.delivery = trace_fixture.delivery(
-            'trial', self.workspace, provisional, self.prompt, self.workspace['input_hash']
+            'trial', self.workspace, first_pass, self.prompt, self.workspace['input_hash']
         )
         self.content = '{"value":"baseline 日本語"}\r\n'
-        self.packets = baseline_trace(
-            self.workspace, self.pin, system_prompt, self.observe_session()
-        )
+        session_events = self.observe_session()
+        self.packets = baseline_trace(self.workspace, self.pin, system_prompt, session_events)
         set_worker_capability(self.packets, CAPABILITY)
-        self.validated = validate_native_trace(
+        self.validated = trace_checks.validate_native_trace(
             self.packets,
             kind='trial',
             receipt=self.workspace,
@@ -276,7 +287,7 @@ class BaselineResultTests(unittest.TestCase):
             data_hash=self.workspace['input_hash'],
             tool_policy=BASELINE_POLICY,
         )
-        self.scope = attempt_scope(
+        self.scope = native_decisions.attempt_scope(
             kind='trial',
             brain_id=self.owner.brain_id,
             receipt=self.workspace,
@@ -284,16 +295,13 @@ class BaselineResultTests(unittest.TestCase):
             capability_hash=CAPABILITY,
         )
         self.row = self.trials.start_engine(self.owner, self.identifier, **self.lease())
-        evidence = TrialEvidence(self.trials)
+        recorder = improvement_trial_evidence.TrialEvidence(self.trials)
         for packet in self.packets:
-            evidence.append(self.owner, self.identifier, packet, **self.lease())
-        if not persist:
-            return
-        decisions = NativeImageDecisionStore(self.trials.assets)
-        for joined in self.validated['joins']:
-            decisions.persist(
-                self.owner, joined, scope_hash=self.scope, current=lambda c, v: 'allow'
-            )
+            recorder.append(self.owner, self.identifier, packet, **self.lease())
+        if persist:
+            store = native_decisions.NativeImageDecisionStore(self.trials.assets)
+            for join in self.validated['joins']:
+                store.persist(self.owner, join, scope_hash=self.scope, current=lambda c, v: 'allow')
 
     def stage(self):
         self.row = self.trials.stage_evaluation(self.owner, self.identifier, **self.lease())
@@ -301,8 +309,10 @@ class BaselineResultTests(unittest.TestCase):
     def live_guard(self):
         request = self.f.request
         guard = {key: request[key] for key in ('baseline_context_hash', 'target_generations')}
-        for key in ('scope_hash', 'grant_hash', 'engine_config_hash'):
-            guard[key] = request['pins'][key]
+        guard.update(
+            (key, request['pins'][key])
+            for key in ('scope_hash', 'grant_hash', 'engine_config_hash')
+        )
         return guard
 
     def finish(self):
@@ -320,25 +330,29 @@ class BaselineResultTests(unittest.TestCase):
     ):
         self.prepare_trace()
         self.stage()
-        outcome = self.finish()
-        self.assertEqual(outcome['status'], 'completed')
-        artifact = self.trials.read_artifact(self.owner, self.identifier, 1)
-        self.assertEqual(artifact.decode(), self.content)
+        self.assertEqual(self.finish()['status'], 'completed')
+        product = self.trials.read_artifact(self.owner, self.identifier, 1)
+        self.assertEqual(product.decode(), self.content)
         self.assertFalse(Path(self.workspace['path']).exists())
-        report = self.results.read(self.owner, self.identifier, 1)
-        mandatory = {row['id']: row for row in report['mandatory']}
-        for key in ('installation', 'completion', 'native_authorization', 'native_input_delivery'):
-            self.assertEqual(mandatory[key]['verdict'], 'pass', mandatory)
-        self.assertEqual(mandatory['asset_observed_use']['verdict'], 'unknown')
-        self.assertEqual(mandatory['actual_reasoning']['verdict'], 'unknown')
-        self.assertEqual(report['version'], 1)
-        self.assertEqual(len(report['native_decisions']), 4)
-        with closing(self.trials.store._conn()) as connection:
-            latest = connection.execute(
-                "SELECT result_json FROM improvement_events WHERE operation='native_image_decision' ORDER BY id DESC LIMIT 1"
-            ).fetchone()
-        first_blob = json.loads(latest[0])['blob_hashes'][0]
-        self.trials.blobs._path(self.owner.brain_id, first_blob).unlink()
+        result = self.results.read(self.owner, self.identifier, 1)
+        by_id = {row['id']: row for row in result['mandatory']}
+        for row_id in (
+            'installation',
+            'completion',
+            'native_authorization',
+            'native_input_delivery',
+        ):
+            self.assertEqual(by_id[row_id]['verdict'], 'pass', by_id)
+        self.assertEqual(by_id['asset_observed_use']['verdict'], 'unknown')
+        self.assertEqual(by_id['actual_reasoning']['verdict'], 'unknown')
+        self.assertEqual(result['version'], 1)
+        self.assertEqual(len(result['native_decisions']), 4)
+        # Remove one stored decision blob: reading the results again has to notice it is gone.
+        newest_decision = "SELECT result_json FROM improvement_events WHERE operation='native_image_decision' ORDER BY id DESC LIMIT 1"
+        with closing(self.trials.store._conn()) as db:
+            (decision_json,) = db.execute(newest_decision).fetchone()
+        blob = json.loads(decision_json)['blob_hashes'][0]
+        self.trials.blobs._path(self.owner.brain_id, blob).unlink()
         with self.assertRaises(AssetUnavailable):
             self.results.read(self.owner, self.identifier, 1)
 
@@ -346,45 +360,46 @@ class BaselineResultTests(unittest.TestCase):
         self.prepare_trace(persist=False)
         with self.assertRaises(PermissionError):
             self.stage()
-        call_id = self.row['attempts'][-1]['call_id']
-        self.assertEqual(self.trials.ledger.get(call_id)['status'], 'running')
+        latest_call = self.row['attempts'][-1]['call_id']
+        self.assertEqual(self.trials.ledger.get(latest_call)['status'], 'running')
 
     def test_final_baseline_publication_rereads_original_decisions(self):
         self.prepare_trace()
         self.stage()
-        import improvement_trial_results as results_module
+        evaluate = results_module.EVAL.evaluate_trial
+        flipped = []
 
-        real_evaluate = results_module.EVAL.evaluate_trial
-        corrupted = []
-
-        def evaluate_then_flip_decision(*args, **kwargs):
-            value = real_evaluate(*args, **kwargs)
-            if corrupted:
-                return value
-            corrupted.append(True)
-            last_join = self.validated['joins'][-1]
-            key = 'native-image:' + IM._hash([self.scope, last_join['launch_nonce'], 'query'])
-            with self.trials.store._Tx(self.trials.store) as connection:
-                connection.execute('DROP TRIGGER improvement_events_update')
-                stored = connection.execute(
+        def deny_last_decision():
+            """Rewrite the stored decision of the last join to 'deny', behind the trigger's back."""
+            last = self.validated['joins'][-1]
+            key = 'native-image:' + IM._hash([self.scope, last['launch_nonce'], 'query'])
+            with self.trials.store._Tx(self.trials.store) as tx:
+                tx.execute('DROP TRIGGER improvement_events_update')
+                (stored,) = tx.execute(
                     'SELECT result_json FROM improvement_events WHERE event_key=?', (key,)
                 ).fetchone()
-                decision = json.loads(stored[0])
-                decision['decision'] = 'deny'
-                connection.execute(
+                tampered = {**json.loads(stored), 'decision': 'deny'}
+                tx.execute(
                     'UPDATE improvement_events SET result_json=? WHERE event_key=?',
-                    (IM._json(decision), key),
+                    (IM._json(tampered), key),
                 )
-            return value
 
+        def evaluate_then_tamper(*args, **kwargs):
+            verdict = evaluate(*args, **kwargs)
+            if not flipped:
+                flipped.append(True)
+                deny_last_decision()
+            return verdict
+
+        refused = (PermissionError, AssetUnavailable, IM.ConflictError)
         with (
-            patch.object(
-                results_module.EVAL, 'evaluate_trial', side_effect=evaluate_then_flip_decision
+            mock.patch.object(
+                results_module.EVAL, 'evaluate_trial', side_effect=evaluate_then_tamper
             ),
-            self.assertRaises((PermissionError, AssetUnavailable, IM.ConflictError)),
+            self.assertRaises(refused),
         ):
             self.finish()
-        self.assertTrue(corrupted)
+        self.assertTrue(flipped)
 
 
 Cases = runner_evidence.RunnerEvidenceCases
@@ -395,15 +410,18 @@ class BaselineRunnerTests(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         Cases.setUp(self)
-        # Swap the earlier engineering view4 emitter for baseline5 on top of its original wrapped
-        # materializer, so every real owner check still runs.
-        wrapped = type(self.execution)._materialization.__get__(self.execution)
+        # Put the baseline5 emitter in place of the older engineering view4 one, layered over the
+        # original wrapped materializer, so every real owner check keeps running.
+        original = type(self.execution)._materialization.__get__(self.execution)
 
         def as_version5(*args, **kwargs):
-            return {**wrapped(*args, **kwargs), 'version': 5}
+            return {**original(*args, **kwargs), 'version': 5}
 
-        self.enterContext(patch.object(self.execution, '_materialization', side_effect=as_version5))
+        self.enterContext(
+            mock.patch.object(self.execution, '_materialization', side_effect=as_version5)
+        )
 
+    # Helpers and tests borrowed from the native runner evidence cases.
     guard = Cases.guard
     recorder = Cases.recorder
     adapter = Cases.adapter

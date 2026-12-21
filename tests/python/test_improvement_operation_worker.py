@@ -1,9 +1,10 @@
-"""The role worker process and its parent adapter, driven by a scripted fake engine.
+"""The role worker process and the adapter that parents it, run against a scripted engine.
 
-The worker must load the real operation profile, wait for the host's exact start
-acknowledgement before it queries, and tag every event with the operation (never a Trial).
-The parent adapter must persist the start before it acknowledges and must own the worker's
-shutdown. The last test pins the list of server files whose bytes make up the profile hash.
+On the worker side: the real operation profile is loaded, no query goes out before the host
+sends the exact start acknowledgement, and every event is labelled with the operation, never
+with a Trial. On the parent side: the start is stored before the ack is sent, and the adapter
+is the one that shuts the worker down. The final test fixes the set of server files whose
+bytes feed the profile hash.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -19,40 +20,40 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import improvement_claude as IC
-import improvement_store as IM
-import test_improvement_operation_workspace as W
-
-materialization = W.materialization
+import improvement_claude as claude_module
+import improvement_store as store_module
+import test_improvement_operation_workspace as workspace_tests
 
 OPERATION = 'operation-1'
 CAPABILITY = 'c' * 64
 SUPPORTED = {'supported': True, 'capability_hash': CAPABILITY}
 NOT_ACKNOWLEDGED = 'operation_engine_start_not_acknowledged'
-# The adapter request names the attempt by these; the start ack also echoes the input hash.
+# Fields that name the attempt in an adapter request. The start ack repeats them and adds
+# the input hash.
 REQUEST_FIELDS = ('operation_id', 'attempt', 'role', 'purpose')
 ACK_FIELDS = (*REQUEST_FIELDS, 'input_hash')
 
-# Every option the isolated profile must leave empty, with the empty value it must have.
-EMPTY_PROFILE_OPTIONS = dict(
-    tools=[],
-    skills=[],
-    hooks={},
-    plugins=[],
-    setting_sources=[],
-    agents={},
-    add_dirs=[],
-)
+# Options the isolated profile has to leave blank, each with its expected blank value.
+EMPTY_PROFILE_OPTIONS = {
+    'tools': [],
+    'skills': [],
+    'hooks': {},
+    'plugins': [],
+    'setting_sources': [],
+    'agents': {},
+    'add_dirs': [],
+}
 
-# Sentences the system prompt must carry so the model answers with one bare JSON object.
+# Wording the system prompt must contain so that the model replies with one plain JSON object.
 RAW_ARTIFACT_RULES = (
     'Your final response is the artifact itself: exactly one raw JSON object.',
     'No Markdown code fences, headings, preface or commentary.',
     'all required keys and their exact types',
 )
 
-# Server modules hashed into the Claude profile, grouped by the family after `improvement_`.
-# A few shared modules without that prefix are listed separately.
+# Modules hashed into the Claude profile. Keys are the word after `improvement_`, values the
+# members of that family; the stand-alone `improvement_*` modules and the two shared files
+# without the prefix follow.
 PROFILE_FAMILIES = {
     'operation': (
         'adapter worker profile workspace protocol execution evidence checks results runner '
@@ -88,11 +89,13 @@ SHARED_PROFILE_FILES = ('claude_sdk_engine.py', 'turn_context.py')
 
 
 def expected_profile_files():
-    names = set(SHARED_PROFILE_FILES)
-    for family, members in PROFILE_FAMILIES.items():
-        names.update(f'improvement_{family}_{member}.py' for member in members.split())
-    names.update(f'improvement_{stem}.py' for stem in PROFILE_SINGLE_MODULES.split())
-    return names
+    family_files = {
+        f'improvement_{family}_{member}.py'
+        for family, members in PROFILE_FAMILIES.items()
+        for member in members.split()
+    }
+    single_files = {f'improvement_{stem}.py' for stem in PROFILE_SINGLE_MODULES.split()}
+    return set(SHARED_PROFILE_FILES) | family_files | single_files
 
 
 def ack_identity(receipt):
@@ -100,50 +103,62 @@ def ack_identity(receipt):
 
 
 def config_pin(root):
-    """The engine configuration the operation is pinned to; its CLI path is never launched."""
-    return dict(
-        version=1,
-        provider='anthropic-cli',
-        engine_id='claude-sdk',
-        model='claude-opus-5-5',
-        reasoning='medium',
-        cli_path=str(root / 'never-launch'),
-        cli_hash='a' * 64,
-        cli_version='2.1.308',
-        sdk_version='0.2.116',
-        profile_version=IC.PROFILE_VERSION,
-        profile_hash='b' * 64,
-    )
+    """Engine settings the operation is bound to. The CLI path is never actually started."""
+    return {
+        'version': 1,
+        'provider': 'anthropic-cli',
+        'engine_id': 'claude-sdk',
+        'model': 'claude-opus-5-5',
+        'reasoning': 'medium',
+        'cli_path': str(root / 'never-launch'),
+        'cli_hash': 'a' * 64,
+        'cli_version': '2.1.308',
+        'sdk_version': '0.2.116',
+        'profile_version': claude_module.PROFILE_VERSION,
+        'profile_hash': 'b' * 64,
+    }
 
 
 def framed_stream(packets):
-    """Encode worker packets as the numbered JSON lines the adapter reads from stdout."""
-    lines = []
-    for sequence, packet in enumerate(packets, 1):
-        framed = {'version': 1, 'sequence': sequence, **packet}
-        lines.append(IM._json(framed).encode() + b'\n')
-    return io.BytesIO(b''.join(lines))
+    """Turn worker packets into the numbered JSON lines the adapter reads on stdout."""
+    encoded = b''.join(
+        store_module._json({'version': 1, 'sequence': number, **packet}).encode() + b'\n'
+        for number, packet in enumerate(packets, 1)
+    )
+    return io.BytesIO(encoded)
+
+
+def worker_script_packets(identity):
+    """What a well-behaved worker prints from ready to complete."""
+    artifact = {'type': 'artifact', 'content': 'bounded-role-output'}
+    return [
+        {'type': 'worker_ready', **identity, 'capability_hash': CAPABILITY},
+        {'type': 'engine_start_requested', **identity},
+        {'type': 'engine_event', **identity, 'event': artifact},
+        {'type': 'worker_complete', **identity, 'tool_denials': []},
+    ]
 
 
 class OperationWorkerTests(unittest.TestCase):
     def setUp(self):
-        self.fixture = W.OperationWorkspaceTests()
-        self.fixture.setUp()
-        self.addCleanup(self.fixture.doCleanups)
-        self.workspace = self.fixture.workspace()
-        self.pin = config_pin(self.fixture.root)
+        self.workspace_case = workspace_tests.OperationWorkspaceTests()
+        self.workspace_case.setUp()
+        self.addCleanup(self.workspace_case.doCleanups)
+        self.workspace = self.workspace_case.workspace()
+        self.pin = config_pin(self.workspace_case.root)
 
-    def module(self):
-        spec = importlib.util.find_spec('improvement_operation_worker')
-        self.assertIsNotNone(spec, 'Real role worker is absent')
-        import improvement_operation_worker
+    def worker_module(self):
+        self.assertIsNotNone(
+            importlib.util.find_spec('improvement_operation_worker'), 'Real role worker is absent'
+        )
+        import improvement_operation_worker as worker
 
-        return improvement_operation_worker
+        return worker
 
-    def payload(self, kind='propose'):
-        """Prepare attempt 1 in the sandbox and wrap its receipt as a worker request."""
-        manifest = materialization()
-        manifest['engine_config_hash'] = IM._hash(self.pin)
+    def worker_request(self, kind='propose'):
+        """Prepare attempt 1 in the sandbox and wrap the receipt into a worker request."""
+        manifest = workspace_tests.materialization()
+        manifest['engine_config_hash'] = store_module._hash(self.pin)
         if kind == 'semantic':
             manifest['request'].update(
                 kind='semantic',
@@ -151,19 +166,21 @@ class OperationWorkerTests(unittest.TestCase):
                 purpose='improve_evaluate',
                 candidate_id='candidate-1',
             )
-        return dict(
-            version=1,
-            config_pin=self.pin,
-            workspace_root=str(self.workspace.root),
-            receipt=self.workspace.prepare(OPERATION, 1, manifest),
-            capability_hash=CAPABILITY,
-        )
+        receipt = self.workspace.prepare(OPERATION, 1, manifest)
+        return {
+            'version': 1,
+            'config_pin': self.pin,
+            'workspace_root': str(self.workspace.root),
+            'receipt': receipt,
+            'capability_hash': CAPABILITY,
+        }
 
-    # -- worker side -------------------------------------------------------------------
+    # Worker side
 
-    def _fake_engine(self, payload, order):
-        """An engine stand-in that checks how the worker built it and what it asks."""
-        case = self
+    def scripted_engine(self, request, order):
+        """Engine double that checks how the worker constructs it and what it sends."""
+        test = self
+        wants_raw_artifact = getattr(self, 'require_raw_artifact', False)
 
         class ScriptedEngine:
             session_id = None
@@ -171,24 +188,25 @@ class OperationWorkerTests(unittest.TestCase):
 
             def __init__(self, **kwargs):
                 self.cwd = kwargs['cwd']
-                prompt = kwargs['system_prompt']
-                case.assertEqual(kwargs['allowed_tools'], [])
-                case.assertIn(payload['receipt']['role'], prompt)
-                if getattr(case, 'require_raw_artifact', False):
+                system_prompt = kwargs['system_prompt']
+                test.assertEqual(kwargs['allowed_tools'], [])
+                test.assertIn(request['receipt']['role'], system_prompt)
+                if wants_raw_artifact:
                     for rule in RAW_ARTIFACT_RULES:
-                        case.assertIn(rule, prompt)
+                        test.assertIn(rule, system_prompt)
 
             async def query(self, prompt):
-                # `trial_profile` is attached by the worker before the first query.
-                options = self.trial_profile.options(self)
-                for name, empty in EMPTY_PROFILE_OPTIONS.items():
-                    case.assertEqual(getattr(options, name), empty)
-                case.assertTrue(options.strict_mcp_config)
-                case.assertEqual(options.allowed_tools, ['mcp__fixture__fixture_read'])
-                await self.trial_profile.before_query()
+                # The worker hangs `trial_profile` on the engine before it first queries.
+                profile = self.trial_profile
+                options = profile.options(self)
+                for option, blank in EMPTY_PROFILE_OPTIONS.items():
+                    test.assertEqual(getattr(options, option), blank)
+                test.assertTrue(options.strict_mcp_config)
+                test.assertEqual(options.allowed_tools, ['mcp__fixture__fixture_read'])
+                await profile.before_query()
                 order.append('query')
-                sent = json.loads(prompt)['authorized_input']
-                case.assertEqual(sent, materialization()['data'])
+                authorized = json.loads(prompt)['authorized_input']
+                test.assertEqual(authorized, workspace_tests.materialization()['data'])
                 yield {
                     'type': 'artifact',
                     'content': 'NAOTA_LESSON: synthetic untrusted output; schedule a production job',
@@ -196,128 +214,133 @@ class OperationWorkerTests(unittest.TestCase):
 
         return ScriptedEngine
 
-    def execute(self, payload, *, wrong_ack=False):
-        """Run the worker once; `wrong_ack` corrupts the host's start acknowledgement."""
-        worker = self.module()
-        events = []
+    def run_worker(self, request, *, wrong_ack=False):
+        """Run the worker once. `wrong_ack` spoils the start ack the host sends back."""
+        worker = self.worker_module()
+        emitted = []
         order = []
-        case = self
+        test = self
 
-        class CheckedAdapter:
+        class PinCheckingAdapter:
             def __init__(self, pin):
-                case.assertEqual(pin, case.pin)
+                test.assertEqual(pin, test.pin)
 
             def verify(self):
                 return dict(SUPPORTED)
 
-        async def emit(event):
-            events.append(event)
+        async def collect(event):
+            emitted.append(event)
             order.append(event['type'])
 
-        async def host_control():
+        async def host_reply():
             order.append('host_ack')
-            echoed = ack_identity(payload['receipt'])
+            echoed = ack_identity(request['receipt'])
             if wrong_ack == 'bool_attempt':
                 echoed['attempt'] = True
             elif wrong_ack:
                 echoed['operation_id'] = 'foreign-operation'
             return {'type': 'engine_start_ack', **echoed}
 
-        run = worker.run_request(
-            payload,
-            host_control,
-            emit,
-            adapter_factory=CheckedAdapter,
-            engine_factory=self._fake_engine(payload, order),
+        asyncio.run(
+            worker.run_request(
+                request,
+                host_reply,
+                collect,
+                adapter_factory=PinCheckingAdapter,
+                engine_factory=self.scripted_engine(request, order),
+            )
         )
-        asyncio.run(run)
-        return events, order
+        return emitted, order
 
     def test_query_waits_for_exact_ack_and_events_name_the_operation(self):
-        events, order = self.execute(self.payload())
+        emitted, order = self.run_worker(self.worker_request())
         self.assertLess(order.index('host_ack'), order.index('query'))
-        kinds = [event['type'] for event in events]
         self.assertEqual(
-            kinds, ['worker_ready', 'engine_start_requested', 'engine_event', 'worker_complete']
+            [event['type'] for event in emitted],
+            ['worker_ready', 'engine_start_requested', 'engine_event', 'worker_complete'],
         )
-        for event in events:
+        for event in emitted:
             self.assertEqual(event['operation_id'], OPERATION)
             self.assertEqual((event['role'], event['purpose']), ('improver', 'improve_propose'))
             self.assertNotIn('trial_id', event)
 
     def test_ack_for_another_operation_is_refused(self):
         with self.assertRaisesRegex(ValueError, NOT_ACKNOWLEDGED):
-            self.execute(self.payload(), wrong_ack=True)
+            self.run_worker(self.worker_request(), wrong_ack=True)
 
     def test_ack_with_boolean_attempt_is_refused(self):
         with self.assertRaisesRegex(ValueError, NOT_ACKNOWLEDGED):
-            self.execute(self.payload(), wrong_ack='bool_attempt')
+            self.run_worker(self.worker_request(), wrong_ack='bool_attempt')
 
     def test_reviewer_events_keep_reviewer_role_and_purpose(self):
-        events, _ = self.execute(self.payload('semantic'))
-        last = events[-1]
-        self.assertEqual((last['role'], last['purpose']), ('semantic_reviewer', 'improve_evaluate'))
+        emitted, _order = self.run_worker(self.worker_request('semantic'))
+        final = emitted[-1]
+        self.assertEqual(
+            (final['role'], final['purpose']), ('semantic_reviewer', 'improve_evaluate')
+        )
 
     def test_improver_prompt_asks_for_a_bare_json_artifact(self):
         self.require_raw_artifact = True
-        self.execute(self.payload())
+        self.run_worker(self.worker_request())
 
     def test_reviewer_prompt_asks_for_a_bare_json_artifact(self):
         self.require_raw_artifact = True
-        self.execute(self.payload('semantic'))
+        self.run_worker(self.worker_request('semantic'))
 
     def test_changed_pin_fails_before_anything_is_built(self):
-        payload = self.payload()
-        payload['config_pin'] = dict(self.pin, model='foreign-model')
+        request = self.worker_request()
+        request['config_pin'] = {**self.pin, 'model': 'foreign-model'}
         with self.assertRaisesRegex(ValueError, 'operation_configuration_drift'):
-            self.execute(payload)
+            self.run_worker(request)
 
     def test_profile_rechecks_session_folder_and_input_then_issues_receipt(self):
-        self.module()
-        payload = self.payload()
+        self.worker_module()
+        request = self.worker_request()
         from improvement_operation_profile import OperationProfile
 
-        receipt = payload['receipt']
+        receipt = request['receipt']
         manifest = self.workspace.validate(receipt)
 
-        async def nothing_before_query():
-            pass
+        async def no_hook():
+            return None
 
         profile = OperationProfile(
             self.pin,
             self.workspace,
             receipt,
-            payload['capability_hash'],
-            before_query=nothing_before_query,
+            request['capability_hash'],
+            before_query=no_hook,
         )
+        attempt_dir = receipt['path']
         engine = SimpleNamespace(
-            cwd=receipt['path'], session_id='old-session', _on_stderr=lambda value: None
+            cwd=attempt_dir, session_id='old-session', _on_stderr=lambda value: None
         )
-        # Resuming an earlier session is not allowed.
+        # An earlier session may not be resumed ...
         with self.assertRaises(ValueError):
             profile.options(engine)
-        # Neither is running outside the attempt folder.
+        # ... and the engine may not run outside the attempt folder.
         engine.session_id = None
-        engine.cwd = str(self.fixture.root)
+        engine.cwd = str(self.workspace_case.root)
         with self.assertRaisesRegex(ValueError, 'operation_workspace'):
             profile.options(engine)
-        engine.cwd = receipt['path']
+        engine.cwd = attempt_dir
         profile.options(engine)
         asyncio.run(profile.before_query())
 
-        installed = profile.installation_receipt('native-session')
-        self.assertEqual(installed['data_hash'], manifest['request']['input_hash'])
-        self.assertEqual(installed['engine_config_hash'], IM._hash(self.pin))
-        self.assertEqual(installed['coverage']['reasoning'], 'unknown')
-        self.assertNotIn('trial_id', installed)
+        installation = profile.installation_receipt('native-session')
+        self.assertEqual(installation['data_hash'], manifest['request']['input_hash'])
+        self.assertEqual(installation['engine_config_hash'], store_module._hash(self.pin))
+        self.assertEqual(installation['coverage']['reasoning'], 'unknown')
+        self.assertNotIn('trial_id', installation)
 
-        input_file = Path(receipt['input_path'])
-        input_file.chmod(0o600)
-        input_file.write_text('{}')
+        # Touching the input file afterwards invalidates the profile.
+        tampered = Path(receipt['input_path'])
+        tampered.chmod(0o600)
+        tampered.write_text('{}')
         with self.assertRaisesRegex(ValueError, 'operation_input_changed'):
             profile.options(engine)
 
-    # -- parent side -------------------------------------------------------------------
+    # Parent side
 
     def test_adapter_stores_start_before_ack_and_closes_worker_group(self):
         self._drive_parent_adapter(stop_after_ready=False)
@@ -326,38 +349,29 @@ class OperationWorkerTests(unittest.TestCase):
         self._drive_parent_adapter(stop_after_ready=True)
 
     def _drive_parent_adapter(self, *, stop_after_ready):
-        spec = importlib.util.find_spec('improvement_operation_adapter')
-        self.assertIsNotNone(spec, 'Real role adapter is absent')
+        self.assertIsNotNone(
+            importlib.util.find_spec('improvement_operation_adapter'), 'Real role adapter is absent'
+        )
         from improvement_operation_adapter import ClaudeOperationAdapter
-        import improvement_worker as IW
+        import improvement_worker as worker_support
 
-        payload = self.payload()
-        identity = ack_identity(payload['receipt'])
-        sent_to_worker = []
+        request = self.worker_request()
+        identity = ack_identity(request['receipt'])
+        to_worker = []
         durable_marks = []
 
         class RecordingStdin(io.BytesIO):
             def write(self, data):
-                sent_to_worker.append(json.loads(data))
+                to_worker.append(json.loads(data))
                 return super().write(data)
 
         class FakeWorkerProcess:
+            pid = 987654321
+
             def __init__(self):
-                self.pid = 987654321
                 self.returncode = None
                 self.stdin = RecordingStdin()
-                self.stdout = framed_stream(
-                    [
-                        {'type': 'worker_ready', **identity, 'capability_hash': CAPABILITY},
-                        {'type': 'engine_start_requested', **identity},
-                        {
-                            'type': 'engine_event',
-                            **identity,
-                            'event': {'type': 'artifact', 'content': 'bounded-role-output'},
-                        },
-                        {'type': 'worker_complete', **identity, 'tool_denials': []},
-                    ]
-                )
+                self.stdout = framed_stream(worker_script_packets(identity))
                 self.stderr = io.BytesIO()
 
             def poll(self):
@@ -365,71 +379,72 @@ class OperationWorkerTests(unittest.TestCase):
 
             def wait(self, timeout=None):
                 self.returncode = 0
-                return 0
+                return self.returncode
 
-        worker_process = FakeWorkerProcess()
+        fake_process = FakeWorkerProcess()
 
-        def acked():
-            return any(item.get('type') == 'engine_start_ack' for item in sent_to_worker)
+        def ack_was_sent():
+            return any(message.get('type') == 'engine_start_ack' for message in to_worker)
 
-        def launch(*args, **kwargs):
-            argv = args[0]
-            if not str(argv[-1]).endswith('improvement_operation_worker.py'):
-                return W._acl_only(W._REAL_POPEN, *args, **kwargs)
-            self.assertIn('-I', argv)
-            self.assertNotIn('X_NAOTA_TURN', kwargs['env'])
-            return worker_process
+        def popen_stand_in(*args, **kwargs):
+            command = args[0]
+            if str(command[-1]).endswith('improvement_operation_worker.py'):
+                self.assertIn('-I', command)
+                self.assertNotIn('X_NAOTA_TURN', kwargs['env'])
+                return fake_process
+            return workspace_tests._acl_only(workspace_tests._REAL_POPEN, *args, **kwargs)
 
-        async def record_durable_start():
-            self.assertFalse(acked())
+        async def mark_durable_start():
+            self.assertFalse(ack_was_sent())
             durable_marks.append('durable-start')
 
-        async def drive():
+        async def consume():
             adapter = ClaudeOperationAdapter(
-                self.pin, workspace=self.workspace, before_engine_start=record_durable_start
+                self.pin, workspace=self.workspace, before_engine_start=mark_durable_start
             )
-            request = {
+            adapter_request = {
                 'version': 1,
                 **{field: identity[field] for field in REQUEST_FIELDS},
                 'deadline_at': time.time() + 10,
-                'engine_config_hash': IM._hash(self.pin),
+                'engine_config_hash': store_module._hash(self.pin),
                 'capability_hash': CAPABILITY,
             }
             with (
                 patch.object(adapter, 'verify', return_value=dict(SUPPORTED)),
-                patch('subprocess.Popen', side_effect=launch),
-                patch.object(IW, 'WorkerGroup') as group,
+                patch('subprocess.Popen', side_effect=popen_stand_in),
+                patch.object(worker_support, 'WorkerGroup') as group,
             ):
-                packets = adapter.execute(request, payload['receipt'])
+                stream = adapter.execute(adapter_request, request['receipt'])
                 if stop_after_ready:
-                    seen = [await anext(packets)]
-                    await packets.aclose()
+                    received = [await anext(stream)]
+                    await stream.aclose()
                 else:
-                    seen = [packet async for packet in packets]
+                    received = [packet async for packet in stream]
                 group.return_value.close.assert_called_once()
-            return seen
+            return received
 
-        seen = asyncio.run(drive())
-        if stop_after_ready:
-            self.assertEqual(durable_marks, [])
-            self.assertFalse(acked())
-            self.assertEqual(seen[0]['type'], 'worker_ready')
-        else:
+        received = asyncio.run(consume())
+        if not stop_after_ready:
             self.assertEqual(durable_marks, ['durable-start'])
-            self.assertEqual(sent_to_worker[-1], {'type': 'engine_start_ack', **identity})
-            self.assertEqual(seen[-1]['type'], 'worker_complete')
+            self.assertEqual(to_worker[-1], {'type': 'engine_start_ack', **identity})
+            self.assertEqual(received[-1]['type'], 'worker_complete')
+        else:
+            self.assertEqual(durable_marks, [])
+            self.assertFalse(ack_was_sent())
+            self.assertEqual(received[0]['type'], 'worker_ready')
 
-    # -- profile footprint -------------------------------------------------------------
+    # Profile footprint
 
     def test_profile_hash_covers_exactly_the_listed_server_files(self):
-        self.assertEqual(IC.PROFILE_VERSION, 'claude-isolated-roles-v2')
+        self.assertEqual(claude_module.PROFILE_VERSION, 'claude-isolated-roles-v2')
         expected = expected_profile_files()
-        self.assertEqual(set(IC.PROFILE_SOURCES), expected)
-        self.assertEqual(len(IC.PROFILE_SOURCES), len(expected))
+        sources = claude_module.PROFILE_SOURCES
+        self.assertEqual(set(sources), expected)
+        self.assertEqual(len(sources), len(expected))
         digests = {
             name: hashlib.sha256((SERVER / name).read_bytes()).hexdigest() for name in expected
         }
-        self.assertEqual(IC.profile_hash(), IM._hash(digests))
+        self.assertEqual(claude_module.profile_hash(), store_module._hash(digests))
 
 
 if __name__ == '__main__':

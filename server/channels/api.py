@@ -1,48 +1,50 @@
-"""The internal API channel: one of the owner's own servers puts questions to ONE Chatbot over HTTP.
+"""Internal API channel: a server the owner runs sends questions over HTTP to exactly ONE Chatbot.
 
-Typical use is a staff web app. A staff member asks something inside that app, the app's backend
-posts the question to `TURN_PATH`, and shows whatever comes back. Still experimental: the request
-and reply shapes may change.
+The usual caller is a staff web app. Someone on staff asks a question in that app, its backend
+posts the question to `TURN_PATH`, and the app displays the reply. This is experimental, so the
+shapes of request and reply may still change.
 
-Why this is a channel instead of reusing an API token: a token with the `chat` scope drives `/chat`
-as the owner, with the shell, every tool and every brain. Here a Chatbot answers, so the bot's usual
-fences stay up (its own brain only, no shell, no low-level data sources). The two never overlap:
-a key minted here opens `TURN_PATH` alone, and an API token is refused on `TURN_PATH`.
+Why a channel and not an API token: a token with the `chat` scope runs `/chat` as the owner, with
+the shell, every tool and every brain. Here a Chatbot answers, so the bot's normal limits hold (its
+own brain only, no shell, no low-level data sources). The two paths stay apart: a key made here
+opens `TURN_PATH` and nothing else, and an API token is turned away at `TURN_PATH`.
 
-Keys. Naota mints the key itself (`new_key`) and shows it to the owner once. The account store holds
-one encrypted secret per account, and for this channel that secret is only the key's SHA-256, so the
-key cannot be recovered from disk. A request is matched to its account by hashing the presented key
-and comparing digests in constant time (`account_for_key`). Each account is bound to exactly one
-bot; the caller has no say in which.
+Keys. Naota generates the key (`new_key`) and shows it to the owner a single time. The account
+store keeps one encrypted secret per account; for this channel that secret is just the key's
+SHA-256, so the key cannot be read back from disk. An incoming key is hashed and its digest compared
+in constant time against each account (`account_for_key`). Every account is tied to one bot and
+the caller cannot pick another.
 
-What the code enforces (the model is never trusted with any of it):
-  1. A ceiling of "Chỉ đọc" (suggest) or "Đọc tài liệu" (read_docs). A bot set higher, or a per-chat
-     exception lifting it higher, gets a 403 and a red bot card that says why. `chatbot_runtime`
-     reads `PERMISSION_CEILING` again inside the turn, so skipping this module does not help.
-  2. `scopes` travel with the key and are therefore trusted. They unlock private documents, but only
-     in this channel's own namespace: files in `rieng-theo-nhom/api-<scope>/` or tagged
-     `chat_scope: api:<scope>`. Without the prefix a key holder could reach documents that belong to
-     a Zalo or Telegram chat of the same bot, since those use bare ids. `conversation_id` never
-     counts as a scope.
-  3. `context` is untrusted. The model sees it inside a fenced data block
-     (`chatbot_runtime.attached_data_block`) and it never lands in the inbox. Limits: 4,000
+Enforced in code, never left to the model:
+  1. A ceiling of "Chỉ đọc" (suggest) or "Đọc tài liệu" (read_docs). A bot set above it, or a
+     per-chat exception lifting it above, gets a 403 and a red bot card explaining why.
+     `chatbot_runtime` reads `PERMISSION_CEILING` again during the turn, so bypassing this module
+     changes nothing.
+  2. `scopes` come with the key and are trusted. They open private documents, but only inside this
+     channel's namespace: files under `rieng-theo-nhom/api-<scope>/` or tagged
+     `chat_scope: api:<scope>`. Without that prefix a key holder could reach documents of a Zalo or
+     Telegram chat of the same bot, which use bare ids. `conversation_id` is never a scope.
+  3. `context` is not trusted. The model gets it inside a fenced data block
+     (`chatbot_runtime.attached_data_block`) and it is never written to the inbox. Caps: 4,000
      characters of `text`, 8,000 of `context`.
-  4. Turn limits per conversation and per account, edited on the account form.
-  5. Callers must come from `NAOTA_CHATBOT_API_ALLOW` (CIDR list, this machine by default) and must
-     not arrive through a proxy or tunnel: a forwarding header means the request started outside.
-     Docker's 172.16.0.0/12 is deliberately missing from the default. With a published port, traffic
-     relayed by Docker's userland proxy (IPv6 for example) appears to come from the bridge gateway
-     172.x.0.1, which would let the whole Internet through. A caller in another container has to be
-     listed by hand.
-  6. Nothing about the host leaks. The bot runs with `giau_trang_thai`, and any failure returns a
-     plain sentence while the details go to the server log.
-  7. Guessed keys hit the same per-IP counter and `auth_audit.jsonl` as API tokens (10 misses in 5
-     minutes bans the IP for 15 minutes; only the first 12 characters are logged).
+  4. Turn limits per conversation and per account, set on the account form.
+  5. Callers must be inside `NAOTA_CHATBOT_API_ALLOW` (a CIDR list, this machine by default) and
+     must not come through a proxy or tunnel: any forwarding header means the request began
+     elsewhere. Docker's 172.16.0.0/12 is left out of the default on purpose. With a published port,
+     traffic passed on by Docker's userland proxy (IPv6, for example) shows up as coming from the
+     bridge gateway 172.x.0.1, which would admit the whole Internet. A caller in another container
+     must be added by hand.
+  6. Nothing about the host is revealed. The bot runs with `giau_trang_thai`, and every failure
+     answers with a plain sentence while the details go to the server log.
+  7. Wrong keys feed the same per-IP counter and `auth_audit.jsonl` as API tokens (10 misses within
+     5 minutes bans the IP for 15 minutes; only the first 12 characters are recorded).
 """
 
 from __future__ import annotations
 
 import asyncio
+import collections
+import contextlib
 import hashlib
 import ipaddress
 import json
@@ -51,15 +53,26 @@ import re
 import secrets
 import sys
 import time
-from collections import deque
 
+import channels
 import localefmt
-from channels import KenhSpec
 
-# The callers are the owner's own systems, so there is no social network behind this channel.
+# Only the owner's own systems call in, so no social network sits behind this channel.
 NETWORKS = ()
 
-SPEC = KenhSpec(
+_ENGLISH = {
+    'nhan': 'Internal API',
+    'lay_token': (
+        'Naota generates a key when you click Save and shows it exactly once. '
+        'Put that key on the server that calls the bot (header Authorization: Bearer).'
+    ),
+    'tom_tat': (
+        'Experimental. Lets one of your servers (an internal web app, say) ask the bot over '
+        'HTTP. The bot runs at Read only or Read documents, and sends nothing out.'
+    ),
+}
+
+SPEC = channels.KenhSpec(
     id='api',
     nhan='API nội bộ',
     kind='bot',
@@ -74,23 +87,13 @@ SPEC = KenhSpec(
         'Bot chỉ chạy ở mức Chỉ đọc hoặc Đọc tài liệu, không gửi tin ra ngoài.'
     ),
     nang_luc={'nhom': False, 'gui_chu': False, 'gui_file': False},
-    en={
-        'nhan': 'Internal API',
-        'lay_token': (
-            'Naota generates a key when you click Save and shows it exactly once. '
-            'Put that key on the server that calls the bot (header Authorization: Bearer).'
-        ),
-        'tom_tat': (
-            'Experimental. Lets one of your servers (an internal web app, say) ask the bot over '
-            'HTTP. The bot runs at Read only or Read documents, and sends nothing out.'
-        ),
-    },
+    en=_ENGLISH,
 )
 
 TURN_PATH = '/chatbot-api/v1/turn'
-# routes/channels.py reads this flag: the add-account form shows no token field, Naota mints the key.
+# Read by routes/channels.py: the add-account form hides the token field and Naota makes the key.
 GENERATED_KEY = True
-# Top permission level allowed on this channel; chatbot_runtime checks it again during every turn.
+# Highest permission level a turn may use here; chatbot_runtime enforces it again on every turn.
 PERMISSION_CEILING = 'read_docs'
 ALLOWED_LEVELS = ('suggest', 'read_docs')
 GUIDE = {'vi': '25-chatbot.md', 'en': '25-chatbots.md'}
@@ -101,176 +104,165 @@ TEXT_MAX = 4_000
 CONTEXT_MAX = 8_000
 BODY_MAX = 64_000
 TURN_TIMEOUT_S = 90
-# With the "api:" prefix added, this still fits the chat id length chatbot_store._clean_ma keeps.
+# Leaves room for the "api:" prefix within the chat id length chatbot_store._clean_ma keeps.
 CONVERSATION_ID_MAX = 60
 SCOPES_MAX = 20
 DEDUPE_MAX = 5_000
 DEDUPE_TTL_S = 24 * 3600
 
 ENV_ALLOW = 'NAOTA_CHATBOT_API_ALLOW'
-# Loopback only. Anything else (another container, a LAN host) is added by the owner to
-# NAOTA_CHATBOT_API_ALLOW, kept as tight as possible: one address or the one shared Docker network.
+# Loopback only. Anything else (a sibling container, a LAN machine) is added by the owner to
+# NAOTA_CHATBOT_API_ALLOW, as narrowly as possible: one address, or the one shared Docker network.
 DEFAULT_ALLOW = '127.0.0.0/8,::1/128'
-# Headers a reverse proxy or tunnel stamps on a request; a direct server-to-server call carries none.
-# Mirrors main._FORWARD_HEADERS. Nginx Proxy Manager sits on the same Docker network, so without this
-# test every visitor it relays would look like an allowed local address.
-_PROXY_MARKERS = ('x-forwarded-for', 'x-real-ip', 'forwarded', 'cf-connecting-ip')
+# Set by a reverse proxy or tunnel, absent on a direct server-to-server call. Same list as
+# main._FORWARD_HEADERS. Nginx Proxy Manager shares the Docker network, so without this check every
+# visitor it forwards would pass as an allowed local address.
+_FORWARDING_HEADERS = ('x-forwarded-for', 'x-real-ip', 'forwarded', 'cf-connecting-ip')
 
-_CONVERSATION_SHAPE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.:@-]*$')
-_SCOPE_SHAPE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,79}$')
-_CONTROL_CHARS = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
+_CONVERSATION_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.:@-]*$')
+_SCOPE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,79}$')
+_CONTROL_RE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 
-# The account form edits these; the values live in the account's `meta`.
+
+def _setting(key: str, default: int, low: int, high: int, vi: str, en: str) -> dict:
+    return {'key': key, 'default': default, 'min': low, 'max': high, 'vi': vi, 'en': en}
+
+
+# Numbers the account form edits; they are stored in the account's `meta`.
 SETTINGS = (
-    {
-        'key': 'conv_limit',
-        'default': 20,
-        'min': 1,
-        'max': 1000,
-        'vi': 'Số lượt mỗi hội thoại',
-        'en': 'Turns per conversation',
-    },
-    {
-        'key': 'conv_window_min',
-        'default': 10,
-        'min': 1,
-        'max': 1440,
-        'vi': 'trong (phút)',
-        'en': 'within (minutes)',
-    },
-    {
-        'key': 'account_per_hour',
-        'default': 300,
-        'min': 1,
-        'max': 100_000,
-        'vi': 'Số lượt cả tài khoản mỗi giờ',
-        'en': 'Turns per hour, whole account',
-    },
+    _setting('conv_limit', 20, 1, 1000, 'Số lượt mỗi hội thoại', 'Turns per conversation'),
+    _setting('conv_window_min', 10, 1, 1440, 'trong (phút)', 'within (minutes)'),
+    _setting(
+        'account_per_hour',
+        300,
+        1,
+        100_000,
+        'Số lượt cả tài khoản mỗi giờ',
+        'Turns per hour, whole account',
+    ),
 )
 
-# Live transports by account id. `ApiBot._stay_registered` adds itself, `handle_http` looks bots up here.
-_REGISTRY: dict = {}
-# Replies by (account id, message id), as {'ts', 'fut'}. The first request with a given message id
-# does the work; a repeat waits on the same future and receives the same answer.
-_DONE: dict = {}
-# Turn timestamps per rate-limit bucket (a deque each).
-_HITS: dict = {}
+# Running transports keyed by account id: `ApiBot._stay_registered` puts itself here and
+# `handle_http` finds the bot here.
+_REGISTRY: dict[str, ApiBot] = {}
+# Keyed by (account id, message id) -> {'ts', 'fut'}. The first request with a message id runs the
+# turn; any repeat awaits the same future and gets the same answer.
+_DONE: dict[tuple, dict] = {}
+# One deque of turn timestamps per rate-limit bucket.
+_HITS: dict[tuple, collections.deque] = {}
+# How often a registered bot re-reads its permission level, in seconds.
+_RECHECK_EVERY_S = 60
 
 
 # ---- keys -------------------------------------------------------------------------------------
 
 
 def key_hash(raw: str) -> str:
-    digest = hashlib.sha256(str(raw or '').encode('utf-8')).hexdigest()
-    return f'sha256:{digest}'
+    return 'sha256:' + hashlib.sha256(str(raw or '').encode('utf-8')).hexdigest()
 
 
 def new_key() -> tuple:
-    """Mint a key. Returns (key for the owner, value to store); the key itself is never persisted."""
-    fresh = f'{KEY_PREFIX}{secrets.token_urlsafe(KEY_BYTES)}'
-    return fresh, key_hash(fresh)
+    """Make a new key: (key to show the owner, value to store). The key itself is never saved."""
+    minted = KEY_PREFIX + secrets.token_urlsafe(KEY_BYTES)
+    return minted, key_hash(minted)
 
 
 def key_meta(raw: str) -> dict:
-    """The safe-to-show facts about a key for the account card (12-char prefix, like API tokens)."""
-    shown = str(raw or '')[:12]
-    return {'key_prefix': shown, 'key_created_at': time.time()}
+    """Facts about a key that are safe on the account card (the first 12 chars, as API tokens)."""
+    return {'key_prefix': str(raw or '')[:12], 'key_created_at': time.time()}
 
 
 def account_for_key(raw: str) -> dict | None:
-    """Find this channel's account owning `raw`, or None. Digests are compared in constant time."""
-    presented = str(raw or '').strip()
-    if not presented.startswith(KEY_PREFIX):
-        return None
-    import channel_accounts
+    """This channel's account owning `raw`, else None; digests are compared in constant time."""
+    offered = str(raw or '').strip()
+    owner = None
+    if offered.startswith(KEY_PREFIX):
+        import channel_accounts
 
-    wanted = key_hash(presented)
-    match = None
-    # Every account is compared even after a hit, so timing says nothing about the list.
-    for candidate in channel_accounts.list_accounts(SPEC.id):
-        stored = channel_accounts.get_token(candidate.get('id') or '')
-        if not stored:
-            continue
-        if secrets.compare_digest(stored, wanted) and match is None:
-            match = candidate
-    return match
+        digest = key_hash(offered)
+        # Keep comparing after a match so the timing reveals nothing about the account list.
+        for acct in channel_accounts.list_accounts(SPEC.id):
+            saved = channel_accounts.get_token(acct.get('id') or '')
+            if saved and secrets.compare_digest(saved, digest) and owner is None:
+                owner = acct
+    return owner
 
 
 async def verify_token(token: str) -> dict:
-    """Part of the kind="bot" contract. Pasted tokens are always refused: keys are minted on Save."""
-    reason = localefmt.chu(
+    """Required by the kind="bot" contract; a pasted token is always refused (keys come on Save)."""
+    refusal = localefmt.chu(
         'Kênh API nội bộ không dùng token dán vào: Naota tự sinh khoá khi lưu.',
         'The internal API channel takes no pasted token: Naota generates the key on Save.',
     )
-    return {'ok': False, 'error': reason}
+    return {'ok': False, 'error': refusal}
 
 
-# ---- per-account rate-limit settings ----------------------------------------------------------
+# ---- rate-limit settings per account ----------------------------------------------------------
 
 
 def default_settings() -> dict:
-    return dict((field['key'], field['default']) for field in SETTINGS)
+    return {spec['key']: spec['default'] for spec in SETTINGS}
 
 
 def _as_int(value) -> int | None:
-    try:
+    with contextlib.suppress(TypeError, ValueError):
         return int(value)
-    except (TypeError, ValueError):
-        return None
+    return None
+
+
+def _in_range(spec: dict, number) -> bool:
+    return number is not None and spec['min'] <= number <= spec['max']
 
 
 def settings_of(account: dict | None) -> dict:
-    stored = (account or {}).get('meta') or {}
-    result = default_settings()
-    for field in SETTINGS:
-        number = _as_int(stored.get(field['key']))
-        if number is not None and field['min'] <= number <= field['max']:
-            result[field['key']] = number
-    return result
+    saved = (account or {}).get('meta') or {}
+    values = default_settings()
+    for spec in SETTINGS:
+        number = _as_int(saved.get(spec['key']))
+        if _in_range(spec, number):
+            values[spec['key']] = number
+    return values
+
+
+def _settings_dict(data):
+    """The form payload as a dict, decoding a JSON string first; None when it is neither."""
+    form = None
+    with contextlib.suppress(ValueError):
+        form = json.loads(data or '{}') if isinstance(data, str) else data
+    return form if isinstance(form, dict) else None
 
 
 def clean_settings(data) -> tuple:
-    """Check what the account form sent. Gives (settings, '') or (None, reason); out-of-range values
-    are rejected, never silently clamped."""
-    unreadable = (None, localefmt.chu('Cài đặt không đọc được.', 'The settings cannot be read.'))
-    if isinstance(data, str):
-        try:
-            data = json.loads(data or '{}')
-        except ValueError:
-            return unreadable
-    if not isinstance(data, dict):
-        return unreadable
-    accepted = {}
-    for field in SETTINGS:
-        name = field['key']
-        if name not in data:
-            continue
-        number = _as_int(str(data[name]).strip())
-        low, high = field['min'], field['max']
-        if number is None or not low <= number <= high:
-            reason = localefmt.chu(
-                f'"{field["vi"]}" phải từ {low} đến {high}.',
-                f'"{field["en"]}" must be {low} to {high}.',
+    """Validate what the account form sent: (settings, '') or (None, reason). A value out of range
+    is refused, never quietly clamped."""
+    form = _settings_dict(data)
+    if form is None:
+        return None, localefmt.chu('Cài đặt không đọc được.', 'The settings cannot be read.')
+    kept = {}
+    for spec in (s for s in SETTINGS if s['key'] in form):
+        number = _as_int(str(form[spec['key']]).strip())
+        if not _in_range(spec, number):
+            low, high = spec['min'], spec['max']
+            return None, localefmt.chu(
+                f'"{spec["vi"]}" phải từ {low} đến {high}.',
+                f'"{spec["en"]}" must be {low} to {high}.',
             )
-            return None, reason
-        accepted[name] = number
-    return accepted, ''
+        kept[spec['key']] = number
+    return kept, ''
 
 
 def account_settings_spec() -> list:
-    """Form fields for the account card, labelled in the UI language (channels.cho_giao_dien)."""
-    fields = []
-    for field in SETTINGS:
-        fields.append(
-            {
-                'key': field['key'],
-                'nhan': localefmt.chu(field['vi'], field['en']),
-                'min': field['min'],
-                'max': field['max'],
-                'default': field['default'],
-            }
-        )
-    return fields
+    """Account card form fields, labelled in the interface language (channels.cho_giao_dien)."""
+    return [
+        {
+            'key': spec['key'],
+            'nhan': localefmt.chu(spec['vi'], spec['en']),
+            'min': spec['min'],
+            'max': spec['max'],
+            'default': spec['default'],
+        }
+        for spec in SETTINGS
+    ]
 
 
 # ---- permission ceiling -----------------------------------------------------------------------
@@ -293,127 +285,119 @@ _BOT_TOO_HIGH = (
 )
 
 
-def ceiling_problem(cfg: dict | None, meta: dict | None = None) -> str:
-    """Explain why the bot may not answer here, or return '' when it may. With `meta`, the turn's
-    per-chat exception is applied first: it can lower a chat but never lift it past the ceiling."""
-    if not cfg:
-        return ''
+def _bot_store():
+    """chatbot_store, imported on first use rather than when this module loads."""
     import chatbot_store
 
-    effective = chatbot_store.ap_ngoai_le(cfg, meta) if meta else cfg
-    if str(effective.get('muc_quyen') or chatbot_store.MUC_QUYEN_DEFAULT) in ALLOWED_LEVELS:
+    return chatbot_store
+
+
+def ceiling_problem(cfg: dict | None, meta: dict | None = None) -> str:
+    """Why the bot may not answer on this channel, or '' if it may. Given `meta`, the per-chat
+    exception is applied first: it may lower a chat, never raise it above the ceiling."""
+    if not cfg:
         return ''
-    base_level_ok = str(cfg.get('muc_quyen') or '') in ALLOWED_LEVELS
-    blame_exception = effective is not cfg and base_level_ok
-    vi, en = _EXCEPTION_TOO_HIGH if blame_exception else _BOT_TOO_HIGH
-    return localefmt.chu(vi, en)
+    store = _bot_store()
+    applied = store.ap_ngoai_le(cfg, meta) if meta else cfg
+    granted = str(applied.get('muc_quyen') or store.MUC_QUYEN_DEFAULT)
+    if granted in ALLOWED_LEVELS:
+        return ''
+    # Blame the exception only when the bot's own level would have been fine.
+    from_exception = applied is not cfg and str(cfg.get('muc_quyen') or '') in ALLOWED_LEVELS
+    return localefmt.chu(*(_EXCEPTION_TOO_HIGH if from_exception else _BOT_TOO_HIGH))
 
 
 def _bound_bot(account_id: str) -> dict | None:
-    import chatbot_store
-
-    candidates = chatbot_store.bots_using_account(account_id)
-    if not candidates:
-        return None
-    for bot_cfg in candidates:
-        if bot_cfg.get('enabled'):
-            return bot_cfg
-    return candidates[0]
+    linked = _bot_store().bots_using_account(account_id) or []
+    # The first switched-on bot, else whichever bot is linked first, else None.
+    fallback = linked[0] if linked else None
+    return next((b for b in linked if b.get('enabled')), fallback)
 
 
-# ---- where a request comes from ---------------------------------------------------------------
+# ---- request origin ---------------------------------------------------------------------------
 
 
 def allowed_networks() -> list:
-    """`NAOTA_CHATBOT_API_ALLOW` parsed into networks. Bad entries are logged and dropped; an empty
-    list lets nobody in."""
-    configured = os.environ.get(ENV_ALLOW)
-    if configured is None:
-        configured = DEFAULT_ALLOW
-    networks = []
-    for entry in re.split(r'[\s,;]+', configured.strip()):
-        if not entry:
-            continue
-        try:
-            networks.append(ipaddress.ip_network(entry, strict=False))
-        except ValueError:
-            print(
-                f'[chatbot-api] {ENV_ALLOW}: skipping a non-CIDR entry: {entry!r}', file=sys.stderr
-            )
-    return networks
+    """Networks parsed from `NAOTA_CHATBOT_API_ALLOW`. Invalid entries are logged and skipped; an
+    empty result admits nobody."""
+    listed = os.environ.get(ENV_ALLOW)
+    if listed is None:
+        listed = DEFAULT_ALLOW
+    entries = filter(None, re.split(r'[\s,;]+', listed.strip()))
+    return [net for net in map(_network_or_none, entries) if net is not None]
+
+
+def _network_or_none(item: str):
+    """One CIDR entry as a network; a bad entry is logged and gives None."""
+    with contextlib.suppress(ValueError):
+        return ipaddress.ip_network(item, strict=False)
+    print(f'[chatbot-api] {ENV_ALLOW}: skipping a non-CIDR entry: {item!r}', file=sys.stderr)
+    return None
+
+
+def _caller_address(ip):
+    """The caller as an ip_address (IPv4-mapped IPv6 unwrapped to IPv4), or None if unparseable."""
+    with contextlib.suppress(ValueError):
+        parsed = ipaddress.ip_address(str(ip or '').strip())
+        return getattr(parsed, 'ipv4_mapped', None) or parsed
+    return None
 
 
 def source_allowed(ip: str, headers: dict | None = None) -> bool:
-    lowered = {str(name).lower(): value for name, value in (headers or {}).items()}
-    if any(lowered.get(marker) for marker in _PROXY_MARKERS):
-        return False
-    try:
-        address = ipaddress.ip_address(str(ip or '').strip())
-    except ValueError:
-        return False
-    # An IPv4 caller seen through an IPv6 socket is judged by its IPv4 address.
-    address = getattr(address, 'ipv4_mapped', None) or address
-    for network in allowed_networks():
-        if network.version == address.version and address in network:
-            return True
-    return False
+    seen = {str(k).lower(): v for k, v in (headers or {}).items()}
+    proxied = any(seen.get(h) for h in _FORWARDING_HEADERS)
+    caller = None if proxied else _caller_address(ip)
+    return caller is not None and any(
+        net.version == caller.version and caller in net for net in allowed_networks()
+    )
 
 
 # ---- turn limits and repeated message ids -----------------------------------------------------
 
 
 def _has_room(key: tuple, limit: int, window_s: float, now: float) -> bool:
-    stamps = _HITS.get(key)
-    if stamps is None:
-        return True
-    # Forget turns that have slid out of the window.
-    while stamps and now - stamps[0] >= window_s:
-        stamps.popleft()
-    if stamps:
-        return len(stamps) < limit
-    del _HITS[key]
-    return True
+    times = _HITS.get(key)
+    # Drop turns that are now older than the window; an emptied bucket is removed.
+    while times and now - times[0] >= window_s:
+        times.popleft()
+    if times is not None and not times:
+        del _HITS[key]
+    return not times or len(times) < limit
 
 
 def _record_hit(key: tuple, now: float) -> None:
-    if key not in _HITS:
-        _HITS[key] = deque()
-    _HITS[key].append(now)
+    _HITS.setdefault(key, collections.deque()).append(now)
 
 
 def rate_check(account: dict, conversation_id: str, now: float | None = None) -> str:
-    """Count a turn if both limits allow it and return ''; otherwise name the limit that was hit
-    ('conversation' or 'account') and count nothing."""
-    if now is None:
-        now = time.time()
-    limits = settings_of(account)
-    account_id = account.get('id') or ''
-    conversation_window = limits['conv_window_min'] * 60
-    buckets = (
+    """Count one turn and return '' when both limits have room; otherwise return which limit is
+    full ('conversation' or 'account') and count nothing."""
+    moment = time.time() if now is None else now
+    caps = settings_of(account)
+    acct = account.get('id') or ''
+    buckets = [
         (
             'conversation',
-            ('conv', account_id, conversation_id),
-            limits['conv_limit'],
-            conversation_window,
+            ('conv', acct, conversation_id),
+            caps['conv_limit'],
+            caps['conv_window_min'] * 60,
         ),
-        ('account', ('acc', account_id), limits['account_per_hour'], 3600),
-    )
-    for label, bucket, cap, window in buckets:
-        if not _has_room(bucket, cap, window, now):
-            return label
-    for _label, bucket, _cap, _window in buckets:
-        _record_hit(bucket, now)
-    return ''
+        ('account', ('acc', acct), caps['account_per_hour'], 3600),
+    ]
+    full = next((b[0] for b in buckets if not _has_room(b[1], b[2], b[3], moment)), '')
+    if not full:
+        for bucket in buckets:
+            _record_hit(bucket[1], moment)
+    return full
 
 
 def _forget_old_replies(now: float) -> None:
-    expired = [key for key, entry in _DONE.items() if now - entry['ts'] > DEDUPE_TTL_S]
-    for key in expired:
-        _DONE.pop(key, None)
-    # Oldest first: dicts keep insertion order.
-    overflow = len(_DONE) - DEDUPE_MAX
-    for key in list(_DONE)[: max(overflow, 0)]:
-        _DONE.pop(key, None)
+    for key in [k for k, v in _DONE.items() if now - v['ts'] > DEDUPE_TTL_S]:
+        del _DONE[key]
+    # Insertion order is age order, so the front of the dict holds the oldest entries.
+    surplus = max(len(_DONE) - DEDUPE_MAX, 0)
+    for key in list(_DONE)[:surplus]:
+        del _DONE[key]
 
 
 def reset_for_test() -> None:
@@ -421,149 +405,150 @@ def reset_for_test() -> None:
         table.clear()
 
 
-# ---- request parsing --------------------------------------------------------------------------
+# ---- reading the request ----------------------------------------------------------------------
 
 
 def _failure(status: int, code: str, vi: str, en: str, **more) -> tuple:
-    payload = {'ok': False, 'code': code, 'error': localefmt.chu(vi, en)}
-    payload.update(more)
-    return status, payload
+    return status, {'ok': False, 'code': code, 'error': localefmt.chu(vi, en), **more}
 
 
 def _one_line(value, limit: int) -> str:
-    without_controls = _CONTROL_CHARS.sub(' ', str(value or ''))
-    return ' '.join(without_controls.split())[:limit]
+    return ' '.join(_CONTROL_RE.sub(' ', str(value or '')).split())[:limit]
 
 
 def _field_error(name: str) -> tuple:
+    vi = f'Trường {name} thiếu hoặc không hợp lệ.'
     return None, _failure(
-        400,
-        'bad_request',
-        f'Trường {name} thiếu hoặc không hợp lệ.',
-        f'Field {name} is missing or invalid.',
-        field=name,
+        400, 'bad_request', vi, f'Field {name} is missing or invalid.', field=name
     )
 
 
+def _over_length(name: str, limit: int) -> tuple:
+    vi = f'{name} dài quá {limit} ký tự.'
+    en = f'{name} is longer than {limit} characters.'
+    return None, _failure(413, 'too_large', vi, en, field=name)
+
+
 def _ok_message_id(value) -> bool:
-    if not isinstance(value, str) or len(value) > 200:
-        return False
-    return bool(value.strip()) and not _CONTROL_CHARS.search(value)
+    return (
+        isinstance(value, str)
+        and len(value) <= 200
+        and bool(value.strip())
+        and not _CONTROL_RE.search(value)
+    )
 
 
 def _ok_conversation_id(value) -> bool:
-    if not isinstance(value, str):
-        return False
-    return 0 < len(value) <= CONVERSATION_ID_MAX and bool(_CONVERSATION_SHAPE.match(value))
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= CONVERSATION_ID_MAX
+        and bool(_CONVERSATION_RE.match(value))
+    )
 
 
 def _ok_user_id(value) -> bool:
-    # bool is an int subclass, so it is ruled out by name.
-    if isinstance(value, bool) or not isinstance(value, (str, int)):
-        return False
-    as_text = str(value)
-    return bool(as_text.strip()) and len(as_text) <= 64
+    # bool subclasses int, so it has to be excluded explicitly.
+    usable_type = isinstance(value, (str, int)) and not isinstance(value, bool)
+    return usable_type and len(str(value)) <= 64 and bool(str(value).strip())
 
 
 def _ok_scopes(value) -> bool:
-    if not isinstance(value, list) or len(value) > SCOPES_MAX:
-        return False
-    return all(isinstance(item, str) and _SCOPE_SHAPE.match(item) for item in value)
+    return (
+        isinstance(value, list)
+        and len(value) <= SCOPES_MAX
+        and all(isinstance(s, str) and _SCOPE_RE.match(s) for s in value)
+    )
 
 
-def _over_length(name: str, limit: int) -> tuple:
+# Stands for "the body was not valid JSON", which a JSON null must not be mistaken for.
+_UNPARSED = object()
+
+
+def _decode_body(raw: bytes):
+    """(dict, None) or (None, error tuple) for the raw request bytes."""
+    payload = raw or b''
+    if len(payload) > BODY_MAX:
+        return None, too_large()
+    decoded = _UNPARSED
+    with contextlib.suppress(UnicodeDecodeError, ValueError):
+        decoded = json.loads(payload.decode('utf-8'))
+    if decoded is _UNPARSED:
+        return None, _failure(
+            400, 'bad_request', 'Thân request phải là JSON.', 'The request body must be JSON.'
+        )
+    if isinstance(decoded, dict):
+        return decoded, None
     return None, _failure(
-        413,
-        'too_large',
-        f'{name} dài quá {limit} ký tự.',
-        f'{name} is longer than {limit} characters.',
-        field=name,
+        400,
+        'bad_request',
+        'Thân request phải là một object JSON.',
+        'The request body must be a JSON object.',
     )
 
 
 def parse_body(raw: bytes) -> tuple:
-    """Turn the raw body into a turn dict: (turn, None), or (None, error tuple). A rejected field is
-    always named; nothing gets trimmed behind the caller's back."""
-    data = raw or b''
-    if len(data) > BODY_MAX:
-        return None, too_large()
-    try:
-        body = json.loads(data.decode('utf-8'))
-    except (UnicodeDecodeError, ValueError):
-        return None, _failure(
-            400, 'bad_request', 'Thân request phải là JSON.', 'The request body must be JSON.'
-        )
-    if not isinstance(body, dict):
-        return None, _failure(
-            400,
-            'bad_request',
-            'Thân request phải là một object JSON.',
-            'The request body must be a JSON object.',
-        )
-
+    """Raw body to a turn dict: (turn, None) or (None, error tuple). A refused field is always
+    named, and nothing is shortened without telling the caller."""
+    body, error = _decode_body(raw)
+    if error:
+        return None, error
     message_id = body.get('message_id')
     if not _ok_message_id(message_id):
         return _field_error('message_id')
     conversation_id = body.get('conversation_id')
     if not _ok_conversation_id(conversation_id):
         return _field_error('conversation_id')
-    user = body.get('user')
-    if not isinstance(user, dict):
+    sender = body.get('user')
+    if not isinstance(sender, dict):
         return _field_error('user')
-    user_id = user.get('id')
-    if not _ok_user_id(user_id):
+    sender_id = sender.get('id')
+    if not _ok_user_id(sender_id):
         return _field_error('user.id')
-    user_name = _one_line(user.get('name'), 80)
+    sender_name = _one_line(sender.get('name'), 80)
     scopes = body.get('scopes', [])
     if not _ok_scopes(scopes):
         return _field_error('scopes')
-
-    question = body.get('text')
-    if not isinstance(question, str) or not question.strip():
+    asked = body.get('text')
+    if not (isinstance(asked, str) and asked.strip()):
         return _field_error('text')
-    if len(question) > TEXT_MAX:
+    if len(asked) > TEXT_MAX:
         return _over_length('text', TEXT_MAX)
-    extra = body.get('context', '')
-    if extra is None:
-        extra = ''
-    if not isinstance(extra, str):
+    context = body.get('context', '')
+    context = '' if context is None else context
+    if not isinstance(context, str):
         return _field_error('context')
-    if len(extra) > CONTEXT_MAX:
+    if len(context) > CONTEXT_MAX:
         return _over_length('context', CONTEXT_MAX)
-
     turn = {
         'message_id': message_id.strip(),
         'conversation_id': conversation_id,
-        'user_id': str(user_id).strip(),
-        'user_name': user_name,
+        'user_id': str(sender_id).strip(),
+        'user_name': sender_name,
         'scopes': list(dict.fromkeys(scopes)),
-        'text': question.strip(),
-        'context': extra.strip(),
+        'text': asked.strip(),
+        'context': context.strip(),
     }
     return turn, None
 
 
-# `chat_scope` values carry SCOPE_PREFIX; folders under rieng-theo-nhom/ carry SCOPE_DIR_PREFIX
-# instead, because Windows forbids ':' in folder names.
+# `chat_scope` values start with SCOPE_PREFIX; folders under rieng-theo-nhom/ start with
+# SCOPE_DIR_PREFIX instead, since ':' is not allowed in Windows folder names.
 SCOPE_PREFIX = 'api:'
 SCOPE_DIR_PREFIX = 'api-'
 
 
 def doc_scope_ids(scopes) -> list:
-    """Every id the caller's scopes unlock: `api:<scope>` and `api-<scope>`, never the bare scope.
-    Bare ids belong to Zalo or Telegram chats of the same bot, which a key holder must not see."""
-    unlocked = []
-    for scope in scopes or []:
-        for prefix in (SCOPE_PREFIX, SCOPE_DIR_PREFIX):
-            candidate = f'{prefix}{scope}'
-            if candidate not in unlocked:
-                unlocked.append(candidate)
-    return unlocked
+    """All ids the caller's scopes open: `api:<scope>` and `api-<scope>`, never the bare scope,
+    which would match a Zalo or Telegram chat of the same bot that a key holder must not read."""
+    ids = (
+        f'{prefix}{scope}' for scope in scopes or [] for prefix in (SCOPE_PREFIX, SCOPE_DIR_PREFIX)
+    )
+    return list(dict.fromkeys(ids))
 
 
 def build_meta(account_id: str, turn: dict) -> dict:
-    """The `meta` the bot receives, same shape every transport uses. The chat id gets an `api:`
-    prefix so no conversation id can collide with a Telegram or Zalo session of the same bot."""
+    """The `meta` handed to the bot, in the shape every transport uses. The chat id is prefixed
+    with `api:` so a conversation id can never clash with a Telegram or Zalo session of the bot."""
     meta = {
         'platform': SPEC.id,
         'chat_id': f'api:{turn["conversation_id"]}',
@@ -576,12 +561,12 @@ def build_meta(account_id: str, turn: dict) -> dict:
         'mentioned': True,
         'reply_to_bot': False,
         'account_id': account_id,
+        # Trusted because they came with the key. Document search and the doc tools use these in
+        # place of the chat id, and the prefixes keep them within this channel's own documents.
+        'doc_scopes': doc_scope_ids(turn['scopes']),
+        # From the caller, so untrusted: the runtime only ever shows it to the model as data.
+        'attached_data': turn['context'],
     }
-    # Came with the key, so trusted. Document search and the doc tools use these instead of the chat
-    # id, and the prefixes keep them inside this channel's own documents.
-    meta['doc_scopes'] = doc_scope_ids(turn['scopes'])
-    # Supplied by the caller, so untrusted: the runtime wraps it as data for the model only.
-    meta['attached_data'] = turn['context']
     return meta
 
 
@@ -589,31 +574,18 @@ def build_meta(account_id: str, turn: dict) -> dict:
 
 
 def _key_from_header(header: str) -> str:
-    text = str(header or '')
-    scheme, rest = text[:7], text[7:]
-    if scheme.lower() != 'bearer ':
-        return ''
-    return rest.strip()
+    value = str(header or '')
+    return value[7:].strip() if value[:7].lower() == 'bearer ' else ''
 
 
 def _internal_error(turn_id: str) -> tuple:
-    return _failure(
-        500,
-        'internal',
-        'Naota gặp lỗi khi xử lý lượt này.',
-        'Naota hit an error handling this turn.',
-        turn_id=turn_id,
-    )
+    vi, en = 'Naota gặp lỗi khi xử lý lượt này.', 'Naota hit an error handling this turn.'
+    return _failure(500, 'internal', vi, en, turn_id=turn_id)
 
 
 def _turn_failed(turn_id: str) -> tuple:
-    return _failure(
-        502,
-        'turn_failed',
-        'Bot chưa trả lời được lúc này.',
-        'The bot could not answer right now.',
-        turn_id=turn_id,
-    )
+    vi, en = 'Bot chưa trả lời được lúc này.', 'The bot could not answer right now.'
+    return _failure(502, 'turn_failed', vi, en, turn_id=turn_id)
 
 
 async def handle_http(
@@ -623,172 +595,157 @@ async def handle_http(
     body: bytes,
     account: dict | None = None,
 ) -> tuple:
-    """Serve one `POST TURN_PATH` and return (status, JSON body); never raises. Pass `account` when
-    the route has already run `gate`."""
-    turn_id = f'turn_{secrets.token_hex(8)}'
+    """Answer one `POST TURN_PATH` with (status, JSON body); it never raises. Give `account` when
+    the route already ran `gate`."""
+    turn_id = 'turn_' + secrets.token_hex(8)
     try:
         return await _serve_turn(auth_header, client_ip, headers, body, turn_id, account)
-    except Exception as exc:  # noqa: BLE001 - details stay in the log, the caller sees a plain line
+    except Exception as exc:  # noqa: BLE001 - the log gets the details, the caller a plain line
         print(f'[chatbot-api {turn_id}] {type(exc).__name__}: {exc}', file=sys.stderr)
         return _internal_error(turn_id)
 
 
 def gate(auth_header: str, client_ip: str, headers: dict | None) -> tuple:
-    """Check source and key: (account, None) or (None, error tuple). It needs no body, so the route
-    calls it first and an outsider or a caller without a key never makes Naota buffer a body."""
-    import config as cfgmod
+    """Check the source and the key: (account, None) or (None, error tuple). No body is needed, so
+    the route runs this first and never buffers a body for an outsider or a caller with no key."""
+    import config
 
     if not source_allowed(client_ip, headers):
         print(
             f'[chatbot-api] refused source {client_ip} (outside {ENV_ALLOW} or through a proxy)',
             file=sys.stderr,
         )
-        return None, _failure(
-            403,
-            'forbidden_source',
-            'Nguồn gọi không được phép.',
-            'This source may not call the API.',
-        )
-    if cfgmod.token_ip_banned(client_ip):
-        return None, _failure(
-            429,
-            'banned',
-            'Sai khoá quá nhiều lần, thử lại sau 15 phút.',
-            'Too many wrong keys, try again in 15 minutes.',
-        )
-    presented = _key_from_header(auth_header)
-    owner = account_for_key(presented) if presented else None
+        vi, en = 'Nguồn gọi không được phép.', 'This source may not call the API.'
+        return None, _failure(403, 'forbidden_source', vi, en)
+    if config.token_ip_banned(client_ip):
+        vi = 'Sai khoá quá nhiều lần, thử lại sau 15 phút.'
+        en = 'Too many wrong keys, try again in 15 minutes.'
+        return None, _failure(429, 'banned', vi, en)
+    offered = _key_from_header(auth_header)
+    if not offered:
+        owner = None
+    else:
+        owner = account_for_key(offered)
+        if not owner:
+            config.note_token_failure(client_ip, offered[:12])
     if owner:
         return owner, None
-    if presented:
-        cfgmod.note_token_failure(client_ip, presented[:12])
-    return None, _failure(
-        401, 'unauthorized', 'Khoá sai hoặc đã được xoay.', 'Wrong or rotated key.'
-    )
+    vi, en = 'Khoá sai hoặc đã được xoay.', 'Wrong or rotated key.'
+    return None, _failure(401, 'unauthorized', vi, en)
 
 
 def too_large() -> tuple:
     return _failure(413, 'too_large', 'Nội dung gửi lên quá lớn.', 'The request body is too large.')
 
 
+_CONVERSATION_LIMIT_TEXT = (
+    'Hội thoại này hỏi quá nhanh, thử lại sau ít phút.',
+    'This conversation is asking too fast, try again in a few minutes.',
+)
+_ACCOUNT_LIMIT_TEXT = (
+    'Tài khoản API đã hết lượt trong giờ này.',
+    'The API account has used up its turns for this hour.',
+)
+
+
 def _limit_reply(which: str) -> tuple:
     if which == 'conversation':
-        return _failure(
-            429,
-            'rate_limited',
-            'Hội thoại này hỏi quá nhanh, thử lại sau ít phút.',
-            'This conversation is asking too fast, try again in a few minutes.',
-            limit='conversation',
-        )
-    return _failure(
-        429,
-        'rate_limited',
-        'Tài khoản API đã hết lượt trong giờ này.',
-        'The API account has used up its turns for this hour.',
-        limit='account',
-    )
+        vi, en = _CONVERSATION_LIMIT_TEXT
+    else:
+        which, (vi, en) = 'account', _ACCOUNT_LIMIT_TEXT
+    return _failure(429, 'rate_limited', vi, en, limit=which)
 
 
 async def _serve_turn(auth, ip, request_headers, raw_body, turn_id, account=None) -> tuple:
+    rejected = None
     if account is None:
-        account, refusal = gate(auth, ip, request_headers)
-        if refusal:
-            return refusal
-    turn, refusal = parse_body(raw_body)
-    if refusal:
-        return refusal
+        account, rejected = gate(auth, ip, request_headers)
+    if rejected:
+        return rejected
+    turn, rejected = parse_body(raw_body)
+    if rejected:
+        return rejected
 
-    account_id = account['id']
-    transport = _REGISTRY.get(account_id)
-    bot_cfg = _bound_bot(account_id)
-    bot_ready = transport and not transport._stop and bot_cfg and bot_cfg.get('enabled')
-    if not bot_ready:
+    acct_id = account['id']
+    bot = _REGISTRY.get(acct_id)
+    cfg = _bound_bot(acct_id)
+    if not (bot and not bot._stop and cfg and cfg.get('enabled')):
         return _failure(
             403,
             'bot_off',
             'Chưa có bot nào đang bật trên tài khoản API này.',
             'No bot is switched on for this API account.',
         )
-    meta = build_meta(account_id, turn)
-    problem = ceiling_problem(bot_cfg, meta)
-    if problem:
-        transport.flag_ceiling(problem)
-        return 403, {'ok': False, 'code': 'permission_ceiling', 'error': problem}
+    meta = build_meta(acct_id, turn)
+    blocked = ceiling_problem(cfg, meta)
+    if blocked:
+        bot.flag_ceiling(blocked)
+        return 403, {'ok': False, 'code': 'permission_ceiling', 'error': blocked}
 
-    now = time.time()
-    _forget_old_replies(now)
-    dedupe_key = (account_id, turn['message_id'])
-    earlier = _DONE.get(dedupe_key)
-    if earlier is not None:
-        # Same message id again: share the first request's outcome (shielded, so this caller
-        # disconnecting cannot cancel the original turn).
-        status, payload = await asyncio.shield(earlier['fut'])
-        if status != 200:
-            return status, payload
-        return 409, dict(payload, duplicate=True)
+    started = time.time()
+    _forget_old_replies(started)
+    slot = (acct_id, turn['message_id'])
+    first = _DONE.get(slot)
+    if first is not None:
+        # A repeated message id gets the first request's result. The shield stops this caller
+        # hanging up from cancelling the turn that is already running.
+        status, payload = await asyncio.shield(first['fut'])
+        return (409, {**payload, 'duplicate': True}) if status == 200 else (status, payload)
 
-    limit_hit = rate_check(account, turn['conversation_id'], now)
-    if limit_hit:
-        return _limit_reply(limit_hit)
+    full = rate_check(account, turn['conversation_id'], started)
+    if full:
+        return _limit_reply(full)
 
-    pending = asyncio.get_running_loop().create_future()
-    _DONE[dedupe_key] = {'ts': now, 'fut': pending}
-    outcome = None
+    shared = asyncio.get_running_loop().create_future()
+    _DONE[slot] = {'ts': started, 'fut': shared}
+    settled = None
     try:
-        outcome = await _ask_bot(transport, turn, meta, account_id, turn_id)
+        settled = await _ask_bot(bot, turn, meta, acct_id, turn_id)
     finally:
-        if outcome is None:
-            outcome = _internal_error(turn_id)
-        pending.set_result(outcome)
-        if outcome[0] != 200:
-            # Only a successful turn counts as done; after a failure the same id may be retried.
-            _DONE.pop(dedupe_key, None)
-    return outcome
+        settled = settled if settled is not None else _internal_error(turn_id)
+        shared.set_result(settled)
+        # Only success marks the id as done; after a failure the caller may retry the same id.
+        if settled[0] != 200:
+            _DONE.pop(slot, None)
+    return settled
 
 
 async def _ask_bot(transport, turn, meta, account_id, turn_id) -> tuple:
+    log_tag = f'[chatbot-api {turn_id}]'
     try:
         answer = await asyncio.wait_for(transport.run_turn(turn['text'], meta), TURN_TIMEOUT_S)
     except asyncio.TimeoutError:
-        print(f'[chatbot-api {turn_id}] over {TURN_TIMEOUT_S} seconds', file=sys.stderr)
-        return _failure(
-            504,
-            'timeout',
-            'Bot trả lời quá lâu, thử lại sau.',
-            'The bot took too long, try again later.',
-            turn_id=turn_id,
-        )
+        print(f'{log_tag} over {TURN_TIMEOUT_S} seconds', file=sys.stderr)
+        vi, en = 'Bot trả lời quá lâu, thử lại sau.', 'The bot took too long, try again later.'
+        return _failure(504, 'timeout', vi, en, turn_id=turn_id)
     except Exception as exc:  # noqa: BLE001
-        print(f'[chatbot-api {turn_id}] {type(exc).__name__}: {exc}', file=sys.stderr)
+        print(f'{log_tag} {type(exc).__name__}: {exc}', file=sys.stderr)
         return _turn_failed(turn_id)
 
-    if not isinstance(answer, dict):
-        answer = {}
+    answer = answer if isinstance(answer, dict) else {}
     if answer.get('failed'):
-        # The owner has already been alerted and the bot log has the details; the caller only learns
-        # that the turn failed.
-        print(
-            f'[chatbot-api {turn_id}] the bot turn failed (details in the bot log)', file=sys.stderr
-        )
+        # The owner was already alerted and the bot log holds the details; the caller is told
+        # only that the turn failed.
+        print(f'{log_tag} the bot turn failed (details in the bot log)', file=sys.stderr)
         return _turn_failed(turn_id)
 
-    reply = '' if answer.get('im_lang') else str(answer.get('text') or '').strip()
-    result = {'ok': True, 'reply': reply, 'turn_id': turn_id, 'silent': not reply}
-    if not reply:
+    text = '' if answer.get('im_lang') else str(answer.get('text') or '').strip()
+    body = {'ok': True, 'reply': text, 'turn_id': turn_id, 'silent': not text}
+    if not text:
         import conversations
 
         if conversations.che_do(SPEC.id, account_id, meta['chat_id']) == 'human':
-            result['handed_over'] = True
-    return 200, result
+            body['handed_over'] = True
+    return 200, body
 
 
 # ---- transport --------------------------------------------------------------------------------
 
 
 class ApiBot:
-    """Speaks the `TelegramBot` transport contract (start / stop / status) without any connection of
-    its own. Starting it registers the bot under its account id so `handle_http` can pass turns in.
-    It never sees the key: the route resolves the account itself."""
+    """Fulfils the `TelegramBot` transport contract (start / stop / status) with no connection of
+    its own. Once started it registers under its account id, which is how `handle_http` hands it
+    turns. The key never reaches it: the route looks up the account by itself."""
 
     def __init__(
         self,
@@ -817,35 +774,32 @@ class ApiBot:
         self._stop = False
 
     def flag_ceiling(self, problem: str) -> None:
-        """Paint the bot card red with `problem` (or back to normal when it is empty)."""
-        if problem:
-            self.status, self.last_error = 'error', problem
-        else:
-            self.status, self.last_error = 'polling', ''
+        """Turn the bot card red showing `problem`, or back to normal when `problem` is empty."""
+        self.status, self.last_error = ('error', problem) if problem else ('polling', '')
 
     def _recheck(self) -> None:
         self.flag_ceiling(ceiling_problem(_bound_bot(self.account_id)))
 
     def _leave_registry(self) -> None:
         if _REGISTRY.get(self.account_id) is self:
-            _REGISTRY.pop(self.account_id, None)
+            del _REGISTRY[self.account_id]
 
     async def _stay_registered(self):
-        previous = _REGISTRY.get(self.account_id)
-        if previous is not None and previous is not self:
+        holder = _REGISTRY.get(self.account_id)
+        if holder not in (None, self):
             print(f'[chatbot-api] account {self.account_id} moved to a new bot', file=sys.stderr)
         _REGISTRY[self.account_id] = self
         try:
-            # Re-read the bot's level every minute so a fixed level clears the red card by itself.
+            # Look at the bot's level once a minute, so fixing it clears the red card on its own.
             while not self._stop:
                 try:
                     self._recheck()
-                except Exception as exc:  # noqa: BLE001 - a bad store read must not unregister us
+                except Exception as exc:  # noqa: BLE001 - a failed store read must not unregister
                     print(
                         f'[chatbot-api] permission check failed: {type(exc).__name__}: {exc}',
                         file=sys.stderr,
                     )
-                await asyncio.sleep(60)
+                await asyncio.sleep(_RECHECK_EVERY_S)
         finally:
             self._leave_registry()
 
@@ -859,18 +813,17 @@ class ApiBot:
         self._stop = True
         self.status = 'stopped'
         self._leave_registry()
-        task, self._task = self._task, None
-        if task:
-            task.cancel()
+        running, self._task = self._task, None
+        if running:
+            running.cancel()
 
     async def run_turn(self, text: str, meta: dict):
         return await self.answer_fn(text, meta, None)
 
     async def send_text(self, chat, text):
-        reason = localefmt.chu(
+        return False, localefmt.chu(
             'Kênh API nội bộ không gửi tin ra ngoài.', 'The internal API channel sends nothing out.'
         )
-        return False, reason
 
 
 Transport = ApiBot

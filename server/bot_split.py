@@ -1,67 +1,60 @@
-"""Gửi câu trả lời của bot thành vài tin chat ngắn thay cho một khối dài.
+"""Cho bot gửi một câu trả lời thành vài tin chat ngắn thay vì một khối chữ dài.
 
-Yêu cầu: bot được quyết định nhắn khách nhiều tin ngắn thay vì một tin dài khó đọc. Agent tự quyết:
-nó viết một dòng chỉ có `SPLIT_MARK` giữa các tin, kênh gửi mỗi phần thành một tin riêng. Naota không
-bao giờ tự tách (dòng trống trong một tin là chuyện viết bình thường), chỉ làm theo dấu.
+Agent tự chọn: muốn tách thì viết một dòng chỉ có `SPLIT_MARK` giữa các tin, kênh gửi mỗi phần
+thành một tin riêng. Naota không tự tách theo dòng trống (trong một tin, dòng trống là cách viết
+bình thường); chỉ có dấu mới tách.
 
-Kênh nào gửi các phần riêng nằm trong bảng năng lực `CHANNELS` (trước chỉ có Zalo cá nhân, nên khách
-Messenger, Zalo OA và Telegram nhận một khối dài). Ở mọi nơi khác (cả hộp thư, nhật ký bot, bản nháp
-cho chủ, chuỗi bình luận công khai) dấu biến thành dòng trống, nên không bao giờ tới tay khách dưới
-dạng chữ. Cùng bảng này quyết định gợi ý trong prompt (`chatbot_runtime.build_bot_prompt`) và bước
-ghép của một lượt (`chatbot_runtime._make_answer_fn`), nên hai chỗ không bao giờ lệch nhau."""
-
-from __future__ import annotations
+Bảng `CHANNELS` ghi kênh nào gửi được từng phần riêng (lúc đầu chỉ Zalo cá nhân, nên khách trên
+Messenger, Zalo OA và Telegram nhận một khối dài). Ở mọi chỗ khác, như hộp thư, nhật ký bot, bản
+nháp cho chủ hay chuỗi bình luận công khai, dấu được đổi thành dòng trống nên khách không bao giờ
+thấy nó dưới dạng chữ. Gợi ý trong prompt (`chatbot_runtime.build_bot_prompt`) và bước ghép câu trả
+lời (`chatbot_runtime._make_answer_fn`) cùng đọc bảng này, nên hai bên luôn khớp nhau."""
 
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from typing import Any
 
 SPLIT_MARK = '[TACH_TIN]'
-# Hơn số này đọc như tin rác: phần thừa được gộp vào tin cuối.
+# Quá số tin này thì đọc như tin rác: các phần dư được dồn vào tin cuối.
 MAX_PARTS = 4
-# Số giây giữa hai phần, để chúng tới đúng thứ tự và trông như người đang gõ.
+# Khoảng nghỉ (giây) giữa hai tin, để tin tới đúng thứ tự và trông như người thật đang gõ.
 PART_PAUSE_S = 1.2
-_MARKER = re.compile(r'\s*\[\s*tach_tin\s*\]\s*', re.I)
-_PARAGRAPH = '\n\n'
+
+_SPLIT_RE = re.compile(r'\s*\[\s*tach_tin\s*\]\s*', re.I)
+_BLANK_LINE = '\n\n'
+# Đủ lớn để coi như không giới hạn số phần khi ghép lại thành một tin.
+_NO_PART_LIMIT = 10**6
 
 
 @dataclass(frozen=True)
 class ChannelCaps:
-    """Đường gửi của một kênh làm gì với câu trả lời của bot.
+    """Đường gửi của một kênh xử lý câu trả lời của bot ra sao.
 
-    `split`: gửi mỗi phần thành một tin riêng. `max_len`: độ dài chữ tối đa một tin mang được; phần dài
-    hơn bị đường gửi cắt ở đoạn, dòng hay dấu cách (mỗi đường gửi đọc giới hạn ở đây). `markup`: định
-    dạng hiện thế nào: "zalo" (đậm, nghiêng, màu), "markdown" (Telegram MarkdownV2), "plain" (bỏ dấu)."""
+    `split`: mỗi phần đi thành một tin riêng. `max_len`: số ký tự tối đa một tin chứa được; phần dài
+    hơn bị đường gửi cắt ở chỗ hết đoạn, hết dòng hoặc dấu cách (mọi đường gửi lấy giới hạn ở đây).
+    `markup`: cách hiện định dạng, "zalo" (đậm, nghiêng, màu), "markdown" (MarkdownV2 của Telegram)
+    hoặc "plain" (bỏ hết dấu định dạng)."""
 
     split: bool
     max_len: int
     markup: str
 
 
-CHANNELS: Dict[str, ChannelCaps] = {
-    # Chừa chỗ cho "@Tên" khi tag trong nhóm; Zalo từ chối chữ gần 2000 ký tự.
+CHANNELS: dict[str, ChannelCaps] = {
+    # Zalo từ chối chữ gần 2000 ký tự; chừa thêm chỗ cho "@Tên" khi tag trong nhóm.
     'zalo_personal': ChannelCaps(split=True, max_len=1500, markup='zalo'),
-    # Zalo cho 2000 ký tự mỗi tin.
+    # Zalo OA nhận 2000 ký tự một tin.
     'zalo_oa': ChannelCaps(split=True, max_len=1900, markup='plain'),
-    # Messenger cho 2000, chừa phần đếm ký tự nhiều byte.
+    # Messenger nhận 2000; chừa phần cho ký tự nhiều byte.
     'messenger': ChannelCaps(split=True, max_len=1900, markup='plain'),
-    # 4096 trừ phần dành cho ký tự thoát của MarkdownV2.
+    # Telegram nhận 4096; trừ đi phần ký tự thoát của MarkdownV2.
     'telegram': ChannelCaps(split=True, max_len=3500, markup='markdown'),
 }
-# Chuỗi bình luận công khai (Facebook `cmt:`, Instagram `igc:`, xem messenger_bot): một câu trả lời là
-# một lời đáp dưới một bình luận, không bao giờ là một loạt lời đáp.
+# Chat id của chuỗi bình luận công khai (Facebook `cmt:`, Instagram `igc:`, xem messenger_bot).
+# Ở đó một câu trả lời là đúng một lời đáp dưới bình luận, không bao giờ là một loạt.
 COMMENT_PREFIXES = ('cmt:', 'igc:')
-# Giữ cho nơi gọi có từ trước khi có bảng: các kênh có tách.
-SPLIT_CHANNELS = tuple(name for name, caps in CHANNELS.items() if caps.split)
-
-
-def splits(channel: Any, chat_id: Any = '') -> bool:
-    """Câu trả lời trên kênh này, trong chat này, có được gửi thành nhiều tin không."""
-    caps = CHANNELS.get(str(channel or ''))
-    if caps is None or not caps.split:
-        return False
-    return not str(chat_id or '').startswith(COMMENT_PREFIXES)
-
+# Tên cũ cho nơi gọi có từ trước khi có bảng: các kênh có tách tin.
+SPLIT_CHANNELS = tuple(key for key in CHANNELS if CHANNELS[key].split)
 
 PROMPT_HINT = f"""
 ## Nhắn nhiều tin ngắn
@@ -72,35 +65,48 @@ tách thành nhiều tin ngắn như người thật nhắn: đặt một dòng 
 """
 
 
+def splits(channel: Any, chat_id: Any = '') -> bool:
+    """Trên kênh này, trong chat này, câu trả lời có được gửi thành nhiều tin không."""
+    caps = CHANNELS.get(str(channel or ''))
+    if caps and caps.split:
+        is_comment_thread = str(chat_id or '').startswith(COMMENT_PREFIXES)
+        return not is_comment_thread
+    return False
+
+
 def has_mark(text: Any) -> bool:
-    return _MARKER.search(str(text or '')) is not None
+    return bool(_SPLIT_RE.search(str(text or '')))
 
 
-def parts(text: Any, max_parts: int = MAX_PARTS) -> List[str]:
-    """Các tin của một câu trả lời, bỏ phần rỗng, tối đa `max_parts` (phần thừa gộp vào tin cuối)."""
-    pieces = [piece.strip() for piece in _MARKER.split(str(text or ''))]
-    kept = list(filter(None, pieces))
-    if len(kept) <= max_parts:
-        return kept
-    head, overflow = kept[: max_parts - 1], kept[max_parts - 1 :]
-    return [*head, _PARAGRAPH.join(overflow)]
+def parts(text: Any, max_parts: int = MAX_PARTS) -> list[str]:
+    """Các tin của câu trả lời: bỏ phần trống, nhiều nhất `max_parts` tin, phần dư dồn vào tin cuối."""
+    messages = []
+    for chunk in _SPLIT_RE.split(str(text or '')):
+        chunk = chunk.strip()
+        if chunk:
+            messages.append(chunk)
+    if len(messages) > max_parts:
+        last = max_parts - 1
+        messages[last:] = [_BLANK_LINE.join(messages[last:])]
+    return messages
 
 
 def joined(text: Any) -> str:
-    """Câu trả lời thành MỘT tin: mỗi dấu thành một dòng trống. Cho kênh và bản ghi không tách."""
+    """Ghép câu trả lời lại thành MỘT tin, mỗi dấu thành một dòng trống. Dùng cho kênh và bản ghi
+    không tách tin."""
     if has_mark(text):
-        return _PARAGRAPH.join(parts(text, max_parts=10**6))
+        return _BLANK_LINE.join(parts(text, max_parts=_NO_PART_LIMIT))
     return str(text or '')
 
 
-def outgoing(text: Any, split: bool = True) -> List[str]:
-    """Các tin đường gửi của bot phát đi cho một câu trả lời.
+def outgoing(text: Any, split: bool = True) -> list[str]:
+    """Danh sách tin mà đường gửi của bot phát đi cho một câu trả lời.
 
-    `split` thì mỗi phần một tin, không thì MỘT tin với mỗi dấu thành dòng trống (chuỗi bình luận
-    công khai). Đằng nào cũng không có dấu nào tới tay khách dưới dạng chữ."""
-    body = str(text or '')
-    if not has_mark(body):
-        return [body]
-    if not split:
-        return [joined(body)]
-    return parts(body) or ['']
+    Có `split` thì mỗi phần một tin; không thì một tin duy nhất, dấu thành dòng trống (dùng cho
+    chuỗi bình luận công khai). Cách nào khách cũng không thấy dấu dưới dạng chữ."""
+    message = str(text or '')
+    if has_mark(message):
+        if split:
+            return parts(message) or ['']
+        return [joined(message)]
+    return [message]

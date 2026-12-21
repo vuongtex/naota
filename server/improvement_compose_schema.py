@@ -1,10 +1,11 @@
-"""Schema 8: a composition with its own separate authorization, never a third proposal.
+"""Schema 8: a composition carries an authorization of its own and is never a third proposal.
 
-The literals of schemas 1 to 7 stay frozen. Four tables only gain an explicit compose value in an enum or a transport
-slot; their columns and the rows already in them do not change. SQLite's documented create / copy / drop / rename
-procedure runs inside GoalStore's serialized transaction, with foreign keys switched off on that one connection only.
-A composition's output_hash names the existing result-report blob of its operation; a publisher must still
-authenticate the raw artifact and the parsed decisions on its own.
+Schemas 1 to 7 keep their literal text. Four tables only learn an explicit compose value, in an
+enum or in a transport slot; neither their columns nor their existing rows change. The rebuild
+follows SQLite's documented create, copy, drop and rename recipe inside GoalStore's serialized
+transaction, with foreign keys turned off for that single connection. The output_hash of a
+composition points at the operation's existing result-report blob, so a publisher still has to
+authenticate the raw artifact and the parsed decisions itself.
 """
 
 from __future__ import annotations
@@ -13,26 +14,27 @@ import importlib
 import re
 from contextlib import closing, contextmanager
 
-# The tables rebuilt by the migration so their definitions can carry the compose slot.
+# Tables the migration recreates so that their definitions can hold the compose slot.
 REBUILT = (
     'improvement_operations',
     'improvement_skill_candidates',
     'improvement_experiment_arms',
     'improvement_experiment_selections',
 )
-_NAME = re.compile(r'CREATE (?:UNIQUE )?(?:TABLE|INDEX|TRIGGER) "?([a-z_][a-z_0-9]*)"?')
+_CREATED_OBJECT = re.compile(r'CREATE (?:UNIQUE )?(?:TABLE|INDEX|TRIGGER) "?([a-z_][a-z_0-9]*)"?')
+_FROZEN_BODY = "BEGIN SELECT RAISE(ABORT,'immutable_improvement_history'); END"
 
-# Base-schema tables whose rows can never change once written.
+# Tables of the base schema whose rows are write-once.
 _BASE_IMMUTABLE = (
     'improvement_revisions',
     'improvement_bundles',
     'improvement_bundle_assets',
     'improvement_events',
 )
-# Earlier schema blocks, in the order they were introduced (module improvement_<block>_schema).
+# Older schema layers in the order they shipped; each lives in improvement_<layer>_schema.
 _BLOCKS = ('case', 'trial', 'candidate', 'experiment', 'operation', 'view')
 
-# The checked substitutions that add compose to the historical definitions, as (before, after).
+# Verified (before, after) swaps that teach the historical definitions about compose.
 _OPERATION_EDITS = (
     (
         "kind IN ('propose','repair','semantic')",
@@ -57,62 +59,63 @@ _SCOPE_EDITS = (
 
 
 def _name(statement):
-    """The object a CREATE statement defines."""
-    found = _NAME.match(statement)
-    if found is None:
+    """Name of the object that a CREATE statement makes."""
+    match = _CREATED_OBJECT.match(statement)
+    if not match:
         raise ValueError('invalid_compose_schema_statement')
-    return found[1]
+    return match.group(1)
 
 
 def _replace(statement, before, after):
-    """Swap exactly one occurrence; anything else means a frozen definition moved."""
-    if statement.count(before) != 1:
-        raise ValueError('historical_compose_schema_changed')
-    return statement.replace(before, after)
+    """Substitute `before` exactly once; zero or several hits mean a frozen text has drifted."""
+    hits = statement.count(before)
+    if hits == 1:
+        return statement.replace(before, after)
+    raise ValueError('historical_compose_schema_changed')
 
 
 def _immutable(tables):
-    """Triggers refusing every UPDATE and DELETE on these tables."""
-    triggers = []
-    for table in tables:
-        for action in ('UPDATE', 'DELETE'):
-            triggers.append(
-                f'CREATE TRIGGER {table}_{action.lower()} BEFORE {action} ON {table} '
-                "BEGIN SELECT RAISE(ABORT,'immutable_improvement_history'); END"
-            )
-    return tuple(triggers)
+    """One BEFORE UPDATE and one BEFORE DELETE refusal trigger for each table, in that order."""
+    return tuple(
+        f'CREATE TRIGGER {table}_{event.lower()} BEFORE {event} ON {table} {_FROZEN_BODY}'
+        for table in tables
+        for event in ('UPDATE', 'DELETE')
+    )
 
 
 def historical_statements():
-    """Every statement of schemas 1 to 7, exactly as they were installed."""
+    """All statements of schemas 1 to 7, byte for byte as they were installed."""
     from improvement_store import _SCHEMA
 
-    collected = [*_SCHEMA, *_immutable(_BASE_IMMUTABLE)]
-    for block_name in _BLOCKS:
-        block = importlib.import_module(f'improvement_{block_name}_schema')
-        collected += [*block.SCHEMA, *_immutable(block.IMMUTABLE)]
-    return tuple(collected)
+    layers = [importlib.import_module(f'improvement_{block}_schema') for block in _BLOCKS]
+    gathered = list(_SCHEMA) + list(_immutable(_BASE_IMMUTABLE))
+    for layer in layers:
+        gathered.extend(layer.SCHEMA)
+        gathered.extend(_immutable(layer.IMMUTABLE))
+    return tuple(gathered)
 
 
 def _edits_for(name):
     if name == 'improvement_operations':
         return _OPERATION_EDITS
-    if name in REBUILT:
-        return _THIRD_ORDINAL
     if name == 'improvement_operation_scope':
         return _SCOPE_EDITS
-    return ()
+    return _THIRD_ORDINAL if name in REBUILT else ()
 
 
 def overlay(statement):
-    """A historical statement with the compose additions: small checked swaps, the original stays as it was."""
-    name = _name(statement)
-    if name in REBUILT:
-        # The rebuilt table is created under a quoted name, which tells its new definition from the old.
-        statement = _replace(statement, f'CREATE TABLE {name}(', f'CREATE TABLE "{name}"(')
-    for before, after in _edits_for(name):
-        statement = _replace(statement, before, after)
-    return statement
+    """Return `statement` with the compose additions applied as small verified swaps.
+
+    The historical text itself is never touched; a new string comes back."""
+    object_name = _name(statement)
+    result = statement
+    if object_name in REBUILT:
+        # Quoting the table name is what tells the new definition apart from the frozen one.
+        plain, quoted = f'CREATE TABLE {object_name}(', f'CREATE TABLE "{object_name}"('
+        result = _replace(result, plain, quoted)
+    for before, after in _edits_for(object_name):
+        result = _replace(result, before, after)
+    return result
 
 
 SCHEMA = (
@@ -337,10 +340,13 @@ SCHEMA = (
 IMMUTABLE = ('improvement_compose_authorizations', 'improvement_compositions')
 
 
+def _compose_additions():
+    return SCHEMA + _immutable(IMMUTABLE)
+
+
 def statements():
-    """Schema 8 in full: the historical statements with their overlays, then the compose additions."""
-    historical = tuple(map(overlay, historical_statements()))
-    return historical + SCHEMA + _immutable(IMMUTABLE)
+    """The whole of schema 8: overlaid historical statements followed by the compose ones."""
+    return tuple(overlay(sql) for sql in historical_statements()) + _compose_additions()
 
 
 def _normalized(sql):
@@ -348,69 +354,72 @@ def _normalized(sql):
 
 
 def _assert_statements(connection, expected, *, error):
-    """Raise `error` unless every expected statement is installed as written (whitespace aside)."""
-    rows = connection.execute("SELECT name,sql FROM sqlite_master WHERE name LIKE 'improvement_%'")
-    installed = {row['name']: _normalized(row['sql']) for row in rows}
-    for sql in expected:
-        if installed.get(_name(sql)) != _normalized(sql):
+    """Raise `error` as soon as one expected statement is missing or differs beyond spacing."""
+    listing = connection.execute(
+        "SELECT name,sql FROM sqlite_master WHERE name LIKE 'improvement_%'"
+    )
+    on_disk = {entry['name']: _normalized(entry['sql']) for entry in listing}
+    for wanted in expected:
+        if on_disk.get(_name(wanted)) != _normalized(wanted):
             raise error('compose_schema_changed')
 
 
 def assert_historical(connection):
     from improvement_store import SchemaError
 
-    expected = historical_statements()
-    _assert_statements(connection, expected, error=SchemaError)
-    # An unknown or private trigger or index may depend on a table about to be rebuilt. The migration must neither
-    # drop it nor take it for known authority, so it stops here.
-    known = {_name(sql) for sql in expected}
-    dependants = connection.execute(
+    history = historical_statements()
+    _assert_statements(connection, history, error=SchemaError)
+    # A trigger or index nobody declared could hang off a table that is about to be rebuilt.
+    # Dropping it would be wrong and so would trusting it, so the migration refuses to go on.
+    declared = set(map(_name, history))
+    attached = connection.execute(
         "SELECT name FROM sqlite_master WHERE type IN ('trigger','index') "
         'AND sql IS NOT NULL AND tbl_name IN (?,?,?,?)',
         REBUILT,
     )
-    if any(row['name'] not in known for row in dependants):
+    if any(entry['name'] not in declared for entry in attached):
         raise SchemaError('unknown_compose_migration_dependency')
 
 
 def assert_installed(connection):
-    from improvement_store import ConflictError
+    from improvement_store import ConflictError as Conflict
 
-    _assert_statements(connection, statements(), error=ConflictError)
+    _assert_statements(connection, statements(), error=Conflict)
 
 
 def assert_roles_installed(connection):
-    """Check the role authority only; the view consumers keep their own diagnostics."""
+    """Verify only the role authority; consumers of the views report their own problems."""
     from improvement_operation_schema import IMMUTABLE as ROLE_HISTORY
     from improvement_operation_schema import SCHEMA as ROLES
-    from improvement_store import ConflictError
+    from improvement_store import ConflictError as Conflict
 
-    roles = tuple(map(overlay, (*ROLES, *_immutable(ROLE_HISTORY))))
-    _assert_statements(connection, roles + SCHEMA + _immutable(IMMUTABLE), error=ConflictError)
+    role_statements = [overlay(sql) for sql in (*ROLES, *_immutable(ROLE_HISTORY))]
+    _assert_statements(connection, (*role_statements, *_compose_additions()), error=Conflict)
 
 
 @contextmanager
 def migration_transaction(store):
-    transaction = store._Tx(store)
-    # _Tx runs BEGIN IMMEDIATE, COMMIT and ROLLBACK. Closing the connection also covers a PRAGMA or BEGIN that
-    # fails, where Python never reaches _Tx.__exit__.
-    with closing(transaction.c):
-        transaction.c.execute('PRAGMA foreign_keys=OFF')
-        with transaction as connection:
-            yield connection
+    tx = store._Tx(store)
+    # _Tx issues BEGIN IMMEDIATE, COMMIT and ROLLBACK itself. Closing the connection here also
+    # covers a failing PRAGMA or BEGIN, after which Python never calls _Tx.__exit__.
+    with closing(tx.c):
+        tx.c.execute('PRAGMA foreign_keys=OFF')
+        with tx as db:
+            yield db
 
 
 def _rebuild_table(connection, name, sql):
-    """SQLite's create / copy / drop / rename, keeping every row and its order."""
-    scratch = f'{name}_compose_migration'
-    connection.execute(_replace(sql, f'CREATE TABLE "{name}"(', f'CREATE TABLE {scratch}('))
-    info = connection.execute(f'PRAGMA table_info("{name}")')
-    columns = ','.join(f'"{row["name"]}"' for row in info)
-    connection.execute(
-        f'INSERT INTO {scratch} ({columns}) SELECT {columns} FROM "{name}" ORDER BY rowid'
+    """Create, copy, drop and rename `name`, keeping every row in its rowid order."""
+    temporary = f'{name}_compose_migration'
+    connection.execute(_replace(sql, f'CREATE TABLE "{name}"(', f'CREATE TABLE {temporary}('))
+    column_info = connection.execute(f'PRAGMA table_info("{name}")')
+    column_list = ','.join('"' + column['name'] + '"' for column in column_info)
+    copy = (
+        f'INSERT INTO {temporary} ({column_list}) SELECT {column_list} FROM "{name}" ORDER BY rowid'
     )
+    connection.execute(copy)
     connection.execute(f'DROP TABLE "{name}"')
-    connection.execute(f'ALTER TABLE {scratch} RENAME TO "{name}"')
+    connection.execute(f'ALTER TABLE {temporary} RENAME TO "{name}"')
 
 
 def _is_trigger(sql):
@@ -418,29 +427,35 @@ def _is_trigger(sql):
 
 
 def _indexes_a_rebuilt_table(sql):
-    return 'INDEX ' in sql and any(f' ON {name}(' in sql for name in REBUILT)
+    if 'INDEX ' not in sql:
+        return False
+    return any(f' ON {table}(' in sql for table in REBUILT)
+
+
+def _frozen_table(history, name):
+    prefix = f'CREATE TABLE {name}('
+    return next(sql for sql in history if sql.startswith(prefix))
 
 
 def migrate(connection):
     from improvement_store import SchemaError
 
     assert_historical(connection)
-    if connection.execute('PRAGMA foreign_keys').fetchone()[0] != 0:
+    foreign_keys_flag = connection.execute('PRAGMA foreign_keys').fetchone()[0]
+    if foreign_keys_flag != 0:
         raise SchemaError('compose_migration_requires_owned_connection')
-    previous = historical_statements()
-    triggers = [sql for sql in previous if _is_trigger(sql)]
-    # Renaming makes SQLite re-parse the triggers of other tables. The known guards are dropped inside the same
-    # transaction and recreated from their exact definitions afterwards.
-    for sql in triggers:
-        connection.execute(f'DROP TRIGGER {_name(sql)}')
-    for name in REBUILT:
-        original = next(sql for sql in previous if sql.startswith(f'CREATE TABLE {name}('))
-        _rebuild_table(connection, name, overlay(original))
-    for sql in previous:
-        if _is_trigger(sql) or _indexes_a_rebuilt_table(sql):
-            connection.execute(overlay(sql))
-    for sql in SCHEMA + _immutable(IMMUTABLE):
-        connection.execute(sql)
+    history = historical_statements()
+    # A rename makes SQLite re-parse the triggers of unrelated tables, so every known guard is
+    # dropped in this same transaction and recreated from its exact text further down.
+    for trigger_sql in filter(_is_trigger, history):
+        connection.execute(f'DROP TRIGGER {_name(trigger_sql)}')
+    for table in REBUILT:
+        _rebuild_table(connection, table, overlay(_frozen_table(history, table)))
+    restored = [sql for sql in history if _is_trigger(sql) or _indexes_a_rebuilt_table(sql)]
+    for statement in restored:
+        connection.execute(overlay(statement))
+    for statement in _compose_additions():
+        connection.execute(statement)
     assert_installed(connection)
     if connection.execute('PRAGMA foreign_key_check').fetchone():
         raise SchemaError('compose_migration_foreign_key_violation')

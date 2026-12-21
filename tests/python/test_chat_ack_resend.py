@@ -1,23 +1,26 @@
-"""Every typed chat message is acknowledged, and sending it again on a fresh socket does no harm.
+"""Each typed chat message gets an acknowledgement, and resending it on a new socket is harmless.
 
-    python tests/run.py chat_ack_resend      (no network)
+    python tests/run.py chat_ack_resend      (works offline)
 
-Why: on phones a message could disappear, now and then, with no trace even in History. The user
-hits Enter, the spinner shows, they switch apps, they come back and the exchange is gone. The OS
-had dropped the socket while the page still saw it as OPEN, so the message was lost and the next
-resync drew the chat without it.
+Background: on phones a message would sometimes vanish without a trace, not even in History. The
+user pressed Enter, saw the spinner, switched to another app, came back, and the whole exchange
+was gone. The OS had killed the socket while the page still believed it was OPEN, so the message
+never arrived and the next resync rendered the chat without it.
 
-Pinned here:
-  1. A message with a `client_msg_id` gets a `chat_ack` once the server has stored it.
-  2. When that same `client_msg_id` comes in again (the page resends on its next socket) the ack
-     says `dup` and no second turn starts.
-  3. The page holds every typed message until acked, resends on `hello`, drops a socket that
-     never acked, and keeps a pending message visible when the chat is redrawn from the server.
+What this file holds in place:
+  1. Once the server has stored a message that carries a `client_msg_id`, it sends a `chat_ack`.
+  2. If the same `client_msg_id` arrives a second time (the page resends it on its next socket),
+     the ack is marked `dup` and no second turn is started.
+  3. The page keeps every typed message until it is acked, resends on `hello`, gives up on a
+     socket that never acks, and still shows a pending message when the chat is rebuilt from the
+     server.
 """
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
+from _paths import DASHBOARD  # noqa: F401 - the import also puts server/ on sys.path
 import asyncio
+import collections
 import functools
+import importlib.util
 import json
 import sys
 import time
@@ -34,13 +37,13 @@ FAKE_PROVIDER = ('openrouter', 'api', 'test-key', 'test-model')
 
 
 class _ScriptedWebSocket:
-    """Feeds the endpoint a fixed queue of client frames, keeps what it sends back, and reports a
-    disconnect once the queue is empty."""
+    """Hands the endpoint a fixed list of client frames, records everything sent back, and
+    signals a disconnect when the list runs out."""
 
     cookies = {}
 
     def __init__(self, frames, pause=0.0) -> None:
-        self._payloads = [json.dumps(frame) for frame in frames]
+        self._payloads = collections.deque(json.dumps(frame) for frame in frames)
         self.pause = pause
         self.sent = []
         self.accepted = False
@@ -60,7 +63,7 @@ class _ScriptedWebSocket:
             raise WebSocketDisconnect()
         if self.pause:
             await asyncio.sleep(self.pause)
-        return self._payloads.pop(0)
+        return self._payloads.popleft()
 
     def frames_of(self, kind):
         return [frame for frame in self.sent if frame.get('type') == kind]
@@ -80,7 +83,7 @@ async def no_compaction(*_args, **_kwargs):
 
 
 def _stub_turn(monkeypatch, runtime, store, turn_log) -> None:
-    """Replace what a chat turn calls into, so the only real logic left is ack bookkeeping."""
+    """Swap out everything a chat turn reaches, leaving only the ack bookkeeping real."""
 
     async def stream_one_answer(*_args, **_kwargs):
         turn_log.append(1)
@@ -136,9 +139,10 @@ def typed(text, session_id, client_id=None):
 
 
 async def _wait(predicate, timeout=10.0):
-    give_up_at = time.monotonic() + timeout
+    """Poll `predicate` until it holds (True) or `timeout` runs out (its last value)."""
+    deadline = time.monotonic() + timeout
     while not predicate():
-        if time.monotonic() >= give_up_at:
+        if time.monotonic() >= deadline:
             return predicate()
         await asyncio.sleep(0.01)
     return True
@@ -150,6 +154,13 @@ def stored_roles(store, session_id):
 
 def turn_finished(runtime, store, session_id):
     return runtime.get_job(session_id) is None and len(store.get_messages(session_id)) >= 2
+
+
+async def _deliver(frames):
+    """Run the chat endpoint on a scripted socket carrying `frames`; returns that socket."""
+    sock = _ScriptedWebSocket(frames)
+    await main.websocket_endpoint(sock)
+    return sock
 
 
 def runs_async(scenario):
@@ -167,17 +178,19 @@ async def test_resend_is_acked_once_and_runs_once(monkeypatch, tmp_path) -> None
     runtime, store, turn_log = fresh_chat(monkeypatch, tmp_path)
     frame = typed('hello there', 's-ack', 'c1')
 
-    first = _ScriptedWebSocket([frame])
-    await main.websocket_endpoint(first)
-    acks = _acks(first)
-    assert acks and acks[0]['client_msg_id'] == 'c1' and acks[0]['dup'] is False, first.sent
+    first = await _deliver([frame])
+    first_acks = _acks(first)
+    assert (
+        first_acks and first_acks[0]['client_msg_id'] == 'c1' and first_acks[0]['dup'] is False
+    ), first.sent
     assert await _wait(lambda: turn_finished(runtime, store, 's-ack')), 'turn did not finish'
 
-    # Same frame again, as the page does after it reconnects.
-    again = _ScriptedWebSocket([frame])
-    await main.websocket_endpoint(again)
-    acks = _acks(again)
-    assert acks and acks[0]['dup'] is True and acks[0]['running'] is False, again.sent
+    # The page sends the very same frame again once it has reconnected.
+    again = await _deliver([frame])
+    again_acks = _acks(again)
+    assert (
+        again_acks and again_acks[0]['dup'] is True and again_acks[0]['running'] is False
+    ), again.sent
     await asyncio.sleep(0.05)
     roles = stored_roles(store, 's-ack')
     assert roles == ['user', 'assistant'], roles
@@ -188,9 +201,7 @@ async def test_resend_is_acked_once_and_runs_once(monkeypatch, tmp_path) -> None
 async def test_resend_while_running_is_dup_and_running(monkeypatch, tmp_path) -> None:
     runtime, store, turn_log = fresh_chat(monkeypatch, tmp_path)
     frame = typed('long job', 's-run', 'c2')
-    sock = _ScriptedWebSocket([frame, frame])
-    await main.websocket_endpoint(sock)
-
+    sock = await _deliver([frame, frame])
     acks = _acks(sock)
     assert [ack['dup'] for ack in acks] == [False, True], sock.sent
     assert acks[1]['running'] is True
@@ -203,15 +214,14 @@ async def test_resend_while_running_is_dup_and_running(monkeypatch, tmp_path) ->
 @runs_async
 async def test_message_without_id_is_unchanged(monkeypatch, tmp_path) -> None:
     runtime, store, _ = fresh_chat(monkeypatch, tmp_path)
-    sock = _ScriptedWebSocket([typed('no id', 's-old')])
-    await main.websocket_endpoint(sock)
-    # A page from before acks existed sends no id: no ack comes back, the turn still runs.
+    sock = await _deliver([typed('no id', 's-old')])
+    # A page older than acks sends no id: it gets no ack back, yet the turn runs as before.
     assert not _acks(sock)
     assert await _wait(lambda: turn_finished(runtime, store, 's-old'))
 
 
 def js_function_body(name):
-    """Text of a top-level app.js function, from `function name(` to its closing brace."""
+    """Source of a top-level app.js function, from `function name(` up to its closing brace."""
     head = APP_JS.index(f'function {name}(')
     return APP_JS[head : APP_JS.index('\n}\n', head)]
 
@@ -225,7 +235,8 @@ def test_page_holds_and_resends_until_ack() -> None:
 
     hello_at = APP_JS.index("if (pkt.type === 'hello') {")
     on_hello = APP_JS[hello_at : APP_JS.index('flushOffline();', hello_at)]
-    # Order on hello: put running jobs back, then resend what is held, then drop the spinner.
+    # On hello the page restores running jobs first, then resends held messages, and only then
+    # clears the spinner.
     assert (
         on_hello.index('(pkt.running || []).forEach')
         < on_hello.index('resendPending();')
@@ -241,9 +252,9 @@ def test_page_holds_and_resends_until_ack() -> None:
 
 
 if __name__ == '__main__':
-    try:
-        import pytest
-    except ImportError:
+    if importlib.util.find_spec('pytest') is None:
         print('skipped: pytest is not installed')
         sys.exit(0)
+    import pytest
+
     sys.exit(pytest.main([__file__, '-q']))

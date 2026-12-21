@@ -1,14 +1,15 @@
-"""Adaptive context sources for the API chat path (adaptive runtime, phase 8).
+"""Phase 8 of the adaptive runtime: extra context sources for chats on the API path.
 
-Three sources can each be switched on for a slice of sessions and each falls
-back on its own: the structured conversation state, retrieved memory and a
-lazily loaded skill. Whatever they contribute goes through ContextCompiler,
-which does the final budgeting and records where every piece came from.
+Three sources are rolled out to a share of sessions, each on its own switch, and each one that
+fails simply drops out: the structured state of the conversation, memory recalled from the brain
+and a skill loaded on demand. What they add is handed to ContextCompiler, which makes the final
+cut against the budget and keeps a note of where each piece came from.
 """
 
 from __future__ import annotations
 
 import fnmatch
+import functools
 import hashlib
 import json
 from collections.abc import Callable
@@ -20,21 +21,20 @@ import context_runtime
 import limit_learner
 import localefmt
 import model_limits
-from context_compiler import ContextItem, HeuristicTokenizer
 from conversation_state import ConversationStateStore
 from lazy_skill_runtime import LazySkillSource
 from memory_index import MemoryIndex
 
 PHASE8_POLICY_VERSION = 'adaptive-context-sources-v1'
 
-# Settings key of each source, in the order the sources are tried.
+# Each source with the settings key of its rollout policy; sources are tried in this order.
 _SOURCE_KEYS = (
     ('conversation_state', 'conversation_state_canary'),
     ('memory', 'memory_canary'),
     ('skill', 'lazy_skill_canary'),
 )
 
-# Settings field holding an API key, and the provider it unlocks.
+# Which settings field holds an API key, and for which provider.
 _KEY_FIELDS = (
     ('openrouter_key', 'openrouter'),
     ('openai_api_key', 'openai'),
@@ -46,15 +46,69 @@ _KEY_FIELDS = (
 
 _TRANSCRIPT_CHARS = 1800
 
+# Hand-tuned policy fields: (field, type, default, lowest, highest).
+_TUNABLES = (
+    ('recent_messages', int, 6, 2, 20),
+    ('max_items', int, 6, 1, 12),
+    ('min_confidence', float, 0.38, 0.0, 1.0),
+    ('max_body_chars', int, 12000, 1000, 40000),
+)
+
 
 def stable_bucket(session_id: str, salt: str) -> int:
-    seed = (salt + '|' + session_id).encode('utf-8', errors='replace')
-    return int.from_bytes(hashlib.sha256(seed).digest()[:8], 'big') % 10_000
+    digest = hashlib.sha256((salt + '|' + session_id).encode('utf-8', errors='replace')).digest()
+    return int.from_bytes(digest[:8], 'big') % 10_000
 
 
 def _bounded(number, low, high):
-    # Upper bound first, then lower: a NaN therefore ends up at `low`.
+    # The upper bound is applied before the lower one, which sends a NaN to `low`.
     return max(low, min(number, high))
+
+
+def _coerce(cast, raw, fallback):
+    """`cast(raw)`; when a hand-edited value ("abc", "high") will not convert, `cast(fallback)`."""
+    try:
+        return cast(raw)
+    except (TypeError, ValueError, OverflowError):
+        return cast(fallback)
+
+
+def _typed_numbers(read):
+    """What `read()` gives, or None when a hand-typed number in it will not convert."""
+    try:
+        return read()
+    except (TypeError, ValueError):
+        return None
+
+
+def _runtime_section(settings):
+    return (settings or {}).get('context_runtime') or {}
+
+
+def _pinned_item(
+    name: str, text: str, source_ref: str, tokenizer, trust: str
+) -> context_compiler.ContextItem:
+    """An item the compiler has to keep, scored at the top on every axis."""
+    return context_compiler.ContextItem(
+        id=name,
+        kind=name,
+        content=text,
+        source_ref=source_ref,
+        token_cost=tokenizer.count_text(text),
+        relevance=1.0,
+        confidence=1.0,
+        authority=1.0,
+        freshness=1.0,
+        required=True,
+        trust=trust,
+    )
+
+
+def _reply_language() -> str:
+    try:
+        return localefmt.ngon_ngu_tra_loi()
+    except Exception:  # noqa: BLE001 - without a language the original descriptions are used
+        return ''
 
 
 @dataclass(frozen=True)
@@ -72,56 +126,40 @@ class FeaturePolicy:
 
     @classmethod
     def from_settings(cls, settings: dict, key: str) -> FeaturePolicy:
-        # Operators edit these values by hand. A wrong type ("abc", "high") must
-        # land on the safe default (allocation 0) instead of failing a chat turn.
-        def whole(raw, fallback):
-            try:
-                return int(raw)
-            except (TypeError, ValueError, OverflowError):
-                return int(fallback)
-
-        def real(raw, fallback):
-            try:
-                return float(raw)
-            except (TypeError, ValueError, OverflowError):
-                return float(fallback)
-
-        section = (settings or {}).get('context_runtime') or {}
-        if not isinstance(section, dict):
-            section = {}
-        cfg = section.get(key)
+        # These values are typed in by hand, so a wrong one has to end on the safe default
+        # (allocation 0) rather than break the chat turn.
+        section = _runtime_section(settings)
+        cfg = section.get(key) if isinstance(section, dict) else None
         if not isinstance(cfg, dict):
             cfg = {}
-        default_tag = key + '-v1'
-        share = whole(cfg.get('allocation_basis_points', 0) or 0, 0)
+        tag = f'{key}-v1'
+        share = _coerce(int, cfg.get('allocation_basis_points', 0) or 0, 0)
+        tuned = {
+            name: _bounded(_coerce(cast, cfg.get(name) or default, default), low, high)
+            for name, cast, default, low, high in _TUNABLES
+        }
         return cls(
             name=key,
-            version=str(cfg.get('policy_version') or default_tag),
+            version=str(cfg.get('policy_version') or tag),
             allocation_basis_points=_bounded(share, 0, 10_000),
-            salt=str(cfg.get('salt') or default_tag),
+            salt=str(cfg.get('salt') or tag),
             channels=tuple(map(str, cfg.get('channels') or ['dashboard'])),
             provider_kinds=tuple(map(str, cfg.get('provider_kinds') or ['api'])),
-            recent_messages=_bounded(whole(cfg.get('recent_messages') or 6, 6), 2, 20),
-            max_items=_bounded(whole(cfg.get('max_items') or 6, 6), 1, 12),
-            min_confidence=_bounded(real(cfg.get('min_confidence') or 0.38, 0.38), 0.0, 1.0),
-            max_body_chars=_bounded(whole(cfg.get('max_body_chars') or 12000, 12000), 1000, 40000),
+            **tuned,
         )
 
     def assigned(
         self, mode: str, session_id: str, channel: str, provider_kind: str
     ) -> tuple[bool, int, str]:
         slot = stable_bucket(session_id, self.salt)
-        if mode not in ('canary', 'on'):
-            why = 'mode_not_canary'
-        elif slot >= self.allocation_basis_points:
-            why = 'outside_allocation'
-        elif channel not in self.channels:
-            why = 'channel_not_allowed'
-        elif provider_kind not in self.provider_kinds:
-            why = 'provider_kind_not_allowed'
-        else:
-            return True, slot, 'assigned'
-        return False, slot, why
+        gates = (
+            (mode in ('canary', 'on'), 'mode_not_canary'),
+            (slot < self.allocation_basis_points, 'outside_allocation'),
+            (channel in self.channels, 'channel_not_allowed'),
+            (provider_kind in self.provider_kinds, 'provider_kind_not_allowed'),
+        )
+        refusal = next((why for passed, why in gates if not passed), None)
+        return refusal is None, slot, refusal or 'assigned'
 
 
 @dataclass(frozen=True)
@@ -134,35 +172,106 @@ class AdaptiveContextPlan:
     skill_applied: bool = False
     feature_status: dict = field(default_factory=dict)
     compiler_report: dict = field(default_factory=dict)
-    # What the user is told when action is "reject"; empty for every other action.
+    # Shown to the user when action is "reject"; left empty otherwise.
     rejection_message: str = ''
-    # With `stable_system=True` the per-turn part (conversation state, recalled
-    # memory, the chosen skill) is kept out of `system_prompt` and handed back
-    # here, for the caller to put in front of the user message (#1329).
+    # When the caller asks for `stable_system=True`, the part that changes each turn (state,
+    # recalled memory, chosen skill) stays out of `system_prompt` and comes back here, to be
+    # placed before the user message (#1329).
     turn_context: str = ''
 
 
+def _legacy(why: str, status: dict, **report) -> AdaptiveContextPlan:
+    return AdaptiveContextPlan('legacy', why, feature_status=status, **report)
+
+
+def _trace_ids(trace, session_id: str) -> tuple:
+    """(task id, step id) for the compile request; without a trace, ids derived from the session."""
+    if not trace:
+        return 'phase8-' + hashlib.sha256(session_id.encode()).hexdigest()[:16], 'context'
+    return trace.task_id, trace.step_id
+
+
+@dataclass(frozen=True)
+class _Turn:
+    """Everything `prepare` was called with, carried as one value."""
+
+    trace: context_runtime.TurnTrace | None
+    objective: str
+    brain: str | Path
+    session_id: str
+    messages: list[dict]
+    channel: str
+    provider: str
+    model: str
+    provider_kind: str
+    base_prompt_builder: Callable[[bool, bool], str]
+    stable_system: bool
+    lang: str
+
+
 def _declared_ceiling(cfg: dict, rule_id: str) -> dict | None:
-    """Turn an operator-declared context ceiling into a soft compile budget."""
-    try:
-        reserve = max(int(cfg.get('reserved_output_tokens') or 0), 1)
-        window = int(cfg.get('context_window') or 0)
-        input_cap = int(cfg.get('max_input_tokens') or 0)
-    except (TypeError, ValueError):
-        return None
-    if input_cap <= 0 and window > reserve:
+    """A context ceiling the operator declared, as a soft budget for the compiler."""
+    numbers = _typed_numbers(
+        lambda: (
+            max(int(cfg.get('reserved_output_tokens') or 0), 1),
+            int(cfg.get('context_window') or 0),
+            int(cfg.get('max_input_tokens') or 0),
+        )
+    )
+    reserve, window, input_cap = numbers or (0, 0, 0)
+    if input_cap <= 0 < window - reserve:
         input_cap = window - reserve
-    if input_cap <= 0:
+    # The per-minute window of these plans is not known and is not guessed, so rolling_tpm
+    # is the ceiling itself and never becomes the binding limit.
+    usable = numbers is not None and input_cap > 0
+    return (
+        dict(
+            hard_input=input_cap,
+            rolling_tpm=input_cap + reserve,
+            reserved=reserve,
+            id=rule_id,
+            soft=True,
+        )
+        if usable
+        else None
+    )
+
+
+def _declared_profiles(section) -> list:
+    """Every quota profile declared under `context_sources` and `canary`, in that order."""
+    found = []
+    for owner in ('context_sources', 'canary'):
+        block = section.get(owner)
+        if isinstance(block, dict):
+            found += [p for p in block.get('quota_profiles') or [] if isinstance(p, dict)]
+    return found
+
+
+def _profile_rule(entry: dict, position: int, provider_key: str, model_name: str):
+    """(rank, budget) when this profile covers the provider and model with usable numbers."""
+    glob = str(entry.get('model_pattern') or entry.get('model') or '')
+    covers = (
+        str(entry.get('provider') or '').casefold() == provider_key
+        and bool(glob)
+        and fnmatch.fnmatchcase(model_name, glob)
+    )
+    numbers = covers and _typed_numbers(
+        lambda: (
+            max(int(entry.get('reserved_output_tokens') or 0), 1),
+            int(entry.get('max_input_tokens') or 0),
+            int(entry.get('context_window') or 0),
+            int(entry.get('rolling_tpm') or 0),
+        )
+    )
+    reserve, input_cap, window, per_minute = numbers or (0, 0, 0, 0)
+    if input_cap <= 0 < window - reserve:
+        input_cap = window - reserve
+    if min(input_cap, per_minute) <= 0:
         return None
-    # rolling_tpm is set to the ceiling itself, so it never binds: the real
-    # per-minute window of these plans is unknown and must not be guessed.
-    return {
-        'hard_input': input_cap,
-        'rolling_tpm': input_cap + reserve,
-        'reserved': reserve,
-        'id': rule_id,
-        'soft': True,
-    }
+    # Ranked by priority, then by how long the pattern is, then by coming first.
+    rank = (int(entry.get('priority') or 0), len(glob), -position)
+    rule_id = str(entry.get('id') or f'phase8-quota-{position + 1}')
+    return rank, dict(hard_input=input_cap, rolling_tpm=per_minute, reserved=reserve, id=rule_id)
 
 
 class AdaptiveContextCanary:
@@ -174,216 +283,162 @@ class AdaptiveContextCanary:
         runtime: context_runtime.ObserveRuntime,
         settings_reader: Callable[[], dict],
     ):
-        self.state = ConversationStateStore(state_dir)
-        self.memory = MemoryIndex(state_dir)
-        self.skills = LazySkillSource(registry)
-        self.registry = registry
-        self.compiler = compiler
-        self.runtime = runtime
+        # The three sources, built in this order; then what they and the compiler run on.
+        self.state, self.memory, self.skills = (
+            ConversationStateStore(state_dir),
+            MemoryIndex(state_dir),
+            LazySkillSource(registry),
+        )
+        self.registry, self.compiler, self.runtime = registry, compiler, runtime
         self.settings_reader = settings_reader
 
-    # Budgets ----------------------------------------------------------------
+    # How big the compiled prompt may be
 
     @staticmethod
     def _subscription_quota(settings: dict) -> dict | None:
-        """Compile budget for engines that run on a subscription (Claude Code, Codex).
+        """Budget for the engines that run on a plan (Claude Code, Codex).
 
-        Subscriptions publish no tokens-per-minute figure, so `_quota` never
-        finds one for them, and without this the whole phase would stay on the
-        legacy path for anyone without an API key. Nothing commercial is
-        inferred here: the ceiling comes only from what the operator declared in
-        `context_runtime.subscription_context` (shipped with a default).
-        """
-        section = (settings or {}).get('context_runtime') or {}
-        cfg = section.get('subscription_context')
-        if not isinstance(cfg, dict):
-            return None
-        return _declared_ceiling(cfg, 'subscription-context')
+        A plan has no published tokens-per-minute figure, so `_quota` never finds one, and
+        without this budget anyone lacking an API key would stay on the legacy path forever.
+        No commercial limit is assumed: the ceiling is only what the operator wrote in
+        `context_runtime.subscription_context`, which ships with a default."""
+        cfg = _runtime_section(settings).get('subscription_context')
+        return _declared_ceiling(cfg, 'subscription-context') if isinstance(cfg, dict) else None
 
     @staticmethod
     def _api_context_quota(settings: dict) -> dict | None:
-        """Default compile budget for API-key engines when nothing else is known.
+        """Fallback budget for API-key engines when no other limit is known.
 
-        `_quota` accepts only hand-declared limits and `model_limits.KNOWN_LIMITS`
-        lists Groq alone, so OpenRouter, OpenAI, Gemini and Anthropic users who
-        picked a saving level would otherwise stay on the full prompt while the
-        page claims savings. The ceiling read from `context_runtime.api_context`
-        is SOFT: going over it falls back to the old path and never rejects the
-        user's turn on a number of our own.
-        """
-        section = (settings or {}).get('context_runtime') or {}
-        cfg = section.get('api_context')
-        if not isinstance(cfg, dict) or not cfg.get('enabled', True):
-            return None
-        return _declared_ceiling(cfg, 'api-context')
+        `_quota` takes hand-declared limits only, and `model_limits.KNOWN_LIMITS` covers Groq
+        alone, so on OpenRouter, OpenAI, Gemini or Anthropic a chosen saving level would keep
+        sending the full prompt while the page reported savings. The ceiling from
+        `context_runtime.api_context` is SOFT: going over it only means the old path, never a
+        refused turn based on a number we made up."""
+        cfg = _runtime_section(settings).get('api_context')
+        if isinstance(cfg, dict) and cfg.get('enabled', True):
+            return _declared_ceiling(cfg, 'api-context')
+        return None
 
     @staticmethod
     def _learned_quota(settings: dict, provider: str, model: str) -> dict | None:
-        """Budget built from a limit Naota learned from the provider's own errors.
+        """Budget from a limit Naota picked up from the provider's own error messages.
 
-        This is not a guess at commercial limits: it is the figure the provider
-        just reported for this very account, which beats any lookup table. It
-        exists because the old order was backwards: requiring a declared quota
-        first meant savings switched off exactly when the account got throttled.
-        Only limits usable as a per-request budget get here (tokens per minute,
-        context window); `learned_token_limit` already drops request or daily caps.
-        """
-        section = (settings or {}).get('context_runtime') or {}
-        cfg = section.get('learned_quota')
+        Nothing is guessed here: it is the number the provider just gave for this account, and
+        that beats any table. It exists because the earlier order was the wrong way round:
+        asking for a declared quota first turned the savings off exactly when the account was
+        being throttled. Only limits that work as a per-request budget arrive here (tokens per
+        minute, context window); `learned_token_limit` already leaves out request and daily caps."""
+        cfg = _runtime_section(settings).get('learned_quota')
         if not isinstance(cfg, dict):
             cfg = {}
-        if not cfg.get('enabled', True):
+        learned = (
+            limit_learner.learned_token_limit(provider, model) if cfg.get('enabled', True) else None
+        )
+        numbers = learned and _typed_numbers(
+            lambda: (
+                max(int(cfg.get('reserved_output_tokens') or 1200), 1),
+                float(cfg.get('safety_factor') or 0.85),
+            )
+        )
+        if not numbers:
             return None
-        learned = limit_learner.learned_token_limit(provider, model)
-        if not learned:
-            return None
-        try:
-            reserve = max(int(cfg.get('reserved_output_tokens') or 1200), 1)
-            margin = float(cfg.get('safety_factor') or 0.85)
-        except (TypeError, ValueError):
-            return None
-        margin = _bounded(margin, 0.1, 0.99)
-        input_cap = int(learned.limit * margin) - reserve
-        if input_cap <= 0:
-            return None
-        return {
-            'hard_input': input_cap,
-            'rolling_tpm': learned.limit,
-            'reserved': reserve,
-            'id': 'learned:' + str(learned.source),
-        }
+        reserve, margin = numbers
+        input_cap = int(learned.limit * _bounded(margin, 0.1, 0.99)) - reserve
+        if input_cap > 0:
+            source = 'learned:' + str(learned.source)
+            return dict(
+                hard_input=input_cap, rolling_tpm=learned.limit, reserved=reserve, id=source
+            )
+        return None
 
     @staticmethod
     def _quota(settings: dict, provider: str, model: str) -> dict | None:
-        """Use the hard quota profiles the operator declared; never infer commercial limits."""
-        section = (settings or {}).get('context_runtime') or {}
-        declared = []
-        for owner in ('context_sources', 'canary'):
-            block = section.get(owner)
-            if isinstance(block, dict):
-                declared.extend(
-                    p for p in (block.get('quota_profiles') or []) if isinstance(p, dict)
-                )
-        wanted_provider = str(provider or '').casefold()
+        """The best quota profile the operator declared; commercial limits are never guessed."""
+        provider_key = str(provider or '').casefold()
         model_name = str(model or '')
-        best_key = None
-        best_rule = None
-        for position, entry in enumerate(declared):
-            if str(entry.get('provider') or '').casefold() != wanted_provider:
-                continue
-            glob = str(entry.get('model_pattern') or entry.get('model') or '')
-            if not glob or not fnmatch.fnmatchcase(model_name, glob):
-                continue
-            try:
-                reserve = max(int(entry.get('reserved_output_tokens') or 0), 1)
-                input_cap = int(entry.get('max_input_tokens') or 0)
-                window = int(entry.get('context_window') or 0)
-                if input_cap <= 0 and window > reserve:
-                    input_cap = window - reserve
-                per_minute = int(entry.get('rolling_tpm') or 0)
-            except (TypeError, ValueError):
-                continue
-            if input_cap <= 0 or per_minute <= 0:
-                continue
-            # Highest priority wins, then the longest pattern, then the earliest entry.
-            rank = (int(entry.get('priority') or 0), len(glob), -position)
-            if best_key is None or rank > best_key:
-                best_key = rank
-                best_rule = {
-                    'hard_input': input_cap,
-                    'rolling_tpm': per_minute,
-                    'reserved': reserve,
-                    'id': str(entry.get('id') or f'phase8-quota-{position + 1}'),
-                }
-        return best_rule
+        best = None
+        for position, entry in enumerate(_declared_profiles(_runtime_section(settings))):
+            found = _profile_rule(entry, position, provider_key, model_name)
+            if found is not None and (best is None or found[0] > best[0]):
+                best = found
+        return None if best is None else best[1]
 
     def _pick_budget(self, settings: dict, provider: str, model: str, on_plan: bool):
-        # Precedence: a hand-declared quota, then a limit learned from errors,
-        # then our own declared ceilings. The operator's explicit choice comes
-        # first; a learned figure is the provider talking about this account, so
-        # it outranks any ceiling we wrote ourselves.
+        """The first budget found, in this order: a quota declared by hand, a limit learned from
+        errors, then one of our own ceilings. The operator's explicit choice leads; a learned
+        figure is the provider speaking about this account, so it beats anything we wrote."""
         budget = self._quota(settings, provider, model)
         if budget is None:
             budget = self._learned_quota(settings, provider, model)
         if budget is None and on_plan:
             budget = self._subscription_quota(settings)
-        if budget is None and not on_plan:
-            # Without this an API-key engine with no known limit would never
-            # save anything. The default is soft: it shapes the compile only.
+        elif budget is None:
+            # An API-key engine with no known limit would otherwise never save a token. This
+            # default is soft and only shapes the compile.
             budget = self._api_context_quota(settings)
         return budget
 
     def _configured_providers(self) -> tuple[str, ...]:
-        """Providers the user has a key for, so the hint suggests real alternatives.
+        """Providers the user holds a key for, so the hint names alternatives that really work.
 
-        Only whether a key exists is checked, never its value. The hint is an
-        extra, so any failure quietly yields an empty tuple.
-        """
+        Only the presence of a key is looked at, never its value. The hint is optional, so a
+        failure of any kind just gives an empty tuple."""
         try:
             keys = (self.settings_reader() or {}).get('model') or {}
         except Exception:  # noqa: BLE001 - see docstring
             return ()
-        return tuple(
-            provider for slot, provider in _KEY_FIELDS if str(keys.get(slot) or '').strip()
-        )
+        with_key = [provider for slot, provider in _KEY_FIELDS if str(keys.get(slot) or '').strip()]
+        return tuple(with_key)
 
-    # Context items ----------------------------------------------------------
+    # Pieces of context
 
     @staticmethod
-    def _recent_item(session_id: str, messages: list[dict], count: int) -> ContextItem | None:
-        window = [
-            m for m in messages if m.get('role') in ('user', 'assistant') and m.get('content')
-        ]
-        # The current user message is already a required item of the compiler.
-        if window and window[-1].get('role') == 'user':
-            window.pop()
-        window = window[-count:]
-        if not window:
+    def _recent_item(
+        session_id: str, messages: list[dict], count: int
+    ) -> context_compiler.ContextItem | None:
+        talk = [m for m in messages if m.get('role') in ('user', 'assistant') and m.get('content')]
+        # The compiler already holds the current user message as a required item.
+        if talk and talk[-1].get('role') == 'user':
+            talk = talk[:-1]
+        talk = talk[-count:]
+        if not talk:
             return None
-        rows = []
-        for entry in window:
-            rows.append(
-                {
-                    'role': str(entry['role']),
-                    'content': str(entry['content'])[:_TRANSCRIPT_CHARS],
-                    'source_ref': f'session:{session_id}:message:{int(entry.get("id") or 0)}',
-                }
-            )
-        body = json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
-        text = 'Recent transcript window:\n' + body
-        fingerprint = hashlib.sha256(text.encode('utf-8', errors='replace')).hexdigest()
-        return ContextItem(
-            id='recent_transcript',
-            kind='recent_transcript',
-            content=text,
-            source_ref=f'transcript:{session_id}:{fingerprint}',
-            token_cost=HeuristicTokenizer('state', 'recent').count_text(text),
-            relevance=1.0,
-            confidence=1.0,
-            authority=1.0,
-            freshness=1.0,
-            required=True,
-            trust='transcript',
+        rows = [
+            {
+                'role': str(m['role']),
+                'content': str(m['content'])[:_TRANSCRIPT_CHARS],
+                'source_ref': f'session:{session_id}:message:{int(m.get("id") or 0)}',
+            }
+            for m in talk
+        ]
+        text = 'Recent transcript window:\n' + json.dumps(
+            rows, ensure_ascii=False, sort_keys=True, separators=(',', ':')
+        )
+        digest = hashlib.sha256(text.encode('utf-8', errors='replace')).hexdigest()
+        return _pinned_item(
+            'recent_transcript',
+            text,
+            f'transcript:{session_id}:{digest}',
+            context_compiler.HeuristicTokenizer('state', 'recent'),
+            'transcript',
         )
 
     def _add_state(self, session_id, brain, messages, policy, items, info):
-        """Project the conversation state.
+        """Add the projected conversation state, returning `(snapshot, applied)`.
 
-        Returns `(snapshot, applied)`. The snapshot is kept even when a later
-        step fails, so memory retrieval can still use its query terms.
-        """
-        snapshot = None
+        The snapshot comes back even when a later step fails, so memory retrieval can still use
+        its query terms."""
+        snapshot, applied = None, False
         try:
             snapshot = self.state.rebuild(session_id, brain, messages)
             items.append(snapshot.context_item())
             tail = self._recent_item(session_id, messages, policy.recent_messages)
-            if tail:
-                items.append(tail)
-            info.update({'applied': True, 'reason': 'projected', 'revision': snapshot.revision})
-        except Exception as exc:  # noqa: BLE001 - one source failing only drops that source
+            items.extend([tail] if tail else [])
+            info.update(applied=True, reason='projected', revision=snapshot.revision)
+            applied = True
+        except Exception as exc:  # noqa: BLE001 - a failing source only removes itself
             info['reason'] = 'projection_error:' + type(exc).__name__
-            return snapshot, False
-        return snapshot, True
+        return snapshot, applied
 
     def _add_memory(self, brain, objective, snapshot, policy, items, info) -> bool:
         try:
@@ -396,41 +451,34 @@ class AdaptiveContextCanary:
                 min_confidence=policy.min_confidence,
             )
             info.update(
-                {
-                    'confidence': hits.confidence,
-                    'coverage': hits.coverage,
-                    'widened': hits.widened,
-                    'stages': list(hits.stages),
-                    'revision': hits.index_revision,
-                    'record_count': len(hits.records),
-                    'conflict_count': len(hits.conflicts),
-                }
+                confidence=hits.confidence,
+                coverage=hits.coverage,
+                widened=hits.widened,
+                stages=list(hits.stages),
+                revision=hits.index_revision,
+                record_count=len(hits.records),
+                conflict_count=len(hits.conflicts),
             )
             if hits.fallback_required:
                 info['reason'] = hits.fallback_reason
                 return False
             items.extend(hits.context_items())
-            info.update({'applied': True, 'reason': 'retrieved'})
-            return True
-        except Exception as exc:  # noqa: BLE001 - one source failing only drops that source
+        except Exception as exc:  # noqa: BLE001 - a failing source only removes itself
             info['reason'] = 'retrieval_error:' + type(exc).__name__
             return False
+        info.update(applied=True, reason='retrieved')
+        return True
 
     def _add_skill(self, brain, objective, session_id, policy, on_plan, items, info) -> bool:
         try:
-            # The language comes from settings, not from the message just typed.
-            # Skill scoring matches words, so descriptions should share the
-            # question's language; but detecting it per turn would change the
-            # manifest every message and keep rebuilding the cache and registry.
-            # A wrong guess only scores the skill too low and falls back to the
-            # full router: a few tokens lost, never a wrong answer.
-            try:
-                skill_lang = localefmt.ngon_ngu_tra_loi()
-            except Exception:  # noqa: BLE001 - no language means the original descriptions
-                skill_lang = ''
-            # Owner-tuned routing descriptions are for API engines only. CLI
-            # engines read .claude/skills themselves, and one turn must not see
-            # two descriptions of the same skill.
+            # The language is the one in settings, not a guess from the latest message. Skill
+            # scoring compares words, so descriptions should be in the question's language, but
+            # detecting it every turn would change the manifest each message and keep rebuilding
+            # the cache and registry. A wrong guess just scores the skill lower and lands on the
+            # full router: a few tokens wasted, never a wrong answer.
+            skill_lang = _reply_language()
+            # Routing descriptions the owner tuned apply to API engines only. CLI engines read
+            # .claude/skills on their own, and a turn must never see one skill described twice.
             overlay = getattr(self, 'routing_descriptions', None)
             custom = overlay(brain) if overlay and not on_plan else None
             choice = self.skills.resolve(
@@ -442,65 +490,59 @@ class AdaptiveContextCanary:
                 session_key=str(session_id or ''),
             )
             info.update(
-                {
-                    'reason': choice.reason,
-                    'score': choice.score,
-                    'runner_up_score': choice.runner_up_score,
-                    'capability_id': choice.capability_id,
-                    'slug': choice.slug,
-                    'revision': choice.registry_revision,
-                }
+                reason=choice.reason,
+                score=choice.score,
+                runner_up_score=choice.runner_up_score,
+                capability_id=choice.capability_id,
+                slug=choice.slug,
+                revision=choice.registry_revision,
             )
-            if choice.action not in ('load', 'none'):
-                return False
-            if choice.context_item:
+            usable = choice.action in ('load', 'none')
+            if usable and choice.context_item:
                 items.append(choice.context_item)
-            info['applied'] = True
-            return True
-        except Exception as exc:  # noqa: BLE001 - one source failing only drops that source
+        except Exception as exc:  # noqa: BLE001 - a failing source only removes itself
             info['reason'] = 'skill_error:' + type(exc).__name__
             return False
+        if usable:
+            info['applied'] = True
+        return usable
 
     def _over_budget_plan(self, report, budget, on_plan, provider, model, status):
-        """Decide what a capsule refused by the compiler turns into."""
-
-        def fallback(why: str) -> AdaptiveContextPlan:
-            return AdaptiveContextPlan('legacy', why, feature_status=status, compiler_report=report)
-
-        # Falling back is the wrong way round when the cause is the budget: the
-        # legacy path sends the whole CLAUDE.md plus MEMORY.md, bigger than what
-        # was just refused, and the provider would answer with a confusing limit
-        # error. This is the case that blocked Naota on a 12,000 TPM Groq plan
-        # with a 21,446-token turn.
+        """What a turn becomes when the compiler refused its capsule."""
+        fallback = functools.partial(_legacy, status=status, compiler_report=report)
+        # When the budget is the cause, the legacy path is the wrong answer: it sends all of
+        # CLAUDE.md and MEMORY.md, more than what was just refused, and the provider replies with
+        # a puzzling limit error. That is how a 21,446-token turn got stuck on a 12,000 TPM Groq
+        # plan.
         quota_reason = context_compiler.quota_block_reason(report)
         if not quota_reason:
             return fallback('compiler_rejected')
-        # A soft budget is our own number, not the provider's. Exceeding it sends
-        # the turn down the old path; it is never grounds for refusing the user.
-        if budget.get('soft') and not on_plan:
-            return fallback('self_declared_soft_over_budget')
         if on_plan:
-            # Same for subscription engines: the ceiling there is one we declared
-            # in subscription_context. Refusing turns over it would let one low
-            # setting silently kill the Claude Code path; only the provider may say no.
+            # On a plan the ceiling is one we set in subscription_context. Refusing turns over it
+            # would let a single low setting quietly kill the Claude Code path; only the
+            # provider gets to say no.
             return fallback('subscription_soft_over_budget')
-        needed = int(report.get('estimated_input_tokens') or 0) + int(
-            report.get('reserved_output_tokens') or 0
+        if budget.get('soft'):
+            # A soft budget is a number of ours, not the provider's: the turn takes the old
+            # path and is never refused for it.
+            return fallback('self_declared_soft_over_budget')
+        wanted = sum(
+            int(report.get(name) or 0)
+            for name in ('estimated_input_tokens', 'reserved_output_tokens')
         )
-        lead = localefmt.chu(
+        message = localefmt.chu(
             'Naota chưa gửi request vì biết trước là sẽ vượt hạn mức. ',
             'Naota did not send the request because it would exceed the limit. ',
-        )
-        hint = model_limits.blocked_hint(provider, model, needed, self._configured_providers())
+        ) + model_limits.blocked_hint(provider, model, wanted, self._configured_providers())
         return AdaptiveContextPlan(
             'reject',
             quota_reason,
             feature_status=status,
             compiler_report=report,
-            rejection_message=lead + hint,
+            rejection_message=message,
         )
 
-    # Entry point ------------------------------------------------------------
+    # The call made for each chat turn
 
     def prepare(
         self,
@@ -517,136 +559,120 @@ class AdaptiveContextCanary:
         stable_system: bool = False,
         lang: str = '',
     ) -> AdaptiveContextPlan:
-        """Build the compiled context for one turn, or say why the legacy path applies.
+        """Compile the context for one turn, or explain why the legacy path is taken.
 
-        `stable_system` (#1329): the lane sends the system prompt as one cached
-        block, so `system_prompt` must stay identical across new chats and the
-        changing part comes back in `turn_context`.
+        `stable_system` (#1329): the lane caches the system prompt as a single block, so
+        `system_prompt` has to be the same across new chats and the changing part is returned in
+        `turn_context`.
 
-        `lang` (2026-11-15): a pinned reply language, "" to follow the person.
-        The API lane's small base carries no language block, so without this a
-        language chosen in Settings never reached a compiled capsule.
-        """
-        # Last line of defence: any error outside the per-source guards
-        # (compile, settings, trace events...) yields legacy, never a broken turn.
+        `lang` (2026-11-15): a fixed reply language, or "" to follow the person. The small base
+        of the API lane has no language block, so without it a language picked in Settings
+        never reached a compiled capsule."""
+        turn = _Turn(
+            trace,
+            objective,
+            brain,
+            session_id,
+            messages,
+            channel,
+            provider,
+            model,
+            provider_kind,
+            base_prompt_builder,
+            stable_system,
+            lang,
+        )
+        # The final safety net: an error outside the per-source guards (compile, settings,
+        # trace events...) means legacy, never a broken turn.
         try:
-            return self._prepare(
-                trace,
-                objective,
-                brain,
-                session_id,
-                messages,
-                channel,
-                provider,
-                model,
-                provider_kind,
-                base_prompt_builder,
-                stable_system,
-                lang,
-            )
+            return self._prepare(turn)
         except Exception as exc:  # noqa: BLE001 - every turn must be able to fall back
             return AdaptiveContextPlan('legacy', 'prepare_error:' + type(exc).__name__)
 
-    def _prepare(
-        self,
-        trace: context_runtime.TurnTrace | None,
-        objective: str,
-        brain: str | Path,
-        session_id: str,
-        messages: list[dict],
-        channel: str,
-        provider: str,
-        model: str,
-        provider_kind: str,
-        base_prompt_builder: Callable[[bool, bool], str],
-        stable_system: bool = False,
-        lang: str = '',
-    ) -> AdaptiveContextPlan:
-        try:
-            conf = self.settings_reader() or {}
-        except Exception:  # noqa: BLE001 - unreadable settings fall back to legacy
-            conf = {}
+    def _assign(self, conf: dict, turn: _Turn) -> tuple[dict, dict]:
+        """The policy of each source and its status entry, saying whether this turn gets it."""
         mode = str((conf.get('context_runtime') or {}).get('mode') or 'off').casefold()
-        rules = {}
-        per_source = {}
-        wanted = {}
+        rules, status = {}, {}
         for source, key in _SOURCE_KEYS:
-            rule = FeaturePolicy.from_settings(conf, key)
-            on, slot, why = rule.assigned(mode, session_id, channel, provider_kind)
-            rules[source] = rule
-            wanted[source] = on
-            per_source[source] = {
+            rule = rules[source] = FeaturePolicy.from_settings(conf, key)
+            on, slot, why = rule.assigned(mode, turn.session_id, turn.channel, turn.provider_kind)
+            status[source] = {
                 'assigned': on,
                 'applied': False,
                 'reason': why,
                 'bucket': slot,
                 'policy_version': rule.version,
             }
-        if not any(wanted.values()):
-            return AdaptiveContextPlan('legacy', 'no_phase8_assignment', feature_status=per_source)
+        return rules, status
 
+    def _read_settings(self) -> dict:
+        try:
+            return self.settings_reader() or {}
+        except Exception:  # noqa: BLE001 - settings that cannot be read mean legacy
+            return {}
+
+    def _prepare(self, turn: _Turn) -> AdaptiveContextPlan:
+        conf = self._read_settings()
+        rules, per_source = self._assign(conf, turn)
+        if not any(info['assigned'] for info in per_source.values()):
+            return _legacy('no_phase8_assignment', per_source)
+
+        provider, model, provider_kind = turn.provider, turn.model, turn.provider_kind
         on_plan = str(provider_kind or '').strip().casefold() in ('cli', 'oauth')
         budget = self._pick_budget(conf, provider, model, on_plan)
         if budget is None:
             for info in per_source.values():
                 if info['assigned']:
                     info['reason'] = 'hard_quota_unknown'
-            return AdaptiveContextPlan('legacy', 'hard_quota_unknown', feature_status=per_source)
+            return _legacy('hard_quota_unknown', per_source)
 
-        brain = Path(brain).resolve()
-        pieces: list[ContextItem] = []
-        snapshot = None
-        used_state = False
-        if wanted['conversation_state']:
+        brain = Path(turn.brain).resolve()
+        pieces: list[context_compiler.ContextItem] = []
+        snapshot, used_state = None, False
+        if per_source['conversation_state']['assigned']:
             snapshot, used_state = self._add_state(
-                session_id,
+                turn.session_id,
                 brain,
-                messages,
+                turn.messages,
                 rules['conversation_state'],
                 pieces,
                 per_source['conversation_state'],
             )
-        used_memory = wanted['memory'] and self._add_memory(
-            brain, objective, snapshot, rules['memory'], pieces, per_source['memory']
+        used_memory = per_source['memory']['assigned'] and self._add_memory(
+            brain, turn.objective, snapshot, rules['memory'], pieces, per_source['memory']
         )
-        used_skill = wanted['skill'] and self._add_skill(
-            brain, objective, session_id, rules['skill'], on_plan, pieces, per_source['skill']
+        used_skill = per_source['skill']['assigned'] and self._add_skill(
+            brain,
+            turn.objective,
+            turn.session_id,
+            rules['skill'],
+            on_plan,
+            pieces,
+            per_source['skill'],
         )
         if not (used_state or used_memory or used_skill):
-            return AdaptiveContextPlan(
-                'legacy', 'all_assigned_sources_fell_back', feature_status=per_source
-            )
+            return _legacy('all_assigned_sources_fell_back', per_source)
 
-        # Sources that were not applied stay in the legacy base on their own.
-        # The skill router always stays in the base: it now only lists skill
-        # names (a short, stable list), and the skill source merely preloads the
-        # body of a skill it is sure about.
+        # A source that did not apply stays in the legacy base by itself. The skill router is
+        # always part of the base: it only lists skill names now (short and stable), and the
+        # skill source merely preloads the body of a skill it is confident about.
         memory_in_base = not used_memory
-        base_text = base_prompt_builder(memory_in_base, True)
-        base = ContextItem(
-            id='source_fallback_contract',
-            kind='source_fallback_contract',
-            content=base_text,
-            source_ref='naota:legacy-base:memory=' + str(memory_in_base).lower() + ':skills=true',
-            token_cost=HeuristicTokenizer(provider, model).count_text(base_text),
-            relevance=1.0,
-            confidence=1.0,
-            authority=1.0,
-            freshness=1.0,
-            required=True,
-            trust='system',
+        base_text = turn.base_prompt_builder(memory_in_base, True)
+        base = _pinned_item(
+            'source_fallback_contract',
+            base_text,
+            f'naota:legacy-base:memory={str(memory_in_base).lower()}:skills=true',
+            context_compiler.HeuristicTokenizer(provider, model),
+            'system',
         )
-        if trace:
-            task_id, step_id = trace.task_id, trace.step_id
-        else:
-            task_id = 'phase8-' + hashlib.sha256(session_id.encode()).hexdigest()[:16]
-            step_id = 'context'
+        trace = turn.trace
+        task_id, step_id = _trace_ids(trace, turn.session_id)
         request = context_compiler.CompileRequest(
             task_id=task_id,
             step_id=step_id,
-            objective=objective,
+            objective=turn.objective,
             brain=str(brain),
-            channel=channel,
+            channel=turn.channel,
             provider=provider,
             model=model,
             model_kind=provider_kind,
@@ -654,48 +680,42 @@ class AdaptiveContextCanary:
             hard_max_input_tokens=budget['hard_input'],
             reserved_output_tokens=budget['reserved'],
             execution_mode='canary',
-            context_items=tuple([base, *pieces]),
-            stable_system=bool(stable_system),
+            context_items=(base, *pieces),
+            stable_system=bool(turn.stable_system),
             stable_context_ids=(base.id,),
-            lang=str(lang or ''),
+            lang=str(turn.lang or ''),
         )
         no_tools = {'selected': [], 'selected_count': 0, 'candidate_count': 0, 'miss_class': ''}
         outcome = self.compiler.compile_canary(request, no_tools)
         report = outcome.trace_report
-
-        def fallback(why: str) -> AdaptiveContextPlan:
-            return AdaptiveContextPlan(
-                'legacy', why, feature_status=per_source, compiler_report=report
-            )
-
         if outcome.status != 'compiled' or outcome.capsule is None:
             return self._over_budget_plan(report, budget, on_plan, provider, model, per_source)
 
-        must_have = {base.id}
+        must_keep = {base.id}
         if used_state:
-            must_have.add('conversation_state')
-            if any(item.id == 'recent_transcript' for item in pieces):
-                must_have.add('recent_transcript')
-        if not must_have.issubset(set(report.get('selected_context_ids') or [])):
-            return fallback('required_source_dropped')
+            must_keep.add('conversation_state')
+            must_keep |= {'recent_transcript'} & {item.id for item in pieces}
+        if must_keep - set(report.get('selected_context_ids') or []):
+            return _legacy('required_source_dropped', per_source, compiler_report=report)
 
         capsule = outcome.capsule
-        system_text = ''
-        for message in capsule.rendered_request.get('messages') or []:
-            if message.get('role') == 'system':
-                system_text = str(message.get('content') or '')
-                break
+        system_text = next(
+            (
+                str(m.get('content') or '')
+                for m in capsule.rendered_request.get('messages') or []
+                if m.get('role') == 'system'
+            ),
+            '',
+        )
         if not system_text:
-            return fallback('compiled_system_missing')
+            return _legacy('compiled_system_missing', per_source, compiler_report=report)
         per_turn = ''
-        if stable_system and capsule.stable_system:
-            # #1329: return the part that stays the same across new chats; the
-            # rest travels with the user message.
-            system_text = capsule.stable_system
-            per_turn = capsule.turn_context
+        if turn.stable_system and capsule.stable_system:
+            # #1329: hand back the part that is the same across new chats; the rest goes along
+            # with the user message.
+            system_text, per_turn = capsule.stable_system, capsule.turn_context
 
-        if trace:
-            self._note_sources_path(trace, report, budget, used_state, used_memory, used_skill)
+        self._note_sources_path(trace, report, budget, used_state, used_memory, used_skill)
         return AdaptiveContextPlan(
             'use',
             'compiled',
@@ -709,25 +729,25 @@ class AdaptiveContextCanary:
         )
 
     def _note_sources_path(self, trace, report, budget, used_state, used_memory, used_skill):
-        # Pin the path name. Unpinned, this turn would still count as "legacy"
-        # and the token savings page could not tell a saving turn from one that
-        # sent the whole CLAUDE.md, which is the one number users look at.
+        # Name the path on the trace. Left unnamed, the turn still counts as "legacy" and the
+        # token savings page cannot tell a saving turn from one that sent all of CLAUDE.md, the
+        # one number people actually look at. A pin that fails must not break the turn. Without a
+        # trace there is nothing to note.
+        if not trace:
+            return
         try:
             self.runtime.pin_execution_path(
                 trace, 'sources', None, PHASE8_POLICY_VERSION, 'context_sources'
             )
         except Exception:  # noqa: BLE001 - a failed pin must not break the chat turn
             pass
-        self.runtime.record_runtime_event(
-            trace,
-            'context_sources.canary',
-            {
-                'policy_version': PHASE8_POLICY_VERSION,
-                'state_applied': used_state,
-                'memory_applied': used_memory,
-                'skill_applied': used_skill,
-                'estimated_input_tokens': int(report.get('estimated_input_tokens') or 0),
-                'source_count': int(report.get('source_count') or 0),
-                'quota_rule_id': budget['id'],
-            },
-        )
+        details = {
+            'policy_version': PHASE8_POLICY_VERSION,
+            'state_applied': used_state,
+            'memory_applied': used_memory,
+            'skill_applied': used_skill,
+            'estimated_input_tokens': int(report.get('estimated_input_tokens') or 0),
+            'source_count': int(report.get('source_count') or 0),
+            'quota_rule_id': budget['id'],
+        }
+        self.runtime.record_runtime_event(trace, 'context_sources.canary', details)

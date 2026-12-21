@@ -6,7 +6,7 @@ setup), so those names and signatures stay as they are. `ProbeObservationPolicyT
 is also built directly by the native downstream test for its `evidence`.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import importlib
 import importlib.util
@@ -53,53 +53,55 @@ OBSERVATION_ONLY_REASONS = {
 }
 
 OBSERVED_UNKNOWNS = ('actual_input_use', 'actual_reasoning')
+REFUSED = (IM.ConflictError, PermissionError)
 
 
 class SourceFixture:
-    setUp = fixtures.ViewScopeTests.setUp
-    factory = fixtures.ViewScopeTests.factory
-    prepare = fixtures.ViewScopeTests.prepare
-    adapter = fixtures.ViewScopeTests.adapter
-    body_patch = fixtures.ViewScopeTests.body_patch
-    service = fixtures.ViewScopeTests.service
-    review = fixtures.ViewScopeTests.review
-    asyncSetUp = fixtures.ViewScopeTests.asyncSetUp
+    # The scope setup is lifted from the schema tests. The helper `_scope_tests` itself is a
+    # plain class attribute, so unittest never collects those tests a second time here.
+    _scope_tests = fixtures.ViewScopeTests
+    setUp = _scope_tests.setUp
+    factory = _scope_tests.factory
+    prepare = _scope_tests.prepare
+    adapter = _scope_tests.adapter
+    body_patch = _scope_tests.body_patch
+    service = _scope_tests.service
+    review = _scope_tests.review
+    asyncSetUp = _scope_tests.asyncSetUp
+
+    def _store_scalar(self, sql, params=()):
+        """First column of the first row, read on a short-lived store connection."""
+        with closing(self.assets.store._conn()) as db:
+            return db.execute(sql, params).fetchone()[0]
 
     def views_service(self):
+        publisher = 'improvement_views'
         self.assertIsNotNone(
-            importlib.util.find_spec('improvement_views'),
+            importlib.util.find_spec(publisher),
             'Concrete current-source view publisher is absent',
         )
-        views_module = importlib.import_module('improvement_views')
-        return views_module.EffectiveViews(self.f.plans, self.semantic_subject)
+        return importlib.import_module(publisher).EffectiveViews(
+            self.f.plans, self.semantic_subject
+        )
 
     def generation(self):
-        """Current generation of the experiment behind the fixture comparison."""
-        with closing(self.assets.store._conn()) as connection:
-            row = connection.execute(
-                'SELECT generation FROM improvement_experiments WHERE id=? AND brain_id=?',
-                (self.comparison['experiment_id'], self.owner.brain_id),
-            ).fetchone()
-        return row[0]
+        """Generation the fixture comparison's experiment is at right now."""
+        return self._store_scalar(
+            'SELECT generation FROM improvement_experiments WHERE id=? AND brain_id=?',
+            (self.comparison['experiment_id'], self.owner.brain_id),
+        )
 
     def freeze(self, subject, *, generation=None, key='owner-freeze-actual-views'):
-        if generation is None:
-            generation = self.generation()
+        expected = self.generation() if generation is None else generation
         return subject.freeze_comparison(
-            self.owner,
-            self.comparison['id'],
-            expected_generation=generation,
-            event_key=key,
+            self.owner, self.comparison['id'], expected_generation=expected, event_key=key
         )
 
     def counts(self):
-        """Row counts of the publication tables, agent calls last."""
-        with closing(self.assets.store._conn()) as connection:
-            totals = [
-                connection.execute('SELECT count(*) FROM ' + table).fetchone()[0]
-                for table in PUBLICATION_TABLES
-            ]
-        return tuple(totals)
+        """How many rows each publication table holds; agent calls come last."""
+        return tuple(
+            self._store_scalar('SELECT count(*) FROM ' + table) for table in PUBLICATION_TABLES
+        )
 
 
 class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
@@ -131,9 +133,10 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(baseline.content, skill_before)
         self.assertEqual(candidate.content, proposal_bytes)
         self.assertNotEqual(baseline.content, candidate.content)
-        self.assertEqual(baseline.manifest['target'], candidate.manifest['target'])
-        self.assertEqual(baseline.manifest['comparison_hash'], comparison_hash(self.comparison))
-        self.assertEqual(baseline.manifest['semantic'], candidate.manifest['semantic'])
+        base_manifest, other_manifest = baseline.manifest, candidate.manifest
+        self.assertEqual(base_manifest['target'], other_manifest['target'])
+        self.assertEqual(base_manifest['comparison_hash'], comparison_hash(self.comparison))
+        self.assertEqual(base_manifest['semantic'], other_manifest['semantic'])
         # Freezing reads the sources but never rewrites them or reviews the proposal.
         self.assertEqual(self.f.f.f.skill.read_bytes(), skill_before)
         evidence = self.semantic_subject.current_evidence(self.owner, self.proposal['id'])
@@ -163,7 +166,7 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(self.assets.blobs, 'write', side_effect=write_then_edit_once),
-            self.assertRaises((IM.ConflictError, PermissionError)),
+            self.assertRaises(REFUSED),
         ):
             self.freeze(view_service, generation=generation_before)
         self.assertTrue(edited)
@@ -175,10 +178,10 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
         generation_before = self.generation()
         original_insert = view_service._insert_view
 
-        def fail_on_candidate(connection, row, asset):
-            if row['variant'] == 'candidate':
-                raise sqlite3.OperationalError('actual second view publication failed')
-            return original_insert(connection, row, asset)
+        def fail_on_candidate(db, view_row, asset):
+            if view_row['variant'] != 'candidate':
+                return original_insert(db, view_row, asset)
+            raise sqlite3.OperationalError('actual second view publication failed')
 
         with (
             patch.object(view_service, '_insert_view', side_effect=fail_on_candidate),
@@ -187,10 +190,9 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
             self.freeze(view_service, generation=generation_before)
         self.assertEqual(self.counts(), counts_before)
         self.assertEqual(self.generation(), generation_before)
-        with closing(self.assets.store._conn()) as connection:
-            freeze_events = connection.execute(
-                "SELECT count(*) FROM improvement_events WHERE operation='comparison_views_freeze'"
-            ).fetchone()[0]
+        freeze_events = self._store_scalar(
+            "SELECT count(*) FROM improvement_events WHERE operation='comparison_views_freeze'"
+        )
         self.assertEqual(freeze_events, 0)
         # The same generation can still be frozen once the failure is gone.
         self.freeze(view_service, generation=generation_before)
@@ -220,9 +222,10 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 view_service.read_existing(self.owner, self.comparison['id']), metadata
             )
-            with self.assertRaises(IM.ConflictError):
-                self.freeze(view_service, generation=generation_before + 1)
-            with self.assertRaises((IM.ConflictError, PermissionError)):
+            self.assertRaises(
+                IM.ConflictError, self.freeze, view_service, generation=generation_before + 1
+            )
+            with self.assertRaises(REFUSED):
                 view_service.load_current(self.owner, self.comparison['id'], 'candidate')
 
     async def test_tampered_manifest_blob_is_not_trusted_under_its_old_digest(self):
@@ -233,12 +236,12 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
         original_read = self.assets.blobs.read
 
         def read_with_tampered_manifest(brain, reference):
-            raw = original_read(brain, reference)
-            if reference != candidate_manifest:
-                return raw
-            manifest = json.loads(raw)
-            manifest['assets'][0]['content_hash'] = '0' * 64
-            return IM._json(manifest).encode()
+            plaintext = original_read(brain, reference)
+            if reference == candidate_manifest:
+                forged = json.loads(plaintext)
+                forged['assets'][0]['content_hash'] = '0' * 64
+                plaintext = IM._json(forged).encode()
+            return plaintext
 
         with (
             patch.object(self.assets.blobs, 'read', side_effect=read_with_tampered_manifest),
@@ -253,7 +256,7 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
         twin = skill_file.with_name('replacement.md')
         twin.write_bytes(skill_file.read_bytes())
         twin.replace(skill_file)
-        with self.assertRaises((IM.ConflictError, PermissionError)):
+        with self.assertRaises(REFUSED):
             view_service.load_current(self.owner, self.comparison['id'], 'candidate')
 
     async def test_two_callers_with_one_event_key_get_one_publication(self):
@@ -262,35 +265,40 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
         counts_before = self.counts()
         views_module = importlib.import_module('improvement_views')
         original_capture = views_module.capture_sources
-        per_thread = threading.local()
-        second_is_capturing = threading.Event()
-        first_has_finished = threading.Event()
+        caller = threading.local()
+        second_arrived = threading.Event()
+        first_done = threading.Event()
+
+        def wait_or_time_out(event, message):
+            if not event.wait(10):
+                raise TimeoutError(message)
 
         def capture_in_lockstep(*args, **kwargs):
-            # On its first capture the first caller waits for the second to arrive, and
-            # the second waits for the first to finish, so both race on one event key.
-            if not getattr(per_thread, 'entered', False):
-                per_thread.entered = True
-                if per_thread.role == 'first':
-                    if not second_is_capturing.wait(10):
-                        raise TimeoutError('Second caller never reached actual source capture')
+            # Only the first capture of each thread is held: the first caller waits until
+            # the second shows up, and the second waits until the first has finished, so
+            # both really race on the same event key.
+            if not getattr(caller, 'entered', False):
+                caller.entered = True
+                if caller.role == 'second':
+                    second_arrived.set()
+                    wait_or_time_out(first_done, 'First actual publication never settled')
                 else:
-                    second_is_capturing.set()
-                    if not first_has_finished.wait(10):
-                        raise TimeoutError('First actual publication never settled')
+                    wait_or_time_out(
+                        second_arrived, 'Second caller never reached actual source capture'
+                    )
             return original_capture(*args, **kwargs)
 
         def freeze_as(role):
-            per_thread.role = role
+            caller.role = role
             try:
                 return self.freeze(view_service, generation=generation_before)
             finally:
                 if role == 'first':
-                    first_has_finished.set()
+                    first_done.set()
 
         def run_both_callers():
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                return list(pool.map(freeze_as, ('first', 'second')))
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                return list(workers.map(freeze_as, ('first', 'second')))
 
         with patch.object(views_module, 'capture_sources', side_effect=capture_in_lockstep):
             first_result, second_result = await asyncio.to_thread(run_both_callers)
@@ -306,10 +314,10 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
             'JOIN improvement_cases c ON c.id=r.case_id AND c.case_set_id=r.case_set_id AND c.brain_id=r.brain_id '
             "WHERE c.split IN ('qualification','regression')"
         )
-        with closing(self.assets.store._conn()) as connection:
-            off_limits = {row[0] for row in connection.execute(sealed_source_sql)}
-            for (case_json,) in connection.execute('SELECT case_json FROM improvement_cases'):
-                off_limits.add(json.loads(case_json)['answer_hash'])
+        with closing(self.assets.store._conn()) as db:
+            off_limits = {sealed for (sealed,) in db.execute(sealed_source_sql)}
+            stored_cases = db.execute('SELECT case_json FROM improvement_cases')
+            off_limits.update(json.loads(raw)['answer_hash'] for (raw,) in stored_cases)
         self.assertTrue(off_limits)
         original_read = self.assets.blobs.read
 
@@ -329,16 +337,16 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
         generation_before = self.generation()
         original_insert = view_service._insert_view
 
-        def insert_then_edit_protected(connection, row, asset):
-            original_insert(connection, row, asset)
-            if row['variant'] == 'candidate':
+        def insert_then_edit_protected(db, view_row, asset):
+            original_insert(db, view_row, asset)
+            if view_row['variant'] == 'candidate':
                 self.f.f.f.protected.write_bytes(
                     b'Owner source changed after both actual view inserts.\n'
                 )
 
         with (
             patch.object(view_service, '_insert_view', side_effect=insert_then_edit_protected),
-            self.assertRaises((IM.ConflictError, PermissionError)),
+            self.assertRaises(REFUSED),
         ):
             self.freeze(view_service, generation=generation_before)
         self.assert_nothing_published(view_service, counts_before, generation_before)
@@ -359,18 +367,23 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
         proof = view_service._proof(snapshot, {'views': view_refs})
         proof_digest = self.assets.blobs.write(self.owner.brain_id, IM._json(proof).encode())
         binding = dict(self.binding, binding_hash=proof_digest, binding_blob_hash=proof_digest)
-        insert_row = fixtures.ViewScopeTests.insert
-        with self.assets.store._Tx(self.assets.store) as connection:
-            for variant in ('baseline', 'candidate'):
-                insert_row(connection, 'improvement_effective_views', self.views[variant])
-                insert_row(
-                    connection, 'improvement_effective_view_assets', self.view_assets[variant]
-                )
-            insert_row(connection, 'improvement_comparison_views', binding)
-        # Every row, blob and source field here is valid; only the atomic publisher and
-        # its event never ran. That gap alone has to keep the view unreachable.
-        with self.assertRaisesRegex(PermissionError, 'publication_unavailable'):
-            view_service.load_current(self.owner, self.comparison['id'], 'candidate')
+        put = self._scope_tests.insert
+        store = self.assets.store
+        with store._Tx(store) as db:
+            for arm in ('baseline', 'candidate'):
+                put(db, 'improvement_effective_views', self.views[arm])
+                put(db, 'improvement_effective_view_assets', self.view_assets[arm])
+            put(db, 'improvement_comparison_views', binding)
+        # Rows, blobs and source fields are all valid. What is missing is the atomic
+        # publisher and its event, and that gap by itself must keep the view out of reach.
+        self.assertRaisesRegex(
+            PermissionError,
+            'publication_unavailable',
+            view_service.load_current,
+            self.owner,
+            self.comparison['id'],
+            'candidate',
+        )
 
     async def test_matrix_only_comparison_pin_stays_cold_and_is_never_promoted(self):
         view_service = self.views_service()
@@ -382,8 +395,13 @@ class EffectiveViewSourceTests(SourceFixture, unittest.IsolatedAsyncioTestCase):
             frozen = self.freeze(view_service, generation=generation_before)
         metadata = view_service.read_existing(self.owner, self.comparison['id'])
         self.assertEqual(self.freeze(view_service, generation=generation_before), frozen)
-        with self.assertRaises(IM.ConflictError):
-            view_service.load_current(self.owner, self.comparison['id'], 'candidate')
+        self.assertRaises(
+            IM.ConflictError,
+            view_service.load_current,
+            self.owner,
+            self.comparison['id'],
+            'candidate',
+        )
         self.assertEqual(view_service.read_existing(self.owner, self.comparison['id']), metadata)
 
 
@@ -401,8 +419,9 @@ def passing_native_checks():
 
 class ProbeObservationPolicyTests(unittest.TestCase):
     def setUp(self):
-        self.assertIsNotNone(importlib.util.find_spec('improvement_view_sources'))
-        self.gate = importlib.import_module('improvement_view_sources')._probe_observations
+        gate_module = 'improvement_view_sources'
+        self.assertIsNotNone(importlib.util.find_spec(gate_module))
+        self.gate = importlib.import_module(gate_module)._probe_observations
         self.evidence = {
             'assessment': {'verdict': 'pass', 'findings': []},
             'owner_assessment': None,
@@ -433,48 +452,47 @@ class ProbeObservationPolicyTests(unittest.TestCase):
 
     def test_owner_pass_does_not_excuse_a_failed_or_unexpected_unknown_check(self):
         self.evidence['owner_assessment'] = {'verdict': 'pass'}
-        for position, record in enumerate(self.evidence['native_checks']):
-            for verdict in ('fail', 'unknown'):
-                if verdict == 'unknown' and record['id'] in OBSERVATION_ONLY_REASONS:
-                    continue
-                degraded = copy.deepcopy(self.evidence)
-                degraded['native_checks'][position]['verdict'] = verdict
+        for index, check in enumerate(self.evidence['native_checks']):
+            expected_unknown = check['id'] in OBSERVATION_ONLY_REASONS
+            bad_verdicts = ('fail',) if expected_unknown else ('fail', 'unknown')
+            for bad in bad_verdicts:
+                worse = copy.deepcopy(self.evidence)
+                worse['native_checks'][index]['verdict'] = bad
                 with (
-                    self.subTest(identifier=record['id'], verdict=verdict),
+                    self.subTest(identifier=check['id'], verdict=bad),
                     self.assertRaises(PermissionError),
                 ):
-                    self.gate(degraded)
+                    self.gate(worse)
 
     def test_failed_aggregate_or_wrong_observation_reason_still_blocks(self):
-        with self.assertRaises(PermissionError):
-            self.gate({**self.evidence, 'native_verdict': 'fail'})
-        wrong_reason = copy.deepcopy(self.evidence)
-        wrong_reason['native_checks'][-1]['reason'] = 'unexplained_unknown'
-        with self.assertRaises(PermissionError):
-            self.gate(wrong_reason)
+        failed_overall = {**self.evidence, 'native_verdict': 'fail'}
+        self.assertRaises(PermissionError, self.gate, failed_overall)
+        odd_reason = copy.deepcopy(self.evidence)
+        odd_reason['native_checks'][-1]['reason'] = 'unexplained_unknown'
+        self.assertRaises(PermissionError, self.gate, odd_reason)
 
     def test_unclear_meaning_needs_the_owner_but_failures_and_unknown_deps_stay_blocked(self):
         for unclear in ('unknown', 'owner_required'):
-            pending_owner = copy.deepcopy(self.evidence)
-            pending_owner['assessment']['verdict'] = unclear
-            with self.assertRaises(PermissionError):
-                self.gate(pending_owner)
-            pending_owner['owner_assessment'] = {'verdict': 'pass'}
-            self.assertEqual(self.gate(pending_owner), OBSERVED_UNKNOWNS)
-        still_blocked = (
-            ({'verdict': 'fail', 'findings': []}, 'pass'),
-            ({'verdict': 'unknown', 'findings': [{'verdict': 'fail'}]}, 'pass'),
-            ({'verdict': 'pass', 'findings': []}, 'unknown'),
-        )
-        for assessment, dependency_verdict in still_blocked:
+            awaiting_owner = copy.deepcopy(self.evidence)
+            awaiting_owner['assessment']['verdict'] = unclear
+            self.assertRaises(PermissionError, self.gate, awaiting_owner)
+            awaiting_owner['owner_assessment'] = {'verdict': 'pass'}
+            self.assertEqual(self.gate(awaiting_owner), OBSERVED_UNKNOWNS)
+        failing_model = {'verdict': 'fail', 'findings': []}
+        unknown_with_failed_finding = {'verdict': 'unknown', 'findings': [{'verdict': 'fail'}]}
+        passing_model = {'verdict': 'pass', 'findings': []}
+        for assessment, dependency_verdict in (
+            (failing_model, 'pass'),
+            (unknown_with_failed_finding, 'pass'),
+            (passing_model, 'unknown'),
+        ):
             overridden = {
                 **self.evidence,
                 'assessment': assessment,
                 'dependencies': {'verdict': dependency_verdict},
                 'owner_assessment': {'verdict': 'pass'},
             }
-            with self.assertRaises(PermissionError):
-                self.gate(overridden)
+            self.assertRaises(PermissionError, self.gate, overridden)
 
 
 if __name__ == '__main__':

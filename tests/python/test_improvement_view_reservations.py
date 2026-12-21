@@ -4,9 +4,8 @@
 materialization and report tests, so they only lean on SourceFixture members.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
-import json
 import time
 import unittest
 from contextlib import closing
@@ -35,8 +34,9 @@ V4_VIEW_MODULES = {
 
 
 class ViewReservationTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-    request = lineage_fixtures.ViewLineageTests.request
-    load = lineage_fixtures.ViewLineageTests.load
+    _lineage = lineage_fixtures.ViewLineageTests
+    request = _lineage.request
+    load = _lineage.load
 
     def bound(self):
         """Freeze a view service and wire it into the trial store and the host."""
@@ -48,14 +48,19 @@ class ViewReservationTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCa
         return trial_store, frozen
 
     def live_request(self, metadata, position=0):
-        return self.request(metadata, position) | {'deadline_at': time.time() + 120}
+        two_minutes_out = time.time() + 120
+        return {**self.request(metadata, position), 'deadline_at': two_minutes_out}
 
     def blob_reads_fail(self, reason):
         return patch.object(self.assets.blobs, 'read', side_effect=AssertionError(reason))
 
+    def first_row(self, sql, params=()):
+        """Run one query on a short-lived store connection and return its first row."""
+        with closing(self.assets.store._conn()) as db:
+            return db.execute(sql, params).fetchone()
+
     def row_count(self, table):
-        with closing(self.assets.store._conn()) as connection:
-            return connection.execute('SELECT count(*) FROM ' + table).fetchone()[0]
+        return self.first_row('SELECT count(*) FROM ' + table)[0]
 
     def append_to_skill(self, note):
         """Simulate the owner editing the protected skill file mid-flight."""
@@ -63,39 +68,40 @@ class ViewReservationTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCa
         skill_file.write_bytes(skill_file.read_bytes() + note)
 
     def call_for_trial(self, trial_id):
-        with closing(self.assets.store._conn()) as connection:
-            return connection.execute(
-                'SELECT c.* FROM agent_calls c JOIN improvement_trial_attempts a ON a.call_id=c.id '
-                'WHERE a.trial_id=? AND a.brain_id=?',
-                (trial_id, self.owner.brain_id),
-            ).fetchone()
+        return self.first_row(
+            'SELECT c.* FROM agent_calls c JOIN improvement_trial_attempts a ON a.call_id=c.id '
+            'WHERE a.trial_id=? AND a.brain_id=?',
+            (trial_id, self.owner.brain_id),
+        )
+
+    def assert_cold_read_shows_view(self, trial_id, view):
+        stored = read_trial(self.assets, self.owner, trial_id)
+        self.assertEqual(stored['effective_view'], view)
 
     async def test_v4_pair_reserves_calls_and_links_then_replays_cold(self):
-        trial_store, frozen = self.bound()
-        ledger_rows_before = self.counts()[-1]
-        reservations_made = []
-        for position in (0, 1):
-            request = self.live_request(frozen, position)
-            event_key = 'view-reserve-real-cell-' + str(position)
-            reserved = trial_store.reserve(self.owner, request, event_key=event_key)
-            reservations_made.append((request, event_key, reserved))
-            self.assertEqual(reserved['request'], request)
-            self.assertEqual(
-                trial_store.reserve(self.owner, request, event_key=event_key), reserved
-            )
-            linked = self.load(request, require_link=True, trial_id=reserved['trial_id'])
-            self.assertEqual(linked['cell']['variant'], request['variant'])
-            call = self.call_for_trial(reserved['trial_id'])
-            self.assertEqual(call['purpose'], 'improve_probe')
-            self.assertIsNone(call['engine_at'])
+        store, frozen = self.bound()
+        ledger_at_start = self.counts()[-1]
+        made = []
+        for cell in range(2):
+            cell_request = self.live_request(frozen, cell)
+            key = f'view-reserve-real-cell-{cell}'
+            row = store.reserve(self.owner, cell_request, event_key=key)
+            made.append((cell_request, key, row))
+            trial_id = row['trial_id']
+            self.assertEqual(row['request'], cell_request)
+            self.assertEqual(store.reserve(self.owner, cell_request, event_key=key), row)
+            link = self.load(cell_request, require_link=True, trial_id=trial_id)
+            self.assertEqual(link['cell']['variant'], cell_request['variant'])
+            ledger_call = self.call_for_trial(trial_id)
+            self.assertEqual(ledger_call['purpose'], 'improve_probe')
+            self.assertIsNone(ledger_call['engine_at'])
             with self.blob_reads_fail('Cold metadata cannot decrypt'):
-                trial = read_trial(self.assets, self.owner, reserved['trial_id'])
-                self.assertEqual(trial['effective_view'], request['view'])
+                self.assert_cold_read_shows_view(trial_id, cell_request['view'])
         self.assertEqual(self.row_count('improvement_view_trial_links'), 2)
         self.assertEqual(self.row_count('improvement_experiment_trial_links'), 0)
-        self.assertEqual(self.counts()[-1], ledger_rows_before + 2)
+        self.assertEqual(self.counts()[-1], ledger_at_start + 2)
 
-        # After revoking and turning the policy off, replays still return the stored rows.
+        # With the grant revoked and the policy off, replaying hands back the stored rows.
         self.host.revoke(
             self.owner,
             self.comparison['experiment_id'],
@@ -106,11 +112,9 @@ class ViewReservationTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCa
             self.owner, 'off', expected_version=0, event_key='view-reserve-pair-policy-off'
         )
         with self.blob_reads_fail('Historical replay cannot decrypt'):
-            for request, event_key, reserved in reservations_made:
-                replayed = trial_store.reserve(self.owner, request, event_key=event_key)
-                self.assertEqual(replayed, reserved)
-                trial = read_trial(self.assets, self.owner, reserved['trial_id'])
-                self.assertEqual(trial['effective_view'], request['view'])
+            for cell_request, key, row in made:
+                self.assertEqual(store.reserve(self.owner, cell_request, event_key=key), row)
+                self.assert_cold_read_shows_view(row['trial_id'], cell_request['view'])
 
     async def test_store_without_bound_views_refuses_before_plaintext(self):
         frozen = self.freeze(self.views_service())
@@ -167,12 +171,11 @@ class ViewReservationTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCa
                 lease_token=claimed['lease_token'],
                 baseline_context=real_context | {'content': 'Wrong context'},
             )
-        with closing(self.assets.store._conn()) as connection:
-            attempt = connection.execute(
-                'SELECT * FROM improvement_trial_attempts WHERE trial_id=?', (reserved['trial_id'],)
-            ).fetchone()
-        self.assertIsNone(attempt['engine_at'])
-        self.assertIsNone(attempt['workspace_json'])
+        attempt_row = self.first_row(
+            'SELECT * FROM improvement_trial_attempts WHERE trial_id=?', (reserved['trial_id'],)
+        )
+        self.assertIsNone(attempt_row['engine_at'])
+        self.assertIsNone(attempt_row['workspace_json'])
 
     async def test_tampered_view_hash_is_refused_before_plaintext_or_call(self):
         trial_store, frozen = self.bound()

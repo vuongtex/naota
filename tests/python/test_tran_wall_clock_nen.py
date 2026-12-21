@@ -1,88 +1,107 @@
-"""The wall-clock ceiling on background forks has to fit REAL background work, and it can be
-changed without touching the code.
+"""The wall-clock limit on background forks must be large enough for REAL background jobs, and
+it must be adjustable without a code change.
 
-    python tests/run.py tran_wall_clock
+Run it with: python tests/run.py tran_wall_clock
 
-The incident: the 07:05 schedule walked 11 Meta Ads sections, wrote a Google Sheet and sent a
-summary to Telegram, and was cut off at second 300 with "Fork vượt trần 300s - đã dừng (cap
-wall-clock nền)". The result was empty, the Sheet half written and Telegram got nothing. Three
-places each pinned their own number (reminders 300, workflow steps 300, Kanban jobs 600) while
-legitimate background work can run 30 to 60 minutes.
+What went wrong: the 07:05 schedule went through 11 Meta Ads sections, filled a Google Sheet
+and was about to post a summary to Telegram when it was killed at second 300 with "Fork vượt
+trần 300s - đã dừng (cap wall-clock nền)". Nothing came back, the Sheet was left half done and
+Telegram stayed silent. Three call sites had each hardcoded a limit (reminders 300, workflow
+steps 300, Kanban jobs 600), while honest background work may take 30 to 60 minutes.
 
-The ceiling is a SAFETY NET against a fork that never ends, not a cost control (a stuck fork has
-its own idle timeout that fires sooner), so it must allow the longest valid job. All three places
-now share aux_engine.bg_max_wall_s(): 0 by default (no limit), overridable with the env var
-NAOTA_BG_MAX_WALL_S.
+This limit only exists to catch a fork that never stops; it is not about cost, and a hung fork is
+already caught earlier by its idle timeout. So it has to leave room for the longest legitimate
+job. The three call sites now ask aux_engine.bg_max_wall_s(), which returns 0 (unlimited) unless
+the env var NAOTA_BG_MAX_WALL_S says otherwise.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import SERVER  # noqa: E402
 import os
 import re
 import sys
 
 ENV_NAME = 'NAOTA_BG_MAX_WALL_S'
+CALLERS = {
+    'reminders.py': 'reminders and cron',
+    'tasks.py': 'Kanban jobs',
+    'main.py': 'workflow steps',
+}
+FIXED_LIMIT = re.compile(r'max_wall_s\s*=\s*\d+')
 
-failures = []
+problems = []
 
 
 def check(name, cond, detail=''):
-    shown = f'  [{detail}]' if detail and not cond else ''
-    print(('ok   ' if cond else 'FAIL ') + name + shown)
-    if not cond:
-        failures.append(name)
+    if cond:
+        print('ok   ' + name)
+    else:
+        print('FAIL ' + name + (f'  [{detail}]' if detail else ''))
+        problems.append(name)
 
 
-def set_cap(value):
-    """Set the env override, or clear it when value is None."""
+def with_limit(value, read):
+    """Call `read` while the env override holds `value` (None = unset), then clear it again."""
     if value is None:
         os.environ.pop(ENV_NAME, None)
     else:
         os.environ[ENV_NAME] = value
+    try:
+        return read()
+    finally:
+        os.environ.pop(ENV_NAME, None)
 
 
-import aux_engine  # noqa: E402
+def check_helper():
+    import aux_engine  # noqa: E402
 
-# Part 1: the helper's default, the env override, and junk values.
-set_cap(None)
-check('default is 0 = no cap', aux_engine.bg_max_wall_s() == 0)
-set_cap('7200')
-check(f'{ENV_NAME} changes the ceiling', aux_engine.bg_max_wall_s() == 7200)
-for junk in ('abc', '-5', '0', ''):
-    set_cap(junk)
-    check(f'garbage {junk!r} falls back to the default (no cap)', aux_engine.bg_max_wall_s() == 0)
-set_cap(None)
+    limit = aux_engine.bg_max_wall_s
+    check('with nothing set the limit is 0, meaning unlimited', with_limit(None, limit) == 0)
+    check(f'setting {ENV_NAME} moves the limit', with_limit('7200', limit) == 7200)
+    for bad in ('abc', '-5', '0', ''):
+        check(
+            f'the unusable value {bad!r} drops back to the default (unlimited)',
+            with_limit(bad, limit) == 0,
+        )
 
-# The Kanban worker timeout follows suit: no engine cap means no worker cap, and a set cap gives
-# the worker cap + 60 s (never under 900).
-import tasks  # noqa: E402
 
-check(
-    'no cap: the Kanban worker waits without a timeout',
-    tasks.TasksFeature._tran_giay_viec() is None,
-)
-set_cap('3600')
-check('a set cap: worker cap = cap + 60', tasks.TasksFeature._tran_giay_viec() == 3660.0)
-set_cap(None)
+def check_kanban_worker():
+    # The Kanban worker copies the engine limit: unlimited stays unlimited, and a real limit
+    # becomes that limit plus 60 s (with a floor of 900).
+    import tasks  # noqa: E402
 
-# Part 2: all three background runners go through the SAME helper, no fixed number left.
-RUNNERS = (
-    ('reminders.py', 'reminders and cron'),
-    ('tasks.py', 'Kanban jobs'),
-    ('main.py', 'workflow steps'),
-)
-for file_name, role in RUNNERS:
-    source = (ROOT / 'server' / file_name).read_text(encoding='utf-8')
+    worker_limit = tasks.TasksFeature._tran_giay_viec
     check(
-        f'{file_name} ({role}) takes its ceiling from aux_engine.bg_max_wall_s()',
-        'aux_engine.bg_max_wall_s()' in source,
+        'unlimited engine: the Kanban worker waits with no timeout',
+        with_limit(None, worker_limit) is None,
     )
-    # The old fixed numbers must not creep back. Only the `max_wall_s = <number>` assignment is
-    # matched; learn.py and the tests keep numbers of their own, outside these three files.
-    pinned = re.findall(r'max_wall_s\s*=\s*\d+', source)
-    check(f'{file_name} no longer pins a number for max_wall_s (found: {pinned})', not pinned)
+    check(
+        'a set limit: the worker waits that limit plus 60',
+        with_limit('3600', worker_limit) == 3660.0,
+    )
+
+
+def check_callers_share_helper():
+    for file_name, job_kind in CALLERS.items():
+        text = (SERVER / file_name).read_text(encoding='utf-8')
+        check(
+            f'{file_name} ({job_kind}) reads its limit from aux_engine.bg_max_wall_s()',
+            'aux_engine.bg_max_wall_s()' in text,
+        )
+        # Keep the hardcoded numbers from returning. Only a `max_wall_s = <number>` assignment
+        # counts; learn.py and the tests have numbers of their own, but they live elsewhere.
+        hardcoded = FIXED_LIMIT.findall(text)
+        check(
+            f'{file_name} has no hardcoded number for max_wall_s (found: {hardcoded})',
+            not hardcoded,
+        )
+
+
+check_helper()
+check_kanban_worker()
+check_callers_share_helper()
 
 print()
-if failures:
-    print(f'{len(failures)} test HỎNG: ' + ', '.join(failures))
+if problems:
+    print(f'{len(problems)} test HỎNG: ' + ', '.join(problems))
     sys.exit(1)
 print('Tất cả test tran_wall_clock_nen đã qua.')

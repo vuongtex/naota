@@ -10,78 +10,73 @@
 //
 //   window.NaotaOauthPaste.open(done)   done(): gọi khi kết nối đã lưu, để vẽ lại trang Kết nối.
 (() => {
-	const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-	const esc = (value) =>
-		String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+	const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+	const CLOSE_AFTER_MS = 1200;
+	const esc = (raw) => String(raw == null ? '' : raw).replace(/[&<>"']/g, (c) => HTML_ENTITIES[c]);
 	const label = (key) => (window.t ? window.t(key) : key);
 	const icon = (name, opts) => (typeof window.ic === 'function' ? window.ic(name, opts) : '');
 
-	async function postJson(url, payload) {
-		try {
-			const reply = await fetch(url, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(payload || {}),
-			});
-			return await reply.json();
-		} catch (error) {
-			return { ok: false, error: String(error) };
-		}
-	}
+	// Lỗi mạng cũng trả về cùng dạng với lỗi của máy chủ, để nơi gọi chỉ phải xét một kiểu.
+	const postJson = (url, payload) =>
+		fetch(url, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(payload || {}),
+		})
+			.then((reply) => reply.json())
+			.catch((error) => ({ ok: false, error: String(error) }));
 
-	function dialogHtml(modal) {
-		const info = window.NaotaInfo
+	function sheetMarkup(modal) {
+		const why = window.NaotaInfo
 			? window.NaotaInfo.pair(esc(label('cs.cn_paste_why')), label('info.more'))
 			: '';
-		return (
-			modal.head(esc(label('cs.cn_paste_head'))) +
-			`<div class="conn-form"><div class="mp-note">${esc(label('cs.cn_paste_note'))}${info}</div>` +
-			`<label class="mcp-lb">${esc(label('cs.cn_paste_lbl'))}` +
-			`<input class="js-input" id="opUrl" autocomplete="off" spellcheck="false" placeholder="${esc(label('cs.cn_paste_ph'))}"></label>` +
-			`<button class="mp-btn primary" id="opGo">${esc(label('cs.cn_paste_go'))}</button></div>` +
-			`<div class="mp-foot"><span class="mp-note" id="opErr"></span>` +
-			`<button class="mp-btn" data-act="close">${esc(label('common.close'))}</button></div>`
-		);
-	}
-
-	function showError(target, message) {
-		target.innerHTML = window.Icons ? window.Icons.warn(message) : esc(message);
+		return [
+			modal.head(esc(label('cs.cn_paste_head'))),
+			`<div class="conn-form"><div class="mp-note">${esc(label('cs.cn_paste_note'))}${why}</div>`,
+			`<label class="mcp-lb">${esc(label('cs.cn_paste_lbl'))}`,
+			`<input class="js-input" id="opUrl" autocomplete="off" spellcheck="false" placeholder="${esc(label('cs.cn_paste_ph'))}"></label>`,
+			`<button class="mp-btn primary" id="opGo">${esc(label('cs.cn_paste_go'))}</button></div>`,
+			`<div class="mp-foot"><span class="mp-note" id="opErr"></span>`,
+			`<button class="mp-btn" data-act="close">${esc(label('common.close'))}</button></div>`,
+		].join('');
 	}
 
 	function open(done) {
 		const modal = window.NaotaConnModal;
 		if (!modal) return;
-		const sheet = modal.open(dialogHtml(modal));
-		const goButton = sheet.querySelector('#opGo');
-		const status = sheet.querySelector('#opErr');
-		const field = sheet.querySelector('#opUrl');
-		goButton.onclick = async () => {
-			const url = field.value.trim();
-			if (!url) {
-				status.textContent = label('cs.cn_paste_empty');
-				return;
-			}
-			goButton.disabled = true;
-			status.textContent = label('settings.checking');
-			const result = await postJson('/connect/oauth/paste', { url });
-			goButton.disabled = false;
+		const sheet = modal.open(sheetMarkup(modal));
+		const [submit, note, input] = ['#opGo', '#opErr', '#opUrl'].map((sel) =>
+			sheet.querySelector(sel),
+		);
+
+		// Mỗi nhánh trả về việc cần làm với dòng trạng thái sau khi máy chủ đáp.
+		const settle = (result) => {
 			if (result && result.retry_url) {
-				// Nhà cung cấp từ chối một quyền và Naota hỏi lại mà không có quyền đó: một lần đăng nhập
-				// mới, dán theo đúng cách cũ.
+				// Nhà cung cấp gạt một quyền, Naota xin lại mà bỏ quyền đó ra: thành một lần đăng nhập
+				// mới, vẫn dán như lần trước.
 				window.open(result.retry_url, '_blank');
-				field.value = '';
-				status.textContent = label('cs.cn_paste_again');
-				return;
+				input.value = '';
+				note.textContent = label('cs.cn_paste_again');
+			} else if (!result || !result.ok) {
+				const message = (result && result.error) || label('app.err_cap');
+				note.innerHTML = window.Icons ? window.Icons.warn(message) : esc(message);
+			} else {
+				note.innerHTML = `${icon('check', { cls: 'ic-ok' })} ${esc(label('cs.cn_paste_done'))}`;
+				setTimeout(() => {
+					modal.close();
+					if (done) done();
+				}, CLOSE_AFTER_MS);
 			}
-			if (!result || !result.ok) {
-				showError(status, (result && result.error) || label('app.err_cap'));
-				return;
-			}
-			status.innerHTML = `${icon('check', { cls: 'ic-ok' })} ${esc(label('cs.cn_paste_done'))}`;
-			setTimeout(() => {
-				modal.close();
-				if (done) done();
-			}, 1200);
+		};
+
+		submit.onclick = async () => {
+			const url = input.value.trim();
+			if (!url) return void (note.textContent = label('cs.cn_paste_empty'));
+			submit.disabled = true;
+			note.textContent = label('settings.checking');
+			const result = await postJson('/connect/oauth/paste', { url });
+			submit.disabled = false;
+			settle(result);
 		};
 	}
 

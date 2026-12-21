@@ -168,15 +168,12 @@ class Gate:
 
     def __init__(self, store, team_id: str, task_id: str, step_id: str):
         self.gate_id = 'tg_' + secrets.token_hex(8)
-        self.team_id = team_id
-        self.task_id = task_id
-        self.step_id = step_id
+        self.team_id, self.task_id, self.step_id = team_id, task_id, step_id
         self.store = store
-        self.roots: list = []
-        self.blocked: list = []
-        self.passed: list = []
+        # Folders the step may write, calls refused, and approved calls that went through.
+        self.roots, self.blocked, self.passed = [], [], []
         self.lock = threading.Lock()
-        self.snap: Optional[dict] = None
+        self.snap = None  # protect_snapshot of the roots, taken by set_roots
 
     def note_refusal(self, entry: dict) -> None:
         """Keep a refused call for the approval card, once per fingerprint. Caller holds the lock."""
@@ -199,18 +196,32 @@ def set_roots(gate_id: str, roots: list) -> None:
     """Record the folders a gated step may write itself (team folder, brain). The host that built
     the engine calls this, and the protected files in them are fingerprinted right away."""
     gate = get(gate_id)
-    if gate is None:
-        return
-    resolved = []
-    for root in roots or []:
-        if not root:
-            continue
+    if gate is not None:
+        folders = [folder for folder in map(_resolved_folder, roots or []) if folder is not None]
+        gate.roots = folders
+        gate.snap = protect_snapshot(folders)
+
+
+def _resolved_folder(root) -> Optional[str]:
+    """Absolute, resolved spelling of one step folder; None for an empty or unusable entry."""
+    if root:
         try:
-            resolved.append(str(Path(root).expanduser().resolve()))
+            return str(Path(root).expanduser().resolve())
         except Exception:  # noqa: BLE001
-            continue
-    gate.roots = resolved
-    gate.snap = protect_snapshot(resolved)
+            pass
+    return None
+
+
+def _protected_change(path: str) -> dict:
+    """A changed protected file, worded as a refused action for the approval card."""
+    args = {'path': path}
+    return {
+        'fp': team_approval.fingerprint('protected', 'write', args),
+        'kind': 'protected',
+        'name': 'write',
+        'args': args,
+        'label': f'đã sửa file chạy mã hay cấu hình: {path} (kiểm tra trước khi cho làm tiếp)',
+    }
 
 
 def close_gate(gate_id: str) -> dict:
@@ -218,33 +229,21 @@ def close_gate(gate_id: str) -> dict:
         gate = _OPEN_GATES.pop(gate_id, None)
     if gate is None:
         return {'blocked': [], 'passed': []}
-    changed = [] if gate.snap is None else protect_changes(gate.roots, gate.snap)
+    changed = protect_changes(gate.roots, gate.snap) if gate.snap is not None else []
     with gate.lock:
         # A protected file the step changed is reported like a refused action, so the owner looks
         # at it before the job goes on.
-        for path in changed[:MAX_BLOCKED]:
-            args = {'path': path}
-            gate.note_refusal(
-                {
-                    'fp': team_approval.fingerprint('protected', 'write', args),
-                    'kind': 'protected',
-                    'name': 'write',
-                    'args': args,
-                    'label': f'đã sửa file chạy mã hay cấu hình: {path} (kiểm tra trước khi cho làm tiếp)',
-                }
-            )
-        return {
-            'blocked': list(gate.blocked),
-            'passed': list(gate.passed),
-            'protected_changed': changed,
-        }
+        for entry in map(_protected_change, changed[:MAX_BLOCKED]):
+            gate.note_refusal(entry)
+        return dict(blocked=list(gate.blocked), passed=list(gate.passed), protected_changed=changed)
 
 
 def get(gate_id: Optional[str]) -> Optional[Gate]:
-    if not gate_id:
-        return None
-    with _REGISTRY_LOCK:
-        return _OPEN_GATES.get(gate_id)
+    """The open gate with this id, None when there is none (or no id at all)."""
+    if gate_id:
+        with _REGISTRY_LOCK:
+            return _OPEN_GATES.get(gate_id)
+    return None
 
 
 def current() -> Optional[Gate]:
@@ -258,14 +257,12 @@ def audit_fields() -> dict:
     """Extra fields for the hub's audit line naming the Team step behind a call, so every outside
     call can be matched with its approval. Empty when no gated step is running."""
     gate = current()
-    if gate is None:
-        return {}
-    return {
-        'team_gate': gate.gate_id,
-        'team_id': gate.team_id,
-        'task_id': gate.task_id,
-        'step_id': gate.step_id,
-    }
+    fields = {}
+    if gate is not None:
+        fields.update(
+            team_gate=gate.gate_id, team_id=gate.team_id, task_id=gate.task_id, step_id=gate.step_id
+        )
+    return fields
 
 
 def _short_value(value: Any) -> Any:
@@ -276,10 +273,9 @@ def _short_value(value: Any) -> Any:
 
 def _trim(args: Any) -> Any:
     """A bounded copy of the arguments to show on the approval card."""
-    if not isinstance(args, dict):
-        return str(args)[:600]
-    first_items = list(args.items())[:20]
-    return {str(key)[:80]: _short_value(value) for key, value in first_items}
+    if isinstance(args, dict):
+        return {str(key)[:80]: _short_value(value) for key, value in list(args.items())[:20]}
+    return str(args)[:600]
 
 
 def _approval_for(gate: Gate, kind: str, name: str, args: Any, fingerprint: str):
@@ -306,71 +302,65 @@ def decide(g: Gate, kind: str, name: str, args: Any, label: str) -> tuple:
     approval = _approval_for(g, kind, name, args, fingerprint)
     with g.lock:
         if approval:
-            g.passed.append(
-                {'fp': fingerprint, 'approval_id': approval, 'kind': kind, 'name': name}
-            )
+            g.passed.append(dict(fp=fingerprint, approval_id=approval, kind=kind, name=name))
             return True, ''
         if len(g.blocked) < MAX_BLOCKED:
-            g.note_refusal(
-                {
-                    'fp': fingerprint,
-                    'kind': kind,
-                    'name': str(name)[:120],
-                    'args': _trim(args),
-                    'label': str(label or name)[:300],
-                }
-            )
+            refused = dict(fp=fingerprint, kind=kind, name=str(name)[:120], args=_trim(args))
+            refused['label'] = str(label or name)[:300]
+            g.note_refusal(refused)
     return False, BLOCK_NOTE
 
 
 def hub_check(name: str, args: Any, label: str = '') -> tuple:
     """Called by the hub and the plugin host for a call that `gated` refuses and `full` allows."""
     gate = current()
-    if gate is None:
-        return False, NO_GATE_NOTE
-    return decide(gate, 'hub', name, args, label or name)
+    if gate is not None:
+        return decide(gate, 'hub', name, args, label or name)
+    return False, NO_GATE_NOTE
 
 
 # Shell commands seen by Claude's PreToolUse hook ------------------------------------------------
 
 
+_NO_WORD = object()
+
+
 def sed_readonly(args: list) -> bool:
     """True for sed that only prints and never edits in place. args: the words after `sed`."""
+    words = iter(args)
     scripts = []
-    script_next = False
-    for word in args:
-        if script_next:
-            scripts.append(word)
-            script_next = False
-        elif word in _SED_HARMLESS_FLAGS:
-            continue
-        elif word in _SED_SCRIPT_FLAGS:
-            script_next = True
+    for word in words:
+        if word in _SED_SCRIPT_FLAGS:
+            # -e and --expression take the next word as a script, whatever it looks like.
+            script = next(words, _NO_WORD)
+            if script is _NO_WORD:
+                return False
+            scripts.append(script)
         elif word.startswith('-'):
-            # -i, --in-place, -f (script file), -s and any other option.
-            return False
+            # Apart from the harmless flags: -i, --in-place, -f (script file), -s and the rest.
+            if word not in _SED_HARMLESS_FLAGS:
+                return False
         elif not scripts:
             scripts.append(word)
         # Words after the script are input files.
-    if not scripts or script_next:
-        return False
-    return all(_SED_PRINT.match(script.strip()) for script in scripts)
+    return bool(scripts) and all(_SED_PRINT.match(script.strip()) for script in scripts)
+
+
+def _sort_word_writes(word: str) -> bool:
+    """True when one word of a sort command names an output file, temp folder or helper program."""
+    if word.startswith('--'):
+        option = word.split('=', 1)[0]
+        return len(option) > 2 and any(full.startswith(option) for full in _SORT_WRITING_OPTIONS)
+    if word.startswith('-'):
+        # -o, -T, -uo, -oFILE. Also -to (field separator 'o'), which is stricter than needed.
+        return bool(_SORT_WRITING_LETTERS & set(word[1:]))
+    # Windows sort.exe /O[UTPUT] and /T[EMPORARY], in case a shell finds that one first.
+    return word[:1] == '/' and '/' not in word[1:] and word[1:2].lower() in ('o', 't')
 
 
 def sort_readonly(args: list) -> bool:
     """True for sort with no output file, temp folder or compress program. args: words after `sort`."""
-    for word in args:
-        if word.startswith('--'):
-            option = word.split('=', 1)[0]
-            if len(option) > 2 and any(full.startswith(option) for full in _SORT_WRITING_OPTIONS):
-                return False
-        elif word.startswith('-') and _SORT_WRITING_LETTERS & set(word[1:]):
-            # -o, -T, -uo, -oFILE. Also -to (field separator 'o'), which is stricter than needed.
-            return False
-        elif word[:1] == '/' and '/' not in word[1:] and word[1:2].lower() in ('o', 't'):
-            # Windows sort.exe /O[UTPUT] and /T[EMPORARY], in case a shell finds that one first.
-            return False
-    return True
+    return not any(_sort_word_writes(word) for word in args)
 
 
 def uniq_readonly(args: list) -> bool:
@@ -395,65 +385,62 @@ def _scan(cmd: str):
     globs: there is an unquoted `*`, `?` or `[`.
     A backslash outside single quotes escapes the next character, so `\\'` opens no quote. shlex
     drops quotes, but bash is what runs the command, so its rules are the ones followed here."""
-    quote = ''
+    in_single = in_double = False
     globs = False
-    position = 0
-    length = len(cmd)
-    while position < length:
-        char = cmd[position]
-        if quote == "'":
-            if char == "'":
-                quote = ''
-        elif char == '\\':
-            position += 1
-            if position < length and cmd[position] in '$`':
-                # bash would print an escaped `$` as is; refusing it keeps this check simple.
-                return True, globs
-        elif char == '`':
-            return True, globs
+    chars = iter(enumerate(cmd))
+    for position, char in chars:
+        if in_single:
+            in_single = char != "'"
+            continue
+        if char == '\\':
+            # The escaped character is skipped. bash would print an escaped `$` or backtick as is;
+            # refusing those keeps this check simple.
+            _skipped, escaped = next(chars, (None, ''))
+            expands = escaped in ('$', '`')
         elif char == '$':
-            closes_quote = quote == '"' and cmd[position + 1 : position + 2] == '"'
-            if not closes_quote:
-                return True, globs
+            expands = not (in_double and cmd[position + 1 : position + 2] == '"')
         elif char == '"':
-            quote = '"' if not quote else ''
-        elif not quote:
-            if char == "'":
-                quote = "'"
-            elif char == '{':
-                return True, globs
-            elif char in '*?[':
-                globs = True
-        position += 1
+            in_double = not in_double
+            expands = False
+        elif in_double:
+            expands = char == '`'
+        else:
+            in_single = char == "'"
+            globs = globs or char in '*?['
+            expands = char in '`{'
+        if expands:
+            return True, globs
     return False, globs
 
 
 def _git_readonly(argv: list) -> bool:
-    if len(argv) < 2 or argv[1].lower() not in _GIT_READ_COMMANDS:
-        return False
-    return not any(word.startswith(_GIT_RISKY_OPTIONS) for word in argv[2:])
+    """git with a subcommand that only reads and none of the options that write or run helpers."""
+    subcommand = argv[1].lower() if len(argv) > 1 else ''
+    return subcommand in _GIT_READ_COMMANDS and not any(
+        word.startswith(_GIT_RISKY_OPTIONS) for word in argv[2:]
+    )
+
+
+# Programs whose arguments decide whether they only read; each judge gets the words after the name.
+_ARGUMENT_JUDGES = {'sed': sed_readonly, 'sort': sort_readonly, 'uniq': uniq_readonly}
 
 
 def _one_readonly(argv: list) -> bool:
     # Only a bare program name counts. For bash `A=/cat touch x` is an assignment followed by
     # `touch`, and `./cat` or `x/cat` may be a file this very step wrote; taking the basename would
     # have read all of them as `cat`.
-    if any(char in argv[0] for char in '/\\='):
+    first = argv[0]
+    if '/' in first or '\\' in first or '=' in first:
         return False
-    program = argv[0].lower()
-    if program == 'sed':
-        return sed_readonly(argv[1:])
-    if program == 'sort':
-        return sort_readonly(argv[1:])
-    if program == 'uniq':
-        return uniq_readonly(argv[1:])
+    program = first.lower()
+    judge = _ARGUMENT_JUDGES.get(program)
+    if judge is not None:
+        return judge(argv[1:])
     if program == 'git':
         return _git_readonly(argv)
-    if program not in BASH_READ:
-        return False
     if program == 'find':
         return not any(word in _FIND_ACTIONS for word in argv[1:])
-    return True
+    return program in BASH_READ
 
 
 def _split_commands(cmd: str):
@@ -480,21 +467,20 @@ def _split_commands(cmd: str):
 
 
 def bash_readonly(command: str) -> bool:
+    """True when every piece of a shell command only reads (see _one_readonly)."""
     text = str(command or '').strip()
-    if not text or any(char in _NEWLINES for char in text):
+    # Empty text and line breaks are refused before anything is parsed.
+    readable = bool(text) and _NEWLINES.isdisjoint(text)
+    expands, globs = _scan(text) if readable else (True, False)
+    pieces = None if expands else _split_commands(_DISCARD.sub(' ', text))
+    if not pieces:
+        # None: could not be read safely. An empty list cannot come out of a non-empty text.
         return False
-    expands, globs = _scan(text)
-    if expands:
-        return False
-    pieces = _split_commands(_DISCARD.sub(' ', text))
-    if pieces is None:
-        return False
-    if globs:
-        # A file called `-i`, `-delete` or `--output=x` would turn into an option.
-        for piece in pieces:
-            if not piece or os.path.basename(piece[0]).lower() not in _SAFE_WITH_GLOBS:
-                return False
-    return all(piece and _one_readonly(piece) for piece in pieces)
+    # With a glob, a file called `-i`, `-delete` or `--output=x` would turn into an option.
+    globs_safe = not globs or all(
+        piece and os.path.basename(piece[0]).lower() in _SAFE_WITH_GLOBS for piece in pieces
+    )
+    return globs_safe and all(piece and _one_readonly(piece) for piece in pieces)
 
 
 def protected_rel(rel: Any) -> bool:
@@ -503,50 +489,67 @@ def protected_rel(rel: Any) -> bool:
     # Compared case-insensitively and without trailing dots or spaces (2026-11-10): Windows and macOS
     # open `Plugins/`, `naota/loops` or `claude.md` as the protected names, so an exact comparison
     # let those spellings through.
-    names = []
-    for part in Path(str(rel or '')).parts:
-        if part in ('', '.'):
-            continue
-        folded = part.rstrip('. ').casefold()
-        if folded:
-            names.append(folded)
+    folded_parts = (part.rstrip('. ').casefold() for part in Path(str(rel or '')).parts)
+    # Empty and `.` parts fold to nothing and drop out here.
+    names = [name for name in folded_parts if name]
     if not names:
         return False
-    if names[0] in _PROTECTED_FOLDERS_FOLDED or names[-1] in _PROTECTED_NAMES_FOLDED:
-        return True
-    return '.git' in names or names[-1] == _REPOSITORY_MARKER
+    first, last = names[0], names[-1]
+    return (
+        first in _PROTECTED_FOLDERS_FOLDED
+        or last in _PROTECTED_NAMES_FOLDED
+        or '.git' in names
+        or last == _REPOSITORY_MARKER
+    )
+
+
+def _first_relative(target: Path, roots: list) -> Optional[Path]:
+    """`target` relative to the first of `roots` that holds it, or None."""
+    for root in roots:
+        try:
+            return target.relative_to(root)
+        except ValueError:
+            pass
+    return None
 
 
 def _inside(path: str, roots: list) -> bool:
     """True when the path lies in one of the step folders and is not protected there."""
-    if not path or not roots:
-        return False
-    try:
-        target = Path(path).expanduser().resolve()
-    except Exception:  # noqa: BLE001
-        return False
-    for root in roots:
+    target = None
+    if path and roots:
         try:
-            relative = target.relative_to(root)
-        except ValueError:
-            continue
-        return not protected_rel(relative)
-    return False
+            target = Path(path).expanduser().resolve()
+        except Exception:  # noqa: BLE001
+            target = None
+    relative = None if target is None else _first_relative(target, roots)
+    return relative is not None and not protected_rel(relative)
+
+
+_FETCH_ACTION_HINTS = ('/bot', 'send', 'token', 'webhook', 'hook', 'api/')
+
+
+def _parsed_url(url: Any):
+    """urlparse of the text of `url`, None when it cannot be parsed."""
+    from urllib.parse import urlparse
+
+    try:
+        return urlparse(str(url or ''))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def webfetch_free(url: Any) -> bool:
     """Reading a page stays in scope. An address with a query string, credentials, or a path that
     looks like an action or a token may do something (a bot's sendMessage), so it does not."""
-    from urllib.parse import urlparse
-
-    try:
-        parsed = urlparse(str(url or ''))
-    except Exception:  # noqa: BLE001
-        return False
-    if parsed.scheme not in ('http', 'https') or parsed.query or '@' in parsed.netloc:
-        return False
-    path = parsed.path.lower()
-    return all(word not in path for word in ('/bot', 'send', 'token', 'webhook', 'hook', 'api/'))
+    parsed = _parsed_url(url)
+    plain_page = (
+        parsed is not None
+        and parsed.scheme in ('http', 'https')
+        and not parsed.query
+        and '@' not in parsed.netloc
+    )
+    lowered = parsed.path.lower() if plain_page else ''
+    return plain_page and not any(hint in lowered for hint in _FETCH_ACTION_HINTS)
 
 
 def _native_args(tool: str, inp: dict) -> Any:
@@ -583,13 +586,11 @@ def _fully_unquoted(text: str) -> str:
     """Percent-decode repeatedly (five rounds at most) so double encoding hides nothing."""
     from urllib.parse import unquote
 
-    rounds = 0
-    while rounds < 5:
+    for _round in range(5):
         decoded = unquote(text)
         if decoded == text:
-            break
+            return decoded
         text = decoded
-        rounds += 1
     return text
 
 
@@ -602,23 +603,28 @@ def job_wide_read(kind: str, name: str, args: Any) -> bool:
     keys. Every other call that reaches the gate (hub tools classed write or danger, plugin tools
     above read-only, shell commands off the read-only list, file writes, connector actions) may
     change something, so its approval stays with its own step and is spent once."""
-    if kind != 'native' or name != 'WebFetch' or not isinstance(args, dict):
-        return False
-    from urllib.parse import parse_qsl, urlparse
-
-    try:
-        parsed = urlparse(str(args.get('url') or ''))
-    except Exception:  # noqa: BLE001
-        return False
-    if parsed.scheme not in ('http', 'https') or not parsed.netloc or '@' in parsed.netloc:
-        return False
-    if parsed.params or parsed.fragment:
+    fetch = kind == 'native' and name == 'WebFetch' and isinstance(args, dict)
+    parsed = _parsed_url(args.get('url')) if fetch else None
+    if parsed is None or not _plain_address(parsed):
         return False
     path = _fully_unquoted(parsed.path).lower()
     query = _fully_unquoted(parsed.query).lower()
-    for word in _ACTION_WORDS:
-        if word in path or word in query:
-            return False
+    if any(word in path or word in query for word in _ACTION_WORDS):
+        return False
+    return _navigation_only(query)
+
+
+def _plain_address(parsed) -> bool:
+    """http(s) with a host, no credentials, no `;params` and no fragment."""
+    host = parsed.netloc
+    web = parsed.scheme in ('http', 'https') and bool(host)
+    return web and '@' not in host and not (parsed.params or parsed.fragment)
+
+
+def _navigation_only(query: str) -> bool:
+    """True when every key of the (decoded) query is a paging, search or display key."""
+    from urllib.parse import parse_qsl
+
     try:
         pairs = parse_qsl(query, keep_blank_values=True, strict_parsing=bool(query))
     except ValueError:
@@ -630,63 +636,59 @@ def is_native(tool: str) -> bool:
     """True for a tool named in an approval request that the PreToolUse hook sees at call time,
     rather than the hub."""
     name = str(tool or '')
-    if name in NATIVE_DECLARABLE:
-        return True
-    return name.startswith('mcp__') and not name.startswith('mcp__naota__')
+    foreign_connector = name.startswith('mcp__') and not name.startswith('mcp__naota__')
+    return name in NATIVE_DECLARABLE or foreign_connector
 
 
 def short_text(text: Any, n: int = LABEL_COMMAND_MAX) -> str:
     """Text on one line with whitespace squeezed, cut to `n` characters ending in an ellipsis."""
     line = ' '.join(str(text or '').split())
-    if len(line) <= n:
-        return line
-    return line[: n - 1].rstrip() + '…'
+    return line if len(line) <= n else line[: n - 1].rstrip() + '…'
+
+
+def _call_target(tool: str, given: dict):
+    """What a native call acts on: the command of a shell tool, else its file or address."""
+    if tool in SHELL_TOOLS:
+        return given.get('command')
+    return given.get('file_path') or given.get('notebook_path') or given.get('url') or ''
 
 
 def native_label(tool: str, inp: Any) -> str:
     """Summary line of one native call on the card: the tool plus the shortened command, file or
     address. The exact call is kept apart (`call`) for the card's full list."""
-    given = inp if isinstance(inp, dict) else {}
-    if tool in SHELL_TOOLS:
-        target = given.get('command')
-    else:
-        target = given.get('file_path') or given.get('notebook_path') or given.get('url') or ''
-    target = short_text(target)
-    if not target:
-        return str(tool or '')
-    return f'{tool}: {target}'
+    target = short_text(_call_target(tool, inp if isinstance(inp, dict) else {}))
+    return f'{tool}: {target}' if target else str(tool or '')
 
 
 def classify_native(tool: str, inp: dict, roots: list) -> str:
     """'free' when the call may run now, 'outside' when it needs the owner's approval."""
-    name = str(tool or '')
-    given = inp or {}
-    if name.startswith('mcp__naota__') or name.startswith('mcp__naota-plugins__'):
+    return 'free' if _runs_freely(str(tool or ''), inp or {}, roots) else 'outside'
+
+
+def _runs_freely(name: str, given: dict, roots: list) -> bool:
+    if name.startswith(('mcp__naota__', 'mcp__naota-plugins__')):
         # The hub and the plugin host check the gate on their own.
-        return 'free'
-    if name in NATIVE_FREE:
-        allowed = True
-    elif name in NATIVE_WRITE:
-        target = given.get('file_path') or given.get('notebook_path') or ''
-        allowed = _inside(str(target), roots)
-    elif name == 'Bash':
-        allowed = bash_readonly(given.get('command'))
-    elif name == 'WebFetch':
-        allowed = webfetch_free(given.get('url'))
-    elif name.startswith('mcp__'):
-        allowed = name.rsplit('__', 1)[-1].lower().startswith(_READ_VERBS)
-    else:
-        allowed = False
-    return 'free' if allowed else 'outside'
+        return True
+    if name in NATIVE_WRITE:
+        return _inside(str(given.get('file_path') or given.get('notebook_path') or ''), roots)
+    if name == 'Bash':
+        return bash_readonly(given.get('command'))
+    if name == 'WebFetch':
+        return webfetch_free(given.get('url'))
+    if name.startswith('mcp__'):
+        # A connector tool whose last name part starts with a read verb.
+        return name.rsplit('__', 1)[-1].lower().startswith(_READ_VERBS)
+    return name in NATIVE_FREE
 
 
 def native_check(gate_id: Optional[str], tool: str, inp: dict) -> tuple:
+    """The PreToolUse decision for one native call of a gated step: (allowed, note)."""
     gate = get(gate_id)
-    if gate is None:
-        return False, NO_GATE_NOTE
-    if classify_native(tool, inp, gate.roots) == 'free':
+    if gate is not None and classify_native(tool, inp, gate.roots) == 'free':
         return True, ''
-    return decide(gate, 'native', tool, _native_args(tool, inp), native_label(tool, inp))
+    if gate is not None:
+        return decide(gate, 'native', tool, _native_args(tool, inp), native_label(tool, inp))
+    return False, NO_GATE_NOTE
 
 
 # Protected files: fingerprinted before a gated step, compared after it ------------------------
@@ -721,10 +723,9 @@ def _git_inner(parts: tuple) -> tuple:
     submodule's or a linked worktree's)."""
     start = 0
     while len(parts) - start > 2 and parts[start] in _NESTED_GIT_KINDS:
-        kind = parts[start]
         start += 2
-        if kind == 'worktrees':
-            break
+        if parts[start - 2] == 'worktrees':
+            return parts[start:]  # a linked worktree's git dir nests nothing further
     return parts[start:]
 
 
@@ -737,10 +738,9 @@ def _git_noise_dir(rel_parts: tuple) -> bool:
 def _git_watched(rel_parts: tuple) -> bool:
     """For a file under `.git/`: False only for files git rewrites on every commit."""
     inner = _git_inner(rel_parts)
-    if len(inner) != 1:
-        return True
-    name = inner[0]
-    return name not in _GIT_CHURN_FILES and not name.endswith('.lock')
+    # Only a file right in a git dir can be churn; anything deeper (hooks/, info/...) is watched.
+    churn = len(inner) == 1 and (inner[0] in _GIT_CHURN_FILES or inner[0].endswith('.lock'))
+    return not churn
 
 
 def _keep_subfolder(relative: Path, folder: str, in_git: bool) -> bool:
@@ -751,34 +751,33 @@ def _keep_subfolder(relative: Path, folder: str, in_git: bool) -> bool:
     return not (relative == Path('.claude') and folder == 'skills')
 
 
-def _protected_files(root: Path) -> list:
-    found = []
-    root = Path(root)
-    if not root.is_dir():
-        return found
-    for name in PROTECTED_PARTS:
-        if name in _NOT_FINGERPRINTED:
-            continue
-        base = root / name
-        if not base.is_dir():
-            if base.is_file():
-                found.append(base)
-            continue
-        in_git = name == '.git'
-        for folder, subfolders, files in os.walk(base):
-            relative = Path(folder).relative_to(root)
-            subfolders[:] = [sub for sub in subfolders if _keep_subfolder(relative, sub, in_git)]
-            for file_name in files:
-                if in_git and not _git_watched(relative.parts[1:] + (file_name,)):
-                    continue
+def _walk_protected_folder(top: Path, base: Path, in_git: bool, found: list) -> bool:
+    """Add the watched files of one protected folder to `found`; False once the cap is reached."""
+    for folder, subfolders, files in os.walk(base):
+        relative = Path(folder).relative_to(top)
+        subfolders[:] = [sub for sub in subfolders if _keep_subfolder(relative, sub, in_git)]
+        for file_name in files:
+            if not in_git or _git_watched(relative.parts[1:] + (file_name,)):
                 found.append(Path(folder) / file_name)
                 if len(found) >= PROTECT_MAX_FILES:
-                    return found
-    for name in PROTECTED_FILES:
-        candidate = root / name
-        if candidate.is_file():
-            found.append(candidate)
-    found.extend(_git_dirs_below(root, PROTECT_MAX_FILES))
+                    return False
+    return True
+
+
+def _protected_files(root: Path) -> list:
+    top = Path(root)
+    found = []
+    if not top.is_dir():
+        return found
+    for part in (name for name in PROTECTED_PARTS if name not in _NOT_FINGERPRINTED):
+        base = top / part
+        if base.is_dir():
+            if not _walk_protected_folder(top, base, part == '.git', found):
+                return found
+        elif base.is_file():
+            found.append(base)
+    found.extend(top / name for name in PROTECTED_FILES if (top / name).is_file())
+    found.extend(_git_dirs_below(top, PROTECT_MAX_FILES))
     return found
 
 
@@ -827,11 +826,9 @@ def _git_dirs_below(root: Path, limit: int) -> list:
         files_by_folded = {name.casefold(): name for name in files}
         folded_subfolders = {name.casefold() for name in subfolders}
         found.extend(_links_to_watch(here, subfolders, files))
-        git_index = None
-        for index, part in enumerate(relative):
-            if part.casefold() == '.git':
-                git_index = index
-                break
+        git_index = next(
+            (index for index, part in enumerate(relative) if part.casefold() == '.git'), None
+        )
         has_head = 'head' in files_by_folded
         if git_index is None:
             if has_head:
@@ -857,15 +854,15 @@ def _git_dirs_below(root: Path, limit: int) -> list:
 
 
 def _size_and_time(path: Path):
-    try:
-        info = path.stat()
-    except OSError:
+    """(size, mtime in ns) of a file, of the link itself when its target is gone, else None."""
+    # A symlink whose target is gone still exists for this purpose, hence lstat as a fallback.
+    for read_info in (path.stat, path.lstat):
         try:
-            # A symlink whose target is gone still exists for this purpose.
-            info = path.lstat()
+            info = read_info()
         except OSError:
-            return None
-    return info.st_size, info.st_mtime_ns
+            continue
+        return info.st_size, info.st_mtime_ns
+    return None
 
 
 def protect_snapshot(roots: list) -> dict:
@@ -881,13 +878,13 @@ def protect_snapshot(roots: list) -> dict:
 def protect_changes(roots: list, snap: dict) -> list:
     """Watched files that differ from `snap`. A file the server rewrote itself (an engine's MCP
     config, see own_writes.py) is not reported unless someone else changed it too."""
-    now = protect_snapshot(roots)
-    changed = []
-    for path in set(now) | set(snap):
-        before, after = snap.get(path), now.get(path)
-        if before != after and not own_writes.settled(path, before, after):
-            changed.append(path)
-    return sorted(changed)
+    after_step = protect_snapshot(roots)
+
+    def differs(path: str) -> bool:
+        before, after = snap.get(path), after_step.get(path)
+        return before != after and not own_writes.settled(path, before, after)
+
+    return sorted(path for path in set(after_step) | set(snap) if differs(path))
 
 
 # Providers ----------------------------------------------------------------------------------

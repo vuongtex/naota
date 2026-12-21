@@ -1,176 +1,192 @@
-"""T3 review, part P: main.py's spontaneous post, propose and enqueue paths act only in scope.
+"""T3 review, part P: the spontaneous post, propose and enqueue paths of main.py stay in scope.
 
-    python tests/run.py t3_fix_pulse_main -v
+Run with: python tests/run.py t3_fix_pulse_main -v
 
 - P P2-1: `_pulse_post`, `_pulse_propose`, `_pulse_enqueue`, `_learn_send` and the judge's send
-  hook (`_judge_send`) post only into an ACTIVE team where the agent is a CURRENT member. Before
-  the fix an agent that had left a team (or whose team was paused or archived) could still post
-  proactive messages into it.
+  hook (`_judge_send`) may only post into an ACTIVE team that the agent CURRENTLY belongs to.
+  Before the fix, an agent that had left a team, or whose team was paused or archived, could
+  keep posting proactive messages there.
 
-No model is ever called: a guard STOPS the test at once if any path builds a real engine.
+No model runs at any point: should any path try to build a real engine, a guard STOPS the test.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401  (server/ on sys.path, test switches on)
 import os
 import tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-fix-pm-')
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
-BR = Path(tempfile.mkdtemp(prefix='naota-fix-pm-brain-'))
-_agent_file = BR / 'agents' / 'lan.md'
-_agent_file.parent.mkdir()
-_agent_file.write_text(
+BRAIN_DIR = Path(tempfile.mkdtemp(prefix='naota-fix-pm-brain-'))
+(BRAIN_DIR / 'agents').mkdir()
+(BRAIN_DIR / 'agents' / 'lan.md').write_text(
     '---\nname: Lan\nrole: Trợ lý\n---\nBạn là Lan.\n', encoding='utf-8', newline='\n'
 )
 
 import main  # noqa: E402
-import resonance_store as RS  # noqa: E402
+import resonance_store  # noqa: E402
 import team_store  # noqa: E402
 
-fails = []
+failures = []
 
 
 def check(name, cond, extra=''):
-    tail = ''
+    line = ('ok   ' if cond else 'FAIL ') + name
     if not cond:
-        fails.append(name)
+        failures.append(name)
         if extra:
-            tail = '  ' + str(extra)[:400]
-    print(('ok   ' if cond else 'FAIL ') + name + tail)
+            line += '  ' + str(extra)[:400]
+    print(line)
 
 
-class RealEngineUsed(AssertionError):
-    """Raised when any code path tries to build a real model engine."""
+class RealEngineBuilt(AssertionError):
+    """Signals that some code path reached for a real model engine."""
 
 
-def _no_real_engine(*a, **k):
-    raise RealEngineUsed('test tried to build a REAL engine')
+def refuse_real_engine(*args, **kwargs):
+    raise RealEngineBuilt('test tried to build a REAL engine')
 
 
-main.team_engine.build = _no_real_engine
-for _attr in ('claude_engine', 'CodexCLI', '_pulse_engine_for', '_team_engine_for'):
-    setattr(main, _attr, _no_real_engine)
+main.team_engine.build = refuse_real_engine
+for engine_hook in ('claude_engine', 'CodexCLI', '_pulse_engine_for', '_team_engine_for'):
+    setattr(main, engine_hook, refuse_real_engine)
 main._TEAM_API.deps.spawn = lambda coro: coro.close()
 
-BK = main._brain_key(str(BR))
-KEY = main._resonance_store().agent_set_enabled(RS.Principal('owner', 'owner', BK), 'lan', True)[
-    'agent_key'
-]
+# One brain, the agent lan switched on, and a team whose only member is lan.
+BRAIN_KEY = main._brain_key(str(BRAIN_DIR))
+owner = resonance_store.Principal('owner', 'owner', BRAIN_KEY)
+AGENT = main._resonance_store().agent_set_enabled(owner, 'lan', True)['agent_key']
 
-ss = main.get_store()
-teams = main._TEAM_API.teams()
-TID = team_store.new_team_id()
-TSID = ss.create_session(brain=BK, channel=f'team:{TID}')
-teams.create_team(BK, 'Đội A', '', TSID, team_id=TID)
-teams.add_member(TID, KEY, 'lan')
-CTX = f'team:{TID}'
+chats = main.get_store()
+team_db = main._TEAM_API.teams()
+TEAM_ID = team_store.new_team_id()
+TEAM_SESSION = chats.create_session(brain=BRAIN_KEY, channel=f'team:{TEAM_ID}')
+team_db.create_team(BRAIN_KEY, 'Đội A', '', TEAM_SESSION, team_id=TEAM_ID)
+team_db.add_member(TEAM_ID, AGENT, 'lan')
+TEAM_CONTEXT = f'team:{TEAM_ID}'
 PROACTIVE = {'proactive': True}
 JOB = {'title': 'Việc', 'brief': 'b'}
 REVISE = {'reply_to': 1, 'review': 'revise'}
 
 
-def team_log():
-    return ss.team_messages_after(TSID, 0, 500)
+def team_messages():
+    return chats.team_messages_after(TEAM_SESSION, 0, 500)
 
 
-def post(text='x'):
-    return main._pulse_post(KEY, CTX, text, PROACTIVE)
+def pulse_post(text='x'):
+    return main._pulse_post(AGENT, TEAM_CONTEXT, text, PROACTIVE)
 
 
-def learn():
-    return main._learn_send(KEY, CTX, 'Bản sửa', REVISE)
+def send_revision():
+    return main._learn_send(AGENT, TEAM_CONTEXT, 'Bản sửa', REVISE)
 
 
-first = post('Tin chủ động khi còn là thành viên')
+posted = pulse_post('Tin chủ động khi còn là thành viên')
 check(
-    'còn là thành viên của nhóm đang hoạt động: đăng được', first and first.get('message_id'), first
+    'còn là thành viên của nhóm đang hoạt động: đăng được',
+    posted and posted.get('message_id'),
+    posted,
 )
 
-# ---- after leaving the team ----
-teams.remove_member(TID, KEY)
-before = len(team_log())
-judge_ctx = {'agent_key': KEY, 'context_ref': CTX, 'decision_id': 1}
-for label, outcome in (
-    ('rời nhóm: _pulse_post không đăng', post()),
-    ('rời nhóm: _pulse_propose không đăng', main._pulse_propose(KEY, CTX, JOB, 'task:1')),
-    ('rời nhóm: _pulse_enqueue không xếp việc', main._pulse_enqueue(KEY, CTX, JOB, 'task:1')),
-    ('rời nhóm: _learn_send không đăng', learn()),
+# Once lan has left the team, nothing may land in it. Every path is called first, then checked.
+team_db.remove_member(TEAM_ID, AGENT)
+count_before = len(team_messages())
+judge_context = {'agent_key': AGENT, 'context_ref': TEAM_CONTEXT, 'decision_id': 1}
+after_leaving = [
+    ('rời nhóm: _pulse_post không đăng', pulse_post()),
+    (
+        'rời nhóm: _pulse_propose không đăng',
+        main._pulse_propose(AGENT, TEAM_CONTEXT, JOB, 'task:1'),
+    ),
+    (
+        'rời nhóm: _pulse_enqueue không xếp việc',
+        main._pulse_enqueue(AGENT, TEAM_CONTEXT, JOB, 'task:1'),
+    ),
+    ('rời nhóm: _learn_send không đăng', send_revision()),
     (
         'rời nhóm: hàm gửi của phán xử không đăng',
-        main._judge_send(judge_ctx, {'draft': 'Nháp'}, 'send'),
+        main._judge_send(judge_context, {'draft': 'Nháp'}, 'send'),
     ),
-):
-    check(label, outcome is None)
-grew = len(team_log()) - before
-check('rời nhóm: không có tin mới nào trong nhóm', grew == 0, grew)
-check('rời nhóm: không được enqueue (can_enqueue)', main._pulse_can_enqueue(KEY, CTX) is False)
-
-# ---- still a member, but the team is paused or archived ----
-teams.add_member(TID, KEY, 'lan')
-for status in ('paused', 'archived'):
-    teams.update(TID, status=status)
-    before = len(team_log())
-    check(f'nhóm {status}: _pulse_post không đăng', post() is None)
-    check(f'nhóm {status}: _learn_send không đăng', learn() is None)
-    check(f'nhóm {status}: không có tin mới', len(team_log()) == before)
-teams.update(TID, status='active')
-check('nhóm hoạt động trở lại: đăng được', post('y') is not None)
-
-# ---- P P3: a job queued by a sweep leaves the same admin trail as open_job ----
-teams.set_leader(TID, KEY)
-queued = main._pulse_enqueue(KEY, CTX, {'title': 'Rà việc cũ', 'brief': 'b'}, 'task:9')
-opened = [e for e in teams.events(TID) if e.get('kind') == 'job_opened']
-notices = [
-    m
-    for m in team_log()
-    if m.get('author_kind') == 'system' and (m.get('meta') or {}).get('kind') == 'job_opened'
 ]
+for label, outcome in after_leaving:
+    check(label, outcome is None)
+new_messages = len(team_messages()) - count_before
+check('rời nhóm: không có tin mới nào trong nhóm', new_messages == 0, new_messages)
 check(
-    'lượt quét xếp việc: ghi team_events job_opened (nguồn pulse) và tin hệ thống',
-    queued and opened and notices and 'Rà việc cũ' in notices[-1]['content'],
-    (queued, opened[-1:], notices[-1:]),
+    'rời nhóm: không được enqueue (can_enqueue)',
+    main._pulse_can_enqueue(AGENT, TEAM_CONTEXT) is False,
 )
 
-# ---- L P2-2: a DM revision goes into the SOURCE session, with reply_to and the review mark ----
-SRC = ss.create_session(brain=BK, channel='agent:lan')
-REPORT = ss.create_session(brain=BK, channel='agent:lan')
-main._pulse_dm_session = lambda key: (REPORT, 'lan')
-answered = ss.append_message(SRC, 'assistant', 'Câu trả lời bị phản hồi')
-meta = {
-    'session_id': SRC,
-    'reply_to': answered,
+# Back in the team, but the team itself is paused or archived.
+team_db.add_member(TEAM_ID, AGENT, 'lan')
+for status in ('paused', 'archived'):
+    team_db.update(TEAM_ID, status=status)
+    count_before = len(team_messages())
+    check(f'nhóm {status}: _pulse_post không đăng', pulse_post() is None)
+    check(f'nhóm {status}: _learn_send không đăng', send_revision() is None)
+    check(f'nhóm {status}: không có tin mới', len(team_messages()) == count_before)
+team_db.update(TEAM_ID, status='active')
+check('nhóm hoạt động trở lại: đăng được', pulse_post('y') is not None)
+
+# P P3: a job queued by a sweep leaves the same admin trail that open_job leaves.
+team_db.set_leader(TEAM_ID, AGENT)
+queued = main._pulse_enqueue(AGENT, TEAM_CONTEXT, {'title': 'Rà việc cũ', 'brief': 'b'}, 'task:9')
+opened_events = [event for event in team_db.events(TEAM_ID) if event.get('kind') == 'job_opened']
+
+
+def is_job_opened_notice(message):
+    meta = message.get('meta') or {}
+    return message.get('author_kind') == 'system' and meta.get('kind') == 'job_opened'
+
+
+notices = [message for message in team_messages() if is_job_opened_notice(message)]
+check(
+    'lượt quét xếp việc: ghi team_events job_opened (nguồn pulse) và tin hệ thống',
+    queued and opened_events and notices and 'Rà việc cũ' in notices[-1]['content'],
+    (queued, opened_events[-1:], notices[-1:]),
+)
+
+# L P2-2: a revision in a private chat goes back to the SOURCE session with reply_to and review.
+source_session = chats.create_session(brain=BRAIN_KEY, channel='agent:lan')
+report_session = chats.create_session(brain=BRAIN_KEY, channel='agent:lan')
+main._pulse_dm_session = lambda key: (report_session, 'lan')
+answered_id = chats.append_message(source_session, 'assistant', 'Câu trả lời bị phản hồi')
+revision_meta = {
+    'session_id': source_session,
+    'reply_to': answered_id,
     'review': 'revise',
     'source_ref': 'wr:5',
     'decision_id': 9,
 }
-sent = main._learn_send(KEY, f'dm:{KEY}', 'Bản sửa ngắn hơn', meta)
+delivered = main._learn_send(AGENT, f'dm:{AGENT}', 'Bản sửa ngắn hơn', revision_meta)
 check(
     'bản sửa chat riêng vào đúng phiên nguồn (không phải phiên báo cáo)',
-    sent and sent['session_id'] == SRC,
-    sent,
+    delivered and delivered['session_id'] == source_session,
+    delivered,
 )
-row = ss.team_message(SRC, int(sent['message_id'])) if sent else None
+stored = chats.team_message(source_session, int(delivered['message_id'])) if delivered else None
 check(
     'bản sửa chat riêng có reply_to tới tin bị phản hồi',
-    row and int(row.get('reply_to') or 0) == answered,
-    row,
+    stored and int(stored.get('reply_to') or 0) == answered_id,
+    stored,
 )
-row_meta = (row or {}).get('meta') or {}
+stored_meta = (stored or {}).get('meta') or {}
 check(
     'bản sửa chat riêng mang dấu lượt xem xét (meta review, decision_id)',
-    row and (row_meta.get('review'), row_meta.get('decision_id')) == ('revise', 9),
-    row,
+    stored and (stored_meta.get('review'), stored_meta.get('decision_id')) == ('revise', 9),
+    stored,
 )
-stranger = ss.create_session(brain=BK, channel='web')
-sent = main._learn_send(KEY, f'dm:{KEY}', 'Bản sửa 2', {'session_id': stranger, **REVISE})
+web_session = chats.create_session(brain=BRAIN_KEY, channel='web')
+delivered = main._learn_send(
+    AGENT, f'dm:{AGENT}', 'Bản sửa 2', {'session_id': web_session, **REVISE}
+)
 check(
     'phiên nguồn không phải chat riêng của trợ lý: về phiên báo cáo, không đăng vào phiên lạ',
-    sent and sent['session_id'] == REPORT,
-    sent,
+    delivered and delivered['session_id'] == report_session,
+    delivered,
 )
 
-if fails:
-    print(f'\n{len(fails)} FAIL')
+if failures:
+    print(f'\n{len(failures)} FAIL')
     raise SystemExit(1)
 print('\nOK')

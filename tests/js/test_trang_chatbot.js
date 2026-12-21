@@ -1,24 +1,25 @@
-/* Trang Chatbot: giao diện phải chịu được NHIỀU bot ngay từ bản đầu, và không rò token.
+/* The Chatbot page: built for MANY bots from day one, and it never leaks a token.
 
        node tests/js/test_trang_chatbot.js
 
-   Yêu cầu: làm một bot, và UX/UI phải có tính scale để thêm, sửa, xoá nhiều bot. Nghĩa là bản đầu chạy một con nhưng KHUNG phải là
-   khung nhiều con - thêm bot thứ hai không được kéo theo một đợt sửa giao diện.
+   The brief was one bot, with a UI that scales to adding, editing and deleting many. So the first
+   release runs a single bot, but the FRAME is a many-bot frame: a second bot must not force a
+   round of UI rework.
 
-   Bốn thứ file này canh, đều là loại hỏng lặng lẽ:
+   Everything this file guards breaks silently when it breaks:
 
-   1. **Lưới thẻ + ô tìm, không phải form một bot.** Bản "một bot" hay bị viết thành một trang
-      cấu hình phẳng; đến bot thứ hai thì vứt đi viết lại.
+   1. **A card grid with search, not a one-bot form.** A "single bot" page tends to become one
+      flat settings screen that gets thrown away and rewritten when bot number two arrives.
 
-   2. **Bốn trạng thái, không phải hai.** Bot chết âm thầm (token bị thu hồi, mạng rớt) là thứ
-      chủ chỉ biết khi khách phàn nàn. Nếu thẻ chỉ có bật/tắt thì trạng thái "lỗi" không có
-      chỗ nào để hiện ra.
+   2. **Four states, not two.** A bot that dies quietly (revoked token, lost network) is
+      something the owner only hears about from an unhappy customer. With nothing but on/off on
+      the card there is no place for an "error" state to appear.
 
-   3. **Không hiện token.** Trang này đổ thẳng JSON từ /chatbots ra màn hình. Ô token phải là
-      type=password và không bao giờ đổ giá trị cũ vào lại.
+   3. **No token on screen.** This page renders the JSON from /chatbots directly. The token field
+      must be type=password and must never be filled back with the stored value.
 
-   4. **Xoá phải nói rõ cái gì mất, cái gì còn.** Brain của bot có thể chứa cả tháng tài liệu
-      chủ tự soạn; xoá bot mà không nói rõ brain vẫn còn thì người dùng không dám bấm. */
+   4. **Deleting says what goes and what stays.** A bot's brain may hold a month of documents the
+      owner wrote; if deleting a bot does not say the brain survives, nobody dares to press it. */
 const fs = require('fs');
 const path = require('path');
 
@@ -35,26 +36,26 @@ const CB = D('chatbots.js');
 const CON = D('console.js');
 const HTML = D('index.html');
 const CSS = D('style.css');
-// Bảng bí danh lệnh nói ở server: nhãn đổi thì nói tên mới cũng phải mở được đúng trang.
+// Server-side alias table for voice commands: after a label changes, saying the new name must
+// still open the right page.
 const SRV2 = fs.readFileSync(path.join(ROOT, 'server', 'ui_targets.py'), 'utf8');
-// đưa chữ tiếng Việt của dashboard vào từ điển i18n: chatbots.js gọi `window.t("khoa")`,
-// câu chữ nằm ở vi.json. Nên mọi khẳng định về LỜI trang nói phải soi ĐỦ HAI VẾ - giao diện gọi
-// đúng khoá, VÀ khoá đó mang đúng câu. Soi một vế thôi là test hở: chỉ kiểm khoá thì đổi nội
-// dung khoá thành câu ngược nghĩa vẫn xanh, chỉ kiểm từ điển thì gỡ hẳn dòng chữ khỏi giao diện
-// vẫn xanh. Chuỗi dùng để SO SÁNH và khoá tra cứu của object vẫn nằm nguyên trong .js.
+// The dashboard's Vietnamese text lives in the i18n dictionary: chatbots.js calls
+// `window.t("key")` and the sentence itself sits in vi.json. Any claim about what the page SAYS
+// therefore checks BOTH halves: the UI uses the right key, AND that key holds the right sentence.
+// Checking one half leaves a hole. Keys alone stay green when a key's text is turned into its
+// opposite; the dictionary alone stays green when the line is removed from the UI. Strings used
+// for COMPARISON and lookup keys of objects still live in the .js itself.
 const VI = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const EN = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
-// Vế 2 dùng chung: khoá `k` trong vi.json có chứa câu `chu` không.
+// Dictionary half on its own: does key `k` in vi.json contain the sentence `chu`?
 const tu = (k, chu) => String(VI[k] || '').includes(chu);
-// Cả hai vế cho ca thường: chatbots.js gọi khoá `k`, và khoá đó mang câu `chu`.
+// Both halves, for the usual case: chatbots.js uses key `k`, and that key carries `chu`.
 const noi = (k, chu) => CB.includes(k) && tu(k, chu);
 
-// ============================================================
-// 1. Trang được đăng ký đúng chỗ
-// ============================================================
+// ---- 1. The page is registered where the app looks for it ----
 check('index.html có nạp module trang Chatbot', /chatbots\.js\?v=/.test(HTML));
-// So bằng thẻ <script> chứ không bằng tên file: console.js được NHẮC trong hơn chục comment
-// nằm phía trên, nên indexOf("console.js") trần trụi trỏ vào comment đầu tiên.
+// Compare the <script> tags, not the bare file name: console.js is MENTIONED in a dozen comments
+// higher up, so a plain indexOf("console.js") would land on the first comment.
 check(
   'nạp TRƯỚC console.js (console gọi window.NaotaChatbots)',
   HTML.indexOf('src="/static/chatbots.js') < HTML.indexOf('src="/static/console.js'),
@@ -83,9 +84,7 @@ check('console uỷ quyền cho module chứ không tự vẽ lại', /window\.N
 check('có icon riêng cho mục Chatbot', /chatbots:\s*['"][a-z-]+['"]/.test(CON));
 check('CSS của trang đã có', /\.cb-grid/.test(CSS) && /\.cb-card/.test(CSS));
 
-// ============================================================
-// 2. Khung NHIỀU bot chứ không phải form một bot
-// ============================================================
+// ---- 2. A frame for MANY bots, not a single-bot form ----
 check('có lưới thẻ', /class="cb-grid"/.test(CB));
 check(
   'có ô tìm bot theo tên',
@@ -106,9 +105,7 @@ check(
 );
 check('có trạng thái rỗng dạy người dùng bước đầu', noi('cb.rong_tieu_de', 'Chưa có bot nào'));
 
-// ============================================================
-// 3. Bốn trạng thái, và lỗi phải NHÌN THẤY
-// ============================================================
+// ---- 3. Four states, and an error you can SEE ----
 ['running', 'starting', 'error', 'off'].forEach((s) => {
   check(`bảng trạng thái có "${s}"`, new RegExp('\\b' + s + ':\\s*\\{').test(CB));
 });
@@ -116,13 +113,11 @@ check('lỗi cuối cùng được hiện ra thẻ', /status\.last_error/.test(C
 check('CSS có màu riêng cho ô trạng thái lỗi', /\.cb-dot\.err/.test(CSS));
 check('Agent biến mất thì thẻ báo động', /agent_missing/.test(CB));
 
-// ============================================================
-// 4. Token KHÔNG nằm trong form bot nữa
-// ============================================================
-// Trước đó form bot có form dán token riêng, y hệt modal "Thêm tài khoản" của tab Kênh. Hai
-// form song song nghĩa là hướng dẫn lấy token của từng kênh bị nhân đôi, và thêm một kênh mới
-// là phải sửa cả hai nơi. Nay chỉ còn MỘT chỗ biết dán token (conversations.js), form bot gọi
-// lại chính nó - xem test_hoi_thoai_khach.js cho các phép kiểm về token.
+// ---- 4. The bot form no longer holds a token ----
+// The bot form used to carry its own token paste box, a copy of the "Thêm tài khoản" modal on
+// the Channels tab. Two parallel forms meant every channel's token instructions existed twice,
+// and a new channel had to be added in both places. Now ONE place handles pasting a token
+// (conversations.js) and the bot form reuses it; the token checks live in test_hoi_thoai_khach.js.
 check('CANARY: form bot KHÔNG còn ô token', CB.indexOf('id="cbToken"') === -1);
 check(
   'CANARY: form bot KHÔNG còn tự gọi verify-token',
@@ -141,9 +136,7 @@ check(
     /if \(aid\) keep\.push\(aid\)/.test(CB),
 );
 
-// ============================================================
-// 5. Nói thật với người dùng về hậu quả
-// ============================================================
+// ---- 5. Tell the user plainly what an action costs ----
 check('xoá bot có hỏi lại', /confirm\(/.test(CB));
 check(
   'xoá nói rõ brain và Agent KHÔNG bị xoá',
@@ -180,9 +173,7 @@ check(
   noi('cb.intro_5', 'không có lệnh quản trị') && tu('cb.intro_5', 'không ghi'),
 );
 
-// ============================================================
-// 5b. Mức quyền: nới được, nhưng phải NHÌN THẤY cái mình đang trao đi
-// ============================================================
+// ---- 5b. Permission level: it may be raised, but what is handed over must be VISIBLE ----
 // Yêu cầu: vẫn cho làm nhiều tác vụ nhưng phải có thông báo nguy cơ. Nghĩa là ô chọn mức KHÔNG được là một
 // dropdown trơ ba dòng - mỗi mức phải kể ra nó lấy đi cái gì, ngay tại chỗ chọn.
 check(
@@ -263,9 +254,7 @@ check(
 );
 check('và nói thẳng Toàn quyền chạy như kênh admin', noi('cb.intro_7', 'kênh admin'));
 
-// ============================================================
-// 6. Bot KHÔNG có brain riêng - trang thuộc về brain đang mở
-// ============================================================
+// ---- 6. A bot has NO brain of its own: the page belongs to the open brain ----
 // Bản cũ bắt chọn brain trong form, rồi phải nhớ Agent nằm ở brain nào - hai lớp phải khớp
 // nhau mà không có gì bắt chúng khớp. Chỉ nên hiện agent và chatbot của brain đang chọn. Bỏ hẳn ô brain thì phạm vi của trang CHÍNH LÀ câu trả lời.
 check('CANARY: form KHÔNG còn ô chọn brain', CB.indexOf('id="cbBrain"') === -1);
@@ -340,9 +329,7 @@ check(
   /\.cb-form select \{[^}]*text-overflow: ellipsis/.test(CSS),
 );
 
-// ============================================================
-// 6b. Nhật ký: mở ra là thấy VIỆC CẦN LÀM, không phải thấy log
-// ============================================================
+// ---- 6b. The log opens on WORK TO DO, not on raw log lines ----
 check('thẻ nào cũng mở được nhật ký', /cb-log/.test(CB) && /\/log\?limit=/.test(CB));
 check('nhật ký có hai tab', /data-t="gaps"/.test(CB) && /data-t="turns"/.test(CB));
 // Tab mặc định là "Bot bí" chứ không phải hội thoại: hội thoại chỉ để soi lại khi nghi ngờ,
@@ -366,9 +353,7 @@ check(
 check('chưa có lượt nào thì dạy bước tiếp theo', noi('cb.chua_luot_goi_y', 'Nhắn thử cho bot'));
 check('CSS của nhật ký đã có', /\.cb-tab/.test(CSS) && /\.cb-turn/.test(CSS));
 
-// ============================================================
-// 6c. Thẻ phải TỰ CẬP NHẬT - trạng thái bot đổi mà không ai bấm gì
-// ============================================================
+// ---- 6c. Cards REFRESH themselves when a bot changes state with nobody clicking ----
 // Lỗi đã gặp: bot đã chạy và khởi động xong mà thẻ vẫn hiện "đang khởi động".
 // Đúng vậy: bấm Bật xong server trả về "starting" (poller vừa tạo, chưa kịp hỏi Telegram), rồi
 // vài giây sau nó thành "polling" - nhưng trang chỉ nạp lại khi người dùng bấm cái gì đó. Thẻ
@@ -396,9 +381,7 @@ check(
     tu('common.loading', 'Đang tải'),
 );
 
-// ============================================================
-// 6d. Nhóm chưa được bật phải NỔI LÊN thẻ, không được im lặng
-// ============================================================
+// ---- 6d. A group that is not switched on SHOWS on the card instead of staying silent ----
 // Lỗi đã gặp: thêm bot vào nhóm, tag tên để nhắn thì bot không phản hồi. Rào "bot không
 // tự nhận việc trong nhóm lạ" là đúng, nhưng cách từ chối thì sai: im hoàn toàn, không log,
 // không dòng nào ở đây. "Hành vi đúng" và "bot hỏng" trông y hệt nhau.
@@ -481,9 +464,7 @@ check(
     /alerts\.identity/.test(CB),
 );
 
-// ============================================================
-// 6b. Hai KÊNH: chọn đúng chỗ, và không lẫn con nọ với con kia
-// ============================================================
+// ---- 6b. Two CHANNELS: pick the right place and never mix one bot up with another ----
 // Bot chạy được trên Telegram HOẶC Zalo. Hai con bot khác nền tảng nằm cạnh nhau
 // trong cùng một lưới thẻ mà chỉ khác nhau ở một chữ nhỏ thì người ta sẽ bấm nhầm, và bấm
 // nhầm ở đây nghĩa là sửa nhầm con bot đang nói chuyện với khách.
@@ -624,9 +605,7 @@ check(
 );
 check('icons.js không có em dash', ICONS.indexOf('—') === -1);
 
-// ============================================================
-// 6e. Form tạo bot đi HAI BƯỚC
-// ============================================================
+// ---- 6e. Creating a bot takes TWO STEPS ----
 // Form trên điện thoại có quá nhiều ghi chú, cách chọn kênh khó mở rộng về sau. Đúng vậy: một màn
 // duy nhất phải cõng cả chọn tài khoản, dán token, hướng dẫn riêng của từng kênh, tên bot,
 // Agent, nguồn trả lời, mức quyền, ngôn ngữ, chuyển người thật và nhóm. Người dùng cuộn qua
@@ -855,9 +834,7 @@ check(
   /if \(!nameInput\.value\.trim\(\)\) nameInput\.value = \(ticked\[0\] \|\| \{\}\)\.ten/.test(CB),
 );
 
-// ============================================================
-// 6b. Thẻ phải nói bot chạy MODEL nào
-// ============================================================
+// ---- 6b. The card names the MODEL a bot runs on ----
 // Bot mượn model của Agent nó trỏ tới, không còn luôn chạy model chính. Không hiện
 // ra thì chọn model cho trợ lý xong vẫn không có cách nào biết bot đã theo hay chưa.
 check(
@@ -869,9 +846,7 @@ check(
   CB.indexOf("window.t('cb.model_chinh')") !== -1,
 );
 
-// ============================================================
-// 6c. Nhãn trang và ba tab
-// ============================================================
+// ---- 6c. Page label and its tabs ----
 // Quyết định: thanh bên gọi trang này là "Chatbot"; chỉ còn hai tab, Hòm thư bot và Bot (gộp Kênh của bot với
 // Tạo chatbot). Nhãn nằm trong từ điển, nên canary soi từ điển.
 check('thanh bên gọi trang này là Chatbot', VI['page.conversations.label'] === 'Chatbot');
@@ -891,9 +866,7 @@ check(
     SRV2.includes('"tao chatbot": "chatbots"'),
 );
 
-// ============================================================
-// 7. Luật chung của dashboard
-// ============================================================
+// ---- 7. Rules shared by the whole dashboard ----
 check(
   'HTML người dùng nhập đều qua esc()',
   !/innerHTML\s*=\s*[^;]*\+\s*(b|e)\.(name|message)\b(?![^;]*esc)/.test(CB),

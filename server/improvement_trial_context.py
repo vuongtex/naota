@@ -1,12 +1,13 @@
-"""Byte-exact, read-only snapshots of the sources named by a host context plan.
+"""Read-only snapshots, exact to the byte, of the sources a host context plan names.
 
-The host decides the surface schema, the authorized roots and whether the plan is complete.
-This module only reads what it is handed: it never builds a production prompt, repairs
-memory, looks at settings, or concludes on its own that a live surface is fully covered.
+Schema of the surface, the roots that are allowed and whether the plan is complete are all the
+host's call. This module just reads what it is given: it does not assemble a production prompt,
+fix memory, read settings, or decide by itself that a live surface is fully covered.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import stat
@@ -21,21 +22,20 @@ from improvement_store import _hash, _json
 MAX_CONTEXT_SOURCES = 100
 MAX_PLAN_METADATA_BYTES = 16384
 
-_MAX_REF_BYTES = 400
-_WINDOWS_REPARSE_POINT = 0x400
-_READ_FLAGS = (
-    os.O_RDONLY
-    | getattr(os, 'O_NOFOLLOW', 0)
-    | getattr(os, 'O_BINARY', 0)
-    | getattr(os, 'O_NONBLOCK', 0)
-)
-_ABSENT_MARK = '[optional source absent]'
-_COLLECTION_TYPES = (list, tuple, set, frozenset)
+_REF_BYTE_LIMIT = 400
+_REPARSE_FLAG = 0x400
+_OPEN_MODE = os.O_RDONLY
+for _extra in ('O_NOFOLLOW', 'O_BINARY', 'O_NONBLOCK'):
+    _OPEN_MODE |= getattr(os, _extra, 0)
+del _extra
+_MISSING_TEXT = '[optional source absent]'
+_EXCLUSION_KINDS = (list, tuple, set, frozenset)
+_READ_ERRORS = (AssetUnavailable, OSError, UnicodeError, RuntimeError)
 
 
 @dataclass(frozen=True)
 class ContextSource:
-    """Protected source descriptor made by the host. Never build one from client JSON."""
+    """A protected source descriptor that only the host creates, never one built from client JSON."""
 
     ref: str
     root: Path
@@ -43,205 +43,182 @@ class ContextSource:
     required: bool = True
 
 
-def _insufficient(reason: str) -> ValueError:
-    return ValueError(f'insufficient_source: {reason}')
+def _short(reason: str) -> ValueError:
+    return ValueError('insufficient_source: ' + reason)
+
+
+@contextlib.contextmanager
+def _unavailable(reason, kinds):
+    """Turn any of `kinds` raised inside the block into an insufficient-source error."""
+    try:
+        yield
+    except kinds as error:
+        raise _short(reason) from error
+
+
+def _require_regular(info):
+    if not stat.S_ISREG(info.st_mode):
+        raise _short('context_source_not_file')
+
+
+def _printable(text):
+    return all(ord(ch) >= 32 and ord(ch) != 127 for ch in text)
 
 
 def _ref(value):
-    """Return `value` if it is a clean reference string, else raise `invalid_context_ref`."""
-    acceptable = (
-        isinstance(value, str)
-        and value.strip() == value
-        and bool(value)
-        and len(value.encode('utf-8')) <= _MAX_REF_BYTES
-        and all(32 <= ord(char) != 127 for char in value)
-    )
-    if not acceptable:
+    """Give back `value` when it is a tidy reference string; otherwise `invalid_context_ref`."""
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or len(value.encode('utf-8')) > _REF_BYTE_LIMIT
+        or not _printable(value)
+    ):
         raise ValueError('invalid_context_ref')
     return value
 
 
 def _root(value):
-    """Resolve an absolute, link-free directory root, or raise."""
-    if not (isinstance(value, Path) and value.is_absolute()) or '..' in value.parts:
+    """The resolved form of an absolute directory root with no links in it, or an error."""
+    if not isinstance(value, Path) or not value.is_absolute() or '..' in value.parts:
         raise ValueError('invalid_context_root')
-    try:
+    with _unavailable('context_root_unavailable', (AssetUnavailable, OSError, RuntimeError)):
         _check_path(value)
-        resolved = value.resolve(strict=True)
-        usable = resolved.is_dir()
-    except (AssetUnavailable, OSError, RuntimeError) as error:
-        raise _insufficient('context_root_unavailable') from error
-    if not usable:
-        raise _insufficient('context_root_unavailable')
-    return resolved
+        real = value.resolve(strict=True)
+        is_folder = real.is_dir()
+    if is_folder:
+        return real
+    raise _short('context_root_unavailable')
 
 
-def _fingerprint(info):
-    """Identity fields that must agree between every observation of one file."""
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+def _same_file_marks(info):
+    """The fields every look at one file has to agree on."""
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+
+
+def _is_link(info):
+    flags = getattr(info, 'st_file_attributes', 0)
+    return stat.S_ISLNK(info.st_mode) or bool(flags & _REPARSE_FLAG)
 
 
 def _check_path(path):
-    """Refuse any symlink or Windows junction anywhere along `path`.
+    """Reject a symlink or a Windows junction at any point of `path`.
 
-    `exists()` follows links and reports False for a dangling junction, so each lexical
-    component is lstat-ed itself before an absent optional file can be accepted.
+    `exists()` follows links and says False for a broken junction, so every lexical part is
+    lstat-ed on its own before a missing optional file is allowed.
     """
     check_ancestry(path)
-    for part in (*reversed(path.parents), path):
+    chain = [*reversed(path.parents), path]
+    for piece in chain:
         try:
-            info = part.lstat()
+            info = piece.lstat()
         except FileNotFoundError:
-            continue
-        is_reparse = getattr(info, 'st_file_attributes', 0) & _WINDOWS_REPARSE_POINT
-        if stat.S_ISLNK(info.st_mode) or is_reparse:
+            info = None
+        if info is not None and _is_link(info):
             raise AssetUnavailable('linked_context_path')
 
 
-def _read_checked(path, pre_open):
-    """Read the regular file `path` (already stat-ed as `pre_open`) and prove it did not change
-    while being read. Returns its raw bytes."""
-    if not stat.S_ISREG(pre_open.st_mode):
-        raise _insufficient('context_source_not_file')
+def _held_steady(raw, before, opened, finished, after):
+    # On Windows the path stat and the descriptor stat do not agree on ctime, so ctime is only
+    # compared inside one API; device, inode, size and mtime must match across all four looks.
+    if len(raw) > MAX_ASSET_BYTES:
+        return False
+    marks = [_same_file_marks(item) for item in (before, opened, finished, after)]
+    if any(marks[0] != other for other in marks[1:]):
+        return False
+    return before.st_ctime_ns == after.st_ctime_ns and opened.st_ctime_ns == finished.st_ctime_ns
+
+
+def _read_checked(target, pre_open):
+    """Bytes of the regular file `target` (stat-ed beforehand as `pre_open`), with proof it
+    stayed the same during the read."""
+    _require_regular(pre_open)
     if pre_open.st_size > MAX_ASSET_BYTES:
-        raise _insufficient('context_source_too_large')
-    with os.fdopen(os.open(path, _READ_FLAGS), 'rb') as handle:
-        at_open = os.fstat(handle.fileno())
-        if not stat.S_ISREG(at_open.st_mode):
-            raise _insufficient('context_source_not_file')
-        raw = handle.read(MAX_ASSET_BYTES + 1)
-        at_close = os.fstat(handle.fileno())
-    _check_path(path)
-    post_close = path.stat()
-    # Path stat and descriptor stat disagree on ctime under Windows, so ctime is only compared
-    # within the same API; device, inode, size and mtime are compared across all four.
-    steady = (
-        len(raw) <= MAX_ASSET_BYTES
-        and _fingerprint(pre_open) == _fingerprint(at_open)
-        and _fingerprint(at_open) == _fingerprint(at_close)
-        and _fingerprint(at_close) == _fingerprint(post_close)
-        and pre_open.st_ctime_ns == post_close.st_ctime_ns
-        and at_open.st_ctime_ns == at_close.st_ctime_ns
-    )
-    if not steady:
-        raise _insufficient('context_source_changed')
-    return raw
+        raise _short('context_source_too_large')
+    descriptor = os.open(target, _OPEN_MODE)
+    with os.fdopen(descriptor, 'rb') as stream:
+        opened = os.fstat(stream.fileno())
+        _require_regular(opened)
+        data = stream.read(MAX_ASSET_BYTES + 1)
+        finished = os.fstat(stream.fileno())
+    _check_path(target)
+    if not _held_steady(data, pre_open, opened, finished, target.stat()):
+        raise _short('context_source_changed')
+    return data
+
+
+def _describe(source, root):
+    return dict(ref=source.ref, root=str(root), relative=source.relative, required=source.required)
 
 
 def _read(source):
-    """Snapshot one source: (metadata record, text or None when an optional file is absent)."""
-    root = _root(source.root)
-    if root != source.root:
-        raise _insufficient('context_root_changed')
-    target = root / source.relative
-    record = {
-        'ref': source.ref,
-        'root': str(root),
-        'relative': source.relative,
-        'required': source.required,
-    }
-    existed = False  # set once the file has been seen, so a later disappearance is a change
+    """One source's snapshot: (metadata record, its text, or None for an absent optional file)."""
+    folder = _root(source.root)
+    if source.root != folder:
+        raise _short('context_root_changed')
+    location = folder / source.relative
+    base = _describe(source, folder)
+    seen = False  # flips once the file was observed, so vanishing afterwards counts as a change
     try:
-        _check_path(target)
-        pre_open = target.stat()
-        existed = True
-        raw = _read_checked(target, pre_open)
-        text = raw.decode('utf-8', errors='strict')
-        if redact(text) != text:
-            raise _insufficient('credential_bearing_context')
+        _check_path(location)
+        first = location.stat()
+        seen = True
+        data = _read_checked(location, first)
+        text = data.decode('utf-8', errors='strict')
+        if text != redact(text):
+            raise _short('credential_bearing_context')
     except FileNotFoundError as error:
-        if existed:
-            raise _insufficient('context_source_changed') from error
-        if source.required:
-            raise _insufficient('required_context_source_missing') from error
-        return {**record, 'present': False, 'identity': None, 'hash': None}, None
-    except (AssetUnavailable, OSError, UnicodeError, RuntimeError) as error:
-        raise _insufficient('context_source_unavailable') from error
-    identity = _hash(
-        {'dev': pre_open.st_dev, 'ino': pre_open.st_ino, 'ctime_ns': pre_open.st_ctime_ns}
-    )
-    digest = hashlib.sha256(raw).hexdigest()
-    return {**record, 'present': True, 'identity': identity, 'hash': digest}, text
+        if seen:
+            raise _short('context_source_changed') from error
+        if not source.required:
+            return dict(base, present=False, identity=None, hash=None), None
+        raise _short('required_context_source_missing') from error
+    except _READ_ERRORS as error:
+        raise _short('context_source_unavailable') from error
+    marks = {'dev': first.st_dev, 'ino': first.st_ino, 'ctime_ns': first.st_ctime_ns}
+    found = dict(base, present=True, identity=_hash(marks), hash=hashlib.sha256(data).hexdigest())
+    return found, text
 
 
 def _validated_plan(sources, excluded):
-    """Check every source descriptor and return the normalised list of ContextSource."""
-    skip_keys = {value.casefold() for value in excluded}
-    plan = []
-    seen_refs, seen_paths = set(), set()
-    for source in sources:
-        if type(source) is not ContextSource or type(source.required) is not bool:
+    """Vet each source descriptor and return the normalised ContextSource list."""
+    banned = {name.casefold() for name in excluded}
+    accepted, refs_seen, places_seen = [], set(), set()
+    for item in sources:
+        if type(item) is not ContextSource or type(item.required) is not bool:
             raise ValueError('invalid_context_source')
-        ref = _ref(source.ref)
-        relative = output_path(source.relative)
-        root = _root(source.root)
-        if skip_keys & {ref.casefold(), relative.casefold()}:
+        ref = _ref(item.ref)
+        relative = output_path(item.relative)
+        root = _root(item.root)
+        folded_ref = ref.casefold()
+        if folded_ref in banned or relative.casefold() in banned:
             raise ValueError('excluded_context_source')
-        ref_key = ref.casefold()
-        location_key = str(root / relative).casefold()
-        if ref_key in seen_refs or location_key in seen_paths:
+        place = str(root / relative).casefold()
+        if folded_ref in refs_seen or place in places_seen:
             raise ValueError('duplicate_context_source')
-        seen_refs.add(ref_key)
-        seen_paths.add(location_key)
-        plan.append(ContextSource(ref, root, relative, source.required))
-    return plan
+        refs_seen.add(folded_ref)
+        places_seen.add(place)
+        accepted.append(ContextSource(ref, root, relative, item.required))
+    return accepted
 
 
 def _section(ref, text):
-    body = _ABSENT_MARK if text is None else text
-    return f'[context-source {_json({"ref": ref})}]\n{body}\n[/context-source]\n'
+    shown = _MISSING_TEXT if text is None else text
+    return '[context-source ' + _json({'ref': ref}) + ']\n' + shown + '\n[/context-source]\n'
 
 
-def capture_context(sources, *, surface: dict, complete_plan: bool, excluded_refs=()) -> dict:
-    """Snapshot a host plan, keeping every source byte and every absent optional explicit.
-
-    ``surface`` is an opaque, non-empty canonical-JSON host descriptor whose closed schema is
-    checked by the composing service. Coverage is ``complete`` only when ``complete_plan`` says
-    so: sources being present never upgrades unknown coverage.
-    """
-    plan_shape_ok = (
-        isinstance(sources, (list, tuple))
-        and 1 <= len(sources) <= MAX_CONTEXT_SOURCES
-        and type(complete_plan) is bool
-    )
-    if not plan_shape_ok:
-        raise ValueError('invalid_context_plan')
-    if not isinstance(surface, dict) or not surface:
-        raise ValueError('invalid_context_surface')
-    surface = _frozen(surface)
-    if len(_json(surface).encode('utf-8')) > MAX_PLAN_METADATA_BYTES:
-        raise ValueError('invalid_context_surface')
-    exclusions_ok = (
-        isinstance(excluded_refs, _COLLECTION_TYPES) and len(excluded_refs) <= MAX_CONTEXT_SOURCES
-    )
-    if not exclusions_ok:
+def _checked_exclusions(excluded_refs):
+    if not isinstance(excluded_refs, _EXCLUSION_KINDS) or len(excluded_refs) > MAX_CONTEXT_SOURCES:
         raise ValueError('invalid_context_exclusions')
-    excluded = [_ref(value) for value in excluded_refs]
-    if len({value.casefold() for value in excluded}) != len(excluded):
+    names = [_ref(name) for name in excluded_refs]
+    if len(names) != len({name.casefold() for name in names}):
         raise ValueError('duplicate_context_exclusion')
+    return names
 
-    plan = _validated_plan(sources, excluded)
-    plan_body = {
-        'version': 1,
-        'surface': surface,
-        'complete_plan': complete_plan,
-        'sources': [
-            {
-                'ref': entry.ref,
-                'root': str(entry.root),
-                'relative': entry.relative,
-                'required': entry.required,
-            }
-            for entry in plan
-        ],
-        'excluded_refs': sorted(excluded, key=str.casefold),
-    }
-    if redact(plan_body) != plan_body:
-        raise _insufficient('credential_bearing_context_plan')
 
-    records, sections = [], []
-    identities = set()
-    total_bytes = 0
+def _snapshot_all(plan):
+    """Read every source once, then once more, and return (records, rendered sections)."""
+    records, pieces, identities, size = [], [], set(), 0
     for entry in plan:
         record, text = _read(entry)
         if record['present']:
@@ -249,27 +226,55 @@ def capture_context(sources, *, surface: dict, complete_plan: bool, excluded_ref
                 raise ValueError('duplicate_context_source_identity')
             identities.add(record['identity'])
         records.append(record)
-        section = _section(entry.ref, text)
-        total_bytes += len(section.encode('utf-8'))
-        if total_bytes > MAX_ASSET_BYTES:
-            raise _insufficient('rendered_context_too_large')
-        sections.append(section)
-    # Look at every source once more after the whole set was read: an earlier file changing, or
-    # an optional file appearing meanwhile, must not slip through as a mixed snapshot.
-    for entry, first_look in zip(plan, records):
-        if _read(entry)[0] != first_look:
-            raise _insufficient('context_source_changed')
+        piece = _section(entry.ref, text)
+        size += len(piece.encode('utf-8'))
+        if size > MAX_ASSET_BYTES:
+            raise _short('rendered_context_too_large')
+        pieces.append(piece)
+    # A second look at all of them after the full pass: a file read earlier that changed, or an
+    # optional one that turned up in between, must not pass as a mixed snapshot.
+    for entry, earlier in zip(plan, records):
+        if earlier != _read(entry)[0]:
+            raise _short('context_source_changed')
+    return records, pieces
 
-    content = ''.join(sections)
-    baseline = {
-        'content': content,
-        'hash': hashlib.sha256(content.encode('utf-8')).hexdigest(),
-        'coverage': 'complete' if complete_plan else 'unknown',
-    }
-    return {
-        'version': 1,
-        'surface': surface,
-        'plan_hash': _hash(plan_body),
-        'sources': records,
-        'baseline_context': baseline,
-    }
+
+def capture_context(sources, *, surface: dict, complete_plan: bool, excluded_refs=()) -> dict:
+    """Snapshot a host plan with every source byte kept and every absent optional made explicit.
+
+    ``surface`` is an opaque, non-empty canonical-JSON host descriptor; the composing service
+    checks its closed schema. Coverage is ``complete`` only if ``complete_plan`` says so, since
+    sources being present never lifts unknown coverage.
+    """
+    count_ok = isinstance(sources, (list, tuple)) and 1 <= len(sources) <= MAX_CONTEXT_SOURCES
+    if not count_ok or type(complete_plan) is not bool:
+        raise ValueError('invalid_context_plan')
+    if not (isinstance(surface, dict) and surface):
+        raise ValueError('invalid_context_surface')
+    frozen_surface = _frozen(surface)
+    if len(_json(frozen_surface).encode('utf-8')) > MAX_PLAN_METADATA_BYTES:
+        raise ValueError('invalid_context_surface')
+    excluded = _checked_exclusions(excluded_refs)
+    plan = _validated_plan(sources, excluded)
+    described = [_describe(entry, entry.root) for entry in plan]
+    plan_body = dict(
+        version=1,
+        surface=frozen_surface,
+        complete_plan=complete_plan,
+        sources=described,
+        excluded_refs=sorted(excluded, key=str.casefold),
+    )
+    if plan_body != redact(plan_body):
+        raise _short('credential_bearing_context_plan')
+    records, pieces = _snapshot_all(plan)
+    content = ''.join(pieces)
+    digest = hashlib.sha256(content.encode('utf-8')).hexdigest()
+    return dict(
+        version=1,
+        surface=frozen_surface,
+        plan_hash=_hash(plan_body),
+        sources=records,
+        baseline_context=dict(
+            content=content, hash=digest, coverage='complete' if complete_plan else 'unknown'
+        ),
+    )

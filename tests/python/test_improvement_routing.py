@@ -1,158 +1,166 @@
-"""M4 routing: patches that touch only a skill's description, and the evaluator that
-replays the main chat's skill routing (skill_finder)."""
+"""Milestone 4 routing checks.
 
-from _paths import ROOT, SERVER  # noqa: F401
+Two pieces are covered: the patcher that rewrites nothing but the `description:` line of a skill,
+and the evaluator that answers "which skill would the main chat load for this request" by asking
+skill_finder the very same question.
+"""
 
 import unittest
 
-import improvement_routing as R
+import _paths  # noqa: F401  (puts server/ on sys.path)
+import improvement_routing as routing
 
 SKILL = (
     b'---\nname: Bao cao doi soat\ndescription: Lap bao cao tong hop\ngroup: Finance\n---\n'
     b'# Body\nReconcile rows.\n'
 )
 NEW_DESCRIPTION = 'Doi soat bang so lieu'
-DEFAULT_DESCRIPTIONS = {
+EMAIL_QUERY = 'viet email cho khach hang'
+BASE_DESCRIPTIONS = {
     'bao-cao': 'Lap bao cao tong hop',
     'viet-email': 'Soan thu gui khach hang',
     'lich-hop': 'Xep lich hop voi doi tac',
 }
-EMAIL_QUERY = 'viet email cho khach hang'
 
 
-def manifests(**descriptions):
-    texts = dict(DEFAULT_DESCRIPTIONS, **descriptions)
+def skill_manifests(**overrides):
+    """Three skills in group Chung; keyword arguments replace a slug's description."""
+    descriptions = {**BASE_DESCRIPTIONS, **overrides}
     return [
-        {'slug': slug, 'name': slug, 'description': text, 'group': 'Chung'}
-        for slug, text in texts.items()
+        {'slug': slug, 'name': slug, 'description': description, 'group': 'Chung'}
+        for slug, description in descriptions.items()
     ]
 
 
-def _case(query, expected, kind):
+def make_case(query, expected, kind):
     return {'query': query, 'expected': expected, 'kind': kind}
 
 
 class PatchDescriptionTests(unittest.TestCase):
     def test_only_the_description_value_changes(self):
-        patched = R.patch_description(SKILL, 'Doi soat ma hang va so tien giua hai bang')
-        head = b'---\nname: Bao cao doi soat\ndescription: "Doi soat ma hang'
-        tail = b'group: Finance\n---\n# Body\nReconcile rows.\n'
-        self.assertTrue(patched.startswith(head))
-        self.assertTrue(patched.endswith(tail))
+        result = routing.patch_description(SKILL, 'Doi soat ma hang va so tien giua hai bang')
+        self.assertTrue(
+            result.startswith(b'---\nname: Bao cao doi soat\ndescription: "Doi soat ma hang')
+        )
+        self.assertTrue(result.endswith(b'group: Finance\n---\n# Body\nReconcile rows.\n'))
 
     def test_crlf_files_keep_their_line_endings(self):
-        patched = R.patch_description(SKILL.replace(b'\n', b'\r\n'), NEW_DESCRIPTION)
-        # With every CRLF removed, no bare LF may be left over.
-        self.assertNotIn(b'\n', patched.replace(b'\r\n', b''))
-        self.assertTrue(patched.endswith(b'# Body\r\nReconcile rows.\r\n'))
+        crlf_skill = SKILL.replace(b'\n', b'\r\n')
+        result = routing.patch_description(crlf_skill, NEW_DESCRIPTION)
+        # Strip every CRLF pair: a lone LF surviving that means a line ending was rewritten.
+        self.assertNotIn(b'\n', result.replace(b'\r\n', b''))
+        self.assertTrue(result.endswith(b'# Body\r\nReconcile rows.\r\n'))
 
     def test_refuses_what_it_cannot_edit_safely(self):
-        unsafe_files = {
+        files_it_must_not_touch = {
             'missing': b'---\nname: x\n---\nBody\n',
             'block': b'---\nname: x\ndescription: |\n  long text\n---\nBody\n',
             'continued': b'---\nname: x\ndescription: first\n  second line\n---\nBody\n',
             'twice': b'---\ndescription: a\ndescription: b\n---\nBody\n',
             'no-frontmatter': b'Body only\n',
         }
-        for name, raw in unsafe_files.items():
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                R.patch_description(raw, NEW_DESCRIPTION)
-        # Empty, one past the 1,024 cap, and a trigger phrase instead of a description.
-        for bad in ('', 'x' * 1025, 'Kích hoạt khi người dùng muốn báo cáo'):
-            with self.subTest(bad=bad[:20]), self.assertRaises(ValueError):
-                R.patch_description(SKILL, bad)
+        for label, content in files_it_must_not_touch.items():
+            with self.subTest(name=label):
+                with self.assertRaises(ValueError):
+                    routing.patch_description(content, NEW_DESCRIPTION)
+        # Blank, 1,025 characters (the cap is 1,024), and a trigger phrase posing as a description.
+        rejected_values = ('', 'x' * 1025, 'Kích hoạt khi người dùng muốn báo cáo')
+        for value in rejected_values:
+            with self.subTest(bad=value[:20]):
+                with self.assertRaises(ValueError):
+                    routing.patch_description(SKILL, value)
 
 
 class RoutingEvaluatorTests(unittest.TestCase):
     def test_route_matches_lazy_router_decisions(self):
-        self.assertEqual(R.route(EMAIL_QUERY, manifests())['slug'], 'viet-email')
-        self.assertEqual(R.route('thoi tiet hom nay the nao', manifests())['action'], 'none')
+        self.assertEqual(routing.route(EMAIL_QUERY, skill_manifests())['slug'], 'viet-email')
+        weather = routing.route('thoi tiet hom nay the nao', skill_manifests())
+        self.assertEqual(weather['action'], 'none')
 
     def test_route_is_the_main_chat_decision_of_skill_finder(self):
         import skill_finder
 
-        index = skill_finder.index_from_manifests(manifests())
+        finder_index = skill_finder.index_from_manifests(skill_manifests())
         for query in (EMAIL_QUERY, 'doi soat cong no khach hang', 'thoi tiet hom nay'):
-            chat_decision = skill_finder.decision(skill_finder.choose(index, query))
-            self.assertEqual(R.route(query, manifests()), chat_decision)
-        # Only descriptions count: a body (or a learned request) is invisible to the evaluator.
-        with_bodies = [dict(item, body='x') for item in manifests()]
-        self.assertEqual(R.route(EMAIL_QUERY, with_bodies), R.route(EMAIL_QUERY, manifests()))
-        self.assertEqual(R.route(EMAIL_QUERY, manifests())['action'], 'load')
+            main_chat = skill_finder.decision(skill_finder.choose(finder_index, query))
+            self.assertEqual(routing.route(query, skill_manifests()), main_chat)
+        # The evaluator reads descriptions only, so adding a body must not move the decision.
+        plain = routing.route(EMAIL_QUERY, skill_manifests())
+        with_body = routing.route(EMAIL_QUERY, [{**m, 'body': 'x'} for m in skill_manifests()])
+        self.assertEqual(with_body, plain)
+        self.assertEqual(plain['action'], 'load')
 
     def test_labels_cover_every_outcome(self):
-        load = {'action': 'load', 'slug': 'a'}
-        nothing = {'action': 'none', 'slug': ''}
+        load_a = {'action': 'load', 'slug': 'a'}
+        no_skill = {'action': 'none', 'slug': ''}
         fallback = {'action': 'fallback', 'slug': ''}
-        offered = {'action': 'suggest', 'slug': 'b', 'suggested': ['b', 'a']}
-        preloaded = {'action': 'load', 'slug': 'b', 'suggested': ['b', 'a']}
-        table = (
-            ('a', load, 'correct'),
-            ('b', load, 'wrong_skill'),
-            ('', load, 'unnecessary'),
-            ('a', nothing, 'missed'),
-            ('', nothing, 'correct'),
-            ('a', fallback, 'deferred'),
-            ('b', offered, 'correct'),
-            ('a', offered, 'deferred'),
-            ('c', offered, 'wrong_skill'),
-            ('', offered, 'unnecessary'),
-            ('a', preloaded, 'wrong_skill'),
-        )
-        for expected, decision, label in table:
-            self.assertEqual(R.label({'expected': expected}, decision), label)
+        suggest_b = {'action': 'suggest', 'slug': 'b', 'suggested': ['b', 'a']}
+        load_b_with_list = {'action': 'load', 'slug': 'b', 'suggested': ['b', 'a']}
+        # (decision, expected slug, label the evaluator must give)
+        cases = [
+            (load_a, 'a', 'correct'),
+            (load_a, 'b', 'wrong_skill'),
+            (load_a, '', 'unnecessary'),
+            (no_skill, 'a', 'missed'),
+            (no_skill, '', 'correct'),
+            (fallback, 'a', 'deferred'),
+            (suggest_b, 'b', 'correct'),
+            (suggest_b, 'a', 'deferred'),
+            (suggest_b, 'c', 'wrong_skill'),
+            (suggest_b, '', 'unnecessary'),
+            (load_b_with_list, 'a', 'wrong_skill'),
+        ]
+        for decision, expected_slug, label in cases:
+            self.assertEqual(routing.label({'expected': expected_slug}, decision), label)
 
     def test_better_description_wins_positive_cases_without_regressions(self):
-        positives = (
-            'doi soat ma hang giua hai bang',
-            'doi soat so tien thanh toan',
-            'doi soat don hang ton kho',
-            'doi soat cong no khach hang',
-            'doi soat hoa don nha cung cap',
-        )
-        cases = [_case(query, 'bao-cao', 'positive') for query in positives]
-        cases.append(_case('thoi tiet hom nay', '', 'negative'))
-        cases.append(_case('soan thu cam on khach hang', 'viet-email', 'competing'))
-        proposed = 'Doi soat ma hang, so tien, don hang, cong no, hoa don'
-        report = R.evaluate(cases, manifests(), 'bao-cao', proposed)
+        cases = [
+            make_case('doi soat ma hang giua hai bang', 'bao-cao', 'positive'),
+            make_case('doi soat so tien thanh toan', 'bao-cao', 'positive'),
+            make_case('doi soat don hang ton kho', 'bao-cao', 'positive'),
+            make_case('doi soat cong no khach hang', 'bao-cao', 'positive'),
+            make_case('doi soat hoa don nha cung cap', 'bao-cao', 'positive'),
+            make_case('thoi tiet hom nay', '', 'negative'),
+            make_case('soan thu cam on khach hang', 'viet-email', 'competing'),
+        ]
+        candidate = 'Doi soat ma hang, so tien, don hang, cong no, hoa don'
+        report = routing.evaluate(cases, skill_manifests(), 'bao-cao', candidate)
         self.assertEqual(report['outcomes']['win'], 5)
         self.assertEqual(report['required_loss_count'], 0)
-        expected_flags = {
-            'mechanical_verdict': 'eligible',
-            'native_cli_routing': 'not_measured',
-            'business_eligibility': 'unverified',
-        }
-        for field, value in expected_flags.items():
-            self.assertEqual(report[field], value)
+        self.assertEqual(report['mechanical_verdict'], 'eligible')
+        self.assertEqual(report['native_cli_routing'], 'not_measured')
+        self.assertEqual(report['business_eligibility'], 'unverified')
 
     def test_description_that_steals_another_skill_is_rejected(self):
-        competing = _case('gui thu cam on khach hang', 'viet-email', 'competing')
-        self.assertEqual(R.route(competing['query'], manifests())['slug'], 'viet-email')
-        report = R.evaluate(
-            [competing], manifests(), 'bao-cao', 'Gui thu cam on khach hang moi tuan'
-        )
+        email_case = make_case('gui thu cam on khach hang', 'viet-email', 'competing')
+        today = routing.route(email_case['query'], skill_manifests())
+        self.assertEqual(today['slug'], 'viet-email')
+        greedy = 'Gui thu cam on khach hang moi tuan'
+        report = routing.evaluate([email_case], skill_manifests(), 'bao-cao', greedy)
         self.assertGreater(report['required_loss_count'], 0)
         self.assertEqual(report['mechanical_verdict'], 'rejected')
 
     def test_case_validation_is_closed(self):
-        good = _case('q one', '', 'negative')
-        known = {'bao-cao'}
-        bad_sets = (
+        negative = make_case('q one', '', 'negative')
+        skills = {'bao-cao'}
+        invalid_sets = (
             [],
-            [_case('q', 'bao-cao', 'negative')],
-            [_case('q', '', 'positive')],
-            [_case('q', 'unknown-skill', 'competing')],
-            [good, dict(good)],
-            [dict(good, extra=1)],
+            [make_case('q', 'bao-cao', 'negative')],
+            [make_case('q', '', 'positive')],
+            [make_case('q', 'unknown-skill', 'competing')],
+            [negative, dict(negative)],
+            [dict(negative, extra=1)],
         )
-        for bad in bad_sets:
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                R.validate_cases(bad, known)
+        for case_set in invalid_sets:
+            with self.subTest(bad=case_set):
+                with self.assertRaises(ValueError):
+                    routing.validate_cases(case_set, skills)
         with self.assertRaises(PermissionError):
-            R.evaluate([good], manifests(), 'missing-skill', 'Doi soat')
-        # A positive-only set with nothing guarding against regressions is refused.
+            routing.evaluate([negative], skill_manifests(), 'missing-skill', 'Doi soat')
+        # Positives alone leave nothing to catch a regression, so the set is refused.
+        only_positive = [make_case('q two', 'bao-cao', 'positive')]
         with self.assertRaisesRegex(ValueError, 'regression'):
-            R.validate_cases([_case('q two', 'bao-cao', 'positive')], known)
+            routing.validate_cases(only_positive, skills)
 
 
 if __name__ == '__main__':

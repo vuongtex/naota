@@ -35,6 +35,7 @@ For chat speed (toc-do-luot-chat-spec):
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import subprocess
@@ -42,7 +43,8 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import AsyncIterator, Dict, List, Optional
+from hashlib import sha256
+from typing import AsyncIterator, Optional
 
 import steer_inbox
 import turn_plan
@@ -83,9 +85,8 @@ def enabled() -> bool:
 
 def wanted(cli) -> bool:
     """True when this query is the main engine of a chat turn whose steer inbox is open."""
-    if not (enabled() and getattr(cli, 'steer', False)):
-        return False
-    inbox_id = steer_inbox.current_sid()
+    on_chat_engine = enabled() and getattr(cli, 'steer', False)
+    inbox_id = steer_inbox.current_sid() if on_chat_engine else ''
     return bool(inbox_id) and steer_inbox.INBOX.running(inbox_id)
 
 
@@ -106,8 +107,8 @@ def _toml_value(value) -> str:
     raise ValueError(f'unsupported TOML value {type(value).__name__}')
 
 
-def _flatten(prefix: str, d: dict, out: List[str]) -> None:
-    for raw_key, value in d.items():
+def _flatten(prefix: str, table: dict, into: list[str]) -> None:
+    for raw_key, value in table.items():
         key = str(raw_key)
         if not key or '.' in key:
             # Codex splits a `-c` key at every dot and keeps quotes as written (see mcp_hub,
@@ -115,12 +116,12 @@ def _flatten(prefix: str, d: dict, out: List[str]) -> None:
             raise ValueError(f'key {key!r} cannot be passed with -c')
         path = f'{prefix}.{key}' if prefix else key
         if isinstance(value, dict) and value:
-            _flatten(path, value, out)
-        else:
-            out.append(f'{path}={_toml_value(value)}')
+            _flatten(path, value, into)
+            continue
+        into.append(f'{path}={_toml_value(value)}')
 
 
-def profile_overrides(profile: Optional[str], codex_home: Path) -> List[str]:
+def profile_overrides(profile: Optional[str], codex_home: Path) -> list[str]:
     """The `-c` overrides that equal `codex -p <profile>` (app-server refuses -p). Raises Fallback
     when the profile cannot be found or read."""
     if not profile:
@@ -131,17 +132,19 @@ def profile_overrides(profile: Optional[str], codex_home: Path) -> List[str]:
         raise Fallback(f'tomllib missing: {exc}')
     for folder in (codex_home, Path.home() / '.codex'):
         candidate = folder / f'{profile}.config.toml'
-        if not candidate.is_file():
-            continue
-        try:
-            with open(candidate, 'rb') as handle:
-                settings = tomllib.load(handle) or {}
-            flat: List[str] = []
-            _flatten('', settings, flat)
-        except Exception as exc:
-            raise Fallback(f'profile {candidate.name}: {type(exc).__name__}: {exc}')
-        return flat
+        if candidate.is_file():
+            return _read_profile(candidate, tomllib)
     raise Fallback(f'profile {profile!r} not found')
+
+
+def _read_profile(path: Path, tomllib) -> list[str]:
+    flat: list[str] = []
+    try:
+        with open(path, 'rb') as handle:
+            _flatten('', tomllib.load(handle) or {}, flat)
+    except Exception as exc:
+        raise Fallback(f'profile {path.name}: {type(exc).__name__}: {exc}')
+    return flat
 
 
 # ---- app-server items in the `codex exec --json` shape ----
@@ -222,11 +225,11 @@ class _PipeClient:
 
     _PARK_LIMIT = 500
 
-    def __init__(self, proc, loop: asyncio.AbstractEventLoop):
-        self.child = proc
-        self.listener = loop
+    def __init__(self, child, listener: asyncio.AbstractEventLoop):
+        self.child = child
+        self.listener = listener
         self.lines: asyncio.Queue = asyncio.Queue()
-        self.err_tail: List[str] = []
+        self.err_tail: list[str] = []
         self._last_id = 0
         self._guard = threading.Lock()
         # Lines that arrived while no turn was listening (a warm process between turns).
@@ -273,60 +276,63 @@ class _PipeClient:
         return True
 
     def _pump_stdout(self):
-        try:
+        with contextlib.suppress(Exception):
             for raw in self.child.stdout:
                 text = raw.strip()
                 if text and not self._push(text):
                     return
-        except Exception:
-            pass
         self._push(None)  # end of file
 
     def _pump_stderr(self):
-        try:
+        with contextlib.suppress(Exception):
             for raw in self.child.stderr:
                 text = raw.rstrip()
-                if not text:
-                    continue
-                self.err_tail.append(text)
-                del self.err_tail[:-200]
-        except Exception:
-            pass
+                if text:
+                    self.err_tail.append(text)
+                    del self.err_tail[:-200]
 
     def _send_line(self, payload: str) -> None:
         self.child.stdin.write(payload + '\n')
         self.child.stdin.flush()
 
     def send(self, method: str, params: dict, notify: bool = False) -> int:
+        """Write one message; a request (not `notify`) gets the next id, which is returned."""
         message = {'method': method, 'params': params}
-        request_id = 0
         with self._guard:
-            if not notify:
-                self._last_id += 1
-                request_id = self._last_id
+            self._last_id += 0 if notify else 1
+            request_id = 0 if notify else self._last_id
+            if request_id:
                 message['id'] = request_id
             self._send_line(json.dumps(message, ensure_ascii=False))
         return request_id
 
-    def reply(self, mid, error: str) -> None:
+    def reply(self, request_id, error: str) -> None:
+        refusal = {'id': request_id, 'error': {'code': -32601, 'message': error}}
         with self._guard:
-            self._send_line(json.dumps({'id': mid, 'error': {'code': -32601, 'message': error}}))
+            self._send_line(json.dumps(refusal))
+
+
+_UNREADABLE = object()
+
+
+def _decode(raw: str):
+    """The JSON in one line of output, or `_UNREADABLE` for a line that is not JSON."""
+    try:
+        return json.loads(raw)
+    except Exception:
+        return _UNREADABLE
 
 
 async def _call(rpc: _PipeClient, method: str, params: dict, deadline: float, seen: list) -> dict:
     """Send a request and wait for its answer; notifications arriving meanwhile go into `seen`."""
     request_id = rpc.send(method, params)
-    while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise Fallback(f'{method}: no answer')
-        line = await asyncio.wait_for(rpc.lines.get(), timeout=remaining)
-        if line is None:
+    while (remaining := deadline - time.monotonic()) > 0:
+        raw = await asyncio.wait_for(rpc.lines.get(), timeout=remaining)
+        if raw is None:
             last_words = ' | '.join(rpc.err_tail[-3:])[:300]
             raise Fallback(f'{method}: app-server exited ({last_words})')
-        try:
-            message = json.loads(line)
-        except Exception:
+        message = _decode(raw)
+        if message is _UNREADABLE:
             continue
         is_request = 'method' in message
         if message.get('id') == request_id and not is_request:
@@ -335,8 +341,9 @@ async def _call(rpc: _PipeClient, method: str, params: dict, deadline: float, se
             return message.get('result') or {}
         if is_request and 'id' in message:
             rpc.reply(message['id'], _REFUSAL)
-            continue
-        seen.append(line)
+        else:
+            seen.append(raw)
+    raise Fallback(f'{method}: no answer')
 
 
 async def _handshake(rpc: _PipeClient, deadline: float, seen: list) -> None:
@@ -349,9 +356,8 @@ def _thread_params(cli, start: bool = False) -> dict:
         'cwd': cli.cwd,
         'approvalPolicy': 'never',
         'sandbox': cli.sandbox or 'danger-full-access',
+        **({'model': cli.model} if cli.model else {}),
     }
-    if cli.model:
-        params['model'] = cli.model
     instructions = (cli.instructions or '').strip()
     if start and instructions:
         # Sent once per thread. A resumed thread has them already: from its own thread/start, or,
@@ -395,19 +401,15 @@ class CodexHandle(warm_pool.Handle):
 def _close_proc(proc) -> None:
     """End the process the way `codex exec` ends: close stdin, so background commands keep their
     process group, then reap it on a side thread."""
-    try:
+    with contextlib.suppress(Exception):
         proc.stdin.close()
-    except Exception:
-        pass
 
-    def reap(target=proc):
-        try:
-            target.wait(timeout=10)
-        except Exception:
-            try:
-                target.terminate()
-            except Exception:
-                pass
+    def reap():
+        with contextlib.suppress(Exception):
+            proc.wait(timeout=10)
+            return
+        with contextlib.suppress(Exception):
+            proc.terminate()
 
     threading.Thread(target=reap, daemon=True).start()
 
@@ -415,40 +417,41 @@ def _close_proc(proc) -> None:
 # Threads that received the system prompt as developerInstructions, newest last.
 _INSTR_FILE = 'codex_instr_threads.json'
 _INSTR_MAX = 2000
-_instr_lock = threading.Lock()
+_INSTR_GUARD = threading.Lock()
 
 
 def _instr_path() -> Path:
-    from config import STATE_DIR
+    import config
 
-    return Path(STATE_DIR) / _INSTR_FILE
+    return Path(config.STATE_DIR) / _INSTR_FILE
 
 
-def _instr_threads() -> List[str]:
-    try:
+def _instr_threads() -> list[str]:
+    with contextlib.suppress(Exception):
         stored = json.loads(_instr_path().read_text(encoding='utf-8'))
-    except Exception:
-        return []
-    return [str(entry) for entry in stored] if isinstance(stored, list) else []
+        return [str(entry) for entry in stored] if isinstance(stored, list) else []
+    return []
 
 
 def mark_instructions(thread_id: str) -> None:
     """Record that this thread got the system prompt as developerInstructions at thread/start."""
-    if not thread_id:
-        return
-    with _instr_lock:
-        remembered = [known for known in _instr_threads() if known != thread_id]
-        remembered.append(thread_id)
-        try:
-            target = _instr_path()
-            target.parent.mkdir(parents=True, exist_ok=True)
-            staging = target.with_suffix('.tmp')
-            staging.write_text(json.dumps(remembered[-_INSTR_MAX:]), encoding='utf-8')
-            os.replace(staging, target)
-        except Exception as exc:  # noqa: BLE001 - at worst the next turn sends the prompt again
-            print(
-                f'[codex steer] cannot record instructions of {thread_id}: {exc}', file=sys.stderr
-            )
+    if thread_id:
+        with _INSTR_GUARD:
+            _remember_instructed(thread_id)
+
+
+def _remember_instructed(thread_id: str) -> None:
+    """Move `thread_id` to the end of the stored list. The caller holds `_INSTR_GUARD`."""
+    remembered = [known for known in _instr_threads() if known != thread_id]
+    remembered.append(thread_id)
+    try:
+        target = _instr_path()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staging = target.with_suffix('.tmp')
+        staging.write_text(json.dumps(remembered[-_INSTR_MAX:]), encoding='utf-8')
+        os.replace(staging, target)
+    except Exception as exc:  # noqa: BLE001 - at worst the next turn sends the prompt again
+        print(f'[codex steer] cannot record instructions of {thread_id}: {exc}', file=sys.stderr)
 
 
 def carries_instructions(thread_id: str) -> bool:
@@ -458,39 +461,33 @@ def carries_instructions(thread_id: str) -> bool:
     return bool(thread_id) and thread_id in _instr_threads()
 
 
-def _stat(p) -> str:
-    try:
-        info = os.stat(p)
-    except OSError:
-        return '-'
-    return f'{info.st_size}:{info.st_mtime_ns}'
+def _stat(path) -> str:
+    """Size and mtime of a file, '-' when it cannot be read."""
+    with contextlib.suppress(OSError):
+        info = os.stat(path)
+        return f'{info.st_size}:{info.st_mtime_ns}'
+    return '-'
 
 
-def _codex_account(home: str) -> str:
+def _codex_account(codex_home: str) -> str:
     """Who Codex is signed in as. Not the file's stat: Naota rewrites auth.json every turn when it
     holds the ChatGPT tokens (openai_oauth.write_codex_auth stamps last_refresh), and a refreshed
     token is still the same account."""
-    try:
-        with open(os.path.join(home, 'auth.json'), encoding='utf-8') as handle:
+    with contextlib.suppress(Exception):
+        with open(os.path.join(codex_home, 'auth.json'), encoding='utf-8') as handle:
             auth = json.load(handle) or {}
         account = (auth.get('tokens') or {}).get('account_id')
         return str(account or ('api-key' if auth.get('OPENAI_API_KEY') else ''))
-    except Exception:
-        return '-'
+    return '-'
 
 
-def _fingerprint(cli, args: List[str]) -> str:
+def _fingerprint(cli, args: list[str]) -> str:
     """What the warm process was opened with. The thread id is part of it, so a rotated or reset
     thread runs cold."""
-    import hashlib
-
     import claude_cli as cc
 
-    try:
-        info = os.stat(cli.cli_path)
-        binary = f'{cli.cli_path}:{info.st_size}:{info.st_mtime_ns}'
-    except OSError:
-        binary = str(cli.cli_path)
+    binary_stat = _stat(cli.cli_path)
+    binary = str(cli.cli_path) if binary_stat == '-' else f'{cli.cli_path}:{binary_stat}'
     # The hub turn key changes with every lane, so it stays out: a pooled slot keeps its own lane.
     stable_args = [
         arg for arg in args if not arg.startswith('mcp_servers.naota.http_headers.X-Naota-Turn')
@@ -510,10 +507,10 @@ def _fingerprint(cli, args: List[str]) -> str:
         _stat(os.path.join(home, 'config.toml')),
     ]
     raw = json.dumps(described, ensure_ascii=False)
-    return hashlib.sha256(raw.encode('utf-8')).hexdigest()
+    return sha256(raw.encode('utf-8')).hexdigest()
 
 
-def _args(cli, turn_key: Optional[str]) -> List[str]:
+def _args(cli, turn_key: Optional[str]) -> list[str]:
     """argv for app-server. `turn_key` is the `-c` value with the hub turn key (a lane's fixed key
     on a warm process)."""
     import claude_cli as cc
@@ -524,9 +521,8 @@ def _args(cli, turn_key: Optional[str]) -> List[str]:
         *profile_overrides(cli.profile, home),
         *(cli.extra_config or []),
         *cc.codex_windows_sandbox_config(cli.sandbox, account_home),
+        *([turn_key] if turn_key else []),
     ]
-    if turn_key:
-        settings.append(turn_key)
     if (cli.transport or cc.codex_transport()) == 'http':
         settings.extend(cc.codex_http_config())
     argv = [cli.cli_path]
@@ -537,25 +533,35 @@ def _args(cli, turn_key: Optional[str]) -> List[str]:
 
 
 def _turn_key(cli, lane) -> Optional[str]:
+    """The `-c` setting carrying the hub turn key: the lane's own key, or the current turn's."""
     if not cli.hub_turn:
         return None
-    try:
+    with contextlib.suppress(Exception):
         import turn_context
 
-        if lane is None:
-            return turn_context.codex_override()
-        return f'{turn_context.CODEX_HEADER_KEY}="{lane.key}"'
-    except Exception:
-        return None
+        if lane is not None:
+            return f'{turn_context.CODEX_HEADER_KEY}="{lane.key}"'
+        return turn_context.codex_override()
+    return None
 
 
-def _spawn(args: List[str], cwd: str, acct_home, tag: str = ''):
+def _lane_args(cli, lane) -> list[str]:
+    """argv for a process that talks to the hub through `lane`. A lane whose arguments cannot be
+    built (an unreadable profile raises Fallback) is closed before the error goes on."""
+    try:
+        return _args(cli, _turn_key(cli, lane))
+    except BaseException:
+        if lane is not None:
+            lane.close()
+        raise
+
+
+def _spawn(args: list[str], cwd: str, acct_home, tag: str = ''):
     import claude_cli as cc
 
     env = cc.codex_env(acct_home)
-    if tag:
-        # Whatever its commands leave running can then be adopted (tien_trinh_nen.ENV_MARK).
-        env = cc._mark_env(env, tag)
+    # With a mark, whatever its commands leave running can be adopted (tien_trinh_nen.ENV_MARK).
+    env = cc._mark_env(env, tag) if tag else env
     on_windows = os.name == 'nt'
     return subprocess.Popen(
         args,
@@ -576,21 +582,17 @@ def _spawn(args: List[str], cwd: str, acct_home, tag: str = ''):
 def _note_turn_mark(tag) -> None:
     # A warm app-server carries its conversation's mark from when it started; this turn still has
     # to be found by it.
-    try:
+    with contextlib.suppress(Exception):
         import tien_trinh_nen
 
         tien_trinh_nen.note_mark(tag, tien_trinh_nen.mark_for(tag))
-    except Exception:  # noqa: BLE001
-        pass
 
 
 def _record_group(tag, pid) -> None:
-    try:
+    with contextlib.suppress(Exception):
         import tien_trinh_nen
 
         tien_trinh_nen.ghi_nhom(tag, pid)
-    except Exception:
-        pass
 
 
 async def _start_on_warm(pooled, prompt: str, loop) -> tuple:
@@ -695,12 +697,11 @@ class _TurnStream:
             plan = turn_plan.from_codex_notification(params)
             return [plan] if plan else []
         if method == 'account/rateLimits/updated':
-            try:  # the plan's 5-hour and weekly meters, for the composer ring
+            # The plan's 5-hour and weekly meters, for the composer ring.
+            with contextlib.suppress(Exception):
                 import plan_limits
 
                 plan_limits.ghi_codex(params)
-            except Exception:  # noqa: BLE001
-                pass
             return []
         if method == 'thread/tokenUsage/updated':
             if params.get('turnId') == self.turn_id:
@@ -871,8 +872,9 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
     """One chat turn on `codex app-server`, yielding CodexCLI's event dicts. Raises Fallback before
     yielding anything when the turn cannot start there."""
     import claude_cli as cc
+    import claude_sdk_engine
     import localefmt
-    from claude_sdk_engine import tran_watchdog
+    import subscription_usage
 
     inbox_id = steer_inbox.current_sid()
     account_home = getattr(cli, 'codex_home', None)
@@ -882,16 +884,11 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
         # A thread from before the warm path keeps its rules in front of every message.
         prompt = cli.instructions.strip() + '\n\n' + prompt
     hub_lane = turn_lane.Lane() if pool_key else None
-    try:
-        argv = _args(cli, _turn_key(cli, hub_lane))  # an unreadable profile raises Fallback here
-    except BaseException:
-        if hub_lane is not None:
-            hub_lane.close()
-        raise
+    argv = _lane_args(cli, hub_lane)
     opened_with = _fingerprint(cli, argv) if pool_key else ''
-    resume_requested = bool(cli.session_id)
+    resuming = bool(cli.session_id)
     started_at = time.time()
-    loop = asyncio.get_running_loop()
+    event_loop = asyncio.get_running_loop()
     pool_note: dict = {}
     pooled = None
     if pool_key and cli.session_id:
@@ -908,18 +905,14 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
             hub_lane.close()
         warm = pooled.handle
         child, pipe, hub_lane, thread_id = warm.proc, warm.rpc, warm.lane, warm.thread_id
-        turn_id, early_lines = await _start_on_warm(pooled, prompt, loop)
+        turn_id, early_lines = await _start_on_warm(pooled, prompt, event_loop)
         if not turn_id:
             warm_pool.POOL.release(pooled, keep=False)
             pooled = None
             child = pipe = None
             early_lines = []
             hub_lane = turn_lane.Lane()
-            try:
-                argv = _args(cli, _turn_key(cli, hub_lane))
-            except BaseException:
-                hub_lane.close()
-                raise
+            argv = _lane_args(cli, hub_lane)
     if child is None:
         if hub_lane is not None:
             hub_lane.attach()
@@ -929,7 +922,7 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
             if hub_lane is not None:
                 hub_lane.close()
             raise Fallback(f'spawn: {type(exc).__name__}: {exc}')
-        pipe = _PipeClient(child, loop)
+        pipe = _PipeClient(child, event_loop)
         pipe.outlives_turn = bool(pool_key)
         if not pool_key:
             # One process per turn, as before, so its group is recorded now. A turn that may keep
@@ -939,7 +932,7 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
     with cc._PROC_LOCK:
         cc._ACTIVE_PROCS[child] = cli.tag
     turn_open = False
-    keep = False
+    reusable = False
     stream = None
     try:
         if not turn_id:
@@ -951,22 +944,13 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
             opening['cold'] = pool_note.get('cold')
         yield opening
 
-        idle_cap = tran_watchdog('NAOTA_CLAUDE_IDLE_TIMEOUT', '0')
-        tool_cap = tran_watchdog('NAOTA_CLAUDE_TOOL_TIMEOUT', '0')
-        from subscription_usage import CodexUsage
-
-        if pooled:
-            baseline = getattr(pooled.handle, 'usage_total', None)
-        else:
-            baseline = getattr(cli, '_usage_total', None)
-        if not resume_requested:
-            baseline = {'input': 0, 'cache': 0, 'output': 0}
-        stream = _TurnStream(
-            cli, thread_id, turn_id, CodexUsage(baseline), resume_requested, started_at
-        )
+        idle_cap = claude_sdk_engine.tran_watchdog('NAOTA_CLAUDE_IDLE_TIMEOUT', '0')
+        tool_cap = claude_sdk_engine.tran_watchdog('NAOTA_CLAUDE_TOOL_TIMEOUT', '0')
+        usage = subscription_usage.CodexUsage(_usage_start(cli, pooled, resuming))
+        stream = _TurnStream(cli, thread_id, turn_id, usage, resuming, started_at)
         last_heard = time.monotonic()
         # steer request id -> the inbox items it carried, put back if Codex refuses them
-        steering: Dict[int, list] = {}
+        steering: dict[int, list] = {}
         backlog = list(early_lines)
 
         while True:
@@ -986,10 +970,10 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
             if stream.done and (not steering or time.monotonic() > stream.grace_until):
                 break
             if backlog:
-                line = backlog.pop(0)
+                raw = backlog.pop(0)
             else:
                 try:
-                    line = await asyncio.wait_for(pipe.lines.get(), timeout=_INBOX_POLL_S)
+                    raw = await asyncio.wait_for(pipe.lines.get(), timeout=_INBOX_POLL_S)
                 except asyncio.TimeoutError:
                     limit, cause = (tool_cap, 'tool') if stream.tools_running else (idle_cap, 'im')
                     if limit and time.monotonic() - last_heard > limit and not stream.done:
@@ -997,7 +981,7 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
                         yield {'type': 'error', 'content': _silence_message(limit, cause)}
                         return
                     continue
-            if line is None:  # app-server is gone
+            if raw is None:  # app-server is gone
                 if not stream.done:
                     code = child.poll()
                     if code is not None and code > 0:
@@ -1014,11 +998,10 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
                         yield {'type': 'error', 'content': 'Codex: ' + reason}
                 break
             last_heard = time.monotonic()
-            if not stream.sandbox_broken and cc._SANDBOX_HONG.search(line):
+            if not stream.sandbox_broken and cc._SANDBOX_HONG.search(raw):
                 stream.sandbox_broken = True
-            try:
-                message = json.loads(line)
-            except Exception:
+            message = _decode(raw)
+            if message is _UNREADABLE:
                 continue
             method = message.get('method')
             if not method and 'id' in message:  # an answer to one of our requests
@@ -1040,7 +1023,7 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
         # Keep the process only after a clean, finished turn that ran no shell command. A command
         # may have left something running: on POSIX only the old hand-back lets tien_trinh_nen
         # adopt it, and on Windows a later Stop (taskkill /T on the warm process) would kill it.
-        keep = (
+        reusable = (
             bool(pool_key)
             and stream.done
             and stream.status == 'completed'
@@ -1059,7 +1042,7 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
         if hub_lane is not None:
             hub_lane.detach()
         handed_off = False
-        if keep:
+        if reusable:
             pipe.detach()
             current = _fingerprint(cli, argv)  # the session id is this thread now
             if pooled is not None:
@@ -1091,7 +1074,16 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
                 hub_lane.close()
 
 
-def _recipe(cli, base_argv: List[str], acct_home, thread_id: str):
+def _usage_start(cli, pooled, resuming: bool):
+    """The token tally a turn counts from: zero on a new thread, else what the last turn left."""
+    if not resuming:
+        return {'input': 0, 'cache': 0, 'output': 0}
+    if pooled:
+        return getattr(pooled.handle, 'usage_total', None)
+    return getattr(cli, '_usage_total', None)
+
+
+def _recipe(cli, base_argv: list[str], acct_home, thread_id: str):
     """How to reopen this process ahead of the next turn: same argv, same thread, resumed. The
     instructions live on the thread."""
     import turn_context
@@ -1116,10 +1108,10 @@ def _recipe(cli, base_argv: List[str], acct_home, thread_id: str):
         child = _spawn(launch_argv, workdir, acct_home, tag)
         pipe = _PipeClient(child, asyncio.get_running_loop())
         pipe.outlives_turn = True
+        give_up_at = time.monotonic() + START_TIMEOUT_S
         try:
-            deadline = time.monotonic() + START_TIMEOUT_S
-            await _handshake(pipe, deadline, [])
-            await _call(pipe, 'thread/resume', resume_request, deadline, [])
+            await _handshake(pipe, give_up_at, [])
+            await _call(pipe, 'thread/resume', resume_request, give_up_at, [])
         except BaseException:
             _close_proc(child)
             if hub_lane is not None:

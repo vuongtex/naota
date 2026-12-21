@@ -1,5 +1,6 @@
-"""Owner-only M0 metadata routes, loaded lazily. Trials and conditional activation are not
-wired up here."""
+"""Improvement metadata routes (M0) that only the brain owner may call, imported on demand.
+
+Nothing here runs trials or activates a candidate conditionally."""
 
 from __future__ import annotations
 
@@ -17,88 +18,94 @@ from improvement_blobs import AssetUnavailable
 from improvement_store import ConflictError, SchemaError
 from resonance_store import Principal
 
-# `manual_apply`: the owner may apply an authorized candidate to one assistant chat (M2E).
-# `activation` stays False because no conditional or automatic activation exists.
+# `manual_apply` (M2E): the owner can hand an authorized candidate to one assistant chat.
+# `activation` is False on purpose: no conditional or automatic activation is built.
 CAPABILITIES = {'capture': True, 'trial': False, 'activation': False, 'manual_apply': True}
 
-# Failures a route turns into a JSON error instead of a crash.
+# Errors a route answers with JSON rather than letting the request crash.
 _HANDLED = (ValueError, PermissionError, AssetUnavailable, SchemaError, OSError)
-# Failures whose text is a host-defined code that is safe to echo back.
+# Errors whose message is a code the host wrote itself, so it may be returned to the client.
 _CODED = (ValueError, PermissionError, AssetUnavailable, SchemaError)
 _POLICY_MODES = ('off', 'suggest')
 _NO_POLICY = {'mode': 'suggest', 'version': 0}
+_EVENT_KEY_LENGTH = range(8, 161)
 
 
 @dataclass
 class ImprovementApiDeps:
-    read_store: Callable
-    write_store: Callable
+    read_store: Callable[[], object]
+    write_store: Callable[[], object]
     resolve_brain: Callable[[str], str]
     agent_key: Callable[[str, str], str] = lambda root, slug: ''
 
 
-def strict_brain(value: str, *, default_root: Path, brains_root: Path) -> str:
-    """Resolve a brain the caller named explicitly, without the chat's fallback."""
-    name = str(value or '').strip()
-    if name == 'brain':
-        folder = Path(default_root)
+def _plain_folder_name(name):
+    return bool(name) and name not in ('.', '..') and not any(ch in name for ch in '/\\:')
+
+
+def strict_brain(value: str, *, default_root: Path | str, brains_root: Path | str) -> str:
+    """Turn the brain the caller named into its real folder; the chat fallback never applies."""
+    requested = str(value or '').strip()
+    if requested == 'brain':
+        candidate = Path(default_root)
     else:
-        name = name.removeprefix('path:')
-        folder = Path(name)
-        if not folder.is_absolute():
-            plain = name and name not in ('.', '..') and not any(c in name for c in '/\\:')
-            if not plain:
+        requested = requested.removeprefix('path:')
+        candidate = Path(requested)
+        if not candidate.is_absolute():
+            if not _plain_folder_name(requested):
                 raise ValueError('unknown_brain')
-            folder = Path(brains_root) / name
-    if not folder.is_dir():
+            candidate = Path(brains_root) / requested
+    if not candidate.is_dir():
         raise ValueError('unknown_brain')
-    return str(folder.resolve(strict=True))
+    return str(candidate.resolve(strict=True))
 
 
 async def _body(request: Request, required: set[str], optional: set[str] | None = None) -> dict:
     try:
-        data = await request.json()
-    except Exception as error:
-        raise ValueError('invalid_json') from error
-    if not isinstance(data, dict):
+        payload = await request.json()
+    except Exception as exc:
+        raise ValueError('invalid_json') from exc
+    if not isinstance(payload, dict):
         raise ValueError('invalid_fields')
-    allowed = required | (optional or set())
-    if not required.issubset(data) or set(data) - allowed:
+    keys = set(payload)
+    if not required <= keys or keys - required - (optional or set()):
         raise ValueError('invalid_fields')
-    key = data.get('event_key')
-    if not isinstance(key, str) or not 8 <= len(key) <= 160:
+    event_key = payload.get('event_key')
+    if not isinstance(event_key, str) or len(event_key) not in _EVENT_KEY_LENGTH:
         raise ValueError('invalid_event_key')
-    return data
+    return payload
 
 
 def _status_and_text(error: Exception):
     if isinstance(error, ConflictError):
-        return 409, localefmt.chu(
+        message = localefmt.chu(
             'Phiên bản đã đổi. Hãy tải lại trước khi quyết định.',
             'The version changed. Refresh before deciding.',
         )
+        return 409, message
     if isinstance(error, PermissionError):
-        status = 404 if str(error).endswith('unavailable') else 403
-        return status, localefmt.chu(
+        message = localefmt.chu(
             'Không thể thực hiện trong phạm vi hiện tại.', 'Unavailable in the current scope.'
         )
+        return (404 if str(error).endswith('unavailable') else 403), message
     if isinstance(error, (AssetUnavailable, SchemaError, OSError)):
-        return 503, localefmt.chu(
+        message = localefmt.chu(
             'Chưa đọc được dữ liệu cải tiến. Hãy thử lại.',
             'Improvement data is unavailable. Try again.',
         )
-    status = 404 if str(error) == 'unknown_brain' else 422
-    return status, localefmt.chu(
+        return 503, message
+    message = localefmt.chu(
         'Thông tin cải tiến hoặc bộ não chưa hợp lệ.',
         'Invalid improvement data or brain selection.',
     )
+    return (404 if str(error) == 'unknown_brain' else 422), message
 
 
-def _error(error: Exception):
+def _error(error: Exception) -> JSONResponse:
     status, text = _status_and_text(error)
-    # Only host-defined codes go out, never source bytes or storage paths.
-    reason = str(error) if isinstance(error, _CODED) else 'storage_unavailable'
-    return JSONResponse({'ok': False, 'error': text, 'reason': reason}, status_code=status)
+    # The reason is always a host code; source bytes and storage paths never leave the server.
+    code = str(error) if isinstance(error, _CODED) else 'storage_unavailable'
+    return JSONResponse({'ok': False, 'error': text, 'reason': code}, status_code=status)
 
 
 def _in_thread(fn, *args, **kwargs):
@@ -106,120 +113,121 @@ def _in_thread(fn, *args, **kwargs):
 
 
 def register(app, deps: ImprovementApiDeps):
-    async def owner(brain: str):
-        root = await _in_thread(deps.resolve_brain, brain)
-        return Principal('owner', 'owner', root)
+    async def owner_of(brain):
+        brain_root = await _in_thread(deps.resolve_brain, brain)
+        return Principal('owner', 'owner', brain_root)
 
-    async def read_policy(principal):
-        store = await _in_thread(deps.read_store)
-        if not store:
-            return dict(_NO_POLICY), store
-        return await _in_thread(store.get_policy, principal), store
+    async def policy_and_store(principal):
+        reader = await _in_thread(deps.read_store)
+        if not reader:
+            return dict(_NO_POLICY), reader
+        return await _in_thread(reader.get_policy, principal), reader
 
-    async def as_owner(brain, work):
-        # Every route acts for the owner of the named brain; failures become JSON errors.
+    async def run_for_owner(brain, handler):
+        # Each route speaks for the owner of the named brain; known failures become JSON.
         try:
-            principal = await owner(brain)
-            return await work(principal)
-        except _HANDLED as error:
-            return _error(error)
+            return await handler(await owner_of(brain))
+        except _HANDLED as exc:
+            return _error(exc)
 
-    def with_capabilities(policy):
+    def policy_reply(policy):
         return {'ok': True, 'policy': policy, 'capabilities': dict(CAPABILITIES)}
 
     @app.get('/improvement-policy')
     async def improvement_policy(brain: str = 'brain'):
-        async def work(principal):
-            policy, _ = await read_policy(principal)
-            return with_capabilities(policy)
+        async def handler(principal):
+            current, _store = await policy_and_store(principal)
+            return policy_reply(current)
 
-        return await as_owner(brain, work)
+        return await run_for_owner(brain, handler)
 
     @app.put('/improvement-policy')
     async def improvement_set_policy(request: Request, brain: str = 'brain'):
-        async def work(principal):
-            data = await _body(request, {'mode', 'expected_version', 'event_key'})
-            if data['mode'] not in _POLICY_MODES or type(data['expected_version']) is not int:
+        async def handler(principal):
+            fields = await _body(request, {'mode', 'expected_version', 'event_key'})
+            version = fields['expected_version']
+            if fields['mode'] not in _POLICY_MODES or type(version) is not int:
                 raise ValueError('unsupported_improvement_policy')
-            store = await _in_thread(deps.write_store)
-            policy = await _in_thread(
-                store.set_policy,
+            writer = await _in_thread(deps.write_store)
+            updated = await _in_thread(
+                writer.set_policy,
                 principal,
-                data['mode'],
-                expected_version=data['expected_version'],
-                event_key=data['event_key'],
+                fields['mode'],
+                expected_version=version,
+                event_key=fields['event_key'],
             )
-            return with_capabilities(policy)
+            return policy_reply(updated)
 
-        return await as_owner(brain, work)
+        return await run_for_owner(brain, handler)
 
     @app.get('/improvement-targets')
     async def improvement_targets(brain: str = 'brain'):
-        async def work(principal):
-            _, store = await read_policy(principal)
-            found = await _in_thread(store.targets, principal) if store else []
-            return {'ok': True, 'targets': found}
+        async def handler(principal):
+            _policy, reader = await policy_and_store(principal)
+            listed = await _in_thread(reader.targets, principal) if reader else []
+            return {'ok': True, 'targets': listed}
 
-        return await as_owner(brain, work)
+        return await run_for_owner(brain, handler)
 
     @app.post('/improvement-targets/capture')
     async def improvement_capture(request: Request, brain: str = 'brain'):
-        async def work(principal):
-            data = await _body(request, {'kind', 'slug', 'event_key'}, {'expected_generation'})
-            policy, _ = await read_policy(principal)
-            if policy['mode'] == 'off':
+        async def handler(principal):
+            fields = await _body(request, {'kind', 'slug', 'event_key'}, {'expected_generation'})
+            current, _store = await policy_and_store(principal)
+            if current['mode'] == 'off':
                 raise PermissionError('improvement_disabled')
-            root = principal.brain_id
+            brain_root = principal.brain_id
+            slug = fields['slug']
             source, content = await _in_thread(
                 capture_source,
-                Path(root),
-                data['kind'],
-                data['slug'],
-                agent_identity=lambda: deps.agent_key(root, data['slug']),
+                Path(brain_root),
+                fields['kind'],
+                slug,
+                agent_identity=lambda: deps.agent_key(brain_root, slug),
             )
-            store = await _in_thread(deps.write_store)
-            captured = await _in_thread(
-                store.capture,
+            writer = await _in_thread(deps.write_store)
+            record = await _in_thread(
+                writer.capture,
                 principal,
                 source,
                 content,
-                event_key=data['event_key'],
-                expected_generation=data.get('expected_generation'),
+                event_key=fields['event_key'],
+                expected_generation=fields.get('expected_generation'),
             )
-            return {'ok': True, 'capture': captured}
+            return {'ok': True, 'capture': record}
 
-        return await as_owner(brain, work)
+        return await run_for_owner(brain, handler)
 
     @app.get('/improvement-targets/{target_id}/revisions')
     async def improvement_revisions(target_id: str, brain: str = 'brain'):
-        async def work(principal):
-            _, store = await read_policy(principal)
-            if store is None:
+        async def handler(principal):
+            _policy, reader = await policy_and_store(principal)
+            if reader is None:
                 raise PermissionError('target_unavailable')
-            history = await _in_thread(store.revisions, principal, target_id)
-            return {'ok': True, 'revisions': history}
+            listed = await _in_thread(reader.revisions, principal, target_id)
+            return {'ok': True, 'revisions': listed}
 
-        return await as_owner(brain, work)
+        return await run_for_owner(brain, handler)
 
     @app.post('/improvement-targets/{target_id}/retire')
     async def improvement_retire(target_id: str, request: Request, brain: str = 'brain'):
-        async def work(principal):
-            data = await _body(request, {'expected_generation', 'event_key'})
+        async def handler(principal):
+            fields = await _body(request, {'expected_generation', 'event_key'})
             reader = await _in_thread(deps.read_store)
             if reader is None:
                 raise PermissionError('target_unavailable')
-            # Reading the revisions first proves the target exists for this owner.
+            # Listing the revisions first proves this owner can see the target at all.
             await _in_thread(reader.revisions, principal, target_id)
             writer = await _in_thread(deps.write_store)
-            retired = await _in_thread(
+            record = await _in_thread(
                 writer.retire,
                 principal,
                 target_id,
-                expected_generation=data['expected_generation'],
-                event_key=data['event_key'],
+                expected_generation=fields['expected_generation'],
+                event_key=fields['event_key'],
             )
-            return {'ok': True, 'target': retired}
+            return {'ok': True, 'target': record}
 
-        return await as_owner(brain, work)
+        return await run_for_owner(brain, handler)
 
     return deps

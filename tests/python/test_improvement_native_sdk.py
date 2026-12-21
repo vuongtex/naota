@@ -1,8 +1,9 @@
-"""The native SDK owner, driven through fake capture and IO plus the real local SDK builder.
+"""The native SDK owner, exercised with a fake capture and fake IO on top of the real local SDK
+builder.
 
-No account is signed in and no real Claude client runs. Other test files borrow pin(),
-Capture and the NativeSDKTests setup helpers, so those keep their names, and the
-borrowed helpers only call module-level functions.
+Nobody is signed in and no real Claude client is started. Other test files reuse pin(),
+Capture and the setup helpers of NativeSDKTests, so those names stay. The reused helpers
+call module-level functions only, never other methods of the class.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -30,7 +31,7 @@ EMPTY_DIR = r'C:\empty'
 WORK_DIR = r'C:\work'
 USER_LINE = '{"type":"user"}\n'
 CHANNEL_PURPOSES = ('adapter_version', 'auth_status', 'sdk_version', 'query')
-# CREATE_NO_WINDOW | CREATE_SUSPENDED | DEBUG_ONLY_THIS_PROCESS, as a real capture passes.
+# What a real capture passes: CREATE_NO_WINDOW, CREATE_SUSPENDED and DEBUG_ONLY_THIS_PROCESS.
 CREATION_FLAGS = 0x08000006
 SDK_HARDENING_FLAGS = (
     'no-session-persistence',
@@ -49,16 +50,22 @@ RUNTIME_KEYS = {
     'auth',
 }
 ISOLATED_WINDOWS = os.name == 'nt' and sys.flags.isolated
+WORKER_PID = 101
+WORKER_BIRTH = 102
+NATIVE_PID = 201
+NATIVE_BIRTH = 202
+READ_CHUNK = 65536
 
 
 def component(test):
-    spec = importlib.util.find_spec('improvement_native_sdk')
-    test.assertIsNotNone(spec, 'native SDK owner missing')
+    test.assertIsNotNone(
+        importlib.util.find_spec('improvement_native_sdk'), 'native SDK owner missing'
+    )
     return importlib.import_module('improvement_native_sdk')
 
 
 def pin():
-    """A fresh engine pin for a selected CLI that is never actually launched."""
+    """A new engine pin for a selected CLI that is never really started."""
     return {
         'version': 1,
         'provider': 'anthropic-cli',
@@ -75,23 +82,28 @@ def pin():
 
 
 def user_message_line(content):
-    body = {
-        'type': 'user',
-        'message': {'role': 'user', 'content': content},
-        'parent_tool_use_id': None,
-        'session_id': 'default',
-    }
-    return json.dumps(body) + '\n'
+    return (
+        json.dumps(
+            {
+                'type': 'user',
+                'message': {'role': 'user', 'content': content},
+                'parent_tool_use_id': None,
+                'session_id': 'default',
+            }
+        )
+        + '\n'
+    )
 
 
 def auth_status_output():
-    status = {
-        'loggedIn': True,
-        'authMethod': 'claude.ai',
-        'apiProvider': 'firstParty',
-        'subscriptionType': 'max',
-    }
-    return json.dumps(status).encode()
+    return json.dumps(
+        {
+            'loggedIn': True,
+            'authMethod': 'claude.ai',
+            'apiProvider': 'firstParty',
+            'subscriptionType': 'max',
+        }
+    ).encode()
 
 
 def purposes_launched():
@@ -106,14 +118,23 @@ async def ignore_write(*args, **kwargs):
     return None
 
 
+def nonce_for(purpose):
+    return hashlib.sha256(purpose.encode()).hexdigest()
+
+
+def sanitized(test, raised):
+    """The raised error text must not carry anything marked private."""
+    test.assertNotIn('PRIVATE', str(raised.exception))
+
+
 class FakeImageChannel:
-    """Stands in for ImageMetadataChannel and always answers with the stored decision."""
+    """Takes the place of ImageMetadataChannel and always replies with the stored decision."""
 
     def __init__(self, purpose, order):
-        self._nonce = hashlib.sha256(purpose.encode()).hexdigest()
+        self._nonce = nonce_for(purpose)
         self._role = 'worker'
-        self._worker_pid = 101
-        self._worker_birth = 102
+        self._worker_pid = WORKER_PID
+        self._worker_birth = WORKER_BIRTH
         self.order = order
         self.closed = False
         self.decision = 'allow'
@@ -124,8 +145,8 @@ class FakeImageChannel:
             'version': 1,
             'type': 'native_image_ack',
             'nonce': self._nonce,
-            'worker_birth': 102,
-            'native_birth': 202,
+            'worker_birth': WORKER_BIRTH,
+            'native_birth': NATIVE_BIRTH,
             'decision': self.decision,
         }
 
@@ -134,21 +155,25 @@ class FakeImageChannel:
 
 
 class ScriptedReceiveStream:
+    """Hands out queued chunks, then signals end of stream."""
+
     def __init__(self, values=()):
         self.values = list(values)
 
-    async def receive(self, maximum=65536):
+    async def receive(self, maximum=READ_CHUNK):
         import anyio
 
-        if self.values:
-            return self.values.pop(0)
-        raise anyio.EndOfStream
+        if not self.values:
+            raise anyio.EndOfStream
+        return self.values.pop(0)
 
     async def aclose(self):
         pass
 
 
 class RecordingSendStream:
+    """Keeps everything sent, or raises ``error`` once one is set."""
+
     def __init__(self):
         self.sent = []
         self.error = None
@@ -164,7 +189,7 @@ class RecordingSendStream:
 
 class FakeProcess:
     def __init__(self, output=b'2.1.99 (local)\n', code=0):
-        self.pid = 201
+        self.pid = NATIVE_PID
         self.returncode = code
         self.stdout = ScriptedReceiveStream([output])
         self.stderr = ScriptedReceiveStream()
@@ -188,17 +213,37 @@ class FakeProcess:
         self.returncode = 1
 
 
+def running_query_process(**streams):
+    """A query child that has not exited, with any of its streams swapped out."""
+    process = FakeProcess(code=None)
+    for name, stream in streams.items():
+        setattr(process, name, stream)
+    return process
+
+
 def image_create_frame(nonce):
-    """The creation report a real capture would send for a suspended native child."""
-    frame = {'version': 1, 'type': 'native_image_create', 'nonce': nonce}
-    frame.update(worker_pid=101, worker_birth=102, creator_thread=103)
-    frame.update(native_pid=201, native_birth=202, native_tid=203, native_thread_birth=204)
-    frame.update(hfile=205, hprocess=206, hthread=207, bootstrap_count=1, kill_on_exit=True)
-    return frame
+    """The creation report a genuine capture sends for a native child held suspended."""
+    return {
+        'version': 1,
+        'type': 'native_image_create',
+        'nonce': nonce,
+        'worker_pid': WORKER_PID,
+        'worker_birth': WORKER_BIRTH,
+        'creator_thread': 103,
+        'native_pid': NATIVE_PID,
+        'native_birth': NATIVE_BIRTH,
+        'native_tid': 203,
+        'native_thread_birth': 204,
+        'hfile': 205,
+        'hprocess': 206,
+        'hthread': 207,
+        'bootstrap_count': 1,
+        'kill_on_exit': True,
+    }
 
 
 class Capture:
-    """Replaces NativeDebugInvocation; every instance is recorded on the class."""
+    """Stands in for NativeDebugInvocation. The class keeps a list of every instance."""
 
     instances = []
     outputs = []
@@ -209,23 +254,23 @@ class Capture:
         self.process = None
         self.closed = False
         self.terminal = False
-        type(self).instances.append(self)
+        Capture.instances.append(self)
 
     async def __aenter__(self):
         return self
 
     def _next_process(self):
-        queued = type(self).outputs
-        if queued:
-            return queued.pop(0)
-        # A query child keeps running; the short fixed probes have already exited.
-        still_running = self.options['purpose'] == 'sdk_query'
-        return FakeProcess(code=None if still_running else 0)
+        if Capture.outputs:
+            return Capture.outputs.pop(0)
+        # The fixed short probes have exited by now; only a query child is still alive.
+        is_query = self.options['purpose'] == 'sdk_query'
+        return FakeProcess(code=None if is_query else 0)
 
     async def open_process(self, argv, **kwargs):
         self.argv = copy.deepcopy(argv)
         self.kwargs = copy.deepcopy(kwargs)
-        create_arguments = (
+        # The positional arguments CreateProcessW would receive for this launch.
+        create_call = (
             None,
             subprocess.list2cmdline(argv),
             None,
@@ -236,16 +281,16 @@ class Capture:
             kwargs.get('cwd'),
             None,
         )
-        if self.options['validate_create'](create_arguments) is not True:
+        if self.options['validate_create'](create_call) is not True:
             raise OSError('capture refused')
         self.process = self._next_process()
-        acknowledgement = await self.options['image_ack'](image_create_frame(self.options['nonce']))
-        if acknowledgement['decision'] != 'allow':
+        reply = await self.options['image_ack'](image_create_frame(self.options['nonce']))
+        if reply['decision'] != 'allow':
             raise OSError('capture denied')
         return self.process
 
     async def aclose(self):
-        if type(self).fail_close:
+        if Capture.fail_close:
             raise OSError('PRIVATE_CLOSE')
         if self.process:
             await self.process.aclose()
@@ -256,17 +301,33 @@ class Capture:
         await self.aclose()
 
 
+def reset_capture():
+    Capture.instances = []
+    Capture.outputs = []
+    Capture.fail_close = False
+
+
+def blocking_receive(process, started, tasks):
+    """A receive() that notes its task, then waits until ``process`` is closed."""
+
+    async def receive(maximum=READ_CHUNK):
+        import anyio
+
+        tasks.append(asyncio.current_task())
+        started.set()
+        await process.closed_signal.wait()
+        raise anyio.EndOfStream
+
+    return receive
+
+
 @unittest.skipUnless(ISOLATED_WINDOWS, 'owned SDK transport requires isolated Windows driver')
 class NativeSDKTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.m = component(self)
-        self.pipe_patch = patch.object(self.m, 'ImageMetadataChannel', FakeImageChannel)
-        self.pipe_patch.start()
-        self.addCleanup(self.pipe_patch.stop)
+        self.enterContext(patch.object(self.m, 'ImageMetadataChannel', FakeImageChannel))
         self.order = []
-        self.channels = {
-            purpose: FakeImageChannel(purpose, self.order) for purpose in CHANNEL_PURPOSES
-        }
+        self.channels = {name: FakeImageChannel(name, self.order) for name in CHANNEL_PURPOSES}
 
         async def emit(frame):
             self.order.append(('dispatch', copy.deepcopy(frame)))
@@ -274,8 +335,7 @@ class NativeSDKTests(unittest.IsolatedAsyncioTestCase):
         self.emit = emit
         from improvement_native_protocol import _ENV_PATHS, _ENV_FIXED
 
-        self.env = dict.fromkeys(_ENV_PATHS, EMPTY_DIR)
-        self.env.update(_ENV_FIXED)
+        self.env = {**dict.fromkeys(_ENV_PATHS, EMPTY_DIR), **_ENV_FIXED}
         self.cwd = WORK_DIR
         self.owner = self.m.NativeInvocationSet(
             pin(),
@@ -285,53 +345,44 @@ class NativeSDKTests(unittest.IsolatedAsyncioTestCase):
             cwd=self.cwd,
             source_policy_hash=POLICY_HASH,
         )
-        Capture.instances = []
-        Capture.outputs = []
-        Capture.fail_close = False
-        self.capture_patch = patch.object(self.m, 'NativeDebugInvocation', Capture)
-        self.capture_patch.start()
-        self.addCleanup(self.capture_patch.stop)
-        self.hash_patch = patch.object(self.m, '_hash_cli', return_value=pin()['cli_hash'])
-        self.hash_patch.start()
-        self.addCleanup(self.hash_patch.stop)
+        reset_capture()
+        self.enterContext(patch.object(self.m, 'NativeDebugInvocation', Capture))
+        self.enterContext(patch.object(self.m, '_hash_cli', return_value=pin()['cli_hash']))
 
     async def asyncTearDown(self):
         Capture.fail_close = False
-        if self.owner.closed:
-            return
-        await self.owner.aclose()
+        if not self.owner.closed:
+            await self.owner.aclose()
 
-    def _construct(self, engine_pin, **overrides):
-        arguments = {
+    def build_owner(self, engine_pin, **overrides):
+        settings = {
             'image_channels': self.channels,
             'emit_dispatch': self.emit,
             'environment': self.env,
             'cwd': self.cwd,
             'source_policy_hash': POLICY_HASH,
+            **overrides,
         }
-        arguments.update(overrides)
-        return self.m.NativeInvocationSet(engine_pin, **arguments)
+        return self.m.NativeInvocationSet(engine_pin, **settings)
 
     async def test_dummy_environment_cannot_enter_default_constructor_or_unadopted_factory(self):
         from improvement_qualification_environment import dummy_environment
         from improvement_native_worker import NativeWorkerSessionV2
         from test_improvement_qualification_protocol import startup
 
-        placeholder_env = dummy_environment(self.env, endpoint='http://127.0.0.1:15432')
+        stand_in_env = dummy_environment(self.env, endpoint='http://127.0.0.1:15432')
         with self.assertRaises(ValueError):
-            self._construct(pin(), environment=placeholder_env)
-        worker_session = NativeWorkerSessionV2.from_startup3(
-            startup('preflight'), namespace='preflight'
-        )
+            self.build_owner(pin(), environment=stand_in_env)
+        session = NativeWorkerSessionV2.from_startup3(startup('preflight'), namespace='preflight')
         try:
-            factory = self.m.NativeInvocationSet.from_qualification_worker
+            from_worker = self.m.NativeInvocationSet.from_qualification_worker
             with self.assertRaisesRegex(TypeError, 'active_qualification_worker_required'):
-                factory(worker_session)
+                from_worker(session)
             with self.assertRaises(TypeError):
-                factory(object())
+                from_worker(object())
             self.assertEqual(Capture.instances, [])
         finally:
-            await worker_session.aclose()
+            await session.aclose()
 
     async def preflight(self):
         Capture.outputs = [FakeProcess(), FakeProcess(auth_status_output())]
@@ -340,7 +391,6 @@ class NativeSDKTests(unittest.IsolatedAsyncioTestCase):
     def options(self):
         from claude_agent_sdk import ClaudeAgentOptions
 
-        fixture_server = {'type': 'sdk', 'name': 'fixture', 'instance': object()}
         return ClaudeAgentOptions(
             cli_path=pin()['cli_path'],
             cwd=self.cwd,
@@ -349,7 +399,7 @@ class NativeSDKTests(unittest.IsolatedAsyncioTestCase):
             effort='high',
             tools=[],
             allowed_tools=[FIXTURE_TOOL],
-            mcp_servers={'fixture': fixture_server},
+            mcp_servers={'fixture': {'type': 'sdk', 'name': 'fixture', 'instance': object()}},
             strict_mcp_config=True,
             setting_sources=[],
             permission_mode='default',
@@ -371,9 +421,8 @@ class NativeSDKTests(unittest.IsolatedAsyncioTestCase):
         }
 
     def transport(self, callback=None):
-        on_write = callback or ignore_write
         return self.owner.transport(
-            self.options(), query_policy=self.policy(), on_user_write=on_write
+            self.options(), query_policy=self.policy(), on_user_write=callback or ignore_write
         )
 
     async def connect(self, transport):
@@ -381,358 +430,350 @@ class NativeSDKTests(unittest.IsolatedAsyncioTestCase):
             await transport.connect()
 
     async def connected(self, callback=None):
-        """Preflight, then open a query transport under the pinned environment."""
+        """Run preflight, then open a query transport inside the pinned environment."""
         await self.preflight()
-        transport = self.transport(callback)
-        await self.connect(transport)
-        return transport
+        opened = self.transport(callback)
+        await self.connect(opened)
+        return opened
 
     def assert_query_closed(self):
         self.assertTrue(Capture.instances[-1].closed)
+
+    def assert_read_left_running(self, tasks, *message):
+        """The original read or send task finished by itself and was not cancelled."""
+        original = tasks[0]
+        self.assertTrue(original.done())
+        self.assertFalse(original.cancelled(), *message)
 
     async def test_stable_preflight_and_dispatch_before_image(self):
         runtime = await self.preflight()
         self.assertEqual(set(runtime), RUNTIME_KEYS)
         self.assertEqual(runtime['cli_version'], '2.1.99')
         self.assertTrue(runtime['auth']['logged_in'])
-        # Every image creation is announced by a dispatch first.
-        self.assertEqual(
-            [kind for kind, _ in self.order], ['dispatch', 'image', 'dispatch', 'image']
-        )
-        for hidden in ('native_pid', 'nonce'):
-            self.assertNotIn(hidden, runtime)
+        # Each image creation is preceded by its dispatch.
+        kinds = [kind for kind, _detail in self.order]
+        self.assertEqual(kinds, ['dispatch', 'image', 'dispatch', 'image'])
+        for private_field in ('native_pid', 'nonce'):
+            self.assertNotIn(private_field, runtime)
         with self.assertRaises(OSError):
             await self.preflight()
 
     async def test_strict_constructor_rejects_pin_environment_channels_and_callback_types(self):
-        invalid_fields = [
+        bad_overrides = (
             {'environment': {'HOME': 'PRIVATE_ENV'}},
             {'source_policy_hash': True},
             {'image_channels': {'adapter_version': self.channels['adapter_version']}},
             {'emit_dispatch': lambda frame: None},
             {'cwd': 'relative'},
-        ]
-        rejected = (ValueError, TypeError, OSError)
-        for override in invalid_fields:
-            with self.subTest(fields=list(override)), self.assertRaises(rejected):
-                self._construct(pin(), **override)
-        boolean_version = dict(pin(), version=True)
-        with self.assertRaises(rejected):
-            self._construct(boolean_version)
+        )
+        refusals = (ValueError, TypeError, OSError)
+        for override in bad_overrides:
+            with self.subTest(fields=list(override)), self.assertRaises(refusals):
+                self.build_owner(pin(), **override)
+        with self.assertRaises(refusals):
+            self.build_owner({**pin(), 'version': True})
 
     async def test_constructor_snapshots_private_pin_and_environment(self):
         self.env['HOME'] = r'C:\MUTATED'
         await self.preflight()
-        launched_env = Capture.instances[0].kwargs['env']
-        self.assertEqual(launched_env['HOME'], EMPTY_DIR)
+        self.assertEqual(Capture.instances[0].kwargs['env']['HOME'], EMPTY_DIR)
 
     async def test_preflight_failure_and_private_callback_errors_are_sanitized(self):
         Capture.outputs = [FakeProcess(b'PRIVATE_BAD_VERSION')]
         with self.assertRaises(OSError) as raised:
             await self.owner.preflight(managed_policy='absent')
-        self.assertNotIn('PRIVATE', str(raised.exception))
+        sanitized(self, raised)
         self.assertTrue(Capture.instances[0].closed)
 
     async def test_actual_sdk_builder_stdio_and_stored_global_opener_unchanged(self):
         await self.preflight()
         from claude_agent_sdk._internal.transport import subprocess_cli as sdk
 
-        options = self.options()
-        anyio_before = sdk.anyio
-        opener_before = sdk.anyio.open_process
-        transport = self.owner.transport(
-            options, query_policy=self.policy(), on_user_write=ignore_write
+        caller_options = self.options()
+        original_anyio = sdk.anyio
+        original_opener = sdk.anyio.open_process
+        opened = self.owner.transport(
+            caller_options, query_policy=self.policy(), on_user_write=ignore_write
         )
-        # The caller's options stay untouched; only the transport's copy switches to stdio.
-        self.assertIsNone(options.permission_prompt_tool_name)
-        self.assertEqual(transport._options.permission_prompt_tool_name, 'stdio')
-        await self.connect(transport)
-        self.assertIs(sdk.anyio, anyio_before)
-        self.assertIs(sdk.anyio.open_process, opener_before)
+        # Only the transport's own copy of the options switches to stdio.
+        self.assertIsNone(caller_options.permission_prompt_tool_name)
+        self.assertEqual(opened._options.permission_prompt_tool_name, 'stdio')
+        await self.connect(opened)
+        self.assertIs(sdk.anyio, original_anyio)
+        self.assertIs(sdk.anyio.open_process, original_opener)
         self.assertEqual(
             purposes_launched(),
             ['isolated_preflight', 'isolated_preflight', 'sdk_version', 'sdk_query'],
         )
         query_capture = Capture.instances[-1]
-        self.assertIs(transport._process, query_capture.process)
+        self.assertIs(opened._process, query_capture.process)
         self.assertFalse(query_capture.closed)
-        await transport.close()
+        await opened.close()
         self.assertTrue(query_capture.closed)
 
     async def test_skip_environment_cannot_bypass_sdk_version(self):
         await self.preflight()
-        transport = self.transport()
-        skipping_env = dict(self.env, CLAUDE_AGENT_SDK_SKIP_VERSION_CHECK='1')
-        with patch.dict(os.environ, skipping_env, clear=True), self.assertRaises(OSError):
-            await transport.connect()
+        opened = self.transport()
+        with (
+            patch.dict(
+                os.environ, {**self.env, 'CLAUDE_AGENT_SDK_SKIP_VERSION_CHECK': '1'}, clear=True
+            ),
+            self.assertRaises(OSError),
+        ):
+            await opened.connect()
         self.assertFalse(query_launched())
 
     async def test_query_environment_drift_declined_before_actual_creation(self):
         await self.preflight()
-        transport = self.transport()
-        drifted_env = dict(self.env, PRIVATE_AMBIENT='SECRET')
-        with patch.dict(os.environ, drifted_env, clear=True):
-            with self.assertRaises(OSError) as raised:
-                await transport.connect()
+        opened = self.transport()
+        with (
+            patch.dict(os.environ, {**self.env, 'PRIVATE_AMBIENT': 'SECRET'}, clear=True),
+            self.assertRaises(OSError) as raised,
+        ):
+            await opened.connect()
         self.assertNotIn('SECRET', str(raised.exception))
         self.assertFalse(query_launched())
 
     async def test_fresh_single_transport_and_query_policy_required(self):
-        # No transport before preflight.
+        # Before preflight there is no transport at all.
         self.assertRaises(OSError, self.transport)
         await self.preflight()
-        resuming = self.options()
-        resuming.resume = 'PRIVATE_SESSION'
+        resume_options = self.options()
+        resume_options.resume = 'PRIVATE_SESSION'
         with self.assertRaises((OSError, ValueError)):
-            self.owner.transport(resuming, query_policy=self.policy(), on_user_write=self.emit)
-        only_transport = self.transport()
-        # A second transport is refused while the first exists.
+            self.owner.transport(
+                resume_options, query_policy=self.policy(), on_user_write=self.emit
+            )
+        first = self.transport()
+        # While that one is alive, asking for another is refused.
         self.assertRaises(OSError, self.transport)
-        await only_transport.close()
+        await first.close()
 
     async def test_completed_initial_user_write_callback_identity_and_control_exclusion(self):
-        calls = []
+        writes = []
 
-        async def record(data, **identity):
-            calls.append((data, identity))
+        async def note_write(data, **identity):
+            writes.append((data, identity))
 
-        transport = await self.connected(record)
-        query_process = transport._process
-        await transport.write('{"type":"control_request"}\n')
-        self.assertEqual(calls, [], 'control frames are not user writes')
+        opened = await self.connected(note_write)
+        child = opened._process
+        await opened.write('{"type":"control_request"}\n')
+        self.assertEqual(writes, [], 'control frames are not user writes')
 
         line = user_message_line('PRIVATE_USER')
-        await transport.write(line)
-        written, identity = calls[0]
+        await opened.write(line)
+        written, identity = writes[0]
         self.assertEqual(written, line)
-        self.assertIs(identity['process'], query_process)
-        self.assertIs(identity['stdin'], query_process.stdin)
-        self.assertEqual(identity['creation']['native_pid'], query_process.pid)
+        self.assertIs(identity['process'], child)
+        self.assertIs(identity['stdin'], child.stdin)
+        self.assertEqual(identity['creation']['native_pid'], child.pid)
         self.assertEqual(identity['dispatch_nonce'], self.channels['query']._nonce)
-        self.assertIn(b'PRIVATE_USER', b''.join(query_process.stdin.sent))
-        # Only the first user write is accepted.
+        self.assertIn(b'PRIVATE_USER', b''.join(child.stdin.sent))
+        # A second user write is not accepted.
         with self.assertRaises(OSError):
-            await transport.write(line)
+            await opened.write(line)
 
     async def test_failed_and_cancelled_dispatch_never_emits_completed_proof(self):
-        calls = []
+        writes = []
 
-        async def record(*args, **kwargs):
-            calls.append(args)
+        async def note_write(*args, **kwargs):
+            writes.append(args)
 
-        transport = await self.connected(record)
-        transport._process.stdin.error = OSError('PRIVATE_SEND')
+        opened = await self.connected(note_write)
+        opened._process.stdin.error = OSError('PRIVATE_SEND')
         with self.assertRaises(OSError) as raised:
-            await transport.write(USER_LINE)
-        self.assertEqual(calls, [])
-        self.assertNotIn('PRIVATE', str(raised.exception))
+            await opened.write(USER_LINE)
+        self.assertEqual(writes, [])
+        sanitized(self, raised)
         self.assert_query_closed()
 
     async def test_user_callback_failure_drains_and_refuses_completion(self):
-        async def explode(*args, **kwargs):
+        async def failing_callback(*args, **kwargs):
             raise ValueError('PRIVATE_USER_CALLBACK')
 
-        transport = await self.connected(explode)
+        opened = await self.connected(failing_callback)
         with self.assertRaises(OSError) as raised:
-            await transport.write(USER_LINE)
-        self.assertNotIn('PRIVATE', str(raised.exception))
+            await opened.write(USER_LINE)
+        sanitized(self, raised)
         self.assert_query_closed()
 
     async def test_user_callback_cancellation_drains_before_caller_returns(self):
-        entered = asyncio.Event()
+        callback_started = asyncio.Event()
 
-        async def hang(*args, **kwargs):
-            entered.set()
+        async def never_returns(*args, **kwargs):
+            callback_started.set()
             await asyncio.Event().wait()
 
-        transport = await self.connected(hang)
-        writer = asyncio.create_task(transport.write(USER_LINE))
-        await asyncio.wait_for(entered.wait(), 2)
-        writer.cancel()
+        opened = await self.connected(never_returns)
+        write_task = asyncio.create_task(opened.write(USER_LINE))
+        await asyncio.wait_for(callback_started.wait(), 2)
+        write_task.cancel()
         with self.assertRaises(asyncio.CancelledError):
-            await writer
+            await write_task
         self.assert_query_closed()
 
     async def test_cancelled_initial_dispatch_has_no_callback_and_drains(self):
-        calls = []
-        entered = asyncio.Event()
+        writes = []
+        send_started = asyncio.Event()
 
-        async def record(*args, **kwargs):
-            calls.append(args)
+        async def note_write(*args, **kwargs):
+            writes.append(args)
 
-        transport = await self.connected(record)
-        query_process = transport._process
+        opened = await self.connected(note_write)
+        child = opened._process
         send_tasks = []
 
-        async def stuck_send(data):
+        async def send_until_closed(data):
             send_tasks.append(asyncio.current_task())
-            entered.set()
-            await query_process.closed_signal.wait()
+            send_started.set()
+            await child.closed_signal.wait()
             raise OSError('inert_closed_pipe')
 
-        transport._process.stdin.send = stuck_send
-        writer = asyncio.create_task(transport.write(USER_LINE))
-        await asyncio.wait_for(entered.wait(), 2)
-        writer.cancel()
+        opened._process.stdin.send = send_until_closed
+        write_task = asyncio.create_task(opened.write(USER_LINE))
+        await asyncio.wait_for(send_started.wait(), 2)
+        write_task.cancel()
         with self.assertRaises(asyncio.CancelledError):
-            await writer
-        self.assertEqual(calls, [])
+            await write_task
+        self.assertEqual(writes, [])
         self.assert_query_closed()
-        send_task = send_tasks[0]
-        self.assertTrue(send_task.done())
-        self.assertFalse(
-            send_task.cancelled(), 'cancelling the caller must leave the original send I/O running'
+        self.assert_read_left_running(
+            send_tasks, 'cancelling the caller must leave the original send I/O running'
         )
 
     async def test_sdk_read_consumer_abort_does_not_abort_actual_read_before_drain(self):
-        transport = await self.connected()
-        query_process = transport._process
-        entered = asyncio.Event()
+        opened = await self.connected()
+        child = opened._process
+        read_started = asyncio.Event()
         read_tasks = []
-
-        async def stuck_receive(maximum=65536):
-            import anyio
-
-            read_tasks.append(asyncio.current_task())
-            entered.set()
-            await query_process.closed_signal.wait()
-            raise anyio.EndOfStream
-
-        query_process.stdout.receive = stuck_receive
-        messages = transport.read_messages()
-        consumer = asyncio.create_task(anext(messages))
-        await asyncio.wait_for(entered.wait(), 2)
+        child.stdout.receive = blocking_receive(child, read_started, read_tasks)
+        consumer = asyncio.create_task(anext(opened.read_messages()))
+        await asyncio.wait_for(read_started.wait(), 2)
         consumer.cancel()
         with self.assertRaises(asyncio.CancelledError):
             await consumer
         self.assertTrue(
             Capture.instances[-1].closed, 'a cancelled reader drains the query before returning'
         )
-        await transport.close()
-        self.assertTrue(read_tasks[0].done())
-        self.assertFalse(
-            read_tasks[0].cancelled(),
-            'cancelling the SDK consumer must leave the original read I/O running',
+        await opened.close()
+        self.assert_read_left_running(
+            read_tasks, 'cancelling the SDK consumer must leave the original read I/O running'
         )
 
     async def test_sdk_stderr_wrapper_abort_preserves_actual_reader_until_close(self):
         await self.preflight()
-        query_process = FakeProcess(code=None)
-        entered = asyncio.Event()
+        child = running_query_process()
+        read_started = asyncio.Event()
         read_tasks = []
-
-        async def stuck_receive(maximum=65536):
-            import anyio
-
-            read_tasks.append(asyncio.current_task())
-            entered.set()
-            await query_process.closed_signal.wait()
-            raise anyio.EndOfStream
-
-        query_process.stderr.receive = stuck_receive
-        Capture.outputs = [FakeProcess(), query_process]
-        options = self.options()
-        options.stderr = lambda line: None
-        transport = self.owner.transport(
-            options, query_policy=self.policy(), on_user_write=self.emit
+        child.stderr.receive = blocking_receive(child, read_started, read_tasks)
+        Capture.outputs = [FakeProcess(), child]
+        stderr_options = self.options()
+        stderr_options.stderr = lambda line: None
+        opened = self.owner.transport(
+            stderr_options, query_policy=self.policy(), on_user_write=self.emit
         )
-        await self.connect(transport)
-        await asyncio.wait_for(entered.wait(), 2)
-        await transport.close()
-        self.assertTrue(read_tasks[0].done())
-        self.assertFalse(read_tasks[0].cancelled())
+        await self.connect(opened)
+        await asyncio.wait_for(read_started.wait(), 2)
+        await opened.close()
+        self.assert_read_left_running(read_tasks)
 
     async def test_consumed_successful_stream_notes_do_not_accumulate_task_outcomes(self):
         await self.preflight()
-        message_total = 40
-        lines = []
-        for index in range(message_total):
-            message = {'type': 'assistant', 'index': index, 'payload': f'{index}' + 'x' * 32768}
-            lines.append(json.dumps(message).encode() + b'\n')
-        query_process = FakeProcess(code=None)
-        query_process.stdout = ScriptedReceiveStream(lines)
-        Capture.outputs = [FakeProcess(), query_process]
-        transport = self.transport()
-        await self.connect(transport)
+        message_count = 40
+        stdout_lines = [
+            json.dumps(
+                {'type': 'assistant', 'index': index, 'payload': f'{index}' + 'x' * 32768}
+            ).encode()
+            + b'\n'
+            for index in range(message_count)
+        ]
+        Capture.outputs = [
+            FakeProcess(),
+            running_query_process(stdout=ScriptedReceiveStream(stdout_lines)),
+        ]
+        opened = self.transport()
+        await self.connect(opened)
 
-        received = 0
-        async for message in transport.read_messages():
-            self.assertEqual(message['index'], received)
-            received += 1
-        self.assertEqual(received, message_total)
+        seen = 0
+        async for message in opened.read_messages():
+            self.assertEqual(message['index'], seen)
+            seen += 1
+        self.assertEqual(seen, message_count)
 
-        def holds_plaintext(task):
-            if not task.done() or task.cancelled() or task.exception() is not None:
-                return False
-            return type(task.result()) is dict
+        def keeps_plaintext(task):
+            finished_cleanly = task.done() and not task.cancelled() and task.exception() is None
+            return finished_cleanly and type(task.result()) is dict
 
-        for task_group in (transport._native_io, self.owner._tasks):
-            leftovers = [task for task in task_group if holds_plaintext(task)]
+        for tasks in (opened._native_io, self.owner._tasks):
             self.assertEqual(
-                leftovers, [], 'consumed native plaintext must not linger in finished Task results'
+                [task for task in tasks if keeps_plaintext(task)],
+                [],
+                'consumed native plaintext must not linger in finished Task results',
             )
-        await transport.close()
+        await opened.close()
 
     async def test_completed_dispatch_mutating_initial_process_stdin_refuses_callback(self):
-        calls = []
+        writes = []
 
-        async def record(*args, **kwargs):
-            calls.append(kwargs)
+        async def note_write(*args, **kwargs):
+            writes.append(kwargs)
 
-        transport = await self.connected(record)
-        query_process = transport._process
-        first_stdin = query_process.stdin
+        opened = await self.connected(note_write)
+        child = opened._process
+        original_stdin = child.stdin
 
-        async def send_then_swap(data):
-            first_stdin.sent.append(data)
-            query_process.stdin = RecordingSendStream()
+        async def send_and_replace_stdin(data):
+            original_stdin.sent.append(data)
+            child.stdin = RecordingSendStream()
 
-        first_stdin.send = send_then_swap
+        original_stdin.send = send_and_replace_stdin
         with self.assertRaises(OSError):
-            await transport.write(USER_LINE)
-        self.assertEqual(calls, [])
+            await opened.write(USER_LINE)
+        self.assertEqual(writes, [])
         self.assert_query_closed()
 
     async def test_prewrite_process_and_wrapper_replacement_refuses_foreign_dispatch(self):
         await self.preflight()
         from anyio.streams.text import TextSendStream
 
-        calls = []
+        writes = []
 
-        async def record(*args, **kwargs):
-            calls.append(kwargs)
+        async def note_write(*args, **kwargs):
+            writes.append(kwargs)
 
-        transport = self.transport(record)
-        await self.connect(transport)
-        impostor = FakeProcess(code=None)
-        transport._process = impostor
-        transport._stdin_stream = TextSendStream(impostor.stdin)
+        opened = self.transport(note_write)
+        await self.connect(opened)
+        foreign = running_query_process()
+        opened._process = foreign
+        opened._stdin_stream = TextSendStream(foreign.stdin)
         with self.assertRaises(OSError):
-            await transport.write(USER_LINE)
+            await opened.write(USER_LINE)
         self.assertEqual(
-            impostor.stdin.sent, [], 'the foreign stream is refused before anything is sent'
+            foreign.stdin.sent, [], 'the foreign stream is refused before anything is sent'
         )
-        self.assertEqual(calls, [])
+        self.assertEqual(writes, [])
         self.assert_query_closed()
 
     async def test_query_policy_cannot_replace_selected_model(self):
         await self.preflight()
-        options = self.options()
-        policy = self.policy()
-        options.model = 'DIFFERENT_MODEL'
-        policy['model'] = 'DIFFERENT_MODEL'
+        swapped_options = self.options()
+        swapped_policy = self.policy()
+        swapped_options.model = 'DIFFERENT_MODEL'
+        swapped_policy['model'] = 'DIFFERENT_MODEL'
         with self.assertRaises((OSError, ValueError)):
-            self.owner.transport(options, query_policy=policy, on_user_write=self.emit)
+            self.owner.transport(
+                swapped_options, query_policy=swapped_policy, on_user_write=self.emit
+            )
 
     async def test_dispatch_eof_refuses_allow_and_drains(self):
-        async def closed_dispatch(body):
+        async def dispatch_channel_gone(body):
             raise EOFError('PRIVATE_DISPATCH')
 
-        self.owner._emit = closed_dispatch
+        self.owner._emit = dispatch_channel_gone
         with self.assertRaises(OSError) as raised:
             await self.preflight()
-        self.assertNotIn('PRIVATE', str(raised.exception))
-        self.assertNotIn('image', [kind for kind, _ in self.order])
+        sanitized(self, raised)
+        self.assertNotIn('image', [kind for kind, _detail in self.order])
         self.assertTrue(Capture.instances[0].closed)
 
     async def test_failed_capture_close_retains_account_owner_then_retry(self):
@@ -740,29 +781,25 @@ class NativeSDKTests(unittest.IsolatedAsyncioTestCase):
         Capture.fail_close = True
         with self.assertRaises(self.m.NativeSDKCleanupError) as raised:
             await self.owner.aclose()
-        # The owner stays open and keeps the capture it could not close ...
+        # The owner stays open and still holds the capture that failed to close ...
         self.assertIs(raised.exception.owner, self.owner)
         self.assertFalse(self.owner.closed)
         self.assertIn(Capture.instances[-1], self.owner.captures)
-        # ... so a later close can finish the job.
+        # ... which lets a later close finish.
         Capture.fail_close = False
         await self.owner.aclose()
         self.assertTrue(self.owner.closed)
 
 
 def paired_image_channels(channel_type, purposes, birth):
-    """Connected worker and guardian channel pairs over real local sockets."""
-    worker, guardian = {}, {}
+    """Worker and guardian channels for each purpose, joined over real local sockets."""
+    worker_side, guardian_side = {}, {}
     for purpose in purposes:
-        worker_end, guardian_end = socket.socketpair()
-        identity = {
-            'nonce': hashlib.sha256(purpose.encode()).hexdigest(),
-            'worker_pid': os.getpid(),
-            'worker_birth': birth,
-        }
-        worker[purpose] = channel_type(worker_end, role='worker', **identity)
-        guardian[purpose] = channel_type(guardian_end, role='guardian', **identity)
-    return worker, guardian
+        worker_sock, guardian_sock = socket.socketpair()
+        identity = {'nonce': nonce_for(purpose), 'worker_pid': os.getpid(), 'worker_birth': birth}
+        worker_side[purpose] = channel_type(worker_sock, role='worker', **identity)
+        guardian_side[purpose] = channel_type(guardian_sock, role='guardian', **identity)
+    return worker_side, guardian_side
 
 
 @unittest.skipUnless(ISOLATED_WINDOWS, 'actual Windows capture requires isolated driver')
@@ -774,65 +811,68 @@ class NativeSDKInertWindowsTests(unittest.IsolatedAsyncioTestCase):
         from improvement_native_protocol import _ENV_PATHS, _ENV_FIXED
         from claude_agent_sdk._internal.transport import subprocess_cli as sdk
 
-        api = backend()
-        birth = api.birth(api.current_process())
+        win32 = backend()
+        birth = win32.birth(win32.current_process())
         with tempfile.TemporaryDirectory(prefix='native-sdk-inert-') as scratch:
-            environment = dict.fromkeys(_ENV_PATHS, scratch)
-            environment.update(_ENV_FIXED)
-            environment['SYSTEMROOT'] = os.environ.get('SYSTEMROOT', r'C:\Windows')
-            environment['WINDIR'] = r'C:\Windows'
-            # Use this machine's own Python as a harmless stand-in for the CLI.
-            python_path = str(Path(sys._base_executable).resolve())
-            runtime_pin = pin()
-            runtime_pin.update(
-                cli_path=python_path,
-                cli_hash=sdk_owner._hash_cli(python_path),
-                cli_version='.'.join(str(part) for part in sys.version_info[:3]),
-            )
-            worker, guardian = paired_image_channels(
+            environment = {
+                **dict.fromkeys(_ENV_PATHS, scratch),
+                **_ENV_FIXED,
+                'SYSTEMROOT': os.environ.get('SYSTEMROOT', r'C:\Windows'),
+                'WINDIR': r'C:\Windows',
+            }
+            # This machine's own Python plays the CLI; it is harmless to start.
+            python_exe = str(Path(sys._base_executable).resolve())
+            runtime_pin = {
+                **pin(),
+                'cli_path': python_exe,
+                'cli_hash': sdk_owner._hash_cli(python_exe),
+                'cli_version': '.'.join(str(part) for part in sys.version_info[:3]),
+            }
+            worker_side, guardian_side = paired_image_channels(
                 ImageMetadataChannel, ('adapter_version', 'auth_status'), birth
             )
             dispatched = []
 
-            async def emit(body):
+            async def collect_dispatch(body):
                 dispatched.append(body)
 
             invocations = sdk_owner.NativeInvocationSet(
                 runtime_pin,
-                image_channels=worker,
-                emit_dispatch=emit,
+                image_channels=worker_side,
+                emit_dispatch=collect_dispatch,
                 environment=environment,
                 cwd=scratch,
                 source_policy_hash='4' * 64,
             )
-            anyio_before = sdk.anyio
-            opener_before = sdk.anyio.open_process
+            original_anyio = sdk.anyio
+            original_opener = sdk.anyio.open_process
+            version_guardian = guardian_side['adapter_version']
 
-            async def guardian_allows():
-                created = await guardian['adapter_version'].receive_create()
+            async def guardian_approves():
+                created = await version_guardian.receive_create()
                 announced = dispatched[0]
                 self.assertEqual(announced['native_pid'], created['native_pid'])
                 self.assertEqual(announced['native_birth'], created['native_birth'])
-                await guardian['adapter_version'].send_ack('allow')
+                await version_guardian.send_ack('allow')
 
-            guardian_task = asyncio.create_task(guardian_allows())
+            approval = asyncio.create_task(guardian_approves())
             try:
                 version_output = await invocations._fixed('adapter_version')
                 self.assertIn(b'Python ', version_output)
-                await guardian_task
-                first_capture = invocations.captures[0]
-                self.assertEqual(first_capture.resume_counts, (1, 0, 1))
-                self.assertTrue(first_capture.terminal)
-                self.assertEqual(first_capture.owned_handle_count, 0)
+                await approval
+                capture = invocations.captures[0]
+                self.assertEqual(capture.resume_counts, (1, 0, 1))
+                self.assertTrue(capture.terminal)
+                self.assertEqual(capture.owned_handle_count, 0)
             finally:
                 await invocations.aclose()
-                for channel in guardian.values():
+                for channel in guardian_side.values():
                     await channel.aclose()
-                if not guardian_task.done():
-                    await asyncio.wait_for(guardian_task, 8)
+                if not approval.done():
+                    await asyncio.wait_for(approval, 8)
             self.assertTrue(invocations.closed)
-            self.assertIs(sdk.anyio, anyio_before)
-            self.assertIs(sdk.anyio.open_process, opener_before)
+            self.assertIs(sdk.anyio, original_anyio)
+            self.assertIs(sdk.anyio.open_process, original_opener)
 
 
 if __name__ == '__main__':

@@ -5,28 +5,30 @@ admission, and synthetic_storage_fixture provides completed result cells. Those 
 storage and lineage controls, never real native, account or business proof. Both A patches are
 really staged; domain_process is set before arm 2 is staged. No compose operation, third
 candidate or inherited pass is fabricated.
+
+The race and permission suites build this fixture and read its attributes and helpers.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
 
+import contextlib
 import copy
+import dataclasses
 import importlib
 import importlib.util
 import json
 import unittest
-from contextlib import closing
-from dataclasses import replace
-from unittest.mock import patch
+from unittest import mock
 
+import improvement_blobs
 import improvement_cases as cases_module
+import improvement_compose_protocol as compose_protocol
 import improvement_experiment_protocol as protocol
 import improvement_store as IM
-from improvement_blobs import AssetUnavailable
-from improvement_compose_protocol import render_compose_input
 import test_improvement_experiment_selection as fixtures
 
 
-DENIED = (PermissionError, IM.ConflictError, AssetUnavailable, ValueError)
+DENIED = (PermissionError, IM.ConflictError, improvement_blobs.AssetUnavailable, ValueError)
 EXPERIMENT = 'association-experiment'
 COUNTED_TABLES = (
     'improvement_trials',
@@ -39,42 +41,66 @@ COUNTED_TABLES = (
 )
 BLOB_KEYS = ('input_hash', 'input_blob_hash', 'basis_hash', 'basis_blob_hash')
 CLEAR_FIRST_RESULT = "UPDATE improvement_trial_attempts SET result_json=NULL WHERE trial_id='it_technical_comparison_0'"
+INPUTS_MODULE = 'improvement_compose_inputs'
+DOMAIN_PATCH_CHANGES = {
+    'replacement': 'Retain owner rules.\nCheck the controlling source total twice.\n',
+    'angle': 'domain_process',
+}
+
+
+def exposure_key(row):
+    return (row['brain_id'], row['fingerprint'], row['case_set_id'])
 
 
 def by_exposure_key(rows):
-    return {(row['brain_id'], row['fingerprint'], row['case_set_id']): row for row in rows}
+    return {exposure_key(row): row for row in rows}
 
 
 class ComposeInputTests(unittest.TestCase):
     def setUp(self):
-        # A missing implementation must fail before any expensive or private fixture work.
+        # Without an implementation, fail before any costly or private fixture work starts.
         self.assertIsNotNone(
-            importlib.util.find_spec('improvement_compose_inputs'),
+            importlib.util.find_spec(INPUTS_MODULE),
             'Actual authenticated ComposeInputs host consumer is absent',
         )
-        self.inputs_module = importlib.import_module('improvement_compose_inputs')
+        self.inputs_module = importlib.import_module(INPUTS_MODULE)
         self.fixture = fixtures.ExperimentSelectionTests()
         self.fixture.setUp()
         self.addCleanup(
             lambda: self.assertTrue(self.fixture.doCleanups(), 'Actual fixture cleanup failed')
         )
-        self.lineage = self.fixture.h
-        self.owner = self.fixture.owner
-        self.assets = self.fixture.assets
-        self.store = self.fixture.store
+        selection = self.fixture
+        self.lineage = selection.h
+        self.owner, self.assets, self.store = selection.owner, selection.assets, selection.store
         self.plan_fixture = self.lineage.h
         self.plans = self.plan_fixture.plans()
         self.host_files = self.plan_fixture.f
         self.first = self.plan_fixture.h.candidate
-        first_patch = json.loads(
-            self.assets.blobs.read(self.owner.brain_id, self.first['patch_hash'])
+
+        bound, frozen = self._stage_and_freeze_domain_arm()
+        self._seed_domain_cells(bound, frozen)
+        self.other_saved = selection.reports.create(
+            self.owner,
+            self.other_comparison['id'],
+            expected_generation=frozen['generation'],
+            event_key='compose-input-complete-domain-report',
         )
+        for saved_report in (selection.saved, self.other_saved):
+            summary = selection.reports.read(self.owner, saved_report['report_id'])['summary']
+            self.assertTrue(summary['selection_supported'])
+            self.assertEqual(summary['business_eligibility'], 'unverified')
+        self.service = self.inputs_module.ComposeInputs(self.plans)
+        self.generation = self.other_saved['generation']
+        self.before = self.counts()
+
+    def _read_json_blob(self, digest):
+        return json.loads(self.assets.blobs.read(self.owner.brain_id, digest))
+
+    def _stage_and_freeze_domain_arm(self):
+        """Stage the domain_process patch as arm 2 and freeze its tuning comparison."""
+        first_patch = self._read_json_blob(self.first['patch_hash'])
+        domain_patch = dict(copy.deepcopy(first_patch), **DOMAIN_PATCH_CHANGES)
         self.original_patches = [first_patch]
-        domain_patch = copy.deepcopy(first_patch)
-        domain_patch.update(
-            replacement='Retain owner rules.\nCheck the controlling source total twice.\n',
-            angle='domain_process',
-        )
         self.second = self.plan_fixture.authoring.stage(
             self.owner, EXPERIMENT, domain_patch, event_key='compose-input-domain-candidate'
         )
@@ -95,53 +121,44 @@ class ComposeInputTests(unittest.TestCase):
             expected_generation=bound['generation'],
             event_key='compose-input-domain-tuning',
         )
-        with closing(self.store._conn()) as connection:
-            row = connection.execute(
-                'SELECT * FROM improvement_comparisons WHERE id=?', (frozen['comparison_id'],)
-            ).fetchone()
-            self.other_comparison = dict(row)
-        matrix = json.loads(
-            self.assets.blobs.read(self.owner.brain_id, self.other_comparison['matrix_blob_hash'])
+        (self.other_comparison,) = self.query(
+            'SELECT * FROM improvement_comparisons WHERE id=?', (frozen['comparison_id'],)
         )
-        domain_request = copy.deepcopy(self.lineage.request)
-        domain_request['pins']['candidate_bundle_hash'] = bound['envelope_hash']
-        domain_request['lineage'].update(
-            comparison_id=self.other_comparison['id'],
-            comparison_hash=protocol.comparison_hash(self.other_comparison),
-            matrix_hash=self.other_comparison['matrix_hash'],
+        return bound, frozen
+
+    def _seed_domain_cells(self, bound, frozen):
+        """Fill arm 2's comparison with completed technical cells through the selection fixture."""
+        comparison = self.other_comparison
+        matrix = self._read_json_blob(comparison['matrix_blob_hash'])
+        arm_request = copy.deepcopy(self.lineage.request)
+        arm_request['pins']['candidate_bundle_hash'] = bound['envelope_hash']
+        arm_request['lineage'].update(
+            comparison_id=comparison['id'],
+            comparison_hash=protocol.comparison_hash(comparison),
+            matrix_hash=comparison['matrix_hash'],
             arm_ordinal=2,
             arm_hash=bound['envelope_hash'],
             candidate_id=bound['candidate_id'],
         )
-        with (
-            patch.object(self.lineage, 'comparison', self.other_comparison),
-            patch.object(self.lineage, 'matrix', matrix),
-            patch.object(self.lineage, 'request', domain_request),
-            patch.object(self.lineage, 'frozen', frozen),
-        ):
+        borrowed = {
+            'comparison': comparison,
+            'matrix': matrix,
+            'request': arm_request,
+            'frozen': frozen,
+        }
+        with contextlib.ExitStack() as stack:
+            for attribute, value in borrowed.items():
+                stack.enter_context(mock.patch.object(self.lineage, attribute, value))
             self.fixture.seed_technical_complete_cells(wins=True)
-        self.other_saved = self.fixture.reports.create(
-            self.owner,
-            self.other_comparison['id'],
-            expected_generation=frozen['generation'],
-            event_key='compose-input-complete-domain-report',
-        )
-        for saved_report in (self.fixture.saved, self.other_saved):
-            summary = self.fixture.reports.read(self.owner, saved_report['report_id'])['summary']
-            self.assertTrue(summary['selection_supported'])
-            self.assertEqual(summary['business_eligibility'], 'unverified')
-        self.service = self.inputs_module.ComposeInputs(self.plans)
-        self.generation = self.other_saved['generation']
-        self.before = self.counts()
 
     def query(self, sql, params=()):
-        with closing(self.store._conn()) as connection:
-            return [dict(row) for row in connection.execute(sql, params)]
+        with contextlib.closing(self.store._conn()) as db:
+            return [dict(row) for row in db.execute(sql, params)]
 
     def counts(self):
-        with closing(self.store._conn()) as connection:
+        with contextlib.closing(self.store._conn()) as db:
             return {
-                table: connection.execute('SELECT count(*) FROM ' + table).fetchone()[0]
+                table: db.execute('SELECT count(*) FROM ' + table).fetchone()[0]
                 for table in COUNTED_TABLES
             }
 
@@ -170,118 +187,113 @@ class ComposeInputTests(unittest.TestCase):
         self.assertEqual(self.experiment_generation(), self.generation)
 
     def tuning_family_keys(self):
-        rows = self.query(
+        families = self.query(
             'SELECT DISTINCT brain_id,fingerprint,case_set_id '
             "FROM improvement_case_families WHERE brain_id=? AND case_set_id=? AND split='tuning'",
             (self.owner.brain_id, self.lineage.value['case_set_id']),
         )
-        return {(row['brain_id'], row['fingerprint'], row['case_set_id']) for row in rows}
+        return {exposure_key(row) for row in families}
 
     def drift_during_projection_write(self, drift):
-        """Run build() while `drift` fires right after the projection blob is written."""
-        real_write = self.assets.blobs.write
-        drifted = []
+        """Call build() and fire ``drift`` once, just after the projection blob is stored."""
+        genuine_write = self.assets.blobs.write
+        fired = []
 
         def write_then_drift(brain, raw):
-            digest = real_write(brain, raw)
-            if json.loads(raw).get('kind') == 'body_compose_projection' and not drifted:
+            digest = genuine_write(brain, raw)
+            is_projection = json.loads(raw).get('kind') == 'body_compose_projection'
+            if is_projection and not fired:
                 drift()
-                drifted.append(True)
+                fired.append(True)
             return digest
 
         with (
-            patch.object(self.assets.blobs, 'write', side_effect=write_then_drift),
+            mock.patch.object(self.assets.blobs, 'write', side_effect=write_then_drift),
             self.assertRaises(DENIED),
         ):
             self.build()
-        self.assertEqual(drifted, [True])
+        self.assertEqual(fired, [True])
+
+    def clear_first_result(self):
+        with self.store._Tx(self.store) as db:
+            db.execute(CLEAR_FIRST_RESULT)
 
     def test_exact_current_projection_encrypted_basis_idempotence_and_actual_upstream_consumer(
         self,
     ):
-        # The historical A patch refs are empty; do not rewrite those immutable manifests to pretend
-        # they cited trials that happened after authoring.
-        self.assertEqual(
-            [patch_value['evidence_refs'] for patch_value in self.original_patches], [[], []]
-        )
+        # The historical A patches cite no evidence. Their immutable manifests are left alone
+        # rather than rewritten to point at trials that only ran after authoring.
+        self.assertEqual([patch['evidence_refs'] for patch in self.original_patches], [[], []])
+        brain_id = self.owner.brain_id
         private_answers = {IM._hash(case['answer']) for case in self.plan_fixture.h.h.f.cases}
-        real_read = self.assets.blobs.read
+        genuine_read = self.assets.blobs.read
         exposures_before = self.exposure_rows()
         tuning_keys = self.tuning_family_keys()
+        evaluator_refused = AssertionError('No private evaluator read')
         with (
-            patch.object(self.assets.blobs, 'read', wraps=real_read) as reads,
-            patch.object(
-                cases_module.CaseStore,
-                'evaluator_case',
-                side_effect=AssertionError('No private evaluator read'),
+            mock.patch.object(self.assets.blobs, 'read', wraps=genuine_read) as reads,
+            mock.patch.object(
+                cases_module.CaseStore, 'evaluator_case', side_effect=evaluator_refused
             ),
         ):
             built = self.build()
         self.assertEqual(set(built), {'data', *BLOB_KEYS})
+
         projection = built['data']
         self.assertEqual(projection['kind'], 'body_compose_projection')
         self.assertEqual(projection['experiment_id'], EXPERIMENT)
         self.assertEqual(projection['context_id'], self.lineage.value['context_id'])
         self.assertEqual(projection['definition_hash'], IM._hash(self.lineage.value))
-        self.assertEqual(
-            projection['baseline']['content'].encode(), self.host_files.skill.read_bytes()
-        )
-        self.assertEqual(
-            projection['public_contract'],
-            cases_module.public_contract(self.plan_fixture.h.h.f.contract),
-        )
+        baseline_bytes = self.host_files.skill.read_bytes()
+        self.assertEqual(projection['baseline']['content'].encode(), baseline_bytes)
+        contract = cases_module.public_contract(self.plan_fixture.h.h.f.contract)
+        self.assertEqual(projection['public_contract'], contract)
         candidates = projection['candidates']
-        self.assertEqual([candidate['patch'] for candidate in candidates], self.original_patches)
-        self.assertEqual(
-            [candidate['candidate_id'] for candidate in candidates],
-            [self.first['candidate_id'], self.second['candidate_id']],
-        )
-        linked_trials = {
-            row['trial_id']
-            for row in self.query('SELECT trial_id FROM improvement_experiment_trial_links')
-        }
-        observations = [
-            observation for group in projection['tuning'] for observation in group['observations']
-        ]
-        self.assertEqual({observation['ref']['id'] for observation in observations}, linked_trials)
-        self.assertEqual(
-            {observation['ref']['kind'] for observation in observations}, {'tuning_trial'}
-        )
-        self.assertEqual(
-            {group['variant'] for group in projection['tuning']},
-            {'base', self.first['candidate_id'], self.second['candidate_id']},
-        )
-        rendered = json.loads(render_compose_input(projection))
+        self.assertEqual([entry['patch'] for entry in candidates], self.original_patches)
+        arm_ids = [self.first['candidate_id'], self.second['candidate_id']]
+        self.assertEqual([entry['candidate_id'] for entry in candidates], arm_ids)
+
+        # Every tuning observation points at a trial this experiment links, and nothing else.
+        links = self.query('SELECT trial_id FROM improvement_experiment_trial_links')
+        linked_trials = {row['trial_id'] for row in links}
+        groups = projection['tuning']
+        refs = [seen['ref'] for group in groups for seen in group['observations']]
+        self.assertEqual({ref['id'] for ref in refs}, linked_trials)
+        self.assertEqual({ref['kind'] for ref in refs}, {'tuning_trial'})
+        self.assertEqual({group['variant'] for group in groups}, {'base', *arm_ids})
+
+        rendered = json.loads(compose_protocol.render_compose_input(projection))
         self.assertEqual(rendered['evidence_projection'], projection)
         self.assertIn('checkpoint 1 of 1', rendered['upstream_method'])
         self.assertEqual(built['input_hash'], IM._hash(projection))
         self.assertEqual(built['input_blob_hash'], built['input_hash'])
-        self.assertEqual(
-            json.loads(real_read(self.owner.brain_id, built['input_blob_hash'])), projection
-        )
-        basis = json.loads(real_read(self.owner.brain_id, built['basis_blob_hash']))
+        stored_projection = json.loads(genuine_read(brain_id, built['input_blob_hash']))
+        self.assertEqual(stored_projection, projection)
+        basis = json.loads(genuine_read(brain_id, built['basis_blob_hash']))
         self.assertEqual(IM._hash(basis), built['basis_hash'])
         self.assertEqual(built['basis_blob_hash'], built['basis_hash'])
+
+        # Nothing private was read or written out.
         digests_read = {call.args[1] for call in reads.call_args_list}
         self.assertFalse(private_answers & digests_read)
-        for serialized in (
-            json.dumps(projection),
-            json.dumps(basis),
-            json.dumps(self.input_events()),
-        ):
-            self.assertNotIn('private-owner-answer-', serialized)
+        for value in (projection, basis, self.input_events()):
+            self.assertNotIn('private-owner-answer-', json.dumps(value))
         projection_text = json.dumps(projection)
         self.assertIn('technical-baseline', projection_text)
         self.assertIn('technical-candidate', projection_text)
-        self.assertEqual(len(self.input_events()), 1)
-        metadata = json.loads(self.input_events()[0]['result_json'])
-        self.assertEqual(metadata, {key: built[key] for key in BLOB_KEYS})
+
+        events = self.input_events()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(
+            json.loads(events[0]['result_json']), {key: built[key] for key in BLOB_KEYS}
+        )
         for key in ('input_blob_hash', 'basis_blob_hash'):
-            stored = self.assets.blobs._path(self.owner.brain_id, built[key]).read_bytes()
-            self.assertTrue(stored.startswith(b'enc:'))
-        exposures = self.exposure_rows()
+            on_disk = self.assets.blobs._path(brain_id, built[key]).read_bytes()
+            self.assertTrue(on_disk.startswith(b'enc:'))
+
+        exposures_after = self.exposure_rows()
         old_by_key = by_exposure_key(exposures_before)
-        now_by_key = by_exposure_key(exposures)
+        now_by_key = by_exposure_key(exposures_after)
         self.assertEqual(
             set(now_by_key),
             set(old_by_key) | tuning_keys,
@@ -292,87 +304,74 @@ class ComposeInputTests(unittest.TestCase):
             old_by_key,
             'preserve old exposure timestamps/history',
         )
+
+        # A second build replays the first one exactly and records nothing new.
         self.assertEqual(self.build(), built)
         self.assertEqual(
-            self.exposure_rows(), exposures, 'replay cannot duplicate or refresh exposure'
+            self.exposure_rows(), exposures_after, 'replay cannot duplicate or refresh exposure'
         )
         self.assertEqual(len(self.input_events()), 1)
-        self.assertEqual(
-            self.counts(), {**self.before, 'improvement_case_exposures': len(exposures)}
-        )
+        grown = dict(self.before, improvement_case_exposures=len(exposures_after))
+        self.assertEqual(self.counts(), grown)
         self.assertEqual(self.experiment_generation(), self.generation)
 
     def test_latest_incomplete_tuning_report_cannot_be_replaced_with_older_supported_report(self):
-        with self.store._Tx(self.store) as connection:
-            connection.execute(CLEAR_FIRST_RESULT)
-        newer = self.fixture.reports.create(
+        self.clear_first_result()
+        newest = self.fixture.reports.create(
             self.owner,
             self.lineage.comparison['id'],
             expected_generation=self.generation,
             event_key='compose-input-newest-incomplete',
         )
         with self.assertRaises(DENIED):
-            self.build(generation=newer['generation'])
+            self.build(generation=newest['generation'])
         self.assertEqual(self.input_events(), [])
-        reports_before = self.before['improvement_comparison_reports']
-        self.assertEqual(self.counts()['improvement_comparison_reports'], reports_before + 1)
+        report_count = self.counts()['improvement_comparison_reports']
+        self.assertEqual(report_count, self.before['improvement_comparison_reports'] + 1)
 
     def test_only_current_owner_brain_and_exact_policy_can_build(self):
-        for principal in (self.host_files.other, replace(self.owner, kind='agent', id='model')):
+        model_caller = dataclasses.replace(self.owner, kind='agent', id='model')
+        for principal in (self.host_files.other, model_caller):
             with self.subTest(principal=principal), self.assertRaises(DENIED):
                 self.build(owner=principal)
-        policy = self.assets.get_policy(self.owner)
+        version = self.assets.get_policy(self.owner)['version']
         self.assets.set_policy(
-            self.owner,
-            'off',
-            expected_version=policy['version'],
-            event_key='compose-input-policy-off',
+            self.owner, 'off', expected_version=version, event_key='compose-input-policy-off'
         )
         with self.assertRaises(DENIED):
             self.build()
         self.assert_no_publication()
 
     def test_late_actual_attempt_pointer_drift_during_input_blob_write_refuses_publication(self):
-        def clear_attempt_result():
-            with self.store._Tx(self.store) as connection:
-                connection.execute(CLEAR_FIRST_RESULT)
-
-        self.drift_during_projection_write(clear_attempt_result)
+        self.drift_during_projection_write(self.clear_first_result)
         self.assert_no_publication()
 
     def test_late_canonical_source_drift_during_input_blob_write_refuses_publication(self):
-        def rewrite_protected_source():
-            self.host_files.protected.write_bytes(
-                b'Owner instructions changed after input projection.\n'
-            )
-
-        self.drift_during_projection_write(rewrite_protected_source)
+        protected = self.host_files.protected
+        changed = b'Owner instructions changed after input projection.\n'
+        self.drift_during_projection_write(lambda: protected.write_bytes(changed))
         self.assert_no_publication()
 
     def test_replay_after_real_context_revocation_refuses_and_preserves_encrypted_history(self):
         built = self.build()
-        events_before = self.input_events()
-        counts_before = self.counts()
-        exposures = self.exposure_rows()
+        history = (self.input_events(), self.counts(), self.exposure_rows())
         self.plan_fixture.host.revoke(
             self.owner, EXPERIMENT, expected_generation=1, event_key='compose-input-revoke-context'
         )
         with self.assertRaises(DENIED):
             self.build()
+        events_before, counts_before, exposures_before = history
         self.assertEqual(self.input_events(), events_before)
-        stored_input = json.loads(
-            self.assets.blobs.read(self.owner.brain_id, built['input_blob_hash'])
-        )
-        self.assertEqual(stored_input, built['data'])
+        self.assertEqual(self._read_json_blob(built['input_blob_hash']), built['data'])
         self.assertEqual(self.counts(), counts_before)
-        self.assertEqual(self.exposure_rows(), exposures)
+        self.assertEqual(self.exposure_rows(), exposures_before)
 
     def test_unanchored_engineering_domain_marker_cannot_publish_or_replay_input(self):
-        # A deliberately invalid, unanchored negative marker; not an invented valid qualification
-        # session or native result. A categorical refusal is required.
-        with self.store._Tx(self.store) as connection:
+        # This marker is invalid and unanchored on purpose. It is not a made-up valid
+        # qualification session or native result, so the build has to refuse it outright.
+        with self.store._Tx(self.store) as db:
             self.assets._event(
-                connection,
+                db,
                 self.owner,
                 'native-qualification:' + 'a' * 64,
                 'native_qualification_session',

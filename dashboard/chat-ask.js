@@ -1,177 +1,165 @@
-/* chat-ask.js - the ask-back block with choices in the Naota chat.
-
-   Naota may end an answer with a hidden block:
-     <!-- NAOTA_ASK: {"question":"...","header":"...","options":[{"label":"..","desc":".."}]} -->
-   This file takes the block out, draws a row of chips under the answer bubble and handles the clicks.
-   Clicking a chip sends exactly that label, like any message the user would type.
-
-   It follows the path the NAOTA_METRICS block already uses (app.js). It needs NO MCP hub and no engine, so it works
-   on every brain through the system prompt alone.
-
-   Safety: every piece of text in the block was written by the model, so all of it is escaped before going into HTML.
-   Note: the em dash character must not appear anywhere here. */
-(function () {
+// chat-ask.js: the "ask back with buttons" block in the Naota chat.
+//
+// An answer from Naota can finish with a hidden comment:
+//   <!-- NAOTA_ASK: {"question":"...","header":"...","options":[{"label":"..","desc":".."}]} -->
+// Here that comment is lifted out of the answer, turned into a row of chips under the bubble, and
+// a click on a chip sends its label exactly as if the user had typed it.
+//
+// Same route as the NAOTA_METRICS block in app.js. No MCP hub and no particular engine is needed:
+// the system prompt alone makes it work on every brain.
+//
+// All text inside the block comes from the model, so every bit of it is escaped before it becomes
+// HTML. This file must stay free of the em dash character.
+(() => {
 	'use strict';
 
-	// Visible text comes from the dictionary. In a browser that is window.t (i18n/index.js loads before every module
-	// like this one). Under node, where tests require() this file directly, `window` is NOT DECLARED, so reading
-	// window.t throws a ReferenceError instead of giving undefined: it has to be checked with typeof. There vi.json is
-	// read directly, so the function still returns real words rather than a bare key.
+	// Words come from the dictionary: window.t in the browser, where i18n/index.js is loaded first.
+	// Tests require() this file under node, where `window` does not exist at all and touching
+	// window.t would throw a ReferenceError, hence the typeof check. Under node vi.json is read
+	// directly so the result is still a real sentence and not a bare key.
 	function tw(key, vars) {
 		if (typeof window !== 'undefined' && window.t) return window.t(key, vars);
 		try {
-			var template = require('./i18n/vi.json')[key] || key;
-			return String(template).replace(/\{(\w+)\}/g, function (whole, name) {
-				return vars && vars[name] != null ? String(vars[name]) : whole;
+			const wording = require('./i18n/vi.json')[key] || key;
+			return String(wording).replace(/\{(\w+)\}/g, (placeholder, name) => {
+				const value = vars ? vars[name] : undefined;
+				return value == null ? placeholder : String(value);
 			});
-		} catch (e) {
+		} catch (err) {
 			return key;
 		}
 	}
 
-	var ASK_RE = /<!--\s*NAOTA_ASK:\s*([\s\S]*?)\s*-->/;
-	var MAX_OPTS = 4;
-	var MAX_LABEL = 40;
-	var ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+	const BLOCK_PATTERN = /<!--\s*NAOTA_ASK:\s*([\s\S]*?)\s*-->/;
+	const OPTION_LIMIT = 4;
+	const LABEL_LIMIT = 40;
+	const HTML_ENTITIES = {
+		'&': '&amp;',
+		'<': '&lt;',
+		'>': '&gt;',
+		'"': '&quot;',
+		"'": '&#39;',
+	};
 
-	function esc(value) {
-		return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
-			return ESCAPES[ch];
-		});
+	const asString = (value) => (value == null ? '' : String(value));
+	const escapeHtml = (value) => asString(value).replace(/[&<>"']/g, (ch) => HTML_ENTITIES[ch]);
+	const stripped = (value) => asString(value).trim();
+
+	// Keep a label within LABEL_LIMIT characters. The "…" only appears when text was really dropped;
+	// a label of exactly LABEL_LIMIT characters is left alone.
+	function shortenLabel(value) {
+		const label = String(value || '');
+		if (label.length > LABEL_LIMIT) return label.slice(0, LABEL_LIMIT - 1) + '…';
+		return label;
 	}
 
-	// Shorten a label to MAX_LABEL characters. The "…" is added only when something was really cut off (a label exactly
-	// at the limit stays as it is, with no extra mark).
-	function cut(value) {
-		var text = String(value || '');
-		if (text.length <= MAX_LABEL) return text;
-		return text.slice(0, MAX_LABEL - 1) + '…';
+	const usableOption = (item) =>
+		Boolean(item) && typeof item.label === 'string' && item.label.trim();
+
+	function readOptions(block) {
+		const raw = block && Array.isArray(block.options) ? block.options : [];
+		const kept = raw.filter(usableOption).slice(0, OPTION_LIMIT);
+		return kept.map((item) => ({
+			label: shortenLabel(String(item.label).trim()),
+			desc: stripped(item.desc),
+		}));
 	}
 
-	function trimmed(value) {
-		return String(value == null ? '' : value).trim();
+	function readAsk(payload) {
+		const block = JSON.parse(payload);
+		const options = readOptions(block);
+		const question = block && typeof block.question === 'string' ? block.question.trim() : '';
+		if (!question || options.length === 0) return null;
+		return { question, header: stripped(block && block.header), options };
 	}
 
-	function choices(block) {
-		var listed = block && Array.isArray(block.options) ? block.options : [];
-		return listed
-			.filter(function (item) {
-				return item && typeof item.label === 'string' && item.label.trim();
-			})
-			.slice(0, MAX_OPTS)
-			.map(function (item) {
-				return { label: cut(String(item.label).trim()), desc: trimmed(item.desc) };
-			});
-	}
-
-	// Take the NAOTA_ASK block out of the text. `clean` ALWAYS comes back without it (even when its JSON is broken):
-	// a malformed block must never swallow Naota's answer.
+	// Lift the NAOTA_ASK block out of the answer. `clean` NEVER contains it, even when its JSON is
+	// broken, so a bad block can never eat Naota's reply.
 	//
-	// Labels are cut HERE, at the data layer, not when drawing. The chip is what the user READS before clicking, the
-	// last check before its text goes out as their message. Cutting only when drawing would make a click send the
-	// uncut original, so a label past the limit would show one way and be sent another; hidden text (for example
-	// produced by an injected source) could then slip out in the user's name without them ever seeing all of it.
-	// Cutting here keeps what is shown and what is sent ALWAYS the same.
+	// Labels are shortened HERE, on the data, not while drawing. The chip is the last thing the user
+	// reads before its text leaves as their own message. Shortening only on screen would show one
+	// string and send the full one, so text the user never saw (say, from an injected source) could
+	// go out in their name. Doing it here makes what is shown and what is sent the same string.
 	function extract(text) {
 		if (typeof text !== 'string') return { clean: '', ask: null };
-		var found = text.match(ASK_RE);
-		if (!found) return { clean: text, ask: null };
-		var clean = text
-			.replace(ASK_RE, '')
+		const match = BLOCK_PATTERN.exec(text);
+		if (match === null) return { clean: text, ask: null };
+		const clean = text
+			.replace(BLOCK_PATTERN, '')
 			.replace(/\n{3,}/g, '\n\n')
 			.trim();
-		var ask = null;
+		let ask = null;
 		try {
-			var block = JSON.parse(found[1]);
-			var options = choices(block);
-			var question = block && typeof block.question === 'string' ? block.question.trim() : '';
-			if (question && options.length) {
-				ask = { question: question, header: trimmed(block && block.header), options: options };
-			}
-		} catch (e) {}
-		return { clean: clean, ask: ask };
+			ask = readAsk(match[1]);
+		} catch (err) {
+			ask = null;
+		}
+		return { clean, ask };
 	}
 
+	// One chip. Its label was already shortened by extract(), so it is drawn as is: what is drawn
+	// and what is sent stay identical. desc is a second line inside the chip, because a title only
+	// shows on hover and phones have none.
 	function chipHtml(option, index) {
-		// The label was already cut in extract(), so the drawn text and the sent text are the same string; it is not
-		// cut again here. desc becomes a second line inside the chip (a title shows only on hover, and phones have no
-		// hover, so it used to be unreadable there).
-		var detail = option.desc
-			? '<span class="nt-ask-chip-desc">' + esc(option.desc) + '</span>'
+		const label = `<span class="nt-ask-chip-label">${escapeHtml(option.label)}</span>`;
+		const detail = option.desc
+			? `<span class="nt-ask-chip-desc">${escapeHtml(option.desc)}</span>`
 			: '';
-		return (
-			'<button class="nt-ask-chip" type="button" data-i="' +
-			index +
-			'" title="' +
-			esc(option.desc || option.label) +
-			'"><span class="nt-ask-chip-label">' +
-			esc(option.label) +
-			'</span>' +
-			detail +
-			'</button>'
-		);
+		const hover = escapeHtml(option.desc || option.label);
+		return `<button class="nt-ask-chip" type="button" data-i="${index}" title="${hover}">${label}${detail}</button>`;
 	}
 
-	// Draw the chip row at the end of the Naota message's .bubble.
-	// live=false draws it already frozen (used when history is restored).
+	// Put the chip row at the end of the .bubble of a Naota message. With live=false the row is
+	// drawn already frozen (restoring history).
 	function render(msgEl, ask, live) {
-		if (!msgEl || !ask || !ask.options || !ask.options.length) return null;
-		var host = msgEl.querySelector('.bubble') || msgEl;
-		var previous = host.querySelector('.nt-ask');
-		if (previous) previous.parentNode.removeChild(previous); // a re-render replaces the row instead of stacking
-		var box = document.createElement('div');
-		box.className = live ? 'nt-ask' : 'nt-ask nt-ask-done';
-		var tag = ask.header ? '<span class="nt-ask-tag">' + esc(ask.header) + '</span>' : '';
-		var other =
-			'<button class="nt-ask-chip nt-ask-other" type="button" data-other="1">' +
-			esc(tw('cask.other')) +
-			'</button>';
-		box.innerHTML =
-			'<div class="nt-ask-q">' +
-			tag +
-			esc(ask.question) +
-			'</div><div class="nt-ask-row">' +
-			ask.options.map(chipHtml).join('') +
-			other +
-			'</div>';
-		box._ask = ask; // kept to read the label on click (labels in here are already cut)
-		host.appendChild(box);
-		return box;
+		const hasOptions = Boolean(ask && ask.options && ask.options.length);
+		if (!msgEl || !hasOptions) return null;
+		const target = msgEl.querySelector('.bubble') || msgEl;
+		// Drawing again swaps the old row out instead of adding a second one.
+		const oldRow = target.querySelector('.nt-ask');
+		if (oldRow) oldRow.parentNode.removeChild(oldRow);
+		const row = document.createElement('div');
+		row.className = live ? 'nt-ask' : 'nt-ask nt-ask-done';
+		const header = ask.header ? `<span class="nt-ask-tag">${escapeHtml(ask.header)}</span>` : '';
+		const typeOwn = `<button class="nt-ask-chip nt-ask-other" type="button" data-other="1">${escapeHtml(tw('cask.other'))}</button>`;
+		const chips = ask.options.map(chipHtml).join('');
+		row.innerHTML = `<div class="nt-ask-q">${header}${escapeHtml(ask.question)}</div><div class="nt-ask-row">${chips}${typeOwn}</div>`;
+		// The click handler reads the (already shortened) label from here.
+		row._ask = ask;
+		target.appendChild(row);
+		return row;
 	}
 
-	// Freeze every live chip row. Called when a new message goes out (a chip click or typed text): answering an old
-	// question further up the history would derail the conversation.
+	// Freeze every row still open. Runs whenever a new message goes out (chip or typed): answering
+	// an old question further up would send the conversation sideways.
 	function freezeAll() {
 		if (typeof document === 'undefined') return;
-		var live = document.querySelectorAll('.nt-ask:not(.nt-ask-done)');
-		Array.prototype.forEach.call(live, function (row) {
+		for (const row of document.querySelectorAll('.nt-ask:not(.nt-ask-done)')) {
 			row.classList.add('nt-ask-done');
-		});
+		}
 	}
 
 	function onChipClick(e) {
-		var chip = e.target.closest ? e.target.closest('.nt-ask-chip') : null;
+		const chip = e.target.closest ? e.target.closest('.nt-ask-chip') : null;
 		if (!chip) return;
-		var box = chip.closest('.nt-ask');
-		if (!box || box.classList.contains('nt-ask-done')) return; // history: a click does nothing
+		const row = chip.closest('.nt-ask');
+		// A frozen row (history) ignores clicks.
+		if (!row || row.classList.contains('nt-ask-done')) return;
 		e.preventDefault();
 		if (chip.dataset.other) {
-			// "Something else" means the user types; nothing is sent
-			var input = document.getElementById('chatInput');
+			// "Something else": the user will type, so nothing is sent.
+			const input = document.getElementById('chatInput');
 			if (input) input.focus();
 			return;
 		}
-		var picked = box._ask && box._ask.options[+chip.dataset.i];
-		if (!picked) return;
-		chip.classList.add('nt-ask-picked'); // marked BEFORE sending: NaotaSend freezes the whole row
-		if (typeof window.NaotaSend === 'function') window.NaotaSend(picked.label);
+		const chosen = row._ask && row._ask.options[Number(chip.dataset.i)];
+		if (!chosen) return;
+		// Mark it before sending, since NaotaSend freezes the whole row.
+		chip.classList.add('nt-ask-picked');
+		if (typeof window.NaotaSend === 'function') window.NaotaSend(chosen.label);
 	}
 
 	if (typeof document !== 'undefined') document.addEventListener('click', onChipClick);
-	if (typeof window !== 'undefined') {
-		window.NaotaAsk = { extract: extract, render: render, freezeAll: freezeAll };
-	}
-	if (typeof module !== 'undefined' && module.exports) {
-		module.exports = { extract: extract, render: render };
-	}
+	if (typeof window !== 'undefined') window.NaotaAsk = { extract, render, freezeAll };
+	if (typeof module !== 'undefined' && module.exports) module.exports = { extract, render };
 })();

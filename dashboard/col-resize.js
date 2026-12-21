@@ -1,334 +1,295 @@
-/* col-resize.js - drag a column's edge to change its width.
- *
- * Used by the graph page (Vault column on the left, chat column on the right), the Chat page
- * (Conversations / Folders column), Teams and the inbox. The Partners page started with its own
- * copy in workspace.js and follows the same rules.
- *
- * The width is a CSS variable on `host` (for example --hud-left-w) that the column's CSS reads,
- * falling back to its old default when unset. A dragged width is remembered in localStorage. The
- * handle is a labelled separator: drag with mouse or finger, Left / Right arrows change it by 16px,
- * double click resets it. Narrow layouts are untouched; their CSS hides the handle.
- *
- * Options shared with the Partners page:
- * - `collapse: { below, run }`: released narrower than `below`, the column folds away through the
- *   page's own collapse (`run`, usually a click on its collapse button); the previous width is kept
- *   for when it reopens.
- * - `snap: { below, to, onSnap(on) }`: narrower than `below` snaps to `to` px (an avatar strip);
- *   `onSnap(true|false)` lets the page switch to its compact look.
- * - `miniTip`: the name card beside an avatar of a snapped strip, one element (#wsMiniTip /
- *   .ws-mini-tip) for every page.
- */
-(function () {
+/* col-resize.js - widen or narrow a column by dragging its edge.
+
+   Pages that use it: the graph page (Vault column on the left, chat column on the right), the
+   Chat page (Conversations / Folders column), Teams and the inbox. The Partners page began with a
+   copy of its own in workspace.js and keeps to the same rules.
+
+   Each width is a CSS variable set on `host` (say --hud-left-w); the column's CSS reads it and
+   falls back to the old default while it is unset. A width the user dragged to is saved in
+   localStorage. The handle is a labelled separator: mouse or finger drags it, the Left / Right
+   arrows move it 16px at a time, a double click puts it back. Narrow layouts are left alone, as
+   their CSS hides the handle.
+
+   Options the Partners page shares:
+   - `collapse: { below, run }`: let go narrower than `below` and the column folds away using the
+     page's own collapse (`run`, usually a click on its collapse button); the width it had before
+     is saved for the next time it opens.
+   - `snap: { below, to, onSnap(on) }`: narrower than `below` jumps to `to` px (an avatar strip);
+     `onSnap(true|false)` tells the page to switch its compact look on or off.
+   - `miniTip`: the name card next to an avatar of a snapped strip, a single element
+     (#wsMiniTip / .ws-mini-tip) for all pages. */
+(() => {
 	'use strict';
 
-	var ARROW_STEP = 16;
-	var DEFAULT_KEEP = 360; // px the middle area always keeps
+	const KEY_STEP = 16;
+	const DEFAULT_KEEP = 360; // px always left over for the middle area
+	const inBrowser = typeof window !== 'undefined';
 
-	function t(key, vars) {
-		var hasDictionary = typeof window !== 'undefined' && window.t;
-		return hasDictionary ? window.t(key, vars) : key;
-	}
+	const t = (key, vars) => (inBrowser && window.t ? window.t(key, vars) : key);
 
-	// Fold point for a column whose minimum is `min`: 60px below it, the Partners list spacing
+	// Where a column with minimum `min` folds: 60px under it, matching the Partners list
 	// (min 220, snaps at 160).
-	function FOLD_AT(min) {
-		return min - 60;
-	}
+	const FOLD_AT = (min) => min - 60;
 
-	function readStored(key) {
-		try {
-			return localStorage.getItem(key);
-		} catch (err) {
-			return null;
-		}
-	}
+	const storage = {
+		get(key) {
+			try {
+				return localStorage.getItem(key);
+			} catch (err) {
+				return null;
+			}
+		},
+		set(key, value) {
+			try {
+				if (value == null) localStorage.removeItem(key);
+				else localStorage.setItem(key, String(value));
+			} catch (err) {
+				/* storage is blocked: the width simply is not saved */
+			}
+		},
+	};
 
-	function writeStored(key, value) {
-		try {
-			if (value == null) localStorage.removeItem(key);
-			else localStorage.setItem(key, String(value));
-		} catch (err) {
-			/* storage blocked: the width just is not remembered */
-		}
-	}
+	// Keep `w` within [min, max], and leave the middle `keep` px (less the other column, if any).
+	const chan = (o, w) => {
+		let limit = typeof o.max === 'function' ? o.max() : o.max;
+		const room = o.total ? o.total() : 0;
+		if (room)
+			limit = Math.min(limit, room - (o.other ? o.other() || 0 : 0) - (o.keep || DEFAULT_KEEP));
+		return Math.max(o.min, Math.min(limit, Math.round(w)));
+	};
 
-	// Clamp to [min, max] while leaving the middle at least `keep` px (minus the other column, if any).
-	function chan(o, w) {
-		var ceiling = typeof o.max === 'function' ? o.max() : o.max;
-		var total = o.total ? o.total() : 0;
-		if (total) {
-			var otherWidth = o.other ? o.other() || 0 : 0;
-			ceiling = Math.min(ceiling, total - otherWidth - (o.keep || DEFAULT_KEEP));
-		}
-		return Math.max(o.min, Math.min(ceiling, Math.round(w)));
-	}
+	// The width once the snap rule is applied: under snap.below it is the strip, else the clamp.
+	const fit = (o, w) => (o.snap && w < o.snap.below ? o.snap.to : chan(o, w));
 
-	// Width after the snap rule: below snap.below it becomes the strip width, otherwise the clamp.
-	function fit(o, w) {
-		var snapping = o.snap && w < o.snap.below;
-		return snapping ? o.snap.to : chan(o, w);
-	}
+	const tellSnap = (o, on) => {
+		if (o.snap && o.snap.onSnap) o.snap.onSnap(on);
+	};
 
-	function showWidth(o, w) {
+	const setWidth = (o, w) => {
 		o.host.style.setProperty(o.varName, w + 'px');
-		if (o.snap && o.snap.onSnap) o.snap.onSnap(w === o.snap.to);
-	}
+		if (o.snap) tellSnap(o, w === o.snap.to);
+	};
 
-	// Restore the remembered width (called while the page is built).
-	function apply(o) {
-		var stored = parseInt(readStored(o.key) || '0', 10) || 0;
-		if (stored) showWidth(o, fit(o, stored));
-	}
+	// Put the saved width back (runs while the page is being built).
+	const apply = (o) => {
+		const saved = parseInt(storage.get(o.key) || '0', 10) || 0;
+		if (saved) setWidth(o, fit(o, saved));
+	};
 
-	function widthOf(el) {
-		return el.getBoundingClientRect().width;
-	}
+	const measure = (el) => el.getBoundingClientRect().width;
 
-	function makeHandle(o) {
-		var handle = document.createElement('div');
-		var side = o.edge === 'left' ? 'left' : 'right';
-		handle.className = 'col-resize col-resize-' + side;
+	const NOOP = () => {};
+
+	// Give `col` a drag handle. `edge` "right" puts it on the column's right edge (dragging right
+	// widens), "left" on the left edge. The returned function takes the handle off again.
+	const attach = (col, o) => {
+		if (!col || col.querySelector(':scope > .col-resize')) return NOOP;
+		const sign = o.edge === 'left' ? -1 : 1;
+		const handle = document.createElement('div');
+		handle.className = 'col-resize col-resize-' + (sign < 0 ? 'left' : 'right');
 		handle.setAttribute('role', 'separator');
 		handle.setAttribute('aria-orientation', 'vertical');
 		handle.tabIndex = 0;
-		return handle;
-	}
-
-	// Put a drag handle on `col`. `edge` is "right" when the handle sits on the column's right edge
-	// (dragging right widens it) and "left" for the left edge. Returns a function that removes it.
-	function attach(col, o) {
-		if (!col || col.querySelector(':scope > .col-resize')) return function () {};
-		var handle = makeHandle(o);
-		var direction = o.edge === 'left' ? -1 : 1;
-		// Labels are set again on hover and focus: the graph page attaches before i18n has loaded.
-		function label() {
+		// Hover and focus set the labels again, since the graph page attaches before i18n loads.
+		const relabel = () => {
 			handle.setAttribute('aria-label', t(o.label || 'common.resize_col'));
 			handle.title = t('common.resize_hint');
-		}
-		label();
-		handle.addEventListener('pointerenter', label);
-		handle.addEventListener('focus', label);
+		};
+		relabel();
+		handle.addEventListener('pointerenter', relabel);
+		handle.addEventListener('focus', relabel);
 		col.appendChild(handle);
 
-		var drag = null; // {x, w} at pointer down
-		var requested = 0; // width the pointer asked for before clamping: tells a release-to-fold
-
-		function resizeTo(w) {
-			requested = w;
-			showWidth(o, fit(o, w));
-			// Past the fold point the column looks dimmed (CSS) until the pointer comes back.
-			if (o.collapse && col.classList) {
-				col.classList.toggle('col-resize-folding', w < o.collapse.below);
-			}
+		let start = null; // {x, w} captured on pointer down
+		let wanted = 0; // width the pointer asked for before clamping, decides a fold on release
+		const folding = (on) => {
+			if (!col.classList) return;
+			if (on === null) col.classList.remove('col-resize-folding');
+			else col.classList.toggle('col-resize-folding', on);
+		};
+		const changed = () => {
 			if (o.onChange) o.onChange();
-		}
+		};
+		const save = () => storage.set(o.key, Math.round(measure(col)));
 
-		function remember() {
-			writeStored(o.key, Math.round(widthOf(col)));
-		}
+		const resizeTo = (w) => {
+			wanted = w;
+			setWidth(o, fit(o, w));
+			// Below the fold point CSS dims the column until the pointer moves back out.
+			if (o.collapse) folding(w < o.collapse.below);
+			changed();
+		};
 
-		function onDown(e) {
-			if (e.button !== 0) return;
-			e.preventDefault();
-			drag = { x: e.clientX, w: widthOf(col) };
-			try {
-				handle.setPointerCapture(e.pointerId);
-			} catch (err) {
-				/* capture is optional */
-			}
-			document.body.classList.add('col-resizing');
-		}
-
-		function onMove(e) {
-			if (!drag) return;
-			resizeTo(drag.w + (e.clientX - drag.x) * direction);
-		}
-
-		function onRelease() {
-			if (!drag) return;
-			var before = drag.w;
-			drag = null;
-			document.body.classList.remove('col-resizing');
-			if (col.classList) col.classList.remove('col-resize-folding');
-			if (!(o.collapse && requested < o.collapse.below)) {
-				remember();
-				return;
-			}
-			// Fold away, keeping the width from before the drag so reopening restores the column.
-			var kept = chan(o, before);
-			showWidth(o, kept);
-			writeStored(o.key, Math.round(kept));
-			o.collapse.run();
-		}
-
-		function onKey(e) {
-			if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-			var step = e.key === 'ArrowRight' ? ARROW_STEP : -ARROW_STEP;
-			e.preventDefault();
-			resizeTo(widthOf(col) + step * direction);
-			remember();
-		}
-
-		function onReset() {
-			o.host.style.removeProperty(o.varName);
-			writeStored(o.key, null);
-			if (o.snap && o.snap.onSnap) o.snap.onSnap(false);
-			if (o.onChange) o.onChange();
-		}
-
-		handle.addEventListener('pointerdown', onDown);
-		handle.addEventListener('pointermove', onMove);
-		handle.addEventListener('pointerup', onRelease);
-		handle.addEventListener('pointercancel', onRelease);
-		handle.addEventListener('keydown', onKey);
-		handle.addEventListener('dblclick', onReset);
-		return function () {
+		const listeners = {
+			pointerdown(e) {
+				if (e.button !== 0) return;
+				e.preventDefault();
+				start = { x: e.clientX, w: measure(col) };
+				try {
+					handle.setPointerCapture(e.pointerId);
+				} catch (err) {
+					/* pointer capture is a nice-to-have */
+				}
+				document.body.classList.add('col-resizing');
+			},
+			pointermove(e) {
+				if (start) resizeTo(start.w + (e.clientX - start.x) * sign);
+			},
+			pointerup() {
+				if (!start) return;
+				const original = start.w;
+				start = null;
+				document.body.classList.remove('col-resizing');
+				folding(null);
+				if (!(o.collapse && wanted < o.collapse.below)) return save();
+				// Fold the column away, saving its pre-drag width so it reopens the same.
+				const back = chan(o, original);
+				setWidth(o, back);
+				storage.set(o.key, Math.round(back));
+				o.collapse.run();
+			},
+			keydown(e) {
+				if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+				const by = e.key === 'ArrowLeft' ? -KEY_STEP : KEY_STEP;
+				e.preventDefault();
+				resizeTo(measure(col) + by * sign);
+				save();
+			},
+			dblclick() {
+				o.host.style.removeProperty(o.varName);
+				storage.set(o.key, null);
+				tellSnap(o, false);
+				changed();
+			},
+		};
+		handle.addEventListener('pointerdown', listeners.pointerdown);
+		handle.addEventListener('pointermove', listeners.pointermove);
+		handle.addEventListener('pointerup', listeners.pointerup);
+		handle.addEventListener('pointercancel', listeners.pointerup);
+		handle.addEventListener('keydown', listeners.keydown);
+		handle.addEventListener('dblclick', listeners.dblclick);
+		return () => {
 			if (handle.parentNode) handle.parentNode.removeChild(handle);
 		};
-	}
+	};
 
-	// ---- name card beside an avatar of a snapped strip ----
-	// `d`: {ava (html), name, time, sub, stText, st}. One card for the whole app, moved from row to
-	// row; the row's own tooltip is held back while it shows and restored by hide.
+	// ---- name card next to an avatar of a snapped strip ----
+	// `d`: {ava (html), name, time, sub, stText, st}. The app has one card that moves from row to
+	// row; while it shows, the row's own tooltip is parked, and hiding the card brings it back.
 
-	var cardRow = null;
+	let tipRow = null;
 
-	function cardElement() {
-		var el = document.getElementById('wsMiniTip');
-		if (el) return el;
-		el = document.createElement('div');
+	const cardElement = () => {
+		const found = document.getElementById('wsMiniTip');
+		if (found) return found;
+		const el = document.createElement('div');
 		el.id = 'wsMiniTip';
 		el.className = 'ws-mini-tip';
 		el.setAttribute('role', 'tooltip');
 		el.hidden = true;
 		document.body.appendChild(el);
 		return el;
-	}
+	};
 
-	var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+	const HTML_ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+	const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => HTML_ESC[c]);
 
-	function esc(value) {
-		return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
-			return ENTITIES[ch];
-		});
-	}
-
-	function tipHtml(d) {
-		var avatar = d.ava ? '<span class="ws-mini-tip-ava">' + d.ava + '</span>' : '';
-		var time = d.time ? '<span class="ws-mini-tip-time">' + esc(d.time) + '</span>' : '';
-		var head =
-			'<div class="ws-mini-tip-head">' +
-			avatar +
-			'<strong>' +
-			esc(d.name) +
-			'</strong>' +
-			time +
-			'</div>';
-		var sub = d.sub ? '<div class="ws-mini-tip-sub">' + esc(d.sub) + '</div>' : '';
-		var state = '';
+	const tipHtml = (d) => {
+		const ava = d.ava ? `<span class="ws-mini-tip-ava">${d.ava}</span>` : '';
+		const when = d.time ? `<span class="ws-mini-tip-time">${esc(d.time)}</span>` : '';
+		let out = `<div class="ws-mini-tip-head">${ava}<strong>${esc(d.name)}</strong>${when}</div>`;
+		if (d.sub) out += `<div class="ws-mini-tip-sub">${esc(d.sub)}</div>`;
 		if (d.stText) {
-			state =
+			out +=
 				'<div class="ws-mini-tip-st" data-st="' + esc(d.st || '') + '">' + esc(d.stText) + '</div>';
 		}
-		return head + sub + state;
-	}
+		return out;
+	};
 
-	function tipHide() {
-		var el = document.getElementById('wsMiniTip');
-		if (el) el.hidden = true;
-		if (cardRow && cardRow.hasAttribute('data-tip-title')) {
-			cardRow.setAttribute('title', cardRow.getAttribute('data-tip-title'));
-			cardRow.removeAttribute('data-tip-title');
-		}
-		cardRow = null;
-	}
+	// Move an attribute's value to another attribute name (used to park and restore `title`).
+	const moveAttr = (node, from, to) => {
+		if (!node.hasAttribute(from)) return;
+		node.setAttribute(to, node.getAttribute(from));
+		node.removeAttribute(from);
+	};
 
-	function tipShow(row, d) {
+	const tipHide = () => {
+		const card = document.getElementById('wsMiniTip');
+		if (card) card.hidden = true;
+		if (tipRow) moveAttr(tipRow, 'data-tip-title', 'title');
+		tipRow = null;
+	};
+
+	const tipShow = (row, d) => {
 		tipHide();
-		var el = cardElement();
-		el.innerHTML = tipHtml(d);
-		if (row.hasAttribute('title')) {
-			row.setAttribute('data-tip-title', row.getAttribute('title'));
-			row.removeAttribute('title');
-		}
-		cardRow = row;
-		el.hidden = false;
-		var anchor = row.getBoundingClientRect();
-		var height = el.getBoundingClientRect().height;
-		var centred = anchor.top + anchor.height / 2 - height / 2;
-		var top = Math.max(8, Math.min(window.innerHeight - height - 8, centred));
-		el.style.left = Math.round(anchor.right + 8) + 'px';
-		el.style.top = Math.round(top) + 'px';
-	}
+		const card = cardElement();
+		card.innerHTML = tipHtml(d);
+		moveAttr(row, 'title', 'data-tip-title');
+		tipRow = row;
+		card.hidden = false;
+		const box = row.getBoundingClientRect();
+		const tall = card.getBoundingClientRect().height;
+		const middle = box.top + box.height / 2 - tall / 2;
+		card.style.left = Math.round(box.right + 8) + 'px';
+		card.style.top =
+			Math.round(Math.max(8, Math.min(window.innerHeight - tall - 8, middle))) + 'px';
+	};
 
-	// Release narrower than the fold point and the column folds through its own button.
-	function press(selector) {
-		return function () {
-			var button = document.querySelector(selector);
-			if (button) button.click();
-		};
-	}
+	// Let go under the fold point and the column folds by clicking its own button.
+	const press = (selector) => () => {
+		const btn = document.querySelector(selector);
+		if (btn) btn.click();
+	};
 
-	// Graph page: the Vault column (.hud-left) and chat column (.hud-right) of .hud-body. The
-	// variables live on <html> so every .hud-body grid rule (including a column folded to 44px) sees them.
-	function hud() {
-		var body = document.querySelector('.hud-body');
+	// Graph page: the Vault column (.hud-left) and the chat column (.hud-right) of .hud-body. The
+	// variables are set on <html> so every .hud-body grid rule (a column folded to 44px too) sees them.
+	const hud = () => {
+		const body = document.querySelector('.hud-body');
 		if (!body) return;
-		var vaultCol = body.querySelector(':scope > .hud-left');
-		var chatCol = body.querySelector(':scope > .hud-right');
-		function widthOrZero(el) {
-			return el ? widthOf(el) : 0;
-		}
-		function columnOptions(extra) {
-			var shared = {
-				host: document.documentElement,
-				total: function () {
-					return body.clientWidth;
-				},
-				keep: DEFAULT_KEEP,
-			};
-			return Object.assign(shared, extra);
-		}
-		var vaultOptions = columnOptions({
+		const vaultCol = body.querySelector(':scope > .hud-left');
+		const chatCol = body.querySelector(':scope > .hud-right');
+		const widthOrZero = (el) => (el ? measure(el) : 0);
+		const base = () => ({
+			host: document.documentElement,
+			total: () => body.clientWidth,
+			keep: DEFAULT_KEEP,
+		});
+		const vault = Object.assign(base(), {
 			varName: '--hud-left-w',
 			key: 'naota_hud_left_w',
 			min: 200,
 			max: 560,
 			edge: 'right',
 			label: 'common.resize_vault',
-			other: function () {
-				return widthOrZero(chatCol);
-			},
+			other: () => widthOrZero(chatCol),
 			collapse: { below: FOLD_AT(200), run: press('#vtCollapse') },
 		});
-		var chatOptions = columnOptions({
+		const chat = Object.assign(base(), {
 			varName: '--hud-right-w',
 			key: 'naota_hud_right_w',
 			min: 280,
 			max: 820,
 			edge: 'left',
 			label: 'common.resize_chatcol',
-			other: function () {
-				return widthOrZero(vaultCol);
-			},
+			other: () => widthOrZero(vaultCol),
 			collapse: { below: FOLD_AT(280), run: press('#chatColThu') },
 		});
-		apply(vaultOptions);
-		apply(chatOptions);
-		attach(vaultCol, vaultOptions);
-		attach(chatCol, chatOptions);
-	}
+		apply(vault);
+		apply(chat);
+		attach(vaultCol, vault);
+		attach(chatCol, chat);
+	};
 
-	var api = {
-		attach: attach,
-		apply: apply,
-		chan: chan,
-		fit: fit,
-		hud: hud,
-		FOLD_AT: FOLD_AT,
+	const api = {
+		attach,
+		apply,
+		chan,
+		fit,
+		hud,
+		FOLD_AT,
 		miniTip: { show: tipShow, hide: tipHide, html: tipHtml },
 	};
-	if (typeof window !== 'undefined') {
+	if (inBrowser) {
 		window.NaotaColResize = api;
 		if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hud);
 		else hud();

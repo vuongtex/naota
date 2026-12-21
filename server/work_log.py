@@ -5,14 +5,16 @@ Kanban có sự kiện riêng và loop có nhật ký markdown, nhưng nhắc vi
 dõi trang chỉ có bộ đếm, nên mỗi lần nhắc việc chạy xong và mỗi lần theo dõi trang báo động thêm một
 dòng JSON vào đây:
 
-    <brain>/Naota/work-log.jsonl   {"ts": epoch, "kind": "reminder"|"watch", "ref": id, "title": "...",
-                                    "status": "ok"|"fail"|"retry"|"stopped", "seconds": n, "mode": "task"|"notify"|...}
+    <brain>/Naota/work-log.jsonl
+        {"ts": epoch, "kind": "reminder"|"watch", "ref": id, "title": "...", "seconds": n,
+         "status": "ok"|"fail"|"retry"|"stopped", "mode": "task"|"notify"|...}
 
 Ghi không bao giờ ném lỗi (thống kê không được làm hỏng chính việc nó đếm). File lớn quá MAX_BYTES
 thì được cắt lại còn KEEP dòng cuối."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import time
 from pathlib import Path
@@ -73,10 +75,8 @@ def append(
 def _parsed(handle):
     """Các dòng đọc được thành dict; dòng hỏng bị bỏ qua."""
     for raw in handle:
-        try:
+        with contextlib.suppress(Exception):
             yield json.loads(raw)
-        except Exception:
-            continue
 
 
 def read(brain_root: str, since: float = 0, until: float = float('inf')) -> list:

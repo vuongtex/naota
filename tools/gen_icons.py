@@ -42,7 +42,6 @@ _TABLER_MAP: dict[str, str] = {}
 LUCIDE_CDN = 'https://cdn.jsdelivr.net/npm/lucide-static@{ver}/icons/{name}.svg'
 # Fallback for networks that block jsdelivr and unpkg (company firewalls, agent proxies): the npm
 # .tgz of the SAME version, which is exactly what the CDN serves, so the icons are identical.
-#
 # Do NOT switch to the lucide GitHub repo: its "1.27.0" tag is an early Lucide 1.x, a different
 # icon set that lacks many names lucide-static@1.27.0 has (circle-help, for one).
 LUCIDE_TGZ = 'https://registry.npmjs.org/lucide-static/-/lucide-static-{ver}.tgz'
@@ -57,11 +56,17 @@ _WHITESPACE = re.compile(r'\s+')
 # Characters that would break CSS url(...) syntax, with their escapes. Everything else is left
 # as is: easier to read and lighter than base64.
 _URI_ESCAPES = (('%', '%25'), ('#', '%23'), ('<', '%3C'), ('>', '%3E'))
-_MASK_SVG_OPEN = (
-    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' "
-    "stroke='black' stroke-width='2' stroke-linecap='round' "
-    "stroke-linejoin='round'>"
+# Attributes of the outer <svg> in a CSS data URI, mirroring what icons.js sets on a live icon.
+_MASK_ATTRS = (
+    ('xmlns', 'http://www.w3.org/2000/svg'),
+    ('viewBox', '0 0 24 24'),
+    ('fill', 'none'),
+    ('stroke', 'black'),
+    ('stroke-width', '2'),
+    ('stroke-linecap', 'round'),
+    ('stroke-linejoin', 'round'),
 )
+_MASK_SVG_OPEN = '<svg ' + ' '.join(f"{key}='{value}'" for key, value in _MASK_ATTRS) + '>'
 
 _JS_HEADER = (
     '// FILE TỰ SINH - ĐỪNG SỬA TAY.',
@@ -81,32 +86,37 @@ _CSS_HEADER = (
 )
 
 
-def _manifest_names(groups: dict) -> list[str]:
+def _manifest_problem(groups: dict, css_names: list) -> str:
+    """The first thing wrong with the manifest, in Vietnamese, or '' when it is usable."""
     collected: list[str] = []
     for group, members in groups.items():
         if not isinstance(members, list):
-            sys.exit(f"Nhóm '{group}' trong manifest phải là một danh sách.")
+            return f"Nhóm '{group}' trong manifest phải là một danh sách."
         collected += members
     repeated = sorted({name for name in collected if collected.count(name) > 1})
     if repeated:
-        sys.exit('Tên icon bị lặp trong manifest: ' + ', '.join(repeated))
-    return collected
+        return 'Tên icon bị lặp trong manifest: ' + ', '.join(repeated)
+    outside = sorted(set(css_names).difference(collected))
+    if outside:
+        return (
+            'css_vars có tên chưa nằm trong groups: '
+            + ', '.join(outside)
+            + '\nThêm chúng vào một nhóm trước đã.'
+        )
+    return ''
 
 
 def load_manifest() -> tuple[list[str], list[str]]:
     """Icon names and CSS-variable names from the manifest, sorted; fills the Tabler map too."""
     manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
-    names = _manifest_names(manifest.get('groups', {}))
+    groups = manifest.get('groups', {})
     css_names = manifest.get('css_vars', []) or []
-    outside = sorted(set(css_names).difference(names))
-    if outside:
-        sys.exit(
-            'css_vars có tên chưa nằm trong groups: '
-            + ', '.join(outside)
-            + '\nThêm chúng vào một nhóm trước đã.'
-        )
+    problem = _manifest_problem(groups, css_names)
+    if problem:
+        sys.exit(problem)
     _TABLER_MAP.update(manifest.get('tabler', {}) or {})
-    return sorted(set(names)), sorted(set(css_names))
+    every_name = {name for members in groups.values() for name in members}
+    return sorted(every_name), sorted(set(css_names))
 
 
 def data_uri(body: str) -> str:
@@ -161,10 +171,10 @@ def fetch_tabler(name: str) -> str:
 
 
 def _from_package(name: str) -> str:
-    try:
-        member = npm_package().extractfile(f'package/icons/{name}.svg')
-    except KeyError:
-        member = None
+    package = npm_package()
+    wanted = f'package/icons/{name}.svg'
+    # extractfile() raises KeyError for a missing member and gives None for a non-file one.
+    member = package.extractfile(wanted) if wanted in package.getnames() else None
     if member is None:
         _unknown_icon(name)
     return member.read().decode('utf-8')
@@ -179,12 +189,13 @@ def download_raw(name: str) -> str:
         return fetch_tabler(_TABLER_MAP[name])
     try:
         return _read_text(LUCIDE_CDN.format(ver=LUCIDE_VERSION, name=name))
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            _unknown_icon(name)
-        print(f"  (CDN trả HTTP {exc.code} cho '{name}', thử gói npm)")
-    except urllib.error.URLError:
-        pass
+    except urllib.error.URLError as exc:
+        # HTTPError is a URLError with a status code; a plain URLError means no network.
+        status = getattr(exc, 'code', None)
+    if status == 404:
+        _unknown_icon(name)
+    if status is not None:
+        print(f"  (CDN trả HTTP {status} cho '{name}', thử gói npm)")
     return _from_package(name)
 
 
@@ -210,27 +221,36 @@ def _kilobytes(path: Path) -> str:
     return f'{path.stat().st_size / 1024:.1f}KB'
 
 
-def main() -> None:
-    names, css_vars = load_manifest()
-    total = len(names)
-    print(f'Manifest có {total} icon. Đang tải từ lucide-static@{LUCIDE_VERSION}...')
-
+def _download_all(names: list[str]) -> dict[str, str]:
+    """Inner markup of every icon, printing one progress line per icon."""
     bodies: dict[str, str] = {}
     for position, name in enumerate(names, start=1):
         bodies[name] = fetch(name)
-        print(f'  [{position:3d}/{total}] {name}')
+        print(f'  [{position:3d}/{len(names)}] {name}')
+    return bodies
 
-    script = list(_JS_HEADER) + ['window.LucideIcons = {']
-    script += [f'  {json.dumps(name)}: {json.dumps(bodies[name])},' for name in names]
-    script += ['};', f'window.LucideIconsVersion = "{LUCIDE_VERSION}";', '']
+
+def _script_lines(bodies: dict[str, str]) -> list[str]:
+    entries = [f'  {json.dumps(name)}: {json.dumps(body)},' for name, body in bodies.items()]
+    footer = ['};', f'window.LucideIconsVersion = "{LUCIDE_VERSION}";', '']
+    return [*_JS_HEADER, 'window.LucideIcons = {', *entries, *footer]
+
+
+def _sheet_lines(bodies: dict[str, str], css_vars: list[str]) -> list[str]:
+    rules = [f'  --ic-{name}: {data_uri(bodies[name])};' for name in css_vars]
+    return [*_CSS_HEADER, ':root {', *rules, '}', '']
+
+
+def main() -> None:
+    names, css_vars = load_manifest()
+    print(f'Manifest có {len(names)} icon. Đang tải từ lucide-static@{LUCIDE_VERSION}...')
+    bodies = _download_all(names)
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    _write(OUT, script)
-    print(f'\nĐã ghi {OUT.relative_to(ROOT)} - {total} icon, {_kilobytes(OUT)}.')
+    _write(OUT, _script_lines(bodies))
+    print(f'\nĐã ghi {OUT.relative_to(ROOT)} - {len(names)} icon, {_kilobytes(OUT)}.')
 
-    sheet = list(_CSS_HEADER) + [':root {']
-    sheet += [f'  --ic-{name}: {data_uri(bodies[name])};' for name in css_vars]
-    sheet += ['}', '']
-    _write(OUT_CSS, sheet)
+    _write(OUT_CSS, _sheet_lines(bodies, css_vars))
     print(f'Đã ghi {OUT_CSS.relative_to(ROOT)} - {len(css_vars)} biến CSS, {_kilobytes(OUT_CSS)}.')
 
 

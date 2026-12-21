@@ -11,6 +11,8 @@ both the agent and the owner look in the wrong place; naming the real cause is t
 """
 
 import asyncio
+import contextlib
+import itertools
 import json
 import os
 import re
@@ -18,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+from hashlib import sha256
 from pathlib import Path
 
 import mcp_client
@@ -143,9 +146,7 @@ def _for_screen(record: dict) -> dict:
     english = shown_rec.pop('message_en', '')
     text = shown_rec.get('message') or ''
     if text:
-        import localefmt
-
-        shown_rec['message'] = localefmt.chu(text, english or _EN.get(text) or text)
+        shown_rec['message'] = _in_ui_language(text, english or _EN.get(text) or text)
     expires_at = shown_rec.get('expires_at')
     if expires_at:
         import oauth_expiry
@@ -155,11 +156,15 @@ def _for_screen(record: dict) -> dict:
     return shown_rec
 
 
-def shown(vi: str) -> str:
-    """One of the fixed sentences of this module in the interface language."""
+def _in_ui_language(vietnamese: str, english: str) -> str:
     import localefmt
 
-    return localefmt.chu(vi, _EN.get(vi) or vi)
+    return localefmt.chu(vietnamese, english)
+
+
+def shown(vi: str) -> str:
+    """One of the fixed sentences of this module in the interface language."""
+    return _in_ui_language(vi, _EN.get(vi) or vi)
 
 
 # --------------------------------------------------------------------------------------------
@@ -232,11 +237,8 @@ def _has_status(text: str, *codes: str) -> bool:
     when no letter, digit, slash, backslash, dot, dash or underscore sits right next to it, so
     `HTTP 401`, `(401)`, `status_code=401` and `401 Unauthorized` are all still found.
     """
-    for code in codes:
-        pattern = f'(?<!{_CODE_EDGE}){code}(?!{_CODE_EDGE})'
-        if re.search(pattern, text):
-            return True
-    return False
+    edge = _CODE_EDGE
+    return any(re.search(f'(?<!{edge}){code}(?!{edge})', text) for code in codes)
 
 
 def _is_npx(conn) -> bool:
@@ -257,9 +259,8 @@ def _stale_npm_list(text: str, conn) -> bool:
     """
     import npx_cache
 
-    if not npx_cache.stale_metadata(text) or not _is_npx(conn):
-        return False
-    return '--prefer-offline' in ((conn or {}).get('args') or [])
+    offline_start = '--prefer-offline' in ((conn or {}).get('args') or [])
+    return bool(npx_cache.stale_metadata(text)) and _is_npx(conn) and offline_start
 
 
 def classify_error(err: str, conn=None) -> tuple[str, str]:
@@ -298,11 +299,10 @@ def classify_error(err: str, conn=None) -> tuple[str, str]:
 # --------------------------------------------------------------------------------------------
 def _oauth_facts(oauth_mcp, conn_id) -> tuple:
     """(signed in, missing scopes) of an OAuth connection; scopes are only asked when signed in."""
-    state = oauth_mcp.status(conn_id)
-    if not state.get('connected'):
-        return False, []
-    scopes = oauth_mcp.scope_report(conn_id)
-    return True, list(scopes.get('missing') or [])
+    signed_in = bool(oauth_mcp.status(conn_id).get('connected'))
+    if signed_in:
+        return signed_in, list(oauth_mcp.scope_report(conn_id).get('missing') or [])
+    return signed_in, []
 
 
 def _missing_scope_texts(scopes: str) -> dict:
@@ -326,29 +326,31 @@ async def _oauth_verdict(conn, rec: dict) -> bool:
     Runs before the virtual-connector shortcut: the Meta Ads Graph and Facebook Pages connectors
     are virtual OAuth ones, and showing them green while never signed in would be a lie.
     """
-    try:
-        import oauth_mcp
-
-        # Both calls read the token store, so they go to a worker thread (2026-11-13, see `_loop`).
-        signed_in, lacking = await asyncio.to_thread(_oauth_facts, oauth_mcp, conn['id'])
-        if not signed_in:
-            # Sign-in abandoned halfway: say so instead of dialling for nothing.
-            rec.update(kind='auth', message=_MSG_SIGNIN_UNFINISHED)
-            return True
-        # A sign-in Naota cannot renew (Meta's ~60-day token) shows its end date on the card, and
-        # the owner hears about it in the bell before it runs out (oauth_expiry.py).
-        import oauth_expiry
-
-        rec.update(await oauth_expiry.review(conn['id'], conn.get('label') or '', oauth_mcp))
-        # Signed in but with too few scopes. Google lists its tools without any token, so the
-        # ping below would be green while every real call fails (the calendar freebusy case).
-        if lacking:
-            names = ', '.join(oauth_mcp.short_scopes(lacking))
-            rec.update(kind='auth', **_missing_scope_texts(names))
-            return True
-    except Exception:
-        pass
+    with contextlib.suppress(Exception):
+        return await _oauth_findings(conn, rec)
     return False
+
+
+async def _oauth_findings(conn, rec: dict) -> bool:
+    import oauth_mcp
+
+    # Both calls read the token store, so they go to a worker thread (2026-11-13, see `_loop`).
+    signed_in, lacking = await asyncio.to_thread(_oauth_facts, oauth_mcp, conn['id'])
+    if not signed_in:
+        # Sign-in abandoned halfway: say so instead of dialling for nothing.
+        rec.update(kind='auth', message=_MSG_SIGNIN_UNFINISHED)
+        return True
+    # A sign-in Naota cannot renew (Meta's ~60-day token) shows its end date on the card, and
+    # the owner hears about it in the bell before it runs out (oauth_expiry.py).
+    import oauth_expiry
+
+    rec.update(await oauth_expiry.review(conn['id'], conn.get('label') or '', oauth_mcp))
+    # Signed in but with too few scopes. Google lists its tools without any token, so the
+    # ping below would be green while every real call fails (the calendar freebusy case).
+    if lacking:
+        names = ', '.join(oauth_mcp.short_scopes(lacking))
+        rec.update(kind='auth', **_missing_scope_texts(names))
+    return bool(lacking)
 
 
 def _failure_update(exc: BaseException, pool, spec, conn) -> dict:
@@ -398,27 +400,33 @@ async def check_one(conn, pool=None) -> dict:
         return _store(conn_id, rec)
     spec = mcp_client._conn_spec(conn)
     try:
-        bearer = await mcp_client._oauth_headers(conn)
-        spec['headers'].update(bearer)
+        spec['headers'].update(await mcp_client._oauth_headers(conn))
         listing = active.list_tools(spec, fresh=True)
-        tools = await asyncio.wait_for(listing, timeout=_CHECK_TIMEOUT)
-        rec['ok'] = True
-        rec['tools'] = len(tools)
-        # Connected with an EMPTY toolbox is not green. "Working normally (0 tools)" was the most
-        # harmful lie on this page: the owner looked elsewhere for the fault and the brain read
-        # "fine" from naota_connections and blamed something unrelated.
-        if not tools:
-            rec.update(ok=False, kind='empty', message=_MSG_NO_TOOLS)
-        # A real call already refused this key (`note_key_check`). Listing tools proves nothing
-        # about a key on a server that lists them to anyone (Google Maps), so the red stays until
-        # the key changes or a manual Test passes.
-        previous = _state.get(conn_id) or {}
-        failed_with = previous.get('key_failed')
-        if rec.get('ok') and failed_with and failed_with == _key_sig(conn):
-            rec = dict(previous, checked_at=rec['checked_at'])
+        rec = _after_listing(rec, await asyncio.wait_for(listing, timeout=_CHECK_TIMEOUT), conn)
     except Exception as exc:
         rec.update(_failure_update(exc, active, spec, conn))
     return _store(conn_id, rec)
+
+
+def _after_listing(rec: dict, tools, conn) -> dict:
+    """The record of a ping that got a tool list back."""
+    # The dial worked, so `ok` is set first: an answer len() cannot measure keeps it (as before).
+    rec.update(ok=True)
+    count = len(tools)
+    # Connected with an EMPTY toolbox is not green. "Working normally (0 tools)" was the most
+    # harmful lie on this page: the owner looked elsewhere for the fault and the brain read
+    # "fine" from naota_connections and blamed something unrelated.
+    rec.update(ok=count > 0, tools=count)
+    if count == 0:
+        rec.update(kind='empty', message=_MSG_NO_TOOLS)
+    # A real call already refused this key (`note_key_check`). Listing tools proves nothing
+    # about a key on a server that lists them to anyone (Google Maps), so the red stays until
+    # the key changes or a manual Test passes.
+    earlier = _state.get(conn['id']) or {}
+    refused_key = earlier.get('key_failed')
+    if rec['ok'] and refused_key and refused_key == _key_sig(conn):
+        return dict(earlier, checked_at=rec['checked_at'])
+    return rec
 
 
 async def _find_connection(conn_id):
@@ -429,16 +437,9 @@ async def _find_connection(conn_id):
 async def check_by_id(conn_id, pool=None) -> dict:
     """Check one connection right now by id (the Test button)."""
     conn = await _find_connection(conn_id)
-    if conn is None:
-        missing = {
-            'ok': False,
-            'kind': 'unknown',
-            'message': _MSG_NOT_FOUND,
-            'checked_at': time.time(),
-            'tools': 0,
-        }
-        return _for_screen(missing)
-    return _for_screen(await check_one(conn, pool))
+    if conn is not None:
+        return _for_screen(await check_one(conn, pool))
+    return _for_screen(dict(_blank_record(), kind='unknown', message=_MSG_NOT_FOUND))
 
 
 async def sweep(pool=None) -> int:
@@ -476,7 +477,6 @@ def _key_sig(conn) -> str:
     An OAuth bearer is left out (it is renewed hourly). A changed key or address gives a new
     fingerprint, so an old failure never sticks to a new key.
     """
-    import hashlib
 
     def pairs(field):
         return sorted((conn.get(field) or {}).items())
@@ -490,7 +490,7 @@ def _key_sig(conn) -> str:
         pairs('secrets'),
     ]
     text = json.dumps(parts, default=str, ensure_ascii=False)
-    return hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
+    return sha256(text.encode('utf-8')).hexdigest()[:16]
 
 
 async def note_key_check(conn_id, res) -> dict | None:
@@ -504,14 +504,11 @@ async def note_key_check(conn_id, res) -> dict | None:
     """
     conn_id = (conn_id or '').strip()
     conn = await _find_connection(conn_id)
-    if conn is None:
-        return None
     outcome = res or {}
-    if outcome.get('ok'):
-        if (_state.get(conn_id) or {}).get('key_failed'):
-            _state.pop(conn_id, None)
-        return None
-    if outcome.get('stage') != 'validate':
+    passed = bool(outcome.get('ok'))
+    if conn is not None and passed and (_state.get(conn_id) or {}).get('key_failed'):
+        del _state[conn_id]
+    if conn is None or passed or outcome.get('stage') != 'validate':
         return None
     error_text = str(res.get('error') or '')
     rec = {
@@ -589,10 +586,14 @@ _NOTICE_FILE_NAME = 'engine_down_notified.json'  # in STATE_DIR
 _notice_lock = threading.Lock()
 
 
-def _notice_file() -> Path:
+def _state_file(name: str) -> Path:
     import config
 
-    return Path(config.STATE_DIR) / _NOTICE_FILE_NAME
+    return Path(config.STATE_DIR) / name
+
+
+def _notice_file() -> Path:
+    return _state_file(_NOTICE_FILE_NAME)
 
 
 def _engine_notified_saved() -> dict:
@@ -601,10 +602,9 @@ def _engine_notified_saved() -> dict:
     Kept on disk so a restart while an engine is still down does not repeat the same
     "Naota is not usable" notice.
     """
-    try:
+    saved = None
+    with contextlib.suppress(OSError, ValueError):
         saved = json.loads(_notice_file().read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
     return saved if isinstance(saved, dict) else {}
 
 
@@ -636,14 +636,10 @@ def looks_like_error_line(text) -> bool:
     that merely mentions those words is longer.
     """
     stripped = str(text or '').strip()
-    if not stripped or len(stripped) > 300:
-        return False
-    return stripped.count('\n') <= 2
+    return 0 < len(stripped) <= 300 and stripped.count('\n') <= 2
 
 
 def _engine_down_text(name: str, message: str) -> str:
-    import localefmt
-
     fix_vi, fix_en = _ENGINE_FIX_STEPS.get(name, _ENGINE_FIX_FALLBACK)
     # Told from the owner's side: one fact (Naota cannot be used yet) and one thing to do. The
     # engine name goes in brackets at the end for whoever wants to look it up.
@@ -655,31 +651,30 @@ def _engine_down_text(name: str, message: str) -> str:
         f'⚠ Naota is not usable yet: no AI model is connected. {fix_en} '
         f'(details: {name} - {_EN.get(message) or message})'
     )
-    return localefmt.chu(vietnamese, english)
+    return _in_ui_language(vietnamese, english)
 
 
 def _set_engine(name, ok, message='', source='probe'):
     previous = _engines.get(name) or {}
     already_told = bool(previous.get('notified')) or bool(_engine_notified_saved().get(name))
     light = {'ok': ok, 'message': message, 'source': source, 'ts': time.time()}
+    # Back alive: the next failure may be reported again.
+    light['notified'] = False if ok else already_told
     if ok:
-        # Back alive: the next failure may be reported again.
-        light['notified'] = False
         _remember_notice(name, False)
-    else:
-        light['notified'] = already_told
     _engines[name] = light
-    if ok or light['notified'] or not on_engine_down:
-        return
+    if not (ok or light['notified']) and on_engine_down:
+        _report_engine_down(name, message, light)
+
+
+def _report_engine_down(name: str, message: str, light: dict) -> None:
     # Only the engine in use gets a notice. Another engine's light (say a background turn on
     # Claude losing its sign-in on a machine whose MAIN is Codex) is still recorded, but telling
     # that owner "Naota is not usable" would be false: background work has already moved on to
     # the chat engine (_FallbackChain).
-    try:
+    with contextlib.suppress(Exception):
         if name not in engines_in_use():
             return
-    except Exception:
-        pass
     light['notified'] = True
     _remember_notice(name, True)
     try:
@@ -690,12 +685,11 @@ def _set_engine(name, ok, message='', source='probe'):
         print(f'[engine health] notify lỗi: {exc}', file=sys.stderr)
 
 
-def _on_a_loop() -> bool:
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return False
-    return True
+def _running_loop():
+    """The event loop of this thread, or None on a worker thread."""
+    with contextlib.suppress(RuntimeError):
+        return asyncio.get_running_loop()
+    return None
 
 
 def _send(coro) -> None:
@@ -704,15 +698,14 @@ def _send(coro) -> None:
     A chat turn calls it on the event loop, the periodic probe (`_loop`) on a worker thread, and
     only a loop can start a coroutine, so from a thread it goes to the loop `start()` saw.
     """
-    if _on_a_loop():
-        asyncio.ensure_future(coro)
-        return
-    target = _main_loop
-    if target is not None and not target.is_closed():
+    here, target = _running_loop(), _main_loop
+    if here is not None:
+        here.create_task(coro)
+    elif target is not None and not target.is_closed():
         asyncio.run_coroutine_threadsafe(coro, target)
-        return
-    coro.close()
-    print('[engine health] notice not sent: no event loop to send it from', file=sys.stderr)
+    else:
+        coro.close()
+        print('[engine health] notice not sent: no event loop to send it from', file=sys.stderr)
 
 
 def flag_engine_auth_error(name, raw) -> bool:
@@ -723,26 +716,29 @@ def flag_engine_auth_error(name, raw) -> bool:
     unusable. The check lives here, not in the engine, because `claude_sdk_engine.py` belongs to
     the pinned improvement profile (`improvement_claude.PROFILE_SOURCES`).
     """
-    if not looks_like_error_line(raw):
-        return False
-    if not _mentions((raw or '').lower(), _ENGINE_AUTH_PATTERNS):
-        return False
-    if name == 'claude':
-        # The machine's login ran this turn with the long-lived token as backup
-        # (claude_auth.login_first). The token carries the next turns, so the light stays green.
-        try:
-            import claude_auth
+    is_sign_in_error = looks_like_error_line(raw) and _mentions(
+        (raw or '').lower(), _ENGINE_AUTH_PATTERNS
+    )
+    if is_sign_in_error and not (name == 'claude' and _token_takes_over()):
+        _set_engine(name, False, _MSG_SIGNED_OUT_IN_RUN, 'run')
+    return is_sign_in_error
 
-            if claude_auth.note_login_failed(claim=False):
-                print(
-                    "[engine health] Claude Code's login is gone: the long-lived token takes over",
-                    file=sys.stderr,
-                )
-                return True
-        except Exception as exc:  # noqa: BLE001 - the light below still tells the owner
-            print(f'[engine health] login to token: {type(exc).__name__}: {exc}', file=sys.stderr)
-    _set_engine(name, False, _MSG_SIGNED_OUT_IN_RUN, 'run')
-    return True
+
+def _token_takes_over() -> bool:
+    """The machine's login ran this turn with the long-lived token as backup
+    (claude_auth.login_first). The token carries the next turns, so the light stays green."""
+    try:
+        import claude_auth
+
+        if claude_auth.note_login_failed(claim=False):
+            print(
+                "[engine health] Claude Code's login is gone: the long-lived token takes over",
+                file=sys.stderr,
+            )
+            return True
+    except Exception as exc:  # noqa: BLE001 - the light still tells the owner
+        print(f'[engine health] login to token: {type(exc).__name__}: {exc}', file=sys.stderr)
+    return False
 
 
 def engine_run_ok(name) -> None:
@@ -759,7 +755,8 @@ def _mac_keychain_creds() -> tuple[dict | None, bool]:
     be concluded (security blocked, hung, bad JSON), and the caller then treats the engine as
     alive: a missed light beats a red banner that never goes away on a Mac that is signed in.
     """
-    try:
+    done = None
+    with contextlib.suppress(Exception):
         import winproc
 
         done = subprocess.run(
@@ -769,13 +766,11 @@ def _mac_keychain_creds() -> tuple[dict | None, bool]:
             timeout=5,
             creationflags=winproc.no_window(),
         )
-    except Exception:
-        return None, False
-    if done.returncode == 0:
-        try:
+    if done is not None and done.returncode == 0:
+        with contextlib.suppress(Exception):
             return json.loads(done.stdout.strip()), True
-        except Exception:
-            return None, False
+    if done is None or done.returncode == 0:
+        return None, False
     # errSecItemNotFound: the Keychain is sure there is no item, so truly not signed in. Any other
     # failure (permission refused, something odd) proves nothing.
     certain_absent = 'could not be found' in (done.stderr or '').lower()
@@ -792,14 +787,11 @@ def probe_claude_credentials(path=None) -> tuple[bool, str]:
     try:
         data = json.loads(cred_path.read_text(encoding='utf-8'))
     except FileNotFoundError:
-        if sys.platform != 'darwin':
-            return False, _MSG_CLAUDE_NOT_SIGNED_IN
-        data, known = _mac_keychain_creds()
+        # Only a Mac has somewhere else to look; empty data reads as not signed in below.
+        data, known = _mac_keychain_creds() if sys.platform == 'darwin' else (None, True)
         if not known:
             # Nothing to conclude: treat as alive and let a real turn light the lamp if needed.
             return True, ''
-        if not data:
-            return False, _MSG_CLAUDE_NOT_SIGNED_IN
     except Exception:
         return False, _MSG_CLAUDE_UNREADABLE
     oauth = (data or {}).get('claudeAiOauth') or {}
@@ -832,18 +824,17 @@ def engines_in_use() -> set:
     the default MAIN of Claude Code, and the owner was told Naota was unusable while every turn
     ran on OpenRouter. The light now means what the bar says: no card can take a chat turn.
     """
-    try:
+    model_cfg = None
+    with contextlib.suppress(Exception):
         import config
 
         model_cfg = config.read_settings().get('model') or {}
-    except Exception:
+    if model_cfg is None:
         return {'claude'}
     provider = (model_cfg.get('main') or {}).get('provider') or 'anthropic-cli'
-    if chat_route:
-        try:
-            provider = chat_route() or provider
-        except Exception as exc:  # noqa: BLE001 - MAIN decides then, as before
-            print(f'[engine health] chat route: {type(exc).__name__}: {exc}', file=sys.stderr)
+    # A failing route leaves MAIN to decide, as before.
+    routed = _call_hook(chat_route, 'chat route') if chat_route else None
+    provider = routed or provider
     engine = _PROVIDER_ENGINE.get(provider)
     return {engine} if engine else set()
 
@@ -857,30 +848,25 @@ def _red_from_a_run(name: str) -> bool:
 def _probe_codex() -> None:
     # Reading the settings only (is there a token?), no network, so a flaky line cannot paint
     # it red. Before this probe existed, disconnecting ChatGPT showed no banner at all.
-    try:
+    with contextlib.suppress(Exception):
         import openai_oauth
 
         connected = bool(openai_oauth.status().get('connected'))
-        if connected and _red_from_a_run('codex'):
-            return
-        _set_engine('codex', connected, '' if connected else _MSG_CHATGPT_MISSING, 'probe')
-    except Exception:
-        pass
+        if not (connected and _red_from_a_run('codex')):
+            _set_engine('codex', connected, '' if connected else _MSG_CHATGPT_MISSING, 'probe')
 
 
 def _remind_token_end(token_state: dict) -> None:
     """Anthropic ends the long-lived token after a year and only a new sign-in makes another, so
     the owner hears it in the bell a week ahead and the bots never stop over it."""
-    if not token_state.get('expires_at'):
-        return
     # A days_left that is not a number raises here on purpose: the caller then falls back to the
     # login file, as it always has.
-    if int(token_state.get('days_left', 999)) > TOKEN_REMIND_DAYS or not on_claude_token_soon:
-        return
-    try:
-        on_claude_token_soon(token_state)
-    except Exception as exc:  # noqa: BLE001 - a missed reminder never touches the light
-        print(f'[engine health] token reminder: {type(exc).__name__}: {exc}', file=sys.stderr)
+    due = token_state.get('expires_at') and (
+        int(token_state.get('days_left', 999)) <= TOKEN_REMIND_DAYS
+    )
+    if due and on_claude_token_soon:
+        # A missed reminder never touches the light.
+        _call_hook(on_claude_token_soon, 'token reminder', token_state)
 
 
 def _claude_state() -> tuple[bool, str]:
@@ -915,10 +901,7 @@ def probe_engines() -> None:
     turned green by a probe: a failed run is stronger evidence than a token file.
     """
     if on_probe:
-        try:
-            on_probe()
-        except Exception as exc:  # noqa: BLE001 - a side check never touches the lights
-            print(f'[engine health] probe hook: {type(exc).__name__}: {exc}', file=sys.stderr)
+        _call_hook(on_probe, 'probe hook')  # a side check never touches the lights
     in_use = engines_in_use()
     for stale in [name for name in _engines if name not in in_use]:
         _engines.pop(stale, None)
@@ -931,6 +914,16 @@ def probe_engines() -> None:
         # Red from a real run: engine_run_ok turns it off, the probe does not.
         return
     _set_engine('claude', ok, message, 'probe')
+
+
+def _call_hook(hook, label: str, *args):
+    """Run one of main.py's hooks and return what it gave; whatever it raises is logged, never
+    passed on (the result is then None)."""
+    try:
+        return hook(*args)
+    except Exception as exc:  # noqa: BLE001
+        print(f'[engine health] {label}: {type(exc).__name__}: {exc}', file=sys.stderr)
+    return None
 
 
 def engine_reconnected(name) -> None:
@@ -960,30 +953,24 @@ def engines_snapshot() -> dict:
 
 async def _loop():
     await asyncio.sleep(_STARTUP_DELAY)
-    first_round = True
-    while True:
+    for round_no in itertools.count():
         try:
             # Everything below reads files (sign-in files, notice state, connection and token
             # stores, smoke state), and the first round lands 25 s after a restart when the disk
             # is busiest. On the loop this froze the server (GET /health/loop named this module,
             # 2026-11-13), so it all runs on worker threads now.
             if on_round:
-                try:
-                    await asyncio.to_thread(on_round)
-                except Exception as exc:  # noqa: BLE001 - probe and sweep still run
-                    print(
-                        f'[engine health] round hook: {type(exc).__name__}: {exc}', file=sys.stderr
-                    )
+                # On a worker thread; a failing hook still lets the probe and sweep run.
+                await asyncio.to_thread(_call_hook, on_round, 'round hook')
             await asyncio.to_thread(probe_engines)
             # The first round after a restart or update is the smoke test (ping all, retry, report);
             # later rounds are plain sweeps.
-            if first_round:
+            if round_no == 0:
                 await startup_smoke(await asyncio.to_thread(_app_version))
             else:
                 await sweep()
         except Exception as exc:
             print(f'[connect health] vòng quét lỗi: {type(exc).__name__}: {exc}', file=sys.stderr)
-        first_round = False
         await asyncio.sleep(HEALTH_INTERVAL)
 
 
@@ -1013,17 +1000,14 @@ _smoke: dict = {}
 
 
 def _smoke_file() -> Path:
-    import config
-
-    return Path(config.STATE_DIR) / _SMOKE_FILE_NAME
+    return _state_file(_SMOKE_FILE_NAME)
 
 
 def _last_notified() -> list:
-    try:
-        saved = json.loads(_smoke_file().read_text(encoding='utf-8'))
-        return list(saved.get('notified') or [])
-    except (OSError, ValueError, AttributeError):
-        return []
+    notified = []
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        notified = list(json.loads(_smoke_file().read_text(encoding='utf-8')).get('notified') or [])
+    return notified
 
 
 def _save_notified(fingerprint: list) -> None:
@@ -1041,10 +1025,9 @@ def last_smoke() -> dict:
 
 def _app_version() -> str:
     version_file = Path(__file__).resolve().parent.parent / 'VERSION'
-    try:
+    with contextlib.suppress(OSError):
         return version_file.read_text(encoding='utf-8').strip()
-    except OSError:
-        return ''
+    return ''
 
 
 async def _ping_into(results: dict, conns, pool) -> None:
@@ -1094,8 +1077,6 @@ def _smoke_failures(results: dict, conns) -> list:
 
 async def _tell_owner(notify, failed: list, version: str) -> bool:
     """Send the smoke notice; True when it went out."""
-    import localefmt
-
     shown_part = failed[:5]
     in_version_vi = f' (bản {version})' if version else ''
     in_version_en = f' (version {version})' if version else ''
@@ -1105,7 +1086,7 @@ async def _tell_owner(notify, failed: list, version: str) -> bool:
         for item in shown_part
     )
     count = len(failed)
-    text = localefmt.chu(
+    text = _in_ui_language(
         f'⚠ Sau khi Naota khởi động lại{in_version_vi}, {count} kết nối chưa chạy: {list_vi}. '
         'Mở trang Kết nối và bấm Kiểm tra.',
         f'⚠ After Naota restarted{in_version_en}, {count} connection(s) are not working: '
@@ -1153,18 +1134,7 @@ async def startup_smoke(version: str = '', pool=None, retry_after: float | None 
         'failed': failed,
         'notified': False,
     }
-    sent = False
-    if failed:
-        summary = ', '.join(f'{item["label"]} ({item["kind"]})' for item in failed)
-        repeat_note = ' (same as the last notice, not sent again)' if repeated else ''
-        print(
-            f'[connect smoke] {len(failed)}/{len(conns)} connections fail after start: '
-            f'{summary}{repeat_note}',
-            file=sys.stderr,
-        )
-        notifier = on_connections_down or on_engine_down
-        if notifier and not repeated:
-            sent = await _tell_owner(notifier, failed, version)
+    sent = bool(failed) and await _report_failures(failed, len(conns), repeated, version)
     # Remember a failure set only once the owner was really told, or when there is nothing to
     # report. Saved with no notifier wired yet, or after a notice that failed, that set would
     # never be reported on a later restart.
@@ -1172,3 +1142,18 @@ async def startup_smoke(version: str = '', pool=None, retry_after: float | None 
         await asyncio.to_thread(_save_notified, fingerprint)
     _smoke['notified'] = sent
     return last_smoke()
+
+
+async def _report_failures(failed: list, checked: int, repeated: bool, version: str) -> bool:
+    """Log what still fails after boot and tell the owner unless it was told already."""
+    summary = ', '.join(f'{item["label"]} ({item["kind"]})' for item in failed)
+    repeat_note = ' (same as the last notice, not sent again)' if repeated else ''
+    print(
+        f'[connect smoke] {len(failed)}/{checked} connections fail after start: '
+        f'{summary}{repeat_note}',
+        file=sys.stderr,
+    )
+    notifier = on_connections_down or on_engine_down
+    if repeated or not notifier:
+        return False
+    return await _tell_owner(notifier, failed, version)

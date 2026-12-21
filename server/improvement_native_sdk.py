@@ -1,14 +1,13 @@
-"""One isolated worker's SDK 0.2.116 calls: the fixed preflight and at most one fresh transport.
+"""SDK 0.2.116 calls made by one isolated worker: the fixed preflight and at most one transport.
 
-Two authorizations stay outside this module: the guardian authorizes the native image, and the
-host keeps the durable authorization. The private callback fired after the user frame is written
-only proves delivery. It says nothing about the input being accepted, the provider accepting it,
-which page was loaded, or whether anything was understood.
+Two authorizations live elsewhere. The guardian approves the native image and the host holds the
+durable approval. The private callback that fires once the user frame is written proves only that
+the bytes went out: not that the input was accepted, that the provider took it, which page was
+loaded, or that anything was understood.
 """
 
-from __future__ import annotations
-
 import asyncio
+import dataclasses
 import hashlib
 import inspect
 import json
@@ -16,7 +15,6 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 from improvement_image_channel import ImageMetadataChannel
@@ -32,10 +30,10 @@ from improvement_native_protocol import (
 )
 from improvement_query_dispatch import validate_query_dispatch
 
-# Image channels in the order a worker hands them over. A preflight worker owns the first two.
+# A worker hands its image channels over in this order; a preflight worker holds only the first two.
 _CHANNEL_ORDER = ('adapter_version', 'auth_status', 'sdk_version', 'query')
 _PREFLIGHT_CHANNELS = _CHANNEL_ORDER[:2]
-# CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED, as the SDK spawn must request.
+# The SDK spawn has to ask for CREATE_NO_WINDOW, CREATE_NEW_PROCESS_GROUP and CREATE_SUSPENDED.
 _CREATION_FLAGS = 0x08000006
 _OUTPUT_CAP = 64 * 1024
 _IMAGE_CAP = 512 * 1024 * 1024
@@ -43,7 +41,7 @@ _FRAME_CAP = 8 * 1024 * 1024
 _SEMVER = r'[0-9]+\.[0-9]+\.[0-9]+'
 _REASONING_LEVELS = ('low', 'medium', 'high', 'xhigh', 'max')
 _PIN_KEYS = frozenset(
-    (
+    {
         'version',
         'provider',
         'engine_id',
@@ -55,17 +53,17 @@ _PIN_KEYS = frozenset(
         'sdk_version',
         'profile_version',
         'profile_hash',
-    )
+    }
 )
-# Arguments of the three fixed technical calls, after the pinned binary.
-_FIXED_ARGS = {
-    'adapter_version': ('--version',),
-    'auth_status': ('auth', 'status', '--json'),
-    'sdk_version': ('-v',),
-}
-# What NativeDebugInvocation is told each channel is for.
-_CAPTURE_PURPOSE = {'query': 'sdk_query', 'sdk_version': 'sdk_version'}
-# Options that would reuse an earlier conversation; a trial transport must start fresh.
+# What follows the pinned binary on the command line of each fixed technical call.
+_FIXED_ARGS = dict(
+    adapter_version=('--version',),
+    auth_status=('auth', 'status', '--json'),
+    sdk_version=('-v',),
+)
+# The purpose a NativeDebugInvocation is given per channel; anything else is a preflight.
+_CAPTURE_PURPOSE = dict(query='sdk_query', sdk_version='sdk_version')
+# Any of these set on the options would continue an older conversation instead of a fresh one.
 _SESSION_REUSE = (
     'resume',
     'continue_conversation',
@@ -74,31 +72,39 @@ _SESSION_REUSE = (
     'session_store',
     'user',
 )
-_SPAWN_KWARGS = frozenset(('stdin', 'stdout', 'stderr', 'cwd', 'env', 'user'))
+_SPAWN_KWARGS = frozenset({'stdin', 'stdout', 'stderr', 'cwd', 'env', 'user'})
+_ADOPTION_INVALID = 'qualification_worker_adoption_invalid'
+_CHANNELS_INVALID = 'native_sdk_channels_invalid'
+_FRAME_INVALID = 'native_sdk_frame_invalid'
 
-# Owners whose cleanup could not be proven. Keeping them referenced stops the garbage collector
-# from finalizing processes and pipes that may still be live.
+# Owners whose cleanup was never proven stay referenced here, so the garbage collector cannot
+# finalize processes or pipes that might still be running.
 _UNPROVEN_CLEANUPS = set()
-# The single owner currently holding the SDK module's patched `anyio`.
+# Whichever owner currently has its proxy installed as the SDK module's `anyio`.
 _ANYIO_HOLDER = None
 
 
 class NativeSDKError(OSError):
-    """The only error this module raises; its text never carries SDK, callback or input errors."""
+    """Every failure leaves this module as this type; the text never repeats SDK or input errors."""
 
 
 class NativeSDKCleanupError(NativeSDKError):
     def __init__(self, owner):
-        super().__init__('native_sdk_cleanup_unproven')
+        NativeSDKError.__init__(self, 'native_sdk_cleanup_unproven')
         self.owner = owner
 
 
-def _canonical(value):
-    _tree(value)
-    text = json.dumps(
-        value, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False
+def _demand(condition, code, error=NativeSDKError):
+    if not condition:
+        raise error(code)
+
+
+def _canonical(document):
+    _tree(document)
+    dumped = json.dumps(
+        document, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(',', ':')
     )
-    return text.encode()
+    return dumped.encode()
 
 
 def _hash(value):
@@ -113,260 +119,270 @@ def _sha256_text(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _hash_cli(path):
-    """Hash the binary as it is on disk right now; comparing images is the guardian's job."""
-    with Path(path).open('rb') as handle:
-        opened = os.fstat(handle.fileno())
-        if opened.st_size <= 0 or opened.st_size > _IMAGE_CAP:
-            raise NativeSDKError('native_sdk_image_size_invalid')
-        digest = hashlib.file_digest(handle, 'sha256').hexdigest()
-        finished = os.fstat(handle.fileno())
-        identity = (opened.st_size, opened.st_mtime_ns, opened.st_ino)
-        if identity != (finished.st_size, finished.st_mtime_ns, finished.st_ino):
-            raise NativeSDKError('native_sdk_image_drift')
-        return digest
+def _stat_identity(stat):
+    return stat.st_size, stat.st_mtime_ns, stat.st_ino
 
 
-def _environment(value):
-    _tree(value)
-    required = _ENV_PATHS | _ENV_FIXED.keys()
-    shaped = (
-        type(value) is dict
-        and required <= value.keys()
-        and value.keys() <= required | _ENV_OPTIONAL
+def _hash_cli(cli_path):
+    """Digest of the binary as it sits on disk now; matching it to an image is the guardian's job."""
+    with Path(cli_path).open('rb') as image:
+        before = os.fstat(image.fileno())
+        _demand(0 < before.st_size <= _IMAGE_CAP, 'native_sdk_image_size_invalid')
+        hexdigest = hashlib.file_digest(image, 'sha256').hexdigest()
+        unchanged = _stat_identity(os.fstat(image.fileno())) == _stat_identity(before)
+    _demand(unchanged, 'native_sdk_image_drift')
+    return hexdigest
+
+
+def _environment(mapping):
+    _tree(mapping)
+    needed = _ENV_PATHS | _ENV_FIXED.keys()
+    _demand(
+        type(mapping) is dict and needed <= mapping.keys() <= needed | _ENV_OPTIONAL,
+        'native_sdk_environment_invalid',
+        ValueError,
     )
-    if not shaped:
-        raise ValueError('native_sdk_environment_invalid')
-    for key, setting in value.items():
-        _text(setting)
-        if key in _ENV_FIXED and setting != _ENV_FIXED[key]:
-            raise ValueError('native_sdk_environment_invalid')
-    return dict(value)
+    for name, text in mapping.items():
+        _text(text)
+        _demand(
+            name not in _ENV_FIXED or text == _ENV_FIXED[name],
+            'native_sdk_environment_invalid',
+            ValueError,
+        )
+    return dict(mapping)
 
 
-def _pin(value):
-    _tree(value)
-    _fields(value, set(_PIN_KEYS))
-    acceptable = (
-        type(value['version']) is int
-        and value['version'] == 1
-        and value['provider'] == 'anthropic-cli'
-        and value['engine_id'] == 'claude-sdk'
-        and value['sdk_version'] == '0.2.116'
-        and value['reasoning'] in _REASONING_LEVELS
+def _pin(candidate):
+    _tree(candidate)
+    _fields(candidate, set(_PIN_KEYS))
+    _demand(
+        type(candidate['version']) is int
+        and candidate['version'] == 1
+        and candidate['provider'] == 'anthropic-cli'
+        and candidate['engine_id'] == 'claude-sdk'
+        and candidate['sdk_version'] == '0.2.116'
+        and candidate['reasoning'] in _REASONING_LEVELS,
+        'native_sdk_pin_invalid',
+        ValueError,
     )
-    if not acceptable:
-        raise ValueError('native_sdk_pin_invalid')
-    for key in value:
-        if key != 'version':
-            _text(value[key])
-    _digest(value['cli_hash'])
-    _digest(value['profile_hash'])
+    for name in candidate:
+        if name == 'version':
+            continue
+        _text(candidate[name])
+    for digest_field in ('cli_hash', 'profile_hash'):
+        _digest(candidate[digest_field])
     from improvement_native_bootstrap import _absolute
 
-    _absolute(value['cli_path'])
-    if not re.fullmatch(_SEMVER, value['cli_version']):
-        raise ValueError('native_sdk_pin_invalid')
-    return dict(value)
+    _absolute(candidate['cli_path'])
+    _demand(re.fullmatch(_SEMVER, candidate['cli_version']), 'native_sdk_pin_invalid', ValueError)
+    return dict(candidate)
 
 
 class _OpenProcessOverride:
-    """Stands in for the SDK module's `anyio`, replacing only `open_process`."""
+    """Takes the place of the SDK module's `anyio` with only `open_process` swapped out."""
 
     def __init__(self, wrapped, opener):
-        self._original = wrapped
+        self._inner = wrapped
         self.open_process = opener
 
-    def __getattr__(self, name):
-        return getattr(self._original, name)
+    def __getattr__(self, attribute):
+        return getattr(self._inner, attribute)
 
 
 def _adoptable_worker(owner, worker_class):
-    """True when `owner` is a live qualification worker in its adoption task on this loop."""
-    return bool(
-        type(owner) is worker_class
-        and owner._qualification
-        and owner._namespace in ('preflight', 'trial')
-        and owner._started
-        and not owner._closing
-        and not owner._closed
-        and not owner._failed
-        and not owner._adopted
+    """Whether `owner` is a live qualification worker running its adoption task on this loop."""
+    if type(owner) is not worker_class:
+        return False
+    must_be_set = ('_qualification', '_started')
+    must_be_clear = ('_closing', '_closed', '_failed', '_adopted', '_runtime_owns_images')
+    return (
+        owner._namespace in ('preflight', 'trial')
+        and all(getattr(owner, flag) for flag in must_be_set)
+        and not any(getattr(owner, flag) for flag in must_be_clear)
         and owner._runtime is None
-        and not owner._runtime_owns_images
         and owner._adopt_task is asyncio.current_task()
         and owner._loop is asyncio.get_running_loop()
-        and owner._environment_installed
+        and bool(owner._environment_installed)
+    )
+
+
+def _record_holds(record, name, channel):
+    return (
+        record['name'] == name
+        and record['state'] == 'channel_owned'
+        and not (
+            record['acquisition_unknown']
+            or record['close_succeeded']
+            or record['close_authority_lost']
+        )
+        and record['channel'] is channel
+        and record['socket'] is channel._socket
+        and record['socket'].fileno() >= 0
     )
 
 
 def _check_worker_resources(owner, packet, environment, purposes, private_class, binding_of):
-    """Raise unless the worker's channels, sockets and image nonces match its startup packet."""
-    private = owner._private
+    """Refuse unless the worker's channels, sockets and image nonces agree with its packet."""
+    private_channel = owner._private
     kind = packet['kind']
-    consistent = (
+    _demand(
         kind == owner._namespace
         and dict(os.environ) == environment
-        and not (kind == 'trial' and packet['qualification']['version'] != 2)
-        and type(private) is private_class
-        and not private.closed
-        and private._role == 'worker'
-        and private._binding == binding_of(packet)
-        and owner._binding == private._binding
+        and (kind != 'trial' or packet['qualification']['version'] == 2)
+        and type(private_channel) is private_class
+        and not private_channel.closed
+        and private_channel._role == 'worker'
+        and private_channel._binding == binding_of(packet)
+        and owner._binding == private_channel._binding
         and tuple(owner._channels) == purposes
-        and len(owner._records) == 1 + len(purposes)
+        and len(owner._records) == len(purposes) + 1
         and owner._cwd
-        == (owner._scratch if kind == 'preflight' else packet['request']['receipt']['path'])
+        == (owner._scratch if kind == 'preflight' else packet['request']['receipt']['path']),
+        _ADOPTION_INVALID,
+        ValueError,
     )
-    if not consistent:
-        raise ValueError('qualification_worker_adoption_invalid')
-    names = ('private', *purposes)
-    channels = (private, *owner._channels.values())
-    for record, name, channel in zip(owner._records, names, channels):
-        held = (
-            record['name'] == name
-            and record['state'] == 'channel_owned'
-            and not record['acquisition_unknown']
-            and not record['close_succeeded']
-            and not record['close_authority_lost']
-            and record['channel'] is channel
-            and record['socket'] is channel._socket
-            and record['socket'].fileno() >= 0
-        )
-        if not held:
-            raise ValueError('qualification_worker_adoption_invalid')
+    held_channels = (private_channel, *owner._channels.values())
+    for record, name, channel in zip(owner._records, ('private', *purposes), held_channels):
+        _demand(_record_holds(record, name, channel), _ADOPTION_INVALID, ValueError)
     for image, channel in zip(packet['images'], owner._channels.values()):
-        bound = (
-            channel._nonce == image['nonce']
-            and channel._worker_pid == packet['worker_pid']
-            and channel._worker_birth == packet['worker_birth']
+        same_worker = (channel._worker_pid, channel._worker_birth) == (
+            packet['worker_pid'],
+            packet['worker_birth'],
         )
-        if not bound:
-            raise ValueError('qualification_worker_adoption_invalid')
+        _demand(channel._nonce == image['nonce'] and same_worker, _ADOPTION_INVALID, ValueError)
+
+
+def _refuse_frame(*_ignored):
+    raise NativeSDKError(_FRAME_INVALID)
+
+
+def _pairs_without_duplicates(pairs):
+    collected = {}
+    for name, item in pairs:
+        if name in collected:
+            _refuse_frame()
+        collected[name] = item
+    return collected
 
 
 def _parse_user_frame(data):
-    """True when `data` is one JSON line of type "user"; anything malformed raises."""
-    single_line = (
+    """Whether `data` is a single JSON line whose type is "user"; anything malformed raises."""
+    one_line = (
         type(data) is str
         and data.endswith('\n')
         and data.count('\n') == 1
         and len(data.encode()) <= _FRAME_CAP
     )
-    if not single_line:
-        raise NativeSDKError('native_sdk_frame_invalid')
-
-    def unique_keys(pairs):
-        mapping = {}
-        for key, item in pairs:
-            if key in mapping:
-                raise NativeSDKError('native_sdk_frame_invalid')
-            mapping[key] = item
-        return mapping
-
-    def no_constants(_):
-        raise NativeSDKError('native_sdk_frame_invalid')
-
-    frame = json.loads(data, object_pairs_hook=unique_keys, parse_constant=no_constants)
+    _demand(one_line, _FRAME_INVALID)
+    frame = json.loads(
+        data, object_pairs_hook=_pairs_without_duplicates, parse_constant=_refuse_frame
+    )
     _tree(frame)
-    if type(frame) is not dict or type(frame.get('type')) is not str:
-        raise NativeSDKError('native_sdk_frame_invalid')
+    _demand(type(frame) is dict and type(frame.get('type')) is str, _FRAME_INVALID)
     return frame['type'] == 'user'
 
 
 async def _await_settled(owner, task):
-    """Await `task`; a failure that left it finished is tolerated, an unfinished one re-raises."""
+    """Wait for `task`; a failure that still finished it is fine, an unfinished one re-raises."""
     try:
         await owner._settle(task)
     except Exception:
-        if not task.done() or task.cancelled():
+        if task.cancelled() or not task.done():
             raise
 
 
 def _owned_transport_class(owner, sdk, effective, private_policy, on_user_write):
-    """Subclass of the SDK transport whose every process, stream and write this owner tracks."""
+    """An SDK transport subclass whose processes, streams and writes are all tracked by `owner`."""
+    base = sdk.SubprocessCLITransport
 
-    class NativeSDKTransport(sdk.SubprocessCLITransport):
+    class NativeSDKTransport(base):
         def __init__(self):
             super().__init__(prompt='', options=effective)
             self._native_entry = None
             self._native_user = False
             self._native_io = []
-            self._held_lock = asyncio.Lock()
-            self._held_closer = None
-            self._held_closed = False
-            self._held_version_ok = False
-            self._held_failed = False
-            self._held_sdk_refs = []
-            self._held_iterators = []
-            self._held_originals = None
+            self._own_lock = asyncio.Lock()
+            self._own_closer = None
+            self._own_closed = False
+            self._own_version_ok = False
+            self._own_failed = False
+            self._own_sdk_refs = []
+            self._own_readers = []
+            self._own_originals = None
 
-        def _io(self, coroutine):
-            task = owner._task(coroutine)
-            self._native_io.append(task)
-            return task
+        def _io(self, work):
+            tracked = owner._task(work)
+            self._native_io.append(tracked)
+            return tracked
+
+        async def _abort(self, error, code, passthrough):
+            # Called from an except block: mark the transport failed, drain it, then re-raise
+            # interruptions as they are and turn everything else into one opaque code.
+            self._own_failed = True
+            await self.close()
+            if isinstance(error, passthrough):
+                raise error
+            raise NativeSDKError(code) from None
 
         async def _handle_stderr(self):
-            # Closing the SDK cancels its own wrapper task around this reader. The real stream
-            # reader stays alive until close wakes it and its completion is proven.
+            # When the SDK closes it cancels its own wrapper around this reader; the stream read
+            # underneath keeps running until close wakes it and proves it finished.
             await asyncio.shield(self._io(super()._handle_stderr()))
 
         def read_messages(self):
-            return self._held_messages()
+            return self._stream_messages()
 
-        async def _held_messages(self):
-            iterator = sdk.SubprocessCLITransport._read_messages_impl(self)
-            self._held_iterators.append(iterator)
+        async def _stream_messages(self):
+            source = base._read_messages_impl(self)
+            self._own_readers.append(source)
             try:
                 while True:
-                    step = self._io(anext(iterator))
+                    pending = self._io(anext(source))
                     try:
-                        message = await asyncio.shield(step)
+                        message = await asyncio.shield(pending)
                     except StopAsyncIteration:
                         return
-                    # From here the consumer owns this message. Leaving finished tasks around
-                    # would keep every plaintext message alive for the whole call and past close.
-                    if step.cancelled() or not step.done() or step.exception() is not None:
-                        raise NativeSDKError('native_sdk_read_completion_unknown')
-                    self._native_io.remove(step)
-                    owner._tasks.remove(step)
+                    # The consumer takes the message from here on. Keeping the finished task
+                    # would hold every plaintext message alive for the whole call and after it.
+                    finished_cleanly = (
+                        pending.done() and not pending.cancelled() and pending.exception() is None
+                    )
+                    _demand(finished_cleanly, 'native_sdk_read_completion_unknown')
+                    self._native_io.remove(pending)
+                    owner._tasks.remove(pending)
                     yield message
             except BaseException as error:
-                self._held_failed = True
-                await self.close()
-                if isinstance(error, (asyncio.CancelledError, GeneratorExit)):
-                    raise
-                raise NativeSDKError('native_sdk_read_failed') from None
+                await self._abort(
+                    error, 'native_sdk_read_failed', (asyncio.CancelledError, GeneratorExit)
+                )
 
         async def _check_claude_version(self):
-            if self._held_version_ok:
-                return
-            owner._version(await owner._fixed('sdk_version'))
-            self._held_version_ok = True
+            if not self._own_version_ok:
+                reply = await owner._fixed('sdk_version')
+                owner._version(reply)
+                self._own_version_ok = True
 
-        async def _held_open(self, argv, **kwargs):
-            if not self._held_version_ok or self._native_entry is not None:
-                raise NativeSDKError('native_sdk_query_refused')
-            spawn_env = {
-                **owner._environment,
-                'CLAUDE_CODE_ENTRYPOINT': 'sdk-py',
-                'CLAUDE_AGENT_SDK_VERSION': owner._pin['sdk_version'],
-                'PWD': owner._cwd,
-            }
-            permitted = (
+        async def _spawn_owned(self, argv, **kwargs):
+            _demand(self._own_version_ok and self._native_entry is None, 'native_sdk_query_refused')
+            child_env = dict(owner._environment)
+            child_env.update(
+                CLAUDE_CODE_ENTRYPOINT='sdk-py',
+                CLAUDE_AGENT_SDK_VERSION=owner._pin['sdk_version'],
+                PWD=owner._cwd,
+            )
+            _demand(
                 type(argv) is list
                 and type(kwargs.get('env')) is dict
-                and kwargs['env'] == spawn_env
+                and kwargs['env'] == child_env
                 and kwargs.get('cwd') == owner._cwd
                 and kwargs.get('user') is None
                 and set(kwargs) == _SPAWN_KWARGS
                 and kwargs['stdin'] == subprocess.PIPE
                 and kwargs['stdout'] == subprocess.PIPE
-                and kwargs['stderr'] in (None, subprocess.PIPE)
+                and kwargs['stderr'] in (None, subprocess.PIPE),
+                'native_sdk_spawn_options_refused',
             )
-            if not permitted:
-                raise NativeSDKError('native_sdk_spawn_options_refused')
-            # The builder's output is checked here too, before the raw Create hook goes in.
+            # The command the SDK built is checked again before the raw Create hook is armed.
             validate_query_dispatch(
                 argv,
                 command_line=subprocess.list2cmdline(argv),
@@ -375,53 +391,53 @@ def _owned_transport_class(owner, sdk, effective, private_policy, on_user_write)
                 creationflags=_CREATION_FLAGS,
                 expected=private_policy,
             )
-            self._native_entry = owner._capture(
-                'query', argv, spawn_env, query_policy=private_policy
-            )
-            capture = self._native_entry['capture']
-            await capture.__aenter__()
-            self._native_entry['entered'] = True
-            return await capture.open_process(argv, **kwargs)
+            entry = owner._capture('query', argv, child_env, query_policy=private_policy)
+            self._native_entry = entry
+            await entry['capture'].__aenter__()
+            entry['entered'] = True
+            return await entry['capture'].open_process(argv, **kwargs)
 
         def _same_handles(self, process, raw_stdin, stream):
             return (
                 self._process is process
-                and process is self._native_entry['capture'].process
+                and self._native_entry['capture'].process is process
                 and self._stdin_stream is stream
-                and process.stdin is raw_stdin
-                and stream.transport_stream is raw_stdin
+                and raw_stdin is process.stdin
+                and raw_stdin is stream.transport_stream
             )
 
-        async def _held_connect(self):
-            isolated = (
-                os.name == 'nt' and sys.flags.isolated and dict(os.environ) == owner._environment
+        async def _connect_owned(self):
+            _demand(
+                os.name == 'nt' and sys.flags.isolated and dict(os.environ) == owner._environment,
+                'native_sdk_isolated_environment_required',
             )
-            if not isolated:
-                raise NativeSDKError('native_sdk_isolated_environment_required')
             await self._check_claude_version()
-            owner._install(sdk, self._held_open)
+            owner._install(sdk, self._spawn_owned)
             try:
                 await super().connect()
             except BaseException:
-                # The proxy stays ours until the failed capture has fully drained, so a peer's
-                # patch is never the one put back.
+                # Close before putting the proxy back: a failed capture must fully drain while
+                # the patch is still ours, so we never restore a peer's patch by mistake.
                 await self.close()
                 raise
             finally:
                 owner._restore()
-            attested = (
-                self._held_version_ok
-                and self._native_entry is not None
-                and self._process is self._native_entry['capture'].process
+            entry = self._native_entry
+            _demand(
+                self._own_version_ok
+                and entry is not None
+                and entry['capture'].process is self._process,
+                'native_sdk_connect_unattested',
             )
-            if not attested:
-                raise NativeSDKError('native_sdk_connect_unattested')
             stdin = self._stdin_stream
-            if stdin is None or stdin.transport_stream is not self._process.stdin:
-                raise NativeSDKError('native_sdk_stdin_unattested')
-            self._held_originals = (
-                self._process,
-                self._process.stdin,
+            _demand(
+                stdin is not None and stdin.transport_stream is self._process.stdin,
+                'native_sdk_stdin_unattested',
+            )
+            process = self._process
+            self._own_originals = (
+                process,
+                process.stdin,
                 stdin,
                 self._stdout_stream,
                 self._stderr_stream,
@@ -429,126 +445,115 @@ def _owned_transport_class(owner, sdk, effective, private_policy, on_user_write)
             )
 
         async def connect(self):
-            if self._held_closed or self._held_failed or self._process is not None:
-                raise NativeSDKError('native_sdk_connect_refused')
-            try:
-                await self._held_connect()
-            except BaseException as error:
-                self._held_failed = True
-                await self.close()
-                if isinstance(error, asyncio.CancelledError):
-                    raise
-                raise NativeSDKError('native_sdk_connect_failed') from None
-
-        async def _held_write(self, data):
-            if self._held_failed or self._held_closed:
-                raise NativeSDKError('native_sdk_write_refused')
-            from_user = owner._user_frame(data)
-            if from_user and self._native_user:
-                raise NativeSDKError('native_sdk_single_user_required')
-            if self._held_originals is None:
-                raise NativeSDKError('native_sdk_write_unbound')
-            process, raw_stdin, stream = self._held_originals[:3]
-            if not self._same_handles(process, raw_stdin, stream):
-                raise NativeSDKError('native_sdk_write_identity_changed')
-            await asyncio.shield(self._io(super().write(data)))
-            if not from_user:
-                return
-            if not self._same_handles(process, raw_stdin, stream):
-                raise NativeSDKError('native_sdk_write_identity_changed')
-            self._native_user = True
-            await on_user_write(
-                data,
-                process=process,
-                stdin=raw_stdin,
-                creation=_copy(self._native_entry['creation']),
-                dispatch_nonce=owner._channels['query']._nonce,
-                dispatch_hash=_hash(self._native_entry['dispatch']),
+            _demand(
+                not (self._own_closed or self._own_failed) and self._process is None,
+                'native_sdk_connect_refused',
             )
+            try:
+                await self._connect_owned()
+            except BaseException as error:
+                await self._abort(error, 'native_sdk_connect_failed', asyncio.CancelledError)
+
+        async def _write_owned(self, data):
+            _demand(not (self._own_failed or self._own_closed), 'native_sdk_write_refused')
+            carries_user = owner._user_frame(data)
+            _demand(not (carries_user and self._native_user), 'native_sdk_single_user_required')
+            _demand(self._own_originals is not None, 'native_sdk_write_unbound')
+            handles = self._own_originals[:3]
+            _demand(self._same_handles(*handles), 'native_sdk_write_identity_changed')
+            await asyncio.shield(self._io(super().write(data)))
+            if carries_user:
+                _demand(self._same_handles(*handles), 'native_sdk_write_identity_changed')
+                self._native_user = True
+                entry = self._native_entry
+                await on_user_write(
+                    data,
+                    process=handles[0],
+                    stdin=handles[1],
+                    creation=_copy(entry['creation']),
+                    dispatch_nonce=owner._channels['query']._nonce,
+                    dispatch_hash=_hash(entry['dispatch']),
+                )
 
         async def write(self, data):
             try:
-                async with self._held_lock:
-                    await self._held_write(data)
+                async with self._own_lock:
+                    await self._write_owned(data)
             except BaseException as error:
-                self._held_failed = True
-                await self.close()
-                if isinstance(error, asyncio.CancelledError):
-                    raise
-                raise NativeSDKError('native_sdk_write_failed') from None
+                await self._abort(error, 'native_sdk_write_failed', asyncio.CancelledError)
 
         def _put_back_originals(self):
-            # A substituted SDK field gives no right to close the object put there; only the
-            # references this transport owns are restored.
-            process, raw_stdin, stream, stdout, stderr, stderr_task = self._held_originals
-            self._process = process
-            self._stdin_stream = stream
-            self._stdout_stream = stdout
-            self._stderr_stream = stderr
-            self._stderr_task = stderr_task
-            if process.stdin is not raw_stdin:
-                # The real anyio Process.stdin is read only. If this cannot be restored the
-                # native owner is kept for the enclosing process drain instead of closing an
-                # unrelated stream. Mutable test doubles do get restored.
-                process.stdin = raw_stdin
-            if stream.transport_stream is not raw_stdin:
-                stream.transport_stream = raw_stdin
+            # Whatever the SDK swapped into its fields is not ours to close; only the
+            # references this transport owns go back in place.
+            owned_process, owned_stdin, owned_stream, *readers = self._own_originals
+            self._process = owned_process
+            self._stdin_stream = owned_stream
+            self._stdout_stream, self._stderr_stream, self._stderr_task = readers
+            if owned_stdin is not owned_process.stdin:
+                # A real anyio Process has a read-only stdin. When it cannot be put back the
+                # native owner is left for the enclosing process drain rather than closing a
+                # stream that is not ours. Mutable test doubles do get restored.
+                owned_process.stdin = owned_stdin
+            if owned_stdin is not owned_stream.transport_stream:
+                owned_stream.transport_stream = owned_stdin
 
-        async def _held_close(self):
-            async with self._held_lock:
-                if self._held_originals is not None:
+        def _current_sdk_refs(self):
+            return (
+                self._process,
+                self._stdin_stream,
+                self._stdout_stream,
+                self._stderr_stream,
+                self._stderr_task,
+            )
+
+        async def _close_owned(self):
+            async with self._own_lock:
+                if self._own_originals is not None:
                     self._put_back_originals()
-                self._held_sdk_refs.append(
-                    (
-                        self._process,
-                        self._stdin_stream,
-                        self._stdout_stream,
-                        self._stderr_stream,
-                        self._stderr_task,
-                    )
+                self._own_sdk_refs.append(self._current_sdk_refs())
+                if self._own_failed and (entry := self._native_entry) is not None:
+                    # Only the real native and pipe drain wakes an interrupted send, and that
+                    # has to happen before the SDK close waits on the original write lock.
+                    await owner._close_entry(entry)
+                await base.close(self)
+                if (entry := self._native_entry) is not None:
+                    await owner._close_entry(entry)
+                for pending in self._native_io:
+                    await _await_settled(owner, pending)
+                for source in self._own_readers:
+                    await owner._settle(owner._task(source.aclose()))
+                stderr_readers = (refs[-1] for refs in self._own_sdk_refs)
+                _demand(
+                    all(reader is None or reader.done() for reader in stderr_readers),
+                    'native_sdk_stderr_unsettled',
                 )
-                if self._held_failed and self._native_entry is not None:
-                    # An interrupted send is woken only by the real native and pipe drain, which
-                    # must happen before the SDK close waits on the original write lock.
-                    await owner._close_entry(self._native_entry)
-                await super().close()
-                if self._native_entry is not None:
-                    await owner._close_entry(self._native_entry)
-                for task in self._native_io:
-                    await _await_settled(owner, task)
-                for iterator in self._held_iterators:
-                    await owner._settle(owner._task(iterator.aclose()))
-                for refs in self._held_sdk_refs:
-                    reader = refs[-1]
-                    if reader is not None and not reader.done():
-                        raise NativeSDKError('native_sdk_stderr_unsettled')
-                self._held_closed = True
+                self._own_closed = True
 
         async def close(self):
-            if self._held_closed:
+            if self._own_closed:
                 return
-            if self._held_closer is None or self._held_closer.done():
-                self._held_closer = owner._task(self._held_close())
-            await owner._shield(self._held_closer)
+            closer = self._own_closer
+            if closer is None or closer.done():
+                closer = self._own_closer = owner._task(self._close_owned())
+            await owner._shield(closer)
 
     return NativeSDKTransport
 
 
 class NativeInvocationSet:
-    """Owns the fresh preflight and at most one fresh SDK transport inside one worker.
+    """Holds the fresh preflight and at most one fresh SDK transport for one worker.
 
-    Once construction succeeds the caller has handed over every image channel; startup and
-    source qualification have already bound them to the held worker. Nothing here creates a
-    client, resumes a session or sends model input.
+    After construction the caller has given up every image channel; startup and source
+    qualification already tied them to the held worker. Nothing here builds a client, resumes a
+    session or sends model input.
     """
 
     def __init__(self, pin, *, image_channels, emit_dispatch, environment, cwd, source_policy_hash):
-        checked_environment = _environment(environment)
-        self._initialize(
+        self._setup(
             pin,
             image_channels=image_channels,
             emit_dispatch=emit_dispatch,
-            environment=checked_environment,
+            environment=_environment(environment),
             cwd=cwd,
             source_policy_hash=source_policy_hash,
         )
@@ -560,30 +565,29 @@ class NativeInvocationSet:
         from improvement_qualification_protocol import validate_startup3, worker_binding3
         from improvement_qualification_environment import validate_dummy_environment
 
-        if cls is not NativeInvocationSet or not _adoptable_worker(owner, NativeWorkerSessionV2):
+        exact_class = cls is NativeInvocationSet
+        if not (exact_class and _adoptable_worker(owner, NativeWorkerSessionV2)):
             raise TypeError('active_qualification_worker_required')
         packet = validate_startup3(owner._packet)
         environment = validate_dummy_environment(packet['environment'])
-        purposes = _PREFLIGHT_CHANNELS if packet['kind'] == 'preflight' else _CHANNEL_ORDER
+        purposes = _CHANNEL_ORDER if packet['kind'] != 'preflight' else _PREFLIGHT_CHANNELS
         _check_worker_resources(
             owner, packet, environment, purposes, PrivateWorkerChannelV2, worker_binding3
         )
-        config_pin = packet['request']['config_pin']
-        adopted = cls.__new__(cls)
-        adopted._initialize(
-            config_pin,
+        engine_pin = packet['request']['config_pin']
+        invocations = object.__new__(cls)
+        invocations._setup(
+            engine_pin,
             image_channels=owner._channels,
             emit_dispatch=owner._emit_dispatch,
             environment=environment,
             cwd=owner._cwd,
-            source_policy_hash=config_pin['profile_hash'],
+            source_policy_hash=engine_pin['profile_hash'],
         )
-        adopted._qualification_owner = owner
-        return adopted
+        invocations._qualification_owner = owner
+        return invocations
 
-    def _initialize(
-        self, pin, *, image_channels, emit_dispatch, environment, cwd, source_policy_hash
-    ):
+    def _setup(self, pin, *, image_channels, emit_dispatch, environment, cwd, source_policy_hash):
         from improvement_native_bootstrap import _absolute
 
         self._pin = _pin(pin)
@@ -592,55 +596,19 @@ class NativeInvocationSet:
         _digest(source_policy_hash)
         if not inspect.iscoroutinefunction(emit_dispatch):
             raise TypeError('native_sdk_dispatch_callback_invalid')
-        self._check_channels(image_channels)
+        _validate_channels(image_channels)
         self._channels = dict(image_channels)
         self._emit = emit_dispatch
         self._cwd = cwd
         self._source_hash = source_policy_hash
         self._used = set()
-        self._entries = []
-        self._tasks = []
-        self._output_buffers = []
-        self._runtime = None
-        self._transport = None
-        self._cleanup_task = None
-        self._preflight_started = False
-        self._closing = False
-        self._closed = False
-        self._poisoned = False
-        self._anyio_saved = None
-        self._anyio_proxy = None
-        self._anyio_module = None
-        self._anyio_lost = False
-        self._real_open_process = None
-
-    @staticmethod
-    def _check_channels(image_channels):
-        well_keyed = (
-            type(image_channels) is dict
-            and all(type(key) is str for key in image_channels)
-            and tuple(image_channels) in (_CHANNEL_ORDER, _PREFLIGHT_CHANNELS)
-        )
-        if not well_keyed:
-            raise ValueError('native_sdk_channels_invalid')
-        seen_nonces = set()
-        bound_worker = None
-        for channel in image_channels.values():
-            usable = (
-                type(channel) is ImageMetadataChannel
-                and channel._role == 'worker'
-                and not channel.closed
-            )
-            if not usable:
-                raise ValueError('native_sdk_channels_invalid')
-            _digest(channel._nonce)
-            worker = (channel._worker_pid, channel._worker_birth)
-            if channel._nonce in seen_nonces:
-                raise ValueError('native_sdk_channels_invalid')
-            if bound_worker is not None and bound_worker != worker:
-                raise ValueError('native_sdk_channels_invalid')
-            seen_nonces.add(channel._nonce)
-            bound_worker = worker
+        self._entries, self._tasks, self._buffers = [], [], []
+        self._runtime = self._transport = self._closer = None
+        self._closing = self._closed = self._poisoned = self._preflight_started = False
+        # Bookkeeping for the proxy that temporarily replaces the SDK module's `anyio`.
+        self._patched_module = self._saved_anyio = self._proxy = None
+        self._proxy_lost = False
+        self._open_process = None
 
     @property
     def closed(self):
@@ -651,82 +619,76 @@ class NativeInvocationSet:
         return tuple(entry['capture'] for entry in self._entries)
 
     def _sdk(self):
-        from claude_agent_sdk._internal.transport import subprocess_cli
-        from claude_agent_sdk import __version__ as installed
+        from claude_agent_sdk import __version__ as installed_version
+        from claude_agent_sdk._internal.transport import subprocess_cli as cli_module
 
-        if installed != self._pin['sdk_version']:
-            raise NativeSDKError('native_sdk_version_drift')
-        return subprocess_cli
+        _demand(installed_version == self._pin['sdk_version'], 'native_sdk_version_drift')
+        return cli_module
 
-    def _task(self, coroutine):
-        created = asyncio.create_task(coroutine)
-        self._tasks.append(created)
-        return created
+    def _task(self, work):
+        spawned = asyncio.create_task(work)
+        self._tasks.append(spawned)
+        return spawned
 
     async def _settle(self, task, timeout=8):
-        finished, _pending = await asyncio.wait((task,), timeout=timeout)
-        if task in finished and not task.cancelled():
-            return task.result()
-        raise NativeSDKError('native_sdk_task_unproven')
+        settled, _unsettled = await asyncio.wait((task,), timeout=timeout)
+        _demand(task in settled and not task.cancelled(), 'native_sdk_task_unproven')
+        return task.result()
 
-    def _dispatch_record(self, purpose, argv, environment, args, query_policy):
-        """The argument-consistency evidence for one observed native Create call."""
-        command_line, creation_flags, cwd = args[1], args[5], args[7]
+    def _consistency(self, purpose, argv, environment, args, query_policy):
+        """What a native Create call is checked against, as evidence for one dispatch."""
+        executable, command_line = args[0], args[1]
+        creation_flags, cwd = args[5], args[7]
         if purpose == 'query':
-            consistency = validate_query_dispatch(
+            agreement = validate_query_dispatch(
                 argv,
                 command_line=command_line,
-                executable=args[0],
+                executable=executable,
                 cwd=cwd,
                 creationflags=creation_flags,
                 expected=query_policy,
             )
         else:
-            consistency = {
-                'version': 1,
-                'argv_hash': _hash(argv),
-                'command_line_hash': _sha256_text(command_line),
-                'cwd_hash': _sha256_text(self._cwd),
-                'creationflags': creation_flags,
-            }
-        return {
-            'version': 1,
-            'purpose': purpose,
-            'basis': 'native_argument_consistency',
-            'argument_consistency': consistency,
-            'environment_hash': _hash(environment),
-            'source_policy_hash': self._source_hash,
-        }
+            agreement = dict(
+                version=1,
+                argv_hash=_hash(argv),
+                command_line_hash=_sha256_text(command_line),
+                cwd_hash=_sha256_text(self._cwd),
+                creationflags=creation_flags,
+            )
+        return dict(
+            version=1,
+            purpose=purpose,
+            basis='native_argument_consistency',
+            argument_consistency=agreement,
+            environment_hash=_hash(environment),
+            source_policy_hash=self._source_hash,
+        )
 
     def _capture(self, purpose, argv, environment, *, query_policy=None):
-        refused = (
-            self._closing
-            or self._poisoned
-            or purpose in self._used
-            or purpose not in self._channels
-        )
-        if refused:
-            raise NativeSDKError('native_sdk_invocation_refused')
+        blocked = self._closing or self._poisoned or purpose in self._used
+        _demand(not blocked and purpose in self._channels, 'native_sdk_invocation_refused')
         self._used.add(purpose)
         argv = list(argv)
         environment = dict(environment)
-        entry = {
-            'purpose': purpose,
-            'entered': False,
-            'closed': False,
-            'creation': None,
-            'dispatch': None,
-            'capture': None,
-            'argv': argv,
-            'environment': environment,
-            'output_tasks': [],
-        }
+        invocation = dict(
+            purpose=purpose,
+            entered=False,
+            closed=False,
+            creation=None,
+            dispatch=None,
+            capture=None,
+            argv=argv,
+            environment=environment,
+            output_tasks=[],
+        )
+        channel = self._channels[purpose]
 
-        def validate(args):
-            matches = (
-                len(args) == 9
-                and args[0] is None
-                and type(args[1]) is str
+        def check_create(args):
+            if len(args) != 9 or args[0] is not None:
+                return False
+            agrees = (
+                type(args[1]) is str
                 and args[1] == subprocess.list2cmdline(argv)
                 and type(args[5]) is int
                 and args[5] == _CREATION_FLAGS
@@ -734,71 +696,70 @@ class NativeInvocationSet:
                 and args[6] == environment
                 and args[7] == self._cwd
             )
-            if not matches:
+            if not agrees:
                 return False
-            entry['dispatch'] = self._dispatch_record(
+            invocation['dispatch'] = self._consistency(
                 purpose, argv, environment, args, query_policy
             )
             return True
 
-        async def image_ack(frame):
-            if entry['dispatch'] is None:
-                raise NativeSDKError('native_sdk_dispatch_missing')
-            entry['creation'] = _copy(frame)
-            observed = {
-                'type': 'dispatch_observed',
-                'purpose': purpose,
-                'nonce': self._channels[purpose]._nonce,
-                'native_pid': frame['native_pid'],
-                'native_birth': frame['native_birth'],
-                'dispatch_hash': _hash(entry['dispatch']),
-                'dispatch': _copy(entry['dispatch']),
-            }
-            await self._emit(observed)
-            return await self._channels[purpose].exchange(frame)
+        async def acknowledge_image(frame):
+            dispatch = invocation['dispatch']
+            _demand(dispatch is not None, 'native_sdk_dispatch_missing')
+            invocation['creation'] = _copy(frame)
+            await self._emit(
+                dict(
+                    type='dispatch_observed',
+                    purpose=purpose,
+                    nonce=channel._nonce,
+                    native_pid=frame['native_pid'],
+                    native_birth=frame['native_birth'],
+                    dispatch_hash=_hash(dispatch),
+                    dispatch=_copy(dispatch),
+                )
+            )
+            return await channel.exchange(frame)
 
-        sdk = self._sdk()
-        if self._real_open_process is None:
-            if _ANYIO_HOLDER is not None:
-                raise NativeSDKError('native_sdk_patch_busy')
-            self._real_open_process = sdk.anyio.open_process
-        entry['capture'] = NativeDebugInvocation(
-            self._real_open_process,
+        cli_module = self._sdk()
+        if self._open_process is None:
+            _demand(_ANYIO_HOLDER is None, 'native_sdk_patch_busy')
+            self._open_process = cli_module.anyio.open_process
+        invocation['capture'] = NativeDebugInvocation(
+            self._open_process,
             purpose=_CAPTURE_PURPOSE.get(purpose, 'isolated_preflight'),
-            nonce=self._channels[purpose]._nonce,
-            validate_create=validate,
-            image_ack=image_ack,
+            nonce=channel._nonce,
+            validate_create=check_create,
+            image_ack=acknowledge_image,
         )
-        self._entries.append(entry)
-        return entry
+        self._entries.append(invocation)
+        return invocation
 
-    async def _read(self, stream, buffer):
-        if stream is None:
-            raise NativeSDKError('native_sdk_output_missing')
-        sdk = self._sdk()
+    async def _drain(self, stream, buffer):
+        _demand(stream is not None, 'native_sdk_output_missing')
+        end_of_stream = self._sdk().anyio.EndOfStream
         while True:
             try:
-                chunk = await stream.receive(65536)
-            except sdk.anyio.EndOfStream:
+                piece = await stream.receive(65536)
+            except end_of_stream:
                 return bytes(buffer)
-            if type(chunk) is not bytes or not chunk or len(buffer) + len(chunk) > _OUTPUT_CAP:
-                raise NativeSDKError('native_sdk_output_invalid')
-            buffer.extend(chunk)
+            well_formed = type(piece) is bytes and piece and len(buffer) + len(piece) <= _OUTPUT_CAP
+            _demand(well_formed, 'native_sdk_output_invalid')
+            buffer += piece
 
-    async def _close_entry(self, entry):
-        if entry['entered'] and not entry['closed']:
-            await entry['capture'].aclose()
-            entry['closed'] = True
-        # A read that failed has still finished; a cancelled or still pending raw operation has
-        # not proven completion, so it stays owned and the error propagates.
-        for task in entry['output_tasks']:
-            await _await_settled(self, task)
+    async def _close_entry(self, invocation):
+        if invocation['entered'] and not invocation['closed']:
+            await invocation['capture'].aclose()
+            invocation['closed'] = True
+        # A failed read is still finished. A cancelled or still pending raw operation has not
+        # proven it completed, so it stays owned and its error comes through.
+        for reader in invocation['output_tasks']:
+            await _await_settled(self, reader)
 
-    async def _run_fixed(self, entry, argv, purpose):
+    async def _launch_fixed(self, entry, argv, purpose):
         capture = entry['capture']
         await capture.__aenter__()
         entry['entered'] = True
-        process = await capture.open_process(
+        child = await capture.open_process(
             argv,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -806,207 +767,192 @@ class NativeInvocationSet:
             cwd=self._cwd,
             env=dict(self._environment),
         )
-        stdout_buffer, stderr_buffer = bytearray(), bytearray()
-        self._output_buffers.extend((stdout_buffer, stderr_buffer))
-        readers = [
-            self._task(self._read(process.stdout, stdout_buffer)),
-            self._task(self._read(process.stderr, stderr_buffer)),
+        out, err = bytearray(), bytearray()
+        self._buffers += (out, err)
+        streams = [
+            self._task(self._drain(child.stdout, out)),
+            self._task(self._drain(child.stderr, err)),
         ]
-        entry['output_tasks'].extend(readers)
-        exit_wait = self._task(process.wait())
+        entry['output_tasks'] += streams
+        waiter = self._task(child.wait())
 
-        async def gather_all():
-            return await asyncio.gather(*readers, exit_wait)
+        async def everything():
+            return await asyncio.gather(*streams, waiter)
 
-        limit = 2 if purpose == 'sdk_version' else 15
-        outcome = await self._settle(self._task(gather_all()), limit)
-        if outcome[2] != 0:
-            raise NativeSDKError('native_sdk_preflight_exit')
-        return outcome[0]
+        stdout_bytes, _stderr_bytes, exit_code = await self._settle(
+            self._task(everything()), 2 if purpose == 'sdk_version' else 15
+        )
+        _demand(exit_code == 0, 'native_sdk_preflight_exit')
+        return stdout_bytes
 
     async def _fixed(self, purpose):
-        argv = [self._pin['cli_path'], *_FIXED_ARGS[purpose]]
-        entry = self._capture(purpose, argv, self._environment)
+        argv = [self._pin['cli_path']]
+        argv.extend(_FIXED_ARGS[purpose])
+        fixed_call = self._capture(purpose, argv, self._environment)
         try:
-            return await self._run_fixed(entry, argv, purpose)
+            return await self._launch_fixed(fixed_call, argv, purpose)
         finally:
-            await self._close_entry(entry)
+            await self._close_entry(fixed_call)
 
-    async def _technical_preflight(self, managed_policy):
-        cli_hash = _hash_cli(self._pin['cli_path'])
-        if cli_hash != self._pin['cli_hash']:
-            raise NativeSDKError('native_sdk_image_drift')
-        cli_version = self._version(await self._fixed('adapter_version'))
-        status = json.loads((await self._fixed('auth_status')).decode('utf-8'))
-        if type(status) is not dict:
-            raise NativeSDKError('native_sdk_auth_invalid')
-        auth = {
-            'logged_in': status.get('loggedIn') is True,
-            'method': status.get('authMethod'),
-            'provider': status.get('apiProvider'),
-            'plan': status.get('subscriptionType'),
-        }
-        for field in ('method', 'provider', 'plan'):
-            if auth[field] is not None:
-                _text(auth[field], 128)
-        self._runtime = {
-            'platform': sys.platform,
-            'cli_hash': cli_hash,
-            'sdk_version': self._pin['sdk_version'],
-            'profile_hash': self._pin['profile_hash'],
-            'managed_policy': managed_policy,
-            'cli_version': cli_version,
-            'auth': auth,
-        }
-        return _copy(self._runtime)
+    async def _probe(self, managed_policy):
+        on_disk = _hash_cli(self._pin['cli_path'])
+        _demand(on_disk == self._pin['cli_hash'], 'native_sdk_image_drift')
+        adapter = self._version(await self._fixed('adapter_version'))
+        report = json.loads((await self._fixed('auth_status')).decode('utf-8'))
+        _demand(type(report) is dict, 'native_sdk_auth_invalid')
+        auth = dict(
+            logged_in=report.get('loggedIn') is True,
+            method=report.get('authMethod'),
+            provider=report.get('apiProvider'),
+            plan=report.get('subscriptionType'),
+        )
+        for label in ('method', 'provider', 'plan'):
+            if auth[label] is not None:
+                _text(auth[label], 128)
+        runtime = dict(
+            platform=sys.platform,
+            cli_hash=on_disk,
+            sdk_version=self._pin['sdk_version'],
+            profile_hash=self._pin['profile_hash'],
+            managed_policy=managed_policy,
+            cli_version=adapter,
+            auth=auth,
+        )
+        self._runtime = runtime
+        return _copy(runtime)
 
     async def preflight(self, *, managed_policy):
-        allowed = (
-            not self._preflight_started
-            and not self._closing
+        _demand(
+            not (self._preflight_started or self._closing)
             and type(managed_policy) is str
-            and managed_policy in ('absent', 'present', 'unknown')
+            and managed_policy in ('absent', 'present', 'unknown'),
+            'native_sdk_preflight_refused',
         )
-        if not allowed:
-            raise NativeSDKError('native_sdk_preflight_refused')
         self._preflight_started = True
         try:
-            return await self._technical_preflight(managed_policy)
-        except asyncio.CancelledError:
+            return await self._probe(managed_policy)
+        except BaseException as error:
             self._poisoned = True
             await self.aclose()
-            raise
-        except BaseException:
-            self._poisoned = True
-            await self.aclose()
+            if isinstance(error, asyncio.CancelledError):
+                raise
             raise NativeSDKError('native_sdk_preflight_failed') from None
 
-    def _version(self, data):
-        found = re.match(rb'([0-9]+\.[0-9]+\.[0-9]+)(?:\s|$)', data)
-        version = found[1].decode('ascii') if found is not None else None
-        if version is None or version != self._pin['cli_version']:
-            raise NativeSDKError('native_sdk_cli_version_drift')
-        return version
-
-    def _check_query_policy(self, query_policy):
-        private_policy = _copy(query_policy)
-        pinned = (
-            ('cli_path', self._pin['cli_path']),
-            ('model', self._pin['model']),
-            ('reasoning', self._pin['reasoning']),
-            ('cwd', self._cwd),
+    def _version(self, output):
+        leading = re.match(rb'([0-9]+\.[0-9]+\.[0-9]+)(?:\s|$)', output)
+        found = None if leading is None else leading[1].decode('ascii')
+        _demand(
+            found is not None and found == self._pin['cli_version'], 'native_sdk_cli_version_drift'
         )
-        for field, expected in pinned:
-            if private_policy.get(field) != expected:
-                raise NativeSDKError('native_sdk_query_pin_drift')
-        return private_policy
+        return found
+
+    def _pinned_query_policy(self, query_policy):
+        policy = _copy(query_policy)
+        pin = self._pin
+        expected = dict(
+            cli_path=pin['cli_path'], model=pin['model'], reasoning=pin['reasoning'], cwd=self._cwd
+        )
+        for field, value in expected.items():
+            _demand(policy.get(field) == value, 'native_sdk_query_pin_drift')
+        return policy
 
     def transport(self, options, *, query_policy, on_user_write):
-        ready = (
+        _demand(
             self._runtime is not None
             and self._transport is None
-            and not self._closing
-            and not self._poisoned
-            and tuple(self._channels) == _CHANNEL_ORDER
+            and not (self._closing or self._poisoned)
+            and tuple(self._channels) == _CHANNEL_ORDER,
+            'native_sdk_transport_refused',
         )
-        if not ready:
-            raise NativeSDKError('native_sdk_transport_refused')
         if not inspect.iscoroutinefunction(on_user_write):
             raise TypeError('native_sdk_write_callback_invalid')
-        sdk = self._sdk()
+        cli_module = self._sdk()
         from claude_agent_sdk import ClaudeAgentOptions
 
         if type(options) is not ClaudeAgentOptions:
             raise TypeError('native_sdk_options_invalid')
-        if any(getattr(options, name, None) for name in _SESSION_REUSE):
-            raise NativeSDKError('native_sdk_fresh_session_required')
-        matches_pin = (
+        reused = any(getattr(options, option, None) for option in _SESSION_REUSE)
+        _demand(not reused, 'native_sdk_fresh_session_required')
+        _demand(
             str(options.cli_path) == self._pin['cli_path']
             and str(options.cwd) == self._cwd
-            and dict(options.env) == self._environment
+            and dict(options.env) == self._environment,
+            'native_sdk_options_drift',
         )
-        if not matches_pin:
-            raise NativeSDKError('native_sdk_options_drift')
-        private_policy = self._check_query_policy(query_policy)
-        effective = replace(options, permission_prompt_tool_name='stdio')
-        transport_class = _owned_transport_class(
-            self, sdk, effective, private_policy, on_user_write
-        )
-        created = transport_class()
-        # A malformed command from the real SDK fails here, before anything is created.
-        argv = created._build_command()
+        policy = self._pinned_query_policy(query_policy)
+        stdio_options = dataclasses.replace(options, permission_prompt_tool_name='stdio')
+        built = _owned_transport_class(self, cli_module, stdio_options, policy, on_user_write)()
+        # The real SDK's command is validated now, so a malformed one fails before any spawn.
+        command = built._build_command()
         validate_query_dispatch(
-            argv,
-            command_line=subprocess.list2cmdline(argv),
+            command,
+            command_line=subprocess.list2cmdline(command),
             executable=None,
             cwd=self._cwd,
             creationflags=_CREATION_FLAGS,
-            expected=private_policy,
+            expected=policy,
         )
-        self._transport = created
-        return created
+        self._transport = built
+        return built
 
     @staticmethod
-    def _user_frame(data):
-        return _parse_user_frame(data)
+    def _user_frame(frame_text):
+        return _parse_user_frame(frame_text)
 
-    def _install(self, sdk, opener):
+    def _install(self, module, opener):
         global _ANYIO_HOLDER
-        if _ANYIO_HOLDER is not None or self._anyio_proxy is not None:
-            raise NativeSDKError('native_sdk_patch_busy')
-        self._anyio_module = sdk
-        self._anyio_saved = sdk.anyio
-        self._anyio_proxy = _OpenProcessOverride(sdk.anyio, opener)
-        sdk.anyio = self._anyio_proxy
+        _demand(_ANYIO_HOLDER is None and self._proxy is None, 'native_sdk_patch_busy')
+        self._patched_module, self._saved_anyio = module, module.anyio
+        self._proxy = _OpenProcessOverride(module.anyio, opener)
+        module.anyio = self._proxy
         _ANYIO_HOLDER = self
 
     def _restore(self):
         global _ANYIO_HOLDER
-        proxy = self._anyio_proxy
-        if proxy is None:
+        if self._proxy is None:
             return
-        if _ANYIO_HOLDER is not self or self._anyio_module.anyio is not proxy:
-            self._anyio_lost = True
+        still_ours = _ANYIO_HOLDER is self and self._patched_module.anyio is self._proxy
+        if not still_ours:
+            self._proxy_lost = True
             raise NativeSDKError('native_sdk_patch_ownership_lost')
-        self._anyio_module.anyio = self._anyio_saved
-        self._anyio_proxy = None
+        self._patched_module.anyio = self._saved_anyio
+        self._proxy = None
         _ANYIO_HOLDER = None
 
-    async def _shield(self, task):
-        interrupted = False
+    async def _shield(self, closer):
+        cancelled_meanwhile = False
         while True:
             try:
-                finished, _pending = await asyncio.wait((task,), timeout=20)
-                if task not in finished or task.cancelled():
-                    raise NativeSDKError('native_sdk_cleanup_task_unproven')
-                task.result()
+                settled, _unsettled = await asyncio.wait((closer,), timeout=20)
+                _demand(
+                    closer in settled and not closer.cancelled(), 'native_sdk_cleanup_task_unproven'
+                )
+                closer.result()
+                break
             except asyncio.CancelledError:
-                interrupted = True
-                continue
+                cancelled_meanwhile = True
             except BaseException:
                 _UNPROVEN_CLEANUPS.add(self)
                 raise NativeSDKCleanupError(self) from None
-            break
-        if interrupted:
+        if cancelled_meanwhile:
             raise asyncio.CancelledError
 
-    async def _cleanup(self):
+    async def _tear_down(self):
         self._closing = True
         if self._transport is not None:
             await self._transport.close()
-        for entry in reversed(self._entries):
+        for entry in self._entries[::-1]:
             await self._close_entry(entry)
         for channel in self._channels.values():
             await channel.aclose()
-        for task in self._tasks:
-            if task is self._cleanup_task or task is asyncio.current_task():
+        current = asyncio.current_task()
+        for other in self._tasks:
+            if other is current or other is self._closer:
                 continue
-            if not task.done():
-                await self._settle(task)
-            if task.cancelled():
-                raise NativeSDKError('native_sdk_task_completion_unknown')
-        if self._anyio_lost:
-            raise NativeSDKError('native_sdk_patch_ownership_lost')
+            if not other.done():
+                await self._settle(other)
+            _demand(not other.cancelled(), 'native_sdk_task_completion_unknown')
+        _demand(not self._proxy_lost, 'native_sdk_patch_ownership_lost')
         self._restore()
         self._closed = True
         _UNPROVEN_CLEANUPS.discard(self)
@@ -1014,12 +960,39 @@ class NativeInvocationSet:
     async def aclose(self):
         if self._closed:
             return
-        if self._cleanup_task is None or self._cleanup_task.done():
-            self._cleanup_task = asyncio.create_task(self._cleanup())
-        await self._shield(self._cleanup_task)
+        if self._closer is None or self._closer.done():
+            self._closer = asyncio.create_task(self._tear_down())
+        await self._shield(self._closer)
 
     async def __aenter__(self):
         return self
 
-    async def __aexit__(self, *args):
+    async def __aexit__(self, *exc_info):
         await self.aclose()
+
+
+def _validate_channels(image_channels):
+    _demand(
+        type(image_channels) is dict
+        and all(type(name) is str for name in image_channels)
+        and tuple(image_channels) in (_CHANNEL_ORDER, _PREFLIGHT_CHANNELS),
+        _CHANNELS_INVALID,
+        ValueError,
+    )
+    nonces = set()
+    first_worker = None
+    for candidate in image_channels.values():
+        _demand(
+            type(candidate) is ImageMetadataChannel
+            and candidate._role == 'worker'
+            and not candidate.closed,
+            _CHANNELS_INVALID,
+            ValueError,
+        )
+        _digest(candidate._nonce)
+        worker = (candidate._worker_pid, candidate._worker_birth)
+        if first_worker is None:
+            first_worker = worker
+        same_worker = worker == first_worker
+        _demand(candidate._nonce not in nonces and same_worker, _CHANNELS_INVALID, ValueError)
+        nonces.add(candidate._nonce)

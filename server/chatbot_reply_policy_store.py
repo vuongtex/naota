@@ -119,6 +119,10 @@ _BOT_TABLES = (
 _CLEAR_LABEL = 'label=NULL, label_weight=NULL, label_ts=NULL'
 
 
+def _warn(message: str) -> None:
+    print(f'[reply policy store] {message}', file=sys.stderr)
+
+
 def db_path() -> Path:
     return Path(cfgmod.STATE_DIR) / 'chatbot_reply_policy.sqlite3'
 
@@ -127,20 +131,17 @@ def _store_exists() -> bool:
     return db_path().exists()
 
 
-def _prepare(con: sqlite3.Connection) -> None:
-    con.execute('PRAGMA journal_mode=WAL')
-    con.executescript(_SCHEMA)
+def _prepare(db: sqlite3.Connection) -> None:
+    db.execute('PRAGMA journal_mode=WAL')
+    db.executescript(_SCHEMA)
     for statement in _ADDED_COLUMNS:
         with contextlib.suppress(sqlite3.OperationalError):  # cột đã có
-            con.execute(statement)
+            db.execute(statement)
     try:
-        _repair_inferred_labels(con)
+        _repair_inferred_labels(db)
     except sqlite3.Error as exc:
         # Dọn nhãn hỏng không được làm kho không mở được.
-        print(
-            f'[reply policy store] label clean-up skipped: {type(exc).__name__}: {exc}',
-            file=sys.stderr,
-        )
+        _warn(f'label clean-up skipped: {type(exc).__name__}: {exc}')
 
 
 @contextlib.contextmanager
@@ -150,36 +151,41 @@ def _conn():
     # Nhóm đông thì mỗi tin gọi kho nhiều lần, nên chỉ tạo bảng ở lần mở đầu tiên của mỗi file.
     # File bị xoá khi máy chủ đang chạy thì tạo lại.
     needs_schema = str(path) not in _initialised or not path.exists()
-    con = sqlite3.connect(str(path), timeout=10)
-    con.row_factory = sqlite3.Row
-    try:
+    link = sqlite3.connect(str(path), timeout=10)
+    link.row_factory = sqlite3.Row
+    with contextlib.closing(link):
         if needs_schema:
-            _prepare(con)
+            _prepare(link)
             _initialised.add(str(path))
-        yield con
-        con.commit()
-    finally:
-        con.close()
+        yield link
+        link.commit()
+
+
+@contextlib.contextmanager
+def _session():
+    """Một kết nối ngắn, giữ khoá của module suốt thời gian dùng."""
+    with _lock, _conn() as db:
+        yield db
 
 
 def _rows(sql: str, args=()) -> List[dict]:
-    with _lock, _conn() as con:
-        return [dict(row) for row in con.execute(sql, args).fetchall()]
+    with _session() as db:
+        return [dict(row) for row in db.execute(sql, args).fetchall()]
 
 
 def _first(sql: str, args=()) -> Optional[dict]:
-    with _lock, _conn() as con:
-        row = con.execute(sql, args).fetchone()
+    with _session() as db:
+        row = db.execute(sql, args).fetchone()
     return None if row is None else dict(row)
 
 
 def _run(sql: str, args=()) -> int:
-    with _lock, _conn() as con:
-        return con.execute(sql, args).rowcount
+    with _session() as db:
+        return db.execute(sql, args).rowcount
 
 
-def _count(con: sqlite3.Connection, sql: str, args=()) -> int:
-    return int(con.execute(sql, args).fetchone()[0])
+def _count(db: sqlite3.Connection, sql: str, args=()) -> int:
+    return int(db.execute(sql, args).fetchone()[0])
 
 
 def _insert_sql(table: str, columns: tuple, verb: str = 'INSERT') -> str:
@@ -216,12 +222,11 @@ on_change: Optional[Callable[[str, str], None]] = None
 
 def _changed(bot_id: Any, chat_id: Any) -> None:
     hook = on_change
-    if hook is None:
-        return
-    try:
-        hook(str(bot_id or ''), str(chat_id or ''))
-    except Exception as exc:  # noqa: BLE001 - trang vẫn tự làm mới theo nhịp an toàn của nó
-        print(f'[reply policy store] change hook: {type(exc).__name__}: {exc}', file=sys.stderr)
+    if hook is not None:
+        try:
+            hook(str(bot_id or ''), str(chat_id or ''))
+        except Exception as exc:  # noqa: BLE001 - trang vẫn tự làm mới theo nhịp an toàn của nó
+            _warn(f'change hook: {type(exc).__name__}: {exc}')
 
 
 def _note_write(now: float) -> None:
@@ -260,7 +265,7 @@ def log_decision(rec: dict, now: Optional[float] = None) -> int:
     """Ghi một quyết định và trả về id của nó. Chữ cắt còn 400 ký tự."""
     if now is None:
         now = time.time()
-    with _lock, _conn() as con:
+    with _session() as db:
         signals = json.dumps(rec.get('signals') or {}, ensure_ascii=False)[:2000]
         values = (
             str(rec.get('bot_id') or ''),
@@ -281,10 +286,18 @@ def log_decision(rec: dict, now: Optional[float] = None) -> int:
             _cut(rec.get('mode'), 10),
             _cut(rec.get('silence_code'), 40),
         )
-        new_id = int(con.execute(_insert_sql('decisions', _DECISION_COLUMNS), values).lastrowid)
+        new_id = int(db.execute(_insert_sql('decisions', _DECISION_COLUMNS), values).lastrowid)
     _note_write(now)
     _changed(rec.get('bot_id'), rec.get('chat_id'))
     return new_id
+
+
+def _equal_filters(conditions: list, args: list, pairs) -> None:
+    """Thêm điều kiện `cột=?` cho từng cặp (cột, giá trị) có giá trị."""
+    for column, value in pairs:
+        if value:
+            conditions.append(f'{column}=?')
+            args.append(str(value))
 
 
 def get_decision(decision_id: int) -> Optional[dict]:
@@ -294,11 +307,8 @@ def get_decision(decision_id: int) -> Optional[dict]:
 def recent_decisions(
     bot_id: str, limit: int = 100, chat_id: str = '', only_silent: bool = False
 ) -> List[dict]:
-    conditions = ['bot_id=?']
-    args: list = [str(bot_id)]
-    if chat_id:
-        conditions.append('chat_id=?')
-        args.append(str(chat_id))
+    conditions, args = ['bot_id=?'], [str(bot_id)]
+    _equal_filters(conditions, args, [('chat_id', chat_id)])
     if only_silent:
         conditions.append("verdict='silent'")
     args.append(_limit(limit or 100))
@@ -345,8 +355,8 @@ def hesitant_chats(since_ts: float, limit: int = 200) -> List[tuple]:
         " WHERE candidate=1 AND verdict='silent' AND label IS NULL"
         f' AND ts>=? AND silence_code IN ({marks}) ORDER BY ts DESC LIMIT ?'
     )
-    with _lock, _conn() as con:
-        found = con.execute(sql, [float(since_ts), *HESITANT_CODES, _limit(limit)]).fetchall()
+    with _session() as db:
+        found = db.execute(sql, [float(since_ts), *HESITANT_CODES, _limit(limit)]).fetchall()
     return [(str(row['bot_id']), str(row['chat_id'])) for row in found]
 
 
@@ -374,39 +384,39 @@ def _faded(offset, updated_ts, now: float) -> float:
     return float(offset) * (0.5 ** (age / OFFSET_HALF_LIFE_S))
 
 
-def _read_offset(con: sqlite3.Connection, bot_id: str, chat_id: str):
-    return con.execute(
+def _read_offset(db: sqlite3.Connection, bot_id: str, chat_id: str):
+    return db.execute(
         'SELECT offset, updated_ts FROM threshold_offsets WHERE bot_id=? AND chat_id=?',
         (bot_id, chat_id),
     ).fetchone()
 
 
-def _write_offset(con: sqlite3.Connection, bot_id, chat_id, value: float, now: float) -> None:
-    con.execute(
+def _write_offset(db: sqlite3.Connection, bot_id, chat_id, value: float, now: float) -> None:
+    db.execute(
         'INSERT OR REPLACE INTO threshold_offsets(bot_id, chat_id, offset, updated_ts)'
         ' VALUES(?,?,?,?)',
         (str(bot_id), str(chat_id), value, now),
     )
 
 
-def _repair_inferred_labels(con: sqlite3.Connection, now: Optional[float] = None) -> dict:
+def _repair_inferred_labels(db: sqlite3.Connection, now: Optional[float] = None) -> dict:
     """Chạy một lần cho mỗi kho (đánh dấu bằng một dòng trong `tuning`, bot_id rỗng).
 
     Trả về những gì đã đổi, hoặc {} nếu đã chạy rồi.
     """
-    done = con.execute(
+    done = db.execute(
         "SELECT 1 FROM tuning WHERE bot_id='' AND key=?", (REPAIR_1286_KEY,)
     ).fetchone()
     if done:
         return {}
     if now is None:
         now = time.time()
-    demoted = con.execute(
+    demoted = db.execute(
         "UPDATE cases SET source='auto' WHERE source='owner'"
         " AND reason IN ('label:missed','label:correct') AND weight<?",
         (OWNER_THUMB_WEIGHT,),
     ).rowcount
-    suspects = con.execute(
+    suspects = db.execute(
         'SELECT id, bot_id, chat_id, text, label_weight FROM decisions'
         " WHERE label='missed' AND verdict='silent' AND text LIKE '[%'"
     ).fetchall()
@@ -416,33 +426,32 @@ def _repair_inferred_labels(con: sqlite3.Connection, now: Optional[float] = None
         if not _REACTION_LINE.match(str(row['text'] or '')):
             continue
         decision_id = int(row['id'])
-        con.execute(
+        db.execute(
             "DELETE FROM cases WHERE decision_id=? AND reason='label:missed'", (decision_id,)
         )
-        con.execute(f'UPDATE decisions SET {_CLEAR_LABEL} WHERE id=?', (decision_id,))
+        db.execute(f'UPDATE decisions SET {_CLEAR_LABEL} WHERE id=?', (decision_id,))
         chat = (str(row['bot_id']), str(row['chat_id']))
         taken = MISSED_OFFSET_STEP * float(row['label_weight'] or 0.0)
         refunds[chat] = refunds.get(chat, 0.0) + taken
         cleared += 1
     for (bot_id, chat_id), amount in refunds.items():
-        stored = _read_offset(con, bot_id, chat_id)
+        stored = _read_offset(db, bot_id, chat_id)
         if not stored:
             continue
         current = _faded(stored['offset'], stored['updated_ts'], now)
         if current < 0:
-            con.execute(
+            db.execute(
                 'UPDATE threshold_offsets SET offset=?, updated_ts=? WHERE bot_id=? AND chat_id=?',
                 (min(0.0, current + amount), now, bot_id, chat_id),
             )
-    con.execute(
+    db.execute(
         "INSERT OR REPLACE INTO tuning(bot_id, key, value, updated_ts) VALUES('', ?, ?, ?)",
         (REPAIR_1286_KEY, f'demoted={demoted};cleared={cleared}', now),
     )
     if demoted or cleared:
-        print(
-            f'[reply policy store] #1286 clean-up: {demoted} inferred case(s) no longer count as'
-            f' owner-taught, {cleared} wrong `missed` label(s) on reactions removed.',
-            file=sys.stderr,
+        _warn(
+            f'#1286 clean-up: {demoted} inferred case(s) no longer count as'
+            f' owner-taught, {cleared} wrong `missed` label(s) on reactions removed.'
         )
     return {'demoted': demoted, 'cleared': cleared}
 
@@ -451,11 +460,11 @@ def _apply_label(decision_id, label, weight, now, only_unlabeled: bool) -> Optio
     sql = 'UPDATE decisions SET label=?, label_weight=?, label_ts=? WHERE id=?'
     if only_unlabeled:
         sql += ' AND label IS NULL'
-    with _lock, _conn() as con:
-        changed = con.execute(sql, (str(label), float(weight), now, int(decision_id))).rowcount
+    with _session() as db:
+        changed = db.execute(sql, (str(label), float(weight), now, int(decision_id))).rowcount
         if not changed:
             return None
-        row = con.execute('SELECT * FROM decisions WHERE id=?', (int(decision_id),)).fetchone()
+        row = db.execute('SELECT * FROM decisions WHERE id=?', (int(decision_id),)).fetchone()
         return None if row is None else dict(row)
 
 
@@ -499,9 +508,9 @@ def open_watches(bot_id: str, chat_id: str, now: Optional[float] = None) -> List
     """Các quyết định của cuộc chat này còn đang được theo dõi, kèm toàn bộ dòng quyết định."""
     if now is None:
         now = time.time()
-    with _lock, _conn() as con:
-        con.execute('DELETE FROM watches WHERE expires_ts<? OR messages_left<=0', (now,))
-        found = con.execute(
+    with _session() as db:
+        db.execute('DELETE FROM watches WHERE expires_ts<? OR messages_left<=0', (now,))
+        found = db.execute(
             'SELECT d.*, w.expires_ts AS w_expires, w.messages_left AS w_left FROM watches w'
             ' JOIN decisions d ON d.id=w.decision_id'
             ' WHERE w.bot_id=? AND w.chat_id=? AND d.label IS NULL ORDER BY d.id',
@@ -558,7 +567,7 @@ def add_case(
     if now is None:
         now = time.time()
     chat = str(chat_id or '')
-    with _lock, _conn() as con:
+    with _session() as db:
         values = (
             str(bot_id),
             chat,
@@ -573,8 +582,8 @@ def add_case(
             origin_case_id,
             decision_id,
         )
-        case_id = int(con.execute(_insert_sql('cases', _CASE_COLUMNS), values).lastrowid)
-        _trim_cases(con, str(bot_id), chat, now)
+        case_id = int(db.execute(_insert_sql('cases', _CASE_COLUMNS), values).lastrowid)
+        _trim_cases(db, str(bot_id), chat, now)
     _note_write(now)
     return case_id
 
@@ -585,21 +594,21 @@ def _case_value(row, now: float) -> float:
     return float(row['weight']) * (0.5 ** (age_days / 30.0)) * owner_bonus
 
 
-def _trim_cases(con: sqlite3.Connection, bot_id: str, chat_id: str, now: float) -> None:
+def _trim_cases(db: sqlite3.Connection, bot_id: str, chat_id: str, now: float) -> None:
     scopes = [('bot_id=?', (bot_id,), MAX_CASES_PER_BOT)]
     if chat_id:
         scopes.append(('bot_id=? AND chat_id=?', (bot_id, chat_id), MAX_CASES_PER_CHAT))
     for where, args, cap in scopes:
-        total = con.execute(f'SELECT COUNT(*) FROM cases WHERE {where}', args).fetchone()[0]
+        total = db.execute(f'SELECT COUNT(*) FROM cases WHERE {where}', args).fetchone()[0]
         excess = total - cap
         if excess <= 0:
             continue
-        members = con.execute(
+        members = db.execute(
             f'SELECT id, ts, weight, source FROM cases WHERE {where}', args
         ).fetchall()
         weakest = sorted(members, key=lambda row: _case_value(row, now))[:excess]
         for row in weakest:
-            con.execute('DELETE FROM cases WHERE id=?', (row['id'],))
+            db.execute('DELETE FROM cases WHERE id=?', (row['id'],))
 
 
 def candidate_cases(bot_id: str, limit: int = 600) -> List[dict]:
@@ -616,11 +625,11 @@ def list_cases(bot_id: str, limit: int = 100, offset: int = 0) -> List[dict]:
 
 
 def count_cases(bot_id: str, source: str = '') -> int:
-    with _lock, _conn() as con:
+    with _session() as db:
         if not source:
-            return _count(con, 'SELECT COUNT(*) FROM cases WHERE bot_id=?', (str(bot_id),))
+            return _count(db, 'SELECT COUNT(*) FROM cases WHERE bot_id=?', (str(bot_id),))
         return _count(
-            con, 'SELECT COUNT(*) FROM cases WHERE bot_id=? AND source=?', (str(bot_id), source)
+            db, 'SELECT COUNT(*) FROM cases WHERE bot_id=? AND source=?', (str(bot_id), source)
         )
 
 
@@ -643,12 +652,12 @@ def amend_decision(decision_id: int, verdict: str, silence_code: str) -> None:
     Bộ quyết định nói `reply` nhưng bước sau (hạn mức, Tiếp quản, Agent tự chọn im) đã chặn, nên
     bot chưa hề nói. Không sửa thì tin kế tiếp sẽ gắn nhãn "đúng" cho một câu bot chưa từng gửi.
     """
-    with _lock, _conn() as con:
-        con.execute(
+    with _session() as db:
+        db.execute(
             'UPDATE decisions SET verdict=?, silence_code=? WHERE id=?',
             (str(verdict), str(silence_code)[:40], int(decision_id)),
         )
-        owner = con.execute(
+        owner = db.execute(
             'SELECT bot_id, chat_id FROM decisions WHERE id=?', (int(decision_id),)
         ).fetchone()
     if owner is not None:
@@ -676,11 +685,9 @@ def get_offset(bot_id: str, chat_id: str, now: Optional[float] = None) -> float:
     """Độ lệch ngưỡng của cuộc chat, đã nhạt dần về 0 với chu kỳ bán rã 14 ngày từ lần cập nhật."""
     if now is None:
         now = time.time()
-    with _lock, _conn() as con:
-        stored = _read_offset(con, str(bot_id), str(chat_id))
-    if not stored:
-        return 0.0
-    return _faded(stored['offset'], stored['updated_ts'], now)
+    with _session() as db:
+        stored = _read_offset(db, str(bot_id), str(chat_id))
+    return _faded(stored['offset'], stored['updated_ts'], now) if stored else 0.0
 
 
 def adjust_offset(bot_id: str, chat_id: str, delta: float, now: Optional[float] = None) -> float:
@@ -688,8 +695,8 @@ def adjust_offset(bot_id: str, chat_id: str, delta: float, now: Optional[float] 
     if now is None:
         now = time.time()
     value = _clamp_offset(get_offset(bot_id, chat_id, now) + float(delta))
-    with _lock, _conn() as con:
-        _write_offset(con, bot_id, chat_id, value, now)
+    with _session() as db:
+        _write_offset(db, bot_id, chat_id, value, now)
     return value
 
 
@@ -719,9 +726,9 @@ def add_lesson(bot_id: str, text: str, now: Optional[float] = None, source: str 
     return insert_lesson(bot_id, text, now, source) is not None
 
 
-def _lesson_ids(con, bot_id: str, keep_id: int, review_only: bool, how_many: int) -> List[int]:
+def _lesson_ids(db, bot_id: str, keep_id: int, review_only: bool, how_many: int) -> List[int]:
     kind = "source='review'" if review_only else "source!='review'"
-    found = con.execute(
+    found = db.execute(
         f'SELECT id FROM lessons WHERE bot_id=? AND id!=? AND {kind} ORDER BY id LIMIT ?',
         (bot_id, keep_id, how_many),
     ).fetchall()
@@ -739,32 +746,32 @@ def insert_lesson(
     """
     if now is None:
         now = time.time()
-    line = ' '.join(str(text or '').split())[:200]
-    if not line:
+    lesson = ' '.join(str(text or '').split())[:200]
+    if not lesson:
         return None
-    fingerprint = ' '.join(tokens_of(line))
+    fingerprint = ' '.join(tokens_of(lesson))
     bot = str(bot_id)
-    with _lock, _conn() as con:
-        existing = con.execute('SELECT text FROM lessons WHERE bot_id=?', (bot,)).fetchall()
+    with _session() as db:
+        existing = db.execute('SELECT text FROM lessons WHERE bot_id=?', (bot,)).fetchall()
         if any(' '.join(tokens_of(row['text'])) == fingerprint for row in existing):
             return None
         lesson_id = int(
-            con.execute(
+            db.execute(
                 'INSERT INTO lessons(bot_id, text, ts, source) VALUES(?,?,?,?)',
-                (bot, line, now, str(source or '')),
+                (bot, lesson, now, str(source or '')),
             ).lastrowid
         )
-        over = _count(con, 'SELECT COUNT(*) FROM lessons WHERE bot_id=?', (bot,)) - MAX_LESSONS
+        over = _count(db, 'SELECT COUNT(*) FROM lessons WHERE bot_id=?', (bot,)) - MAX_LESSONS
         if over <= 0:
             return lesson_id
-        doomed = _lesson_ids(con, bot, lesson_id, True, over)
+        doomed = _lesson_ids(db, bot, lesson_id, True, over)
         if len(doomed) < over:
             if source == 'review':
                 # Việc tự xem lại chỉ được đẩy bài của chính nó; danh sách đầy bài của chủ thì chủ thắng.
-                con.execute('DELETE FROM lessons WHERE id=?', (lesson_id,))
+                db.execute('DELETE FROM lessons WHERE id=?', (lesson_id,))
                 return None
-            doomed += _lesson_ids(con, bot, lesson_id, False, over - len(doomed))
-        con.executemany('DELETE FROM lessons WHERE id=?', [(old,) for old in doomed])
+            doomed += _lesson_ids(db, bot, lesson_id, False, over - len(doomed))
+        db.executemany('DELETE FROM lessons WHERE id=?', [(old,) for old in doomed])
     return lesson_id
 
 
@@ -796,8 +803,8 @@ def set_offset(bot_id: str, chat_id: str, value: float, now: Optional[float] = N
     if now is None:
         now = time.time()
     clamped = _clamp_offset(float(value))
-    with _lock, _conn() as con:
-        _write_offset(con, bot_id, chat_id, clamped, now)
+    with _session() as db:
+        _write_offset(db, bot_id, chat_id, clamped, now)
     return clamped
 
 
@@ -844,7 +851,7 @@ _CHANGE_JSON = ('before_json', 'after_json', 'evidence_json')
 def log_change(rec: dict, now: Optional[float] = None) -> int:
     if now is None:
         now = time.time()
-    with _lock, _conn() as con:
+    with _session() as db:
         values = (
             str(rec.get('bot_id') or ''),
             now,
@@ -859,7 +866,7 @@ def log_change(rec: dict, now: Optional[float] = None) -> int:
             str(rec.get('status') or 'applied'),
             now,
         )
-        return int(con.execute(_insert_sql('changes', _CHANGE_COLUMNS), values).lastrowid)
+        return int(db.execute(_insert_sql('changes', _CHANGE_COLUMNS), values).lastrowid)
 
 
 def _change_row(r) -> dict:
@@ -881,19 +888,17 @@ def get_change(change_id: int) -> Optional[dict]:
 def list_changes(
     bot_id: str = '', limit: int = 50, status: str = '', review_id: str = '', since_ts: float = 0.0
 ) -> List[dict]:
-    conditions = ['ts>=?']
-    args: list = [float(since_ts)]
-    for column, value in (('bot_id', bot_id), ('status', status), ('review_id', review_id)):
-        if value:
-            conditions.append(f'{column}=?')
-            args.append(str(value))
+    conditions, args = ['ts>=?'], [float(since_ts)]
+    _equal_filters(
+        conditions, args, [('bot_id', bot_id), ('status', status), ('review_id', review_id)]
+    )
     args.append(_limit(limit))
     if not _store_exists():
         return []
     where = ' AND '.join(conditions)
     sql = f'SELECT * FROM changes WHERE {where} ORDER BY id DESC LIMIT ?'
-    with _lock, _conn() as con:
-        return [_change_row(row) for row in con.execute(sql, args).fetchall()]
+    with _session() as db:
+        return [_change_row(row) for row in db.execute(sql, args).fetchall()]
 
 
 def set_change_status(change_id: int, status: str, now: Optional[float] = None) -> None:
@@ -921,13 +926,13 @@ def activity_since(since_ts: float) -> List[dict]:
     if not _store_exists():
         return []
     since = float(since_ts)
-    with _lock, _conn() as con:
-        per_bot = con.execute(
+    with _session() as db:
+        per_bot = db.execute(
             "SELECT bot_id, COUNT(*) AS n, SUM(verdict='silent') AS silent, MIN(ts) AS first_ts"
             ' FROM decisions WHERE ts>=? GROUP BY bot_id',
             (since,),
         ).fetchall()
-        labelled = con.execute(
+        labelled = db.execute(
             'SELECT bot_id, COUNT(*) AS n FROM decisions WHERE label_ts>=? GROUP BY bot_id',
             (since,),
         )
@@ -946,10 +951,10 @@ def activity_since(since_ts: float) -> List[dict]:
 def counts_since(bot_id: str, since_ts: float) -> dict:
     """{'labels': n, 'silent': n} của một bot sau `since_ts` (nhãn tính theo lúc được gắn)."""
     args = (str(bot_id), float(since_ts))
-    with _lock, _conn() as con:
-        labels = _count(con, 'SELECT COUNT(*) FROM decisions WHERE bot_id=? AND label_ts>=?', args)
+    with _session() as db:
+        labels = _count(db, 'SELECT COUNT(*) FROM decisions WHERE bot_id=? AND label_ts>=?', args)
         silent = _count(
-            con,
+            db,
             "SELECT COUNT(*) FROM decisions WHERE bot_id=? AND ts>=? AND verdict='silent'",
             args,
         )
@@ -979,19 +984,18 @@ def decisions_between(
     limit: int = 50,
 ) -> List[dict]:
     """Các dòng quyết định đã lọc, mới nhất trước. `labeled_wrong` là nhãn missed hoặc intruded."""
-    conditions = ['bot_id=?', 'ts>=?']
-    args: list = [str(bot_id), float(since_ts)]
+    conditions, args = ['bot_id=?', 'ts>=?'], [str(bot_id), float(since_ts)]
     if until_ts:
         conditions.append('ts<?')
         args.append(float(until_ts))
-    for column, value in (('chat_id', chat_id), ('silence_code', code), ('label', label)):
-        if value:
-            conditions.append(f'{column}=?')
-            args.append(str(value))
-    if only_silent:
-        conditions.append("verdict='silent'")
-    if labeled_wrong:
-        conditions.append("label IN ('missed','intruded')")
+    _equal_filters(
+        conditions, args, [('chat_id', chat_id), ('silence_code', code), ('label', label)]
+    )
+    switches = (
+        (only_silent, "verdict='silent'"),
+        (labeled_wrong, "label IN ('missed','intruded')"),
+    )
+    conditions.extend(clause for wanted, clause in switches if wanted)
     args.append(_limit(limit))
     where = ' AND '.join(conditions)
     return _rows(f'SELECT * FROM decisions WHERE {where} ORDER BY id DESC LIMIT ?', args)
@@ -1001,10 +1005,10 @@ def summary_between(bot_id: str, since_ts: float, until_ts: float) -> dict:
     """Tổng cho một báo cáo: theo kết luận, theo mã im, theo nhãn, và theo từng cuộc chat."""
     window = (str(bot_id), float(since_ts), float(until_ts))
     in_window = 'FROM decisions WHERE bot_id=? AND ts>=? AND ts<?'
-    with _lock, _conn() as con:
+    with _session() as db:
 
         def grouped(sql):
-            return con.execute(sql, window)
+            return db.execute(sql, window)
 
         verdicts = {
             row['verdict']: int(row['n'])
@@ -1080,56 +1084,58 @@ def claim_open_question(
     """
     if now is None:
         now = time.time()
-    key = _cut(message_key, 120)
-    if not key:
+    answer_key = _cut(message_key, 120)
+    if not answer_key:
         return ''
     who = (str(bot_id), str(chat_id), str(addressee))
-    with _lock, _conn() as con:
-        question = con.execute(
+    with _session() as db:
+        question = db.execute(
             f'SELECT asked_ts, asked_by, answer_key FROM open_questions WHERE {_QUESTION_KEY}', who
         ).fetchone()
         if question is None:
             return ''
         asked_ts = float(question['asked_ts'])
         if now - asked_ts > max_age_s:
-            con.execute(f'DELETE FROM open_questions WHERE {_QUESTION_KEY}', who)
+            db.execute(f'DELETE FROM open_questions WHERE {_QUESTION_KEY}', who)
             return ''
         claimed_by = question['answer_key']
         if float(message_ts) < asked_ts:
             return ''
-        if claimed_by and claimed_by != key:
+        if claimed_by and claimed_by != answer_key:
             return ''
         if not claimed_by:
-            con.execute(
-                f'UPDATE open_questions SET answer_key=? WHERE {_QUESTION_KEY}', (key, *who)
+            db.execute(
+                f'UPDATE open_questions SET answer_key=? WHERE {_QUESTION_KEY}', (answer_key, *who)
             )
         return str(question['asked_by'] or '')
 
 
 # ---- quên, xoá, dọn, thống kê ----
-def _forget_chat(con, bot: str, chat: str, keep_log: bool) -> dict:
+def _drop_log(db, where: str, scope: tuple, keep_log: bool) -> int:
+    """Xoá nhật ký quyết định trong phạm vi, trả số dòng đã xoá; `keep_log` thì chỉ gỡ nhãn."""
+    if keep_log:
+        db.execute(f'UPDATE decisions SET {_CLEAR_LABEL} WHERE {where}', scope)
+        return 0
+    return db.execute(f'DELETE FROM decisions WHERE {where}', scope).rowcount
+
+
+def _forget_chat(db, bot: str, chat: str, keep_log: bool) -> dict:
     scope = (bot, chat)
-    removed_cases = con.execute(
+    removed_cases = db.execute(
         "DELETE FROM cases WHERE bot_id=? AND chat_id=? AND source!='bootstrap'", scope
     ).rowcount
     for table in ('threshold_offsets', 'watches', 'open_questions'):
-        con.execute(f'DELETE FROM {table} WHERE bot_id=? AND chat_id=?', scope)
-    if keep_log:
-        con.execute(f'UPDATE decisions SET {_CLEAR_LABEL} WHERE bot_id=? AND chat_id=?', scope)
-        removed_log = 0
-    else:
-        removed_log = con.execute(
-            'DELETE FROM decisions WHERE bot_id=? AND chat_id=?', scope
-        ).rowcount
+        db.execute(f'DELETE FROM {table} WHERE bot_id=? AND chat_id=?', scope)
+    removed_log = _drop_log(db, 'bot_id=? AND chat_id=?', scope, keep_log)
     return {'cases': removed_cases, 'lessons': 0, 'decisions': removed_log}
 
 
-def _forget_bot(con, bot: str, keep_log: bool) -> dict:
+def _forget_bot(db, bot: str, keep_log: bool) -> dict:
     scope = (bot,)
-    removed_cases = con.execute(
+    removed_cases = db.execute(
         "DELETE FROM cases WHERE bot_id=? AND source!='bootstrap'", scope
     ).rowcount
-    removed_lessons = con.execute('DELETE FROM lessons WHERE bot_id=?', scope).rowcount
+    removed_lessons = db.execute('DELETE FROM lessons WHERE bot_id=?', scope).rowcount
     for table in (
         'threshold_offsets',
         'tuning',
@@ -1138,12 +1144,8 @@ def _forget_bot(con, bot: str, keep_log: bool) -> dict:
         'open_questions',
         'watches',
     ):
-        con.execute(f'DELETE FROM {table} WHERE bot_id=?', scope)
-    if keep_log:
-        con.execute(f'UPDATE decisions SET {_CLEAR_LABEL} WHERE bot_id=?', scope)
-        removed_log = 0
-    else:
-        removed_log = con.execute('DELETE FROM decisions WHERE bot_id=?', scope).rowcount
+        db.execute(f'DELETE FROM {table} WHERE bot_id=?', scope)
+    removed_log = _drop_log(db, 'bot_id=?', scope, keep_log)
     return {'cases': removed_cases, 'lessons': removed_lessons, 'decisions': removed_log}
 
 
@@ -1153,17 +1155,17 @@ def forget(bot_id: str, chat_id: str = '', keep_log: bool = False) -> dict:
     Nhật ký là chữ khách nhắn, nên "quên" phải quên thật. Có `chat_id` thì chỉ cuộc chat đó.
     `keep_log=True` chỉ dùng khi cần giữ dấu vết (khi đó chỉ bỏ nhãn trên nhật ký).
     """
-    with _lock, _conn() as con:
+    with _session() as db:
         if chat_id:
-            return _forget_chat(con, str(bot_id), str(chat_id), keep_log)
-        return _forget_bot(con, str(bot_id), keep_log)
+            return _forget_chat(db, str(bot_id), str(chat_id), keep_log)
+        return _forget_bot(db, str(bot_id), keep_log)
 
 
 def delete_bot(bot_id: str) -> None:
     """Xoá sạch mọi dữ liệu của bot; gọi khi bot bị xoá."""
-    with _lock, _conn() as con:
+    with _session() as db:
         for table in _BOT_TABLES:
-            con.execute(f'DELETE FROM {table} WHERE bot_id=?', (str(bot_id),))
+            db.execute(f'DELETE FROM {table} WHERE bot_id=?', (str(bot_id),))
 
 
 def purge(now: Optional[float] = None) -> dict:
@@ -1172,21 +1174,21 @@ def purge(now: Optional[float] = None) -> dict:
         now = time.time()
     unlabeled_before = now - UNLABELED_KEEP_S
     labeled_before = now - LABELED_KEEP_S
-    with _lock, _conn() as con:
+    with _session() as db:
         report = {
-            'decisions_unlabeled': con.execute(
+            'decisions_unlabeled': db.execute(
                 'DELETE FROM decisions WHERE label IS NULL AND ts<?', (unlabeled_before,)
             ).rowcount,
-            'decisions_labeled': con.execute(
+            'decisions_labeled': db.execute(
                 'DELETE FROM decisions WHERE label IS NOT NULL AND ts<?', (labeled_before,)
             ).rowcount,
-            'cases': con.execute(
+            'cases': db.execute(
                 "DELETE FROM cases WHERE ts<? AND source!='owner'", (labeled_before,)
             ).rowcount,
-            'watches': con.execute('DELETE FROM watches WHERE expires_ts<?', (now,)).rowcount,
+            'watches': db.execute('DELETE FROM watches WHERE expires_ts<?', (now,)).rowcount,
         }
         # Câu hỏi đang chờ chỉ sống vài giờ (chatbot_reply_policy.OPEN_QUESTION_S), một ngày là thừa.
-        con.execute('DELETE FROM open_questions WHERE asked_ts<?', (now - OPEN_QUESTION_KEEP_S,))
+        db.execute('DELETE FROM open_questions WHERE asked_ts<?', (now - OPEN_QUESTION_KEEP_S,))
     return report
 
 
@@ -1201,5 +1203,5 @@ _STAT_QUERIES = (
 
 
 def stats(bot_id: str) -> dict:
-    with _lock, _conn() as con:
-        return {name: _count(con, sql, (str(bot_id),)) for name, sql in _STAT_QUERIES}
+    with _session() as db:
+        return {name: _count(db, sql, (str(bot_id),)) for name, sql in _STAT_QUERIES}

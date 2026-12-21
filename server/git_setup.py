@@ -1,33 +1,31 @@
-"""Locate git, and install it when the machine has none.
+"""Finds git on this machine and, when there is none, installs it.
 
-Background: the GitHub card on the Connections page once only said that git was missing, so a
-Windows owner could connect GitHub yet never clone. The owner asked for git to be checked (and
-installed if needed) before connecting, so the card's Connect button now comes through here.
+Why this exists: the GitHub card on the Connections page used to stop at "git is missing", so an
+owner on Windows could connect GitHub and still never clone anything. The owner asked for git to be
+checked, and installed when absent, before connecting; the card's Connect button now goes through
+this module.
 
-Public calls:
-    find()     path of a working git, or "". It also looks in the folders installers write to,
-               because a server started before git was installed keeps its old PATH. A git
-               found that way has its folder prepended to os.environ["PATH"], so later git
-               calls from this process and its children find it as well.
-    plan()     the unattended install methods for this machine, best first:
-                 Windows  winget with user scope, then the official Git for Windows installer
-                          with /CURRENTUSER (the same order as packaging/windows/bootstrap.ps1);
-                          neither needs admin rights.
-                 macOS    Homebrew if present, then Apple's developer tools: `xcode-select
-                          --install` shows Apple's dialog and Naota waits for the owner to
-                          press Install.
-                 Linux    the distro package manager, only as root (Docker, most VPS) or with
-                          password-less sudo.
-               An empty plan means Naota cannot install here; manual() gives the command.
-    start()    runs the plan on a background thread (installs take minutes); state() is what
-               the dashboard polls.
+What callers use:
+    find()     path of a git that works, or "". Besides PATH it searches the folders installers
+               write to, since a server started before git arrived still carries its old PATH. When
+               git turns up there, its folder is put at the front of os.environ["PATH"], so every
+               later git call from this process, and from its children, finds it too.
+    plan()     the install methods that can run unattended here, best first:
+                 Windows  winget at user scope, then the official Git for Windows installer with
+                          /CURRENTUSER (same order as packaging/windows/bootstrap.ps1); neither
+                          asks for admin rights.
+                 macOS    Homebrew when available, then Apple's developer tools: `xcode-select
+                          --install` brings up Apple's dialog and Naota waits until the owner
+                          presses Install.
+                 Linux    the distribution's package manager, only as root (Docker, most VPS) or
+                          when sudo needs no password.
+               An empty plan means Naota cannot install git here; manual() gives the command.
+    start()    carries out the plan on a background thread (an install takes minutes); the
+               dashboard polls state().
 
-On macOS /usr/bin/git is a stub that opens Apple's install dialog when run. That path therefore
-counts as git only when `xcode-select -p` reports the developer tools, and it is never executed
-as a probe.
-"""
-
-from __future__ import annotations
+On macOS, /usr/bin/git is a stub that pops up Apple's install dialog when started. So that path is
+treated as git only when `xcode-select -p` reports the developer tools, and it is never run to
+test it."""
 
 import contextlib
 import functools
@@ -40,331 +38,350 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import localefmt
 import winproc
 
-# A package manager on a slow connection can take minutes; beyond this the step has failed.
+# On a slow line a package manager may need minutes; past this limit the step counts as failed.
 INSTALL_TIMEOUT = 20 * 60
-# Time allowed for the owner to accept Apple's dialog and for the download behind it.
+# How long the owner gets to accept Apple's dialog, plus the download that follows it.
 XCODE_WAIT = 30 * 60
 XCODE_POLL = 5
 GFW_LATEST = 'https://api.github.com/repos/git-for-windows/git/releases/latest'
-# The real installer weighs around 65 MB; a file below this is an error page.
+# The genuine installer is roughly 65 MB; anything smaller than this is an error page.
 MIN_INSTALLER_BYTES = 20 * 1024 * 1024
 MANUAL_URL = 'https://git-scm.com/downloads'
 
-LINUX_INSTALL: dict[str, list[str]] = {
-    'apt-get': ['apt-get', 'install', '-y', 'git'],
-    'dnf': ['dnf', 'install', '-y', 'git'],
-    'yum': ['yum', 'install', '-y', 'git'],
-    'apk': ['apk', 'add', '--no-cache', 'git'],
-    'pacman': ['pacman', '-S', '--noconfirm', '--needed', 'git'],
-    'zypper': ['zypper', '--non-interactive', 'install', 'git'],
-}
+LINUX_INSTALL: dict[str, list[str]] = dict(
+    (manager, words.split())
+    for manager, words in (
+        ('apt-get', 'apt-get install -y git'),
+        ('dnf', 'dnf install -y git'),
+        ('yum', 'yum install -y git'),
+        ('apk', 'apk add --no-cache git'),
+        ('pacman', 'pacman -S --noconfirm --needed git'),
+        ('zypper', 'zypper --non-interactive install git'),
+    )
+)
 
-_WINDOWS_ENV_KEYS = (
+# Registry keys holding PATH: the user's first, then the machine's.
+_ENV_REGISTRY_KEYS = (
     'Environment',
     r'SYSTEM\CurrentControlSet\Control\Session Manager\Environment',
 )
-_MAC_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/Library/Developer/CommandLineTools/usr/bin']
-_SILENT_INSTALLER_FLAGS = [
+_MAC_GIT_DIRS = (
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    '/Library/Developer/CommandLineTools/usr/bin',
+)
+_LINUX_GIT_DIRS = ('/usr/bin', '/usr/local/bin', '/bin')
+_SILENT_FLAGS = (
     '/VERYSILENT',
     '/NORESTART',
     '/NOCANCEL',
     '/SP-',
     '/SUPPRESSMSGBOXES',
     '/CURRENTUSER',
-]
-_UA = {'User-Agent': 'naota'}
+)
+_USER_AGENT = {'User-Agent': 'naota'}
+_VERSION_LINE = re.compile(r'\s*git version\s+(\S+)')
 
 _LOCK = threading.Lock()
-_JOB: dict[str, Any] = {
-    'install': 'idle',
-    'method': '',
-    'wait_user': False,
-    'error': '',
-    'version': '',
-    'started': 0.0,
-}
-# Only a positive answer is remembered: the tools can appear later, they do not vanish.
-_tools_seen = {'ok': False}
+_JOB: dict[str, Any] = dict(
+    install='idle', method='', wait_user=False, error='', version='', started=0.0
+)
+# Remembered only once true: the developer tools may show up later but never go away.
+_xcode_tools = {'ok': False}
 
 
 class _Fail(Exception):
-    """An install step failed. The text is the tool's own last output line, not translated."""
+    """One install step failed. The message is the tool's own last output line, left untranslated."""
 
 
 def _quiet_run(argv, **options):
-    """subprocess.run with no console window and no stdin, capturing output."""
+    """subprocess.run that captures output, gives no stdin and opens no console window."""
+    flags = winproc.no_window()
     return subprocess.run(
-        argv,
-        capture_output=True,
-        stdin=subprocess.DEVNULL,
-        creationflags=winproc.no_window(),
-        **options,
+        argv, stdin=subprocess.DEVNULL, capture_output=True, creationflags=flags, **options
     )
 
 
 def _probe(argv, **options):
-    """Run a quick check command; None when it could not be run or timed out."""
+    """Run a short check; None if it could not start or ran out of time."""
+    result = None
     with contextlib.suppress(OSError, subprocess.SubprocessError):
-        return _quiet_run(argv, **options)
-    return None
+        result = _quiet_run(argv, **options)
+    return result
 
 
-# ---- Locating git ----
+# ---- where git is
 
 
 def _windows_registry():
-    """The winreg module on Windows, None anywhere else."""
-    if os.name != 'nt':
-        return None
-    try:
-        import winreg
-    except ImportError:
-        return None
-    return winreg
+    """Python's winreg module, available on Windows only (None elsewhere)."""
+    if os.name == 'nt':
+        with contextlib.suppress(ImportError):
+            import winreg
+
+            return winreg
+    return None
+
+
+def _registry_path(winreg, hive, key_path: str) -> str:
+    with contextlib.suppress(OSError):
+        with winreg.OpenKey(hive, key_path) as key:
+            return str(winreg.QueryValueEx(key, 'Path')[0] or '')
+    return ''
 
 
 def _windows_path_entries() -> list[str]:
-    """PATH entries a brand-new Windows process would get (user, then machine) from the registry.
+    """The PATH a newly started Windows process would receive (user part, then machine part).
 
-    An installer that ran after this server started updated these, not our os.environ.
-    """
+    Installers that ran after this server started changed the registry, not our os.environ."""
     winreg = _windows_registry()
     if winreg is None:
         return []
     hives = (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE)
-    entries: list[str] = []
-    for hive, key_path in zip(hives, _WINDOWS_ENV_KEYS):
-        try:
-            with winreg.OpenKey(hive, key_path) as key:
-                value = winreg.QueryValueEx(key, 'Path')[0]
-        except OSError:
-            continue
-        for piece in str(value or '').split(';'):
-            if piece.strip():
-                entries.append(os.path.expandvars(piece).strip())
-    return entries
+    found: list[str] = []
+    for hive, key_path in zip(hives, _ENV_REGISTRY_KEYS):
+        raw = _registry_path(winreg, hive, key_path)
+        found += [os.path.expandvars(part).strip() for part in raw.split(';') if part.strip()]
+    return found
 
 
 def _candidate_dirs() -> list[str]:
-    """Folders where installers put git, which the PATH of this process may not include."""
+    """Folders installers place git in, which this process's PATH may be missing."""
     if os.name == 'nt':
-        local = os.environ.get('LOCALAPPDATA')
-        roots = [
-            os.environ.get('ProgramW6432'),
-            os.environ.get('ProgramFiles'),
-            os.environ.get('ProgramFiles(x86)'),
-            os.path.join(local, 'Programs') if local else None,
+        getenv = os.environ.get
+        local_app_data = getenv('LOCALAPPDATA')
+        program_dirs = [
+            getenv(name) for name in ('ProgramW6432', 'ProgramFiles', 'ProgramFiles(x86)')
         ]
-        git_dirs = [os.path.join(root, 'Git', 'cmd') for root in roots if root]
-        return git_dirs + _windows_path_entries()
+        if local_app_data:
+            program_dirs.append(os.path.join(local_app_data, 'Programs'))
+        cmd_dirs = [os.path.join(top, 'Git', 'cmd') for top in program_dirs if top]
+        return cmd_dirs + _windows_path_entries()
     if sys.platform == 'darwin':
-        return _MAC_DIRS + ['/usr/bin']
-    return ['/usr/bin', '/usr/local/bin', '/bin']
+        return [*_MAC_GIT_DIRS, '/usr/bin']
+    return list(_LINUX_GIT_DIRS)
 
 
 def _dev_tools_installed() -> bool:
-    """True when Apple's developer tools exist, which makes /usr/bin/git real. Never runs git."""
-    if not _tools_seen['ok']:
-        answer = _probe(['xcode-select', '-p'], text=True, timeout=10)
-        folder = '' if answer is None else (answer.stdout or '').strip()
-        _tools_seen['ok'] = bool(folder) and answer.returncode == 0 and os.path.isdir(folder)
-    return _tools_seen['ok']
+    """Whether Apple's developer tools are present, which is what makes /usr/bin/git genuine.
+    Git itself is never started for this."""
+    if not _xcode_tools['ok']:
+        reply = _probe(['xcode-select', '-p'], text=True, timeout=10)
+        location = (reply.stdout or '').strip() if reply is not None else ''
+        _xcode_tools['ok'] = bool(location) and reply.returncode == 0 and os.path.isdir(location)
+    return _xcode_tools['ok']
 
 
-def _is_real_git(candidate: str) -> bool:
-    if sys.platform == 'darwin' and os.path.realpath(candidate) == '/usr/bin/git':
-        return _dev_tools_installed()
-    return os.path.isfile(candidate)
+def _is_real_git(path: str) -> bool:
+    mac_stub = sys.platform == 'darwin' and os.path.realpath(path) == '/usr/bin/git'
+    return _dev_tools_installed() if mac_stub else os.path.isfile(path)
 
 
 def _prepend_to_path(folder: str) -> None:
-    entries = [entry for entry in os.environ.get('PATH', '').split(os.pathsep) if entry]
-    known = {os.path.normcase(entry) for entry in entries}
-    if os.path.normcase(folder) not in known:
-        os.environ['PATH'] = os.pathsep.join([folder, *entries])
+    current = [part for part in os.environ.get('PATH', '').split(os.pathsep) if part]
+    if os.path.normcase(folder) not in {os.path.normcase(part) for part in current}:
+        os.environ['PATH'] = os.pathsep.join([folder, *current])
 
 
 def find() -> str:
-    """Path of a usable git, or "". Only a PATH lookup and file checks; git is not started."""
-    on_path = shutil.which('git')
-    if on_path and _is_real_git(on_path):
-        return on_path
-    binary = 'git.exe' if os.name == 'nt' else 'git'
+    """Path of a git that can be used, or "". This only looks at PATH and at files; it never
+    starts git."""
+    from_path = shutil.which('git')
+    if from_path and _is_real_git(from_path):
+        return from_path
+    exe = 'git.exe' if os.name == 'nt' else 'git'
     for place in _candidate_dirs():
-        candidate = os.path.join(place, binary)
-        if os.path.isfile(candidate) and _is_real_git(candidate):
+        path = os.path.join(place, exe)
+        if os.path.isfile(path) and _is_real_git(path):
             _prepend_to_path(place)
-            return candidate
+            return path
     return ''
 
 
 def available() -> bool:
-    return bool(find())
+    return find() != ''
 
 
 def version(path: str = '') -> str:
-    """Version from `git --version` (e.g. "2.47.0.windows.2"), or "" if it does not look like git."""
+    """The version `git --version` reports (for example "2.47.0.windows.2"), or "" when the output
+    does not look like git."""
     git = path or find()
-    if not git:
-        return ''
-    answer = _probe([git, '--version'], text=True, encoding='utf-8', errors='replace', timeout=20)
-    if answer is None:
-        return ''
-    found = re.match(r'\s*git version\s+(\S+)', answer.stdout or '')
-    return found.group(1) if found else ''
+    reply = None
+    if git:
+        reply = _probe(
+            [git, '--version'], text=True, encoding='utf-8', errors='replace', timeout=20
+        )
+    match = _VERSION_LINE.match(reply.stdout or '') if reply is not None else None
+    return match.group(1) if match else ''
 
 
-# ---- Choosing an install method ----
+# ---- which install method
 
 
 def _is_root() -> bool:
-    geteuid = getattr(os, 'geteuid', None)
-    return geteuid is not None and geteuid() == 0
+    effective_uid = getattr(os, 'geteuid', None)
+    return effective_uid is not None and effective_uid() == 0
 
 
 def _sudo_without_password() -> bool:
-    """sudo that needs no password; Naota must never hang on a prompt nobody sees."""
-    if not shutil.which('sudo'):
-        return False
-    answer = _probe(['sudo', '-n', 'true'], timeout=10)
-    return answer is not None and answer.returncode == 0
+    """True for a sudo that asks no password: Naota must never block on a prompt nobody can see."""
+    if shutil.which('sudo'):
+        reply = _probe(['sudo', '-n', 'true'], timeout=10)
+        return reply is not None and reply.returncode == 0
+    return False
 
 
 def _linux_package_manager() -> str:
-    return next((manager for manager in LINUX_INSTALL if shutil.which(manager)), '')
+    for manager in LINUX_INSTALL:
+        if shutil.which(manager):
+            return manager
+    return ''
 
 
 def _brew_path() -> str:
-    spots = (shutil.which('brew'), '/opt/homebrew/bin/brew', '/usr/local/bin/brew')
-    return next((spot for spot in spots if spot and os.path.isfile(spot)), '')
+    for spot in (shutil.which('brew'), '/opt/homebrew/bin/brew', '/usr/local/bin/brew'):
+        if spot and os.path.isfile(spot):
+            return spot
+    return ''
 
 
 def plan() -> list[str]:
-    """Install methods worth trying here, best first; [] when Naota cannot install git alone."""
+    """Install methods worth an attempt on this machine, best first. [] when Naota cannot install
+    git by itself."""
     if os.name == 'nt':
-        methods = ['winget'] if shutil.which('winget') else []
-        return methods + ['installer']
+        return ['winget', 'installer'] if shutil.which('winget') else ['installer']
     if sys.platform == 'darwin':
-        # brew will not run as root.
-        methods = ['brew'] if _brew_path() and not _is_root() else []
-        return methods + ['xcode']
+        # brew will not work when run as root.
+        use_brew = bool(_brew_path()) and not _is_root()
+        return ['brew', 'xcode'] if use_brew else ['xcode']
     manager = _linux_package_manager()
-    if not manager or not (_is_root() or _sudo_without_password()):
-        return []
-    return [manager]
+    allowed = bool(manager) and (_is_root() or _sudo_without_password())
+    return [manager] if allowed else []
 
 
 def manual() -> str:
-    """What to type by hand when Naota cannot install git on its own."""
+    """The command to type by hand when Naota cannot install git itself."""
     if os.name == 'nt':
         return 'winget install -e --id Git.Git'
     if sys.platform == 'darwin':
         return 'xcode-select --install'
-    words = LINUX_INSTALL[_linux_package_manager() or 'apt-get']
-    return 'sudo ' + ' '.join(words)
+    command = LINUX_INSTALL[_linux_package_manager() or 'apt-get']
+    return f'sudo {" ".join(command)}'
 
 
-# ---- Install steps ----
+# ---- install steps
 
 
 def _tail(text: str) -> str:
-    """Final meaningful line of installer output. Progress bars redraw with \\r, so split there."""
-    meaningful = [
-        piece.strip()
-        for piece in re.split(r'[\r\n]+', str(text or ''))
-        if piece.strip() and re.search(r'[A-Za-z]{3}', piece.strip())
-    ]
-    return meaningful[-1][:300] if meaningful else ''
+    """Last meaningful line of an installer's output. Progress bars redraw using \\r, so that also
+    counts as a line break."""
+    pieces = (piece.strip() for piece in re.split(r'[\r\n]+', str(text or '')))
+    wordy = [piece for piece in pieces if piece and re.search(r'[A-Za-z]{3}', piece)]
+    return wordy[-1][:300] if wordy else ''
 
 
 def _run(argv: list[str], timeout: int = INSTALL_TIMEOUT, env: dict | None = None):
-    """Run one install command; return (exit code, stdout + stderr). Raises _Fail."""
+    """Run one install command and return (exit code, stdout then stderr). Raises _Fail."""
+    options = {'text': True, 'encoding': 'utf-8', 'errors': 'replace', 'timeout': timeout}
     try:
-        done = _quiet_run(
-            argv, text=True, encoding='utf-8', errors='replace', timeout=timeout, env=env
-        )
+        proc = _quiet_run(argv, env=env, **options)
     except FileNotFoundError:
         raise _Fail(f'{argv[0]}: not found')
     except subprocess.TimeoutExpired:
-        raise _Fail(f'{os.path.basename(argv[0])} ran over {timeout} s and was stopped')
-    return done.returncode, f'{done.stdout or ""}\n{done.stderr or ""}'
+        program = os.path.basename(argv[0])
+        raise _Fail(f'{program} ran over {timeout} s and was stopped')
+    return proc.returncode, f'{proc.stdout or ""}\n{proc.stderr or ""}'
 
 
 def _check(code: int, output: str, label: str) -> None:
-    """A non-zero exit is only a failure when git still cannot be found afterwards."""
+    """A non-zero exit counts as failure only when git is still not found afterwards."""
     if code != 0 and not find():
         raise _Fail(_tail(output) or f'{label} exit {code}')
 
 
 def _via_winget() -> None:
-    # User scope avoids admin rights and a UAC prompt the owner might never see. winget exits
-    # non-zero for "already installed" too, so success is judged by find(), not the exit code.
-    command = [shutil.which('winget') or 'winget', 'install', '-e', '--id', 'Git.Git']
-    command += ['--scope', 'user', '--silent']
-    command += ['--accept-source-agreements', '--accept-package-agreements']
+    # User scope needs no admin rights and no UAC prompt the owner might never notice. winget also
+    # exits non-zero for "already installed", so find() decides success rather than the exit code.
+    winget = shutil.which('winget') or 'winget'
+    command = [winget, 'install', '-e', '--id', 'Git.Git', '--scope', 'user', '--silent']
+    command.extend(('--accept-source-agreements', '--accept-package-agreements'))
     _check(*_run(command), 'winget')
 
 
 def pick_asset(assets: list[dict[str, Any]], machine: str = '') -> dict[str, Any] | None:
-    """The Git for Windows setup .exe for this CPU among release assets (skips portable/MinGit)."""
-    arch = (machine or platform.machine() or '').lower()
-    flavour = 'arm64' if arch in ('arm64', 'aarch64') else '64-bit'
-    wanted = re.compile(rf'^Git-[0-9.]+-{re.escape(flavour)}\.exe$')
-    return next((item for item in assets or [] if wanted.match(str(item.get('name') or ''))), None)
+    """Among release assets, the Git for Windows setup .exe for this CPU (portable builds and
+    MinGit are skipped)."""
+    cpu = (machine or platform.machine() or '').lower()
+    build = 'arm64' if cpu in ('arm64', 'aarch64') else '64-bit'
+    setup_name = re.compile(rf'^Git-[0-9.]+-{re.escape(build)}\.exe$')
+    for asset in assets or []:
+        if setup_name.match(str(asset.get('name') or '')):
+            return asset
+    return None
 
 
 def _latest_installer_asset(httpx) -> dict:
-    headers = {'Accept': 'application/vnd.github+json', **_UA}
     try:
-        reply = httpx.get(GFW_LATEST, headers=headers, timeout=60, follow_redirects=True)
+        reply = httpx.get(
+            GFW_LATEST,
+            headers={'Accept': 'application/vnd.github+json', **_USER_AGENT},
+            timeout=60,
+            follow_redirects=True,
+        )
         reply.raise_for_status()
-        asset = pick_asset(reply.json().get('assets') or [])
-    except Exception as exc:  # noqa: BLE001 - network or JSON trouble becomes one readable failure
+        chosen = pick_asset(reply.json().get('assets') or [])
+    except Exception as exc:  # noqa: BLE001 - network or JSON trouble ends as one readable failure
         raise _Fail(f'git-for-windows release: {exc}')
-    if not asset:
-        raise _Fail('git-for-windows release: no installer for this CPU')
-    return asset
+    if chosen:
+        return chosen
+    raise _Fail('git-for-windows release: no installer for this CPU')
 
 
 def _download(httpx, url: str, target: Path) -> str:
-    """Stream url into target and return the file's sha256 hex digest."""
+    """Stream `url` into `target`; returns the sha256 hex digest of what was written."""
     hasher = hashlib.sha256()
-    with httpx.stream('GET', url, headers=_UA, timeout=120, follow_redirects=True) as reply:
-        reply.raise_for_status()
-        with open(target, 'wb') as sink:
-            for block in reply.iter_bytes(1 << 16):
-                sink.write(block)
+    with httpx.stream('GET', url, headers=_USER_AGENT, timeout=120, follow_redirects=True) as resp:
+        resp.raise_for_status()
+        with open(target, 'wb') as out:
+            for block in resp.iter_bytes(1 << 16):
+                out.write(block)
                 hasher.update(block)
     return hasher.hexdigest()
 
 
+def _verify_and_install(httpx, asset: dict, setup_exe: Path) -> None:
+    digest = _download(httpx, str(asset['browser_download_url']), setup_exe)
+    if setup_exe.stat().st_size < MIN_INSTALLER_BYTES:
+        raise _Fail('git installer download too small')
+    expected = str(asset.get('digest') or '')
+    if expected.startswith('sha256:') and expected.removeprefix('sha256:').lower() != digest:
+        raise _Fail('git installer checksum does not match the release')
+    _check(*_run([str(setup_exe), *_SILENT_FLAGS]), 'git installer')
+
+
 def _via_official_installer() -> None:
-    """Git for Windows from its GitHub release, silent, per user (%LOCALAPPDATA%\\Programs\\Git)."""
+    """Git for Windows from its GitHub release, installed silently for this user only
+    (%LOCALAPPDATA%\\Programs\\Git)."""
     import httpx
 
     import config as cfgmod
 
     asset = _latest_installer_asset(httpx)
-    cache = Path(cfgmod.STATE_DIR) / 'cache' / 'git-installer'
-    cache.mkdir(parents=True, exist_ok=True)
-    setup_exe = cache / str(asset['name'])
+    cache_dir = Path(cfgmod.STATE_DIR, 'cache', 'git-installer')
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    setup_exe = cache_dir / str(asset['name'])
     try:
-        checksum = _download(httpx, str(asset['browser_download_url']), setup_exe)
-        if setup_exe.stat().st_size < MIN_INSTALLER_BYTES:
-            raise _Fail('git installer download too small')
-        published = str(asset.get('digest') or '')
-        if published.startswith('sha256:') and published[7:].lower() != checksum:
-            raise _Fail('git installer checksum does not match the release')
-        _check(*_run([str(setup_exe), *_SILENT_INSTALLER_FLAGS]), 'git installer')
-    except _Fail:
-        raise
+        _verify_and_install(httpx, asset, setup_exe)
     except Exception as exc:  # noqa: BLE001
+        if isinstance(exc, _Fail):
+            raise
         raise _Fail(f'git installer: {exc}')
     finally:
         with contextlib.suppress(OSError):
@@ -372,42 +389,40 @@ def _via_official_installer() -> None:
 
 
 def _via_brew() -> None:
-    quiet_env = dict(os.environ, NONINTERACTIVE='1', HOMEBREW_NO_ENV_HINTS='1')
-    _check(*_run([_brew_path(), 'install', 'git'], env=quiet_env), 'brew')
+    env = {**os.environ, 'NONINTERACTIVE': '1', 'HOMEBREW_NO_ENV_HINTS': '1'}
+    _check(*_run([_brew_path(), 'install', 'git'], env=env), 'brew')
 
 
 def _via_xcode() -> None:
-    """Show Apple's developer tools dialog, then wait for the owner to accept and the download."""
+    """Bring up Apple's developer tools dialog, then wait for the owner's yes and the download."""
     code, output = _run(['xcode-select', '--install'], timeout=60)
     if code != 0 and 'already installed' not in output.lower():
         raise _Fail(_tail(output) or f'xcode-select exit {code}')
     _set(wait_user=True)
-    give_up_at = time.time() + XCODE_WAIT
-    while time.time() < give_up_at:
+    stop_at = time.time() + XCODE_WAIT
+    while time.time() < stop_at:
         if find():
-            return
+            break
         time.sleep(XCODE_POLL)
-    raise _Fail('Apple developer tools were not installed in time')
+    else:
+        raise _Fail('Apple developer tools were not installed in time')
 
 
 def _install_linux(pm: str) -> None:
-    prefix = [] if _is_root() else ['sudo', '-n']
-    apt_env = dict(os.environ, DEBIAN_FRONTEND='noninteractive')
-    command = prefix + LINUX_INSTALL[pm]
-    code, output = _run(command, env=apt_env)
-    if code != 0 and pm == 'apt-get':
-        # New containers and VPS images often ship without package lists.
-        _run(prefix + ['apt-get', 'update'], env=apt_env)
-        code, output = _run(command, env=apt_env)
+    sudo = [] if _is_root() else ['sudo', '-n']
+    env = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'}
+    install = [*sudo, *LINUX_INSTALL[pm]]
+    code, output = _run(install, env=env)
+    if pm == 'apt-get' and code != 0:
+        # Fresh containers and VPS images often come with no package lists at all.
+        _run([*sudo, 'apt-get', 'update'], env=env)
+        code, output = _run(install, env=env)
     _check(code, output, pm)
 
 
-_STEPS: dict[str, Callable[[], None]] = {
-    'winget': _via_winget,
-    'installer': _via_official_installer,
-    'brew': _via_brew,
-    'xcode': _via_xcode,
-}
+_STEPS: dict[str, Callable[[], None]] = dict(
+    winget=_via_winget, installer=_via_official_installer, brew=_via_brew, xcode=_via_xcode
+)
 
 
 def _runner(method: str) -> Callable[[], None]:
@@ -416,7 +431,7 @@ def _runner(method: str) -> Callable[[], None]:
     return functools.partial(_install_linux, method)
 
 
-# ---- Background install job ----
+# ---- the background job
 
 
 def _set(**changes: Any) -> None:
@@ -424,24 +439,31 @@ def _set(**changes: Any) -> None:
         _JOB.update(changes)
 
 
+def _attempt(method: str) -> str | None:
+    """Run one method. Returns None once git is installed, otherwise why it did not work."""
+    _set(method=method, wait_user=False)
+    try:
+        _runner(method)()
+    except _Fail as exc:
+        return str(exc)
+    except Exception as exc:  # noqa: BLE001 - a broken step must not leave the job stuck
+        return f'{method}: {exc}'
+    git = find()
+    if not git:
+        return f'{method}: git still not found after the install'
+    _set(install='ok', version=version(git), wait_user=False, error='')
+    return None
+
+
 def _try_methods(order: list[str]) -> None:
-    reason = ''
+    last_reason = ''
     for method in order:
-        _set(method=method, wait_user=False)
-        try:
-            _runner(method)()
-        except _Fail as exc:
-            reason = str(exc)
-            continue
-        except Exception as exc:  # noqa: BLE001 - a broken step must not leave the job stuck
-            reason = f'{method}: {exc}'
-            continue
-        git = find()
-        if git:
-            _set(install='ok', version=version(git), wait_user=False, error='')
-            return
-        reason = f'{method}: git still not found after the install'
-    _set(install='failed', wait_user=False, error=reason or 'unknown')
+        outcome = _attempt(method)
+        if outcome is None:
+            break
+        last_reason = outcome
+    else:
+        _set(install='failed', wait_user=False, error=last_reason or 'unknown')
 
 
 def _worker(order: list[str]) -> None:
@@ -452,46 +474,49 @@ def _worker(order: list[str]) -> None:
 
 
 def _launch(order: list[str]) -> None:
-    """Start the worker thread for order unless an install is already running."""
+    """Start a worker thread for `order`, unless an install is already in progress."""
     with _LOCK:
-        if not order or _JOB['install'] == 'installing':
-            return
-        _JOB.update(
-            install='installing',
-            method=order[0],
-            wait_user=False,
-            error='',
-            version='',
-            started=time.time(),
-        )
-        threading.Thread(target=_worker, args=(order,), name='git-install', daemon=True).start()
+        if order and _JOB['install'] != 'installing':
+            _JOB.update(
+                install='installing',
+                method=order[0],
+                wait_user=False,
+                error='',
+                version='',
+                started=time.time(),
+            )
+            worker = threading.Thread(
+                target=_worker, args=(order,), name='git-install', daemon=True
+            )
+            worker.start()
 
 
 def start() -> dict[str, Any]:
-    """Begin installing git unless it is present or an install is running. Returns state()."""
+    """Start installing git unless it is already there or an install is running; returns state()."""
     if not available():
         _launch(plan())
     return state()
 
 
 def state() -> dict[str, Any]:
-    """Dashboard view. `install` is idle, installing, ok or failed (this process's last try)."""
+    """What the dashboard shows. `install` is idle, installing, ok or failed, for this process's
+    most recent attempt."""
     git = find()
     with _LOCK:
         snapshot = dict(_JOB)
-    running = snapshot['install'] == 'installing'
+    installing = snapshot['install'] == 'installing'
     view: dict[str, Any] = {
         'has_git': bool(git),
         'install': snapshot['install'],
         'method': snapshot['method'],
-        'wait_user': bool(snapshot['wait_user']) and running,
+        'wait_user': bool(snapshot['wait_user']) and installing,
         'version': snapshot['version'],
         'manual': manual(),
         'manual_url': MANUAL_URL,
         'error': '',
     }
-    # plan() is only asked while git is missing, because on Linux it may run `sudo -n true`.
-    view['can_install'] = True if git else (running or bool(plan()))
+    # plan() is consulted only while git is missing, since on Linux it may run `sudo -n true`.
+    view['can_install'] = bool(git) or installing or bool(plan())
     if snapshot['install'] == 'failed' and not git:
         view['error'] = localefmt.chu(
             'Chưa cài được git: {d}', 'Could not install git: {d}', d=snapshot['error']

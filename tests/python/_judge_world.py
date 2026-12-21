@@ -1,13 +1,13 @@
-"""Test fixture for the per-agent judge (T3 part J): a whole working "world" on temp SQLite files.
+"""Shared world for the per-agent judge tests (T3 part J), built on temporary SQLite files.
 
-A World holds the team, task, judge and goal stores, the real team runner, a FAKE engine for team
-turns and a FAKE judge engine. The fake team engine fails loudly on a role it was not scripted
-for, and `real_engine_guard` closes every path to a real engine.
+One World bundles the goal, chat, task, team and judge stores, the real team runner, a FAKE engine
+for team turns and a FAKE judge engine. The fake team engine complains loudly about any role it
+has no script for, and `real_engine_guard` shuts every road that leads to a real engine.
 
-The leading underscore keeps `tests/run.py` from running this file as a test of its own.
+Because the name starts with an underscore, `tests/run.py` never runs this file as a test.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER  # noqa: F401 - re-exported; the import also prepares sys.path
 import asyncio
 import json
 import re
@@ -16,56 +16,58 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import agent_judge as judge_mod  # noqa: E402
-import agent_judge_store as judge_store_mod  # noqa: E402
-import agent_ledger as ledger_mod  # noqa: E402
-import feedback_projector as projector_mod  # noqa: E402
-import resonance_store as resonance_store_mod  # noqa: E402
-import sessions  # noqa: E402
-import task_store  # noqa: E402
-import team_runner as team_runner_mod  # noqa: E402
-import team_store  # noqa: E402
+import agent_judge as judge_mod
+import agent_judge_store as judge_store_mod
+import agent_ledger as ledger_mod
+import feedback_projector as projector_mod
+import resonance_store as resonance_store_mod
+import sessions
+import task_store
+import team_runner as team_runner_mod
+import team_store
 
 TEMP = Path(tempfile.mkdtemp(prefix='naota-judge-world-'))
 _counter = [0]
 _ROSTER_LINE = re.compile(r'^- \[([^\]]+)\]', re.M)
 
-fails: list = []
+_failed = []
 
 
 def check(name, cond, extra=''):
-    detail = f'  {str(extra)[:500]}' if extra and not cond else ''
-    print(f'{"ok  " if cond else "FAIL"} {name}{detail}')
-    if not cond:
-        fails.append(name)
+    if cond:
+        print(f'ok   {name}')
+        return
+    detail = f'  {str(extra)[:500]}' if extra else ''
+    print(f'FAIL {name}{detail}')
+    _failed.append(name)
 
 
 def finish():
-    print(f'\n{len(fails)} FAIL' if fails else '\nOK')
-    raise SystemExit(1 if fails else 0)
+    print(f'\n{len(_failed)} FAIL' if _failed else '\nOK')
+    raise SystemExit(1 if _failed else 0)
 
 
 def keys_in(prompt):
-    """Agent keys listed in a judge prompt, one `- [key]` line each."""
+    """The agent keys a judge prompt lists, read from its `- [key]` lines."""
     return _ROSTER_LINE.findall(prompt)
 
 
 @dataclass(eq=False)
 class FakeTeamEngine:
-    """Team-turn engine that logs every call (agent, role, prompt) and replies from `script`,
-    a map of (agent_key, role) to a queue of texts."""
+    """Engine for team turns. It writes down each call (agent, role, prompt) and answers from
+    `script`, which maps (agent_key, role) to a queue of reply texts."""
 
     calls: list = field(default_factory=list)
     script: dict = field(default_factory=dict)
 
     def engine_for(self, team, key, role):
-        async def run(req):
+        async def reply(req):
             self.calls.append({'agent': key, 'role': role, 'prompt': req['prompt']})
-            pending = self.script.get((key, role)) or []
-            text = pending.pop(0) if pending else f'{key} {role} trả lời'
+            queued = self.script.get((key, role)) or []
+            text = queued.pop(0) if queued else f'{key} {role} trả lời'
             return {'text': text, 'tokens_in': 1, 'tokens_out': 1}
 
-        return 'fake', 'fake-model', run
+        return 'fake', 'fake-model', reply
 
     def roles(self, role):
         return [call for call in self.calls if call['role'] == role]
@@ -73,9 +75,9 @@ class FakeTeamEngine:
 
 @dataclass(eq=False)
 class FakeJudgeEngine:
-    """Judge engine double. Set `decide(prompt)` to return raw JSON (or raise); left unset, every
-    listed person is judged `silent`. `delay`, `raise_exc` and `unavailable` simulate a slow,
-    crashing or missing engine."""
+    """Stand-in for the judge engine. `decide(prompt)` may return raw JSON or raise; when it is not
+    set, every person in the prompt gets `silent`. `delay`, `raise_exc` and `unavailable` play a
+    slow, a crashing and an absent engine."""
 
     prompts: list = field(default_factory=list)
     decide: object = None
@@ -90,30 +92,31 @@ class FakeJudgeEngine:
         self.prompts.append(prompt)
         if self.delay:
             await asyncio.sleep(self.delay)
-        if self.raise_exc is not None:
+        if self.raise_exc:
             raise self.raise_exc
-        if self.decide is not None:
-            return self.decide(prompt)
-        quiet = [
-            {'agent_key': key, 'verdict': 'silent', 'score': 0.1, 'reason': 'không'}
-            for key in keys_in(prompt)
-        ]
-        return json.dumps({'decisions': quiet})
+        decide = self.decide or _all_silent
+        return decide(prompt)
+
+
+def _all_silent(prompt):
+    """The judge reply used when a test sets no `decide`: everyone in the prompt stays silent."""
+    rows = [
+        {'agent_key': key, 'verdict': 'silent', 'score': 0.1, 'reason': 'không'}
+        for key in keys_in(prompt)
+    ]
+    return json.dumps({'decisions': rows})
 
 
 def batch(**by_key):
-    """Judge reply JSON. Each keyword maps an agent_key to (verdict, score[, wait_for[,
+    """Build a judge reply. Every keyword maps an agent_key to (verdict, score[, wait_for[,
     ask_clarify]])."""
-    decisions = []
-    for key, outcome in by_key.items():
-        verdict, score = outcome[0], outcome[1]
-        decision = {'agent_key': key, 'verdict': verdict, 'score': score}
-        decision['reason'] = f'lý do {verdict}'
-        for position, field_name in ((2, 'wait_for'), (3, 'ask_clarify')):
-            if len(outcome) > position:
-                decision[field_name] = outcome[position]
-        decisions.append(decision)
-    return json.dumps({'decisions': decisions}, ensure_ascii=False)
+    optional = ('wait_for', 'ask_clarify')
+    rows = []
+    for key, (verdict, score, *extras) in by_key.items():
+        row = {'agent_key': key, 'verdict': verdict, 'score': score, 'reason': f'lý do {verdict}'}
+        row.update(zip(optional, extras))
+        rows.append(row)
+    return json.dumps({'decisions': rows}, ensure_ascii=False)
 
 
 class World:
@@ -138,13 +141,16 @@ class World:
         self.eng = FakeTeamEngine()
         self.jeng = FakeJudgeEngine()
         self.now = [time.time()]
-        self.clock = clock or (lambda: self.now[0])
+        self.clock = clock or self._fake_now
         self.ledger = ledger_mod.CallLedger(self.gs)
         self.wake = ledger_mod.WakeReasons(self.gs)
         self.judge = self._build_judge()
         self._wire_runner()
         self._create_team(home, members, lead_agent)
         self._sent_count = 0
+
+    def _fake_now(self):
+        return self.now[0]
 
     def _register(self, member, switched_on):
         record = self.gs.agent_register(self.owner, member)
@@ -209,15 +215,15 @@ class World:
         self.ctx = f'team:{new_id}'
 
     def agent_info(self, root, key):
-        member = self.slug_of.get(key)
-        if member is not None:
+        """Profile of a team member by agent key; None (implicitly) for a key outside the team."""
+        slug = self.slug_of.get(key)
+        if slug is not None:
             return {
-                'slug': member,
-                'name': member.capitalize(),
+                'slug': slug,
+                'name': slug.capitalize(),
                 'system': '',
-                'role': self.roles.get(member, ''),
+                'role': self.roles.get(slug, ''),
             }
-        return None
 
     @property
     def team(self):

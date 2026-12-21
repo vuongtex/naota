@@ -1,20 +1,22 @@
-"""Small talk rides the lean fast path on every engine.
+"""Small talk takes the lean fast path, whatever the engine.
 
-    python tests/run.py small_talk_fast_path
+Run with: python tests/run.py small_talk_fast_path
 
-Measured on Claude Code, "chào em" cost about 48k input tokens on the full path, and 27,665
-even on the old fast path, because Claude Code still shipped every tool schema plus the skill
-list although no tool may run there. This file pins two things:
-  1. A message that is ONLY a greeting or a thank-you takes the fast path at any saving level,
-     and nothing else rides along with it ("ok làm đi", "chào em, doanh thu hôm nay?").
-  2. Claude Code's no-tool path sends no tool whatsoever (`disallowed_tools=["*"]`, measured at
+On Claude Code a plain "chào em" was measured at about 48k input tokens on the full path, and
+still 27,665 on the old fast path: Claude Code kept sending every tool schema and the skill list
+even though no tool is allowed to run there. Two promises are held here:
+  1. A message made ONLY of a greeting or a thank-you goes the fast way at every saving level,
+     and nothing that carries a real request slips in with it ("ok làm đi", "chào em, doanh thu
+     hôm nay?").
+  2. The no-tool path of Claude Code offers no tool at all (`disallowed_tools=["*"]`, measured at
      183 input tokens).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401  (server/ on sys.path, test switches on)
 import os
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-smalltalk-'))
 from capability_registry import CapabilityRegistry  # noqa: E402
@@ -23,7 +25,7 @@ from context_compiler import ContextCompiler  # noqa: E402
 from context_runtime import ObserveRuntime  # noqa: E402
 import fast_path_runtime as fp  # noqa: E402
 
-fails = []
+failures = []
 
 
 def check(name, cond, extra=''):
@@ -31,10 +33,10 @@ def check(name, cond, extra=''):
         print('ok   ' + name)
         return
     print('FAIL ' + name + (f'  [{extra}]' if extra else ''))
-    fails.append(name)
+    failures.append(name)
 
 
-# ---- 1. What counts as small talk ----
+# Part 1: which messages count as small talk at all.
 SMALL_TALK = [
     'chào em',
     'Chào em 👋',
@@ -61,49 +63,55 @@ NOT_SMALL_TALK = [
     'chào em\nxóa lịch họp mai',
     'thanks, now delete the draft',
 ]
-for msg in SMALL_TALK:
-    check(f'small talk: {msg!r}', fp.is_small_talk(msg))
-for msg in NOT_SMALL_TALK:
-    check(f'not small talk: {msg[:40]!r}', not fp.is_small_talk(msg))
+for text in SMALL_TALK:
+    check(f'small talk: {text!r}', fp.is_small_talk(text))
+for text in NOT_SMALL_TALK:
+    check(f'not small talk: {text[:40]!r}', not fp.is_small_talk(text))
 
 
-# ---- 2. It takes the fast path with the saving level OFF, on Claude Code ----
-def _stack(settings):
-    """A fresh registry, runtime and canary in a temp folder; returns (brain, trace, canary)."""
-    root = Path(tempfile.mkdtemp(prefix='naota-smalltalk-stack-'))
-    brain = root / 'brain'
-    reg = CapabilityRegistry(root / 'registry')
-    reg.refresh_tools(brain, [], {})
-    read = lambda: settings  # noqa: E731
-    rt = ObserveRuntime(root / 'runtime', settings_reader=read)
-    turn = rt.start_turn('session-small-talk', str(brain), 'dashboard')
-    turn.registry_revision = reg.revision(brain)
-    gate = fp.FastPathCanary(
-        reg, DeterministicResolver(reg), ContextCompiler(reg), rt, settings_reader=read
+# Part 2: with the saving level switched OFF, Claude Code still takes the fast path.
+def build_gate(settings):
+    """Registry, runtime and canary in a new temp folder. Returns (brain, turn, canary)."""
+    workdir = Path(tempfile.mkdtemp(prefix='naota-smalltalk-stack-'))
+    brain = workdir / 'brain'
+    registry = CapabilityRegistry(workdir / 'registry')
+    registry.refresh_tools(brain, [], {})
+
+    def read_settings():
+        return settings
+
+    runtime = ObserveRuntime(workdir / 'runtime', settings_reader=read_settings)
+    turn = runtime.start_turn('session-small-talk', str(brain), 'dashboard')
+    turn.registry_revision = registry.revision(brain)
+    canary = fp.FastPathCanary(
+        registry,
+        DeterministicResolver(registry),
+        ContextCompiler(registry),
+        runtime,
+        settings_reader=read_settings,
     )
-    return brain, turn, gate
+    return brain, turn, canary
 
 
-# The "off" saving level on the Usage page is mode "shadow" underneath (config.py), the default.
-OFF = {'context_runtime': {'mode': 'shadow'}}
-CLAUDE = ('anthropic-cli', 'claude-opus-5-5', 'cli')
+# "Off" on the Usage page is stored as mode "shadow" (see config.py), which is also the default.
+SAVING_OFF = {'context_runtime': {'mode': 'shadow'}}
+CLAUDE_CODE = ('anthropic-cli', 'claude-opus-5-5', 'cli')
 
 
-def plan_for(text, channel='dashboard', engine=CLAUDE, attached=False):
-    brain, turn, gate = _stack(OFF)
+def plan_for(text, channel='dashboard', engine=CLAUDE_CODE, attached=False):
+    brain, turn, canary = build_gate(SAVING_OFF)
     provider, model, kind = engine
-    return gate.prepare(turn, text, str(brain), channel, provider, model, kind, attached, '', '')
+    return canary.prepare(turn, text, str(brain), channel, provider, model, kind, attached, '', '')
 
 
 plan = plan_for('chào em')
 check('greeting with saving level off: fast path executes', plan.action == 'execute', plan)
-sizes = [len(str(m.get('content') or '')) for m in plan.messages]
+lengths = [len(str(message.get('content') or '')) for message in plan.messages]
+last_content = plan.messages[-1].get('content', '') if plan.messages else ''
 check(
     'the capsule carries the greeting and a small system prompt',
-    plan.messages
-    and plan.messages[-1].get('content', '').endswith('chào em')
-    and sum(sizes) < 6_000,
-    sizes,
+    plan.messages and last_content.endswith('chào em') and sum(lengths) < 6_000,
+    lengths,
 )
 
 plan = plan_for('chào em, doanh thu hôm nay thế nào?')
@@ -120,16 +128,12 @@ plan = plan_for('thanks!', channel='telegram', engine=('groq', 'llama-3.3-70b', 
 check('other channels and API engines too', plan.action == 'execute', plan)
 
 
-# ---- 3. Claude Code's no-tool path sends no tool schema ----
+# Part 3: the no-tool path of Claude Code ships no tool schema.
 import main  # noqa: E402
 
-_real_sub_doc = main._claude_sub_doc
-main._claude_sub_doc = lambda cli, prompt, model: cli
-convo = [{'role': 'system', 'content': 'x'}, {'role': 'user', 'content': 'chào em'}]
-try:
-    cli = main._claude_sub_stream('', convo, tiet_kiem=True)
-finally:
-    main._claude_sub_doc = _real_sub_doc
+conversation = [{'role': 'system', 'content': 'x'}, {'role': 'user', 'content': 'chào em'}]
+with mock.patch.object(main, '_claude_sub_doc', lambda cli, prompt, model: cli):
+    cli = main._claude_sub_stream('', conversation, tiet_kiem=True)
 check(
     'Claude Code no-tool path disallows every tool',
     cli.disallowed_tools == ['*'],
@@ -139,7 +143,7 @@ blocked = getattr(cli._options(), 'disallowed_tools', None)
 check('...and the SDK options carry it', '*' in (blocked or []), blocked)
 check('...with the bare system prompt (no claude_code preset)', cli.system_prompt_raw is True)
 
-print()
-if fails:
-    raise SystemExit(f'FAIL {len(fails)}: ' + '; '.join(fails[:4]))
-print('All green.')
+if failures:
+    print()
+    raise SystemExit(f'FAIL {len(failures)}: ' + '; '.join(failures[:4]))
+print('\nAll green.')

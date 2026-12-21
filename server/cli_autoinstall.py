@@ -1,56 +1,60 @@
-"""Read how the Docker container's own boot-time CLI installs are going.
+"""Report on the CLI installs that the Docker image starts by itself at boot.
 
-When Antigravity CLI (`agy`) or Grok Build (`grok`) is missing, `docker/entrypoint.sh`
-installs it in the background and keeps one line per CLI in
-`<NAOTA_HOME_PERSIST>/.cli-auto-install/<bin>`: `installing <epoch>`, `ok <epoch>` or
-`failed <epoch>`. This module only READS those files, so the Models page can say that Naota
-is installing the CLI instead of giving a Hostinger user a command with no terminal to run it.
+`docker/entrypoint.sh` installs Antigravity CLI (`agy`) and Grok Build (`grok`) in the
+background when either binary is missing. For each one it leaves a single line in
+`<NAOTA_HOME_PERSIST>/.cli-auto-install/<bin>` made of a word and a Unix time:
+`installing`, `ok` or `failed`. Naota never writes there; it only reads the line so the
+Models page can tell a Hostinger owner "Naota is installing this" rather than hand them a
+shell command they have nowhere to type.
 
-Outside Docker the folder is absent and every answer is "" (nothing to report), leaving the
-native install path (install.sh / install.ps1) untouched."""
+On a machine without Docker the folder does not exist, every lookup returns "" and the
+normal install scripts (install.sh / install.ps1) keep working as before."""
 
 import os
 import time
-from pathlib import Path
+import pathlib
 
-# A run that never recorded its outcome (say the container died mid-download) must not show
-# "installing" forever; past this age the card offers the manual command again.
-STUCK_AFTER_S = 900  # fifteen minutes
-_FINAL_WORDS = frozenset({'ok', 'failed'})
+# If the container died halfway through a download, the file stays on `installing` with no
+# final word. After this many seconds that is treated as a failure so the card shows the
+# manual command again.
+STUCK_AFTER_S = 900
 
-
-def state_dir() -> Path:
-    home = os.getenv('NAOTA_HOME_PERSIST') or '/data/home'
-    return Path(home, '.cli-auto-install')
+_DONE_STATES = ('ok', 'failed')
 
 
-def _read_words(cli_name: str) -> list[str]:
+def state_dir() -> pathlib.Path:
+    persist_root = os.getenv('NAOTA_HOME_PERSIST') or '/data/home'
+    return pathlib.Path(persist_root) / '.cli-auto-install'
+
+
+def _status_line(binary: str) -> tuple[str, float]:
+    """Split the state file into (word, start time). Missing pieces come back as '' and 0."""
+    marker = state_dir() / binary
     try:
-        return (state_dir() / cli_name).read_text(encoding='utf-8').split()
+        fields = marker.read_text(encoding='utf-8').split()
     except (OSError, ValueError):
-        return []
-
-
-def _stamp(words: list[str]) -> float:
-    if len(words) < 2:
-        return 0.0
-    try:
-        return float(words[1])
-    except ValueError:
-        return 0.0
+        fields = []
+    word = fields[0] if fields else ''
+    started_at = 0.0
+    if len(fields) > 1:
+        try:
+            started_at = float(fields[1])
+        except ValueError:
+            started_at = 0.0
+    return word, started_at
 
 
 def state(cli_name: str) -> str:
-    """One of "installing", "failed", "ok", or "" when the container never tried (no Docker, or off)."""
-    words = _read_words(cli_name)
-    status = words[0] if words else ''
-    if status != 'installing':
-        return status if status in _FINAL_WORDS else ''
-    started = _stamp(words)
-    overdue = bool(started) and time.time() - started > STUCK_AFTER_S
-    return 'failed' if overdue else 'installing'
+    """Return installing, ok, failed, or '' when the container never tried (not Docker, or off)."""
+    word, started_at = _status_line(cli_name)
+    if word == 'installing':
+        too_old = started_at and (time.time() - started_at) > STUCK_AFTER_S
+        return 'failed' if too_old else 'installing'
+    if word in _DONE_STATES:
+        return word
+    return ''
 
 
 def log_path() -> str:
-    """The installers' output file, for the owner or support to read after a failure."""
-    return str(state_dir().joinpath('install.log'))
+    """Where the install scripts write their output, handy after a failed install."""
+    return str(state_dir() / 'install.log')

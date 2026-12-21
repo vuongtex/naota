@@ -1,44 +1,41 @@
-"""Per-agent daily allowance of self-started turns, `agent_daily_calls` (T3 part L).
+"""How many self-started turns each agent may take per day, `agent_daily_calls` (T3 part L).
 
-Design: team-adaptive section 9; contract team-chat-t3-contract section 3; notes in
+Background: team-adaptive section 9, contract team-chat-t3-contract section 3, notes in
 team-chat-t3-learn.
 
-- Default 6 turns a day per agent. ONLY the owner changes it ("Không giới hạn" = None
-  included); a team lead, even one with full access, cannot.
-- Counting reads the shared turn ledger `agent_calls` directly (there is no second ledger): the
-  agent's rows for the day (machine clock), `refunded` rows excluded, whose purpose is
+- An agent gets 6 turns a day unless changed. ONLY the owner may change it (the "Không giới hạn"
+  choice, stored as None, included); a team lead cannot, not even with full access.
+- There is no second ledger: the count reads the shared turn ledger `agent_calls`, taking the
+  agent's rows of the day (machine clock), leaving out `refunded` rows, whose purpose is
   self-started (`proactive`, `scan`, `review`, `reaction_review`), plus proactive judging in a
-  PRIVATE chat (`judge_batch` with an `agent_key` and a `dm:` context). Batch judging in a team
-  counts towards that team's `judge_daily`, not here.
-- Priority: `reaction_review` > `related_review` > `wait_unblocked` > proactive/scan/self-review.
-  Two turns a day are always held back for the first two kinds: any other kind may only use up
-  to `cap - (2 - turns of those two kinds used today)`.
-- `try_spend` only CHECKS and writes no turn: the real turn is counted when the caller reserves
-  the ledger right after, so a refunded turn (never reached the model) gives the allowance back.
-  When the allowance is used up the caller keeps the reason `pending` and shows "Chờ hạn mức".
-- Once the day rolls over, each reason that had to wait gets at most ONE turn per day (no mass
-  catch-up).
-- Learning, feedback or an agent's own instructions never raise the allowance.
+  PRIVATE chat (`judge_batch` carrying an `agent_key` and a `dm:` context). Batch judging inside a
+  team is charged to that team's `judge_daily` instead.
+- Who goes first: `reaction_review` > `related_review` > `wait_unblocked` > proactive/scan/review.
+  Two turns of each day stay free for the first two kinds: every other kind can use at most
+  `cap - (2 - turns those two kinds already used today)`.
+- `try_spend` only CHECKS; it records nothing. The caller reserves the ledger right afterwards and
+  that row is the real count, so a refunded turn (the model was never reached) frees the slot
+  again. When nothing is left the caller keeps the reason `pending` and shows "Chờ hạn mức".
+- After midnight a reason that had to wait gets at most ONE turn per day (no catching up all at
+  once).
+- Learning, feedback and an agent's own instructions can never raise the allowance.
 """
 
 from __future__ import annotations
 
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from typing import Any, Callable, Optional
 
 DEFAULT_DAILY = 6
 RESERVED = 2
 MAX_DAILY = 200
-PRIORITY = {
-    'reaction_review': 0,
-    'related_review': 1,
-    'wait_unblocked': 2,
-    'proactive': 3,
-    'proactive_judge': 3,
-    'scan': 3,
-    'review': 3,
-}
+PRIORITY = dict(
+    reaction_review=0,
+    related_review=1,
+    wait_unblocked=2,
+    **dict.fromkeys(('proactive', 'proactive_judge', 'scan', 'review'), 3),
+)
 RESERVED_FOR = ('reaction_review', 'related_review')
 LEDGER_PURPOSES = ('proactive', 'scan', 'review', 'reaction_review')
 
@@ -55,46 +52,63 @@ _UPSERT_CAP = (
     'ON CONFLICT(agent_key) DO UPDATE SET daily_calls=excluded.daily_calls, '
     'unlimited=excluded.unlimited, by=excluded.by, updated_at=excluded.updated_at'
 )
-_UNLIMITED_WORDS = ('unlimited', 'none')
-_LIVE_STATUSES = "('reserved','running')"
-_WAIT_RETENTION = 7 * 24 * 60 * 60
+_NO_LIMIT_WORDS = ('unlimited', 'none')
+_IN_FLIGHT = "('reserved','running')"
+_WAIT_KEEP_S = 7 * 24 * 60 * 60
 _READY: set = set()
 _STORE: list = [None]
 
+# Ledger rows that count against the allowance: one of the self-started purposes, or proactive
+# judging in a private chat.
+_SELF_STARTED = ','.join(f"'{name}'" for name in LEDGER_PURPOSES)
+_COUNTED = (
+    "agent_key=? AND created_at>=? AND status<>'refunded' AND "
+    f"(purpose IN ({_SELF_STARTED}) OR (purpose='judge_batch' AND context_ref LIKE 'dm:%'))"
+)
 
-def _now(at: Optional[float]) -> float:
+
+def _clock(at: Optional[float]) -> float:
     return time.time() if at is None else float(at)
 
 
 def wire(store_fn: Optional[Callable[[], Any]]) -> None:
-    """`main.py` plugs in the default resonance store (a function returning a store or None),
-    used when P and J call `try_spend(agent_key, purpose)` without one."""
+    """Called by `main.py` with the default resonance store (a callable giving a store or None);
+    P and J rely on it when they call `try_spend(agent_key, purpose)` without a store."""
     _STORE[0] = store_fn
 
 
-def _default_store():
-    provider = _STORE[0]
-    if provider is None:
-        return None
-    try:
-        return provider()
-    except Exception:  # noqa: BLE001
-        return None
+def _wired_store():
+    make = _STORE[0]
+    with suppress(Exception):
+        if make is not None:
+            return make()
 
 
 def ensure(store, force: bool = False) -> None:
-    """Create the two tables once per store path (again when `force`)."""
-    marker = str(getattr(store, 'path', id(store)))
-    if force or marker not in _READY:
-        with closing(store._conn()) as connection:
-            connection.executescript(_SCHEMA)
-        _READY.add(marker)
+    """Make the two tables, once per store path (or again with `force`)."""
+    key = str(getattr(store, 'path', id(store)))
+    if force or key not in _READY:
+        with closing(store._conn()) as conn:
+            conn.executescript(_SCHEMA)
+        _READY.add(key)
+
+
+def _read(store):
+    """A connection that closes itself, once the tables exist."""
+    ensure(store)
+    return closing(store._conn())
+
+
+def _write(store):
+    """A write transaction, once the tables exist."""
+    ensure(store)
+    return store._Tx(store)
 
 
 def day_start(at: float) -> float:
-    """Local midnight of the day containing `at`."""
-    parts = time.localtime(at)
-    return time.mktime((parts.tm_year, parts.tm_mon, parts.tm_mday, 0, 0, 0, 0, 0, -1))
+    """Local midnight at the start of the day that holds `at`."""
+    t = time.localtime(at)
+    return time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
 
 
 def day_tag(at: float) -> str:
@@ -102,147 +116,121 @@ def day_tag(at: float) -> str:
 
 
 def get_cap(store, agent_key: str) -> Optional[int]:
-    """The agent's daily cap: a number, or None when the owner chose "Không giới hạn".
-    Never set: the default of 6."""
-    ensure(store)
-    with closing(store._conn()) as connection:
-        stored = connection.execute(
+    """The agent's daily cap: a number, or None if the owner picked "Không giới hạn".
+    Not set yet: the default 6."""
+    with _read(store) as conn:
+        row = conn.execute(
             'SELECT daily_calls, unlimited FROM agent_budget WHERE agent_key=?', (str(agent_key),)
         ).fetchone()
-    if stored is None:
-        return DEFAULT_DAILY
-    if stored['unlimited']:
-        return None
-    calls = stored['daily_calls']
-    return DEFAULT_DAILY if calls is None else int(calls)
+    if row is not None and row['unlimited']:
+        cap = None
+    else:
+        calls = None if row is None else row['daily_calls']
+        cap = DEFAULT_DAILY if calls is None else int(calls)
+    return cap
 
 
-def _parse_cap(value: Any) -> int:
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        number = None
-    if number is None:
+def _as_cap(value: Any) -> int:
+    cap = None
+    with suppress(TypeError, ValueError):
+        cap = int(value)
+    if cap is None:
         raise ValueError('hạn mức phải là số hay Không giới hạn')
-    if number < 0 or number > MAX_DAILY:
+    if not 0 <= cap <= MAX_DAILY:
         raise ValueError(f'hạn mức phải trong 0 tới {MAX_DAILY}')
-    return number
+    return cap
 
 
 def set_cap(
     store, agent_key: str, value: Any, by: str = 'owner', at: Optional[float] = None
 ) -> Optional[int]:
-    """The owner sets the daily cap: a number 0..200, or "unlimited"/None for no limit.
+    """Only the owner sets the daily cap: a number 0..200, or "unlimited"/None for none at all.
 
-    Anyone else gets PermissionError: learning, feedback, a team lead or full access cannot raise
-    this cap.
+    Anybody else gets PermissionError: learning, feedback, a team lead or full access can never
+    lift this cap.
     """
     if str(by) != 'owner':
         raise PermissionError('chỉ chủ mới đổi được hạn mức lượt mỗi ngày của trợ lý')
-    # An empty string is NOT "no limit" (review T3 L P3): an empty box is an input error (400),
-    # never a silent removal of the cap.
-    unlimited = value is None or str(value).strip().lower() in _UNLIMITED_WORDS
-    cap = None if unlimited else _parse_cap(value)
-    ensure(store)
-    stamp = _now(at)
-    with store._Tx(store) as connection:
-        connection.execute(_UPSERT_CAP, (str(agent_key), cap, int(unlimited), 'owner', stamp))
+    # An empty string does NOT mean "no limit" (review T3 L P3): a blank box is bad input (400),
+    # never a quiet removal of the cap.
+    no_limit = value is None or str(value).strip().lower() in _NO_LIMIT_WORDS
+    cap = None if no_limit else _as_cap(value)
+    with _write(store) as conn:
+        conn.execute(_UPSERT_CAP, (str(agent_key), cap, int(no_limit), 'owner', _clock(at)))
     return cap
 
 
-def _counted_where() -> str:
-    """SQL condition selecting exactly the ledger rows that count against the allowance."""
-    listed = ','.join(f"'{purpose}'" for purpose in LEDGER_PURPOSES)
-    return (
-        "agent_key=? AND created_at>=? AND status<>'refunded' AND "
-        f"(purpose IN ({listed}) OR (purpose='judge_batch' AND context_ref LIKE 'dm:%'))"
-    )
+def _bucket(row, related: set) -> str:
+    """The purpose a counted row is filed under; a private judging turn is either a related
+    review (its reason is one) or proactive judging."""
+    purpose = row['purpose']
+    if purpose != 'judge_batch':
+        return purpose
+    return 'related_review' if row['reason_ref'] in related else 'proactive_judge'
 
 
 def usage(store, agent_key: str, at: Optional[float] = None) -> dict:
-    """Today's allowance: {cap, used, reserved_used, left, by_purpose, day_start}; `cap` None
-    means no limit."""
-    stamp = _now(at)
-    ensure(store)
-    midnight = day_start(stamp)
+    """Today's allowance: {cap, used, reserved_used, left, by_purpose, day_start}; a `cap` of None
+    means unlimited."""
+    since = day_start(_clock(at))
     agent = str(agent_key)
-    with closing(store._conn()) as connection:
-        counted = connection.execute(
-            f'SELECT purpose, reason_ref FROM agent_calls WHERE {_counted_where()}',
-            (agent, midnight),
+    with _read(store) as conn:
+        rows = conn.execute(
+            f'SELECT purpose, reason_ref FROM agent_calls WHERE {_COUNTED}', (agent, since)
         ).fetchall()
-        related_refs = {
-            f'wr:{row["id"]}'
-            for row in connection.execute(
-                "SELECT id FROM agent_wake_reasons WHERE agent_key=? AND code='related_review'",
-                (agent,),
-            ).fetchall()
-        }
-    per_purpose: dict = {}
-    held_kinds = 0
-    for row in counted:
-        purpose = row['purpose']
-        if purpose == 'judge_batch':
-            is_related = row['reason_ref'] in related_refs
-            purpose = 'related_review' if is_related else 'proactive_judge'
-        per_purpose[purpose] = per_purpose.get(purpose, 0) + 1
-        held_kinds += purpose in RESERVED_FOR
+        wake_ids = conn.execute(
+            "SELECT id FROM agent_wake_reasons WHERE agent_key=? AND code='related_review'",
+            (agent,),
+        ).fetchall()
+    related = {'wr:' + str(w['id']) for w in wake_ids}
+    tally: dict = {}
+    for row in rows:
+        name = _bucket(row, related)
+        tally[name] = tally.get(name, 0) + 1
     cap = get_cap(store, agent)
-    spent = len(counted)
     return {
         'agent_key': agent,
         'cap': cap,
-        'used': spent,
-        'reserved_used': held_kinds,
-        'left': None if cap is None else max(0, cap - spent),
+        'used': len(rows),
+        'reserved_used': sum(tally.get(name, 0) for name in RESERVED_FOR),
+        'left': None if cap is None else max(0, cap - len(rows)),
         'reserved': RESERVED,
-        'by_purpose': per_purpose,
-        'day_start': midnight,
+        'by_purpose': tally,
+        'day_start': since,
     }
 
 
 def runs(store, agent_key: str, finished_limit: int = 40) -> list:
-    """The agent's self-started turns: the same rows `usage` counts (same condition, no day
-    limit). Every turn still in flight, then the newest `finished_limit` settled ones (by start
-    time, the order the tab lists cards in). The assistant's Work tab reads this so the "did it
-    N times today" number and the list never disagree."""
+    """The agent's self-started turns: exactly the rows `usage` counts (same condition, any day).
+    First every turn still going, then the latest `finished_limit` finished ones (by start time,
+    the order the tab shows its cards). The assistant's Work tab reads this, so its "did it N times
+    today" figure and its list always agree."""
     ensure(store)
     agent = str(agent_key or '')
     if not agent:
         return []
-    select = (
-        'SELECT id, purpose, context_ref, reason_ref, status, created_at, settled_at '
-        f'FROM agent_calls WHERE {_counted_where()} AND status '
-    )
-    newest_first = ' ORDER BY created_at DESC, id DESC'
-    with closing(store._conn()) as connection:
-        in_flight = connection.execute(
-            f'{select}IN {_LIVE_STATUSES}{newest_first}', (agent, 0)
-        ).fetchall()
-        settled = connection.execute(
-            f'{select}NOT IN {_LIVE_STATUSES}{newest_first} LIMIT ?',
-            (agent, 0, max(0, int(finished_limit))),
-        ).fetchall()
-    return [dict(row) for row in (*in_flight, *settled)]
+    columns = 'id, purpose, context_ref, reason_ref, status, created_at, settled_at'
+    query = 'SELECT {} FROM agent_calls WHERE {} AND status {} {} ORDER BY created_at DESC, id DESC'
+    live = query.format(columns, _COUNTED, 'IN', _IN_FLIGHT)
+    done = query.format(columns, _COUNTED, 'NOT IN', _IN_FLIGHT) + ' LIMIT ?'
+    with closing(store._conn()) as conn:
+        found = conn.execute(live, (agent, 0)).fetchall()
+        found += conn.execute(done, (agent, 0, max(0, int(finished_limit)))).fetchall()
+    return [dict(row) for row in found]
 
 
-def _purpose_of(purpose: str) -> str:
-    name = str(purpose or '')
-    return name if name in PRIORITY else 'proactive'
-
-
-def _ran_after_waiting(store, agent: str, reason_ref: str, stamp: float, midnight: float) -> bool:
-    """True when this reason waited on an earlier day AND already got its one turn today."""
-    with closing(store._conn()) as connection:
-        waited_before = connection.execute(
+def _already_caught_up(store, agent: str, reason_ref: str, when: float, since: float) -> bool:
+    """True if this reason waited on some earlier day AND has had its single turn today."""
+    with closing(store._conn()) as conn:
+        waited = conn.execute(
             'SELECT 1 FROM agent_budget_waits WHERE agent_key=? AND reason_ref=? AND day<?',
-            (agent, reason_ref, day_tag(stamp)),
+            (agent, reason_ref, day_tag(when)),
         ).fetchone()
-        ran_today = connection.execute(
+        ran = conn.execute(
             "SELECT 1 FROM agent_calls WHERE reason_ref=? AND created_at>=? AND status<>'refunded'",
-            (reason_ref, midnight),
+            (reason_ref, since),
         ).fetchone()
-    return bool(waited_before and ran_today)
+    return bool(waited and ran)
 
 
 def try_spend(
@@ -254,76 +242,71 @@ def try_spend(
     reason_ref: Optional[str] = None,
     units: int = 1,
 ) -> tuple:
-    """May ONE more self-started turn of `purpose` run today: (True, "") or (False, reason).
+    """Can ONE more self-started turn of `purpose` run today: (True, "") or (False, reason).
 
-    Call it BEFORE reserving the ledger. `reason_ref` (`wr:<id>`): a reason that already had to
-    wait gets only one turn per day after that. `units`: how many turns must still be free (a
-    reaction review in a private chat needs 2, the review and the judging of the new message,
-    review T3 L P2-1). No store wired or available: allowed (then no self-started turn can run at
-    all; the server-wide cap still applies at the ledger).
+    Ask BEFORE reserving the ledger. `reason_ref` (`wr:<id>`): once a reason has had to wait, it
+    gets a single turn per day from then on. `units`: how many turns must still be free (a
+    reaction review in a private chat needs 2, the review plus judging the new message, review
+    T3 L P2-1). With no store wired or reachable the answer is yes (no self-started turn can run
+    then anyway; the server-wide cap at the ledger still holds).
     """
-    target = _default_store() if store is None else store
-    if target is None:
+    db = _wired_store() if store is None else store
+    if db is None:
         return True, ''
-    stamp = _now(at)
-    kind = _purpose_of(purpose)
+    when = _clock(at)
+    kind = str(purpose or '')
+    if kind not in PRIORITY:
+        kind = 'proactive'
     agent = str(agent_key or '')
     if not agent:
         return True, ''
-    today = usage(target, agent, stamp)
-    if reason_ref and _ran_after_waiting(target, agent, str(reason_ref), stamp, today['day_start']):
+    today = usage(db, agent, when)
+    if reason_ref and _already_caught_up(db, agent, str(reason_ref), when, today['day_start']):
         return False, 'backlog_once'
-    cap = today['cap']
-    if cap is None:
+    if today['cap'] is None:
         return True, ''
-    needed_beyond_one = max(0, int(units or 1) - 1)
-    ceiling = cap
-    if kind not in RESERVED_FOR:
-        ceiling -= max(0, RESERVED - today['reserved_used'])
-    if today['used'] + needed_beyond_one < ceiling:
+    held_back = 0 if kind in RESERVED_FOR else max(0, RESERVED - today['reserved_used'])
+    also_needed = max(0, int(units or 1) - 1)
+    if today['used'] + also_needed < today['cap'] - held_back:
         return True, ''
     if reason_ref:
-        note_wait(target, agent, str(reason_ref), stamp)
+        note_wait(db, agent, str(reason_ref), when)
     return False, 'agent_daily_calls'
 
 
 def note_wait(store, agent_key: str, reason_ref: str, at: Optional[float] = None) -> None:
-    """Remember that this reason waited on the allowance today (so the next day does not catch up
-    in bulk). Marks older than 7 days are pruned."""
-    stamp = _now(at)
-    ensure(store)
-    with store._Tx(store) as connection:
-        connection.execute(
+    """Record that this reason waited on the allowance today (so the following day does not catch
+    up everything at once). Marks over 7 days old are dropped."""
+    when = _clock(at)
+    with _write(store) as conn:
+        conn.execute(
             'INSERT OR IGNORE INTO agent_budget_waits(agent_key,reason_ref,day,at) VALUES(?,?,?,?)',
-            (str(agent_key), str(reason_ref), day_tag(stamp), stamp),
+            (str(agent_key), str(reason_ref), day_tag(when), when),
         )
-        connection.execute('DELETE FROM agent_budget_waits WHERE at<?', (stamp - _WAIT_RETENTION,))
+        conn.execute('DELETE FROM agent_budget_waits WHERE at<?', (when - _WAIT_KEEP_S,))
 
 
 def sort_by_priority(reasons: list) -> list:
-    """Order layer-3 reasons by who spends the allowance first (`code`), oldest first within a
-    kind."""
-
-    def rank(reason):
-        return PRIORITY.get(str(reason.get('code') or ''), 9), int(reason.get('id') or 0)
-
-    return sorted(reasons or [], key=rank)
+    """Layer-3 reasons in the order they may spend the allowance (`code`), oldest first inside
+    one kind."""
+    return sorted(
+        reasons or [],
+        key=lambda r: (PRIORITY.get(str(r.get('code') or ''), 9), int(r.get('id') or 0)),
+    )
 
 
 def limits_row(store: Any = None, agent_key: Optional[str] = None) -> dict:
-    """The row of the T1 limits table ("owner" group): default 6, "no limit" allowed; the owner
-    tunes each assistant in the Lessons and allowance table."""
-    value: Optional[int] = DEFAULT_DAILY
-    if store is not None and agent_key:
-        try:
-            value = get_cap(store, agent_key)
-        except Exception:  # noqa: BLE001
-            value = DEFAULT_DAILY
-    return {
-        'key': 'agent_daily_calls',
-        'category': 'owner',
-        'value': value,
-        'unit': 'count',
-        'unlimited_ok': True,
-        'reserved': RESERVED,
-    }
+    """This setting's row in the T1 limits table ("owner" group): 6 by default, "no limit"
+    allowed; the owner adjusts each assistant in the Lessons and allowance table."""
+    cap: Optional[int] = DEFAULT_DAILY
+    if agent_key and store is not None:
+        with suppress(Exception):
+            cap = get_cap(store, agent_key)
+    return dict(
+        key='agent_daily_calls',
+        category='owner',
+        value=cap,
+        unit='count',
+        unlimited_ok=True,
+        reserved=RESERVED,
+    )

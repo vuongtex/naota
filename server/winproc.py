@@ -1,101 +1,89 @@
-"""Child processes on Windows without the flashing black console window, plus process-tree cleanup.
+"""Start child processes on Windows without a black console flashing up, and clean up process trees.
 
-On Windows Naota starts through `start-naota.vbs`, so the server has no console of its own. When a
-console-less process launches a console program (git, curl, node, python...), Windows gives the
-child a brand new console window: the owner sees a black flash that steals keyboard focus and looks
-like a crash ("switching tabs sometimes flashes a terminal and closes it").
+On Windows Naota is launched by `start-naota.vbs`, which leaves the server without a console.
+Whenever a process with no console starts a console program (git, curl, node, python...), Windows
+hands the child a fresh console window. The owner sees a black box pop up, take keyboard focus
+and vanish, which reads like a crash ("switching tabs sometimes flashes a terminal and closes it").
 
-The fix is the `CREATE_NO_WINDOW` flag, which exists only on Windows. Before this module each
-caller wrote its own guard and got it wrong in two ways: forgetting it (Substack curl, the update
-git, reminder scripts), or reading it from `asyncio.subprocess`, which never exports it, so the
-guard silently evaluated to 0. Keeping it here, with the canary
-`tests/python/test_windows_no_console.py`, makes every subprocess call use the same flag.
-"""
+The cure is the Windows-only `CREATE_NO_WINDOW` flag. Before this module every caller had its own
+guard and got it wrong in one of two ways: it left the guard out (Substack curl, the update git,
+reminder scripts), or it took the flag from `asyncio.subprocess`, which does not export it, so the
+guard quietly came out as 0. With the flag defined here, and the canary
+`tests/python/test_windows_no_console.py` watching, every subprocess call shares one flag."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
 
-# Zero on every non-Windows system, so passing it unconditionally is harmless.
+# 0 on any system other than Windows, so it can be passed everywhere without harm.
 CREATE_NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
-# A NEW console detached from the parent: for windows the owner is meant to see (MCP sign-in)
-# and for processes that must outlive the server (the updater).
+# A NEW console, cut loose from the parent: for windows the owner should see (MCP sign-in) and for
+# processes that have to keep running after the server stops (the updater).
 DETACHED_PROCESS = 0x00000008
 CREATE_NEW_PROCESS_GROUP = 0x00000200
 
 
-def no_window() -> int:
-    """`creationflags` value that keeps a child silent on Windows; 0 elsewhere."""
-    if not _is_windows():
-        return 0
-    return CREATE_NO_WINDOW
-
-
-def kwargs_no_window() -> dict:
-    """Keyword form for `asyncio.create_subprocess_exec`, which forwards it to subprocess.
-
-    Empty off Windows: `creationflags=0` would be accepted on POSIX, but leaving it out keeps
-    error logs free of a flag that means nothing there.
-    """
-    if not _is_windows():
-        return {}
-    return {'creationflags': CREATE_NO_WINDOW}
-
-
 def _is_windows() -> bool:
-    # Read os.name on each call so tests that patch it see the change.
+    # os.name is looked up every time so a test that patches it is honoured.
     return os.name == 'nt'
 
 
+def no_window() -> int:
+    """The `creationflags` value that keeps a child quiet on Windows; 0 everywhere else."""
+    return CREATE_NO_WINDOW if _is_windows() else 0
+
+
+def kwargs_no_window() -> dict:
+    """The same flag as keyword arguments, for `asyncio.create_subprocess_exec` to pass on.
+
+    Off Windows it is an empty dict. POSIX would accept `creationflags=0`, but omitting it keeps a
+    meaningless flag out of the error logs there."""
+    return {'creationflags': CREATE_NO_WINDOW} if _is_windows() else {}
+
+
 def _taskkill_tree(pid: int) -> bool:
-    try:
-        subprocess.run(
-            ['taskkill', '/F', '/T', '/PID', str(pid)],
-            capture_output=True,
-            timeout=10,
-            creationflags=no_window(),
-        )
-    except Exception:
-        return False
-    return True
+    command = ['taskkill', '/F', '/T', '/PID', str(pid)]
+    with contextlib.suppress(Exception):
+        subprocess.run(command, capture_output=True, timeout=10, creationflags=no_window())
+        return True
+    return False
 
 
 def _kill_process_group(pid: int) -> bool:
-    try:
+    # Any failure (ProcessLookupError when the group is already gone or `pid` never led one,
+    # AttributeError where os.getpgid is missing) means the group could not be swept.
+    with contextlib.suppress(Exception):
         import signal
 
-        # Never take the server's own group down with the child.
-        if pid == os.getpgid(0):
-            return False
-        os.killpg(pid, signal.SIGKILL)
-    except Exception:
-        # ProcessLookupError: the group is already gone, or `pid` never led one.
-        return False
-    return True
+        # The server's own group must never go down together with the child.
+        if pid != os.getpgid(0):
+            os.killpg(pid, signal.SIGKILL)
+            return True
+    return False
 
 
 def kill_tree(pid: int) -> bool:
-    """Kill the whole process tree rooted at `pid`, not just the launcher.
+    """Kill every process in the tree under `pid`, not only the launcher.
 
-    A plain function taking a pid because the callers hold different kinds of handles: an
-    asyncio subprocess in `mcp_client.McpStdioSession`, a `subprocess.Popen` in `zalo_login`.
+    It takes a bare pid because callers hold different handle types: an asyncio subprocess in
+    `mcp_client.McpStdioSession`, a `subprocess.Popen` in `zalo_login`.
 
-    The case that bit us: on Windows npx runs through `cmd.exe /c`, so killing the launcher left
-    the node grandchild alive and still locking its isolated home folder. POSIX shows the same when
-    the launcher dies first while its group lives on.
+    What made this necessary: on Windows npx runs via `cmd.exe /c`, so killing the launcher left
+    its node grandchild running and still holding a lock on its isolated home folder. On POSIX the
+    same thing happens when the launcher exits first and its group keeps going.
 
-    True when the tree or group was swept; on False the caller kills the launcher itself. A pid
-    that never became a group leader (older spawns) has no group, which also gives False.
-    """
-    if _is_windows():
-        return _taskkill_tree(pid)
-    return _kill_process_group(pid)
+    Returns True once the tree or group has been swept; on False the caller kills the launcher
+    itself. A pid that never became a group leader (older spawns) has no group and also gives
+    False."""
+    sweep = _taskkill_tree if _is_windows() else _kill_process_group
+    return sweep(pid)
 
 
-# ---- Windows Job object: tie a child's life to this process ----
+# ---- Windows Job objects: a child that cannot outlive this process ----
 _EXTENDED_LIMIT_INFO_CLASS = 9
 _LIMIT_BREAKAWAY_OK = 0x0800
 _LIMIT_SILENT_BREAKAWAY_OK = 0x1000
@@ -103,20 +91,19 @@ _LIMIT_KILL_ON_JOB_CLOSE = 0x2000
 
 
 def _win32():
-    """kernel32 with typed signatures for the four calls used here."""
+    """kernel32, with argument and result types set for the four functions used below."""
     import ctypes
-    from ctypes import wintypes
+    import ctypes.wintypes as wt
 
     lib = ctypes.WinDLL('kernel32', use_last_error=True)
-    handle = wintypes.HANDLE
     signatures = {
-        'CreateJobObjectW': ([ctypes.c_void_p, wintypes.LPCWSTR], handle),
+        'CreateJobObjectW': ([ctypes.c_void_p, wt.LPCWSTR], wt.HANDLE),
         'SetInformationJobObject': (
-            [handle, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD],
-            wintypes.BOOL,
+            [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD],
+            wt.BOOL,
         ),
-        'AssignProcessToJobObject': ([handle, handle], wintypes.BOOL),
-        'CloseHandle': ([handle], wintypes.BOOL),
+        'AssignProcessToJobObject': ([wt.HANDLE, wt.HANDLE], wt.BOOL),
+        'CloseHandle': ([wt.HANDLE], wt.BOOL),
     }
     for name, (args, result) in signatures.items():
         func = getattr(lib, name)
@@ -126,40 +113,38 @@ def _win32():
 
 
 def _extended_limits_struct():
-    """ctypes layout of JOBOBJECT_EXTENDED_LIMIT_INFORMATION."""
-    import ctypes
+    """The ctypes layout of JOBOBJECT_EXTENDED_LIMIT_INFORMATION."""
+    from ctypes import Structure, c_int64, c_size_t, c_uint32, c_uint64
 
-    size_t = ctypes.c_size_t
-    uint32 = ctypes.c_uint32
-
-    class BasicLimits(ctypes.Structure):
+    class BasicLimits(Structure):
         _fields_ = [
-            ('PerProcessUserTimeLimit', ctypes.c_int64),
-            ('PerJobUserTimeLimit', ctypes.c_int64),
-            ('LimitFlags', uint32),
-            ('MinimumWorkingSetSize', size_t),
-            ('MaximumWorkingSetSize', size_t),
-            ('ActiveProcessLimit', uint32),
-            ('Affinity', size_t),
-            ('PriorityClass', uint32),
-            ('SchedulingClass', uint32),
+            ('PerProcessUserTimeLimit', c_int64),
+            ('PerJobUserTimeLimit', c_int64),
+            ('LimitFlags', c_uint32),
+            ('MinimumWorkingSetSize', c_size_t),
+            ('MaximumWorkingSetSize', c_size_t),
+            ('ActiveProcessLimit', c_uint32),
+            ('Affinity', c_size_t),
+            ('PriorityClass', c_uint32),
+            ('SchedulingClass', c_uint32),
         ]
 
-    io_counters = ('Read', 'Write', 'Other')
-    io_fields = [(f'{kind}OperationCount', ctypes.c_uint64) for kind in io_counters]
-    io_fields += [(f'{kind}TransferCount', ctypes.c_uint64) for kind in io_counters]
+    kinds = ('Read', 'Write', 'Other')
+    counters = [
+        (f'{kind}{what}Count', c_uint64) for what in ('Operation', 'Transfer') for kind in kinds
+    ]
 
-    class IoCounters(ctypes.Structure):
-        _fields_ = io_fields
+    class IoCounters(Structure):
+        _fields_ = counters
 
-    class ExtendedLimits(ctypes.Structure):
+    class ExtendedLimits(Structure):
         _fields_ = [
             ('BasicLimitInformation', BasicLimits),
             ('IoInfo', IoCounters),
-            ('ProcessMemoryLimit', size_t),
-            ('JobMemoryLimit', size_t),
-            ('PeakProcessMemoryUsed', size_t),
-            ('PeakJobMemoryUsed', size_t),
+            ('ProcessMemoryLimit', c_size_t),
+            ('JobMemoryLimit', c_size_t),
+            ('PeakProcessMemoryUsed', c_size_t),
+            ('PeakJobMemoryUsed', c_size_t),
         ]
 
     return ExtendedLimits
@@ -167,63 +152,64 @@ def _extended_limits_struct():
 
 def _checked(ok, call_name: str) -> None:
     if not ok:
-        import ctypes
+        from ctypes import get_last_error
 
-        raise OSError(ctypes.get_last_error(), call_name)
+        raise OSError(get_last_error(), call_name)
+
+
+def _limit_and_assign(api, job, proc) -> None:
+    """Give the job its kill-on-close limits, then move `proc` into it."""
+    from ctypes import byref, sizeof
+
+    limits = _extended_limits_struct()()
+    limits.BasicLimitInformation.LimitFlags = (
+        _LIMIT_KILL_ON_JOB_CLOSE | _LIMIT_BREAKAWAY_OK | _LIMIT_SILENT_BREAKAWAY_OK
+    )
+    ok = api.SetInformationJobObject(job, _EXTENDED_LIMIT_INFO_CLASS, byref(limits), sizeof(limits))
+    _checked(ok, 'SetInformationJobObject')
+    # Popen stores the Windows process handle in `_handle`; a pid would need OpenProcess and may
+    # already belong to another process.
+    assigned = api.AssignProcessToJobObject(job, int(proc._handle))  # noqa: SLF001
+    _checked(assigned, 'AssignProcessToJobObject')
 
 
 def job_kill_on_close(proc) -> 'object | None':
-    """Windows only: place `proc` (a subprocess.Popen) in a new Job object that kills it when the
-    job's last handle closes.
+    """Windows only: put `proc` (a subprocess.Popen) into a new Job object that kills it as soon
+    as the job's last handle is closed.
 
-    The handle stays in THIS process, so the child also ends when Naota crashes or is killed from
-    Task Manager, cases where no shutdown hook runs. Only `proc` itself is held; anything it
-    launches leaves the job silently. Browsers put their helpers in jobs with UI limits, which
-    Windows will not nest inside another job, so holding them would stop pages from opening. They
-    exit on their own once their browser is gone.
+    That handle is held by THIS process, so the child goes too when Naota crashes or is ended from
+    Task Manager, where no shutdown hook gets to run. Only `proc` itself is kept in the job;
+    anything it starts breaks away silently. Browsers place their helper processes in jobs with
+    UI limits, which Windows refuses to nest inside another job, so keeping them would stop pages
+    from opening. They quit by themselves once their browser has gone.
 
-    Returns the handle to keep while the child should live, then give to close_job(). Returns None
-    off Windows or when Windows refuses (reason printed to stderr); the caller carries on as before.
-    """
+    The returned handle must be kept for as long as the child should live and then passed to
+    close_job(). None comes back off Windows or when Windows says no (the reason goes to stderr),
+    and the caller simply carries on as before."""
     if not _is_windows():
         return None
-    pending = None
+    unfinished = []
     try:
-        import ctypes
-
         api = _win32()
-        pending = api.CreateJobObjectW(None, None)
-        _checked(pending, 'CreateJobObjectW')
-        limits = _extended_limits_struct()()
-        limits.BasicLimitInformation.LimitFlags = (
-            _LIMIT_KILL_ON_JOB_CLOSE | _LIMIT_BREAKAWAY_OK | _LIMIT_SILENT_BREAKAWAY_OK
-        )
-        _checked(
-            api.SetInformationJobObject(
-                pending, _EXTENDED_LIMIT_INFO_CLASS, ctypes.byref(limits), ctypes.sizeof(limits)
-            ),
-            'SetInformationJobObject',
-        )
-        # Popen keeps the Windows process handle in `_handle`; a pid would need OpenProcess and can be reused.
-        process_handle = int(proc._handle)  # noqa: SLF001
-        _checked(api.AssignProcessToJobObject(pending, process_handle), 'AssignProcessToJobObject')
-        job, pending = pending, None
+        job = api.CreateJobObjectW(None, None)
+        unfinished.append(job)
+        _checked(job, 'CreateJobObjectW')
+        _limit_and_assign(api, job, proc)
+        unfinished.clear()
         return job
-    except Exception as e:  # noqa: BLE001 - the job is a safety net; the child must still run
+    except Exception as e:  # noqa: BLE001 - only a safety net; the child has to run regardless
         print(f'[winproc] no job object: {e}', file=sys.stderr)
         return None
     finally:
-        if pending:
-            close_job(pending)
+        # A handle made but not fully set up is closed here, after the reason has been printed.
+        for leftover in filter(None, unfinished):
+            close_job(leftover)
 
 
 def close_job(job) -> None:
-    """Close a handle returned by job_kill_on_close(), exactly once; closing the last handle kills
-    whatever is still in the job. Windows reuses closed handle numbers right away, so callers must
-    drop their reference before calling this or a second close could hit an unrelated handle."""
-    if not job or not _is_windows():
-        return
-    try:
-        _win32().CloseHandle(job)
-    except Exception:
-        return
+    """Close a handle from job_kill_on_close() exactly once; closing the last one kills whatever
+    is still inside the job. Windows hands closed handle numbers out again at once, so callers
+    must drop their own reference first, or a second close might hit an unrelated handle."""
+    if job and _is_windows():
+        with contextlib.suppress(Exception):
+            _win32().CloseHandle(job)

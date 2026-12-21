@@ -1,8 +1,8 @@
-"""Naota reads the ChatGPT model list from the Codex app-server while running, not from a table.
+"""The ChatGPT model list comes live from the Codex app-server, never from a fixed table.
 
     python tests/run.py codex_models
 
-The app-server is a stand-in object: no Codex process starts and nothing goes on the network.
+A fake process plays the app-server, so no real Codex starts and no network is touched.
 """
 
 import _paths  # noqa: F401
@@ -14,116 +14,120 @@ import codex_models as cm  # noqa: E402
 
 failures = []
 
-NEW_MODEL = {
+DEFAULT_MODEL = {
     'id': 'gpt-new',
     'displayName': 'New',
     'hidden': False,
     'isDefault': True,
     'defaultReasoningEffort': 'low',
-    'supportedReasoningEfforts': [{'reasoningEffort': effort} for effort in ('low', 'max')],
+    'supportedReasoningEfforts': [{'reasoningEffort': level} for level in ('low', 'max')],
 }
-# What Codex answers to model/list here: an old model, a hidden one, the default one, and the
-# default again as a duplicate.
-MODEL_PAGE = {
-    'data': [
-        {'id': 'gpt-old', 'displayName': 'Old', 'hidden': False, 'isDefault': False},
-        {'id': 'gpt-hidden', 'hidden': True, 'isDefault': False},
-        NEW_MODEL,
-        {'id': 'gpt-new', 'hidden': False},
-    ],
-    'nextCursor': None,
-}
-GOOD_SESSION = (
+# The model/list reply used below: one older model, one hidden model, the default
+# model, then a second copy of the default.
+LISTED_MODELS = [
+    {'id': 'gpt-old', 'displayName': 'Old', 'hidden': False, 'isDefault': False},
+    {'id': 'gpt-hidden', 'hidden': True, 'isDefault': False},
+    DEFAULT_MODEL,
+    {'id': 'gpt-new', 'hidden': False},
+]
+HAPPY_TRANSCRIPT = [
     {'id': 0, 'result': {'userAgent': 'Codex/test'}},
     {'method': 'notice', 'params': {}},
-    {'id': 1, 'result': MODEL_PAGE},
-)
+    {'id': 1, 'result': {'data': LISTED_MODELS, 'nextCursor': None}},
+]
 
 
 def check(label, passed) -> None:
-    print(f'{"ok   " if passed else "FAIL "}{label}')
+    print(('ok   ' if passed else 'FAIL ') + label)
     if not passed:
         failures.append(label)
 
 
-class KeptStdin(io.StringIO):
-    """A stdin pipe that still lets the test read what was written after the code closes it."""
+class UnclosableStdin(io.StringIO):
+    """Ignores close() so the test can still read back every request the code wrote."""
 
     def close(self) -> None:
         return None
 
 
-class StandInAppServer:
-    """The parts of subprocess.Popen that codex_models touches: two pipes and the exit status."""
+class FakeAppServer:
+    """Just enough of a Popen object for codex_models: stdin, stdout and an exit status."""
 
-    def __init__(self, replies) -> None:
-        self.stdin = KeptStdin()
-        self.stdout = io.StringIO(''.join(json.dumps(reply) + '\n' for reply in replies))
+    def __init__(self, transcript) -> None:
+        self.stdin = UnclosableStdin()
+        self.stdout = io.StringIO(''.join(f'{json.dumps(message)}\n' for message in transcript))
         self.returncode = None
 
-    def sent_requests(self):
+    def written(self):
+        """Every JSON request the client sent, in order."""
         return [json.loads(line) for line in self.stdin.getvalue().splitlines()]
 
-    def poll(self):
+    def _status(self, *_args, **_kwargs):
         return self.returncode
 
-    def wait(self, timeout=None):
-        return self.returncode
+    poll = _status
+    wait = _status
+
+    def _stop(self, code) -> None:
+        self.returncode = code
 
     def terminate(self) -> None:
-        self.returncode = 0
+        self._stop(0)
 
     def kill(self) -> None:
-        self.returncode = -9
+        self._stop(-9)
 
 
-class Launcher:
-    """popen_factory that remembers how it was called and hands back one stand-in server."""
+class RecordingFactory:
+    """Stands in for popen_factory: keeps the argv it got and returns one fake server."""
 
-    def __init__(self, server) -> None:
-        self.server = server
+    def __init__(self, fake) -> None:
+        self.server = fake
         self.argv = None
 
-    def __call__(self, argv, **kwargs):
+    def __call__(self, argv, **_kwargs):
         self.argv = argv
         return self.server
 
 
-launcher = Launcher(StandInAppServer(GOOD_SESSION))
-result = cm.list_models(timeout=2, cli_path='codex-test', popen_factory=launcher)
-check('the app-server subcommand is the one started', launcher.argv == ['codex-test', 'app-server'])
-check('the live default model comes first', result['models'] == ['gpt-new', 'gpt-old'])
-check('hidden and repeated models are left out', 'gpt-hidden' not in result['models'])
+def fetch(factory):
+    return cm.list_models(timeout=2, cli_path='codex-test', popen_factory=factory)
+
+
+factory = RecordingFactory(FakeAppServer(HAPPY_TRANSCRIPT))
+listing = fetch(factory)
+check('the app-server subcommand is the one started', factory.argv == ['codex-test', 'app-server'])
+check('the live default model comes first', listing['models'] == ['gpt-new', 'gpt-old'])
+check('hidden and repeated models are left out', 'gpt-hidden' not in listing['models'])
 check(
     'reasoning effort details from Codex are kept',
-    result['items'][0]['supported_reasoning_efforts'] == ['low', 'max'],
+    listing['items'][0]['supported_reasoning_efforts'] == ['low', 'max'],
 )
 check(
     'source and default model are reported',
-    result['source'] == 'codex-app-server' and result['default_model'] == 'gpt-new',
+    listing['source'] == 'codex-app-server' and listing['default_model'] == 'gpt-new',
 )
 
-requests = launcher.server.sent_requests()
+sent = factory.server.written()
 check(
     'initialize happens before model/list',
-    [request.get('method') for request in requests] == ['initialize', 'initialized', 'model/list'],
+    [message.get('method') for message in sent] == ['initialize', 'initialized', 'model/list'],
 )
-query = requests[-1]['params']
+list_params = sent[-1]['params']
 check(
     'the picker asks only for visible models',
-    query['includeHidden'] is False and query['limit'] == 100,
+    list_params['includeHidden'] is False and list_params['limit'] == 100,
 )
-check('the process is always stopped afterwards', launcher.server.returncode == 0)
+check('the process is always stopped afterwards', factory.server.returncode == 0)
 
-# An outdated or broken CLI turns initialize down; then the caller uses its own list instead.
-refusal = StandInAppServer([{'id': 0, 'error': {'message': 'old CLI'}}])
+# A CLI too old (or broken) rejects initialize; the caller then falls back to its own list.
+rejecting = FakeAppServer([{'id': 0, 'error': {'message': 'old CLI'}}])
 check(
     'an old or broken CLI gives None so the caller can fall back',
-    cm.list_models(timeout=2, cli_path='codex-test', popen_factory=Launcher(refusal)) is None,
+    fetch(RecordingFactory(rejecting)) is None,
 )
 
-print()
 if failures:
-    print(f'{len(failures)} test HỎNG: ' + ', '.join(failures))
+    print(f'\n{len(failures)} test HỎNG: ' + ', '.join(failures))
     sys.exit(1)
-print('Tất cả test codex_models đã qua.')
+print('\nTất cả test codex_models đã qua.')

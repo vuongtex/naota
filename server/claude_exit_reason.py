@@ -1,23 +1,25 @@
-"""Show the reason ``claude`` printed on exit instead of the SDK's "Check stderr output for details".
+"""Replace the SDK's "Check stderr output for details" with what ``claude`` actually said on exit.
 
-If the ``claude`` process quits with a non-zero code before sending a result, claude-agent-sdk raises
-``ProcessError("Command failed with exit code N", stderr="Check stderr output for details")``. That stderr text is a
-fixed placeholder: the SDK passes the real stderr lines to the caller's callback and keeps none of them.
-``ClaudeSDK`` does gather those lines (``_stderr_tail``) but quoted them only on a start-up timeout, so the chat
-showed a bare "SDK engine: ProcessError: Command failed with exit code 1" with "Error output: Check stderr output
-for details" and nothing to act on (customer report, 12/11/2026). Measured on Claude Code 2.1.322 with SDK
-0.2.172, four causes produce exactly that message, each visible in ``_stderr_tail``:
+When the ``claude`` process ends with a non-zero code before any result, claude-agent-sdk raises
+``ProcessError("Command failed with exit code N", stderr="Check stderr output for details")``.
+That stderr string never changes: the SDK hands the real stderr lines to the caller's callback
+and stores none. ``ClaudeSDK`` collects them in ``_stderr_tail`` yet quoted them only when start-up
+timed out, so a customer saw "SDK engine: ProcessError: Command failed with exit code 1" plus
+"Error output: Check stderr output for details" and had no clue what to fix (report of
+12/11/2026). On Claude Code 2.1.322 with SDK 0.2.172 four causes lead to that same message, and
+``_stderr_tail`` names each one:
 
-- Naota runs as root: "--dangerously-skip-permissions cannot be used with root/sudo privileges for security
-  reasons";
-- an invalid MCP config: "Error: Invalid MCP configuration:" with the detail on the next line;
-- a flag this ``claude`` does not know: "error: unknown option '--...'";
-- a bad ``--settings`` value: "Error: Settings file not found: ...".
+- Naota running as root: "--dangerously-skip-permissions cannot be used with root/sudo
+  privileges for security reasons";
+- a broken MCP config: "Error: Invalid MCP configuration:", details on the following line;
+- an option this ``claude`` build lacks: "error: unknown option '--...'";
+- a wrong ``--settings`` value: "Error: Settings file not found: ...".
 
-This is a separate module deliberately. ``claude_sdk_engine.py`` must stay byte-identical to the source the native
-trial path was qualified against, so, like claude_secret_hook.py, this wraps ``ClaudeSDK.query`` from the outside.
-``claude_cli`` installs it wherever it builds a Claude engine, which covers chat, Telegram, loops, reminders and
-Kanban work. ``claude_warm`` runs its own loop and calls ``rewrite`` directly.
+The code sits apart from ``claude_sdk_engine.py`` on purpose: that file must match, byte for
+byte, the source the native trial path was qualified on. So this module, like
+claude_secret_hook.py, wraps ``ClaudeSDK.query`` from outside. ``claude_cli`` installs it at every
+spot a Claude engine is created (chat, Telegram, loops, reminders, Kanban work), and
+``claude_warm``, which drives its own loop, calls ``rewrite`` itself.
 """
 
 from __future__ import annotations
@@ -25,14 +27,14 @@ from __future__ import annotations
 import re
 
 _WRAPPED_FLAG = '_naota_exit_reason'
-_PLACEHOLDER = 'check stderr output for details'
-_EXIT_CODE = re.compile(r'exit code:?\s*(-?\d+)', re.I)
-_KEEP_LINES = 3
-_LINE_LIMIT = 200
-# quoted lines reach the user, and long dashes are banned there (they also trip text-to-speech)
-_DASHES = str.maketrans({'\u2014': '-', '\u2013': '-'})
+_SDK_FILLER = 'check stderr output for details'
+_CODE_RE = re.compile(r'exit code:?\s*(-?\d+)', re.I)
+_TAIL_COUNT = 3
+_MAX_CHARS = 200
+# Quoted stderr is shown to the user, where long dashes are not allowed (text-to-speech trips).
+_PLAIN_DASH = str.maketrans({'\u2014': '-', '\u2013': '-'})
 
-# (text found in stderr, Vietnamese explanation, English explanation); the first match wins
+# Checked in order against the lowered stderr: (marker, Vietnamese advice, English advice).
 _KNOWN_CAUSES = (
     (
         'cannot be used with root/sudo',
@@ -60,31 +62,31 @@ _KNOWN_CAUSES = (
         'installed version is old. Update Claude Code (`claude update`), then send the message again.',
     ),
 )
-_NO_REASON_VI = (
+# Appended (vi, en) when stderr was empty.
+_SILENT_EXIT = (
     ' Nó không in ra lý do nào. Chạy thử lệnh `claude` trong terminal của máy đang chạy Naota để '
-    'xem lỗi, hoặc gửi log của server cho người hỗ trợ.'
-)
-_NO_REASON_EN = (
+    'xem lỗi, hoặc gửi log của server cho người hỗ trợ.',
     ' It printed no reason. Run `claude` in a terminal on the machine running Naota to see the '
-    'error, or send the server log to support.'
+    'error, or send the server log to support.',
 )
 
 
 def is_bare_exit(text) -> bool:
-    """Whether this is the SDK's exit-code error without any reason of its own."""
-    return _PLACEHOLDER in str(text or '').lower()
+    """True for the SDK's exit-code error that carries only the fixed stderr filler."""
+    return _SDK_FILLER in str(text or '').lower()
 
 
-def _quoted_stderr(stderr_lines) -> list:
-    """The last few non-empty stderr lines, trimmed and with long dashes replaced."""
-    kept = [str(line).strip().translate(_DASHES) for line in stderr_lines or ()]
-    return [line[:_LINE_LIMIT] for line in kept if line][-_KEEP_LINES:]
+def _stderr_quote(lines) -> list:
+    """Up to the final three non-blank stderr lines, stripped, dash-cleaned and clipped."""
+    cleaned = (str(raw).strip().translate(_PLAIN_DASH) for raw in lines or ())
+    return [row[:_MAX_CHARS] for row in cleaned if row][-_TAIL_COUNT:]
 
 
-def _cause_text(stderr_text: str, code: str) -> tuple:
-    for needle, vi, en in _KNOWN_CAUSES:
-        if needle in stderr_text:
-            return vi, en
+def _diagnose(haystack: str, code: str) -> tuple:
+    """(vi, en) advice for the first known marker in ``haystack``, else a generic exit sentence."""
+    hit = next((pair for marker, *pair in _KNOWN_CAUSES if marker in haystack), None)
+    if hit is not None:
+        return tuple(hit)
     return (
         f'Claude Code dừng với mã thoát {code} trước khi trả lời.',
         f'Claude Code stopped with exit code {code} before answering.',
@@ -92,60 +94,61 @@ def _cause_text(stderr_text: str, code: str) -> tuple:
 
 
 def explain(text, stderr_lines=()):
-    """The sentence to show in place of the bare exit-code error, or None when ``text`` is a different error.
+    """Sentence that replaces a bare exit-code error; None for any other error text.
 
-    It leads with the conclusion, because a bot's "last turn FAILED" card shows only the first 160 characters."""
+    The conclusion comes first since a bot's "last turn FAILED" card cuts at 160 characters."""
     if not is_bare_exit(text):
         return None
     import localefmt
 
-    found = _EXIT_CODE.search(str(text))
-    code = found.group(1) if found else '?'
-    quoted = _quoted_stderr(stderr_lines)
-    vi, en = _cause_text(' '.join(quoted).lower(), code)
-    if quoted:
-        joined = ' | '.join(quoted)
-        vi = f'{vi} Claude Code in ra: "{joined}"'
-        en = f'{en} Claude Code printed: "{joined}"'
-    else:
-        vi, en = vi + _NO_REASON_VI, en + _NO_REASON_EN
-    return localefmt.chu(vi, en)
+    match = _CODE_RE.search(str(text))
+    lines = _stderr_quote(stderr_lines)
+    vi, en = _diagnose(' '.join(lines).lower(), match.group(1) if match else '?')
+    if not lines:
+        return localefmt.chu(vi + _SILENT_EXIT[0], en + _SILENT_EXIT[1])
+    said = ' | '.join(lines)
+    return localefmt.chu(f'{vi} Claude Code in ra: "{said}"', f'{en} Claude Code printed: "{said}"')
+
+
+def _replacement(ev, stderr_lines):
+    """Explained text for an error event that may be reworded, else None."""
+    if isinstance(ev, dict) and ev.get('type') == 'error' and not ev.get('resume_failed'):
+        return explain(ev.get('content'), stderr_lines)
+    return None
 
 
 def rewrite(ev, stderr_lines=()):
-    """``ev`` with a bare exit-code error replaced by the explained one. Every other event is returned unchanged,
-    including a lost thread (``resume_failed``), which callers handle by priming a fresh one."""
+    """Return ``ev`` with a bare exit-code error swapped for the explained text.
+
+    Anything else, a lost thread (``resume_failed``) included, comes back as it was: callers treat
+    that one by starting a fresh thread."""
     try:
-        if not isinstance(ev, dict) or ev.get('type') != 'error' or ev.get('resume_failed'):
-            return ev
-        explained = explain(ev.get('content'), stderr_lines)
-    except Exception:  # noqa: BLE001 - rewording an error must never lose the error
-        return ev
-    if not explained:
-        return ev
-    return {**ev, 'content': explained}
+        better = _replacement(ev, stderr_lines)
+    except Exception:  # noqa: BLE001 - rewording must never swallow the base_query error
+        better = None
+    return {**ev, 'content': better} if better else ev
 
 
 def install() -> bool:
-    """Wrap ``ClaudeSDK.query`` once (calling again is harmless). A qualified trial profile keeps the SDK wording."""
-    import claude_sdk_engine as eng
+    """Wrap ``ClaudeSDK.query`` a single time; later calls do nothing. Trial profiles keep SDK text."""
+    import claude_sdk_engine
 
-    sdk_class = eng.ClaudeSDK
-    if getattr(sdk_class.query, _WRAPPED_FLAG, False):
+    engine_type = claude_sdk_engine.ClaudeSDK
+    base_query = engine_type.query
+    if getattr(base_query, _WRAPPED_FLAG, False):
         return True
-    inner_query = sdk_class.query
 
     async def query(self, prompt):
-        events = inner_query(self, prompt)
+        source = base_query(self, prompt)
         try:
-            async for ev in events:
+            async for event in source:
                 if getattr(self, 'trial_profile', None) is None:
-                    ev = rewrite(ev, getattr(self, '_stderr_tail', ()))
-                yield ev
+                    event = rewrite(event, getattr(self, '_stderr_tail', ()))
+                yield event
         finally:
-            await events.aclose()
+            await source.aclose()
 
     setattr(query, _WRAPPED_FLAG, True)
-    query.__wrapped__ = inner_query
-    sdk_class.query = query
+    query.__wrapped__ = base_query
+    engine_type.query = query
     return True

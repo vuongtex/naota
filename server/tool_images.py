@@ -11,14 +11,14 @@ of the brain and swapped for a single line holding the relative path and the `![
 chat shows inline, as `naota_generate_image` does. Anywhere else (internal callers, no brain,
 unknown or damaged data) the block passes through untouched."""
 
-import base64
 import os
 import re
-import time
-import uuid
-from contextlib import contextmanager
+from base64 import b64decode
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from pathlib import Path
+from time import strftime
+from uuid import uuid4
 
 SUBDIR = 'tool-images'
 # A full-page screenshot weighs a few MB; anything heavier is no preview.
@@ -54,23 +54,20 @@ def current() -> tuple[str, str]:
 
 
 def _image_type(raw: bytes) -> str:
-    found = next((ext for magic, ext in _MAGIC_PREFIXES.items() if raw.startswith(magic)), '')
-    if not found and raw[:4] == b'RIFF' and raw[8:12] == b'WEBP':
-        found = 'webp'
-    return found
+    for magic, ext in _MAGIC_PREFIXES.items():
+        if raw.startswith(magic):
+            return ext
+    is_webp = raw[:4] == b'RIFF' and raw[8:12] == b'WEBP'
+    return 'webp' if is_webp else ''
 
 
 def _attachments_folder(vault: Path) -> Path:
     """The brain's attachments folder ("attachments", "Attachments", "05 - Attachments"), as image_gen finds it."""
-    try:
+    entries = []
+    with suppress(OSError):
         entries = sorted(os.listdir(vault))
-    except OSError:
-        entries = []
-    for entry in entries:
-        candidate = vault / entry
-        if _ATTACHMENTS_NAME_RE.match(entry.strip()) and candidate.is_dir():
-            return candidate
-    return vault / 'attachments'
+    matching = (vault / entry for entry in entries if _ATTACHMENTS_NAME_RE.match(entry.strip()))
+    return next((folder for folder in matching if folder.is_dir()), vault / 'attachments')
 
 
 def _tool_slug(tool: str) -> str:
@@ -90,21 +87,30 @@ def _encoded_payload(block) -> str:
 
 def _decoded(block) -> bytes:
     """Raw bytes of an acceptable image block; b"" when there are none or too many."""
-    payload = _encoded_payload(block)
-    try:
-        raw = base64.b64decode(''.join(payload.split()), validate=True)
-    except ValueError:  # binascii.Error is a ValueError
-        raw = b''
+    raw = b''
+    with suppress(ValueError):  # binascii.Error is a ValueError
+        raw = b64decode(''.join(_encoded_payload(block).split()), validate=True)
     return raw if len(raw) <= MAX_BYTES else b''
 
 
 def _store(folder: Path, target: Path, raw: bytes) -> bool:
-    try:
+    """Write the image; False when the brain cannot be written, so the block stays as it was."""
+    with suppress(OSError):
         os.makedirs(folder, exist_ok=True)
         target.write_bytes(raw)
-    except OSError:  # unwritable brain: leave the block as it was
-        return False
-    return True
+        return True
+    return False
+
+
+def _saved_note(brain: Path, target: Path, tool: str, byte_count: int) -> str:
+    relative = os.path.relpath(target, brain).replace(os.sep, '/')
+    alt_text = 'screenshot' if 'screenshot' in tool.lower() else 'image'
+    size_kb = max(1, byte_count // 1024)
+    shown = f'put ![{alt_text}]({relative}) in your reply'
+    return (
+        f'[Image from this tool saved in the brain: {relative} ({size_kb} KB). The owner sees it '
+        f'only if you show it: {shown}. To look at it yourself, open {target}]'
+    )
 
 
 def note_for(block: object) -> str | None:
@@ -113,19 +119,12 @@ def note_for(block: object) -> str | None:
     raw = _decoded(block) if vault else b''
     ext = _image_type(raw) if raw else ''
     brain = Path(vault)
+    note = None
     # Never create a brain folder that does not exist.
-    if ext == '' or not brain.is_dir():
-        return None
-    folder = _attachments_folder(brain).joinpath(SUBDIR)
-    stamp = time.strftime('%Y%m%d-%H%M%S')
-    target = folder / f'{_tool_slug(tool)}-{stamp}-{uuid.uuid4().hex[:6]}.{ext}'
-    if not _store(folder, target, raw):
-        return None
-    relative = os.path.relpath(target, brain).replace(os.sep, '/')
-    alt_text = 'screenshot' if 'screenshot' in tool.lower() else 'image'
-    size_kb = max(1, len(raw) // 1024)
-    return (
-        f'[Image from this tool saved in the brain: {relative} ({size_kb} KB). The owner sees it '
-        f'only if you show it: put ![{alt_text}]({relative}) in your reply. '
-        f'To look at it yourself, open {target}]'
-    )
+    if ext and brain.is_dir():
+        folder = _attachments_folder(brain).joinpath(SUBDIR)
+        name = f'{_tool_slug(tool)}-{strftime("%Y%m%d-%H%M%S")}-{uuid4().hex[:6]}.{ext}'
+        target = folder / name
+        if _store(folder, target, raw):
+            note = _saved_note(brain, target, tool, len(raw))
+    return note

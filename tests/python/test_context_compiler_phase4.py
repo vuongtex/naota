@@ -8,15 +8,6 @@ from datetime import datetime, timedelta, timezone
 
 import context_compiler
 from capability_registry import CapabilityRegistry
-from context_compiler import (
-    CORE_CONTRACT,
-    CompileRequest,
-    ContextCompiler,
-    ContextItem,
-    DeterministicQualityGate,
-    GenericChatRenderer,
-    HeuristicTokenizer,
-)
 from context_runtime import ObserveRuntime
 
 # Pin the clock. The capsule includes the current time, so when it is compiled also feeds the
@@ -49,7 +40,7 @@ def route_def(kind, origin, effect='read', required_mode='readonly'):
 
 def build_registry(folder, extra=0):
     """Registry holding a calendar reader, a vault writer and `extra` unrelated tools."""
-    tools = [
+    catalog = [
         tool_def('calendar_list', 'Đọc lịch hôm nay', DATE_SCHEMA),
         tool_def('vault_write', 'Ghi note vào vault'),
     ]
@@ -59,10 +50,10 @@ def build_registry(folder, extra=0):
     }
     for n in range(extra):
         filler = f'irrelevant_{n:04d}'
-        tools.append(tool_def(filler, f'Unrelated synthetic capability {n}'))
+        catalog.append(tool_def(filler, f'Unrelated synthetic capability {n}'))
         routes[filler] = route_def('plugin', f'p{n}')
     reg = CapabilityRegistry(folder)
-    reg.refresh_tools('brain-a', tools, routes)
+    reg.refresh_tools('brain-a', catalog, routes)
     reg.refresh_model_profile('groq', 'model-a', 'api', True, {'observed': True})
     return reg
 
@@ -80,7 +71,7 @@ DEFAULT_REQUEST = dict(
 
 
 def make_request(**changes):
-    return CompileRequest(**{**DEFAULT_REQUEST, **changes})
+    return context_compiler.CompileRequest(**{**DEFAULT_REQUEST, **changes})
 
 
 def pick(reg, name='calendar_list'):
@@ -100,13 +91,13 @@ def fits(report):
 def test_core_contract_is_small_and_provider_independent(tmp_path):
     fixture = ROOT / 'tests/fixtures/context_compiler_contract.json'
     contract = json.loads(fixture.read_text(encoding='utf-8'))
-    assert len(CORE_CONTRACT) < 1800
+    assert len(context_compiler.CORE_CONTRACT) < 1800
     for wanted in contract['required_terms']:
-        assert wanted in CORE_CONTRACT
+        assert wanted in context_compiler.CORE_CONTRACT
     for banned in contract['forbidden_terms']:
-        assert banned not in CORE_CONTRACT
+        assert banned not in context_compiler.CORE_CONTRACT
 
-    compiler = ContextCompiler(build_registry(tmp_path))
+    compiler = context_compiler.ContextCompiler(build_registry(tmp_path))
     for provider in contract['providers']:
         outcome = compiler.compile_shadow(
             make_request(provider=provider, model=f'{provider}-model'), NOTHING_SELECTED
@@ -117,7 +108,7 @@ def test_core_contract_is_small_and_provider_independent(tmp_path):
 
 
 def test_fast_capsule_has_source_map_and_is_within_final_budget(tmp_path):
-    outcome = ContextCompiler(build_registry(tmp_path)).compile_shadow(
+    outcome = context_compiler.ContextCompiler(build_registry(tmp_path)).compile_shadow(
         make_request(), NOTHING_SELECTED
     )
     capsule, report = outcome.capsule, outcome.trace_report
@@ -134,25 +125,29 @@ def test_fast_capsule_has_source_map_and_is_within_final_budget(tmp_path):
 
 
 def test_renderer_adapter_is_counted_after_final_render(tmp_path):
-    class TextFormatRenderer(GenericChatRenderer):
+    class TextFormatRenderer(context_compiler.GenericChatRenderer):
         revision = 'provider-demo-v1'
 
-        def render(self, system, user, tools):
-            rendered = super().render(system, user, tools)
-            rendered['response_format'] = {'type': 'text'}
-            return rendered
+        def render(self, *parts):
+            payload = super().render(*parts)
+            payload['response_format'] = {'type': 'text'}
+            return payload
 
-    compiler = ContextCompiler(build_registry(tmp_path), renderer=TextFormatRenderer())
+    compiler = context_compiler.ContextCompiler(
+        build_registry(tmp_path), renderer=TextFormatRenderer()
+    )
     outcome = compiler.compile_shadow(make_request(), NOTHING_SELECTED)
     assert outcome.status == 'compiled'
     assert outcome.trace_report['renderer_revision'] == 'provider-demo-v1'
-    recount = HeuristicTokenizer('groq', 'model-a').count_rendered(outcome.capsule.rendered_request)
+    recount = context_compiler.HeuristicTokenizer('groq', 'model-a').count_rendered(
+        outcome.capsule.rendered_request
+    )
     assert recount.input_tokens == outcome.trace_report['estimated_input_tokens']
 
 
 def test_tool_capsule_uses_exact_selected_schema_only(tmp_path):
     reg = build_registry(tmp_path)
-    outcome = ContextCompiler(reg).compile_shadow(make_request(), pick(reg))
+    outcome = context_compiler.ContextCompiler(reg).compile_shadow(make_request(), pick(reg))
     capsule, report = outcome.capsule, outcome.trace_report
     assert outcome.status == 'compiled'
     assert capsule.path == 'tool'
@@ -172,7 +167,7 @@ def test_required_items_too_large_returns_explicit_failure_not_silent_trim(tmp_p
         'tiny', 'tiny-model', 'api', True, {'max_input_tokens': 120, 'reserved_output_tokens': 50}
     )
     oversized = make_request(provider='tiny', model='tiny-model', objective='x' * 5000)
-    outcome = ContextCompiler(reg).compile_shadow(oversized, NOTHING_SELECTED)
+    outcome = context_compiler.ContextCompiler(reg).compile_shadow(oversized, NOTHING_SELECTED)
     assert outcome.status == 'required_items_too_large'
     assert outcome.capsule is None
     assert outcome.trace_report['preflight_decision'] == 'would_reject'
@@ -182,7 +177,9 @@ def test_irrelevant_capabilities_do_not_change_capsule_or_tokens(tmp_path):
     outcomes = []
     for folder, extra in (('base', 0), ('large', 400)):
         reg = build_registry(tmp_path / folder, extra=extra)
-        outcomes.append(ContextCompiler(reg).compile_shadow(make_request(), pick(reg)))
+        outcomes.append(
+            context_compiler.ContextCompiler(reg).compile_shadow(make_request(), pick(reg))
+        )
     lean, padded = outcomes
     assert lean.capsule.capsule_hash == padded.capsule.capsule_hash
     lean_report, padded_report = lean.trace_report, padded.trace_report
@@ -205,7 +202,7 @@ def test_budget_explains_excluded_schema(tmp_path):
     request = make_request(
         task_id='t2', step_id='s2', brain='brain-b', provider='tiny', model='budgeted'
     )
-    outcome = ContextCompiler(reg).compile_shadow(
+    outcome = context_compiler.ContextCompiler(reg).compile_shadow(
         request, {'selected': [{'capability_id': huge_id}]}
     )
     report = outcome.trace_report
@@ -216,7 +213,7 @@ def test_budget_explains_excluded_schema(tmp_path):
 
 
 def test_quality_gate_baselines_legacy_output_without_changing_it():
-    gate = DeterministicQualityGate()
+    gate = context_compiler.DeterministicQualityGate()
 
     def judge(answer, channel='dashboard', **extra):
         return gate.evaluate('q', answer, channel, **extra)
@@ -233,8 +230,8 @@ def test_quality_gate_baselines_legacy_output_without_changing_it():
 
 def test_compiler_and_quality_trace_are_metadata_only(tmp_path):
     folder = tmp_path / 'runtime'
-    runtime = ObserveRuntime(folder, settings_reader=lambda: SHADOW_SETTINGS)
-    trace = runtime.start_turn('sid', 'brain-a', 'dashboard')
+    observer = ObserveRuntime(folder, settings_reader=lambda: SHADOW_SETTINGS)
+    trace = observer.start_turn('sid', 'brain-a', 'dashboard')
     private = 'PRIVATE OBJECTIVE MUST NOT PERSIST'
     compiler_meta = dict(
         status='compiled',
@@ -247,10 +244,10 @@ def test_compiler_and_quality_trace_are_metadata_only(tmp_path):
         preflight_decision='would_allow',
     )
     quality_meta = dict(status='pass', reason_codes=[], confidence=0.9, response_chars=len(private))
-    runtime.record_compiler_shadow(trace, compiler_meta)
-    runtime.record_quality_shadow(trace, quality_meta)
-    runtime.finish(trace)
-    runtime.close()
+    observer.record_compiler_shadow(trace, compiler_meta)
+    observer.record_quality_shadow(trace, quality_meta)
+    observer.finish(trace)
+    observer.close()
     database = folder / 'runtime.db'
     assert private.encode() not in database.read_bytes()
     query = 'SELECT event_type FROM runtime_events WHERE task_id=? ORDER BY seq'
@@ -260,19 +257,19 @@ def test_compiler_and_quality_trace_are_metadata_only(tmp_path):
 
 
 def test_tokenizer_counts_final_rendered_payload_and_runtime_calibrates(tmp_path):
-    guess = HeuristicTokenizer('groq', 'model-a', chars_per_token=3.0).count_request(
-        'system', 'user', [{'name': 'tool'}]
-    )
+    guess = context_compiler.HeuristicTokenizer(
+        'groq', 'model-a', chars_per_token=3.0
+    ).count_request('system', 'user', [{'name': 'tool'}])
     assert guess.input_tokens >= guess.system_tokens + guess.user_tokens
 
-    runtime = ObserveRuntime(tmp_path, settings_reader=lambda: SHADOW_SETTINGS)
-    trace = runtime.start_turn('sid', 'brain', 'dashboard')
-    runtime.set_route(trace, 'groq', 'model-a')
-    runtime.observe_payload(
+    observer = ObserveRuntime(tmp_path, settings_reader=lambda: SHADOW_SETTINGS)
+    trace = observer.start_turn('sid', 'brain', 'dashboard')
+    observer.set_route(trace, 'groq', 'model-a')
+    observer.observe_payload(
         trace, [{'role': 'user', 'content': 'x' * 300}], provider='groq', model='model-a'
     )
-    runtime.record_usage(trace, 120, 10)
-    calibration = runtime.token_estimate_stats('groq', 'model-a')
+    observer.record_usage(trace, 120, 10)
+    calibration = observer.token_estimate_stats('groq', 'model-a')
     assert calibration['samples'] == 1
     assert calibration['median_abs_pct_error'] >= 0
 
@@ -294,7 +291,7 @@ def test_unresolved_conflicts_are_surfaced_not_silently_merged(tmp_path):
     """
 
     def fact(item_id, text, where, rival):
-        return ContextItem(
+        return context_compiler.ContextItem(
             item_id,
             'memory_fact',
             text,
@@ -309,7 +306,7 @@ def test_unresolved_conflicts_are_surfaced_not_silently_merged(tmp_path):
             conflicts_with=(rival,),
         )
 
-    request = CompileRequest(
+    request = context_compiler.CompileRequest(
         task_id='t',
         step_id='s',
         objective='giá sỉ bao nhiêu',
@@ -322,7 +319,7 @@ def test_unresolved_conflicts_are_surfaced_not_silently_merged(tmp_path):
             fact('mem_b', 'Giá sỉ là 120k', 'file:b.md#L1', 'mem_a'),
         ),
     )
-    outcome = ContextCompiler(CapabilityRegistry(tmp_path / 'reg')).compile_shadow(
+    outcome = context_compiler.ContextCompiler(CapabilityRegistry(tmp_path / 'reg')).compile_shadow(
         request, NOTHING_SELECTED
     )
     assert outcome.status == 'compiled'
@@ -337,7 +334,7 @@ def test_unresolved_conflicts_are_surfaced_not_silently_merged(tmp_path):
 def test_quantitative_facts_need_evidence(tmp_path):
     """Spec 16.2. People act on numbers, so a number without a source is the riskiest thing to
     make up."""
-    gate = DeterministicQualityGate()
+    gate = context_compiler.DeterministicQualityGate()
     ref = 'evidence://task/t/step/s/ev_1'
     flag = 'quantitative_fact_without_evidence'
 

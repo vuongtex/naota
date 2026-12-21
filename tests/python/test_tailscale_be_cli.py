@@ -1,20 +1,21 @@
-"""Run by launchd, the binary inside Tailscale.app has to be told to behave as the CLI.
+"""Under launchd, the binary inside Tailscale.app must be asked to act as the CLI.
 
-    python tests/run.py tailscale_be_cli      (no network)
+Run offline with: python tests/run.py tailscale_be_cli
 
-Seen on macOS with Naota installed as a LaunchAgent: Remote access reported "Tailscale not
-signed in or stopped" while Tailscale.app was running. With no `tailscale` on PATH Naota falls
-back to /Applications/Tailscale.app/Contents/MacOS/Tailscale, and that binary only acts as the
-CLI from a terminal or when TAILSCALE_BE_CLI=1. Started by launchd it tried to open the GUI and
-printed no JSON at all.
+Reported on macOS with Naota installed as a LaunchAgent: Remote access said "Tailscale not
+signed in or stopped" while Tailscale.app was plainly running. When PATH has no `tailscale`,
+Naota falls back to /Applications/Tailscale.app/Contents/MacOS/Tailscale, and that binary only
+behaves as the CLI from a terminal or with TAILSCALE_BE_CLI=1. Launched by launchd it tried to
+bring up the GUI instead and printed no JSON.
 
-The stand-in binary below mimics that (JSON only when TAILSCALE_BE_CLI=1). What is checked:
-  1. tailscale_info still reads the real state although the server's environment lacks the
-     variable.
-  2. The variable does not linger in the server's own environment afterwards.
+The fake binary written below copies that behaviour (JSON only when TAILSCALE_BE_CLI=1). The
+checks:
+  1. tailscale_info still reads the real state even though the server's environment does not
+     carry the variable.
+  2. The variable is not left behind in the server's own environment.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401  (server/ on sys.path, test switches on)
 import os
 import sys
 import tempfile
@@ -23,9 +24,9 @@ from pathlib import Path
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-ts-be-cli-'))
 os.environ.pop('TAILSCALE_BE_CLI', None)
 
-import remote_tunnel as rt  # noqa: E402
+import remote_tunnel  # noqa: E402
 
-failed_names = []
+failures = []
 GUI_REFUSAL = (
     "The Tailscale GUI failed to start: The operation couldn't be completed. "
     '(Tailscale.CLIError error 3.)'
@@ -33,54 +34,51 @@ GUI_REFUSAL = (
 
 
 def check(name, passed, detail=''):
-    if passed:
-        print('ok   ' + name)
-        return
-    print('FAIL ' + name + (f'  [{detail}]' if detail else ''))
-    failed_names.append(name)
+    line = ('ok   ' if passed else 'FAIL ') + name
+    if not passed:
+        failures.append(name)
+        if detail:
+            line += f'  [{detail}]'
+    print(line)
 
 
-def write_standin(folder):
-    """Write a fake Tailscale binary: it refuses like the GUI unless the variable is set, and
-    then prints status JSON for one node."""
-    script = '\n'.join(
-        [
-            f'#!{sys.executable}',
-            'import json, os, sys',
-            'node = {"DNSName": "mac.tail1234.ts.net.", "TailscaleIPs": ["100.64.0.7"]}',
-            'if os.environ.get("TAILSCALE_BE_CLI") != "1":',
-            f'    print({GUI_REFUSAL!r})',
-            '    sys.exit(1)',
-            'print(json.dumps({"BackendState": "Running", "Self": node}))',
-            '',
-        ]
-    )
-    target = Path(folder) / 'Tailscale'
-    target.write_text(script)
-    target.chmod(0o755)
-    return target
+FAKE_TAILSCALE_LINES = [
+    f'#!{sys.executable}',
+    'import json, os, sys',
+    'node = {"DNSName": "mac.tail1234.ts.net.", "TailscaleIPs": ["100.64.0.7"]}',
+    'if os.environ.get("TAILSCALE_BE_CLI") != "1":',
+    f'    print({GUI_REFUSAL!r})',
+    '    sys.exit(1)',
+    'print(json.dumps({"BackendState": "Running", "Self": node}))',
+    '',
+]
 
 
-app_binary = write_standin(tempfile.mkdtemp(prefix='naota-ts-app-'))
+def write_fake_tailscale(folder):
+    """Create the fake app binary: a GUI-style refusal without the variable, status JSON with it."""
+    binary = Path(folder) / 'Tailscale'
+    binary.write_text('\n'.join(FAKE_TAILSCALE_LINES))
+    binary.chmod(0o755)
+    return binary
 
-if os.name != 'nt':
-    status = rt.tailscale_info(str(app_binary))
+
+app_binary = write_fake_tailscale(tempfile.mkdtemp(prefix='naota-ts-app-'))
+
+if os.name == 'nt':
+    print('skip: the fake binary needs a POSIX shebang')
+else:
+    info = remote_tunnel.tailscale_info(str(app_binary))
     check(
-        'the app binary answers as the CLI: backend Running',
-        status.get('backend') == 'Running',
-        status,
+        'the app binary answers as the CLI: backend Running', info.get('backend') == 'Running', info
     )
     check(
         'DNS name and IP read',
-        (status.get('dns_name'), status.get('ip')) == ('mac.tail1234.ts.net', '100.64.0.7'),
-        status,
+        (info.get('dns_name'), info.get('ip')) == ('mac.tail1234.ts.net', '100.64.0.7'),
+        info,
     )
     check("the server's own environment is untouched", 'TAILSCALE_BE_CLI' not in os.environ)
-else:
-    print('skip: the fake binary needs a POSIX shebang')
 
-print()
-if failed_names:
-    print(f'{len(failed_names)} FAILED')
+if failures:
+    print(f'\n{len(failures)} FAILED')
     raise SystemExit(1)
-print('all ok')
+print('\nall ok')

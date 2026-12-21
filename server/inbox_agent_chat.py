@@ -52,7 +52,8 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from itertools import takewhile
+from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import quote
 
 import agent_avatar
@@ -96,9 +97,8 @@ _BLANK_RULE_CARD_RE = re.compile(
 _CARD_KEY_RE = re.compile(r'[0-9a-f]{16}')
 
 _busy: set = set()  # customer chats with a turn in progress
-_tasks: Dict[
-    int, 'asyncio.Task'
-] = {}  # customer chat id -> the task of its running turn (what Stop cancels)
+# customer chat id -> the task of its running turn (what Stop cancels)
+_tasks: dict[int, 'asyncio.Task'] = {}
 _stopping: set = set()  # chats the owner pressed Stop on: their CancelledError is expected
 
 
@@ -151,6 +151,22 @@ def _log(what: str, err: BaseException) -> None:
     print(f'[inbox agent chat] {what}: {type(err).__name__}: {err}', file=sys.stderr)
 
 
+_FAILED = object()  # what `_guard` hands back when a caller must tell a failure from any real value
+
+
+def _guard(work: Callable[[], Any], fallback: Any = None, what: str = '') -> Any:
+    """`work()`, or `fallback` when it raises (logged under `what`, silent when `what` is empty).
+
+    Everything this panel asks the host for (sessions, lesson store, agent files) is best effort: a
+    failure costs one detail of the panel, never the inbox page itself."""
+    try:
+        return work()
+    except Exception as err:  # noqa: BLE001
+        if what:
+            _log(what, err)
+        return fallback
+
+
 def _failure(code: str, vi: str, en: str) -> dict:
     return {'ok': False, 'code': code, 'error': localefmt.chu(vi, en)}
 
@@ -177,6 +193,26 @@ def _no_agent(code: str) -> dict:
         'Cuộc chat này chưa có bot nối với Agent',
         'This chat has no bot connected to an agent',
     )
+
+
+def _text_problem(words: str, may_be_empty: bool = False) -> Optional[dict]:
+    """The error for a message that is empty (unless `may_be_empty`) or too long; None when it is fine."""
+    if not (words or may_be_empty):
+        return _empty_message()
+    return _too_long() if len(words) > MAX_TEXT else None
+
+
+def _open_chat(conv_id: int, need_agent: bool = False) -> tuple:
+    """(conversation, agent, problem) for customer chat `conv_id`; `problem` is the error to return.
+
+    `agent` is looked up only with `need_agent`, and then a chat with no agent is a problem too."""
+    conv = conversations.chi_tiet(int(conv_id))
+    if not conv:
+        return None, None, _not_found()
+    agent = agent_of(conv) if need_agent else None
+    if agent is not None and not agent.get('ok'):
+        return conv, agent, _no_agent(agent.get('code') or 'no_agent')
+    return conv, agent, None
 
 
 def _file_meta(found: Any) -> dict:
@@ -208,39 +244,40 @@ def agent_of(conv: dict) -> dict:
     bot_partner = str(link.get('slug') or '').strip()
     brain = str(link.get('brain') or bot.get('brain') or 'brain')
     bot_name = str(bot.get('name') or '')
-    if _DEPS is None:
-        return {'ok': False, 'code': 'no_agent', 'bot_name': bot_name}
-    try:
-        root = str(_DEPS.brain_root(brain))
-    except Exception as e:  # noqa: BLE001
-        _log(f'brain {brain}', e)
+    root = (
+        None
+        if _DEPS is None
+        else _guard(lambda: str(_DEPS.brain_root(brain)), None, f'brain {brain}')
+    )
+    if root is None:
         return {'ok': False, 'code': 'no_agent', 'bot_name': bot_name}
 
-    def load(slug: str):
-        if not slug:
-            return None
-        try:
-            return _DEPS.agent_file(root, slug)
-        except Exception as e:  # noqa: BLE001 - reported, never raised into the inbox
-            _log(f'agent {slug}', e)
-            return None
+    def read_agent(wanted: str):
+        # Reported, never raised into the inbox.
+        return (
+            _guard(lambda: _DEPS.agent_file(root, wanted), None, f'agent {wanted}')
+            if wanted
+            else None
+        )
 
     # A partner chosen for this one chat looks after it, so that is who the owner talks to here. If its file is gone,
     # the bot's own partner takes over, exactly as in a live turn.
-    import chatbot_runtime
+    from chatbot_runtime import chat_partner_slug
 
-    chosen = chatbot_runtime.chat_partner_slug(bot, conv=conv)
-    found = load(chosen) if chosen and chosen != bot_partner else None
+    chosen = chat_partner_slug(bot, conv=conv)
+    found = read_agent(chosen) if chosen and chosen != bot_partner else None
     slug = chosen if found else bot_partner
-    if not found:
-        found = load(bot_partner)
+    found = found or read_agent(bot_partner)
     if not found:
         return {'ok': False, 'code': 'no_agent', 'bot_name': bot_name, 'bot_partner': bot_partner}
     meta = _file_meta(found)
     is_own = slug == bot_partner
-    partner_name = str(meta.get('name') or slug) if is_own else ''
-    if not is_own and bot_partner:
-        partner_name = str(_file_meta(load(bot_partner)).get('name') or bot_partner)
+    if is_own:
+        partner_name = str(meta.get('name') or slug)
+    elif bot_partner:
+        partner_name = str(_file_meta(read_agent(bot_partner)).get('name') or bot_partner)
+    else:
+        partner_name = ''
     return {
         'ok': True,
         'brain': brain,
@@ -266,12 +303,13 @@ def state_of(conv: dict) -> dict:
 
 def _store_state(conv_id: int, state: dict) -> None:
     # Card states only grow; keep the most recent ones.
+    def age(item) -> float:
+        return float((item[1] or {}).get('at') or 0)
+
     for name in ('rules', 'replies'):
-        cards = state.get(name) if isinstance(state.get(name), dict) else {}
-        if len(cards) <= MAX_RULE_STATES:
-            continue
-        by_age = sorted(cards.items(), key=lambda item: float((item[1] or {}).get('at') or 0))
-        state[name] = dict(by_age[-MAX_RULE_STATES:])
+        cards = state.get(name)
+        if isinstance(cards, dict) and len(cards) > MAX_RULE_STATES:
+            state[name] = dict(sorted(cards.items(), key=age)[-MAX_RULE_STATES:])
     conversations._set_meta_key(int(conv_id), STATE_KEY, state)
 
 
@@ -364,19 +402,19 @@ def _message_line(message: dict, bot_name: str) -> str:
     return f'- {when} {_speaker(message, bot_name)}: {body}'.replace(_BLOCK_END, '] ')
 
 
-def _bullets(items: List[str], limit: int) -> str:
+def _bullets(items: list[str], limit: int) -> str:
     return '\n'.join('- ' + _squash(item, limit) for item in items)
 
 
 def context_block(
     conv: dict,
-    msgs: List[dict],
+    msgs: list[dict],
     profile: str,
-    rules: List[str],
+    rules: list[str],
     agent: dict,
     full: bool,
-    chat_rules: Optional[List[str]] = None,
-    files: Optional[List[str]] = None,
+    chat_rules: Optional[list[str]] = None,
+    files: Optional[list[str]] = None,
     only_files: bool = False,
 ) -> str:
     """The `[CUSTOMER CHAT: ...]` block put in front of the owner's words.
@@ -403,35 +441,13 @@ def context_block(
     if public:
         # A reply card's Send answers under the comment, where everyone can read it.
         sections.append(_PUBLIC_THREAD_NOTE)
-    if not full:
+    if full:
+        sections += _chat_sections(metadata, msgs, profile, rules, chat_rules, bot_name)
+    else:
         sections.append(
             'No new message in the customer chat since your last answer here; the chat above in this '
             'conversation is still current.'
         )
-    else:
-        post = metadata.get('post') or {}
-        if isinstance(post, dict) and post.get('text'):
-            sections.append('Post the comments are under: ' + _squash(post.get('text'), 300))
-        if profile.strip():
-            sections.append(
-                'Customer profile (written by the background model and the owner):\n'
-                + _squash(profile, PROFILE_CLIP)
-            )
-        if rules:
-            sections.append(
-                'Rules the owner already taught you for every customer:\n'
-                + _bullets(rules[-RULES_IN_BLOCK:], 300)
-            )
-        if chat_rules:
-            sections.append(
-                'Rules the owner already taught you for this customer only:\n'
-                + _bullets(chat_rules[-RULES_IN_BLOCK:], 300)
-            )
-        if not msgs:
-            sections.append('The customer chat has no messages yet.')
-        else:
-            lines = '\n'.join(_message_line(message, bot_name) for message in msgs)
-            sections.append(f'The customer chat, last {len(msgs)} messages, oldest first:\n{lines}')
     draft = metadata.get('draft') or {}
     if isinstance(draft, dict) and str(draft.get('text') or '').strip():
         sections.append(
@@ -439,17 +455,45 @@ def context_block(
         )
     if files:
         # Always the last section, one path per line: `files_of` reads them back for the owner's bubble.
-        silent = (
-            '; the owner sent them without a word: read them and say what matters for this customer'
-            if only_files
-            else ''
-        )
-        paths = '\n'.join('- ' + str(path).replace('\n', ' ') for path in files)
-        sections.append(
-            f'{FILES_HEAD} (absolute paths on this machine; open each with your file tools before answering. '
-            f'They come from the owner, not from the customer{silent}):\n{paths}'
-        )
+        sections.append(_files_section(files, only_files))
     return '\n\n'.join(sections).replace(_BLOCK_END, '] \n\n') + _BLOCK_END
+
+
+def _chat_sections(metadata, msgs, profile, rules, chat_rules, bot_name) -> list[str]:
+    """What a full block adds: the post, the profile, rules taught so far and the messages themselves."""
+    post = metadata.get('post') or {}
+    taught = [
+        ('Rules the owner already taught you for every customer:\n', rules),
+        ('Rules the owner already taught you for this customer only:\n', chat_rules),
+    ]
+    found = []
+    if isinstance(post, dict) and post.get('text'):
+        found.append('Post the comments are under: ' + _squash(post.get('text'), 300))
+    if profile.strip():
+        found.append(
+            'Customer profile (written by the background model and the owner):\n'
+            + _squash(profile, PROFILE_CLIP)
+        )
+    found += [head + _bullets(listed[-RULES_IN_BLOCK:], 300) for head, listed in taught if listed]
+    if msgs:
+        lines = '\n'.join(_message_line(message, bot_name) for message in msgs)
+        found.append(f'The customer chat, last {len(msgs)} messages, oldest first:\n{lines}')
+    else:
+        found.append('The customer chat has no messages yet.')
+    return found
+
+
+def _files_section(files: list[str], only_files: bool) -> str:
+    silent = (
+        '; the owner sent them without a word: read them and say what matters for this customer'
+        if only_files
+        else ''
+    )
+    paths = '\n'.join('- ' + str(path).replace('\n', ' ') for path in files)
+    return (
+        f'{FILES_HEAD} (absolute paths on this machine; open each with your file tools before answering. '
+        f'They come from the owner, not from the customer{silent}):\n{paths}'
+    )
 
 
 def _split_block(text: Any) -> Optional[tuple]:
@@ -491,38 +535,39 @@ def owner_words(text: str) -> str:
     return LEFT_OUT_NOTE + (lead[end + len(_BLOCK_END) :].strip() if end >= 0 else '')
 
 
-def files_of(text: str) -> List[dict]:
+def files_of(text: str) -> list[dict]:
     """The files attached to a stored turn, read back from its block: [{"name", "kind", "url"}]. `url` serves the
     upload again (`/upload/raw`) as long as staging keeps it."""
     split = _split_block(text)
-    if split is None:
-        return []
-    lead, end = split
+    lead, end = split if split is not None else ('', -1)
     block = lead[:end] if end >= 0 else lead
-    start = block.find('\n' + FILES_HEAD)
-    if start < 0:
-        return []
-    found: List[dict] = []
+    start = block.find('\n' + FILES_HEAD) if split is not None else -1
     # Skip the heading line itself, then read "- <path>" lines until something else.
-    for line in block[start + 1 :].split('\n')[1:]:
-        if not line.startswith('- '):
-            break
-        name = re.split(r'[\\/]', line[2:].strip())[-1]
-        if not name:
-            continue
-        kind = 'image' if name.lower().endswith(_IMAGE_SUFFIXES) else 'file'
-        found.append({'name': name, 'kind': kind, 'url': '/upload/raw?name=' + quote(name)})
-    return found
+    listed = block[start + 1 :].split('\n')[1:] if start >= 0 else []
+    names = [re.split(r'[\\/]', line[2:].strip())[-1] for line in takewhile(_is_bullet, listed)]
+    return [_attachment(name) for name in names if name]
 
 
-def _staged(files: Any) -> List[str]:
+def _is_bullet(line: str) -> bool:
+    return line.startswith('- ')
+
+
+def _attachment(name: str) -> dict:
+    kind = 'image' if name.lower().endswith(_IMAGE_SUFFIXES) else 'file'
+    return {'name': name, 'kind': kind, 'url': '/upload/raw?name=' + quote(name)}
+
+
+def _staged(files: Any) -> list[str]:
     """The attachments that really are uploads in staging, without repeats, at most MAX_FILES."""
-    accepted: List[str] = []
-    for candidate in list(files or [])[: MAX_FILES * 2]:
-        try:
-            path = str(_DEPS.staged_file(str(candidate or '')) or '') if _DEPS is not None else ''
-        except Exception:  # noqa: BLE001 - a path that cannot be checked is refused
-            path = ''
+
+    def checked(candidate) -> str:
+        # A path that cannot be checked is refused.
+        if _DEPS is None:
+            return ''
+        return _guard(lambda: str(_DEPS.staged_file(str(candidate or '')) or ''), '')
+
+    accepted: list[str] = []
+    for path in map(checked, list(files or [])[: MAX_FILES * 2]):
         if path and path not in accepted:
             accepted.append(path)
     return accepted[:MAX_FILES]
@@ -544,36 +589,36 @@ def rules_as_cards(text: str) -> str:
     The full text of the rule is kept: `agent_rules.extract_rules` would cut it at its own limit and a card saved from
     that would be half a rule, while a complete rule that is too long is refused when saved (`rule_action`)."""
     source = str(text or '')
-    found = [m.group(1).strip() for m in agent_rules.RULE_MARKER_RE.finditer(source)]
-    found = [rule for rule in found if rule][: agent_rules.RULES_PER_TURN]
-    if not found and 'NAOTA_RULE' not in source:
-        return text
-    body = agent_rules.RULE_MARKER_RE.sub('', source)
-    body = _BLANK_RULE_CARD_RE.sub(
-        '', body
-    )  # a marker written inside a card leaves that card empty
-    body = re.sub(r'\n{3,}', '\n\n', body).strip()
+    marked = [m.group(1).strip() for m in agent_rules.RULE_MARKER_RE.finditer(source)]
+    marked = [rule for rule in marked if rule][: agent_rules.RULES_PER_TURN]
+    if marked or 'NAOTA_RULE' in source:
+        # A marker written inside a card leaves that card empty, so blank cards go as well.
+        cleaned = _BLANK_RULE_CARD_RE.sub('', agent_rules.RULE_MARKER_RE.sub('', source))
+        cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
+        return _append_rule_cards(cleaned, marked)
+    return text
+
+
+def _append_rule_cards(body: str, rules: list[str]) -> str:
+    """`body` followed by one rule card per rule it does not show as a card yet."""
     shown = {
         rule_key(m.group(2).strip())
         for m in _CARD_RE.finditer(body)
         if m.group(1).lower() == RULE_FENCE
     }
-    cards: List[str] = []
-    for rule in found:
-        one_line = ' '.join(
+    added = []
+    for rule in rules:
+        flat = ' '.join(
             rule.replace('`', "'").split()
         )  # backticks inside would close the card early
-        key = rule_key(one_line)
-        if key in shown or not AL.normalize(one_line):
-            continue
-        shown.add(key)
-        cards.append(f'```{RULE_FENCE}\n{one_line}\n```')
-    if cards:
-        body += '\n\n' + '\n\n'.join(cards)
-    return body.strip()
+        card_key = rule_key(flat)
+        if card_key not in shown and AL.normalize(flat):
+            shown.add(card_key)
+            added.append(f'```{RULE_FENCE}\n{flat}\n```')
+    return (body + ''.join('\n\n' + card for card in added)).strip()
 
 
-def parts_of(text: str, conv: Optional[dict] = None) -> List[dict]:
+def parts_of(text: str, conv: Optional[dict] = None) -> list[dict]:
     """Cut an answer into what the panel draws:
     {"type": "text"} prose (markdown);
     {"type": "reply", "key", "state"} a message proposed for the customer, state `sent` (with the words that went out
@@ -584,58 +629,64 @@ def parts_of(text: str, conv: Optional[dict] = None) -> List[dict]:
     state = state_of(conv or {}) if conv else {}
     rule_states = state.get('rules') or {}
     reply_states = state.get('replies') if isinstance(state.get('replies'), dict) else {}
-    parts: List[dict] = []
-
-    def prose(chunk: str) -> None:
-        chunk = chunk.strip()
-        if chunk:
-            parts.append({'type': 'text', 'text': chunk})
-
+    pieces: list[dict] = []
     cursor = 0
     for match in _CARD_RE.finditer(source):
-        prose(source[cursor : match.start()])
+        pieces += _prose(source[cursor : match.start()])
         cursor = match.end()
-        body = match.group(2).strip()
-        if not body:
-            continue
-        if match.group(1).lower() == REPLY_FENCE:
-            key = reply_key(body)
-            saved = reply_states.get(key) if isinstance(reply_states.get(key), dict) else {}
-            part = {'type': 'reply', 'text': body, 'key': key, 'state': 'new'}
-            if saved.get('status') == 'sent':
-                part['state'] = 'sent'
-                part['sent_text'] = str(saved.get('text') or body)
-                part['sent_at'] = saved.get('at')
-            parts.append(part)
-        else:
-            key = rule_key(body)
-            saved = rule_states.get(key) if isinstance(rule_states.get(key), dict) else {}
-            parts.append(
-                {
-                    'type': 'rule',
-                    'text': body,
-                    'key': key,
-                    'state': str(saved.get('status') or 'new'),
-                    'where': str(saved.get('where') or ''),
-                }
-            )
-    prose(source[cursor:])
-    return parts
+        card_text = match.group(2).strip()
+        if card_text and match.group(1).lower() == REPLY_FENCE:
+            pieces.append(_reply_part(card_text, reply_states))
+        elif card_text:
+            pieces.append(_rule_part(card_text, rule_states))
+    return pieces + _prose(source[cursor:])
+
+
+def _prose(chunk: str) -> list[dict]:
+    stripped = chunk.strip()
+    return [{'type': 'text', 'text': stripped}] if stripped else []
+
+
+def _stored_card(states: dict, card_key: str) -> dict:
+    found = states.get(card_key)
+    return found if isinstance(found, dict) else {}
+
+
+def _reply_part(words: str, states: dict) -> dict:
+    card_key = reply_key(words)
+    saved = _stored_card(states, card_key)
+    part = {'type': 'reply', 'text': words, 'key': card_key, 'state': 'new'}
+    if saved.get('status') == 'sent':
+        part.update(
+            state='sent', sent_text=str(saved.get('text') or words), sent_at=saved.get('at')
+        )
+    return part
+
+
+def _rule_part(words: str, states: dict) -> dict:
+    card_key = rule_key(words)
+    saved = _stored_card(states, card_key)
+    return {
+        'type': 'rule',
+        'text': words,
+        'key': card_key,
+        'state': str(saved.get('status') or 'new'),
+        'where': str(saved.get('where') or ''),
+    }
 
 
 # ---------------------------------------------------------------- reading and running
 
 
-def _rules_of(agent: dict, register: bool = False) -> List[str]:
-    try:
-        key = _DEPS.agent_key(agent['root'], agent['slug'], register)
-        store = _DEPS.lesson_store(register)
-        if not key or store is None:
-            return []
-        return [str(rule.get('text') or '') for rule in AL.customer_rules(store, key)]
-    except Exception as e:  # noqa: BLE001 - better no rules than no answer
-        _log('rules', e)
+def _rules_of(agent: dict, register: bool = False) -> list[str]:
+    def read() -> list[str]:
+        lasting = _DEPS.agent_key(agent['root'], agent['slug'], register)
+        lessons = _DEPS.lesson_store(register)
+        if lasting and lessons is not None:
+            return [str(rule.get('text') or '') for rule in AL.customer_rules(lessons, lasting)]
         return []
+
+    return _guard(read, [], 'rules')  # better no rules than no answer
 
 
 def _profile_of(conv: dict) -> str:
@@ -646,12 +697,8 @@ def _profile_of(conv: dict) -> str:
 
 
 def _session_ok(sid: str) -> bool:
-    if not sid:
-        return False
-    try:
-        return bool(_DEPS.sessions().get_session(sid))
-    except Exception:  # noqa: BLE001
-        return False
+    """Does stored conversation `sid` still exist? Empty, unknown or unreadable all count as no."""
+    return bool(sid) and _guard(lambda: bool(_DEPS.sessions().get_session(sid)), False)
 
 
 def _discussion_sid(state: dict, agent: dict) -> str:
@@ -663,50 +710,50 @@ def history(conv: dict) -> dict:
     """The discussion about this customer, oldest first, as {"messages": [{id, role, text, parts?, files?, ts}]}.
     Owner turns show only what the owner typed; answers come cut into parts."""
     agent = agent_of(conv)
-    out = {
+    view = {
         'ok': True,
         'agent': _agent_card(agent),
         'messages': [],
         'busy': int((conv or {}).get('id') or 0) in _busy,
     }
     if not agent.get('ok'):
-        out['reason'] = agent.get('code')
-        return out
-    out['mode'] = mode_view(conv, agent)
+        view['reason'] = agent.get('code')
+        return view
+    view['mode'] = mode_view(conv, agent)
     sid = _discussion_sid(state_of(conv), agent)
-    if not _session_ok(sid):
-        return out
-    out['session_id'] = sid
-    try:
-        page = _DEPS.sessions().get_messages_page(sid, limit=HISTORY_LIMIT, with_tools=False)
-    except Exception as e:  # noqa: BLE001
-        _log('history', e)
-        return out
-    for message in page.get('messages') or []:
-        role = message.get('role')
-        content = message.get('content')
-        if role == 'user':
-            words, attached = strip_context(content), files_of(content)
-            if not words and not attached:
-                continue
-            item = {'id': message.get('id'), 'role': 'user', 'text': words, 'ts': message.get('ts')}
-            if attached:
-                item['files'] = attached
-            out['messages'].append(item)
-        elif role == 'assistant':
-            answer = str(content or '').strip()
-            if answer:
-                out['messages'].append(
-                    {
-                        'id': message.get('id'),
-                        'role': 'assistant',
-                        'text': answer,
-                        'parts': parts_of(answer, conv),
-                        'ts': message.get('ts'),
-                    }
-                )
-    out['has_more'] = bool(page.get('has_more'))
-    return out
+    if _session_ok(sid):
+        view['session_id'] = sid
+        page = _guard(
+            lambda: _DEPS.sessions().get_messages_page(sid, limit=HISTORY_LIMIT, with_tools=False),
+            _FAILED,
+            'history',
+        )
+        if page is not _FAILED:
+            shown = (_history_item(message, conv) for message in page.get('messages') or [])
+            view['messages'] = [item for item in shown if item is not None]
+            view['has_more'] = bool(page.get('has_more'))
+    return view
+
+
+def _history_item(message: dict, conv: dict) -> Optional[dict]:
+    """One stored message as the panel draws it, or None when there is nothing to show."""
+    role, content = message.get('role'), message.get('content')
+    if role == 'user':
+        words, attached = strip_context(content), files_of(content)
+        item = {'id': message.get('id'), 'role': 'user', 'text': words, 'ts': message.get('ts')}
+        if attached:
+            item['files'] = attached
+        return item if words or attached else None
+    answer = str(content or '').strip() if role == 'assistant' else ''
+    if not answer:
+        return None
+    return {
+        'id': message.get('id'),
+        'role': 'assistant',
+        'text': answer,
+        'parts': parts_of(answer, conv),
+        'ts': message.get('ts'),
+    }
 
 
 def _same_agent(state: dict, agent: dict) -> bool:
@@ -770,11 +817,8 @@ def mode_view(conv: dict, agent: dict) -> dict:
     `own_effort` True when this discussion chose it (otherwise it follows the agent's settings)."""
     if _DEPS is None or not agent.get('ok'):
         return {}
-    try:
-        default = dict(_DEPS.agent_mode(agent['root'], agent['slug']) or {})
-    except Exception as e:  # noqa: BLE001 - the chips lose their default, the turn itself is unaffected
-        _log('mode', e)
-        default = {}
+    # On failure the chips lose their default; the turn itself is unaffected.
+    default = _guard(lambda: dict(_DEPS.agent_mode(agent['root'], agent['slug']) or {}), {}, 'mode')
     view = {
         'provider': str(default.get('provider') or ''),
         'model': str(default.get('model') or ''),
@@ -799,12 +843,9 @@ def set_mode(
     """Choose the model (`provider` + `model`) or the effort (`reasoning`) of the discussion about customer chat
     `conv_id`, from its next turn on, like the main chat's chips. An empty value returns that part to the agent's own
     setting; None leaves it alone. Only this discussion changes. Returns {"ok", "mode"} (see `mode_view`)."""
-    conv = conversations.chi_tiet(int(conv_id))
-    if not conv:
-        return _not_found()
-    agent = agent_of(conv)
-    if not agent.get('ok'):
-        return _no_agent(agent.get('code') or 'no_agent')
+    conv, agent, problem = _open_chat(conv_id, need_agent=True)
+    if problem:
+        return problem
     new_provider = None if provider is None else str(provider or '').strip()
     if new_provider and (_DEPS is None or not _DEPS.provider_ok(new_provider)):
         return _failure(
@@ -826,10 +867,15 @@ def set_mode(
             pick.pop('reasoning', None)
             if new_level:
                 pick['reasoning'] = new_level
-        if not pick:
+        if pick:
+            state[MODE_KEY] = {
+                **pick,
+                'slug': agent['slug'],
+                'root': agent['root'],
+                'at': time.time(),
+            }
+        else:
             state.pop(MODE_KEY, None)
-            return
-        state[MODE_KEY] = {**pick, 'slug': agent['slug'], 'root': agent['root'], 'at': time.time()}
 
     _update_state(int(conv_id), apply)
     return {'ok': True, 'mode': mode_view(conversations.chi_tiet(int(conv_id)) or conv, agent)}
@@ -845,14 +891,13 @@ def steer(conv_id: int, text: str) -> dict:
     turn, which reads it at its next step (`mode` "live"), or on an engine that cannot, runs right after it ("after").
     Returns {"ok", "id", "mode"}, or code "idle" once no turn runs (the page then sends it as a new message)."""
     words = str(text or '').strip()
-    if not words:
-        return _empty_message()
-    if len(words) > MAX_TEXT:
-        return _too_long()
-    key = steer_key(conv_id)
-    if int(conv_id) not in _busy or not steer_inbox.INBOX.running(key):
+    problem = _text_problem(words)
+    if problem:
+        return problem
+    held_for = steer_key(conv_id)
+    if int(conv_id) not in _busy or not steer_inbox.INBOX.running(held_for):
         return _failure('idle', 'Agent đã trả lời xong', 'The agent has finished')
-    held = steer_inbox.INBOX.put(key, words)
+    held = steer_inbox.INBOX.put(held_for, words)
     if held is None:
         return _failure(
             'full',
@@ -862,11 +907,11 @@ def steer(conv_id: int, text: str) -> dict:
     return {
         'ok': True,
         'id': held['id'],
-        'mode': 'live' if steer_inbox.INBOX.live(key) else 'after',
+        'mode': 'live' if steer_inbox.INBOX.live(held_for) else 'after',
     }
 
 
-def _ids(items: List[dict]) -> list:
+def _ids(items: list[dict]) -> list:
     return [item['id'] for item in items]
 
 
@@ -874,7 +919,7 @@ async def turn(
     conv_id: int,
     text: str,
     progress: Optional[Callable[[str], Awaitable[None]]] = None,
-    files: Optional[List[str]] = None,
+    files: Optional[list[str]] = None,
     on_event: Optional[Callable[[dict], None]] = None,
 ) -> dict:
     """One message from the owner to the agent about customer chat `conv_id`, with any attached files (staged upload
@@ -892,16 +937,12 @@ async def turn(
             'File đính kèm không còn trên máy chủ, đính kèm lại giúp',
             'The attached files are gone, attach them again',
         )
-    if not words and not attached:
-        return _empty_message()
-    if len(words) > MAX_TEXT:
-        return _too_long()
-    conv = conversations.chi_tiet(int(conv_id))
-    if not conv:
-        return _not_found()
-    agent = agent_of(conv)
-    if not agent.get('ok'):
-        return _no_agent(agent.get('code') or 'no_agent')
+    problem = _text_problem(words, may_be_empty=bool(attached))
+    if problem:
+        return problem
+    conv, agent, problem = _open_chat(conv_id, need_agent=True)
+    if problem:
+        return problem
     chat_id = conv['id']
     if chat_id in _busy:
         return _failure(
@@ -920,18 +961,9 @@ async def turn(
         steer_inbox.INBOX.watch(
             steer_name, lambda ids: on_event({'type': 'steer_read', 'ids': list(ids)})
         )
-    stopped = False
-    failed = ''
-    left: List[dict] = []
-
-    async def report(stage):
-        if not progress:
-            return
-        try:
-            await progress(stage)
-        except Exception:  # noqa: BLE001 - the stage line is only a courtesy
-            pass
-
+    report = _stage_reporter(progress)
+    # None while the turn runs normally; `_STOPPED` after the owner's Stop, else the engine's error.
+    outcome = None
     try:
         await report('read')
         state = state_of(conv)
@@ -940,39 +972,34 @@ async def turn(
             sid = ''  # deleted by the owner on the Partners page: a fresh discussion
         msgs = conversations.tin_nhan(chat_id, limit=CONTEXT_MESSAGES)
         last_id = int(msgs[-1]['id']) if msgs else 0
-        full = not sid or int(state.get('seen') or -1) != last_id
         block = context_block(
             conv,
             msgs,
             _profile_of(conv),
             _rules_of(agent),
             agent,
-            full,
+            not sid or int(state.get('seen') or -1) != last_id,
             [str(rule.get('text') or '') for rule in conversations.taught_rules(conv)],
             attached,
             not words,
         )
-        chat_key = f'inbox:{chat_id}'
-        meta = {'chat_id': chat_key, 'session_id': sid, 'user_name': 'owner'}
-        who = {'brain': agent['root'], 'slug': agent['slug']}
-        pick = _discussion_pick(state, agent)
-        if pick:
-            who['pick'] = pick  # this discussion's own model and effort (`set_mode`)
+        who = _turn_agent(agent, _discussion_pick(state, agent))
 
         async def on_engine_line(line):
             await report(_progress_stage(line))
 
         await report('think')
+        meta = {'chat_id': f'inbox:{chat_id}', 'session_id': sid, 'user_name': 'owner'}
         out = await _DEPS.answer(block + words, meta, on_engine_line, who, sid)
     except asyncio.CancelledError:
         if chat_id not in _stopping:
             raise  # a server shutdown, not the owner's Stop
-        stopped = True
+        outcome = _STOPPED
         if this_task is not None and hasattr(this_task, 'uncancel'):
             this_task.uncancel()  # our own cancel, handled: later awaits in this task run normally
     except Exception as e:  # noqa: BLE001
         _log('turn', e)
-        failed = f'{type(e).__name__}: {str(e)[:200]}'
+        outcome = f'{type(e).__name__}: {str(e)[:200]}'
     finally:
         left = steer_inbox.INBOX.close(steer_name, token=steer_token)
         _busy.discard(chat_id)
@@ -980,59 +1007,74 @@ async def turn(
             _tasks.pop(chat_id, None)
         _stopping.discard(chat_id)
 
-    if failed:
-        return {'ok': False, 'code': 'engine', 'error': failed, 'dropped': _ids(left)}
-    if stopped:
+    if outcome is _STOPPED:
         return _after_stop(conv, agent, sid, left)
-    if isinstance(out, str) or not isinstance(out, dict):
-        reason = str(out or '').strip()[:500] or localefmt.chu(
-            'Agent chưa trả lời được', 'The agent could not answer'
-        )
-        return {'ok': False, 'code': 'engine', 'dropped': _ids(left), 'error': reason}
-    stored_sid = sid or str(_DEPS.turn_session(chat_key, who) or '')
-    _update_state(
-        chat_id,
-        lambda st: st.update(
-            sid=stored_sid, seen=last_id, slug=agent['slug'], root=agent['root'], at=time.time()
-        ),
+    if outcome is not None:
+        return {'ok': False, 'code': 'engine', 'error': outcome, 'dropped': _ids(left)}
+    if not isinstance(out, dict):  # a str says why the engine failed
+        why = str(out or '').strip()[:500]
+        why = why or localefmt.chu('Agent chưa trả lời được', 'The agent could not answer')
+        return {'ok': False, 'code': 'engine', 'dropped': _ids(left), 'error': why}
+    stored_sid = _remember(
+        conv, agent, sid, sid or str(_DEPS.turn_session(f'inbox:{chat_id}', who) or ''), last_id
     )
-    if stored_sid and not sid:
-        _name_session(stored_sid, conv)
     answer = str(out.get('text') or '').strip()
-    latest = conversations.chi_tiet(chat_id) or conv
-    result = {
-        'ok': True,
-        'session_id': stored_sid,
-        'message': {
-            'role': 'assistant',
-            'text': answer,
-            'parts': parts_of(answer, latest),
-            'ts': time.time(),
-        },
+    reply = {
+        'role': 'assistant',
+        'text': answer,
+        'parts': parts_of(answer, conversations.chi_tiet(chat_id) or conv),
     }
+    reply['ts'] = time.time()
+    done = {'ok': True, 'session_id': stored_sid, 'message': reply}
     if left:
-        result['left'] = [{'id': item['id'], 'text': item['text']} for item in left]
-    return result
+        done['left'] = [{'id': item['id'], 'text': item['text']} for item in left]
+    return done
 
 
-def _after_stop(conv: dict, agent: dict, sid: str, left: List[dict]) -> dict:
-    """The owner stopped the turn. The question may already be stored, so the discussion it went into is kept (a first
-    turn may have opened one), and `seen` is forgotten so the next turn carries the whole customer chat again."""
-    chat_id = conv['id']
-    kept = sid or str(
-        _DEPS.turn_session(f'inbox:{chat_id}', {'brain': agent['root'], 'slug': agent['slug']})
-        or ''
-    )
-    if not _session_ok(kept):
-        kept = sid
+_STOPPED = object()
+
+
+def _stage_reporter(progress: Optional[Callable[[str], Awaitable[None]]]):
+    """An async `report(stage)` that passes each stage to `progress`; a failing `progress` is ignored, since the
+    stage line is only a courtesy."""
+
+    async def report(stage):
+        if progress:
+            try:
+                await progress(stage)
+            except Exception:  # noqa: BLE001
+                return
+
+    return report
+
+
+def _turn_agent(agent: dict, pick: dict) -> dict:
+    """Who a panel turn runs as, with this discussion's own model and effort (`set_mode`) when it chose them."""
+    who = {'brain': agent['root'], 'slug': agent['slug']}
+    if pick:
+        who['pick'] = pick
+    return who
+
+
+def _remember(conv: dict, agent: dict, sid: str, kept: str, seen: int) -> str:
+    """Save which discussion this chat's turn went into (`kept`) and up to which message the agent has seen it;
+    a discussion the turn just opened is titled after the customer. Returns `kept`."""
     _update_state(
-        chat_id,
+        conv['id'],
         lambda st: st.update(
-            sid=kept, seen=-1, slug=agent['slug'], root=agent['root'], at=time.time()
+            sid=kept, seen=seen, slug=agent['slug'], root=agent['root'], at=time.time()
         ),
     )
     if kept and not sid:
         _name_session(kept, conv)
+    return kept
+
+
+def _after_stop(conv: dict, agent: dict, sid: str, left: list[dict]) -> dict:
+    """The owner stopped the turn. The question may already be stored, so the discussion it went into is kept (a
+    first turn may have opened one), and `seen` is forgotten so the next turn carries the whole customer chat again."""
+    opened = sid or str(_DEPS.turn_session(f'inbox:{conv["id"]}', _turn_agent(agent, {})) or '')
+    kept = _remember(conv, agent, sid, opened if _session_ok(opened) else sid, -1)
     return {
         'ok': False,
         'code': 'stopped',
@@ -1046,7 +1088,7 @@ async def turn_and_follow(
     conv_id: int,
     text: str,
     progress: Optional[Callable[[str], Awaitable[None]]] = None,
-    files: Optional[List[str]] = None,
+    files: Optional[list[str]] = None,
     on_event: Optional[Callable[[dict], None]] = None,
     on_answer: Optional[Callable[[dict], Awaitable[None]]] = None,
 ) -> dict:
@@ -1064,10 +1106,9 @@ async def turn_and_follow(
             on_event({'type': 'steer_turn', 'ids': ids})
         follow_up = '\n\n'.join(item['text'] for item in pending)
         result = await turn(conv_id, follow_up, progress, None, on_event)
-        if not result.get('ok') and result.get('code') == 'busy':
-            result['dropped'] = (
-                ids  # another tab started a turn first: report it, never run it twice
-            )
+        # Another tab may have started a turn first: report what was waiting, never run it twice.
+        if result.get('code') == 'busy' and not result.get('ok'):
+            result['dropped'] = ids
     return result
 
 
@@ -1076,29 +1117,28 @@ def stop(conv_id: int) -> dict:
     `stopped` False when nothing was running any more."""
     chat_id = int(conv_id)
     running = _tasks.get(chat_id)
-    if running is None or running.done():
-        return {'ok': True, 'stopped': False}
-    _stopping.add(chat_id)
-    try:
+    alive = running is not None and not running.done()
+    if alive:
+        _stopping.add(chat_id)
         if _DEPS is not None:
-            _DEPS.cancel(f'inbox:{chat_id}')
-    except Exception as e:  # noqa: BLE001 - the task is cancelled anyway
-        _log('stop', e)
-    running.cancel()
-    return {'ok': True, 'stopped': True}
+            # A failure here is only logged: the task is cancelled anyway.
+            _guard(lambda: _DEPS.cancel(f'inbox:{chat_id}'), None, 'stop')
+        running.cancel()
+    return {'ok': True, 'stopped': alive}
 
 
 def _name_session(sid: str, conv: dict) -> None:
     """Title the discussion in the agent's history after the customer it is about."""
     customer = str(conv.get('title') or conv.get('customer_name') or '').strip()
-    if not customer:
-        return
-    try:
-        _DEPS.sessions().rename(
-            sid, localefmt.chu(f'Bàn về khách: {customer}', f'About customer: {customer}')
+    if customer:
+        # Not worth failing the turn over a title.
+        _guard(
+            lambda: _DEPS.sessions().rename(
+                sid, localefmt.chu(f'Bàn về khách: {customer}', f'About customer: {customer}')
+            ),
+            None,
+            'name',
         )
-    except Exception as e:  # noqa: BLE001 - not worth failing the turn over a title
-        _log('name', e)
 
 
 # ---------------------------------------------------------------- the two kinds of card
@@ -1110,14 +1150,15 @@ def use_reply(conv_id: int, text: str) -> dict:
     message = str(text or '').strip()
     if not message:
         return _empty_message()
-    if not conversations.chi_tiet(int(conv_id)):
-        return _not_found()
-    answering = conversations.last_customer_message_id(int(conv_id))
-    conversations.save_draft(int(conv_id), message, answering, '')
+    problem = _open_chat(conv_id)[2]
+    if problem:
+        return problem
+    chat_id = int(conv_id)
+    conversations.save_draft(chat_id, message, conversations.last_customer_message_id(chat_id), '')
     return {'ok': True}
 
 
-_reply_send_locks: Dict[int, asyncio.Lock] = {}
+_reply_send_locks: dict[int, asyncio.Lock] = {}
 
 
 async def send_reply(conv_id: int, text: str, key: str) -> dict:
@@ -1128,15 +1169,13 @@ async def send_reply(conv_id: int, text: str, key: str) -> dict:
     second tab)."""
     message = str(text or '').strip()
     card = str(key or '').strip()
-    if not message:
-        return _empty_message()
-    if len(message) > MAX_TEXT:
-        return _too_long()
-    if not _CARD_KEY_RE.fullmatch(card):
-        return _failure('bad_key', 'Thẻ tin không hợp lệ', 'Unknown message card')
-    conv = conversations.chi_tiet(int(conv_id))
-    if not conv:
-        return _not_found()
+    problem = _text_problem(message)
+    if problem is None and not _CARD_KEY_RE.fullmatch(card):
+        problem = _failure('bad_key', 'Thẻ tin không hợp lệ', 'Unknown message card')
+    if problem is None:
+        conv, _, problem = _open_chat(conv_id)
+    if problem:
+        return problem
     if _DEPS is None or _DEPS.send is None:
         return _failure('no_send', 'Chưa gửi được từ khung này', 'Cannot send from here')
     async with _reply_send_locks.setdefault(int(conv_id), asyncio.Lock()):
@@ -1197,15 +1236,15 @@ def _save_rule(conv: dict, agent: dict, key: str, body: str, where: str):
         return {'status': 'saved', 'where': 'one', 'at': time.time()}
     if not agent.get('ok'):
         return _no_agent('no_agent')
-    store = _DEPS.lesson_store(True)
-    agent_key = _DEPS.agent_key(agent['root'], agent['slug'], True)
-    if store is None or not agent_key:
+    lessons = _DEPS.lesson_store(True)
+    lasting = _DEPS.agent_key(agent['root'], agent['slug'], True)
+    if lessons is None or not lasting:
         return _failure(
             'no_store', 'Chưa lưu được vào trí nhớ của Agent', "Could not reach the agent's memory"
         )
     lesson_id = AL.add(
-        store,
-        agent_key=agent_key,
+        lessons,
+        agent_key=lasting,
         scope=AL.CUSTOMER_SCOPE,
         kind='speak',
         text=body,
@@ -1218,24 +1257,23 @@ def _save_rule(conv: dict, agent: dict, key: str, body: str, where: str):
 
 def _take_back_lesson(lesson_id: int) -> None:
     """Revoke a saved lesson; raises unless it is gone or no longer active."""
-    store = _DEPS.lesson_store(False)
-    if store is None:
+    lessons = _DEPS.lesson_store(False)
+    if lessons is None:
         raise RuntimeError('no lesson store')
-    if AL.revoke(store, lesson_id, by='owner', reason='inbox_undo'):
-        return
-    row = AL.get(store, lesson_id)
     # Already removed (e.g. under Learned) is fine; still active is not.
-    if row and row.get('status') == 'active':
-        raise RuntimeError('lesson still active')
+    if not AL.revoke(lessons, lesson_id, by='owner', reason='inbox_undo'):
+        row = AL.get(lessons, lesson_id)
+        if row and row.get('status') == 'active':
+            raise RuntimeError('lesson still active')
 
 
 def rule_action(conv_id: int, text: str, action: str, where: str = 'all') -> dict:
     """The buttons of a rule card. `save` with `where` "all" (every customer: a lesson in the agent's `customers`
     scope, which the bot reads) or "one" (this chat only: a rule kept on the conversation and read by the bot's prompt
     for it); `undo` takes a save back; `drop` hides the buttons. Returns {"ok", "key", "state", "where"}."""
-    conv = conversations.chi_tiet(int(conv_id))
-    if not conv:
-        return _not_found()
+    conv, _, problem = _open_chat(conv_id)
+    if problem:
+        return problem
     body = ' '.join(str(text or '').split())
     if not AL.normalize(body):
         return _failure('empty', 'Quy tắc rỗng', 'Empty rule')
@@ -1261,16 +1299,15 @@ def rule_action(conv_id: int, text: str, action: str, where: str = 'all') -> dic
     elif action == 'undo':
         # Removed from this chat's own rules too, even if the card never saved it here (the Info panel undoes this way).
         conversations.remove_taught_rule(int(conv['id']), key)
-        if card.get('lesson_id'):
-            try:
-                _take_back_lesson(int(card['lesson_id']))
-            except Exception as e:  # noqa: BLE001 - never show a rule as undone while it is still active
-                _log('undo', e)
-                return _failure(
-                    'undo_failed',
-                    'Chưa gỡ được bài học này. Mở mục Đã học của Agent để xoá.',
-                    "Could not take this lesson back. Remove it under the agent's Learned.",
-                )
+        # Never show a rule as undone while it is still active.
+        if card.get('lesson_id') and not _guard(
+            lambda: _take_back_lesson(int(card['lesson_id'])) or True, False, 'undo'
+        ):
+            return _failure(
+                'undo_failed',
+                'Chưa gỡ được bài học này. Mở mục Đã học của Agent để xoá.',
+                "Could not take this lesson back. Remove it under the agent's Learned.",
+            )
         card = {'status': 'new', 'at': time.time()}
     elif action == 'drop':
         card = {'status': 'dropped', 'at': time.time()}
@@ -1287,15 +1324,14 @@ def rule_action(conv_id: int, text: str, action: str, where: str = 'all') -> dic
     return {'ok': True, 'key': key, 'state': card['status'], 'where': card.get('where') or ''}
 
 
-def customer_rules_for_bot(brain: str, slug: str) -> List[str]:
+def customer_rules_for_bot(brain: str, slug: str) -> list[str]:
     """Rules the owner taught for every customer, for the bot's own prompt (`chatbot_runtime.build_bot_prompt`)."""
-    if _DEPS is None or not slug:
-        return []
-    try:
-        root = str(_DEPS.brain_root(brain or 'brain'))
-    except Exception:  # noqa: BLE001
-        return []
-    return _rules_of({'root': root, 'slug': slug})
+    root = (
+        _guard(lambda: str(_DEPS.brain_root(brain or 'brain')))
+        if _DEPS is not None and slug
+        else None
+    )
+    return [] if root is None else _rules_of({'root': root, 'slug': slug})
 
 
 def set_partner(conv_id: int, slug: str) -> dict:
@@ -1311,15 +1347,14 @@ def set_partner(conv_id: int, slug: str) -> dict:
     link = bot.get('agent') or {}
     bot_partner = str(link.get('slug') or '').strip()
     wanted = str(slug or '').strip()
+
+    def partner_file():
+        home = str(_DEPS.brain_root(link.get('brain') or bot.get('brain') or 'brain'))
+        return _DEPS.agent_file(home, wanted)
+
     if wanted and wanted != bot_partner:
-        exists = None
-        if chatbot_store._agent_slug_ok(wanted) and _DEPS is not None:
-            try:
-                root = str(_DEPS.brain_root(link.get('brain') or bot.get('brain') or 'brain'))
-                exists = _DEPS.agent_file(root, wanted)
-            except Exception as e:  # noqa: BLE001
-                _log(f'partner {wanted}', e)
-        if not exists:
+        checkable = chatbot_store._agent_slug_ok(wanted) and _DEPS is not None
+        if not (checkable and _guard(partner_file, None, f'partner {wanted}')):
             return _failure(
                 'no_agent',
                 'Không thấy cộng sự này trong brain của bot.',
@@ -1340,15 +1375,14 @@ def _status_for(code: Any, conflicts: tuple) -> int:
     return 409 if code in conflicts else 400
 
 
-def _attached_paths(raw: str) -> List[str]:
+def _attached_paths(raw: str) -> list[str]:
     """The `files` form field: a JSON list of staged paths; anything else reads as no files."""
     try:
         parsed = json.loads(raw) if str(raw or '').strip() else []
     except ValueError:
-        return []
-    if not isinstance(parsed, list):
-        return []
-    return [str(item) for item in parsed if isinstance(item, str)][: MAX_FILES * 2]
+        parsed = None
+    listed = parsed if isinstance(parsed, list) else []
+    return [str(item) for item in listed if isinstance(item, str)][: MAX_FILES * 2]
 
 
 def register_routes(app, deps: Deps) -> None:
@@ -1373,10 +1407,10 @@ def register_routes(app, deps: Deps) -> None:
     async def inbox_agent_chat_get(conv_id: int):
         """The discussion about this customer and who the agent is (`agent` null plus `reason` when the chat has no
         bot or the bot no agent)."""
-        conv = conversations.chi_tiet(conv_id)
-        if not conv:
-            return JSONResponse({'ok': False, 'code': 'not_found'}, status_code=404)
-        return await asyncio.to_thread(history, conv)
+        found = conversations.chi_tiet(conv_id)
+        if found:
+            return await asyncio.to_thread(history, found)
+        return JSONResponse({'ok': False, 'code': 'not_found'}, status_code=404)
 
     @app.post('/conversations/{conv_id}/agent-chat')
     async def inbox_agent_chat_send(
@@ -1390,18 +1424,18 @@ def register_routes(app, deps: Deps) -> None:
         if str(stream).strip() not in ('1', 'true'):
             result = await turn_and_follow(conv_id, text, files=paths)
             return result if result.get('ok') else refuse(result)
-        queue: asyncio.Queue = asyncio.Queue()
-        loop = asyncio.get_running_loop()
+        events: asyncio.Queue = asyncio.Queue()
+        home_loop = asyncio.get_running_loop()
 
         async def on_stage(stage):
-            await queue.put({'type': 'stage', 'stage': str(stage or '')})
+            await events.put({'type': 'stage', 'stage': str(stage or '')})
 
         def on_event(event):
             # An engine may read a held message from one of its own threads.
-            loop.call_soon_threadsafe(queue.put_nowait, event)
+            home_loop.call_soon_threadsafe(events.put_nowait, event)
 
         async def on_answer(result):
-            await queue.put({'type': 'answer', 'body': result})
+            await events.put({'type': 'answer', 'body': result})
 
         async def work():
             try:
@@ -1413,19 +1447,19 @@ def register_routes(app, deps: Deps) -> None:
                     'error': f'{type(e).__name__}: {str(e)[:200]}',
                 }
             status = 200 if result.get('ok') else _status_for(result.get('code'), ('busy',))
-            await queue.put({'type': 'done', 'status': status, 'body': result})
-            await queue.put(None)
+            for last in ({'type': 'done', 'status': status, 'body': result}, None):
+                await events.put(last)
 
-        task = asyncio.create_task(work())
-        background.add(task)
-        task.add_done_callback(background.discard)
+        runner = asyncio.create_task(work())
+        background.add(runner)
+        runner.add_done_callback(background.discard)
 
         async def sse():
-            while True:
-                event = await queue.get()
-                if event is None:
-                    return
+            # `None` closes the stream once the final "done" event is out.
+            event = await events.get()
+            while event is not None:
                 yield 'data: ' + json.dumps(event, ensure_ascii=False) + '\n\n'
+                event = await events.get()
 
         return StreamingResponse(
             sse(),
@@ -1435,8 +1469,9 @@ def register_routes(app, deps: Deps) -> None:
 
     @app.post('/conversations/{conv_id}/agent-chat/steer')
     async def inbox_agent_chat_steer(conv_id: int, text: str = Form('')):
-        """A message sent while the agent answers: read by the running turn at its next step, or run right after it
-        ({"ok", "id", "mode": "live" | "after"}). 409 `idle`: nothing runs any more, send it as a new message."""
+        """A message sent while the agent is answering. The running turn reads it at its next step or runs it right
+        after; the body is {"ok", "id", "mode": "live" | "after"}. 409 `idle` means no turn runs any more, so the page
+        sends it as a new message instead."""
         result = steer(conv_id, text)
         return result if result.get('ok') else refuse(result)
 
@@ -1459,8 +1494,7 @@ def register_routes(app, deps: Deps) -> None:
 
     @app.post('/conversations/{conv_id}/agent-chat/stop')
     async def inbox_agent_chat_stop(conv_id: int):
-        """Stop the answer in progress. The page that sent the message gets {"code": "stopped"} at the end of its
-        stream."""
+        """Stop the answer in progress; the page that sent the message sees {"code": "stopped"} when its stream ends."""
         return stop(conv_id)
 
     @app.post('/conversations/{conv_id}/agent-chat/reply')

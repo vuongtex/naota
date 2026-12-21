@@ -17,6 +17,7 @@ Nothing here knows FastAPI: every function takes `now` and its inputs, so tests 
 The HTTP routes are in routes/star_nudge.py.
 """
 
+import contextlib
 import json
 import time
 import urllib.request
@@ -93,11 +94,9 @@ def du_lau(dung: dict, now: float) -> bool:
     """True when the owner really uses Naota. `dung` is {'turns', 'first_ts', 'days'}."""
     try:
         first = float(dung.get('first_ts') or 0)
-        if first <= 0 or now - first < MIN_AGE_S:
-            return False
-        if int(dung.get('days') or 0) < MIN_ACTIVE_DAYS:
-            return False
-        return int(dung.get('turns') or 0) >= MIN_TURNS
+        too_new = first <= 0 or now - first < MIN_AGE_S
+        too_few_days = too_new or int(dung.get('days') or 0) < MIN_ACTIVE_DAYS
+        return not too_few_days and int(dung.get('turns') or 0) >= MIN_TURNS
     except (TypeError, ValueError):
         return False
 
@@ -131,9 +130,7 @@ def _on_load(state: dict, usage: dict, version: str, now: float):
     if day_mark > state['days_seen'] and turns >= MIN_TURNS:
         return ('anniversary', day_mark)
     updated = state['seen_version'] and state['seen_version'] != version
-    if updated and du_lau(usage, now):
-        return ('update', 0)
-    return None
+    return ('update', 0) if updated and du_lau(usage, now) else None
 
 
 def chon_khoanh_khac(st: dict, ly_do: str, dung: dict, phien_ban: str, now: float):
@@ -143,15 +140,12 @@ def chon_khoanh_khac(st: dict, ly_do: str, dung: dict, phien_ban: str, now: floa
     `manual` (opened by hand from the Updates page or the star button) is always granted."""
     if ly_do == 'manual':
         return ('manual', 0)
-    if _quiet_now(st, now):
+    if _quiet_now(st, now) or ly_do not in ('heart', 'work', 'load'):
         return None
-    if ly_do == 'heart':
-        return ('heart', 0)
-    if ly_do == 'work':
-        return ('work', 0) if du_lau(dung, now) else None
     if ly_do == 'load':
         return _on_load(st, dung, phien_ban, now)
-    return None
+    earned = ly_do == 'heart' or du_lau(dung, now)
+    return (ly_do, 0) if earned else None
 
 
 def danh_dau_da_hien(st: dict, kind: str, n: int, phien_ban: str, now: float) -> dict:
@@ -200,10 +194,10 @@ def _fetch_star_count(timeout: float = 5.0) -> int:
 
 
 def _read_cache(cache_path) -> dict:
-    try:
-        return json.loads(Path(cache_path).read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
+    saved = {}
+    with contextlib.suppress(OSError, ValueError):
+        saved = json.loads(Path(cache_path).read_text(encoding='utf-8'))
+    return saved
 
 
 def so_sao(cache_path: Path, now: float, hoi=_fetch_star_count):
@@ -219,19 +213,17 @@ def so_sao(cache_path: Path, now: float, hoi=_fetch_star_count):
         count = hoi()
     except Exception:  # noqa: BLE001 - offline, blocked, odd JSON: all mean "no number"
         count = None
-    try:
+    with contextlib.suppress(OSError):
         Path(cache_path).write_text(json.dumps({'n': count, 'at': now}), encoding='utf-8')
-    except OSError:
-        pass
     return count
 
 
 def goi_sao(n):
     """The number part of the card, {stars, milestone, remaining}, or None without a number."""
-    if not isinstance(n, int):
-        return None
-    target = moc_tiep(n)
-    return {'stars': n, 'milestone': target, 'remaining': target - n}
+    if isinstance(n, int):
+        target = moc_tiep(n)
+        return {'stars': n, 'milestone': target, 'remaining': target - n}
+    return None
 
 
 # Cache of dem_dung's answer (tests reset it directly).
@@ -244,6 +236,21 @@ _USAGE_SQL = (
 )
 
 
+_NO_USAGE = {'turns': 0, 'first_ts': 0.0, 'days': 0}
+
+
+def _usage_of(rows) -> dict:
+    """The usage figures in the single row the query returns; no row means no usage."""
+    if not rows:
+        return dict(_NO_USAGE)
+    top = rows[0]
+    return {
+        'turns': int(top['n'] or 0),
+        'first_ts': float(top['t0'] or 0),
+        'days': int(top['d'] or 0),
+    }
+
+
 def dem_dung(read, now: float = None) -> dict:
     """Measure usage from the conversation store: owner turns typed in the dashboard, the first
     one, and how many distinct days had any. Dashboard only, because that is where the card shows
@@ -252,17 +259,9 @@ def dem_dung(read, now: float = None) -> dict:
     moment = time.time() if now is None else now
     if _DUNG_CACHE['v'] is not None and moment - _DUNG_CACHE['at'] < _USAGE_TTL_S:
         return _DUNG_CACHE['v']
-    usage = {'turns': 0, 'first_ts': 0.0, 'days': 0}
-    try:
-        rows = read(_USAGE_SQL)
-        if rows:
-            top = rows[0]
-            usage = {
-                'turns': int(top['n'] or 0),
-                'first_ts': float(top['t0'] or 0),
-                'days': int(top['d'] or 0),
-            }
-    except Exception:  # noqa: BLE001 - a broken store counts as "not long enough": no invite
-        pass
+    usage = dict(_NO_USAGE)
+    # A broken store counts as "not long enough": no invite.
+    with contextlib.suppress(Exception):
+        usage = _usage_of(read(_USAGE_SQL))
     _DUNG_CACHE.update(at=moment, v=usage)
     return usage

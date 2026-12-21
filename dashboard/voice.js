@@ -8,6 +8,9 @@ class NaotaVoice {
 	//   service-not-allowed  the browser blocks its speech service
 	//   audio-capture        no microphone at all (common on remote-desktop sessions)
 	static FATAL_MIC_ERRORS = ['not-allowed', 'service-not-allowed', 'audio-capture'];
+	// Reported as errors yet ordinary: the session simply restarts.
+	static HARMLESS_MIC_ERRORS = ['no-speech', 'aborted'];
+
 	// Ceiling for ONE utterance: after this many ms of talk with no pause, commit anyway instead
 	// of waiting for silence (see onresult). People giving an order pause well before it, so it
 	// only cuts what deserves cutting: an unbroken stream of TV or of someone else in the room.
@@ -40,6 +43,18 @@ class NaotaVoice {
 	static TREO_CHUA_PHAT = 12; // no sound yet: be generous with slow networks
 	static TREO_DANG_PHAT = 6; // was playing and froze: the stream broke, cut sooner
 
+	// Callbacks taken from the constructor options; each defaults to a function doing nothing.
+	static CALLBACKS = [
+		'onTranscript',
+		'onInterim',
+		'onStart',
+		'onEnd',
+		'onError',
+		'onTranscribing',
+		'onTranscriptSuggestion',
+		'onPlaybackError',
+	];
+
 	// Were the samples taken during a dip a HUMAN voice? Pure, no DOM, so node can test it:
 	// speaker echo shrinks with the volume, a voice keeps its level.
 	static laNguoiThat(preLevel, samples) {
@@ -49,34 +64,28 @@ class NaotaVoice {
 	}
 
 	constructor(opts = {}) {
-		const noop = () => {};
 		this.lang = opts.lang || 'vi-VN';
 		this.inputOnly = !!opts.inputOnly;
-		// Multilingual listening ("auto"): nothing is pinned. this.lang still holds the latest
-		// concrete code for SPEAKING; only listening drops the pin (see setRecognitionLang).
+		// "auto" listening pins no language. this.lang keeps the latest concrete code anyway,
+		// because speaking still needs one (see setRecognitionLang).
 		this.langAuto = false;
-		this.onTranscript = opts.onTranscript || noop;
-		this.onInterim = opts.onInterim || noop;
-		this.onStart = opts.onStart || noop;
-		this.onEnd = opts.onEnd || noop;
-		this.onError = opts.onError || noop;
-		this.onTranscribing = opts.onTranscribing || noop;
 		this.preserveTranscript = !!opts.preserveTranscript;
-		this.onTranscriptSuggestion = opts.onTranscriptSuggestion || noop;
-		this.onPlaybackError = opts.onPlaybackError || noop;
-		this._transcriptEpoch = 0;
-		this._pendingTranscripts = 0;
-		this._pendingEarCommits = 0; // commitWithEar calls still waiting for the ear
-		this._uploadAborts = new Set();
-		this._sttDelivery = Promise.resolve();
-		this._micGeneration = 0;
-		this._speechGeneration = 0;
-		this._frozenText = '';
-		this._captureEndWaiters = new Set();
-
-		this.recognition = null;
-		this.synth = window.speechSynthesis;
-		this.isListening = false;
+		// Callbacks the page may pass; a missing one does nothing.
+		for (const hook of NaotaVoice.CALLBACKS) this[hook] = opts[hook] || (() => {});
+		Object.assign(this, {
+			_transcriptEpoch: 0, // bumped by cancelListening: older transcripts are dropped
+			_pendingTranscripts: 0,
+			_pendingEarCommits: 0, // commitWithEar calls still waiting for the ear
+			_uploadAborts: new Set(),
+			_sttDelivery: Promise.resolve(), // keeps transcripts in the order they were spoken
+			_micGeneration: 0,
+			_speechGeneration: 0,
+			_frozenText: '',
+			_captureEndWaiters: new Set(),
+			recognition: null,
+			synth: window.speechSynthesis,
+			isListening: false,
+		});
 		// Every page load starts with reading aloud OFF and does not remember the last choice: a
 		// page that starts talking on its own is a surprise nobody wants. Only switching the MIC
 		// on turns reading on, and only for this page session (quick-settings.js calls
@@ -90,12 +99,14 @@ class NaotaVoice {
 		// Brian, William).
 		this.ttsVoice = opts.ttsVoice || 'en-US-EmmaMultilingualNeural';
 		this.ttsRate = opts.ttsRate || '+5%';
-		this.currentAudio = null;
-		this.ttsQueue = [];
-		this.speechQueue = []; // texts read back to back (progress lines + the answer)
-		this.isPlaying = false;
-		this._resumeAfterTTS = false; // mic was open when speech began: reopen it afterwards
-		this._reopenTimer = null;
+		Object.assign(this, {
+			currentAudio: null,
+			ttsQueue: [],
+			speechQueue: [], // texts read back to back (progress lines, then the answer)
+			isPlaying: false,
+			_resumeAfterTTS: false, // the mic was open when speech began: reopen it afterwards
+			_reopenTimer: null,
+		});
 
 		// ---- Voice V1 (voice-call-spec appendix A1): hooks for the voice-turn.js director ----
 		// This file only owns the EAR and the MOUTH. The rules ("how long to wait before sending,
@@ -118,54 +129,55 @@ class NaotaVoice {
 		// The room's echo level, LEARNED sentence by sentence and remembered across page loads.
 		// Capped at 0.3 so a junk value in localStorage cannot kill barge-in for good.
 		this._echoFloor = Math.min(0.3, parseFloat(localStorage.getItem('naota.nenVong')) || 0);
-		this._dangNha = false; // a probing dip is running
-		this._dipTimer = null;
-		this._paused = false; // PAUSED because an interruption is suspected
-		this._finishedChunks = []; // chunks fully played in this reading
+		Object.assign(this, {
+			_dangNha: false, // a probing dip is running
+			_dipTimer: null,
+			_paused: false, // PAUSED because an interruption is suspected
+			_finishedChunks: [], // chunks fully played in this reading
+		});
 		// ---- Voice V3: count the WORDS already spoken so the bubble reveals text with the voice ----
 		// Unlike _finishedChunks (reset per reading) this only resets when app.js opens a new chat
 		// turn, so a model slower than the speaker (queue empties, then refills) keeps counting.
 		// Progress lines and background notices read with opts.uncounted do not count, since they
 		// are not part of the answer.
-		this._wordsDone = 0;
-		this._countThis = true;
-		this._uncounted = [];
+		Object.assign(this, { _wordsDone: 0, _countThis: true, _uncounted: [] });
 
 		// ---- Voice V2: transcription on the server (voice-call-spec appendix A4) ----
 		// Web Speech still gives the live words and the end of the sentence; meanwhile a
 		// MediaRecorder captures the audio, and at the end of the sentence the file goes to /stt
 		// and the server's text REPLACES Chrome's. If the server fails, Chrome's text stays.
 		// onTranscript is wrapped here so the recognizer's onend needs to know nothing about it.
-		this.sttUpload = false; // app.js sets it when stt_provider = groq
-		this.sttUrl = '/stt';
-		this.sttSession = null; // app.js: () => id of the open chat, so its model's ear hears
-		this._rec = null;
-		this._recordingParts = [];
-		const deliver = this.onTranscript;
+		Object.assign(this, {
+			sttUpload: false, // app.js sets it when stt_provider = groq
+			sttUrl: '/stt',
+			sttSession: null, // app.js: () => id of the open chat, so that chat's ear is used
+			_rec: null,
+			_recordingParts: [],
+		});
+		const toPage = this.onTranscript;
 		this.onTranscript = (text) => {
-			// Decide on the raw utterance before any optional upload, send or persistence.
-			if (!opts.acceptTranscript || opts.acceptTranscript(text)) {
-				this._quaStt(text, deliver);
-				return;
-			}
-			// Web Speech often mishears the wake name, so the attention gate can block by mistake.
-			// With an ear available, let it listen again and judge the committed text instead, but
-			// only for openings that LOOK like the name, so room TV is still dropped before upload.
+			const accept = opts.acceptTranscript;
+			// The gate judges the raw utterance first, before any upload, send or save.
+			if (!accept || accept(text)) return void this._quaStt(text, toPage);
+			// Web Speech often mishears the wake name, so the gate can refuse by mistake. When
+			// an ear is on and the opening at least LOOKS like the name, the ear's text is judged
+			// again; anything else (room TV) is dropped before any upload.
 			if (this.sttUpload && opts.wakeCandidate && opts.wakeCandidate(text)) {
-				this._quaStt(text, (heard) => {
-					if (opts.acceptTranscript(heard)) deliver(heard);
+				return void this._quaStt(text, (heard) => {
+					if (opts.acceptTranscript(heard)) toPage(heard);
 				});
-				return;
 			}
 			this._stopRecorder().catch(() => {});
 		};
 
-		// Audio analysis for the glow that follows the sound.
-		this.audioCtx = null;
-		this.outAnalyser = null; // what Naota says (TTS)
-		this.inAnalyser = null; // the mic (while listening)
-		this.micStream = null;
-		this._spectrum = new Uint8Array(64);
+		// Level analysis for the glow that follows the sound.
+		Object.assign(this, {
+			audioCtx: null,
+			outAnalyser: null, // what Naota says (TTS)
+			inAnalyser: null, // the mic (while listening)
+			micStream: null,
+			_spectrum: new Uint8Array(64),
+		});
 
 		this._buildRecognizer();
 		if (!opts.inputOnly) this._pickBrowserVoice();
@@ -173,67 +185,68 @@ class NaotaVoice {
 
 	_ensureCtx() {
 		if (!this.audioCtx) {
-			const Ctx = window.AudioContext || window.webkitAudioContext;
-			this.audioCtx = new Ctx();
-			NaotaVoice.toSpeaker(this.audioCtx); // read-aloud is routed through this context when it runs
+			const AudioCtor = window.AudioContext || window.webkitAudioContext;
+			this.audioCtx = new AudioCtor();
+			// Speech is routed through this context once it runs, so it takes the chosen speaker.
+			NaotaVoice.toSpeaker(this.audioCtx);
 		}
-		if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
-		return this.audioCtx;
+		const ctx = this.audioCtx;
+		if (ctx.state === 'suspended') ctx.resume();
+		return ctx;
 	}
 
 	async _startMicMeter() {
 		if (this.inputOnly) return; // wake-only recognition needs no second capture or TTS graph
-		const generation = this._micGeneration;
+		const askedIn = this._micGeneration;
 		try {
 			const ctx = this._ensureCtx();
 			if (!this.micStream) {
-				// Echo cancelling and noise suppression keep the mic from hearing the TTS voice (no
-				// self-trigger, no doubled speech). The mic comes from Settings > Voice
-				// (audio-devices.js), or the default one when that is gone.
-				const constraints = {
-					echoCancellation: true,
-					noiseSuppression: true,
-					autoGainControl: true,
-				};
-				const devices = window.NaotaAudioDevices;
-				const stream = await (devices
-					? devices.getMic(constraints)
-					: navigator.mediaDevices.getUserMedia({ audio: constraints }));
-				// The await can be long (the permission prompt waits for a click). Meanwhile a PHONE
-				// may already be LISTENING again; taking this stream would make both capture paths
-				// fight over the mic and mute recognition, the exact bug _nhaMicStream prevents.
-				// Give it back at once; the next reading asks again.
-				const stale = generation !== this._micGeneration;
-				if (stale || (this._laDiDong() && (this.isListening || this._starting))) {
-					NaotaVoice._stopTracks(stream);
+				const granted = await NaotaVoice._openMic();
+				// The permission prompt can keep that await waiting for a click. If the mic was
+				// given back meanwhile, or a PHONE is listening again (only one capture may hold
+				// its mic, see _nhaMicStream), this stream is returned at once; the next reading
+				// asks again.
+				const outdated = askedIn !== this._micGeneration;
+				if (outdated || (this._laDiDong() && (this.isListening || this._starting))) {
+					NaotaVoice._stopTracks(granted);
 					return;
 				}
-				this.micStream = stream;
+				this.micStream = granted;
 			}
-			if (this.inAnalyser) {
-				this._startRecorder();
-				return;
+			if (!this.inAnalyser) {
+				const input = ctx.createMediaStreamSource(this.micStream);
+				const analyser = ctx.createAnalyser();
+				analyser.fftSize = 128;
+				input.connect(analyser);
+				this._micNode = input;
+				this.inAnalyser = analyser;
 			}
-			const source = ctx.createMediaStreamSource(this.micStream);
-			const meter = ctx.createAnalyser();
-			meter.fftSize = 128;
-			source.connect(meter);
-			this._micNode = source;
-			this.inAnalyser = meter;
 		} catch (e) {
-			// the meter is optional
+			// no meter: the glow and barge-in simply stay off
 		}
 		this._startRecorder(); // Voice V2: with a mic stream, record for the server ear (if on)
 	}
 
+	// The mic picked in Settings > Voice (audio-devices.js), or the default one. Echo cancelling
+	// and noise suppression keep it from hearing the TTS voice (no self-trigger, no doubled
+	// speech).
+	static _openMic() {
+		const constraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+		const picker = window.NaotaAudioDevices;
+		if (picker) return picker.getMic(constraints);
+		return navigator.mediaDevices.getUserMedia({ audio: constraints });
+	}
+
 	static _stopTracks(stream) {
+		let tracks = [];
 		try {
-			for (const track of stream.getTracks ? stream.getTracks() : []) {
-				try {
-					track.stop();
-				} catch (e) {}
-			}
+			if (stream.getTracks) tracks = stream.getTracks();
 		} catch (e) {}
+		for (const track of tracks) {
+			try {
+				track.stop();
+			} catch (e) {}
+		}
 	}
 
 	// ---- Voice V2: record next to Web Speech, send to the server at the end of a sentence ----
@@ -263,58 +276,63 @@ class NaotaVoice {
 
 	// Stop recording and resolve with a Blob (null when nothing was captured).
 	_stopRecorder() {
-		const recorder = this._rec;
+		const active = this._rec;
 		this._rec = null;
-		if (!recorder || recorder.state === 'inactive') return Promise.resolve(null);
-		const parts = this._recordingParts;
+		if (!active || active.state === 'inactive') return Promise.resolve(null);
+		const pieces = this._recordingParts;
 		this._recordingParts = [];
 		return new Promise((resolve) => {
-			recorder.onstop = () => {
-				const type = recorder.mimeType || 'audio/webm';
-				resolve(parts.length ? new Blob(parts, { type }) : null);
-			};
+			// stop() still delivers the last piece before onstop fires.
+			active.onstop = () =>
+				resolve(pieces.length ? new Blob(pieces, { type: active.mimeType || 'audio/webm' }) : null);
 			try {
-				recorder.stop();
+				active.stop();
 			} catch (e) {
 				resolve(null);
 			}
 		});
 	}
 
+	// The settings that decide whether and where a sentence goes to the ear, read at commit
+	// time so a later turn cannot change them behind an await.
+	_earSettings() {
+		return {
+			upload: this.sttUpload,
+			whole: this._recComplete,
+			lang: this.langAuto ? 'auto' : this.lang,
+			url: this.sttUrl,
+		};
+	}
+
 	_quaStt(text, cb) {
-		// Freeze the settings at commit time; a later turn's settings must not leak in after an await.
-		const epoch = this._transcriptEpoch;
-		const upload = this.sttUpload;
-		const whole = this._recComplete;
-		const lang = this.langAuto ? 'auto' : this.lang;
-		const url = this.sttUrl;
+		const turn = this._transcriptEpoch;
+		const ear = this._earSettings();
+		const current = () => turn === this._transcriptEpoch;
 		this._pendingTranscripts++;
 		this.onTranscribing(true);
+		// A recording that started before the first word covers the whole sentence; only that
+		// one may replace the draft.
 		const heard = this._stopRecorder().then((blob) =>
-			// Whether the recording covers the whole sentence is proven by when it started, not by
-			// counting words.
-			epoch === this._transcriptEpoch && upload && whole
-				? this._askEar(blob, text, lang, url)
-				: text,
+			current() && ear.upload && ear.whole ? this._askEar(blob, text, ear.lang, ear.url) : text,
 		);
 		const handOver = async () => {
-			const finalText = await heard;
-			if (epoch !== this._transcriptEpoch) return;
-			// The dashboard already shows this utterance. A second recognizer may suggest another
-			// reading, but it cannot silently change the words the user committed.
-			if (this.preserveTranscript && finalText !== text) this.onTranscriptSuggestion(finalText);
-			cb(this.preserveTranscript ? text : finalText);
+			const committed = await heard;
+			if (!current()) return;
+			// The dashboard already shows what the user said. Another recognizer may suggest a
+			// different reading, but it never swaps the user's words silently.
+			if (this.preserveTranscript && committed !== text) this.onTranscriptSuggestion(committed);
+			cb(this.preserveTranscript ? text : committed);
 		};
-		const delivery = this._sttDelivery
+		// Chained after the previous sentence, so transcripts reach the page in spoken order.
+		this._sttDelivery = this._sttDelivery
 			.catch(() => {})
 			.then(handOver)
 			.finally(() => {
-				if (epoch !== this._transcriptEpoch) return;
+				if (!current()) return;
 				this._pendingTranscripts--;
 				this.onTranscribing(this.isTranscribing);
 			});
-		this._sttDelivery = delivery;
-		return delivery;
+		return this._sttDelivery;
 	}
 
 	// Send one sentence's recording to the ear (POST /stt) and resolve with the committed text.
@@ -322,39 +340,45 @@ class NaotaVoice {
 	// normal commit (_quaStt) and commitWithEar.
 	async _askEar(blob, text, lang, url) {
 		if (!blob || blob.size < 2000) return text;
-		const abort = new AbortController();
-		this._uploadAborts.add(abort);
-		const timer = setTimeout(() => abort.abort(), 8000);
+		const canceller = new AbortController();
+		this._uploadAborts.add(canceller);
+		const deadline = setTimeout(() => canceller.abort(), 8000);
 		try {
-			const form = new FormData();
-			const type = blob.type;
-			const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
-			form.append('file', blob, 'voice.' + ext);
-			form.append('lang', lang);
-			// The Web Speech draft goes along: the server compares, and when the ear INVENTS a
-			// closing line (audio missing words) it answers ok=false and the draft is kept
-			// (stt.khop_ban_nhap).
-			form.append('draft', text);
-			let session = '';
-			try {
-				if (typeof this.sttSession === 'function') session = String(this.sttSession() || '');
-			} catch (e) {
-				session = '';
-			}
-			if (session) form.append('session', session);
-			const reply = await fetch(url || this.sttUrl, {
+			const kind = blob.type;
+			let extension = 'webm';
+			if (kind.includes('mp4')) extension = 'm4a';
+			else if (kind.includes('ogg')) extension = 'ogg';
+			const body = new FormData();
+			body.append('file', blob, `voice.${extension}`);
+			body.append('lang', lang);
+			// The Web Speech draft travels along. When the ear INVENTS a closing line (audio that
+			// lost words) the server answers ok=false and the draft wins (stt.khop_ban_nhap).
+			body.append('draft', text);
+			const chat = this._sttChatId();
+			if (chat) body.append('session', chat);
+			const response = await fetch(url || this.sttUrl, {
 				method: 'POST',
-				body: form,
-				signal: abort.signal,
+				body,
+				signal: canceller.signal,
 			});
-			const data = await reply.json();
-			const said = data ? String(data.text || '').trim() : '';
-			return reply.ok && data && data.ok && said ? String(data.text).trim() : text;
+			const result = await response.json();
+			const spoken = result ? String(result.text || '').trim() : '';
+			const usable = response.ok && result && result.ok && spoken;
+			return usable ? String(result.text).trim() : text;
 		} catch (e) {
-			return text;
+			return text; // offline, timed out or garbled: keep the draft
 		} finally {
-			clearTimeout(timer);
-			this._uploadAborts.delete(abort);
+			clearTimeout(deadline);
+			this._uploadAborts.delete(canceller);
+		}
+	}
+
+	// Id of the open chat for the ear ('' when unknown), so that chat's model does the hearing.
+	_sttChatId() {
+		try {
+			return typeof this.sttSession === 'function' ? String(this.sttSession() || '') : '';
+		} catch (e) {
+			return '';
 		}
 	}
 
@@ -363,54 +387,60 @@ class NaotaVoice {
 	// Here the recording is taken out BEFORE cancelling and handed to the ear; the result is a
 	// Promise of the committed text, or of the draft when there is no ear.
 	commitWithEar(text) {
-		const upload = this.sttUpload;
-		const whole = this._recComplete;
-		const lang = this.langAuto ? 'auto' : this.lang;
-		const url = this.sttUrl;
+		const ear = this._earSettings();
 		const recording = this._stopRecorder();
 		this.cancelListening();
-		const draft = () => text;
-		if (!upload || !whole) return recording.then(draft, draft);
+		const keepDraft = () => text;
+		if (!ear.upload || !ear.whole) return recording.then(keepDraft, keepDraft);
 		this._pendingEarCommits++;
 		this.onTranscribing(true);
+		const settled = () => {
+			this._pendingEarCommits--;
+			this.onTranscribing(this.isTranscribing);
+		};
 		return recording
-			.then((blob) => this._askEar(blob, text, lang, url), draft)
-			.finally(() => {
-				this._pendingEarCommits--;
-				this.onTranscribing(this.isTranscribing);
-			});
+			.then((blob) => this._askEar(blob, text, ear.lang, ear.url), keepDraft)
+			.finally(settled);
 	}
 
 	get isTranscribing() {
-		return this._pendingTranscripts > 0 || this._pendingEarCommits > 0;
+		return this._pendingTranscripts + this._pendingEarCommits > 0;
 	}
 
 	_meanLevel(analyser, scale) {
-		analyser.getByteFrequencyData(this._spectrum);
-		const total = this._spectrum.reduce((sum, bin) => sum + bin, 0);
-		return Math.min(1, total / this._spectrum.length / scale);
+		const bins = this._spectrum;
+		analyser.getByteFrequencyData(bins);
+		let sum = 0;
+		for (const bin of bins) sum += bin;
+		return Math.min(1, sum / bins.length / scale);
 	}
 
+	// Mic loudness 0..1, only while the session listens.
 	getInputLevel() {
-		return this.inAnalyser && this.isListening ? this._meanLevel(this.inAnalyser, 200) : 0;
+		const mic = this.inAnalyser;
+		if (!mic || !this.isListening) return 0;
+		return this._meanLevel(mic, 200);
 	}
 
+	// Loudness 0..1 of what Naota is saying.
 	getOutputLevel() {
-		return this.outAnalyser ? this._meanLevel(this.outAnalyser, 180) : 0;
+		const speech = this.outAnalyser;
+		return speech ? this._meanLevel(speech, 180) : 0;
 	}
 
+	// The louder side drives the glow.
 	getLevel() {
-		return Math.max(this.getInputLevel(), this.getOutputLevel());
+		const heard = this.getInputLevel();
+		return Math.max(heard, this.getOutputLevel());
 	}
 
 	_buildRecognizer() {
-		const Recognizer = window.SpeechRecognition || window.webkitSpeechRecognition;
-		if (!Recognizer) {
+		const SpeechCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+		if (!SpeechCtor) {
 			console.warn('This browser does not support SpeechRecognition. Use Chrome or Edge.');
 			return;
 		}
-		const rec = new Recognizer();
-		this.recognition = rec;
+		const rec = (this.recognition = new SpeechCtor());
 		// Web Speech takes one language per session. When the server ear detects the language,
 		// Vietnamese is the browser's fallback; an empty lang could silently pick another locale.
 		rec.lang = this.lang;
@@ -423,16 +453,18 @@ class NaotaVoice {
 		rec.interimResults = true;
 		rec.maxAlternatives = 1;
 
-		this.accumulatedTranscript = '';
-		this._committed = ''; // words heard in earlier sessions of the SAME utterance
-		this._duoiTam = ''; // the interim (not final) tail of the last onresult
-		this._batDauLuot = 0; // ms of this utterance's first word (TRAN_LUOT_MS ceiling)
-		this.userStopped = false; // did the user stop on purpose?
-		this.silenceMs = 1500; // silence before sending on its own
-		this._silenceTimer = null;
-		this._starting = false; // start() called, onstart not yet
-		this._stopPending = false; // a stop arrived while the session was opening
-		this._deadMicError = ''; // a mic error that retrying cannot fix (FATAL_MIC_ERRORS)
+		Object.assign(this, {
+			accumulatedTranscript: '',
+			_committed: '', // words heard in earlier sessions of the SAME utterance
+			_duoiTam: '', // the interim (not final) tail of the last onresult
+			_batDauLuot: 0, // when this utterance's first word came (TRAN_LUOT_MS ceiling)
+			userStopped: false, // stopped on purpose by the user
+			silenceMs: 1500, // silence that sends on its own
+			_silenceTimer: null,
+			_starting: false, // start() called, onstart not seen yet
+			_stopPending: false, // a stop came in while the session was still opening
+			_deadMicError: '', // a mic error no retry can fix (FATAL_MIC_ERRORS)
+		});
 
 		rec.onstart = () => this._onRecognizerStart();
 		rec.onresult = (event) => this._onRecognizerResult(event);
@@ -442,10 +474,12 @@ class NaotaVoice {
 
 	_onRecognizerStart() {
 		this._starting = false;
-		this.isListening = true;
-		this.userStopped = false;
-		this.accumulatedTranscript = '';
-		this._duoiTam = '';
+		Object.assign(this, {
+			isListening: true,
+			userStopped: false,
+			accumulatedTranscript: '',
+			_duoiTam: '',
+		});
 		// A stop that arrived BEFORE the session opened (Space pressed and released very fast,
 		// mic button hit twice): isListening was still false, so stopListening() could stop
 		// nothing, the mic stayed OPEN for good and onend kept restarting it. The user thought it
@@ -499,19 +533,8 @@ class NaotaVoice {
 		if (!display) return;
 		this.onInterim(display);
 		clearTimeout(this._silenceTimer);
-		if (!this._batDauLuot) this._batDauLuot = Date.now();
-		if (this.managedEndpoint) {
-			const overdue = Date.now() - this._batDauLuot >= NaotaVoice.TRAN_LUOT_MS;
-			if (overdue && !this.userStopped) {
-				this._batDauLuot = Date.now();
-				try {
-					this.recognition.stop();
-				} catch (e) {
-					this.onError('rollover-failed');
-				}
-			}
-			return;
-		}
+		this._batDauLuot = this._batDauLuot || Date.now(); // the turn's first word starts its clock
+		if (this.managedEndpoint) return void this._rollOverIfLong();
 		// CEILING FOR ONE UTTERANCE. The silence timer is re-armed on EVERY interim piece, so TV
 		// or two people chatting in the room keep it from ever firing: words pile into one giant
 		// turn and Naota looks deaf the whole time (a page-long turn mixed with TV, the real
@@ -521,17 +544,36 @@ class NaotaVoice {
 		if (Date.now() - this._batDauLuot >= NaotaVoice.TRAN_LUOT_MS) return this.stopListening();
 		// Re-arm the silence timer: more talk postpones, enough silence sends. With a director
 		// the delay depends on the sentence (ending on a conjunction waits longer).
-		let wait = this.silenceMs;
+		this._silenceTimer = setTimeout(() => this.stopListening(), this._silenceFor(display));
+	}
+
+	// How long a pause must last before this text is sent; a director may lengthen it.
+	_silenceFor(display) {
+		const fallback = this.silenceMs;
 		try {
-			if (this.endpointDelay) wait = this.endpointDelay(display) || wait;
-		} catch (e) {}
-		this._silenceTimer = setTimeout(() => this.stopListening(), wait);
+			return (this.endpointDelay && this.endpointDelay(display)) || fallback;
+		} catch (e) {
+			return fallback;
+		}
+	}
+
+	// Managed calls own the commit, so a long turn is only rolled over into a fresh session.
+	_rollOverIfLong() {
+		const elapsed = Date.now() - this._batDauLuot;
+		if (elapsed < NaotaVoice.TRAN_LUOT_MS || this.userStopped) return;
+		this._batDauLuot = Date.now();
+		try {
+			this.recognition.stop();
+		} catch (e) {
+			this.onError('rollover-failed');
+		}
 	}
 
 	_onRecognizerError(event) {
 		this._starting = false;
+		const code = event.error;
 		// 'no-speech' and 'aborted' are not real errors: the session restarts on its own.
-		if (event.error === 'no-speech' || event.error === 'aborted') return;
+		if (NaotaVoice.HARMLESS_MIC_ERRORS.includes(code)) return;
 		this.isListening = false;
 		// These three NEVER fix themselves on retry: permission refused, speech service blocked,
 		// or no mic. Without settling it here the loop could not be escaped, and it happened for
@@ -539,11 +581,11 @@ class NaotaVoice {
 		// 'not-allowed'; app.js alerted again. alert() BLOCKS, so after OK the next round fired
 		// at once and the page could not be clicked any more. Setting userStopped closes the
 		// restart branch in onend instead of merely remembering the error.
-		if (NaotaVoice.FATAL_MIC_ERRORS.includes(event.error)) {
-			this._deadMicError = event.error;
+		if (NaotaVoice.FATAL_MIC_ERRORS.includes(code)) {
+			this._deadMicError = code;
 			this.userStopped = true;
 		}
-		this.onError(event.error);
+		this.onError(code);
 	}
 
 	_onRecognizerEnd() {
@@ -731,7 +773,8 @@ class NaotaVoice {
 	// at a time, see _nhaMicStream.
 	_laDiDong() {
 		if (this._mobileCache === undefined) {
-			this._mobileCache = this._laIOS() || /Android/i.test(navigator.userAgent || '');
+			const android = /Android/i.test(navigator.userAgent || '');
+			this._mobileCache = this._laIOS() || android;
 		}
 		return this._mobileCache;
 	}
@@ -761,16 +804,15 @@ class NaotaVoice {
 	// the user's voice and the server recording: decoration and an option, traded for a
 	// working mic.
 	_nhaMicStream() {
-		this._micGeneration++;
+		this._micGeneration++; // a getUserMedia still pending hands its stream straight back
 		this._stopRecorder().catch(() => {});
+		const node = this._micNode;
 		try {
-			if (this._micNode) this._micNode.disconnect();
+			if (node) node.disconnect();
 		} catch (e) {}
-		this._micNode = null;
-		const stream = this.micStream;
-		this.micStream = null;
-		this.inAnalyser = null;
-		if (stream) NaotaVoice._stopTracks(stream);
+		const held = this.micStream;
+		Object.assign(this, { _micNode: null, micStream: null, inAnalyser: null });
+		if (held) NaotaVoice._stopTracks(held);
 	}
 
 	// iOS only plays sound started by a user GESTURE, and every `new Audio()` is a fresh element
@@ -780,50 +822,44 @@ class NaotaVoice {
 	// with a silent WAV, and afterwards only its src changes.
 	_moKhoaAudioIOS() {
 		if (!this._laIOS() || this._iosUnlocked || this._iosUnlockBusy) return;
-		const player = this._iosAudio || new Audio();
-		player.setAttribute('playsinline', '');
-		// PCM WAV with 80 silent samples (10 ms), not a file with an empty data chunk.
-		const silentWav =
+		const element = this._iosAudio || new Audio();
+		element.setAttribute('playsinline', '');
+		// 10 ms of real silence (a PCM WAV with 80 zero samples), not a WAV whose data is empty.
+		element.src =
 			'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0Ya' +
 			'A'.repeat(218);
-		player.src = silentWav;
-		this._iosAudio = player;
+		this._iosAudio = element;
 		this._iosUnlockBusy = true;
-		player
+		const unlockedIs = (value) => () => {
+			this._iosUnlocked = value;
+		};
+		element
 			.play()
-			.then(
-				() => {
-					this._iosUnlocked = true;
-				},
-				() => {
-					this._iosUnlocked = false;
-				},
-			)
+			.then(unlockedIs(true), unlockedIs(false))
 			.finally(() => {
 				this._iosUnlockBusy = false;
 			});
 	}
 
+	// Best Vietnamese browser voice for the fallback path: Google's vi-VN, any vi-VN, any vi.
+	static BROWSER_VOICE_ORDER = [
+		(voice) => voice.lang === 'vi-VN' && voice.name.includes('Google'),
+		(voice) => voice.lang === 'vi-VN',
+		(voice) => voice.lang.startsWith('vi'),
+	];
+
 	_pickBrowserVoice() {
-		// best Vietnamese browser voice, in order of preference
-		const choose = () => {
-			const voices = this.synth.getVoices();
-			const wanted = [
-				(v) => v.lang === 'vi-VN' && v.name.includes('Google'),
-				(v) => v.lang === 'vi-VN',
-				(v) => v.lang.startsWith('vi'),
-			];
-			this.vietnameseVoice = null;
-			for (const test of wanted) {
-				const found = voices.find(test);
-				if (found) {
-					this.vietnameseVoice = found;
-					break;
-				}
+		const pick = () => {
+			const installed = this.synth.getVoices();
+			let best = null;
+			for (const fits of NaotaVoice.BROWSER_VOICE_ORDER) {
+				best = installed.find(fits) || null;
+				if (best) break;
 			}
+			this.vietnameseVoice = best;
 		};
-		choose();
-		if (this.synth.onvoiceschanged !== undefined) this.synth.onvoiceschanged = choose;
+		pick();
+		if (this.synth.onvoiceschanged !== undefined) this.synth.onvoiceschanged = pick;
 	}
 
 	// `tuDong` = true: the machine calls (the hands-free keep-mic loop, reopening after TTS).
@@ -945,21 +981,22 @@ class NaotaVoice {
 	// stopListening still COMMITS the sentence (Space released); cancelListening DROPS it and
 	// releases the resources.
 	cancelListening() {
-		this._transcriptEpoch++;
-		for (const abort of this._uploadAborts) abort.abort();
+		this._transcriptEpoch++; // transcripts still on their way are now stale
+		for (const upload of this._uploadAborts) upload.abort();
 		this._uploadAborts.clear();
 		this._sttDelivery = Promise.resolve();
 		this._pendingTranscripts = 0;
 		this._muteRecognition();
-		this.userStopped = true;
-		this._discardRecognition = true;
-		this._frozenText = '';
-		this.accumulatedTranscript = '';
-		this._committed = '';
-		this._duoiTam = '';
-		this._resumeAfterTTS = false;
-		clearTimeout(this._reopenTimer);
-		clearTimeout(this._silenceTimer);
+		Object.assign(this, {
+			userStopped: true,
+			_discardRecognition: true,
+			_frozenText: '',
+			accumulatedTranscript: '',
+			_committed: '',
+			_duoiTam: '',
+			_resumeAfterTTS: false,
+		});
+		for (const timer of [this._reopenTimer, this._silenceTimer]) clearTimeout(timer);
 		this._nhaMicStream();
 		this.onInterim('');
 		this.onTranscribing(false);
@@ -1032,12 +1069,12 @@ class NaotaVoice {
 	}
 
 	_warmUp(url) {
-		const audio = new Audio(url);
-		audio.preload = 'auto';
+		const fetched = new Audio(url);
+		fetched.preload = 'auto';
 		try {
-			audio.load();
+			fetched.load();
 		} catch (e) {}
-		this._preloaded = { url, audio };
+		this._preloaded = { url, audio: fetched };
 	}
 
 	// Take the next queued text and read it; an empty queue ends the reading.
@@ -1046,32 +1083,34 @@ class NaotaVoice {
 			this._finishReading();
 			return;
 		}
-		if (!this.isPlaying) this._beginReading();
+		const starting = !this.isPlaying;
+		if (starting) this._beginReading();
 		this.isPlaying = true;
 		if (!this._awaitingFirstAudio) this._enterSpeakingState();
-		const text = this.speechQueue.shift();
-		const skipAt = this._uncounted.indexOf(text); // V3: does this text count as spoken words?
+		const next = this.speechQueue.shift();
+		// V3: a text queued as `uncounted` (progress line, notice) adds no spoken words.
+		const skipAt = this._uncounted.indexOf(next);
 		this._countThis = skipAt < 0;
-		if (skipAt >= 0) this._uncounted.splice(skipAt, 1);
-		if (this.ttsBackend) {
-			this._speakWithServer(text); // Edge TTS (proper Vietnamese voice)
-		} else {
-			this._speakBrowser(text); // Web Speech fallback
-		}
+		if (!this._countThis) this._uncounted.splice(skipAt, 1);
+		// Edge TTS on the server (a real Vietnamese voice), else the browser's own speech.
+		if (this.ttsBackend) this._speakWithServer(next);
+		else this._speakBrowser(next);
+	}
+
+	// Call a page hook, ignoring whatever it throws: a broken listener must not stop speech.
+	static _callQuietly(hook) {
+		if (!hook) return;
+		try {
+			hook();
+		} catch (e) {}
 	}
 
 	_finishReading() {
 		const wasReading = this.isPlaying;
-		this.isPlaying = false;
-		this._awaitingFirstAudio = false;
-		this._paused = false;
+		Object.assign(this, { isPlaying: false, _awaitingFirstAudio: false, _paused: false });
 		this._stopBargeMonitor();
-		this._reopenEarAfterSpeech(); // all read: reopen the mic if it was open before
-		if (wasReading && this.onSpeakEnd) {
-			try {
-				this.onSpeakEnd();
-			} catch (e) {}
-		}
+		this._reopenEarAfterSpeech(); // everything read: reopen the mic if it was open before
+		if (wasReading) NaotaVoice._callQuietly(this.onSpeakEnd && (() => this.onSpeakEnd()));
 	}
 
 	_beginReading() {
@@ -1081,11 +1120,11 @@ class NaotaVoice {
 		// again. 30% less per reading settles into the new room within a few sentences without
 		// relearning from zero every time.
 		this._echoFloor *= 0.7;
+		// In a managed voice call the "speaking" state waits for the first real sound.
 		this._awaitingFirstAudio = !!(this.managedEndpoint && this.handsFree);
-		if (this._awaitingFirstAudio || !this.onSpeakStart) return;
-		try {
-			this.onSpeakStart();
-		} catch (e) {}
+		if (!this._awaitingFirstAudio) {
+			NaotaVoice._callQuietly(this.onSpeakStart && (() => this.onSpeakStart()));
+		}
 	}
 
 	_enterSpeakingState() {
@@ -1099,17 +1138,23 @@ class NaotaVoice {
 	// Voice barge-in keeps working: it measures the level on the echo-cancelled mic stream and
 	// needs no recognition.
 	_muteRecognition() {
-		if (!this.recognition || (!this.isListening && !this._starting)) return;
-		this._resumeAfterTTS = true;
-		this._discardRecognition = true;
-		this._stopPending = this._starting;
-		this.userStopped = true; // no auto-restart in onend
+		const open = this.isListening || this._starting;
+		if (!this.recognition || !open) return;
+		Object.assign(this, {
+			_resumeAfterTTS: true, // reopen once the reading is over
+			_discardRecognition: true,
+			_stopPending: this._starting, // still opening: onstart closes it
+			userStopped: true, // no auto-restart in onend
+		});
 		clearTimeout(this._silenceTimer);
-		this.accumulatedTranscript = ''; // whatever was overheard is dropped, never sent
-		this._committed = '';
-		this._batDauLuot = 0; // and the ceiling clock of that discarded turn
-		this._duoiTam = ''; // the interim tail too, or onend would join it into a message
-		this.onInterim(''); // clear the half-shown words on screen
+		// What was overheard is dropped unsent, with its interim tail and turn clock.
+		Object.assign(this, {
+			accumulatedTranscript: '',
+			_committed: '',
+			_batDauLuot: 0,
+			_duoiTam: '',
+		});
+		this.onInterim(''); // and the half-shown words on screen
 		this._stopRecorder().catch(() => {}); // Voice V2: drop the partial recording
 		this._chuyenLuc = Date.now();
 		try {
@@ -1126,39 +1171,40 @@ class NaotaVoice {
 	// Drop a wedged recognizer, build a fresh one (same language and settings), then release
 	// whoever waits for the capture to end. Before this only a reload recovered (see WEDGE_MS).
 	_rebuildWedgedRecognizer() {
-		const old = this.recognition;
-		if (old) {
+		const stuck = this.recognition;
+		if (stuck) {
+			// Detached first, so a late event from the old session cannot reach this object.
 			try {
-				old.onstart = null;
-				old.onresult = null;
-				old.onerror = null;
-				old.onend = null;
+				for (const event of ['onstart', 'onresult', 'onerror', 'onend']) stuck[event] = null;
 			} catch (e) {}
 			try {
-				old.abort();
+				stuck.abort();
 			} catch (e) {}
 		}
-		const keepSilence = this.silenceMs;
-		this.isListening = false;
-		this._stopping = false;
-		this._recognizerOpened = false;
-		this._chuyenLuc = 0;
-		this._buildRecognizer(); // resets _starting, _stopPending, userStopped and the handlers
-		this.silenceMs = keepSilence;
+		const silence = this.silenceMs; // a director may have tuned it; the rebuild must not reset it
+		Object.assign(this, {
+			isListening: false,
+			_stopping: false,
+			_recognizerOpened: false,
+			_chuyenLuc: 0,
+		});
+		this._buildRecognizer(); // also resets _starting, _stopPending, userStopped and handlers
+		this.silenceMs = silence;
 		try {
 			console.warn('[voice] the browser recognizer stopped answering; rebuilt it');
 		} catch (e) {}
 		this._releaseCaptureWaiters();
 	}
 
+	// The first real sound of a reading (or a stale callback from an older one: false).
 	_soundBegan(generation) {
-		if (generation !== this._speechGeneration) return false;
-		if (this._awaitingFirstAudio) {
+		const current = generation === this._speechGeneration;
+		if (current && this._awaitingFirstAudio) {
 			this._awaitingFirstAudio = false;
 			this._enterSpeakingState();
 			if (this.onSpeakStart) this.onSpeakStart();
 		}
-		return true;
+		return current;
 	}
 
 	// Done reading (or stopped): reopen the mic if TTS paused it. Wait a beat for the sound to
@@ -1167,9 +1213,11 @@ class NaotaVoice {
 		if (!this._resumeAfterTTS) return;
 		this._resumeAfterTTS = false;
 		clearTimeout(this._reopenTimer);
-		this._reopenTimer = setTimeout(() => {
-			if (!this.isPlaying && !this.isListening) this.startListening(true);
-		}, 400);
+		const reopen = () => {
+			const idle = !this.isPlaying && !this.isListening;
+			if (idle) this.startListening(true);
+		};
+		this._reopenTimer = setTimeout(reopen, 400);
 	}
 
 	// In a voice conversation the mic stream must STAY alive while Naota reads, even with
@@ -1730,65 +1778,59 @@ class NaotaVoice {
 
 	// onDone: called when the text is read (default: take the next queued text).
 	_speakBrowser(text, onDone) {
-		const generation = this._speechGeneration;
-		const finished = onDone || (() => this._pumpQueue());
-		const pieces = this._packSentences(text, 200);
-		const english = this._englishFlag(text) === '1'; // an English answer: no Vietnamese browser voice
-		let next = 0;
-		const sayNext = () => {
-			if (generation !== this._speechGeneration) return;
-			if (next >= pieces.length) {
-				finished();
-				return;
-			}
-			const piece = pieces[next++];
-			const utter = new SpeechSynthesisUtterance(piece);
-			utter.lang = english ? 'en-US' : this.lang;
-			if (this.vietnameseVoice && !english) utter.voice = this.vietnameseVoice;
-			utter.rate = 1.05;
-			utter.onstart = () => this._soundBegan(generation);
-			utter.onend = () => {
-				if (generation !== this._speechGeneration) return;
+		const reading = this._speechGeneration;
+		const stale = () => reading !== this._speechGeneration;
+		const afterAll = onDone || (() => this._pumpQueue());
+		const english = this._englishFlag(text) === '1'; // English text skips the Vietnamese voice
+		const queue = this._packSentences(text, 200);
+		const sayOne = () => {
+			if (stale()) return;
+			const piece = queue.shift();
+			if (piece === undefined) return void afterAll();
+			const line = new SpeechSynthesisUtterance(piece);
+			line.lang = english ? 'en-US' : this.lang;
+			if (!english && this.vietnameseVoice) line.voice = this.vietnameseVoice;
+			line.rate = 1.05;
+			line.onstart = () => this._soundBegan(reading);
+			line.onend = () => {
+				if (stale()) return;
 				if (this._countThis) this._wordsDone += NaotaVoice.demTu(piece);
-				sayNext();
+				sayOne();
 			};
-			utter.onerror = sayNext;
-			this.synth.speak(utter);
+			line.onerror = sayOne;
+			this.synth.speak(line);
 		};
-		sayNext();
+		sayOne();
 	}
 
 	stopSpeaking() {
-		this._speechGeneration++;
+		this._speechGeneration++; // callbacks of the reading being stopped turn stale
 		this._awaitingFirstAudio = false;
 		const wasReading = this.isPlaying;
 		this._stopBargeMonitor();
 		this._huyCanhTreo();
-		this._huyNha(); // drop a probe in progress and restore full volume
+		this._huyNha(); // a probe in progress ends and full volume comes back
 		this._paused = false;
 		this.synth.cancel();
-		if (this.currentAudio) {
-			this.currentAudio.pause();
+		const playing = this.currentAudio;
+		if (playing) {
+			playing.pause();
 			this.currentAudio = null;
 		}
-		if (wasReading && this.onSpeakEnd) {
-			try {
-				this.onSpeakEnd();
-			} catch (e) {}
-		}
-		const warm = this._preloaded;
-		if (warm && warm.audio) {
-			try {
-				warm.audio.pause();
-			} catch (e) {}
-		}
-		this._preloaded = null;
-		this.ttsChunks = null;
-		this.ttsQueue = [];
-		this.speechQueue = [];
-		this._lastQueued = '';
+		if (wasReading) NaotaVoice._callQuietly(this.onSpeakEnd && (() => this.onSpeakEnd()));
+		const warmed = this._preloaded && this._preloaded.audio;
+		try {
+			if (warmed) warmed.pause();
+		} catch (e) {}
+		Object.assign(this, {
+			_preloaded: null,
+			ttsChunks: null,
+			ttsQueue: [],
+			speechQueue: [],
+		});
+		this._lastQueued = ''; // the next turn may read the same last line again
 		this.isPlaying = false;
-		this._reopenEarAfterSpeech(); // TTS paused the mic: listen again
+		this._reopenEarAfterSpeech(); // speech had muted the mic: listen again
 	}
 
 	setVoice(voiceName) {
@@ -1800,45 +1842,44 @@ class NaotaVoice {
 	}
 
 	setRecognitionLang(lang) {
-		// "auto" lets the server ear detect the language (see /stt). Web Speech hears one
-		// language only, so it uses the latest concrete code as its fallback, and this.lang keeps
-		// that code so SPEAKING (utter.lang, the Vietnamese voice) still works.
+		// With "auto" the server ear works out the language (see /stt). Web Speech can only hear
+		// one, so it keeps the last concrete code, and this.lang holds that code for SPEAKING
+		// (utter.lang, the Vietnamese voice).
 		this.langAuto = lang === 'auto';
 		if (!this.langAuto) this.lang = lang;
 		if (this.recognition) this.recognition.lang = this.lang;
 	}
 
-	// Sentences for TTS. Same rule as the chunker: "2.10.3" and "1.5" do not end a sentence,
-	// and Japanese/Chinese stops do, though no space follows them.
+	// Sentences to speak, cut by the chunker's rule when it is loaded: "2.10.3" or "1.5" end
+	// nothing, while Japanese and Chinese stops end a sentence with no space after them.
 	_sentenceList(text) {
-		const chunker = typeof window !== 'undefined' && window.NaotaVoiceChunker;
-		if (chunker && chunker.splitSentences) {
-			const found = chunker.splitSentences(text);
-			return found.length ? found : [text];
+		const splitter = typeof window !== 'undefined' && window.NaotaVoiceChunker;
+		if (!splitter || !splitter.splitSentences) {
+			return text.match(/[^.!?]+[.!?]+|\s*[^.!?]+$/g) || [text];
 		}
-		return text.match(/[^.!?]+[.!?]+|\s*[^.!?]+$/g) || [text];
+		const sentences = splitter.splitSentences(text);
+		return sentences.length ? sentences : [text];
 	}
 
+	// Sentences glued into pieces of at most maxLen characters (a longer sentence stays whole).
 	_packSentences(text, maxLen) {
-		const packed = [];
-		let buffer = '';
+		const pieces = [];
+		let current = '';
 		for (const sentence of this._sentenceList(text)) {
-			if (buffer && (buffer + sentence).length > maxLen) {
-				packed.push(buffer.trim());
-				buffer = sentence;
-			} else {
-				buffer += sentence;
-			}
+			const overflow = current && (current + sentence).length > maxLen;
+			if (overflow) pieces.push(current.trim());
+			current = overflow ? sentence : current + sentence;
 		}
-		if (buffer.trim()) packed.push(buffer.trim());
-		return packed.filter((chunk) => chunk.length > 0);
+		if (current.trim()) pieces.push(current.trim());
+		return pieces.filter((piece) => piece.length > 0);
 	}
 
-	// While PAUSED (suspected interruption) Naota does NOT count as speaking: onresult must take
-	// words now, because they are what tells a real interruption from a cough.
+	// PAUSED (an interruption is suspected) does NOT count as speaking: onresult has to take
+	// the words now, since they are what tells a real interruption from a cough.
 	isSpeaking() {
 		if (this._paused) return false;
-		return this.isPlaying || (this.synth && this.synth.speaking);
+		const browserTalking = this.synth && this.synth.speaking;
+		return this.isPlaying || browserTalking;
 	}
 
 	isPaused() {

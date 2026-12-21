@@ -1,4 +1,5 @@
-"""Dòng dõi SQL/blob v4 khai báo rõ; việc quan sát host hiện tại vẫn là một cổng kiểm riêng."""
+"""Lần theo dòng dõi SQL và blob v4 của một view đã khai báo rõ. Việc xem host hiện tại có còn khớp
+không là một cổng kiểm riêng, không nằm ở đây."""
 
 import improvement_store as IM
 from improvement_blobs import AssetUnavailable
@@ -6,94 +7,109 @@ from improvement_experiment_lineage import _comparison_proof, _row, _same, curre
 from improvement_view_history import load_history
 from improvement_view_trial_protocol import validate_request_v4
 
-# Lỗi đọc dữ liệu hỏng (JSON, khoá thiếu, kiểu sai) được gộp thành một lỗi tài sản không dùng được.
+# dữ liệu lưu bị hỏng (JSON lỗi, thiếu khoá, sai kiểu...) đều được báo là tài sản không dùng được
 _CORRUPTION = (TypeError, ValueError, KeyError, UnicodeError, RecursionError)
+_BINDING_SQL = (
+    'SELECT binding_hash FROM improvement_comparison_views WHERE comparison_id=? AND brain_id=?'
+)
+_LINK_SQL = (
+    'SELECT * FROM improvement_view_trial_links '
+    'WHERE comparison_id=? AND brain_id=? AND cell_position=?'
+)
 
 
-def _binding(connection, brain, comparison_id):
-    found = connection.execute(
-        'SELECT binding_hash FROM improvement_comparison_views WHERE comparison_id=? AND brain_id=?',
-        (comparison_id, brain),
-    ).fetchone()
-    if found is None:
-        raise PermissionError('comparison_views_unavailable')
-    return found[0]
+def _one_or_refuse(connection, sql, params, refusal):
+    """Dòng đầu tiên của truy vấn; không có dòng nào thì từ chối bằng mã `refusal`."""
+    record = connection.execute(sql, params).fetchone()
+    if record is None:
+        raise PermissionError(refusal)
+    return record
+
+
+def _stored_binding(connection, brain, comparison_id):
+    """Mã băm binding đã lưu cho bộ view của comparison."""
+    params = (comparison_id, brain)
+    return _one_or_refuse(connection, _BINDING_SQL, params, 'comparison_views_unavailable')[0]
+
+
+def _link_expectation(request, proof):
+    """Những gì dòng liên kết trial-view của ô phải mang."""
+    wanted = dict(
+        experiment_id=proof['definition']['experiment_id'],
+        request_hash=IM._hash(request),
+    )
+    for extra in (proof['cell'], request['view']):
+        wanted.update(extra)
+    return wanted
+
+
+def _trial_moved(trial, link, request, trial_id) -> bool:
+    """Trial mà liên kết trỏ tới có còn đúng trial được hỏi và đúng request đã ghi không."""
+    other_trial = trial_id is not None and trial['id'] != trial_id
+    if trial['request_hash'] != link['request_hash']:
+        return True
+    return trial['request_json'] != IM._json(request) or other_trial
 
 
 def _check_link(connection, brain, request, proof, trial_id):
-    """Liên kết trial-view của ô này phải có, khớp request, và trỏ đúng trial đã ghi."""
-    comparison_id = proof['comparison']['id']
-    cell = request['lineage']['cell_position']
-    link = connection.execute(
-        'SELECT * FROM improvement_view_trial_links '
-        'WHERE comparison_id=? AND brain_id=? AND cell_position=?',
-        (comparison_id, brain, cell),
-    ).fetchone()
-    if link is None:
-        raise PermissionError('view_trial_link_unavailable')
-    expected = {
-        'experiment_id': proof['definition']['experiment_id'],
-        'request_hash': IM._hash(request),
-    }
-    expected.update(proof['cell'])
-    expected.update(request['view'])
-    _same(expected, link)
-    trial = _row(connection, 'improvement_trials', brain, link['trial_id'])
-    wrong_trial = trial_id is not None and trial['id'] != trial_id
-    drifted = trial['request_hash'] != link['request_hash'] or trial['request_json'] != IM._json(
-        request
-    )
-    if drifted or wrong_trial:
+    """Ô này phải có liên kết trial-view, khớp request và trỏ đúng trial đã ghi."""
+    lookup = (proof['comparison']['id'], brain, request['lineage']['cell_position'])
+    link = _one_or_refuse(connection, _LINK_SQL, lookup, 'view_trial_link_unavailable')
+    _same(_link_expectation(request, proof), link)
+    recorded = _row(connection, 'improvement_trials', brain, link['trial_id'])
+    if _trial_moved(recorded, link, request, trial_id):
         raise IM.ConflictError('view_trial_link_changed')
 
 
 def _qualification(connection, brain, request, proof, blobs):
-    """Bằng chứng đạt chuẩn: chỉ comparison 'final' mới có; nơi khác mà request đòi thì từ chối."""
-    if proof['comparison']['kind'] != 'final':
-        if request.get('qualification_id'):
-            raise PermissionError('unexpected_qualification_claim')
-        return None
-    from improvement_view_qualification_history import load_qualification
+    """Bằng chứng đạt chuẩn chỉ có ở comparison 'final'; request khác mà đòi thì bị từ chối."""
+    is_final = proof['comparison']['kind'] == 'final'
+    if is_final:
+        from improvement_view_qualification_history import load_qualification
 
-    return load_qualification(connection, brain, request, proof, blobs=blobs)
+        return load_qualification(connection, brain, request, proof, blobs=blobs)
+    if request.get('qualification_id'):
+        raise PermissionError('unexpected_qualification_claim')
+    return None
 
 
 def _trace(connection, brain, request, *, blobs, current, require_link, trial_id):
-    proof = _comparison_proof(connection, brain, request, blobs=blobs, current=current)
-    view = load_history(connection, brain, proof, blobs=blobs)[request['variant']]
-    claimed = {
-        'view_id': view['view_id'],
-        'view_hash': view['manifest_hash'],
-        'binding_hash': _binding(connection, brain, proof['comparison']['id']),
-    }
+    """Dựng dòng dõi đầy đủ: bằng chứng comparison, view, liên kết, đạt chuẩn và rào hiện tại."""
+    evidence = _comparison_proof(connection, brain, request, blobs=blobs, current=current)
+    history = load_history(connection, brain, evidence, blobs=blobs)
+    view = history[request['variant']]
+    claimed = {}
+    claimed['view_id'] = view['view_id']
+    claimed['view_hash'] = view['manifest_hash']
+    claimed['binding_hash'] = _stored_binding(connection, brain, evidence['comparison']['id'])
     _same(claimed, request['view'])
     if require_link:
-        _check_link(connection, brain, request, proof, trial_id)
-    qualification = _qualification(connection, brain, request, proof, blobs)
+        _check_link(connection, brain, request, evidence, trial_id)
+    qualification = _qualification(connection, brain, request, evidence, blobs)
     if current:
-        current_fences(connection, brain, proof)
-    lineage = dict(proof, view=view)
+        current_fences(connection, brain, evidence)
+    result = {**evidence, 'view': view}
     if qualification is not None:
-        lineage['qualification'] = qualification
-    return lineage
+        result['qualification'] = qualification
+    return result
+
+
+def _modes_are_explicit(current, require_link, trial_id) -> bool:
+    """`current` và `require_link` phải là bool thật; có `trial_id` thì phải đòi liên kết."""
+    if type(current) is not bool or type(require_link) is not bool:
+        return False
+    return trial_id is None or require_link
 
 
 def load_view_lineage(connection, brain, value, *, blobs, current, require_link, trial_id=None):
-    explicit = type(current) is bool and type(require_link) is bool
-    if not explicit or (trial_id is not None and not require_link):
+    if not _modes_are_explicit(current, require_link, trial_id):
         raise ValueError('explicit_view_lineage_mode_required')
-    request = validate_request_v4(value)
+    checked = validate_request_v4(value)
+    options = dict(blobs=blobs, current=current, require_link=require_link, trial_id=trial_id)
     try:
-        return _trace(
-            connection,
-            brain,
-            request,
-            blobs=blobs,
-            current=current,
-            require_link=require_link,
-            trial_id=trial_id,
-        )
-    except (IM.ConflictError, PermissionError):
-        raise
-    except _CORRUPTION as error:
-        raise AssetUnavailable('view_lineage_corrupt') from error
+        return _trace(connection, brain, checked, **options)
+    except _CORRUPTION as problem:
+        # lỗi xung đột hay từ chối giữ nguyên, kể cả khi cùng là ValueError
+        if isinstance(problem, (IM.ConflictError, PermissionError)):
+            raise
+        raise AssetUnavailable('view_lineage_corrupt') from problem

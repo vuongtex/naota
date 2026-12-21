@@ -50,22 +50,20 @@ class _Decided(Exception):
         self.reason = reason
 
 
-def _out(verdict, reason, proofs=None):
-    return {'verdict': verdict, 'reason': reason, 'proofs': _frozen(proofs or [])}
+def _verdict(verdict, reason, proofs=None):
+    return dict(verdict=verdict, reason=reason, proofs=_frozen(proofs or []))
 
 
 def _result_text(content):
     """The text of a tool result: a plain string, or a single text block; otherwise None."""
-    if type(content) is str:
+    kind = type(content)
+    if kind is str:
         return content
-    if type(content) is not list or len(content) != 1:
-        return None
-    block = content[0]
-    if type(block) is not dict or set(block) != {'type', 'text'}:
-        return None
-    if block['type'] != 'text' or type(block['text']) is not str:
-        return None
-    return block['text']
+    if kind is list and len(content) == 1:
+        block = content[0]
+        shaped = type(block) is dict and set(block) == {'type', 'text'}
+        if shaped and block['type'] == 'text' and type(block['text']) is str:
+            return block['text']
 
 
 def correlate_asset_reads(manifest, workspace, events):
@@ -77,9 +75,10 @@ def correlate_asset_reads(manifest, workspace, events):
     Native error telemetry that is optional or missing stays unknown here.
     """
     try:
-        return _correlate(_manifest(manifest), _frozen(workspace), _frozen(events))
+        checked = _manifest(manifest)
+        return _settle(checked, _frozen(workspace), _frozen(events))
     except (ValueError, TypeError, KeyError, UnicodeError):
-        return _out('fail', 'invalid_asset_read_evidence')
+        return _verdict('fail', 'invalid_asset_read_evidence')
 
 
 def _session_check(event, session):
@@ -112,8 +111,10 @@ def _initialised_session(events):
         raise _Decided('fail' if starts else 'unknown', 'asset_read_session_init_unavailable')
     position, start = starts[0]
     data = start.get('data')
-    session = data.get('session_id') if type(data) is dict else None
-    if type(session) is not str or not session:
+    session = None
+    if type(data) is dict:
+        session = data.get('session_id')
+    if not (type(session) is str and session):
         raise _Decided('unknown', 'asset_read_session_unobserved')
     return position, session
 
@@ -128,46 +129,46 @@ def _accept_observation(observation, binding, request, asset, known):
         raise _Decided('fail', 'broker_asset_binding_mismatch')
     if observation['request'] != request:
         raise _Decided('fail', 'broker_asset_binding_mismatch')
-    text = observation['response_text']
-    if type(text) is not str:
+    raw = observation['response_text']
+    if type(raw) is not str:
         raise _Decided('fail', 'invalid_broker_response')
-    response = json.loads(text)
-    _fields(response, _RESPONSE_FIELDS)
+    reply = json.loads(raw)
+    _fields(reply, _RESPONSE_FIELDS)
     faithful = (
-        type(response['attempt']) is int
-        and response['status'] == 'skill_asset_hit'
-        and response['observation_id'] == marker
-        and response['content'] == asset['content']
-        and all(response.get(name) == value for name, value in binding.items())
-        and _json(response) == text
-        and _hash(response) == observation['response_hash']
+        type(reply['attempt']) is int
+        and reply['status'] == 'skill_asset_hit'
+        and reply['observation_id'] == marker
+        and reply['content'] == asset['content']
+        and all(reply.get(name) == value for name, value in binding.items())
+        and _json(reply) == raw
+        and _hash(reply) == observation['response_hash']
     )
     if not faithful:
         raise _Decided('fail', 'broker_response_mismatch')
-    return marker, text
+    return marker, raw
 
 
 def _walk(events, session, binding, request, asset):
     """Index tool calls, tool results and broker observations, validating as it goes."""
     observations, by_text, calls, results = {}, {}, {}, {}
     for position, event in enumerate(events):
-        kind = event.get('type')
-        if kind == 'tool_call' or kind == 'tool_result':
-            ledger = calls if kind == 'tool_call' else results
+        tag = event.get('type')
+        if tag in ('tool_call', 'tool_result'):
+            ledger = calls if tag == 'tool_call' else results
             use_id = event.get('id')
             if type(use_id) is not str or not use_id or use_id in ledger:
                 raise _Decided('fail', 'duplicate_or_invalid_native_tool_identity')
             ledger[use_id] = (position, event)
             continue
-        if kind != OBSERVATION_TYPE:
+        if tag != OBSERVATION_TYPE:
             continue
         _session_check(event, session)
-        observation = event.get('observation')
-        marker, text = _accept_observation(observation, binding, request, asset, observations)
-        if text in by_text:
+        record = event.get('observation')
+        marker, raw = _accept_observation(record, binding, request, asset, observations)
+        if raw in by_text:
             raise _Decided('fail', 'ambiguous_broker_response')
-        observations[marker] = observation
-        by_text[text] = marker
+        observations[marker] = record
+        by_text[raw] = marker
     return observations, by_text, calls, results
 
 
@@ -183,21 +184,23 @@ def _check_results(calls, results, by_text):
 
 
 def _error_flags(result):
-    if result.get('is_error') is True or result.get('native_is_error') is True:
+    flags = (result.get('is_error'), result.get('native_is_error'))
+    if any(flag is True for flag in flags):
         raise _Decided('fail', 'native_asset_read_error')
-    if result.get('is_error') is not False or result.get('native_is_error') is not False:
+    if any(flag is not False for flag in flags):
         raise _Decided('unknown', 'native_asset_error_telemetry_unobserved')
 
 
-def _correlate(manifest, workspace, events):
+def _settle(manifest, workspace, events):
     try:
         return _decide(manifest, workspace, events)
     except _Decided as decided:
-        return _out(decided.verdict, decided.reason)
+        return _verdict(decided.verdict, decided.reason)
 
 
 def _decide(manifest, workspace, events):
-    if manifest['version'] not in (2, 3):
+    version = manifest['version']
+    if version != 2 and version != 3:
         raise _Decided('unknown', 'legacy_asset_use_unobserved')
     if not _bound_input(manifest, workspace, events):
         raise _Decided('fail', 'asset_read_input_binding_mismatch')
@@ -211,13 +214,14 @@ def _decide(manifest, workspace, events):
         content_hash=asset['hash'],
     )
     binding = {name: workspace[name] for name in ('trial_id', 'attempt', 'input_hash')}
-    binding.update(effective_view=view, asset_id=asset['id'], content_hash=asset['hash'])
+    binding['effective_view'] = view
+    binding['asset_id'], binding['content_hash'] = asset['id'], asset['hash']
     observations, by_text, calls, results = _walk(events, session, binding, request, asset)
     _check_results(calls, results, by_text)
     asset_calls = [
         (use_id, entry) for use_id, entry in calls.items() if entry[1].get('name') == TOOL_NAME
     ]
-    if not asset_calls or not observations:
+    if not (asset_calls and observations):
         raise _Decided('unknown', 'native_asset_read_unobserved')
     matched = set()
     proofs = []
@@ -232,8 +236,8 @@ def _decide(manifest, workspace, events):
         if call.get('input') != request:
             raise _Decided('fail', 'native_asset_request_mismatch')
         _error_flags(result)
-        text = _result_text(result.get('content'))
-        marker = None if text is None else by_text.get(text)
+        shown = _result_text(result.get('content'))
+        marker = by_text.get(shown) if shown is not None else None
         if marker is None:
             raise _Decided('unknown', 'native_asset_response_unmatched')
         if marker in matched:
@@ -251,4 +255,4 @@ def _decide(manifest, workspace, events):
         proofs.append(proof)
     if matched != set(observations):
         raise _Decided('unknown', 'broker_read_without_native_result')
-    return _out('pass', 'exact_immutable_native_asset_read', proofs)
+    return _verdict('pass', 'exact_immutable_native_asset_read', proofs)

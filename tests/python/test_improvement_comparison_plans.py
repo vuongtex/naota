@@ -7,24 +7,32 @@ keep their names and signatures.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
+import contextlib
+import importlib
 import importlib.util
 import json
 import stat
 import threading
 import unittest
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
-from unittest.mock import patch
+from concurrent import futures
+from unittest import mock
 
-import improvement_cases as IC
-import improvement_assets as IA
+import improvement_assets
+import improvement_blobs
+import improvement_cases
+import improvement_experiment_protocol as protocol
+import improvement_private_review
+import improvement_skill_candidates
 import improvement_store as IM
 import test_improvement_experiments as fixtures
-from improvement_skill_candidates import SkillCandidates
 
-ExperimentPlans = None
-if importlib.util.find_spec('improvement_comparison_plans'):
-    from improvement_comparison_plans import ExperimentPlans
+PLANS_MODULE = 'improvement_comparison_plans'
+# Stays None while the host module is missing, so plans() fails with a clear message.
+ExperimentPlans = (
+    importlib.import_module(PLANS_MODULE).ExperimentPlans
+    if importlib.util.find_spec(PLANS_MODULE)
+    else None
+)
 
 EXPERIMENT = 'association-experiment'
 OTHER_EXPERIMENT = 'another-authoring-experiment'
@@ -57,12 +65,15 @@ class ComparisonPlanTests(unittest.TestCase):
         self.assets = self.h.assets
         self.store = self.h.store
         self.host = self.h.h.host
-        self.authoring = SkillCandidates(self.assets, pack_state_dir=self.f.root / 'packs')
+        packs = self.f.root / 'packs'
+        self.authoring = improvement_skill_candidates.SkillCandidates(
+            self.assets, pack_state_dir=packs
+        )
 
     # Helpers other suites call
 
     def plans(self):
-        self.assertIsNotNone(ExperimentPlans, 'improvement_comparison_plans is missing')
+        self.assertIsNotNone(ExperimentPlans, PLANS_MODULE + ' is missing')
         return ExperimentPlans(self.host, self.authoring)
 
     def request(self, **changes):
@@ -83,8 +94,8 @@ class ComparisonPlanTests(unittest.TestCase):
         return self.plans().create(self.owner, self.request(**changes), event_key=key)
 
     def count(self, table):
-        with closing(self.store._conn()) as db:
-            return db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
+        (total,) = self.first_row('SELECT COUNT(*) FROM ' + table)
+        return total
 
     def bind(self, *, key='bind-real-arm', **changes):
         candidate = self.h.candidate
@@ -99,6 +110,15 @@ class ComparisonPlanTests(unittest.TestCase):
         )
 
     # Helpers for this file only
+
+    def first_row(self, sql):
+        with contextlib.closing(self.store._conn()) as db:
+            return db.execute(sql).fetchone()
+
+    def create_and_bind(self):
+        """Create the plan, then bind the fixture candidate as arm 1."""
+        self.create()
+        return self.bind()
 
     def freeze(self, ordinal, kind, generation, key):
         return self.plans().freeze(
@@ -143,11 +163,10 @@ class ComparisonPlanTests(unittest.TestCase):
     def test_create_derives_the_definition_without_trials_or_answer_reads(self):
         counts_before = (self.count('improvement_trials'), self.count('agent_calls'))
         answer_hashes = {IM._hash(case['answer']) for case in self.h.h.f.cases}
-        with patch.object(self.assets.blobs, 'read', wraps=self.assets.blobs.read) as reads:
+        with mock.patch.object(self.assets.blobs, 'read', wraps=self.assets.blobs.read) as reads:
             result = self.create()
         self.assertEqual(result['phase'], 'proposed')
-        with closing(self.store._conn()) as db:
-            stored = db.execute('SELECT definition_json FROM improvement_experiments').fetchone()
+        stored = self.first_row('SELECT definition_json FROM improvement_experiments')
         expected = self.h.definition()
         expected['decision_policy']['multiple_tests'] = 2
         self.assertEqual(json.loads(stored[0]), expected)
@@ -162,10 +181,10 @@ class ComparisonPlanTests(unittest.TestCase):
         result = self.create()
         self.revoke_context('revoke-planned-context')
         with (
-            patch.object(
+            mock.patch.object(
                 self.host, '_snapshot_observe', side_effect=AssertionError('Replay cannot observe')
             ),
-            patch.object(
+            mock.patch.object(
                 self.assets.blobs, 'read', side_effect=AssertionError('Replay cannot decrypt')
             ),
         ):
@@ -175,7 +194,7 @@ class ComparisonPlanTests(unittest.TestCase):
 
     def test_a_case_set_not_linked_to_the_experiment_is_refused(self):
         stripped = [{**case, 'evaluator_refs': []} for case in self.h.h.f.cases]
-        loose = IC.CaseStore(self.assets).put_case_set(
+        loose = improvement_cases.CaseStore(self.assets).put_case_set(
             self.owner, stripped, 543, event_key='unassociated-experiment-cases'
         )
         with self.assertRaisesRegex(PermissionError, 'unassociated'):
@@ -194,13 +213,12 @@ class ComparisonPlanTests(unittest.TestCase):
                     self.f.skill.read_bytes() + b'\nUnreviewed external change.\n'
                 )
 
-        with patch.object(self.host, '_snapshot_observe', side_effect=edit_after_first):
+        with mock.patch.object(self.host, '_snapshot_observe', side_effect=edit_after_first):
             with self.assertRaises((PermissionError, IM.ConflictError)):
                 self.create()
         self.assertEqual(self.count('improvement_experiments'), 0)
         event_lookup = "SELECT 1 FROM improvement_events WHERE event_key='create-host-experiment'"
-        with closing(self.store._conn()) as db:
-            self.assertIsNone(db.execute(event_lookup).fetchone())
+        self.assertIsNone(self.first_row(event_lookup))
 
     def test_owner_input_cannot_set_pins_or_repeats(self):
         for extra in OWNER_SUPPLIED_EXTRAS:
@@ -210,14 +228,12 @@ class ComparisonPlanTests(unittest.TestCase):
     # Binding arms
 
     def test_bind_checks_the_real_proposal_and_pins_its_authority(self):
-        self.create()
-        bound = self.bind()
+        bound = self.create_and_bind()
         candidate = self.h.candidate
         self.assertEqual(bound['ordinal'], 1)
         self.assertEqual(bound['candidate_id'], candidate['candidate_id'])
-        with closing(self.store._conn()) as db:
-            arm = db.execute('SELECT * FROM improvement_experiment_arms').fetchone()
-            envelope = json.loads(arm['envelope_json'])
+        arm = self.first_row('SELECT * FROM improvement_experiment_arms')
+        envelope = json.loads(arm['envelope_json'])
         self.assertEqual(arm['envelope_hash'], IM._hash(envelope))
         self.assertEqual(envelope['authority_id'], candidate['edit_authority']['authority_id'])
         self.assertEqual(envelope['content_hash'], candidate['content_hash'])
@@ -249,8 +265,7 @@ class ComparisonPlanTests(unittest.TestCase):
         self.assertEqual(record['semantic_status'], 'unreviewed')
 
     def test_a_pinned_arm_does_not_slide_onto_a_newer_diff(self):
-        self.create()
-        bound = self.bind()
+        bound = self.create_and_bind()
         self.authoring.records.revoke_authority(
             self.owner, bound['authority_id'], expected_generation=1, event_key='revoke-pinned-arm'
         )
@@ -258,7 +273,7 @@ class ComparisonPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(PermissionError, 'authority'):
             self.freeze(1, 'tuning', bound['generation'], 'no-silent-authority-switch')
         self.assertEqual(self.count('improvement_comparisons'), 0)
-        with patch.object(
+        with mock.patch.object(
             self.assets.blobs, 'read', side_effect=AssertionError('Replay cannot regrant')
         ):
             self.assertEqual(self.bind(), bound)
@@ -301,27 +316,23 @@ class ComparisonPlanTests(unittest.TestCase):
         self.assertEqual(self.count('improvement_experiment_arms'), 0)
 
     def test_a_corrupt_encrypted_proposal_is_not_bound(self):
-        from improvement_blobs import AssetUnavailable
-
         self.create()
         provenance = self.h.candidate['provenance_hash']
         self.assets.blobs._path(self.owner.brain_id, provenance).write_text(
             'enc:broken', encoding='ascii'
         )
-        with self.assertRaises(AssetUnavailable):
+        with self.assertRaises(improvement_blobs.AssetUnavailable):
             self.bind()
         self.assertEqual(self.count('improvement_experiment_arms'), 0)
 
     # Freezing comparisons
 
     def test_tuning_freeze_builds_the_matrix_without_reserving_anything(self):
-        self.create()
-        bound = self.bind()
+        bound = self.create_and_bind()
         counts_before = (self.count('agent_calls'), self.count('improvement_qualification_claims'))
         result = self.freeze(1, 'tuning', bound['generation'], 'freeze-tuning-arm')
         self.assertEqual(result['cell_count'], 2)
-        with closing(self.store._conn()) as db:
-            comparison = db.execute('SELECT * FROM improvement_comparisons').fetchone()
+        comparison = self.first_row('SELECT * FROM improvement_comparisons')
         matrix_blob = self.assets.blobs.read(self.owner.brain_id, comparison['matrix_blob_hash'])
         matrix = json.loads(matrix_blob)
         tuning_ids = [case['id'] for case in self.h.h.f.cases if case['split'] == 'tuning']
@@ -335,8 +346,7 @@ class ComparisonPlanTests(unittest.TestCase):
             self.freeze(1, 'tuning', result['generation'], 'second-freeze-same-arm')
 
     def test_each_arm_gets_its_own_baseline_comparison(self):
-        self.create()
-        first = self.bind()
+        first = self.create_and_bind()
         variant = self.stored_proposal()
         variant['replacement'] = 'Retain owner rules.\nReconcile unmatched rows first.\n'
         second = self.authoring.stage(
@@ -356,15 +366,14 @@ class ComparisonPlanTests(unittest.TestCase):
         self.assertNotEqual(one['comparison_id'], two['comparison_id'])
         self.assertNotEqual(one['matrix_hash'], two['matrix_hash'])
         first_pair_ids = []
-        with closing(self.store._conn()) as db:
+        with contextlib.closing(self.store._conn()) as db:
             for (blob_hash,) in db.execute('SELECT matrix_blob_hash FROM improvement_comparisons'):
                 matrix = json.loads(self.assets.blobs.read(self.owner.brain_id, blob_hash))
                 first_pair_ids.append(matrix['pairs'][0]['pair_id'])
         self.assertEqual(len(set(first_pair_ids)), 2)
 
     def test_a_permission_change_while_publishing_the_matrix_rolls_back(self):
-        self.create()
-        bound = self.bind()
+        bound = self.create_and_bind()
         mode = self.f.skill.stat().st_mode
         real_write = self.assets.blobs.write
 
@@ -374,8 +383,10 @@ class ComparisonPlanTests(unittest.TestCase):
             return written
 
         try:
-            with patch.object(self.assets.blobs, 'write', side_effect=write_then_lock):
-                with self.assertRaises((PermissionError, IM.ConflictError, IA.SourceError)):
+            with mock.patch.object(self.assets.blobs, 'write', side_effect=write_then_lock):
+                with self.assertRaises(
+                    (PermissionError, IM.ConflictError, improvement_assets.SourceError)
+                ):
                     self.freeze(1, 'tuning', bound['generation'], 'matrix-source-race')
         finally:
             self.f.skill.chmod(mode)
@@ -383,15 +394,14 @@ class ComparisonPlanTests(unittest.TestCase):
         self.assertEqual(self.phase_record()['generation'], bound['generation'])
 
     def test_a_frozen_matrix_and_stop_replay_without_hot_reads(self):
-        self.create()
-        bound = self.bind()
+        bound = self.create_and_bind()
         frozen = self.freeze(1, 'tuning', bound['generation'], 'historical-freeze')
         stopped = self.select('keep_base', frozen['generation'], 'historical-keep-base')
         with (
-            patch.object(
+            mock.patch.object(
                 self.assets.blobs, 'read', side_effect=AssertionError('Replay cannot decrypt')
             ),
-            patch.object(
+            mock.patch.object(
                 self.host, '_snapshot_observe', side_effect=AssertionError('Replay cannot observe')
             ),
         ):
@@ -409,18 +419,16 @@ class ComparisonPlanTests(unittest.TestCase):
         claims_before = self.count('improvement_qualification_claims')
         self.revoke_context('revoke-before-keep')
         no_sources = AssertionError('Stop cannot need sources')
-        with patch.object(self.host, '_snapshot_observe', side_effect=no_sources):
+        with mock.patch.object(self.host, '_snapshot_observe', side_effect=no_sources):
             result = self.select('keep_base', created['generation'], 'keep-current-baseline')
         self.assertEqual((result['phase'], result['stop_kind']), ('stopping', 'completed'))
-        with closing(self.store._conn()) as db:
-            selection = db.execute('SELECT * FROM improvement_experiment_selections').fetchone()
-            self.assertEqual(selection['choice'], 'keep_base')
-            self.assertEqual(selection['event_key'], 'keep-current-baseline')
+        selection = self.first_row('SELECT * FROM improvement_experiment_selections')
+        self.assertEqual(selection['choice'], 'keep_base')
+        self.assertEqual(selection['event_key'], 'keep-current-baseline')
         self.assertEqual(self.count('improvement_qualification_claims'), claims_before)
 
     def test_choosing_a_candidate_or_final_freeze_needs_a_verified_report(self):
-        self.create()
-        bound = self.bind()
+        bound = self.create_and_bind()
         with self.assertRaisesRegex(PermissionError, 'report_unavailable'):
             self.select(
                 'candidate', bound['generation'], 'unreviewed-candidate-selection', ordinal=1
@@ -430,8 +438,6 @@ class ComparisonPlanTests(unittest.TestCase):
         self.assertEqual(self.count('improvement_experiment_selections'), 0)
 
     def test_a_sealed_experiment_takes_no_edits_yet_keeps_replay_review_and_revoke(self):
-        from improvement_private_review import PrivateReview
-
         created = self.create()
         candidate = self.h.candidate
         self.select('keep_base', created['generation'], 'seal-before-extra-edits')
@@ -456,7 +462,9 @@ class ComparisonPlanTests(unittest.TestCase):
             self.owner, EXPERIMENT, proposal, event_key='legacy-a-stage'
         )
         self.assertEqual(replayed, candidate)
-        review = PrivateReview(self.assets, pack_state_dir=self.f.root / 'packs')
+        review = improvement_private_review.PrivateReview(
+            self.assets, pack_state_dir=self.f.root / 'packs'
+        )
         self.assertTrue(review.candidate(self.owner, candidate['candidate_id']))
         revoked = self.authoring.records.revoke_authority(
             self.owner,
@@ -479,7 +487,7 @@ class ComparisonPlanTests(unittest.TestCase):
                 self.select('keep_base', created['generation'], 'stop-during-staging')
             return observed
 
-        with patch.object(self.authoring, 'observe', side_effect=stop_while_reading):
+        with mock.patch.object(self.authoring, 'observe', side_effect=stop_while_reading):
             with self.assertRaisesRegex(IM.ConflictError, 'sealed'):
                 self.authoring.stage(
                     self.owner, EXPERIMENT, proposal, event_key='staging-late-writer'
@@ -488,8 +496,7 @@ class ComparisonPlanTests(unittest.TestCase):
         self.assertEqual(self.phase_record()['phase'], 'stopping')
 
     def test_keep_base_racing_a_freeze_leaves_one_winner(self):
-        self.create()
-        bound = self.bind()
+        bound = self.create_and_bind()
         generation = bound['generation']
         both_ready = threading.Barrier(2)
 
@@ -502,7 +509,7 @@ class ComparisonPlanTests(unittest.TestCase):
             except IM.ConflictError:
                 return None
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with futures.ThreadPoolExecutor(max_workers=2) as pool:
             outcomes = list(pool.map(act, (0, 1)))
         self.assertEqual(sum(outcome is not None for outcome in outcomes), 1)
         written = self.count('improvement_experiment_selections') + self.count(
@@ -519,7 +526,7 @@ class ComparisonPlanTests(unittest.TestCase):
                 raise OSError('Synthetic event persistence failure')
             return real_event(connection, principal, key, operation, payload, result)
 
-        with patch.object(self.assets, '_event', side_effect=fail_on_select):
+        with mock.patch.object(self.assets, '_event', side_effect=fail_on_select):
             with self.assertRaises(OSError):
                 self.select('keep_base', created['generation'], 'atomic-keep-base-failure')
         self.assertEqual(self.count('improvement_experiment_selections'), 0)
@@ -547,8 +554,8 @@ class ComparisonPlanTests(unittest.TestCase):
             return data
 
         with (
-            patch.object(self.host, '_snapshot_observe', side_effect=count_observation),
-            patch.object(self.assets.blobs, 'read', side_effect=edit_after_second_observation),
+            mock.patch.object(self.host, '_snapshot_observe', side_effect=count_observation),
+            mock.patch.object(self.assets.blobs, 'read', side_effect=edit_after_second_observation),
         ):
             with self.assertRaises(IM.ConflictError):
                 self.create()
@@ -569,7 +576,7 @@ class ComparisonPlanTests(unittest.TestCase):
                 )
             return proposal
 
-        with patch.object(self.authoring, 'read_proposal', side_effect=edit_on_third_read):
+        with mock.patch.object(self.authoring, 'read_proposal', side_effect=edit_on_third_read):
             # The plans object must wrap this very authoring instance so the hook is seen.
             plans = self.plans()
             candidate = self.h.candidate
@@ -588,9 +595,7 @@ class ComparisonPlanTests(unittest.TestCase):
 class MatrixTests(unittest.TestCase):
     def definition(self):
         """A closed, pure definition: no store, runtime or independence claim behind it."""
-        from improvement_experiment_protocol import _DEFINITION
-
-        definition = dict.fromkeys(_DEFINITION, 'a' * 64)
+        definition = dict.fromkeys(protocol._DEFINITION, 'a' * 64)
         definition.update({name: name for name in NAMED_IDS})
         definition.update(
             version=1,
@@ -607,13 +612,11 @@ class MatrixTests(unittest.TestCase):
         return definition
 
     def test_the_largest_matrix_is_complete_balanced_stable_and_small_enough(self):
-        from improvement_experiment_protocol import comparison_matrix
-
         definition = self.definition()
         cases = [f'case{index:04d}' + 'x' * 120 for index in range(1000)]
 
         def build(arm_hash='c' * 64, case_ids=cases, seed=99):
-            return comparison_matrix(definition, arm_hash, 2, 'final', case_ids, seed)
+            return protocol.comparison_matrix(definition, arm_hash, 2, 'final', case_ids, seed)
 
         matrix = build()
         pairs = matrix['pairs']
@@ -631,15 +634,13 @@ class MatrixTests(unittest.TestCase):
         self.assertNotEqual(build(arm_hash='d' * 64), matrix)
 
     def test_repeated_cases_unknown_kinds_and_a_third_arm_are_refused(self):
-        from improvement_experiment_protocol import comparison_matrix
-
         for args in (
             ('c' * 64, 1, 'tuning', ['same', 'same'], 0),
             ('c' * 64, 3, 'tuning', ['case'], 0),
             ('c' * 64, 1, 'other', ['case'], 0),
         ):
             with self.subTest(args=args), self.assertRaises(ValueError):
-                comparison_matrix(self.definition(), *args)
+                protocol.comparison_matrix(self.definition(), *args)
 
 
 if __name__ == '__main__':

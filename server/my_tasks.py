@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import asyncio
 import calendar
+import contextlib
 import json
 import kept
 import re
@@ -117,9 +118,7 @@ def _not_found() -> dict:
 
 def _clean_date(v) -> Optional[str]:
     text = str(v or '').strip()
-    if _ISO_DAY_RE.match(text):
-        return text
-    return None
+    return text if _ISO_DAY_RE.match(text) else None
 
 
 def _clean_time(v) -> str:
@@ -147,28 +146,28 @@ def _is_weekday_number(item) -> bool:
     return str(item).lstrip('-').isdigit() and 0 <= int(item) <= 6
 
 
+def _int_or(value, fallback):
+    """int(value), or `fallback` when the value is not a number (other errors still raise)."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return fallback
+
+
 def clean_repeat(r) -> Optional[dict]:
     """Normalise a repeat rule to {unit, n[, days]}; None when it is not a valid rule.
     `days` (weekly rules only) are weekday numbers with 0 = Sunday."""
-    if not isinstance(r, dict):
-        return None
-    unit = str(r.get('unit') or '')
-    if unit not in UNITS:
-        return None
-    try:
-        every = int(r.get('n') or 1)
-    except (TypeError, ValueError):
-        every = 1
-    rule = {'unit': unit, 'n': min(365, max(1, every))}
-    if unit == 'week':
-        picked = {int(item) for item in (r.get('days') or []) if _is_weekday_number(item)}
-        rule['days'] = sorted(picked)
-    return rule
+    unit = str(r.get('unit') or '') if isinstance(r, dict) else None
+    if unit in UNITS:
+        rule = {'unit': unit, 'n': min(365, max(1, _int_or(r.get('n') or 1, 1)))}
+        if unit == 'week':
+            picked = {int(item) for item in (r.get('days') or []) if _is_weekday_number(item)}
+            rule['days'] = sorted(picked)
+        return rule
+    return None
 
 
-def clean_habit(h) -> Optional[dict]:
-    if not isinstance(h, dict):
-        return None
+def _habit_settings(h: dict) -> dict:
     remind = h.get('remind')
     settings = {
         'start': _clean_date(h.get('start')) or _today_local(),
@@ -178,6 +177,10 @@ def clean_habit(h) -> Optional[dict]:
     if h.get('off'):
         settings['off'] = True
     return settings
+
+
+def clean_habit(h) -> Optional[dict]:
+    return _habit_settings(h) if isinstance(h, dict) else None
 
 
 def clean_tags(v) -> list:
@@ -260,18 +263,16 @@ _FIELD_CLEANERS = (
 def _apply(task: dict, p: dict) -> None:
     """Write the editable fields found in payload `p` onto `task`, cleaned; absent keys are untouched."""
     for name, clean in _FIELD_CLEANERS:
-        if name not in p:
-            continue
-        value = clean(p.get(name))
+        value = clean(p.get(name)) if name in p else _SKIP
         if value is _SKIP:
-            continue
-        if name == 'tags':
+            pass
+        elif name == 'tags':
             _assign_tags(task, value)
-        elif name == 'project':
-            if 'tags' not in p:
-                _assign_tags(task, [value] if value else [])
-        else:
+        elif name != 'project':
             task[name] = value
+        elif 'tags' not in p:
+            # The legacy single-tag field only counts when the payload has no `tags`.
+            _assign_tags(task, [value] if value else [])
     # Needs the stored skips too, so it cannot be a plain cleaner.
     if 'skip_dates' in p:
         task['skip_dates'] = clean_skips(p.get('skip_dates'), task.get('skip_dates'))
@@ -290,15 +291,11 @@ def clean_skips(new, old=None) -> dict:
     result = {}
     for raw_day, stamp in pairs:
         day = _clean_date(raw_day)
-        if not day or not stamp:
-            continue
-        earlier = previous.get(day)
-        if _real_epoch(earlier):
+        if day and stamp:
+            earlier = previous.get(day)
+            if not _real_epoch(earlier):
+                earlier = stamp if _real_epoch(stamp) else _now()
             result[day] = earlier
-        elif _real_epoch(stamp):
-            result[day] = stamp
-        else:
-            result[day] = _now()
     newest = sorted(result.items())[-MAX_SKIPS:]
     return dict(newest)
 
@@ -327,14 +324,13 @@ def _counts_as_task(t) -> bool:
 
 def _latest_occurrence(rule: dict, anchor: str, iso: str) -> Optional[str]:
     """Most recent day on or before `iso` (and not before `anchor`) the rule falls on."""
-    cursor = date.fromisoformat(iso)
-    for _ in range(400):
-        candidate = cursor.isoformat()
+    start = date.fromisoformat(iso)
+    for back in range(400):
+        candidate = (start - timedelta(days=back)).isoformat()
         if candidate < anchor:
             break
         if occurs_on(rule, anchor, candidate):
             return candidate
-        cursor -= timedelta(days=1)
     return None
 
 
@@ -358,6 +354,15 @@ def _repeat_verdict(t: dict, day: str, cutoff: float) -> tuple:
     return day in finished, still_open
 
 
+def _one_off_verdict(t: dict, day: str, cutoff: float, tz) -> tuple:
+    """The same pair for a one-off task: ticked on `day`, and due by then but not done in time."""
+    done_at = float(t.get('done_at') or 0)
+    is_done = t.get('status') == 'done' and bool(done_at)
+    finished = is_done and _day_of_epoch(done_at, tz) == day
+    due = t.get('date')
+    return finished, bool(due and due <= day and not (is_done and done_at < cutoff))
+
+
 def judge_day(tasks: list, day: str, tz=None) -> str:
     """Verdict for one past day as the store saw it at that day's end: "c" clean, "u" unclean,
     "e" empty."""
@@ -365,20 +370,15 @@ def judge_day(tasks: list, day: str, tz=None) -> str:
     open_count = 0
     finished_count = 0
     for task in tasks:
-        if not _counts_as_task(task) or float(task.get('created_at') or 0) >= cutoff:
-            continue
-        if task.get('repeat'):
+        existed = _counts_as_task(task) and not float(task.get('created_at') or 0) >= cutoff
+        if existed and task.get('repeat'):
             finished, still_open = _repeat_verdict(task, day, cutoff)
-            finished_count += int(finished)
-            open_count += int(still_open)
-            continue
-        done_at = float(task.get('done_at') or 0)
-        is_done = task.get('status') == 'done' and bool(done_at)
-        if is_done and _day_of_epoch(done_at, tz) == day:
-            finished_count += 1
-        due = task.get('date')
-        if due and due <= day and not (is_done and done_at < cutoff):
-            open_count += 1
+        elif existed:
+            finished, still_open = _one_off_verdict(task, day, cutoff, tz)
+        else:
+            finished = still_open = False
+        finished_count += int(finished)
+        open_count += int(still_open)
     if open_count:
         return 'u'
     return 'c' if finished_count else 'e'
@@ -423,9 +423,7 @@ def done_total(tasks: list) -> int:
     """Lifetime count of finished tasks: one per ticked one-off task, one per finished occurrence of a
     repeat. Habits and appointments are not counted. The page celebrates 10, 25, 50, 100..."""
     total = 0
-    for task in tasks:
-        if not _counts_as_task(task):
-            continue
+    for task in filter(_counts_as_task, tasks):
         if task.get('repeat'):
             total += len(task.get('done_dates') or {})
         elif task.get('status') == 'done':
@@ -547,9 +545,7 @@ def usual_time(task: dict, tz=None) -> str:
     recent = sorted((task.get('done_dates') or {}).items())[-30:]
     minutes = []
     for _day, entry in recent:
-        if not isinstance(entry, dict):
-            continue
-        stamp = float(entry.get('at') or 0)
+        stamp = float(entry.get('at') or 0) if isinstance(entry, dict) else 0
         if stamp > 0:
             moment = datetime.fromtimestamp(stamp, tz)
             minutes.append(moment.hour * 60 + moment.minute)
@@ -567,11 +563,8 @@ def nudge_time(task: dict, state: dict, tz=None) -> str:
         return setup.get('at') or '21:00'
     base = usual_time(task, tz) or task.get('time') or setup.get('at') or '21:00'
     at = _clock_minutes(base)
-    if state.get('frozen'):
-        at = max(360, at - 30)
-    else:
-        at = min(1380, at + 30)
-    return _clock_text(at)
+    shifted = max(360, at - 30) if state.get('frozen') else min(1380, at + 30)
+    return _clock_text(shifted)
 
 
 def is_habit(t: dict) -> bool:
@@ -606,9 +599,8 @@ def timed_due(t: dict, day: str, hm: str) -> bool:
     """Should this timed item be reminded now? The window runs from the lead time before its start
     until a little after (covering a server that was down), once per day via `reminded`.
     Habits are left to their own nudge."""
-    if not isinstance(t, dict) or is_habit(t):
-        return False
-    if not _is_clock(t.get('time')) or t.get('reminded') == day:
+    plain_item = isinstance(t, dict) and not is_habit(t)
+    if not (plain_item and _is_clock(t.get('time')) and t.get('reminded') != day):
         return False
     lead = remind_minutes(t)
     if lead is None or not open_on(t, day):
@@ -621,31 +613,30 @@ def countdown(tasks: list, day: str, hm: str) -> list:
     """Today's appointments that are inside their reminder window right now (from the lead time,
     15 when unset, up to the start). The header counts these down for the owner. Earliest first."""
     now_minutes = _clock_minutes(hm)
-    upcoming = []
-    for item in tasks or []:
-        if (
-            not isinstance(item, dict)
-            or item.get('kind') != 'appt'
-            or not _is_clock(item.get('time'))
-        ):
-            continue
-        lead = remind_minutes(item)
-        if lead is None or not open_on(item, day):
-            continue
-        starts = _clock_minutes(item['time'])
-        if starts - max(lead, 1) <= now_minutes < starts:
-            upcoming.append(item)
+    upcoming = [item for item in tasks or [] if _counting_down(item, day, now_minutes)]
     return sorted(upcoming, key=lambda item: item['time'])
 
 
+def _counting_down(item, day: str, now_minutes: int) -> bool:
+    """An open appointment on `day` whose window (lead time, at least one minute) holds now."""
+    is_appt = isinstance(item, dict) and item.get('kind') == 'appt'
+    if not (is_appt and _is_clock(item.get('time'))):
+        return False
+    lead = remind_minutes(item)
+    if lead is None or not open_on(item, day):
+        return False
+    starts = _clock_minutes(item['time'])
+    return starts - max(lead, 1) <= now_minutes < starts
+
+
 def timed_text(t: dict, hm: str) -> str:
-    if t.get('kind') == 'appt':
-        return appt_text(t)
-    title = t.get('title') or ''
-    at = t.get('time') or ''
-    if _clock_minutes(at) > _clock_minutes(hm):
+    if t.get('kind') != 'appt':
+        title = t.get('title') or ''
+        at = t.get('time') or ''
+        if _clock_minutes(at) <= _clock_minutes(hm):
+            return localefmt.chu(f'Đến giờ: {title} ({at}).', f'Time for: {title} ({at}).')
         return localefmt.chu(f'Sắp tới giờ: {title} lúc {at}.', f'Coming up: {title} at {at}.')
-    return localefmt.chu(f'Đến giờ: {title} ({at}).', f'Time for: {title} ({at}).')
+    return appt_text(t)
 
 
 def _agenda_order(t: dict) -> tuple:
@@ -666,9 +657,7 @@ def agenda(tasks: list, day: str) -> tuple:
     Habits are skipped because they get their own daily nudge."""
     todays: list = []
     overdue = 0
-    for item in tasks:
-        if not isinstance(item, dict) or is_habit(item):
-            continue
+    for item in (x for x in tasks if isinstance(x, dict) and not is_habit(x)):
         if open_on(item, day):
             todays.append(item)
         elif _is_overdue_one_off(item, day):
@@ -677,31 +666,29 @@ def agenda(tasks: list, day: str) -> tuple:
     return todays, overdue
 
 
+def _agenda_bullet(t: dict) -> str:
+    label = str(t.get('title') or '').strip()
+    at = t.get('time') if _is_clock(t.get('time')) else ''
+    return '- ' + (f'{at} {label}' if at else label)
+
+
 def agenda_text(items: list, over: int) -> str:
     """Morning summary: today's items, then the overdue count. Empty string when there is neither."""
-    if not items and not over:
+    if not (items or over):
         return ''
-    bullet_lines = []
-    for t in items[:AGENDA_MAX]:
-        label = str(t.get('title') or '').strip()
-        at = t.get('time') if _is_clock(t.get('time')) else ''
-        bullet_lines.append('- ' + (f'{at} {label}' if at else label))
     count = len(items)
+    # Each entry is (Vietnamese line, English line); bullets read the same in both.
     if items:
-        vi_lines = [f'Hôm nay bạn có {count} việc:']
-        en_lines = [f'Today you have {count} item(s):']
+        rows = [(f'Hôm nay bạn có {count} việc:', f'Today you have {count} item(s):')]
     else:
-        vi_lines = ['Hôm nay chưa có việc nào trong Việc của tôi.']
-        en_lines = ['Nothing is on today in Mine.']
-    vi_lines += bullet_lines
-    en_lines += bullet_lines
+        rows = [('Hôm nay chưa có việc nào trong Việc của tôi.', 'Nothing is on today in Mine.')]
+    rows += [(bullet, bullet) for bullet in map(_agenda_bullet, items[:AGENDA_MAX])]
     hidden = count - AGENDA_MAX
     if hidden > 0:
-        vi_lines.append(f'... và {hidden} việc nữa.')
-        en_lines.append(f'... and {hidden} more.')
+        rows.append((f'... và {hidden} việc nữa.', f'... and {hidden} more.'))
     if over:
-        vi_lines.append(f'Còn {over} việc quá hạn chưa xong.')
-        en_lines.append(f'{over} overdue task(s) still open.')
+        rows.append((f'Còn {over} việc quá hạn chưa xong.', f'{over} overdue task(s) still open.'))
+    vi_lines, en_lines = zip(*rows)
     return localefmt.chu('\n'.join(vi_lines), '\n'.join(en_lines))
 
 
@@ -795,11 +782,9 @@ def style_stats(log: list) -> dict:
     tally = {style: {'sent': 0, 'done': 0} for style in STYLES}
     for entry in log or []:
         bucket = tally.get(entry.get('style'))
-        if bucket is None or not entry.get('sent'):
-            continue
-        bucket['sent'] += 1
-        if entry.get('done'):
-            bucket['done'] += 1
+        if bucket is not None and entry.get('sent'):
+            bucket['sent'] += 1
+            bucket['done'] += 1 if entry.get('done') else 0
     return tally
 
 
@@ -849,10 +834,9 @@ def _habit_prompt_row(h: dict) -> str:
 def coach_prompt(habits: list, stats: dict, vi: bool) -> str:
     """Prompt for the background model. `habits` rows: {id, title, cur, frozen, done_today, rest,
     usual, last14}; last14 runs oldest first with f done, i frozen, x missed, r rest day, t today."""
-    if vi:
-        language = 'Vietnamese, addressing the user as "bạn" and yourself as "mình"'
-    else:
-        language = 'English'
+    language = (
+        'Vietnamese, addressing the user as "bạn" and yourself as "mình"' if vi else 'English'
+    )
     habit_block = '\n'.join(_habit_prompt_row(h) for h in habits)
     style_block = '\n'.join(
         f'- {style}: sent {figures["sent"]}, done after {figures["done"]}'
@@ -875,26 +859,33 @@ def _non_empty(mapping: dict) -> dict:
     return {key: value for key, value in mapping.items() if value}
 
 
-def parse_coach(text: str, ids: set) -> Optional[dict]:
+def _json_object(text) -> Optional[dict]:
+    """The outermost {...} in the model's text decoded as a dict, or None."""
     found = re.search(r'\{[\s\S]*\}', str(text or ''))
-    if found is None:
-        return None
-    try:
-        answer = json.loads(found.group(0))
-    except Exception:
-        return None
-    if not isinstance(answer, dict):
+    decoded = None
+    if found is not None:
+        with contextlib.suppress(Exception):
+            decoded = json.loads(found.group(0))
+    return decoded if isinstance(decoded, dict) else None
+
+
+def _habit_lines(raw: dict) -> dict:
+    lines = _non_empty({key: _coach_line(raw.get(key), key) for key in ('frozen', 'nudge')})
+    if lines.get('nudge'):
+        style = raw.get('style')
+        lines['style'] = style if style in STYLES else 'cheer'
+    return lines
+
+
+def parse_coach(text: str, ids: set) -> Optional[dict]:
+    answer = _json_object(text)
+    if answer is None:
         return None
     head_source = answer.get('head') or {}
     head = _non_empty({key: _coach_line(head_source.get(key), key) for key in HEAD_KEYS})
     per_habit = {}
     for habit_id, raw in (answer.get('habits') or {}).items():
-        if habit_id not in ids or not isinstance(raw, dict):
-            continue
-        lines = _non_empty({key: _coach_line(raw.get(key), key) for key in ('frozen', 'nudge')})
-        if lines.get('nudge'):
-            style = raw.get('style')
-            lines['style'] = style if style in STYLES else 'cheer'
+        lines = _habit_lines(raw) if habit_id in ids and isinstance(raw, dict) else None
         if lines:
             per_habit[habit_id] = lines
     if not head and not per_habit:
@@ -968,6 +959,18 @@ def _blank_task(title: str, stamp: float) -> dict:
     }
 
 
+def _deep_copy(task: dict) -> dict:
+    return json.loads(json.dumps(task))
+
+
+def _fresh_copy(task: dict) -> dict:
+    """A deep copy filed under a new id, created and updated now."""
+    twin = _deep_copy(task)
+    twin['id'] = _new_task_id()
+    twin['created_at'] = twin['updated_at'] = _now()
+    return twin
+
+
 def _without_id(tasks: list, tid: str) -> list:
     return [t for t in tasks if t.get('id') != tid]
 
@@ -992,41 +995,41 @@ class MyTasks:
         return self.deps.tz() if self.deps.tz else None
 
     def _brain_ui_value(self, brain: str, fallback: str) -> str:
-        if not self.deps.brain_ui:
-            return fallback
-        try:
-            return self.deps.brain_ui(brain)
-        except Exception:
-            return fallback
+        if self.deps.brain_ui:
+            with contextlib.suppress(Exception):
+                return self.deps.brain_ui(brain)
+        return fallback
+
+    def _kept_root(self, brain: str):
+        """The brain's resolved folder, or _SKIP when it cannot be resolved."""
+        with contextlib.suppress(Exception):
+            # Served from memory, safe on the event loop (see kept.py).
+            return kept.resolved(self.deps.brain_root(brain))
+        return _SKIP
 
     def _brains_with_store(self):
         """Brains the scheduler visits plus the default one, each real folder once, and only those
         that already have a store file."""
-        try:
-            listed = list(self.deps.scheduler_brains() or []) if self.deps.scheduler_brains else []
-        except Exception:
-            listed = []
+        listed = []
+        if self.deps.scheduler_brains:
+            with contextlib.suppress(Exception):
+                listed = list(self.deps.scheduler_brains() or [])
         visited = set()
         for brain in listed + [_DEFAULT_BRAIN]:
-            try:
-                # Served from memory, safe on the event loop (see kept.py).
-                root = kept.resolved(self.deps.brain_root(brain))
-            except Exception:
-                continue
-            if root in visited or not self._store_path(brain).exists():
-                continue
-            visited.add(root)
-            yield brain, root
+            root = self._kept_root(brain)
+            unseen = root is not _SKIP and root not in visited
+            if unseen and self._store_path(brain).exists():
+                visited.add(root)
+                yield brain, root
 
-    # ---- habit coach ----
+    # ---- habit coach (habit-coach.json) ----
     def _coach_file(self, brain: str) -> Path:
         return Path(self.deps.brain_root(brain)) / 'Naota' / COACH
 
     def load_coach(self, brain: str) -> dict:
-        try:
+        stored = None
+        with contextlib.suppress(Exception):
             stored = json.loads(self._coach_file(brain).read_text(encoding='utf-8'))
-        except Exception:
-            stored = None
         if not isinstance(stored, dict):
             return dict(date='', head={}, habits={}, log=[])
         stored.setdefault('log', [])
@@ -1042,9 +1045,7 @@ class MyTasks:
         """Have the background model write today's lines. True when new lines were stored."""
         if not self.deps.ask:
             return False
-        async with self._io:
-            data = self.load(brain)
-            past_coach = self.load_coach(brain)
+        data, past_coach = await self._locked(lambda: (self.load(brain), self.load_coach(brain)))
         zone = self._zone()
         rows = [
             _coach_row(t, today, zone)
@@ -1067,11 +1068,13 @@ class MyTasks:
         if not parsed:
             print('[my-tasks] habit coach: the answer was not usable, keeping the fixed lines')
             return False
-        async with self._io:
-            fresh = self.load_coach(brain)
-            fresh.update(date=today, head=parsed['head'], habits=parsed['habits'], at=_now())
-            self.save_coach(brain, fresh)
+        await self._locked(self._store_coach_lines, brain, today, parsed)
         return True
+
+    def _store_coach_lines(self, brain: str, today: str, parsed: dict) -> None:
+        latest = self.load_coach(brain)
+        latest.update(date=today, head=parsed['head'], habits=parsed['habits'], at=_now())
+        self.save_coach(brain, latest)
 
     async def _refresh_coach_quietly(self, brain: str, today: str) -> None:
         try:
@@ -1082,22 +1085,30 @@ class MyTasks:
     def _credit_nudge(self, brain: str, task_id: str, day: str) -> None:
         """The habit was ticked on a day it got a nudge, so that nudge's style worked.
         Caller holds self._io."""
-        coach = self.load_coach(brain)
-        for entry in reversed(coach.get('log') or []):
-            if entry.get('id') == task_id and entry.get('d') == day and not entry.get('done'):
-                entry['done'] = _now()
-                self.save_coach(brain, coach)
-                return
+        journal = self.load_coach(brain)
+        pending = (
+            entry
+            for entry in reversed(journal.get('log') or [])
+            if entry.get('id') == task_id and entry.get('d') == day and not entry.get('done')
+        )
+        newest = next(pending, None)
+        if newest is not None:
+            newest['done'] = _now()
+            self.save_coach(brain, journal)
+
+    def _append_nudge(self, brain: str, entry: dict) -> None:
+        journal = self.load_coach(brain)
+        journal.setdefault('log', []).append(entry)
+        self.save_coach(brain, journal)
 
     async def _log_nudge(self, brain: str, today: str, task_id, style: str) -> None:
-        async with self._io:
-            coach = self.load_coach(brain)
-            coach.setdefault('log', []).append(
-                {'d': today, 'id': task_id, 'style': style, 'sent': _now(), 'done': 0}
+        await self._locked(
+            lambda: self._append_nudge(
+                brain, {'d': today, 'id': task_id, 'style': style, 'sent': _now(), 'done': 0}
             )
-            self.save_coach(brain, coach)
+        )
 
-    # ---- store ----
+    # ---- task store (my-tasks.json) ----
     def _store_path(self, brain: str) -> Path:
         return Path(self.deps.brain_root(brain)) / 'Naota' / STORE
 
@@ -1116,18 +1127,15 @@ class MyTasks:
         path = self._store_path(brain)
         try:
             stored = json.loads(path.read_text(encoding='utf-8'))
-            if isinstance(stored, dict):
-                return self._normalised(stored)
+            return self._normalised(stored) if isinstance(stored, dict) else _empty_store()
         except FileNotFoundError:
-            pass
+            return _empty_store()
         except Exception as exc:
-            # Move a damaged file out of the way instead of overwriting it without a trace.
-            try:
+            # A damaged file is set aside rather than silently overwritten by the next save.
+            with contextlib.suppress(Exception):
                 path.rename(path.with_suffix('.broken-%d.json' % int(_now())))
-            except Exception:
-                pass
             print(f'[my-tasks] unreadable store {path}: {type(exc).__name__}: {exc}')
-        return _empty_store()
+            return _empty_store()
 
     def save(self, brain: str, data: dict) -> None:
         data['rev'] = int(data.get('rev') or 0) + 1
@@ -1258,22 +1266,19 @@ class MyTasks:
         return Path(self.deps.brain_root(brain)).resolve()
 
     def move(self, from_brain: str, to_brain: str, tid: str, copy: bool = False) -> dict:
-        try:
-            if self._resolved_root(from_brain) == self._resolved_root(to_brain):
-                return _failure(
-                    'brain nguồn và đích trùng nhau', 'source and target brain are the same'
-                )
-        except Exception:
+        same_folder = None
+        with contextlib.suppress(Exception):
+            same_folder = self._resolved_root(from_brain) == self._resolved_root(to_brain)
+        if same_folder is None:
             return _failure('brain không hợp lệ', 'invalid brain')
+        if same_folder:
+            return _failure(
+                'brain nguồn và đích trùng nhau', 'source and target brain are the same'
+            )
         source, original = self._load_task(from_brain, tid)
         if original is None:
             return _not_found()
-        moved = json.loads(json.dumps(original))
-        if copy:
-            moved['id'] = _new_task_id()
-            stamp = _now()
-            moved['created_at'] = stamp
-            moved['updated_at'] = stamp
+        moved = _fresh_copy(original) if copy else _deep_copy(original)
         _assign_tags(moved, [])  # tag ids only mean something inside their own brain
         target = self.load(to_brain)
         target['tasks'].append(moved)
@@ -1326,11 +1331,10 @@ class MyTasks:
             tag['color'] = color.lower()
         if 'pinned' in p:
             tag['pinned'] = bool(p.get('pinned'))
-        if 'order' in p:
-            try:
-                tag['order'] = int(p.get('order'))
-            except (TypeError, ValueError):
-                pass
+        # A non-numeric order leaves the stored position as it was.
+        position = _int_or(p.get('order'), None) if 'order' in p else None
+        if position is not None:
+            tag['order'] = position
         self.save(brain, store)
         return {'ok': True, 'project': tag, 'rev': store['rev']}
 
@@ -1357,8 +1361,7 @@ class MyTasks:
         hm = moment.strftime('%H:%M')
         found = []
         for brain, _root in self._brains_with_store():
-            async with self._io:
-                snapshot = list(self.load(brain).get('tasks', []))
+            snapshot = await self._locked(lambda: list(self.load(brain).get('tasks', [])))
             for appt in countdown(snapshot, today, hm):
                 hours, minutes = (int(part) for part in appt['time'].split(':'))
                 starts = moment.replace(hour=hours, minute=minutes, second=0, microsecond=0)
@@ -1390,44 +1393,44 @@ class MyTasks:
             return False
         return setup.get('remind') != 'off' and setup.get('nudged') != today
 
+    def _habit_due(self, t: dict, today: str, hm: str, zone):
+        """(t, habit state) once the habit is marked as nudged today, None when it is not due."""
+        if t.get('kind') == 'appt' or not self._wants_habit_nudge(t, today):
+            return None
+        state = habit_state(t, today)
+        if state['rest'] or state['done_today'] or hm < nudge_time(t, state, zone):
+            return None
+        t['habit']['nudged'] = today
+        return t, state
+
     def _collect_due(self, store: dict, today: str, hm: str, zone) -> list:
         """Mark and return (task, habit state or None) for every reminder due now."""
-        due = []
-        for t in store.get('tasks', []):
-            if not isinstance(t, dict):
-                continue
-            if timed_due(t, today, hm):
+        reminders = []
+        for t in (item for item in store.get('tasks', []) if isinstance(item, dict)):
+            if not timed_due(t, today, hm):
+                hit = self._habit_due(t, today, hm, zone)
+            else:
                 # Timed task or appointment, from its lead time (15 for an unset appointment).
                 t['reminded'] = today
-                due.append((t, None))
-                continue
-            if t.get('kind') == 'appt' or not self._wants_habit_nudge(t, today):
-                continue
-            state = habit_state(t, today)
-            if state['rest'] or state['done_today'] or hm < nudge_time(t, state, zone):
-                continue
-            t['habit']['nudged'] = today
-            due.append((t, state))
-        return due
+                hit = (t, None)
+            if hit is not None:
+                reminders.append(hit)
+        return reminders
 
     async def _send_reminder(self, brain: str, today: str, hm: str, t: dict, state, coach) -> None:
-        coached = {}
-        if state is not None and coach.get('date') == today:
-            coached = (coach.get('habits') or {}).get(t.get('id')) or {}
         if state is None:
+            kind = 'appt' if t.get('kind') == 'appt' else 'task'
             message = timed_text(t, hm)
-        elif coached.get('nudge'):
-            message = fill(coached['nudge'], name=t.get('title') or '', n=state['cur'])
         else:
-            message = nudge_text(t, state)
-        if state is not None:
-            await self._log_nudge(brain, today, t.get('id'), coached.get('style') or 'fixed')
-        if state is not None:
             kind = 'habit'
-        elif t.get('kind') == 'appt':
-            kind = 'appt'
-        else:
-            kind = 'task'
+            coached = {}
+            if coach.get('date') == today:
+                coached = (coach.get('habits') or {}).get(t.get('id')) or {}
+            if coached.get('nudge'):
+                message = fill(coached['nudge'], name=t.get('title') or '', n=state['cur'])
+            else:
+                message = nudge_text(t, state)
+            await self._log_nudge(brain, today, t.get('id'), coached.get('style') or 'fixed')
         card = chat_card(t, today, self._brain_ui_value(brain, 'brain') or 'brain', kind)
         body = message + '\n\n' + card if card else message
         dedup_key = f'{kind}:{t.get("id")}:{today}'
@@ -1445,44 +1448,56 @@ class MyTasks:
         moment = datetime.now(zone)
         today = moment.date().isoformat()
         hm = moment.strftime('%H:%M')
-        sent = 0
+        delivered = 0
         for brain, root in self._brains_with_store():
             self._maybe_start_coach(brain, root, today, hm)
-            morning_list = ''
-            async with self._io:
-                data = self.load(brain)
-                # Everything in "Mine" reaches the bell (plus Telegram and push), once a day as
-                # the morning list. A brain whose separate morning brief already lists the owner's
-                # tasks can switch only this list off (agenda_enabled: false); timed and habit
-                # reminders are unaffected.
-                send_list = (
-                    data.get('agenda_enabled') is not False
-                    and AGENDA_AT <= hm < AGENDA_UNTIL
-                    and data.get('agenda_sent') != today
-                )
-                if send_list:
-                    data['agenda_sent'] = today
-                    morning_list = agenda_text(*agenda(data.get('tasks', []), today))
-                due = self._collect_due(data, today, hm, zone)
-                if due or send_list:
-                    self.save(brain, data)
+            morning_list, due = await self._locked(self._take_due, brain, today, hm, zone)
             if morning_list:
-                try:
-                    await self.deps.notify(
+                delivered += await self._delivered(
+                    'morning list',
+                    lambda: self.deps.notify(
                         '', morning_list, brain=brain, dedup=f'agenda:{today}', source='mytask'
-                    )
-                    sent += 1
-                except Exception as exc:
-                    print(f'[my-tasks] morning list not sent: {type(exc).__name__}: {exc}')
+                    ),
+                )
             has_habit = any(state is not None for _t, state in due)
             coach = self.load_coach(brain) if has_habit else {}
             for t, state in due:
-                try:
-                    await self._send_reminder(brain, today, hm, t, state, coach)
-                    sent += 1
-                except Exception as exc:
-                    print(f'[my-tasks] habit reminder not sent: {type(exc).__name__}: {exc}')
-        return sent
+                delivered += await self._delivered(
+                    'habit reminder', lambda: self._send_reminder(brain, today, hm, t, state, coach)
+                )
+        return delivered
+
+    def _take_due(self, brain: str, today: str, hm: str, zone) -> tuple:
+        """(morning list text or '', due reminders) for one brain, marked as sent in its store.
+
+        Everything in "Mine" reaches the bell (plus Telegram and push), once a day as the morning
+        list. A brain whose separate morning brief already lists the owner's tasks can switch only
+        this list off (agenda_enabled: false); timed and habit reminders are unaffected.
+        """
+        store = self.load(brain)
+        morning_list = ''
+        send_list = (
+            store.get('agenda_enabled') is not False
+            and AGENDA_AT <= hm < AGENDA_UNTIL
+            and store.get('agenda_sent') != today
+        )
+        if send_list:
+            store['agenda_sent'] = today
+            morning_list = agenda_text(*agenda(store.get('tasks', []), today))
+        due = self._collect_due(store, today, hm, zone)
+        if due or send_list:
+            self.save(brain, store)
+        return morning_list, due
+
+    @staticmethod
+    async def _delivered(what: str, send) -> int:
+        """1 once `await send()` finished, 0 after logging why it failed."""
+        try:
+            await send()
+        except Exception as exc:
+            print(f'[my-tasks] {what} not sent: {type(exc).__name__}: {exc}')
+            return 0
+        return 1
 
     # ---- HTTP ----
     def _list_payload(self, d: dict, c: dict, today: str) -> dict:
@@ -1541,6 +1556,82 @@ class MyTasks:
         async with self._io:
             return action(*args)
 
+    def _list_view(self, brain: str, today: str, zone) -> dict:
+        store = self.load(brain)
+        coach_lines = self.load_coach(brain)
+        # Days since the previous visit are judged here, once, and stored.
+        if judge_clean_days(store, today, zone):
+            self.save(brain, store)
+        return self._list_payload(store, coach_lines, today)
+
+    def _count_over_clear(self, brain: str) -> int:
+        store = self.load(brain)
+        counters = store.setdefault('clean', {})
+        counters['over_clears'] = int(counters.get('over_clears') or 0) + 1
+        self.save(brain, store)
+        return counters['over_clears']
+
+    def _body_routes(self) -> tuple:
+        """POST routes that take a JSON body: (path, endpoint name, method, body -> arguments).
+        The arguments are read before the store lock is taken; the method runs under it."""
+
+        def day_of(body: dict) -> str:
+            return str(body.get('date') or '')
+
+        return (
+            ('/my-tasks', 'my_tasks_create', self.create, lambda b: (_brain_of(b), b)),
+            ('/my-tasks/update', 'my_tasks_update', self.update, lambda b: (_brain_of(b), b)),
+            (
+                '/my-tasks/check',
+                'my_tasks_check',
+                self.check,
+                lambda b: (_brain_of(b), _id_of(b), day_of(b), str(b.get('by') or 'me'), True),
+            ),
+            (
+                '/my-tasks/uncheck',
+                'my_tasks_uncheck',
+                self.check,
+                lambda b: (_brain_of(b), _id_of(b), day_of(b), 'me', False),
+            ),
+            (
+                '/my-tasks/delete',
+                'my_tasks_delete',
+                self.delete,
+                lambda b: (_brain_of(b), _id_of(b), bool(b.get('handoff'))),
+            ),
+            (
+                '/my-tasks/restore',
+                'my_tasks_restore',
+                self.restore,
+                lambda b: (_brain_of(b), b.get('task')),
+            ),
+            (
+                '/my-tasks/move',
+                'my_tasks_move',
+                self.move,
+                lambda b: (
+                    str(b.get('from_brain') or _DEFAULT_BRAIN),
+                    str(b.get('to_brain') or ''),
+                    _id_of(b),
+                    bool(b.get('copy')),
+                ),
+            ),
+            ('/my-tasks/project', 'my_tasks_project', self.project, lambda b: (_brain_of(b), b)),
+            (
+                '/my-tasks/project/delete',
+                'my_tasks_project_delete',
+                self.project_delete,
+                lambda b: (_brain_of(b), _id_of(b)),
+            ),
+        )
+
+    def _body_endpoint(self, name: str, method, arguments):
+        async def endpoint(payload: dict = Body(None)):
+            return await self._locked(method, *arguments(payload or {}))
+
+        endpoint.__name__ = endpoint.__qualname__ = name
+        return endpoint
+
     def _build_router(self) -> APIRouter:
         router = APIRouter()
 
@@ -1548,13 +1639,7 @@ class MyTasks:
         async def my_tasks_list(brain: str = Query('brain')):
             zone = self._zone()
             today = datetime.now(zone).date().isoformat()
-            async with self._io:
-                store = self.load(brain)
-                coach = self.load_coach(brain)
-                # Days since the previous visit are judged here, once, and stored.
-                if judge_clean_days(store, today, zone):
-                    self.save(brain, store)
-            return self._list_payload(store, coach, today)
+            return await self._locked(self._list_view, brain, today, zone)
 
         @router.get('/my-tasks/next')
         async def my_tasks_next():
@@ -1569,13 +1654,8 @@ class MyTasks:
             body = payload or {}
             if body.get('kind') != 'over_clear':
                 return _failure('không rõ sự kiện', 'unknown event')
-            brain = _brain_of(body)
-            async with self._io:
-                data = self.load(brain)
-                counters = data.setdefault('clean', {})
-                counters['over_clears'] = int(counters.get('over_clears') or 0) + 1
-                self.save(brain, data)
-            return {'ok': True, 'over_clears': counters['over_clears']}
+            total = await self._locked(self._count_over_clear, _brain_of(body))
+            return {'ok': True, 'over_clears': total}
 
         @router.get('/my-tasks/calendar')
         async def my_tasks_calendar(brain: str = Query('brain'), days: int = Query(14)):
@@ -1583,58 +1663,10 @@ class MyTasks:
             Answers are cached for five minutes."""
             return await self._calendar_events(brain, days)
 
-        @router.post('/my-tasks')
-        async def my_tasks_create(payload: dict = Body(None)):
-            body = payload or {}
-            return await self._locked(self.create, _brain_of(body), body)
-
-        @router.post('/my-tasks/update')
-        async def my_tasks_update(payload: dict = Body(None)):
-            body = payload or {}
-            return await self._locked(self.update, _brain_of(body), body)
-
-        @router.post('/my-tasks/check')
-        async def my_tasks_check(payload: dict = Body(None)):
-            body = payload or {}
-            day = str(body.get('date') or '')
-            actor = str(body.get('by') or 'me')
-            return await self._locked(self.check, _brain_of(body), _id_of(body), day, actor, True)
-
-        @router.post('/my-tasks/uncheck')
-        async def my_tasks_uncheck(payload: dict = Body(None)):
-            body = payload or {}
-            day = str(body.get('date') or '')
-            return await self._locked(self.check, _brain_of(body), _id_of(body), day, 'me', False)
-
-        @router.post('/my-tasks/delete')
-        async def my_tasks_delete(payload: dict = Body(None)):
-            body = payload or {}
-            handoff = bool(body.get('handoff'))
-            return await self._locked(self.delete, _brain_of(body), _id_of(body), handoff)
-
-        @router.post('/my-tasks/restore')
-        async def my_tasks_restore(payload: dict = Body(None)):
-            body = payload or {}
-            return await self._locked(self.restore, _brain_of(body), body.get('task'))
-
-        @router.post('/my-tasks/move')
-        async def my_tasks_move(payload: dict = Body(None)):
-            body = payload or {}
-            origin = str(body.get('from_brain') or _DEFAULT_BRAIN)
-            destination = str(body.get('to_brain') or '')
-            return await self._locked(
-                self.move, origin, destination, _id_of(body), bool(body.get('copy'))
-            )
-
-        @router.post('/my-tasks/project')
-        async def my_tasks_project(payload: dict = Body(None)):
-            body = payload or {}
-            return await self._locked(self.project, _brain_of(body), body)
-
-        @router.post('/my-tasks/project/delete')
-        async def my_tasks_project_delete(payload: dict = Body(None)):
-            body = payload or {}
-            return await self._locked(self.project_delete, _brain_of(body), _id_of(body))
+        # The rest keep their registration order, which the route table snapshot checks.
+        for path, name, method, arguments in self._body_routes():
+            endpoint = self._body_endpoint(name, method, arguments)
+            router.add_api_route(path, endpoint, methods=['POST'], name=name)
 
         return router
 

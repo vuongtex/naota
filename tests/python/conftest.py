@@ -1,21 +1,22 @@
-"""Only for running a pytest-style file by hand (`pytest tests/python/<file>`).
+"""pytest hook, used only when someone runs a pytest-style file by hand (`pytest tests/python/<f>`).
 
-CI never calls pytest: it starts every test file as its own script, since many of them end in a
-module-level `sys.exit()` that would kill pytest while it is still collecting. Until those files
-are moved to pytest style, this hook gives the pytest-style ones what the scripts get for free:
-the `_paths` import puts server/ on sys.path and points the temp folder at a private directory
-that is cleaned up when the process ends.
+The CI runner does not use pytest at all. It launches each test file as a separate script, because
+plenty of them call `sys.exit()` at module level, and that would end a pytest run halfway through
+collection. Scripts get two things just by importing `_paths`: server/ on sys.path and a private
+temp folder that is removed when the process exits. Until every file is pytest style, this hook
+hands the same setup to the pytest-style files.
 """
 
-import os
+from os.path import join
 
 from _paths import TEST_TMP
 
 
 def pytest_configure(config):
-    # An explicit --basetemp from the command line wins. Otherwise put tmp_path under the
-    # private folder with a one-letter name: pytest's own `pytest-of-<user>/pytest-N/` layout
-    # can push Windows paths past 260 characters, and then file writes fail.
     if config.option.basetemp:
+        # A --basetemp given on the command line is respected as is.
         return
-    config.option.basetemp = os.path.join(TEST_TMP, 'p')
+    # Otherwise tmp_path lives inside the private folder under a one-letter name, because
+    # pytest's default `pytest-of-<user>/pytest-N/` nesting can make Windows paths longer than
+    # 260 characters, at which point writing files fails.
+    config.option.basetemp = join(TEST_TMP, 'p')

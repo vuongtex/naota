@@ -47,7 +47,16 @@ _process_lock = threading.RLock()
 
 
 class SecretError(Exception):
-    pass
+    """A secret or key that cannot be stored, found or decrypted."""
+
+
+@contextlib.contextmanager
+def _reported_as(describe, *kinds):
+    """Turn any of `kinds` raised inside the block into SecretError(describe(error))."""
+    try:
+        yield
+    except kinds as exc:
+        raise SecretError(describe(exc))
 
 
 class _VaultLock:
@@ -63,11 +72,10 @@ class _VaultLock:
 
     def __enter__(self):
         _process_lock.acquire()
-        try:
+        with contextlib.ExitStack() as on_failure:
+            on_failure.callback(_process_lock.release)
             self.handle = self._take_file_lock()
-        except BaseException:
-            _process_lock.release()
-            raise
+            on_failure.pop_all()
         return self
 
     def _take_file_lock(self):
@@ -111,31 +119,34 @@ def _new_key_id() -> str:
     return f'k{time.strftime("%Y%m%d%H%M%S")}{_rand.token_hex(2)}'
 
 
+def _discard(leftover: Path) -> None:
+    with contextlib.suppress(OSError):
+        leftover.unlink()
+
+
 def _write_private(target: Path, text: str) -> None:
     """Replace `target` atomically with `text`; the file is mode 600 from its very first byte."""
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = target.with_name(f'{target.name}.tmp{os.getpid()}')
     flags = os.O_CREAT | os.O_WRONLY | os.O_TRUNC
     handle = os.open(str(staging), flags, _PRIVATE_MODE)
-    try:
+    with contextlib.ExitStack() as on_failure:
+        on_failure.callback(_discard, staging)
         with os.fdopen(handle, 'w', encoding='utf-8') as out:
             out.write(text)
             out.flush()
             os.fsync(out.fileno())
-    except BaseException:
-        with contextlib.suppress(OSError):
-            staging.unlink()
-        raise
+        on_failure.pop_all()
     os.replace(staging, target)
     with contextlib.suppress(OSError):
         os.chmod(target, _PRIVATE_MODE)
 
 
 def _read_json(path: Path, label: str):
-    try:
+    with _reported_as(
+        lambda exc: f'{label} is unreadable: {type(exc).__name__}', OSError, ValueError
+    ):
         return json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError) as exc:
-        raise SecretError(f'{label} is unreadable: {type(exc).__name__}')
 
 
 def _env_keyring() -> dict | None:
@@ -143,10 +154,8 @@ def _env_keyring() -> dict | None:
     encoded = os.environ.get(_ENV_KEY, '').strip()
     if not encoded:
         return None
-    try:
+    with _reported_as(lambda _: f'{_ENV_KEY} is not valid base64', ValueError, TypeError):
         size = len(_decode(encoded))
-    except (ValueError, TypeError):
-        raise SecretError(f'{_ENV_KEY} is not valid base64')
     if size != _KEY_BYTES:
         raise SecretError(f'{_ENV_KEY} must be base64 of 32 bytes')
     return {'active': 'env', 'keys': {'env': encoded}}
@@ -172,12 +181,13 @@ def _unseal(keyring: dict, name: str, item: dict) -> str:
     key_b64 = (keyring.get('keys') or {}).get(item.get('kid'))
     if not key_b64:
         raise SecretError(f'the key that encrypted secret {name} is missing')
-    try:
+    undecryptable = (InvalidTag, ValueError, KeyError, TypeError)
+    with _reported_as(
+        lambda _: f'secret {name} does not decrypt (wrong key or damaged)', *undecryptable
+    ):
         cipher = _cipher(key_b64)
         plain = cipher.decrypt(_decode(item['n']), _decode(item['c']), name.encode('utf-8'))
         return plain.decode('utf-8')
-    except (InvalidTag, ValueError, KeyError, TypeError):
-        raise SecretError(f'secret {name} does not decrypt (wrong key or damaged)')
 
 
 class Vault:

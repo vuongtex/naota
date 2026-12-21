@@ -1,37 +1,37 @@
-"""A REAL chat turn down the Codex branch (ChatGPT plan) has to finish instead of dying
-halfway.
+"""A REAL chat turn through the Codex branch (ChatGPT plan) must reach its end, not die halfway.
 
 Run with `python tests/run.py luot_chat_codex`.
 
-Why this checks BEHAVIOUR and not source text: one line in an older build broke every chat
-turn for ChatGPT-plan users. The inner function `_consume_codex` added to `_ctx_in` without a
-`nonlocal`, so the moment Codex finished answering Python raised
+This test runs the branch instead of grepping it, because a single line in an older build broke
+every chat turn for people on the ChatGPT plan. The nested `_consume_codex` added to `_ctx_in`
+without declaring it `nonlocal`, so as soon as Codex finished its answer Python raised
 
     UnboundLocalError: cannot access local variable '_ctx_in'
 
-The owner saw the answer stream in and then turn into "Lỗi xử lý", and the turn never reached
-history. CI and the text-matching tests were all green: the syntax was valid and the three
-`_ctx_in +=` lines the old test counted were still there. Only RUNNING that branch shows it.
+The owner watched the answer stream in, then saw it replaced by "Lỗi xử lý", and the turn never
+made it into history. CI and every text-matching test stayed green: the code was valid Python and
+the three `_ctx_in +=` lines the old test counted were all still present. Only EXECUTING the branch
+reveals the bug.
 
-Here a fake WebSocket and a fake Codex CLI push one whole turn through
-`main.websocket_endpoint`, the route the dashboard uses, and three things that bug broke are
-checked:
-  1. Not a single `error` packet.
-  2. A `response` packet with the input token count (`ctx_in`), so the counter did update.
-  3. The answer is STORED in the session store (`_persist_turn` runs after the crash point,
-     so with the bug the turn vanished from history).
+So a fake WebSocket and a fake Codex CLI carry one complete turn through
+`main.websocket_endpoint`, the same route the dashboard uses, and three things that bug broke are
+verified:
+  1. No `error` packet at all.
+  2. One `response` packet carrying the input token count (`ctx_in`), proving the counter ran.
+  3. The answer is SAVED in the session store (`_persist_turn` runs after the point where the bug
+     crashed, so the turn used to disappear from history).
 
-test_codex_tien_do.py imports this file as its harness: it swaps `FakeCodexCli` and calls
-`run_one_turn`, so both names stay.
+test_codex_tien_do.py uses this module as its harness: it replaces `FakeCodexCli` with a subclass
+and calls `run_one_turn`, so both names must stay.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401
 import asyncio
 import json
 import os
-import pathlib
 import sys
 import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-'))
@@ -46,6 +46,8 @@ SESSION_ID = 'phien-codex'
 ANSWER = 'Vâng anh, Naota đây.'
 CODEX_THREAD = 'thread-codex-1'
 FAKE_MODEL = 'gpt-5.6-luna'
+GREETING = {'message': 'Chào buổi chiều naota', 'brain': 'brain', 'session_id': SESSION_ID}
+POLL_SECONDS = 0.02
 failed_labels = []
 
 
@@ -55,58 +57,62 @@ def record(label, passed):
         failed_labels.append(label)
 
 
-class OneMessageSocket:
-    """Delivers ONE message, then waits for the turn to finish before it disconnects.
+async def wait_until(condition, attempts):
+    """Poll `condition` every POLL_SECONDS, at most `attempts` times; True once it holds."""
+    for _attempt in range(attempts):
+        if condition():
+            return True
+        await asyncio.sleep(POLL_SECONDS)
+    return False
 
-    Waiting matters: a turn's packets go through _CHAT_RUNTIME to the SUBSCRIBED clients,
-    and disconnecting early unsubscribes straight away. The turn would still run and be
-    stored, but no packet would land here to look at.
+
+class OneMessageSocket:
+    """Hands over ONE message, then holds the connection until the turn is done.
+
+    Holding matters: a turn's packets travel through _CHAT_RUNTIME to the clients SUBSCRIBED at
+    that moment, and disconnecting unsubscribes immediately. The turn would still run and be
+    saved, yet nothing would arrive here to inspect.
     """
 
     cookies = {}
 
     def __init__(self, payload):
-        self._unsent = json.dumps(payload)
+        self._pending = json.dumps(payload)
         self.received = []
 
     async def accept(self):
-        return None
+        """Handshake: nothing to negotiate."""
 
     async def close(self, code=None):
-        return None
+        """Nothing to release."""
 
-    async def send_text(self, value):
-        self.received.append(json.loads(value))
+    async def send_text(self, text):
+        self.received.append(json.loads(text))
 
-    def _turn_finished(self):
+    def turn_done(self):
         return any(packet.get('type') == 'turn_done' for packet in self.received)
 
     async def receive_text(self):
-        if self._unsent is not None:
-            first, self._unsent = self._unsent, None
-            return first
-        # About 8 seconds at most, plenty even for a slow CI runner.
-        for _ in range(400):
-            if self._turn_finished():
-                break
-            await asyncio.sleep(0.02)
+        if self._pending is not None:
+            message, self._pending = self._pending, None
+            return message
+        # 400 polls is about 8 seconds, ample even on a slow CI machine.
+        await wait_until(self.turn_done, 400)
         raise WebSocketDisconnect()
 
 
 class FakeCodexCli:
-    """The bare surface the Codex branch of _do_turn touches."""
+    """Only the surface the Codex branch of _do_turn uses."""
 
     def __init__(self, cwd=None, model=None, tag=None, instructions=None):
-        self.session_id = None
-        self.profile = None
-        self.extra_config = []
+        self.session_id, self.profile, self.extra_config = None, None, []
 
     def is_available(self):
         return True
 
     async def query(self, prompt):
-        # Codex reconnects by itself mid-turn (seen in real use); that has to reach the
-        # owner as a status line, not as an error.
+        # Codex sometimes reconnects mid-turn on its own (seen in practice); the owner must see
+        # that as a status line, never as an error.
         yield {
             'type': 'retry',
             'content': 'Reconnecting... 2/5 (stream disconnected before '
@@ -122,17 +128,17 @@ class FakeCodexCli:
         }
 
 
-def _returns_none(*_args, **_kwargs):
+def _nothing(*_args, **_kwargs):
     return None
 
 
-async def _awaits_none(*_args, **_kwargs):
+async def _nothing_async(*_args, **_kwargs):
     return None
 
 
-def _stubs_around_codex(runtime, store):
-    """(object, attribute, replacement) for everything except the Codex branch itself."""
-    # FakeCodexCli is read at call time, so a harness that swaps it in still gets its version.
+def _replacements(runtime, store):
+    """(owner, attribute, stand-in) for everything around the Codex branch itself."""
+    # FakeCodexCli is looked up when this runs, so a harness that swapped it gets its own class.
     return [
         (main, '_CHAT_RUNTIME', runtime),
         (main, 'get_store', lambda: store),
@@ -145,83 +151,78 @@ def _stubs_around_codex(runtime, store):
         (main.channel_context, 'build_channel_block', lambda *a, **k: ''),
         (main, 'claude_engine', lambda **_kw: SimpleNamespace(session_id=None)),
         (main, 'CodexCLI', FakeCodexCli),
-        (main, '_apply_codex_hub', _returns_none),
-        (main.openai_oauth, 'write_codex_auth', _returns_none),
-        (main, '_schedule_registry_discovery_shadow', _returns_none),
-        (main, 'log_conversation', _returns_none),
-        (main.usage_store, 'record', _returns_none),
-        (main, '_schedule_cancel_action', _awaits_none),
-        (main.learn_feature, 'enqueue', _awaits_none),
+        (main, '_apply_codex_hub', _nothing),
+        (main.openai_oauth, 'write_codex_auth', _nothing),
+        (main, '_schedule_registry_discovery_shadow', _nothing),
+        (main, 'log_conversation', _nothing),
+        (main.usage_store, 'record', _nothing),
+        (main, '_schedule_cancel_action', _nothing_async),
+        (main.learn_feature, 'enqueue', _nothing_async),
     ]
 
 
 def run_one_turn(monkeypatch, tmpdir):
-    """Push one chat message through websocket_endpoint; return (socket, session store)."""
-    runtime = ChatRuntime()
+    """Send one chat message through websocket_endpoint and return (socket, session store)."""
+    chat_runtime = ChatRuntime()
     store = SessionStore(tmpdir / 'conversations.db')
-    socket = OneMessageSocket(
-        {'message': 'Chào buổi chiều naota', 'brain': 'brain', 'session_id': SESSION_ID}
-    )
-    for target, attribute, replacement in _stubs_around_codex(runtime, store):
-        monkeypatch.setattr(target, attribute, replacement)
+    socket = OneMessageSocket(GREETING)
+    for owner, attribute, stand_in in _replacements(chat_runtime, store):
+        monkeypatch.setattr(owner, attribute, stand_in)
 
-    async def turn_then_wait():
+    async def drive():
         await main.websocket_endpoint(socket)
-        # The job lives on after the socket closes; give it time to finish.
-        for _ in range(60):
-            if runtime.get_job(SESSION_ID) is None:
-                return
-            await asyncio.sleep(0.02)
+        # The job outlives the socket; let it finish before returning.
+        await wait_until(lambda: chat_runtime.get_job(SESSION_ID) is None, 60)
 
-    asyncio.run(turn_then_wait())
+    asyncio.run(drive())
     return socket, store
 
 
-def _is_reconnect_status(packet):
-    text = packet.get('content') or ''
-    return packet.get('type') == 'status' and 'kết nối lại' in text and '2/5' in text
+def _reconnect_notice(packet):
+    content = packet.get('content') or ''
+    return packet.get('type') == 'status' and 'kết nối lại' in content and '2/5' in content
 
 
 def check_codex_turn(monkeypatch, tmp_path):
     socket, store = run_one_turn(monkeypatch, tmp_path)
     packets = socket.received
 
-    def of_type(kind):
+    def packets_of(kind):
         return [packet for packet in packets if packet.get('type') == kind]
 
-    errors = of_type('error')
-    record('the Codex turn runs to the end with no error packet', not errors)
+    errors = packets_of('error')
+    record('the Codex turn finishes without a single error packet', not errors)
     if errors:
         print('     -> ' + str(errors[0].get('content'))[:200])
 
-    responses = of_type('response')
-    record("a 'response' packet comes back", len(responses) == 1)
+    responses = packets_of('response')
+    record("exactly one 'response' packet arrives", len(responses) == 1)
     if responses:
-        reply = responses[0]
-        record('the response carries the right answer', reply.get('content') == ANSWER)
-        record('the response names the codex engine', reply.get('engine') == 'codex')
-        # 1234 is the fake final's tokens_in, which only arrives if the `_ctx_in += ...` line
-        # ran: the very line that used to raise UnboundLocalError.
-        record('the input token counter adds up (ctx_in = 1234)', reply.get('ctx_in') == 1234)
-        record('the turn records which path it took', bool(reply.get('ctx_path')))
+        response = responses[0]
+        record('the response holds the expected answer', response.get('content') == ANSWER)
+        record('the response says the engine was codex', response.get('engine') == 'codex')
+        # 1234 is the tokens_in of the fake final; it only shows up when the `_ctx_in += ...`
+        # line ran, the exact line that used to raise UnboundLocalError.
+        record('the input token count is added up (ctx_in = 1234)', response.get('ctx_in') == 1234)
+        record('the turn notes which path it went down', bool(response.get('ctx_path')))
 
-    # The answer has to be STORED. _persist_turn runs AFTER the old crash point, so the bug
-    # wiped the turn from history even though the text had appeared on screen.
-    stored = store.get_messages(SESSION_ID)
+    # The answer must be PERSISTED. _persist_turn sits AFTER the old crash point, so with the bug
+    # the turn was lost from history although its text had been shown.
+    history = store.get_messages(SESSION_ID)
     record(
-        'the turn is saved with both question and answer',
-        [message['role'] for message in stored] == ['user', 'assistant'],
+        'the turn is stored with the question and the answer',
+        [message['role'] for message in history] == ['user', 'assistant'],
     )
-    record('the saved content is the answer', bool(stored) and stored[-1]['content'] == ANSWER)
+    record('the stored content is the answer', bool(history) and history[-1]['content'] == ANSWER)
     session = store.get_session(SESSION_ID) or {}
     record(
-        'the Codex thread is stored so the next turn can resume',
+        'the Codex thread is kept so the next turn can resume it',
         session.get('codex_thread_id') == CODEX_THREAD,
     )
-    record('text streamed out before the turn closed', bool(of_type('stream')))
+    record('text was streamed before the turn closed', bool(packets_of('stream')))
     record(
-        "Codex's own reconnect shows up as a status line (attempt 2/5)",
-        any(_is_reconnect_status(packet) for packet in packets),
+        "Codex's own reconnect appears as a status line (attempt 2/5)",
+        any(_reconnect_notice(packet) for packet in packets),
     )
 
 
@@ -231,28 +232,27 @@ def test_luot_chat_codex_khong_no(monkeypatch, tmp_path):
 
 
 class MiniMonkeypatch:
-    """The part of pytest's monkeypatch this file needs, for runs without pytest."""
+    """Enough of pytest's monkeypatch for running this file without pytest."""
 
     def __init__(self):
-        self._saved = []
+        self._originals = []
 
     def setattr(self, target, name, value):
-        self._saved.append((target, name, getattr(target, name)))
+        self._originals.append((target, name, getattr(target, name)))
         setattr(target, name, value)
 
     def undo(self):
-        while self._saved:
-            target, name, original = self._saved.pop()
+        for target, name, original in reversed(self._originals):
             setattr(target, name, original)
+        self._originals.clear()
 
 
 if __name__ == '__main__':
-    # CI starts every file as a script. Without pytest, a small monkeypatch and a temp folder
-    # stand in so the turn really runs, rather than exiting 0 with nothing checked.
+    # CI launches each file as a plain script. Without pytest, a small monkeypatch and a temp
+    # folder take its place so the turn really runs instead of exiting 0 having checked nothing.
     patcher = MiniMonkeypatch()
-    scratch = pathlib.Path(tempfile.mkdtemp(prefix='naota-codex-run-'))
     try:
-        check_codex_turn(patcher, scratch)
+        check_codex_turn(patcher, Path(tempfile.mkdtemp(prefix='naota-codex-run-')))
     finally:
         patcher.undo()
     print(('\nFAILED: ' + ', '.join(failed_labels)) if failed_labels else '\nAll passed')

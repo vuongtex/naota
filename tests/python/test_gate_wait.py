@@ -1,14 +1,14 @@
-"""Gate timing: one call's wait for Naota, and the patience advised to the outside AI.
+"""Gate timing: how long one call waits on Naota, and how long the outside AI is told to wait.
 
 Run offline with: python tests/run.py gate_wait
 
-Background: ChatGPT gave up after roughly ten minutes, leaving the owner to ask it by hand to
-"check Naota results". So a single call now waits 45 s instead of 25 (fewer round trips during a
-long job) and the advice grew from 10 to 20 minutes. A single call must still finish inside the
-~60 s that many MCP HTTP clients tolerate.
+Why: ChatGPT stopped waiting after about ten minutes, so the owner had to tell it by hand to
+"check Naota results". One call now waits 45 s instead of 25 (fewer round trips on a long job)
+and the advised patience went from 10 to 20 minutes. Each call still has to return inside the
+~60 s that many MCP HTTP clients put up with.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401
 import os
 import tempfile
 
@@ -20,36 +20,36 @@ failed_checks = []
 
 
 def check(label, passed, detail=''):
-    if passed:
-        print('ok   ' + label)
-        return
-    print('FAIL ' + label + (f'  [{detail}]' if detail else ''))
-    failed_checks.append(label)
+    if not passed:
+        failed_checks.append(label)
+        label += f'  [{detail}]' if detail else ''
+    print(('ok   ' if passed else 'FAIL ') + label)
 
 
-def tool_text():
-    """Description plus schema of every bridge tool, as one string to search in."""
-    pieces = [
-        str(tool.get('description', '')) + str(tool.get('schema', ''))
-        for tool in bridge.TOOLS.values()
-    ]
-    return ' '.join(pieces)
+def all_tool_text():
+    """Every bridge tool's description and schema joined into one searchable string."""
+    return ' '.join(
+        str(spec.get('description', '')) + str(spec.get('schema', ''))
+        for spec in bridge.TOOLS.values()
+    )
 
 
-default_wait = bridge.DEFAULT_WAIT_S
-ceiling = bridge.MAX_WAIT_S
-advised = bridge.ADVISED_WAIT_S
+per_call = bridge.DEFAULT_WAIT_S
+limit = bridge.MAX_WAIT_S
+patience = bridge.ADVISED_WAIT_S
 
-check('a single call waits 45 s unless told otherwise', default_wait == 45, default_wait)
-check('the default wait is within the ceiling', default_wait <= ceiling)
-check('the ceiling is below the ~60 s an MCP client allows', ceiling < 60, ceiling)
-check('the outside AI is advised to hold on for 20 minutes', advised == 1200, advised)
+check('a single call waits 45 s unless told otherwise', per_call == 45, per_call)
+check('the default wait is within the ceiling', per_call <= limit)
+check('the ceiling is below the ~60 s an MCP client allows', limit < 60, limit)
+check('the outside AI is advised to hold on for 20 minutes', patience == 1200, patience)
 
-text = tool_text()
-check('tool descriptions mention the new figures', 'default 45' in text and '20 minutes' in text)
+described = all_tool_text()
+check(
+    'tool descriptions mention the new figures',
+    'default 45' in described and '20 minutes' in described,
+)
 
-print()
 if failed_checks:
-    print(f'{len(failed_checks)} FAILED')
+    print(f'\n{len(failed_checks)} FAILED')
     raise SystemExit(1)
-print('all ok')
+print('\nall ok')

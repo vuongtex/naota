@@ -1,76 +1,72 @@
-/* reorder-dialog.js - the shared "Reorder" box for every list the owner sorts by hand.
+/* reorder-dialog.js - one "Reorder" box for all the lists the owner puts in order by hand.
 
-   It copies the brain picker's Reorder mode (brain-picker.js: drag the handle or use the up and
-   down arrows, then Done) so these lists all behave alike:
+   It mirrors the Reorder mode of the brain picker (brain-picker.js: drag by the handle or press
+   the up and down arrows, then Done), so all of these lists act the same:
      - chat panel projects (sessions-ui.js, POST /projects/order),
      - pinned chats (sessions-ui.js, POST /sessions/pin-order),
      - Partners and Teams tags (workspace.js, teams.js, POST /ui/order).
    NaotaReorder.open({title, hint, items: [{id, label, icon}], save(ids) -> Promise<"" | error text>}).
-   NaotaReorder.rank(scope, key) and sortTags(list, scope, keyOf, nameOf) read the saved tag orders
-   (GET /ui/order, loaded once and refreshed after each save). Pure helpers are exported for node. */
-(function (root) {
+   NaotaReorder.rank(scope, key) and sortTags(list, scope, keyOf, nameOf) look up the stored tag
+   orders (GET /ui/order, read once and again after every save). Pure helpers are exported for node. */
+((root) => {
 	'use strict';
 
-	var hasOwn = Object.prototype.hasOwnProperty;
+	const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
-	// ---- pure helpers (run under node) ----
+	// ---- pure helpers (they run under node) ----
 
-	// Copy of `list` with the item at `from` moved to `to` (clamped). A bad `from` changes nothing.
-	function moveItem(list, from, to) {
-		var copy = list.slice();
-		if (from < 0 || from >= copy.length) return copy;
-		var target = Math.min(copy.length - 1, Math.max(0, to));
-		var picked = copy.splice(from, 1)[0];
-		copy.splice(target, 0, picked);
-		return copy;
-	}
-
-	// `list` ordered by the saved `order` (keys): known keys first in saved order, the rest after,
-	// sorted by `nameOf` in Vietnamese collation.
-	function sortBy(list, order, keyOf, nameOf) {
-		var slot = {};
-		(order || []).forEach(function (key, index) {
-			if (!hasOwn.call(slot, key)) slot[key] = index;
-		});
-		function compare(a, b) {
-			var keyA = keyOf(a);
-			var keyB = keyOf(b);
-			var savedA = hasOwn.call(slot, keyA);
-			var savedB = hasOwn.call(slot, keyB);
-			if (savedA && savedB) return slot[keyA] - slot[keyB];
-			if (savedA !== savedB) return savedA ? -1 : 1;
-			return String(nameOf(a)).localeCompare(String(nameOf(b)), 'vi');
+	// A copy of `list` with the entry at `from` shifted to `to` (kept in range). A bad `from` is a no-op.
+	const moveItem = (list, from, to) => {
+		const out = list.slice();
+		if (from >= 0 && from < out.length) {
+			const [taken] = out.splice(from, 1);
+			out.splice(Math.min(out.length, Math.max(0, to)), 0, taken);
 		}
-		return (list || []).slice().sort(compare);
-	}
+		return out;
+	};
 
-	function sameOrder(a, b) {
-		var left = a || [];
-		var right = b || [];
-		if (left.length !== right.length) return false;
-		return left.every(function (value, index) {
-			return value === b[index];
+	// `list` in the stored `order` (of keys): keys that were saved come first, in saved order, and the
+	// others follow, sorted by `nameOf` with Vietnamese collation.
+	const sortBy = (list, order, keyOf, nameOf) => {
+		const place = {};
+		(order || []).forEach((key, i) => {
+			if (!own(place, key)) place[key] = i;
 		});
-	}
+		const byOrder = (a, b) => {
+			const ka = keyOf(a);
+			const kb = keyOf(b);
+			const inA = own(place, ka);
+			const inB = own(place, kb);
+			if (inA && inB) return place[ka] - place[kb];
+			if (inA || inB) return inA ? -1 : 1;
+			return String(nameOf(a)).localeCompare(String(nameOf(b)), 'vi');
+		};
+		return (list || []).slice().sort(byOrder);
+	};
 
-	var savedOrders = {};
+	const sameOrder = (a, b) => {
+		const x = a || [];
+		const y = b || [];
+		return x.length === y.length && x.every((v, i) => v === b[i]);
+	};
 
-	function rank(scope, key) {
-		var position = (savedOrders[scope] || []).indexOf(key);
-		return position === -1 ? null : position;
-	}
+	let savedOrders = {};
 
-	function sortTags(list, scope, keyOf, nameOf) {
-		return sortBy(list, savedOrders[scope] || [], keyOf, nameOf);
-	}
+	const rank = (scope, key) => {
+		const at = (savedOrders[scope] || []).indexOf(key);
+		return at < 0 ? null : at;
+	};
 
-	var api = {
-		moveItem: moveItem,
-		sortBy: sortBy,
-		sameOrder: sameOrder,
-		rank: rank,
-		sortTags: sortTags,
-		_setOrders: function (value) {
+	const sortTags = (list, scope, keyOf, nameOf) =>
+		sortBy(list, savedOrders[scope] || [], keyOf, nameOf);
+
+	const api = {
+		moveItem,
+		sortBy,
+		sameOrder,
+		rank,
+		sortTags,
+		_setOrders: (value) => {
 			savedOrders = value || {};
 		},
 	};
@@ -78,341 +74,252 @@
 	if (!root || typeof document === 'undefined') return;
 	root.NaotaReorder = api;
 
-	function t(key, vars) {
+	// Lookups that must never throw, whatever the page's own helpers do.
+	const safely = (fn, fallback) => {
 		try {
-			return root.t ? root.t(key, vars) : key;
+			return fn();
 		} catch (err) {
-			return key;
+			return fallback;
 		}
-	}
+	};
+	const t = (key, vars) => safely(() => (root.t ? root.t(key, vars) : key), key);
+	const icon = (name) => safely(() => (root.ic ? root.ic(name) : ''), '');
 
-	function icon(name) {
+	const ENTITY = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+	const esc = (v) => (v == null ? '' : String(v)).replace(/[&<>"]/g, (c) => ENTITY[c]);
+
+	const announce = () => {
 		try {
-			return root.ic ? root.ic(name) : '';
+			const detail = { orders: savedOrders };
+			root.dispatchEvent(new CustomEvent('naota:order-changed', { detail }));
 		} catch (err) {
-			return '';
+			/* no CustomEvent: each page just keeps the order it has */
 		}
-	}
+	};
 
-	var HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+	const jsonOrEmpty = (resp) => resp.json().catch(() => ({}));
 
-	function esc(value) {
-		var text = value == null ? '' : String(value);
-		return text.replace(/[&<>"]/g, function (ch) {
-			return HTML_ESCAPES[ch];
-		});
-	}
-
-	function announce() {
-		try {
-			root.dispatchEvent(
-				new CustomEvent('naota:order-changed', { detail: { orders: savedOrders } }),
-			);
-		} catch (err) {
-			/* no CustomEvent: pages simply keep their current order */
-		}
-	}
-
-	// Saved tag orders, fetched once at start; pages that sort tags redraw when they change.
-	function loadOrders() {
-		return fetch('/ui/order', { credentials: 'same-origin' })
-			.then(function (resp) {
-				return resp.json().catch(function () {
-					return {};
-				});
-			})
-			.then(function (data) {
-				if (!data || !data.orders) return;
+	// The stored tag orders, read once at start; pages sorting tags redraw when they change.
+	const loadOrders = () =>
+		fetch('/ui/order', { credentials: 'same-origin' })
+			.then(jsonOrEmpty)
+			.then((data) => {
+				if (!(data && data.orders)) return;
 				savedOrders = data.orders;
 				announce();
 			})
-			.catch(function () {});
-	}
+			.catch(() => {});
 
-	function saveFailed() {
-		return { ok: false, d: { error: t('reorder.save_err') } };
-	}
-
-	// POST a form; resolves {ok, d} where ok needs both an HTTP success and `d.ok`.
-	function post(url, body) {
-		var form = new FormData();
-		Object.keys(body).forEach(function (name) {
-			form.append(name, body[name]);
-		});
+	// POST a form; resolves {ok, d}, where ok needs an HTTP success as well as `d.ok`.
+	const post = (url, body) => {
+		const form = new FormData();
+		for (const name of Object.keys(body)) form.append(name, body[name]);
 		return fetch(url, { method: 'POST', body: form, credentials: 'same-origin' })
-			.then(function (resp) {
-				var parsed = resp.json().catch(function () {
-					return {};
-				});
-				return parsed.then(function (data) {
-					return { ok: resp.ok && data && data.ok, d: data };
-				});
-			})
-			.catch(saveFailed);
-	}
+			.then((resp) => jsonOrEmpty(resp).then((d) => ({ ok: resp.ok && d && d.ok, d })))
+			.catch(() => ({ ok: false, d: { error: t('reorder.save_err') } }));
+	};
 
-	// Save one tag list's order: (scope, keys) -> Promise<"" | error text>.
-	function saveTags(scope, keys) {
-		return post('/ui/order', { scope: scope, order: JSON.stringify(keys) }).then(function (res) {
-			if (!res.ok) return (res.d && res.d.error) || t('reorder.save_err');
-			savedOrders[scope] = (res.d && res.d.order) || keys;
+	// Store the order of one tag list: (scope, keys) -> Promise<"" | error text>.
+	const saveTags = (scope, keys) =>
+		post('/ui/order', { scope, order: JSON.stringify(keys) }).then((res) => {
+			const d = res.d;
+			if (!res.ok) return (d && d.error) || t('reorder.save_err');
+			savedOrders[scope] = (d && d.order) || keys;
 			announce();
 			return '';
 		});
-	}
 
-	api.load = loadOrders;
-	api.saveTags = saveTags;
-	api.post = post;
+	Object.assign(api, { load: loadOrders, saveTags, post });
 
-	// Where the dragged row lands: past the midpoint of a row above or below it.
-	function dropIndex(mids, from, y) {
-		var landing = from;
-		for (var up = 0; up < from; up += 1) {
-			if (y < mids[up]) {
-				landing = up;
-				break;
-			}
-		}
-		for (var down = mids.length - 1; down > from; down -= 1) {
-			if (y > mids[down]) {
-				landing = down;
-				break;
-			}
+	// Where the dragged row ends up: beyond the midpoint of a row above it or below it.
+	const dropIndex = (mids, from, y) => {
+		const above = mids.findIndex((mid, i) => i < from && y < mid);
+		let landing = above < 0 ? from : above;
+		for (let i = mids.length - 1; i > from; i -= 1) {
+			if (y > mids[i]) return i;
 		}
 		return landing;
-	}
+	};
 
-	// Drag one ".bp-row" of `list` by its ".bp-grip": the row follows the pointer and the others
-	// slide aside past their midpoint. `onDrop(from, to)` runs when it lands elsewhere, then
-	// `after()` (redraw). pet-menu.js uses it too, so every hand-sorted list moves the same way.
-	function dragRow(e, list, onDrop, after) {
-		var grip = e.target.closest && e.target.closest('.bp-grip');
+	// Drag one ".bp-row" of `list` by its ".bp-grip": that row tracks the pointer while the others
+	// move out of the way once it passes their midpoint. When it lands somewhere new `onDrop(from, to)`
+	// runs, then `after()` (the redraw). pet-menu.js uses it as well, so hand-sorted lists move alike.
+	const dragRow = (e, list, onDrop, after) => {
+		const grip = e.target.closest && e.target.closest('.bp-grip');
 		if (!grip || !list.contains(grip)) return false;
-		var dragged = grip.closest('.bp-row');
+		const held = grip.closest('.bp-row');
 		e.preventDefault();
-		var rows = Array.prototype.slice.call(list.querySelectorAll('.bp-row'));
-		var from = rows.indexOf(dragged);
-		var to = from;
-		var startY = e.clientY;
-		var mids = rows.map(function (row) {
-			var rect = row.getBoundingClientRect();
-			return rect.top + rect.height / 2;
+		const rows = Array.from(list.querySelectorAll('.bp-row'));
+		const from = rows.indexOf(held);
+		const startY = e.clientY;
+		const mids = rows.map((row) => {
+			const box = row.getBoundingClientRect();
+			return box.top + box.height / 2;
 		});
-		var rowHeight = dragged.getBoundingClientRect().height;
-		dragged.classList.add('dragging');
+		const height = held.getBoundingClientRect().height;
+		let to = from;
+		held.classList.add('dragging');
 		try {
 			grip.setPointerCapture(e.pointerId);
 		} catch (err) {
-			/* capture is optional */
+			/* pointer capture is a nice-to-have */
 		}
 
-		function offsetFor(index) {
-			if (from < to && index > from && index <= to) return -rowHeight;
-			if (from > to && index < from && index >= to) return rowHeight;
-			return 0;
-		}
+		const shiftOf = (i) => {
+			if (from < to && i > from && i <= to) return -height;
+			return from > to && i < from && i >= to ? height : 0;
+		};
 
-		function onMove(ev) {
-			var dy = ev.clientY - startY;
-			dragged.style.transform = 'translateY(' + dy + 'px)';
+		const onMove = (ev) => {
+			const dy = ev.clientY - startY;
+			held.style.transform = 'translateY(' + dy + 'px)';
 			to = dropIndex(mids, from, mids[from] + dy);
-			rows.forEach(function (row, index) {
-				if (row === dragged) return;
-				var shift = offsetFor(index);
+			rows.forEach((row, i) => {
+				if (row === held) return;
+				const shift = shiftOf(i);
 				row.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
 			});
-		}
+		};
 
-		function onEnd() {
+		const stops = ['pointerup', 'pointercancel'];
+		const onEnd = () => {
 			grip.removeEventListener('pointermove', onMove);
-			grip.removeEventListener('pointerup', onEnd);
-			grip.removeEventListener('pointercancel', onEnd);
-			rows.forEach(function (row) {
-				row.style.transform = '';
-			});
-			dragged.classList.remove('dragging');
+			for (const type of stops) grip.removeEventListener(type, onEnd);
+			for (const row of rows) row.style.transform = '';
+			held.classList.remove('dragging');
 			if (to !== from && onDrop) onDrop(from, to);
 			if (after) after();
-		}
+		};
 
 		grip.addEventListener('pointermove', onMove);
-		grip.addEventListener('pointerup', onEnd);
-		grip.addEventListener('pointercancel', onEnd);
+		for (const type of stops) grip.addEventListener(type, onEnd);
 		return true;
-	}
+	};
 	api.dragRow = dragRow;
 
 	// ---- the dialog ----
 
-	function shellHtml(opts) {
-		var title = esc(opts.title);
-		var cancel = esc(t('reorder.cancel'));
+	const shellHtml = (opts) => {
+		const title = esc(opts.title);
+		const cancel = esc(t('reorder.cancel'));
+		const head =
+			`<div class="mp-head"><div class="mp-title">${title}</div>` +
+			`<button class="mp-x" type="button" data-ro-x="1" aria-label="${cancel}">×</button></div>`;
+		const foot =
+			`<div class="ro-foot"><button type="button" class="ws-btn" data-ro-x="1">${cancel}</button>` +
+			`<button type="button" class="ws-btn primary" data-ro-done="1">${esc(t('reorder.done'))}</button></div>`;
 		return (
-			'<div class="mp-box ro-box" role="dialog" aria-modal="true" aria-label="' +
-			title +
-			'"><div class="mp-head"><div class="mp-title">' +
-			title +
-			'</div><button class="mp-x" type="button" data-ro-x="1" aria-label="' +
-			cancel +
-			'">×</button></div><div class="ro-hint">' +
-			esc(opts.hint || t('reorder.hint')) +
-			'</div><div class="bp-list ro-list"></div><div class="ro-err" role="status" hidden></div>' +
-			'<div class="ro-foot"><button type="button" class="ws-btn" data-ro-x="1">' +
-			cancel +
-			'</button><button type="button" class="ws-btn primary" data-ro-done="1">' +
-			esc(t('reorder.done')) +
-			'</button></div></div>'
+			`<div class="mp-box ro-box" role="dialog" aria-modal="true" aria-label="${title}">` +
+			head +
+			`<div class="ro-hint">${esc(opts.hint || t('reorder.hint'))}</div>` +
+			'<div class="bp-list ro-list"></div><div class="ro-err" role="status" hidden></div>' +
+			foot +
+			'</div>'
 		);
-	}
+	};
 
-	function arrowHtml(step, labelKey, iconName, disabled) {
-		return (
-			'<button type="button" class="bp-arrow" data-move="' +
-			step +
-			'" aria-label="' +
-			esc(t(labelKey)) +
-			'"' +
-			(disabled ? ' disabled' : '') +
-			'>' +
-			icon(iconName) +
-			'</button>'
-		);
-	}
+	const arrowHtml = (step, labelKey, iconName, disabled) =>
+		`<button type="button" class="bp-arrow" data-move="${step}" aria-label="${esc(t(labelKey))}"` +
+		`${disabled ? ' disabled' : ''}>${icon(iconName)}</button>`;
 
-	function rowHtml(item, index, count) {
-		var itemIcon = item.icon ? '<span class="ro-ic">' + icon(item.icon) + '</span>' : '';
+	const rowHtml = (item, index, count) => {
+		const lead = item.icon ? `<span class="ro-ic">${icon(item.icon)}</span>` : '';
 		return (
-			'<div class="bp-row bp-move" data-i="' +
-			index +
-			'"><span class="bp-grip" title="' +
-			esc(t('reorder.drag')) +
-			'">' +
-			icon('arrow-up-down') +
-			'</span>' +
-			itemIcon +
-			'<span class="bp-name"><span class="bp-label">' +
-			esc(item.label) +
-			'</span></span>' +
+			`<div class="bp-row bp-move" data-i="${index}">` +
+			`<span class="bp-grip" title="${esc(t('reorder.drag'))}">${icon('arrow-up-down')}</span>` +
+			lead +
+			`<span class="bp-name"><span class="bp-label">${esc(item.label)}</span></span>` +
 			arrowHtml(-1, 'reorder.up', 'arrow-up', index === 0) +
 			arrowHtml(1, 'reorder.down', 'arrow-down', index === count - 1) +
 			'</div>'
 		);
-	}
+	};
 
-	function idsOf(items) {
-		return items.map(function (item) {
-			return item.id;
-		});
-	}
+	const idsOf = (items) => items.map((item) => item.id);
+	const nearest = (target, selector) => (target.closest ? target.closest(selector) : null);
 
-	function open(opts) {
+	const open = (opts) => {
 		close();
-		var items = (opts.items || []).slice();
-		var initial = idsOf(items);
-		var busy = false;
-		var overlay = document.createElement('div');
+		let items = (opts.items || []).slice();
+		const initial = idsOf(items);
+		let busy = false;
+		const overlay = document.createElement('div');
 		overlay.id = 'reorderBox';
 		overlay.className = 'mp-overlay open';
 		overlay.innerHTML = shellHtml(opts);
 		document.body.appendChild(overlay);
-		var list = overlay.querySelector('.ro-list');
-		var errorBox = overlay.querySelector('.ro-err');
-		var doneButton = overlay.querySelector('[data-ro-done]');
+		const list = overlay.querySelector('.ro-list');
+		const errorBox = overlay.querySelector('.ro-err');
+		const doneBtn = overlay.querySelector('[data-ro-done]');
 
-		function render() {
-			list.innerHTML = items
-				.map(function (item, index) {
-					return rowHtml(item, index, items.length);
-				})
-				.join('');
-		}
-
-		function showError(text) {
+		const render = () => {
+			list.innerHTML = items.map((item, i) => rowHtml(item, i, items.length)).join('');
+		};
+		const showError = (text) => {
 			errorBox.textContent = text;
 			errorBox.hidden = false;
-		}
-
-		function setBusy(flag) {
+		};
+		const setBusy = (flag) => {
 			busy = flag;
-			doneButton.disabled = flag;
-		}
+			doneBtn.disabled = flag;
+		};
 
-		function finish() {
+		const finish = () => {
 			if (busy) return;
-			var ids = idsOf(items);
-			if (sameOrder(ids, initial)) {
-				close();
-				return;
-			}
+			const ids = idsOf(items);
+			if (sameOrder(ids, initial)) return close();
 			setBusy(true);
 			errorBox.hidden = true;
-			Promise.resolve(opts.save(ids)).then(
-				function (message) {
-					setBusy(false);
-					if (message) showError(message);
-					else close();
-				},
-				function () {
-					setBusy(false);
-					showError(t('reorder.save_err'));
-				},
-			);
-		}
+			const saved = (message) => {
+				setBusy(false);
+				if (message) showError(message);
+				else close();
+			};
+			const failed = () => {
+				setBusy(false);
+				showError(t('reorder.save_err'));
+			};
+			Promise.resolve(opts.save(ids)).then(saved, failed);
+		};
 
-		function nudge(arrow) {
-			var index = +arrow.closest('.bp-row').dataset.i;
-			var step = +arrow.dataset.move;
-			items = moveItem(items, index, index + step);
+		const nudge = (arrow) => {
+			const i = +arrow.closest('.bp-row').dataset.i;
+			const step = +arrow.dataset.move;
+			items = moveItem(items, i, i + step);
 			render();
-			// Keep focus on the same arrow of the moved row so repeated presses keep moving it.
-			var selector = '.bp-row[data-i="' + (index + step) + '"] .bp-arrow[data-move="' + step + '"]';
-			var sameArrow = list.querySelector(selector);
-			if (sameArrow && !sameArrow.disabled) sameArrow.focus();
-		}
+			// Focus stays on the same arrow of the row that moved, so pressing again keeps moving it.
+			const again = list.querySelector(
+				`.bp-row[data-i="${i + step}"] .bp-arrow[data-move="${step}"]`,
+			);
+			if (again && !again.disabled) again.focus();
+		};
 
-		function closest(target, selector) {
-			return target.closest ? target.closest(selector) : null;
-		}
-
-		overlay.addEventListener('click', function (e) {
-			if (e.target === overlay || closest(e.target, '[data-ro-x]')) {
-				close();
-				return;
-			}
-			var arrow = closest(e.target, '.bp-arrow');
-			if (arrow) {
-				nudge(arrow);
-				return;
-			}
-			if (closest(e.target, '[data-ro-done]')) finish();
+		overlay.addEventListener('click', (e) => {
+			if (e.target === overlay || nearest(e.target, '[data-ro-x]')) return close();
+			const arrow = nearest(e.target, '.bp-arrow');
+			if (arrow) nudge(arrow);
+			else if (nearest(e.target, '[data-ro-done]')) finish();
 		});
-		overlay.addEventListener('keydown', function (e) {
+		overlay.addEventListener('keydown', (e) => {
 			if (e.key !== 'Escape') return;
 			e.stopPropagation();
 			close();
 		});
-		// Drag by the handle with mouse, pen or finger, as in the brain picker.
-		list.addEventListener('pointerdown', function (e) {
-			dragRow(
-				e,
-				list,
-				function (from, to) {
-					items = moveItem(items, from, to);
-				},
-				render,
-			);
-		});
+		// The handle drags with mouse, pen or finger, like in the brain picker.
+		const dropped = (from, to) => {
+			items = moveItem(items, from, to);
+		};
+		list.addEventListener('pointerdown', (e) => dragRow(e, list, dropped, render));
 
 		render();
-		var firstArrow = list.querySelector('.bp-arrow:not([disabled])');
+		const firstArrow = list.querySelector('.bp-arrow:not([disabled])');
 		if (firstArrow) firstArrow.focus();
-	}
+	};
 
-	function close() {
-		var overlay = document.getElementById('reorderBox');
+	const close = () => {
+		const overlay = document.getElementById('reorderBox');
 		if (overlay) overlay.remove();
-	}
+	};
 
 	api.open = open;
 	api.close = close;

@@ -1,23 +1,22 @@
-/* chat-doi.js - the small "Đã tạo lịch · Hoàn tác" line that follows an answer.
+/* chat-doi.js - draws the short "Đã tạo lịch · Hoàn tác" receipt under an answer.
 
-   A chat turn that creates, edits or removes a schedule, loop, partner, workflow or skill makes the server push one
-   short line into the chat (server/change_receipt.py) with a hidden block:
+   When a chat turn makes, changes or drops a schedule, loop, partner, workflow or skill, the server
+   (server/change_receipt.py) adds a one-line message carrying a hidden block:
        <!-- NAOTA_DOI: {"brain": "<brain key>", "items": [{"kind", "id", "title", "act": "new|updated|removed"}]} -->
-   Here the block is lifted out and the line is drawn. A NEW item gets an Undo button wired to the route that
-   already deletes that kind (cancel a reminder; delete a loop, partner, workflow or skill). Because the block is
-   stored with the message, a refresh draws the same line again.
+   This file cuts that block out of the text and renders the receipt. Freshly created items get an
+   Undo button that calls the delete route each kind already has (a reminder is cancelled, the rest
+   are deleted). The block is saved with the message, so a page reload renders the same receipt.
 
-   `tach` and `lineHtml` stay pure so node can test them. */
-(function () {
+   `tach` and `lineHtml` touch no DOM, which lets node test them. */
+(() => {
 	'use strict';
 
-	var RE = /<!--\s*NAOTA_DOI:\s*([\s\S]*?)\s*-->\s*/;
-	var MAX_ROWS = 6;
-	// `chat_project` is this chat, either placed alone in a project ("moved", with Undo) or matching a project it may
-	// join ("suggest", with a button that adds it). Its `id` is the chat and `pid` the project.
-	var KINDS = ['reminder', 'loop', 'agent', 'workflow', 'skill', 'chat_project'];
-	// per kind: dictionary key of its name, icon, and (for kinds that can be undone) the delete route
-	var KIND_INFO = {
+	const BLOCK_RE = /<!--\s*NAOTA_DOI:\s*([\s\S]*?)\s*-->\s*/;
+	const ROW_LIMIT = 6;
+	// One entry per kind the receipt knows: [dictionary key of the kind name, icon, delete route].
+	// `chat_project` is this very chat: filed alone into a project ("moved", Undo takes it back out)
+	// or matching a project it could join ("suggest", a button files it). `id` = chat, `pid` = project.
+	const KIND_INFO = {
 		reminder: ['doi.k_reminder', 'alarm-clock', '/reminders/cancel'],
 		loop: ['doi.k_loop', 'repeat', '/loops/delete'],
 		agent: ['doi.k_agent', 'bot', '/agents/delete'],
@@ -25,203 +24,194 @@
 		skill: ['doi.k_skill', 'book-open', '/skills/delete'],
 		chat_project: ['doi.k_project', 'folder', ''],
 	};
-	var ACTS = {
+	const KINDS = Object.keys(KIND_INFO);
+	const ACTS = {
 		new: 'doi.new',
 		updated: 'doi.updated',
 		removed: 'doi.removed',
 		moved: 'doi.moved',
 		suggest: 'doi.suggest',
 	};
-	// Undo of a new item: the delete or cancel route that kind already has, sent as a form like elsewhere.
-	var UNDO = {};
-	Object.keys(KIND_INFO).forEach(function (kind) {
-		if (KIND_INFO[kind][2]) UNDO[kind] = KIND_INFO[kind][2];
-	});
+	// Undo for a new item reuses the route that already removes its kind, posted as a form.
+	const UNDO = {};
+	for (const kind of KINDS) if (KIND_INFO[kind][2]) UNDO[kind] = KIND_INFO[kind][2];
 
-	function fill(template, vars) {
-		return String(template).replace(/\{(\w+)\}/g, function (whole, name) {
-			return vars && vars[name] != null ? String(vars[name]) : whole;
-		});
-	}
-
-	function tw(key, vars) {
+	const tw = (key, vars) => {
 		if (typeof window !== 'undefined' && window.t) return window.t(key, vars);
+		let template;
 		try {
-			return fill(require('./i18n/vi.json')[key] || key, vars);
+			template = require('./i18n/vi.json')[key] || key;
 		} catch (e) {
 			return key;
 		}
-	}
+		return String(template).replace(/\{(\w+)\}/g, (whole, name) =>
+			vars && vars[name] != null ? String(vars[name]) : whole,
+		);
+	};
 
-	var ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-	function esc(value) {
-		return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
-			return ESCAPES[ch];
-		});
-	}
+	const ENTITY = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+	const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ENTITY[c]);
 
-	function normalItem(raw) {
-		return {
-			kind: raw.kind,
-			id: String(raw.id || ''),
-			title: String(raw.title || raw.id || ''),
-			act: Object.prototype.hasOwnProperty.call(ACTS, raw.act) ? raw.act : 'updated',
-			pid: String(raw.pid || ''),
-		};
-	}
+	const isKnownAct = (act) => Object.prototype.hasOwnProperty.call(ACTS, act);
+	const tidy = (raw) => ({
+		kind: raw.kind,
+		id: String(raw.id || ''),
+		title: String(raw.title || raw.id || ''),
+		act: isKnownAct(raw.act) ? raw.act : 'updated',
+		pid: String(raw.pid || ''),
+	});
+
+	const parseBlock = (json) => {
+		try {
+			return JSON.parse(json);
+		} catch (e) {
+			return null;
+		}
+	};
 
 	function tach(text) {
-		var whole = String(text == null ? '' : text);
-		var found = whole.match(RE);
-		if (!found) return { clean: whole, doi: null };
-		var rest = whole.slice(0, found.index) + whole.slice(found.index + found[0].length);
-		var clean = rest.replace(/^\s+|\s+$/g, '');
-		var block = null;
-		try {
-			block = JSON.parse(found[1]);
-		} catch (e) {
-			block = null;
-		}
-		var listed =
+		const source = String(text == null ? '' : text);
+		const hit = source.match(BLOCK_RE);
+		if (!hit) return { clean: source, doi: null };
+		const clean = (source.slice(0, hit.index) + source.slice(hit.index + hit[0].length)).replace(
+			/^\s+|\s+$/g,
+			'',
+		);
+		const block = parseBlock(hit[1]);
+		const raws =
 			block && typeof block === 'object' && Array.isArray(block.items) ? block.items : [];
-		var items = listed
-			.filter(function (raw) {
-				return raw && KINDS.indexOf(raw.kind) >= 0;
-			})
-			.slice(0, MAX_ROWS)
-			.map(normalItem);
-		if (!items.length) return { clean: clean, doi: null };
-		return { clean: clean, doi: { brain: String(block.brain || ''), items: items } };
+		const items = raws
+			.filter((raw) => raw && KINDS.indexOf(raw.kind) >= 0)
+			.slice(0, ROW_LIMIT)
+			.map(tidy);
+		return items.length
+			? { clean, doi: { brain: String(block.brain || ''), items } }
+			: { clean, doi: null };
 	}
+
+	const button = (cls, attrs, label) =>
+		`<button type="button" class="nho-undo ${cls}"` +
+		attrs.map(([name, value]) => ` data-${name}="${esc(value)}"`).join('') +
+		`>${esc(label)}</button>`;
 
 	function actionButton(item) {
 		if (item.kind === 'chat_project' && item.id) {
-			// moved: Undo takes the chat back out of the project; suggest: a single button adds it
-			var suggesting = item.act === 'suggest';
-			return (
-				'<button type="button" class="nho-undo doi-proj" data-id="' +
-				esc(item.id) +
-				'" data-pid="' +
-				esc(suggesting ? item.pid : '') +
-				'">' +
-				esc(tw(suggesting ? 'doi.apply' : 'nho.undo')) +
-				'</button>'
+			// moved: Undo pulls the chat out of the project again; suggest: one button files it
+			const offer = item.act === 'suggest';
+			return button(
+				'doi-proj',
+				[
+					['id', item.id],
+					['pid', offer ? item.pid : ''],
+				],
+				tw(offer ? 'doi.apply' : 'nho.undo'),
 			);
 		}
 		if (item.act !== 'new' || !item.id) return '';
-		return (
-			'<button type="button" class="nho-undo doi-undo" data-kind="' +
-			esc(item.kind) +
-			'" data-id="' +
-			esc(item.id) +
-			'">' +
-			esc(tw('nho.undo')) +
-			'</button>'
+		return button(
+			'doi-undo',
+			[
+				['kind', item.kind],
+				['id', item.id],
+			],
+			tw('nho.undo'),
 		);
 	}
 
 	function rowHtml(item) {
-		var info = KIND_INFO[item.kind];
-		var glyph = typeof ic === 'function' ? ic(info[1] || 'check') : '';
-		var sentence = tw(ACTS[item.act], { kind: tw(info[0]) });
-		return [
-			'<div class="nho-row"><span class="nho-ic" aria-hidden="true">' + glyph + '</span>',
-			'<span class="nho-txt">' +
-				esc(sentence) +
-				': <strong>' +
-				esc(item.title) +
-				'</strong></span>',
-			actionButton(item),
-			'</div>',
-		].join('');
+		const [nameKey, icon] = KIND_INFO[item.kind];
+		const glyph = typeof ic === 'function' ? ic(icon || 'check') : '';
+		const said = tw(ACTS[item.act], { kind: tw(nameKey) });
+		return (
+			`<div class="nho-row"><span class="nho-ic" aria-hidden="true">${glyph}</span>` +
+			`<span class="nho-txt">${esc(said)}: <strong>${esc(item.title)}</strong></span>` +
+			actionButton(item) +
+			'</div>'
+		);
 	}
 
-	function lineHtml(doi) {
-		var rows = (doi.items || []).map(rowHtml).join('');
-		return '<div class="nho-line" role="status">' + rows + '</div>';
-	}
+	const lineHtml = (doi) =>
+		'<div class="nho-line" role="status">' + (doi.items || []).map(rowHtml).join('') + '</div>';
 
-	// Send the form, then replace the row text with `doneKey` and drop the button; on failure the button says so.
+	// POST the form; on success swap the row text for `doneKey` and remove the button,
+	// on failure re-enable the button and let it say so.
 	function post(btn, url, form, accepted, doneKey, after) {
 		btn.disabled = true;
+		const succeed = () => {
+			const row = btn.parentNode;
+			const text = row && row.querySelector('.nho-txt');
+			if (text) text.textContent = tw(doneKey);
+			if (row) row.removeChild(btn);
+			if (after) after();
+		};
 		fetch(url, { method: 'POST', credentials: 'same-origin', body: form })
-			.then(function (r) {
+			.then((r) => {
 				if (!accepted(r.status)) throw new Error(String(r.status));
-				var row = btn.parentNode;
-				var label = row && row.querySelector('.nho-txt');
-				if (label) label.textContent = tw(doneKey);
-				if (row) row.removeChild(btn);
-				if (after) after();
+				succeed();
 			})
-			.catch(function () {
+			.catch(() => {
 				btn.disabled = false;
 				btn.textContent = tw('nho.undo_err');
 			});
 	}
 
+	const brainForm = (pairs, brain) => {
+		const form = new FormData();
+		for (const [name, value] of pairs) form.append(name, value);
+		form.append('brain', brain || 'brain');
+		return form;
+	};
+
 	function undo(btn, brain) {
-		var kind = btn.getAttribute('data-kind');
-		var url = UNDO[kind];
-		if (!url) return;
-		var form = new FormData();
-		form.append(kind === 'reminder' ? 'id' : 'slug', btn.getAttribute('data-id'));
-		form.append('brain', brain || 'brain');
-		post(
-			btn,
-			url,
-			form,
-			function (status) {
-				return status === 200 || status === 404;
-			},
-			'doi.undone',
-		);
+		const kind = btn.getAttribute('data-kind');
+		const route = UNDO[kind];
+		if (!route) return;
+		const field = kind === 'reminder' ? 'id' : 'slug';
+		const form = brainForm([[field, btn.getAttribute('data-id')]], brain);
+		post(btn, route, form, (status) => status === 200 || status === 404, 'doi.undone');
 	}
 
-	// Place the chat in project `pid`, or take it out with "", through the chat list's own route.
+	const announceSessions = () => {
+		try {
+			window.dispatchEvent(new CustomEvent('naota:sessions-changed'));
+		} catch (e) {}
+	};
+
+	// File the chat into project `pid`, or out of any project with "", via the chat list's route.
 	function setProject(btn, brain) {
-		var id = btn.getAttribute('data-id');
-		var pid = btn.getAttribute('data-pid') || '';
-		var form = new FormData();
-		form.append('project_id', pid);
-		form.append('brain', brain || 'brain');
-		var route = '/sessions/' + encodeURIComponent(id) + '/project';
+		const id = btn.getAttribute('data-id');
+		const pid = btn.getAttribute('data-pid') || '';
+		const form = brainForm([['project_id', pid]], brain);
+		const done = pid ? 'doi.applied' : 'doi.undone';
 		post(
 			btn,
-			route,
+			'/sessions/' + encodeURIComponent(id) + '/project',
 			form,
-			function (status) {
-				return status === 200;
-			},
-			pid ? 'doi.applied' : 'doi.undone',
-			function () {
-				try {
-					window.dispatchEvent(new CustomEvent('naota:sessions-changed'));
-				} catch (e) {}
-			},
+			(status) => status === 200,
+			done,
+			announceSessions,
 		);
 	}
 
-	function wire(root, selector, handler, brain) {
-		Array.prototype.forEach.call(root.querySelectorAll(selector), function (btn) {
-			btn.addEventListener('click', function () {
-				handler(btn, brain);
-			});
-		});
-	}
+	const wire = (root, selector, handler, brain) => {
+		for (const btn of root.querySelectorAll(selector)) {
+			btn.addEventListener('click', () => handler(btn, brain));
+		}
+	};
 
 	function ve(msgEl, doi) {
 		if (!msgEl || !doi) return msgEl;
 		msgEl.classList.add('msg-nho');
-		var bubble = msgEl.querySelector('.bubble');
+		const bubble = msgEl.querySelector('.bubble');
 		if (bubble) bubble.innerHTML = lineHtml(doi);
-		var actions = msgEl.querySelector('.msg-acts');
-		if (actions && actions.parentNode) actions.parentNode.removeChild(actions);
+		const acts = msgEl.querySelector('.msg-acts');
+		if (acts && acts.parentNode) acts.parentNode.removeChild(acts);
 		wire(msgEl, '.doi-undo', undo, doi.brain);
 		wire(msgEl, '.doi-proj', setProject, doi.brain);
 		return msgEl;
 	}
 
-	var API = { tach: tach, ve: ve, lineHtml: lineHtml, UNDO: UNDO };
+	const API = { tach, ve, lineHtml, UNDO };
 	if (typeof window !== 'undefined') window.NaotaDoi = API;
 	if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

@@ -1,36 +1,37 @@
-"""A customer bot holds its reply until a private chat falls silent, then answers one time.
+"""In a private chat a customer bot waits until the customer stops typing, then replies once.
 
-    python tests/run.py bot_quiet_wait      (offline: the transport is a stand-in)
+    python tests/run.py bot_quiet_wait      (no network: the transport is a fake)
 
-The problem this guards: only personal Zalo used to batch a customer's rapid messages. On
-Messenger, an ad's prefilled question followed 12 seconds later by two quick-reply taps produced
-two separate answers. What is covered:
-  1. the setting itself: `quiet_wait_s` accepts whole seconds 0-60, can be saved and cleared, and
-     `quiet_wait_of` prefers a per-chat exception, then the bot value, then the default; groups
-     and comments always get 0;
-  2. three rapid private messages to a customer bot turn into a single ordered turn;
-  3. groups, comments, owner bots and a 0 second bot reply immediately;
-  4. no matter how often the customer keeps typing, the wait is bounded by GATHER_CAP_S;
-  5. personal Zalo uses the same bot value, the runtime and the form carry it, and both
-     dictionaries hold its labels.
+Why it exists: batching a customer's quick messages used to happen on personal Zalo only. On
+Messenger, the prefilled question of an ad plus two quick-reply taps 12 seconds later got two
+separate answers. The checks below cover:
+  1. the setting: `quiet_wait_s` takes whole seconds from 0 to 60, can be saved and cleared, and
+     `quiet_wait_of` picks a per-chat exception first, then the bot's value, then the default;
+     groups and comments always get 0;
+  2. three fast private messages to a customer bot collapse into one turn, in order;
+  3. groups, comments, owner bots and a bot set to 0 seconds answer at once;
+  4. however long the customer keeps typing, GATHER_CAP_S caps the wait;
+  5. personal Zalo reads the same bot value, the runtime and the form pass it on, and both
+     dictionaries have its labels.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER  # sets up sys.path for the server modules
 import asyncio
+import contextlib
 import json
 import os
 import re
 import sys
 import tempfile
+from unittest import mock
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-quiet-')
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
 
-import bot_gateway  # noqa: E402
-import chatbot_store  # noqa: E402
+# Both read NAOTA_STATE_DIR when imported, so they come after it is set.
+import bot_gateway  # noqa: E402 - needs the state folder above
+import chatbot_store  # noqa: E402 - needs the state folder above
 
 failed_names = []
 
@@ -96,11 +97,13 @@ check(
 
 # ---- 2-4. the gateway's batching ----------------------------------------------------------------
 class StubTransport(bot_gateway.HangLuot):
-    """Just enough of a channel to drive `_dispatch`: it records turns instead of calling a model."""
+    """The smallest channel `_dispatch` can run on. Turns are recorded, no model is called."""
+
+    # HangLuot expects these hooks; this fake has neither.
+    command_fn = None
+    precheck_fn = None
 
     def __init__(self, customer=True, wait=0.3):
-        self.command_fn = None
-        self.precheck_fn = None
         self.giau_trang_thai = customer
         self._current = {}
         self._cho = {}
@@ -110,7 +113,7 @@ class StubTransport(bot_gateway.HangLuot):
         if wait is not None:
             self.quiet_wait_fn = lambda chat, meta: wait
 
-    async def _send(self, client, chat, text, *a, **k):
+    async def _send(self, client, chat, text, *args, **kwargs):
         self.sent.append(text)
 
     async def _handle_turn(self, client, chat, text, meta=None):
@@ -171,17 +174,14 @@ check(
 
 
 async def keep_typing_past_cap():
-    saved_cap = bot_gateway.GATHER_CAP_S
-    bot_gateway.GATHER_CAP_S = 0.5
-    try:
+    # A short cap keeps the test fast; the patch puts the real value back afterwards.
+    with mock.patch.object(bot_gateway, 'GATHER_CAP_S', 0.5):
         transport = StubTransport(wait=0.3)
         for n in range(8):
             await transport._dispatch(None, 'u3', f'tin {n}', PRIVATE_META)
             await asyncio.sleep(0.1)
         await asyncio.sleep(0.4)
         return transport.turns
-    finally:
-        bot_gateway.GATHER_CAP_S = saved_cap
 
 
 capped_turns = asyncio.run(keep_typing_past_cap())

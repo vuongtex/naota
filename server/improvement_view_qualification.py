@@ -1,10 +1,10 @@
-"""Owned selected-final claims in the existing CaseStore registry, never flags."""
+"""Selected-final qualification claims owned inside the existing CaseStore registry (no flags)."""
 
 import json
 import secrets
 import time
 
-import improvement_store as IM
+import improvement_store as istore
 from improvement_cases import CaseStore
 from improvement_comparison_plans import ExperimentPlans
 from improvement_comparison_results import ComparisonResults
@@ -21,7 +21,7 @@ from improvement_view_qualification_history import (
     selection_rows,
 )
 
-# What the reservation event records, and what a replay must give back.
+# Fields the reservation event stores; a replay has to return exactly these.
 _RESULT_KEYS = (
     'comparison_id',
     'reservation_id',
@@ -56,222 +56,244 @@ _CONSUME_SQL = (
     "UPDATE improvement_qualification SET status='consumed',consumed_at=?"
     " WHERE id=? AND brain_id=? AND status='reserved'"
 )
+_ADD_RESERVATION = 'INSERT INTO improvement_qualification VALUES(?,?,?,?,?,?,?,?)'
+_ADD_CLAIM = 'INSERT INTO improvement_qualification_claims VALUES(?,?,?)'
+_LINK_TABLE = 'improvement_view_qualification_links'
+_REPLAYABLE = ('reserved', 'consumed')
 
 
 def _event_payload(comparison_id, binding_hash, selection_hash):
-    return {
-        'comparison_id': comparison_id,
-        'binding_hash': binding_hash,
-        'selection_hash': selection_hash,
-    }
+    return dict(
+        comparison_id=comparison_id, binding_hash=binding_hash, selection_hash=selection_hash
+    )
+
+
+def _result_of(mapping):
+    return {name: mapping[name] for name in _RESULT_KEYS}
 
 
 def _insert(connection, table, record):
-    columns = ','.join(record)
-    marks = ','.join('?' * len(record))
-    connection.execute(f'INSERT INTO {table} ({columns}) VALUES ({marks})', tuple(record.values()))
+    names = ','.join(record)
+    slots = ','.join('?' for _ in record)
+    connection.execute(f'INSERT INTO {table} ({names}) VALUES ({slots})', tuple(record.values()))
+
+
+def _any_row(db, sql, params):
+    return db.execute(sql, params).fetchone()
+
+
+def _same_store(plans, views):
+    if type(plans) is not ExperimentPlans or type(views) is not EffectiveViews:
+        return False
+    return views.plans is plans and views.assets is plans.assets and views.store is plans.store
+
+
+def _report_supported(saved, report, policy, refs, summary, is_selected):
+    """Whether one saved tuning report is still exactly what its evidence supports."""
+    if report['policy'] != policy or saved['policy_hash'] != istore._hash(policy):
+        return False
+    if report['result_refs'] != refs or report['summary'] != summary:
+        return False
+    if summary['complete'] is not True:
+        return False
+    return not is_selected or summary['selection_supported'] is True
 
 
 class ViewQualification:
     def __init__(self, plans, views):
-        same_store = (
-            type(plans) is ExperimentPlans
-            and type(views) is EffectiveViews
-            and views.plans is plans
-            and views.assets is plans.assets
-            and views.store is plans.store
-        )
-        if not same_store:
+        if not _same_store(plans, views):
             raise TypeError('concrete_same_store_qualification_required')
-        self.plans = plans
-        self.views = views
-        self.assets = plans.assets
-        self.store = plans.store
-        self.blobs = plans.blobs
+        self.plans, self.views = plans, views
+        self.assets, self.store, self.blobs = plans.assets, plans.store, plans.blobs
         self.cases = plans.admission.trials.cases
 
     @staticmethod
     def _regression_aliases(connection, brain, case_set_id):
-        """A qualification family that also sits in regression would leak the answer."""
-        if connection.execute(_ALIAS_SQL, (brain, case_set_id)).fetchone():
+        """A qualification family that is also in regression would give the answer away."""
+        if _any_row(connection, _ALIAS_SQL, (brain, case_set_id)):
             raise PermissionError('view_final_regression_qualification_alias')
 
     def _check_selected_reports(self, connection, principal, chosen):
-        """Every saved tuning report must still be the latest and fully supported."""
-        brain = _brain(principal)
-        reader = ComparisonResults(self.plans)
-        experiment_id = chosen['experiment']['id']
-        chosen_ordinal = chosen['selection']['ordinal']
+        """Each saved tuning report must still be the newest one and fully backed."""
+        owner_brain = _brain(principal)
+        results = ComparisonResults(self.plans)
+        experiment = chosen['experiment']['id']
+        picked = chosen['selection']['ordinal']
         for saved in chosen['reports']:
-            latest = self.plans._latest_tuning_report(
-                connection, brain, experiment_id, saved['ordinal']
+            newest = self.plans._latest_tuning_report(
+                connection, owner_brain, experiment, saved['ordinal']
             )
-            if latest['id'] != saved['id'] or latest['report_hash'] != saved['report_hash']:
-                raise IM.ConflictError('view_final_selection_reports_changed')
-            described = reader._metadata(connection, brain, saved['comparison_id'])
-            snapshot = reader._snapshot(connection, brain, described)
-            report = reader.read(principal, saved['id'])
-            refs, summary = reader._evidence(principal, described, snapshot)
-            policy = reader._policy(described['definition'])
-            supported = (
-                report['policy'] == policy
-                and saved['policy_hash'] == IM._hash(policy)
-                and report['result_refs'] == refs
-                and report['summary'] == summary
-                and summary['complete'] is True
-                and (saved['ordinal'] != chosen_ordinal or summary['selection_supported'] is True)
+            if (newest['id'], newest['report_hash']) != (saved['id'], saved['report_hash']):
+                raise istore.ConflictError('view_final_selection_reports_changed')
+            meta = results._metadata(connection, owner_brain, saved['comparison_id'])
+            snap = results._snapshot(connection, owner_brain, meta)
+            stored = results.read(principal, saved['id'])
+            refs, summary = results._evidence(principal, meta, snap)
+            policy = results._policy(meta['definition'])
+            backed = _report_supported(
+                saved, stored, policy, refs, summary, saved['ordinal'] == picked
             )
-            if not supported:
+            if not backed:
                 raise PermissionError('view_final_selection_evidence_unavailable')
 
     def preview(self, connection, principal, comparison_id, *, expected_generation):
-        brain = _brain(principal)
+        owner_brain = _brain(principal)
         _identifier(comparison_id)
         _generation(expected_generation)
         assert_installed(connection)
-        chosen = selection_rows(connection, brain, comparison_id)
+        chosen = selection_rows(connection, owner_brain, comparison_id)
         if chosen['experiment']['generation'] != expected_generation:
-            raise IM.ConflictError('experiment_state_stale')
-        # Grant, source and meaning are proven before any selected report is decrypted.
-        self.views.load_current(principal, comparison_id, 'baseline')
-        self._regression_aliases(connection, brain, chosen['definition']['case_set_id'])
+            raise istore.ConflictError('experiment_state_stale')
+        # Grant, source and meaning are proven before a single selected report is decrypted.
+        self._capture_view(principal, comparison_id)
+        self._regression_aliases(connection, owner_brain, chosen['definition']['case_set_id'])
         self._check_selected_reports(connection, principal, chosen)
-        if selection_rows(connection, brain, comparison_id) != chosen:
-            raise IM.ConflictError('view_final_selection_changed')
-        # Capture the current view again, after every selected result and artifact read.
-        self.views.load_current(principal, comparison_id, 'baseline')
+        if chosen != selection_rows(connection, owner_brain, comparison_id):
+            raise istore.ConflictError('view_final_selection_changed')
+        # One more capture of the current view, now that every result and artifact was read.
+        self._capture_view(principal, comparison_id)
         return chosen
+
+    def _capture_view(self, principal, comparison_id):
+        self.views.load_current(principal, comparison_id, 'baseline')
 
     def _replay_reservation(
         self, connection, brain, comparison_id, link, chosen, pins, binding, tokens
     ):
-        """An earlier reservation is reused only if every recorded hash still matches."""
+        """Reuse an earlier reservation, but only while each recorded hash still matches."""
         claim = self.cases._row(
             connection, 'improvement_qualification', brain, link['reservation_id']
         )
-        owned = sorted(row[0] for row in connection.execute(_OWNED_SQL, (claim['id'], brain)))
-        unchanged = (
-            link['selection_hash'] == chosen['selection_hash']
-            and link['binding_hash'] == binding['binding_hash']
-            and link['family_hash'] == IM._hash(tokens)
-            and owned == tokens
-            and claim['pins_json'] == IM._json(pins)
-            and claim['pins_hash'] == IM._hash(pins)
-            and claim['status'] in ('reserved', 'consumed')
+        held = sorted(item[0] for item in connection.execute(_OWNED_SQL, (claim['id'], brain)))
+        recorded = (
+            link['selection_hash'],
+            link['binding_hash'],
+            link['family_hash'],
+            held,
+            claim['pins_json'],
+            claim['pins_hash'],
         )
-        if not unchanged:
-            raise IM.ConflictError('view_qualification_changed')
+        current = (
+            chosen['selection_hash'],
+            binding['binding_hash'],
+            istore._hash(tokens),
+            tokens,
+            istore._json(pins),
+            istore._hash(pins),
+        )
+        if recorded != current or claim['status'] not in _REPLAYABLE:
+            raise istore.ConflictError('view_qualification_changed')
         payload = _event_payload(comparison_id, binding['binding_hash'], chosen['selection_hash'])
-        recorded = self.assets._replay(
+        echoed = self.assets._replay(
             connection, brain, link['reservation_event_key'], OPERATION, payload
         )
-        if recorded != {key: link[key] for key in _RESULT_KEYS}:
+        if echoed != _result_of(link):
             raise PermissionError('view_qualification_event_unavailable')
         return claim['id']
 
     @staticmethod
     def _require_unclaimed(connection, brain, tokens):
-        for token in tokens:
-            taken = (
-                connection.execute(_CLAIMED_SQL, (brain, token)).fetchone()
-                or connection.execute(_EXPOSED_SQL, (brain, token)).fetchone()
-            )
-            if taken:
-                raise IM.ConflictError('qualification_family_unavailable')
+        for fingerprint in tokens:
+            key = (brain, fingerprint)
+            if _any_row(connection, _CLAIMED_SQL, key) or _any_row(connection, _EXPOSED_SQL, key):
+                raise istore.ConflictError('qualification_family_unavailable')
 
     @staticmethod
     def _require_current_sources(connection, brain, case_set_id, grant_hash):
-        for source in connection.execute(_SOURCES_SQL, (case_set_id, brain)):
-            fresh = (
-                source['status'] == 'sufficient'
-                and json.loads(source['manifest_json'])['grant_hash'] == grant_hash
-            )
-            if not fresh:
-                raise IM.ConflictError('stale_source_grant')
+        for found in connection.execute(_SOURCES_SQL, (case_set_id, brain)):
+            stale = found['status'] != 'sufficient'
+            if stale or json.loads(found['manifest_json'])['grant_hash'] != grant_hash:
+                raise istore.ConflictError('stale_source_grant')
 
     def _reserve_in(self, connection, principal, comparison_id, *, expected_generation):
         self.cases._own_transaction(connection)
-        brain = _brain(principal)
+        owner_brain = _brain(principal)
         chosen = self.preview(
             connection, principal, comparison_id, expected_generation=expected_generation
         )
-        definition = chosen['definition']
+        spec = chosen['definition']
         pins = pins_for(chosen)
-        binding = self.views._metadata(connection, brain, comparison_id)
-        case_set_id = definition['case_set_id']
-        tokens = families(connection, brain, case_set_id)
-        prior = connection.execute(_LINK_SQL, (comparison_id, brain)).fetchone()
-        if prior is not None:
+        binding = self.views._metadata(connection, owner_brain, comparison_id)
+        case_set = spec['case_set_id']
+        tokens = families(connection, owner_brain, case_set)
+        earlier = _any_row(connection, _LINK_SQL, (comparison_id, owner_brain))
+        if earlier is not None:
             return self._replay_reservation(
-                connection, brain, comparison_id, prior, chosen, pins, binding, tokens
+                connection, owner_brain, comparison_id, earlier, chosen, pins, binding, tokens
             )
-        if connection.execute(_RESERVED_SQL, (brain, case_set_id)).fetchone():
-            raise IM.ConflictError('qualification_already_reserved')
-        self.cases._enabled(connection, brain)
-        self._require_unclaimed(connection, brain, tokens)
-        self._require_current_sources(connection, brain, case_set_id, pins['grant_hash'])
-        reservation_id = 'iq_' + secrets.token_hex(12)
-        created = time.time()
-        pins_hash = IM._hash(pins)
-        connection.execute(
-            'INSERT INTO improvement_qualification VALUES(?,?,?,?,?,?,?,?)',
-            (
-                reservation_id,
-                brain,
-                case_set_id,
-                pins_hash,
-                IM._json(pins),
-                'reserved',
-                created,
-                None,
-            ),
+        if _any_row(connection, _RESERVED_SQL, (owner_brain, case_set)):
+            raise istore.ConflictError('qualification_already_reserved')
+        self.cases._enabled(connection, owner_brain)
+        self._require_unclaimed(connection, owner_brain, tokens)
+        self._require_current_sources(connection, owner_brain, case_set, pins['grant_hash'])
+        return self._record_reservation(
+            connection, principal, owner_brain, comparison_id, chosen, pins, binding, tokens
         )
-        connection.executemany(
-            'INSERT INTO improvement_qualification_claims VALUES(?,?,?)',
-            [(brain, token, reservation_id) for token in tokens],
+
+    def _record_reservation(
+        self, connection, principal, owner_brain, comparison_id, chosen, pins, binding, tokens
+    ):
+        spec = chosen['definition']
+        case_set = spec['case_set_id']
+        new_id = 'iq_' + secrets.token_hex(12)
+        stamp = time.time()
+        pin_digest = istore._hash(pins)
+        row = (
+            new_id,
+            owner_brain,
+            case_set,
+            pin_digest,
+            istore._json(pins),
+            'reserved',
+            stamp,
+            None,
         )
-        event_key = 'view-final-qualification-' + IM._hash([brain, comparison_id])
-        record = {
-            'comparison_id': comparison_id,
-            'brain_id': brain,
-            'experiment_id': definition['experiment_id'],
-            'reservation_id': reservation_id,
-            'case_set_id': case_set_id,
-            'candidate_id': chosen['arm']['candidate_id'],
-            'selection_event_key': chosen['selection']['event_key'],
-            'reservation_event_key': event_key,
-            'selection_hash': chosen['selection_hash'],
-            'binding_hash': binding['binding_hash'],
-            'pins_hash': pins_hash,
-            'family_hash': IM._hash(tokens),
-            'created_at': created,
-        }
-        _insert(connection, 'improvement_view_qualification_links', record)
-        payload = _event_payload(comparison_id, record['binding_hash'], record['selection_hash'])
-        outcome = {key: record[key] for key in _RESULT_KEYS}
-        self.assets._event(connection, principal, event_key, OPERATION, payload, outcome)
-        return reservation_id
+        connection.execute(_ADD_RESERVATION, row)
+        connection.executemany(_ADD_CLAIM, [(owner_brain, t, new_id) for t in tokens])
+        event_key = 'view-final-qualification-' + istore._hash([owner_brain, comparison_id])
+        link = dict(
+            comparison_id=comparison_id,
+            brain_id=owner_brain,
+            experiment_id=spec['experiment_id'],
+            reservation_id=new_id,
+            case_set_id=case_set,
+            candidate_id=chosen['arm']['candidate_id'],
+            selection_event_key=chosen['selection']['event_key'],
+            reservation_event_key=event_key,
+            selection_hash=chosen['selection_hash'],
+            binding_hash=binding['binding_hash'],
+            pins_hash=pin_digest,
+            family_hash=istore._hash(tokens),
+            created_at=stamp,
+        )
+        _insert(connection, _LINK_TABLE, link)
+        payload = _event_payload(comparison_id, link['binding_hash'], link['selection_hash'])
+        self.assets._event(connection, principal, event_key, OPERATION, payload, _result_of(link))
+        return new_id
 
     def validate_current(self, connection, principal, request, proof):
-        comparison_id = proof['comparison']['id']
-        brain = _brain(principal)
-        experiment = self.plans.records._row(connection, brain, request['pins']['experiment_id'])
-        chosen = self.preview(
-            connection, principal, comparison_id, expected_generation=experiment['generation']
+        target = proof['comparison']['id']
+        owner_brain = _brain(principal)
+        experiment_row = self.plans.records._row(
+            connection, owner_brain, request['pins']['experiment_id']
         )
-        loaded = load_qualification(connection, brain, request, proof, blobs=self.blobs)
-        if loaded['selection'] != chosen:
-            raise IM.ConflictError('view_final_selection_changed')
+        chosen = self.preview(
+            connection, principal, target, expected_generation=experiment_row['generation']
+        )
+        loaded = load_qualification(connection, owner_brain, request, proof, blobs=self.blobs)
+        if chosen != loaded['selection']:
+            raise istore.ConflictError('view_final_selection_changed')
         return loaded
 
     def consume_in(self, connection, principal, request):
         self.cases._own_transaction(connection)
-        brain = _brain(principal)
-        link, claim = qualification_metadata(connection, brain, request)
-        case = CaseStore._case(None, connection, brain, request['case_set_id'], request['case_id'])
-        usable = case['split'] == 'qualification' and request.get('qualification_id') == claim['id']
-        if not usable:
+        owner_brain = _brain(principal)
+        link, claim = qualification_metadata(connection, owner_brain, request)
+        case = CaseStore._case(
+            None, connection, owner_brain, request['case_set_id'], request['case_id']
+        )
+        if case['split'] != 'qualification' or request.get('qualification_id') != claim['id']:
             raise PermissionError('view_qualification_consumption_unavailable')
         if claim['status'] == 'reserved':
-            connection.execute(_CONSUME_SQL, (time.time(), claim['id'], brain))
+            connection.execute(_CONSUME_SQL, (time.time(), claim['id'], owner_brain))
         return link['reservation_id']

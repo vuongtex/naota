@@ -1,34 +1,35 @@
-"""Messages the owner sends while Naota is still working.
+"""Holding what the owner types while Naota is still busy with a turn.
 
-A message typed during a running turn used to be dropped by the dashboard and refused by the
-server. Claude Code folds a mid-turn message into the work at its next step; Codex calls that
-"steer" (Enter) and also offers "queue" (Tab, runs afterwards). Naota does both with any brain:
+The dashboard once threw such a message away and the server said no. Claude Code works a
+mid-turn message in at its next step; Codex names that "steer" (Enter) and adds "queue" (Tab,
+runs later). Naota offers both on every brain:
 
-- A turn that accepts input along the way reads the waiting messages at its next step (Claude
-  Code after each tool call through a PostToolUse hook; the API engines before the next model
-  round, appended to the last tool result).
-- Whatever the turn never read (a one-shot CLI engine, or a turn already writing its final
-  answer) runs as the next turn of the same chat right after it ends, so nothing is lost.
+- A turn able to take input on the way picks the waiting messages up at its next step (Claude
+  Code after every tool call via a PostToolUse hook; the API engines ahead of the next model
+  round, tacked onto the last tool result).
+- Anything that turn never picked up (a one-shot CLI engine, or a turn already writing its last
+  answer) runs as the following turn of the same chat once it ends, so nothing goes missing.
 
-The message itself is stored as a normal user message on arrival; this module only holds it
-until a turn reads it. Memory only: a restart loses the waiting notes, but their user messages
-are already in the chat history.
+On arrival the message is already saved as an ordinary user message; this module just keeps it
+until some turn reads it. Everything lives in memory: a restart drops the waiting notes, while
+their user messages stay in the chat history.
 """
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import itertools
 import threading
 import time
-from typing import Callable, Dict, List, Optional
+from collections.abc import Callable
 
 MAX_PENDING = 10
 MAX_CHARS = 8000
 
 _TURN_SID: contextvars.ContextVar[str] = contextvars.ContextVar('naota_steer_sid', default='')
 
-# The model reads these in Vietnamese.
+# Vietnamese on purpose: the model reads these lines.
 _GOAL_LINE = (
     'Đây là lời bổ sung cho mục tiêu đang theo đuổi (khối [MỤC TIÊU:] của lượt này): gộp nó '
     'vào điều kiện mục tiêu, làm tiếp mục tiêu theo hướng đã chỉnh, và khi báo dòng NAOTA_GOAL '
@@ -43,207 +44,189 @@ _HOW_TO_USE = (
 _AFTER_TURN = 'trong lúc lượt trước còn đang chạy; lượt trước đã xong.'
 
 
-def note_for(texts: List[str], goal: bool = False) -> str:
-    """What a running turn reads: the owner's words, fenced off, plus how to treat them.
+def note_for(texts: list[str], goal: bool = False) -> str:
+    """The text a running turn reads: the owner's own words in fences and how to handle them.
 
-    `goal`: the turn is a /goal round (2026-11-16), so the message is folded into the goal
-    instead of standing on its own."""
+    With `goal` the turn is a /goal round (2026-11-16) and the message joins the goal rather
+    than standing alone."""
     if not texts:
         return ''
-    fenced = '\n\n'.join('<<<\n' + text + '\n>>>' for text in texts)
-    how_many = 'một tin' if len(texts) == 1 else f'{len(texts)} tin'
-    parts = [
-        '\n\n[Naota] Người dùng vừa gửi thêm ',
-        how_many,
-        ' trong lúc bạn đang làm. Đây là lời của chính họ:\n',
-        fenced,
-        '\n',
-        _GOAL_LINE if goal else '',
-        _HOW_TO_USE,
-    ]
-    return ''.join(parts)
+    total = len(texts)
+    label = 'một tin' if total == 1 else f'{total} tin'
+    blocks = '\n\n'.join(f'<<<\n{body}\n>>>' for body in texts)
+    goal_part = _GOAL_LINE if goal else ''
+    return (
+        f'\n\n[Naota] Người dùng vừa gửi thêm {label} trong lúc bạn đang làm. '
+        f'Đây là lời của chính họ:\n{blocks}\n{goal_part}{_HOW_TO_USE}'
+    )
 
 
-def followup_prompt(texts: List[str]) -> str:
-    """Prompt of the turn that runs the leftovers once the previous turn has ended."""
-    joined = '\n\n'.join(texts)
-    count = len(texts)
-    if count != 1:
-        head = f'[Naota] {count} tin dưới đây người dùng gửi {_AFTER_TURN} '
-        return head + 'Giờ làm theo các tin này, theo đúng thứ tự:\n\n' + joined
-    head = f'[Naota] Tin dưới đây người dùng gửi {_AFTER_TURN} '
-    return head + 'Giờ làm theo tin này:\n\n' + joined
+def followup_prompt(texts: list[str]) -> str:
+    """The prompt for the turn that handles the leftovers after the previous turn ended."""
+    total = len(texts)
+    if total == 1:
+        lead, ask = 'Tin dưới đây', 'Giờ làm theo tin này:'
+    else:
+        lead, ask = f'{total} tin dưới đây', 'Giờ làm theo các tin này, theo đúng thứ tự:'
+    body = '\n\n'.join(texts)
+    return f'[Naota] {lead} người dùng gửi {_AFTER_TURN} {ask}\n\n{body}'
 
 
-def _safe_call(callback: Optional[Callable], *args) -> None:
-    # A listener that fails must never take the read messages away from the turn.
-    if callback is None:
-        return
-    try:
-        callback(*args)
-    except Exception:
-        pass
+def _notify(listener: Callable | None, *payload) -> None:
+    # A broken listener must never cost the turn the messages it just read.
+    if listener is not None:
+        with contextlib.suppress(Exception):
+            listener(*payload)
 
 
 class SteerInbox:
     def __init__(self, clock: Callable[[], float] = time.time):
-        self._guard = threading.Lock()
-        self._waiting: Dict[str, List[dict]] = {}
-        # sid -> whether the running turn can take input mid-way. Present means a turn is running.
-        self._turns: Dict[str, bool] = {}
-        self._tag_owner: Dict[str, str] = {}
-        self._next_id = itertools.count(1)
-        self._now = clock
-        self.on_read: Optional[Callable[[str, List[int]], None]] = None
-        # Per turn, where a message it read goes into the chat history (chat channels). The web
-        # dashboard stores the message on arrival; a channel turn only learns its stored session
-        # after it starts.
-        self._history_writers: Dict[str, Callable[[List[str]], None]] = {}
-        # Per turn, who hears the ids of the held messages it read (the inbox agent panel stream).
-        self._id_listeners: Dict[str, Callable[[List[int]], None]] = {}
+        self._mutex = threading.Lock()
+        self._held: dict[str, list[dict]] = {}
+        # sid -> can the running turn take input mid-way; a key here means a turn is running.
+        self._active: dict[str, bool] = {}
+        self._sid_by_tag: dict[str, str] = {}
+        self._serial = itertools.count(1)
+        self._time_source = clock
+        self.on_read: Callable[[str, list[int]], None] | None = None
+        # Per turn: where a message it reads is written into chat history (chat channels). The
+        # web dashboard saves on arrival, but a channel turn knows its stored session only after
+        # it has started.
+        self._history_hooks: dict[str, Callable[[list[str]], None]] = {}
+        # Per turn: who is told the ids of the held messages it reads (inbox agent panel stream).
+        self._id_hooks: dict[str, Callable[[list[int]], None]] = {}
 
-    # One turn's lifetime.
+    # Lifetime of one turn.
     def open(self, sid: str, tag: str = '') -> contextvars.Token:
-        """A turn of this chat begins; it accepts input mid-way until an engine says otherwise."""
-        with self._guard:
-            self._turns[sid] = True
+        """A turn of this chat starts and takes input mid-way until some engine says it cannot."""
+        with self._mutex:
+            self._active[sid] = True
             if tag:
-                self._tag_owner[tag] = sid
+                self._sid_by_tag[tag] = sid
         return _TURN_SID.set(sid)
 
     def attach_tag(self, sid: str, tag: str) -> None:
-        """Record the engine tag of `sid`'s turn once the engine exists (a Team step, 18/11/2026),
-        so the Claude Code hook can find the turn. Forgotten when the turn closes."""
-        with self._guard:
-            if tag and sid in self._turns:
-                self._tag_owner[tag] = sid
+        """Note the engine tag of `sid`'s turn once its engine exists (a Team step, 18/11/2026),
+        so the Claude Code hook can locate the turn. Dropped when the turn closes."""
+        with self._mutex:
+            if sid in self._active and tag:
+                self._sid_by_tag[tag] = sid
 
     def has_tag(self, tag: str) -> bool:
-        with self._guard:
-            if not tag:
-                return False
-            return self._tag_owner.get(tag, '') in self._turns
+        with self._mutex:
+            return bool(tag) and self._sid_by_tag.get(tag, '') in self._active
 
     def set_live(self, sid: str, live: bool) -> None:
-        with self._guard:
-            if sid in self._turns:
-                self._turns[sid] = bool(live)
+        with self._mutex:
+            if sid in self._active:
+                self._active[sid] = bool(live)
 
-    def close(
-        self, sid: str, tag: str = '', token: Optional[contextvars.Token] = None
-    ) -> List[dict]:
-        """The turn is over: forget it and return what it never read, to run as the next turn."""
-        with self._guard:
-            for registry in (self._turns, self._history_writers, self._id_listeners):
-                registry.pop(sid, None)
+    def close(self, sid: str, tag: str = '', token: contextvars.Token | None = None) -> list[dict]:
+        """The turn ended: forget it and hand back what it never read, to run as the next turn."""
+        with self._mutex:
+            self._active.pop(sid, None)
+            self._history_hooks.pop(sid, None)
+            self._id_hooks.pop(sid, None)
             if tag:
-                self._tag_owner.pop(tag, None)
-            # Tags added later through attach_tag point at the same sid.
-            for stale in [name for name, owner in self._tag_owner.items() if owner == sid]:
-                del self._tag_owner[stale]
-            # Goal messages (put goal=True) are never handed back: the dashboard folds them into
-            # the next goal round, so running one as its own turn would do it twice and race it.
-            unread = [item for item in self._waiting.pop(sid, []) if not item.get('goal')]
+                self._sid_by_tag.pop(tag, None)
+            # attach_tag may have added more tags for this same sid.
+            self._sid_by_tag = {k: v for k, v in self._sid_by_tag.items() if v != sid}
+            # A goal message (put with goal=True) is never handed back: the dashboard rolls it
+            # into the next goal round, so a turn of its own would repeat it and race that round.
+            leftover = [m for m in self._held.pop(sid, []) if not m.get('goal')]
         if token is not None:
-            try:
+            with contextlib.suppress(ValueError):
                 _TURN_SID.reset(token)
-            except ValueError:
-                pass
-        return unread
+        return leftover
 
-    def set_sink(self, sid: str, sink: Optional[Callable[[List[str]], None]]) -> None:
-        """While `sid`'s turn runs, `sink(texts)` receives every message the turn reads."""
-        with self._guard:
-            if sink is not None and sid in self._turns:
-                self._history_writers[sid] = sink
+    def set_sink(self, sid: str, sink: Callable[[list[str]], None] | None) -> None:
+        """While `sid`'s turn runs, `sink(texts)` gets every message that turn reads."""
+        self._register(self._history_hooks, sid, sink)
 
-    def watch(self, sid: str, fn: Optional[Callable[[List[int]], None]]) -> None:
-        """While `sid`'s turn runs, `fn(ids)` hears the ids of the held messages it reads. It is
-        called from whatever thread the engine reads in and forgotten when the turn closes."""
-        with self._guard:
-            if fn is not None and sid in self._turns:
-                self._id_listeners[sid] = fn
+    def watch(self, sid: str, fn: Callable[[list[int]], None] | None) -> None:
+        """While `sid`'s turn runs, `fn(ids)` is told the ids of the held messages it reads. It
+        runs on whichever thread the engine reads from and is dropped when the turn closes."""
+        self._register(self._id_hooks, sid, fn)
 
-    def drop(self, sid: str) -> List[dict]:
-        """Discard what waits for `sid`'s turn without ending the turn (a /stop on a channel)."""
-        with self._guard:
-            return self._waiting.pop(sid, [])
+    def _register(self, table, sid, callback):
+        with self._mutex:
+            if callback is not None and sid in self._active:
+                table[sid] = callback
 
-    def requeue(self, sid: str, items: List[dict]) -> bool:
-        """Return messages an engine took but could not deliver (Codex refused a steer because its
-        turn had just ended), ahead of anything newer so the next turn keeps the order. False once
-        the turn is over."""
-        with self._guard:
-            if not items or sid not in self._turns:
-                return False
-            self._waiting[sid] = [*items, *self._waiting.get(sid, [])]
-            return True
+    def drop(self, sid: str) -> list[dict]:
+        """Throw away what waits for `sid`'s turn while the turn goes on (a /stop on a channel)."""
+        with self._mutex:
+            return self._held.pop(sid, [])
+
+    def requeue(self, sid: str, items: list[dict]) -> bool:
+        """Put back messages an engine took but could not pass on (Codex turned a steer down as
+        its turn had just ended), in front of newer ones so the next turn keeps the order. False
+        once the turn is gone."""
+        with self._mutex:
+            accepted = bool(items) and sid in self._active
+            if accepted:
+                self._held[sid] = list(items) + self._held.get(sid, [])
+            return accepted
 
     def running(self, sid: str) -> bool:
-        with self._guard:
-            return sid in self._turns
+        with self._mutex:
+            return sid in self._active
 
     def live(self, sid: str) -> bool:
-        with self._guard:
-            return self._turns.get(sid) is True
+        with self._mutex:
+            return self._active.get(sid) is True
 
-    # The owner sends.
-    def put(self, sid: str, text: str, goal: bool = False) -> Optional[dict]:
-        """Hold one message for `sid`'s running turn; None without a running turn or when the
-        queue is full.
+    # The owner sends something.
+    def put(self, sid: str, text: str, goal: bool = False) -> dict | None:
+        """Keep one message for `sid`'s running turn; None with no running turn or a full queue.
 
-        `goal`: typed during a /goal; the turn reads it as part of the goal and it never becomes
-        a turn of its own."""
-        cleaned = str(text or '').strip()[:MAX_CHARS]
-        if not cleaned:
-            return None
-        with self._guard:
-            if sid not in self._turns:
-                return None
-            queue = self._waiting.setdefault(sid, [])
-            if len(queue) >= MAX_PENDING:
-                return None
-            held = dict(id=next(self._next_id), text=cleaned, at=self._now())
-            if goal:
-                held['goal'] = True
-            queue.append(held)
-            return dict(held)
+        `goal`: typed during a /goal; the turn reads it as part of that goal and it never turns
+        into a turn of its own."""
+        body = str(text or '').strip()[:MAX_CHARS]
+        if body:
+            with self._mutex:
+                if sid in self._active:
+                    pending = self._held.setdefault(sid, [])
+                    if len(pending) < MAX_PENDING:
+                        entry = {'id': next(self._serial), 'text': body, 'at': self._time_source()}
+                        if goal:
+                            entry['goal'] = True
+                        pending.append(entry)
+                        return dict(entry)
+        return None
 
     # A running turn reads.
-    def take(self, sid: str) -> List[dict]:
-        with self._guard:
-            items = self._waiting.pop(sid, [])
-            sink = self._history_writers.get(sid)
-            watcher = self._id_listeners.get(sid)
-        if not items:
-            return items
-        ids = [item['id'] for item in items]
-        _safe_call(sink, [item['text'] for item in items])
-        _safe_call(watcher, ids)
-        if self.on_read:
-            _safe_call(self.on_read, sid, list(ids))
-        return items
+    def take(self, sid: str) -> list[dict]:
+        with self._mutex:
+            batch = self._held.pop(sid, [])
+            sink, watcher = self._history_hooks.get(sid), self._id_hooks.get(sid)
+        if batch:
+            numbers = [m['id'] for m in batch]
+            _notify(sink, [m['text'] for m in batch])
+            _notify(watcher, numbers)
+            if self.on_read:
+                _notify(self.on_read, sid, list(numbers))
+        return batch
 
     def take_note(self, sid: str) -> str:
         if not sid:
             return ''
-        items = self.take(sid)
-        wants_goal = any(item.get('goal') for item in items)
-        return note_for([item['text'] for item in items], goal=wants_goal)
+        batch = self.take(sid)
+        return note_for([m['text'] for m in batch], goal=any(m.get('goal') for m in batch))
 
     def take_note_current(self) -> str:
-        """For the API engines' tool loops: the note of the chat turn running in this context."""
-        return self.take_note(_TURN_SID.get())
+        """For the tool loops of the API engines: the note of the chat turn in this context."""
+        return self.take_note(current_sid())
 
     def take_note_for_tag(self, tag: str) -> str:
-        """For the Claude Code hook, which knows its turn tag but not the chat id."""
-        with self._guard:
-            sid = self._tag_owner.get(tag or '', '')
-        return self.take_note(sid)
+        """For the Claude Code hook, which knows its own turn tag but not the chat id."""
+        with self._mutex:
+            owner = self._sid_by_tag.get(tag or '', '')
+        return self.take_note(owner)
 
 
 def current_sid() -> str:
-    """The chat whose turn runs in this context, "" outside one."""
+    """The chat whose turn runs in this context, or "" outside of one."""
     return _TURN_SID.get()
 
 

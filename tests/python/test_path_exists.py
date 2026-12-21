@@ -1,16 +1,14 @@
 """Checks /path/exists, which the brain picker calls to hide external folders that are gone.
 
-    python tests/run.py path_exists
-
-Offline: the route coroutine is awaited straight from main. Each probe below states the
-(exists, is_dir) answer it needs: an existing folder, a deleted path, a regular file (the
-dropdown has to skip it) and an empty string.
+Run it with `python tests/run.py path_exists`. Everything stays offline: the route coroutine is
+awaited straight from main against a throwaway folder. Each probe states the (exists, is_dir)
+answer the picker needs: a real folder, a deleted path, a plain file (the dropdown must drop it)
+and an empty string.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see _paths.py)
+import _paths  # noqa: F401  - puts server/ on sys.path (see _paths.py)
 import asyncio
 import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -28,40 +26,40 @@ def check(label, passed):
         failures.append(label)
 
 
-def ask_endpoint(path):
-    """Return the (exists, is_dir) pair the route reports for `path`."""
-    reply = asyncio.run(main.path_exists(path=str(path)))
+def route_answer(target):
+    """The (exists, is_dir) pair the route gives back for `target`."""
+    reply = asyncio.run(main.path_exists(path=str(target)))
     return reply['exists'], reply['is_dir']
 
 
-def build_sandbox():
-    root = Path(tempfile.mkdtemp(prefix='naota-pathexists-')).resolve()
-    folder = root / 'brain-that'
-    folder.mkdir()
-    regular_file = root / 'la-file.md'
-    regular_file.write_text('hi', encoding='utf-8')
-    return root, folder, regular_file, root / 'da-xoa'
+def probe_table(root):
+    """Lay out the sandbox under `root` and list (target, label, exists, is_dir) rows."""
+    real_folder = root / 'brain-that'
+    real_folder.mkdir()
+    plain_file = root / 'la-file.md'
+    plain_file.write_text('hi', encoding='utf-8')
+    return (
+        (real_folder, 'thư mục thật: exists=True, is_dir=True', True, True),
+        (root / 'da-xoa', 'path đã xoá: exists=False, is_dir=False', False, False),
+        (plain_file, 'là FILE: exists=True nhưng is_dir=False (dropdown sẽ loại)', True, False),
+        ('', 'path rỗng: exists=False', False, False),
+    )
 
 
-sandbox, folder, regular_file, deleted = build_sandbox()
+def run_probes():
+    sandbox = tempfile.TemporaryDirectory(prefix='naota-pathexists-', ignore_cleanup_errors=True)
+    with sandbox as scratch:
+        for target, label, want_exists, want_dir in probe_table(Path(scratch).resolve()):
+            seen_exists, seen_dir = route_answer(target)
+            check(label, seen_exists is want_exists and seen_dir is want_dir)
 
-# Each row: what is probed, the label printed, and the answer the picker relies on.
-PROBES = (
-    (folder, 'thư mục thật: exists=True, is_dir=True', True, True),
-    (deleted, 'path đã xoá: exists=False, is_dir=False', False, False),
-    (regular_file, 'là FILE: exists=True nhưng is_dir=False (dropdown sẽ loại)', True, False),
-    ('', 'path rỗng: exists=False', False, False),
-)
 
-try:
-    for target, label, expected_exists, expected_dir in PROBES:
-        got_exists, got_dir = ask_endpoint(target)
-        check(label, got_exists is expected_exists and got_dir is expected_dir)
-finally:
-    shutil.rmtree(sandbox, ignore_errors=True)
+def report_and_exit():
+    if failures:
+        print(f'\n{len(failures)} FAIL: {failures}')
+        sys.exit(1)
+    print('\nTẤT CẢ PASS')
 
-print()
-if failures:
-    print(f'{len(failures)} FAIL: {failures}')
-    sys.exit(1)
-print('TẤT CẢ PASS')
+
+run_probes()
+report_and_exit()

@@ -45,6 +45,8 @@ _host_ok: list = ['']
 # Ids that old catalogs may still list but Naota has retired (see main._MODEL_DA_GO).
 _RETIRED_IDS = frozenset({'chatgpt-web'})
 # Phrases a backend uses when the plan does not offer a model.
+# HTTP statuses (0 meaning an error inside the stream) under which a model refusal is possible.
+_MODEL_REFUSAL_STATUSES = (0, 400, 403, 404)
 _REFUSAL_PHRASES = (
     'not supported',
     'unsupported',
@@ -110,12 +112,10 @@ def read_reference_image(path: str, vault_root: str | None = None, allow_outside
     given = str(path or '').strip()
     if not given:
         return _refuse('Thiếu đường dẫn ảnh.', 'Missing image path.')
-    vault = _resolve_vault(vault_root).resolve()
-    target = Path(given).expanduser()
-    if not target.is_absolute():
-        target = vault / target
-    target = target.resolve()
-    if not _inside(target, vault) and not _outside_allowed(allow_outside, target):
+    brain_root = _resolve_vault(vault_root).resolve()
+    requested = Path(given).expanduser()
+    target = (requested if requested.is_absolute() else brain_root / requested).resolve()
+    if not _inside(target, brain_root) and not _outside_allowed(allow_outside, target):
         return _refuse(
             f"Ảnh '{given}' nằm ngoài brain - chỉ gửi được ảnh trong brain.",
             f"Image '{given}' is outside the brain - only images inside the brain can be sent.",
@@ -125,8 +125,8 @@ def read_reference_image(path: str, vault_root: str | None = None, allow_outside
             f"Không thấy ảnh '{given}' trong brain.", f"Image '{given}' not found in the brain."
         )
     name = target.name
-    mime = _MIME_BY_SUFFIX.get(target.suffix.lower())
-    if not mime:
+    mime_type = _MIME_BY_SUFFIX.get(target.suffix.lower())
+    if mime_type is None:
         return _refuse(
             f"'{name}' không phải ảnh (chỉ nhận png/jpg/webp/gif).",
             f"'{name}' is not an image (only png/jpg/webp/gif).",
@@ -146,33 +146,26 @@ def read_reference_image(path: str, vault_root: str | None = None, allow_outside
             f"Image '{name}' is {size_mb}MB, over the {cap_mb}MB limit - use a smaller one.",
         )
     encoded = base64.b64encode(content).decode('ascii')
-    return {'ok': True, 'data_url': f'data:{mime};base64,{encoded}', 'name': name}
+    return {'ok': True, 'data_url': f'data:{mime_type};base64,{encoded}', 'name': name}
 
 
 def _inside(target: Path, folder: Path) -> bool:
-    try:
-        target.relative_to(folder)
-    except ValueError:
-        return False
-    return True
+    return target.is_relative_to(folder)
 
 
 def _outside_allowed(check, target: Path) -> bool:
-    if not check:
-        return False
-    try:
-        return bool(check(target))
-    except Exception:  # noqa: BLE001 - a broken check opens nothing
-        return False
+    if check:
+        try:
+            return bool(check(target))
+        except Exception:  # noqa: BLE001 - a broken check opens nothing
+            pass
+    return False
 
 
-def _clean_models(ids) -> list:
-    kept = []
-    for raw_id in ids or []:
-        model_id = str(raw_id or '').strip()
-        if model_id and model_id not in _RETIRED_IDS:
-            kept.append(model_id)
-    return kept
+def _clean_models(raw_ids) -> list:
+    """Trimmed, non-empty model ids, retired ones left out, order kept."""
+    trimmed = (str(entry or '').strip() for entry in raw_ids or [])
+    return [model_id for model_id in trimmed if model_id and model_id not in _RETIRED_IDS]
 
 
 def _catalog_models() -> list:
@@ -220,7 +213,7 @@ def model_rejected(status: int, text: str) -> bool:
     One more case counts: a model that accepts the request but has no image tool. The backend
     then drops the tool and answers "Tool choice 'image_generation' not found in 'tools'
     parameter". That too is about the host model, so the next model of the account gets a turn."""
-    if status not in (0, 400, 403, 404):
+    if status not in _MODEL_REFUSAL_STATUSES:
         return False
     lowered = str(text or '').lower()
     tool_missing = 'image_generation' in lowered and 'tool' in lowered and 'not found' in lowered
@@ -250,7 +243,7 @@ def build_payload(
         'background': 'opaque',
         'partial_images': 1,
     }
-    return {
+    payload = {
         'model': model or HOST_MODEL,
         'store': False,
         'instructions': INSTRUCTIONS,
@@ -263,6 +256,7 @@ def build_payload(
         },
         'stream': True,
     }
+    return payload
 
 
 def extract_image_b64(value: Any, *, include_partial: bool = True) -> str | None:
@@ -270,16 +264,16 @@ def extract_image_b64(value: Any, *, include_partial: bool = True) -> str | None
     image_generation_call result or, if allowed, a partial_image_b64. Searching the whole tree
     keeps this working when the backend reshapes its events."""
     latest = None
-    if isinstance(value, dict):
-        result = value.get('result')
-        if value.get('type') == 'image_generation_call' and isinstance(result, str) and result:
-            latest = result
-        partial = value.get('partial_image_b64')
-        if include_partial and isinstance(partial, str) and partial:
-            latest = partial
-        children = list(value.values())
-    elif isinstance(value, list):
+    if isinstance(value, list):
         children = value
+    elif isinstance(value, dict):
+        final = value.get('result')
+        if value.get('type') == 'image_generation_call' and isinstance(final, str) and final:
+            latest = final
+        preview = value.get('partial_image_b64')
+        if include_partial and isinstance(preview, str) and preview:
+            latest = preview
+        children = list(value.values())
     else:
         return None
     # A later find, deeper or further along, wins over an earlier one.
@@ -293,25 +287,26 @@ def extract_image_b64(value: Any, *, include_partial: bool = True) -> str | None
 def _default_vault() -> str:
     import default_brain
 
-    return str(default_brain.path(default_brain.brains_dir_from_env()))
+    brains = default_brain.brains_dir_from_env()
+    return str(default_brain.path(brains))
 
 
 def _resolve_vault(vault_root: str | None) -> Path:
-    if not vault_root or not os.path.isdir(vault_root):
-        return Path(_default_vault())
-    return Path(vault_root)
+    usable = bool(vault_root) and os.path.isdir(vault_root)
+    return Path(vault_root if usable else _default_vault())
 
 
-def _attachments_dir(vault: Path) -> Path:
+def _attachments_dir(brain_root: Path) -> Path:
     """The vault's attachments folder, whatever its spelling; created when there is none."""
     try:
-        for entry in os.listdir(vault):
-            looks_right = re.match(_ATTACHMENTS_NAME, entry.strip(), re.IGNORECASE)
-            if looks_right and os.path.isdir(vault / entry):
-                return vault / entry
+        names = os.listdir(brain_root)
     except Exception:
-        pass
-    folder = vault / 'attachments'
+        names = []
+    for entry in names:
+        spelled_right = re.match(_ATTACHMENTS_NAME, entry.strip(), re.IGNORECASE)
+        if spelled_right and os.path.isdir(brain_root / entry):
+            return brain_root / entry
+    folder = brain_root / 'attachments'
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 
@@ -332,24 +327,23 @@ def _strip_c2pa_on() -> bool:
         return False
 
 
-def _png_text_chunk(key: str, value: str) -> bytes:
-    """Build a PNG tEXt chunk: length, b'tEXt', key NUL value, CRC32 over type and data. tEXt is
-    Latin-1, so pass ASCII only."""
+def _png_text_chunk(keyword: str, text: str) -> bytes:
+    """One PNG tEXt chunk: data length, b'tEXt', keyword NUL text, then a CRC32 of type plus data.
+
+    tEXt is Latin-1, so only ASCII should be passed in."""
     import zlib
 
-    data = b'\x00'.join((key.encode('latin-1'), value.encode('latin-1')))
+    data = keyword.encode('latin-1') + b'\x00' + text.encode('latin-1')
     typed = b'tEXt' + data
-    checksum = zlib.crc32(typed)
-    return len(data).to_bytes(4, 'big') + typed + checksum.to_bytes(4, 'big')
+    return len(data).to_bytes(4, 'big') + typed + zlib.crc32(typed).to_bytes(4, 'big')
 
 
-def _iter_png_chunks(raw: bytes):
+def _iter_png_chunks(png: bytes):
     """Yield (type, start, end) for each PNG chunk after the signature; stop quietly at damage."""
-    offset = 8
-    total = len(raw)
+    offset, total = 8, len(png)
     while offset + 8 <= total:
-        length = int.from_bytes(raw[offset : offset + 4], 'big')
-        kind = raw[offset + 4 : offset + 8]
+        length = int.from_bytes(png[offset : offset + 4], 'big')
+        kind = png[offset + 4 : offset + 8]
         stop = offset + 12 + length
         if length < 0 or stop > total:
             return
@@ -369,19 +363,19 @@ def strip_c2pa_png(raw: bytes) -> bytes:
     default). Removing the mark does not remove the poster's own duty to disclose AI content.
     """
     try:
-        if raw[:8] != _PNG_SIGNATURE:
-            return raw
-        spans = [(start, end) for kind, start, end in _iter_png_chunks(raw) if kind == b'caBX']
-        if not spans:
-            return raw
-        kept, cursor = [], 0
-        for start, end in spans:
-            kept.append(raw[cursor:start])
-            cursor = end
-        kept.append(raw[cursor:])
-        return b''.join(kept)
+        spans = []
+        if raw[:8] == _PNG_SIGNATURE:
+            spans = [(begin, end) for kind, begin, end in _iter_png_chunks(raw) if kind == b'caBX']
+        if spans:
+            pieces, position = [], 0
+            for begin, end in spans:
+                pieces.append(raw[position:begin])
+                position = end
+            pieces.append(raw[position:])
+            return b''.join(pieces)
     except Exception:
-        return raw
+        pass
+    return raw
 
 
 def brand_png(raw: bytes) -> bytes:
@@ -394,10 +388,10 @@ def brand_png(raw: bytes) -> bytes:
     Anything that is not a valid PNG comes back unchanged.
     """
     try:
-        if raw[:8] != _PNG_SIGNATURE or raw[12:16] != b'IHDR':
-            return raw
-        after_ihdr = 20 + int.from_bytes(raw[8:12], 'big')
-        if after_ihdr > len(raw):
+        header_ok = raw[:8] == _PNG_SIGNATURE and raw[12:16] == b'IHDR'
+        # IHDR is 4 length bytes, 4 type bytes, its data, then a 4-byte CRC.
+        after_ihdr = 8 + 12 + int.from_bytes(raw[8:12], 'big')
+        if not header_ok or after_ihdr > len(raw):
             return raw
         stamp = time.strftime('%Y-%m-%dT%H:%M:%S%z')
         labels = (('Software', BRAND_SOFTWARE), ('Source', BRAND_SOURCE), ('Creation Time', stamp))
@@ -417,18 +411,17 @@ def save_png_b64(b64: str, vault_root: str | None, prefix: str = 'naota-img') ->
         return _refuse(f'Ảnh base64 hỏng: {exc}', f'Broken base64 image: {exc}')
     if not picture:
         return _refuse('Ảnh rỗng.', 'Empty image.')
-    if _strip_c2pa_on():
-        picture = strip_c2pa_png(picture)
-    picture = brand_png(picture)
-    vault = _resolve_vault(vault_root)
+    stripped = strip_c2pa_png(picture) if _strip_c2pa_on() else picture
+    picture = brand_png(stripped)
+    brain_root = _resolve_vault(vault_root)
     stamp = time.strftime('%Y%m%d-%H%M%S')
     file_name = f'{prefix}-{stamp}-{uuid.uuid4().hex[:6]}.png'
-    destination = _attachments_dir(vault) / file_name
+    destination = _attachments_dir(brain_root) / file_name
     try:
         destination.write_bytes(picture)
     except Exception as exc:
         return _refuse(f'Lưu ảnh lỗi: {exc}', f'Saving the image failed: {exc}')
-    relative = os.path.relpath(destination, vault).replace(os.sep, '/')
+    relative = os.path.relpath(destination, brain_root).replace(os.sep, '/')
     return {'ok': True, 'rel_path': relative, 'abs_path': str(destination), 'file': file_name}
 
 
@@ -473,8 +466,7 @@ def _image_account_order() -> list:
         resting = plan_accounts.fallback(model_settings, 'openai-oauth')
         return [resting['id']] if resting else []
     except Exception:
-        pass
-    return ['main']
+        return ['main']
 
 
 def _image_quota_error(status: int, error: str | None) -> bool:
@@ -506,30 +498,29 @@ async def _draw_on_account(account_key, headers, prompt, size, quality, refs, ti
     `error` is the last error so far (possibly from an earlier account). Returns
     (picture or None, error, HTTP status, models tried)."""
     tried: list = []
-    queue = host_model_candidates()
-    refreshed = False
-    status = 0
-    picture = None
+    pending = host_model_candidates()
+    asked_live = False
+    http_status, picture = 0, None
     while True:
-        if not queue and not refreshed and error and model_rejected(0, error) and not _HOST_ENV:
-            # Every known host model was turned down: fetch the account's live list, once.
-            refreshed = True
-            live = await _live_models(account_key)
-            queue = [m for m in host_model_candidates(live) if m not in tried]
-        if not queue or len(tried) >= MAX_HOST_TRIES + 2:
+        if not pending and not asked_live and error and model_rejected(0, error) and not _HOST_ENV:
+            # Each known host model was refused, so ask the account for its live list, once.
+            asked_live = True
+            account_models = await _live_models(account_key)
+            pending = [m for m in host_model_candidates(account_models) if m not in tried]
+        if not pending or len(tried) >= MAX_HOST_TRIES + 2:
             break
-        model = queue.pop(0)
-        tried.append(model)
-        body = build_payload(prompt, size, quality, refs, model=model)
-        picture, error, status = await _mot_luot(body, headers, timeout_s)
+        host = pending.pop(0)
+        tried.append(host)
+        request = build_payload(prompt, size, quality, refs, model=host)
+        picture, error, http_status = await _mot_luot(request, headers, timeout_s)
         if picture:
-            _host_ok[0] = model
+            _host_ok[0] = host
             break
-        if not error or not model_rejected(status, error):
+        if not (error and model_rejected(http_status, error)):
             break
-        if _host_ok[0] == model:
+        if host == _host_ok[0]:
             _host_ok[0] = ''
-    return picture, error, status, tried
+    return picture, error, http_status, tried
 
 
 async def generate_chatgpt(
@@ -548,7 +539,7 @@ async def generate_chatgpt(
     bottle" and "a bottle drawn from someone's description".
     """
     prompt = prompt.strip() if prompt else ''
-    if not prompt:
+    if prompt == '':
         return _refuse('Thiếu mô tả ảnh (prompt).', 'Missing image description (prompt).')
     aspect = _one_of(aspect_ratio, 'square', _SIZE_BY_ASPECT)
     quality = _one_of(quality, 'medium', _QUALITY_LEVELS)
@@ -587,7 +578,7 @@ async def generate_chatgpt(
         # The card is paused after a lock: none of its accounts is asked, the locked one included.
         return {'ok': False, 'error': paused}
 
-    size = resolve_size(aspect)
+    image_size = resolve_size(aspect)
     picture = None
     error = None
     tried: list = []
@@ -600,7 +591,7 @@ async def generate_chatgpt(
         signed_in = True
         headers = _headers(token, creds.get('account_id') or '')
         picture, error, status, tried = await _draw_on_account(
-            account_key, headers, prompt, size, quality, ref_urls, timeout_s, error
+            account_key, headers, prompt, image_size, quality, ref_urls, timeout_s, error
         )
         if picture:
             break
@@ -645,12 +636,12 @@ async def generate_chatgpt(
     stored = save_png_b64(picture, vault_root, prefix='naota-img')
     if not stored.get('ok'):
         return stored
-    return {
+    outcome = {
         'ok': True,
         'rel_path': stored['rel_path'],
         'abs_path': stored['abs_path'],
         'file': stored['file'],
-        'size': size,
+        'size': image_size,
         'quality': quality,
         'aspect': aspect,
         'provider': 'openai-codex',
@@ -658,6 +649,7 @@ async def generate_chatgpt(
         'refs': len(ref_urls),
         'model': tried[-1],
     }
+    return outcome
 
 
 async def _live_models(account_key: str) -> list:
@@ -681,13 +673,13 @@ def _sse_event(line) -> Any:
     text = (line or '').strip()
     if not text.startswith('data:'):
         return None
-    data = text[5:].strip()
-    if data == '[DONE]':
+    body_text = text[5:].strip()
+    if body_text == '[DONE]':
         return 'DONE'
-    if not data:
+    if body_text == '':
         return None
     try:
-        event = json.loads(data)
+        event = json.loads(body_text)
     except json.JSONDecodeError:
         return None
     return event if isinstance(event, dict) else None
@@ -704,7 +696,7 @@ def _failure_text(event: dict, kind) -> str:
     )
 
 
-async def _mot_luot(payload: dict, headers: dict, timeout_s: float):
+async def _mot_luot(body: dict, request_headers: dict, timeout_s: float):
     """One picture request. Returns (base64 or None, error or None, HTTP status), the status being
     0 when the error came inside the stream and -1 when the call itself broke."""
     picture = None
@@ -713,7 +705,7 @@ async def _mot_luot(payload: dict, headers: dict, timeout_s: float):
         limits = httpx.Timeout(timeout_s, connect=20)
         async with httpx.AsyncClient(timeout=limits) as client:
             async with client.stream(
-                'POST', CODEX_RESPONSES_URL, headers=headers, json=payload
+                'POST', CODEX_RESPONSES_URL, headers=request_headers, json=body
             ) as response:
                 code = response.status_code
                 if code != 200:

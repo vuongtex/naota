@@ -17,9 +17,11 @@ person it answers (`gui(..., mention=)`).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -51,6 +53,13 @@ def _channel():
     import zalo_personal_channel
 
     return zalo_personal_channel
+
+
+def _cli():
+    """The `naota-zalo` command wrapper, imported on first use like the reading side."""
+    import zalo_cli
+
+    return zalo_cli
 
 
 def _connection_of(tk: dict):
@@ -94,8 +103,6 @@ def cau_vao_nhom(ev: dict) -> str:
     quiet unless its own instructions cover newcomers: Naota has no greeting of its own, and a bot
     whose owner never asked for one must not start welcoming people.
     """
-    from datetime import datetime
-
     join = (ev.get('metadata') or {}).get('member_join') or {}
     who = (
         str(ev.get('sender_name') or '').strip()
@@ -107,12 +114,12 @@ def cau_vao_nhom(ev: dict) -> str:
         when = datetime.fromtimestamp(stamp, localefmt.tz()).strftime('%H:%M ngày %d/%m/%Y')
     except (TypeError, ValueError, OverflowError, OSError):
         when = ''
-    if join.get('added_by_me'):
-        how = ', do chính tài khoản này thêm vào'
-    elif join.get('added_by'):
-        how = ', do một thành viên khác thêm vào'
-    else:
-        how = ''
+    # Who brought them in, when Zalo says so: this account itself, or another member.
+    how = (
+        ', do chính tài khoản này thêm vào'
+        if join.get('added_by_me')
+        else (', do một thành viên khác thêm vào' if join.get('added_by') else '')
+    )
     at = f' lúc {when}' if when else ''
     return (
         f'[Sự kiện nhóm, KHÔNG phải tin nhắn: {who} vừa vào nhóm{at}{how}. '
@@ -251,20 +258,27 @@ def tag_ten_trong_cau(text: str, danh_ba, bo_qua=(), chiem=()) -> list:
     people.sort(key=lambda person: -person[0])
     folded = _fold(text)
     tags, used = [], set(bo_qua)
+
+    def ends_word(index: int) -> bool:
+        follower = text[index : index + 1]
+        return not (follower.isalnum() or follower == '_')
+
+    def name_at(body: int):
+        """`(size, uid)` of the longest untagged person whose name starts at `body`, or None."""
+        fits = (
+            (size, uid)
+            for size, key, uid in people
+            if uid not in used and folded[body : body + size] == key and ends_word(body + size)
+        )
+        return next(fits, None)
+
     for at in (i for i, ch in enumerate(text) if ch == '@'):
         start = _utf16_units(text[:at])
-        if any(p <= start < p + n for p, n in chiem):
-            continue
-        body = at + 1
-        for size, key, uid in people:
-            if uid in used or folded[body : body + size] != key:
-                continue
-            after = text[body + size : body + size + 1]
-            if after and (after.isalnum() or after == '_'):
-                continue
-            tags.append((start, uid, _utf16_units(text[at : body + size])))
+        hit = None if any(p <= start < p + n for p, n in chiem) else name_at(at + 1)
+        if hit is not None:
+            size, uid = hit
+            tags.append((start, uid, _utf16_units(text[at : at + 1 + size])))
             used.add(uid)
-            break
     return tags
 
 
@@ -299,12 +313,11 @@ def _clean_mention(mention) -> tuple:
     The uid goes into a command argument so it must be digits, and an unknown name has nothing to
     highlight.
     """
-    if not isinstance(mention, dict):
-        return '', ''
-    uid = str(mention.get('uid') or '').strip()
-    name = ' '.join(str(mention.get('name') or '').split())[:80]
-    if name and _UID_RE.fullmatch(uid):
-        return uid, name
+    if isinstance(mention, dict):
+        uid = str(mention.get('uid') or '').strip()
+        name = ' '.join(str(mention.get('name') or '').split())[:80]
+        if name and _UID_RE.fullmatch(uid):
+            return uid, name
     return '', ''
 
 
@@ -316,17 +329,16 @@ def _tag_paused(conn_id: str) -> bool:
 def _note_cli_send(conn_id: str, ok: bool) -> None:
     """Count CLI failures in a row and rest the CLI path once there are TAG_FAIL_LIMIT of them."""
     state = _TAG_STATE.setdefault(conn_id, {'fails': 0, 'until': 0})
+    streak = 0 if ok else state['fails'] + 1
+    state['fails'] = streak
     if ok:
-        state.update(fails=0, until=0)
-        return
-    state['fails'] += 1
-    if state['fails'] < TAG_FAIL_LIMIT:
-        return
-    state.update(fails=0, until=time.time() + TAG_PAUSE)
-    _log(
-        f'gửi qua CLI (tag người, định dạng) hỏng {TAG_FAIL_LIMIT} lần liên tiếp, nghỉ '
-        f'{TAG_PAUSE // 60} phút (tin vẫn gửi như thường)'
-    )
+        state['until'] = 0
+    elif streak >= TAG_FAIL_LIMIT:
+        state.update(fails=0, until=time.time() + TAG_PAUSE)
+        _log(
+            f'gửi qua CLI (tag người, định dạng) hỏng {TAG_FAIL_LIMIT} lần liên tiếp, nghỉ '
+            f'{TAG_PAUSE // 60} phút (tin vẫn gửi như thường)'
+        )
 
 
 def _style_flags(styles) -> list:
@@ -336,9 +348,7 @@ def _style_flags(styles) -> list:
         for start, size, name in styles or ()
         if int(size) > 0 and name in zalo_markup.STYLE_NAMES
     ]
-    if not specs:
-        return []
-    return ['--style', *specs]
+    return ['--style', *specs] if specs else []
 
 
 async def _cli_send(conn: dict, chat_id: str, text: str, flags: list, unsure_what: str):
@@ -347,22 +357,25 @@ async def _cli_send(conn: dict, chat_id: str, text: str, flags: list, unsure_wha
     A timeout is an outcome, not a reason to fall back: the CLI may have sent the message before it
     was killed, and sending again another way could post twice under the owner's name.
     """
-    import zalo_cli
-
-    conn_id = str(conn.get('id') or '')
-    ok, _data, err = await zalo_cli.run_cli(
-        {'home': zalo_cli.home_of(conn)},
-        ['msg', 'send'],
-        [chat_id, text],
-        flags,
-        timeout=TAG_TIMEOUT,
+    cli = _cli()
+    ok, _data, err = await cli.run_cli(
+        {'home': cli.home_of(conn)}, ['msg', 'send'], [chat_id, text], flags, timeout=TAG_TIMEOUT
     )
-    _note_cli_send(conn_id, ok)
+    _note_cli_send(str(conn.get('id') or ''), ok)
     if ok:
         return True, ''
-    if zalo_cli.is_timeout(err):
+    if cli.is_timeout(err):
         return False, f'không rõ {unsure_what} đã đi chưa ({err})'
     return None, err
+
+
+async def _cli_send_or_fall_back(conn, chat_id, text, flags, unsure_what, fallback_note):
+    """`_cli_send`, logging `fallback_note` and answering None when the caller should send plain."""
+    outcome = await _cli_send(conn, chat_id, text, flags, unsure_what)
+    if outcome[0] is None:
+        _log(f'{fallback_note}: {outcome[1][:200]}')
+        return None
+    return outcome
 
 
 async def _send_styled(conn: dict, chat_id: str, text: str, loai: int, styles) -> Optional[tuple]:
@@ -372,18 +385,17 @@ async def _send_styled(conn: dict, chat_id: str, text: str, loai: int, styles) -
     is an outcome, or None when nothing went out and the caller should send plain text through the
     MCP. A timeout is an outcome, as in `_send_tagged`.
     """
-    import zalo_cli
-
     flags = _style_flags(styles)
-    if not flags or not zalo_cli.home_of(conn) or _tag_paused(str(conn.get('id') or '')):
+    if not flags or not _cli().home_of(conn) or _tag_paused(str(conn.get('id') or '')):
         return None
-    outcome = await _cli_send(
-        conn, chat_id, text, ['-t', str(int(loai)), *flags], 'tin có định dạng'
+    return await _cli_send_or_fall_back(
+        conn,
+        chat_id,
+        text,
+        ['-t', str(int(loai)), *flags],
+        'tin có định dạng',
+        'gửi có định dạng lỗi, gửi lại chữ thường',
     )
-    if outcome[0] is None:
-        _log(f'gửi có định dạng lỗi, gửi lại chữ thường: {outcome[1][:200]}')
-        return None
-    return outcome
 
 
 async def _send_tagged(conn: dict, chat_id: str, text: str, mention, styles=()) -> Optional[tuple]:
@@ -394,17 +406,14 @@ async def _send_tagged(conn: dict, chat_id: str, text: str, mention, styles=()) 
     the owner's name, while not resending loses at most one line (and the inbox and bot log record
     the failure).
     """
-    import zalo_cli
-    import zalo_personal_channel as zc
-
+    zc = _channel()
     uid, name = _clean_mention(mention)
     conn_id = str(conn.get('id') or '')
-    if not zalo_cli.home_of(conn) or _tag_paused(conn_id):
+    if not _cli().home_of(conn) or _tag_paused(conn_id):
         return None
-    final, specs = text, []
-    if uid:
-        final, pos, size = tagged_text(text, name)
-        specs.append((pos, uid, size))
+    # The person answered gets the reply tag; without a usable mention the text stays as written.
+    final, pos, size = tagged_text(text, name) if uid else (text, 0, 0)
+    specs = [(pos, uid, size)] if uid else []
     # Every other "@Name" in the message: never the account itself, never inside the reply tag.
     own_uid = str(zc.identity(conn_id).get('uid') or '')
     skip = {u for u in (uid, own_uid) if u}
@@ -420,11 +429,9 @@ async def _send_tagged(conn: dict, chat_id: str, text: str, mention, styles=()) 
     # takes it for the owner typing and the bot goes quiet for ten minutes.
     zc.ghi_da_gui(conn_id, chat_id, final)
     flags = ['-t', '1', '--mention', *(f'{p}:{u}:{n}' for p, u, n in specs), *_style_flags(styles)]
-    outcome = await _cli_send(conn, chat_id, final, flags, 'tin có tag')
-    if outcome[0] is None:
-        _log(f'gửi có tag lỗi, gửi lại không tag: {outcome[1][:200]}')
-        return None
-    return outcome
+    return await _cli_send_or_fall_back(
+        conn, chat_id, final, flags, 'tin có tag', 'gửi có tag lỗi, gửi lại không tag'
+    )
 
 
 def _cut_point(window: str, limit: int) -> int:
@@ -458,10 +465,8 @@ def cat_tin(text: str, toi_da: int = TIN_TOI_DA) -> list:
 
 def _remember_echo(conn_id: str, chat_id: str, text: str) -> None:
     """Note an outgoing text so its echo in the read loop is not mistaken for the owner typing."""
-    try:
+    with contextlib.suppress(Exception):  # worst case a duplicate line in the inbox
         _channel().ghi_da_gui(conn_id, chat_id, text)
-    except Exception:  # noqa: BLE001 - worst case a duplicate line in the inbox
-        pass
 
 
 async def gui(tk: dict, chat_id: str, text: str, chat_type: str = 'private', mention=None):
@@ -475,8 +480,6 @@ async def gui(tk: dict, chat_id: str, text: str, chat_type: str = 'private', men
     showed an answer the group never saw). Both keys are sent: `threadType` for the pinned build,
     `type` for builds that follow the guide.
     """
-    import bot_split
-
     conn = _connection_of(tk)
     if not conn:
         return False, _connection_gone()
@@ -490,7 +493,7 @@ async def gui(tk: dict, chat_id: str, text: str, chat_type: str = 'private', men
     # over `TIN_TOI_DA` is cut as well. Without the split marker this is the plain single cut.
     pieces = [
         piece
-        for part in (bot_split.parts(cleaned) or [str(cleaned or '')])
+        for part in (_bot_split.parts(cleaned) or [str(cleaned or '')])
         for piece in (cat_tin(part) or [])
     ] or [str(cleaned or '')]
     if len(pieces) == 1:
@@ -525,18 +528,16 @@ def send_uncertain(err) -> bool:
     """
     low = str(err or '').strip().lower()
     stopped_at = _PART_SENT.match(low)
-    if stopped_at and int(stopped_at.group(1)) > 1:
-        return True
-    return any(word in low for word in _UNCERTAIN_SEND)
+    past_first_part = bool(stopped_at) and int(stopped_at.group(1)) > 1
+    return past_first_part or any(word in low for word in _UNCERTAIN_SEND)
 
 
 def first_link(text: str) -> str:
     """The first http(s) link in `text`, minus the punctuation closing the sentence, or ""."""
     found = _URL_RE.search(str(text or ''))
-    if found is None:
-        return ''
-    raw = found.group(0)
+    raw = found.group(0) if found else ''
     url = raw.rstrip(_URL_TAIL)
+
     # "(see https://a.vn/x_(y))": a closing bracket whose opening one is inside the link stays.
     while raw[len(url) : len(url) + 1] == ')' and url.count('(') > url.count(')'):
         url += ')'
@@ -551,8 +552,7 @@ async def _send_link(conn: dict, chat_id: str, text: str, loai: int, url: str) -
     Zalo has no styles on a link message. A timeout is an outcome (the card may have arrived), never
     a reason to send the text again.
     """
-    import zalo_personal_channel as zc
-
+    zc = _channel()
     conn_id = str(conn.get('id') or '')
     chat_id = str(chat_id)
     if time.time() < float(_LINK_OFF_UNTIL.get(conn_id) or 0):
@@ -560,10 +560,9 @@ async def _send_link(conn: dict, chat_id: str, text: str, loai: int, url: str) -
     # The echo comes back as a link message whose text Zalo may fill from the page.
     zc.remember_link_echo(conn_id, chat_id, url)
     args = {'threadId': chat_id, 'url': url, 'text': text, 'threadType': loai}
+    # A cancelled turn is a BaseException and passes straight through.
     try:
         answer = await zc._goi(conn, LINK_TOOL, args)
-    except asyncio.CancelledError:
-        raise
     except Exception as e:  # noqa: BLE001 - the reply still goes out the usual way
         said = str(e)
         low = said.lower()
@@ -573,14 +572,14 @@ async def _send_link(conn: dict, chat_id: str, text: str, loai: int, url: str) -
                 f'not sure the message with the link went out ({said[:200]})',
             )
         zc.forget_link_echo(conn_id, chat_id, url)
-        if any(word in low for word in _TOOL_MISSING):
+        no_tool = any(word in low for word in _TOOL_MISSING)
+        if no_tool:
             _LINK_OFF_UNTIL[conn_id] = time.time() + LINK_OFF
-            _log(
-                f'no link card on this account ({said[:120]}), plain text for '
-                f'{LINK_OFF // 60} minutes'
-            )
-        else:
-            _log(f'link card failed, sending plain text: {said[:200]}')
+        _log(
+            f'no link card on this account ({said[:120]}), plain text for {LINK_OFF // 60} minutes'
+            if no_tool
+            else f'link card failed, sending plain text: {said[:200]}'
+        )
         return None
     if not isinstance(answer, dict) or answer.get('success') is not True:
         # Only a plain "sent" counts; anything else and nothing is assumed to have gone out.
@@ -594,35 +593,46 @@ async def _send_link(conn: dict, chat_id: str, text: str, loai: int, url: str) -
     return True, ''
 
 
+def _richer_sends(conn: dict, chat_id: str, text: str, kind: int, mention, styles):
+    """The richer ways to send, best first, each created only when the one before gave up.
+
+    A group message with someone to tag goes tagged; a reply holding a link goes as a link card; a
+    reply with styles goes styled. Each yields a coroutine answering `(ok, error)` or None.
+    """
+    if kind == 1 and (mention or '@' in text):
+        yield _send_tagged(conn, chat_id, text, mention, styles)
+    url = first_link(text)
+    if url:
+        yield _send_link(conn, chat_id, text, kind, url)
+    if styles:
+        yield _send_styled(conn, chat_id, text, kind, styles)
+
+
+async def _call_tool(conn: dict, tool: str, args: dict) -> tuple:
+    """`(True, answer)` from one MCP tool call, or `(False, error text)` when the call raised."""
+    try:
+        return True, await _channel()._goi(conn, tool, args)
+    except Exception as e:
+        return False, str(e)[:300]
+
+
 async def _gui_mot(conn: dict, chat_id: str, text: str, chat_type: str, mention=None):
     """Send ONE message, already within `TIN_TOI_DA`. `(ok, error)`.
 
     Markdown becomes Zalo text styles (`zalo_markup.to_zalo`), so the customer sees bold or coloured
     words, never the stars. When a richer send cannot run, the plain text still goes out via the MCP.
     """
-    import zalo_personal_channel as zc
-
     kind = _thread_type(chat_type)
     chat_id = str(chat_id)
     text, styles = zalo_markup.to_zalo(str(text or ''))
-    if kind == 1 and (mention or '@' in text):
-        outcome = await _send_tagged(conn, chat_id, text, mention, styles)
-        if outcome is not None:
-            return outcome
-    url = first_link(text)
-    if url:
-        outcome = await _send_link(conn, chat_id, text, kind, url)
-        if outcome is not None:
-            return outcome
-    if styles:
-        outcome = await _send_styled(conn, chat_id, text, kind, styles)
+    for attempt in _richer_sends(conn, chat_id, text, kind, mention, styles):
+        outcome = await attempt
         if outcome is not None:
             return outcome
     args = {'threadId': chat_id, 'text': str(text or ''), 'threadType': kind, 'type': kind}
-    try:
-        answer = await zc._goi(conn, 'zalo_send_message', args)
-    except Exception as e:
-        return False, str(e)[:300]
+    called, answer = await _call_tool(conn, 'zalo_send_message', args)
+    if not called:
+        return False, answer
     if not isinstance(answer, dict):
         return True, ''
     if answer.get('success') is False:
@@ -643,29 +653,26 @@ async def send_typing(conn_id: str, chat_id: str, chat_type: str = 'private') ->
     restarting, a timeout) ends the indicator for the current turn only. Before, one refusing chat
     switched typing off in every chat of the account for an hour.
     """
-    import zalo_personal_channel as zc
-
+    zc = _channel()
     conn_id = str(conn_id or '')
-    if time.time() < float(_TYPING_OFF_UNTIL.get(conn_id) or 0):
-        return False
-    conn = zc.ket_noi_theo_id(conn_id)
+    muted = time.time() < float(_TYPING_OFF_UNTIL.get(conn_id) or 0)
+    conn = None if muted else zc.ket_noi_theo_id(conn_id)
     if not conn:
         return False
     args = {'threadId': str(chat_id), 'threadType': _thread_type(chat_type)}
+    # A cancelled turn is a BaseException and is not swallowed here.
     try:
         answer = await zc._goi(conn, TYPING_TOOL, args)
-    except asyncio.CancelledError:
-        raise
     except Exception as e:  # noqa: BLE001 - an older naota-zalo: "Tool zalo_send_typing not found"
         said = str(e)
-        if any(word in said.lower() for word in _TOOL_MISSING):
+        no_tool = any(word in said.lower() for word in _TOOL_MISSING)
+        if no_tool:
             _TYPING_OFF_UNTIL[conn_id] = time.time() + TYPING_OFF
-            _log(
-                f'không bật được "đang soạn tin" ({said[:120]}), thử lại sau '
-                f'{TYPING_OFF // 60} phút'
-            )
-        else:
-            _log(f'"đang soạn tin" lỗi ở {chat_type} {chat_id}: {said[:120]}')
+        _log(
+            f'không bật được "đang soạn tin" ({said[:120]}), thử lại sau {TYPING_OFF // 60} phút'
+            if no_tool
+            else f'"đang soạn tin" lỗi ở {chat_type} {chat_id}: {said[:120]}'
+        )
         return False
     return not (isinstance(answer, dict) and answer.get('success') is False)
 
@@ -684,6 +691,13 @@ async def keep_typing(
         await asyncio.sleep(TYPING_EVERY)
 
 
+def _in_running_loop() -> bool:
+    running = None
+    with contextlib.suppress(RuntimeError):  # raised when no loop runs in this thread
+        running = asyncio.get_running_loop()
+    return running is not None
+
+
 class TypingHandle:
     """One turn's indicator: `start` runs at most once (later calls do nothing), `stop` is always safe."""
 
@@ -694,14 +708,10 @@ class TypingHandle:
         self.task = None
 
     def start(self, delay: float = None) -> None:
-        if self.task is not None:
-            return
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:  # called outside a loop (a synchronous test): nothing to show
-            self.task = None
-            return
-        self.task = loop.create_task(keep_typing(self.conn_id, self.chat_id, self.chat_type, delay))
+        # Outside a running loop (a synchronous test) there is nothing to show.
+        if self.task is None and _in_running_loop():
+            indicator = keep_typing(self.conn_id, self.chat_id, self.chat_type, delay)
+            self.task = asyncio.get_running_loop().create_task(indicator)
 
     def stop(self) -> None:
         if self.task is not None:
@@ -726,10 +736,9 @@ async def send_reaction(
     }
     if cli_msg_id:
         args['cliMsgId'] = str(cli_msg_id)
-    try:
-        answer = await _channel()._goi(conn, 'zalo_add_reaction', args)
-    except Exception as e:
-        return False, str(e)[:300]
+    called, answer = await _call_tool(conn, 'zalo_add_reaction', args)
+    if not called:
+        return False, answer
     if isinstance(answer, dict) and answer.get('success') is False:
         return False, _refusal(answer)
     return True, ''
@@ -743,10 +752,9 @@ RENAME_TIMEOUT = 40
 
 async def rename(tk: dict, chat_id: str, name: str, chat_type: str = 'private'):
     """Rename a chat on Zalo through the CLI, in the signed-in account's session. `(ok, error)`."""
-    import zalo_cli
-
+    cli = _cli()
     conn = _connection_of(tk)
-    home = zalo_cli.home_of(conn) if conn else ''
+    home = cli.home_of(conn) if conn else ''
     if not home:
         return False, localefmt.chu(
             'tài khoản Zalo này chưa đăng nhập hoặc đã tắt',
@@ -754,19 +762,16 @@ async def rename(tk: dict, chat_id: str, name: str, chat_type: str = 'private'):
         )
     is_group = str(chat_type or '') == 'group'
     command = ['group', 'rename'] if is_group else ['friend', 'alias']
-    ok, _d, err = await zalo_cli.run_cli(
+    ok, _d, err = await cli.run_cli(
         {'home': home}, command, [str(chat_id), str(name)], timeout=RENAME_TIMEOUT
     )
     if not ok:
         return False, str(err or '')[:300]
     zc = _channel()
-    conn_id = str(conn.get('id') or '')
-    if is_group:
-        # The read loop names a group from its own thread table, refreshed every few minutes;
-        # without this the next message there would still show the old name.
-        zc.note_thread_name(conn_id, str(chat_id), str(name))
-    else:
-        zc.note_alias(conn_id, str(chat_id), str(name))
+    # The read loop names a group from its own thread table, refreshed every few minutes; without
+    # this the next message there would still show the old name. A person keeps the alias locally.
+    remember = zc.note_thread_name if is_group else zc.note_alias
+    remember(str(conn.get('id') or ''), str(chat_id), str(name))
     return True, ''
 
 
@@ -777,26 +782,21 @@ async def gui_anh(tk: dict, chat_id: str, paths, chat_type: str = 'private'):
     signed-in account's session, like tags. `paths` are absolute and already vetted by
     `bot_images.pick`.
     """
-    import zalo_cli
-
+    cli = _cli()
     conn = _connection_of(tk)
     if not conn:
         return False, _connection_gone()
-    home = zalo_cli.home_of(conn)
+    home = cli.home_of(conn)
     files = [str(p) for p in (paths or []) if str(p or '').strip()]
     if not files or not home:
         return False, localefmt.chu(
             'không có ảnh hoặc thư mục phiên để gửi', 'no image or session folder to send with'
         )
-    ok, _data, err = await zalo_cli.run_cli(
-        {'home': home},
-        ['msg', 'send-image'],
-        [str(chat_id), *files],
-        ['-t', str(_thread_type(chat_type))],
+    kind_flag = ['-t', str(_thread_type(chat_type))]
+    ok, _data, err = await cli.run_cli(
+        {'home': home}, ['msg', 'send-image'], [str(chat_id), *files], kind_flag
     )
-    if ok:
-        return True, ''
-    return False, str(err or '')[:300]
+    return (True, '') if ok else (False, str(err or '')[:300])
 
 
 IMAGE_SUFFIXES = ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp')
@@ -811,9 +811,7 @@ async def send_file(
     another file goes through the MCP file tool (`zalo_cli.send_files`), which carries the caption
     itself. Each is noted as our own send first, so its echo is not taken for the owner typing.
     """
-    import zalo_cli
-    import zalo_personal_channel as zc
-
+    zc = _channel()
     conn = _connection_of(tk)
     if not conn:
         return False, _connection_gone()
@@ -822,8 +820,9 @@ async def send_file(
     file = Path(str(path))
     if file.suffix.lower() not in IMAGE_SUFFIXES:
         zc.ghi_da_gui(conn_id, chat, caption or file.name)
-        ok, _data, err = await zalo_cli.send_files(
-            conn_id, zalo_cli.home_of(conn), chat, [file], _thread_type(chat_type), caption
+        cli = _cli()
+        ok, _data, err = await cli.send_files(
+            conn_id, cli.home_of(conn), chat, [file], _thread_type(chat_type), caption
         )
         return (True, '') if ok else (False, str(err or '')[:300])
     zc.ghi_da_gui_anh(conn_id, chat, 1)
@@ -855,8 +854,6 @@ def _discard(files) -> None:
 
 def _clock(ts: float) -> str:
     """HH:MM in the time zone from Settings, not the machine's (a VPS usually runs UTC)."""
-    from datetime import datetime
-
     return datetime.fromtimestamp(ts, localefmt.tz()).strftime('%H:%M')
 
 
@@ -908,9 +905,8 @@ class Transport:
     def _saved_yield_minutes(self):
         """The bot's `nhuong_tay_phut` as an int, or None when the owner never set it."""
         value = self._cfg().get('nhuong_tay_phut')
-        if value is None or not str(value).strip():
-            return None
-        return max(0, int(value))
+        unset = value is None or not str(value).strip()
+        return None if unset else max(0, int(value))
 
     def tay_im(self) -> int:
         """Seconds the bot stands back after the owner types by hand.
@@ -918,12 +914,8 @@ class Transport:
         The bot's `nhuong_tay_phut` setting, 0 meaning never; unset falls back to the channel default
         (`zalo_personal_channel.TAY_IM`, ten minutes).
         """
-        import zalo_personal_channel as zc
-
         minutes = self._saved_yield_minutes()
-        if minutes is None:
-            return zc.TAY_IM
-        return minutes * 60
+        return _channel().TAY_IM if minutes is None else minutes * 60
 
     def yield_explicit(self) -> bool:
         """True when the owner saved a yield time on this bot.
@@ -946,19 +938,15 @@ class Transport:
 
     # ---- lifecycle --------------------------------------------------------------------------
     def start(self):
-        import zalo_personal_channel as zc
-
-        zc.dang_ky_bot(self.conn_id, self)
+        _channel().dang_ky_bot(self.conn_id, self)
         self.status = 'starting'
         self._task = asyncio.get_running_loop().create_task(self._watch_health())
 
     def stop(self):
-        import zalo_personal_channel as zc
-
-        zc.huy_dang_ky_bot(self.conn_id, self)
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
-        self._task = None
+        _channel().huy_dang_ky_bot(self.conn_id, self)
+        watcher, self._task = self._task, None
+        if watcher is not None and not watcher.done():
+            watcher.cancel()
         self.status = 'off'
 
     def _health(self, zc) -> tuple:
@@ -988,16 +976,13 @@ class Transport:
         return 'starting', None
 
     async def _watch_health(self):
-        import zalo_personal_channel as zc
-
+        zc = _channel()
         while True:
-            try:
-                status, problem = self._health(zc)
-                self.status = status
+            # A failed check keeps the last known status until the next round.
+            with contextlib.suppress(Exception):
+                self.status, problem = self._health(zc)
                 if problem is not None:
                     self.last_error = problem
-            except Exception:
-                pass
             await asyncio.sleep(10)
 
     # ---- one customer message -----------------------------------------------------------------
@@ -1017,11 +1002,9 @@ class Transport:
     async def _report_group_seen(self, thread: str, ev: dict):
         """Tell the supervisor a group exists, so a group not yet allowed shows up on the bot card's
         waiting list with an Allow button; otherwise the owner would have to dig out the group id."""
-        if not self.event_fn:
-            return
         seen = {'chat_id': thread, 'chat_title': str(ev.get('chat_title') or '')}
         try:
-            pending = self.event_fn('thay_nhom', seen)
+            pending = self.event_fn('thay_nhom', seen) if self.event_fn else None
             if asyncio.iscoroutine(pending):
                 await pending
         except Exception as e:
@@ -1029,14 +1012,12 @@ class Transport:
 
     def _remember_bare_photo(self, ev: dict, thread: str) -> bool:
         """Keep a wordless group photo for the sender's next turn. True when it counts (not ours, not old)."""
-        import zalo_personal_channel as zc
-
+        zc = _channel()
         own_uid = zc.identity(self.conn_id).get('uid')
         sender = str(ev.get('sender_id') or '')
         url = str((ev.get('metadata') or {}).get('image_url') or '')
-        if not sender or not url or (own_uid and sender == own_uid):
-            return False
-        if time.time() - float(ev.get('created_at') or 0) > zc.TUOI_TOI_DA:
+        ours_or_blank = not sender or not url or (own_uid and sender == own_uid)
+        if ours_or_blank or time.time() - float(ev.get('created_at') or 0) > zc.TUOI_TOI_DA:
             return False
         photo = {
             'chat_id': thread,
@@ -1083,16 +1064,16 @@ class Transport:
 
     async def _release_photos(self, key) -> None:
         await asyncio.sleep(PHOTO_GATHER_S)
-        batch = self._photo_batch.pop(key, None)
-        if not batch or not batch.get('ev'):
-            return
-        last = dict(batch['ev'])
-        last['metadata'] = dict(
-            last.get('metadata') or {},
-            photo_batch=int(batch['n']),
-            more_images=batch.get('photos') or [],
-        )
-        await self.xu_ly(last)
+        batch = self._photo_batch.pop(key, None) or {}
+        if batch.get('ev'):
+            # The last photo carries the turn, with the count and the earlier photos attached.
+            last = dict(batch['ev'])
+            last['metadata'] = dict(
+                last.get('metadata') or {},
+                photo_batch=int(batch['n']),
+                more_images=batch.get('photos') or [],
+            )
+            await self.xu_ly(last)
 
     def _may_still_answer(self, meta: dict, thread: str, zc, conversations) -> bool:
         """Re-check, once the chat lock is held, what may have changed while waiting for it."""
@@ -1101,9 +1082,8 @@ class Transport:
             and (meta.get('mentioned') or meta.get('reply_to_bot'))
             and zc.yield_explicit(self.conn_id)
         )
-        if zc._BOTS.get(self.conn_id) is not self or not zc.ket_noi_theo_id(self.conn_id):
-            return False
-        if zc.chu_vua_nhan_tay(self.conn_id, thread) and not called_in_group:
+        still_ours = zc._BOTS.get(self.conn_id) is self and bool(zc.ket_noi_theo_id(self.conn_id))
+        if not still_ours or (zc.chu_vua_nhan_tay(self.conn_id, thread) and not called_in_group):
             return False
         return conversations.che_do('zalo_personal', self.conn_id, thread) != 'human'
 
@@ -1122,8 +1102,8 @@ class Transport:
         import chatbot_store
         import conversations
         import zalo_attachments
-        import zalo_personal_channel as zc
 
+        zc = _channel()
         # A per-chat exception may raise a chat to "Can write" on a read-only bot.
         cfg = chatbot_store.ap_ngoai_le(self._cfg(), meta)
         if cfg.get('muc_quyen') not in ('auto', 'full'):
@@ -1147,12 +1127,12 @@ class Transport:
         downloaded = []
         for attachment in files:
             saved, why = await zalo_attachments.fetch_file(attachment, inbox)
-            if not saved:
+            if saved:
+                downloaded.append(saved)
+                # Off the event loop: a long PDF takes a moment to become text.
+                text += '\n' + await asyncio.to_thread(zalo_attachments.turn_text, saved)
+            else:
                 text += '\n[Không tải được file Zalo: ' + why + '. Không suy đoán nội dung.]'
-                continue
-            downloaded.append(saved)
-            # Off the event loop: a long PDF takes a moment to become text.
-            text += '\n' + await asyncio.to_thread(zalo_attachments.turn_text, saved)
         if zc._BOTS.get(self.conn_id) is not self:
             _discard(downloaded)
             return text, [], False
@@ -1176,13 +1156,10 @@ class Transport:
         Nothing is downloaded for the wrong account, a sender who is not a customer or is unknown,
         a private chat whose sender is not its owner, or a bot without a precheck.
         """
-        if md.get('gop'):
-            raw = md.get('attachments') or []
-        elif kind == 'file':
-            raw = [md.get('attachment')]
-        else:
-            raw = []
-        files = [a for a in raw if isinstance(a, dict)]
+        # A merged turn carries a list; a single file message carries one attachment.
+        raw = (md.get('attachments') or []) if md.get('gop') else [md.get('attachment')]
+
+        files = [a for a in raw if isinstance(a, dict)] if md.get('gop') or kind == 'file' else []
         if not files:
             return files
         sender = ev.get('sender_id')
@@ -1217,14 +1194,12 @@ class Transport:
             if self._remember_bare_photo(ev, thread) and self._che_do_nhom(thread) == 'always':
                 self._gather_photo(ev, thread)
             return '', None
-        if audio_urls and not has_photo and not video_url:
+        if (audio_urls or video_url) and not has_photo:
             import chatbot_runtime
 
-            return chatbot_runtime.AUDIO_TRON, None
-        if video_url and not has_photo:
-            import chatbot_runtime
+            # A video wins over voice notes sent along with it.
+            return (chatbot_runtime.VIDEO_TRON if video_url else chatbot_runtime.AUDIO_TRON), None
 
-            return chatbot_runtime.VIDEO_TRON, None
         if kind == 'sticker' and chat_type != 'group':
             key, now = (self.conn_id, thread), time.time()
             if now - _STICKER_TURNS.get(key, 0) < STICKER_TURN_GAP:
@@ -1238,12 +1213,11 @@ class Transport:
         return '', None
 
     def _turn_meta(self, ev: dict, md: dict, thread: str, group: bool, is_reaction: bool) -> dict:
-        if md.get('gop'):
-            react_to = str(md.get('react_to') or '')
-            react_cli = md.get('react_to_cli')
-        else:
-            react_to = '' if is_reaction else str(ev.get('external_message_id') or '')
-            react_cli = md.get('cliMsgId')
+        merged = bool(md.get('gop'))
+        # A merged turn names its own target; a single message is its own target, unless a reaction.
+        own_target = '' if is_reaction else str(ev.get('external_message_id') or '')
+        react_to = str(md.get('react_to') or '') if merged else own_target
+        react_cli = md.get('react_to_cli') if merged else md.get('cliMsgId')
         meta = {
             'chat_id': thread,
             'chat_type': 'group' if group else 'private',
@@ -1308,14 +1282,12 @@ class Transport:
             meta['video_url'] = video_url
             meta['video_msg'] = str(md.get('video_msg') or ev.get('external_message_id') or '')
             zc.remember_private_video(self.conn_id, thread, video_url, meta['video_msg'])
-            return
-        if group or joined or is_reaction:
-            return
-        earlier = zc.recent_private_video(self.conn_id, thread)
-        if earlier:
-            # Words right after a video ("please help with this"): show that video again.
-            sent_at, url, msg_id = earlier
-            meta.update(video_url=url, video_msg=msg_id, video_truoc=_clock(sent_at))
+        elif not (group or joined or is_reaction):
+            earlier = zc.recent_private_video(self.conn_id, thread)
+            if earlier:
+                # Words right after a video ("please help with this"): show that video again.
+                sent_at, url, msg_id = earlier
+                meta.update(video_url=url, video_msg=msg_id, video_truoc=_clock(sent_at))
 
     async def xu_ly(self, ev: dict):
         """Decide whether to answer one customer message, and answer it if so.
@@ -1338,8 +1310,8 @@ class Transport:
         """
         import chatbot_tu_dong
         import conversations  # late: conversations loads the channel table on import
-        import zalo_personal_channel as zc
 
+        zc = _channel()
         chat_type = ev.get('chat_type')
         kind = ev.get('message_type')
         md0 = ev.get('metadata') or {}
@@ -1494,9 +1466,7 @@ class Transport:
                 await self._locked_turn(
                     thread, text, meta, md0, files, only_file, group, chat_type, sticker_key, zc
                 )
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
+        except Exception as e:  # a cancelled turn is a BaseException and is not caught here
             self.last_error = f'{type(e).__name__}: {e}'[:300]
             self._say(f'lượt hỏng: {self.last_error}')
 
@@ -1646,7 +1616,6 @@ class Transport:
         shows on the bot card; the turn goes on.
         """
         import bot_reaction
-        import zalo_personal_channel as zc
 
         meta = meta or {}
         target = str(meta.get('react_to') or '')
@@ -1654,21 +1623,14 @@ class Transport:
             return
         bot_name = str(self._cfg().get('name') or '')
         # Noted BEFORE sending: the echo may reach the read loop in the very next round.
-        zc.remember_bot_reaction(self.conn_id, thread, target, name, bot_name)
-        ok, err = await send_reaction(
-            {'id': self.conn_id},
-            thread,
-            target,
-            name,
-            chat_type,
-            str(meta.get('react_to_cli') or ''),
-        )
-        if ok:
-            return
-        self.last_error = localefmt.chu(
-            f'Thả cảm xúc Zalo lỗi: {err}', f'Zalo reaction failed: {err}'
-        )[:300]
-        self._say(self.last_error)
+        _channel().remember_bot_reaction(self.conn_id, thread, target, name, bot_name)
+        cli_id = str(meta.get('react_to_cli') or '')
+        ok, err = await send_reaction({'id': self.conn_id}, thread, target, name, chat_type, cli_id)
+        if not ok:
+            self.last_error = localefmt.chu(
+                f'Thả cảm xúc Zalo lỗi: {err}', f'Zalo reaction failed: {err}'
+            )[:300]
+            self._say(self.last_error)
 
     @staticmethod
     def _set_delivery(receipt_row: int, state: str, error: str = '', reason: str = '') -> None:
@@ -1677,12 +1639,11 @@ class Transport:
         `error` carries the gateway's own words; `reason` is a code from
         `conversations.ZALO_DELIVERY_REASONS` that the inbox translates, for outcomes decided here.
         """
-        if not receipt_row:
-            return
         try:
-            import conversations
+            if receipt_row:  # row 0: the reply never reached the inbox, nothing to settle
+                import conversations
 
-            conversations.set_zalo_delivery(receipt_row, state, error, reason)
+                conversations.set_zalo_delivery(receipt_row, state, error, reason)
         except Exception as e:  # noqa: BLE001 - a receipt failure must never resend a message
             _log(f'storing delivery receipt failed: {type(e).__name__}: {e}')
 
@@ -1694,8 +1655,7 @@ class Transport:
         meta: Optional[dict] = None,
         receipt_row: int = 0,
     ):
-        import zalo_personal_channel as zc
-
+        zc = _channel()
         # Noted BEFORE sending, so Zalo's echo is not taken for the owner typing.
         zc.ghi_da_gui(self.conn_id, thread, cau)
         tag = None
@@ -1720,23 +1680,22 @@ class Transport:
         return False
 
     async def _gui_anh(self, thread: str, images: list, chat_type: str = 'private'):
-        import zalo_personal_channel as zc
-
+        zc = _channel()
         count = len(images)
         # Noted BEFORE sending, like `_gui`: each image returns in the read loop as our own message.
         zc.ghi_da_gui_anh(self.conn_id, thread, count)
         ok, err = await gui_anh({'id': self.conn_id}, thread, images, chat_type)
-        if ok:
-            return True
-        if not send_uncertain(err):
-            zc.forget_sent_images(self.conn_id, thread, count)
-        self.last_error = localefmt.chu(
-            f'Gửi ảnh Zalo lỗi: {err}', f'Zalo image send failed: {err}'
-        )[:300]
-        self._say(self.last_error)
-        what = localefmt.chu(f'({count} ảnh)', f'({count} image(s))')
-        self._log_send_failure(thread, what, err, chat_type)
-        return False
+        if not ok:
+            # A send that may have gone out keeps its echo notes, or the echo looks typed by hand.
+            if not send_uncertain(err):
+                zc.forget_sent_images(self.conn_id, thread, count)
+            self.last_error = localefmt.chu(
+                f'Gửi ảnh Zalo lỗi: {err}', f'Zalo image send failed: {err}'
+            )[:300]
+            self._say(self.last_error)
+            what = localefmt.chu(f'({count} ảnh)', f'({count} image(s))')
+            self._log_send_failure(thread, what, err, chat_type)
+        return bool(ok)
 
     def _log_send_failure(self, thread: str, cau: str, loi: str, chat_type: str):
         """Leave a line in the bot log when a send fails.
@@ -1750,12 +1709,9 @@ class Transport:
 
             cfg = self._cfg()
             bot_id = str(cfg.get('id') or '')
-            if not bot_id:
-                return
-            where = 'nhóm' if chat_type == 'group' else 'chat riêng'
-            chatbot_log.ghi(
-                bot_id,
-                {
+            if bot_id:  # a bot not saved yet has no log to write to
+                where = 'nhóm' if chat_type == 'group' else 'chat riêng'
+                entry = {
                     'chat_id': thread,
                     'chat_type': chat_type,
                     'user_name': '',
@@ -1763,7 +1719,8 @@ class Transport:
                     'dap': cau,
                     'loi': f'Gửi Zalo lỗi: {loi}. Câu định gửi: {cau[:200]}',
                     'muc_quyen': cfg.get('muc_quyen') or 'suggest',
-                },
-            )
+                }
+                chatbot_log.ghi(bot_id, entry)
+
         except Exception as e:
             self._say(f'ghi nhật ký lỗi gửi: {e}')

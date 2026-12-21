@@ -9,7 +9,7 @@ which page was loaded, that the provider accepted the request, or that the model
 from __future__ import annotations
 
 import asyncio
-from contextlib import aclosing, closing
+from contextlib import aclosing, closing, nullcontext
 import hashlib
 import inspect
 from pathlib import Path
@@ -116,6 +116,19 @@ async def _await_owned(coroutine):
     return outcome
 
 
+async def _settle(awaitable):
+    """(result, None) once `awaitable` finishes, or (None, error) for any BaseException it raised."""
+    try:
+        return await awaitable, None
+    except BaseException as failure:
+        return None, failure
+
+
+async def _failure_of(awaitable):
+    """Await `awaitable` and hand back what it raised, or None."""
+    return (await _settle(awaitable))[1]
+
+
 def _fresh_invocations(purposes):
     return [{'purpose': purpose, 'nonce': secrets.token_hex(32)} for purpose in purposes]
 
@@ -128,18 +141,19 @@ def _query_tools(tool_policy):
 
 
 def _expected_environment(purpose, environment, pin, cwd):
-    if purpose != 'query':
-        return dict(environment)
-    # The SDK adds these three to whatever the host hands the query process.
-    return {
-        **environment,
-        'CLAUDE_CODE_ENTRYPOINT': 'sdk-py',
-        'CLAUDE_AGENT_SDK_VERSION': pin['sdk_version'],
-        'PWD': cwd,
-    }
+    expected = dict(environment)
+    if purpose == 'query':
+        # The SDK itself sets these three on top of what the host gives the query process.
+        expected.update(
+            CLAUDE_CODE_ENTRYPOINT='sdk-py',
+            CLAUDE_AGENT_SDK_VERSION=pin['sdk_version'],
+            PWD=cwd,
+        )
+    return expected
 
 
-def _check_probe_dispatch(observed, purpose, pin, cwd):
+def _probe_matches(observed, purpose, pin, cwd):
+    """True when a probe launch is exactly the fixed command this host would run."""
     argv = [pin['cli_path'], *_PROBE_ARGS[purpose]]
     wanted = {
         'version': 1,
@@ -148,18 +162,16 @@ def _check_probe_dispatch(observed, purpose, pin, cwd):
         'cwd_hash': _text_digest(cwd),
         'creationflags': _LAUNCH_FLAGS,
     }
-    if _canonical(observed) != _canonical(wanted):
-        raise ValueError('native_parent_dispatch_drift')
+    return _canonical(observed) == _canonical(wanted)
 
 
-def _check_query_dispatch(observed, pin, cwd, query_policy):
+def _query_matches(observed, pin, cwd, query_policy):
+    """True when the query launch carries the arguments its policy fixed; raises on bad shape."""
     if query_policy is None:
         raise ValueError('native_parent_query_forbidden')
     _fields(observed, _QUERY_ARGUMENT_FIELDS)
-    if query_policy['tool_policy'] == 'pinned_skill':
-        mcp_servers = ('fixture', 'skill')
-    else:
-        mcp_servers = ('fixture',)
+    with_skill = query_policy['tool_policy'] == 'pinned_skill'
+    mcp_servers = ('fixture', 'skill') if with_skill else ('fixture',)
     wanted = {
         'version': 2,
         'verdict': 'pass',
@@ -178,22 +190,22 @@ def _check_query_dispatch(observed, pin, cwd, query_policy):
         creationflags=_LAUNCH_FLAGS,
         coverage=dict.fromkeys(_UNPROVEN_AREAS, 'unknown'),
     )
-    for field, value in wanted.items():
-        if _canonical(observed[field]) != _canonical(value):
-            raise ValueError('native_parent_dispatch_drift')
-    # The guardian computed these two from the real command line; only their shape is ours to check.
+    if any(_canonical(observed[field]) != _canonical(value) for field, value in wanted.items()):
+        return False
+    # The guardian hashed these two from the real command line; only their form is checked here.
     _digest(observed['argv_hash'])
     _digest(observed['command_line_hash'])
+    return True
 
 
-def _dispatch(joined, pin, environment, cwd, query_policy):
+def _dispatch(joined, pin, launch_env, cwd, query_policy):
     """Check the guardian's account of a launch against what this host chose to launch.
 
     Returns None when everything matches and raises otherwise.
     """
     summary, purpose = joined['dispatch'], joined['purpose']
     _fields(summary, _DISPATCH_FIELDS)
-    environment_hash = IM._hash(_expected_environment(purpose, environment, pin, cwd))
+    environment_hash = IM._hash(_expected_environment(purpose, launch_env, pin, cwd))
     drifted = (
         summary['version'] != 1
         or summary['basis'] != 'native_argument_consistency'
@@ -201,19 +213,41 @@ def _dispatch(joined, pin, environment, cwd, query_policy):
         or summary['environment_hash'] != environment_hash
         or joined['image']['comparison']['selected']['sha256'] != pin['cli_hash']
     )
+    if not drifted:
+        observed = summary['argument_consistency']
+        matches = (
+            _query_matches(observed, pin, cwd, query_policy)
+            if purpose == 'query'
+            else _probe_matches(observed, purpose, pin, cwd)
+        )
+        drifted = not matches
     if drifted:
         raise ValueError('native_parent_dispatch_drift')
-    observed = summary['argument_consistency']
-    if purpose == 'query':
-        _check_query_dispatch(observed, pin, cwd, query_policy)
-    else:
-        _check_probe_dispatch(observed, purpose, pin, cwd)
+
+
+def _session_scratch(prefix, root):
+    """A scratch folder under `root` that only an explicit cleanup removes."""
+    folder = tempfile.TemporaryDirectory(prefix=prefix, dir=root)
+    # The session's map of live owners decides when the folder goes, never garbage collection.
+    folder._finalizer.detach()
+    return folder
 
 
 def _is_sync_callable(candidate):
     if not callable(candidate) or inspect.iscoroutinefunction(candidate):
         return False
     return not inspect.iscoroutinefunction(getattr(candidate, '__call__', None))
+
+
+def _session_type():
+    """QualificationSession, imported late: that module imports this one."""
+    from improvement_qualification_session import QualificationSession
+
+    return QualificationSession
+
+
+def _admitted(admission):
+    return type(admission) is dict and admission.get('admitted') is True
 
 
 def _exited_cleanly(*codes):
@@ -242,9 +276,8 @@ class NativeParentBoundary:
 
     @classmethod
     def _require_session(cls, session):
-        from improvement_qualification_session import QualificationSession
-
-        if cls is not NativeParentBoundary or type(session) is not QualificationSession:
+        exact = cls is NativeParentBoundary and type(session) is _session_type()
+        if not exact:
             raise TypeError('concrete_qualification_session_required')
 
     @classmethod
@@ -293,9 +326,8 @@ class NativeParentBoundary:
 
     async def _locked_thread(self, work):
         """Run blocking `work` in a thread, under the caller's lock when one was given."""
-        if self.lock is None:
-            return await _await_owned(asyncio.to_thread(work))
-        async with self.lock:
+        held = nullcontext() if self.lock is None else self.lock
+        async with held:
             return await _await_owned(asyncio.to_thread(work))
 
     @classmethod
@@ -321,16 +353,16 @@ class NativeParentBoundary:
         return boundary
 
     def _assert_query_current(self, *, connection=None):
-        session = self._qualification
-        if hasattr(self, '_query_binding'):
-            return session._query_current(self._query_binding, connection=connection)
-        session._assert_native_current(connection=connection)
+        """The live query context (None for a preflight), after the session re-checks itself."""
+        if not hasattr(self, '_query_binding'):
+            self._qualification._assert_native_current(connection=connection)
+            return None
+        return self._qualification._query_current(self._query_binding, connection=connection)
 
     def _ack_accounting(self):
         from improvement_telemetry import NativeUsageRecorder
 
-        context = self._assert_query_current()
-        recorder = context.get('recorder')
+        live = self._assert_query_current()
         binding = self._query_binding
         with closing(self.assets.store._conn()) as connection:
             attempt_row = connection.execute(
@@ -338,10 +370,10 @@ class NativeParentBoundary:
                 (binding.subject_id, binding.attempt),
             ).fetchone()
             call_row = connection.execute(
-                'SELECT * FROM agent_calls WHERE id=?', (context['link']['call_id'],)
+                'SELECT * FROM agent_calls WHERE id=?', (live['link']['call_id'],)
             ).fetchone()
             committed = (
-                type(recorder) is NativeUsageRecorder
+                type(live.get('recorder')) is NativeUsageRecorder
                 and attempt_row['status'] == 'running'
                 and call_row['status'] == 'running'
                 and call_row['engine_at'] is not None
@@ -359,16 +391,14 @@ class NativeParentBoundary:
             with store._Tx(store) as connection:
                 if self._qualification is not None:
                     self._assert_query_current(connection=connection)
-                    return
-                if self.current(connection, None) != 'allow':
+                elif self.current(connection, None) != 'allow':
                     raise PermissionError('native_parent_authority_changed')
 
         await self._locked_thread(check)
 
     def _allowed_purposes(self):
-        if hasattr(self, '_query_binding'):
-            return _INVOCATION_PURPOSES
-        return _PREFLIGHT_PURPOSES
+        querying = hasattr(self, '_query_binding')
+        return _INVOCATION_PURPOSES if querying else _PREFLIGHT_PURPOSES
 
     def _persist(self, *, environment, cwd, scope_hash, query_policy=None):
         """The callback the guardian awaits before it lets an invocation run: it checks the launch,
@@ -385,7 +415,7 @@ class NativeParentBoundary:
             self._assert_query_current(connection=connection)
             return 'allow'
 
-        async def persist(joined):
+        async def persist_decision(joined):
             if self._qualification is not None:
                 self._joined_by_purpose[joined['purpose']] = _parse(_canonical(joined))
 
@@ -396,10 +426,10 @@ class NativeParentBoundary:
 
             return await self._locked_thread(store_decision)
 
-        return persist
+        return persist_decision
 
-    def _save_preflight(self, nonce, packets):
-        encoded = _canonical(packets)
+    def _save_preflight(self, nonce, trace):
+        encoded = _canonical(trace)
         trace_hash = hashlib.sha256(encoded).hexdigest()
         payload = {
             'scope_hash': self.scope_hash,
@@ -407,43 +437,49 @@ class NativeParentBoundary:
             'trace_hash': trace_hash,
             'engine_config_hash': IM._hash(self.pin),
         }
-        key_parts = [self.scope_hash, nonce]
-        if self._qualification is not None:
-            key_parts.append(trace_hash)
+        # A qualification run also keys on the trace itself, so a changed trace is a new event.
+        qualifying = self._qualification is not None
+        key_parts = [self.scope_hash, nonce, *([trace_hash] if qualifying else [])]
         event_key = 'native-preflight:' + IM._hash(key_parts)
         assets = self.assets
         with assets.store._Tx(assets.store) as connection:
-            earlier = assets._replay(
+            stored = assets._replay(
                 connection,
                 IM._brain(self.principal),
                 event_key,
                 'native_preflight_evidence',
                 payload,
             )
-            if earlier is not None:
-                return earlier
-            # Blobs have a size cap, so a long trace is stored as several consecutive pieces.
-            blob_hashes = []
-            for start in range(0, len(encoded), MAX_ASSET_BYTES):
-                piece = encoded[start : start + MAX_ASSET_BYTES]
-                blob_hashes.append(assets.blobs.write(IM._brain(self.principal), piece))
-            record = {'version': 1, **payload, 'blob_hashes': blob_hashes}
-            assets._event(
-                connection, self.principal, event_key, 'native_preflight_evidence', payload, record
-            )
-            return record
+            if stored is None:
+                # One blob holds at most MAX_ASSET_BYTES, so a long trace goes in as a run of them.
+                blob_hashes = [
+                    assets.blobs.write(
+                        IM._brain(self.principal), encoded[at : at + MAX_ASSET_BYTES]
+                    )
+                    for at in range(0, len(encoded), MAX_ASSET_BYTES)
+                ]
+                stored = {'version': 1, **payload, 'blob_hashes': blob_hashes}
+                assets._event(
+                    connection,
+                    self.principal,
+                    event_key,
+                    'native_preflight_evidence',
+                    payload,
+                    stored,
+                )
+            return stored
 
     def _seed_paths(self):
         from improvement_blobs import check_ancestry
         from improvement_qualification_environment import validate_dummy_environment
 
-        seed = self._qualification_seed
-        environment = validate_dummy_environment(seed['environment'])
+        planned = self._qualification_seed
+        dummy_env = validate_dummy_environment(planned['environment'])
         scratch = Path(self._scratch.name)
-        home = Path(environment['HOME'])
-        check_ancestry(scratch)
-        check_ancestry(home)
-        return seed, environment, scratch, home
+        home = Path(dummy_env['HOME'])
+        for folder in (scratch, home):
+            check_ancestry(folder)
+        return planned, dummy_env, scratch, home
 
     @staticmethod
     def _workspace_untouched(scratch, home, root):
@@ -457,7 +493,7 @@ class NativeParentBoundary:
         )
 
     def _check_query_seed(self, guardian, session):
-        context = self._assert_query_current()
+        live = self._assert_query_current()
         seed, _, scratch, home = self._seed_paths()
         unchanged = (
             seed['kind'] == 'trial'
@@ -465,11 +501,11 @@ class NativeParentBoundary:
             and seed['qualification'] == self._query_qualification
             and self._workspace_untouched(scratch, home, session.root)
             and guardian._policy['scratch'] == str(scratch)
-            and seed['request']['receipt'] == context['receipt']
+            and seed['request']['receipt'] == live['receipt']
         )
         if not unchanged:
             raise PermissionError('qualification_query_start_changed')
-        return _parse(_canonical(seed))
+        return seed
 
     def _check_preflight_seed(self, guardian, session):
         seed, environment, scratch, home = self._seed_paths()
@@ -487,41 +523,40 @@ class NativeParentBoundary:
         )
         if not consistent:
             raise PermissionError('qualification_home_inconsistent')
-        for variable, leaf in _PREFLIGHT_WORKSPACE.items():
-            if Path(environment[variable]) != scratch / leaf:
-                raise PermissionError('qualification_workspace_foreign')
-        return _parse(_canonical(seed))
+        foreign = any(
+            Path(environment[variable]) != scratch / leaf
+            for variable, leaf in _PREFLIGHT_WORKSPACE.items()
+        )
+        if foreign:
+            raise PermissionError('qualification_workspace_foreign')
+        return seed
 
     def _check_qualification_start(self, guardian):
-        """The start packet the guardian is about to send, re-checked against what this boundary
-        prepared. Returns a fresh copy of it."""
-        from improvement_qualification_session import QualificationSession
-
-        session = self._qualification
+        """A fresh copy of the start packet the guardian is about to send, once it has been
+        checked again against what this boundary prepared."""
+        run_session = self._qualification
         owned = (
-            type(session) is QualificationSession
+            type(run_session) is _session_type()
             and self._guardian is guardian
-            and session._native_boundaries.get(guardian) is self
-            and guardian in session._owners
+            and run_session._native_boundaries.get(guardian) is self
+            and guardian in run_session._owners
             and self._owner_state == 'ATTACHED'
             and self._qualification_seed is not None
         )
         if not owned:
             raise PermissionError('qualification_native_owner_foreign')
-        session._assert_native_current()
-        if hasattr(self, '_query_binding'):
-            return self._check_query_seed(guardian, session)
-        return self._check_preflight_seed(guardian, session)
+        run_session._assert_native_current()
+        querying = hasattr(self, '_query_binding')
+        check_seed = self._check_query_seed if querying else self._check_preflight_seed
+        return _parse(_canonical(check_seed(guardian, run_session)))
 
     def _keep_packets(self, packets):
         """Remember trace packets by sequence number; the same number must never change."""
+        by_sequence = self._qualification_packets
         for original in packets:
             packet = _parse(_canonical(original))
-            sequence = packet['sequence']
-            known = self._qualification_packets.get(sequence)
-            if known is not None and known != packet:
+            if by_sequence.setdefault(packet['sequence'], packet) != packet:
                 raise ValueError('qualification_trace_changed')
-            self._qualification_packets[sequence] = packet
 
     async def _close_qualification(self):
         """Close the guardian, save its trace, then let the session forget it.
@@ -531,41 +566,39 @@ class NativeParentBoundary:
         RETAINED_UNKNOWN and the session keeps holding it."""
         async with self._close_lock:
             guardian = self._guardian
-            if guardian is None or self._owner_state == 'DETACHED':
-                return
-            self._owner_state = 'CLOSING'
-            first_error = None
-            try:
-                await _await_owned(guardian.aclose())
-            except BaseException as failure:
-                first_error = failure
-            self._evidence_settled = False
-            try:
-                self._keep_packets(guardian.closing_observations)
-                ordered = [
-                    self._qualification_packets[sequence]
-                    for sequence in sorted(self._qualification_packets)
-                ]
-                self._trace_record = await _await_owned(
-                    asyncio.to_thread(self._save_preflight, guardian._nonce, ordered)
-                )
-                self._evidence_settled = True
-            except BaseException as failure:
-                if first_error is None:
-                    first_error = failure
-            if guardian.closed is True and self._evidence_settled:
-                self._owner_state = 'DRAINED'
-                try:
-                    self._scratch.cleanup()
-                    self._qualification._detach_native(guardian, self)
-                except BaseException as failure:
-                    self._evidence_settled = False
-                    if first_error is None:
-                        first_error = failure
-            if self._owner_state != 'DETACHED':
-                self._owner_state = 'RETAINED_UNKNOWN'
-            if first_error is not None:
-                raise first_error
+            if guardian is not None and self._owner_state != 'DETACHED':
+                await self._shut_down(guardian)
+
+    async def _shut_down(self, guardian):
+        self._owner_state = 'CLOSING'
+        failures = [await _failure_of(_await_owned(guardian.aclose()))]
+        self._evidence_settled = False
+        failures.append(await _failure_of(self._store_trace(guardian)))
+        if guardian.closed is True and self._evidence_settled:
+            self._owner_state = 'DRAINED'
+            released = await _failure_of(self._release_owner(guardian))
+            if released is not None:
+                self._evidence_settled = False
+            failures.append(released)
+        if self._owner_state != 'DETACHED':
+            self._owner_state = 'RETAINED_UNKNOWN'
+        first = next((failure for failure in failures if failure is not None), None)
+        if first is not None:
+            raise first
+
+    async def _store_trace(self, guardian):
+        """Save every packet seen, closing ones included, in sequence order."""
+        self._keep_packets(guardian.closing_observations)
+        packets = self._qualification_packets
+        ordered = [packets[sequence] for sequence in sorted(packets)]
+        self._trace_record = await _await_owned(
+            asyncio.to_thread(self._save_preflight, guardian._nonce, ordered)
+        )
+        self._evidence_settled = True
+
+    async def _release_owner(self, guardian):
+        self._scratch.cleanup()
+        self._qualification._detach_native(guardian, self)
 
     def _preflight_guardian(self, launch, folder, nonce, environment, lifetime):
         """A guardian session that may only run the two preflight probes from `folder`."""
@@ -587,14 +620,14 @@ class NativeParentBoundary:
     @staticmethod
     async def _await_runtime(guardian, keep, failure_reason):
         """Read packets until the worker reports its runtime; `keep` sees every packet."""
-        while True:
+        kind = None
+        while kind != 'preflight_complete':
             packet = await guardian.receive()
             keep(packet)
             kind = packet['body']['type']
             if kind == 'worker_error':
                 raise RuntimeError(failure_reason)
-            if kind == 'preflight_complete':
-                return packet['body']['runtime']
+        return packet['body']['runtime']
 
     def _preflight_seed(self, session, environment):
         return {
@@ -629,10 +662,10 @@ class NativeParentBoundary:
             joined = self._joined_by_purpose.get(purpose)
             if joined is None:
                 raise PermissionError('qualification_decisions_required')
-            decision = self.decisions.read(self.principal, joined, scope_hash=self.scope_hash)
-            if decision['decision'] != 'allow':
+            recorded = self.decisions.read(self.principal, joined, scope_hash=self.scope_hash)
+            if recorded['decision'] != 'allow':
                 raise PermissionError('qualification_decisions_required')
-            hashes.append(decision['durable_evidence_hash'])
+            hashes.append(recorded['durable_evidence_hash'])
         return tuple(hashes)
 
     async def verify_qualification(self):
@@ -644,47 +677,20 @@ class NativeParentBoundary:
             raise PermissionError('qualification_preflight_already_used')
         self._preflight_begun = True
         run_session._assert_native_current()
-        self._scratch = tempfile.TemporaryDirectory(prefix='preflight-', dir=run_session.root)
-        # The session's map of live owners decides when this folder goes, not garbage collection.
-        self._scratch._finalizer.detach()
+        self._scratch = _session_scratch('preflight-', run_session.root)
         launch_nonce = secrets.token_hex(32)
-        runtime = None
-        failure = None
-        try:
-            launch = await _await_owned(
-                asyncio.to_thread(run_session._preflight_launch, self._scratch.name)
-            )
-            worker_env = run_session.environment(self._scratch.name)
-            self._qualification_seed = self._preflight_seed(run_session, worker_env)
-            time_left = run_session._scope['deadline_at'] - time.time()
-            if time_left <= 0:
-                raise PermissionError('qualification_session_expired')
-            self._guardian = self._preflight_guardian(
-                launch, self._scratch.name, launch_nonce, worker_env, min(60, time_left)
-            )
-            run_session._attach_native(self._guardian, self)
-            await self._guardian.start_qualification(self)
-            self._owner_state = 'ACTIVE'
-            runtime = await self._await_runtime(
-                self._guardian,
-                lambda packet: self._keep_packets((packet,)),
-                'qualification_preflight_worker_failed',
-            )
-        except BaseException as problem:
-            failure = problem
-        finally:
-            attached = (
-                self._guardian is not None
-                and run_session._native_boundaries.get(self._guardian) is self
-            )
-            if attached:
-                try:
-                    await self._close_qualification()
-                except BaseException as problem:
-                    if failure is None:
-                        failure = problem
-            else:
-                self._scratch.cleanup()
+        started, failure = await _settle(self._run_preflight(run_session, launch_nonce))
+        runtime, worker_env = started or (None, None)
+        attached = (
+            self._guardian is not None
+            and run_session._native_boundaries.get(self._guardian) is self
+        )
+        if attached:
+            closing_failure = await _failure_of(self._close_qualification())
+            if failure is None:
+                failure = closing_failure
+        else:
+            self._scratch.cleanup()
         if failure is not None:
             raise failure
         if not self._cleanup_proven(self._guardian, runtime):
@@ -712,14 +718,40 @@ class NativeParentBoundary:
         self._qualification_complete = True
         return QualificationPreflight._from_parent(self)
 
+    async def _run_preflight(self, run_session, launch_nonce):
+        """Launch the guardian for the two probes and wait for the runtime it reports.
+
+        Returns (runtime, worker environment)."""
+        launch = await _await_owned(
+            asyncio.to_thread(run_session._preflight_launch, self._scratch.name)
+        )
+        worker_env = run_session.environment(self._scratch.name)
+        self._qualification_seed = self._preflight_seed(run_session, worker_env)
+        time_left = run_session._scope['deadline_at'] - time.time()
+        if time_left <= 0:
+            raise PermissionError('qualification_session_expired')
+        self._guardian = self._preflight_guardian(
+            launch, self._scratch.name, launch_nonce, worker_env, min(60, time_left)
+        )
+        run_session._attach_native(self._guardian, self)
+        await self._guardian.start_qualification(self)
+        self._owner_state = 'ACTIVE'
+        runtime = await self._await_runtime(
+            self._guardian,
+            lambda packet: self._keep_packets((packet,)),
+            'qualification_preflight_worker_failed',
+        )
+        return runtime, worker_env
+
     @staticmethod
     def _release_scratch(scratch, error):
         """Delete a scratch folder unless the error says its guardian may still be running."""
         guardian = getattr(error, 'owner', None)
-        if guardian is None or guardian.closed:
+        may_still_run = guardian is not None and not guardian.closed
+        if may_still_run:
+            _KEPT_SCRATCH_DIRS.add(scratch)
+        else:
             scratch.cleanup()
-            return
-        _KEPT_SCRATCH_DIRS.add(scratch)
 
     def _requested_engine(self):
         return {field: self.pin[field] for field in ('provider', 'engine_id', 'model', 'reasoning')}
@@ -731,9 +763,10 @@ class NativeParentBoundary:
             raise ValueError('native_parent_preflight_already_used')
         self._preflight_begun = True
         admission = await _await_owned(asyncio.to_thread(adapter.admit_preflight))
-        is_dict = type(admission) is dict
-        if not is_dict or admission.get('admitted') is not True:
-            reason = admission.get('reason') if is_dict else 'native_preflight_refused'
+        if not _admitted(admission):
+            reason = (
+                admission.get('reason') if type(admission) is dict else 'native_preflight_refused'
+            )
             return {'supported': False, 'reason': reason, 'requested': self._requested_engine()}
         scratch_dir = tempfile.TemporaryDirectory(prefix='jnp-')
         guardian = None
@@ -766,22 +799,22 @@ class NativeParentBoundary:
             failure = problem
         finally:
             if guardian is not None:
-                try:
-                    await _await_owned(guardian.aclose())
-                except BaseException as problem:
-                    failure = problem
+                # A failed close replaces the earlier error; a failed save only fills a gap.
+                closing_failure = await _failure_of(_await_owned(guardian.aclose()))
+                if closing_failure is not None:
+                    failure = closing_failure
                 trace.extend(guardian.closing_observations)
-                try:
-                    await _await_owned(asyncio.to_thread(self._save_preflight, launch_nonce, trace))
-                except BaseException as problem:
-                    if failure is None:
-                        failure = problem
+                saving = asyncio.to_thread(self._save_preflight, launch_nonce, trace)
+                saving_failure = await _failure_of(_await_owned(saving))
+                if failure is None:
+                    failure = saving_failure
             self._release_scratch(scratch_dir, failure)
         if failure is not None:
             raise failure
-        if runtime is None:
-            raise RuntimeError('native_preflight_exit_failed')
-        if not _exited_cleanly(guardian._worker_exit_code, guardian._guardian_exit_code):
+        clean = runtime is not None and _exited_cleanly(
+            guardian._worker_exit_code, guardian._guardian_exit_code
+        )
+        if not clean:
             raise RuntimeError('native_preflight_exit_failed')
         return await _await_owned(asyncio.to_thread(adapter.verify_observed, runtime))
 
@@ -824,10 +857,11 @@ class NativeParentBoundary:
         if self._query_begun:
             raise ValueError('native_parent_query_already_used')
         self._query_begun = True
-        if not inspect.iscoroutinefunction(on_closing_observations):
+        hook_is_async = inspect.iscoroutinefunction(on_closing_observations)
+        if not hook_is_async:
             raise ValueError('native_parent_closing_evidence_required')
         admission = await _await_owned(asyncio.to_thread(adapter.admit_preflight))
-        if type(admission) is not dict or admission.get('admitted') is not True:
+        if not _admitted(admission):
             raise ValueError('native_parent_query_unqualified')
         attempt_hash = attempt_scope(
             kind=kind,
@@ -837,7 +871,6 @@ class NativeParentBoundary:
             capability_hash=request['capability_hash'],
         )
         scratch = tempfile.TemporaryDirectory(prefix='jnq-')
-        failure = None
         try:
             launch = await _await_owned(
                 asyncio.to_thread(qualified_launch, self.pin, kind=kind, scratch=scratch.name)
@@ -873,10 +906,9 @@ class NativeParentBoundary:
                 async for packet in packets:
                     yield packet
         except BaseException as problem:
-            failure = problem
+            self._release_scratch(scratch, problem)
             raise
-        finally:
-            self._release_scratch(scratch, failure)
+        self._release_scratch(scratch, None)
 
     def _same_query_owner(self, binding, context, claimed):
         return (
@@ -917,8 +949,7 @@ class NativeParentBoundary:
             raise PermissionError('qualification_query_owner_changed')
         self._query_begun = True
         owning_session = self._qualification
-        self._scratch = tempfile.TemporaryDirectory(prefix='query-', dir=owning_session.root)
-        self._scratch._finalizer.detach()
+        self._scratch = _session_scratch('query-', owning_session.root)
         try:
             launch = await _await_owned(
                 asyncio.to_thread(owning_session._query_launch, 'trial', self._scratch.name)

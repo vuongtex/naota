@@ -222,12 +222,17 @@ def receive_id_type(target: str) -> str:
 _UNREADABLE = object()
 
 
+def _or_fallback(work, fallback, errors=Exception):
+    """`work()`, or `fallback` when it raises one of `errors`."""
+    try:
+        return work()
+    except errors:
+        return fallback
+
+
 def _loads(text, fallback):
     """json.loads, or `fallback` when the text is not valid JSON."""
-    try:
-        return json.loads(text)
-    except Exception:
-        return fallback
+    return _or_fallback(lambda: json.loads(text), fallback)
 
 
 def _http(timeout_s: float) -> httpx.AsyncClient:
@@ -236,12 +241,20 @@ def _http(timeout_s: float) -> httpx.AsyncClient:
 
 def _response_dict(reply) -> dict:
     """The JSON body of an Open API reply as a dict; a failure is described with a non-zero code."""
-    try:
-        parsed = reply.json()
-    except Exception:
-        code = reply.status_code
-        return {'code': code or -1, 'msg': f'HTTP {code}', 'raw': reply.content}
+    parsed = _or_fallback(reply.json, _UNREADABLE)
+    if parsed is _UNREADABLE:
+        status = reply.status_code
+        return {'code': status or -1, 'msg': f'HTTP {status}', 'raw': reply.content}
     return parsed if isinstance(parsed, dict) else {'code': -1, 'msg': 'bad response'}
+
+
+def _service_id_of(socket_url: str) -> int:
+    """The `service_id` query value of the socket URL Lark hands out (0 when absent or garbled)."""
+    try:
+        named = parse_qs(urlparse(socket_url).query).get('service_id') or ['0']
+        return int(named[0])
+    except ValueError:
+        return 0
 
 
 def _attachment(item):
@@ -287,29 +300,24 @@ class LarkBot(HangLuot):
         app = token if isinstance(token, dict) else {}
         self.app_id = str(app.get('app_id') or '').strip()
         self.app_secret = str(app.get('app_secret') or '').strip()
-        self.domain = app.get('domain') if app.get('domain') in DOMAINS else 'lark'
+        cloud = app.get('domain')
+        self.domain = cloud if cloud in DOMAINS else 'lark'
         self.base = DOMAINS[self.domain]
         # Customer mode: no status chatter, answer every group message, show names in the inbox.
         self.giau_trang_thai = bool(giau_trang_thai)
-        self.chat_ids = parse_chat_ids(chat_id)
-        self.commands = list(commands or [])
+        self.chat_ids, self.commands = parse_chat_ids(chat_id), list(commands or [])
 
-        # Callbacks supplied by the host.
-        self.answer_fn = answer_fn
-        self.command_fn = command_fn
-        self.callback_fn = None  # nothing to call back: Lark messages carry no inline buttons
-        self.precheck_fn = precheck_fn
-        self.event_fn = event_fn
-        self.stt_fn = stt_fn
+        # Callbacks supplied by the host. There is nothing to call back (`callback_fn`): Lark
+        # messages carry no inline buttons.
+        self.answer_fn, self.command_fn, self.callback_fn = answer_fn, command_fn, None
+        self.precheck_fn, self.event_fn, self.stt_fn = precheck_fn, event_fn, stt_fn
         self.download_dir = download_dir
 
         # Turns in flight and messages waiting, per chat (bot_gateway.HangLuot works on these).
-        self._current = {}
-        self._cho = {}
+        self._current, self._cho = {}, {}
 
         # Why the identity check failed (shown by the host), and the group read-all flag.
-        self.loi_danh_tinh = ''
-        self.doc_moi_tin_nhom = False
+        self.loi_danh_tinh, self.doc_moi_tin_nhom = '', False
 
         # Per-message bookkeeping.
         self._seen_ids = set()
@@ -325,23 +333,25 @@ class LarkBot(HangLuot):
     # ---- Open API ----
 
     async def _tenant_token(self, client) -> str:
-        still_valid = self._token and time.time() < self._token_until - 60
-        if still_valid:
-            return self._token
+        if not (self._token and time.time() < self._token_until - 60):
+            body = await self._ask_for_token(client)
+            fresh = body.get('tenant_access_token')
+            if not fresh or body.get('code') != 0:
+                raise RuntimeError(_explain(body))
+            self._token = str(fresh)
+            self._token_until = time.time() + float(body.get('expire') or 3600)
+        return self._token
+
+    async def _ask_for_token(self, client) -> dict:
+        """The raw answer of the tenant token endpoint; a transport failure becomes a RuntimeError."""
         try:
             granted = await client.post(
                 f'{self.base}/open-apis/auth/v3/tenant_access_token/internal',
                 json={'app_id': self.app_id, 'app_secret': self.app_secret},
             )
-            body = granted.json() or {}
+            return granted.json() or {}
         except Exception as exc:
             raise RuntimeError(f'{type(exc).__name__}: {exc}')
-        token = body.get('tenant_access_token')
-        if not token or body.get('code') != 0:
-            raise RuntimeError(_explain(body))
-        self._token = str(token)
-        self._token_until = time.time() + float(body.get('expire') or 3600)
-        return self._token
 
     async def _auth_header(self, client) -> dict:
         token = await self._tenant_token(client)
@@ -349,14 +359,14 @@ class LarkBot(HangLuot):
 
     async def _api(self, client, method, path, **kw):
         """One Open API call. Always returns a dict, whose `code` is non-zero on any failure."""
+        auth = None
         try:
             auth = await self._auth_header(client)
-        except Exception as exc:
-            return {'code': -1, 'msg': str(exc)}
-        try:
             reply = await client.request(method, self.base + path, headers=auth, **kw)
         except Exception as exc:
-            return {'code': -1, 'msg': f'{type(exc).__name__}: {exc}'}
+            # A token failure already says what went wrong; a transport one gets its type.
+            why = str(exc) if auth is None else f'{type(exc).__name__}: {exc}'
+            return {'code': -1, 'msg': why}
         return _response_dict(reply)
 
     async def _create_message(self, client, chat, msg_type, content):
@@ -384,13 +394,14 @@ class LarkBot(HangLuot):
         return answer
 
     async def _send(self, client, chat, text, reply_markup=None):
-        blank = not str(text or '').strip()
-        if blank and self.giau_trang_thai:
-            return
+        if self.giau_trang_thai and not str(text or '').strip():
+            return  # a customer bot says nothing rather than "(no content)"
         message = text or localefmt.chu('(không có nội dung)', '(no content)')
-        thread_root = self._reply_to.get(chat)
-        for n, chunk in enumerate(_split_text(message)):
-            sent = await self._deliver_chunk(client, chat, chunk, None if n else thread_root)
+        # Only the first piece is threaded under the question; the rest follow it.
+        under = self._reply_to.get(chat)
+        for piece in _split_text(message):
+            sent = await self._deliver_chunk(client, chat, piece, under)
+            under = None
             if sent.get('code') != 0:
                 _log(f'[lark send] {_explain(sent)}')
 
@@ -433,11 +444,11 @@ class LarkBot(HangLuot):
             return False, 'no chat to send to'
         local = Path(str(path))
         try:
-            if not local.is_file():
-                return False, f'file not found: {path}'
-            data = local.read_bytes()
+            data = local.read_bytes() if local.is_file() else None
         except Exception as exc:
             return False, f'{type(exc).__name__}: {exc}'
+        if data is None:
+            return False, f'file not found: {path}'
         picture = local.suffix.lower() in _IMAGE_SUFFIXES
         async with _http(300.0) as client:
             uploaded, key, msg_type, content = await self._upload(client, local.name, data, picture)
@@ -564,13 +575,15 @@ class LarkBot(HangLuot):
         if not self.stt_fn:
             return stt.loi_thanh_dong('thieu_key')
         try:
-            outcome = await self.stt_fn(data, name) or {}
+            heard = await self.stt_fn(data, name) or {}
         except Exception as exc:
-            spoken = stt.loi_thanh_dong('loi', f'{type(exc).__name__}: {exc}')
-            outcome = {'ok': False, 'noi_voi_naota': spoken}
-        if not outcome.get('ok'):
-            return outcome.get('noi_voi_naota') or stt.loi_thanh_dong('loi')
-        return stt.khoi_thoai(outcome.get('text'), 'Lark')
+            heard = {
+                'ok': False,
+                'noi_voi_naota': stt.loi_thanh_dong('loi', f'{type(exc).__name__}: {exc}'),
+            }
+        if heard.get('ok'):
+            return stt.khoi_thoai(heard.get('text'), 'Lark')
+        return heard.get('noi_voi_naota') or stt.loi_thanh_dong('loi')
 
     def _inbox_folder(self, chat) -> Path:
         """Folder for attachments from `chat` (download_dir may be a function of the chat)."""
@@ -622,19 +635,23 @@ class LarkBot(HangLuot):
         # Anything not from a user is ours or another app's.
         return event if author_kind in ('', 'user') else None
 
+    def _fresh_meta(self, event, envelope):
+        """The meta of a message to handle now, or None for a repeat, a message with no chat, or
+        (as the owner's channel) a group message that does not @mention the bot."""
+        meta = self.build_meta(event)
+        event_key = meta['message_id'] or (envelope.get('header') or {}).get('event_id')
+        if not meta['chat_id'] or self._is_duplicate(event_key):
+            return None
+        ignored = meta['chat_type'] != 'private' and not (meta['mentioned'] or self.giau_trang_thai)
+        return None if ignored else meta
+
     async def _on_event(self, client, envelope):
         event = self._wanted_event(envelope)
-        if event is None:
+        meta = self._fresh_meta(event, envelope) if event is not None else None
+        if meta is None:
             return
-        meta = self.build_meta(event)
         chat = meta['chat_id']
-        event_key = meta['message_id'] or (envelope.get('header') or {}).get('event_id')
-        if not chat or self._is_duplicate(event_key):
-            return
         group = meta['chat_type'] != 'private'
-        # As the owner's channel, a group message counts only when it @mentions the bot.
-        if group and not (meta['mentioned'] or self.giau_trang_thai):
-            return
         allow = self.chat_ids
         if allow and chat not in allow and meta['user_id'] not in allow:
             await self._send(
@@ -667,9 +684,8 @@ class LarkBot(HangLuot):
             f'{_MESSAGES_PATH}/{message_id}/reactions',
             json={'reaction_type': {'emoji_type': 'OnIt'}},
         )
-        if answer.get('code') == 0:
-            return (answer.get('data') or {}).get('reaction_id')
-        return None
+        placed = answer.get('code') == 0
+        return (answer.get('data') or {}).get('reaction_id') if placed else None
 
     def _failure_reply(self, exc) -> str:
         _log(f'[lark turn failed] {type(exc).__name__}: {exc}')
@@ -732,17 +748,18 @@ class LarkBot(HangLuot):
     async def _whoami(self, client) -> bool:
         answer = await self._api(client, 'GET', '/open-apis/bot/v3/info')
         me = answer.get('bot') or {}
-        if answer.get('code') == 0 and me.get('open_id'):
+        known = answer.get('code') == 0 and bool(me.get('open_id'))
+        if known:
             self.bot_id = str(me['open_id'])
             self.bot_username = str(me.get('app_name') or '')
             self.loi_danh_tinh = ''
-            return True
-        why = _explain(answer)
-        self.loi_danh_tinh = localefmt.chu(
-            f'Lark từ chối App ID / App Secret ({why}).',
-            f'Lark refused the App ID / App Secret ({why}).',
-        )
-        return False
+        else:
+            why = _explain(answer)
+            self.loi_danh_tinh = localefmt.chu(
+                f'Lark từ chối App ID / App Secret ({why}).',
+                f'Lark refused the App ID / App Secret ({why}).',
+            )
+        return known
 
     def _adopt_ping_interval(self, client_config) -> None:
         every = client_config.get('PingInterval')
@@ -755,21 +772,15 @@ class LarkBot(HangLuot):
             json={'AppID': self.app_id, 'AppSecret': self.app_secret},
             headers={'locale': 'zh'},
         )
-        try:
-            body = reply.json() or {}
-        except Exception:
-            body = {'code': reply.status_code, 'msg': f'HTTP {reply.status_code}'}
+        failed = {'code': reply.status_code, 'msg': f'HTTP {reply.status_code}'}
+        body = _or_fallback(lambda: reply.json() or {}, failed)
         data = body.get('data') or {}
         if not data.get('URL') or body.get('code') != 0:
             raise RuntimeError(_explain(body))
         self._adopt_ping_interval(data.get('ClientConfig') or {})
-        url = str(data['URL'])
-        try:
-            ids = parse_qs(urlparse(url).query).get('service_id') or ['0']
-            self._service_id = int(ids[0])
-        except ValueError:
-            self._service_id = 0
-        return url
+        socket_url = str(data['URL'])
+        self._service_id = _service_id_of(socket_url)
+        return socket_url
 
     def _ping_frame(self) -> bytes:
         ping = {'service': self._service_id, 'method': METHOD_CONTROL, 'headers': {'type': 'ping'}}
@@ -793,23 +804,21 @@ class LarkBot(HangLuot):
     def assemble(self, frame: dict):
         """Rebuild a split event (`sum` > 1). Returns the full payload, or None while parts are missing."""
         headers = frame.get('headers') or {}
-        try:
-            count = int(headers.get('sum') or 1)
-            index = int(headers.get('seq') or 0)
-        except ValueError:
-            count, index = 1, 0
+        count, index = _or_fallback(
+            lambda: (int(headers.get('sum') or 1), int(headers.get('seq') or 0)), (1, 0), ValueError
+        )
         chunk = frame.get('payload') or b''
         if count < 2:
             return chunk
         msg_id = headers.get('message_id') or ''
-        got = self._parts.setdefault(msg_id, {})
-        got[index] = chunk
-        if len(got) < count:
-            if len(self._parts) > 100:  # forget the oldest event still incomplete
-                self._parts.pop(next(iter(self._parts)), None)
-            return None
-        del self._parts[msg_id]
-        return b''.join(got[i] for i in sorted(got))
+        pieces = self._parts.setdefault(msg_id, {})
+        pieces[index] = chunk
+        if len(pieces) >= count:
+            del self._parts[msg_id]
+            return b''.join(pieces[i] for i in sorted(pieces))
+        if len(self._parts) > 100:  # forget the oldest event still incomplete
+            self._parts.pop(next(iter(self._parts)), None)
+        return None
 
     def _on_control(self, frame) -> None:
         """Only a pong matters here, since it may bring a new ping interval."""
@@ -819,12 +828,8 @@ class LarkBot(HangLuot):
 
     async def _on_socket_message(self, ws, client, raw) -> None:
         """One message off the socket: control frames, event pieces, complete events."""
-        if not isinstance(raw, (bytes, bytearray)):
-            return
-        try:
-            frame = decode_frame(raw)
-        except Exception as exc:
-            _log(f'[lark frame] {type(exc).__name__}: {exc}')
+        frame = _decoded_or_none(raw)
+        if frame is None:
             return
         if frame['method'] == METHOD_CONTROL:
             self._on_control(frame)
@@ -848,14 +853,14 @@ class LarkBot(HangLuot):
             self.status = 'polling'
             self.last_error = ''
             _log(f'[lark] connected as {self.bot_username} ({self.domain})')
-            ping_task = asyncio.create_task(self._keepalive(ws))
+            pinger = asyncio.create_task(self._keepalive(ws))
             try:
                 async for raw in _frames(ws):
                     if self._stop:
-                        break
+                        return
                     await self._on_socket_message(ws, client, raw)
             finally:
-                ping_task.cancel()
+                pinger.cancel()
 
     async def _sign_in(self, client) -> bool:
         """Verify the credentials and the bot identity before any socket is opened."""
@@ -865,14 +870,13 @@ class LarkBot(HangLuot):
                 'Cần đủ App ID và App Secret.', 'Both App ID and App Secret are needed.'
             )
             return False
+        identified = False
         try:
             identified = await self._whoami(client)
         except Exception as exc:
-            identified = False
             self.loi_danh_tinh = f'{type(exc).__name__}: {exc}'
         if not identified:
-            self.status = 'error'
-            self.last_error = self.loi_danh_tinh
+            self.status, self.last_error = 'error', self.loi_danh_tinh
         return identified
 
     async def _connect_once(self, client) -> bool:
@@ -880,32 +884,32 @@ class LarkBot(HangLuot):
         False when the failure came because the bot is stopping."""
         try:
             await self._run_socket(client, await self._endpoint(client))
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            if self._stop:
-                return False
-            self.status = 'error'
-            self.last_error = (handshake_error(exc) or f'{type(exc).__name__}: {exc}')[:300]
-            _log(f'[lark socket] {self.last_error}')
-            return None
-        return True
+            return True
+        except Exception as exc:  # a CancelledError is not an Exception: it goes on up
+            if not self._stop:
+                self.status = 'error'
+                self.last_error = (handshake_error(exc) or f'{type(exc).__name__}: {exc}')[:300]
+                _log(f'[lark socket] {self.last_error}')
+                return None
+            return False
 
     async def _supervise(self):
         """Hold a socket open, reconnecting with exponential backoff from 2 s up to RECONNECT_MAX."""
-        pause = 2
         async with _http(60.0) as client:
             if not await self._sign_in(client):
                 return
-            while not self._stop:
-                outcome = await self._connect_once(client)
-                if outcome is False or self._stop:
-                    break
-                if outcome:
-                    pause = 2
+            await self._reconnect_loop(client)
+        _log('[lark] stopped')
+
+    async def _reconnect_loop(self, client) -> None:
+        pause = 2
+        outcome = None
+        while not self._stop and outcome is not False:
+            outcome = await self._connect_once(client)
+            if outcome is not False and not self._stop:
+                pause = 2 if outcome else pause
                 await asyncio.sleep(pause)
                 pause = min(RECONNECT_MAX, pause * 2)
-        _log('[lark] stopped')
 
     async def _guarded_event(self, client, envelope):
         try:
@@ -914,20 +918,17 @@ class LarkBot(HangLuot):
             _log(f'[lark event] {type(exc).__name__}: {exc}')
 
     def start(self):
-        self._stop = False
-        self.status = 'starting'
-        running = self._task is not None and not self._task.done()
-        if not running:
+        self._stop, self.status = False, 'starting'
+        if self._task is None or self._task.done():
             self._task = asyncio.create_task(self._supervise())
 
     def stop(self):
-        self._stop = True
-        self.status = 'stopped'
-        for turn in list(self._current.values()):
-            if turn and not turn.done():
-                turn.cancel()
-        self._current.clear()
-        self._cho.clear()
+        self._stop, self.status = True, 'stopped'
+        running = [turn for turn in self._current.values() if turn and not turn.done()]
+        for turn in running:
+            turn.cancel()
+        for pending in (self._current, self._cho):
+            pending.clear()
         supervisor, self._task = self._task, None
         if supervisor:
             supervisor.cancel()
@@ -937,18 +938,14 @@ def handshake_error(e) -> str:
     """Lark refuses a socket with `handshake-status` / `handshake-msg` headers, for instance when the app
     already holds all the connections it may have (a second NAOTA on the same app counts). Returns that
     reason for the owner, or "" for any other error."""
-    for holder in (e, getattr(e, 'response', None)):
-        headers = getattr(holder, 'headers', None)
-        if headers is not None:
-            break
-    else:
-        return ''
-    try:
-        code = headers.get('handshake-status')
-        detail = headers.get('handshake-msg') or ''
-    except Exception:
-        return ''
-    if not code:
+    holders = (e, getattr(e, 'response', None))
+    headers = next(
+        (h for h in (getattr(x, 'headers', None) for x in holders) if h is not None), None
+    )
+    code, detail = _or_fallback(
+        lambda: (headers.get('handshake-status'), headers.get('handshake-msg') or ''), (None, '')
+    )
+    if headers is None or not code:
         return ''
     refused = localefmt.chu(
         f'Lark từ chối kết nối ({code}): {detail}',
@@ -957,15 +954,23 @@ def handshake_error(e) -> str:
     return refused.strip()
 
 
+def _decoded_or_none(raw):
+    """A socket message as a frame; None for text messages and for bytes that do not decode."""
+    if isinstance(raw, (bytes, bytearray)):
+        try:
+            return decode_frame(raw)
+        except Exception as exc:
+            _log(f'[lark frame] {type(exc).__name__}: {exc}')
+    return None
+
+
 async def _frames(ws):
     """Socket messages until the socket closes, however it closes (as in discord_bot._frames)."""
-    import websockets
+    from websockets.exceptions import ConnectionClosed
 
-    try:
+    with contextlib.suppress(ConnectionClosed):
         async for raw in ws:
             yield raw
-    except websockets.exceptions.ConnectionClosed:
-        return
 
 
 # Lark error codes, put in words the owner can act on: (Vietnamese, English).

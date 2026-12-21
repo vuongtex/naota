@@ -19,6 +19,8 @@ CI goes through here too, on several machines with several files at once. Every 
 gets its own Python process and its own temp folder.
 """
 
+import contextlib
+import importlib.util
 import json
 import os
 import queue
@@ -62,24 +64,34 @@ _RERUN_LIMIT = 10
 _TIMED_OUT = 124
 # Options that take a value, either as `--jobs 4` or as `--jobs=4`.
 _VALUED_OPTIONS = ('--jobs', '--shard', '--plan', '--timeout')
+# Switches that only turn something on, and the option key each one sets.
+_SWITCHES = {'-v': 'ver', '--js': 'js', '--py': 'py', '--update-timings': 'update'}
 
 # Temp folders a test's leftover child process still held open: tried again before exiting.
 _LEFTOVER_DIRS = []
 
 
-def child_env(base=None) -> dict:
-    """Environment handed to every test file: `base` (default: ours) without the live machine.
+def _live_env_module():
+    """tests/python/_live_env.py, loaded from its path once and then reused from sys.modules."""
+    loaded = sys.modules.get('_live_env')
+    if loaded is None:
+        spec = importlib.util.spec_from_file_location('_live_env', PY_DIR / '_live_env.py')
+        loaded = importlib.util.module_from_spec(spec)
+        sys.modules['_live_env'] = loaded
+        spec.loader.exec_module(loaded)
+    return loaded
 
-    In November 2026 NAOTA ran this suite inside its own container, whose environment pointed at
-    the real settings.json and carried the admin password, and one test overwrote the owner's
-    account. tests/python/_live_env.py strips those variables; see that file for the list.
+
+def child_env(base=None) -> dict:
+    """The environment each test file starts with: `base` (ours when omitted) minus anything that
+    leads to the live machine.
+
+    In November 2026 NAOTA ran this suite inside its own container. That environment pointed at
+    the real settings.json and held the admin password, and one test overwrote the owner's
+    account. tests/python/_live_env.py removes those variables; the list lives in that file.
     """
-    sys.path.insert(0, str(PY_DIR))
-    try:
-        import _live_env
-    finally:
-        sys.path.remove(str(PY_DIR))
-    env = _live_env.scrub(dict(os.environ if base is None else base))
+    source = os.environ if base is None else base
+    env = _live_env_module().scrub(dict(source))
     # No test may build a real judge, review, team or speech engine, including tests that never
     # import _paths.py. tests/python/test_t3_fix_judge_guard.py looks for these exact spellings.
     env.update(
@@ -105,24 +117,19 @@ def _remove_tree(folder) -> None:
     """Delete `folder` even when git left read-only objects in it (Windows); ignore what stays."""
 
     def make_writable_and_retry(remover, path, _error):
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(path, stat.S_IWRITE)
             remover(path)
-        except OSError:
-            pass
 
     folder = os.path.abspath(folder)
     # The \\?\ prefix lifts the 260 character limit; some tests build deeper trees on purpose.
     long_prefix = '\\\\?\\'
     if os.name == 'nt' and not folder.startswith(long_prefix):
         folder = long_prefix + folder
-    try:
-        if sys.version_info >= (3, 12):
-            shutil.rmtree(folder, onexc=make_writable_and_retry)
-        else:
-            shutil.rmtree(folder, onerror=make_writable_and_retry)
-    except OSError:
-        pass
+    # Python 3.12 renamed the error hook of rmtree from onerror to onexc.
+    hook_name = 'onexc' if sys.version_info >= (3, 12) else 'onerror'
+    with contextlib.suppress(OSError):
+        shutil.rmtree(folder, **{hook_name: make_writable_and_retry})
 
 
 def _kill_process_tree(process) -> None:
@@ -130,13 +137,11 @@ def _kill_process_tree(process) -> None:
 
     Killing only the parent leaves a grandchild holding the stdout pipe, and reading the output
     afterwards would hang just the same."""
-    try:
+    with contextlib.suppress(OSError):
         if os.name == 'nt':
             subprocess.run(['taskkill', '/T', '/F', '/PID', str(process.pid)], capture_output=True)
         else:
             os.killpg(process.pid, 9)
-    except OSError:
-        pass
     process.kill()
 
 
@@ -152,10 +157,9 @@ def _clean_up_temp(folder) -> None:
     for _attempt in range(3):
         _remove_tree(folder)
         if not os.path.exists(folder):
-            break
+            return
         time.sleep(0.5)
-    else:
-        _LEFTOVER_DIRS.append(folder)
+    _LEFTOVER_DIRS.append(folder)
 
 
 def _run_one(command, env, cwd=ROOT, limit_s=None):
@@ -194,10 +198,10 @@ def _run_one(command, env, cwd=ROOT, limit_s=None):
             exit_code = process.returncode
         except subprocess.TimeoutExpired:
             _kill_process_tree(process)
-            try:
+            stdout, stderr = '', ''
+            # Whatever the killed tree still wrote, if it lets go of the pipes within 30 s.
+            with contextlib.suppress(subprocess.TimeoutExpired):
                 stdout, stderr = process.communicate(timeout=30)
-            except subprocess.TimeoutExpired:
-                stdout, stderr = '', ''
             exit_code = _TIMED_OUT
             stderr = (stderr or '') + (
                 f'\nQUÁ GIỜ: chạy quá {limit_s} giây, đã dừng cả cây tiến trình.\n'
@@ -259,12 +263,15 @@ def chia_nhom(ten: list, so_nhom: int, giay: dict) -> list:
     empty list, a repeated name, an empty group, or groups whose union differs from the input
     are all ERRORS, never skipped quietly.
     """
-    if so_nhom < 1:
-        raise ValueError(f'số nhóm phải >= 1, nhận {so_nhom}')
-    if not ten:
-        raise ValueError('không tìm thấy test nào để chia nhóm')
-    if len(set(ten)) != len(ten):
-        raise ValueError('danh sách test có tên trùng')
+    # Checked in this order; the first one that applies is the error raised.
+    bad_input = (
+        (so_nhom < 1, f'số nhóm phải >= 1, nhận {so_nhom}'),
+        (not ten, 'không tìm thấy test nào để chia nhóm'),
+        (len(set(ten)) != len(ten), 'danh sách test có tên trùng'),
+    )
+    for applies, message in bad_input:
+        if applies:
+            raise ValueError(message)
     weight = _duration_estimator(giay)
 
     groups = [[] for _ in range(so_nhom)]
@@ -317,16 +324,12 @@ def doc_tham_so(args: list) -> dict:
             if name == '--shard':
                 options['shard'] = _parse_shard(value)
                 continue
-            key = name[2:]
-            options[key] = int(value)
-            if options[key] < 1:
+            number = int(value)
+            if number < 1:
                 raise ValueError(f'{name} phải >= 1')
-        elif arg == '-v':
-            options['ver'] = True
-        elif arg in ('--js', '--py'):
-            options[arg[2:]] = True
-        elif arg == '--update-timings':
-            options['update'] = True
+            options[name[2:]] = number
+        elif arg in _SWITCHES:
+            options[_SWITCHES[arg]] = True
         elif arg.startswith('-'):
             raise ValueError(f'không hiểu tham số {arg}')
         else:
@@ -339,12 +342,11 @@ def _collect(options: dict, python: str, node) -> list:
     found = []
     if not options['js']:
         found += [([python, str(path)], path.name) for path in sorted(PY_DIR.glob('test_*.py'))]
-    if not options['py']:
-        if node:
-            js_files = list(JS_DIR.glob('test_*.js')) + list(JS_DIR.glob('test_*.mjs'))
-            found += [([node, str(path)], path.name) for path in sorted(js_files)]
-        else:
-            print('BỎ QUA test JS: không tìm thấy node trong PATH')
+    if not options['py'] and not node:
+        print('BỎ QUA test JS: không tìm thấy node trong PATH')
+    elif not options['py']:
+        js_files = list(JS_DIR.glob('test_*.js')) + list(JS_DIR.glob('test_*.mjs'))
+        found += [([node, str(path)], path.name) for path in sorted(js_files)]
     wanted = [word.lower() for word in options['loc']]
     if wanted:
         found = [(cmd, name) for cmd, name in found if any(w in name.lower() for w in wanted)]
@@ -515,9 +517,9 @@ def main() -> int:
             if result.returncode == 0:
                 ra(f'  chạy lại một mình: ok   {name}  (đỏ khi chạy chung với file khác)')
                 rescued.append(name)
-            else:
-                ra(f'  chạy lại một mình: ĐỎ   {name}')
-                red_results.append((name, result))
+                continue
+            ra(f'  chạy lại một mình: ĐỎ   {name}')
+            red_results.append((name, result))
         do = [name for name in do if name not in rescued]
         red_results = [(name, result) for name, result in red_results if name not in rescued]
         # One output per file: the solo run was appended last, so it replaces the shared one.
@@ -553,10 +555,10 @@ def main() -> int:
             summary.write(
                 f'### Test{group_label}: {green}/{len(selected)} xanh trong {elapsed / 60:.1f} phút\n'
             )
-            for t in do:
-                summary.write(f'- ĐỎ `{t}`\n')
-            for name in rescued:
-                summary.write(f'- Xanh khi chạy một mình, đỏ khi chạy chung: `{name}`\n')
+            summary.writelines(f'- ĐỎ `{t}`\n' for t in do)
+            summary.writelines(
+                f'- Xanh khi chạy một mình, đỏ khi chạy chung: `{name}`\n' for name in rescued
+            )
     if do:
         ra("ĐỎ: " + ", ".join(do))
         ra('Chạy lại một cái để xem chi tiết:  python tests/run.py <tên> -v')

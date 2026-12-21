@@ -1,10 +1,10 @@
-"""OAuth start and callback for a custom MCP connection.
+"""Custom MCP connections: the OAuth start step and the OAuth callback.
 
-When the start step fails, the answer must name the auth mode that is really stored afterwards.
-The callback switches a connection on only when the sign-in link asked for it.
+If starting the sign-in fails, the reply has to report the auth mode that ends up saved.
+The callback only switches a connection on when the sign-in link requested that.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401
 import asyncio
 import os
 import tempfile
@@ -16,90 +16,88 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-mcp-oauth-')
 import main  # noqa: E402
 import mcp_store  # noqa: E402
 
+LOCAL_ORIGIN = SimpleNamespace(scheme='http', netloc='localhost:7777')
 
-class StartRequest:
-    """The few request attributes connect_oauth_start reads."""
 
-    url = SimpleNamespace(scheme='http', netloc='localhost:7777')
-    headers = {}
+def start_request(conn_id):
+    """A stand-in request carrying only what connect_oauth_start looks at."""
 
-    def __init__(self, conn_id):
-        self.conn_id = conn_id
+    async def read_body():
+        return {'id': conn_id}
 
-    async def json(self):
-        return {'id': self.conn_id}
+    return SimpleNamespace(url=LOCAL_ORIGIN, headers={}, json=read_body)
 
 
 def new_oauth_connection(label, url):
-    conn_id, error = mcp_store.add_connection(
+    created, problem = mcp_store.add_connection(
         'custom', {'label': label, 'url': url, 'auth': 'oauth'}
     )
-    assert not error
-    return conn_id
+    assert not problem
+    return created
 
 
-def stored_field(conn_id, key):
+def saved(conn_id, key):
     return mcp_store.get_connection(conn_id)[key]
 
 
 async def failed_start_reports_stored_mode():
-    # Without a token the connection drops back to header auth; with one it stays on oauth.
-    cases = ((False, 'header'), (True, 'oauth'))
-    for token_present, auth_after in cases:
+    # No token yet: the connection falls back to header auth. A token present: oauth is kept.
+    for has_token, expected_auth in ((False, 'header'), (True, 'oauth')):
         conn_id = new_oauth_connection('OAuth test', 'https://mcp.example/mcp')
-        start_refused = AsyncMock(return_value={'ok': False, 'error': 'authorization unavailable'})
+        refused = AsyncMock(return_value={'ok': False, 'error': 'authorization unavailable'})
+        token_state = {'connected': has_token}
         with (
-            patch.object(main.oauth_mcp, 'start_auth', start_refused),
-            patch.object(main.oauth_mcp, 'status', return_value={'connected': token_present}),
+            patch.object(main.oauth_mcp, 'start_auth', refused),
+            patch.object(main.oauth_mcp, 'status', return_value=token_state),
         ):
-            answer = await main.connect_oauth_start(StartRequest(conn_id))
-        assert answer['ok'] is False
-        assert answer['auth'] == auth_after, answer
-        assert stored_field(conn_id, 'auth') == auth_after
+            reply = await main.connect_oauth_start(start_request(conn_id))
+        assert reply['ok'] is False
+        assert reply['auth'] == expected_auth, reply
+        assert saved(conn_id, 'auth') == expected_auth
 
 
-async def finish_sign_in(callback_payload, notify_owner, more_patches=()):
-    """Drive connect_oauth_callback with the OAuth exchange and side effects stubbed out."""
+async def finish_sign_in(callback_result, notify_owner, more_patches=()):
+    """Run connect_oauth_callback with the token exchange and every side effect faked."""
     with (
-        patch.object(main.oauth_mcp, 'handle_callback', AsyncMock(return_value=callback_payload)),
+        patch.object(main.oauth_mcp, 'handle_callback', AsyncMock(return_value=callback_result)),
         patch.object(main.connect_health, 'check_by_id', AsyncMock(return_value={})),
         patch.object(main, '_write_codex_profile', lambda: None),
         patch.object(main, '_notify_owner', notify_owner),
     ):
-        for extra_patch in more_patches:
-            extra_patch.start()
+        for extra in more_patches:
+            extra.start()
         try:
             await main.connect_oauth_callback(state='s', code='c', error='', error_description='')
         finally:
-            for extra_patch in more_patches:
-                extra_patch.stop()
+            for extra in more_patches:
+                extra.stop()
 
 
 async def callback_enables_only_when_asked():
-    """A link sent from chat leaves the connection off until sign-in; the callback then turns it
-    on and reports back to that chat."""
+    """A link handed out in chat keeps the connection off until the sign-in completes; then the
+    callback enables it and tells that same chat."""
     conn_id = new_oauth_connection('Chat sign-in', 'https://mcp.example/a')
     mcp_store.update_connection(conn_id, {'enabled': False})
     notify_owner = AsyncMock()
-    tools_found = patch.object(
+    validation_ok = patch.object(
         main.mcp_hub, 'validate_connection', AsyncMock(return_value={'ok': True, 'tools': 3})
     )
-    follow_up = {'enable': True, 'chat': 'web:abc', 'brain': '/tmp/brain'}
+    after_sign_in = {'enable': True, 'chat': 'web:abc', 'brain': '/tmp/brain'}
     await finish_sign_in(
-        {'ok': True, 'conn_id': conn_id, 'after': follow_up, 'first_auth': False},
+        {'ok': True, 'conn_id': conn_id, 'after': after_sign_in, 'first_auth': False},
         notify_owner,
-        more_patches=(tools_found,),
+        more_patches=(validation_ok,),
     )
-    assert stored_field(conn_id, 'enabled') is True
+    assert saved(conn_id, 'enabled') is True
     assert (
         notify_owner.await_count == 1 and notify_owner.await_args.args[0] == 'web:abc'
     ), notify_owner.await_args
 
-    # No `after` block: a connection the owner turned off stays off after a fresh sign-in.
+    # Without an `after` block, a connection the owner switched off is left off on re-sign-in.
     mcp_store.update_connection(conn_id, {'enabled': False})
     notify_owner.reset_mock()
     await finish_sign_in({'ok': True, 'conn_id': conn_id, 'first_auth': False}, notify_owner)
-    assert stored_field(conn_id, 'enabled') is False
+    assert saved(conn_id, 'enabled') is False
     assert notify_owner.await_count == 0
 
 

@@ -33,6 +33,7 @@ copy that file and fill it with real questions and the facts a good answer has t
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import statistics
@@ -60,33 +61,31 @@ def fold(text: str) -> str:
 def score(answer: str, must: list, must_not: list) -> dict:
     """Coverage of the key facts, the facts missed, and the banned strings present."""
     haystack = fold(answer)
-    facts = must or []
-    missing = []
-    for fact in facts:
-        spellings = fact if isinstance(fact, list) else [fact]
-        if not any(fold(spelling) in haystack for spelling in spellings):
-            missing.append(spellings[0])
-    found = [banned for banned in (must_not or []) if banned and banned in answer]
-    coverage = round((len(facts) - len(missing)) / len(facts), 3) if facts else 1.0
-    return {'coverage': coverage, 'missing': missing, 'violations': found}
+    facts = [fact if isinstance(fact, list) else [fact] for fact in must or []]
+    # A fact counts when any one of its spellings shows up; a miss is named by its first one.
+    absent = [forms[0] for forms in facts if not any(fold(form) in haystack for form in forms)]
+    present = [banned for banned in (must_not or []) if banned and banned in answer]
+    coverage = round((len(facts) - len(absent)) / len(facts), 3) if facts else 1.0
+    return {'coverage': coverage, 'missing': absent, 'violations': present}
 
 
 def _cli_profile() -> dict:
-    """The Naota CLI profile picked by NAOTA_PROFILE or the config's default."""
+    """The Naota CLI profile picked by NAOTA_PROFILE or the config's default; {} if unreadable."""
+    config_file = Path.home() / '.naota' / 'config.json'
     try:
-        config = json.loads((Path.home() / '.naota' / 'config.json').read_text(encoding='utf-8'))
-        name = os.getenv('NAOTA_PROFILE') or config.get('default') or ''
-        return (config.get('profiles') or {}).get(name) or {}
+        config = json.loads(config_file.read_text(encoding='utf-8'))
+        chosen = os.getenv('NAOTA_PROFILE') or config.get('default') or ''
+        found = (config.get('profiles') or {}).get(chosen)
     except (OSError, ValueError):
-        return {}
+        found = None
+    return found or {}
 
 
 def profile(url: str, token: str) -> tuple[str, str]:
     """Pick URL and token from the flags, then NAOTA_URL/NAOTA_TOKEN, then the CLI profile."""
-    if not (url and token):
-        saved = _cli_profile()
-        url = url or os.getenv('NAOTA_URL') or saved.get('url') or ''
-        token = token or os.getenv('NAOTA_TOKEN') or saved.get('token') or ''
+    saved = {} if url and token else _cli_profile()
+    url = url or os.getenv('NAOTA_URL') or saved.get('url') or ''
+    token = token or os.getenv('NAOTA_TOKEN') or saved.get('token') or ''
     return url.rstrip('/'), token
 
 
@@ -104,29 +103,33 @@ class UsageWindow:
         return bool(self.path) and self.path.is_file()
 
     def start(self) -> None:
-        try:
-            self.offset = self.path.stat().st_size if self._exists() else 0
-        except OSError:
-            self.offset = 0
+        """Remember where the file ends now; later lines belong to this window."""
+        size = 0
+        if self._exists():
+            with contextlib.suppress(OSError):
+                size = self.path.stat().st_size
+        self.offset = size
 
-    def stop(self) -> tuple[int | None, int | None]:
-        if not self._exists():
-            return None, None
-        total_in = total_out = 0
+    def _appended(self) -> str | None:
         try:
             with self.path.open('rb') as handle:
                 handle.seek(self.offset)
-                appended = handle.read().decode('utf-8', 'replace')
+                return handle.read().decode('utf-8', 'replace')
         except OSError:
+            return None
+
+    def stop(self) -> tuple[int | None, int | None]:
+        """Input and output tokens of the events written since start(); None when unreadable."""
+        appended = self._appended() if self._exists() else None
+        if appended is None:
             return None, None
+        events = []
         for line in appended.splitlines():
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            total_in += int(event.get('in') or 0)
-            total_out += int(event.get('out') or 0)
-        return total_in, total_out
+            with contextlib.suppress(ValueError):
+                events.append(json.loads(line))
+        spent_in = sum(int(event.get('in') or 0) for event in events)
+        spent_out = sum(int(event.get('out') or 0) for event in events)
+        return spent_in, spent_out
 
 
 def _state_dir(args, url: str) -> Path | None:
@@ -176,6 +179,29 @@ def _report_line(row: dict) -> str:
     )
 
 
+def _one_try(ask, window: UsageWindow, task: dict, form: dict) -> dict:
+    """Ask once inside a usage window; the answer, its timing, its tokens and its score."""
+    window.start()
+    began = time.time()
+    body = ask(form)
+    seconds = round(time.time() - began, 1)
+    tokens_in, tokens_out = window.stop()
+    answer = str(body.get('text') or '')
+    attempt = {'ok': bool(body.get('ok', False)), 'seconds': seconds}
+    attempt.update(tokens_in=tokens_in, tokens_out=tokens_out, answer=answer)
+    attempt.update(score(answer, task.get('must'), task.get('must_not')))
+    return attempt
+
+
+def _selected_tasks(a) -> list:
+    spec = json.loads(Path(a.set).read_text(encoding='utf-8'))
+    every = spec.get('tasks') or []
+    if not a.only:
+        return list(every)
+    wanted = a.only.split(',')
+    return [task for task in every if task.get('id') in wanted]
+
+
 def run(a) -> int:
     # httpx lives in Naota's own venv; importing it here keeps `compare` usable anywhere.
     import httpx
@@ -187,48 +213,39 @@ def run(a) -> int:
             file=sys.stderr,
         )
         return 2
-    spec = json.loads(Path(a.set).read_text(encoding='utf-8'))
-    wanted = a.only.split(',') if a.only else None
-    tasks = [task for task in spec.get('tasks') or [] if wanted is None or task.get('id') in wanted]
+    tasks = _selected_tasks(a)
     window = UsageWindow(_state_dir(a, url))
     run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:4]
     headers = {'User-Agent': 'naota-quality-eval'}
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
+    headers.update({'Authorization': 'Bearer ' + token} if token else {})
     unknown = '' if window.path else ' (tokens unknown: Naota is not on this machine)'
     print(f'run {run_id}: {len(tasks)} tasks x {a.repeat} on {url}' + unknown)
-    results = []
+    rows = []
     with httpx.Client(timeout=a.timeout) as client:
+
+        def ask(form):
+            return _ask(client, httpx, url, headers, form)
+
         for task in tasks:
-            tries = []
-            for attempt in range(a.repeat):
-                form = {
-                    'message': task['ask'],
-                    'brain': a.brain,
-                    'session': f"eval-{run_id}-{task['id']}-{attempt}",
-                    'host': 'quality-eval',
-                }
-                window.start()
-                began = time.time()
-                body = _ask(client, httpx, url, headers, form)
-                seconds = round(time.time() - began, 1)
-                tokens_in, tokens_out = window.stop()
-                answer = str(body.get('text') or '')
-                tries.append(
+            session_prefix = f"eval-{run_id}-{task['id']}"
+            attempts = [
+                _one_try(
+                    ask,
+                    window,
+                    task,
                     {
-                        'ok': bool(body.get('ok', False)),
-                        'seconds': seconds,
-                        'tokens_in': tokens_in,
-                        'tokens_out': tokens_out,
-                        'answer': answer,
-                        **score(answer, task.get('must'), task.get('must_not')),
-                    }
+                        'message': task['ask'],
+                        'brain': a.brain,
+                        'session': f'{session_prefix}-{number}',
+                        'host': 'quality-eval',
+                    },
                 )
-            row = _summarize(task, tries)
-            results.append(row)
-            print(_report_line(row))
+                for number in range(a.repeat)
+            ]
+            rows.append(_summarize(task, attempts))
+            print(_report_line(rows[-1]))
     out = Path(a.out or f'quality-{run_id}.json')
-    document = {'run': run_id, 'url': url, 'set': str(a.set), 'repeat': a.repeat, 'tasks': results}
+    document = {'run': run_id, 'url': url, 'set': str(a.set), 'repeat': a.repeat, 'tasks': rows}
     out.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding='utf-8')
     print(f'written: {out}')
     return 0
@@ -263,6 +280,7 @@ def compare(a) -> int:
     for task in later_run['tasks']:
         earlier = by_id.get(task['id'])
         if not earlier:
+            # A task the earlier run never asked has nothing to compare with.
             continue
         coverage = f"{earlier['coverage']:.2f} -> {task['coverage']:.2f}"
         tokens = ''

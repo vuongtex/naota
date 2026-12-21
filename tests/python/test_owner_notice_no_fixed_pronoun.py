@@ -1,26 +1,23 @@
 """Server-built owner notices must not hardcode the Vietnamese first person "mình".
 
-Rule 9 of CLAUDE.md (set by the owner on 2026-09-14): the way Naota addresses someone follows
-that person, nothing is fixed. The model already respects a user who chose "em" or "anh", yet
-some text is put together by the server itself (a line under the answer, a push into the chat,
-an inbox entry) and it always said "mình", so it looked as if Naota had forgotten the choice.
-The 0.551.1 version of the background-job note read:
+CLAUDE.md rule 9 (the owner's call, 2026-09-14) says the way Naota addresses someone follows
+that person; nothing is fixed. The model already honours a user who picked "em" or "anh", but
+some text is assembled by the server alone (a line under the answer, a push into the chat, an
+inbox entry), and that text always said "mình", which made Naota look as if it had forgotten
+the choice. In 0.551.1 the background-job note opened with "Mình đang theo dõi việc chạy nền
+của lượt này:", listed the job (`java 300`) and closed with "Xong là mình tự báo về đây, không
+cần hỏi lại."
 
-    Mình đang theo dõi việc chạy nền của lượt này:
-    - `java 300`
+That note carries no pronoun any more. This file parses every module that used to hold such a
+line and fails on any string literal outside a docstring that says "mình". "một mình" (alone)
+is not the pronoun and is left out; comments never reach the AST. Model prompts that really
+need the word are listed in ALLOWED with a reason, and an ALLOWED entry that no string matches
+fails as well, so the exception list cannot rot.
 
-    Xong là mình tự báo về đây, không cần hỏi lại.
-
-That text no longer carries a pronoun. Here every module that once held such a line is parsed,
-and any string literal outside a docstring that says "mình" is a failure. "một mình" (alone) is
-not a pronoun and is skipped; comments are invisible to the AST anyway. Model prompts that do
-need the word sit in ALLOWED with a reason, and an ALLOWED entry nobody matches fails too, so
-the exception list stays honest.
-
-    python tests/python/test_owner_notice_no_fixed_pronoun.py      (offline, about a second)
+Offline, about a second: python tests/python/test_owner_notice_no_fixed_pronoun.py
 """
 
-from _paths import SERVER  # noqa: E402
+from _paths import SERVER
 import ast
 import os
 import re
@@ -33,14 +30,14 @@ failed_labels = []
 
 
 def report(label: str, ok: bool, detail='') -> None:
-    if ok:
+    if not ok:
+        print('FAIL ' + label + f'  {detail}')
+        failed_labels.append(label)
+    else:
         print('ok   ' + label)
-        return
-    print('FAIL ' + label + f'  {detail}')
-    failed_labels.append(label)
 
 
-# Every module that assembles text for the owner. A new one belongs in this tuple.
+# Each module that puts text together for the owner. Add new ones here.
 MODULES_TO_SCAN = (
     'main.py',
     'background_status.py',
@@ -49,55 +46,49 @@ MODULES_TO_SCAN = (
     'resonance.py',
 )
 
-# The pronoun itself; a lookbehind keeps "một mình" (alone) out.
+# The pronoun on its own; the lookbehind keeps "một mình" (alone) from matching.
 PRONOUN = re.compile(r'(?<!một )\bmình\b', re.IGNORECASE)
 
-# Accepted uses, keyed by (module, a snippet of the string). Only model prompts qualify.
+# Uses that are fine, keyed by (module, a piece of the string). Only model prompts get in.
 ALLOWED = {
-    ('main.py', 'kèm vai của mình'): (
-        'prompt for a team agent identity, reflexive use ("its role")'
-    ),
+    ('main.py', 'kèm vai của mình'): 'prompt for a team agent identity, reflexive use ("its role")',
     ('main.py', 'kết thúc phần của mình'): (
         'TEAM_GITHUB_NOTE prompt for team members, reflexive use ("their part")'
     ),
 }
 
 FORBIDDEN_DASHES = ('\u2014', '\u2013')
-DOC_OWNERS = (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+NODES_WITH_DOCSTRINGS = (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 
-def docstring_of(node):
-    """Return the leading string constant of a node body, if there is one."""
-    body = getattr(node, 'body', None)
-    if not body:
-        return None
-    first = body[0]
-    if not isinstance(first, ast.Expr):
-        return None
-    value = first.value
-    if isinstance(value, ast.Constant) and isinstance(value.value, str):
-        return value
+def is_text_constant(node):
+    return isinstance(node, ast.Constant) and isinstance(node.value, str)
+
+
+def leading_docstring(node):
+    """The string constant that opens `node`'s body, or None when the body starts otherwise."""
+    body = getattr(node, 'body', None) or [None]
+    opener = body[0]
+    if isinstance(opener, ast.Expr) and is_text_constant(opener.value):
+        return opener.value
     return None
 
 
-def docstring_ids(tree) -> set:
-    ids = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, DOC_OWNERS):
-            continue
-        doc = docstring_of(node)
-        if doc is not None:
-            ids.add(id(doc))
-    return ids
+def docstring_node_ids(parsed) -> set:
+    owners = (node for node in ast.walk(parsed) if isinstance(node, NODES_WITH_DOCSTRINGS))
+    docs = (leading_docstring(owner) for owner in owners)
+    return {id(doc) for doc in docs if doc is not None}
 
 
 def literal_strings(source: str):
-    """Each non-docstring string constant as (line, NFC text); f-string pieces count too."""
-    tree = ast.parse(source)
-    ignored = docstring_ids(tree)
-    for node in ast.walk(tree):
-        is_text = isinstance(node, ast.Constant) and isinstance(node.value, str)
-        if is_text and id(node) not in ignored:
+    """Yield (line, NFC text) for each string constant that is not a docstring.
+
+    Literal pieces of an f-string are constants too, so they are covered.
+    """
+    parsed = ast.parse(source)
+    skip = docstring_node_ids(parsed)
+    for node in ast.walk(parsed):
+        if is_text_constant(node) and id(node) not in skip:
             yield node.lineno, unicodedata.normalize('NFC', node.value)
 
 
@@ -109,111 +100,116 @@ def pronoun_free(text):
     return PRONOUN.search(text) is None
 
 
-# ---- Part 1: prove the scanner on a small hand-made module ---------------------------------
+# ---- Part 1: the scanner must behave on a tiny hand-written module -------------------------
 CANARY_MODULE = '''
-"""Module docstring: mình không tính."""
-def f(x):
-    """Docstring: mình không tính."""
-    # Comment: mình không tính.
-    a = "Mình đang theo dõi việc chạy nền của lượt này:"
-    b = f"\\nXong là mình tự báo về đây rồi làm tiếp: {x}"
-    c = "Bật AI tự vận hành nếu muốn nó chạy một mình."
-    d = "Đang theo dõi việc chạy nền của lượt này:"
-    return a, b, c, d
+"""Docstring of the module: mình ở đây không tính."""
+
+
+class Notes:
+    """Docstring of the class: mình cũng không tính."""
+
+    def build(self, job):
+        """Docstring of the method: mình vẫn không tính."""
+        # A comment: mình ở đây không tính.
+        old_opening = "Mình đang theo dõi việc chạy nền của lượt này:"
+        old_closing = f"\\nXong là mình tự báo về đây rồi làm tiếp: {job}"
+        alone = "Bật AI tự vận hành nếu muốn nó chạy một mình."
+        new_opening = "Đang theo dõi việc chạy nền của lượt này:"
+        return old_opening, old_closing, alone, new_opening
 '''
-canary_texts = [text for _line, text in strings_with_pronoun(CANARY_MODULE)]
+canary_hits = [text for _line, text in strings_with_pronoun(CANARY_MODULE)]
 report(
     'canary: the old job-tracking wording is flagged in a plain and an f-string',
-    len(canary_texts) == 2
-    and canary_texts[0].startswith('Mình đang')
-    and 'mình tự báo' in canary_texts[1],
-    canary_texts,
+    len(canary_hits) == 2
+    and canary_hits[0].startswith('Mình đang')
+    and 'mình tự báo' in canary_hits[1],
+    canary_hits,
 )
 report(
     "canary: docstrings, comments and 'một mình' stay unflagged",
-    not any(('không tính' in text) or ('một mình' in text) for text in canary_texts),
-    canary_texts,
+    not any('không tính' in text or 'một mình' in text for text in canary_hits),
+    canary_hits,
 )
 
 
-# ---- Part 2: scan the real server modules ---------------------------------------------------
-def allowed_keys_for(module, text):
-    return [key for key in ALLOWED if key[0] == module and key[1] in text]
+# ---- Part 2: the real server modules -------------------------------------------------------
+def allowances_matching(module, text):
+    return [entry for entry in ALLOWED if entry[0] == module and entry[1] in text]
 
 
-matched_allowances = set()
+used_allowances = set()
 for module in MODULES_TO_SCAN:
-    module_source = (SERVER / module).read_text(encoding='utf-8')
-    violations = []
-    for line, text in strings_with_pronoun(module_source):
-        keys = allowed_keys_for(module, text)
-        if keys:
-            matched_allowances.update(keys)
-            continue
-        violations.append(f'{module}:{line}: {text[:90]!r}')
+    offending = []
+    for line, text in strings_with_pronoun((SERVER / module).read_text(encoding='utf-8')):
+        allowances = allowances_matching(module, text)
+        if allowances:
+            used_allowances.update(allowances)
+        else:
+            offending.append(f'{module}:{line}: {text[:90]!r}')
     report(
         f"{module}: holds no hardcoded first-person 'mình' "
         '(write it without a pronoun, CLAUDE.md rule 9)',
-        not violations,
-        '\n      ' + '\n      '.join(violations),
+        not offending,
+        '\n      ' + '\n      '.join(offending),
     )
 
-stale_allowances = sorted(
+unused_allowances = sorted(
     f'{module}: {snippet!r}'
     for module, snippet in ALLOWED
-    if (module, snippet) not in matched_allowances
+    if (module, snippet) not in used_allowances
 )
 report(
     'each ALLOWED entry is still matched by some string (remove dead ones)',
-    not stale_allowances,
-    stale_allowances,
+    not unused_allowances,
+    unused_allowances,
 )
 
-# ---- Part 3: the reworded notices still say what they used to, in Vietnamese ----------------
-import localefmt  # noqa: E402
-import background_status  # noqa: E402
-import memory_receipt  # noqa: E402
-import workflow_chat  # noqa: E402
+# ---- Part 3: the reworded notices still carry their message, in Vietnamese -----------------
+from localefmt import bo_ngon_ngu_yeu_cau, dat_ngon_ngu_yeu_cau  # noqa: E402
+from background_status import promise_note  # noqa: E402
+from memory_receipt import claim_note  # noqa: E402
+from workflow_chat import tin_khong_chay  # noqa: E402
 
-vietnamese = localefmt.dat_ngon_ngu_yeu_cau('vi')
+language_token = dat_ngon_ngu_yeu_cau('vi')
 try:
-    promise_text = background_status.promise_note('off')
-    memory_text = memory_receipt.claim_note()
-    skipped_run_text = workflow_chat.tin_khong_chay('Viết bài')
+    promise_text = promise_note('off')
+    memory_text = claim_note()
+    skipped_run_text = tin_khong_chay('Viết bài')
 finally:
-    localefmt.bo_ngon_ngu_yeu_cau(vietnamese)
+    bo_ngon_ngu_yeu_cau(language_token)
 
 
-def has_all(text, *pieces):
+def contains_every(text, *pieces):
     return all(piece in text for piece in pieces)
 
 
 report(
     'promise note: pronoun-free, still says nothing was queued and how to answer',
     pronoun_free(promise_text)
-    and has_all(promise_text, 'KHÔNG đặt việc nền nào', 'làm luôn', 'giao việc nền'),
+    and contains_every(promise_text, 'KHÔNG đặt việc nền nào', 'làm luôn', 'giao việc nền'),
     promise_text,
 )
 report(
     'memory claim note: pronoun-free, still says memory stayed the same',
-    pronoun_free(memory_text) and has_all(memory_text, 'không đổi gì', 'nhớ giúp'),
+    pronoun_free(memory_text) and contains_every(memory_text, 'không đổi gì', 'nhớ giúp'),
     memory_text,
 )
 report(
     'workflow skipped-run line: pronoun-free, still says it replied rather than ran',
-    pronoun_free(skipped_run_text) and has_all(skipped_run_text, 'trả lời thay vì chạy', 'chạy:'),
+    pronoun_free(skipped_run_text)
+    and contains_every(skipped_run_text, 'trả lời thay vì chạy', 'chạy:'),
     skipped_run_text,
 )
 
-server_main = (SERVER / 'main.py').read_text(encoding='utf-8')
+main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
 report(
     'job-tracking line in main.py opens without a pronoun',
-    'return f"Đang theo dõi việc chạy nền của lượt này:\\n{listing}' in server_main,
+    'return f"Đang theo dõi việc chạy nền của lượt này:\\n{listing}' in main_source,
 )
-reworded = (promise_text, memory_text, skipped_run_text)
+reworded_notices = (promise_text, memory_text, skipped_run_text)
 report(
     'the reworded notices carry no em dash and no en dash',
-    not any(dash in text for text in reworded for dash in FORBIDDEN_DASHES),
+    not any(dash in notice for notice in reworded_notices for dash in FORBIDDEN_DASHES),
 )
 
 if failed_labels:

@@ -1,12 +1,12 @@
-"""Team chat T4: tools/team_perf_bench.py still runs end to end.
+"""Team chat T4: tools/team_perf_bench.py still runs from start to finish.
 
-python tests/run.py team_perf_bench -v
+Run with: python tests/run.py team_perf_bench -v
 
-A smoke run on tiny numbers (2 teams, 40 messages, 2 runs). The timings it writes are not judged
-here; only the shape of the report is.
+This is a smoke run with tiny sizes (2 teams, 40 messages, 2 runs). The timings in the report are
+not judged; only its shape is.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT
 import json
 import subprocess
 import sys
@@ -20,22 +20,34 @@ failures = []
 
 
 def check(name, cond, extra=''):
-    detail = f'  {str(extra)[:400]}' if extra and not cond else ''
-    print(f"{'ok   ' if cond else 'FAIL '}{name}{detail}")
+    line = ('ok   ' if cond else 'FAIL ') + name
     if not cond:
         failures.append(name)
+        if extra:
+            line += f'  {str(extra)[:400]}'
+    print(line)
 
 
-report_path = Path(tempfile.mkdtemp(prefix='team-bench-')) / 'r.json'
-command = [sys.executable, '-X', 'utf8', str(ROOT / 'tools' / 'team_perf_bench.py')]
-for flag, value in BENCH_ARGS.items():
-    command += [flag, value]
-command += ['--out', str(report_path)]
-bench = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=600)
+def run_bench(report_path):
+    command = [sys.executable, '-X', 'utf8', str(ROOT / 'tools' / 'team_perf_bench.py')]
+    for flag, value in BENCH_ARGS.items():
+        command.extend((flag, value))
+    command.extend(('--out', str(report_path)))
+    return subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=600)
 
+
+def has_median_and_p95(timing):
+    return 'median_ms' in timing and 'p95_ms' in timing
+
+
+report_file = Path(tempfile.mkdtemp(prefix='team-bench-')) / 'r.json'
+bench = run_bench(report_file)
 check('script đo chạy xong', bench.returncode == 0, bench.stderr[-800:])
-report = json.loads(report_path.read_text(encoding='utf-8')) if report_path.is_file() else {}
-routes = report.get('routes', {})
+
+report = {}
+if report_file.is_file():
+    report = json.loads(report_file.read_text(encoding='utf-8'))
+timings = report.get('routes', {})
 check(
     'ghi rõ là số đo API phía server trên máy local, kèm máy đo',
     report.get('kind') == 'api_server_side_local'
@@ -45,10 +57,9 @@ check(
 )
 check(
     'đo đủ các route nhóm, có trung vị và p95',
-    TEAM_ROUTES <= set(routes)
-    and all('median_ms' in timing and 'p95_ms' in timing for timing in routes.values()),
+    TEAM_ROUTES <= set(timings) and all(has_median_and_p95(t) for t in timings.values()),
     report.get('routes'),
 )
-first_load = report.get('open_team_loads', {})
-check('mở nhóm chỉ tải trang đầu', first_load.get('messages') == 20, report.get('open_team_loads'))
+open_team = report.get('open_team_loads', {})
+check('mở nhóm chỉ tải trang đầu', open_team.get('messages') == 20, report.get('open_team_loads'))
 raise SystemExit(1 if failures else 0)

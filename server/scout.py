@@ -26,6 +26,7 @@ import os
 import secrets
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 
 import turn_context
 
@@ -116,25 +117,25 @@ def enabled() -> bool:
 
 def _settings_flag():
     """The saved `mcp.scout` value; True when settings cannot be read."""
-    try:
+    # Any failure while loading or reading settings counts as "not switched off".
+    with suppress(Exception):
         import config  # late import: config pulls in a lot at module load
 
         return (config.read_settings().get('mcp') or {}).get('scout', True)
-    except Exception:  # noqa: BLE001
-        return True
+    return True
 
 
 def available() -> bool:
-    return enabled() if _runner is not None else False
+    """True when the host installed a runner and scouts are switched on."""
+    return _runner is not None and enabled()
 
 
 def _clamped_env(name: str, default: int, low: int, high: int) -> int:
-    raw = os.getenv(name, '') or default
-    try:
-        value = int(raw)
-    except (TypeError, ValueError):
-        return default
-    return min(high, max(low, value))
+    """Integer environment setting kept within [low, high]; `default` when unset or unreadable."""
+    setting = os.getenv(name, '') or default
+    with suppress(TypeError, ValueError):
+        return max(low, min(high, int(setting)))
+    return default
 
 
 def wall_seconds() -> int:
@@ -166,12 +167,12 @@ def build_prompt(task: str) -> str:
 
 def _fit_answer(text: str, scope: str) -> str:
     """Keep the report within ANSWER_CHARS; an oversized one is stored and shown as a preview."""
-    if len(text) <= ANSWER_CHARS:
-        return text
-    preview = _stored_preview(text, scope)
-    if preview:
-        return preview
-    # No store available: cut at a line break when one sits in the second half of the budget.
+    fits = len(text) <= ANSWER_CHARS
+    return text if fits else (_stored_preview(text, scope) or _cut_at_line(text))
+
+
+def _cut_at_line(text: str) -> str:
+    """No store available: cut at a line break when one sits in the second half of the budget."""
     newline_at = text.rfind('\n', 0, ANSWER_CHARS)
     keep = newline_at if newline_at > ANSWER_CHARS // 2 else ANSWER_CHARS
     return text[:keep] + '\n[report cut here: it was longer than the limit]'
@@ -179,30 +180,34 @@ def _fit_answer(text: str, scope: str) -> str:
 
 def _stored_preview(text: str, scope: str) -> str:
     """Store the full report and return a preview that names its reference ('' on any failure)."""
-    try:
-        import tool_result_shaper
-        import tool_result_store
+    with suppress(Exception):
+        from tool_result_shaper import build_text_preview
+        from tool_result_store import put
 
-        ref = tool_result_store.put(text, scope=scope, tool=TOOL, kind='text')
-        return tool_result_shaper.build_text_preview(text, ref, ANSWER_CHARS) if ref else ''
-    except Exception:  # noqa: BLE001
-        return ''
+        ref = put(text, scope=scope, tool=TOOL, kind='text')
+        return build_text_preview(text, ref, ANSWER_CHARS) if ref else ''
+    return ''
+
+
+_TOO_SHORT = (
+    'ERROR: `task` is too short. The scout knows nothing about this conversation: '
+    'say which source, the exact period and what to return.'
+)
 
 
 def _refusal(task: str) -> str:
     """Why this scout must not start, or '' when it may."""
     if len(task) < MIN_TASK_CHARS:
-        return (
-            'ERROR: `task` is too short. The scout knows nothing about this conversation: '
-            'say which source, the exact period and what to return.'
-        )
+        return _TOO_SHORT
     if not available():
-        return _do_it_yourself('scouts are switched off on this install')
-    if in_scout():
-        return _do_it_yourself('a scout cannot send another scout')
-    if max_parallel() <= _active:
-        return _do_it_yourself(f'{_active} scouts are already running')
-    return ''
+        why = 'scouts are switched off on this install'
+    elif in_scout():
+        why = 'a scout cannot send another scout'
+    elif _active >= max_parallel():
+        why = f'{_active} scouts are already running'
+    else:
+        return ''
+    return _do_it_yourself(why)
 
 
 def _header(report: dict, seconds: int) -> str:

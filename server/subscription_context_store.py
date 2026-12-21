@@ -1,10 +1,9 @@
-"""How much input the most recent model request of a native thread really carried (Codex app-server).
+"""Measured input size of the latest model request on a native (Codex app-server) thread.
 
-This lives in a small table of its own rather than in a new `sessions` column, which leaves the chat
-schema untouched. Rows come only from an actual measurement of one request: the older per-turn totals
-in `sessions.last_input_tokens` are never copied in. When the native thread a row belongs to is
-replaced or dropped, the row is deleted too, so a figure never survives its thread.
-"""
+The figure sits in its own small table so the `sessions` schema stays as it is. A row is written
+only from a real per-request measurement, never copied from the per-turn totals kept in
+`sessions.last_input_tokens`, and it is removed whenever its native thread is swapped or dropped,
+so no number outlives the thread it describes."""
 
 from __future__ import annotations
 
@@ -17,14 +16,14 @@ _CREATE = (
     ' input_tokens INTEGER NOT NULL DEFAULT 0)'
 )
 
-
-def migrate(connection):
-    """Create the table when it is not there yet; an existing table is left as it is."""
-    connection.execute(_CREATE)
+_DELETE_ONE = f'DELETE FROM {_TABLE} WHERE provider=? AND session_id=?'
 
 
-def clear(connection, session_id, provider):
-    """Forget the measurement one provider stored for one session."""
-    connection.execute(
-        f'DELETE FROM {_TABLE} WHERE provider=? AND session_id=?', (provider, session_id)
-    )
+def migrate(db):
+    """Make sure the table exists; a table that is already there is not touched."""
+    db.execute(_CREATE)
+
+
+def clear(db, session_id, provider):
+    """Drop what `provider` measured for `session_id`, if anything."""
+    db.execute(_DELETE_ONE, (provider, session_id))

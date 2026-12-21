@@ -1,19 +1,21 @@
-"""Agent plus skill bundles (M6): the manifest checks of A04 and the attribution labels of Q06/Q07,
-then the service that applies both halves together and takes both down together."""
+"""M6 bundles of an agent procedure plus a skill: the A04 manifest checks and the Q06/Q07
+attribution labels, then the service that switches both halves on together and off together."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401  (puts server/ on sys.path)
 
 import sqlite3
 import time
 import unittest
 from contextlib import closing
-from unittest.mock import patch
+from unittest import mock
 
-import improvement_bundle as B
-import improvement_store as IM
-import test_improvement_activation as activation_base
-import test_improvement_agent_procedures as procedure_base
+import improvement_bundle
+import improvement_store
+import test_improvement_activation as activation_tests
+import test_improvement_agent_procedures as procedure_tests
 
+ConflictError = improvement_store.ConflictError
+PROCEDURE_TEXT = procedure_tests.PROCEDURE
 PROCEDURE_ID = 'iap_' + 'a' * 32
 SKILL_MEMBER = {'key': 'skill', 'kind': 'skill', 'candidate_id': 'candidate-one'}
 PROCEDURE_MEMBER = {
@@ -23,7 +25,7 @@ PROCEDURE_MEMBER = {
     'surfaces': ['dm'],
 }
 FAR_FUTURE = 10**10
-# Bundle tables the M6 step creates; dropping them rolls the store back to version 14.
+# The tables added from the M6 step on; dropping them takes the store back to version 14.
 BUNDLE_ERA_TABLES = (
     'improvement_imports',
     'improvement_refinements',
@@ -35,96 +37,103 @@ BUNDLE_ERA_TABLES = (
 )
 
 
-def manifest(**changes):
-    """A valid two-member manifest for `ke-toan`, with any top-level field overridden."""
-    draft = {
+def manifest(**overrides):
+    """A valid two member manifest for `ke-toan`; keyword arguments replace top level fields."""
+    return {
         'agent': 'ke-toan',
         'members': [dict(SKILL_MEMBER), dict(PROCEDURE_MEMBER)],
         'depends_on': {'procedure': ['skill']},
+        **overrides,
     }
-    draft.update(changes)
-    return draft
 
 
-def with_procedure(**changes):
-    """Manifest whose procedure member has the given fields changed."""
-    return manifest(members=[SKILL_MEMBER, {**PROCEDURE_MEMBER, **changes}])
+def with_procedure(**fields):
+    """The standard manifest with some fields of its procedure member replaced."""
+    return manifest(members=[SKILL_MEMBER, {**PROCEDURE_MEMBER, **fields}])
 
 
 def interaction(agent_only, skill_only, combined):
-    arms = {'agent_only': agent_only, 'skill_only': skill_only, 'combined': combined}
-    return B.attribution(arms)['interaction']
+    labels = improvement_bundle.attribution(
+        {'agent_only': agent_only, 'skill_only': skill_only, 'combined': combined}
+    )
+    return labels['interaction']
+
+
+def kinds_to_pointers(bundle):
+    return {member['kind']: member['pointer_id'] for member in bundle['members']}
 
 
 class ManifestTests(unittest.TestCase):
     def test_members_are_ordered_after_what_they_depend_on(self):
-        self.assertEqual(B.validate(manifest())['order'], ['skill', 'procedure'])
-        unordered = B.validate(manifest(depends_on={}))
+        ordered = improvement_bundle.validate(manifest())
+        self.assertEqual(ordered['order'], ['skill', 'procedure'])
+        unordered = improvement_bundle.validate(manifest(depends_on={}))
         self.assertEqual(unordered['order'], ['procedure', 'skill'])
 
     def test_bad_manifests_are_refused_with_their_reason(self):
-        refusals = {
+        repeated_kind = {**SKILL_MEMBER, 'key': 'skill2'}
+        bad_by_reason = {
             'bundle_dependency_cycle': manifest(
                 depends_on={'procedure': ['skill'], 'skill': ['procedure']}
             ),
             'bundle_dependency_unknown': manifest(depends_on={'procedure': ['helper']}),
             'bundle_needs_two_members': manifest(members=[SKILL_MEMBER]),
-            'bundle_member_kind_repeated': manifest(
-                members=[SKILL_MEMBER, {**SKILL_MEMBER, 'key': 'skill2'}]
-            ),
+            'bundle_member_kind_repeated': manifest(members=[SKILL_MEMBER, repeated_kind]),
             'bundle_surface_not_covered': with_procedure(surfaces=['dm', 'team']),
             'invalid_bundle_member': with_procedure(procedure_id='../x'),
             'invalid_bundle_manifest': {**manifest(), 'extra': 1},
             'invalid_agent_surfaces': with_procedure(surfaces=[]),
         }
-        for reason, draft in refusals.items():
-            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
-                B.validate(draft)
-        # A member may not carry fields of its own, a helper path for instance.
-        with_path = manifest(members=[{**SKILL_MEMBER, 'path': 'skills/x'}, PROCEDURE_MEMBER])
+        for expected, draft in bad_by_reason.items():
+            with self.subTest(reason=expected), self.assertRaisesRegex(ValueError, expected):
+                improvement_bundle.validate(draft)
+        # Members carry no extra fields of their own, a helper path for example.
+        pathed_skill = {**SKILL_MEMBER, 'path': 'skills/x'}
         with self.assertRaisesRegex(ValueError, 'invalid_bundle_member'):
-            B.validate(with_path)
+            improvement_bundle.validate(manifest(members=[pathed_skill, PROCEDURE_MEMBER]))
 
 
 class AttributionTests(unittest.TestCase):
     def test_a_combined_arm_alone_cannot_split_the_credit(self):
-        expected = {
-            'bundle': 'win',
-            'agent': 'confounded',
-            'skill': 'confounded',
-            'interaction': 'not_measured',
-        }
-        self.assertEqual(B.attribution({'combined': 'win'}), expected)
+        self.assertEqual(
+            improvement_bundle.attribution({'combined': 'win'}),
+            {
+                'bundle': 'win',
+                'agent': 'confounded',
+                'skill': 'confounded',
+                'interaction': 'not_measured',
+            },
+        )
 
     def test_interaction_is_read_from_the_combined_arm_itself(self):
         self.assertEqual(interaction('win', 'win', 'loss'), 'conflict')
         self.assertEqual(interaction('tie', 'tie', 'win'), 'synergy')
         self.assertEqual(interaction('win', 'tie', 'win'), 'consistent')
         self.assertEqual(interaction('unknown', 'win', 'win'), 'unknown')
-        for arms in ({}, {'combined': 'great'}, {'combined': 'win', 'helper_only': 'win'}):
+        unusable = ({}, {'combined': 'great'}, {'combined': 'win', 'helper_only': 'win'})
+        for arms in unusable:
             with self.assertRaises(ValueError):
-                B.attribution(arms)
+                improvement_bundle.attribution(arms)
 
 
-class BundleServiceTests(procedure_base.AgentProcedureBase):
+class BundleServiceTests(procedure_tests.AgentProcedureBase):
     def setUp(self):
         super().setUp()
-        self.bundles = B.Bundles(self.assets, activations=self.activations, procedures=self.service)
+        self.bundles = improvement_bundle.Bundles(
+            self.assets, activations=self.activations, procedures=self.service
+        )
         self.procedure = self.stage()
 
-    def manifest(self):
+    def bundle_manifest(self):
         skill = {'key': 'skill', 'kind': 'skill', 'candidate_id': self.candidate['candidate_id']}
-        procedure = {
-            'key': 'procedure',
-            'kind': 'procedure',
-            'procedure_id': self.procedure['procedure_id'],
-            'surfaces': ['dm'],
-        }
+        staged_id = self.procedure['procedure_id']
+        procedure = {**PROCEDURE_MEMBER, 'procedure_id': staged_id, 'surfaces': ['dm']}
         return {'members': [skill, procedure], 'depends_on': {'procedure': ['skill']}}
 
     def apply(self, key='bundle-apply', confirmed=True):
+        draft = self.bundle_manifest()
         return self.bundles.apply(
-            self.owner, 'ke-toan', self.manifest(), owner_confirmed=confirmed, event_key=key
+            self.owner, 'ke-toan', draft, owner_confirmed=confirmed, event_key=key
         )
 
     def revert(self, bundle, generation, key):
@@ -132,265 +141,267 @@ class BundleServiceTests(procedure_base.AgentProcedureBase):
             self.owner, bundle['bundle_id'], expected_generation=generation, event_key=key
         )
 
-    def skill_seen(self):
-        return activation_base.ActivationBase.seen(self, 'ke-toan')
+    def served_skill(self):
+        return activation_tests.ActivationBase.seen(self, 'ke-toan')
 
-    def procedure_seen(self, skill_served=True, session_created_at=None):
-        import improvement_agent as AG
+    def served_procedure(self, skill_served=True, session_created_at=None):
+        import improvement_agent
 
-        definition, memory = self.files['ke-toan']
-        return AG.effective_procedure(
+        agent_text, memory_text = self.files['ke-toan']
+        return improvement_agent.effective_procedure(
             self.root,
             self.keys['ke-toan'],
             'dm',
-            agent_text=definition,
-            memory_text=memory,
+            agent_text=agent_text,
+            memory_text=memory_text,
             skill_served=skill_served,
             session_created_at=session_created_at,
         )
 
-    def both_canonical(self):
-        self.assertEqual(self.skill_seen(), self.canonical)
-        self.assertEqual(self.procedure_seen(), '')
+    def assert_both_canonical(self):
+        self.assertEqual(self.served_skill(), self.canonical)
+        self.assertEqual(self.served_procedure(), '')
 
-    def none_active(self, rows):
-        return all(row['state'] != 'active' for row in rows)
+    def nothing_active(self, rows):
+        return not any(row['state'] == 'active' for row in rows)
+
+    def latest_state(self, rows):
+        return rows[0]['state']
 
     def test_both_halves_go_live_together_and_leave_together(self):
         with self.assertRaisesRegex(PermissionError, 'confirmation'):
             self.apply(confirmed=False)
-        bundle = self.apply()
-        self.assertEqual((bundle['state'], bundle['evidence_level']), ('active', 'manual_trial'))
-        kinds = sorted(member['kind'] for member in bundle['members'])
-        self.assertEqual(kinds, ['procedure', 'skill'])
-        # The same event key hands back the same bundle.
-        self.assertEqual(self.apply(), bundle)
-        self.assertEqual(self.skill_seen(), self.overlay())
-        self.assertIn(procedure_base.PROCEDURE, self.procedure_seen())
+        live = self.apply()
+        self.assertEqual((live['state'], live['evidence_level']), ('active', 'manual_trial'))
+        member_kinds = sorted(member['kind'] for member in live['members'])
+        self.assertEqual(member_kinds, ['procedure', 'skill'])
+        # Repeating the event key returns the very same bundle.
+        self.assertEqual(self.apply(), live)
+        self.assertEqual(self.served_skill(), self.overlay())
+        self.assertIn(PROCEDURE_TEXT, self.served_procedure())
         self.assertEqual(self.skill.read_bytes(), self.canonical)
-        with self.assertRaisesRegex(IM.ConflictError, 'stale'):
-            self.revert(bundle, 1, 'bundle-revert-stale')
-        reverted = self.revert(bundle, bundle['generation'], 'bundle-revert')
-        self.assertEqual(reverted['state'], 'reverted')
-        self.both_canonical()
-        self.assertEqual(self.service.overlays(self.owner)[0]['state'], 'reverted')
+        with self.assertRaisesRegex(ConflictError, 'stale'):
+            self.revert(live, 1, 'bundle-revert-stale')
+        undone = self.revert(live, live['generation'], 'bundle-revert')
+        self.assertEqual(undone['state'], 'reverted')
+        self.assert_both_canonical()
+        self.assertEqual(self.latest_state(self.service.overlays(self.owner)), 'reverted')
 
     def test_reverting_one_member_retires_the_bundle(self):
-        bundle = self.apply()
-        pointers = {member['kind']: member['pointer_id'] for member in bundle['members']}
+        live = self.apply()
+        pointer = kinds_to_pointers(live)
         self.service.revert(
-            self.owner, pointers['procedure'], expected_generation=1, event_key='member-revert'
+            self.owner, pointer['procedure'], expected_generation=1, event_key='member-revert'
         )
-        # Read time already drops the skill half, before any reconcile has run.
-        self.assertEqual(self.skill_seen(), self.canonical)
+        # The skill half disappears at read time already, before reconcile has had a chance.
+        self.assertEqual(self.served_skill(), self.canonical)
+        retired = self.bundles.reconcile(self.owner)
         self.assertEqual(
-            self.bundles.reconcile(self.owner),
-            [{'bundle_id': bundle['bundle_id'], 'reason': 'member_unavailable'}],
+            retired, [{'bundle_id': live['bundle_id'], 'reason': 'member_unavailable'}]
         )
+        state_sql = 'SELECT state FROM improvement_activations WHERE id=?'
         with closing(sqlite3.connect(self.store.path)) as db:
-            state = db.execute(
-                'SELECT state FROM improvement_activations WHERE id=?', (pointers['skill'],)
-            ).fetchone()[0]
-            self.assertEqual(state, 'reverted')
+            (skill_state,) = db.execute(state_sql, (pointer['skill'],)).fetchone()
+            self.assertEqual(skill_state, 'reverted')
 
     def test_owner_edit_to_the_skill_hides_the_procedure(self):
         bundle_id = self.apply()['bundle_id']
         self.skill.write_bytes(self.canonical + b'\nOwner edit.\n')
-        self.assertEqual(self.procedure_seen(), '')
-        self.assertEqual(
-            self.bundles.reconcile(self.owner),
-            [{'bundle_id': bundle_id, 'reason': 'member_unavailable'}],
-        )
-        # Writing the old bytes back does not bring the bundle back by itself.
+        self.assertEqual(self.served_procedure(), '')
+        retired = self.bundles.reconcile(self.owner)
+        self.assertEqual(retired, [{'bundle_id': bundle_id, 'reason': 'member_unavailable'}])
+        # Putting the old bytes back does not revive the bundle on its own.
         self.skill.write_bytes(self.canonical)
-        self.both_canonical()
+        self.assert_both_canonical()
 
     def test_procedure_is_served_only_alongside_its_skill(self):
         self.apply()
-        # Channels that never read the skill (Telegram, CLI, native-skill engines) skip both halves.
-        self.assertEqual(self.procedure_seen(skill_served=False), '')
-        # The skill half reaches every new turn, so old sessions are not held to the old prompt.
-        self.assertIn(procedure_base.PROCEDURE, self.procedure_seen(session_created_at=1.0))
+        # Channels that never load the skill (Telegram, CLI, native-skill engines) get neither half.
+        self.assertEqual(self.served_procedure(skill_served=False), '')
+        # Every new turn gets the skill half, so older sessions are not pinned to the old prompt.
+        self.assertIn(PROCEDURE_TEXT, self.served_procedure(session_created_at=1.0))
 
     def test_revoking_the_edit_authority_hides_the_procedure(self):
-        from improvement_candidate_records import CandidateRecords
+        import improvement_candidate_records
 
         bundle_id = self.apply()['bundle_id']
+        authority_sql = 'SELECT id FROM improvement_candidate_authorities WHERE candidate_id=?'
+        grant_sql = (
+            'SELECT generation FROM improvement_candidate_authority_grants WHERE authority_id=?'
+        )
         with closing(sqlite3.connect(self.store.path)) as db:
-            authority = db.execute(
-                'SELECT id FROM improvement_candidate_authorities WHERE candidate_id=?',
-                (self.candidate['candidate_id'],),
-            ).fetchone()[0]
-            generation = db.execute(
-                'SELECT generation FROM improvement_candidate_authority_grants '
-                'WHERE authority_id=?',
-                (authority,),
-            ).fetchone()[0]
-        CandidateRecords(self.assets).revoke_authority(
+            (authority,) = db.execute(authority_sql, (self.candidate['candidate_id'],)).fetchone()
+            (generation,) = db.execute(grant_sql, (authority,)).fetchone()
+        records = improvement_candidate_records.CandidateRecords(self.assets)
+        records.revoke_authority(
             self.owner, authority, expected_generation=generation, event_key='revoke-authority'
         )
-        self.assertEqual(self.skill_seen(), self.canonical)
-        self.assertEqual(self.procedure_seen(), '')
+        self.assertEqual(self.served_skill(), self.canonical)
+        self.assertEqual(self.served_procedure(), '')
         self.assertEqual(self.bundles.reconcile(self.owner)[0]['bundle_id'], bundle_id)
 
     def test_member_pointers_left_behind_are_swept_back(self):
-        bundle = self.apply()
-        pointers = {member['kind']: member['pointer_id'] for member in bundle['members']}
-        # Simulate a crash or error that leaves the members where they were.
-        with patch.object(B.Bundles, '_revert_all', return_value=False):
-            self.revert(bundle, bundle['generation'], 'bundle-revert-strand')
-        # The skill may be reverted on its own again ...
-        self.assertEqual(self.bundles.member_of(self.owner, 'skill', pointers['skill']), '')
-        # ... but neither half is served without the bundle.
-        self.both_canonical()
+        live = self.apply()
+        pointer = kinds_to_pointers(live)
+        # Stand in for a crash or an error that leaves both members in place.
+        with mock.patch.object(improvement_bundle.Bundles, '_revert_all', return_value=False):
+            self.revert(live, live['generation'], 'bundle-revert-strand')
+        # The skill can be reverted on its own again ...
+        self.assertEqual(self.bundles.member_of(self.owner, 'skill', pointer['skill']), '')
+        # ... and neither half is served once the bundle is gone.
+        self.assert_both_canonical()
         self.bundles.reconcile(self.owner)
-        self.assertEqual(self.activations.list(self.owner)[0]['state'], 'reverted')
-        self.assertEqual(self.service.overlays(self.owner)[0]['state'], 'reverted')
+        self.assertEqual(self.latest_state(self.activations.list(self.owner)), 'reverted')
+        self.assertEqual(self.latest_state(self.service.overlays(self.owner)), 'reverted')
 
     def test_reconcile_taking_over_a_stuck_apply_wins_alone(self):
-        real_apply_member = B.Bundles._apply_member
+        apply_member = improvement_bundle.Bundles._apply_member
         takeovers = []
 
-        def stall_after_skill(service, principal, bundle_id, agent_slug, clean, member_key):
-            real_apply_member(service, principal, bundle_id, agent_slug, clean, member_key)
+        def hang_after_skill(service, principal, bundle_id, agent_slug, clean, member_key):
+            apply_member(service, principal, bundle_id, agent_slug, clean, member_key)
             if member_key == 'skill':
-                # Pretend the apply has hung for ages, so the reconcile below claims it.
+                # Make the apply look stuck for ages, so the reconcile below takes it over.
                 service.clock = lambda: FAR_FUTURE
                 takeovers.append(self.bundles.reconcile(self.owner))
 
         self.bundles.clock = time.time
-        stalled = patch.object(B.Bundles, '_apply_member', stall_after_skill)
-        with stalled, self.assertRaisesRegex(IM.ConflictError, 'interrupted'):
+        hanging = mock.patch.object(improvement_bundle.Bundles, '_apply_member', hang_after_skill)
+        with hanging, self.assertRaisesRegex(ConflictError, 'interrupted'):
             self.apply()
         self.assertEqual(takeovers[0][0]['reason'], 'interrupted')
-        self.assertEqual(self.bundles.list(self.owner)[0]['state'], 'failed')
-        self.both_canonical()
-        self.assertTrue(self.none_active(self.activations.list(self.owner)))
-        self.assertTrue(self.none_active(self.service.overlays(self.owner)))
+        self.assertEqual(self.latest_state(self.bundles.list(self.owner)), 'failed')
+        self.assert_both_canonical()
+        self.assertTrue(self.nothing_active(self.activations.list(self.owner)))
+        self.assertTrue(self.nothing_active(self.service.overlays(self.owner)))
 
     def test_a_failing_member_rolls_the_rest_back(self):
-        standalone = self.stage(procedure_base.PROCEDURE + ' Them buoc.', key='stage-standalone')
+        on_team = self.stage(PROCEDURE_TEXT + ' Them buoc.', key='stage-standalone')
         self.service.apply(
             self.owner,
-            standalone['procedure_id'],
+            on_team['procedure_id'],
             ['team'],
             owner_confirmed=True,
             event_key='standalone',
         )
-        with self.assertRaisesRegex(IM.ConflictError, 'agent_overlay_busy'):
+        with self.assertRaisesRegex(ConflictError, 'agent_overlay_busy'):
             self.apply()
-        latest = self.bundles.list(self.owner)[0]
-        self.assertEqual((latest['state'], latest['reason']), ('failed', 'member_apply_failed'))
-        self.assertEqual(self.skill_seen(), self.canonical)
-        self.assertEqual(self.activations.list(self.owner)[0]['state'], 'reverted')
+        newest = self.bundles.list(self.owner)[0]
+        self.assertEqual((newest['state'], newest['reason']), ('failed', 'member_apply_failed'))
+        self.assertEqual(self.served_skill(), self.canonical)
+        self.assertEqual(self.latest_state(self.activations.list(self.owner)), 'reverted')
 
     def test_a_crash_mid_apply_serves_nothing_and_is_recovered_later(self):
-        real_apply_member = B.Bundles._apply_member
+        apply_member = improvement_bundle.Bundles._apply_member
 
-        def die_after_skill(service, principal, bundle_id, agent_slug, clean, member_key):
-            real_apply_member(service, principal, bundle_id, agent_slug, clean, member_key)
+        def crash_after_skill(service, principal, bundle_id, agent_slug, clean, member_key):
+            apply_member(service, principal, bundle_id, agent_slug, clean, member_key)
             if member_key == 'skill':
                 raise SystemExit('process died')
 
-        dying = patch.object(B.Bundles, '_apply_member', die_after_skill)
-        with dying, self.assertRaises(SystemExit):
+        crashing = mock.patch.object(improvement_bundle.Bundles, '_apply_member', crash_after_skill)
+        with crashing, self.assertRaises(SystemExit):
             self.apply()
-        self.assertEqual(self.bundles.list(self.owner)[0]['state'], 'applying')
-        self.assertEqual(self.activations.list(self.owner)[0]['state'], 'active')
-        # The skill row is active, yet the bundle gate keeps the half-done bundle unseen.
-        self.assertEqual(self.skill_seen(), self.canonical)
-        # Too fresh to call dead: the apply could still be running.
+        self.assertEqual(self.latest_state(self.bundles.list(self.owner)), 'applying')
+        self.assertEqual(self.latest_state(self.activations.list(self.owner)), 'active')
+        # The skill row is active, but the bundle gate hides the half applied bundle.
+        self.assertEqual(self.served_skill(), self.canonical)
+        # Still too recent to declare dead: the apply might be running.
         self.assertEqual(self.bundles.reconcile(self.owner), [])
         self.bundles.clock = lambda: FAR_FUTURE
         self.assertEqual(self.bundles.reconcile(self.owner)[0]['reason'], 'interrupted')
-        self.assertEqual(self.bundles.list(self.owner)[0]['state'], 'failed')
-        self.assertEqual(self.activations.list(self.owner)[0]['state'], 'reverted')
+        self.assertEqual(self.latest_state(self.bundles.list(self.owner)), 'failed')
+        self.assertEqual(self.latest_state(self.activations.list(self.owner)), 'reverted')
 
     def test_an_assistant_holds_one_bundle_at_a_time(self):
         self.apply()
-        with self.assertRaisesRegex(IM.ConflictError, 'bundle_busy'):
+        with self.assertRaisesRegex(ConflictError, 'bundle_busy'):
             self.apply(key='bundle-apply-2')
 
     def test_procedure_staged_for_another_assistant_is_refused(self):
-        foreign = self.stage(agent='ban-hang', key='stage-foreign')
-        draft = self.manifest()
-        draft['members'][1]['procedure_id'] = foreign['procedure_id']
+        sales_procedure = self.stage(agent='ban-hang', key='stage-foreign')
+        draft = self.bundle_manifest()
+        draft['members'][1]['procedure_id'] = sales_procedure['procedure_id']
         with self.assertRaisesRegex(PermissionError, 'bundle_member_unavailable'):
             self.bundles.apply(
                 self.owner, 'ke-toan', draft, owner_confirmed=True, event_key='bundle-foreign'
             )
 
     def test_upgrade_from_version_fourteen_creates_tables_and_backs_up_once(self):
-        import improvement_bundle_schema as S
+        import improvement_bundle_schema as bundle_schema
 
-        IM.ensure(self.store)
-        with self.store._Tx(self.store) as db:
+        improvement_store.ensure(self.store)
+        exists_sql = 'SELECT 1 FROM sqlite_master WHERE name=?'
+        with self.store._Tx(self.store) as tx:
             for table in BUNDLE_ERA_TABLES:
-                db.execute(f'DROP TABLE {table}')
-            lookup = 'SELECT 1 FROM sqlite_master WHERE name=?'
-            leftovers = [name for name in S._NAMES if db.execute(lookup, (name,)).fetchone()]
-            self.assertFalse(leftovers)
-            db.execute('UPDATE improvement_schema SET version=14 WHERE id=1')
-        IM.ensure(self.store)
-        self.assertEqual(IM._schema_version(self.store), IM.SCHEMA_VERSION)
-        pattern = self.store.path.name + '.pre-improvement-m6-bundles.bak'
-        self.assertEqual(len(list(self.store.path.parent.glob(pattern))), 1)
-        refuse_backup = AssertionError('no second backup')
-        with patch.object(self.store, '_backup_before', side_effect=refuse_backup):
-            IM.ensure(self.store)
+                tx.execute(f'DROP TABLE {table}')
+            left = [n for n in bundle_schema._NAMES if tx.execute(exists_sql, (n,)).fetchone()]
+            self.assertFalse(left)
+            tx.execute('UPDATE improvement_schema SET version=14 WHERE id=1')
+        improvement_store.ensure(self.store)
+        current = improvement_store._schema_version(self.store)
+        self.assertEqual(current, improvement_store.SCHEMA_VERSION)
+        backup_glob = self.store.path.name + '.pre-improvement-m6-bundles.bak'
+        self.assertEqual(len(list(self.store.path.parent.glob(backup_glob))), 1)
+        second_backup = AssertionError('no second backup')
+        with mock.patch.object(self.store, '_backup_before', side_effect=second_backup):
+            improvement_store.ensure(self.store)
 
     def test_http_apply_list_revert_and_member_revert_is_refused(self):
-        from fastapi import FastAPI
-        from fastapi.testclient import TestClient
-        import improvement_activation_api as API
+        import fastapi
+        import fastapi.testclient
 
-        deps = API.ActivationApiDeps(
-            activations=lambda: self.activations,
-            resolve_brain=lambda value: self.owner.brain_id,
-            agents=lambda: self.service,
-            bundles=lambda: self.bundles,
+        import improvement_activation_api as activation_api
+
+        routes_app = fastapi.FastAPI()
+        activation_api.register(
+            routes_app,
+            activation_api.ActivationApiDeps(
+                activations=lambda: self.activations,
+                resolve_brain=lambda value: self.owner.brain_id,
+                agents=lambda: self.service,
+                bundles=lambda: self.bundles,
+            ),
         )
-        app = FastAPI()
-        API.register(app, deps)
-        client = TestClient(app)
+        http = fastapi.testclient.TestClient(routes_app)
 
         def post_bundle(draft, key):
-            body = {
+            payload = {
                 'agent': 'ke-toan',
                 'manifest': draft,
                 'owner_confirmed': True,
                 'event_key': key,
             }
-            return client.post('/improvement-agent-bundles', json=body)
+            return http.post('/improvement-agent-bundles', json=payload)
 
         def revert_at(path, generation, key):
-            return client.post(path, json={'expected_generation': generation, 'event_key': key})
+            return http.post(path, json={'expected_generation': generation, 'event_key': key})
 
-        created = post_bundle(self.manifest(), 'http-bundle-apply')
+        created = post_bundle(self.bundle_manifest(), 'http-bundle-apply')
         self.assertEqual(created.status_code, 200, created.text)
-        bundle = created.json()['bundle']
-        pointers = {member['kind']: member['pointer_id'] for member in bundle['members']}
+        live = created.json()['bundle']
+        pointer = kinds_to_pointers(live)
 
-        skill_revert = revert_at(
-            f'/improvement-activations/{pointers["skill"]}/revert', 1, 'http-member-revert'
+        member_skill = revert_at(
+            f'/improvement-activations/{pointer["skill"]}/revert', 1, 'http-member-revert'
         )
         self.assertEqual(
-            (skill_revert.status_code, skill_revert.json()['reason']),
+            (member_skill.status_code, member_skill.json()['reason']),
             (409, 'bundle_member_revert_with_bundle'),
         )
-        overlay_revert = revert_at(
-            f'/improvement-agent-overlays/{pointers["procedure"]}/revert', 1, 'http-member-revert-2'
+        member_overlay = revert_at(
+            f'/improvement-agent-overlays/{pointer["procedure"]}/revert', 1, 'http-member-revert-2'
         )
-        self.assertEqual(overlay_revert.status_code, 409)
+        self.assertEqual(member_overlay.status_code, 409)
 
-        listing = client.get('/improvement-agent-bundles?agent=ke-toan').json()
-        self.assertEqual(listing['bundles'][0]['bundle_id'], bundle['bundle_id'])
-        reverted = revert_at(
-            f'/improvement-agent-bundles/{bundle["bundle_id"]}/revert',
-            bundle['generation'],
+        listed = http.get('/improvement-agent-bundles?agent=ke-toan').json()['bundles']
+        self.assertEqual(listed[0]['bundle_id'], live['bundle_id'])
+        whole = revert_at(
+            f'/improvement-agent-bundles/{live["bundle_id"]}/revert',
+            live['generation'],
             'http-bundle-revert',
-        ).json()
-        self.assertEqual(reverted['bundle']['state'], 'reverted')
+        )
+        self.assertEqual(whole.json()['bundle']['state'], 'reverted')
         self.assertEqual(post_bundle({'members': []}, 'http-bundle-bad').status_code, 422)
 
 

@@ -1,25 +1,27 @@
-"""One chat message that fails on the server leaves the chat socket up.
+"""A chat message that blows up on the server must not take the chat socket down with it.
 
-    python tests/run.py chat_socket_message_error      (no network)
+    python tests/run.py chat_socket_message_error      (works offline)
 
-Reported symptom: "Mất kết nối tới máy chủ. Đang nối lại..." for a whole afternoon, and a
-server restart changed nothing. The /ws receive loop caught only WebSocketDisconnect, so any
-other exception raised while taking in a message ended the handler and closed the socket. The page
-reconnected, its `hello` resent the message still waiting for `chat_ack` in localStorage, that
-message failed again, and so the socket died every 3 seconds, forever.
+What was reported: "Mất kết nối tới máy chủ. Đang nối lại..." all afternoon, and restarting the
+server did not help. The /ws receive loop only caught WebSocketDisconnect, so any other error while
+a message was being taken in ended the handler and closed the socket. The page reconnected, its
+`hello` resent the message that was still waiting in localStorage for its `chat_ack`, the message
+failed once more, and the socket went down every 3 seconds without end.
 
-This file pins:
-  1. A message that raises gets a `chat_ack` marked rejected (so the page stops resending), then
-     an error and a `turn_done` for its chat, and the same socket goes on to serve the next one.
-  2. A frame that is not JSON is skipped and does not close the socket.
-  3. Once a message has gone unacknowledged on a few sockets, the page returns it to the input
-     box, so a server bug cannot lead to resending without end.
-  4. When the handshake itself is refused the page asks /auth/status, and an expired login shows
-     the sign-in screen rather than an endless "Mất kết nối".
+Held in place here:
+  1. A message that raises is answered with a `chat_ack` flagged rejected (so the page stops
+     resending it), then an error and a `turn_done` for its chat, and the same socket keeps
+     serving the next message.
+  2. A frame that is not valid JSON is skipped without closing the socket.
+  3. After a message stays unacknowledged across a few sockets, the page puts it back in the
+     input box, so a server bug cannot cause endless resending.
+  4. If the handshake itself is refused, the page checks /auth/status, and an expired login
+     brings up the sign-in screen instead of an endless "Mất kết nối".
 """
 
-from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
+from _paths import DASHBOARD  # noqa: F401 - the import also puts server/ on sys.path
 import asyncio
+import importlib.util
 import json
 import sys
 
@@ -27,7 +29,7 @@ import main
 from chat_runtime import ChatRuntime
 from sessions import SessionStore
 
-from test_chat_ack_resend import _ScriptedWebSocket, _stub_turn, _wait, _acks
+from test_chat_ack_resend import _acks, _ScriptedWebSocket, _stub_turn, _wait
 
 APP_JS = (DASHBOARD / 'app.js').read_bytes().decode('utf-8')
 BROKEN_SESSION = 's-bad'
@@ -38,19 +40,20 @@ def acked_frame(text, session_id, client_id):
 
 
 def app_function(name):
+    """Source of the top-level app.js function `name`, up to its closing brace."""
     head = APP_JS.index(f'function {name}(')
     return APP_JS[head : APP_JS.index('\n}\n', head)]
 
 
 def make_session_lookup_fail(monkeypatch, store, counter):
-    """Make store.get_or_create raise for BROKEN_SESSION only, counting each failure."""
-    original = store.get_or_create
+    """Let store.get_or_create raise for BROKEN_SESSION alone, noting every failure in `counter`."""
+    real_lookup = store.get_or_create
 
     def get_or_create(session_id, *args, **kwargs):
-        if session_id != BROKEN_SESSION:
-            return original(session_id, *args, **kwargs)
-        counter.append(session_id)
-        raise OSError('disk went away')
+        if session_id == BROKEN_SESSION:
+            counter.append(session_id)
+            raise OSError('disk went away')
+        return real_lookup(session_id, *args, **kwargs)
 
     monkeypatch.setattr(store, 'get_or_create', get_or_create)
 
@@ -70,10 +73,10 @@ async def failing_message_scenario(monkeypatch, tmp_path) -> None:
             acked_frame('fine', 's-ok', 'c-ok'),
         ]
     )
-    # The first queued frame is swapped for raw text that is not JSON at all.
+    # Replace the first queued frame with raw text that does not parse as JSON.
     sock._payloads[0] = 'not json'
 
-    # The endpoint has to return normally on the scripted disconnect, not raise.
+    # On the scripted disconnect the endpoint must return cleanly instead of raising.
     await main.websocket_endpoint(sock)
 
     assert len(lookup_failures) == 1
@@ -121,9 +124,9 @@ def test_new_text_is_in_both_languages() -> None:
 
 
 if __name__ == '__main__':
-    try:
-        import pytest
-    except ImportError:
+    if importlib.util.find_spec('pytest') is None:
         print('skipped: pytest is not installed')
         sys.exit(0)
+    import pytest
+
     sys.exit(pytest.main([__file__, '-q']))

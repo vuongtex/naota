@@ -15,62 +15,66 @@
 (() => {
 	'use strict';
 
-	const NARROW_PX = 860;
+	const SIDE_DRAWER_BELOW_PX = 860;
+	const SIDE_DELAY_MS = 60;
 
-	function navStore() {
+	// Alpine chưa nạp xong hoặc chưa có store thì coi như chưa có thanh điều hướng.
+	const nav = () => {
+		let store = null;
 		try {
-			const alpine = window.Alpine;
-			return (alpine && alpine.store && alpine.store('nav')) || null;
-		} catch (_notReady) {
-			return null;
+			store = (window.Alpine && window.Alpine.store && window.Alpine.store('nav')) || null;
+		} catch (_early) {
+			store = null;
 		}
-	}
+		return store;
+	};
 
-	function goTo(id) {
-		const nav = navStore();
-		if (!nav) return false;
-		if (nav.active === id) return true;
+	// true khi sau lệnh gọi người dùng đang đứng ở trang `id`, kể cả khi vốn đã ở đó sẵn.
+	const goTo = (id) => {
+		const store = nav();
+		if (!store) return false;
+		let arrived = true;
 		try {
-			nav.go(id);
-		} catch (_failed) {
-			return false;
+			if (store.active === id) return arrived;
+			store.go(id);
+		} catch (_refused) {
+			arrived = false;
 		}
-		return true;
-	}
+		return arrived;
+	};
 
 	const expand = () => goTo('chat');
 	const goHome = () => goTo('home');
-	const onChatPage = () => {
-		const nav = navStore();
-		return Boolean(nav && nav.active === 'chat');
+	const chatIsActive = () => (nav() || {}).active === 'chat';
+
+	const openDrawerIfNarrow = () => {
+		const page = document.getElementById('chatPage');
+		if (page && window.innerWidth < SIDE_DRAWER_BELOW_PX) page.classList.add('side-open');
 	};
 
-	function wireButton() {
-		const button = document.getElementById('chatZoomBtn');
-		if (button) button.addEventListener('click', () => expand());
-	}
+	const bindZoomButton = () => {
+		const zoom = document.getElementById('chatZoomBtn');
+		if (zoom) zoom.addEventListener('click', () => expand());
+	};
 
-	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireButton);
-	else wireButton();
+	if (document.readyState !== 'loading') bindZoomButton();
+	else document.addEventListener('DOMContentLoaded', bindZoomButton);
 
 	window.NaotaChatStage = {
 		expand,
-		// Không còn lớp nổi để thu; xem isOpen().
+		goHome,
+		toggle: () => (chatIsActive() ? goHome() : expand()),
+		// Hết lớp nổi nên chẳng còn gì để thu lại, xem isOpen().
 		collapse: () => {},
-		toggle: () => (onChatPage() ? goHome() : expand()),
-		// Luôn false: không còn lớp nổi nào mượn node của HUD. Các chỗ gọi "isOpen() thì collapse()"
-		// nhờ vậy thành không làm gì, thay vì đá người dùng về trang chủ.
+		// Lúc nào cũng false vì không lớp nổi nào mượn node của HUD nữa. Nhờ thế mấy chỗ gọi
+		// "isOpen() thì collapse()" thành không làm gì, chứ không đá người dùng về trang chủ.
 		isOpen: () => false,
-		// Nút "Lịch sử" trên đầu: sang trang Trò chuyện, nơi cột lịch sử nằm cố định bên trái (màn hẹp
-		// thì mở ngăn kéo).
-		showSide() {
+		// Nút "Lịch sử" ở trên đầu: sang trang Trò chuyện, ở đó cột lịch sử nằm cố định bên trái. Màn
+		// hẹp thì kéo ngăn lịch sử ra.
+		showSide: () => {
 			const moved = expand();
-			setTimeout(() => {
-				const page = document.getElementById('chatPage');
-				if (page && window.innerWidth < NARROW_PX) page.classList.add('side-open');
-			}, 60);
+			setTimeout(openDrawerIfNarrow, SIDE_DELAY_MS);
 			return moved;
 		},
-		goHome,
 	};
 })();

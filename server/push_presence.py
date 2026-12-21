@@ -1,93 +1,102 @@
-"""Chủ đang đọc chat nào ngay lúc này, trên BẤT KỲ thiết bị nào.
+"""Biết chủ đang đọc chat nào ngay lúc này, dù ở thiết bị nào.
 
-Chủ báo: "câu trả lời nào cũng làm điện thoại rung trong khi anh đang đọc nó trên máy tính; vừa nói
-vừa chat thì rung liên tục". Phần kiểm im lặng trong dashboard/sw.js chỉ thấy các tab của CHÍNH thiết
-bị nó, nên điện thoại không có tab Naota nào ở trước vẫn hiện mọi thông báo "Naota đã trả lời" mà
-máy tính đang hiển thị rồi.
+Chủ phàn nàn: "câu trả lời nào cũng làm điện thoại rung trong khi anh đang đọc nó trên máy tính;
+vừa nói vừa chat thì rung liên tục". Bộ lọc im lặng trong dashboard/sw.js chỉ nhìn được tab của
+chính thiết bị đó, nên chiếc điện thoại không mở Naota vẫn hiện mọi thông báo "Naota đã trả lời"
+cho chat mà máy tính đang mở sẵn.
 
-Vì vậy mỗi tab dashboard báo về đây nó đang hiện chat nào và chủ có đang ở trước nó không (tab đang
-hiện, và cửa sổ đang được focus hay mới chạm trong hai phút; dashboard/push.js). Một push về một
-chat (`quiet_if_visible` cùng `session_id`, webpush.gui_het) bị bỏ trên MỌI thiết bị khi có báo cáo
-còn mới nói chat đó đang được đọc.
+Cách sửa: mỗi tab dashboard gửi về đây chat nó đang hiện và chủ có đang ngồi trước nó không (tab
+đang hiện, cửa sổ đang focus hoặc vừa được chạm trong hai phút; xem dashboard/push.js). Push về một
+chat (`quiet_if_visible` kèm `session_id`, webpush.gui_het) bị bỏ ở MỌI thiết bị nếu có báo cáo còn
+mới cho biết chat đó đang được đọc.
 
-Chỉ trong bộ nhớ, không có file: khởi động lại thì quên hết tab, cùng lắm câu trả lời tiếp theo rung
-một lần. Một báo cáo có giá trị `FRESH_S` giây; tab gửi nhịp đều khi đang hoạt động và báo "không hoạt
-động" ngay khi bị ẩn, nên điện thoại bỏ túi tệ nhất cũng rung lại trong khoảng đó."""
+Mọi thứ chỉ nằm trong bộ nhớ, không ghi file: server khởi động lại thì quên các tab, tệ nhất là câu
+trả lời kế tiếp rung một lần. Báo cáo còn hiệu lực `FRESH_S` giây; tab gửi nhịp đều khi đang dùng và
+báo "không hoạt động" ngay khi bị ẩn, nên điện thoại trong túi cùng lắm rung lại sau khoảng đó."""
 
 from __future__ import annotations
 
+import heapq
 import threading
 import time
 
-# Tab gửi nhịp 30 giây một lần khi hoạt động; lỡ hai nhịp là không còn tính.
+# tab gửi nhịp 30 giây một lần khi đang dùng; trễ quá hai nhịp thì không tính nữa
 FRESH_S = 75
-# Trần của bảng: một loạt id tab giả không thể làm bộ nhớ phình mãi.
+# giới hạn số tab giữ trong bảng, để một loạt id giả không làm bộ nhớ phình ra
 MAX_TABS = 200
 SEEN_KEEP = 500
 
-_LOCK = threading.Lock()
-# id tab -> {"sid": id chat, "active": bool, "ts": thời điểm}
+_guard = threading.Lock()
+# id tab -> {"sid": id chat, "active": bool, "ts": thời điểm báo}
 _TABS: dict = {}
-# id chat -> lần cuối có tab báo đã đọc (push_policy: một push đã được đọc ở nơi khác)
-_SEEN: dict = {}
+# id chat -> lần gần nhất có tab cho chủ xem chat đó (push_policy dùng để biết push đã được đọc)
+_last_seen: dict = {}
 
 
-def _keep_newest(table: dict, limit: int, stamp) -> None:
-    """Bỏ các mục cũ nhất (theo `stamp`) cho tới khi bảng còn `limit` mục."""
-    extra = len(table) - limit
-    if extra > 0:
-        for key in sorted(table, key=stamp)[:extra]:
-            del table[key]
+def _evict_oldest(table: dict, limit: int, age_of) -> None:
+    """Xoá các mục có `age_of` nhỏ nhất cho tới khi bảng chỉ còn `limit` mục."""
+    surplus = len(table) - limit
+    if surplus <= 0:
+        return
+    for victim in heapq.nsmallest(surplus, table, key=age_of):
+        table.pop(victim)
 
 
-def _clean(now: float) -> None:
-    stale = [key for key, entry in _TABS.items() if now - entry['ts'] > FRESH_S]
-    for key in stale:
-        del _TABS[key]
-    _keep_newest(_TABS, MAX_TABS, lambda key: _TABS[key]['ts'])
+def _prune_tabs(moment: float) -> None:
+    """Bỏ tab đã quá hạn, rồi giữ bảng tab trong giới hạn MAX_TABS."""
+    expired = [tab_id for tab_id, info in _TABS.items() if moment - info['ts'] > FRESH_S]
+    for tab_id in expired:
+        _TABS.pop(tab_id)
+    _evict_oldest(_TABS, MAX_TABS, lambda tab_id: _TABS[tab_id]['ts'])
 
 
-def _now(now) -> float:
-    return time.time() if now is None else now
+def _clock(now) -> float:
+    """Giờ được truyền vào (trong test) hoặc giờ hiện tại."""
+    if now is not None:
+        return now
+    return time.time()
 
 
 def report(tab: str, session_id: str, active: bool, now: float = None) -> bool:
-    """Một tab báo nó đang hiện chat nào và chủ có đang ở trước nó không. False khi id tab rỗng."""
+    """Ghi nhận một tab đang hiện chat nào và chủ có đang ở trước nó. Id tab rỗng thì trả False."""
     tab_id = str(tab or '').strip()[:64]
     if not tab_id:
         return False
-    moment = _now(now)
-    with _LOCK:
-        _TABS[tab_id] = {'sid': str(session_id or '')[:128], 'active': bool(active), 'ts': moment}
-        if active and session_id:
-            _SEEN[str(session_id)[:128]] = moment
-            _keep_newest(_SEEN, SEEN_KEEP, _SEEN.get)
-        _clean(moment)
+    moment = _clock(now)
+    chat = str(session_id or '')[:128]
+    with _guard:
+        _TABS[tab_id] = {'sid': chat, 'active': bool(active), 'ts': moment}
+        if session_id and active:
+            _last_seen[str(session_id)[:128]] = moment
+            _evict_oldest(_last_seen, SEEN_KEEP, _last_seen.get)
+        _prune_tabs(moment)
     return True
 
 
 def watching(session_id: str, now: float = None) -> bool:
-    """True khi có tab nào đó, trên thiết bị nào đó, đang hiện chat này và chủ đang ở trước nó."""
-    wanted = str(session_id or '')
-    if not wanted:
+    """Có tab nào, ở thiết bị nào, đang hiện chat này với chủ ngồi trước nó không."""
+    chat = str(session_id or '')
+    if not chat:
         return False
-    moment = _now(now)
-    with _LOCK:
-        for entry in _TABS.values():
-            if entry['active'] and entry['sid'] == wanted and moment - entry['ts'] <= FRESH_S:
-                return True
-    return False
+    moment = _clock(now)
+    with _guard:
+        hits = [
+            info
+            for info in _TABS.values()
+            if info['active'] and info['sid'] == chat and moment - info['ts'] <= FRESH_S
+        ]
+    return bool(hits)
 
 
 def seen_after(session_id: str, ts: float) -> bool:
-    """True khi có tab đã cho chủ xem chat này sau thời điểm `ts` (tính từ lúc server chạy)."""
-    with _LOCK:
-        last = _SEEN.get(str(session_id or ''), 0)
-    return float(last) > float(ts or 0)
+    """Có tab nào đã cho chủ xem chat này sau mốc `ts` không (tính trong lần chạy server này)."""
+    with _guard:
+        latest = _last_seen.get(str(session_id or ''), 0)
+    return float(latest) > float(ts or 0)
 
 
 def reset() -> None:
-    """Quên hết các tab (cho test)."""
-    with _LOCK:
+    """Xoá mọi ghi nhận về tab; dùng trong test."""
+    with _guard:
+        _last_seen.clear()
         _TABS.clear()
-        _SEEN.clear()
