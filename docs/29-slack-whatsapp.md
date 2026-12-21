@@ -1,139 +1,124 @@
 # 29 - Slack và WhatsApp
 
-***Tiếng Việt** · [English](en/29-slack-whatsapp.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/29-slack-whatsapp.md)*
 
-Naota nói chuyện được trên Slack và WhatsApp, theo đúng hai cách như Telegram và Zalo:
+Naota trò chuyện được trên Slack và WhatsApp. Cũng như Telegram và Zalo, có hai cách dùng:
 
-- **Kênh điều khiển:** bạn chat với chính Naota (brain, công cụ, việc nền của bạn). Cài ở trang **Kênh Admin**.
-- **Bot khách hàng:** một agent chuyên trách trả lời khách hoặc đội nhóm, mọi cuộc chat vào hộp thư chung, tiếp quản được khi cần người thật. Cài ở trang **Chatbot**.
+- **Kênh điều khiển.** Bạn nhắn với chính Naota, dùng brain, công cụ và việc nền của bạn. Cài ở trang **Kênh Admin**.
+- **Bot khách hàng.** Một agent riêng lo trả lời khách hoặc người trong đội. Mọi cuộc chat đổ về một hộp thư chung, và khi cần thì người thật vào tiếp quản. Cài ở trang **Chatbot**.
+
+Hai kênh khác nhau ở mấy điểm sau:
 
 | | Slack | WhatsApp |
 |---|---|---|
-| Naota kết nối thế nào | Socket Mode: Naota tự mở kết nối, **không cần tên miền** | Webhook: Meta gọi vào Naota, **cần tên miền HTTPS** |
-| Nhóm | Kênh (Naota trả lời khi được gọi tên, trong thread) | Chỉ chat riêng |
-| File | Ảnh và tài liệu, cả hai chiều | Ảnh và tài liệu, cả hai chiều |
-| Tin thoại | Chép thành chữ (cần một bộ nghe: gói ChatGPT, key Groq/OpenAI/Gemini hoặc bộ nghe offline) | Chép thành chữ (như trên) |
-| Nhắn trước | Lúc nào cũng được | Chỉ trong 24 giờ kể từ tin cuối của người đó |
+| Cách nối với Naota | Socket Mode: Naota tự mở đường nối ra ngoài, **không cần tên miền** | Webhook: Meta gọi vào Naota, nên **phải có tên miền HTTPS** |
+| Chat nhóm | Có, trong kênh. Naota trả lời trong thread khi được gọi tên | Không, chỉ chat riêng |
+| Gửi nhận file | Ảnh và tài liệu, cả gửi lẫn nhận | Ảnh và tài liệu, cả gửi lẫn nhận |
+| Tin nhắn thoại | Đổi ra chữ. Cần một bộ nghe: gói ChatGPT, key Groq, OpenAI hoặc Gemini, hay bộ nghe offline | Đổi ra chữ, cần bộ nghe như bên Slack |
+| Naota nhắn trước | Lúc nào cũng được | Chỉ trong 24 giờ tính từ tin cuối của người đó |
 
 ---
 
 ## Slack
 
-### 1. Tạo app Slack (một lần, khoảng 3 phút)
+### Bước 1. Tạo app Slack
 
-1. Mở [api.slack.com/apps](https://api.slack.com/apps), bấm **Create New App**, chọn **From an app manifest**, chọn workspace.
-2. Dán manifest này (YAML) rồi bấm **Create**:
+Làm một lần, mất chừng 3 phút.
 
-```yaml
-display_information:
-  name: Naota
-features:
-  bot_user:
-    display_name: Naota
-    always_online: true
-  app_home:
-    messages_tab_enabled: true
-    messages_tab_read_only_enabled: false
-oauth_config:
-  scopes:
-    bot:
-      - app_mentions:read
-      - chat:write
-      - im:history
-      - im:read
-      - im:write
-      - channels:history
-      - channels:read
-      - groups:history
-      - groups:read
-      - mpim:history
-      - mpim:read
-      - files:read
-      - files:write
-      - users:read
-settings:
-  event_subscriptions:
-    bot_events:
-      - app_mention
-      - message.im
-      - message.channels
-      - message.groups
-      - message.mpim
-      - member_joined_channel
-      - channel_left
-      - group_left
-  socket_mode_enabled: true
-  org_deploy_enabled: false
-  token_rotation_enabled: false
+1. Vào [api.slack.com/apps](https://api.slack.com/apps). Bấm **Create New App**, chọn **From an app manifest**, rồi chọn workspace.
+2. Ở ô manifest, chọn tab **JSON**, dán nội dung dưới đây, rồi bấm **Create**:
+
+```json
+{
+  "display_information": {"name": "Naota"},
+  "features": {
+    "bot_user": {"display_name": "Naota", "always_online": true},
+    "app_home": {"messages_tab_enabled": true, "messages_tab_read_only_enabled": false}
+  },
+  "oauth_config": {"scopes": {"bot": [
+    "app_mentions:read", "chat:write", "im:history", "im:read", "im:write",
+    "channels:history", "channels:read", "groups:history", "groups:read",
+    "mpim:history", "mpim:read", "files:read", "files:write", "users:read"
+  ]}},
+  "settings": {
+    "event_subscriptions": {"bot_events": [
+      "app_mention", "message.im", "message.channels", "message.groups", "message.mpim",
+      "member_joined_channel", "channel_left", "group_left"
+    ]},
+    "socket_mode_enabled": true,
+    "org_deploy_enabled": false,
+    "token_rotation_enabled": false
+  }
+}
 ```
 
-**Đã tạo app theo bản hướng dẫn cũ?** App vẫn chạy bình thường. Muốn có thêm tên kênh trong hộp thư, báo khi bot được thêm vào hoặc bị gỡ khỏi kênh, và chat nhóm nhiều người (group DM), mở mục **App Manifest** của app, dán lại manifest trên, lưu, rồi **Install App → Reinstall to Workspace**. Token giữ nguyên.
+**App của bạn tạo theo hướng dẫn cũ?** Nó vẫn chạy tốt. Nếu muốn có thêm tên kênh trong hộp thư, thông báo khi bot được thêm vào hay bị gỡ khỏi kênh, và chat nhóm nhiều người (group DM), thì mở mục **App Manifest** của app, dán lại manifest ở trên, lưu, rồi bấm **Install App → Reinstall to Workspace**. Token không đổi.
 
-3. **Basic Information → App-Level Tokens → Generate Token and Scopes**: thêm scope `connections:write`, tạo, chép token bắt đầu bằng `xapp-`.
-4. **Install App → Install to Workspace**, rồi chép **Bot User OAuth Token** bắt đầu bằng `xoxb-`.
+3. Vào **Basic Information → App-Level Tokens → Generate Token and Scopes**. Thêm scope `connections:write`, tạo token, rồi chép token có đầu là `xapp-`.
+4. Vào **Install App → Install to Workspace**. Chép **Bot User OAuth Token**, là token có đầu `xoxb-`.
 
-### 2a. Kênh điều khiển (bạn chat với Naota)
+### Bước 2a. Kênh điều khiển: bạn nhắn với Naota
 
-1. Trang **Kênh Admin** → tab **Slack**: dán bot token và app token, bấm **Lưu và bật kênh**.
-2. Mở Slack, tìm app trong mục **Apps**, nhắn một câu bất kỳ. Bạn sẽ hiện trên thẻ kèm mã 4 số; đối chiếu mã rồi bấm **Cho phép**. Danh sách để trống là cố ý: chưa ai chạm được vào brain của bạn cho tới khi bạn cho phép.
-3. Từ đó: nhắn riêng cho bot, hoặc gọi `@Naota` trong kênh đã mời bot vào (`/invite @Naota`); bot trả lời trong thread.
+1. Mở trang **Kênh Admin**, chọn tab **Slack**. Dán bot token và app token, bấm **Lưu và bật kênh**.
+2. Mở Slack, tìm app trong mục **Apps** và nhắn một câu bất kỳ. Tên bạn hiện trên thẻ, kèm một mã 4 số. So mã cho khớp rồi bấm **Cho phép**. Danh sách ban đầu để trống là có chủ ý: không ai đụng được vào brain của bạn cho tới khi bạn cho phép.
+3. Từ giờ, bạn nhắn riêng cho bot, hoặc gọi `@Naota` trong một kênh đã mời bot vào (`/invite @Naota`). Bot trả lời trong thread.
 
-Lệnh bot trên Slack bắt đầu bằng `!` thay cho `/`, vì Slack giữ `/` cho lệnh của chính nó: `!stop`, `!new`.
+Trên Slack, lệnh cho bot bắt đầu bằng `!` chứ không phải `/`, vì Slack đã dùng `/` cho lệnh của nó. Ví dụ: `!stop`, `!new`.
 
-### 2b. Bot khách hàng
+### Bước 2b. Bot khách hàng
 
-1. Dùng một app Slack **riêng** (làm lại bước 1 với tên khác) để khách không bao giờ chạm tới kênh điều khiển của bạn.
-2. Trang **Chatbot** → **Tài khoản** → thêm tài khoản, kênh **Slack**, dán cả hai token **cách nhau một dấu cách**: `xoxb-... xapp-...`.
-3. Tạo bot ngay trên trang đó và gắn tài khoản vào.
+1. Tạo một app Slack **khác** (làm lại Bước 1, đặt tên khác). Như vậy khách không bao giờ chạm được tới kênh điều khiển của bạn.
+2. Mở trang **Chatbot** → **Tài khoản**, thêm tài khoản kênh **Slack**. Dán cả hai token, **cách nhau một dấu cách**: `xoxb-... xapp-...`.
+3. Tạo bot ngay trên trang đó rồi gắn tài khoản vừa thêm vào bot.
 
 ---
 
 ## WhatsApp
 
-WhatsApp chỉ chạy qua **WhatsApp Business Cloud API** chính thức của Meta. Naota không đăng nhập WhatsApp cá nhân (làm vậy là vi phạm điều khoản WhatsApp và số rất dễ bị khoá).
+Naota chỉ dùng WhatsApp qua **WhatsApp Business Cloud API** chính thức của Meta. Naota không đăng nhập vào WhatsApp cá nhân, vì làm thế là trái điều khoản của WhatsApp và số rất dễ bị khoá.
 
-### Trước khi bắt đầu
+### Cần có trước
 
-- Naota phải truy cập được qua **HTTPS bằng tên miền** (VPS có tên miền, xem [DEPLOY.md](../DEPLOY.md)). Meta từ chối `http://` và địa chỉ IP.
-- Khi chưa đặt mật khẩu đăng nhập, tên miền phải là tên Naota biết (tên miền riêng, xem [15 - Thương hiệu và tên miền](15-thuong-hieu-ten-mien.md), hoặc `NAOTA_ALLOWED_HOSTS`), nếu không Naota trả Meta mã 403.
-- Meta có thể tính phí một số cuộc hội thoại; xem trang bảng giá hiện tại của họ.
+- Naota phải mở được bằng **HTTPS qua tên miền**, ví dụ một VPS có tên miền (xem [DEPLOY.md](../DEPLOY.md)). Meta không chấp nhận `http://` hay địa chỉ IP.
+- Nếu bạn chưa đặt mật khẩu đăng nhập, tên miền phải là tên Naota đã biết: tên miền riêng (xem [15 - Thương hiệu và tên miền](15-thuong-hieu-ten-mien.md)) hoặc tên ghi trong `NAOTA_ALLOWED_HOSTS`. Không thì Naota trả Meta mã 403.
+- Meta có thể thu phí với một số cuộc hội thoại. Hãy xem bảng giá hiện hành của họ.
 
-### 1. Tạo app Meta (một lần)
+### Bước 1. Tạo app Meta
 
-1. [developers.facebook.com](https://developers.facebook.com) → **My Apps → Create App** → loại **Business** → thêm sản phẩm **WhatsApp**.
-2. **WhatsApp → API Setup**: ghi lại **Phone number ID** (là một mã, không phải số điện thoại). Số thử nghiệm miễn phí chỉ nhắn được tối đa 5 số bạn xác minh ở đó; muốn chạy thật thì thêm số thật.
-3. **Access token vĩnh viễn**: Business Settings → **Users → System users** → thêm một người dùng hệ thống, gán app với toàn quyền, **Generate token** với `whatsapp_business_messaging` và `whatsapp_business_management`. (Token ở trang API Setup hết hạn sau 24 giờ.)
-4. **App settings → Basic**: hiện và chép **App secret**. Naota dùng nó để kiểm mọi lời gọi webhook có đúng là từ Meta.
+Làm một lần.
 
-### 2a. Kênh điều khiển
+1. Vào [developers.facebook.com](https://developers.facebook.com) → **My Apps → Create App**, chọn loại **Business**, rồi thêm sản phẩm **WhatsApp**.
+2. Vào **WhatsApp → API Setup** và ghi lại **Phone number ID**. Đây là một mã số, không phải số điện thoại. Số thử nghiệm miễn phí chỉ nhắn được cho tối đa 5 số bạn đã xác minh ở trang đó. Muốn chạy thật thì thêm số thật.
+3. Lấy **access token dùng mãi**: vào Business Settings → **Users → System users**, thêm một người dùng hệ thống, gán app cho họ với toàn quyền, rồi bấm **Generate token** với hai quyền `whatsapp_business_messaging` và `whatsapp_business_management`. Đừng dùng token ở trang API Setup, vì nó hết hạn sau 24 giờ.
+4. Vào **App settings → Basic**, bấm hiện rồi chép **App secret**. Naota dùng nó để kiểm mỗi lần webhook gọi vào có đúng là Meta gọi không.
 
-1. Trang **Kênh Admin** → tab **WhatsApp**: điền Phone number ID, Access token, App secret, bấm **Lưu và bật kênh**.
-2. Thẻ hiện **Callback URL** và **Verify token**. Bên Meta: **WhatsApp → Configuration → Webhook → Edit**, dán cả hai, **Verify and save**, rồi đăng ký trường **messages**.
-3. Nhắn cho số doanh nghiệp từ WhatsApp của bạn. Bạn hiện trên thẻ kèm mã; bấm **Cho phép**.
+### Bước 2a. Kênh điều khiển
 
-### 2b. Bot khách hàng
+1. Mở trang **Kênh Admin**, chọn tab **WhatsApp**. Điền Phone number ID, Access token và App secret, rồi bấm **Lưu và bật kênh**.
+2. Thẻ sẽ hiện **Callback URL** và **Verify token**. Sang trang Meta, vào **WhatsApp → Configuration → Webhook → Edit**, dán cả hai, bấm **Verify and save**, rồi đăng ký trường **messages**.
+3. Dùng WhatsApp của bạn nhắn cho số doanh nghiệp. Tên bạn hiện trên thẻ, kèm mã. Bấm **Cho phép**.
 
-1. Dùng một số khác (mỗi số thuộc về một bot).
-2. Trang **Chatbot** → **Tài khoản** → thêm tài khoản, kênh **WhatsApp**, dán ba giá trị **cách nhau dấu cách**: `<phone number id> <access token> <app secret>`.
-3. Webhook dùng chung Callback URL và Verify token ở trang Kênh Admin: một địa chỉ phục vụ mọi số, Naota tự chia tin theo số mà khách nhắn tới.
+### Bước 2b. Bot khách hàng
 
-### Cửa sổ 24 giờ
+1. Dùng một số khác. Mỗi số chỉ thuộc về một bot.
+2. Mở trang **Chatbot** → **Tài khoản**, thêm tài khoản kênh **WhatsApp**. Dán ba giá trị, **cách nhau dấu cách**: `<phone number id> <access token> <app secret>`.
+3. Webhook dùng chung Callback URL và Verify token của trang Kênh Admin. Một địa chỉ phục vụ được mọi số. Naota tự chia tin theo số mà khách nhắn tới.
 
-WhatsApp chỉ cho doanh nghiệp nhắn tự do trong vòng **24 giờ** kể từ tin cuối người đó gửi. Quá thời gian đó chỉ gửi được tin mẫu (template) đã duyệt. Thực tế là:
+### Luật 24 giờ của WhatsApp
 
-- Trả lời tin nhắn thì không bao giờ bị ảnh hưởng.
-- Kết quả việc nền (loop, việc Kanban, nhắc hẹn) xong sau hơn 24 giờ kể từ lần cuối bạn nhắn sẽ không gửi được qua WhatsApp. Nó không mất: mọi kết quả đều nằm sẵn trong hộp thư trên dashboard (quả chuông). Nhắn cho bot một câu bất kỳ là mở lại cửa sổ.
+Doanh nghiệp chỉ được nhắn tự do cho một người trong vòng **24 giờ** tính từ tin cuối người đó gửi. Quá 24 giờ thì chỉ gửi được tin mẫu (template) đã được duyệt. Với Naota, điều này có nghĩa là:
+
+- Trả lời một tin nhắn thì không bao giờ bị chặn.
+- Kết quả việc nền (loop, việc Kanban, nhắc hẹn) xong sau hơn 24 giờ kể từ lần cuối bạn nhắn thì không gửi qua WhatsApp được. Kết quả không mất: nó vẫn nằm trong hộp thư trên dashboard (biểu tượng quả chuông). Nhắn cho bot một câu bất kỳ là mở lại được 24 giờ.
 
 ---
 
-## Khắc phục sự cố
+## Gặp trục trặc
 
-| Hiện tượng | Nguyên nhân và cách sửa |
-|---|---|
-| Thẻ Slack báo `invalid_auth` | Bot token sai hoặc bị thu hồi. Cài lại app rồi chép token `xoxb-` mới. |
-| Thẻ Slack: app token bị từ chối | Token `xapp-` thiếu `connections:write`, hoặc chưa bật Socket Mode. |
-| Slack: không trả lời trong kênh | Mời bot vào (`/invite @Naota`) rồi gọi tên nó. |
-| WhatsApp: Meta báo không xác minh được callback | Địa chỉ không phải HTTPS, tên miền chưa được phép, hoặc gõ sai verify token. |
-| WhatsApp: tin nhắn không tới đâu cả | Chưa đăng ký trường **messages**, hoặc Phone number ID là của số khác. |
-| WhatsApp lỗi 190 | Access token hết hạn: dùng token của System User, không dùng token 24 giờ. |
-| WhatsApp lỗi 131047 | Ngoài cửa sổ 24 giờ, xem ở trên. |
+- **Thẻ Slack báo `invalid_auth`.** Bot token sai hoặc đã bị thu hồi. Cài lại app rồi chép token `xoxb-` mới.
+- **Thẻ Slack báo app token bị từ chối.** Token `xapp-` thiếu scope `connections:write`, hoặc app chưa bật Socket Mode.
+- **Slack không trả lời trong kênh.** Mời bot vào kênh (`/invite @Naota`) rồi gọi tên nó.
+- **Meta báo không xác minh được callback.** Địa chỉ không dùng HTTPS, tên miền chưa được cho phép, hoặc bạn gõ sai verify token.
+- **Tin WhatsApp không tới đâu cả.** Bạn chưa đăng ký trường **messages**, hoặc Phone number ID là của một số khác.
+- **WhatsApp báo lỗi 190.** Access token đã hết hạn. Hãy dùng token của System User, không dùng token 24 giờ.
+- **WhatsApp báo lỗi 131047.** Đã quá 24 giờ, xem mục "Luật 24 giờ" ở trên.
