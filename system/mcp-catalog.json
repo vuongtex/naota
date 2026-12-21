@@ -243,7 +243,7 @@
       "id": "google-sheets",
       "name": "Google Sheets",
       "group": "google",
-      "group_line": "Đọc và ghi bảng tính Google Sheets.",
+      "group_line": "Đọc và ghi dữ liệu trong bảng tính Google Sheets.",
       "icon": "/static/logos/google-sheets.png",
       "category": "Văn phòng",
       "description": "Đọc và ghi bảng tính Google. Tự đổ báo cáo doanh thu, tồn kho, công nợ ra Sheets. Nối bằng service account nên không phải đăng nhập.",
@@ -409,7 +409,7 @@
       "name": "Google Tasks",
       "icon": "list-todo",
       "group": "google",
-      "group_line": "Việc cần làm: xem danh sách, thêm việc, đặt hạn, đánh dấu xong. Chỉ xin quyền Tasks.",
+      "group_line": "Danh sách việc cần làm: xem, thêm việc, đặt hạn, đánh dấu đã xong. Chỉ xin quyền Tasks.",
       "category": "Văn phòng",
       "description": "Việc cần làm trong Google Tasks: xem danh sách, thêm việc, đặt hạn, đánh dấu xong. Chỉ xin quyền Tasks, không đụng tới Gmail hay Drive. Đăng nhập Google bằng OAuth client bạn tự tạo, mất chừng 10 phút, có hướng dẫn.",
       "status": "beta",
@@ -676,7 +676,7 @@
         "guide_url": "https://console.cloud.google.com/apis/credentials",
         "steps": [
           { "text": "Ghi danh Google Workspace Developer Preview (miễn phí) bằng ĐÚNG tài khoản Google bạn sẽ đăng nhập. Bỏ bước này thì đăng nhập vẫn được nhưng gọi tool bị chặn 403.", "link": "https://developers.google.com/workspace/preview", "link_label": "Mở trang ghi danh" },
-          { "text": "Vào Google Cloud tạo project, rồi bật Google Calendar API và Google Calendar MCP API.", "link": "https://console.cloud.google.com/apis/library/calendarmcp.googleapis.com", "link_label": "Bật Calendar MCP API" },
+          { "text": "Tạo một project trên Google Cloud, sau đó bật hai API: Google Calendar API và Google Calendar MCP API.", "link": "https://console.cloud.google.com/apis/library/calendarmcp.googleapis.com", "link_label": "Bật Calendar MCP API" },
           { "text": "Bật thêm People API trong cùng project đó. API này dùng khi tìm giờ trống có người tham dự. Thiếu nó thì mọi thứ khác vẫn chạy, chỉ riêng suggest_time báo thiếu quyền.", "link": "https://console.cloud.google.com/apis/library/people.googleapis.com", "link_label": "Bật People API" },
           { "text": "Ở màn hình đồng ý OAuth, chọn External rồi thêm email của bạn vào Test users.", "link": "https://console.cloud.google.com/auth/audience", "link_label": "Mở màn hình đồng ý" },
           { "text": "Mở Quyền dữ liệu > Thêm hoặc bớt phạm vi: dán đủ 5 phạm vi Lịch (calendar, calendar.events, calendar.calendarlist.readonly, calendar.events.readonly, calendar.events.freebusy). Thiếu freebusy thì tìm giờ trống báo thiếu quyền, dù đăng nhập thành công.", "link": "https://console.cloud.google.com/auth/scopes", "link_label": "Mở Quyền dữ liệu" },
@@ -686,10 +686,10 @@
         ],
         "setup": {
           "links": [
-            { "label": "Ghi danh Developer Preview", "url": "https://developers.google.com/workspace/preview" },
-            { "label": "Bật Google Calendar MCP API", "url": "https://console.cloud.google.com/apis/library/calendarmcp.googleapis.com" },
-            { "label": "Bật People API", "url": "https://console.cloud.google.com/apis/library/people.googleapis.com" },
-            { "label": "Khai phạm vi quyền (Data Access)", "url": "https://console.cloud.google.com/auth/scopes" }
+            { "label": "Ghi danh chương trình Developer Preview", "url": "https://developers.google.com/workspace/preview" },
+            { "label": "Bật API Google Calendar MCP", "url": "https://console.cloud.google.com/apis/library/calendarmcp.googleapis.com" },
+            { "label": "Bật API People", "url": "https://console.cloud.google.com/apis/library/people.googleapis.com" },
+            { "label": "Khai các phạm vi quyền (Data Access)", "url": "https://console.cloud.google.com/auth/scopes" }
           ]
         }
       },
@@ -750,8 +750,8 @@
         ],
         "setup": {
           "links": [
-            { "label": "Ghi danh Developer Preview", "url": "https://developers.google.com/workspace/preview" },
-            { "label": "Bật Gmail MCP API", "url": "https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com" }
+            { "label": "Ghi danh chương trình Developer Preview", "url": "https://developers.google.com/workspace/preview" },
+            { "label": "Bật API Gmail MCP", "url": "https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com" }
           ]
         }
       },

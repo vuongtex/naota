@@ -26,7 +26,7 @@
    },
    "steps": [
     {
-     "text": "Open Cloudflare's API Tokens page and press Create Token.",
+     "text": "Go to the API Tokens page on Cloudflare and press Create Token.",
      "link_label": "Open API Tokens"
     },
     {
@@ -64,7 +64,7 @@
   },
   "google-sheets": {
    "description": "Read and write Google spreadsheets. Send revenue, stock and receivables reports to Sheets on their own. Connects with a service account, so there is no sign-in.",
-   "group_line": "Read and write Google Sheets spreadsheets.",
+   "group_line": "Read and write data in Google Sheets spreadsheets.",
    "risk": "Draft is the default: Naota may CREATE and EDIT real spreadsheets in Drive, including writing over data that is already there.\n\nFull access adds the right to SHARE spreadsheets with other people. Sharing sends business numbers outside, so it sits at the dangerous level, like sharing a Google Keep note.\n\nNaota can only touch the Drive folder you shared with the service account.",
    "guide": "Set up once:\n1. Go to console.cloud.google.com and create a project.\n2. Turn on the Google Sheets API and the Google Drive API.\n3. Open IAM > Service Accounts, create an account, then make a JSON key for it.\n4. Share the Drive folder with the service account's email, with Editor rights.\n5. Paste the JSON file's content and the folder ID here.\n\nWhen you are done, press Test to be sure it works.",
    "fields": {
@@ -103,7 +103,7 @@
   },
   "google-tasks": {
    "description": "To-dos in Google Tasks: view lists, add tasks, set due dates, mark them done. It only asks for Tasks access and never touches Gmail or Drive. Signs in to Google with an OAuth client you make yourself, about 10 minutes, with help.",
-   "group_line": "To-dos: view lists, add tasks, set due dates, mark done. Only asks for Tasks access.",
+   "group_line": "To-do lists: view them, add tasks, set due dates, mark tasks done. Asks for Tasks access only.",
    "risk": "Draft is the default: Naota may CREATE and EDIT real tasks in Google Tasks. Add tasks, change due dates, mark them done, and even delete a single task (the combined manage_task tool has a delete action).\n\nFull access adds the right to CREATE, RENAME and DELETE a whole task LIST. Deleting a list loses every task in it, and it cannot be undone.\n\nThis connection only asks for Google Tasks access. It cannot read Gmail, Drive or Calendar.",
    "guide": "This connection runs ON THE MACHINE WHERE NAOTA IS INSTALLED. On the first Google Tasks tool call, that machine's own browser opens for you to approve.\nA machine with no screen (a VPS) cannot use this way.\n\nSet up once, about 10 minutes. If Google Workspace is already connected, reuse the same Client ID and Secret and only do step 2:\n1. Go to console.cloud.google.com and create a project, or use one you have.\n2. Turn on the Google Tasks API for that project.\n3. On the OAuth consent screen, choose External, then add your Google email under Test users.\nSkip this and Google blocks the sign-in at once.\n4. Create an OAuth client of type 'Desktop app'.\nThis type needs NO redirect URI, so an empty section is correct.\n5. Download the client's JSON file and drop it on the box below, or copy the Client ID and Secret by hand.\n6. Fill in the Google email box too, then press Connect.\n\nOn the first tool call, if you see an 'app isn't verified' warning, press Advanced, then Continue, because this is your own app.\nRemember to TICK EVERY permission box.",
    "fields": {
@@ -173,7 +173,7 @@
     {"text": "On the OAuth consent screen, choose External and add your email under Test users.", "link_label": "Open consent screen"},
     {"text": "Open Data Access > Add or remove scopes: paste all 5 Calendar scopes (calendar, calendar.events, calendar.calendarlist.readonly, calendar.events.readonly, calendar.events.freebusy). Without freebusy, finding free time reports missing permissions even after a successful sign-in.", "link_label": "Open Data Access"},
     {"text": "Create an OAuth client of type 'Web application', then add the address below under 'Authorized redirect URIs'.", "link_label": "Create OAuth client"},
-    {"text": "Download the client's JSON file (or copy the Client ID and Secret), drop the file on the box below, then press Connect. If you see an 'app isn't verified' warning, press Advanced, then Continue."},
+    {"text": "Get the client's JSON file (or copy its Client ID and Secret), drag the file onto the box below and press Connect. An 'app isn't verified' warning just needs Advanced, then Continue."},
     {"text": "SIGNED IN AGAIN AND GOOGLE DID NOT SHOW THE PERMISSION BOXES? Google always does this: a permission already granted is let through next time without asking. To see every box again, open your Google account's permissions page, remove Naota from the app list, then come back and press Connect. Google will ask again from the start.", "link_label": "Remove old access on Google"}
    ],
    "setup": {
@@ -201,7 +201,7 @@
     {"text": "On the OAuth consent screen, choose External and add your email under Test users.", "link_label": "Open consent screen"},
     {"text": "Open Data Access > Add or remove scopes: paste all 4 Gmail scopes (gmail.modify, gmail.readonly, gmail.compose, gmail.labels). The last three already sit inside gmail.modify, so no extra access is given; they only match the list each Google tool accepts.", "link_label": "Open Data Access"},
     {"text": "Create an OAuth client of type 'Web application', then add the address below under 'Authorized redirect URIs'.", "link_label": "Create OAuth client"},
-    {"text": "Download the client's JSON file (or copy the Client ID and Secret), drop the file on the box below, then press Connect. If you see an 'app isn't verified' warning, press Advanced, then Continue."},
+    {"text": "Get the client's JSON file (or copy its Client ID and Secret), drag the file onto the box below and press Connect. An 'app isn't verified' warning just needs Advanced, then Continue."},
     {"text": "SIGNED IN AGAIN AND GOOGLE DID NOT SHOW THE PERMISSION BOXES? Google always does this: a permission already granted is let through next time without asking. To see every box again, open your Google account's permissions page, remove Naota from the app list, then come back and press Connect. Google will ask again from the start.", "link_label": "Remove old access on Google"}
    ],
    "setup": {
@@ -250,7 +250,7 @@
    "fields": {
     "publication_url": {"label": "Your Substack address (publication URL)", "placeholder": "Like https://yourname.substack.com"},
     "session_token": {"label": "Session token (value of the substack.sid cookie)", "placeholder": "Paste the value of the substack.sid cookie..."},
-    "user_id": {"label": "User ID (a number)", "placeholder": "e.g. 12345678"}
+    "user_id": {"label": "User ID (just digits)", "placeholder": "e.g. 12345678"}
    }
   },
   "google-keep": {
@@ -322,7 +322,7 @@
     "text": "In the app's OAuth section, add the address below as a Redirect URL. It must be identical down to each character, port number and trailing / included."
    },
    {
-    "text": "Copy the app's Client ID and Client secret into the two boxes below, then press Connect."
+    "text": "Copy the Client ID and Client secret of the app into the two boxes below and press Connect."
    },
    {
     "text": "Asana's page appears: pick the workspace and press Allow. If it says 'redirect_uri does not match', check step 2 again. For more, read Asana's MCP guide.",
