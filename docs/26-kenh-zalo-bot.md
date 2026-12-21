@@ -1,128 +1,126 @@
 # Kênh Zalo Bot
 
-***Tiếng Việt** · [English](en/26-zalo-bot-channel.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/26-zalo-bot-channel.md)*
 
-Hỏi Naota ngay trên Zalo, không cần mở dashboard và không cần cài Telegram. Bạn nhắn cho một bot Zalo riêng như nhắn cho một người, Naota trả lời bằng chính bộ não và bộ nhớ đang chạy trên máy hoặc VPS của bạn.
+Bạn hỏi được Naota ngay trên Zalo, không cần mở dashboard, cũng không cần cài Telegram. Nhắn cho một bot Zalo riêng như nhắn cho một người, Naota trả lời bằng đúng bộ não và bộ nhớ đang chạy trên máy hay VPS của bạn.
 
-Đây là kênh dùng **API chính thức** của Zalo, nên không có rủi ro khoá tài khoản.
+Kênh này dùng **API chính thức** của Zalo, nên không có nguy cơ bị khoá tài khoản.
 
-## Đừng lẫn với hai thứ Zalo khác trong Naota
+## Phân biệt với hai chỗ Zalo khác trong Naota
 
-Naota có ba chỗ dính tới Zalo. Đọc bảng này một lần rồi khỏi phải đoán.
+Naota có ba chỗ liên quan tới Zalo. Đọc qua một lần là khỏi phải đoán:
 
-| | Trang | Là ai | Để làm gì |
-|---|---|---|---|
-| **Kênh Zalo Bot** (trang này) | Kênh | Một bot riêng | **Bạn** nhắn cho Naota |
-| [Chatbot](25-chatbot.md) | Chatbot | Một bot riêng, đứng tên Agent | **Khách** nhắn cho Naota |
-| [Zalo Agent MCP](12-zalo.md) | Kết nối | Chính tài khoản Zalo của bạn | Naota **thao tác thay bạn** |
+- **Kênh Zalo Bot** (trang này): nằm ở trang Kênh, là một bot riêng, để **bạn** nhắn cho Naota.
+- [Chatbot](25-chatbot.md): nằm ở trang Chatbot, là một bot riêng mang tên một Agent, để **khách** nhắn cho Naota.
+- [Zalo Agent MCP](12-zalo.md): nằm ở trang Kết nối, dùng chính tài khoản Zalo của bạn, để Naota **làm thay bạn**.
 
-Hai cái đầu dùng API chính thức, an toàn, nhưng chỉ thấy được thứ người ta nhắn thẳng cho bot. Cái thứ ba đăng nhập tài khoản thật của bạn nên đọc được hội thoại và nhắn cho bất kỳ ai, đổi lại tài khoản có thể bị hạn chế hoặc khoá.
+Hai chỗ đầu dùng API chính thức, an toàn, nhưng chỉ thấy những gì người ta nhắn thẳng cho bot. Chỗ thứ ba đăng nhập bằng tài khoản thật của bạn, nên đọc được hội thoại và nhắn được cho bất kỳ ai, đổi lại tài khoản có thể bị hạn chế hay bị khoá.
 
-Dùng cả ba cùng lúc cũng được, chúng không đụng nhau.
+Dùng cả ba cùng lúc cũng được, chúng không ảnh hưởng nhau.
 
-## Lấy bot token
+## Lấy token cho bot
 
 1. Mở app Zalo, tìm Official Account **Zalo Bot Manager**.
-2. Trong khung chat, chọn **Tạo bot**.
-3. Đặt tên bot. Tên **bắt buộc mở đầu bằng chữ "Bot"**, ví dụ "Bot Naota Của Tôi".
-4. Zalo gửi token về cho bạn bằng tin nhắn, dạng `123456789:abc-xyz`.
+2. Trong khung chat với nó, chọn **Tạo bot**.
+3. Đặt tên bot. Tên **phải bắt đầu bằng chữ "Bot"**, ví dụ "Bot Naota Của Tôi".
+4. Zalo gửi token cho bạn qua tin nhắn, có dạng `123456789:abc-xyz`.
 
-Token này **không hết hạn** cho tới khi bạn tự đặt lại trong Zalo Bot Manager. Giữ kín, ai có token là điều khiển được bot.
+Token này **không hết hạn** cho tới khi bạn tự đặt lại trong Zalo Bot Manager. Hãy giữ kín, vì ai có token là điều khiển được bot.
 
 ## Bật kênh
 
-1. Mở dashboard, nhóm **Kết nối**, mục **Kênh**.
+1. Mở dashboard, vào nhóm **Kết nối**, chọn **Kênh**.
 2. Kéo xuống thẻ **Zalo**.
-3. Tích **Bật bot Zalo**, dán token vào ô Bot token.
-4. **Ô "Chat ID được phép dùng" cứ để trống.** Bấm **Lưu & bật**.
+3. Tick **Bật bot Zalo**, dán token vào ô Bot token.
+4. **Để trống ô "Chat ID được phép dùng".** Bấm **Lưu & bật**.
 5. Mở Zalo trên điện thoại, tìm đúng bot vừa tạo, nhắn cho nó một câu bất kỳ.
-6. Bot đáp lại kèm một **mã ghép nối** gồm 4 chữ số.
-7. Quay lại thẻ Zalo trên dashboard. Bạn sẽ thấy một khối **Đang chờ bạn cho phép** với tên Zalo của bạn và đúng mã đó. Bấm **Cho phép**.
+6. Bot trả lời kèm một **mã ghép nối** 4 chữ số.
+7. Quay lại thẻ Zalo trên dashboard. Sẽ có khối **Đang chờ bạn cho phép**, ghi tên Zalo của bạn và đúng mã đó. Bấm **Cho phép**.
 8. Nhắn lại cho bot. Lần này Naota trả lời thật.
 
-### Vì sao phải làm vòng vèo như vậy
+### Vì sao phải đi đường vòng như thế
 
-Zalo không có công cụ nào để bạn tự tra id Zalo của chính mình, và id đó là một chuỗi như `6ede9afa66b88fe6d6a9` chứ không phải con số dễ đọc. Nên thay vì bắt bạn đi tìm nó, Naota đảo chiều: ai nhắn cho bot thì hiện lên dashboard kèm **tên Zalo thật**, bạn bấm một nút là xong.
+Zalo không có cách nào để bạn tự xem id Zalo của mình, và id đó là một chuỗi kiểu `6ede9afa66b88fe6d6a9`, không phải con số dễ đọc. Vì thế Naota làm ngược lại: ai nhắn cho bot thì hiện lên dashboard kèm **tên Zalo thật**, bạn chỉ bấm một nút.
 
-Mã ghép nối để bạn chắc chắn đang cho phép đúng người khi có hai người trùng tên. Hỏi họ đọc mã trong tin bot vừa trả lời rồi đối chiếu.
+Mã ghép nối giúp bạn chắc đang cho phép đúng người khi có hai người trùng tên. Hỏi họ đọc mã trong tin bot vừa gửi rồi so lại.
 
-### Ô Chat ID trống nghĩa là CHƯA AI được phép
+### Để trống ô Chat ID nghĩa là CHƯA AI được phép
 
-Chỗ này Naota **cố ý làm khác Telegram**, đừng ngạc nhiên.
+Ở chỗ này Naota **cố ý làm khác Telegram**, đừng thấy lạ.
 
-Bên [Telegram](11-telegram.md), để trống ô Chat ID nghĩa là ai tìm ra bot cũng dùng được, và tài liệu phải dặn bạn đừng để trống. Bên Zalo, để trống nghĩa là **chưa ai được phép cả**, mọi người nhắn tới đều rơi vào hàng chờ.
+Bên [Telegram](11-telegram.md), để trống ô Chat ID nghĩa là ai tìm ra bot cũng dùng được, nên tài liệu phải dặn đừng để trống. Bên Zalo, để trống nghĩa là **chưa ai được phép**, ai nhắn tới cũng vào hàng chờ.
 
-Nếu không làm vậy thì chính cái luồng hướng dẫn ở trên sẽ tạo ra một con bot mà bất kỳ ai cũng chạm được vào brain của bạn, trong khoảng thời gian từ lúc bạn bật bot tới lúc bấm Cho phép.
+Nếu không làm vậy, chính các bước hướng dẫn ở trên sẽ tạo ra một bot mà ai cũng chạm được vào brain của bạn, trong quãng từ lúc bật bot tới lúc bạn bấm Cho phép.
 
-## Dùng được gì qua Zalo
+## Qua Zalo dùng được những gì
 
-Giống Telegram gần hết: hỏi số liệu qua MCP, đọc và ghi file trong brain, gọi skill, giao việc nền, đặt nhắc hẹn. Mọi engine đều dùng được vì công cụ đi qua MCP Hub chứ không gắn riêng vào bộ não nào.
+Gần như mọi thứ của Telegram: hỏi số liệu qua MCP, đọc và ghi file trong brain, gọi skill, giao việc nền, đặt nhắc hẹn. Engine nào cũng dùng được, vì công cụ đi qua MCP Hub chứ không gắn với riêng bộ não nào.
 
-Các lệnh gõ nhanh (`/status`, `/reset`, `/stop`, `/model`, `/brain`, `/notes`...) cũng dùng được, nhưng **Zalo không hiện menu lệnh** như Telegram nên bạn phải gõ tay.
+Các lệnh gõ nhanh (`/status`, `/reset`, `/stop`, `/model`, `/brain`, `/notes`...) cũng dùng được. Có điều **Zalo không hiện menu lệnh** như Telegram, nên bạn phải tự gõ.
 
-Kết quả việc nền và nhắc hẹn đặt từ Zalo sẽ **tự về đúng khung chat Zalo đó**, không rơi sang Telegram.
+Kết quả việc nền và nhắc hẹn đặt từ Zalo sẽ **tự quay về đúng khung chat Zalo đó**, không sang Telegram.
 
-### Ra lệnh bằng ghi âm (tin thoại)
+### Ra lệnh bằng ghi âm
 
-Bấm giữ micro trong Zalo, nói, thả tay. Naota nghe câu đó thành chữ và làm y như bạn gõ tay.
+Giữ nút micro trong Zalo, nói, rồi thả tay. Naota chép câu đó thành chữ và làm y như bạn gõ.
 
-**Cần một bộ nghe** (thứ chuyển giọng nói thành chữ): gói ChatGPT đã nối ở trang **Models**, một API key Groq ([console.groq.com](https://console.groq.com), có gói miễn phí), OpenAI hay Gemini dán ở trang **Models**, hoặc **Bộ nghe offline** cài ở trang **Công cụ**. Chưa có bộ nào thì gửi tin thoại Naota sẽ nói rõ là cần một bộ nghe, không im lặng. Có rồi là dùng được ngay, không cần tắt bật lại bot.
+**Phải có một bộ nghe**, tức thứ chuyển giọng nói thành chữ. Có thể là gói ChatGPT đã nối ở trang **Models**, một API key Groq ([console.groq.com](https://console.groq.com), có gói miễn phí), OpenAI hay Gemini dán ở trang **Models**, hoặc **Bộ nghe offline** cài ở trang **Công cụ**. Chưa có bộ nào mà gửi tin thoại thì Naota nói rõ là cần bộ nghe, không im lặng. Có rồi là dùng ngay, không cần tắt bật lại bot.
 
-Đây là **cùng các bộ nghe với kênh Telegram**: cài một lần là hai kênh cùng nghe được.
+Đây là **chung các bộ nghe với kênh Telegram**: cài một lần, cả hai kênh đều nghe được.
 
-Vài điều nên biết:
+Thêm vài điều:
 
-- **Việc có tác động ra ngoài thì Naota hỏi lại trước.** Gửi tin, đăng bài, đặt lịch, tiêu tiền, sửa file: Naota mở đầu bằng một dòng "Em nghe: ..." rồi chờ bạn xác nhận. Hỏi số liệu, tra cứu, tóm tắt thì làm thẳng.
-- **File ghi âm không lưu vào brain.** Nghe xong lấy chữ là xong.
-- Nghe không ra chữ, file quá lớn, hay mọi bộ nghe đều lỗi thì bot nói rõ lý do. Không có ngả nào im lặng.
-- **Một rủi ro riêng của Zalo:** Zalo chưa công bố khuôn dữ liệu của tin thoại, nên có khả năng Naota không tìm thấy đường dẫn file ghi âm trong tin Zalo gửi về. Gặp ca đó, bot nói thẳng là không tải được file, và server ghi một dòng `[zalo voice] không tìm ra đường dẫn file thoại trong payload` kèm mẫu dữ liệu. Gửi dòng đó cho người phát triển là sửa được ngay. Bên Telegram không có rủi ro này vì khuôn dữ liệu đã công bố rõ.
+- **Việc tác động ra ngoài thì Naota hỏi lại trước.** Gửi tin, đăng bài, đặt lịch, tiêu tiền, sửa file: Naota mở đầu bằng "Em nghe: ..." rồi đợi bạn xác nhận. Hỏi số liệu, tra cứu, tóm tắt thì làm luôn.
+- **File ghi âm không lưu vào brain.** Nghe xong chỉ giữ chữ.
+- Không nghe ra chữ, file quá lớn, hay mọi bộ nghe đều lỗi thì bot nói rõ lý do. Không có trường hợp nào bot im.
+- **Rủi ro riêng của Zalo:** Zalo chưa công bố cấu trúc dữ liệu của tin thoại, nên có thể Naota không tìm ra đường dẫn file ghi âm trong tin Zalo gửi về. Khi đó bot nói thẳng là không tải được file, và máy chủ ghi một dòng `[zalo voice] không tìm ra đường dẫn file thoại trong payload` kèm mẫu dữ liệu. Gửi dòng đó cho người phát triển là sửa được ngay. Telegram không có rủi ro này vì cấu trúc dữ liệu đã công bố rõ.
 
 ### Gửi file cho bot (PDF, Word, Excel, video)
 
-Ảnh, sticker và tin thoại thì Zalo chuyển cho bot bình thường. **File tài liệu và video thì Zalo chưa có loại tin riêng cho bot**: Zalo gửi về một sự kiện tên là `message.unsupported.received`, và theo tài liệu của Zalo thì sự kiện đó không mang nội dung.
+Ảnh, sticker và tin thoại thì Zalo chuyển cho bot bình thường. Còn **file tài liệu và video thì Zalo chưa có loại tin riêng cho bot**. Zalo gửi về một sự kiện tên `message.unsupported.received`, và theo tài liệu của Zalo thì sự kiện này không chứa nội dung.
 
-Naota xử lý cả hai khả năng:
+Naota lo cả hai trường hợp:
 
-- **Zalo có kèm đường dẫn file:** Naota tải file về hộp thư của brain (tối đa 20MB) và đọc luôn nội dung PDF, Word (.docx), Excel (.xlsx) và file chữ (.txt, .csv, .md...). Bạn gửi file kèm một câu hỏi là Naota trả lời dựa trên file đó. Ảnh gửi dưới dạng file thì đi đường ảnh.
-- **Zalo không kèm gì:** bot nói thẳng là chưa nhận được nội dung và nhờ bạn dán chữ hoặc gửi ảnh chụp. Trước đây gặp ca này bot im lặng.
+- **Zalo có gửi kèm đường dẫn file:** Naota tải file về hộp thư của brain (tối đa 20MB) và đọc luôn nội dung PDF, Word (.docx), Excel (.xlsx) và file chữ (.txt, .csv, .md...). Gửi file kèm một câu hỏi là Naota trả lời dựa trên file đó. Ảnh gửi dưới dạng file thì được xử lý như ảnh.
+- **Zalo không gửi kèm gì:** bot nói thẳng là chưa nhận được nội dung, nhờ bạn dán chữ hay gửi ảnh chụp. Trước đây gặp trường hợp này bot im lặng.
 
-Muốn biết Zalo đang gửi gì cho bot của bạn: gửi thử một file, rồi xem log server. Nếu có dòng `[zalo file] no file link in the payload of ...` thì Zalo không kèm đường dẫn, và dòng đó in luôn mẫu dữ liệu Zalo gửi về. Gửi dòng đó cho người phát triển nếu trong mẫu có đường dẫn mà Naota chưa nhận ra.
+Muốn biết Zalo đang gửi gì cho bot của bạn: gửi thử một file rồi xem log máy chủ. Có dòng `[zalo file] no file link in the payload of ...` nghĩa là Zalo không gửi kèm đường dẫn, và dòng đó in luôn mẫu dữ liệu Zalo gửi về. Nếu trong mẫu có đường dẫn mà Naota chưa nhận ra thì gửi dòng đó cho người phát triển.
 
-Cần đưa file tài liệu qua lại thường xuyên thì hiện có hai đường chắc chắn hơn: [Telegram](11-telegram.md), hoặc [Zalo cá nhân](12-zalo.md) (đọc được PDF, Word, Excel khách gửi).
+Cần gửi qua lại file tài liệu thường xuyên thì hiện có hai đường chắc hơn: [Telegram](11-telegram.md), hoặc [Zalo cá nhân](12-zalo.md) (đọc được PDF, Word, Excel khách gửi).
 
-Với bot của chủ, người **chưa được Cho phép** gửi gì cũng không được tải về: Naota chỉ tải ảnh, tin thoại và file của chat đã nằm trong danh sách được phép.
+Với bot của chủ, người **chưa được Cho phép** gửi gì cũng không được tải về. Naota chỉ tải ảnh, tin thoại và file từ những chat đã có trong danh sách được phép.
 
-## Bốn chỗ Zalo làm được ít hơn Telegram
+## Bốn điểm Zalo kém hơn Telegram
 
 Nói trước để bạn không tưởng là lỗi.
 
-**Không có tin trạng thái.** Zalo không cho sửa và không cho xoá tin đã gửi, nên Naota không thể hiện dòng "đang gọi công cụ..." rồi cập nhật nó như bên Telegram. Trong lúc chờ bạn chỉ thấy chấm "đang nhập". Bù lại, câu trả lời có kèm một dòng vết ở cuối kiểu `⚙ pos_statistics · Read · 8s` cho biết lượt đó đã chạm vào công cụ nào.
+**Không có tin trạng thái.** Zalo không cho sửa hay xoá tin đã gửi, nên Naota không thể hiện dòng "đang gọi công cụ..." rồi cập nhật dần như Telegram. Trong lúc chờ bạn chỉ thấy chấm "đang nhập". Bù lại, cuối câu trả lời có một dòng vết kiểu `⚙ pos_statistics · Read · 8s`, cho biết lượt đó đã dùng công cụ nào.
 
-**Không gửi được file tài liệu.** Zalo Bot chưa có API gửi tài liệu, nên PDF, bảng tính, .docx không đi qua kênh này được. Naota sẽ nói thẳng là chưa gửi được và đưa đường dẫn trong brain để bạn tự mở, chứ không im lặng nuốt file. Ảnh thì đang thử nghiệm.
+**Không gửi được file tài liệu.** Zalo Bot chưa có API gửi tài liệu, nên PDF, bảng tính, .docx không đi qua kênh này được. Naota sẽ nói thẳng là chưa gửi được và đưa đường dẫn trong brain để bạn tự mở, chứ không lặng lẽ bỏ file. Ảnh thì đang thử nghiệm.
 
-**Trần 2000 ký tự một tin** (Telegram là 4096). Câu trả lời dài tự cắt thành nhiều tin liên tiếp.
+**Mỗi tin tối đa 2000 ký tự** (Telegram là 4096). Câu trả lời dài được tự tách thành nhiều tin liền nhau.
 
-**Không có nút bấm.** Khi Naota phải hỏi lại một tham số, nó hạ xuống dạng câu hỏi kèm danh sách đánh số, bạn nhắn lại con số.
+**Không có nút bấm.** Khi phải hỏi lại một thông số, Naota chuyển thành câu hỏi kèm danh sách đánh số, bạn nhắn lại con số.
 
 ## Nút Gửi test
 
-Bấm **Gửi test** để bắn một tin thử tới mọi ID đã cho phép. Nó chứng minh token và Chat ID đúng, **không** chứng minh bot đang nhận tin. Muốn biết bot có nhận tin không thì đọc dòng trạng thái, phải là **Bot đang nhận tin**.
+Bấm **Gửi test** để gửi một tin thử tới mọi ID đã cho phép. Nó cho thấy token và Chat ID đúng, **không** cho thấy bot đang nhận tin. Muốn biết bot có nhận tin không thì đọc dòng trạng thái, phải là **Bot đang nhận tin**.
 
-## Sự cố thường gặp
+## Khi gặp trục trặc
 
-**Dán token xong báo "Token không hợp lệ (Zalo từ chối)".** Kiểm lại xem có phải bạn dán nhầm token Telegram không. Hai kênh dùng hai token hoàn toàn khác nhau.
+**Dán token xong thì báo "Token không hợp lệ (Zalo từ chối)".** Xem có phải bạn dán nhầm token Telegram không. Hai kênh dùng hai token khác nhau hoàn toàn.
 
-**Nhắn cho bot mà không thấy gì.** Xem dòng trạng thái dưới thẻ Zalo. Nếu là "Bot đang nhận tin" mà vẫn im, kiểm khối **Đang chờ bạn cho phép**: nhiều khả năng bạn chưa bấm Cho phép cho chính mình.
+**Nhắn cho bot mà không thấy gì.** Xem dòng trạng thái dưới thẻ Zalo. Nếu đã là "Bot đang nhận tin" mà bot vẫn im, xem khối **Đang chờ bạn cho phép**: rất có thể bạn chưa bấm Cho phép cho chính mình.
 
-**Bot đáp mãi một câu xin mã ghép nối.** Đúng là chưa được cho phép. Vào dashboard bấm Cho phép rồi nhắn lại.
+**Bot cứ trả lời một câu xin mã ghép nối.** Đúng là bạn chưa được cho phép. Vào dashboard bấm Cho phép rồi nhắn lại.
 
-**Bot báo lỗi hạn mức.** Zalo chưa công bố con số hạn mức nào. Gặp lỗi 429 thì Naota tự nghỉ một phút rồi thử lại, và hiện lỗi ra dòng trạng thái.
+**Bot báo lỗi hạn mức.** Zalo chưa công bố con số hạn mức nào. Gặp lỗi 429 thì Naota tự nghỉ một phút rồi thử lại, và hiện lỗi ở dòng trạng thái.
 
-**Bot xanh nhưng không trả lời ai.** Xem log server, tìm dòng `[zalo getUpdates] khuôn phản hồi lạ`. Tài liệu Zalo chưa công bố khuôn phản hồi của `getUpdates` nên Naota nhận nhiều khuôn và kêu ra khi gặp khuôn chưa biết. Gửi dòng đó cho người phát triển là sửa được nhanh.
+**Bot báo xanh nhưng không trả lời ai.** Xem log máy chủ, tìm dòng `[zalo getUpdates] khuôn phản hồi lạ`. Zalo chưa công bố cấu trúc phản hồi của `getUpdates`, nên Naota chấp nhận nhiều dạng và báo khi gặp dạng chưa biết. Gửi dòng đó cho người phát triển là sửa được nhanh.
 
-## Liên quan
+## Đọc thêm
 
-- [Kênh Telegram](11-telegram.md) - kênh còn lại, nhiều tính năng hơn nhưng người Việt ít dùng.
-- [Chatbot](25-chatbot.md) - bot cho KHÁCH nhắn, cũng chạy được trên Zalo.
-- [Zalo Agent MCP](12-zalo.md) - đăng nhập tài khoản Zalo cá nhân để Naota thao tác thay bạn.
-- [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md) - nơi sinh ra các báo cáo nền gửi về kênh này.
+- [Kênh Telegram](11-telegram.md): kênh còn lại, nhiều tính năng hơn nhưng người Việt ít dùng.
+- [Chatbot](25-chatbot.md): bot cho KHÁCH nhắn, cũng chạy được trên Zalo.
+- [Zalo Agent MCP](12-zalo.md): đăng nhập tài khoản Zalo cá nhân để Naota làm thay bạn.
+- [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md): nơi sinh ra các báo cáo nền gửi về kênh này.
