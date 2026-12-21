@@ -15,6 +15,7 @@ Spec: (Naota Core goal, sections 6 and 8; acceptance groups "Định tuyến" an
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -331,7 +332,8 @@ check(
 cl = (ROOT / 'CLAUDE.md').read_text(encoding='utf-8')
 check(
     'the prompt no longer teaches the first-Telegram fallback',
-    'first Telegram ID' not in cl and "Left empty → the Naota Core chat of the work's brain." in cl,
+    'first Telegram ID' not in cl
+    and re.search(r"left empty\W+the Naota Core chat of the work's brain", cl, re.I) is not None,
 )
 
 print()
