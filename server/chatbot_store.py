@@ -1414,6 +1414,8 @@ def create_bot(data: dict[str, Any]) -> tuple[str | None, str]:
             'quota_fallback': clean_bat(field('quota_fallback')),
             # A customer who settles in chat gets a draft order filled in (order_draft.py part C). Off by default.
             'auto_order_draft': clean_bat(field('auto_order_draft')),
+            # A reply quoting a price the bot never saw waits for the owner (price_check.py). Off by default.
+            'price_check': clean_bat(field('price_check')),
             # Seconds to let a private-chat customer finish typing, on every channel.
             'quiet_wait_s': clean_quiet_wait(field('quiet_wait_s')),
             # Random reply time [low, high] in seconds; None means 3 to 10 (`reply_delay_of`).
@@ -1510,6 +1512,7 @@ _PATCHABLE = (
     'quota_fallback',
     'reply_delay_s',
     'auto_order_draft',
+    'price_check',
     'ai_disclosure',
     'ai_disclosure_text',
     'privacy_link',
@@ -1693,6 +1696,7 @@ _FIELD_SETTERS = {
     'escalate_private': _set_with('escalate_private', clean_escalate_private),
     'quota_fallback': _switch('quota_fallback'),
     'auto_order_draft': _switch('auto_order_draft'),
+    'price_check': _switch('price_check'),
     'ai_disclosure': _set_with('ai_disclosure', lambda value: clean_ai_disclosure(value)),
     'ai_disclosure_text': _set_with('ai_disclosure_text', lambda value: bot_disclosure.clean_text(value)),
     'privacy_link': _set_with('privacy_link', lambda value: bot_disclosure.clean_link(value)),

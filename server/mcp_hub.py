@@ -48,6 +48,7 @@ import mcp_client
 import mcp_store
 import once_ledger
 import order_receipt
+import price_check
 import scout
 import secret_guard
 import section_select
@@ -620,6 +621,15 @@ def add_order_receipts(route: dict) -> dict:
             ent['call'] = order_receipt.wrap(ent['call'], tool_name)
         elif order_receipt.is_order_lookup_tool(tool_name):
             ent['call'] = order_receipt.wrap_lookup(ent['call'], tool_name)
+    return route
+
+
+def add_price_evidence(route: dict) -> dict:
+    """Let every tool note the numbers it returned in a bot turn, so a reply quoting a price can be
+    checked against what the bot really read (price_check). Results are left unchanged."""
+    for ent in route.values():
+        if callable(ent.get('call')):
+            ent['call'] = price_check.wrap(ent['call'])
     return route
 
 
@@ -3251,6 +3261,7 @@ def _finish_routes(route, brain) -> None:
             entry['call'] = _shaped_call(entry['call'], entry, name, brain)
     add_send_receipts(route)
     add_order_receipts(route)
+    add_price_evidence(route)
 
 
 def _cache_entry(tools_spec, route, skipped, previous, stamp, epoch, inventory):
