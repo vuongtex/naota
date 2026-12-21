@@ -6629,7 +6629,7 @@
   "lv.delete_q": "Delete the cookies \"{ten}\"? Naota will no longer be able to use them.",
   "lv.empty": "No cookies yet. Press Add cookies or Upload file to start.",
   "lv.no_crypto": "The server cannot encrypt data yet, so cookies cannot be saved.",
-  "ww.login": "Sign-in (if the page asks for it)",
+  "ww.login": "Sign-in (when the page needs one)",
   "ww.login_none": "No sign-in required",
   "settings.vc_read_voice": "Answer reading voice",
   "settings.vc_read_info": "The voice that reads answers in chat and voice notes sent through Telegram and Zalo. A ChatGPT Live or Live over an API call has a voice of its own, so this box does not change it.",

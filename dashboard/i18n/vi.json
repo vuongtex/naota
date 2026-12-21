@@ -6629,7 +6629,7 @@
   "lv.delete_q": "Xoá cookie \"{ten}\"? Naota sẽ không dùng được nó nữa.",
   "lv.empty": "Chưa có cookie nào cả. Bấm Thêm cookie hay Tải file lên để bắt đầu.",
   "lv.no_crypto": "Máy chủ chưa mã hoá được dữ liệu, nên chưa lưu cookie được.",
-  "ww.login": "Đăng nhập (khi trang đòi)",
+  "ww.login": "Đăng nhập (khi trang cần)",
   "ww.login_none": "Không phải đăng nhập",
   "settings.vc_read_voice": "Giọng đọc câu trả lời",
   "settings.vc_read_info": "Giọng đọc câu trả lời trong chat và ghi chú giọng nói gửi qua Telegram, Zalo. Cuộc gọi ChatGPT Live hay Live qua API có giọng riêng của nó, nên ô này không đổi được.",
