@@ -2,309 +2,308 @@
 
 *[Tiếng Việt](../12-zalo.md) · **English***
 
-> **Naota touches Zalo in THREE places, do not mix them up.** This page covers the first:
-> signing in with **your own Zalo account** so Naota can act on your behalf. The other two
-> use the official API, which is safe, but they only see what people send directly to the bot.
+> **Zalo shows up in THREE parts of Naota. Keep them apart.** This page is about the first one:
+> signing in with **your personal Zalo account** so Naota can do things for you. The other two
+> go through the official API. They are safe, but they only see messages sent straight to the bot.
 >
 > | | Zalo Agent MCP (this page) | [Zalo Bot channel](26-zalo-bot-channel.md) | [Chatbot](25-chatbots.md) |
 > |---|---|---|---|
-> | Who it is | You yourself | A separate bot | A separate bot, under an Agent's name |
+> | Who is talking | You | A separate bot | A separate bot carrying an Agent's name |
 > | API | Unofficial (zca-js) | Official | Official |
-> | Risk of account lockout | Yes | No | No |
-> | Can read old conversations | Yes | Only messages sent to the bot | Only messages sent to the bot |
-> | Can message someone who never contacted the bot | Yes | No | No |
-> | Used for | Naota working on your behalf | **You** messaging Naota | **Customers** messaging Naota |
+> | Account might get locked | Yes | No | No |
+> | Reads older conversations | Yes | Only what was sent to the bot | Only what was sent to the bot |
+> | Writes to people who never contacted the bot | Yes | No | No |
+> | Purpose | Naota working for you | **You** talking to Naota | **Customers** talking to Naota |
 >
-> Running all three at once is fine, they do not collide.
+> All three can run together without getting in each other's way.
 
-Naota connects a personal Zalo account through the MCP of
-[`naota-zalo`](https://github.com/vuongtex/naota-zalo), Naota's own Zalo CLI. There is a single
-MCP process: sign in by QR, read or search conversations and send messages through its tools.
+A personal Zalo account is linked through the MCP of
+[`naota-zalo`](https://github.com/vuongtex/naota-zalo), the Zalo CLI that Naota maintains itself. It
+runs as one MCP process: you sign in with a QR code, then its tools read and search conversations
+and send messages.
 
-> `naota-zalo` uses the unofficial Zalo API via `zca-js`. Zalo does not support this way
-> of connecting and the account may be restricted or locked. Use a secondary account, avoid
-> automated bulk sending, and accept the risk yourself.
+> `naota-zalo` talks to Zalo through `zca-js`, an unofficial API. Zalo does not support this
+> kind of connection, and the account can be limited or locked. Use a spare account, do not send
+> automated messages in bulk, and accept that the risk is yours.
 
-## What you need
+## Before you start
 
-- Node.js 20 or newer on the machine or VPS running Naota, able to download from GitHub (first run).
-- A phone already signed in to the Zalo account you want to connect.
-- Naota started and you able to sign in to the dashboard.
+- Node.js 20 or later on the machine or VPS that runs Naota, with access to GitHub for the first download.
+- A phone that is already signed in to the Zalo account you want to link.
+- Naota running, and you able to sign in to its dashboard.
 
-Naota pins `naota-zalo` to a release tag (currently `v1.2.0`) and installs it straight from that
-tag's tarball on GitHub, with no npm account or Git needed. Only the `zca-js` library underneath
-follows its official npm releases. Naota runs this build instead of the third-party
-`zalo-agent-cli` 1.6.2; connections signed in earlier switch over without a new QR scan.
+Naota locks `naota-zalo` to one release tag (at the moment `v1.2.0`) and installs it straight from
+that tag's tarball on GitHub, so no npm account or Git is needed. Only the `zca-js` library inside
+follows its regular npm releases. Naota uses this build in place of the third-party
+`zalo-agent-cli` 1.6.2; connections that were signed in before move over without scanning a new QR code.
 
-## Connecting by QR
+## Linking with a QR code
 
-1. Open **Connections** → find **Zalo Agent MCP** → click **Connect**.
-2. Read the risk warning, type a memorable name if you want, then click **Show QR code**.
-3. In the Zalo app on your phone, open the QR scanner and scan the code on the dashboard.
-4. When the account card appears under **Connected**, the connection is ready.
-5. To attach another account, click **＋ Add account**. Each account uses its own session
-   folder so they never overwrite one another.
+1. Go to **Connections**, find **Zalo Agent MCP** and press **Connect**.
+2. Read the warning about the risk, enter a name you will recognise if you like, and press **Show QR code**.
+3. On your phone, open the QR scanner in the Zalo app and scan the code shown on the dashboard.
+4. Once the account card appears under **Connected**, the link is working.
+5. For another account, press **＋ Add account**. Every account has a session folder of its own,
+   so accounts never overwrite each other.
 
-The **Guide on GitHub** button in the Zalo card always opens this documentation page:
+The **Guide on GitHub** button on the Zalo card always opens this page:
 
 <https://github.com/vuongtex/naota/blob/main/docs/en/12-zalo-agent-mcp.md>
 
-## Importing old messages into the Inbox
+## Bringing older messages into the Inbox
 
-Right after you sign Zalo in to Naota, the Inbox only holds messages from the moment **Record conversations** was switched on. To bring in older ones, press **Import old messages** on the Zalo account card on the Chatbot page, Bots tab, under Channels without a bot. If Zalo already has a bot, press the Zalo chip on that bot's card.
+Straight after you link Zalo, the Inbox only contains messages from the moment **Record conversations** was turned on. To fetch earlier ones, go to the Chatbot page, Bots tab, find the Zalo account card under Channels without a bot and press **Import old messages**. If the Zalo account already has a bot, press the Zalo chip on that bot's card instead.
 
-- Naota takes the messages naota-zalo pulls in on every connect: about the last **2 weeks**, since Zalo does not allow going further back. At most 5,000 messages per run.
-- A chat with **no message yet** gets everything. A chat that **already has messages** gets only those **older than its first message**, placed above it in time order (before this release such chats were skipped).
-- The bot **does not answer** these messages, they are **not counted as unread**, and groups still keep only their latest 1,000 messages as usual.
-- Right after scanning the QR code, wait a few minutes for Zalo to finish loading old messages before pressing it. Pressing again never duplicates anything.
+- Naota uses the messages naota-zalo receives every time it connects. That is roughly the last **2 weeks**, because Zalo does not go back further. Up to 5,000 messages are taken per run.
+- A chat **with no messages yet** gets everything. A chat that **already has messages** only gets the ones **older than its first stored message**, slotted in above it in time order. (Earlier releases skipped such chats.)
+- The bot **does not reply** to imported messages, they **do not count as unread**, and groups still keep only their newest 1,000 messages as before.
+- After scanning the QR code, give Zalo a few minutes to finish sending old messages before you press the button. Pressing it again never creates duplicates.
 
-## The MCP tools
+## Tools in the MCP
 
-| Tool | What it does | Action level |
+| Tool | Purpose | Action level |
 |---|---|---|
-| `zalo_get_messages` | Read new messages in the buffer, supports a cursor | Read |
-| `zalo_get_history` | Fetch the history of one chat (groups too), paginated, with `replyTo` and `mentions` | Read |
-| `zalo_search_history` | Search history across every chat by sender or date range | Read |
-| `zalo_get_group_joins` | Who joined a group and when, filtered by group, person or date range | Read |
-| `zalo_list_join_requests` | Who is waiting to join a group that requires approval | Read |
-| `zalo_review_join_requests` | Approve or reject people waiting to join | Dangerous |
-| `zalo_list_threads` | List the chats currently in the buffer | Read |
-| `zalo_search_threads` | Find a group or person by name | Read |
-| `zalo_get_labels` | The tags (labels) the owner set on chats in the Zalo app, for one chat or all (naota-zalo 1.6.0 and later) | Read |
-| `zalo_view_media` | Download/open an image, audio or video on the server (the brain does not see it, see `zalo_read_images` below) | Read |
-| `zalo_mark_read` | Mark as handled up to a cursor | Write |
-| `zalo_send_message` | Send a message to a person or group | Dangerous |
-| `zalo_send_file` | Send files (Excel, PDF, Word...) with a message, only files in the session outbox (see "Sending images and files") | Dangerous |
+| `zalo_get_messages` | Reads new messages waiting in the buffer, with cursor support | Read |
+| `zalo_get_history` | Gets the history of one chat (groups included), page by page, with `replyTo` and `mentions` | Read |
+| `zalo_search_history` | Searches history in all chats by sender or by date range | Read |
+| `zalo_get_group_joins` | Shows who joined a group and when, filtered by group, person or dates | Read |
+| `zalo_list_join_requests` | Shows who is waiting to be let into a group that needs approval | Read |
+| `zalo_review_join_requests` | Accepts or turns down people waiting to join | Dangerous |
+| `zalo_list_threads` | Lists the chats now in the buffer | Read |
+| `zalo_search_threads` | Finds a group or a person by name | Read |
+| `zalo_get_labels` | Returns the labels the owner put on chats in the Zalo app, for one chat or all of them (naota-zalo 1.6.0 or later) | Read |
+| `zalo_view_media` | Downloads or opens a picture, sound or video on the server. The brain does not get to see it; see `zalo_read_images` below | Read |
+| `zalo_mark_read` | Marks messages as dealt with up to a cursor | Write |
+| `zalo_send_message` | Sends a message to a person or a group | Dangerous |
+| `zalo_send_file` | Sends files (Excel, PDF, Word...) with a message, only from the session outbox (see "Sending images and files") | Dangerous |
 
-The list follows the `naota-zalo` 1.5.0 source. History only covers what arrived since the MCP
-connected, plus what Zalo replays on connect (roughly the last two weeks); nothing older is
-available through any API.
+This list matches the `naota-zalo` 1.5.0 source code. History only goes back to when the MCP
+connected, plus what Zalo sends again on each connect (about the last two weeks). Nothing older
+can be reached through any API.
 
-### When a message may be missing (naota-zalo 1.5.0)
+### When a message might be missing (naota-zalo 1.5.0)
 
-The three read tools only read what naota-zalo captured itself: messages that arrive while it is
-connected, plus Zalo's replay each time it connects. There is no way to ask Zalo for a DM's history
-later. So a message that arrives during an outage (a Naota restart or update, a dropped network,
-another Zalo Web session holding the connection) is only seen if the replay brings it back.
+The three reading tools only see what naota-zalo recorded itself: messages that came in while it
+was connected, and Zalo's replay at each connect. Zalo cannot be asked for a private chat's history
+afterwards. So a message that arrives during a gap (Naota restarting or updating, the network
+dropping, another Zalo Web session taking the connection) is only seen if the replay brings it back.
 
-- History is now **kept on disk** (30 days) in the account's session folder, so a restart no longer
-  wipes it.
-- Every read result carries `sync`. `sync.complete: false` means the connection was down during
-  part of that period and the replay did not cover it (`sync.gaps` says when): a message may be
-  missing, which is **not** the same as the contact not replying. Naota then keeps the waiting step
-  (approval, publishing) on hold and tells the owner.
-- Messages from an outage that the replay brings back go to the live feed, flagged
-  `recovered: true`, so the Inbox has them too.
+- History is now **saved to disk** for 30 days, in the account's session folder, so a restart no
+  longer erases it.
+- Every reading result includes `sync`. `sync.complete: false` means the connection was down for
+  part of the period and the replay did not fill it (`sync.gaps` gives the times). A message could
+  be missing, which is **not** the same as the person not answering. In that case Naota holds back
+  the step that was waiting (an approval, a publication) and lets the owner know.
+- Messages from a gap that the replay recovers are added to the live feed with
+  `recovered: true`, so they appear in the Inbox as well.
 
-## Approving join requests
+## Letting people into a group
 
-With naota-zalo 1.2.0, for groups that require approval:
+From naota-zalo 1.2.0, for groups where joining needs approval:
 
-- **Naota tells you when someone asks to join**, through the inbox bell and your Telegram: one message per group,
-  with the applicants' names and the group name.
-- **You decide, Naota acts.** Ask "who is waiting to join Zoom | NAOTA?" and Naota lists them; say "approve
-  everyone" or "approve Lan, reject Minh" and Naota does it and reports the outcome for each person.
-- **A dedicated bot never approves on its own.** Join requests do not reach bots.
-- The Zalo account you scanned must be the group's **owner or a deputy**, or Zalo refuses. Approving is a dangerous
-  action (it changes who is in the group), so the Zalo connection must be at Full access.
+- **Naota tells you when someone asks to join**, through the inbox bell and your Telegram, with one
+  message per group listing the names of the people asking and the group name.
+- **You choose, Naota carries it out.** Ask "who is waiting to join Zoom | NAOTA?" and Naota lists
+  them. Say "approve everyone" or "approve Lan, reject Minh", and Naota does it and tells you how it
+  went for each person.
+- **A dedicated bot never approves anyone by itself.** Join requests are not passed to bots.
+- The Zalo account you scanned has to be the group's **owner or a deputy**, otherwise Zalo says no.
+  Approving changes who belongs to the group, so it is a dangerous action and the Zalo connection
+  must be at Full access.
 
-## New members joining a group
+## When someone new joins a group
 
-With naota-zalo 1.1.0 or newer, Naota knows who just joined a group and **when**,
-including people your own account added:
+With naota-zalo 1.1.0 or later, Naota knows who has just joined a group and **at what time**,
+people added by your own account included:
 
-- **You can ask.** "Who joined Zoom | NAOTA this week?" makes the brain call
-  `zalo_get_group_joins` and answer with names and join times. The log lives in
-  `~/.zalo-agent-cli/group-joins.jsonl` inside the connection's session folder, keeps the latest
-  5000 joins, and survives restarts.
-- **A dedicated bot receives the event.** In a group the bot is allowed in, each newcomer is an
-  event sent to the bot's Agent, whatever the "reply when" setting says. The Agent follows its own
-  instructions (for example a welcome and a question), and what it sends tags the newcomer.
-  Naota has **no greeting of its own**: if the Agent's instructions say nothing about newcomers,
-  the bot stays silent. When many people join at once and the bot has hit its rate limit, it also
-  stays silent instead of saying "you are typing too fast".
-- **Limits.** Zalo only reports this while connected, and the member list carries no join date.
-  People who joined before this feature, or while the machine running Naota was off, are not in
-  the log.
+- **You can ask about it.** For "who joined Zoom | NAOTA this week?", the brain calls
+  `zalo_get_group_joins` and replies with names and times. The record is kept in
+  `~/.zalo-agent-cli/group-joins.jsonl` inside the connection's session folder. It holds the latest
+  5000 joins and survives restarts.
+- **A dedicated bot gets an event.** In a group where the bot is allowed, each new member is sent to
+  the bot's Agent as an event, regardless of the "reply when" setting. The Agent follows its own
+  instructions (a welcome and a question, for example), and whatever it sends tags the new member.
+  Naota itself **has no built-in greeting**: if the Agent's instructions do not mention new members,
+  the bot says nothing. When many people join at once and the bot reaches its rate limit, it also
+  says nothing rather than complaining "you are typing too fast".
+- **Limits.** Zalo only sends these events while connected, and the member list has no join date.
+  Anyone who joined before this feature existed, or while the Naota machine was off, is not in the
+  record.
 
 ## The Zalo extras pack (Naota Store)
 
-The three groups of tools below (reading images, sending images and files, tagging people plus
-notes, reminders and polls) fill exactly what the standard MCP lacks. They live in
-the **`naota.zalo`** pack on Naota Store instead of shipping inside the app, so people who do not
-use Zalo do not carry them:
+Three groups of tools described below (reading images, sending images and files, and tagging
+people along with notes, reminders and polls) cover exactly what the standard MCP is missing. They
+are not built into the app. They come in the **`naota.zalo`** pack from Naota Store, so people who
+never use Zalo do not have to carry them:
 
-- **Right after you scan the Zalo QR, Naota offers the pack** through the store's own consent
-  screen: it lists every code file, with the "run now" switch on because you just connected
-  Zalo yourself. Press Install and every tool is there.
-- **On a machine that connected Zalo earlier**, the Connections page shows a reminder with an
-  **Install companion pack** button. Naota never installs a code pack without asking.
-- The Zalo connection, the Inbox and the Zalo chatbot stay in the app and keep working without
-  the pack. Without it you only miss the extra tools.
+- **As soon as you scan the Zalo QR code, Naota offers the pack** through the store's normal consent
+  screen. The screen lists every code file, and the "run now" switch is already on because you have
+  just linked Zalo yourself. Press Install and all the tools are ready.
+- **On a machine where Zalo was linked earlier**, the Connections page shows a reminder with an
+  **Install companion pack** button. Naota never installs a code pack without asking you.
+- The Zalo connection, the Inbox and the Zalo chatbot are part of the app and work without the pack.
+  Without it you only lack the extra tools.
 
-## Reading images in a group
+## Reading images posted in a group
 
-The Zalo MCP only returns a **link** to an image, keeps messages for 2 hours, and
-`zalo_view_media` opens the image in the server's own image viewer instead of handing it to the
-brain. So the `naota.zalo` pack has the `zalo_read_images` tool:
+The Zalo MCP gives back just a **link** to each image and keeps messages for 2 hours.
+`zalo_view_media` opens the image in the server's own viewer and does not pass it to the brain.
+That is why the `naota.zalo` pack includes `zalo_read_images`:
 
-| Tool | What it does | Action level |
+| Tool | Purpose | Action level |
 |---|---|---|
-| `zalo_read_images` | Fetches the images people post in a group into the brain and tells the brain what is in them | Write (saves images to the brain) |
+| `zalo_read_images` | Pulls the images posted in a group into the brain and tells the brain what they show | Write (stores images in the brain) |
 
-Just ask in chat, for example "look at the receipt Lan just posted in the Sales group".
+Just ask in the chat, for example "look at the receipt Lan just posted in the Sales group".
 
-- **Images come straight from Zalo**, not from the MCP's 2-hour buffer: Naota asks Zalo for the
-  group's recent messages (30 by default, at most 100) and takes up to the 8 newest images. For a
-  private chat, only images still in the MCP buffer can be fetched.
-- **Images are saved to `attachments/zalo/<group id>/`** in the brain, so they show right in chat.
-- **Every brain can "see" them.** Claude Code and Codex open the image file themselves. The API
-  engines (OpenRouter, Gemini...) cannot view images, so ChatGPT on the plan you are signed in to
-  looks at them and describes them, copying any text and numbers verbatim. Without ChatGPT signed
-  in on the Models page the images are still fetched, just without the description.
+- **Images are fetched from Zalo directly**, not from the MCP's 2-hour buffer. Naota asks Zalo for the
+  group's recent messages (30 unless told otherwise, 100 at most) and takes the newest images, up
+  to 8. For a private chat, only images still in the MCP buffer can be fetched.
+- **Images are stored in `attachments/zalo/<group id>/`** inside the brain, so they appear right in
+  the chat.
+- **Any brain can "see" them.** Claude Code and Codex open the image files on their own. The API
+  engines (OpenRouter, Gemini...) cannot look at images, so ChatGPT, on the plan you are signed in
+  with, looks at them and describes them, copying any words and numbers exactly. If ChatGPT is not
+  signed in on the Models page, the images are still fetched but come without a description.
 
-The part where ChatGPT looks at images lives in the app (the bundled `image-chatgpt` plugin, tool
-`naota_describe_image`), so it can view any other image in the brain too, with or without the
-Zalo pack.
+The part where ChatGPT looks at images belongs to the app itself (the bundled `image-chatgpt`
+plugin, tool `naota_describe_image`). It can therefore look at any image in the brain, whether or
+not the Zalo pack is installed.
 
 ## Sending images and files
 
-`zalo_send_message` above **only sends text**. To send an image (say one Naota just generated)
-or a file (a PDF report, a spreadsheet), use the `zalo_send_image` tool from the `naota.zalo`
-pack. It uses exactly the Zalo account you scanned the QR with.
+The `zalo_send_message` tool above **sends text only**. To send a picture (for example one Naota
+has just made) or a file (a PDF report, a spreadsheet), use `zalo_send_image` from the `naota.zalo`
+pack. It sends from the same Zalo account you scanned the QR code with.
 
-| Tool | What it does | Action level |
+| Tool | Purpose | Action level |
 |---|---|---|
-| `zalo_send_image` | Send an image or file with a message | Dangerous (Full power level) |
+| `zalo_send_image` | Sends a picture or a file together with a message | Dangerous (Full power level) |
 
-Just say it in chat, for example "send this image to the Sales group" or "send the July report
-to Nam over Zalo".
+Say it in the chat, for example "send this image to the Sales group" or "send the July report to
+Nam over Zalo".
 
-Three things worth knowing:
+Three things to keep in mind:
 
-- **Only files inside the brain in use can be sent.** This is a deliberate safety rail: without
-  it, one cleverly worded chat message could make Naota send any file on the server outside, and
-  a Zalo message cannot be recalled.
-- **One send carries one kind**, either all images or all files, up to 10 files. Mixing them
-  makes Zalo display the wrong type, so Naota reports back instead of guessing.
-- **With several Zalo accounts attached, Naota asks** which one to send from. Sending from the
-  wrong account means sending under someone else's identity, so this is not a place to guess.
+- **Only files from the brain in use can be sent.** This limit is on purpose. Without it, one
+  sneaky message in a chat could get Naota to send any file on the server to the outside, and a
+  Zalo message cannot be taken back.
+- **Each send carries one kind only**: all pictures or all files, at most 10. Mixing them makes Zalo
+  show the wrong type, so Naota reports the problem instead of guessing.
+- **When more than one Zalo account is linked, Naota asks** which one to send from. Sending from the
+  wrong account means speaking as someone else, so this is no place for guessing.
 
-Node.js 20+ is required on the machine running Naota, same as for the Zalo connection itself.
+Like the Zalo connection itself, this needs Node.js 20+ on the machine that runs Naota.
 
-### Why files take a different path from images
+### Why files travel differently from images
 
-An image uploaded to Zalo gets its link right away. A file (Excel, PDF, Word, zip, video, even a
-`.bmp` image) does not: Zalo reports "uploaded" only over the account's **live connection**.
-Naota used to send files with a one-shot command that never opens that connection, so the
-command waited until it was cut at 120 seconds and the file never arrived. Opening an extra
-connection does not work either: Zalo keeps one Web connection per account and would evict the
-one serving the inbox.
+An image uploaded to Zalo has a link straight away. A file (Excel, PDF, Word, zip, video, even a
+`.bmp` image) does not: Zalo announces "uploaded" only over the account's **live connection**.
+Naota used to send files with a one-off command that never opened that connection, so the command
+sat waiting until it was killed at 120 seconds, and the file never arrived. A second connection is
+no solution either: Zalo allows one Web connection per account and would push out the one serving
+the inbox.
 
-Files go through the `zalo_send_file` tool of the MCP process that holds the
-connection:
+So files are sent with the `zalo_send_file` tool of the MCP process that holds the connection:
 
 - Naota copies the file into the Zalo session outbox (`.zalo-agent-cli/outbox/` in the session
-  folder), calls the tool, then deletes the copy. The tool accepts only files in that outbox, so
-  a model calling it directly cannot send any other file on the server.
-- **If Zalo does not confirm within 60 seconds, you get a clear error and NOTHING is sent**, even
-  if the confirmation arrives later. Retrying is safe. A dropped live connection is reported at
-  once, without waiting.
-- Images (jpg, png, webp, gif) keep the old path.
-- If the Zalo connection still runs an older `naota-zalo` without this tool, Naota says to update
-  Naota and switch the Zalo connection off and on again (no new QR scan).
+  folder), calls the tool, and removes the copy afterwards. The tool only accepts files from that
+  outbox, so a model calling it directly cannot send any other file from the server.
+- **If Zalo has not confirmed within 60 seconds, you get a clear error and NOTHING is sent**, even if
+  the confirmation turns up later. It is safe to try again. If the live connection drops, you are
+  told immediately, with no waiting.
+- Images (jpg, png, webp, gif) still go the old way.
+- If the Zalo connection runs an older `naota-zalo` that lacks this tool, Naota tells you to update
+  Naota and turn the Zalo connection off and on again (no new QR scan).
 
-The command-line `naota-zalo msg send-file` fails at once when no live connection is open.
-`--listen` makes it open one for that send, but only use it on a machine NOT running the Zalo
-MCP, since the new connection evicts it.
+From the command line, `naota-zalo msg send-file` fails straight away when no live connection is
+open. `--listen` makes it open one just for that send, but use it only on a machine that is NOT
+running the Zalo MCP, because the new connection pushes the MCP's connection out.
 
-## Tagging people, notes, reminders and polls
+## Tagging people, and notes, reminders and polls
 
-`zalo_send_message` only sends text, so it cannot tag anyone, and the Zalo MCP has no notes, reminders or polls either. The
-`naota.zalo` pack fills exactly those gaps with five tools that every brain can call:
+Since `zalo_send_message` sends only text, it cannot tag anybody, and the Zalo MCP has no notes, reminders or polls. The `naota.zalo` pack fills those gaps with five tools that every brain can use:
 
-| Tool | What it does | Action level |
+| Tool | Purpose | Action level |
 |---|---|---|
-| `zalo_group_members` | List the members of a group (id with name), or look one person up by name | Read |
-| `zalo_send_mention` | Send a message to a group and tag the right people | Dangerous (Full power level) |
-| `zalo_create_note` | Create a group note, can be pinned | Dangerous (Full power level) |
-| `zalo_create_reminder` | A reminder shown inside Zalo, with a time and repeat (daily, weekly, monthly) | Dangerous (Full power level) |
-| `zalo_create_poll` | A poll for the group: multiple answers, anonymous, closing time | Dangerous (Full power level) |
+| `zalo_group_members` | Lists the members of a group (id and name), or finds one person by name | Read |
+| `zalo_send_mention` | Sends a message to a group and tags the right people | Dangerous (Full power level) |
+| `zalo_create_note` | Creates a note in the group, optionally pinned | Dangerous (Full power level) |
+| `zalo_create_reminder` | Creates a reminder that appears inside Zalo, with a time and a repeat (daily, weekly, monthly) | Dangerous (Full power level) |
+| `zalo_create_poll` | Creates a poll for the group: several answers allowed, anonymous, with a closing time | Dangerous (Full power level) |
 
-Just say it in chat, for example "message the Sales group and tag @vuong: meeting at 9am" or "create a poll in the Naota class group: what for lunch".
+Ask in the chat, for example "message the Sales group and tag @vuong: meeting at 9am" or "create a poll in the Naota class group: what for lunch".
 
-Four things worth knowing:
+Four things to keep in mind:
 
-- **You only need to say a name to tag.** "@vuong" or "Hoàng Ngọc Vương" both work, ignoring case and accents. Naota looks up the real Zalo
-  id among the people who already spoke in that group first, then in Zalo's member list. **If a name is ambiguous or not found, Naota
-  asks back with the candidates** instead of guessing, because a wrong tag cannot be undone. `@All` only when you ask for it explicitly.
-- **This reminder is not Naota's own reminder** (`naota_schedule`): it shows up inside Zalo, so the whole group sees it. Times use Naota's timezone.
-- **If the group locks note or poll creation for members**, Zalo refuses and Naota reports that reason as is. If a command times out,
-  Naota says it is **not sure whether it was created** and asks you to check the group before trying again, so you do not get two polls.
-- **With several Zalo accounts attached, Naota asks** which one to use, same as for sending images.
+- **Saying a name is enough to tag someone.** "@vuong" and "Hoàng Ngọc Vương" both work; upper and lower case and accents do not matter. Naota first looks for the real Zalo id among people who have already spoken in the group, then in Zalo's member list. **If a name matches several people or nobody, Naota asks you with the candidates** instead of guessing, because a wrong tag cannot be undone. `@All` is used only when you clearly ask for it.
+- **This is not Naota's own reminder** (`naota_schedule`). It appears inside Zalo, so the whole group sees it. Times follow Naota's timezone.
+- **If the group stops members from creating notes or polls**, Zalo refuses and Naota passes on the reason as it is. If a command times out, Naota says it **cannot tell whether the item was created** and asks you to look in the group before trying again, so you do not end up with two polls.
+- **When more than one Zalo account is linked, Naota asks** which one to use, just as when sending images.
 
-## Bold, coloured text and "typing..."
+## Bold and coloured text, and "typing..."
 
-A bot answering on personal Zalo now writes more like a person:
+A bot replying from a personal Zalo account now writes more like a real person:
 
-- **Bold, italic, strikethrough and coloured text.** When the bot writes `**85.000đ**`, the customer sees bold text, not the stars. Colours are written `{red:50% off}`, with `red`, `orange`, `yellow`, `green`, plus `{big:...}` and `{small:...}` for the size. A `- ` line becomes `•`, a heading becomes a bold line. The bot is told to stress only one or two things, as a person texting would.
-- **"Typing...".** In private chats the customer sees the typing indicator while the bot writes its reply. This needs naota-zalo 1.9.0 or later; with an older one the bot answers as usual, only without the indicator. Groups never show it, since the bot chooses to stay silent on many messages there.
+- **Bold, italic, strikethrough and coloured text.** When the bot writes `**85.000đ**`, the customer sees bold text instead of stars. Colours look like `{red:50% off}`, using `red`, `orange`, `yellow` or `green`, and size uses `{big:...}` and `{small:...}`. A line starting with `- ` turns into `•`, and a heading turns into a bold line. The bot is told to highlight only one or two things, the way a person texting would.
+- **"Typing...".** In private chats, the customer sees the typing indicator while the bot works on its answer. This needs naota-zalo 1.9.0 or later. With an older version the bot replies normally, just without the indicator. Groups never show it, because the bot deliberately stays quiet on many group messages.
 
-Formatted messages go through `naota-zalo msg send --style`. If that command fails, the message still goes out as plain text with the symbols removed.
+Formatted messages are sent with `naota-zalo msg send --style`. If that command fails, the message is still delivered as plain text with the symbols stripped.
 
-## Using it in chat
+## Talking to it in chat
 
-You can speak naturally:
+Use everyday language:
 
 - "Find the Sales group on Zalo."
 - "Read the 20 most recent messages in the Sales group."
 - "Any new Zalo messages?"
 - "Send the Sales group: meeting at 9am tomorrow."
 
-When sending, state the name or `threadId` clearly, the content, and whether it is a person or a
-group. If the search returns several chats with the same name, Naota must ask back rather than
-guess. If exactly one result matches, Naota sends right away with `zalo_send_message`; no
-listener has to be enabled, the recipient does not have to message first, and nothing depends on
-a watch list.
+When you want something sent, give the name or `threadId` clearly, the content, and whether it is
+a person or a group. If the search finds several chats with the same name, Naota has to ask you
+instead of guessing. If exactly one chat matches, Naota sends at once with `zalo_send_message`. No
+listener needs to be switched on, the other person does not have to write first, and no watch list
+is involved.
 
-## Permissions
+## Permission levels
 
-A new connection defaults to **Full power** so that `zalo_send_message` can be used.
+A new connection starts at **Full power**, so that `zalo_send_message` is usable.
 
-- **Read only**: only the five read tools.
-- **Draft writes**: adds `zalo_mark_read`, still blocks sending.
-- **Full power**: allows sending (`zalo_send_message`, `zalo_send_image`) and the tools that tag people or create notes, reminders and polls.
+- **Read only**: just the five reading tools.
+- **Draft writes**: adds `zalo_mark_read`, but sending stays blocked.
+- **Full power**: sending is allowed (`zalo_send_message`, `zalo_send_image`), and so are the tools for tagging people and creating notes, reminders and polls.
 
-You change the level in the menu of the account chip on the **Connections** page. Background
-work running at a restricted level is still blocked from sending by the MCP Hub, even when the
-account is set to Full power.
+Change the level from the menu of the account chip on the **Connections** page. Background work
+that runs at a lower level is still kept from sending by the MCP Hub, even if the account itself is
+at Full power.
 
-## Differences from the old Zalo integration
+## What changed compared with the old Zalo integration
 
-The new flow dropped the `listen --webhook` sidecar, the `/hook/zalo` endpoint, the "Listen
-continuously" panel, the per-chat rules file and the two plugins `naota_zalo_rule` and
-`naota_zalo_send`. No listener process turns the MCP connector off and back on any more.
+The current setup no longer has the `listen --webhook` sidecar, the `/hook/zalo` endpoint, the
+"Listen continuously" panel, the per-chat rules file, or the two plugins `naota_zalo_rule` and
+`naota_zalo_send`. There is also no listener process that switches the MCP connector off and on.
 
-Because of that, Naota does not forward Zalo messages to Telegram in the background. When you
-want to check messages, ask Naota; MCP can use `zalo_get_messages` for buffered messages or
+As a result, Naota does not pass Zalo messages on to Telegram in the background. To check your
+messages, ask Naota. Through MCP it can use `zalo_get_messages` for buffered messages or
 `zalo_get_history` for history.
 
-## Troubleshooting
+## Problems and fixes
 
-- **No QR appears**: check that `node --version` is 20 or higher and that the machine can reach
-  npm and GitHub (`codeload.github.com`).
-- **QR expired**: close the connection window and click **Connect** to generate a new code.
-- **A chat is missing**: try `zalo_search_threads`; for older messages use `zalo_get_history`
-  rather than only `zalo_get_messages`.
-- **The send tool is blocked**: open the account chip menu and switch the level to **Full
+- **No QR code shows up**: make sure `node --version` reports 20 or higher and that the machine can
+  reach npm and GitHub (`codeload.github.com`).
+- **The QR code has expired**: close the connection window and press **Connect** to get a new code.
+- **A chat cannot be found**: try `zalo_search_threads`. For older messages use `zalo_get_history`
+  instead of relying on `zalo_get_messages` alone.
+- **Sending is blocked**: open the account chip menu and raise the level to **Full
   power**.
-- **It reports the session is in use elsewhere**: close Zalo Web or another `naota-zalo`
+- **It says the session is being used elsewhere**: close Zalo Web or any other `naota-zalo`
   (or old `zalo-agent-cli`) process using the same account, then try again.
-- **You want to sign in from scratch**: delete the connection on the dashboard, then connect and
-  scan the QR again. Other connections' session folders are unaffected.
+- **You want a completely fresh sign-in**: remove the connection on the dashboard, then connect and
+  scan the QR code again. The session folders of other connections are not affected.
 
-## References
+## Links
 
 - [The `naota-zalo` repository](https://github.com/vuongtex/naota-zalo)
-- [zca-js](https://github.com/RFS-ADRENO/zca-js), the library that talks to Zalo underneath
+- [zca-js](https://github.com/RFS-ADRENO/zca-js), the library underneath that talks to Zalo
 - [Connections and MCP permissions in Naota](09-connections-and-business-data.md)
