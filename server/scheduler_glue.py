@@ -82,6 +82,13 @@ class SchedulerDeps(NamedTuple):
     # notice helpers main exports under their old names
     notify_owner: Callable[..., Any]
     loop_mcp_allow: Callable[[], list]
+    # the money meter: its one-item time mark, the slot for main's event loop, Naota Core's
+    # improvement round, the budget check (with its reminder) and the weekly report
+    budget_mark: Callable[[], list]
+    main_loop_slot: Callable[[], list]
+    improve_tick: Callable[[], Any]
+    budget_check: Callable[[], Any]
+    weekly_report: Callable[[], Any]
 
 
 router = APIRouter()
@@ -658,6 +665,20 @@ async def save_keepwarm(payload: dict = Body(None)):
 
 
 # ---- scheduled work on this machine, and the Tasks page overview --------------------------------
+
+async def budget_tick() -> None:
+    """Token budget and weekly report every 10 minutes, not every scheduler round: each check is a
+    month-wide sqlite query, and every 30 s the money meter would be the server's heaviest job.
+    Naota Core's improvement rules read their counters once, in a worker thread; each moves its
+    knob at most once a day."""
+    mark, started = _deps.budget_mark(), time.time()
+    if started - mark[0] >= 600:
+        mark[0] = started
+        _deps.main_loop_slot()[0] = asyncio.get_running_loop()
+        await asyncio.to_thread(_deps.improve_tick)
+        await _deps.budget_check()
+        await _deps.weekly_report()
+
 
 def schedules_run_here() -> bool:
     """Whether scheduled work may fire on this machine. Reminders and loops travel with the brain
