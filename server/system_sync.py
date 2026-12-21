@@ -763,6 +763,8 @@ _legacy(
     'skills/ingest-source',
     # also the copy before contextual retrieval
     '313675bc61ad2aae69b282e9289a1a126ce89eb7688e1e2bfa3cfa409428878d',
+    # before the g4/g5 rewrite of the wording (December 2026)
+    '4524eb7c5a7783bff3644a7ee70e1283dc7483334f770e36cffffd6896a75e34',
 )
 _legacy(
     'skills/naota-builder',
@@ -778,18 +780,39 @@ _legacy(
     '886c8abf0fbc02bf7d605cc398ae75e2e5e1505d3f9333679abf6ea0a7f5b8e2',
     # before the plugin section switched to the naota_plugin tool
     '614d78decdd8501f983bbb1fc14a7de491f1bdbc28817b062c87a3dfaaec8b8e',
+    # before the g4/g5 rewrite of the wording (December 2026)
+    '2d278f7b81c00ea61ffc508a5f8fed02330d98de204878881b654b5e1bfc6895',
 )
 _legacy(
     'skills/lint-wiki',
     'd12ab25e78405804c378af7ffb13c136d5fd6639cd5140b17231a533704b8bc8',
     # before it started from naota_wiki op=map
     '68e678ad331e4a93bfa5fb0e8b173ea9fa9be83a0e47315d64c41346b9dd9e60',
+    # before the g4/g5 rewrite of the wording (December 2026)
+    '50689096e6d626a0a5594de32208fcbf19777a0c4f3780481d95cd8bedd7c480',
 )
 _legacy(
     'skills/query-wiki',
     'de1f90fb9094ea7ab66fef95b62f0c8627058599165bb0ba1ae99e40163eb261',
     # before it searched with naota_wiki instead of reading wiki/index.md
     'e02eb3ba911b3bd7f1ef79447e5b37d8f7368f3c4793504af0851272f6325d4d',
+    # before the g4/g5 rewrite of the wording (December 2026)
+    '0fda471fdc8d29bab8d46e475bdec2a1e5abc66fbc5be3d3c92dc29992f153e5',
+)
+_legacy(
+    'skills/notes',
+    # before the g4/g5 rewrite of the wording (December 2026)
+    '1859ac62a878788b25011f6ff2f3142751b2ccb44b34298d5a2b5c19f267c60d',
+)
+_legacy(
+    'skills/html-to-webcake',
+    # before the g4/g5 rewrite of the wording (December 2026)
+    'cea3d4dd55ffbe342583a0727b878d8de7a742cf7e39e290fe7a408d9f69aecf',
+)
+_legacy(
+    'skills/html-to-webcake/examples/sample.html',
+    # before the g4/g5 rewrite of the wording (December 2026)
+    '5988580c8f598e66c5a86aca5bf2d3db04ed38a3087426485b4dd1a92b26bbfa',
 )
 
 
