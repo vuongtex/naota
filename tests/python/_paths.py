@@ -256,6 +256,8 @@ def moi_duong_dan(app):
 # is exactly the text of main.py.
 MAIN_PARTS = (
     'main.py',
+    'routes/connect.py',
+    'routes/settings_page.py',
     'routes/backup.py',
     'routes/provider_models.py',
     'routes/memory_page.py',

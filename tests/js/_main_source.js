@@ -15,6 +15,8 @@ const SERVER = path.join(__dirname, '..', '..', 'server');
 // Paths relative to server/. A split adds its new file here and in _paths.py.
 const MAIN_PARTS = [
   'main.py',
+  'routes/connect.py',
+  'routes/settings_page.py',
   'routes/backup.py',
   'routes/provider_models.py',
   'routes/memory_page.py',
