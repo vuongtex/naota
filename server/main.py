@@ -1191,24 +1191,24 @@ def _asset_missing():
 
 
 def _session_block(session_id: str) -> str:
-    """Documents and links the person attached to THIS conversation, "" when there are none.
+    """The documents and links attached to THIS conversation, or "" when it has none.
 
-    The twin of `_project_block` with the same token caps: a project applies to every chat in the group, this only
-    to the one chat. Without it the attach button would be a list to look at; someone attaches a price list, asks at
-    once, and Naota answers as if it saw nothing. Pinning loads the content, as for projects.
+    Sibling of `_project_block`, with the same token caps: a project covers every chat in its
+    group, this covers a single chat. Without it the attach button would only be a list to look
+    at: someone attaches a price list, asks right away, and Naota answers as if it saw nothing.
+    Pinning loads the content, as it does for projects.
     """
     if not session_id:
         return ""
     try:
         store = get_store()
-        row = store.get_session(session_id)
-        if not row:
-            return ""
-        files = store.list_session_files(session_id)
-        links = store.list_session_links(session_id)
+        row = store.get_session(session_id) or {}
+        # Nothing to list for a chat the store does not know.
+        files = store.list_session_files(session_id) if row else []
+        links = store.list_session_links(session_id) if row else []
     except Exception:
         return ""
-    if not (files or links):
+    if not (row and (files or links)):
         return ""
     listed, preloaded = _liet_ke_tai_lieu(row.get("brain") or "brain", files, links)
     return main_attachment_rendering.render_session_assets(listed, preloaded)
@@ -1645,50 +1645,67 @@ def do_phan_bo_prompt(brain: str = "brain") -> dict:
     }
 
 
-def build_adaptive_source_prompt(brain: str = "brain", include_memory: bool = False,
-                                 include_skills: bool = False, *, routing_overlays: bool = False) -> str:
-    """The small Phase 8 base prompt; identity, safety and output contracts already come from the Context Compiler.
+def build_adaptive_source_prompt(
+    brain: str = "brain",
+    include_memory: bool = False,
+    include_skills: bool = False,
+    *,
+    routing_overlays: bool = False,
+) -> str:
+    """The slim Phase 8 base prompt. Identity, safety and output contracts are already supplied by
+    the Context Compiler.
 
-    Only sources that have not entered their canary are added back here. CLAUDE.md is deliberately not wrapped,
-    otherwise lazily loaded memory and skills would save little on the first turn.
+    Only the sources still waiting for their canary are put back here. CLAUDE.md is left out on
+    purpose: wrapping it would leave lazily loaded memory and skills saving little on turn one.
     """
-    root = _brain_root(brain)
-    loops_dir = Path(root) / "Naota" / "loops"
-    sections = [
+
+    def memory_fallback():
+        try:
+            index_path = _brain_memory_dir(brain) / "MEMORY.md"
+            index_text = index_path.read_text(encoding="utf-8") if index_path.exists() else ""
+        except OSError:
+            index_text = ""
+        return "# Memory fallback\n" + _fit_memory_index(index_text) if index_text.strip() else ""
+
+    def skill_router_block():
+        system_sync.ensure_synced(brain_root)
+        system_sync.mirror_skills(brain_root)
+        skills = skill_router.list_skills(brain_root)
+        # M4: the owner's main-chat routing descriptions apply only when the caller says this turn
+        # runs on an API engine; the CLI engines read .claude/skills by themselves.
+        if routing_overlays:
+            import improvement_routing
+
+            described = improvement_routing.main_chat_descriptions(brain_root)
+            skills = improvement_routing.with_descriptions(skills, described)
+        return _skill_router_block(brain, brain_root, skills)
+
+    brain_root = _brain_root(brain)
+    loop_folder = Path(brain_root) / "Naota" / "loops"
+    file_map = (
+        f"Agent files: {_agents_dir(brain)}/<slug>.md; "
+        f"workflow files: {_workflows_dir(brain)}/<slug>.md; "
+        f"loop files: {loop_folder}/<slug>.md; "
+        f"skill files: {_skills_dir(brain)}/<slug>/SKILL.md."
+    )
+    parts = [
         "# Naota adaptive source contract",
-        f"Brain root: {root}",
-        "The MCP Hub and the tool gateway are the source of live capabilities. Call only the tools "
-        "provided; never invent tools, live data or action results.",
-        f"Agent files: {_agents_dir(brain)}/<slug>.md; workflow files: {_workflows_dir(brain)}/<slug>.md; "
-        f"loop files: {loops_dir}/<slug>.md; skill files: {_skills_dir(brain)}/<slug>/SKILL.md.",
-        # #1349: the person's profile always rides along, whatever include_memory says (as in build_system_prompt),
-        # and ahead of the memory fallback so it wins where the two disagree.
+        "Brain root: " + str(brain_root),
+        "The MCP Hub and the tool gateway are the source of live capabilities. Call only the "
+        "tools provided; never invent tools, live data or action results.",
+        file_map,
+        # #1349: the owner's profile is always included whatever include_memory says (same as
+        # build_system_prompt), and before the memory fallback so it wins on any conflict.
         memory_control.profile_block().strip(),
     ]
     if include_memory:
-        try:
-            index_file = _brain_memory_dir(brain) / "MEMORY.md"
-            memory = index_file.read_text(encoding="utf-8") if index_file.exists() else ""
-        except OSError:
-            memory = ""
-        if memory.strip():
-            sections.append("# Memory fallback\n" + _fit_memory_index(memory))
+        parts.append(memory_fallback())
     if include_skills:
-        try:
-            system_sync.ensure_synced(root)
-            system_sync.mirror_skills(root)
-            listed = skill_router.list_skills(root)
-            # M4: the owner's routing descriptions for the main chat apply only when the caller says this turn runs
-            # on an API engine; CLI engines read .claude/skills natively.
-            if routing_overlays:
-                import improvement_routing
-                overlay = improvement_routing.main_chat_descriptions(root)
-                listed = improvement_routing.with_descriptions(listed, overlay)
-            sections.append(_skill_router_block(brain, root, listed))
-        except Exception:
-            # Phase 8 status records the fallback for the caller; an empty router is safer than failing the chat.
-            pass
-    return "\n\n".join(part for part in sections if str(part).strip())
+        with contextlib.suppress(Exception):
+            # Any failure here is noted by the Phase 8 status for the caller; a chat with an
+            # empty skill router is better than a chat that breaks.
+            parts.append(skill_router_block())
+    return "\n\n".join(part for part in parts if str(part).strip())
 
 
 # Secret redaction lives in secret_redact.py (shared with the API engines' terminal).
@@ -3918,26 +3935,24 @@ resonance.set_deps_provider(_resonance_deps)
 
 
 async def _resonance_tick():
-    """One Resonance beat of the scheduler (M3). Leaves at once, creating nothing, when no store ever existed.
-    Runs in the BACKGROUND (create_task) because a step may call a model for up to max_wall_s; the busy flag
-    keeps two beats from overlapping."""
-    # NAOTA_RESONANCE_TICK_PAUSED=1 pauses this process's beat (sandbox, pilot): chat turns can still set goals,
-    # but no background turn runs until another process without the variable takes the schedule.
-    if os.environ.get("NAOTA_RESONANCE_TICK_PAUSED") == "1":
-        return
-    if _RESONANCE_TICK_BUSY[0]:
-        return
-    if not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").exists():
+    """One Resonance beat of the scheduler (M3); returns at once, creating nothing, when no store
+    was ever made. It runs in the BACKGROUND (create_task) because a step may call a model for up
+    to max_wall_s, and the busy flag stops two beats from overlapping."""
+    # NAOTA_RESONANCE_TICK_PAUSED=1 pauses the beat of this process (sandbox, pilot): chat turns
+    # may still set goals, but no background turn runs until a process without it takes over.
+    paused = os.environ.get("NAOTA_RESONANCE_TICK_PAUSED") == "1"
+    store_file = Path(cfgmod.STATE_DIR) / "resonance.sqlite3"
+    if paused or _RESONANCE_TICK_BUSY[0] or not store_file.exists():
         return
     _RESONANCE_TICK_BUSY[0] = True
     try:
         store = _resonance_store()
         await resonance.tick(store, time.time(), _resonance_deps)
-        # Dead-end blocks (background engine, budget) close themselves after a few days with a notice; look at
-        # most once every 10 minutes. The notice leaves through the outbox drain just below.
-        now = time.time()
-        if now - _RESONANCE_STUCK_CHECK[0] >= 600:
-            _RESONANCE_STUCK_CHECK[0] = now
+        # Dead-end blocks (background engine, budget) close on their own after a few days with a
+        # notice. Checked at most every 10 minutes; the notice goes out with the outbox below.
+        checked_at = time.time()
+        if checked_at - _RESONANCE_STUCK_CHECK[0] >= 600:
+            _RESONANCE_STUCK_CHECK[0] = checked_at
             await asyncio.to_thread(store.close_stuck)
         await resonance.drain_outbox(store, _resonance_notify, already=_resonance_reported)
     except Exception as exc:  # noqa: BLE001
@@ -5898,26 +5913,28 @@ _PLAIN_STREAMS = {
 
 
 def _api_stream_goc(prov, key, model, messages, reasoning="off"):
-    """Pick the streaming generator for an api-kind provider. reasoning=off|low|medium|high."""
-    stream_name = _PLAIN_STREAMS.get(prov)
-    if stream_name:
-        return getattr(engine, stream_name)(key, model, messages, reasoning)
+    """Choose the streaming generator for an api-kind provider; reasoning is off|low|medium|high."""
+    plain = _PLAIN_STREAMS.get(prov)
+    if plain:
+        return getattr(engine, plain)(key, model, messages, reasoning)
     if prov == "openai-oauth":
-        creds = openai_oauth.valid_creds() or {}
-        return engine.openai_responses_stream(creds.get("access_token", ""), creds.get("account_id", ""),
-                                              _codex_safe_model(model), messages, reasoning)
+        login = openai_oauth.valid_creds() or {}
+        token, account = login.get("access_token", ""), login.get("account_id", "")
+        return engine.openai_responses_stream(
+            token, account, _codex_safe_model(model), messages, reasoning
+        )
     if prov == "antigravity-cli":
+        # In a customer bot turn Antigravity answers inside its isolated ACP session, with no tools.
         bot_turn = _AGY_BOT_TURN.get()
-        if bot_turn is None:
-            return _antigravity_sub_stream(model, messages, reasoning)
-        # Inside a customer bot turn Antigravity answers in its isolated ACP session, without tools.
-        return _antigravity_bot_stream(model, messages, reasoning, **bot_turn)
+        if bot_turn is not None:
+            return _antigravity_bot_stream(model, messages, reasoning, **bot_turn)
+        return _antigravity_sub_stream(model, messages, reasoning)
     if prov == "grok-cli":
         return _grok_sub_stream(model, messages, reasoning)
     if prov == "anthropic-cli":
-        # The Claude Code plan runs through the real `claude` binary; Naota no longer builds requests to
-        # api.anthropic.com with the user's token (see claude_auth.py). Still no tools on this path, as before;
-        # `tiet_kiem` keeps the Super saving level.
+        # The Claude Code plan goes through the real `claude` binary: Naota stopped building
+        # api.anthropic.com requests with the user's token (claude_auth.py). This path still has no
+        # tools, as before, and `tiet_kiem` keeps the Super saving level.
         return _claude_sub_stream(model, messages, reasoning, tiet_kiem=True)
     return engine.anthropic_stream(key, model, messages, reasoning)
 
@@ -6018,11 +6035,10 @@ async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=Non
     owner_turn = bool(coding_row or owner_sid)
     work_ctx = _coding_ctx_luot(coding_row, brain, owner_sid, owner_chat) if wants_tools and owner_turn else None
     if work_ctx is not None:
-        try:
+        # A restore point per owner turn; a missing or failing checkpoint module never blocks the answer.
+        with contextlib.suppress(Exception):
             import coding_checkpoint
             coding_checkpoint.luot_moi(work_ctx.session_id)
-        except Exception:
-            pass
     if wants_tools:
         try:
             if _hub_enabled():
@@ -6037,11 +6053,10 @@ async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=Non
                     coding_ctx_cua_phien=work_ctx)
                 tools, route = await mcp_hub.discover_all(mode, **hub_options)
                 inventory_tools, inventory_route = mcp_hub.registry_inventory(mode, **hub_options)
-            else:
-                servers = mcp_store.servers_for_client()
-                if servers:
-                    tools, route = await mcp_client.discover(servers)
-                    inventory_tools, inventory_route = tools, route
+            elif client_servers := mcp_store.servers_for_client():
+                # Without the hub, the plain MCP client lists the same servers, and that list is also the inventory.
+                tools, route = await mcp_client.discover(client_servers)
+                inventory_tools, inventory_route = tools, route
         except Exception as exc:
             print(f"[mcp discover] {exc}", file=sys.stderr)
         # Owner chat turns also get naota_plan (plan_tool.py), the checklist Claude Code, Codex and Grok keep with
@@ -6090,13 +6105,11 @@ async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=Non
             return engine.ollama_local_chat_with_mcp(*loop_args)
         return engine.ollama_chat_with_mcp(*loop_args)
 
-    if prov == "ollama-local":
-        stream = open_tool_loop()
-    else:
-        # The tool loop is retried on transient failures too, but only until its FIRST tool runs: from then on the
-        # turn has left traces in the world (files written, messages sent, schedules set) and a rerun would do it
-        # twice. `thu_lai_khi_tam_thoi` enforces that.
-        stream = engine.thu_lai_khi_tam_thoi(open_tool_loop, nhan=f"{prov}/{model or 'mặc định'}+tool")
+    # The tool loop is retried on transient failures too, but only until its FIRST tool runs: from then on the
+    # turn has left traces in the world (files written, messages sent, schedules set) and a rerun would do it
+    # twice. `thu_lai_khi_tam_thoi` enforces that. A local Ollama is opened once, without retries.
+    stream = (open_tool_loop() if prov == "ollama-local"
+              else engine.thu_lai_khi_tam_thoi(open_tool_loop, nhan=f"{prov}/{model or 'mặc định'}+tool"))
     if work_ctx is None:
         return stream
     # Coding session: every inner round runs under Coding's round and tool-result ceilings. A generator runs no
@@ -6208,89 +6221,117 @@ def _write_proposal_text(status: str, registered: dict, args: dict, capability_n
     ])
 
 
-async def _execute_write_proposal(plan, provider: str, api_key: str, model: str,
-                                  reasoning: str, ws, session_id: str, runtime_trace):
-    """Round 1 of Phase 9: the model only PLANS the arguments; the gateway records the intent and ASKS the user.
+async def _execute_write_proposal(
+    plan,
+    provider: str,
+    api_key: str,
+    model: str,
+    reasoning: str,
+    ws,
+    session_id: str,
+    runtime_trace,
+):
+    """Phase 9, round 1: the model only drafts the arguments, then the gateway asks the user.
 
-    Nothing in here calls a tool. The write runs on a later turn, once the user types the exact confirmation
-    code back.
+    No tool is called here. The write itself happens on a later turn, after the user types the
+    exact confirmation code back.
     """
     lease = plan.lease
-    actual_model = model or "?"
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.proposal_started", {
-        "provider": provider,
-        "model": actual_model,
-        "model_rounds": 1,
-        "capability_id": lease.capability_id,
-        "capability_revision": lease.revision,
-        "schema_hash": lease.schema_hash,
-        "policy_version": plan.policy_version,
-        "profile_id": (plan.profile or {}).get("id", ""),
-    })
-    planned = await engine.single_tool_plan(provider, api_key, model, list(plan.messages), reasoning,
-                                            plan.tool_spec)
-    tokens_in, tokens_out = int(planned.get("input") or 0), int(planned.get("output") or 0)
-    if planned.get("model"):
-        actual_model = planned["model"]
-        _CONTEXT_RUNTIME.set_route(runtime_trace, provider, actual_model)
+    used_model = model or "?"
+    start_details = dict(
+        provider=provider,
+        model=used_model,
+        model_rounds=1,
+        capability_id=lease.capability_id,
+        capability_revision=lease.revision,
+        schema_hash=lease.schema_hash,
+        policy_version=plan.policy_version,
+        profile_id=(plan.profile or {}).get("id", ""),
+    )
+    _CONTEXT_RUNTIME.record_runtime_event(
+        runtime_trace, "write_path.proposal_started", start_details
+    )
+    draft = await engine.single_tool_plan(
+        provider, api_key, model, list(plan.messages), reasoning, plan.tool_spec
+    )
+    tokens_in = int(draft.get("input") or 0)
+    tokens_out = int(draft.get("output") or 0)
+    if draft.get("model"):
+        used_model = draft["model"]
+        _CONTEXT_RUNTIME.set_route(runtime_trace, provider, used_model)
     _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id, tokens_in, tokens_out)
     if tokens_in or tokens_out:
-        usage_store.record(provider, actual_model, tokens_in, tokens_out)
+        usage_store.record(provider, used_model, tokens_in, tokens_out)
 
     async def reply(text, engine_name):
-        frame = {"type": "response", "content": text, "engine": engine_name, "model": actual_model,
-                 "session_id": session_id}
+        frame = dict(
+            type="response",
+            content=text,
+            engine=engine_name,
+            model=used_model,
+            session_id=session_id,
+        )
         frame.update(_ctx_frame(runtime_trace, tokens_in))
         await ws.send_text(json.dumps(frame))
-        return text, actual_model
+        return text, used_model
 
-    async def refuse(stage, error_code, text):
-        # Stop before any tool call: drop the lease, log why, and tell the user nothing changed.
-        _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id, error_code)
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.failed", {
-            "stage": stage, "error_code": error_code, "model_rounds": 1, "tool_calls": 0})
+    async def stop_safely(stage, revoke_reason, text, logged_code=None):
+        # Bail out before any tool runs: give the lease back, log why, tell the user nothing changed.
+        _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id, revoke_reason)
+        failure = dict(
+            stage=stage, error_code=logged_code or revoke_reason, model_rounds=1, tool_calls=0
+        )
+        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.failed", failure)
         return await reply(text, "naota-gateway")
 
-    if planned.get("status") != "ok":
-        failure = planned.get("error_code")
-        _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id, failure or "planner_failed")
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.failed", {
-            "stage": "argument_planner", "error_code": failure or "unknown", "model_rounds": 1, "tool_calls": 0})
-        return await reply("Model không lập được tham số đúng hợp đồng cho hành động ghi này. "
-                           "Naota đã dừng an toàn, chưa gọi tool và chưa thay đổi gì.", "naota-gateway")
-
-    args = planned.get("arguments") or {}
+    if draft.get("status") != "ok":
+        planner_error = draft.get("error_code")
+        return await stop_safely(
+            "argument_planner",
+            planner_error or "planner_failed",
+            "Model không lập được tham số đúng hợp đồng cho hành động ghi này. "
+            "Naota đã dừng an toàn, chưa gọi tool và chưa thay đổi gì.",
+            logged_code=planner_error or "unknown",
+        )
+    args = draft.get("arguments") or {}
     valid, error_code = _CAPABILITY_EXECUTOR._validate(lease, args)
     if not valid:
-        return await refuse("argument_validation", error_code,
-                            "Tham số model đề xuất không đạt JSON Schema của capability. "
-                            "Naota chưa gọi tool và chưa thay đổi gì.")
+        return await stop_safely(
+            "argument_validation",
+            error_code,
+            "Tham số model đề xuất không đạt JSON Schema của capability. "
+            "Naota chưa gọi tool và chưa thay đổi gì.",
+        )
 
     registered = _get_write_path().register_proposal(runtime_trace, plan, args, session_id)
     status = registered.get("status")
-    if status == "prepared" and not str(registered.get("confirmation_code") or "").strip():
-        # With no code there is NO way to approve: the button would be dead and a typed reply meaningless. Saying
-        # it broke beats showing a proposal nobody can approve.
+    has_code = bool(str(registered.get("confirmation_code") or "").strip())
+    if status == "prepared" and not has_code:
+        # Without a code nothing can approve it: the button would be dead and a typed reply would
+        # mean nothing. Admitting the failure beats showing a proposal no one can accept.
         status = "no_confirmation_code"
-        text = ("Naota không tạo được mã duyệt cho hành động ghi này nên đã dừng. "
-                "Chưa có gì thay đổi.")
+        text = (
+            "Naota không tạo được mã duyệt cho hành động ghi này nên đã dừng. Chưa có gì thay đổi."
+        )
     else:
         text = _write_proposal_text(status, registered, args, lease.capability_name)
-    if status == "prepared":
-        invocation_id = str(registered.get("invocation_id") or "")
-        if len(_WRITE_PENDING_ARGS) >= _WRITE_PENDING_ARGS_MAX:
-            oldest = next(iter(_WRITE_PENDING_ARGS))
-            _WRITE_PENDING_ARGS.pop(oldest, None)
-        _WRITE_PENDING_ARGS[invocation_id] = dict(args)
+    if status != "prepared":
+        _CONTEXT_RUNTIME.revoke_capability_lease(
+            runtime_trace, lease.lease_id, str(status or "register_failed")
+        )
     else:
-        _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id, str(status or "register_failed"))
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.proposed", {
-        "register_status": status,
-        "model_rounds": 1,
-        "tool_calls": 0,
-        "capability_id": lease.capability_id,
-        "invocation_id": registered.get("invocation_id", ""),
-    })
+        if len(_WRITE_PENDING_ARGS) >= _WRITE_PENDING_ARGS_MAX:
+            # Full: drop the oldest pending proposal (dicts keep insertion order).
+            _WRITE_PENDING_ARGS.pop(next(iter(_WRITE_PENDING_ARGS)), None)
+        _WRITE_PENDING_ARGS[str(registered.get("invocation_id") or "")] = dict(args)
+    proposed = dict(
+        register_status=status,
+        model_rounds=1,
+        tool_calls=0,
+        capability_id=lease.capability_id,
+        invocation_id=registered.get("invocation_id", ""),
+    )
+    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.proposed", proposed)
     return await reply(text, provider)
 
 
@@ -6502,79 +6543,95 @@ def _record_quality_shadow(trace, objective: str, response: str, channel: str) -
         print("[quality shadow] " + type(exc).__name__, file=sys.stderr)
 
 
-async def _fast_path_core(plan, provider: str, api_key: str, model: str, reasoning: str,
-                          runtime_trace, objective: str = "", im_lang_khi_loi: bool = False,
-                          channel: str = "dashboard", gui_stream=None, gui_loi=None):
-    """Channel-neutral single round on the fast path. Returns (text, model, tokens_in).
+async def _fast_path_core(
+    plan,
+    provider: str,
+    api_key: str,
+    model: str,
+    reasoning: str,
+    runtime_trace,
+    objective: str = "",
+    im_lang_khi_loi: bool = False,
+    channel: str = "dashboard",
+    gui_stream=None,
+    gui_loi=None,
+):
+    """One fast-path round, blind to the channel; returns (text, model, tokens_in).
 
-    Kept apart from the WebSocket wrapper so Telegram and the other outside channels get
-    the same token savings as the dashboard instead of resending the full context.
+    It is separate from the WebSocket wrapper so that Telegram and the other outside channels
+    save the same tokens as the dashboard rather than resending the whole context.
 
-    `gui_stream(text)` and `gui_loi(text)` are the channel's send hooks. Left empty, the
-    round runs silently and the caller delivers the final text itself (Telegram sends one
-    message at the end rather than streaming pieces).
+    `gui_stream(text)` and `gui_loi(text)` are how the channel sends. When they are left out the
+    round stays silent and the caller delivers the final text (Telegram posts a single message
+    at the end instead of streaming fragments).
     """
-    used_model = model or "?"
-    pieces = []
-    usage_in = usage_out = 0
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "fast_path.started", {
-        "provider": provider,
-        "model": used_model,
-        "model_rounds": 1,
-        "capsule_hash": plan.capsule_hash,
-        "estimated_input_tokens": plan.estimated_input_tokens,
-        "reserved_input_tokens": plan.reserved_input_tokens,
-        "reserved_output_tokens": plan.reserved_output_tokens,
-        "policy_version": plan.policy_version,
-    })
+    model_name = model or "?"
+    chunks = []
+    tokens_in = tokens_out = 0
+    budget_keys = (
+        "capsule_hash",
+        "estimated_input_tokens",
+        "reserved_input_tokens",
+        "reserved_output_tokens",
+        "policy_version",
+    )
+    started = {"provider": provider, "model": model_name, "model_rounds": 1}
+    started.update((field, getattr(plan, field)) for field in budget_keys)
+    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "fast_path.started", started)
     async for event in _api_stream(provider, api_key, model, list(plan.messages), reasoning):
-        kind = event["type"]
-        if kind == "text":
-            pieces.append(event["content"])
+        event_type = event["type"]
+        if event_type == "usage":
+            tokens_in += int(event.get("input") or 0)
+            tokens_out += int(event.get("output") or 0)
+        elif event_type == "text":
+            chunks.append(event["content"])
             if gui_stream:
                 await gui_stream(event["content"])
-        elif kind == "usage":
-            usage_in += int(event.get("input") or 0)
-            usage_out += int(event.get("output") or 0)
-        elif kind == "meta":
-            used_model = event.get("model") or used_model
-            _CONTEXT_RUNTIME.set_route(runtime_trace, provider, used_model)
-        elif kind == "error":
-            if im_lang_khi_loi:
-                # Swallowed: the caller falls back to the full engine, so the user still
-                # gets an answer. The trace keeps a note for the diagnostics page.
-                _CONTEXT_RUNTIME.record_runtime_event(
-                    runtime_trace, "fast_path.stream_error",
-                    {"provider": provider, "model": used_model})
-            elif gui_loi:
-                await gui_loi(event["content"])
-    answer = "".join(pieces)
-    if im_lang_khi_loi and not answer.strip():
-        # Nothing came back. Sending a `response` frame now would leave an empty bubble
-        # and the fallback engine would then add a second one.
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "fast_path.empty", {
-            "provider": provider, "model": used_model})
-        return "", used_model, 0
-    if usage_in or usage_out:
-        usage_store.record(provider, used_model, usage_in, usage_out)
-        _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id, usage_in, usage_out)
-    task_id = runtime_trace.task_id if runtime_trace else ""
+        elif event_type == "meta":
+            model_name = event.get("model") or model_name
+            _CONTEXT_RUNTIME.set_route(runtime_trace, provider, model_name)
+        elif event_type != "error":
+            continue
+        elif im_lang_khi_loi:
+            # Kept quiet on purpose: the caller falls back to the full engine, so the user is
+            # still answered, and the trace records it for the diagnostics page.
+            _CONTEXT_RUNTIME.record_runtime_event(
+                runtime_trace, "fast_path.stream_error", {"provider": provider, "model": model_name}
+            )
+        elif gui_loi:
+            await gui_loi(event["content"])
+    text = "".join(chunks)
+    if im_lang_khi_loi and not text.strip():
+        # An empty round. A `response` frame now would leave a blank bubble, and the fallback
+        # engine would then add a second one.
+        _CONTEXT_RUNTIME.record_runtime_event(
+            runtime_trace, "fast_path.empty", {"provider": provider, "model": model_name}
+        )
+        return "", model_name, 0
+    if tokens_in or tokens_out:
+        usage_store.record(provider, model_name, tokens_in, tokens_out)
+        _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id, tokens_in, tokens_out)
+    trace_task = runtime_trace.task_id if runtime_trace else ""
+    trace_had_error = bool(runtime_trace and runtime_trace.had_error)
     verdict = _QUALITY_GATE.evaluate(
-        objective, answer, channel,
-        had_error=bool(runtime_trace and runtime_trace.had_error),
-        compiler_report=_CONTEXT_COMPILER.report_for_task(task_id))
-    canary_report = dict(verdict.trace_report())
-    canary_report["model_rounds"] = 1
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "quality.canary", canary_report)
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "fast_path.completed", {
+        objective,
+        text,
+        channel,
+        had_error=trace_had_error,
+        compiler_report=_CONTEXT_COMPILER.report_for_task(trace_task),
+    )
+    quality = {**verdict.trace_report(), "model_rounds": 1}
+    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "quality.canary", quality)
+    finished = {
         "provider": provider,
-        "model": used_model,
+        "model": model_name,
         "model_rounds": 1,
-        "response_chars": len(answer),
+        "response_chars": len(text),
         "quality_status": verdict.status,
         "channel": channel,
-    })
-    return answer, used_model, usage_in
+    }
+    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "fast_path.completed", finished)
+    return text, model_name, tokens_in
 
 
 async def _execute_fast_path(plan, provider: str, api_key: str, model: str,
@@ -6662,157 +6719,226 @@ async def _execute_readonly_orchestrator(plan, provider: str, api_key: str, mode
     return outcome.text, used_model
 
 
-async def _execute_readonly_path(plan, provider: str, api_key: str, model: str,
-                                 reasoning: str, ws, session_id: str, runtime_trace,
-                                 objective: str, actor_id: str):
-    """Exactly two model rounds: pick arguments, read through the gateway, answer from evidence."""
-    used_model = model or "?"
-    spent_in = spent_out = 0
+async def _execute_readonly_path(
+    plan,
+    provider: str,
+    api_key: str,
+    model: str,
+    reasoning: str,
+    ws,
+    session_id: str,
+    runtime_trace,
+    objective: str,
+    actor_id: str,
+):
+    """Two model rounds and no more: choose the arguments, read through the gateway, then answer
+    from the evidence."""
+    runtime = _CONTEXT_RUNTIME
+    model_name = model or "?"
+    tokens = {"in": 0, "out": 0}
     lease = plan.lease
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "readonly_path.started", {
-        "provider": provider,
-        "model": used_model,
-        "model_rounds": 2,
-        "capability_id": lease.capability_id if lease else "",
-        "capability_revision": lease.revision if lease else "",
-        "schema_hash": lease.schema_hash if lease else "",
-        "estimated_input_tokens": plan.estimated_input_tokens,
-        "reserved_input_tokens": plan.reserved_input_tokens,
-        "reserved_output_tokens": plan.reserved_output_tokens,
-        "policy_version": plan.policy_version,
-    })
 
-    async def stop_early(message: str, failure: dict):
-        """Close the turn on the gateway's behalf after an early, safe stop."""
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "readonly_path.failed", failure)
-        frame = {"type": "response", "content": message, "engine": "naota-gateway",
-                 "model": used_model, "session_id": session_id}
-        frame.update(_ctx_frame(runtime_trace, spent_in))
-        await ws.send_text(json.dumps(frame))
-        return message, used_model
+    def lease_field(name):
+        return getattr(lease, name) if lease else ""
 
-    proposal = await engine.single_tool_plan(provider, api_key, model, list(plan.messages),
-                                             reasoning, plan.tool_spec)
-    spent_in += int(proposal.get("input") or 0)
-    spent_out += int(proposal.get("output") or 0)
-    if proposal.get("model"):
-        used_model = proposal["model"]
-        _CONTEXT_RUNTIME.set_route(runtime_trace, provider, used_model)
-    if proposal.get("status") != "ok":
-        problem = proposal.get("error_code")
-        if lease:
-            _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id,
-                                                     problem or "planner_failed")
-        # When the provider itself blew up we cannot know what it billed, so charge a
-        # conservative estimate instead of the zero we observed.
-        provider_crashed = str(problem or "").startswith("provider_exception:")
-        floor_in = plan.estimated_input_tokens if provider_crashed else 0
-        floor_out = plan.reserved_output_tokens // 2 if provider_crashed else 0
-        _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id,
-                                       max(spent_in, floor_in), max(spent_out, floor_out))
-        return await stop_early(
-            "Model không tạo được arguments đúng contract cho capability read-only. "
-            "Naota đã dừng an toàn, chưa gọi tool và không tự chuyển sang vòng agent cũ.",
-            {"stage": "argument_planner", "error_code": problem or "unknown",
-             "model_rounds": 1, "tool_calls": 0})
+    started = {"provider": provider, "model": model_name, "model_rounds": 2}
+    started["capability_id"] = lease_field("capability_id")
+    started["capability_revision"] = lease_field("revision")
+    started["schema_hash"] = lease_field("schema_hash")
+    for field in (
+        "estimated_input_tokens",
+        "reserved_input_tokens",
+        "reserved_output_tokens",
+        "policy_version",
+    ):
+        started[field] = getattr(plan, field)
+    runtime.record_runtime_event(runtime_trace, "readonly_path.started", started)
 
-    await ws.send_text(json.dumps({
-        "type": "tool_call", "tool": lease.capability_name,
-        "content": f"⚙ MCP read-only: {lease.capability_name}",
-    }))
-    call = await _CAPABILITY_EXECUTOR.invoke(runtime_trace, actor_id, lease,
-                                             proposal.get("arguments"), plan.route_call)
-    proof = call.evidence
-    if call.status != "SUCCEEDED" or proof is None:
-        _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id, spent_in, spent_out)
-        message = ("Capability read-only đã dừng an toàn trước vòng tổng hợp. "
-                   f"Mã trạng thái: {call.error_code or call.status}.")
-        if proof:
-            message += f" Evidence đã lưu: {proof.ref}"
-        return await stop_early(message, {"stage": "capability_execute",
-                                          "error_code": call.error_code,
-                                          "model_rounds": 1, "tool_calls": 1})
+    def add_usage(source):
+        tokens["in"] += int(source.get("input") or 0)
+        tokens["out"] += int(source.get("output") or 0)
 
-    await ws.send_text(json.dumps({"type": "tool_result",
-                                   "content": f"Evidence đã lưu: {proof.ref}"}))
-    try:
-        model_view = json.loads(call.model_payload)
-    except (TypeError, json.JSONDecodeError):
-        model_view = {
-            "evidence_ref": proof.ref,
-            "source_type": proof.source_type,
-            "capability_id": lease.capability_id,
-            "capability_name": lease.capability_name,
-            "capability_revision": lease.revision,
-            "content_hash": proof.content_hash,
-            "excerpt": proof.inline_excerpt,
+    async def halt(text: str, failure: dict):
+        """End the turn for the gateway after it stopped early and safely."""
+        runtime.record_runtime_event(runtime_trace, "readonly_path.failed", failure)
+        frame = {
+            "type": "response",
+            "content": text,
+            "engine": "naota-gateway",
+            "model": model_name,
+            "session_id": session_id,
+            **_ctx_frame(runtime_trace, tokens["in"]),
         }
-    final_capsule = _CONTEXT_COMPILER.compile_evidence_final(plan.compile_request, model_view)
-    if final_capsule.status != "compiled" or final_capsule.capsule is None:
-        _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id, spent_in, spent_out)
-        return await stop_early(
-            "Đã đọc dữ liệu và lưu evidence nhưng capsule tổng hợp vượt policy hiện tại. "
-            f"Bạn có thể dùng lại nguồn này: {proof.ref}",
-            {"stage": "final_compile", "error_code": final_capsule.status,
-             "model_rounds": 1, "tool_calls": 1, "evidence_id": proof.id})
+        await ws.send_text(json.dumps(frame))
+        return text, model_name
 
-    pieces = []
-    stream_broke = False
-    synthesis = list(final_capsule.capsule.rendered_request.get("messages") or [])
-    async for event in _api_stream(provider, api_key, model, synthesis, reasoning):
-        kind = event["type"]
-        if kind == "text":
-            pieces.append(event["content"])
-        elif kind == "usage":
-            spent_in += int(event.get("input") or 0)
-            spent_out += int(event.get("output") or 0)
-        elif kind == "meta":
-            used_model = event.get("model") or used_model
-            _CONTEXT_RUNTIME.set_route(runtime_trace, provider, used_model)
-        elif kind == "error":
-            stream_broke = True
-            _CONTEXT_RUNTIME.note_error(runtime_trace, "readonly_final_engine_error")
-    answer = "".join(pieces) or (
-        "Vòng tổng hợp không trả nội dung, nhưng dữ liệu đọc được đã lưu an toàn tại " + proof.ref)
+    planned = await engine.single_tool_plan(
+        provider, api_key, model, list(plan.messages), reasoning, plan.tool_spec
+    )
+    add_usage(planned)
+    if planned.get("model"):
+        model_name = planned["model"]
+        runtime.set_route(runtime_trace, provider, model_name)
+    if planned.get("status") != "ok":
+        error_code = planned.get("error_code")
+        if lease:
+            runtime.revoke_capability_lease(
+                runtime_trace, lease.lease_id, error_code or "planner_failed"
+            )
+        # If the provider itself crashed its bill is unknown, so charge a cautious estimate
+        # rather than the zero that was seen.
+        crashed = str(error_code or "").startswith("provider_exception:")
+        charged_in = max(tokens["in"], plan.estimated_input_tokens if crashed else 0)
+        charged_out = max(tokens["out"], plan.reserved_output_tokens // 2 if crashed else 0)
+        runtime.consume_quota(runtime_trace, plan.reservation_id, charged_in, charged_out)
+        return await halt(
+            "Model không tạo được arguments đúng contract cho capability read-only. Naota đã "
+            "dừng an toàn, chưa gọi tool và không tự chuyển sang vòng agent cũ.",
+            {
+                "stage": "argument_planner",
+                "error_code": error_code or "unknown",
+                "model_rounds": 1,
+                "tool_calls": 0,
+            },
+        )
 
-    if spent_in or spent_out:
-        usage_store.record(provider, used_model, spent_in, spent_out)
-    _CONTEXT_RUNTIME.consume_quota(
-        runtime_trace, plan.reservation_id,
-        max(spent_in, plan.reserved_input_tokens if stream_broke else 0),
-        max(spent_out, plan.reserved_output_tokens if stream_broke else 0))
-    # Score the model's own words first. Appending the source line before scoring would
-    # make the missing-evidence check impossible to trigger.
+    tool_name = lease.capability_name
+    await ws.send_text(
+        json.dumps(
+            {"type": "tool_call", "tool": tool_name, "content": f"⚙ MCP read-only: {tool_name}"}
+        )
+    )
+    outcome = await _CAPABILITY_EXECUTOR.invoke(
+        runtime_trace, actor_id, lease, planned.get("arguments"), plan.route_call
+    )
+    evidence = outcome.evidence
+    if evidence is None or outcome.status != "SUCCEEDED":
+        runtime.consume_quota(runtime_trace, plan.reservation_id, tokens["in"], tokens["out"])
+        text = (
+            "Capability read-only đã dừng an toàn trước vòng tổng hợp. Mã trạng thái: "
+            f"{outcome.error_code or outcome.status}."
+        )
+        if evidence:
+            text += f" Evidence đã lưu: {evidence.ref}"
+        failure = {
+            "stage": "capability_execute",
+            "error_code": outcome.error_code,
+            "model_rounds": 1,
+            "tool_calls": 1,
+        }
+        return await halt(text, failure)
+
+    await ws.send_text(
+        json.dumps({"type": "tool_result", "content": f"Evidence đã lưu: {evidence.ref}"})
+    )
+    try:
+        payload_for_model = json.loads(outcome.model_payload)
+    except (TypeError, json.JSONDecodeError):
+        payload_for_model = {
+            "evidence_ref": evidence.ref,
+            "source_type": evidence.source_type,
+            "capability_id": lease.capability_id,
+            "capability_name": tool_name,
+            "capability_revision": lease.revision,
+            "content_hash": evidence.content_hash,
+            "excerpt": evidence.inline_excerpt,
+        }
+    compiled = _CONTEXT_COMPILER.compile_evidence_final(plan.compile_request, payload_for_model)
+    if compiled.capsule is None or compiled.status != "compiled":
+        runtime.consume_quota(runtime_trace, plan.reservation_id, tokens["in"], tokens["out"])
+        failure = {
+            "stage": "final_compile",
+            "error_code": compiled.status,
+            "model_rounds": 1,
+            "tool_calls": 1,
+            "evidence_id": evidence.id,
+        }
+        return await halt(
+            "Đã đọc dữ liệu và lưu evidence nhưng capsule tổng hợp vượt policy hiện tại. Bạn có "
+            f"thể dùng lại nguồn này: {evidence.ref}",
+            failure,
+        )
+
+    written = []
+    engine_failed = False
+    final_messages = list(compiled.capsule.rendered_request.get("messages") or [])
+    async for event in _api_stream(provider, api_key, model, final_messages, reasoning):
+        event_type = event["type"]
+        if event_type == "usage":
+            add_usage(event)
+        elif event_type == "text":
+            written.append(event["content"])
+        elif event_type == "meta":
+            model_name = event.get("model") or model_name
+            runtime.set_route(runtime_trace, provider, model_name)
+        elif event_type == "error":
+            engine_failed = True
+            runtime.note_error(runtime_trace, "readonly_final_engine_error")
+    answer = "".join(written)
+    if not answer:
+        answer = (
+            "Vòng tổng hợp không trả nội dung, nhưng dữ liệu đọc được đã lưu an toàn tại "
+            + evidence.ref
+        )
+
+    if tokens["in"] or tokens["out"]:
+        usage_store.record(provider, model_name, tokens["in"], tokens["out"])
+    floor_in = plan.reserved_input_tokens if engine_failed else 0
+    floor_out = plan.reserved_output_tokens if engine_failed else 0
+    runtime.consume_quota(
+        runtime_trace,
+        plan.reservation_id,
+        max(tokens["in"], floor_in),
+        max(tokens["out"], floor_out),
+    )
+    # The gate scores the model's own text before the source line is added; adding it first
+    # would make the missing-evidence check impossible to trip.
     verdict = _QUALITY_GATE.evaluate(
-        objective, answer, "dashboard", had_error=stream_broke,
-        compiler_report=final_capsule.trace_report,
-        expected_evidence_ref=proof.ref, read_only=True)
-    if proof.ref not in answer:
-        answer = f"{answer}\n\nNguồn: {proof.ref}"
-    blocked = "false_action_claim" in verdict.reasons
-    if blocked:
-        answer = ("Bản tổng hợp của model đã bị Quality Gate chặn vì có tuyên bố hành động "
-                  "không phù hợp với lease read-only. Dữ liệu gốc vẫn được giữ an toàn tại "
-                  + proof.ref)
-    # The last round was buffered so a blocked claim never reaches the screen.
+        objective,
+        answer,
+        "dashboard",
+        had_error=engine_failed,
+        compiler_report=compiled.trace_report,
+        expected_evidence_ref=evidence.ref,
+        read_only=True,
+    )
+    if evidence.ref not in answer:
+        answer = f"{answer}\n\nNguồn: {evidence.ref}"
+    claim_blocked = "false_action_claim" in verdict.reasons
+    if claim_blocked:
+        answer = (
+            "Bản tổng hợp của model đã bị Quality Gate chặn vì có tuyên bố hành động không phù hợp "
+            "với lease read-only. Dữ liệu gốc vẫn được giữ an toàn tại " + evidence.ref
+        )
+    # The final round was held back so that a blocked claim never shows on screen.
     await ws.send_text(json.dumps({"type": "stream", "content": answer, "tts": False}))
-    canary_report = dict(verdict.trace_report())
-    canary_report.update(model_rounds=2, evidence_id=proof.id, response_blocked=blocked)
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "quality.canary", canary_report)
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "readonly_path.completed", {
+    quality = {
+        **verdict.trace_report(),
+        "model_rounds": 2,
+        "evidence_id": evidence.id,
+        "response_blocked": claim_blocked,
+    }
+    runtime.record_runtime_event(runtime_trace, "quality.canary", quality)
+    completed = {
         "provider": provider,
-        "model": used_model,
+        "model": model_name,
         "model_rounds": 2,
         "tool_calls": 1,
         "response_chars": len(answer),
         "quality_status": verdict.status,
-        "evidence_id": proof.id,
-    })
-    closing = {"type": "response", "content": answer, "engine": provider,
-               "model": used_model, "session_id": session_id}
-    closing.update(_ctx_frame(runtime_trace, spent_in))
-    await ws.send_text(json.dumps(closing))
-    return answer, used_model
+        "evidence_id": evidence.id,
+    }
+    runtime.record_runtime_event(runtime_trace, "readonly_path.completed", completed)
+    final_frame = {
+        "type": "response",
+        "content": answer,
+        "engine": provider,
+        "model": model_name,
+        "session_id": session_id,
+        **_ctx_frame(runtime_trace, tokens["in"]),
+    }
+    await ws.send_text(json.dumps(final_frame))
+    return answer, model_name
 
 
 async def _schedule_cancel_action(message: str, brain):
@@ -7888,27 +8014,29 @@ async def _codex_log_sweep(dry_run: bool = False) -> dict:
 
 @app.on_event("startup")
 async def _codex_log_janitor_start():
-    """Daily cleanup of Codex session logs: older than 7 days goes, each account stays under 3 GB.
+    """Clean Codex session logs once a day: anything over 7 days goes, each account stays under 3 GB.
 
-    Tuned by NAOTA_CODEX_LOG_DAYS and NAOTA_CODEX_LOG_MAX_GB, disabled by
-    NAOTA_CODEX_LOG_CLEANUP=0. The first run is seven minutes after start-up, away from the
-    worktree cleanup.
+    NAOTA_CODEX_LOG_DAYS and NAOTA_CODEX_LOG_MAX_GB tune it and NAOTA_CODEX_LOG_CLEANUP=0 turns it
+    off. The first sweep comes seven minutes after start-up, clear of the worktree cleanup.
     """
     import codex_log_janitor
 
-    async def daily():
+    async def sweep_once():
+        if codex_log_janitor.enabled():
+            await _codex_log_sweep()
+
+    async def every_day():
         await asyncio.sleep(420)
         while True:
             try:
-                if codex_log_janitor.enabled():
-                    await _codex_log_sweep()
+                await sweep_once()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
                 print(f"[codex logs] loop: {type(exc).__name__}: {exc}", file=sys.stderr)
             await asyncio.sleep(codex_log_janitor.INTERVAL_SECONDS)
 
-    _CODEX_LOG_TASKS.add(asyncio.create_task(daily()))
+    _CODEX_LOG_TASKS.add(asyncio.create_task(every_day()))
 
 
 @app.get("/codex/logs")
@@ -9030,42 +9158,48 @@ async def connect_core_toggle(request: Request):
 
 
 def _local_browser_blocker(request: Request):
-    """Why a connector whose OAuth needs a browser on this machine cannot sign in from here.
+    """Say why a connector whose OAuth needs a browser on this very machine cannot sign in here.
 
-    Such connectors (workspace-mcp, with a callback fixed at localhost:8000) break with a
-    refused connection when Naota is opened through a public domain or runs in Docker without
-    port 8000 published. Returns a `can_force` answer, or None when nothing is in the way.
+    Those connectors (workspace-mcp, whose callback is pinned to localhost:8000) end in a refused
+    connection when Naota is reached through a public domain, or runs in Docker with port 8000
+    not published. Gives back a `can_force` answer, or None when the way is clear.
     """
-    public_base = web_security.external_base(
-        request.url.scheme, request.url.netloc,
+    seen_from = web_security.external_base(
+        request.url.scheme,
+        request.url.netloc,
         request.headers.get("x-forwarded-proto", ""),
-        request.headers.get("x-forwarded-host", ""))
-    if not web_security.host_kieu_local(public_base):
-        return {"ok": False, "can_force": True, "error": localefmt.chu(
-            "Kết nối này chạy OAuth trên CHÍNH MÁY cài Naota (Google sẽ chuyển về "
-            "localhost:8000), mà bạn đang mở Naota qua domain public - đăng nhập Google "
-            "sẽ đứt giữa chừng với lỗi không kết nối được. Trên VPS hãy dùng thẻ Lịch "
-            "và Gmail riêng (hai thẻ đó đăng nhập ngay trong dashboard). Nếu máy chạy "
-            "Naota có màn hình và bạn sẽ bấm đồng ý trên đó, bấm Kết nối lần nữa.",
+        request.headers.get("x-forwarded-host", ""),
+    )
+    if web_security.host_kieu_local(seen_from):
+        if _deploy_mode() != "docker":
+            return None
+        # A container cannot see how the host maps its ports, so the published-port step
+        # (docker-compose.google.yml) is explained once here.
+        reason = localefmt.chu(
+            "Naota đang chạy trong Docker. Sau khi bấm đồng ý, Google chuyển trình duyệt về "
+            "localhost:8000 trên máy bạn, nên container phải mở cổng 8000 (chỉ cho chính máy này). "
+            "Làm một lần trong thư mục Naota: docker compose -f docker-compose.yml -f "
+            "docker-compose.google.yml up -d. Đã làm rồi thì bấm Kết nối lần nữa.",
+            "Naota is running in Docker. After you click Allow, Google sends the browser back to "
+            "localhost:8000 on your computer, so the container must publish port 8000 (to this "
+            "computer only). Do it once in the Naota folder: docker compose -f docker-compose.yml "
+            "-f docker-compose.google.yml up -d. If you already did, click Connect again.",
+        )
+    else:
+        reason = localefmt.chu(
+            "Kết nối này chạy OAuth trên CHÍNH MÁY cài Naota (Google sẽ chuyển về localhost:8000), "
+            "mà bạn đang mở Naota qua domain public - đăng nhập Google sẽ đứt giữa chừng với lỗi "
+            "không kết nối được. Trên VPS hãy dùng thẻ Lịch và Gmail riêng (hai thẻ đó đăng nhập "
+            "ngay trong dashboard). Nếu máy chạy Naota có màn hình và bạn sẽ bấm đồng ý trên đó, "
+            "bấm Kết nối lần nữa.",
             "This connection runs OAuth on the SAME MACHINE Naota is installed on (Google "
-            "redirects back to localhost:8000), but you are opening Naota through a public "
-            "domain, so the Google sign-in will break halfway with a connection error. On a "
-            "VPS, use the separate Calendar and Gmail cards (those two sign in right inside "
-            "the dashboard). If the machine running Naota has a screen and you will click "
-            "Allow there, click Connect again.")}
-    if _deploy_mode() != "docker":
-        return None
-    # Inside a container Naota cannot see the host's port mapping, so it explains the
-    # published-port requirement (docker-compose.google.yml) once.
-    return {"ok": False, "can_force": True, "error": localefmt.chu(
-        "Naota đang chạy trong Docker. Sau khi bấm đồng ý, Google chuyển trình duyệt về "
-        "localhost:8000 trên máy bạn, nên container phải mở cổng 8000 (chỉ cho chính máy này). "
-        "Làm một lần trong thư mục Naota: docker compose -f docker-compose.yml -f "
-        "docker-compose.google.yml up -d. Đã làm rồi thì bấm Kết nối lần nữa.",
-        "Naota is running in Docker. After you click Allow, Google sends the browser back to "
-        "localhost:8000 on your computer, so the container must publish port 8000 (to this "
-        "computer only). Do it once in the Naota folder: docker compose -f docker-compose.yml -f "
-        "docker-compose.google.yml up -d. If you already did, click Connect again.")}
+            "redirects back to localhost:8000), but you are opening Naota through a public domain, "
+            "so the Google sign-in will break halfway with a connection error. On a VPS, use the "
+            "separate Calendar and Gmail cards (those two sign in right inside the dashboard). If "
+            "the machine running Naota has a screen and you will click Allow there, click Connect "
+            "again.",
+        )
+    return {"ok": False, "can_force": True, "error": reason}
 
 
 @app.post("/connect/add")
@@ -10361,31 +10495,33 @@ def _restart_after_save(label: str, restart) -> None:
 
 @app.post("/settings")
 async def settings_set(section: str = Form(...), data: str = Form("{}")):
-    cfg = cfgmod.read_settings()
+    settings = cfgmod.read_settings()
     try:
         patch = json.loads(data)
     except json.JSONDecodeError:
         return _settings_refusal("data không phải JSON", "data is not JSON")
 
-    channel = None if section in _SETTINGS_WRITERS else owner_channels.get(section)
-    if section in _SETTINGS_WRITERS:
-        refusal = _SETTINGS_WRITERS[section](cfg, patch)
+    writer = _SETTINGS_WRITERS.get(section)
+    channel = None if writer else owner_channels.get(section)
+    if writer:
+        refusal = writer(settings, patch)
         if refusal is not None:
             return refusal
-    elif channel:
-        _save_owner_channel_settings(cfg, patch, channel)
-    else:
+    elif not channel:
         return _settings_refusal("section không hợp lệ", "invalid section")
+    else:
+        _save_owner_channel_settings(settings, patch, channel)
 
-    cfgmod.write_settings(cfg)
+    cfgmod.write_settings(settings)
+    # What has to happen once a section is on disk.
+    restarts = {"telegram": ("telegram", restart_telegram), "zalo_bot": ("zalo", restart_zalo_bot)}
     if section == "model":
         await _after_model_saved(patch)
-    elif section == "telegram":
-        _restart_after_save("telegram", restart_telegram)
-    elif section == "zalo_bot":
-        _restart_after_save("zalo", restart_zalo_bot)
+    elif section in restarts:
+        _restart_after_save(*restarts[section])
     elif section == "voice":
-        cfgmod.apply_tool_env(cfg)  # the ElevenLabs key reaches outside tools (video-use) without a restart
+        # Outside tools (video-use) see the ElevenLabs key without a restart.
+        cfgmod.apply_tool_env(settings)
     if channel:
         _restart_after_save(section, channel.restart)
     return {"ok": True}
@@ -10497,26 +10633,24 @@ async def backup_config(
     interval_hours: str = Form(None),
     sync_images: str = Form(None),
 ):
-    cfg = cfgmod.read_settings()
-    plan = cfg.setdefault("backup", {})
+    settings = cfgmod.read_settings()
+    backup = settings.setdefault("backup", {})
     if repo_url is not None:
-        plan["repo_url"] = repo_url.strip()
+        backup["repo_url"] = repo_url.strip()
     if token:
-        # Only a newly typed token is saved (the form shows a masked one). A pasted token is a deliberate choice,
-        # so it takes over from the GitHub connection.
-        plan["token"] = token.strip()
-        plan["use_github"] = False
+        # The form shows a masked token, so only a freshly typed one is stored. Pasting a token is
+        # a deliberate choice and takes over from the GitHub connection.
+        backup.update(token=token.strip(), use_github=False)
     if branch:
-        plan["branch"] = branch.strip() or "main"
-    for field, typed in (("enabled", enabled), ("sync_images", sync_images)):
+        backup["branch"] = branch.strip() or "main"
+    switches = {"enabled": enabled, "sync_images": sync_images}
+    for field, typed in switches.items():
         if typed is not None:
-            plan[field] = typed in _FORM_TRUE
+            backup[field] = typed in _FORM_TRUE
     if interval_hours is not None:
-        try:
-            plan["interval_hours"] = max(1, int(interval_hours))
-        except ValueError:
-            pass
-    cfgmod.write_settings(cfg)
+        with contextlib.suppress(ValueError):
+            backup["interval_hours"] = max(1, int(interval_hours))
+    cfgmod.write_settings(settings)
     return {"ok": True}
 
 
@@ -11036,96 +11170,106 @@ def _remember_catalog(cfg, d, ids):
 
 
 def _why_no_codex_models(m: dict) -> str:
-    """The ChatGPT card has no fallback catalog (Codex decides the list and Naota pins no version), so an empty
-    list right after sign-in looks like a broken sign-in unless the card says what is actually missing."""
-    # Ask about the sign-in of the account the list came from, which is not always account 1.
-    creds = openai_oauth.valid_creds_for(plan_accounts.current(m, "openai-oauth")) or {}
-    if not creds.get("access_token"):
+    """Explain an empty ChatGPT model list. That card has no built-in catalog (Codex owns the list
+    and Naota pins no version), so right after sign-in an empty list reads as a failed sign-in
+    unless the card names what is really missing."""
+    # Check the sign-in of whichever account the list was read from; it is not always account 1.
+    account = plan_accounts.current(m, "openai-oauth")
+    signed_in = (openai_oauth.valid_creds_for(account) or {}).get("access_token")
+    if not signed_in:
         return localefmt.chu(
-            "Chưa kết nối ChatGPT (hoặc phiên đăng nhập đã hết hạn) - "
-            "đăng nhập lại ở thẻ ChatGPT.",
-            "ChatGPT is not connected (or the sign-in expired) - "
-            "sign in again on the ChatGPT card.",
+            "Chưa kết nối ChatGPT (hoặc phiên đăng nhập đã hết hạn) - đăng nhập lại ở thẻ ChatGPT.",
+            "ChatGPT is not connected (or the sign-in expired) - sign in again on the ChatGPT card.",
         )
-    if not find_codex_cli():
+    if find_codex_cli():
+        # Usually Codex is just outdated, and the card carries its own update button
+        # (codex_update) for exactly that.
         return localefmt.chu(
-            "Không thấy Codex CLI trên máy - danh sách model của gói ChatGPT do chính "
-            "Codex cấp. Cài bằng `npm i -g @openai/codex` (macOS có thể dùng "
-            "`brew install codex`) rồi bấm lại. Cài ở chỗ lạ thì trỏ thẳng bằng biến "
-            "môi trường NAOTA_CODEX_BIN.",
-            "Codex CLI was not found on this machine - the model list of the ChatGPT plan comes "
-            "from Codex itself. Install it with `npm i -g @openai/codex` (on macOS you can use "
-            "`brew install codex`), then click again. If it is installed somewhere unusual, point "
-            "to it with the NAOTA_CODEX_BIN environment variable.",
+            "Có Codex CLI nhưng nó chưa trả được danh sách model. Thường là bản Codex quá cũ: "
+            "bấm Cập nhật Codex ngay trên thẻ này.",
+            "Codex CLI is present but has not returned a model list yet. Usually Codex is too "
+            "old: press Update Codex on this card.",
         )
-    # Most often an outdated Codex; the card has its own update button (codex_update) to point at.
     return localefmt.chu(
-        "Có Codex CLI nhưng nó chưa trả được danh sách model. Thường là bản Codex quá cũ: bấm "
-        "Cập nhật Codex ngay trên thẻ này.",
-        "Codex CLI is present but has not returned a model list yet. Usually Codex is too old: press "
-        "Update Codex on this card.",
+        "Không thấy Codex CLI trên máy - danh sách model của gói ChatGPT do chính Codex cấp. "
+        "Cài bằng `npm i -g @openai/codex` (macOS có thể dùng `brew install codex`) rồi bấm lại. "
+        "Cài ở chỗ lạ thì trỏ thẳng bằng biến môi trường NAOTA_CODEX_BIN.",
+        "Codex CLI was not found on this machine - the model list of the ChatGPT plan comes from "
+        "Codex itself. Install it with `npm i -g @openai/codex` (on macOS you can use `brew "
+        "install codex`), then click again. If it is installed somewhere unusual, point to it "
+        "with the NAOTA_CODEX_BIN environment variable.",
     )
 
 
 def _why_no_gateway_models(provider: str, card: str, m: dict, cause: str) -> str:
-    """The reason for an Advanced API key / Claude Compatible card, always phrased as what to do next."""
-    base = (m.get(adv_keys._SPEC[provider]["legacy"] + "_base") or "").strip()
-    if not base:
+    """Why an Advanced API key / Claude Compatible card shows no models, said as the next step."""
+    base_field = adv_keys._SPEC[provider]["legacy"] + "_base"
+    base_url = (m.get(base_field) or "").strip()
+    if not base_url:
         return localefmt.chu(f"Chưa đặt Base URL cho {card}.", f"No Base URL set for {card}.")
-    host = adv_keys.host(base)
-    why = f" ({cause})" if cause else ""
-    where = localefmt.chu(
+    server = adv_keys.host(base_url)
+    detail = f" ({cause})" if cause else ""
+    edit_hint = localefmt.chu(
         f"Mở trang Models, thẻ {card}, bấm dấu ba chấm cạnh key rồi chọn Sửa",
         f"Open the Models page, {card} card, press the three dots next to the key and choose Edit",
     )
     if cause in ("HTTP 401", "HTTP 403"):
-        return localefmt.chu(
-            f"{host} từ chối API key{why}. {where}, dán lại key.",
-            f"{host} refused the API key{why}. {where}, then paste the key again.",
+        vi_text = f"{server} từ chối API key{detail}. {edit_hint}, dán lại key."
+        en_text = f"{server} refused the API key{detail}. {edit_hint}, then paste the key again."
+    elif provider == adv_keys.OPENAI:
+        vi_text = (
+            f"{server} không trả danh sách model{detail}. {edit_hint}: kiểm tra Base URL đã "
+            "tính tới /v1 chưa, hoặc gõ tên model bên bán đưa."
         )
-    if provider == adv_keys.OPENAI:
-        return localefmt.chu(
-            f"{host} không trả danh sách model{why}. {where}: kiểm tra Base URL đã tính tới /v1 chưa, hoặc gõ "
-            "tên model bên bán đưa.",
-            f"{host} did not return a model list{why}. {where}: check that the Base URL goes up to /v1, or "
-            "type the model name the seller gave you.",
+        en_text = (
+            f"{server} did not return a model list{detail}. {edit_hint}: check that the Base "
+            "URL goes up to /v1, or type the model name the seller gave you."
         )
-    return localefmt.chu(
-        f"{host} không trả danh sách model{why}. {where}, gõ tên model bên bán đưa.",
-        f"{host} did not return a model list{why}. {where}, then type the model name the seller gave you.",
-    )
+    else:
+        vi_text = (
+            f"{server} không trả danh sách model{detail}. {edit_hint}, gõ tên model bên bán đưa."
+        )
+        en_text = (
+            f"{server} did not return a model list{detail}. {edit_hint}, then type the model "
+            "name the seller gave you."
+        )
+    return localefmt.chu(vi_text, en_text)
 
 
 def _why_no_models(provider: str, m: dict, cause: str = "") -> str:
-    """A sentence for the owner (not a log line) on why this provider gave no models; "" when there is none.
+    """One sentence for the owner, not for the log, on why this provider listed no models; ""
+    when there is nothing to say.
 
-    Most model readers fail quietly by returning None, which leaves the page with nothing better than "no models":
-    true, and no help at all."""
+    Most model readers fail silently and return None, so without this the page could only say
+    "no models", which is true and helps nobody."""
     if provider == "openai-oauth":
         return _why_no_codex_models(m)
     if provider == "ollama":
         return localefmt.chu(
             "Không gọi được Ollama. Kiểm tra máy chủ Ollama còn chạy và key còn hạn.",
-            "Could not reach Ollama. Check that the Ollama server is running and the key is still valid.",
+            "Could not reach Ollama. Check that the Ollama server is running and the key is "
+            "still valid.",
         )
     if provider == "ollama-local":
-        if (m.get("ollama_local_endpoint") or "").strip():
+        if not (m.get("ollama_local_endpoint") or "").strip():
             return localefmt.chu(
-                "Không gọi được Ollama ở địa chỉ đã lưu. Mở trang Models, tab Local Model để "
-                "xem lỗi cụ thể.",
-                "Could not reach Ollama at the saved address. Open the Models page, Local Model "
-                "tab, to see the exact error.",
+                "Chưa đặt địa chỉ Ollama - vào trang Models, tab Local Model để kết nối.",
+                "No Ollama address set - go to the Models page, Local Model tab, to connect.",
             )
         return localefmt.chu(
-            "Chưa đặt địa chỉ Ollama - vào trang Models, tab Local Model để kết nối.",
-            "No Ollama address set - go to the Models page, Local Model tab, to connect.",
+            "Không gọi được Ollama ở địa chỉ đã lưu. Mở trang Models, tab Local Model để xem lỗi "
+            "cụ thể.",
+            "Could not reach Ollama at the saved address. Open the Models page, Local Model tab, "
+            "to see the exact error.",
         )
-    card_def = _provider_def(provider) or {}
+    card = _provider_def(provider) or {}
     if provider in adv_keys.PROVIDERS:
-        return _why_no_gateway_models(provider, _card_label(card_def), m, cause)
-    key_field = card_def.get("key_field")
-    if key_field and not m.get(key_field):
-        return localefmt.chu("Chưa có API key cho nhà cung cấp này.", "No API key for this provider yet.")
+        return _why_no_gateway_models(provider, _card_label(card), m, cause)
+    needs_key = card.get("key_field")
+    if needs_key and not m.get(needs_key):
+        return localefmt.chu(
+            "Chưa có API key cho nhà cung cấp này.", "No API key for this provider yet."
+        )
     return ""
 
 
@@ -12887,25 +13031,27 @@ def _readable_folder_files(folder: Path, prefix: str):
 
 
 def _agent_recall_documents(brain, meta) -> list:
-    """(source id, path) for each text document attached to an assistant, including files in an attached folder
-    (bounded). Every path passes the brain's serving fence; one that escapes it is skipped."""
+    """(source id, path) of every text document attached to an assistant, files of an attached
+    folder included (bounded). Each path must pass the brain's serving fence; one that escapes is
+    skipped."""
     try:
         attached = agent_assets.doc(meta or {}).get("files") or []
     except Exception:  # noqa: BLE001
-        return []
+        attached = []
     documents = []
-    for item in attached:
-        rel = str(item.get("path") or "").strip()
-        if not rel:
+    for entry in attached:
+        source_id = str(entry.get("path") or "").strip()
+        if not source_id:
             continue
         try:
-            target = _safe_serve_path(brain, rel)
-        except Exception:  # noqa: BLE001 - outside the brain, or gone
+            found = _safe_serve_path(brain, source_id)
+        except Exception:  # noqa: BLE001 - gone, or outside the brain
             continue
-        if rel.endswith("/") and target.is_dir():
-            documents.extend(_readable_folder_files(target, rel))
-        elif target.is_file() and target.suffix.lower() in PROJECT_GHIM_DUOI:
-            documents.append((rel, target))
+        is_folder = source_id.endswith("/") and found.is_dir()
+        if is_folder:
+            documents.extend(_readable_folder_files(found, source_id))
+        elif found.is_file() and found.suffix.lower() in PROJECT_GHIM_DUOI:
+            documents.append((source_id, found))
     return documents
 
 
@@ -13381,140 +13527,175 @@ def agent_get(slug: str = Query(...), brain: str = Query("brain")):
 
 
 @app.post("/agents")
-async def save_agent(name: str = Form(...), role: str = Form(""), skills: str = Form(""),
-                     model: str = Form(""), slug: str = Form(""), prompt: str = Form(""),
-                     brain: str = Form("brain"), model_provider: str = Form(""),
-                     group: str = Form(None), avatar_shape: str = Form(None),
-                     avatar_palette: str = Form(None), avatar_color: str = Form(None),
-                     avatar_eye: str = Form(None), avatar_eye_color: str = Form(None),
-                     avatar_eye_size: str = Form(None), avatar_image: str = Form(None), tags: str = Form(None),
-                     reasoning: str = Form(None), chatgpt_voice: str = Form(None)):
-    # No slug in the form means "create". The file name comes from the name without accents ("Mây Work" ->
-    # may-work.md); older accented files still work through skill_router.valid_file_slug. Creating onto a file that
-    # already exists is refused with 409 and a free slug, instead of silently replacing someone else's assistant.
+async def save_agent(
+    name: str = Form(...),
+    role: str = Form(""),
+    skills: str = Form(""),
+    model: str = Form(""),
+    slug: str = Form(""),
+    prompt: str = Form(""),
+    brain: str = Form("brain"),
+    model_provider: str = Form(""),
+    group: str = Form(None),
+    avatar_shape: str = Form(None),
+    avatar_palette: str = Form(None),
+    avatar_color: str = Form(None),
+    avatar_eye: str = Form(None),
+    avatar_eye_color: str = Form(None),
+    avatar_eye_size: str = Form(None),
+    avatar_image: str = Form(None),
+    tags: str = Form(None),
+    reasoning: str = Form(None),
+    chatgpt_voice: str = Form(None),
+):
+    # An empty slug means "create". The file is named after the name without accents ("Mây Work"
+    # -> may-work.md); older accented files keep working through skill_router.valid_file_slug.
+    # Creating over an existing file is refused with 409 plus a free slug, so nobody else's
+    # assistant gets replaced without a word.
     is_new = not (slug or "").strip()
     slug = slug or _ascii_slug(name)
     is_core = naota_core.is_core_slug(slug)
-    if is_core and is_new:
-        return _core_refusal()  # the system assistant's slug is never handed to a new agent
+    if is_new and is_core:
+        return _core_refusal()  # a new agent can never take the system assistant's slug
+    level_ok = isinstance(reasoning, str) and reasoning in engine.REASONING_LEVELS
     if is_core:
-        # Naota Core shares the agent form. Its file is ensured first; its model goes to the Core pin (the same pin
-        # as its chat's model chip) and its reasoning level to settings, so neither lands in the file.
+        # Naota Core is edited through the same form. Its file is made sure of first; its model
+        # goes to the Core pin (the pin its chat's model chip shows) and its reasoning level to
+        # settings, so neither is written into the file.
         naota_core.ensure_file(_brain_root(brain))
-        core_provider = (model_provider or "").strip()
-        keep_provider = bool(core_provider and (model or "").strip() and _provider_def(core_provider))
-        await _set_core_pin(core_provider if keep_provider else "", model)
-        if isinstance(reasoning, str) and reasoning in engine.REASONING_LEVELS:
-            await asyncio.to_thread(cfgmod.update_settings, {"model": {"core_reasoning": reasoning}})
-        model, model_provider, reasoning = "", "", None
+        pin_provider = (model_provider or "").strip()
+        wants_pin = pin_provider and (model or "").strip() and _provider_def(pin_provider)
+        await _set_core_pin(pin_provider if wants_pin else "", model)
+        if level_ok:
+            core_level = {"model": {"core_reasoning": reasoning}}
+            await asyncio.to_thread(cfgmod.update_settings, core_level)
+        # Nothing of the model or level reaches the Core file itself.
+        model = model_provider = ""
+        reasoning, level_ok = None, False
     skill_names = [part.strip() for part in re.split(r"[,\n]", skills) if part.strip()]
-    # model_provider pins which vendor a model name belongs to (one name can exist at two vendors). Unknown values
-    # (old clients, hand typed) are stored as "" so _agent_model_provider infers it, never a vendor we cannot run.
+    # model_provider says which vendor a model name belongs to, since one name can exist at two
+    # vendors. Unknown values (old clients, typed by hand) are saved as "" so that
+    # _agent_model_provider infers the vendor rather than naming one Naota cannot run.
     provider_id = (model_provider or "").strip()
-    # Voice: "" means use the shared voice; not sent (old clients) means keep whatever is stored.
-    if isinstance(chatgpt_voice, str):
-        chatgpt_voice = chatgpt_voice.strip()
-        if chatgpt_voice and chatgpt_voice not in voice_live.CHATGPT_VOICES:
-            return JSONResponse({"ok": False, "error": "Unsupported ChatGPT Live voice"}, status_code=400)
-    md_path = _agents_dir(brain) / f"{slug}.md"
-    # Called directly (tests, internal code) the defaults are Form objects, not None: treat them as not sent.
-    if not isinstance(tags, str):
-        tags = None
-    if not isinstance(group, str):
-        group = None
-    # A brand new assistant left on "Default" is given a model suited to its job, chosen from what this machine
-    # runs. Picking "Default" again on a later edit leaves it on "Default".
+
+    def sent(value):
+        # Called straight from tests or internal code, the defaults are Form objects rather than
+        # None: treat those as "not sent".
+        return value if isinstance(value, str) else None
+
+    # Voice: "" means the shared voice; not sent at all (old clients) keeps the stored one.
+    voice = sent(chatgpt_voice)
+    voice = voice.strip() if voice is not None else None
+    if voice and voice not in voice_live.CHATGPT_VOICES:
+        return JSONResponse(
+            {"ok": False, "error": "Unsupported ChatGPT Live voice"}, status_code=400
+        )
+    agents_dir = _agents_dir(brain)
+    md_path = agents_dir / f"{slug}.md"
+    tags, group, avatar_image = sent(tags), sent(group), sent(avatar_image)
+    # A brand new assistant left on "Default" gets a model fitting its job, picked from what this
+    # machine can run. Choosing "Default" again on a later edit keeps it on "Default".
     picked_model = {}
     if is_new and not is_core and not (model or "").strip():
-        try:
-            guessed_tags = (agent_tags.parse_list(tags) or []) if tags else []
-        except agent_tags.TagError:
-            guessed_tags = []  # the locked save below rejects bad tags with its own message
+        draft_tags = []  # the locked save below refuses bad tags with its own message
+        if tags:
+            with contextlib.suppress(agent_tags.TagError):
+                draft_tags = agent_tags.parse_list(tags) or []
         profile = {
             "name": name,
             "slug": slug,
             "role": role,
             "group": group or "",
-            "tags": guessed_tags,
+            "tags": draft_tags,
             "skills": skill_names,
-            "reasoning": reasoning if isinstance(reasoning, str) else "",
+            "reasoning": sent(reasoning) or "",
         }
         picked_model = await asyncio.to_thread(_auto_agent_model, profile, prompt or "")
-    if not isinstance(avatar_image, str):
-        avatar_image = None
 
-    def _next_free_slug() -> str:
-        suffix = 2
-        while (_agents_dir(brain) / f"{slug}-{suffix}.md").is_file():
-            suffix += 1
-        return f"{slug}-{suffix}"
+    def free_slug() -> str:
+        # The first "<slug>-N" from 2 up that no file uses yet.
+        number = 1
+        while True:
+            number += 1
+            candidate = f"{slug}-{number}"
+            if not (agents_dir / f"{candidate}.md").is_file():
+                return candidate
 
-    def _resolve_tags(previous):
-        # The editor has no tag box (tags are set from the Partners list): no `tags` keeps the current set untouched,
-        # over-limit ones included; JSON `tags` replaces it. An old client's `group` never collapses many tags into one.
-        wanted = agent_tags.parse_list(tags)
-        if wanted is not None and group is not None:
-            raise agent_tags.TagError("group_and_tags")
-        if wanted is not None:
-            return agent_tags.normalize_tags(wanted)
-        current = agent_tags.tags_of(previous)
+    def tags_to_store(previous):
+        # The editor has no tag box (tags are set from the Partners list), so a missing `tags`
+        # keeps the stored set as it is, over-limit ones included, and a JSON `tags` replaces it.
+        # An old client's `group` never squashes several tags into one.
+        requested = agent_tags.parse_list(tags)
+        if requested is None:
+            stored = agent_tags.tags_of(previous)
+            return agent_tags.from_old_group(stored, group) if group is not None else stored
         if group is not None:
-            return agent_tags.from_old_group(current, group)
-        return current
+            raise agent_tags.TagError("group_and_tags")
+        return agent_tags.normalize_tags(requested)
 
-    def _save_locked():
-        # Read the previous file and write the new one under the same lock the tag routes use, in a worker thread,
-        # so a tag change made in between is never overwritten by this form's stale snapshot.
+    def save_under_lock():
+        # Read the old file and write the new one under the lock the tag routes use, in a worker
+        # thread, so a tag change made meanwhile is not overwritten by this form's old snapshot.
         with _AGENT_META_LOCK:
-            if is_new and md_path.is_file():
+            exists = md_path.is_file()
+            if is_new and exists:
                 message = localefmt.chu(
                     f"Đã có trợ lý mang tên tệp {slug}. Đổi tên trợ lý mới, hoặc sửa trợ lý đang có.",
                     f"An assistant with file name {slug} already exists. Rename the new one, or edit the existing one.",
                 )
                 return JSONResponse(
-                    {"ok": False, "code": "slug_taken", "suggest": _next_free_slug(), "error": message},
+                    {"ok": False, "code": "slug_taken", "suggest": free_slug(), "error": message},
                     status_code=409,
                 )
-            previous = _read_md(md_path)[0] if md_path.is_file() else None
+            previous = _read_md(md_path)[0] if exists else None
+            avatar_parts = (
+                avatar_shape,
+                avatar_palette,
+                avatar_color,
+                avatar_eye,
+                avatar_eye_color,
+            )
             try:
                 avatar = agent_avatar.for_save(
-                    previous, slug, avatar_shape, avatar_palette, avatar_color,
-                    avatar_eye, avatar_eye_color, avatar_eye_size, avatar_image,
+                    previous, slug, *avatar_parts, avatar_eye_size, avatar_image
                 )
             except ValueError as exc:
                 return JSONResponse({"error": str(exc)}, status_code=400)
             try:
-                final_tags = _resolve_tags(previous)
+                chosen_tags = tags_to_store(previous)
             except agent_tags.TagError as exc:
-                code = str(exc)
-                return _loi_tag(code, 409 if code == "stale_client" else 400)
-            # Start from the stored frontmatter so keys this form does not know (pinned, future keys) survive a save.
-            meta = dict(previous or {})
-            if isinstance(reasoning, str) and reasoning in engine.REASONING_LEVELS:
-                meta["reasoning"] = reasoning
-            meta["type"] = "agent"
-            meta["name"] = name
-            meta["slug"] = slug
-            meta["role"] = role
-            meta["skills"] = skill_names
-            meta["model"] = model
-            meta["avatar"] = avatar
-            meta["model_provider"] = provider_id if provider_id in AGENT_PROVIDERS else ""  # "" = CLI default
-            meta["updated"] = _today()
-            if isinstance(chatgpt_voice, str):
-                meta["chatgpt_voice"] = chatgpt_voice
+                why = str(exc)
+                return _loi_tag(why, 409 if why == "stale_client" else 400)
+            # Begin from the stored frontmatter so keys this form does not know (pinned, later
+            # additions) live through the save.
+            front = {**(previous or {})}
+            if level_ok:
+                front["reasoning"] = reasoning
+            front.update(
+                type="agent",
+                name=name,
+                slug=slug,
+                role=role,
+                skills=skill_names,
+                model=model,
+                avatar=avatar,
+                # "" means the CLI default
+                model_provider=provider_id if provider_id in AGENT_PROVIDERS else "",
+                updated=_today(),
+            )
+            if voice is not None:
+                front["chatgpt_voice"] = voice
             if is_core:
-                meta["system"] = True  # an edit never demotes the system assistant
+                front["system"] = True  # editing never demotes the system assistant
+            front.update(picked_model)
+            agent_tags.write_tags(front, chosen_tags)
+            _write_md(md_path, front, prompt.strip() or role)
+            result = {"ok": True, "slug": slug, "tags": chosen_tags}
             if picked_model:
-                meta.update(picked_model)
-            agent_tags.write_tags(meta, final_tags)
-            _write_md(md_path, meta, prompt.strip() or role)
-            reply = {"ok": True, "slug": slug, "tags": final_tags}
-            if picked_model:
-                reply["auto_model"] = picked_model
-            return reply
+                result["auto_model"] = picked_model
+            return result
 
-    return await asyncio.to_thread(_save_locked)
+    return await asyncio.to_thread(save_under_lock)
 
 @app.post("/agents/delete")
 async def delete_agent(slug: str = Form(...), brain: str = Form("brain")):
@@ -13927,29 +14108,24 @@ async def save_skill(name: str = Form(...), description: str = Form(""), group: 
     description_error = skill_router.validate_description(description)
     if description_error:
         return JSONResponse({"error": description_error}, status_code=400)
-    root = _brain_root(brain)
-    try:
-        system_sync.migrate_brain(root)  # normalise an old brain to skills/ before writing
-    except Exception:
-        pass
-    base = _skills_dir(brain)
+    brain_dir = _brain_root(brain)
+    # Both sync steps are best effort: the SKILL.md written in between is what counts.
+    with contextlib.suppress(Exception):
+        system_sync.migrate_brain(brain_dir)  # normalise an old brain to skills/ before writing
+    skills_home = _skills_dir(brain)
     # Editing a disabled skill keeps it disabled (and leaves no orphan copy); a new skill starts enabled.
-    parked = base / ".disabled" / slug
-    folder = parked if parked.is_dir() else base / slug
+    parked = skills_home / ".disabled" / slug
+    folder = parked if parked.is_dir() else skills_home / slug
     folder.mkdir(parents=True, exist_ok=True)
     skill_md = folder / "SKILL.md"
-    meta = {"name": name, "description": description, "group": (group or "Chung").strip()}
     # The form only sends the original language; translated keys (name_en, description_en, ...) are carried over so a
     # save does not quietly drop them.
-    stored_meta = _read_md(skill_md)[0] or {}
-    for key, value in stored_meta.items():
-        if key not in meta and skill_router.la_khoa_ngon_ngu(key):
-            meta[key] = value
-    _write_md(skill_md, meta, body or f"# {name}\n\n{description}")
-    try:
-        system_sync.mirror_skills(root)  # disabled skills are skipped by the mirror
-    except Exception:
-        pass
+    kept = {key: value for key, value in (_read_md(skill_md)[0] or {}).items()
+            if key not in ("name", "description", "group") and skill_router.la_khoa_ngon_ngu(key)}
+    front = {"name": name, "description": description, "group": (group or "Chung").strip(), **kept}
+    _write_md(skill_md, front, body or f"# {name}\n\n{description}")
+    with contextlib.suppress(Exception):
+        system_sync.mirror_skills(brain_dir)  # disabled skills are skipped by the mirror
     return {"ok": True, "slug": slug}
 
 
@@ -13987,21 +14163,22 @@ async def delete_skill(slug: str = Form(...), brain: str = Form("brain")):
 
 
 @app.post("/skills/group")
-async def skill_set_group(slug: str = Form(...), group: str = Form(...), brain: str = Form("brain")):
-    """Move one skill to another group: only the `group` key changes, the body is kept."""
+async def skill_set_group(
+    slug: str = Form(...), group: str = Form(...), brain: str = Form("brain")
+):
+    """Move one skill into another group; only its `group` key changes, the body stays."""
     if not skill_router.valid_slug(slug):
         return _invalid_slug_response()
-    root = _brain_root(brain)
-    skill_md = skill_router.resolve_skill_file(root, slug)
-    if not skill_md or not skill_md.is_file():
-        return JSONResponse({"error": localefmt.chu("Không tìm thấy", "Not found")}, status_code=404)
-    meta, body = _read_md(skill_md)
-    meta["group"] = (group or "Chung").strip()
-    _write_md(skill_md, meta, body)
-    try:
+    brain_root = _brain_root(brain)
+    skill_file = skill_router.resolve_skill_file(brain_root, slug)
+    if not (skill_file and skill_file.is_file()):
+        missing = localefmt.chu("Không tìm thấy", "Not found")
+        return JSONResponse({"error": missing}, status_code=404)
+    front, body = _read_md(skill_file)
+    front["group"] = (group or "Chung").strip()
+    _write_md(skill_file, front, body)
+    with contextlib.suppress(Exception):
         system_sync.mirror_skills(_brain_root(brain))
-    except Exception:
-        pass
     return {"ok": True}
 
 
@@ -14204,21 +14381,24 @@ _AN_THU_MUC = (".", "node_modules", "__pycache__")
 
 
 def _co_thu_muc_con(p: Path, tran: int = 400) -> bool:
-    """True if the folder contains at least one visible subfolder. Gives up (False) after `tran` entries so a huge
-    flat folder cannot slow the listing; search still finds what is inside."""
+    """True when the folder holds at least one visible subfolder. After `tran` entries it gives up
+    (False), so one huge flat folder cannot slow the listing down; search still finds its files."""
     hidden_prefix, skipped = _AN_THU_MUC[0], _AN_THU_MUC[1:]
+
+    def visible_folder(entry):
+        if entry.name.startswith(hidden_prefix) or entry.name in skipped:
+            return False
+        try:
+            return entry.is_dir()
+        except OSError:
+            return False
+
     try:
         with os.scandir(p) as scan:
             for seen, entry in enumerate(scan):
                 if seen >= tran:
-                    return False
-                if entry.name.startswith(hidden_prefix) or entry.name in skipped:
-                    continue
-                try:
-                    found = entry.is_dir()
-                except OSError:
-                    found = False
-                if found:
+                    break
+                if visible_folder(entry):
                     return True
     except OSError:
         pass
@@ -14262,80 +14442,100 @@ def _content_snippet(path: Path, needle: str):
 
 
 @app.get("/files/search")
-async def files_search(brain: str = Query("brain"), q: str = Query(""), limit: int = Query(50),
-                       mode: str = Query("all"), include_dirs: bool = False, only_dirs: bool = False):
-    """Search the brain root (not the browse ceiling, which on localhost would mean the whole drive).
+async def files_search(
+    brain: str = Query("brain"),
+    q: str = Query(""),
+    limit: int = Query(50),
+    mode: str = Query("all"),
+    include_dirs: bool = False,
+    only_dirs: bool = False,
+):
+    """Look for files under the brain root, never the browse ceiling.
 
-    `mode=name` matches file names of any type, accents optional; `mode=content` searches inside text files; `mode=all`
-    (the default) does both. Files over 1 MB and hidden or heavy folders are skipped. Returned paths are relative to
-    the ceiling, like /files/list. The walk runs in the threadpool so the event loop stays free."""
+    On localhost the ceiling can be a whole drive, which is why it is not walked. `mode=name`
+    matches file names of every type with or without accents, `mode=content` looks inside text
+    files, `mode=all` (the default) does both. Files above 1 MB and hidden or heavy folders are
+    skipped. Paths come back relative to the ceiling, as /files/list returns them, and the walk
+    runs in the threadpool so the event loop is never blocked."""
     from starlette.concurrency import run_in_threadpool
 
-    q = (q or "").strip()
-    if not q:
-        return {"items": [], "q": q}
-    mode = (mode or "all").strip().lower()
-    if mode not in ("name", "content", "all"):
-        mode = "all"
+    query = (q or "").strip()
+    if not query:
+        return {"items": [], "q": query}
+    search_mode = (mode or "all").strip().lower()
+    if search_mode not in ("name", "content", "all"):
+        search_mode = "all"
     try:
-        limit = max(1, min(int(limit), 200))
+        cap = max(1, min(int(limit), 200))
     except (TypeError, ValueError):
-        limit = 50
-    ceiling = _files_root(brain)  # returned paths match /files/list
-    brain_dir = Path(_brain_root(brain)).resolve()  # what is actually walked
-    lowered = q.lower()
-    folded = _fold_accents(q)
-    # Several words match a name containing all of them in any order ("bảng giá" finds bang-gia-dich-vu.md).
-    words = folded.split()
-    by_name = mode in ("name", "all")
-    by_content = mode in ("content", "all")
-    want_dirs = (include_dirs or only_dirs) and by_name
+        cap = 50
+    ceiling = _files_root(brain)  # paths are reported against this, matching /files/list
+    walk_root = Path(_brain_root(brain)).resolve()  # the folder actually scanned
+    needle = query.lower()
+    needle_plain = _fold_accents(query)
+    # More than one word: a name holding every word, in any order, also matches
+    # ("bảng giá" finds bang-gia-dich-vu.md).
+    needle_words = needle_plain.split()
+    match_names = search_mode in ("name", "all")
+    match_text = search_mode in ("content", "all")
+    list_folders = match_names and (include_dirs or only_dirs)
 
-    def _name_matches(name: str) -> bool:
-        if lowered in name.lower():
+    def name_hit(name: str) -> bool:
+        plain = _fold_accents(name)
+        if needle in name.lower() or needle_plain in plain:
             return True
-        bare = _fold_accents(name)
-        if folded in bare:
-            return True
-        return len(words) > 1 and all(word in bare for word in words)
+        return len(needle_words) > 1 and all(word in plain for word in needle_words)
 
-    def _collect():
-        hits = []
-        for dirpath, dirnames, filenames in _walk_brain(brain_dir):
-            if want_dirs:
-                for name in sorted(dirnames):
-                    if len(hits) >= limit:
-                        return hits
-                    if not _name_matches(name):
-                        continue
-                    try:
-                        rel = _files_rel(ceiling, Path(dirpath) / name)
-                    except ValueError:
-                        continue
-                    hits.append({"path": rel, "name": name, "type": "dir", "ext": "",
-                                 "snippet": "", "line": 0, "match": "name"})
+    def relative(path):
+        try:
+            return _files_rel(ceiling, path)
+        except ValueError:
+            return None  # outside the ceiling: not reportable
+
+    def scan():
+        found = []
+        for folder, subfolders, file_names in _walk_brain(walk_root):
+            if list_folders:
+                for name in sorted(subfolders):
+                    if len(found) >= cap:
+                        return found
+                    rel = relative(Path(folder) / name) if name_hit(name) else None
+                    if rel is not None:
+                        found.append(
+                            dict(
+                                path=rel,
+                                name=name,
+                                type="dir",
+                                ext="",
+                                snippet="",
+                                line=0,
+                                match="name",
+                            )
+                        )
             if only_dirs:
-                continue  # folder picker: files must not eat into the limit
-            for name in sorted(filenames):
-                if len(hits) >= limit:
-                    return hits
-                file_path = Path(dirpath) / name
-                ext = file_path.suffix.lower()
-                found_in_text = _content_snippet(file_path, lowered) if by_content and ext in _TEXT_EXTS else None
-                if found_in_text is None and not (by_name and _name_matches(name)):
+                continue  # the folder picker: files must not use up the limit
+            for name in sorted(file_names):
+                if len(found) >= cap:
+                    return found
+                path = Path(folder) / name
+                ext = path.suffix.lower()
+                text_hit = None
+                if match_text and ext in _TEXT_EXTS:
+                    text_hit = _content_snippet(path, needle)
+                if text_hit is None and not (match_names and name_hit(name)):
                     continue
-                try:
-                    rel = _files_rel(ceiling, file_path)
-                except ValueError:
+                rel = relative(path)
+                if rel is None:
                     continue
-                line, snippet = found_in_text or (0, "")
-                kind = "content" if mode == "content" or found_in_text is not None else "name"
-                hits.append({"path": rel, "name": name, "ext": ext, "snippet": snippet,
-                             "line": line, "match": kind})
-        return hits
+                line, snippet = text_hit or (0, "")
+                how = "content" if search_mode == "content" or text_hit is not None else "name"
+                found.append(
+                    dict(path=rel, name=name, ext=ext, snippet=snippet, line=line, match=how)
+                )
+        return found
 
-    items = await run_in_threadpool(_collect)
-    return {"items": items, "q": q, "mode": mode}
+    items = await run_in_threadpool(scan)
+    return {"items": items, "q": query, "mode": search_mode}
 
 
 # ---- Repairing .md notes damaged by an old editor ----
@@ -16186,33 +16386,38 @@ async def export_capability(kind: str = Query(...), slug: str = Query(...),
 
 
 @app.post("/import")
-async def import_capability(file: UploadFile = File(...), brain: str = Form("brain"),
-                            overwrite: str = Form("0")):
-    """Import a .zip bundle (or a single .md agent/workflow) into the brain. Existing slugs are skipped unless
-    overwrite is ticked; share_bundle guards against zip-slip and oversized content."""
-    payload = await file.read()
-    if not payload:
-        return JSONResponse({"error": localefmt.chu("File rỗng", "Empty file")}, status_code=400)
-    if len(payload) > 25 * 1024 * 1024:
-        return JSONResponse({"error": localefmt.chu("File quá lớn (>25MB)", "File too large (>25MB)")}, status_code=413)
-    root = _brain_root(brain)
-    result = share_bundle.import_bundle(
-        payload, file.filename,
-        agents_dir=_agents_dir(brain), workflows_dir=_workflows_dir(brain),
+async def import_capability(
+    file: UploadFile = File(...), brain: str = Form("brain"), overwrite: str = Form("0")
+):
+    """Bring a .zip bundle (or one .md agent or workflow) into the brain. Slugs that already exist
+    are skipped unless overwrite is ticked; share_bundle blocks zip-slip and oversized content."""
+    upload = await file.read()
+    if not upload:
+        problem, status = localefmt.chu("File rỗng", "Empty file"), 400
+    elif len(upload) > 25 * 1024 * 1024:
+        problem, status = localefmt.chu("File quá lớn (>25MB)", "File too large (>25MB)"), 413
+    else:
+        problem, status = "", 200
+    if problem:
+        return JSONResponse({"error": problem}, status_code=status)
+    brain_root = _brain_root(brain)
+    outcome = share_bundle.import_bundle(
+        upload,
+        file.filename,
+        agents_dir=_agents_dir(brain),
+        workflows_dir=_workflows_dir(brain),
         skills_root=_skills_dir(brain),
         overwrite=overwrite in ("1", "true", "True", "on"),
     )
-    brought_skill = any(str(item).startswith("skill:") for item in result.get("imported", []))
-    if brought_skill:
-        try:
-            system_sync.mirror_skills(root)  # new skills reach native Claude through the .claude mirror
-        except Exception:
-            pass
-    try:
-        rebuild_naota_index(root)
-    except Exception:
-        pass
-    return {"ok": not result.get("errors"), **result}
+    imported = outcome.get("imported", [])
+    # New skills reach native Claude through the .claude mirror; the index lists everything.
+    follow_ups = [rebuild_naota_index]
+    if any(str(entry).startswith("skill:") for entry in imported):
+        follow_ups.insert(0, system_sync.mirror_skills)
+    for refresh in follow_ups:
+        with contextlib.suppress(Exception):
+            refresh(brain_root)
+    return {"ok": not outcome.get("errors"), **outcome}
 
 
 @app.get("/usage")
@@ -16284,20 +16489,20 @@ async def usage_summary(period: str = "this_month", provider: str = "", project:
 
 @app.get("/usage/insights")
 async def usage_insights(period: str = "this_month", refresh: int = 0):
-    """Suggested actions for a period. No refresh by default (the page already refreshed through /usage/summary)."""
+    """Suggested actions for a period. Not refreshed by default: the page already did that through
+    /usage/summary."""
     if refresh:
         await _usage_refresh_once()
     try:
-        items = await asyncio.to_thread(usage_index.insights, period=period)
+        suggestions = await asyncio.to_thread(usage_index.insights, period=period)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
-    try:
-        extra = await asyncio.to_thread(_tool_result_insight)
-    except Exception:  # noqa: BLE001 - one extra line must never take the whole list down
-        extra = None
-    if extra:
-        items = list(items or []) + [extra]
-    return {"items": items}
+    tool_line = None
+    with contextlib.suppress(Exception):  # one extra line must never sink the whole list
+        tool_line = await asyncio.to_thread(_tool_result_insight)
+    if tool_line:
+        suggestions = [*(suggestions or []), tool_line]
+    return {"items": suggestions}
 
 
 def _tool_result_insight():
@@ -16921,36 +17126,40 @@ _STEP_ENGINE_FAMILY = {
 
 
 def _route_step_model(router, prompt, agent_model, session_id):
-    """(model, reason) for ONE step. When routing cannot help, the agent keeps its own model.
+    """(model, reason) for ONE step; whenever routing cannot help, the agent's own model stays.
 
-    The router may pick a provider the workflow engine cannot call; silently running that would
-    use a different model than the one decided, so such picks are refused. The prompt's real size
-    is passed along, otherwise the context-window filter does nothing and a long prompt still
-    lands on a small-window model.
+    The router may choose a provider the workflow engine has no way to call, and running that
+    quietly would use another model than the one decided, so such choices are turned down. The
+    prompt's real size goes along too: without it the context-window filter is idle and a long
+    prompt still ends up on a model with a small window.
     """
+    keep = agent_model
     if router is None:
-        return agent_model, ""
-    # Same chars-per-token rule as the rest of the runtime, rounded up to stay on the safe side.
-    input_tokens = max(1, int(len(str(prompt or "")) / 3) + 1)
+        return keep, ""
+    # The runtime's usual chars-per-token rule, rounded up to err on the safe side.
+    prompt_tokens = max(1, int(len(str(prompt or "")) / 3) + 1)
     try:
-        request = model_router.RoutingRequest(
+        needs = model_router.requirements_for("model_step", needs_tools=True)
+        ask = model_router.RoutingRequest(
             step_kind="model_step",
-            requires=model_router.requirements_for("model_step", needs_tools=True),
+            requires=needs,
             risk="none",
-            estimated_input_tokens=input_tokens,
+            estimated_input_tokens=prompt_tokens,
             reserved_output_tokens=_STEP_OUTPUT_TOKENS,
         )
-        decision = router.route(request, session_id or "workflow", current_model=agent_model or "")
+        choice = router.route(ask, session_id or "workflow", current_model=keep or "")
     except Exception:
-        return agent_model, ""
-    if decision.action != "route":
-        return agent_model, decision.reason
-    family = _STEP_ENGINE_FAMILY.get(decision.provider)
+        return keep, ""
+    if choice.action != "route":
+        return keep, choice.reason
+    family = _STEP_ENGINE_FAMILY.get(choice.provider)
     if family is None:
-        return agent_model, "provider_not_reachable_from_workflow_engine"
-    if family == "codex" and not _is_codex_model(decision.model):
-        return agent_model, "routed_model_not_valid_for_codex"
-    return decision.model, decision.reason
+        refusal = "provider_not_reachable_from_workflow_engine"
+    elif family == "codex" and not _is_codex_model(choice.model):
+        refusal = "routed_model_not_valid_for_codex"
+    else:
+        return choice.model, choice.reason
+    return keep, refusal
 
 
 # Reading a verify agent's answer FAILS CLOSED. An engine error used to become a synthetic pass and
@@ -17169,9 +17378,8 @@ def _workflow_agent_helpers(brain, tools, mode=None):
     gated_mode = requested if requested in ("suggest", "auto") else "auto"
     # Ungated: Kanban passes its execution_mode ("full" there); a run started from chat passes
     # nothing and belongs to the owner, so it runs at "full" like a chat turn.
-    ungated_mode = str(mode or "full").strip().lower()
-    if ungated_mode not in ("suggest", "auto", "full"):
-        ungated_mode = "suggest"
+    wanted = str(mode or "full").strip().lower()
+    ungated_mode = wanted if wanted in ("suggest", "auto", "full") else "suggest"
     gated = tools is not None
 
     def effort(reasoning):
@@ -17288,12 +17496,12 @@ def _workflow_agent_helpers(brain, tools, mode=None):
         # turn (it used to fall back to Claude whatever brain was chosen). A pinned agent keeps its
         # pin. Gated runs stay on Claude Code by design except two vendors that bring their own
         # rail: ChatGPT (Codex, 2026-11-12) and Ollama.
-        from_main = False
-        if not gated and not str(model or "").strip() and not str(provider or "").strip():
-            main_spec = _effective_main(cfgmod.read_settings())
-            model = str(main_spec.get("model") or "")
-            provider = str(main_spec.get("provider") or "")
-            from_main = True
+        unpinned = not str(model or "").strip() and not str(provider or "").strip()
+        from_main = not gated and unpinned
+        if from_main:
+            main_pick = _effective_main(cfgmod.read_settings())
+            model = str(main_pick.get("model") or "")
+            provider = str(main_pick.get("provider") or "")
         prov = _agent_model_provider(model, provider)
         signed_out = bool(_signed_out_until(prov))
         if signed_out and not gated:
@@ -17391,9 +17599,9 @@ def _workflow_agent_helpers(brain, tools, mode=None):
         # A NAOTA_RULE in a background step has no owner speaking behind it, so it is not an owner
         # rule: it survives only as a lesson that passes the evidence gate. The owner chat path
         # (_ket_luot_agent) strips NAOTA_RULE before it gets here.
-        rules, out = agent_rules.extract_rules(out or "")
-        lessons, clean = _boc_bai_hoc(out or "")
-        lessons = lessons + _rules_without_owner(rules, f"workflow {aslug}")
+        rules, rest = agent_rules.extract_rules(out or "")
+        found, clean = _boc_bai_hoc(rest or "")
+        lessons = [*found, *_rules_without_owner(rules, f"workflow {aslug}")]
         # Learning switched off means strip but do not write.
         if lessons and memory_control.learning_enabled(_brain_memory_dir(brain)):
             _ghi_bai_hoc(brain, aslug, lessons)
@@ -18115,10 +18323,10 @@ _GRAPH_TRACE_STATUS = {
 
 
 async def execute_workflow_graph(brain, slug, input="", tools=None, session_id="", mode=None):
-    """Phase 10 path: same engines and prompts as the linear runner, but WITH saved state.
+    """The Phase 10 path: the linear runner's engines and prompts, but with saved state.
 
-    Yields the event set the dashboard already listens to, plus `node` for graph tracing. Yields
-    nothing when the run is not admitted, so the caller falls back to the linear runner.
+    Emits the events the dashboard already handles, plus `node` for tracing the graph. When the
+    run is not admitted nothing is emitted at all, and the caller falls back to the linear runner.
     """
     graph = load_workflow_graph(brain, slug)
     if graph is None:
@@ -18133,40 +18341,53 @@ async def execute_workflow_graph(brain, slug, input="", tools=None, session_id="
     helpers = _workflow_agent_helpers(brain, tools, mode)
     policy = agent_runtime.AgentPolicy.from_settings(cfgmod.read_settings() or {})
     replanning = graph.allows_replan and policy.admits(graph.slug, run_session)[0]
-    queue: asyncio.Queue = asyncio.Queue()
-
-    async def sink(event):
-        await queue.put(event)
-
+    events = asyncio.Queue()
+    # `events.put` is the sink: node events go straight onto the queue drained below.
+    sink = events.put
     run_node = _graph_node_runner(helpers, sink, run_session)
 
     async def run_capability(node, approved):
         return await _run_capability_node(brain, node, approved)
 
-    async def drive():
-        try:
-            if not replanning:
-                return await canary.run(trace, graph, input or "", run_session, run_node, sink,
-                                        capability_runner=run_capability)
-            runner = agent_runtime.AgentRunner(canary, cfgmod.read_settings, _QUALITY_GATE)
-            outcome = await runner.run(trace, graph, input or "", run_session, run_node,
-                                       _plan_extra_steps, sink, capability_runner=run_capability)
-            # Keep the real status: waiting for approval or handed back to a person are NORMAL
-            # endings, and folding them into FAILED would write a lie into the trace.
-            return workflow_runtime.WorkflowRunResult(
-                outcome.status, outcome.output, outcome.stop_reason, outcome.task_id,
-                pending_node_id=outcome.output_node_id)
-        finally:
-            await queue.put(None)
+    async def run_graph():
+        # Both runners take the same leading arguments.
+        common = (trace, graph, input or "", run_session, run_node)
+        if not replanning:
+            return await canary.run(*common, sink, capability_runner=run_capability)
+        planner = agent_runtime.AgentRunner(canary, cfgmod.read_settings, _QUALITY_GATE)
+        agent_outcome = await planner.run(
+            *common, _plan_extra_steps, sink, capability_runner=run_capability
+        )
+        # Carry the true status over: waiting for approval or being handed to a person are
+        # ordinary endings, and squashing them into FAILED would put a lie in the trace.
+        return workflow_runtime.WorkflowRunResult(
+            agent_outcome.status,
+            agent_outcome.output,
+            agent_outcome.stop_reason,
+            agent_outcome.task_id,
+            pending_node_id=agent_outcome.output_node_id,
+        )
 
-    end: dict = {}
-    async for event in _graph_run_events(queue, asyncio.create_task(drive()), canary, graph, end):
+    async def run_then_close():
+        try:
+            return await run_graph()
+        finally:
+            await sink(None)  # the reader stops on None, even after a crash
+
+    outcome = {}
+    runner = asyncio.create_task(run_then_close())
+    async for event in _graph_run_events(events, runner, canary, graph, outcome):
         yield event
-    result = end["result"]
-    _CONTEXT_RUNTIME.finish(trace, _GRAPH_TRACE_STATUS.get(result.status, "FAILED"), result.stop_reason)
+    result = outcome["result"]
+    final_state = _GRAPH_TRACE_STATUS.get(result.status, "FAILED")
+    _CONTEXT_RUNTIME.finish(trace, final_state, result.stop_reason)
     if result.status == "WAITING_USER":
-        yield {"type": "wait_user", "node": result.pending_node_id,
-               "task_id": result.task_id, "reason": result.stop_reason}
+        yield {
+            "type": "wait_user",
+            "node": result.pending_node_id,
+            "task_id": result.task_id,
+            "reason": result.stop_reason,
+        }
 
 
 def _prepare_vault_skills(vault_root) -> None:
@@ -18181,35 +18402,41 @@ def _prepare_vault_skills(vault_root) -> None:
 
 
 async def _execute_workflow_raw(brain, slug, input="", tools=None, session_id="", mode=None):
-    """Run a multi-agent workflow step by step and YIELD event dicts (no SSE wrapping). Used by:
-      - /workflows/run: the owner pressing Run in Studio (full permissions, streamed as SSE);
-      - the Kanban dispatcher: unattended, with tools=SAFE_FILE_TOOLS so agents only touch files
-        and the MCP set is isolated (strict, empty); a job needing outside action stops for review.
-    tools=None means full access; a list limits tools and isolates MCP for background safety."""
+    """Run a multi-agent workflow one step at a time, YIELDING plain event dicts (no SSE framing).
+
+    Two callers:
+      - /workflows/run, when the owner presses Run in Studio (full permissions, sent on as SSE);
+      - the Kanban dispatcher, unattended, with tools=SAFE_FILE_TOOLS so agents only touch files
+        and the MCP set is isolated (strict, empty); a job that needs outside action stops for review.
+    tools=None means full access; a list narrows the tools and isolates MCP for safe background runs."""
     workflow_file = _workflows_dir(brain) / f"{slug}.md"
     if not workflow_file.exists():
         yield {"type": "error", "content": "workflow not found"}
         return
-    # Phase 10 canary, allocation 0 by default, so the linear loop is normally the only path. A
-    # failure on the graph path must not take the run: fall back to the linear runner.
-    streamed = False
+    # The Phase 10 canary has allocation 0 by default, so the linear loop is usually the only path.
+    # A failure on the graph path must not sink the run: the linear runner takes over.
+    graph_spoke = False
     try:
         async for event in execute_workflow_graph(brain, slug, input, tools, session_id, mode):
-            streamed = True
+            graph_spoke = True
             yield event
-        if streamed:
-            return
     except Exception as exc:
         print(f"[workflow graph] {type(exc).__name__}", file=sys.stderr)
-        if streamed:
-            # Events already reached the client: rerunning on the linear path would do the work
-            # twice. Report and stop; the owner decides whether to run again.
-            yield {"type": "error",
-                   "content": localefmt.chu(
-                       "Workflow dừng giữa chừng ở đường mới. Không tự chạy lại "
-                       "để tránh làm hai lần; bạn chạy lại nếu cần.",
-                       "The workflow stopped halfway on the new path. It will not rerun by itself "
-                       "to avoid doing the work twice; run it again if needed.")}
+        if graph_spoke:
+            # The client already has events: running the linear path now would do the work a
+            # second time. Report and stop; the owner decides whether to run it again.
+            yield {
+                "type": "error",
+                "content": localefmt.chu(
+                    "Workflow dừng giữa chừng ở đường mới. Không tự chạy lại "
+                    "để tránh làm hai lần; bạn chạy lại nếu cần.",
+                    "The workflow stopped halfway on the new path. It will not rerun by itself "
+                    "to avoid doing the work twice; run it again if needed.",
+                ),
+            }
+            return
+    else:
+        if graph_spoke:
             return
     meta, _body = _read_md(workflow_file)
     steps = meta.get("steps", []) or []
@@ -18217,105 +18444,123 @@ async def _execute_workflow_raw(brain, slug, input="", tools=None, session_id=""
     make_engine, agent_prompt, log_run, learn = _workflow_agent_helpers(brain, tools, mode)
 
     yield {"type": "start", "workflow": meta.get("name", slug), "steps": len(steps)}
-    previous = ""
-    for i, step in enumerate(steps):
+    handed_on = ""
+    for index, step in enumerate(steps):
+
+        def event(kind, **fields):
+            # Every step event carries the step index right after its type.
+            return {"type": kind, "i": index, **fields}
+
         agent_slug = step.get("agent", "")
         verify_slug = (step.get("verify_agent") or "").strip()
-        retries = int(step.get("max_retries", 1) or 0)
+        retry_budget = int(step.get("max_retries", 1) or 0)
         extra_tools = workflow_graph.step_tools(step)
         agent_name, system_text, model, provider = agent_prompt(agent_slug, "workflow")
-        task_text = step.get("task", "").replace("{{input}}", input or "").replace("{{prev}}", previous or "")
-        at = {"i": i}
-        yield {"type": "step_start", **at, "agent": agent_name, "agent_slug": agent_slug, "task": task_text}
+        task_text = step.get("task", "")
+        task_text = task_text.replace("{{input}}", input or "").replace("{{prev}}", handed_on or "")
+        # The slug rides along so run history can tie the step to its agent.
+        opening = event("step_start", agent=agent_name)
+        opening.update({"agent_slug": agent_slug, "task": task_text})
+        yield opening
 
-        # Passages of the agent's own memory that match this task (agent_recall.py).
+        # Bits of the agent's own memory that fit this task (agent_recall.py).
         recalled = await asyncio.to_thread(_agent_recall_block, brain, agent_slug, task_text)
-        current = recalled + task_text
+        attempt_text = recalled + task_text
         output = ""
         verified = None
         attempt = 0
         reason = ""
-        failure = ""            # why this step broke; "" while it works
-        plan_reset: dict = {}   # reset point when the step hit an exhausted plan
+        failure = ""  # why the step broke; stays "" while it works
+        plan_reset: dict = {}  # when the step ran into a used-up plan, the moment it resets
         while True:
             output = ""
             engine_error = ""
 
             def build_engine():
+                # A test reads these two lines whole, so the formatter leaves them as written.
+                # fmt: off
                 return make_engine(system_text, model, provider, extra_tools,
                                    **_step_reasoning_kw(agent_prompt, agent_slug))
+                # fmt: on
 
-            # The agent's own model; `_step_run` builds the engine itself, so a plan card that
-            # lost its sign-in runs the step again elsewhere (2026-11-12).
-            async for ev in _step_run(build_engine, current):
-                kind = ev["type"]
-                if kind == "final":
+            # The agent runs on its own model. `_step_run` builds the engine itself, so a plan card
+            # that lost its sign-in runs the step again somewhere else (2026-11-12).
+            async for ev in _step_run(build_engine, attempt_text):
+                ev_kind = ev["type"]
+                if ev_kind == "final":
                     output = ev.get("content") or output
-                elif kind == "text":
-                    yield {"type": "step_text", **at, "content": ev["content"]}
-                elif kind == "tool_call":
-                    yield {"type": "step_tool", **at, "tool": ev["name"]}
-                elif kind == "error":
+                elif ev_kind == "text":
+                    yield event("step_text", content=ev["content"])
+                elif ev_kind == "tool_call":
+                    yield event("step_tool", tool=ev["name"])
+                elif ev_kind == "error":
                     engine_error = ev["content"] or engine_error
-                    yield {"type": "step_error", **at, "content": ev["content"]}
+                    yield event("step_error", content=ev["content"])
 
-            # Decide right here, before any check, whether the step broke. An engine error used to
-            # flow on to `step_done`, so a dead step showed a green tick and its raw error became
-            # the workflow's result; asking a verifier about a used-up plan wasted one more turn.
-            failure = _loi_het_luot_cua_buoc(output, engine_error, provider, agent_name) or engine_error
+            # Settle here, before any check, whether the step broke. An engine error once slid on
+            # to `step_done`, so a dead step got a green tick and its raw error became the
+            # workflow's result; asking a verifier about a used-up plan also wasted a turn.
+            exhausted = _loi_het_luot_cua_buoc(output, engine_error, provider, agent_name)
+            failure = exhausted or engine_error
             if failure:
                 plan_reset = _step_subscription_limit(output, engine_error, provider)
                 break
             if not verify_slug:
                 break
 
-            # Check by ANOTHER agent that assumes the result is wrong, on its own model.
-            checker_name, checker_body, checker_model, checker_provider = agent_prompt(verify_slug, "workflow")
-            yield {"type": "step_verify", **at, "agent": checker_name, "attempt": attempt}
-            # Same rubric text as the graph path.
-            check_system, check_prompt = verify_rubric.step_verifier(checker_body, task_text, output)
+            # A SECOND agent checks the result on its own model, assuming it is wrong.
+            checker_name, checker_body, checker_model, checker_provider = agent_prompt(
+                verify_slug, "workflow"
+            )
+            yield event("step_verify", agent=checker_name, attempt=attempt)
+            # The rubric text is shared with the graph path.
+            check_system, check_prompt = verify_rubric.step_verifier(
+                checker_body, task_text, output
+            )
+            # fmt: off
             checker = make_engine(check_system, checker_model, checker_provider,
                                   **_step_reasoning_kw(agent_prompt, verify_slug))
+            # fmt: on
             check_answer, check_error = await _collect_verifier(checker, check_prompt)
             passed, reason, fixes = _workflow_verdict(check_answer, check_error)
-            yield {"type": "step_verify_result", **at, "passed": passed, "reason": reason, "attempt": attempt}
+            yield event("step_verify_result", passed=passed, reason=reason, attempt=attempt)
             log_run(verify_slug, f"[kiểm chứng bước của {agent_name}] {task_text}", check_answer)
             verified = passed
-            if passed or attempt >= retries:
+            if passed or attempt >= retry_budget:
                 break
             attempt += 1
-            yield {"type": "step_retry", **at, "attempt": attempt}
-            # Evaluator-optimizer: the next attempt SEES the previous result and the feedback and
-            # improves it, instead of a blind redo that tends to repeat the same mistake.
-            current = verify_rubric.step_retry(task_text, output, reason, fixes)
+            yield event("step_retry", attempt=attempt)
+            # Evaluator-optimizer: the next try SEES the last result and the feedback and improves
+            # on it, rather than a blind redo that tends to make the same mistake again.
+            attempt_text = verify_rubric.step_retry(task_text, output, reason, fixes)
 
         if failure:
-            # A broken step ends the WHOLE run: no `step_done`, no `done`, and nothing handed on
-            # as {{prev}}. `error` carries `i` and `agent` so the chat can say which step broke and
-            # who ran it. A `step_error` comes first when the engine sent none (the exhausted-plan
-            # case): it records the reason on the step row of the run store and stops Studio's
-            # spinner for that step. Consumers overwrite one field, so nothing is counted twice.
+            # A broken step ends the WHOLE run: no `step_done`, no `done`, and nothing passed on as
+            # {{prev}}. `error` carries `i` and `agent` so the chat can name the broken step and
+            # who ran it. When the engine sent no `step_error` (the used-up plan case) one is sent
+            # first: it stores the reason on the step row of the run store and stops Studio's
+            # spinner for that step. Consumers overwrite a single field, so nothing counts twice.
             if failure != engine_error:
-                yield {"type": "step_error", **at, "content": failure}
-            closing = {"type": "error", **at, "agent": agent_name, "content": failure}
+                yield event("step_error", content=failure)
+            closing = event("error", agent=agent_name, content=failure)
             if plan_reset:
-                closing["limit"] = plan_reset   # the Kanban queue waits for this reset
+                closing["limit"] = plan_reset  # the Kanban queue waits for this reset
             yield closing
             return
-        # Lessons leave the text (and go to memory) before it is logged or becomes {{prev}}.
+        # Lessons come out of the text (into memory) before it is logged or passed on as {{prev}}.
         output = learn(agent_slug, output)
         if verified is False:
-            # Still failing its check after the last retry. The step used to count as done and the
-            # run ended "done" with the verdict lost. Stop and hand the run to a person.
+            # The last retry still failed its check. This used to count as done, ending the run as
+            # "done" with the verdict lost; now the run stops and goes to a person.
             log_run(agent_slug, task_text, output)
-            message = _verify_failed_message(i + 1, agent_name, attempt + 1, reason)
-            yield {"type": "step_error", **at, "content": message}
-            yield {"type": "error", **at, "agent": agent_name, "content": message, "needs_input": True}
+            message = _verify_failed_message(index + 1, agent_name, attempt + 1, reason)
+            yield event("step_error", content=message)
+            yield event("error", agent=agent_name, content=message, needs_input=True)
             return
-        previous = output
-        yield {"type": "step_done", **at, "agent": agent_name, "output": output, "verified": verified}
+        handed_on = output
+        yield event("step_done", agent=agent_name, output=output, verified=verified)
         log_run(agent_slug, task_text, output)
-    yield {"type": "done", "result": previous}
+    yield {"type": "done", "result": handed_on}
 
 
 async def _ghi_lich_su(gen, *, brain, slug, name, input, source, session_id, run_id=None):
@@ -18484,48 +18729,63 @@ def workflow_capability_guard(node, route_entry, approved: bool) -> str:
     return f"effect_not_allowed:{effect}"
 
 
-async def _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tools=None,
-                                       session_id="", mode=None):
-    """Continue a paused workflow once its node was approved; events as for /workflows/run."""
+async def _execute_workflow_resume_raw(
+    brain, slug, task_id, node_id, code, tools=None, session_id="", mode=None
+):
+    """Pick a paused workflow back up after its node was approved; same events as /workflows/run."""
     graph = load_workflow_graph(brain, slug)
-    if graph is None:
-        yield {"type": "error", "content": "workflow not found"}
-        return
-    trace = _CONTEXT_RUNTIME.resume_trace(task_id)
-    if trace is None:
-        yield {"type": "error", "content": localefmt.chu("Không tìm thấy hoặc không resume được task này.",
-                                                         "This task was not found or cannot be resumed.")}
+    trace = None if graph is None else _CONTEXT_RUNTIME.resume_trace(task_id)
+    if graph is None or trace is None:
+        if graph is None:
+            problem = "workflow not found"
+        else:
+            problem = localefmt.chu(
+                "Không tìm thấy hoặc không resume được task này.",
+                "This task was not found or cannot be resumed.",
+            )
+        yield {"type": "error", "content": problem}
         return
     canary = _get_workflow_canary(brain)
     helpers = _workflow_agent_helpers(brain, tools, mode)
-    queue: asyncio.Queue = asyncio.Queue()
-
-    async def sink(event):
-        await queue.put(event)
-
+    events = asyncio.Queue()
+    # `events.put` is itself the sink: every node event lands on the queue the loop below drains.
+    sink = events.put
     run_node = _graph_node_runner(helpers, sink, session_id or f"wf:{slug}")
 
     async def run_capability(node, approved):
         return await _run_capability_node(brain, node, approved)
 
-    async def drive():
+    async def resume_then_close():
         try:
-            return await canary.resume(trace, task_id, graph, run_node, sink,
-                                       confirmed_node_id=str(node_id or ""),
-                                       confirmation_code=str(code or ""),
-                                       capability_runner=run_capability)
+            return await canary.resume(
+                trace,
+                task_id,
+                graph,
+                run_node,
+                events.put,
+                confirmed_node_id=str(node_id or ""),
+                confirmation_code=str(code or ""),
+                capability_runner=run_capability,
+            )
         finally:
-            await queue.put(None)
+            await events.put(None)  # wakes the reader even when resume raised
 
-    end: dict = {}
-    async for event in _graph_run_events(queue, asyncio.create_task(drive()), canary, graph, end):
+    outcome = {}
+    runner = asyncio.create_task(resume_then_close())
+    async for event in _graph_run_events(events, runner, canary, graph, outcome):
         yield event
-    result = end["result"]
-    finished = "COMPLETED" if result.status == "COMPLETED" else "COMPLETED_WITH_ERROR"
-    _CONTEXT_RUNTIME.finish(trace, finished, result.stop_reason)
+    result = outcome["result"]
+    succeeded = result.status == "COMPLETED"
+    _CONTEXT_RUNTIME.finish(
+        trace, "COMPLETED" if succeeded else "COMPLETED_WITH_ERROR", result.stop_reason
+    )
     if result.status == "WAITING_USER":
-        yield {"type": "wait_user", "node": result.pending_node_id,
-               "task_id": task_id, "reason": result.stop_reason}
+        yield {
+            "type": "wait_user",
+            "node": result.pending_node_id,
+            "task_id": task_id,
+            "reason": result.stop_reason,
+        }
 
 
 async def execute_workflow_resume(brain, slug, task_id, node_id, code, tools=None,
@@ -18988,110 +19248,165 @@ def _start_bell_push(item, decision, sid, push_body, push_if_away) -> None:
     task.add_done_callback(_PUSH_TASKS.discard)
 
 
-async def _bo_vao_hom_thu(owner_chat, text, *, kind="answer", label="", source="",
-                          quiet=False, brain="", dedup="", routing="", level="", group="", decision=None, viec=None,
-                          push_if_away=False, title="", summary="", push_body=None, channel=""):
+async def _bo_vao_hom_thu(
+    owner_chat,
+    text,
+    *,
+    kind="answer",
+    label="",
+    source="",
+    quiet=False,
+    brain="",
+    dedup="",
+    routing="",
+    level="",
+    group="",
+    decision=None,
+    viec=None,
+    push_if_away=False,
+    title="",
+    summary="",
+    push_body=None,
+    channel="",
+):
     """File ONE inbox entry for every background result, then ring a push when subscribed.
 
-    It lives here and not at each producer because `_notify_owner` is the ONLY door loops, Kanban
-    jobs and reminders use to talk back to the user; hooking it once gives all of them, and any
-    later producer, an inbox. The entry is written whatever channel the message takes: channels
-    (web chat, Telegram, Zalo, push) are doorbells that may miss, the inbox is the durable record.
-    That is also why every error is swallowed: a broken inbox may lose one entry but must never
-    break the reporting itself.
+    The hook sits here, not in each producer, because `_notify_owner` is the single door that
+    loops, Kanban jobs and reminders use to reach the user: hooking it once gives every one of
+    them (and any later one) an inbox. The entry is written whatever channel carries the message,
+    since channels (web chat, Telegram, Zalo, push) are doorbells that can miss while the inbox is
+    the lasting record. For the same reason every error is swallowed: a broken inbox may lose one
+    entry, it must never break the report itself.
 
-    `notify_policy.decide` (or the `decision` `_notify_owner` already took) says whether it rings
-    (loud), is kept quietly under "Filtered" (quiet), or is not kept (drop: group turned off).
+    `notify_policy.decide`, or the `decision` `_notify_owner` already made, picks between ringing
+    (loud), keeping it quietly under "Filtered" (quiet) and not keeping it at all (drop: the group
+    is switched off).
     """
     try:
-        # Owner, 2026-11-19: a NAOTA_NOTIFY block written by the run supplies the headline; the
-        # block itself never shows in the bell.
-        text, meta = notice_text.split_block(text)
-        title = title or meta.get("title") or ""
-        summary = summary or meta.get("line") or ""
-        if meta and push_body is None:
-            push_body = meta.get("line") or ""
-        level = _act_level(meta, level, source=source, label=label, title=title)
-        verdict = decision or _notify_decide(text, kind=kind, source=source, quiet=quiet, level=level,
-                                             group=group, viec=viec, dedup=dedup, title=title)
-        if verdict.get("verdict") == "drop":
+        # Owner, 2026-11-19: a NAOTA_NOTIFY block in the run's output supplies the headline, and
+        # the block itself is cut before anything reaches the bell.
+        body, notify_meta = notice_text.split_block(text)
+        headline = title or notify_meta.get("title") or ""
+        one_line = summary or notify_meta.get("line") or ""
+        if notify_meta and push_body is None:
+            push_body = notify_meta.get("line") or ""
+        level = _act_level(notify_meta, level, source=source, label=label, title=headline)
+        verdict = decision or _notify_decide(
+            body,
+            kind=kind,
+            source=source,
+            quiet=quiet,
+            level=level,
+            group=group,
+            viec=viec,
+            dedup=dedup,
+            title=headline,
+        )
+        outcome = verdict.get("verdict")
+        if outcome == "drop":
             return {"dropped": True, "id": "", "session_id": ""}
-        loud = verdict.get("verdict") == "loud"
+        loud = outcome == "loud"
         filtered = not loud
         quiet = filtered
         target = str(owner_chat or "").strip()
-        sid = target[len(WEB_CHAT_PREFIX):] if target.startswith(WEB_CHAT_PREFIX) else ""
-        # The CHANNEL of the target chat, read from the session store, lets the dashboard open the
-        # entry on the right page ("agent:"/"workflow:" chats on Partners, others in Chat); without
-        # it every entry opened the main brain's chat. It only makes the way back nicer, so a
-        # failure is ignored. `channel` serves an entry with no chat of its own (e.g.
-        # "chatbot-chat:<id>" opens that customer chat); a session's own channel always wins.
+        sid = target[len(WEB_CHAT_PREFIX) :] if target.startswith(WEB_CHAT_PREFIX) else ""
+        # Knowing the target chat's CHANNEL lets the dashboard open the entry on the right page
+        # ("agent:" and "workflow:" chats on Partners, the rest in Chat); before, every entry opened
+        # the main brain's chat. It is a convenience only, so a failed lookup is ignored. An entry
+        # with no chat of its own uses `channel` (e.g. "chatbot-chat:<id>" opens that customer
+        # chat), but a session's own channel always takes precedence.
         session_channel = "" if sid else str(channel or "")
         muted = False
         if sid:
             try:
                 session = get_store().get_session(sid) or {}
                 session_channel = str(session.get("channel") or "")
-                # A muted partner's report still lands in its chat and the bell, only quietly.
+                # A muted partner's report still reaches its chat and the bell, just silently.
                 if session_channel.startswith("agent:") and _partner_muted(session):
                     quiet = True
                     muted = True
-            except Exception as e:
-                print(f"[inbox] không đọc được kênh của phiên {sid[:8]}: "
-                      f"{type(e).__name__}: {e}", file=sys.stderr)
-        # Owner, 2026-11-19: answers in chats the dashboard marks unread (Chat, Partners, Team)
-        # need no bell entry, the chat's own dot and the rail dot are the signal. Only what needs
-        # the owner (urgent and ringing) still goes to the bell.
+            except Exception as exc:
+                print(
+                    f"[inbox] không đọc được kênh của phiên {sid[:8]}: {type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
+        # Owner, 2026-11-19: chats the dashboard marks unread (Chat, Partners, Team) need no bell
+        # entry, because the chat's dot and the rail dot already say it. The bell keeps only what
+        # needs the owner: urgent and ringing.
         urgent_ring = loud and verdict.get("level") == "urgent"
         hidden = bool(sid and _chat_has_own_dot(sid, session_channel) and not urgent_ring)
         if hidden:
             quiet = True
-        item = inbox.add(text, kind=kind, session_id=sid, source=source, label=label, title=title,
-                         summary=summary or notice_text.summary(text, title or inbox._title_from_text(text)),
-                         read=bool(quiet), channel=session_channel, brain=brain, dedup=dedup, routing=routing,
-                         group=verdict.get("group") or "", level=verdict.get("level") or "",
-                         sig=verdict.get("sig") or "", filtered=filtered, why=verdict.get("why") or "",
-                         hidden=hidden)
-    except Exception as e:
-        print(f"[inbox] bỏ thư lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+
+        def verdict_field(name):
+            return verdict.get(name) or ""
+
+        item = inbox.add(
+            body,
+            kind=kind,
+            session_id=sid,
+            source=source,
+            label=label,
+            title=headline,
+            summary=one_line or notice_text.summary(body, headline or inbox._title_from_text(body)),
+            read=bool(quiet),
+            channel=session_channel,
+            brain=brain,
+            dedup=dedup,
+            routing=routing,
+            group=verdict_field("group"),
+            level=verdict_field("level"),
+            sig=verdict_field("sig"),
+            filtered=filtered,
+            why=verdict_field("why"),
+            hidden=hidden,
+        )
+    except Exception as exc:
+        print(f"[inbox] bỏ thư lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
         return None
     if item.get("duplicate"):
-        return item   # this report was filed already: no second bell, no second push
-    digest_worthy = (verdict.get("level") == "important"
-                     and verdict.get("why") in ("mode", "repeat", "budget")
-                     and verdict.get("group") != "answer")
-    if filtered and not hidden and not muted and digest_worthy:
-        # Worth a look, not a buzz: counted in the next digest push (push_policy.py).
+        return item  # already filed once: no second bell and no second push
+    group_name = verdict.get("group")
+    for_digest = (
+        verdict.get("level") == "important"
+        and verdict.get("why") in ("mode", "repeat", "budget")
+        and group_name != "answer"
+    )
+    if filtered and for_digest and not (hidden or muted):
+        # Worth reading, not worth a buzz: it is counted into the next digest push (push_policy.py).
         try:
-            push_policy.queue_digest(item.get("id") or "", verdict.get("group") or "other", item.get("title") or "")
-        except Exception as e:  # noqa: BLE001
-            print(f"[push policy] digest queue: {type(e).__name__}: {e}", file=sys.stderr)
+            push_policy.queue_digest(
+                item.get("id") or "", group_name or "other", item.get("title") or ""
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[push policy] digest queue: {type(exc).__name__}: {exc}", file=sys.stderr)
     if hidden:
-        # Not in the bell; the chat dot and the rail dot carry it, refreshed now.
+        # Kept out of the bell: the chat dot and the rail dot carry it, so refresh them now.
         try:
             await _CHAT_RUNTIME.publish({"type": "chat_unread", "session_id": sid})
-        except Exception as e:  # noqa: BLE001 - the rail dot then shows on its next refresh
-            print(f"[inbox] chat_unread WebSocket: {type(e).__name__}: {e}", file=sys.stderr)
-        # Losing the bell entry once also took the push away, so a long answer or a background
-        # follow-up no longer reached a phone in a pocket. A chat turn's answer (push_if_away)
-        # rings again when it would have been loud or the owner asked to be told of every answer;
-        # a muted partner stays quiet.
-        if push_if_away and not muted and (loud or turn_done_notice.every_turn(cfgmod.read_settings())):
-            _push_chat_answer(sid, text)
+        except Exception as exc:  # noqa: BLE001 - the rail dot then catches up on its next refresh
+            print(f"[inbox] chat_unread WebSocket: {type(exc).__name__}: {exc}", file=sys.stderr)
+        # Dropping the bell entry used to drop the push too, so a long answer or a background
+        # follow-up never reached a phone in a pocket. A chat turn's answer (push_if_away) still
+        # rings when it would have been loud or the owner wants every answer announced; a muted
+        # partner stays silent.
+        if push_if_away and not muted:
+            if loud or turn_done_notice.every_turn(cfgmod.read_settings()):
+                _push_chat_answer(sid, body)
         return item
     try:
-        # Whoever has the dashboard open sees the bell's red dot at once, over the chat WebSocket.
+        # Anyone with the dashboard open sees the bell's red dot at once, over the chat WebSocket.
         await _CHAT_RUNTIME.publish({"type": "inbox", "session_id": item["session_id"]})
-    except Exception as e:
-        print(f"[inbox] bắn WebSocket lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:
+        print(f"[inbox] bắn WebSocket lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
     if quiet:
-        # A quiet entry is filed as READ: no red dot and no push, since its content already landed
-        # in the chat that asked. The WebSocket above still lets an open bell list show it.
+        # Filed as READ: no red dot and no push, because the content already reached the chat that
+        # asked for it. The WebSocket above still lets an open bell list show the entry.
         return item
     try:
         _start_bell_push(item, verdict, sid, push_body, push_if_away)
-    except Exception as e:
-        print(f"[webpush] đẩy lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:
+        print(f"[webpush] đẩy lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
     return item
 
 
@@ -22441,26 +22756,38 @@ async def _watchtower_post(token: str):
 
 
 def _watchtower_no_update_reason(status: int, body) -> str:
-    """Watchtower answered and this container is still alive, so nothing was replaced. Returns
-    the sentence for the user; "" when Watchtower says it did update (a new container is coming)."""
+    """Watchtower replied and this container is still running, so nothing got replaced. Gives the
+    sentence to show the user, or "" when Watchtower reports an update (a new container is on
+    its way)."""
     if status == 429:
-        return localefmt.chu("Watchtower đang bận một lần cập nhật khác. Chờ một phút rồi thử lại.",
-                             "Watchtower is busy with another update. Wait a minute and try again.")
+        return localefmt.chu(
+            "Watchtower đang bận một lần cập nhật khác. Chờ một phút rồi thử lại.",
+            "Watchtower is busy with another update. Wait a minute and try again.",
+        )
     if status >= 400:
-        return localefmt.chu(f"Watchtower báo lỗi (HTTP {status}). Thử lại sau ít phút; vẫn lỗi thì Redeploy.",
-                             f"Watchtower reported an error (HTTP {status}). Try again in a few minutes; "
-                             "if it still fails, Redeploy.")
-    outcome = body.get("summary") if isinstance(body, dict) else None
-    failed = isinstance(outcome, dict) and outcome.get("failed")
-    if failed:
-        return localefmt.chu("Watchtower kéo hoặc khởi động bản mới bị lỗi. Thử lại sau ít phút; vẫn lỗi thì Redeploy.",
-                             "Watchtower failed to pull or start the new version. Try again in a few "
-                             "minutes; if it still fails, Redeploy.")
-    if isinstance(outcome, dict) and outcome.get("updated"):
+        return localefmt.chu(
+            f"Watchtower báo lỗi (HTTP {status}). Thử lại sau ít phút; vẫn lỗi thì Redeploy.",
+            f"Watchtower reported an error (HTTP {status}). Try again in a few minutes; if it "
+            "still fails, Redeploy.",
+        )
+    summary = body.get("summary") if isinstance(body, dict) else None
+    if not isinstance(summary, dict):
+        summary = {}
+    if summary.get("failed"):
+        return localefmt.chu(
+            "Watchtower kéo hoặc khởi động bản mới bị lỗi. Thử lại sau ít phút; vẫn lỗi thì "
+            "Redeploy.",
+            "Watchtower failed to pull or start the new version. Try again in a few minutes; if "
+            "it still fails, Redeploy.",
+        )
+    if summary.get("updated"):
         return ""
-    return localefmt.chu("Watchtower chưa thấy image mới để kéo (bản mới có thể chưa đóng gói xong). Thử lại sau ít phút.",
-                         "Watchtower found no new image to pull (the new version may still be building). "
-                         "Try again in a few minutes.")
+    return localefmt.chu(
+        "Watchtower chưa thấy image mới để kéo (bản mới có thể chưa đóng gói xong). Thử lại sau "
+        "ít phút.",
+        "Watchtower found no new image to pull (the new version may still be building). Try "
+        "again in a few minutes.",
+    )
 
 
 def _now_iso() -> str:
@@ -22715,33 +23042,34 @@ def _autostart_thieu_gi(root=None) -> list:
 
 
 def _autostart_ly_do(st: dict) -> str:
-    """One plain sentence on why autostart will NOT run, or "" when all is well.
+    """A plain sentence on why autostart will NOT happen; "" when nothing is wrong.
 
-    Worked out on the server, not in the dashboard: the same status shows on two pages
-    (Overview and Settings), and a rule written twice ends up saying two different things."""
+    The server words it rather than the dashboard because the same status appears on two pages
+    (Overview and Settings), and a rule kept in two places soon says two different things."""
     if not st.get("enabled"):
         return ""
     if st.get("blocked"):
         return localefmt.chu(
-            "Windows đang chặn mục khởi động này (ai đó tắt nó trong Task Manager, thẻ "
-            "Startup, hoặc một phần mềm dọn máy đã tắt hộ). Bấm bật lại để gỡ chặn.",
-            "Windows is blocking this startup entry (someone disabled it in Task Manager's "
-            "Startup tab, or a cleanup tool turned it off). Turn it on again to unblock it.",
+            "Windows đang chặn mục khởi động này (ai đó tắt nó trong Task Manager, thẻ Startup, "
+            "hoặc một phần mềm dọn máy đã tắt hộ). Bấm bật lại để gỡ chặn.",
+            "Windows is blocking this startup entry (someone disabled it in Task Manager's Startup "
+            "tab, or a cleanup tool turned it off). Turn it on again to unblock it.",
         )
     if st.get("stale"):
         return localefmt.chu(
-            "Thư mục cài đặt đã đổi chỗ nên lệnh khởi động đang trỏ vào đường dẫn cũ. "
-            "Bấm bật lại để cập nhật.",
-            "The install folder has moved, so the startup command points to the old path. "
-            "Turn it on again to update it.",
+            "Thư mục cài đặt đã đổi chỗ nên lệnh khởi động đang trỏ vào đường dẫn cũ. Bấm bật "
+            "lại để cập nhật.",
+            "The install folder has moved, so the startup command points to the old path. Turn "
+            "it on again to update it.",
         )
-    if not st.get("missing"):
+    absent = st.get("missing")
+    if not absent:
         return ""
     return localefmt.chu(
-        "Thiếu {ds} trong thư mục cài đặt nên lúc đăng nhập "
-        "sẽ không có gì chạy. Chạy lại setup.bat để dựng lại phần thiếu.",
-        "{ds} is missing from the install folder, so nothing will run at sign-in. "
-        "Run setup.bat again to restore the missing parts.",
+        "Thiếu {ds} trong thư mục cài đặt nên lúc đăng nhập sẽ không có gì chạy. Chạy lại "
+        "setup.bat để dựng lại phần thiếu.",
+        "{ds} is missing from the install folder, so nothing will run at sign-in. Run setup.bat "
+        "again to restore the missing parts.",
         ds=", ".join(st["missing"]),
     )
 
@@ -24045,32 +24373,26 @@ async def tts(
 
     `en` is the browser's verdict on whether the whole message is English ("1"/"0"): English is read
     in English, Vietnamese keeps the Vietnamese pronunciation of English words."""
-    import sys
-    from fastapi import HTTPException, Response
-    from fastapi.responses import StreamingResponse
+    from fastapi import HTTPException  # StreamingResponse and Response come from the module imports
 
-    if voice == "auto":
-        # "Auto by language" is resolved per chunk in the browser (voice-lang.js); a page cached from
-        # an older version may still send the raw value, which Edge rejects.
-        voice = "en-US-EmmaMultilingualNeural"
+    # "Auto by language" is resolved per chunk in the browser (voice-lang.js); a page cached from
+    # an older version may still send the raw value, which Edge rejects.
+    chosen_voice = "en-US-EmmaMultilingualNeural" if voice == "auto" else voice
     cfg = cfgmod.read_settings()
     engine = ((cfg.get("voice", {}) or {}).get("tts_provider") or "edge").lower()
-    audio = b""
     try:
-        if engine == "elevenlabs":
-            audio = await _tts_elevenlabs(text, cfg)
-        elif engine == "openai":
-            audio = await _tts_openai(text, rate, cfg)
-        else:
+        if engine not in ("elevenlabs", "openai"):
             # Edge streams: the first bytes reach the browser as soon as Edge produces them.
             # phien_am adapts only the SPOKEN text (English words said the Vietnamese way, or an
             # English answer read by an English voice); the chat keeps the original text.
-            is_english = {"1": True, "0": False}.get(en)
-            spoken_text, spoken_voice = phien_am.speech_plan(text, voice, is_english)
+            spoken_text, spoken_voice = phien_am.speech_plan(text, chosen_voice, {"1": True, "0": False}.get(en))
             _head, chunks = await _tts_edge_stream(spoken_text, spoken_voice, rate)
             # No Content-Length on a stream, so tell the browser not to ask for byte ranges.
-            stream_headers = {"Cache-Control": "no-cache", "Accept-Ranges": "none"}
-            return StreamingResponse(chunks, media_type="audio/mpeg", headers=stream_headers)
+            return StreamingResponse(
+                chunks, media_type="audio/mpeg", headers={"Cache-Control": "no-cache", "Accept-Ranges": "none"}
+            )
+        # The two paid voices answer with the whole clip at once.
+        clip = await (_tts_elevenlabs(text, cfg) if engine == "elevenlabs" else _tts_openai(text, rate, cfg))
     except Exception as exc:
         print(f"[TTS {engine}] {type(exc).__name__}", file=sys.stderr)
         unavailable = localefmt.chu(
@@ -24078,9 +24400,9 @@ async def tts(
             "The selected voice cannot play right now. Please try again or choose another voice.",
         )
         raise HTTPException(502, unavailable)
-    if not audio:
+    if not clip:
         raise HTTPException(502, localefmt.chu("TTS không trả audio.", "TTS returned no audio."))
-    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-cache"})
+    return Response(content=clip, media_type="audio/mpeg", headers={"Cache-Control": "no-cache"})
 
 
 # Voice input, voice settings and Live calls.
@@ -24655,17 +24977,21 @@ def _voice_quota_frame(prov) -> dict:
 
 @app.websocket("/ws/voice-live")
 async def voice_live_ws(
-    ws: WebSocket, session_id: str = Query(""), brain: str = Query("brain"), lang: str = Query("vi-VN")
+    ws: WebSocket,
+    session_id: str = Query(""),
+    brain: str = Query("brain"),
+    lang: str = Query("vi-VN"),
 ):
-    """Live voice call (Voice V2 Live tier): the browser sends PCM16 16 kHz and receives PCM16 24 kHz.
+    """Live voice call (Voice V2 Live tier): the browser sends PCM16 16 kHz and receives PCM16 24
+    kHz.
 
-    Frames to the browser: ready | interrupted | transcript | tool | turn_done | error (plus webrtc_answer,
-    tool_result, reconnected). Frames from it: {"type":"text"}, {"type":"ask","text","display","files"},
-    {"type":"context"}, {"type":"played"}, {"type":"webrtc_offer"}, {"type":"stop"}; bytes are audio.
-    "ask" is a message with attachments typed during the call: one main-brain turn runs here and the
-    model only reads the answer, no parallel chat turn. "stop" ends the call (sent on every hang-up,
-    silence and path switch, so it is not a cancel): a handoff still running finishes and posts its
-    answer to the chat."""
+    Frames to the browser: ready | interrupted | transcript | tool | turn_done | error (plus
+    webrtc_answer, tool_result, reconnected). Frames from it: {"type":"text"},
+    {"type":"ask","text","display","files"}, {"type":"context"}, {"type":"played"},
+    {"type":"webrtc_offer"}, {"type":"stop"}; bytes are audio. "ask" is a message with attachments
+    typed during the call: one main-brain turn runs here and the model only reads the answer, no
+    parallel chat turn. "stop" ends the call (sent on every hang-up, silence and path switch, so it
+    is not a cancel): a handoff still running finishes and posts its answer to the chat."""
     if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("naota_session", "")):
         await ws.close(code=1008)
         return
@@ -24680,22 +25006,26 @@ async def voice_live_ws(
             self.page_context = ""  # latest [NGỮ CẢNH GIAO DIỆN: ...] block from the browser
             self.last_said = ""  # what the person last SAID (not the model's rephrasing)
             self.tasks: set = set()  # every background task of the call
-            # Handoffs from the moment they are taken until the brain answers; a hang-up does not cancel them.
+            # Handoffs from the moment they are taken until the brain answers; a hang-up does not
+            # cancel them.
             self.brain_work: set = set()
             self.expired: set = set()  # handoffs stopped by VOICE_BG_TIMEOUT after the call
-            # Main-brain jobs running now: number -> {"request", "started", "step"}. A new handoff while one runs
-            # may be a filler ("ok, tell me when done": dropped), a progress question (answered from here at
-            # once) or real new work (run in parallel); they no longer queue behind one lock.
+            # Main-brain jobs running now: number -> {"request", "started", "step"}. A new handoff
+            # while one runs may be a filler ("ok, tell me when done": dropped), a progress question
+            # (answered from here at once) or real new work (run in parallel); they no longer queue
+            # behind one lock.
             self.jobs: dict = {}
             self.job_count = 0
             self.last_status_at = 0.0  # when Naota last spoke about background work
             self.heartbeat = None
-            # The model reading back a result already shown in full (or a progress line) must not become a
-            # second bubble or enter the history: `readbacks_due` counts those, `reading_back` marks one in progress.
+            # The model reading back a result already shown in full (or a progress line) must not
+            # become a second bubble or enter the history: `readbacks_due` counts those,
+            # `reading_back` marks one in progress.
             self.readbacks_due = 0
             self.reading_back = False
-            # A file pasted during the call: while its turn runs, and ATTACHMENT_GUARD_S after its answer was read,
-            # an ask_naota about an image or file means that same file, not a new turn.
+            # A file pasted during the call: while its turn runs, and ATTACHMENT_GUARD_S after its
+            # answer was read, an ask_naota about an image or file means that same file, not a new
+            # turn.
             self.attachments_busy = 0
             self.attachments_until = 0.0
             self.attachment_names: list = []
@@ -24721,43 +25051,56 @@ async def voice_live_ws(
     def _live_error_text(exc) -> str:
         return str(exc) if isinstance(exc, RuntimeError) else f"{type(exc).__name__}: {exc}"
 
+    def attempt(make, fallback=None):
+        """make(), or `fallback` when it raises: a side step that must not end the call."""
+        try:
+            return make()
+        except Exception:
+            return fallback
+
+    async def quiet(make, fallback=None):
+        """The awaitable version of `attempt`."""
+        try:
+            return await make()
+        except Exception:
+            return fallback
+
     call = _LiveCall()
 
     async def send(frame):
         if call.open:
-            try:
-                await ws.send_text(json.dumps(frame, ensure_ascii=False))
-            except Exception:
-                pass
+            await quiet(lambda: ws.send_text(json.dumps(frame, ensure_ascii=False)))
 
     async def close_socket():
-        try:
-            await ws.close()
-        except Exception:
-            pass
+        await quiet(lambda: ws.close())
+
+    async def refuse(frame):
+        """Tell the browser why the call cannot go on, then hang up."""
+        await send(frame)
+        await close_socket()
 
     # The provider follows the selected call path (voice_call), not the old live_provider key.
     settings = cfgmod.read_settings()
     if voice_call.select_call_engine(settings).get("engine") == "basic":
-        # No Live path works now (say every ChatGPT account is out of quota and there is no Live key)
-        # but an older page opened Live anyway: send it to the Basic path.
+        # No Live path works now (say every ChatGPT account is out of quota and there is no Live
+        # key) but an older page opened Live anyway: send it to the Basic path.
         notice = localefmt.chu(
             "Đường gọi Live chưa dùng được lúc này, cuộc gọi chuyển sang đường Cơ bản.",
             "No Live path is available right now, the call switches to the Basic path.",
         )
-        await send({"type": "error", "code": "use_basic", "message": notice})
-        await close_socket()
-        return
+        return await refuse({"type": "error", "code": "use_basic", "message": notice})
     cfg = voice_call.live_settings(settings)
     try:
         # A partner's own ChatGPT Live voice for this call; on failure the shared voice is kept.
         cfg = _voice_partner_settings(cfg, session_id, brain)
     except Exception as exc:  # noqa: BLE001
         print(f"[voice partner] {type(exc).__name__}: {exc}", file=__import__("sys").stderr)
+
     memory_index = ""
     if str((cfg.get("voice") or {}).get("live_provider") or "") == "chatgpt":
         # ChatGPT Live runs through the Codex app-server: copy the Models page token to
-        # ~/.codex/auth.json, and give the model the memory index so it knows the person from the start.
+        # ~/.codex/auth.json, and give the model the memory index so it knows the person from the
+        # start.
         try:
             await asyncio.to_thread(openai_oauth.write_codex_auth)
         except Exception as exc:
@@ -24765,35 +25108,37 @@ async def voice_live_ws(
         try:
             index_file = _brain_memory_dir(_brain_root(brain)) / "MEMORY.md"
             if index_file.exists():
-                memory_index = _fit_memory_index(index_file.read_text(encoding="utf-8"), cap=voice_live.MEMORY_CHARS)
+                memory_index = _fit_memory_index(
+                    index_file.read_text(encoding="utf-8"), cap=voice_live.MEMORY_CHARS
+                )
         except Exception:
             memory_index = ""
     # In a partner's chat the call speaks as that partner; any failure still starts it as Naota.
-    extra = {}
+    partner = attempt(lambda: _voice_persona(session_id, brain))
+    extra = {"persona": partner} if partner else {}
     try:
-        partner = _voice_persona(session_id, brain)
-        if partner:
-            extra["persona"] = partner
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        prov = voice_live.make_provider(cfg, recognition_lang=lang, memory_index=memory_index, **extra)
+        prov = voice_live.make_provider(
+            cfg, recognition_lang=lang, memory_index=memory_index, **extra
+        )
         await prov.connect()
     except Exception as exc:
-        await send({"type": "error", "message": _live_error_text(exc)})
-        await close_socket()
-        return
+        return await refuse({"type": "error", "message": _live_error_text(exc)})
     store = get_store()
+
+    async def restore_context():
+        await prov.restore_history(store.get_messages_page(conv_sid, limit=12).get("messages", []))
+        return True
+
     try:
         conv_sid = store.get_or_create(
-            session_id or None, brain=_brain_key(brain), engine=f"voice-live:{prov.name}", model=prov.model
+            session_id or None,
+            brain=_brain_key(brain),
+            engine=f"voice-live:{prov.name}",
+            model=prov.model,
         )
     except Exception:
         conv_sid = session_id or ""
-    try:
-        recent = store.get_messages_page(conv_sid, limit=12).get("messages", [])
-        await prov.restore_history(recent)
-    except Exception:
+    if not await quiet(restore_context, False):
         lost = localefmt.chu(
             "Không khôi phục được ngữ cảnh Live. Hãy mở mic lại.",
             "Could not restore the Live context. Please turn the mic on again.",
@@ -24804,41 +25149,42 @@ async def voice_live_ws(
         return
     # With transport "webrtc" (ChatGPT Live) the browser talks to the provider directly and this
     # socket only relays SDP and text.
-    await send({
-        "type": "ready",
-        "provider": prov.name,
-        "model": prov.model,
-        "session_id": conv_sid,
-        "async_tools": prov.supports_async_tools(),
-        "transport": getattr(prov, "transport", "pcm"),
-    })
+    ready = {"type": "ready", "provider": prov.name, "model": prov.model, "session_id": conv_sid}
+    ready["async_tools"] = prov.supports_async_tools()
+    ready["transport"] = getattr(prov, "transport", "pcm")
+    await send(ready)
 
     def now():
         return asyncio.get_running_loop().time()
 
     def store_quietly(role, text):
-        try:
-            store.append_message(conv_sid, role, text)
-        except Exception:
-            pass
+        attempt(lambda: store.append_message(conv_sid, role, text))
 
     async def store_in_thread(role, text):
-        try:
-            await asyncio.to_thread(store.append_message, conv_sid, role, text)
-        except Exception:
-            pass
+        await quiet(lambda: asyncio.to_thread(store.append_message, conv_sid, role, text))
 
     async def ack_quietly(call_id, name, text):
-        try:
-            await prov.send_tool_ack(call_id, name, text)
-        except Exception:
-            pass
+        await quiet(lambda: prov.send_tool_ack(call_id, name, text))
 
-    async def report_return_failure(exc):
-        failure = localefmt.chu(
-            f"Không trả được kết quả cho model: {exc}", f"Could not return the result to the model: {exc}"
-        )
-        await send({"type": "error", "message": failure})
+    async def hand_back(make):
+        """Give the model a result; when that fails the browser hears why."""
+        try:
+            await make()
+        except Exception as exc:
+            failure = localefmt.chu(
+                f"Không trả được kết quả cho model: {exc}",
+                f"Could not return the result to the model: {exc}",
+            )
+            await send({"type": "error", "message": failure})
+
+    async def after_pause():
+        """Wait for a pause so a late result does not cut across anyone."""
+        await prov.wait_quiet(voice_live.LATE_RESULT_WAIT_S)
+
+    async def show_result(name, result):
+        """The FULL answer (tables, links, files) becomes a bubble and enters the history."""
+        store_quietly("assistant", str(result))
+        await send({"type": "tool_result", "name": name, "text": str(result)})
 
     async def browser_frame(frame: dict) -> bool:
         """Handle one JSON frame from the browser. False on "stop"."""
@@ -24855,30 +25201,25 @@ async def voice_live_ws(
             full = str(frame["text"])[:20000]
             said = str(frame.get("display") or "")[:2000]
             files = [str(n)[:200] for n in frame.get("files") or [] if str(n or "").strip()][:20]
-            # Stored whole, file block included: the dashboard rebuilds the image bubble from it on reload.
+            # Stored whole, file block included: the dashboard rebuilds the image bubble from it on
+            # reload.
             try:
                 store.append_message(conv_sid, "user", full)
             except Exception:
                 pass
-            if said:
-                call.last_said = said
+            call.last_said = said or call.last_said
             call.attachments_busy += 1
             call.attachment_names = files
             call.track(client_ask(full, said))
         elif kind == "context":
-            # The open page or selected text: prefixed to requests for the main brain, and pushed into
-            # the provider's silent channel when it has one (GPT-Live thinking.append).
+            # The open page or selected text: prefixed to requests for the main brain, and pushed
+            # into the provider's silent channel when it has one (GPT-Live thinking.append).
             call.page_context = str(frame.get("text") or "")[:2000]
-            try:
-                await prov.send_context(call.page_context)
-            except Exception:
-                pass
+            await quiet(lambda: prov.send_context(call.page_context))
         elif kind == "played":
-            # Interrupted after N ms of playback: trim the context to what was heard (OpenAI Realtime).
-            try:
-                await prov.truncate_played(int(frame.get("ms") or 0))
-            except Exception:
-                pass
+            # Interrupted after N ms of playback: trim the context to what was heard (OpenAI
+            # Realtime).
+            await quiet(lambda: prov.truncate_played(int(frame.get("ms") or 0)))
         elif kind == "webrtc_offer" and hasattr(prov, "start_webrtc"):
             # The answer takes 1 to 3 seconds; the reader must not wait for it.
             call.track(answer_webrtc(str(frame.get("sdp") or "")))
@@ -24886,44 +25227,50 @@ async def voice_live_ws(
             return False
         return True
 
-    async def from_client():
-        while True:
+    undecodable = object()
+
+    async def relay_browser():
+        """Read the browser until it hangs up or sends "stop"; bytes go to the provider as audio."""
+        listening = True
+        while listening:
             message = await ws.receive()
             if message.get("type") == "websocket.disconnect":
                 return
             if message.get("bytes"):
                 await prov.send_audio(message["bytes"])
-                continue
-            if not message.get("text"):
-                continue
-            try:
-                frame = json.loads(message["text"])
-            except Exception:
-                continue
-            if not await browser_frame(frame):
-                return
+            elif message.get("text"):
+                frame = attempt(lambda: json.loads(message["text"]), undecodable)
+                listening = frame is undecodable or await browser_frame(frame)
 
     async def answer_webrtc(sdp: str):
         try:
-            answer = await prov.start_webrtc(sdp)
+            reply = {"type": "webrtc_answer", "sdp": await prov.start_webrtc(sdp)}
         except Exception as exc:
-            if getattr(prov, "quota", None) is not None:
-                await send(_voice_quota_frame(prov))
-            else:
-                await send({"type": "error", "message": _live_error_text(exc)})
-            return
-        await send({"type": "webrtc_answer", "sdp": answer})
+            out_of_quota = getattr(prov, "quota", None) is not None
+            reply = (
+                _voice_quota_frame(prov)
+                if out_of_quota
+                else {"type": "error", "message": _live_error_text(exc)}
+            )
+        await send(reply)
 
     def defers(name: str) -> bool:
         """Gemini 3.1 Live cannot talk while a tool runs: ask_naota is answered at once, the result later."""
-        try:
-            return name == "ask_naota" and bool(prov.defers_tool_results())
-        except Exception:
-            return False
+        return name == "ask_naota" and bool(attempt(lambda: prov.defers_tool_results(), False))
+
+    async def answer_progress(call_id: str, name: str, status: str):
+        # A deferring provider needs THIS tool call answered or the model waits forever.
+        if not defers(name) and await prov.say_status(status):
+            # Not counted as a readback (unlike the heartbeat line): the model's own filler
+            # ("one moment") arrives first and would be swallowed instead.
+            call.last_status_at = now()
+        else:
+            # No side channel to speak on: return the line as the tool result.
+            await prov.send_tool_ack(call_id, name, status)
 
     async def on_tool_call(event: dict):
-        """Runs in the background so the model keeps listening and talking while the main brain works
-        (5 to 30 seconds); awaiting it in the event reader would freeze the conversation."""
+        """Runs in the background so the model keeps listening and talking while the main brain
+        works (5 to 30 seconds); awaiting it in the event reader would freeze the conversation."""
         name = str(event.get("name") or "")
         call_id = str(event.get("id") or "")
         request = str((event.get("args") or {}).get("request") or "")
@@ -24931,53 +25278,50 @@ async def voice_live_ws(
             return await run_job(name, call_id, request, [])
         attachment_window = call.attachments_busy or now() < call.attachments_until
         if attachment_window and voice_live.is_about_attachment(request, call.attachment_names):
-            print(f"[voice live] dropped ask_naota about the file just sent in chat: {request[:80]!r}", file=sys.stderr)
-            await ack_quietly(call_id, name, voice_live.ATTACHMENT_ACK)
-            return
+            print(
+                f"[voice live] dropped ask_naota about the file just sent in chat: {request[:80]!r}",
+                file=sys.stderr,
+            )
+            return await ack_quietly(call_id, name, voice_live.ATTACHMENT_ACK)
         running = call.running_requests()
         if running and voice_live.is_progress_question(request):
-            # "Done yet?": answered now from the job list. The brain could answer only after the long
-            # job finished, minutes later.
+            # "Done yet?": answered now from the job list. The brain could answer only after the
+            # long job finished, minutes later.
             status = voice_live.status_line(list(call.jobs.values()), now())
-            print(f"[voice live] progress question, answered from state: {request[:80]!r}", file=sys.stderr)
-            try:
-                # A deferring provider needs THIS tool call answered or the model waits forever.
-                if not defers(name) and await prov.say_status(status):
-                    # Not counted as a readback (unlike the heartbeat line): the model's own filler
-                    # ("one moment") arrives first and would be swallowed instead.
-                    call.last_status_at = now()
-                else:
-                    # No side channel to speak on: return the line as the tool result.
-                    await prov.send_tool_ack(call_id, name, status)
-            except Exception:
-                pass
-            return
+            print(
+                f"[voice live] progress question, answered from state: {request[:80]!r}",
+                file=sys.stderr,
+            )
+            return await quiet(lambda: answer_progress(call_id, name, status))
         repeated = any(voice_live.is_same_request(earlier, request) for earlier in running)
         if running and (voice_live.is_followup_ack(request) or repeated):
             # A filler while waiting, or the running request sent again: its result is on the way.
-            print(f"[voice live] dropped a filler (ack or repeat): {request[:80]!r}", file=sys.stderr)
-            await ack_quietly(call_id, name, voice_live.FOLLOWUP_ACK)
-            return
+            print(
+                f"[voice live] dropped a filler (ack or repeat): {request[:80]!r}", file=sys.stderr
+            )
+            return await ack_quietly(call_id, name, voice_live.FOLLOWUP_ACK)
         await run_job(name, call_id, request, running)
 
     async def heartbeat():
-        """Speak up during long jobs: a person not looking at the screen cannot tell silence from a crash.
+        """Speak up during long jobs: a person not looking at the screen cannot tell silence from a
+        crash.
 
-        Only when nobody is talking and the last status was long enough ago. Not a bubble, not stored.
-        Ends when no job is left; `ensure_heartbeat` restarts it."""
+        Only when nobody is talking and the last status was long enough ago. Not a bubble, not
+        stored. Ends when no job is left; `ensure_heartbeat` restarts it."""
         while call.jobs:
             await asyncio.sleep(voice_live.STATUS_TICK_S)
             if not call.jobs:
                 return
             clock = now()
             oldest = min(job["started"] for job in call.jobs.values())
-            too_soon = call.last_status_at and clock - call.last_status_at < voice_live.STATUS_EVERY_S
+            too_soon = (
+                call.last_status_at and clock - call.last_status_at < voice_live.STATUS_EVERY_S
+            )
             if clock - oldest < voice_live.STATUS_FIRST_S or too_soon or not prov.is_quiet():
                 continue
-            try:
-                spoke = await prov.say_status(voice_live.status_line(list(call.jobs.values()), clock))
-            except Exception:
-                spoke = False
+            spoke = await quiet(
+                lambda: prov.say_status(voice_live.status_line(list(call.jobs.values()), clock))
+            )
             if not spoke:
                 return  # this provider cannot speak outside a turn
             call.readbacks_due += 1
@@ -24996,13 +25340,17 @@ async def voice_live_ws(
             task.cancel()
 
     async def ask_brain(request: str, sent: str, key: str, progress, said: str):
-        """One main-brain run of a handoff, as (answer, failed). Stopped after the call ended (time limit,
-        or the owner stopping background work), it still says so in the chat."""
+        """One main-brain run of a handoff, as (answer, failed). Stopped after the call ended (time
+        limit, or the owner stopping background work), it still says so in the chat."""
         try:
             answer = await _voice_ask_naota(
-                sent, conv_sid, brain, key=key, progress=progress, call_lang=_live_call_lang(said, lang)
+                sent,
+                conv_sid,
+                brain,
+                key=key,
+                progress=progress,
+                call_lang=_live_call_lang(said, lang),
             )
-            return answer, False
         except asyncio.CancelledError:
             if not call.open:
                 why = "timeout" if asyncio.current_task() in call.expired else "cancelled"
@@ -25010,6 +25358,25 @@ async def voice_live_ws(
             raise
         except Exception as exc:
             return f"Bộ não chính lỗi: {type(exc).__name__}: {exc}", True
+        return answer, False
+
+    async def brain_job(request: str, sent: str, said: str, number: int, job: dict, running: list):
+        """Run job `number` through the brain; whatever happens it leaves the job lists afterwards.
+
+        With another job running it needs its own engine circuit, or it would queue behind the other
+        inside the engine."""
+
+        async def note_step(step):
+            job["step"] = str(step or "")
+
+        circuit = f"voice:{conv_sid}:p{number}" if running else ""
+        try:
+            return await ask_brain(request, sent, circuit, note_step, said)
+        except Exception as exc:
+            return f"Bộ não chính lỗi: {type(exc).__name__}: {exc}", True
+        finally:
+            call.jobs.pop(number, None)
+            call.brain_work.discard(asyncio.current_task())
 
     def start_job(request: str):
         """Register a brain job for progress questions and the heartbeat. Returns (number, job)."""
@@ -25018,118 +25385,84 @@ async def voice_live_ws(
         ensure_heartbeat()
         return number, job
 
+    async def to_chat_later(request: str, result: str, failed: bool):
+        """The call ended meanwhile: the answer goes to the chat like any background result."""
+        outcome = "failed" if failed else "done"
+        await _voice_after_call(conv_sid, brain, request, result, status=outcome)
+
     async def run_job(name: str, call_id: str, request: str, running: list):
-        this = asyncio.current_task()
         is_handoff = name == "ask_naota"
         if is_handoff:
-            call.brain_work.add(this)  # taken: a hang-up no longer drops it
+            call.brain_work.add(asyncio.current_task())  # taken: a hang-up no longer drops it
         await send({"type": "tool", "name": name, "status": "running"})
         deferred = defers(name)
-        try:
-            if call.open and deferred:
-                # Answer the tool call now so the model keeps talking; the result follows later.
-                await prov.send_tool_result(call_id, name, voice_live.DEFERRED_ACK)
-            elif call.open:
-                await prov.send_tool_running(call_id, name)
-            # Closed while the frame above was sent: the provider is gone, touch nothing.
-        except Exception:
-            pass
-        if is_handoff:
-            number, job = start_job(request)
-        else:
-            number, job = call.new_job(request, now())
+        # Closed while the frame above was sent: the provider is gone, touch nothing.
+        if call.open and deferred:
+            # Answer the tool call now so the model keeps talking; the result follows later.
+            await quiet(lambda: prov.send_tool_result(call_id, name, voice_live.DEFERRED_ACK))
+        elif call.open:
+            await quiet(lambda: prov.send_tool_running(call_id, name))
+        number, job = start_job(request) if is_handoff else call.new_job(request, now())
         prompt = voice_live.parallel_request(running, request) if running else request
         if call.page_context:
             prompt = f"{call.page_context}\n\n{prompt}"
-
-        async def note_step(step):
-            job["step"] = str(step or "")
-
-        failed = False
-        try:
-            if is_handoff:
-                # With another job running, this one needs its own engine circuit, or it would queue
-                # behind the other inside the engine.
-                circuit = f"voice:{conv_sid}:p{number}" if running else ""
-                result, failed = await ask_brain(request, prompt, circuit, note_step, call.last_said)
-            else:
-                result = f"Tool {name} không có."
-        except Exception as exc:
-            result, failed = f"Bộ não chính lỗi: {type(exc).__name__}: {exc}", True
-        finally:
-            call.jobs.pop(number, None)
-            call.brain_work.discard(this)
+        if is_handoff:
+            result, failed = await brain_job(request, prompt, call.last_said, number, job, running)
+        else:
+            result, failed = f"Tool {name} không có.", False
         nothing_new = bool(running) and voice_live.is_noop_result(result)
         if not call.open:
-            # The call ended meanwhile: the answer goes to the chat like any background result.
             if is_handoff and not nothing_new:
-                await _voice_after_call(conv_sid, brain, request, result, status="failed" if failed else "done")
+                await to_chat_later(request, result, failed)
             return
         if nothing_new:
             # The brain found no new work in the filler: no bubble, nothing read aloud.
-            print(f"[voice live] filler with no new work: {str(running[0])[:60]!r}", file=sys.stderr)
+            print(
+                f"[voice live] filler with no new work: {str(running[0])[:60]!r}", file=sys.stderr
+            )
             if not deferred:  # a deferred call was already answered once
                 await ack_quietly(call_id, name, voice_live.FOLLOWUP_ACK)
-            await send({"type": "tool", "name": name, "status": "done"})
-            return
-        # The FULL answer (tables, links, files) becomes a bubble and enters the history; the model reads
-        # only a summary aloud.
-        if is_handoff and str(result or "").strip():
-            store_quietly("assistant", str(result))
-            await send({"type": "tool_result", "name": name, "text": str(result)})
+            return await send({"type": "tool", "name": name, "status": "done"})
+        has_text = bool(str(result or "").strip())
+        # The model reads only a summary of the bubble aloud.
+        if is_handoff and has_text:
+            await show_result(name, result)
             if not deferred:
                 call.readbacks_due += 1  # before the model gets it: its reading may start at once
-        try:
+
+        async def deliver():
             if not deferred:
-                await prov.send_tool_result(call_id, name, result)
-            else:
-                # Wait for a pause so the late result does not cut across anyone.
-                await prov.wait_quiet(voice_live.LATE_RESULT_WAIT_S)
-                if str(result or "").strip():
-                    call.readbacks_due += 1
-                await prov.send_late_result(result)
-        except Exception as exc:
-            await report_return_failure(exc)
+                return await prov.send_tool_result(call_id, name, result)
+            await after_pause()
+            if has_text:
+                call.readbacks_due += 1
+            await prov.send_late_result(result)
+
+        await hand_back(deliver)
         call.last_status_at = now()  # a result was just read; no progress line right after it
         await send({"type": "tool", "name": name, "status": "done"})
 
     async def client_ask(full: str, said: str):
-        """One brain turn for a file pasted in the chat during the call; the model reads the answer out.
+        """One brain turn for a file pasted in the chat during the call; the model reads the answer
+        out.
 
-        Bookkept like an ask_naota job (status frames, progress, result bubble), but no tool call asked,
-        so the answer reaches the model through `read_result`. The dashboard opens no chat turn for it."""
-        this = asyncio.current_task()
-        call.brain_work.add(this)  # survives a hang-up like an ask_naota job
+        Bookkept like an ask_naota job (status frames, progress, result bubble), but no tool call
+        asked, so the answer reaches the model through `read_result`. The dashboard opens no chat
+        turn for it."""
+        call.brain_work.add(asyncio.current_task())  # survives a hang-up like an ask_naota job
         await send({"type": "tool", "name": "ask_naota", "status": "running"})
         running = call.running_requests()
         number, job = start_job(said or "file đính kèm")
-
-        async def note_step(step):
-            job["step"] = str(step or "")
-
         title = said or localefmt.chu("File đính kèm", "Attached file")
-        failed = False
-        try:
-            circuit = f"voice:{conv_sid}:p{number}" if running else ""
-            result, failed = await ask_brain(title, full, circuit, note_step, said or call.last_said)
-        except Exception as exc:
-            result, failed = f"Bộ não chính lỗi: {type(exc).__name__}: {exc}", True
-        finally:
-            call.jobs.pop(number, None)
-            call.brain_work.discard(this)
+        result, failed = await brain_job(title, full, said or call.last_said, number, job, running)
         try:
             if not call.open:
-                await _voice_after_call(conv_sid, brain, title, result, status="failed" if failed else "done")
-                return
+                return await to_chat_later(title, result, failed)
             if str(result or "").strip():
-                store_quietly("assistant", str(result))
-                await send({"type": "tool_result", "name": "ask_naota", "text": str(result)})
-                await prov.wait_quiet(voice_live.LATE_RESULT_WAIT_S)
+                await show_result("ask_naota", result)
+                await after_pause()
                 call.readbacks_due += 1  # the model's reading is not a second bubble
-                try:
-                    await prov.read_result(str(result))
-                except Exception as exc:
-                    await report_return_failure(exc)
+                await hand_back(lambda: prov.read_result(str(result)))
             call.last_status_at = now()
         finally:
             call.attachments_busy = max(0, call.attachments_busy - 1)
@@ -25140,6 +25473,25 @@ async def voice_live_ws(
         text = call.take_reply()
         if text:
             await store_in_thread("assistant", text)
+
+    async def on_transcript(event: dict) -> None:
+        if event.get("role") == "assistant":
+            if call.reading_back or call.readbacks_due:
+                # The first utterance after a result is the read-back of what is already shown.
+                if not call.reading_back:
+                    call.reading_back = True
+                    call.readbacks_due -= 1
+                return
+            call.reply_text += str(event.get("text") or "")
+        elif event.get("final") and event.get("text"):
+            call.readbacks_due = 0  # the person spoke again: what follows is a new answer
+            call.last_said = str(event["text"])
+            await quiet(
+                lambda: asyncio.to_thread(
+                    store.append_message, conv_sid, "user", str(event["text"])
+                )
+            )
+        await send(event)
 
     async def provider_event(event: dict) -> bool:
         """Handle one provider event. False when the browser is gone and the call must end."""
@@ -25154,29 +25506,13 @@ async def voice_live_ws(
                 call.last_said = str(event["said"])
             call.track(on_tool_call(event))
         elif kind == "transcript":
-            if event.get("role") == "assistant":
-                if call.reading_back or call.readbacks_due:
-                    # The first utterance after a result is the read-back of what is already shown.
-                    if not call.reading_back:
-                        call.reading_back = True
-                        call.readbacks_due -= 1
-                    return True
-                call.reply_text += str(event.get("text") or "")
-            elif event.get("final") and event.get("text"):
-                call.readbacks_due = 0  # the person spoke again: what follows is a new answer
-                call.last_said = str(event["text"])
-                try:
-                    await asyncio.to_thread(store.append_message, conv_sid, "user", str(event["text"]))
-                except Exception:
-                    pass
-            await send(event)
-        elif kind == "turn_done":
+            await on_transcript(event)
+        elif kind in ("turn_done", "interrupted"):
             call.reading_back = False
-            await flush_reply()
-            await send(event)
-        elif kind == "interrupted":
-            call.reading_back, call.readbacks_due = False, 0
-            # The half-spoken part was still said: store it so it does not leak into the next turn.
+            if kind == "interrupted":
+                call.readbacks_due = 0
+            # An interrupted half answer was still said: store it so it does not leak into the next
+            # turn.
             await flush_reply()
             await send(event)
         elif kind == "error" and event.get("code") == "quota":
@@ -25185,39 +25521,31 @@ async def voice_live_ws(
             await send(event)
         return True
 
-    async def from_provider():
-        while True:
+    async def reconnect_provider() -> bool:
+        try:
+            await prov.reconnect()
+        except Exception as exc:
+            failure = localefmt.chu(
+                f"Nối lại nhà cung cấp thất bại: {type(exc).__name__}: {exc}",
+                f"Reconnecting to the provider failed: {type(exc).__name__}: {exc}",
+            )
+            await send({"type": "error", "message": failure})
+            return False
+        await send({"type": "reconnected"})
+        return True
+
+    async def relay_provider():
+        """Pass provider events on; reconnect when the provider asks for it."""
+        again = True
+        while again:
             async for event in prov.events():
                 if event.get("type") == "goaway":
                     break  # the provider is about to close: reconnect now rather than after
                 if not await provider_event(event):
                     return
-            if not prov.wants_reconnect:
-                return
-            try:
-                await prov.reconnect()
-            except Exception as exc:
-                failure = localefmt.chu(
-                    f"Nối lại nhà cung cấp thất bại: {type(exc).__name__}: {exc}",
-                    f"Reconnecting to the provider failed: {type(exc).__name__}: {exc}",
-                )
-                await send({"type": "error", "message": failure})
-                return
-            await send({"type": "reconnected"})
+            again = prov.wants_reconnect and await reconnect_provider()
 
-    reader = asyncio.create_task(from_client())
-    listener = asyncio.create_task(from_provider())
-    try:
-        finished, unfinished = await asyncio.wait({reader, listener}, return_when=asyncio.FIRST_COMPLETED)
-        if listener in finished and not listener.cancelled() and listener.exception():
-            problem = listener.exception()
-            await send({"type": "error", "message": f"{type(problem).__name__}: {problem}"})
-        for task in finished:
-            if task is not listener and not task.cancelled():
-                task.exception()  # retrieved so it is not reported as unhandled
-        for task in unfinished:
-            task.cancel()
-    finally:
+    async def hang_up(reader, listener):
         call.open = False
         reader.cancel()
         listener.cancel()
@@ -25227,19 +25555,36 @@ async def voice_live_ws(
         leftover = call.take_reply()
         if leftover:
             store_quietly("assistant", leftover)
-        loop = asyncio.get_running_loop()
         for task in list(call.tasks):
             if task not in call.brain_work or task.done():
                 task.cancel()
                 continue
-            # A hang-up (or silence, or a dropped line) no longer drops work the owner asked for: the
-            # handoff joins the chat's voice background work (a strong reference that "stop background
-            # work" can cancel) and gets its time limit; its answer is posted to this chat.
+            # A hang-up (or silence, or a dropped line) no longer drops work the owner asked for:
+            # the handoff joins the chat's voice background work (a strong reference that "stop
+            # background work" can cancel) and gets its time limit; its answer is posted to this
+            # chat.
             _nho_viec_nen_giong(conv_sid, task)
-            timer = loop.call_later(VOICE_BG_TIMEOUT, expire, task)
+            timer = asyncio.get_running_loop().call_later(VOICE_BG_TIMEOUT, expire, task)
             task.add_done_callback(lambda _done, handle=timer: handle.cancel())
         await prov.close()
         await close_socket()
+
+    reader = asyncio.create_task(relay_browser())
+    listener = asyncio.create_task(relay_provider())
+    try:
+        finished, unfinished = await asyncio.wait(
+            {reader, listener}, return_when=asyncio.FIRST_COMPLETED
+        )
+        if listener in finished and not listener.cancelled() and listener.exception():
+            problem = listener.exception()
+            await send({"type": "error", "message": f"{type(problem).__name__}: {problem}"})
+        for task in finished:
+            if task is not listener and not task.cancelled():
+                task.exception()  # retrieved so it is not reported as unhandled
+        for task in unfinished:
+            task.cancel()
+    finally:
+        await hang_up(reader, listener)
 
 
 @app.get("/tts/voices")
@@ -27064,22 +27409,25 @@ async def _chat_report_failure(send_client, payload, exc):
 
 
 async def _chat_socket(ws):
-    """Vòng nhận tin của khung chat, tách khỏi `websocket_endpoint` chỉ để server
-    tự gọi được nó: Naota Gate (`chat_bridge`) đưa tin của ChatGPT/Claude vào hội thoại bằng
-    một kết nối ẢO đi đúng con đường này, nên lượt đó chạy y hệt khi chủ gõ tay (chữ chạy trên
-    mọi tab, nút Dừng, lưu kho, ghi nhật ký tự học). Cổng đăng nhập vẫn nằm ở endpoint: chỉ mã
-    trong tiến trình mới gọi thẳng được hàm này."""
-    # WebSocket chỉ là subscriber. Job chat sống trong _CHAT_RUNTIME nên đóng/F5 tab
-    # không huỷ job; kết nối mới nhận snapshot để xem hoặc Stop tiếp.
+    """The receive loop of the chat box, for one connection.
+
+    It lives outside `websocket_endpoint` so the server can call it too: Naota Gate (`chat_bridge`)
+    feeds a message from ChatGPT or Claude through a virtual connection on this same path, and that
+    turn then behaves like one the owner typed (text streams to every tab, Stop works, the turn is
+    stored and logged for learning). Sign-in is checked by the endpoint, so only code inside this
+    process can reach this function directly."""
+    # A connection only listens. The job of a turn belongs to _CHAT_RUNTIME, so closing or reloading
+    # the tab leaves it running, and the next connection gets a snapshot to watch or stop it.
     conn_tag = f"chat:{uuid.uuid4().hex[:8]}"
     client_id = uuid.uuid4().hex
-    _real_ws = ws                       # ws THẬT; mỗi lượt dùng proxy (bơm session_id + khoá ghi)
+    _real_ws = ws  # the socket itself; turns write through frames that carry their session_id
     store = get_store()
 
-    # ĐA HỘI THOẠI SONG SONG: mỗi lượt chat chạy như 1 task nền (không chặn vòng nhận tin), engine
-    # riêng từng lượt nên 2 hội thoại generate cùng lúc được. Mọi gói gửi kèm session_id để client
-    # định tuyến về đúng phiên; mở "hội thoại mới" KHÔNG giết lượt cũ (nó chạy nốt + tự lưu).
-    send_lock = asyncio.Lock()          # nhiều lượt ghi chung 1 ws → khoá cho khỏi xen kẽ hỏng gói
+    # Chats run side by side: every turn is a background task with an engine of its own, so the
+    # receive loop is never blocked and two chats can answer at once. Each frame names its
+    # session_id so the page files it under the right chat, and opening a new chat leaves the
+    # running turn alone (it finishes and stores itself).
+    send_lock = asyncio.Lock()  # several turns share this socket: one writer at a time
 
     async def send_client(obj):
         async with send_lock:
@@ -27089,8 +27437,8 @@ async def _chat_socket(ws):
                 pass
 
     def _drop_client():
-        # The runtime gave up on this page (its sends were stuck, chat_runtime.STUCK_S): close the socket so the page
-        # reconnects and resyncs from `hello` instead of hanging on a half-dead connection.
+        # Sends to this page stayed stuck for chat_runtime.STUCK_S and the runtime let it go.
+        # Closing the socket makes the page connect again and catch up from `hello`.
         asyncio.ensure_future(_real_ws.close(code=1011))
 
     _CHAT_RUNTIME.add_client(client_id, send_client, _drop_client)
@@ -27103,102 +27451,180 @@ async def _chat_socket(ws):
         await _chat_report_failure(send_client, payload, exc)
 
     try:
-        async def _do_turn(conv_sid, user_message, brain, turn_tag, runtime_trace=None,
-                           has_attachments=False, resume_attempt=0, user_mid=0, user_text=None,
-                           _task_skills=None, _turn_token=None, _route=None, _tried=(), _hops_left=0, effort=""):
-            """One engine run of a turn (_run_chat_turn). `effort` is a level for this turn only, over the card's own
-            (Naota Gate asked for it). `_route`, `_tried` and `_hops_left` come from run_turn running the turn again
-            on the next route after an early quota error (_chat_next_route); 0 hops left means no more handing over."""
+
+        async def _do_turn(
+            conv_sid,
+            user_message,
+            brain,
+            turn_tag,
+            runtime_trace=None,
+            has_attachments=False,
+            resume_attempt=0,
+            user_mid=0,
+            user_text=None,
+            _task_skills=None,
+            _turn_token=None,
+            _route=None,
+            _tried=(),
+            _hops_left=0,
+            effort="",
+        ):
+            """One engine run of a turn (_run_chat_turn). `effort` is a level for this turn only,
+            over the card's own (Naota Gate asked for it). `_route`, `_tried` and `_hops_left` come
+            from run_turn running the turn again on the next route after an early quota error
+            (_chat_next_route); 0 hops left means no more handing over."""
             turn = _ChatTurn(
-                _TurnFrames(conv_sid, runtime_trace), store, conv_sid, brain, user_message, turn_tag, runtime_trace,
-                has_files=has_attachments, resume_attempt=resume_attempt, user_mid=user_mid, user_text=user_text,
-                task_skills=_task_skills, turn_token=_turn_token, route=_route, tried=_tried,
-                hops_left=_hops_left, effort=effort, start_resumed=_start_resumed_turn)
+                _TurnFrames(conv_sid, runtime_trace),
+                store,
+                conv_sid,
+                brain,
+                user_message,
+                turn_tag,
+                runtime_trace,
+                has_files=has_attachments,
+                resume_attempt=resume_attempt,
+                user_mid=user_mid,
+                user_text=user_text,
+                task_skills=_task_skills,
+                turn_token=_turn_token,
+                route=_route,
+                tried=_tried,
+                hops_left=_hops_left,
+                effort=effort,
+                start_resumed=_start_resumed_turn,
+            )
             return await _run_chat_turn(turn)
 
-        async def run_turn(conv_sid, user_message, brain, turn_tag, runtime_trace=None,
-                           has_attachments=False, resume_attempt=0, goc_chat="", user_mid=0,
-                           user_text=None, effort=""):
+        async def run_turn(
+            conv_sid,
+            user_message,
+            brain,
+            turn_tag,
+            runtime_trace=None,
+            has_attachments=False,
+            resume_attempt=0,
+            goc_chat="",
+            user_mid=0,
+            user_text=None,
+            effort="",
+        ):
             """One chat turn of the dashboard, from the first frame to `turn_done`.
 
-            Order of work: bind the trace and who is speaking, put recalled context in front of the engine's
-            message, run the engine (again on the next route, at most 3 times, when a route ran out of quota
-            before writing anything), then close the turn the same way on every exit: success, Stop or error.
-            Tests exec this body alone with stub globals, so it only reaches names they provide; anything else
-            is imported locally or sits behind a try."""
+            Order of work: bind the trace and who is speaking, put recalled context in front of the
+            engine's message, run the engine (again on the next route, at most 3 times, when a route
+            ran out of quota before writing anything), then close the turn the same way on every
+            exit: success, Stop or error. Tests exec this body alone with stub globals, so it only
+            reaches names they provide; anything else is imported locally or sits behind a try."""
 
             def log_failure(tag, exc):
                 import sys as _sys
+
                 print(f"[{tag}] {type(exc).__name__}: {exc}", file=_sys.stderr)
 
             def turn_frame(kind, **body):
                 # every frame of this turn names its chat and carries the trace fields
-                return {"type": kind, **body, "session_id": conv_sid, **context_runtime.event_fields(runtime_trace)}
+                return {
+                    "type": kind,
+                    **body,
+                    "session_id": conv_sid,
+                    **context_runtime.event_fields(runtime_trace),
+                }
 
             trace_binding = context_runtime.bind_trace(runtime_trace)
-            # Identity of the turn for the tools it calls: the owner, on the dashboard, in this chat, about this
-            # message (A1). The chat's assistant is resolved by the host, and its authority order is captured right
-            # here, so a grant made after this point never reaches this turn, not even on its first goal (A4). A read
-            # error yields -1, which closes.
+            # Identity of the turn for the tools it calls: the owner, on the dashboard, in this
+            # chat, about this message (A1). The chat's assistant is resolved by the host, and its
+            # authority order is captured right here, so a grant made after this point never reaches
+            # this turn, not even on its first goal (A4). A read error yields -1, which closes.
             agent_card = _resonance_turn_agent(conv_sid, brain, store.get_session)
             card_meta = agent_card or {}
             identity = turn_context.make(
-                "dashboard", chat_id=conv_sid, la_chu=True, session_id=conv_sid, message_id=user_mid,
-                agent=agent_card, authority_seq=card_meta.get("authority_seq"),
-                provider=card_meta.get("provider") or "")
-            # Partners-page assistant of this chat ("" elsewhere), for naota_schedule. Added as an extra key, the way
-            # chatbot turns add `bot_id`, because turn_context.py itself is pinned by the native profile evidence.
+                "dashboard",
+                chat_id=conv_sid,
+                la_chu=True,
+                session_id=conv_sid,
+                message_id=user_mid,
+                agent=agent_card,
+                authority_seq=card_meta.get("authority_seq"),
+                provider=card_meta.get("provider") or "",
+            )
+            # Partners-page assistant of this chat ("" elsewhere), for naota_schedule. Added as an
+            # extra key, the way chatbot turns add `bot_id`, because turn_context.py itself is
+            # pinned by the native profile evidence.
             identity["assistant"] = _session_assistant(conv_sid, brain, store.get_session)
             identity_binding = turn_context.bind(identity)
-            # What the person actually wrote: the prompt may carry host notes (a heard-speech note, a workflow
-            # block) and the UI context block, and grounding must never quote those as the person's words.
+            # What the person actually wrote: the prompt may carry host notes (a heard-speech note,
+            # a workflow block) and the UI context block, and grounding must never quote those as
+            # the person's words.
             if user_text is None:
                 user_text = nghe_sua.split_ui_context(user_message)[1]
-            # Context added in front of the ENGINE's message only; the stored message, the title and the log keep
-            # the person's own words. First lines from the owner's other chats that look related (chat_recall.py)...
+            # Context added in front of the ENGINE's message only; the stored message, the title and
+            # the log keep the person's own words. First lines from the owner's other chats that
+            # look related (chat_recall.py)...
             try:
                 recall_on = (cfgmod.read_settings().get("recall") or {}).get("enabled", True)
                 if recall_on:
                     chat_row = await asyncio.to_thread(store.get_session, conv_sid) or {}
                     if chat_recall.allowed_channel(chat_row.get("channel")):
-                        related = await asyncio.to_thread(chat_recall.recall, store, user_text,
-                                                          brain=_brain_keys(brain), current_sid=conv_sid)
+                        related = await asyncio.to_thread(
+                            chat_recall.recall,
+                            store,
+                            user_text,
+                            brain=_brain_keys(brain),
+                            current_sid=conv_sid,
+                        )
                         if related:
                             user_message = chat_recall.block(related) + user_message
             except Exception as exc:  # noqa: BLE001 - recall only helps; it never fails a turn
                 log_failure("recall", exc)
-            # ...then, in a chat with an assistant, the passages of that assistant's memory matching this message
-            # (agent_recall.py), imported here because the exec'd copies of this body have no such global.
+            # ...then, in a chat with an assistant, the passages of that assistant's memory matching
+            # this message (agent_recall.py), imported here because the exec'd copies of this body
+            # have no such global.
             try:
                 import agent_recall as _assistant_memory
+
                 memory_block = await _assistant_memory.turn_block(store, conv_sid, brain, user_text)
                 if memory_block:
                     user_message = memory_block + user_message
             except Exception as exc:  # noqa: BLE001
                 log_failure("agent recall", exc)
             started_at = time.time()
-            # The register of running turns (luot_dang_chay.py): work this turn hands out without a chat_id still
-            # reports back to this chat, and naota_goal learns which message (id 0 makes it refuse a goal).
-            running_entry = luot_dang_chay.bat_dau(f"{WEB_CHAT_PREFIX}{conv_sid}", _brain_root(brain),
-                                                   msg_id=user_mid, user_text=user_text)
+            # The register of running turns (luot_dang_chay.py): work this turn hands out without a
+            # chat_id still reports back to this chat, and naota_goal learns which message (id 0
+            # makes it refuse a goal).
+            running_entry = luot_dang_chay.bat_dau(f"{WEB_CHAT_PREFIX}{conv_sid}",
+                                                   _brain_root(brain),
+                                                   user_text=user_text, msg_id=user_mid)
             # Messages the owner sends from now on are delivered to this turn (steer_inbox.py).
             inbox_ticket = steer_inbox.INBOX.open(conv_sid, turn_tag)
             _engine_outcome_reset(conv_sid)
             from improvement_task_skill_turn import TaskSkillTurn as _TaskSkillScope
+
             skill_scope = _TaskSkillScope()
 
             async def engine_pass(route=None, tried=(), hops_left=3):
                 return await _do_turn(
-                    conv_sid, user_message, brain, turn_tag, runtime_trace, has_attachments,
-                    resume_attempt=resume_attempt, user_mid=user_mid, user_text=user_text,
-                    _task_skills=skill_scope, _turn_token=identity_binding,
-                    _route=route, _tried=tried, _hops_left=hops_left, effort=effort,
+                    conv_sid,
+                    user_message,
+                    brain,
+                    turn_tag,
+                    runtime_trace,
+                    has_attachments,
+                    resume_attempt=resume_attempt,
+                    user_mid=user_mid,
+                    user_text=user_text,
+                    _task_skills=skill_scope,
+                    _turn_token=identity_binding,
+                    _route=route,
+                    _tried=tried,
+                    _hops_left=hops_left,
+                    effort=effort,
                 )
 
             try:
                 answer = await engine_pass()
-                # Quota ran out on this route before a word or a tool came out: the same turn goes to the next
-                # route, after one line saying why (spec 6.4). The engine hands over no more once 3 hops are used.
+                # Quota ran out on this route before a word or a tool came out: the same turn goes
+                # to the next route, after one line saying why (spec 6.4). The engine hands over no
+                # more once 3 hops are used.
                 hops_used = 0
                 while True:
                     detour = getattr(answer, "reroute", None)
@@ -27206,78 +27632,105 @@ async def _chat_socket(ws):
                         break
                     hops_used += 1
                     _engine_outcome_reset(conv_sid)
-                    skill_scope.close()                     # each engine run owns one task-skill scope
+                    skill_scope.close()  # each engine run owns one task-skill scope
                     skill_scope = _TaskSkillScope()
                     await send_raw(turn_frame("reroute", content=detour["status"]))
                     answer = await engine_pass(detour["route"], detour["tried"], 3 - hops_used)
                 _resonance_after_turn(conv_sid, brain, user_mid, started_at, runtime_trace)
-                # A turn that ran long (it waited on a render, or followed up a background job) rings the bell.
+                # A turn that ran long (it waited on a render, or followed up a background job)
+                # rings the bell.
                 try:
                     await _bao_luot_dai_xong(conv_sid, brain, turn_tag, user_message,
                                              answer if isinstance(answer, str) else "",
                                              time.time() - started_at)
                 except Exception as exc:  # noqa: BLE001 - a missed bell is never a failed turn
                     log_failure("long turn notice", exc)
-                # An assistant chat opened by a "/" command in the main chat: the answer goes back to that chat,
-                # with a link to reopen this conversation (the workflow rule).
+                # An assistant chat opened by a "/" command in the main chat: the answer goes back
+                # to that chat, with a link to reopen this conversation (the workflow rule).
                 if goc_chat:
                     persona = workflow_chat.persona_cua_phien(
-                        await asyncio.to_thread(store.get_session, conv_sid) or {})
+                        await asyncio.to_thread(store.get_session, conv_sid) or {}
+                    )
                     if persona:
                         try:
-                            await _bao_ve_khung_goc(goc_chat, brain, persona[0], persona[1], conv_sid,
-                                                    answer or "")
+                            await _bao_ve_khung_goc(
+                                goc_chat, brain, persona[0], persona[1], conv_sid, answer or ""
+                            )
                         except Exception as exc:
                             log_failure("bao khung goc", exc)
                 _record_quality_shadow(runtime_trace, user_message, answer or "", "dashboard")
                 had_error = bool(runtime_trace and runtime_trace.had_error)
-                _CONTEXT_RUNTIME.finish(runtime_trace, "COMPLETED_WITH_ERROR" if had_error else "COMPLETED")
+                _CONTEXT_RUNTIME.finish(
+                    runtime_trace, "COMPLETED_WITH_ERROR" if had_error else "COMPLETED"
+                )
             except asyncio.CancelledError:
                 _engine_outcome_turn(conv_sid, "cancelled")
                 _CONTEXT_RUNTIME.finish(runtime_trace, "CANCELLED", "cancelled")
-                await send_raw(turn_frame("system", content=localefmt.chu("Đã dừng lượt này.", "Stopped this turn.")))
+                await send_raw(
+                    turn_frame(
+                        "system", content=localefmt.chu("Đã dừng lượt này.", "Stopped this turn.")
+                    )
+                )
             except Exception as failure:
                 kind = type(failure).__name__
                 _engine_outcome_exception(conv_sid, failure)
                 _CONTEXT_RUNTIME.note_error(runtime_trace, kind)
                 _CONTEXT_RUNTIME.finish(runtime_trace, "FAILED", kind)
-                await send_raw(turn_frame("error", content=localefmt.chu(f"Lỗi xử lý: {kind}: {failure}",
-                                                                         f"Processing error: {kind}: {failure}")))
+                await send_raw(
+                    turn_frame(
+                        "error",
+                        content=localefmt.chu(
+                            f"Lỗi xử lý: {kind}: {failure}", f"Processing error: {kind}: {failure}"
+                        ),
+                    )
+                )
             finally:
                 skill_scope.close()
                 luot_dang_chay.ket_thuc(running_entry)
                 unread = steer_inbox.INBOX.close(conv_sid, turn_tag, inbox_ticket)
                 if unread:
-                    # Typed while this turn ran but never read by it: they become the next turn of this chat, right
-                    # after this one, unless Stop ended this one (`after` is this turn's job, see _start_steer_turn).
-                    asyncio.create_task(_start_steer_turn(conv_sid, [m["text"] for m in unread], brain,
-                                                          [m["id"] for m in unread],
+                    # Typed while this turn ran but never read by it: they become the next turn of
+                    # this chat, right after this one, unless Stop ended this one (`after` is this
+                    # turn's job, see _start_steer_turn).
+                    asyncio.create_task(_start_steer_turn(conv_sid, [m["text"] for m in unread],
+                                                          brain, [m["id"] for m in unread],
                                                           after=_CHAT_RUNTIME.get_job(conv_sid)))
-                tien_trinh_nen.bo_tag(turn_tag)     # a stopped or failed turn never reaches adoption
+                tien_trinh_nen.bo_tag(turn_tag)  # a stopped or failed turn never reaches adoption
                 turn_context.reset(identity_binding)
                 context_runtime.reset_trace(trace_binding)
                 await send_raw({**turn_frame("turn_done"), **_engine_outcome_pop(conv_sid)})
                 _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
-                # Naota Gate: ChatGPT or Claude may have handed this chat a job and stopped waiting. It cannot wake
-                # itself up, so the bridge rings the owner's phone when the answer stays unread.
+                # Naota Gate: ChatGPT or Claude may have handed this chat a job and stopped waiting.
+                # It cannot wake itself up, so the bridge rings the owner's phone when the answer
+                # stays unread.
                 try:
                     import chat_bridge as _gate_bridge
+
                     _gate_bridge.luot_xong(conv_sid)
                 except Exception as exc:  # noqa: BLE001 - a missed notice is never a failed turn
                     log_failure("gate notice", exc)
 
-        async def run_workflow_turn(conv_sid, user_message, brain, turn_tag, runtime_trace, slug,
-                                    resume=None, goc_chat=""):
-            """A turn in a workflow:<slug> chat. It shares run_turn's frame (trace binding, Stop, `turn_done`)
-            but its body is _luot_quy_trinh. A run that blows up still ends as a message in the chat: on the
-            Partners page a workflow never finishes without saying something."""
+        async def run_workflow_turn(
+            conv_sid, user_message, brain, turn_tag, runtime_trace, slug, resume=None, goc_chat=""
+        ):
+            """A turn in a workflow:<slug> chat. It shares run_turn's frame (trace binding, Stop,
+            `turn_done`) but its body is _luot_quy_trinh. A run that blows up still ends as a
+            message in the chat: on the Partners page a workflow never finishes without saying
+            something."""
             frames = _TurnFrames(conv_sid, runtime_trace)
             trace_binding = context_runtime.bind_trace(runtime_trace)
-            identity_binding = turn_context.bind(turn_context.make("dashboard", chat_id=conv_sid, la_chu=True))
+            identity_binding = turn_context.bind(
+                turn_context.make("dashboard", chat_id=conv_sid, la_chu=True)
+            )
 
             def stamped(kind, **body):
                 # a frame of this chat, with the trace fields the page uses to match it to its turn
-                return {"type": kind, **body, "session_id": conv_sid, **context_runtime.event_fields(runtime_trace)}
+                return {
+                    "type": kind,
+                    **body,
+                    "session_id": conv_sid,
+                    **context_runtime.event_fields(runtime_trace),
+                }
 
             async def quietly(coro):
                 # side notices of a closing run: their failure must not hide the run's own outcome
@@ -27290,7 +27743,9 @@ async def _chat_socket(ws):
                 await frames.send_text(json.dumps(frame, ensure_ascii=False))
 
             try:
-                outcome = await _luot_quy_trinh(store, conv_sid, user_message, brain, slug, emit, resume=resume)
+                outcome = await _luot_quy_trinh(
+                    store, conv_sid, user_message, brain, slug, emit, resume=resume
+                )
                 _CONTEXT_RUNTIME.finish(runtime_trace, "COMPLETED")
                 # Started from the main chat with a "/" command: the result goes back to that chat.
                 try:
@@ -27300,10 +27755,14 @@ async def _chat_socket(ws):
             except asyncio.CancelledError:
                 _CONTEXT_RUNTIME.finish(runtime_trace, "CANCELLED", "cancelled")
                 notice = "Đã dừng lần chạy này theo yêu cầu."
-                # The right column (and the spinner on the left) follow the `wf_event` stream, not the chat
-                # messages. Without this frame a run the owner just stopped would show "running, step 1/3" forever.
-                await quietly(send_raw({"type": "wf_event", "session_id": conv_sid,
-                                        "event": {"type": "stopped"}}))
+                # The right column (and the spinner on the left) follow the `wf_event` stream, not
+                # the chat messages. Without this frame a run the owner just stopped would show
+                # "running, step 1/3" forever.
+                await quietly(
+                    send_raw(
+                        {"type": "wf_event", "session_id": conv_sid, "event": {"type": "stopped"}}
+                    )
+                )
                 await quietly(_persist_turn(store, conv_sid, brain, user_message, notice))
                 await send_raw(stamped("system", content=notice))
             except Exception as failure:
@@ -27312,9 +27771,11 @@ async def _chat_socket(ws):
                 _CONTEXT_RUNTIME.finish(runtime_trace, "FAILED", kind)
                 notice = workflow_chat.tin_loi(None, "", f"{kind}: {failure}")
                 await quietly(_persist_turn(store, conv_sid, brain, user_message, notice))
-                # A failure reports back to the calling chat too: whoever started it would otherwise wait for a
-                # result that never comes.
-                await quietly(_bao_ve_khung_goc(goc_chat, brain, "workflow", slug, conv_sid, notice))
+                # A failure reports back to the calling chat too: whoever started it would otherwise
+                # wait for a result that never comes.
+                await quietly(
+                    _bao_ve_khung_goc(goc_chat, brain, "workflow", slug, conv_sid, notice)
+                )
                 await send_raw(stamped("error", content=notice))
             finally:
                 turn_context.reset(identity_binding)
@@ -27322,24 +27783,38 @@ async def _chat_socket(ws):
                 await send_raw(stamped("turn_done"))
                 _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
 
-        async def run_voice_turn(conv_sid, user_message, brain, turn_tag, runtime_trace, conf,
-                                 voice_turn_id="", giu_ban_chep=False, user_mid=0):
+        async def run_voice_turn(
+            conv_sid,
+            user_message,
+            brain,
+            turn_tag,
+            runtime_trace,
+            conf,
+            voice_turn_id="",
+            giu_ban_chep=False,
+            user_mid=0,
+        ):
             """The FAST voice lane (Voice V2, voice-call-spec appendix A3).
 
-            Words from the mic go to the small voice brain (voice_brain) instead of the main one, so the reply
-            starts within a second or two. When the request needs data, a tool or an action, the voice brain
-            writes a `NAOTA_ASK_MAIN:` line: its holding sentence is spoken, and the request then runs in the
-            background as a job of the SAME chat, so the session history stays one thread.
+            Words from the mic go to the small voice brain (voice_brain) instead of the main one, so
+            the reply starts within a second or two. When the request needs data, a tool or an
+            action, the voice brain writes a `NAOTA_ASK_MAIN:` line: its holding sentence is spoken,
+            and the request then runs in the background as a job of the SAME chat, so the session
+            history stays one thread.
 
-            If the voice brain fails (agy missing, no key, timeout) the turn falls back to run_turn instead of
-            going silent. Only finished lines are streamed, so a marker line never reaches the speaker.
+            If the voice brain fails (agy missing, no key, timeout) the turn falls back to run_turn
+            instead of going silent. Only finished lines are streamed, so a marker line never
+            reaches the speaker.
             """
+
             def voice_frame(kind, content):
                 return {"type": kind, "content": content, "session_id": conv_sid, "lane": "voice"}
 
             async def close_turn(answer, engine, model, **extra):
                 # the voice lane answered on its own: send the reply, then end the turn here
-                await send_raw({**voice_frame("response", answer), "engine": engine, "model": model, **extra})
+                await send_raw(
+                    {**voice_frame("response", answer), "engine": engine, "model": model, **extra}
+                )
                 await send_raw({"type": "turn_done", "session_id": conv_sid})
                 _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
 
@@ -27355,10 +27830,11 @@ async def _chat_socket(ws):
                     return f"Rồi, em dừng {stopped} việc nền đang chạy."
                 return "Hiện không có việc nền nào đang chạy đâu."
 
-            # "Stop the background work" is a COMMAND and is handled right here, without asking a model. Left to
-            # the model it once answered "ok" and queued ANOTHER background job whose task was "stop the running
-            # job", one more per repeat: its rule says an action goes to the main brain, and stopping sounds like
-            # an action. Recognising the command and cancelling at once is both correct and instant.
+            # "Stop the background work" is a COMMAND and is handled right here, without asking a
+            # model. Left to the model it once answered "ok" and queued ANOTHER background job whose
+            # task was "stop the running job", one more per repeat: its rule says an action goes to
+            # the main brain, and stopping sounds like an action. Recognising the command and
+            # cancelling at once is both correct and instant.
             if voice_brain.la_lenh_dung_viec(user_message):
                 answer = stop_background_reply(huy_viec_nen_giong(conv_sid))
                 await send_raw(voice_frame("stream", answer))
@@ -27368,40 +27844,66 @@ async def _chat_socket(ws):
 
             history = []
             try:
-                said = [m for m in store.get_messages(conv_sid) if m.get("role") in ("user", "assistant")]
-                history = said[-(voice_brain.HISTORY_N + 1):-1]
-                # hidden blocks (the NAOTA_VIEC of a background card...) are removed so the voice model never
-                # repeats them
-                history = [dict(m, content=channel_context.strip_control_blocks(m.get("content") or ""))
-                           for m in history]
+                said = [
+                    m
+                    for m in store.get_messages(conv_sid)
+                    if m.get("role") in ("user", "assistant")
+                ]
+                history = said[-(voice_brain.HISTORY_N + 1) : -1]
+                # hidden blocks (the NAOTA_VIEC of a background card...) are removed so the voice
+                # model never repeats them
+                history = [
+                    dict(m, content=channel_context.strip_control_blocks(m.get("content") or ""))
+                    for m in history
+                ]
             except Exception:
                 pass
             reply, spoken_upto, voice_engine = "", 0, None
-            first_line_checked = False   # whether this turn's first line (NAOTA_NGHE) has been looked at
+            first_line_checked = (
+                False  # whether this turn's first line (NAOTA_NGHE) has been looked at
+            )
             transcript_ok = False
             as_heard = user_message
-            # the person's own words for naota_goal: the heard sentence without the UI context block (Resonance M2)
+            # the person's own words for naota_goal: the heard sentence without the UI context block
+            # (Resonance M2)
             spoken_words = nghe_sua.split_ui_context(as_heard)[1]
 
             async def fall_back_to_heard_words():
-                await send_raw({"type": "status", "session_id": conv_sid,
-                                "content": localefmt.chu("Naota đang kiểm tra lại câu vừa nghe...",
-                                                         "Naota is double-checking what it just heard...")})
-                # The history and the bubble keep the heard sentence. Only the main brain's copy carries the note
-                # that lets it read past a misheard word quietly (voice_brain.GHI_CHU_CAU_NGHE).
-                await run_turn(conv_sid, as_heard + "\n\n" + voice_brain.GHI_CHU_CAU_NGHE,
-                               brain, turn_tag, runtime_trace, user_mid=user_mid, user_text=spoken_words)
+                await send_raw(
+                    {
+                        "type": "status",
+                        "session_id": conv_sid,
+                        "content": localefmt.chu(
+                            "Naota đang kiểm tra lại câu vừa nghe...",
+                            "Naota is double-checking what it just heard...",
+                        ),
+                    }
+                )
+                # The history and the bubble keep the heard sentence. Only the main brain's copy
+                # carries the note that lets it read past a misheard word quietly
+                # (voice_brain.GHI_CHU_CAU_NGHE).
+                await run_turn(
+                    conv_sid,
+                    as_heard + "\n\n" + voice_brain.GHI_CHU_CAU_NGHE,
+                    brain,
+                    turn_tag,
+                    runtime_trace,
+                    user_mid=user_mid,
+                    user_text=spoken_words,
+                )
 
             async def accept_rewrite(rewritten):
-                """Take the sentence as the voice brain UNDERSTOOD it, but only when it is a sound-based repair of a
-                misheard word (voice_brain.safe_transcript_rewrite): no added or dropped meaning, numbers,
-                negations or commands untouched, and a short word like "vâng" never becomes the name "Vân".
-                Anything beyond that returns False, and the main brain gets the words as heard.
+                """Take the sentence as the voice brain UNDERSTOOD it, but only when it is a
+                sound-based repair of a misheard word (voice_brain.safe_transcript_rewrite): no
+                added or dropped meaning, numbers, negations or commands untouched, and a short word
+                like "vâng" never becomes the name "Vân". Anything beyond that returns False, and
+                the main brain gets the words as heard.
 
-                This layer was once switched off entirely, which cost Naota its sense of context; now it is open
-                behind that guard and never silent: the repaired sentence replaces the bubble with the raw words
-                below it. A turn with a receipt (giu_ban_chep) keeps the stored copy, because the utterance_id
-                already fixed its content; the repaired sentence is still what gets answered."""
+                This layer was once switched off entirely, which cost Naota its sense of context;
+                now it is open behind that guard and never silent: the repaired sentence replaces
+                the bubble with the raw words below it. A turn with a receipt (giu_ban_chep) keeps
+                the stored copy, because the utterance_id already fixed its content; the repaired
+                sentence is still what gets answered."""
                 nonlocal user_message
                 rewritten = (rewritten or "").strip()
                 proposed = nghe_sua.split_ui_context(rewritten)[1]
@@ -27415,21 +27917,28 @@ async def _chat_socket(ws):
                     return True
                 if not giu_ban_chep:
                     try:
-                        replaced = store.replace_last_message(conv_sid, "user", guarded,
-                                                              expected_content=user_message)
+                        replaced = store.replace_last_message(
+                            conv_sid, "user", guarded, expected_content=user_message
+                        )
                     except Exception:
                         replaced = False
                     if not replaced:
                         return False
-                    await send_raw({"type": "user_text", "session_id": conv_sid,
-                                    "text": guarded_words, "raw": nghe_sua.split_ui_context(user_message)[1],
-                                    "voice_turn_id": voice_turn_id})
+                    await send_raw(
+                        {
+                            "type": "user_text",
+                            "session_id": conv_sid,
+                            "text": guarded_words,
+                            "raw": nghe_sua.split_ui_context(user_message)[1],
+                            "voice_turn_id": voice_turn_id,
+                        }
+                    )
                 user_message = guarded
                 return True
 
-            # Only what can be read aloud goes out: finished sentences or lines (voice_brain.split_speakable). The
-            # browser makes one TTS request per frame, so pushing every few-word delta sounds choppy; marker lines
-            # are never spoken.
+            # Only what can be read aloud goes out: finished sentences or lines
+            # (voice_brain.split_speakable). The browser makes one TTS request per frame, so pushing
+            # every few-word delta sounds choppy; marker lines are never spoken.
             async def speak_ready(final=False):
                 nonlocal spoken_upto
                 pieces, spoken_upto = voice_brain.split_speakable(reply, spoken_upto, final)
@@ -27437,25 +27946,36 @@ async def _chat_socket(ws):
                     await send_raw(voice_frame("stream", piece))
 
             try:
-                # A call in a partner's chat speaks with that partner's prompt. The helper logs its own failures;
-                # anything else keeps the Naota voice rather than dropping the fast lane.
+                # In a partner's chat the call uses that partner's prompt. Failures are logged by
+                # the helper, and any other error leaves the Naota voice in place so the fast lane
+                # goes on.
                 conf = _voice_brain_conf(conf, conv_sid, brain)
             except Exception:  # noqa: BLE001
                 pass
             try:
                 voice_engine = await voice_brain.get_brain(conv_sid, conf)
-                await send_raw({"type": "status", "content": localefmt.chu("Naota đang trả lời nhanh...",
-                                                                           "Naota is answering quickly..."),
-                                "session_id": conv_sid})
-                # With background work running, the voice brain is told so (V3): results show up by themselves,
-                # nothing is to be made up or queued again.
-                notes = [note for note in (voice_brain.pending_note(conv_sid), voice_brain.GHI_CHU_TAT_LOC) if note]
+                await send_raw(
+                    {
+                        "type": "status",
+                        "content": localefmt.chu(
+                            "Naota đang trả lời nhanh...", "Naota is answering quickly..."
+                        ),
+                        "session_id": conv_sid,
+                    }
+                )
+                # With background work running, the voice brain is told so (V3): results show up by
+                # themselves, nothing is to be made up or queued again.
+                notes = [
+                    note
+                    for note in (voice_brain.pending_note(conv_sid), voice_brain.GHI_CHU_TAT_LOC)
+                    if note
+                ]
                 prompt = "\n\n".join([user_message] + notes)
                 async for delta in voice_engine.stream(prompt, history):
                     reply += delta
-                    # The first line is NAOTA_NGHE (the understood sentence). It is taken off as soon as it closes,
-                    # before anything is spoken, so the bubble changes before the speaker starts and spoken_upto
-                    # never counts past it.
+                    # The first line is NAOTA_NGHE (the understood sentence). It is taken off as
+                    # soon as it closes, before anything is spoken, so the bubble changes before the
+                    # speaker starts and spoken_upto never counts past it.
                     if not first_line_checked and "\n" in reply:
                         first_line_checked = True
                         reply, rewritten = voice_brain.tach_nghe_dau(reply)
@@ -27468,34 +27988,57 @@ async def _chat_socket(ws):
                     if transcript_ok:
                         await speak_ready()
             except asyncio.CancelledError:
-                await send_raw({"type": "system", "content": localefmt.chu("Đã dừng lượt này.", "Stopped this turn."),
-                                "session_id": conv_sid})
+                await send_raw(
+                    {
+                        "type": "system",
+                        "content": localefmt.chu("Đã dừng lượt này.", "Stopped this turn."),
+                        "session_id": conv_sid,
+                    }
+                )
                 await send_raw({"type": "turn_done", "session_id": conv_sid})
                 _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
                 return
             except Exception as exc:
-                # Falling back to the main brain must SHOW in the chat, not only on stderr. A plain `status` used to
-                # be covered within milliseconds by run_turn's "thinking" line, so the owner spoke and then waited
-                # tens of seconds with nothing saying why. A `system` bubble stays (like "Stopped this turn."), and
-                # the error is remembered for the Voice card on the Settings page (see /voice/options).
+                # Falling back to the main brain must SHOW in the chat, not only on stderr. A plain
+                # `status` used to be covered within milliseconds by run_turn's "thinking" line, so
+                # the owner spoke and then waited tens of seconds with nothing saying why. A
+                # `system` bubble stays (like "Stopped this turn."), and the error is remembered for
+                # the Voice card on the Settings page (see /voice/options).
                 provider = conf.get("provider")
-                print(f"[voice lane] {provider}: {type(exc).__name__}: {exc} - rơi về bộ não chính",
-                      file=sys.stderr)
+                print(
+                    f"[voice lane] {provider}: {type(exc).__name__}: {exc} - rơi về bộ não chính",
+                    file=sys.stderr,
+                )
                 voice_brain.ghi_loi_lan_nhanh(provider, exc)
-                await send_raw({"type": "system", "session_id": conv_sid,
-                                "content": voice_brain.cau_roi_ve_bo_nao_chinh(provider, exc)})
-                await send_raw({"type": "status", "content": localefmt.chu(
-                                    f"Bộ não giọng nói lỗi ({exc}), dùng bộ não chính...",
-                                    f"Voice brain error ({exc}), using the main brain..."),
-                                "session_id": conv_sid})
-                await run_turn(conv_sid, user_message, brain, turn_tag, runtime_trace, user_mid=user_mid)
+                await send_raw(
+                    {
+                        "type": "system",
+                        "session_id": conv_sid,
+                        "content": voice_brain.cau_roi_ve_bo_nao_chinh(provider, exc),
+                    }
+                )
+                await send_raw(
+                    {
+                        "type": "status",
+                        "content": localefmt.chu(
+                            f"Bộ não giọng nói lỗi ({exc}), dùng bộ não chính...",
+                            f"Voice brain error ({exc}), using the main brain...",
+                        ),
+                        "session_id": conv_sid,
+                    }
+                )
+                await run_turn(
+                    conv_sid, user_message, brain, turn_tag, runtime_trace, user_mid=user_mid
+                )
                 return
-            # the voice brain just answered fine: an earlier error no longer holds, Settings stops showing it
+            # the voice brain just answered fine: an earlier error no longer holds, Settings stops
+            # showing it
             voice_brain.xoa_loi_lan_nhanh()
-            # A text-only noise guess may not delete accepted speech: a legacy BO_QUA with no valid transcript
-            # marker falls back to the heard words below. Second net for the marker: it was not on the first line,
-            # or the whole reply was one unterminated line (split_speakable kept it back). Take it off now, and
-            # pull spoken_upto back by its length when it sat before that point, so the final flush repeats nothing.
+            # A text-only noise guess may not delete accepted speech: a legacy BO_QUA with no valid
+            # transcript marker falls back to the heard words below. Second net for the marker: it
+            # was not on the first line, or the whole reply was one unterminated line
+            # (split_speakable kept it back). Take it off now, and pull spoken_upto back by its
+            # length when it sat before that point, so the final flush repeats nothing.
             if voice_brain.NGHE_MARKER in reply:
                 marker_at = reply.find(voice_brain.NGHE_MARKER)
                 rest, rewritten = voice_brain.parse_nghe(reply)
@@ -27508,22 +28051,26 @@ async def _chat_socket(ws):
                 await fall_back_to_heard_words()
                 return
             engine_label, engine_model = f"voice:{voice_engine.provider}", voice_engine.model
-            # UI SHORTCUT (open a tab, expand a group, scroll). It needs no data, so the main brain stays asleep:
-            # its turn carries the whole conversation, sometimes over 200 thousand tokens, and "open the Models
-            # page" would take tens of seconds. The dashboard is called straight from here.
+            # UI SHORTCUT (open a tab, expand a group, scroll). It needs no data, so the main brain
+            # stays asleep: its turn carries the whole conversation, sometimes over 200 thousand
+            # tokens, and "open the Models page" would take tens of seconds. The dashboard is called
+            # straight from here.
             spoken, ui_action = voice_brain.parse_ui(reply)
             if ui_action is not None:
                 action, target = ui_action
-                # The voice brain is a SMALL model and tends to write the label the person said ("công cụ",
-                # "kỹ năng") instead of a page id. The dashboard takes only real ids, so aliases are looked up here
-                # in the table naota_ui uses; an unknown one is said plainly instead of sending odd text across.
+                # The voice brain is a SMALL model and tends to write the label the person said
+                # ("công cụ", "kỹ năng") instead of a page id. The dashboard takes only real ids, so
+                # aliases are looked up here in the table naota_ui uses; an unknown one is said
+                # plainly instead of sending odd text across.
                 known = ui_targets.normalize_target(action, target)
                 if action in ("open_page", "open_group") and not known:
                     noun = "trang" if action == "open_page" else "nhóm"
                     result = {"ok": False, "detail": f"không có {noun} '{target}'"}
                 else:
                     try:
-                        result = await ui_bridge.request(action, known or target, session_id=conv_sid)
+                        result = await ui_bridge.request(
+                            action, known or target, session_id=conv_sid
+                        )
                     except Exception as exc:
                         result = {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
                 if result.get("ok"):
@@ -27544,13 +28091,14 @@ async def _chat_socket(ws):
                 await save_reply(answer)
                 await close_turn(answer, engine_label, engine_model)
                 return
-            # The main brain is needed. V3 SEPARATES TALKING FROM DOING (spec section 14): awaiting run_turn here
-            # used to lock the chat for the main brain's tens of seconds, and anything said meanwhile met "the chat
-            # is answering". Now the voice turn ENDS right after its holding sentence and the request runs as its
-            # own background job (several can run side by side); push_to_chat brings the result into the chat and
-            # the speaker reads it when free.
-            # SECOND NET: the model may still queue a job whose task is to STOP another job, which breeds exactly
-            # what the person wants gone, so it is blocked here rather than trusted to the prompt.
+            # The main brain is needed. V3 SEPARATES TALKING FROM DOING (spec section 14): awaiting
+            # run_turn here used to lock the chat for the main brain's tens of seconds, and anything
+            # said meanwhile met "the chat is answering". Now the voice turn ENDS right after its
+            # holding sentence and the request runs as its own background job (several can run side
+            # by side); push_to_chat brings the result into the chat and the speaker reads it when
+            # free. SECOND NET: the model may still queue a job whose task is to STOP another job,
+            # which breeds exactly what the person wants gone, so it is blocked here rather than
+            # trusted to the prompt.
             if voice_brain.la_lenh_dung_viec(ask):
                 answer = stop_background_reply(huy_viec_nen_giong(conv_sid))
                 spoken_upto = 0
@@ -27559,16 +28107,19 @@ async def _chat_socket(ws):
                 await save_reply(answer)
                 await close_turn(answer, engine_label, engine_model)
                 return
-            # THIRD NET: the same job is already running, or the chat holds its fill of background work, so
-            # nothing more is queued. A prompt note alone did not hold: hearing a request repeated or a progress
-            # question, the voice model queued an identical job each time, one more card on the Tasks page.
+            # THIRD NET: the same job is already running, or the chat holds its fill of background
+            # work, so nothing more is queued. A prompt note alone did not hold: hearing a request
+            # repeated or a progress question, the voice model queued an identical job each time,
+            # one more card on the Tasks page.
             duplicate = voice_brain.viec_trung(conv_sid, ask)
             if duplicate or voice_brain.day_viec_nen(conv_sid):
                 if duplicate:
                     answer = "Việc này em đang làm rồi, xong là kết quả hiện ngay ở đây."
                 else:
-                    answer = (f"Em đang chạy {voice_brain.VIEC_NEN_TOI_DA} việc nền rồi, "
-                              "đợi xong bớt một việc rồi em nhận tiếp nhé.")
+                    answer = (
+                        f"Em đang chạy {voice_brain.VIEC_NEN_TOI_DA} việc nền rồi, "
+                        "đợi xong bớt một việc rồi em nhận tiếp nhé."
+                    )
                 await send_raw(voice_frame("stream", answer))
                 await save_reply(answer)
                 await close_turn(answer, engine_label, engine_model)
@@ -27579,66 +28130,85 @@ async def _chat_socket(ws):
             await speak_ready(final=True)
             answer = filler.strip()
             try:
-                # Stored with the NAOTA_VIEC "giao" block, so a reopened chat still shows the "working in the
-                # background: ..." line under the holding sentence instead of losing it with the screen.
-                await _persist_turn(store, conv_sid, brain, user_message,
-                                    answer + "\n\n" + khoi_viec({"kind": "voice", "status": "giao",
-                                                                 "title": str(ask)[:160]}))
+                # Stored with the NAOTA_VIEC "giao" block, so a reopened chat still shows the
+                # "working in the background: ..." line under the holding sentence instead of losing
+                # it with the screen.
+                await _persist_turn(
+                    store,
+                    conv_sid,
+                    brain,
+                    user_message,
+                    answer
+                    + "\n\n"
+                    + khoi_viec({"kind": "voice", "status": "giao", "title": str(ask)[:160]}),
+                )
             except Exception:
                 pass
             await close_turn(answer, engine_label, engine_model, background=ask)
             voice_brain.note_task_start(conv_sid, ask)
-            # The voice brain rewrites the request itself, so the job is pinned to the language the person spoke.
-            # The task is handed to _nho_viec_nen_giong, which keeps a STRONG reference: asyncio holds only a weak
-            # one to a pending task, and a loose create_task() could be garbage collected mid-run, dying with no
-            # result, no error and no note_task_done (two jobs once hung forever that way).
+            # The voice brain rewrites the request itself, so the job is pinned to the language the
+            # person spoke. The task is handed to _nho_viec_nen_giong, which keeps a STRONG
+            # reference: asyncio holds only a weak one to a pending task, and a loose create_task()
+            # could be garbage collected mid-run, dying with no result, no error and no
+            # note_task_done (two jobs once hung forever that way).
             call_lang = lang_mod.call_language(user_message)
             _nho_viec_nen_giong(conv_sid, asyncio.create_task(_voice_bg_task(ask, conv_sid, brain, call_lang=call_lang)))
 
         async def _voice_bg_task(request, conv_sid, brain, call_lang=""):
-            """A background job handed out by the voice brain: the main brain works on it, then the result is
-            pushed into the chat.
+            """A background job handed out by the voice brain: the main brain works on it, then the
+            result is pushed into the chat.
 
-            Each job runs on its OWN engine key (`voice:<sid>:<id>`), so two jobs asked back to back really run
-            side by side instead of queueing; the request already stands on its own and needs no shared thread.
-            The result goes into the web chat history (push_to_chat), where the voice brain sees it next turn.
+            Each job runs on its OWN engine key (`voice:<sid>:<id>`), so two jobs asked back to back
+            really run side by side instead of queueing; the request already stands on its own and
+            needs no shared thread. The result goes into the web chat history (push_to_chat), where
+            the voice brain sees it next turn.
             """
-            # Every way out MUST report to the chat. An earlier version awaited push_to_chat outside try/finally,
-            # so a cancelled job (brain switched, chat closed) died silently while the owner waited for a result
-            # that never came. There is also a time limit: a hung main brain (a CLI engine that never exits, a
-            # stalled network) used to sit there forever, note_task_done never ran and the queue said "running"
-            # for good. One honest sentence beats endless silence.
+            # Every way out MUST report to the chat. An earlier version awaited push_to_chat outside
+            # try/finally, so a cancelled job (brain switched, chat closed) died silently while the
+            # owner waited for a result that never came. There is also a time limit: a hung main
+            # brain (a CLI engine that never exits, a stalled network) used to sit there forever,
+            # note_task_done never ran and the queue said "running" for good. One honest sentence
+            # beats endless silence.
             #
-            # Each job is also a REAL card on the Tasks page, so it shows while it runs and leaves a trace once it
-            # is done (it used to live only in process memory). The card is created as `running`, which keeps the
-            # orchestrator from ever picking it up again: next_candidate takes only triage/ready, and
-            # reclaim_stale only touches cards with a claim (claim_expires_at > 0), which this one never had.
+            # Each job is also a REAL card on the Tasks page, so it shows while it runs and leaves a
+            # trace once it is done (it used to live only in process memory). The card is created as
+            # `running`, which keeps the orchestrator from ever picking it up again: next_candidate
+            # takes only triage/ready, and reclaim_stale only touches cards with a claim
+            # (claim_expires_at > 0), which this one never had.
             chat_key = f"{WEB_CHAT_PREFIX}{conv_sid}"
             tid = ""
             try:
+                root = _brain_root(brain)
+                card = {"title": str(request)[:160], "intent": str(request)}
                 tid = tasks_feature.store.enqueue(
-                    _brain_root(brain), title=str(request)[:160], intent=str(request),
-                    status="running", created_by="voice",
-                    chat_id=chat_key,
+                    root, **card, status="running", created_by="voice", chat_id=chat_key
                 )
             except Exception as exc:
-                print(f"[voice bg] không tạo được thẻ Việc: {type(exc).__name__}: {exc}", file=sys.stderr)
+                print(
+                    f"[voice bg] không tạo được thẻ Việc: {type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
 
             def close_card(outcome: str, failure: str = "") -> None:
-                """Close the job's card. A failed job leaves it BLOCKED with the reason, never done: a green card
-                for a job that failed would be a lie on screen."""
+                """Close the job's card. A failed job leaves it BLOCKED with the reason, never done:
+                a green card for a job that failed would be a lie on screen."""
                 if not tid:
                     return
                 try:
                     if not failure:
                         tasks_feature.store.complete(tid, "", outcome[:20000])
                         return
-                    tasks_feature.store.block(tid, "", "voice_bg", failure[:2000], result=outcome[:20000])
+                    tasks_feature.store.block(tid, "", "voice_bg", failure[:2000],
+                                              result=outcome[:20000])
                 except Exception as exc:
-                    print(f"[voice bg] không đóng được thẻ Việc: {type(exc).__name__}: {exc}", file=sys.stderr)
+                    print(
+                        f"[voice bg] không đóng được thẻ Việc: {type(exc).__name__}: {exc}",
+                        file=sys.stderr,
+                    )
 
-            # A one-off ENGINE key for this job alone, so two jobs never queue on one engine thread. It is not the
-            # chat's key: the turn stays pinned to the chat being spoken in through `conv_sid`.
+            # A one-off ENGINE key for this job alone, so two jobs never queue on one engine thread.
+            # It is not the chat's key: the turn stays pinned to the chat being spoken in through
+            # `conv_sid`.
             engine_key = f"voice:{conv_sid}:{uuid.uuid4().hex[:8]}"
             running_entry = luot_dang_chay.bat_dau(chat_key, _brain_root(brain))
             empty_note = "(việc nền xong nhưng không có nội dung)"
@@ -27652,15 +28222,20 @@ async def _chat_socket(ws):
                 )
             except asyncio.TimeoutError:
                 minutes = int(VOICE_BG_TIMEOUT // 60)
-                result = (f"Chạy quá {minutes} phút mà chưa xong nên em dừng lại. "
-                          "Anh thử giao lại, hoặc hỏi thẳng ở khung chat để chạy trực tiếp.")
+                result = (
+                    f"Chạy quá {minutes} phút mà chưa xong nên em dừng lại. "
+                    "Anh thử giao lại, hoặc hỏi thẳng ở khung chat để chạy trực tiếp."
+                )
                 card_state["status"] = "timeout"
                 close_card(result, failure="quá hạn giờ")
             except asyncio.CancelledError:
                 voice_brain.note_task_done(conv_sid, request)
                 close_card("", failure="bị dừng giữa chừng")
-                await push_to_chat(conv_sid, "Đã dừng giữa chừng, chưa có kết quả.",
-                                   viec=dict(card_state, status="cancelled"))
+                await push_to_chat(
+                    conv_sid,
+                    "Đã dừng giữa chừng, chưa có kết quả.",
+                    viec=dict(card_state, status="cancelled"),
+                )
                 raise
             except Exception as exc:
                 result = f"Chưa làm được việc này. Lỗi gặp phải: {exc or type(exc).__name__}"
@@ -27671,175 +28246,251 @@ async def _chat_socket(ws):
             finally:
                 voice_brain.note_task_done(conv_sid, request)
                 luot_dang_chay.ket_thuc(running_entry)
-                # The one-off key's in-memory session must go with it: `_TG_SESS` is only cleared when the
-                # Telegram bot restarts, so an afternoon of talking would leave a hundred dead keys, each holding
-                # a CLI engine object.
+                # The one-off key's in-memory session must go with it: `_TG_SESS` is only cleared
+                # when the Telegram bot restarts, so an afternoon of talking would leave a hundred
+                # dead keys, each holding a CLI engine object.
                 _TG_SESS.pop(engine_key, None)
             await push_to_chat(conv_sid, result or empty_note, viec=card_state)
 
         async def _start_steer_turn(conv_sid, texts, brain, ids, after=None, client_ids=()):
-            """Messages the owner typed during a turn that never read them (a one-shot CLI engine, or a turn already
-            writing its final answer) become the next turn of the same chat, once that turn is over. They were stored
-            in the history on arrival, so only the engine receives the wrapped prompt.
+            """Turn what the owner typed while a turn was not listening (a one-shot CLI engine, or
+            a turn already writing its final answer) into the next turn of that chat, once the
+            current one ends. The history got those messages when they arrived, so only the
+            engine sees the wrapped prompt.
 
-            `after` is the job (chat_runtime.ChatJob) of the turn they were typed into. If Stop ended that turn they
-            are not run: the owner asked Naota to stop, not to carry on with what came in meanwhile (the /stop of
-            Telegram and Zalo drops theirs as well). The page hears `steer_dropped`, by steer id, or by `client_ids`
-            for a message that had none, so nothing still claims to run next; the messages stay in the history and
-            can be sent again."""
-            # wait for that turn to end: one look every half second, ten minutes at most
-            idle = False
-            for _poll in range(1200):
-                idle = not _CHAT_RUNTIME.get_job(conv_sid)
-                if idle:
+            `after` is the chat_runtime.ChatJob of the turn they were typed during. When Stop
+            ended it they are dropped, because the owner asked to stop rather than to go on with
+            whatever arrived meanwhile (Telegram and Zalo /stop drop theirs too). The page gets
+            `steer_dropped` with the steer ids, or with `client_ids` for messages that had none,
+            so nothing still says it runs next; the messages remain in the history and can be
+            sent again."""
+            # Check every half second for up to ten minutes until that turn is gone.
+            for _ in range(1200):
+                if not _CHAT_RUNTIME.get_job(conv_sid):
                     break
                 await asyncio.sleep(0.5)
-            if not idle:
+            else:
                 return
             if after is not None and after.stopped:
+                dropped = {
+                    "type": "steer_dropped",
+                    "session_id": conv_sid,
+                    "ids": list(ids or []),
+                    "client_ids": [cid for cid in client_ids if cid],
+                }
                 try:
-                    await _CHAT_RUNTIME.publish({"type": "steer_dropped", "session_id": conv_sid,
-                                                 "ids": list(ids or []),
-                                                 "client_ids": [cid for cid in client_ids if cid]})
-                except Exception:
+                    await _CHAT_RUNTIME.publish(dropped)
+                except Exception:  # noqa: BLE001 - the page may already be gone
                     pass
                 return
             turn_tag = f"chat:{conv_sid[:12]}:{uuid.uuid4().hex[:8]}"
             runtime_trace = _CONTEXT_RUNTIME.start_turn(conv_sid, brain, "dashboard")
-            # The owner wrote these, even when they came in during a turn Naota opened itself: learning counts them.
-            # The flag is read when the task is created, so it is set just around create_task.
+            # These are the owner's own words even inside a turn Naota started, so learning
+            # counts them. The flag is read as the task is created, hence the tight wrap.
             from turn_origin import SELF_STARTED_TURN as _opened_by_naota
+
+            wrapped = steer_inbox.followup_prompt(texts)
+            owner_words = "\n\n".join(texts)
             mark = _opened_by_naota.set(False)
             try:
-                task = asyncio.create_task(run_turn(
-                    conv_sid, steer_inbox.followup_prompt(texts), brain, turn_tag, runtime_trace, False,
-                    user_text="\n\n".join(texts)))
+                task = asyncio.create_task(
+                    run_turn(
+                        conv_sid,
+                        wrapped,
+                        brain,
+                        turn_tag,
+                        runtime_trace,
+                        False,
+                        user_text=owner_words,
+                    )
+                )
             finally:
                 _opened_by_naota.reset(mark)
-            task_id, step_id = (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ("", "")
-            _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, runtime_task_id=task_id, runtime_step_id=step_id)
+            trace_ids = (
+                (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ("", "")
+            )
+            _CHAT_RUNTIME.register_job(
+                conv_sid, task, turn_tag, runtime_task_id=trace_ids[0], runtime_step_id=trace_ids[1]
+            )
+            started = {"type": "steer_turn", "session_id": conv_sid, "ids": list(ids or [])}
             try:
-                await _CHAT_RUNTIME.publish({"type": "steer_turn", "session_id": conv_sid, "ids": list(ids or [])})
-            except Exception:
+                await _CHAT_RUNTIME.publish(started)
+            except Exception:  # noqa: BLE001
                 pass
 
         async def _start_followup_turn(conv_sid, text, brain, do_sau):
-            """The turn that carries on once a background job is done (tien_trinh_nen).
+            """The turn that picks up after a background job finishes (tien_trinh_nen).
 
-            It is an ordinary server chat job, like limit_resume's automatic rerun: every open tab sees it stream, it
-            can be stopped, and its result lands in the session history. A turn the owner is in the middle of goes
-            first (up to 10 minutes of waiting), it is never cut. The opening message is stored as a clearly marked
-            user message, so a reopened chat still shows why Naota spoke again by itself."""
-            # one look every 5 seconds, 120 looks (10 minutes) before giving up
-            idle = False
-            for _poll in range(120):
-                idle = not _CHAT_RUNTIME.get_job(conv_sid)
-                if idle:
+            It is a normal server chat job, like limit_resume's automatic rerun: every open tab
+            watches it stream, it can be stopped, and its result goes into the session history.
+            A turn the owner is in gets to finish first (up to 10 minutes of waiting) and is
+            never cut. Its opening message is saved as a clearly marked user message, so a chat
+            opened later still shows why Naota spoke up on its own."""
+            # One check every 5 seconds, at most 120 of them (10 minutes), then give up.
+            for _ in range(120):
+                if not _CHAT_RUNTIME.get_job(conv_sid):
                     break
                 await asyncio.sleep(5)
-            if not idle:
-                await push_to_chat(conv_sid, "Việc chạy nền đã xong nhưng hội thoại bận quá lâu "
-                                   "nên chưa làm tiếp được. Nhắn \"làm tiếp\" để làm nốt.")
+            else:
+                await push_to_chat(
+                    conv_sid,
+                    "Việc chạy nền đã xong nhưng hội thoại bận quá lâu nên chưa làm tiếp được. "
+                    'Nhắn "làm tiếp" để làm nốt.',
+                )
                 return
             store.append_message(conv_sid, "user", text)
             turn_tag = f"chat:{conv_sid[:12]}:{uuid.uuid4().hex[:8]}"
             _DO_SAU_NOI_TIEP[conv_sid] = int(do_sau or 0)
             runtime_trace = _CONTEXT_RUNTIME.start_turn(conv_sid, brain, "dashboard")
-            # Naota opened this turn, not the owner: self-learning queues it but never starts a batch from it.
+            # Naota started this one, not the owner: self-learning queues it but never opens a
+            # batch because of it.
             from turn_origin import SELF_STARTED_TURN as _opened_by_naota
+
             mark = _opened_by_naota.set(True)
             try:
-                task = asyncio.create_task(run_turn(conv_sid, text, brain, turn_tag, runtime_trace, False))
+                task = asyncio.create_task(
+                    run_turn(conv_sid, text, brain, turn_tag, runtime_trace, False)
+                )
             finally:
                 _opened_by_naota.reset(mark)
-            task_id, step_id = (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ("", "")
-            _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, runtime_task_id=task_id, runtime_step_id=step_id)
+            trace_ids = (
+                (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ("", "")
+            )
+            _CHAT_RUNTIME.register_job(
+                conv_sid, task, turn_tag, runtime_task_id=trace_ids[0], runtime_step_id=trace_ids[1]
+            )
 
-        async def _start_resumed_turn(conv_sid, user_message, brain, attempt, notice,
-                                      user_mid=0, user_text=None):
-            """Run again a turn that hit the subscription's limit (called by limit_resume at the reset time, or when
-            the owner presses "Run again now").
+        async def _start_resumed_turn(
+            conv_sid, user_message, brain, attempt, notice, user_mid=0, user_text=None
+        ):
+            """Rerun a turn that ran into the plan's limit (limit_resume calls this at the reset
+            time, or when the owner presses "Run again now").
 
-            An ordinary server chat job: registered in _CHAT_RUNTIME, so every open tab sees it run, Stop works and
-            the result is stored like any turn. The owner's message is already in the history from the first try and
-            is NOT written again; only the "out of quota" line is taken off the end, so the history does not stop on
-            an assistant line."""
+            A normal server chat job: it is registered in _CHAT_RUNTIME, so every open tab
+            watches it, Stop works and the result is saved like any other turn. The owner's
+            message is already in the history from the first attempt and is NOT added again;
+            only the trailing "out of quota" line is removed, so the history does not end on an
+            assistant line."""
             if _CHAT_RUNTIME.get_job(conv_sid):
-                return          # the chat is busy (a new message just came in): no cutting in
+                # Something else is running (a new message just arrived): do not barge in.
+                return
             try:
                 store.pop_last_message(conv_sid, "assistant", notice)
             except Exception as exc:
                 print(f"[limit resume] {type(exc).__name__}: {exc}", file=sys.stderr)
             turn_tag = f"chat:{conv_sid[:12]}:{uuid.uuid4().hex[:8]}"
             runtime_trace = _CONTEXT_RUNTIME.start_turn(conv_sid, brain, "dashboard")
-            attempt_no = int(attempt or 0)
-            await send_raw({"type": "resume", "session_id": conv_sid, "state": "running", "attempt": attempt_no})
-            # The original message id goes along, so the rerun sets no second goal (goals are unique per message).
-            # A rerun at the plan's reset or after a restart is not the owner writing: no learning batch from it.
+            rerun_no = int(attempt or 0)
+            await send_raw(
+                {"type": "resume", "session_id": conv_sid, "state": "running", "attempt": rerun_no}
+            )
+            # The first message id travels along, so no second goal is set (one goal per
+            # message). A rerun at the plan's reset or after a restart is not the owner typing,
+            # so it never opens a learning batch either.
             from turn_origin import SELF_STARTED_TURN as _opened_by_naota
+
             mark = _opened_by_naota.set(True)
             try:
-                task = asyncio.create_task(run_turn(
-                    conv_sid, user_message, brain, turn_tag, runtime_trace, False,
-                    resume_attempt=attempt_no, user_mid=user_mid, user_text=user_text))
+                task = asyncio.create_task(
+                    run_turn(
+                        conv_sid,
+                        user_message,
+                        brain,
+                        turn_tag,
+                        runtime_trace,
+                        False,
+                        resume_attempt=rerun_no,
+                        user_mid=user_mid,
+                        user_text=user_text,
+                    )
+                )
             finally:
                 _opened_by_naota.reset(mark)
-            task_id, step_id = (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ("", "")
-            _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, runtime_task_id=task_id, runtime_step_id=step_id)
+            trace_ids = (
+                (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ("", "")
+            )
+            _CHAT_RUNTIME.register_job(
+                conv_sid, task, turn_tag, runtime_task_id=trace_ids[0], runtime_step_id=trace_ids[1]
+            )
 
         async def _resume_cut_turns():
-            """Answer again the chat turns the last restart cut short (owner, 16/11/2026: "việc nào đang dang dở kể cả
-            ở cộng sự, ở chat ... khởi động lại server sau khi update cũng phải khởi động lại").
+            """Answer once more the chat turns that the last restart interrupted (owner,
+            16/11/2026: "việc nào đang dang dở kể cả ở cộng sự, ở chat ... khởi động lại server
+            sau khi update cũng phải khởi động lại").
 
-            It runs when a page connects, since a chat turn is made of this handler's closures: the first page back
-            after a restart (the dashboard reloads itself after an update) takes every cut turn, once. A turn runs
-            again only while its question is still the chat's last message, and NOT when it had already acted outside
-            (sent, posted, ordered) or restarts have cut it turn_ledger.MAX_RESUMES times; then the chat gets one
-            stored line saying why."""
+            A chat turn is built from this handler's closures, so this runs when a page
+            connects: the first page to come back after a restart (the dashboard reloads by
+            itself after an update) takes all the cut turns, once. A turn runs again only while
+            its question is still the last message of the chat, and NOT when it had already done
+            something outside (sent, posted, ordered) or restarts have cut it
+            turn_ledger.MAX_RESUMES times; in those cases the chat gets one saved line with the
+            reason."""
+
             def reason_to_hold(row):
-                # "" when the turn may run again, else the line the chat keeps instead
+                # "" lets the turn run again; anything else is the line the chat keeps instead.
                 if row["acted"]:
                     return localefmt.chu(
-                        "Máy chủ khởi động lại khi Naota đang làm dở câu này, và lượt đó đã làm một việc ra ngoài "
-                        "(gửi, đăng, tạo...). Naota không tự chạy lại để tránh làm trùng. Nhắn \"làm tiếp\" nếu "
-                        "bạn muốn Naota làm nốt.",
-                        "The server restarted while Naota was in the middle of this, and that turn had already done "
-                        "something outside (sent, posted, created...). Naota did not run it again so nothing "
-                        "happens twice. Say \"continue\" if you want Naota to finish.")
-                if int(row["resumes"] or 0) >= turn_ledger.MAX_RESUMES:
-                    return localefmt.chu(
-                        "Máy chủ đã khởi động lại nhiều lần khi đang trả lời câu này nên Naota dừng tự chạy lại. "
-                        "Gửi lại câu hỏi khi máy chủ đã ổn.",
-                        "The server restarted several times while answering this, so Naota stopped running it "
-                        "again. Send the question again once the server is steady.")
-                return ""
+                        "Máy chủ khởi động lại khi Naota đang làm dở câu này, và lượt đó đã làm "
+                        "một việc ra ngoài (gửi, đăng, tạo...). Naota không tự chạy lại để tránh "
+                        'làm trùng. Nhắn "làm tiếp" nếu bạn muốn Naota làm nốt.',
+                        "The server restarted while Naota was in the middle of this, and that turn "
+                        "had already done something outside (sent, posted, created...). Naota did "
+                        'not run it again so nothing happens twice. Say "continue" if you want '
+                        "Naota to finish.",
+                    )
+                if int(row["resumes"] or 0) < turn_ledger.MAX_RESUMES:
+                    return ""
+                return localefmt.chu(
+                    "Máy chủ đã khởi động lại nhiều lần khi đang trả lời câu này nên Naota dừng tự "
+                    "chạy lại. Gửi lại câu hỏi khi máy chủ đã ổn.",
+                    "The server restarted several times while answering this, so Naota stopped "
+                    "running it again. Send the question again once the server is steady.",
+                )
+
+            async def still_waiting(row):
+                # The cut question must still close the chat, and nothing may be running there.
+                sid = row["session_id"]
+                try:
+                    messages = await asyncio.to_thread(store.get_messages, sid) or []
+                except Exception:  # noqa: BLE001 - the chat is gone
+                    messages = []
+                last = messages[-1] if messages else {}
+                return bool(
+                    turn_ledger.resume_on()
+                    and row["user_mid"]
+                    and last.get("role") == "user"
+                    and int(last.get("id") or 0) == int(row["user_mid"])
+                    and not _CHAT_RUNTIME.get_job(sid)
+                )
 
             for row in turn_ledger.take_cut():
                 sid = row["session_id"]
-                try:
-                    history = await asyncio.to_thread(store.get_messages, sid) or []
-                except Exception:  # noqa: BLE001 - the chat no longer exists
-                    history = []
-                newest = history[-1] if history else {}
-                still_open = (turn_ledger.resume_on() and row["user_mid"] and newest.get("role") == "user"
-                              and int(newest.get("id") or 0) == int(row["user_mid"])
-                              and not _CHAT_RUNTIME.get_job(sid))
-                if not still_open:
+                if not await still_waiting(row):
                     turn_ledger.drop(sid)
                     continue
-                held = reason_to_hold(row)
-                if held:
+                held_line = reason_to_hold(row)
+                if held_line:
                     turn_ledger.drop(sid)
-                    _persist_limit_notice(store, sid, row["user_message"], held)
-                    await send_raw({"type": "system", "session_id": sid, "content": held})
+                    _persist_limit_notice(store, sid, row["user_message"], held_line)
+                    await send_raw({"type": "system", "session_id": sid, "content": held_line})
                     continue
-                await send_raw({"type": "system", "session_id": sid, "content": localefmt.chu(
+                restarted = localefmt.chu(
                     "Máy chủ vừa khởi động lại. Naota trả lời lại câu đang dở.",
-                    "The server just restarted. Naota is answering the question it was on again.")})
-                # Back on disk until this run ends; the same question keeps counting its restarts.
+                    "The server just restarted. Naota is answering the question it was on again.",
+                )
+                await send_raw({"type": "system", "session_id": sid, "content": restarted})
+                # Back on disk until this run is over, so the same question keeps counting its
+                # restarts.
                 turn_ledger.begin(sid, int(row["user_mid"]), row["user_message"], row["user_text"], row["brain"])
-                await _start_resumed_turn(sid, row["user_message"], row["brain"], 0, None,
-                                          user_mid=int(row["user_mid"]), user_text=row["user_text"])
+                await _start_resumed_turn(
+                    sid,
+                    row["user_message"],
+                    row["brain"],
+                    0,
+                    None,
+                    user_mid=int(row["user_mid"]),
+                    user_text=row["user_text"],
+                )
 
         try:
             await _resume_cut_turns()
@@ -27854,46 +28505,55 @@ async def _chat_socket(ws):
                 continue
             if not isinstance(payload, dict):
                 continue
-            # A single message that fails must not take the socket with it. An error here once ended this handler:
-            # the socket closed, the page reconnected, its `hello` resent the unconfirmed message, the same error
-            # closed it again every 3 seconds, and the held message outlived F5 and restarts in localStorage, so
-            # the page showed "Mất kết nối tới máy chủ" for hours. Now the failure is logged, the page is told the
-            # message was not taken, and the socket goes on serving everything else.
+            # A single message that fails must not take the socket with it. An error here once ended
+            # this handler: the socket closed, the page reconnected, its `hello` resent the
+            # unconfirmed message, the same error closed it again every 3 seconds, and the held
+            # message outlived F5 and restarts in localStorage, so the page showed "Mất kết nối tới
+            # máy chủ" for hours. Now the failure is logged, the page is told the message was not
+            # taken, and the socket goes on serving everything else.
             try:
                 action = payload.get("action")
                 if action == "reset":
-                    continue                        # the page manages its own chats; reset stops no turn any more
+                    continue  # the page manages its own chats; reset stops no turn any more
                 if action == "typing":
-                    # The owner started typing: reopen this chat's engine process if it was closed for idling, so the
-                    # message lands on a warm one (warm_pool.prewarm, within the same budget).
+                    # The owner started typing: reopen this chat's engine process if it was closed
+                    # for idling, so the message lands on a warm one (warm_pool.prewarm, within the
+                    # same budget).
                     warm_pool.POOL.prewarm(str(payload.get("session_id") or ""))
                     continue
                 if action == "ping":
-                    # The page asks "still alive?" after a quiet spell. A socket that died without closing sends no
-                    # pong, so the page drops it and reconnects (_checkSocket in app.js).
+                    # The page asks "still alive?" after a quiet spell. A socket that died without
+                    # closing sends no pong, so the page drops it and reconnects (_checkSocket in
+                    # app.js).
                     await send_client({"type": "pong"})
                     continue
                 if action == "stop":
                     chat_sid = payload.get("session_id") or ""
                     job_tag = await _stop_web_chat(chat_sid)
                     if job_tag:
-                        cancel_all(job_tag)     # end the engine subprocess of exactly that turn
+                        cancel_all(job_tag)  # end the engine subprocess of exactly that turn
                     continue
                 if action == "ui_result":
-                    # The dashboard finished (or refused) a `ui_action` sent by the naota_ui tool. Resolving the future
-                    # waiting in ui_bridge lets the tool answer the model within the same turn.
-                    ui_bridge.resolve(str(payload.get("id") or ""), bool(payload.get("ok")),
-                                      str(payload.get("detail") or ""), skipped=bool(payload.get("skipped")))
+                    # The dashboard finished (or refused) a `ui_action` sent by the naota_ui tool.
+                    # Resolving the future waiting in ui_bridge lets the tool answer the model
+                    # within the same turn.
+                    ui_bridge.resolve(
+                        str(payload.get("id") or ""),
+                        bool(payload.get("ok")),
+                        str(payload.get("detail") or ""),
+                        skipped=bool(payload.get("skipped")),
+                    )
                     continue
                 if action == "steer":
-                    # Typed while this chat's turn is still running (steer_inbox.py). It is stored right away as the
-                    # owner's message; the running turn reads it at its next step, or it runs once the turn is over.
+                    # Typed while this chat's turn is still running (steer_inbox.py). It is stored
+                    # right away as the owner's message; the running turn reads it at its next step,
+                    # or it runs once the turn is over.
                     chat_sid = str(payload.get("session_id") or "").strip()
-                    steer_text = str(payload.get("message") or "").strip()[:steer_inbox.MAX_CHARS]
+                    steer_text = str(payload.get("message") or "").strip()[: steer_inbox.MAX_CHARS]
                     page_ref = str(payload.get("client_id") or "")[:40]
-                    # 2026-11-16: typed while a /goal runs. The goal carries on: its round reads the message, or the
-                    # dashboard folds it into the next round. It never becomes a turn of its own ("goal" mode), which
-                    # would race that next round.
+                    # 2026-11-16: typed while a /goal runs. The goal carries on: its round reads the
+                    # message, or the dashboard folds it into the next round. It never becomes a
+                    # turn of its own ("goal" mode), which would race that next round.
                     wants_goal = bool(payload.get("goal"))
                     chat_row = store.get_session(chat_sid) if chat_sid else None
                     if not chat_row or not steer_text:
@@ -27902,63 +28562,110 @@ async def _chat_socket(ws):
                     queued = steer_inbox.INBOX.put(chat_sid, steer_text, goal=wants_goal)
                     steer_id = queued["id"] if queued else 0
                     if queued:
-                        mode = "live" if steer_inbox.INBOX.live(chat_sid) else ("goal" if wants_goal else "after")
+                        mode = (
+                            "live"
+                            if steer_inbox.INBOX.live(chat_sid)
+                            else ("goal" if wants_goal else "after")
+                        )
                     elif wants_goal:
                         mode = "goal"
                     else:
-                        # The turn just ended (or too many are waiting): this message is its own next turn, unless
-                        # Stop ends the turn it waits behind (`after`, see _start_steer_turn).
+                        # The turn just ended (or too many are waiting): this message is its own
+                        # next turn, unless Stop ends the turn it waits behind (`after`, see
+                        # _start_steer_turn).
                         mode = "after"
-                        asyncio.create_task(_start_steer_turn(chat_sid, [steer_text], chat_row.get("brain") or "brain",
-                                                              [], after=_CHAT_RUNTIME.get_job(chat_sid),
-                                                              client_ids=[page_ref]))
-                    await send_client({"type": "steer_ack", "session_id": chat_sid, "client_id": page_ref,
-                                       "steer_id": steer_id, "mode": mode})
+                        asyncio.create_task(
+                            _start_steer_turn(
+                                chat_sid,
+                                [steer_text],
+                                chat_row.get("brain") or "brain",
+                                [],
+                                after=_CHAT_RUNTIME.get_job(chat_sid),
+                                client_ids=[page_ref],
+                            )
+                        )
+                    await send_client(
+                        {
+                            "type": "steer_ack",
+                            "session_id": chat_sid,
+                            "client_id": page_ref,
+                            "steer_id": steer_id,
+                            "mode": mode,
+                        }
+                    )
                     continue
                 if action == "wf_resume":
-                    # The Approve button in the right column of the Partners page: the waiting run goes on, and its
-                    # result comes back to the same chat.
+                    # The Approve button in the right column of the Partners page: the waiting run
+                    # goes on, and its result comes back to the same chat.
                     chat_sid = str(payload.get("session_id") or "")
                     chat_row = store.get_session(chat_sid) or {}
                     persona = workflow_chat.persona_cua_phien(chat_row)
                     refusal = None
                     if not (persona and persona[0] == "workflow"):
-                        refusal = localefmt.chu("Phiên này không phải phiên quy trình.",
-                                                "This session is not a workflow session.")
+                        refusal = localefmt.chu(
+                            "Phiên này không phải phiên quy trình.",
+                            "This session is not a workflow session.",
+                        )
                     elif _CHAT_RUNTIME.get_job(chat_sid):
-                        refusal = localefmt.chu("Quy trình đang chạy, đợi xong đã.",
-                                                "The workflow is running, wait for it to finish.")
+                        refusal = localefmt.chu(
+                            "Quy trình đang chạy, đợi xong đã.",
+                            "The workflow is running, wait for it to finish.",
+                        )
                     if refusal:
-                        await send_raw({"type": "error", "session_id": chat_sid, "content": refusal})
+                        await send_raw(
+                            {"type": "error", "session_id": chat_sid, "content": refusal}
+                        )
                         continue
                     node = str(payload.get("node") or "")
-                    approval = f"Đã duyệt bước \"{node}\"."
+                    approval = f'Đã duyệt bước "{node}".'
                     store.append_message(chat_sid, "user", approval)
                     run_brain = chat_row.get("brain") or payload.get("brain") or "brain"
                     job_tag = f"chat:{chat_sid[:12]}:{uuid.uuid4().hex[:8]}"
                     trace = _CONTEXT_RUNTIME.start_turn(chat_sid, run_brain, "dashboard")
-                    waiting = {"task_id": str(payload.get("task_id") or ""), "node": node,
-                               "code": str(payload.get("code") or "")}
-                    task = asyncio.create_task(run_workflow_turn(
-                        chat_sid, approval, run_brain, job_tag, trace, persona[1], resume=waiting))
-                    _CHAT_RUNTIME.register_job(chat_sid, task, job_tag,
-                                               runtime_task_id=trace.task_id if trace else "",
-                                               runtime_step_id=trace.step_id if trace else "")
+                    waiting = {
+                        "task_id": str(payload.get("task_id") or ""),
+                        "node": node,
+                        "code": str(payload.get("code") or ""),
+                    }
+                    task = asyncio.create_task(
+                        run_workflow_turn(
+                            chat_sid,
+                            approval,
+                            run_brain,
+                            job_tag,
+                            trace,
+                            persona[1],
+                            resume=waiting,
+                        )
+                    )
+                    _CHAT_RUNTIME.register_job(
+                        chat_sid,
+                        task,
+                        job_tag,
+                        runtime_task_id=trace.task_id if trace else "",
+                        runtime_step_id=trace.step_id if trace else "",
+                    )
                     continue
                 if action == "resume_now":
                     # "Run again now" on an out-of-quota card: no waiting for the reset time.
                     chat_sid = payload.get("session_id") or ""
                     if _CHAT_RUNTIME.get_job(chat_sid):
-                        await send_raw({"type": "error", "session_id": chat_sid,
-                                        "content": localefmt.chu(
-                                            "Phiên này đang trả lời - đợi lượt hiện tại xong đã.",
-                                            "This session is still answering - wait for the current turn to finish.")})
+                        await send_raw(
+                            {
+                                "type": "error",
+                                "session_id": chat_sid,
+                                "content": localefmt.chu(
+                                    "Phiên này đang trả lời - đợi lượt hiện tại xong đã.",
+                                    "This session is still answering - wait for the current turn to finish.",
+                                ),
+                            }
+                        )
                     elif not await limit_resume.REGISTRY.run_now(chat_sid):
                         await send_raw({"type": "resume", "session_id": chat_sid, "state": "gone"})
                     continue
                 if action == "resume_auto":
-                    # The "resume when the limit resets" box: changes the waiting item AND becomes the default for
-                    # later ones, like the box of the same name in Claude Code.
+                    # The "resume when the limit resets" box: changes the waiting item AND becomes
+                    # the default for later ones, like the box of the same name in Claude Code.
                     chat_sid = payload.get("session_id") or ""
                     enabled = bool(payload.get("enabled"))
                     try:
@@ -27969,45 +28676,71 @@ async def _chat_socket(ws):
                         print(f"[resume_auto] {type(exc).__name__}: {exc}", file=sys.stderr)
                     item = limit_resume.REGISTRY.set_auto(chat_sid, enabled)
                     if item:
-                        await send_raw({"type": "resume", "state": "scheduled" if item.auto else "off",
-                                        **item.payload()})
+                        await send_raw(
+                            {
+                                "type": "resume",
+                                "state": "scheduled" if item.auto else "off",
+                                **item.payload(),
+                            }
+                        )
                     continue
                 answer_receipt = None
                 if action == "voice_answer":
-                    # the page asks for the answer to an utterance already stored: it runs as that message
+                    # the page asks for the answer to an utterance already stored: it runs as that
+                    # message
                     chat_sid = str(payload.get("session_id") or "")
                     if _CHAT_RUNTIME.get_job(chat_sid):
-                        await send_client({"type":"voice_busy", "session_id":chat_sid})
+                        await send_client({"type": "voice_busy", "session_id": chat_sid})
                         continue
-                    answer_receipt = voice_turn_protocol.request_answer(store, chat_sid, payload.get("message_id"))
+                    answer_receipt = voice_turn_protocol.request_answer(
+                        store, chat_sid, payload.get("message_id")
+                    )
                     if not answer_receipt:
-                        await send_client({"type":"voice_answer_unavailable", "session_id":chat_sid})
+                        await send_client(
+                            {"type": "voice_answer_unavailable", "session_id": chat_sid}
+                        )
                         continue
-                    payload.update(message=answer_receipt["content"], utterance_id=answer_receipt["utterance_id"],
-                                   voice=True)
+                    payload.update(
+                        message=answer_receipt["content"],
+                        utterance_id=answer_receipt["utterance_id"],
+                        voice=True,
+                    )
                 user_message = payload.get("message", "").strip()
                 if not user_message:
                     continue
-                # A message typed on the phone just before the app was swiped away used to vanish from the chat and
-                # from History: it went into a socket the phone had already let die. The page now keeps every typed
-                # message until `chat_ack` returns and resends it on the next socket; this id makes the resend land
-                # only once (the turn never runs twice), here and after a server restart.
+                # A message typed on the phone just before the app was swiped away used to vanish
+                # from the chat and from History: it went into a socket the phone had already let
+                # die. The page now keeps every typed message until `chat_ack` returns and resends
+                # it on the next socket; this id makes the resend land only once (the turn never
+                # runs twice), here and after a server restart.
                 client_msg = str(payload.get("client_msg_id") or "").strip()[:64]
                 claimed_sid = str(payload.get("session_id") or "")
-                if client_msg and claimed_sid and store.message_by_client_id(claimed_sid, client_msg):
-                    await send_client({"type": "chat_ack", "session_id": claimed_sid, "client_msg_id": client_msg,
-                                       "dup": True, "running": bool(_CHAT_RUNTIME.get_job(claimed_sid))})
+                if (
+                    client_msg
+                    and claimed_sid
+                    and store.message_by_client_id(claimed_sid, client_msg)
+                ):
+                    await send_client(
+                        {
+                            "type": "chat_ack",
+                            "session_id": claimed_sid,
+                            "client_msg_id": client_msg,
+                            "dup": True,
+                            "running": bool(_CHAT_RUNTIME.get_job(claimed_sid)),
+                        }
+                    )
                     continue
                 heard_raw = str(payload.get("voice_text") or user_message).strip()
                 brain = payload.get("brain", "brain")
                 settings = cfgmod.read_settings()
                 mcfg = settings.get("model", {})
-                # From the MIC: misheard NAMES ("Nauta", "Nota", "Nau ta" -> "Naota", plus the owner's own words)
-                # are fixed BEFORE storing, by nghe_sua's deterministic sound matching, not by an AI or a second
-                # STT. Removing this layer together with the block on AI rewrites once made Naota reply "anh nói là
-                # Nauta". It never touches negations, numbers or commands (PROTECTED_WORDS) or a third person's
-                # name, and the bubble shows the raw words too, so nothing changes silently. It is idempotent, so a
-                # resend with the same utterance_id still matches its receipt.
+                # From the MIC: misheard NAMES ("Nauta", "Nota", "Nau ta" -> "Naota", plus the
+                # owner's own words) are fixed BEFORE storing, by nghe_sua's deterministic sound
+                # matching, not by an AI or a second STT. Removing this layer together with the
+                # block on AI rewrites once made Naota reply "anh nói là Nauta". It never touches
+                # negations, numbers or commands (PROTECTED_WORDS) or a third person's name, and the
+                # bubble shows the raw words too, so nothing changes silently. It is idempotent, so
+                # a resend with the same utterance_id still matches its receipt.
                 raw_speech = ""
                 if payload.get("voice_input", payload.get("voice")):
                     try:
@@ -28018,19 +28751,30 @@ async def _chat_socket(ws):
                             raw_speech, user_message = speech, ui_block + fixed
                             heard_raw = nghe_sua.sua(heard_raw, vocabulary)
                     except Exception as exc:
-                        print(f"[voice nghe_sua] lỗi, giữ nguyên câu: {type(exc).__name__}", file=sys.stderr)
-                # A chat with its own pinned model takes engine_label from its EFFECTIVE provider, not the global
-                # default: a wrong label makes clear_native_threads drop the wrong native thread, or none.
+                        print(
+                            f"[voice nghe_sua] lỗi, giữ nguyên câu: {type(exc).__name__}",
+                            file=sys.stderr,
+                        )
+                # A chat with its own pinned model takes engine_label from its EFFECTIVE provider,
+                # not the global default: a wrong label makes clear_native_threads drop the wrong
+                # native thread, or none.
                 session_row = store.get_session(payload.get("session_id") or "") or {}
-                # A chat belongs to ONE brain. A turn in a chat of brain B, sent while brain A is picked on screen
-                # (opened from the bell, a link, another tab), runs on B: B's memory, files and tools. The page is
-                # told, so it can say so and switch.
-                if session_row.get("brain") and not _cung_brain(str(session_row["brain"]), _brain_key(brain)):
+                # A chat belongs to ONE brain. A turn in a chat of brain B, sent while brain A is
+                # picked on screen (opened from the bell, a link, another tab), runs on B: B's
+                # memory, files and tools. The page is told, so it can say so and switch.
+                if session_row.get("brain") and not _cung_brain(
+                    str(session_row["brain"]), _brain_key(brain)
+                ):
                     brain = str(session_row["brain"])
                     try:
-                        await send_client({"type": "brain_follow", "session_id": session_row.get("id") or "",
-                                           "brain_ui": _brain_ui_value(brain),
-                                           "brain_name": brain_label.display(_brain_root(brain))})
+                        await send_client(
+                            {
+                                "type": "brain_follow",
+                                "session_id": session_row.get("id") or "",
+                                "brain_ui": _brain_ui_value(brain),
+                                "brain_name": brain_label.display(_brain_root(brain)),
+                            }
+                        )
                     except Exception:
                         pass
                 prov, kind, api_key, api_model = _chat_provider_for_session(mcfg, session_row)
@@ -28043,144 +28787,246 @@ async def _chat_socket(ws):
                 else:
                     engine_label = "cli"
                 conv_sid = store.get_or_create(
-                    payload.get("session_id"), brain=_brain_key(brain), engine=engine_label,
-                    model=(api_model or mcfg.get("claude_model")))
+                    payload.get("session_id"),
+                    brain=_brain_key(brain),
+                    engine=engine_label,
+                    model=(api_model or mcfg.get("claude_model")),
+                )
                 if payload.get("voice") and payload.get("utterance_id") and not answer_receipt:
-                    # the same utterance came again: confirm it, or refuse a different transcript under its id
+                    # the same utterance came again: confirm it, or refuse a different transcript
+                    # under its id
                     utterance_id = str(payload["utterance_id"])
                     earlier = voice_turn_protocol.lookup(store, conv_sid, utterance_id)
                     if earlier:
-                        if earlier['content'] == heard_raw:
-                            await send_client({"type":"voice_receipt", **earlier,
-                                               "running":bool(_CHAT_RUNTIME.get_job(conv_sid))})
+                        if earlier["content"] == heard_raw:
+                            await send_client(
+                                {
+                                    "type": "voice_receipt",
+                                    **earlier,
+                                    "running": bool(_CHAT_RUNTIME.get_job(conv_sid)),
+                                }
+                            )
                         else:
-                            await send_client({"type":"voice_commit_error", "session_id":conv_sid,
-                                               "utterance_id":utterance_id, "content":"Utterance transcript conflict"})
+                            await send_client(
+                                {
+                                    "type": "voice_commit_error",
+                                    "session_id": conv_sid,
+                                    "utterance_id": utterance_id,
+                                    "content": "Utterance transcript conflict",
+                                }
+                            )
                         continue
-                # STAMP the model from the first message: every turn makes the chat's pin equal the model this turn
-                # REALLY runs on. That covers three cases at once: a new or never-pinned chat gets the effective model
-                # (a later change of the global default no longer flips a chat in progress); a broken pin (its
-                # provider lost its key and fell back to the default) is replaced by the real one, so the model bar
-                # stops showing a dead pin; a healthy pin resolves to itself and nothing is written. A turn running on
-                # a fallback only because a card RESTS (out of quota, signed out) must not swap the owner's pin for
-                # the fallback model; `_pin_to_stamp` keeps the pin then.
+                # STAMP the model from the first message: every turn makes the chat's pin equal the
+                # model this turn REALLY runs on. That covers three cases at once: a new or
+                # never-pinned chat gets the effective model (a later change of the global default
+                # no longer flips a chat in progress); a broken pin (its provider lost its key and
+                # fell back to the default) is replaced by the real one, so the model bar stops
+                # showing a dead pin; a healthy pin resolves to itself and nothing is written. A
+                # turn running on a fallback only because a card RESTS (out of quota, signed out)
+                # must not swap the owner's pin for the fallback model; `_pin_to_stamp` keeps the
+                # pin then.
                 try:
                     pin_stamp = _pin_to_stamp(mcfg, session_row, prov, api_model)
                     if pin_stamp:
                         store.set_pinned_model(conv_sid, *pin_stamp)
                 except Exception:
                     pass
-                # A brain switch mid-chat makes the native thread of EVERY engine other than this turn's stale at
-                # once, because it will not contain the turn about to happen. Resuming it later leaves that engine
-                # blind to the part in between, and it answers off topic (seen for real). The session store owns the
-                # rule (sessions.py), so an engine that keeps threads is added there, not with one more clear here.
+                # A brain switch mid-chat makes the native thread of EVERY engine other than this
+                # turn's stale at once, because it will not contain the turn about to happen.
+                # Resuming it later leaves that engine blind to the part in between, and it answers
+                # off topic (seen for real). The session store owns the rule (sessions.py), so an
+                # engine that keeps threads is added there, not with one more clear here.
                 cleared_threads = store.clear_native_threads(conv_sid, keep=engine_label)
                 if cleared_threads:
-                    print(f"[chat] đổi engine sang {engine_label!r}, dọn mạch stale: "
-                          f"{', '.join(cleared_threads)}", file=sys.stderr)
+                    print(
+                        f"[chat] đổi engine sang {engine_label!r}, dọn mạch stale: "
+                        f"{', '.join(cleared_threads)}",
+                        file=sys.stderr,
+                    )
                 if _CHAT_RUNTIME.get_job(conv_sid):
                     if payload.get("voice") and payload.get("utterance_id"):
-                        await send_client({"type":"voice_busy", "session_id":conv_sid, "utterance_id":str(payload["utterance_id"])})
+                        await send_client(
+                            {
+                                "type": "voice_busy",
+                                "session_id": conv_sid,
+                                "utterance_id": str(payload["utterance_id"]),
+                            }
+                        )
                         continue
                     if client_msg:
                         # answered with the error below, so the page stops holding it for a resend
-                        await send_client({"type": "chat_ack", "session_id": conv_sid, "client_msg_id": client_msg,
-                                           "dup": False, "rejected": True})
-                    await send_raw({"type": "error", "content": localefmt.chu(
-                        "Phiên này đang trả lời - đợi lượt hiện tại xong đã.",
-                        "This session is still answering - wait for the current turn to finish."),
-                        "session_id": conv_sid})
+                        await send_client(
+                            {
+                                "type": "chat_ack",
+                                "session_id": conv_sid,
+                                "client_msg_id": client_msg,
+                                "dup": False,
+                                "rejected": True,
+                            }
+                        )
+                    await send_raw(
+                        {
+                            "type": "error",
+                            "content": localefmt.chu(
+                                "Phiên này đang trả lời - đợi lượt hiện tại xong đã.",
+                                "This session is still answering - wait for the current turn to finish.",
+                            ),
+                            "session_id": conv_sid,
+                        }
+                    )
                     continue
-                # A new message replaces a question waiting for its quota: drop the scheduled rerun, or two turns
-                # would collide in one chat. To ask the old question again, the owner presses "Gửi lại" on it.
+                # A new message replaces a question waiting for its quota: drop the scheduled rerun,
+                # or two turns would collide in one chat. To ask the old question again, the owner
+                # presses "Gửi lại" on it.
                 if limit_resume.REGISTRY.cancel(conv_sid):
                     await send_raw({"type": "resume", "session_id": conv_sid, "state": "cancelled"})
                 voice_receipt = None
-                # Row id of the owner's message in the session store (Resonance M2): the turn's goal is unique per id.
+                # Row id of the owner's message in the session store (Resonance M2): the turn's goal
+                # is unique per id.
                 stored_mid = 0
                 utterance = str(payload.get("utterance_id") or "") if payload.get("voice") else ""
                 if not utterance:
                     if client_msg and store.message_by_client_id(conv_sid, client_msg):
-                        # The same message arrived on another socket while this one was getting ready (no await sits
-                        # between this check and the insert below, so only one copy gets through).
-                        await send_client({"type": "chat_ack", "session_id": conv_sid, "client_msg_id": client_msg,
-                                           "dup": True, "running": bool(_CHAT_RUNTIME.get_job(conv_sid))})
+                        # The same message arrived on another socket while this one was getting
+                        # ready (no await sits between this check and the insert below, so only one
+                        # copy gets through).
+                        await send_client(
+                            {
+                                "type": "chat_ack",
+                                "session_id": conv_sid,
+                                "client_msg_id": client_msg,
+                                "dup": True,
+                                "running": bool(_CHAT_RUNTIME.get_job(conv_sid)),
+                            }
+                        )
                         continue
                     stored_mid = store.append_message(conv_sid, "user", user_message, client_msg_id=client_msg or None)
                     if client_msg:
-                        await send_client({"type": "chat_ack", "session_id": conv_sid, "client_msg_id": client_msg,
-                                           "dup": False})
+                        await send_client(
+                            {
+                                "type": "chat_ack",
+                                "session_id": conv_sid,
+                                "client_msg_id": client_msg,
+                                "dup": False,
+                            }
+                        )
                 else:
                     try:
                         receipt = answer_receipt or voice_turn_protocol.commit(
-                            store, conv_sid, utterance, heard_raw,
-                            str(payload.get("response_policy") or "auto"), payload.get("continuation_of"))
+                            store,
+                            conv_sid,
+                            utterance,
+                            heard_raw,
+                            str(payload.get("response_policy") or "auto"),
+                            payload.get("continuation_of"),
+                        )
                     except ValueError as exc:
-                        await send_client({"type":"voice_commit_error", "session_id":conv_sid,
-                                           "utterance_id":utterance, "content":str(exc)})
+                        await send_client(
+                            {
+                                "type": "voice_commit_error",
+                                "session_id": conv_sid,
+                                "utterance_id": utterance,
+                                "content": str(exc),
+                            }
+                        )
                         continue
                     answer_requested = bool(answer_receipt) or bool(receipt.get("answer_requested"))
-                    voice_receipt = {"type":"voice_receipt", **receipt, "utterance_id":utterance,
-                                     "session_id":conv_sid, "answer_requested": answer_requested}
+                    voice_receipt = {
+                        "type": "voice_receipt",
+                        **receipt,
+                        "utterance_id": utterance,
+                        "session_id": conv_sid,
+                        "answer_requested": answer_requested,
+                    }
                     # a repeat, or speech meant only to be acknowledged: confirm it and run nothing
-                    if not answer_receipt and (not receipt["created"] or receipt["response_policy"] == "ack_only"):
+                    if not answer_receipt and (
+                        not receipt["created"] or receipt["response_policy"] == "ack_only"
+                    ):
                         await send_client(voice_receipt)
                         continue
                     stored_mid = int(receipt.get("message_id") or 0)
-                # The bubble still shows the hearing's raw words: send the sentence with fixed names, so the owner
-                # sees what Naota understood, with the raw words small below it.
+                # The bubble still shows the hearing's raw words: send the sentence with fixed
+                # names, so the owner sees what Naota understood, with the raw words small below it.
                 if raw_speech:
-                    await send_raw({"type": "user_text", "session_id": conv_sid,
-                                    "text": nghe_sua.split_ui_context(user_message)[1],
-                                    "raw": raw_speech,
-                                    "voice_turn_id": str(payload.get("voice_turn_id") or "")})
+                    await send_raw(
+                        {
+                            "type": "user_text",
+                            "session_id": conv_sid,
+                            "text": nghe_sua.split_ui_context(user_message)[1],
+                            "raw": raw_speech,
+                            "voice_turn_id": str(payload.get("voice_turn_id") or ""),
+                        }
+                    )
                 turn_tag = f"chat:{conv_sid[:12]}:{uuid.uuid4().hex[:8]}"
                 runtime_trace = _CONTEXT_RUNTIME.start_turn(conv_sid, brain, "dashboard")
-                # How to open a follow-up turn in this chat: when background work this turn leaves behind is done,
-                # tien_trinh_nen calls it to finish the job (add audio, check, send the file...).
-                _NOI_TIEP_WEB[conv_sid] = (lambda _t, _d, _s=conv_sid, _b=brain:
-                                           _start_followup_turn(_s, _t, _b, _d))
-                # The main chat CALLED this partner with a "/" command (the page sends that with every message).
-                # It counts only in a partner's chat, and never pointing back at the same chat.
+                # How to open a follow-up turn in this chat: when background work this turn leaves
+                # behind is done, tien_trinh_nen calls it to finish the job (add audio, check, send
+                # the file...).
+                _NOI_TIEP_WEB[conv_sid] = (
+                    lambda _t, _d, _s=conv_sid, _b=brain: _start_followup_turn(_s, _t, _b, _d)
+                )
+                # The main chat CALLED this partner with a "/" command (the page sends that with
+                # every message). It counts only in a partner's chat, and never pointing back at the
+                # same chat.
                 persona = workflow_chat.persona_cua_phien(store.get_session(conv_sid) or {})
                 origin_chat = str(payload.get("origin_chat") or "").strip()
                 if origin_chat == conv_sid or not persona:
                     origin_chat = ""
-                ticket = {"runtime_task_id": runtime_trace.task_id if runtime_trace else "",
-                          "runtime_step_id": runtime_trace.step_id if runtime_trace else ""}
-                # A workflow:<slug> chat: each message is one run of the workflow, not a question for the main
-                # brain. This branch comes BEFORE Voice V2, since the Partners page has no mic.
+                ticket = {
+                    "runtime_task_id": runtime_trace.task_id if runtime_trace else "",
+                    "runtime_step_id": runtime_trace.step_id if runtime_trace else "",
+                }
+                # A workflow:<slug> chat: each message is one run of the workflow, not a question
+                # for the main brain. This branch comes BEFORE Voice V2, since the Partners page has
+                # no mic.
                 if persona and persona[0] == "workflow":
-                    # A message ABOUT the workflow itself ("update the workflow...", "merge some steps") goes to the
-                    # MAIN brain, which reads and edits the workflow file, instead of becoming the `{{input}}` of a
-                    # run. That happened: "review the 7-step workflow, cut steps" became the brief, the run took 640
-                    # seconds and returned an unrelated article review, on the plan's quota. The Run button in the
-                    # right column sends `wf_run`, so it always runs and is never second-guessed.
+                    # A message ABOUT the workflow itself ("update the workflow...", "merge some
+                    # steps") goes to the MAIN brain, which reads and edits the workflow file,
+                    # instead of becoming the `{{input}}` of a run. That happened: "review the
+                    # 7-step workflow, cut steps" became the brief, the run took 640 seconds and
+                    # returned an unrelated article review, on the plan's quota. The Run button in
+                    # the right column sends `wf_run`, so it always runs and is never
+                    # second-guessed.
                     wf_choice, wf_message = workflow_chat.quyet_dinh_luot(
-                        user_message, ep_chay=bool(payload.get("wf_run")))
+                        user_message, ep_chay=bool(payload.get("wf_run"))
+                    )
                     if wf_choice == "tra_loi":
                         wf_name, wf_block = _khoi_quy_trinh_mo(brain, persona[1])
-                        # Say AT ONCE that no run starts: the right column still shows the last run's progress, and
-                        # silence would leave the owner waiting for a run that does not exist.
-                        await send_raw({"type": "system", "session_id": conv_sid,
-                                        "content": workflow_chat.tin_khong_chay(wf_name)})
-                        task = asyncio.create_task(run_turn(
-                            conv_sid, wf_block + "\n\n" + wf_message,
-                            brain, turn_tag, runtime_trace,
-                            bool(payload.get("attachments") or payload.get("files")),
-                            goc_chat=origin_chat, user_mid=stored_mid,
-                            user_text=nghe_sua.split_ui_context(user_message)[1]))
+                        # Say AT ONCE that no run starts: the right column still shows the last
+                        # run's progress, and silence would leave the owner waiting for a run that
+                        # does not exist.
+                        await send_raw(
+                            {
+                                "type": "system",
+                                "session_id": conv_sid,
+                                "content": workflow_chat.tin_khong_chay(wf_name),
+                            }
+                        )
+                        task = asyncio.create_task(
+                            run_turn(
+                                conv_sid, wf_block + "\n\n" + wf_message, brain, turn_tag,
+                                runtime_trace,
+                                bool(payload.get("attachments") or payload.get("files")),
+                                goc_chat=origin_chat,
+                                user_mid=stored_mid,
+                                user_text=nghe_sua.split_ui_context(user_message)[1],
+                            )
+                        )
                     else:
-                        task = asyncio.create_task(run_workflow_turn(
-                            conv_sid, wf_message, brain, turn_tag, runtime_trace, persona[1],
-                            goc_chat=origin_chat))
+                        workflow_args = (brain, turn_tag, runtime_trace, persona[1])
+                        task = asyncio.create_task(
+                            run_workflow_turn(
+                                conv_sid, wf_message, *workflow_args, goc_chat=origin_chat
+                            )
+                        )
                     _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, **ticket)
                     if voice_receipt:
                         await send_client(voice_receipt)
                     continue
                 has_attachments = bool(payload.get("attachments") or payload.get("files"))
-                # Voice V2: a message from the MIC (`voice: true`), with the fast lane and its own voice brain set in
-                # Settings, goes to run_voice_turn; everything else to run_turn as before.
+                # Voice V2: a message from the MIC (`voice: true`), with the fast lane and its own
+                # voice brain set in Settings, goes to run_voice_turn; everything else to run_turn
+                # as before.
                 voice_conf = None
                 if payload.get("voice") and not has_attachments:
                     try:
@@ -28191,21 +29037,41 @@ async def _chat_socket(ws):
                 ledger_row = None
                 if voice_conf and voice_conf.get("mode") == "fast" and voice_conf.get("provider"):
                     turn_coro = run_voice_turn(
-                        conv_sid, user_message, brain, turn_tag, runtime_trace, voice_conf,
+                        conv_sid,
+                        user_message,
+                        brain,
+                        turn_tag,
+                        runtime_trace,
+                        voice_conf,
                         voice_turn_id=str(payload.get("voice_turn_id") or ""),
-                        giu_ban_chep=bool(utterance), user_mid=stored_mid)
+                        giu_ban_chep=bool(utterance),
+                        user_mid=stored_mid,
+                    )
                 else:
-                    # `effort` is a level for this one message and is never saved; _do_turn ignores anything off the
-                    # ladder. Naota Gate used to send it per message, it now pins the chat's effort (_gate_pin_effort).
+                    # `effort` is a level for this one message and is never saved; _do_turn ignores
+                    # anything off the ladder. Naota Gate used to send it per message, it now pins
+                    # the chat's effort (_gate_pin_effort).
                     turn_coro = run_turn(
-                        conv_sid, user_message, brain, turn_tag, runtime_trace, has_attachments,
-                        goc_chat=origin_chat, user_mid=stored_mid, effort=str(payload.get("effort") or ""))
-                    # 16/11/2026: the owner's question is put on disk with its job (`turn=`), so a restart in the
-                    # middle answers it again (the ledger of turns in flight, `_resume_cut_turns`). It goes through
-                    # the runtime rather than being written here, because tests run this block and `run_turn` alone
-                    # with stubs.
-                    ledger_row = {"user_mid": stored_mid, "user_message": user_message, "user_text": None,
-                                  "brain": brain}
+                        conv_sid,
+                        user_message,
+                        brain,
+                        turn_tag,
+                        runtime_trace,
+                        has_attachments,
+                        goc_chat=origin_chat,
+                        user_mid=stored_mid,
+                        effort=str(payload.get("effort") or ""),
+                    )
+                    # 16/11/2026: the owner's question is put on disk with its job (`turn=`), so a
+                    # restart in the middle answers it again (the ledger of turns in flight,
+                    # `_resume_cut_turns`). It goes through the runtime rather than being written
+                    # here, because tests run this block and `run_turn` alone with stubs.
+                    ledger_row = {
+                        "user_mid": stored_mid,
+                        "user_message": user_message,
+                        "user_text": None,
+                        "brain": brain,
+                    }
                 if utterance:
                     turn_coro = voice_turn_protocol.run(turn_coro, store, conv_sid, utterance)
                 task = asyncio.create_task(turn_coro)
@@ -28400,112 +29266,99 @@ async def terminal_ws(
     cols: int = Query(80),
     rows: int = Query(24),
 ):
-    cookie = ws.cookies.get("naota_session", "")
-    if cfgmod.gate_active() and not cfgmod.valid_session(cookie):
-        await ws.close(code=1008)
-        return
+    logged_in = (
+        cfgmod.valid_session(ws.cookies.get("naota_session", "")) if cfgmod.gate_active() else True
+    )
+    if not logged_in:
+        # Same login as /ws; the API token is for scripts and never opens a shell.
+        return await ws.close(code=1008)
     await ws.accept()
 
     async def refuse(reason: str) -> None:
-        try:
+        # Tell the page why, if it is still there, then hang up.
+        with contextlib.suppress(Exception):
             await ws.send_text(json.dumps({"type": "error", "error": reason}))
-        except Exception:
-            pass
         await ws.close()
 
     if not terminal.bat():
-        await refuse(
+        return await refuse(
             localefmt.chu(
                 "Terminal đang tắt trên máy này (biến môi trường NAOTA_TERMINAL=0).",
                 "The terminal is turned off on this machine (environment variable NAOTA_TERMINAL=0).",
             )
         )
-        return
     start_folder = _terminal_cwd(brain)
-    loop = asyncio.get_running_loop()
+    brain_env = {"NAOTA_BRAIN": str(_brain_root(brain))}
     try:
         shell = terminal.KHO.mo(
-            session,
-            start_folder,
-            cols,
-            rows,
-            loop,
-            extra_env={"NAOTA_BRAIN": str(_brain_root(brain))},
+            session, start_folder, cols, rows, asyncio.get_running_loop(), extra_env=brain_env
         )
     except RuntimeError as exc:
-        await refuse(str(exc))
-        return
+        # The store's own refusal (too many shells and the like) is already worded for the owner.
+        return await refuse(str(exc))
     except Exception as exc:
-        error_type = type(exc).__name__
-        await refuse(
-            localefmt.chu(
-                f"Không mở được terminal: {error_type}: {exc}",
-                f"Could not open the terminal: {error_type}: {exc}",
-            )
+        what = f"{type(exc).__name__}: {exc}"
+        return await refuse(
+            localefmt.chu(f"Không mở được terminal: {what}", f"Could not open the terminal: {what}")
         )
-        return
 
     feed = shell.gan()
-    await ws.send_text(
-        json.dumps(
-            {
-                "type": "hello",
-                "session": shell.id,
-                "che_do": shell.che_do,
-                "shell": Path(shell.argv[0]).name if shell.argv else "",
-                "cwd": shell.cwd,
-                "song": shell.song(),
-            }
-        )
-    )
+    hello = {
+        "type": "hello",
+        "session": shell.id,
+        "che_do": shell.che_do,
+        "shell": Path(shell.argv[0]).name if shell.argv else "",
+        "cwd": shell.cwd,
+        "song": shell.song(),
+    }
+    await ws.send_text(json.dumps(hello))
 
     def merged_output(first: str) -> str:
         # A fast printer (`cat` of a big file, `npm install`) produces thousands of small chunks. One WebSocket frame
         # per chunk is exactly what chokes the browser, so the "out" chunks already waiting go out as one frame.
-        parts, size = [first], len(first)
-        while size < 256_000:
-            try:
-                extra = feed.get_nowait()
-            except asyncio.QueueEmpty:
+        chunks = [first]
+        total = len(first)
+        while total < 256_000 and not feed.empty():
+            nxt = feed.get_nowait()
+            if nxt.get("type") != "out":
+                # An exit or other packet goes back in the queue for the next round.
+                feed.put_nowait(nxt)
                 break
-            if extra.get("type") != "out":
-                feed.put_nowait(
-                    extra
-                )  # an exit or other packet: back in the queue for the next round
-                break
-            parts.append(extra["data"])
-            size += len(extra["data"])
-        return "".join(parts)
+            chunks.append(nxt["data"])
+            total += len(nxt["data"])
+        return "".join(chunks)
 
     async def forward_output() -> None:
         # Shell -> browser. A browser that leaves mid-send makes send_text raise; that ends this task quietly
         # (no "Task exception was never retrieved") and the receive loop below sees the close by itself.
-        try:
+        with contextlib.suppress(Exception):
             while True:
                 packet = await feed.get()
                 if packet.get("type") == "out":
                     packet = {"type": "out", "data": merged_output(packet["data"])}
                 await ws.send_text(json.dumps(packet))
-        except Exception:
-            pass
+
+    def handle(msg: dict) -> None:
+        # Browser -> shell: keystrokes, a new window size, or Ctrl+C.
+        kind = msg.get("type")
+        if kind == "in":
+            shell.go(str(msg.get("data") or ""))
+        elif kind == "resize":
+            shell.doi_co(msg.get("cols"), msg.get("rows"))
+        elif kind == "sig" and msg.get("name") == "int":
+            shell.ngat()
 
     forwarder = asyncio.create_task(forward_output())
     try:
-        while True:
-            frame = await ws.receive_text()
-            try:
-                msg = json.loads(frame)
-            except Exception:
-                continue
-            kind = msg.get("type")
-            if kind == "in":
-                shell.go(str(msg.get("data") or ""))
-            elif kind == "resize":
-                shell.doi_co(msg.get("cols"), msg.get("rows"))
-            elif kind == "sig" and msg.get("name") == "int":
-                shell.ngat()
-    except Exception:  # WebSocketDisconnect included: the browser went away
-        pass
+        # WebSocketDisconnect included: the browser went away and the loop ends quietly.
+        with contextlib.suppress(Exception):
+            while True:
+                frame = await ws.receive_text()
+                try:
+                    msg = json.loads(frame)
+                except Exception:
+                    continue  # a garbled frame is skipped, the session goes on
+                handle(msg)
     finally:
         forwarder.cancel()
         # Only this viewer leaves. The shell keeps running, so switching page or pressing F5 does not kill a running
@@ -29360,30 +30213,31 @@ def sessions_rename(session_id: str, title: str = Form(...)):
 
 
 async def _drop_session_side_state(session_id: str) -> None:
-    """Clean what other parts keep per chat once the chat itself is gone. Every step is best effort."""
-    # The API engines' terminal keeps background processes, a folder and env vars per chat, and the checkpoint store
-    # keeps refs per chat; left behind, a dev server would run forever.
+    """Once a chat is gone, clear what other parts keep for it. Each step is best effort."""
+    # Per chat, the API engines' terminal keeps background processes, a folder and env vars, and the
+    # checkpoint store keeps refs; forgotten, a dev server would keep running for ever.
     try:
-        import coding_terminal
         import coding_checkpoint
-        await asyncio.to_thread(coding_terminal.don_phien, session_id)
-        await asyncio.to_thread(coding_checkpoint.don_phien, session_id)
+        import coding_terminal
+
+        for cleaner in (coding_terminal.don_phien, coding_checkpoint.don_phien):
+            await asyncio.to_thread(cleaner, session_id)
     except Exception:
         pass
-    # GitHub worktrees of the chat go too, except one that still holds unsaved or unpushed work.
+    # The chat's GitHub worktrees go as well, unless one still has unsaved or unpushed work.
     try:
         import github_repos
         import github_store
+
         await asyncio.to_thread(github_repos.forget_session, session_id)
         await asyncio.to_thread(github_store.store().delete_session, session_id)
     except Exception as exc:  # noqa: BLE001
         print(f"[github forget] {type(exc).__name__}: {exc}", file=sys.stderr)
-    # The adaptive context state is only a projection of the transcript, so it goes with it.
-    if _ADAPTIVE_CONTEXT is not None:
-        try:
-            _ADAPTIVE_CONTEXT.state.delete(session_id)
-        except Exception:
-            pass
+    # Adaptive context state is just a projection of the transcript, so it leaves with it.
+    if _ADAPTIVE_CONTEXT is None:
+        return
+    with contextlib.suppress(Exception):
+        _ADAPTIVE_CONTEXT.state.delete(session_id)
 
 
 @app.post("/sessions/{session_id}/delete")
@@ -30088,76 +30942,131 @@ async def _compat_try_model(url: str, headers: dict, model: str, missing_hint: t
                            f"The gateway returned HTTP {code} for model {model}: {reply.text[:160]}")
 
 
+def _compat_form(data: dict, kind: str, base: str):
+    """Read what both Compatible cards send: (refusal, typed models, gateway being edited, key).
+
+    `id` picks the gateway to edit and `add` asks for a new one; an older page that sends neither
+    edits the only gateway when there is exactly one. A blank key box falls back to the stored
+    secret only when the URL is unchanged, since the check that follows would otherwise hand that
+    secret to a new host."""
+    names = data.get("models")
+    if isinstance(names, str):
+        names = re.split(r"[,\n]+", names)
+    cleaned = (str(name).strip() for name in names or [])
+    typed = _gop_giu_thu_tu([name for name in cleaned if name])
+    saved = adv_keys.gateways(cfgmod.read_settings().get("model") or {}, kind)
+    wanted_id = str(data.get("id") or "").strip()
+    if not wanted_id and len(saved) == 1 and not data.get("add"):
+        wanted_id = saved[0]["id"]
+    editing = None
+    for gateway in saved:
+        if gateway["id"] == wanted_id:
+            editing = gateway
+            break
+    if wanted_id and editing is None:
+        gone = _compat_refusal(
+            "Không tìm thấy key này nữa, tải lại trang.", "This key is gone, reload the page."
+        )
+        return gone, typed, None, ""
+    secret = str(data.get("key") or "").strip()
+    if not secret and editing and editing["base"] == base:
+        secret = editing["key"]
+    return None, typed, editing, secret
+
+
+def _compat_store_gateway(kind: str, editing, label: str, base: str, key: str, models: list) -> str:
+    """Save one Compatible gateway (edit in place or append) and return its id."""
+    with cfgmod._SETTINGS_LOCK:
+        settings = cfgmod.read_settings()
+        model_section = settings.setdefault("model", {})
+        updated = editing and adv_keys.update(
+            model_section,
+            kind,
+            editing["id"],
+            label=label or None,
+            base=base,
+            key=key,
+            models=models,
+        )
+        if updated:
+            gateway_id = editing["id"]
+        else:
+            gateway_id = adv_keys.add(model_section, kind, label, base, key, models)["id"]
+        cfgmod.write_settings(settings)
+    return gateway_id
+
+
 @app.post("/provider/openai-compat/connect")
 async def openai_compat_connect(request: Request):
-    """Check, then add or edit, one gateway of the Advanced API key card (the OpenAI-compatible route).
+    """Verify one gateway of the Advanced API key card (the OpenAI-compatible route), then add it
+    or edit it.
 
-    The card speaks the OpenAI format, so the seller's own {base}/models list fills the picker and nobody types model
-    names. The owner types the URL, so saving unchecked could show "Connected" with a wrong key: Naota first asks for
-    {base}/models, and when the seller lists nothing it sends one tiny /chat/completions call (max_tokens 1) with the
-    model typed in the box that then appears. `id` edits that gateway and `add` appends a new one; an older page sending
-    neither edits the only gateway there is. A blank key reuses the saved one, but only for the same gateway and URL; a
-    gateway may also have no key at all (a server on the owner's machine)."""
+    The card talks the OpenAI format, so the seller's own {base}/models fills the picker and no
+    one has to type model names. Because the owner types the URL, saving without a check could
+    show "Connected" next to a wrong key: Naota asks {base}/models first, and when the seller
+    lists nothing it makes one tiny /chat/completions call (max_tokens 1) with the model typed
+    into the box that appears. `id` edits that gateway, `add` appends one, and an older page that
+    sends neither edits the single gateway. A blank key reuses the stored one for the same
+    gateway and URL only; a gateway may also need no key at all (a server on the owner's
+    machine)."""
     data = await request.json()
     base = adv_keys.norm_base(adv_keys.OPENAI, data.get("base"))
     if not base.lower().startswith(("http://", "https://")):
-        return _compat_refusal("Base URL phải bắt đầu bằng http:// hoặc https://",
-                               "Base URL must start with http:// or https://")
-    raw_models = data.get("models")
-    if isinstance(raw_models, str):
-        raw_models = re.split(r"[,\n]+", raw_models)
-    typed = _gop_giu_thu_tu([str(item).strip() for item in (raw_models or []) if str(item).strip()])
-    known = adv_keys.gateways(cfgmod.read_settings().get("model") or {}, adv_keys.OPENAI)
-    target_id = str(data.get("id") or "").strip()
-    if not target_id and not data.get("add") and len(known) == 1:
-        target_id = known[0]["id"]
-    previous = next((gw for gw in known if gw["id"] == target_id), None)
-    if target_id and previous is None:
-        return _compat_refusal("Không tìm thấy key này nữa, tải lại trang.", "This key is gone, reload the page.")
-    # A blank key box reuses the saved secret only for the very same URL: for a new host the check below would
-    # hand that secret to it.
-    key = str(data.get("key") or "").strip()
-    if not key and previous and base == previous["base"]:
-        key = previous["key"]
-    listing = await _openai_list_models(base, key)
-    if listing["status"] in (401, 403):
-        return _bad_key_refusal(listing["status"])
-    live = sorted(listing["ids"])
-    if live:
-        base = listing["base"]   # the list answered under {base}/v1, which chat needs as well
-    elif not typed:
-        if not listing["status"]:
-            why = listing["why"]
-            return _compat_refusal(f"Không gọi được {base}/models ({why}). Kiểm tra lại Base URL.",
-                                   f"Could not reach {base}/models ({why}). Check the Base URL.")
-        # The model names box only shows once a seller turns out to list nothing (as for Claude Compatible); this
-        # answer is what opens it.
-        return {"ok": False, "need_models": True, "suggest": [],
-                "error": localefmt.chu(
-                    "Cổng này không tự báo danh sách model. Gõ tên model bên bán cho dùng ở ô vừa hiện ra, rồi bấm "
-                    "Kết nối lại. Nếu bên bán có danh sách model, kiểm tra Base URL đã có /v1 chưa "
-                    "(ví dụ https://integrate.api.nvidia.com/v1).",
-                    "This gateway does not list its models. Type the model the seller gave you in the box that "
-                    "just appeared, then press Connect again. If the seller does list models, check that the Base "
-                    "URL ends with /v1 (for example https://integrate.api.nvidia.com/v1).")}
-    else:
-        refusal = await _compat_try_model(base + "/chat/completions", {"Authorization": f"Bearer {key or 'none'}"},
-                                          typed[0], ("Base URL phải tính tới /v1, ví dụ https://api.example.com/v1.",
-                                                     "The Base URL must include /v1, for example "
-                                                     "https://api.example.com/v1."))
+        return _compat_refusal(
+            "Base URL phải bắt đầu bằng http:// hoặc https://",
+            "Base URL must start with http:// or https://",
+        )
+    refusal, typed, editing, key = _compat_form(data, adv_keys.OPENAI, base)
+    if refusal:
+        return refusal
+    probe = await _openai_list_models(base, key)
+    status = probe["status"]
+    if status in (401, 403):
+        return _bad_key_refusal(status)
+    listed = sorted(probe["ids"])
+    if listed:
+        # The list answered under {base}/v1, and chat needs that same address.
+        base = probe["base"]
+    elif typed:
+        refusal = await _compat_try_model(
+            base + "/chat/completions",
+            {"Authorization": f"Bearer {key or 'none'}"},
+            typed[0],
+            (
+                "Base URL phải tính tới /v1, ví dụ https://api.example.com/v1.",
+                "The Base URL must include /v1, for example https://api.example.com/v1.",
+            ),
+        )
         if refusal:
             return refusal
-    models = _gop_giu_thu_tu(typed, live)
+    elif status:
+        # Opening the model names box is this answer's job: it only appears once a seller has
+        # turned out to list nothing (the same as on Claude Compatible).
+        return {
+            "ok": False,
+            "need_models": True,
+            "suggest": [],
+            "error": localefmt.chu(
+                "Cổng này không tự báo danh sách model. Gõ tên model bên bán cho dùng ở ô vừa hiện "
+                "ra, rồi bấm Kết nối lại. Nếu bên bán có danh sách model, kiểm tra Base URL đã có "
+                "/v1 chưa (ví dụ https://integrate.api.nvidia.com/v1).",
+                "This gateway does not list its models. Type the model the seller gave you in the "
+                "box that just appeared, then press Connect again. If the seller does list models, "
+                "check that the Base URL ends with /v1 (for example "
+                "https://integrate.api.nvidia.com/v1).",
+            ),
+        }
+    else:
+        cause = probe["why"]
+        return _compat_refusal(
+            f"Không gọi được {base}/models ({cause}). Kiểm tra lại Base URL.",
+            f"Could not reach {base}/models ({cause}). Check the Base URL.",
+        )
+    models = _gop_giu_thu_tu(typed, listed)
     label = str(data.get("label") or "").strip()
-    with cfgmod._SETTINGS_LOCK:
-        settings = cfgmod.read_settings()
-        section = settings.setdefault("model", {})
-        edited = previous and adv_keys.update(section, adv_keys.OPENAI, previous["id"], label=label or None,
-                                              base=base, key=key, models=models)
-        saved_id = previous["id"] if edited else adv_keys.add(section, adv_keys.OPENAI, label, base, key, models)["id"]
-        cfgmod.write_settings(settings)
+    gateway_id = _compat_store_gateway(adv_keys.OPENAI, editing, label, base, key, models)
     _PROV_MODELS_CACHE.pop("openai-compat", None)
-    return {"ok": True, "models": len(models), "listed": bool(live), "id": saved_id}
+    return {"ok": True, "models": len(models), "listed": bool(listed), "id": gateway_id}
 
 
 # ---- Muse: a Models page card connected by pasting the cookie of a Muse account ----
@@ -30332,66 +31241,67 @@ async def _anthropic_compat_listed(base: str, headers: dict):
 
 @app.post("/provider/anthropic-compat/connect")
 async def anthropic_compat_connect(request: Request):
-    """Check, then save, the base URL, key and model names of one Anthropic-compatible gateway.
+    """Verify the base URL, key and model names of one Anthropic-compatible gateway, then save.
 
-    As with OpenAI Compatible the owner types the URL, so nothing is saved unchecked. The check is different because
-    most of these gateways have no /v1/models: without a list Naota sends one tiny /v1/messages call (max_tokens 1)
-    with the first typed model. A blank key reuses the saved one, for the same URL only."""
+    Just like OpenAI Compatible, the URL is typed by the owner, so nothing is stored unverified.
+    The check differs because most of these gateways have no /v1/models: when there is no list,
+    Naota makes one tiny /v1/messages call (max_tokens 1) with the first typed model. A blank key
+    reuses the stored one, and only for the same URL."""
     data = await request.json()
     base = engine.normalize_anthropic_compat_base(str(data.get("base") or "").strip())
     if not base.lower().startswith(("http://", "https://")):
-        return _compat_refusal("Base URL phải bắt đầu bằng http:// hoặc https://",
-                               "Base URL must start with http:// or https://")
-    raw_models = data.get("models")
-    if isinstance(raw_models, str):
-        raw_models = re.split(r"[,\n]+", raw_models)
-    typed = _gop_giu_thu_tu([str(item).strip() for item in (raw_models or []) if str(item).strip()])
-    # Claude Compatible holds a list of gateways: `id` edits one, `add` appends one, and an older page sending neither
-    # edits the single gateway there is.
-    known = adv_keys.gateways(cfgmod.read_settings().setdefault("model", {}), adv_keys.ANTHROPIC)
-    target_id = str(data.get("id") or "").strip()
-    if not target_id and not data.get("add") and len(known) == 1:
-        target_id = known[0]["id"]
-    previous = next((gw for gw in known if gw["id"] == target_id), None)
-    if target_id and previous is None:
-        return _compat_refusal("Không tìm thấy key này nữa, tải lại trang.", "This key is gone, reload the page.")
-    # The saved secret is reused for the same gateway URL only; the check below would send it to any new host.
-    key = str(data.get("key") or "").strip()
-    if not key and previous and base == previous["base"]:
-        key = previous["key"]
-    if not key:
-        return _compat_refusal("Cần API key bên bán đưa cho bạn.", "Enter the API key the seller gave you.")
-    headers = engine.anthropic_headers(key, compat=True)
-    live, refusal = await _anthropic_compat_listed(base, headers)
+        return _compat_refusal(
+            "Base URL phải bắt đầu bằng http:// hoặc https://",
+            "Base URL must start with http:// or https://",
+        )
+    refusal, typed, editing, key = _compat_form(data, adv_keys.ANTHROPIC, base)
     if refusal:
         return refusal
-    if not live and not typed:
-        # The model box is hidden up front; only a gateway without a list needs names, so this answer opens it
-        # (need_models) with the usual Claude names offered (suggest), and any other name can still be typed.
-        return {"ok": False, "need_models": True, "suggest": list(_provider_def("anthropic-api")["default_models"]),
+    if not key:
+        return _compat_refusal(
+            "Cần API key bên bán đưa cho bạn.", "Enter the API key the seller gave you."
+        )
+    headers = engine.anthropic_headers(key, compat=True)
+    listed, refusal = await _anthropic_compat_listed(base, headers)
+    if refusal:
+        return refusal
+    if not listed:
+        if not typed:
+            # The model box starts hidden; a gateway with no list is the only case that needs
+            # names, so this answer reveals it (need_models) offering the usual Claude names
+            # (suggest), while any other name can still be typed in.
+            usual = list(_provider_def("anthropic-api")["default_models"])
+            return {
+                "ok": False,
+                "need_models": True,
+                "suggest": usual,
                 "error": localefmt.chu(
-                    "Cổng này không tự báo danh sách model. Chọn hoặc gõ model bên bán cho dùng ở ô vừa hiện ra, rồi bấm Kết nối lại.",
-                    "This gateway does not list its models. Pick or type the model the seller gave you in the box "
-                    "that just appeared, then press Connect again.")}
-    if not live:
-        refusal = await _compat_try_model(base + "/v1/messages", headers, typed[0], (
-            "Kiểm tra Base URL bên bán đưa, thường có dạng https://ten-mien.com hoặc https://ten-mien.com/anthropic.",
-            "Check the Base URL the seller gave you, usually https://domain.com or https://domain.com/anthropic."))
+                    "Cổng này không tự báo danh sách model. Chọn hoặc gõ model bên bán cho dùng ở "
+                    "ô vừa hiện ra, rồi bấm Kết nối lại.",
+                    "This gateway does not list its models. Pick or type the model the seller gave "
+                    "you in the box that just appeared, then press Connect again.",
+                ),
+            }
+        refusal = await _compat_try_model(
+            base + "/v1/messages",
+            headers,
+            typed[0],
+            (
+                "Kiểm tra Base URL bên bán đưa, thường có dạng https://ten-mien.com hoặc "
+                "https://ten-mien.com/anthropic.",
+                "Check the Base URL the seller gave you, usually https://domain.com or "
+                "https://domain.com/anthropic.",
+            ),
+        )
         if refusal:
             return refusal
-    models = _gop_giu_thu_tu(typed, live)
+    # Each gateway keeps its own model names: the seller's list, or what was typed for a seller
+    # that publishes none.
+    models = _gop_giu_thu_tu(typed, listed)
     label = str(data.get("label") or "").strip()
-    # Every gateway keeps its own names: what the seller listed, or what was typed for a seller that lists none.
-    with cfgmod._SETTINGS_LOCK:
-        settings = cfgmod.read_settings()
-        section = settings.setdefault("model", {})
-        edited = previous and adv_keys.update(section, adv_keys.ANTHROPIC, previous["id"], label=label or None,
-                                              base=base, key=key, models=models)
-        saved_id = previous["id"] if edited else adv_keys.add(section, adv_keys.ANTHROPIC, label, base, key,
-                                                               models)["id"]
-        cfgmod.write_settings(settings)
+    gateway_id = _compat_store_gateway(adv_keys.ANTHROPIC, editing, label, base, key, models)
     _PROV_MODELS_CACHE.pop("anthropic-compat", None)
-    return {"ok": True, "models": len(models), "listed": bool(live), "id": saved_id}
+    return {"ok": True, "models": len(models), "listed": bool(listed), "id": gateway_id}
 
 
 @app.get("/ollama-local/specs")
@@ -30627,35 +31537,37 @@ def _ctx_frame(trace, tokens_in, tokens_cache=0) -> dict:
 
 
 def _saving_level_notes(kind: str, fast_hop: bool) -> tuple:
-    """(saving note, max note) for the estimate table, worded for the kind of brain in use."""
-    if kind == "api":
-        saving = localefmt.chu(
-            "Thay bộ luật dài bằng bản rút gọn, vẫn giữ luật của kênh chat; nhớ và skill chỉ "
-            "nạp phần liên quan.",
-            "Replaces the long rules with a short version and keeps the chat channel rules; "
-            "memory and skills load only what is relevant.")
+    """The two notes of the estimate table (saving level, max level), phrased for the brain kind."""
+    if kind != "api":
+        saving_note = localefmt.chu(
+            "Gói thuê bao không tính tiền theo token nên giữ nguyên bộ luật; mức này chỉ nạp phần "
+            "liên quan của bộ nhớ và skill. Brain càng nhiều ghi nhớ và skill thì càng bớt.",
+            "A subscription plan is not billed per token, so the full rules stay; this level loads "
+            "only the relevant memory and skills. The more memories and skills a brain has, the "
+            "more it saves.",
+        )
     else:
-        saving = localefmt.chu(
-            "Gói thuê bao không tính tiền theo token nên giữ nguyên bộ luật; mức này chỉ nạp "
-            "phần liên quan của bộ nhớ và skill. Brain càng nhiều ghi nhớ và skill thì càng bớt.",
-            "A subscription plan is not billed per token, so the full rules stay; this level "
-            "loads only the relevant memory and skills. The more memories and skills a brain "
-            "has, the more it saves.")
-    if fast_hop:
-        top = localefmt.chu(
-            "Như trên, và câu hỏi đơn giản đi thẳng không kèm mô tả công cụ. "
-            "Câu cần tra cứu vẫn đi đường đầy đủ, nên không phải lượt nào "
-            "cũng thấy khác.",
-            "As above, and simple questions go straight through without tool "
-            "descriptions. Questions that need a lookup still take the full "
-            "route, so not every turn looks different.")
-    else:
-        top = localefmt.chu(
-            "Đường tắt cho câu hỏi đơn giản chưa mở cho loại bộ não đang "
-            "chạy, nên bấm mức này cũng chỉ bằng mức Tối ưu.",
-            "The shortcut for simple questions is not open for the kind of "
-            "brain in use, so this level is the same as Optimized.")
-    return saving, top
+        saving_note = localefmt.chu(
+            "Thay bộ luật dài bằng bản rút gọn, vẫn giữ luật của kênh chat; nhớ và skill chỉ nạp "
+            "phần liên quan.",
+            "Replaces the long rules with a short version and keeps the chat channel rules; memory "
+            "and skills load only what is relevant.",
+        )
+    if not fast_hop:
+        max_note = localefmt.chu(
+            "Đường tắt cho câu hỏi đơn giản chưa mở cho loại bộ não đang chạy, nên bấm mức này "
+            "cũng chỉ bằng mức Tối ưu.",
+            "The shortcut for simple questions is not open for the kind of brain in use, so this "
+            "level is the same as Optimized.",
+        )
+        return saving_note, max_note
+    max_note = localefmt.chu(
+        "Như trên, và câu hỏi đơn giản đi thẳng không kèm mô tả công cụ. Câu cần tra cứu vẫn đi "
+        "đường đầy đủ, nên không phải lượt nào cũng thấy khác.",
+        "As above, and simple questions go straight through without tool descriptions. Questions "
+        "that need a lookup still take the full route, so not every turn looks different.",
+    )
+    return saving_note, max_note
 
 
 async def _uoc_tinh_tiet_kiem(brain: str = "brain") -> dict:
@@ -31030,45 +31942,58 @@ _LIMIT_KIND_LABEL_EN = {
 
 
 def _limit_autoshrink_message(provider: str, model: str, hit: dict) -> str:
-    """What to tell the owner when a provider refuses a turn over a limit, with advice that fits THAT kind of limit.
+    """The owner-facing note when a provider turns a turn away over a limit, with advice that
+    matches THAT kind of limit.
 
-    One generic "request too large, shorten it" was wrong for three of Groq's four limits (all of them start with
-    "Rate limit reached"), and once printed "needs about 0 tokens" next to a limit taken from a built-in table rather
-    than from Groq: a confident sentence that was wrong and hid the evidence. Now it says only what is known, and when
-    nothing could be read it quotes the provider word for word."""
-    limit = int(hit.get("limit") or 0)
-    requested = int(hit.get("requested") or 0)
-    used = int(hit.get("used") or 0)
+    A single generic "request too large, shorten it" was wrong for three of Groq's four limits
+    (every one of them opens with "Rate limit reached"), and once printed "needs about 0 tokens"
+    beside a limit read from a built-in table instead of from Groq: sure of itself, wrong, and
+    hiding the evidence. It now states only what is known, and when nothing could be read it
+    repeats the provider's own words."""
+
+    def number(field):
+        return int(hit.get(field) or 0)
+
+    limit, requested, used = number("limit"), number("requested"), number("used")
     remedy = str(hit.get("remedy") or "")
-    wait_s = float(hit.get("retry_after") or 0)
-    if not limit:
-        # No figure could be read, so never talk as if the cause were understood.
-        raw = str(hit.get("raw") or "").strip()
-        quoted = f'\n\n{provider} nói nguyên văn: "{raw}"' if raw else ""
-        if remedy == "wait" and wait_s:
-            return (f"{provider} đang chặn nhịp gọi, bảo chờ {wait_s:.0f} giây. "
-                    f"Bạn hỏi lại sau chừng đó là được.{quoted}")
-        return (f"{provider} từ chối lượt này vì hạn mức, nhưng không nói rõ hạn mức nào nên "
-                f"Naota chưa biết phải làm gì để qua.{quoted}")
-    kind_name = _LIMIT_KIND_LABEL.get(str(hit.get("kind") or ""), "hạn mức")
-    parts = [f"{provider} báo vượt {kind_name}: hạn mức {limit:,}"]
+    wait_seconds = float(hit.get("retry_after") or 0)
+    if limit == 0:
+        # Without a figure nothing is understood, so do not sound as if it were.
+        provider_said = str(hit.get("raw") or "").strip()
+        verbatim = f'\n\n{provider} nói nguyên văn: "{provider_said}"' if provider_said else ""
+        if wait_seconds and remedy == "wait":
+            return (
+                f"{provider} đang chặn nhịp gọi, bảo chờ {wait_seconds:.0f} giây. Bạn hỏi lại "
+                f"sau chừng đó là được.{verbatim}"
+            )
+        return (
+            f"{provider} từ chối lượt này vì hạn mức, nhưng không nói rõ hạn mức nào nên Naota "
+            f"chưa biết phải làm gì để qua.{verbatim}"
+        )
+    label = _LIMIT_KIND_LABEL.get(str(hit.get("kind") or ""), "hạn mức")
+    summary = f"{provider} báo vượt {label}: hạn mức {limit:,}"
     if used:
-        parts.append(f", đã dùng {used:,}")
+        summary += f", đã dùng {used:,}"
     if requested:
-        parts.append(f", lượt này xin thêm {requested:,}")
-    parts.append(". ")
-    lead = "".join(parts)
+        summary += f", lượt này xin thêm {requested:,}"
+    summary += ". "
     if remedy == "wait_long":
-        # A daily window: shortening the question cannot help, so say so plainly.
-        return (lead + "Đây là hạn mức theo NGÀY nên rút gọn câu hỏi không giúp gì cả. "
-                "Phải chờ sang ngày mới, hoặc đổi tạm sang bộ não khác ở trang Models, "
-                "hoặc nâng gói với nhà cung cấp.")
+        # A per-day window: a shorter question cannot help, and the message says it outright.
+        return summary + (
+            "Đây là hạn mức theo NGÀY nên rút gọn câu hỏi không giúp gì cả. Phải chờ sang ngày "
+            "mới, hoặc đổi tạm sang bộ não khác ở trang Models, hoặc nâng gói với nhà cung cấp."
+        )
     if remedy == "wait":
-        when = f" khoảng {wait_s:.0f} giây nữa" if wait_s else " một lát"
-        return (lead + f"Cửa sổ hiện tại đã đầy vì các lượt trước, hỏi lại{when} là được. "
-                "Rút gọn câu hỏi không giúp vì hạn mức này đếm theo thời gian.")
-    hint = model_limits.blocked_hint(provider, model, requested or limit, _configured_api_providers())
-    return lead + "Naota đã tự rút gọn ngữ cảnh và thử lại một lần nhưng vẫn không vừa. " + hint
+        retry_in = f" khoảng {wait_seconds:.0f} giây nữa" if wait_seconds else " một lát"
+        return summary + (
+            f"Cửa sổ hiện tại đã đầy vì các lượt trước, hỏi lại{retry_in} là được. "
+            "Rút gọn câu hỏi không giúp vì hạn mức này đếm theo thời gian."
+        )
+    advice = model_limits.blocked_hint(
+        provider, model, requested or limit, _configured_api_providers()
+    )
+    still_too_big = "Naota đã tự rút gọn ngữ cảnh và thử lại một lần nhưng vẫn không vừa. "
+    return summary + still_too_big + advice
 
 
 def _configured_api_providers() -> tuple:
@@ -31219,53 +32144,85 @@ def _canary_inert_reason(entry: dict) -> str:
     return ""
 
 
-def canary_set_decision(path: str, allocation_basis_points, entry: dict, allow_inert: bool,
-                        mode: str = "canary"):
-    """The decision behind POST /runtime/canary as a PURE function returning (status_code, payload); status 0 means the
-    write may go ahead.
+def canary_set_decision(
+    path: str, allocation_basis_points, entry: dict, allow_inert: bool, mode: str = "canary"
+):
+    """Judge a POST /runtime/canary request without touching anything: (status_code, payload),
+    where status 0 lets the write through.
 
-    Kept apart from the endpoint because it is the only fence against switching on a path that cannot work, and a
-    fence must be testable; calling the FastAPI handler directly in a test leaves `Form(...)` defaults in place."""
-    valid = _canary_keys()
-    if path not in valid:
-        return 400, {"ok": False, "error": localefmt.chu(f"đường canary '{path}' không tồn tại",
-                                                         f"canary path '{path}' does not exist"),
-                     "hop_le": sorted(valid)}
+    It lives outside the endpoint because it is the one guard against turning on a path that
+    cannot work, and that guard needs tests; a test that calls the FastAPI handler itself still
+    gets the `Form(...)` defaults."""
+
+    def refuse(status, **fields):
+        return status, {"ok": False, **fields}
+
+    known_paths = _canary_keys()
+    if path not in known_paths:
+        return refuse(
+            400,
+            error=localefmt.chu(
+                f"đường canary '{path}' không tồn tại", f"canary path '{path}' does not exist"
+            ),
+            hop_le=sorted(known_paths),
+        )
     try:
-        points = int(allocation_basis_points)
+        share = int(allocation_basis_points)
     except (TypeError, ValueError):
-        return 400, {"ok": False, "error": localefmt.chu("allocation_basis_points phải là số",
-                                                         "allocation_basis_points must be a number")}
-    if points < 0 or points > 10000:
-        return 400, {"ok": False,
-                     "error": localefmt.chu("allocation_basis_points phải trong khoảng 0..10000 "
-                                            "(10000 = 100 phần trăm)",
-                                            "allocation_basis_points must be between 0 and 10000 "
-                                            "(10000 = 100 percent)")}
-    # Going back to 0 is always allowed: retreat has to be cheaper than advance or nobody dares to try.
-    if points == 0 or allow_inert:
-        return 0, {"ok": True, "allocation_basis_points": points}
-    # `mode` comes first: every canary needs mode canary or on, so in shadow no allocation does anything. The first
-    # version of this fence checked quotas but forgot the mode, letting through exactly what it was built to stop.
-    if str(mode or "").strip().casefold() not in ("canary", "on"):
-        return 409, {"ok": False, "can_force": True,
-                     "error": localefmt.chu(f"context_runtime.mode đang là '{mode}', mọi canary chỉ "
-                                            "chạy khi mode là 'canary' hoặc 'on'",
-                                            f"context_runtime.mode is '{mode}', and every canary only "
-                                            "runs when mode is 'canary' or 'on'"),
-                     "goi_y": localefmt.chu("đổi mode sang canary trước (POST /runtime/mode), "
-                                            "hoặc gửi lại với allow_inert=true nếu cố ý",
-                                            "switch mode to canary first (POST /runtime/mode), "
-                                            "or resend with allow_inert=true if intended")}
-    inert = _canary_inert_reason(entry)
-    if inert:
-        # Same convention as POST /reminders: say why and offer can_force rather than act silently.
-        return 409, {"ok": False, "can_force": True, "error": inert,
-                     "goi_y": localefmt.chu("khai quota profile trước, hoặc gửi lại với "
-                                            "allow_inert=true nếu cố ý bật để quan sát",
-                                            "declare a quota profile first, or resend with "
-                                            "allow_inert=true if you mean to turn it on just to observe")}
-    return 0, {"ok": True, "allocation_basis_points": points}
+        return refuse(
+            400,
+            error=localefmt.chu(
+                "allocation_basis_points phải là số", "allocation_basis_points must be a number"
+            ),
+        )
+    if not 0 <= share <= 10000:
+        return refuse(
+            400,
+            error=localefmt.chu(
+                "allocation_basis_points phải trong khoảng 0..10000 (10000 = 100 phần trăm)",
+                "allocation_basis_points must be between 0 and 10000 (10000 = 100 percent)",
+            ),
+        )
+    accepted = (0, {"ok": True, "allocation_basis_points": share})
+    # Stepping back to 0 never needs a reason: if undoing cost more than trying, nobody would try.
+    if share == 0 or allow_inert:
+        return accepted
+    # The mode is weighed before the quota. A canary only acts in mode canary or on, so under
+    # shadow every allocation is dead weight; an early version of this guard looked at quotas
+    # only and waved through the very case it was written for.
+    normalized_mode = str(mode or "").strip().casefold()
+    if normalized_mode not in ("canary", "on"):
+        return refuse(
+            409,
+            can_force=True,
+            error=localefmt.chu(
+                f"context_runtime.mode đang là '{mode}', mọi canary chỉ chạy khi mode là "
+                "'canary' hoặc 'on'",
+                f"context_runtime.mode is '{mode}', and every canary only runs when mode is "
+                "'canary' or 'on'",
+            ),
+            goi_y=localefmt.chu(
+                "đổi mode sang canary trước (POST /runtime/mode), hoặc gửi lại với "
+                "allow_inert=true nếu cố ý",
+                "switch mode to canary first (POST /runtime/mode), or resend with "
+                "allow_inert=true if intended",
+            ),
+        )
+    why_inert = _canary_inert_reason(entry)
+    if not why_inert:
+        return accepted
+    # Like POST /reminders: explain the problem and offer can_force instead of acting quietly.
+    return refuse(
+        409,
+        can_force=True,
+        error=why_inert,
+        goi_y=localefmt.chu(
+            "khai quota profile trước, hoặc gửi lại với allow_inert=true nếu cố ý bật để "
+            "quan sát",
+            "declare a quota profile first, or resend with allow_inert=true if you mean to "
+            "turn it on just to observe",
+        ),
+    )
 
 
 _RUNTIME_MODES = cfgmod.RUNTIME_MODES
@@ -31488,53 +32445,75 @@ async def runtime_mode_set(mode: str = Form(...)):
 
 
 @app.post("/runtime/quota")
-async def runtime_quota_apply(provider: str = Form(...), model: str = Form(""),
-                              paths: str = Form("")):
-    """Fill the quota profiles of canary paths from the suggested limits in model_limits.
+async def runtime_quota_apply(
+    provider: str = Form(...), model: str = Form(""), paths: str = Form("")
+):
+    """Write quota profiles for canary paths, taken from the suggested limits in model_limits.
 
-    Paths fail closed, so without profiles switching a canary on did nothing, and the only way to add them was typing
-    three levels of JSON into settings.json. Empty `paths` means every canary path with a quota_profiles field. The
-    numbers are SUGGESTIONS from public docs; the operator must check them against the real plan."""
-    suggestions = model_limits.suggest_profiles(provider, model)
-    if not suggestions:
-        return JSONResponse({
+    A path with no profile fails closed, so turning its canary on used to do nothing unless
+    someone typed three levels of JSON into settings.json. Leaving `paths` empty covers every
+    canary path that has a quota_profiles field. The figures are SUGGESTIONS read from public
+    documentation: the operator still has to compare them with the account's real plan."""
+    suggested = model_limits.suggest_profiles(provider, model)
+    if not suggested:
+        model_part = f" model '{model}'" if model else ""
+        no_limits = localefmt.chu(
+            f"chưa có hạn mức gợi ý cho provider '{provider}'",
+            f"no suggested limits for provider '{provider}'",
+        )
+        body = {
             "ok": False,
-            "error": localefmt.chu(f"chưa có hạn mức gợi ý cho provider '{provider}'",
-                                   f"no suggested limits for provider '{provider}'")
-                     + (f" model '{model}'" if model else ""),
+            "error": no_limits + model_part,
             "provider_da_biet": model_limits.known_providers(),
-            "goi_y": localefmt.chu("khai tay quota_profiles cho đường canary, hoặc bổ sung mục vào "
-                                   "server/model_limits.py nếu đã tra được hạn mức chính thức",
-                                   "declare quota_profiles for the canary path by hand, or add an "
-                                   "entry to server/model_limits.py once you have the official limits"),
-        }, status_code=404)
-    profiles = [model_limits.as_quota_profile(item) for item in suggestions]
-    picked = {name.strip() for name in (paths or "").split(",") if name.strip()}
-    valid = _canary_keys()
-    unknown = picked - valid
-    if unknown:
-        return JSONResponse({"ok": False, "error": localefmt.chu("có đường canary không tồn tại",
-                                                                 "some canary paths do not exist"),
-                             "sai": sorted(unknown), "hop_le": sorted(valid)},
-                            status_code=400)
+            "goi_y": localefmt.chu(
+                "khai tay quota_profiles cho đường canary, hoặc bổ sung mục vào "
+                "server/model_limits.py nếu đã tra được hạn mức chính thức",
+                "declare quota_profiles for the canary path by hand, or add an "
+                "entry to server/model_limits.py once you have the official limits",
+            ),
+        }
+        return JSONResponse(body, status_code=404)
+    quota_rules = [model_limits.as_quota_profile(row) for row in suggested]
+    requested = set(filter(None, (part.strip() for part in (paths or "").split(","))))
+    known_paths = _canary_keys()
+    strangers = requested - known_paths
+    if strangers:
+        body = {
+            "ok": False,
+            "error": localefmt.chu(
+                "có đường canary không tồn tại", "some canary paths do not exist"
+            ),
+            "sai": sorted(strangers),
+            "hop_le": sorted(known_paths),
+        }
+        return JSONResponse(body, status_code=400)
     settings = cfgmod.read_settings()
-    runtime_cfg = settings.setdefault("context_runtime", {})
-    applied = []
-    for path in sorted(picked or valid):
-        entry = dict(runtime_cfg.get(path) or {})
-        # Paths using 'models' (the model router) have rules of a different shape; they are left alone.
-        if "quota_profiles" in entry:
-            entry["quota_profiles"] = profiles
-            runtime_cfg[path] = entry
-            applied.append(path)
+    runtime_section = settings.setdefault("context_runtime", {})
+    touched = []
+    for canary_path in sorted(requested or known_paths):
+        rule = dict(runtime_section.get(canary_path) or {})
+        # A path routed by 'models' (the model router) keeps rules of another shape: skip it.
+        if "quota_profiles" not in rule:
+            continue
+        rule["quota_profiles"] = quota_rules
+        runtime_section[canary_path] = rule
+        touched.append(canary_path)
     cfgmod.write_settings(settings)
-    return {"ok": True, "provider": provider, "model": model or "(mọi model)",
-            "so_rule": len(profiles), "da_ap_cho": applied,
-            "can_doi_chieu": [item.get("source") for item in suggestions if item.get("verify")],
-            "luu_y": localefmt.chu("Đây là hạn mức GỢI Ý theo tài liệu công khai. Đối chiếu với gói cước "
-                                   "thật của tài khoản trước khi tin vào nó.",
-                                   "These are SUGGESTED limits from public documentation. Check them "
-                                   "against your account's real plan before relying on them.")}
+    to_verify = [row.get("source") for row in suggested if row.get("verify")]
+    return {
+        "ok": True,
+        "provider": provider,
+        "model": model or "(mọi model)",
+        "so_rule": len(quota_rules),
+        "da_ap_cho": touched,
+        "can_doi_chieu": to_verify,
+        "luu_y": localefmt.chu(
+            "Đây là hạn mức GỢI Ý theo tài liệu công khai. Đối chiếu với gói cước thật của "
+            "tài khoản trước khi tin vào nó.",
+            "These are SUGGESTED limits from public documentation. Check them against your "
+            "account's real plan before relying on them.",
+        ),
+    }
 
 
 @app.post("/runtime/canary")
@@ -31585,44 +32564,60 @@ async def runtime_task_status(task_id: str):
 
 @app.post("/runtime/tasks/{task_id}/resume")
 async def runtime_task_resume(task_id: str):
-    """Resume a task explicitly after a restart; the OCC claim keeps two requests from running the same task."""
+    """Restart a task by hand after a server restart; the OCC claim stops a double run."""
+
+    def conflict(reason):
+        return JSONResponse({"error": reason}, status_code=409)
+
     task = _CONTEXT_RUNTIME.get_task(task_id)
     if not task:
         return JSONResponse({"error": "task_not_found"}, status_code=404)
-    if task.get("execution_path") != "orchestrator" or task.get("status") != "RUNNING":
-        return JSONResponse({"error": "task_not_resumable"}, status_code=409)
-    session_id = str(task.get("session_id") or "")
-    if _CHAT_RUNTIME.get_job(session_id):
-        return JSONResponse({"error": "session_is_running"}, status_code=409)
-    model_cfg = cfgmod.read_settings().get("model", {})
-    provider, kind, api_key, model = _chat_provider(model_cfg)
+    resumable = task.get("execution_path") == "orchestrator" and task.get("status") == "RUNNING"
+    if not resumable:
+        return conflict("task_not_resumable")
+    if _CHAT_RUNTIME.get_job(str(task.get("session_id") or "")):
+        return conflict("session_is_running")
+    model_section = cfgmod.read_settings().get("model", {})
+    provider, kind, api_key, model = _chat_provider(model_section)
     if kind != "api" or not api_key:
-        return JSONResponse({"error": "api_provider_required"}, status_code=409)
+        return conflict("api_provider_required")
     owner_session = str(task["session_id"])
+    reasoning = str(model_section.get("reasoning") or "off")
+    orchestrator = _get_readonly_orchestrator()
     try:
-        result = await _get_readonly_orchestrator().resume(
-            task_id, owner_session, provider, model or "?", api_key,
-            str(model_cfg.get("reasoning") or "off"), None, _api_stream,
+        result = await orchestrator.resume(
+            task_id, owner_session, provider, model or "?", api_key, reasoning, None, _api_stream
         )
     except (ValueError, PermissionError, RuntimeError) as exc:
-        return JSONResponse({"error": str(exc)[:160]}, status_code=409)
+        return conflict(str(exc)[:160])
     if result.tokens_in or result.tokens_out:
-        usage_store.record(provider, result.model or model or "?", result.tokens_in, result.tokens_out,
-                           result.cost_usd)
+        used_model = result.model or model or "?"
+        usage_store.record(
+            provider, used_model, result.tokens_in, result.tokens_out, result.cost_usd
+        )
     if result.text:
         get_store().append_message(owner_session, "assistant", result.text)
     completed = result.status == "COMPLETED"
-    _CONTEXT_RUNTIME.finish(_CONTEXT_RUNTIME.resume_trace(task_id),
-                            "COMPLETED" if completed else "COMPLETED_WITH_ERROR",
-                            "" if completed else result.stop_reason)
-    return {
-        "ok": completed, "task_id": result.task_id,
-        "status": result.status, "stop_reason": result.stop_reason,
-        "content": result.text, "model": result.model,
-        "model_rounds": result.model_rounds,
-        "tokens_in": result.tokens_in, "tokens_out": result.tokens_out,
-        "cost_usd": result.cost_usd, "evidence_refs": list(result.evidence_refs),
-    }
+    final_state = "COMPLETED" if completed else "COMPLETED_WITH_ERROR"
+    _CONTEXT_RUNTIME.finish(
+        _CONTEXT_RUNTIME.resume_trace(task_id), final_state, "" if completed else result.stop_reason
+    )
+    # Same field names as the result object, except `text`, which the dashboard reads as content.
+    payload = {"ok": completed}
+    for key in (
+        "task_id",
+        "status",
+        "stop_reason",
+        "content",
+        "model",
+        "model_rounds",
+        "tokens_in",
+        "tokens_out",
+        "cost_usd",
+    ):
+        payload[key] = getattr(result, "text" if key == "content" else key)
+    payload["evidence_refs"] = list(result.evidence_refs)
+    return payload
 
 
 # ============================================================
@@ -32111,54 +33106,58 @@ def _channel_engine_label(prov, kind, api_key) -> str:
 
 async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=None,
                      phien_kho="", ghi_kho=True, agent=None, project_id=""):
-    """Shell of one turn that does not come over the dashboard websocket: find the stored session, run the engine,
-    store the turn.
+    """Shell of one turn that does not come over the dashboard websocket: find the stored session,
+    run the engine, store the turn.
 
-    Every non-web surface goes through here (Telegram, Zalo, dedicated bots, the CLI via `channel`, voice jobs). It is
-    deliberately one shell with parameters, because it alone knows how to match sessions, write conversation memory,
-    attach the runtime trace and score quality; a second copy would leave its turns out of /sessions and out of
-    self-learning, which is exactly the gap Telegram once had.
+    Every non-web surface goes through here (Telegram, Zalo, dedicated bots, the CLI via `channel`,
+    voice jobs). It is deliberately one shell with parameters, because it alone knows how to match
+    sessions, write conversation memory, attach the runtime trace and score quality; a second copy
+    would leave its turns out of /sessions and out of self-learning, which is exactly the gap
+    Telegram once had.
 
-    Core contract: a dict is a real answer and gets stored; a string is an error message and does not.
+    Core contract: a dict is a real answer and gets stored; a string is an error message and does
+    not.
 
-    `phien_kho` / `ghi_kho` let a caller borrow the shell without its own session matching. By default `chat_id` maps
-    to a stored session (opened on demand), right for Telegram, Zalo and the CLI where a chat id is a lasting
-    conversation. Voice background jobs use a one-off chat id each (so two jobs never queue on one engine thread) and
-    would otherwise spawn a stack of one-message conversations: they pass the live chat as `phien_kho` and
-    `ghi_kho=False` because they store results themselves (`push_to_chat`), so history is only read.
+    `phien_kho` / `ghi_kho` let a caller borrow the shell without its own session matching. By
+    default `chat_id` maps to a stored session (opened on demand), right for Telegram, Zalo and the
+    CLI where a chat id is a lasting conversation. Voice background jobs use a one-off chat id each
+    (so two jobs never queue on one engine thread) and would otherwise spawn a stack of one-message
+    conversations: they pass the live chat as `phien_kho` and `ghi_kho=False` because they store
+    results themselves (`push_to_chat`), so history is only read.
 
-    `agent` = {"brain", "slug"}, already validated (`_cli_agent`): an owner turn run with one agent's prompt, skills
-    and model. Unlike `bot`, the asker is still the owner, so permissions and storage stay those of a normal turn;
-    only prompt, model and end of turn (lessons, rules, run log) are the agent's.
+    `agent` = {"brain", "slug"}, already validated (`_cli_agent`): an owner turn run with one
+    agent's prompt, skills and model. Unlike `bot`, the asker is still the owner, so permissions and
+    storage stay those of a normal turn; only prompt, model and end of turn (lessons, rules, run
+    log) are the agent's.
 
-    `project_id`: an already validated project (`_cli_project`) the conversation joins before the prompt is built,
-    like the dashboard's project panel; it sticks, so later turns stay in that project.
-    """
-    # Hidden characters (tag block, bidi overrides, zero-width) are removed at this shared entrance: strangers hide
-    # instructions in them that the model reads and the owner cannot see. Done before storing, since self-learning
-    # reads the store back.
-    if isinstance(text, str):
-        text = chatbot_reply_policy.strip_hidden(text)
-    turn_started_at = time.time()   # deliveries made by tools from here on are not repeated (delivery_ledger)
-    # The turn context is built before `channel` turns into bot:<slug>, because hooks need the real channel and the
-    # real sender. Dedicated bots are never the owner; every other caller of this shell is an owner surface.
+    `project_id`: an already validated project (`_cli_project`) the conversation joins before the
+    prompt is built, like the dashboard's project panel; it sticks, so later turns stay in that
+    project."""
+    # Hidden characters (tag block, bidi overrides, zero-width) are removed at this shared entrance:
+    # strangers hide instructions in them that the model reads and the owner cannot see. Done before
+    # storing, since self-learning reads the store back.
+    text = chatbot_reply_policy.strip_hidden(text) if isinstance(text, str) else text
+    turn_started_at = (
+        time.time()
+    )  # deliveries made by tools from here on are not repeated (delivery_ledger)
+    # The turn context is built before `channel` turns into bot:<slug>, because hooks need the real
+    # channel and the real sender. Dedicated bots are never the owner; every other caller of this
+    # shell is an owner surface.
     turn_info = turn_context.from_meta(channel, meta, la_chu=not bot)
     if bot:
         _stamp_bot_turn(turn_info, bot, meta)
-    chat_id = str((meta or {}).get("chat_id") or "default")   # one context per chat
+    chat_id = str((meta or {}).get("chat_id") or "default")  # one context per chat
+    # A dedicated bot works in its own brain. The session key carries the bot id so two bots talking
+    # to one customer never share a thread, and the owner's sessions are never touched; the
+    # "bot:<slug>" label keeps customer chats apart in /sessions. An agent turn has its own memory
+    # session and stored chat (`<chat>@<slug>`, `_agent_sess_key`) while `chat_id` stays the real
+    # chat, so /stop, background results and the channel block point where the owner types. It runs
+    # in exactly the brain the agent was validated in (a second lookup could split prompt and files
+    # across brains); otherwise the chat's /brain choice, Settings by default.
+    sess = _tg_session(f"bot:{bot['id']}:{chat_id}" if bot else _agent_sess_key(chat_id, agent))
     if bot:
-        # A dedicated bot works in its own brain. The session key carries the bot id so two bots talking to one
-        # customer never share a thread, and the owner's sessions are never touched; the "bot:<slug>" label keeps
-        # customer chats apart in /sessions.
-        sess = _tg_session(f"bot:{bot['id']}:{chat_id}")
-        brain = bot["brain"]
-        channel = f"bot:{bot.get('slug') or bot['id']}"
+        brain, channel = bot["brain"], f"bot:{bot.get('slug') or bot['id']}"
     else:
-        # An agent turn has its own memory session and stored chat (`<chat>@<slug>`, `_agent_sess_key`) while
-        # `chat_id` stays the real chat, so /stop, background results and the channel block point where the owner
-        # types. It runs in exactly the brain the agent was validated in (a second lookup could split prompt and
-        # files across brains); otherwise the chat's /brain choice, Settings by default.
-        sess = _tg_session(_agent_sess_key(chat_id, agent))
         brain = agent["brain"] if agent else _tg_brain(chat_id)
     mcfg = cfgmod.read_settings().get("model", {})
     # The owner follows the channel pin; a dedicated bot ignores it and uses its own Agent's model.
@@ -32167,132 +33166,168 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
     else:
         prov, kind, api_key, api_model = _owner_turn_route(mcfg, channel, chat_id, agent)
     engine_label = _channel_engine_label(prov, kind, api_key)
-    # Counterpart of the dashboard's `store.clear_native_threads`: when another engine just took a turn, every other
-    # engine's native thread lacks it, so the links are dropped (objects kept) and the next turn rebuilds from the store.
+    # Counterpart of the dashboard's `store.clear_native_threads`: when another engine just took a
+    # turn, every other engine's native thread lacks it, so the links are dropped (objects kept) and
+    # the next turn rebuilds from the store.
     _tg_ngat_mach(sess, tru=engine_label)
 
     store = get_store()
-    conv_sid = ""
+    conv_sid = str(phien_kho or "")
     try:
-        conv_sid = str(phien_kho or "")
         if ghi_kho and not conv_sid:
-            # A session is opened only when this shell also writes; otherwise an empty conversation would be left
-            # behind in History.
+            # A session is opened only when this shell also writes; otherwise an empty conversation
+            # would be left behind in History.
             stored_channel = channel if bot else _owner_store_channel(channel, agent)
-            conv_sid = _tg_conv_sid(store, sess, brain, engine_label, api_model or mcfg.get("claude_model"),
-                                    channel=stored_channel)
-        if conv_sid and project_id:
-            store.set_project(conv_sid, project_id)
-        if conv_sid and ghi_kho:
-            store.append_message(conv_sid, "user", text)
+            model_name = api_model or mcfg.get("claude_model")
+            conv_sid = _tg_conv_sid(
+                store, sess, brain, engine_label, model_name, channel=stored_channel
+            )
+        if conv_sid:
+            if project_id:
+                store.set_project(conv_sid, project_id)
+            if ghi_kho:
+                store.append_message(conv_sid, "user", text)
 
-            def _store_steer(texts, _sid=conv_sid):
-                # Messages the owner sends while the turn runs (bot_gateway._steer) land between question and answer.
-                return [store.append_message(_sid, "user", piece) for piece in texts]
+                def _store_steer(texts, _sid=conv_sid):
+                    # Messages the owner sends while the turn runs (bot_gateway._steer) land between
+                    # question and answer.
+                    return [store.append_message(_sid, "user", piece) for piece in texts]
 
-            steer_inbox.INBOX.set_sink(steer_inbox.current_sid(), _store_steer)
-            if bot and chatbot_runtime._rp_is_group(meta):
+                steer_inbox.INBOX.set_sink(steer_inbox.current_sid(), _store_steer)
                 # A bot's group session is named after the group, not after whoever wrote first.
-                store.name_group_session(conv_sid, (meta or {}).get("chat_title"))
+                if bot and chatbot_runtime._rp_is_group(meta):
+                    group_title = (meta or {}).get("chat_title")
+                    store.name_group_session(conv_sid, group_title)
     except Exception as exc:
         print(f"[{channel} session] {exc}", file=sys.stderr)
 
     trace_key = conv_sid or f"{channel}:{chat_id}"
     runtime_trace = _CONTEXT_RUNTIME.start_turn(trace_key, brain, channel)
-    _CONTEXT_RUNTIME.set_route(runtime_trace, engine_label, api_model or mcfg.get("claude_model") or "mặc định")
+
+    def note_route(label):
+        _CONTEXT_RUNTIME.set_route(
+            runtime_trace, label, api_model or mcfg.get("claude_model") or "mặc định"
+        )
+
+    note_route(engine_label)
     trace_token = context_runtime.bind_trace(runtime_trace)
     turn_token = turn_context.bind(turn_info)
     tool_ran = False
 
     async def _watch_progress(line):
-        # A "⚙" line means a tool was called; after that a failure never reruns the turn on another route.
+        # A "⚙" line means a tool was called; after that a failure never reruns the turn on another
+        # route.
         nonlocal tool_ran
-        if str(line or "").startswith("⚙"):
-            tool_ran = True
+        tool_ran = tool_ran or str(line or "").startswith("⚙")
         if progress:
             await progress(line)
 
     async def _run_route():
         result = await _tg_answer_engine(
-            text, meta, _watch_progress, chat_id=chat_id, sess=sess, brain=brain,
-            mcfg=mcfg, prov=prov, kind=kind, api_key=api_key, api_model=api_model,
-            store=store, conv_sid=conv_sid, channel=channel, bot=bot, agent=agent)
-        return _tg_signin_answer(result, _tg_signin_card(prov, kind, api_key), bot=bot, acted=tool_ran)
+            text,
+            meta,
+            _watch_progress,
+            chat_id=chat_id,
+            sess=sess,
+            brain=brain,
+            mcfg=mcfg,
+            prov=prov,
+            kind=kind,
+            api_key=api_key,
+            api_model=api_model,
+            store=store,
+            conv_sid=conv_sid,
+            channel=channel,
+            bot=bot,
+            agent=agent,
+        )
+        return _tg_signin_answer(
+            result, _tg_signin_card(prov, kind, api_key), bot=bot, acted=tool_ran
+        )
 
     try:
         out = await _run_route()
-        # Rerouting (spec 6.4): a turn that failed before any tool ran is sent again on the next route, with one
-        # progress line saying why. Reasons: quota, lost sign-in (2026-11-12), provider overload after retries.
-        # A customer bot hops on quota/overload only when the owner enabled `quota_fallback` for it (same bot record,
-        # so its Agent and access level follow); a lost sign-in always hops, because the bot's model cannot answer
-        # anyone until the owner signs in again. Customers never see the routing line.
+        # Rerouting (spec 6.4): a turn that failed before any tool ran is sent again on the next
+        # route, with one progress line saying why. Reasons: quota, lost sign-in (2026-11-12),
+        # provider overload after retries. A customer bot hops on quota/overload only when the owner
+        # enabled `quota_fallback` for it (same bot record, so its Agent and access level follow); a
+        # lost sign-in always hops, because the bot's model cannot answer anyone until the owner
+        # signs in again. Customers never see the routing line.
         tried = []
         while isinstance(out, str) and not tool_ran and len(tried) < REROUTE_MAX_HOPS:
             failed_account = _tg_turn_account(sess, prov)
             bot_may_hop = not bot or chatbot_store.quota_fallback_on(bot)
-            if bot_may_hop and _tg_quota_out(out, prov, kind, api_key, mcfg, account=failed_account):
+            if bot_may_hop and _tg_quota_out(
+                out, prov, kind, api_key, mcfg, account=failed_account
+            ):
                 reason = "quota"
             elif _tg_signin_out(out, _tg_signin_card(prov, kind, api_key), account=failed_account):
                 reason = "signin"
             elif bot_may_hop and _tg_busy_out(out):
                 reason = "overload"
             else:
-                break
-            hop = _chat_next_route(mcfg, prov, api_key if kind == "api" else "", tried,
-                                   failed_account=failed_account, reason=reason)
+                reason = ""  # not a failure another route can fix
+            hop = reason and _chat_next_route(
+                mcfg,
+                prov,
+                api_key if kind == "api" else "",
+                tried,
+                failed_account=failed_account,
+                reason=reason,
+            )
             if not hop:
                 break
             tried = hop["tried"]
             prov, kind, api_key, api_model = hop["route"]
             _tg_ngat_mach(sess, tru=_channel_engine_label(prov, kind, api_key))
-            _CONTEXT_RUNTIME.set_route(runtime_trace, prov, api_model or mcfg.get("claude_model") or "mặc định")
+            note_route(prov)
             if progress and not bot:
-                try:
+                with contextlib.suppress(Exception):
                     await progress("↻ " + hop["status"])
-                except Exception:  # noqa: BLE001
-                    pass
             out = await _run_route()
         failed_card = _tg_signin_card(prov, kind, api_key)
         if not bot and isinstance(out, str) and _signin_lost_text(failed_card, out):
-            # Nothing could take the turn: tell the owner what happened and what to do, as the web chat does,
-            # instead of the CLI's own advice to run `claude auth login`.
+            # Nothing could take the turn: tell the owner what happened and what to do, as the web
+            # chat does, instead of the CLI's own advice to run `claude auth login`.
             out = _signin_lost_message(failed_card, out.lstrip("⚠ ").strip())
 
-        if agent and isinstance(out, dict):
-            # Agent turns end like a dashboard agent chat: owner rules and lessons recorded, run logged, and the
-            # NAOTA_LESSON / NAOTA_RULE lines stripped before storing or returning.
+        answered = isinstance(out, dict)
+        if agent and answered:
+            # Agent turns end like a dashboard agent chat: owner rules and lessons recorded, run
+            # logged, and the NAOTA_LESSON / NAOTA_RULE lines stripped before storing or returning.
+            # In the inbox discussion customer messages sit next to the owner's words, so a rule
+            # there becomes a card the owner keeps or drops rather than a stored owner rule.
             reply = out.get("text") or ""
-            if channel == "inbox":
-                # In the inbox discussion customer messages sit next to the owner's words, so a rule there becomes
-                # a card the owner keeps or drops rather than a stored owner rule.
-                reply = inbox_agent_chat.rules_as_cards(reply)
+            reply = inbox_agent_chat.rules_as_cards(reply) if channel == "inbox" else reply
             out["text"] = _ket_luot_agent(brain, agent["slug"], text, reply, conv_sid=conv_sid)
 
-        # Dedicated bots skip the footnotes: they talk to strangers and cannot hand out background work.
+        # Dedicated bots skip the footnotes: they talk to strangers and cannot hand out background
+        # work.
         if not bot and isinstance(out, dict):
             await _owner_turn_notes(out, brain, chat_id, channel, runtime_trace)
-        if isinstance(out, dict) and conv_sid and ghi_kho:
+        answer_text = (out.get("text") or "") if answered else str(out or "")
+        keeps_record = bool(conv_sid and ghi_kho)
+        if answered and keeps_record:
             try:
-                await _persist_turn(store, conv_sid, brain, text, out.get("text") or "")
+                await _persist_turn(store, conv_sid, brain, text, answer_text)
             except Exception as exc:
                 print(f"[{channel} persist] {exc}", file=sys.stderr)
         if isinstance(out, str):
-            # A failed turn is stored as an assistant message (like `_persist_limit_notice` does for limits), so the
-            # conversation does not sit in History as one unanswered message. It bypasses `_persist_turn` on purpose:
-            # an error belongs neither in the Memory log nor in self-learning. With ghi_kho=False the caller stores,
-            # and the error is returned to it anyway.
-            if conv_sid and ghi_kho:
+            # A failed turn is stored as an assistant message (like `_persist_limit_notice` does for
+            # limits), so the conversation does not sit in History as one unanswered message. It
+            # bypasses `_persist_turn` on purpose: an error belongs neither in the Memory log nor in
+            # self-learning. With ghi_kho=False the caller stores, and the error is returned to it
+            # anyway.
+            if keeps_record:
                 _persist_limit_notice(store, conv_sid, text, str(out))
             _CONTEXT_RUNTIME.note_error(runtime_trace, f"{channel}_error_response")
-        answer_text = (out.get("text") or "") if isinstance(out, dict) else str(out or "")
         _record_quality_shadow(runtime_trace, text, answer_text, channel)
         had_error = bool(runtime_trace and runtime_trace.had_error)
         _CONTEXT_RUNTIME.finish(runtime_trace, "COMPLETED_WITH_ERROR" if had_error else "COMPLETED")
-        if not bot and isinstance(out, dict):
-            # Whatever a tool already delivered to this chat during the turn is not sent twice. Done after storing so
-            # the stored answer stays whole; dedicated bots do the same in chatbot_runtime.
-            out = _without_delivered(out, chat_id, turn_started_at)
-        return out
+        # Whatever a tool already delivered to this chat during the turn is not sent twice. Done
+        # after storing so the stored answer stays whole; dedicated bots do the same in
+        # chatbot_runtime.
+        return _without_delivered(out, chat_id, turn_started_at) if answered and not bot else out
     except asyncio.CancelledError:
         _CONTEXT_RUNTIME.finish(runtime_trace, "CANCELLED", "cancelled")
         raise
@@ -33119,8 +34154,8 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
                             channel="telegram", bot=None, agent=None):
     """Engine core of one channel turn. Returns a dict for a real answer and a STRING for an error message; the shell
     (`_tg_answer`) relies on that to decide what gets stored."""
-    sess["last"] = text
-    sess["sent"] = set()    # new turn: /telegram/send-file dedupes against this set
+    # A new turn: /telegram/send-file dedupes against the fresh "sent" set.
+    sess.update(last=text, sent=set())
     reasoning = _bot_turn_reasoning(mcfg, prov, bot, agent)
     # The fast-mode bolt belongs to the owner; bots answering strangers never inherit it.
     fast_mode.use(mcfg.get("fast") is True and not bot)
@@ -33129,18 +34164,15 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
 
     async def report(line):
         # Interim status for the channel so the person is not left waiting in silence; failures are ignored.
-        if not progress:
-            return
-        try:
-            await progress(line)
-        except Exception:
-            pass
+        if progress:
+            with contextlib.suppress(Exception):
+                await progress(line)
 
     # Dedicated bots never get Naota's system prompt (it teaches orchestration, vault writes, delegation, none of
     # which a bot talking to outsiders may do); they use their Agent's prompt (chatbot_runtime.build_bot_prompt), and
     # without the channel block, which would teach file sending and reveal the brain's real folder.
-    bot_full = False   # a Full-level bot runs exactly the owner's engine branches below
     bot_role = ""
+    bot_full = False   # a Full-level bot runs exactly the owner's engine branches below
     if bot:
         import chatbot_runtime
         bot_role = chatbot_runtime.build_bot_prompt(bot)
@@ -33148,9 +34180,9 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         # guess the other way hands tools to a bot chatting with strangers.
         bot_level = str(bot.get("muc_quyen") or "").strip().lower()
         photos = list(bot.get("_anh") or [])   # this turn's customer photos, set by chatbot_runtime
-        # The inbox is the bot's memory of a private chat on every turn, so what staff, owner or Page wrote there
-        # reaches it too.
         if bot_level != "full":
+            # The inbox is the bot's memory of a private chat on every turn, so what staff, owner or Page wrote
+            # there reaches it too.
             text = chatbot_runtime.sync_private_history(sess, bot, meta, text, BOT_HISTORY_MAX_MESSAGES)
             # Narrow paths put the time and a customer label in front of this turn's message only: a shop bot could
             # not tell a 01:33 message came right before a 01:45 order, and a bare ".." must read as a customer line.
@@ -33173,10 +34205,11 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         # skipped because they answer in Naota's voice. The owner branches keep their own thread, so what it missed is
         # put in front of the question, labelled so a first "Xin chào" reads as a customer's line.
         bot_full = True
-        text = chatbot_runtime.full_turn_catch_up(sess, bot, meta, text, BOT_HISTORY_MAX_MESSAGES,
-                                                  label=chatbot_runtime.customer_label())
-        if photos:
-            text = await _full_bot_photo_text(text, photos, prov, api_model, chat_id)
+        caught_up = chatbot_runtime.full_turn_catch_up(
+            sess, bot, meta, text, BOT_HISTORY_MAX_MESSAGES, label=chatbot_runtime.customer_label())
+        text = await _full_bot_photo_text(caught_up, photos, prov, api_model, chat_id) if photos else caught_up
+    # Owner turns are the only ones that may use Naota's voice: shortcuts, curated sources, skill heads.
+    owner_voice = not (bot_full or agent)
 
     # ---- Token saving outside the dashboard ----
     # Both saving levels used to be wired into the dashboard websocket only ("dashboard" hard-coded in every prepare()
@@ -33198,26 +34231,23 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
             brain, include_memory=include_memory, include_skills=include_skills, routing_overlays=kind == "api")
         if not project_id:
             return prompt
-        try:
+        with contextlib.suppress(Exception):
             prompt += _project_block(project_id, chi_huong_dan=True)
-        except Exception:
-            pass
         return prompt + _project_learned_block(project_id)   # short and distilled, so it fits the saving path
 
-    sysprompt = ""
     if bot_full:
         sysprompt = _bot_full_prompt(brain, bot_role, lang, conv_sid)
-    elif agent:
-        sysprompt = _cli_agent_prompt(brain, agent["slug"], conv_sid, channel=_agent_prompt_surface(channel, meta))
-    curated = None
+    else:
+        sysprompt = "" if not agent else _cli_agent_prompt(
+            brain, agent["slug"], conv_sid, channel=_agent_prompt_surface(channel, meta))
     # Curated sources swap the prompt for Naota's voice, so neither a bot nor an agent turn uses them.
-    if not (bot_full or agent):
+    curated = None
+    if owner_voice:
         try:
             curated = await asyncio.to_thread(
                 _get_adaptive_context().prepare, runtime_trace, text, _brain_root(brain),
                 str(conv_sid or chat_id), [], channel, prov, model_name, kind, _compact_sources)
-            if curated.action == "use":
-                sysprompt = curated.system_prompt
+            sysprompt = curated.system_prompt if curated.action == "use" else sysprompt
         except Exception as exc:
             _CONTEXT_RUNTIME.record_runtime_event(
                 runtime_trace, "adaptive_context.prepare_error",
@@ -33235,7 +34265,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
             brain_root=_brain_root(brain))
 
     engine_prompt = text
-    if not (bot_full or agent or bot):
+    if owner_voice and not bot:
         # The owner's own turns open with the skills that fit (skill_finder), as on the dashboard.
         skill_head = await _channel_skill_head(brain, store, conv_sid, channel, chat_id, text, curated, kind)
         if skill_head:
@@ -33246,21 +34276,20 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
             _agent_recall_block, brain, agent["slug"], _agent_recall_query(store, conv_sid, text))
         engine_prompt = recall + engine_prompt
     if kind in ("cli", "oauth"):
-        _schedule_registry_discovery_shadow(
-            runtime_trace, brain, text, "codex" if prov == "openai-oauth" else "cli", model_name, kind)
+        shadow_engine = "codex" if prov == "openai-oauth" else "cli"
+        _schedule_registry_discovery_shadow(runtime_trace, brain, text, shadow_engine, model_name, kind)
 
     # The plain-words schedule cancel shortcut is the owner's and answers in Naota's voice; full-access bots and agent
     # turns still cancel through the naota_schedule tool.
-    if not (bot_full or agent):
-        schedule_action = await _schedule_cancel_action(text, brain)
-        if schedule_action:
-            for call in schedule_action.get("calls") or []:
-                await report(f"⚙ Lịch: {call.split(':')[-1]}")
-            # A dict, because this is a real answer the shell must store.
-            reply_text = _schedule_cancel_reply(schedule_action)
-            return {"text": channel_context.strip_control_blocks(reply_text), "files": []}
+    schedule_action = await _schedule_cancel_action(text, brain) if owner_voice else None
+    if schedule_action:
+        for call in schedule_action.get("calls") or ():
+            await report(f"⚙ Lịch: {call.split(':')[-1]}")
+        # A dict, because this is a real answer the shell must store.
+        reply_text = _schedule_cancel_reply(schedule_action)
+        return {"text": channel_context.strip_control_blocks(reply_text), "files": []}
 
-    if _FAST_PATH is not None and not (bot_full or agent) and not _project_has_rules(project_id):
+    if owner_voice and _FAST_PATH is not None and not _project_has_rules(project_id):
         quick = await _channel_fast_path(text, brain, channel, prov, api_key, model_name, kind, reasoning,
                                          runtime_trace, lang, report)
         if quick.strip():
@@ -34077,68 +35106,80 @@ def _tg_callback_index(data, parts):
 
 
 async def _tg_callback(data, chat=None):
-    """Handle an inline-button tap. Returns {'text', 'reply_markup', 'alert'} or None.
-    `chat` is who tapped: brain buttons change only that person's SESSION (the model still changes globally)."""
-    data = data or ""
+    """Answer a tap on an inline button with {'text', 'reply_markup', 'alert'}, or None.
+
+    `chat` is whoever tapped. Picking a brain moves only that person's session; picking a model
+    still changes it for everyone.
+    """
+    payload = data or ""
     chat_key = str(chat or "default")
-    if data.startswith(telegram_reply_buttons.PREFIX):
-        # A tap button under an answer or a report: the owner "sends" its reply, only in the chat it was sent to.
-        hit = telegram_reply_buttons.take(data, chat)
-        if hit:
-            return {"alert": "", "chosen": telegram_reply_buttons.chosen_text(hit), "as_message": hit["reply"]}
-        return {"alert": localefmt.chu("Nút này đã dùng hoặc hết hạn", "This button was used or has expired"),
-                "chosen": ""}
-    if data == "mx":
-        return {"text": "Đã đóng bảng chọn model.", "alert": "Đã đóng"}
-    if data == "bx":
-        return {"text": "Đã đóng bảng chọn brain.", "alert": "Đã đóng"}
-    if data.startswith("bs:"):
-        parsed = _tg_callback_index(data, 2)
-        if parsed is None:
-            return {"alert": "Dữ liệu nút lỗi"}
-        (position,) = parsed
+
+    def unreadable():
+        return {"alert": "Dữ liệu nút lỗi"}
+
+    def offline(provider_id):
+        return {"alert": f"{_tg_prov_label(provider_id)} chưa kết nối - vào dashboard trang Models"}
+
+    if payload.startswith(telegram_reply_buttons.PREFIX):
+        # A reply button under an answer or report: the tap sends its reply, in that chat only.
+        entry = telegram_reply_buttons.take(payload, chat)
+        if not entry:
+            expired = localefmt.chu(
+                "Nút này đã dùng hoặc hết hạn", "This button was used or has expired"
+            )
+            return {"alert": expired, "chosen": ""}
+        chosen = telegram_reply_buttons.chosen_text(entry)
+        return {"alert": "", "chosen": chosen, "as_message": entry["reply"]}
+    closing_notes = {"mx": "Đã đóng bảng chọn model.", "bx": "Đã đóng bảng chọn brain."}
+    if payload in closing_notes:
+        return {"text": closing_notes[payload], "alert": "Đã đóng"}
+    if payload == "noop":
+        # Page-number buttons are labels only: answering stops the spinner, nothing is redrawn.
+        return None
+    if payload.startswith("bs:"):
+        index = _tg_callback_index(payload, 2)
+        if index is None:
+            return unreadable()
+        slot = index[0]
         brains = (await asyncio.to_thread(_list_brains_sync)).get("brains") or []
-        if not 0 <= position < len(brains):
+        if slot < 0 or slot >= len(brains):
             return {"alert": "Danh sách brain đã đổi - gõ /brain lại"}
-        chosen = brains[position]
-        _tg_set_brain(chat_key, chosen["path"])
-        return {"text": _tg_brain_switched(chosen), "alert": "Đã đổi brain"}
-    if data == "noop":
-        return None   # display-only button (page number): the callback is answered to stop the spinner, nothing edited
-    if data in ("mp:back", "model"):
+        target = brains[slot]
+        _tg_set_brain(chat_key, target["path"])
+        return {"text": _tg_brain_switched(target), "alert": "Đã đổi brain"}
+    if payload in ("mp:back", "model"):
         return {"text": _model_header(chat_key), "reply_markup": await _model_provider_kb()}
-    if data.startswith("mp:"):
-        pid = data.split(":", 1)[1]
+    if payload.startswith("mp:"):
+        pid = payload.split(":", 1)[1]
         if pid not in dict(_tg_providers()):
             return {"alert": "Provider không hợp lệ - gõ /model lại"}
         if not _tg_prov_ready(pid, cfgmod.read_settings().get("model", {})):
-            return {"alert": f"{_tg_prov_label(pid)} chưa kết nối - vào dashboard trang Models"}
-        await _tg_models_for(pid)   # fresh list before drawing page 1
+            return offline(pid)
+        await _tg_models_for(pid)  # refresh the list so page 1 is current
         return {"text": _tg_model_list_text(pid), "reply_markup": _model_list_kb(pid, 0)}
-    if data.startswith("ml:"):
-        parsed = _tg_callback_index(data, 3)
-        if parsed is None:
-            return {"alert": "Dữ liệu nút lỗi"}
-        pid, page = parsed
+    if not payload.startswith(("ml:", "ms:")):
+        return None
+    index = _tg_callback_index(payload, 3)
+    if index is None:
+        return unreadable()
+    pid, number = index
+    if payload.startswith("ml:"):
+        # Turning a page: after a restart the cached list is gone, so fetch it again.
         if pid not in _TG_MODEL_LISTS:
-            await _tg_models_for(pid)   # the server restarted since the menu was drawn
-        return {"text": _tg_model_list_text(pid), "reply_markup": _model_list_kb(pid, page)}
-    if data.startswith("ms:"):
-        parsed = _tg_callback_index(data, 3)
-        if parsed is None:
-            return {"alert": "Dữ liệu nút lỗi"}
-        pid, position = parsed
-        ids = _TG_MODEL_LISTS.get(pid) or []
-        if not 0 <= position < len(ids):
-            return {"alert": "Danh sách đã đổi - gõ /model lại"}
-        settings = cfgmod.read_settings()
-        if not _tg_prov_ready(pid, settings["model"]):
-            return {"alert": f"{_tg_prov_label(pid)} chưa kết nối - vào dashboard trang Models"}
-        picked = ids[position].lower() if pid == "anthropic-cli" else ids[position]   # opus/sonnet/haiku/fable aliases
-        _tg_dat_model(settings, pid, picked, chat_key)
-        cfgmod.write_settings(settings)
-        return {"text": f"✅ {_TG_MODEL_PICK_NOTES.get(pid, pid)}\nModel: {picked}", "alert": "Đã đổi model"}
-    return None
+            await _tg_models_for(pid)
+        return {"text": _tg_model_list_text(pid), "reply_markup": _model_list_kb(pid, number)}
+    ids = _TG_MODEL_LISTS.get(pid) or []
+    if number < 0 or number >= len(ids):
+        return {"alert": "Danh sách đã đổi - gõ /model lại"}
+    settings = cfgmod.read_settings()
+    if not _tg_prov_ready(pid, settings["model"]):
+        return offline(pid)
+    # Claude Code wants its aliases (opus, sonnet, haiku, fable) in lower case.
+    picked = ids[number].lower() if pid == "anthropic-cli" else ids[number]
+    _tg_dat_model(settings, pid, picked, chat_key)
+    cfgmod.write_settings(settings)
+    note = _TG_MODEL_PICK_NOTES.get(pid, pid)
+    return {"text": f"✅ {note}\nModel: {picked}", "alert": "Đã đổi model"}
 
 
 def _tg_forget_session(sess) -> None:
@@ -34270,46 +35311,50 @@ def _tg_skill_request(cmd, arg, chat):
 
 
 async def _tg_command(cmd, arg, chat=None, meta=None):
-    """Handle a Telegram command for one chat. Returns {'reply': ...}, {'ask': ...} or None.
-    `chat` is who typed it: reset, stop, retry and brain only touch that person's SESSION."""
+    """Run one Telegram command for one chat; returns {'reply': ...}, {'ask': ...} or None.
+
+    `chat` is the sender. reset, stop, retry and brain act on that person's session only.
+    """
     chat_key = str(chat or "default")
-    brain = _tg_brain(chat_key)   # the session's own brain (changed with /brain)
+    brain = _tg_brain(chat_key)  # each session keeps its own brain, switched with /brain
     if cmd == "stop":
-        # Kills only this chat's Claude subprocess (tag telegram:<chat>), nobody else's.
+        # The tag telegram:<chat> limits the kill to this chat's own Claude process.
         cancel_all(f"telegram:{chat_key}")
         return {"reply": "⏹ Đã dừng lệnh đang chạy."}
     if cmd in ("reset", "new", "clear"):
-        # `_tg_session`, not `_TG_SESS.get`: after a restart the RAM session does not exist yet but the stored
-        # chat -> sid link does, and /reset must cut that one. Creating an empty session costs nothing.
+        # Go through `_tg_session` rather than `_TG_SESS.get`: after a restart only the stored
+        # chat -> sid link exists, and /reset has to cut that one. An empty session is free.
         _tg_forget_session(_tg_session(chat_key))
         return {"reply": "🔄 Đã reset hội thoại (chỉ phiên của bạn)."}
     if cmd in ("cli", "claude"):
         settings = cfgmod.read_settings()
-        model_cfg = settings["model"]
-        model = (model_cfg.get("main") or {}).get("model") or model_cfg.get("claude_model") or "opus"
-        return _tg_model_saved(settings, "anthropic-cli", model, chat_key,
-                               "✅ Provider: Anthropic (Claude Code) - đầy đủ MCP, hỏi POS/Ads/vault được.")
+        model_section = settings["model"]
+        main_pick = model_section.get("main") or {}
+        model = main_pick.get("model") or model_section.get("claude_model") or "opus"
+        done = "✅ Provider: Anthropic (Claude Code) - đầy đủ MCP, hỏi POS/Ads/vault được."
+        return _tg_model_saved(settings, "anthropic-cli", model, chat_key, done)
     if cmd in ("or", "openrouter"):
         settings = cfgmod.read_settings()
         if not settings["model"].get("openrouter_key"):
             return {"reply": "⚠ Chưa có OpenRouter key - đặt trong Models trên dashboard trước."}
         model = settings["model"].get("openrouter_model")
-        return _tg_model_saved(settings, "openrouter", model, chat_key,
-                               f"✅ Provider: OpenRouter ({model}) - chat + MCP đa-model.")
-    if cmd in ("help", "menu", "start"):
-        return {"reply": await _tg_help_text(brain)}
-    if cmd == "skills":
-        return {"reply": await _tg_skills_text(brain)}
+        done = f"✅ Provider: OpenRouter ({model}) - chat + MCP đa-model."
+        return _tg_model_saved(settings, "openrouter", model, chat_key, done)
+    text_pages = {"help": _tg_help_text, "menu": _tg_help_text, "start": _tg_help_text}
+    text_pages["skills"] = _tg_skills_text
+    if cmd in text_pages:
+        return {"reply": await text_pages[cmd](brain)}
     if cmd == "status":
         return _tg_cmd_status(chat_key, brain)
     if cmd == "model":
         return await _tg_cmd_model(arg, chat_key)
     if cmd == "usage":
+        balance = None  # optional: Naota's own counts print fine without the OpenRouter balance
         try:
-            credits = await _openrouter_credits(cfgmod.read_settings().get("model", {}) or {})
+            balance = await _openrouter_credits(cfgmod.read_settings().get("model", {}) or {})
         except Exception:
-            credits = None    # the balance is an extra: without it Naota's own numbers still print
-        return {"reply": lenh_he_thong.dinh_dang_muc_dung(usage_store.summary(), credits)}
+            pass
+        return {"reply": lenh_he_thong.dinh_dang_muc_dung(usage_store.summary(), balance)}
     if cmd in ("tasks", "viec"):
         try:
             board = await asyncio.to_thread(tasks_feature.board_view, brain)
@@ -34317,37 +35362,46 @@ async def _tg_command(cmd, arg, chat=None, meta=None):
             return {"reply": f"⚠ Không đọc được bảng việc: {type(exc).__name__}."}
         return {"reply": lenh_he_thong.dinh_dang_viec(board)}
     if cmd == "memory":
-        index = await asyncio.to_thread(_doc_muc_luc_bo_nho, brain, 3000)
-        return {"reply": lenh_he_thong.dinh_dang_bo_nho(index["text"])}
+        memory_index = await asyncio.to_thread(_doc_muc_luc_bo_nho, brain, 3000)
+        return {"reply": lenh_he_thong.dinh_dang_bo_nho(memory_index["text"])}
     if cmd == "plan":
-        # Same instruction block as the web (lenh_he_thong.khoi_ke_hoach). On Telegram it is advice only, with no hub
-        # gate yet, because channel turns carry no per-turn permission level.
-        task = arg.strip()
-        if not task:
-            return {"reply": "Gõ /plan kèm việc cần lên kế hoạch, ví dụ: /plan dọn lại kho hàng "
-                             "cuối tháng. Naota chỉ đọc và đề xuất, chưa làm gì ra ngoài."}
-        return {"ask": lenh_he_thong.khoi_ke_hoach() + task}
+        # The web uses the same instruction block (lenh_he_thong.khoi_ke_hoach). Here it is only
+        # advice: channel turns carry no per-turn permission level for the hub to enforce yet.
+        job = arg.strip()
+        if job:
+            return {"ask": lenh_he_thong.khoi_ke_hoach() + job}
+        return {
+            "reply": "Gõ /plan kèm việc cần lên kế hoạch, ví dụ: /plan dọn lại kho hàng "
+            "cuối tháng. Naota chỉ đọc và đề xuất, chưa làm gì ra ngoài."
+        }
     if cmd == "agents":
-        agents = agents_index(brain, kem_prompt=False)   # only names and roles are printed
-        running = _tg_chat_busy(chat_key)
-        if not agents:
+        roster = agents_index(brain, kem_prompt=False)  # names and roles are all we print
+        busy = _tg_chat_busy(chat_key)
+        if not roster:
             return {"reply": "Chưa có agent nào (tạo trong Studio trên dashboard)."}
-        listing = "\n".join(f"• {item.get('name')} - {(item.get('role') or '')[:50]}" for item in agents[:20])
-        return {"reply": f"🤖 Agents ({len(agents)}):\n{listing}\n\nĐang chạy lượt: {'có' if running else 'không'}"}
+        rows = [f"• {item.get('name')} - {(item.get('role') or '')[:50]}" for item in roster[:20]]
+        listing = "\n".join(rows)
+        return {
+            "reply": f"🤖 Agents ({len(roster)}):\n{listing}\n\nĐang chạy lượt: {'có' if busy else 'không'}"
+        }
     if cmd == "workflows":
         flows = workflows_index(brain)
         if not flows:
             return {"reply": "Chưa có workflow (tạo trong Studio trên dashboard)."}
         listing = "\n".join(f"• {flow.get('name')} ({flow.get('status')})" for flow in flows[:20])
-        return {"reply": f"⚡ Workflows:\n{listing}\n\n(Hiện chạy trên dashboard; chạy qua Telegram sẽ thêm sau.)"}
+        return {
+            "reply": f"⚡ Workflows:\n{listing}\n\n(Hiện chạy trên dashboard; chạy qua Telegram sẽ thêm sau.)"
+        }
     if cmd == "retry":
-        previous = (_TG_SESS.get(chat_key) or {}).get("last")
-        if previous:
-            return {"ask": previous}
-        return {"reply": "Chưa có câu nào để gửi lại."}
+        last_question = (_TG_SESS.get(chat_key) or {}).get("last")
+        if not last_question:
+            return {"reply": "Chưa có câu nào để gửi lại."}
+        return {"ask": last_question}
     if cmd in ("brain", "vault"):
         return await _tg_cmd_brain(arg, chat_key)
-    if cfgmod.read_settings().get("model", {}).get("engine") == "openrouter":
+    # Anything else is a skill name, and skills need the Claude CLI engine.
+    engine_name = cfgmod.read_settings().get("model", {}).get("engine")
+    if engine_name == "openrouter":
         return {"reply": f"⚠ Skill cần engine Claude CLI. Gửi /cli để đổi, rồi /{cmd} lại."}
     return _tg_skill_request(cmd, arg, chat)
 
@@ -34837,23 +35891,33 @@ def _admin_bot_tokens() -> dict:
 
 
 def restart_zalo_bot():
-    """(Re)start the Zalo bot from settings.zalo_bot, stopping the previous one first."""
+    """Start (or restart) the Zalo bot from settings.zalo_bot, after stopping the running one."""
     global _ZALO_BOT
-    zalo_cfg = cfgmod.read_settings().get("zalo_bot", {})
-    if _ZALO_BOT:
-        _ZALO_BOT.stop()
+    bot_settings = cfgmod.read_settings().get("zalo_bot", {})
+    previous = _ZALO_BOT
+    if previous:
+        previous.stop()
         _ZALO_BOT = None
-    if not (zalo_cfg.get("enabled") and zalo_cfg.get("token")):
+    token = bot_settings.get("token")
+    if not (bot_settings.get("enabled") and token):
         return False
-    # No whitelist for the transport: `_zalo_precheck` handles it and also hands out the pairing code. Both would
-    # send a stranger two refusals for one message.
-    _ZALO_BOT = zalo_bot.ZaloBot(zalo_cfg["token"], "", _zalo_answer, _zalo_command,
-                                 download_dir=_zalo_inbox_dir,
-                                 precheck_fn=_zalo_precheck, stt_fn=_stt_nghe,
-                                 download_ok_fn=_zalo_download_ok)
+    # The transport gets no whitelist: `_zalo_precheck` covers that and also gives out the pairing
+    # code, and doing both would answer a stranger's single message with two refusals.
+    # The owner's messages go to the answer handler, slash commands to the command handler.
+    handlers = (_zalo_answer, _zalo_command)
+    _ZALO_BOT = zalo_bot.ZaloBot(
+        token,
+        "",
+        *handlers,
+        download_dir=_zalo_inbox_dir,
+        precheck_fn=_zalo_precheck,
+        stt_fn=_stt_nghe,
+        download_ok_fn=_zalo_download_ok,
+    )
     _ZALO_BOT.start()
     try:
-        chatbot_runtime.release_admin_token("zalo")   # a dedicated bot still polling this token lets go of it
+        # A dedicated bot still polling this token lets go of it.
+        chatbot_runtime.release_admin_token("zalo")
     except Exception as exc:  # noqa: BLE001 - the admin bot runs either way
         print(f"[zalo release] {type(exc).__name__}: {exc}", file=sys.stderr)
     return True
@@ -37929,32 +38993,34 @@ def _shutdown_step(action) -> None:
 
 @app.on_event("shutdown")
 async def _shutdown_mcp_pool():
-    """Close long-lived MCP sessions (stdio subprocesses, httpx clients) and other workers on shutdown."""
-    # From 16/11/2026 a chat turn cancelled from here on was cut short by this stop rather than finished:
-    # its ledger row stays so the next process answers it again (turn_ledger.py).
+    """On shutdown, close the long-lived MCP sessions and the other background workers.
+
+    MCP sessions here means stdio subprocesses and httpx clients.
+    """
+    # Since 16/11/2026 a chat turn cancelled from this point was cut off by the stop, not finished:
+    # its ledger row is kept so the next process answers it again (turn_ledger.py).
     turn_ledger.closing = True
-    try:
-        await _shutdown_improvement_candidates()
-    except Exception:
-        print("[improvement shutdown] candidate_shutdown_incomplete", file=sys.stderr)
-    try:
-        await _shutdown_improvement_trials()
-    except Exception:
-        # Workers are already drained when the service reports unsettled storage.
-        print("[improvement shutdown] trial_shutdown_incomplete", file=sys.stderr)
+    # Improvement workers stop first, in this order; each says so on its own line if it cannot.
+    for stop_workers, note in (
+        (_shutdown_improvement_candidates, "candidate_shutdown_incomplete"),
+        # Trial workers are drained already when the service reports storage it could not settle.
+        (_shutdown_improvement_trials, "trial_shutdown_incomplete"),
+    ):
+        try:
+            await stop_workers()
+        except Exception:
+            print(f"[improvement shutdown] {note}", file=sys.stderr)
     try:
         await tasks_feature.shutdown()
-    except Exception as e:
-        print(f"[kanban shutdown] {e}", file=sys.stderr)
+    except Exception as exc:
+        print(f"[kanban shutdown] {exc}", file=sys.stderr)
     _shutdown_step(lambda: zalo_personal_channel.stop())
-    for _oc in owner_channels.ALL:
-        _shutdown_step(lambda channel=_oc: channel.stop())
-    try:
+    for owner_channel in owner_channels.ALL:
+        _shutdown_step(lambda channel=owner_channel: channel.stop())
+    with contextlib.suppress(Exception):
         await mcp_client.pool.close_all()
-    except Exception:
-        pass
-    # Code-tab shells run in their own process group (setsid) and survive the server unless closed here,
-    # leaving orphans that hold ports and files.
+    # Shells of the Code tab live in their own process group (setsid) and outlive the server unless
+    # closed here, leaving orphans that keep ports and files open.
     _shutdown_step(lambda: terminal.KHO.dong_het())
 
 
@@ -38516,24 +39582,30 @@ def _failure_logged(where):
 def _team_engine_for(team, agent_key, role):
     """Engine factory for the turns of one team member; returns (provider, model, run).
 
-    A text turn runs in the reply-policy sandbox: empty folder, no MCP, every tool refused. A Work/Help turn
-    (`tool_turn`) runs like a private chat with the member, behind the team's tool gate when one is set. The model
-    is the member's own, or the main model when it has none or cannot run it (`team_engine.choose_spec`); the
-    background model is never used here.
+    A text turn runs in the reply-policy sandbox: empty folder, no MCP, every tool refused. A
+    Work/Help turn (`tool_turn`) runs like a private chat with the member, behind the team's tool
+    gate when one is set. The model is the member's own, or the main model when it has none or
+    cannot run it (`team_engine.choose_spec`); the background model is never used here.
 
-    The engine is fully built and checked before `req["engine_started"]` is awaited, so a failed build raises
-    `EngineUnavailable` early and the turn is refunded. Outcomes follow the text-only contract
-    (`team_runner.TextOnlyOutcome`): errors, sign-in failures, tool calls, a missing or empty final are failed
-    turns. NAOTA_LESSON / NAOTA_RULE lines are only parsed here; `commit` writes them once the runner accepted
-    the output, after checking that the durable key still names the same slug."""
+    The engine is fully built and checked before `req["engine_started"]` is awaited, so a failed
+    build raises `EngineUnavailable` early and the turn is refunded. Outcomes follow the text-only
+    contract (`team_runner.TextOnlyOutcome`): errors, sign-in failures, tool calls, a missing or
+    empty final are failed turns. NAOTA_LESSON / NAOTA_RULE lines are only parsed here; `commit`
+    writes them once the runner accepted the output, after checking that the durable key still names
+    the same slug."""
     brain_id = team["brain_id"]
     info = _team_agent_info(brain_id, agent_key) or {}
     cfg = cfgmod.read_settings() or {}
 
     def pick(tools=False):
-        return team_engine.choose_spec(info.get("model") or "", info.get("model_provider") or "",
-                                       _team_main(cfg, tools=tools), _agent_model_provider,
-                                       lambda spec: _agent_spec_available(spec, cfg), tools=tools)
+        return team_engine.choose_spec(
+            info.get("model") or "",
+            info.get("model_provider") or "",
+            _team_main(cfg, tools=tools),
+            _agent_model_provider,
+            lambda spec: _agent_spec_available(spec, cfg),
+            tools=tools,
+        )
 
     text_spec = pick()
     tool_spec = pick(tools=True)
@@ -38548,44 +39620,49 @@ def _team_engine_for(team, agent_key, role):
     def confirmed(built, card):
         alive = getattr(built, "is_available", None)
         if callable(alive) and not alive():
-            raise team_runner.EngineUnavailable(f"engine {card} chưa sẵn sàng (kiểm tra trang Models)")
+            raise team_runner.EngineUnavailable(
+                f"engine {card} chưa sẵn sàng (kiểm tra trang Models)"
+            )
         return built
 
     def no_real_engine(current, real):
-        # Test guard: with NAOTA_NO_REAL_TEAM_ENGINE=1 a test that forgot to fake the engine stops here instead of
-        # starting a real CLI (team, scan and learning turns all share this factory). A faked builder passes.
+        # Test guard: with NAOTA_NO_REAL_TEAM_ENGINE=1 a test that forgot to fake the engine stops
+        # here instead of starting a real CLI (team, scan and learning turns all share this
+        # factory). A faked builder passes.
         if current is real and os.environ.get("NAOTA_NO_REAL_TEAM_ENGINE") == "1":
-            raise team_runner.EngineUnavailable("NAOTA_NO_REAL_TEAM_ENGINE: không dựng engine nhóm thật")
+            raise team_runner.EngineUnavailable(
+                "NAOTA_NO_REAL_TEAM_ENGINE: không dựng engine nhóm thật"
+            )
 
     def pinned_folder():
         sid = team.get("session_id") or ""
-        if not sid:
-            return ""
-        try:
-            return coding_store.cwd_cua_phien(sid)
-        except Exception:  # noqa: BLE001 - a broken folder binding means the brain itself
-            return ""
+        with contextlib.suppress(Exception):  # a broken folder binding means the brain itself
+            return coding_store.cwd_cua_phien(sid) if sid else ""
+        return ""
 
     def tool_engine(system, tag, gate_id=""):
-        # A Work/Help step works in the team's pinned folder (or the brain), the hub at private-chat level, brain
-        # files through `naota_vault`. Behind a gate (`work_mode`, team_gate.py) the hub runs `gated`, native tools
-        # run at `auto` (Codex sandbox, Grok deny) and Claude gets a PreToolUse hook; a provider that cannot stop
-        # its own tools beforehand is refused here, with the reason, before anything starts.
+        # A Work/Help step works in the team's pinned folder (or the brain), the hub at private-chat
+        # level, brain files through `naota_vault`. Behind a gate (`work_mode`, team_gate.py) the
+        # hub runs `gated`, native tools run at `auto` (Codex sandbox, Grok deny) and Claude gets a
+        # PreToolUse hook; a provider that cannot stop its own tools beforehand is refused here,
+        # with the reason, before anything starts.
         no_real_engine(team_engine.build_tools, _TEAM_ENGINE_BUILD_TOOLS_REAL)
         card = str(tool_spec.get("provider") or aux_engine.CLAUDE)
         is_codex = card == aux_engine.CODEX
-        if gate_id:
-            verdict = _team_gate_support(card)
-            if not verdict["ok"]:
-                raise team_runner.EngineUnavailable(team_gate.unsupported_text(
-                    verdict["reason"], assistant=info.get("name") or "",
-                    choices=tuple(_team_gate_choices(card, cfg))))
+        verdict = _team_gate_support(card) if gate_id else {"ok": True}
+        if not verdict["ok"]:
+            choices = tuple(_team_gate_choices(card, cfg))
+            refusal = team_gate.unsupported_text(
+                verdict["reason"], assistant=info.get("name") or "", choices=choices
+            )
+            raise team_runner.EngineUnavailable(refusal)
         brain_dir = str(_brain_root(brain_id))
         here = pinned_folder()
         if gate_id and is_codex and not here:
-            # Codex's own file tools write anywhere under their folder with no hook in between, so an unpinned
-            # gated step works in the team's folder inside the brain, away from the root that holds plugins/ and
-            # settings. Other brain files stay reachable through the hub's gated file tool.
+            # Codex's own file tools write anywhere under their folder with no hook in between, so
+            # an unpinned gated step works in the team's folder inside the brain, away from the root
+            # that holds plugins/ and settings. Other brain files stay reachable through the hub's
+            # gated file tool.
             team_dir = Path(brain_dir) / "teams" / str(team["team_id"])
             team_dir.mkdir(parents=True, exist_ok=True)
             here = str(team_dir)
@@ -38599,27 +39676,33 @@ def _team_engine_for(team, agent_key, role):
             native_mode = "auto" if card in (aux_engine.CODEX, aux_engine.GROK_CLI) else hub_mode
         else:
             native_mode = TEAM_WORK_MODE
-        engine = assembled(lambda: team_engine.build_tools(
-            tool_spec, shell, tag, cfg, mode=native_mode, codex_profile=_write_codex_profile))
+        engine = assembled(
+            lambda: team_engine.build_tools(
+                tool_spec, shell, tag, cfg, mode=native_mode, codex_profile=_write_codex_profile
+            )
+        )
         if gate_id and is_codex:
-            # Natives keep Codex's offline `auto` sandbox; hub tools get the gated level and the turn key, so only
-            # an approved outside action gets through. ChatGPT apps outside the hub and shell network stay off.
+            # Natives keep Codex's offline `auto` sandbox; hub tools get the gated level and the
+            # turn key, so only an approved outside action gets through. ChatGPT apps outside the
+            # hub and shell network stay off.
             mcp_hub.dat_codex_team_gated(engine.extra_config, tat_server=_codex_user_mcp_servers())
             engine.hub_turn = True
-        if tool_spec.get("provider") == aux_engine.CODEX:
-            with contextlib.suppress(Exception):    # Codex reports a sign-in problem on its own
+        if is_codex:
+            with contextlib.suppress(Exception):  # Codex reports a sign-in problem on its own
                 openai_oauth.write_codex_auth()
-        _step_plan_account(engine, card)    # the same account choice (rotation) as a chat turn
+        _step_plan_account(engine, card)  # the same account choice (rotation) as a chat turn
         if card == aux_engine.CLAUDE and steer_inbox.INBOX.has_tag(tag):
-            # The owner's messages to this member reach the step after each tool call. ClaudeSDK only turns its
-            # steer hook on for chat tags, so this one engine gets it here and claude_sdk_engine.py keeps the exact
-            # bytes its qualification pinned (test_plan_limits CANARY). The hook finds the step by tag.
+            # The owner's messages to this member reach the step after each tool call. ClaudeSDK
+            # only turns its steer hook on for chat tags, so this one engine gets it here and
+            # claude_sdk_engine.py keeps the exact bytes its qualification pinned (test_plan_limits
+            # CANARY). The hook finds the step by tag.
             engine._steer_on = lambda _t=tag: steer_inbox.INBOX.has_tag(_t)
         return confirmed(engine, tool_spec["provider"])
 
     def text_engine(system, tag):
         no_real_engine(team_engine.build, _TEAM_ENGINE_BUILD_REAL)
-        # bare=False: member turns keep the preset their sessions and gate hooks were qualified with.
+        # bare=False: member turns keep the preset their sessions and gate hooks were qualified
+        # with.
         sandbox = _reply_policy_sandbox_engine(system, tag, cwd_name="team_cwd", bare=False)
         built = assembled(lambda: team_engine.build(text_spec, sandbox, tag, cfg))
         _step_plan_account(built, str(text_spec.get("provider") or aux_engine.CLAUDE))
@@ -38631,16 +39714,16 @@ def _team_engine_for(team, agent_key, role):
     async def one_pass(req, tag, with_tools, spec, card):
         """Build the engine and stream a single attempt; returns (engine, tracker, result or None, error or None)."""
         if with_tools:
-            built = await asyncio.to_thread(tool_engine, req["system"], tag, str(req.get("team_gate") or ""))
+            built = await asyncio.to_thread(
+                tool_engine, req["system"], tag, str(req.get("team_gate") or "")
+            )
         else:
             built = await asyncio.to_thread(text_engine, req["system"], tag)
         level = _team_turn_level(info, spec, cfg)
         prompt = _team_reasoning(built, level, req["prompt"], card)
-        if with_tools:
-            # the tool spec may differ from the text one (Grok Build, Antigravity): report the engine really used
-            await req["engine_started"](spec["provider"], spec["model"])
-        else:
-            await req["engine_started"]()
+        # the tool spec may differ from the text one (Grok Build, Antigravity): report the engine
+        # really used
+        await req["engine_started"](*((spec["provider"], spec["model"]) if with_tools else ()))
         tracker = team_runner.ToolTurnOutcome() if with_tools else team_runner.TextOnlyOutcome()
         exec_meta = dict((turn_context.current() or {}).get("execution") or {})
         had_session = bool(getattr(built, "session_id", None))
@@ -38650,8 +39733,8 @@ def _team_engine_for(team, agent_key, role):
             async for event in stream:
                 tracker.note(event)
             outcome = tracker.result()
-            # Claude Code can print its out-of-quota sentence as the answer instead of an error; posted as a reply
-            # it would keep every other account from ever getting the turn.
+            # Claude Code can print its out-of-quota sentence as the answer instead of an error;
+            # posted as a reply it would keep every other account from ever getting the turn.
             answer = outcome["text"]
             if _het_luot_ap_dao(answer) and _step_limit_hit(card, answer)[0]:
                 raise team_runner.EngineOutcomeError("final_error", answer.strip()[:200])
@@ -38661,13 +39744,13 @@ def _team_engine_for(team, agent_key, role):
             try:
                 await asyncio.to_thread(claude_cli.cancel_all, tag)
             finally:
-                with contextlib.suppress(BaseException):    # the generator is being cancelled
+                with contextlib.suppress(BaseException):  # the generator is being cancelled
                     await stream.aclose()
             raise
         except Exception as exc:
-            # The runner learns how many tools a failed turn called (team_retry): only zero lets a Work/Help step
-            # be retried automatically; a text-only turn never has any.
-            with contextlib.suppress(Exception):    # some exception types refuse new attributes
+            # The runner learns how many tools a failed turn called (team_retry): only zero lets a
+            # Work/Help step be retried automatically; a text-only turn never has any.
+            with contextlib.suppress(Exception):  # some exception types refuse new attributes
                 exc.team_tool_calls = calls_made(tracker)
             failure = exc
         finally:
@@ -38675,23 +39758,32 @@ def _team_engine_for(team, agent_key, role):
             exec_meta["cli_session_new"] = not had_session
             # usage is written on every exit and never changes how the turn runs
             used_model = getattr(built, "model", None) or spec.get("model") or ""
-            _team_record_usage(spec["provider"], used_model, tracker, execution=exec_meta, status=state,
-                               expected_requests=getattr(built, "usage_request_count", None))
+            _team_record_usage(
+                spec["provider"],
+                used_model,
+                tracker,
+                execution=exec_meta,
+                status=state,
+                expected_requests=getattr(built, "usage_request_count", None),
+            )
         return built, tracker, outcome, failure
 
     def lessons_of(req, answer):
-        # A NAOTA_RULE from a team turn counts as the owner's rule only when the turn answers the owner's own
-        # message (team_runner.REPLY_ROLES); other turns keep it only through the evidence check, like workflow
-        # steps (_rules_without_owner). Kept rules are stored as team-scoped lessons.
+        # A NAOTA_RULE from a team turn counts as the owner's rule only when the turn answers the
+        # owner's own message (team_runner.REPLY_ROLES); other turns keep it only through the
+        # evidence check, like workflow steps (_rules_without_owner). Kept rules are stored as
+        # team-scoped lessons.
         found_rules, remainder = agent_rules.extract_rules(answer)
         found_lessons, cleaned = _boc_bai_hoc(remainder)
-        if req.get("role") not in team_runner.REPLY_ROLES:
+        answers_owner = req.get("role") in team_runner.REPLY_ROLES
+        if not answers_owner:
             found_rules = _rules_without_owner(found_rules, f"team {info.get('slug') or ''}")
         return [*found_lessons, *found_rules], cleaned
 
-    async def execute(req):
-        # Every turn has its own tag: a cancelled or timed-out turn (team_runner.TURN_TIMEOUT_S) kills exactly its
-        # own engine process before the busy lock is released, so a retry never overlaps a process still alive.
+    async def answer(req):
+        # Every turn has its own tag: a cancelled or timed-out turn (team_runner.TURN_TIMEOUT_S)
+        # kills exactly its own engine process before the busy lock is released, so a retry never
+        # overlaps a process still alive.
         turn_tail = str(req.get("turn_id") or "")[-10:]
         tag = "team-" + str(req["team_id"])[-8:] + "-" + turn_tail
         with_tools = bool(req.get("tool_turn"))
@@ -38699,69 +39791,86 @@ def _team_engine_for(team, agent_key, role):
         card = str(spec.get("provider") or aux_engine.CLAUDE)
         steer_sid = req.get("steer_sid")
         if with_tools and steer_sid:
-            # owner messages to this member reach the step at its next tool call (Claude Code hook by tag, the API
-            # engines read the turn's inbox from context)
+            # owner messages to this member reach the step at its next tool call (Claude Code hook
+            # by tag, the API engines read the turn's inbox from context)
             steer_inbox.INBOX.attach_tag(str(steer_sid), tag)
         # An account out of quota rests and the turn moves to the card's next account, like a chat turn (spec
         # 6.4); `moved_note` is the line the message carries when that happened.
         hops, moved_note = 0, ""
-        while True:
-            built, tracker, outcome, failure = await one_pass(req, tag, with_tools, spec, card)
-            if failure is None:
-                break
-            # The tired account rests whatever happens; the turn only runs again when it called no tool (a refusal
-            # comes before any work, and repeating real work could send or post twice).
+        built, tracker, outcome, failure = await one_pass(req, tag, with_tools, spec, card)
+        while failure is not None:
+            # The tired account rests whatever happens; the turn only runs again when it called no
+            # tool (a refusal comes before any work, and repeating real work could send or post
+            # twice).
             spare = await asyncio.to_thread(_team_quota_next, card, built, failure)
             if not spare or hops >= REROUTE_MAX_HOPS or calls_made(tracker):
                 raise failure
-            hops += 1
-            moved_note = spare["status"]
-            print(f"[plan accounts] team {tag}: {card} account has no quota left, retrying on {spare['id']}",
-                  file=sys.stderr)
+            hops, moved_note = hops + 1, spare["status"]
+            retry_line = f"[plan accounts] team {tag}: {card} account has no quota left, retrying on {spare['id']}"
+            print(retry_line, file=sys.stderr)
+            built, tracker, outcome, failure = await one_pass(req, tag, with_tools, spec, card)
 
-        slug = info.get("slug") or ""
+        own_slug = info.get("slug") or ""
         learned, cleaned = lessons_of(req, outcome["text"])
 
-        def commit():
-            now = _team_agent_info(brain_id, agent_key) or {}
-            if not slug or now.get("slug") != slug:
+        def write_lessons():
+            current_slug = (_team_agent_info(brain_id, agent_key) or {}).get("slug")
+            if not own_slug or current_slug != own_slug:
                 raise RuntimeError("agent đã đổi danh tính, không ghi bài học")
             if learned and team.get("session_id"):
-                # A team turn's lessons go to this team's own lesson scope (self source, tagged with turn, job and
-                # step), never MEMORY.md, so nothing leaks into other teams or private chats.
+                # A team turn's lessons go to this team's own lesson scope (self source, tagged with
+                # turn, job and step), never MEMORY.md, so nothing leaks into other teams or private
+                # chats.
                 sources = ["turn:" + str(req.get("turn_id") or "")]
-                sources += [f"{label}:{req[key]}" for label, key in (("task", "task_id"), ("step", "step_id"))
-                            if req.get(key)]
+                sources += [
+                    f"{label}:{req[key]}"
+                    for label, key in (("task", "task_id"), ("step", "step_id"))
+                    if req.get(key)
+                ]
                 agent_lessons.record_self_lessons(
-                    _resonance_store(), agent_key=agent_key, context_ref=f"team:{team['team_id']}",
-                    lessons_=learned, source_refs=sources)
-            _log_agent_run(brain_id, slug, "", cleaned)
+                    _resonance_store(),
+                    agent_key=agent_key,
+                    context_ref=f"team:{team['team_id']}",
+                    lessons_=learned,
+                    source_refs=sources,
+                )
+            _log_agent_run(brain_id, own_slug, "", cleaned)
 
         notes = [part for part in (spec.get("note") or "", moved_note) if part]
-        return {"text": cleaned, "tokens_in": outcome["tokens_in"], "tokens_out": outcome["tokens_out"],
-                "cost_usd": outcome.get("cost_usd"), "lessons": learned, "commit": commit,
-                "engine_note": " ".join(notes)}
+        return {
+            "text": cleaned,
+            "tokens_in": outcome["tokens_in"],
+            "tokens_out": outcome["tokens_out"],
+            "cost_usd": outcome.get("cost_usd"),
+            "lessons": learned,
+            "commit": write_lessons,
+            "engine_note": " ".join(notes),
+        }
 
-    async def run(req):
-        # The turn context is bound before any asyncio.to_thread, so engine constructors and CLI correlation see it.
+    async def member_turn(req):
+        # The turn context is bound before any asyncio.to_thread, so engine constructors and CLI
+        # correlation see it.
         bound = turn_context.current() or turn_context.make("team", chat_id=req.get("team_id"))
         once = req.get("once_key")
         if once:
-            # A tool step logs its outside actions once per step chain (once_ledger.py, keyed on `job`), so after
-            # a restart it can run again without sending or posting a second time.
+            # A tool step logs its outside actions once per step chain (once_ledger.py, keyed on
+            # `job`), so after a restart it can run again without sending or posting a second time.
             bound["job"] = str(once)
-        meta = {key: req.get(key) for key in ("team_id", "task_id", "step_id", "turn_id", "attempt",
-                                              "job_revision")}
+        meta = {
+            key: req.get(key)
+            for key in ("team_id", "task_id", "step_id", "turn_id", "attempt", "job_revision")
+        }
         meta.update(role=role, purpose=req.get("purpose") or role, execution_id=uuid.uuid4().hex)
         bound["execution"] = turn_context.execution_metadata(meta)
         handle = turn_context.bind(bound)
         try:
-            return await execute(req)
+            reply = await answer(req)
         finally:
             turn_context.reset(handle)
+        return reply
 
-    run.marks_engine = True
-    return text_spec["provider"], text_spec["model"], run
+    member_turn.marks_engine = True
+    return text_spec["provider"], text_spec["model"], member_turn
 
 
 class _TeamAdmin:
@@ -40318,48 +41427,52 @@ async def agent_jobs_assign(slug: str, request: Request, brain: str = "brain"):
     `nonce` guards against double sends; the done criteria go into the job text."""
     root = _brain_key(brain)
     body = await _json_dict_or_empty(request)
-    refused = _assign_problem(body)
-    if refused is not None:
+    if (refused := _assign_problem(body)) is not None:
         return refused
-    task_text = str(body.get("text") or "").strip()
-    done_when = str(body.get("criteria") or "").strip()[:2000]
-    nonce = str(body.get("nonce") or "").strip()
+
+    def field(name: str) -> str:
+        return str(body.get(name) or "").strip()
+
+    task_text = field("text")
+    done_when = field("criteria")[:2000]
+    nonce = field("nonce")
     kind = "verify" if body.get("kind") == "verify" else "task"
-    destination = str(body.get("target") or "chat").strip() or "chat"
-    wanted_link = str(body.get("link") or "").strip()
-    link = agent_jobs.clean_link(wanted_link) if wanted_link and kind == "verify" else ""
+    destination = field("target") or "chat"
+    asked_link = field("link")
+    # Only a verification job points at another item; a plain job ignores any link sent along.
+    link = agent_jobs.clean_link(asked_link) if kind == "verify" and asked_link else ""
     md_file = _agent_md_path(root, slug)
     if not md_file:
         return _agent_jobs_err(404, "Không tìm thấy trợ lý", "Assistant not found")
+
+    def checked_item_for(key):
+        """(item, None) or (None, error response) for the item a verification job checks."""
+        goals, _registry, asker = _agent_jobs_sources(root, key)
+        item = agent_jobs.resolve_link(link, root, tasks=tasks_feature.store, goals=goals, principal=asker)
+        if item is None:
+            return None, _agent_jobs_err(404, "Không tìm thấy mục cần kiểm chứng trong brain này",
+                                         "The item to verify was not found in this brain")
+        # An assistant never signs off on its own work.
+        if item.get("owner_key") and item.get("owner_key") == key:
+            return None, _agent_jobs_err(400, "Hãy chọn trợ lý khác để kiểm chứng việc của chính nó",
+                                         "Pick a different assistant to verify its own work")
+        return item, None
 
     def prepare():
         """(job facts, None) or (None, error response): the assistant's key and name and the job text."""
         key = _agent_jobs_key(root, slug, register=True)
         shown = str((_read_md(md_file)[0] or {}).get("name") or slug)
-        checked_item = None
-        if link:
-            goals, _registry, asker = _agent_jobs_sources(root, key)
-            checked_item = agent_jobs.resolve_link(link, root, tasks=tasks_feature.store, goals=goals,
-                                                   principal=asker)
-            if checked_item is None:
-                return None, _agent_jobs_err(404, "Không tìm thấy mục cần kiểm chứng trong brain này",
-                                             "The item to verify was not found in this brain")
-            owner_key = checked_item.get("owner_key")
-            if owner_key and owner_key == key:
-                return None, _agent_jobs_err(400, "Hãy chọn trợ lý khác để kiểm chứng việc của chính nó",
-                                             "Pick a different assistant to verify its own work")
-        content = agent_jobs.brief(task_text, done_when, kind, checked_item)
-        return {"key": key, "name": shown, "content": content}, None
+        item, problem = checked_item_for(key) if link else (None, None)
+        if problem is not None:
+            return None, problem
+        return {"key": key, "name": shown, "content": agent_jobs.brief(task_text, done_when, kind, item)}, None
 
     if destination.startswith("team:"):
-        team_id = destination.split(":", 1)[1]
+        team_id = destination.partition(":")[2]
         missing_team = ("Không có nhóm này", "Team not found")
 
-        def give_to_team():
-            facts, problem = prepare()
-            if problem:
-                return problem
-            key = facts["key"]
+        def team_refusal(key):
+            """The error response when the team cannot take the job, else None."""
             if not _TEAM_API.exists():
                 return _agent_jobs_err(404, *missing_team)
             registry = _TEAM_API.teams()
@@ -40370,18 +41483,29 @@ async def agent_jobs_assign(slug: str, request: Request, brain: str = "brain"):
                 return _agent_jobs_err(409, "Nhóm đang không hoạt động", "The team is not active")
             if not registry.is_active_member(team_id, key):
                 return _agent_jobs_err(409, "Trợ lý không còn trong nhóm này", "The assistant is not in this team")
+            return None
+
+        def give_to_team():
+            facts, problem = prepare()
+            if problem:
+                return problem
+            blocked = team_refusal(facts["key"])
+            if blocked is not None:
+                return blocked
+            # Exactly the path of a job message in the team (with an @-mention): team job, team queue,
+            # idempotent on client_msg_id. No new permission path.
+            msg_id = "aj-" + agent_jobs.clean_nonce(nonce)
             try:
-                # Exactly the path of a job message in the team (with an @-mention): team job, team queue,
-                # idempotent on client_msg_id. No new permission path.
-                sent = _TEAM_API.runner().submit(team_id, facts["content"], mentions=[key], as_job=True,
-                                                 client_msg_id="aj-" + agent_jobs.clean_nonce(nonce))
+                posted = _TEAM_API.runner().submit(team_id, facts["content"], mentions=[facts["key"]],
+                                                   as_job=True, client_msg_id=msg_id)
             except Exception as ex:  # noqa: BLE001 - TeamError carries a message the owner can read
                 return JSONResponse({"ok": False, "error": str(ex)}, status_code=400)
-            fresh = bool(sent.get("created"))
-            if fresh and sent.get("task_id"):
+            created = bool(posted.get("created"))
+            task_id = posted.get("task_id")
+            if created and task_id:
                 _TEAM_API.kick()
-            return {"ok": True, "task_id": sent.get("task_id"), "team_id": team_id, "kind": kind,
-                    "created": fresh, "board": tasks_feature.store.board_mode(root)}
+            return {"ok": True, "task_id": task_id, "team_id": team_id, "kind": kind,
+                    "created": created, "board": tasks_feature.store.board_mode(root)}
 
         return await _TEAM_API.io(give_to_team)
 
@@ -40393,13 +41517,11 @@ async def agent_jobs_assign(slug: str, request: Request, brain: str = "brain"):
         # The report goes to a private chat of THIS key: a session pinned to an older assistant on the same slug
         # (deleted and created again) never gets the new one's reports. Unarchived sessions with messages come
         # first; with no valid session a new one is opened.
-        sid = agent_jobs.report_session(facts["key"], slug, _brain_keys(brain), chats, _resonance_store())
-        if not sid:
-            sid = chats.create_session(brain=brain, channel=f"agent:{slug}", title=facts["name"][:120])
-        job_title = agent_jobs.assign_title(facts["name"], task_text)
+        sid = (agent_jobs.report_session(facts["key"], slug, _brain_keys(brain), chats, _resonance_store())
+               or chats.create_session(brain=brain, channel=f"agent:{slug}", title=facts["name"][:120]))
         guard = agent_jobs.assign_key(facts["key"], slug, nonce, kind, link)
-        task_id = tasks_feature.enqueue(brain, job_title, facts["content"], chat_id=f"web:{sid}",
-                                        idempotency_key=guard, dedupe_title=False)
+        task_id = tasks_feature.enqueue(brain, agent_jobs.assign_title(facts["name"], task_text), facts["content"],
+                                        chat_id=f"web:{sid}", idempotency_key=guard, dedupe_title=False)
         return {"ok": True, "task_id": task_id, "session_id": sid, "kind": kind,
                 "board": tasks_feature.store.board_mode(root)}
 
