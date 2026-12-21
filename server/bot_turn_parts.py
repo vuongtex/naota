@@ -12,21 +12,29 @@ cannot see, so it never pretends otherwise.
 
 Also here: packaging a reply for the channel (tap buttons).
 
-main.py keeps the turn bodies themselves (`_bot_tra_loi`, `_bot_prepare_photos`), the answer
-cleaner, the need-human note and the two helpers that pick and run a borrowed look at a photo,
-and imports the rest back under their old names. What it lends is in `BotTurnDeps`; each field is a
+main.py keeps the turn bodies themselves (`_bot_tra_loi`, `_bot_prepare_photos`) and imports
+the rest back under their old names, including the answer cleaner, the need-human note and the
+two helpers that pick and run a borrowed look at a photo, which are defined here. What it lends is in `BotTurnDeps`; each field is a
 wrapper resolved in main at call time, so a test that patches `main.<name>` still reaches here.
 """
 
+import contextlib
 import sys
 from typing import Any, Callable, NamedTuple
 
+import aux_engine
 import borrowed_eyes
+import bot_need_human
 import channel_context
 import chatbot_runtime
+import config as cfgmod
 import context_runtime
 import customer_avatar
+import engine
+import glitch_tokens
+import image_vision
 import openai_oauth
+import signin_loss
 import turn_lead_in
 import usage_store
 import vision_input
@@ -36,7 +44,7 @@ class BotTurnDeps(NamedTuple):
     """What main.py lends this module."""
 
     context_runtime: Callable[[], Any]
-    # kept in main.py, which still owns the modules they use
+    # `need_human_note` and `clean_answer` below, reached through main so a patch there counts
     need_human: Callable[[Any, Any], Any]
     clean_answer: Callable[..., str]
     # three helpers below are patched by tests under their main.py names, so calls between them
@@ -44,6 +52,10 @@ class BotTurnDeps(NamedTuple):
     describe_photos: Callable[..., Any]
     vision_helpers: Callable[..., list]
     vision_stream: Callable[..., Any]
+    # main's `_api_stream`, `_effective_main` and `find_claude_cli`, used by the borrowed look
+    api_stream: Callable[..., Any] = None
+    effective_main: Callable[[dict], dict] = None
+    find_claude: Callable[[], Any] = None
 
 
 _deps: BotTurnDeps = None
@@ -79,6 +91,39 @@ def attach_buttons(reply, raw, bot=None):
     if buttons and isinstance(reply, dict):
         reply['buttons'] = buttons
     return reply
+
+
+def need_human_note(reply, raw):
+    """Copy the model's `<!-- NAOTA_NEED_HUMAN: ... -->` note into `reply["need_human"]`.
+
+    It is read from the RAW answer, because the text the customer sees has every NAOTA_* block
+    removed (`channel_context.strip_control_blocks`). Anything but a dict is returned untouched."""
+    if isinstance(reply, dict):
+        note = bot_need_human.pick(raw)[1]
+        if note is not None:
+            reply['need_human'] = note
+    return reply
+
+
+def clean_answer(answer, errors, prov, model):
+    """The finished answer with what must never reach a customer cut out.
+
+    Glitch tokens go first: a Zalo group bot once ended a reply with a gambling app name that is a
+    single GPT-4o token (glitch_tokens.py), so it is removed before history keeps it, and an answer
+    made of nothing else turns into the turn's error. A lost sign-in that Claude Code prints as if
+    it were the answer (once sent to a customer group) becomes the turn's error as well: never
+    shown, never stored."""
+    junk = glitch_tokens.found(answer)
+    if junk:
+        print(f'[bot {prov} {model}] removed glitch token(s) from the answer: {junk}', file=sys.stderr)
+        answer = glitch_tokens.strip(answer)
+        if not answer:
+            listed = ' '.join(junk)[:80]
+            errors.insert(0, f'The model ({model}) answered only with junk tokens: {listed}')
+    if not signin_loss.is_signin_answer(answer):
+        return answer
+    errors.insert(0, answer.strip())
+    return ''
 
 
 # ---- History -------------------------------------------------------------------------------------
@@ -287,6 +332,64 @@ async def borrow_eyes(messages, history, text, images, prov, api_model, chat_id,
         history[-1] = {'role': 'user', 'content': short}
     last = {'role': 'user', 'content': borrowed_eyes.turn_text(words, described, count)}
     return messages[:-1] + [last], ''
+
+
+def _look_source(prov, model, messages):
+    """The raw stream of one borrowed look, without tools or reasoning.
+
+    The ChatGPT candidate keeps `image_vision.VISION_MODEL` exactly: `_codex_safe_model` may swap
+    a name it does not know for the first catalog entry, possibly the model that just refused the
+    photo. Every other brain goes through main's `_api_stream` with its own key."""
+    if prov != 'openai-oauth' or model != image_vision.VISION_MODEL:
+        return _deps.api_stream(prov, aux_engine.api_key_for(prov), model, messages, 'off')
+    creds = openai_oauth.valid_creds() or {}
+    return engine.openai_responses_stream(creds.get('access_token', ''), creds.get('account_id', ''),
+                                          model, messages, 'off')
+
+
+async def borrowed_look_stream(prov, model, messages):
+    """One borrowed look at a customer photo (borrowed_eyes): errors pass through as they come,
+    usage is billed, and the description arrives as a single text event at the end.
+
+    A Claude Code that is not signed in writes "Not logged in" as ordinary text; that is turned
+    into an error so it is never mistaken for a description."""
+    parts = []
+    billed_model = model or '?'
+    async for event in _look_source(prov, model, messages):
+        kind = event.get('type')
+        if kind == 'meta':
+            billed_model = event.get('model') or billed_model
+        elif kind == 'usage':
+            usage_store.record(prov, billed_model, event.get('input', 0), event.get('output', 0))
+        elif kind == 'text':
+            parts.append(str(event.get('content') or ''))
+        elif kind == 'error':
+            yield event
+    seen = ''.join(parts)
+    if aux_engine.final_loi_dang_nhap(seen):
+        yield {'type': 'error', 'content': seen.strip()}
+    elif seen:
+        yield {'type': 'text', 'content': seen}
+
+
+def borrowed_eye_candidates(prov, api_model):
+    """The connected brains that may describe a photo for this bot, in the order borrowed_eyes
+    tries them. The main brain only counts when it can run now (a Claude Code main brain also
+    needs the `claude` binary); a broken setting just means one helper fewer."""
+    settings = cfgmod.read_settings()
+    route = _deps.effective_main(settings)
+    claude_found = False
+    with contextlib.suppress(Exception):
+        claude_found = bool(_deps.find_claude())
+    main_ok = False
+    with contextlib.suppress(Exception):
+        usable = bool(aux_engine.availability(route, settings)[0])
+        main_ok = usable and (route['provider'] != 'anthropic-cli' or claude_found)
+    return borrowed_eyes.candidates(
+        prov, api_model,
+        main_prov=route['provider'], main_model=route.get('model') or '', main_ok=main_ok,
+        chatgpt_ok=image_vision.connected(), chatgpt_model=image_vision.VISION_MODEL,
+        claude_ok=claude_found)
 
 
 # ---- Building the turn -----------------------------------------------------------------------

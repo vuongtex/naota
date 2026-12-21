@@ -23,6 +23,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
@@ -56,7 +57,7 @@ class BotWebhooksDeps:
     `main.<name>` is still the one called."""
 
     setup_error: Callable[..., JSONResponse]     # main._setup_error(message, status=400)
-    tailnet_warning: Callable[[str], str]         # main._tailnet_only_warning(url)
+    tailnet_warning: Callable[[str], str]         # tailnet_only_warning below, through main
     messenger_secrets: Callable[[], list]         # main._ms_account_secrets()
     read_md: Callable[[Any], tuple]
     agents_dir: Callable[[str], Any]
@@ -296,6 +297,27 @@ async def chatbot_api_turn(request: Request):
 
 
 # ---- What the owner pastes into each platform ----
+_TAILNET_WARNING = (
+    'Địa chỉ .ts.net của Tailscale chỉ máy trong tailnet của bạn mở được, máy chủ Zalo hay '
+    'Facebook ở ngoài Internet không gọi tới được (Zalo báo lỗi 408). Dùng tên miền riêng '
+    'trỏ vào Naota (Cài đặt, Tên miền) hoặc Cloudflare Tunnel, mở Naota bằng địa chỉ đó rồi '
+    'mở lại form này.',
+    "A Tailscale .ts.net address only opens for devices in your tailnet, so Zalo's or "
+    "Facebook's servers on the Internet cannot reach it (Zalo reports HTTP 408). Point your "
+    'own domain at Naota (Settings, Domain) or use a Cloudflare Tunnel, open Naota through '
+    'that address, then reopen this form.',
+)
+
+
+def tailnet_only_warning(url: str) -> str:
+    """A warning for a webhook address on a *.ts.net name, "" for any other host.
+
+    `tailscale serve` answers only the owner's own tailnet, so Zalo and Meta time out (Zalo says
+    HTTP 408) while a probe sent from the server itself succeeds and hides why."""
+    host = (urlparse(url).hostname or '').lower()
+    return localefmt.chu(*_TAILNET_WARNING) if host.endswith('.ts.net') else ''
+
+
 def _messenger_hook_info(request: Request) -> dict:
     webhook_url = public_origin(request) + '/messenger/webhook'
     return {

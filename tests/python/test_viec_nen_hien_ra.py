@@ -230,7 +230,7 @@ TELEGRAM_HOOK = (
 check('telegram: the correction is appended to the message (not yet sent)', TELEGRAM_HOOK in MAIN)
 check(
     'dedicated bots do NOT get the internal correction pasted on',
-    'if not bot and isinstance(out, dict):' in MAIN,
+    'if not bot:\n        await _owner_turn_notes(out, brain, chat_id, channel, runtime_trace)' in MAIN,
 )
 check(
     'if the task store cannot be read it stays quiet instead of warning at random',

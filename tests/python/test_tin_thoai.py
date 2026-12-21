@@ -437,7 +437,7 @@ check('...nor claimed it was heard', stt.MARK_THOAI not in note)
 # ------------------------------------------------------------------
 check('the Telegram bot is given the listening function', 'stt_fn=_stt_nghe' in MAIN_SOURCE)
 check('the Zalo bot is given it too (same Groq key)', MAIN_SOURCE.count('stt_fn=_stt_nghe') >= 2)
-listen_body = MAIN_SOURCE.split('async def _stt_nghe(', 1)[1].split('\n\n\n', 1)[0]
+listen_body = MAIN_SOURCE.split('async def listen_voice_note(', 1)[1].split('\n\n\n', 1)[0]
 check('the listening function reads the Groq key', 'get("groq_api_key")' in listen_body)
 check(
     'the key is read WHEN CALLED (no bot restart after pasting it)',

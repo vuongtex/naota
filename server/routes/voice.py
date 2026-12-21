@@ -43,6 +43,7 @@ import next_prompt
 import openai_oauth
 import phien_am
 import plan_accounts
+import stt
 import transcript_fix
 import voice_brain
 import voice_call
@@ -404,6 +405,51 @@ def voice_ear_route():
     prefs = cfgmod.read_settings()
     main_vendor = _effective_main(prefs).get('provider', '')
     return {'ok': True, **voice_ear.select_ear(prefs, main_vendor)}
+
+
+def _listening_language(prefs: dict) -> str:
+    """The language hint for a channel voice note: the pinned reply language, else the interface
+    language, else "" so Whisper detects it.
+
+    A reply_lang of "auto" must not force Vietnamese, or an English speaker gets a wrong
+    Vietnamese sentence. ui_lang still counts in between, because reply_lang is "auto" by default
+    and short Vietnamese clips heard without a hint come back as some other language."""
+    for field in ('reply_lang', 'ui_lang'):
+        code = lang_registry.chuan_hoa(prefs.get(field) or '')
+        if code:
+            return code
+    return ''
+
+
+async def listen_voice_note(data, ten='', agent=None):
+    """A voice message from a channel, as text.
+
+    Keys are read when the message arrives rather than when the bot starts, so a key pasted on the
+    Models page serves the very next voice note instead of waiting, unnoticed, for a restart.
+    Every ear the owner has gets a turn in the mic's order (voice_ear.order): Groq, OpenAI,
+    Gemini, the ChatGPT plan, then offline Whisper from the Tools page, the vendor of the main
+    brain first, or of `agent`'s own model when the voice is meant for that agent (a dedicated
+    bot). A missing or failing ear hands over to the next (`stt.listen_any`). The dashboard mic's
+    vocabulary and mishearing fixes (nghe_sua) apply too, so "Nauta" arrives as "Naota"."""
+    import local_stt
+    settings = cfgmod.read_settings()
+    model_cfg = settings.get('model') or {}
+    hint = _listening_language(settings.get('locale') or {})
+    vocabulary = nghe_sua.fix_vocabulary(settings)
+    chosen = voice_ear.setting(settings)
+    order = voice_ear.order(settings, _ear_brain_provider(settings, agent=agent),
+                            chosen if chosen != 'off' else 'auto')
+    keys = {"groq": model_cfg.get("groq_api_key") or ""}
+    keys["openai"] = model_cfg.get("openai_api_key") or ""
+    keys["gemini"] = model_cfg.get("gemini_api_key") or ""
+    keys["chatgpt"] = await voice_ear.chatgpt_creds() if "chatgpt" in order else {}
+    whisper = local_stt.transcribe if local_stt.installed() else None
+    heard = await stt.listen_any(data, ten, keys, ngon_ngu=lang_registry.get(hint).stt if hint else '',
+                                 hotwords=nghe_sua.goi_y_whisper(vocabulary), local=whisper,
+                                 order=order)
+    if heard.get('ok') and heard.get('text'):
+        heard['text'] = nghe_sua.sua(heard['text'], vocabulary)
+    return heard
 
 
 # ---- The Voice card of Settings ---------------------------------------------------------------

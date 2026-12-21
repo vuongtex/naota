@@ -335,7 +335,7 @@ check(
 
 # Part 4: main wires the chain into every voice message and video.
 main_text = main_family_source()
-hear_body = main_text[main_text.index('async def _stt_nghe(') :]
+hear_body = main_text[main_text.index('async def listen_voice_note(') :]
 hear_body = hear_body[: hear_body.index('\n\n\n')]
 CHAIN_PARTS = (
     'stt.listen_any(',

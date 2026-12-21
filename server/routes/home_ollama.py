@@ -83,6 +83,21 @@ def typed_specs() -> dict:
     return dict(kept)
 
 
+def effective_specs(endpoint: str) -> dict:
+    """The RAM and GPU profile the model suggestions start from.
+
+    Figures the owner typed win when they name some RAM: they may know of a container cap or
+    memory kept free that no probe can see. Failing that the hardware is probed, but only for an
+    address that is surely this machine, since Ollama never reports its host's hardware. Anything
+    else is an unknown machine."""
+    typed = typed_specs()
+    if typed.get('source') == 'manual' and (typed.get('ram_gb') or 0) > 0:
+        return typed
+    if not ollama_local.same_host(endpoint):
+        return {'source': 'unknown', 'ram_gb': 0, 'has_gpu': False, 'vram_gb': 0}
+    return ollama_local.detect_specs()
+
+
 def suggested_endpoint(gateway: str) -> str:
     """The address prefilled in the connect box, worked out for where Naota runs.
 

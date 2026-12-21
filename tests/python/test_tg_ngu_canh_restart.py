@@ -322,7 +322,7 @@ check(
 # got a DICT, so the error went out to Telegram and then vanished. History kept a nameless
 # one-message conversation with no answer, which explained nothing when opened.
 main_source = main_family_source()
-error_branch_at = main_source.index('if isinstance(out, str):')
+error_branch_at = main_source.index('def _tg_failed_answer(')
 error_branch = main_source[error_branch_at : error_branch_at + 1200]
 check(
     'a failed turn is written to the session store',

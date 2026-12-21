@@ -61,11 +61,11 @@ from update_state import (  # noqa: E402,F401
 # Brains on git and GitHub backup (20/11/2026), the engine layer, images in and out of a turn (another brain
 # describes an image a bot's own model cannot see), ChatGPT sign-in, and a plan card that lost its sign-in moving
 # the turn on as if out of quota (2026-11-12).
-import git_brain, backup_github, engine, borrowed_eyes, image_vision   # noqa: E401,E402
-import openai_oauth, signin_loss   # noqa: E401,E402
+import git_brain, backup_github, engine   # noqa: E401,E402
+import openai_oauth   # noqa: F401,E402  (read as main.<name>)
 # A customer bot's answers lose junk spam tokens and the line written before a tool call; `claude update` runs daily so new
 # models appear; Windows children start without a console window; old WYSIWYG damage to .md files is repaired.
-import glitch_tokens, claude_update   # noqa: E401,E402
+import claude_update   # noqa: E402
 import terminal   # noqa: E402  (the Code tab's real terminal: pty on POSIX, pipes on Windows)
 # The Coding page's repo, branch and worktree per session; Antigravity (`agy`) and Grok Build (`grok`); two-factor
 # codes; how the Claude Code plan signs in, including the one-year `claude setup-token` from the Models card
@@ -93,10 +93,7 @@ import media_gc, browser_downloads   # noqa: E401,E402
 import inbox, webpush   # noqa: F401,E401,E402  (read as main.<name>)
 # Voice notes to text (Whisper on Groq) for Telegram and Zalo, running turns per brain for delegation tools, the
 # progress block's one-line tool labels, and the plan card fed by TodoWrite / update_plan.
-import stt, luot_dang_chay   # noqa: E401,E402
-# Misheard words fixed in context (Nauta -> Naota), the final rewrite of a dictation by the main brain, and the
-# suggested next message after a reply (ghost text that Tab fills in).
-import nghe_sua  # noqa: E402
+import luot_dang_chay   # noqa: E402
 # Naota Core's improvement loop with its knobs: the Automatic background model, each job's lightest model that gets it done, the
 # pinned tools, naota_tune from chat, and naota_improve (backup, undo, own code, update).
 import job_scorecard, core_loop, tool_pins, job_tune, self_upgrade   # noqa: E401,E402
@@ -138,7 +135,7 @@ import messenger_setup, messenger_oauth  # noqa: F401,E401,E402  (tests patch ma
 # Channel metadata and files sent back, what already reached a chat, the reply language and its registry, live
 # background work (and empty "I'll report back" promises), shell jobs an engine left running, which chat the owner
 # is reading, what earns a buzz, and the bell for a long turn that finished after the owner left.
-import channel_context, lang as lang_mod, lang_registry   # noqa: E401,E402
+import channel_context, lang as lang_mod, lang_registry   # noqa: F401,E401,E402  (lang_registry read as main.<name>)
 import tien_trinh_nen, push_presence, push_policy, turn_done_notice   # noqa: F401,E401,E402  (read as main.<name>)
 # The customer conversation log and its unanswered questions, asking for a person, and the supervisor of
 # dedicated bots (one Telegram poller each).
@@ -168,7 +165,7 @@ from chat_runtime import ChatRuntime  # noqa: E402
 # naota_ui driving the dashboard, spoken page names, and Voice V2: the protocol, the voice's own brain, Gemini Live
 # or OpenAI Realtime, the second ear, private partner chats' unread state, messages sent mid-turn (Codex takes them
 # mid-way), engines kept warm between turns (agy, Claude Code), ChatGPT Live and the mic button's call picker.
-import ui_bridge, voice_ear   # noqa: E401,E402
+import ui_bridge   # noqa: E402
 import agent_notify, steer_inbox, warm_pool, agy_warm   # noqa: F401,E401,E402  (read as main.<name>)
 import claude_warm  # noqa: F401,E402  (read as main.<name>)
 
@@ -1538,7 +1535,6 @@ from brain_paths import (  # noqa: E402,F401
     _AGENT_META_LOCK, _BRAIN_IS_DIR, _DEFAULT_BRAIN_DIR, IMG_EXTS, STAGING, AgentGoneError,
     _brain_paths_changed, agents_index, load_workflow_graph,
 )
-from urllib.parse import urlparse as parse_url  # noqa: E402  (host of a webhook address, _tailnet_only_warning)
 
 _sanitize_filename = brain_paths.clean_file_name
 _unique_path = brain_paths.free_path
@@ -3759,6 +3755,7 @@ home_ollama_routes.register(app, home_ollama_routes.HomeOllamaDeps(
 from routes.home_ollama import (  # noqa: E402,F401
     bad_key as _bad_key_refusal,
     connection as _ollama_local_conn,
+    effective_specs as _ollama_local_effective_specs,
     openai_compat_connect,
     read_form as _compat_form,
     refusal as _compat_refusal,
@@ -3769,28 +3766,13 @@ from routes.home_ollama import (  # noqa: E402,F401
 )
 
 
-def _ollama_local_effective_specs(endpoint: str) -> dict:
-    """RAM and GPU figures the model suggestions start from.
-
-    What the owner typed wins, since they may know of a container cap or memory kept free that
-    no probe sees. Otherwise the machine is probed, but only when the address is surely this very
-    machine (`ollama_local.same_host`): Ollama never reports its host's hardware."""
-    typed = _ollama_local_saved_specs()
-    if typed.get("source") == "manual" and (typed.get("ram_gb") or 0) > 0:
-        return typed
-    if ollama_local.same_host(endpoint):
-        return ollama_local.detect_specs()
-    return {"source": "unknown", "ram_gb": 0, "has_gpu": False, "vram_gb": 0}
-
-
 # ---- Muse: a Models page card connected by pasting the cookie of a Muse account ----
-# Accounts and cookies are held by Muse Gateway (server/muse.py). These routes pass the owner's clicks on to its admin
-# API and keep only two things in settings: whether the card is on (`muse_on`) and, when the gateway runs on another
-# machine or container, its address and admin key.
-#
-# Muse, the Anthropic-compatible gateway, Ollama on the owner's machine and the /runtime/* saving controls live in
-# routes/runtime_page.py. It is registered HERE because route_table.json pins the route order. Everything goes over
-# as a lambda, so names are looked up in main at call time and test patches of main.<name> still reach the module.
+# Muse Gateway (server/muse.py) holds the accounts and their cookies. The routes only relay the owner's clicks to its
+# admin API; settings keep whether the card is on (`muse_on`) and, for a gateway on another machine or container, its
+# address and admin key. They live in routes/runtime_page.py together with the Anthropic-compatible gateway, Ollama on
+# the owner's machine and the /runtime/* saving controls, and are registered at this point because route_table.json
+# pins the route order. Each dependency is a lambda, so names resolve in main when called and a test that patches
+# main.<name> still reaches the module.
 import routes.runtime_page as runtime_page_routes  # noqa: E402
 
 runtime_page_routes.register(app, runtime_page_routes.RuntimePageDeps(
@@ -3827,22 +3809,28 @@ runtime_page_routes.register(app, runtime_page_routes.RuntimePageDeps(
     session_store=lambda: get_store(),
     readonly_orchestrator=lambda: _get_readonly_orchestrator(),
 ))
-# Names the chat code, the Usage page code and the tests read as main.<name>.
+# Names the chat code, the Usage page code, other modules (chat_routing) and the tests read as main.<name>: the plan
+# quota event and its wording, the quota notice check, the ranking of shortcut misses and the context line under an
+# answer among them.
 from routes.runtime_page import (  # noqa: E402,F401
     QUOTA_OWNER_OF,
     RUNTIME_PRESETS,
     _canary_inert_reason,
     _canary_keys,
+    _ctx_frame,
     _fallback_brain_labels,
     _step_subscription_limit,
+    _subscription_limit_event,
     _subscription_limit_message,
     anthropic_compat_connect,
     canary_set_decision,
     current_preset,
+    quota_dominates as _het_luot_ap_dao,
     runtime_canary_set,
     runtime_mode_set,
     runtime_preset_set,
     runtime_quota_apply,
+    shortcut_misses as _vi_sao_chua_di_tat,
 )
 _saving_level_notes = runtime_page_routes.saving_level_notes
 _ten_model_chinh = runtime_page_routes.main_model_name
@@ -3857,152 +3845,100 @@ _loi_het_luot_cua_buoc = runtime_page_routes.step_quota_notice
 runtime_muc = runtime_page_routes.runtime_level
 
 
-# The quota notice check, the ranking of shortcut misses and the context line under an answer
-# moved to routes/runtime_page.py as well. The chat code calls them under these names.
-from routes.runtime_page import (  # noqa: E402,F401
-    _ctx_frame,
-    quota_dominates as _het_luot_ap_dao,
-    shortcut_misses as _vi_sao_chua_di_tat,
-)
-
-
-def _subscription_limit_event(raw: str, engine_hint: str):
-    """(sentence for the owner, the SubscriptionLimit) for an "out of plan quota" error, and
-    ("", None) for anything else. The chat uses both halves: the sentence to show, the reset time
-    to plan a retry."""
-    try:
-        reached = limit_learner.parse_subscription_limit(raw, engine_hint=engine_hint)
-        if not reached:
-            return "", None
-        others = _fallback_brain_labels(getattr(reached, "engine", "") or engine_hint)
-        return model_limits.subscription_blocked_hint(reached, others), reached
-    except Exception:   # noqa: BLE001 - wording an error must never raise one
-        return "", None
-
-
 # Still here: tests read the estimate below and the price table after it as written in the source.
 async def _uoc_tinh_tiet_kiem(brain: str = "brain") -> dict:
-    """Estimated percentage of tokens per request each saving level saves, measured on the REAL prompt of this brain.
+    """Estimated share of tokens per request each saving level saves, measured on this brain's REAL prompt.
 
-    Three figures:
-      - Off: the whole CLAUDE.md, memory index, skill block and tool descriptions.
-      - Optimized: the small capsule plus the base the compiler keeps, plus tool descriptions.
-      - Max: a simple question goes with the capsule alone; everything else goes as Optimized.
+    Off sends the whole CLAUDE.md, memory index, skill block and tool descriptions. Optimized sends the small capsule,
+    the base the compiler always keeps (`source_fallback_contract` of adaptive_context_runtime.prepare) and the tools.
+    Max sends the capsule alone for a simple question and Optimized for the rest.
 
-    The base of Optimized (`source_fallback_contract`, always sent by adaptive_context_runtime.prepare) depends on the
-    brain: an API engine sends `build_adaptive_source_prompt` (no CLAUDE.md) plus the whole channel block, while a
-    subscription engine keeps CLAUDE.md on purpose (`_subscription_system_prompt`) and drops only the memory index and
-    skill block. Leaving that base out once claimed 84% savings on Claude Code, where a real turn sent about as much as
-    Off, and the running tally (`usage_saving.tiet_kiem`) multiplied the error by every turn. Memory and skills loaded
-    per question vary and are not counted.
-
-    The characters-per-token ratio is the runtime's own, so the figures agree with the rest of the app. It stays an
-    ESTIMATE (every provider counts tokens its own way, accented Vietnamese costs more), and the page says so."""
-    # Called directly (tests), the default is still the Query(...) object rather than a string; without this guard the
-    # whole table would silently come back empty.
-    if not isinstance(brain, str) or not brain.strip():
-        brain = "brain"
-    try:
+    The kept base depends on the brain: an API engine keeps `build_adaptive_source_prompt` (no CLAUDE.md) plus the
+    channel block, a subscription engine keeps CLAUDE.md on purpose (`_subscription_system_prompt`) and drops only the
+    memory index and the skills. Counting the capsule alone once promised 84% on Claude Code, where a real turn cost
+    about as much as Off, and the running tally (`usage_saving.tiet_kiem`) multiplied that by every turn. Memory and
+    skills fetched per question are not counted. Characters per token is the runtime's own ratio, and the page calls
+    the result an estimate, since every provider counts tokens its own way."""
+    if not (isinstance(brain, str) and brain.strip()):
+        brain = "brain"   # a direct call (tests) still holds the Query(...) default, which would empty the table
+    ratio = 3.0
+    with contextlib.suppress(Exception):   # informational, it must not break the page
         runtime_cfg = cfgmod.read_settings().get("context_runtime") or {}
         ratio = max(1.0, float(runtime_cfg.get("estimate_chars_per_token") or 3.0))
-    except Exception:  # noqa: BLE001 - informational, must not break the page
-        ratio = 3.0
 
-    def tokens_of(text) -> int:
-        return int(math.ceil(len(str(text or "")) / ratio))
+    def tokens_in(text) -> int:
+        return math.ceil(len(str(text or "")) / ratio)
 
     def channel_block() -> str:
-        return channel_context.build_channel_block(
-            "dashboard", {"session_id": "uoc-tinh"}, telegram_running=bool(_TG_BOT),
-            port=_naota_port(), brain_root=_brain_root(brain))
+        return channel_context.build_channel_block("dashboard", {"session_id": "uoc-tinh"}, port=_naota_port(),
+                                                   telegram_running=bool(_TG_BOT), brain_root=_brain_root(brain))
 
-    try:
-        # build_system_prompt walks the skill tree and reads files (about 18 ms), so it runs on a thread.
-        full_prompt = await asyncio.to_thread(lambda: build_system_prompt(brain) + channel_block())
-    except Exception:  # noqa: BLE001
-        return {}
-    full = tokens_of(full_prompt)
-    # The kind of brain in use decides what base Optimized still sends and whether Max has a shortcut at all. Read
-    # from the real settings, never assumed (see fast_hop below).
-    try:
-        settings = cfgmod.read_settings()
-        kind = _chat_provider(settings.get("model", {}) or {})[1]
-        canary = (settings.get("context_runtime") or {}).get("canary") or {}
-        shortcut_kinds = [str(item) for item in (canary.get("provider_kinds") or ["api"])]
-    except Exception:  # noqa: BLE001 - informational, must not break the page
-        kind, shortcut_kinds = "api", ["api"]
-    try:
+    def capsule_text() -> str:
         compiler = context_compiler
-        builder = compiler.ContextCompiler
-        capsule = tokens_of(compiler.CORE_CONTRACT
-                            + "Runtime identity: provider=x; model=y. "
-                            + builder._channel_contract("dashboard")
-                            + builder._profile_section(compiler.owner_profile())   # the capsule carries the profile
-                            + compiler.dong_ho()
-                            + builder._output_contract_text("dashboard"))
-    except Exception:  # noqa: BLE001
-        return {}
+        shape = compiler.ContextCompiler
+        return "".join((compiler.CORE_CONTRACT, "Runtime identity: provider=x; model=y. ",
+                        shape._channel_contract("dashboard"),
+                        shape._profile_section(compiler.owner_profile()),   # the capsule carries the profile
+                        compiler.dong_ho(), shape._output_contract_text("dashboard")))
+
+    # The brain kind decides which base Optimized keeps and whether Max has a shortcut at all. It is read from the
+    # real settings: the Max shortcut serves the kinds its provider_kinds list (API keys by default, later also the
+    # ChatGPT plan), and a hard coded "api" once labelled a freshly opened level "not for your brain".
+    kind, shortcut_kinds = "api", ["api"]
 
     def kept_base() -> str:
-        """What Optimized still sends besides the capsule, built the way `_phase8_base` (API) and
-        `_subscription_system_prompt` (subscription) build it, memory and skills being loaded per question."""
-        if kind == "api":
-            return build_adaptive_source_prompt(brain) + channel_block()
-        return build_system_prompt(brain, include_memory=False, include_skills=False) + channel_block()
+        """What Optimized sends besides the capsule, as `_phase8_base` (API) and `_subscription_system_prompt`
+        build it, memory and skills being loaded per question."""
+        head = (build_adaptive_source_prompt(brain) if kind == "api"
+                else build_system_prompt(brain, include_memory=False, include_skills=False))
+        return head + channel_block()
 
     try:
-        base = tokens_of(await asyncio.to_thread(kept_base))
-    except Exception:  # noqa: BLE001
+        # Building the prompt walks the skill tree and reads files (about 18 ms), hence the threads.
+        full = tokens_in(await asyncio.to_thread(lambda: build_system_prompt(brain) + channel_block()))
+        with contextlib.suppress(Exception):
+            settings = cfgmod.read_settings()
+            canary = (settings.get("context_runtime") or {}).get("canary") or {}
+            kind, shortcut_kinds = (_chat_provider(settings.get("model", {}) or {})[1],
+                                    [str(item) for item in (canary.get("provider_kinds") or ["api"])])
+        capsule = tokens_in(capsule_text())
+        base = tokens_in(await asyncio.to_thread(kept_base))
+    except Exception:  # noqa: BLE001 - a brain that cannot be measured gets an empty table, not a broken page
         return {}
-    try:
-        # discover_all gives the list after the lazy layer, i.e. what really gets sent; the full catalog would inflate
-        # the saving.
+    tools = 0
+    with contextlib.suppress(Exception):   # without the tools, the rest is still worth showing
+        # discover_all returns the list after the lazy layer, which is what really goes out; the full catalog would
+        # inflate the saving.
         tool_spec, _routes = await mcp_hub.discover_all(mode="full", vault_root=_brain_root(brain))
-        tools = tokens_of(json.dumps(tool_spec, ensure_ascii=False))
-    except Exception:  # noqa: BLE001 - without tools, count the rest rather than drop the table
-        tools = 0
+        tools = tokens_in(json.dumps(tool_spec, ensure_ascii=False))
 
     baseline = max(1, full + tools)
-
-    def percent_saved(per_request: int) -> int:
-        return max(0, min(99, round((1 - per_request / baseline) * 100)))
-
-    # The Max shortcut only runs where its provider_kinds allow (API keys by default, later also the ChatGPT plan).
-    # This reads that list instead of hard coding "api": a hard coded check once kept labelling a freshly opened level
-    # as "not for your brain".
     fast_hop = kind in shortcut_kinds
     optimized = capsule + base + tools
-    maximum = capsule if fast_hop else optimized
-    saving_note, max_note = _saving_level_notes(kind, fast_hop)
-    levels = {
-        "off": {"token_moi_request": baseline, "phan_tram": 0, "ap_dung": True,
-                "ghi_chu": localefmt.chu("Gửi nguyên bộ luật, bộ nhớ và danh sách skill mỗi lượt.",
-                                         "Sends the full rules, memory and skill list every turn.")},
-        "saving": {"token_moi_request": optimized, "phan_tram": percent_saved(optimized), "ap_dung": True,
-                   "ghi_chu": saving_note},
-        "max": {"token_moi_request": maximum, "phan_tram": percent_saved(maximum), "ap_dung": fast_hop,
-                "ghi_chu": max_note},
-    }
-    return {
-        "chu_ky_ky_tu_tren_token": ratio,
-        "la_uoc_luong": True,
-        "kind_bo_nao": kind,
-        "chi_tiet": {"claude_md_va_bo_nho": full, "capsule": capsule, "nen_giu_lai": base, "mo_ta_cong_cu": tools},
-        # Per-turn cost for the running tally (usage_saving.tiet_kiem). Only simple questions take the Max shortcut and
-        # how many do is unknown here, so Max is counted at the Optimized price; pricing every turn at the shortcut
-        # overstated the tally. The measured section shows what the shortcut really saved.
-        "phi_tinh_cong_don": {"off": baseline, "saving": optimized, "max": optimized},
-        "muc": levels,
-    }
+    per_request = {"off": baseline, "saving": optimized, "max": capsule if fast_hop else optimized}
+    notes = dict(zip(("saving", "max"), _saving_level_notes(kind, fast_hop)))
+    notes["off"] = localefmt.chu("Gửi nguyên bộ luật, bộ nhớ và danh sách skill mỗi lượt.",
+                                 "Sends the full rules, memory and skill list every turn.")
+    levels = {}
+    for name, tokens in per_request.items():
+        levels[name] = {"token_moi_request": tokens,
+                        "phan_tram": max(0, min(99, round((1 - tokens / baseline) * 100))),
+                        "ap_dung": fast_hop if name == "max" else True, "ghi_chu": notes[name]}
+    detail = {"claude_md_va_bo_nho": full, "capsule": capsule, "nen_giu_lai": base, "mo_ta_cong_cu": tools}
+    # The per-turn cost of the running tally (usage_saving.tiet_kiem) prices Max like Optimized: only simple questions
+    # take the shortcut, how many is unknown here, and pricing every turn at the shortcut overstated the tally. The
+    # measured section shows what the shortcut really saved.
+    tally = {"off": baseline, "saving": optimized, "max": optimized}
+    return {"chu_ky_ky_tu_tren_token": ratio, "la_uoc_luong": True, "kind_bo_nao": kind, "chi_tiet": detail,
+            "phi_tinh_cong_don": tally, "muc": levels}
 
 
-# REFERENCE price in USD for one million INPUT tokens, only to turn saved tokens into money ("about 40k a month" says
-# more than "38% less"). Prices change every few months, so the page calls it an estimate and the owner can set their
-# own figure in settings.model.gia_input_1m.
-#
-# Keys match as SUBSTRINGS of the model name, longest first, so "claude-opus-5" takes "opus-5" rather than the bare
-# "opus" or the fallback. Claude is priced per generation: Opus dropped from $15 to $5 from 4.5 on, Fable costs more
-# ($10), and one shared "opus" row would be off threefold either way. The bare "opus" row covers 4.1 and earlier.
+# Reference USD price of one million INPUT tokens. It only turns saved tokens into money, since "about 40k a month"
+# says more than "38% less"; prices move every few months, so the page calls it an estimate and the owner's own figure
+# in settings.model.gia_input_1m wins. A key matches as a SUBSTRING of the model name, longest key first, so "claude-opus-5"
+# takes "opus-5" over the bare "opus" or the fallback. Claude is priced per generation (Opus went from $15 to $5 with
+# 4.5, Fable costs $10), because a single "opus" row would be three times off one way or the other; the bare "opus"
+# row is 4.1 and earlier.
 _GIA_INPUT_1M = {
     # Anthropic
     "fable": 10.0,
@@ -4042,21 +3978,37 @@ _GIA_INPUT_1M = {
 }
 
 
-# Agent provider (AGENT_PROVIDERS) to the engine name limit_learner understands. Plain API key providers have none:
-# plan quotas only concern the subscription engines, and a guessed name would tell the owner to renew the wrong plan.
-# The table lives in limit_learner so the Kanban queue (tasks.py) shares it; this name serves callers in this file.
-_NHA_SANG_ENGINE = limit_learner.ENGINE_HINT_BY_PROVIDER
+# Agent provider (AGENT_PROVIDERS) to the engine name limit_learner understands. The table lives in limit_learner so
+# the Kanban queue (tasks.py) shares it; plain API key providers have no entry, since plan quotas concern only the
+# subscription engines and a guessed name would send the owner to renew the wrong plan.
+from limit_learner import ENGINE_HINT_BY_PROVIDER as _NHA_SANG_ENGINE  # noqa: E402,F401
 
 
-# ============================================================
-# Telegram bot: talk to Naota from Telegram (engine from Settings; the CLI engines bring their MCP)
-# ============================================================
+# ---- Telegram bot: talk to Naota from Telegram (engine from Settings; the CLI engines bring their MCP) ----
 _TG_BOT = None
 
 
-# Sessions per chat key, the two maps that outlive a restart and the small judgements of a channel
-# turn live in telegram_core.py. The shell of a turn, the brain switch and conversation rotation
-# stay below, where tests read their text.
+class _side_step:
+    """`with _side_step(tag):` around one side step of a channel turn or a bot restart whose failure must not cost the
+    main work. An Exception is swallowed and logged on stderr as "[tag] Type: message" ("[tag] message" with
+    `with_type=False`); anything else (a cancelled task) goes on up."""
+
+    def __init__(self, tag, with_type=True):
+        self.tag, self.with_type = tag, with_type
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _kind, exc, _tb):
+        if not isinstance(exc, Exception):
+            return False
+        shown = f"{type(exc).__name__}: {exc}" if self.with_type else str(exc)
+        print(f"[{self.tag}] {shown}", file=sys.stderr)
+        return True
+
+
+# Sessions per chat key, the two maps that outlive a restart and the small judgements of a channel turn live in
+# telegram_core.py. The shell of a turn, the brain switch and conversation rotation stay below, where tests read them.
 import telegram_core  # noqa: E402
 
 telegram_core.wire(telegram_core.TelegramCoreDeps(
@@ -4114,10 +4066,9 @@ bot_gateway.set_trace_source(tool_trace_on)
 def _naota_port() -> int:
     # A plain function of main.py on purpose: the improvement trial dashboard checks that it is
     # compiled from this file (improvement_trial_dashboard._VERIFIED_HOST_FUNCTIONS).
-    try:
+    with contextlib.suppress(ValueError):
         return int(os.getenv("NAOTA_PORT", "7777"))
-    except ValueError:
-        return 7777
+    return 7777
 
 
 # The engines that keep their own conversation thread in an object stored on `sess`, as (engine label, session key).
@@ -4128,104 +4079,101 @@ _TG_ENGINE_MACH = (("cli", "cli"), ("codex", "codex"), ("grok-cli", "grok"),
 
 
 def _tg_set_brain(chat_id, brain_path):
-    """Move one Telegram chat to another brain and reset its context, since another brain means other memory and
-    skills and an old thread would mix two vaults. Both the live session and the durable map are updated."""
+    """Move one Telegram chat to another brain and start its context afresh: another brain means other memory and
+    skills, and keeping the old thread would mix two vaults. The live session changes first, then the durable map,
+    whose failure does not undo the switch."""
+    target = str(brain_path)
     sess = _tg_session(chat_id)
-    sess["brain"] = str(brain_path)
-    try:
-        _TG_BRAIN_MAP[str(chat_id or "default")] = Path(str(brain_path)).name
+    sess["brain"] = target
+    with contextlib.suppress(Exception):
+        _TG_BRAIN_MAP[str(chat_id or "default")] = Path(target).name
         _tg_save_brain_map()
-    except Exception:
-        pass
     _tg_ngat_mach(sess)    # every engine's thread, not only Claude Code and Codex
-    sess.update({"or": None, "last": None, "sid": None})   # another brain is another conversation
-    _tg_quen_sid(sess)     # and the durable link too, or a restart would reconnect to the old brain's chat
+    # Another brain is another conversation, and the durable link goes too, or a restart would reattach the chat to
+    # the old brain's record.
+    sess.update({"or": None, "last": None, "sid": None})
+    _tg_quen_sid(sess)
 
 
 # ---- Rotating Telegram conversations: a long pause or a long conversation starts a new one ----
-# On the dashboard people press "+ New conversation", but almost nobody types /reset on Telegram, so one chat id stayed
-# in one conversation for as long as the server ran. Opening it pulled in thousands of messages: openStoredSession
-# (dashboard/app.js) draws every message and the "Show more" button only pages the LIST of conversations. Rotation
-# turns one endless conversation into many finite ones, which that button already handles.
-#
-# Only the STORED record rotates. The engine context (Claude CLI's sess['cli'], the Codex thread, sess['or'] of the API
-# path with its own compact_mem) is untouched, so on Telegram nothing is forgotten; only the dashboard sees chunks.
+# On the dashboard people press "+ New conversation"; on Telegram almost nobody types /reset, so a chat id used to stay
+# in one conversation for as long as the server ran, and opening it pulled in thousands of messages (openStoredSession
+# in dashboard/app.js draws them all, and "Show more" only pages the LIST of conversations). Rotation cuts the endless
+# conversation into finite ones that button already handles. Only the STORED record rotates: the engine context
+# (Claude CLI's sess['cli'], the Codex thread, sess['or'] of the API path with its compact_mem) is left alone, so
+# Telegram forgets nothing and only the dashboard sees chunks.
 _TG_CONV_IDLE_S = 12 * 3600      # a pause longer than this opens a new conversation on the next turn
 _TG_CONV_MAX_MSGS = 200          # about 100 exchanges: a new conversation even while chatting non-stop
 _TG_CONV_ARCHIVE_DAYS = 30       # conversations idle this long are archived
 
 
+def _tg_hold_sid(sess, sid):
+    """Make `sid` the chat's conversation, in RAM and in the durable map."""
+    sess["sid"] = sid
+    _tg_remember_sid(sess, sid)
+    return sid
+
+
 def _tg_conv_sid(store, sess, brain, engine_label, model, channel="telegram"):
-    """The stored conversation for this turn, rotated by the two limits above.
+    """The stored conversation for this turn, rotated by the limits above.
 
-    `channel` is the turn's REAL channel: the `_tg_answer` shell serves Telegram, Zalo, the CLI and dedicated bots, and
-    a hard coded "telegram" once labelled them all "TG" in History so channel filters and `bot:<slug>` labels never
-    matched.
-
-    `sess['sid']` lives in RAM only, so after a restart the durable `_TG_SID_MAP` (see `_TG_SID_PATH`) reconnects the
-    chat to its old record. A reconnected id still goes through the rotation limits: idle over 12 hours or longer than
-    200 messages still starts a new chunk. A brain change and /reset call `_tg_quen_sid`, which drops the link too."""
+    `channel` is the turn's REAL channel: the `_tg_answer` shell serves Telegram, Zalo, the CLI and dedicated bots,
+    and a hard coded "telegram" once marked them all "TG" in History, so channel filters and `bot:<slug>` labels never
+    matched. `sess['sid']` lives in RAM only; after a restart the durable `_TG_SID_MAP` (`_TG_SID_PATH`) reattaches
+    the chat to its old record, which still goes through the rotation limits. A brain change and /reset call
+    `_tg_quen_sid`, which drops that link too. `_brain_key` is stored because Telegram holds a brain PATH while the
+    dashboard sends the short name, and storing either as is hid Telegram chats from the sidebar."""
     where = channel or "telegram"
-    sid = sess.get("sid") or _TG_SID_MAP.get(str(sess.get("key") or ""))
-    reason = "chưa có phiên nào cho chat này"
-    # A rotated-out conversation hands its project to the next chunk (it is the same conversation). A missing record
-    # or a brain change never carries it.
-    carry_project = ""
-    row = store.get_session(sid) if sid else None
-    if sid and not row:
-        reason = f"bản ghi {sid[:8]} không còn trong kho (đã xoá trên dashboard?)"   # deleted on the dashboard
-    elif row and (row.get("brain") or "") and row["brain"] not in _brain_keys(brain):
-        # The brain changed while the server was down (Settings, or a renamed brain). Continuing would let
-        # `get_or_create` quietly rewrite the record's brain and mix two brains' conversations, so start a new chunk.
-        # `_brain_keys`, not `_brain_key`: channels once wrote different spellings of the same brain, and a strict
-        # comparison opened a new conversation on EVERY turn. An empty column means unknown, not different.
-        reason = (f"brain của bản ghi {sid[:8]} là {row.get('brain')!r}, "
-                  f"lượt này là {_brain_key(brain)!r}")
-        row = None
-    elif row:
-        # Rotate only on EVIDENCE of age or length; missing figures keep the conversation, or an unexpectedly empty
-        # column would open one conversation per turn.
-        idle = time.time() - float(row.get("updated_at") or time.time())
-        count = int(row.get("msg_count") or 0)
-        if idle >= _TG_CONV_IDLE_S or count >= _TG_CONV_MAX_MSGS:
-            reason = f"phiên cũ nghỉ {idle / 3600:.1f} tiếng, dài {count} tin"
-            carry_project = str(row.get("project_id") or "")
-            row = None
+    known = sess.get("sid") or _TG_SID_MAP.get(str(sess.get("key") or ""))
+    row, reason, carry_project = _tg_row_verdict(store, known, brain)
     if row:
-        # An agent chat opened before it carried its agent (`telegram` instead of `telegram@<slug>`) moves to the agent's
-        # label now, so it shows in that agent's history without waiting for a rotation.
-        plain = str(channel or "").split("@", 1)[0]
-        if channel and plain and plain != channel and str(row.get("channel") or "") == plain:
-            try:
-                store.relabel_channel(sid, plain, channel)
-            except Exception as exc:  # noqa: BLE001 - a label must never cost the turn
-                print(f"[{channel} relabel] {type(exc).__name__}: {exc}", file=sys.stderr)
-        # Still in use: refresh engine and model, which /model may just have changed.
-        sess["sid"] = store.get_or_create(sid, brain=_brain_key(brain), engine=engine_label, model=model)
-        _tg_remember_sid(sess, sess["sid"])
-        return sess["sid"]
-    # `_brain_key`: Telegram holds a brain PATH while the dashboard sends the short name, and storing either as is made
-    # the sidebar miss Telegram conversations.
-    sess["sid"] = store.create_session(brain=_brain_key(brain), engine=engine_label, model=model, channel=where)
-    _tg_remember_sid(sess, sess["sid"])
+        # An agent chat opened before it carried its agent (`telegram`, not `telegram@<slug>`) takes the agent's label
+        # now, so it shows in that agent's history without waiting for a rotation.
+        plain, at, _slug = str(channel or "").partition("@")
+        if at and plain and str(row.get("channel") or "") == plain:
+            with _side_step(f"{channel} relabel"):
+                store.relabel_channel(known, plain, channel)
+        # Still in use: engine and model are refreshed, /model may just have changed them.
+        return _tg_hold_sid(sess, store.get_or_create(known, brain=_brain_key(brain), engine=engine_label, model=model))
+    sid = _tg_hold_sid(sess, store.create_session(brain=_brain_key(brain), engine=engine_label, model=model,
+                                                  channel=where))
     if carry_project:
-        try:
+        with _side_step(f"{where} project carry"):
             if store.get_project(carry_project):   # a project deleted in the meantime is not brought back
-                store.set_project(sess["sid"], carry_project)
-        except Exception as exc:  # noqa: BLE001 - losing the label must not lose the turn
-            print(f"[{where} project carry] {type(exc).__name__}: {exc}", file=sys.stderr)
-    # Log WHY a new conversation started: History only shows a run of short conversations, with no hint whether the
-    # 12 hour rule, a brain mismatch or a failed durable link cut them.
-    print(f"[{where}] mở phiên mới {sess['sid'][:8]} cho chat {sess.get('key')}: {reason}", file=sys.stderr)
-    # Archive on rotation (rare, every few days), never on each turn, and only the channel that rotated.
-    try:
-        archived = store.archive_stale(where, time.time() - _TG_CONV_ARCHIVE_DAYS * 86400)
-        if archived:
-            print(f"[{where}] cất {archived} phiên nguội quá {_TG_CONV_ARCHIVE_DAYS} ngày vào kho lưu",
-                  file=sys.stderr)
-    except Exception as exc:
-        print(f"[{where} archive] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return sess["sid"]
+                store.set_project(sid, carry_project)
+    # WHY a new conversation started goes to the log: History only shows a run of short conversations, with no hint
+    # whether the 12 hour rule, a brain mismatch or a failed durable link cut them.
+    print(f"[{where}] mở phiên mới {sid[:8]} cho chat {sess.get('key')}: {reason}", file=sys.stderr)
+    # Stale conversations of this channel are archived here, on rotation (every few days), never on each turn.
+    with _side_step(f"{where} archive"):
+        moved = store.archive_stale(where, time.time() - _TG_CONV_ARCHIVE_DAYS * 86400)
+        if moved:
+            print(f"[{where}] cất {moved} phiên nguội quá {_TG_CONV_ARCHIVE_DAYS} ngày vào kho lưu", file=sys.stderr)
+    return sid
+
+
+def _tg_row_verdict(store, sid, brain):
+    """(stored row to keep writing to or None, why a new conversation opens, project the new one inherits).
+
+    A deleted record or one of another brain starts fresh with no project. The brain check uses `_brain_keys`:
+    channels once wrote different spellings of one brain, and a strict comparison opened a conversation on EVERY
+    turn; an empty column means unknown, not different. Continuing a record of another brain (changed in Settings, or
+    renamed, while the server was down) would let `get_or_create` quietly rewrite its brain and mix two brains'
+    chats. Rotation needs EVIDENCE of age or length, or an unexpectedly empty column would open one conversation per
+    turn; a conversation rotated out hands its project to the next chunk, being the same conversation."""
+    if not sid:
+        return None, "chưa có phiên nào cho chat này", ""
+    row = store.get_session(sid)
+    if not row:
+        return None, f"bản ghi {sid[:8]} không còn trong kho (đã xoá trên dashboard?)", ""
+    stored_brain = row.get("brain") or ""
+    if stored_brain and stored_brain not in _brain_keys(brain):
+        return None, f"brain của bản ghi {sid[:8]} là {stored_brain!r}, lượt này là {_brain_key(brain)!r}", ""
+    idle = time.time() - float(row.get("updated_at") or time.time())
+    count = int(row.get("msg_count") or 0)
+    if idle < _TG_CONV_IDLE_S and count < _TG_CONV_MAX_MSGS:
+        return row, "", ""
+    return None, f"phiên cũ nghỉ {idle / 3600:.1f} tiếng, dài {count} tin", str(row.get("project_id") or "")
 
 
 # Read by the stored history rebuild of the channel turns (and by tests); kept after
@@ -4234,187 +4182,123 @@ from telegram_core import REPLAY_MAX_MESSAGES as _TG_MOI_LAI_MAX  # noqa: E402,F
 
 
 def _tg_signin_out(out: str, prov: str, account: str = None) -> bool:
-    """True when a channel turn failed because the plan card lost its sign-in; the card is then marked signed out
-    (`_note_signin_lost`) so the next hop and later turns skip it."""
-    lost = _signin_lost_text(prov, out)
-    if lost:
-        _note_signin_lost(prov, account=account, text=out)
-    return bool(lost)
+    """Whether a channel turn failed because the plan card lost its sign-in. Such a card is marked signed out
+    (`_note_signin_lost`), so the next hop and later turns pass it by."""
+    if not _signin_lost_text(prov, out):
+        return False
+    _note_signin_lost(prov, account=account, text=out)
+    return True
+
+
+class _ChannelTurnScope:
+    """Binds the runtime trace and the turn context around one channel turn, and closes the trace when the turn is
+    cancelled or raises. The bindings are undone in every case."""
+
+    def __init__(self, runtime_trace, turn_info):
+        self.runtime_trace, self.turn_info, self.tokens = runtime_trace, turn_info, ()
+
+    def __enter__(self):
+        self.tokens = (context_runtime.bind_trace(self.runtime_trace), turn_context.bind(self.turn_info))
+        return self
+
+    def __exit__(self, kind, exc, _tb):
+        if kind is not None and issubclass(kind, asyncio.CancelledError):
+            _CONTEXT_RUNTIME.finish(self.runtime_trace, "CANCELLED", "cancelled")
+        elif isinstance(exc, Exception):
+            _CONTEXT_RUNTIME.note_error(self.runtime_trace, type(exc).__name__)
+            _CONTEXT_RUNTIME.finish(self.runtime_trace, "FAILED", type(exc).__name__)
+        trace_token, turn_token = self.tokens
+        turn_context.reset(turn_token)
+        context_runtime.reset_trace(trace_token)
 
 
 async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=None,
                      phien_kho="", ghi_kho=True, agent=None, project_id=""):
-    """Shell of one turn that does not come over the dashboard websocket: find the stored session,
-    run the engine, store the turn.
+    """One turn that does not arrive over the dashboard websocket: find the stored session, run the engine, store the
+    turn.
 
-    Every non-web surface goes through here (Telegram, Zalo, dedicated bots, the CLI via `channel`,
-    voice jobs). It is deliberately one shell with parameters, because it alone knows how to match
-    sessions, write conversation memory, attach the runtime trace and score quality; a second copy
-    would leave its turns out of /sessions and out of self-learning, which is exactly the gap
-    Telegram once had.
+    Telegram, Zalo, dedicated bots, the CLI (through `channel`) and voice jobs all come here. It stays ONE shell with
+    parameters, because it alone matches sessions, writes conversation memory, attaches the runtime trace and scores
+    quality; a second copy would leave its turns out of /sessions and out of self-learning, the very gap Telegram
+    once had. Core contract: a dict is a real answer and is stored, a string is an error message and is not.
 
-    Core contract: a dict is a real answer and gets stored; a string is an error message and does
-    not.
+    `phien_kho` / `ghi_kho` let a caller borrow the shell without its session matching. By default `chat_id` maps to
+    a stored session opened on demand, right where a chat id is a lasting conversation (Telegram, Zalo, the CLI).
+    Voice jobs use a one-off chat id each, so two jobs never queue on one engine thread, and would leave a pile of
+    one-message conversations: they pass the live chat as `phien_kho` with `ghi_kho=False`, since they store results
+    themselves (`push_to_chat`), and history is only read.
 
-    `phien_kho` / `ghi_kho` let a caller borrow the shell without its own session matching. By
-    default `chat_id` maps to a stored session (opened on demand), right for Telegram, Zalo and the
-    CLI where a chat id is a lasting conversation. Voice background jobs use a one-off chat id each
-    (so two jobs never queue on one engine thread) and would otherwise spawn a stack of one-message
-    conversations: they pass the live chat as `phien_kho` and `ghi_kho=False` because they store
-    results themselves (`push_to_chat`), so history is only read.
-
-    `agent` = {"brain", "slug"}, already validated (`_cli_agent`): an owner turn run with one
-    agent's prompt, skills and model. Unlike `bot`, the asker is still the owner, so permissions and
-    storage stay those of a normal turn; only prompt, model and end of turn (lessons, rules, run
-    log) are the agent's.
-
-    `project_id`: an already validated project (`_cli_project`) the conversation joins before the
-    prompt is built, like the dashboard's project panel; it sticks, so later turns stay in that
-    project."""
-    # Hidden characters (tag block, bidi overrides, zero-width) are removed at this shared entrance:
-    # strangers hide instructions in them that the model reads and the owner cannot see. Done before
-    # storing, since self-learning reads the store back.
+    `agent` = {"brain", "slug"}, already validated (`_cli_agent`): an owner turn with one agent's prompt, skills and
+    model. Unlike `bot` the asker is still the owner, so permissions and storage are a normal turn's; only prompt,
+    model and the end of turn (lessons, rules, run log) are the agent's. `project_id`: a validated project
+    (`_cli_project`) the conversation joins before the prompt is built, as on the dashboard's project panel; it
+    sticks for later turns."""
+    # Hidden characters (tag block, bidi overrides, zero-width) go at this shared entrance, before storing, since
+    # self-learning reads the store back: strangers hide instructions in them that the model reads and the owner
+    # cannot see.
     text = chatbot_reply_policy.strip_hidden(text) if isinstance(text, str) else text
-    turn_started_at = (
-        time.time()
-    )  # deliveries made by tools from here on are not repeated (delivery_ledger)
-    # The turn context is built before `channel` turns into bot:<slug>, because hooks need the real
-    # channel and the real sender. Dedicated bots are never the owner; every other caller of this
-    # shell is an owner surface.
+    started = time.time()   # deliveries made by tools from here on are not repeated (delivery_ledger)
+    # The turn context needs the real channel and sender for its hooks, so it is built before a bot renames `channel`.
+    # Dedicated bots are never the owner; every other caller of this shell is an owner surface.
     turn_info = turn_context.from_meta(channel, meta, la_chu=not bot)
-    if bot:
-        _stamp_bot_turn(turn_info, bot, meta)
     chat_id = str((meta or {}).get("chat_id") or "default")  # one context per chat
-    # A dedicated bot works in its own brain. The session key carries the bot id so two bots talking
-    # to one customer never share a thread, and the owner's sessions are never touched; the
-    # "bot:<slug>" label keeps customer chats apart in /sessions. An agent turn has its own memory
-    # session and stored chat (`<chat>@<slug>`, `_agent_sess_key`) while `chat_id` stays the real
-    # chat, so /stop, background results and the channel block point where the owner types. It runs
-    # in exactly the brain the agent was validated in (a second lookup could split prompt and files
-    # across brains); otherwise the chat's /brain choice, Settings by default.
+    # A dedicated bot keeps its own brain, and its session key carries the bot id, so two bots talking to one customer
+    # never share a thread and the owner's sessions stay untouched. An agent turn gets its own memory session
+    # (`<chat>@<slug>`, `_agent_sess_key`) while `chat_id` stays the real chat, so /stop, background results and the
+    # channel block point where the owner types; it runs in exactly the brain the agent was validated in (a second
+    # lookup could split prompt and files across brains). Otherwise the chat's /brain choice applies, Settings by
+    # default.
     sess = _tg_session(f"bot:{bot['id']}:{chat_id}" if bot else _agent_sess_key(chat_id, agent))
-    if bot:
-        brain, channel = bot["brain"], f"bot:{bot.get('slug') or bot['id']}"
-    else:
-        brain = agent["brain"] if agent else _tg_brain(chat_id)
+    brain = bot["brain"] if bot else (agent["brain"] if agent else _tg_brain(chat_id))
     mcfg = cfgmod.read_settings().get("model", {})
     # The owner follows the channel pin; a dedicated bot ignores it and uses its own Agent's model.
     if bot:
         prov, kind, api_key, api_model = _chat_provider_bot(mcfg, bot)
     else:
         prov, kind, api_key, api_model = _owner_turn_route(mcfg, channel, chat_id, agent)
+    if bot:
+        _stamp_bot_turn(turn_info, bot, meta)
+        channel = f"bot:{bot.get('slug') or bot['id']}"   # keeps customer chats apart in /sessions
     engine_label = _channel_engine_label(prov, kind, api_key)
-    # Counterpart of the dashboard's `store.clear_native_threads`: when another engine just took a
-    # turn, every other engine's native thread lacks it, so the links are dropped (objects kept) and
-    # the next turn rebuilds from the store.
+    # As the dashboard's `store.clear_native_threads`: once another engine took a turn, every other engine's native
+    # thread lacks it, so their links go (the objects stay) and the next turn rebuilds from the store.
     _tg_ngat_mach(sess, tru=engine_label)
 
     store = get_store()
-    conv_sid = str(phien_kho or "")
-    try:
-        if ghi_kho and not conv_sid:
-            # A session is opened only when this shell also writes; otherwise an empty conversation
-            # would be left behind in History.
-            stored_channel = channel if bot else _owner_store_channel(channel, agent)
-            model_name = api_model or mcfg.get("claude_model")
-            conv_sid = _tg_conv_sid(
-                store, sess, brain, engine_label, model_name, channel=stored_channel
-            )
-        if conv_sid:
-            if project_id:
-                store.set_project(conv_sid, project_id)
-            if ghi_kho:
-                store.append_message(conv_sid, "user", text)
-
-                def _store_steer(texts, _sid=conv_sid):
-                    # Messages the owner sends while the turn runs (bot_gateway._steer) land between
-                    # question and answer.
-                    return [store.append_message(_sid, "user", piece) for piece in texts]
-
-                steer_inbox.INBOX.set_sink(steer_inbox.current_sid(), _store_steer)
-                # A bot's group session is named after the group, not after whoever wrote first.
-                if bot and chatbot_runtime._rp_is_group(meta):
-                    group_title = (meta or {}).get("chat_title")
-                    store.name_group_session(conv_sid, group_title)
-    except Exception as exc:
-        print(f"[{channel} session] {exc}", file=sys.stderr)
-
+    conv_sid = _tg_open_record(store, sess, brain, engine_label, api_model or mcfg.get("claude_model"), text, meta,
+                               channel=channel, bot=bot, agent=agent, conv_sid=str(phien_kho or ""),
+                               ghi_kho=ghi_kho, project_id=project_id)
     trace_key = conv_sid or f"{channel}:{chat_id}"
     runtime_trace = _CONTEXT_RUNTIME.start_turn(trace_key, brain, channel)
 
     def note_route(label):
-        _CONTEXT_RUNTIME.set_route(
-            runtime_trace, label, api_model or mcfg.get("claude_model") or "mặc định"
-        )
+        model_shown = api_model or mcfg.get("claude_model") or "mặc định"
+        _CONTEXT_RUNTIME.set_route(runtime_trace, label, model_shown)
 
     note_route(engine_label)
-    trace_token = context_runtime.bind_trace(runtime_trace)
-    turn_token = turn_context.bind(turn_info)
     tool_ran = False
 
-    async def _watch_progress(line):
-        # A "⚙" line means a tool was called; after that a failure never reruns the turn on another
-        # route.
+    async def watch(line):
+        # A "⚙" line means a tool was called; after that a failure never reruns the turn on another route.
         nonlocal tool_ran
         tool_ran = tool_ran or str(line or "").startswith("⚙")
         if progress:
             await progress(line)
 
-    async def _run_route():
-        result = await _tg_answer_engine(
-            text,
-            meta,
-            _watch_progress,
-            chat_id=chat_id,
-            sess=sess,
-            brain=brain,
-            mcfg=mcfg,
-            prov=prov,
-            kind=kind,
-            api_key=api_key,
-            api_model=api_model,
-            store=store,
-            conv_sid=conv_sid,
-            channel=channel,
-            bot=bot,
-            agent=agent,
-        )
-        return _tg_signin_answer(
-            result, _tg_signin_card(prov, kind, api_key), bot=bot, acted=tool_ran
-        )
+    async def run_route():
+        found = await _tg_answer_engine(text, meta, watch, chat_id=chat_id, sess=sess, brain=brain, mcfg=mcfg,
+                                        prov=prov, kind=kind, api_key=api_key, api_model=api_model, store=store,
+                                        conv_sid=conv_sid, channel=channel, bot=bot, agent=agent)
+        return _tg_signin_answer(found, _tg_signin_card(prov, kind, api_key), bot=bot, acted=tool_ran)
 
-    try:
-        out = await _run_route()
-        # Rerouting (spec 6.4): a turn that failed before any tool ran is sent again on the next
-        # route, with one progress line saying why. Reasons: quota, lost sign-in (2026-11-12),
-        # provider overload after retries. A customer bot hops on quota/overload only when the owner
-        # enabled `quota_fallback` for it (same bot record, so its Agent and access level follow); a
-        # lost sign-in always hops, because the bot's model cannot answer anyone until the owner
-        # signs in again. Customers never see the routing line.
+    with _ChannelTurnScope(runtime_trace, turn_info):
+        out = await run_route()
+        # Rerouting (spec 6.4): a turn that failed before any tool ran goes again on the next route, with one progress
+        # line saying why (quota, lost sign-in since 2026-11-12, provider overload after retries); see `_tg_next_hop`.
+        # Customers never see the routing line.
         tried = []
-        while isinstance(out, str) and not tool_ran and len(tried) < REROUTE_MAX_HOPS:
-            failed_account = _tg_turn_account(sess, prov)
-            bot_may_hop = not bot or chatbot_store.quota_fallback_on(bot)
-            if bot_may_hop and _tg_quota_out(
-                out, prov, kind, api_key, mcfg, account=failed_account
-            ):
-                reason = "quota"
-            elif _tg_signin_out(out, _tg_signin_card(prov, kind, api_key), account=failed_account):
-                reason = "signin"
-            elif bot_may_hop and _tg_busy_out(out):
-                reason = "overload"
-            else:
-                reason = ""  # not a failure another route can fix
-            hop = reason and _chat_next_route(
-                mcfg,
-                prov,
-                api_key if kind == "api" else "",
-                tried,
-                failed_account=failed_account,
-                reason=reason,
-            )
-            if not hop:
-                break
+        while (isinstance(out, str) and not tool_ran and len(tried) < REROUTE_MAX_HOPS
+               and (hop := _tg_next_hop(out, sess, prov, kind, api_key, mcfg, bot, tried))):
             tried = hop["tried"]
             prov, kind, api_key, api_model = hop["route"]
             _tg_ngat_mach(sess, tru=_channel_engine_label(prov, kind, api_key))
@@ -4422,61 +4306,112 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
             if progress and not bot:
                 with contextlib.suppress(Exception):
                     await progress("↻ " + hop["status"])
-            out = await _run_route()
-        failed_card = _tg_signin_card(prov, kind, api_key)
-        if not bot and isinstance(out, str) and _signin_lost_text(failed_card, out):
-            # Nothing could take the turn: tell the owner what happened and what to do, as the web
-            # chat does, instead of the CLI's own advice to run `claude auth login`.
-            out = _signin_lost_message(failed_card, out.lstrip("⚠ ").strip())
-
-        answered = isinstance(out, dict)
-        if agent and answered:
-            # Agent turns end like a dashboard agent chat: owner rules and lessons recorded, run
-            # logged, and the NAOTA_LESSON / NAOTA_RULE lines stripped before storing or returning.
-            # In the inbox discussion customer messages sit next to the owner's words, so a rule
-            # there becomes a card the owner keeps or drops rather than a stored owner rule.
-            reply = out.get("text") or ""
-            reply = inbox_agent_chat.rules_as_cards(reply) if channel == "inbox" else reply
-            out["text"] = _ket_luot_agent(brain, agent["slug"], text, reply, conv_sid=conv_sid)
-
-        # Dedicated bots skip the footnotes: they talk to strangers and cannot hand out background
-        # work.
-        if not bot and isinstance(out, dict):
-            await _owner_turn_notes(out, brain, chat_id, channel, runtime_trace)
-        answer_text = (out.get("text") or "") if answered else str(out or "")
+            out = await run_route()
         keeps_record = bool(conv_sid and ghi_kho)
-        if answered and keeps_record:
-            try:
-                await _persist_turn(store, conv_sid, brain, text, answer_text)
-            except Exception as exc:
-                print(f"[{channel} persist] {exc}", file=sys.stderr)
-        if isinstance(out, str):
-            # A failed turn is stored as an assistant message (like `_persist_limit_notice` does for
-            # limits), so the conversation does not sit in History as one unanswered message. It
-            # bypasses `_persist_turn` on purpose: an error belongs neither in the Memory log nor in
-            # self-learning. With ghi_kho=False the caller stores, and the error is returned to it
-            # anyway.
-            if keeps_record:
-                _persist_limit_notice(store, conv_sid, text, str(out))
-            _CONTEXT_RUNTIME.note_error(runtime_trace, f"{channel}_error_response")
+        answered = isinstance(out, dict)
+        if answered:
+            answer_text = await _tg_finish_answer(out, text, brain, chat_id, channel, runtime_trace, store, conv_sid,
+                                                  bot=bot, agent=agent, keeps_record=keeps_record)
+        else:
+            out = _tg_failed_answer(out, text, channel, runtime_trace, store, conv_sid,
+                                    _tg_signin_card(prov, kind, api_key), bot=bot, keeps_record=keeps_record)
+            answer_text = str(out or "")
         _record_quality_shadow(runtime_trace, text, answer_text, channel)
-        had_error = bool(runtime_trace and runtime_trace.had_error)
-        _CONTEXT_RUNTIME.finish(runtime_trace, "COMPLETED_WITH_ERROR" if had_error else "COMPLETED")
-        # Whatever a tool already delivered to this chat during the turn is not sent twice. Done
-        # after storing so the stored answer stays whole; dedicated bots do the same in
-        # chatbot_runtime.
-        return _without_delivered(out, chat_id, turn_started_at) if answered and not bot else out
-    except asyncio.CancelledError:
-        _CONTEXT_RUNTIME.finish(runtime_trace, "CANCELLED", "cancelled")
-        raise
-    except Exception as exc:
-        failure = type(exc).__name__
-        _CONTEXT_RUNTIME.note_error(runtime_trace, failure)
-        _CONTEXT_RUNTIME.finish(runtime_trace, "FAILED", failure)
-        raise
-    finally:
-        turn_context.reset(turn_token)
-        context_runtime.reset_trace(trace_token)
+        finished = "COMPLETED_WITH_ERROR" if runtime_trace and runtime_trace.had_error else "COMPLETED"
+        _CONTEXT_RUNTIME.finish(runtime_trace, finished)
+        # What a tool already delivered to this chat during the turn is not sent twice. It comes after storing, so the
+        # stored answer stays whole; dedicated bots do the same in chatbot_runtime.
+        return _without_delivered(out, chat_id, started) if answered and not bot else out
+
+
+def _tg_store_question(store, conv_sid, text, meta, bot):
+    """Write the question into the turn's stored conversation, and route messages the owner sends while the turn runs
+    (bot_gateway._steer) there too, between question and answer. A bot's group session is named after the group, not
+    after whoever wrote first."""
+    store.append_message(conv_sid, "user", text)
+    steer_inbox.INBOX.set_sink(steer_inbox.current_sid(),
+                               lambda pieces: [store.append_message(conv_sid, "user", piece) for piece in pieces])
+    if bot and chatbot_runtime._rp_is_group(meta):
+        store.name_group_session(conv_sid, (meta or {}).get("chat_title"))
+
+
+def _tg_open_record(store, sess, brain, engine_label, model_name, text, meta, *, channel, bot, agent, conv_sid,
+                    ghi_kho, project_id):
+    """The stored conversation a channel turn writes to ("" for none), with the question already in it.
+
+    A session is only opened when the shell also writes, or an empty conversation would stay in History. A failure
+    here is logged and the turn runs anyway, keeping whatever id it got."""
+    with _side_step(f"{channel} session", with_type=False):
+        if ghi_kho and not conv_sid:
+            stored_channel = channel if bot else _owner_store_channel(channel, agent)
+            conv_sid = _tg_conv_sid(store, sess, brain, engine_label, model_name, channel=stored_channel)
+        if conv_sid and project_id:
+            store.set_project(conv_sid, project_id)
+        if conv_sid and ghi_kho:
+            _tg_store_question(store, conv_sid, text, meta, bot)
+    return conv_sid
+
+
+def _tg_next_hop(out, sess, prov, kind, api_key, mcfg, bot, tried):
+    """The next route for a channel turn that failed with `out`, or None when no other route can fix it.
+
+    Reasons to move: the plan is out of quota, the card lost its sign-in, the provider stays overloaded. A customer
+    bot moves on quota or overload only when the owner turned on `quota_fallback` for it (the same bot record, so its
+    Agent and access level follow); a lost sign-in always moves it, since its model cannot answer anyone until the
+    owner signs in again."""
+    failed_account = _tg_turn_account(sess, prov)
+    bot_may_hop = not bot or chatbot_store.quota_fallback_on(bot)
+    reason = ""
+    if bot_may_hop and _tg_quota_out(out, prov, kind, api_key, mcfg, account=failed_account):
+        reason = "quota"
+    elif _tg_signin_out(out, _tg_signin_card(prov, kind, api_key), account=failed_account):
+        reason = "signin"
+    elif bot_may_hop and _tg_busy_out(out):
+        reason = "overload"
+    if reason:
+        return _chat_next_route(mcfg, prov, api_key if kind == "api" else "", tried, failed_account=failed_account,
+                                reason=reason)
+    return None
+
+
+async def _tg_finish_answer(out, text, brain, chat_id, channel, runtime_trace, store, conv_sid, *, bot, agent,
+                            keeps_record):
+    """Close a channel turn that produced a real answer, and return the answer's text.
+
+    Agent turns end like a dashboard agent chat: owner rules and lessons are recorded, the run is logged, and the
+    NAOTA_LESSON / NAOTA_RULE lines are stripped before storing or returning. In the inbox discussion customer
+    messages sit next to the owner's words, so a rule there becomes a card the owner keeps or drops instead of a
+    stored owner rule. Dedicated bots skip the footnotes: they talk to strangers and cannot hand out background work."""
+    if agent:
+        reply = out.get("text") or ""
+        if channel == "inbox":
+            reply = inbox_agent_chat.rules_as_cards(reply)
+        out["text"] = _ket_luot_agent(brain, agent["slug"], text, reply, conv_sid=conv_sid)
+    if not bot:
+        await _owner_turn_notes(out, brain, chat_id, channel, runtime_trace)
+    answer_text = out.get("text") or ""
+    if keeps_record:
+        with _side_step(f"{channel} persist", with_type=False):
+            await _persist_turn(store, conv_sid, brain, text, answer_text)
+    return answer_text
+
+
+def _tg_failed_answer(out, text, channel, runtime_trace, store, conv_sid, card, *, bot, keeps_record):
+    """Close a channel turn that ended without a real answer and return what goes back to the caller.
+
+    When nothing could take an owner's turn because the card lost its sign-in, the owner hears what happened and
+    what to do, as in the web chat, instead of the CLI's own advice to run `claude auth login`. An error message is
+    stored as an assistant message (as `_persist_limit_notice` does for limits), so the conversation does not sit in
+    History unanswered; it skips `_persist_turn` on purpose, since an error belongs neither in the Memory log nor in
+    self-learning. With ghi_kho=False the caller stores it."""
+    if not isinstance(out, str):
+        return out
+    if not bot and _signin_lost_text(card, out):
+        out = _signin_lost_message(card, out.lstrip("⚠ ").strip())
+    if keeps_record:
+        _persist_limit_notice(store, conv_sid, text, out)
+    _CONTEXT_RUNTIME.note_error(runtime_trace, f"{channel}_error_response")
+    return out
 
 
 def _owner_turn_route(mcfg, channel, chat_id, agent):
@@ -4498,56 +4433,43 @@ def _append_note(out, note):
 
 
 async def _owner_turn_notes(out, brain, chat_id, channel, runtime_trace):
-    """Footnotes an owner channel reply gets before it is sent, as on the dashboard."""
-    reply = out.get("text") or ""
+    """Footnotes an owner channel reply gets before it is sent, as on the dashboard: a background command left
+    running (Telegram only; the web chat continues by itself, here the note invites the owner to say "continue"), an
+    "I'll report back" with no background job behind it, and file links that lead nowhere."""
     if channel == "telegram":
-        # A background command the engine left running gets watched and reported to the same person. Only the web
-        # chat continues by itself; here the note invites the owner to say "continue".
-        try:
+        reply = out.get("text") or ""
+        with _side_step("telegram background process"):
             _append_note(out, await _nhan_nuoi_tien_trinh(
                 f"telegram:{chat_id}", brain, str(chat_id or ""), reply, tu_lam_tiep=False))
-        except Exception as exc:
-            print(f"[telegram background process] {type(exc).__name__}: {exc}", file=sys.stderr)
-    try:
-        # "I'll report back" with no background job behind it is called out at the end of the message.
+    with _side_step("telegram empty promise"):
         _append_note(out, await _canh_bao_hua_suong(brain, str(chat_id or ""), out.get("text") or "", runtime_trace))
-    except Exception as exc:
-        print(f"[telegram empty promise] {type(exc).__name__}: {exc}", file=sys.stderr)
-    try:
+    with _side_step("telegram file links"):
         dangling = _missing_file_links(_brain_root(brain), out.get("text") or "")
         if dangling:
             _append_note(out, _missing_file_links_note(dangling))
-    except Exception as exc:
-        print(f"[telegram file links] {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 def _tg_ket(clean_out, files, canh_bao="", loi=(), khach=False):
     """Package a channel reply: the system warning goes first and a mid-turn error last.
 
     A mid-turn error does not cancel the answer (the dashboard treats it as non-fatal too), but it is not hidden
-    either, or the owner would think a broken tool ran cleanly.
-
-    `khach=True` (full-access dedicated bot): the reader is a customer. Warning and error then go into `canh_bao`,
-    shown to the owner in the bot log, instead of into the reply; and no files ride along, because a bot chat only
-    gets the images its Agent embeds (chosen later by `chatbot_runtime`)."""
+    either, or the owner would think a broken tool ran cleanly. With `khach=True` (full-access dedicated bot) the
+    reader is a customer: warning and error go to `canh_bao`, which the owner sees in the bot log, and no files ride
+    along, since a bot chat only gets the images its Agent embeds (picked later by `chatbot_runtime`)."""
+    error_note = f"Có lỗi giữa lượt: {loi[0]}" if loi else ""
     if not khach:
-        body = (canh_bao or "") + (clean_out or "")
-        if loi:
-            body += "\n\n⚠ Có lỗi giữa lượt: " + str(loi[0])
-        return {"text": body, "files": files or []}
+        tail = "\n\n⚠ " + error_note if loi else ""
+        return {"text": (canh_bao or "") + (clean_out or "") + tail, "files": files or []}
     reply = {"text": clean_out or "", "files": []}
-    notes = [str(canh_bao or "").strip()]
-    if loi:
-        notes.append("Có lỗi giữa lượt: " + str(loi[0]))
-    present = [note for note in notes if note]
-    if present:
-        reply["canh_bao"] = " · ".join(present)[:500]
+    notes = [part for part in (str(canh_bao or "").strip(), error_note) if part]
+    if notes:
+        reply["canh_bao"] = " · ".join(notes)[:500]
     return reply
 
 
 # ---- Pieces shared by every bot turn ----
-# They live in bot_turn_parts.py. The turn bodies (`_bot_tra_loi` here, `_bot_tra_loi_co_tool`
-# further down) stay in main.py, where tests read them.
+# They live in bot_turn_parts.py, the answer cleaner, the need-human note and the borrowed look at a photo included.
+# The turn bodies (`_bot_tra_loi` here, `_bot_tra_loi_co_tool` further down) stay in main.py, where tests read them.
 import bot_turn_parts  # noqa: E402
 
 bot_turn_parts.wire(bot_turn_parts.BotTurnDeps(
@@ -4557,6 +4479,9 @@ bot_turn_parts.wire(bot_turn_parts.BotTurnDeps(
     describe_photos=lambda *a, **k: _bot_xem_ho(*a, **k),
     vision_helpers=lambda *a, **k: _mat_muon_ung_vien(*a, **k),
     vision_stream=lambda *a, **k: _mat_muon_stream(*a, **k),
+    api_stream=lambda *a, **k: _api_stream(*a, **k),
+    effective_main=lambda settings: _effective_main(settings),
+    find_claude=lambda: find_claude_cli(),
 ))
 from bot_turn_parts import (  # noqa: E402,F401
     BOT_HISTORY_MAX_CHARS,
@@ -4567,12 +4492,16 @@ from bot_turn_parts import (  # noqa: E402,F401
     avatar_look as _customer_avatar_look,
     avatar_profile as _customer_avatar_profile,
     borrow_eyes as _bot_anh_mat_muon,
+    borrowed_eye_candidates as _mat_muon_ung_vien,
+    borrowed_look_stream as _mat_muon_stream,
     bot_history as _bot_history,
+    clean_answer as _clean_bot_answer,
     describe_photos as _bot_xem_ho,
     describe_refused_photos as _bot_describe_refused_photos,
     drop_photos as _bot_bo_anh,
     finish_bot_reply as _bot_ket,
     history_line as _bot_lich_su_chu,
+    need_human_note as _bot_need_human,
     pin_bot_path as _bot_ghim_duong,
     read_bot_stream as _bot_doc_stream,
     shrunk_photo_retry as _bot_shrunk_images,
@@ -4583,97 +4512,6 @@ from bot_turn_parts import (  # noqa: E402,F401
     unseen_photo_warning as _anh_khong_gui_duoc,
     with_clock as _bot_with_clock,
 )
-
-
-def _bot_need_human(reply, raw):
-    """Carry the model's `<!-- NAOTA_NEED_HUMAN: ... -->` note from the RAW answer into
-    `reply["need_human"]`. The shown text loses every NAOTA_* block
-    (`channel_context.strip_control_blocks`), so only the raw answer still has it."""
-    if not isinstance(reply, dict):
-        return reply
-    note = bot_need_human.pick(raw)[1]
-    if note is not None:
-        reply["need_human"] = note
-    return reply
-
-
-def _clean_bot_answer(answer, errors, prov, model):
-    """A finished bot answer with whatever must never reach a customer taken out."""
-    junk = glitch_tokens.found(answer)
-    if junk:
-        # A Zalo group bot once closed a reply with a gambling app name that happens to be one
-        # GPT-4o token (glitch_tokens.py). Cut before the history keeps it; an answer of nothing
-        # else becomes the turn's error.
-        print(f"[bot {prov} {model}] removed glitch token(s) from the answer: {junk}", file=sys.stderr)
-        answer = glitch_tokens.strip(answer)
-        if not answer:
-            shown = " ".join(junk)[:80]
-            errors.insert(0, f"The model ({model}) answered only with junk tokens: {shown}")
-    if signin_loss.is_signin_answer(answer):
-        # Claude Code prints a lost sign-in as if it were its answer, and a bot once sent that to
-        # a customer group. It becomes the turn's error: never shown, never kept in history.
-        errors.insert(0, answer.strip())
-        answer = ""
-    return answer
-
-
-async def _mat_muon_stream(prov, model, messages):
-    """The stream of one borrowed look at a customer photo (borrowed_eyes): no tools, no reasoning.
-
-    For the ChatGPT candidate `image_vision.VISION_MODEL` is used as is: `_codex_safe_model` may
-    replace a name it does not know with the first catalog entry, maybe the very model that just
-    refused the photo. A Claude Code that is not signed in answers "Not logged in" as plain text;
-    that becomes an error so it is never taken for a description."""
-    if prov == "openai-oauth" and model == image_vision.VISION_MODEL:
-        creds = openai_oauth.valid_creds() or {}
-        source = engine.openai_responses_stream(
-            creds.get("access_token", ""), creds.get("account_id", ""), model, messages, "off")
-    else:
-        source = _api_stream(prov, aux_engine.api_key_for(prov), model, messages, "off")
-    chunks = []
-    model_used = model or "?"
-    async for event in source:
-        kind = event.get("type")
-        if kind == "error":
-            yield event
-        elif kind == "text":
-            chunks.append(str(event.get("content") or ""))
-        elif kind == "meta":
-            model_used = event.get("model") or model_used
-        elif kind == "usage":
-            usage_store.record(prov, model_used, event.get("input", 0), event.get("output", 0))
-    description = "".join(chunks)
-    if aux_engine.final_loi_dang_nhap(description):
-        yield {"type": "error", "content": description.strip()}
-    elif description:
-        yield {"type": "text", "content": description}
-
-
-def _main_brain_ready(route: dict, settings: dict) -> bool:
-    try:
-        ready = bool(aux_engine.availability(route, settings)[0])
-        if route["provider"] == "anthropic-cli":
-            ready = ready and bool(find_claude_cli())
-    except Exception:  # noqa: BLE001 - a broken setting just means one helper fewer
-        ready = False
-    return ready
-
-
-def _mat_muon_ung_vien(prov, api_model):
-    """The brains the owner connected that may describe a photo for this bot, in the order
-    borrowed_eyes tries them."""
-    settings = cfgmod.read_settings()
-    route = _effective_main(settings)
-    ready = _main_brain_ready(route, settings)
-    try:
-        claude_ready = bool(find_claude_cli())
-    except Exception:  # noqa: BLE001
-        claude_ready = False
-    return borrowed_eyes.candidates(
-        prov, api_model,
-        main_prov=route["provider"], main_model=route.get("model") or "", main_ok=ready,
-        chatgpt_ok=image_vision.connected(), chatgpt_model=image_vision.VISION_MODEL,
-        claude_ok=claude_ready)
 
 
 async def _bot_prepare_photos(messages, history, plain, words, images, prov, api_model, chat_id, clock):
@@ -4690,47 +4528,39 @@ async def _bot_prepare_photos(messages, history, plain, words, images, prov, api
 
 async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reasoning,
                        progress, runtime_trace, brain=None, chat_id="", images=None, clock=""):
-    """One turn of a dedicated bot at the default Read-only level: the same single path for every brain.
+    """One turn of a dedicated bot at the default Read-only level, on one path for every brain.
 
-    It deliberately avoids the owner chat's per-engine branches:
+    The owner chat's per-engine branches are avoided on purpose. First, swapping the brain must not change what
+    customers get, Naota's core promise: per-engine branches would give one bot three behaviours (a shell on one
+    engine, its own tool store on another, a tool-round cap on the API engines). Here every engine gets the same
+    system prompt, documents and history and none gets tools, so only the model itself differs. Second, isolation is
+    structural rather than a fence: without tools the bot cannot touch the disk at all, so no approval gate, sandbox
+    or working-folder trick is needed, and the old patches (allowed_tools locked on Claude Code, refusing to run on
+    Codex) are gone. The documents were looked up in Python by `chatbot_grounding` and sit in `sysprompt`, so the bot
+    loses the ability to wander the brain, not to read it.
 
-    1. Swapping the brain must not change what customers get, which is Naota's core promise. Per-engine branches would
-       give one bot three behaviours (shell on one engine, its own tool store on another, a tool-round cap on the
-       API engines). Here every engine receives the same system prompt, documents and history, and none gets tools,
-       so the only difference left is the model itself.
-
-    2. Brain isolation is structural, not a fence. With no tools the bot has no way to touch the disk at all: no
-       approval gate, sandbox or working-folder trick is needed, and the old patches (locking allowed_tools on Claude
-       Code, refusing to run on Codex) disappeared.
-
-    The documents were already looked up in Python by `chatbot_grounding` and sit in `sysprompt`, so the bot loses the
-    ability to wander the brain, not the ability to read it.
-
-    `_api_stream` serves the API providers plus the ChatGPT plan; the Claude Code plan goes through the `claude`
-    binary, one process start slower but never borrowing anyone's sign-in token (forbidden, see claude_auth.py).
-
-    The Write / Full levels take `_bot_tra_loi_co_tool`. The split is intentional, so this body can be checked by eye
-    for the absence of tools (test_chatbot_cach_ly.py, part B2).
-    """
+    `_api_stream` serves the API providers and the ChatGPT plan; the Claude Code plan runs the `claude` binary, one
+    process start slower but never borrowing a sign-in token (forbidden, see claude_auth.py). The Write / Full levels
+    take `_bot_tra_loi_co_tool`; the split lets this body be checked by eye for the absence of tools
+    (test_chatbot_cach_ly.py, part B2)."""
     history, messages, words = _bot_turn_setup(sess, sysprompt, text, images, clock)
     _bot_ghim_duong(runtime_trace, prov, api_model, messages)
     outgoing, has_photos, photo_warning = await _bot_prepare_photos(
         messages, history, text, words, images, prov, api_model, chat_id, clock)
 
-    async def _ask(batch):
-        return await _bot_doc_stream(
-            _api_stream(prov, api_key, api_model, batch, reasoning),
-            progress=progress, runtime_trace=runtime_trace, prov=prov, api_model=api_model)
+    async def ask(batch):
+        stream = _api_stream(prov, api_key, api_model, batch, reasoning)
+        return await _bot_doc_stream(stream, progress=progress, runtime_trace=runtime_trace, prov=prov,
+                                     api_model=api_model)
 
-    answer, errors = await _ask(outgoing)
+    answer, errors = await ask(outgoing)
     reduced = _bot_shrunk_images(outgoing, has_photos, answer, errors, prov, chat_id)
     if reduced is not None:
-        answer, errors = await _ask(reduced)
+        answer, errors = await ask(reduced)
     if has_photos and not answer:
         outgoing, photo_warning = await _bot_describe_refused_photos(
             messages, history, text, images, prov, api_model, chat_id, errors, clock)
-        answer, errors = await _ask(outgoing)
-
+        answer, errors = await ask(outgoing)
     if not answer:
         return _bot_turn_failure(sess, history, prov, errors)
     # No files go along: this level cannot create any, and scanning the brain for "new" files would leak documents.
@@ -4787,15 +4617,15 @@ from telegram_menus import (  # noqa: E402,F401
 )
 
 
-# ============================================================
-# The owner's Zalo Bot channel (official API), see zalo-bot-spec
-# ============================================================
+# ---- Zalo Bot ---------------------------------------------------------------------------------------------------
+# The owner's Zalo Bot channel (official API), see zalo-bot-spec.
 _ZALO_BOT = None
 ZALO_CHAT_PREFIX = "zalo:"     # owner_chat of work handed out from Zalo: "zalo:<chat_id>"
 
-# Its routes are split over routes/owner_chat_channels.py (the owner's Zalo bot and pairing queue,
-# Slack and WhatsApp control channels, the Telegram status and test) and routes/bot_webhooks.py
-# (customer-bot webhooks, their setup, /chatbots). Only the two bots main swaps with `global` stay.
+# Its routes are split over routes/owner_chat_channels.py (the owner's Zalo bot and pairing queue, Slack and WhatsApp
+# control channels, the Telegram status and test) and routes/bot_webhooks.py (customer-bot webhooks, their setup,
+# /chatbots, the tailnet warning). The voice note listener lives in routes/voice.py. Only the two bots main swaps with
+# `global` stay here, with their restarts.
 import routes.owner_chat_channels as owner_chat_channels   # noqa: E402
 import routes.bot_webhooks as bot_webhooks   # noqa: E402
 from routes.owner_chat_channels import (  # noqa: E402,F401
@@ -4803,118 +4633,58 @@ from routes.owner_chat_channels import (  # noqa: E402,F401
     settings_token as _settings_token,
     setup_error as _setup_error,
 )
+from routes.bot_webhooks import tailnet_only_warning as _tailnet_only_warning  # noqa: E402,F401
+from routes.voice import listen_voice_note as _stt_nghe  # noqa: E402,F401  (the bots below and voice jobs hear with it)
 
 
-async def _stt_nghe(data, ten="", agent=None):
-    """A channel voice message as text. Keys are read when the message arrives, not when the bot
-    starts: a key pasted on the Models page then works for the very next voice note instead of
-    lying unused until a restart, with nothing on screen saying so.
-
-    `agent` {brain, slug}: the agent the voice is meant for (a dedicated bot), whose own model's
-    vendor listens first. Kept here with `stt`, which main imports at the top.
-    """
-    settings = cfgmod.read_settings()
-    model_cfg = settings.get("model") or {}
-    prefs = settings.get("locale") or {}
-    # The hint is the pinned reply language, then the interface language, else nothing so that
-    # Whisper detects it. A reply_lang of "auto" must not force "vi" (an English speaker would
-    # get a wrong Vietnamese sentence), yet ui_lang matters in between: reply_lang is "auto" by
-    # default, and short Vietnamese clips without the hint get heard as another language and
-    # turned into a sentence nobody said.
-    hint = lang_registry.chuan_hoa(prefs.get("reply_lang") or "") or lang_registry.chuan_hoa(
-        prefs.get("ui_lang") or "")
-    # The dashboard mic's vocabulary and mishearing fixes (nghe_sua): "Nauta" arrives as "Naota".
-    vocabulary = nghe_sua.fix_vocabulary(settings)
-    # Each ear the owner has gets a turn (Groq, OpenAI, Gemini, the ChatGPT plan, then offline
-    # Whisper from the Tools page), the main brain's vendor first, in the mic's order
-    # (voice_ear.order); a missing or failing one hands over to the next (`stt.listen_any`).
-    import local_stt
-    picked = voice_ear.setting(settings)
-    order = voice_ear.order(settings, _ear_brain_provider(settings, agent=agent),
-                            "auto" if picked == "off" else picked)
-    keys = {
-        "groq": model_cfg.get("groq_api_key") or "",
-        "openai": model_cfg.get("openai_api_key") or "",
-        "gemini": model_cfg.get("gemini_api_key") or "",
-        "chatgpt": await voice_ear.chatgpt_creds() if "chatgpt" in order else {},
-    }
-    offline = local_stt.transcribe if local_stt.installed() else None
-    spoken = lang_registry.get(hint).stt if hint else ""
-    heard = await stt.listen_any(data, ten, keys, ngon_ngu=spoken,
-                                 hotwords=nghe_sua.goi_y_whisper(vocabulary), local=offline,
-                                 order=order)
-    if heard.get("ok") and heard.get("text"):
-        heard["text"] = nghe_sua.sua(heard["text"], vocabulary)
-    return heard
+def _stopped(bot):
+    """Stop a running owner bot. Returns nothing, which is what the slot it held becomes."""
+    if bot:
+        bot.stop()
 
 
-def _tailnet_only_warning(url: str) -> str:
-    """A warning when the webhook host is a *.ts.net name (kept here with `parse_url`).
-
-    `tailscale serve` answers only devices in the owner's tailnet, so Zalo and Meta time out
-    (Zalo shows HTTP 408) while a probe from the server itself works and hides the reason."""
-    if not (parse_url(url).hostname or "").lower().endswith(".ts.net"):
-        return ""
-    return localefmt.chu(
-        "Địa chỉ .ts.net của Tailscale chỉ máy trong tailnet của bạn mở được, máy chủ Zalo hay "
-        "Facebook ở ngoài Internet không gọi tới được (Zalo báo lỗi 408). Dùng tên miền riêng "
-        "trỏ vào Naota (Cài đặt, Tên miền) hoặc Cloudflare Tunnel, mở Naota bằng địa chỉ đó rồi "
-        "mở lại form này.",
-        "A Tailscale .ts.net address only opens for devices in your tailnet, so Zalo's or "
-        "Facebook's servers on the Internet cannot reach it (Zalo reports HTTP 408). Point your "
-        "own domain at Naota (Settings, Domain) or use a Cloudflare Tunnel, open Naota through "
-        "that address, then reopen this form.",
-    )
+def _release_admin_token(channel):
+    """A dedicated bot still polling the token the owner's own bot now uses gives it back. The owner bot runs
+    either way."""
+    with _side_step(f"{channel} release"):
+        chatbot_runtime.release_admin_token(channel)
 
 
 def restart_zalo_bot():
-    """Stop the running Zalo bot, then start it again from settings.zalo_bot when it is on."""
+    """Stop the running Zalo bot, then start it again from settings.zalo_bot when it is on.
+
+    The transport gets no allow list: `_zalo_precheck` checks the sender and also hands out the pairing code, and
+    checking twice would send a stranger two refusals for one message. Messages go to the answer handler, slash
+    commands to the command handler."""
     global _ZALO_BOT
     wanted = cfgmod.read_settings().get("zalo_bot", {})
-    running = _ZALO_BOT
-    if running:
-        running.stop()
-        _ZALO_BOT = None
+    _ZALO_BOT = _stopped(_ZALO_BOT)
     token = wanted.get("token")
-    if not (wanted.get("enabled") and token):
-        return False
-    # No allow list for the transport: `_zalo_precheck` checks it and also hands out the pairing
-    # code, and checking twice would send a stranger two refusals for one message. Messages go to
-    # the answer handler, slash commands to the command handler.
-    handlers = (_zalo_answer, _zalo_command)
-    _ZALO_BOT = zalo_bot.ZaloBot(token, "", *handlers, download_dir=_zalo_inbox_dir,
-                                 precheck_fn=_zalo_precheck, stt_fn=_stt_nghe,
-                                 download_ok_fn=_zalo_download_ok)
-    _ZALO_BOT.start()
-    try:
-        # A dedicated bot still polling the same token gives it up.
-        chatbot_runtime.release_admin_token("zalo")
-    except Exception as exc:  # noqa: BLE001 - the admin bot runs either way
-        print(f"[zalo release] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return True
+    if wanted.get("enabled") and token:
+        _ZALO_BOT = zalo_bot.ZaloBot(token, "", _zalo_answer, _zalo_command, download_dir=_zalo_inbox_dir,
+                                     download_ok_fn=_zalo_download_ok, stt_fn=_stt_nghe,
+                                     precheck_fn=_zalo_precheck)
+        _ZALO_BOT.start()
+        _release_admin_token("zalo")
+    return _ZALO_BOT is not None
 
 
 def restart_telegram():
-    """Stop the owner's Telegram bot if it runs, then start it again from settings.telegram."""
+    """Stop the owner's Telegram bot if it runs, then start it again from settings.telegram.
+
+    Every conversation starts afresh after a restart. The owner hooks carry the shared owner turn, the slash
+    commands and `@<agent>` / /agent."""
     global _TG_BOT
     wanted = cfgmod.read_settings().get("telegram", {})
-    if _TG_BOT:
-        _TG_BOT.stop()
-        _TG_BOT = None
-    _TG_SESS.clear()  # every conversation starts afresh after a restart
-    if not (wanted.get("enabled") and wanted.get("token")):
-        return False
-    # The owner hooks carry the shared owner turn, the slash commands and `@<agent>` / /agent.
-    _TG_BOT = TelegramBot(wanted["token"], wanted.get("chat_id", ""), _tg_owner_answer,
-                          _tg_owner_command, _tg_callback, download_dir=_tg_inbox_dir,
-                          stt_fn=_stt_nghe, precheck_fn=_tg_owner_precheck)
-    _TG_BOT.start()
-    try:
-        # As for Zalo: any customer bot holding the admin token hands it back.
-        chatbot_runtime.release_admin_token("telegram")
-    except Exception as exc:  # noqa: BLE001 - the admin bot keeps running regardless
-        print(f"[telegram release] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return True
+    _TG_BOT = _stopped(_TG_BOT)
+    _TG_SESS.clear()
+    if wanted.get("enabled") and wanted.get("token"):
+        _TG_BOT = TelegramBot(wanted["token"], wanted.get("chat_id", ""), _tg_owner_answer, _tg_owner_command,
+                              _tg_callback, download_dir=_tg_inbox_dir, precheck_fn=_tg_owner_precheck,
+                              stt_fn=_stt_nghe)
+        _TG_BOT.start()
+        _release_admin_token("telegram")
+    return _TG_BOT is not None
 
 
 owner_chat_channels.register(app, owner_chat_channels.OwnerChannelsDeps(
@@ -4966,55 +4736,57 @@ from routes.bot_webhooks import (  # noqa: E402,F401
 )
 
 
-# The customer inbox (Chatbot V2): the `conversations` store gathers what the dedicated bots and
-# the personal Zalo accounts receive. Mounted right after the chatbot routes, as the read-back
-# side of the same bots.
-import routes.channels as channels_routes   # noqa: E402
-import routes.conversations as conversations_routes   # noqa: E402
+# The customer inbox (Chatbot V2) gathers in the `conversations` store what the dedicated bots and the personal Zalo
+# accounts receive. Its routes mount right after the chatbot routes, being the read-back side of the same bots, next
+# to one channel and account API for every channel, driven by the `channels` registry. Each chatbot_runtime helper is
+# looked up when called, so a later swap of chatbot_runtime.<name> is honoured.
+import routes.channels as channels_routes  # noqa: E402  (channel and account API)
+import routes.conversations as conversations_routes  # noqa: E402  (customer inbox)
 
-# One channel and account API for every channel, driven by the `channels` registry.
 channels_routes.register(app, channels_routes.ChannelsDeps(
-    bot_status=chatbot_runtime.status,
+    bot_status=lambda *a, **k: chatbot_runtime.status(*a, **k),
     main_bot_token=lambda: _settings_token("telegram"),
     main_zalo_token=lambda: _settings_token("zalo_bot"),
 ))
-# A token change reloads the poller, and removing a bot's last account really stops it, or it
-# would keep calling the platform with a deleted token until a server restart.
-channels_routes._DEPS.restart_bot = chatbot_runtime.start_bot
-channels_routes._DEPS.stop_bot = chatbot_runtime.stop_bot
+# A token change reloads the poller, and removing a bot's last account really stops it, or it would keep calling the
+# platform with a deleted token until a server restart.
+channels_routes._DEPS.restart_bot = lambda *a, **k: chatbot_runtime.start_bot(*a, **k)
+channels_routes._DEPS.stop_bot = lambda *a, **k: chatbot_runtime.stop_bot(*a, **k)
 conversations_routes.register(app, conversations_routes.ConversationsDeps(
-    bot_status=chatbot_runtime.status,
-    manual_answer=chatbot_runtime.manual_answer,
-    manual_done=chatbot_runtime.manual_done,
-    brain_root=_brain_root,
-    pending=chatbot_runtime.nhom_cho,
-    drop_pending=chatbot_runtime.bo_nhom_cho,
-    manual_meta=chatbot_runtime.manual_meta,
-    learn_owner=chatbot_runtime.learn_from_owner,
-    order_draft_ask=_order_draft_ask,
-    pos_specs=_order_pos_specs,
-    pos_call=_order_pos_call,
+    bot_status=lambda *a, **k: chatbot_runtime.status(*a, **k),
+    manual_answer=lambda *a, **k: chatbot_runtime.manual_answer(*a, **k),
+    manual_done=lambda *a, **k: chatbot_runtime.manual_done(*a, **k),
+    brain_root=lambda *a, **k: _brain_root(*a, **k),
+    pending=lambda *a, **k: chatbot_runtime.nhom_cho(*a, **k),
+    drop_pending=lambda *a, **k: chatbot_runtime.bo_nhom_cho(*a, **k),
+    manual_meta=lambda *a, **k: chatbot_runtime.manual_meta(*a, **k),
+    learn_owner=lambda *a, **k: chatbot_runtime.learn_from_owner(*a, **k),
+    order_draft_ask=lambda *a, **k: _order_draft_ask(*a, **k),
+    pos_specs=lambda *a, **k: _order_pos_specs(*a, **k),
+    pos_call=lambda *a, **k: _order_pos_call(*a, **k),
 ))
 # Startup: open inbox pages hear about every customer chat change (server/inbox_live.py).
 owner_chat_channels.register_inbox_live(app, lambda: _CHAT_RUNTIME)
 
 
-# Coding page: repo registry, session bindings, worktrees and checkpoints. `coding_store` needs
-# nothing from main; the chat path asks `coding_store.cwd_cua_phien` for the engine's folder.
-import routes.coding as coding_routes   # noqa: E402
+# Coding page: repo registry, session bindings, worktrees and checkpoints. `coding_store` needs nothing from main; the
+# chat path asks `coding_store.cwd_cua_phien` for the engine's folder.
+import routes.coding as coding_routes  # noqa: E402  (Coding page)
+
 coding_routes.register(app, coding_routes.CodingDeps(
-    brain_keys=_brain_keys,
-    resolve_path=lambda b, rel: str(_safe_serve_path(b, rel)),
-    brain_root=lambda b: str(_brain_root(b))))
+    brain_keys=lambda *a, **k: _brain_keys(*a, **k),
+    resolve_path=lambda brain, rel: str(_safe_serve_path(brain, rel)),
+    brain_root=lambda brain: str(_brain_root(brain)),
+))
 
-# GitHub in chat (github-trong-chat-spec): the built-in connection, per-brain repo clones kept
-# outside the brain tree, and the repos hung on each conversation. What github_work needs from
-# the app (news delivery, fix rounds, PR details, cross reviewers) is in github_watch.py.
-import routes.github as github_routes   # noqa: E402
-github_routes.register(app, github_routes.GitHubDeps(brain_root=lambda b: str(_brain_root(b))))
-import github_work   # noqa: E402
-import github_watch   # noqa: E402
+# GitHub in chat (github-trong-chat-spec): the built-in connection, per-brain repo clones kept outside the brain tree,
+# and the repos hung on each conversation. What github_work needs from the app (news delivery, fix rounds, PR details,
+# cross reviewers) is in github_watch.py.
+import routes.github as github_routes  # noqa: E402  (GitHub connection)
+import github_work  # noqa: E402
+import github_watch  # noqa: E402
 
+github_routes.register(app, github_routes.GitHubDeps(brain_root=lambda brain: str(_brain_root(brain))))
 github_watch.configure(globals())
 from github_watch import (  # noqa: E402,F401
     notify as _github_notify,
@@ -5026,20 +4798,18 @@ from github_watch import (  # noqa: E402,F401
 )
 
 # Gate results, and later PR and CI news, go to the chat that owns the repo and to the inbox.
-github_work.configure(notify=_github_notify)
-github_work.configure(start_turn=_github_start_turn, session_info=github_watch.session_info,
+github_work.configure(notify=_github_notify, start_turn=_github_start_turn, session_info=github_watch.session_info,
                       review=github_watch.review_ask, reviewers=_github_reviewers,
-                      reviewer_label=_github_reviewer_label, brain_root=lambda b: str(_brain_root(b)))
-github_routes._DEPS.busy_jobs = github_work.busy_jobs
+                      reviewer_label=_github_reviewer_label, brain_root=lambda brain: str(_brain_root(brain)))
+github_routes._DEPS.busy_jobs = lambda brain, repo: github_work.busy_jobs(brain, repo)
 github_watch.register(app)   # startup: follow each pushed commit's CI and PR
 owner_chat_channels.register_telegram_test(app)   # POST /telegram/test
 
 
-# ------------------------------------------------------------------
-# The CLI channel (curl, cron, pipes, the `naota` CLI), importing turns from the owner's own coding
-# agents and sending a file over Telegram: routes/cli_channel.py. Every CLI turn still goes through
-# `_tg_answer(..., channel="cli")`, so it is stored, remembered, traced and scored like the others.
-# ------------------------------------------------------------------
+# ---- The CLI channel: curl, cron, pipes and the `naota` CLI (routes/cli_channel.py) ----
+# Also importing turns from the owner's own coding agents and sending a file over Telegram. Every CLI turn still goes
+# through `_tg_answer(..., channel="cli")`, so it is stored, remembered, traced and scored like the others; its
+# background jobs are kept in state/chat_jobs.json.
 import routes.cli_channel as cli_channel_routes  # noqa: E402
 
 _CHAT_JOBS = chat_jobs.ChatJobs(cfgmod.STATE_DIR / "chat_jobs.json")

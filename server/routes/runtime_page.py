@@ -17,9 +17,10 @@ code in main.py imports back.
 
 `quota_dominates`, the shortcut miss ranking and `_ctx_frame` live here too, imported back
 into main.py under their old names. What stays in main.py on purpose: `_uoc_tinh_tiet_kiem`
-and the `_GIA_INPUT_1M` price table, whose Vietnamese names tests read as written, plus
-`_subscription_limit_event` and `_NHA_SANG_ENGINE`. Everything main owns reaches this module through `RuntimePageDeps`, as
-callables looked up at call time, so a test that patches `main.<name>` still takes effect here.
+and the `_GIA_INPUT_1M` price table, whose Vietnamese names tests read as written. The plan quota
+event (`_subscription_limit_event`) is defined here; main imports it back and lends it to the
+rest of this module through `RuntimePageDeps` like everything else main owns, as callables looked
+up at call time, so a test that patches `main.<name>` still takes effect here.
 
 Every write to settings goes through config (cfgmod) under its lock, and a user's choice of level
 is stamped, so a Naota update never overrides it. The routes guarantee nothing about turns that
@@ -27,6 +28,7 @@ already ran: they only change what the next turn transmits.
 """
 
 import asyncio
+import contextlib
 import itertools
 import json
 import sys
@@ -894,6 +896,18 @@ def _fallback_brain_labels(engine_hint: str = '') -> tuple:
         pass
     return tuple(labels)
 
+
+def _subscription_limit_event(raw: str, engine_hint: str):
+    """For an "out of plan quota" error: the sentence the owner reads and the parsed
+    SubscriptionLimit, whose reset time lets the chat plan a retry. ("", None) for any other text.
+
+    Wording an error must never raise one, so any failure inside counts as "not a quota error"."""
+    with contextlib.suppress(Exception):
+        hit = limit_learner.parse_subscription_limit(raw, engine_hint=engine_hint)
+        if hit:
+            spare = _fallback_brain_labels(getattr(hit, 'engine', '') or engine_hint)
+            return model_limits.subscription_blocked_hint(hit, spare), hit
+    return '', None
 
 def _texts_to_check(out: str, error: str):
     """Texts of a workflow step worth scanning for a plan quota notice: the answer only when the
