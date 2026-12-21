@@ -3,49 +3,48 @@ chcp 65001 >nul
 title NAOTA
 cd /d "%~dp0"
 
-REM ============================================================
-REM  NAOTA - mo nhu mot app tren Windows (ban sao cua "NAOTA.app" ben Mac).
-REM  Double-click: server tu chay nen (khong cua so den) roi dashboard tu mo
-REM  thanh CUA SO RIENG (Edge/Chrome che do --app: khong thanh dia chi, co o
-REM  rieng tren taskbar). Tu khoi dong cung may: naota-autostart.bat install.
-REM ============================================================
+REM NAOTA.bat: mo NAOTA nhu mot app tren Windows (anh em voi NAOTA.app ben Mac).
+REM Bam dup la server chay nen, khong co cua so den, va dashboard mo trong cua so rieng
+REM (che do --app cua Edge hay Chrome: khong thanh dia chi, co nut rieng duoi taskbar).
+REM Muon tu chay khi dang nhap may: naota-autostart.bat install.
 
 if "%NAOTA_PORT%"=="" set NAOTA_PORT=7777
 set "URL=http://127.0.0.1:%NAOTA_PORT%"
 
-REM Server dang chay roi thi KHONG khoi dong lai (start-naota.vbs se kill instance
-REM cu truoc - double-click lan hai ma restart thi mat het viec dang chay do).
-REM Chi mo cua so.
+REM Hoi /health TRUOC. start-naota.vbs luon tat ban dang chay roi moi bat, nen bam dup lan
+REM thu hai ma goi no thi mat het viec dang lam do. Server da len thi chi mo cua so.
 curl -sf -m 2 -o nul %URL%/health 2>nul
-if %errorlevel%==0 goto :open
+if %errorlevel%==0 goto :mo_cua_so
 
-echo Dang bat NAOTA (chay nen, log o server\naota.log)...
+echo Dang bat NAOTA chay nen (nhat ky: server\naota.log)...
 wscript //nologo start-naota.vbs
 
-REM Cho server len (toi da ~45 giay) roi moi mo - mo som chi thay trang trang.
-REM May thieu curl (Windows cu): khong tham do duoc thi cho 8 giay roi mo dai.
+REM Mo luc server chua len thi chi thay trang trang, nen cho no tra loi, toi da 45 lan.
+REM Windows cu khong co curl: khong hoi duoc, cho 8 giay roi mo luon.
 where curl >nul 2>&1
 if not %errorlevel%==0 (
   timeout /t 8 >nul
-  goto :open
+  goto :mo_cua_so
 )
-set /a _thu=0
-:wait
-set /a _thu+=1
-if %_thu% gtr 45 goto :open
+set /a _lan=0
+:cho_server
+set /a _lan+=1
+if %_lan% gtr 45 goto :mo_cua_so
 timeout /t 1 >nul
 curl -sf -m 2 -o nul %URL%/health 2>nul
-if not %errorlevel%==0 goto :wait
+if not %errorlevel%==0 goto :cho_server
 
-:open
-REM Uu tien cua so app (khong thanh dia chi). Edge co san tren moi Windows 10/11;
-REM khong thay thi thu Chrome; cung khong co thi mo trinh duyet mac dinh.
-set "EDGE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
-if exist "%EDGE%" ( start "" "%EDGE%" --app=%URL% & goto :eof )
-set "EDGE=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
-if exist "%EDGE%" ( start "" "%EDGE%" --app=%URL% & goto :eof )
-set "CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
-if exist "%CHROME%" ( start "" "%CHROME%" --app=%URL% & goto :eof )
-set "CHROME=%LocalAppData%\Google\Chrome\Application\chrome.exe"
-if exist "%CHROME%" ( start "" "%CHROME%" --app=%URL% & goto :eof )
+:mo_cua_so
+REM Thu lan luot: Edge (co san tren Windows 10/11), roi Chrome, cuoi cung trinh duyet mac dinh.
+call :thu_mo "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" && goto :eof
+call :thu_mo "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" && goto :eof
+call :thu_mo "%ProgramFiles%\Google\Chrome\Application\chrome.exe" && goto :eof
+call :thu_mo "%LocalAppData%\Google\Chrome\Application\chrome.exe" && goto :eof
 start "" %URL%
+goto :eof
+
+REM :thu_mo "duong_dan_trinh_duyet"  co file thi mo cua so app va tra ma 0, khong thi tra 1.
+:thu_mo
+if not exist "%~1" exit /b 1
+start "" "%~1" --app=%URL%
+exit /b 0
