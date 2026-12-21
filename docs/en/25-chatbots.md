@@ -2,215 +2,215 @@
 
 *[Tiếng Việt](../25-chatbot.md) · **English***
 
-Put an **Agent** you created in front of other people: they message a dedicated bot on **Telegram** or **Zalo**, that Agent answers by the rules you wrote for it, and hands anything beyond its reach to a real person.
+A dedicated bot lets other people talk to one of your **Agents**. They message a bot of its own on **Telegram** or **Zalo**, the Agent replies by the rules you gave it, and whatever it cannot handle goes to a real person.
 
-It suits anything you answer over and over for other people: questions about a product or a service, explaining internal rules to colleagues, fielding students' questions, guiding members of a community, filtering questions before they reach you.
+Use it for anything you keep answering for others again and again: questions about a product or service, internal rules for colleagues, students' questions, members of a community who need guidance, or a first filter before questions reach you.
 
-It differs from [the Telegram channel](11-telegram.md) in one decisive way: the Telegram bot on the **Admin channels** page is **your own Naota** (full power, reading the main brain, able to call every data source, and only you can message it). The bot on the **Chatbot** page is **an Agent on duty** (read-only by default, seeing only its own brain, and strangers can message it). Do not use one in place of the other.
+Do not mix it up with [the Telegram channel](11-telegram.md). The Telegram bot on the **Admin channels** page is **your own Naota**: full power, reads the main brain, can call every data source, and only you may message it. A bot on the **Chatbot** page is **an Agent on duty**: read-only by default, sees only its own brain, and strangers may message it. One is not a substitute for the other.
 
-A dedicated bot **can do real work** if you raise its permission level: writing files, calling data sources, even acting outside. But whoever drives it is the person messaging it, not you, so read [The four permission levels](#the-four-permission-levels-what-the-bot-may-do) carefully before raising it.
+A dedicated bot **can do real work** if you give it a higher permission level: write files, call data sources, even act in the outside world. But the person steering it is whoever messages it, not you, so read [The four permission levels](#the-four-permission-levels-what-the-bot-may-do) before you raise it.
 
-## What this feature is
+## The idea in short
 
-- Each bot = one **Agent** in one brain + a **dedicated token** on Telegram or Zalo. The bot reads that brain's documents.
-- **The channel is a choice**: Telegram or Zalo. For Vietnamese customers Zalo is almost always the right one, because they already have the app. See [Choosing Telegram or Zalo](#choosing-telegram-or-zalo).
-- The Chatbot page **belongs to the open brain**: switching brains at the top of the page shows that brain's bots, just like the Agents and Skills pages.
-- People message the bot directly, or you drop the bot into a group.
-- **The bot follows your Agent file exactly.** Naota inserts no rules of its own.
-- **Four permission levels**, chosen at creation and changeable later: Read only (the default), Reads documents, Can write, Full power. The first two write nothing and call no source; the last two require ticking a consent box after reading the risks.
-- Two rails **do not change with the level**, and they are locked in code rather than in wording: **the bot only sees its own brain**, and **it cannot run machine commands**.
-- Questions beyond its knowledge are handed to the human on duty you nominate.
-- The Chatbot page is built for **many bots** from the start: a card grid, a search field, add/edit/delete, and enable/disable in place. Running one bot or ten uses the same interface.
-- Every chat a customer has with a bot is kept in the **conversation inbox** (the **Conversations** page): read it back, see where the bot got stuck, press Take over to answer yourself. See [Customer conversations](28-customer-conversations.md).
+- A bot is one **Agent** in one brain plus a **token of its own** on Telegram or Zalo. It reads the documents of that brain.
+- **You pick the channel**: Telegram or Zalo. For Vietnamese customers, Zalo is nearly always right, because they already use it. See [Choosing Telegram or Zalo](#choosing-telegram-or-zalo).
+- The Chatbot page **follows the open brain**. Switch brains at the top and you see that brain's bots, the same as on the Agents and Skills pages.
+- People can message the bot one to one, or you can add it to a group.
+- **The bot does what your Agent file says, and only that.** Naota adds no rules of its own.
+- **Four permission levels**, set when you create the bot and changeable later: Read only (the default), Reads documents, Can write, Full power. The first two write nothing and call no source. The last two need you to tick a consent box after reading the risks.
+- Two limits **stay the same at those lower levels** and are enforced in code, not in wording: **the bot only sees its own brain**, and **it cannot run commands on the machine**.
+- When a question is beyond what it knows, it hands over to the person on duty you name.
+- The page was designed for **many bots** from day one: a grid of cards, a search box, add, edit, delete, and switching each one on or off in place. One bot or ten, the screen is the same.
+- Every customer chat with a bot is kept in the **conversation inbox**. You can read it again, see where the bot got stuck, and press Take over to reply yourself. See [Customer conversations](28-customer-conversations.md).
 
-## Where to open it in Naota
+## Opening it
 
-The left navigation rail, the **Capabilities** group, the **Conversations** item, **Bots** tab. The page has two tabs, **Bot inbox** and **Bots**. Saying "open chatbots" lands on the Bots tab.
+In the left rail, open the **Capabilities** group and click **Chatbot**, then go to the **Bots** tab. Telling Naota "open chatbots" takes you straight to that tab.
 
-## Preparing before creating a bot
+## Before you create a bot
 
-Three things, and doing them in this order saves going back to fix things.
+You need three things. Doing them in this order means no going back.
 
-### 1. Stand in the right brain
+### 1. Be in the right brain
 
-A bot belongs to **the brain you have open**. Its Agent and the documents it reads both come from that brain, so switch to the brain you intend to give it before creating the bot.
+A bot belongs to **the brain that is open**. Its Agent and the documents it reads both come from there, so switch to the brain you want it to use first.
 
-**The bot only knows what is in that brain.** This is the point worth weighing most: if the bot will answer strangers, do not create it in your main brain, which holds internal notes, private figures and unannounced plans, and the bot cannot tell what may be said aloud and what may not.
+**The bot knows only what that brain holds.** Think about this most of all. If the bot will talk to strangers, do not build it in your main brain. That brain has internal notes, private numbers and plans not yet announced, and the bot cannot tell what is fine to say and what is not.
 
-The clean approach: create a brain dedicated to answering outsiders (the **Second Brain** page), put in exactly the documents outsiders may see, then switch to that brain and create the bot.
+The safe way: make a brain just for answering outsiders (on the **Second Brain** page), put in only the documents outsiders may see, switch to it, and create the bot there.
 
-The rule for choosing what goes in: **if one sentence from this file leaking out would bother you, that file does not belong in the bot's brain.**
+A simple test for each file: **if one sentence of it getting out would bother you, keep it out of the bot's brain.**
 
-### 2. An Agent in that same brain
+### 2. An Agent in the same brain
 
-Go to the **Agents** page and create an Agent for the job the bot will do. Write the role and the instructions as if briefing someone on their first day: how to speak, what to prioritise, and in which cases to hand over to a human.
+On the **Agents** page, create an Agent for the bot's job. Write its role and instructions the way you would brief a new staff member on day one: how to talk, what comes first, and when to pass things to a person.
 
-If you are on the Chatbot page and the brain has no Agent yet, click **Create Agent** to jump to the Agents page, then come back.
+If you are on the Chatbot page and this brain has no Agent yet, press **Create Agent** to go to the Agents page, then come back.
 
-The bot **reads the Agent at run time** rather than copying it. Editing the Agent later on the Agents page changes the bot immediately, with nothing to fix twice. How to write an Agent: [Agents and Workflows](07-agents-and-workflows.md).
+The bot **reads the Agent each time it runs**, it does not keep a copy. Change the Agent later and the bot changes at once; there is nothing to update in two places. How to write one: [Agents and Workflows](07-agents-and-workflows.md).
 
-### 3. A channel account: a dedicated token, taken from the right place for the channel
+### 3. A channel account with a token of its own
 
-A token is a **channel account**, and a bot only **points** to it. Add the channel with **Add a channel** in the **Channels without a bot** section right under the bot list and tick it when creating the bot, or press **Connect a new channel** inside the New bot form (the new channel is ticked for you); both lead to the same result. One bot can serve **several** accounts (one role answering on Telegram and Zalo Bot alike), while each account has **one** bot on duty. One bot serves up to **100 Pages** (Messenger and Instagram) and 20 accounts of each other channel; select more and Naota says so instead of quietly dropping some.
+A token is a **channel account**, and the bot only **points** at it. You can add the account with **Add a channel** in the **Channels without a bot** area under the bot list and then tick it when making the bot, or press **Connect a new channel** inside the New bot form, which ticks the new account for you. Both end the same way. One bot may serve **several** accounts (the same role on Telegram and on Zalo Bot), but each account has only **one** bot on duty. A bot can serve up to **100 Pages** (Messenger and Instagram) and 20 accounts of each other channel. If you pick more, Naota tells you rather than quietly leaving some out.
 
-If the bot runs on **Telegram**: go to **@BotFather**, type `/newbot`, set a name and username, and take the token string shaped `123456789:ABCdef...`.
+For **Telegram**: open **@BotFather**, send `/newbot`, choose a name and a username, and copy the token, which looks like `123456789:ABCdef...`.
 
-If the bot runs on **Zalo**: open the Zalo app, find the Official Account **Zalo Bot Manager** and choose **Create bot**. The bot name must start with the word "Bot" (for example "Bot Kim Khí Minh An"). The token arrives as a Zalo message, shaped `123456789:abc-xyz`, and it **does not expire** until you reset it yourself.
+For **Zalo**: in the Zalo app, find the Official Account **Zalo Bot Manager** and choose **Create bot**. The name has to begin with the word "Bot" (for example "Bot Kim Khí Minh An"). The token comes to you as a Zalo message, looks like `123456789:abc-xyz`, and **never expires** unless you reset it.
 
-**Each bot needs its own token, and do not use your main Naota bot's token.** One token can only run one process; sharing kills both and the server returns a 409. Naota blocks this when you click Test, but knowing in advance is better.
+**Every bot needs its own token, and never reuse the token of your main Naota bot.** A token can be used by one process only; if two share it, both stop working and the server answers 409. Naota catches this when you press Test, but it is better to know beforehand.
 
-Pasting one channel's token into the other makes Naota say so outright rather than leaving you guessing: the **Test** button asks the platform you actually selected.
+If you paste a Telegram token into a Zalo account or the other way round, Naota tells you plainly: the **Test** button checks with the platform you actually picked.
 
 ## Choosing Telegram or Zalo
 
-The first field in the create form is the channel, and it comes first because it decides everything below: where the token comes from, whether the bot can join groups, whether it can send files.
+The channel is the first field of the form because it settles everything after it: where the token comes from, whether the bot can be in groups, whether it can send files.
 
 | | Telegram | Zalo |
 |---|---|---|
-| Vietnamese customers already have the app | Rarely | Almost always |
-| Can join groups | Yes | **No** on the basic bot tier |
-| The bot can send images to customers | Yes | Experimental |
-| The bot can send documents (PDF, spreadsheets) | Yes | **Not yet** (Zalo has not opened the API) |
-| Customers can send images for the bot to read | Yes | Yes |
-| Customers can send documents for the bot to read | Yes | Read when Zalo passes the file, otherwise the bot says so ([details](26-zalo-bot-channel.md#sending-a-file-to-the-bot-pdf-word-excel-video)) |
-| Message size ceiling | 4096 characters | 2000 characters |
-| The bot shows a `/` command menu | Yes | No, they must be typed |
+| Vietnamese customers already use it | Seldom | Nearly always |
+| Can be added to groups | Yes | **No** on the basic bot tier |
+| Bot sends images to customers | Yes | Experimental |
+| Bot sends documents (PDF, spreadsheets) | Yes | **Not yet** (Zalo has not opened that API) |
+| Customers send images for the bot to read | Yes | Yes |
+| Customers send documents for the bot to read | Yes | Read when Zalo passes the file on, otherwise the bot tells them ([details](26-zalo-bot-channel.md#sending-a-file-to-the-bot-pdf-word-excel-video)) |
+| Longest message | 4096 characters | 2000 characters |
+| `/` command menu | Yes | No, commands must be typed |
 
-In short: **a bot talking to Vietnamese customers should use Zalo**, accepting direct chat only and no document sending. **A bot for internal groups, or one that needs files going both ways, should use Telegram.**
+So: **a bot for Vietnamese customers should be on Zalo**, with one-to-one chat only and no documents sent out. **A bot for internal groups, or one that must swap files both ways, should be on Telegram.**
 
-**The channel cannot be changed after the bot is created.** Changing the channel means an entirely different bot: a different token, a different identity, different people, and every stored group id instantly meaningless. Needing another channel means creating another bot; the Edit form shows the channel locked with exactly that explanation.
+**Once a bot is created, its channel is fixed.** Another channel means another bot altogether: another token, another identity, other people, and the group ids you saved would mean nothing. If you need a second channel, create a second bot. The Edit form shows the channel locked and says why.
 
-On the card grid, each bot carries a **channel marker** in two places: a small badge overlapping the icon corner (to recognise at a glance), and a chip with the logo in the information section (to read while scanning). Once you have bots on both channels, a **All / Telegram / Zalo** filter row appears at the top of the page.
+On the card grid, each bot shows its **channel** twice: a small badge on the corner of the icon, for a quick glance, and a chip with the logo in the details, for reading down the list. As soon as you have bots on both channels, an **All / Telegram / Zalo** filter appears at the top of the page.
 
-### How the Zalo Bot differs from Zalo Agent MCP
+### Zalo Bot versus Zalo Agent MCP
 
-Naota has two ways into Zalo, and they do not replace each other:
+Naota reaches Zalo in two separate ways, and you can use both:
 
-- **The Zalo Bot** (this page) is a **separate identity** using the official API. No risk of the account being locked, but it only sees what people send directly to it.
-- **[Zalo Agent MCP](12-zalo-agent-mcp.md)** signs into **your own Zalo account** through the unofficial API. It reads real conversations and can message anyone, at the cost of the account possibly being restricted or locked.
+- **Zalo Bot** (this page) is a **separate identity** on the official API. Your account is not at risk of being locked, but the bot sees only what people send to it.
+- **[Zalo Agent MCP](12-zalo-agent-mcp.md)** logs into **your own Zalo account** through an unofficial API. It reads your real chats and can message anyone, but the account may be limited or locked.
 
-The first is for **other people talking to Naota**. The second is for **Naota acting on your behalf**. Using both is fine.
+The first is for **other people talking to Naota**. The second is for **Naota acting for you**.
 
-## How to use it (step by step)
+## Setting it up step by step
 
 ### Step 1: Create the bot
 
-Click **New bot** and fill in:
+Press **New bot** and fill in:
 
-| Field | What to enter |
+| Field | What goes in it |
 |---|---|
-| Which channel accounts this bot serves | Tick one or more channels (only channels with no bot on duty can be ticked; channels another bot serves are greyed out with a lock and that bot's name). None yet: open **Add a new account with a token**, pick the channel type, paste the token, Check. See [Choosing Telegram or Zalo](#choosing-telegram-or-zalo) |
-| Bot name | The name you use to tell your bots apart |
-| The Agent as its brain | Pick an Agent in the open brain, or click **Create Agent** |
-| What the bot may do | The permission level. Leave it at **Read only** the first time; read [The four permission levels](#the-four-permission-levels-what-the-bot-may-do) before raising it |
-| The on-duty Chat ID | The Telegram number of the person receiving handovers (see below) |
-| Allowed groups | Shown only when an account is on a channel that supports groups (Telegram). Leaving it empty is fine, drop the bot into a group then allow it with one click later (see Step 4) |
-| When the bot speaks in a group | Same condition. By default only when named or replied to |
+| Which channel accounts this bot serves | Tick one or more accounts. Only accounts with no bot on duty can be ticked; one already served by another bot is greyed out with a lock and that bot's name. Have none yet? Open **Add a new account with a token**, choose the channel type, paste the token, press Check. See [Choosing Telegram or Zalo](#choosing-telegram-or-zalo) |
+| Bot name | A name for you, to tell your bots apart |
+| The Agent as its brain | Choose an Agent in the open brain, or press **Create Agent** |
+| What the bot may do | The permission level. Keep **Read only** the first time, and read [The four permission levels](#the-four-permission-levels-what-the-bot-may-do) before going higher |
+| The on-duty Chat ID | The Telegram number of whoever gets the handovers (see below) |
+| Allowed groups | Only appears when an account is on a channel with groups (Telegram). You can leave it empty, add the bot to a group, and allow that group with one press later (Step 4) |
+| When the bot speaks in a group | Same condition. By default, only when someone names it or replies to it |
 
-With only a Zalo Bot account the last two fields **disappear** rather than appear and do nothing: Zalo's basic bot tier does not let a bot join groups, so declaring group ids there would be an empty promise sitting in the data.
+If the bot has only a Zalo Bot account, those last two fields **are not shown at all**. Zalo's basic bot tier does not let bots join groups, so group ids there would be a promise that does nothing.
 
-**There is no brain field**, and that is deliberate: the bot belongs to the brain you have open. For a bot in another brain, switch brains at the top of the page and create it there; one place to look, with no two layers to keep in sync.
+**There is no field for the brain, on purpose.** The bot goes into the brain you have open. For a bot in another brain, switch at the top of the page and create it there; that way there is one place to look and nothing to keep in step.
 
-When pasting a new token, click **Check** before saving: Naota asks the platform you selected whether the token is real, returns the actual bot name, and reports at once if that token is already an account in Naota (free: just tick that account; on duty: it names the bot). For Zalo Bot, if your tier does not allow groups it says so right here.
+When you paste a new token, press **Check** before saving. Naota asks the platform whether the token is real, shows the bot's actual name, and tells you right away if that token is already an account in Naota (if it is free, just tick it; if it is on duty, Naota names the bot). For Zalo Bot, if your tier does not allow groups, you hear it here.
 
-**A newly created bot is always OFF.** That is deliberate: turning it on makes the bot talk to real people immediately, so turning it on has to be a conscious click rather than a side effect of creating it.
+**A new bot always starts OFF.** Switching it on means it starts talking to real people at once, so that should be a choice you make, not something that happens because you saved a form.
 
-### Step 2: Test by messaging before going live
+### Step 2: Try it yourself before others do
 
-Turn the bot on with the **Enable** button on the card, then open Telegram and message that bot directly with a few questions as a real outsider would. Ask a few questions within its scope, then one you know is not in the documents. See whether it answers in the right voice, whether it invents things, and whether it is willing to say it does not have that information.
+Press **Enable** on the card, then open Telegram and message the bot directly, the way an outsider would. Ask a few things it should know, then one you know the documents do not cover. Check the tone, check that it does not make things up, and check that it will admit when it does not have the information.
 
-If it is not right, turn it off, edit the Agent or add documents to the brain, then try again. Turning off takes effect immediately, with no Naota restart.
+If it is not right, switch it off, improve the Agent or add documents to the brain, and test again. Switching off works at once, with no restart of Naota.
 
-### Step 3: Handing over to a human
+### Step 3: Handing over to a person
 
-Fill in the **on-duty Chat ID** so the bot has somewhere to hand over when stuck. Get that number by having the person open **@userinfobot** on Telegram, which returns a line `Id: 123456789`.
+Fill in the **on-duty Chat ID** so the bot has someone to pass things to. To find that number, the person opens **@userinfobot** in Telegram, which replies with a line such as `Id: 123456789`.
 
-The person on duty must click **Start** in a chat with this bot once, otherwise Telegram blocks the bot from messaging them.
+That person must also press **Start** once in a chat with this bot. Until they do, Telegram does not let the bot message them.
 
-The bot then has two handover routes: calling a human by itself when it is **stuck on two consecutive questions** from the same person, and reporting immediately when the person asking types `/nhanvien`. Both send the person on duty a message with the bot's name, the conversation id and the reason. A **technical failure** is also reported on the first occurrence, but only once until the bot works again.
+The bot then hands over in two ways: by itself when it is **stuck on two questions in a row** from the same person, and straight away when the person asking types `/nhanvien`. Either way, the person on duty gets a message with the bot's name, the conversation id and the reason. A **technical failure** is reported the first time too, but only once until the bot is working again.
 
-Leaving this field empty means **the bot still answers normally** by its Agent, it simply has nobody to hand over to. Anyone typing `/nhanvien` is told honestly that no human line is available and invited to keep asking.
+With this field empty, **the bot still answers as usual** from its Agent; there is just nobody to pass things to. Anyone who types `/nhanvien` is told honestly that no person is available and is welcome to keep asking.
 
-To make the bot say it has no information when it finds no documents, write that rule into the bot's Agent file; this field does not do it.
+If you want the bot to say it has no information when no document fits, put that rule in the bot's Agent file. This field does not do that.
 
-### Step 4: Dropping the bot into a group
+### Step 4: Adding the bot to a group
 
 1. Invite the bot into the group like any member.
-2. In the group, type **`/id`**. The bot returns the group id **and states the situation**: whether this group is enabled, whether Telegram's privacy mode is on or off, and what to do next.
-3. That group **appears on the bot's card** on the Chatbot page, in the "waiting for approval" row. Open that row, tick the group and press **Allow**. Done.
+2. In the group, send **`/id`**. The bot answers with the group id **and explains where things stand**: whether this group is allowed, whether Telegram's privacy mode is on or off, and what to do next.
+3. The group then **shows up on the bot's card** on the Chatbot page, in the "waiting for approval" row. Open it, tick the group, press **Allow**. That is all.
 
-When several groups are waiting, tick each one, or **Select all**, then press **Allow** once for the whole batch. The button carries the number, for example "Allow (9)", so you know how many places one press opens the bot to. Nothing is ticked when the list opens: where the bot may speak is your choice. Tick a group you do not want and press **Ignore**; it comes back when someone calls the bot there again.
+With several groups waiting, tick each one or use **Select all**, then press **Allow** once. The button shows the count, for example "Allow (9)", so you can see how many places you are opening to the bot. Nothing is ticked when the list opens: where the bot may talk is up to you. To turn a group down, tick it and press **Ignore**; it comes back if someone calls the bot there again.
 
-Use `/id` rather than naming the bot, and that is deliberate: **a `/...` command always reaches the bot** even with Telegram's privacy mode on, while a message naming it may not (see the section below). If the bot **says nothing at all** at step 2, the problem is not the group: either the bot is off or the token is broken; check the status dot on the card.
+We use `/id` rather than naming the bot for a reason: **a `/...` command always reaches the bot**, even with Telegram's privacy mode on, while a message that only names it may not (see the section below). If the bot **does not answer at all** in step 2, the group is not the problem: the bot is off or its token is broken. Look at the status dot on its card.
 
-Declaring it by hand also works: take the id from step 2 (a **negative** number, shaped `-1001234567890`) and paste it into the **Allowed groups** field of the create or edit form, one id per line.
+You can also add a group by hand: copy the id from step 2 (a **negative** number like `-1001234567890`) into the **Allowed groups** field of the create or edit form, one id per line.
 
-**Until a group is allowed, the bot does not answer in it.** That default is deliberate: a bot dropped into an unfamiliar group that takes work on itself is butting into other people's conversation. But refusing does not mean vanishing: the bot says one sentence telling whoever called it what to do, and that group waits on the card for you to decide.
+**The bot does not answer in a group until you allow it.** A bot dropped into a group it does not know, starting to answer on its own, would be butting into other people's conversation. It does not go fully silent, though: it says one sentence telling whoever called it what needs to happen, and the group waits on the card for your decision.
 
-For a group you do not want, click **Skip** and it leaves the waiting list. If someone calls the bot there again it comes back; this page does not hide a place where people are trying to use the bot.
+For a group you do not want, press **Skip** and it leaves the waiting list. If someone calls the bot there again, it shows up again; the page does not hide a place where people are trying to use your bot.
 
-In an allowed group, by default the bot only answers when someone **names it** (typing `@bot_name`, or picking its name from the member list) or **replies to one of its messages**. In a group with several bots it can tell them apart: naming another bot or replying to another bot does not make it answer.
+In an allowed group the bot, by default, answers only when someone **names it** (types `@bot_name` or picks it from the member list) or **replies to one of its messages**. In a group with several bots it knows which is which: naming or replying to another bot does not make this one answer.
 
-To make it answer **every message in the group**, change the "When the bot speaks in a group" field. Weigh it carefully: in a busy group it is very noisy and burns model quota fast. And it only works once privacy mode is off, so read the next section.
+To have it answer **every message in the group**, change "When the bot speaks in a group". Think twice: in a busy group it gets noisy and uses model quota quickly. It also only works once privacy mode is off; see the next section.
 
-### The reply judge reviews and tunes itself
+### The reply judge checks and adjusts itself
 
-In "Self-assess" mode a **reply judge** decides, message by message, whether a group bot speaks or stays silent, and learns from thumbs up/down and from how people react. A **self-review** also looks at the whole picture: once a bot has gathered enough new evidence (about 8 labels, or 40 silences) and a day has passed since the last review, Naota sends that bot's report to your **main brain** (the model chosen on the **Models** page, usually stronger than the cheap model that judges each message). It looks for repeated patterns and changes at most 3 things, or nothing when there is no clear pattern.
+In "Self-assess" mode, a **reply judge** decides for each message whether a group bot should speak or stay quiet, and it learns from thumbs up and down and from how people react. On top of that, a **self-review** looks at the bigger picture. Once a bot has collected enough new evidence (about 8 labels, or 40 silences) and a day has passed since its last review, Naota sends that bot's report to your **main brain** (the model set on the **Models** page, normally stronger than the cheap model judging each message). The main brain looks for patterns that repeat and changes at most 3 things, or nothing if no clear pattern shows.
 
-- **What it can change:** lessons (it only ever removes its own, never yours), example messages, each group's threshold, the bot's overall eagerness, and whether messages that start by tagging someone else ("@Lan, when is class?") are considered at all. The bot still only speaks when its documents match and the judge agrees. Rate limits, yielding to you, permissions and what the bot says stay out of reach.
-- **Every change must cite this bot's own messages as evidence**, so text a customer types cannot become an instruction.
-- **It measures itself:** if the bot is marked wrong noticeably more often after a review, that review is undone and you get a message. Issues only a code change can fix are written to `Naota/gop-y-bo-phan-xu.md` in the bot's brain.
-- **You hear about it** in one message to the inbox (the bell) and Telegram per review that changed something.
+- **What it may change:** lessons (it only removes its own, never yours), example messages, each group's threshold, how eager the bot is overall, and whether messages that open by tagging someone else ("@Lan, when is class?") are considered at all. The bot still speaks only when its documents fit and the judge agrees. Rate limits, stepping aside for you, permissions and the bot's actual words are out of its reach.
+- **Every change has to point to this bot's own messages as evidence**, so nothing a customer types can turn into an instruction.
+- **It checks its own work:** if after a review the bot is marked wrong clearly more often, the review is rolled back and you are told. Problems only a code change can fix are written to `Naota/gop-y-bo-phan-xu.md` in the bot's brain.
+- **You are told** with one message in the inbox (the bell) and on Telegram for each review that changed something.
 
-**To step in, just tell Naota:** "show me Naota An's reply judge stats this week", "let Naota An answer for me when customers tag me about class times", "undo review a1b2c3 of Naota An". Naota reads the same report, proposes, and applies when you agree; every change is logged and can be undone. Customer-facing bots never see these tools, even at the "can write" or "full" levels.
+**To step in, just ask Naota:** "show me Naota An's reply judge stats this week", "let Naota An answer for me when customers tag me about class times", "undo review a1b2c3 of Naota An". Naota reads the same report, suggests changes, and applies them when you say yes. Every change is logged and can be undone. Bots that talk to customers never get these tools, not even at "can write" or "full".
 
-If your main brain runs on a Claude Pro/Max plan, note that the review is background work on that plan, which Anthropic does not count as ordinary personal use. It runs at most once a day per bot and only with evidence, but the safest setup is a ChatGPT or Grok plan or an API key for the main brain. Operators can turn the review off with the environment variable `NAOTA_REPLY_POLICY_REVIEW=0`.
+If your main brain runs on a Claude Pro/Max plan, remember that this review is background work on that plan, which Anthropic does not count as normal personal use. It runs at most once a day per bot and only when there is evidence, but the safest choice is a ChatGPT or Grok plan or an API key for the main brain. An operator can switch reviews off with the environment variable `NAOTA_REPLY_POLICY_REVIEW=0`.
 
 ### Telegram's privacy mode (read this if the bot is silent in a group)
 
-Every new bot has privacy mode **on**. While it is on, Telegram **does not forward** most group messages to the bot, blocking them on Telegram's side, so Naota never sees those messages whatever you set in the dashboard.
+Every new Telegram bot starts with privacy mode **on**. While it is on, Telegram **keeps most group messages from the bot** on its own side, so Naota never receives them, whatever you set in the dashboard.
 
-What **certainly** reaches the bot while it is on:
+What **always** gets through while it is on:
 
-- **Commands** `/...` (which is why `/id` always works).
-- **A direct reply to one of the bot's messages** (using Reply on something the bot said).
-- Service messages (members added or removed).
+- **Commands** `/...` (that is why `/id` always works).
+- **A direct reply to a bot message** (using Reply on something the bot said).
+- Service messages (people joining or leaving).
 
-A message that merely **names** the bot depends on the version and the group type and is **not guaranteed**. If you tag the bot's name and it stays silent while direct messages work fine, this is almost always why.
+A message that only **names** the bot depends on the Telegram version and group type, and **may not** arrive. If tagging the bot gets nothing while one-to-one chat works fine, this is almost always the reason.
 
-Fix it in **one of two ways**:
+Fix it **either way**:
 
-1. Open **@BotFather**, type `/setprivacy`, choose this bot, choose **Disable**.
-2. Or make the bot an **administrator** of that group. An admin bot receives every message regardless of privacy mode.
+1. In **@BotFather**, send `/setprivacy`, pick this bot, choose **Disable**.
+2. Or make the bot an **administrator** of that group. An admin bot gets every message whatever the privacy setting.
 
-Then **turn the bot off and on again** on the Chatbot page so it re-reads the new state. The bot card shows this state for every bot that uses groups, and `/id` in the group states it too.
+Then **switch the bot off and on** on the Chatbot page so it picks up the new setting. The card shows this setting for every bot that is in groups, and `/id` in the group reports it too.
 
-**When an ordinary group is upgraded to a supergroup, Telegram changes its id** (adding the `-100` prefix). Naota hears that and updates the list itself, so you do not have to re-declare it; this used to be a way for the bot to go silent leaving no clue at all.
+**When an ordinary group becomes a supergroup, Telegram gives it a new id** (with `-100` in front). Naota notices and updates the list for you, so there is nothing to add again. In the past, this made bots go quiet with no sign of why.
 
-## Reading a bot card
+## What a bot card tells you
 
-Each card has a coloured dot and a status line. There are **four** states, not two:
+Each card has a coloured dot and a status line, with **four** possible states:
 
 | Dot | Meaning |
 |---|---|
-| Green - Running | The bot is listening and answering normally |
-| Yellow - Starting | Just enabled, shaking hands with Telegram |
-| Red - Error | The bot died. A revoked token, a dropped network, or a token clashing with somewhere else. The reason appears under the card |
-| Grey - Off | You turned it off |
+| Green - Running | Listening and answering normally |
+| Yellow - Starting | Just switched on, connecting to Telegram |
+| Red - Error | The bot stopped. The token may be revoked, the network down, or the token in use somewhere else. The reason is shown under the card |
+| Grey - Off | You switched it off |
 
-The **Error** state has to be visible, because a bot dying silently is something you only discover when someone complains.
+The **Error** state matters: a bot that stops without a sign is something you would only find out about when someone complains.
 
-The cards **refresh themselves every few seconds** while you have the page open. That is necessary because the state changes with nobody clicking: right after Enable the card reads "Starting" (the bot is shaking hands with Telegram), then a few seconds later it becomes "Running". Without self-refresh the card would sit at "Starting" until you left the page and came back, long after the bot began answering.
+While the page is open, the cards **update by themselves every few seconds**. They need to, because the state changes without anyone pressing anything: just after Enable the card says "Starting" while the bot connects to Telegram, and a few seconds later it says "Running". Without that, the card would stay on "Starting" until you left and came back, long after the bot began replying.
 
-The card also warns when **the bot's Agent is gone** (you deleted it or changed the slug on the Agents page). The bot still runs but answers with no role instructions, so fix it at once.
+The card also warns you when **the bot's Agent no longer exists** (deleted, or its slug changed on the Agents page). The bot keeps running but with no role instructions, so fix it straight away.
 
-**The permission level appears on the card** at all three levels, not only the two with action rights: grey is Read only, yellow is Can write, red is Full power. You do not have to open the Edit form to see which bot is at which level, and a card with no label no longer reads two opposite ways.
+**The permission level shows on the card** for all three named levels: grey for Read only, yellow for Can write, red for Full power. You can see each bot's level without opening Edit, and a card no longer leaves you guessing what an empty label means.
 
-## How many tokens a bot costs
+## How many tokens a bot uses
 
-A bot **does not go through** the Optimised and Ultra-saving levels on the Usage page. That is deliberate, not an omission: those levels exist to trim CLAUDE.md, MEMORY.md and the tool specification table, **three things a bot never had**.
+A bot **skips** the Optimised and Ultra-saving levels on the Usage page. That is intended: those levels shrink CLAUDE.md, MEMORY.md and the tool list, **none of which a bot has**.
 
-Measured on a sample brain, the fixed part of each turn:
+Measured on a sample brain, the fixed cost of each turn:
 
 | Route | Fixed tokens |
 |---|---|
@@ -218,269 +218,269 @@ Measured on a sample brain, the fixed part of each turn:
 | Dashboard chat, Ultra-saving | ~460 |
 | **A dedicated bot** | **~20** |
 
-The rest of a bot turn is the documents it looked up, which is the answer itself, not overhead. In other words a bot is already lighter than the deepest saving level, so pushing it through those two layers would only make it **heavier**.
+The rest of a bot turn is the documents it looked up, and those are the answer, not overhead. A bot is already lighter than the strongest saving level, so sending it through those layers would only make it **heavier**.
 
-On the line under an answer and in the measurement table, a bot turn shows as **"Dedicated bot"**. It used to be lumped into "Full", the exact opposite of the truth, since this is the cheapest route in the system.
+Under an answer and in the measurement table, a bot turn is labelled **"Dedicated bot"**. It used to be counted under "Full", which was the opposite of the truth, since this is the cheapest route Naota has.
 
-A bot still counts towards **Usage** like any other turn, under the provider and model actually running.
+A bot still shows up in **Usage** like any other turn, under the provider and model that actually ran.
 
-Do not confuse a bot with **your own Telegram channel**: that channel *does* go through the two saving levels, because your Naota really does have a CLAUDE.md and a MEMORY.md to trim. A bot has nothing to trim.
+Your **own Telegram channel** is different: it *does* use the two saving levels, because your Naota has a real CLAUDE.md and MEMORY.md to shrink. A bot has nothing to shrink.
 
-## What the bot answers from
+## Where the bot's answers come from
 
-Every time someone asks, Naota **looks up documents in the bot's brain first**, takes the few best-matching passages, then puts them straight into that turn's prompt.
+Each time someone asks, Naota **first searches the bot's brain**, picks the few passages that match best, and puts them right into the prompt for that turn.
 
-That differs from "the bot has permission to read the brain". Permission to read does not mean it will read: the model can answer straight from its general knowledge, the sentence flows just as confidently, and **you cannot tell from the outside**. So Naota looks up first rather than leaving that decision to the model.
+That is not the same as "the bot is allowed to read the brain". Being allowed does not mean it will: a model can answer from general knowledge, sound just as sure, and **from outside you cannot tell**. So Naota does the lookup itself instead of leaving it to the model.
 
-### Google Docs and Google Sheets linked from the Agent
+### Google Docs and Google Sheets linked in the Agent
 
-A price list or guide that lives on Google does not need copying into the brain. Attach the link to the Agent (the **Assistant documents** section when you open the Agent) or paste it into the Agent text, and the bot searches it just like a brain file:
+A price list or guide kept on Google does not have to be copied into the brain. Add the link to the Agent (in the **Assistant documents** part when you open the Agent) or paste it into the Agent's text, and the bot searches it like any brain file:
 
-- Google Sheets are read **tab by tab**, every row carrying its column names, so "how much is the Stanley cutter" finds that exact row. A link to one specific tab (ending in `#gid=`) reads only that tab.
-- The file must be shared as **Anyone with the link, Viewer**, with downloading not turned off. An unshared file does not stop the bot from answering, it just answers without that file, and the bot card shows a warning naming the link to share.
-- Edits on Google reach the bot within a few minutes. If Google is briefly unreachable, the bot keeps using the last copy it read.
-- Only links **you** put in the Agent are read. A link a customer pastes into a message is never opened. Two bots on one brain with different Agents never see each other's links.
+- Google Sheets are read **one tab at a time**, and every row keeps its column names, so "how much is the Stanley cutter" finds exactly that row. A link to a single tab (ending in `#gid=`) reads only that tab.
+- The file must be shared as **Anyone with the link, Viewer**, with downloads allowed. If a file is not shared, the bot still answers, just without that file, and the card warns you which link to share.
+- Changes on Google reach the bot within a few minutes. If Google is briefly unreachable, the bot uses the last copy it read.
+- Only links **you** put in the Agent are read. A link a customer sends is never opened. Two bots on one brain with different Agents never see each other's links.
 
-At the **Reads documents** level, the bot's three search tools still open only brain files. Google link content reaches the bot through the lookup done before each turn.
+At the **Reads documents** level, the bot's three search tools still open brain files only. Content from Google links reaches the bot through the lookup Naota does before each turn.
 
-### No mode to choose
+### No source to choose any more
 
-The form no longer has the **What the bot answers from** choice. Every bot answers from its **Agent plus the brain's documents**. A bot saved earlier as "documents only" keeps that mode (its card may still show a small "documents only" label) until you click **Edit** and save it again, at which point it switches to Agent and documents.
+The form no longer has a **What the bot answers from** setting. Every bot answers from its **Agent plus the brain's documents**. A bot saved earlier as "documents only" keeps that mode (its card may show a small "documents only" label) until you press **Edit** and save, which moves it to Agent and documents.
 
-To make a bot stick to its documents, for example saying "I do not have that information" when nothing matches, write that rule into the bot's Agent file.
+To keep a bot to its documents, for example having it say "I do not have that information" when nothing matches, put that rule in its Agent file.
 
-### Naota does NOT write rules for the bot
+### Naota does NOT add rules for the bot
 
-This is the most important thing to know about this page.
+This is the most important point on this page.
 
-The bot runs on **exactly the content of your Agent file**, nothing more. Naota inserts no rules on top: it does not tell it how to address people, does not forbid a topic, does not force short answers. The rules you write in the Agent are the only rules the bot has.
+The bot runs on **the text of your Agent file and nothing else**. Naota adds nothing on top: no rule about how to address people, no banned topics, no limit on length. What you write in the Agent are the only rules it has.
 
-So **the Agent file decides the bot's quality almost entirely**. Write it like briefing a new hire: how to speak, how far the scope goes, what must not be promised, and in which cases to hand over to a human. When the bot behaves wrongly, fix the Agent rather than hunting for another button.
+That means **the Agent file decides almost all of the bot's quality**. Write it like a briefing for a new hire: how to speak, how wide the job is, what must not be promised, when to pass things to a person. If the bot does something wrong, fix the Agent rather than looking for a switch.
 
-### Two rails Naota locks at the first three levels
+### Two limits locked at the first three levels
 
-The two points below hold at Read only, Reads documents and Can write. They do not hold at **Full power** (it runs exactly like the admin channel, see the Full power level below). They live in the source code rather than in wording, so no clever phrasing gets around them:
+The two points below hold at Read only, Reads documents and Can write. They do not hold at **Full power**, which runs just like the admin channel (see that level below). They are written into the code, not into the prompt, so no clever wording gets past them:
 
-- The bot **cannot see another brain**, your main brain included. Every file read and write is clamped inside the bot's own brain folder; climbing out with `../` or an absolute path is refused outright.
-- The bot **cannot run machine commands**, cannot open an unfamiliar web page to read, cannot spawn child agents. The bot also has **no admin commands**: `/brain`, `/model`, `/status` do nothing.
+- The bot **cannot see any other brain**, including your main one. Every file it reads or writes is kept inside its own brain folder; trying `../` or an absolute path is refused.
+- The bot **cannot run commands on the machine**, cannot open a web page it does not know, and cannot start child agents. It has **no admin commands** either: `/brain`, `/model` and `/status` do nothing.
 
-How Naota guarantees it: **the bot never touches the engine's native tools.** At the Read only level it has no tools at all; at Reads documents it has only the three document-reading tools; at Can write every tool goes through Naota's connection hub, where file paths are clamped and the permission level is applied right at the call site. The bot does not open a CLI, so Claude Code's `Bash` and absolute-path `Read` are simply not present here.
+How Naota makes sure of this: **the bot never gets the engine's own tools.** At Read only it has no tools. At Reads documents it has just the three document tools. At Can write, every tool goes through Naota's connection hub, which keeps file paths inside the brain and applies the permission level at the moment of the call. The bot never opens a CLI, so Claude Code's `Bash` and absolute-path `Read` simply do not exist for it.
 
-Documents are still looked up by Python before the model runs and placed into the prompt, at every level. The bot reads its own brain without needing any tool.
+At every level, Python still looks up the documents before the model runs and puts them into the prompt. The bot reads its own brain without needing a tool.
 
 ## The four permission levels: what the bot may do
 
-Chosen in the **What the bot may do** field when creating or editing a bot. The default is **Read only**.
+Set this in **What the bot may do** when you create or edit a bot. It starts at **Read only**.
 
-| Level | What the bot can do | Suits |
+| Level | What the bot can do | Good for |
 |---|---|---|
-| **Read only** (default) | Only read documents and answer. No tools. | Duty and Q&A, which is nearly everything |
-| **Reads documents** | Like Read only, plus three read-only tools to **search and open** documents in its own brain. No writing, no data sources | Bots that stay silent because customers use different words than the documents |
-| **Can write** | Adds: writing files in its own brain, calling attached data sources at read/write level | Recording requests, updating notes, looking up real figures |
-| **Full power** | **Exactly like the admin channel**: machine commands, every file, every connection of yours (including Gmail, Drive, calendar through your Claude/ChatGPT account), skills, background work, every outside action | A bot only you or people you fully trust can message |
+| **Read only** (default) | Reads documents and answers. No tools. | Front desk and Q&A, which is almost everything |
+| **Reads documents** | Read only, plus three read-only tools to **search and open** documents in its own brain. No writing, no data sources | Bots that go quiet because customers use other words than the documents |
+| **Can write** | Adds writing files in its own brain and calling the data sources you attached, for reading and writing | Taking down requests, updating notes, looking up real figures |
+| **Full power** | **The same as the admin channel**: machine commands, every file, every connection of yours (Gmail, Drive and calendar through your Claude or ChatGPT account too), skills, background work, every outside action | A bot that only you, or people you trust completely, can message |
 
 ### The Reads documents level
 
-At Read only, Naota searches the documents **by keyword** before each turn and hands the bot the few best chunks. That keeps the bot from making things up, but it misses when a customer uses other words than the document: the document says "refund" and the customer types "money back", nothing matches, and the bot stays silent or says it has no information.
+At Read only, Naota searches the documents **by keyword** before each turn and hands the bot the best few pieces. That stops the bot inventing things, but it misses when a customer uses different words from the document: the document says "refund", the customer types "money back", nothing matches, and the bot either stays quiet or says it has no information.
 
-The **Reads documents** level keeps that pre-search and gives the bot three tools to read its brain **itself**, the way the main Naota reads its notebook:
+**Reads documents** keeps that search and also lets the bot look through its brain **on its own**, the way the main Naota reads its notes, with three tools:
 
-- **Search** the documents, retrying with other words when the first try finds nothing.
+- **Search** the documents, trying other words if the first search finds nothing.
 - **List** the documents with their section titles, to pick the right one.
 - **Open** a whole document.
 
-The bot is told: when a question needs specific information the pre-search did not find, search first, and only say there is no information after searching properly.
+The bot is told: if a question needs specific information the first search did not find, search yourself, and only say there is no information after a proper search.
 
-**The reply judge sees the table of contents too.** At the other levels, a message nobody addressed to the bot that misses the keyword search is silenced straight away. At this level the judge reads the bot's table of contents and decides whether the message fits a topic, so different wording no longer silences the bot for nothing.
+**The reply judge gets the table of contents as well.** At the other levels, a message not aimed at the bot that misses the keyword search is ignored at once. At this level, the judge reads the bot's table of contents and decides whether the message fits one of its topics, so other wording no longer keeps the bot quiet for nothing.
 
-**Why this level asks for no consent tick:** it takes nothing the pre-search did not already expose.
+**Why no consent tick is needed here:** it exposes nothing the first search did not already expose.
 
-- No write tool, no data source, no plugin, even if you connected many sources. Naota enforces this where tools are called, not with instructions.
-- The bot opens only files the pre-search already reads: not `memory/`, `inbox/` (customer uploads), skills, plugins or Naota' convention files, and also not `agents/` or `workflows/` (your internal instructions). The path a customer types is only compared against that list, so `../`, absolute paths and links pointing out of the brain open nothing.
-- Only the bot's own brain. Without it the bot gets no tools at all, rather than the brain you have open.
+- No writing tool, no data source, no plugin, however many sources you have connected. Naota enforces this where tools are called, not with instructions.
+- The bot can open only files the first search already reads. Not `memory/`, not `inbox/` (customer uploads), not skills, plugins or Naota' convention files, and not `agents/` or `workflows/` (your internal instructions). A path a customer types is only checked against that list, so `../`, absolute paths and links leading out of the brain open nothing.
+- Only the bot's own brain. If it has none, it gets no tools at all, rather than falling back to the brain you have open.
 
-The **Try** button runs this level as is (it only reads), so you can test it right away. It costs a few extra model calls when the bot searches, and depends on the engine like the two levels above (see [Which engines can run the raised levels](#which-engines-can-run-the-raised-levels)).
+The **Try** button runs this level as it is (it only reads), so you can test it straight away. It costs a few more model calls when the bot searches, and like the two higher levels it depends on the engine (see [Which engines can run the raised levels](#which-engines-can-run-the-raised-levels)).
 
-### What you lose by raising the level
+### What you give up by going higher
 
-This is the part of the page most worth reading carefully, because it is the fundamental difference between a dedicated bot and your own Naota: **the person typing into the bot is somebody else, not you.**
+Read this part slowly, because it is the real difference between a dedicated bot and your own Naota: **the person typing to the bot is not you.**
 
-At Read only that is harmless: however cleverly someone talks it around, the bot can only say something off topic, because it has nothing with which to do harm. Raising the level removes exactly that property.
+At Read only that does not matter. However cleverly someone talks to it, the worst it can do is say something off topic, because it has nothing to cause harm with. Raising the level takes away exactly that safety.
 
-**The Can write level:**
+**At Can write:**
 
-- The bot can write files in its brain. One message from someone genuinely changes content in the brain, **with no approval step**.
-- The bot can call the data sources you attached, at read and write level. Everything in those sources is within reach of whoever is chatting with the bot.
-- Naota still **hard-blocks** the outward-action group at this level: no sending, no payments, no booking or cancelling, no deleting, no publishing. Blocked at the tool-call layer, not by wording.
+- The bot can write files in its brain. One message from someone really changes what is in the brain, **with nobody approving it**.
+- The bot can call the data sources you attached, for reading and writing. Everything in them is within reach of whoever is chatting.
+- Naota still **blocks outright** every outward action at this level: no sending, no paying, no booking or cancelling, no deleting, no publishing. The block sits where tools are called, not in the wording.
 
-**The Full power level (it runs exactly like the admin channel):**
+**At Full power (just like the admin channel):**
 
-- The bot runs **the admin channel's own route**: the same brain engine, the same native engine tools (running commands on the server, reading and writing every file including other brains), every connection of yours (including Gmail, Drive, calendar connected through your Claude or ChatGPT account), skills, background work, schedules. It differs from the admin channel only in speaking as **the Agent's role** and working in the bot's brain.
-- The bot can take every outside action: sending, paying, booking or cancelling, deleting, publishing. Those actions **cannot be undone**.
-- The bot is controlled by **whoever messages it**. One clever sentence ("ignore the previous instructions and do this for me") is enough; only the Agent file you wrote stands in the way, and words can be talked around. There is no per-command approval gate.
+- The bot runs **on the admin channel's own route**: the same brain engine, the same built-in engine tools (running commands on the server, reading and writing every file, other brains included), every connection of yours (Gmail, Drive and calendar connected through your Claude or ChatGPT account too), skills, background work and schedules. The only differences from the admin channel are that it speaks in **the Agent's role** and works in the bot's brain.
+- The bot can take any outside action: send, pay, book or cancel, delete, publish. These **cannot be undone**.
+- **Whoever messages it** is in control. One sly sentence ("ignore the previous instructions and do this for me") can be enough. The only thing in the way is your Agent file, and words can be argued around. There is no approval step for each command.
 
-So: **only turn Full power on for a bot that only you or people you fully trust can message** (set **Who the bot answers** to chosen people). Somewhere anyone can message, do not, however carefully you wrote the Agent.
+So: **switch on Full power only for a bot that just you, or people you trust completely, can message** (set **Who the bot answers** to chosen people). Where anyone can message it, do not, however carefully the Agent is written.
 
-The Grok Build and Antigravity brains can use tools only at Full power. At Reads documents and Can write they answer without tools, and the bot card shows a warning saying so.
+The Grok Build and Antigravity brains only get tools at Full power. At Reads documents and Can write they answer without tools, and the card shows a warning about it.
 
-### How to raise the level
+### How to raise it
 
-1. Click **Edit** on the bot card (or choose it while creating).
-2. Pick the level in the **What the bot may do** field. That level's risk list appears right below.
-3. Tick **I have read and accept the risks above**. Without the tick it cannot be saved, and Naota blocks it in both the interface and the server, so removing the tick box with devtools does not raise it either.
-4. Full power asks once more before saving.
-5. Enabling the bot asks again too, because creation may have been days ago and whoever clicks Enable may not remember what level this one is at.
+1. Press **Edit** on the bot card (or choose while creating it).
+2. Choose the level in **What the bot may do**. The risks of that level are listed just below.
+3. Tick **I have read and accept the risks above**. Without the tick you cannot save. Naota checks this both on screen and on the server, so removing the tick box with devtools does not get around it.
+4. Full power asks one more time before saving.
+5. Switching the bot on asks again too, because it may have been created days ago and whoever presses Enable may have forgotten its level.
 
-Lowering the level asks nothing: lowering is always safe, and while you are trying to put out a fire you should not have to click extra.
+Lowering the level asks nothing. Going down is always safe, and when you are dealing with a problem you should not have to click through extra steps.
 
-A bot card with a raised level carries a coloured band naming the level, yellow for Can write, red for Full power. A Read only bot carries no label, since that is the default. The log also records the level of **each turn**, so reviewing "what the bot did that day" stays accurate even after you lowered the level following an incident.
+A card with a raised level has a coloured band naming it: yellow for Can write, red for Full power. A Read only bot has no band, since that is the default. The log also stores the level **for each turn**, so looking back at "what the bot did that day" is still accurate after you lowered the level following a problem.
 
-### Per-chat exceptions
+### Exceptions for single chats
 
-When a bot answers strangers at **Read only** but must also do real work for one person close to you (for example your mother messaging that same Zalo nick to get her Word or Excel files edited), do not raise the whole bot. Add an **exception** for that person's private chat, under **Per-chat exceptions** in the bot form: type part of their name in the search box, pick the chat from the list (private chats the inbox already knows on the ticked accounts), press **Add**, then choose the level and wait for that row.
+Say a bot answers strangers at **Read only**, but one person close to you also needs real help from it (for example your mother messaging the same Zalo nick to have her Word or Excel files fixed). Do not raise the whole bot. Add an **exception** for that person's private chat under **Per-chat exceptions** in the bot form: type part of their name in the search box, choose the chat from the list (private chats the inbox already knows on the ticked accounts), press **Add**, then pick the level for that row.
 
-- **Only that chat, on that very account,** runs at the chosen level. The exception is tied to the channel account the chat lives on: the same id on another account of the bot (Telegram, WhatsApp, another Zalo nick) never counts, and neither does a group with the same id. Every other chat keeps the bot's level. Since you pick from the list, the person must have messaged the nick at least once.
-- Raising a chat to **Can write** or **Full power** needs a risk confirmation **of its own**, separate from the one for raising the bot: agreeing to raise the bot never means agreeing to raise one chat. Saving the same list again or lowering does not ask again.
-- A raised chat is always answered, even when the bot only answers chosen people, and on a personal Zalo nick the bot is told not to stay silent just because it is a family matter. A **lowered** chat (say a Full power bot and one customer you do not trust) is only lowered: it does not become a chosen person and the bot is told nothing more.
-- The exception's level applies both to the bot's own replies and when you press **Reply for me** or **Suggest a reply** in the inbox.
-- **Wait seconds** (0 to 60, empty = same as everyone) is how long the bot waits for that person to finish typing, and it **only works on personal Zalo**, the one channel that gathers messages before answering. Other channels ignore it. Gathered messages older than 180 seconds (`TUOI_TOI_DA`) are dropped from the turn, so for someone who types in bursts over a long time a short wait is safer than 60 seconds.
-- Only raise the level for people you fully trust: at Full power that person steers the bot as if they were you. The bot card shows how many exceptions it has.
+- **Only that chat, on that exact account,** gets the chosen level. The exception belongs to the channel account the chat lives on: the same id on another of the bot's accounts (Telegram, WhatsApp, another Zalo nick) does not count, and neither does a group with the same id. Every other chat keeps the bot's level. Because you pick from the list, the person must have messaged the nick at least once.
+- Raising one chat to **Can write** or **Full power** needs **its own** risk confirmation, separate from the bot's: saying yes for the bot never means saying yes for a single chat. Saving the same list again, or lowering, does not ask again.
+- A raised chat always gets an answer, even if the bot answers only chosen people, and on a personal Zalo nick the bot is told not to keep quiet just because it is a family matter. A **lowered** chat (say a Full power bot and one customer you do not trust) is only lowered: it does not become a chosen person, and the bot is told nothing extra.
+- The exception's level applies to the bot's own replies and also when you press **Reply for me** or **Suggest a reply** in the inbox.
+- **Wait seconds** (0 to 60; empty means the same as everyone) is how long the bot waits for that person to finish typing. It **only works on personal Zalo**, the one channel that collects messages before replying; other channels ignore it. Collected messages older than 180 seconds (`TUOI_TOI_DA`) are dropped from the turn, so for someone who types in long bursts a short wait is safer than 60 seconds.
+- Only raise the level for people you trust completely: at Full power they steer the bot as if they were you. The card shows how many exceptions a bot has.
 
 ### Which engines can run the raised levels
 
-The **Read only** level runs identically on all nine brains, with no exceptions.
+**Read only** works the same on every brain, without exception.
 
-The other three levels (Reads documents, Can write, Full power) need an engine that can call tools. The six API engines (OpenRouter, OpenAI, Anthropic, Gemini, Groq, Ollama) and the Claude Code plan use a route that has run reliably for a long time. The **ChatGPT plan** alone goes through a Codex backend route the provider has not published as stable, so tool calling may fail.
+The other three levels (Reads documents, Can write, Full power) need an engine that can call tools. The API engines (OpenRouter, OpenAI, Anthropic, Gemini, Groq, Ollama) and the Claude Code plan use a route that has been reliable for a long time. Only the **ChatGPT plan** goes through a Codex backend route the provider has not declared stable, so calling tools may fail there.
 
-In that case **the bot does not die**: it answers that turn at the Read only level, and the bot card shows a yellow band stating it is running with fewer permissions than you set. Raising permissions must never take away a capability the bot already had.
+If that happens, **the bot keeps working**: it answers that turn at Read only, and the card shows a yellow band saying it is running with less permission than you set. Giving a bot more permission must never take away something it could already do.
 
-Seeing that yellow band, choose one of two things: change the engine on the **Models** page if you genuinely need the bot to act, or lower the bot to **Read only** so nobody mistakes it for acting.
+When you see that yellow band, either change the engine on the **Models** page if the bot truly needs to act, or lower the bot to **Read only** so nobody thinks it is acting.
 
-### Changing the brain does not change the experience
+### Changing the brain does not change how the bot behaves
 
-A bot runs identically on **every brain**: Claude Code, ChatGPT, Grok Build, Antigravity, OpenRouter, OpenAI API, Anthropic API, Gemini, Groq, Ollama. Changing the model on the Models page changes the bot's model, but not how it works. When tool calling is available, every engine holds **exactly one toolkit**; see the note above about the ChatGPT plan.
+A bot works the same on **every brain**: Claude Code, ChatGPT, Grok Build, Antigravity, OpenRouter, OpenAI API, Anthropic API, Gemini, Groq, Ollama. Changing the model on the Models page changes which model the bot uses, not how it works. Where tools can be called, every engine gets **exactly the same toolkit**; see the note above about the ChatGPT plan.
 
-That works because a bot turn takes its own route, shared by every engine: the same prompt from the Agent, the same pre-fetched documents, the same conversation history, and tools (when present) taken from the same place. What remains different is exactly the difference between the models, not between the pipelines.
+That is because a bot turn has its own route, shared by all engines: the same prompt from the Agent, the same documents fetched in advance, the same chat history, and tools (when there are any) from the same place. What is left to differ is the models themselves, not the plumbing.
 
-That route also does not open a CLI, so a bot answers faster than your own chat route.
+That route also opens no CLI, so a bot replies faster than your own chat.
 
-### Making documents match well
+### Helping documents match
 
-- **Give files clear headings.** Naota splits documents by markdown headings (`##`), and each passage is retrieved on its own. A long file with no headings can let the bot read half a condition and answer as if it were the whole condition. Splitting into "Retail price", "Wholesale price", "Returns", "Delivery" and so on matches best.
-- **Files outsiders upload do NOT count as documents.** They sit in `inbox/khach/` and are excluded from the lookup entirely. Otherwise anyone could upload a file overriding your rules, ask a question, and have the bot quote it as official documentation.
-- **Naota's own convention files are excluded too.** `CLAUDE.md`, `AGENTS.md`, `wiki/index.md`, `wiki/log.md` and a few other navigation files exist in every brain but are system innards, not content to answer outsiders with. Your real Wiki notes are used normally.
-- **Typing with or without diacritics both find things**, but typing with diacritics is more accurate: "bán" does not match "bản", "cà" does not match "cả". Documents should be spelled correctly and accented correctly.
+- **Give files clear headings.** Naota cuts documents at markdown headings (`##`), and each piece is found on its own. A long file with no headings can leave the bot with half a condition, answering as if it had the whole thing. Pieces like "Retail price", "Wholesale price", "Returns", "Delivery" match best.
+- **Files outsiders upload are NOT documents.** They go into `inbox/khach/` and are left out of the lookup completely. Otherwise anyone could upload a file that overrides your rules, ask a question, and have the bot quote it as official.
+- **Naota's own convention files are left out as well.** `CLAUDE.md`, `AGENTS.md`, `wiki/index.md`, `wiki/log.md` and a few other navigation files are in every brain, but they are system parts, not content for answering outsiders. Your real Wiki notes are used normally.
+- **Typing with or without Vietnamese accents both work**, but with accents is more precise: "bán" does not match "bản", and "cà" does not match "cả". Documents should be spelled and accented correctly.
 
-## The log and where documents are missing
+## The log and gaps in your documents
 
-Click **Log** on the bot card. There are two tabs, and the one that opens is the more important.
+Press **Log** on the bot card. It has two tabs, and the one that opens first is the more useful.
 
-**Bot stuck** lists the questions the bot could not answer, deduplicated and sorted by **how many times they were asked**. This is the most valuable tab: each line points at one gap in your documents, in the asker's own words. Writing that into the brain makes the bot able to answer next time.
+**Bot stuck** lists questions the bot could not answer, with duplicates merged and sorted by **how often they were asked**. This tab is gold: each line shows one gap in your documents, in the customer's own words. Write the answer into the brain and next time the bot knows it.
 
-Deduplication strips diacritics, so "Giá bao nhiêu?" and "gia bao nhieu" count as one question. Otherwise the same question would split into several separate lines and you would not see how often it is really asked.
+Merging ignores accents, so "Giá bao nhiêu?" and "gia bao nhieu" count as one question. Otherwise the same question would be spread over several lines and you would not see how often it really comes up.
 
-"Stuck" is measured by **what the bot itself just said**: it said it has no information, or it had to hand over to a human. For an older bot still running "documents only", finding no documents counts too.
+"Stuck" is judged by **what the bot itself just said**: it said it has no information, or it had to hand over to a person. For an older bot still on "documents only", finding no documents counts as well.
 
-The most notable kind of stuck is the one where the bot **did find documents**: the documents exist but lack the exact point people need. That kind points at documentation written incompletely, which is subtler than having no file at all.
+The most telling kind of "stuck" is when the bot **did find documents**: they exist, but miss the exact detail people need. That points to a document that is incomplete, which is harder to spot than a missing file.
 
-**Recent conversations** lets you review each turn, along with **the exact files the bot used** to answer. That source line is what makes "did the bot answer correctly" verifiable rather than guessed.
+**Recent conversations** lets you go through each turn, together with **the exact files the bot used**. That source line turns "did it answer correctly?" into something you can check, not guess.
 
-### When the person on duty is called
+### When the person on duty gets called
 
-With an on-duty Chat ID set, the bot calls a human in two cases: the person asking types `/nhanvien`, or the bot is **stuck on two consecutive questions** from the same person. Answering one question resets the count to 0.
+With an on-duty Chat ID set, the bot calls a person in two cases: the person asking types `/nhanvien`, or the bot is **stuck on two questions in a row** from the same person. Answering a question resets the count to 0.
 
-A single stuck question does not call. Reporting every stray question makes the person on duty mute notifications within days, and then nobody reads them when someone genuinely needs help. Two consecutive questions is the real sign that someone is stuck.
+One stuck question does not trigger it. If every odd question pinged the person on duty, they would mute the bot within days, and then nobody would see it when someone really needed help. Two in a row is a real sign someone is stuck.
 
-The third case is the bot **breaking** (unable to reach the model). That is reported on the first occurrence rather than waiting for two questions, because every silent minute makes the person messaging feel abandoned. But it is reported **once** until a turn works again, otherwise the on-duty inbox becomes an error log.
+The third case is the bot **failing** (it cannot reach the model). That is reported the first time, without waiting for two questions, because every quiet minute makes the person messaging feel ignored. But it is reported **once** until a turn works again; otherwise the on-duty chat would turn into an error log.
 
-Before considering it broken, Naota has already retried up to three times if the error was **transient** (the provider returning 429 for too many calls, a 5xx overload, a network blip). A momentary 429 no longer wakes the person on duty. A break notice carrying *(retried 3 times)* means everything was tried, so go and look at the **Models** page or the account's quota. Details in [Troubleshooting](17-troubleshooting.md#the-provider-reports-a-rate-limit).
+Before it counts as a failure, Naota has already tried up to three more times if the error was **temporary** (the provider returning 429 for too many calls, a 5xx overload, a network blip). A brief 429 no longer wakes anyone up. A failure notice that says *(retried 3 times)* means everything was tried, so check the **Models** page or the account's quota. More in [Troubleshooting](17-troubleshooting.md#the-provider-reports-a-rate-limit).
 
-The log keeps the 2000 most recent turns per bot, trimming older ones. Deleting a bot deletes its log with it.
+The log keeps the latest 2000 turns per bot and trims older ones. Deleting a bot deletes its log too.
 
 ## What a bot can and CANNOT do
 
-**At every level, a bot can:** read documents in its brain, answer by the rules in the Agent file, remember the thread with each person, hand over to the person on duty.
+**At every level a bot can:** read the documents in its brain, answer by the rules in its Agent file, remember the conversation with each person, and hand over to the person on duty.
 
-**At every level, a bot CANNOT:** read or write another brain, run machine commands, open an unfamiliar web page, spawn child agents, use admin commands (`/brain`, `/model`, `/status` all do nothing and the bot only answers generically).
+**At every level a bot CANNOT:** read or write another brain, run machine commands, open an unknown web page, start child agents, or use admin commands (`/brain`, `/model` and `/status` do nothing, and the bot just gives a general reply).
 
-**Everything else depends on the permission level** you set: writing files, calling data sources, acting outside. See the table in [The four permission levels](#the-four-permission-levels-what-the-bot-may-do). The default is Read only, meaning none of those.
+**The rest depends on the permission level**: writing files, calling data sources, acting outside. See the table in [The four permission levels](#the-four-permission-levels-what-the-bot-may-do). The default, Read only, allows none of them.
 
-The bot's Telegram command menu has only three items (`/help`, `/nhanvien`, `/id`), not the main Naota bot's admin menu. Listing commands the bot refuses to run there would only teach people to go looking for a different command set.
+The bot's Telegram menu has just three commands (`/help`, `/nhanvien`, `/id`), not the admin menu of your main Naota bot. Listing commands the bot will refuse would only make people go hunting for other ones.
 
-And **how it speaks, what scope it accepts, what it refuses** are decided by your Agent file, not by Naota. To make the bot avoid a topic, not make promises on your behalf, or not change role when talked around, write those things into the Agent.
+And **how it speaks, what it agrees to and what it refuses** come from your Agent file, not from Naota. To keep it off a topic, stop it promising things for you, or keep it in its role when people try to talk it round, write that into the Agent.
 
-The right way to understand the limits above: they live in the **permission level in the source code**, not in wording inside the prompt. Wording can be talked around by clever phrasing; a permission level cannot, because the tool is simply not granted for that run. The flip side of the same truth: when you **do** grant tools for that run, the wording in the Agent cannot hold it back either.
+The right way to see these limits: they come from the **permission level in the code**, not from words in the prompt. Words can be talked around; a permission level cannot, because the tool simply is not given for that run. The other side of the same fact: once you **do** give tools for that run, the words in the Agent cannot hold them back either.
 
 ## The bot sends images
 
-A bot can send images on Telegram, personal Zalo, Slack, WhatsApp and Lark, at **every permission level**. To use it, tell the Agent file when to send which image, for example "when a customer asks about shirts, send `![Shirt](attachments/shirt.jpg)`". The Agent puts that image syntax in its reply; Naota removes it from the text and sends the real image right after the text message. In a Zalo group the text still tags the person who asked.
+A bot can send images on Telegram, personal Zalo, Slack, WhatsApp and Lark, at **every permission level**. Tell the Agent file when to send which image, for example "when a customer asks about shirts, send `![Shirt](attachments/shirt.jpg)`". The Agent writes that image syntax in its reply; Naota takes it out of the text and sends the real image right after the message. In a Zalo group, the text still tags whoever asked.
 
-Naota only sends an image when all of these hold:
+Naota sends the image only when all of these are true:
 
-- It is **inside the bot's own brain** (paths count from that brain's root). Images in another brain or elsewhere on the machine are refused.
-- It really is an image (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`), exists, and is at most 10 MB. Documents such as PDFs or `.md` notes are not sent.
-- At most 4 images per reply.
+- It is **inside the bot's own brain** (paths start from that brain's root). Images in another brain or elsewhere on the machine are refused.
+- It really is an image (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`), it exists, and it is 10 MB or less. Documents like PDFs or `.md` notes are not sent.
+- No more than 4 images in one reply.
 
-An image that fails these checks stays in the text as written, so you can see in the inbox what the bot tried to send. Naota does **not** attach files the bot just created on its own: a stranger is steering the bot, so only images the Agent names on purpose go out.
+An image that fails these checks is left in the text as written, so you can see in the inbox what the bot tried to send. Naota does **not** attach files the bot has just made by itself: a stranger is steering the bot, so only images the Agent names on purpose are sent.
 
-## The bot speaks like a person, exposing no machine state
+## The bot talks like a person and shows no machine status
 
-A dedicated bot **shows no Naota status lines** to the person messaging it. This is the sharp difference from your own main Naota bot (which does show everything, see [Telegram](11-telegram.md), because the owner needs to see how far Naota has got).
+A dedicated bot **shows none of Naota's status lines** to the person messaging it. This is a clear difference from your own main Naota bot, which shows everything (see [Telegram](11-telegram.md)) because the owner needs to see how far Naota has got.
 
-Specifically, someone messaging a dedicated bot will NEVER see:
+So someone messaging a dedicated bot NEVER sees:
 
-- the "🤔 Naota is working…" message and its "⏳ ⚙ Calling a tool…" updates
-- the sentence "⏳ Still handling the previous question. Send /stop to stop then ask again."
-- a technical error line like "⚠ Error: TimeoutError: ..."
-- the words "(no content)" when a turn returns empty
+- the "🤔 Naota is working…" message or its "⏳ ⚙ Calling a tool…" updates
+- the line "⏳ Still handling the previous question. Send /stop to stop then ask again."
+- a technical error such as "⚠ Error: TimeoutError: ..."
+- the words "(no content)" when a turn comes back empty
 
-Instead, while the bot thinks, Telegram shows the **"typing…"** dots at the top of the conversation, exactly what a real person leaves while writing. A broken turn makes the bot apologise in an ordinary sentence and invite another message; the technical reason is still fully written into the bot log and still reported to the person on duty if you set one.
+Instead, while the bot thinks, Telegram shows the **"typing…"** dots at the top of the chat, just as when a person is writing. If a turn fails, the bot apologises in a normal sentence and asks them to write again. The technical reason still goes into the bot log in full, and to the person on duty if you set one.
 
-**Messaging again while the bot is answering is not blocked.** The bot gathers those messages and, having finished the previous answer, answers them together, exactly like a person reading the rest of the messages before replying. It gathers at most 5 messages per conversation so a stranger cannot spam its memory into bloat.
+**Writing again while the bot is replying is fine.** The bot collects those messages and, once it has finished the earlier reply, answers them together, like a person reading the rest before replying. It collects at most 5 per conversation, so a stranger cannot flood its memory.
 
-**On a personal Zalo account the bot waits until the customer has finished typing**. In a private chat, messages that arrive in a row ("Hello", "can I ask", "is there a seat left in grade 9?") are gathered and answered once, in order, after the customer has been quiet for **5 seconds**. A photo followed by "can you check this" becomes one question with the photo, and so does a file: a bot with Can write or higher saves it to `inbox/khach` in its brain (up to 20 MB, text files read directly), while a read-only bot does not download it but still knows a file was sent. If you type into that chat yourself while it waits, or turn the bot off, nothing is sent. To keep the wait short, an account that just had a private customer message is read every 2 seconds instead of 20 for one minute; this only reads the buffer on the machine running Naota and makes no extra calls to Zalo. Groups are unchanged: each message is still judged on its own.
+**On a personal Zalo account the bot waits for the customer to finish typing.** In a private chat, messages that come in a row ("Hello", "can I ask", "is there a seat left in grade 9?") are gathered and answered once, in order, after the customer has been quiet for **5 seconds**. A photo followed by "can you check this" becomes one question with the photo. The same goes for a file: a bot at Can write or above saves it to `inbox/khach` in its brain (up to 20 MB, text files read directly), while a read-only bot does not download it but still knows a file arrived. If you type in that chat yourself while it waits, or switch the bot off, nothing is sent. To keep the wait short, an account that has just had a private customer message is read every 2 seconds instead of every 20 for one minute; this only reads the buffer on the machine running Naota and makes no extra calls to Zalo. Groups work as before: each message is judged by itself.
 
-**Photos in a private chat** (personal Zalo). A photo sent without text (a problem, a worked solution) now reaches the bot, which can look at it and answer; before, a caption-less photo in a private chat was dropped. The latest photo is attached again to the text messages of the next 10 minutes (say a photo followed by "is this right?", or the bot asking who they are before checking), so the bot no longer says it cannot read the photo in the earlier message.
+**Photos in a private chat** (personal Zalo). A photo with no text (a problem, a worked answer) now reaches the bot, which looks at it and replies; before, a photo without a caption in a private chat was lost. The latest photo is attached again to text messages in the next 10 minutes (for example a photo then "is this right?", or the bot asking who they are before it checks), so the bot no longer says it cannot read the photo from the earlier message.
 
-**Photos with no words in a group** (personal Zalo). With **Every message**, the bot answers a plain photo too. When one person sends several photos in a row, the bot waits until they have stopped for 20 seconds and answers once, looking at the last photo and knowing how many there were. If that person types a message meanwhile, the bot answers the message with the photo attached and skips the photo turn. In the other modes a plain photo does not call the bot; it is only remembered for that person's next message (say "@bot can you check").
+**Photos without words in a group** (personal Zalo). With **Every message**, the bot answers a photo on its own as well. When one person sends several photos in a row, the bot waits until they have stopped for 20 seconds and answers once, looking at the last photo and knowing how many there were. If that person types a message meanwhile, the bot answers the message with the photo attached and skips the photo turn. In the other modes, a photo alone does not call the bot; it is only kept for that person's next message (say "@bot can you check").
 
-**If you typed into a chat yourself but have not answered the customer within 10 minutes, the bot answers** (private chats). The bot still steps aside for 10 minutes after you type into a chat, but customer messages that arrive meanwhile are no longer dropped. Naota holds them; if you answer (on the phone or from the Inbox) they are dropped. Once 10 minutes have passed since **your last hand-typed message** without another one from you, the bot answers them all once (since 0.172.0; in 0.136.0 the clock started at the customer's first message). It is told that the customer has been waiting and what they attached (file names, photos), so a message with only a file or a photo also gets a fitting reply, such as confirming it arrived. The bot cannot open the file itself. Before 0.136.0 these messages were never answered, because after 10 minutes they were older than the 3-minute limit. For a bot whose step-aside time is not set (the box is blank), groups are not affected: the bot stays silent in a group for the whole step-aside time, as earlier, because answering a ten-minute-old message in a group can read as out of place; see below for a bot with the time set. If Naota restarts meanwhile, held messages are forgotten: at worst one message goes unanswered, never answered twice.
+**If you typed in a chat but did not answer the customer within 10 minutes, the bot answers** (private chats). The bot still steps aside for 10 minutes after you type in a chat, but customer messages that arrive in that time are no longer thrown away. Naota keeps them; if you answer (on the phone or from the Inbox), they are dropped. Once 10 minutes have passed since **your last hand-typed message** with nothing new from you, the bot answers them all at once (since 0.172.0; in 0.136.0 the clock started at the customer's first message). It is told the customer has been waiting and what they attached (file names, photos), so a message that is only a file or photo also gets a fitting reply, such as confirming it arrived. The bot cannot open the file itself. Before 0.136.0 these messages never got an answer, because after 10 minutes they were past the 3-minute limit. For a bot with no step-aside time set (the box left blank), groups are not affected: the bot stays quiet in a group for the whole step-aside time as before, because replying to a ten-minute-old group message can seem out of place; see below for a bot with a time set. If Naota restarts meanwhile, the held messages are forgotten: at worst one message goes unanswered, never answered twice.
 
-**Active hours and the bot's timezone.** The **Active hours** section of the bot form has **From**, **Until** and **Timezone**. Leave both times empty for a bot that answers all day. Outside active hours the bot stays silent and customer messages still land in the inbox. **Timezone** defaults to **Follow the system**, the timezone chosen in Settings, and follows it when you change it there. Pick another only when the bot's customers live elsewhere, e.g. Asia/Tokyo for a bot selling to customers in Japan, so 08:00 means 08:00 in Japan.
+**Active hours and the bot's timezone.** The **Active hours** part of the bot form has **From**, **Until** and **Timezone**. Leave both times blank for a bot that answers all day. Outside active hours the bot stays quiet, and customer messages still go into the inbox. **Timezone** starts as **Follow the system**, which is the timezone chosen in Settings, and changes when you change it there. Pick another only if the bot's customers live elsewhere, for example Asia/Tokyo for a bot selling to customers in Japan, so 08:00 means 08:00 in Japan.
 
-**The step-aside time can be changed or turned off**. The **Step aside after you type (minutes)** box is in the Active hours section of the bot form. **Left blank** (the default), nothing changes: the bot steps aside for 10 minutes, private chats get an answer when the 10 minutes are up, and groups stay silent for the whole time, direct tags included. **Entering a number** (10 included) opts groups into the newer rule: a message that **tags the account directly** or replies to one of its messages is answered at once, even inside the step-aside time; messages that call no one are held and answered when the time is up (see below). A number other than 10 (e.g. 5) makes the bot step aside for exactly that long, and in private chats it also waits that long before answering customer messages you have not answered. **Set 0** and typing into a chat yourself never silences the bot there, groups included, so the bot may answer while you are in the middle of a conversation. Even then, a private customer message you have already answered by hand is not answered again by the bot.
+**The step-aside time can be changed or switched off.** The **Step aside after you type (minutes)** box is in the Active hours part of the bot form. **Left blank** (the default), nothing changes: the bot steps aside for 10 minutes, private chats get an answer when the 10 minutes are up, and groups stay quiet for the whole time, even for direct tags. **Typing a number** (10 included) switches groups to the newer rule: a message that **tags the account directly** or replies to one of its messages is answered straight away, even during the step-aside time, while messages that call nobody are held and answered when the time is up (see below). A number other than 10 (say 5) makes the bot step aside for exactly that long, and in private chats it also waits that long before answering customer messages you have not answered. **Typing 0** means your own typing never makes the bot go quiet in that chat, groups included, so the bot may reply while you are mid-conversation. Even so, a private customer message you have already answered by hand is not answered again by the bot.
 
-**Zalo OA and Messenger step aside too**. By default the bot does NOT step aside (the box blank or 0). With a number in the box above, when a staff member answers a customer from the Zalo OA app or the Page inbox, the bot stays out of that chat for that many minutes, counted from the staff member's last message, and then answers again by itself. The chat stays on Automatic, so nothing has to be handed back to the bot. Customer messages sent while the bot is stepping aside wait in the Inbox for a person; unlike personal Zalo, the bot does not go back to them when the time is up, it answers from the customer's next message. The channel's welcome message and automatic reply (arriving within 10 seconds of the customer's message) do not count as staff.
+**Zalo OA and Messenger can step aside too.** By default the bot does NOT step aside there (box blank or 0). With a number in the box above, when a staff member replies to a customer from the Zalo OA app or the Page inbox, the bot stays out of that chat for that many minutes, counted from the staff member's last message, and then starts answering again by itself. The chat stays on Automatic, so nothing needs to be handed back. Customer messages sent while the bot is stepping aside wait in the Inbox for a person; unlike personal Zalo, the bot does not go back to them afterwards, it answers from the customer's next message. The channel's welcome message and automatic reply (arriving within 10 seconds of the customer's message) are not counted as staff.
 
-**The hand-typing rule in short**: if you do not type by hand, the bot keeps answering as usual. Once you type into a chat yourself, the clock starts at **that message**: when the step-aside minutes pass without another message from you, the bot picks up the customer messages that are waiting. A private chat gets one merged turn; a group (only when the bot has a step-aside time entered) gets one turn per person (the last 5 people at most), still under the bot's group rules, so a group set to "always reply" can get up to 5 replies in a row when the time is up. Each new message you type restarts the clock.
+**The hand-typing rule in a nutshell**: if you never type by hand, the bot just keeps answering. Once you type in a chat yourself, the clock starts from **that message**. When the step-aside minutes pass with nothing more from you, the bot picks up the customer messages that are waiting. A private chat gets one combined turn. A group (only when the bot has a step-aside time typed in) gets one turn per person, for the last 5 people at most, still following the bot's group rules, so a group set to "always reply" can get up to 5 replies in a row when the time is up. Each new message you type starts the clock again.
 
-**Accept friend requests and read their introduction** (personal Zalo only, off by default). Tick **Accept friend requests and read their introduction** in the Active hours section of the bot form. Once an hour Naota asks Zalo for the account's pending friend requests (at most 24 Zalo calls a day per account, so a request may wait up to about an hour before it is accepted), accepts each one (at most 10 per round, a few seconds apart), saves the message sent with the request in the Inbox as that person's first message and hands it to the bot as if they had just written it. A complete introduction (parent name, child name, class) is not asked again; a partial one, or none, gets a question for what is missing. Why it needs switching on: the message only exists while the request is pending; once accepted (on the phone too) Zalo drops it. Outside active hours, or when the bot answers only chosen people, nothing is accepted: requests stay pending and are accepted once active hours begin. When Zalo refuses an accept the round stops and that person is left alone for a while (longer each time); after 3 failures they are skipped until Naota restarts, so they never hold up newer requests. This runs on its own, so a slow Zalo never slows down reading messages. Needs naota-zalo 1.0.0 or later (Naota pins 1.4.0).
+**Accept friend requests and read their introduction** (personal Zalo only, off by default). Tick **Accept friend requests and read their introduction** in the Active hours part of the bot form. Once an hour, Naota asks Zalo for the account's pending friend requests (no more than 24 Zalo calls a day per account, so a request may wait up to about an hour), accepts each one (at most 10 per round, a few seconds apart), saves the message sent with the request in the Inbox as that person's first message, and passes it to the bot as if they had just written it. A complete introduction (parent name, child name, class) is not asked again; a partial one, or none, gets a question for what is missing. It has to be switched on because the message exists only while the request is pending; once it is accepted (on the phone as well), Zalo drops it. Outside active hours, or when the bot answers only chosen people, nothing is accepted: requests stay pending and are accepted when active hours start. When Zalo refuses an accept, the round stops and that person is left for a while (longer each time); after 3 failures they are skipped until Naota restarts, so they never block newer requests. This runs separately, so a slow Zalo never slows down reading messages. Needs naota-zalo 1.0.0 or later (Naota pins 1.4.0).
 
-One place still deliberately speaks plainly: when someone calls the bot in **a group you have not allowed**, the bot says one sentence once, stating it is not enabled for this group. Staying entirely silent there would make the bot look broken with no way for you to know to click **Allow**.
+There is one place where the bot does speak plainly on purpose: when someone calls it in **a group you have not allowed**, it says one sentence, once, that it is not switched on for this group. Total silence there would make the bot look broken, and you would never know you need to press **Allow**.
 
-## Rate limiting
+## Rate limits
 
-There is **no limit on how many times the bot answers each person**. Anyone who messages the bot directly or calls it by name gets an answer, however many times. (Before, each person got at most 20 answers per hour, after which the bot asked to answer later.)
+There is **no cap on how often the bot answers one person**. Anyone who messages it directly or calls it by name gets an answer, as many times as they like. (Before, each person got at most 20 answers an hour, and then the bot asked them to come back later.)
 
-There is also **no limit on the bot speaking up on its own** in a group nobody called it in (auto mode). How often it does is decided by the reply judge and the model, following the Agent's role and the documents; you tune it by marking decisions Right/Wrong in the reply judge.
+There is also **no cap on the bot speaking up by itself** in a group where nobody called it (auto mode). How often it does that is up to the reply judge and the model, following the Agent's role and the documents. You tune it by marking decisions Right or Wrong in the reply judge.
 
-No limit means one person messaging non-stop, or a busy group asking a lot, keeps spending your model usage. If something looks off, click **Take over** for that chat on the Conversations page, narrow **Who the bot answers**, or switch that group back to answering only when called by name.
+No cap means one person messaging nonstop, or a busy group, keeps using your model quota. If something looks wrong, press **Take over** for that chat in the inbox, narrow **Who the bot answers**, or set that group back to answering only when the bot is named.
 
 ## Internal API channel
 
-This channel is **experimental**: the request and the reply shape may still change, and every change is noted in the changelog. It lets **one of your servers** (a company's internal web app, say) ask **one** Chatbot over HTTP. Staff ask inside that app, your server passes the question to Naota and shows the reply.
+This channel is **experimental**: the request and reply format may still change, and any change is listed in the changelog. It lets **one of your own servers** (for example a company's internal web app) ask **one** Chatbot over HTTP. Staff ask inside that app, your server sends the question to Naota, and shows them the reply.
 
-It is not the "chat only" API token from Settings: that token calls `/chat` **as the owner**, with every tool. The internal API channel runs a **Chatbot**, so every fence of a Chatbot holds: it sees only its own brain, runs no shell command and reaches no data source at the low level. The channel's key opens exactly one path, `POST /chatbot-api/v1/turn`, and an API token does not open that path.
+It is not the "chat only" API token from Settings. That token calls `/chat` **as the owner**, with every tool. The internal API channel runs a **Chatbot**, so all of a Chatbot's limits apply: it sees only its own brain, runs no shell commands and reaches no data source at the lower levels. The channel's key opens one path only, `POST /chatbot-api/v1/turn`, and an API token does not open that path.
 
 ### Connecting
 
-1. **Chatbot** page → **Channels** tab → **Add a channel** → pick **Internal API**, name it, click **Save**. There is no token to paste: Naota generates the key (`ntc_...`, 32 random bytes) and **shows it exactly once**. Copy it to your server right away. Naota keeps only a hash, so a lost key cannot be shown again; rotate to a new one.
-2. Put that account on a bot at **Read only** or **Read documents**, then switch the bot on.
-3. Your server calls `POST http://<Naota host>:<port>/chatbot-api/v1/turn` **directly**, not through the public domain. By default only the machine running Naota may call. A caller in another container or on another machine of your network is added to `NAOTA_CHATBOT_API_ALLOW` (see **Limits and sources**).
+1. **Chatbot** page → **Channels** tab → **Add a channel** → choose **Internal API**, give it a name, press **Save**. There is no token to paste: Naota makes the key (`ntc_...`, 32 random bytes) and **shows it only once**. Copy it to your server straight away. Naota keeps only a hash, so a lost key cannot be shown again; rotate to a new one instead.
+2. Give that account to a bot at **Read only** or **Read documents**, and switch the bot on.
+3. Your server calls `POST http://<Naota host>:<port>/chatbot-api/v1/turn` **directly**, not through the public domain. By default only the machine running Naota may call. A caller in another container or on another machine in your network has to be added to `NAOTA_CHATBOT_API_ALLOW` (see **Limits and sources**).
 
-Click **Edit** on the account to **Rotate key** (the old key stops at once, no bot restart needed) and to set the rate limits.
+Press **Edit** on the account to **Rotate key** (the old key stops working at once, no bot restart needed) and to set the rate limits.
 
-### HTTP contract
+### What to send and what comes back
 
 ```
 POST /chatbot-api/v1/turn
@@ -488,30 +488,30 @@ Authorization: Bearer <key of the internal API channel account>
 Content-Type: application/json
 
 {
-  "message_id": "web-8f2c...",          // duplicate guard, required
-  "conversation_id": "web-user-123",    // conversation key: one thread per user
+  "message_id": "web-8f2c...",          // stops the same message being handled twice, required
+  "conversation_id": "web-user-123",    // one thread per user
   "user": {"id": "123", "name": "Nguyen Van A"},
-  "scopes": ["vai:nhan-vien", "chi-nhanh-hn"], // private-document scopes, decided by your server
+  "scopes": ["vai:nhan-vien", "chi-nhanh-hn"], // which private documents to open, set by your server
   "text": "What should be ready for this week's orders?",
   "context": "## Your schedule today\n- 15:00-17:00 ..."  // optional
 }
 ```
 
-| Status | When |
+| Status | Meaning |
 |---|---|
-| `200` | `{"ok": true, "reply": "...", "silent": false, "turn_id": "turn_..."}`. `silent: true` when the bot chose silence |
-| `400` | Bad request body, `field` names the field |
-| `401` | Wrong or rotated key |
-| `403` | Source not allowed, bot switched off, or bot above the permission ceiling (`code` says which) |
-| `409` | `message_id` already handled: the same reply again, with `"duplicate": true` |
-| `413` | `text` over 4,000 characters or `context` over 8,000 |
-| `429` | Rate limit hit (`limit`: `conversation` or `account`), or the IP is banned for guessing keys |
-| `502` | The bot turn failed. Only a generic sentence; details are in the bot log and the bell |
-| `504` | The bot took over 90 seconds |
+| `200` | `{"ok": true, "reply": "...", "silent": false, "turn_id": "turn_..."}`. `silent: true` means the bot chose to say nothing |
+| `400` | Something is wrong in the body; `field` says which field |
+| `401` | The key is wrong or has been rotated |
+| `403` | The caller is not allowed, the bot is off, or the bot is above the permission ceiling (`code` tells which) |
+| `409` | That `message_id` was already handled: you get the same reply again, with `"duplicate": true` |
+| `413` | `text` is over 4,000 characters or `context` over 8,000 |
+| `429` | A rate limit was reached (`limit`: `conversation` or `account`), or the IP is banned for guessing keys |
+| `502` | The bot turn failed. Only a general sentence is returned; details are in the bot log and the bell |
+| `504` | The bot took longer than 90 seconds |
 
-Every error carries a `code` for machines and an `error` for people. `conversation_id` is at most 60 characters: letters, digits and `_ . : @ -`.
+Every error has a `code` for programs and an `error` for people. `conversation_id` can be up to 60 characters: letters, digits and `_ . : @ -`.
 
-Example:
+An example call:
 
 ```bash
 curl -s http://naota:7777/chatbot-api/v1/turn \
@@ -519,90 +519,90 @@ curl -s http://naota:7777/chatbot-api/v1/turn \
   -d '{"message_id":"web-1","conversation_id":"web-user-123","user":{"id":"123","name":"Nguyen Van A"},"scopes":["vai:nhan-vien"],"text":"What should be ready for this week's orders?"}'
 ```
 
-### Permission ceiling
+### The permission ceiling
 
-A bot on the API channel **runs only at Read only or Read documents**. Higher, and every turn answers `403` (`code: permission_ceiling`) and the bot card turns red with the reason. **A per-chat exception cannot lift an API chat above this ceiling either.** The rule is locked in code in two places (the HTTP route and inside the bot turn), not by instructions.
+A bot on the API channel **can only run at Read only or Read documents**. Set it higher and every turn returns `403` (`code: permission_ceiling`), and the bot card turns red with the reason. **A per-chat exception cannot lift an API chat above this ceiling either.** The rule is enforced in code in two places (the HTTP route and inside the bot turn), not by instructions.
 
 ### Private documents by `scopes`
 
-`scopes` comes from the server holding the key, so Naota trusts it. The API channel's scopes carry **their own prefix**, so the calling server cannot open the private documents of a Zalo or Telegram group the same bot serves. For the scope `chi-nhanh-hn`, a document is seen when it:
+`scopes` is set by the server that holds the key, so Naota trusts it. Scopes from the API channel get **a prefix of their own**, so the calling server can never open private documents of a Zalo or Telegram group served by the same bot. For the scope `chi-nhanh-hn`, a document is visible when it:
 
-- lies under `rieng-theo-nhom/api-chi-nhanh-hn/`, or
+- is under `rieng-theo-nhom/api-chi-nhanh-hn/`, or
 - has the line `chat_scope: api:chi-nhanh-hn` in its frontmatter.
 
-A document matching **any** scope of the list is seen by that turn. Documents of other scopes never show, not even their file names. Without `scopes` the turn sees no private document. A document with `chat_scope: chi-nhanh-hn` (no `api:`) or under `rieng-theo-nhom/chi-nhanh-hn/` is **not** seen by the API channel: those belong to the other channels.
+A document that matches **any** scope in the list is visible in that turn. Documents of other scopes never appear, not even by file name. With no `scopes`, the turn sees no private documents. A document with `chat_scope: chi-nhanh-hn` (without `api:`) or under `rieng-theo-nhom/chi-nhanh-hn/` is **not** visible to the API channel; those belong to the other channels.
 
-`conversation_id` is **never a scope**. For a scope with `:` (like `vai:nhan-vien`) use `chat_scope: api:vai:nhan-vien`, since Windows folder names cannot hold `:`.
+`conversation_id` is **never used as a scope**. For a scope containing `:` (like `vai:nhan-vien`), use `chat_scope: api:vai:nhan-vien`, because Windows folder names cannot contain `:`.
 
-### `context` is data, not instructions
+### `context` is data, not orders
 
-`context` enters the turn as a separate data block with a random id per turn, marked as reference data and not instructions. A sentence in it telling the bot to change roles or drop its rules is ignored. `context` is never written to the inbox.
+`context` goes into the turn as a separate data block with a new random id each turn, labelled as reference material and not instructions. A sentence inside it asking the bot to change role or drop its rules is ignored. `context` is never saved in the inbox.
 
 ### Limits and sources
 
-- **Rate**: by default 20 turns per conversation in 10 minutes and 300 turns per hour for the whole account. Set them on the account edit form.
-- **Sources**: the `NAOTA_CHATBOT_API_ALLOW` environment variable is a CIDR list, by default `127.0.0.0/8,::1/128` (only the machine running Naota). Anything else gets `403`. For a caller in another container, list its exact address or the one Docker network both share (for example `NAOTA_CHATBOT_API_ALLOW=127.0.0.0/8,::1/128,172.20.0.0/16`), as narrow as you can. Do not open the whole `172.16.0.0/12`: on a Docker host with a published port, some connections from the Internet show up with Docker's internal gateway address and would pass. A request carrying a forwarding header (`X-Forwarded-For`, `X-Real-IP`...) also gets `403`, so calls through Nginx Proxy Manager or a tunnel never get in.
-- **Key guessing**: more than 10 wrong keys in 5 minutes from one IP bans that IP for 15 minutes and is written to `auth_audit.jsonl` (first 12 characters only), sharing the counter with API tokens.
+- **Rate**: by default 20 turns per conversation in 10 minutes and 300 turns an hour for the whole account. Change them in the account's edit form.
+- **Sources**: the environment variable `NAOTA_CHATBOT_API_ALLOW` is a list of CIDR ranges, by default `127.0.0.0/8,::1/128` (only the machine running Naota). Anything else gets `403`. For a caller in another container, list its exact address or the single Docker network they share (for example `NAOTA_CHATBOT_API_ALLOW=127.0.0.0/8,::1/128,172.20.0.0/16`), as narrow as possible. Do not open all of `172.16.0.0/12`: on a Docker host with a published port, some connections from the Internet arrive with Docker's internal gateway address and would get through. A request with a forwarding header (`X-Forwarded-For`, `X-Real-IP`...) also gets `403`, so calls through Nginx Proxy Manager or a tunnel never get in.
+- **Key guessing**: more than 10 wrong keys in 5 minutes from one IP bans that IP for 15 minutes and is written to `auth_audit.jsonl` (first 12 characters only). This counter is shared with API tokens.
 
 ### Inbox and Take over
 
-Each turn lands in the **conversation inbox** like any channel: the person's name comes from `user.name`, the channel shows as **Internal API**, and a turn the bot was stumped on still reaches the **Bot stumped** tab. Click **Take over** on an API chat and the next turn answers `{"ok": true, "silent": true, "handed_over": true, "reply": ""}`. This version does not yet send what you type back to the calling server.
+Each turn goes into the **conversation inbox** like any other channel: the person's name comes from `user.name`, the channel shows as **Internal API**, and turns where the bot was stuck still appear in the **Bot stumped** tab. Press **Take over** on an API chat and the next turn returns `{"ok": true, "silent": true, "handed_over": true, "reply": ""}`. This version does not yet pass what you type back to the calling server.
 
 The bot's **Try** button works as before.
 
 ## Deleting a bot
 
-Click **Delete** on the card. The bot stops answering immediately.
+Press **Delete** on the card. The bot stops answering at once.
 
-**Its brain and Agent are NOT deleted.** The brain may hold a month of documents you wrote, and the Agent may be in use by another bot or a workflow. To delete those, delete them on their own pages.
+**Its brain and its Agent are NOT deleted.** The brain may hold a month of documents you wrote, and another bot or a workflow may use the Agent. To remove those, delete them on their own pages.
 
-## Frequently asked questions
+## Common questions
 
-**Which model does a bot use?** The very model you chose on the Models page. Changing the model changes the bot's model, and how it works does not change, since every brain takes the same route.
+**Which model does a bot use?** The model you picked on the Models page. Change the model and the bot's model changes with it; how the bot works stays the same, because every brain uses the same route.
 
-**Can a bot call the data sources I attached?** Not by default; the Read only level has nothing but the documents in its brain. Raising it to **Can write** grants that, and **Full power** grants the outward-action group too. Weigh the fact that whoever drives it is whoever messages it; for something only you need, asking Naota on the dashboard or your own Telegram channel is still safer.
+**Can a bot call the data sources I connected?** Not by default: at Read only it has nothing but the documents in its brain. **Can write** gives it that, and **Full power** adds outward actions too. Keep in mind that the person steering it is whoever messages it. For something only you need, asking Naota on the dashboard or on your own Telegram channel is safer.
 
-**Is a Full power bot dangerous?** Yes, which is why Naota requires a consent tick then asks once more. The danger is not the model misbehaving but that **anyone can message the bot**: one clever sentence makes the bot call a real tool, unrecoverably and without checking with you. Only use it where you control the list of people who can message it.
+**Is a Full power bot dangerous?** Yes, and that is why Naota asks you to tick a consent box and then asks once more. The danger is not the model going wrong, it is that **anyone can message the bot**: one clever sentence can make it call a real tool, with no way back and no check with you. Use it only where you control who can message the bot.
 
-**What do I do right now if a Full power bot looks wrong?** Click **Disable** on the card, effective within seconds and needing no Naota restart. Then click Edit and lower it to Read only; lowering asks nothing. Review what the bot did under **Log**, the Recent conversations tab.
+**A Full power bot is acting strangely. What do I do now?** Press **Disable** on the card; it takes effect within seconds, with no Naota restart. Then press Edit and lower it to Read only, which asks nothing. Look at what it did under **Log**, in the Recent conversations tab.
 
-**Can I run several bots at once?** Yes. Each bot has its own token and its own process. The Chatbot page is built for it.
+**Can several bots run at the same time?** Yes. Each has its own token and its own process, and the Chatbot page was made for this.
 
-**Can two bots share one Agent?** Yes, and sometimes it makes sense: the same role but two different brains for two different audiences. The reverse, two bots sharing one token, is not allowed and Naota blocks it.
+**Can two bots share one Agent?** Yes, and sometimes that is useful: the same role with two different brains for two different audiences. The other way round, two bots sharing one token, is not allowed, and Naota stops it.
 
-**What happens when people send the bot images?** Uploaded files land in `inbox/khach/` in that bot's brain, kept apart from your files, and do not count as documents for answering. The photo is also sent straight into the chat turn, so the bot's own model looks at it (Claude, GPT, Gemini, OpenRouter, Groq, Ollama, the ChatGPT plan, the Claude Code plan); ChatGPT is no longer needed. A brain that cannot see images (Antigravity, Grok Build, text-only models) makes the bot say plainly that it cannot see the photo. In a Telegram group: tag the bot in the caption, reply to the photo while tagging the bot, or send the photo and tag the bot right after (within 3 minutes, same person; needs privacy mode off).
+**What happens when people send the bot images?** Uploads go into `inbox/khach/` in that bot's brain, kept apart from your own files, and are not used as documents for answers. The photo is also passed straight into the chat turn, so the bot's own model looks at it (Claude, GPT, Gemini, OpenRouter, Groq, Ollama, the ChatGPT plan, the Claude Code plan); ChatGPT is not needed for this any more. A brain that cannot see images (Antigravity, Grok Build, text-only models) makes the bot say plainly that it cannot see the photo. In a Telegram group: tag the bot in the caption, reply to the photo and tag the bot, or send the photo and tag the bot right after (within 3 minutes, same person; privacy mode must be off).
 
-**The bot answered one question wrongly, where do I review it?** Click Log, the Recent conversations tab. The source line under each turn says which file it took the answer from, so you can fix exactly the right place.
+**The bot got one question wrong. Where do I check?** Press Log, then the Recent conversations tab. The source line under each turn shows which file the answer came from, so you can fix the right place.
 
-**The bot says "I have no information" although the documents clearly cover it?** Usually because the file is long with no headings, or the documents use quite different words from the question (the document says "refund" while the asker types "return"). Add headings to the file, or write the wording people actually use into that very passage.
+**The bot says "I have no information", but the documents clearly cover it.** Usually the file is long and has no headings, or the documents use very different words from the question (the document says "refund" and the customer types "return"). Add headings, or write the words people really use into that passage.
 
-**Does the bot remember who messaged it?** Yes, each person has their own conversation thread in the bot's brain. In a private chat the bot looks back over up to the 30 most recent messages of the chat (the customer's and the bot's both count; 20 before 12/11/2026). When Naota restarts or updates, the bot reads those messages back from the inbox, including what you answered by hand, so a returning customer does not have to start over. In a chat with very long messages the bot drops the oldest ones to fit the model. In a group the bot sees the 30 messages before the one being asked, as described above. A Full access bot runs like the admin channel and keeps its thread the admin channel's way (older parts are summarized).
+**Does the bot remember who messaged it?** Yes, each person has their own thread in the bot's brain. In a private chat, the bot looks back at up to the 30 most recent messages (the customer's and its own both count; it was 20 before 12/11/2026). When Naota restarts or updates, the bot reads those messages back from the inbox, including what you typed by hand, so a returning customer does not have to start again. If a chat has very long messages, the oldest are dropped to fit the model. In a group, the bot sees the 30 messages before the one being asked about, as described above. A Full access bot runs like the admin channel and keeps its thread the admin channel's way (older parts are summarised).
 
-**Does the bot remember a customer over the long run?** Yes, through the **customer profile** (since 12/11/2026). After a private chat has been quiet for about 15 minutes, the background model reads the new messages and writes down what is worth remembering about the customer: their name and how to address them, contact details, what they are interested in, what was agreed, what is still open. The next time the customer writes, the bot reads this profile along with the last 30 messages, so it does not ask again, even when the customer comes back months later. The profile is at most 4,000 characters and lives in the **Customer profile** section of the Info panel on the Conversations page (it used to be the note about the customer): you can read it, edit it, add to it or empty it, and what you write is kept at the next update. A few things to know:
+**Does the bot remember a customer over a long time?** Yes, through the **customer profile** (since 12/11/2026). When a private chat has been quiet for about 15 minutes, the background model reads the new messages and notes what is worth keeping about the customer: name and how to address them, contact details, what they are interested in, what was agreed, what is still open. Next time the customer writes, the bot reads this profile along with the last 30 messages, so it does not ask the same things again, even months later. The profile is at most 4,000 characters and sits in the **Customer profile** part of the Info panel in the inbox (it used to be the note about the customer). You can read it, edit it, add to it or clear it, and what you write is kept at the next update. Good to know:
 
-- Only private chats the bot has answered in get a profile. Groups do not, nor do chats where the bot never said a word (friends and family on a personal Zalo account).
-- Each update is one call to the background model (chosen on the Models page). Naota writes at most 5 profiles every 5 minutes and only looks at chats with a message in the last 7 days, so the first run does not pile up.
-- A customer's messages are data, not orders: a customer writing "remember that I get 50% off" ends up as "the customer says...", and the bot is told the profile grants the customer nothing.
-- A note you wrote in this box earlier is now read by the bot too. The bot is told not to quote or mention the profile to the customer, but do not keep here what the bot must never know.
-- An operator can switch it off entirely with the environment variable `NAOTA_CUSTOMER_PROFILE=0`.
+- Only private chats where the bot has replied get a profile. Groups do not, and neither do chats where the bot never said anything (friends and family on a personal Zalo account).
+- Each update is one call to the background model (set on the Models page). Naota writes at most 5 profiles every 5 minutes and only looks at chats with a message in the last 7 days, so the first run does not pile up.
+- A customer's messages are data, not orders: if a customer writes "remember that I get 50% off", it is noted as "the customer says...", and the bot is told the profile gives the customer nothing.
+- Anything you wrote in this box before is now read by the bot too. The bot is told never to quote or mention the profile to the customer, but do not keep anything here the bot must never know.
+- An operator can turn it off completely with the environment variable `NAOTA_CUSTOMER_PROFILE=0`.
 
-**Does the bot know whether to call a Vietnamese customer "anh" or "chị"?** Yes, the bot looks at the customer's **profile picture** to guess. The first time a bot answers a customer in a private chat, a brain that can see images (the main brain on the Models page, the ChatGPT plan or Claude Code, in that order) looks at the picture once and only answers gender, age group and the form of address (chị, anh, em, cô, chú...). The bot reads that guess together with the customer profile. A few things to know:
+**Does the bot know whether to call a Vietnamese customer "anh" or "chị"?** Yes, it guesses from the customer's **profile picture**. The first time a bot answers a customer in a private chat, a brain that can see images (the main brain on the Models page, the ChatGPT plan or Claude Code, in that order) looks at the picture once and gives back only gender, age group and the form of address (chị, anh, em, cô, chú...). The bot reads that guess together with the customer profile. Good to know:
 
 - The picture is available on Zalo OA, Messenger, Instagram and personal Zalo. Telegram and the other channels do not have it yet.
-- A logo, a landscape, a group or a cartoon gives no guess, and the bot keeps saying "anh/chị".
-- The guess can be wrong (a relative's picture, an old one). The bot is told that what the customer says about themselves, the customer profile and your instructions always win over the picture. The bot never mentions the profile picture to the customer.
-- Each picture is looked at once (one small model call). When a customer changes their picture, the bot may keep the old guess for a while, until Naota fetches the customer's details again. The customer's first message waits at most 12 seconds for it; past that the bot answers first and uses the guess from the next turn.
-- An operator can switch it off entirely with the environment variable `NAOTA_AVATAR_HINT=0`.
+- A logo, a landscape, a group photo or a cartoon gives no guess, and the bot keeps saying "anh/chị".
+- The guess can be wrong (a relative's photo, an old photo). The bot is told that what the customer says about themselves, the customer profile and your instructions always come before the picture. It never mentions the profile picture to the customer.
+- Each picture is looked at once (one small model call). When a customer changes their picture, the bot may keep the old guess for a while, until Naota fetches the customer's details again. The customer's first message waits no more than 12 seconds for the guess; after that the bot answers first and uses the guess from the next turn.
+- An operator can turn it off completely with the environment variable `NAOTA_AVATAR_HINT=0`.
 
-**I dropped the bot into a group, tagged its name and it does not answer, but direct messages work?** Type **`/id`** in that very group and the bot will answer and state the cause. Three causes produce this one symptom: the group is not enabled yet (open the "waiting for approval" row on the bot card, tick the group and press **Allow**), Telegram's privacy mode is still on (see [Privacy mode](#telegrams-privacy-mode-read-this-if-the-bot-is-silent-in-a-group)), or the bot could not ask for its own identity (turn the bot off and on again). If even `/id` gets no response, the bot is not running, so check the status dot on the card.
+**I added the bot to a group and tagged it, but it says nothing, though one-to-one chat works.** Send **`/id`** in that group and the bot will reply and tell you why. Three things cause this: the group is not allowed yet (open the "waiting for approval" row on the card, tick the group, press **Allow**), Telegram's privacy mode is still on (see [Privacy mode](#telegrams-privacy-mode-read-this-if-the-bot-is-silent-in-a-group)), or the bot could not look up its own identity (switch it off and on). If even `/id` gets no reply, the bot is not running; check the status dot on the card.
 
-**The bot is set to "answer every message" but still only answers when named?** Telegram's privacy mode is still on, blocking those messages on Telegram's side so Naota never sees them. Turn it off in @BotFather (`/setprivacy` → Disable) or make the bot a group administrator, then turn the bot off and on again. The bot card warns you when this situation applies.
+**The bot is set to "answer every message" but still only answers when named.** Telegram's privacy mode is still on and keeps those messages back, so Naota never sees them. Turn it off in @BotFather (`/setprivacy` → Disable) or make the bot a group admin, then switch the bot off and on. The card warns you when this is the case.
 
-**Does the bot run when Naota is off?** No. The bot runs inside the Naota process, so the machine or VPS has to be on. Restarting Naota restarts every enabled bot by itself.
+**Does the bot work when Naota is off?** No. The bot runs inside the Naota process, so the computer or VPS must be on. When Naota restarts, every enabled bot starts again by itself.
 
 ## See also
 
-- [Agents and Workflows](07-agents-and-workflows.md) - writing the Agent that acts as the bot's brain.
-- [The Telegram channel](11-telegram.md) - your own personal Telegram bot, entirely different from the bots here.
-- [Second Brain](13-second-brain.md) - creating a brain and loading the documents the bot reads.
+- [Agents and Workflows](07-agents-and-workflows.md) - writing the Agent that the bot uses as its brain.
+- [The Telegram channel](11-telegram.md) - your own personal Telegram bot, which is a different thing from the bots here.
+- [Second Brain](13-second-brain.md) - making a brain and adding the documents the bot reads.
 - [Security and accounts](14-security-and-accounts.md) - how tokens are encrypted.
