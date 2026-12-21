@@ -333,7 +333,7 @@ def _owner_rule_note() -> str:
     )
 
 
-# Learning while working, after Harness2 (github.com/google-research/harness2): a lesson names the
+# Learning while working (idea referenced from Harness2, github.com/google-research/harness2): a lesson names the
 # situation, the action and what THIS run showed. `lesson_format` drops a line with no evidence,
 # and the rule says so out loud: a model that knows guesses are thrown away stops guessing.
 _LESSON_RULE = (
