@@ -23,6 +23,12 @@ người dùng, có hàng đợi, tác vụ nền, giới hạn tốc độ, h�
 - Băm mật khẩu tốn kém chạy trước khi giới hạn số lần thử; độ dài mật khẩu không giới hạn.
 - Truy vấn không phân trang, sắp xếp hay lọc trên cột không có chỉ mục theo yêu cầu người dùng.
 
+- Việc tốn kém chạy **trước khi đăng nhập** hay trước khi kiểm quyền: giải mã, giải nén, kiểm chữ
+  ký, đọc cả thân yêu cầu lớn, gọi dịch vụ ngoài. Người lạ gửi một yêu cầu rẻ, máy chủ tốn gấp
+  trăm lần.
+- Người dùng huỷ yêu cầu hay ngắt kết nối mà việc nền vẫn chạy tiếp tới hết, nên gửi rồi huỷ liên
+  tục là chồng chất được việc.
+
 ### Tích tụ tài nguyên
 - Không giới hạn kích thước thân yêu cầu, số trường, độ sâu lồng nhau.
 - Kết nối, luồng, file tạm, bản ghi tạo ra mà không bao giờ dọn; WebSocket không giới hạn số kết nối.
