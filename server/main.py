@@ -3,1145 +3,441 @@ NAOTA server: the FastAPI app behind the dashboard, the chat channels and the ba
 
 Reasoning and tool calls never go to a vendor API from here directly: a turn runs through the engine the owner picked
 (the `claude` CLI, Codex, Grok, Antigravity, or an API engine), so MCPs, skills and sign-in come with that engine.
+
+This top part only assembles the app: imports in their original order (several of them act on import), the
+process-wide runtimes, the middlewares in the order Starlette must wrap them, the static mount and the folders
+everything else reads. The code behind the gates lives in app_guards.py, memory folders in memory_layout.py and
+the system prompt in prompt_assembly.py; their names are imported back here because routes and tests use them.
 """
-# Must come before any startup work: a second copy started on a port another Naota already serves stops here
-# (2026-11-19, port_guard.py). Importing main from tests leaves it a no-op.
+# First of all: when another Naota already serves this port, this copy stops right here (2026-11-19,
+# port_guard.py). Importing main from a test leaves it a no-op.
 import port_guard
 port_guard.claim_port()
-import brain_seed_i18n   # seed files of a new brain in the owner's language
-import brain_label   # display name of a brain, independent of its folder
-import brain_export   # a whole brain exported to / imported from one .zip
-import vault_tree_prefs   # pinned folders and folders open by default in the Vault tree (2026-11-11)
-import default_brain   # which brain is the default: a choice since 2026-11-09, `Brain Default` until one is made
-import kept            # values the event loop reads from memory instead of waiting for the disk (2026-11-13)
-import localefmt   # configured time zone and per-device language for messages
-import os
-import json
-import math
-import asyncio
-import contextlib
-import contextvars
-import dataclasses
-import glob
-import hashlib
+import brain_seed_i18n, brain_label, brain_export, vault_tree_prefs, default_brain   # noqa: F401,E401
+# Brain seeds in the owner's language, display names apart from folders, whole-brain .zip export, the Vault tree's
+# pinned and open folders (2026-11-11), and which brain is the default (a choice since 2026-11-09).
+import kept, localefmt   # noqa: E401  (in-memory values the event loop reads; time zone and per-device language)
+# The standard library and third-party packages. `sys` is imported once up here on purpose: error branches all over
+# this file write to sys.stderr, and a forgotten local import there only fails when something else already has,
+# turning one log line into a NameError that ends the whole flow.
+import os, json, math, asyncio, contextlib, contextvars, dataclasses, glob, hashlib   # noqa: F401,E401
 import inspect  # noqa: F401  (a test reads main.inspect)
-# `sys` is imported once here on purpose. Error branches across this file write to sys.stderr, and a missing local
-# import there only blows up when something else has already failed, turning a log line into a NameError that
-# kills the whole flow.
 import sys
-import uuid
+import uuid  # noqa: E402
 from pathlib import Path
-import re
-import urllib.parse
-import secrets
-import filecmp
-import shutil
-import time
-import yaml
-import fastyaml
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query, UploadFile, File, Form, Request, Body
-from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.gzip import GZipMiddleware
+import re, urllib.parse, secrets, filecmp, shutil, time, yaml, fastyaml   # noqa: F401,E401
+from fastapi import Body, File, FastAPI, Form, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse, FileResponse, Response
-# edge_tts is NOT imported here: _tts_edge and /tts/voices load it lazily. It took 944 ms of the 2,263 ms main
-# needed to import (41%) and dragged aiohttp (212 ms) into startup, for an optional feature most sessions never
-# use. A slow start also eats into the deploy health-check window on a VPS.
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles  # noqa: F401
+# No edge_tts here: _tts_edge and /tts/voices load it when needed. It was 944 of the 2,263 ms main took to import
+# (41%) and pulled aiohttp (212 ms) into startup for an optional feature most sessions never touch, and a slow
+# start eats into the deploy health check's window on a VPS.
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).parent.parent / ".env")
-# No time limit on a single Claude Code / Codex tool call unless the owner sets one. claude_sdk_engine.py is pinned
-# byte for byte (qualified native profile) and still names "3600" as its default, so the default is set here before
-# any engine starts; the other engines default to "0" in their own code.
+PROJECT_ROOT = Path(__file__).parent.parent
+load_dotenv(PROJECT_ROOT / ".env")
+# A single Claude Code / Codex tool call has no time limit unless the owner sets one. claude_sdk_engine.py is pinned
+# byte for byte (qualified native profile) and still defaults to "3600", so the default is set before any engine
+# starts; the other engines default to "0" in their own code.
 os.environ.setdefault("NAOTA_CLAUDE_TOOL_TIMEOUT", "0")
 
-# WebSocket compression stays off whoever started uvicorn (ws_compat explains the Safari disconnects it avoids).
-import ws_compat  # noqa: E402
+# WebSocket compression stays off, whoever started uvicorn (ws_compat explains the Safari disconnects), and on
+# Windows a dropped connection must not close the listening port (accept_guard).
+import ws_compat, accept_guard  # noqa: E401,E402
 ws_compat.disable_deflate()
-# On Windows a dropped connection must not close the listening port (accept_guard).
-import accept_guard  # noqa: E402
 accept_guard.install()
 
-from claude_cli import (
-    CodexCLI, claude_engine, find_claude_cli, find_codex_cli, cancel_all, _empty_mcp_file,
-    auth_status as claude_auth_status, auth_logout as claude_auth_logout,
-    auth_login_ui_start, auth_login_ui_code,
+# ---- Engines, models and plans ----
+from claude_cli import (  # noqa: E402
+    CodexCLI, _empty_mcp_file, auth_login_ui_code, auth_login_ui_start, cancel_all, claude_engine, find_claude_cli,
+    find_codex_cli, auth_logout as claude_auth_logout, auth_status as claude_auth_status,
 )
-import claude_cli   # the `claude` binary: locating it, sign-in, and the model catalogue it ships with
-import codex_models   # effort levels Codex itself declares per model (model/list)
-import fast_mode   # composer Fast mode bolt: per-turn choice and per-brain parameters
-import config as cfgmod
-import chat_jobs   # async /chat turns, POST /chat/jobs
-import update_state
-_ver_tuple = update_state.ver_tuple
-_ver_newer = update_state.ver_newer
-_read_update_state = update_state.read_state
-_write_update_state = update_state.write_state
-_record_boot_version = update_state.record_boot_version
-_update_outcome = update_state.update_outcome
-import git_brain
-import backup_github   # brain backup on the signed-in GitHub account (20/11/2026)
-import engine
-import vision_input
-import borrowed_eyes   # another brain describes an image when the bot's own model cannot see
-import image_vision
-import openai_oauth
-import signin_loss   # a plan card that lost its sign-in moves the turn on, like one out of quota (2026-11-12)
-import glitch_tokens   # junk Chinese spam tokens a model can emit are removed from bot answers
-import turn_lead_in   # a customer bot's reply leaves out the line written before a tool call
-import claude_update   # daily `claude update`, so new models show up
-import winproc         # child processes on Windows without a flashing console window
-import md_repair       # repairs .md files damaged by an old WYSIWYG save loop
-import terminal        # the Code tab's real terminal (pty on POSIX, pipes on Windows)
-import coding_store    # Coding page: which repo, branch, worktree and permission level a session uses
-import antigravity_cli   # Antigravity CLI (`agy`), Google's replacement for the Gemini CLI
-import grok_cli          # Grok Build CLI (`grok`) on a SuperGrok / X Premium+ plan
-import totp            # two-factor codes for the sign-in gate (pure maths, no settings access)
-import claude_auth     # how the Claude Code plan authenticates: subscription session or API key
-import claude_setup_token   # 2026-11-22: `claude setup-token` run from the Models card (a one-year token)
-import aux_engine   # engine of background work: Claude, Codex or a cheap API
-import model_routing   # provider order, per-card model/effort, several accounts per provider
-import agent_model_pick   # A new assistant gets a model that fits, from the cards this machine runs
-import plan_limits     # the plan's 5-hour and weekly meters (side work pauses near the limit)
-import plan_accounts   # several accounts on one subscription plan card (Codex, Grok, Claude Code)
-import plan_ban   # a plan account its provider locked pauses the card instead of rotating on
-import adv_keys   # gateway lists: Advanced API key (OpenAI route) and Claude Compatible (Anthropic route)
-import muse       # Muse (Meta, muse.ai) through Muse Gateway, tools through text
-import mcp_store
-import mcp_client
-import mcp_catalog  # noqa: F401  (test_cred_exchange patches main.mcp_catalog)
-import mcp_hub
-from improvement_task_skill_turn import TaskSkillTurn
-import connect_health   # connection health: background checks and plain-language error classes
-import purge          # clean removal of a connection: the one owner of cleanup
-import pack_vault     # An assistant a pack installs gets a model (AGENT_MODEL_HOOK below)
-import ops_index_watch   # keeps every brain's Naota/index.md current, cheaply
-import plugins_host   # plugins: Python folders adding tools and hooks for every engine through the hub
-import web_security   # CSRF-to-localhost and DNS-rebinding protection for the local web API
-import security_log   # account security log: sign-ins, account changes, outside edits
-import image_gen      # image generation on the ChatGPT plan (OAuth): Codex Responses with image_generation
-import media_gc       # prunes the media cache (attachments/ + inbox/) by age and total size
-import browser_downloads  # the Browser page's downloads in attachments/browser/ (kept out of media_gc)
-import inbox         # the inbox: every background result leaves a durable note on the server
-import notice_text   # short headline and one summary line for each bell item
-import notify_policy  # Naota Core decides which notices ring (groups, levels, modes, the owner's reactions)
-import webpush       # browser push notifications (Web Push, own encryption, no extra library)
-import stt            # voice messages to text (Whisper on Groq) for Telegram and Zalo
-import luot_dang_chay # chat turns running per brain, so delegation tools know which chat asked
-import tool_label     # one-line description of a tool call (which command, which file) for the progress block
-import turn_plan     # the engine's task plan (TodoWrite, update_plan) for the plan card in the chat
-import nghe_sua       # context fixes for misheard words (Nauta -> Naota) and Whisper hotwords
-import transcript_fix  # rewrites what the mic heard at the end of a dictation: the main brain, with the chat as context
-import next_prompt  # suggests the owner's next message after a reply (ghost text, Tab fills it in)
-import auto_background  # picks the light and mid model an Automatic background model runs on
-import job_scorecard    # each background job finds the lightest model that gets it done
-import core_loop        # Naota Core's improvement loop: one loop, many knobs
-import tool_pins        # the tools a brain calls most are shown directly (one knob of that loop)
-import job_tune         # the owner's side of that loop, from chat (tool naota_tune)
-import self_upgrade     # improvement on the owner's request: backup, undo, own code, update (tool naota_improve)
-import phien_am       # Vietnamese-style pronunciation of English words (speech, and matching what was heard)
-import voice_privacy
+# The `claude` binary and its model catalogue, the effort levels Codex declares per model, the composer's Fast mode
+# bolt, settings, async /chat jobs (POST /chat/jobs) and the update bookkeeping.
+import claude_cli, codex_models, fast_mode   # noqa: E401,E402
+import config as cfgmod  # noqa: E402
+import chat_jobs, update_state   # noqa: F401,E401,E402
+from update_state import (  # noqa: E402,F401
+    ver_tuple as _ver_tuple, ver_newer as _ver_newer, read_state as _read_update_state,
+    write_state as _write_update_state, record_boot_version as _record_boot_version,
+    update_outcome as _update_outcome,
+)
+# Brains on git and GitHub backup (20/11/2026), the engine layer, images in and out of a turn (another brain
+# describes an image a bot's own model cannot see), ChatGPT sign-in, and a plan card that lost its sign-in moving
+# the turn on as if out of quota (2026-11-12).
+import git_brain, backup_github, engine, vision_input, borrowed_eyes, image_vision   # noqa: E401,E402
+import openai_oauth, signin_loss   # noqa: E401,E402
+# A customer bot's answers lose junk spam tokens and the line written before a tool call; `claude update` runs daily so new
+# models appear; Windows children start without a console window; old WYSIWYG damage to .md files is repaired.
+import glitch_tokens, turn_lead_in, claude_update, winproc, md_repair   # noqa: E401,E402
+import terminal   # noqa: E402  (the Code tab's real terminal: pty on POSIX, pipes on Windows)
+# The Coding page's repo, branch and worktree per session; Antigravity (`agy`) and Grok Build (`grok`); two-factor
+# codes; how the Claude Code plan signs in, including the one-year `claude setup-token` from the Models card
+# (2026-11-22); and the engine of background work.
+import coding_store, antigravity_cli, grok_cli, totp, claude_auth, claude_setup_token, aux_engine   # noqa: E401,E402
+# Provider order and accounts per card, a fitting model for a new assistant, the 5-hour and weekly meters, several
+# accounts on one plan card, a locked account pausing its card, the gateway key lists, and Muse.
+import model_routing, agent_model_pick, plan_limits, plan_accounts, plan_ban, adv_keys, muse   # noqa: E401,E402
+
+# ---- Connections, plugins and security ----
+import mcp_store, mcp_client   # noqa: E401,E402
+import mcp_catalog  # noqa: F401,E402  (test_cred_exchange patches main.mcp_catalog)
+import mcp_hub   # noqa: E402
+from improvement_task_skill_turn import TaskSkillTurn  # noqa: E402
+# Connection health and its plain-language errors, purge (the one owner of cleanup when a connection goes), pack
+# assistants getting a model, every brain's Naota/index.md kept current, plugins (tools and hooks for every engine
+# through the hub), CSRF and DNS-rebinding rules, and the account security log.
+import connect_health, purge, pack_vault, ops_index_watch, plugins_host, web_security, security_log   # noqa: E401,E402
+# Image generation on the ChatGPT plan (image_generation through Codex Responses), the media cache pruner (attachments/ and inbox/), and the
+# Browser page's downloads in attachments/browser/, which that pruner leaves alone.
+import image_gen, media_gc, browser_downloads   # noqa: E401,E402
+
+# ---- Notices, voice and the learning loop ----
+# The inbox (a lasting note for every background result), each bell item's headline, which notices ring, and Web
+# Push with its own encryption.
+import inbox, notice_text, notify_policy, webpush   # noqa: E401,E402
+# Voice notes to text (Whisper on Groq) for Telegram and Zalo, running turns per brain for delegation tools, the
+# progress block's one-line tool labels, and the plan card fed by TodoWrite / update_plan.
+import stt, luot_dang_chay, turn_plan   # noqa: E401,E402
+import tool_label  # noqa: E402
+# Misheard words fixed in context (Nauta -> Naota), the final rewrite of a dictation by the main brain, and the
+# suggested next message after a reply (ghost text that Tab fills in).
+import nghe_sua, transcript_fix, next_prompt   # noqa: E401,E402
+# Naota Core's improvement loop with its knobs: the Automatic background model, each job's lightest model that gets it done, the
+# pinned tools, naota_tune from chat, and naota_improve (backup, undo, own code, update).
+import auto_background, job_scorecard, core_loop, tool_pins, job_tune, self_upgrade   # noqa: E401,E402
+import phien_am, voice_privacy   # noqa: E401,E402  (English words said the Vietnamese way)
 voice_privacy.install()
-import oauth_mcp  # noqa: F401 (the OAuth routes are in routes/connect.py; tests patch main.oauth_mcp)
-import system_sync   # the SYSTEM layer (default skills and loops), updated with the app version
-import agent_rules   # an assistant's "owner rules" and "learned" sections, with a guard on the owner's lines
-import lesson_format  # a NAOTA_LESSON is stored only with its situation, action and evidence
-import verify_rubric  # the six criteria every independent check of finished work applies
-import skill_router   # single source for discovering skills (canonical <brain>/skills), shared by every engine
-import skill_finder   # The skills that fit this turn, found by their whole text (suggestions, learning)
-import skill_usage     # counts which skills are really used through naota_use_skill (a positive-only signal)
-import share_bundle   # export/import of agent, skill and workflow bundles (.zip) between brains or people
-import ssl_shared   # one SSL context for every httpx client, built off the event loop
+import oauth_mcp  # noqa: F401,E402  (the OAuth routes are in routes/connect.py; tests patch main.oauth_mcp)
+# The SYSTEM layer of default skills and loops, an assistant's owner rules with their guard, the shape a
+# NAOTA_LESSON is stored in, and the six criteria of an independent check.
+import system_sync, agent_rules, lesson_format, verify_rubric   # noqa: E401,E402
+# Skills: one discovery source (<brain>/skills) for every engine, the ones that fit a turn by their whole text, and
+# a count of the ones really used through naota_use_skill; agent/skill/workflow bundles move as .zip files.
+import skill_router, skill_finder, skill_usage, share_bundle   # noqa: F401,E401,E402
+import ssl_shared   # noqa: E402  (one SSL context for every httpx client, built off the event loop)
 ssl_shared.install()
-import share_store    # public share links of a brain file (/s/<token>)
-import share_render   # renders the share page (markdown to html, page frame)
-import usage_store   # token and cost counts measured by Naota (all providers)
-import usage_index   # token dashboard: indexes raw Claude and Codex logs, summary and insight queries
-import usage_saving   # counterfactual savings, milestones, forecast and budget
-import context_runtime   # Phase 0-8: trace + Registry/Resolver/Compiler + canary paths
-import turn_context      # who is talking in this turn, for tool hooks (`turn` in pre/post_tool_call)
-import capability_registry   # Phase 2: derived registry, not a source of truth
-import capability_resolver   # Phase 3: deterministic resolver, shadow mode only
-import context_compiler      # Phase 4: capsule + quota preflight + quality gate shadow
-import fast_path_runtime     # Phase 5: dashboard API canary, hard quota + single model call
-import evidence_store        # Phase 6: encrypted provenance/artifact store
-import capability_executor   # Phase 6: one-use read lease + schema validation
-import readonly_path_runtime # Phase 6: exact-schema, two-round read-only canary
-import readonly_orchestrator # Phase 7: checkpointed multi-round read-only DAG
-import adaptive_context_runtime # Phase 8: state + sourced memory + lazy skill canaries
-import agent_runtime           # Phase 11: an agent is a workflow allowed to replan within its granted rights
-import resonance               # Naota Resonance MVP: a text-only engine turn plus a receipt observed by the host
-import resonance_store         # Naota Resonance MVP: SQLite goal store with revisions (M2)
-import resonance_api           # Naota Resonance MVP: goal card and feedback API (M4)
-import agent_presence          # Auto registry in step with the assistant files (pack reinstall, 2026-11-11)
-import limit_learner          # learns quota limits from the providers' own error replies
-import limit_resume           # re-runs a chat turn by itself when the plan's quota opens again
-import turn_ledger            # chat turns in flight, on disk: a restart cuts them, the next process runs them again
-import model_limits           # suggested quota limits per provider, for the canary's quota profile
-import model_router  # noqa: F401  Phase 12: model choice per step (workflow_runner.py; tests read main.model_router)
-import workflow_graph          # Phase 10: workflow -> capability graph (pure data)
-import workflow_runtime        # Phase 10: runs the graph with checkpoint and resume
-import write_path_runtime    # Phase 9: confirmed writes with idempotency and reconcile
-from telegram_bot import TelegramBot, parse_chat_ids as tg_parse_ids
-import telegram_reply_buttons   # tap buttons under the owner's Telegram messages
-import zalo_bot   # the owner's Zalo Bot channel (official API), same contract as TelegramBot
-import owner_channels   # owner's control channels on Slack and WhatsApp
-import messenger_bot    # Messenger transport + webhook router
-import messenger_setup  # noqa: F401  Messenger connect wizard (tests patch main.messenger_setup)
-import messenger_oauth  # noqa: F401  Log in with Facebook (tests patch main.messenger_oauth)
-import channel_context   # channel metadata and files sent back to a chat channel
-import delivery_ledger   # What already reached a chat is not sent there again
-import lang as lang_mod   # settles the reply language of a turn
-import lang_registry      # everything about one language, kept in one place
-import background_status  # live background work of a chat, and catching empty "I'll report back" promises
-import tien_trinh_nen     # shell jobs an engine left running: watched, reported when done, followed up
-import push_presence      # which chat the owner is reading on any device: no push about it
-import push_policy        # what earns a buzz: learning, daily budget, digest, urgent check
-import turn_done_notice   # a long chat turn that finishes rings the bell (the owner has left the screen)
-import chatbot_log       # customer conversation log and stats on questions the bot could not answer
-import bot_need_human    # the bot model asks for a person
-import chatbot_runtime   # supervisor of dedicated bots (one Telegram poller per bot)
-import agent_avatar
-import chat_delete_files  # noqa: F401 - the files sent in a chat are deleted with it
-import agent_tags   # assistant tags: several per assistant, the old group becomes one tag
-import cli_autoinstall   # agy/grok install state when the Docker container installs them itself
-import agent_assets      # documents and links attached to ONE assistant (kept in its frontmatter)
-import agent_recall      # an assistant's memory loaded by search instead of whole
-import workflow_chat     # persona_cua_phien: agent: and workflow: channels change how _do_turn runs a turn
-import naota_core        # Naota Core: system assistant pinned in every brain
-import main_prompt_rendering  # pure shared prompt blocks; no live reads
-import main_attachment_rendering  # pure shared attachment templates; no live reads
-import memory_control    # list/edit/forget memories, learning switch, person profile
-import agent_learned     # the Learned tab of an assistant (Cộng sự page)
-import memory_chat       # the same, plus agent lessons, from chat (tool naota_memory)
-import project_context   # 2026-11-13: what Naota learnt about a project, and tool naota_project
-import memory_receipt    # the "Đã nhớ · Hoàn tác" line under an answer, and no empty "đã quên"
-import chatbot_reply_policy        # group-chat judge: the bot decides whether to speak or stay quiet
-import chatbot_reply_policy_store  # the judge's decisions, learned cases and per-chat thresholds
-import chatbot_reply_policy_review  # the main brain reviews the judge's decisions
-import chatbot_store     # bot records, tokens through secrets_store
-import channel_accounts  # token-based channel accounts that bots point at
-import brain_ident       # one brain, many spellings ("brain", absolute path)
-import conversations     # customer conversation inbox: customer -> conversation -> message (Chatbot V2)
-import customer_profile  # what a bot remembers about one customer, written by the background model (2026-11-12)
-import customer_avatar  # a bot looks at a customer's profile picture once, to address them right
-import zalo_personal_channel   # conversation inbox: personal Zalo messages read from MCP by cursor
-import deploy_info              # where Naota runs (docker or native), see _deploy_mode
-import node_security            # News item when this machine's Node.js misses a security release
-import ollama_local             # finds, pulls and removes models on a machine running Ollama
-import sessions                  # PROJECT_INSTRUCTIONS_MAX for the project block of the system prompt
-import reaction_values           # T2: the contract's reaction values (private chat)
-import feedback_projector        # T2: feedback projector (reaction outbox) and the private-chat feedback block
-import agent_lessons             # T3 part L: scoped lessons (team:/dm:/*) and teammates' feedback
-import agent_budget              # T3 part L: daily quota of self-started turns per assistant (agent_daily_calls)
-import agent_review              # T3 part L: reaction reviews and self-review that applies itself and can roll back
-import agent_ledger              # T2: shared turn ledger (server ceiling) and wake-up reasons per agent
-from sessions import get_store   # conversation store (sqlite + fts5): list, resume, search
-import compaction   # compresses long conversations for API engines (summarises the old part instead of cutting it)
-import lenh_he_thong   # shared core of the "/" system commands (web + Telegram): /plan /compact /usage...
-from chat_runtime import ChatRuntime
-import ui_bridge   # tool naota_ui asks the dashboard to open a page, file or task and waits for the browser
-import ui_targets   # turns spoken words ("open the tools page") into dashboard page ids
-import voice_turn_protocol
-import voice_brain   # Voice V2: the voice's own brain (long-lived Antigravity, Groq, Gemini...)
-import voice_live    # Voice V2: speech in and out directly through Gemini Live / OpenAI Realtime
-import voice_ear     # second ear: a multilingual model listens to the audio before the words are final
-import agent_notify  # unread and mute for private partner chats
-import steer_inbox  # messages the owner sends while a turn runs
-import codex_steer  # Codex chat turns on app-server take those messages mid-way
-import warm_pool  # engine processes kept warm between the owner's chat turns
-import agy_warm  # Antigravity chat turns on a warm agy that resumes its conversation
-import claude_warm  # Claude Code chat turns on a warm process
-import codex_realtime  # ChatGPT Live: one long-lived Codex app-server, realtime on the ChatGPT plan
-import voice_call     # the mic button calls Naota: picks ChatGPT Live, Live API or Basic by itself
+# Public share links and their page, token and cost counts for every provider, the token dashboard, and savings,
+# milestones, forecast and budget.
+import share_store, share_render, usage_store, usage_index, usage_saving   # noqa: E401,E402
+
+# ---- The context runtime, phase by phase ----
+# Phase 0-8: the trace, the derived registry (not a source of truth), the deterministic resolver in shadow, the
+# compiler (capsule, quota preflight, quality gate), the dashboard canary, encrypted provenance, the one-use read
+# lease, and the read-only canary and the adaptive canary; `turn_context` tells tool hooks (pre/post_tool_call) who talks.
+import context_runtime, turn_context, capability_registry, capability_resolver, context_compiler   # noqa: E401,E402
+import fast_path_runtime, evidence_store, capability_executor, readonly_path_runtime   # noqa: E401,E402
+import readonly_orchestrator, adaptive_context_runtime, agent_runtime   # noqa: E401,E402
+# Resonance (engine turn plus host receipt, the goal store with revisions, the goal card API), the Auto registry in
+# step with the assistant files (2026-11-11), quota limits learnt from provider errors, a turn re-run when quota
+# opens again, turns in flight on disk (a restart cuts them, the next process runs them again), suggested limits (the canary's quota profile).
+import resonance, resonance_store, resonance_api, agent_presence   # noqa: E401,E402
+import limit_learner, limit_resume, turn_ledger, model_limits   # noqa: E401,E402
+import model_router  # noqa: F401,E402  Phase 12: model per step (workflow_runner.py; tests read main.model_router)
+import workflow_graph, workflow_runtime, write_path_runtime   # noqa: E401,E402  (Phases 9 and 10)
+
+# ---- Channels, bots and the people on them ----
+from telegram_bot import TelegramBot, parse_chat_ids as tg_parse_ids  # noqa: E402
+# Telegram's tap buttons, the owner's Zalo Bot, Slack and WhatsApp control channels, and Messenger.
+import telegram_reply_buttons, zalo_bot, owner_channels, messenger_bot   # noqa: E401,E402
+import messenger_setup, messenger_oauth  # noqa: F401,E401,E402  (tests patch main.messenger_setup / _oauth)
+# Channel metadata and files sent back, what already reached a chat, the reply language and its registry, live
+# background work (and empty "I'll report back" promises), shell jobs an engine left running, which chat the owner
+# is reading, what earns a buzz, and the bell for a long turn that finished after the owner left.
+import channel_context, delivery_ledger, lang as lang_mod, lang_registry   # noqa: E401,E402
+import background_status, tien_trinh_nen, push_presence, push_policy, turn_done_notice   # noqa: E401,E402
+# The customer conversation log and its unanswered questions, asking for a person, and the supervisor of
+# dedicated bots (one Telegram poller each).
+import chatbot_log, bot_need_human, chatbot_runtime, agent_avatar   # noqa: E401,E402
+import chat_delete_files  # noqa: F401,E402 - a chat's files go with it
+# Assistants: tags, the Docker container's own agy/grok install, attached documents and links, memory loaded by
+# search, and the agent: and workflow: channels that change how _do_turn runs a turn.
+import agent_tags, cli_autoinstall, agent_assets, agent_recall, workflow_chat   # noqa: E401,E402
+# Naota Core, the pure prompt and attachment templates (no live reads), memory controls with the Learned tab and
+# naota_memory (agent lessons too), what was learnt about a project (2026-11-13) and the "Đã nhớ · Hoàn tác" receipt.
+import naota_core, main_prompt_rendering, main_attachment_rendering   # noqa: F401,E401,E402
+import memory_control, agent_learned, memory_chat, project_context, memory_receipt   # noqa: E401,E402
+# The group-chat judge, its store of decisions and thresholds, and its review by the main brain.
+import chatbot_reply_policy, chatbot_reply_policy_store, chatbot_reply_policy_review   # noqa: E401,E402
+# The bot records, tokens in secrets_store, channel accounts, brain spellings, the customer inbox (customer ->
+# conversation -> message), what a bot remembers of a customer (2026-11-12), and a look at a customer's profile picture.
+import chatbot_store, channel_accounts, brain_ident, conversations, customer_profile, customer_avatar   # noqa: E401,E402
+# Personal Zalo read from MCP by cursor, docker or native (see _deploy_mode), the Node.js security notice, local
+# Ollama models, and PROJECT_INSTRUCTIONS_MAX for the project block.
+import zalo_personal_channel, deploy_info, node_security, ollama_local, sessions   # noqa: E401,E402
+# T2/T3: reaction values, the feedback projector, scoped lessons with teammates' feedback, the daily quota of
+# self-started turns (agent_daily_calls), reaction reviews that apply and roll back, and the shared turn ledger.
+import reaction_values, feedback_projector, agent_lessons, agent_budget, agent_review, agent_ledger   # noqa: E401,E402
+from sessions import get_store  # noqa: E402  (the conversation store: sqlite + fts5)
+# Long chats summarised for API engines, and the "/" commands shared by web and Telegram (/plan /compact /usage).
+import compaction, lenh_he_thong   # noqa: E401,E402
+from chat_runtime import ChatRuntime  # noqa: E402
+# naota_ui driving the dashboard, spoken page names, and Voice V2: the protocol, the voice's own brain, Gemini Live
+# or OpenAI Realtime, the second ear, private partner chats' unread state, messages sent mid-turn (Codex takes them
+# mid-way), engines kept warm between turns (agy, Claude Code), ChatGPT Live and the mic button's call picker.
+import ui_bridge, ui_targets, voice_turn_protocol, voice_brain, voice_live, voice_ear   # noqa: E401,E402
+import agent_notify, steer_inbox, codex_steer, warm_pool, agy_warm   # noqa: E401,E402
+import claude_warm, codex_realtime, voice_call   # noqa: E401,E402
 
 app = FastAPI(title="NAOTA")
-import voice_persona  # a voice call opened from a partner's chat speaks as that partner
+import voice_persona  # noqa: E402  (a call opened from a partner's chat speaks as that partner)
+
+# ---- Runtimes shared by the whole process ----
 _CHAT_RUNTIME = ChatRuntime()
-# 16/11/2026: chat turns are journalled while they run; a finished job closes its row (kept through shutdown).
-_CHAT_RUNTIME.on_finish = turn_ledger.end
 
 
 def _ledger_begin(sid, turn):
     turn_ledger.begin(sid, turn.get("user_mid") or 0, turn.get("user_message") or "", turn.get("user_text"),
-                      turn.get("brain") or "")
+                      turn.get("brain") or "")   # the turn's row in the journal of turns in flight
 
 
-_CHAT_RUNTIME.on_start = _ledger_begin
-
-
-def _steer_read(sid, ids):
-    """A running turn has just read these queued messages, so every open tab marks them read (steer_inbox.py)."""
-    event = {"type": "steer_read", "session_id": sid, "ids": list(ids)}
-    try:
+def _tabs_mark_read(session_id, ids):
+    """A running turn just read these queued messages, so every open tab marks them read (steer_inbox.py)."""
+    event = {"type": "steer_read", "session_id": session_id, "ids": list(ids)}
+    with contextlib.suppress(RuntimeError):   # no running loop: nobody to tell
         asyncio.get_running_loop().create_task(_CHAT_RUNTIME.publish(event))
-    except RuntimeError:
-        pass
 
 
-steer_inbox.INBOX.on_read = _steer_read
+# 16/11/2026: a running chat turn is journalled; a finished job closes its row (the row survives a shutdown).
+_CHAT_RUNTIME.on_start = _ledger_begin
+_CHAT_RUNTIME.on_finish = turn_ledger.end
+steer_inbox.INBOX.on_read = _tabs_mark_read
 ui_bridge.attach(_CHAT_RUNTIME)
-# Context runtime phases: registry, resolver, compiler, quality gate and the canaries built on them.
-_CONTEXT_RUNTIME = context_runtime.get_runtime()
-_CAPABILITY_REGISTRY = capability_registry.get_registry()
-_CAPABILITY_RESOLVER = capability_resolver.get_resolver()
-_CONTEXT_COMPILER = context_compiler.get_compiler()
-_QUALITY_GATE = context_compiler.get_quality_gate()
-_FAST_PATH = fast_path_runtime.FastPathCanary(
-    _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, cfgmod.read_settings)
+# The context runtime's pieces, each built once: registry, resolver, compiler and quality gate, then the canaries.
+_CONTEXT_RUNTIME, _CAPABILITY_REGISTRY = context_runtime.get_runtime(), capability_registry.get_registry()
+_CAPABILITY_RESOLVER, _CONTEXT_COMPILER, _QUALITY_GATE = (
+    capability_resolver.get_resolver(), context_compiler.get_compiler(), context_compiler.get_quality_gate())
+_FAST_PATH = fast_path_runtime.FastPathCanary(_CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER,
+                                              _CONTEXT_RUNTIME, cfgmod.read_settings)
 _EVIDENCE_STORE = evidence_store.EvidenceStore(_CONTEXT_RUNTIME)
-_CAPABILITY_EXECUTOR = capability_executor.CapabilityExecutor(_CAPABILITY_REGISTRY, _CONTEXT_RUNTIME, _EVIDENCE_STORE)
-_READONLY_PATH = None
-_READONLY_ORCHESTRATOR = None
-_ADAPTIVE_CONTEXT = None
-_WRITE_PATH = None
-# Approved write arguments, held in memory by invocation_id and deliberately never persisted: raw arguments may not
-# enter the runtime store (a privacy invariant since Phase 0). A restart therefore forgets approvals and the
-# confirmation turn fails closed, rather than running a write whose arguments Naota can no longer read back.
-_WRITE_PENDING_ARGS: dict[str, dict] = {}
-_WRITE_PENDING_ARGS_MAX = 64
-_REGISTRY_SHADOW_TASKS = set()
-# gzip for API answers sent in one piece (nen_phan_hoi.py). Registered FIRST so it sits innermost: middlewares added
-# later wrap the response as a stream, and from outside them no answer looks like a single piece any more.
-import nen_phan_hoi
-import bot_shield
+_CAPABILITY_EXECUTOR = capability_executor.CapabilityExecutor(_CAPABILITY_REGISTRY, _CONTEXT_RUNTIME,
+                                                              _EVIDENCE_STORE)
+# Built on first use by their getters further down, which assign them with `global`.
+_READONLY_PATH = _READONLY_ORCHESTRATOR = _ADAPTIVE_CONTEXT = _WRITE_PATH = None
+# Approved write arguments by invocation_id, in memory only and never persisted, since raw arguments may not enter
+# the runtime store (a privacy rule since Phase 0). After a restart the approvals are gone and the confirmation
+# turn fails closed instead of running a write whose arguments Naota can no longer read.
+_WRITE_PENDING_ARGS, _WRITE_PENDING_ARGS_MAX = {}, 64   # invocation_id -> arguments, and how many are kept
+_REGISTRY_SHADOW_TASKS: set = set()   # the registry's shadow refreshes in flight, kept so none is collected early
+
+# ---- Middlewares. Starlette wraps from the outside in: the one added LAST runs FIRST. ----
+# gzip of API answers sent in one piece (nen_phan_hoi.py) goes FIRST so it sits innermost; seen from outside the
+# later middlewares, every answer is a stream and none looks like a single piece any more.
+import nen_phan_hoi, bot_shield   # noqa: E401,E402
 app.add_middleware(nen_phan_hoi.NenPhanHoi)
-# No CORS wildcard: the dashboard is same-origin and needs none, and this stops hostile pages from READING the API
-# (writes and CSRF are handled by _csrf_guard below). Security fix: the convenience door for every
-# localhost:<port> origin opens only with NAOTA_DEV_CORS=1. On a machine without a password it let any page served
-# from another local port (a dev server, another app) read the whole API, brain files and chats included; the
-# dashboard, the CLI and plugins never needed it.
-if (os.getenv("NAOTA_DEV_CORS", "") or "").strip().lower() in ("1", "true", "yes", "on"):
-    app.add_middleware(CORSMiddleware,
-                       allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
-                       allow_methods=["*"], allow_headers=["*"])
+# No CORS wildcard: the dashboard is same-origin and needs none, and pages elsewhere must not READ the API (writes
+# and CSRF are _csrf_guard's). The convenience door for every localhost:<port> origin opens only with
+# NAOTA_DEV_CORS=1: on a machine without a password it let any page from another local port (a dev server, another
+# app) read the whole API, brain files and chats included, and the dashboard, the CLI and plugins never needed it.
+_LOCAL_ORIGIN = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
+if (os.getenv("NAOTA_DEV_CORS") or "").strip().lower() in {"1", "true", "yes", "on"}:
+    app.add_middleware(CORSMiddleware, allow_origin_regex=_LOCAL_ORIGIN, allow_methods=["*"], allow_headers=["*"])
 
-# Paths open without signing in. Only the public auth routes (status, login, setup) are listed one by one; the
-# whole /auth prefix must not be public because /auth/disable and /auth/logout need a session.
-# Prefixes END WITH A SLASH, and that matters: the gate below tests `path.startswith(prefix)`, so a bare "/s" would
-# also open /settings, /skills, /sessions, /stt and every other route starting with "s" (test_share_link.py guards
-# exactly this character). The 2026-11-05 audit found "/static" and "/health" written without it; "/health" exposed
-# /health/loop (stack traces, server paths, restart history). The health probe is now an exact path and the static
-# mount keeps its prefix WITH the slash. "/hooks/" is for webhook triggers called by outside systems without a
-# cookie; each hook checks its own secret in webhook_triggers.accept().
-_AUTH_PUBLIC_PREFIX = ("/static/", "/s/", "/hooks/")
-_AUTH_PUBLIC_EXACT = (
-    "/", "/favicon.ico", "/health", "/auth/status", "/auth/login", "/auth/setup",
-    # Crawlers read robots.txt without a session (bot_shield.py).
-    "/robots.txt",
-    # Shown on the sign-in screen before any session; /tls-check is called by Caddy, which cannot sign in. The
-    # mascot picture is the tab icon on the sign-in screen as well.
-    "/brand-logo", "/brand-theme.css", "/tls-check",
-    "/pet-icon",
-    # The sign-in page opened by IP asks whether a verified https link exists; the answers reveal only that link
-    # and a random id.
-    "/domain/auto", "/domain/whoami",
-    # The hub is called by the Claude CLI and Codex with their own bearer hub token, never a cookie; the OAuth
-    # callback is the provider redirecting the browser back.
-    "/hub/mcp", "/connect/oauth/callback",
-    # Webhooks Meta calls without a cookie. WhatsApp's GET is the verify-token handshake; every POST must carry a
-    # valid X-Hub-Signature-256 under a known app secret, checked inside the route (Messenger likewise, against its
-    # accounts' app secrets).
-    "/whatsapp/webhook",
-    "/messenger/webhook",
-    # Facebook returns the browser here after login (the unguessable `state` of an authenticated
-    # /messenger/oauth/start is the check); the privacy page must be reachable for Meta to switch the app to Live.
-    "/messenger/oauth/callback", "/messenger/privacy",
-    # Threads: webhook (signature checked in the route), login callback (state checked) and the two callbacks its
-    # use case requires.
-    "/threads/webhook", "/threads/oauth/callback", "/threads/uninstall", "/threads/delete",
-    # Zalo OA calls without a cookie; the route verifies X-ZEvent-Signature under the OA accounts' secret keys.
-    "/zalo-oa/webhook",
-    # 2026-11-10: naota-zalo on this machine announces a personal Zalo message without a cookie. The route accepts
-    # only direct local requests carrying this process's own bearer (zalo_push.token_ok).
-    "/zalo/push",
-    # Zalo returns the browser here once the OA admin allows the app (OAuth v4); the `state` from an authenticated
-    # /zalo-oa/oauth/start is the check.
-    "/zalo-oa/oauth/callback",
-    # WeChat calls without a cookie: GET checks the URL, POST carries a follower's message, and both are verified
-    # in the route against a signature made with Naota's own token.
-    "/wechat/webhook",
-    # One of the owner's servers asks a Chatbot directly. The route checks the source address and the key of an
-    # internal API channel account itself (channels/api.py); that key opens this path only and an API token does
-    # not open it.
-    "/chatbot-api/v1/turn",
+DASHBOARD_PATH = PROJECT_ROOT / "dashboard"
+_PROCESS_STARTED = time.time()   # when this server process started (the start-up screen, see root())
+# Windows' mimetypes has no .webp, so logos went out as text/plain, and a slim image without /etc/mime.types has no
+# Office types either: /files/raw sent them as application/octet-stream and the browser could not tell what it
+# was saving.
+import mimetypes  # noqa: E402
+_OFFICE = "application/vnd.openxmlformats-officedocument."
+for _mime_type, _suffix in (("image/webp", ".webp"), (_OFFICE + "spreadsheetml.sheet", ".xlsx"),
+                            (_OFFICE + "wordprocessingml.document", ".docx"),
+                            (_OFFICE + "presentationml.presentation", ".pptx")):
+    mimetypes.add_type(_mime_type, _suffix)
+import tinh_gon, static_bundle  # noqa: E401,E402
+import session_assets_scan  # noqa: E402,F401
+
+import app_guards  # noqa: E402
+from app_guards import (  # noqa: E402,F401  (routes and tests read these through main)
+    _AUTH_LOCAL_EXACT, _AUTH_PUBLIC_EXACT, _AUTH_PUBLIC_PREFIX, _bearer, _csrf_guard, _public_path,
+    api_token_ok as _token_ok, router_path as duong_dan_router,
 )
-# Paths a tool on THIS machine may call without the sign-in cookie (an agent's curl, naota_schedule in-process);
-# anything arriving from outside is still refused.
-# - Cancelling or updating a reminder is weaker than creating one, so it gets the same exemption; without it
-#   naota_schedule's cancel and op=update ("move that job to 8am") answered a silent 401 once a password was set.
-#   Deleting outright is left to the dashboard and its session on purpose.
-# - Security: local means made on this machine, not just "client address 127.0.0.1". Cloudflare Tunnel, Tailscale
-#   serve and any nginx/Caddy on a VPS all connect from 127.0.0.1, so the old address-only test let whoever held
-#   the tunnel URL create a reminder (task or script mode, full permission) or push a file to Telegram without
-#   signing in. _auth_guard now asks _local_tool_call(), which also refuses forwarded requests and browser
-#   requests; the in-process callers hit 127.0.0.1 directly without any of those headers.
-_AUTH_LOCAL_EXACT = ("/telegram/send-file", "/reminders", "/reminders/cancel", "/reminders/update")
 
-
-def duong_dan_router(request) -> str:
-    """The path exactly as the router sees it when choosing an endpoint. Every access gate must use this.
-
-    Never decide access from `request.url.path`. Starlette rebuilds the URL as "{scheme}://{Host header}{path}" and
-    parses it again without validating the Host header at all (PYSEC-2026-161), so a "/" inside Host prepends a
-    prefix to url.path while the router still dispatches on scope["path"]:
-
-        GET /agents  +  Host: vps-cua-toi.com/static
-        -> request.url.path == "/static/agents"   (the gate sees a public path)
-        -> the router still runs        /agents   (the real endpoint, sign-in required)
-
-    Measured on this very app, that request returned 200 with the list of assistants instead of 401: a complete
-    bypass of the sign-in on every Naota exposed to the Internet. scope["path"] is what the router uses and ignores
-    Host, so the gate and the endpoint read the same thing.
-    """
-    return request.scope.get("path") or ""
-
-
-def _plugin_route(path: str) -> bool:
-    """Paths that may belong to a plugin's own HTTP routes."""
-    return path.startswith("/ext/") or path.startswith("/.well-known/")
-
-
-def _blocked_by_web_security(verdict):
-    return JSONResponse({"error": verdict[1], "blocked": "web_security"}, status_code=verdict[0])
+# Read when called: the sign-in routes define it further down.
+app_guards.configure(app_guards.GuardDeps(local_tool_call=lambda *a, **k: _local_tool_call(*a, **k)))
+# CSRF first, the sign-in gate second, so the sign-in gate runs before it (see the note above the middlewares).
+app.middleware("http")(_csrf_guard)
 
 
 @app.middleware("http")
-async def _csrf_guard(request: Request, call_next):
-    """Blocks CSRF against localhost and DNS rebinding (web_security.py). Clients without a browser (Claude CLI,
-    Codex, curl send no Origin) and same-origin requests pass untouched.
-
-    Order: a middleware added LATER runs EARLIER (Starlette wraps from the outside in), so _auth_guard actually runs
-    before this one. A new blocking gate placed here does not protect sign-in: a request refused with 401 there never
-    reaches this point."""
-    path = duong_dan_router(request)
-    # Plugin routes that declare `no_cookie` have their cookies stripped by the core before the plugin sees them, so
-    # there is nothing for CSRF to borrow; blocking them would shut out outside servers (OpenAI token exchange,
-    # webhooks).
-    if _plugin_route(path) and plugins_host.http_khong_cookie(path, request.method):
-        return await call_next(request)
-    verdict = web_security.csrf_decision(request.method, request.headers.get("host", ""),
-                                         request.headers.get("origin"), cfgmod.gate_active())
-    if verdict:
-        return _blocked_by_web_security(verdict)
-    # GETs with side effects (running a workflow, approving a write node) need more than Origin: SIDE_EFFECT_GET.
-    verdict = web_security.navigation_decision(path, request.headers.get("sec-fetch-site"))
-    if verdict:
-        return _blocked_by_web_security(verdict)
-    return await call_next(request)
-
-
-def _public_path(request: Request, path: str) -> bool:
-    """Whether a path is reachable without a session while the sign-in gate is active."""
-    if path in _AUTH_PUBLIC_EXACT or any(path.startswith(prefix) for prefix in _AUTH_PUBLIC_PREFIX):
-        return True
-    if path in _AUTH_LOCAL_EXACT and _local_tool_call(request):
-        return True
-    # Zalo's domain check fetches /zalo_verifier<code>.html; the route serves only codes the owner saved and answers
-    # 404 to the rest, so nothing leaks.
-    if path.startswith("/zalo_verifier") and path.endswith(".html") and "/" not in path[1:]:
-        return True
-    # Plugin routes the plugin itself declares public. The plugin list is consulted only under the right prefix, so
-    # ordinary requests never pay for it.
-    return _plugin_route(path) and plugins_host.http_cong_khai(path, request.method)
-
-
-@app.middleware("http")
-async def _auth_guard(request: Request, call_next):
-    """Refuse endpoints that need a sign-in (a password is set, or Naota listens publicly) when there is no session.
-    A public install without a password yet is refused too, forcing an account first (setup_required), so a
-    dashboard driving Claude with full rights is never left open on the Internet."""
+async def _auth_guard(request, call_next):
+    """Without a session, refuse every endpoint that needs one (a password is set, or Naota listens publicly).
+    A public install with no password yet is refused as well, with setup_required, so a dashboard that drives
+    Claude with full rights is never left open. It stays in main.py because tests swap `_token_ok` and
+    `_session_cookie` here; which paths are public is app_guards' business."""
     renewed = ""
     if cfgmod.gate_active():
-        path = duong_dan_router(request)   # never request.url.path, see duong_dan_router
+        path = duong_dan_router(request)   # scope["path"], never request.url.path (app_guards.router_path)
         cookie = request.cookies.get("naota_session", "")
-        if not _public_path(request, path):
-            if not cfgmod.valid_session(cookie):
-                # Non-browser clients (CLI, scripts, cron) have no cookie and use API tokens only (cli-spec). The
-                # token check comes after the cookie one so the dashboard never reads the token file per request.
-                if not _token_ok(request, path):
-                    return JSONResponse({"error": "unauthorized", "auth_required": True,
-                                         "setup_required": not cfgmod.auth_enabled()},
-                                        status_code=401)
-            else:
-                try:
-                    # "Last active" in Account > Security's device list.
-                    cfgmod.touch_session(cookie, security_log.client_ip(request))
-                    # Sliding expiry keeps a session in use alive (renew_session in config.py).
-                    if cfgmod.renew_session(cookie):
-                        renewed = cookie
-                except Exception:  # noqa: BLE001
-                    pass
+        if _public_path(request, path):
+            pass
+        elif not cfgmod.valid_session(cookie):
+            # No cookie: the CLI, scripts and cron use API tokens (cli-spec). The token comes second so the
+            # dashboard never reads the token file on each request.
+            if not _token_ok(request, path):
+                return app_guards.unauthorized()
+        else:
+            with contextlib.suppress(Exception):   # bookkeeping must never cost the request
+                cfgmod.touch_session(cookie, security_log.client_ip(request))   # Account > Security list
+                renewed = cookie if cfgmod.renew_session(cookie) else ""        # the sliding expiry
     response = await call_next(request)
-    # Reissue the 30-day cookie of a renewed session, checked after the call: this request may have been
-    # /auth/logout, which ends the session, and the cookie must not come back then.
+    # The 30-day cookie of a renewed session goes out only if the session survived the call: this request
+    # may have been /auth/logout, and a logged-out cookie must not come back.
     if renewed and cfgmod.valid_session(renewed):
         _session_cookie(response, renewed, request)
     return response
 
 
-def _bearer(request) -> str:
-    header = str(request.headers.get("authorization") or "")
-    if header[:7].lower() != "bearer ":
-        return ""
-    return header[7:].strip()
-
-
-def _token_ok(request, path: str) -> bool:
-    """Whether the request carries an API token valid for `path`.
-
-    A caller address with too many failures is turned away before any hashing, so it cannot keep guessing. No header
-    simply means False: that is a browser not signed in yet, nothing worth logging.
-    """
-    token = _bearer(request)
-    if not token:
-        return False
-    # The real caller behind Cloudflare and local proxies: banning per edge address once locked out everyone who
-    # came through the same edge as a single guesser.
-    caller = security_log.client_ip(request)
-    if cfgmod.token_ip_banned(caller):
-        return False
-    entry = cfgmod.verify_api_token(token, path)
-    if not entry:
-        cfgmod.note_token_failure(caller, token[:12])
-        return False
-    # Routes that keep per-caller state (POST /chat/jobs) need to know which token called.
-    request.state.api_token_id = str(entry.get("id") or "")
-    return True
-
-
-DASHBOARD_PATH = Path(__file__).parent.parent / "dashboard"
-_PROCESS_STARTED = time.time()   # start of this server process (start-up screen, see root())
-# Windows' mimetypes does not know .webp, so StaticFiles would send logos as text/plain. A slim image without
-# /etc/mime.types does not know the Office formats either, and /files/raw then sent them as
-# application/octet-stream, leaving the browser unsure what it was saving.
-import mimetypes
-_OFFICE_TYPE_PREFIX = "application/vnd.openxmlformats-officedocument."
-for _mt, _ext in (("image/webp", ".webp"),
-                  (_OFFICE_TYPE_PREFIX + "spreadsheetml.sheet", ".xlsx"),
-                  (_OFFICE_TYPE_PREFIX + "wordprocessingml.document", ".docx"),
-                  (_OFFICE_TYPE_PREFIX + "presentationml.presentation", ".pptx")):
-    mimetypes.add_type(_mt, _ext)
-import tinh_gon  # noqa: E402
-import static_bundle  # noqa: E402
-import session_assets_scan  # noqa: E402,F401
-
-# Minified scripts and styles are cached on disk across restarts (tinh_gon.set_cache_dir), outside the code tree so
-# an update never ships a stale copy, and keyed by each file's bytes so only changed files are minified again.
-tinh_gon.set_cache_dir(Path(cfgmod.STATE_DIR) / "cache" / "static-min")
-
-
-class _TinhGonStatic(StaticFiles):
-    """StaticFiles that serves the dashboard's .js/.css minified (tinh_gon.py).
-
-    The ETag is the crc32 of the bytes actually sent and 304s compare against it. Last-Modified is not sent, so the
-    browser never revalidates by the source file's date, which says nothing about the minified copy. Everything
-    else (images, json, .min.* files) is served the ordinary way."""
-
-    async def get_response(self, path, scope):
-        bundled = static_bundle.get(str(path).replace("\\", "/"))
-        if bundled is not None:
-            # The startup scripts as one file (static_bundle.py), built by root() and served from memory.
-            body, packed, crc = bundled[0], bundled[1], bundled[2]
-            return self._send(scope, body, packed, crc, "application/javascript")
-        plain = await super().get_response(path, scope)
-        source = getattr(plain, "path", None) if plain.status_code == 200 and tinh_gon.nen_duoc(path) else None
-        if not source:
-            return plain
-        try:
-            # The first serve after a restart minifies in pure Python (1.5 s for every file on a fast CPU, several
-            # seconds on a 1 vCPU VPS), so it runs on a worker thread and /health and other pages keep answering. The
-            # gzip comes from the same cache, made once per file version rather than per request.
-            body, packed, crc = await asyncio.to_thread(tinh_gon.gzip_of, Path(source), path)
-        except OSError:
-            return plain
-        return self._send(scope, body, packed, crc, plain.media_type)
-
-    @staticmethod
-    def _send(scope, data: bytes, gz: bytes, crc: str, media_type: str) -> Response:
-        """A 304 when the ETag matches, otherwise the bytes, pre-gzipped when the browser accepts gzip and it is
-        smaller (the `/static/` gzip middleware leaves a response that already has Content-Encoding alone)."""
-        from starlette.datastructures import Headers as _Headers
-        request_headers = _Headers(scope=scope)
-        etag = f'"{crc}"'
-        if request_headers.get("if-none-match") == etag:
-            return Response(status_code=304, headers={"etag": etag})
-        accepts_gzip = "gzip" in (request_headers.get("accept-encoding") or "").lower()
-        if accepts_gzip and len(gz) < len(data):
-            return Response(gz, media_type=media_type,
-                            headers={"etag": etag, "content-encoding": "gzip", "vary": "Accept-Encoding"})
-        return Response(data, media_type=media_type, headers={"etag": etag, "vary": "Accept-Encoding"})
-
-
-app.mount("/static", _TinhGonStatic(directory=str(DASHBOARD_PATH)), name="static")
+# Minified scripts and styles are cached on disk across restarts, outside the code tree so an update never ships a
+# stale copy, and keyed by each file's bytes so only changed files are minified again (tinh_gon.set_cache_dir).
+tinh_gon.set_cache_dir(Path(cfgmod.STATE_DIR, "cache", "static-min"))
+app.mount("/static", app_guards.MinifiedStaticFiles(directory=str(DASHBOARD_PATH)), name="static")
 
 
 class _NenTinh:
-    """gzip for `/static/` and nothing else.
+    """gzip for `/static/` and for nothing else.
 
-    Why compress: the dashboard loads about 42 js/css files, 1,631 KB raw and 496 KB gzipped (69% less) as measured
-    on this repo, and the slow-after-update complaint came from re-downloading all of it.
+    The Naota dashboard loads about 42 js/css files: 1,631 KB as they are, 496 KB gzipped (69% less) on this repo, and the
+    "slow after an update" complaint was the browser downloading all of it again.
 
-    Why NOT a plain `app.add_middleware(GZipMiddleware)`, the easy mistake: Starlette's GZipMiddleware buffers a
-    streaming response and sends it in one piece. Measured on an SSE stream of 5 chunks 0.3 s apart:
+    Not a plain `app.add_middleware(GZipMiddleware)`, the tempting mistake: Starlette's GZipMiddleware holds a
+    streaming response back and sends it whole. On an SSE stream of 5 chunks 0.3 s apart the chunks arrived at
+    0.01 / 0.31 / 0.61 / 0.91 / 1.21 s uncompressed, while compressed all five chunks arrive together at 1.50 s.
+    Naota has four `text/event-stream` endpoints (chat, terminal, background work), so compressing everything would
+    keep the screen blank until a whole answer is done: a slow page swapped for a much worse bug.
 
-        uncompressed : chunks arrive at 0.01 s / 0.31 s / 0.61 s / 0.91 s / 1.21 s
-        compressed   : all five chunks arrive together at 1.50 s
-
-    Naota has four `text/event-stream` endpoints (chat, terminal, background work); global compression would leave
-    the screen blank until a whole answer is finished, trading a slow page for a much worse bug.
-
-    The gate is the PATH, not the content type, on purpose: `/static/` is never a stream, while any other route
-    might be, including one added tomorrow. Filtering by path makes new routes safe by default; filtering by content
-    type would make them fall into the trap by default.
+    The test is the PATH and not the content type, on purpose. `/static/` is never a stream while any other route
+    may be, one added tomorrow included, so a new route is safe by default here and would fall into the trap by
+    default with a content-type filter.
     """
 
-    def __init__(self, app, minimum_size: int = 1024):
-        self.app = app
-        self._gzip = GZipMiddleware(app, minimum_size=minimum_size)
+    def __init__(self, app, *, minimum_size: int = 1024):
+        self.app, self._gzip = app, GZipMiddleware(app, minimum_size=minimum_size)
 
-    async def __call__(self, scope, receive, send):
-        compress = scope.get("type") == "http" and scope.get("path", "").startswith("/static/")
-        handler = self._gzip if compress else self.app
-        await handler(scope, receive, send)
+    async def __call__(self, scope, receive, send) -> None:
+        static = scope.get("type") == "http" and scope.get("path", "").startswith("/static/")
+        await (self._gzip if static else self.app)(scope, receive, send)
 
 
 app.add_middleware(_NenTinh, minimum_size=1024)
-# WebSocket handshakes get the same Origin/Host rules as HTTP writes (web_security.ws_decision). The http middlewares
-# below never see websocket scopes and the WS routes check a session only when a password is set, so without this a
-# web page could open /ws/terminal on a default local install.
+# A WebSocket handshake gets the Origin/Host rules of an HTTP write (web_security.ws_decision). The http middlewares
+# never see websocket scopes and WS routes check a session only when a password is set, so without this any web page
+# could open /ws/terminal on a default local install.
 app.add_middleware(web_security.WebSocketGuard, gate_active=lambda: cfgmod.gate_active())
+app.middleware("http")(app_guards.static_cache_headers)
 
 
 @app.middleware("http")
-async def _static_cache_headers(request: Request, call_next):
-    """Cache headers for /static/. Assets with ?v= (stamped by root()) are cached for a year as immutable; without
-    them the browser would revalidate ~27 JS/CSS files on every page open. Assets without ?v= keep StaticFiles'
-    ETag revalidation, except the two below that must always be checked."""
-    response = await call_next(request)
-    path = duong_dan_router(request)   # never request.url.path, see duong_dan_router
-    # The freshness checker must not go stale itself: it loads without ?v= and always revalidates. The i18n
-    # dictionaries are fetched without ?v= too (i18n/index.js runs before the version is known); left to heuristic
-    # caching they survive an update, and new code asking for new keys prints raw key names. no-cache = keep a copy
-    # but ask every time (StaticFiles' ETag/304 makes that cheap).
-    always_check = path == "/static/freshness.js" or (path.startswith("/static/i18n/") and path.endswith(".json"))
-    if always_check:
-        response.headers["Cache-Control"] = "no-cache"
-    elif path.startswith("/static/") and request.query_params.get("v"):
-        response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
-    return response
-
-
-@app.middleware("http")
-async def _ngon_ngu_thiet_bi(request: Request, call_next):
-    """Give each request the interface language of the device that sent it (cookie `naota_lang`, set by
-    dashboard/i18n/index.js), so `localefmt.chu()` answers in the language the person is reading.
-
-    Registered late so it runs on the outside (Starlette wraps from the outside in): the CSRF and sign-in gates' error
-    messages come out in the right language too."""
+async def _ngon_ngu_thiet_bi(request, call_next):
+    """Each request carries the interface language of the device that sent it (cookie `naota_lang`, set by
+    dashboard/i18n/index.js), so `localefmt.chu()` speaks the language the person is reading. Added late so it runs
+    outside the CSRF and sign-in gates, whose refusals then come out in that language too."""
     marker = localefmt.dat_ngon_ngu_yeu_cau(request.cookies.get("naota_lang", ""))
     try:
-        return await call_next(request)
+        reply = await call_next(request)
     finally:
         localefmt.bo_ngon_ngu_yeu_cau(marker)
+    return reply
 
 
-@app.middleware("http")
-async def _server_timing(request: Request, call_next):
-    """Adds `Server-Timing: app;dur=<ms>`, Naota's own handling time measured outermost (after every other
-    middleware). Browsers show it in the Network tab's Timing even through Cloudflare, which separates "Naota is
-    slow" from "the proxy is slow" without logging into the server (measured: 5 s through Cloudflare, 0.4 s straight
-    to the VPS). Only a duration, no data, and WebSockets are untouched."""
-    started = time.perf_counter()
-    response = await call_next(request)
-    elapsed_ms = (time.perf_counter() - started) * 1000
-    try:
-        response.headers.append("Server-Timing", f"app;dur={elapsed_ms:.1f}")
-    except Exception:  # noqa: BLE001 - an optional header must never break the response
-        pass
-    return response
-
-
-# Added LAST so it runs FIRST, outermost: X-Robots-Tag noindex on every answer and a 403 for requests that call
-# themselves a crawler, AI agent, SEO tool or scanner, before the CSRF and sign-in gates spend anything on them. A
-# leaked admin link stays out of search results and away from AI; share links (/s/) keep noindex but are never
-# refused. See bot_shield.py.
+app.middleware("http")(app_guards.server_timing)
+# Added LAST so it runs FIRST: X-Robots-Tag noindex on every answer, and 403 for whatever calls itself a crawler, AI
+# agent, SEO tool or scanner, before the CSRF and sign-in gates spend anything on it. A leaked admin link stays out
+# of search results and away from AI; share links (/s/) keep noindex and are never refused (bot_shield.py).
 app.add_middleware(bot_shield.BotShield)
 
-CLAUDE_MD_PATH = Path(__file__).parent.parent / "CLAUDE.md"
-SYSTEM_PROMPT = CLAUDE_MD_PATH.read_text(encoding="utf-8") if CLAUDE_MD_PATH.exists() else None
-
-# Hard ceiling for the prompt kernel (CLAUDE.md), and unlike other caps in the repo it is not to be raised. It used to
-# live in a test with the note "cut for real next time it is hit", and that note was ignored three times in a row
-# (21,479 -> 26,505 -> 30,016 -> 33,600): editing a number is always easier than trimming text. The real brake is
-# that this value must equal KERNEL_MAX_CHARS in tests/python/test_prompt_budget.py, which checks the match, so a
-# raise needs two edits and a written reason in both places.
-# It came down from 33,600 to 29,200 when the plugin, capability-building, attached-file and agent/workflow sections
-# were condensed (their templates already live in the naota-builder skill and the tool descriptions), saving about
-# 1,850 tokens on every turn of every engine. The cap followed so the saving is not quietly refilled; about 600
-# characters remain for typo fixes and clarifications, not for new sections (move one out to a skill or docs/).
+# ---- The prompt kernel, memory and the folders every brain lives in ----
+CLAUDE_MD_PATH = PROJECT_ROOT / "CLAUDE.md"
+SYSTEM_PROMPT = None if not CLAUDE_MD_PATH.exists() else CLAUDE_MD_PATH.read_text(encoding="utf-8")
+# A hard ceiling for the prompt kernel (CLAUDE.md), and unlike the repo's other caps it is not to be raised. As a note
+# in a test ("cut for real next time it is hit") it was raised three times running (21,479 -> 26,505 -> 30,016 ->
+# 33,600), because editing a number is easier than trimming text. Now it must equal KERNEL_MAX_CHARS in
+# tests/python/test_prompt_budget.py, which checks the two match, so raising it takes two edits and a written reason.
+# It went from 33,600 to 29,200 when the plugin, capability-building, attached-file and agent/workflow sections were
+# condensed (their templates live in the naota-builder skill and the tool descriptions), about 1,850 tokens saved on
+# each turn of each engine; the cap followed so the saving is not quietly refilled. The ~600 characters left are for
+# typo fixes and clarifications, not new sections: those go to a skill or docs/.
 PROMPT_KERNEL_MAX_CHARS = 29_200
+# The memory index goes into EVERY chat turn. On a real brain 87 memories made 18,363 characters (about 5.7k
+# tokens), growing with the count with nothing to stop it; this cuts nothing today and turns the slope into a plateau.
+MEMORY_INDEX_MAX = int(os.getenv("NAOTA_MEMORY_INDEX_MAX", "20000"))
 
-# Long-term memory lives INSIDE the chosen brain, so it travels with the brain.
-MEMORY_SEED = (
-    "# Bộ nhớ Naota - Index\n\n"
-    "> Chỉ mục bộ nhớ dài hạn của Naota. Mỗi dòng = 1 ký ức, trỏ tới file trong `facts/`.\n"
-    "> Nội dung file này được nạp vào đầu mỗi câu hỏi để Naota nhớ ngữ cảnh.\n\n"
-    "_(Chưa có ký ức nào. Naota sẽ học dần sau mỗi hội thoại.)_\n"
+import memory_layout  # noqa: E402
+from memory_layout import (  # noqa: E402,F401  (callers and tests use the old names on main)
+    MEMORY_SEED, _MEM_ITEM_RE, atomic_write_text as _atomic_write_text, fit_memory_index as _fit_memory_index,
 )
 
+memory_layout.configure(memory_layout.MemoryLayoutDeps(lambda: MEMORY_INDEX_MAX))   # read when called: tests change it
 
-def _atomic_write_text(path, content: str, encoding: str = "utf-8"):
-    """Replace a file atomically: write a sibling .tmp, fsync it, then os.replace over the target.
+import prompt_assembly  # noqa: E402
+from prompt_assembly import (  # noqa: E402,F401  (callers and tests use the old names on main)
+    PROJECT_FILES_LIET_KE, PROJECT_GHIM_DUOI, PROJECT_GHIM_FILE_MAX, PROJECT_GHIM_TONG_MAX, _STABLE_CLOCK_NOTE,
+    _agent_assets_block, _append_optional, _background_lang_decision, _background_system_prompt, _cold_reason,
+    _lang_turn_text, _memory_index_text, _or, _project_learned_block, _project_team_find, _skill_turn_head,
+    _turn_facts_header, _turn_language, _with_turn_context, asset_missing as _asset_missing,
+    build_adaptive_source_prompt, log_conversation, migrate_reply_lang_to_profile,
+    plan_loaded_skill as _plan_loaded_skill, project_agent_docs as _project_agent_docs,
+    project_agent_edit as _project_agent_edit, project_agent_find as _project_agent_find,
+    project_attach_target as _project_attach_target, project_brain_root as _project_brain_root,
+    project_has_rules as _project_has_rules, project_team_attach as _project_team_attach,
+    prompt_breakdown as do_phan_bo_prompt, same_project_brain as _same_project_brain,
+)
 
-    A plain write_text() interrupted by a crash or power cut leaves a truncated file (loop_config.json,
-    automations.json, memory notes) with broken JSON or frontmatter. Readers of an atomically replaced file see
-    either the old version or the complete new one, never half of it.
-    """
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    scratch = target.with_suffix(target.suffix + ".tmp")
-    try:
-        with open(scratch, "w", encoding=encoding, newline="") as out:
-            out.write(content)
-            out.flush()
-            with contextlib.suppress(OSError):
-                os.fsync(out.fileno())
-        os.replace(scratch, target)
-    except Exception:
-        with contextlib.suppress(Exception):
-            if scratch.exists():
-                scratch.unlink()
-        raise
+# prompt_assembly reads this module's names when it runs, so a name a test swaps here reaches it too.
+prompt_assembly.bind(globals())
 
 
-# The memory folder is lowercase `memory`; a capitalised `Memory` is only the OLD layout.
-_MEM_LINK_HOA_RE = re.compile(r"(?<![\w/])Memory/")
+# ---- What the qualified trial vouches for: these stay defined in main.py ----
+# improvement_trial_dashboard checks that each name below is a plain function compiled from this
+# very file (_VERIFIED_HOST_FUNCTIONS), so they live here and call into prompt_assembly and
+# memory_layout for the rest.
 
 
 def _thu_muc_bo_nho(root: Path) -> Path:
-    """The memory folder of a brain. Read-only: creates and changes nothing.
+    """The memory folder of the brain at `root`. Only looks; creates and changes nothing.
 
-    `memory` is the standard. An unmigrated `Memory` is honoured only when it is the ONLY one, so old brains keep
-    working untouched. This is the single source of the "where does memory live" rule; ask here, do not copy it.
-    """
-    legacy = root / "Memory"
-    current = root / "memory"
-    if legacy.is_dir() and not current.is_dir():
-        return legacy
-    return current
-
-
-def _gop_chi_muc_bo_nho(stray_index: Path, main_index: Path) -> None:
-    """Append the lines of a stray MEMORY.md to the standard one, skipping lines it already has.
-
-    MEMORY.md is the LIST of memories, not a memory, so treating it like any other file (renaming the incoming copy)
-    would leave two separate indexes of which only one reaches the prompt. Links in the moved lines are rewritten
-    from `Memory/` to `memory/` to match where the files went.
-    """
-    incoming_text = stray_index.read_text(encoding="utf-8", errors="replace")
-    incoming = [_MEM_LINK_HOA_RE.sub("memory/", row).rstrip() for row in incoming_text.splitlines()]
-    existing = main_index.read_text(encoding="utf-8", errors="replace") if main_index.exists() else ""
-    known = {row.strip() for row in existing.splitlines()}
-    fresh = [row for row in incoming if row.strip() and row.strip() not in known]
-    if not fresh:
-        return
-    main_index.parent.mkdir(parents=True, exist_ok=True)
-    separator = "\n" if existing and not existing.endswith("\n") else ""
-    with open(main_index, "a", encoding="utf-8") as out:
-        out.write(separator + "\n".join(fresh) + "\n")
-
-
-def _ten_khong_dung_hang(taken: Path) -> Path:
-    """A free name next to `taken`, so an incoming copy is kept without overwriting the existing file."""
-    def named(suffix):
-        return taken.with_name(f"{taken.stem}{suffix}{taken.suffix}")
-
-    for attempt in range(1, 100):
-        candidate = named(" (từ Memory hoa)" if attempt == 1 else f" (từ Memory hoa {attempt})")
-        if not candidate.exists():
-            return candidate
-    return named(f" (từ Memory hoa {int(time.time())})")
-
-
-def _posix_rel(rel) -> str:
-    return str(rel).replace("\\", "/")
-
-
-def _gop_memory_lac_chu_hoa(root: Path, mem: Path) -> None:
-    """Merge a stray capitalised `<root>/Memory` into the standard memory folder, never overwriting a file.
-
-    Why it exists: Linux treats `Memory/` and `memory/` as two different folders (a Mac does not, so tests there
-    never showed it). Naota's own seeded CLAUDE.md and AGENTS.md used to say `Memory/` while every reader used
-    `memory/`; models followed the docs and their memories silently vanished: absent from the per-turn index and
-    from memory_index, and `/brain/migrate` refused to merge because "memory already exists".
-
-    The docs are fixed (CLAUDE.md, SCHEMA_SEED); this heals brains already affected. It is called from
-    `_brain_memory_dir`, the one door every memory read and write goes through, so a brain heals on its next turn.
-    On a name clash BOTH copies are kept: an extra file is easy to tidy, a lost memory cannot be recovered.
-    """
-    stray = root / "Memory"
-    if mem.name == "Memory" or not stray.is_dir():
-        return                      # an old brain with only the capitalised folder is a valid layout
-    try:
-        if stray.samefile(mem):
-            return                  # case-insensitive disk (macOS, Windows): one folder under two names
-    except OSError:
-        return
-    moved, kept_both, problems = [], [], []
-    for loose in sorted(item for item in stray.rglob("*") if item.is_file()):
-        rel = loose.relative_to(stray)
-        try:
-            dest = mem / rel
-            if rel.name == "MEMORY.md":
-                _gop_chi_muc_bo_nho(loose, dest)
-                loose.unlink()
-            elif dest.exists() and dest.read_bytes() == loose.read_bytes():
-                loose.unlink()  # byte-identical duplicate: drop it rather than leave clutter
-            else:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                if dest.exists():
-                    dest = _ten_khong_dung_hang(dest)
-                    kept_both.append(_posix_rel(rel))
-                shutil.move(str(loose), str(dest))
-            moved.append(_posix_rel(rel))
-        except Exception as exc:
-            problems.append(f"{rel}: {exc}")
-    # Remove the emptied sub-folders deepest first, then the stray folder itself.
-    for folder in sorted((item for item in stray.rglob("*") if item.is_dir()), key=lambda item: -len(item.parts)):
-        with contextlib.suppress(OSError):
-            folder.rmdir()
-    try:
-        stray.rmdir()
-    except OSError:
-        problems.append("Memory/ còn file lạ nên giữ nguyên thư mục")
-    if not (moved or problems):
-        return
-    report = f"[memory hoa-thường] {root}: gộp {len(moved)} file từ Memory/ vào {mem.name}/"
-    if kept_both:
-        report += f"; giữ cả hai bản do trùng tên: {kept_both}"
-    if problems:
-        report += f"; lỗi: {problems}"
-    print(report, file=sys.stderr)
+    `memory` is the standard; an unmigrated `Memory` counts only when it is the ONLY one, so an old
+    brain keeps working as it is. This is the one place that decides; call it, never copy it."""
+    capital, lower = root / "Memory", root / "memory"
+    return capital if capital.is_dir() and not lower.is_dir() else lower
 
 
 def _brain_memory_dir(brain: str) -> Path:
-    """The memory folder INSIDE the chosen brain, with its skeleton created and a stray `Memory` healed."""
-    if brain and brain != "brain" and os.path.isdir(brain):
-        root = Path(brain)
-    else:
-        root = _default_brain_dir()
+    """The memory folder INSIDE the chosen brain: its skeleton created, a stray `Memory` folded in."""
+    own_folder = bool(brain) and brain != "brain" and os.path.isdir(brain)
+    root = Path(brain) if own_folder else _default_brain_dir()
     mem = _thu_muc_bo_nho(root)
-    try:
-        _gop_memory_lac_chu_hoa(root, mem)
-    except Exception as exc:
-        print(f"[memory hoa-thường] {exc}", file=sys.stderr)
-    try:
-        for sub in ("facts", "conversations"):
-            (mem / sub).mkdir(parents=True, exist_ok=True)
-        index_file = mem / "MEMORY.md"
-        if not index_file.exists():
-            index_file.write_text(brain_seed_i18n.chon(MEMORY_SEED), encoding="utf-8")
-    except Exception as exc:
-        print(f"[memory dir error] {exc}", file=sys.stderr)
+    with memory_layout.logged_errors("[memory hoa-thường]"):
+        memory_layout.heal_capital_memory(root, mem)
+    with memory_layout.logged_errors("[memory dir error]"):
+        memory_layout.make_skeleton(mem)
     return mem
 
 
-# Ceiling of the memory index loaded into EVERY chat turn. Measured on a real brain: 87 memories = 18,363 characters
-# (about 5.7k tokens), growing linearly with the count and nothing in the way. It cuts nothing today; it turns the
-# slope into a plateau.
-MEMORY_INDEX_MAX = int(os.getenv("NAOTA_MEMORY_INDEX_MAX", "20000"))
-# Older readers of the memory index share the shared formatter's matcher.
-_MEM_ITEM_RE = main_prompt_rendering._MEM_ITEM_RE
+def _liet_ke_tai_lieu(brain: str, files: list, links: list) -> tuple:
+    """Read the pinned rows of a document list and hand everything to the shared pure renderer,
+    which owns the templates. Projects, chats and assistants all list through here.
+
+    Rows are read one by one in their stored order and each may fail on its own (duplicates and
+    reads past the content budget included). Permissions and decoding stay on this production
+    path, outside the protected trial renderer."""
+    texts = [prompt_assembly.pinned_text(brain, row) for row in files[:PROJECT_FILES_LIET_KE]]
+    caps = {"list_max": PROJECT_FILES_LIET_KE, "allowed_suffixes": PROJECT_GHIM_DUOI,
+            "file_max": PROJECT_GHIM_FILE_MAX, "total_max": PROJECT_GHIM_TONG_MAX}
+    return main_attachment_rendering.render_attachment_lists(files, links, texts, **caps)
 
 
-def _fit_memory_index(mem: str, cap: int = None) -> str:
-    """Kept for existing callers; the pure formatter in main_prompt_rendering does the work."""
-    return main_prompt_rendering.fit_memory_index(mem, cap or MEMORY_INDEX_MAX)
+def _asset_target(brain: str, path: str) -> "tuple | None":
+    """(stored path, name, is_dir) of a brain file or folder about to be attached to a project, chat or
+    assistant; None when nothing is there, ValueError outside the allowed area (`_safe_path`).
 
-
-# ---- The PROJECT block of the system prompt ------------------------------------------------------------------------
-# This is what makes a Project change behaviour instead of being a filter label. The block is added to EVERY turn in
-# the project, like CLAUDE.md and MEMORY.md, so these caps are a recurring cost and must stay hard limits.
-PROJECT_FILES_LIET_KE = 15      # files/links listed by name in the prompt
-PROJECT_GHIM_FILE_MAX = 2000    # characters loaded from ONE pinned file
-PROJECT_GHIM_TONG_MAX = 6000    # characters loaded from ALL pinned files of a project together
-
-# Extensions whose content can be loaded as text. Anything else (xlsx, images, pdf, zip) is binary: in a prompt it is
-# noise that costs tokens and makes the model guess.
-PROJECT_GHIM_DUOI = {".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".toml", ".ini",
-                     ".py", ".js", ".ts", ".html", ".css", ".sql", ".sh", ".log"}
-
-
-def _project_block(project_id: str, chi_huong_dan: bool = False) -> str:
-    """The project's instructions and documents for the system prompt, "" when there is nothing.
-
-    `chi_huong_dan=True` keeps the instructions and drops the document list (the Phase 8 saving path). The two are
-    split instead of dropping the whole block: instructions are a behaviour contract ("always answer in English",
-    "avoid blue"), the list is reference data. Without the data the model at worst asks; without the contract the
-    same question in the same project obeys the rules on one turn and not the next, and the owner cannot see why.
-
-    Pinning a file LOADS its content. Listing a "(ghim)" name only reordered the list, while someone pinning a price
-    list expects Naota to KNOW the prices; the caps above leave the token trade-off in the owner's hands.
-    """
-    try:
-        project = get_store().get_project_full(project_id)
-    except Exception:
-        return ""
-    if not project:
-        return ""
-    instructions = main_prompt_rendering.render_project_instructions(
-        project.get("name") or "", project.get("instructions") or "",
-        instructions_max=sessions.PROJECT_INSTRUCTIONS_MAX)
-    files, links = project.get("files") or [], project.get("links") or []
-    if chi_huong_dan or not (files or links):
-        return instructions
-    listed, preloaded = _liet_ke_tai_lieu(project.get("brain") or "brain", files, links)
-    return instructions + main_attachment_rendering.render_project_assets(listed, preloaded)
-
-
-def _project_has_rules(project_id: str) -> bool:
-    """Whether `project_id` is a project with instructions.
-
-    Such a turn must not take the fast path: its capsule carries no project block, so a rule like "start every
-    answer with label X" would hold on one turn and not on the next."""
-    if not project_id:
-        return False
-    try:
-        instructions = (get_store().get_project(project_id) or {}).get("instructions") or ""
-        return bool(instructions.strip())
-    except Exception:  # noqa: BLE001 - a store error means "no known rules", not a failed turn
-        return False
-
-
-def _project_learned_block(project_id: str) -> str:
-    """What Naota has learnt about this chat's project (notes, and what each attached document holds) plus the short
-    invitation to keep learning; "" outside a project.
-
-    Deliberately not part of `build_system_prompt`: the qualified native trial rebuilds that function's output from its
-    own pinned readers (improvement_trial_dashboard.py), which know nothing of the two tables behind this block. Call
-    sites append it next to `_khoi_coding`, like the GitHub block.
-
-    The invitation follows the brain's "remember new things" switch; when it is off nothing new is learnt here either.
-    """
-    if not project_id:
-        return ""
-    try:
-        project = get_store().get_project_full(project_id)
-        if not project:
-            return ""
-        learning_on = memory_control.learning_enabled(_brain_memory_dir(project.get("brain") or "brain"))
-        return project_context.render_learned_block(project, learning=learning_on)
-    except Exception as exc:  # noqa: BLE001 - learnt context is a bonus, never a failed turn
-        print(f"[project learned] {type(exc).__name__}: {exc}", file=sys.stderr)
-        return ""
-
-
-def _same_project_brain(brain, root: str) -> bool:
-    """Whether a stored brain name points at the brain at `root` (project_match). A brain whose folder is gone
-    belongs to nobody."""
-    try:
-        resolved = _project_brain_root(str(brain or "brain"))
-    except Exception:  # noqa: BLE001
-        return False
-    return resolved == root
-
-
-def _project_brain_root(brain: str) -> str:
-    """Canonical root of the brain a project or tool call names, used to decide whose project it is.
-
-    Raises when the folder no longer exists. `_brain_root` would fall back to the default brain, which suits reading a
-    file but not ownership: a deleted brain's project would pass as the default brain's own."""
-    name = (brain or "").strip()
-    if name not in ("", "brain") and not os.path.isdir(name):
-        raise ValueError("brain folder is gone")
-    return str(Path(_brain_root(name)).resolve())
-
-
-def _project_agent_find(root: str, ref: str):
-    """(slug, name) of the brain's assistant named by slug or display name, or None."""
-    wanted = (ref or "").strip()
-    if not wanted:
-        return None
-    path = _agent_md_path(root, wanted)
-    if path is not None:
-        meta = _read_md(path)[0] or {}
-        return path.stem, meta.get("name") or path.stem
-    lowered = wanted.lower()
-    same_name = [agent for agent in agents_index(root, kem_prompt=False)
-                 if str(agent.get("name") or "").strip().lower() == lowered]
-    if len(same_name) != 1:
-        return None
-    only = same_name[0]
-    return only["slug"], only.get("name") or only["slug"]
-
-
-def _project_agent_docs(root: str, slug: str) -> dict:
-    path = _agent_md_path(root, slug)
-    if path is None:
-        return {"files": [], "links": []}
-    return agent_assets.doc(_read_md(path)[0])
-
-
-def _project_agent_edit(root: str, slug: str, change):
-    """Apply `change(meta) -> (new meta, result)` to an assistant's file while holding the agent write lock. The file is
-    rewritten only if the meta object changed. A ValueError from `change` (for example a full list) propagates."""
-    with _AGENT_META_LOCK:
-        path = _agent_md_path(root, slug)
-        if path is None:
-            raise ValueError("trợ lý không còn trong brain")
-        meta, body = _read_md(path)
-        updated, result = change(meta)
-        if updated is not meta:
-            _write_md(path, updated, body)
-        return result
-
-
-def _project_team_find(root: str, ref: str):
-    """The brain's team named by id or by name (any case), or None."""
-    wanted = (ref or "").strip()
-    if not wanted or not _TEAM_API.exists():
-        return None
-    brain_id = _brain_key(root)
-    store = _TEAM_API.teams()
-    by_id = store.get(wanted)
-    if by_id and by_id.get("brain_id") == brain_id:
-        return by_id
-    lowered = wanted.lower()
-    same_name = [team for team in store.list_teams(brain_id, limit=200)
-                 if str(team.get("name") or "").strip().lower() == lowered]
-    return same_name[0] if len(same_name) == 1 else None
-
-
-def _project_team_attach(team, raw: str) -> list:
-    """Attach a file or folder to a team exactly as the team's own panel does (`_team_attach`): a file just dropped into a
-    chat is copied into the team folder, a brain file stays where it is. ValueError outside the brain."""
-    given = (raw or "").strip().replace("\\", "/")
-    if not given:
-        return []
-    brain = team.get("brain_id") or "brain"
-    asked = Path(given)
-    if asked.is_absolute() and Path(STAGING).resolve() in asked.resolve().parents:
-        target = asked.resolve()
-    else:
-        target = asked.resolve() if asked.is_absolute() else _safe_serve_path(brain, given)
-        if Path(_brain_root(brain)).resolve() not in target.parents:
-            raise ValueError(localefmt.chu("Chỉ gắn được file hay thư mục nằm trong brain của nhóm",
-                                           "Only a file or folder inside the team's brain can be attached"))
-    if not target.exists():
-        return []
-    return _team_attach(team, [{"path": str(target), "name": target.name}])
-
-
-def _copy_dropped_file(brain: str, dropped: Path) -> Path:
-    """Copy a file from the chat staging folder into the brain's sources folder (where the drawer's own upload goes)
-    and return the copy. Asking again for the same file (a retry, a second turn) reuses the identical copy instead
-    of piling up name_1, name_2."""
-    folder = Path(_resolve_subfolder(_brain_root(brain), *_THU_MUC_LOGIC["sources"]))
-    clean_name = _sanitize_filename(dropped.name)
-    same = folder / clean_name
-    if same.is_file() and filecmp.cmp(str(dropped), str(same), shallow=False):
-        return same
-    copy = Path(_unique_path(str(folder), clean_name))
-    shutil.copy2(str(dropped), str(copy))
-    return copy
-
-
-def _project_attach_target(brain: str, raw: str):
-    """(stored path, name, is_dir) for a path the MODEL passed to `naota_project op=add_file`, None when nothing is
-    there; ValueError outside the allowed area.
-
-    Paths arrive three ways: relative to the browse ceiling (what the drawer stores), relative to the brain root (what
-    the model reads in chat), or absolute for a file the owner just dropped into the chat box. That staging folder is
-    swept after a few days, so a dropped file is COPIED into the brain's sources first. Everything is stored relative
-    to the browse ceiling.
-
-    Narrower than the drawer by design: the drawer lets the OWNER attach anything under the ceiling (a whole drive on
-    localhost), whereas this is the model acting on whatever it just read, so only files of the project's own brain
-    are accepted.
-    """
-    given = (raw or "").strip().replace("\\", "/")
-    if not given:
-        return None
-    ceiling = _files_root(brain)
-    asked = Path(given)
-    if not asked.is_absolute():
-        target = _safe_serve_path(brain, given)
-        if not target.exists():
-            return None
-    else:
-        target = asked.resolve()
-        if Path(STAGING).resolve() in target.parents:
-            if not target.is_file():
-                return None
-            target = _copy_dropped_file(brain, target).resolve()
-    inside_brain = Path(_brain_root(brain)).resolve() in target.parents
-    under_ceiling = target == ceiling or ceiling in target.parents
-    if not (inside_brain and under_ceiling):
-        raise ValueError(localefmt.chu("Chỉ gắn được file hay thư mục nằm trong brain của project",
-                                       "Only a file or folder inside the project's brain can be attached"))
-    return _asset_target(brain, _files_rel(ceiling, target))
-
-
-def _pinned_text(brain: str, item: dict):
-    """The prepared text of one listed row: a pinned folder's tree, a pinned text file's head, or None."""
-    path = item.get("path") or ""
-    if not item.get("pinned"):
-        return None
-    if path.endswith("/"):
-        return _folder_asset_text(brain, path)
-    if os.path.splitext(path)[1].lower() not in PROJECT_GHIM_DUOI:
-        return None
-    try:
-        # Reading goes through the serving ceiling, as it always has.
-        content = _safe_serve_path(brain, path).read_text(encoding="utf-8", errors="replace")
-    except Exception:
-        return None
-    return main_attachment_rendering.PreparedAttachmentText(content[:PROJECT_GHIM_FILE_MAX], len(content))
-
-
-def _liet_ke_tai_lieu(brain: str, files: list, links: list):
-    """Read the pinned rows of a document list and hand them to the shared pure renderer, which owns the templates.
-
-    Rows are read in their stored order, one by one, each failing on its own (duplicates and reads past the content
-    budget included). Permissions and decoding stay here on the production path, outside the protected trial
-    renderer.
-    """
-    prepared = [_pinned_text(brain, item) for item in files[:PROJECT_FILES_LIET_KE]]
-    return main_attachment_rendering.render_attachment_lists(
-        files, links, prepared, list_max=PROJECT_FILES_LIET_KE, allowed_suffixes=PROJECT_GHIM_DUOI,
-        file_max=PROJECT_GHIM_FILE_MAX, total_max=PROJECT_GHIM_TONG_MAX)
-
-
-def _folder_asset_text(brain: str, path: str):
-    """What a PINNED folder puts in the prompt (2026-11-12): a short tree of its contents, so the model knows the files
-    without listing the folder first. None when the folder is gone (the row then says it cannot be read). The tree is
-    the one a team's working folder shows (team_docs.tree: two levels, capped)."""
-    import team_docs
-    try:
-        folder = _safe_serve_path(brain, path)
-        if not folder.is_dir():
-            return None
-        entries = team_docs.tree(str(folder))
-    except Exception:  # noqa: BLE001 - an unreadable folder becomes a row saying so, never a failed turn
-        return None
-    if entries:
-        summary = ("Thư mục này gồm (hai tầng đầu; mở file bên trong bằng tool đọc file khi cần):\n"
-                   + "\n".join(entries))
-    else:
-        summary = "(thư mục đang trống)"
-    return main_attachment_rendering.PreparedAttachmentText(summary[:PROJECT_GHIM_FILE_MAX], len(summary))
-
-
-def _asset_target(brain: str, path: str):
-    """(stored path, name, is_dir) of a brain file or folder about to be attached to a project, chat or agent, None
-    when nothing is there; ValueError when the path leaves the allowed area (`_safe_path`).
-
-    A folder is stored with ONE trailing "/" (2026-11-12, owner: "chọn được cả thư mục"); that slash is the whole
-    marker, read by the prompt renderer and the dashboard, so no table or frontmatter key had to change. An empty
-    path is refused because it resolves to the browse ceiling itself."""
+    A folder is stored with ONE trailing "/" (2026-11-12, the owner: "chọn được cả thư mục"). That slash
+    is the whole marker, read by the prompt renderer and the dashboard, so no table or frontmatter key
+    had to change. An empty path is refused: it would be the ceiling itself."""
     target = _safe_path(brain, path)
-    rel = (path or "").strip().replace("\\", "/").strip("/")
+    rel = (path or "").replace("\\", "/").strip().strip("/")
     if rel and target.is_dir():
         return f"{rel}/", target.name, True
     if not target.is_file():
@@ -1149,583 +445,175 @@ def _asset_target(brain: str, path: str):
     return path, target.name, False
 
 
-def _asset_missing():
-    message = localefmt.chu("Không tìm thấy file hay thư mục này trong brain", "No such file or folder in this brain")
-    return JSONResponse({"error": message}, status_code=404)
+def _project_block(project_id: str, chi_huong_dan: bool = False) -> str:
+    """A project's instructions and documents for the system prompt; "" when it has none.
+
+    `chi_huong_dan=True` keeps the instructions and drops the document list (the Phase 8 saving path).
+    They are split rather than dropped together: instructions are a contract on behaviour ("always
+    answer in English", "avoid blue"), the list is reference data. Missing data makes the model ask at
+    worst; a missing contract makes the same question in the same project obey the rules on one turn
+    and not the next, with no way for the owner to see why.
+
+    A pinned file's CONTENT is loaded. Marking it "(ghim)" used to just reorder the list, yet whoever
+    pins a price list expects Naota to KNOW the prices; the caps keep the token cost in the owner's
+    hands."""
+    project = _or(None, lambda: get_store().get_project_full(project_id))
+    if not project:
+        return ""
+    head = main_prompt_rendering.render_project_instructions(
+        project.get("name") or "", project.get("instructions") or "",
+        instructions_max=sessions.PROJECT_INSTRUCTIONS_MAX)
+    files, links = project.get("files") or [], project.get("links") or []
+    if chi_huong_dan or not (files or links):
+        return head
+    rows, pinned = _liet_ke_tai_lieu(project.get("brain") or "brain", files, links)
+    return head + main_attachment_rendering.render_project_assets(rows, pinned)
 
 
 def _session_block(session_id: str) -> str:
-    """The documents and links attached to THIS conversation, or "" when it has none.
+    """The documents and links attached to THIS chat, or "".
 
-    Sibling of `_project_block`, with the same token caps: a project covers every chat in its
-    group, this covers a single chat. Without it the attach button would only be a list to look
-    at: someone attaches a price list, asks right away, and Naota answers as if it saw nothing.
-    Pinning loads the content, as it does for projects.
-    """
-    if not session_id:
-        return ""
-    try:
+    The chat-sized sibling of `_project_block`, under the same token caps: a project covers every chat
+    in its group, this covers one. Without it the attach button would only show a list: someone
+    attaches a price list, asks at once, and Naota answers as if it had seen nothing. Pinning loads the
+    content, as it does for projects."""
+    def attached():
         store = get_store()
         row = store.get_session(session_id) or {}
-        # Nothing to list for a chat the store does not know.
-        files = store.list_session_files(session_id) if row else []
-        links = store.list_session_links(session_id) if row else []
-    except Exception:
-        return ""
-    if not (row and (files or links)):
-        return ""
-    listed, preloaded = _liet_ke_tai_lieu(row.get("brain") or "brain", files, links)
-    return main_attachment_rendering.render_session_assets(listed, preloaded)
+        if not row:   # a chat the store does not know has nothing to list
+            return row, [], []
+        return row, store.list_session_files(session_id), store.list_session_links(session_id)
 
-
-def _agent_assets_block(brain: str, meta: dict) -> str:
-    """Documents and links attached to ONE assistant, appended to that assistant's own system prompt.
-
-    The youngest sibling of `_project_block` and `_session_block`, with the same caps (all three use
-    `_liet_ke_tai_lieu`). The scope is "every time this assistant works": its direct chat on the Partners page and
-    every workflow step that calls it. It lives here rather than in build_system_prompt because an assistant has its
-    own prompt and never goes through the owner's CLAUDE.md.
-    """
-    try:
-        attached = agent_assets.doc(meta)
-    except Exception:
+    row, files, links = _or(({}, [], []), attached) if session_id else ({}, [], [])
+    if not row or not (files or links):
         return ""
-    files, links = attached["files"], attached["links"]
-    if not (files or links):
-        return ""
-    listed, preloaded = _liet_ke_tai_lieu(brain, files, links)
-    parts = []
-    if listed:
-        parts.append("\n# === TÀI LIỆU & LINK CỦA BẠN (your documents and links) ===\n"
-                     "The owner attached these for this role, so you count as KNOWING WHERE they are. Still "
-                     "a LIST, not the content: open a file with a file-reading tool when needed; do not "
-                     "guess its content from its name. A link opens only if this turn has a web-browsing tool.\n"
-                     + "\n".join(listed) + "\n")
-    if preloaded:
-        parts.append("\n# === NỘI DUNG FILE ĐÃ GHIM (pinned file content, preloaded: no need to open it again) ==="
-                     + "".join(preloaded) + "\n")
-    # 2026-11-13: one line per document on what it holds, so the right one is opened without opening them all.
-    described, hidden = project_context.asset_lines(files, links)
-    if described:
-        parts.append("\nWhich document holds what (open one when you need the detail):\n" + "\n".join(described) + "\n")
-        if hidden:
-            parts.append(f"({hidden} more descriptions: naota_project op=get)\n")
-    return "".join(parts)
+    rows, pinned = _liet_ke_tai_lieu(row.get("brain") or "brain", files, links)
+    return main_attachment_rendering.render_session_assets(rows, pinned)
 
 
 def _naota_core_block(session_id: str) -> str:
-    """Naota Core's role block when `session_id` is a Naota Core chat, else "". It closes with the name and style the
-    person gave Naota Core in that chat's brain."""
-    try:
-        row = get_store().get_session(session_id) if session_id else None
-    except Exception:
-        row = None
+    """Naota Core's role block for a Naota Core chat, else "". It ends with the name and style the person
+    gave Naota Core in that chat's brain."""
+    row = _or(None, lambda: get_store().get_session(session_id) if session_id else None)
     if not row or not naota_core.is_core_channel(row.get("channel")):
         return ""
     try:
-        brain = str(row.get("brain") or "brain")
-        root = _brain_root(brain)
-        # Documents attached on its card come along, as the same block an agent receives.
-        return naota_core.prompt_block(root) + _agent_assets_block(brain, naota_core.read_core(root)[0])
+        chat_brain = str(row.get("brain") or "brain")
+        root = _brain_root(chat_brain)
+        # The documents attached on its card come too, in the same block an assistant gets.
+        own = naota_core.read_core(root)[0]
+        return naota_core.prompt_block(root) + _agent_assets_block(chat_brain, own)
     except Exception as exc:  # noqa: BLE001 - a broken brain file must not break the turn
         print(f"[naota core block] {type(exc).__name__}: {exc}", file=sys.stderr)
         return naota_core.prompt_block()
 
 
-# A stable prompt carries a pointer to the per-message header instead of the time itself. The wording lives in
-# context_compiler (#1329) so the token-saving path writes exactly the same line.
-_STABLE_CLOCK_NOTE = context_compiler.STABLE_CLOCK_NOTE
+def build_system_prompt(
+        brain: str = "brain", include_memory: bool = True, include_skills: bool = True,
+        lang: "lang_mod.LangDecision | str | None" = None, project_id: str = "", session_id: str = "",
+        stable: bool = False) -> str:
+    """CLAUDE.md, the chosen brain's MEMORY.md and the other blocks, so Naota always has context.
 
+    `stable` leaves out what changes between turns (the clock, today's usage, the latest workflow run),
+    so the text is byte-identical across new chats of one brain. The Claude Code lane sends it as ONE
+    cached block and one changed character made every new chat rewrite about 40k tokens of cache; those
+    facts ride in `_turn_facts_header` instead.
 
-def _cold_reason(cold, rotated=False, lost=False) -> str:
-    """Why a chat turn started cold, as recorded in `engine.first_output`.
-
-    The engine only knows there was no thread to resume ("new_thread"). Main can tell which case it was: the old
-    thread had vanished and the turn was retried ("thread_lost"), Naota rotated a long thread ("thread_rotated"), or
-    the chat is brand new ("new_chat"). Any other engine reason (idle_expired, config_changed, evicted...) passes
-    through unchanged."""
-    if lost:
-        return "thread_lost"
-    reason = str(cold or "unknown")
-    if reason != "new_thread":
-        return reason
-    return "thread_rotated" if rotated else "new_chat"
-
-
-def _with_turn_context(cli, plan, prompt, sysprompt):
-    """Return (prompt, system prompt) for a Claude Code turn with the plan's per-turn context placed where the model
-    reads it (#1329).
-
-    That context (conversation state, recalled memory, the chosen skill) changes with every message. Appended to the
-    system prompt it forced every new chat to rewrite the whole cached block, so it now opens the FIRST message of a
-    thread. A resumed thread already keeps its first turn's system prompt, so later turns never had this context;
-    skipping it there stops the thread from growing every turn. A non-text prompt cannot carry it, and then it goes
-    into that turn's system prompt as before rather than being lost."""
-    if getattr(cli, "session_id", None):
-        return prompt, sysprompt
-    extra = getattr(plan, "turn_context", "")
-    if not extra:
-        return prompt, sysprompt
-    if isinstance(prompt, str):
-        return f"{extra}\n\n{prompt}", sysprompt
-    widened = f"{sysprompt}\n\n{extra}"
-    cli.system_prompt = widened
-    return prompt, widened
-
-
-def _lang_turn_text(message: str) -> str:
-    """Only what the person typed, without the blocks Naota puts ahead of it, for language detection.
-
-    2026-11-15: the dashboard's context blocks are Vietnamese ("[FILE ĐANG MỞ trong trình sửa của Naota: ...]",
-    "[File đính kèm ...]", "[NGỮ CẢNH GIAO DIỆN: ...]"), and a single Vietnamese letter there made `lang.detect` call
-    an English message Vietnamese, dragging the clock line, the skill list and the voice along. When stripping leaves
-    nothing, the original is returned, so a message made only of a block reads as before.
-    """
-    original = str(message or "")
-    stripped = original
-    try:
-        for _attempt in range(4):
-            peeled = share_render.chu_nguoi_go(chat_recall.strip_block(stripped.lstrip()))
-            if peeled == stripped:
-                break
-            stripped = peeled
-    except Exception:  # noqa: BLE001 - detection then works on the raw text
-        stripped = original
-    return stripped or original
-
-
-def _background_lang_decision():
-    """`lang.resolve_background`: work follows the task's own language. Never raises; a broken setting means the
-    same.
-
-    Since 2026-11-15 Settings pins only the interface language; `ui_lang` just picks the language of the clock line
-    and the skill list."""
-    try:
-        locale_cfg = (cfgmod.read_settings() or {}).get("locale") or {}
-    except Exception:  # noqa: BLE001
-        locale_cfg = {}
-    return lang_mod.resolve_background(ui_lang=locale_cfg.get("ui_lang") or "")
-
-
-def migrate_reply_lang_to_profile() -> str:
-    """Move a reply language once pinned in Settings into the person's profile, one time only. Returns the moved
-    language code, or "".
-
-    The owner decided on 2026-11-15 that the language setting is for the interface only; the "Naota replies in"
-    picker went away and nothing reads `locale.reply_lang` for replies any more. Whoever had pinned one still wants
-    it, so it becomes a plain sentence in the profile the model reads each turn ("Always reply to me in English"),
-    exactly where they would write it today. The setting returns to "auto" (improvement trials read that key, so it
-    stays, set to "auto").
-    """
-    try:
-        locale_cfg = (cfgmod.read_settings() or {}).get("locale") or {}
-        code = lang_registry.reply_code(locale_cfg.get("reply_lang") or "")
-        if not code:
-            return ""
-        sentence = f"Always reply to me in {lang_registry.reply_info(code).english}, whatever language I write in."
-        profile = memory_control.read_profile()
-        if sentence not in profile:
-            memory_control.write_profile((profile + "\n" + sentence).strip())
-        cfgmod.update_settings({"locale": {"reply_lang": "auto"}})
-        print(f"[reply_lang] moved the pinned reply language ({code}) into the profile", file=sys.stderr)
-        return code
-    except Exception as exc:  # noqa: BLE001 - never block startup on this
-        print(f"[reply_lang] migration skipped: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return ""
-
-
-def _background_system_prompt(brain: str = "brain") -> str:
-    """System prompt for work that has no chat turn: Kanban tasks, reminders, loops, learning (2026-11-15).
-
-    These used to call `build_system_prompt(brain)` without a language, which means Vietnamese, so an English or
-    Japanese owner received every background report in Vietnamese. They now follow the task's own language.
-    """
-    return build_system_prompt(brain, lang=_background_lang_decision())
-
-
-def _usage_today_line(totals: dict, lang: str) -> str:
-    """One bracketed line on today's token use, in Vietnamese only when the turn is Vietnamese."""
-    tokens_in, tokens_out, turns = totals.get("in", 0), totals.get("out", 0), totals.get("turns", 0)
-    if lang_registry.chuan_hoa(lang) == "vi":
-        return (f"[Mức dùng hôm nay (Naota tự đo, không phải hạn mức gói): {tokens_in:,} token vào + "
-                f"{tokens_out:,} token ra qua {turns} lượt. Chi tiết ở panel 'Mức dùng'.]")
-    return (f"[Usage today (measured by Naota, not the plan's limit): {tokens_in:,} tokens in + "
-            f"{tokens_out:,} tokens out over {turns} turns. Details in the 'Usage' panel.]")
-
-
-def _turn_facts_header(brain: str, session_id: str, lang: str = "", first: bool = True) -> str:
-    """Facts a stable system prompt leaves out, as short lines opening the user message.
-
-    Every turn gets the send time and the dashboard session id (`web:<id>`, which `chat_id`/`owner_chat` need). Only
-    the first turn of a Claude Code thread also gets the latest workflow run and today's usage: a resumed thread
-    keeps its first system prompt, so those were frozen there anyway, and this keeps them as fresh without breaking
-    the shared prompt cache. Never raises; a missing line must not break the turn.
-
-    2026-11-15: the usage line is English unless the turn is Vietnamese, because it sits in the person's message and
-    Vietnamese there pulled English chats toward Vietnamese.
-    """
-    header = []
-    try:
-        header.append(context_compiler.dong_ho_ngan(lang=lang))
-    except Exception:  # noqa: BLE001
-        pass
-    if session_id:
-        header.append(f"[Phiên chat: web:{session_id}]")
-    if not first:
-        return "\n".join(header)
-    try:
-        last_run = _dong_lan_chay_gan_nhat(brain)
-        if last_run:
-            header.append(f"[{last_run}]")
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        totals = usage_store.summary().get("today", {}).get("total", {})
-        if totals.get("in") or totals.get("out"):
-            header.append(_usage_today_line(totals, lang))
-    except Exception:  # noqa: BLE001
-        pass
-    return "\n".join(header)
-
-
-SKILL_TURN_RECENT = 2          # earlier user messages that help rank skills for a short follow-up
-SKILL_TURN_RECENT_CHARS = 600
-
-
-def _recent_user_messages(message: str, history) -> list:
-    """Up to SKILL_TURN_RECENT earlier user messages (newest first, clipped), without this turn's own message."""
-    earlier = list(history or [])
-    if earlier and str(earlier[-1].get("content") or "").strip() == message.strip():
-        earlier.pop()
-    picked = []
-    for item in reversed(earlier):
-        if len(picked) >= SKILL_TURN_RECENT:
-            break
-        content = item.get("content")
-        if item.get("role") == "user" and isinstance(content, str) and content.strip():
-            picked.append(_lang_turn_text(content)[:SKILL_TURN_RECENT_CHARS])
-    return picked
-
-
-def _skill_turn_head(brain: str, session_id: str, message, history=None, *, exclude=(),
-                     overlays: bool = False) -> str:
-    """Skills that may fit this owner turn, with their full descriptions, to open the message the engine receives
-    (skill_finder). "" for an empty message, when nothing fits well enough, or on any error.
-
-    They go at the head of the MESSAGE, never into the system prompt, which is cached (and on Claude Code and Codex
-    stays on the thread from its first turn) while suggestions change every turn. `history` holds the session's
-    stored messages, ending with this turn's; earlier user messages help a short follow-up ("ok, làm tiếp đi").
-    `exclude` names a skill whose body the turn already carries (Phase 8). `overlays` applies the owner's routing
-    descriptions (improvement_routing), on API engines only, like the router."""
-    try:
-        if not (isinstance(message, str) and message.strip()):
-            return ""
-        typed = _lang_turn_text(message)
-        recent = _recent_user_messages(message, history)
-        root = _brain_root(brain)
-        descriptions = None
-        if overlays:
-            try:
-                import improvement_routing
-                descriptions = improvement_routing.main_chat_descriptions(root) or None
-            except Exception:  # noqa: BLE001 - overlays never block a suggestion
-                descriptions = None
-        sid = session_id or ""
-        found = skill_finder.suggest(root, typed, recent, sid, exclude=exclude, descriptions=descriptions)
-        skill_finder.note_suggested(root, sid, [hit.slug for hit in found], typed)
-        return skill_finder.render_suggestions(found)
-    except Exception as exc:  # noqa: BLE001 - suggestions never break a chat turn
-        print(f"[skill_finder] turn head: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return ""
-
-
-def _plan_loaded_skill(plan) -> tuple:
-    """The skill a Phase 8 plan already loaded in full this turn, as an `exclude` tuple for the suggestions."""
-    try:
-        if plan is None or getattr(plan, "action", "") != "use" or not getattr(plan, "skill_applied", False):
-            return ()
-        status = (getattr(plan, "feature_status", None) or {}).get("skill") or {}
-        if status.get("reason") == "selected" and status.get("slug"):
-            return (str(status["slug"]),)
-    except Exception:  # noqa: BLE001
-        pass
-    return ()
-
-
-def _read_memory_index(brain: str) -> str:
-    """The brain's MEMORY.md, or "" when it is missing or unreadable."""
-    index_file = _brain_memory_dir(brain) / "MEMORY.md"
-    try:
-        return index_file.read_text(encoding="utf-8") if index_file.exists() else ""
-    except Exception:
-        return ""
-
-
-def _append_optional(prompt: str, build, *args) -> str:
-    """prompt + build(*args), or prompt unchanged when that block fails to build."""
-    try:
-        return prompt + build(*args)
-    except Exception:
-        return prompt
-
-
-def build_system_prompt(brain: str = "brain", include_memory: bool = True,
-                        include_skills: bool = True,
-                        lang: "lang_mod.LangDecision | str | None" = None,
-                        project_id: str = "", session_id: str = "", stable: bool = False) -> str:
-    """CLAUDE.md plus the chosen brain's MEMORY.md and the other prompt blocks, so Naota always has its context.
-
-    `stable` drops whatever changes between turns (the clock, today's usage, the latest workflow run) so the text is
-    byte-identical across new chats of one brain. The Claude Code lane sends it as ONE cached block, and a single
-    changed character made each new chat rewrite about 40k tokens of cache; those facts travel in
-    `_turn_facts_header` instead.
-
-    `project_id` adds the project's own instructions and file list (`_project_block`); `session_id` adds the
-    documents and links attached to that very conversation (`_session_block`)."""
+    `project_id` adds the project's instructions and file list (`_project_block`), `session_id` the
+    documents and links attached to this very chat (`_session_block`)."""
     prompt = CLAUDE_MD_PATH.read_text(encoding="utf-8") if CLAUDE_MD_PATH.exists() else ""
-    # The language is settled first: the language block at the end needs it, and so does the skill list in the
-    # middle, whose descriptions are matched against what the person just typed and route best in the same language.
-    decided = lang if isinstance(lang, lang_mod.LangDecision) else None
-    lang_code = (decided.lang if decided else lang_registry.chuan_hoa(lang or "")) or lang_registry.MAC_DINH
-    memory = _read_memory_index(brain)
-    # 0.188.0: the person's profile (shared by every brain) goes BEFORE the brain's memory, which wins on conflicts.
-    # #1349: independent of `include_memory`. Token-saving levels build without the memory index to recall memories
-    # selectively, and the profile used to vanish with it, so a rule saved on the Profile page only reached the model
-    # with saving off. It is a behaviour contract (4,000 characters at most), like project instructions.
+    # Language first: the language block at the end needs it, and so does the skill list in the middle,
+    # whose descriptions are matched against what was just typed and route best in it.
+    decided, lang_code = _turn_language(lang)
+    memory = _memory_index_text(brain)
+    # 0.188.0: the person's profile (shared by every brain) comes BEFORE the brain's memory, which wins
+    # on a conflict. #1349: whatever `include_memory` says. Token-saving levels build without the memory
+    # index to recall memories selectively, and the profile used to vanish with it, so a rule saved on
+    # the Profile page reached the model only with saving off. It is a contract on behaviour (4,000
+    # characters at most), like project instructions.
     prompt += memory_control.profile_block()
     if include_memory and memory.strip():
         prompt += main_prompt_rendering.render_memory_block(memory, memory_cap=MEMORY_INDEX_MAX)
-    if not memory_control.learning_enabled(_brain_memory_dir(brain)):
-        prompt += memory_control.LEARNING_OFF_NOTE
-    # Project instructions are rules of conduct, so they sit with CLAUDE.md and memory, before the technical paths.
-    # The session's own documents follow: same kind of content, narrower scope, closer to the question.
+    learning = memory_control.learning_enabled(_brain_memory_dir(brain))
+    prompt += "" if learning else memory_control.LEARNING_OFF_NOTE
+    # Project instructions are rules of conduct and sit with CLAUDE.md and memory, ahead of the
+    # technical paths. The chat's own documents follow: the same kind of text, closer in scope.
     if project_id:
         prompt = _append_optional(prompt, _project_block, project_id)
     if session_id:
         prompt = _append_optional(prompt, _session_block, session_id)
         prompt += _naota_core_block(session_id)
     root = _brain_root(brain)
-    system_sync.ensure_synced(root)   # every brain gets the system skills and loops (once per process, cheap)
-    try:
-        # Mirror skills/ into .claude/skills so Claude forks with cwd=brain (workflow, loop, learn, lint) load a skill
-        # written mid-session natively; a stat-only signature skips unchanged trees (system_sync._mirror_signature).
-        # Deliberately NOT tied to include_skills: that flag only decides whether the router TEXT goes into the
-        # prompt, while the mirror is a disk side effect Claude Code and Codex rely on to find skills. Tying them made
-        # token saving on Claude Code silently switch its native skills off.
+    system_sync.ensure_synced(root)   # system skills and loops in every brain, once per process
+    # skills/ is mirrored to .claude/skills so the Claude forks that run with cwd=brain (workflow, loop,
+    # learn, lint) load a skill written mid-session natively; a stat-only signature skips an unchanged
+    # tree (system_sync._mirror_signature). NOT tied to include_skills: that flag only decides whether
+    # the router TEXT goes in, while Claude Code and Codex find skills through this disk copy. Tying the
+    # two once switched native skills off whenever tokens were being saved.
+    with contextlib.suppress(Exception):
         system_sync.mirror_skills(root)
-    except Exception:
-        pass
-    # Paths of the agentic layer, so Naota can create agents, workflows and loops from chat.
+    # The agentic layer's paths, so agents, workflows and loops can be made from chat.
+    loops = Path(root) / "Naota" / "loops"
     prompt += main_prompt_rendering.render_agentic_paths(
-        root, _agents_dir(brain), _workflows_dir(brain), Path(root) / "Naota" / "loops", _skills_dir(brain))
-    # Resonance (M2): only a turn whose agent has it switched on gets this line and sees naota_goal (A1: decided by
-    # the turn's agent from the host's turn context, not the old brain switch; ordinary chats never get it). CLAUDE.md
-    # has no character budget left, so brains without the feature must not grow by a single word. How the tool is
-    # found depends on the engine: when Claude builds the in-process "naota-plugins" server the hub is told to drop
-    # plugins (X-Naota-No-Plugins) and naota_goal arrives as mcp__naota-plugins__, possibly deferred behind
-    # ToolSearch (not verified), hence "search for it if not loaded". The four-kinds-of-work boundary lives only here
-    # and in naota_goal's description; naota_task's description stays as it was for brains without the feature.
+        root, _agents_dir(brain), _workflows_dir(brain), loops, _skills_dir(brain))
+    # Resonance (M2): only a turn whose agent has it on gets this line and sees naota_goal (A1: decided
+    # by the turn's agent from the host's turn context, not the old brain switch; plain chats never get
+    # it). CLAUDE.md has no characters to spare, so brains without the feature must not grow by one
+    # word. Where the tool shows up depends on the engine: when Claude builds the in-process
+    # "naota-plugins" server, the hub is told to leave plugins out (X-Naota-No-Plugins) and naota_goal
+    # arrives as mcp__naota-plugins__, maybe deferred behind ToolSearch (not verified), hence "search for
+    # it if not loaded". The four-kinds-of-work boundary is written only here and in naota_goal's
+    # description; naota_task's stays as it was.
     if _resonance_turn_enabled(root):
         prompt += "\n- " + _RESONANCE_GOAL_HINT
-    # One scan of the skill tree serves both blocks below (scanning and parsing YAML twice cost ~18ms per turn on a
-    # 30-skill brain); None lets each block scan by itself. It runs even when the router is left out: the
-    # capabilities block only counts skills and names groups, and an empty list would make Naota claim it has no
-    # skills and go recreate existing ones.
+    # One scan of the skill tree feeds both blocks below (two scans with their YAML cost about 18 ms a
+    # turn on a 30-skill brain); None lets each block scan by itself. It runs even when the router is
+    # left out: the capabilities block counts skills and names groups, and an empty list would make
+    # Naota say it has no skills and go recreate them.
     try:
         skills = skill_router.list_skills(root, lang_code)
-    except Exception:
+    except Exception:  # noqa: BLE001 - each block then scans for itself
         skills = None
-    # Live capability index, so every engine knows what Naota has.
-    prompt = _append_optional(prompt, lambda: _naota_capability_summary(brain, skills, with_last_run=not stable))
+    # The live capability index, so every engine knows what Naota has.
+    prompt += _or("", lambda: _naota_capability_summary(brain, skills, with_last_run=not stable))
     if include_skills:
         try:
-            prompt += _skill_router_block(brain, root, skills)   # multi-engine router: the skills and how to call one
-        except Exception:
+            prompt += _skill_router_block(brain, root, skills)   # the skills, and how to call one
+        except Exception:  # noqa: BLE001 - a prompt without the router still answers
             pass
-    # The language block and the clock close the prompt, right where the model starts writing: rules drift less the
-    # closer they are, and weekday names follow the language. The clock line is the same one as the saving path's
-    # capsule (context_compiler.dong_ho), since models have no clock and not every path offers `naota_now`.
+    # The language block and the clock close the prompt, right where the model starts writing: rules
+    # drift less the closer they are, and day names follow the language. The clock line is the saving
+    # path's too (context_compiler.dong_ho): models have no clock and not every path offers `naota_now`.
     clock = _STABLE_CLOCK_NOTE if stable else context_compiler.dong_ho(lang=lang_code)
-    language = lang_mod.khoi_ngon_ngu(decided or lang_mod.LangDecision(lang_code, "default", 1.0, True))
-    prompt += main_prompt_rendering.render_clock_language(clock, language)
-    if stable:
-        return prompt   # usage travels in _turn_facts_header
-    try:
-        # One usage line, so Naota can answer "how many tokens did we use" (details in the Usage panel).
-        prompt += main_prompt_rendering.render_usage_block(usage_store.summary().get("today", {}).get("total", {}))
-    except Exception:
-        pass
+    chosen = decided or lang_mod.LangDecision(lang_code, "default", 1.0, True)
+    prompt += main_prompt_rendering.render_clock_language(clock, lang_mod.khoi_ngon_ngu(chosen))
+    if not stable:   # a stable prompt's usage rides in _turn_facts_header
+        # One line of usage, so "how many tokens did we use" has an answer (the Usage panel).
+        prompt += _or("", lambda: main_prompt_rendering.render_usage_block(
+            usage_store.summary().get("today", {}).get("total", {})))
     return prompt
 
 
-# A block of the system prompt starts with a `# === NAME ===` line. The breakdown below splits on those headings
-# themselves rather than on a list of known blocks: such a list goes stale the day someone adds a block, and the
-# new block would then be silently counted inside the one before it.
-_RE_TIEU_DE_KHOI = re.compile(r"^# === (.+?) ===[ \t]*$", re.M)
+def _env_folder(variable: str, *default: str) -> str:
+    """A folder from the environment, else the given path under the project."""
+    return os.getenv(variable, str(PROJECT_ROOT.joinpath(*default)))
 
 
-def do_phan_bo_prompt(brain: str = "brain") -> dict:
-    """How many characters every chat turn carries in its system prompt, and which block they sit in.
+# Where Naota runs the Claude CLI: the project root unless set, so it sees CLAUDE.md and globally installed MCPs.
+CLAUDE_CWD = _env_folder("CLAUDE_CWD")
+BRAIN_PATH = _env_folder("BRAIN_PATH", "brain")   # the old single brain, read only by the migration
+# The parent of every brain, one sub-folder each: Docker mounts its own /brains (git backup covers it, apart from
+# the /data state), a local install uses <project>/brains, and the default brain is <BRAINS_DIR>/Brain Default.
+# Set through the environment; any brain can still be chosen with `path:`.
+BRAINS_DIR = _env_folder("BRAINS_DIR", "brains")
+# vault/ inside the repo by default, made on first run; OBSIDIAN_VAULT_PATH in .env points at a real vault.
+OBSIDIAN_VAULT_PATH = _env_folder("OBSIDIAN_VAULT_PATH", "vault")
+SOURCES_PATH = _env_folder("SOURCES_PATH", "brain", "01 - Sources")   # files attached in chat (Second Brain sources)
 
-    The prompt goes with every turn of every model, yet it is assembled in about ten places in this file, so nobody
-    sees the total. When a turn is slow or a provider rejects it for size, the first question is "what is biggest";
-    guesses usually blame the kernel (CLAUDE.md) and forget the channel block, which costs about a quarter.
-
-    The real prompt is measured (build_system_prompt plus the dashboard channel block) instead of adding up
-    estimates that drift without warning. Only counts are returned, never text: the prompt holds machine paths,
-    brain names and the owner's memory index.
-    """
-    try:
-        prompt = build_system_prompt(brain)
-    except Exception as exc:   # noqa: BLE001 - one broken brain must not break the diagnostics page
-        return {"loi": type(exc).__name__}
-    try:
-        prompt += channel_context.build_channel_block("dashboard", brain_root=_brain_root(brain))
-    except Exception:
-        pass
-
-    total = len(prompt)
-    starts = [(hit.start(), hit.group(1).strip()) for hit in _RE_TIEU_DE_KHOI.finditer(prompt)]
-    # Whatever comes before the first heading is the kernel (CLAUDE.md): every added block opens with a heading.
-    # It is reported on its own because only the kernel has a ceiling.
-    kernel_len = starts[0][0] if starts else total
-    ends = [pos for pos, _name in starts[1:]] + [total]
-    blocks = [{"ten": name, "ky_tu": end - pos} for (pos, name), end in zip(starts, ends)]
-    blocks.sort(key=lambda block: -block["ky_tu"])
-    for block in blocks:
-        block["phan_tram"] = round(block["ky_tu"] * 100.0 / max(1, total), 1)
-    return {
-        "tong_ky_tu": total,
-        # About 3.5 characters per token for mixed Vietnamese and English, the ruler of test_prompt_budget.py.
-        "tong_token_uoc": int(total / 3.5),
-        "nhan_ky_tu": kernel_len,
-        "tran_nhan": PROMPT_KERNEL_MAX_CHARS,
-        "nhan_con_lai": PROMPT_KERNEL_MAX_CHARS - kernel_len,
-        "khoi": blocks,
-        # What this measurement leaves out, so nobody takes the total for the whole cost of a turn. On a brain with
-        # many MCPs the tool schemas alone outweigh this table.
-        "chua_ke": ["schema tool (MCP Hub)", "lịch sử hội thoại", "câu hỏi của lượt này",
-                    "khối tài liệu project/session (chỉ có khi hội thoại nằm trong project)"],
-    }
-
-
-def build_adaptive_source_prompt(
-    brain: str = "brain",
-    include_memory: bool = False,
-    include_skills: bool = False,
-    *,
-    routing_overlays: bool = False,
-) -> str:
-    """The slim Phase 8 base prompt. Identity, safety and output contracts are already supplied by
-    the Context Compiler.
-
-    Only the sources still waiting for their canary are put back here. CLAUDE.md is left out on
-    purpose: wrapping it would leave lazily loaded memory and skills saving little on turn one.
-    """
-
-    def memory_fallback():
-        try:
-            index_path = _brain_memory_dir(brain) / "MEMORY.md"
-            index_text = index_path.read_text(encoding="utf-8") if index_path.exists() else ""
-        except OSError:
-            index_text = ""
-        return "# Memory fallback\n" + _fit_memory_index(index_text) if index_text.strip() else ""
-
-    def skill_router_block():
-        system_sync.ensure_synced(brain_root)
-        system_sync.mirror_skills(brain_root)
-        skills = skill_router.list_skills(brain_root)
-        # M4: the owner's main-chat routing descriptions apply only when the caller says this turn
-        # runs on an API engine; the CLI engines read .claude/skills by themselves.
-        if routing_overlays:
-            import improvement_routing
-
-            described = improvement_routing.main_chat_descriptions(brain_root)
-            skills = improvement_routing.with_descriptions(skills, described)
-        return _skill_router_block(brain, brain_root, skills)
-
-    brain_root = _brain_root(brain)
-    loop_folder = Path(brain_root) / "Naota" / "loops"
-    file_map = (
-        f"Agent files: {_agents_dir(brain)}/<slug>.md; "
-        f"workflow files: {_workflows_dir(brain)}/<slug>.md; "
-        f"loop files: {loop_folder}/<slug>.md; "
-        f"skill files: {_skills_dir(brain)}/<slug>/SKILL.md."
-    )
-    parts = [
-        "# Naota adaptive source contract",
-        "Brain root: " + str(brain_root),
-        "The MCP Hub and the tool gateway are the source of live capabilities. Call only the "
-        "tools provided; never invent tools, live data or action results.",
-        file_map,
-        # #1349: the owner's profile is always included whatever include_memory says (same as
-        # build_system_prompt), and before the memory fallback so it wins on any conflict.
-        memory_control.profile_block().strip(),
-    ]
-    if include_memory:
-        parts.append(memory_fallback())
-    if include_skills:
-        with contextlib.suppress(Exception):
-            # Any failure here is noted by the Phase 8 status for the caller; a chat with an
-            # empty skill router is better than a chat that breaks.
-            parts.append(skill_router_block())
-    return "\n\n".join(part for part in parts if str(part).strip())
-
-
-# Secret redaction lives in secret_redact.py (shared with the API engines' terminal).
-from secret_redact import redact_secrets as _redact_secrets  # noqa: E402
-
-# Size cap per message in the conversation log. conversations/*.md is what learning re-reads and it is committed to
-# git, so one pasted source or a long report would bloat the log, the learning token bill and the repo. The start
-# and the end are kept (enough context to learn from), the middle is dropped with a note of how much.
-_LOG_MSG_MAX_CHARS = 4000
-_LOG_HEAD_CHARS = 2800
-_LOG_TAIL_CHARS = 1000
-
-
-def _clip_for_log(text: str, max_chars: int = _LOG_MSG_MAX_CHARS) -> str:
-    if not text or len(text) <= max_chars:
-        return text
-    dropped = len(text) - _LOG_HEAD_CHARS - _LOG_TAIL_CHARS
-    note = (f"\n\n[… cắt {dropped} ký tự giữa - giữ {_LOG_HEAD_CHARS} đầu + "
-            f"{_LOG_TAIL_CHARS} cuối / tổng {len(text)} …]\n\n")
-    return text[:_LOG_HEAD_CHARS] + note + text[-_LOG_TAIL_CHARS:]
-
-
-def log_conversation(brain: str, user_msg: str, naota_msg: str):
-    """Append one exchange to the day's conversation log of the brain's memory (raw material for learning)."""
-    try:
-        stamp = localefmt.now()
-        said = _clip_for_log(_redact_secrets(user_msg))
-        answered = _clip_for_log(_redact_secrets(naota_msg))
-        day_file = _brain_memory_dir(brain) / "conversations" / f"{stamp.strftime('%Y-%m-%d')}.md"
-        with open(day_file, "a", encoding="utf-8") as out:
-            out.write(f"\n## {stamp.strftime('%H:%M')}\n**Bạn:** {said}\n\n**Naota:** {answered}\n")
-    except Exception as exc:
-        print(f"[memory log error] {exc}", file=sys.stderr)
-
-
-PROJECT_ROOT = Path(__file__).parent.parent
-# Where the Claude CLI runs: the project root by default, so it sees CLAUDE.md and globally installed MCPs.
-CLAUDE_CWD = os.getenv("CLAUDE_CWD", str(PROJECT_ROOT))
-# Legacy single brain, read only by the migration.
-BRAIN_PATH = os.getenv("BRAIN_PATH", str(PROJECT_ROOT / "brain"))
-# Parent folder of every brain, one sub-folder per brain. Docker mounts /brains on its own (backed up with git,
-# outside the /data state); a local install uses <project>/brains. The default brain is <BRAINS_DIR>/Brain Default.
-# Configured through the environment; any brain can be chosen with `path:`.
-BRAINS_DIR = os.getenv("BRAINS_DIR", str(PROJECT_ROOT / "brains"))
-# Portable default: vault/ inside the repo, made on first run. Point OBSIDIAN_VAULT_PATH in .env at a real vault
-# on a VPS or another machine.
-OBSIDIAN_VAULT_PATH = os.getenv("OBSIDIAN_VAULT_PATH", str(PROJECT_ROOT / "vault"))
-# Files attached in chat land here (sources for the Second Brain).
-SOURCES_PATH = os.getenv("SOURCES_PATH", str(PROJECT_ROOT / "brain" / "01 - Sources"))
-
-# A clean machine must not crash on a missing folder.
-for _p in (BRAINS_DIR, OBSIDIAN_VAULT_PATH):
-    try:
-        Path(_p).mkdir(parents=True, exist_ok=True)
-    except Exception:
-        pass
+# A clean machine must not crash on a folder that is not there yet.
+for _folder in (BRAINS_DIR, OBSIDIAN_VAULT_PATH):
+    with contextlib.suppress(Exception):
+        Path(_folder).mkdir(parents=True, exist_ok=True)
 
 
 # ---- The page, /stop and sign-in: routes/owner_auth.py -----------------------------------------------------------
