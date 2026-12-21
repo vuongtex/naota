@@ -1,149 +1,138 @@
-# Task & Dataview trong note
+# Việc cần làm và Dataview ngay trong note
 
-***Tiếng Việt** · [English](en/19-tasks-and-dataview.md)*
+*Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/19-tasks-and-dataview.md)*
 
-Note trong brain của Naota "sống" hơn hẳn theo kiểu Obsidian: ô checkbox `- [ ]` trong note **bấm được và tự lưu**, còn khối ` ```dataview ` **chạy thật** ngay trong dashboard - hiện danh sách việc, danh sách note, bảng tổng hợp lấy từ toàn bộ brain. Hai tính năng này lấy cảm hứng từ hai plugin nổi tiếng của Obsidian là **Tasks** và **Dataview**, được Naota tự cài lại gọn nhẹ, không cần cài Obsidian hay plugin nào cả.
+Note trong brain của Naota làm được hai việc giống Obsidian:
 
-## 1. Checkbox task bấm được
+- Ô việc `- [ ]` **bấm vào là tick, và tự lưu file**.
+- Khối ` ```dataview ` **chạy truy vấn thật** ngay trên dashboard. Nó vẽ ra danh sách việc, danh sách note, hay một bảng tổng hợp lấy từ cả brain.
 
-### Tính năng là gì
+Ý tưởng lấy từ hai plugin quen thuộc của Obsidian là **Tasks** và **Dataview**. Naota tự viết lại bản gọn. Bạn không cần cài Obsidian, cũng không cần cài plugin nào.
 
-Trong file markdown, một dòng việc viết theo cú pháp chuẩn:
+## Phần 1. Ô việc bấm được
+
+### Viết một việc thế nào
+
+Mỗi việc là một dòng markdown bình thường:
 
 ```markdown
-- [ ] Gọi lại khách hàng A
-- [x] Chốt báo giá lô hàng thép
+- [ ] Gửi hợp đồng cho đối tác B
+- [x] Duyệt mẫu bao bì mới
 ```
 
-Trước đây Naota chỉ hiển thị mấy ô này cho đẹp, muốn tick phải mở chế độ Nguồn sửa tay chữ `[ ]` thành `[x]`. Giờ thì bấm thẳng vào ô vuông là xong: dấu tick hiện ra, chữ gạch ngang, và **file được lưu ngay lập tức** - không cần bấm nút 💾 Lưu.
+Trước kia các ô này chỉ để nhìn. Muốn tick phải mở chế độ Nguồn rồi tự đổi `[ ]` thành `[x]`. Bây giờ chỉ cần bấm vào ô vuông. Dấu tick hiện ra, chữ bị gạch ngang, và **file được lưu luôn**. Không phải bấm nút 💾 Lưu.
 
-### Tick ở đâu
+### Bấm tick được ở những chỗ nào
 
-- **Trang Tệp tin** (nhóm **Bộ não** trên thanh nav trái): mở một file `.md`, để ở chế độ **Sửa** (bản render, mặc định). Bấm checkbox là tick và tự lưu.
-- **Khung sửa file bung ra từ chat** (khi bấm vào link file trong câu trả lời của Naota): y hệt, tick là lưu.
-- **Trong tin nhắn chat**: checkbox chỉ để xem, không bấm được. Lý do: nội dung chat không gắn với file nào để ghi lại.
-- **Trong kết quả khối dataview**: bấm được, ghi thẳng vào file gốc chứa việc đó (xem phần 2).
+| Chỗ | Bấm được không |
+|---|---|
+| **Trang Tệp tin** (nhóm **Bộ não** ở thanh bên trái), mở file `.md` ở chế độ **Sửa** (bản đã render, là chế độ mặc định) | Được, tick xong tự lưu |
+| **Khung sửa file mở ra từ chat** (bấm vào link file trong câu trả lời của Naota) | Được, giống hệt trang Tệp tin |
+| **Tin nhắn trong chat** | Không. Tin chat không gắn với file nào nên không có chỗ để ghi |
+| **Kết quả của khối dataview** | Được. Naota ghi thẳng vào file gốc chứa việc đó (xem Phần 2) |
 
-### Gõ nhanh task với menu gợi ý (kiểu Obsidian, bản gọn)
+### Gõ việc nhanh nhờ menu gợi ý
 
-Trong chế độ **Sửa** của note, Naota có bộ gợi ý giống plugin Tasks của Obsidian nhưng rút gọn cho đỡ ngợp:
+Ở chế độ **Sửa**, Naota có một menu gợi ý giống plugin Tasks, nhưng ít mục hơn cho dễ dùng:
 
-1. Gõ `- [ ]` ở đầu dòng rồi **ấn phím cách** - dòng đó biến ngay thành task thật có checkbox. Đang ở danh sách gạch đầu dòng thì chỉ cần gõ `[ ]` rồi ấn cách.
-2. Đứng ở **cuối dòng task**, ấn phím cách - bung menu 6 mục: 📅 hạn chót, ⏳ ngày dự kiến, 🛫 ngày bắt đầu, và 3 mức ưu tiên ⏫🔼🔽.
-3. Chọn mục ngày - bung tiếp: **Hôm nay / Ngày mai / Cuối tuần / Tuần sau / Chọn ngày…** (mở lịch). Chọn xong Naota chèn thẳng `📅 2026-07-28` vào dòng, đúng chuẩn obsidian-tasks nên mọi khối truy vấn đều hiểu.
+1. Đầu dòng gõ `- [ ]` rồi **bấm phím cách**. Dòng đó thành việc thật, có ô tick. Nếu đang ở trong danh sách gạch đầu dòng thì chỉ cần gõ `[ ]` rồi bấm cách.
+2. Đặt con trỏ ở **cuối dòng việc** rồi bấm phím cách. Menu hiện 6 mục: 📅 hạn chót, ⏳ ngày dự kiến, 🛫 ngày bắt đầu, và 3 mức ưu tiên ⏫🔼🔽.
+3. Chọn một mục ngày thì hiện tiếp: **Hôm nay / Ngày mai / Cuối tuần / Tuần sau / Chọn ngày…** (mục cuối mở lịch). Chọn xong, Naota chèn kiểu `📅 2026-07-28` vào dòng. Cách viết này đúng chuẩn obsidian-tasks, nên khối truy vấn nào cũng đọc được.
 
-Điều khiển bằng mũi tên lên xuống + Enter, hoặc bấm chuột. Esc để đóng, gõ chữ tiếp thì menu tự tắt, không cản trở việc viết.
+Dùng phím mũi tên lên, xuống và Enter, hoặc bấm chuột. Bấm Esc để đóng. Cứ gõ chữ tiếp thì menu tự tắt, không làm vướng lúc viết.
 
-### Ký hiệu ngày và độ ưu tiên (kiểu plugin Tasks)
+### Ký hiệu ngày và mức ưu tiên
 
-Naota hiểu các ký hiệu emoji mà plugin obsidian-tasks dùng, viết ngay trong dòng việc:
+Naota đọc được các emoji mà plugin obsidian-tasks dùng. Bạn viết chúng ngay trong dòng việc:
 
-| Ký hiệu | Ý nghĩa | Ví dụ |
+| Ký hiệu | Nghĩa | Ví dụ |
 |---|---|---|
-| 📅 | Hạn chót (due) | `- [ ] Nộp báo cáo 📅 2026-08-01` |
-| ⏳ | Ngày dự kiến làm | `- [ ] Soạn slide ⏳ 2026-07-30` |
-| 🛫 | Ngày bắt đầu | `- [ ] Chiến dịch Tết 🛫 2026-12-01` |
-| ✅ | Ngày hoàn thành | tự sinh khi tick xong |
-| 🔺 ⏫ 🔼 🔽 ⏬ | Độ ưu tiên từ cao nhất tới thấp nhất | `- [ ] Xử lý khiếu nại ⏫` |
+| 📅 | Hạn chót (due) | `- [ ] Gửi báo giá 📅 2026-08-05` |
+| ⏳ | Ngày định làm | `- [ ] Họp với nhà cung cấp ⏳ 2026-08-02` |
+| 🛫 | Ngày bắt đầu | `- [ ] Mở bán mùa hè 🛫 2026-06-01` |
+| ✅ | Ngày làm xong | Naota tự ghi khi bạn tick |
+| 🔺 ⏫ 🔼 🔽 ⏬ | Ưu tiên, từ cao nhất xuống thấp nhất | `- [ ] Trả lời khách phàn nàn ⏫` |
 
-Hai hành vi tự động giống plugin Tasks:
+Khi tick, Naota làm giống plugin Tasks:
 
-- Việc **có ký hiệu ngày** (📅/⏳/🛫/🔁) khi tick xong sẽ tự được gắn thêm `✅ 2026-07-28` (ngày hôm đó); bỏ tick thì ngày ✅ được gỡ ra.
-- Checklist thường (không có ký hiệu nào) thì tick chỉ đổi `[ ]` thành `[x]`, **không** chèn thêm gì vào chữ của bạn.
+- Việc **có ký hiệu ngày** (📅, ⏳, 🛫 hoặc 🔁): tick xong được thêm `✅ <ngày hôm nay>`, ví dụ `✅ 2026-07-28`. Bỏ tick thì ngày ✅ bị xoá đi.
+- Việc **không có ký hiệu nào** (checklist thường): tick chỉ đổi `[ ]` thành `[x]`. Naota **không** thêm gì vào chữ của bạn.
 
-Việc có 📅 mà đã quá hạn sẽ hiện badge đỏ trong kết quả dataview để đập vào mắt.
+Việc có 📅 mà đã quá hạn sẽ có nhãn đỏ trong kết quả dataview, nhìn là thấy ngay.
 
-## 2. Khối dataview - truy vấn note như cơ sở dữ liệu
+## Phần 2. Khối dataview: hỏi note như hỏi một bảng dữ liệu
 
-### Tính năng là gì
+### Cách dùng
 
-Chèn một khối code với ngôn ngữ `dataview` vào bất kỳ note nào:
-
-````markdown
-```dataview
-TASK WHERE !completed
-```
-````
-
-Khi mở note đó trong Naota (hoặc khi Naota dán khối này vào câu trả lời chat), khối không hiện dưới dạng code nữa mà **chạy truy vấn thật** trên toàn bộ note `.md` của brain đang chọn và vẽ kết quả: danh sách việc chưa xong, gom theo từng file, tick được từng việc.
-
-Ba loại truy vấn:
-
-- `TASK` - liệt kê các dòng việc `- [ ]` / `- [x]`, gom nhóm theo file, có checkbox tick được.
-- `LIST` - liệt kê note (mỗi dòng một link, bấm mở note luôn).
-- `TABLE` - bảng: mỗi hàng một note, cột lấy từ frontmatter hoặc thông tin file.
-
-### Các mệnh đề hỗ trợ
-
-Viết theo thứ tự quen thuộc của Dataview: dòng đầu là loại truy vấn, sau đó tuỳ chọn `FROM`, `WHERE`, `SORT`, `LIMIT`.
-
-**FROM - khoanh vùng lấy dữ liệu:**
+Trong note bất kỳ, chèn một khối code có tên ngôn ngữ là `dataview`, ví dụ:
 
 ````markdown
 ```dataview
-TASK FROM "01 - Daily"
+TASK WHERE !completed SORT due ASC
 ```
 ````
 
-- `"thư mục"` - chỉ lấy note trong thư mục đó (tính cả thư mục con).
-- `#tag` - chỉ lấy note mang tag đó (tag trong frontmatter hoặc `#tag` viết trong bài).
-- Kết hợp: `FROM "05 - Việc" OR #du-an`, `FROM "notes" AND -#luu-tru` (dấu `-` hoặc `!` là loại trừ).
-- Không có `FROM` thì quét cả brain.
+Khi bạn mở note đó trong Naota, hoặc khi Naota đưa khối này vào câu trả lời chat, bạn sẽ không thấy code nữa. Naota **chạy truy vấn thật** trên mọi note `.md` của brain đang chọn rồi vẽ kết quả. Với ví dụ trên là danh sách việc chưa xong, chia theo từng file, việc nào cũng tick được.
 
-**WHERE - lọc theo điều kiện:**
+Có ba kiểu truy vấn:
 
-````markdown
-```dataview
-TASK WHERE !completed AND due <= date(today)
-```
-````
+- `TASK`: liệt kê các dòng việc `- [ ]` và `- [x]`, chia theo file, kèm ô tick.
+- `LIST`: liệt kê note. Mỗi dòng là một link, bấm vào mở note.
+- `TABLE`: vẽ bảng. Mỗi hàng là một note, mỗi cột lấy từ frontmatter hoặc từ thông tin file.
 
-- Với `TASK`, các trường có sẵn: `completed` (đã tick chưa), `text` (nội dung việc), `due`, `scheduled`, `start`, `done` (các ngày dạng `2026-08-01`), `priority` (0 cao nhất, 3 mặc định, 5 thấp nhất), `tags`, `file.name`, `file.folder`.
-- Với `LIST` / `TABLE`, dùng thẳng tên trường frontmatter của note (`status`, `type`...), cùng `tags`, `file.name`, `file.folder`, `file.mtime`.
-- Phép so sánh: `=`, `!=`, `>`, `<`, `>=`, `<=`. Ngày so sánh được vì cùng định dạng `YYYY-MM-DD`.
-- `date(today)`, `date(tomorrow)`, `date(yesterday)`, `date("2026-12-31")`.
-- `contains(text, "khách")` - chuỗi chứa chuỗi; `contains(tags, "#ban-hang")` - mảng chứa phần tử.
-- Kết hợp `AND` / `OR` / `!` / ngoặc `( )` thoải mái.
+### Viết truy vấn
 
-**SORT và LIMIT:**
+Thứ tự giống Dataview. Dòng đầu là kiểu truy vấn. Sau đó, nếu cần, thêm `FROM`, `WHERE`, `SORT`, `LIMIT`.
 
-````markdown
-```dataview
-TASK WHERE !completed SORT due ASC LIMIT 10
-```
-````
+**FROM: chỉ lấy dữ liệu ở một vùng**
 
-- `SORT trường ASC` (tăng dần, mặc định) hoặc `DESC` (giảm dần).
-- `LIMIT n` - lấy tối đa n kết quả.
+- `"thư mục"`: chỉ lấy note trong thư mục đó, gồm cả thư mục con.
+- `#tag`: chỉ lấy note có tag đó. Tag có thể nằm trong frontmatter hoặc viết `#tag` trong bài.
+- Ghép được nhiều điều kiện: `FROM "05 - Việc" OR #du-an`, `FROM "notes" AND -#luu-tru`. Dấu `-` hoặc `!` nghĩa là loại ra.
+- Không ghi `FROM` thì Naota quét cả brain.
 
-**Cột trong TABLE:**
+**WHERE: lọc theo điều kiện**
 
-````markdown
-```dataview
-TABLE status AS "Trạng thái", file.folder AS "Thư mục"
-FROM #du-an
-SORT file.mtime DESC
-```
-````
+- Với `TASK`, có sẵn các trường:
+  - `completed`: đã tick hay chưa;
+  - `text`: chữ của việc;
+  - `due`, `scheduled`, `start`, `done`: các ngày, viết dạng `2026-08-01`;
+  - `priority`: 0 là cao nhất, 3 là mặc định, 5 là thấp nhất;
+  - `tags`, `file.name`, `file.folder`.
+- Với `LIST` và `TABLE`: dùng thẳng tên trường trong frontmatter của note (như `status`, `type`...), cộng thêm `tags`, `file.name`, `file.folder`, `file.mtime`.
+- Phép so sánh: `=`, `!=`, `>`, `<`, `>=`, `<=`. Ngày so sánh được vì đều viết `YYYY-MM-DD`.
+- Hàm ngày: `date(today)`, `date(tomorrow)`, `date(yesterday)`, `date("2026-12-31")`.
+- `contains(text, "khách")` kiểm một chuỗi có chứa chuỗi khác. `contains(tags, "#ban-hang")` kiểm một danh sách có chứa phần tử.
+- Ghép điều kiện bằng `AND`, `OR`, `!` và dấu ngoặc `( )` tuỳ ý.
 
-- Liệt kê cột cách nhau dấu phẩy, `AS "Tên cột"` để đặt tên đẹp.
-- Cột đầu tiên luôn là link tới file; muốn bỏ thì viết `TABLE WITHOUT ID ...`.
+**SORT và LIMIT**
 
-### Tick việc ngay trong kết quả
+- `SORT <trường> ASC` để xếp tăng dần (mặc định), `DESC` để xếp giảm dần.
+- `LIMIT n` để lấy nhiều nhất n kết quả.
 
-Kết quả `TASK` có checkbox y như trong note. Tick một cái là Naota ghi thẳng vào **file gốc** chứa dòng việc đó, kể cả khi bạn đang đứng ở một note tổng hợp khác. Có rào an toàn: nếu file gốc vừa bị sửa (dòng việc không còn đúng chỗ cũ), Naota tự dò lại đúng dòng theo nội dung; dò không chắc chắn thì báo lỗi "File đã thay đổi" và **không ghi bừa** - bạn tải lại trang rồi tick lại là được.
+**Cột của TABLE**
 
-### Ví dụ thực dụng
+- Ghi các cột, cách nhau bằng dấu phẩy. Thêm `AS "Tên cột"` để đặt tên cho dễ đọc.
+- Cột đầu luôn là link tới file. Không muốn có cột này thì viết `TABLE WITHOUT ID ...`.
 
-Việc quá hạn, gấp nhất lên đầu:
+### Tick việc ngay trên kết quả truy vấn
 
-````markdown
-```dataview
-TASK WHERE !completed AND due < date(today) SORT priority ASC
-```
-````
+Kết quả `TASK` có ô tick như trong note. Bạn tick ở đâu, Naota cũng ghi vào **đúng file gốc** chứa dòng việc, kể cả khi bạn đang ở một note tổng hợp khác.
 
-Bảng dự án đang chạy, mới sửa gần đây nhất lên đầu:
+Có lớp bảo vệ: nếu file gốc vừa bị sửa và dòng việc đã dời chỗ, Naota tìm lại dòng đó theo nội dung. Nếu tìm không chắc, Naota báo "File đã thay đổi" và **không ghi bừa**. Bạn tải lại trang rồi tick lại là xong.
+
+### Mấy ví dụ hay dùng
+
+Mỗi truy vấn dưới đây chỉ có một dòng. Bạn đặt nó vào giữa hai dòng ` ```dataview ` và ` ``` ` như ví dụ ở đầu Phần 2.
+
+| Muốn xem | Dòng truy vấn |
+|---|---|
+| Việc trễ hạn, việc gấp nhất đứng đầu | `TASK WHERE !completed AND due < date(today) SORT priority ASC` |
+| Mười việc sắp tới hạn nhất | `TASK WHERE !completed AND due >= date(today) SORT due ASC LIMIT 10` |
+| Việc còn mở trong sổ Daily, tối đa 20 việc | `TASK FROM "01 - Daily" WHERE !completed LIMIT 20` |
+| Các note nói về một khách quen | `LIST WHERE contains(file.name, "Anh Tuấn") OR contains(tags, "#anh-tuan")` |
+
+Truy vấn dài thì xuống dòng cho dễ đọc. Ví dụ bảng các dự án chưa xong, dự án vừa sửa đứng đầu:
 
 ````markdown
 ```dataview
@@ -154,94 +143,79 @@ SORT file.mtime DESC
 ```
 ````
 
-Note nhắc tới một khách hàng:
+### Khối ```tasks: viết theo cách của plugin Tasks
 
-````markdown
-```dataview
-LIST WHERE contains(file.name, "Chị Hoa") OR contains(tags, "#chi-hoa")
-```
-````
-
-Việc của riêng một note/thư mục Daily tuần này:
-
-````markdown
-```dataview
-TASK FROM "01 - Daily" WHERE !completed LIMIT 20
-```
-````
-
-### Khối ```tasks - viết theo ngôn ngữ plugin Tasks
-
-Nếu bạn quen cú pháp của plugin obsidian-tasks thì dùng thẳng, Naota hiểu luôn khối ` ```tasks `:
+Ai quen cú pháp obsidian-tasks thì cứ dùng. Naota đọc được khối ` ```tasks `, ví dụ:
 
 ````markdown
 ```tasks
 not done
-due before today
-sort by due
-limit 20
+due before tomorrow
+sort by priority
+limit 15
 ```
 ````
 
-Mỗi dòng là một điều kiện, các dòng VÀ với nhau (đúng ngữ nghĩa plugin gốc). Các dòng được hỗ trợ:
+Mỗi dòng là một điều kiện. Các dòng cộng với nhau theo kiểu VÀ, đúng như plugin gốc. Naota hiểu các dòng sau:
 
-- `done` / `not done`
-- `due|scheduled|starts|done|created before|after|on <today|tomorrow|yesterday|YYYY-MM-DD>` (viết `due today` cũng được; `happens` được tính xấp xỉ bằng `due`)
-- `has due date` / `no due date` (tương tự cho scheduled/start/done/created)
-- `description includes <chữ>` / `description does not include <chữ>`
-- `path includes <chữ>` / `path does not include <chữ>`
-- `tag includes #x` / `tags do not include #x`
-- `priority is [above|below] high|medium|low|none|highest|lowest`
-- `sort by due|priority|description|path|... [reverse]`, `limit N` / `limit to N tasks`
-- `group by ...`, `hide ...`, `show ...`, `short mode`, `explain` - được bỏ qua im lặng (không ảnh hưởng kết quả)
+- `done` hoặc `not done`;
+- `due|scheduled|starts|done|created before|after|on <today|tomorrow|yesterday|YYYY-MM-DD>`. Viết gọn `due today` cũng được. Riêng `happens` được tính gần đúng như `due`;
+- `has due date` hoặc `no due date`, và tương tự cho scheduled, start, done, created;
+- `description includes <chữ>` hoặc `description does not include <chữ>`;
+- `path includes <chữ>` hoặc `path does not include <chữ>`;
+- `tag includes #x` hoặc `tags do not include #x`;
+- `priority is [above|below] high|medium|low|none|highest|lowest`;
+- `sort by due|priority|description|path|... [reverse]`, và `limit N` hoặc `limit to N tasks`;
+- `group by ...`, `hide ...`, `show ...`, `short mode`, `explain`: Naota lặng lẽ bỏ qua, kết quả không đổi.
 
-Dòng nào chưa hỗ trợ (vd `filter by function`) thì khối hiện cảnh báo ghi rõ dòng bị bỏ qua, các dòng còn lại vẫn chạy bình thường.
+Gặp dòng chưa hiểu (ví dụ `filter by function`), khối hiện cảnh báo nói rõ dòng nào bị bỏ qua. Các dòng khác vẫn chạy.
 
-### Nút "+ Việc" - thêm task chủ động
+### Nút "+ Việc": thêm việc ngay trên khối
 
-Mọi khối ra danh sách việc (` ```tasks ` hoặc `TASK`) đều có nút **+ Việc** ở góc phải đầu khối. Bấm vào là hiện ô nhập nội dung + ô chọn hạn (tuỳ chọn), Enter hoặc bấm Thêm là xong. Việc mới được ghi vào file **`Task Inbox.md`** trong thư mục dashboard của brain, kèm `📅 hạn` nếu bạn chọn ngày, và mọi khối trên trang tự làm mới ngay. Task Inbox là hộp thư việc: thêm nhanh ở đó, lúc rảnh kéo về đúng sổ Daily/Weekly.
+Khối nào ra danh sách việc (` ```tasks ` hoặc `TASK`) cũng có nút **+ Việc** ở góc phải phía trên. Bấm vào sẽ hiện ô gõ nội dung và ô chọn hạn (không bắt buộc). Bấm Enter hoặc nút Thêm là xong.
 
-File này **chỉ được tạo ở lần bạn thêm việc đầu tiên**. Không dùng nút "+ Việc" thì nó không bao giờ xuất hiện, nên thư mục Dashboard không có file rỗng nằm chờ.
+Việc mới được ghi vào file **`Task Inbox.md`** trong thư mục dashboard của brain. Nếu bạn chọn ngày thì có thêm `📅 hạn`. Mọi khối trên trang tự làm mới ngay. Hãy coi Task Inbox như hộp thư việc: ghi nhanh vào đó, lúc rảnh thì chuyển về đúng sổ Daily hoặc Weekly.
 
-Naota **dò** thư mục dashboard chứ không cắm cứng một tên: thư mục cấp 1 nào của brain có tên là `dashboard` (không phân biệt hoa thường, cho phép tiền tố số thứ tự kiểu `00 - Dashboard`, `01 - dashboard`, `02_Dashboard`) thì việc mới rơi vào đó. Brain chưa có thư mục nào khớp thì Naota mới tạo mới với tên `00 - Dashboard`.
+File này **chỉ sinh ra ở lần đầu bạn thêm việc**. Không bao giờ bấm "+ Việc" thì file không có, nên thư mục Dashboard không bị một file rỗng nằm đó.
 
-### Trang Dashboard mặc định
+Naota **tự tìm** thư mục dashboard chứ không cố định một tên. Thư mục cấp 1 nào của brain tên là `dashboard` thì được chọn. Không phân biệt hoa thường, và được có số thứ tự phía trước như `00 - Dashboard`, `01 - dashboard`, `02_Dashboard`. Chỉ khi brain chưa có thư mục nào như vậy, Naota mới tạo `00 - Dashboard`.
 
-Thư mục dashboard nằm trong cấu trúc chuẩn của brain: brain mới được tạo sẵn `00 - Dashboard` kèm một file seed là `Dashboard.md` (các khối tasks: quá hạn, hôm nay, sắp tới, chưa có hạn). Brain cũ thiếu thì banner cấu trúc vault có nút tạo bổ sung. File seed chỉ tạo khi chưa có - bạn sửa gì Naota giữ nguyên.
+### Trang Dashboard có sẵn
 
-`Task Inbox.md` **không** nằm trong bộ seed: nó chỉ mọc ra khi bạn bấm "+ Việc" lần đầu. Brain cũ đang có sẵn file đó mà bạn không dùng thì cứ xoá, Naota không tạo lại.
+Thư mục dashboard thuộc cấu trúc chuẩn của brain. Brain mới có sẵn `00 - Dashboard` và một file mẫu là `Dashboard.md`. File này chứa các khối tasks: việc quá hạn, việc hôm nay, việc sắp tới, việc chưa có hạn. Brain cũ chưa có thì banner cấu trúc vault có nút để tạo thêm. File mẫu chỉ tạo khi chưa có. Bạn sửa gì, Naota giữ nguyên.
 
-### Chưa hỗ trợ gì
+`Task Inbox.md` **không** thuộc bộ file mẫu. Nó chỉ xuất hiện khi bạn bấm "+ Việc" lần đầu. Brain cũ đã có file này mà bạn không dùng thì cứ xoá, Naota sẽ không tạo lại.
 
-Đây là bản "lite", cố tình chỉ phủ phần hay dùng nhất. Chưa có:
+### Những gì chưa có
 
-- `dataviewjs` (khối chạy code JavaScript) - khối sẽ hiện thông báo rõ ràng thay vì im lặng.
-- `FLATTEN`, `GROUP BY` tuỳ ý (TASK vốn đã tự gom theo file), hàm `dur(...)` cộng trừ thời gian.
-- `[[link]]` trong `FROM`.
+Đây là bản gọn, chỉ làm phần người ta dùng nhiều nhất. Hiện chưa có:
 
-Gặp cú pháp chưa hỗ trợ, khối hiện thông báo lỗi kèm nguyên văn truy vấn để bạn sửa, không bao giờ vỡ trang.
+- `dataviewjs` (khối chạy JavaScript). Gặp khối này, Naota hiện thông báo rõ chứ không im lặng.
+- `FLATTEN`, `GROUP BY` tuỳ ý (riêng TASK đã tự chia theo file), và hàm `dur(...)` để cộng trừ thời gian.
+- Viết `[[link]]` sau `FROM`.
 
-### Hiệu năng và giới hạn kỹ thuật
+Viết cú pháp chưa hỗ trợ thì khối hiện lỗi kèm nguyên câu truy vấn để bạn sửa. Trang không bao giờ bị vỡ.
 
-Dataview được thiết kế để vault lớn vẫn mượt, các tầng tiết kiệm tự động:
+### Tốc độ và giới hạn
 
-- **Hâm nóng lúc khởi động**: server tự dựng sẵn chỉ mục cho mọi brain ngay sau khi boot (chạy nền), nên lượt mở dashboard đầu tiên không phải ngồi chờ parse cả vault.
+Dataview được làm để vault lớn vẫn chạy mượt. Naota tự tiết kiệm ở mấy chỗ:
 
-- **Cache tăng dần ở server**: chỉ mục note được giữ trong RAM, mỗi lần gọi chỉ đọc và parse lại đúng những file vừa sửa (so theo thời gian sửa + dung lượng), phần còn lại dùng bản đã có. Vault hàng nghìn note: lần đầu sau khi khởi động server hơi chậm, từ lần hai chỉ còn vài chục ms.
-- **ETag / 304**: không có note nào đổi thì server trả gói rỗng thay vì gửi lại cả cục chỉ mục, trình duyệt dùng lại bản cũ.
-- **Khoanh vùng theo FROM**: truy vấn dùng `FROM "thư mục"` thì chỉ quét đúng nhánh đó thay vì cả brain. Vì vậy **nên viết FROM thư mục cụ thể** khi có thể, ví dụ chỉ quan tâm nhật ký thì `FROM "01 - Daily Log" OR "02 - Weekly Log" OR "03 - Monthly Log" OR "04 - Future Log"` nhanh hơn hẳn quét cả vault. Nhánh `FROM` chỉ có `#tag` thì vẫn phải quét cả brain (tag nằm rải rác mọi nơi).
+- **Chuẩn bị sẵn khi khởi động.** Server bật xong là tự dựng chỉ mục cho mọi brain (chạy nền). Lần đầu mở dashboard không phải chờ đọc cả vault.
+- **Chỉ đọc lại file vừa đổi.** Chỉ mục note nằm trong RAM của server. Mỗi lần gọi, server chỉ đọc lại những file vừa sửa (so thời gian sửa và dung lượng), phần còn lại dùng bản cũ. Vault vài nghìn note thì lần đầu sau khi bật server hơi chậm, các lần sau chỉ mất vài chục ms.
+- **ETag / 304.** Không note nào đổi thì server trả về gói rỗng, trình duyệt dùng lại kết quả cũ.
+- **FROM giúp quét ít hơn.** Truy vấn có `FROM "thư mục"` chỉ quét đúng thư mục đó. Vì vậy **nên ghi FROM một thư mục cụ thể** khi được. Ví dụ chỉ cần sổ nhật ký thì viết `FROM "01 - Daily Log" OR "02 - Weekly Log" OR "03 - Monthly Log" OR "04 - Future Log"`, nhanh hơn nhiều so với quét cả vault. Riêng `FROM` chỉ có `#tag` thì vẫn phải quét cả brain, vì tag nằm rải rác khắp nơi.
 
-Giới hạn còn lại:
+Giới hạn hiện có:
 
-- Chỉ mục tối đa **20.000 note** mỗi brain, bỏ qua file `.md` nặng hơn 1MB và các thư mục ẩn (`.git`, `.obsidian`, `.trash`...).
-- Trình duyệt giữ kết quả khoảng **15 giây** rồi mới hỏi lại server: vừa sửa note xong mà khối chưa cập nhật thì đợi vài giây rồi mở lại note chứa khối. Tick task thì cập nhật ngay, không phải đợi.
-- Task nằm **trong khối code** của note khác không bị nhặt nhầm (ví dụ code mẫu có chứa `- [ ]`).
+- Mỗi brain lập chỉ mục tối đa **20.000 note**. File `.md` nặng hơn 1MB và các thư mục ẩn (`.git`, `.obsidian`, `.trash`...) bị bỏ qua.
+- Trình duyệt giữ kết quả khoảng **15 giây** rồi mới hỏi lại server. Vừa sửa note mà khối chưa đổi thì chờ vài giây rồi mở lại note có khối đó. Tick việc thì cập nhật ngay, không phải chờ.
+- Dòng `- [ ]` nằm **trong khối code** của note khác (ví dụ code mẫu) không bị tính là việc.
 
-## Khắc phục sự cố
+## Gặp trục trặc
 
-- **Bấm checkbox không ăn**: kiểm tra bạn đang ở chế độ **Sửa** (bản render) chứ không phải **Nguồn**; trong chat thì checkbox vốn chỉ để xem. Nếu vẫn không ăn, khả năng server đang chạy bản cũ - cập nhật rồi tải lại trang (Ctrl+Shift+R).
-- **Khối dataview hiện "Đang chạy truy vấn…" mãi**: server chưa có API `/files/mdindex` (bản cũ). Cập nhật Naota rồi khởi động lại server.
-- **Kết quả trống dù chắc chắn có việc**: xem lại `FROM` - tên thư mục phải đúng nguyên văn (có dấu, có số thứ tự, ví dụ `"05 - Việc"` chứ không phải `"Việc"`); tag phải có `#`.
-- **Báo "File đã thay đổi - tải lại rồi tick lại"**: file gốc vừa bị sửa chỗ khác (bởi bạn hoặc bởi Naota). Tải lại trang cho khối chạy lại với dữ liệu mới rồi tick lại.
+- **Bấm ô tick không được.** Xem bạn đang ở chế độ **Sửa** (bản render) hay **Nguồn**. Trong chat thì ô tick vốn chỉ để xem. Nếu vẫn không được, có thể server đang chạy bản cũ: cập nhật rồi tải lại trang (Ctrl+Shift+R).
+- **Khối dataview cứ hiện "Đang chạy truy vấn…".** Server bản cũ chưa có API `/files/mdindex`. Cập nhật Naota rồi khởi động lại server.
+- **Kết quả trống dù chắc chắn có việc.** Xem lại `FROM`. Tên thư mục phải đúng từng chữ, có dấu, có số thứ tự (viết `"05 - Việc"`, đừng viết `"Việc"`). Tag phải có dấu `#`.
+- **Hiện "File đã thay đổi - tải lại rồi tick lại".** File gốc vừa bị sửa ở chỗ khác, do bạn hoặc do Naota. Tải lại trang để khối chạy lại với dữ liệu mới, rồi tick lại.
 
-Xem thêm: [Quản lý tệp tin](05-quan-ly-tep-tin.md) (mở và sửa note), [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md) (cấu trúc brain), [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
+Đọc thêm: [Quản lý tệp tin](05-quan-ly-tep-tin.md) (mở và sửa note), [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md) (cấu trúc brain), [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
