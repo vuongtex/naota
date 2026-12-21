@@ -1,78 +1,52 @@
-# Resource Exhaustion and Availability Hunting
+# Chuyên đề: Làm cạn tài nguyên và làm dừng dịch vụ
 
-#### When to use this file
+## Đọc khi
 
-Reach for this file when untrusted requests, messages, files, tenant state, or agent work can consume CPU, memory, disk, connections, worker slots, paid APIs, or queue capacity, or can deadlock/crash a shared service. This domain distinguishes a source-reviewable availability vulnerability from a general performance issue. Never validate by stressing a shared or live service.
+Repo nhận đầu vào lớn hay phức tạp (file tải lên, JSON, XML, ảnh, nén), dùng regex trên dữ liệu
+người dùng, có hàng đợi, tác vụ nền, giới hạn tốc độ, hạn mức (quota), hay gọi dịch vụ trả tiền.
 
-Use `MEMORY-SAFETY-AND-BINARY.md` for memory-integrity defects and `PROTOCOLS-RPC-AND-MESSAGING.md` for broker delivery logic. A reachable fatal error belongs here for shared impact even when the underlying parser is covered elsewhere.
+## Luật riêng
 
-## Core discipline (include in every agent prompt for this domain)
+- **Không bao giờ** thử làm dừng một dịch vụ thật hay dùng chung. Đo trong hộp cát có giới hạn CPU,
+  bộ nhớ, thời gian, với đầu vào nhỏ đủ thấy tỉ lệ khuếch đại.
+- Chỉ là lỗi khi người quyền thấp (thường là người lạ hay một khách thuê) làm hại **người khác** hay
+  dịch vụ chung, và chi phí của họ nhỏ hơn nhiều so với thiệt hại. Một người làm chậm chính phiên
+  của mình không phải lỗi.
 
-```
-- Require an input-to-cost path, a missing effective bound, and impact on another user, shared service, safety function, or operator-owned spend. Self-limiting work in the requester's own process is not a service vulnerability.
-- A missing rate limit is not enough. Check body/message/file caps, concurrency, queues, deadlines, database constraints, upstream gateways, and per-tenant quotas before calling a path unbounded.
-- Do not run stress, saturation, or production tests. Use asymptotic analysis, small boundary fixtures, mocked paid calls, strict local resource limits, and deterministic cancellation tests.
-- State attacker cost, service work, persistence, scope, and recovery. One bounded input with superlinear or persistent shared effect is materially different from sustained volume.
-- Use `confirmed` for source-visible bounds failures demonstrated safely. Use `needs_validation` when upstream caps, deployed topology, autoscaling, paid quota, or recovery behavior is outside the repository.
-```
+## Chỗ hay hỏng
 
-## Computational amplification attack classes (subagent_type: `general`)
+### Khuếch đại tính toán
+- Regex có lặp lồng nhau (`(a+)+`, `(.*)*`) chạy trên chuỗi người dùng với bộ máy quay lui.
+- Giải nén không giới hạn tỉ lệ (bom nén); XML mở rộng thực thể lồng nhau.
+- Ảnh khai kích thước rất lớn trong đầu file nhưng nhỏ khi tải lên; chuyển đổi tài liệu, video tốn
+  CPU theo tham số người dùng.
+- Băm mật khẩu tốn kém chạy trước khi giới hạn số lần thử; độ dài mật khẩu không giới hạn.
+- Truy vấn không phân trang, sắp xếp hay lọc trên cột không có chỉ mục theo yêu cầu người dùng.
 
-**Superlinear parsing, matching, or evaluation**
-Small accepted input drives catastrophic regex backtracking, nested parsing, recursive validation, symbolic evaluation, graph traversal, template expansion, or adversarial sort/hash behavior. Derive accepted depth/cardinality and complexity, then demonstrate a bounded growth curve locally.
+- Việc tốn kém chạy **trước khi đăng nhập** hay trước khi kiểm quyền: giải mã, giải nén, kiểm chữ
+  ký, đọc cả thân yêu cầu lớn, gọi dịch vụ ngoài. Người lạ gửi một yêu cầu rẻ, máy chủ tốn gấp
+  trăm lần.
+- Người dùng huỷ yêu cầu hay ngắt kết nối mà việc nền vẫn chạy tiếp tới hết, nên gửi rồi huỷ liên
+  tục là chồng chất được việc.
 
-**Decompression and representation amplification**
-Compressed, sparse, nested, aliased, or encoded input expands far beyond the checked transfer or file size. Verify limits after every expansion and across parser stages, including archives, images, fonts, structured documents, and protocol compression tables.
+### Tích tụ tài nguyên
+- Không giới hạn kích thước thân yêu cầu, số trường, độ sâu lồng nhau.
+- Kết nối, luồng, file tạm, bản ghi tạo ra mà không bao giờ dọn; WebSocket không giới hạn số kết nối.
+- Bộ đệm không giới hạn kích thước, khoá do người dùng chọn.
 
-**Database and downstream query amplification**
-A small request creates broad scans, pathological joins, fan-out, unbounded sort/aggregation, or many downstream calls because query depth, filter cardinality, pagination, or expansion fields are not bounded. Confirm authorization does not intentionally permit the same resource scope.
+### Hạn mức và lập lịch
+- Giới hạn tốc độ theo IP lấy từ header máy khách tự đặt; theo tài khoản nhưng tạo tài khoản miễn phí.
+- Một khách thuê đầy hàng đợi chung làm khách khác phải chờ; không có hàng đợi hay hạn mức riêng.
+- Gọi API trả tiền (mô hình AI, SMS, email) theo yêu cầu người lạ mà không giới hạn, làm chủ mất tiền.
 
-## Resource accumulation attack classes (subagent_type: `general`)
+### Lỗi và phục hồi
+- Một tin lỗi làm consumer crash rồi được giao lại mãi (tin độc), chặn cả hàng đợi.
+- Thử lại không có thời gian chờ tăng dần, làm sập dịch vụ phụ khi nó vừa chậm.
+- Ngoại lệ chưa bắt làm sập cả tiến trình phục vụ mọi người thay vì một yêu cầu.
 
-**Unbounded buffering and cardinality**
-Bodies, out-of-order streams, uploads, sessions, unique cache keys, metrics labels, log fields, subscriptions, or pending jobs accumulate without per-item and aggregate limits. Find cleanup and expiration on disconnect, timeout, cancellation, and partial parse.
+## Trước khi báo lỗi
 
-**File descriptor, handle, and temporary-resource leaks**
-Malformed or canceled work misses cleanup and retains sockets, files, database cursors, timers, subprocesses, temporary files, or object references. Confirm the leak repeats through bounded local iterations and affects a shared pool.
-
-**Detached work after cancellation**
-Client timeout, disconnect, canceled job, or failed authorization returns control but leaves database, model, network, or worker work running. Trace cancellation and deadline propagation through every layer.
-
-## Quota and scheduling attack classes (subagent_type: `general`)
-
-**Pre-authentication work imbalance**
-Expensive parsing, key lookup, cryptography, decompression, or external requests happen before authentication and the earliest size/rate gate. Compare minimal requester effort to shared service cost and check upstream limits.
-
-**Quota-accounting scope and reset gaps**
-Accounting uses attacker-influenceable IP, route, tenant, key prefix, task ID, or other dimension, allowing one principal's work to escape its intended budget or consume another principal's allocation. Review integer overflow, distributed races, retries, reconnects, and account switching.
-
-**Worker, pool, and priority starvation**
-Low-priority or attacker-controlled jobs hold shared locks, workers, database pools, event-loop turns, or scheduler priority needed by unrelated users. Require a path that bypasses queue/concurrency fairness or retains a slot beyond its deadline.
-
-## Failure and recovery attack classes (subagent_type: `general`)
-
-**Reachable fatal error or deadlock**
-An untrusted input reaches `panic`, abort, fatal assertion, unhandled exception, process exit, lock cycle, or infinite loop in a shared process. Confirm supervisor scope and whether one worker or the whole service becomes unavailable. A restarted isolated worker may reduce impact but does not erase the defect.
-
-**Retry storm and fail-open amplification**
-Timeouts, dependency errors, partially processed messages, or health-check failures trigger synchronized or unbounded retries without jitter, ceilings, circuit breaking, or deduplication. Verify one bounded failure source can create persistent aggregate work.
-
-**Poison-record and head-of-line blocking**
-One malformed record or message repeatedly fails at the front of a shared queue, partition, startup scan, migration, or recovery loop. Review skip/quarantine policy, offsets, and whether other tenants share the blocked unit.
-
-**Unsafe recovery and capacity rollback**
-A restart, restore, fallback, or cleanup path rebuilds unbounded state, ignores current quotas, or restores the input that immediately repeats failure. Recovery correctness is part of availability.
-
-## Universal moves (apply across the above)
-
-- Build an input-to-resource table: earliest accepted size/cardinality, work before auth, downstream fan-out, persistence, shared pool, limit and cleanup owner, recovery.
-- Compare aggregate limits with per-object limits. Ten thousand valid one-byte items may evade a per-message cap while exhausting tenant-wide or process-wide state.
-- Validate only in an isolated fixture with strict CPU/memory/time limits and small growth points. Mock external and paid calls and stop once the missing bound or cancellation is observable.
-
-## Validation rules (apply before reporting ANY finding here)
-
-1. Name untrusted input, requester work, service amplification or retained resource, shared blast radius, and recovery. Missing limits without concrete shared impact are hardening.
-2. Confirm no source-visible upstream, parser, queue, tenant, or framework bound prevents the path. Unknown deployed controls require `needs_validation`.
-3. For superlinear behavior, establish the accepted complexity and bounded local growth. For leaks, show repeatable retention after cleanup should occur. For fatal paths, identify process/supervisor isolation.
-4. Prioritize by low requester work, unauthenticated reachability, cross-tenant scope, persistence, and poor recovery; do not validate with availability impact.
-5. Return `confirmed` only with safe local proof and meaningful shared effect. Return `needs_validation` with the exact upstream limit, topology, quota, or recovery observation an owner must check.
+- Đo tỉ lệ: đầu vào bao nhiêu byte gây bao nhiêu CPU giây hay bao nhiêu bộ nhớ, trong hộp cát.
+- Chỉ ra ai bị hại (khách thuê khác, cả dịch vụ, ví tiền của chủ) và vì sao kẻ tấn công không bị
+  chặn bởi giới hạn có sẵn.
+- Giới hạn có thể nằm ở proxy hay hạ tầng ngoài repo. Không thấy thì ghi `unproven` cho phần đó.

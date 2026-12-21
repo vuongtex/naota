@@ -815,6 +815,106 @@ _legacy(
     '5988580c8f598e66c5a86aca5bf2d3db04ed38a3087426485b4dd1a92b26bbfa',
 )
 
+_legacy(
+    'skills/security-audit',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    'fae384a2a60a601d89d9efb7ece0eef41a4c3cad37e5e415f2971ecf677360f6',
+)
+_legacy(
+    'skills/security-audit/AI-AND-LLM.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '7335a95c43554eadefcf03ece639291bb0e038c398a179299e3887ffe06bd2ef',
+)
+_legacy(
+    'skills/security-audit/ATTACK-CLASSES.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    'a7ee3ba35d6bf076d0312bbb434f23262947bc5ecc270fc747ebbe3954f28a11',
+)
+_legacy(
+    'skills/security-audit/CLIENT-SIDE.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '613f6b98f86083e045525c5b60154ffdab122bac35f1e05eb17488e6e453370c',
+)
+_legacy(
+    'skills/security-audit/CLOUD-AND-DEPLOYMENT.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '3c80f3088be22345e07b057c056d6ed99fe2b0304f794398964f7ccd5a496ca3',
+)
+_legacy(
+    'skills/security-audit/DATA-ISOLATION-AND-LIFECYCLE.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '307dcb3e24d292715c4a041190e7bb135646a37eb6187619ae01d000a634a4ad',
+)
+_legacy(
+    'skills/security-audit/DESKTOP-MOBILE-AND-LOCAL-IPC.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '58eae8ee0ca6a46611c501ec5a3ab47fdff88dd7db0d8d74789bbf8bb19d8cb2',
+)
+_legacy(
+    'skills/security-audit/HUNTING.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    'bb699b77c80b733c1dd34cd65bc75b4e3f9d158f668e4636757f00c35810526e',
+)
+_legacy(
+    'skills/security-audit/MEMORY-SAFETY-AND-BINARY.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '7c8b0dccfb35315cca2455509674d49632b2fe37e1f3aac16c1a496a7e9924a7',
+)
+_legacy(
+    'skills/security-audit/PROTOCOLS-RPC-AND-MESSAGING.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '8b73816fa5b3697c9c40977f0c836b40f01d6e81929ff2720fe83ce089e9a619',
+)
+_legacy(
+    'skills/security-audit/RECONNAISSANCE.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '5c5f5d02c1f051a4c90ab35c6ce78ab91580bfce275913e56d12801c9a6e3fbe',
+)
+_legacy(
+    'skills/security-audit/report-schema.json',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '6575c9de4a62255699ea052ebf9a49ebfb373a32891bcd89af6f55cc84b35519',
+)
+_legacy(
+    'skills/security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '4326fab5c92a0b4c420a70196254040105cd794026562130b59bf1a6db3e4baa',
+)
+_legacy(
+    'skills/security-audit/SUPPLY-CHAIN-AND-RELEASE.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    'f372e919940e335468ba1ae09f99026c3986a345f7fe26f8068f132e199f52a5',
+)
+_legacy(
+    'skills/security-audit/validate-coverage-ledger.cjs',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '2eb280bd2e33c002916f86db9b29f9edfedb6454e5db973c766290465b868ac8',
+)
+_legacy(
+    'skills/security-audit/validate-coverage-ledger.test.cjs',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    'cfb9df26b03469a4279a70e7664a2a5434dd6f8c2c204e91f9b0aeb9dd71e648',
+)
+_legacy(
+    'skills/security-audit/validate-findings.cjs',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    'e85f232e36bfac0f866f244da50376692d6b45c690beadcb00608b0e6c8b5283',
+)
+_legacy(
+    'skills/security-audit/validate-findings.test.cjs',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    'b92001117a92c4161d43777a0ba2fa182a8a4d97f2304cc8c0cee5331497b73b',
+)
+_legacy(
+    'skills/security-audit/VALIDATION-AND-REPORTING.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    'b963a4f25986c5dc2b0c66068f4f0f537749e06b2a5c22788f987c0025511091',
+)
+_legacy(
+    'skills/security-audit/WEB-PROTOCOL-AND-AUTH.md',
+    # before the g6 rewrite in NAOTA's own words (December 2026)
+    '4f3066dffa23c5635859187be9b96c32f2aff29a688186b91ff0c63e47d62b5c',
+)
 
 if __name__ == '__main__' and '--hash' in sys.argv:
     # Print the normalised hashes of the CURRENT system files; run it before editing one so

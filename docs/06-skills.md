@@ -80,7 +80,7 @@ Skill chia làm hai loại.
 - `lint-wiki`: rà soát sức khoẻ wiki, trả về danh sách vấn đề.
 - `notes`: lưu nguyên văn tin nhắn hiện tại vào `sources/` (kèm ảnh), tự chắt lên wiki nếu note đáng giữ.
 - `html-to-webcake`: chuyển một trang HTML thành file `.pke` mở được trong trình dựng trang Webcake.
-- `security-audit`: rà soát bảo mật mã nguồn theo quy trình của Cloudflare: tìm lỗ hổng có bằng chứng, kiểm lại độc lập, báo cáo kèm cách sửa.
+- `security-audit`: kiểm bảo mật mã nguồn: tìm lỗ hổng có bằng chứng, một tác tử khác kiểm lại từng lỗi, báo cáo kèm cách sửa.
 
 Bản gốc của các skill này nằm trong thư mục cài đặt của app, không nằm trong brain. Vì vậy chúng **có ở mọi brain** và **tự cập nhật khi bạn cập nhật NAOTA**. Dashboard không cho xoá loại này (lỡ xoá file bằng tay thì lần khởi động sau tự cài lại). Muốn ngừng dùng thì **tắt** như skill thường. Trạng thái tắt được giữ qua mọi lần cập nhật.
 
