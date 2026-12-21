@@ -421,9 +421,9 @@ class ComposeProtocolTests(unittest.TestCase):
         # The whole method text is pinned: any change to what the composer reads must be made on
         # purpose and land here with the new digest.
         digests = {
-            'first_and_last': 'bce3c8708ef032db45db228c202e8c3e4f6d422f87329c980ea07f1a57438924',
-            'middle': '27094a2e33220167ba53ec20e2e30de094bae2cc7e7adee7c53e1e969d0ebefd',
-            'focused': '441cb85a73d52a0389bc9e3183caeca308c49773fae84774c26f93fff5f14cba',
+            'first_and_last': '24c02f03044fba70d814aa2258f4c77352ac54adfe35cba30f20326070b3a4a0',
+            'middle': '4fadb96396093ed3a58a0f768b403e61360e99066d3a9dad37f1822a0f7c333d',
+            'focused': '875e71b388ae930072606de9bd1f47ef79ee71a72f0dacc7ef16cb77f02b7658',
         }
         rendered = {'first_and_last': first_and_last, 'middle': middle, 'focused': focused}
         for name, text in rendered.items():
