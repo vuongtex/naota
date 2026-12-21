@@ -5,9 +5,9 @@ tells main.py to fall back to the catalog. Around the readers sit the pieces the
 when a list comes back empty: a sentence telling the owner what to fix, and the catalog kept in
 settings.json for the day the network or a sign-in is down.
 
-main.py keeps the entry points that tests replace (`provider_models_index` and
-`_fetch_provider_models`) together with the in-memory cache, and reaches the readers through
-LIVE_READERS and read_muse_models.
+The list one card shows (`models_index`, with its in-memory cache) lives here too. main.py
+re-exports it as `provider_models_index`, and the reader it calls goes through
+`ModelIndexDeps`, because tests replace `_fetch_provider_models` on main.
 
 Routes: GET /openrouter/models and GET /provider/models.
 """
@@ -679,6 +679,120 @@ def why_no_models(provider: str, m: dict, cause: str = '') -> str:
 def gateway_base(mcfg, provider) -> str:
     """The Base URL saved in the old single field of a gateway card ("" when unset)."""
     return mcfg.get(adv_keys._SPEC[provider]['legacy'] + '_base') or ''
+
+
+# ---- The model list one card shows (GET /provider/models, Telegram's model menu) ----
+
+# provider -> {'ids': [...], 'ts': float, 'account': str}. main.py re-exports this very dict as
+# _PROV_MODELS_CACHE, and the Models page and tests clear entries there.
+MODELS_CACHE = {}
+
+
+class ModelIndexDeps(NamedTuple):
+    """The reader `models_index` calls; main.py's `_fetch_provider_models`, which tests replace."""
+
+    fetch_models: Callable[[str, dict], Awaitable[list | None]]
+
+
+_index_deps: ModelIndexDeps | None = None
+
+
+def configure_index(deps: ModelIndexDeps) -> None:
+    """Called once by main.py, after the register call above it."""
+    global _index_deps
+    _index_deps = deps
+
+
+async def fetch_provider_models(provider, m):
+    """Ids read live from the provider's API, or None: the caller then shows the catalog."""
+    if provider == muse.PROVIDER:
+        return await read_muse_models(m)
+    reader = LIVE_READERS.get(provider)
+    return None if reader is None else await reader(m)
+
+
+def merge_in_order(*lists):
+    """One list from several: empty items and repeats dropped, first appearance wins."""
+    seen = {}
+    for part in lists:
+        for item in part or []:
+            if item:
+                seen.setdefault(item, None)
+    return list(seen)
+
+
+def _plan_account(mcfg, provider) -> str:
+    """The plan account whose list this is. The ChatGPT and Antigravity lists belong to one
+    account each, so a list read under another account is not reused after the owner switches
+    or an account rests out of quota. Every other provider answers ''."""
+    if provider in ('openai-oauth', 'antigravity-cli'):
+        return plan_accounts.current(mcfg, provider)
+    return ''
+
+
+def _fresh_cache(provider, account, now):
+    """The cached ids when they are recent, not empty and read under the same account."""
+    entry = MODELS_CACHE.get(provider)
+    if not entry or now - entry['ts'] >= MODEL_LIST_TTL_S or not entry.get('ids'):
+        return None
+    return entry['ids'] if entry.get('account', '') == account else None
+
+
+async def _read_live(provider, mcfg):
+    """(ids, failure, cause): the ids or None, the raw error text, and the short reason."""
+    try:
+        return await _index_deps.fetch_models(provider, mcfg), None, ''
+    except NoModelListError as exc:
+        return None, None, str(exc)
+    except Exception as exc:
+        code = getattr(getattr(exc, 'response', None), 'status_code', 0)
+        return None, f'{type(exc).__name__}: {exc}', f'HTTP {code}' if code else type(exc).__name__
+
+
+async def models_index(provider: str, refresh: bool = False) -> dict:
+    """The body of GET /provider/models, which Telegram's model menu reads as well."""
+    cfg = config.read_settings()
+    mcfg = cfg.get('model', {})
+    card = _deps.provider_def(provider) or {}
+    saved = (mcfg.get('catalog', {}) or {}).get(card.get('catalog_key', '')) or []
+    # The fallback JOINS the shipped defaults with the remembered catalog. `remember_catalog`
+    # stores the live list in settings.json, where config._deep_merge replaces lists instead of
+    # joining them; letting the stored list win kept a model added to config.py away from that
+    # owner for good ("upgraded Naota, still no new model"). A retired model left in costs one
+    # wrong pick at worst, a new one that never shows needs settings.json edited by hand.
+    fallback = merge_in_order(card.get('default_models', []), saved)
+    now = time.time()
+    account = _plan_account(mcfg, provider)
+    if not refresh:
+        cached = _fresh_cache(provider, account, now)
+        if cached:
+            return {'models': cached, 'live': True, 'cached': True}
+
+    gateway = provider in adv_keys.PROVIDERS
+    asked_base = gateway_base(mcfg, provider) if gateway else ''
+    ids, failure, cause = await _read_live(provider, mcfg)
+
+    def keep(listed):
+        MODELS_CACHE[provider] = {'ids': listed, 'ts': now, 'account': account}
+        remember_catalog(cfg, card, listed)
+
+    if not gateway:
+        if not ids:
+            return {'models': fallback, 'live': False,
+                    'error': failure or why_no_models(provider, mcfg)}
+        keep(ids)
+        return {'models': ids, 'live': True}
+    # A gateway card always explains itself in a sentence saying what to do; a raw exception
+    # tells the person choosing a model nothing. The card may also have moved to another gateway
+    # while this one answered (key added, removed or rotated), and then the list must not be
+    # stored under the new gateway's name.
+    latest = config.read_settings().get('model', {})
+    asked = {asked_base, *(base for _url, base in openai_list_urls(asked_base))}
+    if ids and gateway_base(latest, provider) in asked:
+        keep(ids)
+    if ids:
+        return {'models': ids, 'live': True}
+    return {'models': fallback, 'live': False, 'error': why_no_models(provider, latest, cause)}
 
 
 @router.get('/provider/models')
