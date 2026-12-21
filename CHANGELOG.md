@@ -6,6 +6,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.165.0] - 2026-12-22
+### Bảo mật
+- **Lỗi của kết nối (MCP) không còn làm lộ khoá.** Khi một kết nối như POS, quảng cáo hay GitHub báo lỗi, chữ lỗi có thể chứa API key, token hay mật khẩu. Trước đây chữ đó đi nguyên vẹn tới AI, trang Kết nối và nhật ký máy chủ. Giờ khoá được che trước khi chữ lỗi đi đâu, và che trước khi cắt ngắn nên nửa khoá ở chỗ cắt cũng không lọt.
+- Lỗi vẫn giữ đủ mã lỗi và lý do (ví dụ "HTTP 401: Invalid API key") để biết phải sửa gì.
+
 ## [1.164.0] - 2026-12-22
 ### Thêm mới
 - **Tạo theo dõi trang web ngay trên trang Việc cần làm, có chọn đăng nhập.** Ở trang **Việc cần làm**, mục **Lặp lại**, bấm nút **Theo dõi trang web**. Dán địa chỉ trang, chọn khi nào cần báo, rồi bấm **Bắt đầu theo dõi**. Trước đây phải nhờ trong chat mới tạo được.
