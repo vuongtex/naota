@@ -2,238 +2,229 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <!-- maximum-scale=1 + user-scalable=no: tắt pinch/double-tap zoom trên mobile theo yêu cầu
-       chủ. Chỉ chặn TUYỆT ĐỐI khi chạy dạng app màn hình chính (xem cụm apple-mobile-web-app-*
-       dưới); ở tab Safari thường iOS 10+ vẫn cho zoom bằng tay vì lý do accessibility, nên còn
-       chặn thêm bằng touch-action trong style.css làm lớp thứ hai. -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
-  <!-- Text size, four levels. Zoom stays locked above, so a reader who needs larger text gets a setting
-       instead. A phone or tablet scales the WHOLE app through the viewport: with no width given, the browser lays the
-       page out at (device width / initial-scale) and shows it at that scale, so every screen simply believes it runs on
-       a slightly narrower phone and nothing is cut off. "Medium" leaves the tag above untouched. A desktop browser
-       ignores this tag and has its own zoom (Ctrl +), so Settings shows that hint there (NaotaTextSize.touch()).
-       Runs here, before the first paint, so the page never jumps from one size to another. The choice is kept per
-       device in localStorage "naota.textSize". On a small phone the two large levels are capped so the layout never
-       gets narrower than MIN_W. mobile-chat.js reads scale() to tell this scale from a pinch zoom. -->
-  <script id="textSizeBoot">(function () {
-    var KEY = "naota.textSize", LEVELS = { s: 0.9, m: 1, l: 1.12, xl: 1.25 }, MIN_W = 300;
-    var meta = document.querySelector('meta[name="viewport"]');
-    var base = meta ? meta.getAttribute("content") : "";
-    function get() {
-      try { var v = localStorage.getItem(KEY); return LEVELS[v] ? v : "m"; } catch (e) { return "m"; }
-    }
-    function scale(level) {
-      var s = LEVELS[level || get()] || 1;
-      var w = Math.min(screen.width || 0, screen.height || 0);   // the portrait width, whichever way the device is held
-      if (s > 1 && w > 0) s = Math.max(1, Math.min(s, w / MIN_W));
-      return Math.round(s * 1000) / 1000;
-    }
-    function touch() {
-      var ua = navigator.userAgent || "";
-      return /Android|iP(hone|ad|od)/i.test(ua) || (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1);
-    }
-    function apply() {
-      var s = touch() ? scale() : 1;
-      if (meta) {
-        meta.setAttribute("content", s === 1 ? base : "initial-scale=" + s + ", minimum-scale=" + s + ", maximum-scale=" + s
-          + ", user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content");
-      }
-      return s;
-    }
-    function set(level) {
-      if (!LEVELS[level]) return;
-      try { localStorage.setItem(KEY, level); } catch (e) { /* private mode: the size still applies until the app closes */ }
-      apply();
-      try { window.dispatchEvent(new CustomEvent("naota-text-size-change", { detail: { level: level } })); } catch (e) { /* noop */ }
-    }
-    var applied = apply();
-    window.NaotaTextSize = { levels: ["s", "m", "l", "xl"], get: get, set: set, touch: touch,
-      scale: function (level) { return level ? scale(level) : applied; } };
-    function reapply() { applied = apply(); }
-    window.addEventListener("naota-text-size-change", reapply);
-    // Another tab of this browser changed the size: follow it, so two tabs never disagree.
-    window.addEventListener("storage", function (e) { if (e.key === KEY) reapply(); });
-  })();</script>
   <title>NAOTA</title>
-  <!-- Private dashboard: keep it out of search results and AI even if the link leaks. The server also sends
-       X-Robots-Tag on every answer and /robots.txt (server/bot_shield.py); this tag covers a saved copy. -->
+  <!-- Bảng điều khiển là chỗ riêng: dặn máy tìm kiếm và máy AI đừng đọc, kể cả khi link lọt ra ngoài.
+       Máy chủ đã gửi X-Robots-Tag và /robots.txt (server/bot_shield.py); thẻ này lo cho bản lưu về máy. -->
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai">
-  <!-- Favicon = logo hiện tại (/brand-logo): mặc định theo logo.png, và tự đổi theo ảnh user tải lên. -->
+
+  <!-- Khoá phóng to bằng hai ngón tay (chủ yêu cầu). Khoá chắc chắn chỉ khi mở như app từ màn hình
+       chính; trong tab Safari thường, iOS vẫn cho phóng to vì lý do trợ năng, nên style.css khoá thêm
+       bằng touch-action. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+  <!-- Cỡ chữ (bốn mức) thay cho phóng to đã khoá ở trên. Trên điện thoại và máy tính bảng, cả app được
+       phóng qua thẻ viewport: bỏ width, trình duyệt dựng trang ở (bề ngang máy / tỉ lệ), nên mọi màn hình
+       chỉ thấy mình đang ở trên một máy hẹp hơn chút và không bị cắt mất gì. Mức "Vừa" giữ nguyên thẻ.
+       Máy tính bỏ qua thẻ này và tự có Ctrl +, nên trang Cài đặt nói như vậy ở đó (touch()).
+       Chạy ngay đây, trước khi vẽ, để trang không nhảy cỡ. Lựa chọn lưu theo từng máy ở localStorage
+       "naota.textSize". Máy nhỏ thì hai mức lớn bị chặn để bố cục không hẹp dưới NARROWEST.
+       mobile-chat.js đọc scale() để phân biệt tỉ lệ này với phóng bằng tay. Phải đứng SAU thẻ viewport
+       và TRƯỚC stylesheet đầu tiên. -->
+  <script id="textSizeBoot">(function () {
+    var STORE_KEY = "naota.textSize";
+    var FACTOR = { s: 0.9, m: 1, l: 1.12, xl: 1.25 };
+    var NARROWEST = 300;
+    var tag = document.querySelector('meta[name="viewport"]');
+    var original = tag ? tag.getAttribute("content") : "";
+    var current;
+
+    function savedLevel() {
+      var level;
+      try { level = localStorage.getItem(STORE_KEY); } catch (err) { return "m"; }
+      return FACTOR[level] ? level : "m";
+    }
+    // Tỉ lệ của một mức, có chặn trên máy nhỏ: bề ngang lấy theo chiều dọc, máy cầm xoay kiểu gì cũng vậy.
+    function factorFor(level) {
+      var f = FACTOR[level || savedLevel()] || 1;
+      var portrait = Math.min(screen.width || 0, screen.height || 0);
+      if (f > 1 && portrait > 0) {
+        var cap = portrait / NARROWEST;
+        if (f > cap) f = cap < 1 ? 1 : cap;
+      }
+      return Math.round(f * 1000) / 1000;
+    }
+    function onTouchDevice() {
+      var agent = navigator.userAgent || "";
+      if (/Android|iP(hone|ad|od)/i.test(agent)) return true;
+      // iPad đời mới tự nhận là Mac; số điểm chạm làm lộ nó.
+      return navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1;
+    }
+    function viewportFor(f) {
+      if (f === 1) return original;
+      return ["initial-scale=" + f, "minimum-scale=" + f, "maximum-scale=" + f, "user-scalable=no",
+        "viewport-fit=cover", "interactive-widget=resizes-content"].join(", ");
+    }
+    function refresh() {
+      current = onTouchDevice() ? factorFor() : 1;
+      if (tag) tag.setAttribute("content", viewportFor(current));
+      return current;
+    }
+    function choose(level) {
+      if (!FACTOR[level]) return;
+      try { localStorage.setItem(STORE_KEY, level); } catch (err) { /* chế độ riêng tư: cỡ vẫn áp tới khi đóng app */ }
+      refresh();
+      try {
+        window.dispatchEvent(new CustomEvent("naota-text-size-change", { detail: { level: level } }));
+      } catch (err) { /* trình duyệt quá cũ: bỏ qua */ }
+    }
+
+    refresh();
+    window.NaotaTextSize = {
+      levels: ["s", "m", "l", "xl"],
+      get: savedLevel,
+      set: choose,
+      touch: onTouchDevice,
+      scale: function (level) { return level ? factorFor(level) : current; }
+    };
+    window.addEventListener("naota-text-size-change", refresh);
+    // Tab khác của cùng trình duyệt đổi cỡ chữ thì tab này đổi theo.
+    window.addEventListener("storage", function (e) { if (e.key === STORE_KEY) refresh(); });
+  })();</script>
+
+  <!-- Biểu tượng tab là logo đang dùng (/brand-logo): logo.png mặc định, hoặc ảnh chủ tải lên. -->
   <link rel="icon" href="/brand-logo?v=6">
   <link rel="apple-touch-icon" href="/brand-logo?v=6">
-  <!-- Thêm vào màn hình chính iPhone = KHÔNG thanh địa chỉ: iOS chỉ mở app "standalone"
-       (ẩn chrome Safari) khi có ĐỦ cụm apple-mobile-web-app-* này VÀ manifest.json bên dưới -
-       thiếu một trong hai là một số bản iOS vẫn hiện thanh địa chỉ dù bản khác thì không.
-       Icon đã thêm TRƯỚC khi có đủ cụm này vẫn giữ hành vi cũ - phải xoá khỏi màn hình chính
-       rồi "Thêm vào MH chính" lại thì iOS mới đọc lại và chạy standalone. -->
+  <!-- Thêm vào màn hình chính iPhone mà không có thanh địa chỉ: iOS cần ĐỦ nhóm thẻ apple-mobile-web-app-*
+       này CÙNG manifest.json bên dưới, thiếu một bên là có bản iOS vẫn hiện thanh địa chỉ. Biểu tượng
+       đã thêm trước khi có đủ thì giữ kiểu cũ: phải xoá khỏi màn hình chính rồi thêm lại. -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <!-- Status bar "default", NOT "black-translucent" (iOS 27). With a see-through bar the page
-       draws under the clock, and iOS 26/27 lays a blur strip over that band in a home-screen app that no CSS turns off:
-       our fixed opaque header was already there and the strip still showed. With "default" the bar is solid and the
-       page starts below it, so nothing sits under it to blur. iOS reads this tag when the app is added to the Home
-       Screen: an icon added before this change keeps the blur until it is removed and added again. The CSS still
-       pads with env(safe-area-inset-*), which is 0 at the top now and still covers the notch in landscape. -->
+  <!-- Thanh trạng thái để "default", không để "black-translucent". Với thanh trong suốt, trang vẽ chui
+       dưới đồng hồ và iOS 26/27 phủ một dải mờ lên đó mà CSS không tắt được. Với "default" thanh đặc,
+       trang bắt đầu ngay dưới nó nên không còn gì bị làm mờ. iOS đọc thẻ này lúc thêm vào màn hình
+       chính: biểu tượng cũ phải xoá đi thêm lại. CSS vẫn chừa env(safe-area-inset-*) cho tai thỏ khi
+       xoay ngang. -->
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="NAOTA">
   <meta name="theme-color" content="#ffffff">
-  <!-- manifest.json khai icon PNG vuông 192/512 có sizes rõ ràng: đó là điều kiện để
-       Chrome/Edge DESKTOP coi trang là cài được (icon "any" trên PNG bị coi là không hợp lệ
-       nên trước đây chỉ mobile chạy dạng app, desktop không bao giờ có nút cài). Nút
-       "Mở như app" trên thanh trạng thái + icon cài trong thanh địa chỉ ăn theo file này. -->
+  <!-- manifest.json khai biểu tượng PNG vuông 192 và 512 có ghi rõ cỡ. Chrome và Edge trên máy tính chỉ
+       cho cài trang thành app khi có điều này. Nút "Mở như app" và biểu tượng cài trên thanh địa chỉ
+       dựa vào file này. -->
   <link rel="manifest" href="/static/manifest.json?v=6">
-  <!-- Font tự chứa (dashboard/fonts/): không còn gọi fonts.googleapis.com / fonts.gstatic.com lúc mở trang. -->
+
+  <!-- Phông chữ nằm sẵn trong dashboard/fonts/, không gọi Google Fonts lúc mở trang. -->
   <link rel="stylesheet" href="/static/fonts/fonts.css?v=2">
-  <!-- Biến --ic-* cho icon dùng trong content: của CSS. Phải đứng TRƯỚC style.css
-       vì style.css tham chiếu các biến này. -->
+  <!-- Biến --ic-* của biểu tượng dùng trong content: phải nạp trước style.css vì style.css dùng chúng. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
   <link rel="stylesheet" href="/static/style.css?v=217">
   <link rel="stylesheet" href="/static/pin-bar.css?v=1">
   <link rel="stylesheet" href="/static/console.css?v=200">
-  <!-- Áp tông đã lưu TRƯỚC khi vẽ để không nháy tối rồi mới đổi sang sáng.
-       Giá trị cũ "dim" (tông tối-nhạt, gỡ) quy về tối; theme.js sẽ ghi đè lại.
-       Chưa chọn gì thì SÁNG (NAOTA 1.0.0). Chế độ "auto" (chỉ khi người dùng tự chọn) tính theo khung giờ "HH:MM-HH:MM", cùng quy tắc với
-       mode() và lightAt() trong theme.js (vắt qua nửa đêm được, hai mốc trùng là tối): sửa một bên thì sửa cả bên kia. -->
-  <script>(function(){try{var m=localStorage.getItem('naota.theme'),L=m!=='dark'&&m!=='dim';if(m==='auto'){var p=/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(localStorage.getItem('naota.theme.schedule')||'')||[0,6,0,18,0],a=p[1]*60+ +p[2],b=p[3]*60+ +p[4],d=new Date(),n=d.getHours()*60+d.getMinutes();L=a!==b&&(a<b?n>=a&&n<b:n>=a||n<b);}if(L)document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+
+  <!-- Đặt tông sáng/tối đã lưu TRƯỚC khi vẽ, để trang không loé tối rồi mới sáng. Chưa chọn gì là sáng.
+       "dim" là tông cũ đã bỏ, tính như tối (theme.js ghi lại sau). "auto" (chỉ khi người dùng tự chọn)
+       theo khung giờ "HH:MM-HH:MM", vắt qua nửa đêm được, hai mốc trùng nhau là tối. Quy tắc này phải
+       khớp mode() và lightAt() trong theme.js: sửa bên này thì sửa cả bên kia. -->
+  <script id="themeBoot">(function () {
+    try {
+      var choice = localStorage.getItem("naota.theme");
+      var light = choice !== "dark" && choice !== "dim";
+      if (choice === "auto") {
+        var hours = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(localStorage.getItem("naota.theme.schedule") || "");
+        var from = hours ? hours[1] * 60 + Number(hours[2]) : 6 * 60;
+        var to = hours ? hours[3] * 60 + Number(hours[4]) : 18 * 60;
+        var now = new Date();
+        var minute = now.getHours() * 60 + now.getMinutes();
+        light = from !== to && (from < to ? minute >= from && minute < to : minute >= from || minute < to);
+      }
+      if (light) document.documentElement.setAttribute("data-theme", "light");
+    } catch (err) { /* không đọc được bộ nhớ: để mặc định */ }
+  })();</script>
 </head>
 <body>
-  <!-- Start-up screen (boot-splash.js): on screen from the first paint, gone once the first page has its
-       data. Text comes from the dictionary (data-i18n); before it loads only the logo and the spinner show. -->
+  <!-- Màn hình khởi động (boot-splash.js): hiện từ lần vẽ đầu, tắt khi trang đầu tiên có dữ liệu.
+       Chữ lấy từ từ điển (data-i18n); lúc từ điển chưa về thì chỉ có logo và vòng quay. -->
   <div id="bootSplash" class="boot-splash" role="status" aria-live="polite" aria-busy="true">
     <img class="boot-logo" src="/brand-logo?v=6" alt="" width="64" height="64">
     <div class="boot-spin" aria-hidden="true"></div>
     <div class="boot-text" data-i18n="boot.starting"></div>
     <div class="boot-sub" id="bootSub" data-i18n="boot.just_started" hidden></div>
   </div>
-  <div class="hud">
 
-    <!-- ===== TOP BAR ===== -->
+  <div class="hud">
+    <!-- ════ Thanh trên cùng: trái (logo, chọn bộ não), giữa (dòng trạng thái), phải (các nút) ════ -->
     <header class="hud-top">
-      <!-- Mobile-only: mở ngăn kéo điều hướng -->
+      <!-- Chỉ điện thoại: nút mở ngăn điều hướng. -->
       <button class="hud-icon-btn nav-toggle-btn" id="navToggle" title="Menu" aria-label="Mở menu" data-i18n-title="top.menu" data-i18n-aria="top.menu_open">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>
-        </svg>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
       </button>
-      <!-- NHÓM TRÁI: thương hiệu + chọn brain + số liệu (bám trái) -->
+
       <div class="hud-top-left">
         <div class="brand"><span class="brand-icon"><img src="/brand-logo" alt="" style="width:22px;height:22px;border-radius:5px;vertical-align:middle;object-fit:cover"></span> <span class="brand-text">NAOTA</span></div>
-        <!-- Select Brain: dời từ góc graph lên navbar -->
         <div class="orb-graph-ctl navbar-brain">
           <i data-ic="brain" class="brain-select-ico" data-ic-title="Bộ não đang chọn" data-i18n-title="top.brain_current"></i>
           <select id="graphSource" class="graph-select">
             <option value="brain">Brain Default</option>
           </select>
-          <!-- New, rename, delete and "outside folder" live inside the brain picker panel now (brain-picker.js).
-               This hidden button stays only because app.js opens the outside-folder browser from its click. -->
+          <!-- Tạo, đổi tên, xoá bộ não và "thư mục ngoài" giờ nằm trong bảng chọn (brain-picker.js).
+               Nút ẩn này còn lại chỉ vì app.js mở hộp chọn thư mục ngoài từ cú bấm của nó. -->
           <button class="graph-folder-btn" id="pickFolderBtn" hidden tabindex="-1" aria-hidden="true"><i data-ic="folder-open"></i></button>
         </div>
       </div>
-      <!-- NHÓM GIỮA: thanh trạng thái đang quá tải nên bỏ tên workspace lẫn ngày tháng theo
-           yêu cầu chủ - tên vẫn hiện trong Cài đặt; chỗ này giờ dành cho đèn báo não
-           khi bộ não mất đăng nhập. Chuông Thông báo đã dời về góc phải cho khớp với panel
-           (panel ghim right:18px, để nút ở giữa thì bấm một nơi hộp bung nơi khác). -->
+
+      <!-- Phần giữa không ghi tên workspace hay ngày tháng (tên vẫn có trong Cài đặt). Nó là dòng trạng
+           thái kiểu điện thoại: báo bộ não mất đăng nhập, dải việc nền (#bgStrip, ẩn khi không có việc),
+           thông báo mới trượt qua vài giây, lịch hẹn sắp tới thì đếm ngược. -->
       <div class="hud-center-title">
         <span class="engine-banner" id="engineBanner" hidden></span>
-        <!-- the empty middle of the header is a status line, like a phone's. Running background work
-             (the background-work pill fills #bgStrip, hidden when nothing runs) spans the whole line; a new notice slides
-             over it for a few seconds and an appointment about to start counts down on it. -->
         <div class="status-line" id="statusLine">
           <button type="button" class="status-appt" id="statusAppt" hidden></button>
           <div class="bg-strip" id="bgStrip" hidden></div>
           <div class="status-notice" id="statusNotice" role="status" aria-live="polite" hidden></div>
         </div>
       </div>
-      <!-- NHÓM PHẢI: chuông Thông báo + nút đổi tông (LUÔN hiện) + cụm nút cockpit (ẩn ở trang quản lý) -->
+
+      <!-- Bên phải: chuông (đặt ở góc phải cho khớp hộp thông báo ghim right:18px), nút cài app, âm thanh,
+           sáng/tối (luôn hiện), rồi cụm nút ẩn ở các trang quản lý. -->
       <div class="hud-top-right">
-        <button class="notification-trigger" id="notificationTrigger" type="button"
-                aria-haspopup="dialog" aria-expanded="false" title="Mở hộp thư Thông báo" data-i18n-title="top.notifications"
-                aria-label="Mở hộp thư Thông báo" data-i18n-aria="top.notifications">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path>
-            <path d="M10 21h4"></path>
-          </svg>
+        <button class="notification-trigger" id="notificationTrigger" type="button" aria-haspopup="dialog" aria-expanded="false"
+                title="Mở hộp thư Thông báo" data-i18n-title="top.notifications" aria-label="Mở hộp thư Thông báo" data-i18n-aria="top.notifications">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>
           <span class="notification-trigger-label" data-i18n="noti.label">Thông báo</span>
           <span class="notification-badge" id="notificationBadge" hidden>0</span>
         </button>
-        <!-- Cài Naota như app riêng (PWA). Ẩn mặc định: app.js chỉ hiện khi trình duyệt
-             bắn beforeinstallprompt (Chrome/Edge desktop + Android) và chưa chạy standalone.
-             Safari/iOS không có event này - bên đó vẫn là Share → Thêm vào MH chính. -->
+        <!-- Cài NAOTA thành app riêng. Ẩn sẵn; app.js chỉ hiện khi trình duyệt phát beforeinstallprompt
+             (Chrome, Edge, Android) mà trang chưa chạy như app. Safari và iPhone không có sự kiện này,
+             ở đó vẫn dùng Chia sẻ, Thêm vào MH chính. -->
         <button class="install-app-btn" id="installAppBtn" type="button" hidden
-                title="Cài Naota thành app riêng - mở từ Desktop/Dock, không lẫn giữa các tab" data-i18n-title="top.install_title"
-                aria-label="Cài Naota thành app riêng" data-i18n-aria="top.install">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="2" y="3" width="20" height="14" rx="2"/>
-            <path d="M8 21h8M12 17v4"/>
-            <path d="M12 6v6M9.5 9.5 12 12l2.5-2.5"/>
-          </svg>
+                title="Cài Naota thành app riêng - mở từ Desktop/Dock, không lẫn giữa các tab" data-i18n-title="top.install_title" aria-label="Cài Naota thành app riêng" data-i18n-aria="top.install">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M12 6v6M9.5 9.5 12 12l2.5-2.5"/></svg>
           <span class="install-app-label" data-i18n="top.install_label">Mở như app</span>
         </button>
-        <!-- Bật/tắt âm thanh hiệu ứng, cạnh nút sáng/tối: chỉ bật hoặc tắt, không chỉnh âm lượng.
-             Loa có sóng khi đang bật, loa gạch chéo khi đang tắt; ui-sound.js đặt aria-pressed và tooltip. -->
+        <!-- Âm thanh hiệu ứng: chỉ bật hoặc tắt, không có mức to nhỏ. Loa có sóng là đang bật, loa gạch
+             chéo là đang tắt; ui-sound.js đặt aria-pressed và chữ gợi ý. -->
         <button class="hud-icon-btn sound-toggle" id="soundToggle" type="button" aria-pressed="true"
-                title="Sound effects are on - click to turn them off"
-                aria-label="Sound effects are on - click to turn them off">
-          <svg class="ic-son" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M11 5 6 9H3v6h3l5 4V5Z"/>
-            <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
-          </svg>
-          <svg class="ic-soff" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M11 5 6 9H3v6h3l5 4V5Z"/>
-            <path d="m16 9 6 6M22 9l-6 6"/>
-          </svg>
+                title="Sound effects are on - click to turn them off" aria-label="Sound effects are on - click to turn them off">
+          <svg class="ic-son" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <svg class="ic-soff" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>
         </button>
+        <!-- Sáng/tối: tông tối hiện mặt trăng, tông sáng hiện mặt trời (CSS chọn theo data-theme). -->
         <button class="hud-icon-btn theme-toggle" id="themeToggle" type="button" aria-pressed="false"
-                title="Đang dùng tông tối - bấm để chuyển sang tông sáng"
-                aria-label="Đang dùng tông tối - bấm để chuyển sang tông sáng">
-          <!-- Trăng hiện ở tông tối, mặt trời hiện ở tông sáng (đổi qua CSS theo data-theme) -->
-          <svg class="ic-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/>
-          </svg>
-          <svg class="ic-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4.1"/>
-            <path d="M12 2.6v2.1M12 19.3v2.1M4.35 4.35l1.5 1.5M18.15 18.15l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.35 19.65l1.5-1.5M18.15 5.85l1.5-1.5"/>
-          </svg>
+                title="Đang dùng tông tối - bấm để chuyển sang tông sáng" aria-label="Đang dùng tông tối - bấm để chuyển sang tông sáng">
+          <svg class="ic-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>
+          <svg class="ic-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.1"/><path d="M12 2.6v2.1M12 19.3v2.1M4.35 4.35l1.5 1.5M18.15 18.15l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.35 19.65l1.5-1.5M18.15 5.85l1.5-1.5"/></svg>
         </button>
+        <!-- Cụm nút của màn chính. Không có nút loa ở đây: công tắc đọc trả lời chỉ còn ở thanh nhập
+             (#ttsToggleBar), ngay cạnh chỗ gõ, có cả trên màn hẹp. -->
         <div class="hud-actions">
           <button class="studio-open-btn" id="studioOpenBtn" title="Studio - Agents, Skills, Workflows" data-i18n-title="top.studio_title">▦ Studio</button>
           <button class="hud-icon-btn" id="settingsBtn" title="Cài đặt" data-i18n-title="page.settings.label">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
-              <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
-              <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
-              <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
-            </svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
           </button>
-          <!-- Nút loa ở đây đã BỎ: cùng một công tắc mà có tới ba chỗ bấm (header,
-               thanh nhập chat, công tắc trong Cài đặt nhanh). Giữ lại đúng nút trên THANH NHẬP
-               (#ttsToggleBar) - nó nằm ngay cạnh chỗ người ta gõ, thấy được ở cả màn Naota lẫn
-               trang Trò chuyện, và có ở màn hẹp. Chỗ trống này để dành cho hòm thư. -->
           <button class="hud-icon-btn" id="resetBtn" title="Reset hội thoại" data-i18n-title="top.reset">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.7 3M3 4v5h5"/>
-            </svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.7 3M3 4v5h5"/></svg>
           </button>
-          <!-- Mobile-only: hội thoại mới -->
+          <!-- Chỉ điện thoại: mở hội thoại mới. -->
           <button class="hud-icon-btn new-chat-btn" id="newChatBtn" title="Hội thoại mới" data-i18n-title="top.new_chat" aria-label="Hội thoại mới" data-i18n-aria="top.new_chat">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Hộp thư chung: bản cập nhật + thông báo cộng đồng/marketing -->
+    <!-- ════ Hộp thư Thông báo: bản cập nhật, tin cộng đồng ════
+         Một danh sách có nút lọc. bell-panel.js (nạp khi cần) vẽ menu lọc và danh sách;
+         notifications.js giữ dữ liệu và các thao tác. -->
     <div class="notification-shade" id="notificationShade" hidden></div>
-    <aside class="notification-panel" id="notificationPanel" role="dialog"
-           aria-modal="false" aria-label="Hộp thư Thông báo" data-i18n-aria="top.notifications" aria-hidden="true" hidden>
-      <!-- one list with a filter button instead of the three tabs. bell-panel.js (lazy) draws the
-           filter menu and the list; notifications.js owns the data and the actions. -->
+    <aside class="notification-panel" id="notificationPanel" role="dialog" aria-modal="false" aria-label="Hộp thư Thông báo" data-i18n-aria="top.notifications" aria-hidden="true" hidden>
       <div class="noti-head">
         <div class="noti-title" data-i18n="noti.label">Thông báo</div>
         <span class="noti-count" id="notificationCount" hidden>0</span>
@@ -241,16 +232,13 @@
         <button class="noti-close" id="notificationClose" type="button" aria-label="Đóng" data-i18n-aria="common.close">×</button>
       </div>
       <div class="noti-bar">
-        <button class="noti-filter-btn c-all" id="notiFilterBtn" type="button" aria-haspopup="menu" aria-expanded="false"
-                aria-controls="notiFilterMenu"><span class="noti-fdot"></span><span id="notiFilterLabel" data-i18n="noti.cat_all">Tất cả</span><i data-ic="chevron-down"></i></button>
+        <button class="noti-filter-btn c-all" id="notiFilterBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="notiFilterMenu"><span class="noti-fdot"></span><span id="notiFilterLabel" data-i18n="noti.cat_all">Tất cả</span><i data-ic="chevron-down"></i></button>
         <button class="noti-text-btn primary" id="notificationReadAll" type="button" data-i18n="noti.read_all_f">Đọc hết</button>
         <div class="noti-menu" id="notiFilterMenu" role="menu" hidden></div>
       </div>
-      <div class="noti-list" id="notificationList">
-        <div class="noti-loading" data-i18n="noti.loading">Đang tải thông báo…</div>
-      </div>
-      <!-- Công tắc thông báo đẩy. Ẩn khi trình duyệt/ngữ cảnh không cho (http trần, iOS chưa
-           cài PWA) và nói LÝ DO thay vì để một cái nút bấm không lên. -->
+      <div class="noti-list" id="notificationList"><div class="noti-loading" data-i18n="noti.loading">Đang tải thông báo…</div></div>
+      <!-- Thông báo đẩy. Chỗ nào trình duyệt không cho (http trần, iPhone chưa cài app) thì khối này
+           ẩn và nói rõ lý do, thay vì để một nút bấm không ăn. -->
       <div class="noti-push" id="notificationPush" hidden>
         <div class="noti-push-main">
           <span class="noti-push-title" data-i18n="noti.push">Thông báo đẩy</span>
@@ -258,10 +246,8 @@
         </div>
         <button class="noti-text-btn" id="notificationPushTest" type="button" hidden data-i18n="noti.push_test">Gửi thử</button>
         <button class="noti-text-btn primary" id="notificationPushToggle" type="button" data-i18n="noti.push_on">Bật</button>
-        <label class="noti-push-hide" id="notificationPushHideRow" hidden><input type="checkbox" id="notificationPushHide">
-          <span data-i18n="noti.push_hide">Ẩn nội dung trên thông báo đẩy</span></label>
-        <label class="noti-push-hide" id="notificationPushEveryRow" hidden><input type="checkbox" id="notificationPushEvery">
-          <span data-i18n="noti.push_every">Báo mỗi câu trả lời khi bạn không xem hội thoại đó</span></label>
+        <label class="noti-push-hide" id="notificationPushHideRow" hidden><input type="checkbox" id="notificationPushHide"> <span data-i18n="noti.push_hide">Ẩn nội dung trên thông báo đẩy</span></label>
+        <label class="noti-push-hide" id="notificationPushEveryRow" hidden><input type="checkbox" id="notificationPushEvery"> <span data-i18n="noti.push_every">Báo mỗi câu trả lời khi bạn không xem hội thoại đó</span></label>
       </div>
       <div class="noti-foot">
         <button class="noti-text-btn" id="notificationRefresh" type="button" data-i18n="noti.refresh">↻ Làm mới</button>
@@ -269,13 +255,13 @@
       </div>
     </aside>
 
-    <!-- ===== BODY: 3 columns ===== -->
+    <!-- ════ Thân màn chính, ba cột: cây Vault | đồ thị bộ não | hội thoại ════ -->
     <div class="hud-body">
 
-      <!-- LEFT: Vault explorer (cây thư mục kiểu Obsidian + tìm note). Thay cho panel số liệu KD cũ. -->
+      <!-- Cột trái: cây thư mục của vault và ô tìm ghi chú. -->
       <aside class="hud-left">
-        <!-- Nút mở lại khi panel đang thu gọn (body.vault-thu). Ẩn mặc định bằng CSS;
-             chỉ hiện ở màn chính, không theo node sang tab "Thư mục" của trang Trò chuyện. -->
+        <!-- Nút mở lại khi cột đang thu (body.vault-thu). CSS ẩn sẵn; chỉ dùng ở màn chính, không đi theo
+             cây sang tab "Thư mục" của trang Trò chuyện. -->
         <button class="vault-expand" id="vtExpand" title="Mở lại panel Vault" data-i18n-title="vault.expand" aria-label="Mở lại panel Vault" data-i18n-aria="vault.expand"><i data-ic="panel-left"></i></button>
         <div class="vault-head">
           <span class="vault-title" data-i18n="vault.title">VAULT</span>
@@ -289,8 +275,8 @@
         </div>
         <div class="vault-search">
           <i class="vs-ico" data-ic="search"></i>
-          <!-- data-esc: ô này TỰ xử Esc (xoá chữ, về lại cây). Trình sửa note bắt Esc ở mức
-               document + capture, nên không khai dấu này thì Esc ở đây đóng mất file đang mở. -->
+          <!-- data-esc: ô này tự xử phím Esc (xoá chữ, về cây). Trình sửa ghi chú nghe Esc ở cấp document,
+               nên thiếu dấu này thì Esc ở đây lại đóng mất file đang mở. -->
           <input id="vaultSearch" type="text" data-esc placeholder="Tìm note..." data-i18n-ph="vault.search_ph" spellcheck="false" autocomplete="off">
           <button class="vs-clear" id="vaultSearchClear" title="Xoá tìm kiếm" data-i18n-title="vault.search_clear" hidden><i data-ic="x"></i></button>
         </div>
@@ -302,155 +288,109 @@
         <div class="vault-results" id="vaultResults" hidden></div>
       </aside>
 
-      <!-- CENTER: knowledge graph -->
+      <!-- Cột giữa: đồ thị kiến thức và các nút nổi trên nó. -->
       <div class="hud-center">
         <canvas id="starfield"></canvas>
         <div id="graph2d"></div>
         <div class="concept-labels" id="conceptLabels"></div>
-        <!-- Node and link counts of the graph, in its top-left corner. The eye button hides it with the folder
-             labels and the stats bar. -->
+        <!-- Số nút và số liên kết, góc trên bên trái. Nút con mắt ẩn nó cùng nhãn thư mục và dải số liệu. -->
         <span class="graph-stats" id="graphStats">-</span>
         <div class="orb-overlay">
           <div class="orb-state" id="orbState" data-i18n="orb.ready">SẴN SÀNG</div>
           <div class="orb-interim" id="voiceInterim"></div>
         </div>
-        <button class="brain-overlay-toggle" id="brainOverlayToggle" type="button"
-                aria-pressed="false" aria-label="Ẩn nhãn và số liệu brain" data-i18n-aria="orb.overlay_aria"
+        <button class="brain-overlay-toggle" id="brainOverlayToggle" type="button" aria-pressed="false"
+                aria-label="Ẩn nhãn và số liệu brain" data-i18n-aria="orb.overlay_aria"
                 title="Ẩn nhãn thư mục, số node / liên kết và số liệu Trợ lý / Kỹ năng / Quy trình" data-i18n-title="orb.overlay_title">
-          <svg class="brain-eye-on" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path>
-            <circle cx="12" cy="12" r="2.75"></circle>
-          </svg>
-          <svg class="brain-eye-off" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 3l18 18M10.6 6.15A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a15 15 0 0 1-2.05 2.65M6.3 6.35C3.85 8.05 2.5 12 2.5 12s3.5 6 9.5 6a9.5 9.5 0 0 0 3.1-.52M9.9 9.9a3 3 0 0 0 4.2 4.2"></path>
-          </svg>
+          <svg class="brain-eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.75"></circle></svg>
+          <svg class="brain-eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.15A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a15 15 0 0 1-2.05 2.65M6.3 6.35C3.85 8.05 2.5 12 2.5 12s3.5 6 9.5 6a9.5 9.5 0 0 0 3.1-.52M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
         </button>
 
-        <!-- Timelapse "cuộc đời brain": chiếu lại note mọc dần theo thời gian tạo (chỉ đồ thị 2D) -->
-        <button class="brain-overlay-toggle graph-timelapse-btn" id="graphTimelapseBtn" type="button"
-                aria-pressed="false" aria-label="Chiếu timelapse cuộc đời brain" data-i18n-aria="orb.timelapse_aria"
+        <!-- Tua nhanh đời bộ não: ghi chú mọc dần theo ngày tạo (chỉ đồ thị 2D). -->
+        <button class="brain-overlay-toggle graph-timelapse-btn" id="graphTimelapseBtn" type="button" aria-pressed="false"
+                aria-label="Chiếu timelapse cuộc đời brain" data-i18n-aria="orb.timelapse_aria"
                 title="Timelapse: xem lại brain lớn lên từ note đầu tiên tới giờ" data-i18n-title="orb.timelapse_title">
-          <svg class="tl-play" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9"></circle>
-            <path d="M12 7v5l3.5 2"></path>
-          </svg>
-          <svg class="tl-stop" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9"></circle>
-            <rect x="9" y="9" width="6" height="6" rx="1"></rect>
-          </svg>
+          <svg class="tl-play" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3.5 2"></path></svg>
+          <svg class="tl-stop" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><rect x="9" y="9" width="6" height="6" rx="1"></rect></svg>
         </button>
 
-        <!-- BUNG/THU khoang não - CHỈ hiện trên điện thoại (console.css .brain-max-btn).
-             Trên desktop khoang não đã chiếm cả cột giữa nên không có gì để bung. -->
-        <button class="brain-overlay-toggle brain-max-btn" id="brainMaxBtn" type="button"
-                aria-pressed="false" aria-label="Bung khoang não toàn màn" data-i18n-aria="orb.max_aria"
+        <!-- Phóng khoang não ra toàn màn: chỉ hiện trên điện thoại (console.css .brain-max-btn), vì trên
+             máy tính nó đã chiếm cả cột giữa. -->
+        <button class="brain-overlay-toggle brain-max-btn" id="brainMaxBtn" type="button" aria-pressed="false"
+                aria-label="Bung khoang não toàn màn" data-i18n-aria="orb.max_aria"
                 title="Bung khoang não ra toàn màn để nhìn rõ đồ thị" data-i18n-title="orb.max_title">
-          <svg class="bmx-in" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4"></path>
-          </svg>
-          <svg class="bmx-out" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 10h4a2 2 0 0 0 2-2V4M20 10h-4a2 2 0 0 1-2-2V4M4 14h4a2 2 0 0 1 2 2v4M20 14h-4a2 2 0 0 0-2 2v4"></path>
-          </svg>
+          <svg class="bmx-in" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4"></path></svg>
+          <svg class="bmx-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h4a2 2 0 0 0 2-2V4M20 10h-4a2 2 0 0 1-2-2V4M4 14h4a2 2 0 0 1 2 2v4M20 14h-4a2 2 0 0 0-2 2v4"></path></svg>
         </button>
 
-        <!-- Lớp Agentic: số agent / skill / workflow - bấm mở Studio -->
+        <!-- Đếm trợ lý, kỹ năng, quy trình; bấm vào là mở Studio đúng tab. -->
         <div class="brain-stats" id="brainStats">
-          <button class="bstat" data-tab="agents" title="Mở Studio · Agents" data-i18n-title="orb.stat_agents">
-            <span class="bstat-num" id="statAgents">-</span>
-            <span class="bstat-lbl" data-i18n="orb.lbl_agents">AGENTS</span>
-          </button>
+          <button class="bstat" data-tab="agents" title="Mở Studio · Agents" data-i18n-title="orb.stat_agents"><span class="bstat-num" id="statAgents">-</span> <span class="bstat-lbl" data-i18n="orb.lbl_agents">AGENTS</span></button>
           <span class="bstat-sep"></span>
-          <button class="bstat" data-tab="skills" title="Mở Studio · Skills" data-i18n-title="orb.stat_skills">
-            <span class="bstat-num" id="statSkills">-</span>
-            <span class="bstat-lbl" data-i18n="orb.lbl_skills">SKILLS</span>
-          </button>
+          <button class="bstat" data-tab="skills" title="Mở Studio · Skills" data-i18n-title="orb.stat_skills"><span class="bstat-num" id="statSkills">-</span> <span class="bstat-lbl" data-i18n="orb.lbl_skills">SKILLS</span></button>
           <span class="bstat-sep"></span>
-          <button class="bstat" data-tab="workflows" title="Mở Studio · Workflows" data-i18n-title="orb.stat_workflows">
-            <span class="bstat-num" id="statWorkflows">-</span>
-            <span class="bstat-lbl" data-i18n="orb.lbl_workflows">WORKFLOWS</span>
-          </button>
+          <button class="bstat" data-tab="workflows" title="Mở Studio · Workflows" data-i18n-title="orb.stat_workflows"><span class="bstat-num" id="statWorkflows">-</span> <span class="bstat-lbl" data-i18n="orb.lbl_workflows">WORKFLOWS</span></button>
         </div>
 
-        <!-- MỨC DÙNG token đã chuyển thành trang riêng "Mức dùng" trong rail (nhóm Hệ thống) - có đồ thị 14 ngày. -->
-
-        <!-- Popup sửa note: neo absolute BÊN TRONG .hud-center → đè lên visual não, cây trái & chat phải vẫn sống.
-             Nội dung (toolbar + thân) do console.js openNote() dựng theo loại file. -->
+        <!-- Khung sửa ghi chú: nằm tuyệt đối bên trong .hud-center nên che đồ thị mà cây bên trái và khung
+             chat bên phải vẫn dùng được. console.js openNote() dựng thanh công cụ và thân theo loại file.
+             Nút lùi/tiến đứng bên trái tên file, đúng chỗ mọi trình duyệt vẫn đặt (console.js _neVeNutLui).
+             #neShare là thanh link chia sẻ, mở khi bấm nút Chia sẻ; lớp .jvfe-share dùng chung CSS với
+             trình sửa dạng hộp (file-editor.js). -->
         <div class="note-editor" id="noteEditor" hidden>
           <div class="ne-bar">
-            <!-- Lùi / Tiến giữa các note. Đặt BÊN TRÁI tên file, đúng chỗ trình duyệt nào cũng
-                 để nó, nên không phải học. console.js _neVeNutLui() dựng theo vệt đường đi. -->
             <span class="ne-nav" id="neNav"></span>
             <span class="ne-title" id="neTitle">note.md</span>
             <span class="ne-actions" id="neActions"></span>
           </div>
-          <!-- Thanh link chia se: an cho toi khi bam nut Chia se tren thanh cong cu.
-               Lop .jvfe-share dung chung CSS voi trinh sua modal (file-editor.js). -->
           <div class="ne-share jvfe-share" id="neShare" hidden></div>
           <div class="ne-body" id="neBody"></div>
         </div>
       </div>
 
-      <!-- RIGHT: transcript + activity -->
+      <!-- Cột phải: hội thoại và khối cài đặt nhanh. -->
       <aside class="hud-right">
-        <!-- Nút mở lại khi khung hội thoại đang thu (body.chatcol-thu, chỉ desktop).
-             Ẩn mặc định bằng CSS - trên điện thoại cột này chính là khung chat, không thu. -->
+        <!-- Nút mở lại khi khung hội thoại đang thu (body.chatcol-thu, chỉ máy tính). CSS ẩn sẵn; trên
+             điện thoại cột này chính là khung chat nên không thu. -->
         <button class="chatcol-expand" id="chatColMo" title="Mở lại khung hội thoại" data-i18n-title="chat.col_expand" aria-label="Mở lại khung hội thoại" data-i18n-aria="chat.col_expand"><i data-ic="panel-left"></i></button>
         <div class="panel-label">
           <span data-i18n="chat.panel">HỘI THOẠI</span>
-          <!-- Chip project: sessions-ui.js vẽ vào đây khi lượt chat thuộc một project.
-               Rỗng thì span co về 0 nên hàng vẫn là "nhãn ... nút" như cũ. -->
+          <!-- Nhãn project: sessions-ui.js vẽ vào khi lượt chat thuộc một project; để trống thì co về 0. -->
           <span class="proj-chip-host" id="projChipHost"></span>
           <span class="panel-acts">
             <button class="mini-btn" id="chatZoomBtn" title="Mở trang Trò chuyện (khung chat toàn màn)" data-i18n-title="chat.zoom"><i data-ic="maximize"></i></button>
             <button class="mini-btn chatcol-thu-btn" id="chatColThu" title="Thu khung hội thoại sang phải (như thu sidebar)" data-i18n-title="chat.col_collapse"><i data-ic="panel-left"></i></button>
           </span>
         </div>
-        <!-- MỨC DÙNG token đã DỜI xuống góc dưới-phải khung giữa (giải phóng chỗ cho khung chat). -->
-        <!-- Thanh gọi (call-bar.js): hiện khi bấm mic gọi Naota. Nằm trong CHAT_NODE_IDS
-             (console.js) nên sang trang Trò chuyện là đi theo khung chat. -->
+        <!-- Thanh cuộc gọi (call-bar.js), hiện khi bấm mic gọi Naota. Có tên trong CHAT_NODE_IDS
+             (console.js) nên đi theo khung chat sang trang Trò chuyện. -->
         <div class="call-bar" id="callBar" hidden></div>
+        <!-- Khung tin nhắn. Trạng thái "đang nghĩ, đang gọi công cụ" hiện ngay trong khung này (app.js
+             showActivity) nên đi theo cả khi phóng to chat. Phần tự học nằm ở trang "Tự học". -->
         <div class="transcript" id="chatArea" data-i18n-empty="chat.empty_hint" data-empty-hint="Nói hoặc gõ để bắt đầu hội thoại với Naota."></div>
-        <!-- Thanh #toolBar cũ ĐÃ BỎ: trạng thái "đang suy nghĩ / gọi tool" giờ hiện bằng
-             chip hoạt động NGAY TRONG #chatArea (app.js showActivity) → tự đi theo cả khi
-             phóng to chat workspace (chat-zoom chỉ dời #chatArea, trước đây toolBar bị bỏ lại). -->
-        <!-- "BỘ NHỚ DÀI HẠN" + auto-reflect "sau mỗi 6 lượt" ĐÃ BỎ: engine tự học mới (learn.py)
-             rewire sau MỖI lượt (có debounce, read-only, undo được). Cấu hình + xem "đã học gì" +
-             hoàn tác ở trang sidebar "Tự học" (console.js renderLearn). Widget cũ vốn là UI chết,
-             không còn JS nào gắn vào (autoLearnToggle/learnBtn/memCount không có handler). -->
 
-        <!-- HỆ THỐNG + MCP ĐANG DÙNG đã DỜI xuống thanh model-bar (ngang hàng ô chọn model). -->
-
-
-        <!-- ===== CÀI ĐẶT: avatar + tên miền + giọng nói + tốc độ (console.js nhúng vào trang Cài đặt) ===== -->
+        <!-- ════ Cài đặt nhanh ════
+             console.js chuyển khối này vào trang Cài đặt; lúc khác nó nằm trong #quickSetHolder.
+             Một cột, mỗi thẻ một việc: lưới hai cột cũ để thẻ ngắn bị thẻ dài kéo giãn, hở cả mảng trống.
+             Trong thẻ, mỗi hàng là "nhãn trái, ô chọn phải" (.qs-field) cho gọn bề cao. -->
         <details class="quick-set" id="quickSet" open>
           <summary class="panel-label" style="cursor:pointer;list-style:none;user-select:none">
             <i data-ic="settings"></i> <span data-i18n="qs.title">CÀI ĐẶT NHANH</span> <i class="qs-caret" data-ic="chevron-right"></i>
           </summary>
           <div class="quick-set-body">
 
-            <!-- MỘT CỘT, mỗi thẻ một việc. Bản trước xếp lưới HAI cột: các thẻ cao
-                 thấp chênh nhau rất xa (thẻ giọng nói 1200px nằm cạnh thẻ ảnh đại diện 150px)
-                 nên ô ngắn bị ô dài kéo giãn theo, để lại mảng trống gần một màn hình - chủ
-                 repo gọi đúng tên là "rất rỗi". Một cột thì không còn ô nào phải chờ ô nào.
-                 Trong mỗi thẻ, bề ngang được dùng bằng hàng "nhãn trái, ô chọn phải" (.qs-field)
-                 thay vì xếp chồng dọc, nên thẻ ngắn lại mà không phải bỏ bớt nội dung. -->
-
-            <!-- Ngôn ngữ: console.js render vào đây khi mở trang Cài đặt.
-                 Đặt TRÊN nhóm giọng nói vì giọng đọc phụ thuộc ngôn ngữ, không ngược lại. -->
+            <!-- Ngôn ngữ (console.js vẽ vào khi mở Cài đặt). Đứng trên thẻ giọng nói vì giọng đọc tuỳ ngôn ngữ. -->
             <div id="replyLangHost" data-settings-section="general"></div>
 
-            <!-- GIỌNG NÓI (voice-call-spec mục 5): MỘT thẻ, ba ô, mọi ô
-                 tự lưu khi đổi, không còn nút Lưu. Bấm mic là gọi Naota, nên những gì máy tự lo được
-                 (bộ não giọng, tai nghe lại, ngôn ngữ nghe, im bao lâu thì gửi, ngắt lời bằng giọng,
-                 nhịp hội thoại, đọc trả lời bằng giọng; cả "Tập trung": im 30 giây thì ngắt
-                 Live, nói là nối lại) không còn ô nhập. Giá trị đã lưu từ bản cũ
-                 vẫn được đọc và dùng tiếp. console.js renderVoiceCard() đổ lựa chọn và nối tay bắt;
-                 khung là node TĨNH để data-i18n dịch được và #rateSel giữ tay bắt của app.js. -->
+            <!-- ──── Giọng nói ────
+                 Một thẻ, mọi ô tự lưu khi đổi, không có nút Lưu. Những gì máy tự lo được thì không còn ô
+                 nhập; giá trị cũ đã lưu vẫn được đọc. console.js renderVoiceCard() đổ lựa chọn và gắn sự
+                 kiện. Khung để tĩnh ở đây cho data-i18n dịch được và #rateSel giữ sự kiện của app.js. -->
             <div class="qs-block" id="voiceCard" data-settings-section="voice">
               <div class="popover-label" data-i18n="settings.vc_title">GIỌNG NÓI</div>
-              <!-- what you will HEAR, in words: the call path and its voice, then the voice that reads chat
-                   answers, each with male/female (voice-catalog.js). Problem seen: female picked, male heard,
-                   because a ChatGPT Live call speaks with its own voice list, not the reading voice. -->
+              <!-- Nói rõ sẽ NGHE giọng nào: đường gọi và giọng của nó, rồi giọng đọc chat, kèm nam/nữ
+                   (voice-catalog.js). Lý do: cuộc gọi ChatGPT Live nói bằng danh sách giọng riêng, nên chọn
+                   giọng nữ mà vẫn nghe giọng nam. -->
               <div class="vc-now" id="vcNow" role="status"></div>
               <div class="qs-field vc-field">
                 <div class="vc-lblcol">
@@ -468,10 +408,9 @@
                 <span id="vcMismatchTxt"></span>
                 <button class="gcard-btn" type="button" id="vcMismatchFix"></button>
               </div>
-              <!--: ChatGPT Live and Live over an API speak with their own
-                   voice, so on those paths the list above holds their voices and ElevenLabs had nowhere to go. This
-                   row picks the voice that reads chat answers and voice notes; on the Basic path the list above
-                   already does that, so console.js hides this row there. -->
+              <!-- Giọng đọc câu trả lời và ghi chú giọng nói. Cần riêng vì ChatGPT Live và Live qua API nói
+                   bằng giọng của chúng, danh sách trên khi đó là giọng của chúng. Ở đường Cơ bản danh sách
+                   trên đã làm việc này, nên console.js ẩn hàng này. -->
               <div class="qs-field vc-field" id="vcReadRow" hidden>
                 <div class="vc-lblcol">
                   <label class="qs-lbl" for="vcReadVoice"><span data-i18n="settings.vc_read_voice">Giọng đọc câu trả lời</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></label>
@@ -484,9 +423,8 @@
                   <span class="vc-saved" id="vcReadSaved" aria-live="polite"></span>
                 </div>
               </div>
-              <!-- ElevenLabs: out of Advanced, right under the list where it was picked. The voice comes
-                   from the account by name (/voice/elevenlabs/voices); the raw Voice ID box only shows when the
-                   list cannot load. -->
+              <!-- ElevenLabs, ngay dưới danh sách lúc chọn nó. Giọng lấy theo tên từ tài khoản
+                   (/voice/elevenlabs/voices); ô nhập Voice ID chỉ hiện khi không tải được danh sách. -->
               <div id="vcEleven" hidden>
                 <div class="qs-field">
                   <label class="qs-lbl" for="vcElKey"><span>ElevenLabs API key</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button> <span class="dim" id="vcElKeySet" data-i18n="settings.key_set" hidden>(đã có - để trống nếu không đổi)</span></label>
@@ -504,9 +442,9 @@
                   <select class="js-input" id="vcElModel"></select>
                 </div>
               </div>
-              <!-- Mic and speaker of a call (dashboard/audio-devices.js), each beside its test (
-                   dashboard/mic-test.js: a person speaking is the only check a muted mic or a level slider at zero cannot
-                   pass). The speaker list hides itself where the browser cannot route sound (Safari, iPhone); its test stays. -->
+              <!-- Mic và loa của cuộc gọi (audio-devices.js), mỗi cái có nút thử bên cạnh (mic-test.js:
+                   chỉ có người nói thật mới qua được, mic tắt tiếng hay thanh âm lượng về 0 thì không).
+                   Danh sách loa tự ẩn ở chỗ trình duyệt không chọn được loa (Safari, iPhone); nút thử vẫn còn. -->
               <div class="qs-field vc-field vc-dev">
                 <div class="vc-lblcol">
                   <label class="qs-lbl" for="vcMicSel"><span data-i18n="settings.vc_dev_mic">Mic</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></label>
@@ -519,9 +457,7 @@
                 </div>
               </div>
               <div class="qs-field vc-field vc-dev">
-                <div class="vc-lblcol">
-                  <label class="qs-lbl" for="vcSpkSel" data-i18n="settings.vc_dev_spk">Loa</label>
-                </div>
+                <div class="vc-lblcol"><label class="qs-lbl" for="vcSpkSel" data-i18n="settings.vc_dev_spk">Loa</label></div>
                 <div class="v2-voice-row">
                   <select class="js-input" id="vcSpkSel" hidden></select>
                   <button class="gcard-btn ghost" type="button" id="vcSpkTest" data-i18n="settings.vc_spk_btn">Thử loa</button>
@@ -529,6 +465,7 @@
               </div>
               <div class="mic-meter" aria-hidden="true"><div class="mic-meter-bar" id="vcMicBar"></div></div>
               <div class="mic-result" id="vcMicResult" role="status"></div>
+
               <details class="qs-advanced" id="vcAdvanced">
                 <summary data-i18n="settings.vc_advanced">Nâng cao</summary>
                 <div class="qs-field">
@@ -540,10 +477,9 @@
                     <option value="basic" data-i18n="settings.vc_engine_basic">Cơ bản</option>
                   </select>
                 </div>
-                <!-- Bộ não trả lời nhanh + Model: CHỈ hiện khi cuộc gọi chạy đường Cơ bản.
-                     ChatGPT Live và Live qua API tự nghe, tự trả lời nên ô này không có
-                     tác dụng; để hiện ở đó thì chọn Antigravity mà vẫn nghe ChatGPT trả lời, rất khó hiểu.
-                     console.js renderVoiceCard() bật/tắt theo đường đang dùng thật (call.engine). -->
+                <!-- Bộ não trả lời nhanh: chỉ có tác dụng ở đường Cơ bản. ChatGPT Live và Live qua API tự
+                     nghe, tự trả lời, nên hiện ô này ở đó chỉ gây rối (chọn Antigravity mà vẫn nghe ChatGPT).
+                     console.js renderVoiceCard() bật tắt theo đường đang chạy thật (call.engine). -->
                 <div id="vcBrainBox" hidden>
                   <div class="qs-field">
                     <label class="qs-lbl" for="vcBrain" data-i18n="settings.vc_brain">Bộ não trả lời nhanh</label>
@@ -555,7 +491,7 @@
                   </div>
                   <div class="qs-hint" data-i18n="settings.vc_brain_hint">Bộ não trả lời các câu nói ở đường Cơ bản. Việc cần dữ liệu vẫn đi bộ não chính.</div>
                 </div>
-                <!-- Live over an API key only: console.js shows this box when call.engine is "api". -->
+                <!-- Chỉ cho Live qua API key: console.js hiện khi call.engine là "api". -->
                 <div id="vcLiveBox" hidden>
                   <div class="qs-field">
                     <label class="qs-lbl" for="vcLiveProactive" data-i18n="settings.vc_live_proactive">Lọc tiếng xung quanh</label>
@@ -588,8 +524,8 @@
               </details>
               <div class="gcard-meta" id="vcStatus" role="status"></div>
               <div class="gcard-meta" id="v2LastErr" hidden></div>
-              <!-- Kho giọng Edge: app.js đọc/ghi giọng Edge qua ô này (localStorage naota.voice), còn
-                   người dùng chọn ở #vcVoice. Ẩn, nhưng vẫn là danh sách gốc của bảy giọng Edge. -->
+              <!-- Danh sách gốc bảy giọng Edge. Người dùng chọn ở #vcVoice; app.js đọc và ghi giọng Edge qua ô
+                   ẩn này (localStorage naota.voice). -->
               <select id="voiceSel" name="voice" hidden aria-hidden="true" tabindex="-1">
                 <option value="en-US-EmmaMultilingualNeural" data-i18n="qs.voice_opt_emma">Emma · Nữ, vui tươi rõ chữ · đa ngôn ngữ</option>
                 <option value="vi-VN-HoaiMyNeural" data-i18n="qs.voice_opt_hoaimy">Hoài My · Nữ, tự nhiên ấm áp</option>
@@ -602,29 +538,27 @@
               </select>
             </div>
 
-            <!-- THƯƠNG HIỆU. Hai nút trước đây là hai thanh tràn ngang (một tím đặc, một
-                 viền mờ) xếp chồng cạnh ảnh 48px, to hơn cả nội dung chúng phục vụ. Nay là
-                 hai nút cỡ thường, cùng họ .gcard-btn với mọi nút khác trên trang Cài đặt. -->
+            <!-- ──── Ảnh đại diện ──── hai nút cỡ thường, cùng họ .gcard-btn với các nút khác của Cài đặt. -->
             <div class="qs-block" data-settings-section="general">
               <div class="popover-label" data-i18n="qs.avatar">ẢNH ĐẠI DIỆN</div>
               <div class="qs-avatar">
                 <img id="brandLogoPreview" src="/brand-logo" alt="logo">
                 <div class="js-actions qs-foot">
-                  <label class="gcard-btn ghost qs-file"><span data-i18n="qs.avatar_upload">Tải ảnh lên</span>
-                    <input type="file" id="brandLogoInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
+                  <label class="gcard-btn ghost qs-file"><span data-i18n="qs.avatar_upload">Tải ảnh lên</span> <input type="file" id="brandLogoInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
                   <button class="gcard-btn ghost" id="brandLogoReset" data-i18n="qs.avatar_reset">Khôi phục mặc định</button>
                 </div>
               </div>
               <div class="opt-sub" id="brandLogoStatus"></div>
             </div>
 
-            <!-- Cộng hưởng (Resonance A1): công tắc theo TỪNG TRỢ LÝ của brain đang chọn, mặc định tắt, cùng mục
-                 "Chờ gán" cho mục tiêu có trước A1. resonance-agent.js vẽ vào #resonanceAgents qua /resonance/agents. -->
+            <!-- ──── Cộng hưởng (thử nghiệm) ──── công tắc theo từng trợ lý của bộ não đang chọn, mặc định
+                 tắt, kèm mục "Chờ gán". resonance-agent.js vẽ vào #resonanceAgents qua /resonance/agents. -->
             <div class="qs-block" data-settings-section="general" id="resonanceBlock">
               <div class="popover-label" data-i18n="resonance.settings_title">Auto (thử nghiệm)</div>
               <div id="resonanceAgents"></div>
             </div>
 
+            <!-- ──── Tên miền và SSL ──── -->
             <div class="qs-block" data-settings-section="general">
               <div class="popover-label" data-i18n="qs.domain">TÊN MIỀN & SSL</div>
               <div class="opt-sub dom-intro" data-i18n="qs.domain_intro">Nhập tên miền để Naota kiểm tra DNS và hướng dẫn bật HTTPS theo đúng môi trường đang chạy.</div>
@@ -636,10 +570,9 @@
                 <span class="dom-badge" id="dnsBadge" data-i18n="qs.dns_checking">DNS: đang kiểm tra</span>
                 <span class="dom-badge" id="sslBadge" data-i18n="qs.ssl_checking">SSL: đang kiểm tra</span>
               </div>
+              <!-- #sslToggle KHÔNG có data-i18n: branding.js đổi nhãn theo trạng thái (Bật SSL, Kích hoạt lại),
+                   còn applyDom() quét lại trang mỗi lần đổi ngôn ngữ và sẽ đè nhãn tĩnh lên. Giống #themeToggle. -->
               <div class="dom-ssl" id="domSslRow" style="display:none">
-                <!-- Nhãn nút này do branding.js đặt theo trạng thái (Bật SSL / Kích hoạt lại), nên
-                     KHÔNG gắn data-i18n: applyDom() quét lại DOM mỗi lần đổi ngôn ngữ và sẽ ghi đè
-                     nhãn động bằng nhãn tĩnh, tức nút nói sai một nửa thời gian. Giống nút #themeToggle. -->
                 <button class="gcard-btn" id="sslToggle">Bật SSL</button>
                 <button class="gcard-btn ghost" id="checkDomain" data-i18n="qs.recheck">Kiểm tra lại</button>
               </div>
@@ -651,8 +584,8 @@
               </div>
             </div>
 
-            <!-- Remote access through the built-in Cloudflare Tunnel. remote-access.js draws #raBox from
-                 /remote-access/status; the server downloads and supervises cloudflared (remote_tunnel.py). -->
+            <!-- ──── Truy cập từ xa ──── qua Cloudflare Tunnel có sẵn. Máy chủ tự tải và trông cloudflared
+                 (remote_tunnel.py); remote-access.js vẽ #raBox từ /remote-access/status. -->
             <div class="qs-block" data-settings-section="general" id="remoteAccessBlock">
               <div class="popover-label"><span data-i18n="ra.title">TRUY CẬP TỪ XA</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></div>
               <div class="info-body" hidden data-i18n="ra.intro_long">Naota tự tải và chạy cloudflared (công cụ chính thức, miễn phí của Cloudflare) ngay trên máy này.</div>
@@ -665,24 +598,20 @@
       </aside>
     </div>
 
-    <!-- Thanh MỤC TIÊU của /goal (chat-goal.js): mục tiêu đang theo đuổi, đồng hồ, nút xoá, tạm dừng,
-         xem chi tiết; nhiều mục tiêu thì có số ở đầu, bấm xổ danh sách. Ẩn khi không có mục tiêu. Nằm trong
-         CHAT_NODE_IDS (console.js) nên sang trang Trò chuyện là đi theo khung chat. -->
+    <!-- Thanh mục tiêu của lệnh /goal (chat-goal.js): mục tiêu đang theo, đồng hồ, xoá, tạm dừng, xem chi
+         tiết; nhiều mục tiêu thì có số đếm, bấm để xổ danh sách. Ẩn khi không có. Có tên trong
+         CHAT_NODE_IDS (console.js) nên đi theo khung chat sang trang Trò chuyện. -->
     <div class="goal-bar" id="goalBar" hidden></div>
 
-    <!-- The Coding page's own chip row (that page inserts its chips here on desktop). Empty on the home
-         page, so hidden (.model-bar:empty). The model chip moved into the composer. -->
+    <!-- Hàng nút riêng của trang Coding trên máy tính. Ở màn chính nó rỗng nên ẩn (.model-bar:empty). -->
     <div class="model-bar" id="modelBar"></div>
 
-    <!-- ===== Composer: ONE rounded card in the style of Claude =====
-         the card is ONE row, "+", the text box, then mic and
-         send, all on one centre line (attached files above it). On top of the card, a tray (#cpCtx): the
-         pinned folder and the GitHub repos. Under the card, outside its border, #cpUnder: model, Effort and the plan
-         usage ring on the right. Popovers open just above the card (model-picker.js placePops).
-         Phone (2026-11-11): ring, model and effort are drawn as one pill and open one sheet from the bottom. -->
+    <!-- ════ Ô soạn tin: một thẻ bo tròn ════
+         Trên thẻ: khay #cpCtx (thư mục đang ghim, repo GitHub; ẩn khi không có gì).
+         Trong thẻ: một hàng "+", ô chữ, mic, gửi (file đính kèm nằm trên hàng đó).
+         Dưới thẻ (#cpUnder): model, mức suy nghĩ, vòng hạn mức gói bên phải.
+         Các bảng bật lên ngay trên thẻ (model-picker.js placePops). -->
     <div class="hud-voice" id="hudVoice">
-      <!-- The tray ON TOP of the card: what this chat works on, the pinned folder then the GitHub repos (their two scripts
-           fill it). Hidden while nothing is pinned; with its own full row both names show on a phone. -->
       <div class="cp-ctx" id="cpCtx" hidden></div>
       <button id="voiceFocusResume" class="voice-focus-resume" hidden></button>
       <div class="attach-bar" id="attachBar"></div>
@@ -694,9 +623,8 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         </button>
         <div class="cp-right" id="cpRight">
-          <!-- Dictation bar (composer-dictate.js): replaces +, chips, mic and voice chat while recording.
-               X drops the recording, the meter shows the mic level, the square stops and keeps the text to edit,
-               and the send button next to it stops and sends. -->
+          <!-- Thanh đọc chép (composer-dictate.js), thay chỗ các nút khi đang ghi âm: X bỏ bản ghi, sóng là
+               mức mic, ô vuông dừng và giữ chữ để sửa, nút gửi bên cạnh thì dừng và gửi luôn. -->
           <div class="dict-bar" id="dictBar">
             <button type="button" class="dict-cancel" id="dictCancel" title="Huỷ ghi âm" data-i18n-title="dict.cancel" aria-label="Huỷ ghi âm" data-i18n-aria="dict.cancel">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -708,18 +636,13 @@
               <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
             </button>
           </div>
-          <!-- Two voice buttons: the mic records speech into the text box (nothing is sent by itself),
-               the sound-wave button is the live voice chat (#voiceBtn, unchanged behaviour). -->
+          <!-- Hai nút giọng nói: mic ghi lời thành chữ vào ô (không tự gửi); nút sóng âm là trò chuyện
+               trực tiếp (#voiceBtn). -->
           <button type="button" class="mic-big dict-btn" id="dictBtn" title="Ghi âm thành chữ" data-i18n-title="dict.btn" aria-label="Ghi âm thành chữ" data-i18n-aria="dict.btn">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
-            </svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg>
           </button>
           <button type="button" class="mic-big" id="voiceBtn" title="Đàm thoại: nói chuyện trực tiếp với Naota" data-i18n-title="bar.mic" aria-label="Đàm thoại: nói chuyện trực tiếp với Naota" data-i18n-aria="bar.mic">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>
-            </svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>
           </button>
           <button type="button" class="stop-btn" id="stopBtn" title="Ngắt lệnh / dừng đọc (Esc)" data-i18n-title="bar.stop" style="display:none">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
@@ -729,8 +652,8 @@
           </button>
         </div>
       </div>
-      <!-- Under the card: model, Effort and the plan usage ring on the right. The pinned folder and
-           the repos moved to the tray on top of the card (#cpCtx). -->
+      <!-- Dưới thẻ: model, mức suy nghĩ và vòng hạn mức gói (plan-limit.js; chỉ hiện với bộ não chạy theo
+           gói: Claude Code đã đăng nhập, ChatGPT qua Codex). Nút chế độ nhanh đã vào trong bảng mức suy nghĩ. -->
       <div class="cp-under" id="cpUnder">
         <div class="cp-chips" id="cpChips">
           <button type="button" class="mb-chip" id="mbOpen" title="Đổi model / nhà cung cấp" data-i18n-title="mb.open">
@@ -738,21 +661,18 @@
             <span id="mbModelTxt">Model</span>
             <span class="mb-caret">▾</span>
           </button>
-          <button type="button" class="cp-eff" id="effBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="effPop"
-                  title="Mức suy nghĩ" data-i18n-title="eff.title">
+          <button type="button" class="cp-eff" id="effBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="effPop" title="Mức suy nghĩ" data-i18n-title="eff.title">
             <span class="cp-eff-fast" id="effFast" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span><span id="effTxt">Off</span><span class="mb-caret">▾</span>
           </button>
-          <!-- Plan usage ring (plan-limit.js): took the place of the Fast mode bolt, which moved into the
-               Effort popover. Shown only for brains on a plan (Claude Code signed in, ChatGPT through Codex). -->
           <button type="button" class="cp-limit" id="limitBtn" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="limitPop"
                   title="Hạn mức gói" data-i18n-title="lim.title" aria-label="Hạn mức gói" data-i18n-aria="lim.title" data-muc="none">
             <svg width="20" height="20" viewBox="0 0 36 36" aria-hidden="true"><circle class="lim-bg" cx="18" cy="18" r="14" pathLength="100"/><circle class="lim-fg" cx="18" cy="18" r="14" pathLength="100" stroke-dasharray="0 100"/></svg>
           </button>
         </div>
       </div>
-      <!-- Phone sheet (model-picker.js, 2026-11-11): on a phone the model chip, the Effort chip and the plan ring read as
-           ONE pill, and tapping it opens ONE sheet from the bottom holding the three panels below (plan usage, Effort,
-           model list). On a computer both wrappers have no box (display: contents) and each panel is its own popover. -->
+      <!-- Ngăn kéo từ đáy trên điện thoại (model-picker.js): ba nút model, mức suy nghĩ, hạn mức gộp thành một
+           viên, bấm vào mở một ngăn chứa ba bảng dưới đây. Trên máy tính hai lớp bọc không có hộp
+           (display: contents) và mỗi bảng tự bật lên riêng. -->
       <div class="cp-sheet" id="cpSheet">
         <div class="cp-sheet-card" id="cpSheetCard">
           <div class="cp-sheet-head" id="cpSheetHead">
@@ -767,46 +687,41 @@
         </div>
       </div>
       <div class="cp-menu" id="plusMenu" role="menu" hidden></div>
-    </div><!-- /hudVoice -->
+    </div>
   </div>
 
-  <!-- Mobile-only: nền mờ khi mở ngăn kéo -->
+  <!-- Chỉ điện thoại: lớp nền mờ khi ngăn điều hướng mở. -->
   <div class="nav-backdrop" id="navBackdrop" hidden></div>
 
-  <!-- ===== Console layer: rail điều hướng + trang quản lý (Alpine-driven) ===== -->
+  <!-- ════ Thanh điều hướng bên trái (Alpine, store "nav" do console.js đăng ký) ════ -->
   <nav class="rail" x-data x-cloak :class="{ collapsed: $store.nav.collapsed }"
        x-effect="document.body.classList.toggle('rail-collapsed', $store.nav.collapsed)">
-    <!-- ĐỈNH cố định -->
+    <!-- Logo và chữ ở hai ô riêng: pet.js thay ruột .brand-mark bằng mặt linh vật (veDauAn), nên chữ phải
+         nằm ngoài ô đó, không thì mỗi lần đổi hình là chữ mất theo. -->
     <div class="rail-top">
-      <!-- Dấu ấn và CHỮ tách làm hai ô: pet.js thay ruột của .brand-mark bằng khuôn mặt linh
-           vật (xem veDauAn), nên chữ phải nằm ngoài ô đó, không thì mỗi lần đổi hình dáng hay
-           bảng màu là chữ bị xoá theo. .brand .brand-icon trên thanh trên cũng cùng vai trò. -->
       <div class="rail-brand"><span class="brand-mark"><img src="/brand-logo" alt="Naota" style="width:30px;height:30px;border-radius:8px;display:block;object-fit:cover"></span><span class="rail-brand-text">NAOTA</span></div>
     </div>
-    <!-- GIỮA cuộn được: một cột phẳng, mỗi khúc có tên nhỏ màu nhạt (RAIL_SECTIONS trong console.js) -->
+    <!-- Phần giữa cuộn được: một cột, mỗi nhóm có tên nhỏ màu nhạt (RAIL_SECTIONS trong console.js). -->
     <div class="rail-nav">
       <template x-for="(g, gi) in $store.nav.groups" :key="gi">
         <div class="rail-group">
           <div class="rail-sec-lbl" x-show="g.label" x-text="($store.nav.i18nTick, g.label)"></div>
           <div class="rail-grp-items">
             <template x-for="it in g.items" :key="it.id">
-              <button class="rail-item" :class="{ active: $store.nav.active === it.id }"
-                      @click="$store.nav.go(it.id)" :title="it.railLabel" :data-page="it.id">
+              <button class="rail-item" :class="{ active: $store.nav.active === it.id }" @click="$store.nav.go(it.id)" :title="it.railLabel" :data-page="it.id">
                 <span class="rail-ico" x-html="it.icon"></span>
                 <span class="rail-lbl" x-text="($store.nav.i18nTick, it.railLabel)"></span>
-                <span class="rail-dot" x-show="$store.nav.unread[it.id]" role="img"
-                      :aria-label="($store.nav.i18nTick, t('nav.unread'))" :title="($store.nav.i18nTick, t('nav.unread'))"></span>
+                <span class="rail-dot" x-show="$store.nav.unread[it.id]" role="img" :aria-label="($store.nav.i18nTick, t('nav.unread'))" :title="($store.nav.i18nTick, t('nav.unread'))"></span>
               </button>
             </template>
           </div>
         </div>
       </template>
-      <!-- Nâng cao: last row of the System block, right under Account. A click unfolds the
-           advanced pages in place, with the NAOTA community link last. Language lives in Settings only. -->
+      <!-- "Nâng cao": hàng cuối nhóm Hệ thống, ngay dưới Tài khoản. Bấm là mở các trang nâng cao tại chỗ,
+           cuối cùng là link cộng đồng NAOTA. -->
       <div class="rail-adv" :class="{ open: $store.nav.advOpen }">
-        <button class="rail-item rail-adv-btn" :class="{ 'has-active': $store.nav.menuActive && !$store.nav.advOpen }"
-                @click="$store.nav.toggleAdv($el)" :aria-expanded="$store.nav.advOpen ? 'true' : 'false'"
-                :title="($store.nav.i18nTick, t('nav.group.nang_cao'))">
+        <button class="rail-item rail-adv-btn" :class="{ 'has-active': $store.nav.menuActive && !$store.nav.advOpen }" @click="$store.nav.toggleAdv($el)"
+                :aria-expanded="$store.nav.advOpen ? 'true' : 'false'" :title="($store.nav.i18nTick, t('nav.group.nang_cao'))">
           <span class="rail-ico"><i data-ic="ellipsis"></i></span>
           <span class="rail-lbl" data-i18n="nav.group.nang_cao">Nâng cao</span>
           <span class="rail-adv-chev"><i data-ic="chevron-down"></i></span>
@@ -818,47 +733,42 @@
               <span class="rail-lbl" x-text="($store.nav.i18nTick, it.label)"></span>
             </button>
           </template>
-          <a class="rail-item" href="https://github.com/vuongtex/naota" target="_blank" rel="noopener"
-             :title="($store.nav.i18nTick, t('rail.community'))">
+          <a class="rail-item" href="https://github.com/vuongtex/naota" target="_blank" rel="noopener" :title="($store.nav.i18nTick, t('rail.community'))">
             <span class="rail-ico"><i data-ic="users"></i></span>
             <span class="rail-lbl" data-i18n="rail.community">Cộng đồng NAOTA</span>
           </a>
         </div>
       </div>
     </div>
-    <!-- Version and an Update button, always in sight at the foot of the rail (anh Vương 03/11/2026:
-         like 1.2.1, the version shows at the bottom with a button to update). The button opens the
-         Update page and turns yellow when the server reports a new version. -->
-    <!-- Interface language picker above the version line (back in 1.46.1 at anh Vuong's request; 1.3.0 had moved it
-         into Settings only). Options come from the server's language list, the same source as Settings. Changing it
-         applies on this device at once, then saves ui_lang. Hidden until there are at least two languages to pick. -->
+    <!-- Chọn ngôn ngữ giao diện, ngay trên dòng phiên bản. Danh sách lấy từ máy chủ, cùng nguồn với Cài đặt;
+         đổi là áp ngay trên máy này rồi lưu ui_lang. Ẩn khi chưa có ít nhất hai ngôn ngữ. -->
     <div class="rail-lang" id="railLangWrap" hidden>
       <i data-ic="globe"></i>
       <select id="railLang" class="rail-lang-sel" aria-label="Interface language" data-i18n-aria="settings.ui_lang.title"></select>
     </div>
+    <!-- Phiên bản và nút Cập nhật luôn thấy ở chân thanh (anh Vương dặn). Nút mở trang Cập nhật, chuyển
+         vàng khi máy chủ báo có bản mới. -->
     <div class="rf-meta">
       <div class="rf-ver-row">
         <span class="rf-ver" id="railVersion">NAOTA v0.0.0</span>
-        <button type="button" class="rf-upd" :class="{ on: $store.nav.updAvail }" @click="$store.nav.go('logs')"
-                :title="($store.nav.i18nTick, t('page.logs.label'))">
+        <button type="button" class="rf-upd" :class="{ on: $store.nav.updAvail }" @click="$store.nav.go('logs')" :title="($store.nav.i18nTick, t('page.logs.label'))">
           <i data-ic="rocket"></i>
           <span x-text="($store.nav.i18nTick, $store.nav.updAvail ? t('rail.upd_avail') : t('page.logs.label'))"></span>
         </button>
       </div>
     </div>
-    <!-- ĐÁY cố định: nút thu/mở (Tặng sao được star-nudge.js gắn vào đây) -->
+    <!-- Chân thanh: nút thu/mở (star-nudge.js gắn nút Tặng sao vào đây). -->
     <div class="rail-foot">
-      <button class="rail-collapse-btn" @click="$store.nav.toggleCollapsed()"
-              :title="($store.nav.i18nTick, $store.nav.collapsed ? t('rail.expand') : t('rail.collapse'))"
-              x-html="$store.nav.collapseIcon"></button>
+      <button class="rail-collapse-btn" @click="$store.nav.toggleCollapsed()" :title="($store.nav.i18nTick, $store.nav.collapsed ? t('rail.expand') : t('rail.collapse'))" x-html="$store.nav.collapseIcon"></button>
     </div>
   </nav>
 
+  <!-- ════ Trang quản lý: console.js vẽ từng trang vào #cviewBody ════
+       meta.icon là TÊN biểu tượng (VIEW_ICON trong console.js), nên đi qua ic() bằng x-html; x-text sẽ in
+       nguyên chữ "brain", "bot" ra màn hình. -->
   <section class="cview" id="cview" x-data x-cloak x-show="$store.nav.active !== 'home'" x-transition.opacity.duration.200ms>
     <div class="cview-head">
       <div>
-        <!-- meta.icon là TÊN icon Lucide (VIEW_ICON trong console.js) nên phải render
-             qua ic() bằng x-html; x-text sẽ in nguyên tên ("brain", "bot"...) ra màn hình. -->
         <div class="cview-title"><span class="ico" x-html="ic($store.nav.meta.icon || 'sparkles')"></span> <span x-text="$store.nav.meta.label"></span></div>
         <div class="cview-sub" x-text="$store.nav.meta.sub"></div>
       </div>
@@ -866,9 +776,7 @@
     <div class="cview-body" id="cviewBody"></div>
   </section>
 
-  <!-- Studio tách thành các trang sidebar riêng (console.js render vào #cviewBody).
-       Editor + run-drawer giờ là overlay TOP-LEVEL (dùng từ trang Workflows/Agents). -->
-  <!-- Run output drawer -->
+  <!-- Lớp phủ dùng chung của các trang Trợ lý và Quy trình: ngăn kết quả chạy, rồi hộp sửa. -->
   <div class="run-drawer" id="runDrawer">
     <div class="run-head">
       <span id="runTitle" data-i18n="run.title">Chạy workflow</span>
@@ -876,12 +784,9 @@
     </div>
     <div class="run-steps" id="runSteps"></div>
   </div>
-  <!-- Editor modal (agent/workflow) -->
-  <div class="studio-editor" id="studioEditor">
-    <div class="editor-box" id="editorBox"></div>
-  </div>
+  <div class="studio-editor" id="studioEditor"><div class="editor-box" id="editorBox"></div></div>
 
-  <!-- Vault structure banner -->
+  <!-- Dải báo vault chưa đúng cấu trúc NAOTA. -->
   <div class="vault-banner" id="vaultBanner">
     <i class="vb-icon" data-ic="triangle-alert"></i>
     <span class="vb-text" id="vbText" data-i18n="vbanner.text">Cấu trúc vault chưa chuẩn cho Naota.</span>
@@ -889,12 +794,12 @@
     <button class="vb-close" id="vbClose"><i data-ic="x"></i></button>
   </div>
 
-  <!-- Drag-drop overlay -->
+  <!-- Lớp hiện khi kéo thả file vào trang. -->
   <div class="drop-overlay" id="dropOverlay">
     <div class="drop-msg"><i data-ic="paperclip"></i> <span data-i18n="drop.msg">Thả file vào đây → lưu vào Sources</span></div>
   </div>
 
-  <!-- Folder picker modal -->
+  <!-- ════ Hộp chọn thư mục bộ não ════ -->
   <div class="modal-overlay" id="folderModal">
     <div class="folder-modal">
       <div class="fm-head">
@@ -910,24 +815,34 @@
     </div>
   </div>
 
-  <!-- Bộ cài đặt lần đầu (hiện khi chưa setup_done) -->
+  <!-- ════ Bộ cài lần đầu (hiện khi chưa có setup_done) ════ -->
   <div class="modal-overlay" id="setupWizard">
     <div class="settings-modal" style="max-width:460px">
       <div class="fm-head"><img src="/brand-logo" alt="" style="width:24px;height:24px;border-radius:6px;vertical-align:middle;margin-right:6px;object-fit:cover"><span data-i18n="wz.welcome">Chào mừng tới Naota</span></div>
       <div class="settings-body">
         <style>
-        .wz-prov{display:flex;flex-direction:column;gap:8px;margin-top:6px}
-        /* Theme tokens only: these colours used to be hard-coded for the dark theme, so on the
-           light theme the provider names were near-white on cream and the login command in
-           the hint was dark-on-dark. */
-        .wz-card{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);background:var(--bg2);border-radius:10px;cursor:pointer;transition:.15s}
-        .wz-card:hover{border-color:var(--accent-line)} .wz-card.sel{border-color:var(--accent);background:var(--accent-wash-2)}
-        /* The global form-input rule stretches inputs to full width; a radio must stay its own size. */
-        .wz-card input{width:auto;flex:none;margin:3px 0 0;accent-color:var(--accent)} .wz-card b{font-size:15px;color:var(--text)}
-        .wz-rec{font-size:12px;background:var(--accent-solid);color:var(--on-accent);border-radius:6px;padding:1px 6px;margin-left:6px;font-weight:700}
-        .wz-pdesc{font-size:15px;color:var(--text2);margin-top:3px;line-height:1.45}
-        #wzProvHint code{background:var(--surface-3);color:var(--text);padding:1px 5px;border-radius:4px;font-size:13px;word-break:break-all}
-        #wzProvHint{margin-top:8px;font-size:15px;color:var(--text2);line-height:1.5}
+          /* Thẻ chọn nhà cung cấp AI. Chỉ dùng biến màu của theme, để chữ đọc rõ ở cả tông sáng lẫn tối. */
+          .wz-prov { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+          .wz-card {
+            display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+            border: 1px solid var(--border); border-radius: 10px; background: var(--bg2);
+            cursor: pointer; transition: .15s;
+          }
+          .wz-card:hover { border-color: var(--accent-line); }
+          .wz-card.sel { border-color: var(--accent); background: var(--accent-wash-2); }
+          /* Luật chung kéo ô nhập ra hết bề ngang; nút tròn chọn thì phải giữ cỡ của nó. */
+          .wz-card input { flex: none; width: auto; margin: 3px 0 0; accent-color: var(--accent); }
+          .wz-card b { color: var(--text); font-size: 15px; }
+          .wz-rec {
+            margin-left: 6px; padding: 1px 6px; border-radius: 6px;
+            background: var(--accent-solid); color: var(--on-accent); font-size: 12px; font-weight: 700;
+          }
+          .wz-pdesc { margin-top: 3px; color: var(--text2); font-size: 15px; line-height: 1.45; }
+          #wzProvHint { margin-top: 8px; color: var(--text2); font-size: 15px; line-height: 1.5; }
+          #wzProvHint code {
+            padding: 1px 5px; border-radius: 4px; background: var(--surface-3); color: var(--text);
+            font-size: 13px; word-break: break-all;
+          }
         </style>
         <div class="set-note"><span data-i18n="wz.intro">Vài bước nhanh để bắt đầu. Mọi thứ đổi lại được sau trong</span> <i data-ic="settings"></i> <span data-i18n="page.settings.label">Cài đặt</span>.</div>
         <div class="set-sec">
@@ -937,22 +852,20 @@
         <div class="set-sec">
           <h4><span data-i18n="wz.s2">2. Tài khoản admin</span> <span class="dim" data-i18n="wz.s2_rec">(khuyến nghị)</span></h4>
           <div class="set-note" data-i18n="wz.pass_note">Đặt mật khẩu để chặn người lạ - quan trọng nếu đưa lên VPS. Bỏ trống nếu chỉ chạy máy cá nhân.</div>
+          <!-- Mật khẩu gõ hai lần, mỗi ô có con mắt để xem lại (giống ô đăng nhập .auth-pw): gõ nhầm trên bàn
+               phím điện thoại thì không tự khoá mình ngoài bản cài mới. -->
           <form class="cred-form" onsubmit="return false">
-          <label for="wzUser" data-i18n="common.account">Tài khoản</label><input id="wzUser" placeholder="Ví dụ: admin" data-i18n-ph="wz.user_ph" autocomplete="username">
-          <!-- 2026-11-11 (owner): the password is typed twice and each box has an eye to read it back, so a typo on a
-               phone keyboard cannot lock the owner out of a fresh install. Same eye as the sign-in box (.auth-pw). -->
-          <label for="wzPass" data-i18n="common.password">Mật khẩu</label>
-          <div class="auth-pw">
-            <input id="wzPass" type="password" placeholder="Để trống nếu không đặt mật khẩu" data-i18n-ph="wz.pass_ph" autocomplete="new-password">
-            <button type="button" class="auth-pw-eye wz-pw-eye" aria-pressed="false"
-                    title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
-          </div>
-          <label for="wzPass2" data-i18n="setm.pass2">Nhập lại mật khẩu</label>
-          <div class="auth-pw">
-            <input id="wzPass2" type="password" placeholder="Gõ lại đúng mật khẩu ở trên" data-i18n-ph="wz.pass2_ph" autocomplete="new-password">
-            <button type="button" class="auth-pw-eye wz-pw-eye" aria-pressed="false"
-                    title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
-          </div>
+            <label for="wzUser" data-i18n="common.account">Tài khoản</label><input id="wzUser" placeholder="Ví dụ: admin" data-i18n-ph="wz.user_ph" autocomplete="username">
+            <label for="wzPass" data-i18n="common.password">Mật khẩu</label>
+            <div class="auth-pw">
+              <input id="wzPass" type="password" placeholder="Để trống nếu không đặt mật khẩu" data-i18n-ph="wz.pass_ph" autocomplete="new-password">
+              <button type="button" class="auth-pw-eye wz-pw-eye" aria-pressed="false" title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
+            </div>
+            <label for="wzPass2" data-i18n="setm.pass2">Nhập lại mật khẩu</label>
+            <div class="auth-pw">
+              <input id="wzPass2" type="password" placeholder="Gõ lại đúng mật khẩu ở trên" data-i18n-ph="wz.pass2_ph" autocomplete="new-password">
+              <button type="button" class="auth-pw-eye wz-pw-eye" aria-pressed="false" title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
+            </div>
           </form>
         </div>
         <div class="set-sec">
@@ -961,18 +874,15 @@
           <div class="wz-prov" id="wzProv">
             <label class="wz-card" data-prov="anthropic-cli">
               <input type="radio" name="wzprov" value="anthropic-cli" checked>
-              <div><b><i data-ic="brain"></i> Claude Code <span class="wz-rec" data-i18n="wz.rec">khuyên dùng</span></b>
-                <div class="wz-pdesc" data-i18n="wz.prov_claude">Đăng nhập subscription Claude → đủ MCP, skill, đọc/ghi file, vòng lặp tự cải thiện. Mạnh & đầy đủ nhất.</div></div>
+              <div><b><i data-ic="brain"></i> Claude Code <span class="wz-rec" data-i18n="wz.rec">khuyên dùng</span></b> <div class="wz-pdesc" data-i18n="wz.prov_claude">Đăng nhập subscription Claude → đủ MCP, skill, đọc/ghi file, vòng lặp tự cải thiện. Mạnh & đầy đủ nhất.</div></div>
             </label>
             <label class="wz-card" data-prov="openai-oauth">
               <input type="radio" name="wzprov" value="openai-oauth">
-              <div><b><i data-ic="message-circle"></i> <span data-i18n="wz.prov_gpt_name">ChatGPT (gói subscription)</span></b>
-                <div class="wz-pdesc" data-i18n="wz.prov_gpt">Đăng nhập ChatGPT Plus/Pro (qua Codex) → vẫn dùng được MCP của Naota. Hợp nếu bạn đã có gói ChatGPT.</div></div>
+              <div><b><i data-ic="message-circle"></i> <span data-i18n="wz.prov_gpt_name">ChatGPT (gói subscription)</span></b> <div class="wz-pdesc" data-i18n="wz.prov_gpt">Đăng nhập ChatGPT Plus/Pro (qua Codex) → vẫn dùng được MCP của Naota. Hợp nếu bạn đã có gói ChatGPT.</div></div>
             </label>
             <label class="wz-card" data-prov="openrouter">
               <input type="radio" name="wzprov" value="openrouter">
-              <div><b><i data-ic="globe"></i> OpenRouter</b>
-                <div class="wz-pdesc" data-i18n="wz.prov_or">Nhiều model giá rẻ một chỗ, vẫn đủ MCP Naota + skill + đọc/ghi file brain. Chỉ cần API key - không cần đăng nhập.</div></div>
+              <div><b><i data-ic="globe"></i> OpenRouter</b> <div class="wz-pdesc" data-i18n="wz.prov_or">Nhiều model giá rẻ một chỗ, vẫn đủ MCP Naota + skill + đọc/ghi file brain. Chỉ cần API key - không cần đăng nhập.</div></div>
             </label>
           </div>
           <div id="wzOrKey" style="display:none">
@@ -993,34 +903,29 @@
     </div>
   </div>
 
-  <!-- Đăng nhập (chỉ hiện khi admin đã đặt mật khẩu & chưa đăng nhập) -->
+  <!-- ════ Đăng nhập (chỉ hiện khi đã đặt mật khẩu mà chưa đăng nhập) ════ -->
   <div class="modal-overlay" id="authOverlay">
     <div class="folder-modal auth-modal">
       <div class="fm-head"><img src="/brand-logo" alt="" style="width:24px;height:24px;border-radius:6px;vertical-align:middle;margin-right:6px;object-fit:cover"><span id="authTitle" data-i18n="auth.title">Đăng nhập Naota</span></div>
       <div class="auth-body">
-        <!-- Naota's own sign-in fields sit in a form of their own. Outside one, a password manager treats every box on the page
-             as one form and offers the saved password on a search box. display: contents keeps the layout as it was. -->
+        <!-- Các ô đăng nhập nằm trong một form riêng. Không có form, trình quản lý mật khẩu coi cả trang là một
+             form và đòi điền mật khẩu vào ô tìm kiếm. display: contents giữ nguyên bố cục. -->
         <form class="cred-form" onsubmit="return false">
-        <input id="authUser" placeholder="Tài khoản" data-i18n-ph="common.account" autocomplete="username">
-        <div class="auth-pw">
-          <input id="authPass" type="password" placeholder="Mật khẩu" data-i18n-ph="common.password" autocomplete="current-password">
-          <button type="button" class="auth-pw-eye" id="authPassEye" aria-pressed="false"
-                  title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
-        </div>
-        <!-- Ô mã 2 lớp: ẩn cho tới khi server trả needs_2fa. Hiện sẵn từ đầu thì người CHƯA bật
-             2FA phải nhìn một ô họ không hiểu, mỗi lần đăng nhập. inputmode=numeric để điện
-             thoại bật bàn phím số; autocomplete=one-time-code để iOS/Android tự điền từ SMS/app. -->
-        <div id="authCodeWrap" style="display:none">
-          <input id="authCode" inputmode="numeric" autocomplete="one-time-code"
-                 placeholder="Mã 6 số, hoặc mã khôi phục" data-i18n-ph="auth.code_ph">
-          <div class="auth-hint" data-i18n="auth.code_hint">Mở app Authenticator và nhập mã đang hiện. Mất điện thoại thì
-            nhập một mã khôi phục đã lưu lúc bật.</div>
-        </div>
+          <input id="authUser" placeholder="Tài khoản" data-i18n-ph="common.account" autocomplete="username">
+          <div class="auth-pw">
+            <input id="authPass" type="password" placeholder="Mật khẩu" data-i18n-ph="common.password" autocomplete="current-password">
+            <button type="button" class="auth-pw-eye" id="authPassEye" aria-pressed="false" title="Hiện/ẩn mật khẩu" data-i18n-title="auth.show_pw" aria-label="Hiện/ẩn mật khẩu" data-i18n-aria="auth.show_pw"><i data-ic="eye"></i></button>
+          </div>
+          <!-- Ô mã xác thực hai lớp: ẩn tới khi máy chủ trả needs_2fa, để người chưa bật 2FA không phải nhìn
+               một ô khó hiểu. inputmode=numeric bật bàn phím số; one-time-code cho điện thoại tự điền mã. -->
+          <div id="authCodeWrap" style="display:none">
+            <input id="authCode" inputmode="numeric" autocomplete="one-time-code" placeholder="Mã 6 số, hoặc mã khôi phục" data-i18n-ph="auth.code_ph">
+            <div class="auth-hint" data-i18n="auth.code_hint">Mở app Authenticator và nhập mã đang hiện. Mất điện thoại thì nhập một mã khôi phục đã lưu lúc bật.</div>
+          </div>
         </form>
-        <!-- "Keep me signed in": unticked on a borrowed device, the session ends when the browser closes. -->
+        <!-- "Ghi nhớ đăng nhập": bỏ tích trên máy mượn thì đóng trình duyệt là hết phiên. -->
         <div class="auth-remember-row">
-          <label class="auth-remember"><input type="checkbox" id="authRemember" checked>
-            <span data-i18n="auth.remember">Ghi nhớ đăng nhập trên máy này</span></label>
+          <label class="auth-remember"><input type="checkbox" id="authRemember" checked> <span data-i18n="auth.remember">Ghi nhớ đăng nhập trên máy này</span></label>
           <button type="button" class="info-i" aria-expanded="false" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button>
           <div class="info-body" hidden data-i18n="auth.remember_info">Bỏ tích khi đăng nhập trên máy của người khác: đóng trình duyệt là phiên kết thúc. Để yên 4 giờ không dùng, hoặc quá 24 giờ, Naota cũng tự đăng xuất. Nếu trình duyệt hỏi lưu mật khẩu, chọn Không bao giờ.</div>
         </div>
@@ -1037,7 +942,7 @@
     </div>
   </div>
 
-  <!-- Cài đặt -->
+  <!-- ════ Hộp Cài đặt ════ -->
   <div class="modal-overlay" id="settingsOverlay">
     <div class="settings-modal">
       <div class="fm-head"><span><i data-ic="settings"></i> <span data-i18n="setm.title">Cài đặt Naota</span></span><button class="fm-close" id="settingsClose"><i data-ic="x"></i></button></div>
@@ -1047,6 +952,7 @@
           <label data-i18n="setm.ws_name">Tên workspace</label><input id="setWsName">
           <button class="s-btn" id="saveGeneral" data-i18n="common.save">Lưu</button>
         </div>
+
         <div class="set-sec">
           <h4>Model <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></h4>
           <div class="info-body" hidden data-i18n="setm.or_note">Danh sách model tải động từ OpenRouter. Không thấy model cần? Chọn "Nhập tên khác" rồi gõ chính xác id. OpenRouter sẽ kích hoạt ở bản kế (P2).</div>
@@ -1055,12 +961,9 @@
             <option value="cli" data-i18n="setm.engine_cli">Claude Code CLI - MCP Naota + skill + loop + lệnh máy</option>
             <option value="openrouter" data-i18n="setm.engine_or">OpenRouter - MCP Naota + skill + loop (không lệnh máy)</option>
           </select>
+          <!-- Danh sách model Claude nạp từ /provider/models (app.js loadClaudeModels); ô dưới chỉ giữ chỗ. -->
           <label data-i18n="setm.claude_model">Model Claude (khi dùng CLI)</label>
-          <!-- Danh sách nạp động từ /provider/models (app.js: loadClaudeModels). Mấy option
-               dưới đây chỉ là chỗ đứng trước khi tải xong, không phải danh sách thật. -->
-          <select id="setClaudeModel">
-            <option value="" data-i18n="common.default">Mặc định</option>
-          </select>
+          <select id="setClaudeModel"><option value="" data-i18n="common.default">Mặc định</option></select>
           <label>OpenRouter API key <span class="dim" id="setKeyHint"></span></label>
           <input id="setOrKey" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ví dụ: sk-or-... (để trống nếu không đổi)" data-i18n-ph="setm.or_key_ph">
           <label>OpenRouter model <button type="button" class="set-mini" id="loadModelsBtn" data-i18n="setm.load_models">↻ Tải danh sách</button></label>
@@ -1068,11 +971,11 @@
           <input id="setOrModel" placeholder="Ví dụ: openai/gpt-4o-mini" data-i18n-ph="setm.or_model_ph" style="display:none">
           <button class="s-btn" id="saveModel" data-i18n="common.save">Lưu</button>
         </div>
+
         <div class="set-sec">
           <h4>Telegram <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></h4>
           <div class="info-body" hidden data-i18n="setm.tg_note">Nhắn Telegram ↔ Naota. Dùng đúng engine đang chọn (CLI thì có cả MCP để hỏi doanh thu/ads qua điện thoại). Có thể dùng lại token bot Morning Briefing.</div>
-          <label class="loop-row" style="padding:0"><span data-i18n="setm.tg_on">Bật bot Telegram</span>
-            <label class="toggle"><input type="checkbox" id="setTgEnabled"><span></span></label></label>
+          <label class="loop-row" style="padding:0"><span data-i18n="setm.tg_on">Bật bot Telegram</span> <label class="toggle"><input type="checkbox" id="setTgEnabled"><span></span></label></label>
           <label>Bot token <span class="dim" id="setTgHint"></span></label>
           <input id="setTgToken" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ví dụ: 123456:ABC... (để trống nếu không đổi)" data-i18n-ph="setm.tg_token_ph">
           <label><span data-i18n="setm.tg_chat">Chat ID được phép dùng</span> <span class="dim" data-i18n="setm.tg_chat_dim">(nhiều ID cách nhau dấu phẩy)</span></label>
@@ -1083,29 +986,29 @@
             <button class="s-btn-ghost" id="testTelegram" data-i18n="setm.tg_test">Gửi test</button>
           </div>
         </div>
+
         <div class="set-sec">
           <h4><span data-i18n="setm.auth">Tài khoản đăng nhập</span> <button type="button" class="info-i" aria-expanded="false" aria-label="Xem giải thích" title="Xem giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></h4>
           <div class="info-body" hidden data-i18n="setm.auth_note">Đặt mật khẩu để chặn người lạ khi đưa Naota lên VPS. Lưu ý: trên VPS nên chạy sau HTTPS (reverse proxy).</div>
           <div class="set-note" id="setAuthState"></div>
+          <!-- Ô mật khẩu hiện tại chỉ hiện khi ĐÃ có tài khoản (app.js refreshAuthRow): máy chủ đòi nó để
+               một phiên bị mượn không đổi được mật khẩu rồi khoá chủ ra ngoài. Mật khẩu mới gõ hai lần;
+               app.js không lưu khi hai ô khác nhau. -->
           <form class="cred-form" onsubmit="return false">
-          <label data-i18n="common.account">Tài khoản</label><input id="setAuthUser" placeholder="Ví dụ: admin" data-i18n-ph="wz.user_ph" autocomplete="username">
-          <!-- Mật khẩu hiện tại: chỉ hiện khi ĐÃ có tài khoản (app.js refreshAuthRow bật lên).
-               Server đòi nó để một phiên bị mượn không đổi được mật khẩu rồi khoá chính chủ. -->
-          <label id="setAuthCurLbl" hidden data-i18n="setm.cur_pass">Mật khẩu hiện tại</label>
-          <input id="setAuthCur" type="password" autocomplete="current-password" placeholder="Mật khẩu đang dùng" data-i18n-ph="setm.cur_pass_ph" hidden>
-          <label data-i18n="common.password">Mật khẩu</label><input id="setAuthPass" type="password" autocomplete="new-password" placeholder="Đặt mật khẩu (để trống nếu không đổi)" data-i18n-ph="setm.pass_ph">
-          <!-- the new password is typed twice; app.js refuses to save when they differ. -->
-          <label data-i18n="setm.pass2">Nhập lại mật khẩu</label><input id="setAuthPass2" type="password" autocomplete="new-password" placeholder="Gõ lại đúng mật khẩu ở trên" data-i18n-ph="setm.pass2_ph">
+            <label data-i18n="common.account">Tài khoản</label><input id="setAuthUser" placeholder="Ví dụ: admin" data-i18n-ph="wz.user_ph" autocomplete="username">
+            <label id="setAuthCurLbl" hidden data-i18n="setm.cur_pass">Mật khẩu hiện tại</label>
+            <input id="setAuthCur" type="password" autocomplete="current-password" placeholder="Mật khẩu đang dùng" data-i18n-ph="setm.cur_pass_ph" hidden>
+            <label data-i18n="common.password">Mật khẩu</label><input id="setAuthPass" type="password" autocomplete="new-password" placeholder="Đặt mật khẩu (để trống nếu không đổi)" data-i18n-ph="setm.pass_ph">
+            <label data-i18n="setm.pass2">Nhập lại mật khẩu</label><input id="setAuthPass2" type="password" autocomplete="new-password" placeholder="Gõ lại đúng mật khẩu ở trên" data-i18n-ph="setm.pass2_ph">
           </form>
           <div class="set-actions">
             <button class="s-btn" id="savePassword" data-i18n="setm.save_auth">Lưu tài khoản</button>
             <button class="s-btn-ghost" id="logoutBtn" data-i18n="setm.logout">Đăng xuất</button>
             <button class="s-btn-ghost" id="disableAuthBtn" data-i18n="setm.auth_off">Tắt đăng nhập</button>
           </div>
-          <!-- Xác thực 2 lớp: CỐ Ý chỉ là dòng trạng thái + lối đi, không phải luồng bật đầy đủ.
-               Màn quét QR nằm ở trang Tài khoản. Bê nguyên luồng đó sang đây là có hai bản sao
-               của một tính năng bảo mật, và chỗ nào quên sửa thì chỗ đó thành lỗ.
-               Nội dung do console.js đổ vào (renderTfaRow) vì nó cần hỏi /auth/status. -->
+          <!-- Xác thực hai lớp ở đây CỐ Ý chỉ là dòng trạng thái và lối sang trang Tài khoản, nơi có màn quét
+               QR. Chép cả luồng bật sang đây là có hai bản của một tính năng bảo mật, chỗ nào quên sửa thì
+               thành lỗ hổng. console.js renderTfaRow đổ nội dung vì cần hỏi /auth/status. -->
           <div class="set-tfa" id="setTfaRow" hidden></div>
         </div>
         <div class="set-note" style="opacity:.7" data-i18n="setm.more">Ảnh đại diện, tên miền, giọng nói &amp; tốc độ nằm trong trang Cài đặt.</div>
@@ -1113,132 +1016,71 @@
     </div>
   </div>
 
-  <!-- Holder ẩn giữ #quickSet khi KHÔNG ở trang Cài đặt (node vẫn trong DOM → handler còn sống) -->
+  <!-- Chỗ giữ #quickSet khi không ở trang Cài đặt: khối vẫn trong trang nên các sự kiện đã gắn vẫn sống. -->
   <div id="quickSetHolder" hidden></div>
 
-  <!-- Bộ icon nạp ĐẦU TIÊN: mọi file dưới đây gọi ic() lúc render, thiếu nó thì
-       icon ra rỗng. lucide-icons.js chỉ định nghĩa dữ liệu nên phải đứng trước
-       icons.js (file dựng hàm ic / Icons). Cả hai đều không phụ thuộc DOM. -->
-  <!-- i18n phải nạp TRƯỚC mọi script vẽ giao diện: console.js dựng nhãn rail ngay lúc
-       nạp, nên từ điển chưa sẵn sàng là rail hiện ra key trần rồi mới nháy sang chữ. -->
-  <!-- Người gác cổng bản cũ. Nạp KHÔNG kèm `?v=` và được đóng dấu no-cache, vì nó phải
-       LUÔN mới: một người gác cổng cũ theo thì không gác được gì. Đứng ngay đây để
-       bắt được cả trường hợp một file phía dưới hỏng vì đang chạy bản cũ. -->
+  <!-- ════════════════════ SCRIPT ════════════════════
+       Thứ tự nạp là có chủ ý: file sau dùng thứ file trước dựng ra. Máy chủ gộp mỗi dãy thẻ <script src>
+       liền nhau thành một gói (server/static_bundle.py); thẻ có code tại chỗ, id hay type thì cắt dãy. -->
+
+  <!-- Gác cổng bản cũ: nạp KHÔNG có ?v= và không lưu đệm, vì nó phải luôn mới thì mới gác được. Đứng đầu để
+       bắt cả lúc một file phía dưới hỏng do trình duyệt còn chạy bản cũ. -->
   <script src="/static/freshness.js"></script>
-  <!-- Opened by IP on a Hostinger VPS: move to the verified https link of this VPS (auto-domain.js). -->
-  <!-- Hộp đen lỗi giao diện (loi-may-khach.js): đứng sớm để bắt được lỗi của mọi file phía dưới. -->
+  <!-- Hộp đen ghi lỗi giao diện: đứng sớm để bắt lỗi của mọi file sau nó. -->
   <script src="/static/loi-may-khach.js?v=2"></script>
-  <!-- Gộp các lượt đọc trùng nhau lúc mở app (fetch-gop.js). Đứng trước mọi file gọi máy chủ. -->
+  <!-- Gộp các lượt hỏi máy chủ trùng nhau lúc mở app; đứng trước mọi file gọi máy chủ. -->
   <script src="/static/fetch-gop.js?v=7"></script>
-  <!-- Recently opened chats kept in this browser for an instant first paint (chat-cache.js). Before app.js. -->
+  <!-- Hội thoại mở gần đây lưu trong trình duyệt để vẽ ngay lần đầu; trước app.js. -->
   <script src="/static/chat-cache.js?v=2"></script>
-  <!-- Code của từng trang nạp khi cần (nap-cham.js): các file LỚN chỉ một trang dùng không còn chặn lúc mở app.
-       Nhóm nào trang nào cần: console.js renderPage. Trang rảnh thì nạp nốt ở nền theo đúng thứ tự dưới đây. -->
+  <!-- Code riêng của từng trang, nạp lúc cần (nap-cham.js): file lớn chỉ một trang dùng không chặn lúc mở app.
+       console.js renderPage chờ đúng nhóm của trang. Rảnh thì nạp dần ở nền theo thứ tự các nhóm dưới đây;
+       trong nhóm, file chạy đúng thứ tự khai. -->
   <script id="naota-lazy" type="application/json">{
- "bellpanel": [
-  "/static/bell-panel.js?v=1"
- ],
- "chatjump": [
-  "/static/chat-search-jump.js?v=1"
- ],
- "oauthpaste": [
-  "/static/oauth-paste.js?v=1"
- ],
- "theviec": [
-  "/static/mine-cards.js?v=1"
- ],
- "statusline": [
-  "/static/status-line.js?v=1"
- ],
- "congviec": [
-  "/static/improvement-candidates.css?v=3",
-  "/static/agent-jobs.js?v=11",
-  "/static/agent-pulse.js?v=5",
-  "/static/agent-lessons-ui.js?v=4",
-  "/static/agent-judge-ui.js?v=3",
-  "/static/improvement-experiments.js?v=1",
-  "/static/improvement-candidates.js?v=3",
-  "/static/studio.js?v=55",
-  "/static/workspace.js?v=54"
- ],
- "teams": [
-  "/static/team-github.js?v=5",
-  "/static/teams.js?v=44"
- ],
- "packs": [
-  "/static/messenger-connect.js?v=10",
-  "/static/api-map-menu.js?v=1",
-  "/static/gate-brain.js?v=1",
-  "/static/packs.js?v=12"
- ],
- "hoithoai": [
-  "/static/inbox-v5.css?v=26",
-  "/static/inbox-compact.css?v=18",
-  "/static/date-range.css?v=1",
-  "/static/chatbots-reply-policy.js?v=1",
-  "/static/chatbots-try.js?v=1",
-  "/static/chatbots.js?v=32",
-  "/static/conversations-filters.js?v=10",
-  "/static/date-range.js?v=1",
-  "/static/inbox-v5.js?v=8",
-  "/static/inbox-channels.js?v=5",
-  "/static/inbox-stats.js?v=5",
-  "/static/inbox-agent-chat.js?v=6",
-  "/static/conversations.js?v=55"
- ],
- "usage": [
-  "/static/usage.js?v=5"
- ],
- "textsize": [
-  "/static/text-size-box.js?v=1"
- ],
- "webhooks": [
-  "/static/webhooks.css?v=2",
-  "/static/webhooks.js?v=11"
- ],
- "vanphong": [
-  "/static/office.css?v=7",
-  "/static/office3d.js?v=8",
-  "/static/office.js?v=9"
- ],
- "models": [
-  "/static/cli-updates.js?v=1"
- ],
- "browser": [
-  "/static/browser-panel.css?v=2",
-  "/static/browser-panel.js?v=2"
- ],
- "avatarupload": [
-  "/static/avatar-upload.js?v=1"
- ],
- "nhiemvu": [
-  "/static/date-range.css?v=1",
-  "/static/tasks.css?v=14",
-  "/static/date-range.js?v=1",
-  "/static/tasks-stats.js?v=1",
-  "/static/tasks.js?v=22"
- ],
- "folderdl": [
-  "/static/folder-download.js?v=1"
- ]
+  "bellpanel": ["/static/bell-panel.js?v=1"],
+  "chatjump": ["/static/chat-search-jump.js?v=1"],
+  "oauthpaste": ["/static/oauth-paste.js?v=1"],
+  "theviec": ["/static/mine-cards.js?v=1"],
+  "statusline": ["/static/status-line.js?v=1"],
+  "congviec": ["/static/improvement-candidates.css?v=3", "/static/agent-jobs.js?v=11", "/static/agent-pulse.js?v=5",
+    "/static/agent-lessons-ui.js?v=4", "/static/agent-judge-ui.js?v=3", "/static/improvement-experiments.js?v=1",
+    "/static/improvement-candidates.js?v=3", "/static/studio.js?v=55", "/static/workspace.js?v=54"],
+  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=44"],
+  "packs": ["/static/messenger-connect.js?v=10", "/static/api-map-menu.js?v=1", "/static/gate-brain.js?v=1", "/static/packs.js?v=12"],
+  "hoithoai": ["/static/inbox-v5.css?v=26", "/static/inbox-compact.css?v=18", "/static/date-range.css?v=1",
+    "/static/chatbots-reply-policy.js?v=1", "/static/chatbots-try.js?v=1", "/static/chatbots.js?v=32",
+    "/static/conversations-filters.js?v=10", "/static/date-range.js?v=1", "/static/inbox-v5.js?v=8",
+    "/static/inbox-channels.js?v=5", "/static/inbox-stats.js?v=5", "/static/inbox-agent-chat.js?v=6",
+    "/static/conversations.js?v=55"],
+  "usage": ["/static/usage.js?v=5"],
+  "textsize": ["/static/text-size-box.js?v=1"],
+  "webhooks": ["/static/webhooks.css?v=2", "/static/webhooks.js?v=11"],
+  "vanphong": ["/static/office.css?v=7", "/static/office3d.js?v=8", "/static/office.js?v=9"],
+  "models": ["/static/cli-updates.js?v=1"],
+  "browser": ["/static/browser-panel.css?v=2", "/static/browser-panel.js?v=2"],
+  "avatarupload": ["/static/avatar-upload.js?v=1"],
+  "nhiemvu": ["/static/date-range.css?v=1", "/static/tasks.css?v=14", "/static/date-range.js?v=1",
+    "/static/tasks-stats.js?v=1", "/static/tasks.js?v=22"],
+  "folderdl": ["/static/folder-download.js?v=1"]
 }</script>
   <script src="/static/nap-cham.js?v=2"></script>
+  <!-- Mở bằng địa chỉ IP trên VPS Hostinger thì chuyển sang link https đã xác minh của VPS đó. -->
   <script src="/static/auto-domain.js?v=1"></script>
+  <!-- Từ điển nạp TRƯỚC mọi file vẽ giao diện: console.js dựng nhãn thanh điều hướng ngay lúc nạp, từ điển
+       chưa có là nhãn hiện mã trần rồi mới nháy sang chữ. Màn khởi động chạy ngay sau từ điển. -->
   <script src="/static/i18n/index.js?v=4"></script>
-  <!-- Start-up screen logic: right after the dictionary, before the page modules. -->
   <script src="/static/boot-splash.js?v=2"></script>
+  <!-- Bộ biểu tượng: dữ liệu (lucide-icons.js) rồi hàm ic() (icons.js). Mọi file sau gọi ic() lúc vẽ. -->
   <script src="/static/vendor/lucide-icons.js?v=21"></script>
   <script src="/static/icons.js?v=6"></script>
   <script src="/static/info-tip.js?v=2"></script>
-  <!-- Timezone picker shared by the first-run setup and Settings (tz-picker.js). -->
+  <!-- Ô chọn múi giờ dùng chung cho bộ cài lần đầu và Cài đặt. -->
   <script src="/static/tz-picker.js?v=1"></script>
 
-  <!-- theme.js phải nạp TRƯỚC mọi file khác: graph.js / app.js đăng ký
-       hàm vẽ lại theo tông ngay lúc parse, nếu window.naotaTheme chưa có thì chúng
-       đăng ký hụt và các lớp canvas kẹt ở bảng màu tối. -->
+  <!-- theme.js trước graph.js và app.js: hai file đó đăng ký hàm vẽ lại theo tông ngay lúc đọc, thiếu
+       window.naotaTheme là đăng ký hụt và canvas kẹt ở màu tối. -->
   <script src="/static/theme.js?v=5"></script>
   <script src="/static/ui-sound.js?v=2"></script>
-  <!-- Voice V1: đạo diễn hội thoại (thuần) phải nạp TRƯỚC voice.js và app.js. -->
+  <!-- Giọng nói: bộ điều phối lượt nói (thuần) trước voice.js và app.js. -->
   <script src="/static/voice-turn.js?v=3"></script>
   <script src="/static/voice-turn-policy.js?v=1"></script>
   <script src="/static/voice-adaptive.js?v=1"></script>
@@ -1254,58 +1096,50 @@
   <script src="/static/chat-render.js?v=37"></script>
   <script src="/static/code-hl.js?v=1"></script>
   <script src="/static/dataview.js?v=2"></script>
-  <!-- window.NaotaCopy: chép một chuỗi vào bảng nhớ tạm, có đường lui cho http trần. Đứng
-       sớm vì nhiều màn dùng chung (ngăn kéo File & link, thanh trình sửa file). -->
+  <!-- window.NaotaCopy (chép vào bảng nhớ tạm, có đường lui cho http trần): nhiều màn dùng nên nạp sớm. -->
   <script src="/static/copy-path.js?v=1"></script>
   <script src="/static/task-suggest.js?v=1"></script>
-  <!-- Bảng lệnh của trình soạn .md (nút thanh công cụ + phím tắt + menu "/"). PHẢI đứng
-       trước console.js: _neBuildToolbar đọc window.NaotaEditorCmds để vẽ nút. -->
+
+  <!-- Trình soạn ghi chú. editor-cmds.js (nút, phím tắt, menu "/") phải trước console.js vì _neBuildToolbar
+       đọc window.NaotaEditorCmds. word-count.js đếm chữ (window.NaotaWordCount). html-preview.js mở .html ở
+       bản xem trước kèm tab Code. chat-list.js tự đánh số tiếp khi xuống dòng trong mọi ô chat. vault-pins.js
+       giữ thư mục ghim và thư mục mở sẵn của cây (window.NaotaVaultPins). editor-autosave.js và
+       editor-dictate.js (tự lưu, mic đọc chép) trước file-editor.js và console.js, là chỗ gắn chúng khi mở file. -->
   <script src="/static/editor-cmds.js?v=2"></script>
-  <!-- Đếm từ + ký tự cho trình sửa file. Thuần, console.js dùng qua window.NaotaWordCount. -->
   <script src="/static/word-count.js?v=1"></script>
-  <!-- .html opens on its preview with a Code tab: before file-editor.js and console.js. -->
   <script src="/static/html-preview.js?v=1"></script>
-  <!-- A numbered list continues itself on a new line, in every chat box (one delegated listener, no page wires it). -->
   <script src="/static/chat-list.js?v=1"></script>
-  <!-- Pinned folders and folders open by default in the Vault tree (2026-11-11): before console.js, which draws the
-       tree and reads window.NaotaVaultPins. -->
   <script src="/static/vault-pins.js?v=1"></script>
-  <!-- Autosave and the dictation mic of the file editors: before file-editor.js and console.js, which
-       attach them when a text file opens. editor-dictate.js uses window.NaotaDictate at press time only. -->
   <script src="/static/editor-autosave.js?v=1"></script>
   <script src="/static/editor-dictate.js?v=2"></script>
   <script src="/static/file-editor.js?v=17"></script>
-  <!-- Insert images into a note (paste/drop/button): compress, then save into images/. After
-       editor-cmds.js because it shares its editor lookup (contextFor). -->
+  <!-- Chèn ảnh vào ghi chú (dán, thả, nút bấm): nén rồi lưu vào images/. Sau editor-cmds.js vì dùng chung cách tìm trình soạn. -->
   <script src="/static/note-images.js?v=1"></script>
+
+  <!-- Khung chat. Lệnh "/" hệ thống (chat-goal.js, chat-lenh.js) đứng sau chat-slash.js (đọc menu) và trước
+       app.js (sendMessage gọi window.NaotaLenh). chat-upload.js là một lần POST /upload có tiến độ, dùng chung
+       cho chat chính và chat Nhóm. chat-scroll.js bám tin mới nhất, nút nhảy xuống và nhãn "Tin mới".
+       quote-jump.js bấm trích dẫn thì cuộn về câu gốc. chat-paste.js xem trước đoạn dán dài. -->
   <script src="/static/chat-ask.js?v=2"></script>
   <script src="/static/limit-resume.js?v=3"></script>
   <script src="/static/chat-slash.js?v=7"></script>
-  <!-- Lệnh "/" hệ thống (/status /model /compact /plan /goal ...): chạy lệnh mà chat-slash.js vừa nhận
-       diện. Phải nạp TRƯỚC app.js (sendMessage gọi window.NaotaLenh) và SAU chat-slash.js (đọc menu). -->
   <script src="/static/chat-goal.js?v=2"></script>
   <script src="/static/chat-lenh.js?v=4"></script>
   <script src="/static/chat-acts.js?v=7"></script>
   <script src="/static/chat-suggest.js?v=5"></script>
-  <!-- One POST /upload with progress and stall watch, shared by the main chat and the Team chat (app.js, teams.js). -->
   <script src="/static/chat-upload.js?v=1"></script>
-  <!-- Stick to the latest message, the jump button and its "New messages" pill, shared by app.js and teams.js. -->
   <script src="/static/chat-scroll.js?v=2"></script>
   <script src="/static/chat-quote.js?v=3"></script>
-  <!-- Tap a quote to scroll back to the words it quotes (main chat and Team chat): before app.js and teams.js. -->
   <script src="/static/quote-jump.js?v=1"></script>
-  <!-- Long paste: preview the whole text, then paste inline or attach .txt. Before app.js and teams.js. -->
   <script src="/static/chat-paste.js?v=1"></script>
-  <!-- Sáu reaction dùng chung: nạp TRƯỚC chat-reactions.js, app.js, teams.js và mobile-chat.js. -->
+  <!-- Sáu reaction dùng chung, nhấn giữ tin và vuốt trái để trích dẫn trên điện thoại: cả ba trước
+       chat-reactions.js, app.js, teams.js và mobile-chat.js. -->
   <script src="/static/reactions.js?v=4"></script>
-  <!-- Nhấn giữ tin trên điện thoại: nạp TRƯỚC chat-reactions.js và teams.js. -->
   <script src="/static/msg-press.js?v=5"></script>
-  <!-- Vuốt tin sang trái để trích dẫn trên điện thoại: nạp TRƯỚC chat-reactions.js. -->
   <script src="/static/msg-swipe.js?v=1"></script>
   <script src="/static/chat-reactions.js?v=8"></script>
   <script src="/static/chat-marks.js?v=6"></script>
-  <!-- Khối tiến trình từng bước trong khung chat: phải đứng TRƯỚC app.js vì app.js gọi
-       window.NaotaSteps ngay khi khung tool_call đầu tiên về. -->
+  <!-- Khối tiến trình từng bước: trước app.js, vì app.js gọi window.NaotaSteps ngay khi có tool_call đầu tiên. -->
   <script src="/static/chat-steps.js?v=5"></script>
   <script src="/static/chat-viec.js?v=10"></script>
   <script src="/static/chat-nho.js?v=1"></script>
@@ -1313,27 +1147,24 @@
   <script src="/static/chat-card.js?v=2"></script>
   <script src="/static/chat-resonance.js?v=4"></script>
   <script src="/static/resonance-agent.js?v=9"></script>
-  <!-- Voice V1: khối ngữ cảnh giao diện + bộ nhận lệnh ui_action, nạp TRƯỚC app.js. -->
-  <!-- Kéo đổi bề rộng cột ở trang đồ thị và trang Trò chuyện: nạp TRƯỚC app.js và console.js. -->
+  <!-- Kéo đổi bề rộng cột (đồ thị, Trò chuyện), ngữ cảnh giao diện và bộ nhận lệnh ui_action: trước app.js
+       và console.js. voice-live.js (nói chuyện trực tiếp) thì app.js gọi khi bấm mic ở chế độ Live. -->
   <script src="/static/col-resize.js?v=2"></script>
   <script src="/static/ui-context.js?v=1"></script>
   <script src="/static/ui-actions.js?v=4"></script>
-  <!-- Voice V2: nghe nói thẳng (Live), app.js gọi lười khi bấm mic ở chế độ Live. -->
   <script src="/static/voice-live.js?v=9"></script>
   <script src="/static/screen-awake.js?v=1"></script>
   <script src="/static/incoming-call.js?v=1"></script>
   <script src="/static/call-bar.js?v=1"></script>
   <script src="/static/app.js?v=191"></script>
-  <!-- Pinned answers bar above the main chat, Partners and Chat (chat-pins.js). After app.js: it reads
-       window.NaotaChatPinHost. -->
+
+  <!-- Sau app.js: chat-pins.js đọc window.NaotaChatPinHost, background-strip.js đọc window.NaotaSessions. -->
   <script src="/static/chat-pins.js?v=1"></script>
-  <!-- Sau app.js: dải việc nền đọc window.NaotaSessions (app.js dựng) để biết phiên + brain. -->
   <script src="/static/background-strip.js?v=5"></script>
-  <!-- Thân bảng chọn model dùng chung: phải đứng TRƯỚC model-picker.js (thanh chat) và
-       studio.js (ô Model của trợ lý) vì cả hai gọi window.NaotaModelList lúc vẽ. -->
+  <!-- Bảng chọn model: model-list.js (window.NaotaModelList) trước model-picker.js và studio.js. models-order.js
+       là thứ tự dùng trên trang Models (kéo, đổi chỗ), console.js gọi window.NaotaModelsOrder. -->
   <script src="/static/model-list.js?v=4"></script>
   <script src="/static/effort-slider.js?v=4"></script>
-  <!-- Models page usage order: drag, swap, popover placement. console.js calls window.NaotaModelsOrder. -->
   <script src="/static/models-order.js?v=2"></script>
   <script src="/static/provider-logos.js?v=3"></script>
   <script src="/static/plan-limit.js?v=4"></script>
@@ -1341,78 +1172,62 @@
   <script src="/static/composer-plus.js?v=4"></script>
   <script src="/static/composer-folder.js?v=6"></script>
   <script src="/static/github-connect.js?v=15"></script>
-  <!-- Brain backup on the signed-in GitHub account: the top of the sync box on the Self-learning page. -->
+  <!-- Sao lưu bộ não lên tài khoản GitHub đã đăng nhập: phần đầu hộp đồng bộ của trang Tự học. -->
   <script src="/static/backup-link.js?v=2"></script>
   <script src="/static/branding.js?v=12"></script>
   <script src="/static/quick-settings.js?v=11"></script>
   <script src="/static/remote-access.js?v=3"></script>
   <script src="/static/chat-zoom.js?v=6"></script>
   <script src="/static/brains-ui.js?v=11"></script>
-  <!-- Brain picker drawn by Naota over #graphSource: after brains-ui.js and app.js. -->
+  <!-- Bảng chọn bộ não vẽ đè lên #graphSource: sau brains-ui.js và app.js. -->
   <script src="/static/brain-picker.js?v=8"></script>
-  <!-- One Reorder box (drag or arrows) for projects, pinned chats and tags. Before sessions-ui.js. -->
+  <!-- Hộp Sắp xếp (kéo hoặc mũi tên) và hộp sửa chữ ngắn: trước sessions-ui.js và teams.js, hai file mở chúng
+       thay cho prompt(). -->
   <script src="/static/reorder-dialog.js?v=3"></script>
-  <!-- One roomy box to write or fix a short text (notes, lessons, document descriptions). Before sessions-ui.js and
-       teams.js, which open it instead of prompt(). -->
   <script src="/static/text-edit-dialog.js?v=2"></script>
   <script src="/static/sessions-ui.js?v=46"></script>
   <script src="/static/agent-picker.js?v=1"></script>
-  <!-- studio.js (with the skill review it opens), workspace.js and the improvement files load with the lazy group
-       "congviec": only the Skills, partners and Teams pages run them. window.openStudio and the Studio button,
-       which studio.js used to wire at start-up, live in app.js. -->
-  <!-- Tab Công việc của trợ lý: nạp TRƯỚC workspace.js, workspace.js gọi window.NaotaAgentJobs. -->
+  <!-- studio.js, workspace.js và các file cải tiến nạp theo nhóm lười "congviec" (chỉ trang Kỹ năng, Cộng sự,
+       Nhóm cần); window.openStudio và nút Studio nằm trong app.js. Các file dưới đây phải trước workspace.js và
+       teams.js: pulse-seen.js, tag-picker.js (lọc thẻ dùng chung Cộng sự và Nhóm), team-picker.js
+       (window.NaotaTeamPicker), dictate.js (mic nhập chữ của khung soạn Nhóm). -->
   <script src="/static/pulse-seen.js?v=1"></script>
-  <!-- Tag filter bar and tag picker shared by Cộng sự and Team: load BEFORE workspace.js and teams.js. -->
   <script src="/static/tag-picker.js?v=1"></script>
-  <!-- Hộp chọn thành viên kiểu Zalo: nạp TRƯỚC teams.js, teams.js gọi window.NaotaTeamPicker. -->
   <script src="/static/team-picker.js?v=3"></script>
-  <!-- Bộ phán xử nói / chờ / im của từng trợ lý: lịch sử quyết định và nút sửa. Nạp TRƯỚC teams.js
-       (ngăn Nhóm gọi window.NaotaAgentJudge.hydrate); góp phần "judge" vào khung nhịp qua window.NaotaPulseParts. -->
-  <!-- Nút mic nhập chữ của khung soạn Nhóm: nạp TRƯỚC teams.js. -->
   <script src="/static/dictate.js?v=11"></script>
   <script src="/static/composer-dictate.js?v=10"></script>
-  <!-- Trang Hội thoại (hộp thư khách): nạp TRƯỚC console.js để renderConversations uỷ quyền được. -->
+  <!-- Các file mà console.js giao việc vẽ trang, nên phải nạp trước console.js: ht-media.js (trang Hội thoại),
+       pin-bar.js (thanh tin ghim), code-term.js (trang Code; chỉ phần khung, xterm.js 285KB nạp lười lần đầu mở),
+       folder-picker.js (window.NaotaFolderPicker), coding.js (trang Coding, mượn khung chat của app),
+       mcp-form-parse.js (đọc cấu hình form "Tự thêm MCP"), health-panel.js (mục Sức khoẻ của trang Công việc),
+       web-watch.js (tab Theo dõi web, server/web_watch.py). messenger-connect.js thuộc nhóm lười "packs". -->
   <script src="/static/ht-media.js?v=4"></script>
-  <!-- Pinned messages bar (pin-bar.js): Chatbot customer chats and the main chat (Partners, Chat). -->
   <script src="/static/pin-bar.js?v=1"></script>
-  <!-- Dashboard Token (trang Mức dùng nâng cấp): nạp TRƯỚC console.js để renderUsage ủy quyền được. -->
-  <!-- Trang Code (terminal): nạp TRƯỚC console.js để renderCode ủy quyền được. File này CHỈ có
-       phần khung - xterm.js (285KB) nạp lười ở lần đầu mở tab, không nằm trong đường khởi động. -->
   <script src="/static/code-term.js?v=3"></script>
-  <!-- Hộp chọn thư mục dùng chung (NaotaFolderPicker). Nạp TRƯỚC file nào gọi nó. -->
   <script src="/static/folder-picker.js?v=2"></script>
-  <!-- Trang Coding (nhóm Code): mượn khung chat của app, nên nạp TRƯỚC console.js y như
-       workspace.js để renderCoding uỷ quyền được. -->
   <script src="/static/coding.js?v=15"></script>
-  <!-- Console layer: console.js đăng ký store TRƯỚC khi Alpine khởi động (defer) -->
-  <!-- Phần đọc cấu hình của form "Tự thêm MCP" (thuần, có test node). Nạp TRƯỚC console.js. -->
   <script src="/static/mcp-form-parse.js?v=1"></script>
-  <!-- Webhooks section of the Work page: load BEFORE console.js, which mounts window.NaotaWebhooks. -->
-  <!-- Health section of the Work page: incidents Naota Core handles and the read-only scan. -->
   <script src="/static/health-panel.js?v=1"></script>
-  <!-- Watch tab of the Recurring work page: token-free web page watching (server/web_watch.py). -->
   <script src="/static/web-watch.js?v=3"></script>
   <script src="/static/login-vault.js?v=4"></script>
-  <!-- messenger-connect.js loads with the lazy group "packs": only the Connections page draws it. -->
   <script src="/static/voice-catalog.js?v=1"></script>
+  <!-- console.js đăng ký store của Alpine TRƯỚC khi Alpine (defer, cuối trang) khởi động. -->
   <script src="/static/console.js?v=272"></script>
   <script src="/static/mobile-chat.js?v=25"></script>
   <script src="/static/brain-view.js?v=1"></script>
   <script src="/static/push.js?v=5"></script>
   <script src="/static/install-nudge.js?v=4"></script>
-  <!-- Mời tặng sao GitHub: thẻ hiện ở khoảnh khắc vui, xem server/star_nudge.py. -->
+  <!-- Thẻ mời tặng sao GitHub, hiện lúc vui (server/star_nudge.py). -->
   <link rel="stylesheet" href="/static/star-nudge.css?v=6">
   <script src="/static/star-nudge.js?v=5"></script>
   <script src="/static/notifications.js?v=21"></script>
   <script src="/static/rail-unread.js?v=2"></script>
-  <!-- Linh vật ở mép màn hình. Nạp SAU app.js vì nó chỉ được app.js gọi vào
-       (setOrbState -> NaotaPet.setState), và sau console.js để trang Cài đặt vẽ được thẻ chọn. -->
-  <!-- Mascot menu the owner arranges (Settings > Mascot): load BEFORE pet.js, which builds its menu from it. -->
+  <!-- Linh vật ở mép màn hình: sau app.js (setOrbState gọi NaotaPet.setState) và console.js (trang Cài đặt vẽ thẻ
+       chọn). pet-menu.js (menu linh vật chủ tự sắp) trước pet.js. -->
   <script src="/static/pet-menu.js?v=5"></script>
   <script src="/static/pet.js?v=9"></script>
   <script src="/static/agent-avatar.js?v=5"></script>
-  <!-- (Nút đổi tông TỐI ↔ SÁNG: theme.js đã nạp ở đầu khối script phía trên) -->
-  <!-- Alpine self-host (dashboard/vendor): bản unpkg đo được 2.1s lúc first load + chết khi offline -->
+  <!-- Alpine tự chứa (dashboard/vendor): bản trên CDN chậm lúc mở lần đầu và chết khi mất mạng. -->
   <script defer src="/static/vendor/alpinejs-3.14.1.min.js?v=1"></script>
 </body>
 </html>

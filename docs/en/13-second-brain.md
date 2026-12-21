@@ -45,7 +45,7 @@ The Second Brain has no single page of its own. It shows up in several places in
 2. **The chat box** (the **Naota** screen, or the **Chat** page in the **Brain** group): where you drop files to INGEST and say "remember this".
 3. **The Self-learning page** (**Brain** group): how many memories have been learned, the learn-now button, the Curator clean-up, and the block that syncs the brain to GitHub. See [Self-learning](22-self-learning.md).
 4. **The Files page** (**Brain** group): look through, edit, upload and download every file in the brain. See [File manager](05-file-manager.md).
-5. **The recurring jobs list** (on the **Tasks** page, **Work** group): set up a loop so Naota digests sources on a schedule. See [Recurring jobs and reminders](08-recurring-jobs.md).
+5. **The Recurring view** (**Work** group → **Tasks**, **Naota's tasks** tab, **Recurring**): where your loops are listed, for example one that has Naota digest sources on a schedule. See [Recurring jobs and reminders](08-recurring-jobs.md).
 6. **The Settings page** (**System** group): the **Interface and Brain** group, entry **Brain structure**, for tidying the folders.
 
 ## Several brains in one Naota
@@ -209,17 +209,13 @@ Keep the cache rule in mind: the original picture in `attachments/` expires afte
 
 ### Having Naota work through a pile of sources on a schedule
 
-If unprocessed sources have piled up, you can give Naota a **loop** that runs in the background:
+If unprocessed sources have piled up, you can give Naota a **loop** that runs in the background. Loops are made by asking in the chat:
 
-1. Go to the recurring jobs list (on the **Tasks** page, **Work** group in the rail).
-2. Click **+ Add job**.
-3. Under **Job type**, leave **🔁 Loop** selected.
-4. Give it a **Name** (for example "Digest new sources").
-5. Fill in **Task description (each cycle Naota does exactly this)**, for example: "Each cycle read 1 unprocessed source in sources and propose the Wiki page to create".
-6. Choose the **Mode**: **Full power** (the default) lets it really act, **Auto (drafts)** only lets it write draft files in the brain, **Suggest (read only)** only gives suggestions.
-7. Set the **Cycle (minutes, minimum 5)**, choose the **Brain (where the job is stored)**, then click **💾 Save**.
+1. Tell Naota what to do and how often, for example: "Every 60 minutes read 1 unprocessed source in sources and propose the Wiki page to create". The shortest cycle is 5 minutes.
+2. Naota writes the loop file itself. A new loop starts switched off, at the default level **Full**. For a lighter one, add "drafts only" (**Drafts**) or "suggest only" (**Suggest**).
+3. Open the **Work** group → **Tasks**, the **Recurring** view on **Naota's tasks**. Click the job's name, read it once, then turn its switch **On**.
 
-What each mode does, switching loops on and off, reading the log and safety tips: [Recurring jobs and reminders](08-recurring-jobs.md).
+What each permission level does, switching loops on and off, reading the log and safety tips: [Recurring jobs and reminders](08-recurring-jobs.md).
 
 ## Asking the Wiki: find first, then read
 
@@ -264,7 +260,7 @@ The result changes nothing. It is written into the **Learning log** block as "Wi
 | Undo the last learning run | Brain group → Self-learning | **↶ Undo the latest learning run** |
 | Back the brain up to GitHub | Brain group → Self-learning | The **⇅ Sync brain with GitHub (two-way)** block |
 | Look through or edit the brain's files | Brain group → Files | The folder tree on the left |
-| Give Naota a loop that digests sources | Work group → Tasks, recurring jobs | **+ Add job** |
+| Give Naota a loop that digests sources | Ask in the chat, then Work group → Tasks, **Recurring** | Its switch, to turn it on |
 | Tidy the brain's folders | System group → Settings | **Normalise the selected brain** |
 
 ## Tips

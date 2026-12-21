@@ -148,7 +148,7 @@ Mọi mốc ngày tính theo giờ Việt Nam (UTC+7).
 
 Trước đây, cứ mỗi lần hội thoại dài được nén sang mạch mới thì mạch cũ bị tính vào Nền, làm Nền phình to giả. Đo thật: 514,6 triệu trong 722,9 triệu token gọi là "nền" thật ra là chat. Bản cũ đã nhớ mọi mạch của một hội thoại, và quét lại chỉ mục một lần để chia lại cho đúng.
 
-Cột **Nền (loop/lịch)** to bất thường là dấu hiệu rõ nhất cho thấy có loop chạy quá dày. Xem lại chúng ở trang **Việc định kỳ** ([Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md)) hoặc trang **Việc** ([Việc / Kanban](21-viec-kanban.md)).
+Cột **Nền (loop/lịch)** to bất thường là dấu hiệu rõ nhất cho thấy có loop chạy quá dày. Xem lại chúng ở mục **Lặp lại** của trang **Việc cần làm** ([Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md)) hoặc trang **Việc** ([Việc / Kanban](21-viec-kanban.md)).
 
 Một giới hạn cần biết: **cách chia này chỉ đúng hẳn với Claude Code.** Với ChatGPT/Codex, Naota chưa tách được nền ra khỏi chat, nên mọi lượt đều vào "Naota (tự chạy)" và "Chat". Nhánh API cũng thế.
 

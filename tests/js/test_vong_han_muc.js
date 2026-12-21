@@ -85,7 +85,7 @@ check(
 
 check(
   'the ring sits right after the Effort chip, hidden until a plan brain is chosen',
-  /id="effBtn"[\s\S]*?<\/button>\s*<!--[\s\S]*?-->\s*<button type="button" class="cp-limit" id="limitBtn" hidden/.test(
+  /id="effBtn"[\s\S]*?<\/button>\s*(<!--[\s\S]*?-->\s*)*<button type="button" class="cp-limit" id="limitBtn" hidden/.test(
     html,
   ),
 );

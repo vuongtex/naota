@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { khoiTheoId } = require('./_khoi_html');
 
 const root = path.join(__dirname, '..', '..');
 const doc = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -30,7 +31,7 @@ function check(name, cond) {
 }
 
 // ---- 1. Khung tĩnh: đúng ba ô và Nâng cao, các ô cũ đã gỡ hẳn (không chỉ ẩn) ----
-const card = html.slice(html.indexOf('id="voiceCard"'), html.indexOf('<!-- THƯƠNG HIỆU.'));
+const card = khoiTheoId(html, 'voiceCard');
 for (const id of [
   'vcNow',
   'vcVoice',

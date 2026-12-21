@@ -1,36 +1,30 @@
-# NAOTA - macOS launchers
+# NAOTA - starting it on a Mac
 
-Portable helpers to run NAOTA natively on macOS (no Docker), so you can
-start it like a normal app.
+The scripts in this folder run NAOTA straight on macOS, without Docker, so it opens like any
+other app.
 
-## Prereqs (once)
+## Before the first start
 
-1. From the repo root: `./install.sh` - creates `.venv`, installs deps and the
-   Claude Code CLI. (On Apple Silicon without Homebrew you can create the
-   environment with [uv](https://docs.astral.sh/uv/): `uv venv --python 3.12 .venv`
-   then `uv pip install -r requirements.txt`, and install the CLI with
-   `npm install -g @anthropic-ai/claude-code`.)
-2. Log in to the brain once: `claude auth login --claudeai`.
+1. In the repository folder, run `./install.sh`. It makes `.venv`, installs the Python packages
+   and the Claude Code CLI. On Apple Silicon without Homebrew, [uv](https://docs.astral.sh/uv/)
+   can build the environment instead: `uv venv --python 3.12 .venv`, then
+   `uv pip install -r requirements.txt`, and `npm install -g @anthropic-ai/claude-code` for the
+   CLI.
+2. Sign the brain in once: `claude auth login --claudeai`.
 
-## Run
+## Starting and stopping
 
-- **`NAOTA.app`** (repo root) - double-click in Finder to start the server and
-  open `http://127.0.0.1:7777`. Keep the `.app` inside the repo folder (it finds
-  the repo relative to its own location).
-- **`Start NAOTA.command`** / **`Stop NAOTA.command`** - double-clickable
-  Finder alternatives.
-- **`bin/naota-start.sh`** / **`bin/naota-stop.sh`** - the underlying scripts.
-- **`bin/naota-autostart.sh [install|uninstall]`** - run the server at login via a
-  macOS LaunchAgent, and open the dashboard in the browser once it is up (a second,
-  run-once agent; `NAOTA_AUTOSTART_OPEN=0` skips it). `./install.sh` turns this on by
-  default (`NAOTA_NO_AUTOSTART=1` to skip). The plists are generated with
-  paths for your machine; nothing is hardcoded in the repo.
+| What | How to use it |
+|---|---|
+| **`NAOTA.app`** (in the repository folder) | Double-click it in Finder. It starts the server and opens `http://127.0.0.1:7777`. It looks for the repository next to itself, so leave the `.app` inside that folder. |
+| **`Start NAOTA.command`** / **`Stop NAOTA.command`** | Start or stop the server by double-clicking one of these two files in Finder. |
+| **`bin/naota-start.sh`** / **`bin/naota-stop.sh`** | The scripts the two above call. |
+| **`bin/naota-autostart.sh [install\|uninstall]`** | Starts the server at every login through a macOS LaunchAgent. A second agent opens the dashboard in the browser once the server answers; `NAOTA_AUTOSTART_OPEN=0` leaves that out. `./install.sh` sets this up unless you pass `NAOTA_NO_AUTOSTART=1`. The plist files are written for your machine at install time; the repository holds no fixed paths. |
 
-## Notes
+## Good to know
 
-- Every script resolves the repo location from its own path, so the repo can live
+- Each script works out where the repository is from its own location, so the folder can sit
   anywhere.
-- Default port is `7777`; override with the `NAOTA_PORT` environment variable.
-- Bound to `127.0.0.1` (local only). Because it's `localhost`, the browser allows
-  the microphone, so voice works without HTTPS. Use Chrome or Edge for speech
-  recognition.
+- The port is `7777`. Set `NAOTA_PORT` to use another one.
+- The server listens on `127.0.0.1` only. Because that is `localhost`, the browser lets the page
+  use the microphone without HTTPS, so voice works. Speech recognition needs Chrome or Edge.

@@ -36,6 +36,12 @@ except Exception:
 
 import channels  # noqa: E402
 import conversations  # noqa: E402
+import promo_gate  # noqa: E402
+
+# These cases are replies the owner asked for in chat. With no chat turn the tool treats each send
+# as advertising, and at night (22:00 to 7:00) it would hold it until morning instead of trying the
+# channel, so the result would depend on the clock. test_promo_gate covers those limits.
+promo_gate.from_background = lambda turn: False
 
 _fails = []
 

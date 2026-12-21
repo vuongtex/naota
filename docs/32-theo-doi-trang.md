@@ -18,14 +18,15 @@ Có ba kiểu báo:
 
 Cứ nói bình thường, kèm link trang. Ví dụ: "canh giúp anh trang này, giá áo xuống dưới 900k thì báo". Naota dùng tool `naota_watch` để tạo mục theo dõi, rồi báo lại mã của mục đó. Engine nào cũng làm được.
 
-## Tự tạo trên trang Việc định kỳ
+## Xem và quản lý trên trang Việc cần làm
 
-1. Mở **Việc định kỳ**, chọn tab **Theo dõi trang**.
-2. Dán **Địa chỉ trang**. Chọn **Báo khi**. Nếu kiểu báo cần thì điền cụm chữ hoặc ngưỡng giá.
-3. Chọn **Canh mỗi** bao lâu một lần (từ 5 phút tới 7 ngày, mặc định 60 phút). Đặt một cái tên dễ nhớ.
-4. Bấm **Bắt đầu theo dõi**. Chưa tới 30 giây là lượt canh đầu tiên chạy.
+Trang Việc định kỳ riêng đã bỏ, cùng với biểu mẫu tạo mục theo dõi trên đó. Giờ cách tạo là nhờ Naota trong chat như trên. Bạn nói rõ bao lâu canh một lần (từ 5 phút tới 7 ngày, mặc định 60 phút). Chưa tới 30 giây sau khi tạo là lượt canh đầu tiên chạy.
 
-Mỗi mục có các nút **Canh ngay**, **Tạm dừng** / **Mở lại** và **Xoá**. Trên thẻ có số lần đã canh, lần báo gần nhất, và lỗi gần nhất nếu có.
+1. Mở nhóm **Công việc** → **Việc cần làm**, tab **Việc của Naota**, mục **Lặp lại**.
+2. Mỗi mục theo dõi là một dòng, bấm vào tên sẽ thấy **Loại** là **Theo dõi trang**.
+3. Trên dòng đó có **Chạy ngay** để canh liền không đợi tới giờ, **Tạm dừng** / **Bật lại**, và **Xoá**.
+
+Lượt canh nào lỗi liên tục thì mục đó hiện thêm ở mục **Chạy lỗi**, kèm lý do.
 
 ## Các kiểu viết giá Naota hiểu
 

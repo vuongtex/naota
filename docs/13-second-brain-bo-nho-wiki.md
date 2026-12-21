@@ -43,7 +43,7 @@ Second Brain không nằm gọn trong một trang mà rải ở vài chỗ trên
 2. **Khung chat** (màn **Naota** hoặc trang **Trò chuyện**, nhóm **Trợ lý**): chỗ thả file để INGEST và bảo "nhớ điều này".
 3. **Trang Tự học** (nhóm **Bộ não**): số ký ức đã học, nút học ngay, Curator dọn dẹp, và khối đồng bộ brain lên GitHub. Xem [Tự học](22-tu-hoc.md).
 4. **Trang Tệp tin** (nhóm **Bộ não**): duyệt, sửa, tải lên, tải về mọi file trong brain. Xem [Quản lý tệp tin](05-quan-ly-tep-tin.md).
-5. **Trang Việc định kỳ** (nhóm **Việc**): đặt việc lặp để Naota tự tiêu hoá nguồn theo lịch. Xem [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md).
+5. **Mục Lặp lại** (nhóm **Công việc** → **Việc cần làm**, tab **Việc của Naota**, mục **Lặp lại**): nơi xem các việc lặp, ví dụ việc để Naota tự tiêu hoá nguồn theo lịch. Xem [Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md).
 6. **Trang Cài đặt** (nhóm **Hệ thống**): nhóm **Giao diện & Brain**, mục **Cấu trúc brain**, để sắp lại thư mục cho chuẩn.
 
 ## Nhiều bộ não trong một Naota
@@ -205,17 +205,13 @@ Nhớ luật vùng cache ở trên: ảnh gốc trong `attachments/` hết hạn
 
 ### Để Naota xử lý nguồn theo lịch
 
-Dồn nhiều nguồn chưa xử lý thì giao cho Naota một **việc lặp** chạy nền:
+Dồn nhiều nguồn chưa xử lý thì giao cho Naota một **việc lặp** chạy nền. Việc lặp được tạo bằng lời trong chat:
 
-1. Vào **Việc định kỳ** (nhóm **Việc** trên thanh bên).
-2. Bấm **+ Thêm việc**.
-3. Ở **Loại việc**, để nguyên **🔁 Việc lặp**.
-4. Đặt **Tên** (ví dụ "Tiêu hoá nguồn mới").
-5. Điền ô **Mô tả nhiệm vụ (mỗi vòng Naota làm đúng việc này)**, ví dụ: "Mỗi vòng đọc 1 source chưa xử lý trong sources rồi đề xuất Wiki page nên tạo".
-6. Chọn **Chế độ**: **Toàn quyền** (mặc định) để Naota tự làm thật, **Tự làm (ghi nháp)** để nó chỉ ghi file nháp trong brain, hoặc **Đề xuất (chỉ đọc)** để nó chỉ gợi ý.
-7. Đặt **Chu kỳ (phút, tối thiểu 5)**, chọn **Brain (nơi lưu việc)**, rồi bấm **💾 Lưu**.
+1. Nói với Naota việc gì và bao lâu một lần, ví dụ: "Cứ 60 phút đọc 1 source chưa xử lý trong sources rồi đề xuất Wiki page nên tạo". Chu kỳ ngắn nhất là 5 phút.
+2. Naota tự viết file việc lặp. Việc mới để ở trạng thái tắt, mức quyền mặc định là **Toàn quyền**. Muốn nhẹ hơn thì nói thêm "chỉ ghi nháp" (**Ghi nháp**) hoặc "chỉ đề xuất" (**Đề xuất**).
+3. Mở nhóm **Công việc** → **Việc cần làm**, tab **Việc của Naota**, mục **Lặp lại**. Bấm vào tên việc, đọc lại nội dung rồi gạt công tắc **Đang bật**.
 
-Chi tiết từng chế độ, cách bật tắt, xem nhật ký và mẹo an toàn: [Việc định kỳ & Nhắc hẹn](08-viec-dinh-ky.md).
+Chi tiết từng mức quyền, cách bật tắt, xem nhật ký và mẹo an toàn: [Việc định kỳ và nhắc hẹn](08-viec-dinh-ky.md).
 
 ## Hỏi Wiki: tìm trước, đọc sau
 
@@ -258,7 +254,7 @@ Kết quả không sửa gì, chỉ ghi xuống khối **Nhật ký học** dư�
 - **Hoàn tác lần học gần nhất**: nhóm Bộ não → Tự học, bấm **↶ Hoàn tác lần học gần nhất**.
 - **Sao lưu brain lên GitHub**: nhóm Bộ não → Tự học, khối **⇅ Đồng bộ brain với GitHub (2 chiều)**.
 - **Duyệt, sửa file trong brain**: nhóm Bộ não → Tệp tin, cây thư mục bên trái.
-- **Giao việc lặp tiêu hoá nguồn**: nhóm Việc → Việc định kỳ, bấm **+ Thêm việc**.
+- **Giao việc lặp tiêu hoá nguồn**: nói với Naota trong chat, rồi bật việc ở nhóm Công việc → Việc cần làm, mục **Lặp lại**.
 - **Sắp lại thư mục brain**: nhóm Hệ thống → Cài đặt, bấm **Chuẩn hóa brain đang chọn**.
 
 ## Mẹo

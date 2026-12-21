@@ -12,6 +12,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { khoiTheoId } = require('./_khoi_html');
 
 const DASHBOARD = path.join(__dirname, '..', '..', 'dashboard');
 const readDashboard = (name) => fs.readFileSync(path.join(DASHBOARD, name), 'utf8');
@@ -32,10 +33,7 @@ function check(label, passed, detail) {
 const firstMatch = (text, pattern) => (text.match(pattern) || [''])[0];
 
 // ===== Markup: the row must be a direct child of the card so offsetTop is relative to it =====
-const cardMarkup = firstMatch(
-  INDEX_HTML,
-  /<div class="hud-voice" id="hudVoice">[\s\S]*?<!-- \/hudVoice -->/,
-);
+const cardMarkup = khoiTheoId(INDEX_HTML, 'hudVoice');
 check('index.html has the composer card', !!cardMarkup);
 check(
   'all four popovers are inside the card',
