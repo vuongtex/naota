@@ -154,7 +154,7 @@ expect(
 )
 expect(
     'chỉ phiên trang Coding (kênh coding:) mới nhận ngữ cảnh Coding',
-    'str(row.get("channel") or "").startswith("coding:")' in main_src,
+    "str(row.get('channel') or '').startswith('coding:')" in main_src,
 )
 expect(
     'phiên Coding chạy vòng tool với trần riêng',

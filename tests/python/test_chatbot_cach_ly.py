@@ -280,17 +280,17 @@ check(
 )
 
 # The layers of the Claude Code branch, read inside the function that builds that engine.
-claude_tools_body = between(MAIN_PY, 'def _claude_sub_stream_tools(', 'def _api_stream_goc(')
+claude_tools_body = between(MAIN_PY, 'def _claude_sub_stream_tools(', 'def _api_stream_raw(')
 check(
     'LỚP 1: allowlist chỉ có hub, nên cổng can_use_tool từ chối mọi tool native per-call',
     'allowed_tools=list(mcp_hub.allow_patterns())' in claude_tools_body,
 )
 check(
     'LỚP 2: chặn thẳng nhóm tool native (và Skill)',
-    'cli.disallowed_tools = [*BOT_CAM_NATIVE, "Skill", "SlashCommand", *owner_only]'
+    "cli.disallowed_tools = [*BOT_BLOCKED_NATIVE, 'Skill', 'SlashCommand', *owner_only]"
     in claude_tools_body,
 )
-native_list_at = MAIN_PY.index('BOT_CAM_NATIVE = [')
+native_list_at = MAIN_PY.index('BOT_BLOCKED_NATIVE = [')
 native_list = MAIN_PY[native_list_at : native_list_at + 400]
 for native_tool in (
     'Bash',
@@ -303,7 +303,7 @@ for native_tool in (
     'Glob',
     'Grep',
 ):
-    quoted = f'"{native_tool}"'
+    quoted = f"'{native_tool}'"
     check(f'LỚP 2 gồm {quoted}', quoted in native_list)
 check(
     'LỚP 3: config hub mang brain CỦA BOT, nên tool file bị _safe_path khoá đúng brain đó',
@@ -339,11 +339,11 @@ check(
 
 # _api_stream serves all eight providers, the two subscription plans included, so none of them has
 # to open a CLI and none is left out.
-api_stream_body = between(MAIN_PY, 'def _api_stream(prov, key, model', 'async def _api_stream_mcp')
+api_stream_body = between(MAIN_PY, 'def _api_stream(prov, key, model', 'def _hub_enabled(')
 for provider_id in [entry['id'] for entry in main.PROVIDER_DEFS]:
     served = (
-        f'prov == "{provider_id}"' in api_stream_body
-        or f'"{provider_id}": "' in api_stream_body
+        f"prov == '{provider_id}'" in api_stream_body
+        or f"'{provider_id}': '" in api_stream_body
         or provider_id == 'anthropic-api'  # the fall-through branch
     )
     check(f"_api_stream phục vụ được '{provider_id}'", served)

@@ -279,6 +279,8 @@ MAIN_PARTS = (
     'routes/owner_auth.py',
     'provider_cards.py',
     'resonance_glue.py',
+    'chat_routing.py',
+    'engine_streams.py',
     'write_path.py',
     'reasoning_levels.py',
     'routes/provider_settings.py',

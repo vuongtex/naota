@@ -182,7 +182,7 @@ check(
 cfgmod.update_settings({'model': {'core_provider': '', 'core_model': ''}})
 
 main_source = main_family_source()
-single_writer = '{"model": {"core_provider": chosen_provider, "core_model": chosen_model}}'
+single_writer = "{'model': {'core_provider': chosen_provider, 'core_model': chosen_model}}"
 check(
     'one writer of the Core pin',
     main_source.count(single_writer) == 1 and main_source.count('await _set_core_pin(') == 3,
