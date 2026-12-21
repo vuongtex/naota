@@ -124,8 +124,7 @@
   --dur-base: .2s;
   --dur-calm: .25s;
   --dur-slow: .3s;
-  /* Motion: two easing curves, one that overshoots a little and one that lands softly */
-  --ease-bounce: cubic-bezier(.3, 1.6, .5, 1);
+  /* Motion: an easing curve that lands softly */
   --ease-settle: cubic-bezier(.2, .8, .2, 1);
 }
 :root {
