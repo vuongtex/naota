@@ -8571,11 +8571,6 @@ def _agent_memory(brain, slug):
 # matching a message travel at the top of that message, and `naota_recall` searches the rest. A memory shorter than
 # agent_recall.min_chars() is still loaded whole, and any failure here falls back to the whole memory.
 _AGENT_RECALL = None
-_AGENT_RECALL_NOTE = (
-    "\nYour long-term memory and attached documents are searchable. Only the text above is always loaded; the notes "
-    "that match a message arrive at the top of that message under [RECALLED MEMORY]. To look up anything else, call "
-    "`naota_recall` (op=search, agent=`{slug}`, query=...). Search before you say you do not know or do not remember "
-    "something about this role.\n")
 
 
 def _agent_recall_engine():
@@ -8584,67 +8579,6 @@ def _agent_recall_engine():
     if _AGENT_RECALL is None:
         _AGENT_RECALL = agent_recall.AgentRecall(cfgmod.STATE_DIR)
     return _AGENT_RECALL
-
-
-def _agent_recall_scope(brain, slug) -> str:
-    return f"{_brain_key(brain)}::{slug}"
-
-
-def _readable_folder_files(folder: Path, prefix: str):
-    """(source id, path) of the readable documents inside an attached folder, hidden paths skipped, at most
-    agent_recall.FOLDER_FILES_MAX of them."""
-    found = []
-    for candidate in sorted(folder.rglob("*")):
-        if len(found) >= agent_recall.FOLDER_FILES_MAX:
-            break
-        if not candidate.is_file() or candidate.suffix.lower() not in PROJECT_GHIM_DUOI:
-            continue
-        inside = candidate.relative_to(folder)
-        if any(part.startswith(".") for part in inside.parts):
-            continue
-        found.append((prefix + inside.as_posix(), candidate))
-    return found
-
-
-def _agent_recall_documents(brain, meta) -> list:
-    """(source id, path) of every text document attached to an assistant, files of an attached
-    folder included (bounded). Each path must pass the brain's serving fence; one that escapes is
-    skipped."""
-    try:
-        attached = agent_assets.doc(meta or {}).get("files") or []
-    except Exception:  # noqa: BLE001
-        attached = []
-    documents = []
-    for entry in attached:
-        source_id = str(entry.get("path") or "").strip()
-        if not source_id:
-            continue
-        try:
-            found = _safe_serve_path(brain, source_id)
-        except Exception:  # noqa: BLE001 - gone, or outside the brain
-            continue
-        is_folder = source_id.endswith("/") and found.is_dir()
-        if is_folder:
-            documents.extend(_readable_folder_files(found, source_id))
-        elif found.is_file() and found.suffix.lower() in PROJECT_GHIM_DUOI:
-            documents.append((source_id, found))
-    return documents
-
-
-def _agent_recall_prepare(brain, slug, memory_text=None, meta=None):
-    """The assistant's prepared recall (agent_recall.Prepared); None when recall is off or anything failed."""
-    if not agent_recall.enabled():
-        return None
-    try:
-        if meta is None:
-            meta = _read_md(_agents_dir(brain) / f"{slug}.md")[0]
-        if memory_text is None:
-            memory_text = _agent_memory(brain, slug)
-        documents = _agent_recall_documents(brain, meta)
-        return _agent_recall_engine().prepare(_agent_recall_scope(brain, slug), memory_text, documents)
-    except Exception as exc:  # noqa: BLE001 - recall only saves tokens; the whole memory is the safe fallback
-        print(f"[agent recall] {slug}: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return None
 
 
 def _agent_recall_block(brain, slug, query) -> str:
@@ -8666,131 +8600,6 @@ def _agent_recall_block(brain, slug, query) -> str:
     )
     _agent_recall_enrich_soon()
     return f"{block}\n\n" if block else ""
-
-
-def _agent_recall_query(store, conv_sid, message) -> str:
-    """What to search for one message of an assistant chat: the message itself, plus the owner's previous message
-    when this one is a short follow-up. Never raises."""
-    previous = []
-    try:
-        if store is not None and conv_sid:
-            page = store.get_messages_page(conv_sid, limit=6, with_tools=False) or {}
-            previous = [
-                chat_recall.strip_block(str(msg.get("content") or ""))
-                for msg in page.get("messages") or []
-                if msg.get("role") == "user"
-            ]
-    except Exception:  # noqa: BLE001
-        previous = []
-    return agent_recall.query_for_turn(message, previous)
-
-
-def _agent_recall_status(root, slug) -> dict:
-    """How an assistant's memory reaches its prompt, for the owner's Learned tab. Opening that tab is also a good
-    moment to enrich new passages."""
-    memory_text = _agent_memory(root, slug)
-    status = {
-        "mode": "whole",
-        "chars": len(memory_text),
-        "passages": 0,
-        "enriched": 0,
-        "used": 0,
-        "overflow": 0,
-        "core_max": agent_recall.CORE_MAX,
-    }
-    prepared = _agent_recall_prepare(root, slug, memory_text)
-    if prepared is None or not prepared.indexed:
-        return status
-    status.update(_agent_recall_engine().index.stats(prepared.scope_key))
-    status.update(
-        chars=len(memory_text),
-        mode="docs" if prepared.plan.whole else "recall",
-        overflow=prepared.plan.overflow_chars,
-    )
-    _agent_recall_enrich_soon()
-    return status
-
-
-def _agent_recall_turn_block(store, conv_sid, brain, user_text) -> str:
-    """The [RECALLED MEMORY] block of a dashboard turn in an assistant's chat; "" for any other chat."""
-    session = store.get_session(conv_sid) if (store is not None and conv_sid) else None
-    persona = workflow_chat.persona_cua_phien(session)
-    if not persona or persona[0] != "agent":
-        return ""
-    return _agent_recall_block(brain, persona[1], _agent_recall_query(store, conv_sid, user_text))
-
-
-agent_recall.set_turn_hook(_agent_recall_turn_block)
-
-
-def _agent_recall_tool_host(vault_root, slug):
-    """For the naota_recall hub tool: (engine, Prepared or None) for assistant `slug` of the brain at `vault_root`."""
-    recall = _agent_recall_engine()
-    if not (_agents_dir(vault_root) / f"{slug}.md").is_file():
-        return recall, None
-    return recall, _agent_recall_prepare(vault_root, slug)
-
-
-agent_recall.set_host(_agent_recall_tool_host)
-
-_AGENT_RECALL_ENRICH_TASK = None
-# A "learn-..." tag puts the job on the LIGHT background tier (aux_engine.tier_for_tag), the cheapest model set up.
-_AGENT_RECALL_ENRICH_TAG = "learn-agent-recall"
-
-
-def _agent_recall_enrich_spec():
-    """The background text model used for enrichment, or None when enrichment is off or the model is unusable."""
-    if str(os.getenv(agent_recall.ENV_ENRICH, "1")).strip().lower() in ("0", "false", "no", "off"):
-        return None
-    settings = cfgmod.read_settings() or {}
-    if not (settings.get("agent_recall") or {}).get("enrich", True):
-        return None
-    try:
-        spec = aux_engine.read_spec(settings, tag=_AGENT_RECALL_ENRICH_TAG)
-        usable = aux_engine.availability(spec, settings)
-    except Exception:  # noqa: BLE001
-        return None
-    return spec if usable and usable[0] else None
-
-
-def _enrich_recall_now() -> None:
-    """One enrichment pass over the passages still waiting (body of the background thread)."""
-    try:
-        spec = _agent_recall_enrich_spec()
-        if spec is None or not _agent_recall_engine().index.pending_enrichment(1):
-            return
-
-        def ask(system, prompt):
-            return _improvement_text_call(system, prompt, _AGENT_RECALL_ENRICH_TAG, spec=spec)
-
-        _agent_recall_engine().enrich_pending(ask)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[agent recall enrich] {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-def _agent_recall_enrich_soon():
-    """Enrich new passages in the background (write-time enrichment, design section 6).
-
-    One daemon thread at a time, capped per day, on the brain's light background model. It is called from worker
-    threads as well as from the loop, so it needs no event loop; it never blocks or fails a turn."""
-    global _AGENT_RECALL_ENRICH_TASK
-    running = _AGENT_RECALL_ENRICH_TASK
-    if running is not None and running.is_alive():
-        return
-    import threading
-
-    _AGENT_RECALL_ENRICH_TASK = threading.Thread(target=_enrich_recall_now, name="agent-recall-enrich", daemon=True)
-    _AGENT_RECALL_ENRICH_TASK.start()
-
-
-# ---- Agents learn from their own runs: the model PROPOSES, code WRITES (docs/22-tu-hoc) ----
-# Agents once edited their MEMORY.md themselves, held back only by an instruction to "just add lines". A weaker
-# model would one day overwrite the whole file, and the no-deletion rule kept wrong lessons forever, so memory only
-# ever grew. Now an agent ends its output with `NAOTA_LESSON: ...` lines; code picks them up and writes them into the
-# one section "## Bài học (tự học)" with a hard cap and duplicate check, never touching what the owner wrote outside it.
-_BAI_HOC_HEADER = "## Bài học (tự học)"
-_BAI_HOC_TRAN = 15  # keep the N NEWEST lessons, so memory gets denser rather than longer
-_BAI_HOC_RE = re.compile(r"^[ \t]*NAOTA_LESSON:[ \t]*(.+?)[ \t]*$", re.MULTILINE)
 
 
 def _boc_bai_hoc(out):
@@ -8826,67 +8635,6 @@ def _rules_without_owner(rules, where):
             file=sys.stderr,
         )
     return kept
-
-
-def _ghi_muc_bo_nho_agent(brain, slug, header, items, cap, key=None, refresh=False):
-    """Merge bullet lines into one section of memory/agents/<slug>/MEMORY.md.
-
-    Guard shared by every writer: each line that lives outside the self-learned Lessons section (the owner's
-    hand-written text, the owner rules section) must survive the merge. If even one would vanish the file is left
-    untouched; losing a lesson is cheaper than losing a rule the owner gave."""
-    if not items:
-        return
-    try:
-        memory_file = _brain_memory_dir(brain) / "agents" / slug / "MEMORY.md"
-        memory_file.parent.mkdir(parents=True, exist_ok=True)
-        before = memory_file.read_text(encoding="utf-8") if memory_file.exists() else ""
-        after = agent_rules.merge_bullets(before, header, items, cap=cap, key=key, refresh=refresh)
-        lost = agent_rules.missing_owner_lines(before, after, [_BAI_HOC_HEADER])
-        if lost:
-            print(f"[agent-memory] refused to write {header} for {slug}: {len(lost)} owner line(s) would be lost",
-                  file=sys.stderr)
-            return
-        _atomic_write_text(memory_file, after.rstrip() + "\n")
-    except Exception as exc:
-        print(f"[agent-memory] could not update memory of {slug}: {exc}", file=sys.stderr)
-
-
-def _ghi_bai_hoc(brain, slug, lessons):
-    """Store self-learned lessons in their own section; the rest of MEMORY.md belongs to the owner and stays byte for
-    byte. Duplicates (compared after dropping punctuation and case) collapse, and only the newest _BAI_HOC_TRAN
-    lines remain.
-
-    A lesson seen again is refreshed in place: it moves to the newest slot with its new evidence, so a lesson that
-    keeps proving true is never pushed out by newer ones."""
-    _ghi_muc_bo_nho_agent(
-        brain, slug, _BAI_HOC_HEADER, lessons, _BAI_HOC_TRAN,
-        key=lesson_format.dedup_text, refresh=True,
-    )
-
-
-def _ghi_luat_chu(brain, slug, rules):
-    """Store the owner's own rules under "## Luật chủ dặn": deduplicated, no cap, never rotated out (they used to ride
-    the NAOTA_LESSON path and slid out of the 15-line window)."""
-    _ghi_muc_bo_nho_agent(brain, slug, agent_rules.OWNER_RULES_HEADER, rules, None)
-
-def _agent_run_task_text(task) -> str:
-    """What the owner actually typed, with Naota's prepended blocks peeled off.
-
-    Chat turns arrive wrapped in a recall block and the dashboard's context blocks (UI context, open file,
-    attachments). Logging them verbatim put old chat excerpts into agents/<slug>/runs/, which later resurfaced as new
-    memories. When peeling leaves nothing, the original text is kept."""
-    original = str(task or "")
-    text = original
-    try:
-        # Either block may come first, so peel repeatedly until nothing changes (bounded).
-        for _attempt in range(4):
-            peeled = share_render.chu_nguoi_go(chat_recall.strip_block(text.lstrip()))
-            if peeled == text:
-                break
-            text = peeled
-    except Exception:
-        text = original
-    return text or original
 
 
 def _log_agent_run(brain, slug, task, out):
@@ -8945,103 +8693,6 @@ def agents_index(brain: str, *, kem_prompt: bool = True) -> list:
         row["last_chat_at"] = float(last_seen.get("agent:" + row["slug"], 0) or 0)
     return rows
 
-# Plain `def` on purpose for the routes the assistant editor loads (/agents, /agents/get, /skills, /settings): they
-# only do synchronous file and config reads, and as `async def` they would queue behind a busy chat turn on the event
-# loop until the editor timed out. FastAPI runs a plain `def` in its threadpool instead.
-@app.get("/agents")
-def list_agents(brain: str = Query("brain"), prompt: int = Query(1), system: int = Query(0)):
-    """`prompt=0` asks for the light list without system prompts.
-
-    The default still includes them: an old dashboard cached in a browser fills its editor from this list, and an
-    empty prompt there would be saved over the real one."""
-    agents = agents_index(brain, kem_prompt=bool(prompt))
-    # Only the Partners page passes system=1; pickers that need a real agent file never see Naota Core.
-    head = [_naota_core_entry(brain)] if system else []
-    return {"agents": head + agents}
-
-
-def _naota_core_entry(brain: str) -> dict:
-    """The Naota Core row of GET /agents (listed first, carries the system flags)."""
-    try:
-        last_seen = get_store().moc_cap_nhat_theo_kenh(_brain_keys(brain), "agent:")
-    except Exception:
-        last_seen = {}
-    root = _brain_root(brain)
-    entry = naota_core.list_entry(last_seen.get(naota_core.CHANNEL, 0), root=root)
-    core_meta = naota_core.read_core(root)[0]
-    entry["role"] = naota_core.role_text(core_meta, localefmt.chu)
-    # Face chosen on its card, or the stable default.
-    entry["avatar"] = agent_avatar.for_agent(core_meta, naota_core.SLUG)
-    # The editor shows its pinned model (empty = follows the main model) and its own reasoning level.
-    model_cfg = cfgmod.read_settings().get("model", {})
-    pinned = _core_pin(model_cfg)
-    entry["model"] = pinned.get("model") or ""
-    entry["model_provider"] = pinned.get("provider") or ""
-    entry["reasoning"] = _core_reasoning(model_cfg)
-    _core_auto_on(brain)
-    return entry
-
-
-_CORE_AUTO_DONE: set = set()
-
-
-def _core_auto_on(brain: str) -> None:
-    """Make sure Auto (Resonance) is registered and on for Naota Core, once per brain per process. The core file is
-    created here if missing, so the owner never has to do anything."""
-    try:
-        brain_key = _brain_key(brain)
-        if not brain_key or brain_key in _CORE_AUTO_DONE:
-            return
-        naota_core.ensure_file(_brain_root(brain))
-        store = _resonance_store()
-        owner = resonance_store.Principal("owner", "owner", brain_key)
-        current = store.agent(brain_key, naota_core.SLUG)
-        already_on = current is not None and current.get("enabled")
-        if not already_on:
-            if current is not None and current.get("status") == "missing":
-                store.agent_confirm(owner, current["agent_key"], True)
-            store.agent_set_enabled(owner, naota_core.SLUG, True)
-        _CORE_AUTO_DONE.add(brain_key)
-    except Exception as exc:  # noqa: BLE001 - the Partners page must load regardless
-        print(f"[naota core auto] {type(exc).__name__}: {exc}", file=sys.stderr)
-
-
-def _core_refusal() -> JSONResponse:
-    """Shared 403 for deleting, unpinning or re-tagging Naota Core, or reusing its slug for a new agent. Its picture,
-    name, role, instructions, documents, skills and model stay editable like any agent."""
-    message = localefmt.chu(
-        "Naota Core là trợ lý hệ thống: không xoá hay bỏ ghim được. Mọi thứ khác sửa như một trợ lý thường.",
-        "Naota Core is the system assistant: it cannot be deleted or unpinned. Everything else is edited like any "
-        "other assistant.",
-    )
-    return JSONResponse({"ok": False, "code": "system_assistant", "error": message}, status_code=403)
-
-
-@app.post("/naota-core/session")
-def naota_core_session(brain: str = Form("brain")):
-    """Return (creating if needed) the brain's default Naota Core chat; deleted or archived ones stay gone."""
-    session_id = naota_core.default_session(get_store(), _brain_key(brain), same_brain=_cung_brain)
-    return {"id": session_id, "channel": naota_core.CHANNEL}
-
-
-@app.get("/naota-core/model")
-def naota_core_model_get():
-    """Model row of the Naota Core card: the pin (or the main model it follows) and what actually runs."""
-    return _core_model_view(cfgmod.read_settings().get("model", {}))
-
-
-@app.post("/naota-core/model")
-async def naota_core_model_set(provider: str = Form(""), model: str = Form("")):
-    """Pin Naota Core to a model from the Agents page; an empty provider means follow the main model. This writes the
-    same pin as a Core chat's model bar, so both places always agree."""
-    provider_id = (provider or "").strip()
-    if provider_id and not _provider_def(provider_id):
-        message = localefmt.chu(f"provider không tồn tại: {provider_id}", f"provider does not exist: {provider_id}")
-        return JSONResponse({"ok": False, "error": message}, status_code=400)
-    await _set_core_pin(provider_id, model)
-    view = _core_model_view(cfgmod.read_settings().get("model", {}))
-    return {"ok": True, **view}
-
 
 def _brain_ui_value(brain_key: str) -> str:
     """Map a stored brain key to the dashboard picker value: "brain" for the default brain, "path:<dir>" otherwise."""
@@ -9066,264 +8717,6 @@ def _cung_brain(a: str, b: str) -> bool:
     return same
 
 
-@app.get("/agents/get")
-def agent_get(slug: str = Query(...), brain: str = Query("brain")):
-    """One assistant including its system prompt (the editor's source, since the list is fetched without prompts).
-
-    The file is resolved through `_agent_md_path` because the slug comes from the URL: joining something like
-    `../../x` by hand would read outside the agents folder."""
-    if naota_core.is_core_slug(slug):
-        core_meta, core_body = naota_core.read_core(_brain_root(brain))
-        entry = _naota_core_entry(brain)
-        # Hand the editor the stored role, not the translated one, so an unchanged save keeps it as is.
-        return {
-            **entry,
-            "role": str(core_meta.get("role") or entry["role"]),
-            "chatgpt_voice": str(core_meta.get("chatgpt_voice") or ""),
-            "prompt": core_body,
-        }
-    md = _agent_md_path(brain, slug)
-    if not md:
-        return JSONResponse({"error": localefmt.chu("Không tìm thấy trợ lý", "Assistant not found")}, status_code=404)
-    meta, body = _read_md(md)
-    return {
-        "slug": slug,
-        "name": meta.get("name", slug),
-        "role": meta.get("role", ""),
-        "skills": meta.get("skills", []) or [],
-        "model": meta.get("model", ""),
-        **_agent_tag_fields(meta),
-        "model_provider": meta.get("model_provider", ""),
-        "chatgpt_voice": meta.get("chatgpt_voice", ""),
-        "reasoning": _agent_reasoning(meta),
-        "prompt": body,
-        "pinned": bool(meta.get("pinned")),
-        "avatar": agent_avatar.for_agent(meta, slug),
-    }
-
-
-@app.post("/agents")
-async def save_agent(
-    name: str = Form(...),
-    role: str = Form(""),
-    skills: str = Form(""),
-    model: str = Form(""),
-    slug: str = Form(""),
-    prompt: str = Form(""),
-    brain: str = Form("brain"),
-    model_provider: str = Form(""),
-    group: str = Form(None),
-    avatar_shape: str = Form(None),
-    avatar_palette: str = Form(None),
-    avatar_color: str = Form(None),
-    avatar_eye: str = Form(None),
-    avatar_eye_color: str = Form(None),
-    avatar_eye_size: str = Form(None),
-    avatar_image: str = Form(None),
-    tags: str = Form(None),
-    reasoning: str = Form(None),
-    chatgpt_voice: str = Form(None),
-):
-    # An empty slug means "create". The file is named after the name without accents ("Mây Work"
-    # -> may-work.md); older accented files keep working through skill_router.valid_file_slug.
-    # Creating over an existing file is refused with 409 plus a free slug, so nobody else's
-    # assistant gets replaced without a word.
-    is_new = not (slug or "").strip()
-    slug = slug or _ascii_slug(name)
-    is_core = naota_core.is_core_slug(slug)
-    if is_new and is_core:
-        return _core_refusal()  # a new agent can never take the system assistant's slug
-    level_ok = isinstance(reasoning, str) and reasoning in engine.REASONING_LEVELS
-    if is_core:
-        # Naota Core is edited through the same form. Its file is made sure of first; its model
-        # goes to the Core pin (the pin its chat's model chip shows) and its reasoning level to
-        # settings, so neither is written into the file.
-        naota_core.ensure_file(_brain_root(brain))
-        pin_provider = (model_provider or "").strip()
-        wants_pin = pin_provider and (model or "").strip() and _provider_def(pin_provider)
-        await _set_core_pin(pin_provider if wants_pin else "", model)
-        if level_ok:
-            core_level = {"model": {"core_reasoning": reasoning}}
-            await asyncio.to_thread(cfgmod.update_settings, core_level)
-        # Nothing of the model or level reaches the Core file itself.
-        model = model_provider = ""
-        reasoning, level_ok = None, False
-    skill_names = [part.strip() for part in re.split(r"[,\n]", skills) if part.strip()]
-    # model_provider says which vendor a model name belongs to, since one name can exist at two
-    # vendors. Unknown values (old clients, typed by hand) are saved as "" so that
-    # _agent_model_provider infers the vendor rather than naming one Naota cannot run.
-    provider_id = (model_provider or "").strip()
-
-    def sent(value):
-        # Called straight from tests or internal code, the defaults are Form objects rather than
-        # None: treat those as "not sent".
-        return value if isinstance(value, str) else None
-
-    # Voice: "" means the shared voice; not sent at all (old clients) keeps the stored one.
-    voice = sent(chatgpt_voice)
-    voice = voice.strip() if voice is not None else None
-    if voice and voice not in voice_live.CHATGPT_VOICES:
-        return JSONResponse(
-            {"ok": False, "error": "Unsupported ChatGPT Live voice"}, status_code=400
-        )
-    agents_dir = _agents_dir(brain)
-    md_path = agents_dir / f"{slug}.md"
-    tags, group, avatar_image = sent(tags), sent(group), sent(avatar_image)
-    # A brand new assistant left on "Default" gets a model fitting its job, picked from what this
-    # machine can run. Choosing "Default" again on a later edit keeps it on "Default".
-    picked_model = {}
-    if is_new and not is_core and not (model or "").strip():
-        draft_tags = []  # the locked save below refuses bad tags with its own message
-        if tags:
-            with contextlib.suppress(agent_tags.TagError):
-                draft_tags = agent_tags.parse_list(tags) or []
-        profile = {
-            "name": name,
-            "slug": slug,
-            "role": role,
-            "group": group or "",
-            "tags": draft_tags,
-            "skills": skill_names,
-            "reasoning": sent(reasoning) or "",
-        }
-        picked_model = await asyncio.to_thread(_auto_agent_model, profile, prompt or "")
-
-    def free_slug() -> str:
-        # The first "<slug>-N" from 2 up that no file uses yet.
-        number = 1
-        while True:
-            number += 1
-            candidate = f"{slug}-{number}"
-            if not (agents_dir / f"{candidate}.md").is_file():
-                return candidate
-
-    def tags_to_store(previous):
-        # The editor has no tag box (tags are set from the Partners list), so a missing `tags`
-        # keeps the stored set as it is, over-limit ones included, and a JSON `tags` replaces it.
-        # An old client's `group` never squashes several tags into one.
-        requested = agent_tags.parse_list(tags)
-        if requested is None:
-            stored = agent_tags.tags_of(previous)
-            return agent_tags.from_old_group(stored, group) if group is not None else stored
-        if group is not None:
-            raise agent_tags.TagError("group_and_tags")
-        return agent_tags.normalize_tags(requested)
-
-    def save_under_lock():
-        # Read the old file and write the new one under the lock the tag routes use, in a worker
-        # thread, so a tag change made meanwhile is not overwritten by this form's old snapshot.
-        with _AGENT_META_LOCK:
-            exists = md_path.is_file()
-            if is_new and exists:
-                message = localefmt.chu(
-                    f"Đã có trợ lý mang tên tệp {slug}. Đổi tên trợ lý mới, hoặc sửa trợ lý đang có.",
-                    f"An assistant with file name {slug} already exists. Rename the new one, or edit the existing one.",
-                )
-                return JSONResponse(
-                    {"ok": False, "code": "slug_taken", "suggest": free_slug(), "error": message},
-                    status_code=409,
-                )
-            previous = _read_md(md_path)[0] if exists else None
-            avatar_parts = (
-                avatar_shape,
-                avatar_palette,
-                avatar_color,
-                avatar_eye,
-                avatar_eye_color,
-            )
-            try:
-                avatar = agent_avatar.for_save(
-                    previous, slug, *avatar_parts, avatar_eye_size, avatar_image
-                )
-            except ValueError as exc:
-                return JSONResponse({"error": str(exc)}, status_code=400)
-            try:
-                chosen_tags = tags_to_store(previous)
-            except agent_tags.TagError as exc:
-                why = str(exc)
-                return _loi_tag(why, 409 if why == "stale_client" else 400)
-            # Begin from the stored frontmatter so keys this form does not know (pinned, later
-            # additions) live through the save.
-            front = {**(previous or {})}
-            if level_ok:
-                front["reasoning"] = reasoning
-            front.update(
-                type="agent",
-                name=name,
-                slug=slug,
-                role=role,
-                skills=skill_names,
-                model=model,
-                avatar=avatar,
-                # "" means the CLI default
-                model_provider=provider_id if provider_id in AGENT_PROVIDERS else "",
-                updated=_today(),
-            )
-            if voice is not None:
-                front["chatgpt_voice"] = voice
-            if is_core:
-                front["system"] = True  # editing never demotes the system assistant
-            front.update(picked_model)
-            agent_tags.write_tags(front, chosen_tags)
-            _write_md(md_path, front, prompt.strip() or role)
-            result = {"ok": True, "slug": slug, "tags": chosen_tags}
-            if picked_model:
-                result["auto_model"] = picked_model
-            return result
-
-    return await asyncio.to_thread(save_under_lock)
-
-@app.post("/agents/delete")
-async def delete_agent(slug: str = Form(...), brain: str = Form("brain")):
-    # The slug becomes a file name, so it is validated first; otherwise `../x` could remove a file elsewhere.
-    if not skill_router.valid_file_slug(slug):
-        return JSONResponse({"ok": False, "error": "slug không hợp lệ"}, status_code=400)
-    if naota_core.is_core_slug(slug):
-        return _core_refusal()
-
-    def _remove_file():
-        # Look up and unlink under the agent write lock, in a worker: a pending tag or form write finishes first, and
-        # whatever comes later finds no file and does not recreate it. The team guard is held as well, so a team turn
-        # being applied cannot write a lesson into the agent that is going away.
-        with _TEAM_API.guard(), _AGENT_META_LOCK:
-            target = _agent_file(brain, slug)
-            if target:
-                target.unlink()
-
-    await asyncio.to_thread(_remove_file)
-    try:
-        await asyncio.to_thread(_clear_agent_chat_pins, brain, slug)
-    except Exception as exc:  # noqa: BLE001 - a stale pin only matters if the name is reused
-        print(f"[agent chat pin] {type(exc).__name__}: {exc}", file=sys.stderr)
-    # Retire the agent's Resonance key: a new agent with the same name is a different agent and must be switched on
-    # again, while old goals and sessions keep the old key. No store yet means nothing to retire (none is created).
-    try:
-        store_exists = _RESONANCE_STORE is not None or (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file()
-        if store_exists:
-            brain_key = _brain_key(brain)
-            owner = resonance_store.Principal("owner", "owner", brain_key)
-            retired = _resonance_store().agent_retire(owner, slug)
-            if retired:
-                # Its useful-signal records become void so they leave no effect behind.
-                agent_pulse.void_agent(_resonance_store(), retired["agent_key"])
-            if retired and _TEAM_API.exists():
-                # Every team of the brain now sees this member as agent_gone (treated like a removal), applied under
-                # the team guard in a worker thread. No team store means none is created.
-                def _mark_gone(root=brain_key, agent_key=retired["agent_key"]):
-                    with _TEAM_API.guard():
-                        _TEAM_API.teams().mark_agent_gone(root, agent_key)
-
-                await asyncio.to_thread(_mark_gone)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[resonance agent retire] {type(exc).__name__}: {exc}", file=sys.stderr)
-    return {"ok": True}
-
-
-# ==== Documents and links attached to one assistant ====
-# The routes mirror projects (`/projects/{id}/files...`) and chats (`/sessions/{id}/assets/...`) on purpose: the
-# dashboard draws all three with one drawer. The difference is that an assistant is a file in a brain, so every call
-# carries `brain`. Paths are still checked by `_safe_path` before anything is written.
-
 def _agent_md_path(brain: str, slug: str):
     """The assistant's file, or None for an invalid slug or a missing file.
 
@@ -9334,220 +8727,9 @@ def _agent_md_path(brain: str, slug: str):
     return None
 
 
-def _agent_file(brain: str, slug: str):
-    """`<slug>.md` of the assistant, or None. Accented names are tried in both Unicode forms: macOS stores file names
-    decomposed (NFD) while the browser sends composed text (NFC), and the two look alike but compare unequal."""
-    import unicodedata
-
-    if naota_core.is_core_slug(slug):
-        # Every brain has a real Naota Core file, created from the platform definition on demand.
-        return naota_core.ensure_file(_brain_root(brain))
-    folder = _agents_dir(brain)
-    spellings = [slug]
-    for form in ("NFC", "NFD"):
-        variant = unicodedata.normalize(form, slug)
-        if variant not in spellings:
-            spellings.append(variant)
-    for spelling in spellings:
-        candidate = folder / f"{spelling}.md"
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-def _agent_assets_sua(brain: str, slug: str, doi):
-    """Load the assistant, let `doi(meta)` return (new_meta, result), write it back. Returns (result, error response).
-
-    All the add/remove/pin routes share these steps, done under the agent write lock and meant for a worker thread:
-    a delete waiting on the lock is not undone by this write, and a concurrent tag edit is not overwritten."""
-    with _AGENT_META_LOCK:
-        md = _agent_md_path(brain, slug)
-        if not md:
-            return None, JSONResponse({"error": "not found"}, status_code=404)
-        meta, body = _read_md(md)
-        try:
-            new_meta, result = doi(meta)
-        except ValueError as exc:
-            return None, JSONResponse({"error": str(exc)}, status_code=400)
-        _write_md(md, new_meta, body)
-    return result, None
-
-
-def _agent_add_doc(brain: str, slug: str, rel: str, name: str = ""):
-    """Attach a brain file to an Agent's Documents (used by chatbot_runtime.learn_from_owner). Adding a path twice keeps
-    a single entry. Raises ValueError when the agent is gone or the path is outside the brain."""
-    target = _asset_target(brain, rel)
-    if not target or target[2]:
-        raise ValueError("no such file")
-    stored, real_name = target[0], target[1]
-    _unused, error = _agent_assets_sua(
-        brain, slug, lambda meta: agent_assets.them_file(meta, stored, name or real_name))
-    if error is not None:
-        raise ValueError("agent not found or full")
-
-
 def _form_flag_on(value) -> bool:
     return str(value).strip() in ("1", "true", "True", "on")
 
-
-@app.get("/agents/{slug}/assets")
-async def agent_assets_list(slug: str, brain: str = Query("brain")):
-    md = _agent_md_path(brain, slug)
-    if not md:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    meta = _read_md(md)[0]
-    attached = agent_assets.doc(meta)
-    return {
-        "ok": True,
-        "slug": slug,
-        "name": meta.get("name", slug),
-        "files": attached["files"],
-        "links": attached["links"],
-        "repos": agent_assets.repos(meta),
-    }
-
-
-@app.post("/agents/{slug}/assets/files")
-async def agent_assets_add_file(slug: str, path: str = Form(...), name: str = Form(""),
-                                brain: str = Form("brain")):
-    # The path is checked before it reaches the frontmatter, so nothing outside the brain is ever stored. Folders are
-    # accepted (stored with a trailing "/"); the empty path, i.e. the browse ceiling itself, is refused by the check.
-    try:
-        target = _asset_target(brain, path)
-    except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
-    if not target:
-        return _asset_missing()
-    stored, real_name, is_dir = target
-    new_id, error = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda meta: agent_assets.them_file(meta, stored, name or real_name))
-    if error:
-        return error
-    return {"ok": True, "id": new_id, "dir": is_dir}
-
-
-@app.post("/agents/{slug}/assets/files/{file_id}/delete")
-async def agent_assets_del_file(slug: str, file_id: str, brain: str = Form("brain")):
-    """Detach the file from the assistant; the file on disk stays (see agent_assets.go_file)."""
-    removed, error = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda meta: agent_assets.go_file(meta, file_id))
-    return error or {"ok": bool(removed)}
-
-
-@app.post("/agents/{slug}/assets/files/{file_id}/pin")
-async def agent_assets_pin_file(slug: str, file_id: str, pinned: str = Form("1"),
-                                brain: str = Form("brain")):
-    want = _form_flag_on(pinned)
-    changed, error = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda meta: agent_assets.ghim_file(meta, file_id, want))
-    return error or {"ok": bool(changed), "pinned": want}
-
-
-@app.post("/agents/{slug}/assets/links")
-async def agent_assets_add_link(slug: str, url: str = Form(...), label: str = Form(""),
-                                brain: str = Form("brain")):
-    link = (url or "").strip()
-    # Same rule as project links: only http(s), so `javascript:` or `file:` never becomes a clickable entry.
-    if re.match(r"^https?://", link, re.I) is None:
-        message = localefmt.chu("URL phải bắt đầu bằng http:// hoặc https://",
-                                "The URL must start with http:// or https://")
-        return JSONResponse({"error": message}, status_code=400)
-    new_id, error = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda meta: agent_assets.them_link(meta, link, label))
-    return error or {"ok": True, "id": new_id}
-
-
-@app.post("/agents/{slug}/assets/describe")
-async def agent_assets_describe(slug: str, kind: str = Form(...), ref: str = Form(...), description: str = Form(""),
-                                brain: str = Form("brain")):
-    """Save a one-line note on what an attached file (`ref` = stored path) or link (`ref` = URL) contains. It lives in
-    the assistant's file beside the entry, so it moves with the assistant."""
-    blocked = _project_text_refused(description)
-    if blocked:
-        return blocked
-    found, error = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda meta: agent_assets.describe(meta, kind, ref, description))
-    if error:
-        return error
-    if not found:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return {"ok": True}
-
-
-@app.post("/agents/{slug}/assets/links/{link_id}/delete")
-async def agent_assets_del_link(slug: str, link_id: str, brain: str = Form("brain")):
-    removed, error = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda meta: agent_assets.go_link(meta, link_id))
-    return error or {"ok": bool(removed)}
-
-
-@app.post("/agents/{slug}/assets/links/{link_id}/pin")
-async def agent_assets_pin_link(slug: str, link_id: str, pinned: str = Form("1"),
-                                brain: str = Form("brain")):
-    want = _form_flag_on(pinned)
-    changed, error = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda meta: agent_assets.ghim_link(meta, link_id, want))
-    return error or {"ok": bool(changed), "pinned": want}
-
-
-def _repo_names_form(raw: str) -> list:
-    """Split the repo picker's comma separated full names (team-github.js)."""
-    names = []
-    for piece in str(raw or "").split(","):
-        piece = piece.strip()
-        if piece:
-            names.append(piece)
-    return names
-
-
-async def _repos_prepare(brain: str, have: list, names: list):
-    """Build the repo list to store for a project or assistant: names already attached stay as they are, new ones are
-    validated and cloned (github_repos.prepare) so chats only need to add a worktree. Returns (names, error or None)."""
-    import github_repos
-
-    known = {existing.lower() for existing in have}
-    kept = [n for n in names if n.lower() in known]
-    added = [n for n in names if n.lower() not in known]
-    try:
-        cloned = await asyncio.to_thread(github_repos.prepare, brain, str(_brain_root(brain)), added)
-    except github_repos.RepoError as exc:
-        return None, JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-    return kept + cloned, None
-
-
-def _agent_repo_rows(brain: str, slug: str):
-    """Repo rows of the assistant, or None if it does not exist. Reads the file, so run it in a thread."""
-    md = _agent_md_path(brain, slug)
-    if not md:
-        return None
-    return agent_assets.repos(_read_md(md)[0])
-
-
-@app.post("/agents/{slug}/assets/repos")
-async def agent_assets_set_repos(slug: str, repos: str = Form(""), brain: str = Form("brain")):
-    """Replace the assistant's GitHub repos. Each private chat with it picks them up on its next turn, on the chat's own
-    branch; removing one only drops it from the list, chats that already have it keep it."""
-    current = await asyncio.to_thread(_agent_repo_rows, brain, slug)
-    if current is None:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    wanted = _repo_names_form(repos)
-    limit = agent_assets.REPOS_MAX
-    if len(wanted) > limit:
-        message = localefmt.chu(f"Mỗi trợ lý chỉ gắn được tối đa {limit} repository",
-                                f"Each assistant can have at most {limit} repositories")
-        return JSONResponse({"ok": False, "error": message}, status_code=400)
-    final, problem = await _repos_prepare(brain, [row["full_name"] for row in current], wanted)
-    if problem:
-        return problem
-    changes, error = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda meta: agent_assets.set_repos(meta, final))
-    if error:
-        return error
-    rows = await asyncio.to_thread(_agent_repo_rows, brain, slug)
-    return {"ok": True, "repos": rows or [], **(changes or {})}
-
-
-# ==== Skills ====
 
 def skills_index(brain: str) -> list:
     """Skill catalogue of a brain with the system flag and usage telemetry; shared by GET /skills and Telegram.
@@ -9590,10 +8772,6 @@ def skills_index(brain: str) -> list:
         })
     return rows
 
-@app.get("/skills")  # plain def, see the note above list_agents
-def list_skills(brain: str = Query("brain")):
-    return {"skills": skills_index(brain)}
-
 
 def _skills_dir(brain):
     """Canonical skill folder of the brain (<brain>/skills, flat like agents and workflows). The .claude/skills copy
@@ -9601,161 +8779,75 @@ def _skills_dir(brain):
     return skill_router.skills_base(_brain_root(brain), canonical=True)
 
 
-def _invalid_slug_response():
-    return JSONResponse({"error": localefmt.chu("slug không hợp lệ", "invalid slug")}, status_code=400)
+# Partners page, Naota Core card, an assistant's documents and links, skills (routes/studio.py).
+import routes.studio as studio_routes  # noqa: E402
 
-
-def _skill_missing_response():
-    return JSONResponse({"error": localefmt.chu("Không tìm thấy skill", "Skill not found")}, status_code=404)
-
-
-@app.post("/skills/toggle")
-async def skill_toggle(slug: str = Form(...), enabled: str = Form(...), brain: str = Form("brain")):
-    """Enable or disable a skill by moving its folder between <brain>/skills/<slug> and skills/.disabled/<slug>, then
-    bring the .claude/skills mirror in line (enable copies, disable removes) so native Claude in the brain agrees.
-
-    Both directions call mirror_skills again. Disabling must refresh it too: a rename keeps mtime and size, so without
-    a refresh in the disabled state, re-enabling restores the exact tree signature the mirror cache remembered and the
-    copy removed here would never come back until a restart (see the off/on sequence in test_system_sync.py)."""
-    turn_on = enabled in ("1", "true", "True", "on")
-    if not skill_router.valid_slug(slug):  # single segment only: it is used for rmtree and rename below
-        return _invalid_slug_response()
-    root = _brain_root(brain)
-    try:
-        system_sync.migrate_brain(root)  # pull legacy .claude/skills into skills/ on old brains first
-    except Exception:
-        pass
-    base = _skills_dir(brain)
-    active = base / slug
-    parked = base / ".disabled" / slug
-    source, target = (parked, active) if turn_on else (active, parked)
-    if not source.is_dir():
-        if target.is_dir():
-            return {"ok": True}  # already in the requested state
-        return _skill_missing_response()
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists():
-            shutil.rmtree(target)
-        source.rename(target)
-        if not turn_on:
-            native_copy = Path(root) / ".claude" / "skills" / slug
-            if native_copy.is_dir():
-                shutil.rmtree(native_copy)  # native Claude must stop loading it
-            await asyncio.to_thread(_improvement_suspend_skill, brain, slug)
-        system_sync.mirror_skills(root)
-    except Exception as exc:
-        return JSONResponse({"error": str(exc)}, status_code=500)
-    return {"ok": True}
-
-
-@app.get("/skills/get")
-def skill_get(slug: str = Query(...), brain: str = Query("brain")):
-    if not skill_router.valid_slug(slug):
-        return _invalid_slug_response()
-    root = _brain_root(brain)
-    skill_md = skill_router.resolve_skill_file(root, slug)  # enabled copies, canonical first
-    if not skill_md:
-        # Disabled skills can still be opened and edited.
-        candidates = (Path(root) / base / ".disabled" / slug / "SKILL.md" for base in ("skills", ".claude/skills"))
-        skill_md = next((c for c in candidates if c.is_file()), None)
-    if not skill_md or not skill_md.is_file():
-        return _skill_missing_response()
-    meta, body = _read_md(skill_md)
-    return {
-        "slug": slug,
-        "name": meta.get("name", slug),
-        "description": meta.get("description", ""),
-        "group": meta.get("group") or "Chung",
-        "body": body,
-    }
-
-
-@app.post("/skills")
-async def save_skill(name: str = Form(...), description: str = Form(""), group: str = Form("Chung"),
-                     body: str = Form(""), slug: str = Form(""), brain: str = Form("brain")):
-    """Create or update <brain>/skills/<slug>/SKILL.md (group goes to the frontmatter), then refresh the .claude/skills
-    mirror so native Claude in the brain sees it immediately."""
-    slug = (slug or _ascii_slug(name)).strip()
-    if not skill_router.valid_slug(slug):
-        return JSONResponse({"error": localefmt.chu("Tên skill không hợp lệ", "Invalid skill name")}, status_code=400)
-    # The router truncates descriptions at SKILL_DESC_MAX, so an over-long one is refused here, before any folder is
-    # created, rather than silently cut at runtime.
-    description_error = skill_router.validate_description(description)
-    if description_error:
-        return JSONResponse({"error": description_error}, status_code=400)
-    brain_dir = _brain_root(brain)
-    # Both sync steps are best effort: the SKILL.md written in between is what counts.
-    with contextlib.suppress(Exception):
-        system_sync.migrate_brain(brain_dir)  # normalise an old brain to skills/ before writing
-    skills_home = _skills_dir(brain)
-    # Editing a disabled skill keeps it disabled (and leaves no orphan copy); a new skill starts enabled.
-    parked = skills_home / ".disabled" / slug
-    folder = parked if parked.is_dir() else skills_home / slug
-    folder.mkdir(parents=True, exist_ok=True)
-    skill_md = folder / "SKILL.md"
-    # The form only sends the original language; translated keys (name_en, description_en, ...) are carried over so a
-    # save does not quietly drop them.
-    kept = {key: value for key, value in (_read_md(skill_md)[0] or {}).items()
-            if key not in ("name", "description", "group") and skill_router.la_khoa_ngon_ngu(key)}
-    front = {"name": name, "description": description, "group": (group or "Chung").strip(), **kept}
-    _write_md(skill_md, front, body or f"# {name}\n\n{description}")
-    with contextlib.suppress(Exception):
-        system_sync.mirror_skills(brain_dir)  # disabled skills are skipped by the mirror
-    return {"ok": True, "slug": slug}
-
-
-@app.post("/skills/delete")
-async def delete_skill(slug: str = Form(...), brain: str = Form("brain")):
-    if system_sync.is_system_skill(slug):
-        message = localefmt.chu(
-            "Skill hệ thống của NAOTA - không xoá được (đi theo phiên bản app, xoá cũng tự cài lại khi cập nhật). "
-            "Muốn ngừng dùng thì TẮT skill (bỏ tích).",
-            "This is a NAOTA system skill and cannot be deleted (it ships with the app version and would reinstall "
-            "itself on update). To stop using it, turn the skill OFF (untick it).",
-        )
-        return JSONResponse({"error": message}, status_code=400)
-    if not skill_router.valid_slug(slug):
-        return _invalid_slug_response()
-    root = Path(_brain_root(brain))
-    # Every place a copy may live: canonical (on and off), the .claude mirror (on and off), legacy .agents.
-    locations = []
-    for base in (root / "skills", root / ".claude" / "skills"):
-        locations += [base / slug, base / ".disabled" / slug]
-    locations.append(root / ".agents" / slug)
-    removed_any = False
-    for folder in locations:
-        if not folder.is_dir():
-            continue
-        try:
-            shutil.rmtree(folder)
-        except Exception as exc:
-            return JSONResponse({"error": str(exc)}, status_code=500)
-        removed_any = True
-    if not removed_any:
-        return _skill_missing_response()
-    await asyncio.to_thread(_improvement_suspend_skill, brain, slug)
-    return {"ok": True}
-
-
-@app.post("/skills/group")
-async def skill_set_group(
-    slug: str = Form(...), group: str = Form(...), brain: str = Form("brain")
-):
-    """Move one skill into another group; only its `group` key changes, the body stays."""
-    if not skill_router.valid_slug(slug):
-        return _invalid_slug_response()
-    brain_root = _brain_root(brain)
-    skill_file = skill_router.resolve_skill_file(brain_root, slug)
-    if not (skill_file and skill_file.is_file()):
-        missing = localefmt.chu("Không tìm thấy", "Not found")
-        return JSONResponse({"error": missing}, status_code=404)
-    front, body = _read_md(skill_file)
-    front["group"] = (group or "Chung").strip()
-    _write_md(skill_file, front, body)
-    with contextlib.suppress(Exception):
-        system_sync.mirror_skills(_brain_root(brain))
-    return {"ok": True}
+studio_routes.register(app, studio_routes.StudioDeps(
+    brain_root=lambda brain: _brain_root(brain),
+    brain_key=lambda brain: _brain_key(brain),
+    brain_keys=lambda brain: _brain_keys(brain),
+    brain_memory_dir=lambda brain: _brain_memory_dir(brain),
+    default_brain_dir=lambda: _default_brain_dir(),
+    read_md=lambda path: _read_md(path),
+    write_md=lambda path, meta, body: _write_md(path, meta, body),
+    atomic_write_text=lambda path, text: _atomic_write_text(path, text),
+    today=lambda: _today(),
+    ascii_slug=lambda text: _ascii_slug(text),
+    agents_dir=lambda brain: _agents_dir(brain),
+    skills_dir=lambda brain: _skills_dir(brain),
+    agent_md_path=lambda brain, slug: _agent_md_path(brain, slug),
+    agent_memory=lambda brain, slug: _agent_memory(brain, slug),
+    agent_tag_fields=lambda meta: _agent_tag_fields(meta),
+    agent_reasoning=lambda meta: _agent_reasoning(meta),
+    # model_provider of a saved agent: "" for a vendor Naota does not know.
+    stored_provider=lambda provider_id: provider_id if provider_id in AGENT_PROVIDERS else "",
+    meta_lock=lambda: _AGENT_META_LOCK,
+    tag_refusal=lambda code, status: _loi_tag(code, status),
+    form_flag_on=lambda value: _form_flag_on(value),
+    same_brain=lambda a, b: _cung_brain(a, b),
+    agents_index=lambda brain, with_prompt: agents_index(brain, kem_prompt=with_prompt),
+    skills_index=lambda brain: skills_index(brain),
+    recall_engine=lambda: _agent_recall_engine(),
+    recall_block=lambda brain, slug, query: _agent_recall_block(brain, slug, query),
+    readable_suffixes=lambda: PROJECT_GHIM_DUOI,
+    safe_serve_path=lambda brain, rel: _safe_serve_path(brain, rel),
+    text_call=lambda system, prompt, tag, spec=None: _improvement_text_call(system, prompt, tag, spec=spec),
+    get_store=lambda: get_store(),
+    resonance_store=lambda: _resonance_store(),
+    resonance_store_loaded=lambda: _RESONANCE_STORE is not None,
+    team_api=lambda: _TEAM_API,
+    core_pin=lambda mcfg: _core_pin(mcfg),
+    core_reasoning=lambda mcfg: _core_reasoning(mcfg),
+    core_model_view=lambda mcfg: _core_model_view(mcfg),
+    set_core_pin=lambda provider, model: _set_core_pin(provider, model),
+    provider_def=lambda pid: _provider_def(pid),
+    auto_agent_model=lambda profile, prompt: _auto_agent_model(profile, prompt),
+    clear_agent_chat_pins=lambda brain, slug: _clear_agent_chat_pins(brain, slug),
+    asset_target=lambda brain, rel: _asset_target(brain, rel),
+    asset_missing=lambda: _asset_missing(),
+    project_text_refused=lambda text: _project_text_refused(text),
+    suspend_skill=lambda brain, slug: _improvement_suspend_skill(brain, slug),
+))
+# Old names that the rest of main.py, other modules and tests still use (main.<name>).
+_AGENT_RECALL_NOTE = studio_routes.RECALL_NOTE
+_agent_recall_prepare = studio_routes.recall_prepare
+_agent_recall_query = studio_routes.recall_query
+_agent_recall_status = studio_routes.recall_status
+_agent_recall_enrich_soon = studio_routes.recall_enrich_soon
+_BAI_HOC_HEADER = studio_routes.LESSONS_HEADER
+_BAI_HOC_TRAN = studio_routes.LESSONS_CAP
+_BAI_HOC_RE = studio_routes.LESSON_LINE_RE
+_ghi_bai_hoc = studio_routes.store_lessons
+_ghi_luat_chu = studio_routes.store_owner_rules
+_agent_run_task_text = studio_routes.run_task_text
+_core_auto_on = studio_routes.core_auto_on
+_core_refusal = studio_routes.core_refusal
+_agent_file = studio_routes.agent_file
+_agent_assets_sua = studio_routes.edit_agent_assets
+_agent_add_doc = studio_routes.add_agent_document
+_repo_names_form = studio_routes.repo_names_from_form
+_repos_prepare = studio_routes.prepare_repos
+from routes.studio import list_agents, save_agent  # noqa: E402,F401  (tests read main.<name>)
 
 
 # ============================================================

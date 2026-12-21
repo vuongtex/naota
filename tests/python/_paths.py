@@ -263,6 +263,7 @@ MAIN_PARTS = (
     'routes/provider_models.py',
     'routes/memory_page.py',
     'routes/brains.py',
+    'routes/studio.py',
     'routes/notes_share.py',
     'routes/autostart.py',
     'routes/changelog.py',
