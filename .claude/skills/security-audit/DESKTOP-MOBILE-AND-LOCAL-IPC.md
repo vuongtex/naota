@@ -24,6 +24,9 @@ dịch vụ chạy quyền cao.
   trang; trang ngoài tải vào cửa sổ có cầu nối.
 - Hàm cầu nối (IPC) không kiểm ai gọi, nhận đường dẫn hay lệnh tuỳ ý.
 - Android `addJavascriptInterface`, iOS `WKScriptMessageHandler` mở cho mọi trang trong webview.
+- Webview cho trang đọc file máy: Android `setAllowFileAccess`, `setAllowFileAccessFromFileURLs`,
+  `setAllowUniversalAccessFromFileURLs` bật; Electron `webSecurity: false`; trang mở từ `file://`
+  đọc được file khác trên máy hay gọi được mọi tên miền.
 - Điều hướng webview không giới hạn tên miền; mở link ngoài bằng `shell.openExternal` với URL lạ.
 
 ### Giao tiếp giữa tiến trình
