@@ -105,7 +105,9 @@ def test_page_stops_resending_after_a_few_sockets() -> None:
     assert 'entry.tries = (entry.tries || 0) + 1;' in app_function('transmitUnacked')
     resend = app_function('resendPending')
     assert 'entry.tries >= RESEND_LIMIT' in resend
-    assert "window.t('app.ws_tin_loi')" in resend
+    # Given up: the text goes back in the box and the page says why.
+    assert 'putBackInBox(' in resend
+    assert "own.some(givenUp) ? 'app.ws_tin_loi'" in resend
 
 
 def test_refused_handshake_checks_the_login() -> None:
