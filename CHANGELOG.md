@@ -7,11 +7,14 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.175.0] - 2026-12-22
-### Cải thiện
-- **Công cụ Zalo lên bản mới 1.13.0.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã QR lại. Lệnh và công cụ Zalo dùng y như cũ.
-
 ### Sửa lỗi
-- **Nhóm Zalo vừa vào giờ hiện đúng tên.** Trước đây nhóm vào sau khi NAOTA đã bật thì chỉ hiện một dãy số cho tới lần khởi động sau.
+- **Đổi tên nhóm Zalo ngay trong NAOTA giờ đổi thật**, cả nhóm bên Zalo đều thấy tên mới. Danh sách tên gợi nhớ của bạn bè cũng lấy được đúng.
+- **Nút Xoá cuộc chat Zalo giờ xoá thật bên Zalo.** NAOTA vẫn hỏi lại trước khi xoá. Chỗ nào Zalo chưa cho xoá thì NAOTA nói rõ lý do và nên làm gì.
+- **Nhóm Zalo vừa vào giờ hiện đúng tên**, không còn là một dãy số cho tới lần khởi động sau.
+- **Bấm từ chối lúc quét mã QR đăng nhập Zalo thì dừng ngay**, không đứng chờ nữa. Máy tắt ngang vì mất điện cũng không làm hỏng danh sách tài khoản đã đăng nhập.
+
+### Cải thiện
+- **Công cụ Zalo lên bản 1.13.1.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã lại.
 
 ## [1.174.0] - 2026-12-22
 ### Thêm mới

@@ -5,11 +5,14 @@
 NAOTA release history. Newest first.
 
 ## [1.175.0] - 2026-12-22
-### Improved
-- **The Zalo tool moves to its new release, 1.13.0.** Accounts stay signed in, with no QR code to scan again. Zalo commands and tools work as before.
-
 ### Fixed
-- **A Zalo group you just joined now shows its name.** A group joined while NAOTA was running used to show only a number until the next restart.
+- **Renaming a Zalo group from NAOTA now really renames it**, so everyone in the group on Zalo sees the new name. The list of friends' nicknames is read correctly too.
+- **Delete on a Zalo chat now really deletes it on Zalo.** NAOTA still asks first. When Zalo will not delete a chat, NAOTA says why and what to do.
+- **A Zalo group you just joined now shows its name** instead of a number until the next restart.
+- **Declining the Zalo QR sign-in on the phone ends it at once** instead of leaving it waiting. A power cut no longer damages the list of signed-in accounts.
+
+### Improved
+- **The Zalo tool moves to version 1.13.1.** Accounts stay signed in, with no QR code to scan again.
 
 ## [1.174.0] - 2026-12-22
 ### Added

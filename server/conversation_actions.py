@@ -355,6 +355,24 @@ async def _delete_comment(conv: dict, chat: str) -> dict:
     return _failure(_explain_graph(answer, 'delete failed'))
 
 
+def _explain_zalo_delete(problem: str) -> str:
+    """Why Zalo did not delete the chat, in the reader's language (the CLI answers in English)."""
+    if 'needs its last message' in problem:
+        return localefmt.chu(
+            'Zalo chưa xoá được: Naota chưa giữ tin nhắn nào của cuộc chat này nên không chỉ được cho '
+            'Zalo chỗ cần xoá. Bạn xoá trong app Zalo, hoặc đợi có tin mới rồi thử lại.',
+            'Zalo could not delete it: Naota holds no message of this chat yet, so it cannot tell Zalo '
+            'what to delete. Delete it in the Zalo app, or try again after a new message arrives.',
+        )
+    detail = problem.strip()[:200]
+    return localefmt.chu(
+        'Zalo chưa xoá được cuộc chat này, nên Naota cũng giữ nguyên. Thử lại sau ít phút, hoặc xoá '
+        'trong app Zalo.' + (f' (Zalo báo: {detail})' if detail else ''),
+        'Zalo did not delete this chat, so Naota kept it too. Try again in a few minutes, or delete it '
+        'in the Zalo app.' + (f' (Zalo said: {detail})' if detail else ''),
+    )
+
+
 async def delete_remote(conv: dict) -> dict:
     """Delete the conversation (or comment) on the platform where possible: {"ok", "remote": bool}."""
     if not _allowed(conv, DELETE_REMOTE):
@@ -366,4 +384,9 @@ async def delete_remote(conv: dict) -> dict:
     if chat_kind in ('fb_comment', 'ig_comment'):
         return await _delete_comment(conv, chat)
     group_flag = '1' if chat_kind == 'zalo_group' else '0'
-    return await _zalo_action(conv, ['conv', 'delete'], [chat], _REMOTE_DONE, ['-t', group_flag])
+    # naota-zalo 1.13.1 and later really erase the chat on Zalo. The only caller is the inbox's
+    # Delete button, after its question; nothing that runs by itself may call this.
+    ok, _data, problem = await _zalo(conv, ['conv', 'delete'], [chat], ['-t', group_flag])
+    if ok is None:
+        return problem
+    return dict(_REMOTE_DONE) if ok else _failure(_explain_zalo_delete(str(problem or '')))
