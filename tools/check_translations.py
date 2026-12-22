@@ -120,7 +120,7 @@ def stamp(path) -> None:
         sys.exit(f'{path}: no translated-from marker on the first line')
     source_name = marker.group(1)
     fresh = f'<!-- translated-from: {source_name} sha256:{source_hash(ROOT / source_name)} -->'
-    path.write_text(MARKER.sub(fresh, head) + '\n' + body, encoding='utf-8')
+    path.write_text(MARKER.sub(fresh, head) + '\n' + body, encoding='utf-8', newline='\n')
 
 
 def target(code, doc) -> Path:
@@ -165,19 +165,25 @@ def is_bar(line, doc) -> bool:
     return '🌍' in line if doc == 'README' else line.startswith('*')
 
 
+def _flag_image(here: Path, code: str, name: str, linked: bool) -> str:
+    """One flag of the row: the picture alone for the page's own language, a link otherwise.
+
+    The tooltip sits on the link when there is one, so hovering anywhere on it names the target.
+    """
+    picture = _link_from(here, ROOT / 'docs' / 'assets' / 'flags' / f'{FLAG_FILE[code]}.svg')
+    if not linked:
+        return f'<img src="{picture}" alt="{name}" title="{name}" width="30">'
+    href = _link_from(here, target(code, 'README'))
+    return f'<a href="{href}" title="{name}"><img src="{picture}" alt="{name}" width="30"></a>'
+
+
 def flag_row(current, here) -> str:
-    available = [(code, name) for code, _flag, name in LANGS if target(code, 'README').is_file()]
-    caption = FLAG_LABEL.get(current, FLAG_LABEL['en']).format(n=len(available))
-    flags_dir = ROOT / 'docs' / 'assets' / 'flags'
-    parts = [FLAGS_START, '<p align="center">', f'<b>🌐 {caption}</b><br><br>']
-    for code, name in available:
-        image = _link_from(here, flags_dir / f'{FLAG_FILE[code]}.svg')
-        tag = f'<img src="{image}" width="30" alt="{name}" title="{name}">'
-        if code != current:
-            tag = f'<a href="{_link_from(here, target(code, "README"))}">{tag}</a>'
-        parts.append(tag)
-    parts.extend(['</p>', FLAGS_END])
-    return '\n'.join(parts)
+    """The centred row of flag pictures above a README's text bar, between the flag markers."""
+    shown = [(code, name) for code, _flag, name in LANGS if target(code, 'README').is_file()]
+    wording = FLAG_LABEL[current] if current in FLAG_LABEL else FLAG_LABEL['en']
+    heading = '<strong>🌐 ' + wording.format(n=len(shown)) + '</strong><br><br>'
+    flags = [_flag_image(here, code, name, code != current) for code, name in shown]
+    return '\n'.join([FLAGS_START, '<p align="center">', heading, *flags, '</p>', FLAGS_END])
 
 
 def _refreshed_bar(line: str, code: str, doc: str, path: Path) -> str:
@@ -228,7 +234,8 @@ def rewrite_bars(write=True) -> list:
                 if touched[-1:] != [relative]:
                     touched.append(relative)
         if write and touched[-1:] == [relative]:
-            path.write_text(text, encoding='utf-8')
+            # newline='\n': on Windows text mode would otherwise turn every line into CRLF.
+            path.write_text(text, encoding='utf-8', newline='\n')
     return touched
 
 
