@@ -66,12 +66,12 @@ class GoalRecord:
     intent_id: str = ''
     session_id: str = ''
     understanding: str = ''
-    criteria: tuple = ()
+    criteria: tuple = ()  # each item: {description, evaluator, params}
     assumptions: tuple = ()
-    constraints: tuple = ()
-    targets: tuple = ()
-    open_questions: tuple = ()
-    horizon: dict = field(default_factory=dict)
+    constraints: tuple = ()  # the user's own limits; an agent may never drop one
+    targets: tuple = ()  # each item: {text, quote}
+    open_questions: tuple = ()  # at most 3, only when the answer changes a decision
+    horizon: dict = field(default_factory=dict)  # kind, at/at_iso, from_user, quote, event, reason
     relevant_quote: str = ''
     guards: tuple = ()
     guard_seq: int = 0
@@ -99,13 +99,13 @@ class ActionReceipt:
     goal_id: str
     revision: int
     status: str
-    started_at: float
+    started_at: float  # host clock when the turn began
     finished_at: float
-    engine: dict
-    output_ref: Optional[str] = None
+    engine: dict  # engine_info the transport reported (provider, model...)
+    output_ref: Optional[str] = None  # path of the written file, None when nothing was written
     output_sha256: Optional[str] = None
     output_chars: int = 0
-    usage: Optional[dict] = None
+    usage: Optional[dict] = None  # None = not measured (never read it as zero)
     tool_calls_observed: int = 0
     error_code: str = ''
     error_detail: str = ''
@@ -1160,16 +1160,25 @@ def route_request(message_ref: str, turn_context: dict) -> RouteDecision:
 
 _FRAMER_SHAPE = (
     '{"understanding": "kết quả cần tạo, một câu; rỗng nếu chưa rõ",\n'
-    ' "criteria": [{"description": "...", "evaluator": "artifact_contract", "params": {"path": "đường dẫn '
-    'tương đối trong brain", "min_chars": 100, "must_contain": ["..."]}},\n'
-    '              {"description": "người dùng xác nhận ...", "evaluator": "human_confirmation", "params": {}}],\n'
+    ' "criteria": [{"description": "...", '
+    '"evaluator": "artifact_contract", '
+    '"params": {"path": "đường dẫn tương đối trong brain", '
+    '"min_chars": 100, "must_contain": ["..."]}},\n'
+    '              {"description": "người dùng xác nhận ...", '
+    '"evaluator": "human_confirmation", "params": {}}],\n'
     ' "relevant_quote": "trích NGUYÊN VĂN một đoạn trong lời người dùng làm căn cứ",\n'
-    ' "horizon": {"kind": "deadline|review|event|maintain", "at_iso": "thời điểm ISO hoặc null", '
-    '"from_user": true nếu người dùng CÓ nêu hạn, "quote": "trích đoạn nêu hạn", "event": "sự kiện chờ hoặc null", '
+    ' "horizon": {"kind": "deadline|review|event|maintain", '
+    '"at_iso": "thời điểm ISO hoặc null", '
+    '"from_user": true nếu người dùng CÓ nêu hạn, '
+    '"quote": "trích đoạn nêu hạn", '
+    '"event": "sự kiện chờ hoặc null", '
     '"reason": "vì sao chọn mốc này"},\n'
-    ' "stage": "discovery nếu chưa rõ đích, delivery nếu rõ", "mode": "achieve|maintain",\n'
-    ' "assumptions": ["..."], "constraints": ["ràng buộc người dùng đã nêu"],\n'
-    ' "targets": [{"text": "chỉ tiêu", "quote": "trích đoạn người dùng nêu chỉ tiêu"}],\n'
+    ' "stage": "discovery nếu chưa rõ đích, delivery nếu rõ", '
+    '"mode": "achieve|maintain",\n'
+    ' "assumptions": ["..."], '
+    '"constraints": ["ràng buộc người dùng đã nêu"],\n'
+    ' "targets": [{"text": "chỉ tiêu", '
+    '"quote": "trích đoạn người dùng nêu chỉ tiêu"}],\n'
     ' "open_questions": ["tối đa 3 câu, chỉ khi câu trả lời đổi quyết định đáng kể"]}\n'
 )
 
@@ -1414,10 +1423,10 @@ class Assessment:
 
     goal_id: str
     revision: int
-    verdict: str
-    criterion_results: tuple = ()
+    verdict: str  # met | not_met | unknown
+    criterion_results: tuple = ()  # dicts with id, evaluator, verdict, reason; a failed guard adds a row
     evidence_ids: tuple = ()
-    guards: tuple = ()
+    guards: tuple = ()  # guard observations for this revision
     rationale: str = ''
     evaluated_at: float = 0.0
     evaluator: str = 'host-mvp-m3'

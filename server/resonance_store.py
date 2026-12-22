@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json, math, os, secrets, sqlite3, threading, time  # noqa: E401
 from contextlib import closing, contextmanager, suppress
-from dataclasses import dataclass
+import dataclasses
 from pathlib import Path
 from typing import Optional
 
@@ -840,7 +840,7 @@ _WAKE_REASON_TEXT = dict(
 )
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class Principal:
     """Who is acting: `kind` is owner (the user, authenticated by the host) or agent. Built by the host only."""
 
