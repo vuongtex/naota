@@ -335,13 +335,24 @@ def _build_router() -> APIRouter:
         # which every brain shares), so they go into the brain open when Install was
         # pressed. People keep work and personal brains apart and want them that way.
         root = _DEPS.brain_root(str(body.get('brain') or 'brain'))
+        staging_id = str(body.get('staging_id') or '')
+        consent = str(body.get('consent_sha256') or '')
+        license_ack = body.get('license_ack') is True
+        # A pack may download its files from their official source, which takes as long as the
+        # network does: in a worker thread, or chat, bots and /health all stop answering meanwhile.
+        fetched = await asyncio.to_thread(
+            pack_install.fetch_files, staging_id, consent, license_ack=license_ack
+        )
+        if not fetched.get('ok'):
+            return _ok_or(fetched, 400)
         result = pack_install.cai(
-            str(body.get('staging_id') or ''),
-            str(body.get('consent_sha256') or ''),
+            staging_id,
+            consent,
             enable=bool(body.get('enable')),
             nguon=source,
             brain_root=root,
-            license_ack=body.get('license_ack') is True,
+            license_ack=license_ack,
+            fetched=fetched,
         )
         if result.get('ok'):
             _DEPS.lam_moi_hub()

@@ -19,6 +19,7 @@ Có ba nhóm, khác nhau ở chỗ **ai mang phần mềm đó tới máy của 
 | Từ điển phát âm CMUdict | BSD-2-Clause kiểu CMU | `server/data_phien_am/LICENSE-cmudict` |
 | Đoạn mã phỏng theo Hermes Agent | MIT | [third_party/hermes-agent](../third_party/hermes-agent/NOTICE.md) |
 | KaTeX, Mermaid (tải từ CDN khi vẽ công thức, sơ đồ) | MIT | Không nằm trong kho, trình duyệt tải lúc chạy |
+| turndown 7.2.0, turndown-plugin-gfm 1.0.2 (tải từ CDN khi lưu ghi chú từ khung soạn thảo trực quan) | MIT, Copyright (c) 2017 Dom Christie | Không nằm trong kho, trình duyệt tải lúc chạy |
 
 ## 2. Trong ảnh Docker `ghcr.io/vuongtex/naota`
 
@@ -40,20 +41,20 @@ Có ba nhóm, khác nhau ở chỗ **ai mang phần mềm đó tới máy của 
 | bubblewrap (`bwrap`) nằm trong gói Codex | **LGPL-2.0 trở lên** | Được, kèm nguồn | Đường tới mã nguồn ở third_party/openai-codex |
 | Các gói Python (mục 4) | Xem mục 4 | Được | Mỗi gói giữ tệp giấy phép trong `site-packages/*.dist-info` |
 
-**Đã gỡ khỏi ảnh từ 22/12/2026: Claude Code.** Xem mục 3.
+**Claude Code không còn trong ảnh, tính từ bản 1.175.0.** Xem mục 3. Các ảnh từ 1.174.0 trở về trước dựng khi Claude Code còn được cài sẵn.
 
 ## 3. Không được phát lại: máy của bạn tải thẳng từ hãng
 
 | Thành phần | Giấy phép | Cách NAOTA làm |
 |---|---|---|
-| **Claude Code** (`@anthropic-ai/claude-code`) | Độc quyền của Anthropic, "All rights reserved", dùng theo Commercial Terms | Không có trong ảnh Docker. Lần khởi động đầu, container tự cài từ gói npm chính thức của Anthropic vào `/data`. Thẻ Claude Code trên trang Chọn Models báo "đang cài". Ảnh vẫn ghim một số bản như trước. Mất mạng thì bản đã cài vẫn chạy. Cài trên máy thường (Windows, macOS, Linux) thì bộ cài chạy `npm install -g` trên máy của bạn |
+| **Claude Code** (`@anthropic-ai/claude-code`) | Độc quyền của Anthropic, "All rights reserved", dùng theo Commercial Terms | Không có trong ảnh Docker. Lần khởi động đầu, container tự cài từ gói npm chính thức của Anthropic vào `/data`. Bản mới tải riêng một chỗ, chạy thử được rồi mới thay bản đang dùng. Thẻ Claude Code trên trang Chọn Models báo "đang cài". Ảnh vẫn ghim một số bản như trước. Mất mạng thì bản đã cài vẫn chạy. Cài trên máy thường (Windows, macOS, Linux) thì bộ cài chạy `npm install -g` trên máy của bạn |
 | Bản Claude Code giấu trong gói pip `claude-agent-sdk` (`_bundled/claude`) | Độc quyền của Anthropic | Ảnh Docker xoá thư mục `_bundled` ngay sau khi cài. Naota luôn đưa cho SDK đường tới Claude Code đã cài trên máy |
 | Antigravity CLI (`agy`), Grok Build (`grok`) | Điều khoản riêng của Google, xAI | Container và bộ cài tự tải bằng script của chính hãng |
 | Gói Kho **GitNexus** | PolyForm Noncommercial 1.0.0: chỉ dùng phi thương mại | Kho không chứa file. Khi bạn bấm Cài: đọc cảnh báo, tick đồng ý, máy bạn tải từ GitHub của tác giả |
 | Gói Kho **Remotion** | Remotion License: công ty trên 3 người phải mua giấy phép công ty | Như trên, tải từ GitHub của Remotion |
 | Plugin **claude-security** | Độc quyền của Anthropic, chỉ dùng cùng sản phẩm của Anthropic | Tick đồng ý, rồi Claude Code trên máy bạn tự cài từ kho plugin chính thức của Anthropic |
 
-Cách Kho làm việc này: tệp kê khai của gói có hai mục `license_terms` (điều khoản, có bản Việt và Anh) và `fetch` (nguồn chính thức, ghim đúng một lần lưu). Không tick thì máy chủ từ chối cài. Mã ở `server/pack_fetch.py`.
+Cách Kho làm việc này: tệp kê khai của gói có hai mục `license_terms` (điều khoản, có bản Việt và Anh) và `fetch` (nguồn chính thức, máy chủ chỉ nhận mã commit đủ 40 ký tự). Không tick thì máy chủ từ chối cài. Mã ở `server/pack_fetch.py`.
 
 ## 4. Gói Python (requirements.txt)
 

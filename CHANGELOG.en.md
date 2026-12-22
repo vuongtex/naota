@@ -12,7 +12,7 @@ NAOTA release history. Newest first.
 - **Declining the Zalo QR sign-in on the phone ends it at once** instead of leaving it waiting. A power cut no longer damages the list of signed-in accounts.
 
 ### Improved
-- **The Docker (VPS) version is about a third smaller.** Claude Code no longer comes inside it: the first time NAOTA starts after this update, it downloads Claude Code from Anthropic's official source. That takes a few minutes and needs the network. Your Claude sign-in is kept, and scheduled work waits until the download is done. If you switched automatic installs off, the Models page shows the command to run.
+- **The Docker (VPS) version is about a third smaller.** Claude Code no longer comes inside it: the first time NAOTA starts after this update, it downloads Claude Code from Anthropic's official source. That takes a few minutes and needs the network. Your Claude sign-in is kept. Meanwhile, messages to Claude and scheduled work wait, then carry on by themselves. If the download fails halfway, NAOTA tries again on its own.
 - **Store packs with their own licence now show you the terms and ask for a tick before installing**, then download straight from the author's source.
 - **The Zalo tool moves to version 1.13.1.** Accounts stay signed in, with no QR code to scan again.
 

@@ -19,6 +19,7 @@ There are three groups, and the difference is **who brings the software to your 
 | CMUdict pronunciation dictionary | CMU BSD-2-Clause style | `server/data_phien_am/LICENSE-cmudict` |
 | Code adapted from Hermes Agent | MIT | [third_party/hermes-agent](../../third_party/hermes-agent/NOTICE.md) |
 | KaTeX, Mermaid (loaded from a CDN for formulas and diagrams) | MIT | Not in the repository; the browser loads them at run time |
+| turndown 7.2.0, turndown-plugin-gfm 1.0.2 (loaded from a CDN when the visual note editor saves) | MIT, Copyright (c) 2017 Dom Christie | Not in the repository; the browser loads them at run time |
 
 ## 2. In the Docker image `ghcr.io/vuongtex/naota`
 
@@ -40,20 +41,20 @@ There are three groups, and the difference is **who brings the software to your 
 | bubblewrap (`bwrap`) inside the Codex package | **LGPL-2.0-or-later** | Yes, with the source | Source pointers in third_party/openai-codex |
 | Python packages (section 4) | See section 4 | Yes | Each keeps its licence files in `site-packages/*.dist-info` |
 
-**Removed from the image on 2026-12-22: Claude Code.** See section 3.
+**Claude Code is no longer in the image, starting with version 1.175.0.** See section 3. Images up to 1.174.0 were built while Claude Code was still installed in them.
 
 ## 3. Not redistributable: your machine fetches it from the vendor
 
 | Component | Licence | How NAOTA handles it |
 |---|---|---|
-| **Claude Code** (`@anthropic-ai/claude-code`) | Anthropic proprietary, "All rights reserved", used under the Commercial Terms | Not in the Docker image. On its first start the container installs it from Anthropic's official npm package into `/data`, and the Claude Code card on the Models page says it is installing. The image still pins one version, as before. Offline, an installed copy keeps working. On a plain install (Windows, macOS, Linux) the installer runs `npm install -g` on your machine |
+| **Claude Code** (`@anthropic-ai/claude-code`) | Anthropic proprietary, "All rights reserved", used under the Commercial Terms | Not in the Docker image. On its first start the container installs it from Anthropic's official npm package into `/data` (a new version is downloaded on the side and has to run before it replaces the one in use), and the Claude Code card on the Models page says it is installing. The image still pins one version, as before. Offline, an installed copy keeps working. On a plain install (Windows, macOS, Linux) the installer runs `npm install -g` on your machine |
 | The Claude Code copy inside the pip package `claude-agent-sdk` (`_bundled/claude`) | Anthropic proprietary | The Docker image deletes the `_bundled` folder right after installing. Naota always gives the SDK the path of the Claude Code installed on the machine |
 | Antigravity CLI (`agy`), Grok Build (`grok`) | Google's and xAI's own terms | The container and the installers fetch them with the vendors' own scripts |
 | Store pack **GitNexus** | PolyForm Noncommercial 1.0.0: noncommercial use only | The Store ships no files. When you press Install: read the warning, tick to accept, and your machine downloads it from the author's GitHub |
 | Store pack **Remotion** | Remotion License: companies of more than 3 people need a paid company licence | As above, downloaded from Remotion's GitHub |
 | **claude-security** plugin | Anthropic proprietary, for use with Anthropic products only | Tick to accept, then Claude Code on your machine installs it from Anthropic's official plugin marketplace |
 
-How the Store does this: the pack manifest carries `license_terms` (the terms, in Vietnamese and English) and `fetch` (the official source, pinned to one commit). Without the tick the server refuses to install. The code is in `server/pack_fetch.py`.
+How the Store does this: the pack manifest carries `license_terms` (the terms, in Vietnamese and English) and `fetch` (the official source; the server only accepts a full 40-character commit id). Without the tick the server refuses to install. The code is in `server/pack_fetch.py`.
 
 ## 4. Python packages (requirements.txt)
 

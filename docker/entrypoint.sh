@@ -110,7 +110,7 @@ fi
 #   - A failure is only written down (blocked network, a moved URL...) so the card can tell the
 #     truth; the next start tries again. It never holds the server back.
 #   - NAOTA_AUTO_INSTALL_CLIS=0 turns it off (no Internet, or the owner does not want these CLIs).
-#     It also turns off the Claude Code install below.
+#     Claude Code has its own switch, NAOTA_AUTO_INSTALL_CLAUDE.
 cli_state="$PERSIST_ROOT/.cli-auto-install"
 
 has_cli() {   # <binary> <default install path>
@@ -135,73 +135,289 @@ install_cli() {   # <binary> <default install path> <install script URL>
     fi
 }
 
-# Claude Code (`claude`) is installed here too, since 2026-12-22.
+# Claude Code (`claude`) is installed here too.
 #
 # It is Anthropic's proprietary software ("All rights reserved", used under Anthropic's Commercial
 # Terms), and those terms grant no right to pass it on. A public GHCR image that carried it would be
 # redistribution, so the image ships without it and each container fetches it from Anthropic's own
 # npm package, the same source install.sh and install.ps1 use on a plain machine.
 #
-#   - Where: npm's global prefix is moved to ~/.local, so the binary lands in ~/.local/bin/claude.
-#     ~/.local is linked onto /data above, so it survives every update. /usr/local belongs to root
-#     and the server runs as `naota`, so the old image location cannot be used at run time.
-#   - Which version: NAOTA_CLAUDE_CLI_VERSION, which the Dockerfile fills from the release build
-#     (CI asks npm for the newest version). The same pin as before: one Claude Code per Naota
-#     image. A new image with a new pin installs that version once on its first start; with
-#     "latest" (local builds) it reinstalls once per Naota version.
-#   - Offline: the install fails and the state file says "failed". A Claude Code that is already
-#     there keeps working, so a container that loses the network while upgrading stays usable.
-#   - NAOTA_CLAUDE_BIN pointing at a working binary, or NAOTA_AUTO_INSTALL_CLIS=0, skips this.
-claude_prefix="$HOME/.local"
-claude_bin="$claude_prefix/bin/claude"
+# Layout. Every version has a folder of its own and is never changed in place:
+#   $claude_store/versions/<version>/   a complete npm prefix (on the /data volume)
+#       .verified                       `claude --version` answered with exactly this version
+#       .used                           touched on every start that uses it
+#   $claude_home/current                link to the version THIS container runs. It is in the
+#                                       container's own layer, so two containers on one volume can
+#                                       run two versions. <it>/bin is on PATH, ahead of ~/.local/bin.
+#
+# Why not simply `npm install -g`: the package is a small shell, the 350 MB program is an optional
+# dependency, and npm exits 0 when that part does not arrive. It also moves the old version away
+# before it downloads the new one. So a slow or broken network used to take a working Claude away and
+# still report success. Here the new version is downloaded beside the old one, has to answer
+# `claude --version`, and only then the link moves, in one rename.
+#
+# Which version: NAOTA_CLAUDE_CLI_VERSION, filled by the release build (one Claude Code per Naota
+# image). With "latest" (local builds) it looks for a new one once per Naota version.
+#
+# A Claude Code the owner installed (native installer, ~/.local/bin/claude) is never touched. It is
+# simply behind ours on PATH, and it keeps the machine going until ours is ready.
+#
+# Skipped when NAOTA_CLAUDE_BIN names a working binary, when an image built on top of this one brings
+# its own /usr/local/bin/claude, or with NAOTA_AUTO_INSTALL_CLAUDE=0. NAOTA_AUTO_INSTALL_CLIS=0 does
+# NOT skip it: people set that to refuse agy and grok while Claude Code was still inside the image.
+claude_home="$HOME/.naota-claude"
+claude_current="$claude_home/current"
+claude_store="$PERSIST_ROOT/.naota-claude"
+claude_why=-
+claude_naota="$(cat /app/VERSION 2>/dev/null || echo dev)"
 
-claude_wanted() {   # what the marker must say for the installed copy to count as current
-    pin="${NAOTA_CLAUDE_CLI_VERSION:-latest}"
-    if [ "$pin" = "latest" ]; then
-        echo "latest@$(cat /app/VERSION 2>/dev/null || echo dev)"
-    else
-        echo "$pin"
-    fi
+can_write() {   # <folder>: create it and prove a file can be written there
+    mkdir -p "$1" 2>/dev/null && ( : > "$1/.write-test" ) 2>/dev/null && rm -f "$1/.write-test" 2>/dev/null
 }
+
+if ! can_write "$cli_state"; then
+    # The volume refuses writes. Keep the notes inside the container, so the Models card can say so.
+    cli_state="$HOME/.naota-cli-state"
+    mkdir -p "$cli_state" 2>/dev/null
+    export NAOTA_CLI_STATE_DIR="$cli_state"
+    echo "[naota] $PERSIST_ROOT is not writable: Claude Code goes inside this container and is downloaded again for every new one" >&2
+fi
+if ! can_write "$claude_store/versions"; then
+    claude_store="$claude_home/store"
+    claude_why=nowrite
+    mkdir -p "$claude_store/versions" 2>/dev/null
+fi
+
+claude_log() {
+    echo "[$(date -u +%FT%TZ)] claude: $*" >> "$cli_state/install.log" 2>/dev/null
+}
+
+mark_claude() {   # <word>: "<word> <time> <start of this install> <reason or ->", swapped in whole
+    echo "$1 $(date +%s) ${claude_began:-0} $claude_why" > "$cli_state/.claude.$$" 2>/dev/null &&
+        mv -f "$cli_state/.claude.$$" "$cli_state/claude" 2>/dev/null
+}
+
+# Runs `<binary> --version`; true when it answers with a version (the wanted one, if given). The
+# placeholder npm leaves behind when the real program is missing does not pass this.
+claude_runs() {   # <binary> [version]
+    [ -x "$1" ] || return 1
+    claude_said="$(timeout 60 "$1" --version 2>/dev/null </dev/null)" || return 1
+    claude_said="${claude_said%% *}"
+    case "$claude_said" in
+        [0-9]*.[0-9]*.[0-9]*) [ -z "${2:-}" ] || [ "$claude_said" = "$2" ] ;;
+        *) return 1 ;;
+    esac
+}
+
+claude_use() {   # <version folder>: point this container at it, atomically
+    mkdir -p "$claude_home" 2>/dev/null
+    ln -sfn "$1" "$claude_home/.next" 2>/dev/null && mv -Tf "$claude_home/.next" "$claude_current" 2>/dev/null
+    touch "$1/.used" 2>/dev/null
+}
+
+claude_wanted() {   # the version this image asks for; empty when "latest" was not looked up yet
+    pin="${NAOTA_CLAUDE_CLI_VERSION:-latest}"
+    if [ "$pin" != "latest" ]; then
+        echo "$pin"
+        return
+    fi
+    read -r for_naota known < "$claude_store/latest" 2>/dev/null || return 0
+    if [ "$for_naota" = "$claude_naota" ]; then echo "$known"; fi
+}
+
+claude_verified() {   # verified version folders, most recently used first
+    ls -1td "$claude_store"/versions/*/.used 2>/dev/null | while IFS= read -r used; do
+        if [ -e "${used%/.used}/.verified" ]; then echo "${used%/.used}"; fi
+    done
+}
+
+# The version to start with, decided before the server runs: the wanted one, else the last good one.
+claude_start_with() {
+    wanted="$(claude_wanted)"
+    if [ -n "$wanted" ] && [ -e "$claude_store/versions/$wanted/.verified" ]; then
+        claude_use "$claude_store/versions/$wanted"
+        return
+    fi
+    last_good="$(claude_verified | head -n 1)"
+    if [ -n "$last_good" ]; then claude_use "$last_good"; fi
+}
+
+claude_attempt() {   # download, prove, then switch. False: nothing changed for the running Claude.
+    pin="${NAOTA_CLAUDE_CLI_VERSION:-latest}"
+    staging="$claude_store/.staging"
+    rm -rf "$staging" "$claude_store"/.old.* 2>/dev/null
+    mkdir -p "$staging" || return 1
+    claude_log "npm @anthropic-ai/claude-code@$pin"
+    # npm writes its cache here, not in ~/.npm: it is thrown away once the version is proven, and
+    # after a broken download the next attempt finds what already arrived.
+    timeout 3600 npm install -g --prefix "$staging" --cache "$claude_store/.npm-cache" --include=optional \
+        --no-fund --no-audit "@anthropic-ai/claude-code@$pin" >> "$cli_state/install.log" 2>&1 || return 1
+    package="$staging/lib/node_modules/@anthropic-ai/claude-code"
+    got="$pin"
+    if [ "$pin" = "latest" ]; then
+        got="$(node -p 'require(process.argv[1]).version' "$package/package.json" 2>/dev/null)"
+        [ -n "$got" ] || return 1
+    fi
+    if ! claude_runs "$staging/bin/claude" "$got"; then
+        # npm may have been told not to run install scripts; this one puts the program in place.
+        ( cd "$package" && timeout 300 node install.cjs ) >> "$cli_state/install.log" 2>&1
+        if ! claude_runs "$staging/bin/claude" "$got"; then
+            claude_log "$got does not run, not used"
+            return 1
+        fi
+    fi
+    version_dir="$claude_store/versions/$got"
+    touch "$staging/.used" "$staging/.verified" || return 1
+    if [ -e "$version_dir" ]; then mv "$version_dir" "$claude_store/.old.$$" || return 1; fi
+    mv "$staging" "$version_dir" || return 1
+    if [ "$pin" = "latest" ]; then echo "$claude_naota $got" > "$claude_store/latest"; fi
+    claude_use "$version_dir"
+    claude_log "$got ready"
+}
+
+# Keeps the version in use and one before it. A version another container still runs is locked by
+# that container's claude_hold and stays.
+claude_clean() {
+    rm -rf "$claude_store/.npm-cache" "$claude_store/.staging" "$claude_store"/.old.* 2>/dev/null
+    in_use="$(readlink "$claude_current" 2>/dev/null)"
+    spare=1
+    claude_verified | while IFS= read -r dir; do
+        if [ "$dir" = "$in_use" ]; then continue; fi
+        if [ "$spare" = 1 ]; then spare=0; continue; fi
+        if ( flock -n 7 ) 7< "$dir/.verified"; then rm -rf "$dir" 2>/dev/null; fi
+    done
+}
+
+# One at a time per volume. flock lives in the kernel, so a killed container never leaves it locked.
+# On a file system without locks (exit code other than 1) the work goes on unlocked.
+claude_locked() {   # <function>
+    (
+        flock -w 3600 9
+        if [ $? = 1 ]; then exit 1; fi
+        "$1"
+    ) 9> "$claude_store/.lock"
+}
+
+claude_settle() {   # with the lock held: the wanted version is there and really runs, or get it
+    wanted="$(claude_wanted)"
+    if [ -n "$wanted" ]; then
+        version_dir="$claude_store/versions/$wanted"
+        if [ -e "$version_dir/.verified" ] && claude_runs "$version_dir/bin/claude" "$wanted"; then
+            claude_use "$version_dir"
+            claude_clean
+            return 0
+        fi
+        rm -f "$version_dir/.verified" 2>/dev/null
+    fi
+    # Meanwhile run the newest one that still works. With none, drop the link: a Claude that is
+    # missing is handled everywhere, one that breaks on every message is not.
+    keep=""
+    for dir in "$claude_store"/versions/*/; do
+        dir="${dir%/}"
+        if [ -e "$dir/.verified" ] && ! claude_runs "$dir/bin/claude" "${dir##*/}"; then rm -f "$dir/.verified"; fi
+    done
+    keep="$(claude_verified | head -n 1)"
+    if [ -n "$keep" ]; then claude_use "$keep"; else rm -f "$claude_current" 2>/dev/null; fi
+    claude_attempt && claude_clean
+}
+
+claude_beat() {   # <pid>: keeps "installing" fresh for as long as the install itself is alive
+    while sleep 30 && kill -0 "$1" 2>/dev/null; do mark_claude installing; done
+}
+
+# Holds a shared lock on the version in use until the server ends, so another container on the same
+# volume does not clean it away.
+claude_hold() {
+    [ -e "$claude_current/.verified" ] || return 0
+    flock -s 8
+    while kill -0 $$ 2>/dev/null; do sleep 10 8<&-; done
+} 8< "$claude_current/.verified"
 
 install_claude() {
-    if [ -n "${NAOTA_CLAUDE_BIN:-}" ] && [ -x "${NAOTA_CLAUDE_BIN}" ]; then
-        mark_cli claude ok
-        return 0
+    claude_pid="$(exec sh -c 'echo $PPID')"
+    claude_beat "$claude_pid" &
+    beat=$!
+    result=1
+    for pause in 0 ${NAOTA_CLAUDE_RETRY_DELAYS-20 60 180 600}; do
+        sleep "$pause"
+        if claude_locked claude_settle; then
+            result=0
+            break
+        fi
+    done
+    kill "$beat" 2>/dev/null
+    wait "$beat" 2>/dev/null
+    if [ "$result" = 0 ]; then
+        mark_claude ok
+        claude_hold 2>/dev/null
+        return
     fi
-    wanted="$(claude_wanted)"
-    have="$(cat "$cli_state/claude.version" 2>/dev/null || true)"
-    if [ -x "$claude_bin" ] && [ "$have" = "$wanted" ]; then
-        mark_cli claude ok
-        return 0
-    fi
-    mark_cli claude installing
-    pin="${NAOTA_CLAUDE_CLI_VERSION:-latest}"
-    echo "[$(date -u +%FT%TZ)] cài claude: npm @anthropic-ai/claude-code@$pin vào $claude_prefix" >> "$cli_state/install.log" 2>/dev/null
-    if npm install -g --prefix "$claude_prefix" --no-fund --no-audit "@anthropic-ai/claude-code@$pin" \
-            >> "$cli_state/install.log" 2>&1 && [ -x "$claude_bin" ]; then
-        echo "$wanted" > "$cli_state/claude.version" 2>/dev/null
-        mark_cli claude ok
-    elif [ -x "$claude_bin" ]; then
-        # The upgrade failed but the earlier copy is still in place and still runs.
-        echo "[$(date -u +%FT%TZ)] claude: giữ bản đã có, nâng bản không xong" >> "$cli_state/install.log" 2>/dev/null
-        mark_cli claude ok
+    if claude_runs "$claude_current/bin/claude"; then
+        claude_log "upgrade failed, still on $claude_said"
+        mark_claude kept
+        claude_hold 2>/dev/null &
     else
-        mark_cli claude failed
+        mark_claude failed
     fi
+    # The network may come back while the server stays up for weeks: keep trying, quietly.
+    while sleep "${NAOTA_CLAUDE_RETRY_EVERY:-3600}" && kill -0 $$ 2>/dev/null; do
+        if claude_locked claude_settle; then
+            mark_claude ok
+            claude_hold 2>/dev/null
+            return
+        fi
+    done
 }
+
+case ":$PATH:" in
+    *":$claude_current/bin:"*) ;;
+    *) export PATH="$claude_current/bin:$PATH" ;;
+esac
+claude_began="$(date +%s)"
+claude_start_with
+claude_job=install_claude
+if [ -n "${NAOTA_CLAUDE_BIN:-}" ] && claude_runs "$NAOTA_CLAUDE_BIN"; then
+    claude_job=""
+    mark_claude ok
+elif claude_runs /usr/local/bin/claude; then
+    claude_job=""
+    mark_claude ok
+elif [ "${NAOTA_AUTO_INSTALL_CLAUDE:-1}" = "0" ]; then
+    claude_job=""
+    mark_claude off
+else
+    mark_claude installing
+fi
 
 # Two nested subshells on purpose. The outer one exits at once, so the inner one is orphaned and
 # adopted by tini (PID 1), which reaps it when it ends. With a single level it would become a child
 # of uvicorn after `exec`, and Python does not reap children it did not start: a zombie is left.
 # Claude Code runs in its own background job, beside agy and grok rather than before them: it is the
 # default brain and the biggest download, and the other two should not wait behind it.
+if [ -n "$claude_job" ]; then
+    ( ( "$claude_job" ) </dev/null >/dev/null 2>&1 & )
+fi
 if [ "${NAOTA_AUTO_INSTALL_CLIS:-1}" != "0" ] && mkdir -p "$cli_state" 2>/dev/null; then
-    ( ( install_claude ) </dev/null >/dev/null 2>&1 & )
     ( (
         install_cli agy "$HOME/.local/bin/agy" https://antigravity.google/cli/install.sh
         install_cli grok "$HOME/.grok/bin/grok" https://x.ai/cli/install.sh
     ) </dev/null >/dev/null 2>&1 & )
+fi
+
+# `docker compose run --rm naota claude auth login` on a fresh volume (DEPLOY.md): the command IS
+# claude, so there is nothing to start until it is here. A server never waits.
+if [ "${1:-}" = "claude" ] && [ -n "$claude_job" ] && ! command -v claude >/dev/null 2>&1; then
+    echo "[naota] Đang tải Claude Code từ nguồn chính thức, mất vài phút. / Downloading Claude Code from the official source, a few minutes." >&2
+    while ! command -v claude >/dev/null 2>&1; do
+        case "$(cut -d' ' -f1 "$cli_state/claude" 2>/dev/null)" in
+            failed) break ;;
+        esac
+        sleep 1
+    done
+    if ! command -v claude >/dev/null 2>&1; then
+        echo "[naota] Chưa tải được Claude Code, xem nhật ký / could not download Claude Code, see the log: $cli_state/install.log" >&2
+        exit 1
+    fi
 fi
 
 exec "$@"

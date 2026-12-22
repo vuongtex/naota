@@ -1274,6 +1274,9 @@ async def _consume_claude(t, run, prompt, quiet_resume=False):
         if etype == "warm":
             t.note_warm(event)
             continue
+        if etype == "status":      # Claude Code is still being installed (claude_install_wait)
+            await t.send({"type": "status", "content": event.get("content") or ""})
+            continue
         t.note_first_output("claude-code", t.timing.get("warm"))
         if etype in ("tool_call", "tool_result"):
             host._resonance_note_write(t.sid, t.user_mid, t.brain, event)

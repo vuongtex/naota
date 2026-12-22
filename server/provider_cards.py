@@ -348,9 +348,10 @@ def _card_extras(item, card, cfg, mcfg, oauth) -> None:
         # The same trap as Codex: without the `claude` binary the first chat turn dies.
         item.update(_install_hint(find_claude_cli(), "npm install -g @anthropic-ai/claude-code", "NAOTA_CLAUDE_BIN"))
         # The Docker image no longer carries Claude Code (Anthropic's terms do not allow passing it
-        # on): docker/entrypoint.sh installs it at start into ~/.local, so the card reports that
-        # install, and the manual command has to target the same user-owned prefix.
+        # on): docker/entrypoint.sh installs it at start, so the card reports that install, and
+        # the manual command has to target a folder the server's user may write.
         item['tu_cai'] = cli_autoinstall.state('claude')
+        item['tu_cai_ly_do'] = cli_autoinstall.reason('claude')
         if item.get('docker'):
             item['cai_lenh'] = 'npm install -g --prefix ~/.local @anthropic-ai/claude-code'
 

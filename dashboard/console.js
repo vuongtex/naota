@@ -5419,7 +5419,7 @@ ${sectionIcons}
 				const autoDocker = p.docker && typeof p.tu_cai === 'string';
 				const how = p.docker && !autoDocker
 					? `<div>${esc(t('models.cliw_docker'))}</div>`
-					: `<div>${esc(t(autoDocker ? (p.tu_cai === '' ? 'models.cliw_docker_off' : 'models.cliw_docker_failed') : 'models.cliw_manual'))}</div>
+					: `<div>${esc(t(autoDocker ? (p.tu_cai_ly_do === 'nowrite' ? 'models.cliw_docker_nowrite' : p.tu_cai === 'off' ? 'models.cliw_docker_off' : 'models.cliw_docker_failed') : 'models.cliw_manual'))}</div>
              <div class="nguon-lenh"><code>${esc(p.cai_lenh || '')}</code></div>
              <div>${esc(t(p.kind === 'cli' ? 'models.cliw_after' : 'models.cliw_after_plain'))}</div>
              <details class="nguon-giup"><summary>${esc(t('models.cliw_help_q'))}</summary>

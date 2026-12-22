@@ -66,8 +66,9 @@ RUN if [ "$WITH_BROWSER_DEPS" = "1" ]; then \
 # Claude Code KHÔNG nằm trong ảnh (từ 22/12/2026). Nó là phần mềm độc quyền của Anthropic
 # ("All rights reserved", dùng theo Commercial Terms), và các điều khoản đó không cho phép phát
 # tán lại. Ảnh này công khai trên GHCR, nên đóng Claude Code vào là phát tán lại.
-# docker/entrypoint.sh cài nó lúc container khởi động, từ gói npm chính thức của Anthropic, vào
-# ~/.local (nối sang volume /data), nên chỉ cài một lần và còn qua mọi lần cập nhật. Số bản vẫn
+# docker/entrypoint.sh cài nó lúc container khởi động, từ gói npm chính thức của Anthropic, mỗi bản
+# một thư mục trong /data/home/.naota-claude, nên chỉ tải một lần và còn qua mọi lần cập nhật. Bản
+# mới phải chạy được `claude --version` rồi mới thay bản đang dùng. Số bản vẫn
 # ghim như cũ: quy trình phát hành truyền số bản mới nhất vào CLAUDE_CLI_VERSION, và số đó được
 # đặt vào NAOTA_CLAUDE_CLI_VERSION ở cuối file này. Ảnh mới mang số bản Claude Code mới thì lần
 # khởi động sau cài lại đúng số đó.
@@ -91,6 +92,7 @@ RUN npm install -g @openai/codex@${CODEX_CLI_VERSION} && npm cache clean --force
 #   SuperGrok hay X Premium+): cả hai cài bằng script của chính hãng, đóng binary vào một ảnh
 #   công khai là phát tán lại phần mềm của họ. docker/entrypoint.sh cài chúng lúc container khởi
 #   động, vào thư mục nối sang volume /data, nên chỉ cài một lần. Tắt bằng NAOTA_AUTO_INSTALL_CLIS=0.
+#   (Claude Code có công tắc riêng: NAOTA_AUTO_INSTALL_CLAUDE=0.)
 
 WORKDIR /app
 
@@ -146,7 +148,7 @@ ENV NAOTA_HOST=0.0.0.0 \
     BRAINS_DIR=/brains \
     CLAUDE_CWD=/app \
     HOME=/home/naota \
-    PATH=/usr/local/bin:/home/naota/.local/bin:$PATH
+    PATH=/usr/local/bin:/home/naota/.naota-claude/current/bin:/home/naota/.local/bin:$PATH
 
 # Tắt hộp cát riêng của Codex trong container; chính container là hàng rào.
 # Codex (ChatGPT) chạy mỗi lệnh đụng file bên trong bubblewrap. bubblewrap cần tạo user namespace

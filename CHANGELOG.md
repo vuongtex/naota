@@ -14,7 +14,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 - **Bấm từ chối lúc quét mã QR đăng nhập Zalo thì dừng ngay**, không đứng chờ nữa. Máy tắt ngang vì mất điện cũng không làm hỏng danh sách tài khoản đã đăng nhập.
 
 ### Cải thiện
-- **Bản Docker (VPS) nhẹ hơn khoảng một phần ba.** Claude Code không còn nằm sẵn bên trong: lần đầu bật sau khi cập nhật, NAOTA tự tải nó từ nguồn chính thức của Anthropic, mất vài phút và cần có mạng. Đăng nhập Claude của bạn vẫn giữ nguyên. Việc đã hẹn giờ thì đợi tải xong mới chạy. Ai đã tự tắt việc tự cài thì mở trang Chọn Models để xem lệnh cài.
+- **Bản Docker (VPS) nhẹ hơn khoảng một phần ba.** Claude Code không còn nằm sẵn bên trong: lần đầu bật sau khi cập nhật, NAOTA tự tải nó từ nguồn chính thức của Anthropic, mất vài phút và cần có mạng. Đăng nhập Claude của bạn vẫn giữ nguyên. Trong lúc đó, tin nhắn cho Claude và việc đã hẹn giờ đứng đợi rồi tự chạy tiếp. Tải hỏng giữa chừng thì NAOTA tự thử lại.
 - **Gói trong Kho có giấy phép riêng thì NAOTA cho bạn đọc điều khoản và tick đồng ý trước khi cài**, rồi tải thẳng từ nguồn của tác giả.
 - **Công cụ Zalo lên bản 1.13.1.** Zalo đang đăng nhập vẫn giữ nguyên, không phải quét mã lại.
 

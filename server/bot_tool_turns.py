@@ -1049,6 +1049,8 @@ async def claude_turn(turn):
                 await turn.report(f'⚙ Đang gọi: {tool}')
             elif kind == 'tool_result':
                 await turn.report('✓ Nhận kết quả - đang phân tích…')
+            elif kind == 'status':   # waiting for Claude Code to be installed
+                await turn.report(event.get('content') or '')
             elif kind == 'final':
                 found['final'] = event.get('content') or found['final']
                 # Without this, Claude Code channel turns never reached the Usage table.

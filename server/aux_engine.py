@@ -39,6 +39,7 @@ import sys
 import time
 from collections.abc import AsyncIterator
 
+import claude_install_wait
 import config as cfgmod
 import model_routing
 import plan_ban
@@ -1139,8 +1140,12 @@ class _FallbackChain:
         """Links in chain order, resting ones moved to the back (the soonest awake first)."""
         now = time.monotonic()
         awake, resting = [], []
+        installing = []  # Claude Code is still on its way: any other link that can run goes first
         for link in self._all():
-            (resting if _resting(link, now) else awake).append(link)
+            if claude_install_wait.waiting(link):
+                installing.append(link)
+            else:
+                (resting if _resting(link, now) else awake).append(link)
         resting.sort(key=lambda link: _resting(link, now))
         for link in resting:
             left = int(_resting(link, now) - now)
@@ -1148,7 +1153,7 @@ class _FallbackChain:
                 f'[aux router] {_link_label(link)} rests {left} more s after its last error: tried last.',
                 file=sys.stderr,
             )
-        return awake + resting
+        return awake + installing + resting
 
     @staticmethod
     def _rest(link, error) -> None:
