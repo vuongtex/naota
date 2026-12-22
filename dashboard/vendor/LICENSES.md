@@ -62,9 +62,9 @@ the icon the company serves from its own website, cropped, resized or re-encoded
 |---|---|---|---|
 | `botcake.png` | 356 x 356 | Official file, botcake.io (`/static/images/bclogo.png`) | Trademark of Botcake (Pancake) |
 | `cloudflare.jpg` | 256 x 256 | Simple Icons `cloudflare`, #F38020 on white | Glyph CC0 1.0; trademark of Cloudflare, Inc. |
-| `gmail.webp` | 512 x 512 | Simple Icons `gmail`, #EA4335 | Glyph CC0 1.0; trademark of Google LLC |
-| `google-ads.webp` | 512 x 512 | Simple Icons `googleads`, #4285F4 | Glyph CC0 1.0; trademark of Google LLC |
-| `google-sheets.png` | 256 x 256 | Simple Icons `googlesheets`, #34A853 | Glyph CC0 1.0; trademark of Google LLC |
+| `gmail.webp` | 512 x 512 | Official file, Google (`gstatic.com/images/branding/product/2x/gmail_2020q4_512dp.png`), resized | Trademark of Google LLC |
+| `google-ads.webp` | 512 x 512 | Official file, Google (`gstatic.com/images/branding/product/2x/ads_512dp.png`), resized | Trademark of Google LLC |
+| `google-sheets.png` | 256 x 256 | Official file, Google (`gstatic.com/images/branding/product/2x/sheets_2020q4_512dp.png`), resized | Trademark of Google LLC |
 | `meta.png` | 128 x 128 | Simple Icons `meta`, #0467DF | Glyph CC0 1.0; trademark of Meta Platforms, Inc. |
 | `meta-ads.webp` | 512 x 512 | Simple Icons `facebook`, #0866FF | Glyph CC0 1.0; trademark of Meta Platforms, Inc. |
 | `muse.png` | 256 x 256 | Official file, muse.ai (`/images/favicon/app-squiggle.svg`), rasterised | Trademark of its owner |
@@ -86,9 +86,8 @@ used only to name the service.
 `dashboard/voices/<voice>.mp3` holds one short clip per ChatGPT Live voice. The Voice card plays
 the clip when the owner presses "Nghe thử" with ChatGPT Live selected, so no live call has to be
 opened just to hear a voice. The nine voices are the ones Realtime v3 offers on a ChatGPT plan
-(`CHATGPT_VOICES` in `server/voice_live.py`); each clip is speech produced by that same voice,
-so the preview sounds like the voice the owner picks. Under OpenAI's terms the output of its
-service belongs to the user who made it. All clips are MP3, mono, 24 kHz, about 60 kbit/s:
+(`CHATGPT_VOICES` in `server/voice_live.py`), one clip named after each. All clips are MP3,
+mono, 24 kHz, about 60 kbit/s:
 
 | File | Length (s) | Size (bytes) |
 |---|---|---|
@@ -102,8 +101,8 @@ service belongs to the user who made it. All clips are MP3, mono, 24 kHz, about 
 | `spruce.mp3` | 4.92 | 35,208 |
 | `vale.mp3` | 4.52 | 34,920 |
 
-These clips have been in the repository since 1.0.0 and how they were first recorded was not
-written down. To record them again from the owner's own ChatGPT plan, run
+Origin not confirmed: these clips have been in the repository since 1.0.0 and nobody wrote down
+who recorded them or under which terms. To record them again from the owner's own ChatGPT plan, run
 `python tools/record_chatgpt_voice_samples.py` on a machine where Codex is signed in. It goes
 through the same `codex app-server` path as a real call, keeps every file name, cuts each clip
 to about 4 seconds and never reads or prints a login token. These voice names do not exist on

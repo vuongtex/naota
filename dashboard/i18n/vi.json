@@ -3738,7 +3738,7 @@
   "store.inspect.fetch.body": "Giấy phép của phần này không cho kho NAOTA phát lại. Khi bạn bấm Cài, máy chạy Naota tự tải các skill từ {url}. Cần có mạng.",
   "store.inspect.fetch.plugin_body": "Phần này là plugin của Claude Code. Khi bạn bấm Cài, Naota nhờ Claude Code tự cài nó từ kho chính thức {url}. Chỉ dùng được khi chạy bằng Claude Code.",
   "store.inspect.fetch.working": "Đang tải từ nguồn chính thức và cài...",
-  "store.inspect.license.title": "Giấy phép {ten}: đọc kỹ trước khi cài",
+  "store.inspect.license.title": "Giấy phép: {ten}. Đọc kỹ trước khi cài",
   "store.inspect.license.read": "Đọc toàn văn giấy phép",
   "store.inspect.license.ack": "Tôi đã đọc và đồng ý với điều khoản này. Tôi tự chịu trách nhiệm dùng đúng giấy phép.",
   "store.inspect.license.need": "Tick ô đồng ý giấy phép trước khi cài.",

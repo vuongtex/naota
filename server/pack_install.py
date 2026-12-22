@@ -722,8 +722,8 @@ def cai(
             **_failure(
                 'consent',
                 _say(
-                    f'Gói này theo giấy phép {terms["name"]}. Đọc điều khoản và tick ô đồng ý trước khi cài.',
-                    f'This pack comes under the {terms["name"]} licence. Read the terms and tick the box before installing.',
+                    f'Giấy phép của gói này: {terms["name"]}. Đọc điều khoản và tick ô đồng ý trước khi cài.',
+                    f'Licence of this pack: {terms["name"]}. Read the terms and tick the box before installing.',
                 ),
             ),
             'code': 'license_ack_required',

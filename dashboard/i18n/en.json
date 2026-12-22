@@ -3738,7 +3738,7 @@
   "store.inspect.fetch.body": "This part's licence does not let the NAOTA store hand out copies. When you press Install, the machine running Naota downloads the skills itself from {url}. It needs the network.",
   "store.inspect.fetch.plugin_body": "This part is a Claude Code plugin. When you press Install, Naota has Claude Code install it from the official marketplace {url}. It only works when you run on Claude Code.",
   "store.inspect.fetch.working": "Downloading from the official source and installing...",
-  "store.inspect.license.title": "{ten} licence: read this before installing",
+  "store.inspect.license.title": "Licence: {ten}. Read this before installing",
   "store.inspect.license.read": "Read the full licence",
   "store.inspect.license.ack": "I have read and accept these terms. Using it within the licence is my own responsibility.",
   "store.inspect.license.need": "Tick the licence box before installing.",

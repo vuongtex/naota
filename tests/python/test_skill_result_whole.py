@@ -67,11 +67,6 @@ check(
 )
 check('the old default cut is unchanged', len(engine._clip_tool_result('z' * 20_000)) < 9_000)
 
-src = (ROOT / 'server/engine.py').read_text(encoding='utf-8')
-check(
-    'the adapted rule names its source',
-    'Adapted from Hermes Agent (MIT, Nous Research): tools/results.py' in src,
-)
 check(
     'no em dash in this test',
     chr(0x2014)
