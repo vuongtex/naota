@@ -70,6 +70,7 @@ from claude_cli import claude_engine, cancel_all, _empty_mcp_file
 import aux_engine  # background engine follows the auxiliary model the owner picked
 import claude_install_wait, cli_autoinstall, job_scorecard, turn_context  # noqa: E401
 import verify_rubric  # the checklist every independent check uses
+import store_guard  # a store that cannot be read is never written over
 import memory_control  # background writers are not stamped with a chat source
 import channel_context  # strips NAOTA_* blocks before a plain-text channel sees the report
 
@@ -346,12 +347,14 @@ class LoopFeature:
 
     def _load_legacy_file(self) -> dict:
         merged = dict(self.legacy_defaults)
-        with contextlib.suppress(Exception):
-            if self.config_path.exists():
-                merged.update(json.loads(self.config_path.read_text(encoding='utf-8')))
+        try:
+            merged.update(store_guard.read_json(self.config_path) or {})
+        except store_guard.StoreLocked:
+            return store_guard.Held(merged)  # `_save_legacy_file` refuses it
         return merged
 
     def _save_legacy_file(self, cfg: dict) -> None:
+        store_guard.refuse_held(self.config_path, cfg)
         self.deps.atomic_write_text(self.config_path, json.dumps(cfg, ensure_ascii=False, indent=2))
 
     @staticmethod
@@ -626,15 +629,16 @@ class LoopFeature:
 
     def read_state(self, brain: str) -> dict:
         """The runtime state of every loop of a brain; {} when missing or unreadable."""
-        data = None
-        with contextlib.suppress(Exception):
-            state_path = self._state_file(brain)
-            if state_path.exists():
-                data = json.loads(state_path.read_text(encoding='utf-8'))
-        return data if isinstance(data, dict) else {}
+        try:
+            return store_guard.read_json(self._state_file(brain)) or {}
+        except store_guard.StoreLocked:
+            return store_guard.Held()  # `_store_state` refuses it
+        except Exception:
+            return {}
 
     def _store_state(self, brain: str, state: dict) -> None:
         def write():
+            store_guard.refuse_held(self._state_file(brain), state)
             payload = json.dumps(state, ensure_ascii=False, indent=2)
             self.deps.atomic_write_text(self._state_file(brain), payload)
 
@@ -807,7 +811,10 @@ class LoopFeature:
             found = None
             with contextlib.suppress(Exception):
                 loops = self.list_loops(brain)
-                found = (brain, loops, self.read_state(brain)) if loops else None
+                state = self.read_state(brain) if loops else None
+                # With the last run times out of reach every loop would look overdue: wait.
+                if loops and not isinstance(state, store_guard.Held):
+                    found = (brain, loops, state)
             if found is not None:
                 yield found
 

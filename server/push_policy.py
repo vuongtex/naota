@@ -33,6 +33,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime
 
+import store_guard
 from config import STATE_DIR
 
 STORE = STATE_DIR / 'push_policy.json'
@@ -103,13 +104,10 @@ def _empty_state() -> dict:
 
 def _read_state() -> dict:
     try:
-        state = json.loads(STORE.read_text(encoding='utf-8'))
-    except OSError:
-        return _empty_state()
-    except ValueError as exc:  # bad JSON, or bytes that are not UTF-8
-        print(f'[push policy] broken {STORE.name}: {exc}', file=sys.stderr)
-        return _empty_state()
-    if not isinstance(state, dict):
+        state = store_guard.read_json(STORE)
+    except store_guard.StoreLocked:
+        return store_guard.Held(_empty_state())  # `_write_state` refuses it
+    if state is None:
         return _empty_state()
     # Any section with the wrong shape is replaced by its empty default.
     for section, default in _empty_state().items():
@@ -121,6 +119,7 @@ def _read_state() -> dict:
 def _write_state(state: dict) -> None:
     staging = STORE.with_suffix('.json.tmp')
     try:
+        store_guard.refuse_held(STORE, state)
         staging.parent.mkdir(parents=True, exist_ok=True)
         staging.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
         staging.replace(STORE)

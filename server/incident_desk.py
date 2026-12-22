@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import localefmt
+import store_guard
 
 _HOUR_S = 3600
 TRIAGE_PER_HOUR = 20
@@ -219,19 +220,20 @@ class IncidentDesk:
         return Path(self.deps.state_dir()) / 'incidents.json'
 
     def _load(self) -> list[dict]:
-        data = None
         try:
-            store = self._store_file()
-            if store.exists():
-                data = json.loads(store.read_text(encoding='utf-8'))
-        except Exception as exc:
-            print(f'[incidents] could not read store: {type(exc).__name__}: {exc}', file=sys.stderr)
+            data = store_guard.read_json(self._store_file())
+        except store_guard.StoreLocked:
+            return store_guard.HeldList()  # `_save` refuses it
         rows = data.get('incidents') if isinstance(data, dict) else None
         return rows if isinstance(rows, list) else []
 
     def _save(self, incidents: list[dict]) -> None:
         body = json.dumps({'incidents': incidents[-_KEEP_LAST:]}, ensure_ascii=False, indent=1)
         store = self._store_file()
+        if isinstance(incidents, store_guard.HeldList):
+            # Skipped, not raised: the owner is still told about the failure.
+            print(f'[incidents] {store.name} is held by another program, not saved', file=sys.stderr)
+            return
         writer = self.deps.atomic_write_text or _plain_write
         writer(store, body)
 

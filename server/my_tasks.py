@@ -49,6 +49,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, Query
 
 import localefmt
+import store_guard
 
 STORE = 'my-tasks.json'
 MAX_TASKS = 2000
@@ -924,6 +925,15 @@ def _empty_store() -> dict:
     return {'tasks': [], 'projects': [], 'rev': 0}
 
 
+_STORE_NAME = ('việc của tôi', 'own tasks')
+
+
+def _is_task_store(data) -> bool:
+    return isinstance(data, dict) and all(
+        isinstance(data.get(key, []), list) for key in ('tasks', 'projects')
+    )
+
+
 def _new_task_id() -> str:
     return 'm_' + uuid.uuid4().hex[:10]
 
@@ -1022,17 +1032,20 @@ class MyTasks:
         return Path(self.deps.brain_root(brain)) / 'Naota' / COACH
 
     def load_coach(self, brain: str) -> dict:
-        stored = None
-        with contextlib.suppress(Exception):
-            stored = json.loads(self._coach_file(brain).read_text(encoding='utf-8'))
-        if not isinstance(stored, dict):
-            return dict(date='', head={}, habits={}, log=[])
+        empty = dict(date='', head={}, habits={}, log=[])
+        try:
+            stored = store_guard.read_json(self._coach_file(brain))
+        except store_guard.StoreLocked:
+            return store_guard.Held(empty)
+        if stored is None:
+            return empty
         stored.setdefault('log', [])
         return stored
 
     def save_coach(self, brain: str, d: dict) -> None:
         d['log'] = (d.get('log') or [])[-COACH_LOG_MAX:]
         target = self._coach_file(brain)
+        store_guard.refuse_held(target, d)
         target.parent.mkdir(parents=True, exist_ok=True)
         self.deps.atomic_write_text(str(target), json.dumps(d, ensure_ascii=False, indent=1))
 
@@ -1119,20 +1132,14 @@ class MyTasks:
         return stored
 
     def load(self, brain: str) -> dict:
-        path = self._store_path(brain)
         try:
-            stored = json.loads(path.read_text(encoding='utf-8'))
-            return self._normalised(stored) if isinstance(stored, dict) else _empty_store()
-        except FileNotFoundError:
-            return _empty_store()
-        except Exception as exc:
-            # A damaged file is set aside rather than silently overwritten by the next save.
-            with contextlib.suppress(Exception):
-                path.rename(path.with_suffix('.broken-%d.json' % int(_now())))
-            print(f'[my-tasks] unreadable store {path}: {type(exc).__name__}: {exc}')
-            return _empty_store()
+            stored = store_guard.read_json(self._store_path(brain), _is_task_store, _STORE_NAME)
+        except store_guard.StoreLocked:
+            return store_guard.Held(_empty_store())  # `save` refuses it
+        return _empty_store() if stored is None else self._normalised(stored)
 
     def save(self, brain: str, data: dict) -> None:
+        store_guard.refuse_held(self._store_path(brain), data)
         data['rev'] = int(data.get('rev') or 0) + 1
         data['tasks'] = data.get('tasks', [])[-MAX_TASKS:]
         path = self._store_path(brain)
@@ -1151,6 +1158,8 @@ class MyTasks:
     def _load_task(self, brain: str, tid: str) -> tuple:
         """(store, the task with id `tid` or None)."""
         store = self.load(brain)
+        # Better than "task not found" about a task the owner is looking at.
+        store_guard.refuse_held(self._store_path(brain), store)
         return store, self._find(store, tid)
 
     # ---- operations: synchronous, the caller holds self._io ----
@@ -1470,6 +1479,8 @@ class MyTasks:
         this list off (agenda_enabled: false); timed and habit reminders are unaffected.
         """
         store = self.load(brain)
+        if isinstance(store, store_guard.Held):
+            return '', []  # nothing could be marked as sent; the next tick looks again
         morning_list = ''
         send_list = (
             store.get('agenda_enabled') is not False
@@ -1555,7 +1566,7 @@ class MyTasks:
         store = self.load(brain)
         coach_lines = self.load_coach(brain)
         # Days since the previous visit are judged here, once, and stored.
-        if judge_clean_days(store, today, zone):
+        if not isinstance(store, store_guard.Held) and judge_clean_days(store, today, zone):
             self.save(brain, store)
         return self._list_payload(store, coach_lines, today)
 
@@ -1622,7 +1633,10 @@ class MyTasks:
 
     def _body_endpoint(self, name: str, method, arguments):
         async def endpoint(payload: dict = Body(None)):
-            return await self._locked(method, *arguments(payload or {}))
+            try:
+                return await self._locked(method, *arguments(payload or {}))
+            except store_guard.StoreLocked as exc:
+                return {'ok': False, 'error': str(exc)}
 
         endpoint.__name__ = endpoint.__qualname__ = name
         return endpoint
@@ -1649,7 +1663,10 @@ class MyTasks:
             body = payload or {}
             if body.get('kind') != 'over_clear':
                 return _failure('không rõ sự kiện', 'unknown event')
-            total = await self._locked(self._count_over_clear, _brain_of(body))
+            try:
+                total = await self._locked(self._count_over_clear, _brain_of(body))
+            except store_guard.StoreLocked as exc:
+                return {'ok': False, 'error': str(exc)}
             return {'ok': True, 'over_clears': total}
 
         @router.get('/my-tasks/calendar')
