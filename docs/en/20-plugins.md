@@ -351,7 +351,7 @@ The **Naota Gate** package (`naota.gate`) opens an MCP door with OAuth for ChatG
 
 - **A posted message runs just like a typed one:** it goes through the dashboard's own chat loop, so the answer appears live in every open tab, has a Stop button, is saved to History, written to `memory/conversations` and passed to self-learning. Its bubble is labelled **via ChatGPT** or **via Claude**.
 - **A chat that is already answering** takes the message as a follow-up, just as when the owner types while Naota is working.
-- **Only the owner's chats** (the main chat, partner chats). Customer chats and team chats cannot be read or posted to.
+- **Only the owner's chats** (the main chat, assistant chats). Customer chats and team chats cannot be read or posted to.
 - **A note does not run Naota:** `naota_chat_note` only saves, so it costs Naota's brain nothing, yet it takes the same route as a chat turn: History, conversation log and self-learning. Each outside chat gets its own conversation **From ChatGPT: <title>** (in the interface language); with an `id`, the note goes into that Naota chat instead. Naota cannot read ChatGPT's or Claude's history, so this is how the outside AI passes on what is worth keeping.
 - These tools are **never** part of Naota's own toolset: they only appear when the package's door calls `mcp_hub.tra_loi_jsonrpc(..., gate={"source": "<AI name>"})`.
 

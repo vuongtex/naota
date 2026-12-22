@@ -91,7 +91,9 @@ check(
 );
 check(
   'label in vi and en',
-  vi['ws.tag_auto'] === 'Đang bật Auto' && en['ws.tag_auto'] === 'Auto on',
+  // Both languages name the Auto mode by its product name and are real translations, not the key.
+  [vi, en].every((table) => /\bAuto\b/.test(table['ws.tag_auto'] || '')) &&
+    vi['ws.tag_auto'] !== en['ws.tag_auto'],
 );
 
 check(

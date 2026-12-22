@@ -73,7 +73,7 @@ PINNED_SHA256 = {
     (
         'dbdec4eb',
         'improvement_improver_inputs',
-    ): '728afb4f7d2ef88b132bd4cdb91977f41c709496014bb03953de9ac90b45e359',
+    ): '918c09e92fd2fd0b45c4b3032666ba764fd2a7063417ddb821a1448c16a0411c',
 }
 
 

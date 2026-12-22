@@ -27,6 +27,7 @@ function check(label, passed) {
 const Goals = require('../../dashboard/chat-goal.js');
 // Wording lives in vi.json: a check builds its pattern from the key, with {name} filled in.
 const VI = require('../../dashboard/i18n/vi.json');
+const { chuVi } = require('./_i18n_chu');
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function wording(key, vars) {
   let pattern = escapeRe(VI[key]);
@@ -140,7 +141,7 @@ function partBarHtml({ goalA, goalB }) {
   const detail = Goals.barHtml([goalA], 'zz', 100, { mo: true });
   check(
     'phần chi tiết có chữ đầy đủ, số vòng và lời mời mở chat khi đang chờ',
-    detail.includes('gb-detail') && detail.includes('Vòng 1/5') && detail.includes('gb-open'),
+    detail.includes('gb-detail') && detail.includes(chuVi('gb.round', { v: 1, n: 5 })) && detail.includes('gb-open'),
   );
   const risky = Goals.taoMucTieu({ sid: 'x', dk: '<img src=x onerror=1>' });
   check('chữ mục tiêu được escape', !Goals.barHtml([risky], 'x', 1, { mo: true }).includes('<img'));

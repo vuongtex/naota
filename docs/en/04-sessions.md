@@ -42,7 +42,7 @@ Choose "All conversations" to see everything, or "Ungrouped" to find the ones th
 
 You can also just say it in chat: "remember for this project that...", "attach this file to the project", "what does this project remember". If you turn off new memories for the brain, Naota stops adding notes to projects too. Naota never stores keys, passwords or commands taken from a document in this layer.
 
-**Partners and teams work the same way.** Documents of a partner (the File & link button on the Partners page) and of a team (the team's Info tab) carry the same "what this document holds" line. In a private chat with a partner, it attaches the documents you bring for long-term use and writes the descriptions itself. A partner's descriptions are stored in that partner's own file, so they go with it when you export it or copy the brain to another machine.
+**Assistants and teams work the same way.** Documents of an assistant (the File & link button on the Assistants page) and of a team (the team's Info tab) carry the same "what this document holds" line. In a private chat with an assistant, it attaches the documents you bring for long-term use and writes the descriptions itself. An assistant's descriptions are stored in that assistant's own file, so they go with it when you export it or copy the brain to another machine.
 
 **Project icons.** Open the group picker, point at a project and click the palette icon. The picker offers every icon Naota uses, with a filter by name (type `star`, `folder`, `brain`...). A project without its own icon uses the folder icon, so every row has one and you can run your eye down the icon column.
 

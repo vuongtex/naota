@@ -212,7 +212,7 @@ When Naota makes a new skill, it is told to put it in the right group. It looks 
 
 ## Skills and Agents
 
-On the **Partners** page, when you create or edit an agent, there is a **Skills** section where you tick the skills that agent may use. Agents can only list skills once the brain has some in `skills/`. If it has none, the section says the vault has no skills yet and that you can create the agent now and give it skills later. More in [Agents & Workflows](07-agents-and-workflows.md).
+On the **Assistants** page, when you create or edit an agent, there is a **Skills** section where you tick the skills that agent may use. Agents can only list skills once the brain has some in `skills/`. If it has none, the section says the vault has no skills yet and that you can create the agent now and give it skills later. More in [Agents & Workflows](07-agents-and-workflows.md).
 
 ## Buttons and states at a glance
 

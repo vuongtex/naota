@@ -10,6 +10,23 @@ const root = path.join(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, 'dashboard', f), 'utf8');
 const vi = JSON.parse(read('i18n/vi.json'));
 const en = JSON.parse(read('i18n/en.json'));
+// A dictionary template as a regex: {d}/{m} are 1-2 digits, {y} a year, the rest literal. Lets the date
+// checks follow vi.json by key instead of pinning today's wording.
+const tplRe = (key, anchor) =>
+  new RegExp(
+    (anchor || '') +
+      String(vi[key])
+        .split(/(\{[dmy]\})/)
+        .map((part) =>
+          part === '{y}'
+            ? '20\\d\\d'
+            : /^\{[dm]\}$/.test(part)
+              ? '\\d{1,2}'
+              : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+        )
+        .join('') +
+      (anchor ? '$' : ''),
+  );
 const T = require(path.join(root, 'dashboard', 'teams.js'));
 const src = read('teams.js');
 const css = read('console.css');
@@ -177,7 +194,7 @@ check(
   groups.length === 3 &&
     groups[0].label === vi['teams.storage_today'] &&
     groups[1].label === vi['teams.storage_yesterday'] &&
-    /^Ngày \d{1,2} tháng \d{1,2}/.test(groups[2].label),
+    tplRe('teams.storage_day', '^').test(groups[2].label),
   JSON.stringify(groups.map((g) => g.label)),
 );
 const body = T.assetsBodyHtml(A);
@@ -200,8 +217,8 @@ check(
 );
 check(
   'an old year is written out',
-  /Tháng \d{1,2}, 20\d\d/.test(T.monthLabel(now - 400 * DAY)) &&
-    /, 20\d\d$/.test(T.dayLabel(now - 400 * DAY)),
+  tplRe('teams.storage_month_year', '^').test(T.monthLabel(now - 400 * DAY)) &&
+    tplRe('teams.storage_day_year', '^').test(T.dayLabel(now - 400 * DAY)),
 );
 check(
   'empty kind: its own empty line; a search with nothing: says nothing matches',

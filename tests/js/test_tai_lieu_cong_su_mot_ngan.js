@@ -128,7 +128,8 @@ check('nút trên thanh đầu đổi tên thành Tài liệu', VI['ws.files_lin
 // 2026-11-16 (chủ repo): ngăn của trợ lý có thêm tab Đã học, nên ở tab Trợ lý nút ghi cả hai.
 check(
   'tab Trợ lý: nút là Tài liệu & Đã học; tab Quy trình vẫn là Tài liệu',
-  VI['ws.docs_learned'] === 'Tài liệu & Đã học' &&
+  // Nút gọi đúng tên hai tab trong ngăn của trợ lý (proj.tab_docs và proj.tab_learned).
+  VI['ws.docs_learned'] === VI['proj.tab_docs'] + ' & ' + VI['proj.tab_learned'] &&
     EN['ws.docs_learned'] &&
     /view\.loai === 'agent' \? 'ws\.docs_learned' : 'ws\.files_links'/.test(WS),
 );

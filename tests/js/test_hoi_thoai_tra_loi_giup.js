@@ -181,7 +181,11 @@ check(
 check(
   'the learn keys are in vi and en, the label short',
   ['ib.dr_learn', 'ib.dr_learn_t', 'ib.t_learned'].every((k) => VI[k] && EN[k]) &&
-    VI['ib.dr_learn'] === 'Bot học câu này' &&
+    // Nhãn ô tick: ngắn, nói về bot (chữ lấy theo khoá, không ghim nguyên văn).
+    /\bbot\b/i.test(VI['ib.dr_learn']) &&
+    VI['ib.dr_learn'].length <= 20 &&
+    /\bbot\b/i.test(EN['ib.dr_learn']) &&
+    EN['ib.dr_learn'].length <= 24 &&
     VI['ib.dr_learn_t'].length <= 100 &&
     EN['ib.dr_learn_t'].length <= 100,
 );

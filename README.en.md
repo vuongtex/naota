@@ -16,19 +16,19 @@ Made by **[Hoàng Ngọc Vương](https://vuong.ai)** · [naota.vuong.ai](https:
 
 <!-- flags:start -->
 <p align="center">
-<b>🌐 Available in 12 languages</b><br><br>
-<img src="docs/assets/flags/gb.svg" width="30" alt="English" title="English">
-<a href="docs/i18n/vi/README.md"><img src="docs/assets/flags/vn.svg" width="30" alt="Tiếng Việt" title="Tiếng Việt"></a>
-<a href="docs/i18n/zh/README.md"><img src="docs/assets/flags/cn.svg" width="30" alt="简体中文" title="简体中文"></a>
-<a href="docs/i18n/es/README.md"><img src="docs/assets/flags/es.svg" width="30" alt="Español" title="Español"></a>
-<a href="docs/i18n/ja/README.md"><img src="docs/assets/flags/jp.svg" width="30" alt="日本語" title="日本語"></a>
-<a href="docs/i18n/hi/README.md"><img src="docs/assets/flags/in.svg" width="30" alt="हिन्दी" title="हिन्दी"></a>
-<a href="docs/i18n/pt-BR/README.md"><img src="docs/assets/flags/br.svg" width="30" alt="Português" title="Português"></a>
-<a href="docs/i18n/ko/README.md"><img src="docs/assets/flags/kr.svg" width="30" alt="한국어" title="한국어"></a>
-<a href="docs/i18n/ru/README.md"><img src="docs/assets/flags/ru.svg" width="30" alt="Русский" title="Русский"></a>
-<a href="docs/i18n/de/README.md"><img src="docs/assets/flags/de.svg" width="30" alt="Deutsch" title="Deutsch"></a>
-<a href="docs/i18n/fr/README.md"><img src="docs/assets/flags/fr.svg" width="30" alt="Français" title="Français"></a>
-<a href="docs/i18n/id/README.md"><img src="docs/assets/flags/id.svg" width="30" alt="Bahasa Indonesia" title="Bahasa Indonesia"></a>
+<strong>🌐 Available in 12 languages</strong><br><br>
+<img src="docs/assets/flags/gb.svg" alt="English" title="English" width="30">
+<a href="docs/i18n/vi/README.md" title="Tiếng Việt"><img src="docs/assets/flags/vn.svg" alt="Tiếng Việt" width="30"></a>
+<a href="docs/i18n/zh/README.md" title="简体中文"><img src="docs/assets/flags/cn.svg" alt="简体中文" width="30"></a>
+<a href="docs/i18n/es/README.md" title="Español"><img src="docs/assets/flags/es.svg" alt="Español" width="30"></a>
+<a href="docs/i18n/ja/README.md" title="日本語"><img src="docs/assets/flags/jp.svg" alt="日本語" width="30"></a>
+<a href="docs/i18n/hi/README.md" title="हिन्दी"><img src="docs/assets/flags/in.svg" alt="हिन्दी" width="30"></a>
+<a href="docs/i18n/pt-BR/README.md" title="Português"><img src="docs/assets/flags/br.svg" alt="Português" width="30"></a>
+<a href="docs/i18n/ko/README.md" title="한국어"><img src="docs/assets/flags/kr.svg" alt="한국어" width="30"></a>
+<a href="docs/i18n/ru/README.md" title="Русский"><img src="docs/assets/flags/ru.svg" alt="Русский" width="30"></a>
+<a href="docs/i18n/de/README.md" title="Deutsch"><img src="docs/assets/flags/de.svg" alt="Deutsch" width="30"></a>
+<a href="docs/i18n/fr/README.md" title="Français"><img src="docs/assets/flags/fr.svg" alt="Français" width="30"></a>
+<a href="docs/i18n/id/README.md" title="Bahasa Indonesia"><img src="docs/assets/flags/id.svg" alt="Bahasa Indonesia" width="30"></a>
 </p>
 <!-- flags:end -->
 
@@ -273,7 +273,7 @@ The pages fall into **6 groups** on the left side of the screen. The less common
 | Group | Pages in it | Read more |
 |---|---|---|
 | **Brain** | Brain map, Chat, Files, Self-learning | [Chat and voice](docs/en/02-chat-and-voice.md) · [Knowledge graph](docs/en/03-knowledge-graph.md) · [Sessions](docs/en/04-sessions.md) · [Files](docs/en/05-file-manager.md) · [Self-learning](docs/en/22-self-learning.md) |
-| **Capabilities** | Partners, Teams, Chatbot, Skills, Browser | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Skills](docs/en/06-skills.md) · [Browser](docs/en/38-browser.md) |
+| **Capabilities** | Assistants, Teams, Chatbot, Skills, Browser | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Skills](docs/en/06-skills.md) · [Browser](docs/en/38-browser.md) |
 | **Work** | Tasks, Office | [Tasks](docs/en/21-kanban-work.md) · [Recurring jobs and reminders](docs/en/08-recurring-jobs.md) |
 | **Connections** | Connections, Naota Store, Admin channels | [Connections and business data](docs/en/09-connections-and-business-data.md) · [Telegram](docs/en/11-telegram.md) · [Zalo](docs/en/12-zalo-agent-mcp.md) |
 | **Advanced** | Terminal, Plugins, Integrations, Cookies, Share links | [Terminal](docs/en/27-code-terminal.md) · [Plugins](docs/en/20-plugins.md) · [Login vault](docs/en/33-login-vault.md) |

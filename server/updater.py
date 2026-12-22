@@ -6,8 +6,11 @@ The server launches it DETACHED, so it keeps going while the server it updates g
     python updater.py --old-sha <sha> --old-version <v> --target <v> --port <p> --server-pid <pid>
 
 Order of work: stop the server, fetch and merge the release (local edits are stashed first), pip
-install, start, wait for /health. If /health never answers, the checkout is reset to <old-sha>,
-pip runs again and the old server is started: an automatic rollback.
+install, start, wait for /health. A release branch that starts over from a new root commit (no
+common commit with HEAD) is switched to with `git reset --keep`, only when the install has no
+commits of its own and no untracked or ignored file in the way (switch_to_new_history). If /health
+never answers, the checkout is reset to <old-sha>, pip runs again and the old server is started:
+an automatic rollback.
 
 How the server is stopped and started depends on the platform (`service_mode`):
 - windows: the stop/start .bat and .vbs scripts;
@@ -21,7 +24,7 @@ Standard library only, so the updater still runs when the new release broke a de
 
 import argparse, datetime, os, re, signal, subprocess, sys, time, urllib.request  # noqa: E401
 from contextlib import suppress
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'server'))
@@ -580,11 +583,189 @@ def _safe_after_failed_merge(start_head):
     return _head_hien_tai() == start_head and _tree_is_clean()
 
 
+# ----- a release branch that starts over from a new root commit -----
+# The public history may one day be replaced by a single fresh root commit. `git merge` then
+# refuses ("unrelated histories") and the Update button would be stuck for good. The functions
+# below move such an install onto the new history, but only when nothing of the owner's can be
+# lost: no commit of their own on top of the release, no untracked or ignored file in the way of
+# the new tree. Their uncommitted edits are already in the update stash at this point, and the old
+# HEAD is kept under refs/naota/ so the rollback (and the owner) can always get back to it.
+
+# The release commit this install last merged. Written after every successful update, read only
+# when the release history starts over, to tell release commits from the owner's own commits.
+RELEASE_REF = 'refs/naota/ban-phat-hanh'
+OLD_HISTORY_REF_PREFIX = 'refs/naota/lich-su-cu-'
+
+
+def _commit_of(name):
+    """The commit id `name` resolves to here, '' when it does not resolve."""
+    found = run(['git', 'rev-parse', '-q', '--verify', f'{name}^{{commit}}'])
+    return (found.stdout or '').strip() if found.returncode == 0 else ''
+
+
+def known_release_commits():
+    """Commits known to be official releases, read BEFORE the fetch overwrites FETCH_HEAD.
+
+    The ref the updater writes, the remote branch the clone (or update.sh) left, the release the
+    previous update fetched, and every old HEAD an earlier switch kept (checked clean back then, and
+    where a rollback lands). Anything reachable from one of them is not the owner's own work."""
+    names = [RELEASE_REF, 'refs/remotes/origin/main', 'FETCH_HEAD']
+    markers = run(['git', 'for-each-ref', '--format=%(objectname)', OLD_HISTORY_REF_PREFIX + '*'])
+    if markers.returncode == 0:
+        names += (markers.stdout or '').split()
+    return list(dict.fromkeys(oid for oid in map(_commit_of, names) if oid))
+
+
+def remember_release(oid):
+    if oid:
+        run(['git', 'update-ref', RELEASE_REF, oid])
+
+
+def histories_unrelated(oid):
+    """True only when git positively finds no common commit (exit 1), never on another error."""
+    base = run(['git', 'merge-base', 'HEAD', oid])
+    return base.returncode == 1 and not (base.stdout or '').strip()
+
+
+def _owner_commit_count(known):
+    """How many commits HEAD has beyond every known release, None when that cannot be told."""
+    if not known:
+        return None
+    counted = run(['git', 'rev-list', '--count', 'HEAD', '--not', *known])
+    if counted.returncode != 0:
+        return None
+    with suppress(ValueError):
+        return int((counted.stdout or '').strip())
+    return None
+
+
+def _git_lines(args):
+    listed = run(args)
+    if listed.returncode != 0:
+        return None
+    return [part for part in (listed.stdout or '').split('\0') if part]
+
+
+def _same_blob(rel, oid):
+    """Whether the file on disk holds exactly the blob the new tree has at `rel`."""
+    wanted = run(['git', 'rev-parse', f'{oid}:{rel}'])
+    have = run(['git', 'hash-object', '--', rel])
+    return (
+        wanted.returncode == 0
+        and have.returncode == 0
+        and (wanted.stdout or '').strip() == (have.stdout or '').strip()
+    )
+
+
+def blocking_paths(oid):
+    """Paths the new tree adds that already exist here untracked or ignored, with other content.
+
+    `git reset --keep` refuses to overwrite an untracked file but silently replaces an IGNORED one
+    (a brain, .env, a data file), so every such path is checked here first. None when git could
+    not list the paths: the caller then refuses, it never guesses."""
+    added = _git_lines(
+        ['git', 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=A', 'HEAD', oid]
+    )
+    tracked = _git_lines(['git', 'ls-files', '-z'])
+    if added is None or tracked is None:
+        return None
+    tracked = set(tracked)
+    blocked = []
+    for rel in added:
+        for parent in PurePosixPath(rel).parents:
+            spot = ROOT / parent
+            taken = spot.exists() and not spot.is_dir() and str(parent) not in tracked
+            if str(parent) != '.' and taken:
+                blocked.append(str(parent))  # a file of ours sits where the release needs a folder
+        target = ROOT / rel
+        if target.is_symlink() or target.is_dir():
+            blocked.append(rel)
+        elif target.exists() and not _same_blob(rel, oid):
+            blocked.append(rel)
+    return list(dict.fromkeys(blocked))
+
+
+def _new_history_refusal(vi, en):
+    return subprocess.CompletedProcess(['git', 'reset', '--keep'], 1, '', _say(vi, en))
+
+
+def switch_to_new_history(start_head, new_oid, known):
+    """Move a clean install whose release started over onto `new_oid`, or refuse untouched.
+
+    Returns (git result, whether the work tree is safe) like merge_release."""
+    log('Nhánh phát hành có lịch sử mới, không chung gốc với bản trong máy.')
+    own = _owner_commit_count(known)
+    if own is None:
+        return (
+            _new_history_refusal(
+                'Bản phát hành mới bắt đầu lại lịch sử git, nhưng máy không còn dấu bản phát hành '
+                'cũ nên không biết có commit riêng hay không. Naota giữ nguyên bản đang chạy.',
+                'The new release starts a fresh git history, but this machine has no record of '
+                'its previous release, so Naota cannot tell whether you have commits of your own. '
+                'The running version was left as it is.',
+            ),
+            True,
+        )
+    if own:
+        manual = f'git branch naota-rieng HEAD && git reset --keep {new_oid[:12]}'
+        return (
+            _new_history_refusal(
+                f'Bản phát hành mới bắt đầu lại lịch sử git, mà máy có {own} commit riêng. '
+                'Naota không tự chuyển để khỏi bỏ rơi các commit đó và giữ nguyên bản đang chạy. '
+                f'Làm tay: {manual}, rồi cherry-pick lại commit riêng từ nhánh naota-rieng.',
+                f'The new release starts a fresh git history, and this machine has {own} '
+                'commit(s) of its own. Naota did not switch, so those commits are not left behind, '
+                f'and kept the running version. By hand: {manual}, then cherry-pick your commits '
+                'back from the naota-rieng branch.',
+            ),
+            True,
+        )
+    blocked = blocking_paths(new_oid)
+    if blocked is None or blocked:
+        shown = ', '.join((blocked or [])[:5]) or '?'
+        return (
+            _new_history_refusal(
+                f'Bản phát hành mới cần ghi vào chỗ đang có file riêng của máy ({shown}). '
+                'Naota không ghi đè và giữ nguyên bản đang chạy. '
+                'Đổi tên các file đó rồi cập nhật lại.',
+                f'The new release needs paths where this machine has files of its own ({shown}). '
+                'Naota did not replace them and kept the running version. Rename those files, '
+                'then update again.',
+            ),
+            True,
+        )
+    backup_ref = OLD_HISTORY_REF_PREFIX + time.strftime('%Y%m%d-%H%M%S')
+    if run(['git', 'update-ref', backup_ref, start_head]).returncode != 0:
+        return (
+            _new_history_refusal(
+                'Không lưu được mốc lịch sử cũ; Naota giữ nguyên bản đang chạy.',
+                'Could not keep a marker of the old history; '
+                'the running version was left as it is.',
+            ),
+            True,
+        )
+    log(f'Đã giữ lịch sử cũ ở {backup_ref} ({start_head[:12]}).')
+    switched = run(['git', 'reset', '--keep', new_oid])
+    if switched.returncode != 0:
+        safe = _head_hien_tai() == start_head and _tree_is_clean()
+        return switched, safe
+    if not _tree_is_clean() or _head_hien_tai() != new_oid:
+        problem = _say(
+            'Đã chuyển sang lịch sử mới nhưng cây git không như dự kiến; dừng cập nhật.',
+            'Switched to the new history, but the git tree is not as expected; update stopped.',
+        )
+        return subprocess.CompletedProcess(switched.args, 1, '', problem), False
+    note = f'Switched to the new release history; the old one is kept at {backup_ref}.'
+    log(note)
+    return subprocess.CompletedProcess(switched.args, 0, note, ''), True
+
+
 def merge_release():
     """Fetch and merge the release, keeping local commits.
 
     Returns (git result, whether the work tree is safe). A failed merge is aborted before the caller
-    puts its stash back; if the abort itself fails, the backup is left untouched for a manual fix."""
+    puts its stash back; if the abort itself fails, the backup is left untouched for a manual fix.
+    A release whose history starts over (no common commit) goes through switch_to_new_history."""
     remote, branch = release_source()
     start_head = _head_hien_tai()
     if not start_head or remote.startswith('-') or branch.startswith('-'):
@@ -605,19 +786,28 @@ def merge_release():
             'The git tree is not clean after stashing changes; update stopped to keep your data.',
         )
         return _refused(['git', 'merge'], problem, False)
+    known = known_release_commits()
     fetched = run(['git', 'fetch', remote, branch])
     if fetched.returncode != 0:
         # Nothing was merged, so the tree is as it was.
         return fetched, True
+    new_oid = _commit_of('FETCH_HEAD')
     merged = run(['git', 'merge', '--no-edit', 'FETCH_HEAD'])
     if merged.returncode != 0:
-        return merged, _safe_after_failed_merge(start_head)
+        safe = _safe_after_failed_merge(start_head)
+        if safe and new_oid and histories_unrelated(new_oid):
+            switched, safe = switch_to_new_history(start_head, new_oid, known)
+            if switched.returncode == 0:
+                remember_release(new_oid)
+            return switched, safe
+        return merged, safe
     if not _tree_is_clean():
         problem = _say(
             'Đã hợp nhất nhưng cây git còn sửa đổi ngoài dự kiến; dừng cập nhật.',
             'Merged, but the git tree has unexpected changes; update stopped.',
         )
         return subprocess.CompletedProcess(merged.args, 1, merged.stdout, problem), False
+    remember_release(new_oid)
     return merged, True
 
 
@@ -648,6 +838,13 @@ _GIT_FAILURES = (
         'Các commit riêng vẫn ở nhánh hiện tại; xem update.log để xử lý bằng tay.',
         'The release branch history and the current branch have diverged, so Git could not merge. '
         'Your commits are still on the current branch; see update.log to fix it by hand.',
+    ),
+    (
+        ('unrelated histories',),
+        'Bản phát hành mới bắt đầu lại lịch sử git nên không hợp nhất được với bản trong máy. '
+        'Naota giữ nguyên bản đang chạy; xem update.log.',
+        'The new release starts a fresh git history, so it cannot be merged into this copy. '
+        'Naota kept the running version; see update.log.',
     ),
     (
         ('you are not currently on a branch',),

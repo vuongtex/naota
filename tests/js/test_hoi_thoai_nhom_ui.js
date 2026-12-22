@@ -215,7 +215,7 @@ runRows([
     'vẫn đổi được icon của project',
     () =>
       /label: window\.t\('sess\.proj_icon'\),\s*icon: 'palette'/.test(SESS) &&
-      /Đổi icon/.test(viText('sess.proj_icon')) &&
+      /\bicon\b/i.test(viText('sess.proj_icon')) &&
       /showIconPicker\(anchorEl, proj\.icon \|\| ''/.test(SESS),
   ],
   [

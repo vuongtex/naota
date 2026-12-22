@@ -186,7 +186,13 @@ h = [
 // 17/11/2026 (owner): the assistant who leads a team is the deputy lead ("phó nhóm"), no longer "điều phối".
 check(
   'vai: Phó nhóm, Thực hiện, Hỗ trợ, Kiểm chứng; mã cũ cũng ra nhãn mới',
-  ['Phó nhóm', 'Thực hiện', 'Hỗ trợ', 'Kiểm chứng', T('ajobs.role.verifier_legacy')].every((x) =>
+  [
+    T('ajobs.role.coordinator'),
+    T('ajobs.role.worker'),
+    T('ajobs.role.helper'),
+    T('ajobs.role.verifier'),
+    T('ajobs.role.verifier_legacy'),
+  ].every((x) =>
     h.includes('>' + x + '<'),
   ) && !/Được giao|Làm một phần|Tự làm \(Auto\)|Đang review/.test(h),
   h.match(/aj-role[^<]*<\/span>/g),

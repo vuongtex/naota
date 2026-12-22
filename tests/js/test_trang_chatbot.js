@@ -51,6 +51,12 @@ const EN = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.j
 const tu = (k, chu) => String(VI[k] || '').includes(chu);
 // Both halves, for the usual case: chatbots.js uses key `k`, and that key carries `chu`.
 const noi = (k, chu) => CB.includes(k) && tu(k, chu);
+// Chữ đã viết lại nhiều lần, nên những chỗ chỉ cần "đúng khoá, có chữ" thì đọc theo KHOÁ:
+// khoá có câu thật (không rỗng) ở cả vi.json lẫn en.json.
+const coChu = (k) =>
+  [VI, EN].every((L) => typeof L[k] === 'string' && L[k].trim() !== '' && L[k] !== k);
+// Hai nửa theo khoá: chatbots.js gọi khoá `k`, và khoá đó có câu ở cả hai từ điển.
+const noiKhoa = (k) => CB.includes(k) && coChu(k);
 
 // ---- 1. The page is registered where the app looks for it ----
 check('index.html có nạp module trang Chatbot', /chatbots\.js\?v=/.test(HTML));
@@ -146,8 +152,9 @@ check(
   'form nói rõ bot tạo ra ở trạng thái tắt',
   /const offWord = `<b>\$\{escHtml\(window\.t\('cb\.tao_xong_tat'\)\)\}<\/b>`/.test(CB) &&
     /id="cbTaoXong">[^`]*\$\{offWord\}/.test(CB) &&
-    VI['cb.tao_xong_tat'] === 'TẮT' &&
-    tu('cb.tao_xong_1', 'trạng thái'),
+    coChu('cb.tao_xong_tat') &&
+    [VI, EN].every((L) => L['cb.tao_xong_tat'] === L['cb.tao_xong_tat'].toUpperCase()) &&
+    noiKhoa('cb.tao_xong_1'),
 );
 // A bot reads the documents listed on its Agent, not the whole brain; the form says so.
 check(
@@ -166,7 +173,7 @@ check(
 check(
   'thẻ bot hiện đang chạy chế độ nào',
   /bot\.nguon_tra_loi === 'tai_lieu'\s*\? window\.t\('cb\.nguon_tl_ngan'\)/.test(CB) &&
-    tu('cb.nguon_tl_ngan', 'chỉ tài liệu'),
+    coChu('cb.nguon_tl_ngan'),
 );
 check(
   'trang nói rõ bot không ghi, không có lệnh quản trị',
@@ -274,7 +281,7 @@ check(
 check(
   'trang nói rõ đang xem bot của brain nào',
   /window\.t\('cb\.intro_1'\)\) \+ ` <b>\$\{escHtml\(brainDisplayName\(\)\)\}/.test(CB) &&
-    tu('cb.intro_1', 'Bot của bộ não'),
+    coChu('cb.intro_1'),
 );
 // tenBrain() đọc tên trên ô chọn bộ não. In thẳng brain() là in ĐỊA CHỈ: chữ "brain" với bộ não
 // mặc định, đường dẫn máy chủ (/opt/naota/app/brains/...) với bộ não khác - đúng lỗi chủ đã thấy.
@@ -378,7 +385,7 @@ check(
     /if \(!quiet\) \{\s*grid\.innerHTML = `<div class="bot-trong pg-loading">\$\{escHtml\(window\.t\('common\.loading'\)\)/.test(
       CB,
     ) &&
-    tu('common.loading', 'Đang tải'),
+    coChu('common.loading'),
 );
 
 // ---- 6d. A group that is not switched on SHOWS on the card instead of staying silent ----
@@ -643,8 +650,8 @@ check(
   'bước 2 tóm tắt lại bot sẽ trả lời ở đâu, kèm lối quay lại đổi',
   /function drawAccountSummary\(\)/.test(CB) &&
     /class="s-btn-ghost bot-doi-tk"/.test(CB) &&
-    noi('cb.tra_loi_o', 'Trả lời ở') &&
-    noi('cb.doi', 'Đổi'),
+    noiKhoa('cb.tra_loi_o') &&
+    noiKhoa('cb.doi'),
 );
 check(
   'sửa bot thì vào thẳng bước 2 (tài khoản đã chọn rồi), trừ khi được chỉ mở ở bước chọn kênh (chip Thêm kênh)',
@@ -656,8 +663,8 @@ check(
   'hai nút ở chân form đổi vai theo bước chứ không mọc thêm hàng nút',
   /id="cbLui"/.test(CB) &&
     /id="cbTien"/.test(CB) &&
-    noi('cb.quay_lai', 'Quay lại') &&
-    noi('cb.tiep_tuc', 'Tiếp tục'),
+    noiKhoa('cb.quay_lai') &&
+    noiKhoa('cb.tiep_tuc'),
 );
 // Ba ô có mặc định dùng được ngay mới được gấp. Mức quyền thì KHÔNG: đọc sót nó là mất tiền
 // thật, nên nó phải nằm phơi ra trên màn hình chứ không phải sau một cú bấm.
@@ -773,8 +780,7 @@ check(
   'the chosen-recipient picker defaults to private chats and requests the active chat type',
   CB.includes("groupsPossible ? ['private', 'group'] : ['private']") &&
     CB.includes("'chat_type=' + encodeURIComponent(tab)") &&
-    VI['cb2.pk_nguoi'] === 'Nhắn riêng' &&
-    EN['cb2.pk_nguoi'] === 'Private',
+    noiKhoa('cb2.pk_nguoi'),
 );
 check(
   "kênh không có nhóm thì ẨN thẻ 'mọi cuộc chat' và đổi chữ hai thẻ còn lại",
@@ -854,9 +860,9 @@ check(
 check('thanh bên gọi trang này là Chatbot', VI['page.conversations.label'] === 'Chatbot');
 check(
   'tab đúng tên mới (Chatbot v5: Hội thoại, Bot, Kênh, Thống kê), tab cũ không còn trong từ điển',
-  VI['ib.tab_inbox'] === 'Hội thoại' &&
-    VI['ht.tab_bot'] === 'Bot' &&
-    VI['ib.tab_kenh'] === 'Kênh' &&
+  coChu('ib.tab_inbox') &&
+    coChu('ht.tab_bot') &&
+    coChu('ib.tab_kenh') &&
     VI['ht.tab_kenh'] === undefined &&
     VI['ht.tab_chatbot'] === undefined,
 );

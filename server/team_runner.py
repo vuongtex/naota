@@ -2848,17 +2848,19 @@ class TeamRunner:
             ('autonomous_reserve', 20, 'percent'),
         ]
 
-    # Admin directives the leader may use under full authority (shown in its prompt).
-    _ADMIN_SYNTAX = (
-        '{"op": "open_job", "title": "...", "brief": "...", "agent": "<thành viên, tuỳ chọn>"}',
-        '{"op": "reprioritize", "task_id": "...", "on": true}',
-        '{"op": "add_member", "slug": "<slug trợ lý có sẵn>"}',
-        '{"op": "remove_member", "agent": "<thành viên>"}',
-        '{"op": "create_agent", "name": "...", "role": "...", "prompt": "..."}',
-        '{"op": "set_cap", "cap": "<task_turns|task_steps|help_depth>", "value": 10}',
-        '{"op": "edit_agent", "agent": "<trợ lý do nhóm quản lý>", "prompt": "..."}',
-        '{"op": "set_resonance", "agent": "<trợ lý do nhóm quản lý>", "on": true}',
-    )
+    # Admin directives the leader may use under full authority (shown in its prompt). Each entry is
+    # serialised with json.dumps defaults, so the leader sees the same `"key": value, ...` spacing it
+    # must echo back in a NAOTA_TEAM block; key order inside a dict is the order written here.
+    _ADMIN_SYNTAX = tuple(json.dumps(spec, ensure_ascii=False) for spec in (
+        {'op': 'open_job', 'title': '...', 'brief': '...', 'agent': '<thành viên, tuỳ chọn>'},
+        {'op': 'reprioritize', 'task_id': '...', 'on': True},
+        {'op': 'add_member', 'slug': '<slug trợ lý có sẵn>'},
+        {'op': 'remove_member', 'agent': '<thành viên>'},
+        {'op': 'create_agent', 'name': '...', 'role': '...', 'prompt': '...'},
+        {'op': 'set_cap', 'cap': '<task_turns|task_steps|help_depth>', 'value': 10},
+        {'op': 'edit_agent', 'agent': '<trợ lý do nhóm quản lý>', 'prompt': '...'},
+        {'op': 'set_resonance', 'agent': '<trợ lý do nhóm quản lý>', 'on': True},
+    ))
 
     def _authority_lines(self, team: TeamRow, auth: dict, agent_key: AgentKey) -> list:
         """The "Toàn quyền" block of the leader's prompt: caps in force, usable admin ops (exact NAOTA_TEAM
@@ -2990,7 +2992,7 @@ class TeamRunner:
         live = self.teams.active_authority(team_id)
         name = op.get('op')
         if not live or live['leader_key'] != leader_key:
-            return _skip_op(notes, f"Lệnh '{name}' cần Toàn quyền, đã bỏ")
+            return _skip_op(notes, f"Lệnh '{name}' cần quyền tự quyết, đã bỏ")
         if authority_pin is not _UNPINNED and live['id'] != authority_pin:
             return _skip_op(
                 notes,
@@ -3167,7 +3169,7 @@ class TeamRunner:
         if not self._within(value, (ctx['grant'].get('ceilings') or {}).get(cap)):
             raise TeamError(f'trần {cap} vượt trần trần chủ đặt')
         if not self.teams.update_authority_caps(ctx['auth']['id'], {cap: value}, ctx['by']):
-            raise TeamError('Toàn quyền vừa bị thu hồi')
+            raise TeamError('Quyền tự quyết vừa bị thu hồi')
         label = 'Không giới hạn' if isinstance(value, dict) else str(value)
         self._system(
             ctx['team'],

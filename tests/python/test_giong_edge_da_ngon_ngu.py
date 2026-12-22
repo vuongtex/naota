@@ -14,8 +14,8 @@ dictionaries. Only where it is read moved, from <input type=radio> to <option va
 """
 
 import json
-import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,9 +54,45 @@ MULTILINGUAL_VOICES = {
     'en-AU-WilliamMultilingualNeural': ('William', 'qs.voice_opt_william'),
 }
 
+class SelectOptions(HTMLParser):
+    """The <option> tags of one <select id=...>, in page order, each as its attribute dict.
+
+    Attributes are read by name, so neither their order nor line breaks inside a tag matter.
+    """
+
+    def __init__(self, select_id):
+        super().__init__(convert_charrefs=True)
+        self.select_id = select_id
+        self.inside = False
+        self.options: list[dict] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'select':
+            self.inside = dict(attrs).get('id') == self.select_id
+        elif tag == 'option' and self.inside:
+            self.options.append({name: value or '' for name, value in attrs})
+
+    def handle_endtag(self, tag):
+        if tag == 'select':
+            self.inside = False
+
+
+def options_of(page, select_id):
+    reader = SelectOptions(select_id)
+    reader.feed(page)
+    reader.close()
+    return reader.options
+
+
 # Only the options inside the voice select count; the rest of the page is ignored.
-picker_html = INDEX.split('id="voiceSel"', 1)[1].split('</select>', 1)[0]
-option_values = re.findall(r'<option value="([^"]+)"', picker_html)
+picker = options_of(INDEX, 'voiceSel')
+option_values = [opt.get('value', '') for opt in picker]
+label_key_of = {opt.get('value'): opt.get('data-i18n') for opt in picker}
+check('every option of the voice picker has a value', all(option_values))
+# The voice-test page lists bare options: a value and its text, nothing else.
+test_page_values = [
+    opt['value'] for opt in options_of(VOICE_TEST, 'voiceSelect') if set(opt) == {'value'}
+]
 
 # The eighth option "auto" lets the voice follow the language being read (voice-lang.js). It is
 # not an Edge voice and has to sit last, so the first option, the default, stays the same.
@@ -82,12 +118,8 @@ for native_key in ('qs.voice_opt_hoaimy', 'qs.voice_opt_namminh'):
     check(f'{native_key} exists in BOTH vi.json and en.json', in_both_dictionaries(native_key))
 
 for voice_id, (name, label_key) in MULTILINGUAL_VOICES.items():
-    option_pattern = rf'value="{re.escape(voice_id)}" data-i18n="{label_key}"'
     vi_label = VI.get(label_key, '')
-    check(
-        f'{name}: its option uses key {label_key}',
-        re.search(option_pattern, picker_html) is not None,
-    )
+    check(f'{name}: its option uses key {label_key}', label_key_of.get(voice_id) == label_key)
     check(
         f'{name}: key {label_key} exists in BOTH vi.json and en.json',
         in_both_dictionaries(label_key),
@@ -96,7 +128,7 @@ for voice_id, (name, label_key) in MULTILINGUAL_VOICES.items():
         f'{name}: the Vietnamese label names the voice and says it is multilingual',
         name in vi_label and 'đa ngôn ngữ' in vi_label,
     )
-    check(f'{name}: listed on the voice-test page', f'<option value="{voice_id}">' in VOICE_TEST)
+    check(f'{name}: listed on the voice-test page', voice_id in test_page_values)
 
 check(
     'the multilingual note line has an i18n key in both dictionaries',

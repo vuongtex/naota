@@ -268,7 +268,11 @@ check(
 );
 check(
   'the self-action buttons speak in the first person',
-  VI['ib.m_human'] === 'Tôi trả lời' && VI['ib.m_draft'] === 'Naota soạn, tôi duyệt',
+  // Ghim theo khoá: nút "tự trả lời" mở bằng "Tôi"/"I", nút soạn nháp có "tôi"/"I" ở vế duyệt.
+  /^Tôi\s/.test(VI['ib.m_human'] || '') &&
+    /,\s*tôi\s/.test(VI['ib.m_draft'] || '') &&
+    /^I\s/.test(EN['ib.m_human'] || '') &&
+    /,\s*I\s/.test(EN['ib.m_draft'] || ''),
 );
 check(
   'khoá của công tắc và dòng trạng thái cũ đã bỏ',

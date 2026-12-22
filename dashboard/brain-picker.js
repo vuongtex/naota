@@ -204,7 +204,7 @@
 		button.title = size ? brain.label + ' · ' + rowCountText(brain) : brain.label;
 		button.setAttribute(
 			'aria-label',
-			t('bpick.title', null, 'Choose a brain') + ': ' + brain.label,
+			t('bpick.title', null, 'Pick a brain') + ': ' + brain.label,
 		);
 	}
 	drawButton();
@@ -330,10 +330,10 @@
 	function headTitle() {
 		if (panel.reorder) return t('bpick.reorder_title', null, 'Reorder brains');
 		if (panel.view === 'import') return t('bpick.import_title', null, 'Upload a brain');
-		return t('bpick.title', null, 'Choose a brain');
+		return t('bpick.title', null, 'Pick a brain');
 	}
 	const FOOT_BUTTONS = [
-		['new', 'plus', 'bpick.new', 'New brain'],
+		['new', 'plus', 'bpick.new', 'Add a brain'],
 		['import', 'upload-cloud', 'bpick.import', 'Upload a brain (.zip)'],
 		['folder', 'folder-open', 'bpick.folder', 'Open an outside folder'],
 	];
@@ -343,13 +343,13 @@
 		dom.pop.querySelector('.chonnao-tde').textContent = headTitle();
 		dom.headBtn.innerHTML = reorder
 			? esc(t('bpick.done', null, 'Done'))
-			: icon('arrow-up-down') + ' ' + esc(t('bpick.reorder', null, 'Reorder'));
+			: icon('arrow-up-down') + ' ' + esc(t('bpick.reorder', null, 'Change order'));
 		dom.headBtn.classList.toggle('primary', reorder);
 		dom.headBtn.disabled = panel.saving;
 		dom.headBtn.hidden = importing || (!reorder && movableBrains().length < 2);
 		const longList = listBrains().length > 6;
 		dom.pop.querySelector('.chonnao-tim-bao').hidden = reorder || importing || !longList;
-		dom.search.placeholder = t('bpick.search', null, 'Find a brain');
+		dom.search.placeholder = t('bpick.search', null, 'Search brains');
 		dom.hint.hidden = !reorder && !(note && view === 'list');
 		dom.hint.textContent = reorder
 			? t(
@@ -390,8 +390,8 @@
 			`<div class="chonnao-hang chonnao-move" data-i="${index}" data-value="${esc(brain.value)}">` +
 			`<span class="chonnao-cam" title="${gripTitle}">${icon('arrow-up-down')}</span>` +
 			nameHtml(brain) +
-			arrowHtml(-1, 'bpick.up', 'Move up', 'arrow-up', index === 0) +
-			arrowHtml(1, 'bpick.down', 'Move down', 'arrow-down', index === total - 1) +
+			arrowHtml(-1, 'bpick.up', 'Up', 'arrow-up', index === 0) +
+			arrowHtml(1, 'bpick.down', 'Down', 'arrow-down', index === total - 1) +
 			'</div>'
 		);
 	}
@@ -437,10 +437,10 @@
 					null,
 					'The default brain cannot be deleted. Star another brain first.',
 				)
-			: t('bpick.delete', null, 'Delete');
+			: t('bpick.delete', null, 'Remove');
 		return (
 			actBtn('export', 'download', t('bpick.export', null, 'Export as a .zip file')) +
-			actBtn('rename', 'pencil', t('bpick.rename', null, 'Rename')) +
+			actBtn('rename', 'pencil', t('bpick.rename', null, 'Change name')) +
 			star +
 			actBtn('delete', 'trash-2', deleteLabel, isDefault)
 		);
@@ -495,7 +495,7 @@
 			case 'rename':
 				return (
 					'<div class="chonnao-phieu">' +
-					`<input class="chonnao-vao" data-in="rename" maxlength="60" value="${esc(form.text)}" aria-label="${esc(t('bpick.rename', null, 'Rename'))}">` +
+					`<input class="chonnao-vao" data-in="rename" maxlength="60" value="${esc(form.text)}" aria-label="${esc(t('bpick.rename', null, 'Change name'))}">` +
 					messageHtml(
 						t(
 							'bpick.rename_hint',
@@ -504,7 +504,7 @@
 						),
 					) +
 					err +
-					btnPair('cancel', 'save', t('bpick.save', null, 'Save'), 'primary', busy) +
+					btnPair('cancel', 'save', t('bpick.save', null, 'Save changes'), 'primary', busy) +
 					'</div>'
 				);
 			case 'default': {
@@ -547,7 +547,7 @@
 					btnPair(
 						'cancel',
 						'really',
-						t('bpick.delete_go', null, 'Delete brain'),
+						t('bpick.delete_go', null, 'Remove this brain'),
 						'red',
 						busy || !confirmed,
 					) +
@@ -587,7 +587,7 @@
 			'<div class="chonnao-phieu chonnao-phieu-moi">' +
 			`<input class="chonnao-vao" data-in="new" maxlength="60" placeholder="${placeholder}" value="${esc(form.text)}">` +
 			errorHtml(form) +
-			btnPair('cancel', 'create', t('bpick.create', null, 'Create'), 'primary', blocked) +
+			btnPair('cancel', 'create', t('bpick.create', null, 'Create now'), 'primary', blocked) +
 			'</div>'
 		);
 	}
@@ -620,7 +620,7 @@
 			btnPair(
 				'import-cancel',
 				'import-go',
-				t('bpick.import_go', null, 'Upload'),
+				t('bpick.import_go', null, 'Upload it'),
 				'primary',
 				upload.busy || !file,
 			) +
@@ -1063,7 +1063,7 @@
 		const waitingText = () =>
 			t('bpick.export_wait', { name: brain.label }, 'Getting {name} ready...');
 		const exportFailed = (body) =>
-			notify(body.error || t('bpick.export_err', null, 'Could not export.'), true);
+			notify(body.error || t('bpick.export_err', null, 'Download failed.'), true);
 		notify(waitingText());
 		let started;
 		try {
@@ -1191,7 +1191,7 @@
 			if (++tries > 5) return giveUp(netError());
 			await wait(1000 * tries);
 		}
-		report(t('bpick.unpacking', null, 'Unpacking...'));
+		report(t('bpick.unpacking', null, 'Opening the pack...'));
 		let finishing;
 		try {
 			finishing = await getJson(

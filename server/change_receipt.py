@@ -53,7 +53,7 @@ _FILE_KINDS = {
 _KIND_WORDS = {
     'reminder': ('lịch', 'schedule'),
     'loop': ('việc lặp', 'loop'),
-    'agent': ('cộng sự', 'partner'),
+    'agent': ('cộng sự', 'assistant'),
     'workflow': ('quy trình', 'workflow'),
     'skill': ('kỹ năng', 'skill'),
 }

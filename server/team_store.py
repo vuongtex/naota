@@ -252,11 +252,17 @@ CREATE TABLE IF NOT EXISTS team_turns(
   created_at REAL NOT NULL,
   settled_at REAL
 );
-CREATE INDEX IF NOT EXISTS team_turns_team ON team_turns(team_id, created_at);
-CREATE INDEX IF NOT EXISTS team_turns_task ON team_turns(task_id);
-CREATE INDEX IF NOT EXISTS team_turns_created ON team_turns(created_at, turn_id);
-CREATE INDEX IF NOT EXISTS team_turns_settled ON team_turns(settled_at);
-CREATE INDEX IF NOT EXISTS team_turns_status ON team_turns(status);
+-- turn lookups: by team and time, by job, oldest first for pruning, unsettled, by state
+CREATE INDEX IF NOT EXISTS team_turns_team
+  ON team_turns(team_id, created_at);
+CREATE INDEX IF NOT EXISTS team_turns_task
+  ON team_turns(task_id);
+CREATE INDEX IF NOT EXISTS team_turns_created
+  ON team_turns(created_at, turn_id);
+CREATE INDEX IF NOT EXISTS team_turns_settled
+  ON team_turns(settled_at);
+CREATE INDEX IF NOT EXISTS team_turns_status
+  ON team_turns(status);
 
 CREATE TABLE IF NOT EXISTS agent_busy(
   agent_key TEXT PRIMARY KEY,
@@ -1629,7 +1635,7 @@ class TeamStore:
         with self._Tx(self) as conn:
             leader = self._team_row(conn, team_id, 'leader_key, status')['leader_key']
             if not leader:
-                raise TeamError('nhóm chưa có trưởng nhóm, không bật được Toàn quyền')
+                raise TeamError('nhóm chưa có trưởng nhóm, không bật được quyền tự quyết')
             live = self._active_authority_row(conn, team_id)
             if live is not None:
                 conn.execute(

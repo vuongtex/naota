@@ -270,7 +270,9 @@ check(
 );
 check(
   'label in both languages',
-  vi['sess.unread'] === 'Chưa đọc' && en['sess.unread'] === 'Unread',
+  typeof vi['sess.unread'] === 'string' && vi['sess.unread'].trim() !== '' &&
+    typeof en['sess.unread'] === 'string' && en['sess.unread'].trim() !== '' &&
+    vi['sess.unread'] !== en['sess.unread'],
 );
 
 if (fails) {

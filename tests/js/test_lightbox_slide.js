@@ -85,8 +85,12 @@ check(
 );
 check(
   'chữ hai thứ tiếng',
-  vi['crender.lb_count'] === '{i} / {n}' &&
-    en['crender.lb_count'] === '{i} of {n}' &&
+  // bộ đếm: cả hai thứ tiếng có đủ {i} rồi {n}, đúng thứ tự, không thêm chỗ trống khác
+  [vi, en].every((d) => {
+    const s = d['crender.lb_count'] || '';
+    const ph = s.match(/\{\w+\}/g) || [];
+    return ph.join(',') === '{i},{n}' && s.indexOf('{i}') < s.indexOf('{n}');
+  }) &&
     !!vi['crender.lb_prev'] &&
     !!en['crender.lb_next'],
 );

@@ -337,7 +337,9 @@ expect(
     'thẻ trong kho không còn nhãn chính chủ / cộng đồng',
     "tw('store.verified')" not in store_js
     and "tw('store.community')" in store_js
-    and vi_has('store.community', 'cộng đồng'),
+    # Nhãn gói cộng đồng: nói đó là hàng do người dùng góp (chữ cũ "cộng đồng", chữ mới
+    # "người dùng góp"); phải là một trong hai nghĩa đó, không phải chữ bất kỳ.
+    and (vi_has('store.community', 'cộng đồng') or vi_has('store.community', 'người dùng')),
 )
 # Bộ lọc nguồn chuyển từ hàng tab riêng xuống cột nhóm bên trái (bố cục mới) nhưng KHÔNG được mất:
 # kho càng lớn thì "chỉ xem hàng cộng đồng" càng là bộ lọc người ta tìm trước. ("Cộng đồng" ở đây là

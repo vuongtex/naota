@@ -150,7 +150,7 @@ Tab **Giọng nói** chỉ còn một thẻ cho cuộc gọi bằng giọng. Ô 
 - **Giọng Naota**: danh sách giọng theo đường gọi. Chọn giọng là chọn luôn nhà cung cấp (Edge, OpenAI hay ElevenLabs). Có nút **▶ Nghe thử**. Giọng OpenAI cần OpenAI API key ở trang **Models**.
 - Mục **Nâng cao** gồm **Đường gọi**, **Bộ não trả lời nhanh** và **Model** của nó (chỉ ở đường Cơ bản), **Tốc độ đọc** (chỉ ở đường Cơ bản), API key và Voice ID ElevenLabs (chỉ khi chọn giọng ElevenLabs). Ngôn ngữ nghe tự theo ngôn ngữ giao diện.
 - **ẢNH ĐẠI DIỆN**: có hai nút, **Tải ảnh lên** và **Khôi phục mặc định**.
-- **TÊN MIỀN & SSL**: gõ tên miền, bấm **Lưu & kiểm tra**, đọc hai nhãn `DNS:` và `SSL:`, sau đó bấm **Bật SSL** hoặc **Kiểm tra lại**.
+- **ĐỊA CHỈ WEB & SSL**: gõ tên miền, bấm **Lưu rồi kiểm**, đọc hai nhãn `DNS:` và `SSL:`, sau đó bấm **Mở SSL** hoặc **Kiểm lại**.
 
 Đọc kỹ hơn ở [Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md) và [Thương hiệu & tên miền](15-thuong-hieu-ten-mien.md).
 

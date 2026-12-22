@@ -253,13 +253,19 @@ check(
   KEYS.every((k) => VI[k] && EN[k]),
   KEYS.filter((k) => !VI[k] || !EN[k]).join(','),
 );
-check(
-  'the four Vietnamese names',
-  VI['settings.textsize.s'] === 'Nhỏ' &&
-    VI['settings.textsize.m'] === 'Vừa' &&
-    VI['settings.textsize.l'] === 'Lớn' &&
-    VI['settings.textsize.xl'] === 'Rất lớn',
-);
+// The four size names come from the dictionary by key. In each language they must all differ, and the
+// "capped" hint, which names the two biggest sizes, must use the very words the buttons show.
+['vi', 'en'].forEach((lang) => {
+  const d = lang === 'vi' ? VI : EN;
+  const names = ['s', 'm', 'l', 'xl'].map((k) => d['settings.textsize.' + k]);
+  check('the four ' + lang + ' names are all different', new Set(names).size === 4, names.join(' | '));
+  check(
+    'the ' + lang + ' capped hint names the two biggest sizes as the buttons do',
+    d['settings.textsize.capped'].includes(d['settings.textsize.xl']) &&
+      d['settings.textsize.capped'].includes(d['settings.textsize.l']),
+    d['settings.textsize.capped'],
+  );
+});
 const iBox = CON.indexOf('id="vpTextSizeBox"'),
   iSys = CON.search(/t\(['"]settings\.grp_system['"]\)/);
 check(

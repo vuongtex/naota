@@ -956,6 +956,8 @@ _legacy(
     'skills/html-to-webcake',
     # before the g4/g5 rewrite of the wording (December 2026)
     'cea3d4dd55ffbe342583a0727b878d8de7a742cf7e39e290fe7a408d9f69aecf',
+    # copy shipped up to 1.172.0, before the g10 rewrite of the frontmatter descriptions
+    'a1b96b5c2109a4b9cd05ef7920dac5a7b5adbf7f294b923aaeabf555a7095357',
 )
 _legacy(
     'skills/html-to-webcake/examples/sample.html',
@@ -1091,6 +1093,12 @@ _legacy(
     # copies shipped up to 1.170.0 (commits 3ffe5810, 8b2c2888), before the g8 rewrite
     '70deede8f22c8ca1502f22125399d7be73b513797450520ac35dd4223713a39a',
     '953a3440e4cfacd868b57c4b2c8e5789d5145efd1ae3ddb787d8e15264f6a090',
+)
+
+_legacy(
+    'skills/html-to-webcake/tools/webcake-preview.js',
+    # copy shipped up to 1.172.0, before the g10 rewrite of its imports and canvas table
+    '91b6d10f958d37a92111ef050deb8bf6c4e0765f27308290a06ad252bcfd1539',
 )
 
 # ---- RETIRED_HASHES data ----

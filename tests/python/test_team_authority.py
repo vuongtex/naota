@@ -194,7 +194,7 @@ check(
 check(
     'TC31 giới hạn: lệnh quản trị bị bỏ, có ghi chú, không thêm thành viên',
     not teams.is_active_member(team['team_id'], 'ag_hoa')
-    and any('Toàn quyền' in n for n in team_messages(chats, team)[-1]['meta']['notes']),
+    and "Lệnh 'add_member' cần quyền tự quyết, đã bỏ" in team_messages(chats, team)[-1]['meta']['notes'],
     team_messages(chats, team)[-1]['meta']['notes'],
 )
 check(

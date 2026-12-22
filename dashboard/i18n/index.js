@@ -412,6 +412,16 @@
 		for (var key in baseDict) {
 			if (key.indexOf('cat.') === 0 && baseDict[key] === name) return key;
 		}
+		// The shown Vietnamese text may be reworded later, but the catalogue keeps its old names.
+		// The key itself is the name without accents ("Văn phòng" -> cat.van_phong), so look that up.
+		var slug = name
+			.normalize('NFD')
+			.replace(/[\u0300-\u036f]/g, '')
+			.replace(/[\u0111\u0110]/g, 'd')
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, '_')
+			.replace(/^_+|_+$/g, '');
+		if (slug && Object.prototype.hasOwnProperty.call(baseDict, 'cat.' + slug)) return 'cat.' + slug;
 		return '';
 	}
 

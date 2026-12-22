@@ -676,8 +676,9 @@ check(
 check(
   'roles: the owner is the team lead, the assistant who leads is the deputy, on one line',
   vi['teams.leader_badge'] === 'Phó nhóm' &&
-    vi['teams.lead_badge'] === 'Trưởng nhóm' &&
-    vi['teams.pick.owner_badge'] === 'Trưởng nhóm' &&
+    // The owner's title reads "lead" (trưởng), the same on the card and in the picker.
+    /trưởng/i.test(vi['teams.lead_badge'] || '') &&
+    vi['teams.pick.owner_badge'] === vi['teams.lead_badge'] &&
     css.includes('.doi-tin2-tvien2 .doi-tin2-huy { flex: none; white-space: nowrap; }') &&
     teamsJs.includes('<span class="doi-tin2-huy tm-info-lead">'),
 );

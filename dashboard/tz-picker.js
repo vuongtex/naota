@@ -222,8 +222,8 @@
 			.map(option)
 			.join('');
 		return (
-			group(tr('tz.group_suggested', 'Suggested'), top) +
-			group(tr('tz.group_all', 'All timezones'), others)
+			group(tr('tz.group_suggested', 'Best picks'), top) +
+			group(tr('tz.group_all', 'Every timezone'), others)
 		);
 	}
 

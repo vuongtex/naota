@@ -193,8 +193,10 @@ setTimeout(() => {
     en = JSON.parse(read('dashboard/i18n/en.json'));
   check(
     'tab names',
-    vi['nv.tab.ai'] === 'Việc của Naota' &&
-      vi['nv.tab.me'] === 'Việc của tôi' &&
+    // One tab is Naota's work, the other the owner's own: each names whose work it holds.
+    /Naota/.test(vi['nv.tab.ai'] || '') &&
+      /\btôi\b/.test(vi['nv.tab.me'] || '') &&
+      vi['nv.tab.ai'] !== vi['nv.tab.me'] &&
       en['nv.tab.ai'] &&
       en['nv.tab.me'],
   );
