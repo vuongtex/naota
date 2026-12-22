@@ -128,9 +128,97 @@ update_native() {
   restart_native
 }
 
+# ---------------------------------------------------------------- lấy mã mới
+# Mốc bản phát hành mà server/updater.py cũng dùng (RELEASE_REF, OLD_HISTORY_REF_PREFIX).
+RELEASE_REF=refs/naota/ban-phat-hanh
+OLD_HISTORY_PREFIX=refs/naota/lich-su-cu-
+
+commit_of() { git rev-parse -q --verify "$1^{commit}" 2>/dev/null || true; }
+
+# Đường dẫn bản mới thêm vào mà máy đang có file riêng (chưa theo dõi hay bị bỏ qua) khác nội
+# dung. git reset --keep ghi đè lặng lẽ file bị bỏ qua (.env, dữ liệu), nên phải dò trước.
+blocking_paths() {
+  local new="$1" rel parent rc=0
+  # 0 or 1 is a real answer; anything else means git could not compare, so refuse.
+  git diff --quiet --no-renames --diff-filter=A HEAD "$new" || rc=$?
+  [ "$rc" -le 1 ] || return 1
+  while IFS= read -r -d '' rel; do
+    parent=$(dirname -- "$rel")
+    while [ "$parent" != "." ] && [ "$parent" != "/" ]; do
+      if [ -e "$parent" ] && [ ! -d "$parent" ] && [ -z "$(git ls-files -- "$parent")" ]; then
+        printf '%s\n' "$parent"
+      fi
+      parent=$(dirname -- "$parent")
+    done
+    if [ -L "$rel" ] || [ -d "$rel" ]; then
+      printf '%s\n' "$rel"
+    elif [ -e "$rel" ] && [ "$(git hash-object -- "$rel")" != "$(git rev-parse "$new:$rel")" ]; then
+      printf '%s\n' "$rel"
+    fi
+  done < <(git diff --name-only -z --no-renames --diff-filter=A HEAD "$new")
+}
+
+# Nhánh phát hành bắt đầu lại từ một commit gốc mới: chỉ chuyển khi máy không có commit riêng và
+# không có file riêng nằm chắn đường. Lịch sử cũ giữ ở refs/naota/lich-su-cu-<giờ>.
+switch_to_new_history() {
+  local new="$1"; shift
+  local own blocked backup
+  if [ "$#" -eq 0 ]; then
+    echo "!! The new release starts a fresh git history, but this copy has no record of its"
+    echo "   previous release. Nothing was changed."
+    return 1
+  fi
+  own=$(git rev-list --count HEAD --not "$@") || return 1
+  if [ "$own" != "0" ]; then
+    echo "!! The new release starts a fresh git history and this copy has $own commit(s) of"
+    echo "   its own. Nothing was changed. By hand:"
+    echo "     git branch naota-rieng HEAD && git reset --keep $new"
+    echo "   then cherry-pick your commits back from naota-rieng."
+    return 1
+  fi
+  blocked=$(blocking_paths "$new") || return 1
+  if [ -n "$blocked" ]; then
+    echo "!! The new release needs paths where this copy has files of its own:"
+    printf '%s\n' "$blocked" | head -5 | sed 's/^/     /'
+    echo "   Nothing was changed. Rename those files, then run ./update.sh again."
+    return 1
+  fi
+  backup="$OLD_HISTORY_PREFIX$(date +%Y%m%d-%H%M%S)"
+  git update-ref "$backup" HEAD || return 1
+  # --keep keeps uncommitted edits to files the release did not change, and refuses (changing
+  # nothing) when an edited file differs in the release.
+  git reset --keep "$new" || return 1
+  echo "==> Switched to the new release history; the old one is kept at $backup"
+}
+
+pull_release() {
+  local known=() oid new rc=0
+  # Read before the pull: it moves origin/main and FETCH_HEAD to the new release.
+  for oid in "$(commit_of "$RELEASE_REF")" "$(commit_of refs/remotes/origin/main)" \
+    "$(commit_of FETCH_HEAD)"; do
+    [ -z "$oid" ] || known+=("$oid")
+  done
+  # Old HEADs an earlier switch kept: checked clean then, and where a rollback lands.
+  for oid in $(git for-each-ref --format='%(objectname)' "$OLD_HISTORY_PREFIX*"); do
+    known+=("$oid")
+  done
+  if git pull --ff-only; then
+    new=$(commit_of FETCH_HEAD)
+    [ -z "$new" ] || git update-ref "$RELEASE_REF" "$new"
+    return 0
+  fi
+  new=$(commit_of FETCH_HEAD)
+  [ -n "$new" ] || exit 1
+  # Exit code 1 means git found no common commit; any other failure stays a failure.
+  git merge-base HEAD "$new" >/dev/null 2>&1 || rc=$?
+  [ "$rc" = "1" ] || exit 1
+  switch_to_new_history "$new" ${known[@]+"${known[@]}"} || exit 1
+  git update-ref "$RELEASE_REF" "$new"
+}
+
 # ---------------------------------------------------------------- chạy
 echo "==> Pulling the latest code from GitHub..."
-git pull --ff-only
+pull_release
 
 case "$MODE" in
   docker) update_docker ;;
