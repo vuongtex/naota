@@ -286,7 +286,7 @@ Mỗi thẻ nhớ model và Mức nghĩ riêng, nên đổi thứ tự không l�
 
 **Liên quan tới khung chat.** Khung chat vẫn chạy như cũ: chọn model ở chip model dưới khung chat là ghim cho phiên đó và đổi luôn model chính. Chọn model của **một nhà khác** ở đó thì thẻ nhà ấy **tự lên đầu** thành MAIN, các thẻ còn lại giữ thứ tự, MAIN cũ thành Thay thế 1. Danh sách model ở khung chat nay **chỉ có nhà đã kết nối**.
 
-**Thẻ của nhà chạy bằng gói** (Claude Code, ChatGPT, Grok Build, Antigravity) giữ nguyên phần kết nối ngay trong thẻ: các nút **Nối Claude**, **Làm token mới**, **Dán mã token** và **↻ Nâng bản Claude Code** của thẻ Claude, nút **Kiểm lại**, **Gỡ**... như các mục A, B, B1a, B1b. Từ bản 0.353.0, thẻ ChatGPT, Grok Build và Claude Code nhận được nhiều tài khoản (xem mục D1); Antigravity chỉ nhận thêm tài khoản Google trên máy Linux và có rủi ro riêng (mục D1); thẻ nhà API thì nhận được nhiều key (xem mục C).
+**Thẻ của nhà chạy bằng gói** (Claude Code, ChatGPT, Grok Build, Antigravity) giữ nguyên phần kết nối ngay trong thẻ: các nút **Nối Claude**, **Làm token mới**, **Dán mã token** và **↻ Nâng bản Claude Code** của thẻ Claude, nút **Kiểm lại**, **Gỡ**... như các mục A, B, B1a, B1b. Thẻ ChatGPT, Grok Build và Claude Code nhận được nhiều tài khoản (xem mục D1); Antigravity chỉ nhận thêm tài khoản Google trên máy Linux và có rủi ro riêng (mục D1); thẻ nhà API thì nhận được nhiều key (xem mục C).
 
 Khi chưa nhà nào đăng nhập, khối này ghi "Bạn chưa đăng nhập nhà cung cấp nào. Hãy chọn một nơi bên dưới để bắt đầu."
 

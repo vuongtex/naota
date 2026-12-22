@@ -1,6 +1,6 @@
 # Vòng cải tiến của Naota Core: một vòng, nhiều núm
 
-Bản spec này có từ ngày 10/11/2026 và nối tiếp `2026-11-so-diem-viec-nen-spec.md`. Nó bắt đầu từ lời chủ repo: "đề xuất cải tiến cùng Naota Core để có khả năng tự động scale và không ảnh hưởng đến performance, trở thành cả một hệ thống tự cải tiến theo thời gian và cách dùng của người sử dụng".
+Ghi chép thiết kế này nối tiếp `2026-11-so-diem-viec-nen-spec.md`. Mục tiêu: Naota Core tự cải tiến theo thời gian và theo cách từng người dùng. Nó phải tự co giãn được, và không làm Naota chậm đi.
 
 Ý chính rất gọn. Không phần nào của Naota được tự xây bộ máy chỉnh riêng cho mình. Phần nào cần tự cải tiến thì **đăng ký một núm chỉnh** với Naota Core. Sau đó Naota Core cho mọi núm chạy chung một vòng.
 

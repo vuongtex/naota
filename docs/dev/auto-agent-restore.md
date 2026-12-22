@@ -1,4 +1,4 @@
-# Trợ lý mất file rồi có lại: lúc nào Auto tự nối tiếp, lúc nào phải hỏi (11/11/2026)
+# Trợ lý mất file rồi có lại: lúc nào Auto tự nối tiếp, lúc nào phải hỏi
 
 Tài liệu này nói thêm về hợp đồng A1, chỗ quy định mã `missing` phải được chủ dự án xác nhận.
 
